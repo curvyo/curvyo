@@ -208,27 +208,26 @@ fn criterion_20_every_damaged_burn_is_kept_and_saved_back() {
     assert_eq!(records.values().collect::<Vec<_>>(), [&json!("outline")]);
 }
 
-/// Criteria 3, 21: a file of 70 opens with no Burns and writes nothing on open; a file of 72 is
-/// refused.
+/// Criteria 3, 21: a file of 70 opens with no Burns and writes nothing on open; a file newer than
+/// this build (71 when it was written, later formats followed) is refused.
 #[test]
 fn criteria_3_21_an_older_file_opens_unchanged_and_a_newer_one_is_refused() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 71);
+    const { assert!(CURRENT_FORMAT_VERSION >= 71) };
+    let newer = CURRENT_FORMAT_VERSION + 1;
     let older = std::fs::read(fixture_path("generated_part_paint_v70.curvyo")).unwrap();
     let opened = unpack(2, &older).unwrap();
     assert_eq!(opened.own_step_count(), 0);
     let bytes = pack(&golden_document(), "0.1.0").unwrap();
     let mut files = members(&bytes);
     let mut manifest: Value = serde_json::from_slice(&files["manifest.json"]).unwrap();
-    manifest["format_version"] = json!(72);
+    manifest["format_version"] = json!(newer);
     files.insert(
         "manifest.json".to_owned(),
         serde_json::to_vec(&manifest).unwrap(),
     );
     assert!(matches!(
         unpack(2, &rezip(&files)),
-        Err(OpenError::FormatTooNew {
-            found: 72,
-            supported: 71
-        })
+        Err(OpenError::FormatTooNew { found, supported })
+            if found == newer && supported == CURRENT_FORMAT_VERSION
     ));
 }
