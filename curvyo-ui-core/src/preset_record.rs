@@ -3,13 +3,13 @@
 //!
 //! `generator-presets/<uuid>.json` (browser `curvyo.generator-presets/<id>`) holds
 //! `{"format_version": 1, "id", "generator": "<extension>/<kind>", "name", "modified", "params"}`
-//! behind the shared envelope of `curvyo-laser-core` (ADR 0055 §7). The record is per user and
+//! behind the shared envelope of `curvyo-library-core` (ADR 0055 §7, ADR 0097 §4). The record is per user and
 //! never part of a document.
 
 use curvyo_extension_core::StoredParams;
-use curvyo_laser_core::{
-    EnvelopeError, RecordMerge, decide_record_merge, is_record_id, open_record, pretty_record,
-    record_id,
+use curvyo_library_core::{
+    EnvelopeError, MergeReason, RecordMerge, is_record_id, merge_record, open as open_record,
+    pretty as pretty_record, record_file_name, record_id,
 };
 use serde::{Deserialize, Serialize};
 
@@ -88,9 +88,10 @@ pub fn read_preset(file_name: &str, text: &str) -> Result<Preset, PresetReadErro
     )
     .map_err(|error| match error {
         EnvelopeError::Newer => PresetReadError::Newer,
-        EnvelopeError::TooLarge | EnvelopeError::NotJson | EnvelopeError::BadVersion => {
-            PresetReadError::Damaged
-        }
+        EnvelopeError::TooLarge
+        | EnvelopeError::NotJson
+        | EnvelopeError::BadVersion
+        | EnvelopeError::OtherFamily(_) => PresetReadError::Damaged,
     })?;
     let json: PresetJson = serde_json::from_value(value).map_err(|_| PresetReadError::Damaged)?;
     if record_id(file_name) != Some(json.id.as_str())
@@ -152,36 +153,17 @@ pub fn name_of(text: &str) -> Option<String> {
 /// by the bytewise-greater text, so every device picks the same winner (ADR 0062 decision 5).
 #[must_use]
 pub fn merge_preset_record(id: &str, incoming: &str, local: Option<&str>) -> RecordMerge {
-    use curvyo_laser_core::MergeReason;
-    let name = curvyo_laser_core::record_file_name(id);
-    let incoming_modified = match read_preset(&name, incoming) {
-        Ok(preset) => preset.modified,
-        Err(PresetReadError::Newer) => {
-            return RecordMerge::SkipIncoming {
-                reason: MergeReason::Newer,
-            };
-        }
-        Err(PresetReadError::Damaged) => {
-            return RecordMerge::SkipIncoming {
-                reason: MergeReason::Damaged,
-            };
-        }
+    let name = record_file_name(id);
+    let read = |text: &str| match read_preset(&name, text) {
+        Ok(preset) => Ok(preset.modified),
+        Err(PresetReadError::Newer) => Err(MergeReason::Newer),
+        Err(PresetReadError::Damaged) => Err(MergeReason::Damaged),
     };
-    let Some(local) = local else {
-        return RecordMerge::IncomingWins { loser: None };
-    };
-    if local == incoming {
-        return RecordMerge::Same;
-    }
-    match read_preset(&name, local) {
-        Ok(preset) => decide_record_merge(incoming_modified, incoming, preset.modified, local),
-        Err(PresetReadError::Newer) => RecordMerge::LocalNewer {
-            conflict: incoming.to_owned(),
-        },
-        Err(PresetReadError::Damaged) => RecordMerge::IncomingWins {
-            loser: Some(local.to_owned()),
-        },
-    }
+    merge_record(
+        incoming,
+        read(incoming),
+        local.map(|local| (local, read(local))),
+    )
 }
 
 /// Why a typed preset name was refused (criterion 19, UX notes P2.6).
