@@ -228,8 +228,8 @@ fn criterion_8_pack_writes_format_70_and_a_newer_file_is_refused_with_format_too
     let bytes = s.pack("0.1.0").unwrap();
     assert_eq!(
         format_of(&bytes),
-        73,
-        "format_version 73 (65 added the part keys)"
+        74,
+        "format_version 74 (65 added the part keys)"
     );
     assert!(unpack(2, &bytes).is_ok());
 
@@ -237,7 +237,7 @@ fn criterion_8_pack_writes_format_70_and_a_newer_file_is_refused_with_format_too
     for (name, content) in &mut files {
         if name == "manifest.json" {
             let mut manifest: Value = serde_json::from_slice(content).unwrap();
-            manifest["format_version"] = serde_json::json!(74);
+            manifest["format_version"] = serde_json::json!(75);
             *content = serde_json::to_vec(&manifest).unwrap();
         }
     }
@@ -245,11 +245,11 @@ fn criterion_8_pack_writes_format_70_and_a_newer_file_is_refused_with_format_too
         matches!(
             Session::open(15_008, &zip_of(&files)),
             Err(OpenError::FormatTooNew {
-                found: 74,
-                supported: 73
+                found: 75,
+                supported: 74
             })
         ),
-        "a file of 74 gets FormatTooNew"
+        "a file of 75 gets FormatTooNew"
     );
 }
 
@@ -261,8 +261,8 @@ fn criterion_8_a_file_of_64_opens_unchanged_and_saves_back() {
     let s = Session::open(15_009, &bytes).expect("a file of 64 opens");
     assert_eq!(
         format_of(&s.pack("0.1.0").unwrap()),
-        73,
-        "saved as 73 by this build"
+        74,
+        "saved as 74 by this build"
     );
 }
 
