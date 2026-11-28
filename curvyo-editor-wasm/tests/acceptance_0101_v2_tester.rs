@@ -364,7 +364,9 @@ fn c18_the_canvas_draws_at_most_500_symbol_chips_per_frame() {
     let grid = |n: usize| -> Vec<ChipItem> {
         (0..n)
             .map(|i| {
-                let x = f64::from(u32::try_from(i % 30).unwrap()) * 30.0;
+                // 20 px in from the left edge, so the first column's pill is not pushed inside
+                // the canvas into its neighbour's (the pill is 28 px wide since `0165`).
+                let x = 20.0 + f64::from(u32::try_from(i % 30).unwrap()) * 30.0;
                 let y = f64::from(u32::try_from(i / 30).unwrap()) * 30.0;
                 ChipItem {
                     bounds: (Point::new(x, y), Point::new(x + 10.0, y + 10.0)),

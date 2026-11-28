@@ -52,6 +52,13 @@ fn laser_with_bars(seed: u64) -> (Session, NodeId, NodeId) {
     (s, a, b)
 }
 
+/// The Bridge result: the one selected unit, a group.
+fn result(s: &Session) -> NodeId {
+    let units = s.units().selected(s.selection.ids());
+    assert_eq!(units.len(), 1, "one result selected");
+    units[0].id
+}
+
 fn name(s: &Session, id: NodeId) -> Option<String> {
     s.document.node_registers(id).and_then(|r| r.name)
 }
@@ -78,7 +85,7 @@ fn bridge_writes_one_group_in_one_step_and_undo_restores() {
     let steps = s.document.own_step_count();
     assert_eq!(s.apply_fuse(LETTERING), FuseOutcome::Applied { bridges: 1 });
     assert_eq!(s.document.own_step_count(), steps + 1);
-    let group = s.selection.ids()[0];
+    let group = result(&s);
     assert_eq!(name(&s, group).as_deref(), Some("Bridged lettering"));
     let children = s.document.children(Some(group));
     assert_eq!(children.len(), 2);
@@ -124,7 +131,7 @@ fn the_outline_takes_the_operation_and_the_bridges_inherit_the_layer() {
         s.apply_fuse(LETTERING),
         FuseOutcome::Applied { .. }
     ));
-    let group = s.selection.ids()[0];
+    let group = result(&s);
     let outline = s.document.children(Some(group))[1];
     let manufacturing = s.active_manufacturing().unwrap().id;
     let op = s
@@ -159,7 +166,7 @@ fn the_outline_takes_the_operation_and_the_bridges_inherit_the_layer() {
     s.set_tool(Tool::Select);
     s.selection.set(&[a, b]);
     assert_eq!(s.apply_fuse(LETTERING), FuseOutcome::Applied { bridges: 1 });
-    let group = s.selection.ids()[0];
+    let group = result(&s);
     let parts = s.document.children(Some(group))[0];
     let bridge = s.document.children(Some(parts))[0];
     let active = s.active_operations().unwrap();
@@ -185,7 +192,7 @@ fn bridge_is_deterministic_and_survives_save_and_reopen() {
     let run = || {
         let (mut s, _, _) = laser_with_bars(310_007);
         s.apply_fuse(LETTERING);
-        let group = s.selection.ids()[0];
+        let group = result(&s);
         (s, group)
     };
     let (first, group) = run();
@@ -199,4 +206,189 @@ fn bridge_is_deterministic_and_survives_save_and_reopen() {
     assert_eq!(reopened.children(Some(group)).len(), 2);
     let outline = reopened.children(Some(group))[1];
     assert_eq!(reopened.object(outline), first.document.object(outline));
+}
+
+/// The bounds of every leaf in `ids` (and their descendants), as one box.
+fn bounds_of(s: &Session, ids: &[NodeId]) -> (Point, Point) {
+    let mut leaves: Vec<NodeId> = Vec::new();
+    let mut stack = ids.to_vec();
+    while let Some(id) = stack.pop() {
+        let children = s.document.children(Some(id));
+        if children.is_empty() {
+            leaves.push(id);
+        } else {
+            stack.extend(children);
+        }
+    }
+    let boxes: Vec<(Point, Point)> = s
+        .objects()
+        .iter()
+        .filter(|o| leaves.contains(&o.id()))
+        .map(curvyo_ui_core::object_bounds)
+        .collect();
+    assert!(!boxes.is_empty(), "no drawn leaf under {ids:?}");
+    boxes.iter().fold(boxes[0], |(lo, hi), &(a, b)| {
+        (
+            Point::new(lo.x.min(a.x), lo.y.min(a.y)),
+            Point::new(hi.x.max(b.x), hi.y.max(b.y)),
+        )
+    })
+}
+
+/// A 10 mm text `word` on the active laser page, selected under the Select tool.
+fn laser_text(word: &str) -> (Session, NodeId) {
+    let mut s = super::text_tests::session();
+    s.add_page_of_kind("curvyo.laser", None).unwrap();
+    let o = s
+        .document
+        .pages()
+        .into_iter()
+        .find(|p| p.kind.manufacturing().is_some())
+        .unwrap()
+        .origin;
+    s.set_tool(Tool::Text);
+    let at = Point::new(o.x + 20.0, o.y + 30.0);
+    s.pointer_down(at, false);
+    s.pointer_up(at, false, false);
+    for c in word.chars() {
+        s.text_input(curvyo_ui_core::TextInput::Insert(c.to_string()));
+    }
+    s.escape();
+    super::text_tests::load_wanted(&mut s);
+    let text = super::text_tests::texts(&s)[0].id;
+    s.set_tool(Tool::Select);
+    s.selection.set(&[text]);
+    s.set_text_size(10.0);
+    super::text_tests::load_wanted(&mut s);
+    s.selection.set(&[text]);
+    (s, text)
+}
+
+/// `specs/0165-laser-page-polish` criterion 1: Bridge on a 10 mm text gives the size and place
+/// of Object to path within 0.01 mm, and Undo restores the text node byte for byte.
+#[test]
+fn bridge_on_a_text_keeps_its_size_and_undo_restores_it() {
+    // "Hi" has no counter for Stencil to hold.
+    for (word, mode) in [
+        ("Hi", FuseMode::Lettering),
+        ("Curvyo", FuseMode::Lettering),
+        ("Curvyo", FuseMode::Stencil),
+    ] {
+        bridge_text_matches_its_outlines(word, FuseSettings { mode, ..LETTERING });
+    }
+}
+
+fn bridge_text_matches_its_outlines(word: &str, settings: FuseSettings) {
+    let (mut converted, text) = laser_text(word);
+    assert_eq!(
+        converted.object_to_path(),
+        super::text_path::ObjectToPathOutcome::Converted
+    );
+    let expected = bounds_of(&converted, converted.selection.ids());
+
+    let (mut s, text_b) = laser_text(word);
+    assert_eq!(text, text_b);
+    let before = super::text_tests::texts(&s)[0].clone();
+    assert!((before.size.as_mm() - 10.0).abs() < 1e-9);
+    let before_bounds = bounds_of(&s, &[text]);
+    let node_before = s.document.object(text);
+    assert!(
+        matches!(s.apply_fuse(settings), FuseOutcome::Applied { .. }),
+        "{word} bridged"
+    );
+    let group = result(&s);
+    let outline = s.document.children(Some(group))[1];
+    let got = bounds_of(&s, &[outline]);
+    for (g, e) in [
+        (got.0.x, expected.0.x),
+        (got.0.y, expected.0.y),
+        (got.1.x, expected.1.x),
+        (got.1.y, expected.1.y),
+    ] {
+        assert!(
+            (g - e).abs() < 0.01,
+            "{word}: bridged {got:?} vs outlines {expected:?}"
+        );
+    }
+
+    s.undo();
+    super::text_tests::load_wanted(&mut s);
+    let after = super::text_tests::texts(&s);
+    assert_eq!(after.len(), 1, "the text is back");
+    let after = &after[0];
+    assert_eq!(after.size, before.size);
+    assert_eq!(after.font, before.font);
+    assert_eq!(after.placement, before.placement);
+    assert_eq!(
+        s.document.object(text),
+        node_before,
+        "the text node byte for byte"
+    );
+    let after_bounds = bounds_of(&s, &[text]);
+    assert!((after_bounds.0.x - before_bounds.0.x).abs() < 1e-9);
+    assert!((after_bounds.1.y - before_bounds.1.y).abs() < 1e-9);
+}
+
+/// Found on the way of `specs/0165`: the result is selected as a group is (its leaves), so the
+/// selection frame and its handles are drawn at once, not only after a click.
+#[test]
+fn the_bridged_group_shows_its_selection_frame_at_once() {
+    let (mut s, _, _) = laser_with_bars(310_009);
+    assert_eq!(s.apply_fuse(LETTERING), FuseOutcome::Applied { bridges: 1 });
+    let group = result(&s);
+    let leaves = s.document.leaves_of(group);
+    let selected = s.selection.ids();
+    assert!(
+        selected.len() == leaves.len() && leaves.iter().all(|l| selected.contains(l)),
+        "the group is selected by its leaves"
+    );
+    let objects = s.objects();
+    assert!(
+        !s.select_transform_decoration_input_in(&objects)
+            .handles
+            .is_empty(),
+        "the frame's handles are drawn"
+    );
+}
+
+/// Found on the way of `specs/0165`: a linked clone of a text is refused by its cause (as Weld,
+/// the kernel reads no outline from it), outlined; nothing written.
+#[test]
+fn a_linked_clone_of_a_text_is_refused_as_a_linked_clone() {
+    let mut s = super::text_tests::with_text("Hello");
+    let text = super::text_tests::texts(&s)[0].id;
+    s.add_page_of_kind("curvyo.laser", None).unwrap();
+    let origin = s.active_page().origin;
+    let clones = s
+        .recording_unguarded(|this| {
+            this.document.place_linked_clones(
+                &[text],
+                curvyo_document_core::Vec2::new(origin.x + 40.0, origin.y + 40.0),
+            )
+        })
+        .unwrap();
+    super::text_tests::load_wanted(&mut s);
+    s.set_tool(Tool::Select);
+    s.selection.set(&clones);
+    let steps = s.document.own_step_count();
+    assert_eq!(
+        s.apply_fuse(LETTERING),
+        FuseOutcome::Refused(FuseSessionRefusal::LinkedClones(clones.clone()))
+    );
+    assert_eq!(s.document.own_step_count(), steps);
+    assert!(s.command_refusal.is_some(), "the clone is outlined");
+}
+
+/// Found on the way of `specs/0165`: a placed page is refused as a placed page, not as an image.
+#[test]
+fn a_placed_page_is_refused_as_a_placed_page() {
+    let mut s = Session::new(310_010);
+    s.add_page_of_kind("curvyo.laser", None).unwrap();
+    assert!(s.place_page_on_active(curvyo_document_core::FIRST_PAGE_ID));
+    s.set_tool(Tool::Select);
+    assert!(!s.selection.is_empty());
+    assert_eq!(
+        s.apply_fuse(LETTERING),
+        FuseOutcome::Refused(FuseSessionRefusal::PlacedPage)
+    );
 }

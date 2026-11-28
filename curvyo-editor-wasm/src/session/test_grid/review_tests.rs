@@ -1,5 +1,5 @@
 //! Session tests of the 0112 UX review fixes: the outline under the pointer and the box of a
-//! placed grid while the tool stays active (criteria 2, 7), the grid kept selected after "New
+//! placed grid, selected under Select since `0165` (criteria 2, 7), the grid kept selected after "New
 //! material" from the bar (UX G9), the bed check at the grid's place (criterion 5), the panel
 //! staying off Style on a placement and the judge table's axis units.
 
@@ -52,14 +52,18 @@ fn the_tool_draws_the_grids_outline_under_the_pointer_in_the_preview_colour() {
     assert_eq!(s.test_grid_draw_list(s.view()).triangle_count(), 0);
 }
 
+/// Criterion 7 as revised by `specs/0165` criterion 4: the placing press goes back to Select with
+/// the new grid selected, as every placing tool does, and the grid shows its box.
 #[test]
-fn criterion_7_a_just_placed_grid_shows_its_box_while_the_tool_stays_active() {
+fn criterion_7_a_just_placed_grid_is_selected_under_select_and_shows_its_box() {
     let mut s = laser_with_fonts();
     s.set_tool(Tool::TestGrid);
     let origin = s.active_page().origin;
-    s.test_grid_press(Some(Point::new(origin.x + 20.0, origin.y + 20.0)))
+    let group = s
+        .test_grid_press(Some(Point::new(origin.x + 20.0, origin.y + 20.0)))
         .unwrap();
-    assert_eq!(s.tool(), Tool::TestGrid);
+    assert_eq!(s.tool(), Tool::Select);
+    assert_eq!(s.selected_test_grid(), Some(group));
     let objects = s.objects();
     assert!(
         s.group_decoration_input_in(&objects).is_some(),

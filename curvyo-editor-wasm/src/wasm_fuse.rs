@@ -17,7 +17,7 @@ fn count(n: usize) -> u32 {
 }
 
 /// What `apply_fuse` did. `kind` is `"ignored"`, `"applied"` (`count` bridges) or a refusal:
-/// `"one_page"`, `"nothing_to_join"`, `"too_many_bridges"`, `"no_islands"`,
+/// `"placed_page"`, `"linked_clones"` (`count` clones), `"images"`, `"one_page"`, `"nothing_to_join"`, `"too_many_bridges"`, `"no_islands"`,
 /// `"extended_path"`, `"no_area"`, `"out_of_range"` (`count` of the `of` selected objects are to
 /// blame), `"missing_fonts"`, `"fonts_loading"` or `"single_line_texts"` (`count` texts).
 #[wasm_bindgen]
@@ -43,6 +43,11 @@ impl From<FuseOutcome> for FuseResultView {
             FuseOutcome::Ignored => view("ignored", 0, 0),
             FuseOutcome::Applied { bridges } => view("applied", bridges, 0),
             FuseOutcome::Refused(FuseSessionRefusal::OnePage) => view("one_page", 0, 0),
+            FuseOutcome::Refused(FuseSessionRefusal::PlacedPage) => view("placed_page", 0, 0),
+            FuseOutcome::Refused(FuseSessionRefusal::LinkedClones(clones)) => {
+                view("linked_clones", clones.len(), 0)
+            }
+            FuseOutcome::Refused(FuseSessionRefusal::Images) => view("images", 0, 0),
             FuseOutcome::Refused(FuseSessionRefusal::Plan(refusal)) => match refusal {
                 FuseRefusal::NothingToJoin => view("nothing_to_join", 0, 0),
                 FuseRefusal::TooManyBridges => view("too_many_bridges", 0, 0),
@@ -120,12 +125,6 @@ impl WasmSession {
         join_all: bool,
         bridges_per_island: f64,
     ) -> FuseResultView {
-        if self.session.refuse_images() {
-            return FuseResultView {
-                kind: "images".to_owned(),
-                ..FuseResultView::default()
-            };
-        }
         let settings = FuseSettings {
             mode: if stencil {
                 FuseMode::Stencil

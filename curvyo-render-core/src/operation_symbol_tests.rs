@@ -42,11 +42,12 @@ fn pill_box(list: &DrawList) -> (f64, f64, f64, f64) {
 
 const TOLERANCE: f64 = 0.1;
 
+/// `specs/0165` criterion 5: 3 px more padding left and right than `0164`'s `6 + 16n + 4(n - 1)`.
 #[test]
-fn a_pill_is_six_plus_sixteen_per_symbol_plus_four_between() {
-    assert!((pill_width(1) - 22.0).abs() < TOLERANCE);
-    assert!((pill_width(2) - 42.0).abs() < TOLERANCE);
-    assert!((pill_width(5) - 102.0).abs() < TOLERANCE);
+fn a_pill_is_twelve_plus_sixteen_per_symbol_plus_four_between() {
+    assert!((pill_width(1) - 28.0).abs() < TOLERANCE);
+    assert!((pill_width(2) - 48.0).abs() < TOLERANCE);
+    assert!((pill_width(5) - 108.0).abs() < TOLERANCE);
     let view = ViewTransform::identity();
     for n in 1..=5 {
         let list = chips_list(&[item(100.0, ALL[..n].to_vec())], (800.0, 600.0), view);
@@ -284,7 +285,11 @@ fn every_symbol_is_centred_in_its_cell() {
             "{glyph:?} y"
         );
         assert!(
-            x0 >= px0 + PILL_PADDING_PX - 0.5 && x1 <= px1 - PILL_PADDING_PX + 0.5,
+            y0 >= py0 + PILL_PADDING_PX - 0.5 && y1 <= py1 - PILL_PADDING_PX + 0.5,
+            "{glyph:?} inside its cell vertically"
+        );
+        assert!(
+            x0 >= px0 + PILL_SIDE_PADDING_PX - 0.5 && x1 <= px1 - PILL_SIDE_PADDING_PX + 0.5,
             "{glyph:?} inside its cell"
         );
     }
@@ -360,5 +365,87 @@ fn a_muted_symbol_is_all_muted_ink_even_a_red_one() {
     assert!(
         list.triangles.iter().any(|v| v.color == OP_CUT),
         "the Cut symbol stays red"
+    );
+}
+
+/// `specs/0165` criterion 6: the cells `pill_cells` gives are the drawn cells, one per symbol, in
+/// order, 16 px square inside the pill.
+#[test]
+fn the_cells_of_a_pill_are_its_symbols_in_order() {
+    let view = ViewTransform::identity();
+    let items = [item(100.0, vec![Glyph::Cut, Glyph::Engrave])];
+    let list = chips_list(&items, (800.0, 600.0), view);
+    let (px0, py0, px1, _) = pill_box(&list);
+    let cells = pill_cells(&items, (800.0, 600.0), view, &[]);
+    assert_eq!(cells.len(), 2);
+    assert_eq!((cells[0].item, cells[0].glyph), (0, Glyph::Cut));
+    assert_eq!((cells[1].item, cells[1].glyph), (0, Glyph::Engrave));
+    let (x0, y0, x1, y1) = cells[0].rect;
+    assert!((x0 - (px0 + PILL_SIDE_PADDING_PX)).abs() < TOLERANCE);
+    assert!((y0 - (py0 + PILL_PADDING_PX)).abs() < TOLERANCE);
+    assert!((x1 - x0 - CELL_PX).abs() < TOLERANCE && (y1 - y0 - CELL_PX).abs() < TOLERANCE);
+    assert!((cells[1].rect.2 - (px1 - PILL_SIDE_PADDING_PX)).abs() < TOLERANCE);
+    // A skipped pill has no cells.
+    assert!(
+        pill_cells(
+            &items,
+            (120.0, 600.0),
+            ViewTransform::new(2.0, Point::new(0.0, 0.0)),
+            &[]
+        )
+        .iter()
+        .all(|cell| cell.rect.2 <= 120.0)
+    );
+}
+
+/// `specs/0165` criterion 6: under the pointer the cell shows an ink × instead of its symbol; armed
+/// a `--destructive` ground with a white ×; the other cells keep their symbols.
+#[test]
+fn a_marked_cell_shows_its_cross_and_the_armed_one_is_red() {
+    let view = ViewTransform::identity();
+    let items = [item(100.0, vec![Glyph::Cut, Glyph::Engrave])];
+    let canvas = (800.0, 600.0);
+    let plain = chips_list(&items, canvas, view);
+    let mark = |mark| {
+        chips_list_marked(
+            &items,
+            canvas,
+            view,
+            &[],
+            Some(MarkedCell {
+                item: 0,
+                glyph: Glyph::Cut,
+                mark,
+            }),
+        )
+    };
+    let hover = mark(CellMark::Remove);
+    assert!(
+        plain.triangles.iter().any(|v| v.color == OP_CUT),
+        "the red Cut symbol"
+    );
+    assert!(
+        !hover.triangles.iter().any(|v| v.color == OP_CUT),
+        "the × replaces the Cut symbol"
+    );
+    let cell = pill_cells(&items, canvas, view, &[])[0].rect;
+    let (x0, y0, x1, y1) = extent(&hover, |c| c == OP_INK);
+    assert!(x0 < cell.2 && x1 > cell.0 && y0 >= cell.1 - 1.0 && y1 <= cell.3 + 1.0);
+    assert!(!hover.triangles.iter().any(|v| v.color == OP_ARMED));
+    let armed = mark(CellMark::Armed);
+    let (ax0, ay0, ax1, ay1) = extent(&armed, |c| c == OP_ARMED);
+    assert!((ax0 - cell.0).abs() < 0.5 && (ax1 - cell.2).abs() < 0.5);
+    assert!((ay0 - cell.1).abs() < 0.5 && (ay1 - cell.3).abs() < 0.5);
+    assert!(
+        armed
+            .triangles
+            .iter()
+            .any(|v| v.color == crate::color::RgbaColor::WHITE)
+    );
+    // The Engrave cell keeps its hatch in both.
+    let hatch = |list: &DrawList| extent(list, |c| c == OP_INK);
+    assert!(
+        hatch(&armed).2 > cell.2 + CHIP_GAP_PX,
+        "the second cell still draws"
     );
 }

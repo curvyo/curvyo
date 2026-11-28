@@ -18,6 +18,9 @@ mod options;
 pub(in crate::session) mod path_options;
 #[cfg(test)]
 mod path_options_tests;
+mod pill_remove;
+#[cfg(test)]
+mod pill_remove_tests;
 mod settings;
 mod settings_view;
 mod start_markers;
@@ -63,6 +66,8 @@ pub(in crate::session) struct OperationsState {
     leaves: index::LeafCache,
     /// The Tabs tool and the current tab handle (`specs/0139`).
     pub(in crate::session) tabs: tabs::TabsState,
+    /// The hovered and the armed cell of the canvas symbol pills (`specs/0165` criterion 6).
+    pill: pill_remove::PillRemove,
 }
 
 /// The operations of the active laser page, in stored list order.

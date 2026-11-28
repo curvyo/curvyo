@@ -538,6 +538,10 @@ impl Session {
     /// With the pointer button still down steps 3 and 4 are skipped: only the
     /// drag is cancelled (criterion 49).
     pub fn escape(&mut self) -> EscapeStep {
+        // An armed operation pill cell disarms first (`specs/0165` criterion 6).
+        if self.pill_escape() {
+            return EscapeStep::ClearedState;
+        }
         if let Some(step) = self.trace_mask_escape() {
             return step;
         }

@@ -270,6 +270,10 @@ pub const OP_INK: RgbaColor = RgbaColor::opaque(0x3A, 0x3A, 0x3F);
 /// ux-notes section 13.3). A copy of the DOM token: a theme changes both.
 pub const OP_CHIP_GROUND: RgbaColor = RgbaColor::opaque(0xDC, 0xDC, 0xE0);
 
+/// `--destructive` (`docs/design-system.md`, "Armed action"): the ground of an armed cell of the
+/// canvas symbol pill, its × in white (`specs/0165` criterion 6). A copy of the DOM token.
+pub const OP_ARMED: RgbaColor = RgbaColor::opaque(0xB3, 0x26, 0x1E);
+
 /// `--lane-line` (ux-notes section 13.1): the Not assigned outline and the 1 px edge of the symbol
 /// pill. A copy of the DOM token: a theme changes both.
 pub const OP_LANE_LINE: RgbaColor = RgbaColor::opaque(0x7B, 0x7B, 0x7F);

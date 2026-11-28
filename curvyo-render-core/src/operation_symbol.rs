@@ -7,18 +7,24 @@
 //! the viewport edge. A pill never lies over a transform handle: it moves past the handles it
 //! would touch, `HANDLE_GAP_PX` clear of their glyphs, and is not drawn when no place is left. A
 //! pill is drawn only when its item is on screen and it does not collide with a pill already drawn;
-//! at most `CHIP_CAP` pills are drawn per frame (the summary counts the rest).
+//! at most `CHIP_CAP` pills are drawn per frame (the summary counts the rest). One cell can show the
+//! × of its removal instead of its symbol, plain under the pointer or armed (`specs/0165`
+//! criterion 6).
 
 use curvyo_document_core::{Angle, Point, ViewTransform};
 
+use crate::color::RgbaColor;
 use crate::glyphs::{DrawList, filled_rect, rounded_rect, thick_line};
 use crate::select_decoration::TransformHandleGlyph;
-use crate::theme::{OP_CHIP_GROUND, OP_CUT, OP_INK, OP_LANE_LINE, OP_MUTED_INK};
+use crate::theme::{OP_ARMED, OP_CHIP_GROUND, OP_CUT, OP_INK, OP_LANE_LINE, OP_MUTED_INK};
 
 /// The pill's height, screen pixels.
 pub const CHIP_PX: f64 = 22.0;
-/// The padding between the pill's edge and its symbol cells, screen pixels.
+/// The padding above and below the pill's symbol cells, screen pixels.
 pub const PILL_PADDING_PX: f64 = 3.0;
+/// The padding left and right of the pill's symbol cells, screen pixels: 3 px more than above and
+/// below (`specs/0165` criterion 5).
+pub const PILL_SIDE_PADDING_PX: f64 = 6.0;
 /// The side of one symbol cell, screen pixels.
 pub const CELL_PX: f64 = 16.0;
 /// The gap between two symbol cells of one pill, screen pixels.
@@ -37,13 +43,13 @@ const HANDLE_STEPS: usize = 16;
 /// is drawn inside its cell, half its width in from the cell edge.
 const OUTLINE_PX: f64 = 1.5;
 
-/// The width of a pill of `count` symbols, screen pixels: `6 + 16n + 4(n - 1)`.
+/// The width of a pill of `count` symbols, screen pixels: `12 + 16n + 4(n - 1)`.
 #[must_use]
 pub fn pill_width(count: usize) -> f64 {
     // At most five symbols per object: the count is small.
     #[allow(clippy::cast_precision_loss)]
     let n = count.max(1) as f64;
-    2.0 * PILL_PADDING_PX + CELL_PX * n + CHIP_GAP_PX * (n - 1.0)
+    2.0 * PILL_SIDE_PADDING_PX + CELL_PX * n + CHIP_GAP_PX * (n - 1.0)
 }
 
 /// The symbol of one kind (ux-notes section 3). Cut and Cut-out are red; the rest ink.
@@ -83,6 +89,38 @@ pub struct ChipItem {
     pub handles: bool,
 }
 
+/// What a cell of a pill shows instead of its symbol (`specs/0165` criterion 6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CellMark {
+    /// The pointer is over the cell: an × in ink.
+    Remove,
+    /// The cell is armed: a `--destructive` ground with a white ×.
+    Armed,
+}
+
+/// The one marked cell of a frame: the symbol `glyph` of the pill of `items[item]`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MarkedCell {
+    /// The index of the item in the items drawn.
+    pub item: usize,
+    /// The symbol whose cell is marked.
+    pub glyph: Glyph,
+    /// What the cell shows.
+    pub mark: CellMark,
+}
+
+/// One drawn symbol cell: the item's index, its symbol and its screen rectangle
+/// `(x0, y0, x1, y1)`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PillCell {
+    /// The index of the item in the items drawn.
+    pub item: usize,
+    /// The symbol of the cell.
+    pub glyph: Glyph,
+    /// The cell's screen rectangle.
+    pub rect: (f64, f64, f64, f64),
+}
+
 /// The pills of `items`, in order, for a canvas of `canvas` screen pixels, with no transform handle
 /// on screen. Items that are off the canvas get none; a pill that would collide with one already
 /// placed is skipped.
@@ -99,6 +137,65 @@ pub fn chips_list_clear_of(
     view: ViewTransform,
     handles: &[TransformHandleGlyph],
 ) -> DrawList {
+    chips_list_marked(items, canvas, view, handles, None)
+}
+
+/// [`chips_list_clear_of`] with the cell `marked` showing its × instead of its symbol.
+#[must_use]
+pub fn chips_list_marked(
+    items: &[ChipItem],
+    canvas: (f64, f64),
+    view: ViewTransform,
+    handles: &[TransformHandleGlyph],
+    marked: Option<MarkedCell>,
+) -> DrawList {
+    let mut list = DrawList::default();
+    let origin = view.document_to_screen(Point::new(0.0, 0.0));
+    let scale = view.scale();
+    let to_doc = |x: f64, y: f64| Point::new((x - origin.0) / scale, (y - origin.1) / scale);
+    for (index, rect) in placed_pills(items, canvas, view, handles) {
+        let mark = marked
+            .filter(|m| m.item == index)
+            .map(|m| (m.glyph, m.mark));
+        list.extend(pill(&items[index], rect, &to_doc, scale, mark));
+    }
+    list
+}
+
+/// Every symbol cell of the pills [`chips_list_clear_of`] draws, in drawing order.
+#[must_use]
+pub fn pill_cells(
+    items: &[ChipItem],
+    canvas: (f64, f64),
+    view: ViewTransform,
+    handles: &[TransformHandleGlyph],
+) -> Vec<PillCell> {
+    placed_pills(items, canvas, view, handles)
+        .into_iter()
+        .flat_map(|(index, rect)| {
+            (0_u32..)
+                .zip(&items[index].glyphs)
+                .map(move |(at, &glyph)| {
+                    let (x, y) = cell_origin(rect, at);
+                    PillCell {
+                        item: index,
+                        glyph,
+                        rect: (x, y, x + CELL_PX, y + CELL_PX),
+                    }
+                })
+        })
+        .collect()
+}
+
+/// The screen rectangle of each pill drawn, with its item's index: items off the canvas, pills
+/// that collide with one placed before or have no place left, and pills past the cap are left
+/// out.
+fn placed_pills(
+    items: &[ChipItem],
+    canvas: (f64, f64),
+    view: ViewTransform,
+    handles: &[TransformHandleGlyph],
+) -> Vec<(usize, (f64, f64, f64, f64))> {
     let blocked: Vec<(f64, f64, f64, f64)> = handles
         .iter()
         .map(|handle| {
@@ -108,15 +205,11 @@ pub fn chips_list_clear_of(
             (x - hw, y - hh, x + hw, y + hh)
         })
         .collect();
-    let mut list = DrawList::default();
-    let mut placed: Vec<(f64, f64, f64, f64)> = Vec::new();
-    let origin = view.document_to_screen(Point::new(0.0, 0.0));
-    let scale = view.scale();
-    if scale <= 0.0 {
-        return list;
+    let mut placed: Vec<(usize, (f64, f64, f64, f64))> = Vec::new();
+    if view.scale() <= 0.0 {
+        return placed;
     }
-    let to_doc = |x: f64, y: f64| Point::new((x - origin.0) / scale, (y - origin.1) / scale);
-    for item in items {
+    for (index, item) in items.iter().enumerate() {
         if item.glyphs.is_empty() {
             continue;
         }
@@ -128,18 +221,25 @@ pub fn chips_list_clear_of(
             continue;
         }
         if placed.len() >= CHIP_CAP {
-            return list;
+            break;
         }
         let Some(rect) = pill_rect(item, (sx0, sy0, sx1), canvas.0, &blocked) else {
             continue;
         };
-        if placed.iter().any(|other| overlaps(*other, rect)) {
+        if placed.iter().any(|(_, other)| overlaps(*other, rect)) {
             continue;
         }
-        placed.push(rect);
-        list.extend(pill(item, rect, &to_doc, scale));
+        placed.push((index, rect));
     }
-    list
+    placed
+}
+
+/// The top-left corner of the cell `index` of the pill over the screen rectangle `rect`.
+fn cell_origin(rect: (f64, f64, f64, f64), index: u32) -> (f64, f64) {
+    (
+        rect.0 + PILL_SIDE_PADDING_PX + f64::from(index) * (CELL_PX + CHIP_GAP_PX),
+        rect.1 + PILL_PADDING_PX,
+    )
 }
 
 /// The screen rectangle of the pill of `item` whose box spans `x0..x1` with its top edge at `top`
@@ -196,12 +296,14 @@ fn overlaps(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)) -> bool {
 }
 
 /// One pill over the screen rectangle `rect`: a 1 px `--lane-line` edge, the `--toolbar-bg`
-/// ground, both fully rounded, and the symbols in their cells, in muted ink when muted.
+/// ground, both fully rounded, and the symbols in their cells, in muted ink when muted; the cell of
+/// the symbol in `mark` shows its × instead.
 fn pill(
     item: &ChipItem,
     rect: (f64, f64, f64, f64),
     to_doc: &dyn Fn(f64, f64) -> Point,
     scale: f64,
+    mark: Option<(Glyph, CellMark)>,
 ) -> DrawList {
     let (w, h) = (rect.2 - rect.0, rect.3 - rect.1);
     let centre = to_doc(rect.0 + w / 2.0, rect.1 + h / 2.0);
@@ -221,11 +323,43 @@ fn pill(
         OP_CHIP_GROUND,
     ));
     for (index, glyph) in (0_u32..).zip(&item.glyphs) {
-        let cell_x = rect.0 + PILL_PADDING_PX + f64::from(index) * (CELL_PX + CHIP_GAP_PX);
-        let cell_y = rect.1 + PILL_PADDING_PX;
+        let (cell_x, cell_y) = cell_origin(rect, index);
         let at = |x: f64, y: f64| to_doc(cell_x + x, cell_y + y);
-        list.extend(symbol(*glyph, &at, scale, item.muted.contains(glyph)));
+        match mark.filter(|(marked, _)| marked == glyph) {
+            Some((_, cell_mark)) => list.extend(remove_mark(cell_mark, &at, scale)),
+            None => list.extend(symbol(*glyph, &at, scale, item.muted.contains(glyph))),
+        }
     }
+    list
+}
+
+/// The radius of an armed cell's ground, screen pixels.
+const ARMED_RADIUS_PX: f64 = 3.0;
+/// The × of a marked cell spans this many pixels from its cell's edge to the other.
+const CROSS_INSET_PX: f64 = 4.0;
+
+/// The × of a cell's removal in its 16 px box: in ink under the pointer, white on a rounded
+/// `--destructive` ground when armed (`docs/design-system.md` "Armed action").
+fn remove_mark(mark: CellMark, at: &dyn Fn(f64, f64) -> Point, scale: f64) -> DrawList {
+    let mut list = DrawList::default();
+    let ink: RgbaColor = match mark {
+        CellMark::Remove => OP_INK,
+        CellMark::Armed => {
+            let half = CELL_PX / 2.0;
+            list.extend(rounded_rect(
+                at(half, half),
+                (CELL_PX / scale, CELL_PX / scale),
+                ARMED_RADIUS_PX / scale,
+                Angle::from_radians(0.0),
+                OP_ARMED,
+            ));
+            RgbaColor::WHITE
+        }
+    };
+    let (near, far) = (CROSS_INSET_PX, CELL_PX - CROSS_INSET_PX);
+    let width = OUTLINE_PX / scale;
+    list.extend(thick_line(at(near, near), at(far, far), width, ink));
+    list.extend(thick_line(at(far, near), at(near, far), width, ink));
     list
 }
 
@@ -270,7 +404,7 @@ fn symbol(glyph: Glyph, at: &dyn Fn(f64, f64) -> Point, scale: f64, muted: bool)
 fn square_outline(
     at: &dyn Fn(f64, f64) -> Point,
     width_mm: f64,
-    colour: crate::color::RgbaColor,
+    colour: RgbaColor,
     dash: Option<(f64, f64)>,
 ) -> DrawList {
     let mut list = DrawList::default();
@@ -310,11 +444,7 @@ fn square_outline(
 }
 
 /// Three 45 degree lines inside the 16 px box.
-fn hatch_box(
-    at: &dyn Fn(f64, f64) -> Point,
-    width_mm: f64,
-    colour: crate::color::RgbaColor,
-) -> DrawList {
+fn hatch_box(at: &dyn Fn(f64, f64) -> Point, width_mm: f64, colour: RgbaColor) -> DrawList {
     let mut list = DrawList::default();
     for c in [-5.0_f64, 0.0, 5.0] {
         // The line y = x - c inside [0, 16]^2.
