@@ -78,7 +78,7 @@ impl Session {
     }
 
     /// The pending object as a snapshot, the record held or built from the memory.
-    fn pending_snapshot(&self, kind: &str) -> Option<GeneratedSnapshot> {
+    pub(super) fn pending_snapshot(&self, kind: &str) -> Option<GeneratedSnapshot> {
         let record = match self.generators.pending.as_ref() {
             Some(held) if held.kind == kind => held.clone(),
             _ => self.record_from_memory(kind)?,

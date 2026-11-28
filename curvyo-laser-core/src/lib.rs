@@ -338,8 +338,8 @@ pub use grid_layout::{
     GridLayout, GridSpec, Lattice, Number, Tape, TapeEdge, TapeEdges, Tick, layout,
 };
 pub use library_merge::{
-    CONFLICT_SUFFIX, MergeReason, RecordMerge, conflict_id, merge_machine_record,
-    merge_material_record,
+    CONFLICT_SUFFIX, MergeReason, RecordMerge, conflict_id, decide as decide_record_merge,
+    merge_machine_record, merge_material_record,
 };
 pub use machine_profile::{
     BaudRate, Connection, DefaultNumbers, FeedRate, FocusPulse, GENERIC_LASER_ID,
@@ -364,7 +364,8 @@ pub use machine_profiles::{MAX_RECORDS, MachineProfiles};
 pub use manifest::{ENGRAVED_GRID, PROCESS_ID, manifest};
 pub use overhang::{OVERHANG_NOTICE, OVERHANG_TOLERANCE, overhang_text};
 pub use record_envelope::{
-    LibraryWrite, RECORD_SUFFIX, is_record_id, new_record_id, record_file_name, record_id,
+    EnvelopeError, LibraryWrite, RECORD_SUFFIX, is_record_id, new_record_id, open as open_record,
+    pretty as pretty_record, record_file_name, record_id,
 };
 /// The profile names of [`is_record_id`] and [`new_record_id`] (ADR 0038 §5), kept for their
 /// callers.

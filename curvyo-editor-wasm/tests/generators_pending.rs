@@ -49,6 +49,13 @@ fn load_fonts(s: &mut Session) {
     }
 }
 
+/// Back into the Generators tool with `kind` armed (a placement ends in Select, customer
+/// 2026-11-28).
+fn rearm(s: &mut Session, kind: &str) {
+    s.set_tool(Tool::Generators);
+    s.toggle_generator_kind(kind);
+}
+
 fn panel(s: &Session) -> Value {
     serde_json::from_str(&s.generated_panel_json()).unwrap()
 }
@@ -151,11 +158,13 @@ fn an_edited_value_redraws_the_ghost_and_the_placed_object_has_exactly_those_val
     assert_eq!(placed["pending"], serde_json::Value::Null, "{placed}");
     assert_eq!(placed["label"], "Gear");
     assert_eq!(number(&placed, "teeth"), 60.0);
-    assert_eq!(s.generator_kind(), GEAR, "the segment stays armed");
-    // Undo removes the object; the segment stays armed with the same pending values.
+    // The placement ends in Select, the segment released (customer 2026-11-28).
+    assert_eq!(s.generator_kind(), "");
+    assert_eq!(s.tool(), Tool::Select);
+    // Undo removes the object; arming again starts from the same values (remembered).
     s.undo();
     assert_eq!(objects(&s), 0);
-    assert_eq!(s.generator_kind(), GEAR);
+    rearm(&mut s, GEAR);
     let again = panel(&s);
     assert_eq!(again["pending"], true);
     assert_eq!(number(&again, "teeth"), 60.0);
@@ -204,6 +213,7 @@ fn the_first_use_is_factory_then_the_last_placed_or_edited_then_factory_after_a_
     let factory = number(&panel(&s), "thickness");
     set(&mut s, "thickness", "6");
     assert!(s.place_generated(100.0, 100.0));
+    s.set_tool(Tool::Generators);
     // Arming and releasing alone change nothing.
     s.toggle_generator_kind(BOX);
     s.toggle_generator_kind(GEAR);
@@ -217,8 +227,7 @@ fn the_first_use_is_factory_then_the_last_placed_or_edited_then_factory_after_a_
     // Editing the placed object sets up the next one (criterion 12).
     assert!(s.place_generated(300.0, 100.0));
     set(&mut s, "thickness", "4");
-    s.toggle_generator_kind(BOX);
-    s.toggle_generator_kind(BOX);
+    rearm(&mut s, BOX);
     s.undo(); // undo never changes the memory
     assert!((number(&panel(&s), "thickness") - 4.0).abs() < 1e-9);
     // Another kind keeps its factory values.
@@ -247,11 +256,11 @@ fn a_selection_stays_selected_while_arming_and_another_one_shows_its_own_propert
     let mut s = session();
     s.toggle_generator_kind(BOX);
     assert!(s.place_generated(100.0, 100.0));
+    rearm(&mut s, BOX);
     assert!(s.place_generated(400.0, 100.0));
     assert_eq!(s.selected_object_count(), 1);
-    // Release and arm another segment: the selection is unchanged and not in the panel.
-    s.toggle_generator_kind(BOX);
-    s.toggle_generator_kind(GEAR);
+    // Arm another segment: the selection is unchanged and not in the panel.
+    rearm(&mut s, GEAR);
     assert_eq!(s.selected_object_count(), 1, "stays selected");
     let block = panel(&s);
     assert_eq!(block["pending"], true);
@@ -260,8 +269,10 @@ fn a_selection_stays_selected_while_arming_and_another_one_shows_its_own_propert
     assert!(s.place_generated(700.0, 100.0));
     assert_eq!(panel(&s)["pending"], serde_json::Value::Null);
     s.undo();
+    // The placement ended in Select (customer 2026-11-28): nothing is armed after the undo.
+    assert_eq!(s.generator_kind(), "");
+    rearm(&mut s, GEAR);
     assert_eq!(panel(&s)["pending"], true);
-    assert_eq!(s.generator_kind(), GEAR);
     // A convert refuses on the pending subject (it would act on the real selection).
     assert!(!s.convert_selected_generated());
 }

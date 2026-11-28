@@ -100,6 +100,8 @@ mod wasm_fracture;
 #[cfg(target_arch = "wasm32")]
 mod wasm_fuse;
 #[cfg(target_arch = "wasm32")]
+mod wasm_generator_presets;
+#[cfg(target_arch = "wasm32")]
 mod wasm_generators;
 #[cfg(target_arch = "wasm32")]
 mod wasm_gradient;

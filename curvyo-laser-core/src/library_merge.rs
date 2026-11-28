@@ -139,8 +139,9 @@ pub fn merge_material_record(id: &str, incoming: &str, local: Option<&str>) -> R
 }
 
 /// The winner of two open record texts: newest `modified`, equal `modified` by the
-/// bytewise-greater text.
-fn decide<T: Ord>(
+/// bytewise-greater text (ADR 0062 decision 5; reused by the generator presets of ADR 0105).
+#[must_use]
+pub fn decide<T: Ord>(
     incoming_modified: T,
     incoming: &str,
     local_modified: T,

@@ -1,7 +1,7 @@
 //! Slice 1 of `specs/0151-generator-ui-polish`: entering the Generators tool arms nothing, a
 //! press on a segment arms it, a second press releases it, Escape releases first and leaves
-//! second, and an armed generator stays armed after a placement (customer decision 2026-11-27,
-//! **(Proposal)**, over criterion 5's "disarmed after one placement").
+//! second, and a placement ends in Select with the segment released (customer decision
+//! 2026-11-28, replacing the "stays armed" Proposal of 2026-11-27).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -61,14 +61,17 @@ fn a_press_arms_a_second_press_releases_and_another_segment_moves_the_arming() {
 }
 
 #[test]
-fn an_armed_generator_stays_armed_after_a_placement_so_several_can_be_placed() {
+fn a_placement_releases_the_segment_and_ends_in_select() {
     let mut s = session();
     s.toggle_generator_kind(GEAR);
     assert!(s.place_generated(100.0, 100.0));
-    assert!(s.place_generated(200.0, 100.0));
-    assert_eq!(objects(&s), 2);
-    assert_eq!(s.generator_kind(), GEAR);
-    assert_eq!(s.tool(), Tool::Generators, "the tool stays active");
+    assert!(
+        !s.place_generated(200.0, 100.0),
+        "nothing is armed any more"
+    );
+    assert_eq!(objects(&s), 1);
+    assert_eq!(s.generator_kind(), "");
+    assert_eq!(s.tool(), Tool::Select, "the tool is Select");
     assert_eq!(s.selected_object_count(), 1, "the new object is selected");
 }
 

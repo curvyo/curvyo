@@ -51,12 +51,15 @@ fn the_bar_offers_box_box_from_path_gear_qr_code_and_rounded_box_and_a_press_pla
     );
     s.set_generator_kind("curvyo.generators/gear");
     assert!(s.place_generated(120.0, 80.0));
-    assert_eq!(s.tool(), Tool::Generators, "the tool stays (0151 slice 1)");
+    assert_eq!(
+        s.tool(),
+        Tool::Select,
+        "a placement ends in Select (customer 2026-11-28)"
+    );
     let block = panel(&s);
     assert_eq!(block["label"], "Gear");
     assert_eq!(block["known"], true);
-    // The kind is kept for the session.
-    assert_eq!(s.generator_kind(), "curvyo.generators/gear");
+    assert_eq!(s.generator_kind(), "", "the segment is released");
 }
 
 #[test]
