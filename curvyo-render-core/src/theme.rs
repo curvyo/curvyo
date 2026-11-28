@@ -266,6 +266,10 @@ pub const OP_MUTED_INK: RgbaColor = RgbaColor::opaque(0x5A, 0x5A, 0x5F);
 /// ink symbol.
 pub const OP_INK: RgbaColor = RgbaColor::opaque(0x3A, 0x3A, 0x3F);
 
+/// `--pen-rope` (`specs/0158-pen-display` UX notes 12.3): the Stabiliser's rope, `--toolbar-icon`
+/// at 70 %.
+pub const PEN_ROPE: RgbaColor = OP_INK.with_alpha(179);
+
 /// `--toolbar-bg`: the ground of the canvas symbol pill (`docs/ui-elements.md` §13; `specs/0101`
 /// ux-notes section 13.3). A copy of the DOM token: a theme changes both.
 pub const OP_CHIP_GROUND: RgbaColor = RgbaColor::opaque(0xDC, 0xDC, 0xE0);
@@ -399,7 +403,7 @@ pub const CLONE_LINK: RgbaColor = RgbaColor::opaque(0x7B, 0x3F, 0xD6);
 
 /// `--preview-new` (`docs/design-system.md`): the "new" half of blue-new,
 /// black-old, the hollow outline of the geometry a release would commit. An
-/// alias of [`ACCENT`], named so the preview can be re-coloured without
+/// alias of `ACCENT`, named so the preview can be re-coloured without
 /// touching the selection colour. The "old" half has no token: it is the
 /// committed object in its own style.
 pub const PREVIEW_NEW: RgbaColor = ACCENT;

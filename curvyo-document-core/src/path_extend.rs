@@ -56,6 +56,12 @@ pub struct PathGrowth {
     /// Existing anchors of `path` or of the absorbed path that are removed (the end a merge
     /// replaces).
     pub drop: Vec<AnchorId>,
+    /// The grown path's complete width profile as `(id, position, multiplier)` on its new
+    /// normalised arc length, written in place of its width points in the same commit (a Pencil
+    /// stroke that continues a path, `specs/0158-pen-display` slice 3 criterion 16). `None` keeps
+    /// the old rule: a path with width points is refused. Refused with `absorb`, and when not
+    /// empty in a shared document.
+    pub profile: Option<Vec<(AnchorId, f64, f64)>>,
 }
 
 /// A growth that passed every check: the survivor's snapshot, the absorbed path's final anchors
@@ -144,8 +150,15 @@ impl Document {
     /// Resolves and checks one growth without writing anything.
     fn plan_growth(&self, growth: &PathGrowth, close: bool) -> Result<Plan, PathEditError> {
         let survivor = self.path(growth.path).ok_or(PathEditError::NoSuchPath)?;
-        if !survivor.curve_kind.is_bezier() || !survivor.width_points.is_empty() {
+        let profiled = !survivor.width_points.is_empty();
+        if !survivor.curve_kind.is_bezier() || (profiled && growth.profile.is_none()) {
             return Err(PathEditError::NeedsConversion);
+        }
+        if let Some(points) = &growth.profile {
+            if growth.absorb.is_some() || survivor.is_compound() {
+                return Err(PathEditError::NotExtendable);
+            }
+            crate::width_profile::check_replacement(self, points, close)?;
         }
         let (outline, grown) = open_outline_at(&survivor, growth.end, growth.at)?;
         let absorbed_snapshot = match growth.absorb {
@@ -266,6 +279,9 @@ impl Document {
         if plan.close {
             write_closed(&outline.map, true);
         }
+        if let Some(points) = &growth.profile {
+            crate::width_profile::replace_points(self, &meta, points);
+        }
     }
 }
 
@@ -314,7 +330,7 @@ fn resolved(anchor: &AnchorSnapshot, replace: &[AnchorSnapshot]) -> NewAnchor {
 
 /// Writes the fields of `new` that differ from `old`: a redundant write would win against a
 /// collaborator's concurrent edit of the same register.
-fn write_changed(map: &loro::LoroMap, old: &AnchorSnapshot, new: &AnchorSnapshot) {
+pub(crate) fn write_changed(map: &loro::LoroMap, old: &AnchorSnapshot, new: &AnchorSnapshot) {
     if old.point != new.point {
         write_point(map, KEY_POINT, new.point);
     }

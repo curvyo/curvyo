@@ -1,10 +1,15 @@
-//! The samples of one Pencil stroke and their widths, computed as each sample arrives (ADR 0095
-//! decision 4; `specs/0158-pen-display` slice 1 criteria 3, 7, 8, 15).
+//! The samples of one Pencil stroke, their widths and the tips the rope makes of them, kept as
+//! each sample arrives (ADR 0095 decision 4 and amendment S1; `specs/0158-pen-display` slice 1
+//! criteria 3, 7, 8, 15, slice 3 criteria 1 to 6, 8).
+//!
+//! The pen arrays (points, times, pressures, speed, widths, length) are the pen's own; the rope
+//! changes positions only, so each tip carries the width of the pen sample that moved it.
 
-use curvyo_document_core::{Length, Point};
-use curvyo_geometry_core::StrokeSample;
+use curvyo_document_core::{Length, Point, Vec2};
+use curvyo_geometry_core::{FittedStroke, LiveFit, StartPin, StrokeSample};
 
 use super::PencilSettings;
+use super::rope::Rope;
 use crate::pen_sample::Pressure;
 use crate::pencil_pressure::{is_usable_pressure, smoothed_at};
 use crate::speed_pressure::speed_pressure_at;
@@ -39,12 +44,19 @@ pub struct PencilStroke {
     widths: Vec<Length>,
     usable: bool,
     length: f64,
+    rope: Rope,
+    /// The tips and the pen sample that moved each.
+    tips: Vec<StrokeSample>,
+    tip_source: Vec<usize>,
+    live: LiveFit,
+    /// The first tip whose width changed since the live fit last took the tips.
+    dirty_from: usize,
 }
 
 impl PencilStroke {
     /// An empty stroke drawn with `settings` (taken at its start, criterion 9).
     #[must_use]
-    pub const fn new(settings: PencilSettings) -> Self {
+    pub fn new(settings: PencilSettings) -> Self {
         Self {
             settings,
             points: Vec::new(),
@@ -54,6 +66,14 @@ impl PencilStroke {
             widths: Vec::new(),
             usable: false,
             length: 0.0,
+            rope: Rope::new(settings.rope),
+            tips: Vec::new(),
+            tip_source: Vec::new(),
+            live: LiveFit::new(
+                settings.smoothing,
+                Some(settings.widths.profile_tolerance()),
+            ),
+            dirty_from: 0,
         }
     }
 
@@ -84,6 +104,88 @@ impl PencilStroke {
         for i in from..=n {
             self.widths[i] = self.width_at(i);
         }
+        for k in (0..self.tips.len()).rev() {
+            if self.tip_source[k] < from {
+                break;
+            }
+            self.tips[k].width = self.widths[self.tip_source[k]];
+            self.dirty_from = self.dirty_from.min(k);
+        }
+        if let Some(tip) = self.rope.pull(point) {
+            self.tips.push(StrokeSample {
+                point: tip,
+                width: self.widths[n],
+            });
+            self.tip_source.push(n);
+        }
+    }
+
+    /// Starts the stroke on `point` (a continue: the end node it continues), leaving it along
+    /// `tangent` when given (criteria 14, 15). Only right after the first sample.
+    pub fn pin_start(&mut self, point: Point, tangent: Option<Vec2>) {
+        if self.tips.len() != 1 {
+            return;
+        }
+        self.rope.pin(point);
+        self.tips[0].point = point;
+        self.live.pin_start(StartPin { point, tangent });
+    }
+
+    /// Forces the stroke's first direction (a smooth join at the end node it continues).
+    pub fn pin_tangent(&mut self, tangent: Vec2) {
+        if let Some(first) = self.tips.first() {
+            self.live.pin_start(StartPin {
+                point: first.point,
+                tangent: Some(tangent),
+            });
+        }
+    }
+
+    /// The pen's run so far, in millimetres.
+    #[must_use]
+    pub const fn length_mm(&self) -> f64 {
+        self.length
+    }
+
+    /// Hands the tips to the live fit and refits its open chunk: once per frame.
+    pub fn refresh(&mut self) {
+        self.live.extend(&self.tips, self.dirty_from);
+        self.live.refresh();
+        self.dirty_from = self.tips.len();
+    }
+
+    /// The live fit, as of the last [`Self::refresh`].
+    #[must_use]
+    pub const fn live(&self) -> &LiveFit {
+        &self.live
+    }
+
+    /// The fitted stroke at the lift: the live fit of every tip, then the rope's catch-up to the
+    /// pen's last position (criteria 3, 9).
+    #[must_use]
+    pub fn fitted(&mut self) -> Option<FittedStroke> {
+        self.live.extend(&self.tips, self.dirty_from);
+        self.dirty_from = self.tips.len();
+        let catch_up = self.points.last().and_then(|&pen| {
+            self.rope.catch_up(pen).map(|point| StrokeSample {
+                point,
+                width: self.widths[self.widths.len() - 1],
+            })
+        });
+        self.live.finish(catch_up)
+    }
+
+    /// The tip and the pen's position while they differ (the rope, criterion 7).
+    #[must_use]
+    pub fn rope(&self) -> Option<(Point, Point)> {
+        let (tip, pen) = (self.rope.tip()?, *self.points.last()?);
+        (tip != pen).then_some((tip, pen))
+    }
+
+    /// The tips in order.
+    #[must_use]
+    pub fn tips(&self) -> &[StrokeSample] {
+        &self.tips
     }
 
     fn width_at(&self, i: usize) -> Length {
@@ -137,14 +239,10 @@ impl PencilStroke {
         self.points.len() < MIN_STROKE_SAMPLES || self.length < MIN_STROKE_LENGTH_MM
     }
 
-    /// The samples the fit takes.
+    /// The samples the fit takes: the tips with their widths.
     #[must_use]
     pub fn fit_samples(&self) -> Vec<StrokeSample> {
-        self.points
-            .iter()
-            .zip(&self.widths)
-            .map(|(&point, &width)| StrokeSample { point, width })
-            .collect()
+        self.tips.clone()
     }
 }
 
@@ -247,5 +345,55 @@ mod tests {
         assert!(stroke.is_too_short());
         stroke.push(Point::new(0.11, 0.0), None, 2.0);
         assert!(!stroke.is_too_short());
+    }
+
+    fn roped(rope_mm: f64, pressure: Option<f64>) -> PencilStroke {
+        let mut stroke = PencilStroke::new(PencilSettings {
+            rope: Length::from_mm(rope_mm),
+            ..settings(false)
+        });
+        for i in 0..400 {
+            let t = f64::from(i) * 0.25;
+            stroke.push(
+                Point::new(t, (t / 10.0).sin() * 5.0),
+                pressure.map(|p| Pressure::new(p + 0.3 * (t / 30.0).sin())),
+                f64::from(i) * 4.0,
+            );
+        }
+        stroke
+    }
+
+    #[test]
+    fn slice_3_criterion_2_tips_carry_the_width_of_the_sample_that_moved_them() {
+        let stroke = roped(5.0, Some(0.5));
+        assert!(stroke.tips().len() > 10 && stroke.tips().len() < 400);
+        for (tip, &source) in stroke.tips().iter().zip(&stroke.tip_source) {
+            assert_eq!(tip.width, stroke.widths()[source]);
+        }
+        // The pen arrays are the pen's own, so the too-short rule and widths ignore the rope.
+        assert_eq!(stroke.points().len(), 400);
+        let plain = roped(0.0, Some(0.5));
+        assert_eq!(plain.widths(), stroke.widths());
+        assert_eq!(plain.tips().len(), 400, "length 0: every sample is a tip");
+    }
+
+    #[test]
+    fn slice_3_criterion_5_a_mouse_and_a_pen_give_the_same_tips() {
+        let pen = roped(4.0, Some(0.5));
+        let mouse = roped(4.0, None);
+        let points = |s: &PencilStroke| s.tips().iter().map(|t| t.point).collect::<Vec<_>>();
+        assert_eq!(points(&pen), points(&mouse));
+    }
+
+    #[test]
+    fn slice_3_criterion_3_the_release_catches_up_with_the_pen() {
+        let mut stroke = roped(8.0, None);
+        let pen = *stroke.points().last().unwrap();
+        let (tip, at) = stroke.rope().unwrap();
+        assert_eq!(at, pen);
+        assert!((tip.x - pen.x).hypot(tip.y - pen.y) <= 8.0 + 1e-9);
+        let fitted = stroke.fitted().unwrap();
+        let end = fitted.anchors[fitted.anchors.len() - 1].0;
+        assert!((end.x - pen.x).hypot(end.y - pen.y) <= 0.01);
     }
 }

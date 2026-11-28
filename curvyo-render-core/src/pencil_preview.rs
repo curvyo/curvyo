@@ -1,10 +1,12 @@
 //! The draw list of a Pencil stroke in progress (`specs/0158-pen-display` slice 1 criterion 10,
-//! ADR 0095 decision 7, design-system row "Live preview outline").
+//! slice 3 criteria 7 and 8, ADR 0095 decision 7 and amendment S3, design-system rows "Live
+//! preview outline" and "Pencil stabiliser rope").
 //!
-//! With widths, the hollow outline of the raw samples: each side offset by half the sample's
-//! width along the local normal, joined by round ends, drawn as the 1.5 px `--preview-new` line
-//! over its white casing; without widths the centre line in the same look. Linear in the sample
-//! count, no boolean union.
+//! With widths, the hollow outline of points along the fitted centre line: each side offset by
+//! half the width along the local normal, joined by round ends, drawn as the 1.5 px
+//! `--preview-new` line over its white casing; without widths the centre line in the same look.
+//! A stroke is drawn chunk by chunk (the sides of each chunk, the round ends separately), so a
+//! final chunk's triangles can be kept; linear in the point count, no boolean union.
 
 use curvyo_document_core::{AnchorSnapshot, NewAnchor, Point, Vec2, ViewTransform};
 
@@ -54,6 +56,118 @@ pub fn build_pencil_preview(
         tolerance_mm,
     ));
     list
+}
+
+/// One chunk's triangles: its casing and its line, drawn casings first so that no casing covers a
+/// neighbour's line.
+#[derive(Debug, Clone, Default)]
+pub struct PencilChunkDraw {
+    /// The white casing.
+    pub casing: DrawList,
+    /// The `--preview-new` line.
+    pub line: DrawList,
+}
+
+/// The sides of one chunk of a stroke through `samples` (document points, widths in mm or `None`
+/// for the centre line), with the round start when `start_cap`.
+#[must_use]
+pub fn build_pencil_chunk(
+    samples: &[(Point, Option<f64>)],
+    start_cap: bool,
+    view: ViewTransform,
+) -> PencilChunkDraw {
+    let (points, widths) = split(samples);
+    let Some(widths) = widths else {
+        return lines(&[points], view);
+    };
+    let normals = normals(&points);
+    let side = |s: f64| -> Vec<Point> {
+        (0..points.len())
+            .map(|i| offset(points[i], normals[i], widths[i] / 2.0 * s))
+            .collect()
+    };
+    let (left, right) = (side(1.0), side(-1.0));
+    let mut polylines = vec![left.clone(), right.clone()];
+    if start_cap && !points.is_empty() {
+        let mut start = vec![right[0]];
+        cap(&mut start, points[0], normals[0], widths[0] / 2.0, -1.0);
+        start.push(left[0]);
+        polylines.push(start);
+    }
+    lines(&polylines, view)
+}
+
+/// The round end after the last of `samples` (nothing without widths).
+#[must_use]
+pub fn build_pencil_end_cap(
+    samples: &[(Point, Option<f64>)],
+    view: ViewTransform,
+) -> PencilChunkDraw {
+    let (points, widths) = split(samples);
+    let (Some(widths), Some(last)) = (widths, points.len().checked_sub(1)) else {
+        return PencilChunkDraw::default();
+    };
+    let normal = normals(&points)[last];
+    let radius = widths[last] / 2.0;
+    let mut end = vec![offset(points[last], normal, radius)];
+    cap(&mut end, points[last], normal, radius, 1.0);
+    end.push(offset(points[last], normal, -radius));
+    lines(&[end], view)
+}
+
+/// The Stabiliser's rope: a 1 px dashed `--pen-rope` line (3 on, 2 off) from the tip to the pen
+/// over a white 1 px casing on both sides, screen-space and constant at every zoom.
+#[must_use]
+pub fn build_pencil_rope(tip: Point, pen: Point, view: ViewTransform) -> DrawList {
+    let px = 1.0 / view.scale();
+    let mut list = crate::glyphs::thick_line(tip, pen, 3.0 * px, theme::SELECTION_CASING);
+    list.extend(crate::pen_cue::dash_polyline(
+        &[tip, pen],
+        3.0 * px,
+        2.0 * px,
+        px,
+        theme::PEN_ROPE,
+    ));
+    list
+}
+
+fn split(samples: &[(Point, Option<f64>)]) -> (Vec<Point>, Option<Vec<f64>>) {
+    let points = samples.iter().map(|s| s.0).collect();
+    let widths = samples.iter().map(|s| s.1).collect::<Option<Vec<f64>>>();
+    (points, widths)
+}
+
+fn offset(point: Point, normal: Vec2, distance: f64) -> Point {
+    let r = distance.max(-1e9);
+    Point::new(point.x + normal.x * r, point.y + normal.y * r)
+}
+
+/// Open polylines as the casing and the line of the preview.
+fn lines(polylines: &[Vec<Point>], view: ViewTransform) -> PencilChunkDraw {
+    let width_mm = theme::LIVE_PREVIEW_STROKE_PX / view.scale();
+    let tolerance_mm = theme::DISPLAY_TOLERANCE_PX / view.scale();
+    let mut draw = PencilChunkDraw::default();
+    for polyline in polylines.iter().filter(|p| p.len() >= 2) {
+        let anchors: Vec<AnchorSnapshot> = polyline
+            .iter()
+            .map(|&p| NewAnchor::corner(UNUSED_ANCHOR_ID, p))
+            .collect();
+        draw.casing.extend(stroke::path_stroke(
+            &anchors,
+            false,
+            width_mm * theme::CASING_WIDTH_FACTOR,
+            theme::SELECTION_CASING,
+            tolerance_mm,
+        ));
+        draw.line.extend(stroke::path_stroke(
+            &anchors,
+            false,
+            width_mm,
+            theme::PREVIEW_NEW,
+            tolerance_mm,
+        ));
+    }
+    draw
 }
 
 /// The unit normal (left of travel) at each point, from its neighbours; a point with none of its
@@ -169,6 +283,31 @@ mod tests {
             );
         }
         assert_eq!(build_pencil_preview(&[], None, view()).triangle_count(), 0);
+    }
+
+    #[test]
+    fn chunks_draw_their_sides_and_the_ends_their_caps() {
+        let samples: Vec<(Point, Option<f64>)> =
+            line(20).into_iter().map(|p| (p, Some(1.0))).collect();
+        let first = build_pencil_chunk(&samples, true, view());
+        let middle = build_pencil_chunk(&samples, false, view());
+        assert!(first.line.triangle_count() > middle.line.triangle_count());
+        assert!(build_pencil_end_cap(&samples, view()).line.triangle_count() > 0);
+        let centre: Vec<(Point, Option<f64>)> = line(20).into_iter().map(|p| (p, None)).collect();
+        assert!(
+            build_pencil_chunk(&centre, true, view())
+                .line
+                .triangle_count()
+                > 0
+        );
+        assert_eq!(
+            build_pencil_end_cap(&centre, view()).line.triangle_count(),
+            0
+        );
+        let rope = build_pencil_rope(Point::new(0.0, 0.0), Point::new(10.0, 0.0), view());
+        let colours: Vec<_> = rope.triangles.iter().map(|v| v.color).collect();
+        assert!(colours.contains(&theme::PEN_ROPE));
+        assert!(colours.contains(&theme::SELECTION_CASING));
     }
 
     #[test]

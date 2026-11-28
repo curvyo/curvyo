@@ -167,8 +167,10 @@ pub use evaluate_path::{
 };
 
 mod pen_tool;
+mod pencil_edit;
 mod pencil_pressure;
 mod pencil_tool;
+mod segment_erase;
 pub use page_membership::{PageMembership, Reach, page_contents, page_contents_with_artwork};
 mod edit_context;
 mod edit_context_text;
@@ -190,6 +192,7 @@ mod centre_lines_plan;
 mod controller_warnings;
 mod fuse_plan;
 mod kernel_operands;
+pub mod pen_window_place;
 mod placement_view;
 mod poly_star_tool;
 pub mod presence;
@@ -302,6 +305,7 @@ mod units;
 mod value_scale;
 mod viewport;
 mod weld_plan;
+pub mod window_bridge;
 pub mod workspace_rows;
 pub mod workspace_share_text;
 pub mod workspace_text;
@@ -566,6 +570,12 @@ pub use pen_tool::{
     ClosingPreview, Continuation, PenMode, PenTool, PointerUpOutcome as PenPointerUpOutcome,
     PressAction,
 };
+pub use pencil_edit::{
+    CLOSE_RUN_MM, ContinuePlan, DIRECTION_RUN_MM, EditReach, LinePoint, RedrawPlan,
+    SMOOTH_JOIN_DEGREES, StrokeStart, classify_start, closes, end_direction, fitted_anchor,
+    near_line, path_length, plan_continue, plan_redraw, replaced_stretch, smooth_join,
+    stretch_points,
+};
 pub use pencil_pressure::{
     PencilWidths, PressureCurve, is_usable_pressure, smooth_pressures, smoothed_at,
 };
@@ -590,6 +600,7 @@ pub use ruler::{
     RulerAxis, RulerDirection, RulerLabel, RulerLayout, RulerMajor, ruler_layout, ruler_layout_in,
 };
 pub use segment_bend::{BendResolution, segment_is_bendable};
+pub use segment_erase::{ErasePiece, EraseTarget, Removal, erase_target, segment_cuttable};
 pub use select_bar::{
     BarPreview, BarValue, ObjectKind, SelectBarState, ids_of_kind, only_dimensions,
     select_bar_state,

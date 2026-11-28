@@ -269,6 +269,7 @@ fn extending_or_absorbing_an_editable_curve_is_refused_without_data_loss() {
         absorb: None,
         replace: vec![],
         drop: vec![],
+        profile: None,
     };
     let before = doc.path(curve).unwrap();
     assert!(doc.extend_path(&growth).is_err());
@@ -280,6 +281,7 @@ fn extending_or_absorbing_an_editable_curve_is_refused_without_data_loss() {
         absorb: Some((curve, PathEnd::Last, controls[2].id)),
         replace: vec![],
         drop: vec![],
+        profile: None,
     };
     assert!(doc.connect_paths(&connect).is_err());
     assert_eq!(doc.path(curve).unwrap(), before);

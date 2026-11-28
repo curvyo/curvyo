@@ -70,6 +70,47 @@ pub(crate) fn clear(meta: &LoroMap) {
     }
 }
 
+/// A complete profile as `(id, position, multiplier)` triples that a command writes in place of a
+/// path's width points (`specs/0158-pen-display` slice 3, ADR 0095 amendment S4).
+pub(crate) type ProfilePoints = [(AnchorId, f64, f64)];
+
+/// Checks a complete replacement profile before a command's first write: refused in a shared
+/// document when not empty, and every point in range for an open or `closed` path.
+pub(crate) fn check_replacement(
+    doc: &Document,
+    points: &ProfilePoints,
+    closed: bool,
+) -> Result<(), PathEditError> {
+    if !points.is_empty() && doc.extended_edits_blocked() {
+        return Err(PathEditError::Shared);
+    }
+    if points.iter().all(|&(_, at, m)| valid(at, m, closed)) {
+        Ok(())
+    } else {
+        Err(PathEditError::InvalidWidthProfile)
+    }
+}
+
+/// Replaces the path's width points by `points` (checked by [`check_replacement`]), writing the
+/// history marker for a non-empty profile as `set_width_profiles` does; no commit.
+pub(crate) fn replace_points(doc: &Document, meta: &LoroMap, points: &ProfilePoints) {
+    clear(meta);
+    if points.is_empty() {
+        return;
+    }
+    let root = doc.loro().get_map(crate::document::ROOT_MAP);
+    if root.get(HISTORY_MARK).is_none() {
+        // invariant: writing a plain value to an attached root map cannot fail.
+        #[allow(clippy::unwrap_used)]
+        root.insert(HISTORY_MARK, true).unwrap();
+    }
+    for &(id, position, multiplier) in points {
+        // invariant: inserting a plain value into an attached map cannot fail.
+        #[allow(clippy::unwrap_used)]
+        meta.insert(&key(id), vec![position, multiplier]).unwrap();
+    }
+}
+
 fn valid(position: f64, multiplier: f64, closed: bool) -> bool {
     position.is_finite()
         && position >= 0.0

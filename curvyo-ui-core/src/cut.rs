@@ -85,13 +85,13 @@ pub struct CutPlan {
 }
 
 /// One operand's contour: a path's own, a primitive's outline as "Object to path" writes it.
-struct Contour {
-    id: NodeId,
-    anchors: Vec<NewAnchor>,
-    closed: bool,
+pub(crate) struct Contour {
+    pub(crate) id: NodeId,
+    pub(crate) anchors: Vec<NewAnchor>,
+    pub(crate) closed: bool,
 }
 
-fn contour_of(object: &ObjectSnapshot) -> Option<Contour> {
+pub(crate) fn contour_of(object: &ObjectSnapshot) -> Option<Contour> {
     match object {
         ObjectSnapshot::Path(_) | ObjectSnapshot::Clone(_)
             if object.drawn_path().is_some_and(|path| !path.is_compound()) =>

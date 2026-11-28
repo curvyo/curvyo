@@ -25,7 +25,9 @@ mod centre_line;
 mod cubic_fit;
 mod curve_chords;
 mod curve_contacts;
+mod curve_cuts_of;
 mod curve_intersections;
+mod curve_pairs;
 mod curve_settle;
 mod direction;
 mod flatten;
@@ -43,6 +45,7 @@ mod outline_touch;
 mod path_measure;
 mod pattern;
 mod point_fit;
+mod profile_splice;
 mod region_contact;
 mod segment;
 mod spiro;
@@ -67,6 +70,7 @@ pub use centre_line::{
     CentreLines, CentreOptions, CentrePath, CentreRole, CentreSkeleton, CentreStages,
     DEFAULT_JOIN_TIPS, DEFAULT_OPTIMISE, DEFAULT_THICK_PARTS, KeptRegion, StageRuns,
 };
+pub use curve_cuts_of::cut_parameters_of;
 pub use curve_intersections::{CutParameter, cut_parameters};
 pub use curvyo_document_core::Tolerance;
 pub use direction::direction_of_degrees;
@@ -87,6 +91,7 @@ pub use pattern::{
     PatternOutline, PatternPiece, pattern_pieces, pattern_pieces_of,
 };
 pub use point_fit::{FitError, PointPair, SimilarityFit, fit_similarity};
+pub use profile_splice::{BLEND_MM, KEPT_MM, OldWidths, SpliceSpan, profile_splice};
 pub use segment::{
     BentHandles, Subdivision, bend_segment_handles, nearest_point_on_segment, segment_bounds,
     subdivide_at_parameter,
@@ -95,7 +100,10 @@ pub use spiro::{
     SpiroControl, SpiroCubic, SpiroError, SpiroShape, evaluate_spiro, solve_spiro, spiro_cubics,
 };
 pub use stack_regions::StackError;
-pub use stroke_fit::{CORNER_DEGREES, FittedStroke, MIN_ACCURACY_MM, StrokeSample, fit_stroke};
+pub use stroke_fit::{
+    CORNER_DEGREES, ChunkView, FittedStroke, LiveFit, MIN_ACCURACY_MM, SEAM_SPACING_MM, StartPin,
+    StrokeSample, fit_stroke,
+};
 pub use stroke_outline::{StrokeOutlineError, StrokeShape, stroke_outline};
 pub use variable_stroke::{VariableStrokeError, variable_stroke_outline};
 pub use visible_region::{Visible, visible_regions};

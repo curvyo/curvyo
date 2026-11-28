@@ -70,7 +70,7 @@ pub fn build_pen_cue(
 }
 
 /// A node's idle look: white fill inside its outline, the shape of its kind.
-fn idle_glyph(point: Point, kind: AnchorKind, view: ViewTransform) -> DrawList {
+pub(crate) fn idle_glyph(point: Point, kind: AnchorKind, view: ViewTransform) -> DrawList {
     let glyph = match kind {
         AnchorKind::Corner => glyphs::square,
         AnchorKind::Symmetric => glyphs::diamond,
@@ -132,7 +132,13 @@ fn cubic_at(p0: Point, p1: Point, p2: Point, p3: Point, t: f64) -> Point {
 }
 
 /// `samples` as dashes of `dash` and `gap` millimetres along their length.
-fn dash_polyline(samples: &[Point], dash: f64, gap: f64, width: f64, color: RgbaColor) -> DrawList {
+pub(crate) fn dash_polyline(
+    samples: &[Point],
+    dash: f64,
+    gap: f64,
+    width: f64,
+    color: RgbaColor,
+) -> DrawList {
     let mut list = DrawList::default();
     let mut drawing = true;
     let mut left = dash;
