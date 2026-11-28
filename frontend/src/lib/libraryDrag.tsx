@@ -162,9 +162,10 @@ export function watchCanvasDrag(
     if (slot && last && !slot.multiPage()) {
       if (last.kind !== "refused") {
         // A slot of another laser page: the release activates that page and puts into the slot
-        // (criterion 9, Proposal 2026-11-26); the activation is no step, the put is one.
+        // (criterion 9, Proposal 2026-11-26); the activation is no step, the put is one, and the
+        // view stays as for every drop (`specs/0165` criterion 3).
         if (last.page) {
-          slot.getSession()?.activate_page(last.page);
+          slot.getSession()?.activate_page_in_place(last.page);
         }
         slot.onSlot(last, event.altKey, event.ctrlKey || event.metaKey);
       }

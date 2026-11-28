@@ -1,5 +1,5 @@
 // Tester acceptance cases for `specs/0112-test-grid-and-materials` on the view-only criteria: the
-// dimmed tool's tooltip (criterion 1), the bar's uncaptioned row 1 with the read-only test id and
+// tool's absence off laser pages (criterion 1, revised by 0165), the bar's uncaptioned row 1 with the read-only test id and
 // the Crosshatch toggle and no sliders (3, 4), the test row's photo glyph and state line (22), the
 // test detail (23, 24), the photo scale, type and Camera rule (27), "Photo not found" (31) and
 // nothing leaving the machine (33). Written from the spec and the UX notes; they use the pure
@@ -24,9 +24,10 @@ function fixture(path: string): string {
   return readFileSync(new URL(path, FIXTURES), "utf8");
 }
 
-test("c1: the dimmed Test grid tool says Laser pages only.", () => {
+test("c1 (revised by 0165 criterion 2): the Test grid tool is absent off laser pages, not dimmed", () => {
   const rail = source("components/ToolRail.tsx");
-  assert.match(rail, /unavailable=\{[^}]*"Laser pages only\."/);
+  assert.match(rail, /\{testGridAvailable \? \(\s*<ToolButton\s+tool="test-grid"/);
+  assert.doesNotMatch(rail, /Laser pages only/);
 });
 
 test("c3: row 1 shows the test id read-only with the tooltip Test id; Crosshatch is # for Engrave", () => {
