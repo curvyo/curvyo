@@ -12,6 +12,7 @@ import { BrowserGrid, type GridHandle } from "@/components/libraryBrowser/Browse
 import { BrowserHeader } from "@/components/libraryBrowser/BrowserHeader";
 import { GuideView } from "@/components/libraryBrowser/GuideView";
 import { KeywordLicencesView } from "@/components/libraryBrowser/KeywordLicencesView";
+import { GeneratorsSet } from "@/components/libraryBrowser/GeneratorsSet";
 import { SetsGrid, type SetsHandle } from "@/components/libraryBrowser/SetsGrid";
 import type { LibraryBrowserApi } from "@/hooks/useLibraryBrowser";
 import type { PaneLayout } from "@/lib/fontPreviewLayout";
@@ -697,6 +698,13 @@ export function LibraryBrowser({ api, layout, onSwitchView, canvasRef, onReturnF
         ) : view === "licences" ? (
           <KeywordLicencesView />
         ) : view === "sets" ? (
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {/* The built-in Generators set (`specs/0151` slice 3): from the session, never scanned. */}
+          {searching ? null : (
+            <div className="max-h-[40%] shrink-0 overflow-y-auto border-b border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)]">
+              <GeneratorsSet {...ctx} version={store.version} />
+            </div>
+          )}
           <SetsGrid
             ref={setsRef}
             answer={sets}
@@ -721,6 +729,7 @@ export function LibraryBrowser({ api, layout, onSwitchView, canvasRef, onReturnF
             }
             onClearAll={sets.empty && canClear ? clearAll : null}
           />
+          </div>
         ) : (
           <BrowserGrid
             ref={gridRef}

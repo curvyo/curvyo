@@ -21,6 +21,7 @@ import {
 } from "@/lib/librarySyncView";
 import { openRoomNow, setGroupWorkspaces } from "@/lib/backgroundWorkspace";
 import { flushMaterialWrites } from "@/lib/materialsFile";
+import { flushGeneratorPresetWrites } from "@/lib/generatorPresetsFile";
 import { flushMachineWrites } from "@/lib/machineProfilesFile";
 import { type StallWatch, lookAt, startWatch } from "@/lib/stallWatch";
 import { mintPeerId, wasmLoaded, wasmReady } from "@/lib/editorSession";
@@ -579,6 +580,7 @@ export function useDevices(
           }
           void flushMachineWrites(session, syncRef.current);
           void flushMaterialWrites(session, syncRef.current);
+          void flushGeneratorPresetWrites(session);
         }
         pumpFonts(group, libraryAnswerRef.current === "yes");
         void persist(group);
@@ -881,7 +883,7 @@ export function useDevices(
   /** The per-item library toggle (criteria 3, 4, 10): on writes the local record's text, off
    * keeps the local copy with its marker entry (`specs/0116-library-sync`). */
   const librarySwitch = useCallback(
-    (kind: "machine" | "material", id: string, on: boolean) => {
+    (kind: "machine" | "material" | "generator_preset", id: string, on: boolean) => {
       const group = groupRef.current;
       const session = getSession();
       if (!group || !session) {

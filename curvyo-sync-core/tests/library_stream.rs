@@ -185,3 +185,50 @@ fn the_room_snapshot_carries_both_streams() {
     assert_eq!(entries[1].bytes, library);
     assert!(assembler.is_complete());
 }
+
+const PRESET: &str = "0b6c3f1e-2a4d-4b8e-9c7f-1d2e3f4a5b6c";
+const PRESET_TEXT: &str = "{
+  \"format_version\": 1,
+  \"id\": \"0b6c3f1e-2a4d-4b8e-9c7f-1d2e3f4a5b6c\",
+  \"generator\": \"curvyo.generators/gear\",
+  \"name\": \"ZQX-PRESET-7731\",
+  \"modified\": 1765000000000,
+  \"params\": {}
+}
+";
+
+/// The golden bytes of a generator preset entry and its switch-off marker (`specs/0151` slice 3,
+/// ADR 0105 decision 4 and consequences): one more map, `generator_presets`, in the same list;
+/// a joined replica takes both in order. Regenerate with `CURVYO_UPDATE_GOLDEN=1`.
+#[test]
+fn golden_generator_preset_records_v1() {
+    let a = LibraryList::new(PEER);
+    let start = a.snapshot().unwrap();
+    let before = a.version();
+    a.set(LibraryKind::GeneratorPreset, PRESET, PRESET_TEXT)
+        .unwrap();
+    let entry = a.export_updates(&before).unwrap();
+    let before_off = a.version();
+    a.switch_off(LibraryKind::GeneratorPreset, PRESET).unwrap();
+    let off = a.export_updates(&before_off).unwrap();
+    golden(
+        "generator_preset_record_v1.bin",
+        &encode_library_record(PEER, &entry),
+    );
+    golden(
+        "generator_preset_off_marker_v1.bin",
+        &encode_library_record(PEER, &off),
+    );
+
+    let b = LibraryList::from_snapshot(0x0a0b_0c0d_0e0f_1011, &start).unwrap();
+    b.import_updates(&golden_update("generator_preset_record_v1.bin"))
+        .unwrap();
+    let on = b.entry(LibraryKind::GeneratorPreset, PRESET).unwrap();
+    assert!(on.sync);
+    assert_eq!(on.text.as_deref(), Some(PRESET_TEXT));
+    b.import_updates(&golden_update("generator_preset_off_marker_v1.bin"))
+        .unwrap();
+    let marker = b.entry(LibraryKind::GeneratorPreset, PRESET).unwrap();
+    assert!(!marker.sync);
+    assert_eq!(marker.text, None);
+}
