@@ -51,6 +51,9 @@ impl Session {
     /// "Detach part". `false` when nothing is selected, the part does not exist, it is detached
     /// already or the box has no operation (a notice says so).
     pub fn detach_selected_part(&mut self, key: &str) -> bool {
+        if self.pending_subject().is_some() {
+            return false;
+        }
         let Some(id) = self.the_selected_box() else {
             return false;
         };
@@ -80,6 +83,9 @@ impl Session {
     /// Attach part: the part `key` of the selected rounded box runs with the box's operations
     /// again. One step "Attach part". `false` when it was not detached.
     pub fn attach_selected_part(&mut self, key: &str) -> bool {
+        if self.pending_subject().is_some() {
+            return false;
+        }
         let Some(id) = self.the_selected_box() else {
             return false;
         };

@@ -212,6 +212,19 @@ export function PropertiesPanel({
   const placedFrom = useRef(editor.tool);
   const placedPending = useRef(false);
   const { pressTab } = doc;
+  // Arming a segment shows the Style tab with the pending block, and a placement while armed shows
+  // the placed object there, from every tab (`specs/0151` UX notes §1.1 and §3.2).
+  const wasPending = useRef(false);
+  useEffect(() => {
+    const pending = generators.view?.pending === true;
+    const placedWhileArmed =
+      wasPending.current && !pending && generators.view !== null && editor.tool === "generators";
+    if ((pending && !wasPending.current) || placedWhileArmed) {
+      setOpen(true);
+      pressTab("style");
+    }
+    wasPending.current = pending;
+  }, [editor.tool, generators.view, pressTab, setOpen]);
   useEffect(() => {
     if (placedFrom.current === "generators" && editor.tool === "select") {
       placedPending.current = true;
@@ -366,7 +379,7 @@ export function PropertiesPanel({
       ? page.name
       : doc.view.content === "style"
         ? // A generated object is named by its kind ("Gear", "Box"; `specs/0141` UX notes §3).
-          (generators.view?.label ?? panel.view.subject)
+          (generators.view?.subject ?? panel.view.subject)
         : doc.view.content === "fonts"
           ? fontsSubject(editor.text.fonts)
           : doc.view.content === "library"
@@ -691,7 +704,7 @@ export function PropertiesPanel({
                       criterion 12). */}
                   {printAndCut.marks ? (
                     <RegistrationMarksBlock api={printAndCut} onReturnFocus={returnFocus} />
-                  ) : placedPage === "" ? (
+                  ) : placedPage === "" && generators.view?.pending !== true ? (
                     <StyleSection
                       panel={panel}
                       gradient={gradient}

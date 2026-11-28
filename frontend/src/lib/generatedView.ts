@@ -94,6 +94,11 @@ export interface GeneratedView {
   loading: boolean;
   /** The face the text names is missing on this computer (the Font row says so). */
   fontMissing: boolean;
+  /** The block is the pending object's of an armed segment (`specs/0151` slice 2): no object
+   * exists yet, so no Stroke, Fill, Convert, Replace outline or Parts. */
+  pending: boolean;
+  /** The subject line: "New gear" for the pending object, else the kind's name. */
+  subject: string;
 }
 
 /** The decoder of `generated_panel_json`: `null` for no block. */
@@ -114,6 +119,8 @@ export function decodeGeneratedView(text: string): GeneratedView | null {
     family?: GeneratedFamily | null;
     loading?: unknown;
     font_missing?: unknown;
+    pending?: unknown;
+    subject?: unknown;
     parts?: { key: string; name: string; detached?: boolean; operation?: string; can_detach?: boolean }[];
     rows?: {
       group: string;
@@ -141,6 +148,8 @@ export function decodeGeneratedView(text: string): GeneratedView | null {
     family: view.family ?? null,
     loading: view.loading === true,
     fontMissing: view.font_missing === true,
+    pending: view.pending === true,
+    subject: typeof view.subject === "string" ? view.subject : view.label,
     parts: (view.parts ?? []).map((part) => ({
       key: part.key,
       name: part.name,

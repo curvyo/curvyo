@@ -5,12 +5,13 @@
 //! `curvyo_ui_core::instance`; this is the glue to the session's selection and history.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use curvyo_document_core::{
     FontRef, GeneratedRecord, NodeId, ObjectSnapshot, Point, ViewTransform,
 };
+use curvyo_extension_core::StoredParams;
 use curvyo_render_core::DrawList;
 use curvyo_ui_core::instance;
 use curvyo_ui_core::instance_source;
@@ -48,6 +49,7 @@ mod code_fonts;
 mod handles;
 mod panel;
 mod parts;
+mod pending;
 mod refusal;
 mod resize_rules;
 mod source;
@@ -76,8 +78,21 @@ pub(super) struct GeneratorsState {
     knobs: handles::KnobState,
     /// The live preview in flight, if any.
     preview: Option<Preview>,
-    /// The defaults of the chosen kind, for the ghost: generated once per kind.
-    ghost: RefCell<Option<(String, GeneratedRecord)>>,
+    /// The ghost's outline, generated once per (kind, values): hover frames generate nothing.
+    ghost: RefCell<Option<(String, StoredParams, GeneratedRecord)>>,
+    /// The values this session last placed or edited, by kind (`0151` criterion 12): session
+    /// memory only, handed over as opaque JSON when another session takes the editor, never saved.
+    memory: BTreeMap<String, StoredParams>,
+    /// The pending object of the armed kind (`0151` criterion 9): its record, held so that content
+    /// the generator cannot draw keeps the last valid outline. `None` while nothing is armed.
+    pending: Option<GeneratedRecord>,
+    /// The selection held when the segment was armed: the panel shows the pending block while the
+    /// selection is this one (or empty).
+    armed_selection: Vec<NodeId>,
+    /// Where the ghost rests: the last point the pointer was over the canvas since arming.
+    rest: Option<Point>,
+    /// No ghost until the pointer moves again: it would lie on the object just placed.
+    ghost_hidden: bool,
     /// The generated objects whose stored parameters cannot be drawn (their stored outline is the
     /// last valid one), worked out once per read of the document (`0144` criterion 13).
     unsolved: RefCell<Option<(Arc<DocumentRead>, Vec<NodeId>)>>,
@@ -163,6 +178,7 @@ impl Session {
         if instance::find_kind(&self.manufacturing.extensions, kind).is_some() {
             kind.clone_into(&mut self.generators.kind);
             self.remember_family_kind(kind);
+            self.begin_pending();
         }
     }
 
@@ -179,6 +195,7 @@ impl Session {
             && (armed == kind || family(&armed).is_some_and(|f| family(kind) == Some(f)));
         if same {
             self.generators.kind.clear();
+            self.end_pending();
         } else {
             self.set_generator_kind(kind);
         }
@@ -186,12 +203,17 @@ impl Session {
 
     /// Releases the armed generator, `true` when one was armed (the first step of Escape).
     pub(in crate::session) fn disarm_generator(&mut self) -> bool {
+        self.end_pending();
         !std::mem::take(&mut self.generators.kind).is_empty()
     }
 
     /// The pointer over the canvas with the tool active.
     pub(in crate::session) fn generators_hover(&mut self, point: Option<Point>) {
         self.generators.hover = point;
+        if point.is_some() {
+            self.generators.rest = point;
+            self.generators.ghost_hidden = false;
+        }
     }
 
     /// A release of the tool at `point`: places the chosen kind there.
@@ -240,10 +262,8 @@ impl Session {
                 super::KeyOutcome::Ignored
             };
         }
-        let at = self.pointer_position.unwrap_or_else(|| {
-            let (width, height) = self.viewport.canvas_size();
-            self.viewport.screen_to_document(width / 2.0, height / 2.0)
-        });
+        // At the ghost: the pointer, else where the ghost rests, else the visible middle.
+        let at = self.ghost_point();
         if self.place_generated_at(at) {
             super::KeyOutcome::ToolChanged
         } else {
@@ -267,13 +287,35 @@ impl Session {
         let name = self
             .kind_label(&kind)
             .map(|label| format!("Add {}", instance::noun(label)));
+        // The values set up in the panel, else the last used, else the factory values.
+        let params = self
+            .generators
+            .pending
+            .as_ref()
+            .filter(|held| held.kind == kind)
+            .map(|held| held.params.clone());
         let placed: Option<NodeId> = self.recording_named_guarded(name, |this| {
-            instance::place(&this.document, &this.manufacturing.extensions, &kind, at).ok()
+            let found = instance::find_kind(&this.manufacturing.extensions, &this.generator_kind())?;
+            let params = params
+                .clone()
+                .unwrap_or_else(|| curvyo_extension_core::Param::defaults(&found.kind.schema()));
+            instance::place_with(
+                &this.document,
+                &this.manufacturing.extensions,
+                &this.generator_kind(),
+                at,
+                &params,
+            )
+            .ok()
         });
         let Some(id) = placed else {
             return false;
         };
         self.selection.set(&[id]);
+        self.remember_generated(id);
+        self.note_refusal_of(id);
+        // The ghost would lie on the object just placed until the pointer moves again.
+        self.generators.ghost_hidden = true;
         true
     }
 
@@ -301,11 +343,12 @@ impl Session {
         {
             let objects = self.objects();
             if let Some(id) = self.outline_under(Some(at))
-                && let Ok((marks, centre)) = instance_source::hover_marks(
+                && let Ok((marks, centre)) = instance_source::hover_marks_with(
                     &self.document,
                     &self.manufacturing.extensions,
                     &kind,
                     id,
+                    self.base_params(&kind).as_ref(),
                 )
             {
                 let map = move |p: Point| Point::new(p.x + centre.x, p.y + centre.y);
@@ -366,7 +409,8 @@ impl Session {
     /// the result is selected: a gear's path, a box's plates. `false` when nothing converted.
     pub fn convert_selected_generated(&mut self) -> bool {
         let ids = self.selected_generated();
-        if ids.is_empty() {
+        // The pending block has no Convert; the selection may be a real object (`0151` criterion 17).
+        if ids.is_empty() || self.pending_subject().is_some() {
             return false;
         }
         // "Convert gear to paths" for one kind, "Convert to paths" for a mix or an unknown kind.
@@ -450,37 +494,35 @@ impl Session {
         }
     }
 
-    /// The outline of what a release would place, drawn under the pointer in the "Drag ghost"
-    /// look: the real outline of the chosen kind at its defaults (UX notes §2).
+    /// The outline of what a release would place, drawn at the ghost point in the "Drag ghost"
+    /// look: the real outline of the armed kind from the pending values (`0151` criterion 10).
     pub(in crate::session) fn generators_draw_list(&self, view: ViewTransform) -> DrawList {
         // No ghost for a kind built from an outline: the box lands beside the outline, not under
         // the pointer (`0149` UX notes §2).
-        if self.source_kind().is_some() {
+        if self.source_kind().is_some() || self.button_down {
             return DrawList::default();
         }
-        let Some(at) = self.generators.hover.filter(|_| {
-            self.tool == Tool::Generators && self.pointer_position.is_some() && !self.button_down
-        }) else {
-            return DrawList::default();
+        self.pending_ghost(view)
+    }
+
+    /// A placed code that cannot be drawn enters the refusals at once, so it draws in the No
+    /// solution look in the first frame (`0144` criterion 13).
+    fn note_refusal_of(&mut self, id: NodeId) {
+        let Some(found) = self.document.generated_params(id) else {
+            return;
         };
-        let kind = self.generator_kind();
-        let mut memo = self.generators.ghost.borrow_mut();
-        // The defaults of a kind are generated once, not on every frame of the hover.
-        if memo.as_ref().is_none_or(|(held, _)| *held != kind) {
-            let Some(found) = instance::find_kind(&self.manufacturing.extensions, &kind) else {
-                return DrawList::default();
-            };
-            let Some(record) = instance::new_ghost_record(&found) else {
-                return DrawList::default();
-            };
-            *memo = Some((kind, record));
+        if instance::can_refuse(&self.manufacturing.extensions, &found.kind)
+            && instance::is_refused(
+                &self.manufacturing.extensions,
+                &found.kind,
+                &found.params,
+                found.seed,
+            )
+        {
+            self.generators
+                .refusals
+                .borrow_mut()
+                .insert(id, (found.params, true));
         }
-        let Some((_, record)) = memo.as_ref() else {
-            return DrawList::default();
-        };
-        let Some(path) = curvyo_ui_core::instance_preview::ghost_path(record, at) else {
-            return DrawList::default();
-        };
-        curvyo_render_core::build_drag_ghost(&[ObjectSnapshot::Path(path)], view)
     }
 }

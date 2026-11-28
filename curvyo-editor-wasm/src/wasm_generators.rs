@@ -35,7 +35,20 @@ impl WasmSession {
         self.session.place_generated(x, y)
     }
 
-    /// The Generator block of the one selected generated object as JSON, or `null`.
+    /// The values last used per generator kind as opaque JSON (`specs/0151` criterion 12), for the
+    /// host to hand to the session that takes the editor next; never stored.
+    #[must_use]
+    pub fn generator_memory_json(&self) -> String {
+        self.session.generator_memory_json()
+    }
+
+    /// Takes the values another session last used; anything that is not that JSON changes nothing.
+    pub fn set_generator_memory_json(&mut self, text: &str) {
+        self.session.set_generator_memory_json(text);
+    }
+
+    /// The Generator block of the pending object while a segment is armed (`"pending": true`),
+    /// else of the one selected generated object, as JSON, or `null`.
     #[must_use]
     pub fn generated_panel_json(&self) -> String {
         self.session.generated_panel_json()

@@ -592,7 +592,7 @@ export function GeneratorBlock({
   return (
     <div
       role="group"
-      aria-label={view.label}
+      aria-label={view.subject}
       aria-busy={view.loading}
       className="flex flex-col gap-4"
       data-generator-block
@@ -623,7 +623,7 @@ export function GeneratorBlock({
           ) : (
             <h3 className={SECTION_HEADING}>{group.label}</h3>
           )}
-          {group.label === "Size" && view.label === "Path box" ? (
+          {group.label === "Size" && view.label === "Path box" && !view.pending ? (
             <Button icon={Replace}
               data-generator-replace-outline
               onClick={() => {
@@ -670,18 +670,23 @@ export function GeneratorBlock({
           ) : null}
         </section>
       ))}
-      <PartsGroup api={api} onReturnFocus={onReturnFocus} />
-      <Button icon={Spline}
-        data-generator-convert
-        onClick={() => {
-          api.convert();
-          // The button leaves the tree with the block, by pointer or by key: focus goes to the
-          // canvas (UX notes §11).
-          onReturnFocus();
-        }} className="min-w-[244px]"
-      >
-        Convert to paths
-      </Button>
+      {/* A pending object has nothing to convert, detach or replace (`0151` criterion 9). */}
+      {view.pending ? null : (
+        <>
+          <PartsGroup api={api} onReturnFocus={onReturnFocus} />
+          <Button icon={Spline}
+            data-generator-convert
+            onClick={() => {
+              api.convert();
+              // The button leaves the tree with the block, by pointer or by key: focus goes to the
+              // canvas (UX notes §11).
+              onReturnFocus();
+            }} className="min-w-[244px]"
+          >
+            Convert to paths
+          </Button>
+        </>
+      )}
       </div>
     </div>
   );

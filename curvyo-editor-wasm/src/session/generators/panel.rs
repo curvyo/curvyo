@@ -26,6 +26,9 @@ impl Session {
     /// block; mixed selections show none in this first slice).
     #[must_use]
     pub fn generated_panel_json(&self) -> String {
+        if let Some(kind) = self.pending_subject() {
+            return self.pending_panel_json(&kind);
+        }
         let selected = self.selected_generated();
         let [id] = selected[..] else {
             return "null".to_owned();
@@ -48,8 +51,18 @@ impl Session {
             return "null".to_owned();
         };
         value["parts"] = Value::Array(rows);
-        // On a laser page colours are operations, not paints (`0144` criterion 25): the Finder
-        // colour and Background rows are hidden there and keep their stored values.
+        self.hide_colour_rows_on_laser_pages(&mut value);
+        value["contrast_low"] = Value::Bool(self.code_contrast_is_low(id, &snapshot.record.kind));
+        value["family"] = self.family_json(&snapshot.record.kind);
+        // The face the text is set in is not loaded yet, or missing on this computer (ADR 0092 §3).
+        value["loading"] = Value::Bool(self.code_loading(id));
+        value["font_missing"] = Value::Bool(self.code_font_missing(id));
+        value.to_string()
+    }
+
+    /// On a laser page colours are operations, not paints (`0144` criterion 25): the Finder
+    /// colour and Background rows are hidden there and keep their stored values.
+    pub(super) fn hide_colour_rows_on_laser_pages(&self, value: &mut Value) {
         if !self.active_page().kind.is_drawing()
             && let Some(rows) = value["rows"].as_array_mut()
         {
@@ -60,17 +73,11 @@ impl Session {
                 )
             });
         }
-        value["contrast_low"] = Value::Bool(self.code_contrast_is_low(id, &snapshot.record.kind));
-        value["family"] = self.family_json(&snapshot.record.kind);
-        // The face the text is set in is not loaded yet, or missing on this computer (ADR 0092 §3).
-        value["loading"] = Value::Bool(self.code_loading(id));
-        value["font_missing"] = Value::Bool(self.code_font_missing(id));
-        value.to_string()
     }
 
     /// The Symbology group of the block: the family's heading, its kinds in manifest order and the
     /// current one; `null` for a kind without a family.
-    fn family_json(&self, kind: &str) -> Value {
+    pub(super) fn family_json(&self, kind: &str) -> Value {
         let Some(family) = instance::find_kind(&self.manufacturing.extensions, kind)
             .and_then(|found| found.kind.family)
         else {
@@ -129,6 +136,9 @@ impl Session {
     /// `"spokes"`): the generator clamps and derives, one step. Answers JSON
     /// `{"written": bool, "notices": [...]}`, or `{"error": "..."}`.
     pub fn set_generated_value(&mut self, key: &str, value: &str) -> String {
+        if let Some(kind) = self.pending_subject() {
+            return self.set_pending_value(&kind, key, value);
+        }
         self.generators.preview = None;
         let selected = self.selected_generated();
         let [id] = selected[..] else {
@@ -192,6 +202,7 @@ impl Session {
         });
         match outcome {
             Some(Ok(changed)) => {
+                self.remember_generated(id);
                 // The frame after this commit generates nothing again to know the answer.
                 if let Some(found) = self.document.generated_params(id) {
                     let params = found.params;
@@ -213,6 +224,9 @@ impl Session {
     /// [`Session::set_generated_value`]; [`Session::cancel_generated_preview`] drops it. Answers
     /// JSON `{"notices": [...]}` or `{"error": "..."}`.
     pub fn preview_generated_value(&mut self, key: &str, value: &str) -> String {
+        if let Some(kind) = self.pending_subject() {
+            return self.preview_pending_value(&kind, key, value);
+        }
         let selected = self.selected_generated();
         let [id] = selected[..] else {
             return json!({"error": "no generated object"}).to_string();

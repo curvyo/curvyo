@@ -261,6 +261,7 @@ impl Session {
             )
             .is_ok()
         });
+        self.remember_generated(drag.id);
         true
     }
 
