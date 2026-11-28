@@ -31,11 +31,24 @@ pub const FIRST_SYNC_CONFIRM: &str =
 /// `material_arrived_notice` instead.
 #[must_use]
 pub fn arrived_notice(fonts: usize, machines: usize, materials: usize) -> String {
+    library_arrived_notice(fonts, machines, materials, 0)
+}
+
+/// [`arrived_notice`] with generator presets as one more kind (`0151` UX notes P5.4): "3 fonts,
+/// 2 machine profiles and 4 generator presets arrived."
+#[must_use]
+pub fn library_arrived_notice(
+    fonts: usize,
+    machines: usize,
+    materials: usize,
+    presets: usize,
+) -> String {
     let mut parts = Vec::new();
     for (count, one, many) in [
         (fonts, "font", "fonts"),
         (machines, "machine profile", "machine profiles"),
         (materials, "material", "materials"),
+        (presets, "generator preset", "generator presets"),
     ] {
         if count > 0 {
             parts.push(format!("{count} {}", if count == 1 { one } else { many }));
@@ -55,6 +68,26 @@ pub fn arrived_notice(fonts: usize, machines: usize, materials: usize) -> String
         format!("{list} arrived.")
     }
 }
+
+/// The notice when exactly one generator preset arrived (`0151` criterion 26, UX notes P5.4):
+/// "Generator preset `<name>` arrived.", the name cut to 24 characters.
+#[must_use]
+pub fn preset_arrived_notice(name: &str) -> String {
+    format!("Generator preset {} arrived.", cut_label(name, 24))
+}
+
+/// The notice of an offline conflict of a preset (`0151` criterion 27, UX notes P5.5): the
+/// loser stays a visible local preset.
+#[must_use]
+pub fn preset_conflict_notice(name: &str) -> String {
+    format!(
+        "Preset {} was edited on two devices; both kept.",
+        cut_label(name, 24)
+    )
+}
+
+/// The state line of an open preset list while this device is in no group (UX notes P5.2).
+pub const PRESET_PAIR_FIRST_LINE: &str = "Pair a device to sync generator presets.";
 
 /// The notice when exactly one font arrived (UX notes section 5): the family or file name cut
 /// to 24 characters, at most 70 in all.

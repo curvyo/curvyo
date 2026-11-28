@@ -339,7 +339,7 @@ pub fn place_with(
 pub use crate::instance_scale::{ResizePlan, apply_resize, is_resize, plan_resize, resize};
 pub use crate::instance_switch::{Switched, switch_kind, switch_record};
 pub use crate::instance_value::{
-    Changed, InstanceSource, ValuePlan, change_parameter, change_value, plan_value,
+    Changed, InstanceSource, ValuePlan, change_parameter, change_value, change_values, plan_value,
     plan_value_snapshot,
 };
 

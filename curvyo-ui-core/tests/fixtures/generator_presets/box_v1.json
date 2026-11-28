@@ -1,0 +1,48 @@
+{
+  "format_version": 1,
+  "id": "6f1c2a4e-9b3d-4c1a-8e2f-0a1b2c3d4e5f",
+  "generator": "curvyo.generators/box",
+  "name": "Box 3 mm plywood",
+  "modified": 1765000000000,
+  "params": {
+    "clearance": {
+      "mm": 0.0
+    },
+    "finger_width": {
+      "mm": 6.0
+    },
+    "gap": {
+      "mm": 5.0
+    },
+    "inner_depth": {
+      "mm": 80.0
+    },
+    "inner_height": {
+      "mm": 50.0
+    },
+    "inner_width": {
+      "mm": 100.0
+    },
+    "joint_count": {
+      "count": 0
+    },
+    "joint_gap": {
+      "mm": 0.0
+    },
+    "joint_pattern": {
+      "choice": "even"
+    },
+    "joint_spread": {
+      "count": 0
+    },
+    "kerf": {
+      "mm": 0.0
+    },
+    "lid": {
+      "choice": "none"
+    },
+    "thickness": {
+      "mm": 3.0
+    }
+  }
+}

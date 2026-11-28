@@ -193,6 +193,12 @@ mod kernel_operands;
 mod placement_view;
 mod poly_star_tool;
 pub mod presence;
+/// The maker's generator presets on this device (ADR 0105, `0151` slice 3).
+pub mod preset_library;
+/// The text of one generator preset record (ADR 0105).
+pub mod preset_record;
+/// The values a generator preset holds and gives (ADR 0105 decisions 2 and 3).
+pub mod preset_values;
 mod preview_faces;
 mod preview_sample;
 mod recovery_prune;

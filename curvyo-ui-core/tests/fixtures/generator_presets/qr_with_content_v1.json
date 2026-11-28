@@ -1,0 +1,77 @@
+{
+  "format_version": 1,
+  "id": "6f1c2a4e-9b3d-4c1a-8e2f-0a1b2c3d4e5f",
+  "generator": "curvyo.codes/qr",
+  "name": "Wi-Fi",
+  "modified": 1765000000000,
+  "params": {
+    "background": {
+      "on": false
+    },
+    "background_colour": {
+      "rgb": [
+        255,
+        255,
+        255
+      ]
+    },
+    "content": {
+      "text": "ZQX-CODE-7731"
+    },
+    "ec": {
+      "choice": "m"
+    },
+    "finder_colour": {
+      "rgb": [
+        0,
+        0,
+        0
+      ]
+    },
+    "finder_colour_on": {
+      "on": false
+    },
+    "finder_inner": {
+      "choice": "square"
+    },
+    "finder_outer": {
+      "choice": "square"
+    },
+    "inverted": {
+      "on": false
+    },
+    "logo": {
+      "on": false
+    },
+    "logo_margin": {
+      "count": 1
+    },
+    "logo_shape": {
+      "choice": "circle"
+    },
+    "logo_size": {
+      "pct": 20
+    },
+    "module_fill": {
+      "pct": 100
+    },
+    "module_shape": {
+      "choice": "square"
+    },
+    "module_size": {
+      "mm": 1.0
+    },
+    "output": {
+      "choice": "merged"
+    },
+    "quiet_zone": {
+      "count": 4
+    },
+    "rounding": {
+      "pct": 30
+    },
+    "width": {
+      "mm": 29.0
+    }
+  }
+}
