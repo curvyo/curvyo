@@ -28,14 +28,18 @@ test("the material dropdown lists New material first and filters above 8", () =>
   assert.ok(menu.indexOf("New material") < menu.indexOf("filtered.map"));
 });
 
-test("the rail button has no letter key and is dimmed with 'Laser pages only.' off laser pages", () => {
+test("the rail button has no letter key and is absent off laser pages (0165 criterion 2)", () => {
   const rail = source("components/ToolRail.tsx");
   const at = rail.indexOf('tool="test-grid"');
   assert.ok(at > 0);
   const button = rail.slice(at, rail.indexOf("/>", at));
   assert.doesNotMatch(button, /shortcut=/);
-  assert.match(button, /Laser pages only\./);
+  assert.doesNotMatch(button, /unavailable|Laser pages only/);
   assert.match(button, /aria-label|name="Test grid tool"/);
+  // Drawn only on a laser page: the button sits inside the `testGridAvailable` branch.
+  const branch = rail.lastIndexOf("{testGridAvailable ? (", at);
+  assert.ok(branch > 0 && rail.slice(branch, at).split("<ToolButton").length === 2);
+  assert.doesNotMatch(rail, /Laser pages only/);
 });
 
 test("the hooks are the only callers of the grid and material bindings", () => {

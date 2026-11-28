@@ -94,6 +94,11 @@ export function bridgeRefusalText(result: BridgeResult): string | null {
   switch (result.kind) {
     case "one_page":
       return `Bridge works on one laser page. ${NOTHING_CHANGED}`;
+    // `specs/0165`, found on the way: the real cause, not "no area" or "images".
+    case "placed_page":
+      return `Placed pages can't be bridged. ${NOTHING_CHANGED}`;
+    case "linked_clones":
+      return `Linked clones can't be bridged. Use Unlink clone first. ${NOTHING_CHANGED}`;
     case "nothing_to_join":
       return `Bridge: nothing to join. ${NOTHING_CHANGED}`;
     case "too_many_bridges":
@@ -109,6 +114,7 @@ export function bridgeRefusalText(result: BridgeResult): string | null {
 export function bridgeRefusalOutlines(result: BridgeResult): boolean {
   return (
     result.kind === "extended_path" ||
+    result.kind === "linked_clones" ||
     result.kind === "no_area" ||
     result.kind === "out_of_range" ||
     textRefusalOutlines(result.kind)

@@ -70,6 +70,17 @@ test("criteria 4, 17 and 22: the refusals read as the spec writes them", () => {
   assert.ok(!bridgeRefusalOutlines({ kind: "nothing_to_join", count: 0, of: 0 }));
 });
 
+test("0165, found on the way: a placed page and linked clones are refused by their cause", () => {
+  const refusal = (kind: string, count = 0) => bridgeRefusalText({ kind, count, of: 1 });
+  assert.equal(refusal("placed_page"), "Placed pages can't be bridged. Nothing was changed.");
+  assert.equal(
+    refusal("linked_clones", 1),
+    "Linked clones can't be bridged. Use Unlink clone first. Nothing was changed.",
+  );
+  assert.ok(bridgeRefusalOutlines({ kind: "linked_clones", count: 1, of: 1 }));
+  assert.ok(!bridgeRefusalOutlines({ kind: "placed_page", count: 0, of: 0 }));
+});
+
 test("the values are remembered and read back clamped; unreadable values are the defaults", () => {
   const storage = memory();
   assert.deepEqual(readBridgeSettings(storage), DEFAULT_BRIDGE_SETTINGS);
