@@ -7,9 +7,11 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "re
 import { type PenProbeApi, usePenProbe } from "@/hooks/usePenProbe";
 import { closePenProbe, openPenProbe, usePenProbeOpen } from "@/lib/penProbeStore";
 import { Button } from "@/components/ui/button";
-import { Activity, Copy, Eraser, X } from "lucide-react";
+import { Activity, AppWindow, Copy, Eraser, Eye, X } from "lucide-react";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import { SECTION_HEADING } from "@/components/ui/looks";
+import { PEN_WINDOW_LABELS, pressPenWindow, setPenViewShown, usePenViewShown, usePenWindowState } from "@/lib/penWindowStore";
+import { isTauri } from "@/platform/host";
 
 
 const ms = (value: number | null): string => (value === null ? "-" : `${value.toFixed(1)} ms`);
@@ -134,9 +136,36 @@ function Actions({ probe }: { probe: PenProbeApi }) {
 /** The File tab's entry to the page (**Proposal**, `specs/0158-pen-display/plan.md`). */
 export function PenProbeButton() {
   return (
-    <Button icon={Activity} onClick={openPenProbe} className="mt-4 min-w-[118px]">
+    <Button icon={Activity} onClick={openPenProbe} className="mt-2 min-w-[118px]">
       Pen probe…
     </Button>
+  );
+}
+
+/** The File tab's Pen display section (`specs/0158-pen-display` slice 2a criterion 1, 2b criterion
+ * 6, UX 9.1, 10.5): the pen window's one button, whose label is its state, the "Show pen view"
+ * switch while the pen window is open, then the Pen probe. Desktop only. */
+export function PenDisplaySection() {
+  const state = usePenWindowState();
+  const viewShown = usePenViewShown();
+  return (
+    <section aria-label="Pen display" className="mt-4 flex flex-col">
+      {isTauri ? (
+        <Button icon={AppWindow} busy={state === "opening"} onClick={pressPenWindow} className="w-[244px]">
+          {PEN_WINDOW_LABELS[state]}
+        </Button>
+      ) : null}
+      {isTauri && state === "open" ? (
+        <ToggleButton
+          icon={Eye}
+          label="Show pen view"
+          pressed={viewShown}
+          onPressedChange={setPenViewShown}
+          className="mt-2 w-[244px]"
+        />
+      ) : null}
+      <PenProbeButton />
+    </section>
   );
 }
 

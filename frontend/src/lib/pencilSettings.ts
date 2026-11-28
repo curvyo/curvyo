@@ -14,6 +14,12 @@ export interface PencilSettingsState {
   min: number;
   max: number;
   curve: PressureCurveName;
+  /** The Stabiliser's rope in screen px, 0 to 100 (slice 3 criterion 1; 0 off). */
+  stabiliser: number;
+  /** "Edit selected path" (slice 3 criterion 13; on, Frage 470 A). */
+  editSelected: boolean;
+  /** Erase: Segment instead of Object (slice 3 criterion 25; Object). */
+  eraseSegment: boolean;
   /** A pen was seen in this run. */
   penSeen: boolean;
   /** The last pen stroke had no pressure. */
@@ -26,6 +32,9 @@ export const PENCIL_DEFAULTS: PencilSettingsState = {
   min: 0.2,
   max: 2,
   curve: "linear",
+  stabiliser: 0,
+  editSelected: true,
+  eraseSegment: false,
   penSeen: false,
   noPressure: false,
 };
@@ -96,4 +105,18 @@ export function applyPencilSettings(session: PencilSettingsSink, values: PencilS
   session.set_pencil_min_mm(values.min);
   session.set_pencil_max_mm(values.max);
   session.set_pencil_curve(values.curve);
+}
+
+/** The session calls of slice 3's settings (`specs/0158-pen-display` slice 3 criteria 1, 13, 25). */
+export interface StrokeQualitySink {
+  set_pencil_stabiliser(px: number): boolean;
+  set_pencil_edit_selected(on: boolean): void;
+  set_pencil_erase_segment(segment: boolean): void;
+}
+
+/** Hands the Stabiliser, Edit selected path and Erase to a session (per window, for the app run). */
+export function applyStrokeQuality(session: StrokeQualitySink, values: PencilSettingsState = state): void {
+  session.set_pencil_stabiliser(values.stabiliser);
+  session.set_pencil_edit_selected(values.editSelected);
+  session.set_pencil_erase_segment(values.eraseSegment);
 }

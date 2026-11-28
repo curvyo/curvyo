@@ -44,3 +44,20 @@ test("the values reach the session with Smoothing as mm", () => {
   });
   assert.deepEqual(calls, ["smoothing 0.4", "simulate false", "min 0.2", "max 2", "curve linear"]);
 });
+
+test("slice 3: Stabiliser, Edit selected path and Erase reach the session, defaults 0, on, Object", async () => {
+  const { applyStrokeQuality } = await import("../src/lib/pencilSettings.ts");
+  assert.equal(PENCIL_DEFAULTS.stabiliser, 0);
+  assert.equal(PENCIL_DEFAULTS.editSelected, true);
+  assert.equal(PENCIL_DEFAULTS.eraseSegment, false);
+  const calls: string[] = [];
+  applyStrokeQuality(
+    {
+      set_pencil_stabiliser: (px) => (calls.push(`stabiliser ${px}`), true),
+      set_pencil_edit_selected: (on) => void calls.push(`edit ${on}`),
+      set_pencil_erase_segment: (segment) => void calls.push(`segment ${segment}`),
+    },
+    { ...PENCIL_DEFAULTS, stabiliser: 20, editSelected: false, eraseSegment: true },
+  );
+  assert.deepEqual(calls, ["stabiliser 20", "edit false", "segment true"]);
+});
