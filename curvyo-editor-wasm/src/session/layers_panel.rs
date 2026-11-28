@@ -451,6 +451,7 @@ impl Session {
         }
         self.panel.target_layer = false;
         self.panel.from_list = true;
+        self.pencil_selection_gesture();
     }
 
     /// Select original on the clone row `id` (`0050` criterion 38): one step up its chain, under
