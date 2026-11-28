@@ -1,6 +1,6 @@
 # Generator UI polish: nothing armed by itself, arm and disarm by hand, then a better look
 
-Status: **Slice 1 Done (PR #527, 2026-11-27); slice 2 (set up, then place) Done (PR #535, 2026-11-28); slice 3 (generator presets in the profile and the Library, sync toggle) Done (PR #TBD, 2026-11-28)** (ADR 0105 accepted with the story PR; Frage 465 default A, keep the content)
+Status: **Slice 1 Done (PR #527, 2026-11-27); slice 2 (set up, then place) Done (PR #535, 2026-11-28); slice 3 (generator presets in the profile and the Library, sync toggle) Done (PR #537, 2026-11-28)** (ADR 0105 accepted with the story PR; Frage 465 default A, keep the content)
 Priority: Should
 Origin: Customer (2026-11-25, after PR #481: "functional now, the UI needs another pass"; 2026-11-27, translated: "nothing in the Generators tool is armed automatically"). Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 
@@ -84,7 +84,7 @@ Words as in slice 1 ("armed", "segment"). A **pending object** is the not-yet-pl
 - Memory handover: the host reads `generator_memory_json` from the old session and passes it to the new one when
   another document becomes the editor's session; it is never stored.
 
-## Slice 3: generator presets in the maker's profile and the Library, synced by a toggle (Done, PR #TBD)
+## Slice 3: generator presets in the maker's profile and the Library, synced by a toggle (Done, PR #537)
 
 Customer 2026-11-28 on GEN-FLOW: "C would also be great later"; and on PRESET-STORE (Frage 464, answered, translated): **"Presets go into the profile and can be transferred via sync if you switch on the button for it."**
 
