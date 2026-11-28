@@ -18,6 +18,11 @@ fn criterion_20_and_24_an_option_is_one_step_and_out_of_range_is_refused() {
     assert!(hatch.crosshatch == Some(false) && hatch.bidirectional);
     assert_eq!((hatch.scan_angle_deg, hatch.overscan_pct), (0.0, 2));
     assert!(!view.z_offset_shown);
+    // Frage 438 A: the Speed field's bar ends at the machine's maximum feed.
+    assert_eq!(
+        view.max_speed_mm_min,
+        u64::from(f.s.active_max_feed().get())
+    );
     let steps = f.s.undo_len();
     assert_eq!(
         f.s.edit_operation_option(engrave, "scan_angle", 90.1),

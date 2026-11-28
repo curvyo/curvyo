@@ -1,6 +1,6 @@
 //! The operations of a CNC page (`specs/0161-cnc-output` criterion 5, UX 6): Profile outside and
 //! Profile inside take the selection into the last Profile of that side or a new one with the
-//! first tool and the whole stock thickness, and its numbers are edited one at a time, each one
+//! first tool and the default depth, and its numbers are edited one at a time, each one
 //! history step.
 
 use curvyo_cnc_core::{PROFILE_KIND, ProfileSettings, Side};
@@ -30,7 +30,7 @@ impl CncPage {
             &object(op.options.as_ref()),
             &object(op.settings.as_ref()),
             &self.tools,
-            self.stock.thickness.as_mm(),
+            self.max_depth_mm(),
         )
     }
 
@@ -77,7 +77,7 @@ impl Session {
             return changed.then_some(id);
         }
         let name = active.next_name();
-        let mut settings = ProfileSettings::new(&active.tools[0], active.stock.thickness.as_mm());
+        let mut settings = ProfileSettings::new(&active.tools[0], active.max_depth_mm());
         settings.side = side;
         let (options, feeds) = (settings.options(), settings.settings());
         let index = active.operations.len();
@@ -115,14 +115,14 @@ impl Session {
             .find(|op| op.id == id && CncPage::is_profile(op))
             .ok_or_else(String::new)?;
         let (settings, _) = active.settings_of(op);
-        let thickness = active.stock.thickness.as_mm();
+        let max_depth = active.max_depth_mm();
         // Reset to tool (`0161` N5): both typed feeds follow the tool again in one step.
         let edited = if field == "reset_to_tool" {
             settings
-                .edit("feed_mm_min", "", &active.tools, thickness)?
-                .edit("plunge_mm_min", "", &active.tools, thickness)?
+                .edit("feed_mm_min", "", &active.tools, max_depth)?
+                .edit("plunge_mm_min", "", &active.tools, max_depth)?
         } else {
-            settings.edit(field, text, &active.tools, thickness)?
+            settings.edit(field, text, &active.tools, max_depth)?
         };
         let (options, feeds) = (edited.options(), edited.settings());
         Ok(self.recording_unguarded(|this| {

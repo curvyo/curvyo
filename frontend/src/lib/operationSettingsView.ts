@@ -87,6 +87,8 @@ export interface OperationSettings {
   options: OperationOptions | null;
   /** Whether Z offset shows: the machine has a motorised Z axis (`specs/0111` criterion 21). */
   zOffsetShown: boolean;
+  /** The machine's maximum feed in mm/min, where the Speed bar ends (Frage 438 A). */
+  maxSpeedMmMin: number;
 }
 
 /** The lower part of an unfolded row (`specs/0111` criterion 20). */
@@ -471,6 +473,7 @@ export function decodeSettings(value: unknown): OperationSettings | null | undef
     intervalMm === undefined ||
     options === undefined ||
     typeof value.z_offset_shown !== "boolean" ||
+    !whole(value.max_speed_mm_min) ||
     !STATES.includes(value.state) ||
     needs === null ||
     reason === undefined ||
@@ -510,6 +513,7 @@ export function decodeSettings(value: unknown): OperationSettings | null | undef
     intervalMm,
     options,
     zOffsetShown: value.z_offset_shown,
+    maxSpeedMmMin: value.max_speed_mm_min as number,
   };
 }
 

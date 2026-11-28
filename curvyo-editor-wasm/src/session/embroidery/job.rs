@@ -1,6 +1,6 @@
 //! The stitch plan of the active embroidery page (`specs/0160-embroidery` criteria 4, 5, 9, 10,
 //! `adrs.md` EM6, EM7): each operation's items from the output page's leaf index in page mm with
-//! their stroke widths, the embroidery-core plan built from them, and the items outside the hoop.
+//! their stroke widths, the embroidery-core plan built from them, and the items outside the page's work area.
 
 use curvyo_document_core::NodeId;
 use curvyo_embroidery_core::{ItemOutline, Mm, PlanItem, PlanOperation, StitchPlan, build_plan};
@@ -19,7 +19,7 @@ pub(in crate::session) struct EmbroideryJob {
     pub(in crate::session) list_index: Vec<usize>,
     /// How many items each operation of the list holds.
     pub(in crate::session) counts: Vec<usize>,
-    /// Per list operation: the nodes of its items with a stitch outside the hoop (criterion 4).
+    /// Per list operation: the nodes of its items with a stitch outside the work area (criterion 4).
     pub(in crate::session) outside: Vec<Vec<NodeId>>,
     /// Per list operation: how many items ran as running stitch for a too narrow satin.
     pub(in crate::session) narrow: Vec<usize>,
@@ -136,9 +136,11 @@ impl Session {
             job.no_area[list] = job.plan.no_area[plan_op];
         }
         for block in &job.plan.blocks {
-            let outside = job.plan.stitches[block.stitches.clone()]
-                .iter()
-                .any(|s| page.hoop.size.is_outside(s));
+            let outside = !curvyo_embroidery_core::outside_field(
+                &job.plan.stitches[block.stitches.clone()],
+                page.page.size,
+            )
+            .is_empty();
             let list = job.list_index[block.operation];
             if let Some(node) = nodes[block.operation][block.item]
                 && outside

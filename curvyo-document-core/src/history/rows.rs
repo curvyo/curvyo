@@ -195,12 +195,8 @@ const DOCUMENT_LEVEL_LABELS: &[&str] = &[
     // `specs/0150-operation-always-has-numbers` criteria 1 and 22.
     "edit_default_power",
     "edit_default_speed",
-    // `specs/0159-cutting-plotter`: the plotter page's mat and copy.
-    "set_mat",
-    "set_grip",
-    "set_mat_grid",
-    // `specs/0160-embroidery`: the embroidery page's hoop and speed.
-    "set_hoop",
+    // The work-area pick of a plotter or embroidery page (lead decision 2026-11-28).
+    "pick_work_area",
     "update_pages",
     "edit_machine",
     "add_machine",
@@ -208,8 +204,7 @@ const DOCUMENT_LEVEL_LABELS: &[&str] = &[
     "rename_machine",
     "delete_machine",
     "edit_embroidery_speed",
-    // `specs/0161-cnc-output`: the CNC page's stock, tools and machine fields.
-    "edit_stock",
+    // `specs/0161-cnc-output`: the CNC page's tools and machine fields.
     "add_tool",
     "edit_tool",
     "remove_tool",

@@ -24,6 +24,13 @@ export interface MachineConnection {
   baud_rate: number;
 }
 
+/** One named work area of a plotter or embroidery machine (lead decision 2026-11-28). */
+export interface MachineWorkArea {
+  name: string;
+  width: string;
+  height: string;
+}
+
 /** One machine row. */
 export interface MachineRow {
   id: string;
@@ -33,12 +40,16 @@ export interface MachineRow {
   fields: MachineField[];
   /** A maker's laser's connection; `null` elsewhere. */
   connection: MachineConnection | null;
+  /** A plotter's or embroidery machine's work areas; `null` for a laser or CNC. */
+  workAreas: MachineWorkArea[] | null;
 }
 
 /** One family's section. */
 export interface MachineSection {
   /** The family key as the session sends it (`plotter`, `embroidery`, `cnc` and the laser's). */
   family: string;
+  /** The process a row's Add page adds its page with (the family's process id from the session). */
+  process: string;
   word: string;
   rows: MachineRow[];
   active: boolean;
@@ -65,6 +76,12 @@ export interface MachinePicker {
   name: string;
   state: "differs" | "missing" | null;
   profiles: { id: string; name: string; detail: string; chosen: boolean }[];
+  /** The page's work-area pick on a plotter or embroidery page; `null` on a laser or CNC page. */
+  workAreas: { index: number; name: string; detail: string; chosen: boolean }[] | null;
+  /** The picker's label name: the chosen area's, or the stored name (or "W × H mm") while missing. */
+  workAreaName: string | null;
+  /** "Work area no longer in the machine" while the page's stored work area is not in the list. */
+  workAreaNotice: string | null;
 }
 
 type Json = Record<string, unknown>;
@@ -95,6 +112,15 @@ function asConnection(value: unknown): MachineConnection | null {
   return { connector_address, controller_port, baud_rate };
 }
 
+function asWorkAreas(value: unknown): MachineWorkArea[] | null {
+  if (!Array.isArray(value)) return null;
+  const areas = value.filter(
+    (a): a is MachineWorkArea =>
+      isObject(a) && typeof a.name === "string" && typeof a.width === "string" && typeof a.height === "string",
+  );
+  return areas.length === value.length ? areas.map(({ name, width, height }) => ({ name, width, height })) : null;
+}
+
 function asRow(value: unknown): MachineRow | null {
   if (!isObject(value) || !Array.isArray(value.fields)) return null;
   const { id, name, line2, builtin } = value;
@@ -103,10 +129,18 @@ function asRow(value: unknown): MachineRow | null {
   }
   const fields = value.fields.map(asField);
   if (fields.some((f) => f === null)) return null;
-  return { id, name, line2, builtin, fields: fields as MachineField[], connection: asConnection(value.connection) };
+  return {
+    id,
+    name,
+    line2,
+    builtin,
+    fields: fields as MachineField[],
+    connection: asConnection(value.connection),
+    workAreas: asWorkAreas(value.work_areas),
+  };
 }
 
-/** The Machines tab from its JSON text; `null` off an output page or for a broken value. */
+/** The Machines tab from its JSON text; `null` for a broken value. */
 export function decodeMachinesView(text: string): MachinesView | null {
   let value: unknown;
   try {
@@ -117,11 +151,11 @@ export function decodeMachinesView(text: string): MachinesView | null {
   if (!isObject(value) || !Array.isArray(value.sections)) return null;
   const sections: MachineSection[] = [];
   for (const raw of value.sections) {
-    if (!isObject(raw) || typeof raw.family !== "string" || !Array.isArray(raw.rows)) return null;
+    if (!isObject(raw) || typeof raw.family !== "string" || typeof raw.process !== "string" || !Array.isArray(raw.rows)) return null;
     const rows = raw.rows.map(asRow);
     if (rows.some((r) => r === null) || typeof raw.word !== "string" || typeof raw.active !== "boolean") return null;
     const notices = Array.isArray(raw.notices) ? raw.notices.filter((n): n is string => typeof n === "string") : [];
-    sections.push({ family: raw.family, word: raw.word, rows: rows as MachineRow[], active: raw.active, notices });
+    sections.push({ family: raw.family, process: raw.process, word: raw.word, rows: rows as MachineRow[], active: raw.active, notices });
   }
   const f = value.follow;
   const follow =

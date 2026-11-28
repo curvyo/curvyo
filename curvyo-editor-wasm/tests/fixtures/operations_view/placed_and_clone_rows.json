@@ -55,6 +55,7 @@
         "disabled": [],
         "interval_mm": 0.1,
         "material": null,
+        "max_speed_mm_min": 6000,
         "needs": "engrave",
         "options": {
           "air": null,
@@ -126,6 +127,7 @@
         "disabled": [],
         "interval_mm": null,
         "material": null,
+        "max_speed_mm_min": 6000,
         "needs": "score",
         "options": {
           "air": null,
@@ -192,6 +194,7 @@
         "disabled": [],
         "interval_mm": null,
         "material": null,
+        "max_speed_mm_min": 6000,
         "needs": "cut",
         "options": {
           "air": null,

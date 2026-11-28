@@ -771,7 +771,8 @@ impl DocumentVersion {
 /// records are opaque here, kept unchanged when damaged, and go with the membership key as the
 /// tabs do. Goldens: `laser_path_options_v68.curvyo`, `laser_path_options_damaged_v68.curvyo`.
 /// Version 70 (`specs/0144-qr-and-barcodes` slice 4, ADR 0091 "Per-part paint", customer Frage 406
-/// A; 69 is taken by `story/machine-families`): the record of a generated object may carry
+/// A; 69 was reserved for `story/machine-families`, which took 72 to 75 at its merge, so 69
+/// stays unused): the record of a generated object may carry
 /// `part_paints`, a map from a part key to `{ "fill": [r, g, b], "job": false }` (`job` absent means
 /// true), written whole with `parts` and `part_keys`. A build that stops at 69 ignores it, reads every
 /// part as one compound path in the object's fill and would draw (and engrave) a solid square over a
@@ -790,40 +791,38 @@ impl DocumentVersion {
 /// default (Frage 465 B). The records are opaque here, kept unchanged when damaged, and go with
 /// the membership key as the tabs do. Goldens: `laser_burn_v71.curvyo`,
 /// `laser_burn_damaged_v71.curvyo`.
-/// Version 72 (`specs/0159-cutting-plotter` slice 1, ADR 0097 §6, `adrs.md` PL3, Frage 431 A): an
-/// output page of process `curvyo.cutter` (a plotter page) holds a cutter profile copy in
-/// `mfg_profile`, its mats as job fixtures of kind `curvyo.cutter/mat-12x12` and
-/// `curvyo.cutter/mat-12x24` with the params `grip` and `grid` (one `active`), and operations of
-/// `op_kind` `cut` or `draw` with `op_settings` `{ pressure_pct, speed_mm_s, passes }`, all opaque
-/// here and read by the cutter extension. A build that stops at 71 would open such a page as a
-/// laser page and read its copy and operations as laser values, so this build's files are refused
-/// there by version; a file of 71 or lower opens unchanged. Damage (read by the extension): an
-/// unknown mat kind reads as the 12 x 12 in `StandardGrip` mat, a value out of its range as its
+/// Version 72 (`specs/0159-cutting-plotter` slice 1, ADR 0097 §6, `adrs.md` PL3, Frage 431 A;
+/// customer revision 2026-11-28): an output page of process `curvyo.cutter` (a plotter page) holds
+/// a cutter profile copy in `mfg_profile`, its work area by name and size in the process register
+/// `x.curvyo.cutter.work_area` (`{ name, width_mm, height_mm }`), and operations of `op_kind` `cut`
+/// or `draw` with `op_settings` `{ pressure_pct, speed_mm_s, passes }`, all opaque here and read by
+/// the cutter extension. A build that stops at 71 would open such a page as a laser page and read
+/// its copy and operations as laser values, so this build's files are refused there by version; a
+/// file of 71 or lower opens unchanged. Damage (read by the extension): a work area the machine no
+/// longer lists keeps the page's size and chooses none, a value out of its range reads as its
 /// default, with a notice; nothing is rewritten on read. Goldens (in `curvyo-editor-wasm`):
 /// `plotter_page_v72.curvyo`, `plotter_page_damaged_v72.curvyo`.
-/// Version 73 (`specs/0160-embroidery` slice 1, ADR 0097 §6, `adrs.md` EM5, Frage 431 A): an
-/// output page of process `curvyo.embroidery` (an embroidery page) holds an embroidery profile
-/// copy in `mfg_profile`, its hoops as job fixtures of kind `curvyo.embroidery/hoop-150x250` and
-/// `curvyo.embroidery/hoop-100x100` (one `active`), and operations of `op_kind` `running`,
-/// `tatami` or `satin` with `op_settings` `{ stitch_length_mm, repeats }`, `{ angle_deg,
-/// row_spacing_mm, max_stitch_mm }` or `{ zigzag_spacing_mm }` and the thread `thread_colour`
-/// ("#RRGGBB"), all opaque here and read by the embroidery extension. A build that stops at 72
-/// would open such a page without its hoop, stitches or numbers, so this build's files are refused
-/// there by version; a file of 72 or lower opens unchanged. Damage (read by the extension): an
-/// unknown hoop kind reads as the profile's first hoop, a value out of its range as its default,
-/// with a notice; nothing is rewritten on read. Goldens (in `curvyo-editor-wasm`):
-/// `embroidery_page_v73.curvyo`, `embroidery_page_damaged_v73.curvyo`.
-/// Version 74 (`specs/0161-cnc-output` slice 1, ADR 0097 §6, `adrs.md` CN2, Frage 431 A): an
-/// output page of process `curvyo.cnc` (a CNC page) holds a CNC profile copy in `mfg_profile`, its
-/// stock as a job fixture of kind `curvyo.cnc/stock` (`width_mm`, `height_mm`, `thickness_mm`,
-/// `material`), its tool list as the atomic register `x.curvyo.cnc.tools`, and operations of
-/// `op_kind` `profile` with `op_options` `{ side, depth_mm, tool, direction }` and the typed feeds
-/// in `op_settings`, all opaque here and read by the CNC extension. A build that stops at 73 would
-/// open such a page without its stock, tools or numbers, so this build's files are refused there
-/// by version; a file of 73 or lower opens unchanged. Damage (read by the extension): a tool
-/// diameter of 0 or a depth beyond the stock reads as the default, with a notice; nothing is
-/// rewritten on read. Goldens (in `curvyo-editor-wasm`): `cnc_page_v74.curvyo`,
-/// `cnc_page_damaged_v74.curvyo`.
+/// Version 73 (`specs/0160-embroidery` slice 1, ADR 0097 §6, `adrs.md` EM5, Frage 431 A; customer
+/// revision 2026-11-28): an output page of process `curvyo.embroidery` (an embroidery page) holds
+/// an embroidery profile copy in `mfg_profile`, its work area by name and size in the process
+/// register `x.curvyo.embroidery.work_area`, and operations of `op_kind` `running`, `tatami` or
+/// `satin` with `op_settings` `{ stitch_length_mm, repeats }`, `{ angle_deg, row_spacing_mm,
+/// max_stitch_mm }` or `{ zigzag_spacing_mm }` and the thread `thread_colour` ("#RRGGBB"), all
+/// opaque here and read by the embroidery extension. A build that stops at 72 would open such a
+/// page without its stitches or numbers, so this build's files are refused there by version; a
+/// file of 72 or lower opens unchanged. Damage (read by the extension): a value out of its range
+/// reads as its default, with a notice; nothing is rewritten on read. Goldens (in
+/// `curvyo-editor-wasm`): `embroidery_page_v73.curvyo`, `embroidery_page_damaged_v73.curvyo`.
+/// Version 74 (`specs/0161-cnc-output` slice 1, ADR 0097 §6, `adrs.md` CN2, Frage 431 A; customer
+/// revision 2026-11-28): an output page of process `curvyo.cnc` (a CNC page) holds a CNC profile
+/// copy in `mfg_profile`, its tool list as the atomic register `x.curvyo.cnc.tools`, job fixtures
+/// as a laser page has them, and operations of `op_kind` `profile` with `op_options` `{ side,
+/// depth_mm, tool, direction }` and the typed feeds in `op_settings`, all opaque here and read by
+/// the CNC extension. A build that stops at 73 would open such a page without its tools or
+/// numbers, so this build's files are refused there by version; a file of 73 or lower opens
+/// unchanged. Damage (read by the extension): a tool diameter of 0 or a depth beyond the machine's
+/// Z travel reads as the default, with a notice; nothing is rewritten on read. Goldens (in
+/// `curvyo-editor-wasm`): `cnc_page_v74.curvyo`, `cnc_page_damaged_v74.curvyo`.
 /// Version 75 (ADR 0098 decision 6, Frage 435): a laser operation's `op_options` may hold
 /// `air: false` (air assist off while it burns; opaque here, read by the laser extension). An
 /// absent key reads as on, so there is no migration and a file of 74 or lower exports the same

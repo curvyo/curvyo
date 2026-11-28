@@ -1,9 +1,9 @@
-//! Session tests of `specs/0160-embroidery` slice 1: Add page, profile, hoops, the three kinds
-//! with their numbers and threads, the hoop check, the narrow satin, the Toolpath view and play,
-//! Export and the library sync of embroidery records.
+//! Session tests of `specs/0160-embroidery` slice 1: Add page, profile, work areas, the three
+//! kinds with their numbers and threads, the work-area check, the narrow satin, the Toolpath view
+//! and play, Export and the library sync of embroidery records.
 
 use curvyo_document_core::{Direction, DocumentSize, NodeId, Point, RectBounds};
-use curvyo_embroidery_core::{HoopSize, W6_EU7, read_dst, write_record};
+use curvyo_embroidery_core::{W6_EU7, read_dst, write_record};
 use serde_json::Value;
 
 use super::super::Session;
@@ -21,7 +21,7 @@ fn view(s: &Session) -> Value {
     serde_json::from_str(&s.embroidery_view_json()).unwrap()
 }
 
-/// A rectangle `w` x `h` mm centred `dx`, `dy` mm from the hoop centre.
+/// A rectangle `w` x `h` mm centred `dx`, `dy` mm from the work-area centre.
 fn rect(s: &mut Session, dx: f64, dy: f64, w: f64, h: f64) -> NodeId {
     let c = s.active_embroidery().unwrap().centre();
     s.document.create_rect(RectBounds::from_corners(
@@ -37,18 +37,6 @@ fn assign(s: &mut Session, kind: &str, items: &[NodeId]) -> NodeId {
     id
 }
 
-/// The top of the drawn hoop (its frame's outer edge, 20 mm above the sewing field).
-fn hoop_field_top(s: &Session) -> f64 {
-    let page = s.active_embroidery().unwrap();
-    let mut grids = Vec::new();
-    s.add_hoop_lists(std::slice::from_ref(&page.page), &mut grids);
-    grids[0]
-        .triangles
-        .iter()
-        .map(|v| v.position.y)
-        .fold(f64::MAX, f64::min)
-}
-
 fn undo_name(s: &mut Session) -> String {
     s.history_target_name(Direction::Undo).unwrap_or_default()
 }
@@ -61,20 +49,21 @@ fn criterion_1_2_add_page_is_the_150_x_250_field_with_the_w6_eu7() {
     assert_eq!(s.undo_len(), steps + 1);
     assert_eq!(undo_name(&mut s), "Add embroidery page");
     let page = s.active_embroidery().unwrap();
-    // ADR 0098 decision 1: the page is the active hoop's sewing field.
+    // ADR 0098 decision 1: the page is the machine's first work area.
     assert_eq!(page.page.size, DocumentSize::from_mm(150.0, 250.0));
     let v = view(&s);
     assert_eq!(v["profile"]["name"], "W6 EU7");
     assert_eq!(v["profile"]["output"], "DST");
     assert_eq!(v["profile"]["speed"], 600);
     assert_eq!(v["profile"]["maxStitch"], "12.1 mm");
-    let sizes: Vec<&str> = v["hoop"]["sizes"]
+    let picker: Value = serde_json::from_str(&s.machine_picker_json()).unwrap();
+    let names: Vec<&str> = picker["workAreas"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|h| h["label"].as_str().unwrap())
+        .map(|a| a["name"].as_str().unwrap())
         .collect();
-    assert_eq!(sizes, ["150 × 250 mm", "100 × 100 mm"]);
+    assert_eq!(names, ["150 x 250 mm", "100 x 100 mm"]);
     assert!(s.active_manufacturing().is_none(), "no laser tools");
     let typed = s.set_document_side(crate::session::DocumentSide::Width, "200");
     assert_eq!(
@@ -121,44 +110,38 @@ fn criterion_2_save_as_profile_writes_an_embroidery_record_that_syncs() {
     assert_eq!(view(&s)["profile"]["name"], "From the other device");
 }
 
+/// Lead decision 2026-11-28: a second work area resizes the page about its centre (the DST
+/// origin), draws nothing around it, and the same design writes the same DST.
 #[test]
-fn criterion_3_set_hoop_switches_the_field_and_resizes_the_page_about_its_centre() {
+fn criterion_3_pick_work_area_resizes_about_the_centre_and_keeps_the_dst() {
     let mut s = embroidery();
     s.show_default_view();
-    assert_eq!(s.embroidery_hoop(), Some(HoopSize::Field150x250));
     let a = rect(&mut s, 0.0, 0.0, 20.0, 20.0);
     assign(&mut s, "running", &[a]);
     let large = s.embroidery_export().unwrap().bytes;
-    let before = hoop_field_top(&s);
     let centre = s.active_embroidery().unwrap().centre();
-    assert!(s.set_embroidery_hoop("100x100"));
-    assert_eq!(undo_name(&mut s), "Set hoop");
-    assert_eq!(s.embroidery_hoop(), Some(HoopSize::Field100x100));
-    assert_eq!(view(&s)["hoop"]["key"], "100x100");
-    // ADR 0098 decision 1: the page is the new field, resized about the hoop centre.
+    assert!(s.pick_work_area(1));
+    assert_eq!(undo_name(&mut s), "Pick work area");
     let page = s.active_embroidery().unwrap();
     assert_eq!(page.page.size, DocumentSize::from_mm(100.0, 100.0));
     let moved = page.centre();
     assert!((moved.x - centre.x).abs() < 1e-6 && (moved.y - centre.y).abs() < 1e-6);
-    let after = hoop_field_top(&s);
-    assert!(
-        (after - before - 75.0).abs() < 1e-6,
-        "the drawn hoop's top moves 75 mm down: {before} {after}"
-    );
     assert_eq!(
         s.embroidery_export().unwrap().bytes,
         large,
-        "the hoop is never written to the file"
+        "the export follows the design, not the work area"
     );
-    assert!(!s.set_embroidery_hoop("100x100"), "no change");
     s.undo();
-    assert_eq!(s.embroidery_hoop(), Some(HoopSize::Field150x250));
+    assert_eq!(
+        s.active_embroidery().unwrap().page.size,
+        DocumentSize::from_mm(150.0, 250.0)
+    );
 }
 
 #[test]
 fn criterion_4_a_fill_1_mm_past_the_100_x_100_field_blocks_export() {
     let mut s = embroidery();
-    assert!(s.set_embroidery_hoop("100x100"));
+    assert!(s.pick_work_area(1));
     // A 20 mm square whose right edge lies 51 mm right of the centre.
     let a = rect(&mut s, 41.0, 0.0, 20.0, 20.0);
     assign(&mut s, "tatami", &[a]);
@@ -166,11 +149,11 @@ fn criterion_4_a_fill_1_mm_past_the_100_x_100_field_blocks_export() {
     assert_eq!(v["checks"][0]["severity"], "block", "{v}");
     assert_eq!(
         v["checks"][0]["text"],
-        "Tatami fill 1: 1 item lies outside the hoop."
+        "Tatami fill 1: 1 item lies outside the work area."
     );
     assert_eq!(v["exportAllowed"], false);
     assert!(s.embroidery_export().is_none());
-    assert!(s.set_embroidery_hoop("150x250"));
+    assert!(s.pick_work_area(0));
     assert!(s.embroidery_export().is_some(), "inside the large field");
 }
 
@@ -338,7 +321,7 @@ fn criterion_12_14_18_export_writes_the_dst_under_the_laser_name_rule() {
 #[test]
 fn criterion_20_an_embroidery_page_survives_save_and_reopen() {
     let mut s = embroidery();
-    assert!(s.set_embroidery_hoop("100x100"));
+    assert!(s.pick_work_area(1));
     let a = rect(&mut s, 0.0, 0.0, 20.0, 20.0);
     let op = assign(&mut s, "tatami", &[a]);
     assert!(s.set_embroidery_thread(op, "#1F4E9C"));
@@ -353,7 +336,7 @@ fn criterion_20_an_embroidery_page_survives_save_and_reopen() {
         .unwrap();
     assert!(r.activate_page(&page.id));
     let after = view(&r);
-    assert_eq!(after["hoop"], before["hoop"]);
+    assert_eq!(r.active_page().size, DocumentSize::from_mm(100.0, 100.0));
     assert_eq!(after["operations"], before["operations"]);
     assert_eq!(after["profile"], before["profile"]);
     assert_eq!(after["notice"], Value::Null);

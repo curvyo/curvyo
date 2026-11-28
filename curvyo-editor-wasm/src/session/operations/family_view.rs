@@ -72,7 +72,14 @@ fn body(family: &FamilyPage, row: &Value, view: &Value) -> Option<FamilyBodyView
     let fields = row.get("numbers").filter(|n| !n.is_null())?.clone();
     let kind = row["kind"].as_str().unwrap_or_default().to_owned();
     Some(match family {
-        FamilyPage::Plotter(_) => FamilyBodyView::Plotter { kind, fields },
+        FamilyPage::Plotter(_) => {
+            // The Speed bar ends at the machine's Max speed (customer 2026-11-29, Frage 438 A).
+            let mut fields = fields;
+            if let Some(map) = fields.as_object_mut() {
+                map.insert("maxSpeed".to_owned(), view["profile"]["maxSpeed"].clone());
+            }
+            FamilyBodyView::Plotter { kind, fields }
+        }
         FamilyPage::Embroidery(_) => {
             let mut fields = fields;
             if let Some(map) = fields.as_object_mut() {
@@ -80,11 +87,13 @@ fn body(family: &FamilyPage, row: &Value, view: &Value) -> Option<FamilyBodyView
             }
             FamilyBodyView::Embroidery { kind, fields }
         }
-        FamilyPage::Cnc(_) => {
-            // The "4 passes" line beside Depth (`0161` 6.3): from Depth and the tool's step-down.
+        FamilyPage::Cnc(page) => {
+            // The "4 passes" line beside Depth (`0161` 6.3): from Depth and the tool's step-down;
+            // the Depth bar ends at the machine's Z travel (Frage 438 A).
             let mut fields = fields;
             if let Some(map) = fields.as_object_mut() {
                 map.insert("passes".to_owned(), row["passes"].clone());
+                map.insert("maxDepth".to_owned(), Value::from(page.max_depth_mm()));
             }
             FamilyBodyView::Cnc {
                 fields,

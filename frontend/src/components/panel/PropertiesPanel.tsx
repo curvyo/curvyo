@@ -4,7 +4,7 @@ import { Frame, Plus, TriangleAlert } from "lucide-react";
 import { GLYPH } from "@/components/ui/looks";
 import { selectedRow } from "@/lib/fixturesView";
 import { FixturesTab } from "@/components/workbench/FixturesTab";
-import { CncToolsTab, FamilyFixtures } from "@/components/workbench/FamilyFixtures";
+import { CncToolsTab } from "@/components/workbench/CncToolsTab";
 import { MachinesTab } from "@/components/workbench/MachinesTab";
 import { ManifestTab } from "@/components/workbench/ManifestTab";
 import { MachineControls } from "@/components/panel/MachineControls";
@@ -783,8 +783,6 @@ export function PropertiesPanel({
                   />
                 }
               />
-            ) : doc.view.content === "fixtures" && manufacturing && !manufacturing.machine ? (
-              <FamilyFixtures view={manufacturing} workbenches={workbenches} onReturnFocus={returnFocus} />
             ) : doc.view.content === "fixtures" ? (
               <FixturesTab api={fixtures} />
             ) : doc.view.content === "tools" && manufacturing ? (

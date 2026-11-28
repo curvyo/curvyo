@@ -1,5 +1,6 @@
-//! Session tests of `specs/0159-cutting-plotter` slice 1: Add page, profiles, mats, Cut and Draw,
-//! the cut-area check, the Toolpath view, Export and the library sync of cutter records.
+//! Session tests of `specs/0159-cutting-plotter` slice 1: Add page, profiles, work areas, the
+//! page grid, Cut and Draw, the cut-area check, the Toolpath view, Export and the library sync of
+//! cutter records.
 
 use curvyo_cutter_core::{CRICUT_MAKER_3, GENERIC_HPGL_CUTTER, write_record};
 use curvyo_document_core::{Direction, DocumentSize, NodeId, Point, RectBounds};
@@ -24,7 +25,7 @@ fn origin(s: &Session) -> Point {
     s.active_plotter().unwrap().page.origin
 }
 
-/// A rectangle from `(x, y)` mm of the page origin (the cut area's corner), `w` x `h`.
+/// A rectangle from `(x, y)` mm of the page origin (the work area's corner), `w` x `h`.
 fn rect(s: &mut Session, left: f64, top: f64, width: f64, height: f64) -> NodeId {
     let at = origin(s);
     s.document.create_rect(RectBounds::from_corners(
@@ -49,7 +50,7 @@ fn undo_name(s: &mut Session) -> String {
 }
 
 #[test]
-fn criterion_1_add_page_plotter_is_a_12x12_mat_page_and_set_mat_resizes_in_one_step() {
+fn criterion_1_add_page_plotter_is_the_first_work_area_and_a_pick_resizes_in_one_step() {
     let mut s = Session::new(159_002);
     let steps = s.undo_len();
     s.add_page_of_kind(PLOTTER, None).unwrap();
@@ -57,16 +58,17 @@ fn criterion_1_add_page_plotter_is_a_12x12_mat_page_and_set_mat_resizes_in_one_s
     assert_eq!(undo_name(&mut s), "Add plotter page");
     let m = s.active_output_page().unwrap();
     assert_eq!(m.process, PLOTTER);
-    // ADR 0098 decision 1: the page is the mat's cut area.
+    // Customer revision 2026-11-28: the page is the machine's first work area, a plain rectangle.
     assert_eq!(page_size(&s), DocumentSize::from_mm(292.1, 292.1));
+    assert!(m.fixtures.is_empty(), "no mat fixture");
     let at = origin(&s);
     let steps = s.undo_len();
-    assert!(s.set_plotter_mat("12x24"));
+    assert!(s.pick_work_area(1));
     assert_eq!(s.undo_len(), steps + 1, "one step");
-    assert_eq!(undo_name(&mut s), "Set mat");
+    assert_eq!(undo_name(&mut s), "Pick work area");
     assert_eq!(page_size(&s), DocumentSize::from_mm(292.1, 596.9));
-    assert_eq!(origin(&s), at, "the cut area's top-left corner stays");
-    assert_eq!(view(&s)["mat"]["size"], "12x24");
+    assert_eq!(origin(&s), at, "the top-left corner stays");
+    assert_eq!(view(&s)["profile"]["area"], "292.1 × 596.9 mm");
     s.undo();
     assert_eq!(page_size(&s), DocumentSize::from_mm(292.1, 292.1));
 }
@@ -85,7 +87,6 @@ fn criterion_2_the_profile_pick_lists_exactly_the_plotter_profiles() {
     assert!(s.pick_plotter_profile(GENERIC_HPGL_CUTTER.id));
     assert_eq!(page_size(&s), DocumentSize::from_mm(600.0, 1000.0));
     assert_eq!(view(&s)["profile"]["output"], "HPGL");
-    assert_eq!(view(&s)["mat"], Value::Null, "no mat by default");
     // A saved copy is a cutter record in the same machines list.
     let id = s.save_plotter_profile([7; 16], 1_000).unwrap();
     let writes: Value = serde_json::from_str(&s.take_machine_writes_json()).unwrap();
@@ -96,59 +97,54 @@ fn criterion_2_the_profile_pick_lists_exactly_the_plotter_profiles() {
     assert_eq!(view(&s)["profiles"].as_array().unwrap().len(), 3);
 }
 
+/// Lead decision 2026-11-28: the Design Space SVG follows the chosen work area: the 12 x 24 in
+/// mat's sheet once the page uses it.
 #[test]
-fn criterion_3_the_grip_changes_the_colour_only_and_the_mat_switch_the_cut_area() {
+fn criterion_3_the_export_size_follows_the_chosen_work_area() {
     let mut s = plotter();
     let a = rect(&mut s, 20.0, 20.0, 30.0, 30.0);
     assign(&mut s, "cut", &[a]);
-    let before = s.plotter_export().unwrap().text;
-    assert!(s.set_plotter_grip("strong"));
-    assert_eq!(undo_name(&mut s), "Set grip");
-    assert_eq!(view(&s)["mat"]["gripWord"], "StrongGrip");
-    assert_eq!(
-        s.plotter_export().unwrap().text,
-        before,
-        "no effect on the output"
-    );
-    assert_eq!(view(&s)["profile"]["area"], "292.1 × 292.1 mm");
-    assert!(s.set_plotter_mat("12x24"));
-    assert_eq!(view(&s)["profile"]["area"], "292.1 × 596.9 mm");
-    assert_eq!(
-        view(&s)["mat"]["gripWord"],
-        "StrongGrip",
-        "kept across the size change"
+    let small = s.plotter_export().unwrap().text;
+    assert!(small.contains("width=\"12in\" height=\"12in\" viewBox=\"0 0 304.800 304.800\""));
+    assert!(s.pick_work_area(1));
+    let large = s.plotter_export().unwrap().text;
+    assert!(large.contains("width=\"12in\" height=\"24in\" viewBox=\"0 0 304.800 609.600\""));
+    assert!(
+        large.contains("M 26.350 26.350"),
+        "the item keeps its sheet place: {large}"
     );
 }
 
+/// Customer revision 2026-11-28: the page grid of `0090` works on a plotter page and never reaches
+/// the export.
 #[test]
-fn criterion_5_the_mat_grid_never_reaches_the_export() {
+fn criterion_5_the_page_grid_shows_on_a_plotter_page_and_never_reaches_the_export() {
     let mut s = plotter();
     let a = rect(&mut s, 20.0, 20.0, 30.0, 30.0);
     assign(&mut s, "cut", &[a]);
-    s.show_default_view();
-    let on = s.plotter_export().unwrap().text;
-    let drawn_on = s.frame_draw_list().triangles.len();
-    assert!(!s.plotter_mat_labels().is_empty() || s.view().scale() < 1.0);
-    assert!(s.set_plotter_mat_grid(false));
-    assert_eq!(undo_name(&mut s), "Mat grid");
-    assert_eq!(s.plotter_export().unwrap().text, on, "byte-identical");
+    // A viewport wide enough for Page 1 and the plotter page right of it.
+    s.resize_viewport(4000.0, 3000.0);
+    let off = s.plotter_export().unwrap().text;
+    let drawn_off = s.frame_draw_list().triangles.len();
+    assert!(s.set_active_page_grid_shown(true));
+    assert!(s.active_page().grid.shown);
     assert!(
-        s.frame_draw_list().triangles.len() < drawn_on,
-        "the printing goes"
+        s.frame_draw_list().triangles.len() > drawn_off,
+        "the grid is drawn"
     );
-    assert_eq!(s.plotter_mat_labels(), []);
+    assert_eq!(s.plotter_export().unwrap().text, off, "byte-identical");
 }
 
 #[test]
 fn criterion_6_an_item_past_the_cut_area_blocks_export() {
     let mut s = plotter();
-    // The cut area ends at 6.35 + 292.1 = 298.45 mm; this square ends 1 mm past it.
-    let a = rect(&mut s, 289.45, 20.0, 10.0, 10.0);
+    // The work area ends at 292.1 mm; this square ends 1 mm past it.
+    let a = rect(&mut s, 283.1, 20.0, 10.0, 10.0);
     assign(&mut s, "cut", &[a]);
     let v = view(&s);
     assert_eq!(
         v["checks"][0]["text"],
-        "1 item lies outside the mat's cut area."
+        "1 item lies outside the 292.1 × 292.1 mm work area."
     );
     assert_eq!(v["exportAllowed"], false);
     assert!(s.plotter_export().is_none());
@@ -240,8 +236,8 @@ fn the_play_bar_runs_the_path_length_and_draws_the_head() {
 #[test]
 fn criterion_11_16_export_is_the_design_space_svg_under_the_laser_name_rule() {
     let mut s = plotter();
-    // ADR 0098 decision 1: the page origin sits 6.35 mm into the mat, so this item at mat
-    // (10, 20) exports as it did when the page was the printed field.
+    // ADR 0098 decision 1: the page origin sits 6.35 mm into the Design Space sheet, so this
+    // item at sheet (10, 20) exports as it did when the page was the printed field.
     let a = rect(&mut s, 10.0 - 6.35, 20.0 - 6.35, 30.0, 40.0);
     assign(&mut s, "cut", &[a]);
     let steps = s.undo_len();
@@ -260,9 +256,7 @@ fn criterion_11_16_export_is_the_design_space_svg_under_the_laser_name_rule() {
 #[test]
 fn criterion_17_a_plotter_page_survives_save_and_reopen() {
     let mut s = plotter();
-    assert!(s.set_plotter_mat("12x24"));
-    assert!(s.set_plotter_grip("light"));
-    assert!(s.set_plotter_mat_grid(false));
+    assert!(s.pick_work_area(1));
     let a = rect(&mut s, 10.0, 10.0, 20.0, 20.0);
     assign(&mut s, "draw", &[a]);
     let before = view(&s);
@@ -276,7 +270,7 @@ fn criterion_17_a_plotter_page_survives_save_and_reopen() {
         .unwrap();
     assert!(r.activate_page(&page.id));
     let after = view(&r);
-    assert_eq!(after["mat"], before["mat"]);
+    assert_eq!(r.active_page().size, DocumentSize::from_mm(292.1, 596.9));
     assert_eq!(after["operations"], before["operations"]);
     assert_eq!(after["profile"], before["profile"]);
 }

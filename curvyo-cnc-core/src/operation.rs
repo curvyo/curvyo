@@ -92,7 +92,7 @@ impl Direction {
 pub struct ProfileSettings {
     /// The side.
     pub side: Side,
-    /// The depth below the stock top.
+    /// The depth below the top of the material (Z 0, set at the machine).
     pub depth: Depth,
     /// The id of its tool in the page's list.
     pub tool: String,
@@ -104,22 +104,25 @@ pub struct ProfileSettings {
     pub plunge: Option<FeedMmMin>,
 }
 
-/// The default depth on a stock `thickness_mm` thick: the whole thickness.
-fn full_depth(thickness_mm: f64) -> Depth {
-    Depth::new(thickness_mm)
+/// A new operation's depth below the top of the material, mm (the MVP's 10 mm plywood, kept).
+pub const DEFAULT_DEPTH_MM: f64 = 10.0;
+
+/// The default depth, at most `max_depth_mm`.
+fn default_depth(max_depth_mm: f64) -> Depth {
+    Depth::new(DEFAULT_DEPTH_MM.min(max_depth_mm))
         .or_else(|| Depth::new(Depth::MIN))
         // invariant: Depth::MIN lies within the range of Depth
         .unwrap_or_else(|| unreachable!())
 }
 
 impl ProfileSettings {
-    /// A new operation's numbers: Outside, the whole stock thickness, `tool`, Conventional, the
-    /// tool's feeds.
+    /// A new operation's numbers on a machine whose Z travel is `max_depth_mm`: Outside, 10 mm
+    /// deep (at most the Z travel), `tool`, Conventional, the tool's feeds.
     #[must_use]
-    pub fn new(tool: &Tool, thickness_mm: f64) -> Self {
+    pub fn new(tool: &Tool, max_depth_mm: f64) -> Self {
         Self {
             side: Side::Outside,
-            depth: full_depth(thickness_mm),
+            depth: default_depth(max_depth_mm),
             tool: tool.id.clone(),
             direction: Direction::Conventional,
             feed: None,
@@ -127,20 +130,20 @@ impl ProfileSettings {
         }
     }
 
-    /// The numbers `options` and `settings` hold on a page of `tools` and a stock `thickness_mm`
-    /// thick, with how many values were damaged: each reads as the default (an unknown tool as
-    /// the first, a depth beyond the stock as the stock thickness).
+    /// The numbers `options` and `settings` hold on a page of `tools` on a machine whose Z travel
+    /// is `max_depth_mm`, with how many values were damaged: each reads as the default (an
+    /// unknown tool as the first, a depth beyond the Z travel as the default depth).
     #[must_use]
     pub fn read(
         options: &Map<String, Value>,
         settings: &Map<String, Value>,
         tools: &[Tool],
-        thickness_mm: f64,
+        max_depth_mm: f64,
     ) -> (Self, usize) {
         let first = tools.first().map(|t| t.id.clone()).unwrap_or_default();
         let mut out = Self {
             tool: first,
-            ..Self::new(&Tool::default_with_id(""), thickness_mm)
+            ..Self::new(&Tool::default_with_id(""), max_depth_mm)
         };
         let mut damaged = 0;
         let mut take = |map: &Map<String, Value>, key: &str, ok: &mut dyn FnMut(&Value) -> bool| {
@@ -164,7 +167,7 @@ impl ProfileSettings {
         });
         take(options, "depth_mm", &mut |v| {
             v.as_f64()
-                .filter(|d| *d <= thickness_mm + 1e-9)
+                .filter(|d| *d <= max_depth_mm + 1e-9)
                 .and_then(Depth::new)
                 .map(|d| out.depth = d)
                 .is_some()
@@ -215,7 +218,7 @@ impl ProfileSettings {
     }
 
     /// The numbers with `field` (`side`, `direction`, `depth_mm`, `tool`, `feed_mm_min`,
-    /// `plunge_mm_min`) set to `text` on a page of `tools` and a stock `thickness_mm` thick; an
+    /// `plunge_mm_min`) set to `text` on a page of `tools` and a Z travel of `max_depth_mm`; an
     /// empty feed follows the tool again (Reset to tool).
     ///
     /// # Errors
@@ -226,7 +229,7 @@ impl ProfileSettings {
         field: &str,
         text: &str,
         tools: &[Tool],
-        thickness_mm: f64,
+        max_depth_mm: f64,
     ) -> Result<Self, String> {
         let text = text.trim().replace(',', "");
         let mut out = self.clone();
@@ -247,9 +250,9 @@ impl ProfileSettings {
                 out.depth = text
                     .parse::<f64>()
                     .ok()
-                    .filter(|d| *d <= thickness_mm + 1e-9)
+                    .filter(|d| *d <= max_depth_mm + 1e-9)
                     .and_then(Depth::new)
-                    .ok_or_else(|| format!("Depth is 0.1 to {thickness_mm:.1} mm."))?;
+                    .ok_or_else(|| format!("Depth is 0.1 to {max_depth_mm:.1} mm."))?;
             }
             "tool" if tools.iter().any(|t| t.id == text) => out.tool.clone_from(&text),
             "feed_mm_min" => out.feed = feed("Feed")?,

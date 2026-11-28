@@ -1,27 +1,32 @@
-//! Keeps a page's sets in step with its profile record (ADR 0059 §10, ADR 0060 §5a;
-//! `specs/0113-fixture-sets-and-pins` criteria 3, 44 to 47).
+//! Keeps a page's sets in step with its profile record, a laser or a CNC machine (ADR 0059 §10,
+//! ADR 0060 §5a; `specs/0113-fixture-sets-and-pins` criteria 3, 44 to 47; `specs/0161-cnc-output`
+//! criterion 22).
 
 use curvyo_document_core::{
     AlignCommit, Direction, FixtureSetRecord, ManufacturingSnapshot, NodeId,
 };
 use curvyo_laser_core::{
-    FixtureKind, GENERIC_LASER_ID, align_due, new_record_id, read_copy, sets_differ,
+    FixtureKind, GENERIC_LASER_ID, LibraryWrite, new_record_id, read_copy, sets_differ,
 };
 
 use super::super::Session;
 use super::super::library_journal::{RecordKind, RecordTexts};
+use super::super::manufacturing::ManufacturingState;
 use super::super::manufacturing::saved_jobs;
 
 /// Where the sets of a laser page live on this computer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::session) enum SetsHome {
-    /// Generic laser: it holds no sets (criterion 3).
+    /// Generic laser or a built-in CNC machine: it holds no sets until saved as a profile
+    /// (criterion 3).
     Generic,
     /// A user profile of this library, by id: its sets are edited here and written to it.
     Editable(String),
     /// A profile this computer does not have, or has damaged, older or newer: the stored mirror
     /// is shown read only (criterion 46). The profile's name.
     ReadOnly(String),
+    /// A page of a family without fixture sets: the page has job fixtures only.
+    NoSets,
 }
 
 /// The source of the profile ids a set edit gives new nodes (ADR 0060 §1: lowercase UUID v4 from
@@ -79,6 +84,58 @@ pub(in crate::session) fn record_sets(sets: Vec<FixtureSetRecord>) -> Vec<Fixtur
         .collect()
 }
 
+/// The sets and record time of the user machine `id` that holds sets: a laser or a CNC profile
+/// (record ids are unique across families).
+fn owner_sets(m: &ManufacturingState, id: &str) -> Option<(Vec<FixtureSetRecord>, i64)> {
+    if let Some(p) = m.machine.profiles.find(id) {
+        return Some((p.fixture_sets.clone(), p.modified));
+    }
+    m.cnc.find(id).map(|p| (p.fixture_sets.clone(), p.modified))
+}
+
+/// The record text of the user machine `id` that holds sets.
+fn owner_text(m: &ManufacturingState, id: &str) -> Option<String> {
+    m.machine.profiles.text(id).or_else(|| m.cnc.text(id))
+}
+
+/// The name of the user machine `id` that holds sets.
+fn owner_name(m: &ManufacturingState, id: &str) -> String {
+    m.machine
+        .profiles
+        .find(id)
+        .map(|p| p.values.name.clone())
+        .or_else(|| m.cnc.find(id).map(|p| p.values.name.clone()))
+        .unwrap_or_default()
+}
+
+/// The user machine `id` takes `sets` (a set edit); `None` for an unknown one or no change.
+fn put_owner_sets(
+    m: &mut ManufacturingState,
+    id: &str,
+    sets: Vec<FixtureSetRecord>,
+    now: i64,
+) -> Option<LibraryWrite> {
+    if m.machine.profiles.find(id).is_some() {
+        m.machine.profiles.set_fixture_sets(id, sets, now)
+    } else {
+        m.cnc.set_fixture_sets(id, sets, now)
+    }
+}
+
+/// The user machine `id` takes its record text `text` back (undo or redo of a set edit).
+fn restore_owner(
+    m: &mut ManufacturingState,
+    id: &str,
+    text: &str,
+    now: i64,
+) -> Option<LibraryWrite> {
+    if m.machine.profiles.find(id).is_some() {
+        m.machine.profiles.restore(id, text, now)
+    } else {
+        m.cnc.restore(id, text, now)
+    }
+}
+
 /// The notice of an edit whose profile write failed (criterion 45).
 fn write_failed_notice(name: &str) -> String {
     format!("Could not save {name}. The change was undone.")
@@ -87,6 +144,21 @@ fn write_failed_notice(name: &str) -> String {
 impl Session {
     /// Where the sets of `manufacturing` live on this computer.
     pub(in crate::session) fn sets_home(&self, manufacturing: &ManufacturingSnapshot) -> SetsHome {
+        if manufacturing.process == curvyo_cnc_core::PROCESS_ID {
+            let read = curvyo_cnc_core::read_copy(manufacturing.profile.as_ref());
+            return match read.copy.id.as_deref() {
+                Some(id) if self.manufacturing.cnc.find(id).is_some() => {
+                    SetsHome::Editable(id.to_owned())
+                }
+                Some(id) if curvyo_cnc_core::builtin(id).is_none() => {
+                    SetsHome::ReadOnly(read.copy.values.name)
+                }
+                _ => SetsHome::Generic,
+            };
+        }
+        if manufacturing.process != curvyo_laser_core::PROCESS_ID {
+            return SetsHome::NoSets;
+        }
         let read = read_copy(
             manufacturing.profile.as_ref(),
             manufacturing.legacy_machine_name.as_deref(),
@@ -102,7 +174,7 @@ impl Session {
     /// this library (criteria 3, 46).
     #[must_use]
     pub fn fixture_sets_editable(&self) -> bool {
-        self.active_manufacturing()
+        self.active_fixture_page()
             .is_some_and(|m| matches!(self.sets_home(&m), SetsHome::Editable(_)))
     }
 
@@ -126,7 +198,7 @@ impl Session {
     /// Whether `id` is part of the active page's set mirror: a set, a set fixture, or a slot or
     /// job of one.
     fn in_set_mirror(&self, id: NodeId) -> bool {
-        let Some(m) = self.active_manufacturing() else {
+        let Some(m) = self.active_fixture_page() else {
             return false;
         };
         m.sets.iter().any(|set| set.id == id)
@@ -159,7 +231,7 @@ impl Session {
     /// record, aligns every other page of the project on that profile and keeps the record part
     /// in the journal (ADR 0060 §5a). A drag commits at release only, so it writes once.
     pub(super) fn set_edit<R>(&mut self, body: impl FnOnce(&mut Self) -> R) -> R {
-        let before = self.active_manufacturing().map(|m| (m.id, m.set_records()));
+        let before = self.active_fixture_page().map(|m| (m.id, m.set_records()));
         self.recording_unguarded(|this| {
             let result = body(this);
             if let Some((id, before)) = before
@@ -193,18 +265,18 @@ impl Session {
             .filter(|other| self.sets_home(other) == SetsHome::Editable(profile.clone()))
             .map(|other| other.id)
             .collect();
-        let text_before = self.manufacturing.machine.profiles.text(&profile);
+        let text_before = owner_text(&self.manufacturing, &profile);
         let now = i64::try_from(super::super::materials::now_ms(self)).unwrap_or(i64::MAX);
         let seed = self.record_id_seed();
         let mut ids = self.fixtures.ids;
         let label = step.label.clone();
         self.document.continue_step();
-        let profiles = &mut self.manufacturing.machine.profiles;
+        let library = &mut self.manufacturing;
         let write = self.document.batch(&label, |d| {
             let _ = d.fill_fixture_set_uids(id, &mut || ids.next(seed), &label);
             let records = record_sets(d.manufacturing(id)?.set_records());
-            let write = profiles.set_fixture_sets(&profile, records.clone(), now)?;
-            let modified = profiles.find(&profile)?.modified;
+            let write = put_owner_sets(library, &profile, records.clone(), now)?;
+            let modified = owner_sets(library, &profile)?.1;
             for page in &pages {
                 let _ = d.align_fixture_sets(*page, &records, modified, AlignCommit::Step(&label));
             }
@@ -214,14 +286,9 @@ impl Session {
         let Some(write) = write else {
             return;
         };
-        let machine = &mut self.manufacturing.machine;
-        let name = machine
-            .profiles
-            .find(&profile)
-            .map(|p| p.values.name.clone())
-            .unwrap_or_default();
-        let after = machine.profiles.text(&profile);
-        machine.push_library_write(write);
+        let name = owner_name(&self.manufacturing, &profile);
+        let after = owner_text(&self.manufacturing, &profile);
+        self.manufacturing.machine.push_library_write(write);
         self.library_journal.record(
             step.step,
             RecordKind::Machine,
@@ -245,31 +312,31 @@ impl Session {
     ) -> Option<String> {
         let undo = direction == Direction::Undo;
         let now = i64::try_from(super::super::materials::now_ms(self)).unwrap_or(i64::MAX);
-        let machine = &mut self.manufacturing.machine;
+        let library = &mut self.manufacturing;
         for record in records.iter_mut() {
             let (expected, earlier) = if undo {
                 (&record.after, &record.before)
             } else {
                 (&record.before, &record.after)
             };
-            if machine.profiles.text(&record.id).as_deref() != expected.as_deref() {
+            if owner_text(library, &record.id).as_deref() != expected.as_deref() {
                 let done = if undo { "undone" } else { "redone" };
                 return Some(format!("{name} changed since, its sets were not {done}."));
             }
             let Some(earlier) = earlier.clone() else {
                 continue;
             };
-            let Some(write) = machine.profiles.restore(&record.id, &earlier, now) else {
+            let Some(write) = restore_owner(library, &record.id, &earlier, now) else {
                 continue;
             };
             // The text now in the library is what the next undo or redo of this step expects.
-            let current = machine.profiles.text(&record.id);
+            let current = owner_text(library, &record.id);
             if undo {
                 record.before = current;
             } else {
                 record.after = current;
             }
-            machine.push_library_write(write);
+            library.machine.push_library_write(write);
         }
         None
     }
@@ -286,12 +353,14 @@ impl Session {
         }
         self.library_journal.forget(step);
         self.undo();
-        if let Some(before) = &record.before
-            && let Ok(profile) =
-                curvyo_laser_core::read_record(&curvyo_laser_core::record_file_name(id), before)
-        {
+        if let Some(before) = &record.before {
             // The record on disk is still the one before: the library takes it back unwritten.
-            let _ = self.manufacturing.machine.profiles.add(profile);
+            let file = curvyo_laser_core::record_file_name(id);
+            if let Ok(profile) = curvyo_laser_core::read_record(&file, before) {
+                let _ = self.manufacturing.machine.profiles.add(profile);
+            } else if let Ok(profile) = crate::session::cnc::read_record(&file, before) {
+                self.manufacturing.cnc.put(profile);
+            }
         }
         let notice = write_failed_notice(&super::super::library_journal::short_name(&record.name));
         self.post_fixture_notice(&notice);
@@ -350,18 +419,14 @@ impl Session {
             let SetsHome::Editable(profile) = self.sets_home(&m) else {
                 continue;
             };
-            let Some(record) = self.machine_profiles().find(&profile) else {
+            let Some((sets, modified)) = owner_sets(&self.manufacturing, &profile) else {
                 continue;
             };
-            let due = if guarded {
-                align_due(&m.set_records(), m.sets_modified, record)
-            } else {
-                sets_differ(&m.set_records(), &record.fixture_sets)
-            };
-            if !due {
+            // ADR 0059 §10 a: guarded, only a newer record overwrites the mirror.
+            let newer = !guarded || modified > m.sets_modified;
+            if !newer || !sets_differ(&m.set_records(), &sets) {
                 continue;
             }
-            let (sets, modified) = (record.fixture_sets.clone(), record.modified);
             changed |= self
                 .document
                 .align_fixture_sets(m.id, &sets, modified, AlignCommit::Reserved)

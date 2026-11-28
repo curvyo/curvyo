@@ -1,10 +1,10 @@
 //! The embroidery machine profile body (`specs/0160-embroidery` criterion 2, `adrs.md` EM2): output
-//! format, hoops, maximum stitch and speed.
+//! format, work areas, maximum stitch and speed.
 
 use curvyo_document_core::DocumentSize;
 
-use crate::hoop::HoopSize;
 use crate::stitch::TenthMm;
+use curvyo_library_core::{MIN_SIDE_MM, NamedArea, areas_valid};
 
 /// The longest profile name.
 pub const MAX_NAME_CHARS: usize = 60;
@@ -96,8 +96,9 @@ pub struct EmbroideryValues {
     pub name: String,
     /// What Export job file writes.
     pub output_format: OutputFormat,
-    /// The hoops the profile offers, in pick order; never empty.
-    pub hoops: Vec<HoopSize>,
+    /// The named work areas the machine offers (its hoops, say), the first the default (lead
+    /// decision 2026-11-28); a page is one of them, centred on the DST origin.
+    pub work_areas: Vec<NamedArea>,
     /// The longest stitch, at most the DST limit.
     pub max_stitch: TenthMm,
     /// The machine speed: the simulation's 1x and the time.
@@ -105,32 +106,37 @@ pub struct EmbroideryValues {
 }
 
 impl EmbroideryValues {
-    /// Whether the values hold together: a name of 1 to 60 characters, at least one hoop and no
-    /// hoop twice, a maximum stitch of 1 to 12.1 mm.
+    /// Whether the values hold together: a name of 1 to 60 characters, 1 to 16 named work areas,
+    /// a maximum stitch of 1 to 12.1 mm.
     #[must_use]
     pub fn is_valid(&self) -> bool {
         let chars = self.name.trim().chars().count();
-        let distinct = self
-            .hoops
-            .iter()
-            .enumerate()
-            .all(|(i, h)| !self.hoops[..i].contains(h));
         (1..=MAX_NAME_CHARS).contains(&chars)
-            && !self.hoops.is_empty()
-            && distinct
+            && areas_valid(&self.work_areas)
             && (MIN_MAX_STITCH..=DST_MAX_STITCH).contains(&self.max_stitch)
     }
 
-    /// The page size of a new page: the first hoop's sewing field (ADR 0098 decision 1).
+    /// The work area at `index`, the first for an index past the list.
     #[must_use]
-    pub fn page_size(&self) -> DocumentSize {
-        self.default_hoop().page_size()
+    pub fn work_area(&self, index: usize) -> Option<&NamedArea> {
+        self.work_areas
+            .get(index)
+            .or_else(|| self.work_areas.first())
     }
 
-    /// The hoop a new page takes: the first.
+    /// The page size of a page on the work area at `index` (the first past the list).
     #[must_use]
-    pub fn default_hoop(&self) -> HoopSize {
-        self.hoops.first().copied().unwrap_or_default()
+    pub fn page_size_of(&self, index: usize) -> DocumentSize {
+        self.work_area(index).map_or_else(
+            || DocumentSize::from_mm(MIN_SIDE_MM, MIN_SIDE_MM),
+            |a| DocumentSize::from_mm(a.area.width_mm(), a.area.height_mm()),
+        )
+    }
+
+    /// The page size of a new page: the first work area (ADR 0098 decision 1).
+    #[must_use]
+    pub fn page_size(&self) -> DocumentSize {
+        self.page_size_of(0)
     }
 }
 

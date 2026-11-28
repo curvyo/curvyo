@@ -1,5 +1,5 @@
 //! The stitch list writer of the plan (`specs/0160-embroidery` criteria 10, 15, `adrs.md` EM3,
-//! EM10): jumps from the hoop centre, trims, jumps and colour changes between blocks, and every
+//! EM10): jumps from the work-area centre, trims, jumps and colour changes between blocks, and every
 //! step longer than the limit split into equal parts of whole tenths.
 
 use crate::operation::ThreadColour;
@@ -39,7 +39,7 @@ pub(crate) struct Emitter {
 }
 
 impl Emitter {
-    /// A list that starts at the hoop centre; no stitch longer than `max_stitch` (at most the DST
+    /// A list that starts at the work-area centre; no stitch longer than `max_stitch` (at most the DST
     /// limit).
     pub(crate) fn new(max_stitch: TenthMm) -> Self {
         Self {

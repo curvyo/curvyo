@@ -1,5 +1,5 @@
-// `specs/0161-cnc-output` slice 1 in the front end: the browser session's CNC page, its stock and
-// tools, and the Add page machine list (needs `npm run build:wasm`). The page's panel is the shared
+// `specs/0161-cnc-output` slice 1 in the front end: the browser session's CNC page with its tools
+// and no stock, and the Add page machine list (needs `npm run build:wasm`). The page's panel is the shared
 // output page of ADR 0098 (`machine_families_0098.test.ts`).
 
 import assert from "node:assert/strict";
@@ -35,7 +35,6 @@ const skipWasm = { skip: !existsSync(WASM) };
 type Session = {
   add_page_of_kind: (kind: string, profile: string) => string;
   cnc_profiles_json: () => string;
-  edit_cnc_stock: (field: string, text: string) => string;
   toggle_toolpath_view: (page: string) => boolean;
   manufacturing_view_json: () => string;
 };
@@ -49,16 +48,15 @@ async function open(): Promise<Session> {
   return new bindings.WasmSession(161n);
 }
 
-test("criteria 1 to 4: a new CNC page has the Generic GRBL router, its work area, the stock and one tool", skipWasm, async () => {
+test("criteria 1 to 4: a new CNC page has the Generic GRBL router, its work area, no stock and one tool", skipWasm, async () => {
   const s = await open();
   assert.notEqual(s.add_page_of_kind("curvyo.cnc", "generic-grbl-router"), "");
   const view = JSON.parse(s.manufacturing_view_json()).cnc;
   assert.equal(view.profile.name, "Generic GRBL router");
   assert.equal(view.profile.workArea, "300 × 300 mm");
   assert.match(JSON.parse(s.manufacturing_view_json()).status, /300\.0 × 300\.0 mm/);
-  assert.equal(view.stock.material, "Plywood");
+  assert.equal(view.stock, undefined, "no stock (customer revision 2026-11-28)");
   assert.equal(view.tools[0].name, "Flat 3.175 mm");
-  assert.equal(s.edit_cnc_stock("width_mm", "400"), "Width is 1 to 300 mm.");
   const profiles = JSON.parse(s.cnc_profiles_json()) as { name: string }[];
   assert.deepEqual(profiles.map((p) => p.name), ["Generic GRBL router"]);
 });

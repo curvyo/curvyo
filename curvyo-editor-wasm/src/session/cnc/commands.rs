@@ -1,21 +1,17 @@
 //! The commands of a CNC page (`specs/0161-cnc-output` criteria 1 to 4, UX 3 to 5): Add page,
-//! Pick and Save as profile, the connector address, the stock and the tool list, each one history
-//! step (the connector address is a record edit, not a document step).
+//! Pick and Save as profile, the connector address and the tool list, each one history step (the
+//! connector address is a record edit, not a document step).
 
 use curvyo_cnc_core::{
-    ADD_PAGE_COMMIT_LABEL, BUILTINS, CncCopy, CncProfile, DEFAULT_BUILTIN, PROCESS_ID, STOCK_KIND,
-    Stock, TOOLS_FIELD, Tool, WORD, builtin, write_copy, write_record, write_tools,
+    ADD_PAGE_COMMIT_LABEL, BUILTINS, CncCopy, CncProfile, DEFAULT_BUILTIN, PROCESS_ID, TOOLS_FIELD,
+    Tool, WORD, builtin, resize_anchor, write_copy, write_tools,
 };
-use curvyo_document_core::{
-    FixtureAdd, Length, NewFixture, NewOutputPage, NodeId, PageCorner, ProfileChange,
-};
+use curvyo_document_core::{NewOutputPage, NodeId, PageContents, ProfileChange, ProfileSets};
 use curvyo_laser_core::{LibraryWrite, new_record_id};
 
 use super::super::Session;
-use super::CncPage;
+use super::{CncPage, write_record};
 
-/// The step of a stock field.
-pub(in crate::session) const EDIT_STOCK_LABEL: &str = "edit_stock";
 /// The step of + Tool.
 pub(in crate::session) const ADD_TOOL_LABEL: &str = "add_tool";
 /// The step of a tool field.
@@ -24,42 +20,6 @@ pub(in crate::session) const EDIT_TOOL_LABEL: &str = "edit_tool";
 pub(in crate::session) const REMOVE_TOOL_LABEL: &str = "remove_tool";
 /// The step of Pick profile.
 const PICK_PROFILE_LABEL: &str = "pick_profile";
-
-/// The page keeps its top-left corner: the stock's corner at the page origin (UX N13).
-const TOP_LEFT: PageCorner = PageCorner {
-    right: false,
-    bottom: false,
-};
-
-/// The default stock fitted into a machine's work area.
-fn fitted_stock(profile: &CncProfile) -> Stock {
-    let mut stock = Stock::default();
-    let v = &profile.values;
-    let fit = |l: Length, max: Length| Length::from_mm(l.as_mm().min(max.as_mm()));
-    stock.width = fit(stock.width, v.work_area.width);
-    stock.height = fit(stock.height, v.work_area.height);
-    stock.thickness = fit(stock.thickness, v.z_travel);
-    stock
-}
-
-/// Adds the stock fixture of `stock` to `manufacturing`.
-fn add_stock(
-    d: &curvyo_document_core::Document,
-    manufacturing: NodeId,
-    stock: &Stock,
-) -> Option<NodeId> {
-    d.add_fixture(
-        manufacturing,
-        &NewFixture {
-            add: FixtureAdd::Holder,
-            kind: STOCK_KIND,
-            label: "Stock",
-            params: &stock.params(),
-            matrix: None,
-        },
-    )
-    .ok()
-}
 
 impl Session {
     /// Every CNC profile the pick lists: the built-ins, then the maker's (criterion 2).
@@ -77,13 +37,13 @@ impl Session {
     }
 
     /// Add page with CNC (criterion 1): "CNC N" with the copy of `profile` (else the Generic GRBL
-    /// router), its page the work area, and the default stock, in one step.
+    /// router), its page the work area, in one step. Fixtures are the laser's (customer revision
+    /// 2026-11-28, criterion 22): the page starts with the machine's fixture sets.
     pub(in crate::session) fn add_cnc_page(&mut self, profile: Option<&str>) -> Option<String> {
         let profile = profile
             .and_then(|id| self.cnc_profile(id))
             .unwrap_or_else(|| DEFAULT_BUILTIN.profile());
         let copy = write_copy(&CncCopy::of(&profile));
-        let stock = fitted_stock(&profile);
         let page = self.recording_unguarded(|this| {
             this.document.batch(ADD_PAGE_COMMIT_LABEL, |d| {
                 let page = d
@@ -94,8 +54,23 @@ impl Session {
                         work_area: profile.values.work_area,
                     })
                     .ok()?;
-                add_stock(d, page.kind.manufacturing()?, &stock)?;
-                this.clear_new_page(d, &page.id);
+                let sets = &profile.fixture_sets;
+                if let (Some(id), false) = (page.kind.manufacturing(), sets.is_empty()) {
+                    d.set_manufacturing_profile_and_sets(
+                        id,
+                        &copy,
+                        profile.values.work_area,
+                        resize_anchor(&CncCopy::of(&profile)),
+                        ProfileChange::Pick,
+                        ProfileSets {
+                            sets,
+                            modified: profile.modified,
+                        },
+                        // A page that has just been added owns no objects to carry.
+                        &PageContents::new(),
+                    )
+                    .ok()?;
+                }
                 Some(page)
             })
         })?;
@@ -103,63 +78,63 @@ impl Session {
         Some(page.id)
     }
 
-    fn write_cnc_copy(
-        &mut self,
-        active: &CncPage,
-        copy: &CncCopy,
-        label: &str,
-        change: ProfileChange,
-    ) -> bool {
-        let map = write_copy(copy);
-        let contents = self.page_contents().unwrap_or_default();
-        let size = copy.values.work_area;
-        self.recording_unguarded(|this| {
-            this.document.batch(label, |d| {
-                d.set_manufacturing_profile(active.id, &map, size, TOP_LEFT, change, &contents)
-                    .unwrap_or(false)
-            })
-        })
-    }
-
-    /// Pick profile on the active CNC page (criterion 2): the copy of `id`, the page its work
-    /// area, in one step. `false` for another page, an unknown id or no change.
+    /// Pick profile on the active CNC page (criteria 2, 22): the copy of `id`, the page its work
+    /// area and the page's set mirror a fresh mirror of the machine's sets (a built-in: none),
+    /// as a laser pick, in one step. `false` for another page, an unknown id or no change.
     pub fn pick_cnc_profile(&mut self, id: &str) -> bool {
         let (Some(active), Some(profile)) = (self.active_cnc(), self.cnc_profile(id)) else {
             return false;
         };
-        self.write_cnc_copy(
-            &active,
-            &CncCopy::of(&profile),
-            PICK_PROFILE_LABEL,
-            ProfileChange::Pick,
-        )
+        let map = write_copy(&CncCopy::of(&profile));
+        let contents = self.page_contents().unwrap_or_default();
+        self.recording_unguarded(|this| {
+            this.document.batch(PICK_PROFILE_LABEL, |d| {
+                d.set_manufacturing_profile_and_sets(
+                    active.id,
+                    &map,
+                    profile.values.work_area,
+                    resize_anchor(&active.copy),
+                    ProfileChange::Pick,
+                    ProfileSets {
+                        sets: &profile.fixture_sets,
+                        modified: profile.modified,
+                    },
+                    &contents,
+                )
+                .unwrap_or(false)
+            })
+        })
     }
 
     /// Save as profile (criterion 2): the copy becomes a new user record of kind `cnc`, synced as
     /// a laser profile, and the copy points at it in one step. The new id.
     pub fn save_cnc_profile(&mut self, random: [u8; 16], now_ms: i64) -> Option<String> {
         let active = self.active_cnc()?;
-        let profile = CncProfile {
+        let mut profile = CncProfile {
             id: new_record_id(random),
             modified: now_ms,
             values: active.copy.values.clone(),
+            fixture_sets: Vec::new(),
         };
-        let text = write_record(&profile);
         let id = profile.id.clone();
         let contents = self.page_contents().unwrap_or_default();
         let map = write_copy(&CncCopy::of(&profile));
-        self.recording_unguarded(|this| {
+        let pointed = self.recording_unguarded(|this| {
             this.document
                 .set_manufacturing_profile(
                     active.id,
                     &map,
                     active.page.size,
-                    TOP_LEFT,
+                    resize_anchor(&active.copy),
                     ProfileChange::SaveAs,
                     &contents,
                 )
                 .unwrap_or(false)
         });
+        // The page's set mirror goes into the new record with its profile ids, as a laser Save
+        // as (ADR 0060 §6 amended), in the same step.
+        profile.fixture_sets = self.save_set_mirror(active.id, now_ms, pointed);
+        let text = write_record(&profile);
         self.manufacturing.cnc.put(profile);
         self.manufacturing.machine.queue(LibraryWrite::Write {
             id: id.clone(),
@@ -172,23 +147,6 @@ impl Session {
     pub(in crate::session) fn cnc_record(&self) -> Option<CncProfile> {
         let id = self.active_cnc()?.copy.id?;
         self.manufacturing.cnc.find(&id).cloned()
-    }
-
-    /// A stock field (criterion 3, UX 4): `width_mm`, `height_mm`, `thickness_mm` or `material`
-    /// from the typed `text`, one step "Edit stock".
-    ///
-    /// # Errors
-    /// The field message with the limit for a value out of its range.
-    pub fn edit_cnc_stock(&mut self, field: &str, text: &str) -> Result<bool, String> {
-        let active = self.active_cnc().ok_or_else(String::new)?;
-        let stock = active.stock.edit(field, text, &active.copy.values)?;
-        Ok(self.recording_unguarded(|this| {
-            this.document
-                .batch(EDIT_STOCK_LABEL, |d| match active.stock_id {
-                    Some(id) => d.set_fixture_params(id, &stock.params()).unwrap_or(false),
-                    None => add_stock(d, active.id, &stock).is_some(),
-                })
-        }))
     }
 
     fn write_cnc_tools(&mut self, active: &CncPage, tools: &[Tool], label: &str) -> bool {

@@ -1,5 +1,5 @@
 //! The active CNC page as JSON for the front end (`specs/0161-cnc-output` criteria 1 to 12, 18,
-//! 19, `ux-notes.md` 3 to 8): machine, stock, tools, operations, checks, total, play, Export and
+//! 19, `ux-notes.md` 3 to 8): machine, tools, operations, checks, total, play, Export and
 //! Send.
 
 use curvyo_cnc_core::{BUILTINS, Side, Tool, number};
@@ -169,12 +169,6 @@ impl Session {
                 "connector": record.map(|r| r.values.connection.connector_address),
             },
             "profiles": profiles,
-            "stock": {
-                "width": page.stock.width.as_mm(),
-                "height": page.stock.height.as_mm(),
-                "thickness": page.stock.thickness.as_mm(),
-                "material": page.stock.material,
-            },
             "tools": tools,
             "operations": rows(&page, &job),
             "kinds": Side::ALL.iter().map(|&side| json!({
@@ -261,12 +255,17 @@ fn rows(page: &CncPage, job: &CncJobView) -> Vec<Value> {
 fn checks(page: &CncPage, job: &CncJobView) -> Vec<Value> {
     let mut out = Vec::new();
     let block = |text: String, items: &[curvyo_document_core::NodeId], op: Option<String>| json!({"severity": "block", "text": text, "items": items, "operation": op});
-    let n = job.outside_stock.len();
+    let n = job.outside_page.len();
     if n > 0 {
         let verb = if n == 1 { "lies" } else { "lie" };
         out.push(block(
-            format!("{} {verb} outside the stock.", items(n)),
-            &job.outside_stock,
+            format!(
+                "{} {verb} outside the {} × {} mm work area.",
+                items(n),
+                super::super::machines::number(page.page.size.width.as_mm()),
+                super::super::machines::number(page.page.size.height.as_mm())
+            ),
+            &job.outside_page,
             None,
         ));
     }

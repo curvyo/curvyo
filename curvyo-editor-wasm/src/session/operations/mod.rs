@@ -7,6 +7,7 @@
 mod assign;
 pub(in crate::session) mod burns;
 mod commands;
+mod family_look;
 mod family_view;
 mod grid_look;
 pub(in crate::session) mod image_view;

@@ -2,6 +2,8 @@
 
 Revised 2026-11-28 by `docs/design-drafts/2026-11-machine-families/ux-unify.md` (one output page for all four families): the page is the active hoop's sewing field, the hoop frame drawn around it on the pasteboard and Set hoop resizing about the centre (supersedes 3 "Page", M5); the machine fields (Speed, Max stitch, Output) leave the Machine block for the Machines tab (supersedes 3 "Machine block"); the Hoop pick and Repeats are Choice strips; the three stitch kinds are in the Select bar, rows and Output in the Operations tab, Toolpath only at the page label, the play bar (with Speed) on the canvas, white laser fields. Withdraws the `plan.md` deviation "one panel in the Document tab".
 
+**Superseded 2026-11-28 (customer revision):** no hoops (customer, spec `Revision 2026-11-28`): the embroidery page is the profile's rectangular work area, DST counts from its centre, the Machines tab is visible on every page kind (criterion 21). Items marked Superseded below are obsolete.
+
 ux-engineer, 2026-11-27. Slice 1 only (criteria 1 to 20). Written from `specification.md` (Fragen 420 to 424, 427, 428 answered), `docs/design-drafts/2026-11-machine-families/plan.md`, and checked against the laser page notes listed in `specs/0159-cutting-plotter/ux-notes.md` (header), whose sections 2 (Add page, kind chip) and 3 (shared output-page rules) apply here unchanged. Customer rules: the family looks and works like the laser page; no operating tips or hint labels; no success notice except the export notice; hidden, not disabled; no popups in the panel; kind is shape; **no font controls in the embroidery view** (Fragen 422 C, 423). Items marked (Proposal) are vetoable; section 13 lists them as E1 to E18.
 
 Terminology: "block" is one item of one operation (criterion 10); "thread colour" is an operation's colour; "ink" is `--toolbar-icon`.
@@ -11,7 +13,7 @@ Terminology: "block" is one item of one operation (criterion 10); "thread colour
 | Part | Reused from | Change for embroidery |
 |---|---|---|
 | Add page, chip, Machine block, Output row | `0159` 2, 3; `0098`; `0029` 8 | profile W6 EU7, output DST |
-| Fixtures tab | `0113` 3 | one section "Hoop" |
+| Fixtures tab | `0113` 3 | **Superseded 2026-11-28 (customer revision): no Fixtures section of its own; the Fixtures tab is the laser's** one section "Hoop" |
 | Select-bar Operation group, rows, unfolded row | `0111` 3, 6; `0029` 6.1 | three kinds; a thread swatch on the row |
 | Colour editing | the inline `ColourPicker` (`ColourPicker.tsx`, `0017` criteria 17 to 21) | opened inside the unfolded row |
 | Toolpath view, play bar | `0029` 3 to 5 | stitch look; stitch axis; speed segments |
@@ -19,7 +21,7 @@ Terminology: "block" is one item of one operation (criterion 10); "thread colour
 
 ## 1. Principle
 
-The page is the hoop. The maker assigns lines and areas to Running stitch, Tatami fill or Satin with the same three-symbol press as on a laser page; each operation is one thread colour and the list order is the sewing order. The Toolpath view sews the design stitch by stitch from the same list that writes the DST, so what plays is what the machine will do. Nothing about fonts is added: text is drawn with the normal Text tool and Fonts tab and simply assigned like any other item.
+**Superseded 2026-11-28 (customer revision): the page is the profile's work area, a plain rectangle, with no hoop** The page is the hoop. The maker assigns lines and areas to Running stitch, Tatami fill or Satin with the same three-symbol press as on a laser page; each operation is one thread colour and the list order is the sewing order. The Toolpath view sews the design stitch by stitch from the same list that writes the DST, so what plays is what the machine will do. Nothing about fonts is added: text is drawn with the normal Text tool and Fonts tab and simply assigned like any other item.
 
 ## 2. Tokens and symbols
 
@@ -33,21 +35,23 @@ No new colour token. Thread colours are the maker's data, not tokens; they get a
 | Running stitch | three 3px dashes on a horizontal line, 1.5px |
 | Tatami fill | a square of four rows of short dashes, alternate rows offset by half a dash (brick) |
 | Satin | a 6px-high zigzag band across the glyph, 1.25px |
-| Hoop (Fixtures tab glyph on embroidery pages) | a rounded rectangle with a smaller one inside |
+| Hoop (Fixtures tab glyph on embroidery pages) | **Superseded 2026-11-28 (customer revision): no Hoop glyph** a rounded rectangle with a smaller one inside |
 | Trim mark | Lucide `Scissors` 10px |
 | Speed | text segments "1×", "4×", "16×" |
 
 ## 3. The page, the hoop and the Document tab (criteria 1 to 4)
 
-- **Page**: the profile's largest hoop's sewing field plus 20 mm on each side (190 x 290 mm for the EU7), not editable (criterion 1). The hoop is centred on it.
-- **Hoop drawing** (E2), at the drawing's scale, the `0102` holder look (no new colour):
+- **Superseded 2026-11-28 (customer revision): page = the profile's work area, 150 x 250 mm on the EU7, no 20 mm margin, no hoop to centre** **Page**: the profile's largest hoop's sewing field plus 20 mm on each side (190 x 290 mm for the EU7), not editable (criterion 1). The hoop is centred on it.
+- **Superseded 2026-11-28 (customer revision): no hoop drawing (frame, sewing field, template marks, snap points; the sub-bullets below)** **Hoop drawing** (E2), at the drawing's scale, the `0102` holder look (no new colour):
   - **Frame**: a band 12 mm wide, 8 mm outside the sewing field, outer and inner corners rounded (14 and 10 mm), opaque `--toolbar-bg` ground, 1.5px ink outline on both edges with casing. A mounting tab 40 x 16 mm on the left side, centred, same look (where the hoop attaches to the arm; to confirm at the demo).
   - **Sewing field**: a 1px solid ink rectangle with casing; the hoop template marks: a 6 mm ink tick inward at the middle of each side and a 10 mm cross at the centre, 1px ink. Everything inside the field is the page background (the fabric).
   - Orientation: 150 mm wide, 250 mm high (long side front to back) (E3).
   - Not hit, not selectable; the field's corners, side middles and centre are snap targets (fixture points of `0060`).
-- **Machine block**: profile row and state row (built), "Hoop" line (plain text, the Work area look) "150 × 250 mm", **Speed** field ("stitches/min", 100 to 1,500, default 600; the `0150` field look; History "Edit speed"), "Max stitch" plain line "12.1 mm" (the DST limit, not editable in slice 1), **Output** row "DST". Laser-only rows absent (`0159` 3).
+- **Superseded 2026-11-28 (customer revision): the Hoop line is the Work area line** **Machine block**: profile row and state row (built), "Hoop" line (plain text, the Work area look) "150 × 250 mm", **Speed** field ("stitches/min", 100 to 1,500, default 600; the `0150` field look; History "Edit speed"), "Max stitch" plain line "12.1 mm" (the DST limit, not editable in slice 1), **Output** row "DST". Laser-only rows absent (`0159` 3).
 
 ## 4. Fixtures tab: the Hoop section (criterion 3)
+
+**Superseded 2026-11-28 (customer revision):** the whole section is obsolete: no Hoop section and no hoop fixture; the Fixtures tab is the laser's.
 
 - Header "Fixtures", Embroidery chip. One section, heading "Hoop". One row: `SegmentGroup` `role="radiogroup"` "Hoop", one segment per hoop of the profile ("150 × 250 mm", "100 × 100 mm"); more than three hoops (a copied profile) use the `OutputPick` inline list instead. One step "Set hoop". The page size does not change (it is the largest hoop's); the frame and field redraw centred.
 - Nothing else in the tab in slice 1.
@@ -111,7 +115,7 @@ The `0029` 5 bar, left to right: **Play** (28px), **slider**, **readout**, **Spe
 After the list, as `0029` 6.3: heading "Output", **machine line** "W6 EU7 · DST", **checks**, **total**, **Export**. No Start pick.
 
 - **Checks** (`0029` 6.4 look; the name or count is the select or go-to button):
-  - block "Tatami fill 1: 2 items lie outside the hoop." (criterion 4)
+  - **Superseded 2026-11-28 (customer revision): the check reads "Outside the work area" (criterion 4)** block "Tatami fill 1: 2 items lie outside the hoop." (criterion 4)
   - block "Nothing runs. Assign items to an operation."
   - warn "Satin 1: 1 item is too narrow and runs as running stitch." (criterion 9; a check, not a canvas notice, so it stays while true, E15)
   - warn "Tatami fill 1: 1 item has no closed area." (E4)
@@ -125,13 +129,13 @@ Nothing is added for lettering: no font pick in the Select bar group, the rows, 
 
 ## 9. Keyboard
 
-As `0159` 10, plus: Hoop segments (one Tab stop, Left and Right); Thread pick (Enter opens the picker, its built keys, Escape closes); Repeats segments; play-bar slider keys of 6.2; Speed segments (one Tab stop, Left and Right). No new shortcut.
+**Superseded 2026-11-28 (customer revision): no Hoop segments** As `0159` 10, plus: Hoop segments (one Tab stop, Left and Right); Thread pick (Enter opens the picker, its built keys, Escape closes); Repeats segments; play-bar slider keys of 6.2; Speed segments (one Tab stop, Left and Right). No new shortcut.
 
 ## 10. Texts (each at most 70 characters)
 
 | Text | Kind |
 |---|---|
-| "Tatami fill 1: 2 items lie outside the hoop." | block |
+| "Tatami fill 1: 2 items lie outside the hoop." | **Superseded 2026-11-28 (customer revision): the check reads "Outside the work area" (criterion 4)** block |
 | "Satin 1: 1 item is too narrow and runs as running stitch." | warn |
 | "Tatami fill 1: 1 item has no closed area." | warn |
 | "Stitch length is 1.0 to 10.0 mm." / "Angle is 0 to 179°." / "Row spacing is 0.10 to 2.00 mm." / "Max stitch is 1.0 to 10.0 mm." / "Zigzag spacing is 0.20 to 2.00 mm." / "Speed is 100 to 1,500 stitches/min." | validation chip |
@@ -140,18 +144,18 @@ As `0159` 10, plus: Hoop segments (one Tab stop, Left and Right); Thread pick (E
 
 ## 11. Accessible names
 
-Hoop radiogroup "Hoop"; kind buttons "Running stitch", "Tatami fill", "Satin"; thread pick "Thread" (value "red, #C8102E"); Repeats radiogroup "Repeats"; fields "Stitch length, millimetres", "Angle, degrees", "Row spacing, millimetres", "Max stitch, millimetres", "Zigzag spacing, millimetres"; slider "Run position" (valuetext of 6.2); Speed radiogroup "Speed"; machine field "Speed (stitches per minute)".
+**Superseded 2026-11-28 (customer revision): no Hoop radiogroup** Hoop radiogroup "Hoop"; kind buttons "Running stitch", "Tatami fill", "Satin"; thread pick "Thread" (value "red, #C8102E"); Repeats radiogroup "Repeats"; fields "Stitch length, millimetres", "Angle, degrees", "Row spacing, millimetres", "Max stitch, millimetres", "Zigzag spacing, millimetres"; slider "Run position" (valuetext of 6.2); Speed radiogroup "Speed"; machine field "Speed (stitches per minute)".
 
 ## 12. Undo steps and states
 
-- Steps: "Add embroidery page", "Set hoop", "Assign to <name>", "Set thread colour", "Edit settings", "Edit speed". None for the toggles, slider, Play, Speed, opening a pick, export.
-- **Damaged hoop or numbers** (criterion 20): read as default with a notice; nothing marks the page.
+- **Superseded 2026-11-28 (customer revision): no "Set hoop" step** Steps: "Add embroidery page", "Set hoop", "Assign to <name>", "Set thread colour", "Edit settings", "Edit speed". None for the toggles, slider, Play, Speed, opening a pick, export.
+- **Superseded 2026-11-28 (customer revision): a work area of zero or negative size reads as the default with a notice (criterion 20)** **Damaged hoop or numbers** (criterion 20): read as default with a notice; nothing marks the page.
 - **Large**: 50,000 stitches: the Toolpath view draws the stitches up to the head from a cached path per colour block; scrubbing redraws only the block under the head; needle dots only where they fit (6.1).
 
 ## 13. Decisions for veto (Proposal)
 
 - **E1** Thread casing: white or ink, whichever contrasts more (worst case 3.36:1).
-- **E2** Hoop drawn as a 12 mm frame band 8 mm outside the sewing field with a left mounting tab and template marks.
+- **Superseded 2026-11-28 (customer revision): no hoop drawing** **E2** Hoop drawn as a 12 mm frame band 8 mm outside the sewing field with a left mounting tab and template marks.
 - **E3** 150 wide x 250 high.
 - **E4** An item a kind cannot stitch is assigned and named by a warn check.
 - **E5** Thread swatch on line 1 after the glyph.
@@ -167,25 +171,25 @@ Hoop radiogroup "Hoop"; kind buttons "Running stitch", "Tatami fill", "Satin"; t
 - **E15** "Too narrow for satin" is a warn check, not a transient notice.
 - **E16** No Cuts last switch; list order is sewing order.
 - **E17** The Operations view look is abstract (dash, hatch, zigzag); stitches only in the Toolpath view.
-- **E18** Page and hoop are not hit or selectable; the field's marks are snap targets.
+- **Superseded 2026-11-28 (customer revision): no hoop; the page is not hit or selectable** **E18** Page and hoop are not hit or selectable; the field's marks are snap targets.
 
 ## 14. Mismatches for the product owner and the architect
 
 - **M1 (criterion 13):** "1x, 4x, 16x" has no base; Proposal E13 (1× = machine speed). The readout carries stitch number and colour (spec), unlike the laser's time-only readout.
 - **M2 (criterion 9):** the notice "Too narrow for satin" becomes a warn check with the operation and count (E15).
 - **M3 (criterion 14):** the file name `<page name>.dst` differs from the laser's "<project> - <page>" (as `0159` M6).
-- **M4 (criterion 12, architect):** DST positions count from the design's start, which the W6 places at the hoop centre; the page and its rulers count from the page's top-left. The export must translate by the hoop centre (page centre); the readouts show no coordinates, so nothing on screen depends on it.
+- **Superseded 2026-11-28 (customer revision): DST counts from the work-area centre, which is the page centre (criterion 14)** **M4 (criterion 12, architect):** DST positions count from the design's start, which the W6 places at the hoop centre; the page and its rulers count from the page's top-left. The export must translate by the hoop centre (page centre); the readouts show no coordinates, so nothing on screen depends on it.
 - **M5 (criterion 1):** page = largest sewing field + 20 mm; the drawn frame (8 mm gap, 12 mm band) fills that margin exactly.
 - **M6:** the spec's "UX notes" section should point to this file.
 
 ## 15. Design system
 
-No token. Rows at acceptance: "Hoop (`0160`)", "Thread casing (`0160`)", "Stitch look (`0160`)", "Play bar: stitch axis and Speed (`0160`)", "Thread swatch on operation rows (`0160`)".
+**Superseded 2026-11-28 (customer revision): the "Hoop (`0160`)" design-system row is not added** No token. Rows at acceptance: "Hoop (`0160`)", "Thread casing (`0160`)", "Stitch look (`0160`)", "Play bar: stitch axis and Speed (`0160`)", "Thread swatch on operation rows (`0160`)".
 
 ## 16. Implementer checklist
 
-- Add page Embroidery (`0159` 2); page size; Machine block with Hoop line, Speed, Max stitch, Output.
-- Hoop drawing of section 3; Fixtures tab Hoop segments; step "Set hoop".
+- **Superseded 2026-11-28 (customer revision): the Machine block's Hoop line is the Work area line** Add page Embroidery (`0159` 2); page size; Machine block with Hoop line, Speed, Max stitch, Output.
+- **Superseded 2026-11-28 (customer revision): no hoop drawing, no Hoop segments, no "Set hoop" step** Hoop drawing of section 3; Fixtures tab Hoop segments; step "Set hoop".
 - Three kind buttons; rows with swatch, ring, time, line 3; unfolded Thread pick with the inline picker; numbers and chips.
 - Operations view looks with the thread casing.
 - Toolpath view: stitches, jumps, trims, colour-change rings, nothing after the head; play bar with stitch axis, readout, Speed, 440px minimum.

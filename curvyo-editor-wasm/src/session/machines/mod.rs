@@ -120,6 +120,44 @@ pub struct MachineRowView {
     pub fields: Vec<MachineFieldView>,
     /// The Connection group of a maker's laser (`0064`, UX unify 4.2); `None` elsewhere.
     pub connection: Option<ConnectionView>,
+    /// The named work areas of a plotter or embroidery machine (lead decision 2026-11-28);
+    /// `None` for a laser or CNC, which have one work area among their fields.
+    pub work_areas: Option<Vec<WorkAreaView>>,
+}
+
+/// One named work area of a machine row, edited through `set_machine_value` with the keys
+/// `area.<index>.name`, `.width`, `.height` and `.delete`, and `area_add`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct WorkAreaView {
+    /// "12 x 12 in mat".
+    pub name: String,
+    /// The width in mm, as the field shows it.
+    pub width: String,
+    /// The height in mm.
+    pub height: String,
+}
+
+/// The rows of `areas` for the Machines tab.
+fn work_area_views(areas: &[curvyo_library_core::NamedArea]) -> Vec<WorkAreaView> {
+    areas
+        .iter()
+        .map(|a| WorkAreaView {
+            name: a.name.clone(),
+            width: number(a.area.width_mm()),
+            height: number(a.area.height_mm()),
+        })
+        .collect()
+}
+
+/// "292.1 × 292.1 mm" of a machine's first work area.
+fn first_area_line(areas: &[curvyo_library_core::NamedArea]) -> String {
+    areas.first().map_or_else(String::new, |a| {
+        format!(
+            "{} × {} mm",
+            number(a.area.width_mm()),
+            number(a.area.height_mm())
+        )
+    })
 }
 
 /// A laser machine's connection, a plain library write without a step.
@@ -149,6 +187,8 @@ pub struct FollowView {
 pub struct MachineSectionView {
     /// `laser`, `plotter`, `embroidery`, `cnc`.
     pub family: &'static str,
+    /// The process a row's Add page adds its page with (`curvyo.laser`, `curvyo.cutter`, ...).
+    pub process: &'static str,
     /// "Laser".
     pub word: &'static str,
     /// Its machines, built-ins first, then by name.
@@ -178,7 +218,7 @@ const fn family_key(family: Family) -> &'static str {
 }
 
 /// A number without a trailing ".0".
-fn number(n: f64) -> String {
+pub(in crate::session) fn number(n: f64) -> String {
     if n.fract() == 0.0 {
         format!("{n:.0}")
     } else {
@@ -187,11 +227,13 @@ fn number(n: f64) -> String {
 }
 
 impl Session {
-    /// The Machines tab of every enabled family, `None` off an output page.
+    /// The Machines tab of every enabled family, on every page (customer revision 2026-11-28):
+    /// the active output page's family first and unfolded, on another page none.
     #[must_use]
-    pub fn machines_view(&self) -> Option<MachinesView> {
-        let active = self.active_output_page()?;
-        let first = Family::of_process(&active.process);
+    pub fn machines_view(&self) -> MachinesView {
+        let first = self
+            .active_output_page()
+            .and_then(|active| Family::of_process(&active.process));
         let mut families: Vec<Family> = Family::ALL
             .into_iter()
             .filter(|f| self.process_enabled(f.process()))
@@ -204,6 +246,7 @@ impl Session {
                 rows.sort_by_key(|r| (!r.builtin, r.name.to_lowercase()));
                 MachineSectionView {
                     family: family_key(family),
+                    process: family.process(),
                     word: family.word(),
                     rows,
                     active: Some(family) == first,
@@ -215,13 +258,13 @@ impl Session {
                 }
             })
             .collect();
-        Some(MachinesView {
+        MachinesView {
             sections,
             follow: self.follow_view(),
-        })
+        }
     }
 
-    /// The Machines tab as JSON, `null` off an output page.
+    /// The Machines tab as JSON.
     #[must_use]
     pub fn machines_view_json(&self) -> String {
         serde_json::to_string(&self.machines_view()).unwrap_or_else(|_| "null".to_owned())
@@ -254,6 +297,7 @@ impl Session {
                             controller_port: p.connection.controller_port.clone(),
                             baud_rate: p.connection.baud_rate.get(),
                         }),
+                        work_areas: None,
                     }
                 })
                 .collect(),
@@ -265,10 +309,15 @@ impl Session {
                     MachineRowView {
                         id: p.id.clone(),
                         name: p.values.name.clone(),
-                        line2: format!("{} · {}", p.values.name, p.values.output_format.label()),
+                        line2: format!(
+                            "{} · {}",
+                            first_area_line(&p.values.work_areas),
+                            p.values.output_format.label()
+                        ),
                         builtin,
                         fields: fields::plotter_fields(&p.values, builtin),
                         connection: None,
+                        work_areas: Some(work_area_views(&p.values.work_areas)),
                     }
                 })
                 .collect(),
@@ -277,14 +326,18 @@ impl Session {
                 .iter()
                 .map(|p| {
                     let builtin = curvyo_embroidery_core::builtin(&p.id).is_some();
-                    let (w, h) = p.values.default_hoop().field_mm();
                     MachineRowView {
                         id: p.id.clone(),
                         name: p.values.name.clone(),
-                        line2: format!("{w} × {h} mm · {}", p.values.output_format.label()),
+                        line2: format!(
+                            "{} · {}",
+                            first_area_line(&p.values.work_areas),
+                            p.values.output_format.label()
+                        ),
                         builtin,
                         fields: fields::embroidery_fields(&p.values, builtin),
                         connection: None,
+                        work_areas: Some(work_area_views(&p.values.work_areas)),
                     }
                 })
                 .collect(),
@@ -305,6 +358,7 @@ impl Session {
                         builtin,
                         fields: fields::cnc_fields(&p.values, builtin),
                         connection: None,
+                        work_areas: None,
                     }
                 })
                 .collect(),

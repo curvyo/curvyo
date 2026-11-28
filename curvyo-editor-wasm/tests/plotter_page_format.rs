@@ -1,9 +1,10 @@
-//! Format 72 (`specs/0159-cutting-plotter` criterion 17, `adrs.md` PL3): the goldens
+//! Format 72 (`specs/0159-cutting-plotter` criteria 17 and 22, `adrs.md` PL3): the goldens
 //! `plotter_page_v72.curvyo` and `plotter_page_damaged_v72.curvyo`. The first stores a plotter
-//! page's process, cutter copy, mat, grip and grid switch and its Cut and Draw operations, and
-//! reads them back unchanged; the damaged one (an unknown mat kind, a pressure out of range) reads
-//! as the defaults with a notice and is not rewritten; a build of format 71 refuses both.
-//! `CURVYO_WRITE_FIXTURES=1` rewrites the two goldens.
+//! page's process, cutter copy, its work area by name and size (12 x 24 in mat) and its Cut and
+//! Draw operations, and reads back with its work area chosen and its operations unchanged; the
+//! damaged one (an unknown mat fixture, a pressure out of range) reads as the defaults with a
+//! notice and is not rewritten; a build of format 71 refuses both. `CURVYO_WRITE_FIXTURES=1`
+//! rewrites the two goldens in the current format; their manifests are then set back to 72.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
@@ -46,8 +47,8 @@ fn click(s: &mut Session, at: Point) {
     s.pointer_up(at, false, false);
 }
 
-/// A 12 x 24 in `LightGrip` plotter page, Mat grid off, Draw 1 on one rectangle and Cut 1 with two
-/// passes on another.
+/// A plotter page on the 12 x 24 in work area, Draw 1 on one rectangle and Cut 1 with two passes
+/// on another.
 fn build() -> Vec<u8> {
     let mut s = Session::new(1);
     s.add_page_of_kind(PLOTTER, None).unwrap();
@@ -68,9 +69,7 @@ fn build() -> Vec<u8> {
     click(&mut s, Point::new(o.x + 100.0, o.y + 20.0));
     let cut = s.press_plotter_kind("cut", false).unwrap();
     assert_eq!(s.edit_plotter_setting(cut, "passes", "2"), Ok(true));
-    assert!(s.set_plotter_mat("12x24"));
-    assert!(s.set_plotter_grip("light"));
-    assert!(s.set_plotter_mat_grid(false));
+    assert!(s.pick_work_area(1));
     s.pack("0.1.0").unwrap()
 }
 
@@ -127,14 +126,24 @@ fn opened(bytes: &[u8]) -> (Session, Value) {
 }
 
 #[test]
-fn the_golden_reads_back_its_page_mat_and_operations() {
+fn the_golden_reads_back_its_page_and_operations() {
     assert_eq!(CURRENT_FORMAT_VERSION, 75);
     let bytes = read_or_write("plotter_page_v72.curvyo", build);
     let (s, view) = opened(&bytes);
     assert_eq!(view["profile"]["name"], "Cricut Maker 3");
-    assert_eq!(view["mat"]["size"], "12x24");
-    assert_eq!(view["mat"]["grip"], "light");
-    assert_eq!(view["mat"]["grid"], false);
+    assert_eq!(view["profile"]["area"], "292.1 × 596.9 mm");
+    // The page stores its work area by name and size (criterion 22): the picker chooses it.
+    let picker: Value = serde_json::from_str(&s.machine_picker_json()).unwrap();
+    let chosen: Vec<&str> = picker["workAreas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| a["chosen"] == true)
+        .map(|a| a["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(chosen, ["12 x 24 in mat"]);
+    assert_eq!(picker["workAreaNotice"], Value::Null);
+    assert!(view.get("mat").is_none(), "no mat is read");
     let ops: Vec<(&str, &str)> = view["operations"]
         .as_array()
         .unwrap()
@@ -157,10 +166,7 @@ fn the_golden_reads_back_its_page_mat_and_operations() {
 fn the_damaged_golden_reads_the_defaults_with_a_notice() {
     let bytes = read_or_write("plotter_page_damaged_v72.curvyo", build_damaged);
     let (s, view) = opened(&bytes);
-    assert_eq!(
-        view["mat"]["size"], "12x12",
-        "an unknown mat reads as the default"
-    );
+    assert!(view.get("mat").is_none());
     assert_eq!(
         view["operations"][1]["numbers"]["pressure"], 40,
         "the default pressure"
@@ -178,7 +184,7 @@ fn the_damaged_golden_reads_the_defaults_with_a_notice() {
 }
 
 #[test]
-fn a_build_of_format_72_refuses_the_goldens() {
+fn a_build_of_format_71_refuses_the_goldens() {
     for name in ["plotter_page_v72.curvyo", "plotter_page_damaged_v72.curvyo"] {
         let bytes = std::fs::read(fixture_path(name)).unwrap();
         let manifest = read_manifest(&bytes);

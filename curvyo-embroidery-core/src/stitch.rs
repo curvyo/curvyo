@@ -1,5 +1,5 @@
 //! The stitch model (`specs/0160-embroidery` criteria 10, 14 to 17, `adrs.md` EM2, EM3, EM10):
-//! needle positions in whole tenths of a mm from the hoop centre, Y up, and what the machine does
+//! needle positions in whole tenths of a mm from the work-area centre, Y up, and what the machine does
 //! at each.
 
 /// A coordinate in whole tenths of a millimetre, the DST unit.
@@ -13,7 +13,7 @@ impl TenthMm {
         Self(tenths)
     }
 
-    /// `mm` rounded half away from zero to whole tenths, saturating far outside any hoop.
+    /// `mm` rounded half away from zero to whole tenths, saturating far outside any work area.
     #[must_use]
     pub fn of_mm(mm: f64) -> Self {
         #[allow(clippy::cast_possible_truncation)]
@@ -37,7 +37,7 @@ impl TenthMm {
     }
 }
 
-/// A needle position: tenths of a mm from the hoop centre, X right, Y up (EM10).
+/// A needle position: tenths of a mm from the work-area centre, X right, Y up (EM10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct StitchPoint {
     /// Right of the centre.
@@ -47,7 +47,7 @@ pub struct StitchPoint {
 }
 
 impl StitchPoint {
-    /// The hoop centre, where the machine starts.
+    /// The work-area centre, where the machine starts.
     pub const ORIGIN: Self = Self::new(0, 0);
 
     /// The point `x`, `y` in tenths.

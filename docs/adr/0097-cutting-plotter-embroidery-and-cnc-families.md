@@ -17,6 +17,8 @@ Note 2026-11-28: decision 3 ("no shared operation type") is amended for views on
 [ADR 0098](0098-one-output-page-for-every-machine-family.md) (proposed): the laser's view types serve every
 family, dispatched by an enum; domain operation, job and timeline types stay per family, and there is still no trait.
 
+**Superseded 2026-11-28 (customer revision):** mats, hoops and stock (decision 1 fixture strings, decision 2 crate table, the envelope's work area, the build-order rows G2 and M1) are obsolete; replaced by the profile's rectangular work area as the page, the page grid of `0090`, the laser's fixtures, and the Machines tab on every page kind. Marked inline.
+
 ## Context
 
 Curvyo has one machine family, the laser. Its extension crate `curvyo-laser-core` (32 k lines)
@@ -59,7 +61,7 @@ customer's thin-slice-first change requires.
 
 ## Decision
 
-1. **Process ids** (ADR 0042, no new `PageKind` value): `curvyo.cutter`, `curvyo.embroidery` and
+1. **Superseded 2026-11-28 (customer revision): its sentence "Mats, hoops and clamps are fixtures ... (`curvyo.cutter/mat-12x12`, `curvyo.embroidery/hoop-150x250`)": no mat, hoop or stock fixture exists; each family's fixtures are the laser's** **Process ids** (ADR 0042, no new `PageKind` value): `curvyo.cutter`, `curvyo.embroidery` and
    `curvyo.cnc`. Each family crate has a `manifest.rs` like `curvyo-laser-core/src/manifest.rs` with
    its `PROCESS_ID` and page word ("Cutter", "Embroidery", "CNC"; UX may rename them, **(Proposal)**).
    They are registered in `curvyo-ui-core/src/extensions.rs` and can be switched off like the laser.
@@ -77,6 +79,8 @@ customer's thin-slice-first change requires.
    | `curvyo-embroidery-core` | the stitch model (stitch, jump, trim, colour change, stop, tie), hoops, thread colours, stitch counts and time, travel and trims, format writers (DST first) and readers | document-core, geometry-core, extension-core, inkstitch-core | AGPL-3.0-or-later |
    | `curvyo-inkstitch-core` | the Ink/Stitch port: running and bean stitch, tatami fill, satin column and underlays first; later contour, guided, meander, circular, linear-gradient fill, ripple, auto-run and auto-satin | `kurbo`, `i_overlay`, `thiserror` only; **no `curvyo-*` crate** | **GPL-3.0-or-later** |
    | `curvyo-cnc-core` | built-in profiles, stock, tools, the Profile, Pocket, Drill and V-carve toolpaths (V-carve on `geometry-core::medial_axis`, ADR 0063), G-code writers per dialect (GRBL, grblHAL, Mach3, Mach4, LinuxCNC; arcs as IJK), the 2.5D height map and its warnings | document-core, geometry-core, extension-core | AGPL-3.0-or-later |
+
+**Superseded 2026-11-28 (customer revision):** in the crate table, "mats" and "mat-scale SVG and DXF export mapping" (cutter), "hoops" (embroidery) and "stock" (CNC) are obsolete: the page is the profile's work area (spec `0159`, `0160`, `0161` Revision 2026-11-28). The Machines tab is on every page kind.
 
    A family crate never depends on another family crate. `curvyo-editor-wasm` glues families to
    the connector, the records and each other.
@@ -105,7 +109,7 @@ customer's thin-slice-first change requires.
    trait and no closure, and `modified` is still read only by the family's own reader (the "never a
    second field" rule of ADR 0062). Laser keeps its record bodies; the laser goldens guard that
    nothing changes. The crate description and the `lib.rs` doc name both module groups.
-   - **The envelope is** `format_version`, `id`, `kind`, `modified` and `name`. The work area and
+   - **Superseded 2026-11-28 (customer revision): its "(cutter: mat or media; embroidery: the hoop field; CNC: X and Y travel)": cutter and embroidery bodies hold a Work areas list (named rows of width and height, the first is the default; the page stores its choice by name and size), CNC one work area** **The envelope is** `format_version`, `id`, `kind`, `modified` and `name`. The work area and
      everything else go in the family body: each family maps its body to the page size (cutter:
      mat or media; embroidery: the hoop field; CNC: X and Y travel).
    - **`kind` first:** after the envelope gate, a reader sorts by `kind`. A record of another known
@@ -136,7 +140,7 @@ customer's thin-slice-first change requires.
      document-core reads for every process (operation nodes, `op_options`, page registers) takes
      the family's bump.
    - **Numbers:** at most one bump per family, taken in build order as N+1, N+2 and N+3 for cutter,
-     embroidery and CNC (today 69, 70 and 71). The numbers are fixed at the final PR (the next
+     embroidery and CNC (72, 73 and 74 after the rebase of 2026-11-29; 69 to 71 went to main). The numbers are fixed at the final PR (the next
      free at merge, as commit `101c47e4` already renumbered once). A family's later slices on this
      branch extend its reserved number and re-cut its goldens. Projects saved by a branch build
      the customer looked at may therefore not open after the merge.
@@ -220,6 +224,8 @@ customer's thin-slice-first change requires.
     | D1 | Cutter materials, embroidery fabrics, CNC tools (decision 5) | G3, MF-TOOLS-DIR |
     | D2 | Connector: the `dialect` field and protocol 1, `hpgl-serial`, `gpgl-usb` | G3 (sending needs a profile with a connection) |
     | D3 | Height map and 3D view; embroidery readers (decision 9); the remaining slices of each spec | as each needs |
+
+**Superseded 2026-11-28 (customer revision):** G2 "the 100 x 100 hoop ... mats and hoops as fixtures" and M1 "mat-scale Design Space SVG export": no mats or hoops; the SVG is at work-area size (spec `0159` criterion 11).
 
     All three MVP specs let a profile be copied and edited, and `0161` sends to the virtual GRBL, so
     the record step G3 is MVP groundwork; it builds MF-REC-KIND's default A. All four questions are

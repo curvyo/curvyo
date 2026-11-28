@@ -1,5 +1,5 @@
 //! Two module groups. The per-user machine records shared by every machine family (ADR 0097 §4):
-//! their envelope, `kind`, merge and `connection` value. And the protocols of the online template
+//! their envelope, `kind`, merge, `connection` value and named work areas. And the protocols of the online template
 //! library (`specs/0138-template-library`, ADR 0085) as pure
 //! functions: the text of the sources file, the catalogue index and its checks, the Iconify
 //! request builders and parsers, the hash check of a downloaded file, and the fuzzy matcher of the
@@ -29,6 +29,7 @@ mod search;
 mod search_related;
 mod sources;
 mod verify;
+mod work_areas;
 
 pub use catalogue::{
     CATALOGUE_FILE, Catalogue, FontEntry, Licence, MAX_INDEX_BYTES, MAX_PICTURE_BYTES,
@@ -50,8 +51,8 @@ pub use iconify_listing::{SetListing, parse_set_listing};
 pub use iconify_tile::{Rgb8, has_fixed_colour, icon_tile_svg};
 pub use keywords::{IconWords, KeywordSource, Keywords, MAX_KEYWORDS_BYTES, MAX_RELATED};
 pub use record_envelope::{
-    EnvelopeError, LibraryWrite, RECORD_SUFFIX, is_record_id, new_record_id, open, open_family,
-    pretty, record_file_name, record_id,
+    EnvelopeError, LibraryWrite, MAX_RECORD_BYTES, RECORD_SUFFIX, is_record_id, new_record_id,
+    open, open_family, pretty, record_file_name, record_id,
 };
 pub use record_kind::{Family, KindRead, record_kind};
 pub use record_merge::{CONFLICT_SUFFIX, MergeReason, RecordMerge, conflict_id, merge_record};
@@ -64,3 +65,7 @@ pub use search::{
 };
 pub use sources::{AddRefusal, Millis, SOURCES_FILE, SourceEntry, Sources, TokenRefusal};
 pub use verify::{sha256_hex, verify};
+pub use work_areas::{
+    MAX_AREA_NAME_CHARS, MAX_SIDE_MM, MAX_WORK_AREAS, MIN_SIDE_MM, NamedArea, WorkArea, areas_of,
+    areas_valid, areas_value, next_area_name, valid_area_name,
+};

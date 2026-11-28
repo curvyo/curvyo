@@ -153,57 +153,28 @@ fn pulse_fields(v: &curvyo_laser_core::ProfileValues, builtin: bool) -> [Machine
     ]
 }
 
-/// The body of a plotter machine: the mats or the work area, and the numbers of an HPGL one.
+/// The body of a plotter machine: its Origin and the numbers of an HPGL one; its work areas
+/// are the row's own list.
 pub(super) fn plotter_fields(
     v: &curvyo_cutter_core::CutterValues,
     builtin: bool,
 ) -> Vec<MachineFieldView> {
     let mut out = Vec::new();
-    if v.mats.is_empty() {
-        // A matless profile's page is its work area, counted from its Origin (UX unify 4.3).
-        let n = FieldKind::Number;
-        out.push(field(
-            "width",
-            "Width",
-            super::number(v.work_area.width_mm()),
-            "mm",
-            n,
-            builtin,
-        ));
-        out.push(field(
-            "height",
-            "Height",
-            super::number(v.work_area.height_mm()),
-            "mm",
-            n,
-            builtin,
-        ));
-        let mut origin = field(
-            "origin",
-            "Origin",
-            v.origin.key().to_owned(),
-            "",
-            FieldKind::Corner,
-            builtin,
-        );
-        origin.choices = Some(
-            curvyo_cutter_core::OriginCorner::ALL
-                .iter()
-                .map(|c| c.key())
-                .collect(),
-        );
-        out.push(origin);
-    } else {
-        let mats: Vec<&str> = v.mats.iter().map(|m| m.label()).collect();
-        out.push(field(
-            "mats",
-            "Mats",
-            mats.join(", "),
-            "",
-            FieldKind::Text,
-            builtin,
-        ));
-    }
+    let mut origin = field(
+        "origin",
+        "Origin",
+        v.origin.key().to_owned(),
+        "",
+        FieldKind::Corner,
+        builtin,
+    );
+    origin.choices = Some(
+        curvyo_cutter_core::OriginCorner::ALL
+            .iter()
+            .map(|c| c.key())
+            .collect(),
+    );
+    out.push(origin);
     if !v.output_format.sets_numbers() {
         let n = FieldKind::Number;
         out.push(field(
@@ -242,28 +213,12 @@ pub(super) fn plotter_fields(
     out
 }
 
-/// The body of an embroidery machine.
+/// The body of an embroidery machine; its work areas are the row's own list.
 pub(super) fn embroidery_fields(
     v: &curvyo_embroidery_core::EmbroideryValues,
     builtin: bool,
 ) -> Vec<MachineFieldView> {
-    let hoops: Vec<String> = v
-        .hoops
-        .iter()
-        .map(|h| {
-            let (w, h) = h.field_mm();
-            format!("{w} × {h} mm")
-        })
-        .collect();
     vec![
-        field(
-            "hoops",
-            "Hoops",
-            hoops.join(", "),
-            "",
-            FieldKind::Text,
-            builtin,
-        ),
         field(
             "speed",
             "Speed",

@@ -7,7 +7,6 @@ use curvyo_geometry_core::{OrderPath, PointUm, order_paths, signed_area_mm2};
 
 use crate::operation::{Direction, ProfileSettings, Side};
 use crate::profile_toolpath::{ItemLoops, ItemOutline, ToolLoop, profile_loops};
-use crate::stock::Stock;
 use crate::tools::Tool;
 use crate::units::FeedMmMin;
 use crate::work::{WorkPoint, page_to_work, work_to_page};
@@ -28,7 +27,7 @@ pub struct JobOperation {
 pub enum MoveKind {
     /// `G0` at the machine's rates.
     Rapid,
-    /// `G1` down into the stock at the plunge feed.
+    /// `G1` down into the material at the plunge feed.
     Plunge,
     /// `G1` along the loop at the cutting feed.
     Cut,
@@ -123,10 +122,10 @@ fn pass_depth(depth_mm: f64, k: u32, n: u32) -> f64 {
     }
 }
 
-/// Builds the moves of `operations` on `stock` with rapids at `safe`.
+/// Builds the moves of `operations` on a page `page_height` high with rapids at `safe`.
 #[must_use]
-pub fn build_job(operations: &[JobOperation], stock: &Stock, safe: Length) -> CncJob {
-    let h = stock.height.as_mm();
+pub fn build_job(operations: &[JobOperation], page_height: Length, safe: Length) -> CncJob {
+    let h = page_height.as_mm();
     let safe = safe.as_mm();
     let mut job = CncJob::default();
     job.moves.push(Move {

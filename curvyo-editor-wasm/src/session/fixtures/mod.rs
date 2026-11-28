@@ -1,5 +1,6 @@
-//! The laser fixtures of the active laser page as session state (`specs/0102-laser-fixtures`,
-//! ADR 0049, feature `adrs.md` §6): the one feature-owned field the session holds for fixtures.
+//! The laser fixtures of the active laser or CNC page as session state (`specs/0102-laser-fixtures`,
+//! ADR 0049, feature `adrs.md` §6; on CNC pages by the customer revision of 2026-11-28): the one
+//! feature-owned field the session holds for fixtures.
 //! Other session modules reach it only through the methods of this module and its children.
 
 mod apply;
@@ -150,8 +151,22 @@ pub(in crate::session) fn editable_sets(s: &mut Session) {
     }
 }
 
+/// Whether a page of `process` holds the laser's fixtures: a laser or CNC page (customer revision
+/// 2026-11-28: CNC fixtures are the laser's pins, screws, clamps and holders).
+pub(in crate::session) fn holds_fixtures(process: &str) -> bool {
+    process == curvyo_laser_core::PROCESS_ID || process == curvyo_cnc_core::PROCESS_ID
+}
+
 impl Session {
-    /// The fixtures of the active page while it is a laser page with its extension on; its set
+    /// The active output page while it holds the laser's fixtures ([`holds_fixtures`]).
+    pub(in crate::session) fn active_fixture_page(
+        &self,
+    ) -> Option<curvyo_document_core::ManufacturingSnapshot> {
+        self.active_output_page()
+            .filter(|m| holds_fixtures(&m.process))
+    }
+
+    /// The fixtures of the active page while it is a laser or CNC page with its extension on; its set
     /// fixtures keep their place while the profile is not editable here (criterion 46).
     fn active_fixtures(&self) -> Option<PageFixtures> {
         let read = self.active_read()?;

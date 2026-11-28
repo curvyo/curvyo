@@ -3,7 +3,7 @@
 //! cutter-core job built from them, and the items outside the cut area.
 
 use curvyo_cutter_core::{
-    CutterJob, ItemOutline, JobItem, JobOperation, build_job, outside_cut_area,
+    CutterJob, ItemOutline, JobItem, JobOperation, OutputFormat, build_job, outside_cut_area,
 };
 use curvyo_document_core::{NodeId, Point};
 use curvyo_laser_core::job::{LeafGeometry, LeafOutline};
@@ -26,8 +26,8 @@ pub(in crate::session) struct PlotterJob {
 impl Session {
     /// The job of `page`: its operations in list order, each with the leaves whose key chain one
     /// of its members names, both Cut and Draw following the leaf's own outlines (PL8). With
-    /// `on_mat` and an active mat the outlines are in mat mm, as the writers count (ADR 0098
-    /// decision 1); else in page mm. The checks read page mm either way.
+    /// `on_mat` on a Design Space profile the outlines are on its sheet, as the writer counts
+    /// (ADR 0098 decision 1); else in page mm. The checks read page mm either way.
     pub(in crate::session) fn plotter_job(&self, page: &PlotterPage, on_mat: bool) -> PlotterJob {
         let Some(manufacturing) = self.document.manufacturing(page.id) else {
             return PlotterJob {
@@ -67,8 +67,10 @@ impl Session {
                     items.push((node, bounds));
                 }
                 job_items.push(JobItem {
-                    outlines: if on_mat && page.active_mat().is_some() {
-                        outlines.into_iter().map(onto_mat).collect()
+                    outlines: if on_mat
+                        && page.copy.values.output_format == OutputFormat::DesignSpaceSvg
+                    {
+                        outlines.into_iter().map(onto_sheet).collect()
                     } else {
                         outlines
                     },
@@ -103,13 +105,13 @@ impl Session {
     }
 }
 
-/// `outline` in mat mm: moved by the page origin's place on the mat.
-fn onto_mat(outline: ItemOutline) -> ItemOutline {
+/// `outline` on the Design Space sheet: moved by the sheet's margin.
+fn onto_sheet(outline: ItemOutline) -> ItemOutline {
     ItemOutline {
         anchors: outline
             .anchors
             .into_iter()
-            .map(|(p, a, b)| (curvyo_cutter_core::page_to_mat(p), a, b))
+            .map(|(p, a, b)| (curvyo_cutter_core::page_to_sheet(p), a, b))
             .collect(),
         closed: outline.closed,
     }

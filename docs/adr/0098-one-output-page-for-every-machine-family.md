@@ -10,6 +10,8 @@ Amends, by notes on their Status lines: [ADR 0042](0042-page-kinds.md)
 decision 3 (shared *view* types, no shared domain type). Supersedes `specs/0159-cutting-plotter/adrs.md`
 PL11 and the page and Set hoop sentences of `specs/0160-embroidery/adrs.md` EM10.
 
+**Superseded 2026-11-28 (customer revision):** the mat, hoop and stock parts of decision 1 (page sizes, `PAGE_ORIGIN_ON_MAT`, Set mat, Set hoop; `PageAnchor` stays), the Fixtures section of decision 3 and the Machines-tab gating of decision 2 are obsolete; replaced by the profile's work area as the page for every family (a named Work areas list per cutter and embroidery profile, the page stores its choice by name and size; resize about the origin corner, embroidery about the centre), the laser's fixtures, and the Machines tab on every page kind. Marked inline; decisions 4 to 6 stand.
+
 ## Context
 
 The MVPs draw each family in its own Document-tab panel (`PlotterPanel.tsx`, `EmbroideryPanel.tsx`,
@@ -45,7 +47,7 @@ Facts checked in the code on 2026-11-28:
      with `From<PageCorner>`. It replaces the `anchor: PageCorner` parameter of
      `set_manufacturing_profile`, `_and_sets`, `_filled`, `write_profile` and `anchored_frame`.
      `Centre` shifts the frame origin by half the size change on each axis.
-   - **Who chooses the anchor.** One function per family, `resize_anchor(&copy) -> PageAnchor`, in
+   - **Revised 2026-11-28 (customer revision):** the table's mat and hoop rows go; plotter resizes about its origin corner (top left on Cricut), embroidery about the `Centre` (the DST origin) for the Work area picker, Pick, Reset and a profile's work-area edit, laser and CNC about the origin corner. **Who chooses the anchor.** One function per family, `resize_anchor(&copy) -> PageAnchor`, in
      the family core's `profile_copy.rs`:
 
      | Family | Anchor |
@@ -56,7 +58,7 @@ Facts checked in the code on 2026-11-28:
 
    - **Writers.** The writer stays `set_manufacturing_profile*` (ADR 0042 §6). Its callers are
      Pick, Reset, Set mat and Set hoop, plus the follow of decision 5 under A.
-   - **Plotter** (`curvyo-cutter-core/src/mat.rs`).
+   - **Superseded 2026-11-28 (customer revision): no mats: page = the active named work area of the profile (picked by the Work area picker, one undo step, resized about the top-left origin corner), no `PAGE_ORIGIN_ON_MAT`, `page_to_mat`, `MatSize` or Set mat** **Plotter** (`curvyo-cutter-core/src/mat.rs`).
      - The page is the active mat's cut area: 292.1 x 292.1 or 292.1 x 596.9 mm. `MatSize::page_size`
        returns that size.
      - All mat geometry (sheet, field, notch, grid, centre cross, cut area) stays in mat
@@ -65,20 +67,20 @@ Facts checked in the code on 2026-11-28:
        It is the only place that knows the offset. Drawing, snapping and export all use it.
      - `PlotterPage::cut_area()` becomes the page rectangle on every profile, so "outside the cut
        area" means outside the page.
-   - **Plotter export.** The plotter job builder maps page to mat coordinates for a mat profile
+   - **Superseded 2026-11-28 (customer revision): no page-to-mat mapping; `write_svg` takes the work area as its size, each item relative to its top-left corner (spec `0159` criterion 11)** **Plotter export.** The plotter job builder maps page to mat coordinates for a mat profile
      before any writer runs. `write_svg` takes the mat's field (`MatSize::field`) as its size, not
      the page; otherwise the header would say 11.5 in and Design Space would shift the design. The
      matless HPGL output is unchanged.
-   - **Embroidery** (`curvyo-embroidery-core/src/hoop.rs`). The page is the active hoop's sewing
+   - **Superseded 2026-11-28 (customer revision): no hoops: page = the active named work area of the profile (Work area picker, one undo step, resized about the page centre with `PageAnchor::Centre`), no `HoopSize::page_size`, no Set hoop; the DST translation from the page centre stands** **Embroidery** (`curvyo-embroidery-core/src/hoop.rs`). The page is the active hoop's sewing
      field. `PAGE_MARGIN_MM` and `page_mm` are deleted in favour of `HoopSize::page_size`. The
      plan still counts from the page centre, so the DST translation (EM10) is unchanged. Set hoop
      becomes one step "Set hoop" through `set_manufacturing_profile` with `Centre`.
-   - **CNC.** No change. The stock label is drawing only.
-   - **Goldens.** The writer goldens in the family crates keep their bytes, because the writers
+   - **Superseded 2026-11-28 (customer revision): no stock label and no stock; the page is the work area** **CNC.** No change. The stock label is drawing only.
+   - **Superseded 2026-11-28 (customer revision): no mat or hoop offsets in test literals; the Design Space goldens are at work-area size (spec `0159` criterion 11)** **Goldens.** The writer goldens in the family crates keep their bytes, because the writers
      are untouched. In `curvyo-editor-wasm` there is one new test per family: the same item at the
      same mat or hoop place exports bytes equal to the existing golden. Test literals in page
      coordinates move: plotter −6.35 mm; embroidery by the old page centre minus the new one (−20 mm for 150 x 250, −45 / −95 mm for 100 x 100).
-   - **Format.** No new number. 69 and 70 stay reserved and are re-cut (ADR 0097 §6, Frage 431 A).
+   - **Superseded 2026-11-28 (customer revision): "Set mat, Set hoop" no longer exist; a branch file keeps its old page size until Reset or a profile work-area edit** **Format.** No new number. 72 and 73 (69 and 70 before the rebase of 2026-11-29) stay reserved and are re-cut (ADR 0097 §6, Frage 431 A).
      There is no migration: a branch file keeps its old page size until Set mat, Set hoop or Reset.
 
 2. **Panel tabs per process** (A2).
@@ -94,7 +96,9 @@ Facts checked in the code on 2026-11-28:
      | `curvyo.cnc` | Operations, Fixtures, Tools, Machines |
      | any other | none |
 
-   - **One session read.** `Session::output_tabs()` is the active output page's list while its
+**Superseded 2026-11-28 (customer revision):** tab gating for Machines: the Machines tab is on every page kind (spec `0159` criterion 20, `0160` 21, `0161` 21), so `output_tabs` and its gate sites add Machines for Drawing and Sketch pages and for any process; the other rows stand.
+
+   - **Superseded 2026-11-28 (customer revision): the Machines tab is on every page kind, so the list is not empty off an output page (spec criteria 20, 21)** **One session read.** `Session::output_tabs()` is the active output page's list while its
      process is enabled, else empty. All four gate sites use it: `tab_allowed` takes the list
      instead of `laser: bool`, `panel_view` inserts the list after Document, and `press_panel_tab`
      and `follow_tab` refuse a tab that is not in it. `operations_available()` stops being a tab
@@ -110,7 +114,7 @@ Facts checked in the code on 2026-11-28:
        `Session`.
 
 3. **One view shape for all families** (A3; amends ADR 0097 §3 for views only).
-   - **Shared types.** The types the laser components read become every family's output-page
+   - **Superseded 2026-11-28 (customer revision): "its own JSON shrinks to its Fixtures section (mat, hoop or stock)": no family Fixtures section; the Fixtures tab is the laser's, and CNC keeps only its Tools tab** **Shared types.** The types the laser components read become every family's output-page
      view: `OperationsView`, `RowView`, `KindButtonView`, `OutputGroupView` and `PlayView`. They
      move into a types-only module `curvyo-editor-wasm/src/session/output_view.rs`. The laser
      builders keep building them. Each family's `view_json.rs` builds the same types, and its own
@@ -213,7 +217,7 @@ Facts checked in the code on 2026-11-28:
      - **R6. Other projects are not touched.** Only the open project's pages are offered. Another
        project of the workspace meets R3 when it is opened.
    - **Built pieces.**
-     - Each family core gets `copy_of(&record)` and `differs(&copy, &record)` (laser: `ProfileCopy::of`
+     - **Superseded 2026-11-28 (customer revision): "`differs` compares the values but not the page size, which follows the active fixture": there is no active fixture; the page stores its work area by name and size, matched by name, else by size, and `differs` ignores the page size** Each family core gets `copy_of(&record)` and `differs(&copy, &record)` (laser: `ProfileCopy::of`
        and `differs`). On mat and hoop families, `differs` compares the values but not the page
        size, which follows the active fixture.
      - One session writer per family, `write_<family>_copy(page, copy, change)`, resizes with the
@@ -264,16 +268,16 @@ Facts checked in the code on 2026-11-28:
      19. Back on a capable machine, the values work again.
    - **Format.** `air` is a stored `op_options` shape that an older build would ignore, switching
      the air on for the whole job: wrong output. By ADR 0097 §6 that is one project
-     `format_version` bump, `CURRENT_FORMAT_VERSION` 71 to 72, renumbered to the next free at
-     merge. An absent key reads as on, so there is no migration, and files of format 71 and
+     `format_version` bump, `CURRENT_FORMAT_VERSION` 74 to 75 (renumbered to the next free at
+     merge, 2026-11-29). An absent key reads as on, so there is no migration, and files of format 74 and
      earlier export the same bytes.
 
 ## Central files
 
 - **Rust core:**
   - `curvyo-document-core/src/manufacturing.rs` (`PageAnchor`, `anchored_frame`);
-  - `curvyo-cutter-core/src/mat.rs` and `write_svg.rs`;
-  - `curvyo-embroidery-core/src/hoop.rs`;
+  - **Superseded 2026-11-28 (customer revision): `mat.rs` is deleted** `curvyo-cutter-core/src/mat.rs` and `write_svg.rs`;
+  - **Superseded 2026-11-28 (customer revision): `hoop.rs` is deleted** `curvyo-embroidery-core/src/hoop.rs`;
   - `profile_copy.rs` in the cutter, embroidery and CNC cores (`resize_anchor`, `copy_of`,
     `differs`);
   - `curvyo-ui-core/src/panel_tabs.rs` and `panel_content.rs`.
@@ -288,7 +292,7 @@ Facts checked in the code on 2026-11-28:
   - `manufacturing/machine.rs` and `machine_view.rs` (R1 to R6, the Update offer);
   - `operations/options.rs`, `operations/settings_view.rs` (gating);
   - `library_journal.rs`.
-- **Fixtures:** `curvyo-editor-wasm/tests/fixtures/operations_view/` and `output_view/` (one per family); `plotter_page_v69.curvyo` and `embroidery_page_v70.curvyo` re-cut for the new page sizes.
+- **Fixtures:** `curvyo-editor-wasm/tests/fixtures/operations_view/` and `output_view/` (one per family); `plotter_page_v72.curvyo` and `embroidery_page_v73.curvyo` re-cut for the new page sizes.
 - **Front end:**
   - `frontend/src/lib/operationsView.ts`, `lib/kindButtons.ts`, `lib/operationRows.ts`;
   - `components/panel/OperationGlyphs.tsx`;
@@ -300,7 +304,7 @@ Facts checked in the code on 2026-11-28:
 - The view types and their fixtures are the one contract for four families. A laser-only field
   added later must be optional.
 - `PageAnchor` is a public API change in document-core, with no stored-shape change.
-- The plotter's rulers count from the cut area (UX U1). The 6.35 mm mat offset lives in one
+- **Superseded 2026-11-28 (customer revision): rulers count from the work area's origin; there is no 6.35 mm offset** The plotter's rulers count from the cut area (UX U1). The 6.35 mm mat offset lives in one
   constant.
 - Machine edits move from page steps to record steps. Undo still reaches them within the session,
   but not in a later session (ADR 0055 §9 (a)).

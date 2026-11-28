@@ -1,11 +1,11 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 
-import { EntryField } from "@/components/panel/EntryField";
 import { PresetStrip } from "@/components/panel/PresetStrip";
+import { SettingsValueField } from "@/components/panel/SettingsNumberFields";
 import { type ColourConverters, ThreadPick } from "@/components/panel/ThreadPick";
 import { ToolPick } from "@/components/panel/ToolPick";
 import type { FamilyBody, OperationRow } from "@/lib/operationsView";
-import { unitGutter } from "@/lib/unitGutter";
+import { familyTrack } from "@/lib/settingsTrack";
 
 interface FamilyBodyProps {
   row: OperationRow;
@@ -21,35 +21,40 @@ interface FamilyBodyProps {
   hsv?: ColourConverters;
 }
 
-/** One number field of a family row: the laser's white `EntryField` (UX unify 8). */
+/** One number field of a family row: the laser's settings Value field (UX unify 8, customer
+ * 2026-11-29, Frage 438 A). */
 interface NumberField {
   key: string;
   label: string;
-  /** The word inside the field, when the label is too long for it. */
+  /** The word inside the field, when the label is too long for its width. */
   prefix?: string;
   unit: string;
+  /** The unit spelled out for `aria-valuetext`. */
+  unitWords: string;
   width: 112 | 228;
 }
 
-const PRESSURE: NumberField = { key: "pressure", label: "Pressure", unit: "%", width: 112 };
-const PASSES: NumberField = { key: "passes", label: "Passes", unit: "×", width: 112 };
-const SPEED: NumberField = { key: "speed", label: "Speed", unit: "mm/s", width: 228 };
+const PRESSURE: NumberField = { key: "pressure", label: "Pressure", unit: "%", unitWords: "percent", width: 112 };
+const PASSES: NumberField = { key: "passes", label: "Passes", unit: "×", unitWords: "passes", width: 112 };
+const SPEED: NumberField = { key: "speed", label: "Speed", unit: "mm/s", unitWords: "millimetres per second", width: 228 };
+const MM = "millimetres";
 
 const EMBROIDERY: Record<string, NumberField[][]> = {
-  running: [[{ key: "stitch_length_mm", label: "Stitch length", prefix: "Length", unit: "mm", width: 112 }]],
+  running: [[{ key: "stitch_length_mm", label: "Stitch length", unit: "mm", unitWords: MM, width: 228 }]],
   tatami: [
     [
-      { key: "angle_deg", label: "Angle", unit: "°", width: 112 },
-      { key: "row_spacing_mm", label: "Row spacing", prefix: "Rows", unit: "mm", width: 112 },
+      { key: "angle_deg", label: "Angle", unit: "°", unitWords: "degrees", width: 112 },
+      { key: "row_spacing_mm", label: "Row spacing", prefix: "Rows", unit: "mm", unitWords: MM, width: 112 },
     ],
-    [{ key: "max_stitch_mm", label: "Max stitch", prefix: "Max", unit: "mm", width: 112 }],
+    [{ key: "max_stitch_mm", label: "Max stitch", prefix: "Max", unit: "mm", unitWords: MM, width: 112 }],
   ],
-  satin: [[{ key: "zigzag_spacing_mm", label: "Zigzag spacing", prefix: "Spacing", unit: "mm", width: 112 }]],
+  satin: [[{ key: "zigzag_spacing_mm", label: "Zigzag spacing", unit: "mm", unitWords: MM, width: 228 }]],
 };
 
-const DEPTH: NumberField = { key: "depth_mm", label: "Depth", unit: "mm", width: 112 };
-const FEED: NumberField = { key: "feed_mm_min", label: "Feed", unit: "mm/min", width: 228 };
-const PLUNGE: NumberField = { key: "plunge_mm_min", label: "Plunge", unit: "mm/min", width: 228 };
+const PER_MIN = "millimetres per minute";
+const DEPTH: NumberField = { key: "depth_mm", label: "Depth", unit: "mm", unitWords: MM, width: 112 };
+const FEED: NumberField = { key: "feed_mm_min", label: "Feed", unit: "mm/min", unitWords: PER_MIN, width: 228 };
+const PLUNGE: NumberField = { key: "plunge_mm_min", label: "Plunge", unit: "mm/min", unitWords: PER_MIN, width: 228 };
 
 const ROW = "flex items-center gap-1";
 const MUTED = "text-[11px] text-[var(--panel-muted-fg)]";
@@ -63,16 +68,19 @@ function text(value: unknown): string {
   return value === null || value === undefined ? "" : String(value);
 }
 
+function numberOf(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
 /**
  * The unfolded body of a plotter, embroidery or CNC row (ADR 0098 decision 3, UX unify 6 and 8;
- * `0159` 7.2, `0160` 5.3, `0161` 6.3): the family's numbers in the laser's white fields, its
+ * `0159` 7.2, `0160` 5.3, `0161` 6.3): the family's numbers in the laser's Value fields with their bars, its
  * choices as Choice strips, the thread as the colour pick of `0160` 5.3 and the CNC tool as the
  * pick of the page's tools (`0161` 6.3). Every commit is the family's own step; Reset to tool is
  * one step for both feeds.
  */
 export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHeight, hsv = NO_COLOUR }: FamilyBodyProps) {
   const box = useRef<HTMLDivElement>(null);
-  const [messages, setMessages] = useState<Record<string, string>>({});
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return undefined;
@@ -82,27 +90,20 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
     observer.observe(element);
     return () => observer.disconnect();
   }, [onHeight, rowKey]);
-  const submit = (key: string) => (typed: string) => {
-    const message = onEdit(key, typed);
-    if (message === "") return "committed";
-    setMessages((m) => ({ ...m, [key]: message }));
-    return `invalid:${key}`;
-  };
+  // The session's message is the chip, as on a laser row.
+  const commit = (f: NumberField) => (typed: string) => onEdit(f.key, typed);
   const field = (f: NumberField, values: Record<string, unknown>) => (
-    <EntryField
+    <SettingsValueField
       key={f.key}
-      label={`${f.label}, ${f.unit}`}
-      prefix={f.prefix ?? f.label}
-      shown={text(values[f.key])}
-      mixed={false}
-      suffix={f.unit}
-      gutter={unitGutter(f.unit)}
+      label={f.prefix ?? f.label}
+      name={`${f.label}, ${f.unit}`}
+      value={numberOf(values[f.key])}
+      track={familyTrack(f.key, values)}
+      unit={f.unit}
+      unitWords={f.unitWords}
       width={f.width}
-      onSubmit={submit(f.key)}
-      messages={{ [f.key]: messages[f.key] || `Check ${f.label.toLowerCase()}.` }}
+      onCommit={commit(f)}
       onReturnFocus={onReturnToRow}
-      commitOnBlur
-      inputMode="decimal"
     />
   );
   const rows = (lines: NumberField[][], values: Record<string, unknown>) =>

@@ -1,7 +1,6 @@
 (Curvyo CNC job: Inside)
 (Tool: Flat 3.175 mm, 2 flutes)
-(Stock: 200 x 150 x 10 mm, Plywood)
-(Work zero: front left corner of the stock, Z 0 on top)
+(Work zero: front left corner of the page, Z 0 on top of the material)
 G21 G90 G17 G94
 M3 S12000
 G0 Z5

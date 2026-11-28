@@ -1,22 +1,17 @@
-//! The commands of a plotter page (`specs/0159-cutting-plotter` criteria 1 to 5, 8, `adrs.md`
-//! PL11, ADR 0098): Add page, Pick and Save as profile, Set mat, Set grip and Mat grid, each one
-//! history step; the machine's numbers are the Machines tab's.
+//! The commands of a plotter page (`specs/0159-cutting-plotter` criteria 1, 2, 8, `adrs.md`
+//! PL11, ADR 0098): Add page, Pick and Save as profile, each one history step; the work area is
+//! `work_area`'s pick, the machine's numbers are the Machines tab's.
 
 use curvyo_cutter_core::{
-    ADD_PAGE_COMMIT_LABEL, BUILTINS, CutterCopy, CutterProfile, DEFAULT_BUILTIN, Grip, MatRead,
-    MatSize, PROCESS_ID, WORD, builtin, mat_params, resize_anchor, write_copy, write_record,
+    ADD_PAGE_COMMIT_LABEL, BUILTINS, CutterCopy, CutterProfile, DEFAULT_BUILTIN, PROCESS_ID, WORD,
+    builtin, resize_anchor, write_copy, write_record,
 };
-use curvyo_document_core::{FixtureAdd, NewFixture, NewOutputPage, NodeId, ProfileChange};
+use curvyo_document_core::{NewOutputPage, PageKind, ProfileChange};
 use curvyo_laser_core::{LibraryWrite, new_record_id};
 
 use super::super::Session;
+use super::super::work_area::{WORK_AREA_FIELD, area_value};
 
-/// The step of Set mat.
-pub(in crate::session) const SET_MAT_LABEL: &str = "set_mat";
-/// The step of Set grip.
-pub(in crate::session) const SET_GRIP_LABEL: &str = "set_grip";
-/// The step of the Mat grid switch.
-pub(in crate::session) const MAT_GRID_LABEL: &str = "set_mat_grid";
 /// The step of Pick profile on a plotter page.
 pub(in crate::session) const PICK_PROFILE_LABEL: &str = "pick_profile";
 
@@ -36,8 +31,7 @@ impl Session {
     }
 
     /// Add page with Plotter (criterion 1): "Plotter N" with the copy of `profile` (else the
-    /// Cricut Maker 3), its page the first mat's printed field or the work area, and one mat
-    /// fixture per mat of the profile, the first active, in one step.
+    /// Cricut Maker 3), its page the machine's first work area, in one step.
     pub(in crate::session) fn add_plotter_page(&mut self, profile: Option<&str>) -> Option<String> {
         let profile = profile
             .and_then(|id| self.plotter_profile(id))
@@ -54,9 +48,19 @@ impl Session {
                         work_area: size,
                     })
                     .ok()?;
-                let id = page.kind.manufacturing()?;
-                add_mats(d, id, &profile.values.mats, Grip::default(), true)?;
-                this.clear_new_page(d, &page.id);
+                // The choice is stored from the start, so a reorder in the machine keeps it.
+                if let (PageKind::Output { manufacturing, .. }, Some(area)) =
+                    (&page.kind, profile.values.work_areas.first())
+                {
+                    let value = area_value(area);
+                    d.set_process_register(
+                        *manufacturing,
+                        WORK_AREA_FIELD,
+                        Some(&value),
+                        ADD_PAGE_COMMIT_LABEL,
+                    )
+                    .ok()?;
+                }
                 Some(page)
             })
         })?;
@@ -64,49 +68,33 @@ impl Session {
         Some(page.id)
     }
 
-    /// Pick profile on the active plotter page (criterion 2): the copy of `id`, the page resized
-    /// to its first mat or its work area, the mats it offers present with the first active, in
-    /// one step "Pick profile". `false` for another page, an unknown id or no change.
+    /// Pick profile on the active plotter page (criterion 2): the copy of `id` and the page
+    /// resized to its first work area (Reset from profile, the same id, keeps the page's work
+    /// area), in one step "Pick profile". `false` for another page, an unknown id or no change.
     pub fn pick_plotter_profile(&mut self, id: &str) -> bool {
         let (Some(active), Some(profile)) = (self.active_plotter(), self.plotter_profile(id))
         else {
             return false;
         };
         let copy = write_copy(&CutterCopy::of(&profile));
-        let size = profile.values.page_size();
-        let grip = active.active_mat().map_or(Grip::default(), |m| m.grip);
-        let printing = active.active_mat().is_none_or(|m| m.grid);
-        let contents = self.page_contents().unwrap_or_default();
-        self.recording_unguarded(|this| {
-            this.document
-                .batch(PICK_PROFILE_LABEL, |d| {
-                    let have: Vec<MatSize> = active.mats.iter().map(|m| m.1).collect();
-                    let missing: Vec<MatSize> = profile
-                        .values
-                        .mats
-                        .iter()
-                        .copied()
-                        .filter(|m| !have.contains(m))
-                        .collect();
-                    add_mats(d, active.id, &missing, grip, printing)?;
-                    let first = profile.values.mats.first().copied();
-                    for fixture in d.manufacturing(active.id)?.fixtures {
-                        if let Some(size) = MatSize::of_fixture_kind(&fixture.kind) {
-                            d.set_fixture_active(fixture.id, Some(size) == first).ok()?;
-                        }
-                    }
-                    d.set_manufacturing_profile(
-                        active.id,
-                        &copy,
-                        size,
-                        resize_anchor(&active.copy),
-                        ProfileChange::Pick,
-                        &contents,
-                    )
-                    .ok()
-                })
-                .is_some()
-        })
+        let keep = active.copy.id.as_deref() == Some(id);
+        let (area, size) = self.area_after(
+            active.id,
+            &profile.values.work_areas,
+            keep,
+            active.page.size,
+        );
+        self.write_area_step(
+            PICK_PROFILE_LABEL,
+            ProfileChange::Pick,
+            (
+                active.id,
+                &copy,
+                area.as_ref(),
+                size,
+                resize_anchor(&active.copy),
+            ),
+        )
     }
 
     /// Save as profile (criterion 2): the copy becomes a new user record of kind `cutter`, synced
@@ -142,118 +130,4 @@ impl Session {
         });
         Some(id)
     }
-
-    /// Set mat (criteria 1, 3; ADR 0098 decision 1): the mat `size` (`12x12`, `12x24`) becomes the
-    /// active one and the page its cut area, anchored at the cut area's top-left corner, in one
-    /// step "Set mat".
-    pub fn set_plotter_mat(&mut self, size: &str) -> bool {
-        let (Some(active), Some(size)) = (self.active_plotter(), MatSize::parse(size)) else {
-            return false;
-        };
-        if !active.copy.values.mats.contains(&size)
-            || active.active_mat().is_some_and(|m| m.size == size)
-        {
-            return false;
-        }
-        let grip = active.active_mat().map_or(Grip::default(), |m| m.grip);
-        let printing = active.active_mat().is_none_or(|m| m.grid);
-        let copy = write_copy(&active.copy);
-        let contents = self.page_contents().unwrap_or_default();
-        self.recording_unguarded(|this| {
-            this.document
-                .batch(SET_MAT_LABEL, |d| {
-                    if !active.mats.iter().any(|m| m.1 == size) {
-                        add_mats(d, active.id, &[size], grip, printing)?;
-                    }
-                    for fixture in d.manufacturing(active.id)?.fixtures {
-                        if let Some(own) = MatSize::of_fixture_kind(&fixture.kind) {
-                            d.set_fixture_active(fixture.id, own == size).ok()?;
-                        }
-                    }
-                    d.set_manufacturing_profile(
-                        active.id,
-                        &copy,
-                        size.page_size(),
-                        resize_anchor(&active.copy),
-                        ProfileChange::Pick,
-                        &contents,
-                    )
-                    .ok()
-                })
-                .is_some()
-        })
-    }
-
-    /// Set grip (criterion 3): the grip of every mat of the page, in one step "Set grip".
-    pub fn set_plotter_grip(&mut self, grip: &str) -> bool {
-        let Some(grip) = Grip::parse(grip) else {
-            return false;
-        };
-        self.write_mats(SET_GRIP_LABEL, |mat| mat.grip = grip)
-    }
-
-    /// The Mat grid switch (criterion 5): on every mat of the page, one step "Mat grid".
-    pub fn set_plotter_mat_grid(&mut self, on: bool) -> bool {
-        self.write_mats(MAT_GRID_LABEL, |mat| mat.grid = on)
-    }
-
-    fn write_mats(&mut self, label: &str, edit: impl Fn(&mut MatRead)) -> bool {
-        let Some(active) = self.active_plotter() else {
-            return false;
-        };
-        let Some(manufacturing) = self.document.manufacturing(active.id) else {
-            return false;
-        };
-        let writes: Vec<(NodeId, serde_json::Map<String, serde_json::Value>)> = manufacturing
-            .fixtures
-            .iter()
-            .filter(|f| MatSize::is_mat_kind(&f.kind))
-            .filter_map(|f| {
-                let mut mat = MatRead::of(&f.kind, &f.params);
-                edit(&mut mat);
-                let params = mat_params(mat.grip, mat.grid);
-                (params != f.params).then_some((f.id, params))
-            })
-            .collect();
-        if writes.is_empty() {
-            return false;
-        }
-        self.recording_unguarded(|this| {
-            this.document.batch(label, |d| {
-                writes
-                    .iter()
-                    .all(|(id, params)| d.set_fixture_params(*id, params).is_ok())
-            })
-        })
-    }
-}
-
-/// Adds one mat fixture per size of `sizes` to `manufacturing`, the first of them active only
-/// when the page has no active mat yet.
-fn add_mats(
-    d: &curvyo_document_core::Document,
-    manufacturing: NodeId,
-    sizes: &[MatSize],
-    grip: Grip,
-    printing: bool,
-) -> Option<()> {
-    let params = mat_params(grip, printing);
-    for (index, size) in sizes.iter().enumerate() {
-        let id = d
-            .add_fixture(
-                manufacturing,
-                &NewFixture {
-                    add: FixtureAdd::Holder,
-                    kind: size.fixture_kind(),
-                    label: "Mat",
-                    params: &params,
-                    matrix: None,
-                },
-            )
-            .ok()?;
-        if index > 0 {
-            d.set_fixture_active(id, false).ok()?;
-        }
-    }
-    Some(())
 }

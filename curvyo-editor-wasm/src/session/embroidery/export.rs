@@ -1,6 +1,6 @@
 //! Export job file of an embroidery page (`specs/0160-embroidery` criteria 4, 14 to 18): the DST
 //! of the page's stitch plan under the laser export's name rule, refused while a stitch lies
-//! outside the hoop or nothing is sewn.
+//! outside the work area or nothing is sewn.
 
 use curvyo_embroidery_core::write_dst;
 
@@ -21,7 +21,7 @@ pub struct EmbroideryExport {
 
 impl Session {
     /// The job file of the active embroidery page; `None` on another page, while a stitch lies
-    /// outside the hoop or when nothing is sewn (criterion 4). Nothing is written to the project,
+    /// outside the work area or when nothing is sewn (criterion 4). Nothing is written to the project,
     /// so an export is no history step.
     #[must_use]
     pub fn embroidery_export(&self) -> Option<EmbroideryExport> {

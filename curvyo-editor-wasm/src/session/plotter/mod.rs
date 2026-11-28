@@ -1,5 +1,5 @@
 //! The session's plotter pages (`specs/0159-cutting-plotter` slice 1, ADR 0097): which output page
-//! of process `curvyo.cutter` is active, its copy, mat and operations as read, and the maker's
+//! of process `curvyo.cutter` is active, its copy, work area and operations as read, and the maker's
 //! cutter profiles. Reading only; the commands live in the submodules.
 
 mod commands;
@@ -11,9 +11,7 @@ mod operations;
 mod tests;
 mod view_json;
 
-use curvyo_cutter_core::{
-    CutterCopy, CutterProfile, MatRead, MatSize, OpKind, PROCESS_ID, read_copy, read_record,
-};
+use curvyo_cutter_core::{CutterCopy, CutterProfile, OpKind, PROCESS_ID, read_copy, read_record};
 use curvyo_document_core::{ManufacturingSnapshot, NodeId, OperationSnapshot, Page};
 
 use super::{Session, Workbench};
@@ -65,10 +63,9 @@ pub(in crate::session) struct PlotterPage {
     pub(in crate::session) copy: CutterCopy,
     /// How many values of the copy were damaged.
     pub(in crate::session) copy_damaged: usize,
-    /// The mat fixtures of the page by size, in fixture order.
-    pub(in crate::session) mats: Vec<(NodeId, MatSize)>,
-    /// The active mat, `None` on a matless profile.
-    pub(in crate::session) mat: Option<(NodeId, MatRead)>,
+    /// The index of the copy's work area the page uses, matched by its stored name and size;
+    /// `None` when the machine no longer lists it (lead decision 2026-11-28).
+    pub(in crate::session) area: Option<usize>,
     /// The operations in list order.
     pub(in crate::session) operations: Vec<OperationSnapshot>,
     /// The Cuts last switch (UX C12): Draw runs before Cut while it is on.
@@ -81,8 +78,8 @@ impl PlotterPage {
         op.kind.as_deref().and_then(OpKind::parse)
     }
 
-    /// The machine's area in page mm: the page on every profile, which is the active mat's cut
-    /// area on a mat profile (ADR 0098 decision 1).
+    /// The machine's area in page mm: the page, which is the chosen work area (ADR 0098
+    /// decision 1).
     pub(in crate::session) fn cut_area(&self) -> curvyo_cutter_core::Rect {
         curvyo_cutter_core::Rect::new(
             0.0,
@@ -90,14 +87,6 @@ impl PlotterPage {
             self.page.size.width.as_mm(),
             self.page.size.height.as_mm(),
         )
-    }
-
-    /// The active mat when the profile offers mats.
-    pub(in crate::session) fn active_mat(&self) -> Option<MatRead> {
-        if self.copy.values.mats.is_empty() {
-            return None;
-        }
-        self.mat.map(|(_, mat)| mat)
     }
 }
 
@@ -110,25 +99,13 @@ pub(in crate::session) fn plotter_page(
     }
     let page = manufacturing.page.clone()?;
     let read = read_copy(manufacturing.profile.as_ref());
-    let mats: Vec<(NodeId, MatSize)> = manufacturing
-        .fixtures
-        .iter()
-        .filter(|f| MatSize::is_mat_kind(&f.kind))
-        .map(|f| (f.id, MatRead::of(&f.kind, &f.params).size))
-        .collect();
-    let mat = manufacturing
-        .fixtures
-        .iter()
-        .filter(|f| MatSize::is_mat_kind(&f.kind))
-        .find(|f| f.active)
-        .map(|f| (f.id, MatRead::of(&f.kind, &f.params)));
+    let area = super::work_area::chosen_area(manufacturing, &read.copy.values.work_areas);
     Some(PlotterPage {
         id: manufacturing.id,
         page,
         copy: read.copy,
         copy_damaged: read.damaged,
-        mats,
-        mat,
+        area,
         operations: Vec::new(),
         cuts_last: cuts_last(manufacturing),
     })

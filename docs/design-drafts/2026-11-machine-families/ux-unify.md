@@ -254,3 +254,34 @@ Deleted in the same PR: `PlotterPanel.tsx`, `EmbroideryPanel.tsx`, `CncPanel.tsx
 - Amended: "Add page group (`0098`)" (Kind switch as 32px symbol buttons, one row); "Kind chip" (Plotter `Slice`, Embroidery `Spool`, CNC `Drill`); "Machine block (profile picker)" (picker, "…", state row only); "Laser page Document tab (`0098`)" (Machine group without fields); "Machine size offer (`0131`)" (in the Machines tab).
 - Added: "Machines tab (machine families)"; "Output page of any family" (tabs and Select bar the same for all four, page = work area).
 - No new token.
+
+## Customer revision 2026-11-28
+
+After this file the customer tried the unified pages and changed five points; the lead approved
+them and added one decision (Proposal). They replace the sections above where they disagree.
+
+1. **Machines tab on every page.** Drawing and sketch pages show it too, right after Document;
+   on an output page it follows the family's tabs. It always lists every enabled family; off an
+   output page no section is unfolded.
+2. **CNC: no stock.** No stock fixture, label or Fixtures-tab fields; depth stays on the
+   operation (up to the Z travel). CNC fixtures are the laser's (pins, screws, clamps, holders),
+   with the laser's Fixtures tab unchanged; a CNC page has job fixtures only (no machine sets yet).
+   Work zero is the page's front-left corner, Z 0 the top of the material set at the machine.
+3. **CNC glyph.** The customer's own drawing (`cnc-icon-customer.svg`) replaces Lucide `Drill` as
+   the CNC kind glyph (`CncMachine`: filled `currentColor`, square view box, 24 and 16 px);
+   `Drill` stays the Tools tab's glyph.
+4. **Embroidery: no hoop styling.** No frame, tab, ticks, centre cross, Set hoop or hoop
+   fixtures; the page is a plain rectangle centred on the DST origin, and embroidery pages have
+   no Fixtures tab.
+5. **Plotter: no mats.** No mat drawing, mat fixtures, grips, mat print or Set mat; the page is a
+   plain rectangle. The page grid of `0090` (Grid & Rulers tab) works on it. Plotter pages have no
+   Fixtures tab.
+6. **Lead decision: named work areas (Proposal).** A plotter or embroidery machine has a list of
+   named work areas (name, width, height; the first is the default), edited in the Machines tab
+   ("+ Work area", Name 228 px, Width and Height 112 px each, the armed trash; the last area
+   stays; built-ins as plain lines); each edit is one undo step. The Document tab's Machine group
+   shows a **Work area** pick under the machine pick; a pick resizes the page in one step "Pick
+   work area" (plotter from its origin corner, embroidery about its centre). Built-ins: Cricut
+   Maker 3 "12 x 12 in mat" 292.1 x 292.1 mm and "12 x 24 in mat" 292.1 x 596.9 mm; Generic HPGL
+   cutter one 600 x 1000 mm; W6 EU7 "150 x 250 mm" and "100 x 100 mm". Laser and CNC keep one work
+   area.

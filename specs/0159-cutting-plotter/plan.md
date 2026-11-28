@@ -99,6 +99,40 @@ slice 1, not groundwork, and comes with M1.
 - The remembered machine per kind (UX C3, U20) is kept for the session only; machine-choice.json
   holds the laser's pick alone (a per-kind shape would change that per-user file's format).
 
+### Customer revision 2026-11-28 (lead-approved; `ux-unify.md` "Customer revision 2026-11-28")
+
+- [x] R1. No mats: the mat drawing, mat fixtures, grips, the mat print, its labels and Set mat
+  are deleted (`curvyo-cutter-core` `mat.rs`, `mat_print.rs`; the session's mat lists, labels and
+  page extras). The page is a plain rectangle, the machine's work area (criteria 1, 3 to 5 as
+  revised; the PO revises their text).
+- [x] R2. **Lead decision 2026-11-28 (Proposal):** a cutter record holds named work areas
+  (`work_areas`: name, width, height; 1 to 16, the first the default; `curvyo-library-core`
+  `work_areas.rs`, shared with embroidery). Cricut Maker 3: "12 x 12 in mat" 292.1 x 292.1 mm and
+  "12 x 24 in mat" 292.1 x 596.9 mm; Generic HPGL cutter: one 600 x 1000 mm. Record format 10
+  (format 9 still reads, its mats become work areas). Edited in the Machines tab
+  (`area_add`, `area.<i>.name|width|height|delete`), one undo step each.
+- [x] R3. The page stores its work area as the process register `x.curvyo.cutter.work_area`
+  (an index, absent for the first; project format stays 72: the register is new data in the
+  existing register map, and formats 72 to 75 are new with this branch). The Document tab's Machine group
+  has a Work area pick; a pick resizes the page from its origin corner in one step "Pick work
+  area".
+- [x] R4. Design Space SVG: the sheet is the work area plus 6.35 mm all round (`write_svg`
+  `design_space_sheet`, `page_to_sheet`), so the 12 in mats write 12 x 12 in and 12 x 24 in; the
+  writer goldens keep their bytes.
+- [x] R6. **Lead decision 2026-11-28 (criterion 22, `0160` 23):** the register
+  `x.<process>.work_area` holds the work area by name and size (`{name, width_mm, height_mm}`,
+  written on Add page, Pick profile, Pick work area and Update pages), not by index. On read it
+  matches the machine's list by name, else by size (1 µm); with neither the page keeps its size,
+  no row is chosen and the Machine group shows "Work area no longer in the machine". An absent
+  or damaged register reads as the first area (the v69/v70 goldens, which store an index).
+  `session/work_area.rs`.
+- [x] R5. The page grid of `0090` (`page.<id>.grid_*`) shows on a plotter page, no new grid code.
+  Plotter pages have no Fixtures tab; the Machines tab shows on every page.
+- Tests changed on purpose: `plotter/tests.rs` criteria 1, 2, 3, 5, 6, 11, 17;
+  `tests/plotter_page_format.rs` (the v69 goldens are kept as branch files whose mat fixture is
+  now ignored); `frontend/tests/plotter_0159.test.ts`; cutter-core `builtins`, `profile_copy`,
+  `profile_file`, `cut_area`, `writer_goldens`.
+
 ### Validation
 
 - `cargo nextest run -p curvyo-cutter-core -p curvyo-geometry-core -p curvyo-laser-core`;

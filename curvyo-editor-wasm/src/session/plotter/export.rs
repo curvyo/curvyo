@@ -2,7 +2,7 @@
 //! Design Space SVG or HPGL of the page's job under the laser export's name rule, refused while
 //! an item lies outside the cut area or nothing runs.
 
-use curvyo_cutter_core::{OutputFormat, write_hpgl, write_svg};
+use curvyo_cutter_core::{OutputFormat, design_space_sheet, write_hpgl, write_svg};
 
 use super::super::Session;
 
@@ -32,11 +32,11 @@ impl Session {
         }
         let values = &page.copy.values;
         let format = values.output_format;
-        // A mat job counts from the mat origin over the printed field (ADR 0098 decision 1).
-        let mat = page.active_mat().map(|m| m.size);
-        let size = mat.map_or(page.page.size, curvyo_cutter_core::MatSize::field_size);
+        // A Design Space job counts from the sheet's corner, the work area's margin around the
+        // page (the 12 in mat of a Cricut; ADR 0098 decision 1).
+        let size = page.page.size;
         let text = match format {
-            OutputFormat::DesignSpaceSvg => write_svg(&built.job, size, mat),
+            OutputFormat::DesignSpaceSvg => write_svg(&built.job, design_space_sheet(size)),
             OutputFormat::Hpgl => write_hpgl(&built.job, size, values.origin, values.force),
         };
         Some(PlotterExport {

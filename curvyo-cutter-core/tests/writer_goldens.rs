@@ -11,7 +11,7 @@
 
 use curvyo_cutter_core::{
     CRICUT_MAKER_3, CutterSettings, GENERIC_HPGL_CUTTER, ItemOutline, JobItem, JobOperation,
-    MatSize, OpKind, Passes, build_job, write_hpgl, write_svg,
+    OpKind, Passes, build_job, design_space_sheet, write_hpgl, write_svg,
 };
 use curvyo_document_core::{DocumentSize, Point, Vec2};
 
@@ -119,10 +119,14 @@ fn check(name: &str, golden: &str, actual: &str) {
     assert_eq!(actual, golden, "{name} differs from its golden");
 }
 
+/// The Design Space sheet of the Cricut Maker 3's work area `index`: its 12 in mat.
+fn maker_sheet(index: usize) -> DocumentSize {
+    design_space_sheet(CRICUT_MAKER_3.profile().values.page_size_of(index))
+}
+
 #[test]
 fn design_space_svg_of_cut_and_draw_on_the_12x12_mat() {
-    let mat = MatSize::In12x12;
-    let svg = write_svg(&build_job(&cut_draw()), mat.field_size(), Some(mat));
+    let svg = write_svg(&build_job(&cut_draw()), maker_sheet(0));
     check(
         "cutter_mat12_cut_draw.svg",
         include_str!("fixtures/cutter_mat12_cut_draw.svg"),
@@ -133,12 +137,11 @@ fn design_space_svg_of_cut_and_draw_on_the_12x12_mat() {
 
 #[test]
 fn design_space_svg_of_two_cuts_on_the_12x24_mat() {
-    let mat = MatSize::In12x24;
     let ops = vec![
         operation("Cut", OpKind::Cut, 1, vec![square(10.0, 400.0, 100.0)]),
         operation("Cut", OpKind::Cut, 3, vec![circle(150.0, 150.0, 40.0)]),
     ];
-    let svg = write_svg(&build_job(&ops), mat.field_size(), Some(mat));
+    let svg = write_svg(&build_job(&ops), maker_sheet(1));
     check(
         "cutter_mat24_cut.svg",
         include_str!("fixtures/cutter_mat24_cut.svg"),
@@ -223,14 +226,9 @@ fn hpgl_of_cut_and_draw() {
 
 #[test]
 fn two_exports_of_an_unchanged_job_are_byte_identical() {
-    let mat = MatSize::In12x12;
-    let a = write_svg(&build_job(&cut_draw()), mat.field_size(), Some(mat));
-    let b = write_svg(&build_job(&cut_draw()), mat.field_size(), Some(mat));
+    let a = write_svg(&build_job(&cut_draw()), maker_sheet(0));
+    let b = write_svg(&build_job(&cut_draw()), maker_sheet(0));
     assert_eq!(a, b, "criterion 16");
-    assert_eq!(
-        CRICUT_MAKER_3.profile().values.mats.first(),
-        Some(&MatSize::In12x12)
-    );
 }
 
 #[test]

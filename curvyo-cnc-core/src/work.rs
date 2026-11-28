@@ -1,6 +1,6 @@
 //! The one place page coordinates meet G-code work coordinates (`specs/0161-cnc-output`
-//! `adrs.md` CN10): work zero at the stock's front-left corner on its top face, Y up, Z negative
-//! into the stock.
+//! `adrs.md` CN10, customer revision 2026-11-28): work zero at the page's front-left corner, Z 0
+//! on top of the material as the maker sets it at the machine, Y up, Z negative into it.
 
 use curvyo_document_core::Point;
 
@@ -31,7 +31,7 @@ impl WorkPoint {
         self.y
     }
 
-    /// Z in mm (0 on the stock top).
+    /// Z in mm (0 on top of the material).
     #[must_use]
     pub const fn z(self) -> f64 {
         self.z
@@ -51,17 +51,17 @@ impl WorkPoint {
     }
 }
 
-/// The page point `p` (mm, Y down, the stock's top-left corner at the page origin) at height `z`
-/// in work coordinates, for a stock `stock_height_mm` deep in Y: `X = x`, `Y = height - y`.
+/// The page point `p` (mm, Y down from the page's top-left corner) at height `z` in work
+/// coordinates, on a page `page_height_mm` high: `X = x`, `Y = height - y`.
 #[must_use]
-pub fn page_to_work(p: Point, z: f64, stock_height_mm: f64) -> WorkPoint {
-    WorkPoint::mm(p.x, stock_height_mm - p.y, z)
+pub fn page_to_work(p: Point, z: f64, page_height_mm: f64) -> WorkPoint {
+    WorkPoint::mm(p.x, page_height_mm - p.y, z)
 }
 
 /// The page point of the work point `w`: the inverse of [`page_to_work`].
 #[must_use]
-pub fn work_to_page(w: WorkPoint, stock_height_mm: f64) -> Point {
-    Point::new(w.x, stock_height_mm - w.y)
+pub fn work_to_page(w: WorkPoint, page_height_mm: f64) -> Point {
+    Point::new(w.x, page_height_mm - w.y)
 }
 
 #[cfg(test)]
@@ -69,7 +69,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_front_left_stock_corner_is_work_zero_and_the_maps_invert() {
+    fn the_front_left_page_corner_is_work_zero_and_the_maps_invert() {
         let front_left = page_to_work(Point::new(0.0, 150.0), 0.0, 150.0);
         assert_eq!(front_left, WorkPoint::mm(0.0, 0.0, 0.0));
         let back_left = page_to_work(Point::new(0.0, 0.0), -2.0, 150.0);

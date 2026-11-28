@@ -1,5 +1,5 @@
 //! The active embroidery page as JSON for the front end (`specs/0160-embroidery` criteria 1 to 6,
-//! 9, 12, 13, `ux-notes.md` 3 to 7): machine, hoop, operations, checks, total, play and Export.
+//! 9, 12, 13, `ux-notes.md` 3 to 7): machine, operations, checks, total, play and Export.
 
 use curvyo_embroidery_core::{
     BUILTINS, EmbroiderySettings, OpKind, StitchKind, StitchPlan, summarise,
@@ -165,13 +165,9 @@ impl Session {
                 "output": format.label(),
                 "speed": values.speed.get(),
                 "maxStitch": mm(values.max_stitch.mm()),
-                "hoop": page.hoop.size.label(),
+                "area": page.area.and_then(|i| page.copy.values.work_areas.get(i)).map(|a| a.name.clone()),
             },
             "profiles": profiles,
-            "hoop": {
-                "key": page.hoop.size.key(),
-                "sizes": values.hoops.iter().map(|h| json!({"key": h.key(), "label": h.label()})).collect::<Vec<_>>(),
-            },
             "operations": rows(&page, &job, values.speed.get()),
             "kinds": OpKind::ALL.iter().map(|&kind| {
                 let last = page.operations.iter().rev().find(|op| EmbroideryPage::kind_of(op) == Some(kind));
@@ -193,7 +189,7 @@ impl Session {
             "play": play_readout(&job.plan, position),
             "stitchesPerSecond": f64::from(values.speed.get()) / 60.0,
             // Criterion 20: damaged values read as their defaults, with a notice.
-            "notice": (page.copy_damaged + usize::from(page.hoop.damaged) + job.damaged > 0)
+            "notice": (page.copy_damaged + job.damaged > 0)
                 .then_some("Some stored values could not be read and show their defaults."),
         }))
     }
@@ -301,7 +297,7 @@ fn checks(page: &EmbroideryPage, job: &EmbroideryJob) -> Vec<Value> {
             let verb = if outside.len() == 1 { "lies" } else { "lie" };
             out.push(json!({
                 "severity": "block",
-                "text": format!("{}: {} {verb} outside the hoop.", op.name, items(outside.len())),
+                "text": format!("{}: {} {verb} outside the work area.", op.name, items(outside.len())),
                 "items": outside,
             }));
         }

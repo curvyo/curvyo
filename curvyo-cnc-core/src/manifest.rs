@@ -24,11 +24,11 @@ pub fn manifest() -> Manifest {
         contributions: vec![Contribution::Workbench(WorkbenchContribution {
             id: PROCESS_ID,
             label: WORD,
-            icon: "Drill",
+            icon: "CncMachine",
             tabs: vec![Tab {
                 id: "cnc",
                 label: WORD,
-                icon: "Drill",
+                icon: "CncMachine",
                 blocks: Vec::new(),
             }],
             toolbox_cards: vec![ToolboxCard {

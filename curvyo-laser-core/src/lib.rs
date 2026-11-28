@@ -362,6 +362,7 @@ pub use machine_profile_file::{
 pub use machine_profile_pulse::{clamp_pulse_length, clamp_pulse_power};
 pub use machine_profile_sets::{
     MAX_RECORD_FIXTURES, MAX_RECORD_JOBS, MAX_RECORD_SETS, MAX_RECORD_SLOTS, MAX_RECORD_TARGETS,
+    read_fixture_sets, write_fixture_sets,
 };
 pub use machine_profiles::{MAX_RECORDS, MachineProfiles};
 pub use manifest::{ENGRAVED_GRID, PROCESS_ID, manifest};

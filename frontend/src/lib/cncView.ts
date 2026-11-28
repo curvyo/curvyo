@@ -1,7 +1,6 @@
-/** The part of a CNC page's view (`cnc` of `manufacturing_view_json`, `specs/0161`) the Fixtures
- * and Tools tabs read: the stock and the tools (ADR 0098; the rest is the shared output page's). */
+/** The part of a CNC page's view (`cnc` of `manufacturing_view_json`, `specs/0161`) the Tools tab
+ * reads: the tools (ADR 0098; the rest is the shared output page's, its fixtures the laser's). */
 export interface CncView {
-  stock: { width: number; height: number; thickness: number; material: string };
   tools: CncTool[];
 }
 

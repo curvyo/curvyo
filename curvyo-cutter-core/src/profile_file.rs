@@ -3,20 +3,19 @@
 //! (ADR 0097 §4), and merges a synced record by the cutter reader's outcome.
 
 use curvyo_library_core::{
-    BaudRate, Connection, EnvelopeError, Family, MergeReason, RecordMerge, merge_record,
+    BaudRate, Connection, EnvelopeError, Family, MergeReason, NamedArea, RecordMerge, merge_record,
     open_family, pretty, record_file_name, record_id,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::mat::MatSize;
 use crate::numbers::{PressurePct, SpeedMmS};
-use crate::profile::{
-    CutterProfile, CutterValues, ForceRange, OriginCorner, OutputFormat, WorkArea,
-};
+use crate::profile::{CutterProfile, CutterValues, ForceRange, OriginCorner, OutputFormat};
 
-/// The record format this build writes: 9, one above the laser's 8, so an older build skips a
-/// cutter record as newer (PL2).
-pub const RECORD_FORMAT_VERSION: u64 = 9;
+/// The record format this build writes: 10, the named work areas (lead decision 2026-11-28), so
+/// a build that knows only mats skips it as newer. Format 9 (one work area and mats) still reads.
+pub const RECORD_FORMAT_VERSION: u64 = 10;
+/// The oldest record format this build reads: 9, the first cutter record (PL2).
+const OLDEST_FORMAT_VERSION: u64 = 9;
 /// The largest record text that is read.
 pub const MAX_RECORD_BYTES: usize = 64 * 1024;
 
@@ -42,7 +41,12 @@ struct RecordJson {
     kind: String,
     modified: i64,
     name: String,
-    work_area_mm: AreaJson,
+    /// Format 9 only: the one work area of a matless profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    work_area_mm: Option<AreaJson>,
+    /// Format 10: the named work areas.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    work_areas: Vec<NamedAreaJson>,
     origin: String,
     output_format: String,
     force_min: u64,
@@ -50,7 +54,9 @@ struct RecordJson {
     max_speed_mm_s: SpeedMmS,
     default_pressure_pct: PressurePct,
     default_speed_mm_s: SpeedMmS,
-    mats: Vec<String>,
+    /// Format 9 only: the mats ("12x12", "12x24"), each now a work area.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mats: Option<Vec<String>>,
     connection: ConnectionJson,
 }
 
@@ -59,6 +65,14 @@ struct RecordJson {
 struct AreaJson {
     width: f64,
     height: f64,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NamedAreaJson {
+    name: String,
+    width_mm: f64,
+    height_mm: f64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -77,11 +91,11 @@ struct ConnectionJson {
 /// 64 KiB, a JSON or type error, a missing or unknown key, a value out of its range, an unknown
 /// spelling, an id that differs from the file name, or invalid values. Nothing is written on read.
 pub fn read_record(file_name: &str, text: &str) -> Result<CutterProfile, RecordError> {
-    let (value, _) = open_family(
+    let (value, version) = open_family(
         text,
         MAX_RECORD_BYTES,
         Family::Cutter,
-        RECORD_FORMAT_VERSION,
+        OLDEST_FORMAT_VERSION,
         RECORD_FORMAT_VERSION,
     )
     .map_err(|error| match error {
@@ -93,23 +107,26 @@ pub fn read_record(file_name: &str, text: &str) -> Result<CutterProfile, RecordE
     if json.kind != Family::Cutter.key() || record_id(file_name) != Some(json.id.as_str()) {
         return Err(RecordError::Damaged);
     }
-    let mats = json
-        .mats
-        .iter()
-        .map(|key| MatSize::parse(key))
-        .collect::<Option<Vec<_>>>()
-        .ok_or(RecordError::Damaged)?;
+    let work_areas = if version == OLDEST_FORMAT_VERSION {
+        legacy_areas(json.work_area_mm.as_ref(), json.mats.as_deref())
+    } else if json.work_area_mm.is_some() || json.mats.is_some() {
+        None
+    } else {
+        json.work_areas
+            .iter()
+            .map(|a| NamedArea::new(&a.name, a.width_mm, a.height_mm))
+            .collect()
+    }
+    .ok_or(RecordError::Damaged)?;
     let values = CutterValues {
         name: json.name,
-        work_area: WorkArea::from_mm(json.work_area_mm.width, json.work_area_mm.height)
-            .ok_or(RecordError::Damaged)?,
+        work_areas,
         origin: OriginCorner::parse(&json.origin).ok_or(RecordError::Damaged)?,
         output_format: OutputFormat::parse(&json.output_format).ok_or(RecordError::Damaged)?,
         force: ForceRange::new(json.force_min, json.force_max).ok_or(RecordError::Damaged)?,
         max_speed: json.max_speed_mm_s,
         default_pressure: json.default_pressure_pct,
         default_speed: json.default_speed_mm_s,
-        mats,
         connection: Connection {
             connector_address: json.connection.connector_address,
             controller_port: json.connection.controller_port,
@@ -136,10 +153,16 @@ pub fn write_record(profile: &CutterProfile) -> String {
         kind: Family::Cutter.key().to_owned(),
         modified: profile.modified,
         name: v.name.clone(),
-        work_area_mm: AreaJson {
-            width: v.work_area.width_mm(),
-            height: v.work_area.height_mm(),
-        },
+        work_area_mm: None,
+        work_areas: v
+            .work_areas
+            .iter()
+            .map(|a| NamedAreaJson {
+                name: a.name.clone(),
+                width_mm: a.area.width_mm(),
+                height_mm: a.area.height_mm(),
+            })
+            .collect(),
         origin: v.origin.key().to_owned(),
         output_format: v.output_format.key().to_owned(),
         force_min: u64::from(v.force.min()),
@@ -147,13 +170,30 @@ pub fn write_record(profile: &CutterProfile) -> String {
         max_speed_mm_s: v.max_speed,
         default_pressure_pct: v.default_pressure,
         default_speed_mm_s: v.default_speed,
-        mats: v.mats.iter().map(|m| m.key().to_owned()).collect(),
+        mats: None,
         connection: ConnectionJson {
             connector_address: v.connection.connector_address.clone(),
             controller_port: v.connection.controller_port.clone(),
             baud_rate: v.connection.baud_rate,
         },
     })
+}
+
+/// The work areas of a format-9 record: one per mat (its 11.5 in cut area), else its one work
+/// area; `None` for an unknown mat or a work area out of range.
+fn legacy_areas(work_area: Option<&AreaJson>, mats: Option<&[String]>) -> Option<Vec<NamedArea>> {
+    let mats = mats?;
+    if mats.is_empty() {
+        let area = work_area?;
+        return Some(vec![NamedArea::new("Work area", area.width, area.height)?]);
+    }
+    mats.iter()
+        .map(|key| match key.as_str() {
+            "12x12" => NamedArea::new("12 x 12 in mat", 292.1, 292.1),
+            "12x24" => NamedArea::new("12 x 24 in mat", 292.1, 596.9),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Merges the incoming cutter record `incoming` against `local`, the record file `id` holds, by
@@ -193,10 +233,10 @@ mod tests {
     }
 
     #[test]
-    fn a_record_writes_format_9_of_kind_cutter_and_reads_back() {
+    fn a_record_writes_format_10_of_kind_cutter_and_reads_back() {
         let profile = user();
         let text = write_record(&profile);
-        assert!(text.contains("\"format_version\": 9"), "{text}");
+        assert!(text.contains("\"format_version\": 10"), "{text}");
         assert!(text.contains("\"kind\": \"cutter\""));
         let read = read_record(&record_file_name(ID), &text).unwrap();
         assert_eq!(read, profile);
@@ -209,11 +249,29 @@ mod tests {
         let laser =
             format!(r#"{{"format_version": 8, "id": "{ID}", "kind": "laser", "modified": 1}}"#);
         assert_eq!(read_record(&name, &laser), Err(RecordError::OtherFamily));
-        let text = write_record(&user()).replace("\"12x24\"", "\"9x9\"");
+        let text = write_record(&user()).replace("596.9", "5.0");
         assert_eq!(read_record(&name, &text), Err(RecordError::Damaged));
         let newer =
-            write_record(&user()).replace("\"format_version\": 9", "\"format_version\": 10");
+            write_record(&user()).replace("\"format_version\": 10", "\"format_version\": 11");
         assert_eq!(read_record(&name, &newer), Err(RecordError::Newer));
+    }
+
+    /// A format-9 record of the customer's branch build: its mats become its work areas.
+    #[test]
+    fn a_format_9_record_reads_its_mats_as_work_areas() {
+        let text = format!(
+            r#"{{"format_version": 9, "id": "{ID}", "kind": "cutter", "modified": 5,
+            "name": "Old Maker", "work_area_mm": {{"width": 304.8, "height": 609.6}},
+            "origin": "top_left", "output_format": "design_space_svg", "force_min": 1,
+            "force_max": 100, "max_speed_mm_s": 800, "default_pressure_pct": 40,
+            "default_speed_mm_s": 200, "mats": ["12x12", "12x24"],
+            "connection": {{"connector_address": "", "controller_port": "", "baud_rate": 115200}}}}"#
+        );
+        let read = read_record(&record_file_name(ID), &text).unwrap();
+        assert_eq!(
+            read.values.work_areas,
+            CRICUT_MAKER_3.profile().values.work_areas
+        );
     }
 
     #[test]

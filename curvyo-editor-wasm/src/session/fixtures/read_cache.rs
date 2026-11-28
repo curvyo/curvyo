@@ -41,8 +41,8 @@ impl Session {
         }
     }
 
-    /// The active page's manufacturing and fixtures, while it is a laser page with its extension
-    /// on, before the read-only marks of [`Session::active_fixtures`].
+    /// The active page's manufacturing and fixtures, while it is a laser or CNC page with its
+    /// extension on, before the read-only marks of [`Session::active_fixtures`].
     pub(super) fn active_read(&self) -> ActiveRead {
         let key = self.read_key();
         let cache = &self.fixtures.read_cache;
@@ -65,7 +65,7 @@ impl Session {
     }
 
     fn fresh_active(&self) -> ActiveRead {
-        let manufacturing = self.active_manufacturing()?;
+        let manufacturing = self.active_fixture_page()?;
         if !self.process_enabled(&manufacturing.process) {
             return None;
         }
@@ -73,7 +73,7 @@ impl Session {
         Some(Arc::new((manufacturing, fixtures)))
     }
 
-    /// The fixtures of every laser page whose extension is on, in document order.
+    /// The fixtures of every laser and CNC page whose extension is on, in document order.
     pub(super) fn available_read(&self) -> Arc<[PageFixtures]> {
         let key = self.read_key();
         let cache = &self.fixtures.read_cache;
@@ -100,8 +100,8 @@ impl Session {
             .manufacturings()
             .iter()
             .filter(|m| self.process_enabled(&m.process))
-            // Only laser pages hold laser fixtures; a plotter page draws its mat itself (`0159`).
-            .filter(|m| m.process == curvyo_laser_core::PROCESS_ID)
+            // Laser and CNC pages hold the laser's fixtures (customer revision 2026-11-28).
+            .filter(|m| super::holds_fixtures(&m.process))
             .filter_map(PageFixtures::read)
             .collect()
     }

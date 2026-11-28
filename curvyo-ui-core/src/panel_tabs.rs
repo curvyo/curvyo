@@ -44,18 +44,20 @@ pub enum PanelTab {
     /// Operations, on a laser page only; never active by itself.
     Materials,
     /// The fixtures of an output page (`specs/0113-fixture-sets-and-pins` criterion 1, ADR 0098
-    /// decision 2): mats, hoops, stock or the laser's sets; never active by itself.
+    /// decision 2): the laser's sets and job fixtures, on laser and CNC pages; never active by
+    /// itself.
     Fixtures,
     /// The CNC tools of a CNC page (`specs/0161-cnc-output`, ADR 0098 decision 2): after
     /// Fixtures; never active by itself.
     Tools,
-    /// The machines of every enabled family (ADR 0098 decision 4): the last output-page tab;
-    /// never active by itself.
+    /// The machines of every enabled family (ADR 0098 decision 4, customer revision 2026-11-28):
+    /// on every page, the last of the tabs after Document; never active by itself.
     Machines,
 }
 
-/// The output-page tabs of a page of `process`, in strip order after Document (ADR 0098
-/// decision 2): none for a process that is no machine family.
+/// The tabs after Document on a page of `process`, in strip order (ADR 0098 decision 2,
+/// customer revision 2026-11-28): Machines on every page, after the family's own tabs; only
+/// Machines for any other process or page (`""` for a drawing or sketch page).
 #[must_use]
 pub fn output_tabs(process: &str) -> &'static [PanelTab] {
     match process {
@@ -65,16 +67,14 @@ pub fn output_tabs(process: &str) -> &'static [PanelTab] {
             PanelTab::Fixtures,
             PanelTab::Machines,
         ],
-        "curvyo.cutter" | "curvyo.embroidery" => {
-            &[PanelTab::Operations, PanelTab::Fixtures, PanelTab::Machines]
-        }
+        "curvyo.cutter" | "curvyo.embroidery" => &[PanelTab::Operations, PanelTab::Machines],
         "curvyo.cnc" => &[
             PanelTab::Operations,
             PanelTab::Fixtures,
             PanelTab::Tools,
             PanelTab::Machines,
         ],
-        _ => &[],
+        _ => &[PanelTab::Machines],
     }
 }
 
@@ -355,27 +355,23 @@ pub fn tab_entries_for(active: PanelTab, blocker: Option<StyleBlocker>) -> Vec<P
 mod tests {
     use super::*;
 
-    /// ADR 0098 decision 2: the output-page tabs per process, in strip order.
+    /// ADR 0098 decision 2 with the customer revision of 2026-11-28: Machines on every page,
+    /// Fixtures on laser and CNC pages only.
     #[test]
-    fn every_family_has_operations_fixtures_and_machines_in_strip_order() {
+    fn every_page_has_machines_and_the_families_their_tabs_in_strip_order() {
         use PanelTab::{Fixtures, Machines, Materials, Operations, Tools};
         assert_eq!(
             output_tabs("curvyo.laser"),
             [Operations, Materials, Fixtures, Machines]
         );
-        assert_eq!(
-            output_tabs("curvyo.cutter"),
-            [Operations, Fixtures, Machines]
-        );
-        assert_eq!(
-            output_tabs("curvyo.embroidery"),
-            [Operations, Fixtures, Machines]
-        );
+        assert_eq!(output_tabs("curvyo.cutter"), [Operations, Machines]);
+        assert_eq!(output_tabs("curvyo.embroidery"), [Operations, Machines]);
         assert_eq!(
             output_tabs("curvyo.cnc"),
             [Operations, Fixtures, Tools, Machines]
         );
-        assert_eq!(output_tabs("curvyo.unknown"), []);
+        assert_eq!(output_tabs("curvyo.unknown"), [Machines]);
+        assert_eq!(output_tabs(""), [Machines]);
         assert_eq!(PanelTab::from_name("machines"), Some(Machines));
         assert_eq!(PanelTab::from_name("tools"), Some(Tools));
     }

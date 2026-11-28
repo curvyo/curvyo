@@ -3,10 +3,10 @@
 //! default built-in's value on damage.
 
 use curvyo_document_core::PageAnchor;
+use curvyo_library_core::{areas_of, areas_value};
 use serde_json::{Map, Value};
 
 use crate::builtins::{DEFAULT_BUILTIN, builtin};
-use crate::hoop::HoopSize;
 use crate::profile::{
     DST_MAX_STITCH, EmbroideryProfile, EmbroideryValues, MAX_NAME_CHARS, MIN_MAX_STITCH,
     OutputFormat, StitchesPerMin,
@@ -16,7 +16,7 @@ use crate::stitch::TenthMm;
 const ID: &str = "id";
 const NAME: &str = "name";
 const OUTPUT_FORMAT: &str = "output_format";
-const HOOPS: &str = "hoops";
+const WORK_AREAS: &str = "work_areas";
 const MAX_STITCH: &str = "max_stitch_mm";
 const SPEED: &str = "speed_spm";
 
@@ -41,7 +41,8 @@ impl EmbroideryCopy {
 }
 
 /// The point an embroidery page keeps when its size changes (ADR 0098 decision 1): the page
-/// centre, which is the hoop centre the DST counts from, for Pick, Reset and Set hoop.
+/// centre, which is the work-area centre the DST counts from, for Pick, Reset and the work-area
+/// pick.
 #[must_use]
 pub fn resize_anchor(copy: &EmbroideryCopy) -> PageAnchor {
     let _ = copy;
@@ -49,7 +50,7 @@ pub fn resize_anchor(copy: &EmbroideryCopy) -> PageAnchor {
 }
 
 /// Whether the page's `copy` differs from the library `record` it names (ADR 0098 decision 5):
-/// the values, not the page size, which follows the active hoop.
+/// the values, not the page size, which follows the page's work area.
 #[must_use]
 pub fn differs(copy: &EmbroideryCopy, record: &EmbroideryProfile) -> bool {
     copy.values != record.values
@@ -97,11 +98,8 @@ pub fn read_copy(stored: Option<&Map<String, Value>>) -> CopyRead {
             .map(|f| v.output_format = f)
             .is_some()
     });
-    take(HOOPS, &mut |x| {
-        hoops_of(x)
-            .filter(|h| !h.is_empty())
-            .map(|h| v.hoops = h)
-            .is_some()
+    take(WORK_AREAS, &mut |x| {
+        areas_of(x).map(|a| v.work_areas = a).is_some()
     });
     take(MAX_STITCH, &mut |x| {
         x.as_f64()
@@ -132,26 +130,10 @@ pub fn write_copy(copy: &EmbroideryCopy) -> Map<String, Value> {
     }
     map.insert(NAME.to_owned(), Value::from(v.name.as_str()));
     map.insert(OUTPUT_FORMAT.to_owned(), Value::from(v.output_format.key()));
-    map.insert(
-        HOOPS.to_owned(),
-        Value::from(v.hoops.iter().map(|h| h.key()).collect::<Vec<_>>()),
-    );
+    map.insert(WORK_AREAS.to_owned(), areas_value(&v.work_areas));
     map.insert(MAX_STITCH.to_owned(), Value::from(v.max_stitch.mm()));
     map.insert(SPEED.to_owned(), Value::from(v.speed.get()));
     map
-}
-
-fn hoops_of(value: &Value) -> Option<Vec<HoopSize>> {
-    let hoops: Vec<HoopSize> = value
-        .as_array()?
-        .iter()
-        .map(|h| h.as_str().and_then(HoopSize::parse))
-        .collect::<Option<_>>()?;
-    let distinct = hoops
-        .iter()
-        .enumerate()
-        .all(|(i, h)| !hoops[..i].contains(h));
-    distinct.then_some(hoops)
 }
 
 #[cfg(test)]
@@ -182,10 +164,10 @@ mod tests {
         let copy = EmbroideryCopy::of(&W6_EU7.profile());
         let mut map = write_copy(&copy);
         map.insert(SPEED.into(), Value::from(5_000));
-        map.insert(HOOPS.into(), Value::from(vec!["9x9"]));
+        map.insert(WORK_AREAS.into(), Value::from(vec!["9x9"]));
         let read = read_copy(Some(&map));
         assert_eq!(read.damaged, 2);
         assert_eq!(read.copy.values.speed.get(), 600);
-        assert_eq!(read.copy.values.hoops.len(), 2);
+        assert_eq!(read.copy.values.work_areas.len(), 2);
     }
 }

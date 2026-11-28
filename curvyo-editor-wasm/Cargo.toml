@@ -31,6 +31,9 @@ curvyo-laser-core = { path = "../curvyo-laser-core", version = "0.1.0" }
 curvyo-cutter-core = { path = "../curvyo-cutter-core", version = "0.1.0" }
 curvyo-embroidery-core = { path = "../curvyo-embroidery-core", version = "0.1.0" }
 curvyo-cnc-core = { path = "../curvyo-cnc-core", version = "0.1.0" }
+# The named work areas of plotter and embroidery machines, edited in the Machines tab (lead
+# decision 2026-11-28); already in the build through the family cores.
+curvyo-library-core = { path = "../curvyo-library-core", version = "0.1.0" }
 # The virtual GRBL's planner gives the CNC Toolpath view its time (`specs/0161` adrs.md CN5); pure,
 # builds for wasm32.
 curvyo-connector-core = { path = "../curvyo-connector-core", version = "0.1.0" }

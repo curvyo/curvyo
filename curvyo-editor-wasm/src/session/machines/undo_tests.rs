@@ -55,7 +55,7 @@ const EDITS: [(&str, &str, &str, &str, &str); 4] = [
 
 /// The shown value of the field `key` of machine `id`.
 fn field(s: &Session, id: &str, key: &str) -> String {
-    let view = s.machines_view().unwrap();
+    let view = s.machines_view();
     let row = view
         .sections
         .iter()
@@ -191,7 +191,7 @@ fn the_connection_is_a_plain_write_without_a_step() {
         None
     );
     assert_eq!(s.undo_len(), steps, "no step");
-    let view = s.machines_view().unwrap();
+    let view = s.machines_view();
     let row = view.sections[0].rows.iter().find(|r| r.id == id).unwrap();
     assert_eq!(
         row.connection.as_ref().unwrap().connector_address,
@@ -219,11 +219,11 @@ fn update_pages_then_two_undos_return_the_pages_then_the_record() {
     assert_eq!(field(&s, &id, "z_travel_mm"), before, "record back");
     assert!(!s.page_differs(super::Family::Cnc, page, &id));
     assert!(s.set_machine_value(&id, "z_travel_mm", "70", 3).is_ok());
-    assert!(s.machines_view().unwrap().follow.is_some());
+    assert!(s.machines_view().follow.is_some());
     s.undo();
     s.redo();
     assert!(
-        s.machines_view().unwrap().follow.is_none(),
+        s.machines_view().follow.is_none(),
         "an undo of the edit ends the offer"
     );
 }

@@ -1,11 +1,17 @@
-import { EntryField } from "@/components/panel/EntryField";
-import { CHIP_IS_MESSAGE, outcomeOf, stepText, typedNumber } from "@/lib/settingsFieldText";
-import { FIELDS, numberText } from "@/lib/operationSettingsRows";
+import { useRef, useState } from "react";
+
+import { ValueField } from "@/components/panel/ValueField";
+import { HELP_SETTINGS_FIELD } from "@/lib/sliderNames";
+import { CHIP_IS_MESSAGE, outcomeOf, typedNumber } from "@/lib/settingsFieldText";
+import { FIELDS } from "@/lib/operationSettingsRows";
 import type { SettingsField } from "@/lib/operationSettingsView";
+import { type SettingsTrack, laserTrack, trackBar, trackStepped, trackText, trackValueAt } from "@/lib/settingsTrack";
 
 interface SettingsNumberFieldsProps {
   /** The numbers the fields show. */
   numbers: { powerPct: number | null; speedMmMin: number | null; passes: number | null };
+  /** The machine's maximum feed, where the Speed bar ends. */
+  maxSpeed: number;
   /** The accessible name of a field ("Power, percent"). */
   nameOf: (field: SettingsField) => string;
   /** The material's number beside a typed field ("Material 60"), `null` for none. */
@@ -15,13 +21,110 @@ interface SettingsNumberFieldsProps {
   /** Types a number; the chip text, empty when taken. */
   onCommit: (field: SettingsField, value: number) => string;
   onReturnFocus: () => void;
-  /** The first field takes the panel's first focus. */
-  firstFocus?: boolean;
   /** A field beside Passes (the Interval of a hatch, `specs/0111` ux-notes 6.2). */
   beside?: React.ReactNode;
-  /** The width of each field: 118 px below the list, 112 px in the unfolded row (`specs/0111`
-   * `ux-notes.md` 6.2, two fields and a gap in its 228 px column). */
+  /** The width of a half-width field: 118 px below the list, 112 px in the unfolded row
+   * (`specs/0111` `ux-notes.md` 6.2, two fields and a gap in its 228 px column); Speed spans two. */
   fieldWidth?: number;
+}
+
+/** One number of an operation's settings: the laser's Power, Speed and Passes and a family's
+ * numbers (customer 2026-11-29, Frage 438 A). */
+interface SettingsValueFieldProps {
+  /** The visible label inside the field ("Power", "Rows"). */
+  label: string;
+  /** The accessible name ("Power, percent"). */
+  name: string;
+  /** The number the field shows, `null` for none. */
+  value: number | null;
+  track: SettingsTrack;
+  unit: string;
+  /** The unit spelled out for `aria-valuetext` ("percent"). */
+  unitWords: string;
+  width: number;
+  /** The muted line under the field ("Material 60"), `null` for none. */
+  line?: string | null;
+  /** Sends the field's text; the session's chip text, empty when taken. */
+  onCommit: (text: string) => string;
+  onReturnFocus: () => void;
+}
+
+/**
+ * One settings number as the panel's Value field with its bar (Frage 438 A; `docs/design-system.md`
+ * "Plain fields, not sliders"): a press or a drag moves the shown value and commits it once when
+ * it ends, so a drag is one step; Escape drops it. Up and Down commit a step each (Shift: ten).
+ * Typing sends the text, the session answers with its chip, a cleared entry keeps the number.
+ */
+export function SettingsValueField(props: SettingsValueFieldProps) {
+  const { label, name, value, track, unit, unitWords, width, line, onCommit, onReturnFocus } = props;
+  const [draft, setDraft] = useState<number | null>(null);
+  const pressing = useRef(false);
+  const draftRef = useRef<number | null>(null);
+  const shown = draft ?? value;
+  const text = shown === null ? "" : trackText(track, shown);
+  const show = (next: number | null) => {
+    draftRef.current = next;
+    setDraft(next);
+  };
+  const commit = (next: number) => {
+    if (next !== value) onCommit(trackText(track, next));
+  };
+  // The end of a press or a drag: the one commit of the gesture.
+  const release = () => {
+    const next = draftRef.current;
+    pressing.current = false;
+    show(null);
+    if (next !== null) commit(next);
+  };
+  return (
+    <div
+      className="flex flex-col"
+      style={{ width }}
+      onPointerDownCapture={(event) => {
+        if (event.button === 0) pressing.current = true;
+      }}
+    >
+      <ValueField
+        label={label}
+        name={name}
+        text={text}
+        bar={trackBar(track, shown)}
+        mixed={false}
+        resettable={false}
+        noResetSlot
+        width={width}
+        help={HELP_SETTINGS_FIELD}
+        unit={unit}
+        valueNow={shown ?? track.min}
+        valueMin={track.min}
+        valueMax={track.max}
+        unitWords={unitWords}
+        defaultText=""
+        messages={CHIP_IS_MESSAGE}
+        onPreview={(p, grid) => {
+          const next = trackValueAt(track, p, grid);
+          // A press or a drag shows the value; Home and End are a step of their own.
+          if (pressing.current) show(next);
+          else commit(next);
+        }}
+        onSettle={release}
+        onStep={(steps, grid) => {
+          if (shown !== null) commit(trackStepped(track, shown, steps, grid));
+        }}
+        onReset={() => undefined}
+        onSubmit={(typed) => (typed.trim() === "" ? "unchanged" : outcomeOf(onCommit(typed)))}
+        onCancel={() => {
+          pressing.current = false;
+          show(null);
+        }}
+        onReturnFocus={() => {
+          if (pressing.current) release();
+          onReturnFocus();
+        }}
+      />
+      {line ? <span className="h-4 text-[11px] leading-4 tabular-nums text-[var(--panel-muted-fg)]">{line}</span> : null}
+    </div>
+  );
 }
 
 function valueOf(numbers: SettingsNumberFieldsProps["numbers"], field: SettingsField): number | null {
@@ -29,50 +132,40 @@ function valueOf(numbers: SettingsNumberFieldsProps["numbers"], field: SettingsF
 }
 
 /**
- * The Power, Speed and Passes fields of one set (`specs/0028` `ux-notes.md` 8.3): Power and Speed
- * in a row (118 px each, 4 px apart), Passes under them. A field with a material number beside it
- * shows "Material 60" under itself. Enter or leaving commits; the session answers with the chip;
- * a cleared field takes back its number.
+ * The Power, Speed and Passes fields of one set (`specs/0028` `ux-notes.md` 8.3; Frage 438 A):
+ * Power and Passes in a row, Speed under them across both (its "mm/min" value needs the room),
+ * the Interval beside nothing under it. A field with a material number beside it shows
+ * "Material 60" under itself. A typed number goes to the session, which answers with the chip.
  */
 export function SettingsNumberFields(props: SettingsNumberFieldsProps) {
-  const { numbers, nameOf, lineOf, descriptionOf, onCommit, onReturnFocus, firstFocus, beside, fieldWidth = 118 } = props;
-  const cell = (field: SettingsField, first: boolean) => {
+  const { numbers, maxSpeed, nameOf, lineOf, descriptionOf, onCommit, onReturnFocus, beside, fieldWidth = 118 } = props;
+  const cell = (field: SettingsField, width: number) => {
     const entry = FIELDS.find((candidate) => candidate.field === field);
-    const line = lineOf?.(field) ?? null;
     const description = descriptionOf?.(field) ?? null;
     return (
-      <div key={field} className="flex flex-col" style={{ width: fieldWidth }}>
-        <EntryField
-          label={description ? `${nameOf(field)}, ${description}` : nameOf(field)}
-          shown={numberText(valueOf(numbers, field))}
-          mixed={false}
-          suffix={entry?.unit}
-          smallSuffix={field === "speed"}
-          width={fieldWidth}
-          gutter={field === "speed" ? 52 : undefined}
-          commitOnBlur
-          inputMode="decimal"
-          // A cleared field reverts silently: the numbers are never empty (`specs/0150` UX notes 3).
-          onSubmit={(text) => (text.trim() === "" ? "unchanged" : outcomeOf(onCommit(field, typedNumber(text))))}
-          messages={CHIP_IS_MESSAGE}
-          stepText={stepText}
-          onReturnFocus={onReturnFocus}
-          firstFocus={first && firstFocus}
-        />
-        {line ? <span className="h-4 text-[11px] leading-4 tabular-nums text-[var(--panel-muted-fg)]">{line}</span> : null}
-      </div>
+      <SettingsValueField
+        key={field}
+        label={entry?.label ?? field}
+        name={description ? `${nameOf(field)}, ${description}` : nameOf(field)}
+        value={valueOf(numbers, field)}
+        track={laserTrack(field, maxSpeed)}
+        unit={entry?.unit ?? ""}
+        unitWords={entry?.unitWords ?? ""}
+        width={width}
+        line={lineOf?.(field) ?? null}
+        onCommit={(text) => onCommit(field, typedNumber(text))}
+        onReturnFocus={onReturnFocus}
+      />
     );
   };
   return (
     <div className="flex flex-col gap-1">
       <div className="flex gap-1">
-        {cell("power", true)}
-        {cell("speed", false)}
+        {cell("power", fieldWidth)}
+        {cell("passes", fieldWidth)}
       </div>
-      <div className="flex flex-wrap gap-1">
-        {cell("passes", false)}
-        {beside}
-      </div>
+      {cell("speed", fieldWidth * 2 + 4)}
+      {beside ? <div className="flex flex-wrap gap-1">{beside}</div> : null}
     </div>
   );
 }

@@ -139,7 +139,7 @@ test("UX unify 6 and 8: a family row's unfolded body draws its white fields and 
     onReturnToRow: noop,
   });
   assert.match(cnc, /aria-label="Side"/);
-  assert.match(cnc, /aria-label="Depth, mm"/);
+  assert.match(cnc, /role="spinbutton"[^>]*aria-label="Depth, mm"/, "Frage 438 A: the Value field with its bar");
   const stitch = await render("/src/components/panel/FamilyBody.tsx", "FamilyBodyView", {
     row: { ...row, thread: "#112233" },
     body: { family: "embroidery", kind: "running", fields: { stitch_length_mm: 2.5, repeats: 1, thread: "#112233" } },
@@ -204,7 +204,7 @@ test("0160 5.3 and 0161 6.3: the thread is a colour pick, the CNC tool a pick wi
   assert.match(cnc, /Reset to tool/);
 });
 
-test("Browser pass 2: a unit longer than two characters gets the laser's 52 px gutter", async () => {
+test("Browser pass 2: a unit longer than two characters gets the laser's 52 px gutter (machine fields)", async () => {
   const { unitGutter } = await import("../src/lib/unitGutter.ts");
   assert.equal(unitGutter("mm/s"), 52);
   assert.equal(unitGutter("mm/min"), 52);
@@ -217,8 +217,9 @@ test("Browser pass 2: a unit longer than two characters gets the laser's 52 px g
     onEdit: () => "",
     onReturnToRow: noop,
   });
-  assert.match(plotter, /aria-label="Speed, mm\/s"[^>]*padding-right:52px/);
-  assert.match(plotter, /aria-label="Pressure, %"[^>]*padding-right:24px/);
+  // Frage 438 A: the plotter's numbers are Value fields; the bar of Speed ends at the machine's Max speed.
+  assert.match(plotter, /role="spinbutton"[^>]*aria-label="Speed, mm\/s"[^>]*aria-valuemax="800"/);
+  assert.match(plotter, /role="spinbutton"[^>]*aria-label="Pressure, %"/);
   const g = globalThis as Record<string, unknown>;
   g.window ??= {};
   const machine = {
@@ -263,4 +264,34 @@ test("Browser pass 2: a long machine name ends in an ellipsis with the full name
   assert.doesNotMatch(html, /title="/);
   const source = readFileSync(path.join(SRC, "components/workbench/MachinesTab.tsx"), "utf8");
   assert.match(source, /<Tooltip content=\{row\.name\}/);
+});
+
+test("Browser pass 3: a long unit keeps room for its whole word, a left value clears its label", async () => {
+  const { unitGutter } = await import("../src/lib/unitGutter.ts");
+  assert.equal(unitGutter("mm/min"), 52, "the laser's units keep 52 px");
+  assert.equal(unitGutter("stitches/min"), 90, "12 characters need 90 px");
+  const row = {
+    id: "m1",
+    name: "W6 EU7 copy",
+    line2: "DST",
+    builtin: false,
+    connection: null,
+    fields: [{ key: "speed", label: "Speed", value: "600", unit: "stitches/min", kind: "number" }],
+    workAreas: [{ name: "150 x 250 mm", width: "150", height: "250" }],
+  };
+  const body = await render("/src/components/workbench/MachineBody.tsx", "MachineBody", {
+    row,
+    workbenches: { machines: {} },
+    onReturnFocus: noop,
+    follow: null,
+    // The Machines tab's one armed trash (customer 2026-11-29), idle.
+    arm: { armed: null, status: "", press: noop, disarm: noop },
+  });
+  assert.match(body, /aria-label="Speed, stitches\/min"[^>]*padding-right:90px/);
+  // The value clears its label by the label's measured width (`0164` W19, the shared field).
+  const { fieldLabelWidth } = await import("../src/lib/fieldLabelWidth.ts");
+  for (const [name, label] of [["Name", "Name"], ["Width, mm", "Width"]]) {
+    const pad = Math.ceil(6 + fieldLabelWidth(label) + 8);
+    assert.match(body, new RegExp(`aria-label="${name}"[^>]*padding-left:${pad}px`), name);
+  }
 });

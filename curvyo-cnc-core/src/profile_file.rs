@@ -2,7 +2,7 @@
 //! criterion 2, `adrs.md` CN1) on the shared record envelope (ADR 0097 §4), and merges a synced
 //! record by this reader's outcome.
 
-use curvyo_document_core::{DocumentSize, Length};
+use curvyo_document_core::{DocumentSize, FixtureSetRecord, Length};
 use curvyo_library_core::{
     BaudRate, Connection, EnvelopeError, Family, MergeReason, RecordMerge, merge_record,
     open_family, pretty, record_file_name, record_id,
@@ -12,10 +12,21 @@ use serde::{Deserialize, Serialize};
 use crate::profile::{CncProfile, CncValues, OutputFormat};
 use crate::units::{AccelMmS2, FeedMmMin, Rpm};
 
-/// The record format this build writes: 9, one above the laser's 8, as the other families'.
-pub const RECORD_FORMAT_VERSION: u64 = 9;
-/// The largest record text that is read.
-pub const MAX_RECORD_BYTES: usize = 64 * 1024;
+/// The record format this build writes: 10, with the fixture sets (`specs/0161-cnc-output`
+/// criterion 22, ADR 0097 §4: a family's version moves on its own).
+pub const RECORD_FORMAT_VERSION: u64 = 10;
+/// The oldest record format read: 9, without fixture sets.
+pub const RECORD_FORMAT_OLDEST: u64 = 9;
+/// The largest record text that is read: the shared limit of a record with fixture sets.
+pub use curvyo_library_core::MAX_RECORD_BYTES;
+
+/// Reads the `fixture_sets` value of a record; `None` when it is damaged. The editor passes the
+/// laser's reader (`curvyo_laser_core::read_fixture_sets`), since no family crate depends on
+/// another (ADR 0097 decision 2).
+pub type ReadSets = fn(serde_json::Value) -> Option<Vec<FixtureSetRecord>>;
+/// Writes the `fixture_sets` value of a record; the editor passes the laser's writer
+/// (`curvyo_laser_core::write_fixture_sets`).
+pub type WriteSets = fn(&[FixtureSetRecord]) -> serde_json::Value;
 
 /// Why a record was skipped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -47,6 +58,9 @@ struct RecordJson {
     acceleration_mm_s2: [f64; 3],
     safe_height_mm: f64,
     connection: ConnectionJson,
+    /// Format 10 only; in a format 9 record it is an unknown key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fixture_sets: Option<serde_json::Value>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -91,15 +105,21 @@ fn values_of(json: RecordJson) -> Option<(String, i64, CncValues)> {
 ///
 /// # Errors
 /// [`RecordError::OtherFamily`] for a record of another known family; [`RecordError::Newer`] for
-/// a `format_version` above 9 or an unknown `kind`; [`RecordError::Damaged`] for a text over
-/// 64 KiB, a JSON or type error, a missing or unknown key, an unknown spelling, a value out of
-/// its range, an id that differs from the file name, or invalid values. Nothing is written.
-pub fn read_record(file_name: &str, text: &str) -> Result<CncProfile, RecordError> {
-    let (value, _) = open_family(
+/// a `format_version` above 10 or an unknown `kind`; [`RecordError::Damaged`] for a text over
+/// 256 KiB, a format below 9, a JSON or type error, a missing or unknown key (`fixture_sets` in a
+/// format 9 record), an unknown spelling, a value out of its range, an id that differs from the
+/// file name, invalid values or damaged fixture sets (as a laser record's). A format 9 record
+/// holds no sets. `read_sets` reads the sets. Nothing is written.
+pub fn read_record(
+    file_name: &str,
+    text: &str,
+    read_sets: ReadSets,
+) -> Result<CncProfile, RecordError> {
+    let (value, version) = open_family(
         text,
         MAX_RECORD_BYTES,
         Family::Cnc,
-        RECORD_FORMAT_VERSION,
+        RECORD_FORMAT_OLDEST,
         RECORD_FORMAT_VERSION,
     )
     .map_err(|error| match error {
@@ -107,21 +127,28 @@ pub fn read_record(file_name: &str, text: &str) -> Result<CncProfile, RecordErro
         EnvelopeError::OtherFamily(_) => RecordError::OtherFamily,
         _ => RecordError::Damaged,
     })?;
-    let json: RecordJson = serde_json::from_value(value).map_err(|_| RecordError::Damaged)?;
+    let mut json: RecordJson = serde_json::from_value(value).map_err(|_| RecordError::Damaged)?;
     if json.kind != Family::Cnc.key() || record_id(file_name) != Some(json.id.as_str()) {
         return Err(RecordError::Damaged);
     }
+    let fixture_sets = match (version == RECORD_FORMAT_OLDEST, json.fixture_sets.take()) {
+        (true, None) => Vec::new(),
+        (false, Some(sets)) => read_sets(sets).ok_or(RecordError::Damaged)?,
+        _ => return Err(RecordError::Damaged),
+    };
     let (id, modified, values) = values_of(json).ok_or(RecordError::Damaged)?;
     Ok(CncProfile {
         id,
         modified,
         values,
+        fixture_sets,
     })
 }
 
-/// The record text of `profile`: canonical, so read, write, read is the identity.
+/// The record text of `profile`, its sets written by `write_sets`: canonical, so read, write,
+/// read is the identity.
 #[must_use]
-pub fn write_record(profile: &CncProfile) -> String {
+pub fn write_record(profile: &CncProfile, write_sets: WriteSets) -> String {
     let v = &profile.values;
     pretty(&RecordJson {
         format_version: RECORD_FORMAT_VERSION,
@@ -144,16 +171,22 @@ pub fn write_record(profile: &CncProfile) -> String {
             controller_port: v.connection.controller_port.clone(),
             baud_rate: v.connection.baud_rate,
         },
+        fixture_sets: Some(write_sets(&profile.fixture_sets)),
     })
 }
 
 /// Merges the incoming CNC record `incoming` against `local`, the record file `id` holds, by
-/// this reader's outcome (criterion 2, ADR 0097 §4).
+/// this reader's outcome (criterion 2, ADR 0097 §4), the sets read by `read_sets`.
 #[must_use]
-pub fn merge_cnc_record(id: &str, incoming: &str, local: Option<&str>) -> RecordMerge {
+pub fn merge_cnc_record(
+    id: &str,
+    incoming: &str,
+    local: Option<&str>,
+    read_sets: ReadSets,
+) -> RecordMerge {
     let name = record_file_name(id);
     let read = |text: &str| {
-        read_record(&name, text)
+        read_record(&name, text, read_sets)
             .map(|profile| profile.modified)
             .map_err(|error| match error {
                 RecordError::Newer => MergeReason::Newer,
@@ -184,27 +217,94 @@ mod tests {
         profile
     }
 
+    /// The test double of the laser's set reader (the real one is passed in by the editor,
+    /// `curvyo-editor-wasm/src/session/cnc/tests.rs`): sets of id, name and Lock, no fixtures;
+    /// an empty name is damage.
+    #[allow(clippy::needless_pass_by_value, reason = "the shape of `ReadSets`")]
+    fn read_sets(value: serde_json::Value) -> Option<Vec<FixtureSetRecord>> {
+        value
+            .as_array()?
+            .iter()
+            .map(|set| {
+                let text = |key: &str| set.get(key).and_then(serde_json::Value::as_str);
+                let name = text("name").filter(|name| !name.is_empty())?;
+                Some(FixtureSetRecord {
+                    id: text("id")?.to_owned(),
+                    name: name.to_owned(),
+                    locked: set.get("locked")?.as_bool()?,
+                    fixtures: Vec::new(),
+                })
+            })
+            .collect()
+    }
+
+    /// The test double of the laser's set writer.
+    fn write_sets(sets: &[FixtureSetRecord]) -> serde_json::Value {
+        sets.iter()
+            .map(|set| serde_json::json!({"id": set.id, "name": set.name, "locked": set.locked}))
+            .collect()
+    }
+
+    fn read_text(file_name: &str, text: &str) -> Result<CncProfile, RecordError> {
+        read_record(file_name, text, read_sets)
+    }
+
+    fn write_text(profile: &CncProfile) -> String {
+        write_record(profile, write_sets)
+    }
+
+    /// `specs/0161-cnc-output` criterion 22: a CNC record holds fixture sets.
+    fn sets() -> Vec<FixtureSetRecord> {
+        let text =
+            r#"[{"id": "00000000-0000-4000-8000-000000000001", "name": "Bed", "locked": false}]"#;
+        read_sets(serde_json::from_str(text).unwrap()).unwrap()
+    }
+
     #[test]
-    fn a_record_writes_format_9_of_kind_cnc_and_reads_back() {
+    fn a_format_10_record_holds_fixture_sets_and_a_format_9_record_none() {
+        let mut profile = user();
+        profile.fixture_sets = sets();
+        let text = write_text(&profile);
+        assert!(text.contains("\"format_version\": 10"), "{text}");
+        let read = read_text(&record_file_name(ID), &text).unwrap();
+        assert_eq!(read.fixture_sets, profile.fixture_sets);
+        assert_eq!(write_text(&read), text);
+        assert_eq!(MAX_RECORD_BYTES, 256 * 1024, "the shared limit");
+        let mut nine = serde_json::from_str::<serde_json::Value>(&write_text(&user())).unwrap();
+        nine["format_version"] = 9.into();
+        let fields = nine.as_object_mut().unwrap();
+        let _ = fields.remove("fixture_sets");
+        let nine = serde_json::to_string(&nine).unwrap();
+        let read = read_text(&record_file_name(ID), &nine).unwrap();
+        assert_eq!(read.fixture_sets, []);
+        let damaged = text.replace("\"Bed\"", "\"\"");
+        assert_eq!(
+            read_text(&record_file_name(ID), &damaged),
+            Err(RecordError::Damaged),
+            "a set without a name"
+        );
+    }
+
+    #[test]
+    fn a_record_writes_format_10_of_kind_cnc_and_reads_back() {
         let profile = user();
-        let text = write_record(&profile);
-        assert!(text.contains("\"format_version\": 9"), "{text}");
+        let text = write_text(&profile);
+        assert!(text.contains("\"format_version\": 10"), "{text}");
         assert!(text.contains("\"kind\": \"cnc\""));
-        let read = read_record(&record_file_name(ID), &text).unwrap();
+        let read = read_text(&record_file_name(ID), &text).unwrap();
         assert_eq!(read, profile);
-        assert_eq!(write_record(&read), text);
+        assert_eq!(write_text(&read), text);
     }
 
     #[test]
     fn another_family_a_damaged_and_a_newer_record_are_skipped() {
         let name = record_file_name(ID);
-        let cutter = format!(r#"{{"format_version": 9, "id": "{ID}", "kind": "cutter"}}"#);
-        assert_eq!(read_record(&name, &cutter), Err(RecordError::OtherFamily));
-        let damaged = write_record(&user()).replace("\"grbl\"", "\"mach3\"");
-        assert_eq!(read_record(&name, &damaged), Err(RecordError::Damaged));
-        let newer =
-            write_record(&user()).replace("\"format_version\": 9", "\"format_version\": 10");
-        assert_eq!(read_record(&name, &newer), Err(RecordError::Newer));
+        let cutter = format!(r#"{{"format_version": 10, "id": "{ID}", "kind": "cutter"}}"#);
+        assert_eq!(read_text(&name, &cutter), Err(RecordError::OtherFamily));
+        let damaged = write_text(&user()).replace("\"grbl\"", "\"mach3\"");
+        assert_eq!(read_text(&name, &damaged), Err(RecordError::Damaged));
+        let newer = write_text(&user()).replace("\"format_version\": 10", "\"format_version\": 11");
+        assert_eq!(read_text(&name, &newer), Err(RecordError::Newer));
     }
 
     #[test]
@@ -212,9 +312,9 @@ mod tests {
         let local = user();
         let mut incoming = user();
         incoming.modified += 1;
-        let (local, incoming) = (write_record(&local), write_record(&incoming));
+        let (local, incoming) = (write_text(&local), write_text(&incoming));
         assert_eq!(
-            merge_cnc_record(ID, &incoming, Some(&local)),
+            merge_cnc_record(ID, &incoming, Some(&local), read_sets),
             RecordMerge::IncomingWins {
                 loser: Some(local.clone())
             }

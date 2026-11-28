@@ -1,4 +1,4 @@
-//! The embroidery extension (ADR 0097 §2, `specs/0160-embroidery`): its manifest, profiles, hoops,
+//! The embroidery extension (ADR 0097 §2, `specs/0160-embroidery`): its manifest, profiles,
 //! operations, the stitch plan with its summary, and the DST writer and reader. It receives
 //! document data as arguments and never writes.
 
@@ -12,7 +12,7 @@ mod builtins;
 mod dst_read;
 mod dst_write;
 mod emit;
-mod hoop;
+mod field;
 mod manifest;
 mod operation;
 mod plan;
@@ -26,7 +26,7 @@ pub use builtins::{BUILTINS, Builtin, DEFAULT_BUILTIN, W6_EU7, builtin};
 pub use dst_read::{DstRead, read_dst};
 pub use dst_write::{DstError, Extents, HEADER_BYTES, MAX_STEP, encode_step, extents, write_dst};
 pub use emit::TRIM_ABOVE;
-pub use hoop::{HoopSize, outside_field};
+pub use field::outside_field;
 pub use manifest::{ADD_PAGE_COMMIT_LABEL, PROCESS_ID, WORD, manifest};
 pub use operation::{EmbroiderySettings, Field, KEY_THREAD, OpKind, ThreadColour, edit_setting};
 pub use plan::{

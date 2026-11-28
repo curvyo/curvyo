@@ -2,7 +2,6 @@ import {
   Box,
   CircleHelp,
   DraftingCompass,
-  Drill,
   Factory,
   Grid3x3,
   Hand,
@@ -16,12 +15,15 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-/** The glyphs a manifest or the registry may name (Lucide names). An unknown name draws a box. */
+import { CncMachine } from "@/workbenches/CncMachineIcon";
+
+/** The glyphs a manifest or the registry may name (Lucide names, and `CncMachine`, the
+ * customer's CNC drawing). An unknown name draws a box. */
 export const ICONS: Record<string, LucideIcon> = {
   Box,
   CircleHelp,
+  CncMachine,
   DraftingCompass,
-  Drill,
   Factory,
   Grid3x3,
   Hand,

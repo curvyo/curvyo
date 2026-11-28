@@ -53,7 +53,6 @@ const API = {
   pick: () => true,
   saveAs: () => "",
   setSpeed: () => "",
-  setHoop: () => true,
   press: () => "",
   removeSelection: () => true,
   remove: () => true,
@@ -67,7 +66,7 @@ const API = {
 type Session = {
   add_page_of_kind: (kind: string, profile: string) => string;
   embroidery_profiles_json: () => string;
-  set_embroidery_hoop: (key: string) => boolean;
+  pick_work_area: (index: number) => boolean;
   toggle_toolpath_view: (page: string) => boolean;
   manufacturing_view_json: () => string;
 };
@@ -90,15 +89,19 @@ const props = (view: unknown) => ({
   onReturnFocus: noop,
 });
 
-test("criteria 1 to 3: a new embroidery page has the W6 EU7, its hoops and the 150 x 250 field", skipWasm, async () => {
+test("criteria 1 to 3: a new embroidery page has the W6 EU7, its work areas and the 150 x 250 field", skipWasm, async () => {
   const s = await open();
   assert.notEqual(s.add_page_of_kind("curvyo.embroidery", "w6-eu7"), "");
-  const view = JSON.parse(s.manufacturing_view_json()).embroidery;
-  assert.equal(view.profile.name, "W6 EU7");
-  assert.equal(view.hoop.key, "150x250");
-  assert.match(JSON.parse(s.manufacturing_view_json()).status, /150\.0 × 250\.0 mm/);
-  assert.ok(s.set_embroidery_hoop("100x100"));
-  assert.equal(JSON.parse(s.manufacturing_view_json()).embroidery.profile.hoop, "100 × 100 mm");
+  const view = JSON.parse(s.manufacturing_view_json());
+  assert.equal(view.embroidery.profile.name, "W6 EU7");
+  assert.equal(view.embroidery.hoop, undefined, "no hoop");
+  assert.deepEqual(
+    view.picker.workAreas.map((a: { name: string }) => a.name),
+    ["150 x 250 mm", "100 x 100 mm"],
+  );
+  assert.match(view.status, /150\.0 × 250\.0 mm/);
+  assert.ok(s.pick_work_area(1));
+  assert.equal(JSON.parse(s.manufacturing_view_json()).embroidery.profile.area, "100 x 100 mm");
   const profiles = JSON.parse(s.embroidery_profiles_json()) as { name: string }[];
   assert.deepEqual(
     profiles.map((p) => p.name),

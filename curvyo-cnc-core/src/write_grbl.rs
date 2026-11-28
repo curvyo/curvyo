@@ -7,7 +7,6 @@ use std::fmt::Write as _;
 use curvyo_document_core::Length;
 
 use crate::job::{CncJob, MoveKind};
-use crate::stock::Stock;
 use crate::tools::Tool;
 use crate::units::Rpm;
 
@@ -21,9 +20,7 @@ pub struct GrblHeader<'a> {
     pub page: &'a str,
     /// The job's tool.
     pub tool: &'a Tool,
-    /// The stock.
-    pub stock: &'a Stock,
-    /// The safe height above the stock top.
+    /// The safe height above the top of the material.
     pub safe: Length,
 }
 
@@ -54,18 +51,10 @@ fn comment(text: &str) -> String {
 }
 
 fn header_lines(h: &GrblHeader<'_>, out: &mut String) {
-    let s = h.stock;
     for line in [
         format!("Curvyo CNC job: {}", h.page),
         format!("Tool: {}, {} flutes", h.tool.name(), h.tool.flutes.get()),
-        format!(
-            "Stock: {} x {} x {} mm, {}",
-            number(s.width.as_mm()),
-            number(s.height.as_mm()),
-            number(s.thickness.as_mm()),
-            s.material
-        ),
-        "Work zero: front left corner of the stock, Z 0 on top".to_owned(),
+        "Work zero: front left corner of the page, Z 0 on top of the material".to_owned(),
     ] {
         out.push_str(&comment(&line));
         out.push('\n');

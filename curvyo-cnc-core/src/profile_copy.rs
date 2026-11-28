@@ -44,12 +44,15 @@ impl CncCopy {
     }
 }
 
-/// The point a CNC page keeps when its size changes (ADR 0098 decision 1): the top-left corner,
-/// where the stock and the G-code origin sit.
+/// The point a CNC page keeps when its size changes (ADR 0098 decision 1): the front-left
+/// corner, the work zero the G-code counts from (CN10).
 #[must_use]
 pub fn resize_anchor(copy: &CncCopy) -> PageAnchor {
     let _ = copy;
-    PageAnchor::Corner(PageCorner::default())
+    PageAnchor::Corner(PageCorner {
+        right: false,
+        bottom: true,
+    })
 }
 
 /// Whether the page's `copy` differs from the library `record` it names (ADR 0098 decision 5):
@@ -188,12 +191,15 @@ mod tests {
     use crate::builtins::GENERIC_GRBL_ROUTER;
 
     #[test]
-    fn a_cnc_page_keeps_its_top_left_and_differs_by_value() {
+    fn a_cnc_page_keeps_its_front_left_and_differs_by_value() {
         let router = GENERIC_GRBL_ROUTER.profile();
         let mut copy = CncCopy::of(&router);
         assert_eq!(
             resize_anchor(&copy),
-            PageAnchor::Corner(PageCorner::default())
+            PageAnchor::Corner(PageCorner {
+                right: false,
+                bottom: true
+            })
         );
         assert!(!differs(&copy, &router));
         copy.values.name = "Mine".to_owned();
