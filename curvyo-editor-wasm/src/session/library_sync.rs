@@ -14,6 +14,7 @@ use curvyo_laser_core::{
     write_record as write_machine,
 };
 use curvyo_ui_core::library_text as texts;
+use curvyo_ui_core::preset_record::{merge_preset_record, read_preset, write_preset};
 
 use crate::device_group_glue::{ArrivalChange, DeviceGroupGlue};
 
@@ -130,6 +131,7 @@ impl Session {
         let text = match kind {
             LibraryKind::Machine => self.machine_record_text(id),
             LibraryKind::Material => self.materials.library().text(id).map(str::to_owned),
+            LibraryKind::GeneratorPreset => self.preset_text(id),
         };
         match text {
             Some(text) => {
@@ -155,6 +157,7 @@ impl Session {
         let arrivals = group.take_library_arrivals();
         let mut machines = 0;
         let mut materials = 0;
+        let mut presets = 0;
         let mut only: Option<(LibraryKind, String)> = None;
         for arrival in arrivals {
             match arrival.change {
@@ -174,6 +177,7 @@ impl Session {
                         match arrival.kind {
                             LibraryKind::Machine => machines += 1,
                             LibraryKind::Material => materials += 1,
+                            LibraryKind::GeneratorPreset => presets += 1,
                         }
                     }
                 }
@@ -193,16 +197,17 @@ impl Session {
                 } => {}
             }
         }
-        let notice = if machines + materials == 1
+        let notice = if machines + materials + presets == 1
             && let Some((kind, id)) = only
             && let Some(name) = self.library_arrival_name(kind, &id)
         {
             match kind {
                 LibraryKind::Machine => texts::machine_arrived_notice(&name),
                 LibraryKind::Material => texts::material_arrived_notice(&name),
+                LibraryKind::GeneratorPreset => texts::preset_arrived_notice(&name),
             }
-        } else if machines + materials > 0 {
-            texts::arrived_notice(0, machines, materials)
+        } else if machines + materials + presets > 0 {
+            texts::library_arrived_notice(0, machines, materials, presets)
         } else {
             return;
         };
@@ -239,6 +244,7 @@ impl Session {
                 .find(id)
                 .map(|profile| profile.values.name.clone()),
             LibraryKind::Material => self.materials.library().name_of(id).map(str::to_owned),
+            LibraryKind::GeneratorPreset => self.preset_name(id),
         }
     }
 
@@ -259,10 +265,12 @@ impl Session {
         let local = match kind {
             LibraryKind::Machine => self.machine_record_text(id),
             LibraryKind::Material => self.materials.library().text(id).map(str::to_owned),
+            LibraryKind::GeneratorPreset => self.preset_text(id),
         };
         let merge = match kind {
             LibraryKind::Machine => merge_machine_record(id, text, local.as_deref()),
             LibraryKind::Material => merge_material_record(id, text, local.as_deref()),
+            LibraryKind::GeneratorPreset => merge_preset_record(id, text, local.as_deref()),
         };
         match merge {
             RecordMerge::Same => false,
@@ -323,6 +331,13 @@ impl Session {
                     text: text.to_owned(),
                 });
             }
+            LibraryKind::GeneratorPreset => {
+                self.generator_presets.library.put(id, text);
+                self.queue_preset_write(LibraryWrite::Write {
+                    id: id.to_owned(),
+                    text: text.to_owned(),
+                });
+            }
         }
     }
 
@@ -331,6 +346,17 @@ impl Session {
     /// its text parses; the notice names the copy.
     fn library_conflict(&mut self, kind: LibraryKind, id: &str, loser: &str) {
         self.library.applied = true;
+        if kind == LibraryKind::GeneratorPreset {
+            let fresh = self.new_record_id();
+            let (text, name) = preset_conflict_copy(&fresh, id, loser);
+            self.generator_presets.library.put(&fresh, &text);
+            self.queue_preset_write(LibraryWrite::Write { id: fresh, text });
+            self.library.notices.push_back(match name {
+                Some(name) => texts::preset_conflict_notice(&name),
+                None => texts::CONFLICT_UNNAMED_NOTICE.to_owned(),
+            });
+            return;
+        }
         let copy = conflict_id(id);
         let (text, name) = Self::conflict_copy(kind, id, loser);
         match kind {
@@ -343,6 +369,7 @@ impl Session {
                 self.materials
                     .queue(MaterialWrite::Write { id: copy, text });
             }
+            LibraryKind::GeneratorPreset => {}
         }
         let notice = match name {
             Some(name) => texts::conflict_notice(&name),
@@ -374,6 +401,7 @@ impl Session {
                 }
                 Err(_) => (loser.to_owned(), None),
             },
+            LibraryKind::GeneratorPreset => (loser.to_owned(), None),
         }
     }
 
@@ -402,6 +430,13 @@ impl Session {
                 }
                 true
             }
+            LibraryKind::GeneratorPreset => {
+                let Some(write) = self.generator_presets.library.delete(id) else {
+                    return;
+                };
+                self.queue_preset_write(write);
+                true
+            }
         };
         if gone {
             self.library.applied = true;
@@ -410,5 +445,21 @@ impl Session {
                 None => texts::DELETED_UNNAMED_NOTICE.to_owned(),
             });
         }
+    }
+}
+
+/// A preset conflict's loser as a visible local preset (`0151` criterion 27, ADR 0105 decision
+/// 6): the fresh id `fresh`, named "`<name>` (from your devices)", toggle off (no entry), with the
+/// loser's own name for the notice; a loser that does not read is kept as it travelled under the
+/// fresh id and lists disabled.
+fn preset_conflict_copy(fresh: &str, id: &str, loser: &str) -> (String, Option<String>) {
+    match read_preset(&record_file_name(id), loser) {
+        Ok(mut preset) => {
+            let original = std::mem::take(&mut preset.name);
+            preset.name = texts::conflict_copy_name(&original);
+            fresh.clone_into(&mut preset.id);
+            (write_preset(&preset), Some(original))
+        }
+        Err(_) => (loser.to_owned(), None),
     }
 }

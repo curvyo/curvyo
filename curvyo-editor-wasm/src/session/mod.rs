@@ -755,6 +755,8 @@ pub struct Session {
     test_grid: test_grid::TestGridTool,
     /// The Generators tool (`generators.rs`, `specs/0141`).
     generators: generators::GeneratorsState,
+    /// The maker's generator presets (`generators/presets.rs`, `specs/0151` slice 3).
+    generator_presets: generators::PresetState,
     /// The preview of a Parameters field being stepped (`sketch_instance.rs`, `specs/0099`).
     instances: sketch_instance::InstanceState,
     /// The knobs of a selected sketch clone (`sketch_instance_handles.rs`, `specs/0099`).
@@ -889,6 +891,7 @@ impl Session {
             library: library_sync::LibrarySyncState::default(),
             test_grid: test_grid::TestGridTool::default(),
             generators: generators::GeneratorsState::default(),
+            generator_presets: generators::PresetState::default(),
             instances: sketch_instance::InstanceState::default(),
             sketch_knobs: sketch_instance_handles::SketchKnobs::default(),
         }
@@ -1016,6 +1019,7 @@ impl Session {
             library: library_sync::LibrarySyncState::default(),
             test_grid: test_grid::TestGridTool::default(),
             generators: generators::GeneratorsState::default(),
+            generator_presets: generators::PresetState::default(),
             instances: sketch_instance::InstanceState::default(),
             sketch_knobs: sketch_instance_handles::SketchKnobs::default(),
         };
@@ -1312,8 +1316,9 @@ impl Session {
             Tool::Text => self.text_pointer_down(point, shift),
             Tool::Trace => self.trace_pointer_down(point, shift),
             Tool::TestGrid => self.test_grid_pointer_down(point),
+            Tool::Generators => self.generators_pointer_down(point, shift),
             // The Pencil draws from pen samples only (ADR 0095 decision 2).
-            Tool::Generators | Tool::Pencil => {}
+            Tool::Pencil => {}
         }
     }
 

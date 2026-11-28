@@ -47,12 +47,16 @@ struct Preview {
 
 mod code_fonts;
 mod handles;
+mod library_set;
 mod panel;
 mod parts;
 mod pending;
+mod presets;
 mod refusal;
 mod resize_rules;
 mod source;
+
+pub(super) use presets::PresetState;
 
 /// The Generators tool's state.
 #[derive(Debug, Default)]
@@ -93,6 +97,9 @@ pub(super) struct GeneratorsState {
     rest: Option<Point>,
     /// No ghost until the pointer moves again: it would lie on the object just placed.
     ghost_hidden: bool,
+    /// A press of the armed tool went down on the canvas: only its release places, so a release
+    /// without one (the right button, whose press the host drops) places nothing.
+    pressed: bool,
     /// The generated objects whose stored parameters cannot be drawn (their stored outline is the
     /// last valid one), worked out once per read of the document (`0144` criterion 13).
     unsolved: RefCell<Option<(Arc<DocumentRead>, Vec<NodeId>)>>,
@@ -218,13 +225,15 @@ impl Session {
 
     /// A release of the tool at `point`: places the chosen kind there.
     pub(in crate::session) fn generators_pointer_up(&mut self, point: Point) {
+        if !std::mem::take(&mut self.generators.pressed) {
+            return;
+        }
         let _ = self.place_generated_at(point);
     }
 
     /// Places the armed kind with its centre at `(x, y)` in document millimetres, selected, in
-    /// one step "Add gear" / "Add box". The kind stays armed, so several can be placed (customer
-    /// decision 2026-11-27 **(Proposal)**, over `0151` criterion 5). `false` when nothing was
-    /// placed, which includes no kind armed.
+    /// one step "Add gear" / "Add box", then the tool is Select and the segment released
+    /// (customer 2026-11-28). `false` when nothing was placed, which includes no kind armed.
     pub fn place_generated(&mut self, x: f64, y: f64) -> bool {
         self.place_generated_at(Point::new(x, y))
     }
@@ -317,7 +326,30 @@ impl Session {
         self.note_refusal_of(id);
         // The ghost would lie on the object just placed until the pointer moves again.
         self.generators.ghost_hidden = true;
+        // A placement ends in Select with the new object selected, the segment released
+        // (customer 2026-11-28, replacing "stays armed" of slices 1 and 2).
+        let _ = self.disarm_generator();
+        self.set_tool(Tool::Select);
+        self.selection.set(&[id]);
         true
+    }
+
+    /// A press in the Generators tool with nothing armed (customer 2026-11-28): on an object it
+    /// is the Select tool's press (the tool switches to Select and selects it); on empty canvas
+    /// it does nothing. An armed segment places on the release, as before.
+    pub(in crate::session) fn generators_pointer_down(&mut self, point: Point, shift: bool) {
+        if !self.generator_kind().is_empty() || self.generators.replace.is_some() {
+            self.generators.pressed = true;
+            return;
+        }
+        let pickable = self.pickable_objects();
+        let hit = curvyo_ui_core::hit_test_objects(&pickable, point, self.object_tolerance());
+        if hit.is_empty() {
+            self.button_down = false;
+            return;
+        }
+        self.set_tool(Tool::Select);
+        self.select_pointer_down(point, shift);
     }
 
     /// The corner crosses and the bent stretches of a path box: on the selected box's inner base,

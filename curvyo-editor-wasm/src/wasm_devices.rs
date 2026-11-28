@@ -466,6 +466,7 @@ fn library_kind(kind: &str) -> Option<curvyo_document_core::LibraryKind> {
     match kind {
         "machine" => Some(curvyo_document_core::LibraryKind::Machine),
         "material" => Some(curvyo_document_core::LibraryKind::Material),
+        "generator_preset" => Some(curvyo_document_core::LibraryKind::GeneratorPreset),
         _ => None,
     }
 }

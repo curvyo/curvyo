@@ -19,7 +19,11 @@ type LibraryState = BTreeMap<(LibraryKind, String), (bool, Option<String>)>;
 
 fn state_of(list: &LibraryList) -> LibraryState {
     let mut state = LibraryState::new();
-    for kind in [LibraryKind::Machine, LibraryKind::Material] {
+    for kind in [
+        LibraryKind::Machine,
+        LibraryKind::Material,
+        LibraryKind::GeneratorPreset,
+    ] {
         for entry in list.entries(kind) {
             state.insert((kind, entry.id), (entry.sync, entry.text));
         }
@@ -69,6 +73,7 @@ impl DeviceGroupGlue {
             "fonts": fonts,
             "machines": rows(LibraryKind::Machine).collect::<Vec<_>>(),
             "materials": rows(LibraryKind::Material).collect::<Vec<_>>(),
+            "generator_presets": rows(LibraryKind::GeneratorPreset).collect::<Vec<_>>(),
             "online": self.online,
             "acked": self.library_acked(),
             "state": state,
@@ -151,6 +156,9 @@ impl DeviceGroupGlue {
                 LibraryEdit::Write { kind, id, text } => match self.library.entry(kind, &id) {
                     Some(entry) if !entry.sync => false,
                     Some(entry) if entry.text.as_deref() == Some(text.as_str()) => false,
+                    // A preset never switched on has no entry, not even after a first sync
+                    // (`0151` criterion 25, ADR 0105 decision 5): only the toggle writes one.
+                    None if kind == LibraryKind::GeneratorPreset => false,
                     None if !self.library_new_items => false,
                     _ => self.library.set(kind, &id, &text).is_ok(),
                 },

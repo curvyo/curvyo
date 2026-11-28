@@ -32,7 +32,7 @@ pub enum LibraryWrite {
 
 /// Why the envelope of a record text did not open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum EnvelopeError {
+pub enum EnvelopeError {
     /// The text is longer than the record's limit.
     TooLarge,
     /// The text is not a JSON value.
@@ -98,7 +98,10 @@ pub fn record_file_name(id: &str) -> String {
 
 /// The JSON value of a record text and its `format_version`, once the text is at most
 /// `max_bytes` long and its version lies within `oldest..=newest`. Nothing else is checked.
-pub(crate) fn open(
+///
+/// # Errors
+/// The [`EnvelopeError`] of the first gate the text fails.
+pub fn open(
     text: &str,
     max_bytes: usize,
     oldest: u64,
@@ -117,7 +120,11 @@ pub(crate) fn open(
 
 /// The canonical text of a record or preference file: the value's field order, two-space indent,
 /// trailing newline, so read, write, read is the identity.
-pub(crate) fn pretty(value: &impl Serialize) -> String {
+///
+/// # Panics
+/// Does not panic for the plain records it is used for (see the invariant).
+#[must_use]
+pub fn pretty(value: &impl Serialize) -> String {
     // invariant: plain structs of strings, numbers, booleans and maps always serialise.
     #[allow(clippy::unwrap_used)]
     let mut text = serde_json::to_string_pretty(value).unwrap();
