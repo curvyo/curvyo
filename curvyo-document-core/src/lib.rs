@@ -466,7 +466,7 @@ pub use library_fonts::{
 };
 pub use library_list::{
     LIBRARY_LIST_FORMAT_VERSION, LibraryEntry, LibraryKind, LibraryList, LibraryListError,
-    MAX_MACHINE_TEXT_BYTES, MAX_MATERIAL_TEXT_BYTES, SnapshotImport,
+    MAX_MACHINE_TEXT_BYTES, MAX_MATERIAL_TEXT_BYTES, MAX_PRESET_TEXT_BYTES, SnapshotImport,
 };
 pub use node_edit::{
     RENAME_NODE_COMMIT_LABEL, SET_NODE_LOCKED_COMMIT_LABEL, SET_NODE_OPACITY_COMMIT_LABEL,

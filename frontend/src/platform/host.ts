@@ -135,6 +135,9 @@ const MACHINE_CHOICE_KEY = "curvyo.machine-choice";
  * the remembered test grid values of this browser (ADR 0055 §1, §5, §6). */
 const MATERIALS_PREFIX = "curvyo.materials/";
 const MATERIAL_ORDER_KEY = "curvyo.material-order";
+/** The generator preset records, one entry per preset (`curvyo.generator-presets/<id>`, ADR 0105
+ * decision 1); never part of a document. */
+export const GENERATOR_PRESETS_PREFIX = "curvyo.generator-presets/";
 const TEST_GRID_CHOICE_KEY = "curvyo.test-grid-choice";
 /** The test ids never given again (ADR 0058 §1, §4); the photos are in IndexedDB
  * (`materialPhotoStore`), `localStorage` cannot hold them. */
@@ -322,6 +325,12 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
   remove_machine_profile: (args) => window.localStorage.removeItem(`${MACHINES_PREFIX}${String(args?.id)}`),
   read_machine_choice: () => readStored(MACHINE_CHOICE_KEY),
   write_machine_choice: (args) => window.localStorage.setItem(MACHINE_CHOICE_KEY, String(args?.text)),
+  list_generator_presets: () => listBrowserRecords(GENERATOR_PRESETS_PREFIX),
+  // A quota failure throws, so the session's save is refused with the reason (ADR 0105 decision 9).
+  write_generator_preset: (args) =>
+    window.localStorage.setItem(`${GENERATOR_PRESETS_PREFIX}${String(args?.id)}`, String(args?.text)),
+  remove_generator_preset: (args) =>
+    window.localStorage.removeItem(`${GENERATOR_PRESETS_PREFIX}${String(args?.id)}`),
   list_materials: () => listBrowserRecords(MATERIALS_PREFIX),
   write_material: (args) => {
     const text = String(args?.text);

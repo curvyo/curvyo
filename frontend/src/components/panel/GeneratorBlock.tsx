@@ -7,7 +7,10 @@ import { EntryField } from "@/components/panel/EntryField";
 import { Swatch } from "@/components/panel/Swatch";
 import { ValueField } from "@/components/panel/ValueField";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
+import { GeneratorPresetRow } from "@/components/panel/GeneratorPresetRow";
 import type { GeneratorBlockApi } from "@/hooks/useGenerators";
+import type { GeneratorPresetsApi } from "@/hooks/useGeneratorPresets";
+import type { LibrarySyncApi } from "@/lib/devicesApi";
 import {
   type GeneratedRow,
   automaticWords,
@@ -567,10 +570,15 @@ function PartsGroup({ api, onReturnFocus }: { api: GeneratorBlockApi; onReturnFo
  */
 export function GeneratorBlock({
   api,
+  presets,
+  library,
   onReturnFocus,
   onOpenFonts,
 }: {
   api: GeneratorBlockApi;
+  /** The preset row, the block's first row (`specs/0151` slice 3); absent where presets are not offered. */
+  presets?: GeneratorPresetsApi;
+  library?: LibrarySyncApi;
   onReturnFocus: () => void;
   onOpenFonts: () => void;
 }) {
@@ -604,6 +612,7 @@ export function GeneratorBlock({
       ) : null}
       {/* While the face of the text loads the rows wait: nothing is written (ADR 0092 §3.4). */}
       <div className="flex flex-col gap-4" inert={view.loading}>
+      {presets && view.known ? <GeneratorPresetRow key={presets.row?.kind ?? ""} api={presets} library={library} onReturnFocus={onReturnFocus} /> : null}
       <SymbologyGroup api={api} onReturnFocus={onReturnFocus} />
       {groups.map((group) => (
         <section key={group.label} className="flex flex-col gap-2">

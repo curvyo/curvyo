@@ -1,3 +1,4 @@
+import { secondaryPressIgnored } from "@/lib/secondaryPress";
 import type { BridgeResult, BridgeSettings } from "@/lib/bridgeText";
 import { memoForImport } from "@/lib/imageClipboard";
 import { createSketchPresentation, type SketchPresentation } from "@/lib/sketchPresentation";
@@ -2583,14 +2584,8 @@ export function useEditorSession(
       // A secondary press in a creation tool creates nothing and starts no placement; during a
       // placement the window listener of `usePlacement` has cancelled it (`0052` criterion 7).
       // In the Measure tool it measures, picks and places nothing (customer feedback on PR #243).
-      const pressedTool = session.tool();
-      if (
-        event.button === 2 &&
-        (pressedTool === "rectangle" ||
-          pressedTool === "ellipse" ||
-          pressedTool === "polygon-star" ||
-          pressedTool === "measure")
-      ) {
+      // The Generators tool places nothing on a right press (customer 2026-11-28, `0151`).
+      if (secondaryPressIgnored(session.tool(), event.button)) {
         return;
       }
 
@@ -2781,6 +2776,8 @@ export function useEditorSession(
       // The Measure tool ignores the secondary button (customer feedback on PR #243); the Pen
       // took its secondary press whole at the press.
       if (event.button === 2 && (session.tool() === "measure" || session.tool() === "pen")) return;
+      // Nor does the Generators tool place on a right release (customer 2026-11-28, `0151`).
+      if (secondaryPressIgnored(session.tool(), event.button)) return;
       const { x, y } = canvasPoint(event);
 
       if (panningRef.current) {

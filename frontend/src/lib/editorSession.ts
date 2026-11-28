@@ -9,6 +9,7 @@
 // (wired as npm's predev/prebuild) and not committed — see
 // frontend/.gitignore. This import only resolves once that has run.
 import { applyExtensions, extensionsFileReady } from "@/lib/extensionsFile";
+import { applyGeneratorPresets, generatorPresetsReady } from "@/lib/generatorPresetsFile";
 import { applyMachineProfiles, machineProfilesReady } from "@/lib/machineProfilesFile";
 import { applyMaterials, materialFilesReady } from "@/lib/materialsFile";
 import { applyFormats, formatsFileReady } from "@/lib/formatsFile";
@@ -64,11 +65,13 @@ export async function createSession(): Promise<WasmSession> {
   await formatsFileReady();
   await extensionsFileReady();
   await machineProfilesReady();
+  await generatorPresetsReady();
   await materialFilesReady();
   const session = new WasmSession(mintPeerId());
   applyFormats(session);
   applyExtensions(session);
   applyMachineProfiles(session);
+  applyGeneratorPresets(session);
   applyMaterials(session);
   return session;
 }
@@ -90,11 +93,13 @@ export async function openSession(bytes: Uint8Array): Promise<WasmSession> {
   await formatsFileReady();
   await extensionsFileReady();
   await machineProfilesReady();
+  await generatorPresetsReady();
   await materialFilesReady();
   const session = WasmSession.open(mintPeerId(), bytes);
   applyFormats(session);
   applyExtensions(session);
   applyMachineProfiles(session);
+  applyGeneratorPresets(session);
   applyMaterials(session);
   return session;
 }
@@ -107,11 +112,13 @@ export async function openRecoveredSession(bytes: Uint8Array): Promise<WasmSessi
   await formatsFileReady();
   await extensionsFileReady();
   await machineProfilesReady();
+  await generatorPresetsReady();
   await materialFilesReady();
   const session = WasmSession.open_recovered(mintPeerId(), bytes);
   applyFormats(session);
   applyExtensions(session);
   applyMachineProfiles(session);
+  applyGeneratorPresets(session);
   applyMaterials(session);
   return session;
 }
@@ -125,11 +132,13 @@ export async function openFileSession(bytes: Uint8Array, fileName: string): Prom
   await formatsFileReady();
   await extensionsFileReady();
   await machineProfilesReady();
+  await generatorPresetsReady();
   await materialFilesReady();
   const session = WasmSession.open_file(mintPeerId(), bytes, fileName);
   applyFormats(session);
   applyExtensions(session);
   applyMachineProfiles(session);
+  applyGeneratorPresets(session);
   applyMaterials(session);
   return session;
 }

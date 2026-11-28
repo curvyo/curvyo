@@ -1,8 +1,8 @@
 //! The maker's synced library list of the device group (ADR 0062 decisions 1, 2 and 4,
 //! `specs/0116-library-sync`): a Loro document of registers, with no Loro type in its API.
 //!
-//! The root map `library` holds `format_version`; the maps `machines` and `materials` map a
-//! record id (a lowercase UUID v4) to `{sync, text}`. Each value is one register: the last
+//! The root map `library` holds `format_version`; the maps `machines`, `materials` and
+//! `generator_presets` (ADR 0105) map a record id (a lowercase UUID v4) to `{sync, text}`. Each value is one register: the last
 //! writer wins. `text` is the exact record text the writers of ADR 0038/0055/0058 produce;
 //! `sync` is the per-item toggle that travels. An item switched off keeps its entry as a marker
 //! without `text`, and every device keeps its local copy; deleting an item removes the entry.
@@ -31,10 +31,14 @@ pub const MAX_MACHINE_TEXT_BYTES: usize = 128 * 1024;
 /// The largest material record text an entry holds: the material record reader's limit
 /// (`curvyo-laser-core`'s `MAX_RECORD_TEXT`, plan P2).
 pub const MAX_MATERIAL_TEXT_BYTES: usize = 640 * 1024;
+/// The largest generator preset record text an entry holds: the preset record reader's limit
+/// (`curvyo-ui-core`'s `MAX_PRESET_TEXT_BYTES`, ADR 0105 decision 4).
+pub const MAX_PRESET_TEXT_BYTES: usize = 64 * 1024;
 
 pub(crate) const ROOT: &str = "library";
 const MACHINES: &str = "machines";
 const MATERIALS: &str = "materials";
+const GENERATOR_PRESETS: &str = "generator_presets";
 pub(crate) const KEY_FORMAT_VERSION: &str = "format_version";
 const KEY_SYNC: &str = "sync";
 const KEY_TEXT: &str = "text";
@@ -66,6 +70,9 @@ pub enum LibraryKind {
     Machine,
     /// Material records: `materials.<uuid>`, the record texts of ADR 0055/0058.
     Material,
+    /// Generator presets: `generator_presets.<uuid>`, the record texts of ADR 0105. A build
+    /// without presets never reads the map; the list format stays the same.
+    GeneratorPreset,
 }
 
 impl LibraryKind {
@@ -75,6 +82,7 @@ impl LibraryKind {
         match self {
             Self::Machine => MACHINES,
             Self::Material => MATERIALS,
+            Self::GeneratorPreset => GENERATOR_PRESETS,
         }
     }
 
@@ -84,6 +92,7 @@ impl LibraryKind {
         match self {
             Self::Machine => MAX_MACHINE_TEXT_BYTES,
             Self::Material => MAX_MATERIAL_TEXT_BYTES,
+            Self::GeneratorPreset => MAX_PRESET_TEXT_BYTES,
         }
     }
 }
@@ -467,4 +476,43 @@ fn writes_newer_format(doc: &LoroDoc, before: &VersionVector) -> bool {
                     }) if key == KEY_FORMAT_VERSION && *version > LIBRARY_LIST_FORMAT_VERSION
                 )
         })
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    const MACHINE: &str = "6f1c2a4e-9b3d-4c1a-8e2f-0a1b2c3d4e5f";
+    const OTHER: &str = "0b6c3f1e-2a4d-4b8e-9c7f-1d2e3f4a5b6c";
+
+    /// ADR 0105 decision 4 ("list format unchanged"): a root map this build does not know, as a
+    /// newer build writes it, survives a replica that never touches it, through its machine
+    /// edits, `snapshot_state`, `from_snapshot` and a second round of updates.
+    #[test]
+    fn an_unknown_root_map_survives_a_replica_that_never_touches_it() {
+        let newer = LibraryList::new(1);
+        let entry = vec![
+            (KEY_SYNC.to_owned(), LoroValue::from(true)),
+            (KEY_TEXT.to_owned(), LoroValue::from("ZQX-PRESET-7731")),
+        ];
+        newer.write("zz_unknown_kind", OTHER, entry).unwrap();
+        let older = LibraryList::from_snapshot(2, &newer.snapshot().unwrap()).unwrap();
+        older.set(LibraryKind::Machine, MACHINE, "{}").unwrap();
+        let state = older.snapshot_state().unwrap();
+        let restarted = LibraryList::from_snapshot(3, &state).unwrap();
+        restarted.set(LibraryKind::Machine, MACHINE, "{ }").unwrap();
+        let again = LibraryList::from_snapshot(4, &restarted.snapshot_state().unwrap()).unwrap();
+        let kept = entries(&again.doc.get_map("zz_unknown_kind"));
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].0, OTHER);
+        assert_eq!(
+            kept[0].1.get(KEY_TEXT),
+            Some(&LoroValue::from("ZQX-PRESET-7731"))
+        );
+        // A full snapshot of that replica (its `library.loro`) keeps it as well.
+        let snap = LibraryList::from_snapshot(6, &again.snapshot().unwrap()).unwrap();
+        assert_eq!(entries(&snap.doc.get_map("zz_unknown_kind")).len(), 1);
+    }
 }

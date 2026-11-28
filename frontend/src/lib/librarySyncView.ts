@@ -18,6 +18,9 @@ export interface LibrarySyncView {
   fonts: LibraryToggleRow[];
   machines: LibraryToggleRow[];
   materials: LibraryToggleRow[];
+  /** The generator presets that have an entry (`specs/0151` slice 3): only ones switched on once;
+   * absent from a glue that lists none. */
+  generator_presets?: LibraryToggleRow[];
   /** Whether the group session is connected. */
   online: boolean;
   /** Whether every library change went out and the relay acknowledged it. */
@@ -58,7 +61,9 @@ export function decodeLibrarySync(text: string): LibrarySyncView | null {
   const fonts = parsed.fonts === undefined ? [] : rows(parsed.fonts);
   const machines = rows(parsed.machines);
   const materials = rows(parsed.materials);
+  const presets = parsed.generator_presets === undefined ? [] : rows(parsed.generator_presets);
   if (
+    presets === null ||
     fonts === null ||
     machines === null ||
     materials === null ||
@@ -68,18 +73,34 @@ export function decodeLibrarySync(text: string): LibrarySyncView | null {
   ) {
     return null;
   }
-  return { fonts, machines, materials, online: parsed.online, acked: parsed.acked, state: parsed.state };
+  const view: LibrarySyncView = {
+    fonts,
+    machines,
+    materials,
+    online: parsed.online,
+    acked: parsed.acked,
+    state: parsed.state,
+  };
+  if (presets.length > 0) {
+    view.generator_presets = presets;
+  }
+  return view;
 }
 
 /** Whether the item `id` of `kind` syncs. An item without an entry in the group's list never
  * synced (declined first sync, made before pairing): it has its own state, the plain cloud, and
  * pressing its toggle turns it on, the first sync of that one item. Without a group (`null`)
  * the toggles are greyed and show the stored state, on by default (Frage 214 A). */
-export function librarySyncOn(view: LibrarySyncView | null, kind: "machines" | "materials", id: string): boolean {
+export function librarySyncOn(
+  view: LibrarySyncView | null,
+  kind: "machines" | "materials" | "generator_presets",
+  id: string,
+): boolean {
   if (view === null) {
-    return true;
+    // A preset is off until switched on (`specs/0151` criterion 25), also while greyed.
+    return kind !== "generator_presets";
   }
-  return view[kind].find((row) => row.id === id)?.sync ?? false;
+  return (view[kind] ?? []).find((row) => row.id === id)?.sync ?? false;
 }
 
 /** The glyph the toggle shows (UX notes §1): `RefreshCw` while this item transfers, `CloudOff`

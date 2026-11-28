@@ -32,6 +32,7 @@ mod font_documents;
 mod font_library;
 mod fonts;
 mod formats;
+mod generator_presets;
 #[cfg(target_os = "linux")]
 mod import_dialog;
 #[cfg(target_os = "linux")]
@@ -150,6 +151,9 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         machine_profiles::remove_machine_profile,
         machine_profiles::read_machine_choice,
         machine_profiles::write_machine_choice,
+        generator_presets::list_generator_presets,
+        generator_presets::write_generator_preset,
+        generator_presets::remove_generator_preset,
         materials::list_materials,
         materials::write_material,
         materials::remove_material,
