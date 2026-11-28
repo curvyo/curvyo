@@ -1,6 +1,6 @@
 # Generator UI polish: nothing armed by itself, arm and disarm by hand, then a better look
 
-Status: **Slice 1 Done (PR #527, 2026-11-27)**; later slices Draft (customer reviews the UX preview first)
+Status: **Slice 1 Done (PR #527, 2026-11-27); slice 2 (set up, then place) Ready for the architect's one-point review and UX notes, 2026-11-28**; slice 3 (generators in the Library) Draft (Idea)
 Priority: Should
 Origin: Customer (2026-11-25, after PR #481: "functional now, the UI needs another pass"; 2026-11-27, translated: "nothing in the Generators tool is armed automatically"). Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 
@@ -38,23 +38,51 @@ before; only the pointer-placed generators stay armed.
 - **`0141` criterion 1** ("pressing one places a generated object at the pointer") becomes: pressing a segment **arms** it; the **next click or Enter on the canvas** places the object (criteria 2 and 5 above). Entering the tool arms nothing.
 - `0141` UX notes section 2 (Keyboard, Escape): the Escape cascade gets the step "disarm" first; the architect or UX engineer updates the notes text, not this spec.
 
-## Later slices (Draft, not decided)
+## Customer decisions of 2026-11-28 (on `ux-preview.md` section 5)
 
-The UX engineer's preview `specs/0151-generator-ui-polish/ux-preview.md` (in progress, not yet reviewed by the customer) shows the concepts for the rest of the pass: the look of the Generators bar and the Generator block, Box from path pick mode, and the canvas marks of the rounded box and the path box. **No criterion for them is written until the customer has reviewed the preview and chosen**; the product owner then writes slices 2 and following from the decisions.
+- **GEN-FLOW (Frage 462; asked in chat as "Frage 408"): answered A**, set up, then place (concept A, slice 2). The customer adds that **C (generators in the Library with presets) "would also be great later"**: it becomes slice 3, Draft (Idea), not scheduled. Concept B (draw to size) is not chosen.
+- **GEN-VALUES (Frage 463; asked in chat as "Frage 409"): answered "last used"** (the preview's option B): a new object starts with the values last used for that kind in this session.
+- GEN-ESC was not asked; its default A (first Escape releases, second leaves the tool) is what slice 1 built.
+- Numbering: `0158` already held Frage 408 and 409 (pen display), so the register records these two as Frage 462 (GEN-FLOW) and 463 (GEN-VALUES).
+
+## Acceptance criteria (slice 2: set up, then place) (Ready for UX notes and the architect point below)
+
+Words as in slice 1 ("armed", "segment"). A **pending object** is the not-yet-placed object of the armed kind with its parameter values; it exists only while a segment is armed.
+
+9. Given the maker arms a segment (slice 1 criterion 2), then the Style tab opens and shows the **Generator block of that kind** under the subject line **"New <kind>"** ("New gear", "New box", "New rounded box", "New box from path", "New code"), with the same groups, fields, switches, strips, reset slots and clamps as for a placed object. Stroke and Fill sections are **not** shown (no object yet), and the on-canvas knobs are not shown. Given the maker releases the segment (press again or Escape) or leaves the tool, then the block goes and the tab shows what the selection shows, as before arming.
+10. Given a segment is armed, when the maker changes any value in the block (type, drag, step, switch, strip), then the **ghost** at the pointer is redrawn from those values, live during a drag (reduced ghost drawing as in `0141`/`0147`). The ghost is true size. Given the pointer has not been over the canvas, or left it, then the ghost rests where it was last, else at the centre of the visible canvas.
+11. Given a pending object with edited values, when the maker clicks the canvas (or presses Enter with the focus on the canvas, slice 1 criterion 2), then **one** object with exactly those values is placed at the click, selected, as one undo step "Add <kind>"; the segment **stays armed** (slice 1 criterion 5). The panel then shows the **placed object** (subject line "<Kind>", Stroke and Fill, knobs) so the maker edits it at once (each edit an undo step as today); the next ghost follows that object's values (criterion 12). A click in the panel never places and never disarms.
+12. Given a kind has not been used in this session, then the pending object starts from the **factory values** (as today). Given an object of that kind was placed or one was edited in this session, then the pending object starts from the values of the **last placed or edited object of that kind** (placing in 3 mm plywood: the next box is 3 mm too). The reset slots show which fields differ from the factory value and lead back to it. These values are **session memory only: never saved in the document or in app settings**, gone on closing the app; opening another document keeps them **(Proposal)**. Edits made to a pending object before placing count as "last edited" for this memory.
+13. Given a **Code** segment is armed, then the block shows **Symbology** and **Content** before placing: picking EAN-13 and typing its digits places that code at once; the bar glyph follows the symbology as today (`0144`). Content is part of the remembered values **(Proposal; the reset slot clears it)**. Given the content is invalid for the symbology, then the block's existing status line shows it and the ghost shows the last valid code or a placeholder box as `0144` does today; placing is not blocked.
+14. Given **Box from path** is armed (needs one closed selected object, slice 1 criterion 5), then its block shows with the selected outline as source; the result is only built on placing (click or Enter). Given the selection stops being one closed object, then the segment is disarmed as slice 1 already does for a disabled segment. The corner marks on the outline before placing (UX preview section 2) are **not** part of this slice (UX notes decide, otherwise slice 2b).
+15. Given values were edited before placing, then those edits are **not undo steps** (nothing exists to undo; **Proposal**); placing is exactly one step; Undo after placing removes the object and the segment stays armed with the same pending values. Releasing or leaving the tool discards nothing that matters: the values stay in the session memory of criterion 12 only when an object was placed or edited, a mere arming and releasing leaves the memory unchanged **(Proposal)**.
+16. Given the keyboard, then: Tab moves from the bar into the block's fields; a field behaves as in the Properties panel (Enter commits it and does **not** place; Escape restores a field being typed first); Enter with the focus on the canvas places; with a segment armed and no field being typed, Escape releases it, a second Escape leaves the tool (slice 1 criterion 4, cascade now has "restore the field" in front). The block is operable without a pointer except placing, which is Enter on the canvas.
+17. Given a selection exists when the maker arms a segment, then it **stays selected and unchanged** (only the panel shows "New <kind>" instead of its properties; the canvas keeps its selection marks). A click that places replaces the selection with the new object. Given the maker selects another object by other means while armed (layers list), then the panel shows that object, the segment stays armed, the ghost keeps the remembered values.
+18. Given the gate, then acceptance tests cover criteria 9 to 17: arming shows "New gear" without Stroke/Fill; changing Teeth redraws the ghost (CPU-time test per kind for the biggest default ghost, not wall time); placing uses the edited values; first-use factory values, second-use remembered values, factory values again after restart; code Symbology and Content before placing; one undo step; Escape order (field, release, leave); Enter in a field does not place; nothing of this is in the saved file (format version unchanged).
+
+**Needs an architect?** Probably **no ADR**: the pending object is **tool state in the editor session** (`curvyo-editor-wasm/src/session/generators.rs`, next to `GeneratorsState`), not document state, no format change, no new crate, no dependency. One short **architect review, not an ADR**, before the plan: (a) the value and preview calls of ADR 0080 section 2 and the Draft of ADR 0083 section 13.13 today address a placed object by id; the pending object needs the same calls without an id, so the review decides whether that is one extra "pending" target on the existing wasm-bindgen API (preferred, no new public surface in a `*-core` crate) or a change to the core parameter types, and (b) that the session memory of criterion 12 lives in the session, not the core. If (a) needs a change to a public core type or to the `format_version`, that becomes an ADR amendment and the story goes back to Draft.
+
+## Slice 3: generators in the Library with presets (Draft, Idea; not decided, not scheduled)
+
+Customer 2026-11-28 on GEN-FLOW: "C would also be great later". Concept C of `ux-preview.md` section 2: generators become a Library set (`0137`, `0152`) with a tile per generator and the maker's **presets** ("Box 3 mm plywood", "Gear m2 z24") under it; a preset is a stored set of values for the block of slice 2; press, double-click, Enter or drag out places. **No criteria yet.** It needs a **customer decision before it can be written**: where presets are stored (a) in the document, (b) in app settings on this machine, (c) in the Library, shareable and synced (persistence/sync, so an ADR and a Frage under section 3 of CLAUDE.md). Recommendation for that future question: (c) if the Library gains per-user storage anyway, else (b). It also decides whether the Generators tool and bar stay next to the Library. Slice 2 is the base and does not block it; session memory (criterion 12) is the seed of presets.
+
+## Later slices not covered (Draft, not decided)
+
+The look of the Generators bar and block, the canvas marks of the rounded box and path box, and Box from path pick mode stay open in `ux-preview.md`; the customer's 2026-11-28 answers cover only the flow.
 
 ## Out of scope
 
 - Any change to what a generator makes, its parameters, the file format (arming is tool state only).
 - New generators; arming for other tools (Offset, Measure, Grid keep their behaviour).
-- The later look-and-feel slices (above).
+- The later look-and-feel slices (above); concept B (draw to size); presets and the Library placement (slice 3, Draft); saving the remembered values anywhere.
 
 ## Questions for the customer
 
-None for slice 1. "Stays armed after a placement" (criterion 5) and the placing by click, not at press, are Proposals; veto at the demo.
+None open for slice 2: GEN-FLOW and GEN-VALUES are answered (above). For slice 1: "Stays armed after a placement" (criterion 5) and the placing by click, not at press, are Proposals; veto at the demo.
 
 ## UX notes
 
-Slice 1 needs none beyond the hints and tooltips of criteria 2 and 6; the UX engineer's preview (`ux-preview.md`) covers the later slices.
+Slice 2: UX notes needed before Ready (the "New <kind>" subject line, tab opening on arming, ghost resting point, the panel switching to the placed object); preview concept A section 2 and mockup frames 1 to 3 are the base. Slice 1 needs none beyond the hints and tooltips of criteria 2 and 6; the UX engineer's preview (`ux-preview.md`) covers the later slices.
 
 ## Links
 
