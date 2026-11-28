@@ -133,6 +133,17 @@ pub fn oriented_bounds(object: &ObjectSnapshot) -> OrientedBox {
             }
         }
         ObjectSnapshot::Path(path) => path_oriented_bounds(path),
+        // A clone of a group, text or image has no outline of its own (`resolved` is empty): the
+        // screen-aligned box of its drawn leaves, as `object_bounds` gives it (`specs/0165`).
+        ObjectSnapshot::Clone(clone) if clone.chain.picture.is_some() => {
+            let (min, max) = crate::object_bounds::object_bounds(object);
+            OrientedBox {
+                min,
+                max,
+                angle: Angle::from_radians(0.0),
+                pivot: Point::new(f64::midpoint(min.x, max.x), f64::midpoint(min.y, max.y)),
+            }
+        }
         ObjectSnapshot::Clone(clone) => path_oriented_bounds(&clone.resolved),
         // The oriented line box, so the box does not jump as letters with and without
         // descenders are typed (`specs/0074-text-objects`, UX notes §5).

@@ -321,3 +321,31 @@ fn raster_criterion_44_the_image_grids_dither_is_one_step_and_the_engrave_grid_h
             .is_some_and(|o| o.get("dither") == Some(&serde_json::json!("ordered")))
     }));
 }
+
+/// `specs/0165-laser-page-polish` criterion 4: placing a grid (a press or Enter's free spot)
+/// switches to Select with the new grid selected; a press on a placed grid only selects it.
+#[test]
+fn a_placing_press_switches_to_select_with_the_grid_selected() {
+    let mut s = laser_with_fonts();
+    let origin = s.active_page().origin;
+    s.set_tool(super::super::Tool::TestGrid);
+    let at = Point::new(origin.x + 40.0, origin.y + 30.0);
+    let group = s.test_grid_press(Some(at)).unwrap();
+    assert_eq!(s.tool(), super::super::Tool::Select);
+    assert_eq!(s.selected_test_grid(), Some(group));
+
+    s.set_tool(super::super::Tool::TestGrid);
+    let free = s.test_grid_press(None).unwrap();
+    assert_ne!(free, group);
+    assert_eq!(s.tool(), super::super::Tool::Select);
+    assert_eq!(s.selected_test_grid(), Some(free));
+
+    s.set_tool(super::super::Tool::TestGrid);
+    let steps = s.undo_len();
+    let (lo, hi) = s.grid_box(group).unwrap();
+    let inside = Point::new(f64::midpoint(lo.x, hi.x), f64::midpoint(lo.y, hi.y));
+    assert_eq!(s.test_grid_press(Some(inside)).unwrap(), group);
+    assert_eq!(s.undo_len(), steps, "a press on a grid places nothing");
+    assert_eq!(s.tool(), super::super::Tool::TestGrid);
+    assert_eq!(s.selected_test_grid(), Some(group));
+}

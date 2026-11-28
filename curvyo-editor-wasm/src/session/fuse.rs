@@ -3,7 +3,7 @@
 //! one group "Bridged lettering" or "Bridged stencil" in one commit labelled `fuse`, written by
 //! `Document::replace_with_group`; the result is selected alone.
 
-use curvyo_document_core::{NewGroup, NodeId};
+use curvyo_document_core::{NewGroup, NodeId, ObjectSnapshot};
 use curvyo_laser_core::operations::{ChainScope, OperationList};
 use curvyo_ui_core::{
     FUSE_COMMIT_LABEL, FuseRefusal, FuseSettings, Reach, RowKind, object_bounds, plan_fuse,
@@ -26,6 +26,13 @@ pub enum FuseAvailability {
 /// Why the session refused Bridge before planning it. Nothing was changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FuseSessionRefusal {
+    /// The selection holds a placed page: it has no outlines of its own (`specs/0165`).
+    PlacedPage,
+    /// The selection holds linked clones of a group, text or image: the kernel reads no outline
+    /// from them, as for Weld; Unlink clone gives their objects (`specs/0165`). The offenders.
+    LinkedClones(Vec<NodeId>),
+    /// The selection holds images.
+    Images,
     /// The selection holds leaves off the active laser page, or a placement (criterion 4).
     OnePage,
     /// The plan refused.
@@ -128,10 +135,41 @@ impl Session {
             .into_iter()
             .flat_map(|unit| unit.leaves)
             .collect();
+        if let Some(refusal) = self.fuse_kind_refusal(&leaves) {
+            return FuseOutcome::Refused(refusal);
+        }
         if !self.fuse_on_one_page(&leaves) {
             return FuseOutcome::Refused(FuseSessionRefusal::OnePage);
         }
         self.recording(|this| this.fuse_selection(settings))
+    }
+
+    /// The refusal of a selection Bridge cannot read, named by its cause, the offenders outlined:
+    /// a placed page first, then linked clones of a group, text or image, then images
+    /// (`specs/0165`, found on the way).
+    fn fuse_kind_refusal(&mut self, leaves: &[NodeId]) -> Option<FuseSessionRefusal> {
+        if self
+            .selection
+            .ids()
+            .iter()
+            .any(|&id| self.document.is_placement(id))
+        {
+            return Some(FuseSessionRefusal::PlacedPage);
+        }
+        let clones: Vec<NodeId> = self
+            .objects()
+            .iter()
+            .filter(|o| {
+                leaves.contains(&o.id()) && matches!(o, ObjectSnapshot::Clone(c) if c.is_picture())
+            })
+            .map(ObjectSnapshot::id)
+            .collect();
+        if !clones.is_empty() {
+            let selection = self.boolean_selection();
+            self.command_refusal = Some(RefusalMarks::new(clones.clone(), &selection));
+            return Some(FuseSessionRefusal::LinkedClones(clones));
+        }
+        self.refuse_images().then_some(FuseSessionRefusal::Images)
     }
 
     /// The planned write of [`Session::apply_fuse`], inside the recorded step.
@@ -171,7 +209,9 @@ impl Session {
         };
         self.command_refusal = None;
         self.node.clear_selection();
-        self.selection.select_single(ids.group);
+        // A group is selected by its leaves, so its frame draws at once (`specs/0165`).
+        let leaves = self.document.leaves_of(ids.group);
+        self.selection.set(&leaves);
         self.hovered_object = None;
         // The result is expanded one level, its Bridges collapsed (criterion 11).
         self.panel.expansion.set(ids.group, RowKind::Group, true);

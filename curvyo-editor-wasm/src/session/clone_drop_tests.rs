@@ -123,3 +123,69 @@ fn criterion_5_a_drop_elsewhere_is_a_plain_move_with_no_badge_and_escape_writes_
     s.pointer_up(centre, false, false);
     assert_eq!(s.undo_len(), steps);
 }
+
+/// `specs/0165-laser-page-polish` criterion 3: a drop onto a laser page whose centre is off
+/// screen keeps the view (zoom and pan), for the Linked clone drop and the Alt move.
+#[test]
+fn a_drop_on_a_laser_page_keeps_the_view() {
+    for alt in [false, true] {
+        let (mut s, _, laser, _) = setup(100_020);
+        s.resize_viewport(800.0, 600.0);
+        let page = s
+            .document
+            .pages()
+            .into_iter()
+            .find(|p| p.id == laser)
+            .unwrap();
+        // The laser page's top-left at the right of the canvas: its centre is off screen.
+        let (x, y) = s.view().document_to_screen(page.origin);
+        s.begin_pan(x, y);
+        s.pan_to(700.0, 100.0);
+        s.end_pan();
+        let at = Point::new(page.origin.x + 5.0, page.origin.y + 5.0);
+        let (sx, sy) = s.view().document_to_screen(at);
+        assert!((0.0..800.0).contains(&sx) && (0.0..600.0).contains(&sy));
+        let view = s.view();
+        drag_to(&mut s, at, alt, false);
+        s.pointer_up(at, false, false);
+        assert_eq!(s.active_page().id, laser, "alt {alt}");
+        assert_eq!(s.view(), view, "the view stays (alt {alt})");
+    }
+}
+
+/// Found on the way of `specs/0165`: a selected linked clone of a text draws its frame around
+/// the clone, not at the page origin, also after a zoom.
+#[test]
+fn a_selected_clone_of_a_text_draws_its_frame_on_the_clone() {
+    let mut s = crate::session::text_tests::with_text("Hello");
+    let text = crate::session::text_tests::texts(&s)[0].id;
+    s.add_page_of_kind("curvyo.laser", None).unwrap();
+    let origin = s.active_page().origin;
+    let clones = s
+        .recording_unguarded(|this| {
+            this.document.place_linked_clones(
+                &[text],
+                curvyo_document_core::Vec2::new(origin.x + 40.0, origin.y + 40.0),
+            )
+        })
+        .unwrap();
+    crate::session::text_tests::load_wanted(&mut s);
+    s.set_tool(Tool::Select);
+    s.selection.set(&clones);
+    let objects = s.objects();
+    let clone = objects.iter().find(|o| o.id() == clones[0]).unwrap();
+    let (min, max) = curvyo_ui_core::object_bounds(clone);
+    assert!(
+        min.x > origin.x + 40.0,
+        "the clone lies on the laser page: {min:?}"
+    );
+    let handles = s.select_transform_decoration_input_in(&objects).handles;
+    assert!(!handles.is_empty(), "a frame is drawn");
+    for handle in &handles {
+        let p = handle.position;
+        assert!(
+            p.x > min.x - 15.0 && p.x < max.x + 15.0 && p.y > min.y - 15.0 && p.y < max.y + 15.0,
+            "handle {p:?} away from the clone {min:?} {max:?}"
+        );
+    }
+}

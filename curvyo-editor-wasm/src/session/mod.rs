@@ -1218,6 +1218,11 @@ impl Session {
         // against, if the mouse was released outside the slider itself.
         self.flush_select_bar_preview();
         self.flush_style_preview();
+        // A press on an operation pill's symbol arms or removes it; elsewhere it disarms
+        // (`specs/0165` criterion 6).
+        if self.pill_press(point) {
+            return true;
+        }
         // Armed placement of a job fixture drops it and selects nothing (`0113` crit. 13).
         if self.colour_pick_press(point)
             || self.trace_pick_press(point, shift)
@@ -1333,6 +1338,9 @@ impl Session {
             return;
         };
         self.pointer_position = Some(point);
+        if !self.button_down {
+            self.pill_hover(Some(point));
+        }
         if self.tiling_drag(point) {
             return;
         }
@@ -1420,6 +1428,7 @@ impl Session {
             self.end_snapping_drag();
         }
         self.pointer_position = None;
+        self.pill_hover(None);
         self.fixture_placement_leave();
         self.sketch.hover = None;
         if !self.button_down {

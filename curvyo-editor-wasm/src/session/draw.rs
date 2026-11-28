@@ -279,6 +279,8 @@ impl Session {
         let guides = Arc::clone(&self.document_read().guides);
         // "View: Operations" draws the output page's own items by their operations' looks
         // (`0101` criterion 18); "View: Drawn" leaves the artwork as it is.
+        // The pill cells the pointer can hit are the ones this frame draws (`specs/0165`).
+        self.forget_pill_cells();
         let mut list = match self.operation_looked_artwork(&artwork_objects, view) {
             Some((looked, overlay)) => {
                 let mut artwork = self.artwork_list(&looked, &guides, view, self.visible_rect());

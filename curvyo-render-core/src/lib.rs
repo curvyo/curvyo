@@ -102,7 +102,8 @@ pub use operation_hatch::{HATCH_LINES_PER_OBJECT, flatten, hatch_list, object_po
 pub use operation_look::{OperationLook, look_style};
 pub use operation_object::{engrave_cell_edge, outer_outlines, restyled};
 pub use operation_symbol::{
-    CHIP_CAP, ChipItem, Glyph, HANDLE_GAP_PX, chips_list, chips_list_clear_of, pill_width,
+    CHIP_CAP, CellMark, ChipItem, Glyph, HANDLE_GAP_PX, MarkedCell, PillCell, chips_list,
+    chips_list_clear_of, chips_list_marked, pill_cells, pill_width,
 };
 pub use origin_marker::{ORIGIN_MARKER_MIN_PAGE_PX, build_origin_marker};
 pub use pen_cue::{ClosingCue, PenCue, build_pen_cue};

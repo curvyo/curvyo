@@ -101,8 +101,8 @@ impl Session {
 
     /// A press of the Test grid tool at `point` (criterion 2, G2): on a grid it selects that
     /// grid; elsewhere it places a grid with the bar's values, its top-left at the press or at
-    /// the first free spot, one step "Add test grid", selected. The grid's group, or the refusal
-    /// shown as the notice.
+    /// the first free spot, one step "Add test grid", selected under the Select tool. The grid's
+    /// group, or the refusal shown as the notice.
     ///
     /// # Errors
     /// The bed cause, "No free spot ..." or the font notice.
@@ -121,7 +121,13 @@ impl Session {
         };
         let placed = self.place_new_grid(&recipe, point, None, ADD_TEST_GRID_COMMIT_LABEL);
         match &placed {
-            Ok(_) => self.remember_test_grid(&recipe.test),
+            Ok(group) => {
+                self.remember_test_grid(&recipe.test);
+                // Back to Select with the new grid selected, as every placing tool
+                // (`specs/0165` criterion 4).
+                self.set_tool(super::super::Tool::Select);
+                self.select_grid(*group);
+            }
             Err(refusal) => self.test_grid.notice = Some(refusal.clone()),
         }
         placed

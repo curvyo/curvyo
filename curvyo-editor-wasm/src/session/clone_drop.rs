@@ -297,8 +297,10 @@ impl Session {
         self.document.set_draw_parent(self.draw_parent(None));
         match self.document.place_linked_clones(&drop.originals, offset) {
             Ok(clones) => {
+                // The drop lands under the pointer: the page switches, the view stays (`specs/0165`
+                // criterion 3).
                 if let Some(page) = &drop.target {
-                    self.activate_page(page);
+                    self.activate_page_in_place(page);
                 }
                 self.node.clear_selection();
                 self.selection.set(&clones);

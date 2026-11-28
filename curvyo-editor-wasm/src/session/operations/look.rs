@@ -88,6 +88,11 @@ fn look_of(kind: KindRead) -> OperationLook {
     }
 }
 
+/// The symbol the pill shows for operation `op`, running or muted; `None` for an unknown kind.
+pub(super) fn operation_glyph(op: &OperationSnapshot) -> Option<Glyph> {
+    glyph_of(look_of(KindRead::of(op.kind.as_deref())))
+}
+
 /// The symbol of a look (ux-notes section 3); the Not assigned look has none.
 fn glyph_of(look: OperationLook) -> Option<Glyph> {
     match look {

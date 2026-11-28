@@ -6,8 +6,8 @@ use std::collections::HashMap;
 
 use curvyo_document_core::{NodeId, ObjectSnapshot, Point, ViewTransform};
 use curvyo_render_core::{
-    CONTEXT_DIM, ChipItem, DrawList, Glyph, chips_list, chips_list_clear_of, hatch_list,
-    object_polygons,
+    CONTEXT_DIM, ChipItem, DrawList, Glyph, chips_list, chips_list_marked, hatch_list,
+    object_polygons, pill_cells,
 };
 
 use super::super::Session;
@@ -20,7 +20,7 @@ pub(super) struct ChipRows<'a> {
     objects: &'a [ObjectSnapshot],
     grids: &'a GridLooks,
     pub(super) table: &'a LookTable,
-    chips: Vec<(bool, ChipItem)>,
+    chips: Vec<(bool, NodeId, ChipItem)>,
     outside: Vec<(bool, ChipItem)>,
     pub(super) operations_view: bool,
 }
@@ -49,7 +49,7 @@ impl<'a> ChipRows<'a> {
         if dimming.outside(id) {
             self.outside.push((false, chip));
         } else {
-            self.chips.push((selected, chip));
+            self.chips.push((selected, id, chip));
         }
     }
 }
@@ -138,6 +138,34 @@ pub(super) fn own_overlay(
 }
 
 impl Session {
+    /// Keeps the cells of the pills drawn now whose operation holds their object by its own key:
+    /// what the pointer can remove (`specs/0165` criterion 6).
+    fn keep_pill_cells(
+        &self,
+        items: &[ChipItem],
+        owners: &[Option<NodeId>],
+        canvas: (f64, f64),
+        view: ViewTransform,
+        handles: &[curvyo_render_core::TransformHandleGlyph],
+    ) {
+        let Some(active) = self.active_operations() else {
+            self.operations.pill.clear_cells();
+            return;
+        };
+        let removable = super::pill_remove::removable(&active.operations);
+        let cells = pill_cells(items, canvas, view, handles);
+        self.operations
+            .pill
+            .set_cells(cells.into_iter().filter_map(|cell| {
+                let item = owners.get(cell.item).copied().flatten()?;
+                removable
+                    .get(&item)?
+                    .iter()
+                    .any(|(glyph, _)| *glyph == cell.glyph)
+                    .then_some((item, cell.glyph, cell.item, cell.rect))
+            }));
+    }
+
     /// The symbol chips of the looked items, the dimmed ones of the items outside an entered
     /// group, and the grids' chips, drawn into `overlay`.
     pub(super) fn chips_overlay(
@@ -168,9 +196,14 @@ impl Session {
         let bounds = |id: NodeId| drawn.get(&id).copied();
         if operations_view {
             chips.reverse();
-            chips.sort_by_key(|(is_selected, _)| !is_selected);
+            chips.sort_by_key(|(is_selected, _, _)| !is_selected);
             let mut items: Vec<ChipItem> = grids.chips(&bounds);
-            items.extend(chips.into_iter().map(|(_, chip)| chip));
+            // The grids' pills come first and remove nothing (their rows are the grid's).
+            let mut owners: Vec<Option<NodeId>> = vec![None; items.len()];
+            for (_, id, chip) in chips {
+                owners.push(Some(id));
+                items.push(chip);
+            }
             // No pill lies over a transform handle of the selection or the group box
             // (`specs/0164` S3).
             let handles = if self.selection.ids().is_empty() {
@@ -178,12 +211,10 @@ impl Session {
             } else {
                 self.select_transform_decoration_input_in(objects).handles
             };
-            overlay.extend(chips_list_clear_of(
-                &items,
-                self.viewport.canvas_size(),
-                view,
-                &handles,
-            ));
+            let canvas = self.viewport.canvas_size();
+            self.keep_pill_cells(&items, &owners, canvas, view, &handles);
+            let marked = (0..items.len()).find_map(|pill| self.operations.pill.mark(pill));
+            overlay.extend(chips_list_marked(&items, canvas, view, &handles, marked));
             if !outside_chips.is_empty() {
                 outside_chips.reverse();
                 let items: Vec<ChipItem> =

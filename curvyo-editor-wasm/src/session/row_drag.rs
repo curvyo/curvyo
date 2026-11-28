@@ -416,7 +416,9 @@ impl Session {
         let Some(id) = placed else {
             return false;
         };
-        self.activate_page(laser);
+        // A drop lands under the pointer, Place page on the active page: the view stays
+        // (`specs/0165` criterion 3).
+        self.activate_page_in_place(laser);
         self.node.clear_selection();
         self.selection.set(&[id]);
         true
@@ -458,8 +460,9 @@ impl Session {
         let Some(clone) = placed else {
             return false;
         };
+        // The drop lands under the pointer: the view stays (`specs/0165` criterion 3).
         if let Some(page) = target {
-            self.activate_page(page);
+            self.activate_page_in_place(page);
         }
         self.node.clear_selection();
         self.selection.set(&[clone]);
