@@ -66,6 +66,9 @@ impl Session {
             || self.selected_placement().is_some()
             // A selected picture has its Adjustments group there (`specs/0135` UX notes E1).
             || self.adjust_target().is_some()
+            // An armed generator shows its pending block there, even with nothing selected
+            // (`specs/0151` criterion 9, UX notes §1.2).
+            || self.pending_subject().is_some()
     }
 
     /// Runs `change` on the tab state. The state is a `Cell` because a read of

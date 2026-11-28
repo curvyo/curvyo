@@ -1556,6 +1556,12 @@ export function useEditorSession(
       enqueueSessionTask(async () => {
         // A shared workspace's link goes on with the next document (`specs/0095-workspace`).
         moveWorkspaceLink(sessionRef.current, session);
+        // The values last used per generator kind live in the editor's session; the next one
+        // takes them over, as opaque JSON that is never stored (`specs/0151` criterion 12).
+        const memory = sessionRef.current?.generator_memory_json();
+        if (memory !== undefined && memory !== "{}") {
+          session.set_generator_memory_json(memory);
+        }
         sessionRef.current?.free();
         sessionRef.current = null;
         // A new or opened project keeps the pane over the canvas (`coverCanvasRight`).

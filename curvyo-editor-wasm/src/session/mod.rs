@@ -1057,6 +1057,7 @@ impl Session {
     pub fn set_tool(&mut self, tool: Tool) {
         if tool != Tool::Generators {
             self.generators.replace = None;
+            self.end_pending();
         }
         // Entering the Generators tool arms nothing (`0151` slice 1); no last choice is kept.
         if tool == Tool::Generators && self.tool != Tool::Generators {

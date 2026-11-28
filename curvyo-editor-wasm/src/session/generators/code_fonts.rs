@@ -16,7 +16,7 @@ use crate::session::{Session, Tool};
 impl Session {
     /// The face a `Font` value is set in: the named face, or the included sans for `None` and for
     /// a face missing on this computer; `None` while that face is still loading (and asked for).
-    fn code_face(&self, font: Option<&FontRef>) -> Option<FaceKey> {
+    pub(super) fn code_face(&self, font: Option<&FontRef>) -> Option<FaceKey> {
         use curvyo_ui_core::FaceMatch;
         match font.map(|font| self.fonts.resolve(font)) {
             Some(FaceMatch::Face(key)) => Some(key),
@@ -68,6 +68,7 @@ impl Session {
             .filter_map(|id| self.code_font_of(id))
             .collect();
         fonts.extend(self.generators.extra_font.clone().map(Some));
+        fonts.extend(self.pending_font_ref().map(Some));
         if !force && fonts.is_empty() && self.tool != Tool::Generators {
             return;
         }
@@ -123,6 +124,9 @@ impl Session {
     /// (`<extension>/<kind>` of its family) in one step "Change QR code to EAN-13" and remembers it
     /// as the one the Code segment places. `false` when nothing was switched.
     pub fn switch_generated_kind(&mut self, kind: &str) -> bool {
+        if let Some(armed) = self.pending_subject() {
+            return self.switch_pending_kind(&armed, kind);
+        }
         let selected = self.selected_generated();
         let [id] = selected[..] else {
             return false;
@@ -148,6 +152,7 @@ impl Session {
             return false;
         };
         self.remember_family_kind(&switched.kind);
+        self.remember_generated(id);
         if let Some(found) = self.document.generated_params(id) {
             let params: StoredParams = found.params;
             self.generators
@@ -162,6 +167,9 @@ impl Session {
     /// "EAN-13: Font". A single-line face is refused (`false` and nothing changes, the Fonts tab
     /// words it); `false` also when no code with a font row is selected.
     pub(in crate::session) fn set_code_font(&mut self, font: &FontRef) -> bool {
+        if let Some(armed) = self.pending_subject() {
+            return self.set_pending_font(&armed, font);
+        }
         let selected = self.selected_generated();
         let [id] = selected[..] else {
             return false;
@@ -194,6 +202,7 @@ impl Session {
             .ok()
         });
         self.generators.extra_font = None;
+        self.remember_generated(id);
         true
     }
 

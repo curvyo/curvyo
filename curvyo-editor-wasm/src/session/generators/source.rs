@@ -59,6 +59,9 @@ impl Session {
     /// Replace outline: the pick mode of the Generators tool for the selected path box; the next
     /// click or Enter on a closed outline replaces its stored outline. Escape cancels.
     pub fn begin_replace_outline(&mut self) -> bool {
+        if self.pending_subject().is_some() {
+            return false;
+        }
         let &[id] = self.selection.ids() else {
             return false;
         };
@@ -145,20 +148,24 @@ impl Session {
 
     /// Builds from `source`; a refusal is returned and kept for the canvas notice slot.
     pub(super) fn build_from_source(&mut self, kind: &str, source: NodeId) -> String {
+        // The values set up before (or last used), also for the Select bar's button.
+        let base = self.base_params(kind);
         let name = self
             .kind_label(kind)
             .map(|label| format!("Add {}", instance::noun(label)));
         let outcome = self.recording_named_guarded(name, |this| {
-            Some(instance_source::place_from_source(
+            Some(instance_source::place_from_source_with(
                 &this.document,
                 &this.manufacturing.extensions,
                 kind,
                 source,
+                base.as_ref(),
             ))
         });
         match outcome {
             Some(Ok(id)) => {
                 self.selection.set(&[id]);
+                self.remember_generated(id);
                 self.set_tool(Tool::Select);
                 // Warnings about the result go to the canvas notice slot (UX notes §6).
                 if let Some(snapshot) = self.document.generated(id) {

@@ -258,3 +258,67 @@ fn a_path_box_of_the_heart_with_400_slots_edits_within_300_ms_and_its_hover_with
         Duration::from_millis(100),
     );
 }
+
+/// `0151` criterion 18: a value edited in the pending block redraws the ghost (the pending
+/// generation, the draft generation and the frame) within the same budget, for the biggest ghost of
+/// each kind. Thread CPU time, not wall time.
+fn pending_edit_budget(kind: &str, heavy: &[(&str, &str)], edit: (&str, &str), label: &str) {
+    let mut s = session();
+    s.set_tool(Tool::Generators);
+    s.toggle_generator_kind(kind);
+    s.pointer_hover(curvyo_document_core::Point::new(500.0, 300.0), false, false);
+    for (key, value) in heavy {
+        set(&mut s, key, value);
+    }
+    let (_, took) = cpu_time_of(|| {
+        let _ = s.preview_generated_value(edit.0, edit.1);
+        s.draw_list()
+    });
+    check(&format!("{label}: pending preview and ghost"), took);
+    let (_, took) = cpu_time_of(|| {
+        set(&mut s, edit.0, edit.1);
+        s.draw_list()
+    });
+    check(&format!("{label}: pending commit and ghost"), took);
+}
+
+#[test]
+fn the_pending_ghost_of_a_gear_a_box_and_a_rounded_box_redraws_within_the_budget() {
+    pending_edit_budget(
+        "curvyo.generators/gear",
+        &[
+            ("teeth", "200"),
+            ("module", "1"),
+            ("web", "\"spokes\""),
+            ("bore", "10"),
+            ("keyway", "true"),
+            ("spokes", "6"),
+        ],
+        ("module", "1.5"),
+        "gear, 200 teeth",
+    );
+    pending_edit_budget(
+        "curvyo.generators/box",
+        &[
+            ("inner_width", "400"),
+            ("inner_depth", "400"),
+            ("inner_height", "400"),
+            ("finger_width", "2"),
+            ("lid", "\"fingers\""),
+        ],
+        ("thickness", "3.2"),
+        "box, 100 fingers per edge",
+    );
+    pending_edit_budget(
+        "curvyo.generators/rounded-box",
+        &[
+            ("inner_width", "400"),
+            ("inner_depth", "300"),
+            ("inner_height", "100"),
+            ("wall_slits", "\"all\""),
+            ("slit_spacing", "4"),
+        ],
+        ("corner_radius", "30"),
+        "rounded box, about 400 slots",
+    );
+}

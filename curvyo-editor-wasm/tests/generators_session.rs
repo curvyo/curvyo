@@ -457,7 +457,8 @@ fn marquee(s: &mut Session, from: Point, to: Point) {
 fn enter_in_the_generators_tool_places_at_the_pointer() {
     let mut s = session();
     s.set_generator_kind("curvyo.generators/gear");
-    s.pointer_hover(Point::new(400.0, 300.0), false, false);
+    // In view at the default zoom (a point below the canvas places in the middle instead).
+    s.pointer_hover(Point::new(300.0, 180.0), false, false);
     assert_eq!(enter(&mut s), curvyo_editor_wasm::KeyOutcome::ToolChanged);
     assert_eq!(s.selected_object_count(), 1);
     assert_eq!(newest_name(&mut s), "Add gear");
@@ -465,7 +466,7 @@ fn enter_in_the_generators_tool_places_at_the_pointer() {
     s.escape();
     marquee(&mut s, Point::new(0.0, 0.0), Point::new(100.0, 100.0));
     assert_eq!(s.selected_object_count(), 0, "not at the origin");
-    marquee(&mut s, Point::new(330.0, 230.0), Point::new(470.0, 370.0));
+    marquee(&mut s, Point::new(230.0, 110.0), Point::new(370.0, 250.0));
     assert_eq!(s.selected_object_count(), 1, "at the pointer");
 }
 
