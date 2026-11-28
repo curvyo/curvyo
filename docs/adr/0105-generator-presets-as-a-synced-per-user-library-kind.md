@@ -1,10 +1,10 @@
 # ADR 0105: Generator presets: a fourth per-user library kind, a record per preset, synced only when its toggle is on
 
-**Status:** Proposed 2026-11-28 (architect). `needs-customer` (persistence/sync): the direction is the
-customer's decision of 2026-11-28 (Frage 464 PRESET-STORE: "Presets go into the profile and can be
-transferred via sync if you switch on the button for it"); this ADR records how, and is accepted with the
-story PR of `0151` slice 3 unless the customer vetoes a **(Proposal)** at the demo. Number to be reserved on
-`main` by a chore PR (0097 to 0104 are reserved for the machine families). Spec:
+**Status:** Accepted with the story PR of `0151` slice 3 (#TBD), 2026-11-28; Proposed 2026-11-28
+(architect). `needs-customer` (persistence/sync): the direction is the customer's decision of 2026-11-28
+(Frage 464 PRESET-STORE: "Presets go into the profile and can be transferred via sync if you switch on the
+button for it"); the decisions held as built; the **(Proposal)** items stay vetoable at the demo. Number to
+be reserved on `main` by a chore PR (0097 to 0104 are reserved for the machine families). Spec:
 [`0151`](../../specs/0151-generator-ui-polish/specification.md) slice 3, criteria 19 to 30. Extends
 [ADR 0062](0062-synced-per-user-libraries.md) (a fourth entry family in the library stream; decision 4's
 "on by default" does not apply to it). Uses [ADR 0080](0080-generated-objects-extension-trait-and-parametric-instances.md)

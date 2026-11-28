@@ -1,5 +1,11 @@
 # 0151 Generator UI polish: UX notes, slice 2 (set up, then place)
 
+> **Customer decisions of 2026-11-28 (after PR #535), superseding every "stays armed" below:** a placement
+> by click or Enter (and a place from the Library) returns to the Select tool with the new object selected
+> and the segment released; the right mouse button never places or changes the arming in the Generators
+> tool; with nothing armed, a click on an object selects it and switches to Select, a click on empty canvas
+> does nothing. See `specification.md`, "Customer decisions of 2026-11-28 (on the merged slice 2)".
+
 ux-engineer, 2026-11-28. Criteria 9 to 18 of `specification.md`; the base is concept A of `ux-preview.md`
 section 2 and its mockup frames 1 to 3. Read against the shipped slice 1 (`GeneratorsBar.tsx`,
 `GeneratorBlock.tsx`, `PropertiesPanel.tsx`, `session/generators.rs`, `generators/source.rs`,
@@ -232,3 +238,277 @@ is the Generator block of the pending object.
   the canvas, at the centre of the visible canvas before it has been on it; Enter places at it.
 - **Generator block:** a new row "Pending generator block" (subject "New <kind>", no Stroke and Fill, no
   object actions, no undo steps, reset against the factory value).
+
+---
+
+# Slice 3: presets (UX notes, aligned with the criteria 19 to 30 and ADR 0105, 2026-11-28)
+
+ux-engineer, 2026-11-28. Customer 2026-11-28: generator presets live in the maker's profile and travel
+to the other devices by sync when a toggle is on. Built on slice 2 (sections 1 to 10 above, shipped in
+PR #535) and on concept C of `ux-preview.md` section 2, reduced to its presets. Precedents, copied rather
+than invented: the Machine block's profile picker (`0026` UX notes sections 2, 3, 5; design-system row
+"Machine block (profile picker)"), the library sync toggle of `0116` (UX notes sections 1 to 5; row
+"Library sync toggle (`0116`)"), the Trace Preset rule "after an edit, Custom" (row "Trace Preset
+button and menu"), the Inline delete confirm and the canvas notice slot. **Every choice is (Proposal)**
+unless the criteria say otherwise. The product owner aligned these notes with the spec and ADR 0105 (the lead decided: the Library is in this slice, PRESET-SYNC default B, content kept by default). No new token, no new component, no popup, no hint
+line. Every text with a name or a number is formatted in Rust (`curvyo-ui-core`).
+
+Words: a **preset** is a named, stored set of values for one generator kind (every row of the kind's
+block: Symbology and Content for a code, Corner angle for a path box, the font face of a code). The
+**preset row** is the block's first row; the **preset list** is the inline list it opens.
+
+## P0. Readings and choices (for the product owner and the architect)
+
+1. **"The maker's profile"** is read as the per-user libraries of `0116` (fonts, machine profiles,
+   materials): presets are one more per-user library, per device, not in the document, not per
+   workspace. Not the machine profile.
+2. **Presets live in two places that list the same records:** the Generator block's preset row, pending and
+   placed (P1 to P4), and a built-in **Generators** set in the Library browser (P9; customer wish C,
+   decided by the lead). The Generators bar stays as it is (arming is its job); the segment gets **no
+   menu**. Placing from the Library never arms a segment. **(Proposal)**
+3. **No link from a placed object to its preset.** Applying copies the values; the object stores no
+   preset id, so the file format does not change and there is no "Differs from preset" state. The
+   preset row shows where the values came from by the Trace rule (session state, no value comparison,
+   P1.3). **Update preset** (criterion 23) overwrites a stored preset from the block's current values
+   (P2.4, P4.6). **(Proposal)**
+4. **Content is part of a preset by default** (criterion 28, Frage 465 PRESET-CONTENT default A): a code's
+   text is kept unless the maker unticks "Keep the content" (P4.5). A preset without content leaves the
+   target's content as it is.
+5. **Session memory stays unsaved** (slice 2 criterion 12; the spec's Out of scope "saving the
+   remembered values anywhere"). A preset exists only where the maker pressed Save as preset.
+
+## P1. The preset row
+
+1. **Place.** First row of the Generator block, in the pending block ("New gear") and in the block of a
+   placed object ("Gear"), above the Symbology group of a code and the first group of every other kind.
+   No heading (the button names itself, as the Machine block's profile row). 8 px to the first group's
+   heading below. Absent for a generated object whose kind this version does not have or whose extension
+   is off (that object has no block, `0141` section 12).
+2. **Controls**, 28 px high, together 244 px: the **preset button** (212 px, the `0026` profile button:
+   white ground, 1 px `--field-border`, `rounded-[5px]`, the label at the left with an ellipsis,
+   `ChevronDown` 16 px at the right, `ChevronUp` while open, `aria-expanded`, tooltip "Preset" `side="left"`),
+   4 px, the **Save as preset** icon button (28 x 28, `BookmarkPlus`, name and tooltip "Save as
+   preset"). Both always present, also with no preset yet.
+3. **Label of the button** (the Trace rule): the name of the preset last applied to these values in
+   this session, until any value of the block is edited (a field commit, a strip press, a reset slot, a
+   knob drag on a placed object); then, and whenever no preset was applied, **"Custom"**. Stored state,
+   no comparison of values: setting the values back by hand keeps "Custom". The pending object keeps
+   its label with its remembered values (release and arm again: still "Box 3 mm plywood"); a placed
+   object reads "Custom" after a reload (P0 item 3). Accessible name "Preset, Box 3 mm plywood" /
+   "Preset, Custom".
+4. **Rename and delete in the list change the label**: a rename of the applied preset shows the new
+   name; a delete of it shows "Custom".
+
+## P2. The preset list
+
+1. **Open and close** as the `0026` profile list: the button toggles the list **directly under the
+   preset row**, pushing the block down (the inline-group exception, no popup). It closes on a pick, a
+   second press of the button, Escape (focus back to the button), a tab change, the armed segment
+   released, the selection changed, and a press on the canvas (that press still does what it does: in
+   the Generators tool it places, P3.2).
+2. **Contents.** The presets of **this kind only**, A to Z by name (case-insensitive, then by the time
+   saved). A code block lists the **armed symbology's** presets only (ADR 0105 kind per symbology); applying never switches the symbology. At most 5 rows,
+   then it scrolls inside itself (220 px); 200 rows draw within the `0026` budget.
+3. **Focus on open**: the row of the applied preset, else the first row. The list is **one Tab stop**
+   (`role="listbox"` "Gear presets"), Up, Down, Home, End, Page Up and Page Down between rows.
+4. **Row** (44 px, the `0026` list row): check slot 16 px (`Check` on the applied preset while the label
+   names it), name 14 px with an ellipsis, line 2 12 px `--panel-muted-fg`: the preset's values that
+   differ from the factory value, in block order, at most three, " · " between, then "+ 2 more" when
+   there are more ("Thickness 3 mm · Kerf 0.12 mm · Inner width 120 mm + 2 more"); a code starts with
+   its content ("4006381333931") unless the preset has none; none differs: "Factory values". Display unit and number
+   rules of the panel. At the right, 24 x 28 each, not Tab stops: **Rename** `Pencil` (F2), **Update** `Save` (U, armed: "Press again to overwrite preset X with the current values.", with the "Keep the content" checkbox for a code, off for a preset saved without content until ticked), the **sync
+   toggle** `CloudSync` (S, P5), **Delete** `Trash2` (Delete). Hover `--editor-accent-hover`; the applied
+   row has the selected look (`--value-fill`, 3 px `--accent` bar). Tooltip on the name, line 1 the full
+   name, line 2 the full line 2.
+5. **Pick** (a press on the row, Enter or Space on the focused row): applies the preset (P3), closes the
+   list, focus to the preset button (keyboard) or the canvas (mouse, as every panel press in the tool).
+6. **Rename**: F2 or `Pencil` turns the name into the in-place `EntryField` (text selected, 1 to 60
+   characters, cut at the limit as typed); Enter or a press elsewhere commits, Escape restores. Empty
+   restores silently. A name already used by another preset of the kind is refused with the reason
+   "A preset of that name exists." (criterion 19; arrivals and conflict copies may repeat a name, line 2
+   tells them apart). Not a History step.
+7. **Delete**: the **Inline delete confirm** (`Trash2`, armed `--destructive-soft` row, "Press again to
+   delete preset Box 3 mm plywood.", 400 ms guard, 4 s). A library change, **no undo**, no History step.
+   A synced preset is deleted on every paired device with the `0116` criterion 11 notice; with its
+   toggle off only here. Focus after it: the next row, else the previous, else the preset button.
+
+## P3. Apply a preset, place from it
+
+1. **In the pending block:** the pending values become the preset's values in the same frame, no undo
+   step, the subject stays "New gear", the ghost redraws at its resting point (slice 2 section 2.7), the
+   segment stays armed, the reset slots show which fields differ from the factory value. It counts as an
+   edit for the session memory (slice 2 criterion 12): the next object of the kind starts from it.
+   **Place** is then the slice 2 click or Enter: one step "Add gear", the label still names the preset.
+   Fastest route: segment, preset button, row, canvas (four presses; the keyboard route of slice 2
+   section 6.4 with one Tab stop more).
+2. **In the block of a placed object:** the object's values become the preset's values, **one undo step
+   "Apply preset"**, the object regenerated around the anchor a value commit uses today (no new rule).
+   For a path box the outline stays (a preset holds no outline); for a code the symbology switches as a
+   strip press would (`0144` section 11.4). Since the placed object's values set up the next one (slice 2
+   section 3.3), they are remembered too.
+3. **A preset never places by itself** (no double-click to place, no drag from the list): the canvas is
+   the one place where things are put.
+4. **Values this version cannot take** (P8): cut or replaced as listed there, with one Action notice
+   under the preset button (status, the panel's notice timing): "Teeth limited to 200." for one value
+   (the clamp text the field would show), "3 values of this preset were changed to fit." for more. Not a
+   success notice: it reports a change the maker did not make.
+
+## P4. Save as preset
+
+1. **From the pending block and from a placed object**, the same button, the same result: a new preset
+   of the kind with **every value the block shows** (also the ones equal to the factory value, so a later
+   change of a factory value never changes a saved preset).
+2. **Name** (criterion 19): "<Kind> preset" ("Gear preset", "Path box preset"; a code by its symbology noun as the
+   slice 2 subject, "QR code preset", "EAN-13 preset"), and if taken among this
+   kind's presets "Gear preset 2", "Gear preset 3", ... (the `0026` "copy 2" rule). The list opens with
+   the new row **in rename** (its `EntryField` focused, the text selected), so the maker types the name
+   at once; Enter or Escape keeps what is there (Escape: the automatic name). **(Proposal)**
+3. The values are now this preset's: the label shows its name (P1.3).
+4. **No History step**, nothing in the document, no success notice. A write failure: "Could not save
+   the preset." (`role="alert"`, under the button, the `0131` save-anchor pattern); the list does not
+   open.
+5. **Keep the content (Frage 465 PRESET-CONTENT, default A).** For a generator with a text value (the Code
+   family) the new row carries a checkbox "Keep the content", **on**; off leaves the text out of the record,
+   so applying that preset keeps the target's content (never writes it empty). A row with kept content
+   and its toggle on shows the 12 px note "contains the code text" on line 2 (criterion 28b). **(Proposal)**
+6. **Update** (criterion 23): the armed `Save` row button (P2.4) overwrites the preset with the block's
+   current values; a preset saved without content gets content only when "Keep the content" is ticked in
+   that confirm; values this version does not know stay in the record (ADR 0105 decision 3). One library
+   change, no History step, the label names the preset again.
+7. **A new preset syncs only when switched on** (PRESET-SYNC default B, lead decision): its toggle starts
+   **off**, and a preset never switched on is not in the sync stream at all. The first pairing never
+   switches presets on (criterion 25).
+
+## P5. Sync
+
+Exactly the `0116` library sync toggle, one more placement, no new rule:
+
+1. **Toggle** in the preset row's control slot (`h-7 w-6`), immediately before Delete (after Rename);
+   `button` with `aria-pressed`, Lucide `CloudSync` 16 px at 1.5 px; the off, on, syncing (`RefreshCw`,
+   `aria-busy`) and offline (`CloudOff`) looks of `0116` section 1, the glyph showing the group's
+   library-stream state. Name "Sync Box 3 mm plywood to my devices"; tooltip line 1 "Sync to my devices
+   (S)", line 2 "In sync with 2 devices." / "Syncing..." / "Offline.". **`S` on the focused row**
+   toggles it (the machine and material lists' key; during a rename `S` types). Not a Tab stop. No
+   armed press for off (`0116` section 4).
+2. **No paired device:** toggles greyed in place (40 %, `aria-disabled`, "Pair a device to sync."), the
+   stored state still shown; one state line "Pair a device to sync generator presets." (12 px
+   `--panel-muted-fg`, `role="status"`) at the top of the open list, above the rows, while this device is
+   in no group.
+3. **Off** stops this one preset syncing; the copies on the other devices stay there as local presets
+   (`0116` criterion 10).
+4. **Arrivals** in the canvas notice slot (status, 5 s, at most 70 characters, names cut to 24; the built
+   `0116` texts, no device name travels): "Generator preset Box 3 mm plywood arrived." (the `0116` one-item form "Machine profile <name>
+   arrived."; not the kind word, which would read "Gear preset Gear preset 2 arrived."); in the batch count of `0116` section 5 as one more kind: "3 fonts, 2
+   machine profiles and 4 generator presets arrived." Only a preset new to the device is an arrival;
+   an edit (a rename) of one it holds is applied without a notice. An open list shows an arriving row
+   in its place (A to Z) without moving the focused row.
+5. **Same name** on both devices, or a conflict (criterion 27): both are kept (told apart by id). The
+   loser of an offline conflict is a **visible local preset** "<name> (from your devices)" (toggle off,
+   with a notice "Preset <name> was edited on two devices; both kept."); no merge prompt. **(Proposal)**
+6. No success notice; no Share-tab block (`0116` F4).
+
+## P6. Keyboard and focus
+
+1. **Tab order in the block:** preset button, Save as preset, (the open list, one stop), then the
+   first group as before. **The slice 2 Tab bridge** (section 6.1) and Shift+Ctrl+F therefore reach the
+   **preset button** first: it is the block's first control in screen order. **(Proposal)**; the
+   alternative "the bridge skips to the first value" is cheaper by one Tab but breaks screen order.
+2. **Escape** in the open list closes it (focus to the button) and is not a step of the slice 2
+   cascade; with the list closed, the cascade is unchanged (field restored, drag cancelled, armed
+   generator released, tool left). In a rename, Escape restores the name only.
+3. Enter in the list applies, never places (slice 2 section 6.2: Enter never places from the panel).
+4. No new chord. The row keys F2, S and Delete are the ones the machine list already has.
+
+## P7. Empty and edge states
+
+| State | Preset row | Preset list | After a press |
+|---|---|---|---|
+| No preset of this kind yet | "Custom" | One 28 px row, 12 px `--panel-muted-fg`, "No gear presets yet." (a state, not a tip; `role="status"`) | Save as preset fills it |
+| Presets, none applied | "Custom" | Rows, no check, focus on the first | |
+| Applied, not edited | "Box 3 mm plywood" | Check and selected look on its row | |
+| Applied, then edited | "Custom" | No check; its row keeps the `--editor-accent-hover` ground (the Trace menu's "came from" mark) | |
+| Applied preset deleted (here or by sync) | "Custom" | Row gone | |
+| Not paired | as above | State line on top, toggles greyed | |
+| Write failure | as before | not opened | "Could not save the preset." alert |
+| Library unreadable | as above | One row "Cannot read the presets." (12 px, `TriangleAlert` 12 px) | Save as preset still tries (and reports a failure) |
+| Code, font of the preset not installed here | the name | as usual | The face is applied as stored; the block shows the code's built missing-face state (`0144`/ADR 0092; the architect confirms there is one) |
+
+## P8. A preset of an unknown or changed kind (ADR 0105 decision 3)
+
+The record is `{generator "<extension>/<kind>", name, modified, params}`; the read rule of ADR 0080 section 2
+is the only tolerance (no per-kind schema version).
+
+1. **Unknown kind, a switched-off extension, a newer `format_version`, a damaged text:** the preset is in
+   no block list (no segment, no block) but **is listed disabled in the Library Generators set** (P9) with
+   the reason ("Generator not available", "Needs a newer Curvyo", "Cannot be read"). It is kept as it is
+   and synced verbatim, never rewritten. **Delete** and the **sync toggle** work; Apply and Update do not;
+   Rename only for an unknown or disabled kind. It shows again in the block once the kind is back.
+   **(Proposal)**
+2. **Changed kind** (a parameter added, removed or renamed, a range changed, a choice gone): the row is
+   applicable; line 2 is built from the current schema.
+   - a key the kind no longer has: ignored on apply, **kept in the record** (an older device reads it back);
+   - a key the kind has and the preset lacks: the **new-object value** (factory with `initial`, not the
+     remembered one, so a preset gives the same result on every device);
+   - a value out of range: clamped; a choice gone: its default; each counts for the P3.4 notice;
+   - **content keys the preset lacks** (saved without content): the target's own (pending or placed), the
+     session memory else the factory value on a Library place.
+   Nothing is written back to the preset by applying.
+
+## P9. The Library: a built-in Generators set (in this slice)
+
+Concept C of `ux-preview.md` section 2, in the Library browser (`0137`, `0152`), beside the block's row
+(both list the same records; lead decision, customer wish C). **Proposals** (the look reuses the Library's
+tile and row components; no new token):
+
+1. **Set.** A built-in **Generators** set in the Library browser, built from the registry and the
+   session's list, never a scanned source and not in `library-index.json` (ADR 0105 decision 10). One
+   **tile per kind** (Box, Gear, Rounded box, Path box, and the Code family's symbologies), drawn from the
+   kind's default ghost, its presets as rows under it (name, line 2 as P2.4).
+2. **Place from it** (criterion 22): press, double-click, Enter or a drag out of a tile or a preset row
+   places one object at the drop point or the visible centre, selected, one undo step "Add <kind>"; a tile
+   uses the last-used values (slice 2 criterion 12), a preset row its values. **It does not arm the
+   segment** and ends in the Select tool (customer 2026-11-28); the Library places, the bar arms. (This is the exception to
+   P3.3, for the Library only: the block's list still never places.) Path box needs one closed selected
+   object and is **disabled with the reason** "Select one closed shape first." otherwise.
+3. **Row controls** as P2.4 except Update (it needs a block): Rename (F2), sync toggle (S), Delete (armed,
+   no undo); same arrival and conflict notices (P5). A disabled preset (P8.1) is greyed with its reason,
+   still with Delete and toggle.
+4. **Empty:** a kind without a preset shows its tile only. **Keyboard and names:** tiles and rows are one
+   list with roving focus, accessible names as P10.
+
+## P10. Accessibility
+
+- Preset button: name "Preset, <label>", `aria-expanded`, `aria-controls` the list. List `role="listbox"`
+  named "<Kind> presets", rows `role="option"` with `aria-selected` on the applied one; row controls
+  are sibling buttons reached by the row keys, their names carry the preset's name ("Rename Box 3 mm
+  plywood", "Delete Box 3 mm plywood", the sync name of P5.1).
+- The state line, the empty row, the arrival notice and the armed trash are polite statuses; the write
+  failure is an alert. Contrast and hit targets: existing tokens and the `0026` and `0116` slots
+  (24 x 28 at least). Nothing animates.
+- Large libraries: line 2 is formatted in Rust once per list open and per change, not per frame.
+
+## P11. Lines this supersedes when slice 3 is Done
+
+- Slice 2 section 6.1: the Tab bridge and Shift+Ctrl+F reach the preset button, not the first value
+  (P6.1). Section 1.4 "The pending block ... Then nothing": the preset row precedes the groups.
+- Slice 2 section 7 table: the "Armed, never over the canvas" and placed rows gain the preset row.
+- The design-system row "Pending generator block": "the values last used per kind are session memory
+  (never saved)" stays true; it gains "Presets: the preset row (row "Generator preset row")".
+- `ux-preview.md` section 3 item 3 ("C's presets ... as a Library feature"): presets are in the block
+  **and** in the Library Generators set (P9).
+
+## P12. For `docs/design-system.md` when Done
+
+- **Generator preset row:** first row of the Generator block (pending and placed), preset button 212 px
+  with the Trace "Custom" rule, Save as preset `BookmarkPlus`, the inline preset list (rows 44 px, line
+  2 the differing values, Rename, sync, armed Delete, one Tab stop, F2 / S / Delete).
+- **Library sync toggle (`0116`)** placements: "generator preset row: before Delete, `S`; the state
+  line 'Pair a device to sync generator presets.' on top of the open list".
+- **Arrival notice texts:** "Generator preset <name> arrived." and the batch count kind "generator presets".
+- **Inline delete confirm**, "Used by": Delete preset. **Update preset** armed row button; **Library Generators set** (tile per kind, preset rows, place without arming).
+
+## P13. Questions for the customer (decided)
+
+- **PRESET-SYNC:** decided by the lead as B: a toggle per preset, off until switched on (Proposal, vetoable at the demo).
+- **PRESET-PLACES:** decided by the lead: the block's row **and** the Library Generators set (customer wish C); no menu on the bar segments.
+- **PRESET-CONTENT (Frage 465)** is asked in the spec: A keep content by default, B leave it out by default; default A (P4.5).
