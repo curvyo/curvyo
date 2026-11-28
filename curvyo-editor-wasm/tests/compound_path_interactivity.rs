@@ -13,7 +13,10 @@
     clippy::similar_names
 )]
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+mod cpu_time;
+use cpu_time::cpu_time_of;
 
 use curvyo_document_core::{
     AnchorId, Document, Length, NewAnchor, Point, RectBounds, StyleEdit, pack,
@@ -24,8 +27,8 @@ use curvyo_editor_wasm::{Session, Tool};
 /// release, a fifth of that in debug.
 const OUTLINES: usize = if cfg!(debug_assertions) { 200 } else { 1_000 };
 
-/// A guard against a slow path, not a target: a frame of a drag measures 13 to 36 ms on the
-/// development machine, and the budget leaves a shared CI runner twice that. The cost is the
+/// A guard against a slow path, not a target: thread CPU time divided by `CURVYO_BUDGET_FACTOR`
+/// (`cpu_time`), so preemption on a shared runner does not count. The cost is the
 /// tessellation of the whole object on every frame; a quadratic bug would take seconds.
 const FRAME_BUDGET: Duration = Duration::from_millis(100);
 
@@ -77,12 +80,13 @@ fn check(label: &str, took: Duration) {
 
 /// Mean time of the frames in `moves`, each followed by a draw.
 fn frame_time(session: &mut Session, moves: &[Point], shift: bool) -> Duration {
-    let started = Instant::now();
-    for &to in moves {
-        session.pointer_hover(to, shift, false);
-        let _ = session.draw_list();
-    }
-    started.elapsed() / u32::try_from(moves.len()).unwrap()
+    let ((), took) = cpu_time_of(|| {
+        for &to in moves {
+            session.pointer_hover(to, shift, false);
+            let _ = session.draw_list();
+        }
+    });
+    took / u32::try_from(moves.len()).unwrap()
 }
 
 #[test]
@@ -104,9 +108,8 @@ fn moving_rotating_and_resizing_a_big_compound_path_stays_interactive() {
     s.pointer_down(on_fill, false);
     let steps: Vec<Point> = (1..=5).map(|k| pt(1.0 + f64::from(k) * 2.0, 1.0)).collect();
     check("move drag frame", frame_time(&mut s, &steps, false));
-    let started = Instant::now();
-    s.pointer_up(pt(11.0, 1.0), false, false);
-    check("move release (commit)", started.elapsed());
+    let ((), took) = cpu_time_of(|| s.pointer_up(pt(11.0, 1.0), false, false));
+    check("move release (commit)", took);
 
     // The box of the 40-column grid of 2 mm squares on a 3 mm pitch.
     let rows = (OUTLINES - 1) / 40;
@@ -131,9 +134,8 @@ fn moving_rotating_and_resizing_a_big_compound_path_stays_interactive() {
         })
         .collect();
     check("resize drag frame", frame_time(&mut s, &steps, false));
-    let started = Instant::now();
-    s.pointer_up(*steps.last().unwrap(), false, false);
-    check("resize release (commit)", started.elapsed());
+    let ((), took) = cpu_time_of(|| s.pointer_up(*steps.last().unwrap(), false, false));
+    check("resize release (commit)", took);
     let resized = first_extra_corner(&s);
     assert!(resized.x > 3.0, "the resize committed: {resized:?}");
 
@@ -148,8 +150,7 @@ fn moving_rotating_and_resizing_a_big_compound_path_stays_interactive() {
         .map(|k| pt(handle.x + f64::from(k) * 5.0, handle.y + f64::from(k) * 5.0))
         .collect();
     check("rotate drag frame", frame_time(&mut s, &steps, false));
-    let started = Instant::now();
-    s.pointer_up(*steps.last().unwrap(), false, false);
-    check("rotate release (commit)", started.elapsed());
+    let ((), took) = cpu_time_of(|| s.pointer_up(*steps.last().unwrap(), false, false));
+    check("rotate release (commit)", took);
     assert_ne!(first_extra_corner(&s), resized, "the rotation committed");
 }
