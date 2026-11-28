@@ -1,6 +1,6 @@
 # Generator UI polish: nothing armed by itself, arm and disarm by hand, then a better look
 
-Status: **Slice 1 Done (PR #527, 2026-11-27); slice 2 (set up, then place) Ready for the architect's one-point review and UX notes, 2026-11-28**; slice 3 (generators in the Library) Draft (Idea)
+Status: **Slice 1 Done (PR #527, 2026-11-27); slice 2 (set up, then place) Done (PR #TBD, 2026-11-28)**; slice 3 (generators in the Library) Draft (Idea)
 Priority: Should
 Origin: Customer (2026-11-25, after PR #481: "functional now, the UI needs another pass"; 2026-11-27, translated: "nothing in the Generators tool is armed automatically"). Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 
@@ -61,6 +61,19 @@ Words as in slice 1 ("armed", "segment"). A **pending object** is the not-yet-pl
 18. Given the gate, then acceptance tests cover criteria 9 to 17: arming shows "New gear" without Stroke/Fill; changing Teeth redraws the ghost (CPU-time test per kind for the biggest default ghost, not wall time); placing uses the edited values; first-use factory values, second-use remembered values, factory values again after restart; code Symbology and Content before placing; one undo step; Escape order (field, release, leave); Enter in a field does not place; nothing of this is in the saved file (format version unchanged).
 
 **Needs an architect?** Probably **no ADR**: the pending object is **tool state in the editor session** (`curvyo-editor-wasm/src/session/generators.rs`, next to `GeneratorsState`), not document state, no format change, no new crate, no dependency. One short **architect review, not an ADR**, before the plan: (a) the value and preview calls of ADR 0080 section 2 and the Draft of ADR 0083 section 13.13 today address a placed object by id; the pending object needs the same calls without an id, so the review decides whether that is one extra "pending" target on the existing wasm-bindgen API (preferred, no new public surface in a `*-core` crate) or a change to the core parameter types, and (b) that the session memory of criterion 12 lives in the session, not the core. If (a) needs a change to a public core type or to the `format_version`, that becomes an ADR amendment and the story goes back to Draft.
+
+## Slice 2 as built (lead decisions of 2026-11-28, all **(Proposal)**, vetoable at the demo)
+
+- Subject line: "New " plus the placed object's name ("New box", "New path box", "New QR code", "New EAN-13").
+- Box from path keeps the shipped pick mode (never disabled; click an outline or Enter on the selection), and a pick
+  still ends in Select (so "stays armed" does not apply to it, architect note 4); its block shows no source row. The
+  Select bar's button builds with the values last used.
+- No knobs while armed (they stay a Select-tool feature).
+- An empty selection while armed also shows the pending block (UX notes 3.4); any other selection shows its own properties.
+- The Tab bridge from the bar into the block, the "release returns to the earlier tab" rule and the memory write for a
+  resize of one generated object are not built (resize of one object does not update the remembered values).
+- Memory handover: the host reads `generator_memory_json` from the old session and passes it to the new one when
+  another document becomes the editor's session; it is never stored.
 
 ## Slice 3: generators in the Library with presets (Draft, Idea; not decided, not scheduled)
 
