@@ -17,9 +17,10 @@ import {
   withMax,
   withMin,
 } from "@/lib/pencilSettings";
+import { EDIT_SELECTED_TOOLTIP, ERASE_MODES, STABILISER_PARAM, STABILISER_TOOLTIP } from "@/lib/pencilControls";
 import type { TraceParam } from "@/lib/traceText";
 import { Button } from "@/components/ui/button";
-import { Activity, Gauge } from "lucide-react";
+import { Activity, Eraser, Gauge, PenLine } from "lucide-react";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import { BarGroup } from "@/components/TextBar";
 import { useRowStarts } from "@/components/SelectToolbar";
@@ -64,8 +65,9 @@ function Group({ children, divider = true }: { children: React.ReactNode; divide
   );
 }
 
-/** The Pencil bar (`specs/0158-pen-display` slice 1, UX notes §2, design-system row "Pencil bar"):
- * Smoothing, Simulate pressure, Min and Max, Curve, and the "No pen pressure" state. The values
+/** The Pencil bar (`specs/0158-pen-display` slice 1, UX notes §2 and 12.1, design-system row "Pencil
+ * bar"): Smoothing and Stabiliser, Simulate pressure, Min and Max, Curve, Edit selected path, Erase,
+ * and the "No pen pressure" state. The values
  * live for the app run (`lib/pencilSettings`); the session takes them at the next stroke. */
 export function PencilBar({ editor }: { editor: EditorSession }) {
   const settings = useSyncExternalStore(subscribePencilSettings, pencilSettings);
@@ -98,6 +100,19 @@ export function PencilBar({ editor }: { editor: EditorSession }) {
           onCreate={() => undefined}
           onReturnFocus={back}
         />
+        <Tooltip side="bottom" content={STABILISER_TOOLTIP}>
+          <div>
+          <TraceField
+            param={STABILISER_PARAM}
+            name="Pencil stabiliser"
+            value={settings.stabiliser}
+            onValue={(value) => setPencilSettings({ ...pencilSettings(), stabiliser: value })}
+            onEndDrag={() => undefined}
+            onCreate={() => undefined}
+            onReturnFocus={back}
+          />
+          </div>
+        </Tooltip>
       </Group>
       <Group>
         <ToggleButton icon={Gauge} look="bar"
@@ -147,6 +162,29 @@ export function PencilBar({ editor }: { editor: EditorSession }) {
             onReturnFocus={back}
           />,
         )}
+      </Group>
+      <Group>
+        <ToggleButton icon={PenLine} look="bar"
+          label="Edit selected path"
+          tooltip={EDIT_SELECTED_TOOLTIP}
+          pressed={settings.editSelected}
+          onPressedChange={(on) => setPencilSettings({ ...pencilSettings(), editSelected: on })}
+          onReturnFocus={back}
+        />
+      </Group>
+      <Group>
+        <Eraser aria-hidden size={16} className="mr-1 text-[var(--toolbar-icon)]" />
+        <ToggleGroup
+          label="Erase"
+          options={ERASE_MODES}
+          value={settings.eraseSegment ? "segment" : "object"}
+          onChange={(mode) => setPencilSettings({ ...pencilSettings(), eraseSegment: mode === "segment" })}
+          itemWidth={64}
+          itemHeight={28}
+          bar
+          tooltipSide="bottom"
+          onReturnFocus={back}
+        />
       </Group>
       {settings.penSeen && settings.noPressure ? (
         <Group>
