@@ -98,6 +98,34 @@ pub fn plan_value(
     value: &ParamValue,
 ) -> Result<ValuePlan, InstanceError> {
     let snapshot = document.generated(id).ok_or(InstanceError::NoSuchObject)?;
+    // The fill the Finder colour starts as (UX notes of `0144` §3).
+    let fill = match document.object(id) {
+        Some(ObjectSnapshot::Path(path)) => {
+            let fill = &path.style.fill;
+            Some(
+                fill.painted_gradient()
+                    .and_then(|gradient| gradient.stops.as_slice().first().map(|stop| stop.colour))
+                    .unwrap_or(fill.color),
+            )
+        }
+        _ => None,
+    };
+    plan_value_snapshot(settings, snapshot, fill, key, value)
+}
+
+/// [`plan_value`] for an object that is only a snapshot: the document is not read (the pending
+/// object of `0151` has no node, `NodeId::NONE`). `fill` is the colour the Finder colour starts as
+/// when it is switched on.
+///
+/// # Errors
+/// [`InstanceError::UnknownKind`] or [`InstanceError::WrongValue`].
+pub fn plan_value_snapshot(
+    settings: &ExtensionSettings,
+    snapshot: GeneratedSnapshot,
+    fill: Option<curvyo_document_core::Color>,
+    key: &str,
+    value: &ParamValue,
+) -> Result<ValuePlan, InstanceError> {
     let found = find_kind(settings, &snapshot.record.kind).ok_or(InstanceError::UnknownKind)?;
     let schema = found.kind.schema();
     let param = schema
@@ -117,13 +145,8 @@ pub fn plan_value(
             ParamValue::from_stored(stored)
                 == Some(ParamValue::Colour(curvyo_document_core::Color::BLACK))
         })
-        && let Some(ObjectSnapshot::Path(path)) = document.object(id)
+        && let Some(colour) = fill
     {
-        let fill = &path.style.fill;
-        let colour = fill
-            .painted_gradient()
-            .and_then(|gradient| gradient.stops.as_slice().first().map(|stop| stop.colour))
-            .unwrap_or(fill.color);
         params.insert(
             "finder_colour".to_owned(),
             ParamValue::Colour(colour).to_stored(),

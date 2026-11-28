@@ -254,21 +254,44 @@ pub fn is_refused(
 /// outlines only (`Edit::Draft`).
 #[must_use]
 pub fn new_ghost_record(found: &KindRef) -> Option<GeneratedRecord> {
-    let defaults = Param::defaults(&found.kind.schema());
-    let generated = generate(found, &defaults, 0, Some(Edit::Draft))?;
-    Some(record_of(
-        &stored_kind(found.manifest.id, found.kind.id),
-        0,
-        &generated,
-    ))
+    new_ghost_record_with(found, &Param::defaults(&found.kind.schema()))
+}
+
+/// [`new_ghost_record`] for the values `params`; content the generator cannot draw keeps the
+/// outline of the factory values (ADR 0091 §3).
+#[must_use]
+pub fn new_ghost_record_with(found: &KindRef, params: &StoredParams) -> Option<GeneratedRecord> {
+    let generated = generate(found, params, 0, Some(Edit::Draft))?;
+    let kind = stored_kind(found.manifest.id, found.kind.id);
+    if generated.parts.is_empty() {
+        let factory = Param::defaults(&found.kind.schema());
+        let held = record_of(&kind, 0, &generate(found, &factory, 0, Some(Edit::Draft))?);
+        return Some(record_keeping(&held, &generated));
+    }
+    Some(record_of(&kind, 0, &generated))
 }
 
 /// The record of a new object of `found` at its defaults, and what the generator returned.
 #[must_use]
 pub fn new_record(found: &KindRef) -> Option<(GeneratedRecord, Generated)> {
-    let defaults = Param::defaults(&found.kind.schema());
-    let generated = generate(found, &defaults, 0, None)?;
+    new_record_with(found, &Param::defaults(&found.kind.schema()))
+}
+
+/// [`new_record`] for the values `params` (the pending object of `0151`): when the generator
+/// answers no parts for them the record keeps the outline of the factory values with these
+/// values, as an edit of a placed object does (ADR 0091 §3).
+#[must_use]
+pub fn new_record_with(
+    found: &KindRef,
+    params: &StoredParams,
+) -> Option<(GeneratedRecord, Generated)> {
+    let generated = generate(found, params, 0, None)?;
     let kind = stored_kind(found.manifest.id, found.kind.id);
+    if generated.parts.is_empty() {
+        let factory = Param::defaults(&found.kind.schema());
+        let held = record_of(&kind, 0, &generate(found, &factory, 0, None)?);
+        return Some((record_keeping(&held, &generated), generated));
+    }
     Some((record_of(&kind, 0, &generated), generated))
 }
 
@@ -285,7 +308,28 @@ pub fn place(
     centre: Point,
 ) -> Result<NodeId, InstanceError> {
     let found = find_kind(settings, kind).ok_or(InstanceError::UnknownKind)?;
-    let (record, _) = new_record(&found).ok_or(InstanceError::UnknownKind)?;
+    place_with(
+        document,
+        settings,
+        kind,
+        centre,
+        &Param::defaults(&found.kind.schema()),
+    )
+}
+
+/// [`place`] with the values `params` instead of the defaults.
+///
+/// # Errors
+/// As [`place`].
+pub fn place_with(
+    document: &Document,
+    settings: &ExtensionSettings,
+    kind: &str,
+    centre: Point,
+    params: &StoredParams,
+) -> Result<NodeId, InstanceError> {
+    let found = find_kind(settings, kind).ok_or(InstanceError::UnknownKind)?;
+    let (record, _) = new_record_with(&found, params).ok_or(InstanceError::UnknownKind)?;
     let frame = Affine::new(1.0, 0.0, 0.0, 1.0, centre.x, centre.y);
     document
         .create_generated_seeded(&record, frame)
@@ -293,9 +337,10 @@ pub fn place(
 }
 
 pub use crate::instance_scale::{ResizePlan, apply_resize, is_resize, plan_resize, resize};
-pub use crate::instance_switch::{Switched, switch_kind};
+pub use crate::instance_switch::{Switched, switch_kind, switch_record};
 pub use crate::instance_value::{
     Changed, InstanceSource, ValuePlan, change_parameter, change_value, plan_value,
+    plan_value_snapshot,
 };
 
 /// Converts the generated object `id` into plain paths in one commit (a gear becomes one path, a

@@ -64,45 +64,65 @@ pub fn switch_kind(
     target: &str,
 ) -> Result<Switched, InstanceError> {
     let snapshot = document.generated(id).ok_or(InstanceError::NoSuchObject)?;
-    let from = find_kind(settings, &snapshot.record.kind).ok_or(InstanceError::UnknownKind)?;
-    let to = find_kind(settings, target).ok_or(InstanceError::UnknownKind)?;
-    match (from.kind.family, to.kind.family) {
-        (Some(a), Some(b)) if a == b => {}
-        _ => return Err(InstanceError::WrongValue),
+    let (record, switched) = switch_record(settings, &snapshot.record, target)?;
+    if switched.kind == snapshot.record.kind {
+        return Ok(switched);
     }
-    let kind = stored_kind(to.manifest.id, to.kind.id);
-    if kind == snapshot.record.kind {
-        return Ok(Switched {
-            kind,
-            refused: false,
-        });
-    }
-    let params = carried(&from, &to, &snapshot.record.params);
-    let generated =
-        generate(&to, &params, snapshot.record.seed, None).ok_or(InstanceError::UnknownKind)?;
-    let refused = generated.parts.is_empty();
-    // A plain generation: the stored truth wins. Content the target cannot encode keeps the stored
-    // outline with the new parameters (ADR 0091 §3).
-    let record = if refused {
-        GeneratedRecord {
-            kind: kind.clone(),
-            seed: snapshot.record.seed,
-            params: generated.params,
-            parts: snapshot.record.parts.clone(),
-            part_keys: snapshot.record.part_keys.clone(),
-            part_paints: snapshot.record.part_paints.clone(),
-        }
-    } else {
-        record_of(&kind, snapshot.record.seed, &generated)
-    };
     document
         .change_generated(
             id,
             &record,
             snapshot.frame,
             CHANGE_PARAMETER_COMMIT_LABEL,
-            &[(KEY_SUBJECT_KIND, kind.clone())],
+            &[(KEY_SUBJECT_KIND, switched.kind.clone())],
         )
         .map_err(|_| InstanceError::Refused)?;
-    Ok(Switched { kind, refused })
+    Ok(switched)
+}
+
+/// The record `stored` has after a switch to the kind `target` of the same family, and what the
+/// switch did; nothing is written (the object of a pending code is a record only, `0151`).
+///
+/// # Errors
+/// [`InstanceError::UnknownKind`], or [`InstanceError::WrongValue`] for a target of another
+/// family.
+pub fn switch_record(
+    settings: &ExtensionSettings,
+    stored: &GeneratedRecord,
+    target: &str,
+) -> Result<(GeneratedRecord, Switched), InstanceError> {
+    let from = find_kind(settings, &stored.kind).ok_or(InstanceError::UnknownKind)?;
+    let to = find_kind(settings, target).ok_or(InstanceError::UnknownKind)?;
+    match (from.kind.family, to.kind.family) {
+        (Some(a), Some(b)) if a == b => {}
+        _ => return Err(InstanceError::WrongValue),
+    }
+    let kind = stored_kind(to.manifest.id, to.kind.id);
+    if kind == stored.kind {
+        return Ok((
+            stored.clone(),
+            Switched {
+                kind,
+                refused: false,
+            },
+        ));
+    }
+    let params = carried(&from, &to, &stored.params);
+    let generated = generate(&to, &params, stored.seed, None).ok_or(InstanceError::UnknownKind)?;
+    let refused = generated.parts.is_empty();
+    // A plain generation: the stored truth wins. Content the target cannot encode keeps the stored
+    // outline with the new parameters (ADR 0091 §3).
+    let record = if refused {
+        GeneratedRecord {
+            kind: kind.clone(),
+            seed: stored.seed,
+            params: generated.params,
+            parts: stored.parts.clone(),
+            part_keys: stored.part_keys.clone(),
+            part_paints: stored.part_paints.clone(),
+        }
+    } else {
+        record_of(&kind, stored.seed, &generated)
+    };
+    Ok((record, Switched { kind, refused }))
 }
