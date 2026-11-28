@@ -441,8 +441,8 @@ and the colour, never a sliding switch (I12).
 - **Canvas symbol pill** (laser page, View: Operations; drawn by
   `curvyo-render-core/src/operation_symbol.rs`): **one pill per object** holding the symbols of
   every kind the object is in (Frage 455, recommended A): 22 px high, radius 11 (full), 3 px
-  padding, symbols 16 px **centred** in 16 x 16 cells 4 px apart (so a pill of n symbols is
-  `6 + 16n + 4(n − 1)` px wide), `--toolbar-bg` ground, 1 px `--lane-line` edge; the symbol's own
+  padding above and below and 6 px left and right (`0165` criterion 5), symbols 16 px **centred**
+  in 16 x 16 cells 4 px apart (so a pill of n symbols is `12 + 16n + 4(n − 1)` px wide), `--toolbar-bg` ground, 1 px `--lane-line` edge; the symbol's own
   1.5 px outline is drawn inside its cell (inset 0.75 px), so it does not shift the visual centre
   (I1). **Anchor (Frage 459 A, customer 2026-11-27):** centred over the object, its bottom edge
   6 px above the object's top edge, moved inside the viewport when it would leave it (Proposal);
@@ -454,8 +454,16 @@ and the colour, never a sliding switch (I12).
   multi-selection keep their centred pills and move past the group box's handles; a pill with no
   place left on screen is not drawn. Collision skip, the 500 cap and the muted ink stay as in 13.3 and
   13.4; a pill counts as one item and collides as a whole.
+  **Remove from an operation (`0165` criterion 6):** with the Select tool, a symbol whose operation
+  holds the object by its own key shows an × in ink in its cell under the pointer (an inherited
+  assignment, a test grid's pill and a dimmed pill show none); a press arms the cell (rounded
+  `--destructive` ground, white ×, the "Armed action" look); a second press on it removes the
+  object from that operation, one step "Remove from <name>". Leaving the cell, Escape or a press
+  elsewhere disarms; one cell is armed at a time. No 400 ms guard and no 4 s timeout on the canvas
+  (Proposal: the pointer must stay on the cell, which already ends it).
   **Built:** 0164 S3 (`chips_list`, `pill_width`; `ChipItem.handles` set by
-  `curvyo-editor-wasm` `look_overlay.rs` for the selected items).
+  `curvyo-editor-wasm` `look_overlay.rs` for the selected items); 0165 (`chips_list_marked`,
+  `pill_cells`; `session/operations/pill_remove.rs`).
 
 ## 14. Tab
 
