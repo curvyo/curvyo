@@ -1,6 +1,6 @@
 # Laser page polish: Bridge on text, Test grid tool, clone drop, operation pill remove
 
-Status: Ready (customer request 2026-11-28; small fixes and one small interaction, all reversible in one PR)
+Status: Done (PR #534)
 Priority: Should
 Origin: Customer, 2026-11-28 (translated): "Now the Bridge text fix. Then: the test grid tool may only be visible when a laser page is active; now it is greyed out, it should be gone completely. When you drag a linked clone onto the laser page, the view jumps to the centre; expected: the view stays as it is. When you place a laser test grid, it stays in test grid placing; it should switch to selection, like all other tools. Then I want 3 px more padding left and right in the operation pill, and on hover over an operation an x should appear; one click arms it (red), the next click deletes it (we already have armed operations several times)."
 Depends on: `0156` (Bridge), `0112` (Test grid), `0049` (linked clone), `0101` (operations, assignment), `0164` (operation pill, ToggleButton/armed looks).
