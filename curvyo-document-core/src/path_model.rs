@@ -500,6 +500,13 @@ pub enum PathEditError {
     /// outline coordinate (`specs/0049-linked-clone` criterion 17): nothing was written.
     #[error("a linked clone would move beyond the limit of 10 km")]
     CloneOutOfRange(NodeId),
+    /// A path command carried a width profile in a shared document, where width profiles are not
+    /// exchanged yet (ADR 0053; `specs/0158-pen-display` slice 3 criterion 24).
+    #[error("width profiles are not available in shared documents yet")]
+    Shared,
+    /// A path command carried a width point whose position or multiplier is out of range.
+    #[error("width point position or multiplier is invalid")]
+    InvalidWidthProfile,
 }
 
 #[cfg(test)]

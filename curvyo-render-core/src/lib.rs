@@ -48,6 +48,7 @@ mod operation_symbol;
 mod origin_marker;
 mod pen_cue;
 mod pen_preview;
+mod pencil_cues;
 mod pencil_preview;
 mod reference_box;
 mod refusal_outline;
@@ -108,7 +109,11 @@ pub use operation_symbol::{
 pub use origin_marker::{ORIGIN_MARKER_MIN_PAGE_PX, build_origin_marker};
 pub use pen_cue::{ClosingCue, PenCue, build_pen_cue};
 pub use pen_preview::{CurvePreview, build_curve_pen_preview, build_pen_preview};
-pub use pencil_preview::build_pencil_preview;
+pub use pencil_cues::{PencilCue, build_pencil_cue, build_redraw_veil, build_segment_band};
+pub use pencil_preview::{
+    PencilChunkDraw, build_pencil_chunk, build_pencil_end_cap, build_pencil_preview,
+    build_pencil_rope,
+};
 pub use reference_box::{ReferenceBoxInput, ReferenceMark};
 pub use refusal_outline::build_refusal_outlines;
 pub use select_box::{SelectDecorationInput, SelectionBox, build_context_outline};
@@ -117,7 +122,7 @@ pub use shape_preview::build_shape_live_preview;
 pub use text_edit_overlay::{TextEditOverlay, build_text_edit_overlay};
 pub use theme::{
     CANVAS_BG, CHECKER_A, CHECKER_B, GUIDE, OP_CHIP_GROUND, OP_CUT, OP_ENGRAVE_HATCH, OP_INK,
-    OP_LANE_LINE, OP_MUTED_INK, PASTEBOARD_BG,
+    OP_LANE_LINE, OP_MUTED_INK, PASTEBOARD_BG, PEN_ROPE, PREVIEW_NEW,
 };
 pub use tiling_overlay::{KnobState, TilingCircleGuide, build_tiling_circle};
 pub use toolpath_look::{

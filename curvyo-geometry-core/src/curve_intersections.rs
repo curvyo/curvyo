@@ -25,6 +25,7 @@ use curvyo_document_core::{Point, Vec2};
 
 use crate::curve_chords::{CUT_MERGE_MM, Chord, Cubic, chord_hit, dist, lerp};
 use crate::curve_contacts::{Candidate, contact_cuts, gap_to};
+use crate::curve_pairs::{away_from, candidate_pairs, cumulative, junctions};
 use crate::curve_settle::settle;
 use crate::outline_touch::TOUCH_DISTANCE_MM;
 use crate::{Outline, OutlineTriple};
@@ -37,7 +38,7 @@ const REACH_MM: f64 = TOUCH_DISTANCE_MM + 2.0 * FLAT_MM;
 
 /// Two segments of one contour with a run of at most this length between them are neighbours,
 /// like the chords of `touching_outlines`.
-const NEIGHBOUR_MM: f64 = 2.0 * TOUCH_DISTANCE_MM;
+pub(crate) const NEIGHBOUR_MM: f64 = 2.0 * TOUCH_DISTANCE_MM;
 
 /// The recursion stops here whatever the flatness (a guard; a parameter step of 2^-40).
 const MAX_DEPTH: u32 = 40;
@@ -57,7 +58,7 @@ pub struct CutParameter {
 pub(crate) struct Seg {
     pub(crate) curve: Cubic,
     /// Both handles are exactly zero: the parameter is linear along the chord.
-    line: bool,
+    pub(crate) line: bool,
 }
 
 impl Seg {
@@ -387,51 +388,6 @@ fn doubled(a: &Seg, b: &Seg, low: Meeting, high: Meeting) -> bool {
     })
 }
 
-/// The sweep's entry for one segment: its box, grown so that boxes within reach overlap.
-struct Item {
-    id: SegmentId,
-    bounds: (f64, f64, f64, f64),
-}
-
-/// Whether the polyline length between two segments of one contour is short enough that they are
-/// neighbours, and the points where they join (meetings there are the join, not a cut).
-fn junctions(outline: &Outline<'_>, along: &[f64], segs: &[Seg], i: usize, j: usize) -> Vec<Point> {
-    let (low, high) = (i.min(j), i.max(j));
-    let mut joins = Vec::new();
-    let forward = along[high] - along[low + 1];
-    if forward <= NEIGHBOUR_MM {
-        joins.push(segs[low].curve.0[3]);
-    }
-    if outline.closed {
-        let total = along[segs.len()];
-        let wrap = along[low] + (total - along[high + 1]);
-        if wrap <= NEIGHBOUR_MM {
-            joins.push(segs[low].curve.0[0]);
-        }
-    }
-    joins
-}
-
-/// The cumulative chord length at the start of each segment, and in total at the end.
-fn cumulative(segs: &[Seg]) -> Vec<f64> {
-    let mut along = Vec::with_capacity(segs.len() + 1);
-    along.push(0.0);
-    for seg in segs {
-        let last = along[along.len() - 1];
-        along.push(last + dist(seg.curve.0[0], seg.curve.0[3]));
-    }
-    along
-}
-
-/// The cuts at `contour` that a pair of segments makes: the meetings that are not just the
-/// point where two neighbours join.
-fn away_from(joins: &[Point], a: &Seg, b: &Seg, meeting: Meeting) -> bool {
-    let (pa, pb) = (a.point_at(meeting.0), b.point_at(meeting.1));
-    !joins
-        .iter()
-        .any(|&j| dist(pa, j) <= CUT_MERGE_MM && dist(pb, j) <= CUT_MERGE_MM)
-}
-
 /// Where each contour is cut by the others and by itself: per contour, the cut parameters in
 /// order along it, cuts within 0.01 mm of each other merged, cuts within 0.001 mm of a
 /// node made at the node, and the two end nodes of an open contour left out (a cut at an end adds
@@ -439,6 +395,16 @@ fn away_from(joins: &[Point], a: &Seg, b: &Seg, meeting: Meeting) -> bool {
 /// pass. Segments that share a stretch are cut at the two ends of it.
 #[must_use]
 pub fn cut_parameters(contours: &[Outline<'_>]) -> Vec<Vec<CutParameter>> {
+    cuts_focused(contours, None)
+}
+
+/// [`cut_parameters`], with a `focus` only for the pairs that involve that contour (with the
+/// others and with itself); the other contours' lists are then empty
+/// (`specs/0158-pen-display` slice 3 criterion 26, [`crate::cut_parameters_of`]).
+pub(crate) fn cuts_focused(
+    contours: &[Outline<'_>],
+    focus: Option<usize>,
+) -> Vec<Vec<CutParameter>> {
     let segs: Vec<Vec<Seg>> = contours.iter().map(segments_of).collect();
     let along: Vec<Vec<f64>> = segs.iter().map(|s| cumulative(s)).collect();
     let mut raw: Vec<Vec<(usize, f64)>> = vec![Vec::new(); contours.len()];
@@ -447,6 +413,9 @@ pub fn cut_parameters(contours: &[Outline<'_>]) -> Vec<Vec<CutParameter>> {
     let mut groups: BTreeMap<(usize, usize), Vec<Candidate>> = BTreeMap::new();
 
     for (c, list) in segs.iter().enumerate() {
+        if focus.is_some_and(|f| f != c) {
+            continue;
+        }
         for (k, seg) in list.iter().enumerate() {
             // A cubic can cross itself.
             if !seg.line {
@@ -465,7 +434,7 @@ pub fn cut_parameters(contours: &[Outline<'_>]) -> Vec<Vec<CutParameter>> {
             }
         }
     }
-    for (first, second) in candidate_pairs(&segs) {
+    for (first, second) in candidate_pairs(&segs, focus, REACH_MM) {
         let (a, b) = (&segs[first.0][first.1], &segs[second.0][second.1]);
         let mut hits = Hits::default();
         meet(a, b, Branch::whole(a), Branch::whole(b), 0, &mut hits);
@@ -514,47 +483,13 @@ pub fn cut_parameters(contours: &[Outline<'_>]) -> Vec<Vec<CutParameter>> {
         .zip(&segs)
         .zip(&along)
         .zip(raw)
-        .map(|(((outline, list), along), cuts)| settle(outline, list, along, cuts))
-        .collect()
-}
-
-/// A segment as `(contour, segment)`.
-type SegmentId = (usize, usize);
-
-/// The pairs of segments whose boxes are within reach of each other, each pair once, found by a
-/// sweep over the boxes sorted by their minimum x. The first of a pair is the smaller id.
-fn candidate_pairs(segs: &[Vec<Seg>]) -> Vec<(SegmentId, SegmentId)> {
-    let mut items: Vec<Item> = Vec::new();
-    for (c, list) in segs.iter().enumerate() {
-        for (k, seg) in list.iter().enumerate() {
-            let b = seg.curve.bounds();
-            let grow = REACH_MM * 0.5;
-            items.push(Item {
-                id: (c, k),
-                bounds: (b.0 - grow, b.1 + grow, b.2 - grow, b.3 + grow),
-            });
-        }
-    }
-    let mut order: Vec<usize> = (0..items.len()).collect();
-    order.sort_by(|&l, &r| {
-        items[l]
-            .bounds
-            .0
-            .total_cmp(&items[r].bounds.0)
-            .then(l.cmp(&r))
-    });
-    let mut pairs = Vec::new();
-    let mut active: Vec<usize> = Vec::new();
-    for &index in &order {
-        let item = &items[index];
-        active.retain(|&held| items[held].bounds.1 >= item.bounds.0);
-        for &held in &active {
-            let other = &items[held];
-            if other.bounds.2 <= item.bounds.3 && item.bounds.2 <= other.bounds.3 {
-                pairs.push((other.id.min(item.id), other.id.max(item.id)));
+        .enumerate()
+        .map(|(c, (((outline, list), along), cuts))| {
+            if focus.is_some_and(|f| f != c) {
+                Vec::new()
+            } else {
+                settle(outline, list, along, cuts)
             }
-        }
-        active.push(index);
-    }
-    pairs
+        })
+        .collect()
 }

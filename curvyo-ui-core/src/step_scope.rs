@@ -296,6 +296,10 @@ pub const EDIT_STEPS: &[&str] = &[
     "extend_path",
     "connect_paths",
     "close_path",
+    // `specs/0158-pen-display` slice 3: a Pencil stroke that continues or redraws the edit target.
+    "continue_stroke",
+    "redraw_stroke",
+    "replace_stretch",
     "edit_text",
     "change_font",
     "change_text_size",

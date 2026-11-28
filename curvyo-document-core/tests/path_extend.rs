@@ -79,6 +79,7 @@ fn growth(document: &Document, path: NodeId, end: PathEnd, added: Vec<NewAnchor>
         absorb: None,
         replace: Vec::new(),
         drop: Vec::new(),
+        profile: None,
     }
 }
 

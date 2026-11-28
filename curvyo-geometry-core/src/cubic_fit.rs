@@ -6,8 +6,8 @@ mod safe_fit;
 use curvyo_document_core::{Point as DocPoint, Vec2 as DocVec};
 use kurbo::{BezPath, PathEl, Point};
 
-pub(crate) use safe_fit::fit_to_cubic;
-use safe_fit::{STRAY, simplify, strays};
+use safe_fit::{STRAY, strays};
+pub(crate) use safe_fit::{fit_to_cubic, simplify};
 
 use crate::OutlineTriple;
 
@@ -22,8 +22,24 @@ const COINCIDENT_MM: f64 = 1e-6;
 /// kurbo 0.13.1's root solver). A piece of fewer than three distinct points, or one within the
 /// accuracy of its chord, is a line; a point at a local hairpin is dropped.
 pub(crate) fn fit_piece(piece: &[Point], accuracy: f64) -> BezPath {
-    fit_kept(&cleaned(piece, accuracy), accuracy)
+    fit_kept(&cleaned(piece, accuracy), accuracy, (None, None))
 }
+
+/// [`fit_piece`] whose curve leaves the first point along `start` and reaches the last point
+/// along `end` where they are given (ADR 0095 amendment S2: the seams of the live fit). kurbo takes
+/// a range's end tangents from its source, so the forced directions are the Catmull-Rom source's
+/// end tangents. A piece fitted as a line keeps its chord.
+pub(crate) fn fit_piece_between(
+    piece: &[Point],
+    accuracy: f64,
+    start: Option<kurbo::Vec2>,
+    end: Option<kurbo::Vec2>,
+) -> BezPath {
+    fit_kept(&cleaned(piece, accuracy), accuracy, (start, end))
+}
+
+/// Forced end tangents of a piece, `None` for a free end.
+type EndTangents = (Option<kurbo::Vec2>, Option<kurbo::Vec2>);
 
 /// The points of a piece the fit uses: steps shorter than half the accuracy dropped (noise to
 /// the fit; their hairpins go with them), points at local hairpins dropped, coincident points
@@ -114,8 +130,8 @@ fn bridged(points: Vec<Point>) -> Vec<Point> {
     out
 }
 
-/// [`fit_piece`] on its cleaned points.
-fn fit_kept(piece: &[Point], accuracy: f64) -> BezPath {
+/// [`fit_piece_between`] on its cleaned points.
+fn fit_kept(piece: &[Point], accuracy: f64, ends: EndTangents) -> BezPath {
     let origin = piece[0].to_vec2();
     let local: Vec<Point> = piece.iter().map(|&p| p - origin).collect();
     let (first, last) = (local[0], local[local.len() - 1]);
@@ -131,14 +147,18 @@ fn fit_kept(piece: &[Point], accuracy: f64) -> BezPath {
         line.line_to(piece[piece.len() - 1]);
         return line;
     }
-    let fitted = simplify(&smooth(&local), accuracy);
+    let fitted = simplify(&smooth_between(&local, ends), accuracy);
     // kurbo's error measure casts rays from the source only, so it misses a candidate that
     // runs on past the piece's end along a straight run (a crest's leg into its tip): a fit
     // that strays from the piece's points by more than `STRAY` times the accuracy is split.
     if local.len() >= 4 && strays(&fitted, &local, STRAY * accuracy) {
         let mid = piece.len() / 2;
-        let mut out = fit_kept(&piece[..=mid], accuracy);
-        for element in fit_kept(&piece[mid..], accuracy).elements().iter().skip(1) {
+        let mut out = fit_kept(&piece[..=mid], accuracy, (ends.0, None));
+        for element in fit_kept(&piece[mid..], accuracy, (None, ends.1))
+            .elements()
+            .iter()
+            .skip(1)
+        {
             out.push(*element);
         }
         return out;
@@ -154,12 +174,28 @@ fn fit_kept(piece: &[Point], accuracy: f64) -> BezPath {
 /// A Catmull-Rom curve through `points`: tangent-continuous, so the simplifier can merge its
 /// pieces (it keeps every corner of a polyline).
 pub(crate) fn smooth(points: &[Point]) -> BezPath {
+    smooth_between(points, (None, None))
+}
+
+/// [`smooth`] with the end tangents turned to the given directions (their lengths kept).
+fn smooth_between(points: &[Point], ends: EndTangents) -> BezPath {
     let mut path = BezPath::new();
     path.move_to(points[0]);
     let n = points.len();
+    let forced = |own: kurbo::Vec2, direction: Option<kurbo::Vec2>| match direction {
+        Some(d) if d.hypot() > 0.0 => d * (own.hypot() / d.hypot()),
+        _ => own,
+    };
     let tangent = |i: usize| {
         let (a, b) = (points[i.saturating_sub(1)], points[(i + 1).min(n - 1)]);
-        (b - a) / 6.0
+        let own = (b - a) / 6.0;
+        if i == 0 {
+            forced(own, ends.0)
+        } else if i == n - 1 {
+            forced(own, ends.1)
+        } else {
+            own
+        }
     };
     for i in 0..n - 1 {
         path.curve_to(

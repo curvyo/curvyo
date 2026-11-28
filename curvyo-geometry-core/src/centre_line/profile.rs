@@ -74,6 +74,21 @@ pub(crate) fn fit_profile_within(
     profile_of(&at, &chosen, values, false, base)
 }
 
+/// [`fit_profile_within`] with both end points at their own samples' widths, so the profiles of
+/// two chunks of a live fit meet at the seam's width (ADR 0095 amendment S2).
+pub(crate) fn fit_profile_pinned(
+    anchors: &[OutlineTriple],
+    samples: &[AxisSample],
+    base: f64,
+    bound: f64,
+) -> Option<WidthProfile> {
+    let (at, _) = projected(anchors, samples, false)?;
+    let bound = WidthBound::Fixed(bound);
+    let chosen = greedy(&at, bound);
+    let values = refine(&at, &chosen, true, bound);
+    profile_of(&at, &chosen, values, false, base)
+}
+
 /// Each sample's normalised arc length on the fitted path and its width, and the path's length.
 fn projected(
     anchors: &[OutlineTriple],
@@ -136,13 +151,14 @@ fn profile_of(
 /// The width at each chosen point: the median of the samples nearest to it rather than its own
 /// sample, which may be an outlier (the centre of a flattened round end measures its circle
 /// a flattening tolerance small), kept only where every sample still fits within `bound`.
-/// A closed path's seam keeps its own sample, so it stays periodic.
-fn refine(at: &[(f64, f64)], chosen: &[usize], closed: bool, bound: WidthBound) -> Vec<f64> {
+/// With `pin_ends` (a closed path's seam, a live-fit chunk) the two ends keep their own samples,
+/// so a closed profile stays periodic and chunks meet.
+fn refine(at: &[(f64, f64)], chosen: &[usize], pin_ends: bool, bound: WidthBound) -> Vec<f64> {
     let own: Vec<f64> = chosen.iter().map(|&i| at[i].1).collect();
     let last = chosen.len() - 1;
     let mut values: Vec<f64> = (0..chosen.len())
         .map(|k| {
-            if closed && (k == 0 || k == last) {
+            if pin_ends && (k == 0 || k == last) {
                 return own[k];
             }
             let low = if k == 0 {

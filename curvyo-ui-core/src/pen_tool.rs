@@ -504,6 +504,7 @@ impl PenTool {
                     absorb: None,
                     replace: Vec::new(),
                     drop: Vec::new(),
+                    profile: None,
                 };
                 let path = continuation.path;
                 let committed = document.extend_path(&growth).is_ok();

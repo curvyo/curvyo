@@ -5,6 +5,7 @@
 //! order, one at a time; the tool answers what the sample did. Samples split over batches give
 //! the same answers as one batch, because the tool keeps no batch state.
 
+mod rope;
 mod stroke;
 
 use curvyo_document_core::{Length, Point};
@@ -28,6 +29,9 @@ pub struct PencilSettings {
     pub widths: PencilWidths,
     /// The pressure curve.
     pub curve: PressureCurve,
+    /// The Stabiliser's rope in document mm (slice 3 criterion 6: the session converts the
+    /// screen px at the stroke's first sample); 0 is off.
+    pub rope: Length,
 }
 
 impl Default for PencilSettings {
@@ -37,6 +41,7 @@ impl Default for PencilSettings {
             simulate: false,
             widths: PencilWidths::default(),
             curve: PressureCurve::default(),
+            rope: Length::from_mm(0.0),
         }
     }
 }
@@ -53,7 +58,7 @@ pub enum PencilOutcome {
     /// A contact sample of the gesture in progress.
     Moved,
     /// The tip lifted from a stroke long enough to keep.
-    Finished(PencilStroke),
+    Finished(Box<PencilStroke>),
     /// The tip lifted from a stroke too short to keep (criterion 15).
     TooShort,
     /// The eraser end lifted: the document points of its path.
@@ -66,7 +71,7 @@ pub enum PencilOutcome {
 enum State {
     #[default]
     Idle,
-    Drawing(PencilStroke),
+    Drawing(Box<PencilStroke>),
     Erasing(Vec<Point>),
     /// Escape cancelled the gesture; the rest of the contact draws nothing.
     Ignoring,
@@ -101,7 +106,7 @@ impl PencilTool {
                 } else {
                     let mut stroke = PencilStroke::new(*settings);
                     stroke.push(point, sample.pressure, sample.time_ms);
-                    self.state = State::Drawing(stroke);
+                    self.state = State::Drawing(Box::new(stroke));
                     PencilOutcome::Started
                 }
             }
@@ -144,6 +149,14 @@ impl PencilTool {
     #[must_use]
     pub const fn stroke(&self) -> Option<&PencilStroke> {
         match &self.state {
+            State::Drawing(stroke) => Some(stroke),
+            _ => None,
+        }
+    }
+
+    /// The stroke in progress, to refresh its live fit or pin its start.
+    pub const fn stroke_mut(&mut self) -> Option<&mut PencilStroke> {
+        match &mut self.state {
             State::Drawing(stroke) => Some(stroke),
             _ => None,
         }
@@ -221,7 +234,7 @@ mod tests {
         outcomes
             .iter()
             .filter_map(|o| match o {
-                PencilOutcome::Finished(s) => Some(s.clone()),
+                PencilOutcome::Finished(s) => Some((**s).clone()),
                 _ => None,
             })
             .collect()

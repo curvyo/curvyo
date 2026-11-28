@@ -58,10 +58,23 @@ impl SelectionCombine {
 /// The current set of selected objects, any kind (acceptance criteria 17,
 /// 22: two or more, possibly of different kinds, can be selected
 /// together). Order is selection order, not z-order.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub struct ObjectSelection {
     ids: Vec<NodeId>,
+    /// Counts the changes of `ids`, so a tool can tell a selection it made from a later one
+    /// (`specs/0158-pen-display` slice 3, Frage 471 A: the stroke just drawn is not an edit
+    /// target until something else selects).
+    changes: u64,
 }
+
+/// Two selections are equal when they hold the same ids in the same order.
+impl PartialEq for ObjectSelection {
+    fn eq(&self, other: &Self) -> bool {
+        self.ids == other.ids
+    }
+}
+
+impl Eq for ObjectSelection {}
 
 impl ObjectSelection {
     /// No selection.
@@ -88,8 +101,24 @@ impl ObjectSelection {
         self.ids.is_empty()
     }
 
+    /// How many times the ids changed.
+    #[must_use]
+    pub const fn changes(&self) -> u64 {
+        self.changes
+    }
+
+    /// Counts a change when the length moved from `before`.
+    fn count_if(&mut self, before: usize) {
+        if self.ids.len() != before {
+            self.changes += 1;
+        }
+    }
+
     /// Selects exactly `id`, replacing whatever was selected before.
     pub fn select_single(&mut self, id: NodeId) {
+        if self.ids != [id] {
+            self.changes += 1;
+        }
         self.ids.clear();
         self.ids.push(id);
     }
@@ -99,12 +128,16 @@ impl ObjectSelection {
     pub fn add(&mut self, id: NodeId) {
         if !self.ids.contains(&id) {
             self.ids.push(id);
+            self.changes += 1;
         }
     }
 
     /// Selects exactly `ids`, in the order given, replacing whatever was
     /// selected before (the copies a copy commit just made).
     pub fn set(&mut self, ids: &[NodeId]) {
+        if self.ids != ids {
+            self.changes += 1;
+        }
         self.ids.clear();
         self.ids.extend_from_slice(ids);
     }
@@ -113,6 +146,7 @@ impl ObjectSelection {
     /// every other currently-selected id untouched — including ones from
     /// a different shape kind (acceptance criterion 22).
     pub fn toggle(&mut self, id: NodeId) {
+        self.changes += 1;
         if let Some(position) = self.ids.iter().position(|&existing| existing == id) {
             self.ids.remove(position);
         } else {
@@ -131,7 +165,9 @@ impl ObjectSelection {
     /// one of them is selected, else adds the missing ones.
     pub fn toggle_all(&mut self, ids: &[NodeId]) {
         if !ids.is_empty() && ids.iter().all(|id| self.contains(*id)) {
+            let before = self.ids.len();
             self.ids.retain(|id| !ids.contains(id));
+            self.count_if(before);
         } else {
             self.add_all(ids);
         }
@@ -151,12 +187,17 @@ impl ObjectSelection {
                     self.add(id);
                 }
             }
-            SelectionCombine::Remove => self.ids.retain(|id| !result.contains(id)),
+            SelectionCombine::Remove => {
+                let before = self.ids.len();
+                self.ids.retain(|id| !result.contains(id));
+                self.count_if(before);
+            }
         }
     }
 
     /// Clears the selection.
     pub fn clear(&mut self) {
+        self.count_if(0);
         self.ids.clear();
     }
 
@@ -170,8 +211,10 @@ impl ObjectSelection {
     /// `delete_objects` batch for every *other* still-live id alongside
     /// it.
     pub fn retain_existing(&mut self, objects: &[ObjectSnapshot]) {
+        let before = self.ids.len();
         self.ids
             .retain(|&id| objects.iter().any(|object| object.id() == id));
+        self.count_if(before);
     }
 }
 

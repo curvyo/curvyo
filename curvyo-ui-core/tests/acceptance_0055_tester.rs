@@ -503,6 +503,7 @@ fn c8_pen_extends_an_outline_of_a_compound_path() {
         absorb: None,
         replace: vec![],
         drop: vec![],
+        profile: None,
     };
     d.extend_path(&growth).unwrap();
     assert_eq!(steps(&d), n + 1);
@@ -559,6 +560,7 @@ fn c8_extend_refuses_interior_and_closed_nodes() {
             absorb: None,
             replace: vec![],
             drop: vec![],
+            profile: None,
         };
         let r = d.extend_path(&g);
         if at == id(3) && end == PathEnd::Last {
@@ -584,6 +586,7 @@ fn c9_pen_connect_moves_other_outlines_in() {
         absorb: Some((b, PathEnd::First, id(5))),
         replace: vec![],
         drop: vec![],
+        profile: None,
     };
     d.connect_paths(&g).unwrap();
     assert_eq!(steps(&d), n + 1);

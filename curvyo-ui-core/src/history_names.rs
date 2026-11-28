@@ -182,6 +182,10 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("create_path", "Draw path"),
     // `specs/0158-pen-display` slice 1 criteria 1 and 12.
     ("pencil_stroke", "Pencil stroke"),
+    // `specs/0158-pen-display` slice 3 criterion 34.
+    ("continue_stroke", "Continue stroke"),
+    ("redraw_stroke", "Redraw stroke"),
+    ("replace_stretch", "Replace stretch"),
     ("erase", "Erase"),
     ("extend_path", "Extend path"),
     ("connect_paths", "Connect paths"),

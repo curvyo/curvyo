@@ -574,6 +574,7 @@ fn growth(path: NodeId, end: PathEnd, at: AnchorId) -> PathGrowth {
         absorb: None,
         replace: Vec::new(),
         drop: Vec::new(),
+        profile: None,
     }
 }
 

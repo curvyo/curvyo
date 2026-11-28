@@ -180,6 +180,7 @@ pub fn plan_close_paths(targets: &[CloseTarget<'_>], join: JoinType) -> ClosePla
             absorb: None,
             replace: vec![resolved],
             drop,
+            profile: None,
         });
     }
     ClosePlan { growths, counts }

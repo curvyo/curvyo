@@ -114,6 +114,7 @@ impl PenTool {
                     absorb: None,
                     replace: vec![closing],
                     drop: Vec::new(),
+                    profile: None,
                 };
                 match document.close_paths(&[growth]) {
                     Ok(()) => PointerUpOutcome::Closed(continuation.path),
@@ -206,6 +207,7 @@ impl PenTool {
             absorb: Some((target.path, target.end, target.anchor.id)),
             replace,
             drop,
+            profile: None,
         })
     }
 
@@ -239,6 +241,7 @@ impl PenTool {
             absorb: None,
             replace,
             drop: Vec::new(),
+            profile: None,
         })
     }
 }
