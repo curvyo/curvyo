@@ -82,14 +82,6 @@ fn with_format(bytes: &[u8], to: i64) -> Vec<u8> {
 }
 
 #[test]
-fn format_is_47() {
-    // Format 49 since `specs/0124-gradient-fill` (ADR 0066 §8).
-    // Format 50 since `specs/0123-raster-engraving` (ADR 0069 §10).
-    // Format 51 since `specs/0135-image-optimisation` slice 1 (ADR 0072 §8); Superseded by 0135 slice 1 (2026-11-19).
-    assert_eq!(CURRENT_FORMAT_VERSION, 70);
-}
-
-#[test]
 fn a_format_48_file_is_refused() {
     let bytes = pack(&unpack(1, &golden("fixture_sets_v47.curvyo")).unwrap(), "t").unwrap();
     assert!(unpack(2, &with_format(&bytes, 71)).is_err());

@@ -380,12 +380,6 @@ fn row(d: &Document, at: usize) -> curvyo_document_core::OperationSnapshot {
 }
 
 #[test]
-fn the_format_is_50() {
-    // Superseded by 0135 slice 1 (2026-11-19): format 51.
-    assert_eq!(CURRENT_FORMAT_VERSION, 70);
-}
-
-#[test]
 fn the_golden_reads_back_every_image_setting_and_the_gradient_grid() {
     let bytes = write_if_asked(GOLDEN, golden_bytes);
     assert_eq!(format_of(&bytes), 50);

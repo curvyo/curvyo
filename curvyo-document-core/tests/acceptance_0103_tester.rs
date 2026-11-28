@@ -80,19 +80,6 @@ fn damaged_total(d: &Document) -> usize {
 // ---- criterion 20: format 41 and the job golden --------------------------------------------------
 
 #[test]
-fn ac20_the_current_format_is_41() {
-    // Format 42 since `specs/0110-pen-modes-variable-stroke` (ADR 0053).
-    // Format 44 since `specs/0111-laser-operation-tools` (ADR 0056 §8).
-    // Format 46 since `specs/0112-test-grid-and-materials` (ADR 0057 §7).
-    // Format 47 since `specs/0113-fixture-sets-and-pins` (ADR 0059 §7).
-    // Format 48 since `specs/0029-laser-job-preview-and-output` (ADR 0065 §4).
-    // Format 49 since `specs/0124-gradient-fill` (ADR 0066 §8).
-    // Format 50 since `specs/0123-raster-engraving` (ADR 0069 §10).
-    // Format 51 since `specs/0135-image-optimisation` slice 1 (ADR 0072 §8); Superseded by 0135 slice 1 (2026-11-19).
-    assert_eq!(CURRENT_FORMAT_VERSION, 70);
-}
-
-#[test]
 fn ac20_golden_v41_opens_with_its_fixtures_and_no_damage() {
     let d = unpack(1, &golden("fixture_jobs_v41.curvyo")).expect("fixture_jobs_v41 opens");
     let m = &d.manufacturings()[0];

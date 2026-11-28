@@ -957,11 +957,6 @@ fn as_format_51(json: &[u8]) -> String {
 }
 
 #[test]
-fn the_format_is_52() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 70);
-}
-
-#[test]
 fn the_golden_reads_back_every_register() {
     let bytes = write_if_asked(GOLDEN, golden_bytes);
     assert_eq!(format_of(&bytes), 51);

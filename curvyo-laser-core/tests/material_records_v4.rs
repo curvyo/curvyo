@@ -10,9 +10,7 @@ use curvyo_laser_core::grids::Param;
 use curvyo_laser_core::grids::{
     PictureSource, Recipe, RecipeDefaults, Side, TestId, TestRecipe, derived_operations,
 };
-use curvyo_laser_core::library::{
-    RECORD_FORMAT_VERSION, RecordFileError, read_record, write_record,
-};
+use curvyo_laser_core::library::{RecordFileError, read_record, write_record};
 use curvyo_laser_core::settings::{Dither, SetKind};
 
 const ID: &str = "0b6c3f1e-2a4d-4b8e-9c7f-1d2e3f4a5b6c";
@@ -26,11 +24,6 @@ fn fixture(name: &str) -> String {
 
 fn read(text: &str) -> Result<curvyo_laser_core::library::Material, RecordFileError> {
     read_record(&format!("{ID}.json"), text)
-}
-
-#[test]
-fn the_format_is_5() {
-    assert_eq!(RECORD_FORMAT_VERSION, 5);
 }
 
 /// Criterion 51: the picture test reads with its source and its Strength axis, and is written

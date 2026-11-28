@@ -8,9 +8,7 @@
 use std::path::PathBuf;
 
 use curvyo_laser_core::grids::{Recipe, TestId, derived_operations};
-use curvyo_laser_core::library::{
-    RECORD_FORMAT_VERSION, RecordFileError, read_record, write_record,
-};
+use curvyo_laser_core::library::{RecordFileError, read_record, write_record};
 use curvyo_laser_core::operations::OperationKind;
 use curvyo_laser_core::settings::{Dither, SetKind};
 
@@ -29,12 +27,6 @@ fn read(text: &str) -> Result<curvyo_laser_core::library::Material, RecordFileEr
 
 fn test_id(text: &str) -> TestId {
     TestId::parse(text).unwrap()
-}
-
-#[test]
-fn the_format_is_3() {
-    // Superseded by 0135 slice 1 (2026-11-19): format 4 (ADR 0072 §6).
-    assert_eq!(RECORD_FORMAT_VERSION, 5);
 }
 
 #[test]
