@@ -1,7 +1,7 @@
 //! The box a generator builds from one selected closed outline (ADR 0083 §2, spec `0149`).
 
 use curvyo_document_core::{Affine, Document, NodeId, ObjectSnapshot, Point};
-use curvyo_extension_core::{ClosedPath, Cubic, Generated, Param, ParamValue};
+use curvyo_extension_core::{ClosedPath, Cubic, Generated, Param, ParamValue, StoredParams};
 
 use crate::boolean::{is_open, outlines_of};
 use crate::extensions::ExtensionSettings;
@@ -104,6 +104,7 @@ fn plan(
     settings: &ExtensionSettings,
     kind: &str,
     source: NodeId,
+    base: Option<&StoredParams>,
     edit: Option<curvyo_extension_core::Edit<'_>>,
 ) -> Result<Plan, SourceRefusal> {
     let found = find_kind(settings, kind).ok_or(SourceRefusal::UnknownKind)?;
@@ -118,7 +119,7 @@ fn plan(
         f64::midpoint(bounds.0.x, bounds.1.x),
         f64::midpoint(bounds.0.y, bounds.1.y),
     );
-    let mut params = Param::defaults(&found.kind.schema());
+    let mut params = base.map_or_else(|| Param::defaults(&found.kind.schema()), Clone::clone);
     params.insert(
         target.param.to_owned(),
         ParamValue::Path(translated(&page, -centre.0, -centre.1)).to_stored(),
@@ -166,12 +167,27 @@ pub fn preview(
     kind: &str,
     source: NodeId,
 ) -> Result<Generated, SourceRefusal> {
+    preview_with(document, settings, kind, source, None)
+}
+
+/// [`preview`] from the values `base` instead of the defaults (the pending path box of `0151`).
+///
+/// # Errors
+/// A [`SourceRefusal`] naming why not.
+pub fn preview_with(
+    document: &Document,
+    settings: &ExtensionSettings,
+    kind: &str,
+    source: NodeId,
+    base: Option<&StoredParams>,
+) -> Result<Generated, SourceRefusal> {
     // The marks and refusals need no slits and no plate test: a draft (ADR 0083 §13.13).
     plan(
         document,
         settings,
         kind,
         source,
+        base,
         Some(curvyo_extension_core::Edit::Draft),
     )
     .map(|plan| plan.generated)
@@ -189,7 +205,21 @@ pub fn place_from_source(
     kind: &str,
     source: NodeId,
 ) -> Result<NodeId, SourceRefusal> {
-    let plan = plan(document, settings, kind, source, None)?;
+    place_from_source_with(document, settings, kind, source, None)
+}
+
+/// [`place_from_source`] from the values `base` instead of the defaults.
+///
+/// # Errors
+/// A [`SourceRefusal`]: the notice is its `Display`; nothing was changed.
+pub fn place_from_source_with(
+    document: &Document,
+    settings: &ExtensionSettings,
+    kind: &str,
+    source: NodeId,
+    base: Option<&StoredParams>,
+) -> Result<NodeId, SourceRefusal> {
+    let plan = plan(document, settings, kind, source, base, None)?;
     let record = record_of(&plan.kind, 0, &plan.generated);
     document
         .create_generated_above(&record, plan.frame, source)
@@ -225,7 +255,21 @@ pub fn hover_marks(
     kind: &str,
     source: NodeId,
 ) -> Result<(curvyo_extension_core::Marks, Point), SourceRefusal> {
-    let generated = preview(document, settings, kind, source)?;
+    hover_marks_with(document, settings, kind, source, None)
+}
+
+/// [`hover_marks`] from the values `base` instead of the defaults (the pending Corner angle).
+///
+/// # Errors
+/// A [`SourceRefusal`] naming why not; nothing is drawn then.
+pub fn hover_marks_with(
+    document: &Document,
+    settings: &ExtensionSettings,
+    kind: &str,
+    source: NodeId,
+    base: Option<&StoredParams>,
+) -> Result<(curvyo_extension_core::Marks, Point), SourceRefusal> {
+    let generated = preview_with(document, settings, kind, source, base)?;
     let object = document
         .object(source)
         .ok_or(SourceRefusal::NotOneOutline)?;
