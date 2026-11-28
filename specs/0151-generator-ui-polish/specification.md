@@ -1,6 +1,6 @@
 # Generator UI polish: nothing armed by itself, arm and disarm by hand, then a better look
 
-Status: **Slice 1 Done (PR #527, 2026-11-27); slice 2 (set up, then place) Done (PR #TBD, 2026-11-28)**; slice 3 (generators in the Library) Draft (Idea)
+Status: **Slice 1 Done (PR #527, 2026-11-27); slice 2 (set up, then place) Done (PR #535, 2026-11-28)**; slice 3 (generators in the Library) Draft (Idea)
 Priority: Should
 Origin: Customer (2026-11-25, after PR #481: "functional now, the UI needs another pass"; 2026-11-27, translated: "nothing in the Generators tool is armed automatically"). Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 
