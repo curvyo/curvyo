@@ -103,18 +103,7 @@ impl Session {
             "sketch" => PageKind::Sketch,
             process => return self.add_output_page_with(process, profile),
         };
-        let label = if kind == PageKind::Sketch {
-            curvyo_document_core::ADD_SKETCH_PAGE_COMMIT_LABEL
-        } else {
-            "add_page"
-        };
-        let page = self.recording_unguarded(|this| {
-            this.document.batch(label, |d| {
-                let page = d.add_page_of(&kind).ok()?;
-                this.clear_new_page(d, &page.id);
-                Some(page)
-            })
-        })?;
+        let page = self.recording_unguarded(|this| this.document.add_page_of(&kind).ok())?;
         self.activate_page(&page.id);
         Some(page.id)
     }

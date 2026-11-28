@@ -61,6 +61,7 @@
         ],
         "state": "own",
         "z_offset_shown": false,
+        "max_speed_mm_min": 6000,
         "pick": "best",
         "picks": []
       },
@@ -91,6 +92,7 @@
         "sets": [],
         "state": "damaged",
         "z_offset_shown": false,
+        "max_speed_mm_min": 6000,
         "pick": "best",
         "picks": []
       },
@@ -127,6 +129,7 @@
         ],
         "state": "own",
         "z_offset_shown": false,
+        "max_speed_mm_min": 6000,
         "pick": "best",
         "picks": []
       },

@@ -179,20 +179,19 @@ mod tests {
     #[test]
     fn every_family_page_has_the_output_tabs_of_its_process() {
         let mut s = Session::new(98_004);
-        for (process, tools, materials) in [
-            ("curvyo.cutter", false, false),
-            ("curvyo.embroidery", false, false),
-            ("curvyo.cnc", true, false),
-            ("curvyo.laser", false, true),
+        // Customer revision 2026-11-28: Fixtures on laser and CNC pages only.
+        for (process, tools, materials, fixtures) in [
+            ("curvyo.cutter", false, false, false),
+            ("curvyo.embroidery", false, false, false),
+            ("curvyo.cnc", true, false, true),
+            ("curvyo.laser", false, true, true),
         ] {
             s.add_page_of_kind(process, None).unwrap();
             let tabs = tab_names(&s);
             let at = tabs.iter().position(|t| *t == "document").unwrap();
             assert_eq!(tabs[at + 1], "operations", "{process}");
-            assert!(
-                tabs.contains(&"fixtures") && tabs.contains(&"machines"),
-                "{process}"
-            );
+            assert!(tabs.contains(&"machines"), "{process}");
+            assert_eq!(tabs.contains(&"fixtures"), fixtures, "{process}");
             assert_eq!(tabs.contains(&"tools"), tools, "{process}");
             assert_eq!(tabs.contains(&"materials"), materials, "{process}");
             assert!(s.press_panel_tab("machines"), "{process}");
@@ -318,6 +317,34 @@ mod tests {
             s.operations_view().unwrap().rows[0].body.is_none(),
             "Design Space"
         );
+    }
+
+    /// Frage 438 A: a Value field's bar ends at the machine's limit, so the plotter body carries
+    /// the profile's Max speed and the CNC body the machine's Z travel.
+    #[test]
+    fn the_family_bodies_carry_the_machine_limits_of_their_bars() {
+        let hpgl = curvyo_cutter_core::GENERIC_HPGL_CUTTER.id;
+        for (process, profile, kind, key) in [
+            ("curvyo.cutter", Some(hpgl), "cut", "maxSpeed"),
+            ("curvyo.cnc", None, "profile_outside", "maxDepth"),
+        ] {
+            let mut s = Session::new(98_012);
+            s.add_page_of_kind(process, profile).unwrap();
+            let a = square(&mut s);
+            s.selection.set(&[a]);
+            s.press_operation_kind(kind, false).unwrap();
+            let body = s.operations_view().unwrap().rows[0].body.clone().unwrap();
+            let fields = match body {
+                FamilyBodyView::Plotter { fields, .. } | FamilyBodyView::Cnc { fields, .. } => {
+                    fields
+                }
+                FamilyBodyView::Embroidery { .. } => unreachable!(),
+            };
+            assert!(
+                fields[key].as_f64().is_some_and(|v| v > 0.0),
+                "{process}: {fields}"
+            );
+        }
     }
 
     /// ADR 0098 decision 3: the canvas play bar plays a CNC page on the planner's time.

@@ -50,7 +50,7 @@ mm_unit!(
     25.0
 );
 mm_unit!(
-    /// A cut depth below the stock top in mm, 0.1 up to the stock thickness (criterion 5).
+    /// A cut depth below the top of the material in mm, 0.1 up to the Z travel (criterion 5).
     Depth,
     0.1,
     1_000.0

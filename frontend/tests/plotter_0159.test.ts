@@ -1,5 +1,5 @@
 // `specs/0159-cutting-plotter` slice 1 in the front end: the Add page group listing the plotter
-// profiles for Plotter, the mat labels reader, and the browser session's plotter page (needs
+// profiles for Plotter and the browser session's plotter page (needs
 // `npm run build:wasm`). The page's panel is the shared output page of ADR 0098
 // (`machine_families_0098.test.ts`).
 
@@ -52,8 +52,7 @@ const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "
 type Session = {
   add_page_of_kind: (kind: string, profile: string) => string;
   plotter_profiles_json: () => string;
-  set_plotter_mat: (size: string) => boolean;
-  set_plotter_mat_grid: (on: boolean) => boolean;
+  pick_work_area: (index: number) => boolean;
   manufacturing_view_json: () => string;
 };
 
@@ -66,14 +65,15 @@ async function open(): Promise<Session> {
   return new bindings.WasmSession(159n);
 }
 
-test("criteria 1 to 3: a new plotter page is the 12 x 12 in mat, set mat resizes it", skipWasm, async () => {
+test("criteria 1 to 3: a new plotter page is the first work area, the pick resizes it", skipWasm, async () => {
   const s = await open();
   assert.notEqual(s.add_page_of_kind("curvyo.cutter", "cricut-maker-3"), "");
-  const view = JSON.parse(s.manufacturing_view_json()).plotter;
-  assert.equal(view.profile.name, "Cricut Maker 3");
-  assert.equal(view.mat.size, "12x12");
-  assert.equal(view.profile.area, "292.1 × 292.1 mm");
-  assert.ok(s.set_plotter_mat("12x24"));
+  const view = JSON.parse(s.manufacturing_view_json());
+  assert.equal(view.plotter.profile.name, "Cricut Maker 3");
+  assert.equal(view.plotter.mat, undefined, "no mat");
+  assert.equal(view.plotter.profile.area, "292.1 × 292.1 mm");
+  assert.equal(view.picker.workAreas[0].name, "12 x 12 in mat");
+  assert.ok(s.pick_work_area(1));
   assert.match(JSON.parse(s.manufacturing_view_json()).status, /292\.1 × 596\.9 mm/);
   const profiles = JSON.parse(s.plotter_profiles_json()) as { name: string }[];
   assert.deepEqual(
@@ -100,11 +100,4 @@ test("criterion 2: the Add page group lists the plotter profiles for Plotter", a
   // Drawing is the first kind on the server, so no machine list yet.
   assert.doesNotMatch(html, /role="listbox"/);
   assert.match(html, /aria-label="Plotter"/);
-});
-
-test("criterion 5: the mat labels reader keeps only well-formed labels", async () => {
-  const mod = await server.ssrLoadModule("/src/lib/matLabels.ts");
-  const read = mod.readMatLabels as (text: string) => unknown[];
-  assert.equal(read('[{"text":"12","x":1,"y":2,"size":9,"turned":true},{"text":1}]').length, 1);
-  assert.deepEqual(read("nope"), []);
 });

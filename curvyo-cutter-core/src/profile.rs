@@ -1,10 +1,9 @@
 //! The cutter machine profile body (`specs/0159-cutting-plotter` criterion 2, `adrs.md` PL1):
-//! work area, origin corner, output format, force range, default numbers, mats and connection.
+//! work areas, origin corner, output format, force range, default numbers and connection.
 
 use curvyo_document_core::DocumentSize;
-use curvyo_library_core::Connection;
+use curvyo_library_core::{Connection, MIN_SIDE_MM, NamedArea, WorkArea, areas_valid};
 
-use crate::mat::MatSize;
 use crate::numbers::{PressurePct, SpeedMmS};
 
 /// The longest profile name.
@@ -72,7 +71,7 @@ impl OutputFormat {
     }
 }
 
-/// The corner of the work area the machine counts from, for a matless profile.
+/// The corner of the work area the machine counts from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OriginCorner {
     /// Top left, Y down.
@@ -149,9 +148,10 @@ impl ForceRange {
 pub struct CutterValues {
     /// The profile's name.
     pub name: String,
-    /// The work area of a matless profile (its page); a mat profile's page is its mat.
-    pub work_area: WorkArea,
-    /// The origin corner of a matless profile.
+    /// The named work areas the machine offers, the first the default (lead decision
+    /// 2026-11-28); a page is one of them.
+    pub work_areas: Vec<NamedArea>,
+    /// The corner the machine counts from.
     pub origin: OriginCorner,
     /// What Export job file writes.
     pub output_format: OutputFormat,
@@ -163,81 +163,49 @@ pub struct CutterValues {
     pub default_pressure: PressurePct,
     /// A new operation's Speed, at most `max_speed`.
     pub default_speed: SpeedMmS,
-    /// The mats the profile offers, in pick order; empty for a matless profile.
-    pub mats: Vec<MatSize>,
     /// How the profile reaches its machine (sending is slice 6).
     pub connection: Connection,
 }
 
 impl CutterValues {
     /// Whether the values hold together: a name of 1 to 60 characters, the default speed within
-    /// the max speed, the mats distinct and the connection valid.
+    /// the max speed, 1 to 16 named work areas and the connection valid.
     #[must_use]
     pub fn is_valid(&self) -> bool {
         let chars = self.name.trim().chars().count();
-        let distinct = self
-            .mats
-            .iter()
-            .enumerate()
-            .all(|(i, m)| !self.mats[..i].contains(m));
         (1..=MAX_NAME_CHARS).contains(&chars)
             && self.default_speed <= self.max_speed
-            && distinct
+            && areas_valid(&self.work_areas)
             && self.connection.is_valid()
     }
 
-    /// The page size of a new page that takes these values: the first mat's field, else the work
-    /// area (PL11).
+    /// The work area at `index`, the first for an index past the list.
+    #[must_use]
+    pub fn work_area(&self, index: usize) -> Option<&NamedArea> {
+        self.work_areas
+            .get(index)
+            .or_else(|| self.work_areas.first())
+    }
+
+    /// The page size of a page on the work area at `index` (the first past the list).
+    #[must_use]
+    pub fn page_size_of(&self, index: usize) -> DocumentSize {
+        self.work_area(index).map_or_else(
+            || DocumentSize::from_mm(MIN_SIDE_MM, MIN_SIDE_MM),
+            |a| area_size(a.area),
+        )
+    }
+
+    /// The page size of a new page that takes these values: the first work area.
     #[must_use]
     pub fn page_size(&self) -> DocumentSize {
-        self.mats
-            .first()
-            .map_or_else(|| self.work_area.size(), |mat| mat.page_size())
+        self.page_size_of(0)
     }
 }
 
-/// A work area in whole tenths of a mm, 10 to 10 000 mm a side.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct WorkArea {
-    width_tenths: u32,
-    height_tenths: u32,
-}
-
-impl WorkArea {
-    /// The work area of `width` x `height` mm, rounded to 0.1 mm, `None` outside 10 to 10 000 mm.
-    #[must_use]
-    pub fn from_mm(width: f64, height: f64) -> Option<Self> {
-        let tenths = |mm: f64| {
-            (10.0..=10_000.0).contains(&mm).then(|| {
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                // invariant: within 100 to 100 000 tenths
-                let t = (mm * 10.0).round() as u32;
-                t
-            })
-        };
-        Some(Self {
-            width_tenths: tenths(width)?,
-            height_tenths: tenths(height)?,
-        })
-    }
-
-    /// The width in mm.
-    #[must_use]
-    pub fn width_mm(self) -> f64 {
-        f64::from(self.width_tenths) / 10.0
-    }
-
-    /// The height in mm.
-    #[must_use]
-    pub fn height_mm(self) -> f64 {
-        f64::from(self.height_tenths) / 10.0
-    }
-
-    /// The size.
-    #[must_use]
-    pub fn size(self) -> DocumentSize {
-        DocumentSize::from_mm(self.width_mm(), self.height_mm())
-    }
+/// The page size of `area`.
+fn area_size(area: WorkArea) -> DocumentSize {
+    DocumentSize::from_mm(area.width_mm(), area.height_mm())
 }
 
 /// A cutter profile record: its id, when it was last changed and its values.

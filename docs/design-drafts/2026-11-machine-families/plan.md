@@ -13,7 +13,7 @@ Numbers: specs 0159 (plotter), 0160 (embroidery), 0161 (CNC); ADRs from 0097; Fr
   `curvyo-library-core`; already planned in ADR 0038 / 0055 §7 and `docs/technical-debt.md`.
 - Output page stays one page kind (`PageKind::Output`), new process ids `curvyo.cutter`,
   `curvyo.embroidery`, `curvyo.cnc` (ADR 0042 already foresees this).
-- One project `format_version` bump per family (68, 69, 70 if nothing else merges first).
+- One project `format_version` bump per family (68, 69, 70 if nothing else merges first; after the rebase of 2026-11-29: plotter 72, embroidery 73, CNC 74, air per operation 75).
 - A shared job timeline/simulation shape only where two families really share it (rule §5).
 
 ## 1. Cutting plotter (spec 0159, crates `curvyo-cutter-core`, device part in `curvyo-connector-io`)
@@ -122,3 +122,21 @@ First an early end-to-end thin slice through all three families, then everything
    simulator with toolpath preview.
 5. Branch push, customer tries the three MVPs.
 6. Then the remaining slices of each family (order agreed after the MVP demo); one PR at the end.
+
+## Customer feedback 2026-11-29
+
+- [x] Machines tab: every machine row always unfolded; row fold state and its session memory
+  removed (`machinesTabMemory.ts` keeps only the Name and "…" requests). Test: `machinesTabRows`, `machinesTabMemory`.
+- [x] Armed delete of machine rows and work areas is the `0081` Inline delete confirm through the
+  tab's one `useDeleteArm` (4 s, `--destructive-soft` row, filled trash). Test: `machinesTabRows`.
+- [x] Add page on every machine row: `add_page_of_kind(section.process, row id)`, one step.
+  Test: `machines::tests::a_rows_add_page_adds_a_page_of_that_machine_in_one_step`.
+- [x] Family numbers through the laser's `SettingsNumberField` (chip text, Up/Down steps, silent
+  revert). The laser rows have no slider (customer rule "plain fields, not sliders"). Test: `familyFields`.
+- [x] Frage 438 A (customer 2026-11-29): every operation settings number of the four families is the
+  panel's Value field with its fill bar (`SettingsValueField`): a drag commits once, Up/Down steps,
+  the session's message; the bars end at the machine's max feed, Max speed and Z travel (view
+  fields `max_speed_mm_min`, `maxSpeed`, `maxDepth`); design-system rule exception recorded.
+  Tests: `familyFields`, `machine_families_0098`, `output_page::tests::the_family_bodies_carry_the_machine_limits_of_their_bars`.
+- [x] Kind chips on a family page's assigned items under View: Operations, six family glyphs in
+  `curvyo-render-core`. Tests: `operation_symbol::every_family_glyph_draws_in_ink`, `family_look::tests`.

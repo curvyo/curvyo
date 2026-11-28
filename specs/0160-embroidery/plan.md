@@ -79,6 +79,24 @@
 - The stitch plan is rebuilt for every view and frame (no cache): fine for the MVP designs, a
   cache is needed for designs of tens of thousands of stitches.
 
+### Customer revision 2026-11-28 (lead-approved; `ux-unify.md` "Customer revision 2026-11-28")
+
+- [x] R1. No hoop styling: the hoop frame, tab, ticks, centre cross, hoop fixtures and Set hoop
+  are deleted (`curvyo-embroidery-core` `hoop.rs`, now `field.rs` with the outside check only).
+  The page is a plain rectangle, the machine's work area, centred on the DST origin (EM10
+  unchanged).
+- [x] R2. **Lead decision 2026-11-28 (Proposal):** an embroidery record holds named work areas
+  (as the cutter's, R2 of `0159`): W6 EU7 "150 x 250 mm" and "100 x 100 mm". Record format 10
+  (format 9 still reads, its hoops become work areas). Edited in the Machines tab.
+- [x] R3. The page stores its work area in `x.curvyo.embroidery.work_area`; the Machine group's
+  Work area pick resizes the page about its centre in one step "Pick work area"; the DST bytes of
+  the same design do not change.
+- [x] R4. Embroidery pages have no Fixtures tab; the check reads "outside the work area".
+- Tests changed on purpose: `embroidery/tests.rs` criteria 1, 3, 4, 20 (and the hoop-frame draw
+  test deleted); `tests/embroidery_page_format.rs` (v70 goldens kept, their hoop fixture now
+  ignored); `frontend/tests/embroidery_0160.test.ts`; embroidery-core `builtins`,
+  `profile_copy`, `profile_file`, `field`.
+
 ### Validation
 
 - `cargo nextest run -p curvyo-inkstitch-core -p curvyo-embroidery-core`;

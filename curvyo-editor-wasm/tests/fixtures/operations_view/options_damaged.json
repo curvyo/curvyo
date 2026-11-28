@@ -39,6 +39,7 @@
         "disabled": [],
         "interval_mm": null,
         "material": null,
+        "max_speed_mm_min": 6000,
         "needs": "engrave",
         "options": null,
         "over_feed": null,

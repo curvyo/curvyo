@@ -311,14 +311,17 @@ impl Session {
 
     /// The artwork objects with the looks of the active laser page applied, and the overlay of the
     /// hatch and the symbol chips (View: Operations only). `None` when the page has no operations to
-    /// look by, so the drawing is left as it is. Show-off items are dropped in both views (criterion
+    /// look by, so the drawing is left as it is (a family page: its chips only). Show-off items are dropped in both views (criterion
     /// 15).
     pub(in crate::session) fn operation_looked_artwork(
         &self,
         objects: &[ObjectSnapshot],
         view: ViewTransform,
     ) -> Option<(Vec<ObjectSnapshot>, DrawList)> {
-        let active = self.active_operations()?;
+        // A plotter, embroidery or CNC page draws its items as they are, with its chips.
+        let Some(active) = self.active_operations() else {
+            return self.family_looked_artwork(objects, view);
+        };
         let grids = self.grid_looks(&active.operations);
         let table = self.look_table_with(&active, &grids)?;
         if let Some(mut toolpath) = self.toolpath_overlay() {

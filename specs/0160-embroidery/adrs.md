@@ -5,6 +5,8 @@ stood on 2026-11-27. Later slices get dated notes here once they are Ready. Ever
 **(Proposal)** unless it quotes an ADR, a criterion or a customer answer (Fragen 420 to 424,
 428 A, 430 A).
 
+**Superseded 2026-11-28 (customer revision):** all hoop parts below (EM2 `hoop` and the hoops' fields, EM5 hoop fixture, EM7 hoop check, EM10 page, Set hoop, demo and hoop check, the 2026-11-28 note) are obsolete: **no hoops**, the embroidery page is a named work area of the profile's Work areas list (stored per page by name and size, resized about the centre), DST counts from its centre, the Machines tab is on every page kind (spec `Revision 2026-11-28`, criteria 3, 4, 21). Marked inline.
+
 ## ADRs this feature depends on
 
 - [ADR 0097](../../docs/adr/0097-cutting-plotter-embroidery-and-cnc-families.md) is the family
@@ -50,10 +52,10 @@ used here.
 **EM2. `curvyo-embroidery-core` modules.** Each has one responsibility and stays under 500 lines:
 
 - `manifest`: the word "Embroidery".
-- `profile`, `profile_file` and `builtins`: W6 EU7 with id `w6-eu7`, output DST, the hoops' 150 x
+- **Superseded 2026-11-28 (customer revision): one work area, 150 x 250 mm; the 100 x 100 mm hoop and "the hoops' sewing fields" are gone (criteria 1, 2)** `profile`, `profile_file` and `builtins`: W6 EU7 with id `w6-eu7`, output DST, the hoops' 150 x
   250 and 100 x 100 mm sewing fields, a maximum stitch of 12.1 mm and 600 stitches per minute.
   Records are of kind `embroidery`, first `format_version` 9 in `machines/`.
-- `hoop`: fixture kinds `curvyo.embroidery/hoop-150x250` and `hoop-100x100`, centred on the page.
+- **Superseded 2026-11-28 (customer revision): the module `hoop` is deleted; there is no hoop fixture, the work area is the page** `hoop`: fixture kinds `curvyo.embroidery/hoop-150x250` and `hoop-100x100`, centred on the page.
 - `stitch`: the stitch model. A `Stitch { at, kind }` has `at` in whole tenths of a mm (the
   `TenthMm` newtype) and a kind of `Normal`, `Jump`, `Trim`, `ColourChange`, `Stop` or `End`.
 - `plan`: the blocks of criterion 10: operations in list order, items nearest-next through
@@ -83,16 +85,16 @@ into jumps of at most 12.1 mm.
 - No colours are written, and two exports are byte-identical.
 
 **EM5. What the project stores** (criterion 20; the next free format at merge, N+2 of ADR 0097 §6,
-70 today):
+73 at the merge of 2026-11-29):
 
 - the output page with process `curvyo.embroidery`, and the `mfg_profile` copy;
-- the active hoop as one job fixture;
+- **Superseded 2026-11-28 (customer revision): no hoop fixture is stored (criterion 20)** the active hoop as one job fixture;
 - operations as ADR 0046 nodes with `op_kind` `running`, `tatami` or `satin`. The thread colour is
   the operation node's existing colour text. `op_settings` hold
   `{ stitch_length_mm, repeats }`, `{ angle_deg, row_spacing_mm, max_stitch_mm }` or
   `{ zigzag_spacing_mm }`.
 
-Damage: an unknown hoop reads as the default with a notice, and a value out of range reads as the
+**Superseded 2026-11-28 (customer revision): damage is a work area of zero or negative size or a row spacing out of range, read as the default with a notice (criterion 20)** Damage: an unknown hoop reads as the default with a notice, and a value out of range reads as the
 default with a notice. Older builds refuse the file because the number goes up.
 
 **EM6. Preview and play** (criteria 12 and 13). The stitch list from `plan` is the single source.
@@ -101,7 +103,7 @@ dashed, and trims and colour changes as marks. The 0029 play slider is reused, a
 session state. The summary comes from `summary` over the same list, so it equals the DST
 read-back.
 
-**EM7. Hoop check** (criterion 4). A pure `outside_field` over the needle points and the active
+**Superseded 2026-11-28 (customer revision): `outside_field` runs over the page (the work area), text "Outside the work area" (criterion 4)** **EM7. Hoop check** (criterion 4). A pure `outside_field` over the needle points and the active
 field feeds the output gate, as on the plotter (PL9).
 
 **EM8. Licence surface.** Only the stitch list crosses from the port into `curvyo-editor-wasm`;
@@ -114,9 +116,9 @@ and one port golden (tatami rows) are also compared in the wasm build.
 
 ## Note 2026-11-27: after the UX notes
 
-**EM10. DST coordinates count from the hoop centre** (UX M4).
+**Superseded 2026-11-28 (customer revision): no hoop: DST counts from the work-area centre, which is the page centre; Translation and Start below stand, with "hoop centre" read as work-area centre** **EM10. DST coordinates count from the hoop centre** (UX M4).
 
-- **Page.** The page is the largest sewing field plus 20 mm on each side, 190 x 290 mm for the
+- **Superseded 2026-11-28 (customer revision): page = the profile's work area, 150 x 250 mm on the EU7, no 20 mm margin, no hoop to centre, no Set hoop (criterion 1)** **Page.** The page is the largest sewing field plus 20 mm on each side, 190 x 290 mm for the
   EU7 (UX M5). Every hoop is centred on it, and "Set hoop" does not resize the page.
 - **Translation.** The export maps a page point `(x, y)` (mm, Y down) to the DST position
   `(x - cx, cy - y)` with Y up, where `(cx, cy)` is the active hoop's centre. That centre is the
@@ -124,18 +126,18 @@ and one port golden (tatami rows) are also compared in the wasm build.
 - **Start.** The machine starts at (0, 0), the hoop centre (Tajima convention). The file begins
   with jumps from (0, 0) to the first stitch when that stitch is elsewhere, and the header extents
   `+X`, `-X`, `+Y`, `-Y` are measured from (0, 0).
-- **Demo check.** The golden design `embroidery_mvp_two_colours` gets a 10 mm cross at the page
+- **Superseded 2026-11-28 (customer revision): no hoop template; the 10 mm cross at the page centre must land on the W6's centre mark, which confirms DST from the centre** **Demo check.** The golden design `embroidery_mvp_two_colours` gets a 10 mm cross at the page
   centre. On the EU7 it must land on the hoop template's centre cross; that confirms the W6 reads
   DST from the hoop centre.
-- **Hoop check.** The check of EM7 uses the same centred field, so screen and file agree. Nothing
+- **Superseded 2026-11-28 (customer revision): the check of EM7 is over the work area, "Outside the work area"** **Hoop check.** The check of EM7 uses the same centred field, so screen and file agree. Nothing
   on screen shows DST coordinates.
 
 ## Note 2026-11-28: ADR 0098 (UX revision `ux-unify.md`)
 
-- **EM10's page and Set hoop sentences are superseded** by ADR 0098 decision 1. The page is the
+- **Superseded 2026-11-28 (customer revision): page = the active named work area of the profile (Work areas list, spec criteria 22, 23); no Set hoop; the Work area picker, Pick, Reset and a profile's work-area edit resize about the centre with `PageAnchor::Centre` (the DST origin stays at the page centre); the page stores the choice by name and size** **EM10's page and Set hoop sentences are superseded** by ADR 0098 decision 1. The page is the
   active hoop's sewing field, with no 20 mm margin (`PAGE_MARGIN_MM` and `page_mm` go). Set hoop,
   Pick and Reset resize about the page centre (`PageAnchor::Centre`). The DST translation from
   the page centre is unchanged.
-- The panel tabs, the shared views (`KindView` stitch kinds, the row's `thread`, `PlayView` `step`
+- **Superseded 2026-11-28 (customer revision): tab gating for Machines: the Machines tab is on every page kind, not only output pages (criterion 21); the rest stands** The panel tabs, the shared views (`KindView` stitch kinds, the row's `thread`, `PlayView` `step`
   and `speed`) and the Machines tab are ADR 0098 decisions 2 to 4. The MVP's `EmbroideryPanel`
   is deleted.

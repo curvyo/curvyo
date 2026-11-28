@@ -8,13 +8,16 @@ use curvyo_laser_core::{LibraryWrite, ProfileCopy, clamp_name, new_record_id};
 use super::super::Session;
 use super::{Family, FollowView};
 
-/// One page's Update: its copy, size, anchor and the `0150` fills (laser only).
+/// One page's Update: its copy, size, anchor, the `0150` fills (laser only) and the work area
+/// it stores again under the record's name and size (plotter and embroidery, when it is still
+/// in the machine).
 type FollowWrite = (
     NodeId,
     serde_json::Map<String, serde_json::Value>,
     DocumentSize,
     curvyo_document_core::PageAnchor,
     Vec<curvyo_document_core::SettingsWrite>,
+    Option<serde_json::Value>,
 );
 
 /// The offer after an edit: the record and the pages that used it as it was.
@@ -101,15 +104,11 @@ impl Session {
             }
             Family::Embroidery => {
                 let mut p = self.user_embroidery(id)?;
-                let speed = super::values::whole(text)
-                    .ok()
-                    .and_then(curvyo_embroidery_core::StitchesPerMin::new)
-                    .filter(|_| key == "speed")
-                    .ok_or_else(|| super::super::embroidery::commands::SPEED_MESSAGE.to_owned())?;
-                if speed == p.values.speed {
+                let values = super::values::edit_embroidery(p.values.clone(), key, text)?;
+                if values == p.values {
                     return Ok(None);
                 }
-                p.values.speed = speed;
+                p.values = values;
                 p.modified = now_ms;
                 let write = LibraryWrite::Write {
                     id: p.id.clone(),
@@ -129,7 +128,7 @@ impl Session {
                 p.modified = now_ms;
                 let write = LibraryWrite::Write {
                     id: p.id.clone(),
-                    text: curvyo_cnc_core::write_record(&p),
+                    text: crate::session::cnc::write_record(&p),
                 };
                 self.manufacturing.cnc.put(p);
                 self.manufacturing.machine.queue(write);
@@ -312,7 +311,17 @@ impl Session {
         self.recording_named_counting(label, None, |this| {
             this.document.batch("update_pages", |d| {
                 let mut any = false;
-                for (page, map, size, anchor, fills) in &writes {
+                for (page, map, size, anchor, fills, area) in &writes {
+                    if let Some(area) = area {
+                        any |= d
+                            .set_process_register(
+                                *page,
+                                super::super::work_area::WORK_AREA_FIELD,
+                                Some(area),
+                                "update_pages",
+                            )
+                            .unwrap_or(false);
+                    }
                     any |= d
                         .set_manufacturing_profile_filled(
                             *page,
@@ -334,7 +343,7 @@ impl Session {
     /// The copy, page size and anchor the page `page` takes from the record `id`.
     fn follow_write(&self, family: Family, page: NodeId, id: &str) -> Option<FollowWrite> {
         let m = self.document.manufacturing(page)?;
-        let size = m.page.as_ref()?.size;
+        let current = m.page.as_ref()?.size;
         Some(match family {
             Family::Laser => {
                 let record = self.manufacturing.machine.profiles.find(id)?;
@@ -361,16 +370,13 @@ impl Session {
                     record.work_area,
                     anchor.into(),
                     fills,
+                    None,
                 )
             }
             Family::Plotter => {
                 let record = self.plotter_profile(id)?;
                 let copy = curvyo_cutter_core::CutterCopy::of(&record);
-                let size = if copy.values.mats.is_empty() {
-                    copy.values.page_size()
-                } else {
-                    size
-                };
+                let (area, size) = self.area_after(page, &copy.values.work_areas, true, current);
                 let anchor = curvyo_cutter_core::resize_anchor(&copy);
                 (
                     page,
@@ -378,11 +384,13 @@ impl Session {
                     size,
                     anchor,
                     Vec::new(),
+                    area.as_ref().map(super::super::work_area::area_value),
                 )
             }
             Family::Embroidery => {
                 let record = self.embroidery_profile(id)?;
                 let copy = curvyo_embroidery_core::EmbroideryCopy::of(&record);
+                let (area, size) = self.area_after(page, &copy.values.work_areas, true, current);
                 let anchor = curvyo_embroidery_core::resize_anchor(&copy);
                 (
                     page,
@@ -390,6 +398,7 @@ impl Session {
                     size,
                     anchor,
                     Vec::new(),
+                    area.as_ref().map(super::super::work_area::area_value),
                 )
             }
             Family::Cnc => {
@@ -403,6 +412,7 @@ impl Session {
                     size,
                     anchor,
                     Vec::new(),
+                    None,
                 )
             }
         })
@@ -448,7 +458,7 @@ impl Session {
                 p.id.clone_from(&new_id);
                 p.values.name = format!("{} copy", p.values.name);
                 p.modified = now_ms;
-                let text = curvyo_cnc_core::write_record(&p);
+                let text = crate::session::cnc::write_record(&p);
                 self.manufacturing.cnc.put(p);
                 self.manufacturing.machine.queue(LibraryWrite::Write {
                     id: new_id.clone(),
@@ -499,7 +509,7 @@ impl Session {
             Some(Family::Cnc) => self.user_cnc(id).is_ok_and(|mut p| {
                 p.values.name = name;
                 p.modified = now_ms;
-                let text = curvyo_cnc_core::write_record(&p);
+                let text = crate::session::cnc::write_record(&p);
                 self.manufacturing.cnc.put(p);
                 self.manufacturing.machine.queue(LibraryWrite::Write {
                     id: id.to_owned(),

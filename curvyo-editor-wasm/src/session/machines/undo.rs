@@ -248,9 +248,9 @@ impl Session {
                 text,
             });
         }
-        let mut p = curvyo_cnc_core::read_record(&file, text).ok()?;
+        let mut p = crate::session::cnc::read_record(&file, text).ok()?;
         p.modified = newer(m.cnc.find(id).map(|o| o.modified));
-        let text = curvyo_cnc_core::write_record(&p);
+        let text = crate::session::cnc::write_record(&p);
         m.cnc.put(p);
         Some(LibraryWrite::Write {
             id: id.to_owned(),

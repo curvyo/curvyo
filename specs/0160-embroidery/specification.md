@@ -1,9 +1,10 @@
-# Embroidery: an embroidery output page with hoops, running stitch, tatami fill and satin, a stitch simulation and DST for the W6 EU7
+# Embroidery: an embroidery output page with a work area, running stitch, tatami fill and satin, a stitch simulation and DST for the W6 EU7
 
-Status: Ready (slice 1 MVP; later slices stay Draft until their criteria are written) (2026-11-27; `adrs.md` and `ux-notes.md` in, UX mismatches applied as Proposals; earlier: Draft (2026-11-27; customer answers to Fragen 420 to 424 and 427 in; Frage 428 answered A (2026-11-27), see `0159`; waits for `adrs.md` (ADR 0097 written) and UX notes))
+Status: Ready (slice 1 MVP; later slices stay Draft until their criteria are written) (revised 2026-11-28, see Revision below; 2026-11-27; `adrs.md` and `ux-notes.md` in, UX mismatches applied as Proposals; earlier: Draft (2026-11-27; customer answers to Fragen 420 to 424 and 427 in; Frage 428 answered A (2026-11-27), see `0159`; waits for `adrs.md` (ADR 0097 written) and UX notes))
 Priority: Should
 Origin: Customer request 2026-11-27 (translated): three new machine families, embroidery second; the customer's machine is a **W6 EU7** (W6 N 5000 Exklusive / N 8000 Exklusive family) that reads DST from a USB stick. Customer change of 2026-11-27: **first a thin end-to-end slice through all three families, then everything else.** Plan and answers: `docs/design-drafts/2026-11-machine-families/plan.md`. Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
-Depends on: [ADR 0097](../../docs/adr/0097-cutting-plotter-embroidery-and-cnc-families.md), `0098-page-kinds`, `0101` (operations and assignment), `0102-laser-fixtures` and `0113-fixture-sets-and-pins` (hoops as fixtures), `0029-laser-job-preview-and-output` (output group, Toolpath view and its play slider, Export job file, one builder for file and view), `0150-operation-always-has-numbers`, `0110-pen-modes-variable-stroke` (width profile, satin later), `0117-centre-lines` (centre lines for satin later), `0076-single-line-fonts` and the font library (lettering), `0116-library-sync`.
+Revision 2026-11-28 (customer, accepted behaviour change, his decision): **no hoop styling**: an embroidery page has a simple rectangular work area from the machine profile (EU7: 150 x 250 mm; any other embroidery machine, multi-needle machines without a hoop included, is just another profile with its own work area), DST positions count from the work-area centre, and the Machines tab is always visible on every page kind (criterion 21, shared with `0159` and `0161`). Customer addition 2026-11-28: **an embroidery machine has several named work areas** (a hoop is just a rectangle), so no new machine per hoop (criteria 22 and 23). Hoop criterion 3 is withdrawn, 4 rewritten, 1, 2, 14 and 20 adapted, criteria 21 to 23 are new.
+Depends on: [ADR 0097](../../docs/adr/0097-cutting-plotter-embroidery-and-cnc-families.md), `0098-page-kinds`, `0101` (operations and assignment), `0102-laser-fixtures` and `0113-fixture-sets-and-pins` (no hoop fixture since 2026-11-28), `0029-laser-job-preview-and-output` (output group, Toolpath view and its play slider, Export job file, one builder for file and view), `0150-operation-always-has-numbers`, `0110-pen-modes-variable-stroke` (width profile, satin later), `0117-centre-lines` (centre lines for satin later), `0076-single-line-fonts` and the font library (lettering), `0116-library-sync`.
 Related: `0159-cutting-plotter` (slice 1 comes first), `0161-cnc-output`, `0022-color-management` (thread palettes), `0033-stroke-brushes`.
 
 ## Order across the three families
@@ -12,7 +13,7 @@ Related: `0159-cutting-plotter` (slice 1 comes first), `0161-cnc-output`, `0022-
 
 ## User value
 
-As a maker with a W6 EU7 I want to turn a drawing on a page that shows my hoop into running stitches, fills and satin columns, watch the machine sew it in a simulation, and save a DST for the USB stick, so that I embroider my own designs without buying a separate embroidery program.
+As a maker with a W6 EU7 (or any other embroidery machine) I want to turn a drawing on a page that is my machine's work area into running stitches, fills and satin columns, watch the machine sew it in a simulation, and save a DST for the USB stick, so that I embroider my own designs without buying a separate embroidery program.
 
 ## What other tools do
 
@@ -21,7 +22,7 @@ Ink/Stitch (GPL-3, Inkscape extension): the reference for stitch quality; parame
 ## Words
 
 - **Embroidery page:** an output page with process id `curvyo.embroidery`.
-- **Hoop:** a fixture of the page: the frame and its sewing field (the area the needle may reach), centred on the page.
+- **Work area:** a named rectangle (name, width, height) the needle may reach; an embroidery profile holds a **Work areas** list, the first is the default; the page's active work area is the embroidery page's size. A plain rectangle: no hoop frame, no hoop styling (customer, 2026-11-28). Its centre is the origin of the stitch file.
 - **Stitch list:** what the machine does, in order: stitch (needle down at a point), jump (move without stitching), trim, colour change (machine stops, the maker changes thread), end. Lock stitches (tie-in, tie-off) are short stitch runs at the start and end of a block.
 - **Running stitch:** single stitches of a set length along a line.
 - **Tatami fill:** a closed area filled with parallel rows of stitches at an angle, the stitch ends of neighbouring rows offset so no visible line forms.
@@ -30,13 +31,13 @@ Ink/Stitch (GPL-3, Inkscape extension): the reference for stitch quality; parame
 
 ## Facts needed from the customer (not Fragen)
 
-1. The hoops of his EU7: 150 x 250 mm and 100 x 100 mm are the default until he confirms the sewing fields (Frage 420).
+1. The EU7's work areas: 150 x 250 mm and 100 x 100 mm (Frage 420; customer, 2026-11-28: plain rectangles of the machine, no hoop objects).
 2. The machine's top speed in stitches per minute, for the simulation time (default 600 per minute **(Proposal)**).
 3. One sewn test at the demo: the slice 1 golden design on a scrap of cotton with stabiliser.
 
 ## Slices
 
-- **Slice 1: MVP** (criteria 1 to 20, below): embroidery page with the EU7 hoops, Running stitch, Tatami fill and simple Satin operations (ported from Ink/Stitch), lock stitches, trims and colour changes, stitch simulation, DST export. One `format_version` bump, its number assigned at the final PR (Frage 431 A).
+- **Slice 1: MVP** (criteria 1 to 23, below): embroidery page with the EU7 work area, Running stitch, Tatami fill and simple Satin operations (ported from Ink/Stitch), lock stitches, trims and colour changes, stitch simulation, DST export. One `format_version` bump, its number assigned at the final PR (Frage 431 A).
 - **Slice 2: line stitches** (Later; criteria before Ready): bean, manual, zigzag, E-stitch, ripple.
 - **Slice 3: satin columns** (Later): two rails, or one path with the variable width of `0110` (from centre lines of `0117`); underlays (centre walk, contour, zigzag); pull compensation; short stitches.
 - **Slice 4: fills** (Later): offset/contour fill ("Füllung mit Offset"), guided, meander, circular, linear gradient; fill underlay; end rows; tatami staggers.
@@ -53,12 +54,12 @@ Ink/Stitch (GPL-3, Inkscape extension): the reference for stitch quality; parame
 
 Tolerances: stitch positions 0.1 mm (the DST unit); generated geometry 0.01 mm before rounding.
 
-**Page, machine, hoop**
+**Page, machine, work area**
 
-1. Given Add page, then it offers **Embroidery**; a new embroidery page takes the profile **W6 EU7** (Proposal) and its page size is the profile's largest sewing field plus 20 mm on every side (Proposal), not editable; the drawn hoop frame fills that margin (`ux-notes.md`, UX M5). Test: a page of kind Output with process `curvyo.embroidery`.
-2. Given the built-in profile W6 EU7, then it has output format DST, hoops **150 x 250 mm** and **100 x 100 mm** (sewing fields; fact 1), maximum stitch length 12.1 mm (the DST limit) and a speed of 600 stitches per minute (fact 2). It can be copied and edited like a laser profile (record `kind = "embroidery"`, ADR 0097) and syncs as `0116`.
-3. Given an embroidery page, then its Fixtures tab offers the profile's hoops; exactly one is active, 150 x 250 mm by default; the page draws the hoop frame and its sewing field, centred. Test: switching hoops changes the drawn field; the hoop is never written to the file.
-4. Given a stitch outside the active hoop's sewing field, then the output group shows "Outside the hoop" with the operation and Export is blocked (as the laser's work-area check). Test: a fill 1 mm past the 100 x 100 field blocks Export.
+1. Given Add page, then it offers **Embroidery**; a new embroidery page takes the profile **W6 EU7** (Proposal) and its first (default) work area, so its page is that **work area**, a plain rectangle (150 x 250 mm), not editable by hand, with no frame and no margin drawn around it. Test: a page of kind Output with process `curvyo.embroidery`, 150 x 250 mm.
+2. Given the built-in profile W6 EU7, then it has output format DST, the work areas **"150 x 250 mm"** (default; fact 1) and **"100 x 100 mm"**, maximum stitch length 12.1 mm (the DST limit) and a speed of 600 stitches per minute (fact 2). It can be copied and edited like a laser profile (record `kind = "embroidery"`, ADR 0097) and syncs as `0116`; another embroidery machine, a multi-needle machine without a hoop included, is a copy with its own work areas (and its own output format once slice 8 adds them). Test: a copy with one work area 400 x 300 mm makes the page 400 x 300 mm.
+3. **Withdrawn 2026-11-28 (customer):** the hoop as a fixture (Fixtures tab, one active, frame and sewing field drawn). Hoops are plain rectangles in the machine's Work areas list (criteria 1, 2, 22, 23).
+4. Given a stitch outside the work area (the page), then the output group shows "Outside the work area" with the operation and Export is blocked (as the laser's work-area check). Test: a fill 1 mm past the 150 x 250 mm page blocks Export.
 
 **Operations**
 
@@ -77,7 +78,7 @@ Tolerances: stitch positions 0.1 mm (the DST unit); generated geometry 0.01 mm b
 
 **Output**
 
-14. Given an embroidery page with output format DST, when Export job file is pressed, then the app saves `<project> - <page>.dst` (the laser export's rule, as `0159` criterion 11): a 512-byte header (`LA:` the page name cut to 16 characters, `ST:` stitch count, `CO:` colour changes, `+X`, `-X`, `+Y`, `-Y` extents in 0.1 mm, `AX`, `AY`, `MX`, `MY`, `PD`, padded with spaces as the format requires), then the stitch records in 0.1 mm relative steps, ending with the end record. Test: golden files `embroidery_running.dst`, `embroidery_tatami.dst`, `embroidery_satin.dst` and `embroidery_mvp_two_colours.dst` in `tests/fixtures/`. Positions are written relative to the **hoop centre** (the page centre), where the W6 places the design's start; the page and its rulers count from the top-left, so the export translates by the hoop centre (**UX M4**; transform: `adrs.md`). Test: a 10 mm square centred in the hoop has extents +X = -X = +Y = -Y = 50 (0.1 mm units).
+14. Given an embroidery page with output format DST, when Export job file is pressed, then the app saves `<project> - <page>.dst` (the laser export's rule, as `0159` criterion 11): a 512-byte header (`LA:` the page name cut to 16 characters, `ST:` stitch count, `CO:` colour changes, `+X`, `-X`, `+Y`, `-Y` extents in 0.1 mm, `AX`, `AY`, `MX`, `MY`, `PD`, padded with spaces as the format requires), then the stitch records in 0.1 mm relative steps, ending with the end record. Test: golden files `embroidery_running.dst`, `embroidery_tatami.dst`, `embroidery_satin.dst` and `embroidery_mvp_two_colours.dst` in `tests/fixtures/`. Positions are written relative to the **work-area centre** (the page centre), where the W6 places the design's start; the page and its rulers count from the top-left, so the export translates by the work-area centre (**UX M4**; transform: `adrs.md`). Test: a 10 mm square centred on the page has extents +X = -X = +Y = -Y = 50 (0.1 mm units).
 15. Given a step longer than 12.1 mm in X or Y, then it is split into jumps of at most 12.1 mm; a stitch is never longer than 12.1 mm. Test: a 30 mm travel is written as three jumps.
 16. Given a trim, then it is written as the DST convention of a jump sequence the W6 reads as a trim (exact sequence fixed in the golden file, checked at the demo); a colour change as the stop record. DST has no thread colours: the colours stay in the project; the export writes nothing else.
 17. Given the exported DST read back by Curvyo's own DST reader (test only in slice 1), then every needle point equals the stitch list's point within 0.1 mm and the header extents equal the points' bounding box. Test: read-back of the four golden files.
@@ -86,16 +87,20 @@ Tolerances: stitch positions 0.1 mm (the DST unit); generated geometry 0.01 mm b
 
 **Format**
 
-20. Given a project with an embroidery page, then the file stores the page's process, profile copy, active hoop and the operations with their numbers and colours under a `format_version` assigned at the final PR (Frage 431 A; files saved by branch-push builds may not open after the merge); the build before refuses it with the newer-version message; a file of the format before opens unchanged. Golden: `embroidery_page_v<N>.curvyo` and `embroidery_page_damaged_v<N>.curvyo` (unknown hoop, row spacing out of range: read as default with a notice).
+20. Given a project with an embroidery page, then the file stores the page's process, profile copy (with its Work areas list), the page's active work area (name and size) and the operations with their numbers and colours under a `format_version` assigned at the final PR (Frage 431 A; files saved by branch-push builds may not open after the merge); the build before refuses it with the newer-version message; a file of the format before opens unchanged. Golden: `embroidery_page_v<N>.curvyo` and `embroidery_page_damaged_v<N>.curvyo` (work area width or height zero or negative, an empty Work areas list, row spacing out of range: read as default with a notice).
+21. Given any page kind, then the **Machines tab is always visible** and manages the machines of all kinds (laser, plotter, embroidery, CNC), as `0159` criterion 20; the embroidery profiles (W6 EU7 and copies) are listed and editable there on every page. Test: on a Drawing page the Machines tab lists the W6 EU7; editing its work area there changes an embroidery page that uses it.
+22. Given an embroidery profile in the Machines tab, then it holds a **Work areas** list: rows of name, width and height with add, rename, resize and delete (copy and reorder are Later); the first row is the default; at least one row stays; every size has a range (10 to 10000 mm) and is refused outside it. Each change is one undo step. Test: W6 EU7 lists "150 x 250 mm" and "100 x 100 mm"; adding "Cap frame" 60 x 130 mm lists it on every embroidery page that uses this profile.
+23. Given an embroidery page, then a **Work area** picker sits next to the machine picker and lists the machine's work areas; picking one resizes the page to it in **one undo step**, resized about the **centre** (the DST origin, criterion 14, stays at the page centre, so every item keeps its position relative to it); an item or stitch left outside gets the check of criterion 4, nothing is moved or deleted. The choice is stored per page by name and size and matched against the profile by name, else by size; if neither matches, the page keeps its stored size and shows the notice "Work area no longer in the machine". Test: on W6 EU7, picking "100 x 100 mm" in one undo step makes the page 100 x 100 mm with the design's centre-relative positions unchanged, and one undo restores 150 x 250 mm.
 
 ## What changes accepted behaviour
 
+- Machines tab always visible on every page kind, all machine kinds (customer, 2026-11-28; `0159` criterion 20).
 - Add page gains the Embroidery kind; the profile record gains `kind = "embroidery"` (ADR 0097).
 - A GPL-3 crate (the Ink/Stitch port) enters the workspace (Frage 421 C; Frage 430 A: Curvyo stays AGPL-3.0-or-later for good); `deny.toml` changes for it.
 
 ## Out of scope
 
-- Auto-digitising a bitmap; appliqué; 3D puff; multi-hoop splitting.
+- Auto-digitising a bitmap; appliqué; 3D puff; multi-hoop splitting; hoop frames, hoop pick or any hoop styling (customer, 2026-11-28).
 - A separate font UI in the embroidery view (Fragen 422 C, 423).
 - Reading any format in the app in slice 1 (the DST reader is a test tool until slice 10, Frage 432 A).
 - Driving the machine directly (it reads files from a USB stick).

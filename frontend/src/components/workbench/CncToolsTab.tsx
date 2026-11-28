@@ -1,13 +1,11 @@
 import { useState } from "react";
-import { Grid3x3, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 
 import { EntryField } from "@/components/panel/EntryField";
-import { PresetStrip } from "@/components/panel/PresetStrip";
-import { ToggleButton } from "@/components/ui/toggle-button";
 import type { ManufacturingView, WorkbenchesApi } from "@/hooks/useWorkbenches";
 import type { CncTool } from "@/lib/cncView";
 
-/** The heading look of a Fixtures or Tools section (`0113` 4.1). */
+/** The heading look of the Tools section (`0113` 4.1). */
 const HEADING = "text-[11px] font-semibold text-[var(--panel-muted-fg)]";
 /** The `0113` 4.2 outline text button. */
 const TEXT_BUTTON =
@@ -51,87 +49,6 @@ function field(
       commitOnBlur
     />
   );
-}
-
-/**
- * The Fixtures tab of a plotter, embroidery or CNC page (UX unify 9): the mat (size, grip, Mat
- * grid), the hoop, or the stock, with the laser's Choice strips, switches and white fields.
- */
-export function FamilyFixtures({ view, workbenches, onReturnFocus }: FamilyTabProps) {
-  if (view.plotter) {
-    const mat = view.plotter.mat;
-    if (!mat) return null;
-    return (
-      <section aria-label="Mat" className="flex flex-col gap-2">
-        <h3 className={HEADING}>Mat</h3>
-        <PresetStrip
-          label="Mat size"
-          cells={mat.sizes.map((s) => ({ id: s.key, label: s.label, tooltip: s.label, content: s.label }))}
-          value={mat.size}
-          onPress={(id) => workbenches.plotter.setMat(id)}
-          onReturnFocus={onReturnFocus}
-          width="w-[228px]"
-        />
-        <PresetStrip
-          label="Grip"
-          cells={mat.grips.map((g) => ({
-            id: g.key,
-            label: g.word,
-            tooltip: g.word,
-            content: (
-              <>
-                <span aria-hidden className="size-3 shrink-0 rounded-sm" style={{ background: g.colour }} />
-                {g.word}
-              </>
-            ),
-          }))}
-          value={mat.grip}
-          onPress={(id) => workbenches.plotter.setGrip(id)}
-          onReturnFocus={onReturnFocus}
-          width="w-[228px]"
-        />
-        <ToggleButton
-          icon={Grid3x3}
-          label="Mat grid"
-          pressed={mat.grid}
-          onPressedChange={(on) => workbenches.plotter.setGrid(on)}
-          onReturnFocus={onReturnFocus}
-        />
-      </section>
-    );
-  }
-  if (view.embroidery) {
-    const hoop = view.embroidery.hoop;
-    return (
-      <section aria-label="Hoop" className="flex flex-col gap-2">
-        <h3 className={HEADING}>Hoop</h3>
-        <PresetStrip
-          label="Hoop"
-          cells={hoop.sizes.map((s) => ({ id: s.key, label: s.label, tooltip: s.label, content: s.label }))}
-          value={hoop.key}
-          onPress={(id) => workbenches.embroidery.setHoop(id)}
-          onReturnFocus={onReturnFocus}
-          width="w-[228px]"
-        />
-      </section>
-    );
-  }
-  if (view.cnc) {
-    const stock = view.cnc.stock;
-    const set = (key: string) => (text: string) => workbenches.cnc.setStock(key, text);
-    return (
-      <section aria-label="Stock" className="flex flex-col gap-2">
-        <h3 className={HEADING}>Stock</h3>
-        <div className="flex gap-1">
-          {field("width_mm", "Width", "mm", String(stock.width), 112, set("width_mm"), onReturnFocus)}
-          {field("height_mm", "Height", "mm", String(stock.height), 112, set("height_mm"), onReturnFocus)}
-        </div>
-        {field("thickness_mm", "Thickness", "mm", String(stock.thickness), 112, set("thickness_mm"), onReturnFocus)}
-        {field("material", "Material", "", stock.material, 228, set("material"), onReturnFocus)}
-      </section>
-    );
-  }
-  return null;
 }
 
 const TOOL_FIELDS: { label: string; unit: string; key: keyof CncTool["numbers"] }[] = [

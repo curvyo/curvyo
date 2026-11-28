@@ -75,7 +75,6 @@ impl Session {
                     )
                     .ok()?;
                 }
-                this.clear_new_page(d, &page.id);
                 Some(page)
             })
         })?;

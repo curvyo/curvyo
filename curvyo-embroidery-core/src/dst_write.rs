@@ -26,7 +26,7 @@ pub enum DstError {
     Damaged,
 }
 
-/// How far the design reaches from the hoop centre, in tenths (criterion 14).
+/// How far the design reaches from the work-area centre, in tenths (criterion 14).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Extents {
     /// Right of the centre.
@@ -39,7 +39,7 @@ pub struct Extents {
     pub minus_y: i32,
 }
 
-/// The extents of the needle points of `stitches` measured from the hoop centre, the centre
+/// The extents of the needle points of `stitches` measured from the work-area centre, the centre
 /// itself included (EM10: the machine starts there).
 #[must_use]
 pub fn extents(stitches: &[Stitch]) -> Extents {
@@ -143,7 +143,7 @@ fn header(label: &str, records: usize, stitches: &[Stitch]) -> Vec<u8> {
 }
 
 /// The DST file of `stitches` labelled `label` (the page name): the header, then one record
-/// per step from the hoop centre, a trim as the jumps out, back over and home, a colour change
+/// per step from the work-area centre, a trim as the jumps out, back over and home, a colour change
 /// as the stop record, the end record last. Nothing else is written: no colours (criterion 16).
 ///
 /// # Errors

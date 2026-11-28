@@ -5,8 +5,6 @@ import { storeExtensions } from "@/lib/extensionsFile";
 import { flushMachineWrites } from "@/lib/machineProfilesFile";
 import { flushMaterialWrites } from "@/lib/materialsFile";
 import type { CncView } from "@/lib/cncView";
-import type { EmbroideryView } from "@/lib/embroideryView";
-import type { PlotterView } from "@/lib/plotterView";
 import { decodeMachinesView, type MachinePicker, type MachinesView } from "@/lib/machinesView";
 import { NO_WORKBENCHES, type WorkbenchList } from "@/workbenches/registry";
 
@@ -31,10 +29,6 @@ export interface ManufacturingView {
   }[];
   /** The Machine group of every output page (ADR 0098 decision 4). */
   picker?: MachinePicker | null;
-  /** The plotter page's own view (`specs/0159`), present on a plotter page only. */
-  plotter?: PlotterView | null;
-  /** The embroidery page's own view (`specs/0160`), present on an embroidery page only. */
-  embroidery?: EmbroideryView | null;
   /** The CNC page's own view (`specs/0161`), present on a CNC page only. */
   cnc?: CncView | null;
 }
@@ -161,19 +155,8 @@ export function useWorkbenches(editor: EditorSession) {
       "curvyo.embroidery": embroideryProfiles,
       "curvyo.cnc": cncProfiles,
     } as Record<string, MachineProfileRow[]>,
-    /** The mat of a plotter page (`specs/0159`, Fixtures tab); each returns what the session says. */
-    plotter: {
-      setMat: (size: string) => run((session) => session.set_plotter_mat(size)) ?? false,
-      setGrip: (grip: string) => run((session) => session.set_plotter_grip(grip)) ?? false,
-      setGrid: (on: boolean) => run((session) => session.set_plotter_mat_grid(on)) ?? false,
-    },
-    /** The hoop of an embroidery page (`specs/0160`, Fixtures tab). */
-    embroidery: {
-      setHoop: (key: string) => run((session) => session.set_embroidery_hoop(key)) ?? false,
-    },
-    /** The stock and tools of a CNC page (`specs/0161`, Fixtures and Tools tabs). */
+    /** The tools of a CNC page (`specs/0161`, Tools tab). */
     cnc: {
-      setStock: (field: string, text: string) => run((session) => session.edit_cnc_stock(field, text)) ?? "",
       addTool: () => run((session) => session.add_cnc_tool(randomBytes())) ?? "",
       setTool: (id: string, field: string, text: string) => run((session) => session.edit_cnc_tool(id, field, text)) ?? "",
       removeTool: (id: string) => run((session) => session.remove_cnc_tool(id)) ?? false,
@@ -183,6 +166,8 @@ export function useWorkbenches(editor: EditorSession) {
       pick: (id: string) => run((session) => session.pick_output_profile(id)) ?? false,
       reset: () => run((session) => session.reset_output_profile()) ?? false,
       saveAs: () => run((session) => session.save_output_profile(randomBytes(), Date.now())) ?? "",
+      /** The page's work area `index` of a plotter or embroidery machine (lead decision 2026-11-28). */
+      pickWorkArea: (index: number) => run((session) => session.pick_work_area(index)) ?? false,
     },
     /** The Machines tab (ADR 0098 decisions 4 and 5): its view and its edits. */
     machines: {

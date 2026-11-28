@@ -1,6 +1,6 @@
 //! The stitch plan of an embroidery page (`specs/0160-embroidery` criteria 7 to 10, 12, `adrs.md`
 //! EM2, EM3, EM6, EM10): each item's needle points from the port, tied in and off, placed from
-//! the hoop centre and rounded once, the items of an operation in nearest-next order, and the one
+//! the work-area centre and rounded once, the items of an operation in nearest-next order, and the one
 //! stitch list the Toolpath view, the summary and the DST all read.
 
 use std::ops::Range;
@@ -180,7 +180,7 @@ fn um(p: StitchPoint) -> PointUm {
     PointUm::new(i64::from(p.x.get()) * 100, i64::from(p.y.get()) * 100)
 }
 
-/// The plan of `operations` (in list order) on a page whose hoop centre is `centre` (page mm):
+/// The plan of `operations` (in list order) on a page whose work-area centre is `centre` (page mm):
 /// operations in order, the items of each nearest-next from where the last one ended, each run a
 /// block with a tie-in and a tie-off, no stitch longer than `max_stitch`, and an end.
 #[must_use]

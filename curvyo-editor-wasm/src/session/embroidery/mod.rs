@@ -1,5 +1,5 @@
 //! The session's embroidery pages (`specs/0160-embroidery` slice 1, ADR 0097): which output page
-//! of process `curvyo.embroidery` is active, its copy, hoop and operations as read, the maker's
+//! of process `curvyo.embroidery` is active, its copy, work area and operations as read, the maker's
 //! embroidery profiles and the simulation's position. Reading only; the commands live in the
 //! submodules.
 
@@ -14,7 +14,7 @@ mod view_json;
 
 use curvyo_document_core::{ManufacturingSnapshot, NodeId, OperationSnapshot, Page, Point};
 use curvyo_embroidery_core::{
-    EmbroideryCopy, EmbroideryProfile, HoopSize, OpKind, PROCESS_ID, read_copy, read_record,
+    EmbroideryCopy, EmbroideryProfile, OpKind, PROCESS_ID, read_copy, read_record,
 };
 
 use super::{Session, Workbench};
@@ -53,17 +53,6 @@ impl EmbroideryState {
     }
 }
 
-/// The active hoop of a page as read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::session) struct HoopRead {
-    /// Its fixture.
-    pub(in crate::session) id: Option<NodeId>,
-    /// Its size; an unknown kind reads as the profile's first hoop.
-    pub(in crate::session) size: HoopSize,
-    /// Whether the stored kind was unknown.
-    pub(in crate::session) damaged: bool,
-}
-
 /// The active embroidery page as read.
 pub(in crate::session) struct EmbroideryPage {
     /// The manufacturing node.
@@ -74,10 +63,9 @@ pub(in crate::session) struct EmbroideryPage {
     pub(in crate::session) copy: EmbroideryCopy,
     /// How many values of the copy were damaged.
     pub(in crate::session) copy_damaged: usize,
-    /// The hoop fixtures of the page by size, in fixture order (unknown kinds left out).
-    pub(in crate::session) hoops: Vec<(NodeId, HoopSize)>,
-    /// The active hoop.
-    pub(in crate::session) hoop: HoopRead,
+    /// The index of the copy's work area the page uses, matched by its stored name and size;
+    /// `None` when the machine no longer lists it (lead decision 2026-11-28).
+    pub(in crate::session) area: Option<usize>,
     /// The operations in list order.
     pub(in crate::session) operations: Vec<OperationSnapshot>,
 }
@@ -88,7 +76,7 @@ impl EmbroideryPage {
         op.kind.as_deref().and_then(OpKind::parse)
     }
 
-    /// The hoop centre in document mm: the page centre (`adrs.md` EM10).
+    /// The work-area centre in document mm: the page centre (`adrs.md` EM10).
     pub(in crate::session) fn centre(&self) -> Point {
         Point::new(
             self.page.origin.x + self.page.size.width.as_mm() / 2.0,
@@ -96,7 +84,7 @@ impl EmbroideryPage {
         )
     }
 
-    /// The hoop centre in page mm, the frame of the stitch plan's items.
+    /// The work-area centre in page mm, the frame of the stitch plan's items.
     pub(in crate::session) fn page_centre(&self) -> Point {
         Point::new(
             self.page.size.width.as_mm() / 2.0,
@@ -114,42 +102,13 @@ pub(in crate::session) fn embroidery_page(
     }
     let page = manufacturing.page.clone()?;
     let read = read_copy(manufacturing.profile.as_ref());
-    let fixtures: Vec<_> = manufacturing
-        .fixtures
-        .iter()
-        .filter(|f| HoopSize::is_hoop_kind(&f.kind))
-        .collect();
-    let hoops = fixtures
-        .iter()
-        .filter_map(|f| HoopSize::of_fixture_kind(&f.kind).map(|size| (f.id, size)))
-        .collect();
-    let default = read.copy.values.default_hoop();
-    let hoop = fixtures.iter().find(|f| f.active).map_or(
-        HoopRead {
-            id: None,
-            size: default,
-            damaged: false,
-        },
-        |f| match HoopSize::of_fixture_kind(&f.kind) {
-            Some(size) => HoopRead {
-                id: Some(f.id),
-                size,
-                damaged: false,
-            },
-            None => HoopRead {
-                id: Some(f.id),
-                size: default,
-                damaged: true,
-            },
-        },
-    );
+    let area = super::work_area::chosen_area(manufacturing, &read.copy.values.work_areas);
     Some(EmbroideryPage {
         id: manufacturing.id,
         page,
         copy: read.copy,
         copy_damaged: read.damaged,
-        hoops,
-        hoop,
+        area,
         operations: Vec::new(),
     })
 }

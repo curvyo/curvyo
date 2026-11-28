@@ -1148,6 +1148,7 @@ dependencies = [
  "curvyo-image-core",
  "curvyo-imageai-core",
  "curvyo-laser-core",
+ "curvyo-library-core",
  "curvyo-render-core",
  "curvyo-sketch-core",
  "curvyo-sync-core",

@@ -8,10 +8,38 @@ fn cnc() -> Session {
     s
 }
 
+/// Customer revision 2026-11-28: on a Drawing page the Machines tab is there with every enabled
+/// family, none unfolded, and its edits work as on an output page.
+#[test]
+fn a_drawing_page_has_the_machines_tab_with_every_family() {
+    let mut s = Session::new(98_100);
+    assert!(s.press_panel_tab("machines"));
+    let view = s.machines_view();
+    let families: Vec<&str> = view.sections.iter().map(|s| s.family).collect();
+    for family in ["laser", "plotter", "embroidery", "cnc"] {
+        assert!(families.contains(&family), "{family} in {families:?}");
+    }
+    assert!(view.sections.iter().all(|s| !s.active));
+    let id = s
+        .duplicate_machine(curvyo_cnc_core::DEFAULT_BUILTIN.id, [4; 16], 1)
+        .unwrap();
+    assert_eq!(s.set_machine_value(&id, "z_travel_mm", "80", 2), Ok(None));
+    assert_eq!(
+        s.manufacturing
+            .cnc
+            .find(&id)
+            .unwrap()
+            .values
+            .z_travel
+            .as_mm(),
+        80.0
+    );
+}
+
 #[test]
 fn every_enabled_family_has_a_section_the_pages_family_first() {
     let s = cnc();
-    let view = s.machines_view().unwrap();
+    let view = s.machines_view();
     let families: Vec<&str> = view.sections.iter().map(|s| s.family).collect();
     assert_eq!(families[0], "cnc");
     assert!(families.contains(&"laser") && families.contains(&"plotter"));
@@ -36,9 +64,9 @@ fn an_edit_offers_to_update_the_pages_that_used_the_machine() {
         .duplicate_machine("generic-grbl-router", [7; 16], 1)
         .unwrap();
     assert!(s.pick_cnc_profile(&id));
-    assert!(s.machines_view().unwrap().follow.is_none());
+    assert!(s.machines_view().follow.is_none());
     assert_eq!(s.set_machine_value(&id, "z_travel_mm", "80", 2), Ok(None));
-    let follow = s.machines_view().unwrap().follow.unwrap();
+    let follow = s.machines_view().follow.unwrap();
     assert_eq!(follow.pages, 1);
     assert!(
         follow.sentence.starts_with("1 page uses "),
@@ -51,7 +79,7 @@ fn an_edit_offers_to_update_the_pages_that_used_the_machine() {
     assert!(s.follow_machine());
     assert_eq!(s.undo_len(), steps + 1, "one step");
     assert!(!s.page_differs(super::Family::Cnc, page, &id));
-    assert!(s.machines_view().unwrap().follow.is_none());
+    assert!(s.machines_view().follow.is_none());
     s.undo();
     assert!(
         s.page_differs(super::Family::Cnc, page, &id),
@@ -59,7 +87,7 @@ fn an_edit_offers_to_update_the_pages_that_used_the_machine() {
     );
     assert_eq!(s.set_machine_value(&id, "safe_height_mm", "4", 3), Ok(None));
     s.keep_machine_pages();
-    assert!(s.machines_view().unwrap().follow.is_none());
+    assert!(s.machines_view().follow.is_none());
     assert_eq!(
         s.set_machine_value(&id, "z_travel_mm", "0", 4),
         Err("Z travel is 1 to 1,000 mm.".to_owned())
@@ -147,7 +175,7 @@ fn the_connector_address_is_set_in_the_machines_tab() {
         s.set_machine_value(&id, "connector", "lab:4242", 2),
         Ok(None)
     );
-    assert!(s.machines_view().unwrap().follow.is_none());
+    assert!(s.machines_view().follow.is_none());
     let send = s.output_group_view().unwrap().send.unwrap();
     assert_eq!(send.address, "lab:4242");
 }
@@ -176,52 +204,68 @@ fn update_pages_keeps_the_numbers_of_operations_without_settings() {
     assert_eq!(line(&s), before, "the operation keeps its numbers");
 }
 
-/// UX unify 4.3: a matless (HPGL) plotter shows Width, Height and Origin first, its corners
-/// the two the plotter knows; an edit is a step that offers to follow the page, whose size
-/// then follows. A mat profile has no work area fields (the mat fixes them).
+/// UX unify 4.3 with the lead decision of 2026-11-28: a plotter's body has its Origin (the two
+/// corners the plotter knows) and its named work areas; adding, renaming, resizing and deleting
+/// an area is one undo step each, and the page follows its own area on Update pages.
 #[test]
-fn a_matless_plotter_has_its_work_area_and_origin_in_the_body() {
+fn a_plotter_edits_its_work_areas_in_the_machines_tab_one_step_each() {
     let mut s = Session::new(98_102);
     let hpgl = curvyo_cutter_core::GENERIC_HPGL_CUTTER.id;
     s.add_page_of_kind("curvyo.cutter", Some(hpgl)).unwrap();
     let id = s.duplicate_machine(hpgl, [8; 16], 1).unwrap();
     assert!(s.pick_plotter_profile(&id));
-    let view = s.machines_view().unwrap();
-    let row = view.sections[0].rows.iter().find(|r| r.id == id).unwrap();
-    let keys: Vec<&str> = row.fields.iter().map(|f| f.key).collect();
-    assert_eq!(&keys[..3], ["width", "height", "origin"], "{keys:?}");
-    let origin = &row.fields[2];
+    let row = |s: &Session| {
+        s.machines_view().sections[0]
+            .rows
+            .iter()
+            .find(|r| r.id == id)
+            .unwrap()
+            .clone()
+    };
+    let origin = &row(&s).fields[0];
     assert_eq!(origin.kind, super::FieldKind::Corner);
     assert_eq!(origin.value, "bottom_left");
     assert_eq!(
         origin.choices.as_deref(),
         Some(&["top_left", "bottom_left"][..])
     );
+    let areas = |s: &Session| row(s).work_areas.unwrap();
+    assert_eq!(areas(&s).len(), 1);
+    assert_eq!(areas(&s)[0].width, "600");
     let steps = s.undo_len();
-    assert_eq!(s.set_machine_value(&id, "width", "500", 2), Ok(None));
+    assert_eq!(s.set_machine_value(&id, "area.0.width", "500", 2), Ok(None));
     assert_eq!(s.undo_len(), steps + 1, "one step");
     assert!(s.follow_machine());
     let size = s.active_page().size;
     assert!((size.width.as_mm() - 500.0).abs() < 1e-6, "{size:?}");
     assert_eq!(
-        s.set_machine_value(&id, "height", "5", 3),
+        s.set_machine_value(&id, "area.0.height", "5", 3),
         Err("Height is 10 to 10,000 mm.".to_owned())
     );
-    assert_eq!(s.set_machine_value(&id, "origin", "top_left", 4), Ok(None));
-    assert!(s.set_machine_value(&id, "origin", "top_right", 5).is_err());
-    let cricut = s
-        .duplicate_machine(curvyo_cutter_core::CRICUT_MAKER_3.id, [9; 16], 6)
-        .unwrap();
-    let view = s.machines_view().unwrap();
-    let row = view.sections[0]
-        .rows
-        .iter()
-        .find(|r| r.id == cricut)
-        .unwrap();
-    assert!(
-        row.fields
-            .iter()
-            .all(|f| f.key != "width" && f.key != "origin")
+    assert_eq!(
+        s.set_machine_value(&id, "area.0.delete", "", 3),
+        Err("A machine keeps at least one work area.".to_owned())
+    );
+    let steps = s.undo_len();
+    assert_eq!(s.set_machine_value(&id, "area_add", "", 4), Ok(None));
+    assert_eq!(s.set_machine_value(&id, "area.1.name", "Roll", 5), Ok(None));
+    assert_eq!(s.undo_len(), steps + 2, "add and rename, one step each");
+    let names: Vec<String> = areas(&s).iter().map(|a| a.name.clone()).collect();
+    assert_eq!(names, ["Work area", "Roll"]);
+    assert_eq!(areas(&s)[1].width, "500", "a copy of the last area");
+    assert_eq!(
+        s.set_machine_value(&id, "area.1.name", " ", 6),
+        Err("A name is 1 to 60 characters.".to_owned())
+    );
+    assert_eq!(s.set_machine_value(&id, "area.0.delete", "", 7), Ok(None));
+    assert_eq!(areas(&s).len(), 1);
+    s.undo();
+    assert_eq!(areas(&s).len(), 2, "undo brings the area back");
+    assert_eq!(s.set_machine_value(&id, "origin", "top_left", 8), Ok(None));
+    assert!(s.set_machine_value(&id, "origin", "top_right", 9).is_err());
+    assert_eq!(
+        s.set_machine_value(&id, "width", "500", 10),
+        Err(String::new())
     );
 }
 
@@ -237,7 +281,7 @@ fn the_offer_survives_a_second_edit_and_one_update_takes_both() {
     let page = s.active_cnc().unwrap().id;
     assert_eq!(s.set_machine_value(&id, "z_travel_mm", "80", 2), Ok(None));
     assert_eq!(s.set_machine_value(&id, "safe_height_mm", "4", 3), Ok(None));
-    let follow = s.machines_view().unwrap().follow.expect("the offer stays");
+    let follow = s.machines_view().follow.expect("the offer stays");
     assert_eq!(follow.pages, 1);
     let steps = s.undo_len();
     assert!(s.follow_machine());
@@ -255,11 +299,48 @@ fn a_cnc_body_has_no_origin_corner() {
     let id = s
         .duplicate_machine("generic-grbl-router", [11; 16], 1)
         .unwrap();
-    let view = s.machines_view().unwrap();
+    let view = s.machines_view();
     let row = view.sections[0].rows.iter().find(|r| r.id == id).unwrap();
     assert!(
         row.fields
             .iter()
             .all(|f| f.key != "origin" && f.kind != super::FieldKind::Corner)
     );
+}
+
+/// Customer 2026-11-29: a machine row's Add page adds an output page of that machine in one
+/// step; every section names the process its pages are added with.
+#[test]
+fn a_rows_add_page_adds_a_page_of_that_machine_in_one_step() {
+    let mut s = Session::new(98_140);
+    for (seed, family) in (7_u8..).zip(["laser", "plotter", "embroidery", "cnc"]) {
+        let view = s.machines_view();
+        let section = view.sections.iter().find(|x| x.family == family).unwrap();
+        let builtin = section.rows[0].id.clone();
+        let process = section.process;
+        assert!(
+            s.add_page_of_kind(process, Some(&builtin)).is_some(),
+            "{family}"
+        );
+        assert_eq!(
+            s.machine_picker_view().unwrap()["id"],
+            builtin.as_str(),
+            "{family}: the built-in row"
+        );
+        let id = s.duplicate_machine(&builtin, [seed; 16], 1).unwrap();
+        s.rename_machine(&id, &format!("Mine {family}"), 2);
+        let steps = s.undo_len();
+        assert!(s.add_page_of_kind(process, Some(&id)).is_some(), "{family}");
+        assert_eq!(s.undo_len(), steps + 1, "{family}: one step");
+        assert_eq!(
+            s.machine_picker_view().unwrap()["id"],
+            id.as_str(),
+            "{family}"
+        );
+        assert_eq!(
+            s.machine_picker_view().unwrap()["state"],
+            serde_json::Value::Null,
+            "{family}"
+        );
+    }
 }

@@ -50,6 +50,8 @@ export function colourSliderName(
 /** The gesture help, the second line of a tooltip. */
 export const HELP_VALUE_FIELD =
   "Click to set, double-click to type, drag to change. Shift: coarse. Ctrl: fine. Ctrl+Backspace: reset.";
+/** An operation settings number: a Value field without reset (Frage 438 A). */
+export const HELP_SETTINGS_FIELD = "Click to set, double-click to type, drag to change. Shift: coarse. Ctrl: fine.";
 export const HELP_RATIO = "Click to set, double-click to type";
 export const HELP_COLOUR = "Click to set, double-click to type the hex value";
 

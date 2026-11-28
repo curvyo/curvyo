@@ -131,9 +131,10 @@ fn library(profiles: &[MachineProfile]) -> String {
     Value::from(entries).to_string()
 }
 
-const VECTOR_TABS: [&str; 10] = [
-    "file", "document", "style", "layers", "history", "fonts", "library", "snapping", "grid",
-    "share",
+/// The drawing strip; Machines is on every page (customer revision 2026-11-28).
+const VECTOR_TABS: [&str; 11] = [
+    "file", "document", "machines", "style", "layers", "history", "fonts", "library", "snapping",
+    "grid", "share",
 ];
 
 // ---- criteria 1 to 4: Add page ---------------------------------------------------------------
@@ -162,7 +163,7 @@ fn ac1_the_kind_list_is_drawing_sketch_then_laser_with_glyph_and_word() {
             // ADR 0097 §1 and `0159` UX C2: the other machine families follow the laser.
             ("Plotter".into(), "Slice".into()),
             ("Embroidery".into(), "Spool".into()),
-            ("CNC".into(), "Drill".into()),
+            ("CNC".into(), "CncMachine".into()),
         ]
     );
 }
@@ -268,7 +269,7 @@ fn ac8_tools_and_tabs_follow_the_kind_and_activation_is_no_step() {
         .into_iter()
         // The Fixtures tab of `0113` criterion 1 joins Operations and Materials, the Output tab
         // of `0029` follows them.
-        .filter(|n| !["operations", "materials", "fixtures", "machines", "output"].contains(n))
+        .filter(|n| !["operations", "materials", "fixtures", "output"].contains(n))
         .collect();
     assert_eq!(
         laser_tabs, VECTOR_TABS,

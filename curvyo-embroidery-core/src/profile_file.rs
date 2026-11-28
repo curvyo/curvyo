@@ -3,18 +3,19 @@
 //! §4), and merges a synced record by this reader's outcome.
 
 use curvyo_library_core::{
-    EnvelopeError, Family, MergeReason, RecordMerge, merge_record, open_family, pretty,
+    EnvelopeError, Family, MergeReason, NamedArea, RecordMerge, merge_record, open_family, pretty,
     record_file_name, record_id,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::hoop::HoopSize;
 use crate::profile::{EmbroideryProfile, EmbroideryValues, OutputFormat, StitchesPerMin};
 use crate::stitch::TenthMm;
 
-/// The record format this build writes: 9, one above the laser's 8, so an older build skips an
-/// embroidery record as newer (as the cutter's, `0159` PL2).
-pub const RECORD_FORMAT_VERSION: u64 = 9;
+/// The record format this build writes: 10, the named work areas (lead decision 2026-11-28), so a
+/// build that knows only hoops skips it as newer. Format 9 (the EU7 hoops) still reads.
+pub const RECORD_FORMAT_VERSION: u64 = 10;
+/// The oldest record format this build reads: 9, the first embroidery record.
+const OLDEST_FORMAT_VERSION: u64 = 9;
 /// The largest record text that is read.
 pub const MAX_RECORD_BYTES: usize = 64 * 1024;
 
@@ -41,9 +42,34 @@ struct RecordJson {
     modified: i64,
     name: String,
     output_format: String,
-    hoops: Vec<String>,
+    /// Format 9 only: the EU7 hoops ("150x250", "100x100"), each now a work area.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hoops: Option<Vec<String>>,
+    /// Format 10: the named work areas.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    work_areas: Vec<NamedAreaJson>,
     max_stitch_mm: f64,
     speed_spm: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NamedAreaJson {
+    name: String,
+    width_mm: f64,
+    height_mm: f64,
+}
+
+/// The work areas of a format-9 record: one per hoop; `None` for an unknown hoop.
+fn legacy_areas(hoops: &[String]) -> Option<Vec<NamedArea>> {
+    hoops
+        .iter()
+        .map(|key| match key.as_str() {
+            "150x250" => NamedArea::new("150 x 250 mm", 150.0, 250.0),
+            "100x100" => NamedArea::new("100 x 100 mm", 100.0, 100.0),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The profile the record file `file_name` holds.
@@ -54,11 +80,11 @@ struct RecordJson {
 /// 64 KiB, a JSON or type error, a missing or unknown key, an unknown spelling, a value out of
 /// its range, an id that differs from the file name, or invalid values. Nothing is written.
 pub fn read_record(file_name: &str, text: &str) -> Result<EmbroideryProfile, RecordError> {
-    let (value, _) = open_family(
+    let (value, version) = open_family(
         text,
         MAX_RECORD_BYTES,
         Family::Embroidery,
-        RECORD_FORMAT_VERSION,
+        OLDEST_FORMAT_VERSION,
         RECORD_FORMAT_VERSION,
     )
     .map_err(|error| match error {
@@ -70,16 +96,20 @@ pub fn read_record(file_name: &str, text: &str) -> Result<EmbroideryProfile, Rec
     if json.kind != Family::Embroidery.key() || record_id(file_name) != Some(json.id.as_str()) {
         return Err(RecordError::Damaged);
     }
-    let hoops = json
-        .hoops
-        .iter()
-        .map(|key| HoopSize::parse(key))
-        .collect::<Option<Vec<_>>>()
-        .ok_or(RecordError::Damaged)?;
+    let work_areas = match (version == OLDEST_FORMAT_VERSION, json.hoops.as_deref()) {
+        (true, Some(hoops)) => legacy_areas(hoops),
+        (false, None) => json
+            .work_areas
+            .iter()
+            .map(|a| NamedArea::new(&a.name, a.width_mm, a.height_mm))
+            .collect(),
+        _ => None,
+    }
+    .ok_or(RecordError::Damaged)?;
     let values = EmbroideryValues {
         name: json.name,
         output_format: OutputFormat::parse(&json.output_format).ok_or(RecordError::Damaged)?,
-        hoops,
+        work_areas,
         max_stitch: TenthMm::of_mm(json.max_stitch_mm),
         speed: StitchesPerMin::new(json.speed_spm).ok_or(RecordError::Damaged)?,
     };
@@ -104,7 +134,16 @@ pub fn write_record(profile: &EmbroideryProfile) -> String {
         modified: profile.modified,
         name: v.name.clone(),
         output_format: v.output_format.key().to_owned(),
-        hoops: v.hoops.iter().map(|h| h.key().to_owned()).collect(),
+        hoops: None,
+        work_areas: v
+            .work_areas
+            .iter()
+            .map(|a| NamedAreaJson {
+                name: a.name.clone(),
+                width_mm: a.area.width_mm(),
+                height_mm: a.area.height_mm(),
+            })
+            .collect(),
         max_stitch_mm: v.max_stitch.mm(),
         speed_spm: u64::from(v.speed.get()),
     })
@@ -147,10 +186,10 @@ mod tests {
     }
 
     #[test]
-    fn a_record_writes_format_9_of_kind_embroidery_and_reads_back() {
+    fn a_record_writes_format_10_of_kind_embroidery_and_reads_back() {
         let profile = user();
         let text = write_record(&profile);
-        assert!(text.contains("\"format_version\": 9"), "{text}");
+        assert!(text.contains("\"format_version\": 10"), "{text}");
         assert!(text.contains("\"kind\": \"embroidery\""));
         let read = read_record(&record_file_name(ID), &text).unwrap();
         assert_eq!(read, profile);
@@ -162,11 +201,23 @@ mod tests {
         let name = record_file_name(ID);
         let cutter = format!(r#"{{"format_version": 9, "id": "{ID}", "kind": "cutter"}}"#);
         assert_eq!(read_record(&name, &cutter), Err(RecordError::OtherFamily));
-        let damaged = write_record(&user()).replace("\"100x100\"", "\"9x9\"");
+        let damaged = write_record(&user()).replace("250.0", "5.0");
         assert_eq!(read_record(&name, &damaged), Err(RecordError::Damaged));
         let newer =
-            write_record(&user()).replace("\"format_version\": 9", "\"format_version\": 10");
+            write_record(&user()).replace("\"format_version\": 10", "\"format_version\": 11");
         assert_eq!(read_record(&name, &newer), Err(RecordError::Newer));
+    }
+
+    /// A format-9 record of the customer's branch build: its hoops become its work areas.
+    #[test]
+    fn a_format_9_record_reads_its_hoops_as_work_areas() {
+        let text = format!(
+            r#"{{"format_version": 9, "id": "{ID}", "kind": "embroidery", "modified": 5,
+            "name": "Old EU7", "output_format": "dst", "hoops": ["150x250", "100x100"],
+            "max_stitch_mm": 12.1, "speed_spm": 600}}"#
+        );
+        let read = read_record(&record_file_name(ID), &text).unwrap();
+        assert_eq!(read.values.work_areas, W6_EU7.profile().values.work_areas);
     }
 
     #[test]

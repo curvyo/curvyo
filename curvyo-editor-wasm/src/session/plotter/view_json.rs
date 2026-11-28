@@ -1,7 +1,7 @@
 //! The active plotter page as JSON for the front end (`specs/0159-cutting-plotter` criteria 1 to
-//! 10, `ux-notes.md` 4, 6, 7, 9): machine, mat, operations, checks, total and Export.
+//! 10, `ux-notes.md` 4, 6, 7, 9): machine, operations, checks, total and Export.
 
-use curvyo_cutter_core::{BUILTINS, Grip, OpKind, OutputFormat, PlayAxis};
+use curvyo_cutter_core::{BUILTINS, OpKind, OutputFormat, PlayAxis};
 use serde_json::{Value, json};
 
 use super::super::Session;
@@ -69,11 +69,6 @@ impl Session {
     }
 }
 
-/// "#RRGGBB" of a grip.
-fn hex(grip: Grip) -> String {
-    format!("#{:06X}", grip.colour())
-}
-
 impl Session {
     /// The active plotter page's view; `null` on another page.
     #[must_use]
@@ -127,17 +122,6 @@ impl Session {
                 })
             })
             .collect();
-        let mat = page.active_mat().map(|m| {
-            json!({
-                "size": m.size.key(),
-                "sizes": values.mats.iter().map(|s| json!({"key": s.key(), "label": s.label()})).collect::<Vec<_>>(),
-                "grip": m.grip.key(),
-                "gripWord": m.grip.word(),
-                "gripColour": hex(m.grip),
-                "grips": Grip::ALL.iter().map(|g| json!({"key": g.key(), "word": g.word(), "colour": hex(*g)})).collect::<Vec<_>>(),
-                "grid": m.grid,
-            })
-        });
         let operations = rows(&page, &built, hidden_numbers);
         let lengths = built.job.lengths_mm();
         let running: usize = built.counts.iter().sum();
@@ -165,11 +149,9 @@ impl Session {
                 "maxSpeed": values.max_speed.get(),
                 "defaultPressure": values.default_pressure.get(),
                 "defaultSpeed": values.default_speed.get(),
-                "matless": values.mats.is_empty(),
                 "area": format!("{:.1} × {:.1} mm", area.w, area.h),
             },
             "profiles": profiles,
-            "mat": mat,
             "operations": operations,
             "kinds": OpKind::ALL.iter().map(|&kind| {
                 let last = page.operations.iter().rev().find(|op| PlotterPage::kind_of(op) == Some(kind));
@@ -190,7 +172,7 @@ impl Session {
             "fileType": format.label(),
             "toolpath": self.toolpath_view_pressed(page.id),
             // Criterion 17: damaged values read as their defaults, with a notice.
-            "notice": (page.copy_damaged + page.mat.map_or(0, |m| m.1.damaged) + built.damaged > 0)
+            "notice": (page.copy_damaged + built.damaged > 0)
                 .then_some("Some stored values could not be read and show their defaults."),
         }))
     }
@@ -240,17 +222,13 @@ fn checks(page: &PlotterPage, built: &PlotterJob) -> Vec<Value> {
     if !built.outside.is_empty() {
         let n = built.outside.len();
         let verb = if n == 1 { "lies" } else { "lie" };
-        let text = if page.active_mat().is_some() {
-            format!("{} {verb} outside the mat's cut area.", items(n))
-        } else {
-            let area = page.cut_area();
-            format!(
-                "{} {verb} outside the {:.0} × {:.0} mm work area.",
-                items(n),
-                area.w,
-                area.h
-            )
-        };
+        let area = page.cut_area();
+        let text = format!(
+            "{} {verb} outside the {} × {} mm work area.",
+            items(n),
+            super::super::machines::number(area.w),
+            super::super::machines::number(area.h)
+        );
         out.push(json!({
             "severity": "block",
             "text": text,
@@ -282,6 +260,5 @@ mod tests {
         assert_eq!(about(11.2), "About 12 s");
         assert_eq!(about(120.0), "About 2 min");
         assert_eq!(metres(1240.0), "1.24 m");
-        assert_eq!(hex(Grip::Standard), "#9CB87D");
     }
 }

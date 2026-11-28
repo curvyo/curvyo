@@ -1,5 +1,5 @@
 //! The stitch plan of `specs/0160-embroidery` criteria 7 to 10, 15 in the DST frame (0.1 mm from
-//! the hoop centre, Y up): running stitch, tatami fill and satin through the port, ties, trims,
+//! the work-area centre, Y up): running stitch, tatami fill and satin through the port, ties, trims,
 //! jumps, colour changes and the end.
 
 #![allow(

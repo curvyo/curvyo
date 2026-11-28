@@ -74,12 +74,13 @@ pub struct PanelView {
 }
 
 impl Session {
-    /// The output-page tabs of the active page (ADR 0098 decision 2): its process's list while it
-    /// is an output page with its extension on, else none.
+    /// The tabs after Document on the active page (ADR 0098 decision 2, customer revision
+    /// 2026-11-28): its process's list while it is an output page with its extension on, else
+    /// Machines alone.
     pub(in crate::session) fn output_tabs(&self) -> &'static [PanelTab] {
         self.active_output_page()
             .filter(|m| self.process_enabled(&m.process))
-            .map_or(&[], |m| output_tabs(&m.process))
+            .map_or_else(|| output_tabs(""), |m| output_tabs(&m.process))
     }
 
     /// Whether the active tool's style scope holds objects: the "selection
@@ -146,8 +147,8 @@ impl Session {
                 PanelTab::Library.entry_labelled("Library", active == PanelTab::Library),
             );
         }
-        // The output-page tabs come right after Document, in their process's order
-        // (`specs/0101` criterion 1, ADR 0098 decision 2).
+        // The output-page tabs come right after Document, in their process's order, and
+        // Machines on every page (`specs/0101` criterion 1, ADR 0098 decision 2).
         let at = tabs
             .iter()
             .position(|tab| tab.name == PanelTab::Document.name())

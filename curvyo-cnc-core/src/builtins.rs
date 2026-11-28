@@ -44,6 +44,7 @@ impl Builtin {
                 safe_height: Length::from_mm(5.0),
                 connection: Connection::default(),
             },
+            fixture_sets: Vec::new(),
         }
     }
 

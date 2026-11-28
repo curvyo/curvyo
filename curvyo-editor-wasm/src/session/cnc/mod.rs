@@ -1,5 +1,5 @@
 //! The session's CNC pages (`specs/0161-cnc-output` slice 1, ADR 0097): which output page of
-//! process `curvyo.cnc` is active, its copy, stock, tools and operations as read, the maker's CNC
+//! process `curvyo.cnc` is active, its copy, tools and operations as read, the maker's CNC
 //! profiles, the play position and the send in flight. Reading only; the commands live in the
 //! submodules.
 
@@ -15,12 +15,40 @@ mod view_json;
 pub(in crate::session) use view_json::duration;
 
 use curvyo_cnc_core::{
-    CncCopy, CncProfile, PROCESS_ID, PROFILE_KIND, STOCK_KIND, Stock, TOOLS_FIELD, Tool, read_copy,
-    read_record, read_tools,
+    CncCopy, CncProfile, PROCESS_ID, PROFILE_KIND, RecordError, TOOLS_FIELD, Tool, read_copy,
+    read_tools,
 };
-use curvyo_document_core::{ManufacturingSnapshot, NodeId, OperationSnapshot, Page};
+use curvyo_document_core::{
+    FixtureSetRecord, ManufacturingSnapshot, NodeId, OperationSnapshot, Page,
+};
+use curvyo_laser_core::LibraryWrite;
+use curvyo_library_core::RecordMerge;
 
 use super::{Session, Workbench};
+
+/// The CNC record `text` of file `file_name`, its fixture sets read by the laser's reader: the
+/// editor glues the two families, since no family crate depends on another (ADR 0097 decision
+/// 2, `specs/0161-cnc-output` criterion 22).
+pub(in crate::session) fn read_record(
+    file_name: &str,
+    text: &str,
+) -> Result<CncProfile, RecordError> {
+    curvyo_cnc_core::read_record(file_name, text, curvyo_laser_core::read_fixture_sets)
+}
+
+/// The record text of `profile`, its fixture sets written by the laser's writer.
+pub(in crate::session) fn write_record(profile: &CncProfile) -> String {
+    curvyo_cnc_core::write_record(profile, curvyo_laser_core::write_fixture_sets)
+}
+
+/// [`curvyo_cnc_core::merge_cnc_record`] with the laser's set reader.
+pub(in crate::session) fn merge_record(
+    id: &str,
+    incoming: &str,
+    local: Option<&str>,
+) -> RecordMerge {
+    curvyo_cnc_core::merge_cnc_record(id, incoming, local, curvyo_laser_core::read_fixture_sets)
+}
 
 /// The maker's CNC profiles (records of kind `cnc` in `machines/`), the play position and the
 /// send in flight (session state).
@@ -56,6 +84,52 @@ impl CncState {
             None => self.profiles.push(profile),
         }
     }
+
+    /// A set edit made on a page (`0161` criterion 22, as the laser's ADR 0060 §5a): the user
+    /// profile `id` takes `sets` with a `modified` above its own; `None` for an unknown profile
+    /// or unchanged sets.
+    pub(in crate::session) fn set_fixture_sets(
+        &mut self,
+        id: &str,
+        sets: Vec<FixtureSetRecord>,
+        modified: i64,
+    ) -> Option<LibraryWrite> {
+        let profile = self.profiles.iter_mut().find(|p| p.id == id)?;
+        if profile.fixture_sets == sets {
+            return None;
+        }
+        profile.fixture_sets = sets;
+        profile.modified = modified.max(profile.modified.saturating_add(1));
+        Some(write_of(profile))
+    }
+
+    /// The record text of the user profile `id`.
+    pub(in crate::session) fn text(&self, id: &str) -> Option<String> {
+        self.find(id).map(write_record)
+    }
+
+    /// Writes the record text `text` back as the user profile `id` (undo or redo of a set
+    /// edit) with a `modified` above its own; `None` for an unknown profile or a damaged text.
+    pub(in crate::session) fn restore(
+        &mut self,
+        id: &str,
+        text: &str,
+        modified: i64,
+    ) -> Option<LibraryWrite> {
+        let mut restored = read_record(&curvyo_laser_core::record_file_name(id), text).ok()?;
+        let profile = self.profiles.iter_mut().find(|p| p.id == id)?;
+        restored.modified = modified.max(profile.modified.saturating_add(1));
+        *profile = restored;
+        Some(write_of(profile))
+    }
+}
+
+/// The library write of `profile`.
+fn write_of(profile: &CncProfile) -> LibraryWrite {
+    LibraryWrite::Write {
+        id: profile.id.clone(),
+        text: write_record(profile),
+    }
 }
 
 /// The active CNC page as read.
@@ -66,13 +140,9 @@ pub(in crate::session) struct CncPage {
     pub(in crate::session) page: Page,
     /// The profile copy.
     pub(in crate::session) copy: CncCopy,
-    /// The stock fixture, `None` when it is missing (the default stock reads then).
-    pub(in crate::session) stock_id: Option<NodeId>,
-    /// The stock.
-    pub(in crate::session) stock: Stock,
     /// The tools, never empty.
     pub(in crate::session) tools: Vec<Tool>,
-    /// How many stored values of the copy, the stock and the tools were damaged.
+    /// How many stored values of the copy and the tools were damaged.
     pub(in crate::session) damaged: usize,
     /// The operations in list order.
     pub(in crate::session) operations: Vec<OperationSnapshot>,
@@ -82,6 +152,11 @@ impl CncPage {
     /// Whether `op` is a Profile operation.
     pub(in crate::session) fn is_profile(op: &OperationSnapshot) -> bool {
         op.kind.as_deref() == Some(PROFILE_KIND)
+    }
+
+    /// The deepest cut on this machine: its Z travel, in mm.
+    pub(in crate::session) fn max_depth_mm(&self) -> f64 {
+        self.copy.values.z_travel.as_mm()
     }
 
     /// The tool `id`, else the first.
@@ -105,10 +180,6 @@ pub(in crate::session) fn cnc_page(manufacturing: &ManufacturingSnapshot) -> Opt
     }
     let page = manufacturing.page.clone()?;
     let read = read_copy(manufacturing.profile.as_ref());
-    let fixture = manufacturing.fixtures.iter().find(|f| f.kind == STOCK_KIND);
-    let (stock, stock_damaged) = fixture.map_or((Stock::default(), 0), |f| {
-        Stock::read(&f.params, &read.copy.values)
-    });
     let (tools, tools_damaged) = read_tools(
         manufacturing.process_values.get(&tools_key()),
         read.copy.values.spindle_max,
@@ -116,10 +187,8 @@ pub(in crate::session) fn cnc_page(manufacturing: &ManufacturingSnapshot) -> Opt
     Some(CncPage {
         id: manufacturing.id,
         page,
-        damaged: read.damaged + stock_damaged + tools_damaged,
+        damaged: read.damaged + tools_damaged,
         copy: read.copy,
-        stock_id: fixture.map(|f| f.id),
-        stock,
         tools,
         operations: Vec::new(),
     })

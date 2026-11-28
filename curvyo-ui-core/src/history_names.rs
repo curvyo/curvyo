@@ -149,12 +149,8 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     // `specs/0150-operation-always-has-numbers` criteria 1 and 22.
     ("edit_default_power", "Edit default power"),
     ("edit_default_speed", "Edit default speed"),
-    // `specs/0159-cutting-plotter`: the plotter page's mat and copy.
-    ("set_mat", "Set mat"),
-    ("set_grip", "Set grip"),
-    ("set_mat_grid", "Mat grid"),
-    // `specs/0160-embroidery`: the embroidery page's hoop and speed.
-    ("set_hoop", "Set hoop"),
+    // The work-area pick of a plotter or embroidery page (lead decision 2026-11-28).
+    ("pick_work_area", "Pick work area"),
     ("update_pages", "Update pages"),
     // ADR 0098 decision 4: the Machines tab's record edits, each one step.
     ("edit_machine", "Edit machine"),
@@ -163,8 +159,7 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("rename_machine", "Rename machine"),
     ("delete_machine", "Delete machine"),
     ("edit_embroidery_speed", "Edit speed"),
-    // `specs/0161-cnc-output`: the CNC page's stock, tools and machine fields.
-    ("edit_stock", "Edit stock"),
+    // `specs/0161-cnc-output`: the CNC page's tools and machine fields.
     ("add_tool", "Add tool"),
     ("edit_tool", "Edit tool"),
     ("remove_tool", "Remove tool"),

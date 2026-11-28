@@ -80,6 +80,44 @@
 - Planner time: the whole program is planned between spindle changes (infinite look-ahead); the
   virtual GRBL replans its 15 queued blocks as GRBL does; criterion 18's test asserts within 1 %.
 
+### Customer revision 2026-11-28 (lead-approved; `ux-unify.md` "Customer revision 2026-11-28")
+
+- [x] R1. No stock (not a fixture, not an MVP feature): `curvyo-cnc-core` `stock.rs`, the stock
+  fixture, its label, its drawing and `edit_cnc_stock` are deleted. Depth stays on the operation;
+  a new operation is 10 mm deep (`DEFAULT_DEPTH_MM`, the MVP's number) and a depth goes up to the
+  machine's Z travel.
+- [x] R2. CN10 without stock: work zero is the page's front-left corner, Z 0 the top of the
+  material as the maker sets it at the machine; `page_to_work` takes the page height, and a CNC
+  page resizes about that corner. **G-code output changes:** the header drops the "Stock" line and
+  reads "Work zero: front left corner of the page, Z 0 on top of the material"; the three GRBL
+  goldens are updated for that header only (their moves are unchanged on a 150 mm high page).
+- [x] R3. CNC fixtures are the laser's: the Fixtures tab and fixture mechanism of `0102`/`0113`
+  run on CNC pages too (`fixtures::holds_fixtures`); a CNC machine record holds no sets, so a CNC
+  page has job fixtures only (`SetsHome::NoSets`, no laser profile hint). Superseded by R5.
+- [x] R5. **Lead decision 2026-11-28 (criterion 22, sets included):** a CNC record holds the
+  laser's named fixture sets. CNC record format 10 adds `fixture_sets` (format 9 still reads,
+  without sets; ADR 0097 §4: a family's record version moves on its own); the sets are read and
+  written by the laser's code (`curvyo_laser_core::{read_fixture_sets, write_fixture_sets}`, new
+  public functions), so `curvyo-cnc-core` depends on `curvyo-laser-core` **(Proposal, architect
+  review: a new core-to-core path dependency, no new crate or external dependency)**. The session's
+  set mirror (`fixtures/profile_sets.rs`) finds the owning record in the laser or the CNC library
+  (`SetsHome::Editable` for a user CNC record, `ReadOnly` for an unknown one, `NoSets` on the
+  built-in router); Add page, Pick profile and Save as on a CNC page take and give the sets as on
+  a laser page; set edits, undo, redo, a failed write and alignment work on CNC records.
+- [x] R6. **Lead decision 2026-11-29 (supersedes R5's dependency):** ADR 0097 decision 2, no
+  family crate depends on another. `curvyo_cnc_core::{read_record, write_record,
+  merge_cnc_record}` take the set reader and writer as plain function parameters (`ReadSets`,
+  `WriteSets`, no trait); `curvyo-editor-wasm` passes the laser's in (`session/cnc/mod.rs`), and
+  cnc-core's own tests use a test double. The shared limit `MAX_RECORD_BYTES` (256 KiB) moves to
+  `curvyo-library-core` next to the record envelope; laser-core and cnc-core re-export it. The
+  `curvyo-cnc-core -> curvyo-laser-core` dependency is gone; record texts are unchanged.
+- [x] R4. The CNC kind glyph is the customer's drawing (`CncMachine`,
+  `frontend/src/workbenches/CncMachineIcon.tsx`); `Drill` stays the Tools tab's glyph.
+- Tests changed on purpose: `cnc/tests.rs` criteria 3 (now the fixtures test), 5, 7/10, 11 and
+  the stock label test (deleted); `tests/cnc_page_format.rs` (v71 goldens kept, their stock
+  fixture now ignored); `tests/fixtures/cnc_grbl_*.nc`; `frontend/tests/cnc_0161.test.ts`;
+  `acceptance_0098_tester.rs` (the CNC glyph name).
+
 ### Validation
 
 - `cargo nextest run -p curvyo-cnc-core -p curvyo-connector-core`; `cargo nextest run -p

@@ -5,6 +5,8 @@ stood on 2026-11-27. Later slices get dated notes here once they are Ready. Ever
 **(Proposal)** unless it quotes an ADR, a criterion or a customer answer (Fragen 425, 426 C,
 431 A).
 
+**Superseded 2026-11-28 (customer revision):** all stock parts below (CN1 `stock`, CN2 stock fixture and depth damage, CN8 stock check, CN10 stock corner, the 2026-11-28 stock line) are obsolete: **no stock** in the MVP (optional slice 7), **CNC fixtures are the laser's**, the Machines tab is on every page kind (spec `Revision 2026-11-28`, criteria 3, 21 to 23). Marked inline.
+
 ## ADRs this feature depends on
 
 - [ADR 0097](../../docs/adr/0097-cutting-plotter-embroidery-and-cnc-families.md) is the family
@@ -35,7 +37,7 @@ geometry-core `path_order` from the plotter MVP is used here.
 - `profile`, `profile_file` and `builtins`: Generic GRBL router with id `generic-grbl-router`, as
   criterion 2. The output format is a closed enum, `Grbl` only in slice 1. Records are of kind
   `cnc`, first `format_version` 9 in `machines/`, with the library-core `connection`.
-- `stock`: one job fixture of kind `curvyo.cnc/stock` with params `width_mm`, `height_mm`,
+- **Superseded 2026-11-28 (customer revision): the module `stock` is deleted; no stock object, the page is the work area, Z = 0 is the material top the maker touches off; stock is the optional slice 7 (criterion 3 withdrawn)** `stock`: one job fixture of kind `curvyo.cnc/stock` with params `width_mm`, `height_mm`,
   `thickness_mm` and `material`, anchored at the page origin. A fixture is never output, is drawn
   and feeds the gate, which is what criterion 3 asks.
 - `tools`: the page's tool list.
@@ -46,9 +48,9 @@ geometry-core `path_order` from the plotter MVP is used here.
 Newtypes: `Depth`, `ToolDiameter`, `FeedMmMin`, `Rpm` and `StepDown`, all in mm or per minute.
 
 **CN2. What the project stores** (criterion 20; the next free format at merge, N+3 of ADR 0097 §6,
-71 today):
+74 at the merge of 2026-11-29):
 
-- the output page with process `curvyo.cnc`, the `mfg_profile` copy, and the stock fixture;
+- **Superseded 2026-11-28 (customer revision): no stock fixture is stored; the fixtures are the laser's (`0102`, `0113`, criterion 22), and their fixture strings stay the laser's** the output page with process `curvyo.cnc`, the `mfg_profile` copy, and the stock fixture;
 - the tool list as one atomic register `x.curvyo.cnc.tools` on the manufacturing node. It is a
   list of `{ id, kind: "flat", diameter_mm, flutes, feed_mm_min, plunge_mm_min, rpm,
   step_down_mm }`; `id` is a UUID made from caller random bytes, as record ids are;
@@ -59,7 +61,7 @@ Newtypes: `Depth`, `ToolDiameter`, `FeedMmMin`, `Rpm` and `StepDown`, all in mm 
 The tool library of slice 6 (records in `tools/`) will copy a tool into this list, as the profile
 copy does. A deleted library tool never changes a project.
 
-Damage: a tool diameter of 0 reads as the default with a notice, and so does a depth beyond the
+**Superseded 2026-11-28 (customer revision): "a depth beyond the stock" reads "beyond the profile's Z travel" (criterion 20)** Damage: a tool diameter of 0 reads as the default with a notice, and so does a depth beyond the
 stock.
 
 **CN3. The Profile toolpath** (criteria 6 to 9):
@@ -121,7 +123,7 @@ existing draw list:
 The play slider of `0029` is reused. The 2.5D height map and the 3D view are slice 5 (Frage 426 C;
 the height map goes in cnc-core, ADR 0097 §8).
 
-**CN8. Checks** (criteria 4, 7 and 10): one tool per job, too narrow, outside the stock and
+**Superseded 2026-11-28 (customer revision): no "outside the stock" check; one tool per job, too narrow and outside the work area remain (criterion 10)** **CN8. Checks** (criteria 4, 7 and 10): one tool per job, too narrow, outside the stock and
 outside the work area. They are pure functions in cnc-core and feed the output gate as on the
 plotter (PL9).
 
@@ -130,13 +132,13 @@ LinuxCNC are slice 3, Frage 425 A). No tool changes and no `tools/` records.
 
 ## Note 2026-11-27: after the UX notes
 
-**CN10. Work coordinates** (UX M6, N13). The page keeps the spec's picture: page origin top left,
+**Superseded 2026-11-28 (customer revision): "the stock's top-left corner at the page origin" and "stock_height" go: work zero is the work area's front-left corner on the material top (G54), `Y = page_height - y`, `page_to_work` takes the page height; the rest of CN10 stands** **CN10. Work coordinates** (UX M6, N13). The page keeps the spec's picture: page origin top left,
 Y down, and the stock's top-left corner at the page origin.
 
-- **Work zero.** The G-code is written in work coordinates (G54) with **work zero at the stock's
+- **Superseded 2026-11-28 (customer revision): work zero at the work area's front-left corner, not the stock's; Z = 0 on the material top** **Work zero.** The G-code is written in work coordinates (G54) with **work zero at the stock's
   front-left corner on its top face**, as GRBL practice has it (the corner the maker touches off).
   "Front" is the page's bottom edge, the operator side, as in every CAM view from above.
-- **Transform.** A page point `(x, y)` (mm) maps to `X = x`, `Y = stock_height - y`, and depths
+- **Superseded 2026-11-28 (customer revision): `Y = page_height - y` (the work area's height), not `stock_height`; header comment "(Work zero: front left corner of the work area, Z 0 at material top)"** **Transform.** A page point `(x, y)` (mm) maps to `X = x`, `Y = stock_height - y`, and depths
   map to `Z = -depth`, with Z = 0 on the stock top. Rapids go to `+safe height`.
 - **Code.** The pure functions `page_to_work` and `work_to_page` in `cnc-core` are the only place
   this happens. The writer uses the first; the Toolpath view and the virtual GRBL comparison
@@ -161,9 +163,9 @@ owner can state this in criterion 6.
 
 ## Note 2026-11-28: ADR 0098 (UX revision `ux-unify.md`)
 
-- The page size and its anchor are unchanged (the origin corner). The stock is drawn as a fixture
+- **Superseded 2026-11-28 (customer revision): "the stock is drawn as a fixture with its label" goes: no stock is drawn; the page size and anchor stand** The page size and its anchor are unchanged (the origin corner). The stock is drawn as a fixture
   with its label.
-- CNC pages get Operations, Fixtures, a new **Tools** tab (`PanelTab::Tools`) and Machines (ADR
+- **Superseded 2026-11-28 (customer revision): tab gating for Machines: the Machines tab is on every page kind (criterion 21); Fixtures is the laser's tab (criterion 22); the CNC kind uses the customer's icon (criterion 23)** CNC pages get Operations, Fixtures, a new **Tools** tab (`PanelTab::Tools`) and Machines (ADR
   0098 decision 2).
 - The views are shared: Profile outside and inside are two `KindView`s of one stored Profile kind
   with its Side. The play bar uses the shared `PlayView`, and `set_cnc_play` goes (decision 3).

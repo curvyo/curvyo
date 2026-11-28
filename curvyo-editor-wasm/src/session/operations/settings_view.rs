@@ -155,6 +155,8 @@ pub struct SettingsView {
     pub options: Option<OptionsView>,
     /// Whether Z offset is shown: the machine has a motorised Z axis (`specs/0111` criterion 21).
     pub z_offset_shown: bool,
+    /// The machine's maximum feed in mm/min: where the Speed field's bar ends (Frage 438 A).
+    pub max_speed_mm_min: u64,
 }
 
 /// The lower part of an unfolded row (`specs/0111` criterion 20).
@@ -497,6 +499,7 @@ pub(super) fn settings_view(
             )
         }),
         z_offset_shown: page.motorised_z,
+        max_speed_mm_min: u64::from(page.max_feed.get()),
     })
 }
 

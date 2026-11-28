@@ -1,9 +1,10 @@
 //! Format 74 (`specs/0161-cnc-output` criterion 20, `adrs.md` CN2): the goldens
-//! `cnc_page_v74.curvyo` and `cnc_page_damaged_v74.curvyo`. The first stores a CNC page's process,
-//! profile copy, stock, tool list and its Profile outside and inside operations, and reads them
-//! back unchanged; the damaged one (tool diameter 0, a depth beyond the stock) reads as the
-//! defaults with a notice and is not rewritten; a build of format 73 refuses both.
-//! `CURVYO_WRITE_FIXTURES=1` rewrites the goldens.
+//! `cnc_page_v74.curvyo` and `cnc_page_damaged_v74.curvyo`, written by the stock build of the
+//! branch. The first stores a CNC page's process, profile copy, its stock (a fixture this build
+//! ignores since the customer revision of 2026-11-28), tool list and its Profile outside and
+//! inside operations, and reads them back unchanged; the damaged one (tool diameter 0) reads as
+//! the defaults with a notice and is not rewritten; a build of format 73 refuses both.
+//! `CURVYO_WRITE_FIXTURES=1` rewrites the goldens in the current format (no stock).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
@@ -43,8 +44,7 @@ fn click(s: &mut Session, at: Point) {
     s.pointer_up(at, false, false);
 }
 
-/// Stock 8 mm, Profile 1 (outside, 6 mm, climb) on one rectangle and Profile 2 (inside) on
-/// another.
+/// Profile 1 (outside, 6 mm, climb) on one rectangle and Profile 2 (inside) on another.
 fn build() -> Vec<u8> {
     let mut s = Session::new(1);
     s.add_page_of_kind(CNC, None).unwrap();
@@ -60,7 +60,6 @@ fn build() -> Vec<u8> {
     let mut s = Session::open(3, &pack(&d, "0.1.0").unwrap()).unwrap();
     s.resize_viewport(1600.0, 1000.0);
     assert!(s.activate_page(&page.id));
-    assert_eq!(s.edit_cnc_stock("thickness_mm", "8"), Ok(true));
     click(&mut s, Point::new(o.x + 40.0, o.y + 20.0));
     let outside = s.press_cnc_profile("outside", false).unwrap();
     assert_eq!(s.edit_cnc_setting(outside, "depth_mm", "6"), Ok(true));
@@ -70,7 +69,8 @@ fn build() -> Vec<u8> {
     s.pack("0.1.0").unwrap()
 }
 
-/// The golden with the tool's diameter at 0 and Profile 1's depth at 25 mm on the 8 mm stock.
+/// The golden with the tool's diameter at 0 and Profile 1's depth at 25 mm (beyond the stock
+/// then, within the 60 mm Z travel now).
 fn build_damaged() -> Vec<u8> {
     let d = unpack(4, &read_or_write("cnc_page_v74.curvyo", build)).unwrap();
     let m = d
@@ -100,12 +100,15 @@ fn opened(bytes: &[u8]) -> (Session, Value) {
 }
 
 #[test]
-fn the_golden_reads_back_its_page_stock_tools_and_operations() {
+fn the_golden_reads_back_its_page_tools_and_operations() {
     assert_eq!(CURRENT_FORMAT_VERSION, 75);
     let bytes = read_or_write("cnc_page_v74.curvyo", build);
     let (s, view) = opened(&bytes);
     assert_eq!(view["profile"]["name"], "Generic GRBL router");
-    assert_eq!(view["stock"]["thickness"], 8.0);
+    assert!(
+        view.get("stock").is_none(),
+        "the old stock fixture is not read"
+    );
     assert_eq!(view["tools"][0]["name"], "Flat 3.175 mm");
     let ops: Vec<(&str, &str, &str)> = view["operations"]
         .as_array()
@@ -144,8 +147,8 @@ fn the_damaged_golden_reads_the_defaults_with_a_notice() {
         "the default diameter"
     );
     assert_eq!(
-        view["operations"][0]["numbers"]["depth_mm"], 8.0,
-        "a depth beyond the stock reads as the stock thickness"
+        view["operations"][0]["numbers"]["depth_mm"], 25.0,
+        "a depth within the Z travel reads as stored"
     );
     assert_eq!(
         view["notice"],

@@ -33,9 +33,8 @@ const RECORD_FORMAT_DEFAULTS: u64 = 7;
 const RECORD_FORMAT_FIRST: u64 = 1;
 /// The format of `machine-choice.json`, unchanged by the record's formats.
 const CHOICE_FORMAT_VERSION: u64 = 1;
-/// The largest record text that is read; a longer one is damage (256 KiB since format 5, as the
-/// maximal sets in the pretty form are above 128 KiB).
-pub const MAX_RECORD_BYTES: usize = 256 * 1024;
+/// The largest record text that is read, shared with the CNC record (ADR 0097 decision 2).
+pub use curvyo_library_core::MAX_RECORD_BYTES;
 /// The only machine family this build stores.
 const KIND_LASER: &str = "laser";
 

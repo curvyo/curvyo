@@ -85,7 +85,7 @@ pub struct CncValues {
     pub max_rate: [FeedMmMin; 3],
     /// The acceleration of X, Y and Z (`$120` to `$122`).
     pub acceleration: [AccelMmS2; 3],
-    /// Rapids run this far above the stock top.
+    /// Rapids run this far above the top of the material.
     pub safe_height: Length,
     /// How the profile reaches its machine (stored on the record only).
     pub connection: Connection,
@@ -109,7 +109,7 @@ impl CncValues {
     }
 }
 
-/// A CNC profile record: its id, when it was last changed and its values.
+/// A CNC profile record: its id, when it was last changed, its values and its fixture sets.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CncProfile {
     /// The record id (a UUID, or a built-in's id).
@@ -118,6 +118,9 @@ pub struct CncProfile {
     pub modified: i64,
     /// The values.
     pub values: CncValues,
+    /// The named fixture sets, as a laser profile holds them (`specs/0161-cnc-output` criterion
+    /// 22, ADR 0060); never on a built-in.
+    pub fixture_sets: Vec<curvyo_document_core::FixtureSetRecord>,
 }
 
 #[cfg(test)]

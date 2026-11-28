@@ -1,21 +1,10 @@
-// The Machines tab's memory for the session (UX unify 4.2, 4.4): the unfolded row kept across
-// tab switches, and the row whose Name field opens next. Pure, so the tests load it without a
-// bundler.
+// The Machines tab's requests across a render or a tab switch (UX unify 4.2, 4.4): the row
+// whose Name field opens next and the row the "…" of the Document tab asked for. Every machine
+// row is unfolded (customer 2026-11-29), so nothing else is kept. Pure, so the tests load it
+// without a bundler.
 
-/** The row the tab shows unfolded, kept while the tab is away (module state, the session). */
-let remembered: string | null = null;
 /** The row whose Name field opens on its next render ("+ Machine", Duplicate). */
 let nameRequest: string | null = null;
-
-/** Keeps `id` (or none) as the unfolded row for the next visit. */
-export function rememberOpen(id: string | null): void {
-  remembered = id;
-}
-
-/** The unfolded row kept from the last visit. */
-export function rememberedOpen(): string | null {
-  return remembered;
-}
 
 /** Asks the row `id` to open its Name field on its next render. */
 export function requestName(id: string): void {
@@ -34,35 +23,28 @@ export function takeNameRequest(id: string): boolean {
   return true;
 }
 
-/** The row the tab opens with: the "…" request of the Document tab, else the kept row, each only
- * while it is still listed in `rows`. */
-export function openOnEntry(requested: string | null, kept: string | null, rows: readonly string[]): string | null {
-  if (requested !== null && rows.includes(requested)) return requested;
-  return kept !== null && rows.includes(kept) ? kept : null;
-}
-
 /** Whether a family section shows folded: as the maker set it, else unfolded when it is the
- * active page's family or holds the open row. */
+ * active page's family or holds the row the "…" asked for. */
 export function sectionFolded(
   set: boolean | undefined,
   active: boolean,
   rows: readonly string[],
-  open: string | null,
+  requested: string | null,
 ): boolean {
   if (set !== undefined) return set;
-  return !(active || (open !== null && rows.includes(open)));
+  return !(active || (requested !== null && rows.includes(requested)));
 }
 
 /** The row the "…" of the Document tab asked to open, across the tab switch. */
 let rowRequest: string | null = null;
 
-/** Asks the tab to open the row `id` with its name focused ("…", UX unify 4.1); `null` asks
+/** Asks the tab to show the row `id` with its name focused ("…", UX unify 4.1); `null` asks
  * for none (a page copy with no record). */
 export function requestRow(id: string | null): void {
   rowRequest = id;
 }
 
-/** The row the "…" asked to open, the request kept. */
+/** The row the "…" asked for, the request kept. */
 export function requestedRow(): string | null {
   return rowRequest;
 }

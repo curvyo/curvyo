@@ -68,6 +68,18 @@ pub enum Glyph {
     /// Image (`specs/0123` UX notes 2.1): a dot ramp of 2 x 2 squares on a 4 px pitch, four
     /// columns of 4, 3, 2 and 1 dots.
     Image,
+    /// A plotter's Draw (`0159` 7.1): a pen nib slanting up to the right.
+    Draw,
+    /// Embroidery Running stitch (`0160` 2): one dashed line through the middle.
+    RunningStitch,
+    /// Embroidery Tatami fill: three staggered dashed rows.
+    TatamiFill,
+    /// Embroidery Satin: a zigzag column.
+    Satin,
+    /// CNC Profile outside (`0161` 2): a solid inner square in a dashed outer one.
+    ProfileOutside,
+    /// CNC Profile inside: a solid outer square around a dashed inner one.
+    ProfileInside,
 }
 
 /// The dots of the Image glyph by column: the rows (0 to 3) that hold a dot.
@@ -394,6 +406,96 @@ fn symbol(glyph: Glyph, at: &dyn Fn(f64, f64) -> Point, scale: f64, muted: bool)
                 }
             }
         }
+        Glyph::Draw
+        | Glyph::RunningStitch
+        | Glyph::TatamiFill
+        | Glyph::Satin
+        | Glyph::ProfileOutside
+        | Glyph::ProfileInside => list.extend(family_symbol(glyph, at, scale, ink)),
+    }
+    list
+}
+
+/// A family kind's symbol (`OperationGlyphs.tsx` on its 16 px grid, ADR 0098 decision 3), in
+/// `ink`.
+fn family_symbol(
+    glyph: Glyph,
+    at: &dyn Fn(f64, f64) -> Point,
+    scale: f64,
+    ink: crate::color::RgbaColor,
+) -> DrawList {
+    let mut list = DrawList::default();
+    let box_width = 1.5 / scale;
+    match glyph {
+        Glyph::Draw => {
+            let nib = [
+                (3.0, 13.0),
+                (11.0, 5.0),
+                (13.0, 7.0),
+                (5.0, 15.0),
+                (3.0, 13.0),
+            ];
+            list.extend(polyline(at, &nib, box_width, ink, None));
+            list.extend(polyline(
+                at,
+                &[(2.0, 14.0), (3.0, 13.0)],
+                box_width,
+                ink,
+                None,
+            ));
+        }
+        Glyph::RunningStitch => {
+            list.extend(polyline(
+                at,
+                &[(2.0, 8.0), (14.0, 8.0)],
+                box_width,
+                ink,
+                Some((2.5, 1.5, 0.0)),
+            ));
+        }
+        Glyph::TatamiFill => {
+            for (y, phase) in [(4.0, 0.0), (8.0, 2.0), (12.0, 0.0)] {
+                list.extend(polyline(
+                    at,
+                    &[(2.0, y), (14.0, y)],
+                    box_width,
+                    ink,
+                    Some((3.0, 1.0, phase)),
+                ));
+            }
+        }
+        Glyph::Satin => {
+            let zigzag = [
+                (3.0, 3.0),
+                (13.0, 5.0),
+                (3.0, 7.0),
+                (13.0, 9.0),
+                (3.0, 11.0),
+                (13.0, 13.0),
+            ];
+            list.extend(polyline(at, &zigzag, box_width, ink, None));
+        }
+        Glyph::ProfileOutside | Glyph::ProfileInside => {
+            let (inner, outer) = ((4.25, 4.25, 11.75, 11.75), (1.25, 1.25, 14.75, 14.75));
+            let dash = Some((3.0, 1.5));
+            let outside = glyph == Glyph::ProfileOutside;
+            let thin = 1.0 / scale;
+            list.extend(rect_outline(
+                at,
+                inner,
+                if outside { thin } else { box_width },
+                ink,
+                if outside { None } else { dash },
+            ));
+            list.extend(rect_outline(
+                at,
+                outer,
+                if outside { box_width } else { thin },
+                ink,
+                if outside { dash } else { None },
+            ));
+        }
+        _ => {}
     }
     list
 }
@@ -407,7 +509,6 @@ fn square_outline(
     colour: RgbaColor,
     dash: Option<(f64, f64)>,
 ) -> DrawList {
-    let mut list = DrawList::default();
     let (near, far) = (OUTLINE_PX / 2.0, CELL_PX - OUTLINE_PX / 2.0);
     let corners = [
         (near, near),
@@ -416,28 +517,65 @@ fn square_outline(
         (near, far),
         (near, near),
     ];
-    for pair in corners.windows(2) {
+    polyline(
+        at,
+        &corners,
+        width_mm,
+        colour,
+        dash.map(|(on, off)| (on, off, 0.0)),
+    )
+}
+
+/// The outline of the box-pixel rectangle `(x0, y0)` to `(x1, y1)`, solid or dashed.
+fn rect_outline(
+    at: &dyn Fn(f64, f64) -> Point,
+    (x0, y0, x1, y1): (f64, f64, f64, f64),
+    width_mm: f64,
+    colour: crate::color::RgbaColor,
+    dash: Option<(f64, f64)>,
+) -> DrawList {
+    let corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)];
+    polyline(
+        at,
+        &corners,
+        width_mm,
+        colour,
+        dash.map(|(on, off)| (on, off, 0.0)),
+    )
+}
+
+/// Lines through `points` (box pixels); `dash` = (on, off, phase) pixels per segment, the phase
+/// shifting where the first dash starts, or solid lines.
+fn polyline(
+    at: &dyn Fn(f64, f64) -> Point,
+    points: &[(f64, f64)],
+    width_mm: f64,
+    colour: crate::color::RgbaColor,
+    dash: Option<(f64, f64, f64)>,
+) -> DrawList {
+    let mut list = DrawList::default();
+    for pair in points.windows(2) {
         let (from, to) = (pair[0], pair[1]);
-        let length = (to.0 - from.0).abs() + (to.1 - from.1).abs();
-        match dash {
-            None => list.extend(thick_line(
+        let length = (to.0 - from.0).hypot(to.1 - from.1);
+        let Some((on, off, phase)) = dash else {
+            list.extend(thick_line(
                 at(from.0, from.1),
                 at(to.0, to.1),
                 width_mm,
                 colour,
-            )),
-            Some((on, off)) => {
-                let mut t = 0.0;
-                while t < length {
-                    let end = (t + on).min(length);
-                    let along =
-                        |u: f64| (from.0 + (to.0 - from.0) * u, from.1 + (to.1 - from.1) * u);
-                    let p = along(t / length);
-                    let q = along(end / length);
-                    list.extend(thick_line(at(p.0, p.1), at(q.0, q.1), width_mm, colour));
-                    t += on + off;
-                }
-            }
+            ));
+            continue;
+        };
+        let along = |t: f64| {
+            let u = t / length;
+            (from.0 + (to.0 - from.0) * u, from.1 + (to.1 - from.1) * u)
+        };
+        let mut t = phase;
+        while t < length {
+            let p = along(t);
+            let q = along((t + on).min(length));
+            list.extend(thick_line(at(p.0, p.1), at(q.0, q.1), width_mm, colour));
+            t += on + off;
         }
     }
     list

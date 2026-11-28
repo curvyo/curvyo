@@ -159,6 +159,7 @@ export function OperationSettingsBlock({ rows, pick, api, onEditMaterial, onRetu
             {twoSets ? <SetHeading set={set} /> : null}
             <SettingsNumberFields
               numbers={set.run}
+              maxSpeed={settings.maxSpeedMmMin}
               nameOf={(field) => fieldName(field, set.role, twoSets)}
               lineOf={(field) => materialLine(set, field)}
               descriptionOf={(field) => materialDescription(set, field)}
@@ -180,7 +181,7 @@ export function OperationSettingsBlock({ rows, pick, api, onEditMaterial, onRetu
                 if (api.reset(single.id)) setStatus(resetStatus(material.name));
                 // The button leaves the tree: the focus moves to the first number field once it
                 // shows the material's number (a focused field keeps the text it had).
-                window.requestAnimationFrame(() => fieldsRef.current?.querySelector<HTMLInputElement>("input")?.focus());
+                window.requestAnimationFrame(() => fieldsRef.current?.querySelector<HTMLElement>('[role="spinbutton"]')?.focus());
               }}
               className={BUTTON}
             >

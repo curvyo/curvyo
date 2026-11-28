@@ -1,6 +1,7 @@
 //! The Machine group of an output page's Document tab (ADR 0098 decision 4, UX unify 4.1): the
-//! profile picker of the page's family, the "…" to the Machines tab and the state row ("Differs
-//! from profile" with Reset, "Not in your machines" with Save as machine).
+//! profile picker of the page's family, the Work area picker of a plotter or embroidery page, the
+//! "…" to the Machines tab and the state row ("Differs from profile" with Reset, "Not in your
+//! machines" with Save as machine).
 
 use serde_json::{Value, json};
 
@@ -10,7 +11,12 @@ use super::Family;
 
 impl Session {
     /// The Machine group of the active output page of any family: `{ family, id, name, state,
-    /// profiles: [{id, name, detail, chosen}] }`; `state` is `differs`, `missing` or `null`.
+    /// profiles: [{id, name, detail, chosen}], workAreas }`; `state` is `differs`, `missing` or
+    /// `null`; `workAreas` is `[{index, name, detail, chosen}]` on a plotter or embroidery page
+    /// (lead decision 2026-11-28), `null` on a laser or CNC page; `workAreaName` is the picker's
+    /// label name (the stored name or size while missing), `null` with it; `workAreaNotice` is "Work area
+    /// no longer in the machine" while the page's stored work area is not in its list, else
+    /// `null`.
     pub(in crate::session) fn machine_picker_view(&self) -> Option<Value> {
         let active = self.active_output_page()?;
         let family = Family::of_process(&active.process)?;
@@ -23,7 +29,7 @@ impl Session {
                 .then_some("differs"),
             _ => Some("missing"),
         };
-        let view = self.machines_view()?;
+        let view = self.machines_view();
         let section = view
             .sections
             .iter()
@@ -49,6 +55,9 @@ impl Session {
             "name": name,
             "state": state,
             "profiles": profiles,
+            "workAreas": self.work_area_rows(),
+            "workAreaName": self.work_area_name(),
+            "workAreaNotice": self.work_area_notice(),
         }))
     }
 

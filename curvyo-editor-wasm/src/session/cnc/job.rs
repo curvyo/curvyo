@@ -3,8 +3,8 @@
 //! G-code built from them, the planner's time, and the checks that block Export.
 
 use curvyo_cnc_core::{
-    CncJob, CncValues, GrblHeader, ItemOutline, JobOperation, build_job, other_tools,
-    outside_stock, outside_work_area, write_grbl_mapped,
+    CncJob, CncValues, GrblHeader, ItemOutline, JobOperation, build_job, other_tools, outside_page,
+    outside_work_area, write_grbl_mapped,
 };
 use curvyo_connector_core::virtual_grbl::{GrblSettings, PlanTime, plan_time};
 use curvyo_document_core::NodeId;
@@ -29,8 +29,8 @@ pub(in crate::session) struct CncJobView {
     pub(in crate::session) list_index: Vec<usize>,
     /// How many items each operation of the list holds.
     pub(in crate::session) counts: Vec<usize>,
-    /// The items outside the stock (criterion 10).
-    pub(in crate::session) outside_stock: Vec<NodeId>,
+    /// The items outside the page, the machine's work area (criterion 10).
+    pub(in crate::session) outside_page: Vec<NodeId>,
     /// List operations whose toolpath leaves the work area (criterion 10).
     pub(in crate::session) outside_area: Vec<usize>,
     /// List operations with another tool than the first (criterion 4).
@@ -46,7 +46,7 @@ impl CncJobView {
     /// Whether a check blocks Export.
     pub(in crate::session) fn blocked(&self) -> bool {
         self.is_empty()
-            || !self.outside_stock.is_empty()
+            || !self.outside_page.is_empty()
             || !self.outside_area.is_empty()
             || !self.other_tools.is_empty()
             || self.job.reports.iter().any(|r| r.too_narrow > 0)
@@ -132,7 +132,7 @@ impl Session {
                 }
                 for (item, node) in items.iter().zip(&nodes) {
                     if let Some(node) = node
-                        && outside_stock(item, &page.stock)
+                        && outside_page(item, page.page.size)
                         && !outside.contains(node)
                     {
                         outside.push(*node);
@@ -150,12 +150,11 @@ impl Session {
             }
         }
         let values = &page.copy.values;
-        let job = build_job(&operations, &page.stock, values.safe_height);
+        let job = build_job(&operations, page.page.size.height, values.safe_height);
         let tool = operations.first().map_or(&page.tools[0], |op| &op.tool);
         let header = GrblHeader {
             page: &page.page.name,
             tool,
-            stock: &page.stock,
             safe: values.safe_height,
         };
         let (gcode, lines) = write_grbl_mapped(&job, &header, tool.rpm);
@@ -167,7 +166,7 @@ impl Session {
         let to_list = |ops: Vec<usize>| ops.into_iter().map(|i| list_index[i]).collect();
         CncJobView {
             damaged,
-            outside_area: to_list(outside_work_area(&job, &page.stock, values.work_area)),
+            outside_area: to_list(outside_work_area(&job, page.page.size)),
             other_tools: to_list(other_tools(&operations)),
             job,
             gcode,
@@ -175,7 +174,7 @@ impl Session {
             move_end,
             list_index,
             counts,
-            outside_stock: outside,
+            outside_page: outside,
         }
     }
 }

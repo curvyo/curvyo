@@ -3,20 +3,16 @@
 //! built-in's value on damage.
 
 use curvyo_document_core::{PageAnchor, PageCorner};
-use curvyo_library_core::Connection;
+use curvyo_library_core::{Connection, NamedArea, areas_of, areas_value};
 use serde_json::{Map, Value};
 
 use crate::builtins::{DEFAULT_BUILTIN, builtin};
-use crate::mat::MatSize;
 use crate::numbers::{PressurePct, SpeedMmS};
-use crate::profile::{
-    CutterProfile, CutterValues, ForceRange, OriginCorner, OutputFormat, WorkArea,
-};
+use crate::profile::{CutterProfile, CutterValues, ForceRange, OriginCorner, OutputFormat};
 
 const ID: &str = "id";
 const NAME: &str = "name";
-const WIDTH: &str = "work_width_mm";
-const HEIGHT: &str = "work_height_mm";
+const WORK_AREAS: &str = "work_areas";
 const ORIGIN: &str = "origin";
 const OUTPUT_FORMAT: &str = "output_format";
 const FORCE_MIN: &str = "force_min";
@@ -24,7 +20,6 @@ const FORCE_MAX: &str = "force_max";
 const MAX_SPEED: &str = "max_speed_mm_s";
 const DEFAULT_PRESSURE: &str = "default_pressure_pct";
 const DEFAULT_SPEED: &str = "default_speed_mm_s";
-const MATS: &str = "mats";
 
 /// The copy a plotter page uses: the library id it came from and the copied values.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,18 +41,18 @@ impl CutterCopy {
     }
 }
 
-/// The point a plotter page keeps when its size changes (ADR 0098 decision 1): the cut area's
-/// top-left corner on a mat profile (fixed to the mat origin), else the machine's origin corner.
+/// The point a plotter page keeps when its size changes (ADR 0098 decision 1): the machine's
+/// origin corner, which the exports count from.
 #[must_use]
 pub fn resize_anchor(copy: &CutterCopy) -> PageAnchor {
     PageAnchor::Corner(PageCorner {
         right: false,
-        bottom: copy.values.mats.is_empty() && copy.values.origin == OriginCorner::BottomLeft,
+        bottom: copy.values.origin == OriginCorner::BottomLeft,
     })
 }
 
 /// Whether the page's `copy` differs from the library `record` it names (ADR 0098 decision 5):
-/// the values, not the page size, which follows the active mat.
+/// the values, not the page size, which follows the page's work area.
 #[must_use]
 pub fn differs(copy: &CutterCopy, record: &CutterProfile) -> bool {
     // The connection lives in the record only (the Machines tab writes it, no step).
@@ -105,9 +100,8 @@ pub fn read_copy(stored: Option<&Map<String, Value>>) -> CopyRead {
             .filter(|n| valid_name(n))
             .map(|n| Read::Text(n.to_owned()))
     });
-    let mm = |x: &Value| x.as_f64().map(Read::Mm);
     let num = |x: &Value| x.as_u64().map(Read::Number);
-    let area = (read(WIDTH, &mm), read(HEIGHT, &mm));
+    let areas = read(WORK_AREAS, &|x| areas_of(x).map(Read::Areas));
     let origin = read(ORIGIN, &|x| {
         x.as_str().and_then(OriginCorner::parse).map(Read::Origin)
     });
@@ -124,15 +118,11 @@ pub fn read_copy(stored: Option<&Map<String, Value>>) -> CopyRead {
     let speed = read(DEFAULT_SPEED, &|x| {
         x.as_u64().and_then(SpeedMmS::new).map(Read::Speed)
     });
-    let mats = read(MATS, &|x| mats_of(x).map(Read::Mats));
     if let Some(Read::Text(name)) = name {
         v.name = name;
     }
-    if let (Some(Read::Mm(w)), Some(Read::Mm(h))) = area {
-        match WorkArea::from_mm(w, h) {
-            Some(area) => v.work_area = area,
-            None => damaged += 1,
-        }
+    if let Some(Read::Areas(areas)) = areas {
+        v.work_areas = areas;
     }
     if let Some(Read::Origin(origin)) = origin {
         v.origin = origin;
@@ -155,9 +145,6 @@ pub fn read_copy(stored: Option<&Map<String, Value>>) -> CopyRead {
     if let Some(Read::Speed(s)) = speed {
         v.default_speed = s;
     }
-    if let Some(Read::Mats(m)) = mats {
-        v.mats = m;
-    }
     if v.default_speed > v.max_speed {
         v.default_speed = v.max_speed;
         damaged += 1;
@@ -177,8 +164,7 @@ pub fn write_copy(copy: &CutterCopy) -> Map<String, Value> {
         map.insert(ID.to_owned(), Value::from(id.as_str()));
     }
     map.insert(NAME.to_owned(), Value::from(v.name.as_str()));
-    map.insert(WIDTH.to_owned(), Value::from(v.work_area.width_mm()));
-    map.insert(HEIGHT.to_owned(), Value::from(v.work_area.height_mm()));
+    map.insert(WORK_AREAS.to_owned(), areas_value(&v.work_areas));
     map.insert(ORIGIN.to_owned(), Value::from(v.origin.key()));
     map.insert(OUTPUT_FORMAT.to_owned(), Value::from(v.output_format.key()));
     map.insert(FORCE_MIN.to_owned(), Value::from(v.force.min()));
@@ -189,35 +175,22 @@ pub fn write_copy(copy: &CutterCopy) -> Map<String, Value> {
         Value::from(v.default_pressure.get()),
     );
     map.insert(DEFAULT_SPEED.to_owned(), Value::from(v.default_speed.get()));
-    map.insert(
-        MATS.to_owned(),
-        Value::from(v.mats.iter().map(|m| m.key()).collect::<Vec<_>>()),
-    );
     map
 }
 
 /// One value as read.
 enum Read {
     Text(String),
-    Mm(f64),
+    Areas(Vec<NamedArea>),
     Number(u64),
     Origin(OriginCorner),
     Format(OutputFormat),
     Speed(SpeedMmS),
     Pressure(PressurePct),
-    Mats(Vec<MatSize>),
 }
 
 fn valid_name(name: &str) -> bool {
     (1..=crate::profile::MAX_NAME_CHARS).contains(&name.trim().chars().count())
-}
-
-fn mats_of(value: &Value) -> Option<Vec<MatSize>> {
-    value
-        .as_array()?
-        .iter()
-        .map(|m| m.as_str().and_then(MatSize::parse))
-        .collect()
 }
 
 #[cfg(test)]
@@ -225,16 +198,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_mat_page_keeps_its_top_left_and_a_matless_one_its_origin_corner() {
+    fn a_page_keeps_its_origin_corner() {
         let maker = crate::builtins::DEFAULT_BUILTIN.profile();
         let mut copy = CutterCopy::of(&maker);
-        assert_eq!(copy.values.mats.len(), 2);
-        copy.values.origin = OriginCorner::BottomLeft;
         assert_eq!(
             resize_anchor(&copy),
             PageAnchor::Corner(PageCorner::default())
         );
-        copy.values.mats.clear();
+        copy.values.origin = OriginCorner::BottomLeft;
         assert_eq!(
             resize_anchor(&copy),
             PageAnchor::Corner(PageCorner {

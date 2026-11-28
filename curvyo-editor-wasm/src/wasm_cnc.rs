@@ -1,5 +1,5 @@
 //! Thin host bridge of CNC pages (`specs/0161-cnc-output` slice 1, ADR 0098): the Add page machine
-//! list and the stock and tool commands of the Fixtures and Tools tabs.
+//! list and the tool commands of the Tools tab.
 
 use wasm_bindgen::prelude::*;
 
@@ -24,11 +24,6 @@ impl WasmSession {
     /// The machine list of Add page with CNC.
     pub fn cnc_profiles_json(&self) -> String {
         self.session.cnc_profiles_json()
-    }
-
-    /// A stock field; the message, empty when it read.
-    pub fn edit_cnc_stock(&mut self, field: &str, text: &str) -> String {
-        message(self.session.edit_cnc_stock(field, text))
     }
 
     /// + Tool; the new tool's id, empty when nothing changed.

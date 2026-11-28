@@ -93,6 +93,23 @@ pub(crate) fn read_sets(sets: Vec<SetJson>) -> Option<Vec<FixtureSetRecord>> {
         .collect()
 }
 
+/// The sets of another family's record that holds the laser's fixtures (a CNC record,
+/// `specs/0161-cnc-output` criterion 22, handed to its reader by the editor) from its
+/// `fixture_sets` value; `None` when it is not a list of sets or is damaged as a laser record's
+/// sets would be (ADR 0060 §2).
+#[must_use]
+pub fn read_fixture_sets(value: serde_json::Value) -> Option<Vec<FixtureSetRecord>> {
+    read_sets(serde_json::from_value(value).ok()?)
+}
+
+/// The `fixture_sets` value of such a record, as a laser record writes its sets.
+#[must_use]
+pub fn write_fixture_sets(sets: &[FixtureSetRecord]) -> serde_json::Value {
+    // invariant: the set entries are plain strings, numbers, booleans and lists, which always
+    // serialise
+    serde_json::to_value(write_sets(sets)).unwrap_or_else(|_| serde_json::Value::Array(Vec::new()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

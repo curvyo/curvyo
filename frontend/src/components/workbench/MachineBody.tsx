@@ -1,5 +1,6 @@
 import { Crosshair, MoveVertical, ToggleRight, Wind, Zap } from "lucide-react";
 import { useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
 
 import { InlinePickList } from "@/components/InlinePickList";
 import { EntryField } from "@/components/panel/EntryField";
@@ -7,9 +8,10 @@ import { ToggleButton } from "@/components/ui/toggle-button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ConnectorGroup } from "@/components/workbench/ConnectorGroup";
 import { MachineSizeOffer } from "@/components/workbench/MachineSizeOffer";
+import { ARM_TRASH, ARM_ZONE, type DeleteArm } from "@/hooks/useDeleteArm";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
 import { machineFieldLines } from "@/lib/machineFieldLines";
-import type { MachineConnection, MachineField, MachineRow } from "@/lib/machinesView";
+import type { MachineConnection, MachineField, MachineRow, MachineWorkArea } from "@/lib/machinesView";
 import { unitGutter } from "@/lib/unitGutter";
 
 /** The symbol of a machine's on/off setting, as the laser's Machine block had them (`0164`). */
@@ -195,6 +197,130 @@ function ConnectionGroup({
   );
 }
 
+/** One Machines-tab text field of a work area: committed through `set_machine_value`, the
+ * session's message under it on a refusal. */
+function AreaField({
+  row,
+  fieldKey,
+  label,
+  unit,
+  shown,
+  width,
+  workbenches,
+  onReturnFocus,
+}: {
+  row: MachineRow;
+  fieldKey: string;
+  label: string;
+  unit: string;
+  shown: string;
+  width: 112 | 228;
+  workbenches: WorkbenchesApi;
+  onReturnFocus: () => void;
+}) {
+  const [error, setError] = useState("");
+  return (
+    <EntryField
+      label={unit ? `${label}, ${unit}` : label}
+      prefix={label}
+      shown={shown}
+      mixed={false}
+      suffix={unit || undefined}
+      gutter={unit ? unitGutter(unit) : undefined}
+      width={width}
+      onSubmit={(text) => {
+        const result = workbenches.machines.set(row.id, fieldKey, text);
+        if (result.error === undefined) return "committed";
+        setError(result.error || "Enter a number.");
+        return "invalid:field";
+      }}
+      messages={{ field: error }}
+      onReturnFocus={onReturnFocus}
+      commitOnBlur
+      align={unit ? "right" : "left"}
+      inputMode={unit ? "decimal" : "text"}
+    />
+  );
+}
+
+/** The named work areas of a plotter or embroidery machine (lead decision 2026-11-28): per area
+ * its Name, Width and Height and the armed trash (the last area stays), then "+ Work area". Each
+ * edit is one undo step. */
+function WorkAreasGroup({
+  row,
+  areas,
+  workbenches,
+  onReturnFocus,
+  arm,
+}: {
+  row: MachineRow;
+  areas: MachineWorkArea[];
+  workbenches: WorkbenchesApi;
+  onReturnFocus: () => void;
+  /** The Machines tab's one armed trash (`specs/0081`). */
+  arm: DeleteArm;
+}) {
+  const keyOf = (index: number) => `area:${row.id}:${index}`;
+  return (
+    <section aria-label="Work areas" className="flex flex-col gap-2">
+      <div className="flex items-center justify-between">
+        <h3 className={HEADING}>Work areas</h3>
+        {row.builtin ? null : (
+          <button type="button" className={TEXT_BUTTON} onClick={() => workbenches.machines.set(row.id, "area_add", "")}>
+            <Plus size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+            Work area
+          </button>
+        )}
+      </div>
+      {row.builtin
+        ? areas.map((area) => (
+            <div key={area.name} className="flex items-baseline justify-between gap-2">
+              <span className="text-xs text-[var(--panel-muted-fg)]">{area.name}</span>
+              <span className="text-[13px] tabular-nums text-[var(--toolbar-icon)]">
+                {area.width} × {area.height} mm
+              </span>
+            </div>
+          ))
+        : areas.map((area, index) => {
+        const armed = arm.armed === keyOf(index);
+        return (
+        <div
+          key={`${index}-${area.name}`}
+          {...{ [ARM_ZONE]: keyOf(index) }}
+          className={`flex flex-col gap-1 rounded-md ${armed ? "bg-[var(--destructive-soft)]" : ""}`}
+        >
+          <div className="flex items-start gap-1">
+            <AreaField row={row} fieldKey={`area.${index}.name`} label="Name" unit="" shown={area.name} width={228} workbenches={workbenches} onReturnFocus={onReturnFocus} />
+            {areas.length > 1 ? (
+              <Tooltip side="left" content={armed ? "Press again to delete" : "Delete"}>
+              <button
+                type="button"
+                {...{ [ARM_TRASH]: keyOf(index) }}
+                aria-label={armed ? `Press again to delete ${area.name}` : `Delete ${area.name}`}
+                className={`flex size-7 shrink-0 items-center justify-center rounded-[5px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:size-9 ${armed ? "bg-[var(--destructive)] text-white" : "text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)]"}`}
+                onClick={() =>
+                  arm.press(keyOf(index), `Press again to delete ${area.name}.`, () => {
+                    workbenches.machines.set(row.id, `area.${index}.delete`, "");
+                    return `${area.name} deleted.`;
+                  })
+                }
+              >
+                <Trash2 size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+              </button>
+              </Tooltip>
+            ) : null}
+          </div>
+          <div className="flex items-start gap-1">
+            <AreaField row={row} fieldKey={`area.${index}.width`} label="Width" unit="mm" shown={area.width} width={112} workbenches={workbenches} onReturnFocus={onReturnFocus} />
+            <AreaField row={row} fieldKey={`area.${index}.height`} label="Height" unit="mm" shown={area.height} width={112} workbenches={workbenches} onReturnFocus={onReturnFocus} />
+          </div>
+        </div>
+        );
+      })}
+    </section>
+  );
+}
+
 /** Frage 434 C (UX unify 4.5): the inline offer after the fields, no focus taken. Edits in a
  * row share it and keep it mounted, so the 400 ms guard starts when it appears, not at each
  * edit. */
@@ -231,19 +357,22 @@ function FollowBlock({ sentence, workbenches }: { sentence: string; workbenches:
 
 /**
  * The unfolded body of a maker's machine (UX unify 4.2, 4.3, 4.5): the family's fields with the
- * 4.3 pairs side by side, the laser's Machine size offer under Height, the offer to update the
- * pages, then the Connection group.
+ * 4.3 pairs side by side, the laser's Machine size offer under Height, a plotter's or embroidery
+ * machine's work areas, the offer to update the pages, then the Connection group.
  */
 export function MachineBody({
   row,
   workbenches,
   onReturnFocus,
   follow,
+  arm,
 }: {
   row: MachineRow;
   workbenches: WorkbenchesApi;
   onReturnFocus: () => void;
   follow: { sentence: string } | null;
+  /** The Machines tab's one armed trash (`specs/0081`). */
+  arm: DeleteArm;
 }) {
   const number = (key: string) => Number(row.fields.find((f) => f.key === key)?.value ?? "0");
   return (
@@ -273,6 +402,9 @@ export function MachineBody({
           ) : null}
         </div>
       ))}
+      {row.workAreas ? (
+        <WorkAreasGroup row={row} areas={row.workAreas} workbenches={workbenches} onReturnFocus={onReturnFocus} arm={arm} />
+      ) : null}
       {follow ? <FollowBlock sentence={follow.sentence} workbenches={workbenches} /> : null}
       {row.connection ? (
         <ConnectionGroup

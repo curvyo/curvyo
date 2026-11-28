@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { BookmarkCheck, BookmarkPlus, ChevronDown, ChevronRight, Copy, Ellipsis, Plus, Trash2 } from "lucide-react";
+import { BookmarkCheck, BookmarkPlus, ChevronDown, ChevronRight, Copy, Ellipsis, FilePlus2, Plus, Trash2 } from "lucide-react";
 
 import { InlinePickList } from "@/components/InlinePickList";
 import { LibrarySyncToggle } from "@/components/LibrarySyncToggle";
 import { EntryField } from "@/components/panel/EntryField";
 import { Tooltip } from "@/components/ui/tooltip";
 import { MachineBody } from "@/components/workbench/MachineBody";
+import { ARM_TRASH, ARM_ZONE, type DeleteArm, useDeleteArm } from "@/hooks/useDeleteArm";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
 import type { LibrarySyncApi } from "@/lib/devicesApi";
 import { profileRowKey } from "@/lib/machineBlockKeys";
@@ -13,9 +14,6 @@ import { librarySyncOn } from "@/lib/librarySyncView";
 import { setMachineWriteFailureHandler } from "@/lib/machineProfilesFile";
 import {
   nameRequested,
-  openOnEntry,
-  rememberOpen,
-  rememberedOpen,
   requestName,
   requestRow,
   requestedRow,
@@ -38,8 +36,9 @@ const NOTICE_MS = 3000;
 
 /**
  * The Machine group of an output page's Document tab (ADR 0098 decision 4, UX unify 4.1): the
- * profile pick of the page's family, the "…" that opens the machine in the Machines tab, and the
- * state row while one applies ("Differs from profile" with Reset, "Not in your machines" with
+ * profile pick of the page's family, the "…" that opens the machine in the Machines tab, the
+ * Work area pick of a plotter or embroidery page (lead decision 2026-11-28), and the state row
+ * while one applies ("Differs from profile" with Reset, "Not in your machines" with
  * Save as machine). The machine's fields live in the Machines tab.
  */
 export function MachineGroup({
@@ -81,6 +80,19 @@ export function MachineGroup({
           </button>
         </Tooltip>
       </div>
+      {picker.workAreas ? (
+        <InlinePickList
+          label={`Work area: ${picker.workAreaName ?? ""}`}
+          className="flex h-7 w-full items-center justify-between rounded border border-[var(--field-border)] bg-[var(--field-bg,white)] px-2 text-sm pointer-coarse:min-h-9"
+          rows={picker.workAreas.map((a) => ({ id: String(a.index), name: a.name, detail: a.detail }))}
+          onPick={(id) => {
+            if (workbenches.output.pickWorkArea(Number(id))) onReturnFocus();
+          }}
+        />
+      ) : null}
+      {picker.workAreaNotice ? (
+        <div className="text-xs text-[var(--panel-muted-fg)]">{picker.workAreaNotice}</div>
+      ) : null}
       {picker.state === "differs" ? (
         <div className="flex items-center justify-between gap-2 text-xs text-[var(--panel-muted-fg)]">
           <span>Differs from profile</span>
@@ -104,11 +116,11 @@ export function MachineGroup({
   );
 }
 
-/** One machine row with its actions and, unfolded, its body. */
+/** One machine row with its actions and its body, always unfolded (customer 2026-11-29). */
 function MachineRowView({
   row,
-  open,
-  onToggle,
+  process,
+  arm,
   onDuplicate,
   workbenches,
   onReturnFocus,
@@ -116,9 +128,11 @@ function MachineRowView({
   library,
 }: {
   row: MachineRow;
-  open: boolean;
-  onToggle: () => void;
-  /** Duplicate (button, Ctrl+D): the copy unfolds with its Name field open. */
+  /** The process a page of this machine is added with. */
+  process: string;
+  /** The tab's one armed trash (`specs/0081`). */
+  arm: DeleteArm;
+  /** Duplicate (button, Ctrl+D): the copy opens its Name field. */
   onDuplicate: () => void;
   workbenches: WorkbenchesApi;
   onReturnFocus: () => void;
@@ -129,7 +143,12 @@ function MachineRowView({
   const toggleSync = () => {
     if (library && !row.builtin) library.switch("machine", row.id, !syncOn);
   };
-  const [armed, setArmed] = useState(false);
+  const armKey = `machine:${row.id}`;
+  const armed = arm.armed === armKey;
+  const pressTrash = () =>
+    arm.press(armKey, `Press again to delete ${row.name}. Pages keep their copy.`, () =>
+      workbenches.machines.remove(row.id) ? `${row.name} deleted.` : "",
+    );
   // "+ Machine" and Duplicate open the new row's Name field (UX unify 4.2, Proposal).
   const [renaming, setRenaming] = useState(() => nameRequested(row.id));
   useEffect(() => {
@@ -137,13 +156,10 @@ function MachineRowView({
   }, [row.id]);
   const nameRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (open && takeRowRequest(row.id)) nameRef.current?.focus();
-  }, [open, row.id]);
+    if (takeRowRequest(row.id)) nameRef.current?.focus();
+  }, [row.id]);
   return (
-    <li
-      className="flex flex-col rounded-md"
-      style={armed ? { background: "color-mix(in srgb, var(--destructive) 12%, transparent)" } : undefined}
-    >
+    <li {...{ [ARM_ZONE]: armKey }} className={`flex flex-col rounded-md ${armed ? "bg-[var(--destructive-soft)]" : ""}`}>
       <div className="flex min-h-10 items-center gap-1 px-1 pointer-coarse:min-h-12">
         {renaming ? (
           <EntryField
@@ -166,8 +182,6 @@ function MachineRowView({
             ref={nameRef}
             type="button"
             aria-label={`${row.name}, ${row.line2}`}
-            aria-expanded={open}
-            onClick={onToggle}
             onDoubleClick={() => !row.builtin && setRenaming(true)}
             onKeyDown={(event) => {
               // The `0026` §3 row keys: F2 renames, Ctrl+D duplicates, S syncs, Delete arms.
@@ -177,10 +191,7 @@ function MachineRowView({
                 event.preventDefault();
                 onDuplicate();
               } else if (action?.kind === "sync") toggleSync();
-              else if (action?.kind === "delete" && !row.builtin) {
-                if (armed) workbenches.machines.remove(row.id);
-                setArmed(!armed);
-              }
+              else if (action?.kind === "delete" && !row.builtin) pressTrash();
             }}
             className="flex min-w-0 flex-1 flex-col items-start text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)]"
           >
@@ -191,6 +202,18 @@ function MachineRowView({
           </button>
           </Tooltip>
         )}
+        <Tooltip content="Add page" side="bottom">
+          <button
+            type="button"
+            aria-label={`Add page of ${row.name}`}
+            className={ICON}
+            onClick={() => {
+              if (workbenches.addPage(process, row.id)) onReturnFocus();
+            }}
+          >
+            <FilePlus2 size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+          </button>
+        </Tooltip>
         <Tooltip content="Duplicate" side="bottom">
           <button type="button" aria-label={`Duplicate ${row.name}`} className={ICON} onClick={onDuplicate}>
             <Copy size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
@@ -200,31 +223,33 @@ function MachineRowView({
           <LibrarySyncToggle name={row.name} on={syncOn} view={library.view} onToggle={toggleSync} slot="flex size-7" />
         ) : null}
         {row.builtin ? null : (
+          <Tooltip content={armed ? "Press again to delete" : "Delete"} side="bottom">
           <button
             type="button"
+            {...{ [ARM_TRASH]: armKey }}
             aria-label={armed ? `Press again to delete ${row.name}. Pages keep their copy.` : `Delete ${row.name}`}
-            className={ICON}
-            onBlur={() => setArmed(false)}
-            onClick={() => {
-              if (armed) {
-                workbenches.machines.remove(row.id);
-                setArmed(false);
-              } else setArmed(true);
-            }}
+            className={
+              armed
+                ? "flex size-7 shrink-0 items-center justify-center rounded-[5px] bg-[var(--destructive)] text-white outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:size-9"
+                : ICON
+            }
+            onClick={pressTrash}
           >
             <Trash2 size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
           </button>
+          </Tooltip>
         )}
       </div>
-      {open ? <MachineBody row={row} workbenches={workbenches} onReturnFocus={onReturnFocus} follow={follow} /> : null}
+      <MachineBody row={row} workbenches={workbenches} onReturnFocus={onReturnFocus} follow={follow} arm={arm} />
     </li>
   );
 }
 
 /**
  * The Machines tab (ADR 0098 decision 4, UX unify 4.2 to 4.5): one section per enabled family,
- * the active page's family first and unfolded, "+ Machine", rows with Duplicate, rename and the
- * armed trash, one body open at a time, and the inline offer to update the pages.
+ * the active page's family first and unfolded, "+ Machine", rows with Add page, Duplicate,
+ * rename and the armed trash, every body shown (customer 2026-11-29), and the inline offer to
+ * update the pages.
  */
 export function MachinesTab({
   workbenches,
@@ -238,19 +263,11 @@ export function MachinesTab({
 }) {
   const view = workbenches.machines.view;
   const [folded, setFolded] = useState<Record<string, boolean>>({});
-  // The "…" request, else the row left unfolded on the last visit (UX unify 4.4).
-  // Before the view is read nothing can be checked: an id no row has unfolds nothing.
-  const [open, setOpen] = useState<string | null>(() =>
-    view
-      ? openOnEntry(requestedRow(), rememberedOpen(), view.sections.flatMap((s) => s.rows.map((r) => r.id)))
-      : (requestedRow() ?? rememberedOpen()),
-  );
-  // The memory follows the open row, the one the tab opened with included.
-  useEffect(() => rememberOpen(open), [open]);
+  // The "…" request unfolds its section (UX unify 4.4); read once, its row uses it up.
+  const [requested] = useState(requestedRow);
+  const arm = useDeleteArm();
   const opened = (id: string) => {
-    if (id === "") return;
-    requestName(id);
-    setOpen(id);
+    if (id !== "") requestName(id);
   };
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -277,7 +294,7 @@ export function MachinesTab({
         </p>
       ) : null}
       {view.sections.map((section) => {
-        const isFolded = sectionFolded(folded[section.family], section.active, section.rows.map((r) => r.id), open);
+        const isFolded = sectionFolded(folded[section.family], section.active, section.rows.map((r) => r.id), requested);
         return (
           <section key={section.family} aria-label={`${section.word} machines`} className="flex flex-col gap-1">
             <div className="flex items-center justify-between">
@@ -318,11 +335,8 @@ export function MachinesTab({
                     <MachineRowView
                       key={row.id}
                       row={row}
-                      open={open === row.id}
-                      onToggle={() => {
-                        if (open === row.id) workbenches.machines.keep();
-                        setOpen(open === row.id ? null : row.id);
-                      }}
+                      process={section.process}
+                      arm={arm}
                       onDuplicate={() => opened(workbenches.machines.duplicate(row.id))}
                       workbenches={workbenches}
                       onReturnFocus={onReturnFocus}
@@ -336,6 +350,9 @@ export function MachinesTab({
           </section>
         );
       })}
+      <div role="status" aria-atomic="true" className="sr-only">
+        {arm.status}
+      </div>
     </div>
   );
 }

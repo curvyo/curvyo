@@ -200,12 +200,14 @@ fn ac8_the_tabs_follow_the_page_kind() {
     let drawing = tab_names(&session);
     assert!(!drawing.contains(&"sketches") && !drawing.contains(&"parameters"));
     assert!(!drawing.contains(&"workbench"));
+    // Customer revision 2026-11-28: the Machines tab is on every page.
+    assert!(drawing.contains(&"machines"));
     add_laser(&mut session);
     let laser = tab_names(&session);
     assert_eq!(
         laser
             .iter()
-            .filter(|n| !["operations", "materials", "fixtures", "machines", "output"].contains(n))
+            .filter(|n| !["operations", "materials", "fixtures", "output"].contains(n))
             .copied()
             .collect::<Vec<_>>(),
         drawing,
@@ -216,6 +218,7 @@ fn ac8_the_tabs_follow_the_page_kind() {
     assert_eq!(session.workbench(), Workbench::Sketch);
     let sketch = tab_names(&session);
     assert!(sketch.contains(&"sketches") && sketch.contains(&"parameters"));
+    assert!(sketch.contains(&"machines") && session.press_panel_tab("machines"));
 }
 
 #[test]

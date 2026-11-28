@@ -1,17 +1,16 @@
-//! The commands of an embroidery page (`specs/0160-embroidery` criteria 1 to 3, UX 3, 4): Add
-//! page, Pick and Save as profile and Set hoop, each one history step.
+//! The commands of an embroidery page (`specs/0160-embroidery` criteria 1, 2, UX 3): Add page,
+//! Pick and Save as profile, each one history step; the work area is `work_area`'s pick.
 
-use curvyo_document_core::{FixtureAdd, NewFixture, NewOutputPage, NodeId, ProfileChange};
+use curvyo_document_core::{NewOutputPage, PageKind, ProfileChange};
 use curvyo_embroidery_core::{
-    ADD_PAGE_COMMIT_LABEL, BUILTINS, DEFAULT_BUILTIN, EmbroideryCopy, EmbroideryProfile, HoopSize,
+    ADD_PAGE_COMMIT_LABEL, BUILTINS, DEFAULT_BUILTIN, EmbroideryCopy, EmbroideryProfile,
     PROCESS_ID, WORD, builtin, resize_anchor, write_copy, write_record,
 };
 use curvyo_laser_core::{LibraryWrite, new_record_id};
 
 use super::super::Session;
+use super::super::work_area::{WORK_AREA_FIELD, area_value};
 
-/// The step of Set hoop.
-pub(in crate::session) const SET_HOOP_LABEL: &str = "set_hoop";
 /// The step of Pick profile on an embroidery page.
 const PICK_PROFILE_LABEL: &str = "pick_profile";
 /// The message of a speed out of range (UX 10).
@@ -33,8 +32,7 @@ impl Session {
     }
 
     /// Add page with Embroidery (criterion 1): "Embroidery N" with the copy of `profile` (else
-    /// the W6 EU7), its page the largest sewing field plus 20 mm, and one hoop fixture per hoop
-    /// of the profile, the first active, in one step.
+    /// the W6 EU7), its page the machine's first work area, in one step.
     pub(in crate::session) fn add_embroidery_page(
         &mut self,
         profile: Option<&str>,
@@ -54,9 +52,19 @@ impl Session {
                         work_area: size,
                     })
                     .ok()?;
-                let id = page.kind.manufacturing()?;
-                add_hoops(d, id, &profile.values.hoops, true)?;
-                this.clear_new_page(d, &page.id);
+                // The choice is stored from the start, so a reorder in the machine keeps it.
+                if let (PageKind::Output { manufacturing, .. }, Some(area)) =
+                    (&page.kind, profile.values.work_areas.first())
+                {
+                    let value = area_value(area);
+                    d.set_process_register(
+                        *manufacturing,
+                        WORK_AREA_FIELD,
+                        Some(&value),
+                        ADD_PAGE_COMMIT_LABEL,
+                    )
+                    .ok()?;
+                }
                 Some(page)
             })
         })?;
@@ -64,43 +72,33 @@ impl Session {
         Some(page.id)
     }
 
-    /// Pick profile on the active embroidery page (criterion 2): the copy of `id`, the page sized
-    /// to its hoops, its hoops present with the first active, in one step. `false` for another
-    /// page, an unknown id or no change.
+    /// Pick profile on the active embroidery page (criterion 2): the copy of `id` and the page
+    /// resized about its centre to the first work area (Reset from profile, the same id, keeps
+    /// the page's work area), in one step. `false` for another page, an unknown id or no change.
     pub fn pick_embroidery_profile(&mut self, id: &str) -> bool {
         let (Some(active), Some(profile)) = (self.active_embroidery(), self.embroidery_profile(id))
         else {
             return false;
         };
         let copy = write_copy(&EmbroideryCopy::of(&profile));
-        let size = profile.values.page_size();
-        let contents = self.page_contents().unwrap_or_default();
-        self.recording_unguarded(|this| {
-            this.document
-                .batch(PICK_PROFILE_LABEL, |d| {
-                    let have: Vec<HoopSize> = active.hoops.iter().map(|h| h.1).collect();
-                    let missing: Vec<HoopSize> = profile
-                        .values
-                        .hoops
-                        .iter()
-                        .copied()
-                        .filter(|h| !have.contains(h))
-                        .collect();
-                    add_hoops(d, active.id, &missing, false)?;
-                    let first = profile.values.default_hoop();
-                    activate(d, active.id, first)?;
-                    d.set_manufacturing_profile(
-                        active.id,
-                        &copy,
-                        size,
-                        resize_anchor(&active.copy),
-                        ProfileChange::Pick,
-                        &contents,
-                    )
-                    .ok()
-                })
-                .is_some()
-        })
+        let keep = active.copy.id.as_deref() == Some(id);
+        let (area, size) = self.area_after(
+            active.id,
+            &profile.values.work_areas,
+            keep,
+            active.page.size,
+        );
+        self.write_area_step(
+            PICK_PROFILE_LABEL,
+            ProfileChange::Pick,
+            (
+                active.id,
+                &copy,
+                area.as_ref(),
+                size,
+                resize_anchor(&active.copy),
+            ),
+        )
     }
 
     /// Save as profile (criterion 2): the copy becomes a new user record of kind `embroidery`,
@@ -136,89 +134,4 @@ impl Session {
         });
         Some(id)
     }
-
-    /// Set hoop (criterion 3, ADR 0098 decision 1): the hoop `key` (`150x250`, `100x100`) of the
-    /// profile becomes the active one and the page its sewing field, resized about the page
-    /// centre (the hoop centre the DST counts from), in one step "Set hoop".
-    pub fn set_embroidery_hoop(&mut self, key: &str) -> bool {
-        let (Some(active), Some(size)) = (self.active_embroidery(), HoopSize::parse(key)) else {
-            return false;
-        };
-        if !active.copy.values.hoops.contains(&size)
-            || (active.hoop.size == size && !active.hoop.damaged && active.hoop.id.is_some())
-        {
-            return false;
-        }
-        let copy = write_copy(&active.copy);
-        let contents = self.page_contents().unwrap_or_default();
-        self.recording_unguarded(|this| {
-            this.document
-                .batch(SET_HOOP_LABEL, |d| {
-                    if !active.hoops.iter().any(|h| h.1 == size) {
-                        add_hoops(d, active.id, &[size], false)?;
-                    }
-                    activate(d, active.id, size)?;
-                    d.set_manufacturing_profile(
-                        active.id,
-                        &copy,
-                        size.page_size(),
-                        resize_anchor(&active.copy),
-                        ProfileChange::Pick,
-                        &contents,
-                    )
-                    .ok()
-                    .map(|_| ())
-                })
-                .is_some()
-        })
-    }
-
-    /// The hoop of the active embroidery page, for the tests.
-    #[cfg(test)]
-    pub(in crate::session) fn embroidery_hoop(&self) -> Option<HoopSize> {
-        self.active_embroidery().map(|p| p.hoop.size)
-    }
-}
-
-/// Makes the hoop fixture of `size` the only active hoop of `manufacturing`.
-fn activate(
-    d: &curvyo_document_core::Document,
-    manufacturing: NodeId,
-    size: HoopSize,
-) -> Option<()> {
-    for fixture in d.manufacturing(manufacturing)?.fixtures {
-        if HoopSize::is_hoop_kind(&fixture.kind) {
-            let on = HoopSize::of_fixture_kind(&fixture.kind) == Some(size);
-            d.set_fixture_active(fixture.id, on).ok()?;
-        }
-    }
-    Some(())
-}
-
-/// Adds one hoop fixture per size of `sizes` to `manufacturing`, the first active when `first`.
-fn add_hoops(
-    d: &curvyo_document_core::Document,
-    manufacturing: NodeId,
-    sizes: &[HoopSize],
-    first: bool,
-) -> Option<()> {
-    let params = serde_json::Map::new();
-    for (index, size) in sizes.iter().enumerate() {
-        let id = d
-            .add_fixture(
-                manufacturing,
-                &NewFixture {
-                    add: FixtureAdd::Holder,
-                    kind: size.fixture_kind(),
-                    label: "Hoop",
-                    params: &params,
-                    matrix: None,
-                },
-            )
-            .ok()?;
-        if index > 0 || !first {
-            d.set_fixture_active(id, false).ok()?;
-        }
-    }
-    Some(())
 }

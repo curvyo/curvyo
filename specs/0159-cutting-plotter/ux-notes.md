@@ -2,6 +2,8 @@
 
 Revised 2026-11-28 by `docs/design-drafts/2026-11-machine-families/ux-unify.md` (one output page for all four families): the page is the active mat's cut area, the mat drawn around it (supersedes 4 "Page", 5.3 veil and cut-area line, C4); the Kind switch is one row of 32px symbol buttons (supersedes 2 and C1); the machine fields leave the Machine block for the Machines tab (supersedes 4 "Machine block"); Mat size and Grip are Choice strips (6); Cut and Draw are in the Select bar, the rows and Output in the Operations tab, Toolpath only at the page label, the play bar on the canvas, white laser fields. Withdraws the `plan.md` deviation "one panel in the Document tab".
 
+**Superseded 2026-11-28 (customer revision):** no mats (customer, spec `Revision 2026-11-28`): the plotter page is the profile's rectangular work area, the grid is the page grid of `0090`, the Machines tab is visible on every page kind (criterion 20). Items marked Superseded below are obsolete.
+
 ux-engineer, 2026-11-27. Slice 1 only (criteria 1 to 18). Written from `specification.md` (Fragen 416 to 420, 427 to 429 answered), `docs/design-drafts/2026-11-machine-families/plan.md` and the three mat photos in that folder, and checked against the built laser page: `specs/0098-page-kinds/ux-notes.md` (Add page, kind chip), `specs/0101-laser-operations/ux-notes.md` (row, kind looks, casing, Cuts last), `specs/0111-laser-operation-tools/ux-notes.md` (Select-bar Operation group, unfolded row), `specs/0029-laser-job-preview-and-output/ux-notes.md` (Toolpath view, play bar, output group, checks, total, Export), `specs/0150-operation-always-has-numbers/ux-notes.md` (Default pair), `specs/0102-laser-fixtures/ux-notes.md` and `specs/0113-fixture-sets-and-pins/ux-notes.md` (Fixtures tab, fixture looks), `docs/design-system.md` ("Interaction conventions"). Customer rules applied: the new families look and work like the laser page; no operating tips or hint labels; no success notice except the export notice; hidden, not disabled; no popups in the panel; kind is shape, colour only says "cut"; nothing moves under the pointer. Items marked (Proposal) are vetoable at the demo; section 14 lists them as C1 to C16. `0160-embroidery/ux-notes.md` and `0161-cnc-output/ux-notes.md` refer to sections 2 and 3 of this file.
 
 Terminology: "ink" is `--toolbar-icon`; "field" is the mat's printed 12 x 12 in (or 12 x 24 in) grid area; "sheet" is the whole plastic mat; "mat origin" is the field's top-left corner as fed (next to the logo).
@@ -12,7 +14,7 @@ Terminology: "ink" is `--toolbar-icon`; "field" is the mat's printed 12 x 12 in 
 |---|---|---|
 | Add page, kind chip | `AddPageGroup.tsx`, `KindChip` (`0098` 1, 2) | three more kinds, rows of two (section 2) |
 | Machine block | `MachineBlock.tsx` (`0026`, `0029` 8, `0150` 2) | plotter fields; laser-only rows hidden (section 4) |
-| Fixtures tab | `FixturesTab.tsx` (`0113` 3) | one section "Mat" instead of Machine sets and Job fixtures (section 6) |
+| Fixtures tab | `FixturesTab.tsx` (`0113` 3) | **Superseded 2026-11-28 (customer revision): no Mat section; the Fixtures tab is the laser's (`0102`, `0113`)** one section "Mat" instead of Machine sets and Job fixtures (section 6) |
 | Select-bar Operation group | `SelectToolbar.tsx` (`0111` 3) | two kind buttons, Cut and Draw |
 | Operation row, unfolded row, Cuts last | `OperationRow.tsx`, `OperationSettingsBlock.tsx` (`0101` 4, `0111` 6, `0029` 6.1) | plotter numbers; no Material pick in slice 1 |
 | Operations view, Toolpath view, play bar | `PageFrames.tsx`, the `0029` 3 to 5 look | Draw look added; Design Space play axis (section 8) |
@@ -20,7 +22,7 @@ Terminology: "ink" is `--toolbar-icon`; "field" is the mat's printed 12 x 12 in 
 
 ## 1. Principle
 
-A plotter page is the maker's mat. The page frame is the mat's printed field, so the rulers, the positions in the panel and the positions in the file all count from the same corner the maker sees on the real mat. The sheet, its printing and its notch are drawn around and over that field exactly as on the photos, in the grip's colour, so the maker recognises his mat at a glance; the printing is reference, never content. Everything else is the laser page: the same Select-bar buttons, rows, toggles, checks and Export, with two kinds instead of five.
+**Superseded 2026-11-28 (customer revision): the page is the profile's work area, a plain rectangle; the grid is the page grid of `0090`, nothing is drawn as a mat** A plotter page is the maker's mat. The page frame is the mat's printed field, so the rulers, the positions in the panel and the positions in the file all count from the same corner the maker sees on the real mat. The sheet, its printing and its notch are drawn around and over that field exactly as on the photos, in the grip's colour, so the maker recognises his mat at a glance; the printing is reference, never content. Everything else is the laser page: the same Select-bar buttons, rows, toggles, checks and Export, with two kinds instead of five.
 
 ## 2. Add page and page identity (all three families)
 
@@ -30,7 +32,7 @@ A plotter page is the maker's mat. The page frame is the mat's printed field, so
 - **Names and steps**: "Plotter N", "Embroidery N", "CNC N"; History "Add plotter page", "Add embroidery page", "Add CNC page".
 - **Kind chip** in the page list row, panel header, canvas label and status bar (`0098` 1): "Plotter", "Embroidery", "CNC". Width check: "Embroidery" with its glyph is about 75px at 11px, about the width of "Laser (off)", so the `0098` 3 rule holds (the name keeps about 65px; tooltip and header carry the rest).
 - **Row line 2 and status bar**: "<profile> · <page size>" as on a laser page ("Cricut Maker 3 · 12 × 12 in" shown in the document unit: "304.8 × 304.8 mm").
-- **Tabs** of an output page of these families: File, Document, Style, Layers, History, Fonts, Snapping, Grid, Share as on a laser page, plus Operations and Fixtures; Materials only on laser pages (CNC has Tools, `0161` 5). Tool rail unchanged (Text included).
+- **Superseded 2026-11-28 (customer revision): the Machines tab is on every page kind (criterion 20), and Fixtures is the laser's tab** **Tabs** of an output page of these families: File, Document, Style, Layers, History, Fonts, Snapping, Grid, Share as on a laser page, plus Operations and Fixtures; Materials only on laser pages (CNC has Tools, `0161` 5). Tool rail unchanged (Text included).
 
 ## 3. Shared output-page rules (all three families)
 
@@ -42,15 +44,17 @@ A plotter page is the maker's mat. The page frame is the mat's printed field, so
 
 ## 4. The page and the Document tab
 
-- **Page = the active mat's printed field** (C4, mismatch M1): 12 x 12 in (304.8 x 304.8 mm) or 12 x 24 in (304.8 x 609.6 mm), not editable, origin at the mat origin. The ruler zero, the panel positions, the export positions (criterion 11) and the mat's cm numbering share one corner. Switching the mat changes the page size in the same step. A profile without mats (Generic HPGL) keeps page = work area (600 x 1000 mm), origin as its Origin corner.
+- **Superseded 2026-11-28 (customer revision): page = the profile's work area (292.1 x 292.1 mm Cricut, 600 x 1000 mm Generic HPGL), origin per profile, no mat origin, no Set mat** **Page = the active mat's printed field** (C4, mismatch M1): 12 x 12 in (304.8 x 304.8 mm) or 12 x 24 in (304.8 x 609.6 mm), not editable, origin at the mat origin. The ruler zero, the panel positions, the export positions (criterion 11) and the mat's cm numbering share one corner. Switching the mat changes the page size in the same step. A profile without mats (Generic HPGL) keeps page = work area (600 x 1000 mm), origin as its Origin corner.
 - **Machine block** of a plotter page, top to bottom: profile button row and state row (built), then:
-  - Mat profile: "Cut area" line (plain text, the `0098` 9 Work area look) with the active mat's cut area, "292.1 × 292.1 mm". No Origin corner control (the mat fixes it).
+  - **Superseded 2026-11-28 (customer revision): one "Work area" line for every profile, no "Cut area" line** Mat profile: "Cut area" line (plain text, the `0098` 9 Work area look) with the active mat's cut area, "292.1 × 292.1 mm". No Origin corner control (the mat fixes it).
   - Matless profile: "Work area" line, Origin corner (built control, default bottom left).
   - **Max speed** (mm/s), **Default pressure** (%) and **Default speed** (mm/s): the `0150` 2 fields and commit rules with the words changed; History "Edit default pressure", "Edit default speed". On a Design Space SVG profile these three fields are absent (they change nothing there, as the row numbers of C13); their values stay stored in the copy (criterion 8).
   - **Output** row, read-only (section 3).
 - Connection group: absent in slice 1 (sending is slice 6).
 
 ## 5. The mat on the canvas (criteria 3 to 5)
+
+**Superseded 2026-11-28 (customer revision):** the whole section (5.1 to 5.4: mat geometry, printing, sheet, cut area, `--mat-*` tokens) is obsolete; nothing of a mat is drawn.
 
 ### 5.1 Measured geometry (12 x 12 in mat)
 
@@ -108,6 +112,8 @@ As on the photos, in `--mat-print` (white), at the mat's scale (it thins when zo
 
 ## 6. Fixtures tab: the Mat section (criteria 3, 5)
 
+**Superseded 2026-11-28 (customer revision):** the whole section is obsolete: no Mat section, no mat size, grip or Mat grid; the Fixtures tab is the laser's.
+
 - Present on plotter pages whose profile has mats; absent on matless profiles (Generic HPGL). Header "Fixtures" with the Plotter chip. One section, heading "Mat" (the `0113` 3 heading). Machine sets and Job fixtures are absent (section 3).
 - Rows, top to bottom, 244px column, 8px apart:
   1. **Size**: `SegmentGroup` `role="radiogroup"` "Mat size", one segment per mat of the profile ("12 × 12 in", "12 × 24 in"; the mat's own unit, whatever the document unit), 28px (36 coarse). One step "Set mat"; the page size changes with it (section 4).
@@ -150,7 +156,7 @@ Kind chips over a selected object (`0101` 13.3) with the Cut and Draw glyphs.
 
 After the list, as `0029` 6.3: heading "Output", **machine line** ("Cricut Maker 3 · Design Space SVG", "Generic HPGL cutter · HPGL"), **checks**, **total**, **Export**. No Start pick.
 
-- **Checks** (`0029` 6.4 look and buttons): block "3 items lie outside the mat's cut area." / "… outside the 600 × 1000 mm work area." (criterion 6; the count is a select button); block "Nothing runs. Assign items to an operation."; warn "The machine is Generic HPGL cutter; its limits may not match yours."; the not-assigned, hidden and Output-off warns of `0029` 10 unchanged.
+- **Superseded 2026-11-28 (customer revision): only the check "Outside the work area" (criterion 6), no mat cut area** **Checks** (`0029` 6.4 look and buttons): block "3 items lie outside the mat's cut area." / "… outside the 600 × 1000 mm work area." (criterion 6; the count is a select button); block "Nothing runs. Assign items to an operation."; warn "The machine is Generic HPGL cutter; its limits may not match yours."; the not-assigned, hidden and Output-off warns of `0029` 10 unchanged.
 - **Total**: HPGL "About 3 min 40 s" then "Runs 2 operations, 7 items." and "Cut 1.24 m · draw 0.56 m · travel 0.88 m". Design Space: no time line; the other two lines.
 - **Export** (`0029` 6.6): the save dialog with "<project> - <page>.svg", file type "Design Space SVG", or ".plt", "HPGL" (C15, M6). Notice and error as section 3. After a successful export nothing else changes (no fixture jobs on a plotter page).
 
@@ -162,7 +168,7 @@ As the laser page: kind buttons in the Select bar (Enter, Space, Shift+Enter), d
 
 | Text | Kind |
 |---|---|
-| "3 items lie outside the mat's cut area." | block |
+| "3 items lie outside the mat's cut area." | **Superseded 2026-11-28 (customer revision): only "... outside the 600 x 1000 mm work area." remains (criterion 6)** block |
 | "3 items lie outside the 600 × 1000 mm work area." | block |
 | "The machine is Generic HPGL cutter; its limits may not match yours." | warn |
 | "Set in Design Space" | row line 3 |
@@ -172,27 +178,27 @@ As the laser page: kind buttons in the Select bar (Enter, Space, Shift+Enter), d
 
 ## 12. Accessible names
 
-Kind switch segments "Plotter", "Embroidery", "CNC"; Mat size radiogroup "Mat size", segments "12 × 12 in", "12 × 24 in"; Grip pick "Grip" (value the grip); Mat grid switch "Mat grid" (`aria-checked`); kind buttons "Cut", "Draw"; Design Space row name "Cut 1, run 2, set in Design Space"; machine fields "Max speed (mm/s)", "Default pressure (percent)", "Default speed (mm/s)"; Output line "Output: Design Space SVG". The mat drawing is `aria-hidden` (canvas).
+**Superseded 2026-11-28 (customer revision): no Mat size radiogroup, Grip pick or Mat grid switch** Kind switch segments "Plotter", "Embroidery", "CNC"; Mat size radiogroup "Mat size", segments "12 × 12 in", "12 × 24 in"; Grip pick "Grip" (value the grip); Mat grid switch "Mat grid" (`aria-checked`); kind buttons "Cut", "Draw"; Design Space row name "Cut 1, run 2, set in Design Space"; machine fields "Max speed (mm/s)", "Default pressure (percent)", "Default speed (mm/s)"; Output line "Output: Design Space SVG". The mat drawing is `aria-hidden` (canvas).
 
 ## 13. Undo steps and states
 
-- Steps: "Add plotter page", "Set mat", "Set grip", "Mat grid", "Assign to <name>", "Edit settings", "Edit default pressure", "Edit default speed", "Edit max speed", "Export job file" (a step only if the export changes stored state; on a plotter page it changes none, so no step, C16). No step for the toggles, the slider, Play, opening a pick, a cancelled dialog.
-- **Damaged mat value** (criterion 17): the page reads the default mat (12 x 12 in StandardGrip, grid on); it is read as default with a notice (criterion 17); nothing on the page marks it.
-- **Nothing runs**, **many items**: as `0029` 13; the mat drawing is one cached layer per zoom step (it never redraws on an item edit).
+- **Superseded 2026-11-28 (customer revision): no "Set mat", "Set grip" or "Mat grid" step** Steps: "Add plotter page", "Set mat", "Set grip", "Mat grid", "Assign to <name>", "Edit settings", "Edit default pressure", "Edit default speed", "Edit max speed", "Export job file" (a step only if the export changes stored state; on a plotter page it changes none, so no step, C16). No step for the toggles, the slider, Play, opening a pick, a cancelled dialog.
+- **Superseded 2026-11-28 (customer revision): a work area of zero or negative size reads as the default with a notice (criterion 17)** **Damaged mat value** (criterion 17): the page reads the default mat (12 x 12 in StandardGrip, grid on); it is read as default with a notice (criterion 17); nothing on the page marks it.
+- **Superseded 2026-11-28 (customer revision): no mat drawing; the grid is the usual page grid layer** **Nothing runs**, **many items**: as `0029` 13; the mat drawing is one cached layer per zoom step (it never redraws on an item edit).
 
 ## 14. Decisions for veto (Proposal)
 
 - **C1** Six kinds wrap two to a row in the Kind switch.
 - **C2** Glyphs: Plotter `Slice`, Embroidery `Spool`, CNC `Drill`.
 - **C3** The last picked profile is remembered per kind.
-- **C4** The plotter page is the active mat's printed field (origin = mat origin); a matless profile's page is its work area.
-- **C5** Sheet 13 x 14 in with 0.5 in side and 1.0 in top and bottom margins; notch, line and cross sizes of 5.1.
-- **C6** Cut area centred, 0.25 in inside the field; veil outside it and a 1px ink edge.
-- **C7** Inch numbers turned 180 degrees and counted from the bottom-right corner, as printed.
-- **C8** The grip word drawn as printed; no Cricut logo.
-- **C9** FabricGrip colour from the published pink, not from a photo.
-- **C10** One grip per page, kept across a size change.
-- **C11** Cut-area corners are snap targets; field corners, grid and centre cross only with grid snapping on.
+- **Superseded 2026-11-28 (customer revision): no mats; the page is the work area** **C4** The plotter page is the active mat's printed field (origin = mat origin); a matless profile's page is its work area.
+- **Superseded 2026-11-28 (customer revision): no sheet** **C5** Sheet 13 x 14 in with 0.5 in side and 1.0 in top and bottom margins; notch, line and cross sizes of 5.1.
+- **Superseded 2026-11-28 (customer revision): no cut area veil or line** **C6** Cut area centred, 0.25 in inside the field; veil outside it and a 1px ink edge.
+- **Superseded 2026-11-28 (customer revision): no mat printing** **C7** Inch numbers turned 180 degrees and counted from the bottom-right corner, as printed.
+- **Superseded 2026-11-28 (customer revision): no grip word** **C8** The grip word drawn as printed; no Cricut logo.
+- **Superseded 2026-11-28 (customer revision): no grip colours** **C9** FabricGrip colour from the published pink, not from a photo.
+- **Superseded 2026-11-28 (customer revision): no grip** **C10** One grip per page, kept across a size change.
+- **Superseded 2026-11-28 (customer revision): no cut-area or field corners; grid snapping is the page grid's (`0060`, `0090`)** **C11** Cut-area corners are snap targets; field corners, grid and centre cross only with grid snapping on.
 - **C12** Cuts last on by default; Draw is Marking, Cut is Cutting.
 - **C13** On a Design Space page the numbers are hidden, line 3 reads "Set in Design Space", the row does not unfold.
 - **C14** Design Space play axis is path length, readout in metres.
@@ -201,26 +207,26 @@ Kind switch segments "Plotter", "Embroidery", "CNC"; Mat size radiogroup "Mat si
 
 ## 15. Mismatches for the product owner and the architect
 
-- **M1 (criteria 1, 4, 11):** criterion 1 makes the page the profile's work area; with two mat sizes, a page origin at the mat origin and an SVG at mat scale, the page should be the active mat's printed field (C4). Architect: page size follows the mat (a mat switch resizes the page in one step).
-- **M2 (criterion 4 a):** the notch is a hole in the bottom margin (top 9 mm below the field, 7 mm above the sheet edge), not a cut-out of the bottom edge.
-- **M3 (criterion 4 c):** "offsets of the cut area measured from the photos" cannot be done: the cut area is not printed. Proposal C6; verified at the demo by cutting an 11.5 in square placed at 0.25, 0.25 in through Design Space (fact 2).
-- **M4 (facts):** add two facts: the sheet's width and height measured with a ruler, and a photo of a 12 x 24 in mat.
+- **Superseded 2026-11-28 (customer revision): no mats; the page is the work area and the SVG is at work-area size** **M1 (criteria 1, 4, 11):** criterion 1 makes the page the profile's work area; with two mat sizes, a page origin at the mat origin and an SVG at mat scale, the page should be the active mat's printed field (C4). Architect: page size follows the mat (a mat switch resizes the page in one step).
+- **Superseded 2026-11-28 (customer revision): no mat notch** **M2 (criterion 4 a):** the notch is a hole in the bottom margin (top 9 mm below the field, 7 mm above the sheet edge), not a cut-out of the bottom edge.
+- **Superseded 2026-11-28 (customer revision): no mat cut area** **M3 (criterion 4 c):** "offsets of the cut area measured from the photos" cannot be done: the cut area is not printed. Proposal C6; verified at the demo by cutting an 11.5 in square placed at 0.25, 0.25 in through Design Space (fact 2).
+- **Superseded 2026-11-28 (customer revision): no mat photos or sheet measurements** **M4 (facts):** add two facts: the sheet's width and height measured with a ruler, and a photo of a 12 x 24 in mat.
 - **M5 (criterion 8):** "always has numbers" holds in storage; on a Design Space page the operation numbers and the Machine block's Max speed, Default pressure and Default speed are not shown or editable (C13, section 4).
 - **M6 (criterion 11):** the file name `<page name>.svg` differs from the laser's "<project> - <page>"; Proposal C15 keeps one rule; the golden files are unaffected.
-- **M7 (criterion 5):** the printing also carries the grip word and the inch ticks; the inch numbers run along the right and bottom edges counted from the bottom-right corner, turned 180 degrees (photos); on the long mat the right edge counts to 24 (extrapolated).
+- **Superseded 2026-11-28 (customer revision): no mat printing** **M7 (criterion 5):** the printing also carries the grip word and the inch ticks; the inch numbers run along the right and bottom edges counted from the bottom-right corner, turned 180 degrees (photos); on the long mat the right edge counts to 24 (extrapolated).
 - **M8:** the spec's "UX notes" section should point to this file.
 
 ## 16. Design system (added now: tokens; rows at acceptance)
 
-- Tokens `--mat-lightgrip`, `--mat-standardgrip`, `--mat-stronggrip`, `--mat-fabricgrip`, `--mat-print` (added to "Color tokens" with this draft).
-- Rows at acceptance: "Mat (`0159`)" (geometry, printing, veil, draw order), "Kind switch: six kinds, two to a row", "Kind chip: Plotter, Embroidery, CNC", "Output page of a non-laser family" (the section 3 rules), "Draw look (`0159`)".
+- **Superseded 2026-11-28 (customer revision): no `--mat-*` tokens are added** Tokens `--mat-lightgrip`, `--mat-standardgrip`, `--mat-stronggrip`, `--mat-fabricgrip`, `--mat-print` (added to "Color tokens" with this draft).
+- **Superseded 2026-11-28 (customer revision): the "Mat (`0159`)" design-system row is not added** Rows at acceptance: "Mat (`0159`)" (geometry, printing, veil, draw order), "Kind switch: six kinds, two to a row", "Kind chip: Plotter, Embroidery, CNC", "Output page of a non-laser family" (the section 3 rules), "Draw look (`0159`)".
 
 ## 17. Implementer checklist
 
 - Add page: six kinds two to a row; machine list per family; names, steps, chips.
-- Page = active mat field; mat switch resizes; matless profile keeps its work area.
-- Mat drawing of 5.1 to 5.3 at mat scale with the zoom rules; tokens of 5.4; no logo; grid off hides the printing only.
-- Fixtures tab Mat section: size segments, grip pick with swatches, Mat grid switch; steps.
+- **Superseded 2026-11-28 (customer revision): page = the work area, no mat switch** Page = active mat field; mat switch resizes; matless profile keeps its work area.
+- **Superseded 2026-11-28 (customer revision): no mat drawing, no tokens of 5.4** Mat drawing of 5.1 to 5.3 at mat scale with the zoom rules; tokens of 5.4; no logo; grid off hides the printing only.
+- **Superseded 2026-11-28 (customer revision): no Fixtures-tab Mat section, no mat steps** Fixtures tab Mat section: size segments, grip pick with swatches, Mat grid switch; steps.
 - Machine block: plotter fields, laser-only rows absent, Output row.
 - Select bar Cut and Draw; Cuts last default on; rows with line 3; Design Space rows without numbers, no unfold.
 - Operations and Toolpath looks; Design Space play axis in metres.

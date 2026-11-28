@@ -1,5 +1,5 @@
 //! The DST golden files of `specs/0160-embroidery` criteria 12, 14 to 18 (`tests/fixtures/
-//! embroidery_*.dst`): fixed designs on the EU7 page (hoop centre at 95, 145 mm), written, read
+//! embroidery_*.dst`): fixed designs on the EU7 page (work-area centre at 95, 145 mm), written, read
 //! back by the crate's own reader and compared. `CURVYO_UPDATE_GOLDEN=1` rewrites the files
 //! natively; review the diff. The goldens are embedded with `include_bytes!`, so the same
 //! comparison runs in Node on `wasm32-unknown-unknown` (`adrs.md` EM9):

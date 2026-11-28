@@ -119,7 +119,7 @@ impl Session {
             items.push((
                 LibraryKind::Machine,
                 profile.id.clone(),
-                curvyo_cnc_core::write_record(profile),
+                crate::session::cnc::write_record(profile),
             ));
         }
         for read in self.materials.library().listed() {
@@ -273,7 +273,7 @@ impl Session {
                 self.manufacturing
                     .cnc
                     .find(id)
-                    .map(curvyo_cnc_core::write_record)
+                    .map(crate::session::cnc::write_record)
             })
     }
 
@@ -337,7 +337,7 @@ impl Session {
                 curvyo_embroidery_core::merge_embroidery_record(id, text, local.as_deref())
             }
             LibraryKind::Machine if is_cnc_record(text) => {
-                curvyo_cnc_core::merge_cnc_record(id, text, local.as_deref())
+                crate::session::cnc::merge_record(id, text, local.as_deref())
             }
             LibraryKind::Machine => merge_machine_record(id, text, local.as_deref()),
             LibraryKind::Material => merge_material_record(id, text, local.as_deref()),
@@ -403,7 +403,7 @@ impl Session {
                 {
                     self.manufacturing.embroidery.put(profile);
                 } else if let Ok(profile) =
-                    curvyo_cnc_core::read_record(&record_file_name(id), text)
+                    crate::session::cnc::read_record(&record_file_name(id), text)
                 {
                     self.manufacturing.cnc.put(profile);
                 }
@@ -491,11 +491,11 @@ impl Session {
                             profile.values.name.clone_from(&name);
                             (curvyo_embroidery_core::write_record(&profile), Some(name))
                         }
-                        Err(_) => match curvyo_cnc_core::read_record(&file, loser) {
+                        Err(_) => match crate::session::cnc::read_record(&file, loser) {
                             Ok(mut profile) => {
                                 let name = texts::conflict_copy_name(&profile.values.name);
                                 profile.values.name.clone_from(&name);
-                                (curvyo_cnc_core::write_record(&profile), Some(name))
+                                (crate::session::cnc::write_record(&profile), Some(name))
                             }
                             Err(_) => (loser.to_owned(), None),
                         },

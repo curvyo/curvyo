@@ -5,7 +5,7 @@
 
 use curvyo_cnc_core::{
     CncJob, Depth, Direction, GrblHeader, ItemLoops, ItemOutline, JobOperation, MAX_LINE, MoveKind,
-    ProfileSettings, Side, Stock, Tool, build_job, profile_loops, write_grbl,
+    ProfileSettings, Side, Tool, build_job, profile_loops, write_grbl,
 };
 use curvyo_document_core::{Length, Point, Vec2};
 
@@ -119,13 +119,12 @@ fn op(side: Side, depth: f64, items: Vec<Vec<ItemOutline>>) -> JobOperation {
 }
 
 fn gcode(page: &str, ops: &[JobOperation]) -> (CncJob, String) {
-    let stock = Stock::default();
-    let job = build_job(ops, &stock, Length::from_mm(5.0));
+    // A 150 mm high page: the MVP's stock depth, so the moves keep their golden numbers.
+    let job = build_job(ops, Length::from_mm(150.0), Length::from_mm(5.0));
     let tool = &ops[0].tool;
     let header = GrblHeader {
         page,
         tool,
-        stock: &stock,
         safe: Length::from_mm(5.0),
     };
     let text = write_grbl(&job, &header, tool.rpm);
@@ -177,9 +176,9 @@ fn c12_c14_the_goldens_are_written_byte_identical() {
 fn c12_c13_the_lines_are_grbl_1_1_lines() {
     let (_, text) = gcode("Two parts", &two_parts());
     let lines: Vec<&str> = text.lines().collect();
-    assert_eq!(lines[4], "G21 G90 G17 G94");
-    assert_eq!(lines[5], "M3 S12000");
-    assert_eq!(lines[6], "G0 Z5");
+    assert_eq!(lines[3], "G21 G90 G17 G94");
+    assert_eq!(lines[4], "M3 S12000");
+    assert_eq!(lines[5], "G0 Z5");
     assert_eq!(&lines[lines.len() - 3..], ["M5", "G0 Z5", "M30"]);
     for line in &lines {
         assert!(line.len() <= MAX_LINE, "{line}");
@@ -223,7 +222,7 @@ fn c9_holes_run_before_the_outline_that_holds_them() {
         .map(|m| m.to)
         .collect();
     assert_eq!(plunges.len(), 4);
-    // Page y 35 is work y 115 on the 150 mm stock: the hole of the first part first.
+    // Page y 35 is work y 115 on the 150 mm high page: the hole of the first part first.
     let near_hole = |p: curvyo_cnc_core::WorkPoint, cx: f64| {
         ((p.x() - cx).powi(2) + (p.y() - 115.0).powi(2)).sqrt() < 6.0
     };

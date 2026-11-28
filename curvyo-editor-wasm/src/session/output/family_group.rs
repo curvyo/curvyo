@@ -224,19 +224,19 @@ mod tests {
     #[test]
     fn the_count_of_a_check_is_its_button() {
         assert_eq!(
-            split_count("Cut 1: 2 items lie outside the hoop."),
+            split_count("Cut 1: 2 items lie outside the work area."),
             (
                 "Cut 1: ".to_owned(),
                 "2 items".to_owned(),
-                " lie outside the hoop.".to_owned()
+                " lie outside the work area.".to_owned()
             )
         );
         assert_eq!(
-            split_count("1 item lies outside the mat's cut area."),
+            split_count("1 item lies outside the 292.1 × 292.1 mm work area."),
             (
                 String::new(),
                 "1 item".to_owned(),
-                " lies outside the mat's cut area.".to_owned()
+                " lies outside the 292.1 × 292.1 mm work area.".to_owned()
             )
         );
         assert_eq!(

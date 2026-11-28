@@ -1,14 +1,13 @@
 //! The Design Space SVG writer (`specs/0159-cutting-plotter` criteria 11, 16, `adrs.md` PL6): one
-//! group of stroked paths per operation at mat scale, mm from the mat origin, no date and no
-//! random id.
+//! group of stroked paths per operation on the sheet around the work area (the mat for a
+//! Cricut), mm from the sheet's corner, no date and no random id.
 
 use std::fmt::Write as _;
 
-use curvyo_document_core::DocumentSize;
+use curvyo_document_core::{DocumentSize, Point};
 use curvyo_geometry_core::{PointUm, mm_of_um};
 
 use crate::job::CutterJob;
-use crate::mat::MatSize;
 use crate::operation::OpKind;
 
 /// The colours of the Cut groups in operation order; Draw is black.
@@ -19,17 +18,44 @@ pub const CUT_COLOURS: [&str; 6] = [
 /// The stroke width of every path, in mm.
 const STROKE_MM: &str = "0.250";
 
-/// The SVG of `job` on a page of `page` size; `mat` writes the width and height in inches.
+/// One inch in mm.
+const INCH_MM: f64 = 25.4;
+
+/// The margin of the Design Space sheet around the work area on every side (0.25 in): the
+/// 11.5 in cut area of a 12 in Cricut mat sits this far from the mat's corner (ADR 0098
+/// decision 1, `ux-notes.md` C6).
+pub const SHEET_MARGIN_MM: f64 = 6.35;
+
+/// The Design Space sheet of a page `work` in size: the work area with the margin around it.
 #[must_use]
-pub fn write_svg(job: &CutterJob, page: DocumentSize, mat: Option<MatSize>) -> String {
-    let (w, h) = (page.width.as_mm(), page.height.as_mm());
-    let (width, height) = match mat {
-        Some(mat) => {
-            let (wi, hi) = mat.inches();
-            (format!("{wi}in"), format!("{hi}in"))
-        }
-        None => (format!("{w:.3}mm"), format!("{h:.3}mm")),
-    };
+pub fn design_space_sheet(work: DocumentSize) -> DocumentSize {
+    DocumentSize::from_mm(
+        work.width.as_mm() + 2.0 * SHEET_MARGIN_MM,
+        work.height.as_mm() + 2.0 * SHEET_MARGIN_MM,
+    )
+}
+
+/// The page point `p` on the Design Space sheet: moved by the margin.
+#[must_use]
+pub fn page_to_sheet(p: Point) -> Point {
+    Point::new(p.x + SHEET_MARGIN_MM, p.y + SHEET_MARGIN_MM)
+}
+
+/// A side for the SVG header: whole inches as `12in`, else mm to three places.
+fn side(mm: f64) -> String {
+    let inches = mm / INCH_MM;
+    if (inches - inches.round()).abs() < 1e-6 {
+        format!("{}in", inches.round())
+    } else {
+        format!("{mm:.3}mm")
+    }
+}
+
+/// The SVG of `job` on a sheet of `sheet` size ([`design_space_sheet`]).
+#[must_use]
+pub fn write_svg(job: &CutterJob, sheet: DocumentSize) -> String {
+    let (w, h) = (sheet.width.as_mm(), sheet.height.as_mm());
+    let (width, height) = (side(w), side(h));
     let mut out = String::new();
     out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     let _ = writeln!(
@@ -132,5 +158,7 @@ mod tests {
         assert_eq!(unique_id("Cut", &mut taken), "Cut-2");
         assert_eq!(unique_id("1 große Form", &mut taken), "_1_gro_e_Form");
         assert_eq!(escape("A & \"B\""), "A &amp; &quot;B&quot;");
+        assert_eq!(side(304.8), "12in");
+        assert_eq!(side(612.7), "612.700mm");
     }
 }

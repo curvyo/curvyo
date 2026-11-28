@@ -113,31 +113,95 @@ pub(super) fn edit_laser(
     Ok((p, notice))
 }
 
+/// The work areas `areas` with the edit `key` applied (lead decision 2026-11-28): `area_add`
+/// appends a copy of the last area under a new name, `area.<i>.delete` removes area `i`, and
+/// `area.<i>.name`, `.width`, `.height` set it from `text`. `None` for a key of another field.
+fn edit_areas(
+    areas: &mut Vec<curvyo_library_core::NamedArea>,
+    key: &str,
+    text: &str,
+) -> Option<Result<(), String>> {
+    use curvyo_library_core::{MAX_WORK_AREAS, NamedArea, next_area_name, valid_area_name};
+    if key == "area_add" {
+        if areas.len() >= MAX_WORK_AREAS {
+            return Some(Err(format!(
+                "A machine has at most {MAX_WORK_AREAS} work areas."
+            )));
+        }
+        let name = next_area_name(areas);
+        let area = areas.last()?.area;
+        areas.push(NamedArea { name, area });
+        return Some(Ok(()));
+    }
+    let rest = key.strip_prefix("area.")?;
+    let (index, field) = rest.split_once('.')?;
+    let index: usize = index.parse().ok()?;
+    let Some(entry) = areas.get_mut(index) else {
+        return Some(Err(String::new()));
+    };
+    Some(match field {
+        "name" => {
+            let name = text.trim();
+            if valid_area_name(name) {
+                name.clone_into(&mut entry.name);
+                Ok(())
+            } else {
+                Err("A name is 1 to 60 characters.".to_owned())
+            }
+        }
+        "width" | "height" => typed(text).and_then(|mm| {
+            let (w, h) = (entry.area.width_mm(), entry.area.height_mm());
+            let (w, h) = if field == "width" { (mm, h) } else { (w, mm) };
+            curvyo_library_core::WorkArea::from_mm(w, h)
+                .map(|a| entry.area = a)
+                .ok_or_else(|| {
+                    format!(
+                        "{} is 10 to 10,000 mm.",
+                        if field == "width" { "Width" } else { "Height" }
+                    )
+                })
+        }),
+        "delete" if areas.len() > 1 => {
+            areas.remove(index);
+            Ok(())
+        }
+        "delete" => Err("A machine keeps at least one work area.".to_owned()),
+        _ => Err(String::new()),
+    })
+}
+
+/// The embroidery values `v` with `key` set from `text`: a work-area edit or the speed.
+pub(super) fn edit_embroidery(
+    mut v: curvyo_embroidery_core::EmbroideryValues,
+    key: &str,
+    text: &str,
+) -> Result<curvyo_embroidery_core::EmbroideryValues, String> {
+    if let Some(edit) = edit_areas(&mut v.work_areas, key, text) {
+        edit?;
+        return Ok(v);
+    }
+    v.speed = whole(text)
+        .ok()
+        .and_then(curvyo_embroidery_core::StitchesPerMin::new)
+        .filter(|_| key == "speed")
+        .ok_or_else(|| super::super::embroidery::commands::SPEED_MESSAGE.to_owned())?;
+    Ok(v)
+}
+
 /// The plotter values `v` with `key` set from `text`.
 pub(super) fn edit_plotter(
     mut v: curvyo_cutter_core::CutterValues,
     key: &str,
     text: &str,
 ) -> Result<curvyo_cutter_core::CutterValues, String> {
-    use curvyo_cutter_core::{OriginCorner, PressurePct, SpeedMmS, WorkArea};
-    match key {
-        "width" | "height" => {
-            let mm = typed(text)?;
-            let (w, h) = (v.work_area.width_mm(), v.work_area.height_mm());
-            let (w, h) = if key == "width" { (mm, h) } else { (w, mm) };
-            v.work_area = WorkArea::from_mm(w, h).ok_or_else(|| {
-                format!(
-                    "{} is 10 to 10,000 mm.",
-                    if key == "width" { "Width" } else { "Height" }
-                )
-            })?;
-            return Ok(v);
-        }
-        "origin" => {
-            v.origin = OriginCorner::parse(text).ok_or_else(String::new)?;
-            return Ok(v);
-        }
-        _ => {}
+    use curvyo_cutter_core::{OriginCorner, PressurePct, SpeedMmS};
+    if let Some(edit) = edit_areas(&mut v.work_areas, key, text) {
+        edit?;
+        return Ok(v);
+    }
+    if key == "origin" {
+        v.origin = OriginCorner::parse(text).ok_or_else(String::new)?;
+        return Ok(v);
     }
     let n = whole(text)?;
     match key {

@@ -130,11 +130,11 @@ mod open_error;
 mod operations;
 mod output;
 mod output_page;
-mod page_extras;
 mod plotter;
 mod print_and_cut;
 mod print_and_cut_overlay;
 mod registration_marks;
+mod work_area;
 #[cfg_attr(not(target_arch = "wasm32"), allow(unused_imports))] // the wasm bridge takes it
 pub use fixtures::{
     AddTarget, ApplyCandidate, FitCue, FixtureJobsView, FixtureKindView, FixtureLabel, FixtureRow,

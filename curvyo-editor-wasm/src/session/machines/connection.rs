@@ -92,7 +92,7 @@ mod tests {
             None,
             "no offer once equal"
         );
-        assert!(s.machines_view().unwrap().follow.is_some());
+        assert!(s.machines_view().follow.is_some());
         s.undo();
         assert_eq!(
             s.machine_size_offer_of(&id, 300.0, 200.0),

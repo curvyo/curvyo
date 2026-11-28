@@ -1,8 +1,8 @@
-//! Session tests of `specs/0161-cnc-output` slice 1: Add page, profile, stock, tools, Profile
-//! outside and inside, the checks, the Toolpath view and its time, Export and Send.
+//! Session tests of `specs/0161-cnc-output` slice 1: Add page, profile, the laser's fixtures,
+//! tools, Profile outside and inside, the checks, the Toolpath view and its time, Export and Send.
 #![allow(clippy::many_single_char_names)]
 
-use curvyo_cnc_core::{read_record, write_record};
+use super::{read_record, write_record};
 use curvyo_connector_core::virtual_grbl::plan_time;
 use curvyo_document_core::{Direction, DocumentSize, NodeId, Point, RectBounds};
 use serde_json::Value;
@@ -94,22 +94,78 @@ fn criterion_2_save_as_profile_writes_a_cnc_record_with_the_connector() {
     assert_eq!(view(&s)["profile"]["connector"], "127.0.0.1:7447");
 }
 
+/// Customer revision 2026-11-28: a CNC page has no stock; its Fixtures tab is the laser's (on the
+/// built-in router the Generic laser's line saying how to get sets, browser pass 3), and a job pin
+/// placed there is a fixture of the page that never reaches the G-code.
 #[test]
-fn criterion_3_the_stock_defaults_refuses_beyond_the_machine_and_edits_in_one_step() {
+fn a_cnc_page_has_no_stock_and_the_lasers_fixtures() {
     let mut s = cnc();
-    let v = view(&s);
-    assert_eq!(v["stock"]["width"], 200.0);
-    assert_eq!(v["stock"]["thickness"], 10.0);
-    assert_eq!(v["stock"]["material"], "Plywood");
+    let m = s.active_output_page().unwrap();
+    assert!(m.fixtures.is_empty(), "no stock fixture");
+    assert!(view(&s).get("stock").is_none());
+    assert!(s.press_panel_tab("fixtures"));
+    let fixtures = s.fixtures_view().expect("the laser's Fixtures tab");
+    assert!(fixtures.sets.is_empty() && !fixtures.can_add_set);
     assert_eq!(
-        s.edit_cnc_stock("width_mm", "400"),
-        Err("Width is 1 to 300 mm.".to_owned())
+        fixtures.profile_hint.as_deref(),
+        Some(
+            "Fixture sets are kept in a machine profile. Save this machine as a profile to add sets."
+        ),
+        "the Generic laser's line under Machine sets"
     );
-    let steps = s.undo_len();
-    assert_eq!(s.edit_cnc_stock("thickness_mm", "6"), Ok(true));
-    assert_eq!(s.undo_len(), steps + 1);
-    assert_eq!(undo_name(&mut s), "Edit stock");
-    assert_eq!(view(&s)["stock"]["thickness"], 6.0);
+    let a = rect(&mut s, 20.0, 20.0, 50.0, 30.0);
+    assign(&mut s, "outside", &[a]);
+    let before = s.export_job("Parts.curvyo").unwrap().bytes;
+    let o = s.active_page().origin;
+    assert!(s.arm_job_fixture("pin"));
+    s.pointer_down(Point::new(o.x + 150.0, o.y + 150.0), false);
+    s.pointer_up(Point::new(o.x + 150.0, o.y + 150.0), false, false);
+    s.end_fixture_placement();
+    assert_eq!(s.fixtures_view().unwrap().job_fixtures.len(), 1);
+    assert_eq!(s.export_job("Parts.curvyo").unwrap().bytes, before);
+    let text = String::from_utf8(before).unwrap();
+    assert!(
+        text.contains("(Work zero: front left corner of the page, Z 0 on top of the material)")
+    );
+    assert!(!text.contains("Stock"));
+}
+
+/// Criterion 22: a CNC machine holds fixture sets as a laser profile does: Save as takes the
+/// page's sets into the record, a set edit writes the record (format 10) and a second page on
+/// that machine starts with its sets; the built-in router holds none.
+#[test]
+fn criterion_22_a_cnc_machine_holds_fixture_sets_like_the_laser() {
+    let mut s = cnc();
+    assert!(!s.fixture_sets_editable(), "the built-in holds no sets");
+    let id = s.save_cnc_profile([9; 16], 1).unwrap();
+    assert!(s.fixture_sets_editable());
+    let fixtures = s.fixtures_view().unwrap();
+    assert!(fixtures.can_add_set);
+    let set = s.add_fixture_set().unwrap();
+    assert!(s.rename_fixture_set(set, "Spoilboard"));
+    let record = s.manufacturing.cnc.find(&id).unwrap().clone();
+    assert_eq!(record.fixture_sets.len(), 1);
+    assert_eq!(record.fixture_sets[0].name, "Spoilboard");
+    let text = write_record(&record);
+    assert!(text.contains("\"format_version\": 10") && text.contains("Spoilboard"));
+    // Undo of the rename takes the record back, redo forward again.
+    let name = |s: &Session| {
+        s.manufacturing.cnc.find(&id).unwrap().fixture_sets[0]
+            .name
+            .clone()
+    };
+    s.undo();
+    assert_eq!(name(&s), "Set 1");
+    s.redo();
+    assert_eq!(name(&s), "Spoilboard");
+    s.add_page_of_kind(curvyo_cnc_core::PROCESS_ID, Some(&id))
+        .unwrap();
+    let second = s.fixtures_view().unwrap();
+    assert_eq!(second.sets.len(), 1);
+    assert_eq!(second.sets[0].name, "Spoilboard");
+    // Back on the built-in router the page's mirror is empty.
+    assert!(s.pick_cnc_profile(curvyo_cnc_core::GENERIC_GRBL_ROUTER.id));
+    assert_eq!(s.fixtures_view().unwrap().sets.len(), 0, "no sets");
 }
 
 #[test]
@@ -162,8 +218,8 @@ fn criterion_5_profile_has_side_depth_tool_direction_and_the_tools_feeds() {
         "Ø 3.175 mm, 10 mm deep, 10 passes, 800 mm/min"
     );
     assert_eq!(
-        s.edit_cnc_setting(op, "depth_mm", "11"),
-        Err("Depth is 0.1 to 10.0 mm.".to_owned())
+        s.edit_cnc_setting(op, "depth_mm", "61"),
+        Err("Depth is 0.1 to 60.0 mm.".to_owned())
     );
     assert_eq!(s.edit_cnc_setting(op, "feed_mm_min", "600"), Ok(true));
     assert_eq!(undo_name(&mut s), "Edit settings");
@@ -177,7 +233,7 @@ fn criterion_5_profile_has_side_depth_tool_direction_and_the_tools_feeds() {
 }
 
 #[test]
-fn criteria_7_10_too_narrow_and_outside_the_stock_block_export() {
+fn criteria_7_10_too_narrow_and_outside_the_work_area_block_export() {
     let mut s = cnc();
     let slot = rect(&mut s, 20.0, 20.0, 30.0, 2.0);
     assign(&mut s, "inside", &[slot]);
@@ -186,9 +242,11 @@ fn criteria_7_10_too_narrow_and_outside_the_stock_block_export() {
     );
     assert!(s.cnc_export().is_none());
     let mut s = cnc();
-    let off = rect(&mut s, 180.0, 20.0, 50.0, 30.0);
+    let off = rect(&mut s, 280.0, 20.0, 50.0, 30.0);
     assign(&mut s, "outside", &[off]);
-    assert!(checks(&s).contains(&"block: 1 item lies outside the stock.".to_owned()));
+    assert!(
+        checks(&s).contains(&"block: 1 item lies outside the 300 × 300 mm work area.".to_owned())
+    );
     assert!(s.cnc_export().is_none());
 }
 
@@ -196,8 +254,8 @@ fn criteria_7_10_too_narrow_and_outside_the_stock_block_export() {
 fn criteria_11_12_14_18_19_the_view_the_file_and_the_send_agree() {
     let mut s = cnc();
     let a = rect(&mut s, 20.0, 20.0, 50.0, 30.0);
-    assign(&mut s, "outside", &[a]);
-    assert_eq!(s.edit_cnc_stock("thickness_mm", "3"), Ok(true));
+    let op = assign(&mut s, "outside", &[a]);
+    assert_eq!(s.edit_cnc_setting(op, "depth_mm", "3"), Ok(true));
     let steps = s.undo_len();
     let job = s.export_job("Parts.curvyo").unwrap();
     assert_eq!(job.name, "Parts - CNC 1.nc");
@@ -245,23 +303,6 @@ fn criterion_6_inner_holes_run_before_their_outline_in_the_file() {
     let job = s.cnc_job(&page);
     assert_eq!(job.job.reports.len(), 2);
     assert!(job.job.reports.iter().all(|r| r.loops == 1));
-}
-
-/// UX unify 2.2 (U15): the stock carries its label in its origin corner while it is 80 device px
-/// wide, as a holder board does.
-#[test]
-fn the_stock_shows_its_label_while_it_is_wide_enough() {
-    let mut s = cnc();
-    s.show_default_view();
-    let labels = s.fixture_labels();
-    assert_eq!(labels.len(), 1);
-    assert_eq!(labels[0].text, "Plywood · 10 mm");
-    let (x, y) = s
-        .view()
-        .document_to_screen(s.active_cnc().unwrap().page.origin);
-    assert_eq!((labels[0].x, labels[0].y), (x, y));
-    assert_eq!(s.edit_cnc_stock("width_mm", "10"), Ok(true));
-    assert!(s.fixture_labels().is_empty(), "too narrow");
 }
 
 /// `0161` N5: Reset to tool clears a typed Feed and a typed Plunge in one step; one undo brings

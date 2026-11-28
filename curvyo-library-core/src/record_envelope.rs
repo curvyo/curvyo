@@ -15,6 +15,9 @@ use crate::record_kind::{Family, KindRead, record_kind};
 
 /// The file name suffix of a record.
 pub const RECORD_SUFFIX: &str = ".json";
+/// The largest text of a record that holds fixture sets (a laser or CNC record); a longer one is
+/// damage (256 KiB since laser format 5, as the maximal sets in the pretty form are above 128 KiB).
+pub const MAX_RECORD_BYTES: usize = 256 * 1024;
 
 /// What the host must do to keep one record (one file or one browser-storage entry).
 #[derive(Debug, Clone, PartialEq, Eq)]
