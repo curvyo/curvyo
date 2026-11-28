@@ -107,6 +107,12 @@ impl Session {
         self.held_context().objects
     }
 
+    /// The effectively visible leaves of the whole page, locked ones included: what a Segment
+    /// erase is cut against (`specs/0158-pen-display` slice 3 criterion 26).
+    pub(super) fn drawn_objects(&self) -> Arc<[ObjectSnapshot]> {
+        self.held_context().drawn
+    }
+
     /// The grouping of the leaves under the context.
     pub(super) fn units(&self) -> Arc<Units> {
         self.held_context().units
