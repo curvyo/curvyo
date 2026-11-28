@@ -8,6 +8,7 @@ Release `curvyo_editor_wasm_bg.wasm` after wasm-bindgen, no wasm-opt, as built b
 
 | Date (UTC) | Commit | PR | Ref | Bytes | gzip -9 | Bytes change |
 |---|---|---|---|---|---|---|
+| 2026-11-28 | `811b100` | #535 | main | 32,857,287 | 10,535,397 | +37,501 |
 | 2026-11-28 | `70df5b9` | #533 | main | 32,819,786 | 10,525,335 | +0 |
 | 2026-11-28 | `4ec24f7` | #536 | main | 32,819,786 | 10,525,335 | +0 |
 | 2026-11-28 | `4e962c6` | #531 | main | 32,819,786 | 10,525,335 | +0 |
