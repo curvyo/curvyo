@@ -1,30 +1,29 @@
-# Plan for slice 1 (nothing armed by itself)
+# Plan for 0151 slice 2 (set up, then place)
 
-Branch `story/codes-paint` (one PR with `0144` slice 4). Criteria 1 to 7 of `specification.md`; criterion 5 is the
-lead's decision of 2026-11-27 **(Proposal)**: an armed generator **stays armed** after a placement.
+Branch `story/generator-setup-first`. Criteria 9 to 18 of `specification.md`, with the architect notes of
+`adrs.md` and the UX notes. Lead decisions of 2026-11-28 **(Proposal)**: subject line "New " plus the placed
+object's name ("New path box", "New QR code", "New EAN-13"); Box from path keeps the shipped pick mode (and
+ends in Select after a pick, as shipped); no knobs while armed.
 
-## What the code did (verified before the change)
-`GeneratorsState.kind` kept the last choice and `generator_kind()` fell back to Box, so entering the tool armed
-the last kind; a placement ended with `set_tool(Tool::Select)`; Escape left the tool at once; the bar was a Radix
-radio group that cannot be emptied.
+Slice 1 (criteria 1 to 8) is Done, see the history of this file in git.
 
 ## Affected
-- `curvyo-editor-wasm`: `session/generators.rs` (`generator_kind` empty for none, `toggle_generator_kind`,
-  `disarm_generator`, no return to Select), `session/mod.rs` (`set_tool` clears the kind on entry),
-  `session/keys.rs` (Escape: release first), `generators/source.rs` (Replace outline arms after the switch),
-  `wasm_generators.rs`.
-- `frontend`: `GeneratorsBar.tsx` (toggle buttons with `aria-pressed`), `useGenerators.ts`, `Canvas.tsx` (crosshair
-  only while armed).
+- `curvyo-ui-core`: `instance.rs` (`new_record_with`, `new_ghost_record_with`, `place_with`),
+  `instance_value.rs` (document-free `plan_value_snapshot`), `instance_switch.rs` (`switch_record`),
+  `instance_source.rs` (`*_with` variants taking the starting params). No type changes.
+- `curvyo-editor-wasm`: `session/generators.rs` (memory, pending object, ghost), `session/generators/panel.rs`
+  (pending subject in the panel calls), `code_fonts.rs` (pending switch and font), `source.rs` (pick uses
+  the remembered values), `session/history.rs` is untouched; `wasm_generators.rs` (two memory calls).
+- `frontend`: `useEditorSession.ts` (memory handover on session swap), `PropertiesPanel.tsx` and
+  `GeneratorBlock.tsx` (the pending block: "New <kind>" subject, no Stroke/Fill/object actions, Style tab on arming).
 
 ## Tasks
-- [x] 1. Entering the tool arms nothing, a click and Enter place nothing (1)
-- [x] 2. A press arms, the same press releases, another press moves the arming (2, 3, 6)
-- [x] 3. Escape releases first, the second leaves to Select (4)
-- [x] 4. An armed generator stays armed after a placement (5)
-- [x] 5. Tests: `curvyo-editor-wasm/tests/generators_arming.rs`; existing tests that placed without arming or expected
-  Select after a placement are adapted
-- [x] 6. Full gate once into `gate-paint.txt` (with `0144` slice 4)
+- [ ] 1. Tests first: `curvyo-editor-wasm/tests/generators_pending.rs` (9 to 17), CPU-time test per kind (18)
+- [ ] 2. ui-core id-less variants (10, 11, 13, 14)
+- [ ] 3. Session memory, pending record, panel/value/preview/switch/font on the pending subject (9, 12, 13, 15, 17)
+- [ ] 4. Ghost from pending values, resting point, Enter places at the ghost (10, 11, 16)
+- [ ] 5. Memory handover as opaque JSON on session swap (12, 18)
+- [ ] 6. Frontend: pending block, subject line, Style tab on arming (9, 16, 17)
+- [ ] 7. Spec, design-system and ux notes status; full gate into `gate-0151b.txt` (18)
 
-## Not built
-Hint line and the per-segment tooltips of criteria 2 and 6 (only the pressed state, `aria-pressed`, the glyph names
-and the Loading tooltip), the Shift rule (dropped by the decision), the "Select one closed shape first." hint.
+## Not built / deviations (to be filled in)
