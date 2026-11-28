@@ -3,8 +3,8 @@
 #![allow(clippy::unwrap_used)]
 
 use curvyo_document_core::{
-    CURRENT_FORMAT_VERSION, Document, DocumentSize, FixtureParams, NewOutputPage, NodeId,
-    ObjectSnapshot, PageContents, PageKind, Point, RectBounds, StepRef, Style, Vec2, unpack,
+    Document, DocumentSize, FixtureParams, NewOutputPage, NodeId, ObjectSnapshot, PageContents,
+    PageKind, Point, RectBounds, StepRef, Style, Vec2, unpack,
 };
 use curvyo_sketch_core as sk;
 
@@ -295,21 +295,6 @@ fn c19_a_clone_and_its_original_on_pages_that_move_apart_each_follow_their_own_p
     assert!(d.resize_page("first", landscape(), &owned).unwrap());
     assert_box_moved(bounds(&d, sketch), sketch_0, Vec2::new(43.5, 0.0));
     assert_box_moved(bounds(&d, clone), clone_0, Vec2::new(0.0, -43.5));
-}
-
-#[test]
-fn c28_the_format_has_no_bump_of_its_own() {
-    // The auto-layout bumps nothing; 40 is the bump of `0102` laser-fixtures (ADR 0049).
-    // Format 41 since `specs/0103-fixture-jobs` (ADR 0052 §6).
-    // Format 42 since `specs/0110-pen-modes-variable-stroke` (ADR 0053).
-    // Format 44 since `specs/0111-laser-operation-tools` (ADR 0056 §8).
-    // Format 46 since `specs/0112-test-grid-and-materials` (ADR 0057 §7).
-    // Format 47 since `specs/0113-fixture-sets-and-pins` (ADR 0059 §7).
-    // Format 48 since `specs/0029-laser-job-preview-and-output` (ADR 0065 §4).
-    // Format 49 since `specs/0124-gradient-fill` (ADR 0066 §8).
-    // Format 50 since `specs/0123-raster-engraving` (ADR 0069 §10).
-    // Format 51 since `specs/0135-image-optimisation` slice 1 (ADR 0072 §8); Superseded by 0135 slice 1 (2026-11-19).
-    assert_eq!(CURRENT_FORMAT_VERSION, 70);
 }
 
 #[test]

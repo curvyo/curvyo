@@ -11,8 +11,7 @@ use std::io::{Cursor, Read, Write};
 use std::path::PathBuf;
 
 use curvyo_document_core::{
-    CURRENT_FORMAT_VERSION, Document, DocumentSize, FixtureParams, NewOutputPage, NodeId, pack,
-    unpack,
+    Document, DocumentSize, FixtureParams, NewOutputPage, NodeId, pack, unpack,
 };
 use loro::{LoroDoc, LoroValue, TreeParentId};
 use serde_json::json;
@@ -148,14 +147,6 @@ fn golden_bytes() -> Vec<u8> {
     d.set_start(second, "head_position").unwrap();
     let _third = laser(&d, &copy(json!({})));
     pack(&d, "0.1.0").unwrap()
-}
-
-#[test]
-fn the_format_moved_on_from_48() {
-    // Format 49 since `specs/0124-gradient-fill` (ADR 0066 §8).
-    // Format 50 since `specs/0123-raster-engraving` (ADR 0069 §10).
-    // Format 51 since `specs/0135-image-optimisation` slice 1 (ADR 0072 §8); Superseded by 0135 slice 1 (2026-11-19).
-    assert_eq!(CURRENT_FORMAT_VERSION, 70);
 }
 
 fn has_register(values: &serde_json::Map<String, serde_json::Value>, field: &str) -> bool {

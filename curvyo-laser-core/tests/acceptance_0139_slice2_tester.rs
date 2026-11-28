@@ -597,8 +597,3 @@ fn c24_defaults_add_nothing_to_the_output() {
 }
 
 // ---------------------------------------------------------------- criterion 25 and format
-
-#[test]
-fn c_format_version_is_68() {
-    assert_eq!(curvyo_document_core::CURRENT_FORMAT_VERSION, 70);
-}

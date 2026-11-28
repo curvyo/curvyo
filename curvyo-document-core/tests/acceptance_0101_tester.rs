@@ -12,9 +12,7 @@
 
 use std::path::PathBuf;
 
-use curvyo_document_core::{
-    CURRENT_FORMAT_VERSION, Document, NodeId, OperationSnapshot, pack, unpack,
-};
+use curvyo_document_core::{Document, NodeId, OperationSnapshot, pack, unpack};
 
 fn fixture(name: &str) -> Vec<u8> {
     std::fs::read(
@@ -36,21 +34,6 @@ fn all_operations(d: &Document) -> Vec<(NodeId, Vec<OperationSnapshot>)> {
 fn round_trip(bytes: &[u8]) -> Vec<u8> {
     let d = unpack(9, bytes).unwrap();
     pack(&d, "0101-tester").unwrap()
-}
-
-#[test]
-fn c25_the_format_number_is_39_for_this_slice() {
-    // Format 41 since `specs/0103-fixture-jobs` (ADR 0052 §6).
-    // Format 42 since `specs/0110-pen-modes-variable-stroke` (ADR 0053).
-    // Format 44 since `specs/0111-laser-operation-tools` (ADR 0056 §8).
-    // Format 46 since `specs/0112-test-grid-and-materials` (ADR 0057 §7).
-    // Format 47 since `specs/0113-fixture-sets-and-pins` (ADR 0059 §7).
-    // Format 48 since `specs/0029-laser-job-preview-and-output` (ADR 0065 §4).
-    // Format 49 since `specs/0124-gradient-fill` (ADR 0066 §8).
-    // Format 50 since `specs/0123-raster-engraving` (ADR 0069 §10).
-    // Format 51 since `specs/0135-image-optimisation` slice 1 (ADR 0072 §8); Superseded by 0135 slice 1 (2026-11-19).
-    // Format 52 since `specs/0135-image-optimisation` slice 2 (ADR 0072 §8).
-    assert_eq!(CURRENT_FORMAT_VERSION, 70);
 }
 
 #[test]

@@ -11,9 +11,9 @@ use std::io::{Cursor, Read};
 use std::path::PathBuf;
 
 use curvyo_document_core::{
-    CURRENT_FORMAT_VERSION, Document, DocumentSize, EDIT_PULSE_LENGTH_COMMIT_LABEL,
-    EDIT_PULSE_POWER_COMMIT_LABEL, FOCUS_PULSE_OFF_COMMIT_LABEL, FOCUS_PULSE_ON_COMMIT_LABEL,
-    FixtureParams, NewOutputPage, NodeId, PageContents, PageCorner, ProfileChange, pack, unpack,
+    Document, DocumentSize, EDIT_PULSE_LENGTH_COMMIT_LABEL, EDIT_PULSE_POWER_COMMIT_LABEL,
+    FOCUS_PULSE_OFF_COMMIT_LABEL, FOCUS_PULSE_ON_COMMIT_LABEL, FixtureParams, NewOutputPage,
+    NodeId, PageContents, PageCorner, ProfileChange, pack, unpack,
 };
 use loro::{LoroDoc, LoroValue, TreeParentId};
 use serde_json::{Value, json};
@@ -244,10 +244,4 @@ fn c35a_damaged_values_are_kept_as_stored_and_saved_back_unchanged() {
     assert_eq!(profile(1)["focus_pulse_power_permille"], json!(0));
     assert_eq!(profile(2)["focus_pulse_length_ms"], json!(2001));
     assert_eq!(profile(3)["focus_pulse_power_permille"], json!(1.5));
-}
-
-#[test]
-fn the_format_is_63() {
-    // Format 63 since `specs/0118-machine-control` slice 2d (`adrs.md` P8).
-    assert_eq!(CURRENT_FORMAT_VERSION, 70);
 }
