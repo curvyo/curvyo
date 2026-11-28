@@ -227,3 +227,45 @@ pub fn change_value(
         refused,
     })
 }
+
+/// Writes the whole set of stored values `params` to the generated object `id` in one commit,
+/// the frame untouched (a generator preset applied, `0151` criterion 21, ADR 0105 decision 9):
+/// the generation runs over the set; content the kind cannot draw keeps the last outline.
+///
+/// # Errors
+/// [`InstanceError::NoSuchObject`], [`InstanceError::UnknownKind`] or [`InstanceError::Refused`].
+pub fn change_values(
+    document: &Document,
+    settings: &ExtensionSettings,
+    id: NodeId,
+    params: &curvyo_extension_core::StoredParams,
+) -> Result<Changed, InstanceError> {
+    let snapshot = document.generated(id).ok_or(InstanceError::NoSuchObject)?;
+    let found = find_kind(settings, &snapshot.record.kind).ok_or(InstanceError::UnknownKind)?;
+    let generated =
+        generate(&found, params, snapshot.record.seed, None).ok_or(InstanceError::UnknownKind)?;
+    let record = record_keeping(&snapshot.record, &generated);
+    let notices = notices(&found.kind, &generated.clamps);
+    let refused = generated.parts.is_empty();
+    if record == snapshot.record {
+        return Ok(Changed {
+            notices,
+            written: false,
+            refused,
+        });
+    }
+    document
+        .change_generated(
+            id,
+            &record,
+            snapshot.frame,
+            CHANGE_PARAMETER_COMMIT_LABEL,
+            &[(KEY_SUBJECT_KIND, snapshot.record.kind.clone())],
+        )
+        .map_err(|_| InstanceError::Refused)?;
+    Ok(Changed {
+        notices,
+        written: true,
+        refused,
+    })
+}
