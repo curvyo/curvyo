@@ -950,7 +950,7 @@ fn by_name(d: &Document, name: &str) -> NodeId {
 /// A `document.json` saved by this build as the format-51 golden stores it.
 fn as_format_51(json: &[u8]) -> String {
     String::from_utf8(json.to_vec()).unwrap().replacen(
-        "\"format_version\": 74,",
+        "\"format_version\": 75,",
         "\"format_version\": 51,",
         1,
     )
@@ -1107,8 +1107,8 @@ fn a_file_of_the_next_format_is_refused() {
     assert!(matches!(
         unpack(2, &rezip(&files)),
         Err(OpenError::FormatTooNew {
-            found: 75,
-            supported: 74
+            found: 76,
+            supported: 75
         })
     ));
 }

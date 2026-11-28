@@ -75,7 +75,9 @@ Everything else in today's `MachineBlock` leaves the page. That is the Work area
 | Plotter, mat profile | Mats (plain line "12 × 12 in, 12 × 24 in"), and on an HPGL profile Max speed (mm/s), Default pressure (%) and Default speed (mm/s), Output (plain line). On a Design Space SVG profile the three numbers are absent (`0159` C13) |
 | Plotter, matless | Width and Height, Origin corner, Max speed, Default pressure, Default speed, Output |
 | Embroidery | Hoops (plain line "150 × 250 mm, 100 × 100 mm"), Speed (stitches/min, 100 to 1,500), Max stitch (plain line "12.1 mm"), Output (plain line "DST") |
-| CNC | Width and Height, Origin corner, Z travel (mm), Spindle max (rpm), Safe height (mm), Output (plain line "GRBL") |
+| CNC | Width and Height, Z travel (mm), Spindle max (rpm), Safe height (mm), Output (plain line "GRBL"). No Origin corner (lead decision 2026-11-28, Proposal): the work zero is fixed at the stock's front-left corner on its top face (`0161` CN10), so the record has no origin |
+
+Pairs at 112 each: Width and Height, and the laser's Default power and Default speed (inside words "Power" and "Speed", Proposal); every other field is 228 on its own line.
 
 Ranges, clamps and notices are those of `0026`, `0150`, `0159` 4, `0160` 3 and `0161` 3. Clamp notices ("Default speed limited to 800 mm/s.") show under the field as built.
 

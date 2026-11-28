@@ -95,40 +95,10 @@ impl Session {
         })
     }
 
-    /// Takes the selection out of operation `id` of the active CNC page, one step.
-    pub fn remove_selection_from_cnc_operation(&mut self, id: NodeId) -> bool {
-        let Some(active) = self.active_cnc() else {
-            return false;
-        };
-        let Some(op) = active.operations.iter().find(|op| op.id == id) else {
-            return false;
-        };
-        let keys: Vec<Vec<NodeId>> = self
-            .selection_targets()
-            .targets
-            .iter()
-            .map(|&t| vec![t])
-            .collect();
-        let name = op.name.clone();
-        self.recording_named_counting(format!("Remove from {name}"), None, |this| {
-            this.document
-                .set_operation_members(id, &keys, false)
-                .unwrap_or(false)
-        })
-    }
-
-    /// Deletes operation `id` of the active CNC page with its memberships, one step.
-    pub fn delete_cnc_operation(&mut self, id: NodeId) -> bool {
-        let Some(active) = self.active_cnc() else {
-            return false;
-        };
-        active.operations.iter().any(|op| op.id == id)
-            && self.recording_unguarded(|this| this.document.delete_operation(id).is_ok())
-    }
-
     /// Sets the field `field` (`side`, `direction`, `depth_mm`, `tool`, `feed_mm_min`,
     /// `plunge_mm_min`) of Profile `id` to the typed `text` (criterion 5, UX 6.3), one step
-    /// "Edit settings"; an empty feed follows the tool again.
+    /// "Edit settings"; an empty feed follows the tool again, and `reset_to_tool` makes both
+    /// feeds follow it in that one step.
     ///
     /// # Errors
     /// The field message for a value that does not read or is out of its range.
@@ -145,7 +115,15 @@ impl Session {
             .find(|op| op.id == id && CncPage::is_profile(op))
             .ok_or_else(String::new)?;
         let (settings, _) = active.settings_of(op);
-        let edited = settings.edit(field, text, &active.tools, active.stock.thickness.as_mm())?;
+        let thickness = active.stock.thickness.as_mm();
+        // Reset to tool (`0161` N5): both typed feeds follow the tool again in one step.
+        let edited = if field == "reset_to_tool" {
+            settings
+                .edit("feed_mm_min", "", &active.tools, thickness)?
+                .edit("plunge_mm_min", "", &active.tools, thickness)?
+        } else {
+            settings.edit(field, text, &active.tools, thickness)?
+        };
         let (options, feeds) = (edited.options(), edited.settings());
         Ok(self.recording_unguarded(|this| {
             this.document.batch("edit_operation_settings", |d| {

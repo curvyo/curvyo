@@ -132,7 +132,7 @@ fn opened(bytes: &[u8]) -> (Session, Value) {
 
 #[test]
 fn the_golden_reads_back_its_page_hoop_and_operations() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 74);
+    assert_eq!(CURRENT_FORMAT_VERSION, 75);
     let bytes = read_or_write("embroidery_page_v73.curvyo", build);
     let (s, view) = opened(&bytes);
     assert_eq!(view["profile"]["name"], "W6 EU7");

@@ -18,6 +18,8 @@ export interface PlayBarApi {
   seek: (fraction: number) => void;
   /** A key on the slider; whether it was one the slider handles. */
   key: (key: string) => boolean;
+  /** The embroidery Speed segment (1, 4 or 16). */
+  setSpeed: (speed: number) => void;
 }
 
 /** The play bar's API for the session `getSession` gives. */
@@ -58,11 +60,20 @@ export function usePlayBar(getSession: () => WasmSession | null): PlayBarApi {
       const action = playKeyAction(name);
       const session = getSession();
       if (!action || !session) return false;
-      if (action.kind === "step") session.step_play_position(action.percent);
+      // An embroidery page steps one stitch per arrow (ADR 0098 decision 3, `0160` E10).
+      if (action.kind === "step" && view?.step) {
+        session.set_play_position(Math.min(1, Math.max(0, view.fraction + Math.sign(action.percent) * view.step)));
+      } else if (action.kind === "step") session.step_play_position(action.percent);
       else session.set_play_position(action.fraction);
       return true;
     },
+    [getSession, view],
+  );
+  const setSpeed = useCallback(
+    (speed: number) => {
+      getSession()?.set_play_speed(speed);
+    },
     [getSession],
   );
-  return { view, toggle, seek, key };
+  return { view, toggle, seek, key, setSpeed };
 }

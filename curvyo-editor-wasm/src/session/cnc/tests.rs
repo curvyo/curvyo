@@ -81,9 +81,10 @@ fn criterion_1_2_add_page_is_the_work_area_with_the_generic_grbl_router() {
 fn criterion_2_save_as_profile_writes_a_cnc_record_with_the_connector() {
     let mut s = cnc();
     let id = s.save_cnc_profile([7; 16], 1_700_000_000_000).unwrap();
+    // ADR 0098: the connector address is a Machines-tab field of the record.
     assert_eq!(
-        s.set_cnc_connector("127.0.0.1:7447", 1_700_000_000_001),
-        Ok(true)
+        s.set_machine_value(&id, "connector", "127.0.0.1:7447", 1_700_000_000_001),
+        Ok(None)
     );
     let record = s.manufacturing.cnc.find(&id).unwrap().clone();
     let text = write_record(&record);
@@ -225,8 +226,9 @@ fn criteria_11_12_14_18_19_the_view_the_file_and_the_send_agree() {
     assert!(readout["text"].as_str().unwrap().contains(" · Z "));
     // Send needs a saved profile with a connector address; it sends Export's bytes.
     assert!(s.cnc_send_job().is_none());
-    s.save_cnc_profile([9; 16], 1).unwrap();
-    s.set_cnc_connector("127.0.0.1:7447", 2).unwrap();
+    let id = s.save_cnc_profile([9; 16], 1).unwrap();
+    s.set_machine_value(&id, "connector", "127.0.0.1:7447", 2)
+        .unwrap();
     let sent = s.cnc_send_job().unwrap();
     assert_eq!(sent.bytes, job.bytes);
     assert_eq!(sent.address, "127.0.0.1:7447");
@@ -243,4 +245,44 @@ fn criterion_6_inner_holes_run_before_their_outline_in_the_file() {
     let job = s.cnc_job(&page);
     assert_eq!(job.job.reports.len(), 2);
     assert!(job.job.reports.iter().all(|r| r.loops == 1));
+}
+
+/// UX unify 2.2 (U15): the stock carries its label in its origin corner while it is 80 device px
+/// wide, as a holder board does.
+#[test]
+fn the_stock_shows_its_label_while_it_is_wide_enough() {
+    let mut s = cnc();
+    s.show_default_view();
+    let labels = s.fixture_labels();
+    assert_eq!(labels.len(), 1);
+    assert_eq!(labels[0].text, "Plywood · 10 mm");
+    let (x, y) = s
+        .view()
+        .document_to_screen(s.active_cnc().unwrap().page.origin);
+    assert_eq!((labels[0].x, labels[0].y), (x, y));
+    assert_eq!(s.edit_cnc_stock("width_mm", "10"), Ok(true));
+    assert!(s.fixture_labels().is_empty(), "too narrow");
+}
+
+/// `0161` N5: Reset to tool clears a typed Feed and a typed Plunge in one step; one undo brings
+/// both typed values back.
+#[test]
+fn reset_to_tool_is_one_step_for_feed_and_plunge() {
+    let mut s = cnc();
+    let a = rect(&mut s, 20.0, 20.0, 50.0, 30.0);
+    let op = assign(&mut s, "outside", &[a]);
+    assert_eq!(s.edit_operation_field(op, "feed_mm_min", "600"), Ok(true));
+    assert_eq!(s.edit_operation_field(op, "plunge_mm_min", "200"), Ok(true));
+    let numbers = |s: &Session| {
+        let n = view(s)["operations"][0]["numbers"].clone();
+        (n["feed_mm_min"].as_f64(), n["plunge_mm_min"].as_f64())
+    };
+    let typed = numbers(&s);
+    let steps = s.undo_len();
+    assert_eq!(s.edit_operation_field(op, "reset_to_tool", ""), Ok(true));
+    assert_eq!(s.undo_len(), steps + 1, "one step");
+    assert_eq!(undo_name(&mut s), "Edit settings");
+    assert_eq!(numbers(&s), (Some(800.0), Some(300.0)), "the tool's feeds");
+    s.undo();
+    assert_eq!(numbers(&s), typed, "one undo brings both back");
 }

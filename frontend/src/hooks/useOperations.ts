@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { WasmSession } from "@/lib/editorSession";
 import type { DropBadge } from "@/components/DropBadgePill";
+import type { ColourConverters } from "@/components/panel/ThreadPick";
 import { assignWord, digitRow } from "@/lib/operationRows";
 import {
   decodeOperationsText,
@@ -42,6 +43,10 @@ export interface OperationsApi {
   move: (id: OperationId, to: number) => boolean;
   /** Ticks (`on`) or unticks the selection in the operation. */
   tick: (id: OperationId, on: boolean) => boolean;
+  /** Types `text` into a family row's field (ADR 0098 decision 3): the message, empty when it took. */
+  editField: (id: OperationId, field: string, text: string) => string;
+  /** The colour converters of the thread pick (Rust's rounding, as the Style panel's). */
+  hsv: ColourConverters;
 }
 
 interface Snapshot {
@@ -108,6 +113,22 @@ export function useOperations(editor: OperationsEditor): OperationsApi {
   const tick = useCallback(
     (id: OperationId, on: boolean) => run(false, (s) => s.set_selection_in_operation(operationIdText(id), on)),
     [run],
+  );
+  const editField = useCallback(
+    (id: OperationId, field: string, text: string) =>
+      run("", (s) => s.edit_operation_field(operationIdText(id), field, text)),
+    [run],
+  );
+
+  const hsv = useMemo<ColourConverters>(
+    () => ({
+      hsvOf: (rgb) => {
+        const [hue, saturation, value] = getSession()?.colour_hsv(rgb) ?? [-1, 0, 0];
+        return [hue, saturation, value];
+      },
+      rgbOf: (hue, saturation, value) => getSession()?.hsv_colour(hue, saturation, value) ?? 0,
+    }),
+    [getSession],
   );
 
   // A canvas drag that ends over an operation row assigns the selection to it, in one step, and
@@ -190,5 +211,7 @@ export function useOperations(editor: OperationsEditor): OperationsApi {
     setCutsLast,
     move,
     tick,
+    editField,
+    hsv,
   };
 }

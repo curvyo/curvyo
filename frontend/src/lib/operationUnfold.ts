@@ -23,9 +23,11 @@ export function rowHeight(row: OperationRow, coarse: boolean): number {
  * hairline and the lower part). */
 export const UNFOLDED_BODY_ESTIMATE = 300;
 
-/** Whether a row has a body: a known operation with settings. */
+/** Whether a row has a body: a known operation with laser settings or a family body (ADR 0098
+ * decision 3; a Design Space row has neither, `0159` C13). */
 export function canUnfold(row: OperationRow): boolean {
-  return row.kind !== "unknown" && row.settings !== null;
+  // `!= null`: a row decoded before the family body existed has no `body` key at all.
+  return row.kind !== "unknown" && (row.settings !== null || row.body != null);
 }
 
 /** Whether the row draws its body: the session holds it unfolded and it is the one selected row

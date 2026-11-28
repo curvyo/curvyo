@@ -24,7 +24,7 @@ fn origin(s: &Session) -> Point {
     s.active_plotter().unwrap().page.origin
 }
 
-/// A rectangle from `(x, y)` mm of the mat origin, `w` x `h`.
+/// A rectangle from `(x, y)` mm of the page origin (the cut area's corner), `w` x `h`.
 fn rect(s: &mut Session, left: f64, top: f64, width: f64, height: f64) -> NodeId {
     let at = origin(s);
     s.document.create_rect(RectBounds::from_corners(
@@ -57,15 +57,18 @@ fn criterion_1_add_page_plotter_is_a_12x12_mat_page_and_set_mat_resizes_in_one_s
     assert_eq!(undo_name(&mut s), "Add plotter page");
     let m = s.active_output_page().unwrap();
     assert_eq!(m.process, PLOTTER);
-    assert_eq!(page_size(&s), DocumentSize::from_mm(304.8, 304.8));
+    // ADR 0098 decision 1: the page is the mat's cut area.
+    assert_eq!(page_size(&s), DocumentSize::from_mm(292.1, 292.1));
+    let at = origin(&s);
     let steps = s.undo_len();
     assert!(s.set_plotter_mat("12x24"));
     assert_eq!(s.undo_len(), steps + 1, "one step");
     assert_eq!(undo_name(&mut s), "Set mat");
-    assert_eq!(page_size(&s), DocumentSize::from_mm(304.8, 609.6));
+    assert_eq!(page_size(&s), DocumentSize::from_mm(292.1, 596.9));
+    assert_eq!(origin(&s), at, "the cut area's top-left corner stays");
     assert_eq!(view(&s)["mat"]["size"], "12x24");
     s.undo();
-    assert_eq!(page_size(&s), DocumentSize::from_mm(304.8, 304.8));
+    assert_eq!(page_size(&s), DocumentSize::from_mm(292.1, 292.1));
 }
 
 #[test]
@@ -205,16 +208,41 @@ fn criterion_10_the_toolpath_view_draws_the_moves_of_the_written_job() {
     assert!(s.toggle_toolpath_view(&page));
     let page = s.active_plotter().unwrap();
     let look = s.plotter_look(&page);
-    let job = s.plotter_job(&page).job;
+    let job = s.plotter_job(&page, true).job;
     assert_eq!(look.segments.len(), job.moves().len(), "one builder");
     assert!(s.plotter_toolpath(s.view()).is_some());
     assert_eq!(view(&s)["toolpath"], true);
 }
 
+/// UX unify 7, `0159` C14: the plotter's play bar counts the path length on a Design Space
+/// profile, and the head stops at its place.
+#[test]
+fn the_play_bar_runs_the_path_length_and_draws_the_head() {
+    let mut s = plotter();
+    s.show_default_view();
+    let a = rect(&mut s, 10.0, 10.0, 20.0, 20.0);
+    assign(&mut s, "cut", &[a]);
+    assert!(s.play_view().is_none(), "only in the Toolpath view");
+    let page = s.active_page().id;
+    assert!(s.toggle_toolpath_view(&page));
+    let whole = s.play_view().unwrap();
+    assert!(whole.enabled);
+    assert_eq!(whole.fraction, 1.0, "the end by default");
+    assert!(whole.readout.ends_with(" m"), "{}", whole.readout);
+    let full = s.plotter_toolpath(s.view()).unwrap().triangles.len();
+    s.set_play_position(0.5);
+    let half = s.play_view().unwrap();
+    assert!((half.fraction - 0.5).abs() < 1e-9);
+    assert_ne!(half.readout, whole.readout);
+    assert_ne!(s.plotter_toolpath(s.view()).unwrap().triangles.len(), full);
+}
+
 #[test]
 fn criterion_11_16_export_is_the_design_space_svg_under_the_laser_name_rule() {
     let mut s = plotter();
-    let a = rect(&mut s, 10.0, 20.0, 30.0, 40.0);
+    // ADR 0098 decision 1: the page origin sits 6.35 mm into the mat, so this item at mat
+    // (10, 20) exports as it did when the page was the printed field.
+    let a = rect(&mut s, 10.0 - 6.35, 20.0 - 6.35, 30.0, 40.0);
     assign(&mut s, "cut", &[a]);
     let steps = s.undo_len();
     let job = s.export_job("Card.curvyo").unwrap();
@@ -284,7 +312,7 @@ fn laser_tools_are_absent_on_a_plotter_page() {
         v["status"]
             .as_str()
             .unwrap()
-            .starts_with("Cricut Maker 3 · 304.8 × 304.8")
+            .starts_with("Cricut Maker 3 · 292.1 × 292.1")
     );
 }
 
@@ -298,4 +326,57 @@ fn criterion_18_cutter_profiles_go_out_on_first_sync_and_arrivals_take_the_cutte
     assert!(super::super::library_sync::is_cutter_record(&item.2));
     let laser = r#"{"format_version": 8, "kind": "laser"}"#;
     assert!(!super::super::library_sync::is_cutter_record(laser));
+}
+
+/// UX unify 6, `0159` C12: Cuts last is on for a new plotter page (Draw in Marking before Cut in
+/// Cutting); off, a new operation goes to the end; on again, the list takes the run order.
+#[test]
+fn cuts_last_is_on_by_default_and_switches_the_run_order() {
+    let mut s = plotter();
+    let a = rect(&mut s, 10.0, 10.0, 20.0, 20.0);
+    let b = rect(&mut s, 40.0, 10.0, 20.0, 20.0);
+    let cut = assign(&mut s, "cut", &[a]);
+    let draw = assign(&mut s, "draw", &[b]);
+    let order = |s: &Session| -> Vec<NodeId> {
+        s.operations_view()
+            .unwrap()
+            .rows
+            .iter()
+            .map(|r| r.id)
+            .collect()
+    };
+    let view = s.operations_view().unwrap();
+    assert_eq!(view.cuts_last, Some(true));
+    assert_eq!(order(&s), [draw, cut], "Draw before Cut");
+    assert!(view.rows[0].section.is_some());
+    assert!(s.set_cuts_last(false));
+    assert_eq!(undo_name(&mut s), "Cuts last off");
+    let second = rect(&mut s, 70.0, 10.0, 10.0, 10.0);
+    s.selection.set(&[second]);
+    let late = s.press_plotter_kind("draw", true).unwrap();
+    assert_eq!(order(&s), [draw, cut, late], "off: at the end");
+    assert!(s.set_cuts_last(true));
+    assert_eq!(order(&s), [draw, late, cut], "on: the run order");
+}
+
+/// UX unify 3 (U20, `0159` C3): Add page preselects the machine the last plotter page was added
+/// with, the Cricut Maker 3 before that.
+#[test]
+fn add_page_remembers_the_last_plotter_machine() {
+    let mut s = Session::new(98_501);
+    let chosen = |s: &Session| -> String {
+        let rows: Value = serde_json::from_str(&s.plotter_profiles_json()).unwrap();
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["chosen"] == true)
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(chosen(&s), curvyo_cutter_core::CRICUT_MAKER_3.id);
+    let hpgl = curvyo_cutter_core::GENERIC_HPGL_CUTTER.id;
+    s.add_page_of_kind(PLOTTER, Some(hpgl)).unwrap();
+    assert_eq!(chosen(&s), hpgl);
 }

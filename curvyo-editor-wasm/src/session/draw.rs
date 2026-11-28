@@ -301,18 +301,6 @@ impl Session {
             }
             None => self.artwork_list(&artwork_objects, &guides, view, self.visible_rect()),
         };
-        // A plotter page's Toolpath view over its items (`specs/0159` criterion 10).
-        if let Some(toolpath) = self.plotter_toolpath(view) {
-            list.extend(toolpath);
-        }
-        // An embroidery page's simulation over its items (`specs/0160` criteria 12, 13).
-        if let Some(toolpath) = self.embroidery_toolpath(view) {
-            list.extend(toolpath);
-        }
-        // A CNC page's tool centre paths over its items (`specs/0161` criterion 11).
-        if let Some(toolpath) = self.cnc_toolpath(view) {
-            list.extend(toolpath);
-        }
         // The dimensions over the artwork, following a drag in the same frame (`0070`).
         list.extend(self.dimension_layer(&artwork_objects));
         list.extend(self.kept_point_list());
@@ -421,6 +409,18 @@ impl Session {
                 corners,
                 self.device_pixel_ratio,
             ));
+        }
+        // A family page's Toolpath view (`specs/0159` criterion 10, `0160` 12 and 13, `0161`
+        // 11) over the selection box: a box runs on the edges the moves follow, and the moves
+        // must show while the item stays selected after Play (browser check 2026-11-28).
+        if let Some(toolpath) = self.plotter_toolpath(view) {
+            list.extend(toolpath);
+        }
+        if let Some(toolpath) = self.embroidery_toolpath(view) {
+            list.extend(toolpath);
+        }
+        if let Some(toolpath) = self.cnc_toolpath(view) {
+            list.extend(toolpath);
         }
         // The marks of a selected clone: over the selection and hover boxes, so a box that
         // coincides with an outline never hides its trace, and under the handles (`0049`).

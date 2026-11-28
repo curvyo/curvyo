@@ -36,15 +36,16 @@ impl PlotterPage {
             .unwrap_or_default()
     }
 
-    /// Where a new operation of `kind` goes: Draw before every Cut, Cut at the end (criterion 9).
+    /// Where a new operation of `kind` goes: with Cuts last on Draw before every Cut, else and
+    /// for Cut at the end (criterion 9, UX C12).
     fn insert_index(&self, kind: OpKind) -> usize {
         match kind {
-            OpKind::Cut => self.operations.len(),
-            OpKind::Draw => self
+            OpKind::Draw if self.cuts_last => self
                 .operations
                 .iter()
                 .position(|op| Self::kind_of(op) == Some(OpKind::Cut))
                 .unwrap_or(self.operations.len()),
+            OpKind::Cut | OpKind::Draw => self.operations.len(),
         }
     }
 }
@@ -95,37 +96,6 @@ impl Session {
                 .add_operation(active.id, &new, index, &keys)
                 .ok()
         })
-    }
-
-    /// Takes the selection out of operation `id` of the active plotter page, one step.
-    pub fn remove_selection_from_plotter_operation(&mut self, id: NodeId) -> bool {
-        let Some(active) = self.active_plotter() else {
-            return false;
-        };
-        let Some(op) = active.operations.iter().find(|op| op.id == id) else {
-            return false;
-        };
-        let keys: Vec<Vec<NodeId>> = self
-            .selection_targets()
-            .targets
-            .iter()
-            .map(|&t| vec![t])
-            .collect();
-        let name = op.name.clone();
-        self.recording_named_counting(format!("Remove from {name}"), None, |this| {
-            this.document
-                .set_operation_members(id, &keys, false)
-                .unwrap_or(false)
-        })
-    }
-
-    /// Deletes operation `id` of the active plotter page with its memberships, one step.
-    pub fn delete_plotter_operation(&mut self, id: NodeId) -> bool {
-        let Some(active) = self.active_plotter() else {
-            return false;
-        };
-        active.operations.iter().any(|op| op.id == id)
-            && self.recording_unguarded(|this| this.document.delete_operation(id).is_ok())
     }
 
     /// Sets the field `field` (`pressure`, `speed`, `passes`) of operation `id` to the typed

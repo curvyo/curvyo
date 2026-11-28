@@ -97,16 +97,16 @@ fn add_page_of_a_machine_family_is_one_named_step_of_its_builtin_size() {
             "Plotter",
             "add_plotter_page",
             "Add plotter page",
-            304.8,
-            304.8,
+            292.1,
+            292.1,
         ),
         (
             "curvyo.embroidery",
             "Embroidery",
             "add_embroidery_page",
             "Add embroidery page",
-            190.0,
-            290.0,
+            150.0,
+            250.0,
         ),
         (
             "curvyo.cnc",
@@ -205,7 +205,7 @@ fn ac8_the_tabs_follow_the_page_kind() {
     assert_eq!(
         laser
             .iter()
-            .filter(|n| !["operations", "materials", "fixtures", "output"].contains(n))
+            .filter(|n| !["operations", "materials", "fixtures", "machines", "output"].contains(n))
             .copied()
             .collect::<Vec<_>>(),
         drawing,

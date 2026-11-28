@@ -3,6 +3,7 @@ import { createElement, type KeyboardEvent, useEffect, useRef, useState } from "
 
 import { Button } from "@/components/ui/button";
 
+import { Tooltip } from "@/components/ui/tooltip";
 import type { MachineProfileRow } from "@/hooks/useWorkbenches";
 import type { PageKindEntry } from "@/workbenches/registry";
 import { glyphOf } from "@/workbenches/iconNames";
@@ -27,7 +28,9 @@ function storeKind(kind: string) {
   }
 }
 
-const SEGMENT = `${SEGMENT_ITEM} flex-1 basis-0 px-1 text-xs`;
+/** A Kind symbol button (UX unify 3): 32 x 32 px (36 coarse), the 24 px glyph, no word, in the
+ * segment strip of `0164`. */
+const SEGMENT = `${SEGMENT_ITEM.replace("h-7", "h-8").replace("pointer-coarse:h-9", "pointer-coarse:size-9")} w-8 shrink-0 px-0`;
 /** The inline form box (`docs/ui-elements.md` §0 "Surfaces", §17). */
 export const FORM_BOX =
   "flex flex-col gap-1 rounded-[8px] border border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] bg-[var(--panel-bg)] p-2";
@@ -138,25 +141,26 @@ export function AddPageGroup({
         className={`flex ${SEGMENT_STRIP}`}
       >
         {kinds.map((k, index) => (
-          <button
-            key={k.id}
-            type="button"
-            role="radio"
-            data-kind={k.id}
-            aria-checked={k.id === kind}
-            tabIndex={k.id === kind ? 0 : -1}
-            className={SEGMENT}
-            onClick={() => setKind(k.id)}
-            onKeyDown={(event) => onKindKey(event, index)}
-          >
-            {createElement(glyphOf(k.icon), {
-              size: 14,
-              strokeWidth: 1.5,
-              absoluteStrokeWidth: true,
-              "aria-hidden": true,
-            })}
-            <span className="truncate">{k.label}</span>
-          </button>
+          <Tooltip key={k.id} content={k.label} side="bottom">
+            <button
+              type="button"
+              role="radio"
+              data-kind={k.id}
+              aria-label={k.label}
+              aria-checked={k.id === kind}
+              tabIndex={k.id === kind ? 0 : -1}
+              className={SEGMENT}
+              onClick={() => setKind(k.id)}
+              onKeyDown={(event) => onKindKey(event, index)}
+            >
+              {createElement(glyphOf(k.icon), {
+                size: 24,
+                strokeWidth: 1.5,
+                absoluteStrokeWidth: true,
+                "aria-hidden": true,
+              })}
+            </button>
+          </Tooltip>
         ))}
       </div>
       {output && (
