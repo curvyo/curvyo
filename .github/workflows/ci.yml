@@ -5,17 +5,19 @@
 # crate identity, so adding a crate is a one-line matrix edit (or, for
 # core-wasm32, no edit at all — see its own comment):
 #
-#   frontend          — frontend/'s own gate (tsc, oxlint, npm audit/license),
-#                        ubuntu only (plain JS/TS tooling, nothing
-#                        platform-specific). Also produces frontend/dist,
-#                        which curvyo-app's build needs (tauri::
-#                        generate_context! fails without it — confirmed
-#                        locally; see rust-host-gate/doc below), so every job
-#                        that builds curvyo-app depends on this one and
-#                        downloads its dist/ artifact instead of rebuilding
-#                        the frontend per OS.
+#   frontend          — frontend/'s own gate (tsc, oxlint, node tests, the
+#                        production build, npm audit/license), ubuntu only
+#                        (plain JS/TS tooling, nothing platform-specific).
+#                        No other job waits for it: the jobs that compile
+#                        curvyo-app (tauri::generate_context! needs
+#                        frontend/dist to exist) write a placeholder page.
 #   rust-host-gate    — the full host gate (fmt, clippy, nextest) over the
 #                        *whole workspace*. On pull_request and push to main
+#                        nextest runs its default profile, which leaves out
+#                        the slow tests; the nightly run uses the `nightly`
+#                        profile, which runs every test (customer 2026-11-28,
+#                        `.config/nextest.toml`, docs/guides/test-suite.md).
+#                        On pull_request and push to main
 #                        the matrix is ubuntu only; the nightly run
 #                        (`schedule`, or `workflow_dispatch` by hand) adds
 #                        windows and macos. Customer decision 2026-10-09:
@@ -41,7 +43,8 @@
 #                        `crypto-core` (none), `sync-core` (`crypto-core` only) and
 #                        `sync-server` (`crypto-core` and `sync-core` only), from `cargo
 #                        metadata`, ubuntu only.
-#   performance-budgets — the performance budgets in a release build, ubuntu only: the boolean
+#   performance-budgets — nightly only (customer 2026-11-28). The performance budgets in a
+#                        release build, ubuntu only: the boolean
 #                        kernel and the commands of 0035, 0036, 0048, the linked clones of
 #                        0049 (read, frame, commands, hostile sizes, the no-cycle property test),
 #                        Fracture, Flatten and Weld (0037, 0068), node editing of compound
@@ -64,7 +67,8 @@
 #
 # Nightly run: the same workflow runs on `schedule` (02:30 UTC, default
 # branch only) and on `workflow_dispatch`, with every job above, not just the
-# host gate: it also catches new advisories against an unchanged main. A
+# host gate: it also catches new advisories against an unchanged main. Only
+# there run the slow tests, the performance budgets and the browser tests. A
 # failed scheduled run shows up red in the Actions tab and GitHub mails the
 # user who last edited the cron line; there are no notification steps,
 # secrets or other reporting here. Windows/macOS failures are expected to be
@@ -215,12 +219,6 @@ jobs:
         run: |
           npx --yes audit-ci@7.1.0 --high --allowlist GHSA-vfj7-8cjw-p6xm --allowlist GHSA-fc5q-39xc-vjpf
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: frontend-dist
-          path: frontend/dist
-          retention-days: 7
-
   # Browser tests (nightly only, customer 2026-10-30, Frage 100 B): the
   # frontend tests that drive a real Chromium skip themselves unless
   # CURVYO_E2E_BROWSER is set. They run one file at a time, because files
@@ -286,7 +284,6 @@ jobs:
   # carries platform-specific webview/windowing code. See the file header.
   rust-host-gate:
     name: rust-host-gate (${{ matrix.os }})
-    needs: frontend
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -324,10 +321,12 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: frontend-dist
-          path: frontend/dist
+      # `tauri::generate_context!` (curvyo-app) needs `frontend/dist` to exist at compile time; no
+      # test, lint or doc reads what is in it, so a placeholder page stands in and this job does
+      # not wait for the `frontend` job.
+      - name: Placeholder frontend/dist
+        shell: bash
+        run: mkdir -p frontend/dist && echo '<!doctype html><title>placeholder</title>' > frontend/dist/index.html
 
       # One `cargo fmt` per package: `--all` hands every source file of the
       # workspace to a single rustfmt call, which exceeds the Windows command
@@ -349,7 +348,9 @@ jobs:
 
       - name: cargo nextest
         shell: bash
-        run: cargo nextest run --workspace ${{ matrix.os != 'ubuntu-latest' && '--exclude curvyo-sync-server' || '' }} --status-level fail --no-fail-fast
+        # Pull requests and pushes run the default profile; the nightly run adds the slow tests
+        # (`.config/nextest.toml`, docs/guides/test-suite.md).
+        run: cargo nextest run --workspace ${{ matrix.os != 'ubuntu-latest' && '--exclude curvyo-sync-server' || '' }} ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '--profile nightly' || '' }} --status-level fail --no-fail-fast
 
   # Discovers the crates core-wasm32 below runs against, instead of a
   # hand-maintained list that silently misses a new crate: every workspace
@@ -550,7 +551,11 @@ jobs:
   # only, so it stays cheap.
   performance-budgets:
     name: performance budgets (release)
+    # Nightly only (customer 2026-11-28): each of the 52 runs links its own release binary with
+    # LTO, about 100 s apiece on the shared runner, and a budget measured there decides no merge.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 240
     env:
       # Customer decision 2026-11-24 (Frage 368, CI-BUDGETS = A): the shared runner is slower than
       # the development machine, so every thread-CPU budget test scales its spec value by this one
@@ -564,60 +569,74 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Run the boolean performance tests in release
+      # Every budget runs, also after a failed one; the step fails at the end with the list.
+      - name: Run the performance tests in release
         run: |
-          cargo test --release -p curvyo-geometry-core --test boolean_performance -- --nocapture
-          cargo test --release -p curvyo-geometry-core --test fracture_flatten -- --nocapture
-          cargo test --release -p curvyo-geometry-core --test weld_golden -- --nocapture
-          cargo test --release -p curvyo-geometry-core --test stroke_to_path_golden -- --nocapture
-          cargo test --release -p curvyo-geometry-core --test pattern_cpu_time -- --nocapture --test-threads=1
-          cargo test --release -p curvyo-editor-wasm --test stroke_to_path_budget -- --nocapture
-          cargo test --release -p curvyo-editor-wasm --test centre_lines_cpu_time -- --nocapture --test-threads=1
-          cargo test --release -p curvyo-editor-wasm --test weld_budget -- --nocapture
-          cargo test --release -p curvyo-editor-wasm --test fuse_budget -- --nocapture
-          cargo test --release -p curvyo-editor-wasm --test trace_mask_budget -- --nocapture
-          cargo test --release -p curvyo-editor-wasm --test tiling_budget -- --nocapture
-          cargo test --release -p curvyo-editor-wasm --test move_versus_edit_budget -- --nocapture --test-threads=1
-          cargo test --release -p curvyo-editor-wasm --test operations_budget -- --nocapture --test-threads=1
-          cargo test --release -p curvyo-editor-wasm --test operation_tools_budget -- --nocapture --test-threads=1
-          cargo test --release -p curvyo-editor-wasm --test fixtures_budget -- --nocapture --test-threads=1
-          cargo test --release -p curvyo-editor-wasm --test fixture_jobs_budget -- --nocapture --test-threads=1
-          cargo test --release -p curvyo-editor-wasm --test test_grid_materials_budget -- --nocapture --test-threads=1
-          cargo test --release -p curvyo-editor-wasm --test fixture_sets_budget -- --nocapture --test-threads=1
-          cargo test --release -p curvyo-editor-wasm --test output_budget -- --nocapture --test-threads=1
-          cargo test --release -p curvyo-editor-wasm --test job_builder_budget -- --nocapture --test-threads=1
-          cargo test --release -p curvyo-editor-wasm --test acceptance_0029_tester_budgets -- --nocapture --test-threads=1
-          cargo test --release -p curvyo-editor-wasm --test raster_budget -- --nocapture --test-threads=1
-          cargo test --release -p curvyo-editor-wasm --test raster_session_budget -- --nocapture --test-threads=1
-          cargo test --release -p curvyo-editor-wasm --test acceptance_0123_tester_budget -- --nocapture --test-threads=1
-          cargo test --release -p curvyo-document-core --test compound_write_cost -- --nocapture
-          cargo test --release -p curvyo-document-core --test clone_hostile_sizes -- --nocapture
-          cargo test --release -p curvyo-document-core --test clone_history ac53 -- --nocapture
-          cargo test --release -p curvyo-document-core --test clone_budget -- --nocapture --test-threads=1
-          cargo test --release -p curvyo-editor-wasm --test clone_budget -- --nocapture --test-threads=1
-          cargo test --release -p curvyo-editor-wasm --test compound_path_interactivity -- --nocapture
-          cargo test --release -p curvyo-editor-wasm --test boolean_interactivity -- --nocapture
-          cargo test --release -p curvyo-editor-wasm --test text_budget -- --nocapture
-          cargo test --release -p curvyo-editor-wasm --test svg_export_budget -- --nocapture
-          cargo test --release -p curvyo-geometry-core --test outline_touch_nesting -- --nocapture
-          cargo test --release -p curvyo-editor-wasm --test combine_interactivity -- --nocapture
-          cargo test --release -p curvyo-editor-wasm --test open_outlines_interactivity -- --nocapture
-          cargo test --release -p curvyo-geometry-core --test curve_intersections -- --nocapture
-          cargo test --release -p curvyo-editor-wasm --test cut_interactivity -- --nocapture
-          cargo test --release -p curvyo-editor-wasm --test node_marquee_interactivity -- --nocapture
-          cargo test --release -p curvyo-editor-wasm --test compound_node_editing_budget -- --nocapture
-          cargo test --release -p curvyo-editor-wasm --test placement_frame_budget -- --nocapture
-          cargo test --release -p curvyo-editor-wasm --test font_preview_budget -- --nocapture
-          cargo test --release -p curvyo-editor-wasm --test grid_budget -- --nocapture
-          cargo test --release -p curvyo-editor-wasm --test acceptance_0066_session --test acceptance_0066_chain -- --nocapture --test-threads=1
-          cargo test --release -p curvyo-editor-wasm --test sync_cpu_budget -- --nocapture
-          cargo test --release -p curvyo-editor-wasm --test workspace_tree_budget -- --nocapture
-          cargo test --release -p curvyo-editor-wasm --lib frame_start_budget -- --nocapture
-          cargo test --release -p curvyo-editor-wasm --test gradient_budget -- --nocapture --test-threads=1
-          cargo test --release -p curvyo-editor-wasm --test acceptance_0124_tester_budget -- --nocapture --test-threads=1
-          cargo test --release -p curvyo-image-core --test adjust_budgets -- --ignored --nocapture --test-threads=1
-          cargo test --release -p curvyo-editor-wasm --lib image_adjust::budget_tests -- --ignored --nocapture --test-threads=1
-          cargo test --release -p curvyo-editor-wasm --test acceptance_0135_tester_budget -- --nocapture --test-threads=1
+          failed=()
+          while IFS= read -r args; do
+            echo "::group::cargo test --release $args"
+            # shellcheck disable=SC2086
+            cargo test --release $args || failed+=("$args")
+            echo "::endgroup::"
+          done <<'BUDGETS'
+          -p curvyo-geometry-core --test boolean_performance -- --nocapture
+          -p curvyo-geometry-core --test fracture_flatten -- --nocapture
+          -p curvyo-geometry-core --test weld_golden -- --nocapture
+          -p curvyo-geometry-core --test stroke_to_path_golden -- --nocapture
+          -p curvyo-geometry-core --test pattern_cpu_time -- --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test stroke_to_path_budget -- --nocapture
+          -p curvyo-editor-wasm --test centre_lines_cpu_time -- --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test weld_budget -- --nocapture
+          -p curvyo-editor-wasm --test fuse_budget -- --nocapture
+          -p curvyo-editor-wasm --test trace_mask_budget -- --nocapture
+          -p curvyo-editor-wasm --test tiling_budget -- --nocapture
+          -p curvyo-editor-wasm --test move_versus_edit_budget -- --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test operations_budget -- --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test operation_tools_budget -- --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test fixtures_budget -- --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test fixture_jobs_budget -- --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test test_grid_materials_budget -- --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test fixture_sets_budget -- --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test output_budget -- --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test job_builder_budget -- --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test acceptance_0029_tester_budgets -- --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test raster_budget -- --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test raster_session_budget -- --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test acceptance_0123_tester_budget -- --nocapture --test-threads=1
+          -p curvyo-document-core --test compound_write_cost -- --nocapture
+          -p curvyo-document-core --test clone_hostile_sizes -- --nocapture
+          -p curvyo-document-core --test clone_history ac53 -- --nocapture
+          -p curvyo-document-core --test clone_budget -- --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test clone_budget -- --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test compound_path_interactivity -- --nocapture
+          -p curvyo-editor-wasm --test boolean_interactivity -- --nocapture
+          -p curvyo-editor-wasm --test text_budget -- --nocapture
+          -p curvyo-editor-wasm --test svg_export_budget -- --nocapture
+          -p curvyo-geometry-core --test outline_touch_nesting -- --nocapture
+          -p curvyo-editor-wasm --test combine_interactivity -- --nocapture
+          -p curvyo-editor-wasm --test open_outlines_interactivity -- --nocapture
+          -p curvyo-geometry-core --test curve_intersections -- --nocapture
+          -p curvyo-editor-wasm --test cut_interactivity -- --nocapture
+          -p curvyo-editor-wasm --test node_marquee_interactivity -- --nocapture
+          -p curvyo-editor-wasm --test compound_node_editing_budget -- --nocapture
+          -p curvyo-editor-wasm --test placement_frame_budget -- --nocapture
+          -p curvyo-editor-wasm --test font_preview_budget -- --nocapture
+          -p curvyo-editor-wasm --test grid_budget -- --nocapture
+          -p curvyo-editor-wasm --test acceptance_0066_session --test acceptance_0066_chain -- --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test sync_cpu_budget -- --nocapture
+          -p curvyo-editor-wasm --test workspace_tree_budget -- --nocapture
+          -p curvyo-editor-wasm --lib frame_start_budget -- --nocapture
+          -p curvyo-editor-wasm --test gradient_budget -- --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test acceptance_0124_tester_budget -- --nocapture --test-threads=1
+          -p curvyo-image-core --test adjust_budgets -- --ignored --nocapture --test-threads=1
+          -p curvyo-editor-wasm --lib image_adjust::budget_tests -- --ignored --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test acceptance_0135_tester_budget -- --nocapture --test-threads=1
+          BUDGETS
+          if [ ${#failed[@]} -gt 0 ]; then
+            echo "Failed budget runs (${#failed[@]}):"
+            printf '  cargo test --release %s\n' "${failed[@]}"
+            exit 1
+          fi
 
   # Criterion 43 of specs/0016-boolean-operations: the golden results of the boolean kernel are
   # compared in the build that ships to the browser, run in Node by wasm-bindgen-test-runner
@@ -676,13 +695,11 @@ jobs:
       - run: cargo deny check
 
   # `cargo doc` over the whole workspace, once (ADR 0011 §7, same reasoning
-  # as `deny`). Needs frontend/dist for the same reason rust-host-gate
-  # does — `cargo doc` expands `curvyo-app`'s `tauri::generate_context!`
-  # too, confirmed locally (it is not exempt just because it doesn't link) —
-  # and the same Linux system libraries for the same reason.
+  # as `deny`). `cargo doc` expands `curvyo-app`'s `tauri::generate_context!`
+  # too, so it needs frontend/dist (a placeholder) and the same Linux system
+  # libraries as rust-host-gate.
   doc:
     name: cargo doc
-    needs: frontend
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -698,10 +715,12 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: frontend-dist
-          path: frontend/dist
+      # `tauri::generate_context!` (curvyo-app) needs `frontend/dist` to exist at compile time; no
+      # test, lint or doc reads what is in it, so a placeholder page stands in and this job does
+      # not wait for the `frontend` job.
+      - name: Placeholder frontend/dist
+        shell: bash
+        run: mkdir -p frontend/dist && echo '<!doctype html><title>placeholder</title>' > frontend/dist/index.html
 
       - env:
           RUSTDOCFLAGS: -D warnings
