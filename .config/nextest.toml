@@ -1,3 +1,100 @@
+# Two profiles (docs/guides/test-suite.md):
+#   default: the pull-request gate and the local gate of CLAUDE.md §7. It leaves out the nightly
+#            tests named below.
+#   nightly: every test, `cargo nextest run --workspace --profile nightly`; the scheduled CI run.
+#
+# The nightly tests are (1) every integration test binary whose name says it measures (`budget`,
+# `cpu_time`, `_cost`, `interactivity`, `performance`): a debug build checks no time there, the
+# release run of the performance job does; (2) the tests that took 10 s or more in a debug build
+# when this list was made (2026-11-28): trace and text-reading runs over whole posters, pen walks,
+# exhaustive sweeps, hostile sizes, waits on a real serial port. A test that is renamed drops out
+# of the list and runs in the pull-request gate again.
+#
+# A test that runs 90 s in the default profile is stopped and fails: speed it up or add it here.
+[profile.default]
+slow-timeout = { period = "30s", terminate-after = 3 }
+default-filter = '''
+not (
+  (kind(test) & binary(/budget|cpu_time|_cost$|interactivity|performance/))
+  | (binary_id(=curvyo-codes-core::decoder) & (test(=every_version_to_ten_at_every_level_reads_back_in_every_module_style)))
+  | (binary_id(=curvyo-connector-io::acceptance_0118_tester) & (test(=c3_connector_never_homes_on_its_own)))
+  | (binary_id(=curvyo-connector-io::acceptance_0127_tester) & (test(=g10_g11_pause_only_after_hold0_with_laser_off_then_resume) | test(=g15_port_closed_mid_job_fails_never_resumes_never_running_stale) | test(=g18_require_local_start_writes_no_job_byte_before_enter) | test(=g2_silent_port_and_garbage_port_are_no_controller_and_it_retries_to_success) | test(=g6_every_golden_job_streams_without_overflow_in_order) | test(=g8_progress_counts_acknowledged_lines_and_completes_after_idle)))
+  | (binary_id(=curvyo-connector-io::acceptance_0142_tester) & (test(=hc3_home_button_silent_ends_as_lost_without_jobs_log) | test(=hc3_job_dollar_h_silent_ends_as_lost_with_bytes_order_failed_and_jobs_log) | test(=hc3_ready_job_is_dropped_by_the_button_loss_and_start_does_nothing) | test(=hc4_pending_pause_is_dropped_by_the_cap) | test(=hc5_six_second_homing_under_the_cap_is_unaffected_for_job_and_button) | test(=hc6_stop_during_button_homing_never_becomes_a_loss) | test(=hc6_stop_during_job_homing_is_stopped_and_the_cap_never_fires_afterwards) | test(=hc7_after_the_loss_the_controller_returns_and_the_old_job_is_not_resumed) | test(=hc7_after_the_loss_the_settings_are_read_again_and_a_new_send_runs) | test(=hc7_pulled_port_during_homing_is_noticed)))
+  | (binary_id(=curvyo-document-core::acceptance_0049_tester) & (test(=ac53_random_sequences_never_form_a_cycle_or_an_orphan)))
+  | (binary_id(=curvyo-document-core::clone_history) & (test(=ac53_no_sequence_of_commands_forms_a_cycle)))
+  | (binary_id(=curvyo-editor-wasm) & (test(=ocr_pool_glue::tests::crops_read_in_shares_give_the_one_worker_read) | test(=session::artwork_memo::tests::every_pan_frame_equals_a_fresh_build) | test(=session::spiro_cache::measure::a_live_spiro_point_follows_a_quick_pointer) | test(=session::spiro_cache::measure::the_live_spiro_point_follows_the_pointer_and_its_curve_rarely_jumps) | test(=session::sync_tests::frame_start_budget_for_one_remote_edit_in_1000_objects) | test(=session::trace_shapes_tests::c12_letters_never_become_shapes) | test(=session::trace_text_colour_tests::a_text_in_an_excluded_colour_is_not_written) | test(=session::trace_text_colour_tests::the_small_colour_poster_gives_coloured_texts_above_whole_shapes) | test(=session::trace_text_screenshot_tests::the_fit_in_shares_is_the_fit_in_one_worker) | test(=session::trace_text_tests::the_rotated_line_is_one_turned_text_and_runs_repeat) | test(=session::trace_text_turned_tests::steep_and_upside_down_lines_are_texts_the_right_way_round) | test(=session::trace_text_turned_tests::the_mixed_picture_reads_the_same_in_multicolour)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0005_reverify) & (test(=an_unselected_rect_is_hit_along_the_whole_outline_at_every_zoom)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0005_switch) & (test(=ac8_switch_off_never_touches_the_stroke_for_any_kind_handle_gesture_or_width)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0016_pr3_tester) & (test(=ac6_to_28_every_pair_of_kinds_every_operation)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0020_tester_more) & (test(=c30_a_step_of_hundreds_of_objects_asks_for_the_busy_state_and_undoes_in_one_press)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0024_slice2_tester) & (test(=c105_large_embedded_image_is_exempt)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0036_tester) & (test(=c10_exactly_ten_thousand_pieces_are_allowed_and_one_more_crossing_is_refused) | test(=c4_a_curve_with_a_loop_in_one_half_of_the_cubic_is_cut_at_the_loop) | test(=differential_random_single_paths_open_and_closed)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0037_tester) & (test(=c4_more_than_5000_pieces_is_refused)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0044_tester) & (test(=cache_memory_does_not_grow_over_a_thousand_operations)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0054_tester) & (test(=c22_a_straight_score_line_vanishes_from_the_boolean_and_is_reported)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0066_rev2) & (test(=ac32_151_annotations_thin_but_selected_hovered_conflicting_stay_visible) | test(=ac32_conflicting_symbol_stays_visible_when_thinned_and_carries_a_marker)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0088_partA_tester) & (test(=c4_the_named_deviation_is_the_one_the_tolerance_judges) | test(=session_cross_family_takes_no_wrong_letter_as_sure)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0088_partb_tester) & (test(=c11_off_equals_today) | test(=c11_the_traced_numbers_with_the_switch_on_start_with_the_switch_off_wire) | test(=c13_two_runs_are_identical) | test(=c16_a_touching_hole_that_is_no_band_leaves_paths) | test(=c16_the_join_of_a_stroked_star_is_the_traced_one) | test(=c16_touching_stars_are_one_stroked_star_each) | test(=c3_even_n_stars_with_a_point_straight_up) | test(=native_record_matches_the_committed_pictures_and_wires)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0091_slice2_off_tester) & (test(=s2_c24_c12_plain_multicolour_equals_main)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0091_slice2_tester) & (test(=s2_c23_a_colour_only_the_text_has) | test(=s2_c23_an_excluded_colour_leaves_out_its_texts_and_shapes) | test(=s2_c23_each_text_takes_the_nearest_palette_colour_of_its_pixels) | test(=s2_c23_pick_colours_follows_the_rule) | test(=s2_c23_white_text_on_a_coloured_box_is_white_above_the_whole_box) | test(=s2_c24_c11_one_undo_removes_the_colour_group_and_all_texts) | test(=s2_c24_c12_no_lines_or_unaccepted_lines_trace_as_the_plain_multicolour) | test(=s2_c24_c13_two_multicolour_runs_are_identical) | test(=s2_c24_c3_no_wrong_sure_letter_in_multicolour) | test(=s2_c24_c6_shapes_under_text_stay_whole_and_texts_lie_on_top) | test(=s2_native_record_of_the_colour_poster_matches_the_golden_file)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0091_slice3_tester) & (test(=c30_a_line_at_195_degrees_is_turned_by_the_sum) | test(=c30_the_poster_upside_down_reads_like_the_upright_one) | test(=c30_tight_upside_down_lines_keep_their_neighbours) | test(=c31_steep_lines_read_at_plus_and_minus_ninety) | test(=c31_the_slice_one_ninety_degree_fixture) | test(=c33_mixed_upright_and_upside_down) | test(=c34_cost_of_the_read_is_reported) | test(=c35_multicolour_poster_upside_down) | test(=c35_two_runs_on_the_turned_poster_are_identical)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0091_tester) & (test(=a_line_turned_ninety_degrees_makes_no_wrong_sure_letter) | test(=c10_texts_are_filled_black_including_white_text_on_a_dark_box) | test(=c11_one_undo_removes_group_and_all_texts) | test(=c13_two_runs_are_identical) | test(=c16_lines_stay_cached_across_a_settings_change) | test(=c18_a_plain_ring_and_a_dot_grid_stay_shapes_after_the_fit) | test(=c1_c2_poster_lines_become_exact_texts_with_umlauts_and_sharp_s) | test(=c26_c27_the_customer_screenshot) | test(=c26_the_poster_at_two_pixel_resolutions_decides_the_same) | test(=c26_the_same_pixels_at_two_resolutions_in_mm_decide_the_same) | test(=c27_thin_strokes_under_the_bound_are_set_in_their_single_line_face) | test(=c27_wide_strokes_get_no_sure_letter_from_a_single_line_face) | test(=c29_a_space_at_a_word_gap_only) | test(=c29_a_wide_gap_cuts_the_line) | test(=c29_fallback_italic_only_on_a_clear_lean) | test(=c29_fallback_weight_follows_the_stroke) | test(=c29_no_space_leaves_a_lone_letter) | test(=c29_no_squeeze_spacing_clamped_and_left_aligned) | test(=c3_poster_has_no_wrong_sure_letter) | test(=c4_a_foreign_line_becomes_text_in_the_nearest_face_all_guessed) | test(=c4_a_text_without_a_sure_letter_comes_from_a_plausible_line) | test(=c4_teil_3_no_face_reaches_half_its_letters_and_it_is_set_in_source_sans) | test(=c4_the_garbage_filter_at_each_boundary_end_to_end) | test(=c6_the_shape_under_text_stays_whole_and_the_text_lies_on_top) | test(=c7_text_uses_its_own_threshold_and_the_rest_of_the_trace_is_unchanged) | test(=c8_rotated_lines_are_turned_texts_within_one_degree) | test(=c9_every_text_lies_on_its_line) | test(=c9_line_outlines_lie_on_the_picture_letters) | test(=c9_texts_sit_on_their_traced_letters_within_the_tolerance) | test(=native_record_of_the_poster_matches_the_golden_file)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0110_stability_tester) & (test(=spiro_node_drag_across_hard_places_is_stored_and_reopened_as_shown) | test(=spiro_pen_point_circling_the_last_node_never_jumps_or_falls_back) | test(=spiro_pen_point_doubling_back_past_the_path_never_jumps_or_falls_back)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0112_tester) & (test(=c30_store_refuses_a_write_over_512_kib)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0115_random_tester) & (test(=random_spiros_are_finite_within_budget_and_a_function_of_their_controls)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0115_tester) & (test(=amended_0110_distance_agrees_with_the_exact_edge_distance) | test(=c2_a_click_anywhere_on_a_walk_stores_and_reopens_what_was_shown) | test(=c2_circling_the_last_node_never_stalls_and_turns_over_once_per_round) | test(=c2_doubling_back_never_stalls_and_turns_over_at_most_twice) | test(=c2_every_walk_at_coarse_steps_rarely_turns_over) | test(=c2_every_walk_follows_the_pointer_and_rarely_turns_over)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0116_fonts_tester) & (test(=c19_an_exact_file_limit_is_accepted) | test(=c20_a_first_sync_of_20_fonts_completes_within_60_s_and_2_s_cpu)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0117_tester) & (test(=c18_above_the_node_limit_is_refused_with_the_count) | test(=c18_refusal_counts_group_leaves_and_clones) | test(=c18_the_bar_does_not_open_above_the_limit)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0123_tester) & (test(=c34_exactly_50_million_dots_does_not_block) | test(=edge_1000_images_engrave_each)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_0143_tester) & (test(=c5_c13_tiles_on_separate_workers_equal_the_one_worker_run)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_advanced_selection_tester) & (test(=thousands_of_objects_marquee_lasso_and_alt_click_through_the_session)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_edit_polish_pr3_tester) & (test(=c57a_double_click_on_a_resize_handle_keeps_the_dragged_handles_fixed_point)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_edit_polish_pr4_tester) & (test(=c37_the_badge_and_pointer_down_agree_on_a_grid)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_object_transform_refinements) & (test(=the_skew_handle_cursor_turns_with_a_rotated_path)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_otr_tester) & (test(=ac09_hit_rule_matches_the_nearest_centre_model_on_paths_with_skew_handles) | test(=ac09_hit_rule_matches_the_nearest_centre_model_on_rects_of_every_small_size)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_shape_center_tester) & (test(=hostile_pointer_values_through_session_never_panic_and_keep_the_file_openable)))
+  | (binary_id(=curvyo-editor-wasm::acceptance_unified_editing) & (test(=ac02_radius_follows_the_gain_rule_on_every_corner_and_rotation) | test(=hostile_degenerate_and_extreme_geometry_draws_and_hit_tests_without_panicking)))
+  | (binary_id(=curvyo-editor-wasm::edit_polish_move_copy_lock) & (test(=the_plus_badge_agrees_with_a_real_press_over_a_grid)))
+  | (binary_id(=curvyo-editor-wasm::stroke_to_path_parity) & (test(=ac11_the_filled_outline_paints_what_the_stroke_paints)))
+  | (binary_id(=curvyo-editor-wasm::svg_export_property) & (test(=ac150_ac152_random_documents_come_back_and_are_stable)))
+  | (binary_id(=curvyo-editor-wasm::undo_redo_keys) & (test(=five_hundred_and_one_steps_keep_five_hundred_undos)))
+  | (binary_id(=curvyo-generators-core::rounded_box) & (test(=all_round_slits_leave_no_uncut_band_anywhere_but_beside_the_tab_slots) | test(=every_pattern_leaves_no_uncut_band_over_a_range_of_radii_and_thicknesses)))
+  | (binary_id(=curvyo-generators-core::rounded_box_curved) & (test(=criterion_19_only_the_arc_is_slit_and_no_line_across_it_stays_uncut)))
+  | (binary_id(=curvyo-geometry-core) & (test(=boolean_cleanup::tests::a_dense_circle_stays_within_one_unit_of_its_input) | test(=centre_line::quality_tests::the_traced_fixtures_keep_their_junctions_inside) | test(=centre_line::tip_tests::join_tips_on_the_traced_fixtures) | test(=stroke_fit::tests::a_higher_smoothing_never_gives_more_nodes)))
+  | (binary_id(=curvyo-geometry-core::acceptance_0016) & (test(=white_dense_polyline_circle_stays_within_tolerance_of_its_input) | test(=white_invariant_stress_on_many_random_inputs)))
+  | (binary_id(=curvyo-geometry-core::acceptance_0071_tester) & (test(=c13_c14_c15_every_generator_in_both_modes_stays_in_the_inset_region_with_holes) | test(=prop_pieces_stay_inside_the_inset_region)))
+  | (binary_id(=curvyo-geometry-core::acceptance_0085_tester) & (test(=t06_miter_limit_four_just_inside_and_just_outside) | test(=t09_self_crossing_strokes_are_one_union)))
+  | (binary_id(=curvyo-geometry-core::acceptance_0115_tester) & (test(=the_curve_follows_a_similarity_of_its_controls)))
+  | (binary_id(=curvyo-geometry-core::acceptance_0117_tester) & (test(=c15b_staged_recompute_equals_a_fresh_finish_and_reruns_only_its_stage) | test(=c5_wide_strokes_5_to_8mm_at_rotations) | test(=opt_corners_keep_anchors_and_tight_fit_at_default_and_100_percent)))
+  | (binary_id(=curvyo-geometry-core::boolean_operations) & (test(=a_dense_polyline_circle_keeps_its_shape)))
+  | (binary_id(=curvyo-geometry-core::centre_lines_golden) & (test(=criterion_12_kept_parts_run_along_the_subjects_own_curves)))
+  | (binary_id(=curvyo-geometry-core::fracture_flatten) & (test(=five_hundred_concentric_circles)))
+  | (binary_id(=curvyo-geometry-core::offset) & (test(=ac38_the_gear_keeps_its_segment_count)))
+  | (binary_id(=curvyo-image-core::acceptance_0058_tester) & (test(=ac19_a_49_megapixel_zero_png_decodes_within_the_memory_cap)))
+  | (binary_id(=curvyo-image-core::working_limit) & (test(=a_picture_over_the_working_limit_is_reduced_with_the_box_filter)))
+  | (binary_id(=curvyo-imageai-core::acceptance_0143_tester) & (test(=c5_c13_any_pool_size_and_order_is_pixel_identical)))
+  | (binary_id(=curvyo-sync-core::devices_reconcile) & (test(=every_interleaving_of_three_devices_settles_safely) | test(=every_interleaving_with_a_person_leave_settles_safely)))
+  | (binary_id(=curvyo-sync-core::pair_slots) & (test(=slots_are_distinct_and_limited)))
+  | (binary_id(=curvyo-sync-core::workspace_relay) & (test(=three_or_thirty_documents_look_the_same_to_the_relay)))
+  | (binary_id(=curvyo-text-core::acceptance_0079_slice2_tester) & (test(=c17_five_percent_floor)))
+  | (binary_id(=curvyo-text-core::acceptance_0088_partA_tester) & (test(=a_wide_tolerance_across_families_takes_no_wrong_letter_as_sure) | test(=zero_wrong_sure_letters_fast_subset)))
+  | (binary_id(=curvyo-text-core::hostile_archive) & (test(=ac16_prefixes)))
+  | (binary_id(=curvyo-ui-core::acceptance_0024_export_tester) & (test(=c62_c63_random_documents_round_trip_and_are_stable) | test(=c63_random_documents_second_export_is_identical)))
+  | (binary_id(=curvyo-ui-core::acceptance_0082) & (test(=edge_degenerate_queries)))
+  | (binary_id(=curvyo-ui-core::acceptance_0088_c16_join_tester) & (test(=touching_three_stars_are_three_stroked_stars)))
+  | (binary_id(=curvyo-ui-core::acceptance_0088_c16_tester) & (test(=c16_the_customers_8_star_is_a_stroked_star_with_the_traced_area)))
+  | (binary_id(=curvyo-ui-core::svg_import_fixtures) & (test(=ac70_truncated_and_changed_fixtures_never_panic)))
+  | (binary_id(=curvyo-ui-core::svg_import_slice2_fixtures) & (test(=ac98_hostile_texts)))
+  | (binary_id(=curvyo-ui-core::svg_round_trip) & (test(=ac62_ac63_random_documents_come_back)))
+  | (binary_id(=curvyo-ui-core::trace_shape_sweep) & (test(=every_regular_polygon_is_a_polygon_of_its_count) | test(=every_star_of_13_to_16_points_is_a_star_of_its_count) | test(=every_star_of_3_to_7_points_is_a_star_of_its_count) | test(=every_star_of_8_to_12_points_is_a_star_of_its_count) | test(=the_customers_ten_outline_stars_are_stroked_stars)))
+  | (binary_id(=curvyo-ui-core::trace_shapes) & (test(=c11_c13_off_is_today_and_runs_repeat) | test(=c16_bands_of_constant_width_are_stroked_primitives) | test(=c16_touching_outline_stars_are_one_stroked_star_each) | test(=c3_a_five_point_star_has_its_radii_and_turn) | test(=c4_a_hexagon_is_a_polygon_of_six)))
+)
+'''
+
+[profile.nightly]
+default-filter = "all()"
+slow-timeout = { period = "120s" }
+
 # A hang of kurbo's fitter (centre lines, `safe_fit`) fails these property tests instead of
 # stalling the run.
 [[profile.default.overrides]]

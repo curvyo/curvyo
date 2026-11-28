@@ -116,6 +116,8 @@ engine, sync, when the lead builds it itself)
 
 Run the full gate once before every push (during work only the affected crates); push and open
 the PR only when green.
+Tests of 10 s or more run only at night (`--profile nightly`; list and rules:
+`docs/guides/test-suite.md`).
 
 ```text
 cargo fmt --all --check

@@ -14,6 +14,8 @@ inputs nobody thought of.
    empty and degenerate input, huge input, precision limits, error paths.
 4. Run the full gate from `CLAUDE.md` §7 locally in the project checkout, on the story branch; do
    not push to get CI to run it. Windows/macOS test runs are nightly only.
+5. A test that needs 10 s or more in a debug build goes into the nightly list in
+   `.config/nextest.toml` (`docs/guides/test-suite.md`); run it once with `--profile nightly`.
 
 ## Domain-specific checks
 - Geometry (boolean ops, offsetting, simplification, toolpaths): property
