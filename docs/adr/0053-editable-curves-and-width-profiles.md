@@ -40,7 +40,10 @@ would also fail to scale with changes to the base stroke width.
    new length. Copy and linked-clone semantics preserve the data. Split, join,
    combine, break apart, booleans and other operations that cannot preserve the
    profile or curve data must refuse with a clear action to convert first;
-   never silently discard them. Transforms must preserve visible geometry,
+   never silently discard them. (Note 2026-11-28, ADR 0095 amendment S4 to S8: extending,
+   closing or redrawing a stretch with the Pencil and Segment erase keep the
+   profile by re-expressing it on the new arc length, so they preserve it and
+   are not refused; Cut still refuses.) Transforms must preserve visible geometry,
    including nonuniform transforms, or explicitly refuse unsupported cases.
 5. Render, selection, hit testing and Stroke to path use the same derived
    outline. Stroke to path is an explicit undoable conversion. Preserve the
