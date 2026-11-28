@@ -1,6 +1,7 @@
 # ADRs for the generator UI polish
 
-Status: architect review of slice 2 (set up, then place), 2026-11-28. **No new ADR and no amendment.**
+Status: architect review of slice 2 (set up, then place), 2026-11-28. **No new ADR and no amendment for slice 2.**
+Slice 3 (presets) adds ADR 0105, Proposed 2026-11-28 (section "Slice 3" below).
 No public type of `curvyo-extension-core` or `curvyo-document-core` changes, and `format_version` stays.
 Choices marked **(Proposal)** are the architect's and vetoable at the demo.
 
@@ -81,3 +82,47 @@ Choices marked **(Proposal)** are the architect's and vetoable at the demo.
      `refusals` as refused, so it draws in the No solution look at once. `0144` has no "placeholder box"; this
      is its kept-outline look.
    - While the included sans is loading, the block and placing wait as they do today (ADR 0092 §3.4).
+
+## Slice 3: generator presets (architect, 2026-11-28)
+
+Customer decision 2026-11-28 (Frage 464 PRESET-STORE): presets live in the maker's profile and sync when
+the maker switches their toggle on. **New ADR, not an amendment of ADR 0062**: 0062 is accepted, so its
+decision text is not edited (`docs/adr/index.md`); presets add a record format of their own and a toggle
+default that differs from 0062 decision 4.
+
+- [ADR 0105](../../docs/adr/0105-generator-presets-as-a-synced-per-user-library-kind.md) (new, Proposed,
+  `needs-customer`, accepted with the story PR; number to be reserved on `main`): presets as a fourth
+  per-user library kind. Record `generator-presets/<uuid>.json` / `curvyo.generator-presets/<id>`,
+  `format_version` 1; list map `generator_presets`, list format unchanged; off by default with no stream
+  entry until switched on; 0062 merge rule; record and rules in `curvyo-ui-core`; no document
+  `format_version` change.
+- [ADR 0062](../../docs/adr/0062-synced-per-user-libraries.md): stream, toggle, merge, delete, removal,
+  rotation, budgets reused; a note points at 0105.
+- [ADR 0080](../../docs/adr/0080-generated-objects-extension-trait-and-parametric-instances.md) §2 and
+  [ADR 0089](../../docs/adr/0089-generator-joint-options-tabs-on-the-curve-and-joint-layout.md): the read
+  rule and `Param.initial` are the version tolerance.
+- [ADR 0044](../../docs/adr/0044-workspace-only-unit-of-sharing.md): presets never reach another maker.
+
+### Per criterion
+
+- **19, 23 (save, rename, update, delete)**: ADR 0105 decisions 1, 2, 3 and 7. Update keeps the old
+  record's keys the current schema does not know and never adds content to a preset saved without it
+  unless "Keep the content" is ticked in its confirm; rename touches only `name` and `modified`; 64 KiB
+  per record, a larger Save or Update is refused with the reason.
+- **20, 22, 29 (list, Library)**: decision 10. The Generators set is built in from the registry and the
+  session's list, never indexed. Presets list per kind; a Code family block lists the armed symbology's
+  presets only **(Proposal)**.
+- **21 (apply)**: decision 3. Placed object: one named step "Apply preset" writing the whole record, as
+  `switch_generated_kind` does. Pending: no undo step, writes slice 2's memory. Outlines always stay the
+  target's (a placed path box keeps its own).
+- **24 (never in a document; unknown, newer)**: decisions 3 and 8.
+- **25 (toggle off by default)**: decision 5. `library_first_sync` and `set_library_new_items` skip
+  presets; no entry until the first switch-on.
+- **26 to 28 (transfer, conflicts, privacy)**: decisions 4 to 6. Content = every `ParamKind::Text` value;
+  with "Keep the content" off its keys are left out and applying keeps the target's content (decision 3,
+  **Proposal**; the spec says "empty content", which would make a QR refuse).
+- **30 (tests)**: ADR 0105 Consequences.
+
+### Spec alignment (done by the product owner, 2026-11-28)
+
+The spec names ADR 0105 (not an ADR 0062 amendment), uses the built `0116` texts ("from your devices"; no device name travels), makes the conflict loser a visible local preset, keeps the target's content for a preset saved without content (Frage 465 PRESET-CONTENT, default A keep content), and leaves the first-sync confirm unchanged. A Code block lists the armed symbology's presets only.

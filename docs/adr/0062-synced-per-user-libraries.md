@@ -11,6 +11,8 @@ second sealed stream); carries the record texts of [ADR 0038](0038-machine-profi
 sharing, and a library never reaches another maker. Choices marked (Proposal) are the architect's,
 vetoable at the demo.
 
+**Note ([ADR 0105](0105-generator-presets-as-a-synced-per-user-library-kind.md), accepted with `0151` slice 3, 2026-11-28):** a fourth entry family `generator_presets` rides this stream; decision 4's "new items on, first sync all on" does not apply to it (presets start off, with no entry).
+
 **Note ([ADR 0093](0093-material-test-picks-and-round-engrave-cells.md), proposed 2026-11-26, spec `0146`):** decision 5 unchanged: material picks ride the record text, newest `modified` wins, the loser is kept as a conflict copy. Decision 6 (as amended by `0116` P2): the material text cap follows the record limit to 640 KiB.
 
 ## Context

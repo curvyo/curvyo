@@ -9,6 +9,14 @@ Most entries are costs an accepted ADR chose to pay; some are shortcuts a featur
 (each names its slice). An entry is removed when its resolution lands, or stays with the note that
 it is accepted for good.
 
+## The per-user record envelope and merge rule live in `curvyo-laser-core` (`0151` slice 3, ADR 0105, 2026-11-28)
+
+Generator presets are not laser data, yet their record reuses `record_envelope::open` and
+`library_merge::decide` from `curvyo-laser-core` (made public for it), because `curvyo-ui-core` already
+depends on laser-core and a move would widen the story PR. **Resolution:** move the envelope, `RecordMerge`
+and the newest-`modified` rule to `curvyo-document-core` beside `library_list` (a behaviour-preserving move,
+re-exported from laser-core). Trigger: a further non-laser record kind, or a refactorer pass.
+
 ## Budget tests that measure wall time (CLAUDE.md §5, 2026-11-28)
 
 Fifteen tests of the release performance-budgets job still time with `Instant::now`, not thread CPU
