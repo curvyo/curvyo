@@ -295,7 +295,8 @@ impl Session {
             .filter(|held| held.kind == kind)
             .map(|held| held.params.clone());
         let placed: Option<NodeId> = self.recording_named_guarded(name, |this| {
-            let found = instance::find_kind(&this.manufacturing.extensions, &this.generator_kind())?;
+            let found =
+                instance::find_kind(&this.manufacturing.extensions, &this.generator_kind())?;
             let params = params
                 .clone()
                 .unwrap_or_else(|| curvyo_extension_core::Param::defaults(&found.kind.schema()));
