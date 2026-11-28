@@ -74,7 +74,7 @@ Symbols (Lucide at 16px, 1.5px absolute stroke, unless noted):
 
 ### 3.2 On the canvas
 
-- With the tool active, a press on empty space of the laser page places a grid with the bar's values: its box's top-left at the press point; if it would not fit there, the first free spot of `0028` criterion 3 (G2, section 14 M2). One undo step "Add test grid". The grid is selected and the bar edits it.
+- With the tool active, a press on empty space of the laser page places a grid with the bar's values: its box's top-left at the press point; if it would not fit there, the first free spot of `0028` criterion 3 (G2, section 14 M2). One undo step "Add test grid". The grid is selected and the bar edits it; since `0165` criterion 4 the tool then switches to Select, as every placing tool (the Select tool shows the Test grid bar for the selected grid, G3).
 - A press on an existing grid selects it (no new grid). A press on anything else places a new grid over it (the bed is the maker's).
 - Hover over empty page: the grid's outline at the pointer as the live preview (`--preview-new`, 1.5px, hollow), so the maker sees its size before the press.
 - The selected grid: the rectangle's 1px dashed `--accent` box and the centre move from 48px; no resize squircles, no rotate, no skew, no knobs (criterion 7, Frage 206 A). Drag moves it; arrows nudge; M opens the Move chip. S, R, K do nothing.
