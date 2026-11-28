@@ -54,14 +54,15 @@ fn undo_name(s: &mut Session) -> String {
 }
 
 #[test]
-fn criterion_1_2_add_page_is_a_190_x_290_page_with_the_w6_eu7() {
+fn criterion_1_2_add_page_is_the_150_x_250_field_with_the_w6_eu7() {
     let mut s = Session::new(160_002);
     let steps = s.undo_len();
     s.add_page_of_kind(EMBROIDERY, None).unwrap();
     assert_eq!(s.undo_len(), steps + 1);
     assert_eq!(undo_name(&mut s), "Add embroidery page");
     let page = s.active_embroidery().unwrap();
-    assert_eq!(page.page.size, DocumentSize::from_mm(190.0, 290.0));
+    // ADR 0098 decision 1: the page is the active hoop's sewing field.
+    assert_eq!(page.page.size, DocumentSize::from_mm(150.0, 250.0));
     let v = view(&s);
     assert_eq!(v["profile"]["name"], "W6 EU7");
     assert_eq!(v["profile"]["output"], "DST");
@@ -83,20 +84,21 @@ fn criterion_1_2_add_page_is_a_190_x_290_page_with_the_w6_eu7() {
     );
     assert_eq!(
         s.active_embroidery().unwrap().page.size,
-        DocumentSize::from_mm(190.0, 290.0)
+        DocumentSize::from_mm(150.0, 250.0)
     );
 }
 
 #[test]
 fn criterion_2_save_as_profile_writes_an_embroidery_record_that_syncs() {
     let mut s = embroidery();
+    // ADR 0098 decision 4: Speed is edited in the Machines tab on the record, not on the page.
+    let id = s.save_embroidery_profile([3; 16], 1_000).unwrap();
+    let _ = s.take_machine_writes_json();
     assert_eq!(
-        s.set_embroidery_speed("2000"),
+        s.set_machine_value(&id, "speed", "2000", 1_001),
         Err("Speed is 100 to 1,500 stitches/min.".to_owned())
     );
-    assert_eq!(s.set_embroidery_speed("800"), Ok(true));
-    assert_eq!(undo_name(&mut s), "Edit speed");
-    let id = s.save_embroidery_profile([3; 16], 1_000).unwrap();
+    assert_eq!(s.set_machine_value(&id, "speed", "800", 1_002), Ok(None));
     let writes: Value = serde_json::from_str(&s.take_machine_writes_json()).unwrap();
     let text = writes[0]["text"].as_str().unwrap();
     assert!(text.contains("\"kind\": \"embroidery\"") && text.contains("\"speed_spm\": 800"));
@@ -120,7 +122,7 @@ fn criterion_2_save_as_profile_writes_an_embroidery_record_that_syncs() {
 }
 
 #[test]
-fn criterion_3_set_hoop_switches_the_field_and_keeps_the_page() {
+fn criterion_3_set_hoop_switches_the_field_and_resizes_the_page_about_its_centre() {
     let mut s = embroidery();
     s.show_default_view();
     assert_eq!(s.embroidery_hoop(), Some(HoopSize::Field150x250));
@@ -128,14 +130,16 @@ fn criterion_3_set_hoop_switches_the_field_and_keeps_the_page() {
     assign(&mut s, "running", &[a]);
     let large = s.embroidery_export().unwrap().bytes;
     let before = hoop_field_top(&s);
+    let centre = s.active_embroidery().unwrap().centre();
     assert!(s.set_embroidery_hoop("100x100"));
     assert_eq!(undo_name(&mut s), "Set hoop");
     assert_eq!(s.embroidery_hoop(), Some(HoopSize::Field100x100));
     assert_eq!(view(&s)["hoop"]["key"], "100x100");
-    assert_eq!(
-        s.active_embroidery().unwrap().page.size,
-        DocumentSize::from_mm(190.0, 290.0)
-    );
+    // ADR 0098 decision 1: the page is the new field, resized about the hoop centre.
+    let page = s.active_embroidery().unwrap();
+    assert_eq!(page.page.size, DocumentSize::from_mm(100.0, 100.0));
+    let moved = page.centre();
+    assert!((moved.x - centre.x).abs() < 1e-6 && (moved.y - centre.y).abs() < 1e-6);
     let after = hoop_field_top(&s);
     assert!(
         (after - before - 75.0).abs() < 1e-6,
@@ -269,6 +273,33 @@ fn criterion_12_13_the_toolpath_view_plays_the_written_stitches() {
     assert_eq!(view(&s)["toolpath"], true);
 }
 
+/// UX unify 7, `0160` E13: the play bar's Speed segments; 1× sews at the machine's speed, 16× by
+/// default.
+#[test]
+fn play_sews_at_the_machines_speed_times_the_speed_segment() {
+    let mut s = embroidery();
+    let a = rect(&mut s, 0.0, 0.0, 80.0, 60.0);
+    assign(&mut s, "tatami", &[a]);
+    let page = s.active_page().id;
+    assert!(s.toggle_toolpath_view(&page));
+    assert_eq!(s.play_view().unwrap().speed, Some(16));
+    let advance = |s: &mut Session, speed: u32| {
+        s.set_play_speed(speed);
+        s.set_play_position(0.0);
+        assert!(s.toggle_play(0.0));
+        s.play_tick(100.0);
+        let at = s.play_view().unwrap().fraction;
+        s.toggle_play(100.0);
+        at
+    };
+    let slow = advance(&mut s, 1);
+    let fast = advance(&mut s, 4);
+    assert!(slow > 0.0);
+    assert!((fast / slow - 4.0).abs() < 0.2, "{slow} {fast}");
+    s.set_play_speed(3);
+    assert_eq!(s.play_view().unwrap().speed, Some(4), "only 1, 4 and 16");
+}
+
 #[test]
 fn criterion_12_14_18_export_writes_the_dst_under_the_laser_name_rule() {
     let mut s = embroidery();
@@ -326,4 +357,39 @@ fn criterion_20_an_embroidery_page_survives_save_and_reopen() {
     assert_eq!(after["operations"], before["operations"]);
     assert_eq!(after["profile"], before["profile"]);
     assert_eq!(after["notice"], Value::Null);
+}
+
+/// Browser check 2026-11-28: with the item still selected after Play, the running stitches along
+/// its outline are drawn over the selection box, which runs on the same edges, so the stitches
+/// show and not only the dashed jump.
+#[test]
+fn the_stitches_are_drawn_over_the_selection_box() {
+    use curvyo_render_core::RgbaColor;
+    let mut s = embroidery();
+    s.show_default_view();
+    let a = rect(&mut s, 0.0, 0.0, 30.0, 20.0);
+    let op = assign(&mut s, "running", &[a]);
+    assert!(s.set_embroidery_thread(op, "#123456"));
+    s.selection.set(&[a]);
+    let page = s.active_page().id;
+    assert!(s.toggle_toolpath_view(&page));
+    s.set_play_position(1.0);
+    let thread = RgbaColor::opaque(0x12, 0x34, 0x56);
+    let objects = s.objects();
+    let boxes = curvyo_render_core::build_select_draw_list(
+        s.view(),
+        &s.select_decoration_input_in(&objects),
+    );
+    assert!(!boxes.triangles.is_empty(), "the item is selected");
+    let list = s.draw_list();
+    let first_stitch = list.triangles.iter().position(|v| v.color == thread);
+    let box_end = list
+        .triangles
+        .windows(boxes.triangles.len())
+        .position(|w| w == &boxes.triangles[..])
+        .map(|at| at + boxes.triangles.len());
+    let (Some(stitch), Some(end)) = (first_stitch, box_end) else {
+        panic!("stitches {first_stitch:?}, selection box {box_end:?}");
+    };
+    assert!(stitch >= end, "stitch at {stitch}, box until {end}");
 }

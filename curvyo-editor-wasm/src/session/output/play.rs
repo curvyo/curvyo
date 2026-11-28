@@ -10,6 +10,8 @@ use super::super::Session;
 
 /// Play runs the whole job in this many milliseconds, whatever its length (Proposal).
 pub const PLAY_WHOLE_MS: f64 = 10_000.0;
+/// The embroidery play bar's Speed segments: 1× is the machine's speed (`0160` E13).
+pub const PLAY_SPEEDS: [u32; 3] = [1, 4, 16];
 
 /// The slider and Play.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -17,7 +19,9 @@ pub(super) struct PlayState {
     /// The position, 0 to 1 of the job's time; the end by default (UX P10).
     pub(super) fraction: f64,
     /// While playing: the clock of the last tick and the job generation it plays.
-    playing: Option<(f64, u64)>,
+    pub(super) playing: Option<(f64, u64)>,
+    /// The embroidery Speed, one of [`PLAY_SPEEDS`]; 16× by default (`0160` E13).
+    pub(super) speed: u32,
 }
 
 impl Default for PlayState {
@@ -25,6 +29,7 @@ impl Default for PlayState {
         Self {
             fraction: 1.0,
             playing: None,
+            speed: 16,
         }
     }
 }
@@ -40,6 +45,16 @@ pub struct PlayView {
     pub readout: String,
     /// Whether the controls work: something runs (UX P20).
     pub enabled: bool,
+    /// The fraction one arrow press moves: one stitch on an embroidery page (ADR 0098 decision
+    /// 3); absent elsewhere, where the arrows step by percent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step: Option<f64>,
+    /// The thread of the colour block at the head, "#RRGGBB" (embroidery); absent elsewhere.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub colour: Option<String>,
+    /// The Speed segment pressed, 1, 4 or 16 (embroidery, UX unify 7); absent elsewhere.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speed: Option<u32>,
 }
 
 impl Session {
@@ -49,6 +64,9 @@ impl Session {
         if !self.toolpath_view_on() {
             return None;
         }
+        if let Some(family) = self.active_family() {
+            return self.family_play_view(&family);
+        }
         let job = self.laser_job()?;
         let fraction = self.play_fraction();
         let head = job.timeline.head_at(&job.built.job, fraction);
@@ -57,7 +75,18 @@ impl Session {
             playing: self.output.play.playing.is_some(),
             readout: readout_text(&head, &job.timeline),
             enabled: !job.built.job.moves.is_empty(),
+            step: None,
+            colour: None,
+            speed: None,
         })
+    }
+
+    /// The embroidery play bar's Speed segment (`0160` E13): 1, 4 or 16; another value changes
+    /// nothing. Session state, never a step.
+    pub fn set_play_speed(&mut self, speed: u32) {
+        if PLAY_SPEEDS.contains(&speed) {
+            self.output.play.speed = speed;
+        }
     }
 
     /// The position the view draws: Play stops by itself when the job changed (UX P12).
@@ -73,6 +102,9 @@ impl Session {
             1.0
         };
         self.output.play.fraction = fraction;
+        if let Some(family) = self.active_family() {
+            self.set_family_play(&family, fraction);
+        }
     }
 
     /// The arrow and page keys: steps the slider by `percent` of the run (UX notes §5).
@@ -87,17 +119,27 @@ impl Session {
             // One ring means one head: Play pauses while the frame's ring shows (W34).
             return false;
         }
-        let Some(job) = self.laser_job() else {
-            return false;
+        let (generation, empty) = match self.active_family() {
+            Some(family) => {
+                let view = self.family_play_view(&family);
+                if let Some(view) = &view {
+                    self.output.play.fraction = view.fraction;
+                }
+                (0, view.is_none_or(|v| !v.enabled))
+            }
+            None => match self.laser_job() {
+                Some(job) => (job.generation, job.built.job.moves.is_empty()),
+                None => return false,
+            },
         };
-        if job.built.job.moves.is_empty() {
+        if empty {
             return false;
         }
         let play = &mut self.output.play;
         if play.fraction >= 1.0 {
             play.fraction = 0.0;
         }
-        play.playing = Some((now_ms, job.generation));
+        play.playing = Some((now_ms, generation));
         true
     }
 
@@ -108,7 +150,11 @@ impl Session {
         let Some((last, generation)) = self.output.play.playing else {
             return false;
         };
-        let current = self.laser_job().map(|job| job.generation);
+        let family = self.active_family();
+        let current = match &family {
+            Some(_) => Some(0),
+            None => self.laser_job().map(|job| job.generation),
+        };
         let shown = self.toolpath_view_on();
         let play = &mut self.output.play;
         if current != Some(generation) || !shown {
@@ -116,12 +162,21 @@ impl Session {
             return false;
         }
         let elapsed = (now_ms - last).max(0.0);
-        play.fraction = (play.fraction + elapsed / PLAY_WHOLE_MS).min(1.0);
-        if play.fraction >= 1.0 {
-            play.playing = None;
-            return false;
+        // An embroidery page sews at the machine's speed times Speed (`0160` E13).
+        let per_ms = family
+            .as_ref()
+            .and_then(|f| self.family_play_rate(f))
+            .map_or(1.0 / PLAY_WHOLE_MS, |rate| {
+                rate * f64::from(self.output.play.speed)
+            });
+        let play = &mut self.output.play;
+        play.fraction = (play.fraction + elapsed * per_ms).min(1.0);
+        let fraction = play.fraction;
+        let done = fraction >= 1.0;
+        play.playing = (!done).then_some((now_ms, generation));
+        if let Some(family) = family {
+            self.set_family_play(&family, fraction);
         }
-        play.playing = Some((now_ms, generation));
-        true
+        !done
     }
 }

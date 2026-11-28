@@ -50,9 +50,15 @@ async function waitFor(url) {
     await p.locator('[role=group][aria-label="Add page"] button', { hasText: /^Add$/ }).click();
     await p.waitForTimeout(800);
 
-    // Save as profile makes the sets editable; add a set with a holder and lock the holder.
+    // A machine of the maker's makes the sets editable (ADR 0098: "+ Machine" in the Machines
+    // tab, then the Machine group's pick); add a set with a holder and lock the holder.
+    await tab('Machines');
+    await p.locator('section[aria-label="Laser machines"] button', { hasText: 'Machine' }).first().click();
+    await settle();
+    await p.keyboard.press('Escape');
     await tab('Document');
-    await p.getByRole('button', { name: 'Save as profile' }).click();
+    await p.locator('section[aria-label="Machine"] button').first().click();
+    await p.locator('[role=option]', { hasText: 'Generic laser copy' }).first().click();
     await settle();
     await tab('Fixtures');
     await p.getByRole('button', { name: 'Set', exact: true }).click();
@@ -71,11 +77,9 @@ async function waitFor(url) {
     const editable = await p.locator('[role=tabpanel] input[aria-label$="(mm)"]').count();
     console.log('editable mm fields while the holder is locked:', editable);
 
-    // Delete the profile in the library: the page turns read only.
-    await tab('Document');
-    await p.getByRole('button', { name: /^Machine profile,/ }).click();
-    await settle();
-    const trash = p.locator('[aria-label="Machine profiles"] button[aria-label^="Delete "]').first();
+    // Delete the machine in the Machines tab: the page turns read only.
+    await tab('Machines');
+    const trash = p.locator('section[aria-label="Laser machines"] button[aria-label^="Delete Generic laser copy"]').first();
     const box = await trash.boundingBox();
     await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await p.waitForTimeout(600);
@@ -84,8 +88,7 @@ async function waitFor(url) {
     await p.waitForTimeout(600);
     const deleted = true;
     await shot('3-library-after-delete');
-    assert.ok(deleted, 'a user profile was deleted');
-    await p.keyboard.press('Escape');
+    assert.ok(deleted, 'a machine of the maker was deleted');
     await tab('Fixtures');
     await shot('4-read-only');
     const panel = (await p.locator('[role=tabpanel]').first().textContent()) || '';

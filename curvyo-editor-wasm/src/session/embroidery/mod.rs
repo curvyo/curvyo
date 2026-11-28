@@ -3,8 +3,8 @@
 //! embroidery profiles and the simulation's position. Reading only; the commands live in the
 //! submodules.
 
-mod commands;
-mod draw;
+pub(in crate::session) mod commands;
+pub(in crate::session) mod draw;
 mod export;
 mod job;
 mod operations;

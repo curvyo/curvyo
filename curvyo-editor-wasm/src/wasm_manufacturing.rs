@@ -2,7 +2,6 @@
 //! laser page as JSON, and the commands of its Machine block (the Fixtures block's are in
 //! `wasm_fixtures.rs`).
 
-use curvyo_document_core::Length;
 use wasm_bindgen::prelude::*;
 
 use crate::wasm_api::WasmSession;
@@ -29,29 +28,6 @@ impl WasmSession {
         self.session
             .selected_placement()
             .is_some_and(|id| self.session.delete_placement(id))
-    }
-
-    /// Edit work area of the user profile `id` in mm (`specs/0098` criterion 15): a library
-    /// write, no history step. The notice of a side set into its range, empty when there is
-    /// none or the profile cannot be edited.
-    pub fn set_profile_work_area(
-        &mut self,
-        id: &str,
-        width_mm: f64,
-        height_mm: f64,
-        now_ms: f64,
-    ) -> String {
-        #[allow(clippy::cast_possible_truncation)] // a Unix time in milliseconds
-        let now = now_ms as i64;
-        self.session
-            .set_profile_work_area(
-                id,
-                Length::from_mm(width_mm),
-                Length::from_mm(height_mm),
-                now,
-            )
-            .flatten()
-            .unwrap_or_default()
     }
 
     /// Switches an extension on or off; returns the text of `extensions.toml` to keep.

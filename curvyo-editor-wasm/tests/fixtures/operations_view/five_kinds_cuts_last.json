@@ -75,6 +75,7 @@
         "material": null,
         "needs": "score",
         "options": {
+          "air": null,
           "hatch": null,
           "image": null,
           "path": null,
@@ -140,6 +141,7 @@
         "material": null,
         "needs": "engrave",
         "options": {
+          "air": null,
           "hatch": {
             "bidirectional": true,
             "crosshatch": false,
@@ -214,6 +216,7 @@
         "material": null,
         "needs": "engrave",
         "options": {
+          "air": null,
           "hatch": {
             "bidirectional": true,
             "crosshatch": false,
@@ -294,6 +297,7 @@
         "material": null,
         "needs": "cut",
         "options": {
+          "air": null,
           "hatch": null,
           "image": null,
           "path": {
@@ -370,6 +374,7 @@
         "material": null,
         "needs": "cut",
         "options": {
+          "air": null,
           "hatch": null,
           "image": null,
           "path": {
@@ -443,6 +448,7 @@
         "material": null,
         "needs": "cut",
         "options": {
+          "air": null,
           "hatch": null,
           "image": null,
           "path": {

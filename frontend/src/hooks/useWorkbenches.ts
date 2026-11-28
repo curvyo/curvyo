@@ -4,10 +4,10 @@ import type { EditorSession } from "@/hooks/useEditorSession";
 import { storeExtensions } from "@/lib/extensionsFile";
 import { flushMachineWrites } from "@/lib/machineProfilesFile";
 import { flushMaterialWrites } from "@/lib/materialsFile";
-import { linkStore } from "@/hooks/useLinkEntry";
 import type { CncView } from "@/lib/cncView";
 import type { EmbroideryView } from "@/lib/embroideryView";
 import type { PlotterView } from "@/lib/plotterView";
+import { decodeMachinesView, type MachinePicker, type MachinesView } from "@/lib/machinesView";
 import { NO_WORKBENCHES, type WorkbenchList } from "@/workbenches/registry";
 
 /** The active laser page's values (`manufacturing_view_json`), `null` on another page. */
@@ -29,6 +29,8 @@ export interface ManufacturingView {
     visible: boolean;
     values: Record<string, number | string>;
   }[];
+  /** The Machine group of every output page (ADR 0098 decision 4). */
+  picker?: MachinePicker | null;
   /** The plotter page's own view (`specs/0159`), present on a plotter page only. */
   plotter?: PlotterView | null;
   /** The embroidery page's own view (`specs/0160`), present on an embroidery page only. */
@@ -138,6 +140,11 @@ export function useWorkbenches(editor: EditorSession) {
     const session = getSession();
     return session ? (JSON.parse(session.cnc_profiles_json()) as MachineProfileRow[]) : [];
   }, [getSession, syncRevision]);
+  const machinesView = useMemo<MachinesView | null>(() => {
+    void syncRevision;
+    const session = getSession();
+    return session ? decodeMachinesView(session.machines_view_json()) : null;
+  }, [getSession, syncRevision]);
   const plotterProfiles = useMemo<MachineProfileRow[]>(() => {
     void syncRevision;
     const session = getSession();
@@ -154,68 +161,58 @@ export function useWorkbenches(editor: EditorSession) {
       "curvyo.embroidery": embroideryProfiles,
       "curvyo.cnc": cncProfiles,
     } as Record<string, MachineProfileRow[]>,
-    /** The commands of a plotter page (`specs/0159`); each returns what the session says. */
+    /** The mat of a plotter page (`specs/0159`, Fixtures tab); each returns what the session says. */
     plotter: {
-      pick: (id: string) => run((session) => session.pick_plotter_profile(id)) ?? false,
-      saveAs: () => run((session) => session.save_plotter_profile(randomBytes(), Date.now())) ?? "",
-      /** `default_pressure`, `default_speed` or `max_speed`; the field message or "". */
-      setDefault: (field: string, text: string) => run((session) => session.set_plotter_default(field, text)) ?? "",
       setMat: (size: string) => run((session) => session.set_plotter_mat(size)) ?? false,
       setGrip: (grip: string) => run((session) => session.set_plotter_grip(grip)) ?? false,
       setGrid: (on: boolean) => run((session) => session.set_plotter_mat_grid(on)) ?? false,
-      press: (kind: string, shift: boolean) => run((session) => session.press_plotter_kind(kind, shift)) ?? "",
-      removeSelection: (id: string) => run((session) => session.remove_selection_from_plotter_operation(id)) ?? false,
-      remove: (id: string) => run((session) => session.delete_plotter_operation(id)) ?? false,
-      /** `pressure`, `speed` or `passes`; the field message or "". */
-      setNumber: (id: string, field: string, text: string) =>
-        run((session) => session.edit_plotter_setting(id, field, text)) ?? "",
     },
-    /** The commands of an embroidery page (`specs/0160`); each returns what the session says. */
+    /** The hoop of an embroidery page (`specs/0160`, Fixtures tab). */
     embroidery: {
-      pick: (id: string) => run((session) => session.pick_embroidery_profile(id)) ?? false,
-      saveAs: () => run((session) => session.save_embroidery_profile(randomBytes(), Date.now())) ?? "",
-      setSpeed: (text: string) => run((session) => session.set_embroidery_speed(text)) ?? "",
       setHoop: (key: string) => run((session) => session.set_embroidery_hoop(key)) ?? false,
-      press: (kind: string, shift: boolean) => run((session) => session.press_embroidery_kind(kind, shift)) ?? "",
-      removeSelection: (id: string) => run((session) => session.remove_selection_from_embroidery_operation(id)) ?? false,
-      remove: (id: string) => run((session) => session.delete_embroidery_operation(id)) ?? false,
-      setNumber: (id: string, field: string, text: string) =>
-        run((session) => session.edit_embroidery_setting(id, field, text)) ?? "",
-      setThread: (id: string, hex: string) => run((session) => session.set_embroidery_thread(id, hex)) ?? false,
-      /** The simulation's position (session state, no step). */
-      play: (position: number) => {
-        run((session) => session.set_embroidery_play(position));
-      },
-      hsvOf: (rgb: number) => {
-        const [hue, saturation, value] = getSession()?.colour_hsv(rgb) ?? [-1, 0, 0];
-        return [hue, saturation, value] as const;
-      },
-      rgbOf: (hue: number, saturation: number, value: number) => getSession()?.hsv_colour(hue, saturation, value) ?? 0,
     },
-    /** The commands of a CNC page (`specs/0161`); each returns what the session says. */
+    /** The stock and tools of a CNC page (`specs/0161`, Fixtures and Tools tabs). */
     cnc: {
-      pick: (id: string) => run((session) => session.pick_cnc_profile(id)) ?? false,
-      saveAs: () => run((session) => session.save_cnc_profile(randomBytes(), Date.now())) ?? "",
-      setConnector: (address: string) => run((session) => session.set_cnc_connector(address, Date.now())) ?? "",
-      setMachine: (field: string, text: string) => run((session) => session.set_cnc_machine_value(field, text)) ?? "",
       setStock: (field: string, text: string) => run((session) => session.edit_cnc_stock(field, text)) ?? "",
       addTool: () => run((session) => session.add_cnc_tool(randomBytes())) ?? "",
       setTool: (id: string, field: string, text: string) => run((session) => session.edit_cnc_tool(id, field, text)) ?? "",
       removeTool: (id: string) => run((session) => session.remove_cnc_tool(id)) ?? false,
-      press: (side: string, shift: boolean) => run((session) => session.press_cnc_profile(side, shift)) ?? "",
-      removeSelection: (id: string) => run((session) => session.remove_selection_from_cnc_operation(id)) ?? false,
-      remove: (id: string) => run((session) => session.delete_cnc_operation(id)) ?? false,
-      setNumber: (id: string, field: string, text: string) => run((session) => session.edit_cnc_setting(id, field, text)) ?? "",
-      play: (seconds: number) => {
-        run((session) => session.set_cnc_play(seconds));
-      },
-      /** Send to machine: the bytes Export writes go to the page's connector (`0125`, `0161` 19). */
-      send: () => {
-        const job = getSession()?.cnc_send_job();
-        if (!job) return;
-        const { bytes, name, profile_id: profile, address } = job;
-        job.free();
-        void linkStore.sendPage(profile, address, { token: Date.now(), name, bytes, start: false }, () => sync());
+    },
+    /** The Machine group of any output page (ADR 0098 decision 4): pick, reset and save. */
+    output: {
+      pick: (id: string) => run((session) => session.pick_output_profile(id)) ?? false,
+      reset: () => run((session) => session.reset_output_profile()) ?? false,
+      saveAs: () => run((session) => session.save_output_profile(randomBytes(), Date.now())) ?? "",
+    },
+    /** The Machines tab (ADR 0098 decisions 4 and 5): its view and its edits. */
+    machines: {
+      view: machinesView,
+      /** A field from typed text: `{ notice }`, `{ error }` or `{}`. */
+      set: (id: string, field: string, text: string) =>
+        JSON.parse(run((session) => session.set_machine_value(id, field, text, Date.now())) ?? "{}") as {
+          notice?: string;
+          error?: string;
+        },
+      duplicate: (id: string) => run((session) => session.duplicate_machine(id, randomBytes(), Date.now())) ?? "",
+      /** "+ Machine" of a family section: a copy of its built-in, one step; the new id. */
+      add: (family: string) => run((session) => session.add_machine(family, randomBytes(), Date.now())) ?? "",
+      rename: (id: string, name: string) => run((session) => session.rename_machine(id, name, Date.now())) ?? false,
+      /** The Connection group of laser machine `id`: a library write without a step; the notice. */
+      setConnection: (id: string, address: string, port: string, baud: number) =>
+        run((session) => session.set_machine_connection_of(id, address, port, baud, Date.now())) ?? "",
+      /** The size offer of laser machine `id` (`specs/0131`), read on every render. */
+      sizeApi: (id: string) => ({
+        sizeOffer: (x: number, y: number): [number, number] | null => {
+          const offer = getSession()?.machine_size_offer_of(id, x, y);
+          return offer !== undefined && offer.length === 2 ? [offer[0], offer[1]] : null;
+        },
+        sizeReported: (x: number, y: number): boolean => getSession()?.machine_size_reported_of(id, x, y) ?? false,
+        useSize: (x: number, y: number) => run((session) => session.use_machine_size_of(id, x, y, Date.now())) ?? false,
+      }),
+      remove: (id: string) => run((session) => session.delete_machine(id)) ?? false,
+      follow: () => run((session) => session.follow_machine()) ?? false,
+      keep: () => {
+        run((session) => session.keep_machine_pages());
       },
     },
     /** Add page with the Kind switch (`specs/0098` criteria 1 to 4); the new page's id. */
@@ -227,48 +224,6 @@ export function useWorkbenches(editor: EditorSession) {
     /** Place page (`specs/0100` criterion 15): drawing page `id` at the active laser page's
      * centre. Whether it was placed. */
     placePage: (id: string) => run((session) => session.place_page_on_active(id)) ?? false,
-    /** Edit work area of a user profile (criterion 15): a library write; the notice. */
-    setProfileWorkArea: (id: string, width: number, height: number) =>
-      run((session) => session.set_profile_work_area(id, width, height, Date.now())) ?? "",
-    machine: {
-      pick: (id: string) => run((session) => session.pick_machine_profile(id)),
-      setOrigin: (corner: OriginCorner) => run((session) => session.set_machine_origin(corner)),
-      setMaxFeed: (value: number) => run((session) => session.set_machine_max_feed(value)) ?? "",
-      setMaxPower: (value: number) => run((session) => session.set_machine_max_power(value)) ?? "",
-      /** The Default power field (`specs/0150` criterion 1): one undo step; the notice. */
-      setDefaultPower: (value: number) => run((session) => session.set_machine_default_power(value)) ?? "",
-      /** The Default speed field: one undo step; the notice. */
-      setDefaultSpeed: (value: number) => run((session) => session.set_machine_default_speed(value)) ?? "",
-      setLaserMode: (on: boolean) => run((session) => session.set_machine_laser_mode(on)),
-      /** The Motorised Z axis switch of the page's profile copy: one undo step. */
-      setMotorisedZ: (on: boolean) => run((session) => session.set_motorised_z(on)),
-      /** The Air assist switch of the page's profile copy: one undo step. */
-      setAirAssist: (on: boolean) => run((session) => session.set_air_assist(on)),
-      /** The focus pulse fields (`specs/0118` 35 a): one undo step each; the notice or "". */
-      setFocusPulse: (on: boolean) => run((session) => session.set_focus_pulse(on)),
-      setPulsePower: (percent: number) => run((session) => session.set_pulse_power(percent)) ?? "",
-      setPulseLength: (ms: number) => run((session) => session.set_pulse_length(ms)) ?? "",
-      /** The size the connected machine reports as an offer for this page, `[width, height]` in
-       * mm, or null (`specs/0131`); read on every render, no command. */
-      sizeOffer: (x: number, y: number): [number, number] | null => {
-        const offer = getSession()?.machine_size_offer(x, y);
-        return offer !== undefined && offer.length === 2 ? [offer[0], offer[1]] : null;
-      },
-      /** Whether the reported size is usable, so the offer row keeps its place. */
-      sizeReported: (x: number, y: number): boolean => getSession()?.machine_size_reported(x, y) ?? false,
-      /** Use machine size: one undo step, the library write of a saved profile. */
-      useSize: (x: number, y: number) => run((session) => session.use_machine_size(x, y, Date.now())) ?? false,
-      reset: () => run((session) => session.reset_machine_profile()),
-      saveAs: () => run((session) => session.save_machine_profile(randomBytes(), Date.now())) ?? "",
-      update: () => run((session) => session.update_machine_profile(Date.now())) ?? "",
-      duplicate: (id: string) =>
-        run((session) => session.duplicate_machine_profile(id, randomBytes(), Date.now())) ?? "",
-      rename: (id: string, name: string) =>
-        run((session) => session.rename_machine_profile(id, name, Date.now())) ?? "",
-      remove: (id: string) => run((session) => session.delete_machine_profile(id)),
-      setConnection: (address: string, port: string, baud: number) =>
-        run((session) => session.set_machine_connection(address, port, baud, Date.now())) ?? "",
-    },
     setExtensionEnabled: (id: string, enabled: boolean) => {
       const text = run((session) => session.set_extension_enabled(id, enabled));
       if (text !== undefined) {

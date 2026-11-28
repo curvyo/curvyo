@@ -42,6 +42,49 @@ Implementer, 2026-11-05. Branch `story/0098-page-kinds`. ADR 0042 (Proposed), `a
 - [x] 11. Earlier tests updated per the spec's "Changes to accepted specs" table; full gate;
   browser check (AC 22: no network, no I/O added).
 
+### Revision 2026-11-28 (ADR 0098, `docs/design-drafts/2026-11-machine-families/ux-unify.md`)
+
+- [x] R1. The laser page's Machine block is the Machine group of every family (pick, "…" to the
+  Machines tab, state row; "Fixture sets in profile" stays under it); `MachineBlock` and
+  `MachineProfileList` are deleted, the sync toggle and the row keys move to the Machines tab.
+- [x] R2. The laser body in the Machines tab adds Focus pulse, Pulse power and Pulse length
+  (greyed while Laser mode is off), the Machine size offer row under Height and the Connection
+  group (a plain write); the edits are steps, the connection is not.
+- Deviation (for the architect): the page's copy-field setters (`set_machine_name` to
+  `set_machine_air_assist`, `update_machine_profile`, `set_profile_work_area`, the page's
+  `use_machine_size`) lost their wasm bindings but stay in the session, because the tester suites
+  of `0026`, `0029`, `0111`, `0113`, `0116`, `0118`, `0123`, `0131`, `0135` and `0150` call them;
+  moving those tests to the Machines-tab path is the tester's.
+
+### Browser-check fixes 2026-11-28 (ux-unify 4.2 to 4.4, 6, 8; ADR 0098)
+
+- [x] F1. Family rows (plotter HPGL, embroidery, CNC) unfold: `canUnfold` takes the family body;
+  the body is measured like the laser's; field layout as `0159` 7.2, `0160` 5.3, `0161` 6.3; a
+  Design Space row has no body (`0159` C13).
+- [x] F2. "+ Machine" and Duplicate (button and Ctrl+D) unfold the new row and open its Name
+  field (the in-place rename, Proposal).
+- [x] F3. The unfolded Machines-tab row is remembered for the session across tab switches.
+- [x] F4. Machines-tab bodies against 4.3: the matless HPGL plotter gets Width, Height and
+  Origin; CNC Origin is blocked (no origin in the CNC record, architect first).
+- [x] F5. Add page keeps the pasteboard extras (mat sheet, hoop frame and tab) of the new page
+  and of its neighbours clear of each other: the page gap is measured between drawn extents.
+- [x] F6. The embroidery Toolpath view draws its stitches over the selection box.
+- [x] F7. Clean-up: the fixture-sets browser check names the Machine group and the Machines tab.
+- [x] F8. CNC Origin: no origin in the CNC record (`0161` CN10, work zero fixed at the stock's
+  front-left top); the body shows no corner (lead decision, Proposal; ux-unify 4.3).
+- [x] F9. The "Update pages" offer survives further edits of the same machine: its pages stay
+  offered and one "Update n pages" step takes them all (ux-unify 4.5).
+- [x] F10. Reset to tool is one step "Edit settings" for a typed Feed and Plunge (`reset_to_tool`).
+- [x] F11. The embroidery thread is the colour pick of `0160` 5.3 (swatch, hex, inline
+  `ColourPicker` and hex field); the CNC Tool pick is the Material pick look, shown with one tool.
+- [x] F12. Add page never pushes a page (`0109` criterion 29): when the place shifted past the
+  neighbours' mat or hoop is crowded too, the new page starts a new row below the lowest drawn
+  extent.
+- [x] F13. Machines-tab number pairs at 112 (ux-unify 4.3); `MachineBody.tsx` split from
+  `MachinesTab.tsx`, `ThreadPick.tsx` and `ToolPick.tsx` from `FamilyBody.tsx`.
+- Open: Blade offset is `0159` slice 2 (Later); step-down is the tool's, shown as the passes line.
+  `typedNumber` in `machineBlockKeys.ts` stays: the tester's `acceptance_0026` imports it.
+
 ## Notes for the lead
 
 - The first page of a new document and SVG import pages get no `kind` register (absent reads as

@@ -22,6 +22,13 @@ test("only a known, settings-bearing row unfolds", () => {
   assert.equal(canUnfold(row({ settings: null })), false);
 });
 
+test("a family row unfolds by its body; one without a body (Design Space) does not (ADR 0098, 0159 C13)", () => {
+  const body = { family: "plotter", kind: "cut", fields: { pressure: 40, speed: 200, passes: 1 } };
+  assert.equal(canUnfold(row({ kind: "cut", settings: null, body })), true);
+  assert.equal(canUnfold(row({ kind: "cut", settings: null, body: null })), false);
+  assert.equal(pressUnfolds(row({ kind: "cut", settings: null, body }), ["1:7"], { ctrl: false, shift: false }), true);
+});
+
 test("the body shows for the unfolded row while it is the one selected row", () => {
   assert.equal(bodyOpen(row({ unfolded: true }), ["1:7"]), true);
   assert.equal(bodyOpen(row({ unfolded: true }), ["1:7", "1:8"]), false);
