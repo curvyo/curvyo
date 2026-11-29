@@ -9,6 +9,15 @@ Most entries are costs an accepted ADR chose to pay; some are shortcuts a featur
 (each names its slice). An entry is removed when its resolution lands, or stays with the note that
 it is accepted for good.
 
+## No native-versus-wasm golden of stroke burns (`0166`, `adrs.md` B12, 2026-11-28)
+
+The GRBL goldens of `specs/0166` (`curvyo-laser-core/tests/burn_goldens.rs`, `burn_*.gcode`) run
+natively only. Their stroke loops come from the geometry-core kernel, which uses kurbo `hypot`
+(platform libm), so a wasm32 build can round a loop point to the other side of a µm boundary and
+write a different byte than the native golden, the exposure the Cut-out margin already has.
+**Resolution:** run `burn_goldens.rs` under `--target wasm32-unknown-unknown` in CI like
+`adjust_goldens.rs` (ADR 0073 §1). (issue: [#538](https://github.com/curvyo/curvyo/issues/538))
+
 ## The per-user record envelope and merge rule live in `curvyo-laser-core` (`0151` slice 3, ADR 0105, 2026-11-28)
 
 Generator presets are not laser data, yet their record reuses `record_envelope::open` and

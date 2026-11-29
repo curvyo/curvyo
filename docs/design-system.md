@@ -1855,6 +1855,16 @@ Decisions: `specs/0139-laser-cut-path-options/ux-notes.md` sections 2.3, 3.2 row
 | Start marker (`0139`) | A triangle 10px from base to tip, 8px across, its base on the start point and its tip along the cut direction, for each closed outline of a selected item: solid `--accent` when set (shown whenever selected), white with a 1.5px `--accent` ring when Automatic (shown only while the Tabs toggle is on, where the job enters, Frage 415 C). Hit radius 12px, `pointer`. Drag along the path (8px node snap, Alt suspends), stops at a tab's edge, readout "Start · 12.50 mm", " · node"; release one step "Move start point"; Delete or Backspace on a current set marker: "Automatic start". Not drawn in the Toolpath view, during a transform drag or on paths under 48px |
 | Lead and start look (`0139`) | Operations view only, from the job's moves: lead-in and lead-out 1px `--cut` dashed 3 on 2 over a 3px white casing; overcut 1.5px ink dashed 3 on 2 over the red line; a set start or fixed direction an open ink chevron with 5px arms and white casing at the burn start. Automatic draws no chevron. Normal view: nothing but the selected item's handles and markers |
 
+## Laser burns (`0166`, 2026-11-28)
+
+Decisions: `specs/0166-stroke-burn/ux-notes.md` sections 2 to 4, 8, 10. No new token, no new colour.
+
+| Item | Value |
+|---|---|
+| Burns row (`0166`) | Every kind but Image, first row of the lower part: the 12px muted label "Burns" over a `ToggleGroup` of three 64px segments Path, Stroke, Both (16px glyph on one S-curve and the 12px word); unset, nothing pressed and the values the items get by default in the Default look (dotted ring); set, a 28px `WandSparkles` button "Automatic burn" after the strip returns it to unset. Each press one step "Edit settings"; absent on Image |
+| Item part Burns rows (`0166`) | First in the item part while a selected item with a stroke runs in the operation (now also on Score and the Engrave kinds): the `0057` pill "Burns" ("Operation's", "Own") and the strip (radiogroup "Own burn"), the inherited values in the Default look. Steps "Own burn", "Back to the operation's", "Edit settings" (a press while Own) |
+| Burn look (`0166`) | Operations view: per operation the shapes the item burns in the kind's look, Path its centre line or edge, Stroke the loops of its stroke area, Both both; never the fill-plus-outline pair of a width profile. Engrave kinds hatch the path's area at 45 degrees and the stroke's area at 135 degrees, so the twice-burnt overlap of Both reads as a cross-hatch. An item that burns nothing there (no stroke, Stroke) takes the muted look. Checks: "<n> items have no stroke and burn nothing.", "<n> items have dash pieces under 1 mm that may fall out." |
+
 ## Image adjustments (`0135`, draft 2026-11-19; the Dither on the picture 2026-11-20)
 
 Draft until `0135` is Done: `specs/0135-image-optimisation/ux-notes.md`, drafts `docs/design-drafts/2026-11-image-optimisation/`. No new colour or token.
