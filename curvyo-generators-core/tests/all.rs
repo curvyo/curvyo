@@ -27,6 +27,8 @@ mod acceptance_0155_tester;
 mod generators;
 #[path = "hinge_box.rs"]
 mod hinge_box;
+#[path = "hinge_box_catch_side.rs"]
+mod hinge_box_catch_side;
 #[path = "part_keys.rs"]
 mod part_keys;
 #[path = "path_box.rs"]
