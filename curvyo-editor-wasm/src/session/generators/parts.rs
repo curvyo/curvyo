@@ -1,4 +1,4 @@
-//! Detach part and Attach part of the selected rounded box and the Parts rows of its block
+//! Detach part and Attach part of the selected rounded or hinge box and the Parts rows of its block
 //! (`specs/0147-rounded-box` criterion 15, ADR 0082 §10, UX notes §9): a part gets a copy of the
 //! box's operations of its own, or goes back to the box's.
 
@@ -46,7 +46,7 @@ impl Session {
             .collect()
     }
 
-    /// Detach part: gives the part `key` of the selected rounded box a copy of the box's
+    /// Detach part: gives the part `key` of the selected rounded or hinge box a copy of the box's
     /// operations of its own, named "`operation` · `part`" and placed right after it. One step
     /// "Detach part". `false` when nothing is selected, the part does not exist, it is detached
     /// already or the box has no operation (a notice says so).
@@ -60,7 +60,7 @@ impl Session {
         let Some(snapshot) = self.document.generated(id) else {
             return false;
         };
-        let Some(name) = instance::part_name(key) else {
+        let Some(name) = instance::part_name(&snapshot.record.kind, key) else {
             return false;
         };
         let keys = instance::part_keys(&self.manufacturing.extensions, &snapshot);

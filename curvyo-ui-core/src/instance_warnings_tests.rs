@@ -71,6 +71,14 @@ fn an_unknown_joint_pattern_says_even_is_used() {
     );
 }
 
+#[test]
+fn an_unknown_hinge_says_pin_is_used() {
+    assert_eq!(
+        sentences(&[warning("unknown_hinge", &[])]),
+        ["The Hinge is not known here; Pin is used."]
+    );
+}
+
 #[allow(clippy::fn_params_excessive_bools)]
 fn with_context(one_piece: bool, lid: bool, seat: bool, hollow: bool) -> Context {
     Context {

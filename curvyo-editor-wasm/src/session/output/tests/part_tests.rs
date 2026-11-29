@@ -14,11 +14,16 @@ use crate::session::{Session, Tool};
 
 /// A laser page with a rounded box placed on it and assigned to a new Cut operation.
 fn boxed() -> (Session, NodeId) {
+    boxed_kind("curvyo.generators/rounded-box")
+}
+
+/// A laser page with a generated box of `kind` placed on it and assigned to a new Cut operation.
+fn boxed_kind(kind: &str) -> (Session, NodeId) {
     let mut s = Session::new(300_101);
     s.add_page_of_kind("curvyo.laser", None).unwrap();
     let page = s.active_manufacturing().unwrap().page.unwrap();
     s.set_tool(Tool::Generators);
-    s.set_generator_kind("curvyo.generators/rounded-box");
+    s.set_generator_kind(kind);
     s.resize_viewport(1600.0, 900.0);
     assert!(s.place_generated(page.origin.x + 200.0, page.origin.y + 150.0));
     s.set_tool(Tool::Select);
@@ -266,4 +271,25 @@ fn a_qr_codes_finder_is_detached_from_the_parts_group_and_the_background_is_not_
         !s.detach_selected_part("background"),
         "the Background stays refused"
     );
+}
+
+/// `specs/0167-hinge-box` (ADR 0106 decision 9): a hinge box lists its parts by their names and
+/// Detach part gives its lid an operation of its own, in one step.
+#[test]
+fn a_hinge_box_detaches_its_lid_like_the_rounded_box() {
+    let (mut s, id) = boxed_kind("curvyo.generators/hinge-box");
+    let rows = panel(&s)["parts"].as_array().unwrap().clone();
+    let names: Vec<&str> = rows.iter().map(|r| r["name"].as_str().unwrap()).collect();
+    assert_eq!(names.len(), 11, "{rows:?}");
+    assert_eq!(names[0], "Lid");
+    assert_eq!(names[6], "Seat frame");
+    let whole = outline_count(&blocks(&s)[0]);
+    s.wipe_history();
+    assert!(s.detach_selected_part("lid"));
+    assert_eq!(s.undo_len(), 1, "one step");
+    let list = ops(&s);
+    assert_eq!(list[1].name, "Cut 1 · Lid");
+    assert_eq!(list[1].members, vec![vec![id.with_part("lid").unwrap()]]);
+    let all = blocks(&s);
+    assert_eq!(outline_count(&all[0]) + outline_count(&all[1]), whole);
 }

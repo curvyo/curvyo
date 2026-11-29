@@ -161,8 +161,8 @@ mod tests {
             }
         }
         assert_eq!(
-            kinds, 11,
-            "box, path box, gear, rounded box, QR code, Data Matrix and the five 1D codes"
+            kinds, 12,
+            "box, path box, gear, hinge box, rounded box, QR code, Data Matrix and the five 1D codes"
         );
         let request = GenerateRequest {
             kind: "gear",

@@ -91,7 +91,14 @@ fn the_code_segment_is_one_family_entry_that_places_the_last_symbology() {
             .iter()
             .map(|k| k["segment"].as_str().unwrap())
             .collect::<Vec<_>>(),
-        ["Box", "Box from path", "Code", "Gear", "Rounded box"]
+        [
+            "Box",
+            "Box from path",
+            "Code",
+            "Gear",
+            "Hinge box",
+            "Rounded box"
+        ]
     );
     // Pressing it, then switching a placed code to EAN-13, makes the segment place EAN-13.
     s.set_generator_kind(QR);
