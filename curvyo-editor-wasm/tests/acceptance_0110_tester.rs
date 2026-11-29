@@ -609,6 +609,8 @@ fn before_color() -> Color {
 /// Criterion 6 (OUTPUT A): machine output keeps the centre line. There is no job writer on the
 /// branch; the laser Operations look is what the session derives from operation members, so it
 /// is checked as a proxy: the cut line stays at the centre while the Drawn view shows the width.
+/// Amended by `specs/0166` (Frage 465 B): the centre line burns when Burns is Path; a width
+/// profile's built-in Burns is Stroke, so the operation here picks Path.
 #[test]
 fn c6_operations_look_keeps_the_centre_line_proxy_for_machine_output() {
     let d = Document::new(86);
@@ -633,17 +635,21 @@ fn c6_operations_look_keeps_the_centre_line_proxy_for_machine_output() {
     d.set_width_point(id, AnchorId::new(86, 3), 0.5, 20.0)
         .unwrap();
     let m = laser.kind.manufacturing().unwrap();
-    d.add_operation(
-        m,
-        &NewOperation {
-            kind: "cut",
-            name: "Op 1",
-            settings: None,
-        },
-        0,
-        &[vec![id]],
-    )
-    .unwrap();
+    let op = d
+        .add_operation(
+            m,
+            &NewOperation {
+                kind: "cut",
+                name: "Op 1",
+                settings: None,
+            },
+            0,
+            &[vec![id]],
+        )
+        .unwrap();
+    let mut options = serde_json::Map::new();
+    options.insert("burn".to_owned(), serde_json::json!("path"));
+    d.write_operation_options(op, &options).unwrap();
     let bytes = pack(&d, "t").unwrap();
     let open = |mode| {
         let mut s = Session::open(87, &bytes).unwrap();

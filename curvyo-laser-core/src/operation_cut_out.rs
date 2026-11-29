@@ -21,7 +21,8 @@ pub enum CutOutError {
 
 /// The contours one Cut-out item runs. `leaves` holds one entry per drawn leaf of the item, each
 /// the leaf's outlines (an open one is closed by a straight line, `0054`). The result is the
-/// outer boundary of the union: holes and inner detail do not run. A `margin` of 0 skips the
+/// outer boundary of the union: holes and inner detail do not run; a leaf that encloses no area
+/// adds nothing while another does. A `margin` of 0 skips the
 /// offset; otherwise the contour grows by the Round outset (`0038`).
 ///
 /// A union whose parts do not touch has one outer boundary per part; each runs as its own
@@ -35,7 +36,20 @@ pub fn cut_out_contours(
     margin: Length,
     tolerance: Tolerance,
 ) -> Result<Vec<Vec<Point>>, CutOutError> {
-    let union = boolean(BooleanOp::Union, leaves, tolerance)?;
+    let union = match boolean(BooleanOp::Union, leaves, tolerance) {
+        // A leaf area without area (a straight open line under Both, `specs/0166` criterion 7)
+        // adds nothing to the union of the others.
+        Err(BooleanError::EmptyOperands(empty)) if empty.len() < leaves.len() => {
+            let kept: Vec<&[Outline<'_>]> = leaves
+                .iter()
+                .enumerate()
+                .filter(|(at, _)| !empty.contains(at))
+                .map(|(_, leaf)| *leaf)
+                .collect();
+            boolean(BooleanOp::Union, &kept, tolerance)?
+        }
+        union => union?,
+    };
     let outer = outer_boundaries(&union.into_outlines());
     if offset_distance_is_zero(margin) {
         return Ok(outer);
@@ -201,6 +215,19 @@ mod tests {
         let open = [Outline::new(&three_sides, false)];
         let contours = cut_out_contours(&[&open], Length::from_mm(0.0), tolerance()).unwrap();
         assert_eq!(contours.len(), 1);
+    }
+
+    #[test]
+    fn a_leaf_area_without_area_does_not_drop_the_others() {
+        // `specs/0166` criterion 7: a straight open line (Both) adds no area to its stroke's.
+        let line = [corner(0.0, 5.0), corner(10.0, 5.0)];
+        let band = square(0.0, 4.0, 10.0, 6.0);
+        let (l, b) = ([Outline::new(&line, false)], [Outline::new(&band, true)]);
+        let contours =
+            cut_out_contours(&[&l[..], &b[..]], Length::from_mm(0.0), tolerance()).unwrap();
+        assert_eq!(contours.len(), 1, "the band's contour");
+        let (x0, y0, x1, y1) = bounds(&contours[0]);
+        assert!(close(x0, 0.0) && close(y0, 4.0) && close(x1, 10.0) && close(y1, 6.0));
     }
 
     #[test]

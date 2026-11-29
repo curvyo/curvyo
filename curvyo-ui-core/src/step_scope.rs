@@ -168,6 +168,9 @@ pub const FREE_STEPS: &[&str] = &[
     "move_start_point",
     "automatic_start",
     "direction",
+    // `specs/0166`: an own Burns is a record of an operation node.
+    "own_burn",
+    "operations_burn",
     // `specs/0112-test-grid-and-materials`: the grid writes its group and its derived operations
     // from the tool bar and the Materials tab, never through the selected objects' handles; the
     // material steps write the root marker only.

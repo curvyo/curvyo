@@ -31,6 +31,8 @@ pub(super) fn gate_facts(
             .collect(),
         output_off_items: items.output_off,
         not_pictures: not_pictures(operations, list, leaves, statuses),
+        no_stroke: Vec::new(),
+        small_stroke_pieces: Vec::new(),
     }
 }
 

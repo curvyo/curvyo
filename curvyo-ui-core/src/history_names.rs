@@ -116,6 +116,8 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     // `specs/0139` criterion 23: the path options, start points and directions of an item.
     ("own_path_options", "Own path options"),
     ("operations_path_options", "Back to the operation's"),
+    ("own_burn", "Own burn"),
+    ("operations_burn", "Back to the operation's"),
     ("move_start_point", "Move start point"),
     ("automatic_start", "Automatic start"),
     ("direction", "Direction"),

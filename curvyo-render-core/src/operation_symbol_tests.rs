@@ -43,11 +43,12 @@ fn pill_box(list: &DrawList) -> (f64, f64, f64, f64) {
 const TOLERANCE: f64 = 0.1;
 
 /// `specs/0165` criterion 5: 3 px more padding left and right than `0164`'s `6 + 16n + 4(n - 1)`.
+/// Amended by `specs/0166` ("Also in this PR"): 4 px more again, `20 + 16n + 4(n - 1)`.
 #[test]
-fn a_pill_is_twelve_plus_sixteen_per_symbol_plus_four_between() {
-    assert!((pill_width(1) - 28.0).abs() < TOLERANCE);
-    assert!((pill_width(2) - 48.0).abs() < TOLERANCE);
-    assert!((pill_width(5) - 108.0).abs() < TOLERANCE);
+fn a_pill_is_twenty_plus_sixteen_per_symbol_plus_four_between() {
+    assert!((pill_width(1) - 36.0).abs() < TOLERANCE);
+    assert!((pill_width(2) - 56.0).abs() < TOLERANCE);
+    assert!((pill_width(5) - 116.0).abs() < TOLERANCE);
     let view = ViewTransform::identity();
     for n in 1..=5 {
         let list = chips_list(&[item(100.0, ALL[..n].to_vec())], (800.0, 600.0), view);

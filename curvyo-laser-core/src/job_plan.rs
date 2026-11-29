@@ -10,21 +10,19 @@ use curvyo_geometry_core::Outline;
 
 use crate::job_fingerprint::plan_fingerprint;
 pub use crate::job_flatten::FLATTEN_MM;
-use crate::job_flatten::{dedupe, flat};
-use crate::job_hatch::hatch;
-use crate::job_input::{BlockInput, LeafGeometry, LeafOutline, PointUm};
+use crate::job_flatten::dedupe;
+use crate::job_input::{BlockInput, LeafOutline, PointUm};
 use crate::job_numbers::BlockNumbers;
-use crate::job_order::{Unit, UnitShape, order_all};
+use crate::job_order::{Unit, order_all};
 pub use crate::job_plan_cuts::{CutMark, CutStart};
-use crate::job_plan_cuts::{Cuts, cut_out_units, leaf_damaged, unit_cut};
-use crate::job_raster_items::{
-    RasterCaches, RasterLeaf, frame_outline, prepare_raster, raster_leaf, raster_sweeps,
-};
+use crate::job_plan_cuts::{Cuts, cut_out_units};
+pub use crate::job_plan_leaf::cut_outlines;
+use crate::job_plan_leaf::leaf_units;
+use crate::job_raster_items::{RasterCaches, prepare_raster, raster_sweeps};
 use crate::job_raster_rows::Sweep;
 use crate::job_raster_work::SweepCache;
 use crate::operation_cut_out::cut_out_contours;
 use crate::operation_kind::OperationKind;
-use crate::operation_kind_run::{LeafShape, Lines, kind_run};
 use crate::operation_settings::Role;
 
 /// One burn path of a plan.
@@ -220,95 +218,6 @@ fn ordered(
 
 pub(crate) type Units = Vec<(NodeId, Unit)>;
 
-/// The units of one leaf: in an Image block an image or a gradient-filled leaf into `raster`
-/// and nothing else (`specs/0123` criteria 1 to 3, 48); in every other block its lines into
-/// `main` (or `outline` for the outlines of Engrave + Outline) and its hatch into `main`, an
-/// image as its frame rectangle (Frage 271 A).
-fn leaf_units<'a>(
-    leaf: &'a crate::job_input::LeafInput,
-    numbers: &BlockNumbers,
-    main: &mut Units,
-    outline: &mut Units,
-    raster: &mut Vec<RasterLeaf<'a>>,
-    cuts: &mut Cuts,
-) {
-    let kind = numbers.kind;
-    if kind == OperationKind::Image {
-        raster_leaf(leaf, raster);
-        return;
-    }
-    let (shape, outlines) = leaf_shape(&leaf.geometry);
-    if cuts.settings.is_some() && leaf_damaged(&leaf.cut, &leaf.path, &outlines, cuts.settings) {
-        cuts.damaged.push(leaf.node);
-        return;
-    }
-    let run = kind_run(kind, shape);
-    let to_outline = kind == OperationKind::EngraveOutline && run.area;
-    let stacking = leaf.stacking;
-    for (index, item) in outlines.iter().enumerate() {
-        let wanted = match run.lines {
-            Lines::None => false,
-            Lines::All => true,
-            Lines::Closed => item.closed,
-        };
-        if !wanted {
-            continue;
-        }
-        let into = if to_outline {
-            &mut *outline
-        } else {
-            &mut *main
-        };
-        push_line(into, leaf, index, item, cuts);
-    }
-    if run.area
-        && let Some(unit) = hatch_unit(&outlines, numbers, stacking)
-    {
-        main.push((leaf.node, unit));
-    }
-}
-
-/// Pushes outline `item` (number `index`) of `leaf` as a line unit, with its cut path step when
-/// the block takes one.
-fn push_line(
-    into: &mut Units,
-    leaf: &crate::job_input::LeafInput,
-    index: usize,
-    item: &LeafOutline,
-    cuts: &Cuts,
-) {
-    if let Some(points) = flat(item) {
-        let closed = item.closed && points.len() >= 3;
-        let outline = index_u32(index);
-        let cut = unit_cut(cuts, &leaf.cut, &leaf.path, outline, &points, closed);
-        into.push((
-            leaf.node,
-            Unit {
-                shape: UnitShape::Path { closed, points },
-                stacking: leaf.stacking,
-                outline,
-                cut,
-            },
-        ));
-    }
-}
-
-/// The outlines a leaf runs as in a Cut block, flattened and rounded to µm as the job writes them,
-/// by outline index (`None` for one with fewer than two points) with whether each runs closed:
-/// what its tab handles sit on (`specs/0139` adrs L12).
-#[must_use]
-pub fn cut_outlines(geometry: &LeafGeometry) -> Vec<Option<(Vec<PointUm>, bool)>> {
-    let (_, outlines) = leaf_shape(geometry);
-    outlines
-        .iter()
-        .map(|item| {
-            let points = flat(item)?;
-            let closed = item.closed && points.len() >= 3;
-            Some((points, closed))
-        })
-        .collect()
-}
-
 /// The contours a Cut-out item with `leaves` runs with `margin`, in µm as the job writes them
 /// (`None` for one that gives fewer than three points).
 #[must_use]
@@ -333,46 +242,6 @@ pub fn cut_out_outlines(
             (points.len() >= 3).then_some(points)
         })
         .collect()
-}
-
-/// The shape a leaf runs as outside the raster and its outlines (an image's frame as one closed
-/// outline, which every kind but Image runs as a rectangle; a gradient-filled leaf as its
-/// outlines, the paint never counts there, `0101` criterion 24).
-fn leaf_shape(geometry: &LeafGeometry) -> (LeafShape, Vec<LeafOutline>) {
-    let counts = |outlines: &[LeafOutline]| {
-        let closed = outlines.iter().filter(|o| o.closed).count();
-        (closed, outlines.len() - closed)
-    };
-    match geometry {
-        LeafGeometry::Image { frame, .. } => (LeafShape::Image, vec![frame_outline(frame)]),
-        LeafGeometry::Outlines(outlines) => {
-            let (closed, open) = counts(outlines);
-            (LeafShape::Outlines { closed, open }, outlines.clone())
-        }
-        LeafGeometry::Gradient { outlines, .. } => {
-            let (closed, open) = counts(outlines);
-            (LeafShape::Gradient { closed, open }, outlines.clone())
-        }
-    }
-}
-
-/// The hatch unit of a leaf's area (criteria 14, 15), the crosshatch after it; `None` when no
-/// line falls inside.
-fn hatch_unit(outlines: &[LeafOutline], numbers: &BlockNumbers, stacking: u32) -> Option<Unit> {
-    let rings: Vec<Vec<PointUm>> = outlines.iter().filter_map(flat).collect();
-    let interval = i64::from(numbers.interval.hundredths()) * 10;
-    let angle = numbers.options.scan_angle.degrees();
-    let mut sets = vec![hatch(&rings, interval, angle)];
-    if numbers.options.crosshatch {
-        sets.push(hatch(&rings, interval, angle + 90.0));
-    }
-    sets.retain(|lines| !lines.is_empty());
-    (!sets.is_empty()).then_some(Unit {
-        shape: UnitShape::Hatch(sets),
-        stacking,
-        outline: 0,
-        cut: None,
-    })
 }
 
 pub(crate) fn index_u32(index: usize) -> u32 {

@@ -5,6 +5,7 @@
 //! writes each command as one step.
 
 mod assign;
+pub(in crate::session) mod burns;
 mod commands;
 mod grid_look;
 pub(in crate::session) mod image_view;
@@ -12,6 +13,7 @@ pub(in crate::session) mod index;
 pub(in crate::session) mod items;
 mod kind_press;
 mod look;
+mod look_burn;
 mod look_overlay;
 mod look_picture;
 mod options;
@@ -38,6 +40,7 @@ mod tools_option_tests;
 mod tools_tests;
 mod view_json;
 
+pub(in crate::session) use look_burn::union_shape;
 pub(in crate::session) use settings::typed_number;
 pub(in crate::session) use view_json::{KindView, kind_view_of};
 

@@ -88,6 +88,12 @@ pub struct RowView {
     /// The Path options, Start and Direction rows of the item part (`specs/0139` criteria 19 to
     /// 21, UX 3.2); `None` when `item_tabs` is.
     pub item_path: Option<super::path_options::ItemPathView>,
+    /// The Burns strip of the unfolded row (`specs/0166` criterion 4); `None` folded or on a
+    /// kind without it.
+    pub burn: Option<super::burns::BurnRowView>,
+    /// The Burns rows of the item part (`specs/0166` criterion 5); `None` without a selected
+    /// item with a stroke in it.
+    pub item_burn: Option<super::burns::ItemBurnView>,
     /// The source line of a test grid's derived row (`specs/0112` criterion 12); `None` for any
     /// other row.
     pub source: Option<SourceView>,
@@ -289,6 +295,12 @@ impl Session {
                         .flatten(),
                     item_path: (unfolded == Some(op.id))
                         .then(|| self.item_path_view(op.id))
+                        .flatten(),
+                    burn: (unfolded == Some(op.id))
+                        .then(|| self.burn_row_view(op.id))
+                        .flatten(),
+                    item_burn: (unfolded == Some(op.id))
+                        .then(|| self.item_burn_view(op.id))
                         .flatten(),
                     settings: settings_view(self, op, &pick, &page),
                     source: source_view(self, op, &mut sources),

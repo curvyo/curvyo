@@ -126,19 +126,18 @@ pub(crate) fn unit_cut(
     }))
 }
 
-/// Whether the own tabs `tabs` of a leaf with `outlines` (flattened) overlap on any of them
-/// (damage, criterion 11).
+/// Whether the own tabs `tabs` of a leaf with `outlines` (flattened, by outline index) overlap
+/// on any of them (damage, criterion 11).
 pub(crate) fn own_tabs_overlap(
     settings: Option<CutSettings>,
     tabs: &LeafTabs,
-    outlines: &[(Vec<PointUm>, bool)],
+    outlines: &[(u32, Vec<PointUm>, bool)],
 ) -> bool {
     let (Some(settings), LeafTabs::Own(list)) = (settings, tabs) else {
         return false;
     };
     list.iter().any(|(index, own)| {
-        let Some((points, closed)) = usize::try_from(*index).ok().and_then(|i| outlines.get(i))
-        else {
+        let Some((_, points, closed)) = outlines.iter().find(|(at, _, _)| at == index) else {
             return false;
         };
         let measured = Measured::new(points.clone(), *closed);
@@ -146,12 +145,13 @@ pub(crate) fn own_tabs_overlap(
     })
 }
 
-/// Whether the records of a leaf are damaged: its own tabs (their register, or two of them
-/// overlap) or its own path options and entries (criteria 11, 22).
+/// Whether the records of a leaf with the burnt `outlines` (by outline index) are damaged: its
+/// own tabs (their register, or two of them overlap) or its own path options and entries
+/// (criteria 11, 22).
 pub(crate) fn leaf_damaged(
     tabs: &LeafTabs,
     path: &LeafPath,
-    outlines: &[LeafOutline],
+    outlines: &[(u32, &LeafOutline)],
     settings: Option<CutSettings>,
 ) -> bool {
     if path.damaged {
@@ -161,12 +161,12 @@ pub(crate) fn leaf_damaged(
         LeafTabs::Damaged => true,
         LeafTabs::Operation => false,
         LeafTabs::Own(_) => {
-            let flat: Vec<(Vec<PointUm>, bool)> = outlines
+            let flat: Vec<(u32, Vec<PointUm>, bool)> = outlines
                 .iter()
-                .map(|o| {
+                .map(|&(index, o)| {
                     let points = flat(o).unwrap_or_default();
                     let closed = o.closed && points.len() >= 3;
-                    (points, closed)
+                    (index, points, closed)
                 })
                 .collect();
             own_tabs_overlap(settings, tabs, &flat)
@@ -187,9 +187,10 @@ pub(crate) fn cut_out_units(
         BlockSource::Fixture { .. } => curvyo_document_core::Length::from_mm(0.0),
     };
     for item in &block.cut_out {
-        let rings: Vec<(Vec<PointUm>, bool)> = cut_out_outlines(&item.leaves, margin)
+        let rings: Vec<(u32, Vec<PointUm>, bool)> = cut_out_outlines(&item.leaves, margin)
             .into_iter()
-            .map(|points| (points.unwrap_or_default(), true))
+            .enumerate()
+            .map(|(index, points)| (index_u32(index), points.unwrap_or_default(), true))
             .collect();
         if matches!(item.cut, LeafTabs::Damaged)
             || (cuts.settings.is_some() && item.path.damaged)
@@ -199,12 +200,11 @@ pub(crate) fn cut_out_units(
             continue;
         }
         let mut any = false;
-        for (index, (points, _)) in rings.into_iter().enumerate() {
+        for (outline, points, _) in rings {
             if points.len() < 3 {
                 continue;
             }
             any = true;
-            let outline = index_u32(index);
             let cut = unit_cut(cuts, &item.cut, &item.path, outline, &points, true);
             main.push((
                 item.item,

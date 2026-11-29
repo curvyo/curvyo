@@ -99,7 +99,9 @@ pub use offset_preview::{
     OffsetCenterState, OffsetHandleState, PreviewAnchor, build_offset_center_handle,
     build_offset_grown_box, build_offset_handles, build_offset_preview, build_preview_outline,
 };
-pub use operation_hatch::{HATCH_LINES_PER_OBJECT, flatten, hatch_list, object_polygons};
+pub use operation_hatch::{
+    HATCH_LINES_PER_OBJECT, flatten, hatch_list, object_polygons, stroke_hatch_list,
+};
 pub use operation_look::{OperationLook, look_style};
 pub use operation_object::{engrave_cell_edge, outer_outlines, restyled};
 pub use operation_symbol::{

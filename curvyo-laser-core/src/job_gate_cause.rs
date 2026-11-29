@@ -154,6 +154,12 @@ pub enum Cause {
         /// The operation.
         op: NodeId,
     },
+    /// `specs/0166` criterion 9 (Frage 469 A): items whose Burns is Stroke and that have no
+    /// stroke burn nothing.
+    NoStroke,
+    /// `specs/0166` criterion 9b (Frage 468 A): items cut along a stroke loop whose box's longer
+    /// side is under 1 mm, a piece that may fall out.
+    SmallStrokePieces,
 }
 
 impl Cause {
@@ -191,6 +197,8 @@ impl Cause {
             Self::StaleResults { .. } => 27,
             Self::CoveredByTabs { .. } => 28,
             Self::LeadsTouchCut { .. } => 29,
+            Self::NoStroke => 30,
+            Self::SmallStrokePieces => 31,
         }
     }
 

@@ -234,6 +234,7 @@ mod snapping;
 mod speed_pressure;
 mod split;
 mod stack_plan;
+mod stroke_area;
 mod stroke_to_path_plan;
 mod style_edit;
 mod style_entry;
@@ -644,6 +645,7 @@ pub use snapping::{
 pub use speed_pressure::{ZERO_PRESSURE_SPEED_MM_PER_S, speed_pressure_at};
 pub use split::{SPLIT_COMMIT_LABEL, SplitPlan, SplitRefusal, plan_split};
 pub use stack_plan::{MAX_STACK_PIECES, StackPlan, StackRefusal};
+pub use stroke_area::{StrokeAreaError, stroke_area};
 pub use stroke_to_path_plan::{
     StrokeToPathPlan, StrokeToPathRefusal, draws_stroke, plan_stroke_to_path,
     plan_stroke_to_path_with_artwork, stroke_to_path_available,

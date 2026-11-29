@@ -21,11 +21,13 @@
   "rows": [
     {
       "accessible_name": "Cut 1, run 1, 5 s",
+      "burn": null,
       "group_in_part": null,
       "id": {
         "counter": 35,
         "peer": "1"
       },
+      "item_burn": null,
       "item_path": null,
       "item_tabs": null,
       "items": 1,
@@ -95,11 +97,13 @@
     },
     {
       "accessible_name": "Score 1, run 2, 3 s",
+      "burn": null,
       "group_in_part": null,
       "id": {
         "counter": 40,
         "peer": "1"
       },
+      "item_burn": null,
       "item_path": null,
       "item_tabs": null,
       "items": 1,
