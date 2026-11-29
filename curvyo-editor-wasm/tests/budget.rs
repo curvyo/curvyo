@@ -35,6 +35,10 @@ mod acceptance_0135_tester_budget;
 mod acceptance_0146_budget;
 #[path = "acceptance_0152_budget_tester.rs"]
 mod acceptance_0152_budget_tester;
+#[path = "acceptance_0158_slice6_tester_cost.rs"]
+mod acceptance_0158_slice6_tester_cost;
+#[path = "blob_merge_cpu_time.rs"]
+mod blob_merge_cpu_time;
 #[path = "boolean_interactivity.rs"]
 mod boolean_interactivity;
 #[path = "bring_content_in_budget.rs"]
@@ -77,6 +81,8 @@ mod generators_cpu_time;
 mod gradient_budget;
 #[path = "grid_budget.rs"]
 mod grid_budget;
+#[path = "handwriting_crops_cpu_time.rs"]
+mod handwriting_crops_cpu_time;
 #[path = "history_branch_budgets.rs"]
 mod history_branch_budgets;
 #[path = "image_copy_budget.rs"]
@@ -125,10 +131,14 @@ mod raster_budget;
 mod raster_session_budget;
 #[path = "recovery_export_budget.rs"]
 mod recovery_export_budget;
+#[path = "scribble_cpu_time.rs"]
+mod scribble_cpu_time;
 #[path = "segment_bend_budget.rs"]
 mod segment_bend_budget;
 #[path = "segment_erase_cpu_time.rs"]
 mod segment_erase_cpu_time;
+#[path = "shape_recognise_cpu_time.rs"]
+mod shape_recognise_cpu_time;
 #[path = "sketch_instances_cpu_time.rs"]
 mod sketch_instances_cpu_time;
 #[path = "sketch_kind_drag_budget.rs"]

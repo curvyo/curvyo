@@ -35,7 +35,8 @@ impl Session {
     /// path (one outline, Bézier curves, visible and unlocked) selected on purpose, which the
     /// stroke the Pencil just drew is not (Frage 471 A).
     pub(super) fn pencil_target(&self) -> Option<PathSnapshot> {
-        if self.pencil.options.edit_off {
+        // An outline brush never continues or redraws a path (slice 4 criterion 11).
+        if self.pencil.options.edit_off || self.drawing_settings().brush.is_outline() {
             return None;
         }
         let [id] = self.selection.ids() else {

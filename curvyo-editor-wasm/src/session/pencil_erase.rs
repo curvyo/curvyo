@@ -174,25 +174,6 @@ impl Session {
         self.selection.set(&kept);
     }
 
-    /// Every `(operation, object)` pair where one of `objects` is an own member of an operation
-    /// that takes members (no test grid row).
-    fn operation_memberships(&self, objects: &[NodeId]) -> Vec<(NodeId, NodeId)> {
-        let mut pairs = Vec::new();
-        for manufacturing in self.document.manufacturings() {
-            let Ok(operations) = self.document.operations(manufacturing.id) else {
-                continue;
-            };
-            for operation in operations.iter().filter(|o| !o.grid) {
-                for &object in objects {
-                    if operation.members.iter().any(|m| m.as_slice() == [object]) {
-                        pairs.push((operation.id, object));
-                    }
-                }
-            }
-        }
-        pairs
-    }
-
     /// Segment erase of `hits` along `path` (criteria 26 to 30): every touched path or shape is
     /// cut at its nearest crossings around the touches and those pieces go; the rest stays as
     /// open pieces in its place with its style, Fill None and its widths. Others are left alone

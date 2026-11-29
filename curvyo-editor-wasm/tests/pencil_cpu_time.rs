@@ -14,7 +14,7 @@ use std::time::Duration;
 use cpu_time::cpu_time_of;
 use curvyo_document_core::{Point, unpack};
 use curvyo_editor_wasm::{Session, Tool};
-use curvyo_ui_core::PEN_SAMPLE_STRIDE;
+use curvyo_ui_core::{Brush, PEN_SAMPLE_STRIDE};
 
 const fn budget(native_ms: u64) -> Duration {
     Duration::from_millis(if cfg!(debug_assertions) {
@@ -76,6 +76,43 @@ fn s_curve(session: &Session) -> Vec<f64> {
         4000.0,
     ]);
     flat
+}
+
+/// One preview frame at 2000 samples and the release of the stroke with `brush`, and the session.
+fn frame_and_release(brush: Brush) -> (Duration, Duration, Session) {
+    let mut session = Session::new(1);
+    let _ = session.draw_list();
+    session.set_tool(Tool::Pencil);
+    session.set_pencil_brush(brush);
+    let flat = s_curve(&session);
+    let contact = flat.len() - PEN_SAMPLE_STRIDE;
+    session.pen_samples(&flat[..contact]);
+    let (triangles, frame) = cpu_time_of(|| session.draw_list().triangle_count());
+    assert!(triangles > 0);
+    let ((), release) = cpu_time_of(|| session.pen_samples(&flat[contact..]));
+    (frame, release, session)
+}
+
+/// Slice 4 criterion 9 and ADR 0095 amendment B6: the outline brushes' preview frame and release
+/// (the nib sweep or the variable outline) keep slice 1's budgets.
+#[test]
+fn slice4_c9_outline_brushes_keep_the_frame_and_release_budgets() {
+    for brush in [Brush::Calligraphy, Brush::Marker] {
+        let (frame, release, session) = frame_and_release(brush);
+        let document = unpack(2, &session.pack("test").unwrap()).unwrap();
+        let path = document.path(document.object_ids()[0]).unwrap();
+        eprintln!(
+            "{brush:?}: preview frame {frame:?}, release {release:?}, {} nodes",
+            path.anchors.len()
+                + path
+                    .extra_subpaths
+                    .iter()
+                    .map(|s| s.anchors.len())
+                    .sum::<usize>()
+        );
+        assert!(frame <= budget(8), "{brush:?} preview frame {frame:?}");
+        assert!(release <= budget(200), "{brush:?} release {release:?}");
+    }
 }
 
 #[test]

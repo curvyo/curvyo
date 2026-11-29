@@ -112,6 +112,8 @@ mod wasm_gradient;
 #[cfg(target_arch = "wasm32")]
 mod wasm_group;
 #[cfg(target_arch = "wasm32")]
+mod wasm_handwriting;
+#[cfg(target_arch = "wasm32")]
 mod wasm_history;
 #[cfg(target_arch = "wasm32")]
 mod wasm_image_clipboard;
@@ -155,6 +157,10 @@ mod wasm_pen;
 mod wasm_pen_entry;
 #[cfg(target_arch = "wasm32")]
 mod wasm_pencil;
+#[cfg(target_arch = "wasm32")]
+mod wasm_pencil_brush;
+#[cfg(target_arch = "wasm32")]
+mod wasm_pencil_shape;
 #[cfg(target_arch = "wasm32")]
 mod wasm_plotter;
 #[cfg(target_arch = "wasm32")]

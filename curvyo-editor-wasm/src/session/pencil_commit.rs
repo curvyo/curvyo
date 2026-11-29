@@ -4,10 +4,12 @@
 
 use curvyo_document_core::{NewAnchor, PathEnd, PathSnapshot, StyleEdit};
 use curvyo_geometry_core::FittedStroke;
-use curvyo_ui_core::{PencilStroke, StrokeStart, WidthSource, fitted_anchor};
+use curvyo_ui_core::{
+    DrawProfile, PencilStroke, StrokeStart, WidthPreset, WidthSource, fitted_anchor,
+};
 
 use super::Session;
-use super::pencil::{PENCIL_STROKE_LABEL, SHARED_PRESSURE_NOTICE};
+use super::pencil::{PENCIL_STROKE_LABEL, SHARED_PRESSURE_NOTICE, SHARED_PROFILE_NOTICE};
 
 /// The commit label of a continue ("Continue stroke" in the history).
 pub(super) const CONTINUE_STROKE_LABEL: &str = "continue_stroke";
@@ -19,19 +21,38 @@ impl Session {
     /// target, a redraw when it started and ended on its line, else a new path (criteria 14, 19,
     /// 21).
     pub(super) fn commit_pencil(&mut self, stroke: &mut PencilStroke) {
-        let profiled = stroke.source() != WidthSource::Uniform;
+        // A scribble over objects deletes them instead (slice 5 criterion 27).
+        if self.scribble_lift(stroke) {
+            return;
+        }
+        // An outline brush always writes a new shape (slice 4 criterion 11).
+        if stroke.settings().brush.is_outline() {
+            self.commit_outline_stroke(stroke);
+            return;
+        }
+        // A preset shapes new paths only; a continue or redraw holds the junction's width
+        // (slice 4 criterion 25).
+        let preset = match stroke.settings().draw_profile() {
+            DrawProfile::Preset(preset) => Some(preset),
+            DrawProfile::Pressure => None,
+        };
+        let profiled = preset.is_none() && stroke.source() != WidthSource::Uniform;
         let Some(mut fitted) = stroke.fitted() else {
             return;
         };
+        self.pencil.last_centre.clone_from(&fitted.anchors);
         if !profiled {
             fitted.profile = None;
         }
         let last = stroke.points().last().copied();
         let edit = self.pencil.edit.clone();
         let target = edit.as_ref().and_then(|e| self.document.path(e.path));
+        // A stroke that continues or redraws the target is an edit, never a shape (criterion 9).
+        let mut edit_tried = false;
         if let (Some(edit), Some(target), Some(last)) = (edit, target, last) {
             let done = match edit.start {
                 StrokeStart::Continue { end, .. } => {
+                    edit_tried = true;
                     let close = curvyo_ui_core::closes(
                         &target,
                         end,
@@ -43,6 +64,7 @@ impl Session {
                     self.commit_continue(&target, end, &fitted, (smooth, close), profiled)
                 }
                 StrokeStart::OnLine(_) => self.armed_redraw(last).is_some_and(|(_, a, b)| {
+                    edit_tried = true;
                     self.commit_redraw(&target, (a, b), &fitted, profiled)
                 }),
                 StrokeStart::New => false,
@@ -51,18 +73,95 @@ impl Session {
                 return;
             }
         }
-        self.commit_new_stroke(stroke, &fitted, profiled);
+        let drawn = if edit_tried {
+            None
+        } else {
+            self.conversion_of(stroke)
+        };
+        self.commit_new_then_convert(stroke, &fitted, (preset, profiled), drawn);
+    }
+
+    /// Writes the new path of `stroke` and, when `drawn` is given, converts it in a second step
+    /// (slice 5 criterion 1); a converted pressure stroke in a shared project says nothing
+    /// (criterion 12).
+    fn commit_new_then_convert(
+        &mut self,
+        stroke: &PencilStroke,
+        fitted: &FittedStroke,
+        (preset, profiled): (Option<WidthPreset>, bool),
+        drawn: Option<curvyo_geometry_core::DrawnShape>,
+    ) {
+        let before = (self.pencil.fresh, self.pencil.shared_notices);
+        let notice = self.unsupported_width_notice.borrow().clone();
+        match preset {
+            Some(preset) => self.commit_preset_stroke(stroke, fitted, preset),
+            None => self.commit_new_stroke(stroke, fitted, profiled),
+        }
+        let Some(drawn) = drawn else {
+            return;
+        };
+        if let Some((path, _)) = self.pencil.fresh
+            && self.pencil.fresh != before.0
+            && self.convert_to_shape(path, &drawn)
+        {
+            self.pencil.shared_notices = before.1;
+            *self.unsupported_width_notice.borrow_mut() = notice;
+        }
     }
 
     /// The once-per-session notice of a pressure stroke in a shared project (2a criterion 23);
     /// whether the project is shared.
     fn shared_pressure(&mut self, profiled: bool) -> bool {
         let shared = self.extended_edits_blocked();
-        if shared && profiled && !self.pencil.shared_notice_shown {
-            self.pencil.shared_notice_shown = true;
+        if shared && profiled && !self.pencil.shared_notices.pressure {
+            self.pencil.shared_notices.pressure = true;
             *self.unsupported_width_notice.borrow_mut() = Some(SHARED_PRESSURE_NOTICE.to_owned());
         }
         shared
+    }
+
+    /// Writes the fitted stroke as a new path in one step "Pencil stroke" with stroke width Max
+    /// and the ramps of the Style panel's `preset` (slice 4 criteria 24, 26): Uniform without
+    /// width points; in a shared project a Taper is uniform at Max and the first one says so once.
+    fn commit_preset_stroke(
+        &mut self,
+        stroke: &PencilStroke,
+        fitted: &FittedStroke,
+        preset: WidthPreset,
+    ) {
+        let max = stroke.settings().widths.max();
+        let anchors: Vec<NewAnchor> = fitted
+            .anchors
+            .iter()
+            .map(|triple| fitted_anchor(self.minter.mint(), triple))
+            .collect();
+        let mut points: Vec<(curvyo_document_core::AnchorId, f64, f64)> = preset
+            .points()
+            .iter()
+            .map(|&(at, multiplier)| (self.minter.mint(), at, multiplier))
+            .collect();
+        if !points.is_empty() && self.extended_edits_blocked() {
+            points.clear();
+            if !self.pencil.shared_notices.profile {
+                self.pencil.shared_notices.profile = true;
+                *self.unsupported_width_notice.borrow_mut() =
+                    Some(SHARED_PROFILE_NOTICE.to_owned());
+            }
+        }
+        self.recording_unguarded(|this| {
+            let created = this.document.batch(PENCIL_STROKE_LABEL, |doc| {
+                let id = doc.create_path(&anchors, false);
+                doc.edit_style(&[id], &StyleEdit::StrokeWidth(max)).ok()?;
+                if !points.is_empty() {
+                    doc.set_width_profiles(&[(id, points)]).ok()?;
+                }
+                Some(id)
+            });
+            if let Some(id) = created {
+                this.selection.select_single(id);
+                this.pencil.fresh = Some((id, this.selection.changes()));
+            }
+        });
     }
 
     /// Continues (or closes) the target in one step "Continue stroke"; false when it was refused

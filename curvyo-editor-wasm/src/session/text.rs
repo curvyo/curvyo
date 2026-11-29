@@ -206,6 +206,13 @@ impl Session {
         let Some(edit) = self.text.edit.take() else {
             return false;
         };
+        // The edit a handwriting conversion started returns to the Handwriting mode
+        // (`0158` slice 6 criterion 11).
+        if let Some(tool) = self.pencil.write.resume.take()
+            && self.pencil.write.on
+        {
+            self.tool = tool;
+        }
         self.text.drag_anchor = None;
         match edit.finish(&self.document) {
             Ok(Finished::Created(id) | Finished::Edited(id)) => self.selection.select_single(id),
@@ -312,6 +319,9 @@ impl Session {
                 .map(|e| if shift { e.selection().start } else { caret });
             return;
         }
+        if self.handwriting_press_beside(point) {
+            return;
+        }
         self.finish_text_edit_inner();
         if let Some(text) = self.text_at(point) {
             self.edit_text_at(text.id, Some(point));
@@ -322,7 +332,7 @@ impl Session {
 
     /// The caret position in the edited text nearest to `point` when `point` is inside its line
     /// box.
-    fn caret_in_edited(&self, point: Point) -> Option<usize> {
+    pub(super) fn caret_in_edited(&self, point: Point) -> Option<usize> {
         let edit = self.text.edit.as_ref()?;
         let snapshot = self.laid_out_edit()?;
         let tolerance = self.object_tolerance().as_mm();
@@ -437,12 +447,23 @@ impl Session {
                 edit.string(),
             )
         });
+        let undo = matches!(input, TextInput::Undo);
         let Some(edit) = self.text.edit.as_mut() else {
             return InputOutcome::default();
         };
         let outcome = edit.apply(input, layout.as_ref());
         if outcome.limited {
             self.text.limited = true;
+        }
+        // In the edit a handwriting conversion opened, Undo with nothing typed ends the edit and
+        // undoes the conversion (`0158` slice 6 criterion 12, UX 15.6).
+        if undo && !outcome.changed && self.pencil.write.resume.is_some() {
+            self.finish_text_edit();
+            let _ = self.undo();
+            return InputOutcome {
+                changed: true,
+                ..outcome
+            };
         }
         outcome
     }

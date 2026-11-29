@@ -14,7 +14,7 @@ use std::time::Duration;
 use cpu_time::cpu_time_of;
 use curvyo_document_core::Point;
 use curvyo_editor_wasm::{Session, Tool};
-use curvyo_ui_core::PEN_SAMPLE_STRIDE;
+use curvyo_ui_core::{Brush, PEN_SAMPLE_STRIDE};
 
 const BATCH: usize = 64;
 const REPLAYS: usize = 5;
@@ -62,12 +62,13 @@ fn s_curve(session: &Session) -> Vec<f64> {
 }
 
 /// The least cost of the batch ending at sample `end`, over fresh sessions.
-fn batch_cost(end: usize, smoothing_mm: f64) -> Duration {
+fn batch_cost(end: usize, smoothing_mm: f64, brush: Brush) -> Duration {
     (0..REPLAYS)
         .map(|_| {
             let mut session = Session::new(1);
             let _ = session.draw_list();
             session.set_tool(Tool::Pencil);
+            session.set_pencil_brush(brush);
             assert!(
                 session.set_pencil_smoothing(curvyo_document_core::Length::from_mm(smoothing_mm))
             );
@@ -89,10 +90,10 @@ fn batch_cost(end: usize, smoothing_mm: f64) -> Duration {
         .unwrap()
 }
 
-fn check(smoothing_mm: f64) {
-    let early = batch_cost(200, smoothing_mm);
-    let late = batch_cost(2000, smoothing_mm);
-    eprintln!("smoothing {smoothing_mm} mm: batch at 200 {early:?}, at 2000 {late:?}");
+fn check(smoothing_mm: f64, brush: Brush) {
+    let early = batch_cost(200, smoothing_mm, brush);
+    let late = batch_cost(2000, smoothing_mm, brush);
+    eprintln!("{brush:?}, smoothing {smoothing_mm} mm: batch at 200 {early:?}, at 2000 {late:?}");
     assert!(early <= budget(3000), "batch at 200: {early:?}");
     assert!(late <= budget(3000), "batch at 2000: {late:?}");
     assert!(late <= 2 * early, "{late:?} vs {early:?}");
@@ -100,10 +101,16 @@ fn check(smoothing_mm: f64) {
 
 #[test]
 fn criterion_11_a_batch_costs_little_and_does_not_grow_with_the_stroke() {
-    check(0.4);
+    check(0.4, Brush::Round);
 }
 
 #[test]
 fn criterion_11_at_smoothing_100() {
-    check(1.0);
+    check(1.0, Brush::Round);
+}
+
+/// Slice 4 criterion 9 (ADR 0095 amendment B6): the flat-nib preview costs what Round costs.
+#[test]
+fn slice4_c9_a_calligraphy_batch_costs_little_and_does_not_grow() {
+    check(0.4, Brush::Calligraphy);
 }

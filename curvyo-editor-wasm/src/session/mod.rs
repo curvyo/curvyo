@@ -178,10 +178,19 @@ mod width_transform;
 use clone_drop::DropMode;
 pub use row_drag::{DropBadge, RowDragAnswer, RowDragSource};
 pub use sketch_use::{SketchRowState, SketchUsage};
+mod handwriting;
+mod memberships;
 mod pen_entry;
 mod pencil;
+mod pencil_blob;
+mod pencil_brush;
+#[cfg(test)]
+mod pencil_brush_tests;
 mod pencil_commit;
 mod pencil_erase;
+mod pencil_hold;
+mod pencil_scribble;
+mod pencil_shape;
 mod pencil_target;
 mod placement;
 mod placement_view;
@@ -1118,6 +1127,11 @@ impl Session {
         }
         self.end_width_wheel();
         self.width_edit = None;
+        // Another tool releases the ink and leaves the Handwriting mode (`0158` slice 6
+        // criterion 4).
+        if tool != self.tool {
+            self.set_pencil_write(false);
+        }
         // A tool change closes a gradient entry box and ends the stop selection (`0124`).
         self.gradient.forget_canvas();
         self.end_snapping_drag();
