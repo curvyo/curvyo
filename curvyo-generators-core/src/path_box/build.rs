@@ -14,7 +14,7 @@ use super::shape::{Shapes, Vertex, shapes, vertices};
 use super::spans::curve_shapes;
 use crate::footprint::{Footprint, Shape, Span, Tab};
 use crate::joint_layout::{Fitted, Joints};
-use crate::rounded_box::layout::Piece;
+use crate::part_layout::Piece;
 use crate::slit_bend::SlitPattern;
 use crate::tab_layout::WindowSpec;
 use crate::wall::{Ends, Joint, LocalSpacing, Wall};

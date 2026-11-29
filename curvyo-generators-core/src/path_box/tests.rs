@@ -7,6 +7,7 @@ use curvyo_geometry_core::{Outline, cut_parameters};
 
 use super::check::{curve_area, triples};
 use super::fixtures::{circle, ellipse, heart, peanut, rounded_rect};
+use crate::schema::flatten;
 
 fn build(path: &ClosedPath, edit: Option<Edit<'_>>) -> Generated {
     let mut params = StoredParams::new();
@@ -216,7 +217,7 @@ fn tabs_of(path: &ClosedPath) -> (crate::footprint::Footprint, Vec<crate::footpr
         "outline".to_owned(),
         ParamValue::Path(path.clone()).to_stored(),
     );
-    let schema = super::params();
+    let schema = flatten(super::groups());
     let mut values = super::Values::read(&schema, &params);
     let checked = super::check(path);
     let m = super::measures(&mut values, checked.area, false);

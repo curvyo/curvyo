@@ -8,7 +8,7 @@ use curvyo_extension_core::{Handle, Mark, Marks};
 
 use super::Sizes;
 use crate::outline::{Builder, polar};
-use crate::rounded_box::layout::Placed;
+use crate::part_layout::Placed;
 
 fn offset_of(placed: &[Placed], role: &str) -> (f64, f64) {
     placed

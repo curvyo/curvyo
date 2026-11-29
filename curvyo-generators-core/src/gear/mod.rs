@@ -7,10 +7,11 @@ mod web;
 use curvyo_document_core::Point;
 use curvyo_document_core::{Length, Vec2};
 use curvyo_extension_core::{
-    ClosedPath, Edit, GenerateRequest, Generated, Handle, Param, ParamValue, Part, StoredParams,
+    ClosedPath, Edit, GenerateRequest, Generated, Handle, ParamValue, Part, StoredParams,
 };
 
-use crate::values::Values;
+use crate::schema::flatten;
+use crate::values::{Values, raw_mm};
 use involute::{Profile, Teeth};
 use web::Spokes;
 
@@ -18,22 +19,6 @@ pub(crate) use schema::groups;
 
 /// The material left between two features (bore and root circle, hub and bore), in mm.
 const WALL: f64 = 1.0;
-
-/// Every gear parameter, in order.
-pub(crate) fn params() -> Vec<Param> {
-    groups()
-        .into_iter()
-        .flat_map(|group| group.params)
-        .collect()
-}
-
-fn raw_mm(params: &StoredParams, key: &str, default: f64) -> f64 {
-    params
-        .get(key)
-        .and_then(ParamValue::from_stored)
-        .and_then(|value| value.length().map(Length::as_mm))
-        .unwrap_or(default)
-}
 
 /// The stored values with the maker's edit applied before the schema clamps them.
 fn edited(request: &GenerateRequest<'_>) -> StoredParams {
@@ -77,7 +62,7 @@ fn edited(request: &GenerateRequest<'_>) -> StoredParams {
 
 /// Generates the gear `request` asks for.
 pub(crate) fn generate(request: &GenerateRequest<'_>) -> Generated {
-    let schema = params();
+    let schema = flatten(groups());
     let mut v = Values::read(&schema, &edited(request));
     let module = v.mm("module");
     let teeth = v.count("teeth");
