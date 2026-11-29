@@ -107,6 +107,7 @@ export function asGeneratedRow(row: SketchInstanceRow): GeneratedRow {
     state: null,
     used: null,
     problem: null,
+    colourIndex: null,
     defaultValue: row.sketchValue,
     value: row.value ?? row.sketchValue,
   };

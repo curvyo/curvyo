@@ -7,10 +7,12 @@ import { test } from "node:test";
 
 import {
   decodeGeneratorTiles,
+  decodeGhost,
   decodePresetRow,
   decodePresetWrites,
   presetError,
   presetNotice,
+  pressPlaces,
 } from "../src/lib/generatorPresetsView.ts";
 import { decodeLibrarySync, librarySyncOn } from "../src/lib/librarySyncView.ts";
 
@@ -77,4 +79,19 @@ test("a preset's toggle is off until switched on, also without a paired device",
   assert.equal(librarySyncOn(view, "generator_presets", "b"), false, "no entry: off");
   const older = decodeLibrarySync(JSON.stringify({ machines: [], materials: [], online: true, acked: true, state: "" }));
   assert.equal(librarySyncOn(older ?? null, "generator_presets", "a"), false, "a glue without presets reads as none");
+});
+
+test("a tile drawing decodes and a wrong shape is no drawing (slice 4, P9 ghost tiles)", () => {
+  const ghost = decodeGhost('{"d":"M0 0L10 0L10 5Z","width":10,"height":5}');
+  assert.deepEqual(ghost, { d: "M0 0L10 0L10 5Z", width: 10, height: 5 });
+  assert.equal(decodeGhost(""), null);
+  assert.equal(decodeGhost('{"d":"M0 0","width":0,"height":5}'), null);
+  assert.equal(decodeGhost('{"d":1,"width":3,"height":5}'), null);
+});
+
+test("a double-click places one object and a drag never places by its press (slice 4, P9)", () => {
+  assert.equal(pressPlaces(1, 0), true);
+  assert.equal(pressPlaces(2, 0), false);
+  assert.equal(pressPlaces(1, 9), false);
+  assert.equal(pressPlaces(1, 4), true);
 });

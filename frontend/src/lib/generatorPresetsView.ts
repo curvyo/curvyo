@@ -153,3 +153,34 @@ export function decodePresetWrites(text: string): PresetWrite[] {
   const parsed = parse(text);
   return Array.isArray(parsed) ? (parsed as PresetWrite[]) : [];
 }
+
+/** The drawing of a kind's Library tile (`library_generator_ghost_json`): path data in
+ * millimetres from the origin and the size of its box. */
+export interface GhostDrawing {
+  d: string;
+  width: number;
+  height: number;
+}
+
+/** Decodes a tile drawing; `null` for no drawing (a Box from path, an unknown kind) or a wrong shape. */
+export function decodeGhost(text: string): GhostDrawing | null {
+  const value = parse(text);
+  if (
+    !isObject(value) ||
+    typeof value.d !== "string" ||
+    typeof value.width !== "number" ||
+    typeof value.height !== "number" ||
+    !(value.width > 0) ||
+    !(value.height > 0)
+  ) {
+    return null;
+  }
+  return { d: value.d, width: value.width, height: value.height };
+}
+
+/** Whether a press on a Library row places: a second press of a double-click does not, so a
+ * double-click places one object (the pointer's first press did). A press that was a drag (the
+ * pointer moved more than `slop` px between press and release) never places; the drop did. */
+export function pressPlaces(detail: number, moved: number, slop = 4): boolean {
+  return detail <= 1 && moved <= slop;
+}

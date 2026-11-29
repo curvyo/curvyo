@@ -6,6 +6,7 @@ import { Swatch } from "@/components/panel/Swatch";
 import { Tooltip } from "@/components/ui/tooltip";
 
 const HEX_MESSAGES = { hex: "Enter 3, 4, 6 or 8 hex digits" } as const;
+const RGB_MESSAGES = { hex: "Enter 3 or 6 hex digits" } as const;
 
 interface ColourBlockProps {
   /** "Stroke", "Fill" or "Background": prefixes the accessible names. */
@@ -25,6 +26,8 @@ interface ColourBlockProps {
   onReturnFocus: () => void;
   /** The hex field's input: the picker's double-click moves the focus there. */
   hexRef?: React.Ref<HTMLInputElement>;
+  /** The colour has no alpha (a generator's colour row): the field reads `#RRGGBB`. Default true. */
+  alpha?: boolean;
 }
 
 /**
@@ -44,6 +47,7 @@ export function ColourBlock({
   onSubmitHex,
   onReturnFocus,
   hexRef,
+  alpha = true,
 }: ColourBlockProps) {
   return (
     <div className="flex h-7 items-center gap-1">
@@ -68,13 +72,13 @@ export function ColourBlock({
         </button>
       </Tooltip>
       <EntryField
-        label={`${name} color hex (RRGGBBAA)`}
+        label={`${name} color hex (${alpha ? "RRGGBBAA" : "RRGGBB"})`}
         shown={hex}
         mixed={hexMixed}
         width={176}
         align="left"
         onSubmit={onSubmitHex}
-        messages={HEX_MESSAGES}
+        messages={alpha ? HEX_MESSAGES : RGB_MESSAGES}
         onReturnFocus={onReturnFocus}
         inputRef={hexRef}
       />

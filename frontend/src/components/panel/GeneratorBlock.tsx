@@ -3,8 +3,10 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { SMALL_GLYPH, SECTION_HEADING, PANEL_LABEL } from "@/components/ui/looks";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
-import { EntryField } from "@/components/panel/EntryField";
-import { Swatch } from "@/components/panel/Swatch";
+import { useHexEntry } from "@/hooks/useHexEntry";
+
+import { ColourBlock } from "@/components/panel/ColourBlock";
+import { ColourPicker } from "@/components/panel/ColourPicker";
 import { ValueField } from "@/components/panel/ValueField";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
 import { GeneratorPresetRow } from "@/components/panel/GeneratorPresetRow";
@@ -471,9 +473,9 @@ function FontRow({
   );
 }
 
-const COLOUR_MESSAGES = { colour: "Enter 3 or 6 hex digits" } as const;
-
-/** A colour row (`specs/0144` UX notes §3): the swatch and the hex field, `#RRGGBB`. */
+/** A colour row (`specs/0144` UX notes §3, `0151` slice 4 item 3): the Fill's own colour controls,
+ * the swatch, the eyedropper and the hex field, with the picker under them (hue bar and
+ * saturation/value area). A tick of the picker is shown on the canvas and written once on release. */
 function ColourRow({
   row,
   api,
@@ -485,21 +487,49 @@ function ColourRow({
 }) {
   const hex = typeof row.value === "string" ? row.value : "#000000";
   const rgb = Number.parseInt(hex.slice(1), 16);
+  const packed = Number.isNaN(rgb) ? 0 : rgb;
+  const hexField = useRef<HTMLInputElement>(null);
+  const hexEntry = useHexEntry(hexField, onReturnFocus);
+  // The colour of the last picker tick, written when the gesture ends.
+  const pending = useRef<[number, number, number] | null>(null);
+  // "Finder colour" and "Background": the eyedropper's name drops the word the label ends with.
+  const name = row.label.replace(/ colou?r$/i, "");
   return (
-    <div className="flex h-7 items-center gap-1">
-      <Swatch rgb={Number.isNaN(rgb) ? 0 : rgb} opacity={100} mixed={false} />
-      <EntryField
-        label={`${row.label} colour`}
-        shown={hex}
-        mixed={false}
-        width={176}
-        align="left"
-        messages={COLOUR_MESSAGES}
-        onSubmit={(text) => {
+    <div className="flex flex-col gap-2">
+      <ColourBlock
+        name={name}
+        rgb={packed}
+        hex={hex}
+        hexMixed={false}
+        opacity={100}
+        alpha={false}
+        picking={row.colourIndex !== null && api.view?.pickingColour === row.colourIndex}
+        onPick={() => row.colourIndex !== null && api.beginColourPick(row.colourIndex)}
+        onSubmitHex={(text) => {
           const parsed = parseColourText(text);
-          return parsed === null ? "invalid:colour" : api.setValue(row.key, parsed);
+          return parsed === null ? "invalid:hex" : api.setValue(row.key, parsed);
         }}
-        onReturnFocus={onReturnFocus}
+        onReturnFocus={hexEntry.returnFocus}
+        hexRef={hexField}
+      />
+      <ColourPicker
+        name={name}
+        rgb={packed}
+        mixed={false}
+        hsvOf={api.hsvOf}
+        rgbOf={api.rgbOf}
+        onPreview={(hue, saturation, value) => {
+          const colour = api.rgbOf(hue, saturation, value);
+          const triple: [number, number, number] = [(colour >> 16) & 255, (colour >> 8) & 255, colour & 255];
+          pending.current = triple;
+          api.preview(row.key, triple);
+        }}
+        onSettle={() => {
+          const triple = pending.current;
+          pending.current = null;
+          if (triple !== null) api.setValue(row.key, triple);
+        }}
+        onOpenEntry={hexEntry.open}
       />
     </div>
   );

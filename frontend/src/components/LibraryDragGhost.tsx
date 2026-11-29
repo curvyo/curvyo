@@ -8,9 +8,9 @@ const BADGE_OFFSET_PX = 16;
 
 /** What the drag shows over the canvas: a page row's "New page", picks' "Copy", or `null` for the
  * sketch-page refusal. */
-export type LibraryDropKind = "import" | "copy" | null;
+export type LibraryDropKind = "import" | "copy" | "place" | null;
 
-const WORDS = { import: "New page", copy: "Copy" } as const;
+const WORDS = { import: "New page", copy: "Copy", place: "Add" } as const;
 
 /** The badge over a fixture slot (`specs/0154` UX notes 3.1, 3.3, 5.2). */
 export interface SlotBadge {

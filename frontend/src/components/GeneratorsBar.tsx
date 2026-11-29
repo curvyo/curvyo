@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { Tooltip } from "@/components/ui/tooltip";
 import type { GeneratorKindsApi } from "@/hooks/useGenerators";
+import { escapeAction, focusTarget, hintLine, segmentTooltip, tabStopOf } from "@/lib/generatorsBarWords";
 
 const GLYPHS: Record<string, ReactNode> = {
   Barcode: <Barcode {...GLYPH} aria-hidden />,
@@ -45,8 +46,8 @@ export function GeneratorsBar({
   if (api.kinds.length === 0) {
     return null;
   }
-  const pressedAt = api.kinds.findIndex((kind) => kind.id === api.kind);
-  const tabStop = pressedAt >= 0 ? pressedAt : 0;
+  const tabStop = tabStopOf(api.kinds, api.kind);
+  const hint = hintLine(api.kinds, api.kind);
   return (
     <div
       data-placement-keeps
@@ -58,25 +59,30 @@ export function GeneratorsBar({
         aria-label="Generator"
         className="inline-flex w-fit shrink-0 overflow-hidden rounded-md ring-1 ring-border"
         onKeyDown={(event) => {
-          const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-          if (event.key !== "Home" && event.key !== "End" && step === undefined) {
+          if (event.key === "Escape") {
+            // The first Escape releases the armed segment and the tool stays; with none armed the
+            // keyboard goes back to the canvas, where the second Escape leaves the tool.
+            event.preventDefault();
+            event.stopPropagation();
+            if (escapeAction(api.kind) === "release") {
+              api.toggleKind(api.kind);
+            } else {
+              onReturnFocus();
+            }
             return;
           }
           const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("button"));
-          const at = items.indexOf(event.target as HTMLElement);
-          const target =
-            step !== undefined
-              ? items[(at + step + items.length) % items.length]
-              : event.key === "Home"
-                ? items[0]
-                : items[items.length - 1];
+          const to = focusTarget(event.key, items.indexOf(event.target as HTMLElement), items.length);
+          if (to === null) {
+            return;
+          }
           event.preventDefault();
           event.stopPropagation();
-          target?.focus();
+          items[to]?.focus();
         }}
       >
         {api.kinds.map((kind, index) => (
-          <Tooltip key={kind.id} side="bottom" content={kind.loading ? "Loading font\u2026" : ""}>
+          <Tooltip key={kind.id} side="bottom" content={segmentTooltip(kind)}>
             <button
               type="button"
               aria-pressed={kind.id === api.kind}
@@ -99,6 +105,12 @@ export function GeneratorsBar({
           </Tooltip>
         ))}
       </div>
+      {/* The one place the armed state is also written in words (criterion 6). */}
+      {hint === "" ? null : (
+        <p role="status" className="ml-2 text-xs whitespace-nowrap text-[var(--toolbar-icon)]">
+          {hint}
+        </p>
+      )}
     </div>
   );
 }
