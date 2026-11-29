@@ -1,7 +1,8 @@
 # ADR 0106: Hinged box generator with a pin pivot or a living-hinge band
 
 **Status:** Accepted with the story PR of spec `0167` slice 1 (#544), 2026-11-29; Amendment 2 accepted
-with the story PR (#TBD) 2026-11-29 (slices 2, 3, alignment); proposed by the
+with the story PR (#547) 2026-11-29 (slices 2, 3, alignment); Amendment 3 (the In wall hinge, spec
+slice 4) proposed by the architect 2026-11-29, accepted with its story PR; proposed by the
 architect 2026-11-29 for spec
 [`0167`](../../specs/0167-hinge-box/specification.md) (customer 2026-11-29, Frage 473 NEXT-GEN B),
 revised the same day for Frage 481 HINGE-TYPE C (both hinges as a choice). The file keeps its first
@@ -190,7 +191,8 @@ Where the pivot axis sits (Pin, the architect's):
     r stay, clamped. Handles: the Box's three size handles. No overlay marks (`draws_marks` false).
 11. **What an older build does.** (a) A build without this kind draws the stored outline, refuses a
     scale and keeps the record (ADR 0080 §5); Object to path works on the stored outline. (b) Both
-    `hinge` ids ship in this story's one PR, so no shipped build knows one and not the other. (c) A
+    `hinge` ids ship in this story's one PR, so no shipped build knows one and not the other (not
+    true for the third id `wall`: Amendment 3 decision 9 applies (c)). (c) A
     later third id read by this build reads `pin` with the notice `unknown_hinge` (the
     `Values::unknown` and `pattern_warnings` precedent); the file still opens exactly as stored and
     only the next edit regenerates. **Format:** no `format_version` change: a new kind, parameters as
@@ -560,3 +562,158 @@ Where the build differs from the text above, each **(Proposal)**, vetoable at th
   the same frame.
 - Changing the Box default and two labels changes accepted behaviour (`CLAUDE.md` §3): the lead
   confirms with the customer in one batched Frage, default "apply".
+
+## Amendment 3 (2026-11-29): the In wall hinge (spec `0167` slice 4)
+
+**Why.** Customer 2026-11-29 after PR #547 (translated): "#547 is very cool, we keep it, but it is
+still different from what I thought: the hinge can be built directly into the side wall, see the
+picture. That is a nice simple box." It is the open point of slice 1 ("a bearing cut as one piece
+with the side wall needs no glue but narrows the lid between two ears"). Written against
+`curvyo-generators-core` at `337c5efe1` (PR #547). Everything here is **(Proposal)**, vetoable at the
+demo. No new crate, no dependency, no contract change in `curvyo-extension-core`, no key, no
+`format_version` change: one new option id of the existing `hinge` choice.
+
+**What the picture shows.** A finger-jointed box (fingers on all four vertical corners and the base),
+wall tops level all round. Each side wall rises at its back top corner into a round **ear** in the
+wall's own plane, about 3 t in radius, its centre near the back corner and about a t above the
+wall top. The right ear shows a round axle end inside a round hole with a dark ring round it, a
+running gap: a round part turns in a round hole, flush with the wall's face. The flat lid, open
+about 100 to 110 degrees, has its back end between the two ears; no bearing plate, no glued block,
+no dowel end stands out. The "rounded back corners" of the lid are the ears in front of them, not a
+cut in the lid. The closed pose and the back are not visible.
+
+### Options
+
+Axle (what turns in the ear's hole):
+- **a. The Pin's pin and slotted disc (chosen).** The lid's pin (t by 4t/3, decision 4) reaches into
+  the ear's hole, the slotted disc is glued onto it inside the hole and turns there with q. The same
+  two parts as the Pin, already in the customer's demo (Frage 479: "a small pin glued into a circle
+  with a slot"), all from one sheet, and the round axle end in a round hole the picture shows.
+- **b. A wooden dowel of a given diameter through both ears.** Rejected: the axis lies in the flat
+  lid's mid-plane, so a rod across the box runs through the lid; the lid would need glued knuckle
+  blocks under its back edge and a drilled bore, and a second material breaks the spec's user value
+  (one sheet, no metal or second material).
+- **c. The bare pin in a hole the size of its diagonal** (no disc). Rejected: out of scope in slice 1
+  (no bare pin), its four corners wear the plywood hole and the lid starts to rattle.
+
+Where the lid lies:
+- **a. On the walls, its back corners cut out round the ears (chosen).** The Pin lid unchanged in
+  front (q in from the outer faces, resting on all four tops and the frame); only its back end
+  between the ears. Wall tops stay level, as in the picture; catch and hollow are untouched.
+- **b. Between the cheek walls along its whole length.** Rejected: the lid stands t above the cheek
+  walls' tops, rests on the front and back walls only, and the catch's notch positions move.
+- **c. Between raised cheek walls, flush.** Rejected: the cheek walls rise t over the front and back,
+  against the level tops in the picture, and the Box corner rule changes at all four corners.
+
+Stop: **the Pin's tail on the hinge wall's outer face (chosen)**, unchanged and tested. A nose on
+the ear that the lid rests on is rejected: new geometry, and the lid is cut clear of the ear so
+nothing of it reaches the ear.
+
+Drawing the ear: **splice it into the cheek wall's finished contour in `hinge_box/` (chosen)**. A new
+`plate.rs` corner kind is rejected (`plate.rs` is over its size budget, Amendment 2 notes; `Round` is
+a quarter arc tangent to both edges, an ear is not); a boolean union is rejected (`contour.rs` has
+none, and one outline needs none).
+
+### Decision
+
+1. **Option `wall`** of the `hinge` choice, label **"In wall"** (UX notes revision 5), the third cell
+   after Pin and Band (no shipped cell moves); default stays `pin`. `mod.rs`'s `Hinge` gains `Wall`;
+   the two reads `"band" => Band, else Pin` (`generate`, `sizes_for_tests`) become a match with
+   `"wall" => Wall`, an unknown id still Pin with `unknown_hinge`. Rows: as Pin (no radius or slit
+   rows; `ShownWhen` unchanged because those name `band` only).
+2. **Pivot unchanged.** `Pivot::new(t, theta)` as decision 4: axis at the lid's mid-thickness,
+   **a = max(R_h, a_stop(theta))**, tail L, R_d = 3t/2, R_h = R_d + q, R_o = 17t/6, b = 4t/3, the
+   table of decision 4, Opening angle 110 to 150 degrees. Why a >= R_h still holds: the disc must
+   stay q behind the hinge wall's outer face; with a = a_stop (3.5 mm at the default) the disc would
+   reach 1 mm in front of it and rub on the hinge wall's corner end at the cheek wall's inner face.
+   One pivot for both pin hinges keeps one set of tests and numbers.
+3. **The ear** (`hinge_box/ear.rs`, **(Proposal)** a new module: "the cheek wall's hinge end
+   merged with the axis circle"). Section plane of `pivot.rs` (y from the hinge wall's outer face
+   to the catch wall, z up from the wall top). The ear is the convex hull of the axis circle
+   (centre (-a, t/2), radius R_o) and the two points **P_top = (R_o, 0)** on the top edge and
+   **P_side = (0, -R_o)** on the hinge-side edge. It replaces the cheek wall's corner run P_top,
+   corner, P_side by: tangent from P_top to the circle, the arc over the top and round the back,
+   tangent to P_side (`pivot.rs`'s `hull` logic for a circle and a point, shared within
+   `hinge_box/`). The hole R_h on the axis is a hole contour of the cheek wall. At t = 3 mm, 120
+   degrees: the ear stands 10t/3 = 10 mm above the wall top (7t/3 above the closed lid, as the
+   bearing), 13.2 mm behind the hinge wall's outer face (16.7 at 150 degrees); its ring round the
+   hole is at least R_o - R_h = 4t/3 - q (1.8 / 3.8 / 7.8 mm at t = 1.5 / 3 / 6).
+4. **Hinge corners.** The ear's circle overlaps the corner column (the t by t column where hinge
+   wall and cheek wall meet) below the wall top, so **the cheek walls own the two hinge-side corner
+   columns from the top down to R_o**: the hinge wall gets two corner cut-outs t wide and R_o deep
+   at its top (`Corner::Notched` with the top edge's depth R_o, if `plate.rs` draws that as is;
+   otherwise one additive rule, listed in the PR), the cheek wall is solid there, so no finger slot
+   comes nearer the hole than the ring. Below, the two hinge-side vertical joints are fingered over
+   the run **h - R_o** by the same finger rule (`fit_fingers` with a fourth span; Joint size and
+   the Advanced layout as for every edge); `Sizes.finger` gains that split. The catch-side corners,
+   the base and every other edge keep `finger.2` and stay as built. **Least Inner height** stays
+   the Pin's 16t/3 (8 / 16 / 32 mm at t = 1.5 / 3 / 6), which leaves the shortened run 5t/2 (3.75 /
+   7.5 / 15 mm), enough for the fit's least piece; no new clamp. If the fit asks for more at the
+   least Joint size, the implementer raises Inner height with the existing notice and reports the
+   bound in the PR. The fourth run counts like the other three for the Joint size bound ("Joint
+   size: at most <n> mm on this edge", the tightest run bounds it, as today) and for the Advanced
+   used values; at the same size In wall can bound Joint size lower than Pin, which is accepted.
+5. **Lid.** `Pivot::lid` plus two cut-outs: at each back corner, from the lid's back edge to
+   **R_o + q in front of the hinge wall's outer face** (20.2 mm long at the default, a + L + R_o + q),
+   **t** deep across (from q to t + q in from the cheek wall's outer face). The pins stand on the
+   cut-out's edge, b wide, centred on the axis, t + q out, so the pin's end is flush with the cheek
+   wall's outer face (q beyond the lid plate's nominal edge). **Drawn by a contour splice** like the
+   ear: the lid plate is built without its Pin tabs, then each back corner run (from the cut-out's
+   start on the long edge round the corner to the back edge) is replaced by cut-out, pin, cut-out,
+   back edge. `Edge::Runs` cannot hold it (a run ending at an Open corner, with the pin inside a
+   notched corner's square), so `plate.rs` stays unchanged. The lid's back part lies between the ears with q each side; in front it rests
+   on the cheek walls as the Pin lid. Catch notches (Amendment 2 decision 3) unchanged.
+6. **Discs** `disc-left`, `disc-right`, the Pin's disc (slot widened by c/4), glued onto the pin
+   inside the ear's hole, flush with both faces of the cheek wall; it holds the lid on the axis and
+   is the bearing. No bearing part. Assembly order (the lid with its pins spans W, the ears' inner
+   faces are W - 2t apart): bottom, catch wall, hinge wall and one cheek wall; the lid's pin into
+   that ear; the second cheek wall slid on along x so its fingers and its hole take the other pin
+   together; the discs glued on from outside last, glue kept off the hole.
+7. **Frame, catch, hollow, side.** The frame's tabs start 2t in front of the ear:
+   `ring_tab_centres` `from` is **R_o + 2t** for Wall (2t for Pin, as built), so no frame notch lies
+   under the ear and the frame still drops in from above. Catch and finger hollow sit on the catch
+   wall and do not change. Hinge side (Amendment 2 decision 6): the ears are on the cheek walls'
+   hinge ends in the hinge frame, so every side follows; criterion 27's equivalence holds for Wall.
+8. **Parts and keys** (decision 8 grammar), in layout and numbering order: `lid`, `bottom`, `front`,
+   `back`, `left`, `right`, `ring`, `disc-left`, `disc-right` (9; 8 without the frame). Layout rows:
+   the lid; the five plates and the frame; the discs. Pin to Wall keeps the discs' Detach
+   memberships; a `bearing-*` membership follows ADR 0082 §10 as a switch to Band does today, no new
+   rule. Names (ui-core `part_name`) unchanged: the disc names exist per side (UX notes 13.4).
+9. **What an older build does.** PR #547 and #544 know the kind but not `wall`: decision 11 (c)
+   applies. The stored outline is shown as stored (ADR 0080); the notice "The Hinge is not known
+   here; Pin is used." shows; the next edit there regenerates the object as a Pin box of the stored
+   sizes (the additive precedent of Amendment 2 decision 8). No `format_version` change.
+10. **Tests.**
+    - **Sweep** (decision 12's Pin sweep with Wall): t in {1.5, 3, 6}, theta in {110, 120, 135,
+      150}, 0.5 degree steps from 0 to theta. The **ear region** is the part of the cheek wall's
+      outline above the wall top (z > 0) or behind the hinge wall's outer face (y < 0): no lid point
+      nearer it than q - 1e-6 mm (the tightest place is the closed pose, the cut-out's end against
+      P_top). The closed lid resting on the cheek wall's top in front of P_top is the existing "no
+      lid point enters a wall" rule, not the ear gap. The first contact before theta is the tail on
+      the hinge wall's outer face with delta >= t/2.
+    - **Fits:** disc in hole with q, slot = pin + c/4 per side, pin end flush with the cheek wall's
+      outer face, the lid's back part q from each ear, all within 1e-6 mm at kerf 0 and after the k/2
+      offset at kerf 0.2; no contour of the cheek wall nearer the hole than R_o - R_h.
+    - **Joints:** the mating test of criterion 9 at five thicknesses, both runs (the hinge-side run
+      from R_o and the catch-side run); the cut-outs of the hinge wall equal the solid of the cheek
+      wall within the kerf.
+    - **Rest:** every outline simple with its holes reversed at kerf 0 and 0.2; part keys for Wall,
+      frame on and off (`tests/part_keys.rs`); criterion 27's equivalence with Wall; the kind's
+      default answer with `hinge` `wall`; CPU: a default Wall box in the Pin's 100 ms.
+    - **Goldens:** new `hinge_box_wall.txt` (Wall, defaults, frame on) and
+      `hinge_box_wall_150_left.txt` (Wall, 150 degrees, kerf 0.2, Hinge side Left, Catch on).
+      `generator_schemas.txt` re-blessed for the hinge-box entry only (the third option); every
+      other golden byte for byte.
+
+### Consequences of Amendment 3
+
+- `hinge_box/` gains `ear.rs` and a third arm in `mod.rs`, `clamp.rs` (Wall as Pin) and `walls.rs`
+  (the hinge corners, the ear splice, the frame's `from`), and a lid splice. `plate.rs`, `boxes/`
+  and `fields/` keep their behaviour (decision 4 names the one `plate.rs` fallback); `fit_fingers` takes one more span for this kind only.
+- Pin and In wall share one pivot: a change of b, R_d or q moves both, and their goldens.
+- The ear has no rows; if the demo shows it weak at 1.5 mm, R_o changes in one place.
+- At small inner depths the frame keeps no tab once the run in front of the ear is shorter than a
+  tab (below about 17.5 mm inner depth at 3 mm, about 35 mm at 6 mm), as the Band does today below
+  about 24 mm at 3 mm (`ring_tab_centres`); no new clamp.
+- Which hinge is the default stays Pin; switching the default is the customer's (`CLAUDE.md` §3),
+  asked at the demo (spec criterion 41), a one-line change of the schema `default`.

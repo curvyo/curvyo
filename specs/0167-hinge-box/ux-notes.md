@@ -1,6 +1,6 @@
 # 0167 Hinge box: UX notes
 
-ux-engineer, 2026-11-29, **revision 4** (slices 2 and 3 and the alignment, against the product owner's draft criteria 19 to 33: sections 12 to 15 are new; sections 3, 4, 5, 9, 10 and 11 are corrected to the block as shipped in PR #544: the label "Lid seat", hollow 16 x 8 mm, the Joints group with Clearance, toggle buttons, choice cells that fill 244px, the shared Thickness track, the thickness clamp sentences, Detach built; the Lid overhang is out of scope). Was **revision 3** (aligned with ADR 0106 revision: Pin 110 to 150, bearings, parts per hinge; was revision 2 for Frage 481 C) (slice 1, product owner brief: Frage 481 C, one choice **Hinge: Pin | Band**, criteria 1 to 18; the lid is one plate that turns, the back wall and side walls stay plain Box plates, no strip, no rounded side-wall corner). Revision 1 was written for the slit strip only; sections 3, 6, 7, 9 and 11 are rewritten, 2, 4 and 5 amended, the rest stands. Checked against `specification.md` (Draft of
+ux-engineer, 2026-11-29, **revision 5** (slice 4, the In wall hinge, criteria 34 to 41: section 16 is new, the Hinge row of section 3 gains the third cell; written by the lead with the UX role merged, every choice **(Proposal)**). Was **revision 4** (slices 2 and 3 and the alignment, against the product owner's draft criteria 19 to 33: sections 12 to 15 are new; sections 3, 4, 5, 9, 10 and 11 are corrected to the block as shipped in PR #544: the label "Lid seat", hollow 16 x 8 mm, the Joints group with Clearance, toggle buttons, choice cells that fill 244px, the shared Thickness track, the thickness clamp sentences, Detach built; the Lid overhang is out of scope). Was **revision 3** (aligned with ADR 0106 revision: Pin 110 to 150, bearings, parts per hinge; was revision 2 for Frage 481 C) (slice 1, product owner brief: Frage 481 C, one choice **Hinge: Pin | Band**, criteria 1 to 18; the lid is one plate that turns, the back wall and side walls stay plain Box plates, no strip, no rounded side-wall corner). Revision 1 was written for the slit strip only; sections 3, 6, 7, 9 and 11 are rewritten, 2, 4 and 5 amended, the rest stands. Checked against `specification.md` (Draft of
 2026-11-29, criteria 1 to 18, Fragen 474 to 479 and 481 answered), `preview.md`, the shipped generators and
 their notes: `specs/0141-parametric-generators/ux-notes.md` (sections 1 to 15; the contract),
 `specs/0147-rounded-box/ux-notes.md` (sections 1 to 10; the curved top is the nearest precedent: the
@@ -67,7 +67,7 @@ Parts (section 9, not slice 1), Convert to paths last. Groups and rows in schema
 | Size | Inner width, Inner depth, Inner height | length; 120, 80, 50 mm | always |
 | Material | Thickness | length, 3 mm, 1.5 to 6 mm (criterion 11) | always |
 | | Kerf compensation | length, 0 | always |
-| Hinge | **Hinge** | choice strip **Pin / Band**, default **Pin**, cells fill 244px (122 each, as built) | always |
+| Hinge | **Hinge** | choice strip **Pin / Band / In wall** (slice 4, section 16), default **Pin**, cells fill 244px (122 each as built; 80, 80, 84 with the third cell) | always |
 | | Opening angle | angle, 120 degrees; **Pin 110 to 150, Band 45 to 180** | always |
 | | Hinge radius | length, **automatic** (3 t, 9 mm at 3 mm; Frage 476 A) | Hinge **Band** |
 | | Slit pattern | choice strip **Straight / Offset / Wave**, default **Offset**, cells 80, 80, 84px | Band |
@@ -451,3 +451,65 @@ The sentence sits under the Thickness row and names no cause; one sentence per e
 To go into `docs/design-system.md` (row "Hinge box block") when Done: Catch as the last Lid row,
 Hinge side as the second Hinge row with four 61px cells, names by position; and in the generator
 rows, "Thickness" for every kind and ", follows thickness".
+
+## 16. Slice 4: In wall (criteria 34 to 41)
+
+Written by the lead with the UX role merged (customer 2026-11-29 after PR #547, reference picture);
+every choice **(Proposal)**, vetoable at the demo. No new component, token or row.
+
+### 16.1 Row
+
+| Group | Row | Element, default | Shown when |
+|---|---|---|---|
+| Hinge | Hinge | choice strip **Pin / Band / In wall**, default Pin; cells 80, 80, 84px filling 244px (the Slit pattern strip's widths) | always |
+| | Hinge side, Opening angle | as sections 13.1 and 3; Opening angle 110 to 150 degrees for In wall, as Pin | always |
+| | Hinge radius and the four slit rows | as section 3 | Band only (In wall hides them, as Pin) |
+
+- **Label "In wall"**, not "Wall": in a group that also holds Hinge side (Back, Left, Right, Front)
+  a bare "Wall" reads as a place; "In wall" says the hinge is part of the wall, the customer's words
+  ("built directly into the side wall"). Seven letters, so the built `ChoiceRow` keeps one row.
+- **Third, after Band**: no shipped cell moves (the rule of section 12 for Catch), and the cell order
+  is not a ranking. Pin stays first while it is the default; if the demo makes In wall the default
+  (criterion 41), the order is revisited with it.
+- Switching to or from In wall: one step **"Hinge box: Hinge"**, every hidden value kept; Pin to In
+  wall shows the same rows, so nothing appears or disappears in the block; Band to In wall removes
+  the Band rows in the same frame (hidden, not disabled). A Band Opening angle outside 110 to 150 is
+  clamped with section 5's Pin sentence: "Opening angle set to 150 degrees, the most this hinge box
+  allows."
+- **No row for the ear** (its size derives from Thickness), no caption, no hint text.
+
+### 16.2 Ghost, live preview, layout
+
+- The ghost and the live preview draw the **ears** on both cheek walls and the **cut-outs** at the
+  lid's back corners: they are the outline, and they tell In wall from Pin at a glance (Pin: plain
+  side walls and two bearings in the third row).
+- **Layout** (section 7 and 13.2): row 1 the lid (hinge edge at the right, the cut-outs and pins
+  there), row 2 bottom, catch wall, hinge wall, the two cheek walls (now taller by the ear: the ear
+  stands about 10 mm above the wall top at 3 mm and reaches past the hinge-side end), seat frame;
+  **row 3 the two discs** only. `place_rows` spaces by the outlines, so the ears never touch a
+  neighbour.
+- **Knobs** unchanged (section 6): the Inner height knob stays on the catch wall, away from the ears.
+- **No mark**: no glue hatch on the walls (there is no bearing to glue); the disc's glue place is
+  the pin inside the ear, which the outline already shows.
+
+### 16.3 Part names and numbers
+
+As section 13.4 with the bearings removed: **8, 9 the discs** ("Left disc", "Right disc" for Back
+and Front; "Front disc", "Back disc" for Left and Right). With Lid seat off the discs are 7 and 8.
+The Parts group lists nine rows (eight without the frame). Detach and Attach as section 9.
+
+### 16.4 Clamp texts
+
+None new. Opening angle, Thickness and Inner height use the Pin's sentences of section 5 ("Inner
+height set to 16 mm, the least this hinge box allows." at 3 mm). An older build shows "The Hinge is
+not known here; Pin is used." for a stored In wall box (section 13.3's form, as shipped).
+
+### 16.5 Open points of revision 5
+
+1. **The default hinge** (customer, at the demo, criterion 41): Pin stays the default until the
+   customer says otherwise; no Frage, keeping it changes no accepted behaviour.
+2. **Label** "In wall" against "Ear" or "Wall": vetoable at the demo; the id `wall` is file format
+   and does not follow the label.
+
+To go into `docs/design-system.md` (row "Hinge box block") when Done: the Hinge strip's third cell
+"In wall" (80, 80, 84px), the In wall rows as Pin's, the discs as parts 8 and 9.

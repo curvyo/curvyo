@@ -16,7 +16,7 @@ topic where the PO's renumbering is pending.
   an older build does, goldens per hinge, CPU budget; no `format_version` change. Amendment 1: the
   shared `fields/` module (built). Amendment 2: the catch (`catch`), the hinge side (`hinge_side`,
   part keys per role, names per position) and the aligned common fields (slices 2, 3, criteria 30
-  to 33).
+  to 33); Amendment 3: the In wall hinge (option `wall`, slice 4, criteria 34 to 41).
 - [ADR 0082](../../docs/adr/0082-generator-plate-joints-corner-rule-and-rounded-box.md): corner rule
   (§1), kerf and clearance (§2), slit pattern and two columns per bend (§6), part keys and Detach
   (§10). Unchanged.
@@ -216,3 +216,26 @@ Read against `curvyo-generators-core` at `11fbeb762` and the PO's and UX's draft
   tests naming "Wall thickness" or the 100 mm Box (list in ADR 0106 Amendment 2 decision 10).
 - A3. **Criteria 30, 31 change accepted behaviour** (`CLAUDE.md` §3): they supersede items 11 and
   14 above under Frage 474 A; the lead confirms in one batched Frage, default "apply".
+
+## Slice 4: In wall (ADR 0106 Amendment 3, 2026-11-29)
+
+Read against `curvyo-generators-core` at `337c5efe1` (PR #547) and the customer's reference picture
+(a finger-jointed box whose side walls rise into round ears at the back top corners, a round axle
+end in each ear's hole, the flat lid's back end between the ears). Decisions, all **(Proposal)**:
+
+- **Option `wall`** ("In wall") of `hinge`, third cell, default stays `pin`; `Hinge::Wall` behaves
+  as Pin in rows, clamps, catch, hollow and hinge side. No key, no `format_version` change; an older
+  build reads `wall` as Pin with `unknown_hinge` (ADR 0106 decision 11 (c)).
+- **Pivot unchanged** (`Pivot::new`: a = max(R_h, a_stop), tail, pin, disc, 110 to 150 degrees):
+  a >= R_h now keeps the disc q off the hinge wall's corner end. Axle = the Pin's pin plus slotted
+  disc in the ear's hole. Rejected: a dowel (crosses the lid's plane, second material), the bare pin.
+- **Ear** (`hinge_box/ear.rs`): the convex hull of the axis circle R_o = 17t/6 and the points R_o
+  along the top edge and down the hinge-side edge from the corner, spliced into the cheek wall's
+  contour (no `plate.rs` corner kind, no boolean union); hole R_h.
+- **Hinge corners:** the cheek walls own the hinge-side corner columns down to R_o (hinge wall cut
+  out t by R_o), the two hinge-side vertical joints fitted over h - R_o (a fourth split); least
+  Inner height stays 16t/3.
+- **Lid:** the Pin lid with its back corners cut out t deep to R_o + q in front of the hinge wall;
+  pins on the cut-out edge. Stop: the Pin's tail. Frame tabs from R_o + 2t.
+- **Parts:** `lid`, `bottom`, `front`, `back`, `left`, `right`, `ring`, `disc-left`, `disc-right`.
+- **Goldens:** `hinge_box_wall`, `hinge_box_wall_150_left`; schema snapshot's hinge-box entry only.
