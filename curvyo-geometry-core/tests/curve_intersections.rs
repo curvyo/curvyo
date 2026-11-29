@@ -15,7 +15,11 @@
 
 mod common;
 
-use std::time::{Duration, Instant};
+mod cpu_time;
+
+use std::time::Duration;
+
+use cpu_time::CpuInstant as Instant;
 
 use common::{Anchors, circle, polygon};
 use curvyo_document_core::{Point, Tolerance, Vec2};

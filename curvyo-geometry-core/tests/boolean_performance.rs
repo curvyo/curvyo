@@ -18,11 +18,14 @@
     missing_docs
 )]
 
-mod budget_factor;
-
 mod common;
 
-use std::time::{Duration, Instant};
+mod cpu_time;
+
+use std::time::Duration;
+
+use cpu_time::CpuInstant as Instant;
+use cpu_time::budget_factor;
 
 use common::{Operand, run, wavy};
 use curvyo_document_core::Length;

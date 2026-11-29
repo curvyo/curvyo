@@ -19,7 +19,9 @@
 
 mod cpu_time;
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use cpu_time::CpuInstant as Instant;
 
 use cpu_time::cpu_time_of;
 use curvyo_document_core::{AnchorId, Document, NewAnchor, Point, Tolerance, pack};

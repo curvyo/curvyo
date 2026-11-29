@@ -7,9 +7,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::cast_precision_loss)]
 
-mod budget_factor;
+mod cpu_time;
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use cpu_time::CpuInstant as Instant;
+use cpu_time::budget_factor;
 
 use curvyo_document_core::{Point, PointCount};
 use curvyo_editor_wasm::{Session, Tool};

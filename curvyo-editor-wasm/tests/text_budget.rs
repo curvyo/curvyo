@@ -7,7 +7,11 @@
 #![allow(clippy::unwrap_used)]
 
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+mod cpu_time;
+
+use std::time::Duration;
+
+use cpu_time::CpuInstant as Instant;
 
 use curvyo_document_core::Point;
 use curvyo_editor_wasm::{Session, Tool};
