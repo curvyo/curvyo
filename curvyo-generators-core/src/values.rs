@@ -177,6 +177,23 @@ impl<'a> Values<'a> {
         }
     }
 
+    /// Moves the angle `key` into `min..=max` degrees (a bound that depends on other parameters)
+    /// and reports it as a dependent clamp when it moved.
+    pub(crate) fn limit_degrees(&mut self, key: &'static str, min: f64, max: f64) {
+        let current = self.degrees(key);
+        let limited = current.max(min).min(max);
+        if (limited - current).abs() > 1e-12 {
+            let value = ParamValue::Angle(curvyo_extension_core::Degrees(limited));
+            self.stored.insert(key.to_owned(), value.to_stored());
+            let bound = if limited > current {
+                Bound::DependentMinimum
+            } else {
+                Bound::Dependent
+            };
+            self.set_clamp(key, value, bound);
+        }
+    }
+
     /// Lowers the count `key` to `max` and reports it as a dependent clamp when it moved.
     pub(crate) fn limit_count(&mut self, key: &'static str, max: u32) {
         if self.count(key) > max {

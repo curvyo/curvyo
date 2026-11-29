@@ -1,5 +1,6 @@
-//! The flat layout of the rounded box: the strip in the first row, the plates in a second row in
-//! runs of equal thickness, everything centred on the origin (ADR 0082 §5 "Layout").
+//! The flat layout of the box parts: rows of pieces top to bottom (the rounded box: the strip,
+//! then the plates in runs of equal thickness), everything centred on the origin (ADR 0082 §5
+//! "Layout").
 
 use curvyo_extension_core::{ClosedPath, Part};
 
@@ -65,6 +66,14 @@ fn size(piece: &Piece) -> (f64, f64, f64, f64) {
 /// second; each part carries the kerf-offset paths. `spacing` is the gap plus the kerf.
 pub(crate) fn place(strips: &[Piece], plates: Vec<Piece>, kerf: f64, spacing: f64) -> Vec<Placed> {
     let plates = by_runs(plates);
+    let first: Vec<&Piece> = strips.iter().collect();
+    let second: Vec<&Piece> = plates.iter().collect();
+    place_rows(&[first, second], kerf, spacing)
+}
+
+/// Places `rows` top to bottom, each row's pieces left to right in order, every row centred on
+/// the origin and empty rows left out; `spacing` is the gap plus the kerf.
+pub(crate) fn place_rows(rows: &[Vec<&Piece>], kerf: f64, spacing: f64) -> Vec<Placed> {
     let row = |pieces: &[&Piece]| -> f64 {
         let widths: f64 = pieces
             .iter()
@@ -84,15 +93,12 @@ pub(crate) fn place(strips: &[Piece], plates: Vec<Piece>, kerf: f64, spacing: f6
             })
             .fold(0.0, f64::max)
     };
-    let first: Vec<&Piece> = strips.iter().collect();
-    let second: Vec<&Piece> = plates.iter().collect();
-    let rows = [first, second];
     let filled: Vec<&Vec<&Piece>> = rows.iter().filter(|r| !r.is_empty()).collect();
     let total_height: f64 =
         filled.iter().map(|r| height(r)).sum::<f64>() + spacing * gaps(filled.len());
     let mut y = -total_height / 2.0;
     let mut placed = Vec::new();
-    for row_pieces in &rows {
+    for row_pieces in rows {
         if row_pieces.is_empty() {
             continue;
         }

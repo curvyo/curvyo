@@ -8,11 +8,13 @@ use crate::schema::{length, switch_on, tracked, when};
 use crate::values::Values;
 use crate::wall_plates::Hollow;
 
-/// The three hollow rows: the switch drawn while `switch` holds, the width and the depth while
-/// `size` holds.
-pub(crate) fn rows(switch: ShownWhen, size: ShownWhen) -> Vec<Param> {
+/// The three hollow rows: the switch drawn while `switch` holds (always for `None`), the width
+/// and the depth while `size` holds.
+pub(crate) fn rows(switch: Option<ShownWhen>, size: ShownWhen) -> Vec<Param> {
+    let mut on = switch_on("finger_hollow", "Finger hollow");
+    on.shown_when = switch;
     vec![
-        when(switch_on("finger_hollow", "Finger hollow"), switch),
+        on,
         when(
             tracked(
                 length("hollow_width", "Hollow width", (5.0, 200.0), 16.0, (1.0, 2)),

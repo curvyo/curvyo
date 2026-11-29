@@ -21,7 +21,7 @@ use curvyo_extension_core::{
     ClosedPath, Contribution, Edit, Extension, GenerateRequest, Generated, Param, ParamKind,
     ParamValue, Part, ScaleFactor, Seed, StoredParams,
 };
-use curvyo_generators_core::{BOX, GEAR, GENERATORS, ROUNDED_BOX, manifest};
+use curvyo_generators_core::{BOX, GEAR, GENERATORS, HINGE_BOX, ROUNDED_BOX, manifest};
 use serde_json::{Map, Value, json};
 use std::f64::consts::PI;
 
@@ -390,9 +390,14 @@ fn criterion_1_rounded_box_is_a_third_generator_segment_after_box_and_gear() {
         })
         .collect();
     let ids: Vec<&str> = kinds.iter().map(|(id, _)| *id).collect();
-    assert_eq!(ids, [BOX, GEAR, ROUNDED_BOX], "Box, Gear, then Rounded box");
+    // The hinge box (`0167`) sits between Gear and Rounded box by its segment text.
     assert_eq!(
-        kinds[2].1, "Rounded box",
+        ids,
+        [BOX, GEAR, HINGE_BOX, ROUNDED_BOX],
+        "Box, Gear, Hinge box, then Rounded box"
+    );
+    assert_eq!(
+        kinds[3].1, "Rounded box",
         "the segment is labelled Rounded box"
     );
     assert_eq!(ROUNDED_BOX, "rounded-box", "the kind id is rounded-box");
