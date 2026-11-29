@@ -19,7 +19,7 @@ use i_overlay::core::solver::Solver;
 use kurbo::{ParamCurve, ParamCurveDeriv, PathSeg, Point, Vec2};
 
 use crate::boolean_cleanup::cleanup;
-use crate::boolean_grid::{Path64, Paths64, Point64, double_area, snap, to_millimetres};
+use crate::boolean_grid::{GRID_MM, Path64, Paths64, Point64, double_area, snap, to_millimetres};
 use crate::offset_finish::{finish, lines_of_mm, set_end, set_start};
 
 /// At most this many flattening steps per cubic piece.
@@ -33,12 +33,28 @@ struct Sample {
     t: f64,
 }
 
+/// How the mapping treats a crossing of two pieces at a shallow angle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Crossings {
+    /// The ring's vertex lies within four times the tolerance of the crossing, on the two pieces
+    /// its chords came from (offsets and strokes).
+    Strict,
+    /// As `Strict`, and where that fails the neighbouring pieces are tried and a crossing Newton
+    /// closed to the grid may lie up to `tolerance / EXACT_MIN_SINE` from the vertex: the corner
+    /// paths of a nib's thin edge run along nearly the same curve where it folds (`nib_sweep`).
+    Shallow,
+}
+
 /// The surviving outlines, each a closed list of lines and cubics, and how many were written as
 /// polylines because they could not be mapped.
 #[derive(Debug, Default)]
 pub(crate) struct Rebuilt {
     pub outlines: Vec<Vec<PathSeg>>,
     pub fallback: usize,
+    /// Per outline, the overlay's ring it was mapped from (its own polyline for a fallback).
+    pub rings: Vec<Path64>,
+    /// Per outline, whether it was mapped onto the pieces (false for a fallback).
+    pub mapped: Vec<bool>,
 }
 
 /// Overlays `loops` with `fill_rule` (`Positive` for an offset, `NonZero` for a stroke) and maps every surviving ring back onto the loops'
@@ -49,6 +65,7 @@ pub(crate) fn rebuild(
     flatten_mm: f64,
     tolerance_mm: f64,
     fill_rule: FillRule,
+    crossings: Crossings,
     keep: impl Fn(Paths64) -> Paths64,
 ) -> Rebuilt {
     let samples: Vec<Vec<Sample>> = loops
@@ -84,18 +101,27 @@ pub(crate) fn rebuild(
         samples: &samples,
         tags: &tags,
         tolerance_mm,
+        crossings,
         cells: OnceCell::new(),
     };
     let mut rebuilt = Rebuilt::default();
     for ring in keep(rings) {
         match context.ring(&ring).map(|pieces| finish(&pieces)) {
-            Some(pieces) if pieces.len() >= 2 => rebuilt.outlines.push(pieces),
+            Some(pieces) if pieces.len() >= 2 => {
+                rebuilt.outlines.push(pieces);
+                rebuilt.rings.push(ring);
+                rebuilt.mapped.push(true);
+            }
             _ => {
                 let polyline = fallback_polyline(ring);
                 rebuilt.fallback += polyline.len();
                 rebuilt
                     .outlines
                     .extend(polyline.iter().map(|path| lines_of_mm(path)));
+                rebuilt
+                    .mapped
+                    .extend(std::iter::repeat_n(false, polyline.len()));
+                rebuilt.rings.extend(polyline);
             }
         }
     }
@@ -105,7 +131,7 @@ pub(crate) fn rebuild(
 /// The cleaned-up polyline of `ring`, wound as the ring is. `cleanup` unions its input, which
 /// turns a lone hole (wound negatively) into an outer outline, so a hole is cleaned up reversed
 /// and turned back.
-fn fallback_polyline(ring: Path64) -> Paths64 {
+pub(crate) fn fallback_polyline(ring: Path64) -> Paths64 {
     if double_area(&ring) >= 0 {
         return cleanup(&vec![ring]);
     }
@@ -167,6 +193,7 @@ struct Context<'a> {
     samples: &'a [Vec<Sample>],
     tags: &'a HashMap<(i64, i64), (usize, usize)>,
     tolerance_mm: f64,
+    crossings: Crossings,
     /// The chords by grid cell, built the first time an edge has no tagged end.
     cells: OnceCell<ChordCells>,
 }
@@ -265,6 +292,17 @@ struct Place {
 /// A chord of a flattened loop: the loop and the index of the vertex it starts at.
 type Chord = (usize, usize);
 
+/// The least sine of a crossing that Newton closed to the grid: its ring vertex may lie up to 50
+/// times the tolerance along the pieces (a nib's thin edge folding, `nib_sweep`).
+const EXACT_MIN_SINE: f64 = 0.02;
+
+/// The accuracy a run's span length is measured to (mm).
+const ARC_ACCURACY_MM: f64 = 1e-3;
+
+/// A run's span may be this much longer than its ring edges, relatively, besides
+/// [`Context::run_slack`]: the ring's chords cut the curves' bends.
+const RUN_STRETCH: f64 = 1.1;
+
 /// Grid units a ring edge may lie off the chord it came from (the overlay rounds crossings).
 const ON_CHORD_UNITS: f64 = 2.0;
 
@@ -325,12 +363,27 @@ impl Context<'_> {
             if span.is_empty() {
                 continue;
             }
+            // A crossing resolved on the far side of its vertex sends the run once around its
+            // loop: the span is then far longer than the ring edges it stands for, and the ring
+            // cannot be mapped.
+            if self.crossings == Crossings::Shallow
+                && span_length(&span)
+                    > RUN_STRETCH * ring_length(ring, first, last) + self.run_slack()
+            {
+                return None;
+            }
             set_start(&mut span[0], start_point);
             let last = span.len() - 1;
             set_end(&mut span[last], end_point);
             pieces.extend(span);
         }
         Some(pieces)
+    }
+
+    /// How much longer than its ring edges a run's span may be: each of its two crossings may
+    /// slide along the pieces by the tolerance over [`EXACT_MIN_SINE`], plus the flattening.
+    fn run_slack(&self) -> f64 {
+        2.0 * self.tolerance_mm / EXACT_MIN_SINE + 4.0 * self.tolerance_mm
     }
 
     /// The chord the ring edge from `a` to `b` lies on: first the chords the tags of its ends
@@ -399,22 +452,71 @@ impl Context<'_> {
     fn crossing(&self, a: Chord, b: Chord, vertex: Point) -> Option<(Place, Point, Place)> {
         let pa = self.chord_place(a.0, a.1, vertex);
         let pb = self.chord_place(b.0, b.1, vertex);
-        let (first, second) = (self.loops[a.0][pa.piece], self.loops[b.0][pb.piece]);
+        let found = self.crossing_of(a.0, pa, b.0, pb, vertex);
+        if found.is_some() || self.crossings == Crossings::Strict {
+            return found;
+        }
+        // Where two pieces meet almost tangentially, the ring's vertex can lie on the chord of a
+        // piece next to the one that crosses: the neighbours are tried before giving up.
+        let (na, nb) = (self.loops[a.0].len(), self.loops[b.0].len());
+        let around = |place: Place, count: usize| {
+            [
+                place,
+                Place {
+                    piece: (place.piece + count - 1) % count,
+                    t: 1.0,
+                },
+                Place {
+                    piece: (place.piece + 1) % count,
+                    t: 0.0,
+                },
+            ]
+        };
+        for qa in around(pa, na) {
+            for qb in around(pb, nb) {
+                if (qa, qb) != (pa, pb)
+                    && let Some(found) = self.crossing_of(a.0, qa, b.0, qb, vertex)
+                {
+                    return Some(found);
+                }
+            }
+        }
+        None
+    }
+
+    /// Where piece `pa.piece` of loop `la` and piece `pb.piece` of loop `lb` cross, from the
+    /// guesses `pa.t` and `pb.t`, within the tolerance of the ring's `vertex`.
+    fn crossing_of(
+        &self,
+        la: usize,
+        pa: Place,
+        lb: usize,
+        pb: Place,
+        vertex: Point,
+    ) -> Option<(Place, Point, Place)> {
+        let (first, second) = (self.loops[la][pa.piece], self.loops[lb][pb.piece]);
         let (sa, sb) = solve_crossing(&first, pa.t, &second, pb.t);
         let (xa, xb) = (first.eval(sa), second.eval(sb));
         let point = xa.midpoint(xb);
         let reach = self.tolerance_mm;
         // The ring's vertex is the crossing of two flattened chords, each within the tolerance of
         // its curve: where the curves cross at a shallow angle it slides along them by up to
-        // `reach / sin(angle)`, so the vertex may lie that far (at most four times `reach`).
+        // `reach / sin(angle)`. That is bounded at four times `reach`; with `Shallow`, where the
+        // pieces really cross (Newton closed the gap to the grid), down to [`EXACT_MIN_SINE`].
         let (da, db) = (derivative(&first, sa), derivative(&second, sb));
         let lengths = da.hypot() * db.hypot();
+        let gap = (xa - xb).hypot();
+        let floor = if gap <= GRID_MM && self.crossings == Crossings::Shallow {
+            EXACT_MIN_SINE
+        } else {
+            0.25
+        };
         let sine = if lengths > 0.0 {
-            (da.cross(db).abs() / lengths).max(0.25)
+            (da.cross(db).abs() / lengths).max(floor)
         } else {
             1.0
         };
-        if (xa - xb).hypot() > reach || (point - vertex).hypot() > reach / sine {
+        if gap > reach || (point - vertex).hypot() > reach / sine {
             return None;
         }
         Some((
@@ -479,6 +581,28 @@ impl Context<'_> {
 /// pieces as two ring vertices, rounding put the second one back, and the run is a point.
 fn is_backwards(start: Place, end: Place) -> bool {
     end.piece == start.piece && end.t < start.t
+}
+
+/// The arc length of `pieces`, to [`ARC_ACCURACY_MM`] per piece.
+fn span_length(pieces: &[PathSeg]) -> f64 {
+    pieces
+        .iter()
+        .map(|piece| kurbo::ParamCurveArclen::arclen(piece, ARC_ACCURACY_MM))
+        .sum()
+}
+
+/// The length of the ring's edges `first..=last` (indices wrap) in millimetres.
+fn ring_length(ring: &[Point64], first: usize, last: usize) -> f64 {
+    let n = ring.len();
+    let mut length = 0.0;
+    let mut i = first;
+    loop {
+        length += (mm_of(ring[(i + 1) % n]) - mm_of(ring[i])).hypot();
+        if i == last {
+            return length;
+        }
+        i = (i + 1) % n;
+    }
 }
 
 /// Pushes the part of `piece` from `t0` to `t1` unless it is a point.

@@ -35,12 +35,14 @@ mod fracture;
 mod fuse;
 mod interior;
 mod medial_axis;
+mod nib_sweep;
 mod offset;
 mod offset_finish;
 mod offset_pieces;
 mod offset_polyline;
 mod offset_rebuild;
 mod outline_nesting;
+mod outline_refit;
 mod outline_touch;
 mod path_measure;
 mod path_nesting;
@@ -60,6 +62,7 @@ mod stroke_fit;
 mod stroke_loops;
 mod stroke_markers;
 mod stroke_outline;
+mod stroke_shapes;
 mod variable_stroke;
 mod visible_region;
 mod weld;
@@ -82,11 +85,13 @@ pub use fracture::{Fracture, fracture_cells};
 pub use fuse::{FuseError, Fused, fuse_cut_out, fuse_stencil};
 pub use interior::{OutlineTriple, contains_point_in_outlines};
 pub use medial_axis::CentreLineError;
+pub use nib_sweep::{NIB_THICKNESS, NibSweepError, nib_sweep_outline};
 pub use offset::{
     OffsetAnchor, OffsetError, OffsetJoin, OffsetOutlines, offset, offset_distance_is_zero,
 };
 pub use offset_pieces::miter_within_limit;
 pub use outline_nesting::{Nesting, outline_area_mm2, outline_has_area, outline_nesting};
+pub use outline_refit::{REFIT_NODE_SPACING, REFIT_TOLERANCE, refit_outlines};
 pub use outline_touch::{TOUCH_DISTANCE_MM, touching_outlines};
 pub use path_measure::{PathMeasure, PathSample};
 pub use path_nesting::{NestPath, path_parents};
@@ -113,6 +118,9 @@ pub use stroke_fit::{
     StrokeSample, fit_stroke,
 };
 pub use stroke_outline::{StrokeOutlineError, StrokeShape, stroke_outline};
+pub use stroke_shapes::{
+    DrawnShape, StrokeBox, minimum_area_box, recognise_stroke, recognise_timed_stroke,
+};
 pub use variable_stroke::{VariableStrokeError, variable_stroke_outline};
 pub use visible_region::{Visible, visible_regions};
 pub use weld::{Welded, weld};

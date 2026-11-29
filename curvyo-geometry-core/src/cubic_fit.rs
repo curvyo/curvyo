@@ -6,8 +6,8 @@ mod safe_fit;
 use curvyo_document_core::{Point as DocPoint, Vec2 as DocVec};
 use kurbo::{BezPath, PathEl, Point};
 
-use safe_fit::{STRAY, strays};
-pub(crate) use safe_fit::{fit_to_cubic, simplify};
+use safe_fit::STRAY;
+pub(crate) use safe_fit::{fit_to_cubic, simplify, strays};
 
 use crate::OutlineTriple;
 

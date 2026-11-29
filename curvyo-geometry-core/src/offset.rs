@@ -26,7 +26,7 @@ use crate::flatten::flatten;
 use crate::offset_finish::{canonical, lines_of_mm};
 use crate::offset_pieces::{RawStyle, closed_loop, segments_of};
 use crate::offset_polyline::{polyline_offset, without_flattening_noise};
-use crate::offset_rebuild::{FillRule, rebuild};
+use crate::offset_rebuild::{Crossings, FillRule, rebuild};
 use crate::outline_touch::point_segment_distance;
 
 /// How a corner is treated where the offset outline opens a gap.
@@ -165,6 +165,7 @@ pub fn offset(
             checked.flatten_mm,
             tolerance.as_mm(),
             FillRule::Positive,
+            Crossings::Strict,
             |rings| {
                 let rings = without_flattening_noise(rings, checked.flatten_mm);
                 without_inverted_rings(rings, operand, checked.d.abs(), checked.flatten_mm)
