@@ -1,6 +1,6 @@
 # Generator UI polish: nothing armed by itself, arm and disarm by hand, then a better look
 
-Status: **Slice 1 Done (PR #527, 2026-11-27); slice 2 (set up, then place) Done (PR #535, 2026-11-28); slice 3 (generator presets in the profile and the Library, sync toggle) Done (PR #537, 2026-11-28); slice 4 (leftovers of the generator stories) Done (PR #TBD)** (ADR 0105 accepted with the story PR; Frage 465 default A, keep the content)
+Status: **Slice 1 Done (PR #527, 2026-11-27); slice 2 (set up, then place) Done (PR #535, 2026-11-28); slice 3 (generator presets in the profile and the Library, sync toggle) Done (PR #537, 2026-11-28); slice 4 (leftovers of the generator stories) Done (PR #540)** (ADR 0105 accepted with the story PR; Frage 465 default A, keep the content)
 Priority: Should
 Origin: Customer (2026-11-25, after PR #481: "functional now, the UI needs another pass"; 2026-11-27, translated: "nothing in the Generators tool is armed automatically"). Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 
@@ -127,7 +127,7 @@ Customer 2026-11-28 on GEN-FLOW: "C would also be great later"; and on PRESET-ST
 
 **New ADR 0105** (Proposed 2026-11-28, `needs-customer` for persistence/sync; accepted with the story PR unless vetoed; not an ADR 0062 amendment): a fourth per-user library kind, record `generator-presets/<uuid>.json` (`format_version` 1), list map `generator_presets` (list format unchanged), record and rules in `curvyo-ui-core`, 0062 merge rule, toggle off by default with no stream entry until switched on, no document `format_version` change. See `adrs.md` slice 3.
 
-## Slice 4: leftovers of the generator stories (Done, PR #TBD)
+## Slice 4: leftovers of the generator stories (Done, PR #540)
 
 Closes gaps the earlier slices and `0144` slice 4 listed as "not built" or "left open". Nothing new is decided: each item
 is an accepted criterion that was not built. Every gap was checked against `main` before it was built. No `format_version`
