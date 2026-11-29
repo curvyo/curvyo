@@ -1,6 +1,6 @@
 # Burn the path or the stroke: choose what an operation burns of an item that has a stroke
 
-Status: Ready (both slices, one PR; Frage 480 open at its default, applied)
+Status: Done (PR #539; both slices, one PR; Frage 480 open at its default, applied)
 Priority: Should
 Origin: Customer (2026-11-28, translated, with a screenshot): "When you place a path with a variable stroke (width profile) on a laser bench and assign Cut, then the outer outline (the stroke) AND the base shape are cut. That is not the same behaviour as e.g. a rectangle with a stroke, where the rectangle is cut. If you wanted it differently you had to do Stroke to path so far. But I find the feature cool. Can you make it so that you can choose path or stroke for engraving, cutting or both?" Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 Depends on: `adrs.md` and `ux-notes.md` (both 2026-11-28), `0101` (operations, nearest rule), `0111` (Operations tab rows), `0139` (operation default plus own value per item, the model copied here), `0029` (the job), `0085` (Stroke to path, the geometry reused), `0110` and `0053` (width profiles). Related: `0033` (brushes, stage 1 not built: its criterion 10 already says a brush burns as the union of its pieces; the choice below must be the place where it lands later), `0123` (Image, untouched), `0057` (all-or-nothing override).
