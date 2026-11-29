@@ -223,6 +223,11 @@ export class PenSampleFeed {
     return flush;
   }
 
+  /** Whether a contact is in progress (the pen or a button is down). */
+  get inContact(): boolean {
+    return this.contact;
+  }
+
   /** Forgets a contact in progress (a tool switch). */
   reset(): void {
     this.queue = [];

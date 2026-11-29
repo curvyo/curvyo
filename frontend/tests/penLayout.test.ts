@@ -63,6 +63,8 @@ test("the layout holds the criterion's controls in order, and nothing else (crit
     [
       "Tools:pencil",
       "Tools:eraser",
+      "Tools:shapes",
+      "Tools:handwriting",
       "Tools:select",
       "Tools:node",
       "Edit:undo",
@@ -144,15 +146,19 @@ test("a touch press does nothing; pen and mouse presses work (criterion 1)", () 
   assert.equal(ignoresPress(""), false, "a keyboard click");
 });
 
-test("one column needs 640 px; below it the View card moves beside the others (criterion 8)", () => {
+// Slice 5 (UX notes 14.1): the Shapes tool made one column 688 px; slice 6 (UX notes 15.1) adds
+// Handwriting: 736 px.
+test("one column needs 736 px; below it the View card moves beside the others (criterion 8)", () => {
   const controls = penControls(STATE, recording([], []));
   assert.equal(cardHeight(4), 200);
   assert.equal(cardHeight(3), 152);
   assert.equal(cardHeight(5), 248);
-  assert.equal(railHeight(controls, false), 640);
-  assert.equal(viewInSecondColumn(640), false);
-  assert.equal(viewInSecondColumn(639), true);
-  // 1920 x 1080 and 1366 x 768 (about 730 px inside the title bar): one column fits.
+  assert.equal(railHeight(controls, false), 736);
+  assert.equal(viewInSecondColumn(736), false);
+  assert.equal(viewInSecondColumn(735), true);
+  // 1920 x 1080: one column; 1366 x 768 (about 730 px inside the title bar): two, nothing clipped.
+  assert.equal(viewInSecondColumn(1040), false);
+  assert.equal(viewInSecondColumn(730), true);
   for (const height of [1040, 730]) assert.ok(railHeight(controls, viewInSecondColumn(height)) <= height, `${height}`);
   // A low window: two columns, still inside it.
   assert.ok(railHeight(controls, viewInSecondColumn(480)) <= 480);

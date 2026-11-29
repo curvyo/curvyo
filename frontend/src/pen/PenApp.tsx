@@ -18,6 +18,7 @@ import { setViewTool, subscribeViewTool, toggleViewTool, viewTool } from "@/lib/
 import { invoke } from "@/platform/host";
 import { PenCorner, PenRail } from "@/pen/PenRail";
 import { PenStrip } from "@/pen/PenStrip";
+import { useHandwriting } from "@/hooks/useHandwriting";
 import { penKeyAllowed } from "@/pen/penKeys";
 import {
   type PenFlags,
@@ -61,7 +62,10 @@ export function PenApp() {
   const gradient = useGradient(editor);
   const sketch = useSketch(editor);
   const [flags, setFlags] = useState(INITIAL_FLAGS);
-  const [eraser, setEraser] = useState(false);
+  // The Pencil's modes in this window: the Eraser or the Shapes tool (UX 10.2, 14.1).
+  const [mode, setMode] = useState<"eraser" | "shapes" | "handwriting" | null>(null);
+  // The Handwriting tool: the result is selected only, never edited here (slice 6 criterion 11).
+  const handwriting = useHandwriting(editor, false);
   const link = usePenWindowLink(editor, FIT_INSETS, flags.followView);
   const panning = useSyncExternalStore(subscribeViewTool, viewTool) === "pan";
   const twoColumns = viewInSecondColumn(useWindowHeight());
@@ -70,7 +74,7 @@ export function PenApp() {
   const fitLeft = railRight(twoColumns) + 24;
 
   // The Eraser is the Pencil's mode: it shows while the Pencil is the tool.
-  const penTool: PenTool = editor.tool === "pencil" ? (eraser ? "eraser" : "pencil") : editor.tool === "node" ? "node" : "select";
+  const penTool: PenTool = editor.tool === "pencil" ? (mode ?? "pencil") : editor.tool === "node" ? "node" : "select";
 
   const changeFlags = (next: PenFlags) => {
     setFlags(next);
@@ -96,10 +100,12 @@ export function PenApp() {
     {
       tool: (tool) => {
         setViewTool("none");
-        const on = tool === "eraser";
-        setEraser(on);
-        getSession()?.set_pencil_eraser(on);
-        editor.setTool(on ? "pencil" : tool);
+        const next = tool === "eraser" || tool === "shapes" || tool === "handwriting" ? tool : null;
+        setMode(next);
+        getSession()?.set_pencil_eraser(next === "eraser");
+        getSession()?.set_pencil_shapes_tool(next === "shapes");
+        editor.setTool(tool === "eraser" || tool === "shapes" || tool === "handwriting" ? "pencil" : tool);
+        handwriting.setOn(next === "handwriting");
       },
       undo: () => editor.pressHistory("undo"),
       redo: () => editor.pressHistory("redo"),
@@ -158,7 +164,7 @@ export function PenApp() {
               className="pointer-events-none absolute top-3 right-[80px] z-20 flex justify-start"
               style={{ left: railRight(twoColumns) + 12 }}
             >
-              <PenStrip editor={editor} tool={penTool} node={nodeBar} />
+              <PenStrip editor={editor} tool={penTool} node={nodeBar} handwriting={handwriting} />
             </div>
           </div>
         )}

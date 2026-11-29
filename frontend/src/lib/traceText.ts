@@ -393,7 +393,8 @@ export type TraceParamName =
 export interface TraceParam {
   name: TraceParamName;
   label: string;
-  kind: "integer" | "length" | "choice" | "toggle";
+  /** `tenths`: one decimal (the Pencil's Hold in seconds, `specs/0158-pen-display` UX 14.1). */
+  kind: "integer" | "length" | "tenths" | "choice" | "toggle";
   unit: string;
   min: number;
   max: number;
@@ -429,6 +430,7 @@ export function clampValue(param: TraceParam, value: number): number {
     return param.default;
   }
   const clamped = Math.min(param.max, Math.max(param.min, value));
+  if (param.kind === "tenths") return Math.round(clamped * 10) / 10;
   return param.kind === "integer" ? Math.round(clamped) : Math.round(clamped * 100) / 100;
 }
 
@@ -454,12 +456,13 @@ export function valueAt(param: TraceParam, p: number, grid: TraceGrid): number {
 
 /** A typed value (criterion 5): a number clamped silently to the range, or `null` for no number. */
 export function parseTyped(param: TraceParam, text: string): number | null {
-  const value = Number.parseFloat(text.replace(",", ".").trim().replace(/(mm|%)$/i, "").trim());
+  const value = Number.parseFloat(text.replace(",", ".").trim().replace(/(mm|%|s)$/i, "").trim());
   return Number.isFinite(value) ? clampValue(param, value) : null;
 }
 
 /** How a field shows its value: whole numbers, millimetres with two decimals. */
 export function valueText(param: TraceParam, value: number): string {
+  if (param.kind === "tenths") return value.toFixed(1);
   return param.kind === "integer" ? String(Math.round(value)) : value.toFixed(2);
 }
 

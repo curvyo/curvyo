@@ -40,6 +40,12 @@ export function shareLines(costs: readonly number[], workers: number): number[][
 /** The reads of `shares` (each worker's lines in its share's order, `null` where nothing was
  * read) back in line order, the empty ones left out. */
 export function mergeReads<T>(shares: readonly number[][], reads: readonly (readonly (T | null)[])[]): T[] {
+  return mergeAllReads(shares, reads).filter((r): r is T => r !== null);
+}
+
+/** As [`mergeReads`], with a `null` kept for every line nothing was read of (the handwriting
+ * reader needs one entry per written line, ADR 0095 W4). */
+export function mergeAllReads<T>(shares: readonly number[][], reads: readonly (readonly (T | null)[])[]): (T | null)[] {
   const total = shares.reduce((n, s) => n + s.length, 0);
   const byLine: (T | null)[] = new Array<T | null>(total).fill(null);
   shares.forEach((share, k) => {
@@ -50,7 +56,7 @@ export function mergeReads<T>(shares: readonly number[][], reads: readonly (read
       byLine[line] = reads[k][j];
     });
   });
-  return byLine.filter((r): r is T => r !== null);
+  return byLine;
 }
 
 /** The reading cost of a line `width` px wide: the recogniser pads it to 1024 px at least. */

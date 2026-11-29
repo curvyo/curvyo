@@ -6,6 +6,7 @@ import { type DropBadgeKind, decodeDragAnswer } from "@/lib/dragAnswer";
 import { type SketchView } from "@/lib/sketchView";
 import { viewTool } from "@/lib/viewTool";
 import { usePencilFeed } from "@/hooks/usePencilFeed";
+import { pressGoesToPencil } from "@/lib/pencilPress";
 
 /** The wheel delta one press of the View card's Zoom stands for (one notch of a mouse wheel). */
 const ZOOM_STEP_DELTA = 100;
@@ -70,6 +71,7 @@ import { joinNoticeText } from "@/lib/nodeText";
 import type { ClosePathResult } from "@/lib/penText";
 import { type LineCode, type SideCode, type TextPathEntry, parseTextPathEntry } from "@/lib/textPathText";
 import { readSelectionKinds } from "@/lib/selectBarGroups";
+import { handwriting, subscribeHandwriting } from "@/lib/handwriting";
 
 /** The canvas's backing-buffer size for a CSS size at the window's current
  * `devicePixelRatio` (`backingBufferFor`; the perf build's ablation can lower the ratio). */
@@ -1313,7 +1315,9 @@ export function useEditorSession(
   const showNoticeRef = useRef(history.showNotice);
   // The Pencil's samples (`specs/0158-pen-display` slice 1): fed by the canvas handlers, flushed
   // by the render loop before each frame.
-  const pencil = usePencilFeed(canvasRef, tool === "pencil");
+  // The Text tool in the Handwriting mode feeds the Pencil too (`specs/0158-pen-display` slice 6).
+  const handwritingOn = useSyncExternalStore(subscribeHandwriting, () => handwriting().on);
+  const pencil = usePencilFeed(canvasRef, tool === "pencil" || (tool === "text" && handwritingOn));
   const pencilRef = useRef(pencil);
   useEffect(() => {
     pencilRef.current = pencil;
@@ -1990,6 +1994,11 @@ export function useEditorSession(
   const setTool = useCallback(
     (next: Tool) => {
       sessionRef.current?.set_tool(next);
+      // The Text tool reopens in its last mode (`specs/0158-pen-display` slice 6, UX notes 15.1).
+      if (next === "text" && handwriting().on) {
+        sessionRef.current?.set_pencil_write(true);
+        sessionRef.current?.set_handwriting_edits(true);
+      }
       syncFromSession();
     },
     [syncFromSession],
@@ -2502,8 +2511,9 @@ export function useEditorSession(
       }
 
       // The Pencil takes its gesture as samples, never as `pointer_down` (ADR 0095 decision 2);
-      // touch is ignored (criterion 11).
-      if (session.tool() === "pencil" && !sketchWorkbenchRef.current) {
+      // touch is ignored (criterion 11). A press beside a converted text in edit mode ends the
+      // edit and is the Pencil's from its first sample (`0158` slice 6 criterion 11).
+      if (pressGoesToPencil(session, event.pointerType, x, y) && !sketchWorkbenchRef.current) {
         if (event.pointerType !== "touch" && event.button === 0) {
           try {
             event.currentTarget.setPointerCapture(event.pointerId);
@@ -2677,7 +2687,7 @@ export function useEditorSession(
         perfSpan("pointermove handler (pan)", moveStart);
         return;
       }
-      if (session?.tool() === "pencil" && !sketchWorkbenchRef.current) {
+      if (session?.pencil_feeds() && !sketchWorkbenchRef.current) {
         const native = event.nativeEvent;
         pencilRef.current.pointer({
           type: "pointermove",
@@ -2767,7 +2777,7 @@ export function useEditorSession(
         return;
       }
       if (event.button === 2 && sketchWorkbenchRef.current) return;
-      if (session.tool() === "pencil" && !sketchWorkbenchRef.current && !panningRef.current) {
+      if (session.pencil_feeds() && !sketchWorkbenchRef.current && !panningRef.current) {
         try {
           event.currentTarget.releasePointerCapture(event.pointerId);
         } catch {

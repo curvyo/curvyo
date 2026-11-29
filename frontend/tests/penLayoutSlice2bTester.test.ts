@@ -52,11 +52,11 @@ test("criterion 1: the fixed control list and order", () => {
   const controls = penControls(STATE, recorder().actions);
   assert.deepEqual(
     controls.map((c) => c.id),
-    ["pencil", "eraser", "select", "node", "undo", "redo", "delete", "zoom-in", "zoom-out", "fit", "pan", "follow", "canvas-only"],
+    ["pencil", "eraser", "shapes", "handwriting", "select", "node", "undo", "redo", "delete", "zoom-in", "zoom-out", "fit", "pan", "follow", "canvas-only"],
   );
   assert.deepEqual(
     controls.map((c) => c.group),
-    ["Tools", "Tools", "Tools", "Tools", "Edit", "Edit", "Edit", "View", "View", "View", "View", "View", "Corner"],
+    ["Tools", "Tools", "Tools", "Tools", "Tools", "Tools", "Edit", "Edit", "Edit", "View", "View", "View", "View", "View", "Corner"],
   );
 });
 
@@ -76,7 +76,8 @@ test("criterion 1: Eraser second tap returns to the Pencil; others choose themse
   const { log, actions } = recorder();
   penControls({ ...STATE, tool: "eraser" }, actions)[1].press();
   penControls(STATE, actions)[1].press();
-  penControls(STATE, actions)[2].press();
+  // Index 4 since slice 6 put Handwriting at 3 (spec 0158 slice 6 criterion 1).
+  penControls(STATE, actions)[4].press();
   assert.deepEqual(log, ["tool:pencil", "tool:eraser", "tool:select"]);
   const eraserOn = penControls({ ...STATE, tool: "eraser" }, actions);
   assert.equal(eraserOn[1].pressed, true);
@@ -167,14 +168,18 @@ test("criterion 7: every host call of the layout is on the allow-list", () => {
   }
 });
 
-test("criterion 8: one column fits 1920x1080 and 1366x768, the View card moves below 640", () => {
+// Slice 5 (UX notes 14.1) adds the Shapes tool, slice 6 (UX notes 15.1) the Handwriting tool: the
+// Tools card grows by 48 px each, one column needs 736; at 1366x768 the View card moves to the
+// second column (spec 0158 slice 6 criterion 1).
+test("criterion 8: one column fits 1920x1080, the View card moves below 736", () => {
   const controls = penControls(STATE, recorder().actions);
   const one = railHeight(controls, false);
-  assert.equal(one, 640);
-  assert.ok(one <= 768 - 38, "fits 1366x768 under a title bar");
+  assert.equal(one, 736);
+  assert.ok(one > 768 - 38, "1366x768 under a title bar takes two columns");
+  assert.ok(railHeight(controls, true) <= 768 - 38, "two columns fit 1366x768");
   assert.ok(one <= 1080 - 38);
-  assert.equal(viewInSecondColumn(639), true);
-  assert.equal(viewInSecondColumn(640), false);
+  assert.equal(viewInSecondColumn(735), true);
+  assert.equal(viewInSecondColumn(736), false);
   assert.equal(viewInSecondColumn(768), false);
   assert.ok(railHeight(controls, true) <= 639, "two columns fit a 600 px window");
   assert.ok(railHeight(controls, true) < one);

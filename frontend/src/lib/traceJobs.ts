@@ -5,7 +5,7 @@
  * worker that failed (customer 2026-11-10).
  */
 
-import { mergeReads, poolPercent, poolSize, readingCost, shareLines } from "./ocrPool.ts";
+import { mergeAllReads, mergeReads, poolPercent, poolSize, readingCost, shareLines } from "./ocrPool.ts";
 
 
 /** A message to the worker. */
@@ -457,6 +457,29 @@ export class TraceRunner {
       return { lines: "", error: response.error, rgba: response.rgba };
     }
     const crops = (JSON.parse(response.lines) as { lines: { quad: number[][]; width: number; samples: number }[] }).lines;
+    const { shares, reads } = await this.readInShares(crops, response.samples, weights, onProgress);
+    const lines = mergeReads(shares, reads as (unknown | null)[][]);
+    onProgress?.(100);
+    return { lines: JSON.stringify({ height: pixels.height, lines, width: pixels.width }), error: "", rgba: response.rgba };
+  }
+
+  /** The reads of the crops `lines` and `samples` (as `ocr_crops` gives them) on the reading
+   * pool, one entry per crop in order, `null` where nothing was read: the handwriting reader's
+   * entry, without the detector (`specs/0158-pen-display` slice 6, ADR 0095 W4). */
+  async readCrops(lines: string, samples: Float32Array, weights: OcrWeights): Promise<unknown[]> {
+    const crops = (JSON.parse(lines) as { lines: { quad: number[][]; width: number; samples: number }[] }).lines;
+    const { shares, reads } = await this.readInShares(crops, samples, weights);
+    return mergeAllReads(shares, reads as (unknown | null)[][]);
+  }
+
+  /** `crops` with their samples `all` read in shares by the pool workers; one failing worker
+   * ends every share. */
+  private async readInShares(
+    crops: { quad: number[][]; width: number; samples: number }[],
+    all: Float32Array,
+    weights: OcrWeights,
+    onProgress?: (percent: number) => void,
+  ): Promise<{ shares: number[][]; reads: unknown[][] }> {
     const offsets: number[] = [];
     let at = 0;
     for (const crop of crops) {
@@ -478,7 +501,7 @@ export class TraceRunner {
         let to = 0;
         for (const i of share) {
           const n = crops[i].samples;
-          samples.set(response.samples.subarray(offsets[i], offsets[i] + n), to);
+          samples.set(all.subarray(offsets[i], offsets[i] + n), to);
           to += n;
         }
         const lines = JSON.stringify({ lines: share.map((i) => crops[i]) });
@@ -495,9 +518,7 @@ export class TraceRunner {
       }
       throw error;
     });
-    const lines = mergeReads(shares, reads as (unknown | null)[][]);
-    onProgress?.(100);
-    return { lines: JSON.stringify({ height: pixels.height, lines, width: pixels.width }), error: "", rgba: response.rgba };
+    return { shares, reads };
   }
 
   /** A pool worker's share: `lines` and `samples` as the crops give them; the weights go along

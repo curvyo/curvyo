@@ -12,6 +12,8 @@ import {
   MousePointer,
   MousePointer2,
   PencilLine,
+  Shapes,
+  Signature,
   Redo2,
   Trash2,
   Undo2,
@@ -24,6 +26,8 @@ import { ignoresPress, type PenControl, type PenGroup } from "@/pen/penLayout";
 const ICONS: Record<string, ReactNode> = {
   pencil: <PencilLine size={20} />,
   eraser: <Eraser size={20} />,
+  shapes: <Shapes size={20} />,
+  handwriting: <Signature size={20} />,
   select: <MousePointer size={20} />,
   node: <MousePointer2 size={20} />,
   undo: <Undo2 size={20} />,

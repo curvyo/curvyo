@@ -42,6 +42,8 @@
 
 const SIZE = 24;
 /** Lucide's `Eraser` outline (24 unit grid). */
+/** Lucide `Shapes`, its triangle (the square and circle are drawn as elements). */
+const SHAPES_GLYPH = "M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z";
 const ERASER_GLYPH =
   "m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21M22 21H7M5 11l9 9";
 /** Lucide's `Scissors` outline (24 unit grid): the Segment eraser (slice 3, UX notes 12.6). */
@@ -126,6 +128,23 @@ export function cursorForHint(hint: string): string | undefined {
   }
   if (hint === "crosshair") {
     return "crosshair";
+  }
+  if (hint === "pencil-shapes") {
+    // Shape mode (`specs/0158-pen-display` UX notes 14.2): a 24 px crosshair, 1 px black over a
+    // white halo, hotspot at the centre, and a 12 px Lucide `Shapes` badge at its lower right.
+    const cross = (stroke: string, width: number) =>
+      `<path d="M12 3v18M3 12h18" stroke="${stroke}" stroke-width="${width}" fill="none"/>`;
+    const badge = (stroke: string, width: number) =>
+      `<g transform="translate(14 14) scale(0.5)" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">` +
+      `<path d="${SHAPES_GLYPH}"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/></g>`;
+    return `url("data:image/svg+xml,${encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE + 2}" height="${SIZE + 2}" viewBox="0 0 ${SIZE + 2} ${SIZE + 2}">` +
+        cross("white", 3) +
+        cross("black", 1) +
+        badge("white", 5) +
+        badge("black", 2) +
+        `</svg>`,
+    )}") 12 12, crosshair`;
   }
   if (hint === "pencil-eraser" || hint === "pencil-eraser-segment") {
     // The Pencil's eraser end (`specs/0158-pen-display` UX notes §5): a 16 px circle, the 8 px

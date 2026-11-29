@@ -2,8 +2,9 @@
 // 10.1 to 10.4): which controls the rail and the corner hold and what a press does, the switches
 // read from the pen page's query and written back, the second column and the touch rule.
 
-/** The pen window's own tool: the Pencil, the Pencil's Eraser mode, Select or Node. */
-export type PenTool = "pencil" | "eraser" | "select" | "node";
+/** The pen window's own tool: the Pencil, the Pencil's Eraser mode, the Shapes tool (the Pencil
+ * with Shape mode and the Round brush, `specs/0158-pen-display` slice 5, UX 14.1), Select or Node. */
+export type PenTool = "pencil" | "eraser" | "shapes" | "handwriting" | "select" | "node";
 
 /** A card of the rail, or the corner. */
 export type PenGroup = "Tools" | "Edit" | "View" | "Corner";
@@ -46,19 +47,24 @@ export interface PenLayoutActions {
 const TOOLS: readonly { tool: PenTool; label: string }[] = [
   { tool: "pencil", label: "Pencil tool (P)" },
   { tool: "eraser", label: "Eraser" },
+  { tool: "shapes", label: "Shapes" },
+  { tool: "handwriting", label: "Handwriting (experimental): write with the pen; after a pause or Convert the writing becomes text" },
   { tool: "select", label: "Select tool (S or Esc)" },
   { tool: "node", label: "Node tool (N)" },
 ];
 
 /** Every control of the layout in its order: Tools, Edit, View, then the corner (criterion 1).
- * A tap on the pressed Eraser returns to the Pencil (UX 10.2). */
+ * A tap on the pressed Eraser, Shapes or Handwriting returns to the Pencil (UX 10.2, 14.1, 15.1). */
 export function penControls(state: PenLayoutState, actions: PenLayoutActions): PenControl[] {
   const tools: PenControl[] = TOOLS.map(({ tool, label }) => ({
     id: tool,
     label,
     group: "Tools",
     pressed: state.tool === tool,
-    press: () => actions.tool(tool === "eraser" && state.tool === "eraser" ? "pencil" : tool),
+    press: () =>
+      actions.tool(
+        (tool === "eraser" || tool === "shapes" || tool === "handwriting") && state.tool === tool ? "pencil" : tool,
+      ),
   }));
   return [
     ...tools,
@@ -113,8 +119,9 @@ export function savePenFlags(
   return invoke("pen_window_flags", { followView: flags.followView, canvasOnly: flags.canvasOnly });
 }
 
-/** Below this window height (CSS px) the View card moves to a second column (UX 10.1). */
-export const ONE_COLUMN_HEIGHT = 640;
+/** Below this window height (CSS px) the View card moves to a second column (UX 10.1; 736 with
+ * the Shapes and Handwriting tools, UX 14.1, 15.1). */
+export const ONE_COLUMN_HEIGHT = 736;
 
 /** Whether the View card stands in a second column at this window height. */
 export function viewInSecondColumn(height: number): boolean {

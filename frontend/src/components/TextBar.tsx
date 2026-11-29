@@ -8,6 +8,8 @@ import { GLYPH } from "@/components/ui/looks";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import { AlignmentGroup } from "@/components/AlignmentGroup";
+import { HandwritingActions, TextModeGroup } from "@/components/HandwritingControls";
+import type { HandwritingControls } from "@/hooks/useHandwriting";
 import { OrientationGroup, WritingModeGroup } from "@/components/WritingGroups";
 import type { OrientationCode, WritingModeCode } from "@/lib/textWritingText";
 import { Divider, useRowStarts } from "@/components/SelectToolbar";
@@ -38,6 +40,8 @@ const NOTICE_MS = 3000;
 
 interface TextControlsProps {
   bar: TextBarState;
+  /** The Handwriting mode hides the Size field: the size follows the writing (`0158` slice 6). */
+  hideSize?: boolean;
   /** The Font button: shows the Fonts tab with the current face row focused. */
   onShowFonts: () => void;
   /** A typed or stepped size; returns the notice under the field, if any. */
@@ -47,7 +51,7 @@ interface TextControlsProps {
 }
 
 /** The two controls, without the pill (the Select bar holds them as a group). */
-export function TextControls({ bar, onShowFonts, onSetSize, onPreviewSize, onReturnFocus }: TextControlsProps) {
+export function TextControls({ bar, hideSize = false, onShowFonts, onSetSize, onPreviewSize, onReturnFocus }: TextControlsProps) {
   const shown = sizeText(bar.sizeMm);
   const [draft, setDraft] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
@@ -100,6 +104,7 @@ export function TextControls({ bar, onShowFonts, onSetSize, onPreviewSize, onRet
           )}
         </button>
       </Tooltip>
+      {hideSize ? null : (
       <div className="relative">
         <NumberField
             width={120}
@@ -164,6 +169,7 @@ export function TextControls({ bar, onShowFonts, onSetSize, onPreviewSize, onRet
           </ActionNotice>
         ) : null}
       </div>
+      )}
     </div>
   );
 }
@@ -217,6 +223,7 @@ export function ExpandButton({
   labels,
   changed,
   onReturnFocus,
+  className = "",
 }: {
   open: boolean;
   /** A press; `byKeyboard` keeps the focus on the button (criteria 11, 15). */
@@ -228,6 +235,8 @@ export function ExpandButton({
   /** The "Changed: ..." line, or `null` (always `null` while open). */
   changed: string | null;
   onReturnFocus: () => void;
+  /** Extra classes: the pen strip's 48px target (`specs/0158-pen-display` UX notes 13.1). */
+  className?: string;
 }) {
   const descriptionId = useId();
   const label = open ? labels.open : labels.closed;
@@ -256,7 +265,7 @@ export function ExpandButton({
               onReturnFocus();
             }
           }}
-          className={`${ICON_BUTTON_CLASS} relative text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)]`}
+          className={`${ICON_BUTTON_CLASS} relative text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)] ${className}`}
         >
           {open ? (
             <ChevronsUp {...GLYPH} aria-hidden />
@@ -284,7 +293,22 @@ export function ExpandButton({
 /** Row 2's container (`0084` criteria 7, 12, 16; UX notes §2): the full inner width of the pill
  * and never wider (`w-0 min-w-full`), so opening it re-wraps no row 1 line; a 1px separator at its
  * top inside the first line's padding; it wraps by whole groups. */
-export function TextRow2({ id, role, children }: { id: string; role: "toolbar" | "group"; children: ReactNode }) {
+export function TextRow2({
+  id,
+  role,
+  children,
+  label = "More text options",
+  wide = false,
+}: {
+  id: string;
+  role: "toolbar" | "group";
+  children: ReactNode;
+  /** The accessible name (the Pencil bar's "More pencil options"). */
+  label?: string;
+  /** As wide as the overlay row allows, the pill as wide as its wider row: the Pencil's row 1
+   * changes width with the brush and row 2 does not (`specs/0158-pen-display` UX notes 13.1). */
+  wide?: boolean;
+}) {
   const rowRef = useRef<HTMLDivElement>(null);
   useRowStarts(rowRef);
   return (
@@ -292,8 +316,8 @@ export function TextRow2({ id, role, children }: { id: string; role: "toolbar" |
       id={id}
       ref={rowRef}
       role={role}
-      aria-label="More text options"
-      className={`${BAR_ROW_CLASS} relative w-0 min-w-full before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)]`}
+      aria-label={label}
+      className={`${BAR_ROW_CLASS} relative ${wide ? "min-w-full" : "w-0 min-w-full"} before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)]`}
     >
       {children}
     </div>
@@ -353,6 +377,8 @@ interface TextBarProps extends TextControlsProps {
   row2: Row2State;
   /** The On path button and groups (`specs/0080-text-on-path`). */
   path: TextPathActions;
+  /** The Text mode choice and the Handwriting mode (`specs/0158-pen-display` slice 6). */
+  handwriting?: HandwritingControls;
 }
 
 /** The Text tool's bar in the overlay row: one pill, row 1 (Font and Size, Alignment, Style,
@@ -369,19 +395,27 @@ export function TextBar({
   glyphs,
   row2,
   path,
+  handwriting,
   ...props
 }: TextBarProps) {
   const rowRef = useRef<HTMLDivElement>(null);
   useRowStarts(rowRef);
   const row2Id = useId();
+  // Handwriting without a text in edit mode: Size, On path and row 2 are hidden (UX notes 15.2).
+  const writing = handwriting?.on === true && !editing;
   return (
     <div
       className="pointer-events-auto flex min-w-0 flex-col rounded-[8px] px-2"
       style={{ background: "var(--toolbar-bg)", boxShadow: "var(--panel-elevation-shadow)" }}
     >
       <div ref={rowRef} role="toolbar" aria-label="Text" className={BAR_ROW_CLASS}>
-        <BarGroup divider={false}>
-          <TextControls {...props} />
+        {handwriting ? (
+          <BarGroup divider={false}>
+            <TextModeGroup handwriting={handwriting.on} onChange={handwriting.setOn} onReturnFocus={props.onReturnFocus} />
+          </BarGroup>
+        ) : null}
+        <BarGroup divider={handwriting !== undefined}>
+          <TextControls {...props} hideSize={writing} />
         </BarGroup>
         <BarGroup>
           <AlignmentGroup align={props.bar.align} onPress={onSetAlign} onReturnFocus={props.onReturnFocus} />
@@ -395,14 +429,33 @@ export function TextBar({
             onReturnFocus={props.onReturnFocus}
           />
         </BarGroup>
-        <BarGroup>
-          <OnPathButton path={path} onReturnFocus={props.onReturnFocus} />
-        </BarGroup>
-        <BarGroup>
-          <TextExpandButton row2={row2} controls={row2Id} bar={props.bar} onReturnFocus={props.onReturnFocus} />
-        </BarGroup>
+        {writing && handwriting ? (
+          <BarGroup>
+            <HandwritingActions
+              pause={handwriting.pause}
+              hasInk={handwriting.hasInk}
+              onPause={handwriting.setPause}
+              onConvert={handwriting.convert}
+              onReturnFocus={props.onReturnFocus}
+            />
+          </BarGroup>
+        ) : (
+          <>
+            <BarGroup>
+              <OnPathButton path={path} onReturnFocus={props.onReturnFocus} />
+            </BarGroup>
+            <BarGroup>
+              <TextExpandButton row2={row2} controls={row2Id} bar={props.bar} onReturnFocus={props.onReturnFocus} />
+            </BarGroup>
+          </>
+        )}
       </div>
-      {row2.open ? (
+      {handwriting?.announcement ? (
+        <span role="status" className="sr-only">
+          {handwriting.announcement}
+        </span>
+      ) : null}
+      {row2.open && !writing ? (
         <TextRow2 id={row2Id} role="toolbar">
           <TextRow2Groups
             bar={props.bar}
