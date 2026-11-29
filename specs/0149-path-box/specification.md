@@ -65,6 +65,8 @@ Customer 2026-11-24 (translated): corners of the path become finger joints; curv
 
 See `specs/0149-path-box/ux-notes.md` (revision 1, 2026-11-24, its three questions decided: Box from path as a Select bar button on one closed outline and as a pick mode of the Generators bar segment, no pointer ghost, corner crosses, curve hatching and piece badges on the inner base, the copy and the untouched source, where the box lands, the shared block with Corner angle, the notices that build anyway).
 
+Renamed in `0167` (criteria 30 to 33): the thickness row says "Thickness" in every box kind, a part thickness that follows it says ", follows thickness", and the Box's Inner width default is 120 mm.
+
 ## Links
 
 Requirements: R-EDIT-055 (`0141`), R-EXT-004, R-EXT-005

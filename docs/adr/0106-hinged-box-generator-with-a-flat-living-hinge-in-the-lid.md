@@ -1,7 +1,7 @@
 # ADR 0106: Hinged box generator with a pin pivot or a living-hinge band
 
-**Status:** Accepted with the story PR of spec `0167` slice 1 (#544), 2026-11-29; Amendment 2 proposed
-2026-11-29 (slices 2, 3, alignment); proposed by the
+**Status:** Accepted with the story PR of spec `0167` slice 1 (#544), 2026-11-29; Amendment 2 accepted
+with the story PR (#TBD) 2026-11-29 (slices 2, 3, alignment); proposed by the
 architect 2026-11-29 for spec
 [`0167`](../../specs/0167-hinge-box/specification.md) (customer 2026-11-29, Frage 473 NEXT-GEN B),
 revised the same day for Frage 481 HINGE-TYPE C (both hinges as a choice). The file keeps its first
@@ -532,6 +532,22 @@ Which part keys a side change keeps: **per role (chosen)** against per position,
     name "Wall thickness", and any test that places a default Box and pins 100 or 106 mm
     (`acceptance_0141`, ui-core and editor-wasm session tests, the Library "Box" tile); the PR lists
     each. Document-core fixtures open stored boxes and do not move.
+
+### Implementation notes of Amendment 2 (2026-11-29)
+
+Where the build differs from the text above, each **(Proposal)**, vetoable at the demo:
+
+- **Plan parts in page axes:** the bottom **and the seat frame** are turned into the page axes for
+  Left, Right and Front (a quarter turn each way, half a turn); walls, lid and small parts are drawn
+  as built. So Front differs from Back only in those two parts' turn and the names; Left and Right
+  likewise (criterion 27's test turns the same two parts).
+- **Names for Right** follow the UX notes 13.4 table literally (`left` "Front", `right` "Back",
+  bearings and discs "Front ..." on `*-left`), the same as for Left.
+- **Ghost of the Band lid:** `Edit::Draft` keeps the Band lid a plain rectangle (decision 10), so
+  its notches do not show in the ghost; the cheeks on the catch wall and the Pin lid's notches do.
+- **Box preset golden** `box_v1.json` is not re-blessed: its test now stores the former 100 mm
+  width, as a stored preset keeps its value.
+- `plate.rs` is over 500 lines with its unit tests (about 400 without).
 
 ### Consequences of Amendment 2
 

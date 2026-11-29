@@ -57,6 +57,8 @@ Nothing. `adrs.md`, ADR 0080 (Accepted 2026-11-23) and `ux-notes.md` exist; the 
 
 See `specs/0141-parametric-generators/ux-notes.md` (the Generators tool and bar in the More tools card, placing at the pointer, the Generator block of the Style tab drawn from the schema, Pitch diameter, clamping with a status notice, instance handles shared with the `0099` revision, Convert to paths, the unknown-kind notice on open, and the questions for the lead; revision 2 in section 15: Value fields with tracks per parameter, no Convert button, no Joint, the gear resize writing Teeth).
 
+Renamed in `0167` (criteria 30 to 33): the thickness row says "Thickness" in every box kind, a part thickness that follows it says ", follows thickness", and the Box's Inner width default is 120 mm.
+
 ## Links
 
 Requirements: R-EDIT-055 (new), R-EXT-004, R-EXT-005
