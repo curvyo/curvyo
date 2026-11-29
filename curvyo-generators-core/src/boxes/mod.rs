@@ -7,32 +7,17 @@ mod tests;
 
 use curvyo_document_core::{Length, Point, Vec2};
 use curvyo_extension_core::{
-    Edit, GenerateRequest, Generated, Handle, Param, ParamValue, Part, StoredParams,
+    Edit, GenerateRequest, Generated, Handle, ParamValue, Part, StoredParams,
 };
 
 use crate::fingers::Split;
 use crate::joint_layout::{self, Joints};
 use crate::outline::translated;
 use crate::plate::{Corner, Edge, Fingers, Plate};
-use crate::values::Values;
+use crate::schema::flatten;
+use crate::values::{Values, raw_mm};
 
 pub(crate) use schema::groups;
-
-/// Every box parameter, in order.
-pub(crate) fn params() -> Vec<Param> {
-    groups()
-        .into_iter()
-        .flat_map(|group| group.params)
-        .collect()
-}
-
-fn raw_mm(params: &StoredParams, key: &str, default: f64) -> f64 {
-    params
-        .get(key)
-        .and_then(ParamValue::from_stored)
-        .and_then(|value| value.length().map(Length::as_mm))
-        .unwrap_or(default)
-}
 
 /// The stored values with a resize applied before the schema clamps them.
 fn edited(request: &GenerateRequest<'_>) -> StoredParams {
@@ -217,7 +202,7 @@ fn handles(plates: &[Plate], origins: &[Point], half: f64) -> Vec<Handle> {
 
 /// Generates the box `request` asks for.
 pub(crate) fn generate(request: &GenerateRequest<'_>) -> Generated {
-    let schema = params();
+    let schema = flatten(groups());
     let mut v = Values::read(&schema, &edited(request));
     let (iw, id, ih) = (
         v.mm("inner_width"),
@@ -291,7 +276,7 @@ pub(crate) fn generate(request: &GenerateRequest<'_>) -> Generated {
 
 #[cfg(test)]
 pub(crate) fn plates_for_tests(sizes_json: &StoredParams) -> Vec<Plate> {
-    let schema = params();
+    let schema = flatten(groups());
     let mut v = Values::read(&schema, sizes_json);
     let (iw, id, ih) = (
         v.mm("inner_width"),

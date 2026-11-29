@@ -15,8 +15,8 @@ mod tests;
 use curvyo_document_core::{Length, Point};
 use curvyo_extension_core::{Edit, GenerateRequest, Generated, ParamValue};
 
-use super::layout::{Piece, place};
 use crate::joint_layout::Joints;
+use crate::part_layout::{Piece, place};
 use crate::slit_bend::SlitPattern;
 use crate::values::Values;
 

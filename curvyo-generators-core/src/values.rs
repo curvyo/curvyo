@@ -5,6 +5,15 @@
 use curvyo_document_core::Length;
 use curvyo_extension_core::{Bound, Clamp, Param, ParamKind, ParamValue, StoredParams};
 
+/// The length stored under `key` in `params`, or `default` when it is missing or not a length.
+pub(crate) fn raw_mm(params: &StoredParams, key: &str, default: f64) -> f64 {
+    params
+        .get(key)
+        .and_then(ParamValue::from_stored)
+        .and_then(|value| value.length().map(Length::as_mm))
+        .unwrap_or(default)
+}
+
 /// The values of one generation and the clamps they went through.
 pub(crate) struct Values<'a> {
     schema: &'a [Param],
@@ -94,6 +103,12 @@ impl<'a> Values<'a> {
             .and_then(ParamValue::from_stored)
             .or_else(|| self.param(key).map(|param| param.default.clone()))
             .unwrap_or(ParamValue::Switch(false))
+    }
+
+    /// `key` as the maker typed it: `Some` unless it is stored 0 (automatic).
+    pub(crate) fn own(&self, key: &str) -> Option<f64> {
+        let value = self.mm(key);
+        (value > 0.0).then_some(value)
     }
 
     pub(crate) fn mm(&self, key: &str) -> f64 {

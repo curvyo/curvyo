@@ -2,22 +2,20 @@
 //! corners, with an inner base, a cover, a seat ring and a lid (ADR 0082 §5, spec `0147`).
 
 mod curved_top;
-pub(crate) mod layout;
 pub(crate) mod schema;
 
 use curvyo_document_core::{Length, Point, Vec2};
-use curvyo_extension_core::{
-    Edit, GenerateRequest, Generated, Handle, Param, ParamValue, StoredParams,
-};
+use curvyo_extension_core::{Edit, GenerateRequest, Generated, Handle, ParamValue, StoredParams};
 
 use crate::footprint::{Footprint, Tab};
 use crate::joint_layout::{self, Joints};
-use crate::slit_bend::{SlitKind, SlitPattern};
+use crate::part_layout::{Piece, place};
+use crate::schema::flatten;
+use crate::slit_bend::SlitPattern;
 use crate::tab_layout::WindowSpec;
-use crate::values::Values;
+use crate::values::{Values, raw_mm};
 use crate::wall::{Joint, Wall};
 use crate::wall_plates::{Hollow, opening, plain, tabbed};
-use layout::{Piece, place};
 
 pub(crate) use schema::groups;
 
@@ -28,22 +26,6 @@ const FOLLOWING: [&str; 4] = [
     "ring_thickness",
     "lid_thickness",
 ];
-
-/// Every rounded box parameter, in order.
-pub(crate) fn params() -> Vec<Param> {
-    groups()
-        .into_iter()
-        .flat_map(|group| group.params)
-        .collect()
-}
-
-fn raw_mm(params: &StoredParams, key: &str, default: f64) -> f64 {
-    params
-        .get(key)
-        .and_then(ParamValue::from_stored)
-        .and_then(|value| value.length().map(Length::as_mm))
-        .unwrap_or(default)
-}
 
 /// The stored values with a resize applied before the schema clamps them: only the three inner
 /// sizes scale, so the slit count follows the new perimeter (spec `0147` criterion 7).
@@ -82,12 +64,6 @@ struct Sizes {
     limits: Vec<(&'static str, ParamValue)>,
 }
 
-/// `key` as the maker typed it: `Some` unless it is stored 0 (automatic).
-pub(crate) fn own(v: &Values<'_>, key: &str) -> Option<f64> {
-    let value = v.mm(key);
-    (value > 0.0).then_some(value)
-}
-
 /// The values, clamped in the order the limits depend on each other (spec `0147` criterion 4).
 fn clamp(v: &mut Values<'_>) -> Sizes {
     let (width, depth, height) = (
@@ -108,10 +84,10 @@ fn clamp(v: &mut Values<'_>) -> Sizes {
     let seat = v.switch("lid") && v.switch("lid_seat");
     // The ring's opening keeps two wall thicknesses across (a following value is limited quietly).
     let ring_limit = ((smallest - 2.0 * wall) / 4.0).max(0.1);
-    if own(v, "ring_thickness").is_some() {
+    if v.own("ring_thickness").is_some() {
         v.limit_mm("ring_thickness", 0.1, ring_limit);
     }
-    let used = |v: &Values<'_>, key: &str| own(v, key).unwrap_or(wall);
+    let used = |v: &Values<'_>, key: &str| v.own(key).unwrap_or(wall);
     let (base, cover, lid) = (
         used(v, "plate_thickness"),
         used(v, "cover_thickness"),
@@ -162,57 +138,7 @@ fn clamp(v: &mut Values<'_>) -> Sizes {
 
 /// The slit values: typed ones are clamped, automatic ones derived and reported.
 fn slit_values(v: &mut Values<'_>, s: &Sizes, strip_height: f64) -> (SlitPattern, bool) {
-    slit_values_for(v, (s.wall, s.kerf, s.radius), strip_height)
-}
-
-/// The slit values for a wall of thickness `wall`, kerf `kerf` and bends of `radius` (the radius
-/// the automatic spacing is derived from).
-pub(crate) fn slit_values_for(
-    v: &mut Values<'_>,
-    (wall, kerf, radius): (f64, f64, f64),
-    strip_height: f64,
-) -> (SlitPattern, bool) {
-    if own(v, "slit_width").is_some() {
-        v.limit_mm("slit_width", kerf + 0.2, f64::MAX);
-    }
-    let width = own(v, "slit_width").unwrap_or(kerf + 0.3);
-    let kind = match v.choice("slit_pattern").as_str() {
-        "offset" => SlitKind::Offset,
-        "wave" => SlitKind::Wave,
-        _ => SlitKind::Straight,
-    };
-    // Wave slots lean 28 degrees: neighbours need (width + 1 mm) / 0.88 (ADR 0082 §5).
-    let least = if kind == SlitKind::Wave {
-        (width + 1.0) / 0.88
-    } else {
-        width + 1.0
-    };
-    if own(v, "slit_spacing").is_some() {
-        if kind == SlitKind::Wave {
-            v.limit_min_for("slit_spacing", least, "Wave pattern");
-        } else {
-            v.limit_mm("slit_spacing", least, f64::MAX);
-        }
-    }
-    let spacing = own(v, "slit_spacing").unwrap_or((0.22 * radius).max(least));
-    let rows = match v.count("slit_rows") {
-        0 => {
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let rows = (strip_height / (10.0 * wall)).round().max(1.0) as u32;
-            rows
-        }
-        typed => typed,
-    };
-    (
-        SlitPattern {
-            kind,
-            width: Length::from_mm(width),
-            spacing: Length::from_mm(spacing),
-            bridge: Length::from_mm(wall),
-            rows,
-        },
-        v.choice("wall_slits") == "all",
-    )
+    crate::fields::slits::read(v, (s.wall, s.kerf, s.radius), strip_height)
 }
 
 /// The plates: cover, lid, inner base and ring, in the order of the parts of the layout.
@@ -274,7 +200,7 @@ fn plates(
 
 /// Generates the rounded box `request` asks for.
 pub(crate) fn generate(request: &GenerateRequest<'_>) -> Generated {
-    let schema = params();
+    let schema = flatten(groups());
     let mut v = Values::read(&schema, &edited(request));
     if v.choice("top_shape") == "curved" {
         return curved_top::generate(request, v);
@@ -299,7 +225,7 @@ pub(crate) fn generate(request: &GenerateRequest<'_>) -> Generated {
         mm(s.wall),
     );
     let widest = [s.base, s.ring, s.lid].into_iter().fold(0.0, f64::max);
-    if own(&v, "joint_width").is_some() {
+    if v.own("joint_width").is_some() {
         v.limit_mm("joint_width", joint_layout::least_width(s.kerf), f64::MAX);
     }
     let fitted = inner.joint_fit(Joints::read(&v, "joint_width"), widest);
@@ -404,7 +330,7 @@ fn used_values(
 
 /// The size handles on the inner base, the height handle on the strip and the corner radius
 /// handle on the inner base's top-right corner (UX notes of `0147` §6).
-fn handles(placed: &[layout::Placed], inner: &Footprint, s: &Sizes) -> Vec<Handle> {
+fn handles(placed: &[crate::part_layout::Placed], inner: &Footprint, s: &Sizes) -> Vec<Handle> {
     let origin = |role: &str| {
         placed
             .iter()

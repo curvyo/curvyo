@@ -5,6 +5,11 @@ use curvyo_extension_core::{
     ChoiceOption, Curve, Degrees, Param, ParamGroup, ParamKind, ParamValue, ShownWhen, Track,
 };
 
+/// Every row of `groups`, in order.
+pub(crate) fn flatten(groups: Vec<ParamGroup>) -> Vec<Param> {
+    groups.into_iter().flat_map(|group| group.params).collect()
+}
+
 /// A length row.
 pub(crate) fn length(
     key: &'static str,

@@ -10,7 +10,7 @@ use super::hollow::lid_with_hollow;
 use crate::contour::{Contour, Seg};
 use crate::footprint::{Footprint, Shape, Tab};
 use crate::outline::reversed;
-use crate::rounded_box::layout::Piece;
+use crate::part_layout::Piece;
 use crate::wall_plates::{Hollow, plain, plain_at, tabbed};
 
 pub(crate) fn contour_shapes(contour: &Contour) -> Vec<Shape> {

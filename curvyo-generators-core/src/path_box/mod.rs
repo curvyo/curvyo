@@ -19,15 +19,15 @@ mod spans;
 
 use curvyo_document_core::{Length, Point, Vec2};
 use curvyo_extension_core::{
-    ClosedPath, Cubic, Edit, GenerateRequest, Generated, Mark, Marks, Param, ParamValue,
-    StoredParams, Warning,
+    ClosedPath, Cubic, Edit, GenerateRequest, Generated, Mark, Marks, ParamValue, StoredParams,
+    Warning,
 };
 
 use crate::joint_layout;
-use crate::rounded_box::layout::{Placed, place};
-use crate::rounded_box::{own, slit_values_for};
+use crate::part_layout::{Placed, place};
+use crate::schema::flatten;
 use crate::slit_bend::SlitKind;
-use crate::values::Values;
+use crate::values::{Values, raw_mm};
 use crate::wall::LocalSpacing;
 use build::{Measures, build};
 use check::{check, default_outline};
@@ -45,14 +45,6 @@ const FOLLOWING: [&str; 4] = [
     "lid_thickness",
 ];
 
-/// Every path box parameter, in order.
-pub(crate) fn params() -> Vec<Param> {
-    groups()
-        .into_iter()
-        .flat_map(|group| group.params)
-        .collect()
-}
-
 fn scaled(path: &ClosedPath, factor: f64) -> ClosedPath {
     let by = |p: Point| Point::new(p.x * factor, p.y * factor);
     ClosedPath {
@@ -67,14 +59,6 @@ fn scaled(path: &ClosedPath, factor: f64) -> ClosedPath {
             })
             .collect(),
     }
-}
-
-fn raw_mm(params: &StoredParams, key: &str, default: f64) -> f64 {
-    params
-        .get(key)
-        .and_then(ParamValue::from_stored)
-        .and_then(|value| value.length().map(Length::as_mm))
-        .unwrap_or(default)
 }
 
 /// The stored values with a resize applied before the schema clamps them: the outline and Inner
@@ -148,7 +132,7 @@ fn measures(v: &mut Values<'_>, area: f64, draft: bool) -> Measures {
     v.limit_mm("thickness", 0.0, libm::sqrt(area) / 4.0);
     let wall = v.mm("thickness");
     let (seat, lid_on) = (v.switch("lid") && v.switch("lid_seat"), v.switch("lid"));
-    let used = |v: &Values<'_>, key: &str| own(v, key).unwrap_or(wall);
+    let used = |v: &Values<'_>, key: &str| v.own(key).unwrap_or(wall);
     let (base, cover, ring, lid) = (
         used(v, "plate_thickness"),
         used(v, "cover_thickness"),
@@ -162,11 +146,11 @@ fn measures(v: &mut Values<'_>, area: f64, draft: bool) -> Measures {
         v.limit_mm("base_inset", wall, f64::MAX);
     }
     let kerf = v.mm("kerf");
-    if own(v, "joint_width").is_some() {
+    if v.own("joint_width").is_some() {
         v.limit_mm("joint_width", joint_layout::least_width(kerf), f64::MAX);
     }
     let strip_height = v.mm("base_inset") + base + height + top_part(lid_on, seat, ring, lid);
-    let (pattern, _) = slit_values_for(v, (wall, kerf, 2.0 * wall), strip_height);
+    let (pattern, _) = crate::fields::slits::read(v, (wall, kerf, 2.0 * wall), strip_height);
     let least = if pattern.kind == SlitKind::Wave {
         (pattern.width.as_mm() + 1.0) / 0.88
     } else {
@@ -188,7 +172,7 @@ fn measures(v: &mut Values<'_>, area: f64, draft: bool) -> Measures {
         hollow: (seat && v.switch("finger_hollow"))
             .then(|| (v.mm("hollow_width"), v.mm("hollow_depth"))),
         pattern,
-        local: (own(v, "slit_spacing").is_none()).then_some(LocalSpacing {
+        local: (v.own("slit_spacing").is_none()).then_some(LocalSpacing {
             factor: 0.22,
             least,
         }),
@@ -278,7 +262,7 @@ fn marks(built: &build::Built, placed: &[Placed]) -> Marks {
 
 /// Generates the path box `request` asks for.
 pub(crate) fn generate(request: &GenerateRequest<'_>) -> Generated {
-    let schema = params();
+    let schema = flatten(groups());
     let (raw, resized) = edited(request);
     let mut v = Values::read(&schema, &raw);
     let outline = v.path("outline").unwrap_or_else(default_outline);

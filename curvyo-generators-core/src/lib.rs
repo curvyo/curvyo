@@ -10,12 +10,14 @@
 
 mod boxes;
 mod contour;
+mod fields;
 mod fingers;
 mod footprint;
 mod gear;
 mod joint_layout;
 mod manifest;
 mod outline;
+mod part_layout;
 mod path_box;
 mod plate;
 mod rounded_box;

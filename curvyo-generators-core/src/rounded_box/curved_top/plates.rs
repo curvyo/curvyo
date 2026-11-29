@@ -6,8 +6,8 @@ use super::Sizes;
 use super::strip::tab_centres;
 use crate::fingers::Split;
 use crate::joint_layout;
+use crate::part_layout::Piece;
 use crate::plate::{Corner, Edge, Fingers, Plate};
-use crate::rounded_box::layout::Piece;
 use crate::wall_plates::Hollow;
 
 /// The finger pieces of each joint, by the thinner of its two parts (spec criterion 18) or the
