@@ -3,6 +3,7 @@ import { GLYPH } from "@/components/ui/looks";
 
 import { OverrideRow } from "@/components/panel/CloneBlock";
 import { EntryField } from "@/components/panel/EntryField";
+import { OperationItemBurnRows } from "@/components/panel/OperationBurnPart";
 import { OptionFieldView } from "@/components/panel/OperationOptionsPart";
 import { OperationItemPathRows } from "@/components/panel/OperationPathPart";
 import { TabsGlyph } from "@/components/panel/OperationGlyphs";
@@ -47,8 +48,9 @@ export function OperationTabsGroup({ row, tools, onReturnFocus }: { row: Operati
 }
 
 /**
- * The item part of an unfolded Cut or Cut-out row (`specs/0139` criteria 5, 6, 19 to 21,
- * `ux-notes.md` 3): the Tabs pill "Operation's | Own" with its readout for the selected items,
+ * The item part of an unfolded row (`specs/0139` criteria 5, 6, 19 to 21; `specs/0166` criterion 5,
+ * `ux-notes.md` 3): the Burns rows first (every kind but Image), then on a Cut or Cut-out the Tabs
+ * pill "Operation's | Own" with its readout for the selected items,
  * while a tab handle is current its Width field with the reset to the operation's width, then the
  * Path options, Start and Direction rows.
  */
@@ -64,7 +66,7 @@ export function OperationItemPart({
   onReturnFocus: () => void;
 }) {
   const item = row.itemTabs;
-  if (item === null) return null;
+  if (item === null && row.itemBurn === null) return null;
   return (
     <div
       role="group"
@@ -74,6 +76,28 @@ export function OperationItemPart({
       className={`flex flex-col gap-1 ${chip ? "pb-7" : ""}`}
     >
       <div aria-hidden className="my-1 h-px" style={HAIRLINE} />
+      <OperationItemBurnRows row={row} tools={tools} onReturnFocus={onReturnFocus} />
+      {item === null ? null : <ItemTabRows row={row} item={item} chip={chip} tools={tools} onReturnFocus={onReturnFocus} />}
+    </div>
+  );
+}
+
+/** The Tabs pill, readout and width chip of the item part, then its path rows (`specs/0139`). */
+function ItemTabRows({
+  row,
+  item,
+  chip,
+  tools,
+  onReturnFocus,
+}: {
+  row: OperationRow;
+  item: NonNullable<OperationRow["itemTabs"]>;
+  chip: TabChip | null;
+  tools: OperationToolsApi;
+  onReturnFocus: () => void;
+}) {
+  return (
+    <>
       <OverrideRow
         label="Tabs"
         segments={[
@@ -125,6 +149,6 @@ export function OperationItemPart({
         </div>
       ) : null}
       <OperationItemPathRows row={row} tools={tools} onReturnFocus={onReturnFocus} />
-    </div>
+    </>
   );
 }

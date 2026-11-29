@@ -73,6 +73,62 @@ export interface OperationRow {
   /** The Path options, Start and Direction rows of the item part (`specs/0139` criteria 19 to
    * 21); `null` when `itemTabs` is. */
   itemPath: ItemPath | null;
+  /** The Burns strip of the unfolded row (`specs/0166` criterion 4); `null` folded or without it. */
+  burn: BurnRow | null;
+  /** The item part's Burns rows (`specs/0166` criterion 5); `null` without a stroked selected item. */
+  itemBurn: ItemBurn | null;
+}
+
+/** What an operation burns of an item with a stroke (`specs/0166`). */
+export type BurnValue = "path" | "stroke" | "both";
+
+export const BURN_VALUES: readonly BurnValue[] = ["path", "stroke", "both"];
+
+/** The Burns strip of an unfolded row (`specs/0166` `ux-notes.md` 2). */
+export interface BurnRow {
+  /** The picked value, `null` while unset. */
+  value: BurnValue | null;
+  /** The values the items get by the built-in default (the Default look). */
+  defaults: BurnValue[];
+}
+
+/** The Burns rows of the item part (`specs/0166` `ux-notes.md` 3.2). */
+export interface ItemBurn {
+  /** Own pressed (`true`), Operation's (`false`), mixed (`null`). */
+  own: boolean | null;
+  /** The own value of every selected item when they agree. */
+  value: BurnValue | null;
+  /** The values the selected items burn by. */
+  values: BurnValue[];
+}
+
+function asBurnValue(value: unknown): BurnValue | null {
+  return (BURN_VALUES as readonly unknown[]).includes(value) ? (value as BurnValue) : null;
+}
+
+function asBurnValues(value: unknown): BurnValue[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const out = value.map(asBurnValue);
+  return out.every((v): v is BurnValue => v !== null) ? out : undefined;
+}
+
+function asBurnRow(value: unknown): BurnRow | null | undefined {
+  if (value === null || value === undefined) return null;
+  if (!isObject(value)) return undefined;
+  const defaults = asBurnValues(value.defaults);
+  const picked = value.value === null ? null : asBurnValue(value.value);
+  if (defaults === undefined || (value.value !== null && picked === null)) return undefined;
+  return { value: picked, defaults };
+}
+
+function asItemBurn(value: unknown): ItemBurn | null | undefined {
+  if (value === null || value === undefined) return null;
+  if (!isObject(value)) return undefined;
+  const values = asBurnValues(value.values);
+  const own = value.own === null ? null : typeof value.own === "boolean" ? value.own : undefined;
+  const picked = value.value === null ? null : asBurnValue(value.value);
+  if (values === undefined || own === undefined || (value.value !== null && picked === null)) return undefined;
+  return { own, value: picked, values };
 }
 
 /** The path rows of the item part (`specs/0139` `ux-notes.md` 3.2 rows 2 to 4). */
@@ -268,9 +324,13 @@ function asRow(value: unknown): OperationRow | null {
   const groupInPart = value.group_in_part === null ? null : typeof value.group_in_part === "string" ? value.group_in_part : undefined;
   const itemTabs = asItemTabs(value.item_tabs);
   const itemPath = asItemPath(value.item_path);
+  const burn = asBurnRow(value.burn);
+  const itemBurn = asItemBurn(value.item_burn);
   if (
     itemTabs === undefined ||
     itemPath === undefined ||
+    burn === undefined ||
+    itemBurn === undefined ||
     groupInPart === undefined ||
     run === undefined ||
     numbers === undefined ||
@@ -313,6 +373,8 @@ function asRow(value: unknown): OperationRow | null {
     accessibleName: value.accessible_name,
     itemTabs,
     itemPath,
+    burn,
+    itemBurn,
   };
 }
 
