@@ -3079,3 +3079,14 @@ The Parts row of the Generator block does not highlight its part on the canvas o
 part has no context-menu entry for Detach or Attach (UX notes §9 lets slice 3 leave both out). **Resolution:** build them only if
 the customer asks at the demo.
 
+
+## `curve25519-dalek` 4.1.3 stays in the tree through `spake2` 0.4 (RUSTSEC-2026-0620, 2026-11-29)
+
+[RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html): scalar multiplication in the
+AVX-512 backend of `curve25519-dalek` can give wrong results; patched in 5.1.0 only. `curvyo-crypto-core`
+and `ed25519-dalek` are on 5.1.0. `spake2` 0.4 (`curvyo-connector-io`, ADR 0035) requires
+`curve25519-dalek` 4, which has no patched release. The 4.0 to 4.1.3 line selects that backend only when
+built with a nightly compiler; `rust-toolchain.toml` pins stable, so the builds we ship do not contain it.
+The advisory is on the `ignore` lists of `deny.toml` and `.github/workflows/audit.yml`.
+**Resolution:** move to `spake2` 0.5 (on `curve25519-dalek` 5) when it is released, then remove both
+ignore entries. Trigger: the `spake2` 0.5 release, or any move of the toolchain pin off stable.
