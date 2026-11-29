@@ -5,6 +5,12 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "The Curvyo sealing and keyring layer: envelopes, key wraps, identities and the signed keyring replay (pure, wasm-compatible, no randomness or clock)."
+# One test binary instead of one per file in `tests/` (`docs/guides/build-performance.md`).
+autotests = false
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
 
 [lints]
 workspace = true

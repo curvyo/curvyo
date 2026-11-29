@@ -144,7 +144,7 @@ proptest! {
 /// The time-boxed soak run of ADR 0020 §2 (the PR records one 600 s run): table-targeted random
 /// mutations, every Latin glyph drawn, each case under 2 s (no hang). Stable Rust has no
 /// `cargo fuzz`, so this harness takes its place (`plan.md`, dated notes). Run with
-/// `CURVYO_HOSTILE_SECONDS=600 cargo test --release -p curvyo-text-core --test hostile -- --ignored`.
+/// `CURVYO_HOSTILE_SECONDS=600 cargo test --release -p curvyo-text-core --test all hostile:: -- --ignored`.
 #[test]
 #[ignore = "time-boxed soak run, started by hand"]
 fn ac32_soak_mutations() {

@@ -5,6 +5,20 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "The Curvyo interaction layer: pen/node tool state machines, hit-testing, selection and command dispatch (pure, wasm-compatible)."
+# One test binary instead of one per file in `tests/` (`docs/guides/build-performance.md`).
+autotests = false
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
+
+[[test]]
+name = "budget"
+path = "tests/budget.rs"
+
+[[test]]
+name = "tiling_golden"
+path = "tests/tiling_golden.rs"
 
 [lints]
 workspace = true

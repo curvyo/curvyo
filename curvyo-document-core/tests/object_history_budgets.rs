@@ -3,7 +3,7 @@
 //! 20,000, the first build of the per-object index takes up to 300 ms, a commit extends it within
 //! 1 ms, and an object undo of a step 1,000 steps back stays within the budget of `0020`.
 //! Release builds, `#[ignore]`d, four times each figure:
-//! `cargo test --release -p curvyo-document-core --test object_history_budgets -- --ignored --nocapture`.
+//! `cargo test --release -p curvyo-document-core --test budget object_history_budgets:: -- --ignored --nocapture`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::cast_precision_loss)]
 

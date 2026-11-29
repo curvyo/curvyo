@@ -1701,7 +1701,7 @@ fn c126_same_bytes_same_document() {
 /// Criterion 126: 1,000 mixed real arcs, polygons and stars import in under 0.5 s of this
 /// thread's CPU time (native release build, as criterion 71) and all stay primitives.
 #[test]
-#[ignore = "budget: cargo test --release -p curvyo-ui-core --test acceptance_0024_slice3_tester -- --ignored"]
+#[ignore = "budget: cargo test --release -p curvyo-ui-core --test all acceptance_0024_slice3_tester:: -- --ignored"]
 fn c126_budget_1000_real_shapes_thread_cpu_time() {
     let text = thousand_real_shapes();
     let mut best = Duration::MAX;

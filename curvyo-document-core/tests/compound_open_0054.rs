@@ -17,7 +17,7 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 /// The committed golden. Regenerate with
-/// `CURVYO_WRITE_FIXTURES=1 cargo test -p curvyo-document-core --test compound_open_0054`.
+/// `CURVYO_WRITE_FIXTURES=1 cargo test -p curvyo-document-core --test all compound_open_0054::`.
 const GOLDEN: &str = "compound_open.curvyo";
 
 fn id(n: u64) -> AnchorId {

@@ -5,7 +5,7 @@
 //! (`CLAUDE.md` §5); asserted at the stated figure in an optimised build (measured 0.15 s and
 //! 0.12 s), run as smoke tests in a debug one, like `sync_cpu_budget.rs`. The first sync must also finish within
 //! 60 s of simulated LAN time. Run:
-//! `cargo test --release -p curvyo-editor-wasm --test library_fonts_cpu_budget -- --nocapture`.
+//! `cargo test --release -p curvyo-editor-wasm --test budget library_fonts_cpu_budget:: -- --nocapture`.
 
 #![cfg(unix)]
 #![allow(clippy::unwrap_used, missing_docs)]

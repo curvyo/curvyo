@@ -894,7 +894,7 @@ fn a_press_on_a_radius_handle_starts_that_drag_with_or_without_shift() {
 /// rectangles, all selected, dragged. The budget is 8 ms of CPU time for
 /// `Session::draw_list()` per frame (half of a 16.7 ms frame); the gate is
 /// 50 fps, 20 ms. Run in release by the tester:
-/// `cargo test --release -p curvyo-editor-wasm --test unified_object_editing -- --ignored --nocapture`.
+/// `cargo test --release -p curvyo-editor-wasm --test all unified_object_editing:: -- --ignored --nocapture`.
 #[test]
 #[ignore = "benchmark: run in release with --ignored --nocapture"]
 fn a_200_object_move_draws_within_the_frame_budget() {

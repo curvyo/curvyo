@@ -9,7 +9,7 @@
 //! inputs through the editor wasm in Chromium and compares (criterion 13, ADR 0028 §6).
 //!
 //! Timings (release, `#[ignore]`):
-//! `RAYON_NUM_THREADS=1 cargo test --release -p curvyo-editor-wasm --test acceptance_0091_tester
+//! `RAYON_NUM_THREADS=1 cargo test --release -p curvyo-editor-wasm --test all acceptance_0091_tester::
 //! -- --ignored --nocapture`.
 
 #![allow(

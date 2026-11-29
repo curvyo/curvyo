@@ -1022,7 +1022,7 @@ fn two_hundred() -> String {
 
 /// Criterion 43: 200 characters on 1,000 cubics: a position-handle drag frame (drag values,
 /// layout) and a carrier node drag frame (preview, layout) within 33 ms. Release build:
-/// `cargo nextest run --release -p curvyo-ui-core --test acceptance_0080_tester --run-ignored only`.
+/// `cargo nextest run --release -p curvyo-ui-core --test all acceptance_0080_tester:: --run-ignored only`.
 #[test]
 #[ignore = "release-mode benchmark"]
 fn c43_budget_drag_frames_within_33_ms() {

@@ -7,7 +7,7 @@
 //! (dense samples against polyline segments), never with the engine's.
 //!
 //! `zero_wrong_sure_letters_full_sweep` and `cpu_numbers` are `#[ignore]` and print numbers:
-//! `cargo test --release -p curvyo-text-core --test acceptance_0088_partA_tester -- --ignored --nocapture`.
+//! `cargo test --release -p curvyo-text-core --test all acceptance_0088_partA_tester:: -- --ignored --nocapture`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

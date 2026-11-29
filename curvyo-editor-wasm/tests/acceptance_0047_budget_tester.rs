@@ -3,7 +3,7 @@
 //! budget (one preview step under 50 ms; the draw is the artwork's own cost) with the pale red box drawn, and the box adds no second
 //! pass over the objects (the step is not slower than a scale step, which draws no box, by more
 //! than 25 %). Run in release:
-//! `cargo test --release -p curvyo-editor-wasm --test acceptance_0047_budget_tester -- --ignored --nocapture`.
+//! `cargo test --release -p curvyo-editor-wasm --test budget acceptance_0047_budget_tester:: -- --ignored --nocapture`.
 
 #![allow(
     missing_docs,

@@ -1135,7 +1135,7 @@ fn big_select_all(s: &mut Session, extent: f64) {
 }
 
 #[test]
-#[ignore = "release performance: cargo test --release -p curvyo-editor-wasm --test acceptance_0035_tester -- --ignored"]
+#[ignore = "release performance: cargo test --release -p curvyo-editor-wasm --test all acceptance_0035_tester:: -- --ignored"]
 fn c19_a_rectangle_with_1000_circles() {
     let d = Document::new(1);
     d.create_path(&square(0.0, 0.0, 1000.0), true);

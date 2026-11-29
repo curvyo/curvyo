@@ -2,7 +2,7 @@
 //! S3), thread CPU time: 2000 samples on a 300 mm S-curve in batches of 64; the cost of a batch is
 //! the session's `pen_samples` for it plus the frame's draw list, the minimum of 5 replays in fresh
 //! sessions. The batch ending at sample 200 and the one ending at 2000 each cost at most 3 ms in a
-//! release build (`cargo test --release -p curvyo-editor-wasm --test pencil_live_cpu_time`), and
+//! release build (`cargo test --release -p curvyo-editor-wasm --test budget pencil_live_cpu_time::`), and
 //! the second at most twice the first. Debug builds get twelve times the limits.
 
 #![allow(clippy::unwrap_used, missing_docs)]

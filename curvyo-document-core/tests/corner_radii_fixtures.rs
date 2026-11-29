@@ -6,7 +6,7 @@
 //! opening writes nothing.
 //!
 //! Fixtures are written by the `#[ignore]`d generator below
-//! (`cargo test -p curvyo-document-core --test corner_radii_fixtures
+//! (`cargo test -p curvyo-document-core --test all corner_radii_fixtures::
 //! generate_corner_radii_fixtures -- --ignored`; `future_format_version.curvyo`
 //! comes from `container.rs`'s `generate_golden_fixtures`, which writes the
 //! current version plus one); the committed bytes are what

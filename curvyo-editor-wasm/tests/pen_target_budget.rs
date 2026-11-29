@@ -2,7 +2,7 @@
 //! criterion 24). `#[ignore]`d: the numbers are for a release build on the host CPU:
 //!
 //! ```text
-//! cargo test --release -p curvyo-editor-wasm --test pen_target_budget -- --ignored --nocapture
+//! cargo test --release -p curvyo-editor-wasm --test budget pen_target_budget:: -- --ignored --nocapture
 //! ```
 //!
 //! A hover query with the end-node cache warm must take at most 2 ms. The first query after a

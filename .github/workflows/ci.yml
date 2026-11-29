@@ -437,7 +437,7 @@ jobs:
         # in `curvyo-imageai-core/models.toml`; a placeholder pin fails the job.
         env:
           CURVYO_RELEASE_MODELS: "1"
-        run: cargo test -q -p curvyo-imageai-core --test model_record release_gate
+        run: cargo test -q -p curvyo-imageai-core --test all model_record::release_gate
       - name: One rten in the lock file (vectrace's and ours)
         # ADR 0075 §5: `curvyo-imageai-core` pins the `rten` that vectrace's tag uses, so the wasm
         # holds one copy; a bump of either side that splits them fails here.
@@ -551,8 +551,8 @@ jobs:
   # only, so it stays cheap.
   performance-budgets:
     name: performance budgets (release)
-    # Nightly only (customer 2026-11-28): each of the 52 runs links its own release binary with
-    # LTO, about 100 s apiece on the shared runner, and a budget measured there decides no merge.
+    # Nightly only (customer 2026-11-28): a budget measured on the shared runner decides no merge.
+    # A run names the test binary (`all` or `budget`) and the file as a module (`<file>::`).
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 240
@@ -579,58 +579,58 @@ jobs:
             cargo test --release $args || failed+=("$args")
             echo "::endgroup::"
           done <<'BUDGETS'
-          -p curvyo-geometry-core --test boolean_performance -- --nocapture
-          -p curvyo-geometry-core --test fracture_flatten -- --nocapture
+          -p curvyo-geometry-core --test budget -- boolean_performance:: --nocapture
+          -p curvyo-geometry-core --test all -- fracture_flatten:: --nocapture
           -p curvyo-geometry-core --test weld_golden -- --nocapture
           -p curvyo-geometry-core --test stroke_to_path_golden -- --nocapture
-          -p curvyo-geometry-core --test pattern_cpu_time -- --nocapture --test-threads=1
-          -p curvyo-editor-wasm --test stroke_to_path_budget -- --nocapture
-          -p curvyo-editor-wasm --test centre_lines_cpu_time -- --nocapture --test-threads=1
-          -p curvyo-editor-wasm --test weld_budget -- --nocapture
-          -p curvyo-editor-wasm --test fuse_budget -- --nocapture
-          -p curvyo-editor-wasm --test trace_mask_budget -- --nocapture
-          -p curvyo-editor-wasm --test tiling_budget -- --nocapture
-          -p curvyo-editor-wasm --test move_versus_edit_budget -- --nocapture --test-threads=1
-          -p curvyo-editor-wasm --test operations_budget -- --nocapture --test-threads=1
-          -p curvyo-editor-wasm --test operation_tools_budget -- --nocapture --test-threads=1
-          -p curvyo-editor-wasm --test fixtures_budget -- --nocapture --test-threads=1
-          -p curvyo-editor-wasm --test fixture_jobs_budget -- --nocapture --test-threads=1
-          -p curvyo-editor-wasm --test test_grid_materials_budget -- --nocapture --test-threads=1
-          -p curvyo-editor-wasm --test fixture_sets_budget -- --nocapture --test-threads=1
-          -p curvyo-editor-wasm --test output_budget -- --nocapture --test-threads=1
-          -p curvyo-editor-wasm --test job_builder_budget -- --nocapture --test-threads=1
-          -p curvyo-editor-wasm --test acceptance_0029_tester_budgets -- --nocapture --test-threads=1
-          -p curvyo-editor-wasm --test raster_budget -- --nocapture --test-threads=1
-          -p curvyo-editor-wasm --test raster_session_budget -- --nocapture --test-threads=1
-          -p curvyo-editor-wasm --test acceptance_0123_tester_budget -- --nocapture --test-threads=1
-          -p curvyo-document-core --test compound_write_cost -- --nocapture
-          -p curvyo-document-core --test clone_hostile_sizes -- --nocapture
-          -p curvyo-document-core --test clone_history ac53 -- --nocapture
-          -p curvyo-document-core --test clone_budget -- --nocapture --test-threads=1
-          -p curvyo-editor-wasm --test clone_budget -- --nocapture --test-threads=1
-          -p curvyo-editor-wasm --test compound_path_interactivity -- --nocapture
-          -p curvyo-editor-wasm --test boolean_interactivity -- --nocapture
-          -p curvyo-editor-wasm --test text_budget -- --nocapture
-          -p curvyo-editor-wasm --test svg_export_budget -- --nocapture
-          -p curvyo-geometry-core --test outline_touch_nesting -- --nocapture
-          -p curvyo-editor-wasm --test combine_interactivity -- --nocapture
-          -p curvyo-editor-wasm --test open_outlines_interactivity -- --nocapture
-          -p curvyo-geometry-core --test curve_intersections -- --nocapture
-          -p curvyo-editor-wasm --test cut_interactivity -- --nocapture
-          -p curvyo-editor-wasm --test node_marquee_interactivity -- --nocapture
-          -p curvyo-editor-wasm --test compound_node_editing_budget -- --nocapture
-          -p curvyo-editor-wasm --test placement_frame_budget -- --nocapture
-          -p curvyo-editor-wasm --test font_preview_budget -- --nocapture
-          -p curvyo-editor-wasm --test grid_budget -- --nocapture
-          -p curvyo-editor-wasm --test acceptance_0066_session --test acceptance_0066_chain -- --nocapture --test-threads=1
-          -p curvyo-editor-wasm --test sync_cpu_budget -- --nocapture
-          -p curvyo-editor-wasm --test workspace_tree_budget -- --nocapture
+          -p curvyo-geometry-core --test budget -- pattern_cpu_time:: --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- stroke_to_path_budget:: --nocapture
+          -p curvyo-editor-wasm --test budget -- centre_lines_cpu_time:: --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- weld_budget:: --nocapture
+          -p curvyo-editor-wasm --test budget -- fuse_budget:: --nocapture
+          -p curvyo-editor-wasm --test budget -- trace_mask_budget:: --nocapture
+          -p curvyo-editor-wasm --test budget -- tiling_budget:: --nocapture
+          -p curvyo-editor-wasm --test budget -- move_versus_edit_budget:: --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- operations_budget:: --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- operation_tools_budget:: --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- fixtures_budget:: --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- fixture_jobs_budget:: --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- test_grid_materials_budget:: --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- fixture_sets_budget:: --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- output_budget:: --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- job_builder_budget:: --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- acceptance_0029_tester_budgets:: --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- raster_budget:: --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- raster_session_budget:: --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- acceptance_0123_tester_budget:: --nocapture --test-threads=1
+          -p curvyo-document-core --test budget -- compound_write_cost:: --nocapture
+          -p curvyo-document-core --test all -- clone_hostile_sizes:: --nocapture
+          -p curvyo-document-core --test all -- clone_history::ac53 --nocapture
+          -p curvyo-document-core --test budget -- clone_budget:: --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- clone_budget:: --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- compound_path_interactivity:: --nocapture
+          -p curvyo-editor-wasm --test budget -- boolean_interactivity:: --nocapture
+          -p curvyo-editor-wasm --test budget -- text_budget:: --nocapture
+          -p curvyo-editor-wasm --test budget -- svg_export_budget:: --nocapture
+          -p curvyo-geometry-core --test all -- outline_touch_nesting:: --nocapture
+          -p curvyo-editor-wasm --test budget -- combine_interactivity:: --nocapture
+          -p curvyo-editor-wasm --test budget -- open_outlines_interactivity:: --nocapture
+          -p curvyo-geometry-core --test all -- curve_intersections:: --nocapture
+          -p curvyo-editor-wasm --test budget -- cut_interactivity:: --nocapture
+          -p curvyo-editor-wasm --test budget -- node_marquee_interactivity:: --nocapture
+          -p curvyo-editor-wasm --test budget -- compound_node_editing_budget:: --nocapture
+          -p curvyo-editor-wasm --test budget -- placement_frame_budget:: --nocapture
+          -p curvyo-editor-wasm --test budget -- font_preview_budget:: --nocapture
+          -p curvyo-editor-wasm --test budget -- grid_budget:: --nocapture
+          -p curvyo-editor-wasm --test all -- acceptance_0066_session:: acceptance_0066_chain:: --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- sync_cpu_budget:: --nocapture
+          -p curvyo-editor-wasm --test budget -- workspace_tree_budget:: --nocapture
           -p curvyo-editor-wasm --lib frame_start_budget -- --nocapture
-          -p curvyo-editor-wasm --test gradient_budget -- --nocapture --test-threads=1
-          -p curvyo-editor-wasm --test acceptance_0124_tester_budget -- --nocapture --test-threads=1
-          -p curvyo-image-core --test adjust_budgets -- --ignored --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- gradient_budget:: --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- acceptance_0124_tester_budget:: --nocapture --test-threads=1
+          -p curvyo-image-core --test budget -- adjust_budgets:: --ignored --nocapture --test-threads=1
           -p curvyo-editor-wasm --lib image_adjust::budget_tests -- --ignored --nocapture --test-threads=1
-          -p curvyo-editor-wasm --test acceptance_0135_tester_budget -- --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- acceptance_0135_tester_budget:: --nocapture --test-threads=1
           BUDGETS
           if [ ${#failed[@]} -gt 0 ]; then
             echo "Failed budget runs (${#failed[@]}):"

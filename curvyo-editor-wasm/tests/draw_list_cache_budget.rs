@@ -3,7 +3,7 @@
 //! numbers are for a release build on the host CPU:
 //!
 //! ```text
-//! cargo test --release -p curvyo-editor-wasm --test draw_list_cache_budget -- --ignored --nocapture
+//! cargo test --release -p curvyo-editor-wasm --test budget draw_list_cache_budget:: -- --ignored --nocapture
 //! ```
 //!
 //! `specs/0044-editing-quick-wins/` criterion 5: with 5,000 objects Ctrl+A is drawn within 100 ms.

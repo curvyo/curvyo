@@ -804,7 +804,10 @@ fn c157_export_succeeds_without_network() {
     let ok = std::process::Command::new("unshare")
         .arg("-rn")
         .arg(std::env::current_exe().unwrap())
-        .args(["--exact", "c157_export_succeeds_without_network"])
+        .args([
+            "--exact",
+            "acceptance_0024_export_tester::c157_export_succeeds_without_network",
+        ])
         .env("CURVYO_TESTER_NONET", &out)
         .status()
         .unwrap()

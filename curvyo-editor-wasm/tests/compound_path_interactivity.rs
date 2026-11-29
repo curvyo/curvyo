@@ -2,7 +2,7 @@
 //! (`specs/0016-boolean-operations` criterion 47): the cost of one frame during a move, a
 //! rotate and a resize drag, of a hover, and of the release that commits. Budgets are asserted
 //! in release builds only; a debug build runs a fifth of the outlines and prints the numbers.
-//! Run: `cargo test --release -p curvyo-editor-wasm --test compound_path_interactivity --
+//! Run: `cargo test --release -p curvyo-editor-wasm --test budget compound_path_interactivity:: --
 //! --nocapture`.
 
 #![allow(

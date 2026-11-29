@@ -3,7 +3,7 @@
 //! command through the session in under 2 s with the golden counts, and the same result on a
 //! second run. Budgets are asserted in release builds only; a debug build runs a tenth of the size
 //! and prints the numbers.
-//! Run: `cargo test --release -p curvyo-editor-wasm --test open_outlines_interactivity -- --nocapture`.
+//! Run: `cargo test --release -p curvyo-editor-wasm --test budget open_outlines_interactivity:: -- --nocapture`.
 
 #![allow(
     clippy::unwrap_used,

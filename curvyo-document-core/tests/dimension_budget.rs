@@ -3,7 +3,7 @@
 //! dimensions refreshed in the same commit, and a commit in a document of 5,000 paths without
 //! dimensions (the scan for dimensions). Budgets are asserted in release builds only; a debug
 //! build prints the numbers. Every cost is the thread CPU time of the work.
-//! Run: `cargo test --release -p curvyo-document-core --test dimension_budget -- --nocapture`.
+//! Run: `cargo test --release -p curvyo-document-core --test budget dimension_budget:: -- --nocapture`.
 
 #![allow(clippy::unwrap_used, clippy::cast_precision_loss)]
 

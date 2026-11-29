@@ -3,7 +3,7 @@
 //! `Session::draw_list` takes at most 1.1 times the create-drag frame of the same star, and one
 //! keystroke in a frozen placement (edit, resolve, preview) takes under 1 ms. Budgets are
 //! asserted in release builds only; a debug build prints the numbers.
-//! Run: `cargo test --release -p curvyo-editor-wasm --test placement_frame_budget -- --nocapture`.
+//! Run: `cargo test --release -p curvyo-editor-wasm --test budget placement_frame_budget:: -- --nocapture`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::cast_precision_loss)]
 

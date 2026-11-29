@@ -2,7 +2,7 @@
 //! inputs than the implementer's `gradient_budget.rs`: Radial gradients on irregular paths (not
 //! squares), a drag of the Radial centre (the whole circle moves), and an elliptical radial of
 //! 256 stops. Thread CPU time (`cpu_time`); asserted in release only, a debug build prints.
-//! Run: `cargo test --release -p curvyo-editor-wasm --test acceptance_0124_tester_budget --
+//! Run: `cargo test --release -p curvyo-editor-wasm --test budget acceptance_0124_tester_budget:: --
 //! --nocapture --test-threads=1`.
 
 #![allow(

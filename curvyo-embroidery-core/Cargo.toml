@@ -5,6 +5,16 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "The embroidery extension (ADR 0097, `specs/0160-embroidery`): manifest, profiles, hoops, operations, the stitch plan and the DST writer and reader."
+# One test binary instead of one per file in `tests/` (`docs/guides/build-performance.md`).
+autotests = false
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
+
+[[test]]
+name = "dst_goldens"
+path = "tests/dst_goldens.rs"
 
 [lints]
 workspace = true

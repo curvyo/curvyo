@@ -3,7 +3,7 @@
 //! selected objects (100 paths with 50 nodes, 100 rectangles) takes at most 1.1
 //! times a plain move preview frame of the same selection, measured in the same
 //! run. Run in release by the tester:
-//! `cargo test --release -p curvyo-editor-wasm --test multi_object_transform_budgets -- --ignored --nocapture`.
+//! `cargo test --release -p curvyo-editor-wasm --test budget multi_object_transform_budgets:: -- --ignored --nocapture`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::too_many_lines)]
 

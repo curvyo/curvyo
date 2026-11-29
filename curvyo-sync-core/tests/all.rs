@@ -1,0 +1,87 @@
+//! The integration tests of this crate in one test binary: one link instead of one per file
+//! (`docs/guides/build-performance.md`).
+//!
+//! Each file is a module. `#[path]` keeps a file's own `mod x;` pointing into `tests/`.
+//! A helper module (`support`, `cpu_time`) is loaded by each file that uses it.
+#![allow(clippy::duplicate_mod)]
+
+#[path = "acceptance_0092_tester.rs"]
+mod acceptance_0092_tester;
+#[path = "acceptance_0095_tester.rs"]
+mod acceptance_0095_tester;
+#[path = "acceptance_0096_tester.rs"]
+mod acceptance_0096_tester;
+#[path = "acceptance_0097_tester.rs"]
+mod acceptance_0097_tester;
+#[path = "acceptance_0105_tester.rs"]
+mod acceptance_0105_tester;
+#[path = "acceptance_0116_fonts_tester.rs"]
+mod acceptance_0116_fonts_tester;
+#[path = "acceptance_0116_tester.rs"]
+mod acceptance_0116_tester;
+#[path = "backups.rs"]
+mod backups;
+#[path = "devices_reconcile.rs"]
+mod devices_reconcile;
+#[path = "frames.rs"]
+mod frames;
+#[path = "library_blob.rs"]
+mod library_blob;
+#[path = "library_stream.rs"]
+mod library_stream;
+#[path = "pair_slots.rs"]
+mod pair_slots;
+#[path = "pairing.rs"]
+mod pairing;
+#[path = "relay_rules.rs"]
+mod relay_rules;
+#[path = "session_timing.rs"]
+mod session_timing;
+#[path = "sim_confirmation.rs"]
+mod sim_confirmation;
+#[path = "sim_editing.rs"]
+mod sim_editing;
+#[path = "sim_join.rs"]
+mod sim_join;
+#[path = "sim_membership.rs"]
+mod sim_membership;
+#[path = "sim_offline.rs"]
+mod sim_offline;
+#[path = "sim_removal.rs"]
+mod sim_removal;
+#[path = "workspace_relay.rs"]
+mod workspace_relay;
+#[path = "workspace_session.rs"]
+mod workspace_session;
+#[path = "workspace_stream.rs"]
+mod workspace_stream;
+
+/// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
+/// or as a `[[test]]` of `Cargo.toml`.
+#[test]
+fn every_test_file_is_in_a_test_binary() {
+    let tests = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let mut listed = String::from(include_str!("all.rs"));
+    listed.push_str(include_str!("../Cargo.toml"));
+    if let Ok(budget) = std::fs::read_to_string(tests.join("budget.rs")) {
+        listed.push_str(&budget);
+    }
+    let Ok(entries) = std::fs::read_dir(&tests) else {
+        panic!("{} is not readable", tests.display());
+    };
+    let mut missing = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let is_rust = std::path::Path::new(&name)
+            .extension()
+            .is_some_and(|e| e == "rs");
+        let is_test_file = is_rust && name != "all.rs" && name != "budget.rs";
+        if is_test_file
+            && !listed.contains(&format!("\"{name}\""))
+            && !listed.contains(&format!("/{name}\""))
+        {
+            missing.push(name);
+        }
+    }
+    assert!(missing.is_empty(), "in no test binary: {missing:?}");
+}

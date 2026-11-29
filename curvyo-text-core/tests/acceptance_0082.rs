@@ -392,7 +392,7 @@ fn ac17_damaged_small_files_never_panic() {
 /// Criterion 16 / 17 against the source: every code point's name in the shipped file is the
 /// name `UnicodeData.txt` of Unicode 17.0.0 gives (explicit and `<..., First>` ranges, Hangul
 /// by rule NR1), and no other code point has one. Needs the file:
-/// `CURVYO_UCD_DIR=<folder> cargo test -p curvyo-text-core --test acceptance_0082 -- --ignored`.
+/// `CURVYO_UCD_DIR=<folder> cargo test -p curvyo-text-core --test all acceptance_0082:: -- --ignored`.
 #[test]
 #[ignore = "needs CURVYO_UCD_DIR with the Unicode 17.0.0 UCD files"]
 fn ac17_shipped_names_equal_unicode_data() {

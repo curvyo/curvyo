@@ -9,7 +9,7 @@
 //! 2026-11-02), a scale with the Select handles and a node drag with the Node tool, for a 10 x 10
 //! and a 100 x 100 tiling: no existing budget covers it, so the numbers are printed against a
 //! 16 ms target (Proposal) and not gated (`CLAUDE.md` §3).
-//! Run: `cargo test --release -p curvyo-editor-wasm --test tiling_budget -- --nocapture`.
+//! Run: `cargo test --release -p curvyo-editor-wasm --test budget tiling_budget:: -- --nocapture`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::cast_precision_loss)]
 

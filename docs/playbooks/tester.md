@@ -9,7 +9,8 @@ inputs nobody thought of.
    are your specification.
 2. Write black-box tests for each criterion **before** reading the
    implementation diff. Acceptance tests go into
-   `<crate>/tests/acceptance_NNNN.rs`.
+   `<crate>/tests/acceptance_NNNN.rs`; list the new file in `<crate>/tests/all.rs` (a file that
+   measures time in `tests/budget.rs`), or no test binary contains it.
 3. Then read the diff and add white-box tests for the edges you can see:
    empty and degenerate input, huge input, precision limits, error paths.
 4. Run the full gate from `CLAUDE.md` §7 locally in the project checkout, on the story branch; do

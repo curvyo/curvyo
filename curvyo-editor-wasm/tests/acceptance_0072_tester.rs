@@ -258,7 +258,7 @@ fn a_segment_shortened_to_zero_at_the_limit_places_no_node() {
 
 /// Criterion 10: with 5000 open paths and a path in progress, Ctrl adds at most 0.1 ms to a
 /// pointer move (the hover and the frame that draws the rubber band). Release build only:
-/// `cargo test --release -p curvyo-editor-wasm --test acceptance_0072_tester -- --ignored`.
+/// `cargo test --release -p curvyo-editor-wasm --test all acceptance_0072_tester:: -- --ignored`.
 #[test]
 #[ignore = "release-build benchmark"]
 fn the_snap_adds_at_most_a_tenth_of_a_millisecond_per_move() {

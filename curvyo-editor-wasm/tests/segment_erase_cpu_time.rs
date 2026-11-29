@@ -2,7 +2,7 @@
 //! S8), thread CPU time: on the grid of `0036` criterion 13 (50 horizontal and 50 vertical lines,
 //! 2,500 crossings) one Segment erase of a line costs at most 200 ms at the lift and at most 3 ms
 //! per hover frame in a release build
-//! (`cargo test --release -p curvyo-editor-wasm --test segment_erase_cpu_time`); debug builds get
+//! (`cargo test --release -p curvyo-editor-wasm --test budget segment_erase_cpu_time::`); debug builds get
 //! twelve times the limits.
 
 #![allow(clippy::unwrap_used, missing_docs)]

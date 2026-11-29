@@ -3,7 +3,7 @@
 //! full size, Photo preset), the preview mesh, each view, create, undo and redo. Run with
 //!
 //! ```text
-//! cargo test --release -p curvyo-editor-wasm --test acceptance_0025_slice3_photo_timing -- --ignored --nocapture
+//! cargo test --release -p curvyo-editor-wasm --test all acceptance_0025_slice3_photo_timing:: -- --ignored --nocapture
 //! ```
 //!
 //! The photo is not committed: `target/photo/iceberg.jpg`, see `SOURCES.md` next to this file's

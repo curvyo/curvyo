@@ -42,16 +42,30 @@ By cost, the classes that left the pull-request gate (debug build, summed test t
 | Exhaustive sweeps and properties (every star, every interleaving, every pair of kinds) | 21 | 660 s | the fast cases of the same rule stay |
 | Waits on a real serial port or child process (connector 0127, 0142) | 17 | 230 s | wall-clock deadlines, one at a time |
 
-Three test binaries have no test left in the pull-request gate:
-`curvyo-editor-wasm::acceptance_0091_slice2_off_tester`, `curvyo-ui-core::acceptance_0088_c16_tester`,
-`curvyo-editor-wasm::stroke_to_path_parity`.
+Three test files have no test left in the pull-request gate:
+`curvyo-editor-wasm` `acceptance_0091_slice2_off_tester` and `stroke_to_path_parity`,
+`curvyo-ui-core` `acceptance_0088_c16_tester`.
+
+## Test binaries
+
+Since 2026-11-29 a crate has one integration-test binary, `all` (`tests/all.rs`), that lists every
+file of `tests/` as a module, so a test is named `<file>::<test>`. One file per binary was 1 125
+links and 87 GB (`docs/guides/build-performance.md`). Beside it:
+
+- `budget` (`tests/budget.rs`): the files that measure time.
+- The files the wasm job of `ci.yml` runs by name (`[[test]]` in the crate's `Cargo.toml`).
+
+Run one file with `cargo nextest run -p <crate> -E 'test(/^<file>::/)'` or
+`cargo test -p <crate> --test all <file>::`.
 
 ## Rules
 
 - A new test that needs 10 s or more in a debug build goes into the nightly list in
   `.config/nextest.toml`, in the same pull request.
 - A test that runs 90 s in the default profile is stopped and fails.
-- A binary that measures time has `budget`, `cpu_time`, `_cost`, `interactivity` or `performance`
+- A new file in `tests/` is listed in `tests/all.rs`; the test `every_test_file_is_in_a_test_binary`
+  fails for a file that is in no binary.
+- A file that measures time has `budget`, `cpu_time`, `_cost`, `interactivity` or `performance`
   in its file name; the nightly filter finds it by that name. It is added to the
   `performance budgets (release)` job as well.
 - One test pins `CURRENT_FORMAT_VERSION` (`curvyo-document-core/tests/acceptance_0139_tester.rs`)

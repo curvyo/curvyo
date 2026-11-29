@@ -2,7 +2,7 @@
 //! ADR 0014 §13): the result of a Boolean union with about 5,000 anchors is one step and one press,
 //! and an undo of a small step that lies 1,000 and 10,000 operations behind the latest version.
 //! Release builds, `#[ignore]`d, four times each figure:
-//! `cargo test --release -p curvyo-document-core --test undo_budgets -- --ignored --nocapture`.
+//! `cargo test --release -p curvyo-document-core --test budget undo_budgets:: -- --ignored --nocapture`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::cast_precision_loss)]
 

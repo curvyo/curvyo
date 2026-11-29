@@ -3,7 +3,7 @@
 //! of 100,000 segments and letters beyond ±1e7 mm neither hang nor crash.
 //!
 //! The budgets are asserted in release builds only; a debug build runs the same cases and prints
-//! the timings: `cargo test --release -p curvyo-ui-core --test text_on_path_budgets`. Measured on
+//! the timings: `cargo test --release -p curvyo-ui-core --test budget text_on_path_budgets::`. Measured on
 //! the implementer VM (navi, release build).
 
 #![allow(clippy::unwrap_used, clippy::cast_precision_loss, missing_docs)]

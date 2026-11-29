@@ -8,7 +8,7 @@
 //!
 //! Budgets are asserted in release builds only; a debug build runs a tenth of the size and
 //! prints the numbers. The marquee frame budget is printed only on CI (see `check_off_ci`).
-//! Run: `cargo test --release -p curvyo-editor-wasm --test node_marquee_interactivity -- --nocapture`.
+//! Run: `cargo test --release -p curvyo-editor-wasm --test budget node_marquee_interactivity:: -- --nocapture`.
 
 #![allow(
     clippy::unwrap_used,

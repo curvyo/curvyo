@@ -5,7 +5,7 @@
 //! with every style key set (the paths with a Start and End arrow and ten
 //! spaced dots). If a frame at rest passes 25 ms, the draw-list
 //! cache moves into PR 2. Run in release by hand:
-//! `cargo test --release -p curvyo-editor-wasm --test style_read_cost -- --ignored --nocapture`.
+//! `cargo test --release -p curvyo-editor-wasm --test budget style_read_cost:: -- --ignored --nocapture`.
 
 #![allow(clippy::unwrap_used)]
 

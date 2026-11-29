@@ -5,7 +5,7 @@
 //! frame within 16 ms of thread CPU (`tests/cpu_time/`), and none of the other 199 clones is
 //! touched. The file open (200 solves) and the release commit are measured and printed, not
 //! budgeted. Like the other budgets, the time is asserted in a release build; a debug build only
-//! prints: `cargo test --release -p curvyo-editor-wasm --test sketch_instances_cpu_time
+//! prints: `cargo test --release -p curvyo-editor-wasm --test budget sketch_instances_cpu_time::
 //! -- --nocapture`.
 
 #![allow(clippy::unwrap_used)]

@@ -6,7 +6,7 @@
 //! job); a debug build prints the times:
 //!
 //! ```text
-//! cargo test --release -p curvyo-editor-wasm --test trace_view_budget -- --nocapture
+//! cargo test --release -p curvyo-editor-wasm --test budget trace_view_budget:: -- --nocapture
 //! ```
 
 #![allow(

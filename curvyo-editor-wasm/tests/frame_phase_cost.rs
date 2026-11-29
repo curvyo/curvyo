@@ -9,7 +9,7 @@
 //! against a fresh one, which would be most of the time measured.
 //!
 //! ```text
-//! cargo test --release -p curvyo-editor-wasm --test frame_phase_cost -- --nocapture --test-threads 1
+//! cargo test --release -p curvyo-editor-wasm --test budget frame_phase_cost:: -- --nocapture --test-threads 1
 //! ```
 
 #![allow(clippy::unwrap_used, missing_docs)]

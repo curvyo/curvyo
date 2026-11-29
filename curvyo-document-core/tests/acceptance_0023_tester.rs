@@ -1051,7 +1051,7 @@ fn large_flat_document_with_many_groups_round_trips() {
 
 /// Undo and redo of a Group or Ungroup step by member count, against the budget of `0020` criterion
 /// 30(b): a larger step of 5,000 objects completes within 1 second (asserted at four times).
-/// Run: `cargo test --release -p curvyo-document-core --test acceptance_0023_tester -- --ignored
+/// Run: `cargo test --release -p curvyo-document-core --test all acceptance_0023_tester:: -- --ignored
 /// --nocapture`.
 #[test]
 #[ignore = "a timing budget for release builds; run on purpose"]

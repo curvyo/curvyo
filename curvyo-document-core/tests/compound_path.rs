@@ -335,7 +335,7 @@ fn container(format_version: u32, loro_bytes: &[u8]) -> Vec<u8> {
 
 /// The committed golden of a compound path (a ring and a plain path), written
 /// by this build's format. Regenerate with
-/// `CURVYO_WRITE_FIXTURES=1 cargo test -p curvyo-document-core --test compound_path`.
+/// `CURVYO_WRITE_FIXTURES=1 cargo test -p curvyo-document-core --test all compound_path::`.
 const GOLDEN: &str = "compound_v8.curvyo";
 
 fn golden_document() -> Document {

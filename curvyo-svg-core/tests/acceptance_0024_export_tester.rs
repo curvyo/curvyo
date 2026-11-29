@@ -366,7 +366,10 @@ fn c60_c72_writer_is_deterministic_and_locale_free() {
     std::fs::create_dir_all(&dir).unwrap();
     let out = dir.join("de.svg");
     let ok = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "c60_c72_writer_is_deterministic_and_locale_free"])
+        .args([
+            "--exact",
+            "acceptance_0024_export_tester::c60_c72_writer_is_deterministic_and_locale_free",
+        ])
         .env("CURVYO_TESTER_DUMP_SVG", &out)
         .env("LC_ALL", "de_DE.UTF-8")
         .env("LANG", "de_DE.UTF-8")

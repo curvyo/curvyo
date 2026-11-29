@@ -4,7 +4,7 @@
 //! objects; the first undo after Open, before the history was warmed, is a large step whatever its
 //! size. Each test asserts four times the figure, as the other budget tests do (machine noise);
 //! the measured time is printed. `#[ignore]`d, run on purpose:
-//! `cargo test --release -p curvyo-editor-wasm --test undo_budgets -- --ignored --nocapture`.
+//! `cargo test --release -p curvyo-editor-wasm --test budget undo_budgets:: -- --ignored --nocapture`.
 
 #![allow(
     clippy::unwrap_used,

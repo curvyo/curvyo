@@ -5,6 +5,16 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "Impure capabilities for the desktop client: atomic writes, path reads, the font list, the credential store (ADR 0011, ADR 0020 §3, ADR 0031 decision 12)."
+# One test binary instead of one per file in `tests/` (`docs/guides/build-performance.md`).
+autotests = false
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
+
+[[test]]
+name = "budget"
+path = "tests/budget.rs"
 
 [lints]
 workspace = true

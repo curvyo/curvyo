@@ -859,7 +859,7 @@ fn ac3_deep_expression_lifecycle_is_bounded_in_isolated_process() {
         let result = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "ac3_deep_expression_lifecycle_is_bounded_in_isolated_process",
+                "acceptance_0066_core::ac3_deep_expression_lifecycle_is_bounded_in_isolated_process",
                 "--nocapture",
             ])
             .env(CHILD, "1")

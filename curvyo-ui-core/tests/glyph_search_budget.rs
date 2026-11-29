@@ -1,6 +1,6 @@
 //! The glyph table's search budget (`specs/0082-glyph-table` criterion 16, `adrs.md` decision
 //! 3): one keystroke over 3,000 listed characters. Measured in release (`cargo test --release -p
-//! curvyo-ui-core --test glyph_search_budget -- --nocapture`); asserted only in release and off
+//! curvyo-ui-core --test budget glyph_search_budget:: -- --nocapture`); asserted only in release and off
 //! CI, printed always.
 #![allow(clippy::unwrap_used)]
 
