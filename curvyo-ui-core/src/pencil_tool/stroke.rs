@@ -11,6 +11,7 @@ use curvyo_geometry_core::{FittedStroke, LiveFit, StartPin, StrokeSample};
 use super::PencilSettings;
 use super::rope::Rope;
 use crate::pen_sample::Pressure;
+use crate::pencil_brush::DrawProfile;
 use crate::pencil_pressure::{is_usable_pressure, smoothed_at};
 use crate::speed_pressure::speed_pressure_at;
 
@@ -69,9 +70,11 @@ impl PencilStroke {
             rope: Rope::new(settings.rope),
             tips: Vec::new(),
             tip_source: Vec::new(),
+            // A preset's widths are the Style panel's ramps, set at the lift (ADR 0095 B8).
             live: LiveFit::new(
                 settings.smoothing,
-                Some(settings.widths.profile_tolerance()),
+                (settings.draw_profile() == DrawProfile::Pressure)
+                    .then(|| settings.widths.profile_tolerance()),
             ),
             dirty_from: 0,
         }
@@ -186,6 +189,36 @@ impl PencilStroke {
     #[must_use]
     pub fn tips(&self) -> &[StrokeSample] {
         &self.tips
+    }
+
+    /// The tip where it is now (the pen's position without a rope).
+    #[must_use]
+    pub const fn tip(&self) -> Option<Point> {
+        self.rope.tip()
+    }
+
+    /// The points the shape recogniser takes: the tips, then the rope's catch-up to the pen's
+    /// last position (slice 5 criterion 19).
+    #[must_use]
+    pub fn recognition_tips(&self) -> Vec<Point> {
+        let mut points: Vec<Point> = self.tips.iter().map(|tip| tip.point).collect();
+        if let Some(catch_up) = self.points.last().and_then(|&pen| self.rope.catch_up(pen)) {
+            points.push(catch_up);
+        }
+        points
+    }
+
+    /// The pen samples' own times of [`Self::recognition_tips`], one each, ms: each tip's the
+    /// time of the sample that moved it, the catch-up's the last sample's (the rope moves
+    /// positions, not times).
+    #[must_use]
+    pub fn recognition_times(&self) -> Vec<f64> {
+        let mut times: Vec<f64> = self.tip_source.iter().map(|&i| self.times[i]).collect();
+        let catch_up = self.points.last().and_then(|&pen| self.rope.catch_up(pen));
+        if let (Some(_), Some(&last)) = (catch_up, self.times.last()) {
+            times.push(last);
+        }
+        times
     }
 
     fn width_at(&self, i: usize) -> Length {
@@ -375,6 +408,17 @@ mod tests {
         let plain = roped(0.0, Some(0.5));
         assert_eq!(plain.widths(), stroke.widths());
         assert_eq!(plain.tips().len(), 400, "length 0: every sample is a tip");
+    }
+
+    #[test]
+    fn the_recognition_times_are_the_moving_samples_times_one_per_tip() {
+        for rope in [0.0, 5.0] {
+            let stroke = roped(rope, None);
+            let (tips, times) = (stroke.recognition_tips(), stroke.recognition_times());
+            assert_eq!(tips.len(), times.len(), "rope {rope}");
+            assert!(times.windows(2).all(|w| w[0] <= w[1]));
+            assert!((times[times.len() - 1] - 399.0 * 4.0).abs() < 1e-9);
+        }
     }
 
     #[test]

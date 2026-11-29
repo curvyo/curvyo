@@ -207,6 +207,13 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("create_path", "Draw path"),
     // `specs/0158-pen-display` slice 1 criteria 1 and 12.
     ("pencil_stroke", "Pencil stroke"),
+    // `specs/0158-pen-display` slice 4 criterion 29.
+    ("calligraphy_stroke", "Calligraphy stroke"),
+    ("marker_stroke", "Marker stroke"),
+    // `specs/0158-pen-display` slice 5 criterion 33.
+    ("convert_to_shape", "Convert to shape"),
+    ("handwriting_to_text", "Handwriting to text"),
+    ("scribble_delete", "Scribble delete"),
     // `specs/0158-pen-display` slice 3 criterion 34.
     ("continue_stroke", "Continue stroke"),
     ("redraw_stroke", "Redraw stroke"),

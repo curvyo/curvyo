@@ -94,11 +94,48 @@ impl Document {
         outlines: &[(Vec<NewAnchor>, bool)],
         label: &str,
     ) -> Result<NodeId, ObjectEditError> {
+        self.replace_at(operands, style, place, outlines, label, true)
+    }
+
+    /// [`Document::replace_with_path_at`] for outlines whose anchor ids are fresh (minted), as
+    /// for [`Document::create_path`]: only repeats within `outlines` are refused, the document is
+    /// not searched (the Blob merge, `specs/0158-pen-display` slice 4 criterion 22; the search
+    /// costs about 300 ms in a document of 100 000 nodes).
+    ///
+    /// # Errors
+    /// As [`Document::replace_with_path_at`]; [`ObjectEditError::AnchorIds`] only for an id that
+    /// repeats within `outlines`.
+    ///
+    /// # Panics
+    /// Does not panic in practice, for the reasons given at [`Document::replace_with_path`].
+    pub fn replace_with_fresh_path_at(
+        &self,
+        operands: &[NodeId],
+        style: &Style,
+        place: NodeId,
+        outlines: &[(Vec<NewAnchor>, bool)],
+        label: &str,
+    ) -> Result<NodeId, ObjectEditError> {
+        self.replace_at(operands, style, place, outlines, label, false)
+    }
+
+    /// [`Document::replace_with_path_at`], the document searched for the new ids when `search`.
+    fn replace_at(
+        &self,
+        operands: &[NodeId],
+        style: &Style,
+        place: NodeId,
+        outlines: &[(Vec<NewAnchor>, bool)],
+        label: &str,
+        search: bool,
+    ) -> Result<NodeId, ObjectEditError> {
         let seen = new_anchor_ids(outlines)?;
         let tree = self.loro().get_tree(OBJECTS_TREE);
         let doomed = doomed_leaves(&tree, operands)?;
         refuse_sketches(&tree, &doomed)?;
-        check_new_anchor_ids(&tree, &doomed, &seen)?;
+        if search {
+            check_new_anchor_ids(&tree, &doomed, &seen)?;
+        }
         let place_tree_id = tree_id_of(place);
         if !place_of_operands(&tree, place_tree_id, &doomed) {
             return Err(ObjectEditError::BaseNotAnOperand);
@@ -279,7 +316,7 @@ impl Document {
 }
 
 /// The anchor ids of `outlines`, checked: at least one outline, none without anchors, no id twice.
-fn new_anchor_ids(
+pub(crate) fn new_anchor_ids(
     outlines: &[(Vec<NewAnchor>, bool)],
 ) -> Result<HashSet<AnchorId>, ObjectEditError> {
     if outlines.is_empty() || outlines.iter().any(|(anchors, _)| anchors.is_empty()) {
@@ -299,7 +336,7 @@ fn new_anchor_ids(
 
 /// The tree ids of `operands`, each once, or [`ObjectEditError::NoSuchObject`] if one is not a
 /// live leaf.
-fn doomed_leaves(
+pub(crate) fn doomed_leaves(
     tree: &loro::LoroTree,
     operands: &[NodeId],
 ) -> Result<Vec<loro::TreeID>, ObjectEditError> {
@@ -438,7 +475,10 @@ pub(crate) fn check_new_anchor_ids(
     Ok(())
 }
 
-fn refuse_sketches(tree: &loro::LoroTree, ids: &[loro::TreeID]) -> Result<(), ObjectEditError> {
+pub(crate) fn refuse_sketches(
+    tree: &loro::LoroTree,
+    ids: &[loro::TreeID],
+) -> Result<(), ObjectEditError> {
     if ids.iter().any(|id| {
         tree.get_meta(*id).is_ok_and(|meta| {
             crate::shape_codec::read_shape_tag(&meta).as_deref() == Some("sketch")

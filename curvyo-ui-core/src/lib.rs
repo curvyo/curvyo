@@ -81,6 +81,7 @@ mod group_box;
 mod group_entry;
 mod group_transform;
 mod grouping;
+pub mod handwriting;
 mod history_branch_text;
 mod history_lanes;
 mod history_names;
@@ -166,11 +167,15 @@ pub use evaluate_path::{
     evaluate_spiro_nodes, solve_spiro_nodes, spiro_shape_nodes, stretch,
 };
 
+mod blob_merge;
 mod pen_tool;
+mod pencil_brush;
 mod pencil_edit;
 mod pencil_pressure;
 mod pencil_tool;
+mod scribble;
 mod segment_erase;
+mod shape_builder;
 pub use page_membership::{PageMembership, Reach, page_contents, page_contents_with_artwork};
 mod edit_context;
 mod edit_context_text;
@@ -388,6 +393,7 @@ mod instance_view;
 pub mod instance_warnings;
 pub mod path_box_marks;
 pub mod sketch_dimension_geometry;
+pub use blob_merge::{BLOB_OVERLAP_MM2, BlobMerge, blob_merge, is_blob_shape};
 pub use extensions::{
     ExtensionSettings, active_extension_settings, generate_object, manifest, manifests, notice,
     set_active_extension_settings,
@@ -571,6 +577,7 @@ pub use pen_tool::{
     ClosingPreview, Continuation, PenMode, PenTool, PointerUpOutcome as PenPointerUpOutcome,
     PressAction,
 };
+pub use pencil_brush::{Brush, BrushOutlineError, DrawProfile, brush_outlines};
 pub use pencil_edit::{
     CLOSE_RUN_MM, ContinuePlan, DIRECTION_RUN_MM, EditReach, LinePoint, RedrawPlan,
     SMOOTH_JOIN_DEGREES, StrokeStart, classify_start, closes, end_direction, fitted_anchor,
@@ -581,8 +588,9 @@ pub use pencil_pressure::{
     PencilWidths, PressureCurve, is_usable_pressure, smooth_pressures, smoothed_at,
 };
 pub use pencil_tool::{
-    DEFAULT_PENCIL_SMOOTHING_MM, MIN_STROKE_LENGTH_MM, MIN_STROKE_SAMPLES, PencilOutcome,
-    PencilSettings, PencilStroke, PencilTool, WidthSource,
+    DEFAULT_NIB_ANGLE_DEGREES, DEFAULT_PENCIL_SMOOTHING_MM, HOLD_CANCEL_RADII, HOLD_GRACE,
+    HOLD_RADIUS_PX, HOLD_RING_MIN, HoldStep, HoldWatch, MIN_STROKE_LENGTH_MM, MIN_STROKE_SAMPLES,
+    PencilOutcome, PencilSettings, PencilStroke, PencilTool, WidthSource,
 };
 pub use placement_view::{
     placed_bounds, placed_bounds_with_artwork, placement_map, placement_members,
@@ -599,6 +607,10 @@ pub use reference_point::{
 pub use resize_direction::ResizeDirection;
 pub use ruler::{
     RulerAxis, RulerDirection, RulerLabel, RulerLayout, RulerMajor, ruler_layout, ruler_layout_in,
+};
+pub use scribble::{
+    SCRIBBLE_LEG_HITS, SCRIBBLE_MAX_OBJECTS, SCRIBBLE_REVERSALS, ScribbleLegs, scribble_hits,
+    scribble_legs,
 };
 pub use segment_bend::{BendResolution, segment_is_bendable};
 pub use segment_erase::{ErasePiece, EraseTarget, Removal, erase_target, segment_cuttable};
@@ -624,6 +636,7 @@ pub use shape_arc_text::{
     arc_announcement, arc_readout, curve_announcement, curve_readout, randomized_announcement,
     rounded_announcement, rounded_readout,
 };
+pub use shape_builder::{BuiltShape, build_shape};
 pub use shape_placement::{
     CANCELLED_SENTENCE, Placed, PlacementError, PlacementField, PlacementKind, PlacementNoun,
     ShapePlacement, field_label, field_name, field_suffix, message as placement_message,

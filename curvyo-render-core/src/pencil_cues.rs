@@ -130,6 +130,72 @@ pub fn build_segment_band(piece: &[Point], view: ViewTransform) -> DrawList {
     list
 }
 
+/// The dwell ring's outer diameter, its track and arc width, and its casing, screen px (UX notes
+/// 14.3, design-system row "Hold dwell ring").
+const RING_DIAMETER_PX: f64 = 40.0;
+const RING_WIDTH_PX: f64 = 3.0;
+const RING_CASING_PX: f64 = 1.0;
+/// The track's strength: `--toolbar-icon` at 25 %.
+const RING_TRACK_ALPHA: u8 = 64;
+/// The arc is drawn with one point every this many degrees.
+const RING_STEP_DEGREES: f64 = 4.0;
+
+/// The dwell ring of a hold around the held tip `centre`: a white-cased track and the
+/// `--preview-new` arc that fills clockwise from 12 o'clock to `share` (0 to 1) of the circle.
+#[must_use]
+pub fn build_hold_ring(centre: Point, share: f64, view: ViewTransform) -> DrawList {
+    let width = px(view, RING_WIDTH_PX);
+    let diameter = px(view, RING_DIAMETER_PX);
+    let mut list = glyphs::ring(
+        centre,
+        diameter + 2.0 * px(view, RING_CASING_PX),
+        width + 2.0 * px(view, RING_CASING_PX),
+        RgbaColor::WHITE,
+    );
+    list.extend(glyphs::ring(
+        centre,
+        diameter,
+        width,
+        theme::OP_INK.with_alpha(RING_TRACK_ALPHA),
+    ));
+    let sweep = share.clamp(0.0, 1.0) * 360.0;
+    if sweep <= 0.0 {
+        return list;
+    }
+    let radius = (diameter - width) / 2.0;
+    // invariant: the sweep is at most 360 degrees, so the count is small.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let steps = (sweep / RING_STEP_DEGREES).ceil().max(1.0) as usize;
+    let arc: Vec<Point> = (0..=steps)
+        .map(|k| {
+            #[allow(clippy::cast_precision_loss)]
+            let degrees = -90.0 + sweep * k as f64 / steps as f64;
+            let (sin, cos) = degrees.to_radians().sin_cos();
+            Point::new(centre.x + radius * cos, centre.y + radius * sin)
+        })
+        .collect();
+    list.extend(stroke::path_stroke(
+        &polyline(&arc),
+        false,
+        width,
+        theme::PREVIEW_NEW,
+        px(view, theme::DISPLAY_TOLERANCE_PX),
+    ));
+    list
+}
+
+/// `list` drawn at `strength` (0 to 1) of its colours' opacity: the raw stroke that a shape
+/// preview or a scribble replaces (UX notes 14.3, 14.4).
+pub fn dim_draw_list(list: &mut DrawList, strength: f64) {
+    let strength = strength.clamp(0.0, 1.0);
+    for vertex in &mut list.triangles {
+        // invariant: an alpha times a share of at most 1 stays within u8.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let alpha = (f64::from(vertex.color.a) * strength).round() as u8;
+        vertex.color = vertex.color.with_alpha(alpha);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,5 +228,21 @@ mod tests {
             build_segment_band(&stretch[..1], view()).triangle_count(),
             0
         );
+    }
+
+    #[test]
+    fn the_ring_fills_with_its_share_and_dimming_scales_the_alpha() {
+        let empty = build_hold_ring(Point::new(0.0, 0.0), 0.0, view());
+        let half = build_hold_ring(Point::new(0.0, 0.0), 0.5, view());
+        assert!(
+            !empty
+                .triangles
+                .iter()
+                .any(|v| v.color == theme::PREVIEW_NEW)
+        );
+        assert!(half.triangles.iter().any(|v| v.color == theme::PREVIEW_NEW));
+        let mut list = half.clone();
+        dim_draw_list(&mut list, 0.35);
+        assert!(list.triangles.iter().all(|v| v.color.a <= 90));
     }
 }

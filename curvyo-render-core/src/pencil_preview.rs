@@ -66,6 +66,9 @@ pub struct PencilChunkDraw {
     pub casing: DrawList,
     /// The `--preview-new` line.
     pub line: DrawList,
+    /// The `--preview-fill` tint of an outline brush (`crate::outline_brush_preview`), drawn
+    /// under every casing; empty for Round.
+    pub fill: DrawList,
 }
 
 /// The sides of one chunk of a stroke through `samples` (document points, widths in mm or `None`
@@ -137,13 +140,13 @@ fn split(samples: &[(Point, Option<f64>)]) -> (Vec<Point>, Option<Vec<f64>>) {
     (points, widths)
 }
 
-fn offset(point: Point, normal: Vec2, distance: f64) -> Point {
+pub(crate) fn offset(point: Point, normal: Vec2, distance: f64) -> Point {
     let r = distance.max(-1e9);
     Point::new(point.x + normal.x * r, point.y + normal.y * r)
 }
 
 /// Open polylines as the casing and the line of the preview.
-fn lines(polylines: &[Vec<Point>], view: ViewTransform) -> PencilChunkDraw {
+pub(crate) fn lines(polylines: &[Vec<Point>], view: ViewTransform) -> PencilChunkDraw {
     let width_mm = theme::LIVE_PREVIEW_STROKE_PX / view.scale();
     let tolerance_mm = theme::DISPLAY_TOLERANCE_PX / view.scale();
     let mut draw = PencilChunkDraw::default();
@@ -172,7 +175,7 @@ fn lines(polylines: &[Vec<Point>], view: ViewTransform) -> PencilChunkDraw {
 
 /// The unit normal (left of travel) at each point, from its neighbours; a point with none of its
 /// own takes the last one found (x for a stroke that never moved).
-fn normals(points: &[Point]) -> Vec<Vec2> {
+pub(crate) fn normals(points: &[Point]) -> Vec<Vec2> {
     let n = points.len();
     let mut out = Vec::with_capacity(n);
     let mut last = Vec2::new(0.0, 1.0);
@@ -223,7 +226,7 @@ fn hollow_outline(points: &[Point], widths: &[f64]) -> Vec<Point> {
 /// The inner points of a half circle of `radius` around `centre`, from the left side (`normal`)
 /// to the right one, bulging forward (`ahead` 1, the end) or back (−1, the start, drawn from the
 /// right side to the left).
-fn cap(out: &mut Vec<Point>, centre: Point, normal: Vec2, radius: f64, ahead: f64) {
+pub(crate) fn cap(out: &mut Vec<Point>, centre: Point, normal: Vec2, radius: f64, ahead: f64) {
     let forward = Vec2::new(normal.y, -normal.x);
     for k in 1..CAP_STEPS {
         let angle = std::f64::consts::PI * f64::from(k) / f64::from(CAP_STEPS);

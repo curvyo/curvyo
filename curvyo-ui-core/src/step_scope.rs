@@ -16,6 +16,8 @@ pub const MOVE_STEPS: &[&str] = &[
     "delete_objects",
     // `specs/0158-pen-display` slice 1 criterion 12: the eraser end removes whole objects.
     "erase",
+    // `specs/0158-pen-display` slice 5 criterion 27: a scribble removes whole objects.
+    "scribble_delete",
     "delete_placement",
     "resize_path",
     "resize_rect",
@@ -257,6 +259,14 @@ pub const FREE_STEPS: &[&str] = &[
     "create_path",
     // `specs/0158-pen-display` slice 1: a Pencil stroke adds a new path only.
     "pencil_stroke",
+    // `specs/0158-pen-display` slice 4: an outline-brush stroke adds a shape (with Blob it
+    // replaces the shapes under the stroke, never the selection's).
+    "calligraphy_stroke",
+    "marker_stroke",
+    // `specs/0158-pen-display` slice 5 criterion 1: the stroke just drawn becomes a shape.
+    "convert_to_shape",
+    // `specs/0158-pen-display` slice 6 criterion 12: the ink just written becomes a text.
+    "handwriting_to_text",
     "create_rect",
     "create_ellipse",
     "create_polygon",

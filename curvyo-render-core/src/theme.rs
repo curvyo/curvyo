@@ -408,6 +408,10 @@ pub const CLONE_LINK: RgbaColor = RgbaColor::opaque(0x7B, 0x3F, 0xD6);
 /// committed object in its own style.
 pub const PREVIEW_NEW: RgbaColor = ACCENT;
 
+/// `--preview-fill` (`docs/design-system.md`, `specs/0158-pen-display` slice 4): `--preview-new` at
+/// 20 %, the tint inside the live outline of a Calligraphy or Marker stroke.
+pub const PREVIEW_FILL: RgbaColor = PREVIEW_NEW.with_alpha(51);
+
 /// `--drag-ghost` (`docs/design-system.md`, row "Drag ghost", customer 2026-10-27): the line of
 /// the outline a Select-tool drag leaves at the origin while the moved objects follow the pointer
 /// as themselves. [`ACCENT`] at 60 %, so it reads as the selection's trace, not as new geometry.

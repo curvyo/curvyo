@@ -31,6 +31,7 @@ mod gradient_fill;
 mod grid_lines;
 mod group_box;
 mod guide_style;
+mod handwriting_overlay;
 mod history_preview;
 mod image_layer;
 mod live_preview;
@@ -46,6 +47,7 @@ mod operation_look;
 mod operation_object;
 mod operation_symbol;
 mod origin_marker;
+mod outline_brush_preview;
 mod pen_cue;
 mod pen_preview;
 mod pencil_cues;
@@ -88,6 +90,9 @@ pub use gradient_fill::{
 };
 pub use grid_lines::{GridStroke, build_grid_lines, grid_ink};
 pub use group_box::{GroupBoxKind, GroupDecorationInput};
+pub use handwriting_overlay::{
+    build_handwriting_guide, build_handwriting_ink, build_handwriting_ring,
+};
 pub use history_preview::{build_history_preview, build_history_preview_greyed};
 pub use image_layer::{ImageQuad, build_unreadable_frame};
 pub use live_preview::{build_drag_ghost, build_live_edit_preview};
@@ -109,9 +114,15 @@ pub use operation_symbol::{
     chips_list_clear_of, chips_list_marked, pill_cells, pill_width,
 };
 pub use origin_marker::{ORIGIN_MARKER_MIN_PAGE_PX, build_origin_marker};
+pub use outline_brush_preview::{
+    PreviewNib, build_nib_marker, build_outline_chunk, build_outline_end,
+};
 pub use pen_cue::{ClosingCue, PenCue, build_pen_cue};
 pub use pen_preview::{CurvePreview, build_curve_pen_preview, build_pen_preview};
-pub use pencil_cues::{PencilCue, build_pencil_cue, build_redraw_veil, build_segment_band};
+pub use pencil_cues::{
+    PencilCue, build_hold_ring, build_pencil_cue, build_redraw_veil, build_segment_band,
+    dim_draw_list,
+};
 pub use pencil_preview::{
     PencilChunkDraw, build_pencil_chunk, build_pencil_end_cap, build_pencil_preview,
     build_pencil_rope,
@@ -124,7 +135,7 @@ pub use shape_preview::build_shape_live_preview;
 pub use text_edit_overlay::{TextEditOverlay, build_text_edit_overlay};
 pub use theme::{
     CANVAS_BG, CHECKER_A, CHECKER_B, GUIDE, OP_CHIP_GROUND, OP_CUT, OP_ENGRAVE_HATCH, OP_INK,
-    OP_LANE_LINE, OP_MUTED_INK, PASTEBOARD_BG, PEN_ROPE, PREVIEW_NEW,
+    OP_LANE_LINE, OP_MUTED_INK, PASTEBOARD_BG, PEN_ROPE, PREVIEW_FILL, PREVIEW_NEW,
 };
 pub use tiling_overlay::{KnobState, TilingCircleGuide, build_tiling_circle};
 pub use toolpath_look::{
