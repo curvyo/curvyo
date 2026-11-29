@@ -1,7 +1,7 @@
 # ADR 0106: Hinged box generator with a flat living hinge in the lid
 
 **Status:** Proposed by the architect 2026-11-29 for spec
-[`0167`](../../specs/0167-hinge-box/specification.md) (customer 2026-11-29, Frage 473 NEXT-GEN B).
+`specs/0167-hinge-box/specification.md` (`0167`) (customer 2026-11-29, Frage 473 NEXT-GEN B).
 **The number must be reserved on `main` by a chore PR before this lands** (0097 to 0104 are
 reserved for the machine families, 0105 is taken). The product choice in Context (which hinge) is
 the customer's: KURZ-ID HINGE-KIND, default A; everything else is a **(Proposal)** of the
