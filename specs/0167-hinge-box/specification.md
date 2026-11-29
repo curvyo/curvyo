@@ -1,6 +1,6 @@
 # Hinge box: a finger-jointed box whose flat lid hangs on a living hinge, as a generator
 
-Status: Slice 1 Done (PR #TBD); slices 2 and 3 Draft. Was Ready (2026-11-29; Fragen 474 to 479 and 481 answered the same day, see Decisions; slice 1 Ready after the architect's revision of ADR 0106 and `adrs.md` H1 to H12 for both hinges, aligned with it; `ux-notes.md` revision 2)
+Status: Slice 1 Done (PR #544); slices 2 and 3 Draft. Was Ready (2026-11-29; Fragen 474 to 479 and 481 answered the same day, see Decisions; slice 1 Ready after the architect's revision of ADR 0106 and `adrs.md` H1 to H12 for both hinges, aligned with it; `ux-notes.md` revision 2)
 Priority: Should
 Origin: Customer (2026-11-29, Frage 473 NEXT-GEN answered B, translated): "a hinged box with a living hinge on the lid", as a new generator. Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 
