@@ -316,6 +316,7 @@ pub fn sentences_in(warnings: &[Warning], context: Context) -> Vec<String> {
                 "unknown_joint_pattern" => {
                     "The Joint pattern is not known here; Even is used.".to_owned()
                 }
+                "unknown_hinge" => "The Hinge is not known here; Pin is used.".to_owned(),
                 "bend_too_short" => short(&group, context.one_piece),
                 "fillet_failed" => {
                     "A slight bend could not be rounded; it is built as a sharp bend.".to_owned()

@@ -38,10 +38,20 @@ pub struct PartView {
     pub name: &'static str,
 }
 
-/// The name of the part `key` of a rounded box (`0147` UX notes §9); `None` for a key the
-/// Parts group does not list.
+/// The name of the part `key` of a generated object of `kind` (`0147` UX notes §9, `0167` UX
+/// notes §9); `None` for a kind whose parts cannot be detached or a key the Parts group does not
+/// list.
 #[must_use]
-pub fn part_name(key: &str) -> Option<&'static str> {
+pub fn part_name(kind: &str, key: &str) -> Option<&'static str> {
+    match kind {
+        ROUNDED_BOX => rounded_box_part(key),
+        HINGE_BOX => hinge_box_part(key),
+        _ if kind.starts_with(CODES_PREFIX) && key == "finder" => Some("Finder"),
+        _ => None,
+    }
+}
+
+fn rounded_box_part(key: &str) -> Option<&'static str> {
     Some(match key {
         "strip" => "Strip",
         "base" => "Inner base",
@@ -51,13 +61,30 @@ pub fn part_name(key: &str) -> Option<&'static str> {
         "left" => "Left end plate",
         "right" => "Right end plate",
         "front" => "Front",
-        "finder" => "Finder",
         _ => return None,
     })
 }
 
-/// The kind whose parts can be detached in this slice (`0147`).
-const DETACHABLE_KIND: &str = "curvyo.generators/rounded-box";
+fn hinge_box_part(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "lid" => "Lid",
+        "bottom" => "Bottom",
+        "front" => "Front",
+        "back" => "Back",
+        "left" => "Left side",
+        "right" => "Right side",
+        "ring" => "Seat frame",
+        "bearing-left" => "Left bearing",
+        "bearing-right" => "Right bearing",
+        "disc-left" => "Left disc",
+        "disc-right" => "Right disc",
+        _ => return None,
+    })
+}
+
+/// The kinds whose parts can be detached (`0147`, `0167`).
+const ROUNDED_BOX: &str = "curvyo.generators/rounded-box";
+const HINGE_BOX: &str = "curvyo.generators/hinge-box";
 
 /// The id prefix of the codes extension, whose QR code lists its Finder part (ADR 0091 P6).
 const CODES_PREFIX: &str = "curvyo.codes/";
@@ -124,31 +151,26 @@ pub fn view(settings: &ExtensionSettings, snapshot: &GeneratedSnapshot) -> Insta
             .filter(|mark| matches!(mark, curvyo_extension_core::Mark::Corner { .. }))
             .count()
     });
+    let kind = snapshot.record.kind.as_str();
     let parts = generated
         .as_ref()
         .map(|generated| {
-            let rounded_box = snapshot.record.kind == DETACHABLE_KIND;
+            // A code lists its Finder alone (the Background never reaches a job); a box lists
+            // its named parts, and only when there are two or more.
+            let code = kind.starts_with(CODES_PREFIX);
             let listed = generated
                 .parts
                 .iter()
-                .filter(|part| {
-                    if rounded_box {
-                        part.key != "finder"
-                    } else {
-                        // A code lists its Finder only: the Background never reaches a job.
-                        part.key == "finder" && snapshot.record.kind.starts_with(CODES_PREFIX)
-                    }
-                })
                 .filter_map(|part| {
                     Some(PartView {
                         key: part.key.to_string(),
-                        name: part_name(&part.key)?,
+                        name: part_name(kind, &part.key)?,
                     })
                 })
                 .collect::<Vec<_>>();
-            (rounded_box, listed)
+            (code, listed)
         })
-        .filter(|(rounded_box, listed)| !listed.is_empty() && (!rounded_box || listed.len() > 1))
+        .filter(|(code, listed)| !listed.is_empty() && (*code || listed.len() > 1))
         .map(|(_, listed)| listed)
         .unwrap_or_default();
     let problem = generated
