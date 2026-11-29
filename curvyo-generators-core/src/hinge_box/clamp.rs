@@ -1,17 +1,20 @@
 //! The hinge box's dependent bounds, applied in the order they depend on each other (spec `0167`
-//! criteria 8, 10, 11, 22, 28; ADR 0106 decisions 4 and 5, Amendment 2 decisions 4 and 6). The
-//! Pin hinge never reads a Band-only row, so a hidden value stays as the maker left it
-//! (criterion 3). Every size is read and raised under the key the hinge frame maps it to.
+//! criteria 8, 10, 11, 22, 28, 38; ADR 0106 decisions 4 and 5, Amendment 2 decisions 4 and 6,
+//! Amendment 3 decision 4). The Pin and In wall hinges never read a Band-only row, so a hidden
+//! value stays as the maker left it (criterion 3). Every size is read and raised under the key the
+//! hinge frame maps it to.
 
 use curvyo_document_core::Length;
 use curvyo_extension_core::ParamValue;
 
 use super::band::back_leaf;
 use super::catch;
+use super::pivot::Pivot;
 use super::side::Side;
 use super::{Hinge, Sizes};
 use crate::fields::joints::{self, FingerFit};
 use crate::fields::{hollow, material, seat, slits};
+use crate::fingers::Split;
 use crate::slit_bend::SlitKind;
 use crate::values::Values;
 
@@ -87,6 +90,26 @@ fn hollow_limits(
     hollow::limits(widest, deepest)
 }
 
+/// The finger fit over the three inner sizes and, In wall, the hinge-side vertical run below the
+/// ears of radius `ear` (a fourth span, ADR 0106 Amendment 3 decision 4) with its pieces.
+fn fit(
+    v: &mut Values<'_>,
+    [width, depth, height]: [f64; 3],
+    joint: f64,
+    ear: Option<f64>,
+) -> (FingerFit, Option<Split>) {
+    let (fitted, finger, run) = if let Some(outer) = ear {
+        let spans = [width, depth, height, height - outer];
+        let (fitted, [across, along, up, run]) = joints::fit_finger_spans(v, spans, joint);
+        (fitted, (across, along, up), Some(run))
+    } else {
+        let spans = [width, depth, height];
+        let (fitted, [across, along, up]) = joints::fit_finger_spans(v, spans, joint);
+        (fitted, (across, along, up), None)
+    };
+    (FingerFit { fitted, finger }, run)
+}
+
 /// Every measure after the clamps, the finger fit and the bounds the sliders show.
 pub(crate) fn clamp(v: &mut Values<'_>, hinge: Hinge) -> (Sizes, FingerFit) {
     let smallest = v
@@ -105,9 +128,10 @@ pub(crate) fn clamp(v: &mut Values<'_>, hinge: Hinge) -> (Sizes, FingerFit) {
     let mut limits = Vec::new();
     let mut radius = None;
     match hinge {
-        Hinge::Pin => {
+        Hinge::Pin | Hinge::Wall => {
             v.limit_degrees("hinge_angle", PIN_ANGLE.0, PIN_ANGLE.1);
-            // The bearing's glue lobe keeps a thickness of side wall below it.
+            // The bearing's glue lobe keeps a thickness of side wall below it; the ear keeps
+            // the same least height (ADR 0106 Amendment 3 decision 4).
             v.limit_mm("inner_height", 16.0 * t / 3.0, f64::MAX);
         }
         Hinge::Band => {
@@ -128,7 +152,9 @@ pub(crate) fn clamp(v: &mut Values<'_>, hinge: Hinge) -> (Sizes, FingerFit) {
     if v.switch("finger_hollow") {
         limits.extend(hollow_limits(v, (width, height, t), catch));
     }
-    let fit = joints::fit_fingers(v, [width, depth, height], joint);
+    let angle = v.degrees("hinge_angle").to_radians();
+    let ear = (hinge == Hinge::Wall).then(|| Pivot::new(t, angle).outer);
+    let (fit, hinge_run) = fit(v, [width, depth, height], joint, ear);
     let sizes = Sizes {
         hinge,
         side,
@@ -140,11 +166,12 @@ pub(crate) fn clamp(v: &mut Values<'_>, hinge: Hinge) -> (Sizes, FingerFit) {
         joint,
         clearance: v.mm("clearance"),
         kerf: v.mm("kerf"),
-        angle: v.degrees("hinge_angle").to_radians(),
+        angle,
         radius,
         ring,
         hollow: hollow::read(v, true),
         finger: fit.finger.clone(),
+        hinge_run,
         limits,
     };
     (sizes, fit)

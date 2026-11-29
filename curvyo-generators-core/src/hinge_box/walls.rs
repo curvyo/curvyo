@@ -1,5 +1,5 @@
 //! The hinge box's body: the Box's bottom and four walls per hinge and the lid seat frame whose
-//! tabs enter the side walls' top edges (ADR 0106 decision 3).
+//! tabs enter the side walls' top edges (ADR 0106 decision 3, Amendment 3 decisions 4 and 7).
 //!
 //! In the hinge frame (Amendment 2 decision 6): `front` is the catch wall, `back` the hinge wall,
 //! `left` and `right` the cheek walls. A side wall is drawn from outside, front edge at the left
@@ -8,13 +8,14 @@
 
 use curvyo_document_core::{Length, Point};
 
+use super::pivot::Pivot;
 use super::{Hinge, Sizes, catch};
 use crate::boxes::plates::Sizes as BoxSizes;
 use crate::fields::seat;
 use crate::footprint::{Footprint, Shape, Tab};
 use crate::joint_layout::{Joints, Pattern};
 use crate::part_layout::Piece;
-use crate::plate::{Edge, Plate};
+use crate::plate::{Corner, Edge, Fingers, Plate};
 
 /// A ring tab is about this far from the next.
 const TAB_PITCH: f64 = 30.0;
@@ -24,14 +25,21 @@ pub(crate) fn side_tab(s: &Sizes) -> (f64, f64) {
     (3.0 * s.thickness, 3.0 * s.thickness + s.joint)
 }
 
+/// The ear's outer radius round the axis (In wall).
+fn ear(s: &Sizes) -> f64 {
+    Pivot::new(s.thickness, s.angle).outer
+}
+
 /// The centres of the frame's tabs along each side wall, as `u`: even over the side's inner run,
-/// a thickness from each end, on the Band 2 t clear of the side tab.
+/// a thickness from each end, on the Band 2 t clear of the side tab, In wall 2 t in front of the
+/// ear.
 pub(crate) fn ring_tab_centres(s: &Sizes, ring: f64) -> Vec<f64> {
     let t = s.thickness;
     let width = 2.0 * ring;
     let from = match s.hinge {
         Hinge::Pin => 2.0 * t,
         Hinge::Band => side_tab(s).1 + 2.0 * t,
+        Hinge::Wall => ear(s) + 2.0 * t,
     };
     let to = s.depth + t;
     let length = to - from;
@@ -99,13 +107,28 @@ pub(crate) fn plates(s: &Sizes) -> Vec<Plate> {
     if s.catch {
         front.edges[0] = Edge::Runs(catch::cheeks(t, body.width));
     }
-    let back = match s.hinge {
-        Hinge::Pin => body.wall(body.width, &s.finger.0, true, false),
+    let mut back = match s.hinge {
+        Hinge::Pin | Hinge::Wall => body.wall(body.width, &s.finger.0, true, false),
         Hinge::Band => box_sizes(s, s.height + 2.0 * t).wall(body.width, &s.finger.0, true, true),
     };
+    // In wall (ADR 0106 Amendment 3 decision 4): the cheek walls own the hinge-side corner
+    // columns from the top down the ear's radius; below it the joints follow their own split.
+    let hinge_end = s.hinge_run.as_ref().map(|split| (ear(s), split));
+    if let Some((radius, split)) = hinge_end {
+        back.corners[0] = Corner::Notched;
+        back.corners[1] = Corner::Notched;
+        back.depths[0] = radius;
+        let run = Edge::Fingered(Fingers::new(radius, s.height, split, true));
+        back.edges[1] = run.clone();
+        back.edges[3] = run;
+    }
     let side = |back_at_right: bool| {
         let mut plate = body.wall(body.depth, &s.finger.1, false, false);
         plate.edges[0] = side_top(s, back_at_right);
+        if let Some((radius, split)) = hinge_end {
+            let run = Edge::Fingered(Fingers::new(radius, s.height, split, false));
+            plate.edges[if back_at_right { 1 } else { 3 }] = run;
+        }
         plate
     };
     vec![bottom, front, back, side(true), side(false)]

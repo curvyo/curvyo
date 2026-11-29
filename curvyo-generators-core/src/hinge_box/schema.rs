@@ -9,7 +9,7 @@ use crate::fields::joints::{JointSize, advanced, clearance};
 use crate::fields::{gap, hollow, material, seat, size, slits};
 use crate::schema::{angle, automatic, choice, length, switch, tracked, when};
 
-/// The two hinges (Frage 480 C); the ids are file format.
+/// The three hinges (Frage 481 C; In wall from ADR 0106 Amendment 3); the ids are file format.
 pub(crate) const HINGE: &[ChoiceOption] = &[
     ChoiceOption {
         id: "pin",
@@ -18,6 +18,10 @@ pub(crate) const HINGE: &[ChoiceOption] = &[
     ChoiceOption {
         id: "band",
         label: "Band",
+    },
+    ChoiceOption {
+        id: "wall",
+        label: "In wall",
     },
 ];
 
@@ -41,7 +45,7 @@ const HOLLOW_ON: ShownWhen = ShownWhen::On {
 };
 const SEATED: ShownWhen = ShownWhen::On { key: "lid_seat" };
 
-/// The Hinge group: the choice, the side, the Opening angle of both hinges, then the Band's radius and
+/// The Hinge group: the choice, the side, the Opening angle of every hinge, then the Band's radius and
 /// slit rows (the slit rows sit here, not under Slits: criterion 16's named exemption).
 fn hinge() -> ParamGroup {
     let mut opening = angle("hinge_angle", "Opening angle", (45.0, 180.0), 120.0);

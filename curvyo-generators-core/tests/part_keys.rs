@@ -86,10 +86,46 @@ fn the_hinge_box_names_its_parts_per_hinge_and_frame() {
         ],
     ));
     assert_eq!(open, ["lid", "bottom", "front", "back", "left", "right"]);
+    // In wall (ADR 0106 Amendment 3 decision 8): the discs, no bearing.
+    let wall = keys(&generate(HINGE_BOX, &[("hinge", choice("wall"))]));
+    assert_eq!(
+        wall,
+        [
+            "lid",
+            "bottom",
+            "front",
+            "back",
+            "left",
+            "right",
+            "ring",
+            "disc-left",
+            "disc-right"
+        ]
+    );
+    let wall_open = keys(&generate(
+        HINGE_BOX,
+        &[
+            ("hinge", choice("wall")),
+            ("lid_seat", ParamValue::Switch(false)),
+        ],
+    ));
+    assert_eq!(
+        wall_open,
+        [
+            "lid",
+            "bottom",
+            "front",
+            "back",
+            "left",
+            "right",
+            "disc-left",
+            "disc-right"
+        ]
+    );
     // Keys stay per role (ADR 0106 Amendment 2 decision 6): every side and the catch keep the
     // set and its order.
     for side in ["left", "right", "front"] {
-        for hinge in ["pin", "band"] {
+        for hinge in ["pin", "band", "wall"] {
             let turned = keys(&generate(
                 HINGE_BOX,
                 &[
