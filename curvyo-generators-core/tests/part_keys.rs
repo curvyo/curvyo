@@ -7,7 +7,7 @@ use curvyo_document_core::{Length, Point};
 use curvyo_extension_core::{
     ClosedPath, Cubic, Edit, Extension, GenerateRequest, Generated, ParamValue, Seed, StoredParams,
 };
-use curvyo_generators_core::{BOX, GEAR, GENERATORS, PATH_BOX, ROUNDED_BOX};
+use curvyo_generators_core::{BOX, GEAR, GENERATORS, HINGE_BOX, PATH_BOX, ROUNDED_BOX};
 
 fn generate(kind: &str, entries: &[(&str, ParamValue)]) -> Generated {
     let params: StoredParams = entries
@@ -55,9 +55,43 @@ fn the_curved_rounded_box_has_the_five_keys_of_adr_0082_section_11() {
 }
 
 #[test]
+fn the_hinge_box_names_its_parts_per_hinge_and_frame() {
+    let pin = keys(&generate(HINGE_BOX, &[]));
+    assert_eq!(
+        pin,
+        [
+            "lid",
+            "bottom",
+            "front",
+            "back",
+            "left",
+            "right",
+            "ring",
+            "bearing-left",
+            "bearing-right",
+            "disc-left",
+            "disc-right"
+        ]
+    );
+    let band = keys(&generate(HINGE_BOX, &[("hinge", choice("band"))]));
+    assert_eq!(
+        band,
+        ["lid", "bottom", "front", "back", "left", "right", "ring"]
+    );
+    let open = keys(&generate(
+        HINGE_BOX,
+        &[
+            ("hinge", choice("band")),
+            ("lid_seat", ParamValue::Switch(false)),
+        ],
+    ));
+    assert_eq!(open, ["lid", "bottom", "front", "back", "left", "right"]);
+}
+
+#[test]
 fn keys_are_unique_and_stable_across_parameter_changes() {
     let wider = [("inner_width", ParamValue::Length(Length::from_mm(150.0)))];
-    for kind in [GEAR, BOX, ROUNDED_BOX] {
+    for kind in [GEAR, BOX, ROUNDED_BOX, HINGE_BOX] {
         let a = keys(&generate(kind, &[]));
         let b = keys(&generate(kind, if kind == GEAR { &[] } else { &wider }));
         let mut sorted = a.clone();

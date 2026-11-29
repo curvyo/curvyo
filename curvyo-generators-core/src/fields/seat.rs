@@ -10,10 +10,12 @@ use crate::part_layout::Piece;
 use crate::schema::{switch_on, when};
 use crate::wall_plates::{opening, tabbed};
 
-/// The Lid seat and Ring thickness rows, drawn while `seat` and `ring` hold.
-pub(crate) fn rows(seat: ShownWhen, ring: ShownWhen) -> Vec<Param> {
+/// The Lid seat and Ring thickness rows, drawn while `seat` (always for `None`) and `ring` hold.
+pub(crate) fn rows(seat: Option<ShownWhen>, ring: ShownWhen) -> Vec<Param> {
+    let mut on = switch_on("lid_seat", "Lid seat");
+    on.shown_when = seat;
     vec![
-        when(switch_on("lid_seat", "Lid seat"), seat),
+        on,
         when(following("ring_thickness", "Ring thickness"), ring),
     ]
 }

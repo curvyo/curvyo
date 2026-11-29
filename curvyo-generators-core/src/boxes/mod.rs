@@ -1,7 +1,7 @@
 //! The laser box: plates with finger joints, kerf compensation, an optional lid, laid out side by
 //! side in one row.
 
-mod plates;
+pub(crate) mod plates;
 mod schema;
 #[cfg(test)]
 mod tests;

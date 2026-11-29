@@ -76,8 +76,8 @@ pub(crate) fn lid() -> ParamGroup {
         switch_on("lid", "Lid"),
         when(following("lid_thickness", "Lid thickness"), LID_ON),
     ];
-    params.extend(seat::rows(LID_ON, SEATED));
-    params.extend(hollow::rows(SEATED, HOLLOW_ON));
+    params.extend(seat::rows(Some(LID_ON), SEATED));
+    params.extend(hollow::rows(Some(SEATED), HOLLOW_ON));
     ParamGroup {
         label: "Lid",
         params,

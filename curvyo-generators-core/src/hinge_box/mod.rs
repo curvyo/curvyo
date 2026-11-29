@@ -1,0 +1,235 @@
+//! The hinge box: a finger-jointed box with a lid seat frame and a flat lid that turns on a Pin
+//! pivot or a slit Band across it (ADR 0106, spec `0167`).
+//!
+//! x across the width, y from the back wall's outer face to the front, z up; w, d, h the clear
+//! inside; one thickness t for every part.
+
+mod band;
+mod clamp;
+mod pivot;
+mod schema;
+#[cfg(test)]
+mod tests;
+mod walls;
+
+use curvyo_document_core::{Length, Point, Vec2};
+use curvyo_extension_core::{Edit, GenerateRequest, Generated, Handle, ParamValue, Warning};
+
+use crate::fields::{size, slits};
+use crate::fingers::Split;
+use crate::joint_layout;
+use crate::part_layout::{Piece, Placed, place_rows};
+use crate::plate::Plate;
+use crate::schema::flatten;
+use crate::slit_bend::SlitPattern;
+use crate::values::Values;
+use crate::wall_plates::Hollow;
+use pivot::Pivot;
+
+pub(crate) use schema::groups;
+
+/// Which hinge the lid turns on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Hinge {
+    Pin,
+    Band,
+}
+
+/// The measures every part is built from, after all clamps (millimetres, the angle in radians).
+pub(crate) struct Sizes {
+    pub(crate) hinge: Hinge,
+    pub(crate) width: f64,
+    pub(crate) depth: f64,
+    pub(crate) height: f64,
+    pub(crate) thickness: f64,
+    /// The finger width (Joint size), also the Band's side tab.
+    pub(crate) joint: f64,
+    pub(crate) clearance: f64,
+    pub(crate) kerf: f64,
+    pub(crate) angle: f64,
+    /// The Band's hinge radius; `None` for the Pin.
+    pub(crate) radius: Option<f64>,
+    /// The frame's thickness while the lid seat is on.
+    pub(crate) ring: Option<f64>,
+    pub(crate) hollow: Option<Hollow>,
+    /// The pieces of the joint edges along the width, the depth and the height.
+    pub(crate) finger: (Split, Split, Split),
+    /// The largest values the dependent bounds allow now (`Generated::limits`).
+    pub(crate) limits: Vec<(&'static str, ParamValue)>,
+}
+
+impl Sizes {
+    pub(crate) fn outer_width(&self) -> f64 {
+        self.width + 2.0 * self.thickness
+    }
+
+    pub(crate) fn outer_depth(&self) -> f64 {
+        self.depth + 2.0 * self.thickness
+    }
+}
+
+/// The part keys of the five plates, in numbering order (ADR 0106 decision 8).
+const PLATE_KEYS: [&str; 5] = ["bottom", "front", "back", "left", "right"];
+
+fn plate_piece(plate: &Plate, thickness: f64, role: &'static str) -> Piece {
+    Piece::new(vec![plate.contour()], thickness, role)
+}
+
+/// The three size handles: width and depth on the bottom, height on the front's top edge
+/// between the hollow and the edge's right end.
+fn handles(placed: &[Placed], s: &Sizes, half: f64) -> Vec<Handle> {
+    let origin = |role: &str| {
+        placed
+            .iter()
+            .find(|p| p.role == role)
+            .map_or((0.0, 0.0), |p| p.offset)
+    };
+    let (bottom, front) = (origin("bottom"), origin("front"));
+    let (w, d) = (s.outer_width(), s.outer_depth());
+    let along = s
+        .hollow
+        .map_or(w / 2.0, |hollow| (w / 2.0 + hollow.width / 2.0 + w) / 2.0);
+    vec![
+        Handle {
+            key: "inner_width",
+            anchor: Point::new(bottom.0 + w + half, bottom.1 + d / 2.0),
+            direction: Vec2::new(1.0, 0.0),
+            rate: 1.0,
+        },
+        Handle {
+            key: "inner_depth",
+            anchor: Point::new(bottom.0 + w / 2.0, bottom.1 - half),
+            direction: Vec2::new(0.0, -1.0),
+            rate: 1.0,
+        },
+        Handle {
+            key: "inner_height",
+            anchor: Point::new(front.0 + along, front.1 - half),
+            direction: Vec2::new(0.0, -1.0),
+            rate: 1.0,
+        },
+    ]
+}
+
+/// The Band's slit values; a typed spacing keeps two columns on the band.
+fn band_pattern(v: &mut Values<'_>, s: &Sizes, radius: f64) -> SlitPattern {
+    let band = band::leaves(s, radius, s.outer_depth()).band;
+    if v.own("slit_spacing").is_some() {
+        v.limit_mm("slit_spacing", 0.0, band / 2.0);
+    }
+    slits::read(v, (s.thickness, s.kerf, radius), s.outer_width()).0
+}
+
+/// The notice of an unknown hinge id, which reads Pin (ADR 0106 decision 11).
+fn hinge_warnings(v: &Values<'_>) -> Vec<Warning> {
+    v.unknown_choice("hinge")
+        .then(|| Warning {
+            id: "unknown_hinge",
+            pieces: Vec::new(),
+            value: None,
+            limit: None,
+            param: None,
+            subject: None,
+        })
+        .into_iter()
+        .collect()
+}
+
+/// The lid and the Pin's bearings and discs (none for the Band); the Band's automatic slit
+/// values and radius go to `automatic`.
+fn turning_parts(
+    v: &mut Values<'_>,
+    s: &Sizes,
+    draft: bool,
+    automatic: &mut Vec<(&'static str, ParamValue)>,
+) -> (Piece, Vec<Piece>) {
+    let t = s.thickness;
+    if let (Hinge::Band, Some(radius)) = (s.hinge, s.radius) {
+        let pattern = band_pattern(v, s, radius);
+        automatic.extend(slits::used(v, &pattern, pattern.spacing.as_mm()));
+        if v.mm("hinge_radius") == 0.0 {
+            automatic.push(("hinge_radius", ParamValue::Length(Length::from_mm(radius))));
+        }
+        return (
+            Piece::new(band::lid(s, radius, pattern, draft), t, "lid"),
+            Vec::new(),
+        );
+    }
+    let pivot = Pivot::new(t, s.angle);
+    let wall = s.height + t;
+    let mut small = Vec::new();
+    for key in ["bearing-left", "bearing-right"] {
+        small.push(Piece::new(pivot.bearing(wall, s.outer_depth()), t, key));
+    }
+    for key in ["disc-left", "disc-right"] {
+        small.push(Piece::new(pivot.disc(s.clearance), t, key));
+    }
+    let lid = plate_piece(&pivot.lid(s.outer_width(), s.outer_depth()), t, "lid");
+    (lid, small)
+}
+
+/// Generates the hinge box `request` asks for.
+pub(crate) fn generate(request: &GenerateRequest<'_>) -> Generated {
+    let schema = flatten(groups());
+    let mut v = Values::read(&schema, &size::scaled(request, &schema));
+    let draft = matches!(request.edit, Some(Edit::Draft));
+    let hinge = if v.choice("hinge") == "band" {
+        Hinge::Band
+    } else {
+        Hinge::Pin
+    };
+    let (s, fit) = clamp::clamp(&mut v, hinge);
+    let t = s.thickness;
+    let mut automatic = Vec::new();
+    let (lid, small) = turning_parts(&mut v, &s, draft, &mut automatic);
+    let mut body: Vec<Piece> = walls::plates(&s)
+        .iter()
+        .zip(PLATE_KEYS)
+        .map(|(plate, key)| plate_piece(plate, t, key))
+        .collect();
+    if let Some(ring) = s.ring {
+        body.push(walls::frame(&s, ring));
+        if v.mm("ring_thickness") == 0.0 {
+            automatic.push(("ring_thickness", ParamValue::Length(Length::from_mm(ring))));
+        }
+    }
+    let rows = [
+        vec![&lid],
+        body.iter().collect::<Vec<_>>(),
+        small.iter().collect::<Vec<_>>(),
+    ];
+    let placed = place_rows(&rows, s.kerf, v.mm("gap") + s.kerf);
+    let handles = handles(&placed, &s, s.kerf / 2.0);
+    automatic.extend(joint_layout::used(
+        &v,
+        &fit.fitted,
+        ("finger_width", s.joint),
+    ));
+    let mut warnings = joint_layout::pattern_warnings(&v);
+    warnings.extend(hinge_warnings(&v));
+    let (params, clamps) = v.finish();
+    Generated {
+        params,
+        parts: placed.into_iter().map(|p| p.part).collect(),
+        handles,
+        clamps,
+        automatic,
+        states: Vec::new(),
+        limits: s.limits.clone(),
+        warnings,
+        marks: curvyo_extension_core::Marks::default(),
+    }
+}
+
+/// The clamped measures of `params`, for the unit tests of the plates.
+#[cfg(test)]
+pub(crate) fn sizes_for_tests(params: &curvyo_extension_core::StoredParams) -> Sizes {
+    let schema = flatten(groups());
+    let mut v = Values::read(&schema, params);
+    let hinge = if v.choice("hinge") == "band" {
+        Hinge::Band
+    } else {
+        Hinge::Pin
+    };
+    clamp::clamp(&mut v, hinge).0
+}

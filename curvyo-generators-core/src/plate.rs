@@ -62,6 +62,10 @@ pub(crate) enum Edge {
     Fingered(Fingers),
     /// Tabs standing out of the edge by the edge's depth: `(from, to)` along it.
     Tabs(Vec<(f64, f64)>),
+    /// Explicit runs `(from, to, inset)` along the edge, in order and apart: a positive inset is a
+    /// notch that deep, a negative one a tab standing that far out (an edge with both, the hinge
+    /// box's side walls). The edge's depth is not used.
+    Runs(Vec<(f64, f64, f64)>),
 }
 
 /// A plate: size, the four corners (top left, top right, bottom right, bottom left) and the four
@@ -112,6 +116,18 @@ impl Plate {
                 for &(a, b) in tabs {
                     runs.push((at, a, 0.0));
                     runs.push((a, b, -depth));
+                    at = b;
+                }
+                runs.push((at, hi, 0.0));
+                runs.retain(|run| run.1 - run.0 > 1e-12);
+                return runs;
+            }
+            Edge::Runs(own) => {
+                let mut runs: Vec<Run> = Vec::new();
+                let mut at = lo;
+                for &(a, b, inset) in own {
+                    runs.push((at, a, 0.0));
+                    runs.push((a, b, inset));
                     at = b;
                 }
                 runs.push((at, hi, 0.0));

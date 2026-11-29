@@ -2,7 +2,7 @@
 
 use curvyo_document_core::Length;
 use curvyo_extension_core::Curve::{Linear, Log};
-use curvyo_extension_core::{ChoiceOption, ParamGroup, ParamValue, ShownWhen};
+use curvyo_extension_core::{ChoiceOption, Param, ParamGroup, ParamValue, ShownWhen};
 
 use crate::schema::{automatic, choice, count, initial, length, tracked, when};
 use crate::slit_bend::{SlitKind, SlitPattern};
@@ -48,6 +48,20 @@ const BEND_TABS: &[ChoiceOption] = &[
 
 /// The Slits group; `wall_slits` and `bend_tabs` say whether it holds those two rows.
 pub(crate) fn group(wall_slits: bool, bend_tabs: bool) -> ParamGroup {
+    ParamGroup {
+        label: "Slits",
+        params: rows(wall_slits, bend_tabs, None),
+    }
+}
+
+/// The slit rows; `wall_slits` and `bend_tabs` say whether they hold those two rows. With `when`
+/// `(every, rows)`, every row is drawn while `every` holds and Slit rows while `rows` holds (the
+/// caller joins its own condition to the Offset rule), else each row keeps its own condition.
+pub(crate) fn rows(
+    wall_slits: bool,
+    bend_tabs: bool,
+    when_shown: Option<(ShownWhen, ShownWhen)>,
+) -> Vec<Param> {
     let mut params = vec![choice("slit_pattern", "Slit pattern", PATTERN, "straight")];
     if wall_slits {
         params.push(choice("wall_slits", "Wall slits", WALL_SLITS, "corners"));
@@ -96,10 +110,16 @@ pub(crate) fn group(wall_slits: bool, bend_tabs: bool) -> ParamGroup {
             },
         ),
     ]);
-    ParamGroup {
-        label: "Slits",
-        params,
+    if let Some((every, rows)) = when_shown {
+        for param in &mut params {
+            param.shown_when = Some(if param.key == "slit_rows" {
+                rows
+            } else {
+                every
+            });
+        }
     }
+    params
 }
 
 /// The least spacing of two slits of `width`: Wave slots lean 28 degrees, so neighbours need

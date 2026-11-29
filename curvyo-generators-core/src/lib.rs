@@ -1,6 +1,6 @@
 //! The parametric generators extension (ADR 0080, `specs/0141-parametric-generators`): a spur
-//! gear and a laser box with finger joints, each a pure function from stored parameters to closed
-//! outlines in millimetres.
+//! gear and laser boxes with finger joints and slit bends, each a pure function from stored
+//! parameters to closed outlines in millimetres.
 //!
 //! No clock, no randomness, no I/O; trigonometry through `libm`, so two peers write equal
 //! outlines. The seed is part of the contract; neither generator uses it.
@@ -14,6 +14,7 @@ mod fields;
 mod fingers;
 mod footprint;
 mod gear;
+mod hinge_box;
 mod joint_layout;
 mod manifest;
 mod outline;
@@ -36,7 +37,7 @@ mod wave_slot;
 
 use curvyo_extension_core::{Extension, GenerateRequest, Generated, Manifest};
 
-pub use manifest::{BOX, GEAR, PATH_BOX, PROCESS_ID, ROUNDED_BOX, manifest};
+pub use manifest::{BOX, GEAR, HINGE_BOX, PATH_BOX, PROCESS_ID, ROUNDED_BOX, manifest};
 
 /// The generators as a compiled-in extension.
 #[derive(Debug, Clone, Copy)]
@@ -56,6 +57,7 @@ impl Extension for Generators {
             BOX => Some(boxes::generate(request)),
             ROUNDED_BOX => Some(rounded_box::generate(request)),
             PATH_BOX => Some(path_box::generate(request)),
+            HINGE_BOX => Some(hinge_box::generate(request)),
             _ => None,
         }
     }
