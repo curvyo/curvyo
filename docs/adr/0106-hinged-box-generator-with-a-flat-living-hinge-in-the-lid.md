@@ -1,6 +1,7 @@
 # ADR 0106: Hinged box generator with a pin pivot or a living-hinge band
 
-**Status:** Accepted with the story PR of spec `0167` slice 1 (#TBD), 2026-11-29; proposed by the
+**Status:** Accepted with the story PR of spec `0167` slice 1 (#544), 2026-11-29; Amendment 2 proposed
+2026-11-29 (slices 2, 3, alignment); proposed by the
 architect 2026-11-29 for spec
 [`0167`](../../specs/0167-hinge-box/specification.md) (customer 2026-11-29, Frage 473 NEXT-GEN B),
 revised the same day for Frage 481 HINGE-TYPE C (both hinges as a choice). The file keeps its first
@@ -382,3 +383,164 @@ gear shares only the constructors of `schema.rs` and stays out. What the box kin
 - The disagreement between the first version's decisions 2, 3 and 8 and spec criteria 3 to 6 (a
   wrap-round strip of back wall, band and lid, five plates) is settled by the revision for Frage 481
   C: no strip; decisions 3 to 5 and 8 above; the spec follows.
+
+## Amendment 2 (2026-11-29): catch, hinge side, common fields aligned
+
+**Why.** Spec `0167` slices 2 and 3 and the alignment (criteria 19 to 33, customer 2026-11-29:
+"fine-tuning later, ok for now, continue"; Frage 474 A, Frage 475 B). One story PR with three slices.
+Written against `curvyo-generators-core` at `11fbeb762` (slice 1 shipped, PR #544). Everything here
+is **(Proposal)**, vetoable at the demo. No new crate, no dependency, no contract change in
+`curvyo-extension-core`, no key rename, no `format_version` change: two new keys whose defaults are
+the slice 1 geometry, so every stored hinge box regenerates byte for byte.
+
+### Options
+
+How a lug in the lid plane reaches a slot of the front wall (the closed lid lies on the walls' tops,
+so something of the front wall has to stand up into the lid's layer):
+
+- **a. Cheeks (chosen).** Each lug is lid material between two notches of the lid's free edge; two
+  **cheeks** stand t up out of the front wall's top into those notches, and the gap between them is
+  the slot. The lid keeps its flush front edge, the front wall its height and plain top elsewhere.
+- **b. Capped front.** The front wall rises t to the lid's top over its whole width with two slots;
+  the lid is cut back by t along the whole free edge except the lugs. Rejected: the whole front
+  edge changes look, the lid no longer rests on the front wall, and the front's corner cubes need a
+  new owner rule.
+- **c. Barbed split tenon** (a snap that clicks, a sprung tongue with a hook over the lid's top).
+  Rejected for now: a new edge kind with an overhanging profile in `plate.rs`, a split into the front
+  wall, nubs above the lid; spec criterion 21 asks for a press fit. It stays the upgrade if the demo
+  shows that friction does not hold.
+
+Which part keys a side change keeps: **per role (chosen)** against per position, decision 6.
+
+### Decision
+
+1. **Key `catch`** (Switch, label "Catch", default **off**, no `initial`: new boxes and every stored
+   box read off; spec criterion 19), the last row of the Lid group (UX notes §12), both hinges. No
+   other catch row: the lug sizes derive from t, the press is a constant.
+2. **Catch geometry** (`hinge_box/catch.rs`), in the hinge frame of decision 6 (the **catch wall** is
+   role `front`, W' its outer length). t the thickness, q = 0.2 mm the running gap of decision 4,
+   **p = 0.1 mm the press** (`CATCH_PRESS`, a constant: the snap allowance; a row later is
+   additive). Two catches, their centres at **W'/4 and 3W'/4** along the catch wall, mirrored about
+   its centre. Per catch, along the wall, centre x_c:
+   - **Lug:** the lid's own material over [x_c - t, x_c + t] (2t wide), front face flush with the
+     catch wall's outer face, reaching t + q in from the free edge (t through the wall, q behind it).
+   - **Cheeks:** two tabs t wide standing t up out of the catch wall's top (tops flush with the lid's
+     top), inner faces at x_c +- (t - p/2): the slot is **2t - p**, so each press face takes p/2.
+     The press faces are planes normal to x, so turning the lid about the x axis never changes the
+     interference; friction holds the lug until it has lifted t.
+   - **Lid notches:** one round each cheek, from the cheek's outer face less q to the lug's face,
+     t + q deep from the free edge: q clear of the cheek on its outer side and behind it, where the
+     lid's lower edge moves forward by at most about (t/2)^2 / 2R while lifting (R = D + a for the
+     Pin, the distance to the band's middle for the Band; about 0.15 mm at t = 6 and the least
+     sizes, still under q; the sweep of decision 5 checks it).
+   - **Kerf** keeps its one meaning (ADR 0082 §2): every contour k/2 to the cut-away side, so lug,
+     slot and gaps are nominal after compensation. **Clearance is not applied** (`Edge::Runs` takes
+     none; the Band's notches are `Ends.start` steps, which take none).
+   - At t = 3 mm and the default box (W' = 126): lugs 28.5 to 34.5 and 91.5 to 97.5 mm, one catch
+     12.3 mm wide (4t + 2q - p).
+3. **Where it is drawn.** Catch wall top: `Edge::Runs` with the four cheeks as tabs (inset -t).
+   Pin lid: its front edge (edge 3) `Edge::Runs` with the four notches (inset t + q), positions less
+   q because the lid is q in from each side. Band lid: `Ends.start` steps at x = t + q over the
+   notches. **`plate.rs` gains one additive rule:** a top edge with a finger hollow may be
+   `Edge::Runs` whose runs keep clear of the hollow's span (today a `debug_assert` asks for
+   `Plain`); a plain top with a hollow walks as today, so every slice 1 golden stays byte for byte.
+4. **Clamps, permit over refuse.** Each catch keeps **2t** from the corner fingers (its outer notch
+   at least 3t from the wall's outer end), from the hollow and from the other catch:
+   - **Hollow width** at most W'/2 - 8t - 2q + p (38.7 mm at the default box), the existing hollow
+     notice; Catch is never switched off by a clamp.
+   - **Catch wall** at least W' = 20t + 4q - 2p outer, and with Finger hollow on at least
+     16t + 4q - 2p + 10 (the hollow row's least width 5 mm must still fit): inner 31.6 (hollow on;
+     27.6 off) / 54.6 / 108.6 mm at t = 1.5 / 3 / 6, the key of that wall's inner size raised
+     (decision 6) with the `0147` notice.
+   - The hollow's depth keeps its meaning (the catch wall's top does not move); the frame is
+     untouched: the cheeks stand above the ring's top (flush with the walls' top), the notches are
+     in the lid, so frame, catch wall and lid share no area at the closed pose.
+   - The corner rule is untouched: the front stays uncapped, its vertical joints and corners as
+     slice 1; the Band's back leaf, the Pin's tail and pins are at the other end of the lid.
+5. **Catch tests.** Lug minus slot = p within 0.03 mm at t in {1.5, 3, 6} and kerf in {0, 0.1,
+   0.2} (criterion 21), measured on the part's edges, i.e. the drawn path moved back by k/2 (the
+   drawn lug is 2t + k and the drawn slot 2t - p - k); the q gaps within 1e-6 mm at kerf 0; the closed-pose
+   no-overlap of frame, catch wall and lid (criterion 22); a sweep of the lid from 0 to 15 degrees
+   in 0.25 degree steps, Pin about its axis and Band about the band's middle on the neutral line, at
+   the defaults **and at the least depth the clamps allow**: no lid point enters a cheek but on the
+   press faces; every outline simple at kerf 0 and 0.2; the clamps with their notices; the mating of
+   criterion 9 with Catch on.
+6. **Key `hinge_side`** (Choice "Hinge side", ids `back` (default), `left`, `right`, `front`, file
+   format, all four in this PR), the second row of the Hinge group (UX notes §13.1). A stored box
+   without it reads `back`; an unknown id reads `back` with the warning `unknown_hinge_side` (decision
+   11 (c)). **Hinge frame** (`hinge_box/side.rs`, one map, no scattered conditionals): the generator
+   builds everything as slice 1 in a frame whose back is the hinge wall; for `back`/`front` the
+   frame's width and depth are Inner width and Inner depth, for `left`/`right` Inner depth and Inner
+   width. One function maps a frame size to its physical key, and every read or clamp that names a
+   size key goes through it (`band_radius`'s depth read and raise, the catch wall's least length,
+   the hollow's limits); geometry that takes the frame's sizes
+   (`radius_bounds`, `ring_tab_centres`, `band::leaves`, `pivot.rs`) needs no change. For Left and
+   Right the leaves, the radius bound and the Pin's tail run along x, so they raise **Inner width**
+   (spec criterion 28 says depth; UX notes §15.2 is right). The Pin's axis offset depends on t and
+   the angle only.
+   - **Part keys stay per role:** `back` the hinge wall, `front` the catch wall, `left`/`right` the
+     cheek walls, `bearing-*`/`disc-*` on them, `lid`, `bottom`, `ring`; the same set in the same
+     order for every side (criterion 26 numbers by role). Why: (i) a Detach membership `N#P` (ADR
+     0082 §10) keeps its part's function and outline through a side change, so an operation never
+     jumps onto another outline; per position, `back`'s operation would move from the hinge wall to
+     a plain wall and `bearing-left` would go dormant for Left and Right under new keys
+     `bearing-front`/`-back`; (ii) the record's `part_keys` keep their length and order;
+     (iii) `back` is the identity, so slice 1 records are unchanged. Cost: for three sides the keys
+     no longer name positions; keys are never shown.
+   - **Names by position** (UX notes §13.4 table): `curvyo-ui-core` `pub fn part_name(kind, key)`
+     gains the record's stored params and reads `hinge_side` for this kind (a public API change in
+     ui-core, no contract change); other kinds ignore it. An operation name Detach wrote ("Cut 3 mm ·
+     Front") is the maker's text and is not rewritten after a switch.
+   - **Layout and handles:** the three rows unchanged; the bottom is built in page axes (width along
+     x) for every side, so the width and depth handles stay on it; the height handle follows the
+     catch wall, off the cheeks (UX notes §12).
+   - **No `lid_overhang` key** (spec: out of scope): the Pin's tail stays the only overhang and lies
+     behind the hinge wall for every side. A later overhang on the free edge is additive; with Catch
+     on, its notches would close into mortises once the web reaches t.
+7. **Side tests.** Criterion 27's equivalence: for Left, Right, Front the parts equal the Back box's
+   with w and d swapped and turned (Left, Right) or turned (Front), within 1e-6 mm at kerf 0, both
+   hinges, Catch off and on, three sizes, three thicknesses; the key set and order equal for the four
+   sides (`tests/part_keys.rs`); a ui-core session test: Detach `front` on a Back box, switch to Left,
+   the job still cuts the catch wall with its own operation and the Parts row names it "Right side";
+   the unknown id notice; every slice 1 golden byte for byte.
+8. **What an older build does.** The slice 1 build (PR #544) knows the kind but not the keys: it shows
+   the stored outline (ADR 0080), and on its next edit of that object writes its own parameter set
+   without `catch` and `hinge_side`, so a Left box regenerates as a Back box of the stored sizes. The
+   precedent of every additive key (`0147` slice 2 `top_shape`, `0155`); no `format_version` bump.
+9. **Common fields aligned (criteria 30 to 33).** Spec criteria 30 to 33 supersede the earlier spec
+   items 11 (keep "Wall thickness") and 14 (Box width 100 as an exemption) under Frage 474 A.
+   - **Label:** the `thickness` row says "Thickness" in all four kinds; `material::thickness(label)`
+     and `material::group(label)` lose their argument (one value, `CLAUDE.md` §5); the automatic
+     words ", follows wall thickness" become ", follows thickness" (`curvyo-editor-wasm`
+     `session/generators/panel.rs`, `frontend/src/lib/generatedView.ts`). No stored effect.
+   - **Box Inner width default 100 to 120:** the row's `default` changes, not an `initial`, and
+     `size::rows(width)` loses its argument. A stored value is kept because every record holds the
+     full normalised map (`curvyo-ui-core/src/instance.rs` `record_of` writes `Generated.params`,
+     every schema key, since `0141`), and every preset holds one (ADR 0105 decision 2). The one side
+     effect: a damaged or mistyped stored `inner_width` now reads 120, not 100.
+   - **Stays per kind:** Joint size (`finger_width` fixed 6 mm in Box and Hinge box, `joint_width`
+     automatic in Rounded and Path box; compared by `JointSize`), Slit pattern (Offset in the hinge
+     box), the slit rows' group. These three are the remaining exemptions of `tests/shared_fields.rs`;
+     the thickness label and the inner width default leave it.
+10. **Re-blessing, the whole PR.** `tests/fixtures/generator_schemas.txt`: hinge-box (gains `catch`
+    and `hinge_side`), rounded-box and path-box (`thickness` label and tooltip), box (`inner_width`
+    default). Goldens: `box_default.txt` re-blessed (126 mm outside); new `hinge_box_pin_catch.txt`,
+    `hinge_box_band_catch.txt`, `hinge_box_pin_left.txt`, `hinge_box_band_front.txt`; every other
+    golden byte for byte (the four hinge goldens read Catch off and Back). Tests to follow the new
+    words or width: `frontend/tests/generatedView.test.ts`, `curvyo-ui-core/tests/acceptance_0147_slice2_tester.rs`,
+    `curvyo-generators-core/tests/{acceptance_0147,acceptance_0149,rounded_box_curved}.rs` where they
+    name "Wall thickness", and any test that places a default Box and pins 100 or 106 mm
+    (`acceptance_0141`, ui-core and editor-wasm session tests, the Library "Box" tile); the PR lists
+    each. Document-core fixtures open stored boxes and do not move.
+
+### Consequences of Amendment 2
+
+- `hinge_box/` gains `catch.rs` and `side.rs`; `plate.rs` one additive rule; ui-core `part_name`
+  one argument. No shared module changes behaviour for the other kinds beyond decision 9.
+- The press p and the cheek width t are constants: if the demo shows the lid too loose or too tight,
+  they change in one place and the catch goldens move; a barbed snap (option c) is the next step.
+- Back and Front cut the same sheet, Left and Right too (criterion 27); whether the row keeps four
+  cells is the customer's (UX notes §15.1). The architecture serves either: two cells would map onto
+  the same frame.
+- Changing the Box default and two labels changes accepted behaviour (`CLAUDE.md` §3): the lead
+  confirms with the customer in one batched Frage, default "apply".
