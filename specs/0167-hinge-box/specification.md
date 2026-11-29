@@ -1,6 +1,6 @@
 # Hinge box: a finger-jointed box whose flat lid hangs on a living hinge, as a generator
 
-Status: Slice 1 Done (PR #544); slices 2 and 3 and the alignment Done (PR #TBD); were Ready (2026-11-29, under the defaults of Fragen 482 A and 483 A; `adrs.md` Amendment 2 and `ux-notes.md` revision 4 in). Was Ready (2026-11-29; Fragen 474 to 479 and 481 answered the same day, see Decisions; slice 1 Ready after the architect's revision of ADR 0106 and `adrs.md` H1 to H12 for both hinges, aligned with it; `ux-notes.md` revision 2)
+Status: Slice 1 Done (PR #544); slices 2 and 3 and the alignment Done (PR #547); were Ready (2026-11-29, under the defaults of Fragen 482 A and 483 A; `adrs.md` Amendment 2 and `ux-notes.md` revision 4 in). Was Ready (2026-11-29; Fragen 474 to 479 and 481 answered the same day, see Decisions; slice 1 Ready after the architect's revision of ADR 0106 and `adrs.md` H1 to H12 for both hinges, aligned with it; `ux-notes.md` revision 2)
 Priority: Should
 Origin: Customer (2026-11-29, Frage 473 NEXT-GEN answered B, translated): "a hinged box with a living hinge on the lid", as a new generator. Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 
@@ -25,9 +25,9 @@ The curved top already hinges a lid on a slit-bent back arc (`0147` criteria 16 
 ## Slices
 
 - **Slice 1: Buildable box with a hinged flat lid, both hinges, laser end to end.** Criteria 1 to 18 (Frage 481 C: Hinge Pin or Band as one choice, default Pin; Frage 477 B: the seat frame is the closed stop; Frage 475 B: hinge on the back only). The customer can type, place, resize, save, convert to paths and cut either hinge. **Ready** (ADR 0106 revision of 2026-11-29 sets keys, clamp numbers and the pin proportions the criteria below quote at the 3 mm defaults).
-- **Slice 2: Catch** (lugs on the lid's free edge that snap into slots of the front wall). Criteria 19 to 24. Done (PR #TBD). One PR with slice 3 and the alignment (customer 2026-11-29: "fine-tuning later, ok for now, continue").
-- **Slice 3: Hinge side** (Back, Left, Right, Front; Frage 475 B). Criteria 25 to 29. Done (PR #TBD, Frage 482 default A). A lid overhang beyond the Pin's tail is out of scope (**Proposal**: the Pin's tail of criterion 8 is the only overhang; the Band has none).
-- **Alignment: common features set the same way** (Frage 474 A, architect's items 11 to 14). Criteria 30 to 33. Done (PR #TBD, Frage 483 default A). Visible change of accepted behaviour, listed with old and new value in criterion 33.
+- **Slice 2: Catch** (lugs on the lid's free edge that snap into slots of the front wall). Criteria 19 to 24. Done (PR #547). One PR with slice 3 and the alignment (customer 2026-11-29: "fine-tuning later, ok for now, continue").
+- **Slice 3: Hinge side** (Back, Left, Right, Front; Frage 475 B). Criteria 25 to 29. Done (PR #547, Frage 482 default A). A lid overhang beyond the Pin's tail is out of scope (**Proposal**: the Pin's tail of criterion 8 is the only overhang; the Band has none).
+- **Alignment: common features set the same way** (Frage 474 A, architect's items 11 to 14). Criteria 30 to 33. Done (PR #547, Frage 483 default A). Visible change of accepted behaviour, listed with old and new value in criterion 33.
 
 ## Acceptance criteria
 
