@@ -5,7 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use curvyo_document_core::{Document, Length, NodeId, Point};
-use curvyo_extension_core::{Degrees, ParamValue};
+use curvyo_extension_core::{Degrees, ParamValue, StoredParams};
 use curvyo_ui_core::ExtensionSettings;
 use curvyo_ui_core::instance;
 
@@ -111,10 +111,86 @@ fn the_parts_group_lists_every_part_by_its_name() {
             "Right disc"
         ]
     );
-    assert_eq!(instance::part_name(HINGE_BOX, "base"), None);
+    let none = StoredParams::new();
+    assert_eq!(instance::part_name(HINGE_BOX, &none, "base"), None);
     assert_eq!(
-        instance::part_name("curvyo.generators/rounded-box", "base"),
+        instance::part_name("curvyo.generators/rounded-box", &none, "base"),
         Some("Inner base")
     );
-    assert_eq!(instance::part_name("curvyo.generators/box", "lid"), None);
+    assert_eq!(
+        instance::part_name("curvyo.generators/box", &none, "lid"),
+        None
+    );
+}
+
+/// The names of the parts of a box hinged on `side` (UX notes §13.4).
+fn names_on(side: &str) -> Vec<&'static str> {
+    let (document, id, settings) = placed();
+    instance::change_value(
+        &document,
+        &settings,
+        id,
+        "hinge_side",
+        &ParamValue::Choice(side.into()),
+    )
+    .unwrap();
+    let view = instance::view(&settings, &document.generated(id).unwrap());
+    view.parts.iter().map(|part| part.name).collect()
+}
+
+#[test]
+fn the_walls_are_named_by_position_and_numbered_by_role() {
+    let tail = |a: &'static str, b: &'static str| {
+        [
+            format!("{a} bearing"),
+            format!("{b} bearing"),
+            format!("{a} disc"),
+            format!("{b} disc"),
+        ]
+    };
+    for (side, walls, small) in [
+        (
+            "back",
+            ["Front", "Back", "Left side", "Right side"],
+            tail("Left", "Right"),
+        ),
+        (
+            "front",
+            ["Back", "Front", "Left side", "Right side"],
+            tail("Left", "Right"),
+        ),
+        (
+            "left",
+            ["Right side", "Left side", "Front", "Back"],
+            tail("Front", "Back"),
+        ),
+        (
+            "right",
+            ["Left side", "Right side", "Front", "Back"],
+            tail("Front", "Back"),
+        ),
+    ] {
+        let names = names_on(side);
+        assert_eq!(names[..2], ["Lid", "Bottom"], "{side}");
+        assert_eq!(names[2..6], walls, "{side}");
+        assert_eq!(names[6], "Seat frame", "{side}");
+        assert_eq!(names[7..], small, "{side}");
+    }
+}
+
+#[test]
+fn an_unknown_side_is_named_as_back() {
+    let mut params = StoredParams::new();
+    params.insert(
+        "hinge_side".to_owned(),
+        ParamValue::Choice("top".into()).to_stored(),
+    );
+    assert_eq!(
+        instance::part_name(HINGE_BOX, &params, "front"),
+        Some("Front")
+    );
+    assert_eq!(
+        instance::part_name(HINGE_BOX, &params, "bearing-left"),
+        Some("Left bearing")
+    );
 }

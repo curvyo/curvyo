@@ -252,11 +252,11 @@ impl Session {
                 .params()
                 .find(|p| p.key == key)
                 .map_or(key, |p| p.label);
-            // Reset of a thickness that follows the wall (a stored 0) says so.
+            // Reset of a thickness that follows the material (a stored 0) says so.
             let follows =
                 key.ends_with("_thickness") && typed.length().is_some_and(|l| l.as_mm() == 0.0);
             if follows {
-                format!("{label}: {field} follows wall thickness")
+                format!("{label}: {field} follows thickness")
             } else {
                 format!("{label}: {field}")
             }

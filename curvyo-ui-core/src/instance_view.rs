@@ -2,7 +2,7 @@
 //! values, and the text-to-value conversions of a field.
 
 use curvyo_document_core::GeneratedSnapshot;
-use curvyo_extension_core::{Param, ParamKind, ParamValue, ShownWhen};
+use curvyo_extension_core::{Param, ParamKind, ParamValue, ShownWhen, StoredParams};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -38,14 +38,15 @@ pub struct PartView {
     pub name: &'static str,
 }
 
-/// The name of the part `key` of a generated object of `kind` (`0147` UX notes §9, `0167` UX
-/// notes §9); `None` for a kind whose parts cannot be detached or a key the Parts group does not
-/// list.
+/// The name of the part `key` of a generated object of `kind` with the stored `params` (`0147`
+/// UX notes §9, `0167` UX notes §9 and §13.4: a hinge box names its walls by position, which its
+/// Hinge side decides); `None` for a kind whose parts cannot be detached or a key the Parts group
+/// does not list.
 #[must_use]
-pub fn part_name(kind: &str, key: &str) -> Option<&'static str> {
+pub fn part_name(kind: &str, params: &StoredParams, key: &str) -> Option<&'static str> {
     match kind {
         ROUNDED_BOX => rounded_box_part(key),
-        HINGE_BOX => hinge_box_part(key),
+        HINGE_BOX => hinge_box_part(hinge_side(params), key),
         _ if kind.starts_with(CODES_PREFIX) && key == "finder" => Some("Finder"),
         _ => None,
     }
@@ -65,19 +66,38 @@ fn rounded_box_part(key: &str) -> Option<&'static str> {
     })
 }
 
-fn hinge_box_part(key: &str) -> Option<&'static str> {
-    Some(match key {
-        "lid" => "Lid",
-        "bottom" => "Bottom",
-        "front" => "Front",
-        "back" => "Back",
-        "left" => "Left side",
-        "right" => "Right side",
-        "ring" => "Seat frame",
-        "bearing-left" => "Left bearing",
-        "bearing-right" => "Right bearing",
-        "disc-left" => "Left disc",
-        "disc-right" => "Right disc",
+/// The stored Hinge side of a hinge box; an absent or unknown id reads Back.
+fn hinge_side(params: &StoredParams) -> &'static str {
+    match params.get("hinge_side").and_then(ParamValue::from_stored) {
+        Some(ParamValue::Choice(id)) if id == "left" => "left",
+        Some(ParamValue::Choice(id)) if id == "right" => "right",
+        Some(ParamValue::Choice(id)) if id == "front" => "front",
+        _ => "back",
+    }
+}
+
+/// The hinge box's part names: keys per role (`front` the catch wall, `back` the hinge wall,
+/// `left` and `right` the cheek walls), names by position for the side (`0167` UX notes §13.4).
+fn hinge_box_part(side: &str, key: &str) -> Option<&'static str> {
+    let sideways = matches!(side, "left" | "right");
+    Some(match (key, side) {
+        ("lid", _) => "Lid",
+        ("bottom", _) => "Bottom",
+        ("ring", _) => "Seat frame",
+        ("front", "back") | ("back", "front") => "Front",
+        ("back", "back") | ("front", "front") => "Back",
+        ("left", _) if sideways => "Front",
+        ("right", _) if sideways => "Back",
+        ("front", "left") | ("back", "right") | ("right", _) => "Right side",
+        ("front", "right") | ("back", "left") | ("left", _) => "Left side",
+        ("bearing-left", _) if sideways => "Front bearing",
+        ("bearing-right", _) if sideways => "Back bearing",
+        ("disc-left", _) if sideways => "Front disc",
+        ("disc-right", _) if sideways => "Back disc",
+        ("bearing-left", _) => "Left bearing",
+        ("bearing-right", _) => "Right bearing",
+        ("disc-left", _) => "Left disc",
+        ("disc-right", _) => "Right disc",
         _ => return None,
     })
 }
@@ -164,7 +184,7 @@ pub fn view(settings: &ExtensionSettings, snapshot: &GeneratedSnapshot) -> Insta
                 .filter_map(|part| {
                     Some(PartView {
                         key: part.key.to_string(),
-                        name: part_name(kind, &part.key)?,
+                        name: part_name(kind, &snapshot.record.params, &part.key)?,
                     })
                 })
                 .collect::<Vec<_>>();

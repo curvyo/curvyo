@@ -191,7 +191,8 @@ fn a_resize_writes_parameters_not_a_hidden_transform() {
     let result = ObjectSnapshot::Path(path.mapped(Affine::scale(0.5, 0.5)));
     instance::resize(&document, &settings, &result, "transform_resize").unwrap();
     let record = document.generated(id).unwrap().record;
-    assert_eq!(value(&record, "inner_width"), mm(50.0));
+    // The Box's default width is 120 mm since `0167` criterion 31.
+    assert_eq!(value(&record, "inner_width"), mm(60.0));
     assert_eq!(value(&record, "thickness"), mm(3.0));
 }
 
@@ -335,7 +336,7 @@ fn a_rounded_box_block_shows_the_values_the_generator_used_for_automatic_rows() 
     assert_eq!(
         row("lid_thickness").used,
         Some(mm(3.0)),
-        "follows the wall thickness"
+        "follows the thickness"
     );
     assert_eq!(row("thickness").used, None, "a plain row has none");
     // Typing a value makes it the maker's own: nothing is reported for it.
