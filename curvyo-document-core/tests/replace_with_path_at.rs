@@ -51,3 +51,44 @@ fn ac17_the_result_takes_the_place_of_a_whole_group_and_the_given_style() {
     assert!(!document.contains_node(group), "the emptied group is gone");
     assert_eq!(document.object(result).unwrap().style(), &style);
 }
+
+/// The Blob merge's write (`specs/0158-pen-display` slice 4 criterion 22): fresh ids are not
+/// searched for in the document, so an id of an object that stays is not refused; a repeat
+/// within the call still is, and the result is the one of `replace_with_path_at`.
+#[test]
+fn a_fresh_replacement_does_not_search_the_document_and_writes_the_same() {
+    let checked = Document::new(1);
+    let fresh = Document::new(1);
+    for document in [&checked, &fresh] {
+        let _ = rect(document, 0.0);
+        let _ = rect(document, 5.0);
+    }
+    let style = Style::default();
+    let ids = |d: &Document| d.children(None);
+    let a = checked
+        .replace_with_path_at(&ids(&checked), &style, ids(&checked)[0], &square(), "weld")
+        .unwrap();
+    let b = fresh
+        .replace_with_fresh_path_at(&ids(&fresh), &style, ids(&fresh)[0], &square(), "weld")
+        .unwrap();
+    assert_eq!(checked.object(a), fresh.object(b));
+    assert_eq!(ids(&checked), ids(&fresh));
+    let mut repeated = square();
+    let first = repeated[0].0[0];
+    repeated[0].0.push(first);
+    let c = rect(&fresh, 30.0);
+    assert_eq!(
+        fresh.replace_with_fresh_path_at(&[c], &style, c, &repeated, "weld"),
+        Err(ObjectEditError::AnchorIds)
+    );
+    // `b` stays and holds the ids of `square()`: only the searching write refuses them.
+    assert_eq!(
+        fresh.replace_with_path_at(&[c], &style, c, &square(), "weld"),
+        Err(ObjectEditError::AnchorIds)
+    );
+    assert!(
+        fresh
+            .replace_with_fresh_path_at(&[c], &style, c, &square(), "weld")
+            .is_ok()
+    );
+}

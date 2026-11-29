@@ -185,7 +185,10 @@ impl OffsetPlan {
 }
 
 /// Closed outlines with fresh anchor ids; a smooth node is asymmetric (tangent, own lengths).
-fn path_outlines(outlines: &[Vec<OffsetAnchor>], minter: &mut AnchorIdMinter) -> PieceOutlines {
+pub(crate) fn path_outlines(
+    outlines: &[Vec<OffsetAnchor>],
+    minter: &mut AnchorIdMinter,
+) -> PieceOutlines {
     outlines
         .iter()
         .map(|outline| {

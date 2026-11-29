@@ -5,14 +5,17 @@
 //! order, one at a time; the tool answers what the sample did. Samples split over batches give
 //! the same answers as one batch, because the tool keeps no batch state.
 
+mod hold;
 mod rope;
 mod stroke;
 
-use curvyo_document_core::{Length, Point};
+use curvyo_document_core::{Angle, Length, Point};
 
+pub use hold::{HOLD_CANCEL_RADII, HOLD_GRACE, HOLD_RADIUS_PX, HOLD_RING_MIN, HoldStep, HoldWatch};
 pub use stroke::{MIN_STROKE_LENGTH_MM, MIN_STROKE_SAMPLES, PencilStroke, WidthSource};
 
 use crate::pen_sample::{PenEnd, PenPhase, PenSample};
+use crate::pencil_brush::{Brush, DrawProfile};
 use crate::pencil_pressure::{PencilWidths, PressureCurve};
 
 /// The Smoothing value at start: 40 %, read as 0.4 mm as the Freehand slider does (criterion 9).
@@ -32,6 +35,28 @@ pub struct PencilSettings {
     /// The Stabiliser's rope in document mm (slice 3 criterion 6: the session converts the
     /// screen px at the stroke's first sample); 0 is off.
     pub rope: Length,
+    /// The brush (slice 4 criterion 1).
+    pub brush: Brush,
+    /// The Calligraphy nib angle, counter-clockwise on screen from horizontal (criterion 1).
+    pub nib_angle: Angle,
+    /// Where a Round stroke's widths come from (criterion 23); the outline brushes ignore it.
+    pub profile: DrawProfile,
+}
+
+/// The nib angle at start: 45 degrees (criterion 1).
+pub const DEFAULT_NIB_ANGLE_DEGREES: f64 = 45.0;
+
+impl PencilSettings {
+    /// The profile the stroke is drawn with: the chosen one for Round, Pressure for the outline
+    /// brushes (their width comes from the nib or the pressure, criterion 23).
+    #[must_use]
+    pub const fn draw_profile(&self) -> DrawProfile {
+        if self.brush.is_outline() {
+            DrawProfile::Pressure
+        } else {
+            self.profile
+        }
+    }
 }
 
 impl Default for PencilSettings {
@@ -42,6 +67,9 @@ impl Default for PencilSettings {
             widths: PencilWidths::default(),
             curve: PressureCurve::default(),
             rope: Length::from_mm(0.0),
+            brush: Brush::Round,
+            nib_angle: Angle::from_radians(DEFAULT_NIB_ANGLE_DEGREES.to_radians()),
+            profile: DrawProfile::Pressure,
         }
     }
 }
