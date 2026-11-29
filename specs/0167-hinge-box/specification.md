@@ -1,6 +1,6 @@
 # Hinge box: a finger-jointed box whose flat lid hangs on a living hinge, as a generator
 
-Status: Slice 1 Done (PR #544); slices 2 and 3 and the alignment Done (PR #547); slice 4 (Hinge in the wall) Ready 2026-11-29 (customer after PR #547; ADR 0106 Amendment 3, `ux-notes.md` revision 5; built on `story/hinge-in-wall`, stacked on #547). Slices 2 and 3 were Ready (2026-11-29, under the defaults of Fragen 482 A and 483 A; `adrs.md` Amendment 2 and `ux-notes.md` revision 4 in). Was Ready (2026-11-29; Fragen 474 to 479 and 481 answered the same day, see Decisions; slice 1 Ready after the architect's revision of ADR 0106 and `adrs.md` H1 to H12 for both hinges, aligned with it; `ux-notes.md` revision 2)
+Status: Slice 1 Done (PR #544); slices 2 and 3 and the alignment Done (PR #547); slice 4 (Hinge in the wall) Done (PR #TBD; was Ready 2026-11-29, customer after PR #547; ADR 0106 Amendment 3, `ux-notes.md` revision 5; built on `story/hinge-in-wall`, stacked on #547). Slices 2 and 3 were Ready (2026-11-29, under the defaults of Fragen 482 A and 483 A; `adrs.md` Amendment 2 and `ux-notes.md` revision 4 in). Was Ready (2026-11-29; Fragen 474 to 479 and 481 answered the same day, see Decisions; slice 1 Ready after the architect's revision of ADR 0106 and `adrs.md` H1 to H12 for both hinges, aligned with it; `ux-notes.md` revision 2)
 Priority: Should
 Origin: Customer (2026-11-29, Frage 473 NEXT-GEN answered B, translated): "a hinged box with a living hinge on the lid", as a new generator. Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 
@@ -28,7 +28,7 @@ The curved top already hinges a lid on a slit-bent back arc (`0147` criteria 16 
 - **Slice 2: Catch** (lugs on the lid's free edge that snap into slots of the front wall). Criteria 19 to 24. Done (PR #547). One PR with slice 3 and the alignment (customer 2026-11-29: "fine-tuning later, ok for now, continue").
 - **Slice 3: Hinge side** (Back, Left, Right, Front; Frage 475 B). Criteria 25 to 29. Done (PR #547, Frage 482 default A). A lid overhang beyond the Pin's tail is out of scope (**Proposal**: the Pin's tail of criterion 8 is the only overhang; the Band has none).
 - **Alignment: common features set the same way** (Frage 474 A, architect's items 11 to 14). Criteria 30 to 33. Done (PR #547, Frage 483 default A). Visible change of accepted behaviour, listed with old and new value in criterion 33.
-- **Slice 4: Hinge in the wall** (customer 2026-11-29 after #547, with a reference picture: "the hinge can be built directly into the side wall; that is a nice simple box"). A third Hinge cell **In wall**: each cheek wall rises into an ear with the axle hole, the Pin's pin and disc turn in it, no glued bearing. Criteria 34 to 41. Ready (ADR 0106 Amendment 3). Pin and Band stay as they are ("we keep it").
+- **Slice 4: Hinge in the wall** (customer 2026-11-29 after #547, with a reference picture: "the hinge can be built directly into the side wall; that is a nice simple box"). A third Hinge cell **In wall**: each cheek wall rises into an ear with the axle hole, the Pin's pin and disc turn in it, no glued bearing. Criteria 34 to 41. Done (PR #TBD; ADR 0106 Amendment 3). Pin and Band stay as they are ("we keep it").
 
 ## Acceptance criteria
 

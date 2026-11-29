@@ -92,3 +92,48 @@ Unit tests for the catch runs and the lift sweep (Pin about its axis, Band about
 middle) at the defaults and the least depth; integration tests for the press on part edges, the
 clamps and notices, the side equivalence (Left, Right: w and d swapped and turned; Front: turned)
 within 1e-6 mm; the four goldens; every other golden byte for byte; the wasm build of the core.
+
+# Plan for slice 4 (Hinge in the wall)
+
+Implementer, 2026-11-29, on `story/hinge-in-wall` at `e9db430bf` (ADR 0106 Amendment 3, UX notes
+revision 5 section 16).
+
+## Affected crates/modules
+
+- `curvyo-generators-core`: `hinge_box/schema.rs` (third `hinge` option `wall`, "In wall");
+  `hinge_box/mod.rs` (`Hinge::Wall`, one hinge read, the discs-only small parts, the cheek
+  pieces); new `hinge_box/ear.rs` (the ear spliced into the cheek wall's contour, the lid's pins
+  spliced into its corner cut-outs); `hinge_box/clamp.rs` (Wall as Pin, the fourth finger span
+  `h - R_o`); `hinge_box/walls.rs` (hinge-wall corners `Corner::Notched` R_o deep, the hinge-side
+  finger runs from R_o, frame tabs from R_o + 2t); `hinge_box/pivot.rs` (`circle` shared in the
+  module); `fields/joints.rs` (`fit_finger_spans` over any number of spans, `fit_fingers`
+  delegates, Box unchanged). `plate.rs` unchanged. New tests `hinge_box/wall_tests.rs`,
+  `tests/hinge_box_wall.rs`; two goldens; the hinge-box entry of `generator_schemas.txt`.
+- `curvyo-ui-core`: nothing (disc names exist per side); a part-name test for the discs.
+- `curvyo-editor-wasm`: the default In wall box in the CPU budget test.
+- `frontend`: nothing (the choice strip is generic).
+- Docs: spec status, ADR 0106 Amendment 3 accepted with notes, design-system row.
+
+## Tasks
+
+- [x] 19. Schema and read: option `wall` "In wall" third, default `pin`; `Hinge::Wall` read by one
+      function; rows as Pin (AC 34).
+- [x] 20. Fourth span: `fit_finger_spans`; Wall fits `h - R_o` with the other three (AC 38).
+- [x] 21. Hinge corners: hinge wall notched t by R_o at the top, both hinge-side vertical runs
+      from R_o on the fourth split, catch side unchanged; mating test at five thicknesses (AC 38).
+- [x] 22. Ear: convex hull of the axis circle R_o and the two points, spliced into the cheek
+      wall, hole R_h; fits and ring tests at t 1.5/3/6, kerf 0/0.2 (AC 36).
+- [x] 23. Lid: back corners notched t by a + L + R_o + q, pins spliced on the cut-out edge;
+      sweep test 0 to theta in 0.5 degree steps (AC 37).
+- [x] 24. Parts and frame: discs only (9 parts, 8 without frame), frame tabs from R_o + 2t;
+      part keys, simple polygons, side equivalence, layout without overlap (AC 35, 39).
+- [x] 25. Goldens `hinge_box_wall`, `hinge_box_wall_150_left`; schema snapshot re-blessed for
+      the hinge-box entry only; every other golden byte for byte; CPU budget (AC 40).
+- [x] 26. Docs: spec status, ADR 0106 Amendment 3 accepted, design-system row (AC 34 to 41).
+
+## Validation
+
+Unit tests in `hinge_box/wall_tests.rs` (ear, lid, sweep, corners), integration tests in
+`tests/hinge_box_wall.rs` (parts, fits after the kerf, layout, goldens); the existing hinge-box
+loops gain `wall`; goldens blessed by test filter only and `git status tests/fixtures` shows the
+snapshot and the two new files; wasm build of the core; criterion 41 is the customer's laser.
