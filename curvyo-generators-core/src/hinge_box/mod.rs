@@ -1,13 +1,15 @@
 //! The hinge box: a finger-jointed box with a lid seat frame and a flat lid that turns on a Pin
 //! pivot or a slit Band across it (ADR 0106, spec `0167`).
 //!
-//! x across the width, y from the back wall's outer face to the front, z up; w, d, h the clear
-//! inside; one thickness t for every part.
+//! Built in the hinge frame (`side.rs`): x along the hinge wall, y from its outer face to the
+//! catch wall, z up; w, d, h the clear inside; one thickness t for every part.
 
 mod band;
+mod catch;
 mod clamp;
 mod pivot;
 mod schema;
+mod side;
 #[cfg(test)]
 mod tests;
 mod walls;
@@ -19,12 +21,13 @@ use crate::fields::{size, slits};
 use crate::fingers::Split;
 use crate::joint_layout;
 use crate::part_layout::{Piece, Placed, place_rows};
-use crate::plate::Plate;
+use crate::plate::{Edge, Plate};
 use crate::schema::flatten;
 use crate::slit_bend::SlitPattern;
 use crate::values::Values;
 use crate::wall_plates::Hollow;
-use pivot::Pivot;
+use pivot::{Pivot, RUNNING_GAP};
+use side::Side;
 
 pub(crate) use schema::groups;
 
@@ -38,7 +41,13 @@ pub(crate) enum Hinge {
 /// The measures every part is built from, after all clamps (millimetres, the angle in radians).
 pub(crate) struct Sizes {
     pub(crate) hinge: Hinge,
+    /// The wall the lid hinges on; `width` and `depth` are the hinge frame's.
+    pub(crate) side: Side,
+    /// Whether the lid carries the two lugs of the catch.
+    pub(crate) catch: bool,
+    /// Along the hinge and the catch wall.
     pub(crate) width: f64,
+    /// Across the hinge and the catch wall.
     pub(crate) depth: f64,
     pub(crate) height: f64,
     pub(crate) thickness: f64,
@@ -75,9 +84,10 @@ fn plate_piece(plate: &Plate, thickness: f64, role: &'static str) -> Piece {
     Piece::new(vec![plate.contour()], thickness, role)
 }
 
-/// The three size handles: width and depth on the bottom, height on the front's top edge
-/// between the hollow and the edge's right end.
-fn handles(placed: &[Placed], s: &Sizes, half: f64) -> Vec<Handle> {
+/// The three size handles: width and depth on the bottom (in the page axes), height on the
+/// catch wall's top edge between the hollow or the far catch and the edge's right end;
+/// `corner` is the bottom's least `x` and `y` in its own coordinates.
+fn handles(placed: &[Placed], s: &Sizes, half: f64, corner: (f64, f64)) -> Vec<Handle> {
     let origin = |role: &str| {
         placed
             .iter()
@@ -85,20 +95,28 @@ fn handles(placed: &[Placed], s: &Sizes, half: f64) -> Vec<Handle> {
             .map_or((0.0, 0.0), |p| p.offset)
     };
     let (bottom, front) = (origin("bottom"), origin("front"));
-    let (w, d) = (s.outer_width(), s.outer_depth());
-    let along = s
-        .hollow
-        .map_or(w / 2.0, |hollow| (w / 2.0 + hollow.width / 2.0 + w) / 2.0);
+    // The bottom's own top-left corner: the origin, or elsewhere once it is turned.
+    let (left, top) = (bottom.0 + corner.0, bottom.1 + corner.1);
+    let (page_w, page_d) = match s.side.keys().0 {
+        "inner_width" => (s.outer_width(), s.outer_depth()),
+        _ => (s.outer_depth(), s.outer_width()),
+    };
+    let w = s.outer_width();
+    let mut far = s.hollow.map(|hollow| w / 2.0 + hollow.width / 2.0);
+    if s.catch {
+        far = Some(far.unwrap_or(0.0).max(catch::far_end(s.thickness, w)));
+    }
+    let along = far.map_or(w / 2.0, |end| f64::midpoint(end, w));
     vec![
         Handle {
             key: "inner_width",
-            anchor: Point::new(bottom.0 + w + half, bottom.1 + d / 2.0),
+            anchor: Point::new(left + page_w + half, top + page_d / 2.0),
             direction: Vec2::new(1.0, 0.0),
             rate: 1.0,
         },
         Handle {
             key: "inner_depth",
-            anchor: Point::new(bottom.0 + w / 2.0, bottom.1 - half),
+            anchor: Point::new(left + page_w / 2.0, top - half),
             direction: Vec2::new(0.0, -1.0),
             rate: 1.0,
         },
@@ -164,8 +182,31 @@ fn turning_parts(
     for key in ["disc-left", "disc-right"] {
         small.push(Piece::new(pivot.disc(s.clearance), t, key));
     }
-    let lid = plate_piece(&pivot.lid(s.outer_width(), s.outer_depth()), t, "lid");
-    (lid, small)
+    let mut lid = pivot.lid(s.outer_width(), s.outer_depth());
+    if s.catch {
+        // The lid is a running gap in from the cheek wall's outer face.
+        let runs = catch::notches(t, s.outer_width())
+            .into_iter()
+            .map(|(a, b)| (a - RUNNING_GAP, b - RUNNING_GAP, catch::notch_depth(t)))
+            .collect();
+        lid.edges[3] = Edge::Runs(runs);
+    }
+    (plate_piece(&lid, t, "lid"), small)
+}
+
+/// Turns the plan parts, bottom and frame, into the page axes for every side (UX notes §13.2);
+/// the walls and the lid stay as built.
+fn to_page(body: &mut [Piece], side: Side) {
+    let quarters = side.quarters();
+    if quarters == 0 {
+        return;
+    }
+    for piece in body
+        .iter_mut()
+        .filter(|p| matches!(p.role, "bottom" | "ring"))
+    {
+        piece.contours = piece.contours.iter().map(|c| c.turned(quarters)).collect();
+    }
 }
 
 /// Generates the hinge box `request` asks for.
@@ -193,13 +234,15 @@ pub(crate) fn generate(request: &GenerateRequest<'_>) -> Generated {
             automatic.push(("ring_thickness", ParamValue::Length(Length::from_mm(ring))));
         }
     }
+    to_page(&mut body, s.side);
     let rows = [
         vec![&lid],
         body.iter().collect::<Vec<_>>(),
         small.iter().collect::<Vec<_>>(),
     ];
     let placed = place_rows(&rows, s.kerf, v.mm("gap") + s.kerf);
-    let handles = handles(&placed, &s, s.kerf / 2.0);
+    let corner = body[0].contours[0].bounds();
+    let handles = handles(&placed, &s, s.kerf / 2.0, (corner.0, corner.1));
     automatic.extend(joint_layout::used(
         &v,
         &fit.fitted,
@@ -207,6 +250,7 @@ pub(crate) fn generate(request: &GenerateRequest<'_>) -> Generated {
     ));
     let mut warnings = joint_layout::pattern_warnings(&v);
     warnings.extend(hinge_warnings(&v));
+    warnings.extend(side::warnings(&v));
     let (params, clamps) = v.finish();
     Generated {
         params,

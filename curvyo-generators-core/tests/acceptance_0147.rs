@@ -438,7 +438,7 @@ fn criterion_2_declared_parameters_have_the_spec_labels_and_defaults() {
         ("slit_width", "Slit width"),
         ("slit_spacing", "Slit spacing"),
         ("slit_rows", "Slit rows"),
-        ("thickness", "Wall thickness"),
+        ("thickness", "Thickness"), // renamed in 0167 criterion 30
         ("kerf", "Kerf compensation"),
         ("plate_thickness", "Inner base thickness"),
         ("base_inset", "Base inset"),

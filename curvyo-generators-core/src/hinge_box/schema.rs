@@ -4,9 +4,10 @@
 use curvyo_extension_core::Curve::{Linear, Log};
 use curvyo_extension_core::{ChoiceOption, ParamGroup, ParamKind, ParamValue, ShownWhen};
 
+use super::side::SIDES;
 use crate::fields::joints::{JointSize, advanced, clearance};
 use crate::fields::{gap, hollow, material, seat, size, slits};
-use crate::schema::{angle, automatic, choice, length, tracked, when};
+use crate::schema::{angle, automatic, choice, length, switch, tracked, when};
 
 /// The two hinges (Frage 480 C); the ids are file format.
 pub(crate) const HINGE: &[ChoiceOption] = &[
@@ -40,7 +41,7 @@ const HOLLOW_ON: ShownWhen = ShownWhen::On {
 };
 const SEATED: ShownWhen = ShownWhen::On { key: "lid_seat" };
 
-/// The Hinge group: the choice, the Opening angle of both hinges, then the Band's radius and
+/// The Hinge group: the choice, the side, the Opening angle of both hinges, then the Band's radius and
 /// slit rows (the slit rows sit here, not under Slits: criterion 16's named exemption).
 fn hinge() -> ParamGroup {
     let mut opening = angle("hinge_angle", "Opening angle", (45.0, 180.0), 120.0);
@@ -49,6 +50,7 @@ fn hinge() -> ParamGroup {
     }
     let mut params = vec![
         choice("hinge", "Hinge", HINGE, "pin"),
+        choice("hinge_side", "Hinge side", SIDES, "back"),
         tracked(opening, 45.0, 180.0, Linear),
         when(
             tracked(
@@ -76,10 +78,12 @@ fn hinge() -> ParamGroup {
     }
 }
 
-/// The Lid group: the finger hollow of the front and the lid seat frame, both always shown.
+/// The Lid group: the finger hollow of the catch wall, the lid seat frame and the catch, all
+/// always shown.
 fn lid() -> ParamGroup {
     let mut params = hollow::rows(None, HOLLOW_ON);
     params.extend(seat::rows(None, SEATED));
+    params.push(switch("catch", "Catch"));
     ParamGroup {
         label: "Lid",
         params,
@@ -90,9 +94,9 @@ pub(crate) fn groups() -> Vec<ParamGroup> {
     vec![
         ParamGroup {
             label: "Size",
-            params: size::rows(120.0),
+            params: size::rows(),
         },
-        material::group("Thickness"),
+        material::group(),
         hinge(),
         lid(),
         ParamGroup {

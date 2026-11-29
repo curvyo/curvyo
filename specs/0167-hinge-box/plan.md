@@ -50,3 +50,45 @@ parts, mating, simple polygons, the hidden-value round trip and the clamps; four
 schema snapshot and every existing golden byte-identical; `cargo build -p
 curvyo-generators-core --target wasm32-unknown-unknown`; the CPU test in release. Criterion 18
 is the customer's laser.
+
+# Plan for slices 2 (catch) and 3 (hinge side) and the alignment
+
+Implementer, 2026-11-29, on `story/hinge-box-catch-side` at `ac06c91f6` (ADR 0106 Amendment 2,
+UX notes revision 4, Fragen 482 A and 483 A defaults).
+
+## Affected crates/modules
+
+- `curvyo-generators-core`: new `hinge_box/catch.rs` (lug, cheek and notch runs, the press,
+  the catch-wall least length and the hollow bound) and `hinge_box/side.rs` (the hinge frame: the
+  side, its size keys, the quarter turn of the plan parts); `hinge_box/{mod,schema,clamp,walls,
+  band,pivot}.rs` take the catch and the frame keys; `plate.rs` one additive rule (a hollow on an
+  `Edge::Runs` top); `contour.rs` an exact quarter turn; `fields/material.rs` and
+  `fields/size.rs` lose their one-value arguments (Thickness, width 120). Tests in
+  `hinge_box/tests.rs`, `tests/hinge_box.rs`, `tests/shared_fields.rs`, `tests/part_keys.rs`;
+  four new goldens; `generator_schemas.txt` and `box_default.txt` re-blessed.
+- `curvyo-ui-core`: `part_name(kind, params, key)` names by position; `unknown_hinge_side`.
+- `curvyo-editor-wasm`: `parts.rs` passes the params; `panel.rs` ", follows thickness".
+- `frontend`: `generatedView.ts` automatic words.
+- Docs: spec status, design-system row, one-line notes in `0141`, `0147`, `0149`, requirements.
+
+## Tasks
+
+- [ ] 12. Schema: `catch` last in Lid, `hinge_side` second in Hinge; snapshot (AC 19, 25).
+- [ ] 13. Catch geometry: cheeks on the catch wall, notches on the Pin and Band lids, `plate.rs`
+      hollow on `Runs`; press and gap tests at t 1.5/3/6 and kerf 0/0.1/0.2 (AC 20, 21).
+- [ ] 14. Catch clamps: hollow width bound, catch-wall least length raised on its key; frame
+      no-overlap, lift sweep, simple polygons, mating with Catch on (AC 22, 23).
+- [ ] 15. Hinge side frame: key map for every size read and clamp, plan parts turned, names by
+      position in ui-core, unknown side notice; equivalence test, key set per side (AC 25 to 28).
+- [ ] 16. Goldens `hinge_box_pin_catch`, `hinge_box_band_catch`, `hinge_box_pin_left`,
+      `hinge_box_band_front`; slice 1 goldens unchanged (AC 24, 29).
+- [ ] 17. Alignment: "Thickness" everywhere, ", follows thickness", Box width 120; re-bless the
+      snapshot and `box_default`; tests that pin the old words or width follow (AC 30 to 33).
+- [ ] 18. Docs: spec status, design system, the "renamed in `0167`" notes.
+
+## Validation
+
+Unit tests for the catch runs and the lift sweep (Pin about its axis, Band about the band's
+middle) at the defaults and the least depth; integration tests for the press on part edges, the
+clamps and notices, the side equivalence (Left, Right: w and d swapped and turned; Front: turned)
+within 1e-6 mm; the four goldens; every other golden byte for byte; the wasm build of the core.

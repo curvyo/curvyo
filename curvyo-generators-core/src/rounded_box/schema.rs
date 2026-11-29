@@ -20,7 +20,7 @@ pub(crate) const TOP_SHAPE: &[ChoiceOption] = &[
 ];
 
 fn size() -> ParamGroup {
-    let mut params = size::rows(120.0);
+    let mut params = size::rows();
     params.extend([
         tracked(
             length(
@@ -84,9 +84,9 @@ pub(crate) fn lid() -> ParamGroup {
     }
 }
 
-/// The rounded box's Material: Wall thickness, then the two plates only the curved top has.
+/// The rounded box's Material: Thickness, then the two plates only the curved top has.
 fn rounded_material() -> ParamGroup {
-    let mut group = material::group("Wall thickness");
+    let mut group = material::group();
     let mut extra = vec![
         when(
             following("end_plate_thickness", "End plate thickness"),

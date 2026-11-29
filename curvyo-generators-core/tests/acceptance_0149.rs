@@ -421,7 +421,7 @@ fn criterion_2_the_block_is_the_rounded_box_block_plus_corner_angle_without_radi
     let find = |key: &str| -> Option<&Param> { params.iter().copied().find(|p| p.key == key) };
     for (key, label) in [
         ("inner_height", "Inner height"),
-        ("thickness", "Wall thickness"),
+        ("thickness", "Thickness"), // renamed in 0167 criterion 30
         ("kerf", "Kerf compensation"),
         ("slit_pattern", "Slit pattern"),
         ("slit_width", "Slit width"),

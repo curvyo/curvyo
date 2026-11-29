@@ -26,10 +26,10 @@ pub(crate) fn height() -> Param {
     row("inner_height", "Inner height", 50.0)
 }
 
-/// The three inner size rows; the width default differs per kind.
-pub(crate) fn rows(width_default: f64) -> Vec<Param> {
+/// The three inner size rows, 120 x 80 x 50 mm in every kind (spec `0167` criterion 31).
+pub(crate) fn rows() -> Vec<Param> {
     vec![
-        row("inner_width", "Inner width", width_default),
+        row("inner_width", "Inner width", 120.0),
         row("inner_depth", "Inner depth", 80.0),
         height(),
     ]

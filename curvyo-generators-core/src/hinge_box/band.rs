@@ -7,8 +7,8 @@
 
 use curvyo_document_core::{Length, Point};
 
-use super::Sizes;
 use super::walls::side_tab;
+use super::{Sizes, catch};
 use crate::contour::Contour;
 use crate::fingers::is_notched;
 use crate::footprint::{Footprint, Shape, Tab};
@@ -123,6 +123,41 @@ fn back_steps(s: &Sizes, length: f64) -> Vec<Step> {
     steps
 }
 
+/// The steps of the lid's front edge, across it: flush with the catch wall's outer face, cut back
+/// round the cheeks while the catch is on.
+fn front_steps(s: &Sizes) -> Vec<Step> {
+    let width = s.outer_width();
+    if !s.catch {
+        return vec![Step {
+            y0: 0.0,
+            y1: width,
+            x: 0.0,
+        }];
+    }
+    let depth = catch::notch_depth(s.thickness);
+    let mut steps = Vec::new();
+    let mut at = 0.0;
+    for (a, b) in catch::notches(s.thickness, width) {
+        steps.push(Step {
+            y0: at,
+            y1: a,
+            x: 0.0,
+        });
+        steps.push(Step {
+            y0: a,
+            y1: b,
+            x: depth,
+        });
+        at = b;
+    }
+    steps.push(Step {
+        y0: at,
+        y1: width,
+        x: 0.0,
+    });
+    steps
+}
+
 /// The lid's contours, outline first; `draft` gives only the plain rectangle.
 pub(crate) fn lid(s: &Sizes, radius: f64, pattern: SlitPattern, draft: bool) -> Vec<Contour> {
     let depth = s.outer_depth();
@@ -150,11 +185,7 @@ pub(crate) fn lid(s: &Sizes, radius: f64, pattern: SlitPattern, draft: bool) -> 
         joints: vec![joint(true), joint(false)],
         draft,
         ends: (!draft).then(|| Ends {
-            start: vec![Step {
-                y0: 0.0,
-                y1: s.outer_width(),
-                x: 0.0,
-            }],
+            start: front_steps(s),
             end: back_steps(s, length),
             lead: 0.0,
             trail: 0.0,

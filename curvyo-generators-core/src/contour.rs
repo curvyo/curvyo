@@ -222,6 +222,35 @@ impl Contour {
         Self { segs }
     }
 
+    /// The contour turned by `quarters` quarter turns about the origin, each taking `(x, y)` to
+    /// `(-y, x)` exactly; the winding stays, so the kerf offset keeps its side.
+    pub(crate) fn turned(&self, quarters: u8) -> Self {
+        let turn = |point: Point| (0..quarters % 4).fold(point, |p, _| Point::new(-p.y, p.x));
+        let angle = f64::from(quarters % 4) * std::f64::consts::FRAC_PI_2;
+        let segs = self
+            .segs
+            .iter()
+            .map(|seg| match *seg {
+                Seg::Line { from, to } => Seg::Line {
+                    from: turn(from),
+                    to: turn(to),
+                },
+                Seg::Arc {
+                    centre,
+                    radius,
+                    from,
+                    sweep,
+                } => Seg::Arc {
+                    centre: turn(centre),
+                    radius,
+                    from: from + angle,
+                    sweep,
+                },
+            })
+            .collect();
+        Self { segs }
+    }
+
     /// The contour with every piece moved `distance` to the left of the walk and neighbouring
     /// pieces joined: tangent joins stay tangent, any other corner is the intersection of the two
     /// moved pieces, or cut square when the miter is longer than `MITER_LIMIT` offsets.
