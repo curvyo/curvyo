@@ -43,7 +43,9 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           # Verify-only uses of rsa and crypto-bigint, see .cargo/audit.toml
           # (the same list, for the case that the action doesn't read it).
-          ignore: RUSTSEC-2023-0071,RUSTSEC-2026-0387
+          # RUSTSEC-2026-0620: curve25519-dalek 4.1.3 via spake2 0.4, affected on nightly
+          # compilers only (deny.toml has the same entry and the reason).
+          ignore: RUSTSEC-2023-0071,RUSTSEC-2026-0387,RUSTSEC-2026-0620
 
   # License compliance: this project is GPL-3.0-or-later, so every
   # dependency's license needs to actually be compatible with that. See
