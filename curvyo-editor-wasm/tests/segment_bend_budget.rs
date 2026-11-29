@@ -3,7 +3,7 @@
 //! numbers are for a release build on the host CPU, so run it on purpose:
 //!
 //! ```text
-//! cargo test --release -p curvyo-editor-wasm --test segment_bend_budget -- --ignored --nocapture
+//! cargo test --release -p curvyo-editor-wasm --test budget segment_bend_budget:: -- --ignored --nocapture
 //! ```
 //!
 //! Budgets: a bend frame's `draw_list` at most 12 ms after the first frame of the drag, which

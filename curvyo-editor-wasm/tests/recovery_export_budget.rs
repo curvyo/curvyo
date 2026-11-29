@@ -5,7 +5,7 @@
 //! figure in an optimised build as the other budget tests do; a debug build only smoke-tests. The
 //! worker's pack runs off this thread and has no frame budget. The first hand-over (a snapshot, a
 //! reseed) runs at an idle moment and is measured and printed only. Run:
-//! `cargo test --release -p curvyo-editor-wasm --test recovery_export_budget -- --nocapture`.
+//! `cargo test --release -p curvyo-editor-wasm --test budget recovery_export_budget:: -- --nocapture`.
 
 #![cfg(unix)]
 #![allow(clippy::unwrap_used, missing_docs)]

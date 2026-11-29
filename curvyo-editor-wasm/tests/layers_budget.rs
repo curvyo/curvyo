@@ -3,7 +3,7 @@
 //! build on the CI runner:
 //!
 //! ```text
-//! cargo test --release -p curvyo-editor-wasm --test layers_budget -- --ignored --nocapture
+//! cargo test --release -p curvyo-editor-wasm --test budget layers_budget:: -- --ignored --nocapture
 //! ```
 //!
 //! The browser build may take up to twice as long (the spec's allowance); these numbers are native.

@@ -4,7 +4,7 @@
 //! (string, face, size, placement).
 //!
 //! The fast tests run in every build; `synthetic_harness` is `#[ignore]` and prints the numbers of
-//! the PR (`cargo test --release -p curvyo-text-core --test recognise -- --ignored --nocapture`).
+//! the PR (`cargo test --release -p curvyo-text-core --test all recognise:: -- --ignored --nocapture`).
 #![allow(
     clippy::unwrap_used,
     clippy::cast_precision_loss,

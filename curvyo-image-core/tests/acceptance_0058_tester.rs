@@ -1042,6 +1042,8 @@ fn decodes_within_address_limit(test: &str, name: &str) -> bool {
         let _ = decode_working(&tester_fixture(&inner.to_string_lossy()));
         return true;
     }
+    // The child finds the test by its full name: this file is a module of the `all` binary.
+    let test = &format!("acceptance_0058_tester::{test}");
     let exe = std::env::current_exe().unwrap();
     // Only Linux enforces `ulimit -v` (macOS refuses it, Windows has no `sh`); elsewhere the
     // child runs unlimited and the test still checks that the decode ends normally.

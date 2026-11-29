@@ -2,7 +2,7 @@
 //! 48 and 49 at the `curvyo-ui-core` level, where the specification defines the
 //! costs (the gesture resolving function and the preview box; the group box;
 //! the commit): own scene generators, own timing, release mode only:
-//! `cargo nextest run --release -p curvyo-ui-core --test acceptance_0019_budgets_tester
+//! `cargo nextest run --release -p curvyo-ui-core --test budget acceptance_0019_budgets_tester::
 //! --run-ignored only --no-capture`.
 
 // Test code: byte buffers are compared with `assert!(a == b, "msg")` on purpose

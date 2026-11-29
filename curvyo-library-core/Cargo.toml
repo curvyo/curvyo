@@ -5,6 +5,12 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "The per-user machine records of every family (ADR 0097 §4: envelope, kind, merge, connection) and the Curvyo online library protocols (ADR 0085): the sources file, the Git catalogue index, the Iconify requests and answers, and the hash check, as pure request and response functions (wasm-compatible)."
+# One test binary instead of one per file in `tests/` (`docs/guides/build-performance.md`).
+autotests = false
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
 
 [lints]
 workspace = true

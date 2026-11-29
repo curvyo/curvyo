@@ -6,7 +6,7 @@
 //! the times:
 //!
 //! ```text
-//! cargo test --release -p curvyo-editor-wasm --test trace_mask_budget -- --nocapture
+//! cargo test --release -p curvyo-editor-wasm --test budget trace_mask_budget:: -- --nocapture
 //! ```
 
 #![allow(

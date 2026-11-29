@@ -5,6 +5,12 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "The Curvyo draw-list builder: document snapshot + view transform + decoration input -> flat draw list, tessellated with lyon (pure, wasm-compatible)."
+# One test binary instead of one per file in `tests/` (`docs/guides/build-performance.md`).
+autotests = false
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
 
 [lints]
 workspace = true

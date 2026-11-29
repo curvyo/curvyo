@@ -6,6 +6,12 @@ rust-version.workspace = true
 license.workspace = true
 description = "The self-hostable Curvyo relay: a WebSocket and file-store shell around the sans-I/O relay of curvyo-sync-core (ADR 0031 decision 11)."
 publish = false
+# One test binary instead of one per file in `tests/` (`docs/guides/build-performance.md`).
+autotests = false
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
 
 [lints]
 workspace = true

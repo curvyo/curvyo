@@ -766,7 +766,7 @@ fn d01_deep_accepted_formula_must_reopen_and_remain_editable() {
         let result = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "d01_deep_accepted_formula_must_reopen_and_remain_editable",
+                "acceptance_0066_document::d01_deep_accepted_formula_must_reopen_and_remain_editable",
                 "--nocapture",
             ])
             .env(CHILD, "1")

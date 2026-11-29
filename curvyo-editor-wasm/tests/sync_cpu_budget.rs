@@ -4,7 +4,7 @@
 //! objects (unwrap the epoch key, open the signed snapshot, open the document) 500 ms. The
 //! frame-start import of one remote edit lives next to the session (`session/sync_tests.rs`).
 //! Debug builds run them as smoke tests. Run:
-//! `cargo test --release -p curvyo-editor-wasm --test sync_cpu_budget -- --nocapture`.
+//! `cargo test --release -p curvyo-editor-wasm --test budget sync_cpu_budget:: -- --nocapture`.
 
 #![cfg(unix)]
 #![allow(clippy::unwrap_used, missing_docs)]

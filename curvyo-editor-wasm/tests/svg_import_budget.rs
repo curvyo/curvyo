@@ -4,7 +4,7 @@
 //! (`adrs.md`, dated notes of 2026-10-26): the Loro write of the 400,000 anchors takes about
 //! 1.85 s on its own, and the first use of the 1.2 GB of heap it needs adds about 0.4 s of
 //! kernel page faults. Native release builds only:
-//! `cargo test --release -p curvyo-editor-wasm --test svg_import_budget -- --ignored --nocapture`.
+//! `cargo test --release -p curvyo-editor-wasm --test budget svg_import_budget:: -- --ignored --nocapture`.
 #![allow(clippy::unwrap_used, missing_docs)]
 
 mod cpu_time;

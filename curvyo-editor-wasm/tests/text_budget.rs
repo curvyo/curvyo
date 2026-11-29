@@ -1,7 +1,7 @@
 //! Criterion 3 of `specs/0074-text-objects`: a typed character appears in the next drawn frame,
 //! at most 50 ms after the key, on a text of 500 characters. Measured as the session's work for
 //! one key and the frame after it. Asserted in release builds; a debug build prints the numbers.
-//! Run: `cargo test --release -p curvyo-editor-wasm --test text_budget -- --nocapture`.
+//! Run: `cargo test --release -p curvyo-editor-wasm --test budget text_budget:: -- --nocapture`.
 //! Machine of the plan: dev VM `impa` (8 vCPU Xeon).
 
 #![allow(clippy::unwrap_used)]

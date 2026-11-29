@@ -1,7 +1,7 @@
 //! The preview budgets of `specs/0042-history-branches` criterion 21 (ADR 0014 §13): at 10,000
 //! steps the first frame of a row up to 1,000 steps back within 300 ms, a row 10,000 back within
 //! 1.5 s; right after Open and warm. Release builds, `#[ignore]`d, four times each figure:
-//! `cargo test --release -p curvyo-document-core --test history_preview_budgets -- --ignored --nocapture`.
+//! `cargo test --release -p curvyo-document-core --test budget history_preview_budgets:: -- --ignored --nocapture`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 

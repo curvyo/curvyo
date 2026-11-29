@@ -2,7 +2,7 @@
 //! decision 8), thread CPU time: with criterion 2's stroke (2000 samples on a 150 mm S-curve with a
 //! hand's tremor and rising pressure), one preview frame at 2000 samples ≤ 8 ms and the release
 //! (smoothing, fit, profile, commit) ≤ 200 ms in a release build
-//! (`cargo test --release -p curvyo-editor-wasm --test pencil_cpu_time`). Debug builds get twelve
+//! (`cargo test --release -p curvyo-editor-wasm --test budget pencil_cpu_time::`). Debug builds get twelve
 //! times the budget, as the other budget tests do.
 
 #![allow(clippy::unwrap_used, missing_docs)]

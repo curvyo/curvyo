@@ -1,0 +1,133 @@
+//! The integration tests of this crate in one test binary: one link instead of one per file
+//! (`docs/guides/build-performance.md`).
+//!
+//! Each file is a module. `#[path]` keeps a file's own `mod x;` pointing into `tests/`.
+//! A helper module (`support`, `cpu_time`) is loaded by each file that uses it.
+#![allow(clippy::duplicate_mod)]
+
+#[path = "acceptance_0064_q.rs"]
+mod acceptance_0064_q;
+#[path = "acceptance_0118_2a_tester.rs"]
+mod acceptance_0118_2a_tester;
+#[path = "acceptance_0118_2b_tester.rs"]
+mod acceptance_0118_2b_tester;
+#[path = "acceptance_0118_2d_tester.rs"]
+mod acceptance_0118_2d_tester;
+#[path = "acceptance_0118_2e_tester.rs"]
+mod acceptance_0118_2e_tester;
+#[path = "acceptance_0118_tester.rs"]
+mod acceptance_0118_tester;
+#[path = "acceptance_0127_tester.rs"]
+mod acceptance_0127_tester;
+#[path = "acceptance_0131_tester.rs"]
+mod acceptance_0131_tester;
+#[path = "acceptance_0132_tester.rs"]
+mod acceptance_0132_tester;
+#[path = "acceptance_0133_tester.rs"]
+mod acceptance_0133_tester;
+#[path = "acceptance_0134_tester.rs"]
+mod acceptance_0134_tester;
+#[path = "acceptance_0142_tester.rs"]
+mod acceptance_0142_tester;
+#[path = "end_to_end.rs"]
+mod end_to_end;
+#[path = "focus_hub.rs"]
+mod focus_hub;
+#[path = "frame_hub.rs"]
+mod frame_hub;
+#[path = "frame_service_0118.rs"]
+mod frame_service_0118;
+#[path = "golden_frames.rs"]
+mod golden_frames;
+#[path = "grbl_focus.rs"]
+mod grbl_focus;
+#[path = "grbl_frame.rs"]
+mod grbl_frame;
+#[path = "grbl_home.rs"]
+mod grbl_home;
+#[path = "grbl_home_first.rs"]
+mod grbl_home_first;
+#[path = "grbl_homing_cap.rs"]
+mod grbl_homing_cap;
+#[path = "grbl_hub.rs"]
+mod grbl_hub;
+#[path = "grbl_jog.rs"]
+mod grbl_jog;
+#[path = "grbl_pause_homing.rs"]
+mod grbl_pause_homing;
+#[path = "grbl_pty_end_to_end.rs"]
+mod grbl_pty_end_to_end;
+#[path = "grbl_pty_focus_exit.rs"]
+mod grbl_pty_focus_exit;
+#[path = "grbl_pty_homing_cap.rs"]
+mod grbl_pty_homing_cap;
+#[path = "grbl_pty_pause_homing.rs"]
+mod grbl_pty_pause_homing;
+#[path = "grbl_replies.rs"]
+mod grbl_replies;
+#[path = "grbl_restart.rs"]
+mod grbl_restart;
+#[path = "grbl_safety.rs"]
+mod grbl_safety;
+#[path = "grbl_safety_review.rs"]
+mod grbl_safety_review;
+#[path = "grbl_streaming.rs"]
+mod grbl_streaming;
+#[path = "grbl_travel_0131.rs"]
+mod grbl_travel_0131;
+#[path = "grbl_virtual_cnc.rs"]
+mod grbl_virtual_cnc;
+#[path = "home_fake.rs"]
+mod home_fake;
+#[path = "job_flow.rs"]
+mod job_flow;
+#[path = "job_list_0132.rs"]
+mod job_list_0132;
+#[path = "jog_hub.rs"]
+mod jog_hub;
+#[path = "jog_service_0118.rs"]
+mod jog_service_0118;
+#[path = "restart_hub.rs"]
+mod restart_hub;
+#[path = "send_tracked.rs"]
+mod send_tracked;
+#[path = "server_behaviour.rs"]
+mod server_behaviour;
+#[path = "service_pty_0128.rs"]
+mod service_pty_0128;
+#[path = "service_roles_0128.rs"]
+mod service_roles_0128;
+#[path = "service_setup_0128.rs"]
+mod service_setup_0128;
+#[path = "trust.rs"]
+mod trust;
+
+/// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
+/// or as a `[[test]]` of `Cargo.toml`.
+#[test]
+fn every_test_file_is_in_a_test_binary() {
+    let tests = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let mut listed = String::from(include_str!("all.rs"));
+    listed.push_str(include_str!("../Cargo.toml"));
+    if let Ok(budget) = std::fs::read_to_string(tests.join("budget.rs")) {
+        listed.push_str(&budget);
+    }
+    let Ok(entries) = std::fs::read_dir(&tests) else {
+        panic!("{} is not readable", tests.display());
+    };
+    let mut missing = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let is_rust = std::path::Path::new(&name)
+            .extension()
+            .is_some_and(|e| e == "rs");
+        let is_test_file = is_rust && name != "all.rs" && name != "budget.rs";
+        if is_test_file
+            && !listed.contains(&format!("\"{name}\""))
+            && !listed.contains(&format!("/{name}\""))
+        {
+            missing.push(name);
+        }
+    }
+    assert!(missing.is_empty(), "in no test binary: {missing:?}");
+}

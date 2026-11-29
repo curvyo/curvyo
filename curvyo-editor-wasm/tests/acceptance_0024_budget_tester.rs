@@ -1,7 +1,7 @@
 //! Tester budgets of `specs/0024-svg-import-export` criterion 71 at the spec's own numbers
 //! (2.0 s, 2.5 s, 100 ms), timed by the thread's CPU time (`CLAUDE.md` §5), from bytes to a
 //! finished document through the editor session (Open and Import SVG…). Native release build:
-//! `cargo test --release -p curvyo-editor-wasm --test acceptance_0024_budget_tester -- --ignored --nocapture`.
+//! `cargo test --release -p curvyo-editor-wasm --test budget acceptance_0024_budget_tester:: -- --ignored --nocapture`.
 
 #![allow(clippy::unwrap_used, clippy::cast_precision_loss, missing_docs)]
 

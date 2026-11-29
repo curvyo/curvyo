@@ -482,7 +482,7 @@ fn a_plain_drag_is_still_one_move_commit() {
 /// Criterion 41: a copy of 200 selected objects (100 paths with 50 nodes
 /// each, 100 rectangles): the live preview stays within the 8 ms budget per
 /// `draw_list()`, and the commit is measured, not budgeted. Run in release:
-/// `cargo test --release -p curvyo-editor-wasm --test edit_polish_move_copy_lock -- --ignored --nocapture`.
+/// `cargo test --release -p curvyo-editor-wasm --test all edit_polish_move_copy_lock:: -- --ignored --nocapture`.
 #[test]
 #[ignore = "benchmark: run in release with --ignored --nocapture"]
 fn a_200_object_copy_previews_within_the_frame_budget_and_the_commit_is_measured() {

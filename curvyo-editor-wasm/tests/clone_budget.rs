@@ -8,7 +8,7 @@
 //! (the `CI` environment variable is not set; GitHub Actions sets it): on CI it is printed, and the
 //! hardware-independent ratio against ordinary copies stays asserted everywhere in release
 //! (customer decision 2026-10-24, B; CI runners measured 152 to 206 ms of CPU time).
-//! Run: `cargo test --release -p curvyo-editor-wasm --test clone_budget -- --nocapture`.
+//! Run: `cargo test --release -p curvyo-editor-wasm --test budget clone_budget:: -- --nocapture`.
 
 #![allow(
     clippy::unwrap_used,

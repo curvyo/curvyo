@@ -2,7 +2,7 @@
 //! the pending object, applying a preset and drawing the frame costs no more than a field edit and
 //! its frame, for the biggest default ghost of each kind (thread CPU time, not wall time). Asserted
 //! in release builds with a small allowance for timer noise, printed in debug builds:
-//! `cargo test --release -p curvyo-editor-wasm --test generator_presets_cpu_time -- --nocapture`.
+//! `cargo test --release -p curvyo-editor-wasm --test budget generator_presets_cpu_time:: -- --nocapture`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 

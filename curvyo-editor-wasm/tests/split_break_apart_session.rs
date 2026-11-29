@@ -212,7 +212,7 @@ fn split_is_the_inverse_of_combine() {
 
 /// Criterion 4, golden file: a compound path of two overlapping squares, as another program
 /// writes it (Combine refuses it), is one part. Regenerate with
-/// `CURVYO_WRITE_FIXTURES=1 cargo test -p curvyo-editor-wasm --test split_break_apart_session`.
+/// `CURVYO_WRITE_FIXTURES=1 cargo test -p curvyo-editor-wasm --test all split_break_apart_session::`.
 #[test]
 fn the_golden_overlapping_squares_are_one_part_but_two_outlines() {
     const GOLDEN: &str = "compound_overlapping_squares.curvyo";

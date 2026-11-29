@@ -2,7 +2,7 @@
 //! native gates are half the wasm targets. The traced line-art fixture (174 nodes) is tiled to
 //! about 5,000 nodes (Apply ≤ 0.5 s, an option change, which reruns only the finish, ≤ 0.2 s: the
 //! slider-change gate is not half of the wasm 0.3 s, see `preview_budgets`) and to about 100,000 nodes (Apply ≤ 7.5 s, release builds only:
-//! `cargo test --release -p curvyo-editor-wasm --test centre_lines_cpu_time`).
+//! `cargo test --release -p curvyo-editor-wasm --test budget centre_lines_cpu_time::`).
 //! Debug builds get twelve times the budget, as the geometry crate's budget tests do.
 
 #![allow(clippy::unwrap_used, missing_docs)]

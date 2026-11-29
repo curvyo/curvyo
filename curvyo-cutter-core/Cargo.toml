@@ -5,6 +5,12 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "The cutting plotter extension (ADR 0097, `specs/0159-cutting-plotter`): manifest, profiles, mats, operations, job and the Design Space SVG and HPGL writers."
+# One test binary instead of one per file in `tests/` (`docs/guides/build-performance.md`).
+autotests = false
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
 
 [lints]
 workspace = true

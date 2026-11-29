@@ -5,6 +5,20 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "The Curvyo bitmap decoder boundary: PNG, JPEG and WebP by content, header checks before any pixel buffer, a deterministic working image (pure, wasm-compatible)."
+# One test binary instead of one per file in `tests/` (`docs/guides/build-performance.md`).
+autotests = false
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
+
+[[test]]
+name = "budget"
+path = "tests/budget.rs"
+
+[[test]]
+name = "adjust_goldens"
+path = "tests/adjust_goldens.rs"
 
 [lints]
 workspace = true

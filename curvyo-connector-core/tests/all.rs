@@ -1,0 +1,81 @@
+//! The integration tests of this crate in one test binary: one link instead of one per file
+//! (`docs/guides/build-performance.md`).
+//!
+//! Each file is a module. `#[path]` keeps a file's own `mod x;` pointing into `tests/`.
+//! A helper module (`support`, `cpu_time`) is loaded by each file that uses it.
+#![allow(clippy::duplicate_mod)]
+
+#[path = "acceptance_0064.rs"]
+mod acceptance_0064;
+#[path = "acceptance_0118_2a_tester.rs"]
+mod acceptance_0118_2a_tester;
+#[path = "acceptance_0118_2b_tester.rs"]
+mod acceptance_0118_2b_tester;
+#[path = "acceptance_0118_2d_tester.rs"]
+mod acceptance_0118_2d_tester;
+#[path = "acceptance_0118_2e_tester.rs"]
+mod acceptance_0118_2e_tester;
+#[path = "acceptance_0132_tester.rs"]
+mod acceptance_0132_tester;
+#[path = "chunk_assembly.rs"]
+mod chunk_assembly;
+#[path = "confirming_machine.rs"]
+mod confirming_machine;
+#[path = "focus_0118.rs"]
+mod focus_0118;
+#[path = "frame_0118.rs"]
+mod frame_0118;
+#[path = "golden_admin_0128.rs"]
+mod golden_admin_0128;
+#[path = "golden_list_0132.rs"]
+mod golden_list_0132;
+#[path = "golden_messages.rs"]
+mod golden_messages;
+#[path = "golden_restart_0118.rs"]
+mod golden_restart_0118;
+#[path = "handshake.rs"]
+mod handshake;
+#[path = "home_0118.rs"]
+mod home_0118;
+#[path = "job_list_0132.rs"]
+mod job_list_0132;
+#[path = "jog_0118.rs"]
+mod jog_0118;
+#[path = "owner_rule_0128.rs"]
+mod owner_rule_0128;
+#[path = "pause_pending_0133.rs"]
+mod pause_pending_0133;
+#[path = "restart_0118.rs"]
+mod restart_0118;
+#[path = "state_machine.rs"]
+mod state_machine;
+
+/// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
+/// or as a `[[test]]` of `Cargo.toml`.
+#[test]
+fn every_test_file_is_in_a_test_binary() {
+    let tests = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let mut listed = String::from(include_str!("all.rs"));
+    listed.push_str(include_str!("../Cargo.toml"));
+    if let Ok(budget) = std::fs::read_to_string(tests.join("budget.rs")) {
+        listed.push_str(&budget);
+    }
+    let Ok(entries) = std::fs::read_dir(&tests) else {
+        panic!("{} is not readable", tests.display());
+    };
+    let mut missing = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let is_rust = std::path::Path::new(&name)
+            .extension()
+            .is_some_and(|e| e == "rs");
+        let is_test_file = is_rust && name != "all.rs" && name != "budget.rs";
+        if is_test_file
+            && !listed.contains(&format!("\"{name}\""))
+            && !listed.contains(&format!("/{name}\""))
+        {
+            missing.push(name);
+        }
+    }
+    assert!(missing.is_empty(), "in no test binary: {missing:?}");
+}

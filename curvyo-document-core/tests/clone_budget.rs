@@ -7,7 +7,7 @@
 //! the size and prints the numbers. Every cost is the thread CPU time of the work; the tests of
 //! this file still share caches and memory bandwidth when they run in parallel (the switch took
 //! up to twice as long on CI), so CI runs them one at a time, like the session's clone budget.
-//! Run: `cargo test --release -p curvyo-document-core --test clone_budget -- --nocapture
+//! Run: `cargo test --release -p curvyo-document-core --test budget clone_budget:: -- --nocapture
 //! --test-threads=1`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::cast_precision_loss)]

@@ -1,7 +1,7 @@
 //! The time budget of the History list with branches (`specs/0042-history-branches` criterion 8):
 //! a list with 50 branches and 10,000 steps opens within 200 ms. Release build, `#[ignore]`d, four
 //! times the figure:
-//! `cargo test --release -p curvyo-editor-wasm --test history_branch_budgets -- --ignored --nocapture`.
+//! `cargo test --release -p curvyo-editor-wasm --test budget history_branch_budgets:: -- --ignored --nocapture`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 

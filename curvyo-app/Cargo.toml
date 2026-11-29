@@ -5,6 +5,12 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "The Tauri 2 desktop host: native file dialogs, the .curvyo file association, the window title and close, the macOS menu, and platform I/O behind a narrow command interface (ADR 0001 §6, ADR 0011 §2)."
+# One test binary instead of one per file in `tests/` (`docs/guides/build-performance.md`).
+autotests = false
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
 
 [lints]
 workspace = true

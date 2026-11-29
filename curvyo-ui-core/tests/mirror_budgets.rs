@@ -4,7 +4,7 @@
 //! that has crossed zero (under 25 ms), and the commits of a flip and of a drag released
 //! beyond zero (within 2.5 s and at most 1.1 times the commit of a uniform scale of the same
 //! selection, measured in the same run; the factor against a plain move is printed). Run in release by the tester: `cargo test
-//! --release -p curvyo-ui-core --test mirror_budgets -- --ignored --nocapture
+//! --release -p curvyo-ui-core --test budget mirror_budgets:: -- --ignored --nocapture
 //! --test-threads 1`.
 
 #![allow(

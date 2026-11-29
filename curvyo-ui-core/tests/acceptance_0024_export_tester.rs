@@ -1345,7 +1345,11 @@ fn c72_locale_changes_nothing() {
     std::fs::create_dir_all(&dir).unwrap();
     let out = dir.join("de.svg");
     let status = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "c72_locale_changes_nothing", "--nocapture"])
+        .args([
+            "--exact",
+            "acceptance_0024_export_tester::c72_locale_changes_nothing",
+            "--nocapture",
+        ])
         .env("CURVYO_TESTER_DUMP", &out)
         .env("LC_ALL", "de_DE.UTF-8")
         .env("LANG", "de_DE.UTF-8")

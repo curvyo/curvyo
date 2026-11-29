@@ -2,7 +2,7 @@
 //! re-filters and re-ranks 50,000 fetched items within 100 ms of thread CPU time (ADR 0086
 //! decision 10, the budget of decision 9). Timed by thread CPU time (`CLAUDE.md` §5), the
 //! budget scaled only by `CURVYO_BUDGET_FACTOR` (CI). Run natively in release:
-//! `cargo test --release -p curvyo-editor-wasm --test acceptance_0152_budget_tester -- --nocapture`.
+//! `cargo test --release -p curvyo-editor-wasm --test budget acceptance_0152_budget_tester:: -- --nocapture`.
 
 #![allow(clippy::unwrap_used, missing_docs)]
 

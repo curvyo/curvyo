@@ -6,7 +6,7 @@
 //! the host: they do not include the two frames the busy state is painted for (about 33 ms at
 //! 60 Hz) or the GPU upload, so this is not the full press-to-pixel time. With about 10 ms
 //! measured the headroom is ample.
-//! Run: `cargo test --release -p curvyo-editor-wasm --test boolean_interactivity -- --nocapture`.
+//! Run: `cargo test --release -p curvyo-editor-wasm --test budget boolean_interactivity:: -- --nocapture`.
 
 #![allow(
     clippy::unwrap_used,

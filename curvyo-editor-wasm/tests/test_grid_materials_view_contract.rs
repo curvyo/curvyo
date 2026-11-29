@@ -229,7 +229,7 @@ fn materials_view_fixtures() {
         &materials_view(&s),
     );
 
-    let (mut s, birch, test) = crate::birch();
+    let (mut s, birch, test) = self::birch();
     s.unfold_material(Some(&birch));
     s.open_material_test(Some(&test));
     pin(

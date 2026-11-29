@@ -10,7 +10,7 @@
 //! Times are the thread's CPU time (`cpu_time`), so a busy machine does not fail the run.
 //! Budgets are asserted in release builds only; a debug build runs a tenth of the size and
 //! prints the numbers.
-//! Run: `cargo test --release -p curvyo-editor-wasm --test compound_node_editing_budget -- --nocapture`.
+//! Run: `cargo test --release -p curvyo-editor-wasm --test budget compound_node_editing_budget:: -- --nocapture`.
 
 #![allow(
     clippy::unwrap_used,

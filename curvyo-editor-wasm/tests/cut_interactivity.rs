@@ -2,7 +2,7 @@
 //! horizontal and 50 vertical lines (2,500 crossings) gives 5,100 pieces in under 2 s, and a
 //! field of overlapping circles (curves, not lines) stays within the same budget. The budgets are
 //! asserted in release builds only; a debug build prints the numbers.
-//! Run: `cargo test --release -p curvyo-editor-wasm --test cut_interactivity -- --nocapture`.
+//! Run: `cargo test --release -p curvyo-editor-wasm --test budget cut_interactivity:: -- --nocapture`.
 
 #![allow(
     clippy::unwrap_used,

@@ -2,7 +2,7 @@
 //! export §6): criterion 71's document of 20,000 paths exported by the session, timed by the
 //! thread's CPU time (`CLAUDE.md` §5), under 1.5 s and 25 MB. Asserted only in a release build
 //! (the performance job runs it); a debug build prints the numbers:
-//! `cargo test --release -p curvyo-editor-wasm --test svg_export_budget -- --nocapture`.
+//! `cargo test --release -p curvyo-editor-wasm --test budget svg_export_budget:: -- --nocapture`.
 #![allow(clippy::unwrap_used, missing_docs)]
 
 mod cpu_time;

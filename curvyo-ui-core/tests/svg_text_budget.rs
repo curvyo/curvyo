@@ -1,6 +1,6 @@
 //! The budgets of slice 2 of the SVG import (`specs/0024-svg-import-export` criterion 108), from
 //! the bytes to a finished document with the faces already loaded. Native release builds only:
-//! `cargo test --release -p curvyo-ui-core --test svg_text_budget -- --ignored --nocapture`.
+//! `cargo test --release -p curvyo-ui-core --test budget svg_text_budget:: -- --ignored --nocapture`.
 #![allow(clippy::unwrap_used, missing_docs)]
 
 mod svg_fonts;

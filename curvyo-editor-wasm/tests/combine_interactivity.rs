@@ -3,7 +3,7 @@
 //! command through the session in under 2 s with the expected counts; on input (a) the part
 //! search alone (Split's refusal) is under 500 ms. Budgets are asserted in release builds only; a debug build runs a tenth of the
 //! size and prints the numbers.
-//! Run: `cargo test --release -p curvyo-editor-wasm --test combine_interactivity -- --nocapture`.
+//! Run: `cargo test --release -p curvyo-editor-wasm --test budget combine_interactivity:: -- --nocapture`.
 
 #![allow(
     clippy::unwrap_used,

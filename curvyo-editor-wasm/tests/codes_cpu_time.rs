@@ -2,7 +2,7 @@
 //! §10): the session's edit (encode, style, the one commit and the frame's canvas view) of a code of
 //! version 10 within 20 ms and of version 40 within 100 ms of thread CPU time, for Square Merged
 //! and Dot Separate. Asserted in release builds, printed in debug builds, as the other budget tests
-//! do: `cargo test --release -p curvyo-editor-wasm --test codes_cpu_time -- --nocapture`. The
+//! do: `cargo test --release -p curvyo-editor-wasm --test budget codes_cpu_time:: -- --nocapture`. The
 //! size of the saved file with the code is printed too (ADR 0091 §10).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]

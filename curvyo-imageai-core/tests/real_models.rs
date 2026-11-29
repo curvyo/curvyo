@@ -5,7 +5,7 @@
 //! ```text
 //! CURVYO_MODELS_DIR=<folder with u2netp-1/, realesr-animevideov3-1/, ffdnet-color-1/>
 //! CURVYO_MODELS_OUT=<folder for the comparison files>
-//! cargo test --release -p curvyo-imageai-core --test real_models -- --ignored --nocapture
+//! cargo test --release -p curvyo-imageai-core --test all real_models:: -- --ignored --nocapture
 //! ```
 
 #![allow(

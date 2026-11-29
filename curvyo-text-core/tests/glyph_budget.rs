@@ -1,6 +1,6 @@
 //! The glyph table's engine budgets (`specs/0082-glyph-table` criteria 10 and 21, `adrs.md`
 //! decision 3): listing a face of 3,000 and 20,000 characters, one screen of cells. Measured in
-//! release (`cargo test --release -p curvyo-text-core --test glyph_budget -- --nocapture`);
+//! release (`cargo test --release -p curvyo-text-core --test budget glyph_budget:: -- --nocapture`);
 //! asserted only in release and off CI, printed always.
 #![allow(clippy::unwrap_used)]
 

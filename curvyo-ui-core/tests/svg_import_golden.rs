@@ -5,7 +5,7 @@
 //! with their asset number and frame; the assets by hash), compared within 1e-9 mm. Texts use
 //! the included faces (slice 2, criterion 107).
 //!
-//! `CURVYO_UPDATE_GOLDENS=1 cargo test -p curvyo-ui-core --test svg_import_golden` rewrites the
+//! `CURVYO_UPDATE_GOLDENS=1 cargo test -p curvyo-ui-core --test all svg_import_golden::` rewrites the
 //! goldens; a change to one is a change of the spec's behaviour and is explained in the PR.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

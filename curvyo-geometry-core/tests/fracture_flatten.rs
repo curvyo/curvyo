@@ -4,7 +4,7 @@
 //! (a) and (b) come from a generator, their expected counts are golden; (c) reuses the fixture
 //! files of `0016` criterion 40. The 2 s budget is asserted in release builds only; CI runs this
 //! file in release in the `performance-budgets` job:
-//! `cargo test --release -p curvyo-geometry-core --test fracture_flatten`.
+//! `cargo test --release -p curvyo-geometry-core --test all fracture_flatten::`.
 
 #![allow(
     clippy::unwrap_used,

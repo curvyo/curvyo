@@ -5,6 +5,44 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "The Curvyo geometry kernel: cubic Bézier geometry, boolean operations, stroke and variable-width outlines, Spiro and B-spline curves (pure, wasm-compatible)."
+# One test binary instead of one per file in `tests/` (`docs/guides/build-performance.md`).
+autotests = false
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
+
+[[test]]
+name = "budget"
+path = "tests/budget.rs"
+
+[[test]]
+name = "boolean_golden_wasm"
+path = "tests/boolean_golden_wasm.rs"
+
+[[test]]
+name = "centre_lines_golden"
+path = "tests/centre_lines_golden.rs"
+
+[[test]]
+name = "centre_lines_wasm_cpu"
+path = "tests/centre_lines_wasm_cpu.rs"
+
+[[test]]
+name = "offset_golden"
+path = "tests/offset_golden.rs"
+
+[[test]]
+name = "pattern_golden"
+path = "tests/pattern_golden.rs"
+
+[[test]]
+name = "stroke_to_path_golden"
+path = "tests/stroke_to_path_golden.rs"
+
+[[test]]
+name = "weld_golden"
+path = "tests/weld_golden.rs"
 
 [lints]
 workspace = true

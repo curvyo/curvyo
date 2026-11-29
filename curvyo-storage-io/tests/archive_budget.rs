@@ -1,6 +1,6 @@
 //! The archive budget of `specs/0083-font-info-and-zip` criterion 13: adding an archive of 20
 //! fonts and 10 MB takes at most 2 s. Measured in release (`cargo test --release -p
-//! curvyo-storage-io --test archive_budget -- --nocapture`); asserted only in release and off CI,
+//! curvyo-storage-io --test budget archive_budget:: -- --nocapture`); asserted only in release and off CI,
 //! printed always.
 #![allow(clippy::unwrap_used)]
 

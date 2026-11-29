@@ -5,6 +5,16 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "Thin wasm-bindgen facade binding curvyo-document-core, curvyo-ui-core and curvyo-render-core, owning the wgpu device/surface and GPU submission (ADR 0001 §3)."
+# One test binary instead of one per file in `tests/` (`docs/guides/build-performance.md`).
+autotests = false
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
+
+[[test]]
+name = "budget"
+path = "tests/budget.rs"
 
 [lib]
 crate-type = ["cdylib", "rlib"]

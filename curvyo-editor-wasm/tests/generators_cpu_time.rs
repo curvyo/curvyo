@@ -3,7 +3,7 @@
 //! canvas view) of a gear of 200 teeth with spokes, windows, bore and keyway, and of a box with
 //! about 100 fingers per edge and a finger lid, at most 100 ms of thread CPU time. Asserted in
 //! release builds, printed in debug builds, as the other budget tests do:
-//! `cargo test --release -p curvyo-editor-wasm --test generators_cpu_time -- --nocapture`.
+//! `cargo test --release -p curvyo-editor-wasm --test budget generators_cpu_time:: -- --nocapture`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

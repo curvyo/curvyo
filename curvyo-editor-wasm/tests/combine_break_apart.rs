@@ -274,7 +274,7 @@ fn the_commands_are_ignored_outside_the_select_tool() {
 
 /// Criterion 19, golden file: the ring with an island, saved after Combine, opens and breaks
 /// apart into the ring and the disc. Regenerate with
-/// `CURVYO_WRITE_FIXTURES=1 cargo test -p curvyo-editor-wasm --test combine_break_apart`.
+/// `CURVYO_WRITE_FIXTURES=1 cargo test -p curvyo-editor-wasm --test all combine_break_apart::`.
 #[test]
 fn the_golden_ring_with_an_island_breaks_apart_into_two_objects() {
     const GOLDEN: &str = "combine_ring_island.curvyo";

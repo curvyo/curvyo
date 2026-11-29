@@ -1,6 +1,6 @@
 //! `specs/0094-masked-composite-trace` criterion 16 (Proposal, reported, not blocking): the
 //! stencil clip of a 2000 x 2000 px trace against a mask of 500 nodes, in thread CPU time. Run
-//! with `cargo test --release -p curvyo-editor-wasm --test acceptance_0094_cpu -- --ignored
+//! with `cargo test --release -p curvyo-editor-wasm --test all acceptance_0094_cpu:: -- --ignored
 //! --nocapture`; a debug build is not what the worker runs.
 
 #![allow(clippy::unwrap_used, clippy::cast_precision_loss)]

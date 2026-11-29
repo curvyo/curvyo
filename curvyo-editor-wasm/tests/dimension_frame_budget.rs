@@ -4,7 +4,7 @@
 //! the frame with dimensions stays within one 60 Hz frame (16.7 ms) or 1.5 times the frame
 //! without, whichever is larger (Proposal); a debug build prints the numbers. Every cost is the
 //! thread CPU time of the work (`cpu_time`).
-//! Run: `cargo test --release -p curvyo-editor-wasm --test dimension_frame_budget -- --nocapture`.
+//! Run: `cargo test --release -p curvyo-editor-wasm --test budget dimension_frame_budget:: -- --nocapture`.
 
 #![allow(clippy::unwrap_used, clippy::cast_precision_loss)]
 

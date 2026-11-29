@@ -1,5 +1,5 @@
 //! The decode budgets of `specs/0058-bitmap-import` criterion 46, native and in release
-//! (`cargo test --release -p curvyo-image-core --test budgets -- --ignored`): a regression guard,
+//! (`cargo test --release -p curvyo-image-core --test budget budgets:: -- --ignored`): a regression guard,
 //! not what the maker sees in the webview.
 
 #![allow(clippy::unwrap_used, clippy::cast_possible_truncation, missing_docs)]

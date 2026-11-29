@@ -11,7 +11,7 @@
 //! A frame is the draw list plus what the host derives from it on the CPU (the gradient
 //! attributes and the stop texture). Every cost is the thread CPU time of the work (`cpu_time`);
 //! budgets are asserted in release builds only, a debug build prints the numbers.
-//! Run: `cargo test --release -p curvyo-editor-wasm --test gradient_budget -- --nocapture`.
+//! Run: `cargo test --release -p curvyo-editor-wasm --test budget gradient_budget:: -- --nocapture`.
 
 #![allow(
     clippy::unwrap_used,

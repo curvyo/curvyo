@@ -5,7 +5,7 @@
 //! A second test runs 31,722 distinct hyphenated names with aliases (iconmind's size), so the
 //! dictionary is as large as a real set's. `cpu_time_of` divides by `CURVYO_BUDGET_FACTOR`.
 //! A third test adds the shipped keyword file of `specs/0153-library-keywords` (criteria 4, 5).
-//! Run: `cargo test --release -p curvyo-editor-wasm --test library_browser_budget -- --nocapture`.
+//! Run: `cargo test --release -p curvyo-editor-wasm --test budget library_browser_budget:: -- --nocapture`.
 
 #![cfg(unix)]
 #![allow(clippy::unwrap_used, missing_docs)]

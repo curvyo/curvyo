@@ -1951,7 +1951,7 @@ fn large_document_5000_leaves_groups_selects_moves_and_ungroups() {
 }
 
 /// The timing figures against the budget of 0020 criterion 30 (a step of 5,000 objects: 1 s, asserted
-/// at four times). Run: `cargo test --release -p curvyo-editor-wasm --test acceptance_0023_tester
+/// at four times). Run: `cargo test --release -p curvyo-editor-wasm --test all acceptance_0023_tester::
 /// -- --ignored --nocapture`.
 #[test]
 #[ignore = "a timing budget for release builds; run on purpose"]

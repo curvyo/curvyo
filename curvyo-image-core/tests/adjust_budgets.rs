@@ -1,6 +1,6 @@
 //! The adjustment budgets of `specs/0135-image-optimisation` criterion 55 (ADR 0073 §10) on a
 //! 4 Mpx picture (2,000 x 2,000), thread CPU time, native and in release
-//! (`cargo test --release -p curvyo-image-core --test adjust_budgets -- --ignored`): a
+//! (`cargo test --release -p curvyo-image-core --test budget adjust_budgets:: -- --ignored`): a
 //! regression guard, the wasm numbers are stated in the PR. The shared CI runner measured 41 ms
 //! (Resize) and 82 ms (stored AI) on 2026-11-24 against 27 ms and 46 ms here: its job sets
 //! `CURVYO_BUDGET_FACTOR` (Frage 368), which scales the spec values; locally they apply as written.

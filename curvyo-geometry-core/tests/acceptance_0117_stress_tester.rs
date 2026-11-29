@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! CENTRE_STRESS_SEED=1 CENTRE_STRESS_TRIALS=200 cargo test -p curvyo-geometry-core \
-//!   --test acceptance_0117_stress_tester -- --ignored --nocapture
+//!   --test all acceptance_0117_stress_tester:: -- --ignored --nocapture
 //! ```
 #![cfg(not(target_arch = "wasm32"))]
 #![allow(

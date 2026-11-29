@@ -4,7 +4,7 @@
 //!
 //! The budgets are asserted in release builds only; a debug build runs the same cases (about
 //! 0.05 s and 0.5 s) and prints the timings. CI runs them in release, in the `boolean-budgets`
-//! job; locally: `cargo test --release -p curvyo-geometry-core --test boolean_performance`.
+//! job; locally: `cargo test --release -p curvyo-geometry-core --test budget boolean_performance::`.
 //!
 //! The same job holds the offset budget of `specs/0038-path-offset` criterion 18: an operand of 200
 //! curved nodes within 50 ms for every join, outward and inward (see the test for the distances).

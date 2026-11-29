@@ -5,6 +5,16 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "The laser workbench extension (ADR 0034): its manifest, fixture outlines, notices and machine profiles."
+# One test binary instead of one per file in `tests/` (`docs/guides/build-performance.md`).
+autotests = false
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
+
+[[test]]
+name = "adjust_goldens"
+path = "tests/adjust_goldens.rs"
 
 [lints]
 workspace = true

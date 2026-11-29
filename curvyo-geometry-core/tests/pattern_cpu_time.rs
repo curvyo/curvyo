@@ -8,7 +8,7 @@
 //! the bisection tests are skipped.
 //!
 //! ```text
-//! cargo test --release -p curvyo-geometry-core --test pattern_cpu_time -- --nocapture --test-threads=1
+//! cargo test --release -p curvyo-geometry-core --test budget pattern_cpu_time:: -- --nocapture --test-threads=1
 //! ```
 
 #![cfg(not(target_arch = "wasm32"))]
