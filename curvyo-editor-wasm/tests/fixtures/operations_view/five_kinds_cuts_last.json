@@ -43,11 +43,13 @@
   "rows": [
     {
       "accessible_name": "Score 1, run 1, 5 s",
+      "burn": null,
       "group_in_part": null,
       "id": {
         "counter": 80,
         "peer": "1"
       },
+      "item_burn": null,
       "item_path": null,
       "item_tabs": null,
       "items": 1,
@@ -106,11 +108,13 @@
     },
     {
       "accessible_name": "Engrave 1, run 2, 2 min 1 s",
+      "burn": null,
       "group_in_part": null,
       "id": {
         "counter": 85,
         "peer": "1"
       },
+      "item_burn": null,
       "item_path": null,
       "item_tabs": null,
       "items": 2,
@@ -174,11 +178,13 @@
     },
     {
       "accessible_name": "Engrave + Outline 1, run 3, 1 min 3 s",
+      "burn": null,
       "group_in_part": null,
       "id": {
         "counter": 91,
         "peer": "1"
       },
+      "item_burn": null,
       "item_path": null,
       "item_tabs": null,
       "items": 1,
@@ -256,11 +262,13 @@
     },
     {
       "accessible_name": "Cut 1, run 4, 3 s",
+      "burn": null,
       "group_in_part": null,
       "id": {
         "counter": 96,
         "peer": "1"
       },
+      "item_burn": null,
       "item_path": null,
       "item_tabs": null,
       "items": 1,
@@ -330,11 +338,13 @@
     },
     {
       "accessible_name": "Cut-out 1, run 5, 4 s",
+      "burn": null,
       "group_in_part": null,
       "id": {
         "counter": 101,
         "peer": "1"
       },
+      "item_burn": null,
       "item_path": null,
       "item_tabs": null,
       "items": 1,
@@ -404,11 +414,13 @@
     },
     {
       "accessible_name": "Cut 2",
+      "burn": null,
       "group_in_part": null,
       "id": {
         "counter": 108,
         "peer": "1"
       },
+      "item_burn": null,
       "item_path": null,
       "item_tabs": null,
       "items": 1,

@@ -53,10 +53,10 @@ fn the_golden_reads_the_tab_options_and_every_own_tabs_record() {
     let group = &records[&member_key_text(&ops[0].members[1])];
     let reference = group.as_object().unwrap().keys().next().unwrap().clone();
     let (below, _) = reference.rsplit_once(':').unwrap();
-    let leaf = LeafTabs::of(Some(group), &[below.to_owned()], 1);
+    let leaf = LeafTabs::of(Some(group), &[below.to_owned()], &[0]);
     assert_eq!(leaf.own(0), Some(&[][..]));
     assert_eq!(
-        LeafTabs::of(Some(group), &["1:1".to_owned()], 1),
+        LeafTabs::of(Some(group), &["1:1".to_owned()], &[0]),
         LeafTabs::Operation
     );
     let cut_out = read_options(ops[1].options.as_ref(), kind(&ops[1]))
@@ -80,7 +80,7 @@ fn every_damaged_record_and_option_reads_as_damage() {
         let records = d.operation_tabs(op.id).unwrap();
         let record = records.values().next().unwrap();
         assert_eq!(read_own_tabs(record), Err(damage), "{}", op.name);
-        assert_eq!(LeafTabs::of(Some(record), &[], 1), LeafTabs::Damaged);
+        assert_eq!(LeafTabs::of(Some(record), &[], &[0]), LeafTabs::Damaged);
     }
     let by_name = |name: &str| ops.iter().find(|o| o.name == name).unwrap();
     let options = by_name("Damaged options");
@@ -96,7 +96,7 @@ fn every_damaged_record_and_option_reads_as_damage() {
     let planted = by_name("Damaged 1");
     let records = d.operation_tabs(planted.id).unwrap();
     assert_eq!(
-        LeafTabs::of(records.values().next(), &[], 1),
+        LeafTabs::of(records.values().next(), &[], &[0]),
         LeafTabs::Damaged
     );
 }

@@ -128,7 +128,12 @@ impl Session {
                 let numbers = KindRead::of(op.kind.as_deref()).known().and_then(|_| {
                     let (read, leaves) = built.get(&op.id).map_or_else(
                         || {
-                            let block = self.operation_block(op, std::iter::empty(), &[], &[], &[]);
+                            let block = self.operation_block(
+                                op,
+                                std::iter::empty(),
+                                (&[], &[], &[]),
+                                &mut super::leaf_burn::LeafBurns::none(),
+                            );
                             (block_numbers(&block, context), Vec::new())
                         },
                         |(read, leaves)| ((*read).clone(), leaves.to_vec()),
@@ -156,7 +161,12 @@ impl Session {
             .clone()
             .unwrap_or_else(|| curvyo_laser_core::GENERIC_LASER_ID.to_owned());
         let fixture_material = read_output_settings(&manufacturing).fixture_material;
-        let block = self.operation_block(op, std::iter::empty(), &[], &[], &[]);
+        let block = self.operation_block(
+            op,
+            std::iter::empty(),
+            (&[], &[], &[]),
+            &mut super::leaf_burn::LeafBurns::none(),
+        );
         let read = block_numbers(
             &block,
             NumbersContext {

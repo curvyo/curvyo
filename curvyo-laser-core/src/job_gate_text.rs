@@ -307,6 +307,22 @@ pub fn check_text(issue: &Issue, names: &Names) -> CheckText {
                 " cross or touch a cut.",
             ),
         ),
+        Cause::NoStroke => CheckText::led(
+            items(count),
+            verb(
+                count,
+                " has no stroke and burns nothing.",
+                " have no stroke and burn nothing.",
+            ),
+        ),
+        Cause::SmallStrokePieces => CheckText::led(
+            items(count),
+            verb(
+                count,
+                " has dash pieces under 1 mm that may fall out.",
+                " have dash pieces under 1 mm that may fall out.",
+            ),
+        ),
         Cause::StaleResults { item } => CheckText {
             before: format!("{count} stored AI {} of ", verb(count, "result", "results")),
             button: names.item(*item).to_owned(),

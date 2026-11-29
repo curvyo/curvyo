@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 
 use curvyo_document_core::NodeId;
 
+use crate::operation_burn::outline_text;
 use crate::operation_cut_options::CutLength;
 
 /// A position on an outline as a fraction of its flattened length, in parts per billion,
@@ -173,11 +174,12 @@ fn read_tab(entry: &Value) -> Result<OwnTab, RecordDamage> {
 /// The reference of outline `outline` of a leaf: `"<n>"` when the target is the leaf itself
 /// (`below` empty), else `"<path>:<n>"` with `below` the node texts from below the target down to
 /// the leaf, joined by `/` (adrs L3). A Cut-out item's contour `n` and an image's frame (`0`) use
-/// the first form.
+/// the first form. A stroke loop's index reads `"s<n>"` in place of `"<n>"` (`specs/0166` B6).
 #[must_use]
-pub fn outline_ref(below: &[String], outline: usize) -> String {
+pub fn outline_ref(below: &[String], outline: u32) -> String {
+    let outline = outline_text(outline);
     if below.is_empty() {
-        outline.to_string()
+        outline
     } else {
         format!("{}:{outline}", below.join("/"))
     }
@@ -219,20 +221,21 @@ pub enum LeafTabs {
 }
 
 impl LeafTabs {
-    /// The tabs of a leaf with `outlines` outlines, from its item's register `record` (absent:
-    /// the operation's), `below` as in [`outline_ref`].
+    /// The tabs of a leaf with the outlines `outlines` (outline indices, `specs/0166` B6), from
+    /// its item's register `record` (absent: the operation's), `below` as in [`outline_ref`].
     #[must_use]
-    pub fn of(record: Option<&Value>, below: &[String], outlines: usize) -> Self {
+    pub fn of(record: Option<&Value>, below: &[String], outlines: &[u32]) -> Self {
         let Some(record) = record else {
             return Self::Operation;
         };
         let Ok(own) = read_own_tabs(record) else {
             return Self::Damaged;
         };
-        let list: Vec<(u32, Vec<OwnTab>)> = (0..outlines)
-            .filter_map(|index| {
+        let list: Vec<(u32, Vec<OwnTab>)> = outlines
+            .iter()
+            .filter_map(|&index| {
                 let tabs = own.get(&outline_ref(below, index))?;
-                Some((u32::try_from(index).ok()?, tabs.to_vec()))
+                Some((index, tabs.to_vec()))
             })
             .collect();
         if list.is_empty() {
@@ -368,15 +371,15 @@ mod tests {
     fn a_leaf_takes_its_outlines_and_ignores_references_it_does_not_have() {
         let record = json!({ "g:1": [{ "at": 10 }], "g:5": [{ "at": 20 }], "0": [] });
         let below = vec!["g".to_owned()];
-        let tabs = LeafTabs::of(Some(&record), &below, 3);
+        let tabs = LeafTabs::of(Some(&record), &below, &[0, 1, 2]);
         assert_eq!(tabs.own(1).map(<[OwnTab]>::len), Some(1));
         assert_eq!(tabs.own(0), None, "another leaf's reference");
-        assert_eq!(LeafTabs::of(None, &below, 3), LeafTabs::Operation);
+        assert_eq!(LeafTabs::of(None, &below, &[0, 1, 2]), LeafTabs::Operation);
         assert_eq!(
-            LeafTabs::of(Some(&json!({ "0": [] })), &[], 2).own(0),
+            LeafTabs::of(Some(&json!({ "0": [] })), &[], &[0, 1]).own(0),
             Some(&[][..])
         );
-        assert_eq!(LeafTabs::of(Some(&json!(1)), &[], 1), LeafTabs::Damaged);
+        assert_eq!(LeafTabs::of(Some(&json!(1)), &[], &[0]), LeafTabs::Damaged);
         assert_eq!(outline_ref(&[], 2), "2");
         assert_eq!(outline_ref(&["a".into(), "b".into()], 0), "a/b:0");
         assert_eq!(PathFraction::of(1.0).ppb(), 0, "a closed path wraps");

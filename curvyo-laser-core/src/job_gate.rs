@@ -37,6 +37,12 @@ pub struct GateFacts {
     /// Per Image operation with Output on, the leaves assigned to it that are no picture and
     /// burn nothing there (`specs/0123` criterion 48), in list order.
     pub not_pictures: Vec<(NodeId, Vec<NodeId>)>,
+    /// Items whose Burns is Stroke in an operation with Output on and that have no stroke: they
+    /// burn nothing there (`specs/0166` criterion 9), each once.
+    pub no_stroke: Vec<NodeId>,
+    /// Items in a Cut or Cut-out with Output on that burn a stroke loop under 1 mm
+    /// (`specs/0166` criterion 9b), each once.
+    pub small_stroke_pieces: Vec<NodeId>,
 }
 
 /// What a check line's button does.
@@ -252,6 +258,14 @@ fn fact_issues(facts: &GateFacts, issues: &mut Vec<Issue>) {
     for (op, items) in &facts.not_pictures {
         let cause = Cause::NotPictures { op: *op };
         issues.push(issue(cause, items.len(), Targets::Items(items.clone())));
+    }
+    for (cause, items) in [
+        (Cause::NoStroke, &facts.no_stroke),
+        (Cause::SmallStrokePieces, &facts.small_stroke_pieces),
+    ] {
+        if !items.is_empty() {
+            issues.push(issue(cause, items.len(), Targets::Items(items.clone())));
+        }
     }
 }
 

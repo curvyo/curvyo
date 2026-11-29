@@ -239,6 +239,9 @@ impl Session {
             .iter()
             .any(|object| !curvyo_ui_core::profiled_paths(object).is_empty())
         {
+            // The Operations view draws what burns, never the fill-plus-outline pair of the
+            // items it looks by (`specs/0166` B11).
+            let looked = self.burn_looked_ids().unwrap_or_default();
             let mut expanded = Vec::with_capacity(artwork_objects.len() + 1);
             for object in artwork_objects.iter() {
                 width_ids.extend(
@@ -246,6 +249,10 @@ impl Session {
                         .into_iter()
                         .map(|path| path.id),
                 );
+                if looked.contains(&object.id()) {
+                    expanded.push(object.clone());
+                    continue;
+                }
                 unsupported_width |= super::width_outlines::push_width_expanded(
                     object,
                     &|path| self.width_artwork(path),

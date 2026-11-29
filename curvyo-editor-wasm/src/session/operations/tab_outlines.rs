@@ -142,8 +142,8 @@ impl Session {
     }
 }
 
-/// The flattened outlines of one cut leaf (or Cut-out item) of a job, by outline index.
-type Rings = Vec<Option<(Vec<PointUm>, bool)>>;
+/// The flattened outlines of one cut leaf (or Cut-out item) of a job, with their outline index.
+type Rings = Vec<(u32, Option<(Vec<PointUm>, bool)>)>;
 
 /// The outlines of the leaf (or Cut-out item) `key` names in `job` with their tabs; `None` when
 /// its block is no Cut or Cut-out, or its record is damaged (it runs nothing).
@@ -172,12 +172,13 @@ fn key_outlines(
         let margin = curvyo_document_core::Length::from_mm(margin.as_mm());
         let rings = cut_out_outlines(&item.leaves, margin)
             .into_iter()
-            .map(|r| r.map(|p| (p, true)))
+            .enumerate()
+            .map(|(i, r)| (u32::try_from(i).unwrap_or(u32::MAX), r.map(|p| (p, true))))
             .collect();
         (rings, &item.cut, &item.path)
     } else {
         let leaf = block.leaves.get(key.at)?;
-        (cut_outlines(&leaf.geometry), &leaf.cut, &leaf.path)
+        (cut_outlines(leaf), &leaf.cut, &leaf.path)
     };
     if matches!(tabs, LeafTabs::Damaged) || path.damaged {
         return None;
@@ -185,11 +186,10 @@ fn key_outlines(
     let plan = job.built.plans.get(at).and_then(Option::as_ref);
     let settings = options.cut;
     let mut out = Vec::new();
-    for (index, ring) in rings.into_iter().enumerate() {
+    for (outline, ring) in rings {
         let Some((points, closed)) = ring else {
             continue;
         };
-        let outline = u32::try_from(index).unwrap_or(u32::MAX);
         let measured = Measured::new(points, closed);
         let (spans, widths) = if let Some(own) = tabs.own(outline) {
             let spans = curvyo_laser_core::tabs::own_spans(&measured, own, settings.tab_width);
@@ -215,9 +215,9 @@ fn key_outlines(
             (spans, widths)
         };
         let reference = if kind == OperationKind::CutOut {
-            index.to_string()
+            outline.to_string()
         } else {
-            outline_ref(&key.below, index)
+            outline_ref(&key.below, outline)
         };
         let entry = path
             .entry(outline)

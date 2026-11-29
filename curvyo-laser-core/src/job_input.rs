@@ -11,6 +11,7 @@ use crate::cut_entry_records::LeafPath;
 use crate::cut_item_records::LeafTabs;
 use crate::image_adjust_resolve::AdjustRegisters;
 use crate::machine_profile::ProfileValues;
+use crate::operation_burn::Burn;
 use crate::operation_kind::KindRead;
 use crate::operation_options::{OperationOptions, OptionsDamage};
 use crate::operation_settings::SettingsRead;
@@ -129,6 +130,21 @@ pub struct LeafInput {
     pub cut: LeafTabs,
     /// Its own path options and entries in a Cut block (`specs/0139` criteria 19 to 21).
     pub path: LeafPath,
+    /// What it burns of its stroke (`specs/0166`); every block that does not take Burns ignores it.
+    pub stroke: LeafStroke,
+}
+
+/// What one leaf burns in a block that takes Burns (`specs/0166` criteria 7 to 10, `adrs.md` B5):
+/// its resolved value and, when that value burns the stroke, the closed loops of the stroke's
+/// area in page mm (outer loops positive, holes negative). The default is Path.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct LeafStroke {
+    /// The value by the nearest rule.
+    pub burn: Burn,
+    /// The stroke loops; `None` when the leaf has no stroke area or the value burns its path only.
+    pub outlines: Option<Arc<[LeafOutline]>>,
+    /// The item's own `burn.<key>` register is damaged: the leaf runs nothing in the block.
+    pub damaged: bool,
 }
 
 /// One item of a Cut-out block: the leaves whose union's outer contour runs (criterion 16).

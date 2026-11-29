@@ -250,3 +250,49 @@ fn part_d_the_page_label_carries_the_route_toggle_and_ops_view_reads_unpressed_w
     assert_eq!(row(&s)["toolpathView"], true);
     assert_eq!(row(&s)["operationsView"], false);
 }
+
+/// A hatch row that crosses a hole burns two bands; both are one scan line, so the thinning of
+/// close lines keeps or drops them together and the view never shows one band of a row only
+/// (`specs/0166` criterion 17 on a ring, UX review 2026-11-29).
+#[test]
+fn the_bands_of_a_hatch_row_across_a_hole_are_one_line() {
+    let (mut s, square) = super::burn_tests::laser_with_stroked_square();
+    s.selection.set(&[square]);
+    let op = s.press_operation_kind("engrave", true).unwrap();
+    s.selection.set(&[]);
+    assert!(s.set_operation_burn(op, "stroke"));
+    let job = s.laser_job().unwrap();
+    let (look, _) = s.toolpath_look(&job);
+    let mut rows: std::collections::BTreeMap<i64, Vec<u32>> = std::collections::BTreeMap::new();
+    for segment in look
+        .segments
+        .iter()
+        .filter(|g| g.stroke == curvyo_render_core::ToolpathStroke::Engrave)
+    {
+        assert!(
+            (segment.from.y - segment.to.y).abs() < 1e-6,
+            "a horizontal scan"
+        );
+        #[allow(clippy::cast_possible_truncation)]
+        let row = (segment.from.y * 1000.0).round() as i64;
+        rows.entry(row).or_default().push(segment.line);
+    }
+    let lines: Vec<u32> = rows.values().map(|lines| lines[0]).collect();
+    assert!(
+        rows.values().any(|lines| lines.len() == 2),
+        "some rows cross the hole"
+    );
+    for (row, lines) in &rows {
+        assert!(
+            lines.iter().all(|&line| line == lines[0]),
+            "row {row}: one line number for its bands, {lines:?}"
+        );
+    }
+    let expected: Vec<u32> = (0..u32::try_from(lines.len()).unwrap()).collect();
+    let mut sorted = lines.clone();
+    sorted.sort_unstable();
+    assert_eq!(
+        sorted, expected,
+        "one line number per row, counted in order"
+    );
+}

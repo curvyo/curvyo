@@ -21,11 +21,13 @@
   "rows": [
     {
       "accessible_name": "Engrave 1, run 1, 1 min 3 s",
+      "burn": null,
       "group_in_part": "Group vyl1en",
       "id": {
         "counter": 39,
         "peer": "1"
       },
+      "item_burn": null,
       "item_path": null,
       "item_tabs": null,
       "items": 1,
@@ -89,11 +91,13 @@
     },
     {
       "accessible_name": "Cut 1, run 2, 5 s",
+      "burn": null,
       "group_in_part": null,
       "id": {
         "counter": 44,
         "peer": "1"
       },
+      "item_burn": null,
       "item_path": null,
       "item_tabs": null,
       "items": 1,

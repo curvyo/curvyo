@@ -113,6 +113,24 @@ impl WasmSession {
         node(id).is_some_and(|id| self.session.set_selection_path_own(id, own))
     }
 
+    /// Picks Burns `value` (`path`, `stroke`, `both`) on operation `id`'s strip, `""` returns it
+    /// to unset (`specs/0166` criterion 4). Whether it wrote.
+    pub fn set_operation_burn(&mut self, id: &str, value: &str) -> bool {
+        node(id).is_some_and(|id| self.session.set_operation_burn(id, value))
+    }
+
+    /// The Burns pill of operation `id` for the selected items (`specs/0166` criterion 5): Own
+    /// (`true`) or Operation's. Whether it wrote.
+    pub fn set_selection_burn_own(&mut self, id: &str, own: bool) -> bool {
+        node(id).is_some_and(|id| self.session.set_selection_burn_own(id, own))
+    }
+
+    /// A press on the item part's Burns strip of operation `id`: the selected items get `value`
+    /// as their own. Whether it wrote.
+    pub fn set_selection_burn(&mut self, id: &str, value: &str) -> bool {
+        node(id).is_some_and(|id| self.session.set_selection_burn(id, value))
+    }
+
     /// Types `value` into the own path field `option` of the selected items in operation `id`
     /// (`lead_in`, `lead_out` as the pill's segment index, `lead_in_mm`, `lead_out_mm`,
     /// `overcut`): one step "Edit settings". The chip text, empty when taken.

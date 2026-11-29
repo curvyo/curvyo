@@ -184,3 +184,47 @@ fn each_key_is_valid_on_its_kinds_only() {
     assert!(defaults.with(image, grey).is_some());
     assert_eq!(defaults.with(OperationKind::Engrave, grey), None);
 }
+
+/// `specs/0166` criteria 4, 6, 20 (`adrs.md` B2): absent is unset and writes nothing, a picked
+/// value (Path included) is written and reads back, a bad value is damage, the key on Image is on
+/// the wrong kind.
+#[test]
+fn burns_is_written_only_when_picked_and_never_on_image() {
+    for kind in [
+        OperationKind::Cut,
+        OperationKind::CutOut,
+        OperationKind::Score,
+        OperationKind::Engrave,
+        OperationKind::EngraveOutline,
+    ] {
+        let unset = OperationOptions::default();
+        assert!(unset.to_value(kind).get("burn").is_none(), "{kind:?}");
+        for burn in Burn::ALL {
+            let picked = unset.with(kind, OptionEdit::Burn(Some(burn))).unwrap();
+            let value = picked.to_value(kind);
+            assert_eq!(value["burn"], json!(burn.as_str()));
+            assert_eq!(read(&value, kind), Ok(picked));
+            assert_eq!(picked.with(kind, OptionEdit::Burn(None)), Some(unset));
+        }
+        assert_eq!(
+            read(&json!({ "burn": "outline" }), kind),
+            Err(OptionsDamage::BadValue)
+        );
+        assert_eq!(
+            read(&json!({ "burn": 1 }), kind),
+            Err(OptionsDamage::WrongType)
+        );
+    }
+    {
+        let kind = OperationKind::Image;
+        assert_eq!(
+            read(&json!({ "burn": "path" }), kind),
+            Err(OptionsDamage::KeyOnKind)
+        );
+        let options = OperationOptions::default();
+        assert_eq!(
+            options.with(kind, OptionEdit::Burn(Some(Burn::Stroke))),
+            None
+        );
+    }
+}

@@ -3,9 +3,9 @@
 //! records, read into the job input with their outline references.
 
 use curvyo_document_core::{ItemRecord, NodeId, OperationSnapshot};
-use curvyo_laser_core::job::{BlockInput, LeafGeometry};
+use curvyo_laser_core::job::{BlockInput, LeafGeometry, LeafInput};
 use curvyo_laser_core::operations::{LeafStatus, OperationKind};
-use curvyo_laser_core::settings::cuts_through;
+use curvyo_laser_core::settings::{cuts_through, stroke_outline};
 use curvyo_laser_core::tabs::{LeafPath, LeafTabs, below_target};
 
 use super::super::Session;
@@ -33,6 +33,26 @@ pub(in crate::session) struct CutKey {
     pub key: String,
     /// The node texts from below the target down to the leaf (empty for a Cut-out item).
     pub below: Vec<String>,
+}
+
+/// The outline indices `input` burns by its Burns: its path's (an image's frame is one) when it
+/// burns the path, then its stroke loops (`specs/0166` B6).
+fn burnt_outlines(input: &LeafInput) -> Vec<u32> {
+    let path = match &input.geometry {
+        LeafGeometry::Outlines(outlines) | LeafGeometry::Gradient { outlines, .. } => {
+            outlines.len()
+        }
+        LeafGeometry::Image { .. } => 1,
+    };
+    let mut out: Vec<u32> = Vec::new();
+    if input.stroke.burn.path() {
+        out.extend((0..path).filter_map(|i| u32::try_from(i).ok()));
+    }
+    if input.stroke.burn.stroke() {
+        let loops = input.stroke.outlines.as_ref().map_or(0, |o| o.len());
+        out.extend((0..loops).map(stroke_outline));
+    }
+    out
 }
 
 impl Session {
@@ -98,14 +118,9 @@ impl Session {
                 .into_iter()
                 .map(|node| curvyo_document_core::member_key_text(&[node]))
                 .collect();
-            let outlines = match &input.geometry {
-                LeafGeometry::Outlines(outlines) | LeafGeometry::Gradient { outlines, .. } => {
-                    outlines.len()
-                }
-                LeafGeometry::Image { .. } => 1,
-            };
-            input.cut = LeafTabs::of(records.get(&key), &below, outlines);
-            input.path = LeafPath::of(own.get(&key), entries.get(&key), &below, outlines);
+            let outlines = burnt_outlines(input);
+            input.cut = LeafTabs::of(records.get(&key), &below, &outlines);
+            input.path = LeafPath::of(own.get(&key), entries.get(&key), &below, &outlines);
             keys.push(CutKey {
                 op: op.id,
                 at,

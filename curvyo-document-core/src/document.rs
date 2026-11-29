@@ -780,7 +780,17 @@ impl DocumentVersion {
 /// `part_keys` (or comes without `part_keys`), or holds an entry without a `fill` of three integers
 /// 0 to 255 or with a `job` that is not a bool refuses the file. Goldens:
 /// `generated_part_paint_v70.curvyo`, `generated_part_paint_damaged_v70.curvyo`.
-pub const CURRENT_FORMAT_VERSION: u32 = 70;
+/// Version 71 (`specs/0166-stroke-burn`, `adrs.md` B2, B3, B10): the `op_options` of a Cut,
+/// Cut-out or Score operation may hold `burn` (`"path"`, `"stroke"` or `"both"`; absent is unset),
+/// and an operation node may hold `burn.<key>` (an item's own Burns, one of the same three texts).
+/// A build that stops at 70 reads `burn` as an unknown key (the operation runs nothing), ignores
+/// the own values and burns a width-profile path's centre line where this build burns its stroke,
+/// so this build's files are refused there by version; a file of 70 or lower opens unchanged
+/// (nothing is written on open) and its width-profile paths burn their stroke by the built-in
+/// default (Frage 465 B). The records are opaque here, kept unchanged when damaged, and go with
+/// the membership key as the tabs do. Goldens: `laser_burn_v71.curvyo`,
+/// `laser_burn_damaged_v71.curvyo`.
+pub const CURRENT_FORMAT_VERSION: u32 = 71;
 
 pub(crate) const ROOT_MAP: &str = "root";
 pub(crate) const KEY_FORMAT_VERSION: &str = "format_version";

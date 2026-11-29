@@ -25,7 +25,7 @@ impl Hasher for Fnv {
 
 /// The key of the plan of `block` with `numbers`: kind, interval, the hatch options, the Image
 /// settings, the cut path settings and path options and every leaf's tabs, own path options and entries
-/// (`specs/0139` adrs L10), the Cut-out margin and every leaf's node, stacking order, coordinates, asset and
+/// (`specs/0139` adrs L10), every leaf's Burns and stroke loops (`specs/0166` B9), the Cut-out margin and every leaf's node, stacking order, coordinates, asset and
 /// gradient. Power, speed, passes, overscan
 /// and the Z offset do not change a plan and are left out.
 #[must_use]
@@ -50,6 +50,12 @@ pub fn plan_fingerprint(block: &BlockInput, numbers: &BlockNumbers) -> u64 {
         geometry_hash(&leaf.geometry, &mut fnv);
         leaf.cut.hash(&mut fnv);
         leaf.path.hash(&mut fnv);
+        leaf.stroke.burn.hash(&mut fnv);
+        leaf.stroke.damaged.hash(&mut fnv);
+        match &leaf.stroke.outlines {
+            Some(outlines) => outlines_hash(outlines, &mut fnv),
+            None => usize::MAX.hash(&mut fnv),
+        }
     }
     block.cut_out.len().hash(&mut fnv);
     for item in &block.cut_out {

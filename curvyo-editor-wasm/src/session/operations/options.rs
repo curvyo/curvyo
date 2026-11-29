@@ -149,7 +149,7 @@ impl Session {
 
     /// Writes `edit` into the `op_options` of operation `id` as one step "Edit settings";
     /// whether it was written.
-    fn write_option_edit(&mut self, id: NodeId, edit: OptionEdit) -> bool {
+    pub(super) fn write_option_edit(&mut self, id: NodeId, edit: OptionEdit) -> bool {
         let Some(active) = self.active_operations() else {
             return false;
         };

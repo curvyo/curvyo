@@ -164,6 +164,7 @@ impl Page {
                 geometry,
                 cut: curvyo_laser_core::tabs::LeafTabs::default(),
                 path: curvyo_laser_core::tabs::LeafPath::default(),
+                stroke: curvyo_laser_core::job::LeafStroke::default(),
             })
             .collect();
         let ring = self.next_digit();
@@ -233,6 +234,7 @@ impl Page {
                 geometry,
                 cut: curvyo_laser_core::tabs::LeafTabs::default(),
                 path: curvyo_laser_core::tabs::LeafPath::default(),
+                stroke: curvyo_laser_core::job::LeafStroke::default(),
             })
             .collect();
         self.input.blocks.push(BlockInput {
@@ -299,6 +301,7 @@ pub fn options(
         image: curvyo_laser_core::settings::ImageSettings::DEFAULT,
         cut: curvyo_laser_core::settings::CutSettings::DEFAULT,
         path: curvyo_laser_core::settings::PathOptions::DEFAULT,
+        burn: None,
     }
 }
 

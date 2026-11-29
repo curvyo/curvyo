@@ -4,8 +4,11 @@
 //! mm Engrave at 0.1 mm (2,000 lines, bidirectional) in 150 ms; (c) the same with Crosshatch in
 //! 300 ms; (d) the job, timeline and gate after a numbers edit on 50 operations and 1,000 items,
 //! plans cached, in 16 ms; and `specs/0139` criterion 25 (a): the 1,000 Cut items with four tabs,
-//! leads and an overcut each in 150 ms. Budgets are asserted in release builds; a debug build prints the times and
-//! checks the rest.
+//! leads and an overcut each in 150 ms; `specs/0166` criterion 22 (a): 200 stroked items of 20
+//! nodes with Burns Stroke (loops precomputed) within 3 x the same job with Path and at most
+//! 60 ms, and the same limits for an Engrave of them at 0.1 mm with Burns Both (two hatches per
+//! item; slice 2, Proposal). Budgets are asserted in release builds; a debug build prints the times and checks the
+//! rest.
 
 #![allow(clippy::unwrap_used)]
 
@@ -43,12 +46,17 @@ fn ids(n: usize) -> Vec<NodeId> {
 
 /// A closed 20-gon of radius 3.5 mm around `(cx, cy)`.
 fn polygon(cx: f64, cy: f64) -> LeafOutline {
+    ring(cx, cy, 3.5, 1.0)
+}
+
+/// A closed 20-gon of radius `r` around `(cx, cy)`, drawn the other way for `turn` -1.
+fn ring(cx: f64, cy: f64, r: f64, turn: f64) -> LeafOutline {
     LeafOutline {
         anchors: (0..20)
             .map(|k| {
-                let a = f64::from(k) * std::f64::consts::TAU / 20.0;
+                let a = turn * f64::from(k) * std::f64::consts::TAU / 20.0;
                 (
-                    Point::new(cx + 3.5 * a.cos(), cy + 3.5 * a.sin()),
+                    Point::new(cx + r * a.cos(), cy + r * a.sin()),
                     Vec2::ZERO,
                     Vec2::ZERO,
                 )
@@ -56,6 +64,41 @@ fn polygon(cx: f64, cy: f64) -> LeafOutline {
             .collect(),
         closed: true,
     }
+}
+
+/// 200 20-gons in a 20 x 10 grid with a 2 mm stroke's two loops each, in one operation of `kind`
+/// with `burn`.
+fn stroked_page(kind: OperationKind, burn: curvyo_laser_core::settings::Burn) -> JobInput {
+    let ids = ids(201);
+    let leaves = (0..200)
+        .map(|i| {
+            let (cx, cy) = (
+                10.0 + 12.0 * f64::from(i % 20),
+                10.0 + 12.0 * f64::from(i / 20),
+            );
+            let loops: std::sync::Arc<[LeafOutline]> =
+                vec![ring(cx, cy, 4.5, 1.0), ring(cx, cy, 2.5, -1.0)].into();
+            LeafInput {
+                node: ids[usize::try_from(i).unwrap()],
+                stacking: i,
+                geometry: LeafGeometry::Outlines(vec![polygon(cx, cy)]),
+                cut: curvyo_laser_core::tabs::LeafTabs::default(),
+                path: curvyo_laser_core::tabs::LeafPath::default(),
+                stroke: curvyo_laser_core::job::LeafStroke {
+                    burn,
+                    outlines: burn.stroke().then_some(loops),
+                    damaged: false,
+                },
+            }
+        })
+        .collect();
+    page(vec![block(
+        ids[200],
+        kind,
+        90.0,
+        OperationOptions::default(),
+        leaves,
+    )])
 }
 
 fn square(x: f64, y: f64, side: f64) -> LeafOutline {
@@ -149,6 +192,7 @@ fn cut_page(operations: usize, power: f64) -> JobInput {
             geometry: LeafGeometry::Outlines(vec![polygon(5.0 + col * 9.5, 5.0 + row * 11.5)]),
             cut: curvyo_laser_core::tabs::LeafTabs::default(),
             path: curvyo_laser_core::tabs::LeafPath::default(),
+            stroke: curvyo_laser_core::job::LeafStroke::default(),
         });
     }
     page(blocks)
@@ -165,6 +209,7 @@ fn engrave_page(crosshatch: bool) -> JobInput {
         image: curvyo_laser_core::settings::ImageSettings::DEFAULT,
         cut: curvyo_laser_core::settings::CutSettings::DEFAULT,
         path: curvyo_laser_core::settings::PathOptions::DEFAULT,
+        burn: None,
     };
     page(vec![block(
         ids[0],
@@ -177,6 +222,7 @@ fn engrave_page(crosshatch: bool) -> JobInput {
             geometry: LeafGeometry::Outlines(vec![square(50.0, 50.0, 200.0)]),
             cut: curvyo_laser_core::tabs::LeafTabs::default(),
             path: curvyo_laser_core::tabs::LeafPath::default(),
+            stroke: curvyo_laser_core::job::LeafStroke::default(),
         }],
     )])
 }
@@ -222,6 +268,41 @@ fn a_thousand_cut_items_with_four_tabs_build_within_150_ms() {
             .all(|m| !m.lead_in.is_empty() && !m.lead_out.is_empty())
     );
     check("0139 25 (a)", took, Duration::from_millis(150));
+}
+
+/// `specs/0166` criterion 22 (a), `adrs.md` B9.
+#[test]
+fn two_hundred_stroked_items_with_stroke_build_within_three_times_path_and_60_ms() {
+    use curvyo_laser_core::settings::Burn;
+    let path = stroked_page(OperationKind::Cut, Burn::Path);
+    let stroke = stroked_page(OperationKind::Cut, Burn::Stroke);
+    let (built, path_took) =
+        cpu_time::cpu_time_of(|| build_job(&path, &[], &mut PlanCache::default()));
+    assert_eq!(built.plans[0].as_ref().unwrap().runs[0].paths.len(), 200);
+    let (built, took) =
+        cpu_time::cpu_time_of(|| build_job(&stroke, &[], &mut PlanCache::default()));
+    assert_eq!(built.plans[0].as_ref().unwrap().runs[0].paths.len(), 400);
+    check("0166 22 (a)", took, Duration::from_millis(60));
+    check("0166 22 (a) against Path", took, path_took * 3);
+}
+
+/// `specs/0166` criterion 22 (a) on Engrave (slice 2, the limits of `adrs.md` B9 applied to the
+/// two hatches of Both; Proposal): within 3 x the job with Path and at most 60 ms.
+#[test]
+fn two_hundred_stroked_items_engraved_with_both_build_within_three_times_path_and_60_ms() {
+    use curvyo_laser_core::settings::Burn;
+    let path = stroked_page(OperationKind::Engrave, Burn::Path);
+    let both = stroked_page(OperationKind::Engrave, Burn::Both);
+    let (built, path_took) =
+        cpu_time::cpu_time_of(|| build_job(&path, &[], &mut PlanCache::default()));
+    let path_moves = built.job.moves.len();
+    let (built, took) = cpu_time::cpu_time_of(|| build_job(&both, &[], &mut PlanCache::default()));
+    assert!(
+        built.job.moves.len() > path_moves * 2,
+        "two hatches per item"
+    );
+    check("0166 22 (a) Engrave Both", took, Duration::from_millis(60));
+    check("0166 22 (a) Engrave Both against Path", took, path_took * 3);
 }
 
 #[test]

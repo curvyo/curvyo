@@ -25,11 +25,13 @@
   "rows": [
     {
       "accessible_name": "Engrave 1, run 1, 2 min 4 s",
+      "burn": null,
       "group_in_part": null,
       "id": {
         "counter": 43,
         "peer": "1"
       },
+      "item_burn": null,
       "item_path": null,
       "item_tabs": null,
       "items": 1,
@@ -93,11 +95,13 @@
     },
     {
       "accessible_name": "Score 1, run 2, 4 s",
+      "burn": null,
       "group_in_part": null,
       "id": {
         "counter": 48,
         "peer": "1"
       },
+      "item_burn": null,
       "item_path": null,
       "item_tabs": null,
       "items": 1,
@@ -156,11 +160,13 @@
     },
     {
       "accessible_name": "Cut 1, run 3, 1 min 2 s",
+      "burn": null,
       "group_in_part": null,
       "id": {
         "counter": 38,
         "peer": "1"
       },
+      "item_burn": null,
       "item_path": null,
       "item_tabs": null,
       "items": 1,

@@ -142,6 +142,7 @@ pub use materials::{MaterialWrite, MaterialsView};
 pub use output::shape_of as output_frame_shape;
 pub use output::{ExportedJob, OutputGroupView, PlayView, SendView, SentJobFile, send_notice};
 pub use test_grid::TestGridView;
+mod cut_out_unions;
 mod generators;
 mod gradient;
 mod page_drag;
@@ -162,6 +163,7 @@ mod sketch_moves;
 mod sketch_use;
 mod spiro_cache;
 mod spiro_objects;
+mod stroke_areas;
 mod view_cull;
 mod width_edit;
 mod width_outlines;
@@ -619,6 +621,11 @@ pub struct Session {
     spiro_cache: std::cell::RefCell<spiro_cache::SpiroCache>,
     /// The variable-width outlines, memoised on their exact sources (`width_outlines.rs`).
     width_outlines: std::cell::RefCell<width_outlines::WidthOutlines>,
+    /// The stroke areas of laser leaves, memoised on their exact sources (`stroke_areas.rs`).
+    stroke_areas: std::cell::RefCell<stroke_areas::StrokeAreas>,
+    /// The Cut-out Both contours the Operations view draws, memoised on their shapes
+    /// (`cut_out_unions.rs`).
+    cut_out_unions: std::cell::RefCell<cut_out_unions::CutOutUnions>,
     /// The group box of the selection over the session's read of the objects (`group_view.rs`).
     group_memo: std::cell::RefCell<group_view::GroupMemo>,
     /// The cull boxes and the artwork of the session's read between frames (`artwork_memo.rs`).
@@ -848,6 +855,8 @@ impl Session {
             object_cache: object_cache::ObjectCache::default(),
             spiro_cache: std::cell::RefCell::default(),
             width_outlines: std::cell::RefCell::default(),
+            stroke_areas: std::cell::RefCell::default(),
+            cut_out_unions: std::cell::RefCell::default(),
             group_memo: std::cell::RefCell::default(),
             artwork_memo: std::cell::RefCell::default(),
             centre: None,
@@ -979,6 +988,8 @@ impl Session {
             object_cache: object_cache::ObjectCache::default(),
             spiro_cache: std::cell::RefCell::default(),
             width_outlines: std::cell::RefCell::default(),
+            stroke_areas: std::cell::RefCell::default(),
+            cut_out_unions: std::cell::RefCell::default(),
             group_memo: std::cell::RefCell::default(),
             artwork_memo: std::cell::RefCell::default(),
             centre: None,

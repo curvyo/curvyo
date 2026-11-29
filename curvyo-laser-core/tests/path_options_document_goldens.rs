@@ -82,8 +82,8 @@ fn every_damaged_record_and_option_reads_as_damage() {
         };
         assert_eq!(read, Some(damage), "{}", op.name);
         let path = match family {
-            ItemRecord::PathOwn => LeafPath::of(Some(record), None, &[], 1),
-            _ => LeafPath::of(None, Some(record), &[], 1),
+            ItemRecord::PathOwn => LeafPath::of(Some(record), None, &[], &[0]),
+            _ => LeafPath::of(None, Some(record), &[], &[0]),
         };
         assert!(path.damaged, "{}", op.name);
     }

@@ -5,12 +5,14 @@
 mod commands;
 mod cut_keys;
 mod export;
+mod fixture_blocks;
 mod fixture_pick;
 mod focus;
 mod frame;
 mod gate_facts;
 mod input;
 mod job_cache;
+mod leaf_burn;
 mod leaf_geometry;
 mod pane_picture;
 mod pixels;

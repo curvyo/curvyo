@@ -1,6 +1,6 @@
 //! The hatch of Engrave and Engrave + Outline (`specs/0101-laser-operations` ux-notes section 13.2):
-//! the closed areas of a leaf are hatched at 45 degrees, lines 1.5 px wide every 6 px in screen
-//! space, in `--engrave-hatch`. Holes are hatched as well as the even-odd rule says (a hole inside
+//! the closed areas of a leaf are hatched at 45 degrees (a stroke's area at 135 degrees,
+//! `specs/0166` UX notes 4), lines 1.5 px wide every 6 px in screen space, in `--engrave-hatch`. Holes are hatched as well as the even-odd rule says (a hole inside
 //! an outline is not hatched). The hatch lines sit on one grid in document space, so they do not
 //! crawl while the view pans.
 
@@ -92,22 +92,35 @@ pub fn object_polygons(object: &ObjectSnapshot) -> Option<Vec<Vec<Point>>> {
     }
 }
 
-/// The hatch of `polygons` (their outlines, even-odd over all of them), at the view's scale.
+/// The hatch of `polygons` (their outlines, even-odd over all of them), at the view's scale, at
+/// 45 degrees.
 #[must_use]
 pub fn hatch_list(polygons: &[Vec<Point>], view: ViewTransform) -> DrawList {
+    slanted_hatch(polygons, view, 1.0)
+}
+
+/// The hatch of a stroke's area `polygons` at 135 degrees, so where it overlaps a 45-degree hatch
+/// of the same item the area burnt twice reads as a cross-hatch (`specs/0166` UX notes 4, B8).
+#[must_use]
+pub fn stroke_hatch_list(polygons: &[Vec<Point>], view: ViewTransform) -> DrawList {
+    slanted_hatch(polygons, view, -1.0)
+}
+
+/// The hatch along the lines x - `slope` y = c, `slope` 1 or -1.
+fn slanted_hatch(polygons: &[Vec<Point>], view: ViewTransform, slope: f64) -> DrawList {
     let mut list = DrawList::default();
     let scale = view.scale();
     if polygons.iter().all(Vec::is_empty) || scale <= 0.0 {
         return list;
     }
-    // Lines x - y = c. The perpendicular distance of two of them is (c2 - c1) / sqrt 2, so the grid
-    // step in c is the period times sqrt 2.
+    // Lines x - slope y = c. The perpendicular distance of two of them is (c2 - c1) / sqrt 2, so
+    // the grid step in c is the period times sqrt 2.
     let step = HATCH_PERIOD_PX / scale * std::f64::consts::SQRT_2;
     let width_mm = HATCH_WIDTH_PX / scale;
     let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
     for point in polygons.iter().flatten() {
-        low = low.min(point.x - point.y);
-        high = high.max(point.x - point.y);
+        low = low.min(point.x - slope * point.y);
+        high = high.max(point.x - slope * point.y);
     }
     let mut lines = 0;
     // Grid indices of the lines that can cross the bounds: far inside the i64 range for any
@@ -117,31 +130,31 @@ pub fn hatch_list(polygons: &[Vec<Point>], view: ViewTransform) -> DrawList {
     for k in from_index..=to_index {
         #[allow(clippy::cast_precision_loss)]
         let c = k as f64 * step;
-        let mut crossings = crossings_on(polygons, c);
+        let mut crossings = crossings_on(polygons, c, slope);
         crossings.sort_by(f64::total_cmp);
         for pair in crossings.as_chunks::<2>().0 {
             if lines >= HATCH_LINES_PER_OBJECT {
                 return list;
             }
             lines += 1;
-            let a = Point::new(pair[0], pair[0] - c);
-            let b = Point::new(pair[1], pair[1] - c);
+            let a = Point::new(pair[0], slope * (pair[0] - c));
+            let b = Point::new(pair[1], slope * (pair[1] - c));
             list.extend(thick_line(a, b, width_mm, OP_ENGRAVE_HATCH));
         }
     }
     list
 }
 
-/// The x of every crossing of the line x - y = `c` with an edge of `polygons`.
-fn crossings_on(polygons: &[Vec<Point>], c: f64) -> Vec<f64> {
+/// The x of every crossing of the line x - `slope` y = `c` with an edge of `polygons`.
+fn crossings_on(polygons: &[Vec<Point>], c: f64, slope: f64) -> Vec<f64> {
     let mut xs = Vec::new();
     for polygon in polygons {
         let count = polygon.len();
         for i in 0..count {
             let start = polygon[i];
             let end = polygon[(i + 1) % count];
-            let f_start = start.x - start.y - c;
-            let f_end = end.x - end.y - c;
+            let f_start = start.x - slope * start.y - c;
+            let f_end = end.x - slope * end.y - c;
             if (f_start < 0.0) != (f_end < 0.0) {
                 let t = f_start / (f_start - f_end);
                 xs.push(start.x + t * (end.x - start.x));
@@ -195,6 +208,49 @@ mod tests {
             ViewTransform::new(4.0, Point::new(0.0, 0.0)),
         );
         assert!(zoomed_in.triangle_count() > zoomed_out.triangle_count() * 3);
+    }
+
+    /// `specs/0166` UX notes 4: the stroke's hatch runs at 135 degrees, across the 45-degree one:
+    /// it is the 45-degree hatch of the area mirrored top to bottom, mirrored back.
+    #[test]
+    fn the_stroke_hatch_is_the_mirrored_hatch() {
+        let view = ViewTransform::identity();
+        let ring = [square(0.0, 20.0), square(5.0, 15.0)];
+        let mirror = |p: Point| Point::new(p.x, -p.y);
+        let mirrored: Vec<Vec<Point>> = ring
+            .iter()
+            .map(|polygon| polygon.iter().copied().map(mirror).collect())
+            .collect();
+        let corners = |list: &DrawList, flip: bool| {
+            let mut out: Vec<(f64, f64)> = list
+                .triangles
+                .iter()
+                .map(|v| {
+                    (
+                        v.position.x,
+                        if flip { -v.position.y } else { v.position.y },
+                    )
+                })
+                .collect();
+            out.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+            out.dedup();
+            out
+        };
+        let stroke = stroke_hatch_list(&ring, view);
+        let path = hatch_list(&mirrored, view);
+        assert!(stroke.triangle_count() > 0);
+        let (have, want) = (corners(&stroke, true), corners(&path, false));
+        assert_eq!(have.len(), want.len());
+        for (h, w) in have.iter().zip(&want) {
+            assert!(
+                (h.0 - w.0).abs() < 1e-9 && (h.1 - w.1).abs() < 1e-9,
+                "{h:?} {w:?}"
+            );
+        }
+        assert_ne!(
+            corners(&stroke, false),
+            corners(&hatch_list(&ring, view), false)
+        );
     }
 
     #[test]

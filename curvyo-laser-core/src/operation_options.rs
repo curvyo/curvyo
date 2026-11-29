@@ -3,6 +3,7 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::operation_burn::{Burn, takes_burn};
 use crate::operation_cut_options::{
     CUT_KEYS, CutEdit, CutSettings, cuts_through, read_cut_key, write_cut_keys,
 };
@@ -205,6 +206,9 @@ pub struct OperationOptions {
     pub cut: CutSettings,
     /// Lead-in, lead-out and overcut (Cut and Cut-out only, `specs/0139` criterion 13).
     pub path: PathOptions,
+    /// What the operation burns of an item with a stroke (`specs/0166`, `adrs.md` B2); `None` is
+    /// unset, so each item uses its built-in default.
+    pub burn: Option<Burn>,
 }
 
 impl Default for OperationOptions {
@@ -218,6 +222,7 @@ impl Default for OperationOptions {
             image: ImageSettings::DEFAULT,
             cut: CutSettings::DEFAULT,
             path: PathOptions::DEFAULT,
+            burn: None,
         }
     }
 }
@@ -235,7 +240,8 @@ pub enum OptionsDamage {
     /// A number out of range or with too many decimals.
     BadValue,
     /// A key on a kind that does not take it (ADR 0069 §13): Crosshatch off the Engrave kinds,
-    /// a scan key off the Engrave kinds and Image, an Image settings key off Image.
+    /// a scan key off the Engrave kinds and Image, an Image settings key off Image, Burns off the
+    /// kinds that take it (`specs/0166` B2).
     KeyOnKind,
 }
 
@@ -258,6 +264,8 @@ pub enum OptionEdit {
     Cut(CutEdit),
     /// One of the path options (Cut and Cut-out only, `specs/0139` criterion 13).
     Path(PathEdit),
+    /// Burns set, or unset with `None` (`specs/0166` criterion 4).
+    Burn(Option<Burn>),
 }
 
 const KEY_CROSSHATCH: &str = "crosshatch";
@@ -265,6 +273,7 @@ const KEY_BIDIRECTIONAL: &str = "bidirectional";
 const KEY_SCAN_ANGLE: &str = "scan_angle_deg";
 const KEY_OVERSCAN: &str = "overscan_pct";
 const KEY_Z_OFFSET: &str = "z_offset_mm";
+const KEY_BURN: &str = "burn";
 const SCAN_KEYS: [&str; 3] = [KEY_BIDIRECTIONAL, KEY_SCAN_ANGLE, KEY_OVERSCAN];
 
 /// Whether operations of `kind` hatch areas, so Crosshatch applies: the Engrave kinds.
@@ -290,6 +299,8 @@ fn key_on_kind(key: &str, kind: OperationKind) -> bool {
         kind == OperationKind::Image
     } else if CUT_KEYS.contains(&key) || PATH_KEYS.contains(&key) {
         cuts_through(kind)
+    } else if key == KEY_BURN {
+        takes_burn(kind)
     } else {
         true
     }
@@ -344,6 +355,10 @@ pub fn read_options(
                 options.z_offset =
                     ZOffset::from_mm(number(value)?).ok_or(OptionsDamage::BadValue)?;
             }
+            KEY_BURN => {
+                let text = value.as_str().ok_or(OptionsDamage::WrongType)?;
+                options.burn = Some(Burn::parse(text).ok_or(OptionsDamage::BadValue)?);
+            }
             _ => return Err(OptionsDamage::UnknownKey),
         }
     }
@@ -375,6 +390,10 @@ impl OperationOptions {
         if cuts_through(kind) && self.path != PathOptions::DEFAULT {
             write_path_keys(self.path, &mut map);
         }
+        // Absent is unset; a picked value, Path included, is written (`specs/0166` B2).
+        if let Some(burn) = self.burn.filter(|_| takes_burn(kind)) {
+            map.insert(KEY_BURN.to_owned(), json!(burn.as_str()));
+        }
         map.insert(KEY_Z_OFFSET.to_owned(), json!(self.z_offset.mm()));
         Value::Object(map)
     }
@@ -395,6 +414,7 @@ impl OperationOptions {
             }
             OptionEdit::Cut(edit) if cuts_through(kind) => next.cut = next.cut.with(edit),
             OptionEdit::Path(edit) if cuts_through(kind) => next.path = next.path.with(edit),
+            OptionEdit::Burn(burn) if takes_burn(kind) => next.burn = burn,
             _ => return None,
         }
         (next != *self).then_some(next)

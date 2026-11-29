@@ -768,6 +768,7 @@ fn the_summary_count_lines_are_checks() {
         output_off: vec![ids[3]],
         output_off_items: vec![ids[4], ids[5]],
         not_pictures: Vec::new(),
+        ..GateFacts::default()
     };
     let mut g = gate_of(&page, &[], &facts);
     let names = Names::of([(ids[3], "Score 2".to_owned())]);

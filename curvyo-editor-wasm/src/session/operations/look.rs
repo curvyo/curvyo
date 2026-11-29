@@ -13,6 +13,7 @@ use curvyo_document_core::{NodeId, ObjectSnapshot, Opacity, OperationSnapshot, V
 use curvyo_laser_core::operations::{
     ChainScope, Hidden, KindRead, LeafShape, OperationKind, OperationList, kind_run,
 };
+use curvyo_laser_core::settings::takes_burn;
 use curvyo_render_core::{
     CONTEXT_DIM, DrawList, Glyph, OperationLook, dim_outside, engrave_cell_edge, restyled,
 };
@@ -44,6 +45,9 @@ pub(in crate::session) struct KindLook {
     /// The chip's symbol and whether it is muted: the kind holds the leaf but does not run it
     /// (Output off, `0101` UX notes 13.2; a vector shape in Image, `specs/0123` criterion 48).
     pub(in crate::session) symbol: Option<(Glyph, bool)>,
+    /// What the operation burns of the leaf, for a kind that takes Burns (`specs/0166`
+    /// criterion 17); `None` draws the leaf's path.
+    pub(in crate::session) burn: Option<super::look_burn::BurnPick>,
 }
 
 impl KindLook {
@@ -52,6 +56,7 @@ impl KindLook {
         Self {
             look,
             symbol: glyph_of(look).map(|glyph| (glyph, false)),
+            burn: None,
         }
     }
 
@@ -60,6 +65,7 @@ impl KindLook {
         Self {
             look: OperationLook::MutedDashed,
             symbol: glyph_of(kind_look).map(|glyph| (glyph, true)),
+            burn: None,
         }
     }
 }
@@ -117,7 +123,7 @@ pub(super) fn hatched(look: OperationLook) -> bool {
 /// picture, `specs/0123` criterion 48) takes the muted look there.
 fn leaf_look(
     list: &OperationList,
-    operations: &[OperationSnapshot],
+    (operations, burns): (&[OperationSnapshot], &[super::look_burn::OpBurns]),
     (chain, hidden, shape): (&[Vec<NodeId>], Hidden, LeafShape),
     grid_parts: &HashMap<NodeId, OperationLook>,
 ) -> LeafLook {
@@ -128,6 +134,7 @@ fn leaf_look(
         return LeafLook::Own;
     };
     let leaf = chain.first().and_then(|first| first.first()).copied();
+    let key = curvyo_document_core::member_key_text(&assignment.target);
     let mut positions = assignment.operations;
     positions.sort_unstable();
     let runs = |at: &usize| {
@@ -155,7 +162,12 @@ fn leaf_look(
             {
                 KindLook::muted(OperationLook::Dots)
             } else {
-                KindLook::running(look_of(kind))
+                let mut running = KindLook::running(look_of(kind));
+                running.burn = kind
+                    .known()
+                    .filter(|&k| takes_burn(k))
+                    .map(|k| super::look_burn::burn_pick(k, &burns[at], &key));
+                running
             }
         })
         .collect();
@@ -166,14 +178,18 @@ fn leaf_look(
     }
 }
 
-/// The copies of `object` to draw for its look under "View: Operations" (criterion 18).
+/// The copies of `object` to draw for its look under "View: Operations" (criterion 18): in each
+/// operation the shapes it burns there (`specs/0166` criterion 17), the muted look where it
+/// burns nothing.
 pub(super) fn drawn_as(
     object: &ObjectSnapshot,
     look: &LeafLook,
     view: ViewTransform,
+    session: &Session,
 ) -> Vec<ObjectSnapshot> {
+    let plain = super::look_burn::centre(object);
     let muted =
-        || restyled(object, OperationLook::MutedDashed, view).unwrap_or_else(|| object.clone());
+        || restyled(&plain, OperationLook::MutedDashed, view).unwrap_or_else(|| plain.clone());
     match look {
         LeafLook::Hidden => Vec::new(),
         // A Not assigned image keeps its picture, dimmed, under the dashed frame (`specs/0123`
@@ -188,7 +204,19 @@ pub(super) fn drawn_as(
         },
         LeafLook::Shown(looks) => looks
             .iter()
-            .map(|look| restyled(object, look.look, view).unwrap_or_else(|| object.clone()))
+            .flat_map(|look| {
+                let shapes = match look.burn {
+                    Some(pick) => super::look_burn::burn_shapes(object, pick, session),
+                    None => vec![plain.clone()],
+                };
+                if shapes.is_empty() {
+                    return vec![muted()];
+                }
+                shapes
+                    .iter()
+                    .map(|shape| restyled(shape, look.look, view).unwrap_or_else(|| shape.clone()))
+                    .collect()
+            })
             .collect(),
     }
 }
@@ -197,7 +225,7 @@ impl LookTable {
     /// The table for the leaves of `manufacturing`'s output page.
     fn build(
         leaves: &[IndexedLeaf],
-        operations: &[OperationSnapshot],
+        (operations, burns): (&[OperationSnapshot], &[super::look_burn::OpBurns]),
         cuts_last: bool,
         placements: &[NodeId],
         manufacturing: NodeId,
@@ -213,7 +241,7 @@ impl LookTable {
         for leaf in leaves {
             let look = leaf_look(
                 &list,
-                operations,
+                (operations, burns),
                 (&leaf.chain, leaf.hidden, leaf.shape),
                 grid_parts,
             );
@@ -258,9 +286,10 @@ impl Session {
         let manufacturing = self.active_manufacturing()?;
         let leaves = self.output_leaves(&manufacturing);
         let placements: Vec<NodeId> = manufacturing.placements.iter().map(|p| p.id).collect();
+        let burns = self.op_burns(&active.operations);
         Some(LookTable::build(
             &leaves,
-            &active.operations,
+            (&active.operations, &burns),
             active.cuts_last,
             &placements,
             manufacturing.id,
@@ -313,9 +342,17 @@ impl Session {
             if let ObjectSnapshot::Clone(clone) = object
                 && clone.is_picture()
             {
-                out.extend(picture_clone_leaves(clone, &rows, view, &dimming));
+                let strokes = |o: &ObjectSnapshot| self.stroke_shape(o);
+                out.extend(picture_clone_leaves(clone, &rows, (view, self), &dimming));
                 if operations_view {
-                    picture_overlay(clone, &mut rows, &mut overlay, view, &dimming, selected);
+                    picture_overlay(
+                        clone,
+                        &mut rows,
+                        &mut overlay,
+                        (view, &strokes),
+                        &dimming,
+                        selected,
+                    );
                 }
                 continue;
             }
@@ -327,7 +364,7 @@ impl Session {
                 out.extend((!matches!(look, LeafLook::Hidden)).then(|| object.clone()));
                 continue;
             }
-            let mut drawn = drawn_as(object, look, view);
+            let mut drawn = drawn_as(object, look, view, self);
             if grids.parts.get(&object.id()) == Some(&OperationLook::AreaFill)
                 && matches!(look, LeafLook::Shown(_))
             {
@@ -341,7 +378,7 @@ impl Session {
                     looks,
                     &mut rows,
                     &mut overlay,
-                    view,
+                    (view, &|o| self.stroke_shape(o)),
                     &dimming,
                     selected,
                 );
@@ -422,7 +459,9 @@ impl Session {
         let mut out = Vec::with_capacity(members.len());
         for object in members {
             match table.inner.get(&(object.id(), placement)) {
-                Some(look) if operations_view => out.extend(drawn_as(object, look, view)),
+                Some(look) if operations_view => {
+                    out.extend(drawn_as(object, look, view, self));
+                }
                 Some(look) if !matches!(look, LeafLook::Hidden) => out.push(object.clone()),
                 Some(_) => {}
                 None => out.push(object.clone()),
@@ -462,7 +501,7 @@ fn without_looked_items(objects: &[ObjectSnapshot], table: &LookTable) -> Vec<Ob
 }
 
 /// The objects the table looks by: its own leaves and the clones of groups with looked members.
-fn looked_ids(table: &LookTable) -> HashSet<NodeId> {
+pub(super) fn looked_ids(table: &LookTable) -> HashSet<NodeId> {
     table
         .own
         .keys()

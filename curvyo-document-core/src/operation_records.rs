@@ -1,6 +1,6 @@
-//! The records an operation keeps for one of its items (`specs/0139` adrs L3, L4): the
-//! `tabs.<key>`, `path_own.<key>` and `entry.<key>` registers, keyed by the item's membership key
-//! text and opaque here.
+//! The records an operation keeps for one of its items (`specs/0139` adrs L3, L4; `specs/0166`
+//! adrs B3): the `tabs.<key>`, `path_own.<key>`, `entry.<key>` and `burn.<key>` registers, keyed by
+//! the item's membership key text and opaque here.
 
 use std::collections::BTreeMap;
 
@@ -23,8 +23,11 @@ pub(crate) const PATH_OWN_PREFIX: &str = "path_own.";
 /// The prefix of an item's start points and directions in one operation (criteria 19, 20).
 pub(crate) const ENTRY_PREFIX: &str = "entry.";
 
+/// The prefix of an item's own Burns in one operation (`specs/0166` criterion 5), a plain text.
+pub(crate) const BURN_PREFIX: &str = "burn.";
+
 /// The record prefixes that live and die with a membership key.
-const RECORD_PREFIXES: [&str; 3] = [TABS_PREFIX, PATH_OWN_PREFIX, ENTRY_PREFIX];
+const RECORD_PREFIXES: [&str; 4] = [TABS_PREFIX, PATH_OWN_PREFIX, ENTRY_PREFIX, BURN_PREFIX];
 
 /// One record write: its family, the item's membership key text and the value (`None` removes).
 pub type RecordWrite = (
@@ -42,6 +45,9 @@ pub enum ItemRecord {
     PathOwn,
     /// `entry.<key>`: start points and directions.
     Entry,
+    /// `burn.<key>`: an own Burns, one plain text (`specs/0166` B3); written with
+    /// [`Document::write_operation_burns`].
+    Burn,
 }
 
 impl ItemRecord {
@@ -50,6 +56,7 @@ impl ItemRecord {
             Self::Tabs => TABS_PREFIX,
             Self::PathOwn => PATH_OWN_PREFIX,
             Self::Entry => ENTRY_PREFIX,
+            Self::Burn => BURN_PREFIX,
         }
     }
 }
@@ -76,6 +83,10 @@ pub const MOVE_START_POINT_COMMIT_LABEL: &str = "move_start_point";
 pub const AUTOMATIC_START_COMMIT_LABEL: &str = "automatic_start";
 /// The label of the Direction pick of an open path.
 pub const DIRECTION_COMMIT_LABEL: &str = "direction";
+/// The label of an own Burns given to items (`specs/0166` UX notes 10, "Own burn").
+pub const OWN_BURN_COMMIT_LABEL: &str = "own_burn";
+/// The label of own Burns removed ("Back to the operation's").
+pub const OPERATIONS_BURN_COMMIT_LABEL: &str = "operations_burn";
 
 /// The membership key text of the target `path` (what follows `member.`), the `<key>` of its
 /// records in an operation.
@@ -205,6 +216,62 @@ impl Document {
                 }
                 meta.delete(&record)
                     .map_err(|_| OperationError::NoSuchOperation)?;
+            }
+            changed = true;
+        }
+        if changed {
+            self.member_keys_may_exist.set(true);
+            self.commit_with_label(label);
+        }
+        Ok(changed)
+    }
+
+    /// Writes (`Some`) or removes (`None`) the own Burns `burn.<key>` of items of the operation
+    /// `id` in one history step `label` (`specs/0166` B3): each write names the item's membership
+    /// key text and the stored text. `Ok(false)` and nothing written when every record is
+    /// already so.
+    ///
+    /// # Errors
+    /// As [`Document::write_operation_tabs`]; nothing is written then.
+    pub fn write_operation_burns(
+        &self,
+        id: NodeId,
+        writes: &[(String, Option<&str>)],
+        label: &str,
+    ) -> Result<bool, OperationError> {
+        let meta = self.operation_meta(id)?;
+        if grid_switch(&meta) != Some(false) {
+            return Err(OperationError::GridRow);
+        }
+        if writes
+            .iter()
+            .any(|(key, _)| meta.get(&format!("{MEMBER_PREFIX}{key}")).is_none())
+        {
+            return Err(OperationError::NoSuchTarget);
+        }
+        let mut changed = false;
+        for (key, value) in writes {
+            let record = format!("{BURN_PREFIX}{key}");
+            let stored = match meta.get(&record) {
+                Some(ValueOrContainer::Value(loro::LoroValue::String(text))) => {
+                    Some(text.to_string())
+                }
+                Some(_) => Some(String::new()),
+                None => None,
+            };
+            if stored.as_deref() == *value && value.is_some() {
+                continue;
+            }
+            match value {
+                Some(text) => {
+                    meta.insert(&record, *text)
+                        .map_err(|_| OperationError::NoSuchOperation)?;
+                }
+                None if stored.is_none() => continue,
+                None => {
+                    meta.delete(&record)
+                        .map_err(|_| OperationError::NoSuchOperation)?;
+                }
             }
             changed = true;
         }
@@ -369,6 +436,55 @@ mod tests {
         assert_eq!(d.operation_tabs(op).unwrap().len(), 0);
         undo(&d);
         assert_eq!(d.operation_records(op, ItemRecord::Entry).unwrap().len(), 1);
+    }
+
+    /// `specs/0166` B3: an own Burns is a plain text, one step, saved, and goes with the
+    /// membership like the other families.
+    #[test]
+    fn an_own_burn_is_written_saved_and_goes_with_the_membership() {
+        let (d, op, rect) = page_with_cut();
+        let key = member_key_text(&[rect]);
+        let writes = vec![(key.clone(), Some("stroke"))];
+        assert!(
+            d.write_operation_burns(op, &writes, OWN_BURN_COMMIT_LABEL)
+                .unwrap()
+        );
+        assert!(
+            !d.write_operation_burns(op, &writes, OWN_BURN_COMMIT_LABEL)
+                .unwrap()
+        );
+        assert_eq!(d.own_steps().last().unwrap().label, OWN_BURN_COMMIT_LABEL);
+        let back = unpack(2, &pack(&d, "burn").unwrap()).unwrap();
+        assert_eq!(
+            back.operation_records(op, ItemRecord::Burn)
+                .unwrap()
+                .get(&key),
+            Some(&json!("stroke"))
+        );
+        let clear = vec![(key.clone(), None)];
+        assert!(
+            d.write_operation_burns(op, &clear, OPERATIONS_BURN_COMMIT_LABEL)
+                .unwrap()
+        );
+        assert!(
+            d.operation_records(op, ItemRecord::Burn)
+                .unwrap()
+                .is_empty()
+        );
+        undo(&d);
+        d.set_operation_members(op, &[vec![rect]], false).unwrap();
+        assert!(
+            d.operation_records(op, ItemRecord::Burn)
+                .unwrap()
+                .is_empty()
+        );
+        undo(&d);
+        d.delete_objects(&[rect]).unwrap();
+        assert!(
+            d.operation_records(op, ItemRecord::Burn)
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]

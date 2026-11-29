@@ -55,6 +55,7 @@ mod job_numbers;
 mod job_order;
 mod job_plan;
 mod job_plan_cuts;
+mod job_plan_leaf;
 mod job_raster_dither;
 mod job_raster_grid;
 mod job_raster_items;
@@ -87,6 +88,7 @@ mod material_record_picks;
 mod material_retired;
 mod material_store;
 mod material_test_file;
+mod operation_burn;
 mod operation_cut_options;
 mod operation_cut_out;
 mod operation_group;
@@ -191,7 +193,7 @@ pub mod job {
     pub use crate::job_hatch::{HatchLines, Span, hatch};
     pub use crate::job_input::{
         BlockInput, BlockSource, CutOutItem, JobInput, LeafGeometry, LeafInput, LeafOutline,
-        MachineInput, PointUm, Ring, mm_of_um, um_of_mm,
+        LeafStroke, MachineInput, PointUm, Ring, mm_of_um, um_of_mm,
     };
     pub use crate::job_moves::{
         Block, BuiltMoves, Frame, Job, Move, MoveKind, RUN_OUT_ACCELERATION,
@@ -240,6 +242,10 @@ pub mod settings {
     pub use crate::material::{
         CellIndex, Interval, MAX_HISTORY_ENTRIES, MAX_MATERIAL_NAME_CHARS, MachineTie, Passes,
         PickKind, PowerPercent, SetKind, SetNumbers, Settings, Thickness, next_modified,
+    };
+    pub use crate::operation_burn::{
+        Burn, STROKE_OUTLINE, built_in_burn, burn_of, outline_text, parse_outline_text,
+        read_own_burn, stroke_outline, takes_burn,
     };
     pub use crate::operation_cut_options::{
         CutEdit, CutLength, CutSettings, TabCount, cuts_through,

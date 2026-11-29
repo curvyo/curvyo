@@ -78,7 +78,9 @@ struct LookBuilder<'a> {
     /// The open burn path: its arrow's index in `look.arrows`.
     open_arrow: Option<usize>,
     ringed: Vec<bool>,
+    /// Each block's current scan line number and the burn that opened it.
     lines: Vec<u32>,
+    last_scan: Vec<Option<(Point, Point)>>,
     areas: Vec<(usize, curvyo_document_core::NodeId)>,
 }
 
@@ -147,9 +149,8 @@ impl LookBuilder<'_> {
         };
         let (line, spacing_mm) = if stroke == ToolpathStroke::Engrave {
             let block = &self.job.blocks[m.block];
-            let line = self.lines[m.block];
-            self.lines[m.block] += 1;
-            (line, f64::from(block.numbers.interval.hundredths()) / 100.0)
+            let spacing_mm = f64::from(block.numbers.interval.hundredths()) / 100.0;
+            (self.scan_line(m.block, (from, to), spacing_mm), spacing_mm)
         } else {
             (0, 0.0)
         };
@@ -161,6 +162,28 @@ impl LookBuilder<'_> {
             line,
             spacing_mm,
         });
+    }
+
+    /// The scan line number in `block` of the Engrave burn `from`-`to`: the last one's while the
+    /// burn lies on its line (the bands of a row that crosses a hole, the pieces of a row split
+    /// by power), else the next, so the thinning of close lines keeps a row whole.
+    fn scan_line(&mut self, block: usize, (from, to): (Point, Point), spacing_mm: f64) -> u32 {
+        let same_row = self.last_scan[block].is_some_and(|(a, b)| {
+            let along = a.vector_to(b);
+            let length = along.length();
+            let off = |p: Point| {
+                let v = a.vector_to(p);
+                (along.x * v.y - along.y * v.x).abs() / length
+            };
+            length > 0.0 && off(from).max(off(to)) < spacing_mm / 2.0
+        });
+        if !same_row && self.last_scan[block].is_some() {
+            self.lines[block] += 1;
+        }
+        if !same_row {
+            self.last_scan[block] = Some((from, to));
+        }
+        self.lines[block]
     }
 
     /// Opens a burn path at move `index` when none is open: its ring (the run's first), its
@@ -213,6 +236,7 @@ fn look_of(job: &Job, origin: Point) -> (ToolpathLook, Vec<Ring>) {
         open_arrow: None,
         ringed: vec![false; job.blocks.len()],
         lines: vec![0; job.blocks.len()],
+        last_scan: vec![None; job.blocks.len()],
         areas: Vec::new(),
     };
     let mut from = builder.point(job.home);

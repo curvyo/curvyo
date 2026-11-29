@@ -7,12 +7,13 @@ use std::collections::HashMap;
 use curvyo_document_core::{NodeId, ObjectSnapshot, Point, ViewTransform};
 use curvyo_render_core::{
     CONTEXT_DIM, ChipItem, DrawList, Glyph, chips_list, chips_list_marked, hatch_list,
-    object_polygons, pill_cells,
+    object_polygons, pill_cells, stroke_hatch_list,
 };
 
 use super::super::Session;
 use super::grid_look::GridLooks;
 use super::look::{Dimming, KindLook, LeafLook, LookTable, hatched};
+use super::look_burn::{StrokeShapes, burn_parts, centre};
 
 /// What the chip overlay of a frame needs: the items, the looks, the chips in drawing order of the
 /// items inside and the ones outside an entered group.
@@ -66,16 +67,35 @@ fn dimmed_list(mut list: DrawList) -> DrawList {
 }
 
 /// The hatch of `object` (of the item `id`) when one of its looks is hatched, dimmed when the
-/// item is outside the entered group.
+/// item is outside the entered group: the areas it burns there (`specs/0166` criterion 17), its
+/// path's at 45 degrees and its stroke's at 135 degrees, each once (UX notes 4, B8).
 pub(super) fn hatch_overlay(
     object: &ObjectSnapshot,
     id: NodeId,
     looks: &[KindLook],
-    view: ViewTransform,
+    (view, strokes): (ViewTransform, &StrokeShapes<'_>),
     dimming: &Dimming,
 ) -> Option<DrawList> {
-    let polygons = object_polygons(object).filter(|_| looks.iter().any(|l| hatched(l.look)))?;
-    let hatch = hatch_list(&polygons, view);
+    let mut path = None;
+    let mut stroke = None;
+    for look in looks.iter().filter(|l| hatched(l.look)) {
+        let (p, s) = match look.burn {
+            Some(pick) => burn_parts(object, pick, strokes),
+            None => (Some(centre(object)), None),
+        };
+        path = path.or(p);
+        stroke = stroke.or(s);
+    }
+    if path.is_none() && stroke.is_none() {
+        return None;
+    }
+    let mut hatch = DrawList::default();
+    if let Some(polygons) = path.as_ref().and_then(object_polygons) {
+        hatch.extend(hatch_list(&polygons, view));
+    }
+    if let Some(polygons) = stroke.as_ref().and_then(object_polygons) {
+        hatch.extend(stroke_hatch_list(&polygons, view));
+    }
     Some(if dimming.outside(id) {
         dimmed_list(hatch)
     } else {
@@ -115,12 +135,12 @@ pub(super) fn own_overlay(
     looks: &[KindLook],
     rows: &mut ChipRows<'_>,
     overlay: &mut DrawList,
-    view: ViewTransform,
+    look: (ViewTransform, &StrokeShapes<'_>),
     dimming: &Dimming,
     selected: &[NodeId],
 ) {
     let id = object.id();
-    if let Some(hatch) = hatch_overlay(object, id, looks, view, dimming) {
+    if let Some(hatch) = hatch_overlay(object, id, looks, look, dimming) {
         overlay.extend(hatch);
     }
     if !rows.grids.parts.contains_key(&id)

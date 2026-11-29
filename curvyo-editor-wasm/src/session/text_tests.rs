@@ -47,7 +47,7 @@ pub(super) fn load_wanted(session: &mut Session) {
     }
 }
 
-fn click(session: &mut Session, at: Point) {
+pub(super) fn click(session: &mut Session, at: Point) {
     session.pointer_down(at, false);
     session.pointer_up(at, false, false);
 }
@@ -59,7 +59,7 @@ fn key(session: &mut Session, key: &str) -> KeyOutcome {
     })
 }
 
-fn type_text(session: &mut Session, text: &str) {
+pub(super) fn type_text(session: &mut Session, text: &str) {
     for c in text.chars() {
         session.text_input(TextInput::Insert(c.to_string()));
     }

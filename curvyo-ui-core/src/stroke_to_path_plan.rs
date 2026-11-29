@@ -13,12 +13,10 @@ use curvyo_document_core::{
     StrokeOutlineWrite, StrokeSubject, StrokeToPath, Style, TextConversion,
     drawing_outline_of_rotated,
 };
-use curvyo_geometry_core::{
-    OffsetAnchor, Outline, OutlineTriple, StrokeOutlineError, StrokeShape, stroke_outline,
-};
+use curvyo_geometry_core::{OffsetAnchor, OutlineTriple, StrokeOutlineError};
 
 use crate::anchor_id_minter::AnchorIdMinter;
-use crate::boolean::BOOLEAN_TOLERANCE;
+use crate::stroke_area::{StrokeAreaError, stroke_area};
 use crate::text_convert::{TextRefusal, build_text_conversions};
 
 /// A stroke this wide or narrower paints nothing (`specs/0085-stroke-to-path`, "Subject").
@@ -137,24 +135,9 @@ pub(crate) fn stroke_outline_anchors(
     style: &Style,
     markers: bool,
 ) -> Option<Vec<Vec<OffsetAnchor>>> {
-    let stroke = &style.stroke;
-    let shape = StrokeShape {
-        width: stroke.width,
-        join: stroke.join,
-        cap: stroke.cap,
-        dash: stroke.dash.clone(),
-        markers: if markers {
-            stroke.markers
-        } else {
-            curvyo_document_core::Markers::default()
-        },
-    };
-    let borrowed: Vec<Outline<'_>> = outlines
-        .iter()
-        .map(|(anchors, closed)| Outline::new(anchors, *closed))
-        .collect();
-    let result = stroke_outline(&borrowed, &shape, BOOLEAN_TOLERANCE).ok()?;
-    Some(result.outlines().to_vec())
+    stroke_area(style, outlines, markers, None, &|_| None)
+        .ok()
+        .flatten()
 }
 
 /// The outlines of `object` as the canvas strokes them and whether its markers are drawn.
@@ -164,35 +147,22 @@ pub(crate) fn stroked_outlines_of(
     stroked_outlines(object)
 }
 
-/// The kernel's stroke outline of `outlines` in `style`, with fresh anchor ids.
+/// The stroke area of `outlines` in `style` (a `profiled` path by its artwork), with fresh
+/// anchor ids; `Empty` when the stroke paints nothing.
 fn outline_of(
-    outlines: &[(Vec<OutlineTriple>, bool)],
+    (outlines, markers): (&[(Vec<OutlineTriple>, bool)], bool),
     style: &Style,
-    markers: bool,
+    profiled: Option<&PathSnapshot>,
+    artwork: &crate::VariableArtworkLookup<'_>,
     minter: &mut AnchorIdMinter,
-) -> Result<PieceOutlines, StrokeOutlineError> {
-    let stroke = &style.stroke;
-    let shape = StrokeShape {
-        width: stroke.width,
-        join: stroke.join,
-        cap: stroke.cap,
-        dash: stroke.dash.clone(),
-        markers: if markers {
-            stroke.markers
-        } else {
-            curvyo_document_core::Markers::default()
-        },
-    };
-    let borrowed: Vec<Outline<'_>> = outlines
-        .iter()
-        .map(|(anchors, closed)| Outline::new(anchors, *closed))
-        .collect();
-    let result = stroke_outline(&borrowed, &shape, BOOLEAN_TOLERANCE)?;
-    Ok(result
-        .outlines()
-        .iter()
-        .map(|outline| (fresh(outline, minter), true))
-        .collect())
+) -> Result<PieceOutlines, StrokeAreaError> {
+    match stroke_area(style, outlines, markers, profiled, artwork)? {
+        Some(rings) => Ok(rings
+            .iter()
+            .map(|outline| (fresh(outline, minter), true))
+            .collect()),
+        None => Err(StrokeAreaError::Outline(StrokeOutlineError::Empty)),
+    }
 }
 
 /// One outline as new anchors; a smooth node is asymmetric (tangent, own lengths), as Offset's.
@@ -322,39 +292,24 @@ pub fn plan_stroke_to_path_with_artwork(
             walk_text(&mut walk, conversion, &text.style, minter);
             continue;
         }
-        let result = if let Some(path) = object
+        let (outlines, markers) = stroked_outlines(object);
+        let profiled = object
             .drawn_path()
-            .filter(|path| !path.width_points.is_empty())
-        {
-            let result =
-                artwork(path).ok_or_else(|| StrokeToPathRefusal::UnsupportedExtendedPath {
+            .filter(|path| !path.width_points.is_empty());
+        let result = match outline_of(
+            (&outlines, markers),
+            object.style(),
+            profiled,
+            artwork,
+            minter,
+        ) {
+            Ok(outline) => Ok(outline),
+            Err(StrokeAreaError::Outline(error)) => Err(error),
+            Err(StrokeAreaError::NoArtwork) => {
+                return Err(StrokeToPathRefusal::UnsupportedExtendedPath {
                     offenders: vec![object.id()],
-                })?;
-            result
-                .1
-                .as_ref()
-                .map_or(Err(StrokeOutlineError::Empty), |outline| {
-                    Ok(outline
-                        .subpaths()
-                        .map(|subpath| {
-                            (
-                                subpath
-                                    .anchors
-                                    .iter()
-                                    .map(|anchor| {
-                                        let mut fresh = *anchor;
-                                        fresh.id = minter.mint();
-                                        fresh
-                                    })
-                                    .collect(),
-                                true,
-                            )
-                        })
-                        .collect())
-                })
-        } else {
-            let (outlines, markers) = stroked_outlines(object);
-            outline_of(&outlines, object.style(), markers, minter)
+                });
+            }
         };
         if walk.add(StrokeSubject::Object(object.id()), object.id(), result) {
             walk.plan.strokes += 1;
@@ -402,7 +357,13 @@ fn walk_text(
                 (anchors, *closed)
             })
             .collect();
-        let result = outline_of(&triples, style, false, minter);
+        let result =
+            outline_of((&triples, false), style, None, &|_| None, minter).map_err(|error| {
+                match error {
+                    StrokeAreaError::Outline(error) => error,
+                    StrokeAreaError::NoArtwork => StrokeOutlineError::OutOfRange,
+                }
+            });
         let subject = StrokeSubject::Glyph {
             text: conversion.id,
             glyph,

@@ -17,11 +17,18 @@
   "rows": [
     {
       "accessible_name": "Engrave 1, run 1, 27 s",
+      "burn": {
+        "defaults": [
+          "path"
+        ],
+        "value": null
+      },
       "group_in_part": null,
       "id": {
         "counter": 26,
         "peer": "1"
       },
+      "item_burn": null,
       "item_path": null,
       "item_tabs": null,
       "items": 1,

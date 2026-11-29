@@ -22,9 +22,9 @@ use crate::theme::{OP_ARMED, OP_CHIP_GROUND, OP_CUT, OP_INK, OP_LANE_LINE, OP_MU
 pub const CHIP_PX: f64 = 22.0;
 /// The padding above and below the pill's symbol cells, screen pixels.
 pub const PILL_PADDING_PX: f64 = 3.0;
-/// The padding left and right of the pill's symbol cells, screen pixels: 3 px more than above and
-/// below (`specs/0165` criterion 5).
-pub const PILL_SIDE_PADDING_PX: f64 = 6.0;
+/// The padding left and right of the pill's symbol cells, screen pixels: 7 px more than above and
+/// below (`specs/0165` criterion 5, 4 px more by `specs/0166` "Also in this PR").
+pub const PILL_SIDE_PADDING_PX: f64 = 10.0;
 /// The side of one symbol cell, screen pixels.
 pub const CELL_PX: f64 = 16.0;
 /// The gap between two symbol cells of one pill, screen pixels.

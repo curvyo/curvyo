@@ -135,20 +135,19 @@ pub struct LeafPath {
 }
 
 impl LeafPath {
-    /// The records of a leaf with `outlines` outlines, `below` as in [`outline_ref`].
+    /// The records of a leaf with the outlines `outlines` (outline indices, `specs/0166` B6),
+    /// `below` as in [`outline_ref`].
     #[must_use]
     pub fn of(
         own: Option<&Value>,
         entries: Option<&Value>,
         below: &[String],
-        outlines: usize,
+        outlines: &[u32],
     ) -> Self {
         Self::resolve(own, entries, |read| {
-            (0..outlines)
-                .filter_map(|index| {
-                    let entry = read.get(&outline_ref(below, index))?;
-                    Some((u32::try_from(index).ok()?, entry))
-                })
+            outlines
+                .iter()
+                .filter_map(|&index| Some((index, read.get(&outline_ref(below, index))?)))
                 .collect()
         })
     }
@@ -260,7 +259,7 @@ mod tests {
         let entries =
             json!({ "g:1": { "start": 10 }, "g:5": { "start": 20 }, "0": { "start": 1 } });
         let below = vec!["g".to_owned()];
-        let path = LeafPath::of(None, Some(&entries), &below, 3);
+        let path = LeafPath::of(None, Some(&entries), &below, &[0, 1, 2]);
         assert_eq!(
             path.entry(1),
             Some(OutlineEntry::Start(PathFraction::new(10).unwrap()))
@@ -272,10 +271,10 @@ mod tests {
                 LeadKind::Line,
             ))
             .to_record();
-        let path = LeafPath::of(Some(&own), None, &[], 1);
+        let path = LeafPath::of(Some(&own), None, &[], &[0]);
         assert_eq!(path.options(PathOptions::DEFAULT).lead_in, LeadKind::Line);
-        assert!(LeafPath::of(Some(&json!(1)), None, &[], 1).damaged);
-        assert!(LeafPath::of(None, Some(&json!({ "0": 1 })), &[], 1).damaged);
+        assert!(LeafPath::of(Some(&json!(1)), None, &[], &[0]).damaged);
+        assert!(LeafPath::of(None, Some(&json!({ "0": 1 })), &[], &[0]).damaged);
         let contours = LeafPath::of_contours(None, Some(&json!({ "2": { "start": 5 } })));
         assert!(contours.entry(2).is_some() && contours.entry(0).is_none());
         assert_eq!(

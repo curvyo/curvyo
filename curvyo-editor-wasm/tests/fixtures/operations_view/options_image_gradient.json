@@ -21,11 +21,13 @@
   "rows": [
     {
       "accessible_name": "Image 1, run 1, 56 s",
+      "burn": null,
       "group_in_part": null,
       "id": {
         "counter": 36,
         "peer": "1"
       },
+      "item_burn": null,
       "item_path": null,
       "item_tabs": null,
       "items": 2,

@@ -17,10 +17,12 @@ use curvyo_laser_core::operations::{
 use curvyo_laser_core::settings::{OperationOptions, read_options, read_settings};
 
 use super::super::Session;
-use super::super::fixtures::FixtureRun;
 use super::super::manufacturing::ActiveCopy;
 use super::super::object_cache::DocumentRead;
 use super::super::operations::index::{IndexedLeaf, LeafSource};
+use super::leaf_burn::{
+    BlockBurns, BurnFacts, LeafBurns, LeafObjects, cut_out_areas, cut_out_outlines_of,
+};
 use super::leaf_geometry::{leaf_geometry, part_geometry, polygon};
 
 /// The job input of one laser page and the facts of its gate.
@@ -57,7 +59,7 @@ pub(super) fn select_id(leaf: &IndexedLeaf) -> Option<NodeId> {
 
 /// The page-mm maps of a laser page: the page's own (document to page) first, then each
 /// placement's in placement order.
-fn page_maps(
+pub(super) fn page_maps(
     session: &Session,
     manufacturing: &curvyo_document_core::ManufacturingSnapshot,
 ) -> Vec<Affine> {
@@ -201,8 +203,13 @@ impl Session {
             .collect();
         let statuses = leaf_statuses(&list, &leaves);
         let maps = page_maps(self, &manufacturing);
-        let mut blocks = fixture_blocks(&self.running_fixture_runs(), maps.first().copied());
+        let mut blocks = super::fixture_blocks::fixture_blocks(
+            &self.running_fixture_runs(),
+            maps.first().copied(),
+        );
         let mut cut_keys = Vec::new();
+        let read = self.document_read();
+        let mut facts = BurnFacts::default();
         for (row, &at) in list.sequence().iter().enumerate() {
             let op = &active.operations[at];
             if !op.output {
@@ -219,8 +226,18 @@ impl Session {
                         || select_id(&leaves[index]).is_some_and(|id| grid_parts.contains(&id)))
             };
             let rows: Vec<usize> = (0..leaves.len()).filter(|&i| runs_here(i)).collect();
-            let mut block =
-                self.operation_block(op, rows.iter().copied(), &leaves, &geometry, &statuses);
+            let objects = LeafObjects {
+                read: &read,
+                manufacturing: &manufacturing,
+                maps: &maps,
+            };
+            let mut burns = LeafBurns::new(objects, None);
+            let mut block = self.operation_block(
+                op,
+                rows.iter().copied(),
+                (&leaves, &geometry, &statuses),
+                &mut burns,
+            );
             block.ring = ring;
             // The rows that gave a leaf, in the order `operation_block` pushed them.
             let used: Vec<usize> = rows
@@ -233,9 +250,14 @@ impl Session {
                 used: &used,
             };
             self.cut_tabs_into(op, &mut block, &cut, &mut cut_keys);
+            for item in &mut block.cut_out {
+                item.path.damaged |= burns.facts.damaged_items.contains(&item.item);
+            }
+            facts.add(burns.facts);
             blocks.push(block);
         }
         self.retain_job_pixels(&blocks);
+        super::leaf_burn::retain_stroke_areas(self, &read, &manufacturing, &maps, &leaves);
         Some(PageInput {
             manufacturing: manufacturing.id,
             input: JobInput {
@@ -247,7 +269,13 @@ impl Session {
                 fixture_material: settings.fixture_material,
                 blocks,
             },
-            facts: super::gate_facts::gate_facts(&active.operations, &list, &leaves, &statuses),
+            facts: {
+                let mut gate =
+                    super::gate_facts::gate_facts(&active.operations, &list, &leaves, &statuses);
+                gate.no_stroke = facts.no_stroke;
+                gate.small_stroke_pieces = facts.small_pieces;
+                gate
+            },
             cut_keys,
         })
     }
@@ -270,7 +298,7 @@ impl Session {
     /// from the active copy's pair, `specs/0150` criterion 15), options and grid, ringed with the
     /// digit 0 (the caller sets the row's digit). An unknown kind's placeholder settings are
     /// never read: its block is damaged.
-    fn empty_block(&self, op: &OperationSnapshot) -> BlockInput {
+    pub(super) fn empty_block(&self, op: &OperationSnapshot) -> BlockInput {
         let kind = KindRead::of(op.kind.as_deref());
         let defaults = self.active_defaults();
         let (settings, options) = kind.known().map_or_else(
@@ -308,15 +336,15 @@ impl Session {
 
     /// The block of operation `op` holding the leaves at `rows`, ringed with the digit 0 (the
     /// caller sets the row's digit).
-    pub(in crate::session) fn operation_block(
+    pub(super) fn operation_block(
         &self,
         op: &OperationSnapshot,
         rows: impl Iterator<Item = usize>,
-        leaves: &[IndexedLeaf],
-        geometry: &[Option<LeafGeometry>],
-        statuses: &[LeafStatus],
+        (leaves, geometry, statuses): (&[IndexedLeaf], &[Option<LeafGeometry>], &[LeafStatus]),
+        burns: &mut LeafBurns<'_>,
     ) -> BlockInput {
         let mut block = self.empty_block(op);
+        burns.set_block(BlockBurns::of(self, op, &block));
         let kind = block.kind;
         let cut_out = kind.known() == Some(OperationKind::CutOut);
         // Only an Image operation reads pixels, so a page of pictures in no Image operation
@@ -329,6 +357,7 @@ impl Session {
                 continue;
             };
             let stacking = u32::try_from(at).unwrap_or(u32::MAX);
+            let stroke = burns.stroke(self, leaves, statuses, at);
             if !cut_out {
                 let geometry = match shape {
                     LeafGeometry::Image {
@@ -367,6 +396,7 @@ impl Session {
                     geometry,
                     cut: curvyo_laser_core::tabs::LeafTabs::default(),
                     path: curvyo_laser_core::tabs::LeafPath::default(),
+                    stroke,
                 });
                 continue;
             }
@@ -374,7 +404,11 @@ impl Session {
                 continue;
             };
             let item = assignment.target.first().copied().unwrap_or(node);
-            add_cut_out(&mut block.cut_out, &mut items, (item, stacking), shape);
+            if stroke.damaged {
+                burns.facts.damaged_items.push(item);
+            }
+            let areas = cut_out_areas(cut_out_outlines_of(shape), &stroke);
+            add_cut_out(&mut block.cut_out, &mut items, (item, stacking), areas);
         }
         block
     }
@@ -391,7 +425,7 @@ fn vector_geometry(geometry: LeafGeometry) -> LeafGeometry {
 }
 
 /// The status of each of `leaves` under `list`.
-fn leaf_statuses(list: &OperationList, leaves: &[IndexedLeaf]) -> Vec<LeafStatus> {
+pub(super) fn leaf_statuses(list: &OperationList, leaves: &[IndexedLeaf]) -> Vec<LeafStatus> {
     leaves
         .iter()
         .map(|leaf| {
@@ -407,26 +441,22 @@ fn leaf_statuses(list: &OperationList, leaves: &[IndexedLeaf]) -> Vec<LeafStatus
         .collect()
 }
 
-/// Adds the leaf `shape` to the Cut-out item `item` (its place in `out` kept in `items`); an
-/// image counts by its frame.
+/// Adds a leaf's `areas` (by its Burns, `leaf_burn.rs`) to the Cut-out item `item` (its place in
+/// `out` kept in `items`).
 fn add_cut_out(
     out: &mut Vec<CutOutItem>,
     items: &mut HashMap<NodeId, usize>,
     (item, stacking): (NodeId, u32),
-    shape: LeafGeometry,
+    areas: Vec<Vec<LeafOutline>>,
 ) {
-    let outlines = match shape {
-        LeafGeometry::Outlines(outlines) | LeafGeometry::Gradient { outlines, .. } => outlines,
-        LeafGeometry::Image { frame, .. } => vec![polygon(&frame, true)],
-    };
     if let Some(&i) = items.get(&item) {
-        out[i].leaves.push(outlines);
+        out[i].leaves.extend(areas);
     } else {
         items.insert(item, out.len());
         out.push(CutOutItem {
             item,
             stacking,
-            leaves: vec![outlines],
+            leaves: areas,
             cut: curvyo_laser_core::tabs::LeafTabs::default(),
             path: curvyo_laser_core::tabs::LeafPath::default(),
         });
@@ -445,72 +475,4 @@ fn machine_input(copy: &ActiveCopy) -> MachineInput {
         bed: copy.page,
         damaged: copy.read.output_format_damaged,
     }
-}
-
-/// The fixture runs as blocks, each part mapped by `to_page` (document to page mm).
-fn fixture_blocks(runs: &[FixtureRun], to_page: Option<Affine>) -> Vec<BlockInput> {
-    let Some(map) = to_page else {
-        return Vec::new();
-    };
-    runs.iter()
-        .filter_map(|run| {
-            let id = *run.jobs.first()?;
-            let part_outlines: Vec<(NodeId, Vec<LeafOutline>)> = run
-                .parts
-                .iter()
-                .map(|(fixture, outlines)| {
-                    let mapped = outlines
-                        .iter()
-                        .map(|o| LeafOutline {
-                            anchors: o
-                                .anchors
-                                .iter()
-                                .map(|&(p, i, out)| {
-                                    (
-                                        map.apply_point(p),
-                                        map.apply_vector(i),
-                                        map.apply_vector(out),
-                                    )
-                                })
-                                .collect(),
-                            closed: o.closed,
-                        })
-                        .collect();
-                    (*fixture, mapped)
-                })
-                .collect();
-            let mut block = BlockInput {
-                id,
-                ring: Ring::Fixture,
-                name: format!("Fixture jobs · {}", run.kind.label()),
-                kind: KindRead::Known(run.kind),
-                source: BlockSource::Fixture {
-                    jobs: run.jobs.clone(),
-                },
-                leaves: Vec::new(),
-                cut_out: Vec::new(),
-            };
-            for (at, (fixture, parts)) in part_outlines.into_iter().enumerate() {
-                let stacking = u32::try_from(at).unwrap_or(u32::MAX);
-                if run.kind == OperationKind::CutOut {
-                    block.cut_out.push(CutOutItem {
-                        item: fixture,
-                        stacking,
-                        leaves: vec![parts],
-                        cut: curvyo_laser_core::tabs::LeafTabs::default(),
-                        path: curvyo_laser_core::tabs::LeafPath::default(),
-                    });
-                } else {
-                    block.leaves.push(LeafInput {
-                        node: fixture,
-                        stacking,
-                        geometry: LeafGeometry::Outlines(parts),
-                        cut: curvyo_laser_core::tabs::LeafTabs::default(),
-                        path: curvyo_laser_core::tabs::LeafPath::default(),
-                    });
-                }
-            }
-            Some(block)
-        })
-        .collect()
 }
