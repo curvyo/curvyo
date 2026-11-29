@@ -2,7 +2,7 @@
 
 **Status:** Accepted with the story PR of spec `0167` slice 1 (#544), 2026-11-29; Amendment 2 accepted
 with the story PR (#547) 2026-11-29 (slices 2, 3, alignment); Amendment 3 (the In wall hinge, spec
-slice 4) proposed by the architect 2026-11-29, accepted with its story PR; proposed by the
+slice 4) proposed by the architect 2026-11-29, accepted with its story PR (#TBD) 2026-11-29; proposed by the
 architect 2026-11-29 for spec
 [`0167`](../../specs/0167-hinge-box/specification.md) (customer 2026-11-29, Frage 473 NEXT-GEN B),
 revised the same day for Frage 481 HINGE-TYPE C (both hinges as a choice). The file keeps its first
@@ -704,6 +704,22 @@ none, and one outline needs none).
       `hinge_box_wall_150_left.txt` (Wall, 150 degrees, kerf 0.2, Hinge side Left, Catch on).
       `generator_schemas.txt` re-blessed for the hinge-box entry only (the third option); every
       other golden byte for byte.
+
+### Implementation notes (slice 4, 2026-11-29)
+
+Built as decided; where the text left a choice open:
+
+- **Hinge corners:** `Corner::Notched` with the top edge's depth R_o draws the t by R_o cut-out
+  as is (`extent` and `corner_nodes` take that depth); `plate.rs` is unchanged. Both hinge-side
+  vertical runs are `Fingers::new(R_o, h, ..)` on the fourth split.
+- **Fourth span:** `fields/joints.rs` gains `fit_finger_spans` over any number of spans;
+  `fit_fingers` (the Box) delegates with its three, so its output is unchanged. The hinge box
+  passes `h - R_o` for In wall only; `Sizes.hinge_run` holds that split.
+- **Ear and lid** (`hinge_box/ear.rs`): one splice that replaces a corner between two lines. The
+  ear is the tangent from P_side, the arc of R_o round the back and over the top, the tangent to
+  P_top; the lid is the Pin lid with plain long edges and its two back corners `Corner::Notched`
+  (`depths` t and a + L + R_o + q), each pin spliced into its cut-out's edge.
+- **Least Inner height** stays 16t/3 for In wall; no further bound was needed.
 
 ### Consequences of Amendment 3
 
