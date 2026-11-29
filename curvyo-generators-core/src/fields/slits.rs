@@ -1,9 +1,137 @@
-//! The slit values a slit-bent box reads from its rows.
+//! The slit fields every slit-bent box shows, from row to used value.
 
 use curvyo_document_core::Length;
+use curvyo_extension_core::Curve::{Linear, Log};
+use curvyo_extension_core::{ChoiceOption, ParamGroup, ParamValue, ShownWhen};
 
+use crate::schema::{automatic, choice, count, initial, length, tracked, when};
 use crate::slit_bend::{SlitKind, SlitPattern};
 use crate::values::Values;
+
+const PATTERN: &[ChoiceOption] = &[
+    ChoiceOption {
+        id: "straight",
+        label: "Straight",
+    },
+    ChoiceOption {
+        id: "offset",
+        label: "Offset",
+    },
+    ChoiceOption {
+        id: "wave",
+        label: "Wave",
+    },
+];
+
+const WALL_SLITS: &[ChoiceOption] = &[
+    ChoiceOption {
+        id: "corners",
+        label: "Corners only",
+    },
+    ChoiceOption {
+        id: "all",
+        label: "All round",
+    },
+];
+
+/// How a tab on a bend meets the wall's slits (ADR 0089 decision 2).
+const BEND_TABS: &[ChoiceOption] = &[
+    ChoiceOption {
+        id: "window",
+        label: "Flat window",
+    },
+    ChoiceOption {
+        id: "curve",
+        label: "Curve",
+    },
+];
+
+/// The Slits group; `wall_slits` and `bend_tabs` say whether it holds those two rows.
+pub(crate) fn group(wall_slits: bool, bend_tabs: bool) -> ParamGroup {
+    let mut params = vec![choice("slit_pattern", "Slit pattern", PATTERN, "straight")];
+    if wall_slits {
+        params.push(choice("wall_slits", "Wall slits", WALL_SLITS, "corners"));
+    }
+    if bend_tabs {
+        params.push(initial(
+            choice("bend_tabs", "Bend through tabs", BEND_TABS, "window"),
+            "curve",
+        ));
+    }
+    params.extend([
+        tracked(
+            automatic(length(
+                "slit_width",
+                "Slit width",
+                (0.2, 5.0),
+                0.0,
+                (0.05, 3),
+            )),
+            0.2,
+            2.0,
+            Linear,
+        ),
+        tracked(
+            automatic(length(
+                "slit_spacing",
+                "Slit spacing",
+                (0.5, 50.0),
+                0.0,
+                (0.1, 2),
+            )),
+            0.5,
+            20.0,
+            Log,
+        ),
+        when(
+            tracked(
+                automatic(count("slit_rows", "Slit rows", 1, 20, 0)),
+                1.0,
+                10.0,
+                Linear,
+            ),
+            ShownWhen::Is {
+                key: "slit_pattern",
+                choice: "offset",
+            },
+        ),
+    ]);
+    ParamGroup {
+        label: "Slits",
+        params,
+    }
+}
+
+/// The least spacing of two slits of `width`: Wave slots lean 28 degrees, so neighbours need
+/// (width + 1 mm) / 0.88 (ADR 0082 §5).
+pub(crate) fn least_spacing(kind: SlitKind, width: f64) -> f64 {
+    if kind == SlitKind::Wave {
+        (width + 1.0) / 0.88
+    } else {
+        width + 1.0
+    }
+}
+
+/// The slit values the generator used where the maker stored 0 (width, spacing, rows); `spacing`
+/// is the spacing it used, which a path box takes from its own bends.
+pub(crate) fn used(
+    v: &Values<'_>,
+    pattern: &SlitPattern,
+    spacing: f64,
+) -> Vec<(&'static str, ParamValue)> {
+    let length = |mm: f64| ParamValue::Length(Length::from_mm(mm));
+    let mut used = Vec::new();
+    if v.mm("slit_width") == 0.0 {
+        used.push(("slit_width", length(pattern.width.as_mm())));
+    }
+    if v.mm("slit_spacing") == 0.0 {
+        used.push(("slit_spacing", length(spacing)));
+    }
+    if v.count("slit_rows") == 0 {
+        used.push(("slit_rows", ParamValue::Count(pattern.rows)));
+    }
+    used
+}
 
 /// The slit values for a wall of thickness `wall`, kerf `kerf` and bends of `radius` (the radius
 /// the automatic spacing is derived from).
@@ -21,12 +149,7 @@ pub(crate) fn read(
         "wave" => SlitKind::Wave,
         _ => SlitKind::Straight,
     };
-    // Wave slots lean 28 degrees: neighbours need (width + 1 mm) / 0.88 (ADR 0082 §5).
-    let least = if kind == SlitKind::Wave {
-        (width + 1.0) / 0.88
-    } else {
-        width + 1.0
-    };
+    let least = least_spacing(kind, width);
     if v.own("slit_spacing").is_some() {
         if kind == SlitKind::Wave {
             v.limit_min_for("slit_spacing", least, "Wave pattern");

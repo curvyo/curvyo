@@ -5,47 +5,20 @@ mod curved_top;
 pub(crate) mod schema;
 
 use curvyo_document_core::{Length, Point, Vec2};
-use curvyo_extension_core::{Edit, GenerateRequest, Generated, Handle, ParamValue, StoredParams};
+use curvyo_extension_core::{Edit, GenerateRequest, Generated, Handle, ParamValue};
 
+use crate::fields::{hollow, material, seat, size, slits};
 use crate::footprint::{Footprint, Tab};
 use crate::joint_layout::{self, Joints};
 use crate::part_layout::{Piece, place};
 use crate::schema::flatten;
 use crate::slit_bend::SlitPattern;
 use crate::tab_layout::WindowSpec;
-use crate::values::{Values, raw_mm};
+use crate::values::Values;
 use crate::wall::{Joint, Wall};
-use crate::wall_plates::{Hollow, opening, plain, tabbed};
+use crate::wall_plates::{plain, tabbed};
 
 pub(crate) use schema::groups;
-
-/// A plate part's thickness that follows the wall: stored 0 means automatic.
-const FOLLOWING: [&str; 4] = [
-    "plate_thickness",
-    "cover_thickness",
-    "ring_thickness",
-    "lid_thickness",
-];
-
-/// The stored values with a resize applied before the schema clamps them: only the three inner
-/// sizes scale, so the slit count follows the new perimeter (spec `0147` criterion 7).
-fn edited(request: &GenerateRequest<'_>) -> StoredParams {
-    let mut raw = request.params.clone();
-    if let Some(Edit::Scale(factor)) = request.edit {
-        for (key, default) in [
-            ("inner_width", 120.0),
-            ("inner_depth", 80.0),
-            ("inner_height", 50.0),
-        ] {
-            let scaled = raw_mm(request.params, key, default) * factor.0;
-            raw.insert(
-                key.to_owned(),
-                ParamValue::Length(Length::from_mm(scaled)).to_stored(),
-            );
-        }
-    }
-    raw
-}
 
 /// The measures every part is built from, after all clamps.
 struct Sizes {
@@ -82,18 +55,16 @@ fn clamp(v: &mut Values<'_>) -> Sizes {
     v.limit_mm("corner_radius", 2.0 * wall, smallest / 2.0);
     let radius = v.mm("corner_radius");
     let seat = v.switch("lid") && v.switch("lid_seat");
-    // The ring's opening keeps two wall thicknesses across (a following value is limited quietly).
-    let ring_limit = ((smallest - 2.0 * wall) / 4.0).max(0.1);
+    let ring_limit = seat::ring_limit(smallest, wall);
     if v.own("ring_thickness").is_some() {
         v.limit_mm("ring_thickness", 0.1, ring_limit);
     }
-    let used = |v: &Values<'_>, key: &str| v.own(key).unwrap_or(wall);
     let (base, cover, lid) = (
-        used(v, "plate_thickness"),
-        used(v, "cover_thickness"),
-        used(v, "lid_thickness"),
+        material::used(v, "plate_thickness", wall),
+        material::used(v, "cover_thickness", wall),
+        material::used(v, "lid_thickness", wall),
     );
-    let ring = used(v, "ring_thickness").min(ring_limit);
+    let ring = material::used(v, "ring_thickness", wall).min(ring_limit);
     let mut thinnest = wall.min(base);
     if v.switch("base_cover") {
         thinnest = thinnest.min(cover);
@@ -109,11 +80,9 @@ fn clamp(v: &mut Values<'_>) -> Sizes {
         let front = width - 2.0 * radius;
         // The hollow is as wide as the front straight, once; on a circle as the radius.
         let widest = if front > 1e-2 { front } else { radius };
-        v.limit_mm("hollow_width", 5.0, widest.max(5.0));
-        let half = v.mm("hollow_width") / 2.0;
-        v.limit_mm("hollow_depth", half, (2.0 * ring + lid).max(half));
-        limits.push(("hollow_width", mm(widest.max(5.0))));
-        limits.push(("hollow_depth", mm((2.0 * ring + lid).max(half))));
+        let widest = widest.max(5.0);
+        let deepest = hollow::limit(v, widest, |half| (2.0 * ring + lid).max(half));
+        limits.extend(hollow::limits(widest, deepest));
     }
     // A raised base keeps a bridge of one wall thickness to the edge.
     let inset = v.mm("base_inset");
@@ -153,16 +122,12 @@ fn plates(
         v.switch("lid_seat"),
         v.switch("base_cover"),
     );
-    let mm = Length::from_mm;
     let mut plates: Vec<Piece> = Vec::new();
     if cover_on {
         plates.push(Piece::new(vec![plain(outer, None)], s.cover, "cover"));
     }
     if lid_on {
-        let hollow = (seat && v.switch("finger_hollow")).then(|| Hollow {
-            width: v.mm("hollow_width"),
-            depth: v.mm("hollow_depth"),
-        });
+        let hollow = hollow::read(v, seat);
         if seat {
             plates.push(Piece::new(vec![plain(outer, hollow)], s.lid, "lid"));
         } else {
@@ -179,21 +144,8 @@ fn plates(
         "base",
     ));
     if lid_on && seat {
-        let ring_width = 2.0 * s.ring;
-        let hole = Footprint::rounded_rect(
-            mm(s.width - 2.0 * ring_width),
-            mm(s.depth - 2.0 * ring_width),
-            mm((s.radius - ring_width).max(0.0)),
-            mm(s.wall),
-        );
-        plates.push(Piece::new(
-            vec![
-                tabbed(inner, tabs, joints.half(s.ring), s.wall),
-                opening(&hole),
-            ],
-            s.ring,
-            "ring",
-        ));
+        let hole = seat::opening_footprint((s.width, s.depth, s.radius), (s.ring, s.wall));
+        plates.push(seat::ring(inner, (tabs, joints), (s.ring, s.wall), &hole));
     }
     plates
 }
@@ -201,7 +153,7 @@ fn plates(
 /// Generates the rounded box `request` asks for.
 pub(crate) fn generate(request: &GenerateRequest<'_>) -> Generated {
     let schema = flatten(groups());
-    let mut v = Values::read(&schema, &edited(request));
+    let mut v = Values::read(&schema, &size::scaled(request, &schema));
     if v.choice("top_shape") == "curved" {
         return curved_top::generate(request, v);
     }
@@ -309,22 +261,8 @@ fn used_values(
     s: &Sizes,
     pattern: &SlitPattern,
 ) -> Vec<(&'static str, ParamValue)> {
-    let mut used = Vec::new();
-    let length = |mm: f64| ParamValue::Length(Length::from_mm(mm));
-    for (key, value) in FOLLOWING.into_iter().zip([s.base, s.cover, s.ring, s.lid]) {
-        if v.mm(key) == 0.0 {
-            used.push((key, length(value)));
-        }
-    }
-    if v.mm("slit_width") == 0.0 {
-        used.push(("slit_width", length(pattern.width.as_mm())));
-    }
-    if v.mm("slit_spacing") == 0.0 {
-        used.push(("slit_spacing", length(pattern.spacing.as_mm())));
-    }
-    if v.count("slit_rows") == 0 {
-        used.push(("slit_rows", ParamValue::Count(pattern.rows)));
-    }
+    let mut used = material::used_parts(v, [s.base, s.cover, s.ring, s.lid]);
+    used.extend(slits::used(v, pattern, pattern.spacing.as_mm()));
     used
 }
 

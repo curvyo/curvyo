@@ -23,10 +23,10 @@ use curvyo_extension_core::{
     Warning,
 };
 
+use crate::fields::{hollow as hollow_fields, material, slits};
 use crate::joint_layout;
 use crate::part_layout::{Placed, place};
 use crate::schema::flatten;
-use crate::slit_bend::SlitKind;
 use crate::values::{Values, raw_mm};
 use crate::wall::LocalSpacing;
 use build::{Measures, build};
@@ -36,14 +36,6 @@ pub(crate) use schema::groups;
 
 #[cfg(test)]
 mod tests;
-
-/// A plate part's thickness that follows the wall: stored 0 means automatic.
-const FOLLOWING: [&str; 4] = [
-    "plate_thickness",
-    "cover_thickness",
-    "ring_thickness",
-    "lid_thickness",
-];
 
 fn scaled(path: &ClosedPath, factor: f64) -> ClosedPath {
     let by = |p: Point| Point::new(p.x * factor, p.y * factor);
@@ -132,12 +124,11 @@ fn measures(v: &mut Values<'_>, area: f64, draft: bool) -> Measures {
     v.limit_mm("thickness", 0.0, libm::sqrt(area) / 4.0);
     let wall = v.mm("thickness");
     let (seat, lid_on) = (v.switch("lid") && v.switch("lid_seat"), v.switch("lid"));
-    let used = |v: &Values<'_>, key: &str| v.own(key).unwrap_or(wall);
     let (base, cover, ring, lid) = (
-        used(v, "plate_thickness"),
-        used(v, "cover_thickness"),
-        used(v, "ring_thickness"),
-        used(v, "lid_thickness"),
+        material::used(v, "plate_thickness", wall),
+        material::used(v, "cover_thickness", wall),
+        material::used(v, "ring_thickness", wall),
+        material::used(v, "lid_thickness", wall),
     );
     let thinnest = thinnest_part(v, [wall, base, cover, ring, lid], lid_on, seat);
     v.limit_mm("kerf", 0.0, thinnest / 2.0);
@@ -150,12 +141,8 @@ fn measures(v: &mut Values<'_>, area: f64, draft: bool) -> Measures {
         v.limit_mm("joint_width", joint_layout::least_width(kerf), f64::MAX);
     }
     let strip_height = v.mm("base_inset") + base + height + top_part(lid_on, seat, ring, lid);
-    let (pattern, _) = crate::fields::slits::read(v, (wall, kerf, 2.0 * wall), strip_height);
-    let least = if pattern.kind == SlitKind::Wave {
-        (pattern.width.as_mm() + 1.0) / 0.88
-    } else {
-        pattern.width.as_mm() + 1.0
-    };
+    let (pattern, _) = slits::read(v, (wall, kerf, 2.0 * wall), strip_height);
+    let least = slits::least_spacing(pattern.kind, pattern.width.as_mm());
     Measures {
         wall,
         base,
@@ -169,8 +156,7 @@ fn measures(v: &mut Values<'_>, area: f64, draft: bool) -> Measures {
         lid_on,
         seat,
         cover_on: v.switch("base_cover"),
-        hollow: (seat && v.switch("finger_hollow"))
-            .then(|| (v.mm("hollow_width"), v.mm("hollow_depth"))),
+        hollow: hollow_fields::read(v, seat).map(|h| (h.width, h.depth)),
         pattern,
         local: (v.own("slit_spacing").is_none()).then_some(LocalSpacing {
             factor: 0.22,
@@ -188,23 +174,10 @@ fn used_values(
     m: &Measures,
     smallest_gap: Option<f64>,
 ) -> Vec<(&'static str, ParamValue)> {
-    let length = |mm: f64| ParamValue::Length(Length::from_mm(mm));
     let mut used = Vec::new();
-    for (key, value) in FOLLOWING.into_iter().zip([m.base, m.cover, m.ring, m.lid]) {
-        if v.mm(key) == 0.0 {
-            used.push((key, length(value)));
-        }
-    }
-    if v.mm("slit_width") == 0.0 {
-        used.push(("slit_width", length(m.pattern.width.as_mm())));
-    }
-    if v.mm("slit_spacing") == 0.0 {
-        let fallback = (0.22 * 2.0 * m.wall).max(m.pattern.width.as_mm() + 1.0);
-        used.push(("slit_spacing", length(smallest_gap.unwrap_or(fallback))));
-    }
-    if v.count("slit_rows") == 0 {
-        used.push(("slit_rows", ParamValue::Count(m.pattern.rows)));
-    }
+    used.extend(material::used_parts(v, [m.base, m.cover, m.ring, m.lid]));
+    let fallback = (0.22 * 2.0 * m.wall).max(m.pattern.width.as_mm() + 1.0);
+    used.extend(slits::used(v, &m.pattern, smallest_gap.unwrap_or(fallback)));
     used
 }
 

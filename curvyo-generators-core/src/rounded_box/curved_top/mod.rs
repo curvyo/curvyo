@@ -15,6 +15,7 @@ mod tests;
 use curvyo_document_core::{Length, Point};
 use curvyo_extension_core::{Edit, GenerateRequest, Generated, ParamValue};
 
+use crate::fields::{hollow, slits};
 use crate::joint_layout::Joints;
 use crate::part_layout::{Piece, place};
 use crate::slit_bend::SlitPattern;
@@ -63,12 +64,7 @@ pub(super) fn generate(request: &GenerateRequest<'_>, mut v: Values<'_>) -> Gene
     let mut s = clamp::clamp(&mut v);
     let pattern = clamp::slit_pattern(&mut v, &mut s);
     let draft = matches!(request.edit, Some(Edit::Draft));
-    let hollow = v
-        .switch("finger_hollow")
-        .then(|| crate::wall_plates::Hollow {
-            width: v.mm("hollow_width"),
-            depth: v.mm("hollow_depth"),
-        });
+    let hollow = hollow::read(&v, true);
     let tabs = u32::try_from(strip::tab_centres(&s).len()).unwrap_or(u32::MAX);
     s.used_count = plates::Counts::of(&s).most_fingers().max(tabs);
     let strip = strip::strip(&s, pattern, draft);
@@ -129,15 +125,7 @@ fn used_values(
             used.push((key, length(value)));
         }
     }
-    if v.mm("slit_width") == 0.0 {
-        used.push(("slit_width", length(pattern.width.as_mm())));
-    }
-    if v.mm("slit_spacing") == 0.0 {
-        used.push(("slit_spacing", length(pattern.spacing.as_mm())));
-    }
-    if v.count("slit_rows") == 0 {
-        used.push(("slit_rows", ParamValue::Count(pattern.rows)));
-    }
+    used.extend(slits::used(v, pattern, pattern.spacing.as_mm()));
     used
 }
 

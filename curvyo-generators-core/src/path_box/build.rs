@@ -371,11 +371,7 @@ impl Built {
 /// Builds the parts of the box of `points` (clockwise on screen).
 pub(crate) fn build(checked: &Checked, asked: &Measures) -> (Built, Footprint, Vec<Tab>) {
     let m = asked;
-    let least = if m.pattern.kind == crate::slit_bend::SlitKind::Wave {
-        (m.pattern.width.as_mm() + 1.0) / 0.88
-    } else {
-        m.pattern.width.as_mm() + 1.0
-    };
+    let least = crate::fields::slits::least_spacing(m.pattern.kind, m.pattern.width.as_mm());
     let plan = plan(checked, m, 2.0 * least);
     let widest = [m.base, m.ring, m.lid].into_iter().fold(0.0, f64::max);
     let fitted = plan.footprint.joint_fit(m.joints, widest);
