@@ -131,6 +131,21 @@ pub(crate) struct FingerFit {
 /// Fits the typed count, gap and spread to the three inner `spans` for fingers of `width`, moves
 /// the stored values that do not fit and splits each span.
 pub(crate) fn fit_fingers(v: &mut Values<'_>, spans: [f64; 3], width: f64) -> FingerFit {
+    let (fitted, [along_width, along_depth, along_height]) = fit_finger_spans(v, spans, width);
+    FingerFit {
+        fitted,
+        finger: (along_width, along_depth, along_height),
+    }
+}
+
+/// Fits the typed count, gap and spread to every span of `spans` for fingers of `width` (the
+/// hinge box's In wall adds a fourth, ADR 0106 Amendment 3 decision 4), moves the stored values
+/// that do not fit and returns the pieces of each span in order.
+pub(crate) fn fit_finger_spans<const N: usize>(
+    v: &mut Values<'_>,
+    spans: [f64; N],
+    width: f64,
+) -> (Fitted, [Split; N]) {
     // Finger width is the Joint size: its own clamps stay, the layout fits count, gap and spread.
     let asked = Joints::read(v, "finger_width");
     let mut fitted = joint_layout::fit_fingers(
@@ -146,14 +161,7 @@ pub(crate) fn fit_fingers(v: &mut Values<'_>, spans: [f64; 3], width: f64) -> Fi
         width: Some(width),
         ..fitted.joints
     };
-    let split = |span: f64| joint_layout::finger_split(span, width, &joints);
-    let finger = (split(spans[0]), split(spans[1]), split(spans[2]));
-    fitted.used_count = Some(
-        finger
-            .0
-            .fingers()
-            .max(finger.1.fingers())
-            .max(finger.2.fingers()),
-    );
-    FingerFit { fitted, finger }
+    let splits = spans.map(|span| joint_layout::finger_split(span, width, &joints));
+    fitted.used_count = splits.iter().map(Split::fingers).max();
+    (fitted, splits)
 }
