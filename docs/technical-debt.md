@@ -18,6 +18,24 @@ write a different byte than the native golden, the exposure the Cut-out margin a
 **Resolution:** run `burn_goldens.rs` under `--target wasm32-unknown-unknown` in CI like
 `adjust_goldens.rs` (ADR 0073 §1). (issue: [#538](https://github.com/curvyo/curvyo/issues/538))
 
+## Every editor-wasm acceptance test links its own large binary (machine families, 2026-11-29)
+
+`curvyo-editor-wasm/tests/` holds several hundred integration test files; each links the whole crate with
+its dependencies into its own debug binary, so `target/debug/deps` grew past 600 GB during the machine
+families work and filled the disk twice (linker bus errors, "No space left on device"). **Resolution:** merge
+the tester files into a few test binaries (one `tests/acceptance/main.rs` with modules), and/or
+`[profile.dev] debug = 0` for tests; a refactorer pass. Until then a long session deletes
+`target/debug/deps` and `target/debug/incremental` when `df` drops under 25 GB.
+
+## Machine families UI: old-style spots and broken browser scripts (`0159`–`0161`, ADR 0098, 2026-11-29)
+
+About 19 places in the new family components (Machines tab, family operation bodies, work areas) still use the
+pre-`0164` look (`rounded-md`, hand-set icon sizes). The browser scripts in `frontend/tests/browser/*.cjs`
+`fill()` the laser Power/Speed fields as text boxes, which are Value fields now (Frage 438 A); they are not
+part of the gate. Several view functions (`plotter_view`, `plotter_job`, `embroidery_view`,
+`FamilyBodyView`, `MachineRowView`, `FieldView`) are over ~60 lines. **Resolution:** a UX pass plus a
+refactorer pass in the next machine-families slice.
+
 ## The per-user record envelope and merge rule live in `curvyo-laser-core` (`0151` slice 3, ADR 0105, 2026-11-28)
 
 Generator presets are not laser data, yet their record reuses `record_envelope::open` and
@@ -25,6 +43,9 @@ Generator presets are not laser data, yet their record reuses `record_envelope::
 depends on laser-core and a move would widen the story PR. **Resolution:** move the envelope, `RecordMerge`
 and the newest-`modified` rule to `curvyo-document-core` beside `library_list` (a behaviour-preserving move,
 re-exported from laser-core). Trigger: a further non-laser record kind, or a refactorer pass.
+**Update 2026-11-29 (machine families, ADR 0097):** the envelope, kind dispatch and merge now live in
+`curvyo-library-core`; generator presets call it there (`curvyo-ui-core/src/preset_record.rs`). Remove this
+entry once the reviewer confirms nothing in laser-core is left of it.
 
 ## A code's glyph funnel does not fail closed (`0144` slice 2, ADR 0092 review, 2026-11-27)
 
