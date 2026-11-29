@@ -14,7 +14,9 @@ topic where the PO's renumbering is pending.
   only) for both; the Pin geometry (lid, pins, slotted discs, bearings, the tail stop, fits) and
   the Band geometry (the flat slit band in the lid); keys, clamps, part keys per hinge, Detach, what
   an older build does, goldens per hinge, CPU budget; no `format_version` change. Amendment 1: the
-  shared `fields/` module (built).
+  shared `fields/` module (built). Amendment 2: the catch (`catch`), the hinge side (`hinge_side`,
+  part keys per role, names per position) and the aligned common fields (slices 2, 3, criteria 30
+  to 33).
 - [ADR 0082](../../docs/adr/0082-generator-plate-joints-corner-rule-and-rounded-box.md): corner rule
   (§1), kerf and clearance (§2), slit pattern and two columns per bend (§6), part keys and Detach
   (§10). Unchanged.
@@ -150,3 +152,67 @@ shipped kind is the customer's decision. Defaults keep every shipped kind unchan
     its keys and rules; its tabs enter notches in the two side walls' top edges only, for both
     hinges (the front carries the hollow, the Band's back wall is fingered into the lid; new mating
     test); it stops the lid closing, not opening (ADR 0106 decision 3, Amendment 1 "The frame").
+
+## Slices 2 and 3 and the alignment (ADR 0106 Amendment 2, 2026-11-29)
+
+Read against `curvyo-generators-core` at `11fbeb762` and the PO's and UX's drafts of the same day
+(criteria 19 to 33, UX notes §12 to §15). Decisions, all **(Proposal)**:
+
+- **Catch:** key `catch` (Switch, default off, no `initial`), last Lid row. Two catches at W'/4 and
+  3W'/4 of the catch wall; each a **lug** of the lid's own material (2t wide, flush with the wall's
+  outer face, t + q in from the free edge) between two **cheeks** standing t up out of the catch
+  wall's top (t wide, tops flush with the lid's top); the slot between the cheeks is 2t - p with the
+  press p = 0.1 mm (constant); the lid is notched round each cheek with q = 0.2 mm clear. Kerf as
+  ADR 0082 §2, no Clearance. Rejected: a capped front with the lid cut back along its whole free
+  edge; a barbed split tenon (the upgrade if friction does not hold).
+- **Code:** `hinge_box/catch.rs`; catch wall top and Pin lid front as `Edge::Runs`, Band lid as
+  `Ends.start` steps; `plate.rs` lets a hollow share a top edge with `Edge::Runs` (additive, slice 1
+  goldens byte for byte).
+- **Hinge side:** key `hinge_side` (`back` default, `left`, `right`, `front`; unknown reads `back`
+  with `unknown_hinge_side`), second Hinge row. The generator builds in a hinge frame
+  (`hinge_box/side.rs`); one map turns a frame size into its physical key for every read and
+  clamp. **Part keys stay per role** (`back` hinge wall, `front` catch wall, `left`/`right` cheek
+  walls with their bearings and discs): Detach memberships keep their part through a switch, the
+  key list never changes, Back is slice 1 exactly. Names by position in ui-core `part_name`, which
+  gains the record's params (public API change in ui-core only).
+- **Older builds:** the slice 1 build regenerates a Left box as Back on its next edit and drops the
+  two keys (the additive-key precedent); no `format_version` change.
+- **Alignment:** "Thickness" in all four kinds, Box Inner width default 120 by `default` (every
+  record and preset holds the full map, so stored values stay; a damaged value now reads 120).
+  Joint size, Slit pattern and the slit rows' group stay per kind and on the exemption list.
+
+## Spec items for the PO (slices 2, 3, alignment; C1 to C5, S1 to S4, A1 to A3)
+
+- C1. **Criterion 20:** say how the lug reaches the slot: the slot is the gap between two cheeks
+  that stand t up out of the front wall's top; the lid is notched round each cheek. Lug 2t wide,
+  t + q (3.2 mm) from the free edge; cheeks t wide and t tall.
+- C2. **Criterion 20 placement:** lug centres at a quarter and three quarters of the catch wall's
+  outer length (31.5 and 94.5 mm at the default box), not only "symmetric".
+- C3. **Criterion 22 numbers:** hollow width at most W'/2 - 8t - 2q + p (38.7 mm at the default
+  box); catch wall inner length at least 31.6 (Finger hollow on; 27.6 off) / 54.6 / 108.6 mm at
+  t = 1.5 / 3 / 6, raised with the
+  notice naming that wall's size field (Inner width for Back and Front, Inner depth for Left and
+  Right).
+- C4. **Criterion 21:** the press is the lug against the gap between its cheeks, measured on the
+  part edges (the drawn path moved back by k/2); the lid's notches
+  keep q = 0.2 mm off the cheeks' outer faces and behind them (not a press, not Clearance).
+- C5. **Criterion 22:** the frame cannot overlap (cheeks above its top, notches in the lid); the
+  hollow's depth keeps its meaning (the front's top does not move). Criterion 24's goldens as named.
+- S1. **Criterion 26:** stored keys stay per role (`back` = hinge wall, `front` = catch wall,
+  `left`/`right` = cheek walls, `bearing-*`, `disc-*` on them); shown names by position in the
+  shipped words (UX notes §13.4), not "Front wall"; an operation name Detach wrote is not renamed.
+- S2. **Criterion 28:** for Left and Right the leaves, the radius bound and the Pin's tail run along
+  x, so the field raised is **Inner width**, not depth (UX notes §15.2); the Pin's axis offset
+  depends on t and the angle only.
+- S3. **Criterion 25:** an older build (PR #544) regenerates a Left box as Back on its next edit and
+  drops `hinge_side` and `catch`; a newer build reads absent keys as Back and off.
+- S4. **Criterion 27 / UX notes §15.1:** four cells or two is the customer's; the build serves
+  either. Lid overhang: no key (out of scope, as the draft says).
+- A1. **Criterion 31:** the Box's `default` changes (not a new-object-only value): stored boxes and
+  presets keep their value because each stores the full map; a damaged stored width now reads 120.
+- A2. **Criterion 33 re-blessing:** schema snapshot (hinge-box + `catch`, `hinge_side`; rounded-box
+  and path-box thickness label; box `inner_width` default); `box_default.txt`; new goldens
+  `hinge_box_pin_catch`, `hinge_box_band_catch`, `hinge_box_pin_left`, `hinge_box_band_front`;
+  tests naming "Wall thickness" or the 100 mm Box (list in ADR 0106 Amendment 2 decision 10).
+- A3. **Criteria 30, 31 change accepted behaviour** (`CLAUDE.md` §3): they supersede items 11 and
+  14 above under Frage 474 A; the lead confirms in one batched Frage, default "apply".
