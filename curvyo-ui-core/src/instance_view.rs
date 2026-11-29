@@ -51,12 +51,16 @@ pub fn part_name(key: &str) -> Option<&'static str> {
         "left" => "Left end plate",
         "right" => "Right end plate",
         "front" => "Front",
+        "finder" => "Finder",
         _ => return None,
     })
 }
 
 /// The kind whose parts can be detached in this slice (`0147`).
 const DETACHABLE_KIND: &str = "curvyo.generators/rounded-box";
+
+/// The id prefix of the codes extension, whose QR code lists its Finder part (ADR 0091 P6).
+const CODES_PREFIX: &str = "curvyo.codes/";
 
 /// What the Properties panel shows for one generated object.
 #[derive(Debug, Clone, Serialize)]
@@ -122,20 +126,30 @@ pub fn view(settings: &ExtensionSettings, snapshot: &GeneratedSnapshot) -> Insta
     });
     let parts = generated
         .as_ref()
-        .filter(|_| snapshot.record.kind == DETACHABLE_KIND)
         .map(|generated| {
-            generated
+            let rounded_box = snapshot.record.kind == DETACHABLE_KIND;
+            let listed = generated
                 .parts
                 .iter()
+                .filter(|part| {
+                    if rounded_box {
+                        part.key != "finder"
+                    } else {
+                        // A code lists its Finder only: the Background never reaches a job.
+                        part.key == "finder" && snapshot.record.kind.starts_with(CODES_PREFIX)
+                    }
+                })
                 .filter_map(|part| {
                     Some(PartView {
                         key: part.key.to_string(),
                         name: part_name(&part.key)?,
                     })
                 })
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            (rounded_box, listed)
         })
-        .filter(|parts| parts.len() > 1)
+        .filter(|(rounded_box, listed)| !listed.is_empty() && (!rounded_box || listed.len() > 1))
+        .map(|(_, listed)| listed)
         .unwrap_or_default();
     let problem = generated
         .as_ref()

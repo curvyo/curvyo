@@ -52,12 +52,82 @@ impl Session {
         };
         value["parts"] = Value::Array(rows);
         self.hide_colour_rows_on_laser_pages(&mut value);
+        self.annotate_colour_rows(&snapshot.record.kind, &mut value);
         value["contrast_low"] = Value::Bool(self.code_contrast_is_low(id, &snapshot.record.kind));
         value["family"] = self.family_json(&snapshot.record.kind);
         // The face the text is set in is not loaded yet, or missing on this computer (ADR 0092 §3).
         value["loading"] = Value::Bool(self.code_loading(id));
         value["font_missing"] = Value::Bool(self.code_font_missing(id));
         value.to_string()
+    }
+
+    /// The kind of the block now shown: the pending object's, else the one selected generated
+    /// object's.
+    fn block_kind(&self) -> Option<String> {
+        if let Some(kind) = self.pending_subject() {
+            return Some(kind);
+        }
+        let selected = self.selected_generated();
+        let [id] = selected[..] else {
+            return None;
+        };
+        self.document
+            .generated(id)
+            .map(|snapshot| snapshot.record.kind)
+    }
+
+    /// The keys of the kind's colour parameters in schema order: the eyedropper's targets
+    /// (`PaintTarget::GeneratedColour(n)` is the `n`-th).
+    fn colour_keys(&self, kind: &str) -> Vec<&'static str> {
+        instance::find_kind(&self.manufacturing.extensions, kind)
+            .map(|found| {
+                found
+                    .kind
+                    .params()
+                    .filter(|param| matches!(param.kind, curvyo_extension_core::ParamKind::Colour))
+                    .map(|param| param.key)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Gives every colour row its `colour_index` (the eyedropper's target) and the panel the
+    /// `picking_colour` of the eyedropper now running for this block, `null` for none.
+    pub(super) fn annotate_colour_rows(&self, kind: &str, value: &mut Value) {
+        let keys = self.colour_keys(kind);
+        if let Some(rows) = value["rows"].as_array_mut() {
+            for row in rows {
+                let at = row["param"]["key"]
+                    .as_str()
+                    .and_then(|key| keys.iter().position(|k| *k == key));
+                if let Some(at) = at {
+                    row["colour_index"] = json!(at);
+                }
+            }
+        }
+        value["picking_colour"] = match self.colour_pick_target() {
+            Some(curvyo_ui_core::PaintTarget::GeneratedColour(n)) => json!(n),
+            _ => Value::Null,
+        };
+    }
+
+    /// The eyedropper's write: the `index`-th colour row of the block now shown takes `color`
+    /// (the pending object's values, or one step of the selected object). `false` when there is
+    /// no such row or the value did not change.
+    pub(in crate::session) fn set_generated_colour(
+        &mut self,
+        index: usize,
+        color: curvyo_document_core::Color,
+    ) -> bool {
+        let Some(kind) = self.block_kind() else {
+            return false;
+        };
+        let Some(key) = self.colour_keys(&kind).get(index).copied() else {
+            return false;
+        };
+        let text = json!([color.r, color.g, color.b]).to_string();
+        serde_json::from_str::<Value>(&self.set_generated_value(key, &text))
+            .is_ok_and(|answer| answer["written"] == true)
     }
 
     /// On a laser page colours are operations, not paints (`0144` criterion 25): the Finder

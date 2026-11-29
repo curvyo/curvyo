@@ -24,6 +24,9 @@ pub enum PaintTarget {
     /// Stop `n` of the edited gradients (`specs/0124-gradient-fill` criterion 3): only a
     /// target, never the source of a pick.
     GradientStop(usize),
+    /// The `n`-th colour row of the Generator block's kind (`specs/0151-generator-ui-polish`
+    /// slice 4): only a target, never the source of a pick.
+    GeneratedColour(usize),
 }
 
 impl PaintTarget {
@@ -34,6 +37,11 @@ impl PaintTarget {
             "stroke" => Some(Self::Stroke),
             "fill" => Some(Self::Fill),
             "background" => Some(Self::Background),
+            _ if name.starts_with("generated-") => name
+                .strip_prefix("generated-")
+                .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                .and_then(|n| n.parse().ok())
+                .map(Self::GeneratedColour),
             _ => name
                 .strip_prefix("stop-")
                 .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
@@ -50,6 +58,7 @@ impl PaintTarget {
             Self::Fill => "Fill",
             Self::Background => "Background",
             Self::GradientStop(_) => "Gradient stop",
+            Self::GeneratedColour(_) => "Generator colour",
         }
     }
 
@@ -61,6 +70,7 @@ impl PaintTarget {
             Self::Fill => "fill".to_owned(),
             Self::Background => "background".to_owned(),
             Self::GradientStop(n) => format!("stop-{n}"),
+            Self::GeneratedColour(n) => format!("generated-{n}"),
         }
     }
 }

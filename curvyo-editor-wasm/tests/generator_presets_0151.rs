@@ -732,3 +732,21 @@ fn c27_conflict_switch_off_and_delete() {
     assert!(net.session(a).delete_generator_preset(&p1));
     assert!(net.within(5_000, |net| net.names(b).is_empty()));
 }
+
+/// `0151` slice 4 item 2 (UX notes P9 "drawn from the kind's default ghost"): every kind with an
+/// outline of its own has a tile drawing; a Box from path has none; an unknown kind has none.
+#[test]
+fn p9_a_tile_is_drawn_from_the_kinds_default_ghost() {
+    let s = session();
+    for kind in [BOX, GEAR, QR, "curvyo.generators/rounded-box"] {
+        let ghost = json_of(&s.library_generator_ghost_json(kind));
+        assert!(ghost["d"].as_str().unwrap().starts_with('M'), "{kind}");
+        assert!(ghost["width"].as_f64().unwrap() > 1.0, "{kind}");
+        assert!(ghost["height"].as_f64().unwrap() > 1.0, "{kind}");
+    }
+    assert_eq!(
+        s.library_generator_ghost_json("curvyo.generators/path-box"),
+        ""
+    );
+    assert_eq!(s.library_generator_ghost_json("curvyo.future/spring"), "");
+}

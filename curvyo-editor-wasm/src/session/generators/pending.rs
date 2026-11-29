@@ -196,6 +196,7 @@ impl Session {
         };
         value["parts"] = Value::Array(Vec::new());
         self.hide_colour_rows_on_laser_pages(&mut value);
+        self.annotate_colour_rows(kind, &mut value);
         value["contrast_low"] = Value::Bool(false);
         value["family"] = self.family_json(kind);
         value["loading"] = Value::Bool(self.pending_loading(kind));
