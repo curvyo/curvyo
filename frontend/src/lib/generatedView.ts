@@ -51,6 +51,8 @@ export interface GeneratedRow {
   /** A number for a length, count, angle, percent or ratio; a boolean for a switch; an option id
    * for a choice; the text of a text row; the face name of a font row. */
   value: number | boolean | string;
+  /** A colour row's eyedropper target (`PaintTarget::GeneratedColour(n)`), `null` for any other row. */
+  colourIndex: number | null;
 }
 
 /** The Symbology group of a family of kinds (`specs/0144` criterion 20, ADR 0092 §2). */
@@ -99,6 +101,8 @@ export interface GeneratedView {
   pending: boolean;
   /** The subject line: "New gear" for the pending object, else the kind's name. */
   subject: string;
+  /** The `colourIndex` of the row whose eyedropper is picking, `null` for none. */
+  pickingColour: number | null;
 }
 
 /** The decoder of `generated_panel_json`: `null` for no block. */
@@ -121,6 +125,7 @@ export function decodeGeneratedView(text: string): GeneratedView | null {
     font_missing?: unknown;
     pending?: unknown;
     subject?: unknown;
+    picking_colour?: unknown;
     parts?: { key: string; name: string; detached?: boolean; operation?: string; can_detach?: boolean }[];
     rows?: {
       group: string;
@@ -136,6 +141,7 @@ export function decodeGeneratedView(text: string): GeneratedView | null {
       state?: string | null;
       limit?: { value: unknown } | null;
       problem?: string | null;
+      colour_index?: unknown;
     }[];
   };
   if (typeof view.label !== "string" || view.known !== true || !Array.isArray(view.rows)) {
@@ -150,6 +156,7 @@ export function decodeGeneratedView(text: string): GeneratedView | null {
     fontMissing: view.font_missing === true,
     pending: view.pending === true,
     subject: typeof view.subject === "string" ? view.subject : view.label,
+    pickingColour: typeof view.picking_colour === "number" ? view.picking_colour : null,
     parts: (view.parts ?? []).map((part) => ({
       key: part.key,
       name: part.name,
@@ -169,6 +176,7 @@ export function decodeGeneratedView(text: string): GeneratedView | null {
       problem: typeof row.problem === "string" ? row.problem : null,
       defaultValue: fontName(row.param.default?.value ?? row.value.value, row.param.kind),
       value: fontName(row.value.value, row.param.kind),
+      colourIndex: typeof row.colour_index === "number" ? row.colour_index : null,
     })),
   };
 }

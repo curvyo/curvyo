@@ -702,7 +702,7 @@ export function LibraryBrowser({ api, layout, onSwitchView, canvasRef, onReturnF
           {/* The built-in Generators set (`specs/0151` slice 3): from the session, never scanned. */}
           {searching ? null : (
             <div className="max-h-[40%] shrink-0 overflow-y-auto border-b border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)]">
-              <GeneratorsSet {...ctx} version={store.version} />
+              <GeneratorsSet {...ctx} canvasRef={canvasRef} version={store.version} />
             </div>
           )}
           <SetsGrid

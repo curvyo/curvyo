@@ -55,7 +55,12 @@ export interface GeneratorBlockApi {
   /** A number, switch or choice into a row; `"committed"`, `"unchanged"` or `"invalid:<code>"`. */
   setValue: (key: string, value: number | boolean | string | [number, number, number]) => string;
   /** A value stepped or typed into a row, drawn on the canvas without writing (UX notes §7). */
-  preview: (key: string, value: number | string) => void;
+  preview: (key: string, value: number | string | [number, number, number]) => void;
+  /** The eyedropper of the colour row `index` (`colourIndex`): starts, or ends when running. */
+  beginColourPick: (index: number) => void;
+  /** The hue, saturation and value of a packed colour, and the packed colour of those (Rust's rounding). */
+  hsvOf: (rgb: number) => [number, number, number];
+  rgbOf: (hue: number, saturation: number, value: number) => number;
   /** Drops the preview of a stepped value (Escape, or the field left without a commit). */
   cancelPreview: () => void;
   /** The Symbology group's press: switches the selected code to this kind in one step. */
@@ -118,7 +123,7 @@ export function useGeneratorBlock(editor: GeneratorsEditor): GeneratorBlockApi {
     [getSession, sync],
   );
   const preview = useCallback(
-    (key: string, value: number | string) => {
+    (key: string, value: number | string | [number, number, number]) => {
       const session = getSession();
       if (!session) {
         return;
@@ -163,11 +168,32 @@ export function useGeneratorBlock(editor: GeneratorsEditor): GeneratorBlockApi {
     },
     [getSession, sync],
   );
+  const beginColourPick = useCallback(
+    (index: number) => {
+      getSession()?.begin_colour_pick(`generated-${index}`);
+      sync();
+    },
+    [getSession, sync],
+  );
+  const hsvOf = useCallback(
+    (rgb: number): [number, number, number] => {
+      const [hue, saturation, value] = getSession()?.colour_hsv(rgb) ?? [-1, 0, 0];
+      return [hue, saturation, value];
+    },
+    [getSession],
+  );
+  const rgbOf = useCallback(
+    (hue: number, saturation: number, value: number) => getSession()?.hsv_colour(hue, saturation, value) ?? 0,
+    [getSession],
+  );
   return {
     view,
     notice,
     setValue,
     preview,
+    beginColourPick,
+    hsvOf,
+    rgbOf,
     cancelPreview,
     switchKind,
     convert,

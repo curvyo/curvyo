@@ -447,3 +447,21 @@ test("a colour row decodes with its value as hex", () => {
   assert.equal(view?.rows[0].value, "#0A141E");
   assert.equal(view?.rows[0].defaultValue, "#FFFFFF");
 });
+
+test("a colour row carries its eyedropper index and the block says which one is picking (0151 slice 4)", () => {
+  const colour = {
+    group: "Colours",
+    param: { key: "background_colour", label: "Background", kind: { kind: "colour" } },
+    value: { kind: "colour", value: { r: 51, g: 102, b: 153 } },
+    colour_index: 1,
+  };
+  const view = decodeGeneratedView(
+    JSON.stringify({ id: "1", label: "QR code", known: true, rows: [MODULE, colour], picking_colour: 1 }),
+  );
+  assert.ok(view);
+  assert.equal(view.rows[0]?.colourIndex, null);
+  assert.equal(view.rows[1]?.colourIndex, 1);
+  assert.equal(view.rows[1]?.value, "#336699");
+  assert.equal(view.pickingColour, 1);
+  assert.equal(decodeGeneratedView(json([MODULE]))?.pickingColour, null);
+});
