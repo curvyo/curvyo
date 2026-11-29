@@ -245,11 +245,76 @@ fn switching_the_finder_colour_on_starts_it_as_the_fills_colour_in_the_same_step
 }
 
 #[test]
-fn the_parts_group_never_lists_the_background() {
-    // The Parts group is built for the rounded box only; a code has none yet, so the Background (a
-    // part that cannot be detached, ADR 0091 P6) is never offered. Detach part for the Finder is the
-    // core command; its Parts group row is left open (spec 0144 slice 4 notes).
+fn the_parts_group_lists_the_finder_and_never_the_background() {
+    // A QR with a Finder colour lists the Finder (Detach part, ADR 0091 P6); the Background never
+    // reaches a job, so it is never offered. `0151` slice 4 item 4.
     let (document, id, settings) = painted();
     let view = instance::view(&settings, &document.generated(id).unwrap());
-    assert!(view.parts.iter().all(|part| part.key != "background"));
+    let keys: Vec<&str> = view.parts.iter().map(|part| part.key.as_str()).collect();
+    assert_eq!(keys, ["finder"]);
+    assert_eq!(view.parts[0].name, "Finder");
+    // Finder colour off: no part, no row.
+    instance::change_value(
+        &document,
+        &settings,
+        id,
+        "finder_colour_on",
+        &ParamValue::Switch(false),
+    )
+    .unwrap();
+    let view = instance::view(&settings, &document.generated(id).unwrap());
+    assert_eq!(view.parts.len(), 0);
+}
+
+/// `0144` slice 4 left over (`0151` slice 4 item 5): a painted code with a stroke follows the
+/// SVG option Strokes as paths: a plain stroke without it, one outline path per part with it.
+#[test]
+fn a_painted_codes_stroke_follows_the_strokes_as_paths_option() {
+    use curvyo_document_core::{Length, StyleEdit};
+    use curvyo_text_core::FaceStore;
+    use curvyo_ui_core::{ExportScope, ImportFaces, SvgExportOptions, svg_export};
+    let (document, id, _) = painted();
+    for edit in [
+        StyleEdit::StrokeEnabled(true),
+        StyleEdit::StrokeColor(Color { r: 0, g: 0, b: 200 }),
+        StyleEdit::StrokeWidth(Length::from_mm(0.5)),
+    ] {
+        document.edit_style(&[id], &edit).unwrap();
+    }
+    let store = FaceStore::new();
+    let export = |strokes_as_paths: bool| {
+        let outcome = svg_export(
+            &document,
+            &document.read_objects(),
+            &ImportFaces {
+                faces: &[],
+                store: &store,
+                substitute: None,
+            },
+            &ExportScope {
+                selection: &[],
+                active_page: 0,
+            },
+            SvgExportOptions {
+                strokes_as_paths,
+                ..SvgExportOptions::default()
+            },
+        )
+        .unwrap();
+        curvyo_svg_core::write_svg(&outcome.svg)
+    };
+    let plain = export(false);
+    assert!(
+        plain.contains("stroke-width"),
+        "a plain stroke stays:\n{plain}"
+    );
+    let outlined = export(true);
+    assert!(
+        !outlined.contains("stroke-width") && !outlined.contains("stroke=\"#0000c8\""),
+        "no stroke attributes under Strokes as paths:\n{outlined}"
+    );
+    assert!(
+        outlined.matches("#0000c8").count() >= 2,
+        "the stroke outlines are filled paths in the stroke colour:\n{outlined}"
+    );
 }

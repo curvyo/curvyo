@@ -353,12 +353,21 @@ impl<'t, 'a> Parts<'t, 'a> {
                     object.gradient_box(),
                     self.t,
                 );
-                leaf_node(
-                    ExportState::default(),
-                    crate::svg_export_leaf::path_kind(&part, self.t),
-                    style,
-                    shadow,
-                )
+                let kind = crate::svg_export_leaf::path_kind(&part, self.t);
+                // Under Strokes as paths a part's stroke is outlined as for any path (criterion 146).
+                if self.options.strokes_as_paths && draws_stroke(&part.style) {
+                    let model = part.style.clone();
+                    let (outlines, markers) = stroked_outlines_of(&ObjectSnapshot::Path(part));
+                    let stroke = stroke_outline_anchors(&outlines, &model, markers)
+                        .map(|outline| offset_data(&outline, self.t));
+                    return Self::split(
+                        ExportState::default(),
+                        (kind, style, shadow),
+                        stroke,
+                        &model,
+                    );
+                }
+                leaf_node(ExportState::default(), kind, style, shadow)
             })
             .collect();
         ExportNode::Group {

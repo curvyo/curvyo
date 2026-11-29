@@ -104,6 +104,27 @@ impl Session {
         Value::Array(tiles).to_string()
     }
 
+    /// The default ghost of `kind` as the drawing of its Library tile (`0151` slice 4 item 2, UX
+    /// notes P9): `{d, width, height}` in millimetres, empty for a kind without a ghost (a Box
+    /// from path has no outline of its own) or one this build lacks. Asked once per kind and kept
+    /// by the page.
+    #[must_use]
+    pub fn library_generator_ghost_json(&self, kind: &str) -> String {
+        let Some(found) = instance::find_kind(&self.manufacturing.extensions, kind) else {
+            return String::new();
+        };
+        if found.kind.source.is_some() {
+            return String::new();
+        }
+        self.publish_code_glyphs(true);
+        instance::new_ghost_record(&found)
+            .and_then(|record| curvyo_ui_core::instance_preview::ghost_tile(&record))
+            .map(|tile| {
+                json!({"d": tile.d, "width": tile.width, "height": tile.height}).to_string()
+            })
+            .unwrap_or_default()
+    }
+
     /// The one closed outline a Box from path tile builds on.
     fn library_source(&self) -> Option<NodeId> {
         let &[id] = self.selection.ids() else {

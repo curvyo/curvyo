@@ -226,3 +226,44 @@ fn criterion_16_a_curved_top_lists_strip_end_plates_front_base() {
         .collect();
     assert_eq!(keys, ["strip", "left", "right", "front", "base"]);
 }
+
+/// `0151` slice 4 item 4: a QR with a Finder colour lists the Finder in its Parts group; Detach
+/// part gives it its own operation (the code keeps the rest), the Background is never listed.
+#[test]
+fn a_qr_codes_finder_is_detached_from_the_parts_group_and_the_background_is_not_listed() {
+    let mut s = Session::new(300_102);
+    s.add_page_of_kind("curvyo.laser", None).unwrap();
+    let page = s.active_manufacturing().unwrap().page.unwrap();
+    s.set_tool(Tool::Generators);
+    s.set_generator_kind("curvyo.codes/qr");
+    s.resize_viewport(1600.0, 900.0);
+    assert!(s.place_generated(page.origin.x + 200.0, page.origin.y + 150.0));
+    s.set_tool(Tool::Select);
+    let id = s.selected_generated()[0];
+    assert!(s.press_operation_kind("cut", true).is_some());
+    assert!(
+        panel(&s)["parts"].as_array().unwrap().is_empty(),
+        "no Finder colour, no part"
+    );
+    for key in ["finder_colour_on", "background"] {
+        let answer: Value = serde_json::from_str(&s.set_generated_value(key, "true")).unwrap();
+        assert_eq!(answer["written"], true, "{answer}");
+    }
+    let rows = panel(&s)["parts"].as_array().unwrap().clone();
+    let keys: Vec<&str> = rows.iter().map(|r| r["key"].as_str().unwrap()).collect();
+    assert_eq!(keys, ["finder"], "{rows:?}");
+    assert_eq!(rows[0]["name"], "Finder");
+    assert_eq!(rows[0]["can_detach"], true);
+    s.wipe_history();
+    assert!(s.detach_selected_part("finder"));
+    assert_eq!(s.undo_len(), 1, "one step");
+    assert_eq!(ops(&s).len(), 2);
+    assert_eq!(
+        ops(&s)[1].members,
+        vec![vec![id.with_part("finder").unwrap()]]
+    );
+    assert!(
+        !s.detach_selected_part("background"),
+        "the Background stays refused"
+    );
+}

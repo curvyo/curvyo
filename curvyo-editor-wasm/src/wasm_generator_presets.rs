@@ -67,6 +67,12 @@ impl WasmSession {
         self.session.library_generators_json()
     }
 
+    /// The drawing of a kind's Library tile as JSON `{d, width, height}`, empty for none.
+    #[must_use]
+    pub fn library_generator_ghost_json(&self, kind: &str) -> String {
+        self.session.library_generator_ghost_json(kind)
+    }
+
     /// Places `kind` from the Library with the preset `preset` (empty: the values last used), at
     /// the document point `(x, y)` when `at` is set, else the visible middle. Empty on success,
     /// else the reason.

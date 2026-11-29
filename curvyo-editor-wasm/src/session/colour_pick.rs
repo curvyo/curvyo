@@ -90,6 +90,10 @@ impl Session {
                 PaintTarget::GradientStop(index) => {
                     self.set_gradient_stop_hex(index, &hex) == Ok(true)
                 }
+                // One step of the pending or the selected generated object's colour row.
+                PaintTarget::GeneratedColour(index) => {
+                    self.set_generated_colour(index, picked.color)
+                }
                 // The colour controls exist only while the paint is Solid, so a pick
                 // keeps it (or makes it) Solid (`0040` criterion 37). A pick equal to
                 // the stored value writes nothing and still ends picking.
