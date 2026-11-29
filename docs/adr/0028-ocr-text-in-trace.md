@@ -146,3 +146,14 @@ pass) on that poster. The step-0 check of §7 is thereby met.
 edges (external only) and the API of §2 unchanged; the line acceptance of `ui-core::trace_ocr`
 moves with it. §4: the scoped `rayon` exception applies to `vectrace` and its dependents, still
 only through `rten`. The weights stay Apache-2.0 and are still passed in as bytes.
+
+## Note 2026-11-29 (spec 0158 slice 6, ADR 0095 amendment W3 to W5)
+
+A second caller of the recogniser, without the detector: handwriting to text renders each written
+line itself as a `LineCrop` (its fields are public at vectrace v0.1.1) and sends it to the pool's
+existing `ocr_read_crops` entry. §2's "no trait, no generic, no model registry: one model" stays:
+under Frage 484 default B there is still one recogniser, so no seam is added; the line render is
+recogniser-neutral and only `paddle_crop` is PaddleOCR-specific. Under option A (DE-HTR v2, a
+download) a second recogniser exists and an enum is added then, by its own ADR, with ADR 0075/0076
+for the model and the download. The weights, their hashes and the same-origin loading of §5 are
+unchanged; no vectrace release is needed.

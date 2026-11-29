@@ -1,4 +1,4 @@
-# UX notes: 0158 pen display (slice 1 Pressure Pencil, slice 2a Pen window, slice 2b Pen layout and Follow view, slice 3 Stroke quality)
+# UX notes: 0158 pen display (slice 1 Pressure Pencil, slice 2a Pen window, slice 2b Pen layout and Follow view, slice 3 Stroke quality, slice 4 Brushes, slice 5 Shape builder, slice 6 Handwriting)
 
 UX engineer, 2026-11-27. Slice 1 only (criteria 1 to 17 of `specification.md`, Frage 414 A). Checked
 against `frontend/src/components/ToolRail.tsx`, `frontend/src/workbenches/builtin.tsx`,
@@ -667,3 +667,511 @@ that continued or redrew the target leaves it the target.
   the line); the bands as `--hover-box`; the veil as `--context-dim` (about 2.4:1 black on canvas,
   visible and receding).
 - Pen window: the same names; the strip is a `role="toolbar"` "Pen options" as in 2b.
+
+# Slices 4 and 5: Brushes, Shape builder
+
+UX engineer, 2026-11-29. Slice 4 criteria 1 to 30 (4a Calligraphy and Marker, 4b Blob, 4c Width
+presets) and slice 5 criteria 1 to 34 (5a Recognition, 5b Triggers, 5c Scribble delete) of
+`specification.md`. Checked against `frontend/src/components/PencilBar.tsx`,
+`frontend/src/pen/{PenApp,PenRail,PenStrip,PenLayerPick,penLayout}.tsx`, `ui/toggle-group.tsx`,
+`ui/toggle-button.tsx`, `lib/widthPresets.ts`, `lib/barLayout.ts`, `specs/0164-ui-consistency`
+(Frage 457 A: bars wrap, no "More" menu; Frage 460 B: a bar shows only what applies) and the
+design-system rules "Bar overflow: expandable second row, never a dropdown icon" (customer
+2026-10-24) and "Hidden, not disabled". Design-system rows amended: "Pencil bar", "Pen strip",
+"Pen rail", "Live preview outline"; added: "Pencil brush controls", "Outline brush preview",
+"Calligraphy nib marker", "Blob merge highlight", "Hold dwell ring", "Shape snap preview",
+"Shape mode cursor", "Scribble delete highlight", token `--preview-fill`. Own choices are
+**(Proposal)**. Widths are estimates from the built controls; the build measures them in the
+browser build at 1920, 1366 and 800 px and the PR lists the measured row counts.
+
+## 13. Slice 4: Brushes, and the structure of the Pencil's options
+
+### 13.1 Structure: Brush first, only what the brush uses, rare values on row 2
+
+The Pencil now has 16 controls; a flat bar is 9 rows at 800 x 600 and does not fit the pen strip
+at 1366. **Decision (Proposal):**
+
+1. **Brush first.** The Brush choice (Round | Calligraphy | Marker) is the first group of the
+   Pencil bar and the second of the pen strip (after Layer, which keeps its 2b place).
+2. **Only what the brush uses is shown** (the design-system rule "Hidden, not disabled", as the
+   Select bar of `0164` Frage 460 B). Brush sits left of everything it governs, so a change never
+   moves a control under the pointer; the bar only gets shorter or longer to the right. A hidden
+   control keeps its value and returns with its brush.
+3. **Rarely changed values on row 2**, the house expander of "Bar overflow" (a `ChevronsDown` /
+   `ChevronsUp` button at the end of row 1, the same pill, closed by default, the changed-value dot).
+   **Not a "More" popover:** the customer ruled out overflow menus and popovers for bars twice
+   (2026-10-24, and `0164` Frage 457 A). The rule for both windows: **row 1 holds what you draw
+   with** (brush, its shape values, size, what the stroke does to existing paths, Shape mode);
+   **row 2 holds how the hand is read** (Smoothing, Stabiliser, Simulate pressure, Min, Curve) and,
+   in the main window, Erase.
+4. **Within a brush, the slice-1 rule stays:** a control that the current Profile or the missing
+   pressure makes ineffective is dimmed, not hidden (13.3), so turning Simulate pressure on or
+   choosing a Profile never changes the bar's width.
+
+Contents per brush (left to right; `|` separates groups, `,` items of one group, 4px apart):
+
+| Where | Round | Calligraphy | Marker |
+|---|---|---|---|
+| Main bar, row 1 | Brush \| Profile \| Max \| Edit selected path \| Shape mode, Hold \| (state) \| expander | Brush \| Nib angle, Max \| Blob \| (state) \| expander | Brush \| Max \| Blob \| (state) \| expander |
+| Main bar, row 2 | Smoothing, Stabiliser \| Simulate pressure \| Min, Curve \| Erase | the same | the same |
+| Pen strip, Pencil, row 1 | Layer \| Brush \| Profile \| Max \| Edit selected path \| (state) \| expander | Layer \| Brush \| Nib angle, Max \| Blob \| (state) \| expander | Layer \| Brush \| Max \| Blob \| (state) \| expander |
+| Pen strip, Shapes tool (14.1), row 1 | Layer \| Hold \| Profile \| Max \| Edit selected path \| (state) \| expander | | |
+| Pen strip, row 2 | Smoothing, Stabiliser \| Simulate pressure \| Min, Curve | the same | the same |
+
+- The expander is the last item of row 1, 4px after the last control of the last group (no divider
+  before it), so it never wraps onto a line of its own. Names "More pencil options" / "Fewer pencil
+  options"; the pen strip's "More pen options" / "Fewer pen options".
+- **Pill width (Proposal, a deviation from "Bar overflow"):** row 2 of the Pencil bar and of the pen
+  strip may be as wide as the overlay row allows, and the pill is as wide as its wider row. Row 1
+  changes width with the brush and row 2 does not; with "never wider than row 1" the same row 2
+  would wrap differently per brush (three lines with Marker at 1366).
+- The pen strip's Eraser strip (Erase Object | Segment), the Node strip and Select (none) are
+  unchanged (12.2). The pen strip's row 2 open state is **not stored** (Frage 413 A: nothing is
+  stored about the Pen layout): closed whenever the pen window opens, kept while it is open and
+  across tools. The main bar's is the per-user preference `curvyo.pencil-bar-row2` of the rule.
+- Row 2 stays open until its button is pressed again (the rule); it covers 36px (main) or 56px
+  (pen) more of the canvas top while open, and no control of row 1 moves.
+- This amends 12.1 (order and rows of the Pencil bar), 12.2 (pen strip row 1) and 11 (the Shape
+  toggle in the strip after Smoothing).
+
+**Widths (Proposal; main bar items 28px, pen items 48px; 25px between groups, 8px pill padding in
+the main bar, 4px in the strip):**
+
+| Control | Main bar | Pen strip |
+|---|---|---|
+| Brush, 3 text items | Round 60, Calligraphy 92, Marker 64: 216 | 72, 112, 80: 264 |
+| Profile, 5 icon items | 5 x 32: 160 | 5 x 48: 240 |
+| Nib angle, Max, Min, Hold (value fields) | 112 each (Angle, Hold), Max 112, Min 112 | Angle 130, Hold 130, Max 150, Min 150 |
+| Smoothing, Stabiliser | 150 + 4 + 150: 304 | the same at 48px: 304 |
+| Edit selected path | 166 | 175 |
+| Shape mode / Blob (toggle buttons) | 120 / 80 | rail / 110 |
+| Simulate pressure; Curve | 160; 3 x 52: 156 | 175; 3 x 72: 216 |
+| Erase (glyph and 2 text items) | 148 | (Eraser strip) |
+| Expander | 28 | 48 |
+| Layer | | 180 |
+
+| Row (state group not shown) | Width | 1920 (main row about 1480, strip 1760) | 1366 (main about 926, strip 1206) | 800 x 600 (main 340 inside) |
+|---|---|---|---|---|
+| Main row 1, Round | about 1040px | 1 line | 2 lines (Shape group and expander wrap) | 4 lines (Brush; Profile, Max; Edit selected path; Shape mode, Hold, expander) |
+| Main row 1, Calligraphy | about 620px | 1 | 1 | 3 (Brush; Nib angle, Max; Blob, expander) |
+| Main row 1, Marker | about 505px | 1 | 1 | 2 (Brush; Max, Blob, expander) |
+| Main row 2 (open) | about 975px | 1 | 2 (Erase wraps) | 4 (Smoothing, Stabiliser; Simulate pressure; Min, Curve; Erase) |
+| Pen row 1, Round | about 1170px | 1 | 1 (about 35px spare) | |
+| Pen row 1, Calligraphy / Marker / Shapes | 975 / 840 / 1035px | 1 | 1 | |
+| Pen row 2 (open) | about 910px | 1 | 1 | |
+
+- **800 x 600, main bar:** closed Round is 4 lines (144px), down from slice 3's 6 plus the state
+  line; open Round is 8 lines (288px), the state group a ninth. Accepted as the slice-1 and slice-3
+  wrap: the bar stays inside the overlay row and never runs under the panel.
+- **Pen strip at 1366 x 768 maximised:** every brush and the Shapes tool fit row 1 in one line, row 2
+  in one line; nothing clipped. The "No pen pressure" state group (about 255px) wraps onto a second
+  line as built (12.2). If the Round row measures wider than 1206px at build, Edit selected path
+  becomes the 48px icon-only toggle (its name and tooltip unchanged, -127px). In the 1200 x 720
+  default window (1040px) the Round row wraps Edit selected path and the expander onto a second line.
+- **Everything is reachable with a pen alone:** row 1 by one tap, row 2 by two (the expander, then
+  the control); Min, Curve and Simulate pressure, which the 2b strip left out, are now reachable in
+  the pen window too.
+
+### 13.2 The new controls
+
+| Control | Type (design system) | Default | Range, steps | Accessible name | Tooltip |
+|---|---|---|---|---|---|
+| **Brush** | text `ToggleGroup`, bar items | Round | Round, Calligraphy, Marker | radiogroup "Brush" | Round "Round: a line with a width profile; a plotter draws its centre line"; Calligraphy "Calligraphy: a filled shape drawn with a flat nib; a plotter draws its outline"; Marker "Marker: a filled shape with round ends; a plotter draws its outline" (criterion 12) |
+| **Profile** | icon `ToggleGroup`, bar items, 16px glyphs (20px in the pen strip) | Pressure | Pressure, Uniform, Taper start, Taper end, Taper both | radiogroup "Width profile", items by their names | Pressure "Pressure: the pen's pressure sets the width"; the other four the Style panel's (`lib/widthPresets.ts`: "Uniform: the stroke width everywhere", "Taper start: thin at the start", ...) |
+| **Nib angle** | value field (`TraceField`), label "Angle" inside left, `°` inside right, no decimals | 45 | 0 to 179, arrows 1, Shift 15, Home 0, End 179, no wrap | "Nib angle" | "Nib angle: 0° is horizontal, counted counter-clockwise" |
+| **Blob** | `ToggleButton`, bar look, Lucide `Blend` | off | | "Blob" | "Blob: a stroke that overlaps shapes of the same fill on this layer merges with them" |
+
+- **Glyphs.** Profile reuses the four Style-panel band glyphs (`WIDTH_PRESET_GLYPHS`) so the draw-time
+  choice and the panel's buttons read as one family; **Pressure** is a fifth glyph of the same
+  family: a band with two swells (thick, thin, thick), drawn in the same 24px box. The five are
+  checked side by side at 1x on the glyph sheet. `Blend` (two overlapping circles) is used nowhere
+  else. Brush stays text: three names a maker reads at once beat three invented nib glyphs, and the
+  bar's other choices (Curve, Erase) are text too.
+- **Max** keeps its label; for Calligraphy and Marker it is the nib length or marker width at full
+  pressure (criterion 1), with the tooltip "Max: the width at full pressure". **Min** likewise.
+- A change applies from the next stroke (edge case); the bar takes no pointer during a stroke.
+- Blob's value is kept while Round hides it and returns with Calligraphy or Marker (criterion 15).
+
+### 13.3 Hidden and dimmed
+
+| Control | Round, Pressure | Round, Uniform | Round, Taper | Calligraphy, Marker |
+|---|---|---|---|---|
+| Profile, Edit selected path, Shape mode, Hold | shown | shown | shown | **hidden** |
+| Nib angle | hidden | hidden | hidden | Calligraphy only |
+| Blob | hidden | hidden | hidden | shown |
+| Max | dimmed while no pressure (slice 1 rule) | shown: Uniform draws at Max (lead, 2026-11-29, slice 4 criterion 24) | shown | shown (W = Max without pressure, criterion 4) |
+| Min, Curve | dimmed while no pressure (slice 1) | dimmed | dimmed, reason "Needs the Pressure profile." | dimmed while no pressure (slice 1) |
+| Simulate pressure | shown | dimmed | dimmed, reason "Needs the Pressure profile." | shown |
+| Smoothing, Stabiliser, Erase | shown | shown | shown | shown |
+
+- Dimmed is the slice-1 look: 40 %, `aria-disabled`, focusable, no edit, the reason as the tooltip's
+  line and `aria-description`. The first matching reason wins.
+- **This replaces "dimmed" in criteria 11, 15, 23 of slice 4 and 15 of slice 5 by "not shown"**
+  (Proposal; PO to amend). Why: a dimmed control explains nothing a maker needs (Calligraphy has no
+  profile to choose) and costs a third of the bar; the dim rule stays for controls that the same
+  brush can use after one more change. The tooltip "Blob needs Calligraphy or Marker." of criterion
+  15 is not needed.
+
+### 13.4 Canvas: live outline, nib marker, Blob
+
+- **Live outline of Calligraphy and Marker (criterion 9, row "Outline brush preview"):** the row
+  "Live preview outline" (1.5px `--preview-new`, white casing over artwork) on the outline of what
+  has been drawn so far, **plus a fill of `--preview-fill`** (`--preview-new` at 20 %, new token)
+  inside it (Proposal; criterion 9 says hollow). Why: the result of an outline brush is a fill, and a
+  hollow sweep of a written word is a tangle of double lines that hides the letterform; the tint
+  also tells at a glance that this stroke becomes a filled shape and a Round one (hollow, as built)
+  a line. The tint is blue, not the stroke colour (blue new, black old). Compound holes are not
+  tinted. On lift the object replaces it in the same frame.
+- **Round with a Profile preset:** the built hollow outline, with the taper of the stroke so far
+  (Taper end and Taper both move their thin end along as the stroke grows; the lift matches the
+  last preview).
+- **Nib marker (row "Calligraphy nib marker"):** with Calligraphy, while the pointer (mouse or a
+  hovering pen) is over the canvas and no stroke runs, a hollow rectangle at the pointer, centred
+  on the hotspot, W = Max long and 0.15 W (at least 2px) thick, at the nib angle, at its true size
+  on screen; shorter than 16px on screen, it is drawn as a 16px line at the angle (the angle stays
+  readable at any zoom). 1px `--toolbar-icon` with the white casing, under the crosshair. Hidden
+  during a stroke (the preview's flat ends show the nib) and over chrome. Marker and Round: no
+  marker, the crosshair only.
+- **Blob (row "Blob merge highlight"):** nothing before the stroke (the stroke decides what merges).
+  During an outline stroke with Blob on, each candidate of criterion 16 that the outline drawn so far
+  overlaps gets the 1.5px `--preview-new` outline with casing on its own outline (no tint): it
+  becomes part of the new shape. The set grows as the stroke runs; Escape drops it. The test runs
+  per batch with the bounding-box prefilter of criterion 22; if it cannot keep criterion 9's budget
+  the highlight is dropped, never approximated (the highlight is always the truth). On lift the
+  merged shape replaces all of them; no notice.
+- Draw order: artwork, Blob highlights, live outline (tint, then line), nib marker, cursor.
+
+### 13.5 Notices
+
+- Taper preset in a shared project: the spec's "Width profiles are not available in a shared
+  project yet." once per session (criterion 26), the status look. No other new notice: no notice
+  after a merge, a brush change or an outline stroke (customer rule: no success notices).
+
+### 13.6 Accessibility and keyboard (main window)
+
+- Tab order, row 1: Brush (one stop; Left and Right choose, Home and End, no wrap; the choice is a
+  commit), Profile (one stop, the same keys), Nib angle, Max, Edit selected path, Blob, Shape mode,
+  Hold, Pen probe..., the expander; row 2 when open: Smoothing, Stabiliser, Simulate pressure, Min,
+  Curve, Erase. Hidden controls are not in the DOM or the Tab order. A mouse press hands focus
+  back to the canvas, a key press keeps it (slice 1).
+- The expander: `aria-expanded`, `aria-controls`, Enter and Space keep focus on it; the changed dot
+  names the changed row-2 controls in its description and tooltip line ("Changed: Stabiliser,
+  Curve"). Row 2 defaults: Smoothing 40 %, Stabiliser 0 px, Simulate pressure off, Min 0.2 mm,
+  Curve Linear, Erase Object.
+- **No new shortcut** (Proposal, as 12.8). The canvas cues are pointer feedback and carry no state
+  a keyboard user needs; History names "Calligraphy stroke" and "Marker stroke".
+- Contrast: the tint is informational (the 1.5px outline carries the shape, 4.6:1 on
+  `--canvas-bg`); the nib marker's ink 9:1 with the casing on any artwork.
+- Pen window: the same names; Brush and Profile items are 48px targets; `pointerType === "touch"`
+  presses do nothing (10.1).
+
+## 14. Slice 5: Shape builder
+
+### 14.1 Where Shape mode and Hold sit
+
+- **Main window:** a group "Shape" on row 1 after Edit selected path (Round only): **Shape mode**
+  (`ToggleButton`, bar look, Lucide `Shapes`, off, name "Shape mode", tooltip "Shape mode: a stroke
+  that looks like a line or a shape becomes one; a scribble over objects deletes them") and **Hold**
+  4px after it (value field, label "Hold" inside left, `s` inside right, one decimal, 0 to 2, default
+  0.5, arrows 0.1, Shift 0.5, Home 0, End 2, 0 shows "0.0 s"; name "Hold time"; tooltip "Hold: keep
+  the pen still this long at the end of a stroke to turn it into a shape; 0 turns it off"). Hold
+  stands with Shape mode because both are about shapes, though Hold also works with Shape mode off.
+  The rail is full (row "Tool rail architecture"), so the main window has no Shape tool.
+- **Pen window: a rail tool "Shapes", not a strip switch (Proposal; amends 2b criterion 1 and UX 11).**
+  The Tools card becomes Pencil, Eraser, **Shapes**, Select, Node (Lucide `Shapes`, name "Shapes",
+  tooltip as Shape mode's). Shapes is the Pencil with Shape mode on and the Round brush, whatever
+  the Pencil's Brush is (the Pencil's Brush is kept and returns with the Pencil); a second tap on
+  the pressed Shapes returns to the Pencil (the Eraser's rule); a new pen window starts with the
+  Pencil. Its strip (13.1): Layer, **Hold**, Profile, Max, Edit selected path, expander; row 2 as the
+  Pencil's. Hold lives in this strip only (one value per window, used by the Pencil too). Why a rail
+  tool is better for a pen:
+  1. **A mode that deletes needs to be a tool state.** With Shape mode a zigzag deletes objects
+     (5c); the rail's active-tool look at the left edge, where the maker looks for "what does my
+     pen do", says so; a pressed toggle somewhere in the strip is easy to forget, and in Canvas only
+     only the cursor badge (14.2) remains, as for the Eraser.
+  2. **The Eraser precedent:** the pen window already turns a Pencil mode the hand alternates with
+     into a rail tool 48 to 96px from the Pencil. Pencil, Shapes and Eraser then alternate with
+     one tap each, in one column.
+  3. **The strip fits.** Without the switch and Hold, the Pencil's row 1 fits 1366 in one line.
+  Cost: the Tools card grows by 48px, the rail to 12 + 248 + 8 + 152 + 8 + 248 + 12 = **688px**
+  (fits the about 730px of a 1366 x 768 window and 1080); the View card moves to the second column
+  below 688px instead of 640px (amends 2b criterion 8, `ONE_COLUMN_HEIGHT`). Select and Node move
+  48px down; the layout is not yet tried on the tablet, so no habit is broken. Main and pen window
+  differ here as they do for the Eraser (no Eraser button in the main window).
+
+### 14.2 Shape mode on the canvas (row "Shape mode cursor")
+
+- **Cursor:** with Shape mode on (main) or the Shapes tool (pen), the Pencil's crosshair becomes a
+  24px crosshair image (1px black with the white halo of the Pen cursors, hotspot at the centre)
+  with a 12px Lucide `Shapes` badge at its lower right, the badge rule of the eraser cursors (12.6);
+  `crosshair` where cursor images are ignored. So the mode is seen at the nib, also in Canvas only.
+- The stroke previews as any Round stroke (criterion 20: no shape preview without a hold); at the
+  lift the shape replaces it in the same frame. No notice, no flash.
+
+### 14.3 Hold: the dwell ring and the shape preview (rows "Hold dwell ring", "Shape snap preview")
+
+- **Dwell ring.** When the tip has been still (within r, criterion 18's "held") for 150ms and the
+  recogniser, run once when the stillness began, is sure: a ring centred on the held tip, 40px across
+  (about 6 mm on the Kamvas, so it shows around the nib, not under it), a 3px track in
+  `--toolbar-icon` at 25 % and a 3px arc in `--preview-new` that fills clockwise from 12 o'clock over
+  the rest of the Hold time, so it is full exactly when the preview appears; white casing 1px inside
+  and outside. Screen-space. Not sure: no ring, nothing changes (criterion 16). Hold 0.3 s or
+  less: no ring, the preview appears directly. Hatching and lettering pause briefly at corners;
+  the 150ms grace keeps them from flashing rings.
+- **Shape preview.** When the Hold time is reached: the ring goes; the fitted shape is drawn as the
+  row "Live preview outline" (1.5px `--preview-new`, hollow, casing); the raw stroke's preview stays
+  where it is at **35 % strength** (it is what goes). No label naming the kind (the outline shows it;
+  no chatter). The preview ends where the tip is (criterion 19).
+- **Lift** commits the shape (two steps, criterion 1); the preview is replaced by the shape in that
+  frame. **Moving away** removes the preview in the frame the tip leaves, the raw preview returns to
+  full strength and the stroke carries on; a later hold can show a new ring and preview.
+  **Escape** removes everything and writes nothing.
+- **Cancel radius (question PEN-HOLD-SLIP for the PO):** criterion 17 cancels at r = 4 px. A pen
+  lifted off glass often slips 2 to 6px in its last samples, so a held shape would be lost at the
+  lift. **Proposal:** once the preview shows, it is cancelled only beyond 2r = 8px (hysteresis); the
+  start of a hold stays at r.
+- In Shape mode a hold shows the ring and the preview as well (criterion 20).
+
+### 14.4 Scribble delete (row "Scribble delete highlight")
+
+- **While a scribble qualifies and hits 1 to 20 objects** (criteria 25, 26, 28): each hit object
+  shows the `--hover-box` (the look of the Eraser's "this goes", row "Pencil eraser"; a group as one
+  box), and the stroke's own preview drops to 35 % strength (it will not be written). When the
+  stroke stops qualifying, both return in that frame.
+- **Above 20 hits:** the boxes go (nothing will be deleted; the highlight is always the truth), the
+  stroke stays at 35 % (it will not be written either, criterion 27), and at the lift the refusal
+  notice (the refusal look, `role="alert"`, 8s) says **"The scribble touches 25 objects, more than
+  20. Nothing was changed."** (Proposal: the house rule ends refusals with "Nothing was changed.";
+  the spec has "Nothing was deleted.").
+- The lift deletes in one step "Scribble delete"; no notice after a successful delete (no success
+  notices). A scribble that hits nothing is an ordinary stroke and looks like one throughout.
+- Draw order: artwork, hover boxes, the 35 % stroke preview, cursor.
+
+### 14.5 Notices
+
+- Only the cap refusal of 14.4. No notice when a stroke is not recognised, converts, is held, or
+  when a hold is cancelled (criterion 6: "with no notice"). Notices in the pen window use its own
+  slot at the bottom centre.
+
+### 14.6 Accessibility and keyboard (main window)
+
+- Shape mode: Space toggles, `aria-pressed`; Hold takes the value-field keys (arrows, Shift, Home,
+  End, Enter, F2 or a digit to type, Escape restores). Tab order in 13.6.
+- **No new shortcut** for Shape mode (Proposal; it can come with the shortcut review). In the pen
+  window Shapes has no key (as the Eraser).
+- The ring, the previews and the highlights are pointer feedback; History names "Convert to shape"
+  and "Scribble delete" after the lift, and the cap refusal is announced (`role="alert"`).
+- Contrast: the arc `--preview-new` 4.6:1 on `--canvas-bg` with the casing; the hover boxes as
+  `--hover-box`; the 35 % stroke reads as receding, the full-strength shape outline carries the
+  state.
+
+# Slice 6: Handwriting to text (experiment)
+
+UX engineer, 2026-11-29. Slice 6 criteria 1 to 21 (6a Writing and converting, 6b Privacy, quality
+and the drop rule) of `specification.md`, written for Frage 484 at default B. Checked against
+`frontend/src/components/TextBar.tsx` (row 1: Font, Size, Alignment, Style, On path, expander; row 2:
+Writing mode, Glyph orientation, Glyphs), `frontend/src/pen/penLayout.ts` (`TOOLS`,
+`ONE_COLUMN_HEIGHT`), the Recognise rows of `0088`, `vectrace::ocr` (`read_crop_text` returns a line
+only above a mean character confidence of 0.6; per-character confidences exist but are not shown, see
+15.7) and sections 10, 13 and 14 here. Design-system rows added: "Handwriting mode", "Handwriting
+tool (pen)", "Handwriting ink", "Handwriting line guide", "Handwriting pause ring", "Handwriting
+notices", token `--handwriting-ink`; amended: "Text bar", "Pen rail", "Pen strip", keyboard table.
+Own choices are **(Proposal)**. This amends section 11 (the "handwriting box" docked under the strip
+is gone: the maker writes on the canvas where the text shall stand).
+
+## 15. Slice 6: Handwriting
+
+### 15.1 Where the mode lives
+
+- **Name in both windows: "Handwriting"**, not "Write": the Text bar's row 2 already has a "Writing
+  mode" group (horizontal / vertical), and "Write" next to it reads as the same thing. The History
+  step is "Handwriting to text" (criterion 16), so the word the maker sees is the same everywhere.
+  Glyph Lucide `Signature` (a squiggle on a line), used nowhere else.
+- **Main window: a mode of the Text tool (Proposal).** A text `ToggleGroup` of bar items as the
+  first group of the Text bar, radiogroup "Text mode": **Type** (default, today's tool) and
+  **Handwriting**. Why the Text tool and not the Pencil bar or a rail tool:
+  1. The result is a text object in "the face and style the Text tool would create now" (criterion
+     8); the Text bar's Font and Style are exactly those values, so the maker sets the font before
+     writing in the bar that holds it. In the Pencil bar every Pencil control would be dead in this
+     mode (criterion 2 switches off brush, profile, continue, Shape mode).
+  2. The main rail is full (row "Tool rail architecture", "Tool rail budget with Text"); a further
+     tool is a customer decision.
+  3. `T` reaches it, and "I want text" is the maker's intention whichever way the text is made.
+- **Pen window: a rail tool "Handwriting" (Proposal)**, the Shapes precedent of 14.1 (a mode that
+  makes strokes disappear is a tool state, seen at the left edge where the maker looks for "what does
+  my pen do"; the pen window has no Text tool and no keyboard, so this is its only way to make text).
+  Tools card: **Pencil, Eraser, Shapes, Handwriting, Select, Node** (the creation tools together; Select
+  and Node move 48px down; the layout is not yet tried on the tablet). A second tap on the pressed
+  Handwriting returns to the Pencil (the Eraser's rule); a new pen window starts with the Pencil.
+- **Rail height with Handwriting:** Tools 6 x 48 + 8 = 296px; one column needs 12 + 296 + 8 + 152
+  + 8 + 248 + 12 = **736px** (was 688). **1920 x 1080** (the Kamvas 13, about 1040px inside the title
+  bar): one column, about 300px spare, nothing clipped. **1366 x 768** (about 730px inside the title
+  bar): 6px short, so the View card moves to the second column (the built fallback of 10.1, now below
+  736px: `ONE_COLUMN_HEIGHT` 688 to 736); nothing is clipped, but the strip starts 64px further right
+  (about 1142px left for it), so the Pencil's Round row 1 (about 1170px) wraps Edit selected path and
+  the expander onto a second strip line there, as it already does in the 1200 x 720 default window
+  (13.1). Accepted: the target device is 1080 high.
+- **In and out with a pen alone:** in by one tap on the rail tool; out by a tap on any other tool or a
+  second tap on Handwriting. Main window: in by `T` or the Text tool, then Handwriting in the bar; out
+  by Type, another tool, or Escape's cascade (15.3). The mode is per window, session only, kept while
+  the window lives (the Text tool reopens in its last mode), never stored (criterion 16).
+- **Cursor (row "Handwriting mode"):** the Pencil crosshair with a 12px `Signature` badge at the
+  lower right, the "Shape mode cursor" rule; `crosshair` where images are ignored. No hover box over
+  texts or paths (the mode draws; a Pencil tap still selects, criterion 2).
+
+### 15.2 The bar and the strip
+
+| Where | Content (left to right, `\|` between groups) |
+|---|---|
+| Main Text bar, Handwriting, no text in edit mode | Text mode \| Font \| Alignment \| Style \| Pause, Convert \| "Experimental" |
+| Main Text bar, a text in edit mode | Text mode (Handwriting pressed) \| today's Text bar for that text (Font, Size, Alignment, Style, On path, expander) |
+| Main Text bar, Type | Text mode \| today's Text bar, unchanged |
+| Pen strip, Handwriting tool | Layer \| Pause \| Convert \| "Experimental" (no row 2, no expander) |
+
+- **Hidden in Handwriting mode** ("Hidden, not disabled"): **Size** (the size follows the writing,
+  criterion 9; the line guide shows it, 15.4), **On path** (handwriting is read as straight lines),
+  the **expander and row 2** (Writing mode, Glyph orientation, Glyphs; **Proposal: the result is
+  horizontal text even when the Text tool's writing mode is vertical**, PO to confirm, 15.8). Font,
+  Alignment and Style stay: the result takes them. Max width is not shown: the ink uses the Pencil's
+  Max (criterion 2); it matters only for strokes that stay as drawn.
+- **Pause:** value field (`TraceField`), label "Pause" inside left, `s` inside right, one decimal,
+  0 to 5, steps 0.5 (arrows 0.5, Home 0, End 5), default 1.5; 0 shows "Off"; 112px main, 130px pen
+  (48px). Name "Handwriting pause"; tooltip "Pause: convert this long after the pen lifts; Off
+  converts only on Convert". Per window, session only (criterion 1).
+- **Convert:** the blue finish button of Trace and Recognise ("Convert", 72 x 28px main, 104 x 48px
+  pen), 4px after Pause. Name "Convert handwriting"; tooltip "Convert (Enter)" in the main window,
+  "Convert" in the pen window. **Dimmed while no ink waits** (40 %, `aria-disabled`, focusable,
+  tooltip reason line "Nothing written yet."), a recorded exception of "Hidden, not disabled": the
+  pen learns it by place, and a button that appears under a hovering pen at the first lift is worse
+  than a dimmed one; a tap on it does nothing and shows no notice (criterion 3). During a job it
+  stays enabled for new ink only.
+- **"Experimental":** a state label, not a control: 12px `--toolbar-icon` muted, the last item of
+  the row, not a Tab stop, `aria-hidden` (its words are in the mode's `aria-description`). It names
+  the state of the feature (the customer may drop it, criterion 21), so the label rule allows it;
+  no "beta" badge, no colour, no dismiss. The Handwriting item's and the rail tool's tooltip read
+  "Handwriting (experimental): write with the pen; after a pause or Convert the writing becomes
+  text".
+- **Widths:** main row about 144 (Type 48, Handwriting 96) + 28 (Font) + 124 + 196 + 188 (Pause,
+  Convert) + 84 (label) + 4 x 25 + 16 = about 880px: one line at 1366 (overlay row about 926px), 4
+  lines at 800 x 600 by whole groups (Text mode, Font; Alignment; Style; Pause, Convert, label).
+  Pen strip about 180 + 130 + 104 + 90 + 3 x 25 + 8 = about 590px: one line at every size.
+
+### 15.3 Writing: ink, lines, Escape
+
+- **Ink look (row "Handwriting ink", token `--handwriting-ink`):** every stroke of the window's ink
+  set is drawn over its own path in `--handwriting-ink` (an alias of `--preview-new`, 4.6:1 on
+  `--canvas-bg`), at its true uniform width, no width profile, no casing. The live preview while a
+  handwriting stroke runs is the same look (true width, ink colour), not the 1.5px preview line, so
+  the lift changes nothing on screen. So "ink to be read" is blue (the house "blue = not final yet")
+  and an ordinary Pencil stroke is its own colour. When the ink is released (Escape, tool switch,
+  unreadable) the overlay goes in that frame and the strokes show in their own style: that is the
+  signal that they are drawing now. The overlay is session state of the writing window: the other
+  window shows the same strokes as ordinary paths.
+- **Line guide (row "Handwriting line guide"; Proposal, PO to add a criterion):** after each lift the
+  session groups the ink set into lines (criterion 4) and draws, per line, a **baseline** (1px solid
+  `--handwriting-ink` at 50 %) and a **cap line** at H above it (1px dashed 3 on 3, same ink at
+  50 %), both from the line's left ink edge to 0.5 H past its right edge, with the white 1px casing,
+  screen-space width, in document position. Nothing before the first stroke, no box, no ruled
+  paper, no setting. Why: it answers "how lines are told apart" (two guides = two lines; a dot that
+  joins the wrong line shows at once), it **shows the size before the conversion** (the text's
+  capital height will sit between the two lines, criterion 9), and it is the truth of the grouping,
+  never a constraint: the maker writes where they like. A pre-drawn guide was rejected: it needs a
+  size before anything is written and a place, and the core measures the baseline anyway.
+- **Draw order:** artwork, line guides, ink overlay, pause ring or busy cue, cursor.
+- **Escape (main window):** during a stroke it cancels that stroke (slice 1); with ink waiting it
+  **releases** the ink (criterion 3), no notice; with no ink it is the Text tool's cascade. **Pen
+  window:** no key; a tap on another tool (or on the pressed Handwriting) releases the ink (edge case
+  "switches tool"). **Discarding** ink with a pen alone is one eraser-end swipe in Object mode across
+  the strokes (one "Erase" step) or Undo per stroke; no Discard control **(Proposal)**.
+
+### 15.4 Trigger: the pause ring (row "Handwriting pause ring")
+
+- **Default: the pause (1.5 s), with Convert always there** (criterion 1). The ring is the Hold ring's
+  look at half size, placed where the eye already is: **24px across, centred 16px right of the end of
+  the last-written line's guide**, halfway between its baseline and cap line; 3px track
+  `--toolbar-icon` at 25 %, 3px arc `--handwriting-ink` filling clockwise from 12 o'clock, white
+  casing inside and outside, screen-space. It appears **0.5 s after the lift** (letter and word gaps
+  are 0.3 to 1 s, so a normal writing rhythm shows no flashing) and fills over the rest of the Pause,
+  so it is full exactly when the conversion starts. A stroke that begins hides it and restarts the
+  wait. Pause 0.5 s or less: no ring. Pause Off: no ring. `prefers-reduced-motion`: the arc fills in
+  4 steps instead of continuously (the ring is information, not decoration).
+- **Not converting while thinking:** the ring makes the coming conversion visible a second ahead; a
+  slow writer sets Pause to Off and taps Convert; and an early conversion costs one Undo, which brings
+  the ink back as ink (15.6) so the maker writes on and the whole note converts as one.
+  **Question PEN-HW-HOVER (PO):** a pen hovering within the ink's box (grown by 1 H) could hold the
+  ring at its current fill until the pen leaves or goes out of range, as a hand resting near the
+  paper while thinking; a mouse would not hold it. It changes criterion 3 ("a new stroke restarts the
+  wait"). Default if unanswered: not built.
+
+### 15.5 Recognising: the busy cue
+
+- In the frame the job starts (pause or Convert) the ring becomes the **busy cue**: the same 24px
+  place, a 90° arc of `--handwriting-ink` turning once per second on the 25 % track (the
+  `LoaderCircle` motion; under reduced motion a still full ring at 50 %), and the job's ink drops to
+  **50 % strength**. Convert without a pause shows the busy cue directly.
+- **Input stays possible** (criterion 7): a new stroke is full-strength ink of a new set with its own
+  guides and ring, so the two sets read apart at a glance (50 % = being read, 100 % = waiting).
+- Result in the frame it arrives: the job's ink and its guides go, the text appears in the same
+  frame. A discarded result (a stroke of the set changed or undone) ends the cue without a notice.
+- Main window: a polite hidden live region says "Reading handwriting" once per job when it runs
+  past 1 s; nothing in the pen window (no notice for a normal run, customer rule).
+
+### 15.6 The result and correcting it
+
+- **Main window** (criterion 10): the text is selected and in edit mode with the caret at the end;
+  the Text bar shows the edit content with Handwriting still pressed. Escape ends the edit and
+  returns to the Handwriting bar. **A pen-down outside the text ends the edit (its step) and starts an
+  ink stroke in the same press (Proposal)**, so the maker writes on without an extra tap.
+- **Pen window:** the text is selected only (both windows, shared selection); the tool stays
+  Handwriting; the next stroke starts a new ink set.
+- **Correcting with a pen alone (Proposal): Undo, no new control.** The rail's Undo ("Undo:
+  Handwriting to text") removes the text and, **while the window is in the Handwriting mode, gives
+  the strokes back as the current ink set** (ink look, guides, no ring until the next lift or
+  Convert, not selected), so the maker erases the misread word with the eraser end, writes it again,
+  and the whole set converts again. With the mode off they come back as criterion 11 says (ordinary,
+  selected). **Contradicts criterion 11** ("selected"; the ink-set return is new): PO to amend. A
+  "Not right: write again" button was rejected (Undo already does it, at the same 48px place, and a
+  second control for one step is clutter); an alternatives list is out of scope. Typed fixes stay
+  the main window's job (Enter on the selected text, criterion 10).
+- In the main window, Ctrl+Z in the edit mode with nothing typed ends the edit and undoes the
+  conversion (the ink returns as above); with typing it undoes the typing first (`0074`).
+
+### 15.7 Failure, quality, honesty
+
+- **Unreadable** (criterion 13): the overlay and guides go (the strokes show in their own style:
+  released), and the notice **"Could not read the handwriting. The strokes stay as drawn."** shows in
+  the window's notice slot, `role="status"`, 5 s, once per attempt. No glyph.
+- **The reader does not start** (the model or the pool fails; Proposal, PO to add): the same release
+  and **"The handwriting reader did not start. The strokes stay as drawn."**, `role="alert"`, 8 s.
+- **No confidence shown.** `vectrace::ocr` has per-character confidences and uses them only to accept
+  a line; this slice shows no number, no colour per word and no guessed-letter marks (a misread word
+  looks like the rest). The label "Experimental" and the drop rule (criterion 21) set the
+  expectation. Question PEN-HW-GUESS (PO, later): reuse the `0088` "Guessed letters" pattern to put
+  the caret on the least sure word instead of the end.
+- No success notice after a conversion (customer rule); the text is the feedback.
+
+### 15.8 Accessibility and keyboard (main window)
+
+- Tab order of the Handwriting bar: Text mode (one stop; Left and Right, Home, End, no wrap; the
+  choice is a commit), Font, Alignment, Style, Pause, Convert. A mouse press hands focus back to the
+  canvas, a key press keeps it.
+- **Enter on the canvas converts while ink waits** (Proposal); with no ink, Enter is the Text tool's
+  (`0074`). Escape as 15.3. **No new shortcut** for the mode (`T`, then the bar); the pen window has
+  no key for it (as Eraser and Shapes).
+- Names: radiogroup "Text mode" with "Type" and "Handwriting" (`aria-description` "Experimental"),
+  "Handwriting pause", "Convert handwriting"; rail tool "Handwriting" with `aria-pressed`. The ink,
+  guides, ring and busy cue are pointer feedback (`aria-hidden`); History names "Pencil stroke" and
+  "Handwriting to text".
+- Contrast: ink 4.6:1 on `--canvas-bg`; the 50 % guides are secondary and carry the casing; the
+  ring's arc as the Hold ring's.
+- Pen window: every control 48px, tap or drag only, no hover or double-click needed; touch presses
+  do nothing (10.1).
+
+### 15.9 Open for the PO (defaults in brackets)
+
+- PEN-HW-GUIDE: add a criterion for the line guide (15.3) [built as described].
+- PEN-HW-UNDO: criterion 11, Undo returns the strokes as the ink set while the mode is on (15.6)
+  [built so].
+- PEN-HW-HOVER: hover holds the pause (15.4) [not built].
+- PEN-HW-VERTICAL: the result is horizontal even with a vertical writing mode (15.2) [horizontal].
+- PEN-HW-START: the "reader did not start" notice (15.7) [built].
