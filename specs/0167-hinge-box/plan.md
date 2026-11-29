@@ -73,18 +73,18 @@ UX notes revision 4, Fragen 482 A and 483 A defaults).
 
 ## Tasks
 
-- [ ] 12. Schema: `catch` last in Lid, `hinge_side` second in Hinge; snapshot (AC 19, 25).
-- [ ] 13. Catch geometry: cheeks on the catch wall, notches on the Pin and Band lids, `plate.rs`
+- [x] 12. Schema: `catch` last in Lid, `hinge_side` second in Hinge; snapshot (AC 19, 25).
+- [x] 13. Catch geometry: cheeks on the catch wall, notches on the Pin and Band lids, `plate.rs`
       hollow on `Runs`; press and gap tests at t 1.5/3/6 and kerf 0/0.1/0.2 (AC 20, 21).
-- [ ] 14. Catch clamps: hollow width bound, catch-wall least length raised on its key; frame
+- [x] 14. Catch clamps: hollow width bound, catch-wall least length raised on its key; frame
       no-overlap, lift sweep, simple polygons, mating with Catch on (AC 22, 23).
-- [ ] 15. Hinge side frame: key map for every size read and clamp, plan parts turned, names by
+- [x] 15. Hinge side frame: key map for every size read and clamp, plan parts turned, names by
       position in ui-core, unknown side notice; equivalence test, key set per side (AC 25 to 28).
-- [ ] 16. Goldens `hinge_box_pin_catch`, `hinge_box_band_catch`, `hinge_box_pin_left`,
+- [x] 16. Goldens `hinge_box_pin_catch`, `hinge_box_band_catch`, `hinge_box_pin_left`,
       `hinge_box_band_front`; slice 1 goldens unchanged (AC 24, 29).
-- [ ] 17. Alignment: "Thickness" everywhere, ", follows thickness", Box width 120; re-bless the
+- [x] 17. Alignment: "Thickness" everywhere, ", follows thickness", Box width 120; re-bless the
       snapshot and `box_default`; tests that pin the old words or width follow (AC 30 to 33).
-- [ ] 18. Docs: spec status, design system, the "renamed in `0167`" notes.
+- [x] 18. Docs: spec status, design system, the "renamed in `0167`" notes.
 
 ## Validation
 

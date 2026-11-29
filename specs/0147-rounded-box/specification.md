@@ -88,6 +88,8 @@ Revision 7 (2026-11-25, slice 2 Ready, all **Proposal**, vetoable at the demo; t
 
 See `specs/0147-rounded-box/ux-notes.md` (revision 3, 2026-11-24, its two questions decided: the Rounded box segment and glyph, the ghost of the five parts without slits, the Generator block with Base and Lid switches, Slit pattern Straight / Offset / Wave, one thickness field per part next to its switch, following Wall thickness until typed, the corner radius up to full round with the readout "full round", knob anchors without straights, automatic slit values, tracks, clamp texts, the flat layout in thickness runs, one operation per box in slice 1, where Detach part sits in slice 3, the curved top as slice 2).
 
+Renamed in `0167` (criteria 30 to 33): the thickness row says "Thickness" in every box kind, a part thickness that follows it says ", follows thickness", and the Box's Inner width default is 120 mm.
+
 ## Links
 
 Requirements: R-EDIT-055 (`0141`), R-EXT-004, R-EXT-005
