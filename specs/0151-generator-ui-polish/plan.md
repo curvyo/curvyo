@@ -1,55 +1,38 @@
-# Plan for 0151 slice 3 (generator presets)
+# Plan for 0151 slice 4 (leftovers of the generator stories)
 
-Branch `story/generator-presets` (stacked on `story/generator-setup-first`, PR #535). Criteria 19 to 30 of
-`specification.md`, ADR 0105, `adrs.md` slice 3 and the UX notes "Slice 3: presets". Frage 465 default A
-(keep the content). No document `format_version` change, no new crate, no new dependency.
-
-Slices 1 and 2 are Done, see the history of this file in git.
+Branch `story/generator-leftovers` (from `main`). The slice block of `specification.md` lists each item with its
+source criterion. No `format_version` change, no new crate, no new dependency. Slices 1 to 3 are Done, see the
+history of this file in git.
 
 ## Affected
-- `curvyo-document-core`: `library_list.rs` (`LibraryKind::GeneratorPreset`, map `generator_presets`,
-  `MAX_PRESET_TEXT_BYTES`; list format unchanged).
-- `curvyo-laser-core`: `record_envelope::open`, `EnvelopeError` and `library_merge::decide` public (additive,
-  ADR 0105 decision 6).
-- `curvyo-ui-core`: new `preset_record.rs` (record text, envelope gate, name rules, merge, list rows) and
-  `preset_values.rs` (save strip, apply overlay, update keep); `library_text.rs` (preset notices).
-- `curvyo-editor-wasm`: new `session/generators/presets.rs` (the list, host writes, the block's row, save,
-  apply, update, rename, delete) and `session/generators/library_set.rs` (the Library set, place without
-  arming), `session/library_sync.rs` and `device_group_library.rs` (the fourth kind; a preset write never
-  creates a stream entry), `wasm_generator_presets.rs` (bridge); `curvyo-ui-core::instance::change_values`.
-- `curvyo-app`: new `src/generator_presets.rs` (list, write atomic, remove; ids gated).
-- `frontend`: `platform/host.ts` (prefix `curvyo.generator-presets/`), `lib/generatorPresetsFile.ts`,
-  `lib/generatorPresetsView.ts`, `hooks/useGeneratorPresets.ts`, `components/panel/GeneratorPresetRow.tsx` in
-  `GeneratorBlock.tsx`, `components/libraryBrowser/GeneratorsSet.tsx`.
+- `curvyo-ui-core`: `svg_export_parts.rs` (part strokes), `instance_view.rs` (Finder in the Parts group),
+  `instance_preview.rs` (`ghost_tile`), `colour_pick.rs` (`PaintTarget::GeneratedColour`; additive).
+- `curvyo-editor-wasm`: `session/generators/panel.rs` and `pending.rs` (colour index and `picking_colour`, the
+  eyedropper write), `session/colour_pick.rs`, `session/generators/library_set.rs` and `wasm_generator_presets.rs`
+  (`library_generator_ghost_json`).
+- `frontend`: `lib/generatorsBarWords.ts`, `components/GeneratorsBar.tsx`, `components/libraryBrowser/GeneratorsSet.tsx`,
+  `components/panel/GeneratorBlock.tsx` (`ColourRow`), `ColourBlock.tsx` (no-alpha wording), `DropBadgePill.tsx`.
+- Budget tests in `curvyo-geometry-core`, `curvyo-document-core`, `curvyo-editor-wasm`: new `tests/cpu_time/mod.rs`
+  in the first two, `CpuInstant` in all three.
 
 ## Tasks
-- [x] 1. ADR 0105 decision 4 assumption: an unknown root map survives `snapshot_state` (document-core unit
-  test) (24, 26)
-- [x] 2. Tests first, core: record round trip, goldens, unknown/newer/damaged, name rules, merge, save
-  strip, apply overlay (added, removed, narrowed key), update keeps unknown keys, content rules (19, 20,
-  21, 23, 24, 27, 28)
-- [x] 3. document-core kind and laser-core visibility; ui-core `preset_record` and `preset_values` (19 to 24)
-- [x] 4. Session: list loaded at open, save/apply/update/rename/delete, "Apply preset" undo step, writes
-  queue, block row JSON, Library place without arming (19 to 23, 29)
-- [x] 5. Sync: toggle off by default, no stream entry until switched on (also after a first sync),
-  first sync skips presets, arrival, conflict copy as a visible local preset, switch-off, delete, server
-  data free of `ZQX-CODE-7731` (25 to 28)
-- [x] 6. CPU-time test: applying a preset to the biggest default ghost costs no more than a field edit (30)
-- [x] 7. IO: `curvyo-app/src/generator_presets.rs`, `host.ts` prefix (24)
-- [x] 8. Frontend: preset row in the block, Library Generators set (19 to 23, 25, 29, 30)
-- [x] 9. Spec status, ADR 0105 status and index, design-system rows, technical debt; full gate into
-  `gate-0151c.txt` (30)
+- [x] 1. Gap check against `main`: items 1 to 5 still open; of the listed budget tests 3 already use thread CPU time
+- [x] 2. Item 5, test first: `code_paint.rs` painted code with a stroke, with and without Strokes as paths
+- [x] 3. Item 4, test first: Parts group of a QR (`code_paint.rs`) and Detach part of the Finder (`part_tests.rs`)
+- [x] 4. Item 6: `CpuInstant` and `cpu_time_of`, swap the `Instant` import of the 14 test files, remove the debt entry
+- [x] 5. Item 1: bar words and keys (`generatorsBar0151.test.ts` first), hint line, tooltips, Escape in the bar
+- [x] 6. Item 2: `ghost_tile` and `library_generator_ghost_json` (tests first), drag out, double-click, ghost tiles
+- [x] 7. Item 3: `GeneratedColour` target, colour index and `picking_colour` (`generator_colour_pick_0151.rs` first),
+  `ColourRow` with `ColourBlock` and `ColourPicker`
+- [x] 8. Spec block, status, 0144 note; full gate into `gate-leftovers.txt`
 
 ## Validation
-Rust: `curvyo-document-core` (unit test of the unknown root map, `tests/library_list_presets_0151.rs`),
-`curvyo-sync-core/tests/library_stream.rs` (preset entry and off-marker goldens), `curvyo-ui-core/tests/
-generator_presets_0151.rs` (record goldens, tolerance, content, names, limits), `curvyo-editor-wasm/tests/
-generator_presets_0151.rs` (session and two-device sync over an in-memory relay) and
-`tests/generator_presets_cpu_time.rs` (thread CPU time via `tests/cpu_time/`); `curvyo-app` unit tests of the
-id gate; frontend `tests/generator_presets_0151.test.ts`; full gate into `gate-0151c.txt`.
+Rust: `curvyo-ui-core/tests/code_paint.rs`, `curvyo-editor-wasm/tests/generator_colour_pick_0151.rs`,
+`tests/generator_presets_0151.rs` (tile drawing), `src/session/output/tests/part_tests.rs`; the 14 budget test files
+run in the gate (budgets only assert in release builds, as before). Frontend: `tests/generatorsBar0151.test.ts`,
+`generator_presets_0151.test.ts`, `generatedView.test.ts`. No DOM test framework exists, so the bar's keyboard run,
+the drag out and the picker are model tests and need the customer's demo.
 
 ## Not built / deviations
-See the spec's "Slice 3 as built". In short: the label compares values; one "Keep the content" checkbox under
-the row; the Library set has no drag-out, double-click, ghost tiles, sync toggle or roving focus; the
-preset row's keyboard is the list's (one Tab stop) but the slice 2 Tab bridge is unchanged. The tester's
-`acceptance_0116_tester.rs` got one match arm for the new `LibraryKind` (compile fix only).
+See the slice 4 table in `specification.md`: the disabled Box from path segment, roving focus in the Library set,
+the sync toggle in the Library rows.

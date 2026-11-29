@@ -1,6 +1,6 @@
 # Generator UI polish: nothing armed by itself, arm and disarm by hand, then a better look
 
-Status: **Slice 1 Done (PR #527, 2026-11-27); slice 2 (set up, then place) Done (PR #535, 2026-11-28); slice 3 (generator presets in the profile and the Library, sync toggle) Done (PR #537, 2026-11-28)** (ADR 0105 accepted with the story PR; Frage 465 default A, keep the content)
+Status: **Slice 1 Done (PR #527, 2026-11-27); slice 2 (set up, then place) Done (PR #535, 2026-11-28); slice 3 (generator presets in the profile and the Library, sync toggle) Done (PR #537, 2026-11-28); slice 4 (leftovers of the generator stories) Done (PR #TBD)** (ADR 0105 accepted with the story PR; Frage 465 default A, keep the content)
 Priority: Should
 Origin: Customer (2026-11-25, after PR #481: "functional now, the UI needs another pass"; 2026-11-27, translated: "nothing in the Generators tool is armed automatically"). Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 
@@ -114,7 +114,7 @@ Customer 2026-11-28 on GEN-FLOW: "C would also be great later"; and on PRESET-ST
 - "Keep the content" (Frage 465 A, on) is one checkbox under the preset row of a code block, read by Save; the Update
   confirm has its own, ticked when the preset holds content. The new row opens in rename with the automatic name.
 - The Library Generators set is a section above the Sets view (not while searching): a row per kind and its presets;
-  press or Enter places at the visible centre. **Not built:** drag out of the Library, double-click, the tile drawn from
+  press or Enter places at the visible centre. **Not built (drag out, double-click and the drawn tile came in slice 4):** drag out of the Library, double-click, the tile drawn from
   the default ghost, the sync toggle in the Library rows (it is in the block's rows), roving focus across tiles.
 - An arrival or a conflict copy whose record does not read is kept under a fresh id and listed disabled.
 - A conflict notice names the loser's own name ("Preset <name> was edited on two devices; both kept.").
@@ -126,6 +126,21 @@ Customer 2026-11-28 on GEN-FLOW: "C would also be great later"; and on PRESET-ST
 ### Architect point (done)
 
 **New ADR 0105** (Proposed 2026-11-28, `needs-customer` for persistence/sync; accepted with the story PR unless vetoed; not an ADR 0062 amendment): a fourth per-user library kind, record `generator-presets/<uuid>.json` (`format_version` 1), list map `generator_presets` (list format unchanged), record and rules in `curvyo-ui-core`, 0062 merge rule, toggle off by default with no stream entry until switched on, no document `format_version` change. See `adrs.md` slice 3.
+
+## Slice 4: leftovers of the generator stories (Done, PR #TBD)
+
+Closes gaps the earlier slices and `0144` slice 4 listed as "not built" or "left open". Nothing new is decided: each item
+is an accepted criterion that was not built. Every gap was checked against `main` before it was built. No `format_version`
+change, no new dependency, no new crate. Choices are **(Proposal)**, vetoable at the demo.
+
+| # | Item | Source criterion | Built as |
+|---|---|---|---|
+| 1 | Hint line, per-segment tooltips, keyboard-only pass | `0151` slice 1 criteria 2 and 6, "Built in slice 1 and left out" | A status line right of the segment group says what the next click does ("Click the canvas to place a box.", "Click an outline to build a path box from it.") while a segment is armed, nothing otherwise; each segment has a tooltip "<Segment>: <what it makes>" (no built-in segment has a shortcut); Escape with the focus in the bar releases the armed segment, with none armed it returns the focus to the canvas where the second Escape leaves the tool. The keyboard-only run is a test of the bar's model (`frontend/tests/generatorsBar0151.test.ts`: one Tab stop, arrows move without arming, Escape), not a browser run. **Not built:** "Select one closed shape first." as a disabled Box from path segment: the pick flow of `0149` stays (it picks an outline under the pointer, no selection needed); the sentence is the Library set's. |
+| 2 | Library Generators set: drag out, double-click, ghost tiles | `0151` slice 3 criterion 22, UX notes P9 | A drag out of a tile or preset row places one object at the drop point (badge "Add"); a double-click places exactly one object (the first press places, the second press of the pair does not); a tile shows the kind's default ghost as a small drawing (`library_generator_ghost_json`, once per kind; Box from path has none). **Not built:** roving focus across tiles and rows (P9.4), the sync toggle in the Library rows. |
+| 3 | Shared colour picker with eyedropper for the Colour rows | `0144` slice 4 criterion 23, UX notes §3 | Finder colour and Background rows are the Fill's colour controls (swatch, eyedropper, hex, hue bar and saturation/value area, `ColourPicker`); a new eyedropper target `PaintTarget::GeneratedColour(n)` writes the pending or placed object's row (one step "Change finder colour" / "Change background" for a placed object, nothing for a pending one). Hex stays `#RRGGBB` (no alpha). |
+| 4 | Detach part for the QR Finder | `0144` slice 4 amendments, "Detach part (item 4)" | The Parts group lists "Finder" for a QR code that has a Finder colour; the Background is never listed and stays refused in the core command. |
+| 5 | SVG export, Strokes as paths, painted code | `0144` criterion 27 with `0024` criterion 146 | A painted code's part strokes follow the option: plain strokes without it, one filled outline path per part with it. |
+| 6 | Budget tests measure wall time | `docs/technical-debt.md` entry, `CLAUDE.md` §5 | The listed tests (14 files still timed wall time; `clone_budget`, `stroke_to_path_golden` and `compound_path_interactivity` already used thread CPU time) take their time from `cpu_time` (`CpuInstant`, `cpu_time_of`, scaled by `CURVYO_BUDGET_FACTOR`) in geometry-core, document-core and editor-wasm; no budget changed; the debt entry is removed. |
 
 ## Later slices not covered (Draft, not decided)
 
