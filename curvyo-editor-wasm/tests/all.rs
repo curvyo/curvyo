@@ -329,6 +329,14 @@ mod acceptance_0158_slice2a_tester;
 mod acceptance_0158_slice2b_tester;
 #[path = "acceptance_0158_slice3_tester.rs"]
 mod acceptance_0158_slice3_tester;
+#[path = "acceptance_0158_slice4_tester.rs"]
+mod acceptance_0158_slice4_tester;
+#[path = "acceptance_0158_slice5_tester.rs"]
+mod acceptance_0158_slice5_tester;
+#[path = "acceptance_0158_slice5_timed_tester.rs"]
+mod acceptance_0158_slice5_timed_tester;
+#[path = "acceptance_0158_slice6_tester.rs"]
+mod acceptance_0158_slice6_tester;
 #[path = "acceptance_advanced_selection_tester.rs"]
 mod acceptance_advanced_selection_tester;
 #[path = "acceptance_corner_radii_part2_tester.rs"]
@@ -441,6 +449,10 @@ mod generators_pending;
 mod generators_session;
 #[path = "gradient_view_contract.rs"]
 mod gradient_view_contract;
+#[path = "handwriting_quality.rs"]
+mod handwriting_quality;
+#[path = "handwriting_session.rs"]
+mod handwriting_session;
 #[path = "history_apply.rs"]
 mod history_apply;
 #[path = "history_branches.rs"]
@@ -497,6 +509,16 @@ mod pencil_0158;
 mod pencil_slice3;
 #[path = "pencil_slice3_targets.rs"]
 mod pencil_slice3_targets;
+#[path = "pencil_slice4.rs"]
+mod pencil_slice4;
+#[path = "pencil_slice4_blob.rs"]
+mod pencil_slice4_blob;
+#[path = "pencil_slice4_profile.rs"]
+mod pencil_slice4_profile;
+#[path = "pencil_slice5.rs"]
+mod pencil_slice5;
+#[path = "pencil_slice5_scribble.rs"]
+mod pencil_slice5_scribble;
 #[path = "plotter_page_format.rs"]
 mod plotter_page_format;
 #[path = "polygon_star_box_refit.rs"]

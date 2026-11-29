@@ -434,6 +434,9 @@ impl Session {
                 Direction::Redo => &target.after,
             };
             self.restore_selection(snapshot);
+            if direction == Direction::Undo {
+                self.handwriting_after_undo(&target.label);
+            }
             self.command_refusal = None;
             // A page the step removed or brought back hands the tools over (`specs/0098`).
             let workbench = self.sketch.workbench;

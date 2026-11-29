@@ -1,0 +1,6 @@
+# The recorded case-sensitive CER of the counted faces (EMS Allure, EMS Readability, Hershey Sans 1)
+# at the pen width PEN_WIDTH 0.12 H, shipped PaddleOCR latin recogniser, 2026-11-29 (2.9 before
+# the line-grouping fix round of slice 6)
+# (`handwriting_quality.rs`, `the_fixture_cer_does_not_rise_over_the_baseline`; spec 0158 slice 6
+# criterion 21). The guard fails above this value plus 1 percentage point.
+cer_percent = 2.4

@@ -388,6 +388,16 @@ impl Session {
         if let Some(outcome) = self.page_switch_key(&input) {
             return outcome;
         }
+        // Enter on the canvas converts the waiting ink (`0158` slice 6 criterion 4); with no ink
+        // it is the tool's.
+        if input.key == "Enter"
+            && !input.dom_blocked
+            && self.pencil_feeds()
+            && self.handwriting_has_ink()
+            && self.handwriting_convert()
+        {
+            return KeyOutcome::Consumed;
+        }
         if self.workbench() == super::Workbench::Sketch {
             return match self.sketch_drawing_key(&input) {
                 Some(outcome) => outcome,
@@ -518,7 +528,8 @@ impl Session {
                 self.cancel_offset_drag() || marquee
             }
             Tool::Measure => self.measure_escape(),
-            Tool::Pencil => self.pencil_escape(),
+            Tool::Pencil => self.pencil_escape() || self.handwriting_release(),
+            Tool::Text if self.pencil_feeds() => self.pencil_escape() || self.handwriting_release(),
             Tool::Pen | Tool::Text | Tool::Trace | Tool::TestGrid | Tool::Generators => false,
         }
     }

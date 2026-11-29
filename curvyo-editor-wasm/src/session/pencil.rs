@@ -20,6 +20,9 @@ pub(super) const ERASE_LABEL: &str = "erase";
 /// The notice of the first pressure stroke in a shared project (criterion 23).
 pub(super) const SHARED_PRESSURE_NOTICE: &str =
     "Pressure width is not available in a shared project yet.";
+/// The notice of the first Taper preset stroke in a shared project (slice 4 criterion 26).
+pub(super) const SHARED_PROFILE_NOTICE: &str =
+    "Width profiles are not available in a shared project yet.";
 /// The rope shows while tip and pen are more than this far apart on screen (criterion 7).
 const ROPE_SHOWN_PX: f64 = 2.0;
 /// The longest Stabiliser rope, screen px (criterion 1).
@@ -27,13 +30,37 @@ const MAX_STABILISER_PX: f64 = 100.0;
 /// The preview's points along a chunk lie this far apart on screen.
 const PREVIEW_STEP_PX: f64 = 2.0;
 
-/// The Pencil's slice 3 switches for the session, never in the document (criteria 13, 25).
+/// The Pencil's switches for the session, never in the document (slice 3 criteria 13, 25, slice 4
+/// criterion 15).
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(super) struct PencilOptions {
     /// "Edit selected path" turned off (criterion 13; on by default, Frage 470 A).
     pub(super) edit_off: bool,
     /// Erase: Segment instead of Object (criterion 25; Object by default).
     pub(super) erase_segment: bool,
+    /// Blob: an outline stroke merges with the shapes of its look it overlaps (slice 4
+    /// criterion 15; off by default, kept while Round hides it).
+    pub(super) blob: bool,
+    /// Shape mode and the Shapes tool (slice 5 criterion 15).
+    pub(super) shape: ShapeSwitches,
+}
+
+/// The shape builder's switches of one window (slice 5 criterion 15; both off by default).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(super) struct ShapeSwitches {
+    /// Shape mode, the main window's switch.
+    pub(super) mode: bool,
+    /// The pen window's Shapes tool: Shape mode with the Round brush.
+    pub(super) tool: bool,
+}
+
+/// The once-per-session notices of a shared project, never in the document.
+#[derive(Debug, Default, Clone, Copy)]
+pub(super) struct SharedNotices {
+    /// A pressure stroke was made uniform (slice 2a criterion 23).
+    pub(super) pressure: bool,
+    /// A Taper preset stroke was made uniform (slice 4 criterion 26).
+    pub(super) profile: bool,
 }
 
 /// The final chunks' triangles of the stroke in progress, for one view (ADR 0095 amendment S3).
@@ -57,8 +84,8 @@ pub(super) struct PencilState {
     pub(super) eraser_mode: bool,
     /// Whether the last finished stroke had pen pressure, `None` before the first.
     pub(super) last_had_pressure: Option<bool>,
-    /// The shared-project notice was shown in this session (criterion 23).
-    pub(super) shared_notice_shown: bool,
+    /// Which shared-project notices were shown in this session.
+    pub(super) shared_notices: SharedNotices,
     /// The Stabiliser in screen px, 0 off (slice 3 criterion 1).
     pub(super) stabiliser_px: f64,
     /// Counts the strokes started, so the preview cache knows a new one.
@@ -75,14 +102,51 @@ pub(super) struct PencilState {
     /// Where the stroke in progress started on the edit target.
     pub(super) edit: Option<super::pencil_target::EditStart>,
     pub(super) preview: RefCell<PreviewCache>,
+    /// The centre line the last finished stroke was fitted to, whatever its brush (slice 4
+    /// criterion 5).
+    pub(super) last_centre: Vec<curvyo_geometry_core::OutlineTriple>,
+    /// The hold at the stroke's end and its shape preview (slice 5 criteria 16 to 19).
+    pub(super) hold: super::pencil_hold::HoldState,
+    /// The scribble of the stroke in progress (slice 5 criteria 25 to 28).
+    pub(super) scribble: super::pencil_scribble::ScribbleState,
+    /// The Handwriting mode and its ink (slice 6, ADR 0095 W1).
+    pub(super) write: super::handwriting::WriteState,
+}
+
+/// The kept and fresh chunk draws as one list: every tint, then every casing, then every line,
+/// so no casing covers a neighbour's line. Chunk draws are plain triangles (no layers, images or
+/// gradients), copied once each.
+fn chunk_triangles(kept: &[PencilChunkDraw], fresh: &[PencilChunkDraw]) -> DrawList {
+    let mut list = DrawList::default();
+    for part in 0..3 {
+        for draw in kept.iter().chain(fresh) {
+            let triangles = match part {
+                0 => &draw.fill.triangles,
+                1 => &draw.casing.triangles,
+                _ => &draw.line.triangles,
+            };
+            list.triangles.extend_from_slice(triangles);
+        }
+    }
+    list
 }
 
 impl Session {
     /// Takes one frame's pen samples as flat records (ADR 0095 decision 1); outside the Pencil, or
     /// on a sketch page, they are ignored. Each finished stroke and each erase is its own step.
     pub fn pen_samples(&mut self, flat: &[f64]) {
+        // A pen-down beside the text a conversion put in edit mode ends the edit and writes ink
+        // in the same press (slice 6 criterion 11).
+        if self.pencil.write.on && self.text_editing() {
+            let pressed = PenSample::decode_flat(flat)
+                .iter()
+                .any(|s| s.phase == curvyo_ui_core::PenPhase::Contact);
+            if pressed {
+                self.finish_text_edit();
+            }
+        }
         // The pen window ignores the pen while it waits, is held or reloads (criteria 13, 18).
-        if self.tool != Tool::Pencil || self.link_blocks_input() {
+        if !self.pencil_feeds() || self.link_blocks_input() {
             return;
         }
         if self.workbench() == Workbench::Sketch {
@@ -99,12 +163,23 @@ impl Session {
             if self.pencil.eraser_mode {
                 sample.end = PenEnd::Eraser;
             }
+            self.handwriting_sample_time(sample.time_ms);
             self.pencil_sample(&sample);
         }
         // The live fit takes the frame's tips once (ADR 0095 amendment S2).
         if let Some(stroke) = self.pencil.tool.stroke_mut() {
             stroke.refresh();
+            self.scribble_frame();
         }
+        self.handwriting_tick();
+    }
+
+    /// Whether pen samples go to the Pencil: the Pencil tool, or the Text tool in the Handwriting
+    /// mode outside text edit mode (`specs/0158-pen-display` slice 6, UX notes 15.1).
+    #[must_use]
+    pub fn pencil_feeds(&self) -> bool {
+        self.tool == Tool::Pencil
+            || (self.tool == Tool::Text && self.pencil.write.on && !self.text_editing())
     }
 
     /// The pen window's Eraser button on or off: on, the tip (and a mouse) erases as the eraser
@@ -122,11 +197,11 @@ impl Session {
         self.pencil.eraser_mode
     }
 
-    fn pencil_sample(&mut self, sample: &PenSample) {
+    pub(super) fn pencil_sample(&mut self, sample: &PenSample) {
         let point = self.screen_to_document(sample.x.0, sample.y.0);
         self.pointer_position = Some(point);
         self.pencil.eraser_end = sample.end == PenEnd::Eraser;
-        let mut settings = self.pencil.settings;
+        let mut settings = self.drawing_settings();
         // The rope in document mm at this zoom; a stroke keeps the one of its first sample.
         settings.rope = Length::from_mm(self.pencil.stabiliser_px / self.view().scale());
         match self.pencil.tool.sample(point, sample, &settings) {
@@ -139,13 +214,19 @@ impl Session {
                     self.pencil.erase_hits.clear();
                 } else if sample.end == PenEnd::Eraser {
                     self.erase_contact(&[point]);
+                } else if self.pencil.write.on {
+                    // Ink: no continue, redraw or hold (slice 6 criterion 2).
+                    self.pencil.tap_at = Some(point);
                 } else {
                     self.pencil.tap_at = Some(point);
                     self.pencil_begin_edit(point);
+                    self.hold_start();
+                    self.hold_sample(sample.time_ms);
                 }
             }
             PencilOutcome::Moved => {
                 self.pencil_decide_join(point);
+                self.hold_sample(sample.time_ms);
                 if let Some(path) = self.pencil.tool.eraser_path() {
                     let tail = path[path.len().saturating_sub(2)..].to_vec();
                     self.erase_contact(&tail);
@@ -154,11 +235,22 @@ impl Session {
             PencilOutcome::Finished(mut stroke) => {
                 self.pencil.last_had_pressure = Some(stroke.has_pressure());
                 self.pencil_decide_join(point);
+                let before = self.pencil.fresh;
                 self.commit_pencil(&mut stroke);
+                if self.pencil.write.on
+                    && let Some((id, _)) = self.pencil.fresh
+                    && self.pencil.fresh != before
+                {
+                    self.handwriting_stroke(id, sample.time_ms);
+                }
                 self.pencil.edit = None;
+                self.pencil.hold.clear();
+                self.pencil.scribble = super::pencil_scribble::ScribbleState::default();
             }
             PencilOutcome::Erased(path) => self.erase_lift(&path),
             PencilOutcome::TooShort => {
+                self.pencil.hold.clear();
+                self.pencil.scribble = super::pencil_scribble::ScribbleState::default();
                 self.erase_clear();
                 self.pencil.edit = None;
                 if let Some(&first) = self.pencil.tap_at.as_ref() {
@@ -166,6 +258,8 @@ impl Session {
                 }
             }
             PencilOutcome::Ignored => {
+                self.pencil.hold.clear();
+                self.pencil.scribble = super::pencil_scribble::ScribbleState::default();
                 self.erase_clear();
                 self.pencil.edit = None;
             }
@@ -174,6 +268,8 @@ impl Session {
 
     /// Escape during a stroke or an erase: dropped, nothing written (criterion 15).
     pub(super) fn pencil_escape(&mut self) -> bool {
+        self.pencil.hold.clear();
+        self.pencil.scribble = super::pencil_scribble::ScribbleState::default();
         self.erase_clear();
         self.pencil.edit = None;
         self.pencil.tool.escape()
@@ -182,6 +278,8 @@ impl Session {
     /// Leaving the Pencil, or a cancelled pointer: nothing in progress stays.
     pub(super) fn pencil_reset(&mut self) {
         self.pencil.tool.reset();
+        self.pencil.hold.clear();
+        self.pencil.scribble = super::pencil_scribble::ScribbleState::default();
         self.erase_clear();
         self.pencil.edit = None;
         self.pencil.erase_hits.clear();
@@ -190,7 +288,15 @@ impl Session {
 
     /// The objects the eraser end would delete or has touched, for their hover boxes.
     pub(super) fn pencil_erase_hits(&self) -> &[NodeId] {
-        &self.pencil.erase_hits
+        let scribble = &self.pencil.scribble.hits;
+        // The highlight is always the truth: above the cap nothing would go (UX notes 14.4).
+        if self.pencil.erase_hits.is_empty()
+            && scribble.len() <= curvyo_ui_core::SCRIBBLE_MAX_OBJECTS
+        {
+            scribble
+        } else {
+            &self.pencil.erase_hits
+        }
     }
 
     /// Whether a Pencil contact is in progress.
@@ -204,21 +310,28 @@ impl Session {
             "pencil-eraser-segment"
         } else if self.pencil.eraser_end {
             "pencil-eraser"
+        } else if self.shape_mode_on() {
+            // Shape mode is seen at the nib (slice 5, UX notes 14.2).
+            "pencil-shapes"
         } else {
             "crosshair"
         }
     }
 
     /// The preview of the stroke in progress: the live fit's chunks as the hollow outline (or the
-    /// centre line without pressure), the final chunks' triangles kept per view, and the rope
-    /// (slice 1 criterion 10, slice 3 criteria 7, 8).
+    /// centre line without pressure; an outline brush's tinted outline, slice 4 criterion 9), the
+    /// final chunks' triangles kept per view, the rope (slice 1 criterion 10, slice 3 criteria 7,
+    /// 8), and the Calligraphy nib marker while no stroke runs.
     pub(super) fn pencil_preview_list(&self, view: ViewTransform) -> DrawList {
         let (mut list, cue) = self.pencil_cue_lists(view);
-        list.extend(self.pencil_stroke_list(view));
+        // Guides, ink, then the ring or busy cue (slice 6, UX notes 15.3).
+        list.extend(self.handwriting_overlay(view));
+        list.extend(self.hold_lists(self.pencil_stroke_list(view), view));
         list.extend(cue);
         for band in &self.pencil.erase.bands {
             list.extend(curvyo_render_core::build_segment_band(band, view));
         }
+        list.extend(self.nib_marker(view));
         list
     }
 
@@ -247,39 +360,31 @@ impl Session {
             cache.key = key;
             cache.chunks.clear();
         }
+        let nib = self.preview_nib();
+        let max = stroke.settings().widths.max();
+        let chunk_draw = |samples: &[(Point, Option<f64>)], start: bool| match nib {
+            Some(nib) => Self::outline_chunk(samples, max, (nib, start), view),
+            None => curvyo_render_core::build_pencil_chunk(samples, start, view),
+        };
         for (k, chunk) in chunks
             .iter()
             .enumerate()
             .take(finals)
             .skip(cache.chunks.len())
         {
-            cache.chunks.push(curvyo_render_core::build_pencil_chunk(
-                &samples(chunk),
-                k == 0,
-                view,
-            ));
+            cache.chunks.push(chunk_draw(&samples(chunk), k == 0));
         }
         let mut fresh: Vec<PencilChunkDraw> = Vec::new();
         if let Some(open) = chunks.get(finals) {
-            fresh.push(curvyo_render_core::build_pencil_chunk(
-                &samples(open),
-                finals == 0,
-                view,
-            ));
+            fresh.push(chunk_draw(&samples(open), finals == 0));
         }
         if let Some(last) = chunks.last() {
-            fresh.push(curvyo_render_core::build_pencil_end_cap(
-                &samples(last),
-                view,
-            ));
+            fresh.push(match nib {
+                Some(nib) => Self::outline_end(&samples(last), max, nib, view),
+                None => curvyo_render_core::build_pencil_end_cap(&samples(last), view),
+            });
         }
-        let mut list = DrawList::default();
-        for draw in cache.chunks.iter().chain(&fresh) {
-            list.extend(draw.casing.clone());
-        }
-        for draw in cache.chunks.iter().chain(&fresh) {
-            list.extend(draw.line.clone());
-        }
+        let mut list = chunk_triangles(&cache.chunks, &fresh);
         if let Some((tip, pen)) = self.pencil_rope() {
             let apart = (tip.x - pen.x).hypot(tip.y - pen.y) * view.scale();
             if apart > ROPE_SHOWN_PX {

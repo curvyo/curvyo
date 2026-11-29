@@ -29,6 +29,11 @@ impl WasmSession {
     /// One frame's pen samples, flat records in `PenSample` field order: x, y (canvas-relative
     /// CSS px), pressure (NaN none), tilt x, tilt y (NaN none), end (0 tip, 1 eraser), phase
     /// (0 hover, 1 contact, 2 out), barrel bits, time (ms). Only the Pencil reads them.
+    ///
+    /// Host contract of the hold (slice 5 criterion 18): call this once per animation frame with
+    /// only the samples that arrived since the previous frame, right after `pen_frame` of that
+    /// frame. A whole stroke sent as one batch after a stale `pen_frame` counts the batch's span
+    /// on the frame clock as rest, so its hold may show early.
     pub fn pen_samples(&mut self, flat: &[f64]) {
         self.session.pen_samples(flat);
     }
