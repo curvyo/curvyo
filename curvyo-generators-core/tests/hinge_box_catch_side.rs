@@ -166,7 +166,7 @@ fn switching_catch_or_side_keeps_every_other_value() {
 
 #[test]
 fn the_lug_is_the_press_wider_than_its_slot_on_the_part_edges() {
-    for hinge in ["pin", "band"] {
+    for hinge in ["pin", "band", "wall"] {
         for t in [1.5, 3.0, 6.0] {
             for kerf in [0.0, 0.1, 0.2] {
                 let g = generate(&[
@@ -216,13 +216,13 @@ fn the_lug_is_the_press_wider_than_its_slot_on_the_part_edges() {
 
 #[test]
 fn the_default_lugs_sit_at_a_quarter_and_three_quarters_of_the_catch_wall() {
-    for hinge in ["pin", "band"] {
+    for hinge in ["pin", "band", "wall"] {
         let g = generate(&[("hinge", choice(hinge)), ("catch", on())]);
         let lid = &part(&g, "lid")[0];
         let b = bounds(lid);
         let lugs = intervals(lid, b.0 + 1.0, true);
         // The Pin lid is q in from the cheek wall's outer face.
-        let shift = if hinge == "pin" { Q } else { 0.0 };
+        let shift = if hinge == "band" { 0.0 } else { Q };
         for (lug, centre) in [(lugs[1], 31.5), (lugs[3], 94.5)] {
             let at = f64::midpoint(lug.0, lug.1) - lugs[0].0 + shift;
             assert!((at - centre).abs() < 1e-6, "{hinge}: {at}");
@@ -292,7 +292,7 @@ fn a_catch_wall_too_short_for_two_catches_raises_its_size_and_keeps_the_catch() 
 #[test]
 #[allow(clippy::cast_possible_truncation)]
 fn the_catch_leaves_the_pin_tail_and_the_band_slits_as_they_were() {
-    for hinge in ["pin", "band"] {
+    for hinge in ["pin", "band", "wall"] {
         for t in [1.5, 3.0, 6.0] {
             let base = [
                 ("hinge", choice(hinge)),
@@ -346,7 +346,7 @@ fn same(a: &[Point], b: &[Point]) -> bool {
 #[test]
 fn every_side_is_the_back_box_turned_with_its_sizes_swapped() {
     for (side, swap, quarters) in [("left", true, 1), ("right", true, 3), ("front", false, 2)] {
-        for hinge in ["pin", "band"] {
+        for hinge in ["pin", "band", "wall"] {
             for catch in [false, true] {
                 for (w, d, h) in [
                     (120.0, 80.0, 50.0),
@@ -417,7 +417,7 @@ fn on_the_left_or_right_the_band_raises_the_inner_width() {
 #[test]
 fn every_side_lays_its_parts_out_without_overlap_with_the_bottom_in_page_axes() {
     for side in ["back", "left", "right", "front"] {
-        for hinge in ["pin", "band"] {
+        for hinge in ["pin", "band", "wall"] {
             let g = generate(&[
                 ("hinge_side", choice(side)),
                 ("hinge", choice(hinge)),

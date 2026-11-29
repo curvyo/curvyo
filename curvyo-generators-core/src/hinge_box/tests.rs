@@ -194,7 +194,7 @@ mod plates {
 
     #[test]
     fn the_frame_tabs_meet_the_side_wall_notches_and_keep_clear_of_the_band_tab() {
-        for hinge in ["pin", "band"] {
+        for hinge in ["pin", "band", "wall"] {
             for t in [1.5, 3.0, 6.0] {
                 for clearance in [0.0, 0.2] {
                     let s = sizes(hinge, &[("thickness", t), ("clearance", clearance)]);
@@ -278,7 +278,7 @@ mod plates {
 
     #[test]
     fn every_plate_and_frame_is_a_simple_polygon_at_kerf_zero_and_two_tenths() {
-        for hinge in ["pin", "band"] {
+        for hinge in ["pin", "band", "wall"] {
             for t in [1.5, 3.0, 6.0] {
                 for kerf in [0.0, 0.2] {
                     let s = sizes(hinge, &[("thickness", t), ("kerf", kerf)]);
@@ -404,14 +404,14 @@ mod catches {
 
     #[test]
     fn lifting_the_lid_never_drives_it_into_a_cheek_but_on_the_press_faces() {
-        for hinge in ["pin", "band"] {
+        for hinge in ["pin", "band", "wall"] {
             for t in [1.5, 3.0, 6.0] {
                 // The defaults and the least depth the clamps allow.
                 for depth in [80.0, 10.0] {
                     let s = sizes(hinge, t, depth);
                     let outer = s.outer_depth();
                     let centre = match s.hinge {
-                        Hinge::Pin => (-Pivot::new(t, s.angle).behind, t / 2.0),
+                        Hinge::Pin | Hinge::Wall => (-Pivot::new(t, s.angle).behind, t / 2.0),
                         Hinge::Band => {
                             let l = band::leaves(&s, s.radius.unwrap(), outer);
                             (l.back + l.band / 2.0, t / 2.0)
@@ -485,7 +485,7 @@ mod catches {
 
     #[test]
     fn with_the_catch_every_part_is_simple_and_the_plates_still_mate() {
-        for hinge in ["pin", "band"] {
+        for hinge in ["pin", "band", "wall"] {
             for (w, d) in [(120.0, 80.0), (200.0, 150.0), (130.0, 60.0)] {
                 for t in [1.5, 3.0, 6.0] {
                     for kerf in [0.0, 0.2] {

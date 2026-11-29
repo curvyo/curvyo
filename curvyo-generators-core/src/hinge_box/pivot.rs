@@ -130,7 +130,7 @@ impl Pivot {
 }
 
 /// A full circle walked clockwise on screen.
-fn circle(centre: Point, radius: f64) -> Contour {
+pub(super) fn circle(centre: Point, radius: f64) -> Contour {
     let mut contour = Contour::new();
     contour.arc(centre, radius, 0.0, std::f64::consts::TAU);
     contour

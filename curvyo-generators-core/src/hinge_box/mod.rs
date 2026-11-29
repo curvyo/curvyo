@@ -1,5 +1,5 @@
 //! The hinge box: a finger-jointed box with a lid seat frame and a flat lid that turns on a Pin
-//! pivot or a slit Band across it (ADR 0106, spec `0167`).
+//! pivot, a slit Band across it or the Pin's pivot in the walls (ADR 0106, spec `0167`).
 //!
 //! Built in the hinge frame (`side.rs`): x along the hinge wall, y from its outer face to the
 //! catch wall, z up; w, d, h the clear inside; one thickness t for every part.
@@ -7,11 +7,14 @@
 mod band;
 mod catch;
 mod clamp;
+mod ear;
 mod pivot;
 mod schema;
 mod side;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod wall_tests;
 mod walls;
 
 use curvyo_document_core::{Length, Point, Vec2};
@@ -36,6 +39,19 @@ pub(crate) use schema::groups;
 pub(crate) enum Hinge {
     Pin,
     Band,
+    /// The Pin's pivot turning in an ear of each cheek wall (ADR 0106 Amendment 3).
+    Wall,
+}
+
+impl Hinge {
+    /// The stored hinge; an absent or unknown id reads Pin (ADR 0106 decision 11).
+    fn read(v: &Values<'_>) -> Self {
+        match v.choice("hinge").as_str() {
+            "band" => Self::Band,
+            "wall" => Self::Wall,
+            _ => Self::Pin,
+        }
+    }
 }
 
 /// The measures every part is built from, after all clamps (millimetres, the angle in radians).
@@ -63,6 +79,8 @@ pub(crate) struct Sizes {
     pub(crate) hollow: Option<Hollow>,
     /// The pieces of the joint edges along the width, the depth and the height.
     pub(crate) finger: (Split, Split, Split),
+    /// In wall: the pieces of the two hinge-side vertical joints below the ears; `None` else.
+    pub(crate) hinge_run: Option<Split>,
     /// The largest values the dependent bounds allow now (`Generated::limits`).
     pub(crate) limits: Vec<(&'static str, ParamValue)>,
 }
@@ -153,8 +171,8 @@ fn hinge_warnings(v: &Values<'_>) -> Vec<Warning> {
         .collect()
 }
 
-/// The lid and the Pin's bearings and discs (none for the Band); the Band's automatic slit
-/// values and radius go to `automatic`.
+/// The lid and the Pin's bearings and discs (In wall: the discs only; none for the Band); the
+/// Band's automatic slit values and radius go to `automatic`.
 fn turning_parts(
     v: &mut Values<'_>,
     s: &Sizes,
@@ -176,13 +194,19 @@ fn turning_parts(
     let pivot = Pivot::new(t, s.angle);
     let wall = s.height + t;
     let mut small = Vec::new();
-    for key in ["bearing-left", "bearing-right"] {
-        small.push(Piece::new(pivot.bearing(wall, s.outer_depth()), t, key));
+    if s.hinge == Hinge::Pin {
+        for key in ["bearing-left", "bearing-right"] {
+            small.push(Piece::new(pivot.bearing(wall, s.outer_depth()), t, key));
+        }
     }
     for key in ["disc-left", "disc-right"] {
         small.push(Piece::new(pivot.disc(s.clearance), t, key));
     }
-    let mut lid = pivot.lid(s.outer_width(), s.outer_depth());
+    let mut lid = if s.hinge == Hinge::Wall {
+        ear::lid_plate(&pivot, s.outer_width(), s.outer_depth())
+    } else {
+        pivot.lid(s.outer_width(), s.outer_depth())
+    };
     if s.catch {
         // The lid is a running gap in from the cheek wall's outer face.
         let runs = catch::notches(t, s.outer_width())
@@ -191,7 +215,24 @@ fn turning_parts(
             .collect();
         lid.edges[3] = Edge::Runs(runs);
     }
-    (plate_piece(&lid, t, "lid"), small)
+    let lid = if s.hinge == Hinge::Wall {
+        Piece::new(vec![ear::lid(&lid, &pivot, s.outer_depth())], t, "lid")
+    } else {
+        plate_piece(&lid, t, "lid")
+    };
+    (lid, small)
+}
+
+/// The piece of the body plate `key`: In wall, a cheek wall gets its ear and axle hole.
+fn body_piece(s: &Sizes, plate: &Plate, key: &'static str) -> Piece {
+    match (s.hinge, key) {
+        (Hinge::Wall, "left" | "right") => Piece::new(
+            ear::cheek(plate, &Pivot::new(s.thickness, s.angle), key == "left"),
+            s.thickness,
+            key,
+        ),
+        _ => plate_piece(plate, s.thickness, key),
+    }
 }
 
 /// Turns the plan parts, bottom and frame, into the page axes for every side (UX notes §13.2);
@@ -214,19 +255,14 @@ pub(crate) fn generate(request: &GenerateRequest<'_>) -> Generated {
     let schema = flatten(groups());
     let mut v = Values::read(&schema, &size::scaled(request, &schema));
     let draft = matches!(request.edit, Some(Edit::Draft));
-    let hinge = if v.choice("hinge") == "band" {
-        Hinge::Band
-    } else {
-        Hinge::Pin
-    };
+    let hinge = Hinge::read(&v);
     let (s, fit) = clamp::clamp(&mut v, hinge);
-    let t = s.thickness;
     let mut automatic = Vec::new();
     let (lid, small) = turning_parts(&mut v, &s, draft, &mut automatic);
     let mut body: Vec<Piece> = walls::plates(&s)
         .iter()
         .zip(PLATE_KEYS)
-        .map(|(plate, key)| plate_piece(plate, t, key))
+        .map(|(plate, key)| body_piece(&s, plate, key))
         .collect();
     if let Some(ring) = s.ring {
         body.push(walls::frame(&s, ring));
@@ -270,10 +306,6 @@ pub(crate) fn generate(request: &GenerateRequest<'_>) -> Generated {
 pub(crate) fn sizes_for_tests(params: &curvyo_extension_core::StoredParams) -> Sizes {
     let schema = flatten(groups());
     let mut v = Values::read(&schema, params);
-    let hinge = if v.choice("hinge") == "band" {
-        Hinge::Band
-    } else {
-        Hinge::Pin
-    };
+    let hinge = Hinge::read(&v);
     clamp::clamp(&mut v, hinge).0
 }

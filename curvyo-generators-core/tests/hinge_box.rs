@@ -391,7 +391,7 @@ fn the_pin_angle_is_clamped_to_110_to_150_degrees_and_the_band_runs_45_to_180() 
 
 #[test]
 fn the_thickness_runs_1_5_to_6_mm_for_both_hinges() {
-    for hinge in ["pin", "band"] {
+    for hinge in ["pin", "band", "wall"] {
         let thin = generate(&[("hinge", choice(hinge)), ("thickness", mm(1.0))]);
         assert_eq!(
             clamp_of(&thin, "thickness"),
@@ -489,7 +489,7 @@ fn draft_draws_every_part_without_slits_and_scale_keeps_the_thickness() {
 
 #[test]
 fn the_parts_lie_in_rows_without_overlap() {
-    for hinge in ["pin", "band"] {
+    for hinge in ["pin", "band", "wall"] {
         let g = generate(&[("hinge", choice(hinge))]);
         let boxes: Vec<(f64, f64, f64, f64)> =
             g.parts.iter().map(|p| bounds(&p.paths[0])).collect();
@@ -506,7 +506,7 @@ fn the_parts_lie_in_rows_without_overlap() {
 
 #[test]
 fn generation_is_deterministic_and_every_path_is_closed() {
-    for hinge in ["pin", "band"] {
+    for hinge in ["pin", "band", "wall"] {
         let a = generate(&[("hinge", choice(hinge))]);
         let b = generate(&[("hinge", choice(hinge))]);
         assert_eq!(a.parts, b.parts);
