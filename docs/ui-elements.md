@@ -291,6 +291,10 @@ and the colour, never a sliding switch (I12).
   row (F21); the Stroke Width profile is a `ToggleGroup` radio group (arrows move and choose, the
   path's preset checked, F19); the Tile bar's strips use the look (F45). Kept: the Fonts tag strip
   wraps into rows, as a choice strip of an open set of tags does (F19, no change).
+  **Built (0166):** an item may carry a visible word after its glyph (`text`, the Burns strip:
+  Path, Stroke, Both, 12 px); the **Default look** of an unpressed item (`marked`): a 1 px dotted
+  inset ring in `--toolbar-icon-active-bg`, described "Default", for the value an item gets
+  without a pick.
 - **Choice strip** (design-system "Choice strip (`PresetStrip`)"): up to about eight named choices
   in fixed rows, the font tag strip's look. **Component:** `panel/PresetStrip.tsx` (`DitherStrip`
   uses it).
@@ -441,8 +445,9 @@ and the colour, never a sliding switch (I12).
 - **Canvas symbol pill** (laser page, View: Operations; drawn by
   `curvyo-render-core/src/operation_symbol.rs`): **one pill per object** holding the symbols of
   every kind the object is in (Frage 455, recommended A): 22 px high, radius 11 (full), 3 px
-  padding above and below and 6 px left and right (`0165` criterion 5), symbols 16 px **centred**
-  in 16 x 16 cells 4 px apart (so a pill of n symbols is `12 + 16n + 4(n − 1)` px wide), `--toolbar-bg` ground, 1 px `--lane-line` edge; the symbol's own
+  padding above and below and 10 px left and right (`0165` criterion 5; 4 px more by `0166`),
+  symbols 16 px **centred** in 16 x 16 cells 4 px apart (so a pill of n symbols is
+  `20 + 16n + 4(n − 1)` px wide), `--toolbar-bg` ground, 1 px `--lane-line` edge; the symbol's own
   1.5 px outline is drawn inside its cell (inset 0.75 px), so it does not shift the visual centre
   (I1). **Anchor (Frage 459 A, customer 2026-11-27):** centred over the object, its bottom edge
   6 px above the object's top edge, moved inside the viewport when it would leave it (Proposal);

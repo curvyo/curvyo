@@ -1,6 +1,6 @@
 # Laser operations: an ordered operation list per laser page, assigned to any item, with Show, Output and Cuts last
 
-Status: Done (PR #305; ADR 0046 accepted with the PR; Fragen 167 B, 168 A, 169 A, 170 A)
+Status: Done (PR #305; ADR 0046 accepted with the PR; Fragen 167 B, 168 A, 169 A, 170 A; criterion 24 amended by `0166`, 2026-11-28)
 Priority: Must
 Origin: Customer (concept A, `specs/0063-manufacturing-workbenches/concept-output-pages.md`, accepted 2026-11-05: Frage 140 A, 141 A, 142 B, 147 A, 148 A, 149 A, 153 A, 154 B, 155 A; feedback 2 to 4 and 9 of the same day). Slice 4 of `0063`, replaces the reserved `0027`. Details marked **(Proposal)** are the product owner's and vetoable at the demo.
 
@@ -65,7 +65,7 @@ As a maker preparing a laser job I want to say, per object, group or placed page
 21. Engrave: a leaf with at least one closed outline runs as one filled area, with the leaf's own fill rule (the fill rule of the object, 140 A), whatever its fill switch; its open outlines are closed by a straight line (`0054`). A leaf whose outlines are all open runs as a line (140 A). So a compound path with one closed and one open outline runs as one filled area, and one with only open outlines as lines. An image runs as a raster engrave; its pixels are output by `0029`, and the summary counts it. *Amended by `0123` (2026-11-19, Frage 271 A): the pixels are burned by the Image kind only; an image in Engrave is the rectangle of its frame and is hatched as one filled area (`0123` criterion 1).*
 22. Engrave + Outline: as Engrave, plus every closed outline traced as a line, in the same operation and once per leaf. An image is raster engraved and its frame traced. *Amended by `0123` (2026-11-19, Frage 271 A): the pixels are burned by the Image kind only; an image in Engrave + Outline is the rectangle of its frame, hatched and traced as a line (`0123` criterion 1).*
 23. Cut-out: for each item of the operation (one contour per item, Frage 168 default A), the outer contour of the union of all its output-page leaves runs as one closed line; holes and inner detail do not run. An open leaf is closed by a straight line (`0054`). *Amended by `0123` (2026-11-19, Frage 271 A): an image's contour is its frame rectangle, so Cut-out cuts the frame; following a transparent background is a later idea (`0123` Out of scope).* Margin (Proposal): a typed margin in mm, default 0, grows the contour by the outset rule of `0038` (Round corners); zero or a positive value only. Test: a group of two clones and one connecting bar in Cut-out gives one closed line and no line inside it.
-24. Style never changes what runs: colour, stroke width, dash and the drawing's fill switch are ignored by every kind (the rule of the withdrawn `0027` criterion 7, carried over). Guides, dimensions and fixtures never run (criterion 10).
+24. Style never changes what runs: colour, stroke width, dash and the drawing's fill switch are ignored by every kind (the rule of the withdrawn `0027` criterion 7, carried over). Guides, dimensions and fixtures never run (criterion 10). *Amended by `0166` (2026-11-28): except through Burns; a width-profile path's built-in Burns is Stroke (Frage 465 B).*
 
 ### Files, failures, budgets
 

@@ -2,7 +2,10 @@
 
 **Status:** Accepted by the customer on 2026-11-07 (CURVES A, WIDTH A,
 OUTPUT A and ADR 0053). Detailed interaction and implementation choices below
-remain proposals for the story demo.
+remain proposals for the story demo. Note (`specs/0166` adrs.md, 2026-11-28,
+Frage 465 B): manufacturing output keeps the centre line when Burns is Path; a
+width-profile path's built-in Burns is Stroke, so a laser job burns the closed
+outline of its variable stroke by default (`0166` adrs B4, B13).
 
 ## Context
 
