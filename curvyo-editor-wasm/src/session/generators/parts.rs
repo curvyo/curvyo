@@ -60,7 +60,8 @@ impl Session {
         let Some(snapshot) = self.document.generated(id) else {
             return false;
         };
-        let Some(name) = instance::part_name(&snapshot.record.kind, key) else {
+        let Some(name) = instance::part_name(&snapshot.record.kind, &snapshot.record.params, key)
+        else {
             return false;
         };
         let keys = instance::part_keys(&self.manufacturing.extensions, &snapshot);

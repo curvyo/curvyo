@@ -85,6 +85,12 @@ fn golden_preset_records_v1() {
         "thickness".to_owned(),
         ParamValue::Length(curvyo_document_core::Length::from_mm(3.0)).to_stored(),
     );
+    // The record was written with the Box's former 100 mm default; a stored value stays
+    // (`0167` criterion 31), so the golden keeps it.
+    box_values.insert(
+        "inner_width".to_owned(),
+        ParamValue::Length(curvyo_document_core::Length::from_mm(100.0)).to_stored(),
+    );
     let boxed = preset(
         BOX,
         "Box 3 mm plywood",

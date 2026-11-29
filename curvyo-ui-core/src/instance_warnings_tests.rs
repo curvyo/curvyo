@@ -79,6 +79,14 @@ fn an_unknown_hinge_says_pin_is_used() {
     );
 }
 
+#[test]
+fn an_unknown_hinge_side_says_back_is_used() {
+    assert_eq!(
+        sentences(&[warning("unknown_hinge_side", &[])]),
+        ["The Hinge side is not known here; Back is used."]
+    );
+}
+
 #[allow(clippy::fn_params_excessive_bools)]
 fn with_context(one_piece: bool, lid: bool, seat: bool, hollow: bool) -> Context {
     Context {

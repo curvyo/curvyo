@@ -293,3 +293,36 @@ fn a_hinge_box_detaches_its_lid_like_the_rounded_box() {
     let all = blocks(&s);
     assert_eq!(outline_count(&all[0]) + outline_count(&all[1]), whole);
 }
+
+/// `specs/0167-hinge-box` criterion 26 (ADR 0106 Amendment 2 decision 7): a detached catch wall
+/// keeps its own operation through a Hinge side switch, and the Parts row names it by position;
+/// the operation name Detach wrote stays.
+#[test]
+fn a_detached_catch_wall_keeps_its_operation_when_the_hinge_moves_to_the_left() {
+    let (mut s, id) = boxed_kind("curvyo.generators/hinge-box");
+    let whole = outline_count(&blocks(&s)[0]);
+    assert!(s.detach_selected_part("front"));
+    assert_eq!(ops(&s)[1].name, "Cut 1 · Front");
+    let answer: Value =
+        serde_json::from_str(&s.set_generated_value("hinge_side", "\"left\"")).unwrap();
+    assert_eq!(answer["written"], true, "{answer}");
+    assert_eq!(s.document.detached_parts(id), ["front"], "the key stays");
+    let list = ops(&s);
+    assert_eq!(
+        list[1].name, "Cut 1 · Front",
+        "the operation name is not rewritten"
+    );
+    let row = panel(&s)["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|part| part["key"] == "front")
+        .cloned()
+        .unwrap();
+    assert_eq!(row["name"], "Right side");
+    assert_eq!(row["detached"], true);
+    let all = blocks(&s);
+    assert_eq!(all.len(), 2);
+    assert!(outline_count(&all[1]) >= 1);
+    assert_eq!(outline_count(&all[0]) + outline_count(&all[1]), whole);
+}

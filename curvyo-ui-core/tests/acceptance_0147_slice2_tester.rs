@@ -49,7 +49,7 @@ const CURVED_HIDDEN: [&str; 8] = [
 const CURVED_SHOWN: [&str; 8] = [
     "Top shape",
     "Corner radius",
-    "Wall thickness",
+    "Thickness", // renamed in 0167 criterion 30
     "End plate thickness",
     "Front thickness",
     "Inner base thickness",
