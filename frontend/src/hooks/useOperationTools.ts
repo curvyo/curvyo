@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 
 import type { WasmSession } from "@/lib/editorSession";
-import { decodeOperationId, operationIdText, type OperationId } from "@/lib/operationsView";
+import { decodeOperationId, operationIdText, type BurnValue, type OperationId } from "@/lib/operationsView";
 
 /** What the operation tools read from the editor: the session and its re-read signal. */
 export interface OperationToolsEditor {
@@ -59,6 +59,12 @@ export interface OperationToolsApi {
   setStartAutomatic: (id: OperationId) => boolean;
   /** The Direction pick of the item part; whether it wrote. */
   setDirection: (id: OperationId, direction: "automatic" | "as_drawn" | "reversed") => boolean;
+  /** Picks Burns on the operation's strip, `null` back to unset (`specs/0166` criterion 4). */
+  setBurn: (id: OperationId, value: BurnValue | null) => boolean;
+  /** The item part's Burns pill: Own (`true`) or Operation's (`specs/0166` criterion 5). */
+  setItemBurnOwn: (id: OperationId, own: boolean) => boolean;
+  /** A press on the item part's Burns strip: the selected items get it as their own. */
+  setItemBurn: (id: OperationId, value: BurnValue) => boolean;
 }
 
 /** The operation tools' API for `editor`. */
@@ -144,6 +150,19 @@ export function useOperationTools(editor: OperationToolsEditor): OperationToolsA
       run("", (s) => s.edit_selection_path_option(operationIdText(id), option, value)),
     [run],
   );
+  const setBurn = useCallback(
+    (id: OperationId, value: BurnValue | null) =>
+      run(false, (s) => s.set_operation_burn(operationIdText(id), value ?? "")),
+    [run],
+  );
+  const setItemBurnOwn = useCallback(
+    (id: OperationId, own: boolean) => run(false, (s) => s.set_selection_burn_own(operationIdText(id), own)),
+    [run],
+  );
+  const setItemBurn = useCallback(
+    (id: OperationId, value: BurnValue) => run(false, (s) => s.set_selection_burn(operationIdText(id), value)),
+    [run],
+  );
   const setStartAutomatic = useCallback(
     (id: OperationId) => run(false, (s) => s.set_selection_start_automatic(operationIdText(id))),
     [run],
@@ -171,5 +190,8 @@ export function useOperationTools(editor: OperationToolsEditor): OperationToolsA
     editOwnPath,
     setStartAutomatic,
     setDirection,
+    setBurn,
+    setItemBurnOwn,
+    setItemBurn,
   };
 }

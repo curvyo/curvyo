@@ -127,3 +127,19 @@ export function LeadGlyph({ kind, mirrored = false, size = 16 }: { kind: "none" 
     </svg>
   );
 }
+
+/**
+ * The Burns glyphs (`specs/0166` `ux-notes.md` 2.2, Proposal B2), all on one S-curve from (2, 12)
+ * to (14, 4): Path the curve as one line, Stroke the outline of a 4 px band along it, Both the band
+ * outline with the centre line. Ink, not red: the strip is not a kind.
+ */
+export function BurnGlyph({ value, size = 16 }: { value: "path" | "stroke" | "both"; size?: number }) {
+  const centre = "M2 12 C6 12 10 4 14 4";
+  const band = "M2 14 C7 14 9 6 14 6 A2 2 0 0 0 14 2 C9 2 7 10 2 10 A2 2 0 0 0 2 14 Z";
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden focusable={false} className="shrink-0">
+      {value !== "path" ? <path d={band} /> : null}
+      {value !== "stroke" ? <path d={centre} /> : null}
+    </svg>
+  );
+}

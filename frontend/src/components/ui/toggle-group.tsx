@@ -1,5 +1,5 @@
 import { RadioGroup } from "radix-ui";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { Tooltip } from "@/components/ui/tooltip";
 
@@ -10,6 +10,9 @@ export interface ToggleOption<T extends string> {
   /** The tooltip text; empty for none. */
   tooltip: string;
   icon: ReactNode;
+  /** A visible label after the glyph (the Burns strip, `specs/0166` UX notes 2.2); the accessible
+   * name stays `label`. */
+  text?: string;
   /** The item's width in px when it differs from the group's `itemWidth` (text items of
    * different lengths: Document 76, Object 56). */
   width?: number;
@@ -49,6 +52,9 @@ interface ToggleGroupProps<T extends string> {
   /** The items wrap to further rows inside a narrow bar instead of running past it (the
    * Generators bar, 0164 F40). */
   wrap?: boolean;
+  /** Unpressed items in the Default look: a dotted inset ring, described "Default" (the value an
+   * item gets without a pick, `specs/0166` UX notes 2.3). */
+  marked?: readonly T[];
 }
 
 const BORDER = "border-[color-mix(in_srgb,var(--toolbar-icon)_60%,transparent)]";
@@ -79,7 +85,30 @@ export function ToggleGroup<T extends string>({
   wrap = false,
   columns,
   rows,
+  marked = [],
 }: ToggleGroupProps<T>) {
+  // The root is keyed on "nothing pressed" (below), so a keyboard choice that sets the first value, or
+  // clears it, replaces the root and the focused item with it. The choice takes focus back once the
+  // value has changed (`specs/0166` UX notes 9: the arrows move and set).
+  const rootRef = useRef<HTMLDivElement>(null);
+  const refocus = useRef<{ want: string; from: T | null } | null>(null);
+  const keepFocus = (want: string) => {
+    refocus.current = { want, from: value };
+    window.setTimeout(() => {
+      refocus.current = null;
+    }, 1000);
+  };
+  useLayoutEffect(() => {
+    const pending = refocus.current;
+    if (!pending || pending.from === value) {
+      return;
+    }
+    refocus.current = null;
+    const root = rootRef.current;
+    if (root && !root.contains(document.activeElement)) {
+      root.querySelector<HTMLElement>(`[data-value="${pending.want}"]`)?.focus();
+    }
+  });
   // Position of every item in a `rows` layout: its row, whether it starts the row, its span.
   const places = rows
     ? rows.flatMap((count, row) =>
@@ -92,6 +121,7 @@ export function ToggleGroup<T extends string>({
     : [];
   return (
     <RadioGroup.Root
+      ref={rootRef}
       // With nothing pressed the first item is the Tab stop (Radix would keep the
       // one it remembers): a new group starts over.
       key={value === null ? "none" : "set"}
@@ -126,6 +156,7 @@ export function ToggleGroup<T extends string>({
           event.preventDefault();
           event.stopPropagation();
           target.focus();
+          keepFocus(target.dataset.value as string);
           onChange(target.dataset.value as T);
         }
       }}
@@ -142,6 +173,7 @@ export function ToggleGroup<T extends string>({
             value={option.value}
             data-value={option.value}
             aria-label={option.label}
+            aria-description={marked.includes(option.value) && option.value !== value ? "Default" : undefined}
             // The one Tab stop: the pressed item, or the first when none is.
             data-first-focus={
               firstFocus && (option.value === value || (value === null && index === 0))
@@ -152,6 +184,8 @@ export function ToggleGroup<T extends string>({
               // `detail` is 0 for keyboard activation, 1 or more for a click.
               if (event.detail > 0) {
                 onReturnFocus();
+              } else {
+                keepFocus(option.value);
               }
             }}
             className={`flex items-center justify-center bg-transparent text-[var(--toolbar-icon)] outline-none enabled:hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--editor-accent)] aria-checked:enabled:!bg-[var(--toolbar-icon-active-bg)] aria-checked:enabled:!text-[var(--toolbar-icon-active-fg)] aria-checked:disabled:bg-[color-mix(in_srgb,var(--toolbar-icon)_30%,transparent)] ${
@@ -167,9 +201,13 @@ export function ToggleGroup<T extends string>({
               width: option.width ?? itemWidth * (places[index]?.span ?? 1),
               height: itemHeight,
               ...(places[index] ? { gridColumn: `span ${places[index].span}` } : {}),
+              ...(marked.includes(option.value) && option.value !== value
+                ? { outline: "1px dotted var(--toolbar-icon-active-bg)", outlineOffset: -2 }
+                : {}),
             }}
           >
             {option.icon}
+            {option.text ? <span className="ml-1 text-xs">{option.text}</span> : null}
           </RadioGroup.Item>
         </Tooltip>
       ))}

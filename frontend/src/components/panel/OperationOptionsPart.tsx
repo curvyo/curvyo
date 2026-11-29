@@ -2,6 +2,7 @@ import { ArrowRightLeft, Hash } from "lucide-react";
 import { Toggle } from "radix-ui";
 
 import { EntryField } from "@/components/panel/EntryField";
+import { OperationBurnRow } from "@/components/panel/OperationBurnPart";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { OperationToolsApi } from "@/hooks/useOperationTools";
 import { lowerPart, optionStep, toggleNames, type OptionField, type OptionToggle } from "@/lib/operationOptionRows";
@@ -58,13 +59,14 @@ function OptionToggleView({ toggle, row, tools }: { toggle: OptionToggle; row: O
 
 /**
  * The lower part of an unfolded row (`specs/0111-laser-operation-tools` `ux-notes.md` 6.3): under
- * a hairline, the Crosshatch and Bidirectional fill toggles with Scan angle, then Overscanning and
- * Z offset for Engrave and Engrave + Outline; Z offset alone for the other kinds. Z offset is
+ * a hairline, the Burns row on every kind but Image (`specs/0166`), then the Crosshatch and
+ * Bidirectional fill toggles with Scan angle, Overscanning and Z offset for Engrave and Engrave +
+ * Outline; Z offset alone for the other kinds. Z offset is
  * absent, not disabled, without a motorised Z axis; with nothing to show the hairline goes too.
  */
 export function OperationOptionsPart({ row, tools, onReturnFocus }: { row: OperationRow; tools: OperationToolsApi; onReturnFocus: () => void }) {
   if (row.settings === null) return null;
-  const part = lowerPart(row.kind, row.settings);
+  const part = lowerPart(row.kind, row.settings) ?? (row.burn ? { toggles: [], fields: [] } : null);
   if (part === null) return null;
   const first = part.toggles.length > 0 ? part.fields[0] : undefined;
   const rest = first ? part.fields.slice(1) : part.fields;
@@ -78,6 +80,8 @@ export function OperationOptionsPart({ row, tools, onReturnFocus }: { row: Opera
         className="my-1 h-px"
         style={{ background: "color-mix(in srgb, var(--toolbar-icon) 25%, transparent)" }}
       />
+      {/* Burns is the first row of the lower part (`specs/0166` UX notes 2.1, Proposal B1). */}
+      <OperationBurnRow row={row} tools={tools} onReturnFocus={onReturnFocus} />
       {part.toggles.length > 0 ? (
         <div className="flex items-center gap-1">
           {part.toggles.map((toggle) => (
