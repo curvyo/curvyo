@@ -11,7 +11,11 @@
 type OutlineTriple = (Point, Vec2, Vec2);
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+mod cpu_time;
+
+use std::time::Duration;
+
+use cpu_time::CpuInstant as Instant;
 
 use curvyo_document_core::{Document, ObjectSnapshot, Point, Vec2, unpack};
 use curvyo_editor_wasm::{EscapeStep, Session, Tool, WeldOutcome};

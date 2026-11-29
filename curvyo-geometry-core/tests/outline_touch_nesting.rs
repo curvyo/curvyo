@@ -12,7 +12,11 @@
 
 mod common;
 
-use std::time::{Duration, Instant};
+mod cpu_time;
+
+use std::time::Duration;
+
+use cpu_time::CpuInstant as Instant;
 
 use common::{Anchors, circle, polygon, rect};
 use curvyo_geometry_core::{

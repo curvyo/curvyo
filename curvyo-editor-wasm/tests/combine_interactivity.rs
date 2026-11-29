@@ -12,7 +12,11 @@
     clippy::cast_possible_truncation
 )]
 
-use std::time::{Duration, Instant};
+mod cpu_time;
+
+use std::time::Duration;
+
+use cpu_time::CpuInstant as Instant;
 
 use curvyo_document_core::{
     AnchorId, AnchorKind, Document, Length, NewAnchor, ObjectSnapshot, Point, RectBounds, Vec2,

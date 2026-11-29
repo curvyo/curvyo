@@ -21,6 +21,8 @@
 )]
 
 mod common;
+mod cpu_time;
+use cpu_time::CpuInstant as Instant;
 
 use common::golden::{input_part, normalise, parse_operands};
 use common::{KERNEL_TOLERANCE, Operand, rect, single};
@@ -132,7 +134,7 @@ fn summary_line(name: &str, result: &Result<Welded, BooleanError>) -> String {
 /// Runs `case` and checks its budget of 2 s in a native release build.
 fn timed(name: &str, case: impl FnOnce() -> Result<Welded, BooleanError>) -> String {
     #[cfg(not(target_arch = "wasm32"))]
-    let started = std::time::Instant::now();
+    let started = Instant::now();
     let result = case();
     #[cfg(not(target_arch = "wasm32"))]
     {

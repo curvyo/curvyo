@@ -39,3 +39,34 @@ pub fn cpu_time_of<T>(work: impl FnOnce() -> T) -> (T, Duration) {
         (result, budget_factor::scaled(start.elapsed()))
     }
 }
+
+/// A stand-in for `std::time::Instant` that counts the calling thread's CPU time (scaled by
+/// `CURVYO_BUDGET_FACTOR`), so a budget test only swaps its `use`: `Instant::now()` and
+/// `.elapsed()` keep their shape. Wall time off Unix.
+#[derive(Clone, Copy)]
+pub struct CpuInstant(Duration);
+
+impl CpuInstant {
+    /// The thread's CPU time now.
+    pub fn now() -> Self {
+        #[cfg(unix)]
+        {
+            Self(thread_time())
+        }
+        #[cfg(not(unix))]
+        {
+            Self(wall_origin().elapsed())
+        }
+    }
+
+    /// The CPU time the thread has used since `now()`, divided by the budget factor.
+    pub fn elapsed(&self) -> Duration {
+        budget_factor::scaled(Self::now().0.saturating_sub(self.0))
+    }
+}
+
+#[cfg(not(unix))]
+fn wall_origin() -> std::time::Instant {
+    static ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    *ORIGIN.get_or_init(std::time::Instant::now)
+}

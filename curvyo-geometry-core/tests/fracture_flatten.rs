@@ -18,7 +18,11 @@
 mod common;
 
 use std::path::Path;
-use std::time::{Duration, Instant};
+mod cpu_time;
+
+use std::time::Duration;
+
+use cpu_time::CpuInstant as Instant;
 
 use common::golden::{input_part, normalise, parse_operands};
 use common::{KERNEL_TOLERANCE, Operand, circle, rect};
