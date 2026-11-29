@@ -65,12 +65,18 @@ mod curve_intersections;
 mod fracture_flatten;
 #[path = "fuse_golden.rs"]
 mod fuse_golden;
+#[path = "nib_sweep.rs"]
+mod nib_sweep;
+#[path = "nib_sweep_crossings.rs"]
+mod nib_sweep_crossings;
 #[path = "offset.rs"]
 mod offset;
 #[path = "offset_properties.rs"]
 mod offset_properties;
 #[path = "open_outlines_0054.rs"]
 mod open_outlines_0054;
+#[path = "outline_refit.rs"]
+mod outline_refit;
 #[path = "outline_touch_nesting.rs"]
 mod outline_touch_nesting;
 #[path = "pattern_pieces.rs"]
@@ -89,6 +95,12 @@ mod spiro_g2_reference_0115;
 mod spiro_production_0110;
 #[path = "stroke_outline.rs"]
 mod stroke_outline;
+#[path = "stroke_shapes.rs"]
+mod stroke_shapes;
+#[path = "stroke_shapes_kinds.rs"]
+mod stroke_shapes_kinds;
+#[path = "stroke_shapes_timed.rs"]
+mod stroke_shapes_timed;
 #[path = "variable_stroke_0110.rs"]
 mod variable_stroke_0110;
 #[path = "width_profile.rs"]

@@ -16,7 +16,7 @@ use crate::offset::{OffsetAnchor, OffsetJoin, OffsetOutlines};
 use crate::offset_finish::canonical;
 use crate::offset_pieces::{RawStyle, segments_between};
 use crate::offset_polyline::without_flattening_noise;
-use crate::offset_rebuild::{FillRule, rebuild};
+use crate::offset_rebuild::{Crossings, FillRule, rebuild};
 use crate::stroke_dash::{DashPiece, Measured, dash_pieces, object_is_dashed};
 use crate::stroke_loops::{Cap, closed_loops, dot_loop, open_loop};
 use crate::stroke_markers::marker_loops;
@@ -104,6 +104,7 @@ pub fn stroke_outline(
         flatten_mm,
         tolerance.as_mm(),
         FillRule::NonZero,
+        Crossings::Strict,
         |rings| without_flattening_noise(rings, flatten_mm),
     );
     if rebuilt.outlines.is_empty() {
