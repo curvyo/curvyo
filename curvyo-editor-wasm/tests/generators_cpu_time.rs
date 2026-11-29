@@ -352,6 +352,23 @@ fn a_band_hinge_box_of_400_slits_and_the_default_pin_box_edit_within_the_budget(
     check("hinge box, Pin, defaults, edit and panel read", took);
 }
 
+/// `0167` criterion 40 (ADR 0106 Amendment 3 decision 10): the default In wall hinge box edits
+/// within the Pin's 100 ms of thread CPU time, the commit and the panel read included.
+#[test]
+fn the_default_in_wall_hinge_box_edits_within_the_budget() {
+    let mut s = session();
+    s.set_generator_kind("curvyo.generators/hinge-box");
+    assert!(s.place_generated(500.0, 300.0));
+    set(&mut s, "hinge", "\"wall\"");
+    let (_, took) = cpu_time_of(|| {
+        set(&mut s, "thickness", "3.2");
+        let panel = s.generated_panel_json();
+        assert!(panel.contains("hinge_angle"));
+        s.draw_list()
+    });
+    check("hinge box, In wall, defaults, edit and panel read", took);
+}
+
 /// `0151` criterion 18: a value edited in the pending block redraws the ghost (the pending
 /// generation, the draft generation and the frame) within the same budget, for the biggest ghost of
 /// each kind. Thread CPU time, not wall time.
