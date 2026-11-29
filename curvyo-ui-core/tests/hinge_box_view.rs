@@ -194,3 +194,35 @@ fn an_unknown_side_is_named_as_back() {
         Some("Left bearing")
     );
 }
+
+/// `0167` criteria 34 and 35 (UX notes §16.1, §16.3): In wall shows the Pin's rows and lists
+/// the discs as parts 8 and 9, named by position.
+#[test]
+fn in_wall_shows_the_pin_rows_and_lists_the_discs_without_bearings() {
+    let (document, id, settings) = placed();
+    let pin = keys(&document, id, &settings);
+    let wall = ParamValue::Choice("wall".into());
+    instance::change_value(&document, &settings, id, "hinge", &wall).unwrap();
+    assert_eq!(keys(&document, id, &settings), pin);
+    let view = instance::view(&settings, &document.generated(id).unwrap());
+    let names: Vec<&str> = view.parts.iter().map(|part| part.name).collect();
+    assert_eq!(
+        names,
+        [
+            "Lid",
+            "Bottom",
+            "Front",
+            "Back",
+            "Left side",
+            "Right side",
+            "Seat frame",
+            "Left disc",
+            "Right disc"
+        ]
+    );
+    let left = ParamValue::Choice("left".into());
+    instance::change_value(&document, &settings, id, "hinge_side", &left).unwrap();
+    let view = instance::view(&settings, &document.generated(id).unwrap());
+    let names: Vec<&str> = view.parts.iter().map(|part| part.name).collect();
+    assert_eq!(names[7..], ["Front disc", "Back disc"]);
+}
