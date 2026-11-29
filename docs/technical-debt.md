@@ -9,6 +9,41 @@ Most entries are costs an accepted ADR chose to pay; some are shortcuts a featur
 (each names its slice). An entry is removed when its resolution lands, or stays with the note that
 it is accepted for good.
 
+## Every editing step in a very large document pays for the whole-document read (`0158` slice 4, PR #87 and #118, found 2026-11-29)
+
+In a document of 100 000 nodes every editing step costs about 335 ms in a release build, because the
+session's whole-document read (`DocumentRead::of`, the object cache of `curvyo-editor-wasm`,
+`session/object_cache.rs`) is rebuilt once per document version and walks every node of the CRDT; the step's
+`sync_context` and the next frame's `draw_list` both need it. It is on `main` since PR #87 (`0044`, the read
+cache, 2026-10-10) and PR #118 (`0050`, the step's reads, 2026-10-14), not caused by `0158`; found while
+measuring the Blob merge (`blob_merge_cpu_time`: 387 ms for the commit, of which the merge itself is about
+50 ms). **Resolution:** an incremental read that updates only the nodes a step changed (architect, a story of
+its own); until then `0158` criterion 22 bounds only what the merge adds to a plain stroke (100 ms).
+
+## The stroke shape recogniser duplicates vectrace's circle and ellipse fit (`0158` slice 5, ADR 0095 H1, 2026-11-29)
+
+`curvyo-geometry-core::stroke_shapes` (the recogniser of hand strokes) repeats about 60 lines of the
+least-squares circle fit and the moment-based ellipse fit that `vectrace` keeps private (`0088` part B,
+`fit_outline`, tuned for traces with a fixed 0.2 mm tolerance). The tolerances differ on purpose (a
+hand stroke is not a trace), but the maths is the same. **Resolution:** a public fit API in `vectrace`
+(circle and ellipse fit of a point list), taken in `stroke_shapes` when `vectrace` next gets a release
+(a fix goes to that repo, CLAUDE.md §6).
+
+## Slice 3 review should-fixes of `0158` (architect review of PR #528, 2026-11-29)
+
+Merged without the architect's review; verdict APPROVE with should-fix items, nothing must-fix:
+- §5 size: `Document::replace_stretch` (76 lines), `plan_growth` (72), `profile_splice` (76) and
+  `LiveFit::finish` (68) are over about 60 lines: split the checks from the writes.
+  `curvyo-geometry-core::stroke_fit/live.rs` has 501 lines: move `ChunkView` and the seam logic out.
+- §5 units: `SpliceSpan::New.widths` carries millimetres as bare `f64` in `(f64, f64)` and
+  `ChunkView::samples` returns the width as `Option<f64>`: use `Length`.
+- §5 doc: the module doc of `stroke_fit/runs.rs` names three things joined by "and": one sentence.
+- `LiveFit::extend(all, widths_from)` indexes `all` by earlier indices and panics on a shorter list:
+  add `# Panics` or a guard.
+
+**Resolution:** a refactor commit (behaviour-preserving, tests as the net) on the slice 4 and 5 branch
+or the next `chore/` PR, whichever comes first; not a blocker for slice 4.
+
 ## No native-versus-wasm golden of stroke burns (`0166`, `adrs.md` B12, 2026-11-28)
 
 The GRBL goldens of `specs/0166` (`curvyo-laser-core/tests/burn_goldens.rs`, `burn_*.gcode`) run

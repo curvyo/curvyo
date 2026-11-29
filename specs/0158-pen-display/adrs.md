@@ -151,3 +151,68 @@ no new dependency, no `unsafe`, no document format change.
     S2); the unit test "a drawn L keeps at most 5 anchors" depends on consolidation and is the first
     to watch.
 
+
+## Slices 4 and 5 (architect, 2026-11-29)
+
+- ADR 0095 amendment 2026-11-29, slice 4 (Proposed; B1 to B10 in ADR 0095):
+  - one `PencilStroke`, rope and `LiveFit` for all brushes with Round's accuracy and width tolerance (B2; criteria 4, 5, 8);
+  - new `geometry-core::nib_sweep::nib_sweep_outline(centre, width, profile, angle, tolerance)`: corner trajectories (exact translated cubics at constant W, fitted within 0.004 mm at varying W), split at folds, positive loops through `offset_rebuild::rebuild` NonZero; curves, ≤ 1 node per 2 mm pinned; reusable by `0033` Calligraphic (B3; criteria 2, 3, 7);
+  - Marker = `variable_stroke_outline` with round cap and join (B4; criterion 8);
+  - new `ui-core::pencil_brush`, new `Document::create_outlines(outlines, &Style)`, labels `calligraphy_stroke`, `marker_stroke` (B5; criteria 6, 10 to 14, 29);
+  - preview: `PreviewNib` in `pencil_preview`, chunk cache unchanged, no union per frame (B6; criterion 9);
+  - Blob: `ui-core::blob_merge`, box prefilter, 0016 intersection > 0.001 mm², union written by `replace_with_path_at` in the stroke's batch, new id, lowest candidate's style, place and memberships (`session/memberships.rs`), CPU test 200 ms (B7; criteria 15 to 22);
+  - presets: `WidthPreset::points()` at Max, no profile fit (B8; criteria 23 to 27); wasm API, no format change (B9); build order (B10).
+- ADR 0095 amendment 2026-11-29, slice 5 (Proposed; H1 to H7):
+  - own recogniser `geometry-core::stroke_shapes::recognise_stroke(tips)` with 0088's simplest-first rule and area guard; vectrace's `fit_outline` is private and trace-tuned, so it is not called (H1; criteria 3 to 8, 11);
+  - `ui-core::shape_builder` maps to `Shape::{Rect, Ellipse, Polygon, Star}`, an open `ArcKind::Arc` ellipse, or a two-node path (H2; criteria 3, 5, 10);
+  - `ui-core::pencil_tool::hold::HoldWatch` on the sample clock and the host's frame clock (new `pen_frame(time_ms)`), never compared with each other (H3; criteria 16 to 19);
+  - two steps: "Pencil stroke", then `convert_to_shape` through new `Document::replace_with_primitive` (H4; criteria 1, 2, 9, 20, 21);
+  - `ui-core::scribble`: per-leg `hit_test_objects_along`, cached per final leg, `scribble_delete` (H5; criteria 25 to 31); settings, API, build order (H6, H7).
+
+### Notes for the product owner (criteria to reword, slices 4 and 5)
+
+- 4a criterion 4: ±0.02 mm cannot hold; W comes from the width profile, within 2.5 % of Max − Min (0.045 mm at Min 0.2, Max 2), plus the outline's 0.01 mm on each side. Suggested: "±(2.5 % of Max − Min + 0.02 mm), 0.065 mm here".
+- 4a criterion 8: Stroke to path of the Round stroke has round ends only when that stroke has round caps. Suggested: "of the Round stroke with round caps and joins".
+- 4a criterion 9: "within 0.05 mm of the last preview" cannot hold; release consolidation moves the centre line up to 0.08 mm (ADR 0095 S2). Suggested 0.1 mm, as 3b criterion 9.
+- 4a criterion 3: the node target is pinned by the kernel test; if it fails with pressure, the named fallback is 1 node per 1.5 mm (PO's call).
+- 4b criterion 16: add "Bézier curves and no width points" (0016 refuses Spiro, B-spline and profiled operands).
+- 4b criterion 17: "stays a smooth outline" holds for Calligraphy and for a Marker without pressure; a Marker with pressure is polygonal, as Stroke to path of any profiled path is. Also say the merged shape is a new object (new id).
+- Slice 5 "What is already there": a star is its own kind `Shape::Star`, not a polygon with an inner ratio.
+- 5a criterion 2: "the current stroke width" = the stroke width the session gives a new path; say so.
+- 5a criterion 7: "a circle of 58.5 mm" is a diameter; say "diameter".
+- 5a criterion 11: "runs once per stroke" → "once per hold and once at the lift".
+- 5b criterion 18: the frame time comes from the host once per frame (`pen_frame`); tests use integer-ms times.
+
+### Architect review of slice 3's public API (2026-11-29; merged with PR #528 without this review)
+
+Verdict: APPROVE with should-fix items, nothing must-fix.
+- Should-fix (§5 size): `Document::replace_stretch` (76 lines), `plan_growth` (72), `profile_splice` (76) and `LiveFit::finish` (68) are over ~60 lines and not justified in the PR: split the checks from the writes. `stroke_fit/live.rs` has 501 lines: move `ChunkView` and the seam logic out.
+- Should-fix (§5 units): `SpliceSpan::New.widths` carries millimetres as bare `f64` in `(f64, f64)`, and `ChunkView::samples` returns the width as `Option<f64>`: use `Length` for the millimetres.
+- Should-fix (§5 doc): the module doc of `stroke_fit/runs.rs` names three things joined by "and": one sentence, one responsibility.
+- Should-fix: `LiveFit::extend(all, widths_from)` indexes `all` by earlier indices and panics on a shorter list: add `# Panics` or a guard.
+- Fixed in the ADR: S2 said 0.09 mm, the code's `MERGE_MM` is 0.08 mm.
+- Fine: `PathEditError::{Shared, InvalidWidthProfile}` (`thiserror`, checked before the first write), `PathGrowth.profile` (`None` keeps the old refusal; refused with `absorb`, a compound path or when shared), `replace_stretch` (all checks before writes, `invariant:` comments), `write_changed` and `check_replacement`/`replace_points` `pub(crate)`, `cut_parameters_of` (reuses the 0036 kernel with a box prefilter), `profile_splice` (one responsibility), no format change.
+
+## Slice 6 (architect, 2026-11-29; Frage 484 at default B)
+
+- ADR 0095 amendment 2026-11-29, slice 6 (Proposed; W1 to W11 in ADR 0095); note in ADR 0028:
+  - ink = ordinary Round, uniform Pencil strokes in the document; `ui-core::handwriting::ink::InkSet` (ids plus commit snapshots, lift time in both clocks) only in the session; the other window, save, autosave and recovery see plain paths (W1; criteria 2, 3, 16, 19);
+  - `ui-core::handwriting::lines`: marks (dots, umlauts, t bar) joined to the stroke below, vertical-overlap chains with an x-gap limit, a Theil-Sen baseline, H = 90th percentile (W2; criterion 4);
+  - `render` + `crop`: centre lines drawn by distance coverage, width 0.12 H, frame 1.25 H above to 0.5 H below the baseline = 48 px, black on white, at most 3200 columns, `LineCrop` with `pad = [0, 0]`; no new dependency (W3; criterion 5);
+  - the pool's existing `ocr_read_crops`, no detector, **no vectrace release**; `TraceRunner.readCrops` split out keeping `null` lines; own runner per window, at most 2 workers, warmed on mode entry (W4; criterion 6);
+  - no recogniser seam under B; an enum and a second worker entry come with option A (W5);
+  - one job per session; a late result is written only if every stroke still equals its snapshot and the document was not replaced, else dropped silently; reads are not cancelled mid-line (W6; criteria 3, 7);
+  - one batch `handwriting_to_text`, only the read lines' strokes deleted, `MIN_HAND_CONFIDENCE` 0.5 (W7; criteria 8, 10, 11, 13);
+  - size = H, x-height-only lines scaled by the face's x/H ratio, level text at the first baseline, left bearing compensated (W8; criterion 9);
+  - cost, memory and the three no-network tests (W9; criteria 6, 14, 20); single-line-face fixtures and a nightly CER guard (W10; criteria 15, 17, 18); layout, no format change, build order with the first CER measurement as step 2 (W11).
+
+### Notes for the product owner (criteria to reword, slice 6)
+
+- Criterion 9: Curvyo's text Size is the capital height (`0074` criterion 12), so "H divided by the cap-height ratio" makes the text too large by about 1/0.7. Suggested: "the size is H". Also: for a line of x-height letters only ("noon") the 90th percentile is the x-height; suggested "for a line with a capital, digit or ascender; otherwise H is scaled by the face's x-height ratio (W8)".
+- Criterion 8: "the ink strokes of the set are deleted" loses a line that could not be read. Suggested: "the strokes of the lines that were read are deleted; the strokes of an unread line stay as drawn".
+- Criterion 14 vs 12: in a shared project the strokes and the text travel through the project's sync, and in the browser build the weights are a same-origin request. Suggested: "the conversion sends nothing: no request leaves the app's own origin and none carries ink, crops or text; in a shared project strokes and text travel as every edit does".
+- Criterion 5: Smoothing changes the committed path, so "the same crop at any Smoothing" cannot hold. Suggested: "the same paths give the same crop at any zoom, Follow view and window".
+- Criterion 11: add "the returned strokes are plain strokes, not ink: a pause does not read them again".
+- Criterion 17: Hershey Sans 1 is under the Hershey licence, not OFL. Suggested "single-line faces the app ships (EMS Allure, EMS Readability: OFL-1.1; Hershey Sans 1: Hershey licence)"; Hershey Script 1 only as a cursive diagnostic; no outline font thinned (0117 centre lines of outlines give spurs).
+- Criterion 18: "where the existing OCR model tests run" = `curvyo-editor-wasm/tests/`, the guard in the nightly profile, three lines as a smoke test in the gate.
+- Criterion 3: the frame clock must tick while ink waits; `pen_frame` is today called only during contact (slice 5 H3), so `penSamples.ts` keeps calling it while `handwriting_waiting()` (implementer, no criterion change).
