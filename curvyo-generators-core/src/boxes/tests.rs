@@ -2,7 +2,10 @@
 
 use super::*;
 use crate::fingers::finger_count;
+use crate::plate::{Corner, Edge};
 use crate::simple_check::assert_simple;
+use curvyo_document_core::Length;
+use curvyo_extension_core::{ParamValue, StoredParams};
 
 fn stored(entries: &[(&str, ParamValue)]) -> StoredParams {
     entries

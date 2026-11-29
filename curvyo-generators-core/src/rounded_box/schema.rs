@@ -3,48 +3,10 @@
 use curvyo_extension_core::Curve::{Linear, Log};
 use curvyo_extension_core::{ChoiceOption, ParamGroup, ShownWhen};
 
-use crate::schema::{
-    CENTRED as CENTRED_PATTERN, advanced, automatic, choice, count, initial, length, switch_on,
-    tracked, when,
-};
-
-pub(crate) const PATTERN: &[ChoiceOption] = &[
-    ChoiceOption {
-        id: "straight",
-        label: "Straight",
-    },
-    ChoiceOption {
-        id: "offset",
-        label: "Offset",
-    },
-    ChoiceOption {
-        id: "wave",
-        label: "Wave",
-    },
-];
-
-pub(crate) const WALL_SLITS: &[ChoiceOption] = &[
-    ChoiceOption {
-        id: "corners",
-        label: "Corners only",
-    },
-    ChoiceOption {
-        id: "all",
-        label: "All round",
-    },
-];
-
-/// How a tab on a bend meets the wall's slits (ADR 0089 decision 2).
-pub(crate) const BEND_TABS: &[ChoiceOption] = &[
-    ChoiceOption {
-        id: "window",
-        label: "Flat window",
-    },
-    ChoiceOption {
-        id: "curve",
-        label: "Curve",
-    },
-];
+use crate::fields::joints::{JointSize, advanced};
+use crate::fields::material::following;
+use crate::fields::{gap, hollow, material, seat, size, slits};
+use crate::schema::{choice, length, switch_on, tracked, when};
 
 pub(crate) const TOP_SHAPE: &[ChoiceOption] = &[
     ChoiceOption {
@@ -57,130 +19,27 @@ pub(crate) const TOP_SHAPE: &[ChoiceOption] = &[
     },
 ];
 
-pub(crate) const INNER: (f64, f64) = (10.0, 2000.0);
-const THICKNESS: (f64, f64) = (0.1, 50.0);
-
 fn size() -> ParamGroup {
+    let mut params = size::rows(120.0);
+    params.extend([
+        tracked(
+            length(
+                "corner_radius",
+                "Corner radius",
+                (1.0, 1000.0),
+                15.0,
+                (0.5, 2),
+            ),
+            1.0,
+            100.0,
+            Log,
+        ),
+        choice("top_shape", "Top shape", TOP_SHAPE, "flat"),
+    ]);
     ParamGroup {
         label: "Size",
-        params: vec![
-            tracked(
-                length("inner_width", "Inner width", INNER, 120.0, (1.0, 2)),
-                10.0,
-                500.0,
-                Log,
-            ),
-            tracked(
-                length("inner_depth", "Inner depth", INNER, 80.0, (1.0, 2)),
-                10.0,
-                500.0,
-                Log,
-            ),
-            tracked(
-                length("inner_height", "Inner height", INNER, 50.0, (1.0, 2)),
-                10.0,
-                500.0,
-                Log,
-            ),
-            tracked(
-                length(
-                    "corner_radius",
-                    "Corner radius",
-                    (1.0, 1000.0),
-                    15.0,
-                    (0.5, 2),
-                ),
-                1.0,
-                100.0,
-                Log,
-            ),
-            choice("top_shape", "Top shape", TOP_SHAPE, "flat"),
-        ],
+        params,
     }
-}
-
-pub(crate) fn material() -> ParamGroup {
-    ParamGroup {
-        label: "Material",
-        params: vec![
-            tracked(
-                length("thickness", "Wall thickness", THICKNESS, 3.0, (0.1, 2)),
-                0.1,
-                12.0,
-                Linear,
-            ),
-            tracked(
-                length("kerf", "Kerf compensation", (0.0, 2.0), 0.0, (0.01, 3)),
-                0.0,
-                0.5,
-                Linear,
-            ),
-        ],
-    }
-}
-
-pub(crate) fn slits(wall_slits: bool) -> ParamGroup {
-    let mut group = ParamGroup {
-        label: "Slits",
-        params: vec![
-            choice("slit_pattern", "Slit pattern", PATTERN, "straight"),
-            choice("wall_slits", "Wall slits", WALL_SLITS, "corners"),
-            initial(
-                choice("bend_tabs", "Bend through tabs", BEND_TABS, "window"),
-                "curve",
-            ),
-            tracked(
-                automatic(length(
-                    "slit_width",
-                    "Slit width",
-                    (0.2, 5.0),
-                    0.0,
-                    (0.05, 3),
-                )),
-                0.2,
-                2.0,
-                Linear,
-            ),
-            tracked(
-                automatic(length(
-                    "slit_spacing",
-                    "Slit spacing",
-                    (0.5, 50.0),
-                    0.0,
-                    (0.1, 2),
-                )),
-                0.5,
-                20.0,
-                Log,
-            ),
-            when(
-                tracked(
-                    automatic(count("slit_rows", "Slit rows", 1, 20, 0)),
-                    1.0,
-                    10.0,
-                    Linear,
-                ),
-                ShownWhen::Is {
-                    key: "slit_pattern",
-                    choice: "offset",
-                },
-            ),
-        ],
-    };
-    if !wall_slits {
-        group.params.retain(|param| param.key != "wall_slits");
-    }
-    group
-}
-
-/// A thickness that follows the wall thickness while stored 0.
-fn following(key: &'static str, label: &'static str) -> curvyo_extension_core::Param {
-    tracked(
-        automatic(length(key, label, THICKNESS, 0.0, (0.1, 2))),
-        0.1,
-        12.0,
-        Linear,
-    )
 }
 
 pub(crate) fn base() -> ParamGroup {
@@ -213,39 +72,21 @@ const HOLLOW_ON: ShownWhen = ShownWhen::AllOn {
 };
 
 pub(crate) fn lid() -> ParamGroup {
+    let mut params = vec![
+        switch_on("lid", "Lid"),
+        when(following("lid_thickness", "Lid thickness"), LID_ON),
+    ];
+    params.extend(seat::rows(LID_ON, SEATED));
+    params.extend(hollow::rows(SEATED, HOLLOW_ON));
     ParamGroup {
         label: "Lid",
-        params: vec![
-            switch_on("lid", "Lid"),
-            when(following("lid_thickness", "Lid thickness"), LID_ON),
-            when(switch_on("lid_seat", "Lid seat"), LID_ON),
-            when(following("ring_thickness", "Ring thickness"), SEATED),
-            when(switch_on("finger_hollow", "Finger hollow"), SEATED),
-            when(
-                tracked(
-                    length("hollow_width", "Hollow width", (5.0, 200.0), 16.0, (1.0, 2)),
-                    5.0,
-                    60.0,
-                    Linear,
-                ),
-                HOLLOW_ON,
-            ),
-            when(
-                tracked(
-                    length("hollow_depth", "Hollow depth", (2.0, 100.0), 8.0, (0.5, 2)),
-                    2.0,
-                    30.0,
-                    Linear,
-                ),
-                HOLLOW_ON,
-            ),
-        ],
+        params,
     }
 }
 
 /// The rounded box's Material: Wall thickness, then the two plates only the curved top has.
 fn rounded_material() -> ParamGroup {
-    let mut group = material();
+    let mut group = material::group("Wall thickness");
     let mut extra = vec![
         when(
             following("end_plate_thickness", "End plate thickness"),
@@ -302,23 +143,14 @@ fn conditioned(mut group: ParamGroup, rules: &[(&str, ShownWhen)]) -> ParamGroup
     group
 }
 
-pub(crate) fn layout() -> ParamGroup {
-    ParamGroup {
-        label: "Layout",
-        params: vec![tracked(
-            length("gap", "Gap", (0.0, 100.0), 5.0, (1.0, 2)),
-            0.0,
-            50.0,
-            Linear,
-        )],
-    }
-}
-
 pub(crate) fn groups() -> Vec<ParamGroup> {
     vec![
         size(),
         rounded_material(),
-        conditioned(slits(true), &[("wall_slits", FLAT), ("bend_tabs", FLAT)]),
+        conditioned(
+            slits::group(true, true),
+            &[("wall_slits", FLAT), ("bend_tabs", FLAT)],
+        ),
         conditioned(
             base(),
             &[
@@ -339,7 +171,7 @@ pub(crate) fn groups() -> Vec<ParamGroup> {
                 ("hollow_depth", HOLLOW_SIZE),
             ],
         ),
-        layout(),
-        advanced(None, CENTRED_PATTERN),
+        gap::group(),
+        advanced(JointSize::Tab),
     ]
 }

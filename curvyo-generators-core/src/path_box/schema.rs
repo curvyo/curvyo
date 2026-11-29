@@ -1,12 +1,14 @@
 //! The path box's parameter groups: the rounded box's without its sizes, corner radius and wall
 //! slits, plus the outline and the Corner angle (ADR 0083 §8; keys are file format).
 
-use curvyo_extension_core::Curve::{Linear, Log};
+use curvyo_extension_core::Curve::Linear;
 use curvyo_extension_core::{Param, ParamGroup, ParamKind, ParamValue};
 
 use super::check::default_outline;
-use crate::rounded_box::schema::{INNER, base, layout, lid, material, slits};
-use crate::schema::{CENTRED, advanced, angle, length, tracked};
+use crate::fields::joints::{JointSize, advanced};
+use crate::fields::{gap, material, size as size_rows, slits};
+use crate::rounded_box::schema::{base, lid};
+use crate::schema::{angle, tracked};
 
 /// The outline row: stored, never drawn.
 fn outline() -> Param {
@@ -32,12 +34,7 @@ fn size() -> ParamGroup {
         label: "Size",
         params: vec![
             outline(),
-            tracked(
-                length("inner_height", "Inner height", INNER, 50.0, (1.0, 2)),
-                10.0,
-                500.0,
-                Log,
-            ),
+            size_rows::height(),
             tracked(corner, 5.0, 90.0, Linear),
         ],
     }
@@ -47,11 +44,11 @@ fn size() -> ParamGroup {
 pub(crate) fn groups() -> Vec<ParamGroup> {
     vec![
         size(),
-        material(),
-        slits(false),
+        material::group("Wall thickness"),
+        slits::group(false, true),
         base(),
         lid(),
-        layout(),
-        advanced(None, CENTRED),
+        gap::group(),
+        advanced(JointSize::Tab),
     ]
 }
