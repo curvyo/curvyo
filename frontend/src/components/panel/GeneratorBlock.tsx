@@ -84,8 +84,8 @@ function NumberRow({
         resettable={row.key !== "pitch_diameter" && row.key !== "width" && stored !== defaultNumber}
         muted={automatic}
         valueText={`${rowText(row)} ${unitWordsOf(row)}${words}`}
-        // The tooltip's first line says it too: "Rounded box lid thickness: 3 mm, follows wall
-        // thickness" (`specs/0147-rounded-box` UX notes §3).
+        // The tooltip's first line says it too: "Rounded box lid thickness: 3 mm, follows
+        // thickness" (`specs/0147-rounded-box` UX notes §3, renamed in `0167`).
         tipValue={`${rowText(row)}${unit === "°" ? unit : unit ? ` ${unit}` : ""}${words}`}
         unit={unit}
         valueNow={current}

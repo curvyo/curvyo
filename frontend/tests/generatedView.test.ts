@@ -209,7 +209,7 @@ test("an automatic row shows the value the generator used and says so", () => {
   assert.equal(automaticWords(slit), ", automatic");
   assert.equal(rowText(lid), "4");
   assert.equal(automaticWords(lid), "");
-  assert.equal(automaticWords({ ...slit, key: "lid_thickness" }), ", follows wall thickness");
+  assert.equal(automaticWords({ ...slit, key: "lid_thickness" }), ", follows thickness");
 });
 
 test("a row at a limit that is a shape says so in its words", () => {

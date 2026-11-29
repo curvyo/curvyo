@@ -431,7 +431,7 @@ export function unitWordsOf(row: GeneratedRow): string {
 }
 
 /** The ending of `aria-valuetext` for a row the generator fills in: "automatic" for slit values,
- * "follows wall thickness" for a part's thickness; empty for a row with its own value. */
+ * "follows thickness" for a part's thickness; empty for a row with its own value. */
 export function automaticWords(row: GeneratedRow): string {
   if (row.state !== null) {
     return `, ${row.state}`;
@@ -439,7 +439,7 @@ export function automaticWords(row: GeneratedRow): string {
   if (row.used === null) {
     return "";
   }
-  return row.key.endsWith("_thickness") ? ", follows wall thickness" : ", automatic";
+  return row.key.endsWith("_thickness") ? ", follows thickness" : ", automatic";
 }
 
 /** The end of the slider for `aria-valuemax`: the track's end, or the live limit when that is lower. */
