@@ -98,7 +98,7 @@ These replace the wording of the criteria they name wherever the two differ:
   inside the 100 ms.
 - **Machines** (item 3): a Background never reaches any job; the finders run with the code's operation.
 - **Detach part** (item 4): refused for the Background in the core command; the Parts group of the block lists the rounded
-  box only, so Detach part for a code's Finder has no row yet (left open).
+  box's parts and a QR code's Finder (`0151` slice 4), never the Background.
 - **Clone** (item 11): a clone's fill override recolours the modules only; the Symbology switch keeps Background and its
   colour.
 

@@ -17,18 +17,6 @@ depends on laser-core and a move would widen the story PR. **Resolution:** move 
 and the newest-`modified` rule to `curvyo-document-core` beside `library_list` (a behaviour-preserving move,
 re-exported from laser-core). Trigger: a further non-laser record kind, or a refactorer pass.
 
-## Budget tests that measure wall time (CLAUDE.md §5, 2026-11-28)
-
-Fifteen tests of the release performance-budgets job still time with `Instant::now`, not thread CPU
-time: `boolean_performance`, `fracture_flatten`, `weld_golden`, `stroke_to_path_golden`,
-`outline_touch_nesting`, `curve_intersections` (geometry-core), `compound_write_cost`, `clone_budget`
-(document-core), `weld_budget`, `boolean_interactivity`, `text_budget`, `combine_interactivity`,
-`open_outlines_interactivity`, `cut_interactivity`, `node_marquee_interactivity`,
-`placement_frame_budget` (editor-wasm). On a busy shared runner they can fail without a slower code
-path; `compound_path_interactivity` did (108 ms against 100 ms, 64 ms locally before and after).
-**Resolution:** move each to `cpu_time_of` (or the crate's equivalent) with `CURVYO_BUDGET_FACTOR`.
-Trigger: the next of them that fails in CI, or a refactorer pass.
-
 ## A code's glyph funnel does not fail closed (`0144` slice 2, ADR 0092 review, 2026-11-27)
 
 `instance::generate` reads the glyph tables from the per-thread `GlyphRegistry` the session publishes.
