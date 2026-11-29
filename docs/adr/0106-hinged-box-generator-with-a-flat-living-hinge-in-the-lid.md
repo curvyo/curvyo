@@ -1,180 +1,384 @@
-# ADR 0106: Hinged box generator with a flat living hinge in the lid
+# ADR 0106: Hinged box generator with a pin pivot or a living-hinge band
 
-**Status:** Proposed by the architect 2026-11-29 for spec
-`specs/0167-hinge-box/specification.md` (`0167`) (customer 2026-11-29, Frage 473 NEXT-GEN B).
-**The number must be reserved on `main` by a chore PR before this lands** (0097 to 0104 are
-reserved for the machine families, 0105 is taken). The product choice in Context (which hinge) is
-the customer's: KURZ-ID HINGE-KIND, default A; everything else is a **(Proposal)** of the
-architect, vetoable at the demo. Not `needs-customer` by topic: no new crate, no dependency, no
-contract change in `curvyo-extension-core`, no `format_version` change (a new generator kind is
-additive, ADR 0080 §5). Builds on [ADR 0082](0082-generator-plate-joints-corner-rule-and-rounded-box.md)
-§1, §2, §6, §10, §11 and [ADR 0089](0089-generator-joint-options-tabs-on-the-curve-and-joint-layout.md)
-decision 3 by reference; amends neither. Written against `curvyo-generators-core` at `ce39e2c5f`.
+**Status:** Accepted with the story PR of spec `0167` slice 1 (#TBD), 2026-11-29; proposed by the
+architect 2026-11-29 for spec
+[`0167`](../../specs/0167-hinge-box/specification.md) (customer 2026-11-29, Frage 473 NEXT-GEN B),
+revised the same day for Frage 481 HINGE-TYPE C (both hinges as a choice). The file keeps its first
+name because the spec links it. **The number must be reserved on `main` by a chore PR before this
+lands** (0097 to 0104 are reserved for the machine families, 0105 is taken). The two hinges are the
+customer's (Frage 481 C); the `hinge` row, its default `pin` and every dimension below are
+**(Proposal)** of the lead and the architect, vetoable at the demo. Not `needs-customer` by topic: no
+new crate, no dependency, no contract change in `curvyo-extension-core`, no `format_version` change
+(a new generator kind is additive, ADR 0080 §5). Builds on
+[ADR 0082](0082-generator-plate-joints-corner-rule-and-rounded-box.md) §1, §2, §6, §10, §11 and
+[ADR 0089](0089-generator-joint-options-tabs-on-the-curve-and-joint-layout.md) decision 3 by
+reference; amends neither. Written against `curvyo-generators-core` at `f33ea7bef` (the shared
+`fields/` of Amendment 1 built).
 
-**In plain words (for the customer).** A new generator next to Box and Rounded box: a square box
-with finger joints whose lid is one piece with a band of slits across it near the back. The back
-strip of the lid is joined to the walls; the band bends when you lift the lid, so the lid opens
-like a book and springs back shut. You set how far it opens and how tight the band may bend; the
-band's length follows. The Rounded box with Top shape Curved already makes a box whose lid wraps
-round the back edge; this one keeps a flat top and square corners.
+**In plain words (for the customer).** A new generator next to Box and Rounded box: a square box with
+finger joints, a lid seat frame inside the top, and a flat lid that you choose to hang one of two
+ways. **Pin** (the default, your idea): the lid is a plain plate with a small pin on each side of its
+back edge; a slotted disc is glued onto each pin and turns in a ring plate glued onto each side wall.
+The lid's short tail behind the pins hits the back wall at the opening angle, so the lid stops there
+and stays open by its own weight. **Band**: the lid is one plate with a band of slits across it near
+the back; its back strip is joined to the walls, the band bends when you lift the lid.
 
 ## Context
 
-- **A hinged lid exists already.** ADR 0082 §11 (Rounded box, Top shape Curved): one strip runs
-  over the top (the lid), round a slit quarter bend and down the back; the end plates carry the
-  quarter arc. Closed, that band is bent 90 degrees; opening unbends it. For a band of neutral
-  length L, closed at 90 degrees, the inner radius is `r = 2L/pi - t/2`, which is exactly
-  `corner_radius` there (`footprint::neutral_length`: sweep times (r + t/2)). So "a band of length
-  L" on a wrap-round hinge is only another handle on today's Curved geometry, with its clamps
-  (r >= 2t, two slit columns, the 2t gap rule).
-- **What Curved cannot do:** a flat top on a square finger-jointed body (Curved needs the arc in
-  the end plates), a hinge that is straight while the box is closed (its springback presses the
-  lid shut instead of lifting it, ADR 0082 §11 "springback lifts the lid off the seat"), and a
-  chosen opening angle.
-- **Code that can carry a flat hinge band unchanged:** `wall.rs` (`Wall::contours`: outline,
-  slit slots as holes or edge notches, tab notches from `Joint`s, finger `Ends` on the two short
-  edges), `wall_bands.rs` (one band per `Shape::Bend` span, at least two columns), `slit_bend.rs`
-  (`Band { from, to, height }`, axis-aligned along the strip; the columns are across it),
-  `footprint.rs` (`Footprint::from_shapes`), `plate.rs` (Box plates, notch depth per edge, a tab
-  edge), `joint_layout.rs` (`fit_fingers`, `finger_split`), `rounded_box::{own, slit_values_for}`,
-  `rounded_box::layout::place`, `rounded_box::schema::slits` (already imported by `path_box/`).
-- The slit columns of `slit_bend` run across the strip's height and out through its long edges.
-  A band whose bend axis runs along a strip would be new geometry. The flat lid hinge below
-  needs no such band: its axis runs across the lid strip.
+- **Frage 481 C:** both hinges, as a choice. Preview `specs/0167-hinge-box/preview.md` (UX) drew both
+  on a 120 x 80 x 60 mm box in 3 mm plywood.
+- **A wrap-round hinged lid exists already**: the Rounded box, Top shape Curved (ADR 0082 §11): lid,
+  slit quarter bend and back wall as one strip. Spec `0167` criteria 3 to 6 (first draft) described
+  that strip on a square box; decisions 2, 3 and 8 of this ADR's first version described a flat band
+  in the lid plane. This revision settles it: **there is no wrap-round strip**; the Band hinge is the
+  flat band in the lid, the Pin hinge a loose lid on two pivots.
+- **Code that carries both unchanged:** `plate.rs` (`Edge::Tabs` stands tabs out of an edge by the
+  edge's depth: the pins; `Edge::Fingered` with a `Split`: the frame notches), `wall.rs`,
+  `wall_bands.rs`, `slit_bend.rs`, `footprint.rs` (the Band lid as a `Wall` bend),
+  `contour.rs` (`arc`, `line_to`, `circle_circle`: the bearing outline, the disc), `joint_layout.rs`,
+  `part_layout.rs`, `boxes/plates.rs`, and `fields/` (size, material, joints, slits, hollow, seat,
+  gap).
+- **The stop of the preview does not hold everywhere.** With the axis 4 mm behind the back wall and
+  the stop where the tail's lower back corner meets the back wall's outer face, that corner reaches
+  the wall above its top from about 138 degrees at 3 mm (nothing to stop it), and at 6 mm the
+  default 120 degrees already misses the wall by 2 mm; at 4 mm the 4.5 mm disc also overlaps the side
+  wall's face by 0.5 mm. Decision 4 derives the axis from t and the angle instead.
 
 ## Options
 
-Which hinge (HINGE-KIND, the customer's):
+Which hinges (Frage 481, the customer's): A Band only; B Pin only; **C both as a choice (answered)**.
 
-- **A. A flat hinge in the lid plane (recommended, default).** The lid is one part: a fixed back
-  leaf joined to the back wall and the side walls, a slit band across the full width, and the
-  free leaf. Closed, everything is flat; lifting the lid bends the band.
-- **B. The wrap-round hinge.** That is today's Rounded box, Top shape Curved; nothing to build
-  (at most a preset of that kind, ADR 0105). Rejected as the default: the customer asked for a
-  new generator, and B adds none.
-- **C. A as a Lid option of the Box** (`lid: hinged`). See "Where it lives" below.
+How to offer two hinges (the architect's):
 
-Where A lives (the architect's):
+1. **One kind `hinge-box` with a Choice row `hinge` (`pin` | `band`) (chosen).** One picker entry,
+   one preset library (ADR 0105 is keyed by kind), one Detach map; the shared rows (size, material,
+   joints, hollow, seat, gap, Opening angle) sit once and keep their values across a switch; the
+   Band rows hide behind `ShownWhen::Is { key: "hinge", choice: "band" }` as the Rounded box hides
+   its curved rows behind `top_shape`.
+2. **Two kinds** (`pin-box`, `band-box`). Rejected: two picker entries for one box (Frage 474 A asked
+   for one separate generator), two preset libraries, a switch that loses the document's object.
+3. **The Box's Lid option, a Rounded box top shape, the path box.** Rejected in the first version and
+   still: about ten rows behind `ShownWhen` in the Box, a strip body that is not a square finger box,
+   a lid that is not a wall of a closed outline.
 
-1. **A new kind `hinge-box` in `curvyo-generators-core` (chosen).** Its own picker entry, icon
-   and presets (ADR 0105 is keyed by kind), its own schema without rows that do not apply. An
-   older build draws the stored outline, refuses a scale and keeps the record (ADR 0080 §5):
-   nothing is regenerated wrongly. Cost: one manifest entry, one `lib.rs` arm, one glyph in
-   `GeneratorsBar.tsx`, the part-name map per kind and the Detach gate in `instance_view.rs`.
-2. **A Lid option of the Box.** Rejected: about ten rows behind `ShownWhen` in the Box schema;
-   Box's one-row `layout()` takes `Plate`s only and would need the strip; an older build reads
-   the unknown id as `none` and drops the lid on its first edit; and `box_default.txt` must stay
-   byte-identical with the Box code changed.
-3. **A `top_shape` of the Rounded box.** Rejected: its body is a slit strip with tab-and-slot
-   plates or the curved-top profile; a square finger body is neither, and its joint key is
-   `joint_width`, not the Box's `finger_width`.
-4. **Through `path_box/`.** Rejected as in ADR 0082 §11 B: the lid is not a wall of a closed
-   outline.
+Where the pivot axis sits (Pin, the architect's):
+
+- **a. Fixed 4 mm behind the back wall (the preview).** Rejected: the stop fails above about 138
+  degrees at 3 mm and at the default angle at 6 mm; the disc rubs on the side wall (Context).
+- **b. Derived from t and the angle (chosen),** decision 4: the hole clears the side wall, and the
+  tail meets the back wall at least t/2 below its top.
+- **c. Over the back wall, the lid flush, no stop.** Rejected: nothing holds the open lid, it levers
+  on the pins (preview open point 3), and Frage 477 B asked for a stop.
 
 ## Decision
 
-1. **Kind.** `hinge-box`, stored `curvyo.generators/hinge-box`, const `HINGE_BOX`, label "Hinged
-   box" (the UX notes may rename the label, not the id). Module `src/hinge_box/`: `mod.rs`
-   (values, sizes, generate), `clamp.rs`, `lid.rs` (the strip), `plates.rs` (the five Box
-   plates), `schema.rs`, `tests.rs`. No shared module changes behaviour; at most a `pub(crate)`.
-2. **Geometry.** x across the width, y from the front to the back, z up; w, d, h the clear
-   inside; one thickness t (Box, `thickness`). Outer W = w + 2t, D = d + 2t. Box plates and
-   rules (ADR 0082 §1): `bottom` W by D owns its corner cubes; `front` W by h + t, uncapped, top
-   plain (the seat) with the optional finger hollow; `back` W by h + 2t, capped: top fingered
-   into the lid, upper corners notched (the lid owns those cubes); `left`, `right` D by h + t,
-   top plain except one tab (below), upper corners open. Vertical joints keep the Box rule (front
-   and back own the end pieces).
-3. **The lid strip** (`lid.rs`): a `Wall` over `Footprint::from_shapes([back leaf, Bend,
-   free leaf], t, 2t)`, developed from the back outer face (s = 0) to the front outer face
-   (s = D), `height` = W. The shapes describe the lid **open at the full angle**: the Bend has
-   sweep +theta and inner radius r, so its neutral length is the band's flat length
-   **L = theta (r + t/2)**, and the existing band, column and slot code slits exactly that
-   stretch. The plan points only fix the lengths.
-   - **Back leaf** a = t + 2t + j + 2t (j = the Joint size): over the back wall, a margin, one
-     tab of each side wall, a margin to the band. `Ends.start` is the Box lid's edge on the back
-     wall: the zones over the side walls solid (the lid owns the cubes), the pieces of
-     `finger_split(w)` between, the lid keeping the even ones, notches t deep, the same split as
-     the back wall's top so the two agree.
-   - **Side tabs:** one per side, centred at s = 3t + j/2, a `Joint` of thickness t, inset 0,
-     `from_top` true and false (edge notches, as the curved top's end-plate tabs). The count and
-     pattern rows of 0155 do not apply to them (two single tabs, not an edge of fingers).
-   - **Band** s in [a, a + L]: one band, at least two columns (`MIN_COLUMNS`), bridge t, the
-     pattern of `slit_values_for(v, (t, kerf, r), W)` (automatic spacing 0.22 r, rows
-     round(W / 10t)). The columns run out through the lid's long edges, which lie on the side
-     walls' plain top edges there, so no joint meets a slit.
-   - **Free leaf** s in [a + L, D], at least b_min = 4t: no slot, tab or slit; its front edge is
-     plain and flush with the front's outer face; it rests on the front and the side walls.
-4. **Hinge parameters** (keys are file format, ADR 0034 §5): `hinge_angle` (Angle, 45 to 180
-   degrees, default 120: the angle at which the band reaches r) and `hinge_radius` (automatic
-   Length: a stored 0 is 3t). The band length is derived, never stored. Clamps, Dependent,
-   permit over refuse: r >= max(2t, 2 least / theta - t/2) (theta in radians; two columns at the least spacing,
-   raised silently as in §11); r <= r_max = (D - a - b_min) / theta - t/2, at r_max the state
-   reads "max" (`Generated.states`, `limits`); if r_max < r_min, `inner_depth` is raised to the
-   depth that holds a + L(r_min) + b_min, with the notice; a typed `slit_spacing` above L / 2 is
-   clamped to L / 2 with the notice naming Spacing. Box clamps otherwise: t <= min(w, d, h) / 2,
-   kerf <= min(t, 0.4 j), clearance <= 0.4 j; hollow width <= min(w - 2t, h), depth <= h / 2.
-5. **Other keys,** reused from the Box (`inner_width`, `inner_depth`, `inner_height`,
-   `thickness`, `kerf`, `clearance`, `gap`, `finger_width` as "Joint size" with the 0155 layout
-   rows) and from the Rounded box (`slit_pattern`, `slit_width`, `slit_spacing`, `slit_rows`;
-   `finger_hollow`, `hollow_width`, `hollow_depth`). No `lid`, `wall_slits` or `bend_tabs` row: the schema takes `slits(false)` and drops `bend_tabs`
-   too; `slit_values_for` reads the absent `wall_slits` as not `all` (`Values::value` of a key
-   outside the schema), as the path box does, so it stays unchanged.
-6. **Kerf and clearance** keep their one meaning (ADR 0082 §2): every contour k/2 to the cut-away
-   side; automatic slit width k + 0.3, typed at least k + 0.2 (`slit_values_for`). Clearance c on
-   every finger joint as in the Box; on the side tabs the lid's notch widens by c/4 per side
-   (`Joint.half_width` = j/2 + c/4) and the tab narrows by c/4 per side.
-7. **Joints (spec `0155`).** `Joints::read(v, "finger_width")`, `fit_fingers(&[w, d, h], ..)`,
-   `finger_split` for every finger edge, `pattern_warnings`, `used` for the muted Auto count, as
-   `boxes::generate`.
-8. **Parts and keys** (ADR 0082 §10 grammar), in layout, draw and numbering order: `lid`,
-   `bottom`, `front`, `back`, `left`, `right` (the Box's keys; the order `rounded_box::layout::place`
-   gives, the lid in the first row and the five plates in the second, as the curved top's strip
-   first). The lid is one part (both leaves and the band); the back is its own part.
-   `Part.paint` is `None` for all (ADR 0091).
-9. **Detach** works as in ADR 0082 §10 with no document or format change (`part_keys` and
-   `member.N#P` are kind-agnostic since format 65): `instance_view.rs` turns `DETACHABLE_KIND`
-   into a list of two kinds and its part names into a map per kind (this kind: Bottom, Front,
-   Back, Left side, Right side, Lid; the UX notes word them).
-10. **Edits.** `Edit::Draft`: the lid as the plain W by D rectangle, the plates as they are.
-    `Edit::Scale`: the three inner sizes; t, theta and a typed r stay, clamped. Handles: the
-    Box's three size handles on the bottom and the front. No overlay marks (`draws_marks` stays
-    false for this kind) unless the UX notes ask for a band mark.
-11. **Format.** No `format_version` change: a new kind (ADR 0080 §5), parameters as data
-    (ADR 0034 §5), part keys within the grammar, no part paint. A file without this kind's build
-    draws the stored outline unchanged.
+1. **Kind.** `hinge-box`, stored `curvyo.generators/hinge-box`, const `HINGE_BOX`, label "Hinge box"
+   (UX notes). Module `src/hinge_box/`: `mod.rs` (values, sizes, generate per hinge), `schema.rs`,
+   `clamp.rs`, `walls.rs` (the five Box plates and the frame notches per hinge), `pivot.rs` (Pin:
+   lid, pins, bearings, discs, stop), `band.rs` (Band: the lid strip), `tests.rs`. Shared rows and
+   readers come from `fields/` only (Amendment 1 decision 6); no shared module changes behaviour.
+2. **The `hinge` row** (key and option ids are file format, ADR 0034 §5): Choice `hinge`, options
+   `pin` ("Pin") and `band` ("Band"), default `pin`, first row of the Hinge group. Rows shown for
+   `band` only: `hinge_radius`, `slit_pattern`, `slit_width`, `slit_spacing`, `slit_rows`. A hidden
+   value is kept (`ShownWhen` hides, never clears). Both ids ship in the same release.
+3. **Body and frame, both hinges.** x across the width, y from the back outer face to the front, z
+   up; w, d, h the clear inside; one thickness t for every part; W = w + 2t, D = d + 2t. Box plates
+   and rules (ADR 0082 §1): `bottom` W by D owns its corner cubes; vertical joints keep the Box rule
+   (front and back own the end pieces); `front` top plain with the optional finger hollow. **Frame:**
+   `lid_seat` (default on) and `ring_thickness` from `fields/seat.rs`; ring width 2 x Ring thickness,
+   top flush with the walls' top, `ring_limit`, opening `Footprint::rounded_rect` of radius 0 inset
+   by the ring width; its tabs enter notches in the **two side walls' top edges only**
+   (`Edge::Fingered` with a `Split`, `plate.rs` unchanged), never the front (the hollow needs a plain
+   edge) or the back (Band: fingered into the lid). The frame carries the closed lid; it stops the
+   lid closing past the top, never the opening.
+   - **Pin:** the Box without a lid joint: `back` W by h + t, uncapped, top plain; `left`, `right` D
+     by h + t, top corners open, tops plain except the frame notches.
+   - **Band:** decision 2 of the first version, unchanged: `back` W by h + 2t, capped, top fingered
+     into the lid, upper corners notched (the lid owns those cubes); `left`, `right` D by h + t with
+     one tab up into the lid each; the frame notches keep 2t clear of that tab.
+4. **Pin geometry** (`pivot.rs`), all from t, the clearance c and the angle theta; q = 0.2 mm is
+   the running gap (**Proposal**, a constant, not a row).
+   - **Axis** parallel to x, at the lid's mid-thickness (z = wall top + t/2), a behind the back outer
+     face: **a = max(R_h, a_stop(theta))**, with R_h the bearing hole radius below and
+     a_stop = -cos(theta) L* + (t/2) sin(theta), L* = t (1 - cos(theta)/2) / sin(theta).
+   - **Tail** behind the axis: **L = (a - (t/2) sin(theta)) / -cos(theta)**. Opened to theta, the
+     tail's lower back corner meets the back wall's outer face at depth
+     delta = L sin(theta) - (t/2)(1 - cos(theta)) below the wall top; the rule is **delta >= t/2**
+     (equal where a = a_stop). That contact is the **stop**; no other part of the lid touches a wall
+     on the way (the lid's underside ahead of the axis rises; behind it, the tail stays behind the
+     back face until theta).
+   - **Opening angle** `hinge_angle`: Pin 110 to 150 degrees, a dependent clamp of the shared row
+     (45 to 180, decision 6) with the notice naming Opening angle and the limit. Below 110 the tail
+     grows long, above 150 the axis moves far back (a, L in the table).
+   - **Lid** a plain plate (W - 2q) by (D + a + L): front edge flush with the front's outer face,
+     back edge a + L behind the back face, q in from each side wall's outer face so it turns between
+     the bearings. No finger, slot or slit.
+   - **Pins:** one `Edge::Tabs` on each long edge of the lid, centred L from its back edge, b = 4t/3
+     wide along the edge, standing out t + q (flush with the bearing's outer face). The pin's section
+     is t by b.
+   - **Disc** (`disc-left`, `disc-right`): a circle of radius R_d = 3t/2 with a centred slot t by b,
+     each side widened by c/4 (the joint meaning of ADR 0082 §2; glued onto the pin). The slot's
+     half-diagonal is 5t/6, so the rim is at least 2t/3.
+   - **Bearing** (`bearing-left`, `bearing-right`; the preview's "ring plate", renamed so it is not
+     the frame's `ring`): the convex hull of the axis circle of radius R_o = 17t/6 and a glue lobe of
+     radius R_b = 11t/3 centred R_b in front of the back outer face and 16t/3 below the wall top
+     (R_b shrinks so the lobe stays inside the side wall's face), with the hole R_h = R_d + q. It is
+     glued onto the side wall's outer face; the closed lid locates it at assembly. a >= R_h keeps
+     the hole and the disc off the side wall's face (gap q).
+   - **Kerf** keeps its one meaning (ADR 0082 §2): every contour k/2 to the cut-away side, so the
+     cut parts have the nominal sizes above. The running fits (disc in hole, lid between bearings)
+     come from q alone, never from `clearance` (default 0); the glued slot takes c.
+   - **Clamps,** Dependent, permit over refuse: the angle as above; Box clamps otherwise (t <=
+     min(w, d, h) / 2 and the `fields/joints.rs` clamps), the frame's `ring_limit`, the hollow's
+     limits. One thickness range for both hinges (1.5 to 6 mm, Amendment 1 decision 6); whether a
+     1.5 mm pin holds is a demo check.
+
+   | t (mm) | theta | a | L | overhang a + L | delta | R_d / R_h / R_o | b |
+   |---|---|---|---|---|---|---|---|
+   | 1.5 | 120 | 2.45 | 3.6 | 6.1 | 2.0 | 2.25 / 2.45 / 4.25 | 2 |
+   | 3 | 110 | 4.7 | 9.6 | 14.3 | 7.0 | 4.5 / 4.7 / 8.5 | 4 |
+   | 3 | **120** | **4.7** | **6.8** | **11.5** | 3.6 | 4.5 / 4.7 / 8.5 | 4 |
+   | 3 | 150 | 8.2 | 8.6 | 16.8 | 1.5 | 4.5 / 4.7 / 8.5 | 4 |
+   | 6 | 120 | 9.2 | 13.2 | 22.4 | 6.9 | 9 / 9.2 / 17 | 8 |
+   | 6 | 150 | 16.4 | 17.2 | 33.6 | 3.0 | 9 / 9.2 / 17 | 8 |
+
+   At the default the axis is 4.7 mm (not 4) behind the back and the overhang 11.5 mm (not 9.4):
+   the hole clears the side wall (Context). The bearing stands t out of each side wall and 7t/3
+   above the closed lid.
+5. **Band geometry** (`band.rs`): decisions 3, 4 and 6 of the first version, unchanged. A `Wall` over
+   `Footprint::from_shapes([back leaf, Bend, free leaf], t, 2t)` from s = 0 (back outer face) to
+   s = D, height W, the Bend at sweep +theta and inner radius r so the band's flat length is
+   **L = theta (r + t/2)**; back leaf a = 6t + j with `Ends.start` the Box lid edge on the back wall's
+   fingers and one side tab each at s = 3t + j/2 (`Joint` half width j/2 + c/4); band s in
+   [a, a + L] slit by `fields::slits::read(v, (t, kerf, r), W)`, at least two columns, out through
+   the lid's long edges over the side walls' plain tops; free leaf at least 4t, plain. Keys
+   `hinge_angle` (45 to 180, default 120) and `hinge_radius` (automatic, stored 0 = 3t); clamps
+   r >= max(2t, 2 least / theta - t/2), r <= (D - a - 4t) / theta - t/2 with the "max" state,
+   `inner_depth` raised when r_max < r_min, a typed `slit_spacing` above L / 2 clamped, each with its
+   notice. No band of material runs uncut across the band (`0147` criterion 4 test).
+6. **Rows.** From `fields/` (Amendment 1 decision 6): size, `thickness`, kerf, clearance,
+   `advanced(JointSize::Finger)` (`finger_width` as Joint size), slits without `wall_slits` and
+   `bend_tabs` (Band only), hollow and seat rows with conditions that do not name `lid`, gap. Own
+   rows in `hinge_box/schema.rs`: `hinge` and `hinge_angle` (Angle, 45 to 180, default 120, both
+   hinges, so a switch keeps it; the Pin range is the clamp of decision 4) and `hinge_radius` (Band).
+   No `lid`, `wall_slits` or `bend_tabs` key; `fields::slits::read` reads the absent `wall_slits` as
+   not `all`, as the path box does. The slit rows sit in the Hinge group (UX notes), so
+   `fields/slits.rs` gains `rows(wall_slits, bend_tabs, when)`: the rows with each own condition
+   joined to `when` by the existing `ShownWhen::All` (Slit rows: `All [Is hinge band, Is
+   slit_pattern offset]`, static slices); `group(..)` wraps `rows(.., None)` so the other kinds'
+   schema snapshot stays byte for byte. No contract change: `Is`, `All` and the `angle` row
+   constructor (`schema.rs`, as `corner_angle`) exist.
+7. **Joints (spec `0155`).** `fields/joints.rs` finger fit for every finger edge (`fit_fingers` over
+   w, d, h, `finger_split`, `pattern_warnings`, the used count), as `boxes::generate`.
+8. **Parts and keys** (ADR 0082 §10 grammar: 1 to 15 of `a-z`, `0-9`, `-`), in layout, draw and
+   numbering order; `Part.paint` is `None` for all (ADR 0091):
+   - **Pin:** `lid`, `bottom`, `front`, `back`, `left`, `right`, `ring`, `bearing-left`,
+     `bearing-right`, `disc-left`, `disc-right` (11; 10 without the frame). Layout rows: the lid; the
+     five plates; the frame, the bearings and the discs.
+   - **Band:** `lid`, `bottom`, `front`, `back`, `left`, `right`, `ring` (7; 6 without the frame).
+     Layout rows: the lid; the five plates; the frame.
+   - Switching `hinge` changes the key set, as the Rounded box's Top shape does today (flat and
+     curved keys differ, `tests/part_keys.rs`); a `member.N#P` whose key the new hinge lacks follows
+     the existing ADR 0082 §10 behaviour, no new rule.
+9. **Detach** as ADR 0082 §10, no document or format change: `instance_view.rs` turns
+   `DETACHABLE_KIND` into a list and its part names into a map per kind (this kind: Lid, Bottom,
+   Front, Back, Left side, Right side, Frame, Left bearing, Right bearing, Left disc, Right disc; the
+   UX notes word them).
+10. **Edits.** `Edit::Draft`: every part's outline without slits (the Band lid as its plain
+    rectangle). `Edit::Scale`: the three inner sizes (`fields/size.rs`); t, `hinge`, theta, a typed
+    r stay, clamped. Handles: the Box's three size handles. No overlay marks (`draws_marks` false).
+11. **What an older build does.** (a) A build without this kind draws the stored outline, refuses a
+    scale and keeps the record (ADR 0080 §5); Object to path works on the stored outline. (b) Both
+    `hinge` ids ship in this story's one PR, so no shipped build knows one and not the other. (c) A
+    later third id read by this build reads `pin` with the notice `unknown_hinge` (the
+    `Values::unknown` and `pattern_warnings` precedent); the file still opens exactly as stored and
+    only the next edit regenerates. **Format:** no `format_version` change: a new kind, parameters as
+    data (ADR 0034 §5), part keys within the grammar, no part paint.
 12. **Tests.**
-    - The lid's length is D and the band's length is theta (r + t/2) within 1e-6 mm, at the
-      defaults and three other angle and radius pairs; the uncut-band test on the band.
-    - No slot, tab or slit on the free leaf, none within 2t of the band on the back leaf.
-    - Occupancy and mating (as the Box's §9 test): along each of the twelve edges every piece
-      and corner cube belongs to one part, at both back-top three-plate corners included; the
-      lid's back-edge fingers and the back wall's top agree; the side tabs meet their notches.
-    - Every outline a simple polygon at kerf 0 and 0.2; contours closed, holes reversed.
-    - Each clamp of decision 4 with its notice; the "max" state at r_max.
-    - Goldens `tests/fixtures/hinge_box_default.txt` and `hinge_box_offset_180.txt` (Offset,
-      180 degrees, kerf 0.1, clearance 0.1). Every other golden stays byte for byte:
-      `box_default.txt`, `rounded_box_*.txt`, `path_box_*.txt`, `gear_default.txt`.
-    - Part keys in `tests/part_keys.rs`; the kind in `every_declared_kind_answers_at_its_defaults`.
-    - Detach of the lid (ui-core and editor-wasm session tests, as `0147` criterion 15).
-    - **CPU:** `curvyo-editor-wasm/tests/generators_cpu_time.rs` gains a hinge box of at least
-      400 slots, pinned so it cannot get lighter: inner depth 300, inner width 500, 180 degrees,
-      r at max, Offset, 20 rows, `slit_spacing` typed at its least; the test asserts the slot
-      count with `slots_of`. At most 100 ms of thread CPU for the edit with its commit, and the
-      pending ghost row in the same budget (`CURVYO_BUDGET_FACTOR` as every budget test).
+    - **Pin:** for t in {1.5, 3, 6} and theta in {110, 120, 135, 150}: sweep the lid from 0 to theta
+      in 0.5 degree steps and assert no lid point enters a wall before theta, and at theta the first
+      contact is on the back wall's outer face with delta >= t/2 (1e-6 mm); a >= R_h; disc in hole
+      with gap q, lid between bearings with gap q per side, slot = pin + c/4 per side, all within
+      1e-6 mm at kerf 0 and after the k/2 offset at kerf 0.2; the bearing lobe inside the side
+      wall's face; the angle clamp with its notice at 100 and 170 degrees.
+    - **Band:** the first version's tests: lid length D and band length theta (r + t/2) within 1e-6
+      mm at the defaults and three angle and radius pairs; the uncut-band test; no slot, tab or slit
+      on the free leaf, none within 2t of the band on the back leaf; the lid's back-edge fingers and
+      the back wall's top agree; the side tabs meet their notches; each clamp with its notice and the
+      "max" state.
+    - **Both:** occupancy and mating along the twelve edges (the Box's §9 test), the frame's tabs
+      against the side-wall notches, frame top flush and opening = footprint inset by the ring
+      width within the kerf; every outline a simple polygon at kerf 0 and 0.2, contours closed,
+      holes reversed; part keys per hinge and per frame on/off in `tests/part_keys.rs`; the kind in
+      `every_declared_kind_answers_at_its_defaults`; a `hinge` switch keeps the Band values; the
+      schema snapshot gains the kind; Detach of the lid (ui-core and editor-wasm session tests, as
+      `0147` criterion 15).
+    - **Goldens** in `tests/fixtures/`: `hinge_box_default.txt` (Pin, defaults, frame on),
+      `hinge_box_pin_150.txt` (Pin, 150 degrees, t 6, kerf 0.1, clearance 0.1, frame off),
+      `hinge_box_band.txt` (Band, defaults, Offset), `hinge_box_band_wave.txt` (Band, Wave, r 6,
+      spec criterion 13). Every other golden and `generator_schemas.txt` for the other kinds stay
+      byte for byte.
+    - **CPU** (`curvyo-editor-wasm/tests/generators_cpu_time.rs`, thread CPU, `CURVYO_BUDGET_FACTOR`):
+      a Band hinge box of at least 400 slots, pinned so it cannot get lighter (inner depth 300,
+      inner width 500, 180 degrees, r at max, Offset, 20 rows, `slit_spacing` at its least; the slot
+      count asserted with `slots_of`), at most 100 ms for the edit with its commit and the pending
+      ghost row in the same budget; a Pin hinge box at its defaults in the same 100 ms (its four
+      small parts add a few dozen segments; the Band case is the heavy one).
+
+## Implementation notes (slice 1, 2026-11-29)
+
+Where the build differs from the text above, the spec's criteria won; each is vetoable at the demo:
+
+- **Band back leaf** is `5t + j` (spec criterion 5: 21 mm at the defaults, so back 21 + band 22 +
+  free 43 = 86 mm), not `6t + j`; the side tab stays at `3t .. 3t + j` and the radius bound uses
+  the same leaf.
+- **`plate.rs`** gained one additive edge kind, `Edge::Runs` (explicit notches and tabs on one
+  edge): the Band side wall's top carries the tab up into the lid and the frame's notches, which
+  neither `Fingered` nor `Tabs` can hold together. Every other plate is unchanged (goldens).
+- **Shared code**, additive: `part_layout::place_rows` (the Pin's third row), `Values::limit_degrees`
+  (the Pin angle clamp), `fields/slits.rs` `rows(.., when)`, and the hollow and seat switches with
+  an optional condition (shown always here).
+- **Frame tabs** are automatic and Even (width 2 x Ring thickness, about one per 30 mm), not the
+  Advanced joint layout, which sizes the fingers only.
+- **Pin golden** `hinge_box_pin_150.txt` is the spec's 150 degrees with Kerf 0.2 (frame on).
+- **Bearing lobe** shrinks to fit the side wall; the Pin raises Inner height to at least 16 t / 3
+  so the lobe keeps a thickness of wall below it.
+- No "max" state word for the radius; its slider end comes from `limits`.
 
 ## Consequences
 
 - One more kind; the Box, the Rounded box, the Path box and the gear do not change.
-- `hinge_box/` is the third user of `rounded_box::{own, slit_values_for, layout, schema::slits}`.
-  Lifting them to crate level is a behaviour-preserving refactorer task, not part of this story.
-- A later lid thickness of its own is additive: an automatic `lid_thickness`, stored 0 follows
-  `thickness`; the notch depths per edge exist in `plate.rs` and `Joint.thickness`.
-- Not decided here, later entries: a catch or magnet pocket, a rounded plan (a flat hinge needs a
-  straight back), a band whose axis runs along a strip.
-- Springback and whether the lid stays open past vertical are checked at the demo.
+- `pivot.rs` adds the first glued small parts of a generator; the bearing hull and the slotted disc
+  stay private to it until a second generator needs them (§5).
+- The pin geometry has no rows: if the demo shows a pin too weak or a fit too tight, the constants
+  (b, R_d, q) change in one place and the goldens move; a row is a later, additive entry.
+- A later lid thickness of its own is additive (an automatic `lid_thickness`); a catch, a hinge on a
+  chosen side and a rounded plan are later entries (spec slices 2 and 3).
+- `preview.md`'s "about 110 to 180 degrees" for Pin and its 4 mm axis and 9.4 mm overhang are
+  superseded by decision 4 (110 to 150 degrees; 4.7 mm and 11.5 mm at the default).
+- Springback of the Band, whether the Band lid stays open, and how a 1.5 mm pin wears are demo checks.
 
 ## Customer questions
 
-- **HINGE-KIND** (the PO numbers it): A flat hinge in the lid of a square box (default,
-  recommended); B the existing Rounded box with Top shape Curved is the hinged box, nothing new;
-  C A, but as a Lid option of the Box. Default A.
+- **Frage 481 HINGE-TYPE: answered C** (2026-11-29): both hinges as a choice. None open from this
+  ADR; the default `pin`, the 110 to 150 degree Pin range and the derived pin sizes are Proposals
+  shown at the demo.
+
+## Amendment 1 (2026-11-29): shared box fields, one implementation
+
+**Why.** Frage 474 A (customer, translated): a separate generator, "but the code needs some
+generalisation so the common features really are set the same way"; spec `0167` criterion 16.
+This amendment replaces the Consequences line "Lifting them to crate level is a
+behaviour-preserving refactorer task, not part of this story": the lift is now the first commits
+of `story/hinge-box`, before the first hinge-box commit. It is independent of Frage 481 (band or
+pin pivot) and of which hinge geometry decisions 2, 3 and 8 end up describing. **(Proposal)**, no
+new crate, no dependency, no key rename, no `format_version` change.
+
+### Audit (at `ce39e2c5f`)
+
+The Generator block is schema-driven (`curvyo-ui-core/src/instance_view.rs` builds rows from
+`Param`s; `GeneratorBlock.tsx` keys on the label "Path box" for one `slit_spacing` word,
+`corner_angle` and `pitch_diameter`): a row that is equal in the schema is equal in the block. The
+gear shares only the constructors of `schema.rs` and stays out. What the box kinds share today:
+
+| Field (keys) | Box | Rounded box | Path box | Same today? |
+|---|---|---|---|---|
+| Size `inner_width`, `inner_depth`, `inner_height` | `boxes/schema.rs`, 100/80/50, `INNER_RANGE` | `rounded_box/schema.rs`, 120/80/50, `INNER` | height only, `INNER` | range, track, step equal; width default differs; two consts of one value |
+| `thickness` | "Thickness", Material | "Wall thickness", Material | as Rounded (`material()`) | range (0.1, 50), track 0.1..12 equal; label differs |
+| Part thicknesses (`plate_thickness`, `cover_thickness`, `ring_thickness`, `lid_thickness`) | none | `following()`, `FOLLOWING` | `FOLLOWING` copied | equal; list duplicated |
+| `kerf` | literal | literal | via `material()` | equal, two literals |
+| `clearance` | Joints group | none | none | Box only |
+| Joint size | `finger_width`, (0.5, 200), default 6, Log 0.5..50, patched into `advanced()` | `joint_width`, automatic, (1, 200), Linear 1..30 | as Rounded | key, range, default, track differ (key is file format) |
+| 0155 Advanced (`joint_pattern`, `joint_count`, `joint_gap`, `joint_spread`) | `advanced(None, CENTRED)` | same | same | equal; Box's Joint size swapped by a loop |
+| `gap` | Layout, literal | `layout()` | via `layout()` | equal, two literals |
+| Slits (`slit_pattern`, `wall_slits`, `bend_tabs`, `slit_width`, `slit_spacing`, `slit_rows`) | none | `slits(true)` + `conditioned` | `slits(false)` | one constructor; reader `slit_values_for` lives in `rounded_box/` |
+| Finger hollow (`finger_hollow`, `hollow_width` 16, `hollow_depth` 8) | none | in `lid()`, conditions `SEATED`/`HOLLOW_ON` on key `lid` | `lid()` | rows equal; clamps differ per geometry (flat: front straight, curved: `w - 2e` and `h/2`, path: `hollow.rs`) |
+| Lid seat (`lid_seat`, `ring_thickness`) | **none** (Lid is `none`/`flat`/`fingers`) | in `lid()`, ring `tabbed` + `rounded_rect` opening, `ring_limit` | `lid()`, ring opening by boolean offset | rows equal; opening differs |
+| Readers | `raw_mm`, `edited` (Scale), `params()` | the same three, copied | the same three, `edited` differs (outline) | copied three times |
+| Automatic reports | `joint_layout::used` | slit width/spacing/rows block in flat and curved | the same block, own spacing | copied three times |
+| Least slit spacing (Wave / 0.88) | none | `slit_values_for`, `curved_top/clamp.rs` | `path_box/mod.rs` | copied three times |
+| Finger fit (`Joints::read`, `fit_fingers`, `apply`, `finger_split`, used count) and the Box clamps (t <= smallest/2, j <= smallest, c <= 0.4 j, k <= min(t, 0.4 j)) | `boxes::generate` | none | none | Box only; the hinge box needs it as is |
+
+### Decision
+
+1. **A module tree `src/fields/`** in `curvyo-generators-core` (a module, not a crate), one module per
+   shared field group, each holding that group's rows and its reader, so a field one generator
+   changes changes for all: `size.rs` (the three inner rows with the width default as argument,
+   one `INNER` range, the Scale edit of the three sizes), `material.rs` (`thickness(label)`,
+   `kerf()`, `following()`, `FOLLOWING`, the used part thicknesses), `joints.rs` (`clearance()`,
+   `advanced(JointSize)` with `JointSize::{Finger, Tab}` replacing the Box's loop, `JOINT_PATTERN`
+   and `CENTRED` moved from `schema.rs`, the Box joint clamps j <= smallest, c <= 0.4 j,
+   k <= min(t, 0.4 j) and the finger fit; the Box's t <= smallest / 2 stays in `boxes/`), `slits.rs` (rows with the
+   `wall_slits` and `bend_tabs` rows each optional, `read` = today's `slit_values_for`,
+   `least_spacing`, the three automatic reports), `hollow.rs` (rows with their conditions as an
+   argument, `read`, `limit(widest, deepest)` with the caller computing both as today), `seat.rs`
+   (rows with conditions as an argument, `ring_limit`, the ring piece on a `rounded_rect`
+   footprint), `gap.rs` (the Layout row). `schema.rs` keeps only the row constructors;
+   `values.rs` gains `Values::own` (today `rounded_box::own`) and `raw_mm`;
+   `rounded_box/layout.rs` moves to `src/part_layout.rs` (Box, Rounded, Path and Hinge use it or
+   may).
+2. **Geometry-specific clamps stay with their generator** (thickness limits, the hollow's widest
+   and deepest, the path box's ring opening and spacing report): they are different rules, not
+   copies.
+3. **Behaviour preserved, checked by a new safety net.** Commit 1 adds a schema snapshot
+   (`tests/fixtures/generator_schemas.txt`: every kind, group, row with key, label, tooltip, kind
+   and bounds, step, decimals, automatic, default, `shown_when`, track, `initial`, in order).
+   `StoredParams` is a key-sorted map and `Values::read` writes every schema key into the output,
+   so a shared group must reproduce each kind's exact row set: the snapshot, every golden
+   (`box_default`, `rounded_box_*`, `path_box_*`, `gear_default`) and `tests/part_keys.rs` stay
+   byte-identical on every commit, and `cargo build -p curvyo-generators-core --target
+   wasm32-unknown-unknown` passes.
+4. **No key rename.** `finger_width` (Box) and `joint_width` (Rounded, Path) stay two keys: a rename
+   is a file-format change and `needs-customer`; recommended no, default no. The hinge box takes
+   `finger_width` through `JointSize::Finger` (decision 5).
+5. **Criterion 16 test** (`tests/shared_fields.rs`): for every key in two or more kinds, the rows
+   are equal in key, label, kind, bounds, step, decimals, automatic, track and group, except the
+   named exemptions of today: inner width default (Box 100, Rounded 120), `thickness` label
+   ("Thickness" Box, "Wall thickness" Rounded and Path), `shown_when` of the Rounded box's curved
+   conditions, and for the hinge box any per-kind default the customer accepts (Slit pattern
+   Offset, spec criterion 1), the group of its slit rows (Hinge, not Slits) and the `shown_when` of
+   its slit, hollow and seat rows (slits hang on `hinge`; none names `lid`). Joint size is compared by `JointSize`, not by key. The hinge box
+   joins each comparison its fields belong to.
+6. **Hinge box rows from `fields/` only**: size, `thickness(..)`, kerf, clearance,
+   `advanced(JointSize::Finger)`, slits without `wall_slits` and `bend_tabs`, hollow and seat rows
+   with conditions that do not name `lid` (the hinge box has no `lid` key; `SEATED`, `HOLLOW_ON`
+   on an absent key read off and would hide the rows), gap. Its 1.5 to 6 mm thickness (spec
+   criterion 9) is a dependent `limit_mm` with its notice, so the row stays the shared row.
+
+### The frame as the lid stop (criterion 15, Frage 477 B)
+
+- **The Box has no frame.** Its Lid is None, Flat (a loose plain plate) or Fingers; the seat ring
+  exists only in the Rounded box and the Path box. The customer's "frame" is the Rounded box's
+  Lid seat ring.
+- **What carries over unchanged:** the keys `lid_seat` and `ring_thickness` with their rows, the
+  ring width 2 x Ring thickness, the top flush with the walls' top edge, `ring_limit`, the opening
+  as `Footprint::rounded_rect` inset by the ring width (radius 0 is valid: a bend under
+  `ZERO_STRAIGHT` is dropped, `footprint.rs`), the tabs of width 2 x Ring thickness through
+  `joint_layout`.
+- **What is new:** the attachment. In the Rounded box the ring's tabs enter edge notches of the slit
+  strip (`Wall` joints, `from_top`); the hinge box's walls are `plate.rs` plates. **(Proposal)** The
+  ring's tabs go into the two side walls only: their top edges get the notches as `Edge::Fingered`
+  with the widths of a `Split`, so `plate.rs` is unchanged. The front wall stays plain on top: it
+  carries the finger hollow, and `plate.rs` allows a hollow only on a plain top edge. The back
+  wall gets none either (closed by Frage 481 C, decision 3: Band fingers it into the lid; Pin keeps
+  one rule for both hinges). The ring is `wall_plates::tabbed` (tabs on the two side runs)
+  plus `opening`. A test mates ring tabs and wall notches. Tabs into the front would need a hollow
+  on a fingered edge, new geometry in `plate.rs`, rejected for slice 1.
+- **What it stops:** the lid closing past the walls' top (it rests on walls and ring), and it holds
+  the side walls square at the top. It does not limit the opening and does not hold the lid shut.
+- **Collisions (closed by Frage 481 C, decisions 3 and 4):** the frame's tabs enter only the side
+  walls, so no wall top is both a frame joint and a lid joint; on the Band hinge they keep 2t clear
+  of the side walls' lid tabs; on the Pin hinge the lid's tail swings behind the back wall and the
+  bearings sit outside the side walls, so neither meets the frame. There is no wrap-round strip, so
+  no bend fills the frame's back corner.
+
+### Consequences of the amendment
+
+- Two refactor commits first on `story/hinge-box` (plan in `specs/0167-hinge-box/adrs.md`), no
+  change in the demo, within the PR's 1 to 5 commits (`CLAUDE.md` §8); the hinge-box commits then
+  add no copy of a shared row or reader. The criterion 16 test of decision 5 is the tester's,
+  written from the spec, and ships with the hinge-box commits.
+- Two label and default differences stay until the customer decides (spec issues in `adrs.md`).
+- The disagreement between the first version's decisions 2, 3 and 8 and spec criteria 3 to 6 (a
+  wrap-round strip of back wall, band and lid, five plates) is settled by the revision for Frage 481
+  C: no strip; decisions 3 to 5 and 8 above; the spec follows.
