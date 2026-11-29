@@ -8,7 +8,7 @@ build and its disk use is attributable. Sizes are `du` (apparent); btrfs compres
 
 **In one sentence:** the build is slow and large because the workspace links 1 125 integration
 test binaries (one per file under `tests/`), each a full static copy of its crate's dependency
-tree. One test binary per crate fixes most of it (done, §7). Bazel does not.
+tree. One test binary per crate fixes most of it (done, §7). blaze (§5) does not run on this machine yet.
 
 ## 1. Measured state
 
@@ -144,32 +144,52 @@ Runtime speed of the no-LTO module was not measured.
 | 9 | Cranelift backend for dev builds | Not available: still a nightly-only preview component; the toolchain is pinned to stable 1.99.1 | - |
 | 10 | Cargo `feature-unification = "workspace"` | Would replace #3, but is still unstable (`-Zfeature-unification`) | - |
 | 11 | Dependency `opt-level` in dev lower than 3 | Faster cold build of dependencies, slower tests (19 128 tests run in 394 s today) | Keep as is |
-| 12 | Bazel with `rules_rust` (or Buck2) | See §5: no | Very high |
+| 12 | blaze (indexable-inc), a Rust compiler with function-level rebuilds | Would be the largest gain for the inner loop, but does not run on `navi` today (§5) | Retry costs an install; the gate stays with cargo |
+| 13 | Bazel with `rules_rust` (or Buck2) | None over tuned cargo on one machine (§5) | Very high |
 
-## 5. Bazel ("blaze"): no
+## 5. blaze (indexable-inc): not now
 
-"blaze" is read here as Bazel, the open-source version of Google's Blaze.
+The customer meant <https://github.com/indexable-inc/blaze>, not Bazel. Read and tried on
+2026-11-29.
 
-- **It would not make rebuilds faster than tuned Cargo here.** Bazel caches whole actions: one
-  crate, one rustc call. `rules_rust` has no rustc incremental compilation (the pull request that
-  adds it, `bazelbuild/rules_rust#3925`, is open), so an edit in `curvyo-ui-core` recompiles the
-  whole crate (90 s for its test build) where Cargo's incremental cache needs a fraction. The cost
-  measured above is not Cargo overhead (a no-op is 2 s) but rustc and the linker running 1 125
-  times; Bazel would run the same 1 125 compile-and-link actions. Measure #1 removes them under
-  either tool.
-- **Its cache does not help one developer on one machine.** A remote cache pays off when many
-  machines build the same commits. Locally the disk cache only saves rebuilding states built
-  before (switching back to an older branch), and it costs more disk, not less.
-- **Cost.** `BUILD.bazel` files for 24 crates and `crate_universe` for 765 locked packages; the
-  Tauri `build.rs` and the GTK/WebKit system libraries; a `wasm-bindgen` rule instead of
-  `frontend/scripts/build-wasm.sh`; `bazel test` instead of nextest (the nightly filter, test
-  groups and timeouts in `.config/nextest.toml` have no equivalent); clippy through an aspect;
-  rust-analyzer through a generated `rust-project.json` (marked experimental); all of `ci.yml`
-  (727 lines, `Swatinem/rust-cache`); Renovate and `cargo deny` still need `Cargo.toml` and
-  `Cargo.lock`, so both build descriptions would have to be kept in step. Buck2 has the same
-  shape with less Rust tooling.
+**What it is.** A replacement for `cargo build/check/run/test` that compiles Rust itself: its
+own front end (rust-analyzer's parser), Cranelift code generation, its own linker, records of
+compiled functions kept in a store, so an edit recompiles only the changed functions. No rustc
+runs. MIT or Apache-2.0. First commit 2026-10-19, releases every few days, version 0.x.
 
-Worth a second look only with several developers and a shared remote cache.
+**What it would address.** Exactly the cost measured here: rustc recompiling whole crates and
+the linker relinking test binaries. If it worked on this workspace, rebuilds after an edit would
+be seconds, also against the 51-70 s that remain after the one-test-binary change.
+
+**Why not now.**
+
+- It does not run here. The current release (`0.20261127.0`) has no Linux x86-64 build. The last
+  one that has (`0.20261122.0`) stops with "the pinned toolchain ... not there" (upstream issue
+  2465, open). The release of 2026-10-30, installed by the workaround from that issue, checked
+  `curvyo-laser-core` in 84 s (first run), but `blaze test -p curvyo-laser-core` failed twice:
+  "the daemon's worker ended (signal: 9)", after 96 s and 55 s. No rebuild time could be measured.
+  Its own documentation says Linux x86-64 has a release build that CI does not test, and upstream
+  issue 1888 (open) reports that its linker links no executable on Arch Linux, which `navi` runs.
+- It builds with its own pinned nightly (`nightly-2026-10-27`), whatever `rust-toolchain.toml`
+  says. Curvyo pins stable 1.99.1 so that every machine and CI compile the same.
+- It answers `build`, `check`, `run`, `test` and `clean` only: no clippy, no rustdoc, no nextest
+  (the nightly list, test groups and timeouts of `.config/nextest.toml`), and wasm32 is "by hand"
+  with its own code generator, no LTO, so `curvyo-editor-wasm` for the browser stays with cargo.
+  Build scripts that link C (the Tauri/GTK tree of `curvyo-app`) are "not built yet" in v2.
+- Its documentation says: "It's young. Keep `cargo check` or your CI as the final word." The
+  gate of CLAUDE.md §7 would run unchanged with cargo, so blaze could only be a second, faster
+  inner loop beside it, with a second store on disk (default budget 12 GiB).
+
+**When to look again.** When a release has a tested Linux x86-64 build and `blaze test` passes
+on one core crate. It needs nothing in the repository (no manifest or CI change), so a retry
+costs an install and ten minutes. The trial left nothing behind: binaries, `~/.blaze`, the
+project's `.blaze/` and `target/blaze` were removed.
+
+**Bazel** (with `rules_rust`; Buck2 has the same shape) was looked at too, because "blaze" is
+also the name of Google's build tool. No: it caches whole rustc and link actions, has no rustc
+incremental compilation (`bazelbuild/rules_rust#3925` is open), so it would run the same
+compile-and-link work as cargo; its cache pays off with many machines, not one; and it needs
+`BUILD` files for 28 crates beside `Cargo.toml`, which Renovate and `cargo deny` still need.
 
 ## 6. Disk that can be freed now
 
@@ -191,7 +211,7 @@ Nothing was deleted. `target/` did not exist before this measurement.
 | BUILD-TESTBIN, one test binary per crate | A: all crates |
 | BUILD-WASMDEV, a wasm profile without LTO for `npm run dev` | No: the wasm build always uses LTO |
 | BUILD-CLEAN | B: `target/` of Curvyo and Tracyo, the fuzz `target/`, the old toolchains (done; `nightly` kept, the fuzz crate needs it) |
-| BUILD-BAZEL | No |
+| BUILD-BAZEL | "blaze" meant <https://github.com/indexable-inc/blaze>: tried, not now (§5) |
 
 Measure #1 is in: every crate has `tests/all.rs`, the files that measure time are in
 `tests/budget.rs`, and the ten files the wasm job of CI runs by name stay binaries of their own
@@ -212,6 +232,8 @@ gained in between. Measures #3 and #4 are open; #2 is declined.
 
 ## Sources
 
+- blaze: <https://github.com/indexable-inc/blaze> (`README.md`, `docs/usage.md`, `docs/install.md`,
+  `docs/support.md`, `docs/platforms.md`), issues 1888 and 2465
 - rules_rust documentation: <https://bazelbuild.github.io/rules_rust/>, crate_universe
   <https://bazelbuild.github.io/rules_rust/crate_universe.html>
 - rules_rust incremental compilation, open: <https://github.com/bazelbuild/rules_rust/pull/3925>
