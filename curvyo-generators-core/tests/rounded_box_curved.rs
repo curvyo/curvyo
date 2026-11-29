@@ -610,7 +610,7 @@ fn criterion_21_the_new_thicknesses_follow_the_wall_until_typed() {
     for key in ["end_plate_thickness", "front_thickness", "plate_thickness"] {
         assert!(
             g.automatic.iter().any(|(k, v)| *k == key && *v == mm(4.0)),
-            "{key} follows Wall thickness"
+            "{key} follows Thickness"
         );
         assert_eq!(
             g.params[key],

@@ -225,7 +225,8 @@ fn a_resize_scales_the_lengths_and_keeps_the_counts() {
         .length()
         .unwrap()
         .as_mm();
-    assert!((width - 50.0).abs() < 1e-9 && (thick - 3.0).abs() < 1e-9);
+    // The Box's default width is 120 mm since `0167` criterion 31.
+    assert!((width - 60.0).abs() < 1e-9 && (thick - 3.0).abs() < 1e-9);
 }
 
 /// The material of the shell in mm^3 for `lid` and the inner sizes, thickness `t`.
@@ -249,7 +250,7 @@ fn the_box_plates_partition_the_material_exactly_for_every_lid() {
             .iter()
             .map(|part| part.paths.iter().map(area).sum::<f64>().abs())
             .sum();
-        let expected = shell_volume(100.0, 80.0, 50.0, 3.0, lid != "none") / 3.0;
+        let expected = shell_volume(120.0, 80.0, 50.0, 3.0, lid != "none") / 3.0;
         assert!(
             (sum - expected).abs() < 1e-6,
             "{lid}: {sum} against {expected}"

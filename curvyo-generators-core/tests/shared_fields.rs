@@ -24,13 +24,12 @@ fn rows(kind: &str) -> Vec<(&'static str, Param)> {
         .collect()
 }
 
-/// The named exemptions: (key, what may differ).
+/// The named exemptions: (key, what may differ). The thickness label and the inner width
+/// default left this list with `0167` criteria 30 and 31.
 fn exempt(key: &str, field: &str) -> bool {
     match field {
-        // Box 100, Rounded and Hinge 120; Offset is the hinge box's pattern (spec criterion 1).
-        "default" => matches!(key, "inner_width" | "slit_pattern"),
-        // "Thickness" (Box, Hinge) against "Wall thickness" (Rounded, Path).
-        "label" | "tooltip" => key == "thickness",
+        // Offset is the hinge box's pattern (spec criterion 1).
+        "default" => key == "slit_pattern",
         // The slit rows sit under the Hinge heading here, under Slits elsewhere.
         "group" => matches!(
             key,

@@ -25,9 +25,9 @@ pub(crate) fn groups() -> Vec<ParamGroup> {
     vec![
         ParamGroup {
             label: "Size",
-            params: size::rows(100.0),
+            params: size::rows(),
         },
-        material::group("Thickness"),
+        material::group(),
         ParamGroup {
             label: "Joints",
             params: vec![clearance()],

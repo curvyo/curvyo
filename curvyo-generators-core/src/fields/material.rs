@@ -18,10 +18,10 @@ pub(crate) const FOLLOWING: [&str; 4] = [
     "lid_thickness",
 ];
 
-/// The wall thickness row under `label`.
-pub(crate) fn thickness(label: &'static str) -> Param {
+/// The Thickness row (one label in every kind, spec `0167` criterion 30).
+pub(crate) fn thickness() -> Param {
     tracked(
-        length("thickness", label, THICKNESS, 3.0, (0.1, 2)),
+        length("thickness", "Thickness", THICKNESS, 3.0, (0.1, 2)),
         0.1,
         12.0,
         Linear,
@@ -38,11 +38,11 @@ pub(crate) fn kerf() -> Param {
     )
 }
 
-/// The Material group: the thickness under `label`, then the kerf.
-pub(crate) fn group(label: &'static str) -> ParamGroup {
+/// The Material group: the thickness, then the kerf.
+pub(crate) fn group() -> ParamGroup {
     ParamGroup {
         label: "Material",
-        params: vec![thickness(label), kerf()],
+        params: vec![thickness(), kerf()],
     }
 }
 

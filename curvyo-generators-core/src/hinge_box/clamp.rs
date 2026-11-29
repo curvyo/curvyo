@@ -1,11 +1,14 @@
 //! The hinge box's dependent bounds, applied in the order they depend on each other (spec `0167`
-//! criteria 8, 10, 11; ADR 0106 decisions 4 and 5). The Pin hinge never reads a Band-only row,
-//! so a hidden value stays as the maker left it (criterion 3).
+//! criteria 8, 10, 11, 22, 28; ADR 0106 decisions 4 and 5, Amendment 2 decisions 4 and 6). The
+//! Pin hinge never reads a Band-only row, so a hidden value stays as the maker left it
+//! (criterion 3). Every size is read and raised under the key the hinge frame maps it to.
 
 use curvyo_document_core::Length;
 use curvyo_extension_core::ParamValue;
 
 use super::band::back_leaf;
+use super::catch;
+use super::side::Side;
 use super::{Hinge, Sizes};
 use crate::fields::joints::{self, FingerFit};
 use crate::fields::{hollow, material, seat, slits};
@@ -37,16 +40,20 @@ fn radius_bounds(v: &Values<'_>, (t, joint, angle): (f64, f64, f64), depth: f64)
     (low, high)
 }
 
-/// The Band's radius after its bounds: the depth is raised when no radius fits, a typed one is
-/// clamped with its notice, an automatic one (3 t) follows quietly. Returns the radius and its
-/// upper bound.
-fn band_radius(v: &mut Values<'_>, (t, joint, angle): (f64, f64, f64)) -> (f64, f64) {
-    let (low, high) = radius_bounds(v, (t, joint, angle), v.mm("inner_depth") + 2.0 * t);
+/// The Band's radius after its bounds: the frame's depth (stored under `depth_key`) is raised
+/// when no radius fits, a typed one is clamped with its notice, an automatic one (3 t) follows
+/// quietly. Returns the radius and its upper bound.
+fn band_radius(
+    v: &mut Values<'_>,
+    (t, joint, angle): (f64, f64, f64),
+    depth_key: &'static str,
+) -> (f64, f64) {
+    let (low, high) = radius_bounds(v, (t, joint, angle), v.mm(depth_key) + 2.0 * t);
     if high < low {
         let need = back_leaf(t, joint) + 4.0 * t + angle * (low + t / 2.0) - 2.0 * t;
-        v.limit_mm("inner_depth", need, f64::MAX);
+        v.limit_mm(depth_key, need, f64::MAX);
     }
-    let (low, high) = radius_bounds(v, (t, joint, angle), v.mm("inner_depth") + 2.0 * t);
+    let (low, high) = radius_bounds(v, (t, joint, angle), v.mm(depth_key) + 2.0 * t);
     let high = high.max(low);
     let radius = match v.own("hinge_radius") {
         Some(_) => {
@@ -58,6 +65,28 @@ fn band_radius(v: &mut Values<'_>, (t, joint, angle): (f64, f64, f64)) -> (f64, 
     (radius, high)
 }
 
+/// Raises the catch wall's inner size (stored under `key`) so two catches keep 2 t from the
+/// corner fingers, each other and the hollow; the catch stays on.
+fn catch_room(v: &mut Values<'_>, t: f64, key: &'static str) {
+    let least = catch::least_wall(t, v.switch("finger_hollow")) - 2.0 * t;
+    v.limit_mm(key, least, f64::MAX);
+}
+
+/// Clamps the hollow on a catch wall `width` inside: clear of its corner fingers and, with the
+/// catch, 2 t from both catches; at most half the `height` deep. Returns its two limits.
+fn hollow_limits(
+    v: &mut Values<'_>,
+    (width, height, t): (f64, f64, f64),
+    catch: bool,
+) -> [(&'static str, ParamValue); 2] {
+    let mut widest = (width - 2.0 * t).max(5.0);
+    if catch {
+        widest = widest.min(catch::widest_hollow(t, width + 2.0 * t));
+    }
+    let deepest = hollow::limit(v, widest, |half| (height / 2.0).max(half));
+    hollow::limits(widest, deepest)
+}
+
 /// Every measure after the clamps, the finger fit and the bounds the sliders show.
 pub(crate) fn clamp(v: &mut Values<'_>, hinge: Hinge) -> (Sizes, FingerFit) {
     let smallest = v
@@ -67,6 +96,12 @@ pub(crate) fn clamp(v: &mut Values<'_>, hinge: Hinge) -> (Sizes, FingerFit) {
     v.limit_mm("thickness", THICKNESS.0, THICKNESS.1.min(0.5 * smallest));
     let joint = joints::clamp_fingers(v, smallest);
     let t = v.mm("thickness");
+    let side = Side::read(v);
+    let (width_key, depth_key) = side.keys();
+    let catch = v.switch("catch");
+    if catch {
+        catch_room(v, t, width_key);
+    }
     let mut limits = Vec::new();
     let mut radius = None;
     match hinge {
@@ -77,16 +112,12 @@ pub(crate) fn clamp(v: &mut Values<'_>, hinge: Hinge) -> (Sizes, FingerFit) {
         }
         Hinge::Band => {
             let angle = v.degrees("hinge_angle").to_radians();
-            let (r, high) = band_radius(v, (t, joint, angle));
+            let (r, high) = band_radius(v, (t, joint, angle), depth_key);
             radius = Some(r);
             limits.push(("hinge_radius", mm(high)));
         }
     }
-    let (width, depth, height) = (
-        v.mm("inner_width"),
-        v.mm("inner_depth"),
-        v.mm("inner_height"),
-    );
+    let (width, depth, height) = (v.mm(width_key), v.mm(depth_key), v.mm("inner_height"));
     let ring = v.switch("lid_seat").then(|| {
         let limit = seat::ring_limit(width.min(depth), t);
         if v.own("ring_thickness").is_some() {
@@ -95,14 +126,13 @@ pub(crate) fn clamp(v: &mut Values<'_>, hinge: Hinge) -> (Sizes, FingerFit) {
         material::used(v, "ring_thickness", t).min(limit)
     });
     if v.switch("finger_hollow") {
-        // Clear of the front wall's corner fingers; at most half the height deep.
-        let widest = (width - 2.0 * t).max(5.0);
-        let deepest = hollow::limit(v, widest, |half| (height / 2.0).max(half));
-        limits.extend(hollow::limits(widest, deepest));
+        limits.extend(hollow_limits(v, (width, height, t), catch));
     }
     let fit = joints::fit_fingers(v, [width, depth, height], joint);
     let sizes = Sizes {
         hinge,
+        side,
+        catch,
         width,
         depth,
         height,

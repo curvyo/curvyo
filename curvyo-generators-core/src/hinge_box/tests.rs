@@ -300,3 +300,219 @@ mod plates {
         }
     }
 }
+
+/// The catch (spec `0167` criteria 20 to 23, ADR 0106 Amendment 2 decisions 2 to 5).
+mod catches {
+    use curvyo_extension_core::{GenerateRequest, ParamValue, Seed, StoredParams};
+
+    use super::super::catch::{
+        CATCH_PRESS, cheeks, far_end, least_wall, notch_depth, notches, widest_hollow,
+    };
+    use super::super::pivot::{Pivot, RUNNING_GAP};
+    use super::super::{Hinge, Sizes, band, sizes_for_tests};
+    use crate::simple_check::assert_simple;
+
+    const P: f64 = CATCH_PRESS;
+    const Q: f64 = RUNNING_GAP;
+
+    fn stored(entries: &[(&str, ParamValue)]) -> StoredParams {
+        entries
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), value.to_stored()))
+            .collect()
+    }
+
+    fn mm(value: f64) -> ParamValue {
+        ParamValue::Length(curvyo_document_core::Length::from_mm(value))
+    }
+
+    #[test]
+    fn the_default_lugs_run_28_5_to_34_5_and_91_5_to_97_5_mm_between_cheeks_2t_less_p_apart() {
+        let (t, length) = (3.0, 126.0);
+        let n = notches(t, length);
+        assert!((n[0].1 - 28.5).abs() < 1e-9 && (n[1].0 - 34.5).abs() < 1e-9);
+        assert!((n[2].1 - 91.5).abs() < 1e-9 && (n[3].0 - 97.5).abs() < 1e-9);
+        assert!((n[1].1 - n[0].0 - 12.3).abs() < 1e-9, "one catch 12.3 mm");
+        let c = cheeks(t, length);
+        for pair in [(0, 1), (2, 3)] {
+            let (left, right) = (c[pair.0], c[pair.1]);
+            assert!((right.0 - left.1 - (2.0 * t - P)).abs() < 1e-9, "the slot");
+            assert!((left.1 - left.0 - t).abs() < 1e-9 && (left.2 + t).abs() < 1e-12);
+            // The notch keeps q off the cheek's outer face; the lug overlaps the inner by p/2.
+            let (outer, inner) = (n[pair.0], n[pair.1]);
+            assert!((left.0 - outer.0 - Q).abs() < 1e-9);
+            assert!((inner.1 - right.1 - Q).abs() < 1e-9);
+            assert!((left.1 - outer.1 - P / 2.0).abs() < 1e-9, "press face");
+        }
+        assert!((notch_depth(t) - 3.2).abs() < 1e-12);
+        assert!((far_end(t, length) - c[3].1).abs() < 1e-12);
+    }
+
+    #[test]
+    fn the_least_catch_wall_and_the_widest_hollow_follow_amendment_2() {
+        for (t, hollow, inner) in [
+            (1.5, true, 31.6),
+            (1.5, false, 27.6),
+            (3.0, true, 54.6),
+            (6.0, true, 108.6),
+        ] {
+            let got = least_wall(t, hollow) - 2.0 * t;
+            assert!((got - inner).abs() < 1e-9, "{t} {hollow}: {got}");
+        }
+        assert!((widest_hollow(3.0, 126.0) - 38.7).abs() < 1e-9);
+        // At the least wall with the hollow on, the narrowest hollow still fits.
+        for t in [1.5, 3.0, 6.0] {
+            assert!(widest_hollow(t, least_wall(t, true)) >= 5.0 - 1e-9);
+        }
+    }
+
+    fn sizes(hinge: &str, t: f64, depth: f64) -> Sizes {
+        sizes_for_tests(&stored(&[
+            ("hinge", ParamValue::Choice(hinge.to_owned())),
+            ("catch", ParamValue::Switch(true)),
+            ("thickness", mm(t)),
+            ("inner_depth", mm(depth)),
+        ]))
+    }
+
+    /// Whether `(y, z)` lies inside a cheek (y from the hinge wall's outer face, z up from the
+    /// walls' top; the catch wall's outer face at `outer`).
+    fn in_cheek((y, z): (f64, f64), outer: f64, t: f64) -> bool {
+        y > outer - t + 1e-9 && y < outer - 1e-9 && z > 1e-9 && z < t - 1e-9
+    }
+
+    /// The section of the lid in a notch's columns near the free edge: its front face and a
+    /// stretch of its top and bottom faces.
+    fn notch_section(outer: f64, t: f64) -> Vec<(f64, f64)> {
+        let front = outer - notch_depth(t);
+        let mut points = Vec::new();
+        for k in 0..=40 {
+            let z = t * f64::from(k) / 40.0;
+            points.push((front, z));
+            let y = front - 4.0 * t * f64::from(k) / 40.0;
+            points.push((y, 0.0));
+            points.push((y, t));
+        }
+        points
+    }
+
+    fn turned((y, z): (f64, f64), (ay, az): (f64, f64), angle: f64) -> (f64, f64) {
+        let (dy, dz) = (y - ay, z - az);
+        let (sin, cos) = (libm::sin(angle), libm::cos(angle));
+        (ay + dy * cos - dz * sin, az + dy * sin + dz * cos)
+    }
+
+    #[test]
+    fn lifting_the_lid_never_drives_it_into_a_cheek_but_on_the_press_faces() {
+        for hinge in ["pin", "band"] {
+            for t in [1.5, 3.0, 6.0] {
+                // The defaults and the least depth the clamps allow.
+                for depth in [80.0, 10.0] {
+                    let s = sizes(hinge, t, depth);
+                    let outer = s.outer_depth();
+                    let centre = match s.hinge {
+                        Hinge::Pin => (-Pivot::new(t, s.angle).behind, t / 2.0),
+                        Hinge::Band => {
+                            let l = band::leaves(&s, s.radius.unwrap(), outer);
+                            (l.back + l.band / 2.0, t / 2.0)
+                        }
+                    };
+                    for step in 0..=60 {
+                        let angle = (f64::from(step) * 0.25).to_radians();
+                        for point in notch_section(outer, t) {
+                            let at = turned(point, centre, angle);
+                            assert!(
+                                !in_cheek(at, outer, t),
+                                "{hinge} {t} mm depth {depth}: {at:?} at step {step}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn with_the_catch_the_base_and_the_walls_still_mate() {
+        for hinge in ["pin", "band"] {
+            for t in [1.5, 3.0, 6.0] {
+                let s = sizes(hinge, t, 80.0);
+                let p = super::super::walls::plates(&s);
+                let (bottom, front, left, right) = (&p[0], &p[1], &p[3], &p[4]);
+                for (a, b) in [
+                    (front.steps(2), bottom.steps(0)),
+                    (front.steps(3), left.steps(1)),
+                    (front.steps(1), right.steps(3)),
+                ] {
+                    assert_eq!(a.len(), b.len());
+                    for (x, y) in a.iter().zip(&b) {
+                        assert!((x - y).abs() < 1e-9, "{hinge} {t}: {x} {y}");
+                    }
+                }
+                // The cheeks are the catch wall's top: four tabs standing t up.
+                let tabs: Vec<f64> = front.steps(0);
+                assert_eq!(tabs.len(), 8, "{hinge} {t}");
+            }
+        }
+    }
+
+    #[test]
+    fn in_plan_the_lid_meets_a_cheek_only_on_its_press_face() {
+        for t in [1.5, 3.0, 6.0] {
+            let length = least_wall(t, true) + 10.0;
+            let notched = notches(t, length);
+            for cheek in cheeks(t, length) {
+                // The lid's material over the cheek's span: the span less the notches.
+                let mut covered = cheek.1 - cheek.0;
+                for (a, b) in &notched {
+                    covered -= (b.min(cheek.1) - a.max(cheek.0)).max(0.0);
+                }
+                assert!((covered - P / 2.0).abs() < 1e-9, "{t}: {covered}");
+            }
+        }
+    }
+
+    fn generated(entries: &[(&str, ParamValue)]) -> curvyo_extension_core::Generated {
+        let params = stored(entries);
+        super::super::generate(&GenerateRequest {
+            kind: "hinge-box",
+            params: &params,
+            seed: Seed(1),
+            edit: None,
+            glyphs: None,
+        })
+    }
+
+    #[test]
+    fn with_the_catch_every_part_is_simple_and_the_plates_still_mate() {
+        for hinge in ["pin", "band"] {
+            for (w, d) in [(120.0, 80.0), (200.0, 150.0), (130.0, 60.0)] {
+                for t in [1.5, 3.0, 6.0] {
+                    for kerf in [0.0, 0.2] {
+                        let g = generated(&[
+                            ("hinge", ParamValue::Choice(hinge.to_owned())),
+                            ("catch", ParamValue::Switch(true)),
+                            ("inner_width", mm(w)),
+                            ("inner_depth", mm(d)),
+                            ("thickness", mm(t)),
+                            ("kerf", mm(kerf)),
+                        ]);
+                        for part in &g.parts {
+                            let what = format!("{hinge} {w}x{d} {t} mm kerf {kerf}: {}", part.key);
+                            // The outline and the holes of a plate; the Band's slits are
+                            // checked by the slice 1 tests.
+                            let count = if part.key == "lid" {
+                                1
+                            } else {
+                                part.paths.len()
+                            };
+                            for path in &part.paths[..count] {
+                                assert_simple(path, &what);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

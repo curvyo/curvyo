@@ -86,6 +86,22 @@ fn the_hinge_box_names_its_parts_per_hinge_and_frame() {
         ],
     ));
     assert_eq!(open, ["lid", "bottom", "front", "back", "left", "right"]);
+    // Keys stay per role (ADR 0106 Amendment 2 decision 6): every side and the catch keep the
+    // set and its order.
+    for side in ["left", "right", "front"] {
+        for hinge in ["pin", "band"] {
+            let turned = keys(&generate(
+                HINGE_BOX,
+                &[
+                    ("hinge", choice(hinge)),
+                    ("hinge_side", choice(side)),
+                    ("catch", ParamValue::Switch(true)),
+                ],
+            ));
+            let back = keys(&generate(HINGE_BOX, &[("hinge", choice(hinge))]));
+            assert_eq!(turned, back, "{side} {hinge}");
+        }
+    }
 }
 
 #[test]

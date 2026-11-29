@@ -44,7 +44,7 @@ fn size() -> ParamGroup {
 pub(crate) fn groups() -> Vec<ParamGroup> {
     vec![
         size(),
-        material::group("Wall thickness"),
+        material::group(),
         slits::group(false, true),
         base(),
         lid(),

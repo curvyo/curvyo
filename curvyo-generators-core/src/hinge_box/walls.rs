@@ -1,12 +1,14 @@
 //! The hinge box's body: the Box's bottom and four walls per hinge and the lid seat frame whose
 //! tabs enter the side walls' top edges (ADR 0106 decision 3).
 //!
-//! A side wall is drawn from outside, front edge at the left for the left wall and at the right
-//! for the right one; `u` is the distance from the back wall's outer face along it.
+//! In the hinge frame (Amendment 2 decision 6): `front` is the catch wall, `back` the hinge wall,
+//! `left` and `right` the cheek walls. A side wall is drawn from outside, front edge at the left
+//! for the left wall and at the right for the right one; `u` is the distance from the back wall's
+//! outer face along it.
 
 use curvyo_document_core::{Length, Point};
 
-use super::{Hinge, Sizes};
+use super::{Hinge, Sizes, catch};
 use crate::boxes::plates::Sizes as BoxSizes;
 use crate::fields::seat;
 use crate::footprint::{Footprint, Shape, Tab};
@@ -94,6 +96,9 @@ pub(crate) fn plates(s: &Sizes) -> Vec<Plate> {
     let bottom = body.horizontal();
     let mut front = body.wall(body.width, &s.finger.0, true, false);
     front.hollow = s.hollow;
+    if s.catch {
+        front.edges[0] = Edge::Runs(catch::cheeks(t, body.width));
+    }
     let back = match s.hinge {
         Hinge::Pin => body.wall(body.width, &s.finger.0, true, false),
         Hinge::Band => box_sizes(s, s.height + 2.0 * t).wall(body.width, &s.finger.0, true, true),

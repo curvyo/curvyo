@@ -243,11 +243,11 @@ impl Plate {
             let to_next = edge_point(edge, walks[edge].1, 0.0, w, h);
             nodes.extend(self.corner_nodes(edge, (from_prev, at, to_next)));
             if let (0, Some(hollow)) = (edge, self.hollow) {
-                debug_assert!(
-                    matches!(self.edges[0], Edge::Plain),
-                    "a finger hollow needs a plain top edge"
-                );
-                self.hollow_nodes(&mut nodes, hollow);
+                if matches!(self.edges[0], Edge::Plain) {
+                    self.hollow_nodes(&mut nodes, hollow);
+                } else {
+                    self.hollow_in_runs(&mut nodes, hollow, &walks[0].0);
+                }
                 continue;
             }
             for &(from, to, inset) in &walks[edge].0 {
@@ -300,23 +300,31 @@ impl Plate {
     fn hollow_nodes(&self, nodes: &mut Vec<Node>, hollow: Hollow) {
         let (lo, hi) = self.span(0);
         let centre = f64::midpoint(lo, hi);
-        let radius = hollow.width / 2.0;
-        let straight = (hollow.depth - radius).max(0.0);
-        let at = |x: f64, y: f64| Node::Pt(Point::new(x, y));
-        nodes.extend([
-            at(lo, 0.0),
-            at(centre - radius, 0.0),
-            at(centre - radius, straight),
-            Node::Arc {
-                centre: Point::new(centre, straight),
-                radius,
-                from: std::f64::consts::PI,
-                sweep: -std::f64::consts::PI,
-            },
-            at(centre + radius, straight),
-            at(centre + radius, 0.0),
-            at(hi, 0.0),
-        ]);
+        nodes.push(Node::Pt(Point::new(lo, 0.0)));
+        nodes.extend(u_notch(centre, hollow));
+        nodes.push(Node::Pt(Point::new(hi, 0.0)));
+    }
+
+    /// A top edge of explicit runs with the U notch in the plain run that holds it (ADR 0106
+    /// Amendment 2 decision 3: the runs keep clear of the hollow's span).
+    fn hollow_in_runs(&self, nodes: &mut Vec<Node>, hollow: Hollow, runs: &[Run]) {
+        let (lo, hi) = self.span(0);
+        let centre = f64::midpoint(lo, hi);
+        let (left, right) = (centre - hollow.width / 2.0, centre + hollow.width / 2.0);
+        for &(from, to, inset) in runs {
+            nodes.push(Node::Pt(edge_point(
+                0,
+                from,
+                inset,
+                self.width,
+                self.height,
+            )));
+            if from <= left && to >= right {
+                debug_assert!(inset == 0.0, "the hollow lies in a plain run");
+                nodes.extend(u_notch(centre, hollow));
+            }
+            nodes.push(Node::Pt(edge_point(0, to, inset, self.width, self.height)));
+        }
     }
 
     /// The outline as a contour of lines and arcs, before the kerf offset.
@@ -359,6 +367,25 @@ impl Plate {
         }
         steps
     }
+}
+
+/// The U notch of `hollow` centred at `centre` in a top edge, from its left rim to its right one.
+fn u_notch(centre: f64, hollow: Hollow) -> [Node; 5] {
+    let radius = hollow.width / 2.0;
+    let straight = (hollow.depth - radius).max(0.0);
+    let at = |x: f64, y: f64| Node::Pt(Point::new(x, y));
+    [
+        at(centre - radius, 0.0),
+        at(centre - radius, straight),
+        Node::Arc {
+            centre: Point::new(centre, straight),
+            radius,
+            from: std::f64::consts::PI,
+            sweep: -std::f64::consts::PI,
+        },
+        at(centre + radius, straight),
+        at(centre + radius, 0.0),
+    ]
 }
 
 /// The point at `along` on `edge` cut `inset` into the plate.
