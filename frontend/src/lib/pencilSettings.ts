@@ -6,6 +6,12 @@
 /** A pressure curve as the session names it. */
 export type PressureCurveName = "soft" | "linear" | "firm";
 
+/** A brush as the session names it (slice 4 criterion 1). */
+export type BrushName = "round" | "calligraphy" | "marker";
+
+/** A draw-time width profile as the session names it (slice 4 criterion 23). */
+export type DrawProfileName = "pressure" | "uniform" | "taper-start" | "taper-end" | "taper-both";
+
 export interface PencilSettingsState {
   /** Smoothing in percent, 0 to 100 (the Freehand slider's scale: percent / 100 = mm). */
   smoothing: number;
@@ -20,6 +26,18 @@ export interface PencilSettingsState {
   editSelected: boolean;
   /** Erase: Segment instead of Object (slice 3 criterion 25; Object). */
   eraseSegment: boolean;
+  /** The brush (slice 4 criterion 1; Round). */
+  brush: BrushName;
+  /** The Calligraphy nib angle in degrees, 0 to 179 (45). */
+  nibAngle: number;
+  /** Blob (slice 4 criterion 15; off, kept while Round hides it). */
+  blob: boolean;
+  /** Where a Round stroke's widths come from (slice 4 criterion 23; Pressure). */
+  profile: DrawProfileName;
+  /** Shape mode, the main window's switch (slice 5 criterion 15; off). */
+  shapeMode: boolean;
+  /** The Hold time in seconds, 0 to 2 in tenths (slice 5 criterion 15; 0.5, 0 off). */
+  hold: number;
   /** A pen was seen in this run. */
   penSeen: boolean;
   /** The last pen stroke had no pressure. */
@@ -35,6 +53,12 @@ export const PENCIL_DEFAULTS: PencilSettingsState = {
   stabiliser: 0,
   editSelected: true,
   eraseSegment: false,
+  brush: "round",
+  nibAngle: 45,
+  blob: false,
+  profile: "pressure",
+  shapeMode: false,
+  hold: 0.5,
   penSeen: false,
   noPressure: false,
 };
@@ -119,4 +143,32 @@ export function applyStrokeQuality(session: StrokeQualitySink, values: PencilSet
   session.set_pencil_stabiliser(values.stabiliser);
   session.set_pencil_edit_selected(values.editSelected);
   session.set_pencil_erase_segment(values.eraseSegment);
+}
+
+/** The session calls of slice 4's settings (`specs/0158-pen-display` slice 4 criteria 1, 15, 23). */
+export interface BrushSink {
+  set_pencil_brush(code: string): boolean;
+  set_pencil_nib_angle(degrees: number): boolean;
+  set_pencil_blob(on: boolean): void;
+  set_pencil_profile(code: string): boolean;
+}
+
+/** Hands the Brush, Nib angle, Blob and Profile to a session (per window, for the app run). */
+export function applyBrushSettings(session: BrushSink, values: PencilSettingsState = state): void {
+  session.set_pencil_brush(values.brush);
+  session.set_pencil_nib_angle(values.nibAngle);
+  session.set_pencil_blob(values.blob);
+  session.set_pencil_profile(values.profile);
+}
+
+/** The session calls of slice 5's settings (`specs/0158-pen-display` slice 5 criterion 15). */
+export interface ShapeSink {
+  set_pencil_shape(on: boolean): void;
+  set_pencil_hold(seconds: number): boolean;
+}
+
+/** Hands Shape mode and Hold to a session (per window, for the app run). */
+export function applyShapeSettings(session: ShapeSink, values: PencilSettingsState = state): void {
+  session.set_pencil_shape(values.shapeMode);
+  session.set_pencil_hold(values.hold);
 }

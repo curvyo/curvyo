@@ -9,11 +9,14 @@ import type { NativeBatch } from "@/lib/penProbe";
 import { PenPanGate } from "@/lib/penPanGate";
 import {
   afterStroke,
+  applyBrushSettings,
   applyPencilSettings,
+  applyShapeSettings,
   applyStrokeQuality,
   pencilSettings,
   setPencilSettings,
 } from "@/lib/pencilSettings";
+import { handwriting } from "@/lib/handwriting";
 import { viewTool } from "@/lib/viewTool";
 import { invoke, isTauri, messageChannel } from "@/platform/host";
 import { PEN_SAMPLE_STRIDE, PenSampleFeed, type PointerLike } from "@/platform/penSamples";
@@ -75,9 +78,22 @@ export function usePencilFeed(
     const batch = gate.take(() => {
       if (activeRef.current) session.pointer_cancelled();
     });
-    if (!batch || sessionStride(session) !== PEN_SAMPLE_STRIDE) return null;
+    // The hold's frame clock (slice 5 criterion 18): once per frame before the samples, also while
+    // a still pen sends nothing.
+    const now = performance.now();
+    // The Handwriting pause runs on the frame clock too, while ink waits (slice 6, ADR 0095 W6).
+    session.set_handwriting_pause(handwriting().pause);
+    if (!batch) {
+      if (activeRef.current && feed.inContact) session.pen_frame(now);
+      else if (activeRef.current && session.handwriting_waiting()) session.pen_frame(now);
+      return null;
+    }
+    if (sessionStride(session) !== PEN_SAMPLE_STRIDE) return null;
     applyPencilSettings(session);
     applyStrokeQuality(session);
+    applyBrushSettings(session);
+    applyShapeSettings(session);
+    session.pen_frame(now);
     session.pen_samples(batch.flat);
     if (feed.penSeen && !pencilSettings().penSeen) {
       setPencilSettings({ ...pencilSettings(), penSeen: true });

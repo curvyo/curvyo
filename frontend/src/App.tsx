@@ -87,6 +87,7 @@ import { CollaborationPill } from "@/components/CollaborationPill";
 import { PresenceOverlay } from "@/components/PresenceOverlay";
 import { RULER_THICKNESS_PX } from "@/lib/rulerDraw";
 import { isTauri, unsupportedReason } from "@/platform/host";
+import { useHandwriting } from "@/hooks/useHandwriting";
 
 /** The editor, or the reason this browser cannot run it. */
 function App() {
@@ -133,6 +134,9 @@ function Editor() {
   // Row 2 of the Text controls, one per-user preference for the Text bar and the Select bar, read
   // once at startup (`specs/0084-text-bar-second-row` criterion 14).
   const [row2Open, setRow2Open] = useState(readRow2Open);
+  // The Text tool's Handwriting mode (`specs/0158-pen-display` slice 6): the result is edited at
+  // once in this window.
+  const handwriting = useHandwriting(editor, true);
   const textRow2 = {
     open: row2Open,
     onToggle: () => {
@@ -441,6 +445,7 @@ function Editor() {
               onSetOrientation={editor.text.setOrientation}
               glyphs={glyphs}
               row2={textRow2}
+              handwriting={handwriting}
               onReturnFocus={() => {
                 if (editor.text.editing) {
                   editor.text.sinkRef.current?.focus({ preventScroll: true });
