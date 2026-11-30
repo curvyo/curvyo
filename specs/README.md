@@ -19,7 +19,7 @@ assigned in the order the folders are created** and a row sits in the group of
 its state, so inside a group the numbers can be out of order (the order the
 lead starts the waiting ones is in "Proposed build order" below).
 
-The next free number is 0168; the next free Frage is 486 (the number history is in
+The next free number is 0169; the next free Frage is 486 (the number history is in
 "State of the list" below).
 
 Columns: **No.** = folder number. **MVP slice** = the label the same feature
@@ -64,6 +64,7 @@ own entry when the customer schedules it.
 
 | No. | Slug | What it delivers | Status | Priority | Requirements | MVP slice |
 |---|---|---|---|---|---|---|
+| 0168 | `slider-wheel` | Every slider of the app also answers the mouse wheel: one notch is one keyboard step, Shift a large step, a burst of notches is one undo step. Customer request 2026-11-30. Reserved; folder follows with the story. | Reserved | Should | R-EDIT-055 | - |
 | [0022](0022-color-management/) | `color-management` | Palettes, thread palettes for embroidery, colour history, other colour models. A sketch for the customer, after the MVP. | Draft | Could | R-EDIT-017 | - |
 | [0063](0063-manufacturing-workbenches/) | `manufacturing-workbenches` | Epic, reworked for concept A (accepted by the customer 2026-11-05): the machine's bed is an ordinary page of kind Laser; the tools follow the active page, no workbench switcher; designs come in as live linked clones or placed pages; an ordered operation list per output page with assignment at any depth and a Cuts last switch; fixtures as selectable objects with fixture jobs. Slices 0098 to 0103, then 0028 and 0029. Fragen 147 to 156 answered. Customer request of 2026-10-17. | Draft (epic; concept A accepted 2026-11-05) | Should | R-MFG-001 to R-MFG-010 | - |
 | [0065](0065-extensions-sdk/) | `extensions-sdk` | Write an extension in Rust without TSX: routes compared; decided 2026-10-17: compiled-in as dependencies, no dynamic loading required, a front-end registry for toolboxes, panels and tools, extensions AGPL-3.0-or-later, no marketplace. ADR 0005 item 2 unchanged; the first extension is an open placeholder. Customer request of 2026-10-17. | Draft (sketch, 2026-10-17) | Should | R-EXT-001 to R-EXT-005 | - |
@@ -240,6 +241,7 @@ prioritises them.
 
 The state lines as the product owner wrote them:
 
+State of this list: 2026-11-30 (later): 0168 `slider-wheel` reserved (customer: every slider also by mouse wheel); next free number 0169, next free Frage 486.
 State of this list: 2026-11-29 (after PR #547): 0167 `hinge-box` slice 4 In wall Ready (criteria 34 to 41; ADR 0106 Amendment 3, UX notes revision 5); no Frage taken (checked against origin/main), next free Frage 484, next free number 0168.
 State of this list: 2026-11-30: 0158 `pen-display` slice 6 Handwriting to text built on the branch of slices 4 to 6 (PR #548; Frage 484 default B, the shipped PaddleOCR recogniser, no download); fixture CER 2.4 %, but about two of three words right at a realistic hand (65 %, tester's stress study), below the 70 % the tester calls useful, so the mode is labelled Experimental; criteria 5, 10 and 12 amended (H is the cap height above the baseline, underline kept, Ctrl+Z in the opened edit undoes the conversion); Frage 485 (PEN-HWR-KEEP, default A) taken, next free Frage 475, number 0167 unchanged. All slices of 0158 are built; the epic is not Done (no tablet test, open Fragen).
 State of this list: 2026-11-29 (revision 5): 0158 `pen-display` slice 5 Shape builder built on the branch of slices 4 to 6 (PR #548; tester: zero wrong-kind conversions in 5184 labelled strokes, none of 912 letter and digit strokes converts to a wrong kind under the default Hold); criteria 5 (3 to 6 corners), 7 (ellipse without aspect limit, rectangle guards), 19 (resting tail), 25 (7 reversals, 4 times the length, what still deletes) and 26 (nested groups) amended as lead Proposals; measured recall in the spec; no new Frage, next free Frage 485 and number 0167 unchanged.
