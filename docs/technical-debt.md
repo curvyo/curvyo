@@ -9,6 +9,10 @@ Most entries are costs an accepted ADR chose to pay; some are shortcuts a featur
 (each names its slice). An entry is removed when its resolution lands, or stays with the note that
 it is accepted for good.
 
+## The Style area of a selected clip group does not show the content's style (`0067`, UX re-check, 2026-11-30)
+
+With a clip group selected the Style area shows a solid black fill (a gradient content rectangle clipped by an unfilled ellipse) and, once the clip is a path, a Markers section the content does not have. A plain group of the same two objects shows the same, so this is the group behaviour of `0023`, not caused by clipping, but `0067` criterion 22a and ux-notes P9 ask the panel to reflect the content. **Resolution:** read the style of a clip group from its content (not the clip), a small story of its own.
+
 ## Every editing step in a very large document pays for the whole-document read (`0158` slice 4, PR #87 and #118, found 2026-11-29)
 
 In a document of 100 000 nodes every editing step costs about 335 ms in a release build, because the
