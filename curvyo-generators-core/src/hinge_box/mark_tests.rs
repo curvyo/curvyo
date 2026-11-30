@@ -183,7 +183,7 @@ fn the_length_of_a_badge_is_the_parts_shorter_side_so_small_parts_drop_first() {
 fn glue_marks_per_hinge_pin_four_in_wall_two_band_none() {
     assert_eq!(glue(&run("pin", "back", true, false)).len(), 4);
     assert_eq!(glue(&run("wall", "back", true, false)).len(), 2);
-    assert!(glue(&run("band", "back", true, true)).is_empty());
+    assert_eq!(glue(&run("band", "back", true, true)).len(), 0);
 }
 
 #[test]
@@ -195,7 +195,7 @@ fn every_glue_area_lies_on_the_part_it_marks() {
         let (lx0, ly0, lx1, ly1) = bounds(&lid[0]);
         // The first two sit on the lid, a pin each side, inside its bounding box.
         for outline in &marks[..2] {
-            for p in outline.iter() {
+            for p in *outline {
                 assert!(p.x >= lx0 - 1e-6 && p.x <= lx1 + 1e-6, "{hinge} x {}", p.x);
                 assert!(p.y >= ly0 - 1e-6 && p.y <= ly1 + 1e-6, "{hinge} y {}", p.y);
             }
@@ -207,7 +207,7 @@ fn every_glue_area_lies_on_the_part_it_marks() {
             // The bearing's lobe on the left wall, then the right wall (layout order).
             for (outline, key) in marks[2..].iter().zip(["left", "right"]) {
                 let wall = rings(&g, key);
-                for p in outline.iter() {
+                for p in *outline {
                     let (x0, y0, x1, y1) = bounds(&wall[0]);
                     assert!(p.x >= x0 - 1e-6 && p.x <= x1 + 1e-6);
                     assert!(p.y >= y0 - 1e-6 && p.y <= y1 + 1e-6);
@@ -234,7 +234,7 @@ fn the_glue_of_the_two_walls_is_mirrored_about_the_back_wall() {
 fn marks_change_no_part() {
     for hinge in ["pin", "band", "wall"] {
         let g = run(hinge, "left", true, false);
-        assert!(g.marks.on_footprint.is_empty());
+        assert_eq!(g.marks.on_footprint, []);
         assert!(
             g.marks
                 .on_parts
@@ -242,7 +242,7 @@ fn marks_change_no_part() {
                 .all(|m| matches!(m, Mark::Piece { .. } | Mark::Glue { .. }))
         );
         for part in &g.parts {
-            assert!(!part.paths.is_empty());
+            assert_ne!(part.paths.len(), 0);
         }
     }
 }

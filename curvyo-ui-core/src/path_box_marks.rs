@@ -245,31 +245,37 @@ fn glue_hatch(outline: &[Point], map: &dyn Fn(Point) -> Point, pixel: f64, out: 
     if ring.len() < 3 {
         return;
     }
-    // Lines `x + y = c`, along `(1, -1)`: a step of `c` is `sqrt(2)` times the distance between them.
+    // Lines `x + y = sum`, along `(1, -1)`: a step of `sum` is `sqrt(2)` times the distance
+    // between two lines.
     let step = STRIPE_EVERY_PX * pixel * std::f64::consts::SQRT_2;
-    let sums = ring.iter().map(|p| p.x + p.y);
-    let (low, high) = sums.fold((f64::MAX, f64::MIN), |(a, b), c| (a.min(c), b.max(c)));
-    let mut c = (low / step).floor() * step + step;
-    while c < high {
-        // `u` along the line, where it crosses each side of the outline.
+    let (low, high) = ring
+        .iter()
+        .map(|p| p.x + p.y)
+        .fold((f64::MAX, f64::MIN), |(lo, hi), value| {
+            (lo.min(value), hi.max(value))
+        });
+    let mut sum = (low / step).floor() * step + step;
+    while sum < high {
+        // The places along the line where it crosses a side of the outline.
         let mut crossings: Vec<f64> = Vec::new();
-        for (index, a) in ring.iter().enumerate() {
-            let b = ring[(index + 1) % ring.len()];
-            let (sa, sb) = (a.x + a.y - c, b.x + b.y - c);
-            if (sa < 0.0) != (sb < 0.0) {
-                let k = sa / (sa - sb);
-                let (x, y) = (a.x + k * (b.x - a.x), a.y + k * (b.y - a.y));
-                crossings.push((x - y) / 2.0);
+        for (index, from) in ring.iter().enumerate() {
+            let to = ring[(index + 1) % ring.len()];
+            let (before, after) = (from.x + from.y - sum, to.x + to.y - sum);
+            if (before < 0.0) != (after < 0.0) {
+                let share = before / (before - after);
+                let across = (to.x - from.x) - (to.y - from.y);
+                let start = from.x - from.y;
+                crossings.push(f64::midpoint(start, share * across));
             }
         }
-        if let (Some(&from), Some(&to)) = (
-            crossings.iter().min_by(|a, b| a.total_cmp(b)),
-            crossings.iter().max_by(|a, b| a.total_cmp(b)),
+        if let (Some(&first), Some(&last)) = (
+            crossings.iter().min_by(|x, y| x.total_cmp(y)),
+            crossings.iter().max_by(|x, y| x.total_cmp(y)),
         ) {
-            let at = |u: f64| Point::new(c / 2.0 + u, c / 2.0 - u);
-            out.lines.push((at(from), at(to), Tone::Stripe));
+            let at = |along: f64| Point::new(sum / 2.0 + along, sum / 2.0 - along);
+            out.lines.push((at(first), at(last), Tone::Stripe));
         }
-        c += step;
+        sum += step;
     }
 }
 
