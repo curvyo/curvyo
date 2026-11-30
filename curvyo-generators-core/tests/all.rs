@@ -29,6 +29,8 @@ mod generators;
 mod hinge_box;
 #[path = "hinge_box_catch_side.rs"]
 mod hinge_box_catch_side;
+#[path = "hinge_box_wall.rs"]
+mod hinge_box_wall;
 #[path = "part_keys.rs"]
 mod part_keys;
 #[path = "path_box.rs"]
