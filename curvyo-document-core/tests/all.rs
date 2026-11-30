@@ -87,6 +87,10 @@ mod acceptance_0066_document;
 mod acceptance_0066_format29;
 #[path = "acceptance_0066_revision_document.rs"]
 mod acceptance_0066_revision_document;
+#[path = "acceptance_0067_tester.rs"]
+mod acceptance_0067_tester;
+#[path = "acceptance_0067_tester_leftovers.rs"]
+mod acceptance_0067_tester_leftovers;
 #[path = "acceptance_0069_tester.rs"]
 mod acceptance_0069_tester;
 #[path = "acceptance_0070_tester.rs"]

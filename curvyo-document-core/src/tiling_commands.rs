@@ -402,7 +402,8 @@ fn check_depth(
     }
 }
 
-/// Every source is live, neither a layer nor holding a tiling, and unlocked (criterion 4).
+/// Every source is live, neither a layer nor holding a tiling or a clip, and unlocked (criterion
+/// 4; `specs/0067-clipping` criterion 17).
 fn check_sources(tree: &LoroTree, sources: &[NodeId]) -> Result<(), TilingError> {
     for source in sources {
         let id = tree_id_of(*source);
@@ -414,6 +415,9 @@ fn check_sources(tree: &LoroTree, sources: &[NodeId]) -> Result<(), TilingError>
         }
         if holds_tiling(tree, id) {
             return Err(TilingError::ContainsTiling);
+        }
+        if crate::clip_group::holds_clip(tree, id) {
+            return Err(TilingError::ContainsClipGroup);
         }
         if is_locked(tree, id) {
             return Err(TilingError::Locked);

@@ -369,7 +369,7 @@ fn damaged_bytes() -> Vec<u8> {
 /// `document.json` with the format number of a newer build put back to 50.
 fn as_format_50(json: &[u8]) -> String {
     String::from_utf8(json.to_vec()).unwrap().replacen(
-        "\"format_version\": 100,",
+        "\"format_version\": 101,",
         "\"format_version\": 50,",
         1,
     )
@@ -511,8 +511,8 @@ fn a_file_of_the_next_format_is_refused() {
     assert!(matches!(
         unpack(2, &rezip(&files)),
         Err(OpenError::FormatTooNew {
-            found: 101,
-            supported: 100
+            found: 102,
+            supported: 101
         })
     ));
 }

@@ -192,6 +192,31 @@ fn a_tiling_cannot_be_tiled() {
     assert_eq!(d.version(), version);
 }
 
+/// `specs/0067-clipping` criterion 17 (architect review R1): a tiling repeats leaves, so a clip
+/// group's clip would become a drawn member and its content would show unclipped; a selection
+/// holding a clip group, at any depth, or a clip itself is refused and nothing is written.
+#[test]
+fn a_clip_group_cannot_be_tiled() {
+    let d = Document::new(1);
+    let (content, clip) = (path(&d, 0.0, 1), path(&d, 5.0, 4));
+    let group = d.set_clip(&[content, clip]).unwrap();
+    let other = path(&d, 40.0, 7);
+    let outer = d.group_objects(&[group, other]).unwrap();
+    for sources in [vec![group], vec![outer], vec![clip]] {
+        let version = d.version();
+        let error = d
+            .apply_tiling(&request(None, sources, recipe(2, 1)), &mut minter())
+            .unwrap_err();
+        assert_eq!(error, TilingError::ContainsClipGroup);
+        assert_eq!(
+            error.to_string(),
+            "Tiling does not work on groups. Release the clip or Ungroup first. Nothing was changed."
+        );
+        assert_eq!(d.version(), version);
+    }
+    assert!(d.is_clip_group(group));
+}
+
 #[test]
 fn a_layer_cannot_be_tiled() {
     let d = Document::new(1);

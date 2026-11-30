@@ -509,8 +509,8 @@ impl Document {
     /// The one remap of every reference among copies (ADR 0084 §6) made from `source` (this
     /// document for Duplicate, the fragment's private copy for an import), shared by Duplicate and the
     /// insert of a fragment: each copied reference to a copied node follows the copy (clone
-    /// links, text carriers and text clones, dimension slots, tiling sources and members, test
-    /// grid rows). Uncommitted.
+    /// links, text carriers and text clones, dimension slots, tiling sources and members, clip
+    /// registers, test grid rows). Uncommitted.
     pub(crate) fn relink_copies(
         &self,
         source: &Self,
@@ -525,6 +525,7 @@ impl Document {
         let from = source.loro().get_tree(OBJECTS_TREE);
         crate::dimension_commands::relink_copied_dimensions((source, &from), tree, made, offset);
         crate::tiling_copy::relink_copied_tilings(tree, made);
+        crate::clip_group::relink_copied_clips(tree, made);
         crate::test_grid_commands::give_copied_grids_rows(self, tree, made);
     }
 
@@ -706,6 +707,9 @@ impl Document {
             return Err(ObjectEditError::IsALayer);
         }
 
+        // A clip group whose content all goes takes its clip with it (`specs/0067-clipping`
+        // criterion 11).
+        let tree_ids = crate::clip_group::with_orphaned_clips(&tree, tree_ids);
         // A node under another named node goes with it.
         let doomed: Vec<TreeID> = tree_ids
             .iter()

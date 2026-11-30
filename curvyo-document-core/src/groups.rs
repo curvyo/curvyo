@@ -36,6 +36,11 @@ pub const UNGROUP_COMMIT_LABEL: &str = "ungroup";
 /// (`specs/0050-layers-and-objects-panel/adrs.md` decision 2).
 pub(crate) fn remove_emptied_groups(tree: &LoroTree, parents: &[Option<TreeID>]) {
     for &start in parents {
+        // A clip group whose clip was deleted or moved out becomes a plain group in the same
+        // commit (`specs/0067-clipping` criterion 11, ADR 0109 §1).
+        if let Some(group) = start {
+            crate::clip_group::strip_residue(tree, group);
+        }
         for child in children_of(tree, start) {
             if tree.children_num(child).unwrap_or(0) == 0
                 && is_group_node(tree, child)
@@ -61,6 +66,43 @@ pub(crate) fn remove_emptied_groups(tree: &LoroTree, parents: &[Option<TreeID>])
             current = above;
         }
     }
+}
+
+/// The distinct members `ids` of a new group, checked as [`Document::group_objects`]
+/// documents: live, no layer, two or more, one parent, not too deep.
+pub(crate) fn group_members(
+    tree: &LoroTree,
+    ids: &[NodeId],
+) -> Result<Vec<TreeID>, ObjectEditError> {
+    let mut seen = HashSet::new();
+    let members: Vec<TreeID> = ids
+        .iter()
+        .map(|&id| tree_id_of(id))
+        .filter(|id| seen.insert(*id))
+        .collect();
+    if members.iter().any(|&id| !node_exists(tree, id)) {
+        return Err(ObjectEditError::NoSuchObject);
+    }
+    if members.iter().any(|&id| is_layer_node(tree, id)) {
+        return Err(ObjectEditError::IsALayer);
+    }
+    if members.len() < 2 {
+        return Err(ObjectEditError::NotEnoughObjects);
+    }
+    let parent = group_parent(tree, members[0]);
+    if members.iter().any(|&id| group_parent(tree, id) != parent) {
+        return Err(ObjectEditError::NotSiblings);
+    }
+    let inside = members
+        .iter()
+        .map(|&id| groups_in(tree, id))
+        .max()
+        .unwrap_or(0);
+    let above = parent.map_or(0, |p| groups_above(tree, p) + 1);
+    if above + 1 + inside > MAX_GROUP_DEPTH {
+        return Err(ObjectEditError::TooDeep);
+    }
+    Ok(members)
 }
 
 impl Document {
@@ -124,38 +166,20 @@ impl Document {
     /// # Panics
     /// Does not panic in practice: every tree operation below acts on nodes just confirmed live.
     pub fn group_objects(&self, ids: &[NodeId]) -> Result<NodeId, ObjectEditError> {
+        let group = self.group_uncommitted(ids)?;
+        self.commit_with_label(GROUP_COMMIT_LABEL);
+        Ok(node_id(group))
+    }
+
+    /// The checks and writes of [`Document::group_objects`] without the commit: Set clip
+    /// (`crate::clip_commands`) writes its register in the same commit.
+    pub(crate) fn group_uncommitted(&self, ids: &[NodeId]) -> Result<TreeID, ObjectEditError> {
         if !self.split_placements(ids).0.is_empty() {
             return Err(ObjectEditError::PlacedPage);
         }
         let tree = self.loro().get_tree(OBJECTS_TREE);
-        let mut seen = HashSet::new();
-        let members: Vec<TreeID> = ids
-            .iter()
-            .map(|&id| tree_id_of(id))
-            .filter(|id| seen.insert(*id))
-            .collect();
-        if members.iter().any(|&id| !node_exists(&tree, id)) {
-            return Err(ObjectEditError::NoSuchObject);
-        }
-        if members.iter().any(|&id| is_layer_node(&tree, id)) {
-            return Err(ObjectEditError::IsALayer);
-        }
-        if members.len() < 2 {
-            return Err(ObjectEditError::NotEnoughObjects);
-        }
+        let members = group_members(&tree, ids)?;
         let parent = group_parent(&tree, members[0]);
-        if members.iter().any(|&id| group_parent(&tree, id) != parent) {
-            return Err(ObjectEditError::NotSiblings);
-        }
-        let inside = members
-            .iter()
-            .map(|&id| groups_in(&tree, id))
-            .max()
-            .unwrap_or(0);
-        let above = parent.map_or(0, |p| groups_above(&tree, p) + 1);
-        if above + 1 + inside > MAX_GROUP_DEPTH {
-            return Err(ObjectEditError::TooDeep);
-        }
         let siblings = children_of(&tree, parent);
         let mut ordered: Vec<(usize, TreeID)> = members
             .iter()
@@ -182,8 +206,7 @@ impl Document {
             tree.mov(member, group).unwrap();
         }
         remove_emptied_groups(&tree, &[parent]);
-        self.commit_with_label(GROUP_COMMIT_LABEL);
-        Ok(node_id(group))
+        Ok(group)
     }
 
     /// Replaces each group of `ids` by its children at its place, in **one commit** labelled

@@ -144,6 +144,8 @@ mod ellipse_arc;
 mod error;
 mod fixture_apply;
 pub use fixture_apply::APPLY_PAGE_FIXTURES_COMMIT_LABEL;
+mod clip_commands;
+mod clip_group;
 mod fixture_job;
 mod fixture_job_codec;
 mod font_assets;
@@ -372,6 +374,7 @@ pub use assets::{
     AssetError, AssetHash, MAX_ASSET_BYTES, MAX_DERIVED_ASSET_BYTES, MAX_DERIVED_PROJECT_BYTES,
     MAX_PROJECT_ASSET_BYTES, asset_extension,
 };
+pub use clip_commands::{ClipError, RELEASE_CLIP_COMMIT_LABEL, SET_CLIP_COMMIT_LABEL};
 pub use clone_hold::CloneHold;
 pub use clone_model::{CloneChain, CloneSnapshot, MAX_CLONE_DEPTH};
 pub use clone_overrides::{

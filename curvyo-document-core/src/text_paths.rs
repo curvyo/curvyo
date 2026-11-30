@@ -1,5 +1,6 @@
 //! Object to path for text objects (`specs/0074-text-objects` criterion 22): each text becomes a
-//! group, named after the text, of one compound path per drawn glyph, at the text's place.
+//! group, named after the text, of one compound path per drawn glyph, at the text's place; a text
+//! that is a clip becomes one compound path of all its glyphs (ADR 0109 §1).
 
 use std::collections::HashSet;
 
@@ -82,7 +83,14 @@ impl Document {
         tree.enable_fractional_index(0);
         let mut groups = Vec::with_capacity(texts.len());
         for (text, &tree_id) in texts.iter().zip(&doomed) {
-            groups.push(write_group(&tree, tree_id, text));
+            // A text that clips becomes one compound path that the clip group names in its place
+            // (ADR 0109 §1, `specs/0067-clipping` criterion 3a): a group cannot be a clip.
+            let clips = crate::group_tree::group_parent(&tree, tree_id)
+                .filter(|&group| crate::clip_group::clip_child(&tree, group) == Some(tree_id));
+            groups.push(match clips {
+                Some(group) => write_clip_path(&tree, tree_id, text, group),
+                None => write_group(&tree, tree_id, text),
+            });
         }
         self.repair_clones_of_removed(&tree, &doomed);
         let parents = crate::group_tree::parents_of(&tree, &doomed);
@@ -127,17 +135,9 @@ impl Document {
     }
 }
 
-/// Writes the group of `text` right above the text node; `None` when it has no glyphs.
-fn write_group(
-    tree: &loro::LoroTree,
-    text_node: loro::TreeID,
-    text: &TextConversion,
-) -> Option<NodeId> {
-    if text.glyphs.is_empty() {
-        return None;
-    }
-    // invariant: the text node was resolved live by the caller and the trees below are written
-    // to nodes this function just created.
+/// The style the converted paths of `text_node` take: the style the text shows.
+fn shown_style(tree: &loro::LoroTree, text_node: loro::TreeID) -> crate::Style {
+    // invariant: the text node was resolved live by the caller.
     #[allow(clippy::unwrap_used)]
     let text_meta = tree.get_meta(text_node).unwrap();
     // A text clone's style and face are those it shows (`specs/0080-text-on-path` criterion 42).
@@ -158,6 +158,45 @@ fn write_group(
     {
         style.fill.enabled = false;
     }
+    style
+}
+
+/// Writes one compound path of every glyph outline of `text` right above the text node and
+/// names it the clip of `group`; `None` when the text has no glyphs (the register is then
+/// residue and stripped with the text).
+fn write_clip_path(
+    tree: &loro::LoroTree,
+    text_node: loro::TreeID,
+    text: &TextConversion,
+    group: loro::TreeID,
+) -> Option<NodeId> {
+    let outlines: Vec<(Vec<NewAnchor>, bool)> = text.glyphs.iter().flatten().cloned().collect();
+    if outlines.is_empty() {
+        return None;
+    }
+    let style = shown_style(tree, text_node);
+    let path = crate::replace::create_path_after(tree, text_node, &style, &outlines);
+    if crate::guides::all_guides(tree, &[text_node]) {
+        // invariant: the path was just created.
+        #[allow(clippy::unwrap_used)]
+        crate::guides::write_guide(&tree.get_meta(path).unwrap(), true);
+    }
+    // invariant: the group was resolved live by the caller.
+    #[allow(clippy::unwrap_used)]
+    crate::clip_group::write_register(&tree.get_meta(group).unwrap(), path);
+    Some(NodeId::from_parts(path.peer, path.counter))
+}
+
+/// Writes the group of `text` right above the text node; `None` when it has no glyphs.
+fn write_group(
+    tree: &loro::LoroTree,
+    text_node: loro::TreeID,
+    text: &TextConversion,
+) -> Option<NodeId> {
+    if text.glyphs.is_empty() {
+        return None;
+    }
+    let style = shown_style(tree, text_node);
     let guide = crate::guides::all_guides(tree, &[text_node]);
     #[allow(clippy::unwrap_used)]
     let group = tree.create(TreeParentId::Root).unwrap();

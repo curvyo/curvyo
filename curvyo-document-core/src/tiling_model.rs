@@ -411,6 +411,12 @@ pub enum TilingError {
     /// A source is a layer.
     #[error("Could not tile: a layer cannot be tiled.")]
     IsALayer,
+    /// A source is a clip group, holds one or is a clip (`specs/0067-clipping` criterion 17): the
+    /// tiling repeats leaves, so the clip would be drawn and the content unclipped.
+    #[error(
+        "Tiling does not work on groups. Release the clip or Ungroup first. Nothing was changed."
+    )]
+    ContainsClipGroup,
     /// The node to re-apply or release is not a tiling.
     #[error("Could not tile: this is not a tiling.")]
     NotATiling,

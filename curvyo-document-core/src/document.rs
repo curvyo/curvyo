@@ -1090,7 +1090,18 @@ impl DocumentVersion {
 /// version. Damage (read by the extension): a value off its range or a stock outside the work
 /// area reads as the default stock with a notice; nothing is rewritten on read. Goldens (in
 /// `curvyo-editor-wasm`): `cnc_page_v100.curvyo`, `cnc_page_damaged_v100.curvyo`.
-pub const CURRENT_FORMAT_VERSION: u32 = 100;
+///
+/// Version 101 (`specs/0067-clipping` slices 1 and 2, one bump, ADR 0109 §1 and §2, `adrs.md` K2;
+/// written as 87 and 96 on `story/clipping` before its rebases onto main): a group's meta map
+/// may hold `clip`, the id (`"<peer>:<counter>"`) of one of its direct children, which makes it a
+/// clip group whose content (vectors, pictures and shades) shows only inside that child (a closed
+/// shape or a live text). A build that stops at 100 ignores the key and would draw, cut and burn
+/// the whole content, so this build's files are refused there by version; a file of 100 or lower
+/// opens unchanged. Damage (refused at open): `clip` on a node that is not a group, or a value
+/// that is not an id string. Residue (read as a plain group, stripped by the next write to that
+/// group): an id that is no live direct child, a group, image, dimension or registration mark as
+/// the clip, a clip on a layer. Goldens: `clip_group_v101.curvyo`, `clip_group_damaged_v101.curvyo`.
+pub const CURRENT_FORMAT_VERSION: u32 = 101;
 
 pub(crate) const ROOT_MAP: &str = "root";
 pub(crate) const KEY_FORMAT_VERSION: &str = "format_version";

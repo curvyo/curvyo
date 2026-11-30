@@ -73,6 +73,9 @@ pub enum MoveRefusal {
     /// The move would put a clone inside what it draws (ADR 0045 §4).
     #[error("A clone cannot go inside its own original.")]
     InsideOwnOriginal,
+    /// A clip would leave its clip group (`specs/0067-clipping` criterion 11, UX notes P8).
+    #[error("Release clip to move the clip out.")]
+    ClipLeavesGroup,
 }
 
 /// The container a target puts the nodes into, and the sibling it is relative to.
@@ -158,6 +161,13 @@ fn checked(tree: &LoroTree, plan: &MovePlan) -> Result<(Vec<TreeID>, Option<Tree
     if moved.iter().any(|&id| locked_through(tree, id)) {
         return Err(MoveRefusal::Locked);
     }
+    if moved.iter().any(|&id| {
+        group_parent(tree, id).is_some_and(|group| {
+            crate::clip_group::clip_child(tree, group) == Some(id) && parent != Some(group)
+        })
+    }) {
+        return Err(MoveRefusal::ClipLeavesGroup);
+    }
     if parent.is_some_and(|p| locked_through(tree, p)) {
         return Err(MoveRefusal::LockedTarget);
     }
@@ -235,6 +245,10 @@ impl Document {
             after = node;
         }
         remove_emptied_groups(&tree, &old_parents);
+        // A row dropped into a clip group lands under its clip (UX notes P8).
+        if let Some(group) = parent {
+            crate::clip_group::keep_clip_on_top_of(&tree, group);
+        }
         self.commit_with_label(MOVE_NODES_COMMIT_LABEL);
         Ok(())
     }
