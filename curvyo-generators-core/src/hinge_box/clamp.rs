@@ -10,6 +10,7 @@ use curvyo_extension_core::ParamValue;
 use super::band::back_leaf;
 use super::catch;
 use super::pivot::Pivot;
+use super::pivot::{RUNNING_GAP, least_hole};
 use super::side::Side;
 use super::{Hinge, Sizes};
 use crate::fields::joints::{self, FingerFit};
@@ -127,12 +128,23 @@ pub(crate) fn clamp(v: &mut Values<'_>, hinge: Hinge) -> (Sizes, FingerFit) {
     }
     let mut limits = Vec::new();
     let mut radius = None;
+    let mut hole = least_hole(t);
     match hinge {
         Hinge::Pin | Hinge::Wall => {
             v.limit_degrees("hinge_angle", PIN_ANGLE.0, PIN_ANGLE.1);
             // The bearing's glue lobe keeps a thickness of side wall below it; the ear keeps
             // the same least height (ADR 0106 Amendment 3 decision 4).
             v.limit_mm("inner_height", 16.0 * t / 3.0, f64::MAX);
+            // The ear's ring stays 2 t under the wall's top and the lid's cut-out inside half
+            // the depth, so a bigger hole is bounded by both.
+            let ring = 4.0 * t / 3.0 - RUNNING_GAP;
+            let room = (v.mm("inner_height") - 2.0 * t).min(v.mm(depth_key) / 2.0);
+            let most = (2.0 * (room - ring)).max(hole);
+            if v.own("hinge_hole").is_some() {
+                v.limit_mm("hinge_hole", hole, most);
+                hole = v.mm("hinge_hole");
+            }
+            limits.push(("hinge_hole", mm(most)));
         }
         Hinge::Band => {
             let angle = v.degrees("hinge_angle").to_radians();
@@ -153,7 +165,7 @@ pub(crate) fn clamp(v: &mut Values<'_>, hinge: Hinge) -> (Sizes, FingerFit) {
         limits.extend(hollow_limits(v, (width, height, t), catch));
     }
     let angle = v.degrees("hinge_angle").to_radians();
-    let ear = (hinge == Hinge::Wall).then(|| Pivot::new(t, angle).outer);
+    let ear = (hinge == Hinge::Wall).then(|| Pivot::with_hole(t, angle, hole).outer);
     let (fit, hinge_run) = fit(v, [width, depth, height], joint, ear);
     let sizes = Sizes {
         hinge,
@@ -167,6 +179,7 @@ pub(crate) fn clamp(v: &mut Values<'_>, hinge: Hinge) -> (Sizes, FingerFit) {
         clearance: v.mm("clearance"),
         kerf: v.mm("kerf"),
         angle,
+        hole,
         radius,
         ring,
         hollow: hollow::read(v, true),

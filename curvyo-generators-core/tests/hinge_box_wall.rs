@@ -115,7 +115,7 @@ fn clamp_of(g: &Generated, key: &str) -> Option<(ParamValue, Bound)> {
 // ---------- criterion 34: the row ----------
 
 #[test]
-fn the_hinge_row_has_in_wall_as_its_third_cell_and_pin_stays_the_default() {
+fn the_hinge_row_has_in_wall_as_its_third_cell_and_in_wall_is_the_default() {
     let kind = manifest()
         .contributions
         .into_iter()
@@ -138,9 +138,13 @@ fn the_hinge_row_has_in_wall_as_its_third_cell_and_pin_stays_the_default() {
         cells,
         [("pin", "Pin"), ("band", "Band"), ("wall", "In wall")]
     );
-    assert_eq!(row.default, choice("pin"));
-    // In wall shows the Pin's rows: every hidden row names the Band only.
+    assert_eq!(row.default, choice("wall"));
+    // In wall shows the Pin's rows: every hidden row names the Band only (the axle hole names
+    // both, and shows for In wall).
     for param in kind.groups.iter().flat_map(|g| g.params.iter()) {
+        if param.key == "hinge_hole" {
+            continue;
+        }
         let text = format!("{:?}", param.shown_when);
         assert!(!text.contains("\"wall\""), "{}: {text}", param.key);
     }
@@ -284,7 +288,7 @@ fn in_wall_keeps_the_pin_angle_range_and_least_height() {
 fn an_unknown_hinge_still_reads_pin_with_a_notice() {
     let g = generate(&[("hinge", choice("strap"))]);
     assert!(g.warnings.iter().any(|w| w.id == "unknown_hinge"));
-    assert_eq!(g.parts, generate(&[]).parts);
+    assert_eq!(g.parts, generate(&[("hinge", choice("pin"))]).parts);
 }
 
 // ---------- criterion 40: goldens ----------
@@ -341,4 +345,33 @@ fn golden_an_in_wall_box_at_150_degrees_with_kerf_hinged_on_the_left_with_the_ca
             ("catch", ParamValue::Switch(true)),
         ]),
     );
+}
+
+// ---------- the axle hole row ----------
+
+fn width_of(g: &Generated, key: &str) -> f64 {
+    let paths = &g.parts.iter().find(|p| p.key == key).unwrap().paths;
+    let xs = paths.iter().flat_map(|p| p.segments.iter().map(|s| s.to.x));
+    xs.fold(f64::MIN, f64::max) - paths[0].start.x
+}
+
+#[test]
+fn the_axle_hole_is_automatic_clamped_at_its_least_and_widens_the_ear() {
+    let auto = wall(&[]);
+    assert_eq!(
+        auto.params["hinge_hole"],
+        mm(0.0).to_stored(),
+        "automatic stays 0"
+    );
+    let reported = auto
+        .automatic
+        .iter()
+        .find(|(k, _)| *k == "hinge_hole")
+        .unwrap();
+    assert_eq!(reported.1, mm(3.0 * 3.0 + 0.4));
+    let small = wall(&[("hinge_hole", mm(2.0))]);
+    assert!(small.clamps.iter().any(|c| c.key == "hinge_hole"));
+    let big = wall(&[("hinge_hole", mm(16.0))]);
+    assert!(big.clamps.is_empty(), "{:?}", big.clamps);
+    assert!(width_of(&big, "left") > width_of(&auto, "left") + 2.0);
 }

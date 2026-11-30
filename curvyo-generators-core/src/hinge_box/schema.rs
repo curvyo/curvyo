@@ -30,6 +30,19 @@ const BAND: ShownWhen = ShownWhen::Is {
     key: "hinge",
     choice: "band",
 };
+/// The rows the Pin and In wall hinges share (the axle hole).
+const PIVOT: ShownWhen = ShownWhen::Any {
+    conditions: &[
+        ShownWhen::Is {
+            key: "hinge",
+            choice: "pin",
+        },
+        ShownWhen::Is {
+            key: "hinge",
+            choice: "wall",
+        },
+    ],
+};
 /// Slit rows: the Band hinge with the Offset pattern.
 const BAND_OFFSET: ShownWhen = ShownWhen::All {
     conditions: &[
@@ -53,9 +66,24 @@ fn hinge() -> ParamGroup {
         *step = 1.0;
     }
     let mut params = vec![
-        choice("hinge", "Hinge", HINGE, "pin"),
+        choice("hinge", "Hinge", HINGE, "wall"),
         choice("hinge_side", "Hinge side", SIDES, "back"),
         tracked(opening, 45.0, 180.0, Linear),
+        when(
+            tracked(
+                automatic(length(
+                    "hinge_hole",
+                    "Axle hole",
+                    (2.0, 1000.0),
+                    0.0,
+                    (0.5, 2),
+                )),
+                4.0,
+                30.0,
+                Log,
+            ),
+            PIVOT,
+        ),
         when(
             tracked(
                 automatic(length(

@@ -15,6 +15,9 @@ fn placed() -> (Document, NodeId, ExtensionSettings) {
     let document = Document::new(1);
     let settings = ExtensionSettings::default();
     let id = instance::place(&document, &settings, HINGE_BOX, Point::new(50.0, 40.0)).unwrap();
+    // The shell tests below read the Pin's parts; In wall is the default hinge.
+    let pin = ParamValue::Choice("pin".into());
+    instance::change_value(&document, &settings, id, "hinge", &pin).unwrap();
     (document, id, settings)
 }
 

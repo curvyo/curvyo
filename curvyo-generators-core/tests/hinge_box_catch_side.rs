@@ -28,8 +28,16 @@ fn on() -> ParamValue {
     ParamValue::Switch(true)
 }
 
+fn with_pin<'a>(entries: &[(&'a str, ParamValue)]) -> Vec<(&'a str, ParamValue)> {
+    let mut all = entries.to_vec();
+    if !all.iter().any(|(key, _)| *key == "hinge") {
+        all.push(("hinge", ParamValue::Choice("pin".to_owned())));
+    }
+    all
+}
+
 fn stored(entries: &[(&str, ParamValue)]) -> StoredParams {
-    entries
+    with_pin(entries)
         .iter()
         .map(|(key, value)| ((*key).to_owned(), value.to_stored()))
         .collect()
