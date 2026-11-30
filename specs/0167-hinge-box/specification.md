@@ -182,3 +182,13 @@ Requirements: R-EDIT-055 (generators). Neighbours: `0141`, `0147`, `0149`, `0151
     leaves (the two catches keep 2 t between their cheeks, with the finger hollow on also its
     narrowest width and 2 t each side), with the usual notice; the widest hollow follows it. The
     slider's upper bound is that limit.
+48. **Frame width and thickness are two things; the tabs depend on neither** (customer 2026-11-30:
+    changing Ring thickness changed the tabs; "the material stays the wall's for now, maybe
+    changeable; what matters is the width, adjustable; the tabs must not change with the width"):
+    new row **Ring width** (`ring_width`, ahead of Ring thickness, shown with Lid seat): how far the
+    frame reaches in from the walls, automatic two thicknesses (as before), a typed value between
+    one thickness and what keeps the opening two thicknesses across. **Ring thickness** is only the
+    frame's material (default the wall's, at most twice it) and the depth of the notches it sits
+    in. The tabs are two wall thicknesses wide whatever either value; the side walls do not change
+    with the width. Default box byte for byte as before. (The Rounded box's Ring thickness is
+    unchanged.)

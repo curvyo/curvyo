@@ -14,7 +14,7 @@ use super::pivot::{RUNNING_GAP, least_hole};
 use super::side::Side;
 use super::{Hinge, Sizes};
 use crate::fields::joints::{self, FingerFit};
-use crate::fields::{hollow, material, seat, slits};
+use crate::fields::{hollow, material, slits};
 use crate::fingers::Split;
 use crate::slit_bend::SlitKind;
 use crate::values::Values;
@@ -111,6 +111,31 @@ fn fit(
     (FingerFit { fitted, finger }, run)
 }
 
+/// The lid seat frame's material thickness (`None` while the seat is off) and its width: the
+/// thickness follows the wall's (at most twice it), the width, how far the frame reaches in from
+/// the walls, is its own row; the tabs depend on neither. The widest width goes to `limits`.
+fn frame(
+    v: &mut Values<'_>,
+    t: f64,
+    smallest_inner: f64,
+    limits: &mut Vec<(&'static str, ParamValue)>,
+) -> (Option<f64>, f64) {
+    let widest = ((smallest_inner - 2.0 * t) / 2.0).max(t);
+    let mut ring_width = (2.0 * t).min(widest);
+    let ring = v.switch("lid_seat").then(|| {
+        if v.own("ring_thickness").is_some() {
+            v.limit_mm("ring_thickness", 0.1, 2.0 * t);
+        }
+        if v.own("ring_width").is_some() {
+            v.limit_mm("ring_width", t, widest);
+            ring_width = v.mm("ring_width");
+        }
+        limits.push(("ring_width", mm(widest)));
+        material::used(v, "ring_thickness", t)
+    });
+    (ring, ring_width)
+}
+
 /// Every measure after the clamps, the finger fit and the bounds the sliders show.
 pub(crate) fn clamp(v: &mut Values<'_>, hinge: Hinge) -> (Sizes, FingerFit) {
     let smallest = v
@@ -161,13 +186,7 @@ pub(crate) fn clamp(v: &mut Values<'_>, hinge: Hinge) -> (Sizes, FingerFit) {
         }
     }
     let (width, depth, height) = (v.mm(width_key), v.mm(depth_key), v.mm("inner_height"));
-    let ring = v.switch("lid_seat").then(|| {
-        let limit = seat::ring_limit(width.min(depth), t);
-        if v.own("ring_thickness").is_some() {
-            v.limit_mm("ring_thickness", 0.1, limit);
-        }
-        material::used(v, "ring_thickness", t).min(limit)
-    });
+    let (ring, ring_width) = frame(v, t, width.min(depth), &mut limits);
     // Each catch's distance from its wall end: typed values stay between the least and what the
     // wall's length and hollow leave; automatic is 6 t.
     let hollow_on = v.switch("finger_hollow");
@@ -209,6 +228,7 @@ pub(crate) fn clamp(v: &mut Values<'_>, hinge: Hinge) -> (Sizes, FingerFit) {
         hole,
         radius,
         ring,
+        ring_width,
         hollow: hollow::read(v, true),
         finger: fit.finger.clone(),
         hinge_run,

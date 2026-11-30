@@ -15,6 +15,7 @@ use crate::footprint::{Footprint, Shape, Tab};
 use crate::joint_layout::{Joints, Pattern};
 use crate::part_layout::Piece;
 use crate::plate::{Corner, Edge, Fingers, Plate};
+use crate::wall_plates::{opening, tabbed};
 
 /// A ring tab is about this far from the next.
 const TAB_PITCH: f64 = 30.0;
@@ -32,9 +33,10 @@ fn ear(s: &Sizes) -> f64 {
 /// The centres of the frame's tabs along each side wall, as `u`: even over the side's inner run,
 /// a thickness from each end, on the Band 2 t clear of the side tab, In wall 2 t in front of the
 /// ear.
-pub(crate) fn ring_tab_centres(s: &Sizes, ring: f64) -> Vec<f64> {
+pub(crate) fn ring_tab_centres(s: &Sizes) -> Vec<f64> {
     let t = s.thickness;
-    let width = 2.0 * ring;
+    // The tabs are two thicknesses wide whatever the frame's thickness and width.
+    let width = 2.0 * t;
     let from = match s.hinge {
         Hinge::Pin => 2.0 * t,
         Hinge::Band => side_tab(s).1 + 2.0 * t,
@@ -71,8 +73,8 @@ fn side_top(s: &Sizes, back_at_right: bool) -> Edge {
     let widen = s.clearance / 4.0;
     let mut runs: Vec<(f64, f64, f64)> = Vec::new();
     if let Some(ring) = s.ring {
-        for u in ring_tab_centres(s, ring) {
-            runs.push((u - ring - widen, u + ring + widen, ring));
+        for u in ring_tab_centres(s) {
+            runs.push((u - s.thickness - widen, u + s.thickness + widen, ring));
         }
     }
     if s.hinge == Hinge::Band {
@@ -139,7 +141,7 @@ pub(crate) fn frame(s: &Sizes, ring: f64) -> Piece {
     let (w, d, wall) = (s.width, s.depth, s.thickness);
     let mm = Length::from_mm;
     let inner = Footprint::rounded_rect(mm(w), mm(d), mm(0.0), mm(wall));
-    let centres = ring_tab_centres(s, ring);
+    let centres = ring_tab_centres(s);
     let mut tabs = Vec::new();
     for span in &inner.spans {
         let Shape::Straight { from, to } = span.shape else {
@@ -169,6 +171,14 @@ pub(crate) fn frame(s: &Sizes, ring: f64) -> Piece {
         gap: None,
         spread: 0.0,
     };
-    let hole = seat::opening_footprint((w, d, 0.0), (ring, wall));
-    seat::ring(&inner, (&tabs, &joints), (ring, wall), &hole)
+    let hole = seat::opening_footprint((w, d, 0.0), (s.ring_width / 2.0, wall));
+    // `ring` is the frame's material thickness; its tabs stay two wall thicknesses wide.
+    Piece::new(
+        vec![
+            tabbed(&inner, &tabs, joints.half(wall), wall),
+            opening(&hole),
+        ],
+        ring,
+        "ring",
+    )
 }

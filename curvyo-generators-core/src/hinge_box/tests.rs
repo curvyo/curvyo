@@ -202,7 +202,7 @@ mod plates {
                 for clearance in [0.0, 0.2] {
                     let s = sizes(hinge, &[("thickness", t), ("clearance", clearance)]);
                     let ring = s.ring.unwrap();
-                    let centres = ring_tab_centres(&s, ring);
+                    let centres = ring_tab_centres(&s);
                     assert!(!centres.is_empty(), "{hinge} {t}");
                     let p = plates(&s);
                     for (plate, back_at_right) in [(&p[3], true), (&p[4], false)] {

@@ -84,6 +84,8 @@ pub(crate) struct Sizes {
     pub(crate) radius: Option<f64>,
     /// The frame's thickness while the lid seat is on.
     pub(crate) ring: Option<f64>,
+    /// How far the frame reaches in from the walls (its band width).
+    pub(crate) ring_width: f64,
     pub(crate) hollow: Option<Hollow>,
     /// The pieces of the joint edges along the width, the depth and the height.
     pub(crate) finger: (Split, Split, Split),
@@ -294,6 +296,12 @@ pub(crate) fn generate(request: &GenerateRequest<'_>) -> Generated {
         body.push(walls::frame(&s, ring));
         if v.mm("ring_thickness") == 0.0 {
             automatic.push(("ring_thickness", ParamValue::Length(Length::from_mm(ring))));
+        }
+        if v.mm("ring_width") == 0.0 {
+            automatic.push((
+                "ring_width",
+                ParamValue::Length(Length::from_mm(s.ring_width)),
+            ));
         }
     }
     to_page(&mut body, s.side);
