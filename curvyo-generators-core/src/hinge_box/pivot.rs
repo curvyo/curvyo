@@ -13,6 +13,12 @@ use crate::plate::{Corner, Edge, Plate};
 /// constant, not a row).
 pub(crate) const RUNNING_GAP: f64 = 0.2;
 
+/// The least axle hole diameter: the disc (radius 1.5 t, room for the slot round the pin) and a
+/// running gap on each side.
+pub(crate) fn least_hole(t: f64) -> f64 {
+    3.0 * t + 2.0 * RUNNING_GAP
+}
+
 /// The pivot of one hinge box: every measure of the Pin hinge.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Pivot {
@@ -32,11 +38,19 @@ pub(crate) struct Pivot {
 }
 
 impl Pivot {
-    /// The pivot for thickness `t` and Opening angle `angle` (110 to 150 degrees).
+    #[cfg(test)]
+    /// The pivot for thickness `t` and Opening angle `angle` (110 to 150 degrees), the axle hole
+    /// at its least.
     pub(crate) fn new(t: f64, angle: f64) -> Self {
+        Self::with_hole(t, angle, least_hole(t))
+    }
+
+    /// The pivot with an axle hole of diameter `hole` (at least `least_hole`): the disc is a
+    /// running gap smaller, the ear a ring of 4 t / 3 less a running gap wider.
+    pub(crate) fn with_hole(t: f64, angle: f64, hole: f64) -> Self {
         let (sin, cos) = (libm::sin(angle), libm::cos(angle));
-        let disc = 1.5 * t;
-        let hole = disc + RUNNING_GAP;
+        let hole = hole.max(least_hole(t)) / 2.0;
+        let disc = hole - RUNNING_GAP;
         // The tail length at which the contact lies exactly t/2 below the wall top.
         let least_tail = t * (1.0 - cos / 2.0) / sin;
         let stop = -cos * least_tail + t / 2.0 * sin;
@@ -49,7 +63,7 @@ impl Pivot {
             tail,
             disc,
             hole,
-            outer: 17.0 * t / 6.0,
+            outer: hole + 4.0 * t / 3.0 - RUNNING_GAP,
             pin: 4.0 * t / 3.0,
         }
     }

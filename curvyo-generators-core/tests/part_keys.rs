@@ -56,7 +56,7 @@ fn the_curved_rounded_box_has_the_five_keys_of_adr_0082_section_11() {
 
 #[test]
 fn the_hinge_box_names_its_parts_per_hinge_and_frame() {
-    let pin = keys(&generate(HINGE_BOX, &[]));
+    let pin = keys(&generate(HINGE_BOX, &[("hinge", choice("pin"))]));
     assert_eq!(
         pin,
         [

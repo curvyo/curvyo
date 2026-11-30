@@ -733,3 +733,12 @@ Built as decided; where the text left a choice open:
   about 24 mm at 3 mm (`ring_tab_centres`); no new clamp.
 - Which hinge is the default stays Pin; switching the default is the customer's (`CLAUDE.md` §3),
   asked at the demo (spec criterion 41), a one-line change of the schema `default`.
+
+## Amendment 3 follow-up: default and axle hole
+
+Customer, PR #550 review 2026-11-30: In wall becomes the default `hinge` (an absent id reads In
+wall; an unknown id still reads Pin, decision 11), and the axle hole becomes a row `hinge_hole`
+(Pin and In wall, automatic at its least). No format change: a new row is additive, and a box stored
+without `hinge` before this change now reads In wall (pre-release, customer: old files do not
+matter). Moving the axis closer to the wall (pin at the lid's very back, a U-shaped ear) needs a new
+stop for the lid and is open as Frage HINGE-EAR.

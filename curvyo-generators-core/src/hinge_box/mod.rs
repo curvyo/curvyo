@@ -44,8 +44,12 @@ pub(crate) enum Hinge {
 }
 
 impl Hinge {
-    /// The stored hinge; an absent or unknown id reads Pin (ADR 0106 decision 11).
+    /// The stored hinge; an absent id reads the default (In wall), an unknown id Pin (ADR 0106
+    /// decision 11, Amendment 3).
     fn read(v: &Values<'_>) -> Self {
+        if v.unknown_choice("hinge") {
+            return Self::Pin;
+        }
         match v.choice("hinge").as_str() {
             "band" => Self::Band,
             "wall" => Self::Wall,
@@ -72,6 +76,8 @@ pub(crate) struct Sizes {
     pub(crate) clearance: f64,
     pub(crate) kerf: f64,
     pub(crate) angle: f64,
+    /// The Pin's and In wall's axle hole diameter (at least `pivot::least_hole`).
+    pub(crate) hole: f64,
     /// The Band's hinge radius; `None` for the Pin.
     pub(crate) radius: Option<f64>,
     /// The frame's thickness while the lid seat is on.
@@ -86,6 +92,11 @@ pub(crate) struct Sizes {
 }
 
 impl Sizes {
+    /// The Pin's and In wall's pivot.
+    pub(crate) fn pivot(&self) -> Pivot {
+        Pivot::with_hole(self.thickness, self.angle, self.hole)
+    }
+
     pub(crate) fn outer_width(&self) -> f64 {
         self.width + 2.0 * self.thickness
     }
@@ -191,7 +202,10 @@ fn turning_parts(
             Vec::new(),
         );
     }
-    let pivot = Pivot::new(t, s.angle);
+    let pivot = s.pivot();
+    if s.hinge != Hinge::Band && v.mm("hinge_hole") == 0.0 {
+        automatic.push(("hinge_hole", ParamValue::Length(Length::from_mm(s.hole))));
+    }
     let wall = s.height + t;
     let mut small = Vec::new();
     if s.hinge == Hinge::Pin {
@@ -227,7 +241,7 @@ fn turning_parts(
 fn body_piece(s: &Sizes, plate: &Plate, key: &'static str) -> Piece {
     match (s.hinge, key) {
         (Hinge::Wall, "left" | "right") => Piece::new(
-            ear::cheek(plate, &Pivot::new(s.thickness, s.angle), key == "left"),
+            ear::cheek(plate, &s.pivot(), key == "left"),
             s.thickness,
             key,
         ),

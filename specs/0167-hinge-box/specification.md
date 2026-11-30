@@ -146,3 +146,12 @@ Slice 4 (customer 2026-11-29 after PR #547, translated: "#547 is very cool, we k
 ## Links
 
 Requirements: R-EDIT-055 (generators). Neighbours: `0141`, `0147`, `0149`, `0151`, `0155`. ADRs: `specs/0167-hinge-box/adrs.md`. Plan: `plan.md`. PR: #544 (slice 1); slices 2, 3 and the alignment: #547; slice 4: #TBD.
+
+## Slice 4 follow-up (customer, PR #550 review)
+
+42. **In wall is the default hinge** (customer 2026-11-30); a stored hinge id that is absent reads
+    In wall, an unknown id still reads Pin with the `unknown_hinge` notice.
+43. **Axle hole** row (Pin and In wall): the hole's diameter, automatic (0) at its least, 3 t plus
+    two running gaps. A typed value is clamped between that and what the wall height (ear 2 t under
+    the top) and half the depth allow; the disc is a running gap smaller than the hole and the
+    ear's ring keeps 4 t / 3 less a running gap, so a bigger hole makes a bigger ear.

@@ -280,7 +280,7 @@ fn a_hinge_box_detaches_its_lid_like_the_rounded_box() {
     let (mut s, id) = boxed_kind("curvyo.generators/hinge-box");
     let rows = panel(&s)["parts"].as_array().unwrap().clone();
     let names: Vec<&str> = rows.iter().map(|r| r["name"].as_str().unwrap()).collect();
-    assert_eq!(names.len(), 11, "{rows:?}");
+    assert_eq!(names.len(), 9, "{rows:?}");
     assert_eq!(names[0], "Lid");
     assert_eq!(names[6], "Seat frame");
     let whole = outline_count(&blocks(&s)[0]);

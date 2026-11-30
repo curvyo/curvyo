@@ -8,7 +8,6 @@
 
 use curvyo_document_core::{Length, Point};
 
-use super::pivot::Pivot;
 use super::{Hinge, Sizes, catch};
 use crate::boxes::plates::Sizes as BoxSizes;
 use crate::fields::seat;
@@ -27,7 +26,7 @@ pub(crate) fn side_tab(s: &Sizes) -> (f64, f64) {
 
 /// The ear's outer radius round the axis (In wall).
 fn ear(s: &Sizes) -> f64 {
-    Pivot::new(s.thickness, s.angle).outer
+    s.pivot().outer
 }
 
 /// The centres of the frame's tabs along each side wall, as `u`: even over the side's inner run,
