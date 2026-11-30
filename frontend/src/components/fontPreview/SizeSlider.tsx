@@ -7,6 +7,7 @@ import type { KeyboardEvent } from "react";
 import { EntryField } from "@/components/panel/EntryField";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useSliderPointer } from "@/hooks/useSliderPointer";
+import { useSliderWheel } from "@/hooks/useSliderWheel";
 import { DEFAULT_SIZE, SIZE_RANGE, clampSize } from "@/lib/fontPreviewState";
 import { sizeTip } from "@/lib/fontPreviewText";
 import { positionOfValue, valueAtPosition } from "@/lib/sliderValue";
@@ -51,6 +52,7 @@ export function SizeSlider({ scale = FONT_SCALE, size, width, onSize, onReturnFo
   const inner = Math.max(1, width - 2 * INSET);
   const thumbLeft = INSET + positionOfValue(size, inner, range);
 
+  useSliderWheel(track);
   const pointer = useSliderPointer({
     thumb: () => ({ at: { x: thumbLeft, y: TARGET_HEIGHT / 2 }, radius: THUMB / 2 }),
     onClick: (at) => onSize(clamp(valueAtPosition(at.x - INSET, inner, range))),

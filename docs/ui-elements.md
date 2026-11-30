@@ -326,6 +326,9 @@ and the colour, never a sliding switch (I12).
   the thumb (PlayBar's look); the value field beside it carries invalid.
 - **ARIA and keyboard:** `role="slider"`, `aria-valuemin/max/now/text`; arrows step, Shift ten
   times coarser, Home / End.
+- **Mouse wheel (0168):** every slider and value field answers the wheel under the pointer: one
+  notch is one arrow step, Shift the large step, wheel up increases, a burst (350 ms idle) is one
+  undo step; `useSliderWheel`.
 - **When:** outside the panel (the bars' Ratio, the font preview's Size, the Play bar), and in the
   panel only for a picture preset's Strength (design-system "Plain fields, not sliders, in the
   panel"). The colour picker's area and hue are their own control.

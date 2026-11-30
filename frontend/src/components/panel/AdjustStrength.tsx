@@ -3,6 +3,7 @@ import type { KeyboardEvent } from "react";
 
 import { EntryField } from "@/components/panel/EntryField";
 import { useSliderPointer } from "@/hooks/useSliderPointer";
+import { useSliderWheel } from "@/hooks/useSliderWheel";
 import {
   STRENGTH_MESSAGE,
   parseStrength,
@@ -59,6 +60,7 @@ export function AdjustStrength({ value, onHold, onRelease, onCancel, onSet, onRe
     onCancel();
   };
 
+  useSliderWheel(track);
   const pointer = useSliderPointer({
     thumb: () => ({ at: { x: INSET + strengthPosition(shown, width), y: TARGET_HEIGHT / 2 }, radius: THUMB / 2 }),
     onClick: (at) => onSet(strengthAtPosition(at.x - INSET, width)),

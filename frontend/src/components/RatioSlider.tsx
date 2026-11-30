@@ -4,6 +4,7 @@ import type { KeyboardEvent } from "react";
 import { EntryField } from "@/components/panel/EntryField";
 import { SliderTip } from "@/components/SliderTip";
 import { useSliderPointer } from "@/hooks/useSliderPointer";
+import { useSliderWheel } from "@/hooks/useSliderWheel";
 import { HELP_RATIO } from "@/lib/sliderNames";
 import {
   RATIO_MESSAGE,
@@ -77,6 +78,7 @@ export function RatioSlider({
   const width = WIDTH - 2 * INSET;
   const shown = mixed ? 0.5 : value;
 
+  useSliderWheel(track);
   const pointer = useSliderPointer({
     thumb: () =>
       mixed

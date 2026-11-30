@@ -6,6 +6,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { EntryField } from "@/components/panel/EntryField";
 import { SliderTip } from "@/components/SliderTip";
 import { Tooltip } from "@/components/ui/tooltip";
+import { useSliderWheel } from "@/hooks/useSliderWheel";
 import { gridOf, useValueDrag } from "@/hooks/useValueDrag";
 import type { GridName } from "@/hooks/useStylePanel";
 import { HELP_VALUE_FIELD } from "@/lib/sliderNames";
@@ -226,6 +227,8 @@ export function ValueField({
   const leftEdge = zero !== null && barFrom < zero;
   const edgeAt = leftEdge ? Math.max(0, barFrom) : Math.min(1, bar);
   const field = useRef<HTMLDivElement>(null);
+  // Shift is the large step: PageUp where the field has the page keys, else its Shift+arrow.
+  useSliderWheel(field, pageSteps ? "page" : "shift");
   const labelSpan = useRef<HTMLSpanElement>(null);
   const valueSpan = useRef<HTMLSpanElement>(null);
   const [edgeBroken, setEdgeBroken] = useState(false);
