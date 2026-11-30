@@ -69,6 +69,7 @@ const BAND_OFFSET: ShownWhen = ShownWhen::All {
 const HOLLOW_ON: ShownWhen = ShownWhen::On {
     key: "finger_hollow",
 };
+const CATCH_ON: ShownWhen = ShownWhen::On { key: "catch" };
 const SEATED: ShownWhen = ShownWhen::On { key: "lid_seat" };
 
 /// The Hinge group: the choice, the side, the Opening angle of every hinge, then the Band's radius and
@@ -129,6 +130,21 @@ fn lid() -> ParamGroup {
     let mut params = hollow::rows(None, HOLLOW_ON);
     params.extend(seat::rows(None, SEATED));
     params.push(switch("catch", "Catch"));
+    params.push(when(
+        tracked(
+            automatic(length(
+                "catch_inset",
+                "Catch position",
+                (1.0, 1000.0),
+                0.0,
+                (0.5, 2),
+            )),
+            10.0,
+            60.0,
+            Linear,
+        ),
+        CATCH_ON,
+    ));
     ParamGroup {
         label: "Lid",
         params,

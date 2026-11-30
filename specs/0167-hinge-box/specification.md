@@ -175,3 +175,10 @@ Requirements: R-EDIT-055 (generators). Neighbours: `0141`, `0147`, `0149`, `0151
     so narrow walls and the least catch-wall lengths of criterion 22 stay as they were. The widest
     hollow is `W' - 2 inset - 8 t - 2 q + p` (65.7 mm at the default box). Goldens with the catch
     are re-blessed.
+47. **Catch position row** (`catch_inset`, last Lid row, shown while Catch is on; customer
+    2026-11-30: "exactly the 6 t shall be adjustable"): the distance of each catch's centre from its
+    end of the catch wall. Automatic (0) is 6 t, never past a quarter of the wall (criterion 46); a
+    typed value is clamped between 5 t + q - p/2 (2 t from the corner fingers) and what the wall
+    leaves (the two catches keep 2 t between their cheeks, with the finger hollow on also its
+    narrowest width and 2 t each side), with the usual notice; the widest hollow follows it. The
+    slider's upper bound is that limit.

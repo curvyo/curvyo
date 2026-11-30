@@ -14,24 +14,43 @@ pub(crate) const CATCH_PRESS: f64 = 0.1;
 /// the catches.
 const LEAST_HOLLOW: f64 = 5.0;
 
-/// How far a catch's centre lies from its wall end: 6 t, the catch near the corners (Frage 485
-/// A), but never past a quarter of the wall, where the two catches kept clear of the corner
-/// fingers and the hollow before.
-fn inset(t: f64, length: f64) -> f64 {
-    (6.0 * t).min(length / 4.0)
+/// The least inset: a catch keeps `2 t` from the corner fingers (the closest the catch wall's
+/// least length allowed a quarter of it to lie).
+pub(crate) fn least_inset(t: f64) -> f64 {
+    5.0 * t + RUNNING_GAP - CATCH_PRESS / 2.0
 }
 
-/// The centres of the two catches on a catch wall `length` long outside.
-fn centres(t: f64, length: f64) -> [f64; 2] {
-    let inset = inset(t, length);
+/// The most inset a wall `length` long outside allows: the two catches keep `2 t` between their
+/// cheeks, with the finger hollow on also room for its narrowest width and `2 t` each side.
+pub(crate) fn most_inset(t: f64, length: f64, hollow: bool) -> f64 {
+    let room = if hollow {
+        length - 8.0 * t - 2.0 * RUNNING_GAP + CATCH_PRESS - LEAST_HOLLOW
+    } else {
+        length - 6.0 * t
+    };
+    (room / 2.0).max(least_inset(t))
+}
+
+/// How far a catch's centre lies from its wall end: the maker's value (Catch position) between
+/// the least and the most, or automatic: 6 t (Frage 485 A), never past a quarter of the wall,
+/// where the two catches kept clear of the corner fingers and the hollow before.
+pub(crate) fn inset(t: f64, length: f64, hollow: bool, own: Option<f64>) -> f64 {
+    match own {
+        Some(value) => value.clamp(least_inset(t), most_inset(t, length, hollow)),
+        None => (6.0 * t).min(length / 4.0),
+    }
+}
+
+/// The centres of the two catches on a catch wall `length` long outside, `inset` from its ends.
+fn centres(length: f64, inset: f64) -> [f64; 2] {
     [inset, length - inset]
 }
 
 /// The four cheeks on the catch wall's top: tabs a thickness `t` wide standing `t` up, the gap
 /// between a pair `2 t - p` wide; `(from, to, inset)` runs of `Edge::Runs`.
-pub(crate) fn cheeks(t: f64, length: f64) -> Vec<(f64, f64, f64)> {
+pub(crate) fn cheeks(t: f64, length: f64, inset: f64) -> Vec<(f64, f64, f64)> {
     let p = CATCH_PRESS;
-    centres(t, length)
+    centres(length, inset)
         .into_iter()
         .flat_map(|c| {
             [
@@ -44,9 +63,9 @@ pub(crate) fn cheeks(t: f64, length: f64) -> Vec<(f64, f64, f64)> {
 
 /// The four notches of the lid's free edge, `(from, to)` along the catch wall: from a running gap
 /// outside a cheek's outer face to the lug's face, so the lug is `2 t` wide between them.
-pub(crate) fn notches(t: f64, length: f64) -> Vec<(f64, f64)> {
+pub(crate) fn notches(t: f64, length: f64, inset: f64) -> Vec<(f64, f64)> {
     let (p, q) = (CATCH_PRESS, RUNNING_GAP);
-    centres(t, length)
+    centres(length, inset)
         .into_iter()
         .flat_map(|c| {
             [
@@ -75,11 +94,11 @@ pub(crate) fn least_wall(t: f64, hollow: bool) -> f64 {
 }
 
 /// The widest finger hollow that keeps `2 t` from both catches on a wall `length` long outside.
-pub(crate) fn widest_hollow(t: f64, length: f64) -> f64 {
-    length - 2.0 * inset(t, length) - 8.0 * t - 2.0 * RUNNING_GAP + CATCH_PRESS
+pub(crate) fn widest_hollow(t: f64, length: f64, inset: f64) -> f64 {
+    length - 2.0 * inset - 8.0 * t - 2.0 * RUNNING_GAP + CATCH_PRESS
 }
 
 /// Where the outer face of the far cheek of the second catch lies along the wall.
-pub(crate) fn far_end(t: f64, length: f64) -> f64 {
-    centres(t, length)[1] + 2.0 * t - CATCH_PRESS / 2.0
+pub(crate) fn far_end(t: f64, length: f64, inset: f64) -> f64 {
+    centres(length, inset)[1] + 2.0 * t - CATCH_PRESS / 2.0
 }

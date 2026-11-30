@@ -94,6 +94,7 @@ kind hinge-box "Hinge box"
     Param { key: "lid_seat", label: "Lid seat", tooltip: "Lid seat", kind: Switch, default: Switch(true), shown_when: None, track: None, initial: None }
     Param { key: "ring_thickness", label: "Ring thickness", tooltip: "Ring thickness", kind: Length { min: Length(0.1), max: Length(50.0), step: 0.1, decimals: 2, automatic: true }, default: Length(Length(0.0)), shown_when: Some(On { key: "lid_seat" }), track: Some(Track { from: 0.1, to: 12.0, curve: Linear }), initial: None }
     Param { key: "catch", label: "Catch", tooltip: "Catch", kind: Switch, default: Switch(false), shown_when: None, track: None, initial: None }
+    Param { key: "catch_inset", label: "Catch position", tooltip: "Catch position", kind: Length { min: Length(1.0), max: Length(1000.0), step: 0.5, decimals: 2, automatic: true }, default: Length(Length(0.0)), shown_when: Some(On { key: "catch" }), track: Some(Track { from: 10.0, to: 60.0, curve: Linear }), initial: None }
   group "Joints"
     Param { key: "clearance", label: "Clearance", tooltip: "Clearance", kind: Length { min: Length(0.0), max: Length(2.0), step: 0.01, decimals: 3, automatic: false }, default: Length(Length(0.0)), shown_when: None, track: Some(Track { from: 0.0, to: 0.5, curve: Linear }), initial: None }
   group "Layout"

@@ -132,10 +132,11 @@ fn rows() -> Vec<(&'static str, &'static str)> {
 // ---------- criteria 19 and 25: the rows ----------
 
 #[test]
-fn catch_is_the_last_lid_row_and_hinge_side_the_second_hinge_row() {
+fn catch_and_its_position_end_the_lid_group_and_hinge_side_the_second_hinge_row() {
     let all = rows();
     let lid: Vec<&str> = all.iter().filter(|r| r.0 == "Lid").map(|r| r.1).collect();
-    assert_eq!(lid.last(), Some(&"catch"));
+    // Catch, then its position (shown only while Catch is on).
+    assert_eq!(lid[lid.len() - 2..], ["catch", "catch_inset"]);
     let hinge: Vec<&str> = all.iter().filter(|r| r.0 == "Hinge").map(|r| r.1).collect();
     assert_eq!(&hinge[..3], ["hinge", "hinge_side", "hinge_angle"]);
     let g = generate(&[]);
@@ -536,4 +537,39 @@ fn golden_a_band_box_hinged_on_the_front() {
         "hinge_box_band_front.txt",
         &generate(&[("hinge", choice("band")), ("hinge_side", choice("front"))]),
     );
+}
+
+// ---------- the catch position row ----------
+
+fn lug_centres(g: &Generated) -> Vec<f64> {
+    let lid = &part(g, "lid")[0];
+    let b = bounds(lid);
+    let lugs = intervals(lid, b.0 + 1.0, true);
+    lugs.iter()
+        .map(|l| f64::midpoint(l.0, l.1) - lugs[0].0)
+        .collect()
+}
+
+#[test]
+fn the_catch_position_is_automatic_six_thicknesses_and_typed_values_move_the_lugs() {
+    let auto = generate(&[("hinge", choice("band")), ("catch", on())]);
+    let reported = auto
+        .automatic
+        .iter()
+        .find(|(k, _)| *k == "catch_inset")
+        .unwrap();
+    assert_eq!(reported.1, mm(18.0));
+    let typed = generate(&[
+        ("hinge", choice("band")),
+        ("catch", on()),
+        ("catch_inset", mm(30.0)),
+    ]);
+    assert!(typed.clamps.is_empty(), "{:?}", typed.clamps);
+    let (a, b) = (lug_centres(&auto), lug_centres(&typed));
+    assert!((b[1] - a[1] - 12.0).abs() < 1e-6, "{a:?} {b:?}");
+    // Past the most the wall allows: clamped with a notice; below the least: raised.
+    let far = generate(&[("catch", on()), ("catch_inset", mm(80.0))]);
+    assert!(far.clamps.iter().any(|c| c.key == "catch_inset"));
+    let near = generate(&[("catch", on()), ("catch_inset", mm(2.0))]);
+    assert!(near.clamps.iter().any(|c| c.key == "catch_inset"));
 }
