@@ -150,6 +150,72 @@ impl TraceRegion {
         }
     }
 
+    /// What a trace of a picture inside a clip group keeps (`specs/0067-clipping` criterion 33,
+    /// `adrs.md` K4): `region` (`None`: the whole picture) within the clip area's closed `clip`
+    /// polygons, Inside. When nothing of it lies inside the clip, or the kernel refuses, a region
+    /// that keeps nothing of the picture with corners `picture`: everything outside a box twice
+    /// its size.
+    #[must_use]
+    pub fn within_clip(region: Option<&Self>, clip: &[Vec<Point>], picture: [Point; 4]) -> Self {
+        let corners = |polygons: &[Vec<Point>]| -> Vec<Vec<OutlineTriple>> {
+            polygons
+                .iter()
+                .map(|p| p.iter().map(|&q| (q, Vec2::ZERO, Vec2::ZERO)).collect())
+                .collect()
+        };
+        let operand = |polygons: &[Vec<Point>]| -> RegionOperand {
+            corners(polygons).into_iter().map(|o| (o, true)).collect()
+        };
+        let kept = match region {
+            None => Self::from_polygons(clip.to_vec(), false).ok_or(TraceRegionError::NoArea),
+            Some(region) if region.outside => {
+                Self::of_signed_operands(&[operand(clip)], &[operand(&region.polygons)], false)
+            }
+            Some(region) => {
+                let (a, b) = (corners(clip), corners(&region.polygons));
+                let a: Vec<Outline<'_>> = a.iter().map(|o| Outline::new(o, true)).collect();
+                let b: Vec<Outline<'_>> = b.iter().map(|o| Outline::new(o, true)).collect();
+                boolean(BooleanOp::Intersection, &[&a, &b], TRACE_REGION_TOLERANCE)
+                    .map_err(TraceRegionError::Kernel)
+                    .and_then(|result| {
+                        Self::from_polygons(result.into_outlines(), false)
+                            .ok_or(TraceRegionError::NoArea)
+                    })
+            }
+        };
+        kept.unwrap_or_else(|_| Self::keeping_nothing_of(picture))
+    }
+
+    /// A region that keeps nothing of the picture with corners `picture`: the outside of the
+    /// picture's corners pushed out to twice its size about its centre.
+    fn keeping_nothing_of(picture: [Point; 4]) -> Self {
+        let centre = Point::new(
+            picture.iter().map(|p| p.x).sum::<f64>() / 4.0,
+            picture.iter().map(|p| p.y).sum::<f64>() / 4.0,
+        );
+        let wide: Vec<Point> = picture
+            .iter()
+            .map(|p| {
+                Point::new(
+                    2.0f64.mul_add(p.x - centre.x, centre.x),
+                    2.0f64.mul_add(p.y - centre.y, centre.y),
+                )
+            })
+            .collect();
+        Self {
+            min: Point::new(
+                wide.iter().map(|p| p.x).fold(f64::INFINITY, f64::min),
+                wide.iter().map(|p| p.y).fold(f64::INFINITY, f64::min),
+            ),
+            max: Point::new(
+                wide.iter().map(|p| p.x).fold(f64::NEG_INFINITY, f64::max),
+                wide.iter().map(|p| p.y).fold(f64::NEG_INFINITY, f64::max),
+            ),
+            polygons: vec![wide],
+            outside: true,
+        }
+    }
+
     /// A region of closed `polygons` (document millimetres; nonzero rule); `None` when none has
     /// three points or a coordinate is not finite.
     #[must_use]
@@ -540,6 +606,77 @@ mod tests {
         p.line_to((x0, y1));
         p.close_path();
         p
+    }
+
+    fn polygon(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<Point> {
+        rect(x0, y0, x1, y1)
+            .into_iter()
+            .map(|(p, _, _)| p)
+            .collect()
+    }
+
+    const PICTURE: [Point; 4] = [
+        Point::new(0.0, 0.0),
+        Point::new(100.0, 0.0),
+        Point::new(100.0, 100.0),
+        Point::new(0.0, 100.0),
+    ];
+
+    #[test]
+    fn a_clipped_picture_traces_its_visible_region_only() {
+        // `specs/0067-clipping` criterion 33: the clip alone, Inside of a mask, Outside of a mask.
+        let clip = [polygon(20.0, 20.0, 60.0, 60.0)];
+        let traced = [
+            square_path(30.0, 30.0, 40.0, 40.0),
+            square_path(70.0, 70.0, 80.0, 80.0),
+            square_path(50.0, 10.0, 70.0, 30.0),
+        ];
+        let alone = TraceRegion::within_clip(None, &clip, PICTURE);
+        let (kept, changed) = super::tests::clip(&alone, &traced);
+        assert!(changed);
+        assert_eq!(
+            kept.len(),
+            2,
+            "the inside square whole, the crossing one cut"
+        );
+        let area: f64 = kept.iter().map(|p| p.area().abs()).sum();
+        assert!((area - (100.0 + 100.0)).abs() < 0.1, "{area}");
+        let mask = TraceRegion::from_polygons(vec![polygon(0.0, 0.0, 35.0, 100.0)], false).unwrap();
+        let inside = TraceRegion::within_clip(Some(&mask), &clip, PICTURE);
+        let area: f64 = super::tests::clip(&inside, &traced)
+            .0
+            .iter()
+            .map(|p| p.area().abs())
+            .sum();
+        assert!(
+            (area - 50.0).abs() < 0.1,
+            "x 30..35, y 30..40 is left: {area}"
+        );
+        let outside = TraceRegion::within_clip(Some(&mask.with_outside(true)), &clip, PICTURE);
+        let area: f64 = super::tests::clip(&outside, &traced)
+            .0
+            .iter()
+            .map(|p| p.area().abs())
+            .sum();
+        assert!((area - (50.0 + 100.0)).abs() < 0.1, "{area}");
+    }
+
+    #[test]
+    fn a_clip_beside_the_picture_traces_nothing() {
+        // `specs/0067-clipping` criteria 20 and 33: an empty visible region keeps nothing.
+        let mask = TraceRegion::from_polygons(vec![polygon(0.0, 0.0, 10.0, 10.0)], false).unwrap();
+        let nothing =
+            TraceRegion::within_clip(Some(&mask), &[polygon(50.0, 50.0, 60.0, 60.0)], PICTURE);
+        let traced = [
+            square_path(0.0, 0.0, 100.0, 100.0),
+            square_path(5.0, 5.0, 8.0, 8.0),
+        ];
+        assert_eq!(
+            super::tests::clip(&nothing, &traced).0,
+            Vec::<BezPath>::new()
+        );
+        let empty = TraceRegion::within_clip(None, &[], PICTURE);
+        assert_eq!(super::tests::clip(&empty, &traced).0, Vec::<BezPath>::new());
     }
 
     #[test]

@@ -34,6 +34,9 @@ pub struct Units {
     group_of: HashMap<NodeId, GroupUnit>,
     /// The nodes, leaves and groups, that are effectively hidden or locked.
     inert: Arc<HashSet<NodeId>>,
+    /// The clip groups that are not entered: their clips and hidden parts are never hit
+    /// (`specs/0067-clipping` criterion 9).
+    clips: Arc<crate::clip::ClipMask>,
 }
 
 /// A selected object of the context, as the commands and the panel see it.
@@ -64,7 +67,32 @@ impl Units {
         Self {
             group_of,
             inert: Arc::default(),
+            clips: Arc::default(),
         }
+    }
+
+    /// These units with `clips` as the clip groups that are not entered.
+    #[must_use]
+    pub fn with_clips(mut self, clips: Arc<crate::clip::ClipMask>) -> Self {
+        self.clips = clips;
+        self
+    }
+
+    /// The clip groups that are not entered at this context: what a box counts each leaf by.
+    #[must_use]
+    pub fn clip_mask(&self) -> &crate::clip::ClipMask {
+        &self.clips
+    }
+
+    /// `objects` without what a press at `point` cannot hit for a clip: a clip of a clip group
+    /// that is not entered, and a leaf whose visible part `point` misses (criterion 9).
+    #[must_use]
+    pub fn visible_at<'a>(
+        &self,
+        objects: &'a [ObjectSnapshot],
+        point: curvyo_document_core::Point,
+    ) -> Cow<'a, [ObjectSnapshot]> {
+        self.clips.visible_at(objects, point)
     }
 
     /// These units with `inert` as the nodes that are effectively hidden or locked.
@@ -84,13 +112,15 @@ impl Units {
     /// that are not inert (criteria 19 and 20). Borrowed when nothing is inert.
     #[must_use]
     pub fn pickable<'a>(&self, objects: &'a [ObjectSnapshot]) -> Cow<'a, [ObjectSnapshot]> {
-        if self.inert.is_empty() {
+        if self.inert.is_empty() && self.clips.is_empty() {
             return Cow::Borrowed(objects);
         }
         Cow::Owned(
             objects
                 .iter()
-                .filter(|object| !self.inert.contains(&object.id()))
+                .filter(|object| {
+                    !self.inert.contains(&object.id()) && !self.clips.is_clip(object.id())
+                })
                 .cloned()
                 .collect(),
         )

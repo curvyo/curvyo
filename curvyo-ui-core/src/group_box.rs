@@ -10,6 +10,8 @@ use std::collections::HashSet;
 use curvyo_document_core::{Angle, NodeId, ObjectSnapshot, Point};
 
 use crate::ResizeDirection;
+use crate::clip::ClipMask;
+use crate::clip_visible::LeafBox;
 use crate::conversion::GEOMETRIC_TOLERANCE_MM;
 use crate::object_bounds::object_outline_bounds_with_artwork;
 use crate::oriented_box::OrientedBox;
@@ -43,27 +45,40 @@ impl GroupSelection {
     /// criterion 6).
     #[must_use]
     pub fn from_objects(objects: &[ObjectSnapshot], ids: &[NodeId]) -> Option<Self> {
-        Self::from_objects_with_artwork(objects, ids, &crate::variable_artwork::synchronous_artwork)
+        Self::from_objects_with_artwork(
+            objects,
+            ids,
+            &crate::variable_artwork::synchronous_artwork,
+            &ClipMask::default(),
+        )
     }
 
-    /// Computes a group box using cached variable-stroke artwork.
+    /// Computes a group box using cached variable-stroke artwork, each leaf of a clip group that
+    /// is not entered by the box of its visible part (`specs/0067-clipping` criterion 9).
     #[must_use]
     pub fn from_objects_with_artwork(
         objects: &[ObjectSnapshot],
         ids: &[NodeId],
         artwork: &crate::VariableArtworkLookup<'_>,
+        clips: &ClipMask,
     ) -> Option<Self> {
         let wanted: HashSet<NodeId> = ids.iter().copied().collect();
-        let mut members = objects.iter().filter(|o| wanted.contains(&o.id()));
-        let first = members.next()?;
-        let (mut min, mut max) = object_outline_bounds_with_artwork(first, artwork)?;
-        let mut count = 1;
-        for object in members {
-            let (low, high) = object_outline_bounds_with_artwork(object, artwork)?;
-            min = Point::new(min.x.min(low.x), min.y.min(low.y));
-            max = Point::new(max.x.max(high.x), max.y.max(high.y));
+        let mut bounds: Option<(Point, Point)> = None;
+        let mut count = 0;
+        for object in objects.iter().filter(|o| wanted.contains(&o.id())) {
+            let counted =
+                clips.counted_box(object, |o| object_outline_bounds_with_artwork(o, artwork))?;
+            if let LeafBox::Box(low, high) = counted {
+                bounds = Some(bounds.map_or((low, high), |(min, max)| {
+                    (
+                        Point::new(min.x.min(low.x), min.y.min(low.y)),
+                        Point::new(max.x.max(high.x), max.y.max(high.y)),
+                    )
+                }));
+            }
             count += 1;
         }
+        let (min, max) = bounds?;
         (count >= 2).then(|| Self {
             box_: axis_aligned_box(min, max),
             count,

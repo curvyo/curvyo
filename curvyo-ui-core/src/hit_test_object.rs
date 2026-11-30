@@ -543,19 +543,24 @@ pub fn hit_test_objects_along(
         objects,
         line,
         tolerance,
-        &crate::variable_artwork::synchronous_artwork,
+        (
+            &crate::variable_artwork::synchronous_artwork,
+            &crate::clip::ClipMask::default(),
+        ),
     )
 }
 
+/// The objects the lasso `line` comes within `tolerance` of, a leaf of a clip group of `clips`
+/// only on its visible part (`specs/0067-clipping` criterion 9).
 pub(crate) fn hit_test_objects_along_with_artwork(
     objects: &[ObjectSnapshot],
     line: &[Point],
     tolerance: Tolerance,
-    artwork: &crate::VariableArtworkLookup<'_>,
+    (artwork, clips): (&crate::VariableArtworkLookup<'_>, &crate::clip::ClipMask),
 ) -> Vec<NodeId> {
     objects
         .iter()
-        .filter(|object| line_touches(object, line, tolerance, artwork))
+        .filter(|object| line_touches(object, line, tolerance, (artwork, clips)))
         .map(ObjectSnapshot::id)
         .collect()
 }
@@ -564,7 +569,7 @@ fn line_touches(
     object: &ObjectSnapshot,
     line: &[Point],
     tolerance: Tolerance,
-    artwork: &crate::VariableArtworkLookup<'_>,
+    (artwork, clips): (&crate::VariableArtworkLookup<'_>, &crate::clip::ClipMask),
 ) -> bool {
     let Some((low, high)) =
         crate::object_bounds::object_outline_bounds_with_artwork(object, artwork)
@@ -572,8 +577,10 @@ fn line_touches(
         return false;
     };
     let margin = tolerance.as_mm();
-    let near =
-        |point: Point| distance_to_object_with_artwork(object, point, tolerance, artwork).is_some();
+    let near = |point: Point| {
+        clips.shows(object.id(), point)
+            && distance_to_object_with_artwork(object, point, tolerance, artwork).is_some()
+    };
     if let [only] = line {
         return near(*only);
     }

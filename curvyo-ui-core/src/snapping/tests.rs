@@ -1066,3 +1066,52 @@ fn spiro_snap_nodes_use_world_positions_and_preserve_exclusions() {
     assert!(clone_probes.contains(&Point::new(60.0, 20.0)));
     assert!(clone_probes.contains(&Point::new(80.0, 20.0)));
 }
+
+#[test]
+fn a_clip_group_snaps_by_its_visible_edges() {
+    // `specs/0067-clipping` criterion 9: content 0..100, clip 30..70; no target at 0 or 100.
+    let document = Document::new(1);
+    let content = document.create_rect(RectBounds::from_corners(
+        Point::new(0.0, 0.0),
+        Point::new(100.0, 100.0),
+    ));
+    let clip = document.create_rect(RectBounds::from_corners(
+        Point::new(30.0, 0.0),
+        Point::new(70.0, 40.0),
+    ));
+    document.set_clip(&[content, clip]).unwrap();
+    let visible = std::sync::Arc::new(crate::GroupVisible::new(
+        document.object(clip).unwrap(),
+        vec![crate::VisibleMember {
+            leaf: document.object(content).unwrap(),
+            chain: vec![document.object(clip).unwrap()],
+            is_clip: false,
+        }],
+    ));
+    let mut clips = crate::ClipMask::default();
+    clips.add_group(&document.object(clip).unwrap(), &[content], &visible);
+    let mut only_boxes = settings(8.0, 14.0);
+    only_boxes.nodes = false;
+    only_boxes.page = false;
+    let targets = SnapTargets::gather_pages_with_artwork(
+        &document.read_nodes(),
+        &[],
+        &only_boxes,
+        SnapExclusions::default(),
+        &crate::variable_artwork::synchronous_artwork,
+        &clips,
+    );
+    let xs: Vec<f64> = targets
+        .entries()
+        .iter()
+        .filter(|t| t.axis == TargetAxis::Vertical)
+        .map(|t| t.point.x)
+        .collect();
+    assert!(xs.iter().any(|x| (x - 30.0).abs() < 0.01), "{xs:?}");
+    assert!(xs.iter().any(|x| (x - 70.0).abs() < 0.01), "{xs:?}");
+    assert!(
+        !xs.iter()
+            .any(|x| x.abs() < 0.01 || (x - 100.0).abs() < 0.01),
+        "the hidden edges are no targets: {xs:?}"
+    );
+}

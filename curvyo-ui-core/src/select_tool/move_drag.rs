@@ -93,7 +93,7 @@ impl MoveDrag {
         objects: &[ObjectSnapshot],
         selection: &ObjectSelection,
         joins: Option<NodeId>,
-        artwork: &crate::VariableArtworkLookup<'_>,
+        boxes: (&crate::VariableArtworkLookup<'_>, &crate::clip::ClipMask),
     ) -> Self {
         Self {
             origin,
@@ -101,7 +101,7 @@ impl MoveDrag {
             pending_toggle: None,
             joins,
             last_axis: None,
-            start_bounds: selected_bounds(objects, selection, joins, artwork),
+            start_bounds: selected_bounds(objects, selection, joins, boxes),
         }
     }
 
@@ -311,13 +311,18 @@ fn selected_bounds(
     objects: &[ObjectSnapshot],
     selection: &ObjectSelection,
     joins: Option<NodeId>,
-    artwork: &crate::VariableArtworkLookup<'_>,
+    (artwork, clips): (&crate::VariableArtworkLookup<'_>, &crate::clip::ClipMask),
 ) -> Option<(Point, Point)> {
     let selected: HashSet<NodeId> = selection.ids().iter().copied().chain(joins).collect();
     objects
         .iter()
         .filter(|object| selected.contains(&object.id()))
-        .filter_map(|object| object_outline_bounds_with_artwork(object, artwork))
+        .filter_map(|object| {
+            match clips.counted_box(object, |o| object_outline_bounds_with_artwork(o, artwork))? {
+                crate::clip_visible::LeafBox::Box(min, max) => Some((min, max)),
+                crate::clip_visible::LeafBox::Hidden => None,
+            }
+        })
         .reduce(|(min, max), (low, high)| {
             (
                 Point::new(min.x.min(low.x), min.y.min(low.y)),

@@ -55,6 +55,8 @@ pub use width_gesture::{WidthGesture, WidthGesturePart, width_hit};
 mod evaluate_path;
 mod width_preset;
 pub use width_preset::WidthPreset;
+mod clip;
+mod clip_visible;
 mod extensions;
 mod face_style_pick;
 mod family_key;
@@ -264,6 +266,7 @@ mod svg_export_text;
 mod svg_font_match;
 mod svg_import;
 mod svg_import_arcs;
+mod svg_import_clip;
 mod svg_import_faces;
 mod svg_import_gradient;
 mod svg_import_images;
@@ -399,6 +402,11 @@ pub mod instance_warnings;
 pub mod path_box_marks;
 pub mod sketch_dimension_geometry;
 pub use blob_merge::{BLOB_OVERLAP_MM2, BlobMerge, blob_merge, is_blob_shape};
+pub use clip::{
+    ClipAvailability, ClipMask, NOT_A_CLIP_NOTICE, SetClipNote, clip_area_of, clip_availability,
+    clip_groups_refusal_notice, clip_outlines, pieces_box, visible_pieces,
+};
+pub use clip_visible::{GroupVisible, LeafBox, VisibleMember};
 pub use extensions::{
     ExtensionSettings, active_extension_settings, generate_object, manifest, manifests, notice,
     set_active_extension_settings,

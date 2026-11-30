@@ -46,6 +46,8 @@ pub enum RowKind {
     RegistrationMark,
     /// A marks object: a group of registration marks (`specs/0121` UX notes §3.2).
     RegistrationMarks,
+    /// A clip group (`specs/0067-clipping` criterion 12).
+    ClipGroup,
     /// The laser page a laser page's tree is rooted at (`specs/0106` criterion 17).
     PageRoot,
     /// A placed page on a laser page (`specs/0106` criterion 18).
@@ -101,6 +103,7 @@ impl RowKind {
             Self::Dimension => "Dimension",
             Self::RegistrationMark => "Registration mark",
             Self::RegistrationMarks => "Registration marks",
+            Self::ClipGroup => "Clip group",
             Self::PageRoot => "Page",
             Self::PlacedPage => "Placed page",
             Self::Fixtures => "Fixtures",
@@ -129,6 +132,7 @@ impl RowKind {
             Self::Dimension => "dimension",
             Self::RegistrationMark => "registration-mark",
             Self::RegistrationMarks => "registration-marks",
+            Self::ClipGroup => "clip-group",
             Self::PageRoot => "page-root",
             Self::PlacedPage => "placed-page",
             Self::Fixtures => "fixtures",
@@ -185,6 +189,7 @@ pub enum RowMark {
 
 /// One row of the Layers list.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::struct_excessive_bools)] // independent facts of one row
 pub struct LayerRow {
     /// The node.
     pub id: NodeId,
@@ -234,6 +239,9 @@ pub struct LayerRow {
     pub read_only: bool,
     /// A row of a laser page's own tree (`specs/0106` criteria 17 to 19): named as there.
     pub page_tree: bool,
+    /// The clip of the clip group that holds it (`specs/0067-clipping` criterion 12): the clip
+    /// glyph, and "Clip" as its tooltip's muted line.
+    pub clip: bool,
     /// For a generated object, the label of its generator ("Gear"): the row's name and glyph.
     pub generator: Option<String>,
     /// A fixture row's kind word and Active state (`specs/0102` criterion 12); `None` elsewhere.
@@ -444,6 +452,26 @@ fn clone_row_name(
     format!("{prefix}{}", names[current].0)
 }
 
+/// The row kind of every node: a group of registration marks is a marks object and a clip group
+/// a clip group (`specs/0067-clipping` criterion 12), each with its own glyph.
+fn row_kinds(nodes: &[NodeRead], index: &std::collections::HashMap<NodeId, usize>) -> Vec<RowKind> {
+    let mut kinds: Vec<RowKind> = nodes.iter().map(|read| RowKind::of(&read.kind)).collect();
+    for (at, read) in nodes.iter().enumerate() {
+        if let Some(&parent) = read.parent.and_then(|p| index.get(&p))
+            && kinds[parent] == RowKind::Group
+            && kinds[at] == RowKind::RegistrationMark
+        {
+            kinds[parent] = RowKind::RegistrationMarks;
+        }
+    }
+    for (at, read) in nodes.iter().enumerate() {
+        if read.clip.is_some() {
+            kinds[at] = RowKind::ClipGroup;
+        }
+    }
+    kinds
+}
+
 /// The node read as a tree, made once per build: the children of each node, the top level, and
 /// what each node shows.
 struct Tree<'a> {
@@ -479,16 +507,7 @@ impl<'a> Tree<'a> {
                 below_selected[parent] = true;
             }
         }
-        let mut kinds: Vec<RowKind> = nodes.iter().map(|read| RowKind::of(&read.kind)).collect();
-        // A group of registration marks is a marks object, with its own glyph.
-        for (at, read) in nodes.iter().enumerate() {
-            if let Some(&parent) = read.parent.and_then(|p| index.get(&p))
-                && kinds[parent] == RowKind::Group
-                && kinds[at] == RowKind::RegistrationMark
-            {
-                kinds[parent] = RowKind::RegistrationMarks;
-            }
-        }
+        let kinds = row_kinds(nodes, &index);
         let mut names: Vec<(String, bool)> = nodes
             .iter()
             .zip(&kinds)
@@ -571,6 +590,33 @@ impl<'a> Tree<'a> {
         })
     }
 
+    /// The muted tooltip line of a clip row (UX notes 2.7 and 3.4, P18), `None` when the node at
+    /// `at` is not the clip of its group.
+    fn clip_line(&self, at: usize) -> Option<&'static str> {
+        let read = &self.nodes[at];
+        let is_clip = read
+            .parent
+            .and_then(|parent| self.index.get(&parent))
+            .is_some_and(|&parent| self.nodes[parent].clip == Some(read.id));
+        is_clip.then_some(
+            if matches!(read.kind, NodeKind::Leaf(ObjectSnapshot::Text(_))) {
+                "Clip · text. Object to path to edit its nodes."
+            } else {
+                "Clip"
+            },
+        )
+    }
+
+    /// The text a row shows: its name, or a dimension's measured text when it has none.
+    fn row_text(&self, at: usize) -> String {
+        match &self.nodes[at].kind {
+            NodeKind::Leaf(ObjectSnapshot::Dimension(dimension)) if !self.names[at].1 => {
+                dimension_row_text(dimension, curvyo_document_core::DisplayUnit::Mm)
+            }
+            _ => self.names[at].0.clone(),
+        }
+    }
+
     /// The row of the node at `at`, `position` of `siblings` among its siblings.
     fn row(
         &self,
@@ -588,6 +634,7 @@ impl<'a> Tree<'a> {
             expanded,
             contains_selection: !expanded && self.below_selected[at],
         });
+        let clip_line = self.clip_line(at);
         LayerRow {
             id: read.id,
             parent: read.parent,
@@ -595,12 +642,7 @@ impl<'a> Tree<'a> {
             kind,
             name: self.names[at].0.clone(),
             named: self.names[at].1,
-            text: match &read.kind {
-                NodeKind::Leaf(ObjectSnapshot::Dimension(dimension)) if !self.names[at].1 => {
-                    dimension_row_text(dimension, curvyo_document_core::DisplayUnit::Mm)
-                }
-                _ => self.names[at].0.clone(),
-            },
+            text: self.row_text(at),
             own: Flags {
                 visible: read.registers.visible,
                 locked: read.registers.locked,
@@ -616,7 +658,8 @@ impl<'a> Tree<'a> {
             mark: row_mark(facts, read.id, kind),
             position,
             siblings,
-            chain_line: self.chain_line(at),
+            chain_line: clip_line.map_or_else(|| self.chain_line(at), str::to_owned),
+            clip: clip_line.is_some(),
             overrides_line: match &self.nodes[at].kind {
                 NodeKind::Leaf(ObjectSnapshot::Clone(clone)) => {
                     crate::clone_panel::overrides_line(clone)

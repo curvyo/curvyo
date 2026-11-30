@@ -79,6 +79,7 @@ fn layer(name: &str, children: Vec<DrawingNode>) -> DrawingNode {
     DrawingNode::Group {
         registers: reg(name),
         layer: true,
+        clip: false,
         children,
     }
 }
@@ -90,6 +91,7 @@ fn group(name: Option<&str>, children: Vec<DrawingNode>) -> DrawingNode {
             ..DrawingRegisters::default()
         },
         layer: false,
+        clip: false,
         children,
     }
 }
@@ -626,6 +628,7 @@ fn c53_layers_hidden_locked_opacity_groups_and_loose_objects() {
             ..DrawingRegisters::default()
         },
         layer: true,
+        clip: false,
         children: vec![rect("h", 0.0, 0.0, 1.0, 1.0)],
     };
     let locked = DrawingNode::Group {
@@ -636,6 +639,7 @@ fn c53_layers_hidden_locked_opacity_groups_and_loose_objects() {
             ..DrawingRegisters::default()
         },
         layer: true,
+        clip: false,
         children: vec![
             group(
                 Some("Outer"),
@@ -1270,6 +1274,7 @@ fn c59_clone_of_original_in_hidden_layer_or_guide_is_a_path() {
             ..DrawingRegisters::default()
         },
         layer: true,
+        clip: false,
         children: vec![line("orig", (0.0, 0.0), (5.0, 5.0), hairline())],
     };
     let guide = path(
@@ -1540,6 +1545,7 @@ fn everything_nodes() -> Vec<DrawingNode> {
                 guide: false,
             },
             layer: true,
+            clip: false,
             children: stars,
         },
         layer("Arcs", arcs),
@@ -1814,10 +1820,12 @@ fn translated(nodes: &[DrawingNode], v: Vec2) -> Vec<DrawingNode> {
             DrawingNode::Group {
                 registers,
                 layer,
+                clip,
                 children,
             } => DrawingNode::Group {
                 registers,
                 layer,
+                clip,
                 children: translated(&children, v),
             },
             DrawingNode::Path {
@@ -1927,6 +1935,7 @@ fn guides_moved(nodes: &[DrawingNode]) -> Vec<DrawingNode> {
             DrawingNode::Group {
                 registers,
                 layer,
+                clip,
                 children,
             } => {
                 let had = !children.is_empty();
@@ -1938,6 +1947,7 @@ fn guides_moved(nodes: &[DrawingNode]) -> Vec<DrawingNode> {
                     Some(DrawingNode::Group {
                         registers: registers.clone(),
                         layer: *layer,
+                        clip: *clip,
                         children: kept,
                     })
                 }

@@ -20,6 +20,15 @@ use crate::svg_text_layout::ImportFaces;
 /// The accuracy of a carrier's length, mm.
 const LENGTH_ACCURACY_MM: f64 = 1e-7;
 
+/// The id of the `<clipPath>` of clip group `group`: `clip-<peer>-<counter>` (ADR 0109 §8).
+fn clip_id(group: curvyo_document_core::NodeId) -> String {
+    let wire = serde_json::to_value(group).unwrap_or_default();
+    match (wire["peer"].as_str(), wire["counter"].as_i64()) {
+        (Some(peer), Some(counter)) => format!("clip-{peer}-{counter}"),
+        _ => format!("clip-{}", group.full_id()),
+    }
+}
+
 /// The state of one walk.
 pub(crate) struct Parts<'t, 'a> {
     tree: &'t Tree<'a>,
@@ -90,14 +99,24 @@ impl<'t, 'a> Parts<'t, 'a> {
     pub(crate) fn node(&mut self, i: usize, out: &mut Vec<ExportNode>) {
         let node = &self.tree.nodes[i];
         if node.is_container() {
+            // A clip group: its clip is the group's `clipPath`, never an object of the file
+            // (`specs/0067-clipping` criteria 21, 3e).
+            let clip = self.document.clip_of(node.id);
             let mut inner = Vec::new();
             for &child in &self.tree.children[i] {
-                self.node(child, &mut inner);
+                if Some(self.tree.nodes[child].id) != clip {
+                    self.node(child, &mut inner);
+                }
             }
             let empty_in_model = self.tree.children[i].is_empty();
             if !inner.is_empty() || (empty_in_model && !self.filtered()) {
+                let mut state = state_of(node);
+                state.clip = clip.map(|clip| curvyo_svg_core::ExportClip {
+                    id: clip_id(node.id),
+                    path: self.clip_path(clip),
+                });
                 out.push(ExportNode::Group {
-                    state: state_of(node),
+                    state,
                     layer: matches!(node.kind, NodeKind::Layer),
                     children: inner,
                 });
@@ -120,6 +139,46 @@ impl<'t, 'a> Parts<'t, 'a> {
         } else {
             out.push(made);
         }
+    }
+
+    /// The outline of the clip leaf `clip` in the file's user units: its laid-out outlines (a
+    /// text's glyphs, never a `<text>`), each closed.
+    fn clip_path(&self, clip: curvyo_document_core::NodeId) -> kurbo::BezPath {
+        let mut path = kurbo::BezPath::new();
+        let Some(object) = self
+            .tree
+            .index
+            .get(&clip)
+            .and_then(|&at| self.tree.object(at))
+        else {
+            return path;
+        };
+        let point = |p: curvyo_document_core::Point| kurbo::Point::new(p.x, p.y);
+        for outline in crate::clip::clip_outlines(object) {
+            let Some(first) = outline.first() else {
+                continue;
+            };
+            path.move_to(point(first.0));
+            let closing = outline
+                .iter()
+                .zip(outline.iter().skip(1).chain(std::iter::once(first)));
+            let count = outline.len();
+            for (at, (from, to)) in closing.enumerate() {
+                if from.2 == curvyo_document_core::Vec2::ZERO
+                    && to.1 == curvyo_document_core::Vec2::ZERO
+                {
+                    // The straight closing segment is the `Z` itself (a stable round trip).
+                    if at + 1 < count {
+                        path.line_to(point(to.0));
+                    }
+                } else {
+                    let (a, b) = (from.0.translated(from.2), to.0.translated(to.1));
+                    path.curve_to(point(a), point(b), point(to.0));
+                }
+            }
+            path.close_path();
+        }
+        self.t * path
     }
 
     fn leaf(&mut self, i: usize, mut state: ExportState) -> Option<ExportNode> {

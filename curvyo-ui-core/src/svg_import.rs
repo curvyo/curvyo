@@ -18,9 +18,9 @@ use crate::svg_font_match::FaceMemo;
 use crate::svg_import_images::{ImportAssets, frame_bounds};
 use crate::svg_import_pages::merge_closing_nodes;
 pub use crate::svg_import_pages::svg_page;
-use crate::svg_import_shadow::{apply_shadow_style, shadow_primitive};
+use crate::svg_import_shadow::shadow_primitive;
 use crate::svg_import_shapes::{LeafGeometry, leaf_geometry};
-use crate::svg_import_style::{model_style, rewind_even_odd};
+use crate::svg_import_style::{leaf_style, rewind_even_odd};
 use crate::svg_text::{TextPiece, convert_text};
 use crate::svg_text_layout::ImportFaces;
 
@@ -234,7 +234,6 @@ impl Mapper {
     /// Maps `nodes` at group depth `depth` into `out`, as guides inside the Guides layer
     /// (criterion 144). Every leaf of the reader gives exactly one leaf, in order, so clone
     /// numbers stay valid.
-    #[allow(clippy::too_many_lines)] // one match over the node kinds
     fn map(
         &self,
         nodes: &[SvgNode],
@@ -244,135 +243,159 @@ impl Mapper {
     ) {
         let mut faces = 0;
         for (index, node) in nodes.iter().enumerate() {
-            match node {
-                SvgNode::Group {
-                    state,
-                    layer,
-                    children,
-                } => {
-                    let guides_layer = state.guides_layer && depth == 0;
-                    if depth >= self.max_groups {
-                        self.map(children, (depth, guides || guides_layer), next, out);
-                        continue;
-                    }
-                    let mut inner = Vec::new();
-                    self.map(
-                        children,
-                        (depth + 1, guides || guides_layer),
-                        next,
-                        &mut inner,
-                    );
-                    let layer = *layer && self.keep_layers && depth == 0;
-                    if inner.is_empty() && !layer {
-                        continue;
-                    }
+            let before = out.len();
+            self.map_one(node, index, (depth, guides), &mut faces, next, out);
+            // A `clip-path` makes the element a clip group (`specs/0067-clipping` crit. 36).
+            if let Some(clip) = &node.state().clip
+                && out.len() == before + 1
+            {
+                crate::svg_import_clip::clip_last(self.matrix, clip, out);
+            }
+        }
+    }
+
+    /// One node of [`Self::map`] (the loop body, split off so the clip applies to its result).
+    fn map_one(
+        &self,
+        node: &SvgNode,
+        index: usize,
+        (depth, guides): (usize, bool),
+        faces: &mut usize,
+        next: &mut impl Iterator<Item = Converted>,
+        out: &mut Vec<DrawingNode>,
+    ) {
+        match node {
+            SvgNode::Group {
+                state,
+                layer,
+                children,
+            } => self.map_group((state, *layer, children), index, (depth, guides), next, out),
+            SvgNode::Leaf { state, leaf } => self.map_leaf(state, leaf, guides, faces, out),
+            SvgNode::Text { state, .. } => {
+                if let Some(Converted::Text(pieces, whole)) = next.next() {
+                    self.text(state, pieces, &whole, depth, out);
+                }
+            }
+            SvgNode::Image { state, .. } => {
+                if let Some(Converted::Image(Some((asset, map)))) = next.next() {
                     let mut registers = registers(state);
-                    if guides_layer {
-                        // Its own hidden and locked state is not applied (criterion 144).
-                        registers = DrawingRegisters {
-                            name: Some("Guides".to_owned()),
-                            ..DrawingRegisters::default()
-                        };
+                    if registers.name.is_none() {
+                        registers.name = Some("Image".to_owned());
                     }
-                    if layer && registers.name.is_none() {
-                        registers.name = Some(format!("Layer {}", index + 1));
-                    }
-                    if state.inkscape == Some(InkscapeObject::Box3d) && registers.name.is_none() {
-                        registers.name = Some("3D box".to_owned());
-                    }
-                    out.push(DrawingNode::Group {
+                    out.push(DrawingNode::Image {
                         registers,
-                        layer,
-                        children: inner,
+                        asset,
+                        placement: self.placed(map),
                     });
-                }
-                SvgNode::Leaf { state, leaf } => {
-                    let mut registers = registers(state);
-                    if state.inkscape == Some(InkscapeObject::Box3dSide) {
-                        faces += 1;
-                    }
-                    let geometry = shadow_primitive(leaf, self.matrix)
-                        .map(|(shape, rotation)| LeafGeometry::Primitive(shape, rotation))
-                        .or_else(|| leaf_geometry(&leaf.kind, self.matrix))
-                        .map(|geometry| match geometry {
-                            LeafGeometry::Path(mut outlines) if self.profile => {
-                                merge_closing_nodes(&mut outlines);
-                                LeafGeometry::Path(outlines)
-                            }
-                            other => other,
-                        });
-                    // Curvyo's own export names what has a name (criterion 62).
-                    if registers.name.is_none() && !self.profile {
-                        registers.name = inkscape_name(state, &leaf.kind, geometry.as_ref(), faces);
-                    }
-                    if guides && !matches!(leaf.kind, LeafKind::Clone { .. }) {
-                        registers.guide = true;
-                    }
-                    let mut style = model_style(&leaf.style);
-                    apply_shadow_style(leaf, &mut style);
-                    let frame = match &geometry {
-                        Some(LeafGeometry::Path(outlines)) => {
-                            crate::svg_import_gradient::outlines_box(outlines)
-                        }
-                        Some(LeafGeometry::Primitive(shape, rotation)) => Some(
-                            curvyo_document_core::primitive_gradient_box(shape, *rotation),
-                        ),
-                        None => None,
-                    };
-                    crate::svg_import_gradient::apply_gradient(
-                        &mut style,
-                        leaf.style.fill_gradient.as_ref(),
-                        self.matrix,
-                        frame,
-                    );
-                    out.push(match (&leaf.kind, geometry) {
-                        (LeafKind::Clone { original, matrix }, _) => DrawingNode::Clone {
-                            registers,
-                            original: *original,
-                            matrix: self.clone_matrix(*matrix),
-                        },
-                        (_, Some(LeafGeometry::Path(mut outlines))) => {
-                            if leaf.style.even_odd && leaf.style.fill.is_some() {
-                                rewind_even_odd(&mut outlines);
-                            }
-                            DrawingNode::Path {
-                                registers,
-                                outlines,
-                                style,
-                            }
-                        }
-                        (_, Some(LeafGeometry::Primitive(shape, rotation))) => {
-                            DrawingNode::Primitive {
-                                registers,
-                                shape,
-                                rotation,
-                                style,
-                            }
-                        }
-                        // invariant: only a clone has no geometry, and it matched above.
-                        (_, None) => continue,
-                    });
-                }
-                SvgNode::Text { state, .. } => {
-                    if let Some(Converted::Text(pieces, whole)) = next.next() {
-                        self.text(state, pieces, &whole, depth, out);
-                    }
-                }
-                SvgNode::Image { state, .. } => {
-                    if let Some(Converted::Image(Some((asset, map)))) = next.next() {
-                        let mut registers = registers(state);
-                        if registers.name.is_none() {
-                            registers.name = Some("Image".to_owned());
-                        }
-                        out.push(DrawingNode::Image {
-                            registers,
-                            asset,
-                            placement: self.placed(map),
-                        });
-                    }
                 }
             }
         }
+    }
+
+    /// A group of [`Self::map_one`]: its children mapped, as a group, a layer or the Guides layer
+    /// (criterion 144), or merged into its parent beyond the depth limit (criterion 44).
+    fn map_group(
+        &self,
+        (state, layer, children): (&NodeState, bool, &[SvgNode]),
+        index: usize,
+        (depth, guides): (usize, bool),
+        next: &mut impl Iterator<Item = Converted>,
+        out: &mut Vec<DrawingNode>,
+    ) {
+        let guides_layer = state.guides_layer && depth == 0;
+        if depth >= self.max_groups {
+            self.map(children, (depth, guides || guides_layer), next, out);
+            return;
+        }
+        let mut inner = Vec::new();
+        self.map(
+            children,
+            (depth + 1, guides || guides_layer),
+            next,
+            &mut inner,
+        );
+        let layer = layer && self.keep_layers && depth == 0;
+        if inner.is_empty() && !layer {
+            return;
+        }
+        let mut registers = registers(state);
+        if guides_layer {
+            // Its own hidden and locked state is not applied (criterion 144).
+            registers = DrawingRegisters {
+                name: Some("Guides".to_owned()),
+                ..DrawingRegisters::default()
+            };
+        }
+        if layer && registers.name.is_none() {
+            registers.name = Some(format!("Layer {}", index + 1));
+        }
+        if state.inkscape == Some(InkscapeObject::Box3d) && registers.name.is_none() {
+            registers.name = Some("3D box".to_owned());
+        }
+        out.push(DrawingNode::Group {
+            registers,
+            layer,
+            clip: false,
+            children: inner,
+        });
+    }
+
+    /// A leaf of [`Self::map_one`]: a path, primitive or clone with its registers and style.
+    fn map_leaf(
+        &self,
+        state: &NodeState,
+        leaf: &curvyo_svg_core::SvgLeaf,
+        guides: bool,
+        faces: &mut usize,
+        out: &mut Vec<DrawingNode>,
+    ) {
+        let mut registers = registers(state);
+        if state.inkscape == Some(InkscapeObject::Box3dSide) {
+            *faces += 1;
+        }
+        let geometry = shadow_primitive(leaf, self.matrix)
+            .map(|(shape, rotation)| LeafGeometry::Primitive(shape, rotation))
+            .or_else(|| leaf_geometry(&leaf.kind, self.matrix))
+            .map(|geometry| match geometry {
+                LeafGeometry::Path(mut outlines) if self.profile => {
+                    merge_closing_nodes(&mut outlines);
+                    LeafGeometry::Path(outlines)
+                }
+                other => other,
+            });
+        // Curvyo's own export names what has a name (criterion 62).
+        if registers.name.is_none() && !self.profile {
+            registers.name = inkscape_name(state, &leaf.kind, geometry.as_ref(), *faces);
+        }
+        if guides && !matches!(leaf.kind, LeafKind::Clone { .. }) {
+            registers.guide = true;
+        }
+        let style = leaf_style(leaf, geometry.as_ref(), self.matrix);
+        out.push(match (&leaf.kind, geometry) {
+            (LeafKind::Clone { original, matrix }, _) => DrawingNode::Clone {
+                registers,
+                original: *original,
+                matrix: self.clone_matrix(*matrix),
+            },
+            (_, Some(LeafGeometry::Path(mut outlines))) => {
+                if leaf.style.even_odd && leaf.style.fill.is_some() {
+                    rewind_even_odd(&mut outlines);
+                }
+                DrawingNode::Path {
+                    registers,
+                    outlines,
+                    style,
+                }
+            }
+            (_, Some(LeafGeometry::Primitive(shape, rotation))) => DrawingNode::Primitive {
+                registers,
+                shape,
+                rotation,
+                style,
+            },
+            // invariant: only a clone has no geometry, and it matched above.
+            (_, None) => return,
+        });
     }
 
     /// A map of the file's millimetres after the placement.
@@ -434,6 +457,7 @@ impl Mapper {
                 out.push(DrawingNode::Group {
                     registers,
                     layer: false,
+                    clip: false,
                     children: nodes,
                 });
             }
@@ -448,53 +472,5 @@ impl Mapper {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use curvyo_document_core::{RectBounds, Shape};
-
-    fn read(text: &str) -> SvgDrawing {
-        curvyo_svg_core::read_svg(text.as_bytes()).unwrap()
-    }
-
-    #[test]
-    fn ac3_the_import_is_centred_on_the_point_and_not_scaled() {
-        let drawing = read(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="400mm" height="400mm" viewBox="0 0 400 400">
-            <rect x="200" y="200" width="40" height="20"/><circle cx="300" cy="210" r="10"/></svg>"#,
-        );
-        let store = curvyo_text_core::FaceStore::new();
-        let fonts = ImportFaces {
-            faces: &[],
-            store: &store,
-            substitute: None,
-        };
-        let import = svg_import(
-            &drawing,
-            SvgPlacement::CentredOn(Point::new(50.0, 40.0)),
-            &fonts,
-            u64::MAX,
-        );
-        let DrawingNode::Primitive {
-            shape: Shape::Rect { bounds, .. },
-            ..
-        } = &import.nodes[0]
-        else {
-            panic!()
-        };
-        assert_eq!(bounds.width.as_mm(), 40.0);
-        let DrawingNode::Primitive {
-            shape: Shape::Ellipse { frame, .. },
-            ..
-        } = &import.nodes[1]
-        else {
-            panic!()
-        };
-        let left = bounds.origin.x;
-        let right = frame.center.x + frame.rx.as_mm();
-        assert!((f64::midpoint(left, right) - 50.0).abs() < 1e-9);
-        assert!((frame.center.x - bounds.origin.x - 100.0).abs() < 1e-9);
-        let RectBounds { origin, .. } = *bounds;
-        assert!((origin.y + 10.0 - 40.0).abs() < 1e-9);
-    }
-}
+#[path = "svg_import_tests.rs"]
+mod tests;

@@ -108,15 +108,18 @@ pub fn unit_boxes(objects: &[ObjectSnapshot], units: &[SelectedUnit]) -> BoxedUn
         objects,
         units,
         &crate::variable_artwork::synchronous_artwork,
+        &crate::clip::ClipMask::default(),
     )
 }
 
-/// Collects unit bounds using cached artwork for variable profiles.
+/// Collects unit bounds using cached artwork for variable profiles, each leaf of a clip group
+/// that is not entered by the box of its visible part (`specs/0067-clipping` criterion 9).
 #[must_use]
 pub fn unit_boxes_with_artwork(
     objects: &[ObjectSnapshot],
     units: &[SelectedUnit],
     artwork: &crate::VariableArtworkLookup<'_>,
+    clips: &crate::clip::ClipMask,
 ) -> BoxedUnits {
     let mut found = BoxedUnits::default();
     for unit in units {
@@ -125,8 +128,12 @@ pub fn unit_boxes_with_artwork(
             .iter()
             .filter_map(|leaf| objects.iter().find(|object| object.id() == *leaf))
             .filter_map(|object| {
-                crate::object_bounds::object_outline_bounds_with_artwork(object, artwork)
-                    .map(|(min, max)| AlignBox::new(min, max))
+                match clips.counted_box(object, |o| {
+                    crate::object_bounds::object_outline_bounds_with_artwork(o, artwork)
+                })? {
+                    crate::clip_visible::LeafBox::Box(min, max) => Some(AlignBox::new(min, max)),
+                    crate::clip_visible::LeafBox::Hidden => None,
+                }
             })
             .collect();
         if let Some(union) = AlignBox::union(&boxes) {
@@ -277,6 +284,7 @@ pub fn align_selection(
         input
             .artwork
             .unwrap_or(&crate::variable_artwork::synchronous_artwork),
+        input.units.clip_mask(),
     );
     let key_box = key.and_then(|id| {
         units
@@ -312,6 +320,7 @@ pub fn align_page(
         input
             .artwork
             .unwrap_or(&crate::variable_artwork::synchronous_artwork),
+        input.units.clip_mask(),
     );
     if boxes.is_empty() {
         return AlignOutcome::NothingSelected;
@@ -344,6 +353,7 @@ pub fn distribute_selection(
         input
             .artwork
             .unwrap_or(&crate::variable_artwork::synchronous_artwork),
+        input.units.clip_mask(),
     );
     if boxes.is_empty() {
         return AlignOutcome::NothingSelected;
@@ -371,6 +381,7 @@ pub fn distribute_page(
         input
             .artwork
             .unwrap_or(&crate::variable_artwork::synchronous_artwork),
+        input.units.clip_mask(),
     );
     if boxes.is_empty() {
         return AlignOutcome::NothingSelected;

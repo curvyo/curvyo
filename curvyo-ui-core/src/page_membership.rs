@@ -13,8 +13,8 @@ use std::collections::HashMap;
 use curvyo_document_core::{Document, NodeId, ObjectSnapshot, Page, PageContents, PageKind, Point};
 
 use crate::{
-    Units, VariableArtworkLookup, object_bounds::object_outline_bounds_with_artwork,
-    object_outline_bounds,
+    ClipMask, LeafBox, Units, VariableArtworkLookup,
+    object_bounds::object_outline_bounds_with_artwork, object_outline_bounds,
 };
 
 /// How far an object's bounds must reach onto a frame to count, per consumer.
@@ -181,25 +181,30 @@ pub fn page_contents(
     leaves: &[ObjectSnapshot],
 ) -> PageContents {
     contents_by(document, pages, membership, leaves, &mut |leaf| {
-        Some(object_outline_bounds(leaf))
+        let (min, max) = object_outline_bounds(leaf);
+        Some(LeafBox::Box(min, max))
     })
     .unwrap_or_default()
 }
 
 /// [`page_contents`] measuring a variable-width stroke by the box of its visible outline from
-/// `artwork`; `None` while `artwork` has no outline for one of them.
+/// `artwork` and a leaf of a clip group of `clips` (the root's) by its visible part
+/// (`specs/0067-clipping` criterion 9); `None` while `artwork` has no outline for one of them.
 #[must_use]
 pub fn page_contents_with_artwork(
     document: &Document,
     pages: &[Page],
     membership: &PageMembership,
     leaves: &[ObjectSnapshot],
-    artwork: &VariableArtworkLookup<'_>,
+    (artwork, clips): (&VariableArtworkLookup<'_>, &ClipMask),
 ) -> Option<PageContents> {
     contents_by(document, pages, membership, leaves, &mut |leaf| {
-        object_outline_bounds_with_artwork(leaf, artwork)
+        clips.counted_box(leaf, |o| object_outline_bounds_with_artwork(o, artwork))
     })
 }
+
+/// The two corners of a box, min and max.
+type Corners = (Point, Point);
 
 /// The ownership read behind [`page_contents`], with each leaf's box from `bounds`; `None` as soon
 /// as `bounds` has none for a leaf.
@@ -208,11 +213,12 @@ fn contents_by(
     pages: &[Page],
     membership: &PageMembership,
     leaves: &[ObjectSnapshot],
-    bounds: &mut dyn FnMut(&ObjectSnapshot) -> Option<(Point, Point)>,
+    bounds: &mut dyn FnMut(&ObjectSnapshot) -> Option<LeafBox>,
 ) -> Option<PageContents> {
     let units = Units::build(document, None);
     let mut order: Vec<NodeId> = Vec::new();
-    let mut boxes: HashMap<NodeId, ((Point, Point), Vec<NodeId>)> = HashMap::new();
+    // Each unit's box (none yet while only hidden leaves of a clip group came) and its leaves.
+    let mut boxes: HashMap<NodeId, (Option<Corners>, Vec<NodeId>)> = HashMap::new();
     for leaf in leaves {
         let id = leaf.id();
         if membership.placements.contains_key(&id) {
@@ -223,19 +229,24 @@ fn contents_by(
         } else {
             units.unit_of(id)
         };
-        let (min, max) = bounds(leaf)?;
+        let counted = bounds(leaf)?;
         let entry = boxes.entry(unit).or_insert_with(|| {
             order.push(unit);
-            ((min, max), Vec::new())
+            (None, Vec::new())
         });
-        let (lo, hi) = &mut entry.0;
-        *lo = Point::new(lo.x.min(min.x), lo.y.min(min.y));
-        *hi = Point::new(hi.x.max(max.x), hi.y.max(max.y));
+        if let LeafBox::Box(min, max) = counted {
+            entry.0 = Some(entry.0.map_or((min, max), |(lo, hi)| {
+                (
+                    Point::new(lo.x.min(min.x), lo.y.min(min.y)),
+                    Point::new(hi.x.max(max.x), hi.y.max(max.y)),
+                )
+            }));
+        }
         entry.1.push(id);
     }
     let mut contents = PageContents::new();
     for unit in order {
-        let Some(((min, max), ids)) = boxes.remove(&unit) else {
+        let Some((Some((min, max)), ids)) = boxes.remove(&unit) else {
             continue;
         };
         let centre = Point::new(f64::midpoint(min.x, max.x), f64::midpoint(min.y, max.y));

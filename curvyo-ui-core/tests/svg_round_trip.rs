@@ -255,6 +255,7 @@ fn everything() -> Vec<DrawingNode> {
                 ..DrawingRegisters::default()
             },
             layer: true,
+            clip: false,
             children: vec![
                 curved_close,
                 compound,
@@ -292,6 +293,7 @@ fn everything() -> Vec<DrawingNode> {
                 ..DrawingRegisters::default()
             },
             layer: true,
+            clip: false,
             children: vec![
                 rotated(rect, 30.0, default()),
                 rotated(plain_rect, 0.0, no_paint),
@@ -316,15 +318,18 @@ fn everything() -> Vec<DrawingNode> {
                 DrawingNode::Group {
                     registers: named("one"),
                     layer: false,
+                    clip: false,
                     children: vec![DrawingNode::Group {
                         registers: DrawingRegisters {
                             visible: false,
                             ..named("two")
                         },
                         layer: false,
+                        clip: false,
                         children: vec![DrawingNode::Group {
                             registers: named("three"),
                             layer: false,
+                            clip: false,
                             children: vec![rotated(polygon(0.0), 5.0, default())],
                         }],
                     }],
@@ -337,6 +342,7 @@ fn everything() -> Vec<DrawingNode> {
                 ..named("Hidden")
             },
             layer: true,
+            clip: false,
             children: Vec::new(),
         },
     ]
@@ -824,6 +830,7 @@ fn arb_document() -> impl Strategy<Value = Vec<DrawingNode>> {
                     ..named(&format!("Layer {i}"))
                 },
                 layer: true,
+                clip: false,
                 children,
             })
             .collect()

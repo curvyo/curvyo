@@ -309,8 +309,13 @@ impl SelectTool {
             [] => return Err(KeyEntryRefusal::NothingSelected),
             [_] => sole_selected(objects, selection).ok_or(KeyEntryRefusal::NothingSelected)?,
             _ => {
-                let group =
-                    Self::group_of(objects, selection).ok_or(KeyEntryRefusal::NothingSelected)?;
+                let group = Self::group_of_with_artwork(
+                    objects,
+                    selection,
+                    &crate::variable_artwork::synchronous_artwork,
+                    self.units.clip_mask(),
+                )
+                .ok_or(KeyEntryRefusal::NothingSelected)?;
                 self.open_group_entry_for_key(objects, selection, &group, key);
                 return Ok(());
             }

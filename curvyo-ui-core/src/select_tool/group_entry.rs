@@ -82,8 +82,19 @@ impl SelectTool {
         modifiers: (bool, bool),
     ) -> Option<SelectDoubleClickOutcome> {
         let (shift, ctrl) = modifiers;
-        let (group, handle) =
-            Self::group_handle_at(objects, selection, point, tolerances, shift, true)?;
+        let units = std::sync::Arc::clone(&self.units);
+        let (group, handle) = Self::group_handle_at_with_artwork(
+            objects,
+            selection,
+            point,
+            tolerances,
+            shift,
+            true,
+            (
+                &crate::variable_artwork::synchronous_artwork,
+                units.clip_mask(),
+            ),
+        )?;
         if self.last_press_handle != Some(handle) {
             return None;
         }

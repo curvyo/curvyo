@@ -32,6 +32,7 @@ pub(super) fn moving(nodes: &[NodeRead], selected: Option<&HashSet<NodeId>>) -> 
 pub(super) fn group_bounds(
     nodes: &[NodeRead],
     artwork: &crate::VariableArtworkLookup<'_>,
+    clips: &crate::clip::ClipMask,
 ) -> HashMap<NodeId, (Point, Point)> {
     let mut bounds = HashMap::new();
     let mut unavailable = HashSet::new();
@@ -39,10 +40,16 @@ pub(super) fn group_bounds(
         if !node.guide
             && let Some(object) = node.object()
         {
-            if let Some(value) = crate::object_bounds::object_bounds_with_artwork(object, artwork) {
-                bounds.insert(node.id, value);
-            } else {
-                unavailable.insert(node.id);
+            match clips.counted_box(object, |o| {
+                crate::object_bounds::object_bounds_with_artwork(o, artwork)
+            }) {
+                Some(crate::clip_visible::LeafBox::Box(min, max)) => {
+                    bounds.insert(node.id, (min, max));
+                }
+                Some(crate::clip_visible::LeafBox::Hidden) => {}
+                None => {
+                    unavailable.insert(node.id);
+                }
             }
         }
         if unavailable.contains(&node.id) {

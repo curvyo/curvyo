@@ -496,6 +496,8 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("offset_path", "Offset"),
     ("group", "Group"),
     ("ungroup", "Ungroup"),
+    ("set_clip", "Set clip"),
+    ("release_clip", "Release clip"),
     ("rename_node", "Rename"),
     ("set_node_visible", "Hide or show"),
     ("set_node_locked", "Lock or unlock"),
