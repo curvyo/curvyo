@@ -67,6 +67,7 @@ fn layer(name: &str, children: Vec<DrawingNode>) -> DrawingNode {
     DrawingNode::Group {
         registers: named(name),
         layer: true,
+        clip: false,
         children,
     }
 }

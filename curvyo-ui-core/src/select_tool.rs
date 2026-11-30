@@ -340,16 +340,18 @@ impl SelectTool {
         selection.retain_existing(objects);
         let shift = modifiers.shift;
         let origin = DragOrigin::new(point, handle_tolerances.drag_threshold_mm, shift);
-        let pickable = self.hit_objects(objects);
+        let units = std::sync::Arc::clone(&self.units);
+        let pickable = units.visible_at(self.hit_objects(objects), point);
         let target = press::classify_press_with_artwork(
             objects,
-            pickable,
+            &pickable,
             selection,
             point,
             tolerance,
             handle_tolerances,
             modifiers,
             artwork,
+            units.clip_mask(),
         );
         // An Alt press keeps the cycle: its release without movement
         // continues it.
@@ -374,14 +376,24 @@ impl SelectTool {
             // (criterion 15).
             PressTarget::CentreHandle => {
                 self.drag = SelectDrag::Moving(MoveDrag::new(
-                    origin, true, objects, selection, None, artwork,
+                    origin,
+                    true,
+                    objects,
+                    selection,
+                    None,
+                    (artwork, self.units.clip_mask()),
                 ));
                 self.last_press_handle = Some(EditHandle::Move);
                 SelectPointerDownOutcome::Selected
             }
             PressTarget::InsideSelectedBox => {
                 self.drag = SelectDrag::Moving(MoveDrag::new(
-                    origin, false, objects, selection, None, artwork,
+                    origin,
+                    false,
+                    objects,
+                    selection,
+                    None,
+                    (artwork, self.units.clip_mask()),
                 ));
                 SelectPointerDownOutcome::Selected
             }

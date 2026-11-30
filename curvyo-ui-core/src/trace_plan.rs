@@ -285,6 +285,7 @@ pub fn plan_trace(targets: &[TraceTarget], minter: &mut AnchorIdMinter) -> Trace
                 ..DrawingRegisters::default()
             },
             layer: false,
+            clip: false,
             children,
         };
         plan.items.push((target.image, group));

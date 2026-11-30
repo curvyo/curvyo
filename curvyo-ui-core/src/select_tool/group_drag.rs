@@ -138,7 +138,10 @@ impl SelectTool {
         handle: EditHandle,
         artwork: &crate::VariableArtworkLookup<'_>,
     ) {
-        let Some(group) = Self::group_of_with_artwork(objects, selection, artwork) else {
+        let units = std::sync::Arc::clone(&self.units);
+        let Some(group) =
+            Self::group_of_with_artwork(objects, selection, artwork, units.clip_mask())
+        else {
             return;
         };
         self.drag = SelectDrag::GroupTransforming(

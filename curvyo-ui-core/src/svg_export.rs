@@ -544,6 +544,7 @@ pub(crate) fn state_of(node: &NodeRead) -> ExportState {
         opacity: node.registers.opacity.get(),
         key: None,
         data: Vec::new(),
+        clip: None,
     }
 }
 

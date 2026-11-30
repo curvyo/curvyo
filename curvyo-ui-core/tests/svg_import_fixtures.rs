@@ -273,7 +273,8 @@ fn ac50_ac51_even_odd_files_fill_the_same() {
 fn ac13_unsupported_content_is_left_out() {
     let import = open("unsupported.svg");
     // Slice 2 (criterion 100): the embedded 1 x 1 PNG comes in as an image, last in the list.
-    assert_eq!(import.leaves, 8);
+    // `0067` slice 3 (criterion 43): the clip path now gives a clip group, its clip one more leaf.
+    assert_eq!(import.leaves, 9);
     assert!(matches!(
         leaves(&import.nodes).last(),
         Some(DrawingNode::Image { .. })

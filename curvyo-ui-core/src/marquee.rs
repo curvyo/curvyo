@@ -90,30 +90,7 @@ pub(crate) fn units_in_marquee_with_artwork(
     let slack = tolerance.as_mm();
     let (low_x, high_x) = (from.x.min(to.x) - slack, from.x.max(to.x) + slack);
     let (low_y, high_y) = (from.y.min(to.y) - slack, from.y.max(to.y) + slack);
-    // The extent of each object of the context: its leaves' corners together.
-    let mut extents: HashMap<NodeId, [f64; 4]> = HashMap::new();
-    let mut unavailable = std::collections::HashSet::new();
-    for object in objects {
-        let Some(bounds) = crate::oriented_box::oriented_bounds_with_artwork(object, artwork)
-        else {
-            unavailable.insert(units.unit_of(object.id()));
-            continue;
-        };
-        let corners = bounds.document_corners();
-        let (min_x, max_x) = extent(corners.iter().map(|c| c.x));
-        let (min_y, max_y) = extent(corners.iter().map(|c| c.y));
-        extents
-            .entry(units.unit_of(object.id()))
-            .and_modify(|e| {
-                *e = [
-                    e[0].min(min_x),
-                    e[1].max(max_x),
-                    e[2].min(min_y),
-                    e[3].max(max_y),
-                ];
-            })
-            .or_insert([min_x, max_x, min_y, max_y]);
-    }
+    let (extents, unavailable) = unit_extents(objects, units, artwork);
     objects
         .iter()
         .filter(|object| {
@@ -135,6 +112,47 @@ pub(crate) fn units_in_marquee_with_artwork(
         })
         .map(ObjectSnapshot::id)
         .collect()
+}
+
+/// The extent of each unit of the context, `[min_x, max_x, min_y, max_y]`: its leaves' corners
+/// together, a leaf of a clip group that is not entered by its visible part only
+/// (`specs/0067-clipping` criterion 9); and the units whose artwork is not ready.
+fn unit_extents(
+    objects: &[ObjectSnapshot],
+    units: &Units,
+    artwork: &crate::VariableArtworkLookup<'_>,
+) -> (HashMap<NodeId, [f64; 4]>, std::collections::HashSet<NodeId>) {
+    let mut extents: HashMap<NodeId, [f64; 4]> = HashMap::new();
+    let mut unavailable = std::collections::HashSet::new();
+    for object in objects {
+        let counted = units.clip_mask().counted_box(object, |leaf| {
+            let corners = crate::oriented_box::oriented_bounds_with_artwork(leaf, artwork)?
+                .document_corners();
+            let (min_x, max_x) = extent(corners.iter().map(|c| c.x));
+            let (min_y, max_y) = extent(corners.iter().map(|c| c.y));
+            Some((Point::new(min_x, min_y), Point::new(max_x, max_y)))
+        });
+        let (min_x, max_x, min_y, max_y) = match counted {
+            Some(crate::LeafBox::Box(min, max)) => (min.x, max.x, min.y, max.y),
+            Some(crate::LeafBox::Hidden) => continue,
+            None => {
+                unavailable.insert(units.unit_of(object.id()));
+                continue;
+            }
+        };
+        extents
+            .entry(units.unit_of(object.id()))
+            .and_modify(|e| {
+                *e = [
+                    e[0].min(min_x),
+                    e[1].max(max_x),
+                    e[2].min(min_y),
+                    e[3].max(max_y),
+                ];
+            })
+            .or_insert([min_x, max_x, min_y, max_y]);
+    }
+    (extents, unavailable)
 }
 
 /// The smallest and largest of `values`.

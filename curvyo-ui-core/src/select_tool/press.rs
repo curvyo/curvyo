@@ -94,6 +94,7 @@ pub fn classify_press(
         handle_tolerances,
         modifiers,
         &crate::variable_artwork::synchronous_artwork,
+        &crate::clip::ClipMask::default(),
     )
 }
 
@@ -109,6 +110,7 @@ pub fn classify_press_with_artwork(
     handle_tolerances: TransformHandleTolerances,
     modifiers: Modifiers,
     artwork: &crate::VariableArtworkLookup<'_>,
+    clips: &crate::clip::ClipMask,
 ) -> PressTarget {
     let shift = modifiers.shift;
     if PressTarget::arms_lasso(modifiers) {
@@ -126,7 +128,7 @@ pub fn classify_press_with_artwork(
             handle_tolerances,
             shift,
             true,
-            artwork,
+            (artwork, clips),
         ) {
             Some((_, EditHandle::Move)) => PressTarget::CentreHandle,
             Some((_, handle)) => PressTarget::Handle(handle),
@@ -202,7 +204,14 @@ pub(super) fn begin_object_press(
         if joins.is_some() {
             wider.add_all(units.leaves_with(&hit));
         }
-        let mut drag = MoveDrag::new(origin, false, objects, &wider, None, artwork);
+        let mut drag = MoveDrag::new(
+            origin,
+            false,
+            objects,
+            &wider,
+            None,
+            (artwork, units.clip_mask()),
+        );
         drag.joins = joins;
         drag.pending_toggle = Some(hit);
         return drag;
@@ -211,7 +220,14 @@ pub(super) fn begin_object_press(
         // A group is selected as a whole (`0023` criterion 8).
         selection.set(units.leaves_with(&hit));
     }
-    MoveDrag::new(origin, false, objects, selection, None, artwork)
+    MoveDrag::new(
+        origin,
+        false,
+        objects,
+        selection,
+        None,
+        (artwork, units.clip_mask()),
+    )
 }
 
 impl SelectTool {

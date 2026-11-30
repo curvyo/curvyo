@@ -83,7 +83,10 @@ impl SnapTargets {
             size,
             settings,
             exclusions,
-            &crate::variable_artwork::synchronous_artwork,
+            (
+                &crate::variable_artwork::synchronous_artwork,
+                &crate::clip::ClipMask::default(),
+            ),
         )
     }
 
@@ -92,7 +95,7 @@ impl SnapTargets {
         size: DocumentSize,
         settings: &SnapSettings,
         exclusions: SnapExclusions<'_>,
-        artwork: &crate::VariableArtworkLookup<'_>,
+        (artwork, clips): (&crate::VariableArtworkLookup<'_>, &crate::clip::ClipMask),
     ) -> Self {
         let mut entries = Vec::new();
         let moving_boxes = super::collection::moving(nodes, exclusions.boxes);
@@ -107,7 +110,7 @@ impl SnapTargets {
                     .filter(|id| !exclusions.boxes.is_some_and(|edited| edited.contains(id))),
             );
         }
-        let bounds = super::collection::group_bounds(nodes, artwork);
+        let bounds = super::collection::group_bounds(nodes, artwork, clips);
         let moving_groups = super::collection::moving_groups(nodes, &moving_boxes);
         let excluded_box = |id: NodeId| moving_boxes.contains(&id);
         let excluded_nodes = |id: NodeId| moving_nodes.contains(&id);
@@ -132,8 +135,10 @@ impl SnapTargets {
             if !read.guide
                 && settings.objects
                 && !excluded_box(read.id)
-                && let Some((min, max)) =
-                    crate::object_bounds::object_outline_bounds_with_artwork(object, artwork)
+                && let Some(crate::clip_visible::LeafBox::Box(min, max)) = clips
+                    .counted_box(object, |o| {
+                        crate::object_bounds::object_outline_bounds_with_artwork(o, artwork)
+                    })
             {
                 push_box(&mut entries, min, max, TargetKind::Box);
             }
@@ -207,10 +212,12 @@ impl SnapTargets {
             settings,
             exclusions,
             &crate::variable_artwork::synchronous_artwork,
+            &crate::clip::ClipMask::default(),
         )
     }
 
-    /// Builds snap targets using cached variable-stroke artwork.
+    /// Builds snap targets using cached variable-stroke artwork, the leaves of a clip group that
+    /// is not entered by the boxes of their visible parts (`specs/0067-clipping` criterion 9).
     #[must_use]
     pub fn gather_pages_with_artwork(
         nodes: &[NodeRead],
@@ -218,6 +225,7 @@ impl SnapTargets {
         settings: &SnapSettings,
         exclusions: SnapExclusions<'_>,
         artwork: &crate::VariableArtworkLookup<'_>,
+        clips: &crate::clip::ClipMask,
     ) -> Self {
         let mut targets = Self::gather_with_artwork(
             nodes,
@@ -227,7 +235,7 @@ impl SnapTargets {
                 ..*settings
             },
             exclusions,
-            artwork,
+            (artwork, clips),
         );
         if settings.page {
             for page in pages {

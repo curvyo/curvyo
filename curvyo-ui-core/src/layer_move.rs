@@ -179,6 +179,7 @@ pub const fn move_refusal_text(refusal: MoveRefusal) -> &'static str {
         MoveRefusal::TooDeep => "Groups can be nested 32 levels deep",
         MoveRefusal::IntoItself => "Cannot go into itself",
         MoveRefusal::InsideOwnOriginal => "A clone cannot go inside its own original.",
+        MoveRefusal::ClipLeavesGroup => "Release clip to move the clip out.",
         MoveRefusal::NotAContainer => "Only layers and groups hold objects",
         MoveRefusal::Nothing | MoveRefusal::NoSuchNode => "Nothing to move",
     }

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- specs/0067-clipping slice 3 (criteria 36 to 41): clip paths that become clip groups, and the
+     ones that are ignored without a message. Written by hand in Inkscape's dialect. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     width="200mm" height="200mm" viewBox="0 0 200 200">
+  <defs>
+    <clipPath id="circle" clipPathUnits="userSpaceOnUse">
+      <circle cx="30" cy="30" r="15"/>
+    </clipPath>
+    <clipPath id="two" clipPathUnits="userSpaceOnUse" transform="translate(60 0)">
+      <rect x="0" y="10" width="20" height="20"/>
+      <rect x="10" y="20" width="20" height="20" transform="rotate(10 20 30)"/>
+    </clipPath>
+    <clipPath id="box" clipPathUnits="objectBoundingBox">
+      <polygon points="0,0 1,0 0.5,1"/>
+    </clipPath>
+    <clipPath id="ring">
+      <path d="M 120 10 h 40 v 40 h -40 z M 130 20 h 20 v 20 h -20 z" clip-rule="evenodd"/>
+    </clipPath>
+    <clipPath id="text"><text x="0" y="0">A</text></clipPath>
+    <clipPath id="use"><use href="#circle"/></clipPath>
+    <clipPath id="nested" clip-path="url(#circle)"><rect x="0" y="0" width="5" height="5"/></clipPath>
+    <clipPath id="empty"></clipPath>
+    <clipPath id="hidden"><rect x="0" y="0" width="5" height="5" style="display:none"/></clipPath>
+    <rect id="in-defs" x="0" y="0" width="5" height="5" clip-path="url(#circle)"/>
+  </defs>
+  <g id="g-clipped" inkscape:label="Clipped group" clip-path="url(#circle)">
+    <rect x="10" y="10" width="40" height="40" fill="#ff0000"/>
+    <rect x="20" y="20" width="40" height="40" fill="#00ff00"/>
+  </g>
+  <path id="path-clipped" d="M 60 0 h 40 v 50 h -40 z" fill="#0000ff" clip-path="url(#two)"/>
+  <rect id="rect-box" x="60" y="60" width="40" height="20" fill="#000000" clip-path="url(#box)"/>
+  <rect id="rect-ring" x="110" y="0" width="60" height="60" fill="#888888" clip-path="url(#ring)"/>
+  <rect id="ignored-text" x="0" y="100" width="10" height="10" clip-path="url(#text)"/>
+  <rect id="ignored-use" x="20" y="100" width="10" height="10" clip-path="url(#use)"/>
+  <rect id="ignored-nested" x="40" y="100" width="10" height="10" clip-path="url(#nested)"/>
+  <rect id="ignored-missing" x="60" y="100" width="10" height="10" clip-path="url(#nothing)"/>
+  <rect id="ignored-external" x="80" y="100" width="10" height="10" clip-path="url(other.svg#circle)"/>
+  <rect id="ignored-empty" x="100" y="100" width="10" height="10" clip-path="url(#empty)"/>
+  <rect id="ignored-hidden" x="120" y="100" width="10" height="10" clip-path="url(#hidden)"/>
+  <g inkscape:groupmode="layer" inkscape:label="Layer clipped" clip-path="url(#circle)">
+    <rect x="0" y="150" width="10" height="10"/>
+  </g>
+</svg>

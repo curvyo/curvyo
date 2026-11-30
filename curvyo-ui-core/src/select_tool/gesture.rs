@@ -237,8 +237,9 @@ impl SelectTool {
                 Some(cycle) if cycle.continues_at(at, tolerance) => cycle,
                 _ => ClickCycle::fresh(at),
             };
-            let pickable = self.hit_objects(objects);
-            if let Some(chosen) = cycle.advance(pickable, tolerance, &self.units, artwork) {
+            let units = std::sync::Arc::clone(&self.units);
+            let pickable = units.visible_at(self.hit_objects(objects), at);
+            if let Some(chosen) = cycle.advance(&pickable, tolerance, &self.units, artwork) {
                 selection.set(&self.units.leaves_of_unit(chosen));
                 self.cycle = Some(cycle);
             }
@@ -250,7 +251,7 @@ impl SelectTool {
             pickable,
             &drag.line_to(point),
             tolerance,
-            artwork,
+            (artwork, self.units.clip_mask()),
         ));
         selection.retain_existing(objects);
         selection.apply(

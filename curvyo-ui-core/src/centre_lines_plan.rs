@@ -311,6 +311,7 @@ pub fn centre_lines_drawing(
                 ..DrawingRegisters::default()
             },
             layer: false,
+            clip: false,
             children,
         }
     };

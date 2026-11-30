@@ -13,7 +13,7 @@
     "paint": "none"
   },
   "display_unit": "mm",
-  "leaves": 7,
+  "leaves": 8,
   "nodes": [
     {
       "Group": {
@@ -153,8 +153,117 @@
                       "visible": true
                     }
                   }
+                },
+                {
+                  "Path": {
+                    "outlines": [
+                      {
+                        "anchors": [
+                          {
+                            "handle_in": {
+                              "x": 0.0,
+                              "y": 0.0
+                            },
+                            "handle_out": {
+                              "x": 0.0,
+                              "y": 0.0
+                            },
+                            "kind": "corner",
+                            "point": {
+                              "x": 150.0,
+                              "y": 150.0
+                            }
+                          },
+                          {
+                            "handle_in": {
+                              "x": 0.0,
+                              "y": 0.0
+                            },
+                            "handle_out": {
+                              "x": 0.0,
+                              "y": 0.0
+                            },
+                            "kind": "corner",
+                            "point": {
+                              "x": 170.0,
+                              "y": 150.0
+                            }
+                          },
+                          {
+                            "handle_in": {
+                              "x": 0.0,
+                              "y": 0.0
+                            },
+                            "handle_out": {
+                              "x": 0.0,
+                              "y": 0.0
+                            },
+                            "kind": "corner",
+                            "point": {
+                              "x": 170.0,
+                              "y": 170.0
+                            }
+                          },
+                          {
+                            "handle_in": {
+                              "x": 0.0,
+                              "y": 0.0
+                            },
+                            "handle_out": {
+                              "x": 0.0,
+                              "y": 0.0
+                            },
+                            "kind": "corner",
+                            "point": {
+                              "x": 150.0,
+                              "y": 170.0
+                            }
+                          }
+                        ],
+                        "closed": true
+                      }
+                    ],
+                    "registers": {
+                      "locked": false,
+                      "name": null,
+                      "opacity": 1.0,
+                      "visible": true
+                    },
+                    "style": {
+                      "fill": {
+                        "color": {
+                          "b": 0,
+                          "g": 0,
+                          "r": 0
+                        },
+                        "enabled": false,
+                        "opacity": 1.0
+                      },
+                      "stroke": {
+                        "cap": "butt",
+                        "color": {
+                          "b": 0,
+                          "g": 0,
+                          "r": 0
+                        },
+                        "dash": [],
+                        "enabled": true,
+                        "join": "miter",
+                        "markers": {
+                          "end": "none",
+                          "mid": "none",
+                          "mid_count": 1,
+                          "mid_place": "spaced",
+                          "start": "none"
+                        },
+                        "opacity": 1.0,
+                        "width": 0.25
+                      }
+                    }
+                  }
                 }
               ],
+              "clip": true,
               "layer": false,
               "registers": {
                 "locked": false,

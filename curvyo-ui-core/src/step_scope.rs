@@ -495,6 +495,8 @@ pub const EDIT_STEPS: &[&str] = &[
     "offset_path",
     "group",
     "ungroup",
+    "set_clip",
+    "release_clip",
     "rename_node",
     "set_node_opacity",
     "move_nodes",

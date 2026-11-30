@@ -1,5 +1,5 @@
 //! An imported leaf's style and fill rule (`specs/0024-svg-import-export` criteria 37 to 41, 50
-//! and 51): the reader's resolved style as a model style, and an even-odd fill re-wound by depth
+//! and 51): the reader's resolved style as a model style (shadow data and gradient included), and an even-odd fill re-wound by depth
 //! so the nonzero fill of the compound path looks the same, where that is possible.
 
 use curvyo_document_core::{
@@ -129,6 +129,33 @@ pub(crate) fn rewind_even_odd(outlines: &mut [DrawingOutline]) {
             outlines[index].anchors = reversed(&outlines[index].anchors);
         }
     }
+}
+
+/// The style of a leaf with `geometry`: its SVG style, the shadow data and the gradient fill
+/// fitted to the leaf's frame.
+pub(crate) fn leaf_style(
+    leaf: &curvyo_svg_core::SvgLeaf,
+    geometry: Option<&crate::svg_import_shapes::LeafGeometry>,
+    matrix: kurbo::Affine,
+) -> Style {
+    let mut style = model_style(&leaf.style);
+    crate::svg_import_shadow::apply_shadow_style(leaf, &mut style);
+    let frame = match geometry {
+        Some(crate::svg_import_shapes::LeafGeometry::Path(outlines)) => {
+            crate::svg_import_gradient::outlines_box(outlines)
+        }
+        Some(crate::svg_import_shapes::LeafGeometry::Primitive(shape, rotation)) => Some(
+            curvyo_document_core::primitive_gradient_box(shape, *rotation),
+        ),
+        None => None,
+    };
+    crate::svg_import_gradient::apply_gradient(
+        &mut style,
+        leaf.style.fill_gradient.as_ref(),
+        matrix,
+        frame,
+    );
+    style
 }
 
 #[cfg(test)]

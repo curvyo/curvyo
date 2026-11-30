@@ -7,6 +7,7 @@
 use curvyo_document_core::{ObjectSnapshot, Point};
 
 use super::SelectTool;
+use crate::clip::ClipMask;
 use crate::group_box::{GroupSelection, group_handles, hit_group_handle, is_drawn_group_handle};
 use crate::group_transform::group_pivot;
 use crate::object_selection::ObjectSelection;
@@ -24,20 +25,23 @@ impl SelectTool {
             objects,
             selection,
             &crate::variable_artwork::synchronous_artwork,
+            &ClipMask::default(),
         )
     }
 
-    /// Gets the selected group using cached variable-stroke artwork.
+    /// Gets the selected group using cached variable-stroke artwork, a clip group that is not
+    /// entered by the box of its visible region (`specs/0067-clipping` criterion 9).
     #[must_use]
     pub fn group_of_with_artwork(
         objects: &[ObjectSnapshot],
         selection: &ObjectSelection,
         artwork: &crate::VariableArtworkLookup<'_>,
+        clips: &ClipMask,
     ) -> Option<GroupSelection> {
         if selection.ids().len() < 2 {
             return None;
         }
-        GroupSelection::from_objects_with_artwork(objects, selection.ids(), artwork)
+        GroupSelection::from_objects_with_artwork(objects, selection.ids(), artwork, clips)
     }
 
     /// Every handle the group box of the current multi-selection shows right
@@ -77,11 +81,15 @@ impl SelectTool {
             tolerances,
             shift,
             include_move,
-            &crate::variable_artwork::synchronous_artwork,
+            (
+                &crate::variable_artwork::synchronous_artwork,
+                &ClipMask::default(),
+            ),
         )
     }
 
-    /// Finds a group handle using cached variable-stroke artwork.
+    /// Finds a group handle using cached variable-stroke artwork and the clip groups that are
+    /// not entered.
     #[must_use]
     pub fn group_handle_at_with_artwork(
         objects: &[ObjectSnapshot],
@@ -90,9 +98,9 @@ impl SelectTool {
         tolerances: TransformHandleTolerances,
         shift: bool,
         include_move: bool,
-        artwork: &crate::VariableArtworkLookup<'_>,
+        (artwork, clips): (&crate::VariableArtworkLookup<'_>, &ClipMask),
     ) -> Option<(GroupSelection, EditHandle)> {
-        let group = Self::group_of_with_artwork(objects, selection, artwork)?;
+        let group = Self::group_of_with_artwork(objects, selection, artwork, clips)?;
         let handles = group_handles(&group, group.bounds(), &tolerances, shift);
         let hit = hit_group_handle(
             &group,

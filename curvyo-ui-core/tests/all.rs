@@ -67,6 +67,8 @@ mod acceptance_0061_tester;
 mod acceptance_0066_rev2;
 #[path = "acceptance_0066_rev5.rs"]
 mod acceptance_0066_rev5;
+#[path = "acceptance_0067_tester.rs"]
+mod acceptance_0067_tester;
 #[path = "acceptance_0069_tester.rs"]
 mod acceptance_0069_tester;
 #[path = "acceptance_0075_tester.rs"]
@@ -157,6 +159,8 @@ mod align;
 mod align_commit;
 #[path = "boolean_open_0054.rs"]
 mod boolean_open_0054;
+#[path = "clip_export.rs"]
+mod clip_export;
 #[path = "code_paint.rs"]
 mod code_paint;
 #[path = "codes_barcodes.rs"]
@@ -257,6 +261,8 @@ mod stretch_conversion;
 mod stroke_fill_hit_order;
 #[path = "style_panel.rs"]
 mod style_panel;
+#[path = "svg_clip_import.rs"]
+mod svg_clip_import;
 #[path = "svg_export_options.rs"]
 mod svg_export_options;
 #[path = "svg_gradient.rs"]

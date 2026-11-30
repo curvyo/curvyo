@@ -169,6 +169,7 @@ pub fn arrange_selection_in_grid(
         input
             .artwork
             .unwrap_or(&crate::variable_artwork::synchronous_artwork),
+        input.units.clip_mask(),
     );
     if boxes.len() < 2 {
         return AlignOutcome::NothingSelected;
