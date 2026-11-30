@@ -125,5 +125,5 @@ fn a_hinge_box_draws_its_badges_and_glue_hatch_and_never_a_warning_tone() {
     // Far out, only the big plates keep a badge.
     assert!(overlay(&marks, &id, &id, 2.0, true).discs.len() < o.discs.len());
     // The pick-mode hover draws none of it.
-    assert!(overlay(&marks, &id, &id, 0.1, false).lines.is_empty());
+    assert_eq!(overlay(&marks, &id, &id, 0.1, false).lines, []);
 }

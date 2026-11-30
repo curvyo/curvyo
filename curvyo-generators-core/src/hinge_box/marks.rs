@@ -72,6 +72,9 @@ pub(super) fn bounds(ring: &[Point]) -> (f64, f64, f64, f64) {
         })
 }
 
+/// The grid over a part's box searched for a badge point.
+const GRID: u32 = 15;
+
 /// Where a part's badge goes: the middle of its bounding box when that is material, else the
 /// point of a grid over it that is material with the most room round it.
 fn badge_point(paths: &[Vec<Point>]) -> Point {
@@ -80,7 +83,6 @@ fn badge_point(paths: &[Vec<Point>]) -> Point {
     if in_material(paths, middle) {
         return middle;
     }
-    const GRID: u32 = 15;
     let mut best = (middle, -1.0);
     for i in 0..=GRID {
         for j in 0..=GRID {
