@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 
 import { useSliderPointer } from "@/hooks/useSliderPointer";
+import { useSliderWheel } from "@/hooks/useSliderWheel";
 import type { HsvTriple } from "@/hooks/useStylePanel";
 import { type PickerSeen, pickerStep } from "@/lib/pickerSync";
 
@@ -148,6 +149,11 @@ export function ColourPicker({
   const [seen, setSeen] = useState<PickerSeen>({ rgb: null, source: null });
   const [own, setOwn] = useState<number | null>(null);
   const areaCanvas = useRef<HTMLCanvasElement>(null);
+  const areaSlider = useRef<HTMLDivElement>(null);
+  const hueSlider = useRef<HTMLDivElement>(null);
+  // No PageUp or PageDown here: Shift is the keys' coarse step.
+  useSliderWheel(areaSlider, "shift");
+  useSliderWheel(hueSlider, "shift");
   const hueCanvas = useRef<HTMLCanvasElement>(null);
 
   const read = pickerStep(seen, rgb, own, hsvOf, mixed);
@@ -300,6 +306,7 @@ export function ColourPicker({
         help={HELP_COLOUR}
       >
         <div
+          ref={areaSlider}
           role="slider"
           tabIndex={0}
           aria-keyshortcuts="Enter F2"
@@ -339,6 +346,7 @@ export function ColourPicker({
         help={HELP_COLOUR}
       >
         <div
+          ref={hueSlider}
           role="slider"
           tabIndex={0}
           aria-keyshortcuts="Enter F2"

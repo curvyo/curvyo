@@ -5,6 +5,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { usePlayBar } from "@/hooks/usePlayBar";
 import { usePublishPlayBarClearance } from "@/hooks/usePlayBarClearance";
 import { useSliderPointer } from "@/hooks/useSliderPointer";
+import { useSliderWheel } from "@/hooks/useSliderWheel";
 import type { WasmSession } from "@/lib/editorSession";
 import { barPlace, readoutParts, sliderMinWidth } from "@/lib/outputText";
 import { SLIDER_INSET_PX, SLIDER_THUMB_PX, SliderMarks } from "@/components/ui/slider";
@@ -79,6 +80,7 @@ export function PlayBar({ getSession, frame }: { getSession: () => WasmSession |
   const inner = Math.max(1, trackWidth - 2 * INSET);
   const thumbLeft = INSET + fraction * inner;
   const at = (x: number) => Math.min(1, Math.max(0, (x - INSET) / inner));
+  useSliderWheel(track);
   const pointer = useSliderPointer({
     thumb: () => ({ at: { x: thumbLeft, y: TARGET_HEIGHT / 2 }, radius: THUMB / 2 }),
     onClick: (point) => play.seek(at(point.x)),

@@ -92,7 +92,7 @@ export function usePreviewGesture(
     const onRelease = () => commit();
     const onStepKeyUp = (event: KeyboardEvent) => {
       // The keys that step a slider: a held key is one gesture, one commit.
-      if (event.key.startsWith("Arrow") || event.key === "Home" || event.key === "End") {
+      if (event.key.startsWith("Arrow") || event.key.startsWith("Page") || event.key === "Home" || event.key === "End") {
         commit();
       }
     };
