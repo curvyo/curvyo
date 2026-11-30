@@ -55,8 +55,10 @@ links and 87 GB (`docs/guides/build-performance.md`). Beside it:
 - `budget` (`tests/budget.rs`): the files that measure time.
 - The files the wasm job of `ci.yml` runs by name (`[[test]]` in the crate's `Cargo.toml`).
 
-Run one file with `cargo nextest run -p <crate> -E 'test(/^<file>::/)'` or
-`cargo test -p <crate> --test all <file>::`.
+Run one crate with `cargo nextest run --workspace -E 'package(<crate>)'` and one file with
+`cargo nextest run --workspace -E 'package(<crate>) & test(/^<file>::/)'`. Not `-p <crate>`: it
+resolves other dependency features than `--workspace`, so it builds a second copy of the crate's
+libraries and test binaries beside the ones the gate uses (`docs/guides/build-performance.md` §1).
 
 ## Rules
 
