@@ -30,6 +30,19 @@ const BAND: ShownWhen = ShownWhen::Is {
     key: "hinge",
     choice: "band",
 };
+/// The Opening angle: the hinges with a stop (In wall opens freely).
+const STOPPED: ShownWhen = ShownWhen::Any {
+    conditions: &[
+        ShownWhen::Is {
+            key: "hinge",
+            choice: "pin",
+        },
+        ShownWhen::Is {
+            key: "hinge",
+            choice: "band",
+        },
+    ],
+};
 /// The rows the Pin and In wall hinges share (the axle hole).
 const PIVOT: ShownWhen = ShownWhen::Any {
     conditions: &[
@@ -68,7 +81,7 @@ fn hinge() -> ParamGroup {
     let mut params = vec![
         choice("hinge", "Hinge", HINGE, "wall"),
         choice("hinge_side", "Hinge side", SIDES, "back"),
-        tracked(opening, 45.0, 180.0, Linear),
+        when(tracked(opening, 45.0, 180.0, Linear), STOPPED),
         when(
             tracked(
                 automatic(length(

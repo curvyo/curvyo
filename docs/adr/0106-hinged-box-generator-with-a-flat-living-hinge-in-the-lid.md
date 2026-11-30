@@ -740,5 +740,9 @@ Customer, PR #550 review 2026-11-30: In wall becomes the default `hinge` (an abs
 wall; an unknown id still reads Pin, decision 11), and the axle hole becomes a row `hinge_hole`
 (Pin and In wall, automatic at its least). No format change: a new row is additive, and a box stored
 without `hinge` before this change now reads In wall (pre-release, customer: old files do not
-matter). Moving the axis closer to the wall (pin at the lid's very back, a U-shaped ear) needs a new
-stop for the lid and is open as Frage HINGE-EAR.
+matter). Frage 484 HINGE-EAR A (customer, 2026-11-30): the In wall pin sits at the lid's very back
+(the lid's tail is the pin's half width, no stop); the axis lies `pin/2 + t/2` behind the back wall,
+the least that lets the lid's back corner turn clear of the wall's top edge through a full half
+turn, and the ear's ring is one thickness (11.2 mm behind the wall at 3 mm, from 13.2 mm). The
+Opening angle row is hidden for In wall (the stored value is kept); the lid opens freely. Pin and
+Band are unchanged.

@@ -36,7 +36,7 @@ fn sizes(entries: &[(&str, f64)], angle: f64) -> Sizes {
 }
 
 fn pivot(s: &Sizes) -> Pivot {
-    Pivot::new(s.thickness, s.angle)
+    s.pivot()
 }
 
 fn assert_on_one_line(a: &[f64], b: &[f64], tolerance: f64, what: &str) {
@@ -128,15 +128,16 @@ fn distance(seg: &Seg, point: Point) -> f64 {
 }
 
 #[test]
-fn the_ear_stands_ten_mm_above_the_top_and_13_2_mm_behind_the_hinge_wall_at_the_defaults() {
-    for (angle, behind) in [(120.0, 13.2), (150.0, 16.7)] {
+fn the_ear_stands_9_2_mm_above_the_top_and_11_2_mm_behind_the_hinge_wall_at_the_defaults() {
+    // No stop: the Opening angle does not move the ear (Frage 484 A).
+    for (angle, behind) in [(120.0, 11.2), (150.0, 11.2)] {
         let s = sizes(&[], angle);
         let p = plates(&s);
         let pivot = pivot(&s);
         let d = s.outer_depth();
         let right = ear::cheek(&p[4], &pivot, false);
         let b = right[0].bounds();
-        assert!((-b.1 - 10.0).abs() < 1e-9, "{angle}: above {}", -b.1);
+        assert!((-b.1 - 9.2).abs() < 1e-9, "{angle}: above {}", -b.1);
         assert!((-b.0 - behind).abs() < 0.05, "{angle}: behind {}", -b.0);
         let left = ear::cheek(&p[3], &pivot, true);
         let b = left[0].bounds();
@@ -177,26 +178,26 @@ fn no_contour_of_the_cheek_wall_comes_nearer_the_hole_than_the_ear_ring() {
                     "{t} {angle}: the outline {nearest} from the axis"
                 );
                 let ring = nearest - pivot.hole;
-                assert!(ring >= 4.0 * t / 3.0 - Q - 1e-9, "{t} {angle}: ring {ring}");
+                assert!(ring >= t - 1e-9, "{t} {angle}: ring {ring}");
             }
         }
     }
-    let ring = Pivot::new(3.0, 120.0_f64.to_radians());
-    assert!((ring.outer - ring.hole - 3.8).abs() < 1e-9);
+    let ring = Pivot::free(3.0, 9.4);
+    assert!((ring.outer - ring.hole - 3.0).abs() < 1e-9);
 }
 
 #[test]
-fn the_lid_is_cut_out_a_thickness_deep_to_8_7_mm_in_front_of_the_hinge_wall() {
+fn the_lid_is_cut_out_a_thickness_deep_to_7_9_mm_in_front_of_the_hinge_wall() {
     let s = sizes(&[], 120.0);
     let pivot = pivot(&s);
-    assert!((cut_out_length(&pivot) - 20.2).abs() < 0.05);
+    assert!((cut_out_length(&pivot) - 13.4).abs() < 0.05);
     let (width, depth, t) = (s.outer_width(), s.outer_depth(), s.thickness);
     let plate = ear::lid_plate(&pivot, width, depth);
     let lid = ear::lid(&plate, &pivot, depth);
     let length = depth + pivot.behind + pivot.tail;
     let height = width - 2.0 * Q;
     let cut = depth - pivot.outer - Q;
-    assert!((cut - (depth - 8.7)).abs() < 1e-9);
+    assert!((cut - (depth - 7.9)).abs() < 1e-9);
     let axis = depth + pivot.behind;
     let (near, far) = (axis - pivot.pin / 2.0, axis + pivot.pin / 2.0);
     for corner in [
@@ -219,7 +220,8 @@ fn the_lid_is_cut_out_a_thickness_deep_to_8_7_mm_in_front_of_the_hinge_wall() {
     ] {
         assert!(has_vertex(&lid, corner), "{corner:?}");
     }
-    assert_eq!(lid.segs.len(), 16, "the lid is these sixteen corners");
+    // The pins end flush with the lid's back end (no tail), so two corners are one each side.
+    assert_eq!(lid.segs.len(), 14, "the lid is these corners");
     // The lid's back part between the ears: a running gap from each ear's inner face.
     let between = height - 2.0 * t;
     assert!((between - (width - 2.0 * t - 2.0 * Q)).abs() < 1e-9);
@@ -231,13 +233,13 @@ fn in_hinge_wall((y, z): (f64, f64), t: f64) -> bool {
 }
 
 #[test]
-fn opening_the_lid_keeps_a_running_gap_from_the_ears_and_stops_on_the_hinge_wall() {
+fn opening_the_lid_all_the_way_keeps_a_running_gap_from_the_ears_and_clears_the_hinge_wall() {
     for t in [1.5, 3.0, 6.0] {
-        for angle in [110.0, 120.0, 135.0, 150.0] {
+        for angle in [120.0_f64] {
             let s = sizes(&[("thickness", t)], angle);
             let p = plates(&s);
             let pivot = pivot(&s);
-            let what = format!("{t} mm, {angle} degrees");
+            let what = format!("{t} mm");
             // The ear in the section plane (y = the plate's x, z = minus its y): the pieces of
             // the right cheek's outline above the top or behind the hinge wall.
             let cheek = ear::cheek(&p[4], &pivot, false);
@@ -283,7 +285,7 @@ fn opening_the_lid_keeps_a_running_gap_from_the_ears_and_stops_on_the_hinge_wall
                 between.push((back, t * f64::from(k) / 20.0));
             }
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let steps = (angle * 2.0) as u32;
+            let steps = 360_u32; // the lid turns freely: every half degree up to 180
             for step in 0..steps {
                 let turn = (f64::from(step) * 0.5).to_radians();
                 for point in &over {
@@ -304,13 +306,6 @@ fn opening_the_lid_keeps_a_running_gap_from_the_ears_and_stops_on_the_hinge_wall
                     );
                 }
             }
-            let corner = pivot.turned((back, 0.0), angle.to_radians());
-            assert!(
-                corner.0.abs() < 0.1,
-                "{what}: first contact at y {}",
-                corner.0
-            );
-            assert!(-corner.1 >= t / 2.0 - 1e-6, "{what}: depth {}", -corner.1);
         }
     }
 }

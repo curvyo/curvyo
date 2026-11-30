@@ -155,3 +155,7 @@ Requirements: R-EDIT-055 (generators). Neighbours: `0141`, `0147`, `0149`, `0151
     two running gaps. A typed value is clamped between that and what the wall height (ear 2 t under
     the top) and half the depth allow; the disc is a running gap smaller than the hole and the
     ear's ring keeps 4 t / 3 less a running gap, so a bigger hole makes a bigger ear.
+44. **In wall opens freely** (Frage 484 HINGE-EAR A, customer 2026-11-30): the pin sits at the
+    lid's very back, the lid has no stop, the Opening angle row is hidden for In wall (its stored
+    value is kept), and the lid turns half a turn without touching the hinge wall or the ears (a
+    test sweeps it). The axis lies `pin/2 + t/2` behind the wall, the ear's ring is one thickness.

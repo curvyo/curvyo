@@ -131,13 +131,20 @@ pub(crate) fn clamp(v: &mut Values<'_>, hinge: Hinge) -> (Sizes, FingerFit) {
     let mut hole = least_hole(t);
     match hinge {
         Hinge::Pin | Hinge::Wall => {
-            v.limit_degrees("hinge_angle", PIN_ANGLE.0, PIN_ANGLE.1);
+            // In wall has no stop (Frage 484 A): its Opening angle row is hidden and unused.
+            if hinge == Hinge::Pin {
+                v.limit_degrees("hinge_angle", PIN_ANGLE.0, PIN_ANGLE.1);
+            }
             // The bearing's glue lobe keeps a thickness of side wall below it; the ear keeps
             // the same least height (ADR 0106 Amendment 3 decision 4).
             v.limit_mm("inner_height", 16.0 * t / 3.0, f64::MAX);
             // The ear's ring stays 2 t under the wall's top and the lid's cut-out inside half
             // the depth, so a bigger hole is bounded by both.
-            let ring = 4.0 * t / 3.0 - RUNNING_GAP;
+            let ring = if hinge == Hinge::Wall {
+                t
+            } else {
+                4.0 * t / 3.0 - RUNNING_GAP
+            };
             let room = (v.mm("inner_height") - 2.0 * t).min(v.mm(depth_key) / 2.0);
             let most = (2.0 * (room - ring)).max(hole);
             if v.own("hinge_hole").is_some() {
@@ -165,7 +172,7 @@ pub(crate) fn clamp(v: &mut Values<'_>, hinge: Hinge) -> (Sizes, FingerFit) {
         limits.extend(hollow_limits(v, (width, height, t), catch));
     }
     let angle = v.degrees("hinge_angle").to_radians();
-    let ear = (hinge == Hinge::Wall).then(|| Pivot::with_hole(t, angle, hole).outer);
+    let ear = (hinge == Hinge::Wall).then(|| Pivot::for_hinge(hinge, t, angle, hole).outer);
     let (fit, hinge_run) = fit(v, [width, depth, height], joint, ear);
     let sizes = Sizes {
         hinge,
