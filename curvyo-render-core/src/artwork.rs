@@ -82,6 +82,28 @@ pub fn build_artwork_greyed(
     grey: &dyn Fn(NodeId) -> bool,
     view: ViewTransform,
 ) -> DrawList {
+    build_artwork_clipped(
+        objects,
+        guides,
+        grey,
+        view,
+        &crate::clip_span::ClipPlan::default(),
+    )
+}
+
+/// [`build_artwork_greyed`] with the clip groups of `plan` (ADR 0109 §4): each clip group's
+/// content is drawn inside a clip span of the list ([`DrawList::clip_marks`]) and its clip leaf
+/// is not drawn (`specs/0067-clipping` criteria 6, 8); an entered clip group's content is drawn
+/// whole at the context dim first and then inside its clip (criterion 10).
+#[must_use]
+#[allow(clippy::implicit_hasher)]
+pub fn build_artwork_clipped(
+    objects: &[ObjectSnapshot],
+    guides: &HashSet<NodeId>,
+    grey: &dyn Fn(NodeId) -> bool,
+    view: ViewTransform,
+    plan: &crate::clip_span::ClipPlan,
+) -> DrawList {
     let marking = (!guides.is_empty()).then(|| crate::guide_style::marking_style(view));
     let mut budgets = FrameBudgets {
         dashes: DashBudget::per_frame(),
@@ -90,13 +112,19 @@ pub fn build_artwork_greyed(
     };
     let mut list = DrawList::default();
     let mut shared = SharedOutlines::default();
-    for object in objects {
+    let mut spans = crate::clip_span::OpenSpans::default();
+    for step in crate::clip_span::steps(objects, plan) {
+        let object = step.object.as_ref();
+        if !plan.is_empty() {
+            spans.enter(&mut list, &step.chain, plan, view);
+        }
         if let Some(style) = marking.as_ref().filter(|_| guides.contains(&object.id())) {
             draw_guide(&mut list, object, style, view, &mut budgets);
             continue;
         }
         draw_one(&mut list, &mut shared, object, grey, view, &mut budgets);
     }
+    spans.close_to(&mut list, 0);
     list
 }
 

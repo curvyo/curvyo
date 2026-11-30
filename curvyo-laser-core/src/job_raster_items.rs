@@ -48,6 +48,8 @@ pub(crate) struct RasterLeaf<'a> {
     stacking: u32,
     rings: Vec<Vec<PointUm>>,
     kind: RasterKind<'a>,
+    /// The clip area the leaf's dots are masked by (`specs/0067-clipping` criterion 27).
+    clip: Option<&'a curvyo_geometry_core::ClipArea>,
 }
 
 /// The dot settings of the raster item `geometry` of a block with `numbers` (ADR 0072 amendment
@@ -170,7 +172,10 @@ pub(crate) fn raster_sweeps(
         let mut all = u64::MAX;
         advance_leaf(leaf, numbers, caches, &mut all, false);
         let key = leaf_key(leaf, numbers);
-        let sweeps = caches.sweeps.get(leaf.node, key).unwrap_or_default();
+        let mut sweeps = caches.sweeps.get(leaf.node, key).unwrap_or_default();
+        if let Some(area) = leaf.clip {
+            sweeps = Arc::new(crate::job_raster_clip::mask_sweeps(&sweeps, area));
+        }
         out.extend(
             sweeps
                 .iter()
@@ -235,6 +240,7 @@ pub(crate) fn raster_leaf<'a>(leaf: &'a LeafInput, raster: &mut Vec<RasterLeaf<'
             stacking: leaf.stacking,
             rings,
             kind: raster_kind,
+            clip: leaf.clip.as_deref(),
         });
     }
 }

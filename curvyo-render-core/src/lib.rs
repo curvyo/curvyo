@@ -16,6 +16,7 @@
 mod artwork;
 mod carrier_line;
 mod centre_line_preview;
+mod clip_span;
 mod clone_marks;
 mod color;
 mod context_dim;
@@ -68,9 +69,12 @@ mod toolpath_look;
 mod trace_mask_overlay;
 mod width_handles;
 
-pub use artwork::{build_artwork, build_artwork_greyed, build_artwork_with_guides};
+pub use artwork::{
+    build_artwork, build_artwork_clipped, build_artwork_greyed, build_artwork_with_guides,
+};
 pub use carrier_line::{build_carrier_hover, build_carrier_lines, build_carrier_picked};
 pub use centre_line_preview::build_centre_line_preview;
+pub use clip_span::{ClipMark, ClipPlan};
 pub use clone_marks::{CloneTrace, build_clone_marks, build_no_solution_outlines};
 pub use color::RgbaColor;
 pub use context_dim::{CONTEXT_DIM, dim_outside};

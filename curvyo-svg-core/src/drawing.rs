@@ -62,6 +62,14 @@ pub enum PageBackground {
     Colour(Rgb, f64),
 }
 
+/// The clip of an element (`specs/0067-clipping` slice 3): its `<clipPath>`'s children in
+/// millimetres, each closed, with whether its `clip-rule` is `evenodd`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SvgClip {
+    /// The children's outlines and rules, in order.
+    pub children: Vec<(BezPath, bool)>,
+}
+
 /// The node registers every node carries.
 #[allow(clippy::struct_excessive_bools)] // independent registers of the file
 #[derive(Debug, Clone, PartialEq)]
@@ -81,6 +89,9 @@ pub struct NodeState {
     pub inkscape: Option<InkscapeObject>,
     /// A top-level layer with `curvyo:guides="1"` (criterion 144): its children are guides.
     pub guides_layer: bool,
+    /// Its `clip-path` resolved (`specs/0067-clipping` criterion 36); `None` without one or when
+    /// it is ignored (criterion 39).
+    pub clip: Option<SvgClip>,
 }
 
 /// An Inkscape object that has no primitive and is imported as paths (slice 3).
@@ -104,6 +115,7 @@ impl Default for NodeState {
             guide: false,
             inkscape: None,
             guides_layer: false,
+            clip: None,
         }
     }
 }

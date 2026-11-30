@@ -179,6 +179,7 @@ fn kitchen_sink() -> SvgExport {
             opacity: 0.3,
             key: Some(7),
             data: Vec::new(),
+            clip: None,
         },
         leaf: Box::new(ExportLeaf {
             kind: ExportKind::Path {

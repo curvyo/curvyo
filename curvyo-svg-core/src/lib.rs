@@ -12,6 +12,7 @@ pub mod path_data;
 pub mod xml_guard;
 
 mod base64;
+mod clip_path;
 mod css;
 mod data_uri;
 mod drawing;
@@ -34,6 +35,7 @@ mod text_style;
 mod units;
 mod uses;
 mod write;
+mod write_defs;
 mod write_gradient;
 mod write_leaf;
 mod write_number;
@@ -42,16 +44,17 @@ mod write_text;
 pub use data_uri::decode_data_uri;
 pub use drawing::{
     ArcData, Cap, DisplayUnitName, InkscapeObject, Join, LeafKind, LeafStyle, NodeState,
-    PageBackground, Paint, Rgb, StarData, SvgDrawing, SvgLeaf, SvgNode, SvgPage, rounded_rect,
+    PageBackground, Paint, Rgb, StarData, SvgClip, SvgDrawing, SvgLeaf, SvgNode, SvgPage,
+    rounded_rect,
 };
 pub use drawing_text::{
     Baseline, BaselineShift, FlowAlign, FlowBox, FontFamily, ImageAspect, LineHeight, SvgChar,
     SvgImage, SvgOrientation, SvgText, SvgTextPath, SvgWritingMode, TextAnchor, TextStyle,
 };
 pub use export::{
-    ExportImage, ExportKind, ExportLeaf, ExportLine, ExportNode, ExportPage, ExportState,
-    ExportStroke, ExportStyle, ExportText, ExportTextPath, MarkerShape, PathId, Shadow, ShadowKind,
-    ShadowMarkers, SvgExport,
+    ExportClip, ExportImage, ExportKind, ExportLeaf, ExportLine, ExportNode, ExportPage,
+    ExportState, ExportStroke, ExportStyle, ExportText, ExportTextPath, MarkerShape, PathId,
+    Shadow, ShadowKind, ShadowMarkers, SvgExport,
 };
 pub use gradient_paint::{GradientLosses, SvgGradient, SvgGradientShape, SvgStop};
 pub use read::{SvgError, read_svg};

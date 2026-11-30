@@ -149,30 +149,14 @@ impl<'a, 'd, 'input> Reader<'a, 'd, 'input> {
         out
     }
 
-    /// One element under `ctx`, or `None` when it is not read.
+    /// One element under `ctx`, or `None` when it is not read. A `clip-path` is read onto the
+    /// element when it may take one.
     pub(crate) fn element(&mut self, node: Node<'_, '_>, ctx: &Ctx) -> Option<SvgNode> {
         if !self.is_svg(node) {
             return None;
         }
         let name = node.tag_name().name();
-        let known = matches!(
-            name,
-            "g" | "a"
-                | "switch"
-                | "svg"
-                | "use"
-                | "path"
-                | "rect"
-                | "circle"
-                | "ellipse"
-                | "line"
-                | "polyline"
-                | "polygon"
-                | "text"
-                | "flowRoot"
-                | "image"
-        );
-        if !known {
+        if !is_read_element(name) {
             return None;
         }
         let style = self.cascade.computed(node, &ctx.style, &ctx.units);
@@ -194,7 +178,7 @@ impl<'a, 'd, 'input> Reader<'a, 'd, 'input> {
             expanding: ctx.expanding.clone(),
             at_root: false,
         };
-        match name {
+        let mut read = match name {
             "g" | "a" => self.group(node, &inner, ctx.at_root && name == "g"),
             "switch" => {
                 let first = node
@@ -208,7 +192,13 @@ impl<'a, 'd, 'input> Reader<'a, 'd, 'input> {
             "svg" => self.nested_svg(node, inner),
             "use" => self.use_element(node, &inner),
             _ => self.leaf(node, &inner),
+        }?;
+        if clippable(&read, name)
+            && let Some(clip) = self.clip_of(node, &read, matrix, &ctx.units)
+        {
+            read.state_mut().clip = Some(clip);
         }
+        Some(read)
     }
 
     /// Whether a child of `<switch>` is one SVG draws (criterion 99): no extension is supported
@@ -247,6 +237,7 @@ impl<'a, 'd, 'input> Reader<'a, 'd, 'input> {
                 _ => None,
             },
             guides_layer: false,
+            clip: None,
         }
     }
 
@@ -392,5 +383,37 @@ pub(crate) fn viewport_map(node: Node<'_, '_>, units: &Units) -> (Affine, (f64, 
             (vb.w, vb.h),
         ),
         _ => (Affine::translate((x, y)), (w, h)),
+    }
+}
+
+/// Whether the element `name` is one the reader reads.
+fn is_read_element(name: &str) -> bool {
+    matches!(
+        name,
+        "g" | "a"
+            | "switch"
+            | "svg"
+            | "use"
+            | "path"
+            | "rect"
+            | "circle"
+            | "ellipse"
+            | "line"
+            | "polyline"
+            | "polygon"
+            | "text"
+            | "flowRoot"
+            | "image"
+    )
+}
+
+/// Whether the read element `name` takes its `clip-path`: a group, a drawn element or a picture
+/// (criterion 36); a layer, a nested `svg`, a `use` and a text keep ignoring it (criteria 40, 42).
+fn clippable(read: &SvgNode, name: &str) -> bool {
+    match read {
+        SvgNode::Group { layer, .. } => !layer && name != "svg" && name != "switch",
+        SvgNode::Leaf { leaf, .. } => !matches!(leaf.kind, LeafKind::Clone { .. }) && name != "use",
+        SvgNode::Image { .. } => true,
+        SvgNode::Text { .. } => false,
     }
 }

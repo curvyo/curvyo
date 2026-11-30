@@ -549,3 +549,146 @@ mod reader {
         out
     }
 }
+
+// ---- clip groups (`specs/0067-clipping` criterion 27) -----------------------------------------
+
+fn clip_area(outlines: &[LeafOutline]) -> curvyo_geometry_core::ClipArea {
+    let operand: Vec<curvyo_geometry_core::Outline<'_>> = outlines
+        .iter()
+        .map(|o| curvyo_geometry_core::Outline::new(&o.anchors, true))
+        .collect();
+    curvyo_geometry_core::ClipArea::of_chain(&[&operand], curvyo_geometry_core::CLIP_TOLERANCE)
+        .unwrap()
+}
+
+/// The ramp clipped by a circle and by a ring: every burned dot is a dot of the unclipped map at
+/// the same place, none lies outside the clip, and the golden keeps the result.
+#[test]
+fn criterion_27_a_clipped_ramp_keeps_the_unclipped_dots_inside_only() {
+    let leaf = picture(0.0, 0.0, 1.6, 1.6, ramp());
+    let options = mode(Dither::FloydSteinberg);
+    let interval = Interval::from_hundredths(10).unwrap();
+    let whole = raster_dot_map(&leaf, &options, interval);
+    let mut ring = vec![circle(0.8, 0.8, 0.75)];
+    let mut hole = circle(0.8, 0.8, 0.35);
+    hole.anchors.reverse();
+    for anchor in &mut hole.anchors {
+        std::mem::swap(&mut anchor.1, &mut anchor.2);
+    }
+    ring.push(hole);
+    for (name, clip) in [
+        ("ramp_clip_circle", vec![circle(0.8, 0.8, 0.75)]),
+        ("ramp_clip_ring", ring),
+    ] {
+        let area = clip_area(&clip);
+        let text = curvyo_laser_core::job::raster_dot_map_clipped(
+            &job_fixtures::with_dither(leaf.clone(), job_fixtures::dither_of(&options.image)),
+            &options,
+            interval,
+            &area,
+        );
+        check(
+            &fixtures().join("raster").join(format!("{name}.txt")),
+            text.as_bytes(),
+        );
+        let mut burned = 0;
+        for (row, (clipped, unclipped)) in text.lines().zip(whole.lines()).enumerate() {
+            for (column, (c, u)) in clipped.bytes().zip(unclipped.bytes()).enumerate() {
+                if c == b'#' {
+                    burned += 1;
+                    assert_eq!(u, b'#', "{name}: a dot the unclipped map has");
+                    #[allow(clippy::cast_precision_loss)]
+                    let centre = Point::new(column as f64 * 0.1 + 0.05, row as f64 * 0.1 + 0.05);
+                    assert!(area.contains(centre), "{name}: inside the clip");
+                }
+            }
+        }
+        assert!(burned > 0, "{name}");
+    }
+}
+
+/// The centres (µm) of the burned dots of a dot map whose grid starts at the page origin with a
+/// 0.1 mm pitch, as the golden's text holds them.
+fn golden_centres(text: &str) -> std::collections::BTreeSet<(i64, i64)> {
+    let mut centres = std::collections::BTreeSet::new();
+    for (row, line) in text.lines().enumerate() {
+        for (column, byte) in line.bytes().enumerate() {
+            if byte == b'#' {
+                let (x, y) = (i64::try_from(column).unwrap(), i64::try_from(row).unwrap());
+                centres.insert((x * 100 + 50, y * 100 + 50));
+            }
+        }
+    }
+    centres
+}
+
+/// The centres (µm, rounded to 10 µm) of the burned dots of the job's sweeps of the ramp at
+/// Interval 0.1 mm, its leaf clipped by `clip` when given: the masker the job really uses.
+fn job_centres(
+    leaf: &LeafGeometry,
+    options: OperationOptions,
+    clip: Option<curvyo_geometry_core::ClipArea>,
+) -> std::collections::BTreeSet<(i64, i64)> {
+    let mut page = Page::new();
+    page.values().max_feed = FeedRate::new(12_000).unwrap();
+    page.operation(
+        Image,
+        "Engrave 1",
+        settings(
+            Image,
+            json!({"main": {"power_pct": 60, "speed_mm_min": 3000, "passes": 1, "interval_mm": 0.1}}),
+        ),
+        options,
+        vec![leaf.clone()],
+    );
+    page.input.blocks.last_mut().unwrap().leaves[0].clip = clip.map(Arc::new);
+    let built = build_job(&page.input, &[], &mut PlanCache::default());
+    let mut centres = std::collections::BTreeSet::new();
+    for sweep in &built.job.sweeps {
+        for i in 0..sweep.levels.len() {
+            if sweep.levels.get(i) > 0 {
+                let (a, b) = (sweep.point(i), sweep.point(i + 1));
+                let round = |v: i64| (v + 5).div_euclid(10) * 10;
+                centres.insert((
+                    round(i64::midpoint(a.x, b.x)),
+                    round(i64::midpoint(a.y, b.y)),
+                ));
+            }
+        }
+    }
+    centres
+}
+
+/// Architect review R2: the golden dot maps of criterion 27 are the dots the job's own masker
+/// (`mask_sweeps`, the clip area's spans per scan line) burns, not only those of the map's rule.
+#[test]
+fn criterion_27_the_job_burns_the_dots_of_the_clipped_goldens() {
+    let leaf = picture(0.0, 0.0, 1.6, 1.6, ramp());
+    let options = mode(Dither::FloydSteinberg);
+    let interval = Interval::from_hundredths(10).unwrap();
+    let whole = raster_dot_map(&leaf, &options, interval);
+    assert_eq!(
+        job_centres(&leaf, options, None),
+        golden_centres(&whole),
+        "the unclipped job and map agree"
+    );
+    let mut ring = vec![circle(0.8, 0.8, 0.75)];
+    let mut hole = circle(0.8, 0.8, 0.35);
+    hole.anchors.reverse();
+    for anchor in &mut hole.anchors {
+        std::mem::swap(&mut anchor.1, &mut anchor.2);
+    }
+    ring.push(hole);
+    for (name, clip) in [
+        ("ramp_clip_circle", vec![circle(0.8, 0.8, 0.75)]),
+        ("ramp_clip_ring", ring),
+    ] {
+        let golden =
+            std::fs::read_to_string(fixtures().join("raster").join(format!("{name}.txt"))).unwrap();
+        assert_eq!(
+            job_centres(&leaf, options, Some(clip_area(&clip))),
+            golden_centres(&golden),
+            "{name}: the job's masked sweeps burn the golden's dots"
+        );
+    }
+}

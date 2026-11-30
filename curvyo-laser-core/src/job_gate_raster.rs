@@ -43,6 +43,22 @@ pub(crate) fn raster_leaves<'a>(
 /// The points that bound a raster leaf: an image's frame, a gradient leaf's outlines flattened
 /// as the job flattens them.
 pub(crate) fn bounding_points(leaf: &LeafInput) -> Vec<Point> {
+    // A clipped raster item reaches only as far as its visible region (`specs/0067-clipping`
+    // criterion 29): the outlines of its frame or shape cut by the clip; none when empty.
+    if let Some(area) = &leaf.clip {
+        let outlines = match &leaf.geometry {
+            LeafGeometry::Image { frame, .. } => {
+                vec![crate::job_raster_items::frame_outline(frame)]
+            }
+            LeafGeometry::Gradient { outlines, .. } | LeafGeometry::Outlines(outlines) => {
+                outlines.clone()
+            }
+        };
+        return crate::job_clip::clip_outlines(&outlines, area)
+            .iter()
+            .flat_map(|o| o.anchors.iter().map(|a| a.0))
+            .collect();
+    }
     match &leaf.geometry {
         LeafGeometry::Image { frame, .. } => frame.to_vec(),
         LeafGeometry::Gradient { outlines, .. } | LeafGeometry::Outlines(outlines) => outlines
@@ -315,5 +331,64 @@ mod tests {
             !convex_overlap(&square(0.0, 0.0, 12.0), &diamond),
             "corners apart"
         );
+    }
+}
+
+#[cfg(test)]
+mod clip_tests {
+    use std::sync::Arc;
+
+    use curvyo_document_core::{AssetHash, Point};
+    use curvyo_geometry_core::ClipArea;
+
+    use super::*;
+
+    fn picture(clip: Option<ClipArea>) -> LeafInput {
+        LeafInput {
+            node: curvyo_document_core::Document::new(1).create_rect(
+                curvyo_document_core::RectBounds::from_corners(
+                    Point::new(0.0, 0.0),
+                    Point::new(1.0, 1.0),
+                ),
+            ),
+            stacking: 0,
+            geometry: LeafGeometry::Image {
+                frame: [
+                    Point::new(-50.0, 0.0),
+                    Point::new(50.0, 0.0),
+                    Point::new(50.0, 10.0),
+                    Point::new(-50.0, 10.0),
+                ],
+                asset: AssetHash::of(b"x"),
+                pixels: None,
+                adjust: crate::image_adjust_resolve::AdjustRegisters::default(),
+            },
+            cut: crate::cut_item_records::LeafTabs::default(),
+            path: crate::cut_entry_records::LeafPath::default(),
+            stroke: crate::job_input::LeafStroke::default(),
+            clip: clip.map(Arc::new),
+        }
+    }
+
+    #[test]
+    fn a_clipped_picture_reaches_only_as_far_as_its_visible_region() {
+        // `specs/0067-clipping` criterion 29: the frame reaches x = -50, the visible part not.
+        let square = |x0: f64, x1: f64| {
+            ClipArea::from_outlines(vec![vec![
+                Point::new(x0, 0.0),
+                Point::new(x1, 0.0),
+                Point::new(x1, 10.0),
+                Point::new(x0, 10.0),
+            ]])
+        };
+        let whole = bounding_points(&picture(None));
+        assert!(whole.iter().any(|p| p.x < -49.0));
+        let clipped = bounding_points(&picture(Some(square(10.0, 20.0))));
+        assert!(
+            clipped.iter().all(|p| p.x >= 9.99 && p.x <= 20.01),
+            "{clipped:?}"
+        );
+        let empty = bounding_points(&picture(Some(square(100.0, 120.0))));
+        assert!(empty.is_empty(), "an empty visible region reaches nowhere");
     }
 }
