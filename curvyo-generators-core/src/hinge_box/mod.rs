@@ -8,6 +8,9 @@ mod band;
 mod catch;
 mod clamp;
 mod ear;
+#[cfg(test)]
+mod mark_tests;
+mod marks;
 mod pivot;
 mod schema;
 mod side;
@@ -322,6 +325,7 @@ pub(crate) fn generate(request: &GenerateRequest<'_>) -> Generated {
     warnings.extend(hinge_warnings(&v));
     warnings.extend(side::warnings(&v));
     let (params, clamps) = v.finish();
+    let marks = marks::marks(&s, &placed);
     Generated {
         params,
         parts: placed.into_iter().map(|p| p.part).collect(),
@@ -331,7 +335,7 @@ pub(crate) fn generate(request: &GenerateRequest<'_>) -> Generated {
         states: Vec::new(),
         limits: s.limits.clone(),
         warnings,
-        marks: curvyo_extension_core::Marks::default(),
+        marks,
     }
 }
 

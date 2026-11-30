@@ -137,3 +137,16 @@ Unit tests in `hinge_box/wall_tests.rs` (ear, lid, sweep, corners), integration 
 `tests/hinge_box_wall.rs` (parts, fits after the kerf, layout, goldens); the existing hinge-box
 loops gain `wall`; goldens blessed by test filter only and `git status tests/fixtures` shows the
 snapshot and the two new files; wasm build of the core; criterion 41 is the customer's laser.
+
+## Slice 5: part badges and glue marks (criteria 49 and 50)
+
+- `curvyo-extension-core`: `Mark::Glue`; `Piece.length` doc on a part.
+- `curvyo-generators-core`: `hinge_box/marks.rs` (badges by layout place, glue areas), `pivot.rs`
+  (`glue_area`, `pin_span`, shared lobe), tests in `hinge_box/mark_tests.rs`.
+- `curvyo-ui-core`: `path_box_marks.rs` (hatch, the 24 px rule on parts), `instance.rs`
+  (`draws_marks` for the hinge box).
+- Docs: ADR 0106 Amendment 4, criteria 49 and 50, design-system row.
+
+- [x] 27. Badges: numbers by layout place for every hinge, side and frame, on the material (AC 49).
+- [x] 28. Glue areas: Pin lobes and pin ends, In wall pin ends, Band none (AC 50).
+- [x] 29. Overlay: hatch in the stripe tone, 24 px rule on parts, `draws_marks` (AC 49, 50).

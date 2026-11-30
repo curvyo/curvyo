@@ -127,8 +127,8 @@ impl Pivot {
     pub(crate) fn lid(&self, outer_width: f64, outer_depth: f64) -> Plate {
         let t = self.thickness;
         let length = outer_depth + self.behind + self.tail;
-        let axis = outer_depth + self.behind;
-        let pins = || Edge::Tabs(vec![(axis - self.front_reach(), axis + self.back_reach())]);
+        let span = self.pin_span(outer_depth);
+        let pins = || Edge::Tabs(vec![span]);
         let out = t + RUNNING_GAP;
         Plate {
             width: length,
@@ -145,17 +145,57 @@ impl Pivot {
     /// circle round the axis and the glue lobe, with the hole, in the section plane drawn with
     /// `y` to the right and `z` up (screen `y` is `-z`).
     pub(crate) fn bearing(&self, wall_height: f64, depth: f64) -> Vec<Contour> {
+        let (lobe, below) = self.lobe(wall_height, depth);
+        let axis = self.bearing_axis();
+        vec![
+            hull(axis, self.outer, Point::new(lobe, below), lobe),
+            circle(axis, self.hole).reversed(),
+        ]
+    }
+
+    /// The bearing's axis in the section plane (screen `y` is `-z`).
+    fn bearing_axis(&self) -> Point {
+        Point::new(-self.behind, -self.thickness / 2.0)
+    }
+
+    /// The glue lobe's radius and how far its centre lies below the wall's top edge.
+    fn lobe(&self, wall_height: f64, depth: f64) -> (f64, f64) {
         let t = self.thickness;
         let below = 16.0 * t / 3.0;
         let lobe = (11.0 * t / 3.0)
             .min(wall_height - below)
             .min(depth / 2.0)
             .max(t / 2.0);
-        let axis = Point::new(-self.behind, -t / 2.0);
-        vec![
-            hull(axis, self.outer, Point::new(lobe, below), lobe),
-            circle(axis, self.hole).reversed(),
-        ]
+        (lobe, below)
+    }
+
+    /// Where the bearing is glued to a side wall: its hull cut to the wall's outer face (`x` from
+    /// the back wall's outer face, `y` down from the top edge, in the bearing's own view), a
+    /// convex polygon.
+    pub(crate) fn glue_area(&self, wall_height: f64, depth: f64) -> Vec<Point> {
+        const STEPS: usize = 48;
+        let (lobe, below) = self.lobe(wall_height, depth);
+        let circles = [
+            (self.bearing_axis(), self.outer),
+            (Point::new(lobe, below), lobe),
+        ];
+        let mut points = Vec::new();
+        for (centre, radius) in circles {
+            for k in 0..STEPS {
+                #[allow(clippy::cast_precision_loss)]
+                let angle = std::f64::consts::TAU * k as f64 / STEPS as f64;
+                points.push(polar(centre, radius, angle));
+            }
+        }
+        let hull = convex_hull(points);
+        clip_to(&hull, 0.0, 0.0, depth, wall_height)
+    }
+
+    /// The pin's span along the lid's long edge, `(from, to)`, for a lid `outer_depth` long in
+    /// front of the back wall.
+    pub(crate) fn pin_span(&self, outer_depth: f64) -> (f64, f64) {
+        let axis = outer_depth + self.behind;
+        (axis - self.front_reach(), axis + self.back_reach())
     }
 
     /// The disc: a circle with a slot open to its rim as tall as the lid, each side widened by a
@@ -206,4 +246,62 @@ fn hull(c1: Point, r1: f64, c2: Point, r2: f64) -> Contour {
     contour.arc(c2, r2, towards - half, 2.0 * half);
     contour.line_to(at(c2, r2, towards + half), at(c1, r1, towards + half));
     contour
+}
+
+/// The convex hull of `points`, counter-clockwise on screen (Andrew's monotone chain).
+fn convex_hull(mut points: Vec<Point>) -> Vec<Point> {
+    points.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
+    let cross =
+        |o: Point, a: Point, b: Point| (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+    let chain = |points: &mut dyn Iterator<Item = Point>| {
+        let mut out: Vec<Point> = Vec::new();
+        for p in points {
+            while out.len() >= 2 && cross(out[out.len() - 2], out[out.len() - 1], p) <= 0.0 {
+                out.pop();
+            }
+            out.push(p);
+        }
+        out.pop();
+        out
+    };
+    let mut lower = chain(&mut points.iter().copied());
+    lower.extend(chain(&mut points.iter().rev().copied()));
+    lower
+}
+
+/// The convex polygon `polygon` cut to the rectangle (Sutherland-Hodgman).
+fn clip_to(polygon: &[Point], x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<Point> {
+    // Each side: a value along the point and whether the point is on the kept side of it.
+    type Side = (fn(Point) -> f64, f64, bool);
+    let sides: [Side; 4] = [
+        (|p| p.x, x0, true),
+        (|p| p.x, x1, false),
+        (|p| p.y, y0, true),
+        (|p| p.y, y1, false),
+    ];
+    let mut out = polygon.to_vec();
+    for (value, edge, keep_above) in sides {
+        let inside = |p: Point| {
+            if keep_above {
+                value(p) >= edge
+            } else {
+                value(p) <= edge
+            }
+        };
+        let input = std::mem::take(&mut out);
+        for (index, &a) in input.iter().enumerate() {
+            let b = input[(index + 1) % input.len()];
+            if inside(a) {
+                out.push(a);
+            }
+            if inside(a) != inside(b) {
+                let k = (edge - value(a)) / (value(b) - value(a));
+                out.push(Point::new(a.x + k * (b.x - a.x), a.y + k * (b.y - a.y)));
+            }
+        }
+        if out.is_empty() {
+            break;
+        }
+    }
+    out
 }

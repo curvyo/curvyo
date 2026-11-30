@@ -187,7 +187,7 @@ mm, double-click entry chip, one step per drag, Escape restores), in the object 
 - No knobs for Thickness, Kerf, slit values, the hollow, Gap or the joint rows (`0147` section 6).
 - A value or knob drag shows the blue live preview of every part with its slits (`0141` section 7).
 
-**Marks**, while the box is selected alone (not during a Select drag), `aria-hidden`, no hit area,
+**Marks** (built, criteria 49 and 50, ADR 0106 Amendment 4: drawn as overlay strokes with the 16px disc of the Rounded box's badges, not as DOM; In wall: the same pin hatch, none on the cheek wall; the numbers are the generated part order), while the box is selected alone (not during a Select drag), `aria-hidden`, no hit area,
 never cut, exported or in the job, gone with Object to path **(Proposal)**:
 
 - **Part badges** (criterion 4: "the number is the badge"): the "Modifier badge" look of `0149`
@@ -297,8 +297,8 @@ Clearance.
 - **No lug rows** (criterion 20): lug and slot sizes derive from t; nothing in the block says them,
   no caption, no readout.
 - **No knob, no mark.** The lugs are on the lid's outline and the slots on the catch wall, so the
-  canvas shows them as cut; no badge, hatch or tick is added (the part badges stay unbuilt, section
-  6).
+  canvas shows them as cut; no badge, hatch or tick is added for the catch itself (the part badges
+  of section 6 are built, criterion 49).
 - **Live preview and ghost.** A press regenerates in the same frame (one step, no drag). The ghost
   (section 2) **draws the lugs and the slots** **(Proposal)**: they are four small contours of the
   outline and its holes, unlike a slit field, and they show at a glance that the catch is on before
