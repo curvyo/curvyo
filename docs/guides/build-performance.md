@@ -191,18 +191,19 @@ incremental compilation (`bazelbuild/rules_rust#3925` is open), so it would run 
 compile-and-link work as cargo; its cache pays off with many machines, not one; and it needs
 `BUILD` files for 28 crates beside `Cargo.toml`, which Renovate and `cargo deny` still need.
 
-## 6. Disk that can be freed now
+## 6. Disk
 
-Nothing was deleted. `target/` did not exist before this measurement.
+Freed on 2026-11-29 after the customer's decision (§7): `target/` of Curvyo (145 GB apparent,
+about 59 GB of real disk), `curvyo-image-core/fuzz/target` (1.5 GB), `~/tracyo/target` (16.2 GB)
+and the toolchains 1.85.0, 1.88.0, 1.92.0, 1.95, 1.95.0 and `stable`. Kept: 1.99.1 (Curvyo),
+1.99.0 (Tracyo) and `nightly` (the fuzz crate). Not touched: `.projectatlas` (a checkpoint or
+`projectatlas init` would free its 1.3 GB WAL).
 
-| What | Frees (apparent) | Consequence |
-|---|---|---|
-| `cargo clean` in `curvyo` | 145 GB, about 59 GB of real disk (`df` went from 24 GB used to 83 GB during this measurement) | next gate is a cold 36 min |
-| or only the duplicates: nothing selective exists; `cargo sweep` works by age, not by feature set | - | - |
-| `curvyo-image-core/fuzz/target` | 1.5 GB | next fuzz run rebuilds |
-| `~/.rustup/toolchains`: 1.85.0, 1.88.0, 1.92.0, 1.95, 1.95.0, nightly, stable | 4.9 GB | none for Curvyo (1.99.1) and Tracyo (1.99.0) |
-| `.projectatlas` WAL (checkpoint or `projectatlas init`) | 1.3 GB | index rebuild |
-| `~/tracyo/target` | 16.2 GB | Tracyo rebuilds |
+**Cleaning.** `target/` only grows: every toolchain bump and every changed dependency leaves the
+old artefacts beside the new ones. Run `cargo clean` after a toolchain bump (the `channel` of
+`rust-toolchain.toml` changes) and when `du -sh target` passes 60 GB; the whole gate fills about
+21 GB from empty, and the cold test build after it takes six minutes. Nothing removes only the
+stale part: `cargo sweep` works by age, not by toolchain or feature set.
 
 ## 7. Decisions (customer, 2026-11-29) and the result
 
@@ -228,7 +229,9 @@ way on the same machine:
 | Test run, `--test-threads 3` | 394 s, 19 128 tests | 423 s, 19 157 tests |
 
 The 29 more tests are the 23 guards (`every_test_file_is_in_a_test_binary`) and 6 that `main`
-gained in between. Measures #3 and #4 are open; #2 is declined.
+gained in between. Measure #3 is the rule in CLAUDE.md §7 and `docs/guides/test-suite.md` (one
+crate's tests run with `--workspace -E 'package(<crate>)'`, not `-p`), measure #4 is the cleaning
+paragraph of §6; #2 is declined.
 
 ## Sources
 
