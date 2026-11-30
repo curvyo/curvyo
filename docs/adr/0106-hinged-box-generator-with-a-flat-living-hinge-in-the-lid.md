@@ -188,7 +188,7 @@ Where the pivot axis sits (Pin, the architect's):
    UX notes word them).
 10. **Edits.** `Edit::Draft`: every part's outline without slits (the Band lid as its plain
     rectangle). `Edit::Scale`: the three inner sizes (`fields/size.rs`); t, `hinge`, theta, a typed
-    r stay, clamped. Handles: the Box's three size handles. No overlay marks (`draws_marks` false).
+    r stay, clamped. Handles: the Box's three size handles. No overlay marks (`draws_marks` false; reversed by Amendment 4).
 11. **What an older build does.** (a) A build without this kind draws the stored outline, refuses a
     scale and keeps the record (ADR 0080 §5); Object to path works on the stored outline. (b) Both
     `hinge` ids ship in this story's one PR, so no shipped build knows one and not the other (not
@@ -755,3 +755,28 @@ thickness, was 4 t / 3 long); the pin sits at the very back of the lid and the I
 `pin reach + t/2` behind the wall. Frage 485 A: each
 catch's centre is 6 t from its end of the catch wall, at most a quarter of it (amends Amendment 2
 decision 2's quarter and three quarters).
+
+## Amendment 4 (2026-11-30): part badges and glue marks (spec `0167` criteria 49 and 50)
+
+Customer 2026-11-30: finish the hinge box; the number of a part is the badge on the canvas and the
+maker sees where the pivot is glued. This reverses decision 10's "No overlay marks".
+
+- **Badges.** `Generated.marks.on_parts` holds one `Mark::Piece` per part, numbered by the part's
+  place in `parts` (lid, bottom, catch wall, hinge wall, cheek walls, frame when on, then the
+  bearings and discs), so the numbers move up with the frame off and are those of criteria 4 and
+  35 for every hinge. `at` is the middle of the part's bounding box when that is material, else the
+  grid point of it with most room round it (the seat frame's band, a disc beside its slot); the Band
+  lid's badge sits on the free leaf. `length` is the part's shorter side (the free leaf's for the
+  Band lid).
+- **Variant (additive).** `Mark::Glue { outline }`, a convex polygon in the object's frame, on a
+  part; the overlay hatches it with the 45 degree stripes of a bend band (`Tone::Stripe`, never the
+  warning tone). One new variant, no field renamed: no `format_version` change (marks are never
+  stored, cut, exported or in the job).
+- **Rule of `Mark::Piece.length` on a part.** Zero means the size does not matter (the Rounded
+  box's pieces, unchanged); a positive length below 24 screen pixels leaves the badge out, as a
+  footprint stretch does.
+- **Glue.** Pin: the bearing's hull cut to the side wall's outer face (`Pivot::glue_area`) on each
+  cheek wall, and the outermost thickness of each pin on the lid, where the disc is glued. In wall:
+  the same pin ends, nothing on the cheek wall. Band: none.
+- **Shell.** `draws_marks` is true for the hinge box; `marks_of` regenerates the box as it does for
+  the path box.

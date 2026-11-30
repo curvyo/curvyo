@@ -239,13 +239,55 @@ fn seam(
     ));
 }
 
-/// The badges on the wall pieces of the layout.
+/// The stripes of a glue area: 45 degrees, one every 4 px, cut to the convex `outline`.
+fn glue_hatch(outline: &[Point], map: &dyn Fn(Point) -> Point, pixel: f64, out: &mut Overlay) {
+    let ring: Vec<Point> = outline.iter().map(|&p| map(p)).collect();
+    if ring.len() < 3 {
+        return;
+    }
+    // Lines `x + y = c`, along `(1, -1)`: a step of `c` is `sqrt(2)` times the distance between them.
+    let step = STRIPE_EVERY_PX * pixel * std::f64::consts::SQRT_2;
+    let sums = ring.iter().map(|p| p.x + p.y);
+    let (low, high) = sums.fold((f64::MAX, f64::MIN), |(a, b), c| (a.min(c), b.max(c)));
+    let mut c = (low / step).floor() * step + step;
+    while c < high {
+        // `u` along the line, where it crosses each side of the outline.
+        let mut crossings: Vec<f64> = Vec::new();
+        for (index, a) in ring.iter().enumerate() {
+            let b = ring[(index + 1) % ring.len()];
+            let (sa, sb) = (a.x + a.y - c, b.x + b.y - c);
+            if (sa < 0.0) != (sb < 0.0) {
+                let k = sa / (sa - sb);
+                let (x, y) = (a.x + k * (b.x - a.x), a.y + k * (b.y - a.y));
+                crossings.push((x - y) / 2.0);
+            }
+        }
+        if let (Some(&from), Some(&to)) = (
+            crossings.iter().min_by(|a, b| a.total_cmp(b)),
+            crossings.iter().max_by(|a, b| a.total_cmp(b)),
+        ) {
+            let at = |u: f64| Point::new(c / 2.0 + u, c / 2.0 - u);
+            out.lines.push((at(from), at(to), Tone::Stripe));
+        }
+        c += step;
+    }
+}
+
+/// The badges and glue hatch on the pieces of the layout.
 fn part_badges(marks: &[Mark], map: &dyn Fn(Point) -> Point, pixel: f64, out: &mut Overlay) {
     let mut placed: Vec<Point> = Vec::new();
     for mark in marks {
-        if let Mark::Piece { number, at, .. } = mark {
+        if let Mark::Glue { outline } = mark {
+            glue_hatch(outline, map, pixel, out);
+        }
+        if let Mark::Piece {
+            number, at, length, ..
+        } = mark
+        {
             let place = map(*at);
-            if !collides(&placed, place, pixel) {
+            // A zero length means the size does not matter (the Rounded box's pieces).
+            let small = length.as_mm() > 0.0 && length.as_mm() < MIN_BADGE_PX * pixel;
+            if !small && !collides(&placed, place, pixel) {
                 placed.push(place);
                 badge(*number, place, pixel, out);
             }
@@ -298,7 +340,7 @@ pub fn overlay(
                     badge(*number, place, pixel, &mut out);
                 }
             }
-            Mark::Piece { .. } => {}
+            Mark::Piece { .. } | Mark::Glue { .. } => {}
         }
     }
     if badges {
@@ -311,6 +353,71 @@ pub fn overlay(
 mod tests {
     use super::*;
     use curvyo_document_core::{Length, Vec2};
+
+    fn glue_marks(outline: Vec<Point>) -> Marks {
+        Marks {
+            footprint: Vec2::ZERO,
+            on_footprint: Vec::new(),
+            on_parts: vec![Mark::Glue { outline }],
+        }
+    }
+
+    #[test]
+    fn a_glue_area_is_hatched_inside_itself_in_the_stripe_tone_never_the_warning_one() {
+        let square = vec![
+            Point::new(10.0, 10.0),
+            Point::new(30.0, 10.0),
+            Point::new(30.0, 30.0),
+            Point::new(10.0, 30.0),
+        ];
+        let id = |p: Point| p;
+        let o = overlay(&glue_marks(square), &id, &id, 0.5, true);
+        // Stripes 2 mm apart across the 28 mm diagonal: 14 of them.
+        assert!(o.lines.len() >= 13, "{} stripes", o.lines.len());
+        for (a, b, tone) in &o.lines {
+            assert_eq!(*tone, Tone::Stripe);
+            for p in [a, b] {
+                assert!(
+                    p.x >= 10.0 - 1e-9
+                        && p.x <= 30.0 + 1e-9
+                        && p.y >= 10.0 - 1e-9
+                        && p.y <= 30.0 + 1e-9
+                );
+            }
+            // Forty-five degrees.
+            assert!(((b.x - a.x) + (b.y - a.y)).abs() < 1e-9);
+        }
+        assert!(o.discs.is_empty() && o.rings.is_empty());
+        let hover = overlay(&glue_marks(vec![Point::new(0.0, 0.0)]), &id, &id, 0.5, true);
+        assert!(
+            hover.lines.is_empty(),
+            "fewer than three corners draw nothing"
+        );
+    }
+
+    #[test]
+    fn a_part_badge_with_a_length_drops_below_24_px_and_zero_always_draws() {
+        let piece = |number, x, length| Mark::Piece {
+            number,
+            at: Point::new(x, 0.0),
+            inward: Vec2::ZERO,
+            length: Length::from_mm(length),
+        };
+        let marks = Marks {
+            footprint: Vec2::ZERO,
+            on_footprint: Vec::new(),
+            on_parts: vec![
+                piece(1, 0.0, 40.0),
+                piece(2, 100.0, 9.0),
+                piece(3, 200.0, 0.0),
+            ],
+        };
+        let id = |p: Point| p;
+        // At 0.5 mm per pixel the limit is 12 mm.
+        assert_eq!(overlay(&marks, &id, &id, 0.5, true).discs.len(), 2);
+        // Zoomed in to 0.2 mm per pixel it is 4.8 mm and the 9 mm part keeps its badge.
+        assert_eq!(overlay(&marks, &id, &id, 0.2, true).discs.len(), 3);
+    }
 
     fn corner_mark(sharp: bool) -> Mark {
         Mark::Corner {

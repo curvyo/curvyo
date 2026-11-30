@@ -204,13 +204,18 @@ pub fn marks_of(
 
 /// Whether the selected generated object draws overlay marks: a path box always, a rounded box
 /// with the curved top (bend bands on the end plates' arcs, part numbers; ux-notes of `0147`
-/// §10.8, §10.9); Flat draws none.
+/// §10.8, §10.9); Flat draws none; a hinge box always (part numbers and glue hatch, `0167` §6).
 #[must_use]
 pub fn draws_marks(settings: &ExtensionSettings, snapshot: &GeneratedSnapshot) -> bool {
     let Some(found) = find_kind(settings, &snapshot.record.kind) else {
         return false;
     };
     found.kind.source.is_some()
+        || snapshot.record.kind
+            == stored_kind(
+                curvyo_generators_core::PROCESS_ID,
+                curvyo_generators_core::HINGE_BOX,
+            )
         || (snapshot.record.kind
             == stored_kind(
                 curvyo_generators_core::PROCESS_ID,
