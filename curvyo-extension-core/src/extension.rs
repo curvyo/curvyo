@@ -285,8 +285,15 @@ pub enum Mark {
         at: Point,
         /// The unit vector from the stretch into the box (zero on a part).
         inward: Vec2,
-        /// The stretch's length in mm.
+        /// The stretch's length in mm. On a part: the part's shorter side, below 24 screen pixels
+        /// the badge is left out; zero means the size does not matter (always drawn).
         length: Length,
+    },
+    /// A glue area on a part: a convex outline in the object's frame, drawn as a stripe hatch
+    /// (ADR 0106 Amendment 4). Only on a part, never cut.
+    Glue {
+        /// The corners of the area, in order.
+        outline: Vec<Point>,
     },
 }
 
