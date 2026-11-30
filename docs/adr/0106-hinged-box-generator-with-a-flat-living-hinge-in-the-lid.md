@@ -746,3 +746,12 @@ the least that lets the lid's back corner turn clear of the wall's top edge thro
 turn, and the ear's ring is one thickness (11.2 mm behind the wall at 3 mm, from 13.2 mm). The
 Opening angle row is hidden for In wall (the stored value is kept); the lid opens freely. Pin and
 Band are unchanged.
+
+## Amendment 3 follow-up 2: pin of one thickness, catches near the ends
+
+Customer, PR #553 review 2026-11-30 (**not** a row): the disc is a circle with a slot open to its
+rim, closed one thickness from the far side, and the lid's pin fills it (diameter less one
+thickness, was 4 t / 3 long); the pin sits at the very back of the lid and the In wall axis lies
+`pin reach + t/2` behind the wall. Frage 485 A: each
+catch's centre is 6 t from its end of the catch wall, at most a quarter of it (amends Amendment 2
+decision 2's quarter and three quarters).
