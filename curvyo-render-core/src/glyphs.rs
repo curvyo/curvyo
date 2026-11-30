@@ -61,6 +61,8 @@ pub struct DrawList {
     pub(crate) gradients: Vec<crate::gradient_fill::GradientSpan>,
     /// The stop table the gradient spans read.
     pub(crate) gradient_stops: Vec<crate::gradient_fill::StopTexel>,
+    /// Where clip groups begin and end in the artwork (`crate::clip_span`), in list order.
+    pub(crate) clip_marks: Vec<crate::clip_span::ClipMark>,
 }
 
 impl DrawList {
@@ -221,9 +223,53 @@ impl DrawList {
                 quad.layer += layer_base;
                 quad
             }));
+            self.clip_marks.extend(
+                other
+                    .clip_marks
+                    .into_iter()
+                    .map(|mark| mark.shifted(base, layer_base)),
+            );
             self.layers
                 .extend(other.layers.into_iter().map(|end| end + base));
         }
+    }
+
+    /// Where clip groups begin and end in the artwork, in list order (ADR 0109 §4): a host with a
+    /// stencil buffer draws each mark's clip triangles into it before the layers that follow.
+    #[must_use]
+    pub fn clip_marks(&self) -> &[crate::clip_span::ClipMark] {
+        &self.clip_marks
+    }
+
+    /// Appends `clip` (a fill tessellation) as an artwork layer of its own that the host never
+    /// paints, and marks it as the start (`open`) or the end of a clip group at nesting `depth`
+    /// (1 for the outermost). An end mark names the triangles of its start and adds none.
+    pub(crate) fn mark_clip(
+        &mut self,
+        clip: Option<Self>,
+        depth: u32,
+        open: Option<std::ops::Range<usize>>,
+    ) -> std::ops::Range<usize> {
+        self.close_layer();
+        let opens = open.is_none();
+        let range = match (clip, open) {
+            (Some(clip), _) => {
+                let start = self.triangles.len();
+                self.triangles.extend(clip.triangles);
+                let end = self.triangles.len();
+                self.close_layer();
+                start..end
+            }
+            (None, Some(range)) => range,
+            (None, None) => self.triangles.len()..self.triangles.len(),
+        };
+        self.clip_marks.push(crate::clip_span::ClipMark {
+            clip: range.clone(),
+            depth,
+            open: opens,
+            layers_before: self.layers.len(),
+        });
+        range
     }
 
     fn push_triangle(&mut self, a: Point, b: Point, c: Point, color: RgbaColor) {

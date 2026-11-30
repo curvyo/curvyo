@@ -40,6 +40,15 @@ pub struct ExportPage {
     pub rect: Rect,
 }
 
+/// The clip of a clip group in the export.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExportClip {
+    /// The `<clipPath>`'s id (`clip-<peer>-<counter>` of the clip group).
+    pub id: String,
+    /// The clip's outline in the file's user units; nonzero, no style.
+    pub path: kurbo::BezPath,
+}
+
 /// The registers every node carries.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExportState {
@@ -56,6 +65,9 @@ pub struct ExportState {
     /// `data-*` attributes, written in order after the flags (a registration mark's kind and
     /// number, `specs/0121-print-and-cut`); the names are fixed by the exporter.
     pub data: Vec<(&'static str, String)>,
+    /// On a group: its clip, written as a `<clipPath>` in `<defs>` that the group names by
+    /// `clip-path` (`specs/0067-clipping` criterion 21, ADR 0109 §8).
+    pub clip: Option<ExportClip>,
 }
 
 impl Default for ExportState {
@@ -67,6 +79,7 @@ impl Default for ExportState {
             opacity: 1.0,
             key: None,
             data: Vec::new(),
+            clip: None,
         }
     }
 }

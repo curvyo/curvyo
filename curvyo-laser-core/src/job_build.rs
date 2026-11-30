@@ -71,6 +71,8 @@ fn build_with(
     cache: &mut PlanCache,
     numbers: impl Fn(&BlockInput, &NumbersRead) -> Option<BlockNumbers>,
 ) -> Built {
+    // Clipped leaves burn only inside their clip (ADR 0109 §7).
+    let input = &*crate::job_clip::clipped_input(input);
     let values = &input.machine.values;
     let frame = frame_of(input);
     let context = numbers_context(input, materials);
@@ -138,6 +140,7 @@ pub fn prepare_job(
     cache: &mut PlanCache,
     mut dots: u64,
 ) -> bool {
+    let input = &*crate::job_clip::clipped_input(input);
     let context = numbers_context(input, materials);
     input.blocks.iter().all(|block| {
         let read = block_numbers(block, context);

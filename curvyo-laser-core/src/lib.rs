@@ -34,6 +34,7 @@ mod image_dither;
 mod image_preset;
 mod job_anchor;
 mod job_build;
+mod job_clip;
 mod job_cut_checks;
 mod job_cut_ends;
 mod job_cut_lead;
@@ -55,6 +56,7 @@ mod job_order;
 mod job_plan;
 mod job_plan_cuts;
 mod job_plan_leaf;
+mod job_raster_clip;
 mod job_raster_dither;
 mod job_raster_grid;
 mod job_raster_items;
@@ -178,6 +180,7 @@ pub mod print_and_cut {
 pub mod job {
     pub use crate::job_anchor::{BurnBox, anchor, burn_box};
     pub use crate::job_build::{Built, build_frame_job, build_job, prepare_job};
+    pub use crate::job_clip::{clip_outlines, clipped_input};
     pub use crate::job_cut_path::TabGap;
     pub use crate::job_effects::{ExportEffects, export_effects};
     pub use crate::job_frame::{FrameShape, outline as frame_outline};
@@ -204,9 +207,11 @@ pub mod job {
         CutMark, FLATTEN_MM, Plan, PlanCache, PlannedPath, PlannedRun, PlannedSweep,
         cut_out_outlines, cut_outlines, plan_block,
     };
+    pub use crate::job_raster_clip::mask_sweeps;
     pub use crate::job_raster_items::ADJUST_DOTS;
     pub use crate::job_raster_plan::{
         MAX_DOTS, burns_grey, leaf_image_settings, raster_dot_map, raster_dot_map_adjusted,
+        raster_dot_map_clipped,
     };
     pub use crate::job_raster_rows::{GAP_UM, Levels, Run, Sweep, run_power};
     pub use crate::job_timeline::{

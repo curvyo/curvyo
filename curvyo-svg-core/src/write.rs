@@ -1,5 +1,5 @@
 //! The SVG writer (`specs/0024-svg-import-export` criteria 52, 53, 128, 141 and 143): the root,
-//! the named view with its pages, the marker definitions, the tree in z-order and the Guides
+//! the named view with its pages, the tree in z-order and the Guides
 //! layer, with ids numbered per kind in document order in one pre-pass.
 
 use std::collections::BTreeMap;
@@ -39,6 +39,8 @@ pub(crate) struct Ids {
     pub(crate) gradients: Vec<(crate::gradient_paint::SvgGradient, kurbo::Affine)>,
     /// Whether anything needs `xlink:href`.
     pub(crate) xlink: bool,
+    /// The clips of the clip groups, in walk order.
+    pub(crate) clips: Vec<crate::export::ExportClip>,
     counters: BTreeMap<&'static str, usize>,
 }
 
@@ -50,6 +52,7 @@ impl Ids {
             markers: Vec::new(),
             gradients: Vec::new(),
             xlink: false,
+            clips: Vec::new(),
             counters: BTreeMap::new(),
         };
         ids.walk(&drawing.nodes);
@@ -75,7 +78,14 @@ impl Ids {
             }
             self.nodes.push(id);
             match node {
-                ExportNode::Group { children, .. } => self.walk(children),
+                ExportNode::Group {
+                    state, children, ..
+                } => {
+                    if let Some(clip) = &state.clip {
+                        self.clips.push(clip.clone());
+                    }
+                    self.walk(children);
+                }
                 ExportNode::Leaf { leaf, .. } => {
                     if matches!(leaf.kind, ExportKind::Use { .. }) {
                         self.xlink = true;
@@ -349,64 +359,6 @@ impl Writer<'_> {
         self.out.push_str("</sodipodi:namedview>\n");
     }
 
-    fn defs(&mut self) {
-        if self.ids.markers.is_empty() && self.ids.gradients.is_empty() {
-            return;
-        }
-        self.indent(1);
-        self.out.push_str("<defs>\n");
-        let markers = self.ids.markers.clone();
-        for (i, def) in markers.iter().enumerate() {
-            self.indent(2);
-            self.out.push_str("<marker");
-            self.attr("id", &format!("marker{}", i + 1));
-            self.attr("markerUnits", "strokeWidth");
-            self.attr("orient", "auto");
-            self.attr("overflow", "visible");
-            let (size, view) = match def.shape {
-                MarkerShape::Arrow => (("4", "3"), "-2 -1.5 4 3"),
-                MarkerShape::Dot => (("3", "3"), "-1.5 -1.5 3 3"),
-            };
-            self.attr("markerWidth", size.0);
-            self.attr("markerHeight", size.1);
-            self.attr("viewBox", view);
-            self.attr("refX", "0");
-            self.attr("refY", "0");
-            self.out.push_str(">\n");
-            self.indent(3);
-            match (def.shape, def.reversed) {
-                (MarkerShape::Arrow, false) => {
-                    self.out.push_str("<path");
-                    self.attr("d", "M -2 -1.5 L 2 0 L -2 1.5 Z");
-                }
-                (MarkerShape::Arrow, true) => {
-                    self.out.push_str("<path");
-                    self.attr("d", "M 2 -1.5 L -2 0 L 2 1.5 Z");
-                }
-                (MarkerShape::Dot, _) => {
-                    self.out.push_str("<circle");
-                    self.attr("cx", "0");
-                    self.attr("cy", "0");
-                    self.attr("r", "1.5");
-                }
-            }
-            self.attr("fill", &hex(def.rgb));
-            if def.opacity < 1.0 {
-                self.attr_exact("fill-opacity", def.opacity);
-            }
-            self.attr("stroke", "none");
-            self.out.push_str("/>\n");
-            self.indent(2);
-            self.out.push_str("</marker>\n");
-        }
-        let ids = self.ids;
-        for (i, (gradient, element)) in ids.gradients.iter().enumerate() {
-            self.gradient(&format!("gradient-{}", i + 1), gradient, *element);
-        }
-        self.indent(1);
-        self.out.push_str("</defs>\n");
-    }
-
     fn guides_layer(&mut self, guides: &[ExportNode]) {
         let id = self.take_id();
         self.indent(1);
@@ -442,6 +394,11 @@ impl Writer<'_> {
                 }
                 if let Some(name) = &state.name {
                     self.attr_name("inkscape:label", name);
+                }
+                if let Some(clip) = &state.clip {
+                    self.out.push_str(" clip-path=\"url(#");
+                    crate::write_number::escape_name(&clip.id, &mut self.out);
+                    self.out.push_str(")\"");
                 }
                 self.state_flags(state);
                 self.opacity(state);

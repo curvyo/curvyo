@@ -149,12 +149,13 @@ fn item_levels(
 
 /// The dot map of one item as text (the golden format of `specs/0123` criterion 40): one line
 /// per grid row, `.` off and `#` on, two hex digits per dot in Grey, outside the item spaces,
-/// trailing spaces trimmed.
-#[must_use]
-pub fn dot_map_text(
+/// trailing spaces trimmed; with `clip` every dot whose centre lies outside it is off
+/// (`specs/0067-clipping` criterion 27, the grid and the dither are the unclipped item's).
+fn masked_dot_map_text(
     rings: &[Vec<PointUm>],
     source: &RasterSource<'_>,
     settings: RasterSettings,
+    clip: Option<&curvyo_geometry_core::ClipArea>,
 ) -> String {
     let Some((grid, levels)) = item_levels(rings, source, settings) else {
         return String::new();
@@ -172,7 +173,10 @@ pub fn dot_map_text(
         let mut at = levels.iter();
         for &(j0, j1) in &row.stretches {
             for j in j0..j1 {
-                let level = at.next().copied().unwrap_or(0);
+                let mut level = at.next().copied().unwrap_or(0);
+                if clip.is_some_and(|area| !area.contains(grid.centre_mm(row.s, j))) {
+                    level = 0;
+                }
                 let column = usize::try_from(j).unwrap_or(0) * width;
                 if grey {
                     let hex = format!("{level:02x}");
@@ -246,6 +250,34 @@ pub fn raster_dot_map_adjusted(
     interval: Interval,
     adjusted: &Adjusted,
 ) -> String {
+    raster_dot_map_of(geometry, options, interval, adjusted, None)
+}
+
+/// [`raster_dot_map`] of a leaf in a clip group whose clip area is `clip` (`specs/0067-clipping`
+/// criterion 27; the golden format of `specs/0123` criterion 40): the dots outside are off.
+#[must_use]
+pub fn raster_dot_map_clipped(
+    geometry: &LeafGeometry,
+    options: &OperationOptions,
+    interval: Interval,
+    clip: &curvyo_geometry_core::ClipArea,
+) -> String {
+    raster_dot_map_of(
+        geometry,
+        options,
+        interval,
+        &Adjusted::Unchanged,
+        Some(clip),
+    )
+}
+
+fn raster_dot_map_of(
+    geometry: &LeafGeometry,
+    options: &OperationOptions,
+    interval: Interval,
+    adjusted: &Adjusted,
+    clip: Option<&curvyo_geometry_core::ClipArea>,
+) -> String {
     let settings = RasterSettings {
         image: leaf_image_settings(&options.image, geometry),
         interval_um: i64::from(interval.hundredths()) * 10,
@@ -262,12 +294,12 @@ pub fn raster_dot_map_adjusted(
             let pyramid = GreyPyramid::of_adjusted(pixels, adjusted);
             let ring = vec![frame.map(PointUm::of_mm).to_vec()];
             ImageSampler::new(&pyramid, frame, interval_mm).map_or_else(String::new, |sampler| {
-                dot_map_text(&ring, &RasterSource::Image(sampler), settings)
+                masked_dot_map_text(&ring, &RasterSource::Image(sampler), settings, clip)
             })
         }
         LeafGeometry::Gradient { outlines, gradient } => {
             let rings: Vec<Vec<PointUm>> = outlines.iter().filter_map(flat).collect();
-            dot_map_text(&rings, &RasterSource::Gradient(gradient), settings)
+            masked_dot_map_text(&rings, &RasterSource::Gradient(gradient), settings, clip)
         }
         LeafGeometry::Image { pixels: None, .. } | LeafGeometry::Outlines(_) => String::new(),
     }

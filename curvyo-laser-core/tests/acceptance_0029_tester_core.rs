@@ -117,6 +117,7 @@ fn leaf(n: u64, outlines: Vec<LeafOutline>) -> LeafInput {
         cut: curvyo_laser_core::tabs::LeafTabs::default(),
         path: curvyo_laser_core::tabs::LeafPath::default(),
         stroke: curvyo_laser_core::job::LeafStroke::default(),
+        clip: None,
     }
 }
 

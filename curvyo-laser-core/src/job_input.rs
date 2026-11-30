@@ -71,6 +71,9 @@ pub struct LeafInput {
     pub path: LeafPath,
     /// What it burns of its stroke (`specs/0166`); every block that does not take Burns ignores it.
     pub stroke: LeafStroke,
+    /// The area its clip groups leave visible, in page mm (ADR 0109 §7, `specs/0067-clipping`
+    /// criterion 18); `None` when it is not clipped. The job builder cuts the leaf by it.
+    pub clip: Option<Arc<curvyo_geometry_core::ClipArea>>,
 }
 
 /// What one leaf burns in a block that takes Burns (`specs/0166` criteria 7 to 10, `adrs.md` B5):
