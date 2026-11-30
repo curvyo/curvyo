@@ -94,7 +94,7 @@ pub(crate) struct Sizes {
 impl Sizes {
     /// The Pin's and In wall's pivot.
     pub(crate) fn pivot(&self) -> Pivot {
-        Pivot::with_hole(self.thickness, self.angle, self.hole)
+        Pivot::for_hinge(self.hinge, self.thickness, self.angle, self.hole)
     }
 
     pub(crate) fn outer_width(&self) -> f64 {

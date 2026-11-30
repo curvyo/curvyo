@@ -206,7 +206,13 @@ fn in_wall_shows_the_pin_rows_and_lists_the_discs_without_bearings() {
     let pin = keys(&document, id, &settings);
     let wall = ParamValue::Choice("wall".into());
     instance::change_value(&document, &settings, id, "hinge", &wall).unwrap();
-    assert_eq!(keys(&document, id, &settings), pin);
+    // The Pin's rows, but no Opening angle: In wall opens freely (Frage 484 A).
+    let expected: Vec<&str> = pin
+        .iter()
+        .copied()
+        .filter(|k| *k != "hinge_angle")
+        .collect();
+    assert_eq!(keys(&document, id, &settings), expected);
     let view = instance::view(&settings, &document.generated(id).unwrap());
     let names: Vec<&str> = view.parts.iter().map(|part| part.name).collect();
     assert_eq!(

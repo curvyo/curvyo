@@ -142,7 +142,7 @@ fn the_hinge_row_has_in_wall_as_its_third_cell_and_in_wall_is_the_default() {
     // In wall shows the Pin's rows: every hidden row names the Band only (the axle hole names
     // both, and shows for In wall).
     for param in kind.groups.iter().flat_map(|g| g.params.iter()) {
-        if param.key == "hinge_hole" {
+        if param.key == "hinge_hole" || param.key == "hinge_angle" {
             continue;
         }
         let text = format!("{:?}", param.shown_when);
@@ -244,7 +244,7 @@ fn hole_disc_slot_pin_and_the_lid_gaps_have_their_nominal_sizes_after_the_kerf()
                 "lid width",
             );
             // The back part between the ears: a running gap from each ear's inner face.
-            let tail = across(lid, b.2 - 0.25 * t);
+            let tail = across(lid, b.2 - 2.0 * t);
             assert_eq!(tail.len(), 1);
             within(
                 tail[0].1 - tail[0].0 - kerf,
@@ -267,17 +267,11 @@ fn hole_disc_slot_pin_and_the_lid_gaps_have_their_nominal_sizes_after_the_kerf()
 // ---------- criteria 34, 37, 38: the Pin's clamps ----------
 
 #[test]
-fn in_wall_keeps_the_pin_angle_range_and_least_height() {
-    let wide = wall(&[("hinge_angle", deg(170.0))]);
-    assert_eq!(
-        clamp_of(&wide, "hinge_angle"),
-        Some((deg(150.0), Bound::Dependent))
-    );
-    let low = wall(&[("hinge_angle", deg(100.0))]);
-    assert_eq!(
-        clamp_of(&low, "hinge_angle"),
-        Some((deg(110.0), Bound::DependentMinimum))
-    );
+fn in_wall_has_no_stop_so_any_angle_stays_and_keeps_the_least_height() {
+    for angle in [100.0, 170.0] {
+        let g = wall(&[("hinge_angle", deg(angle))]);
+        assert_eq!(clamp_of(&g, "hinge_angle"), None, "{angle}");
+    }
     let flat = wall(&[("inner_height", mm(12.0))]);
     let (value, bound) = clamp_of(&flat, "inner_height").unwrap();
     assert_eq!(bound, Bound::DependentMinimum);

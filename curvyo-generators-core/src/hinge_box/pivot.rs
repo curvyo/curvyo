@@ -45,6 +45,29 @@ impl Pivot {
         Self::with_hole(t, angle, least_hole(t))
     }
 
+    /// The pivot of `hinge` (Pin or In wall).
+    pub(crate) fn for_hinge(hinge: super::Hinge, t: f64, angle: f64, hole: f64) -> Self {
+        if hinge == super::Hinge::Wall {
+            Self::free(t, hole)
+        } else {
+            Self::with_hole(t, angle, hole)
+        }
+    }
+
+    /// The In wall pivot (ADR 0106 Amendment 3, Frage 484 A): the pin sits at the very back of the
+    /// lid, so the lid has no tail and no stop and opens freely. The axis lies as far behind the
+    /// back wall as the lid's back corner needs to swing clear of the wall's top edge, and the
+    /// ear's ring is a thickness wide.
+    pub(crate) fn free(t: f64, hole: f64) -> Self {
+        // The angle only feeds the Pin's stop, which this pivot drops.
+        let mut pivot = Self::with_hole(t, 120.0_f64.to_radians(), hole);
+        let half = pivot.pin / 2.0;
+        pivot.tail = half;
+        pivot.behind = half + t / 2.0;
+        pivot.outer = pivot.hole + t;
+        pivot
+    }
+
     /// The pivot with an axle hole of diameter `hole` (at least `least_hole`): the disc is a
     /// running gap smaller, the ear a ring of 4 t / 3 less a running gap wider.
     pub(crate) fn with_hole(t: f64, angle: f64, hole: f64) -> Self {
