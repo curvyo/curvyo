@@ -78,7 +78,7 @@ impl Document {
     ///
     /// # Errors
     /// [`CloneError::NoSuchObject`] for a source that does not exist;
-    /// [`CloneError::NotClonable`] for a group or an orphan clone;
+    /// [`CloneError::NotClonable`] for a clip group, a layer, a dimension or an orphan clone;
     /// [`CloneError::ConversionMismatch`] when `conversions` does not name exactly the primitive
     /// sources; [`CloneError::TooDeep`] with every source clone at depth [`MAX_CLONE_DEPTH`] or
     /// more. All are checked before the first write.
@@ -286,6 +286,9 @@ impl Document {
                     return Err(CloneError::NotClonable);
                 }
                 if is_group_node(&tree, tree_id) {
+                    if self.is_clip_group(id) {
+                        return Err(CloneError::NotClonable);
+                    }
                     return Ok(Source::Path);
                 }
                 let meta = tree

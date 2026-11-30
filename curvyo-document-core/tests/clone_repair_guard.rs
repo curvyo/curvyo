@@ -15,6 +15,10 @@ const EXEMPT: &[(&str, &str)] = &[
         "Group and Ungroup remove group nodes whose children were moved out: no leaf goes",
     ),
     (
+        "clip_commands.rs",
+        "Set clip and Release clip remove group nodes whose children were moved out: no leaf goes",
+    ),
+    (
         "node_move.rs",
         "a move of nodes into a container removes the groups it emptied, never a leaf",
     ),

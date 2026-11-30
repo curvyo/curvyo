@@ -57,6 +57,8 @@ pub struct NodeRead {
     /// `guide` register, a linked clone's root's (`specs/0046-document-shapes` criterion 34).
     /// Always `false` for a layer or a group.
     pub guide: bool,
+    /// On a clip group: its clip child (`specs/0067-clipping`, ADR 0109 §1); `None` otherwise.
+    pub clip: Option<NodeId>,
 }
 
 impl NodeRead {
@@ -120,6 +122,8 @@ struct Walked {
     container: Option<NodeKind>,
     /// The index of the leaf in the resolver's input.
     leaf: Option<usize>,
+    /// A clip group's clip child.
+    clip: Option<NodeId>,
 }
 
 impl Walked {
@@ -166,6 +170,7 @@ impl Walked {
             locked_by: self.from.locked_by,
             guide,
             registers: self.registers,
+            clip: self.clip,
         })
     }
 }
@@ -237,12 +242,17 @@ impl Document {
             } else {
                 None
             };
+            let clip = container
+                .as_ref()
+                .and_then(|_| crate::clip_group::clip_child(&tree, id))
+                .map(crate::group_tree::node_id);
             walked.push(Walked {
                 node,
                 from,
                 registers,
                 container,
                 leaf,
+                clip,
             });
         }
         // One resolution of every clone, in the stacking order of the walk (`specs/0049-linked-

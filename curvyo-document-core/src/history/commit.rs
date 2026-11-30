@@ -199,6 +199,9 @@ impl Document {
         }
         // ADR 0046 §3: the member keys of deleted nodes go in this step.
         self.sweep_dead_member_keys();
+        // A new object drawn into a clip group goes under its clip (`specs/0067-clipping`
+        // criterion 11, ADR 0109 §1).
+        self.keep_clip_on_top();
         // The last value of each linked dimension joins the step that changed its geometry
         // (ADR 0027 §4).
         let without_dimensions = self.refresh_dimension_kept();

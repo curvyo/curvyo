@@ -106,6 +106,7 @@ mod tests {
                 ..DrawingRegisters::default()
             },
             layer: false,
+            clip: false,
             children: vec![DrawingNode::Path {
                 registers: DrawingRegisters::default(),
                 outlines: vec![DrawingOutline {

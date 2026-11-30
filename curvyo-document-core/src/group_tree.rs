@@ -196,6 +196,7 @@ pub(crate) fn validate_tree(tree: &LoroTree, node_ok: fn(&LoroTree, TreeID) -> b
         };
         if !crate::node_registers::registers_are_valid(&meta, meta_is_group(&meta))
             || !crate::tiling_codec::registers_are_valid(&meta, meta_is_group(&meta))
+            || !crate::clip_group::register_is_valid(&meta, meta_is_group(&meta))
         {
             return false;
         }

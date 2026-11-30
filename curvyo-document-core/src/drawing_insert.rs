@@ -87,6 +87,11 @@ pub enum DrawingNode {
         registers: DrawingRegisters,
         /// Whether it is a layer.
         layer: bool,
+        /// Whether its last child is its clip, so it is written as a clip group
+        /// (`specs/0067-clipping` slice 3, an SVG `clip-path`, ADR 0109 §9). Ignored when the last
+        /// child cannot be a clip (the group stays a plain group) and on a layer.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        clip: bool,
         /// Its children.
         children: Vec<DrawingNode>,
     },
@@ -216,6 +221,7 @@ impl<I: Iterator<Item = AnchorId>> Writer<'_, I> {
             DrawingNode::Group {
                 registers,
                 layer,
+                clip,
                 children,
             } => {
                 let group = self.create(parent);
@@ -228,7 +234,11 @@ impl<I: Iterator<Item = AnchorId>> Writer<'_, I> {
                         meta.insert(KEY_LAYER, true).unwrap();
                     }
                 }
-                self.write(TreeParentId::Node(group), children);
+                let written = self.write(TreeParentId::Node(group), children);
+                if *clip && let Some(&clip) = written.last() {
+                    crate::clip_group::write_register(&meta, clip);
+                    crate::clip_group::strip_residue(&self.tree, group);
+                }
                 (group, registers)
             }
             DrawingNode::Path {

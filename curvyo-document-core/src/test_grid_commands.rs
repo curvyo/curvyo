@@ -126,6 +126,7 @@ impl Document {
             &DrawingNode::Group {
                 registers,
                 layer: false,
+                clip: false,
                 children: Vec::new(),
             },
         )
