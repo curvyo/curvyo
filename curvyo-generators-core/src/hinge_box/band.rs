@@ -137,7 +137,7 @@ fn front_steps(s: &Sizes) -> Vec<Step> {
     let depth = catch::notch_depth(s.thickness);
     let mut steps = Vec::new();
     let mut at = 0.0;
-    for (a, b) in catch::notches(s.thickness, width) {
+    for (a, b) in catch::notches(s.thickness, width, s.catch_inset) {
         steps.push(Step {
             y0: at,
             y1: a,

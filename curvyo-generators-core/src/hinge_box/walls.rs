@@ -104,7 +104,7 @@ pub(crate) fn plates(s: &Sizes) -> Vec<Plate> {
     let mut front = body.wall(body.width, &s.finger.0, true, false);
     front.hollow = s.hollow;
     if s.catch {
-        front.edges[0] = Edge::Runs(catch::cheeks(t, body.width));
+        front.edges[0] = Edge::Runs(catch::cheeks(t, body.width, s.catch_inset));
     }
     let mut back = match s.hinge {
         Hinge::Pin | Hinge::Wall => body.wall(body.width, &s.finger.0, true, false),

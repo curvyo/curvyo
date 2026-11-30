@@ -309,7 +309,7 @@ mod catches {
     use curvyo_extension_core::{GenerateRequest, ParamValue, Seed, StoredParams};
 
     use super::super::catch::{
-        CATCH_PRESS, cheeks, far_end, least_wall, notch_depth, notches, widest_hollow,
+        CATCH_PRESS, cheeks, far_end, inset, least_wall, notch_depth, notches, widest_hollow,
     };
     use super::super::pivot::{Pivot, RUNNING_GAP};
     use super::super::{Hinge, Sizes, band, sizes_for_tests};
@@ -332,11 +332,11 @@ mod catches {
     #[test]
     fn the_default_lugs_run_15_to_21_and_105_to_111_mm_between_cheeks_2t_less_p_apart() {
         let (t, length) = (3.0, 126.0);
-        let n = notches(t, length);
+        let n = notches(t, length, inset(t, length, false, None));
         assert!((n[0].1 - 15.0).abs() < 1e-9 && (n[1].0 - 21.0).abs() < 1e-9);
         assert!((n[2].1 - 105.0).abs() < 1e-9 && (n[3].0 - 111.0).abs() < 1e-9);
         assert!((n[1].1 - n[0].0 - 12.3).abs() < 1e-9, "one catch 12.3 mm");
-        let c = cheeks(t, length);
+        let c = cheeks(t, length, inset(t, length, false, None));
         for pair in [(0, 1), (2, 3)] {
             let (left, right) = (c[pair.0], c[pair.1]);
             assert!((right.0 - left.1 - (2.0 * t - P)).abs() < 1e-9, "the slot");
@@ -348,7 +348,7 @@ mod catches {
             assert!((left.1 - outer.1 - P / 2.0).abs() < 1e-9, "press face");
         }
         assert!((notch_depth(t) - 3.2).abs() < 1e-12);
-        assert!((far_end(t, length) - c[3].1).abs() < 1e-12);
+        assert!((far_end(t, length, inset(t, length, false, None)) - c[3].1).abs() < 1e-12);
     }
 
     #[test]
@@ -362,10 +362,16 @@ mod catches {
             let got = least_wall(t, hollow) - 2.0 * t;
             assert!((got - inner).abs() < 1e-9, "{t} {hollow}: {got}");
         }
-        assert!((widest_hollow(3.0, 126.0) - 65.7).abs() < 1e-9);
+        assert!((widest_hollow(3.0, 126.0, inset(3.0, 126.0, true, None)) - 65.7).abs() < 1e-9);
         // At the least wall with the hollow on, the narrowest hollow still fits.
         for t in [1.5, 3.0, 6.0] {
-            assert!(widest_hollow(t, least_wall(t, true)) >= 5.0 - 1e-9);
+            assert!(
+                widest_hollow(
+                    t,
+                    least_wall(t, true),
+                    inset(t, least_wall(t, true), true, None),
+                ) >= 5.0 - 1e-9
+            );
         }
     }
 
@@ -463,8 +469,8 @@ mod catches {
     fn in_plan_the_lid_meets_a_cheek_only_on_its_press_face() {
         for t in [1.5, 3.0, 6.0] {
             let length = least_wall(t, true) + 10.0;
-            let notched = notches(t, length);
-            for cheek in cheeks(t, length) {
+            let notched = notches(t, length, inset(t, length, false, None));
+            for cheek in cheeks(t, length, inset(t, length, false, None)) {
                 // The lid's material over the cheek's span: the span less the notches.
                 let mut covered = cheek.1 - cheek.0;
                 for (a, b) in &notched {

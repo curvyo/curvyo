@@ -65,6 +65,8 @@ pub(crate) struct Sizes {
     pub(crate) side: Side,
     /// Whether the lid carries the two lugs of the catch.
     pub(crate) catch: bool,
+    /// How far each catch's centre lies from its end of the catch wall.
+    pub(crate) catch_inset: f64,
     /// Along the hinge and the catch wall.
     pub(crate) width: f64,
     /// Across the hinge and the catch wall.
@@ -133,7 +135,10 @@ fn handles(placed: &[Placed], s: &Sizes, half: f64, corner: (f64, f64)) -> Vec<H
     let w = s.outer_width();
     let mut far = s.hollow.map(|hollow| w / 2.0 + hollow.width / 2.0);
     if s.catch {
-        far = Some(far.unwrap_or(0.0).max(catch::far_end(s.thickness, w)));
+        far = Some(
+            far.unwrap_or(0.0)
+                .max(catch::far_end(s.thickness, w, s.catch_inset)),
+        );
     }
     let along = far.map_or(w / 2.0, |end| f64::midpoint(end, w));
     vec![
@@ -223,7 +228,7 @@ fn turning_parts(
     };
     if s.catch {
         // The lid is a running gap in from the cheek wall's outer face.
-        let runs = catch::notches(t, s.outer_width())
+        let runs = catch::notches(t, s.outer_width(), s.catch_inset)
             .into_iter()
             .map(|(a, b)| (a - RUNNING_GAP, b - RUNNING_GAP, catch::notch_depth(t)))
             .collect();
@@ -273,6 +278,13 @@ pub(crate) fn generate(request: &GenerateRequest<'_>) -> Generated {
     let (s, fit) = clamp::clamp(&mut v, hinge);
     let mut automatic = Vec::new();
     let (lid, small) = turning_parts(&mut v, &s, draft, &mut automatic);
+    if s.catch && v.mm("catch_inset") == 0.0 {
+        automatic.push((
+            "catch_inset",
+            ParamValue::Length(Length::from_mm(s.catch_inset)),
+        ));
+    }
+
     let mut body: Vec<Piece> = walls::plates(&s)
         .iter()
         .zip(PLATE_KEYS)

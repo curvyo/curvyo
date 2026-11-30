@@ -81,11 +81,11 @@ fn catch_room(v: &mut Values<'_>, t: f64, key: &'static str) {
 fn hollow_limits(
     v: &mut Values<'_>,
     (width, height, t): (f64, f64, f64),
-    catch: bool,
+    catch: Option<f64>,
 ) -> [(&'static str, ParamValue); 2] {
     let mut widest = (width - 2.0 * t).max(5.0);
-    if catch {
-        widest = widest.min(catch::widest_hollow(t, width + 2.0 * t));
+    if let Some(inset) = catch {
+        widest = widest.min(catch::widest_hollow(t, width + 2.0 * t, inset));
     }
     let deepest = hollow::limit(v, widest, |half| (height / 2.0).max(half));
     hollow::limits(widest, deepest)
@@ -168,8 +168,27 @@ pub(crate) fn clamp(v: &mut Values<'_>, hinge: Hinge) -> (Sizes, FingerFit) {
         }
         material::used(v, "ring_thickness", t).min(limit)
     });
-    if v.switch("finger_hollow") {
-        limits.extend(hollow_limits(v, (width, height, t), catch));
+    // Each catch's distance from its wall end: typed values stay between the least and what the
+    // wall's length and hollow leave; automatic is 6 t.
+    let hollow_on = v.switch("finger_hollow");
+    let length = width + 2.0 * t;
+    let catch_inset = catch::inset(t, length, hollow_on, v.own("catch_inset"));
+    if catch {
+        if v.own("catch_inset").is_some() {
+            v.limit_mm(
+                "catch_inset",
+                catch::least_inset(t),
+                catch::most_inset(t, length, hollow_on),
+            );
+        }
+        limits.push(("catch_inset", mm(catch::most_inset(t, length, hollow_on))));
+    }
+    if hollow_on {
+        limits.extend(hollow_limits(
+            v,
+            (width, height, t),
+            catch.then_some(catch_inset),
+        ));
     }
     let angle = v.degrees("hinge_angle").to_radians();
     let ear = (hinge == Hinge::Wall).then(|| Pivot::for_hinge(hinge, t, angle, hole).outer);
@@ -178,6 +197,7 @@ pub(crate) fn clamp(v: &mut Values<'_>, hinge: Hinge) -> (Sizes, FingerFit) {
         hinge,
         side,
         catch,
+        catch_inset,
         width,
         depth,
         height,
