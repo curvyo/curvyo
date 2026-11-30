@@ -315,7 +315,7 @@ fn the_frame_tabs_start_two_thicknesses_in_front_of_the_ear() {
     for t in [1.5, 3.0, 6.0] {
         let s = sizes(&[("thickness", t)], 120.0);
         let ring = s.ring.unwrap();
-        let centres = ring_tab_centres(&s, ring);
+        let centres = ring_tab_centres(&s);
         assert!(!centres.is_empty(), "{t}");
         assert!(centres[0] - ring >= pivot(&s).outer + 2.0 * t - 1e-9, "{t}");
     }

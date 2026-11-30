@@ -128,7 +128,27 @@ fn hinge() -> ParamGroup {
 /// always shown.
 fn lid() -> ParamGroup {
     let mut params = hollow::rows(None, HOLLOW_ON);
-    params.extend(seat::rows(None, SEATED));
+    let mut seat_rows = seat::rows(None, SEATED);
+    // The frame's width sits next to the seat switch, ahead of its material thickness.
+    seat_rows.insert(
+        1,
+        when(
+            tracked(
+                automatic(length(
+                    "ring_width",
+                    "Ring width",
+                    (0.5, 500.0),
+                    0.0,
+                    (0.5, 2),
+                )),
+                2.0,
+                30.0,
+                Linear,
+            ),
+            SEATED,
+        ),
+    );
+    params.extend(seat_rows);
     params.push(switch("catch", "Catch"));
     params.push(when(
         tracked(

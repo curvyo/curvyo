@@ -473,7 +473,11 @@ fn the_hollow_never_cuts_into_a_joint() {
 #[test]
 fn the_frame_opening_is_the_footprint_one_ring_width_in() {
     for kerf in [0.0, 0.2] {
-        let g = generate(&[("kerf", mm(kerf)), ("ring_thickness", mm(2.0))]);
+        let g = generate(&[
+            ("kerf", mm(kerf)),
+            ("ring_width", mm(4.0)),
+            ("ring_thickness", mm(2.0)),
+        ]);
         let ring = part(&g, "ring");
         assert_eq!(ring.len(), 2);
         let hole = bounds(&ring[1]);
@@ -484,6 +488,46 @@ fn the_frame_opening_is_the_footprint_one_ring_width_in() {
         assert!((outline.2 - outline.0 - kerf - 126.0).abs() < 1e-6);
         assert!((outline.3 - outline.1 - kerf - 80.0).abs() < 1e-6);
     }
+}
+
+#[test]
+fn the_frame_width_and_thickness_never_change_the_tabs() {
+    let base = generate(&[]);
+    // Automatic: the width is two thicknesses, the material one.
+    let reported = |g: &Generated, key: &str| {
+        g.automatic
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, v)| v.clone())
+    };
+    assert_eq!(reported(&base, "ring_width"), Some(mm(6.0)));
+    assert_eq!(reported(&base, "ring_thickness"), Some(mm(3.0)));
+    // The width moves the opening only: the side walls (their notches) do not change at all.
+    for width in [3.0, 12.0] {
+        let g = generate(&[("ring_width", mm(width))]);
+        assert_eq!(part(&g, "left"), part(&base, "left"), "width {width}");
+        assert_eq!(part(&g, "right"), part(&base, "right"), "width {width}");
+        let (a, b) = (
+            bounds(&part(&g, "ring")[0]),
+            bounds(&part(&base, "ring")[0]),
+        );
+        assert!((a.2 - a.0 - (b.2 - b.0)).abs() < 1e-9, "width {width}");
+        let hole = bounds(&part(&g, "ring")[1]);
+        assert!(
+            (hole.2 - hole.0 - (120.0 - 2.0 * width)).abs() < 1e-6,
+            "width {width}"
+        );
+    }
+    // The material thickness changes the notch depth, never the tabs' width or reach.
+    let thin = generate(&[("ring_thickness", mm(2.0))]);
+    let (a, b) = (
+        bounds(&part(&thin, "ring")[0]),
+        bounds(&part(&base, "ring")[0]),
+    );
+    assert!((a.2 - a.0 - (b.2 - b.0)).abs() < 1e-9);
+    assert!((a.3 - a.1 - (b.3 - b.1)).abs() < 1e-9);
+    let cross = |g: &Generated| crossings(part(g, "left"), bounds(&part(g, "left")[0]).1 + 0.5);
+    assert_eq!(cross(&thin).len(), cross(&base).len());
 }
 
 // ---------- criterion 13: edits ----------
