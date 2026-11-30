@@ -14,16 +14,24 @@ pub(crate) const CATCH_PRESS: f64 = 0.1;
 /// the catches.
 const LEAST_HOLLOW: f64 = 5.0;
 
+/// How far a catch's centre lies from its wall end: 6 t, the catch near the corners (Frage 485
+/// A), but never past a quarter of the wall, where the two catches kept clear of the corner
+/// fingers and the hollow before.
+fn inset(t: f64, length: f64) -> f64 {
+    (6.0 * t).min(length / 4.0)
+}
+
 /// The centres of the two catches on a catch wall `length` long outside.
-fn centres(length: f64) -> [f64; 2] {
-    [length / 4.0, 3.0 * length / 4.0]
+fn centres(t: f64, length: f64) -> [f64; 2] {
+    let inset = inset(t, length);
+    [inset, length - inset]
 }
 
 /// The four cheeks on the catch wall's top: tabs a thickness `t` wide standing `t` up, the gap
 /// between a pair `2 t - p` wide; `(from, to, inset)` runs of `Edge::Runs`.
 pub(crate) fn cheeks(t: f64, length: f64) -> Vec<(f64, f64, f64)> {
     let p = CATCH_PRESS;
-    centres(length)
+    centres(t, length)
         .into_iter()
         .flat_map(|c| {
             [
@@ -38,7 +46,7 @@ pub(crate) fn cheeks(t: f64, length: f64) -> Vec<(f64, f64, f64)> {
 /// outside a cheek's outer face to the lug's face, so the lug is `2 t` wide between them.
 pub(crate) fn notches(t: f64, length: f64) -> Vec<(f64, f64)> {
     let (p, q) = (CATCH_PRESS, RUNNING_GAP);
-    centres(length)
+    centres(t, length)
         .into_iter()
         .flat_map(|c| {
             [
@@ -68,10 +76,10 @@ pub(crate) fn least_wall(t: f64, hollow: bool) -> f64 {
 
 /// The widest finger hollow that keeps `2 t` from both catches on a wall `length` long outside.
 pub(crate) fn widest_hollow(t: f64, length: f64) -> f64 {
-    length / 2.0 - 8.0 * t - 2.0 * RUNNING_GAP + CATCH_PRESS
+    length - 2.0 * inset(t, length) - 8.0 * t - 2.0 * RUNNING_GAP + CATCH_PRESS
 }
 
 /// Where the outer face of the far cheek of the second catch lies along the wall.
 pub(crate) fn far_end(t: f64, length: f64) -> f64 {
-    centres(length)[1] + 2.0 * t - CATCH_PRESS / 2.0
+    centres(t, length)[1] + 2.0 * t - CATCH_PRESS / 2.0
 }

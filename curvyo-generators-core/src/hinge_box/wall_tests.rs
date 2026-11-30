@@ -128,9 +128,9 @@ fn distance(seg: &Seg, point: Point) -> f64 {
 }
 
 #[test]
-fn the_ear_stands_9_2_mm_above_the_top_and_11_2_mm_behind_the_hinge_wall_at_the_defaults() {
+fn the_ear_stands_9_2_mm_above_the_top_and_10_7_mm_behind_the_hinge_wall_at_the_defaults() {
     // No stop: the Opening angle does not move the ear (Frage 484 A).
-    for (angle, behind) in [(120.0, 11.2), (150.0, 11.2)] {
+    for (angle, behind) in [(120.0, 10.7), (150.0, 10.7)] {
         let s = sizes(&[], angle);
         let p = plates(&s);
         let pivot = pivot(&s);
@@ -190,7 +190,7 @@ fn no_contour_of_the_cheek_wall_comes_nearer_the_hole_than_the_ear_ring() {
 fn the_lid_is_cut_out_a_thickness_deep_to_7_9_mm_in_front_of_the_hinge_wall() {
     let s = sizes(&[], 120.0);
     let pivot = pivot(&s);
-    assert!((cut_out_length(&pivot) - 13.4).abs() < 0.05);
+    assert!((cut_out_length(&pivot) - 12.4).abs() < 0.05);
     let (width, depth, t) = (s.outer_width(), s.outer_depth(), s.thickness);
     let plate = ear::lid_plate(&pivot, width, depth);
     let lid = ear::lid(&plate, &pivot, depth);
@@ -199,7 +199,7 @@ fn the_lid_is_cut_out_a_thickness_deep_to_7_9_mm_in_front_of_the_hinge_wall() {
     let cut = depth - pivot.outer - Q;
     assert!((cut - (depth - 7.9)).abs() < 1e-9);
     let axis = depth + pivot.behind;
-    let (near, far) = (axis - pivot.pin / 2.0, axis + pivot.pin / 2.0);
+    let (near, far) = (axis - pivot.front_reach(), axis + pivot.back_reach());
     for corner in [
         (0.0, 0.0),
         (cut, 0.0),

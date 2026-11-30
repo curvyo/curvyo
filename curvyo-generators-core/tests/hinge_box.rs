@@ -213,14 +213,17 @@ fn hole_disc_slot_pin_and_lid_have_their_nominal_sizes_after_the_kerf() {
             // The cut part is the drawn outline less half the kerf all round (holes: more).
             let disc = part(&g, "disc-left");
             let outer = bounds(&disc[0]);
-            within(outer.2 - outer.0 - kerf, 3.0 * t, "disc diameter");
-            let slot = bounds(&disc[1]);
+            // One outline: the circle with a slot open to its rim (the picture of the customer).
+            assert_eq!(disc.len(), 1, "{t} mm: the disc is one outline");
+            within(outer.3 - outer.1 - kerf, 3.0 * t, "disc diameter");
+            // The ring behind the slot keeps a thickness (less the slot's quarter clearance).
+            let ring = crossings(disc, f64::midpoint(outer.1, outer.3));
+            assert_eq!(ring.len(), 2, "{t} mm: rim and slot end");
             within(
-                slot.2 - slot.0 + kerf,
-                4.0 * t / 3.0 + clearance / 2.0,
-                "slot width",
+                ring[1] - ring[0] - kerf,
+                t - clearance / 4.0,
+                "ring behind the slot",
             );
-            within(slot.3 - slot.1 + kerf, t + clearance / 2.0, "slot height");
             let bearing = part(&g, "bearing-right");
             let hole = bounds(&bearing[1]);
             within(hole.2 - hole.0 + kerf, 2.0 * (1.5 * t + q), "hole diameter");
@@ -249,7 +252,11 @@ fn hole_disc_slot_pin_and_lid_have_their_nominal_sizes_after_the_kerf() {
             let (pa, pb) = pin.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| {
                 (lo.min(p.x), hi.max(p.x))
             });
-            within(pb - pa - kerf, 4.0 * t / 3.0, "pin width");
+            within(
+                pb - pa - kerf,
+                0.5 * t + 2.0_f64.sqrt() * t,
+                "pin length: the disc less the ring",
+            );
         }
     }
 }

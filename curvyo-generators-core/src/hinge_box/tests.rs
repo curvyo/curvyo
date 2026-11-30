@@ -39,7 +39,10 @@ fn the_pin_sizes_derive_from_the_thickness() {
     assert!((p.disc - 4.5).abs() < 1e-9);
     assert!((p.hole - 4.7).abs() < 1e-9);
     assert!((p.outer - 8.5).abs() < 1e-9);
-    assert!((p.pin - 4.0).abs() < 1e-9);
+    // The ring behind the slot keeps one thickness; the rest of the circle is the pin.
+    assert!((p.back_reach() - 1.5).abs() < 1e-9);
+    assert!((p.front_reach() - 18.0_f64.sqrt()).abs() < 1e-9);
+    assert!((p.pin - (1.5 + 18.0_f64.sqrt())).abs() < 1e-9);
     assert!((p.hole - p.disc - RUNNING_GAP).abs() < 1e-12);
 }
 
@@ -327,11 +330,11 @@ mod catches {
     }
 
     #[test]
-    fn the_default_lugs_run_28_5_to_34_5_and_91_5_to_97_5_mm_between_cheeks_2t_less_p_apart() {
+    fn the_default_lugs_run_15_to_21_and_105_to_111_mm_between_cheeks_2t_less_p_apart() {
         let (t, length) = (3.0, 126.0);
         let n = notches(t, length);
-        assert!((n[0].1 - 28.5).abs() < 1e-9 && (n[1].0 - 34.5).abs() < 1e-9);
-        assert!((n[2].1 - 91.5).abs() < 1e-9 && (n[3].0 - 97.5).abs() < 1e-9);
+        assert!((n[0].1 - 15.0).abs() < 1e-9 && (n[1].0 - 21.0).abs() < 1e-9);
+        assert!((n[2].1 - 105.0).abs() < 1e-9 && (n[3].0 - 111.0).abs() < 1e-9);
         assert!((n[1].1 - n[0].0 - 12.3).abs() < 1e-9, "one catch 12.3 mm");
         let c = cheeks(t, length);
         for pair in [(0, 1), (2, 3)] {
@@ -359,7 +362,7 @@ mod catches {
             let got = least_wall(t, hollow) - 2.0 * t;
             assert!((got - inner).abs() < 1e-9, "{t} {hollow}: {got}");
         }
-        assert!((widest_hollow(3.0, 126.0) - 38.7).abs() < 1e-9);
+        assert!((widest_hollow(3.0, 126.0) - 65.7).abs() < 1e-9);
         // At the least wall with the hollow on, the narrowest hollow still fits.
         for t in [1.5, 3.0, 6.0] {
             assert!(widest_hollow(t, least_wall(t, true)) >= 5.0 - 1e-9);

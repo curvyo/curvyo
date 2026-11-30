@@ -223,7 +223,7 @@ fn the_lug_is_the_press_wider_than_its_slot_on_the_part_edges() {
 }
 
 #[test]
-fn the_default_lugs_sit_at_a_quarter_and_three_quarters_of_the_catch_wall() {
+fn the_default_lugs_sit_six_thicknesses_from_the_ends_of_the_catch_wall() {
     for hinge in ["pin", "band", "wall"] {
         let g = generate(&[("hinge", choice(hinge)), ("catch", on())]);
         let lid = &part(&g, "lid")[0];
@@ -231,7 +231,7 @@ fn the_default_lugs_sit_at_a_quarter_and_three_quarters_of_the_catch_wall() {
         let lugs = intervals(lid, b.0 + 1.0, true);
         // The Pin lid is q in from the cheek wall's outer face.
         let shift = if hinge == "band" { 0.0 } else { Q };
-        for (lug, centre) in [(lugs[1], 31.5), (lugs[3], 94.5)] {
+        for (lug, centre) in [(lugs[1], 18.0), (lugs[3], 108.0)] {
             let at = f64::midpoint(lug.0, lug.1) - lugs[0].0 + shift;
             assert!((at - centre).abs() < 1e-6, "{hinge}: {at}");
         }
@@ -239,7 +239,7 @@ fn the_default_lugs_sit_at_a_quarter_and_three_quarters_of_the_catch_wall() {
         let f = bounds(front);
         let cheeks = intervals(front, f.1 + 1.5, false);
         let slot = f64::midpoint(cheeks[0].1, cheeks[1].0) - f.0;
-        assert!((slot - 31.5).abs() < 1e-6, "{hinge}: slot at {slot}");
+        assert!((slot - 18.0).abs() < 1e-6, "{hinge}: slot at {slot}");
     }
 }
 
@@ -247,12 +247,12 @@ fn the_default_lugs_sit_at_a_quarter_and_three_quarters_of_the_catch_wall() {
 
 #[test]
 fn the_hollow_keeps_two_thicknesses_from_both_catches() {
-    let g = generate(&[("catch", on()), ("hollow_width", mm(50.0))]);
+    let g = generate(&[("catch", on()), ("hollow_width", mm(80.0))]);
     let (value, bound) = clamp_of(&g, "hollow_width").unwrap();
     assert_eq!(bound, Bound::Dependent);
-    assert!((value - 38.7).abs() < 1e-9, "{value}");
+    assert!((value - 65.7).abs() < 1e-9, "{value}");
     let limit = g.limits.iter().find(|(k, _)| *k == "hollow_width").unwrap();
-    assert!((limit.1.length().unwrap().as_mm() - 38.7).abs() < 1e-9);
+    assert!((limit.1.length().unwrap().as_mm() - 65.7).abs() < 1e-9);
     // The hollow's depth keeps its meaning: the catch wall is as tall as without the catch.
     let off = generate(&[]);
     let h = |g: &Generated| {
@@ -466,8 +466,8 @@ fn the_height_knob_keeps_off_the_far_cheek() {
     let g = generate(&[("catch", on())]);
     let front = bounds(&part(&g, "front")[0]);
     let knob = g.handles.iter().find(|h| h.key == "inner_height").unwrap();
-    // Midway between the far cheek's outer face (94.5 + 6 - 0.05) and the edge's right end.
-    let want = front.0 + f64::midpoint(100.45, 126.0);
+    // Midway between the far cheek's outer face (108 + 6 - 0.05) and the edge's right end.
+    let want = front.0 + f64::midpoint(113.95, 126.0);
     assert!((knob.anchor.x - want).abs() < 1e-6, "{}", knob.anchor.x);
 }
 

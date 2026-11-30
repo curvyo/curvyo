@@ -7,6 +7,7 @@
 use curvyo_document_core::Point;
 
 use crate::contour::Contour;
+use crate::outline::polar;
 use crate::plate::{Corner, Edge, Plate};
 
 /// The running gap of the disc in its hole and of the lid between the bearings (**Proposal**, a
@@ -33,7 +34,8 @@ pub(crate) struct Pivot {
     pub(crate) hole: f64,
     /// The outer radius of the bearing round the axis.
     pub(crate) outer: f64,
-    /// The pin's width along the lid's edge.
+    /// The pin's length along the lid's edge: the disc's diameter less a thickness, about
+    /// (customer: the ring keeps 1 t, the rest of the circle is the pin).
     pub(crate) pin: f64,
 }
 
@@ -61,11 +63,22 @@ impl Pivot {
     pub(crate) fn free(t: f64, hole: f64) -> Self {
         // The angle only feeds the Pin's stop, which this pivot drops.
         let mut pivot = Self::with_hole(t, 120.0_f64.to_radians(), hole);
-        let half = pivot.pin / 2.0;
-        pivot.tail = half;
-        pivot.behind = half + t / 2.0;
+        pivot.tail = pivot.back_reach();
+        pivot.behind = pivot.tail + t / 2.0;
         pivot.outer = pivot.hole + t;
         pivot
+    }
+
+    /// How far the pin reaches behind the axis: the disc's radius less the ring of one thickness
+    /// that stays closed behind the slot (customer: "1 t stays, the rest is the pin").
+    pub(crate) fn back_reach(&self) -> f64 {
+        self.disc - self.thickness
+    }
+
+    /// How far the pin reaches ahead of the axis: to where the slot meets the disc's rim.
+    pub(crate) fn front_reach(&self) -> f64 {
+        let half = self.thickness / 2.0;
+        libm::sqrt((self.disc * self.disc - half * half).max(0.0))
     }
 
     /// The pivot with an axle hole of diameter `hole` (at least `least_hole`): the disc is a
@@ -78,7 +91,7 @@ impl Pivot {
         let least_tail = t * (1.0 - cos / 2.0) / sin;
         let stop = -cos * least_tail + t / 2.0 * sin;
         let behind = hole.max(stop);
-        let tail = (behind - t / 2.0 * sin) / -cos;
+        let tail = ((behind - t / 2.0 * sin) / -cos).max(disc - t);
         Self {
             thickness: t,
             angle,
@@ -87,7 +100,7 @@ impl Pivot {
             disc,
             hole,
             outer: hole + 4.0 * t / 3.0 - RUNNING_GAP,
-            pin: 4.0 * t / 3.0,
+            pin: disc - t + libm::sqrt((disc * disc - t * t / 4.0).max(0.0)),
         }
     }
 
@@ -115,7 +128,7 @@ impl Pivot {
         let t = self.thickness;
         let length = outer_depth + self.behind + self.tail;
         let axis = outer_depth + self.behind;
-        let pins = || Edge::Tabs(vec![(axis - self.pin / 2.0, axis + self.pin / 2.0)]);
+        let pins = || Edge::Tabs(vec![(axis - self.front_reach(), axis + self.back_reach())]);
         let out = t + RUNNING_GAP;
         Plate {
             width: length,
@@ -145,24 +158,22 @@ impl Pivot {
         ]
     }
 
-    /// The slotted disc: a circle with a centred slot as wide as the pin and as tall as the lid,
-    /// each side widened by a quarter of `clearance`.
+    /// The disc: a circle with a slot open to its rim as tall as the lid, each side widened by a
+    /// quarter of `clearance`, and closed one thickness from the far side of the circle: one
+    /// outline, drawn like the pin lies in it (open to the right).
     pub(crate) fn disc(&self, clearance: f64) -> Vec<Contour> {
-        let (x, y) = (
-            self.pin / 2.0 + clearance / 4.0,
-            self.thickness / 2.0 + clearance / 4.0,
-        );
-        let mut slot = Contour::new();
-        let corners = [
-            Point::new(-x, -y),
-            Point::new(-x, y),
-            Point::new(x, y),
-            Point::new(x, -y),
-        ];
-        for (index, from) in corners.iter().enumerate() {
-            slot.line_to(*from, corners[(index + 1) % 4]);
-        }
-        vec![circle(Point::new(0.0, 0.0), self.disc), slot]
+        let (r, c) = (self.disc, clearance / 4.0);
+        let half = self.thickness / 2.0 + c;
+        let end = -self.back_reach() - c;
+        let alpha = libm::asin((half / r).clamp(-1.0, 1.0));
+        let centre = Point::new(0.0, 0.0);
+        let (lower, upper) = (polar(centre, r, alpha), polar(centre, r, -alpha));
+        let mut contour = Contour::new();
+        contour.arc(centre, r, alpha, std::f64::consts::TAU - 2.0 * alpha);
+        contour.line_to(upper, Point::new(end, -half));
+        contour.line_to(Point::new(end, -half), Point::new(end, half));
+        contour.line_to(Point::new(end, half), lower);
+        vec![contour]
     }
 }
 

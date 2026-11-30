@@ -159,3 +159,19 @@ Requirements: R-EDIT-055 (generators). Neighbours: `0141`, `0147`, `0149`, `0151
     lid's very back, the lid has no stop, the Opening angle row is hidden for In wall (its stored
     value is kept), and the lid turns half a turn without touching the hinge wall or the ears (a
     test sweeps it). The axis lies `pin/2 + t/2` behind the wall, the ear's ring is one thickness.
+45. **The pin fills the disc** (customer 2026-11-30, with his drawing: a circle with a slot open to
+    its rim; "1 t stays, the rest is the pin, about diameter less t"; no row): the disc is one
+    outline, a circle with a slot a thickness tall (plus a quarter of Clearance each side), open to
+    the rim on the side of the lid and closed one thickness from the far side. The lid's pin is the
+    tongue that fills it: from one thickness short of the disc's far side to where the slot meets
+    the rim (about 1.9 t at the Pin's least hole, 5.7 mm at 3 mm). It sits at the lid's very back
+    (In wall: the lid's back end is the pin's far end, the axis lies `reach + t/2` behind the wall,
+    the ear 10.7 mm behind it at 3 mm); a bigger Axle hole makes a longer pin and a stronger disc.
+    The Pin's tail is at least the pin's reach behind the axis. A test turns the In wall lid half a
+    turn without touching the wall or the ears.
+46. **The catches sit near the ends** (Frage 485 LOCK-FRONT A, customer 2026-11-30; replaces "a
+    quarter and three quarters" in criterion 20 and its numbers in 22): each catch's centre is
+    6 t from its end of the catch wall (18 mm at t = 3, from 31.5), at most a quarter of the wall,
+    so narrow walls and the least catch-wall lengths of criterion 22 stay as they were. The widest
+    hollow is `W' - 2 inset - 8 t - 2 q + p` (65.7 mm at the default box). Goldens with the catch
+    are re-blessed.
