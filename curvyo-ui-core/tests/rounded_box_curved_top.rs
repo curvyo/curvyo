@@ -101,3 +101,29 @@ fn a_curved_box_has_bend_bands_and_part_badges_and_a_flat_one_has_none() {
     assert_eq!(bends, 2);
     assert_eq!(curved.on_parts.len(), 5);
 }
+
+#[test]
+fn a_hinge_box_draws_its_badges_and_glue_hatch_and_never_a_warning_tone() {
+    use curvyo_document_core::Point;
+    use curvyo_ui_core::path_box_marks::{Tone, overlay};
+    let settings = ExtensionSettings::default();
+    let found = find_kind(&settings, "curvyo.generators/hinge-box").unwrap();
+    let (record, _) = new_record(&found).unwrap();
+    let snapshot = GeneratedSnapshot {
+        id: NodeId::NONE,
+        record,
+        frame: Affine::new(1.0, 0.0, 0.0, 1.0, 0.0, 0.0),
+    };
+    assert!(draws_marks(&settings, &snapshot));
+    let marks = marks_of(&settings, &snapshot).unwrap();
+    let id = |p: Point| p;
+    // The default In wall box: eight or nine parts, badges on the big ones, two hatched pins.
+    let o = overlay(&marks, &id, &id, 0.1, true);
+    assert!(o.discs.len() >= 8, "{} badges", o.discs.len());
+    assert!(o.lines.iter().any(|l| l.2 == Tone::Stripe));
+    assert!(o.lines.iter().all(|l| l.2 != Tone::Warning));
+    // Far out, only the big plates keep a badge.
+    assert!(overlay(&marks, &id, &id, 2.0, true).discs.len() < o.discs.len());
+    // The pick-mode hover draws none of it.
+    assert!(overlay(&marks, &id, &id, 0.1, false).lines.is_empty());
+}

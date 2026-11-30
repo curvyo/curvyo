@@ -127,8 +127,7 @@ pub(crate) fn lid_plate(pivot: &Pivot, outer_width: f64, outer_depth: f64) -> Pl
 pub(crate) fn lid(plate: &Plate, pivot: &Pivot, outer_depth: f64) -> Contour {
     let (t, q) = (pivot.thickness, RUNNING_GAP);
     let (length, height) = (plate.width, plate.height);
-    let axis = outer_depth + pivot.behind;
-    let (a, b) = (axis - pivot.front_reach(), axis + pivot.back_reach());
+    let (a, b) = pivot.pin_span(outer_depth);
     let cut = length - cut_out_length(pivot);
     let walk = |points: &[(f64, f64)]| {
         let mut contour = Contour::new();
