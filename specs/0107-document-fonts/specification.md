@@ -1,6 +1,6 @@
 # Document fonts: every used font travels inside the file
 
-Status: Ready
+Status: Done (PR #303, 2026-11-10)
 Priority: Must
 Origin: Customer, 2026-11-09: "All fonts that are used are always built into the `.curvyo` file, exactly like raster images. In the Fonts panel a new group 'Document Fonts' appears at the top, very similar to 'Curvyo fonts', but when a font is not installed, the star and the + (tags) are greyed out and instead of the trash can the install icon (the one in the top row) is shown. Document fonts never have a trash can; when the font is installed there is simply no 'Add font' symbol." Wording of texts is a Proposal until the demo.
 

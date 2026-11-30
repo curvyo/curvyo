@@ -2,7 +2,7 @@
 
 Replaced in part by [0114](../0114-image-trace-mask/specification.md) (2026-11-13): the mask paths, Pick mask paths, Shift+click and the mixed-selection row (slice 1, 1b) and the rule that parts end when the tool is left are gone; the regions are drawn on the picture and stored with the image. Everything else of this spec stays (exact stencil edge, Inside / Outside, parts, stacking, Join, analysis per part).
 
-Status: Ready (2026-11-04; Fragen 130 to 134 unanswered, defaults A applied, vetoable at the demo)
+Status: Done (slice 1 PR #271, slice 1b PR #274, slice 2 PR #283; 2026-11-06; Fragen 130 to 134 at their defaults A; the mask UI is in part replaced by `0114`)
 Priority: Should
 Origin: Customer (2026-11-03); everything marked Proposal is the product owner's
 
