@@ -53,6 +53,15 @@ write a different byte than the native golden, the exposure the Cut-out margin a
 **Resolution:** run `burn_goldens.rs` under `--target wasm32-unknown-unknown` in CI like
 `adjust_goldens.rs` (ADR 0073 §1). (issue: [#538](https://github.com/curvyo/curvyo/issues/538))
 
+## A wall-time scaling test fails under parallel load (`0016` PR 2 tester, 2026-11-30)
+
+`curvyo-document-core/tests/acceptance_0016_pr2_tester.rs::rotate_commit_cost_grows_roughly_linearly_with_the_number_of_outlines`
+compares wall times of two runs; under a parallel gate it reported "4x the outlines took 10.5x as long" and
+passed alone (0.17 s). CLAUDE.md §5 wants thread CPU time. **Resolution:** measure with the thread-CPU helper
+of `curvyo-editor-wasm/tests/cpu_time/` (or move it there); a tester pass.
+Same pattern, 2026-11-30: `curvyo-editor-wasm::acceptance_0158_slice3_tester::c10_far_part_of_the_preview_is_frozen_live_fit_batches_of_eight`
+takes 25.8 s alone and hits nextest's 90 s timeout under a parallel gate; give it a nightly profile or a smaller input.
+
 ## Every editor-wasm acceptance test links its own large binary (machine families, 2026-11-29)
 
 `curvyo-editor-wasm/tests/` holds several hundred integration test files; each links the whole crate with

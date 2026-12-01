@@ -264,6 +264,16 @@ foundation.
    (`CLAUDE.md` §5); if option A ever returns, it returns as a replacement
    recorded in a new ADR.
 
+## Note 2026-11-29 (architect, `specs/0161-cnc-output` slice 4)
+
+Decision 5 holds, with two additions (`specs/0161-cnc-output/adrs.md` CN18):
+
+- **Axis.** The carve axis is the same CDT medial axis, carried into every corner. It is the
+  `Ends::Corners` clean-up of ADR 0063 §3 (note of 2026-11-29), not the trimmed centre lines.
+- **Depth cap.** Where the depth is clamped to the maximum, the bit no longer follows the axis. It
+  runs along the region's inward offset by the capped radius, at the capped depth. The uncut middle
+  is then the inward offset by twice that radius.
+
 ## Consequences
 
 - The whole kernel builds for wasm and host with one toolchain and no

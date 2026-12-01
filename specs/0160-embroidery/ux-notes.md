@@ -4,7 +4,7 @@ Revised 2026-11-28 by `docs/design-drafts/2026-11-machine-families/ux-unify.md` 
 
 **Superseded 2026-11-28 (customer revision):** no hoops (customer, spec `Revision 2026-11-28`): the embroidery page is the profile's rectangular work area, DST counts from its centre, the Machines tab is visible on every page kind (criterion 21). Items marked Superseded below are obsolete.
 
-ux-engineer, 2026-11-27. Slice 1 only (criteria 1 to 20). Written from `specification.md` (Fragen 420 to 424, 427, 428 answered), `docs/design-drafts/2026-11-machine-families/plan.md`, and checked against the laser page notes listed in `specs/0159-cutting-plotter/ux-notes.md` (header), whose sections 2 (Add page, kind chip) and 3 (shared output-page rules) apply here unchanged. Customer rules: the family looks and works like the laser page; no operating tips or hint labels; no success notice except the export notice; hidden, not disabled; no popups in the panel; kind is shape; **no font controls in the embroidery view** (Fragen 422 C, 423). Items marked (Proposal) are vetoable; section 13 lists them as E1 to E18.
+ux-engineer, 2026-11-27. Slice 1 (criteria 1 to 20); section 17 adds slice 2 (criteria 24 to 33), sections 18 and 19 slices 3 and 4 (criteria 34 to 54), 2026-11-29; sections 20 to 22 slices 5 to 8, sections 23 and 24 slices 9 to 11 (criteria 105 to 133), 2026-11-30. Written from `specification.md` (Fragen 420 to 424, 427, 428 answered), `docs/design-drafts/2026-11-machine-families/plan.md`, and checked against the laser page notes listed in `specs/0159-cutting-plotter/ux-notes.md` (header), whose sections 2 (Add page, kind chip) and 3 (shared output-page rules) apply here unchanged. Customer rules: the family looks and works like the laser page; no operating tips or hint labels; no success notice except the export notice; hidden, not disabled; no popups in the panel; kind is shape; **no font controls in the embroidery view** (Fragen 422 C, 423). Items marked (Proposal) are vetoable; section 13 lists them as E1 to E18.
 
 Terminology: "block" is one item of one operation (criterion 10); "thread colour" is an operation's colour; "ink" is `--toolbar-icon`.
 
@@ -67,7 +67,7 @@ The `0111` 3 Operation group with **three** buttons: **Running stitch**, **Tatam
 - **No Cuts last switch** on embroidery pages (absent): the list order is the sewing order.
 - **Line 1**: glyph, then a **thread swatch** 12 x 12px (thread colour, 1px `--swatch-border`), 4px, the name (16px narrower than on a laser row), Show, Output, trash, Up, Down (E5).
 - **Line 2**: run ring (filled with the thread colour when this operation starts a new colour, section 6.1), "Satin · 2 items", the time at the right (stitches at the profile speed).
-- **Line 3**: Running "2.5 mm, 1 ×"; Tatami "0°, 0.25 mm, 3 mm"; Satin "0.4 mm". "typed" never appears (no fabric presets in slice 1).
+- **Line 3**: Running "2.5 mm, 1 ×"; Tatami "0°, 0.25 mm, 3 mm"; Satin "0.4 mm". "typed" never appears (no fabric presets in slice 1). Since slice 8 a value typed over the fabric shows " typed" (22.4).
 - Accessible name adds the colour name: "Satin 1, red, run 3, 1 min 4 s" (the colour word of `colourName` in `frontend/src/lib/tracePaletteText.ts`, the Trace palette's naming).
 
 ### 5.3 Unfolded row (`0111` 6.2 layout, 228px)
@@ -80,6 +80,8 @@ The `0111` 3 Operation group with **three** buttons: **Running stitch**, **Tatam
 3. Commit, validation chip and one step "Edit settings" per commit as `0111` 6.4.
 
 ### 5.4 Operations view look (canvas)
+
+**Superseded 2026-11-29 (Frage 437 A, slice 2):** the Operations view draws the stitches each operation sews (section 17); the abstract dash, hatch and zigzag look below is obsolete. The kind chips stay.
 
 | Kind | Look (thread colour, with the thread casing) |
 |---|---|
@@ -154,7 +156,7 @@ Nothing is added for lettering: no font pick in the Select bar group, the rows, 
 
 ## 13. Decisions for veto (Proposal)
 
-- **E1** Thread casing: white or ink, whichever contrasts more (worst case 3.36:1).
+- **E1** Thread casing: white or ink, whichever contrasts more (worst case 3.36:1, measured over the full 8-bit sRGB cube 2026-11-29, section 17.2).
 - **Superseded 2026-11-28 (customer revision): no hoop drawing** **E2** Hoop drawn as a 12 mm frame band 8 mm outside the sewing field with a left mounting tab and template marks.
 - **E3** 150 wide x 250 high.
 - **E4** An item a kind cannot stitch is assigned and named by a warn check.
@@ -170,7 +172,7 @@ Nothing is added for lettering: no font pick in the Select bar group, the rows, 
 - **E14** Embroidery play bar at least 440px wide.
 - **E15** "Too narrow for satin" is a warn check, not a transient notice.
 - **E16** No Cuts last switch; list order is sewing order.
-- **E17** The Operations view look is abstract (dash, hatch, zigzag); stitches only in the Toolpath view.
+- **Superseded 2026-11-29 (Frage 437 A): the Operations view draws the stitches (section 17)** **E17** The Operations view look is abstract (dash, hatch, zigzag); stitches only in the Toolpath view.
 - **Superseded 2026-11-28 (customer revision): no hoop; the page is not hit or selectable** **E18** Page and hoop are not hit or selectable; the field's marks are snap targets.
 
 ## 14. Mismatches for the product owner and the architect
@@ -194,3 +196,460 @@ Nothing is added for lettering: no font pick in the Select bar group, the rows, 
 - Operations view looks with the thread casing.
 - Toolpath view: stitches, jumps, trims, colour-change rings, nothing after the head; play bar with stitch axis, readout, Speed, 440px minimum.
 - Output group checks, total, Export "Tajima DST"; nothing font-related added anywhere.
+
+## 17. Slice 2: the Operations view shows the stitches (criteria 24 to 33)
+
+ux-engineer, 2026-11-29 (Frage 437 A). Replaces section 5.4 and the slice 1 build's look (items in their own style with kind chips, `family_look.rs`). The look follows the laser's (`0101` 13.2, `0111` 5): the same toggle at the page label, the same rules; the embroidery page draws its output, the thread. Nothing in the panel changes.
+
+### 17.1 Stitch look (criteria 24, 25)
+
+- **Each stitch** is a straight line from needle point to needle point, in the operation's thread colour, **0.4 mm** wide at the drawing's scale (about 1.5 px at 100 %), never thinner than 1 device px, round caps and joins, so a running stitch reads as one line bending at its needle points and a satin's zags meet. Tie-ins and tie-offs are ordinary stitches.
+- Fills and satins read as solid areas of thread, as sewn: a tatami row 0.4 mm wide at 0.25 mm spacing covers the area at every zoom. The kinds are told apart by shape (line, band, area) and by the kind chips.
+- The item's own fill and stroke are not drawn.
+- **Not drawn** (criterion 25, E19): needle dots, jumps, trims, colour changes, travel, arrowheads, run rings. They are the Toolpath view's (section 6), which this slice does not change (criterion 32).
+- The thread colour is the stated exception to the two-colour rule (criterion 24).
+
+### 17.2 Thread casing and draw order
+
+- Every stitch line lies over the **thread casing** of section 2 (E1): 1 device px on each side, white (`--selection-casing`) or ink (`--toolbar-icon`), whichever contrasts more with the thread; chosen once per operation (one thread). The built Toolpath painter already does this (`embroidery/draw.rs`); the Operations view uses the same painter at 0.4 mm.
+- **Order**: per block (one item in one operation), all casings first, then all thread lines over them, never interleaved per stitch, so a fill's rows show no casing between them and the block reads as one area with one casing edge. Blocks in the stitch list's order (the sewing order, operations in list order): what is sewn later lies on top, its casing over the earlier thread, as on the fabric.
+- Measured (WCAG 2.x) over the full 8-bit sRGB cube: the worst thread against its casing is **3.36:1**, at relative luminance 0.26, where white and ink tie (for example `#8A7BF6`, `#7D9614`). This replaces the 5-step grid figure of section 2.
+
+| Thread | Casing | Thread on casing | Thread on `--canvas-bg` without casing |
+|---|---|---|---|
+| white `#FFFFFF` | ink | 11.31:1 | 1.22:1 |
+| cream `#F5F5DC` | ink | 10.22:1 | 1.11:1 |
+| gold `#FFD700` | ink | 8.06:1 | 1.15:1 |
+| grey `#808080` | white | 3.95:1 | 3.23:1 |
+| red `#C8102E` | white | 5.88:1 | 4.81:1 |
+| blue `#1E50A0` | white | 7.75:1 | 6.34:1 |
+| black `#000000` | white | 21:1 | 17.17:1 |
+
+Ink casing on `--canvas-bg` 9.25:1, on `--pasteboard-bg` 5.73:1; a white casing goes only under threads darker than luminance 0.26, which stand at least 3.36:1 against it. A white or cream thread on the light page is therefore drawn with a dark edge and stays visible (the reason for criterion 24's casing).
+
+### 17.3 Items that sew nothing or less (criteria 26, 27)
+
+- **Satin narrower than 0.5 mm**: drawn as the running stitch it sews, no extra mark; the warn check of criterion 9 stays (section 7).
+- **An item that sews nothing** (an item a kind cannot stitch, E4, for example an open path in Tatami fill): drawn in the Output-off look (the Not assigned look with its chips muted), so it does not vanish; the warn check names it (E20, M7).
+- Laser rules unchanged, as `0159` 18.2: Not assigned, Show off, Output off, several operations in list order, the chips as built, toggle unpressed draws own styles and no chips; select, move and edit work in both states.
+- **Outside the work area** (criterion 28): stitches drawn where they fall, on the pasteboard too; nothing clipped; the check names the operation.
+
+### 17.4 Live, cache and drags (criteria 29 to 31, 33)
+
+- After an edit the new stitches replace the old ones as soon as they are built, within the criterion 33 budget. No spinner, progress, stale mark or fade (E21). Items not yet regenerated (criterion 33 c, if the work is spread over frames) keep their previous stitches until replaced; nothing is blanked, so nothing flashes.
+- **Thread colour**: recoloured in the frame of the edit, the casing choice re-evaluated.
+- **Move drag**: the cached stitches move rigidly with the item on every pointer move; on release they are regenerated in place and may shift slightly (tatami rows are aligned to the page), with no transition (E22, criterion 31). **Node drag**: regenerated on every pointer move.
+- **Undo**: the old stitches in the frame of the undo where the cache still holds them, else within the budget.
+
+### 17.5 Decisions for veto (Proposal)
+
+- **E19** No needle dots, jumps, trims, colour changes or rings in the Operations view. **Amended 2026-11-29 by E24 (section 18.3):** a Manual stitch shows its needle dots.
+- **E20** An item that sews nothing is drawn in the Output-off look.
+- **E21** No progress or stale mark while stitches regenerate; old stitches stay until replaced.
+- **E22** A move drag carries the cached stitches; regenerated on release without transition.
+
+### 17.6 Mismatch for the product owner
+
+- **M7 (criteria 24, 27):** an item its operation cannot stitch (E4) would draw nothing under criterion 24 and vanish. Proposal E20: the Output-off look, as `0161` criterion 27 draws an open path in a Profile. Also: criterion 24's "casing of `0101` UX notes 13.2" is white only, which would hide a white thread on a light page; the casing meant is the thread casing of E1 (white or ink). Please name E1 in the criterion.
+
+### 17.7 Implementer checklist
+
+- Operations view: stitches from the stitch-list builder, 0.4 mm, at least 1 device px, round caps, thread colour; casings of a block under its threads; sewing order.
+- Nothing of the Toolpath view in the Operations view; Toolpath view unchanged.
+- Narrow satin as running stitch; an item that sews nothing in the Output-off look; outside stitches not clipped.
+- Cache per item and operation; recolour without regeneration; move drag carries the cached stitches; no progress marks.
+- `docs/design-system.md` rows "Machines tab" and "Output page of any family" carry the slice 2 look (changed 2026-11-29).
+
+## 18. Slice 3: Bean, Manual, Zigzag (criteria 34 to 45)
+
+ux-engineer, 2026-11-29 (Frage 492 A). Section 17 holds for the new kinds: each stitch in the thread colour, 0.4 mm, over the thread casing, from the stitch-list builder. No new token or colour.
+
+### 18.1 Glyphs (criterion 34)
+
+16 x 16 grid, ink, `currentColor`, 1.5 px stroke unless named, polylines only; `OperationGlyphs.tsx` and `operation_symbol.rs` (`family_symbol`) draw the same coordinates.
+
+| Kind | Glyph |
+|---|---|
+| Running | built (dashes 2.5 on 1.5 on y = 8) |
+| Bean | the Running line at 2.5 px stroke, dashes 3 on 1.5, butt caps: a bold running stitch (the weight is the meaning) |
+| Manual | polyline (2, 12) (6, 5) (10, 11) (14, 4) at 1 px, with a filled 3 x 3 square centred on each of the four nodes |
+| Zigzag | polyline (2, 10) (4, 6) (6, 10) (8, 6) (10, 10) (12, 6) (14, 10): open and wide, along the line (Satin's built glyph is a dense zigzag across a band) |
+| Tatami, Satin | built |
+
+### 18.2 Select bar (criterion 34)
+
+Order **Running, Bean, Manual, Zigzag, Tatami, Satin**: 6 x 28 + 5 x 4 = 188 px. Press rules as `0111` 3.3.
+
+### 18.3 Operations view (criterion 40)
+
+- Bean, Manual and Zigzag draw their stitches as section 17.1. A Bean's three passes over each stitch overlap and draw as one line (the chip tells it from Running).
+- **Manual needle points** (criterion 40; **amends E19** for this kind only): a 2 device px square dot in the thread colour at every needle point, over a 1 device px thread casing (the operation's casing colour of E1), drawn after the stitches. Other kinds keep E19 (no needle dots in the Operations view).
+- Measured: the thread on its casing is at least 3.36:1 (E1, section 17.2); the dots use the same pair.
+- Toolpath view: unchanged (section 6); its summary counts Bean's repeats (criterion 41).
+
+### 18.4 Rows and unfolded rows (criteria 35 to 37, 39)
+
+Numbers are the settings Value field with its fill bar ending at the range's upper end (Frage 438 A), 112 px in a pair, 228 alone, label inside left, unit inside right; each commit one step "Edit settings". Line 3 lists the values in field order, as the built kinds.
+
+| Kind | Line 3 | Unfolded, after the Thread pick (5.3) |
+|---|---|---|
+| Bean | "2.5 mm, 1 ×" | **Stitch length** ("mm") + **Repeats** ("×", 1 to 3, a Value field: a number, unlike Running's three-value strip E6) |
+| Manual | none (the row keeps its height; line 3 is empty) | nothing but the Thread pick |
+| Zigzag | "2 mm, 2 mm" | **Width** ("mm") + **Spacing** ("mm") |
+
+Validation messages: "Stitch length is 1.0 to 10.0 mm.", "Repeats is 1 to 3.", "Width is 0.3 to 10.0 mm.", "Spacing is 0.4 to 10.0 mm.".
+
+### 18.5 Decisions for veto (Proposal)
+
+- **E23** Bean glyph: the Running line bold; Manual: nodes on a polyline; Zigzag: an open zigzag along the line.
+- **E24** Manual shows its needle points as 2 px dots (amends E19 for Manual only).
+- **E25** Manual's row has an empty line 3.
+
+### 18.6 Mismatch for the product owner
+
+- **M8 (criteria 34, 46):** "the Operations tab's Add offers the same kinds": the built tab has no Add group (kinds are added from the Select bar, `0111`). Please strike it (as `0159` M9).
+
+## 19. Slice 4: E-stitch, Ripple (criteria 46 to 54)
+
+ux-engineer, 2026-11-29 (Frage 493 A). Sections 17 and 18 hold.
+
+### 19.1 Glyphs
+
+| Kind | Glyph (grid and rules as 18.1) |
+|---|---|
+| E-stitch | base line (2, 12) to (14, 12); arms (4, 12) to (4, 5), (8, 12) to (8, 5), (12, 12) to (12, 5): a blanket stitch |
+| Ripple | three concentric regular 32-gons centred on (8, 8), radii 6.5, 4 and 1.5 |
+
+### 19.2 Select bar and the overflow (criterion 46)
+
+**Superseded 2026-11-30 by 20.2 (criterion 55): the group gets its own row 2.** Order **Running, Bean, Manual, Zigzag, E-stitch, Ripple, Tatami, Satin**: eight buttons, 252 px. The group wraps whole and gets no row-2 expander, by the measurement of `0159` 20.2 (it fits a line of its own at the narrowest bar, 268 of 324 px; up to nine controls fit) (E26).
+
+### 19.3 Operations view (criterion 51)
+
+E-stitch and Ripple draw their stitches as section 17.1, the arms and the joins between Ripple copies included (they are stitches). No needle dots (E19).
+
+### 19.4 Rows and unfolded rows (criteria 47, 48, 50)
+
+| Kind | Line 3 | Unfolded, after the Thread pick |
+|---|---|---|
+| E-stitch | "2.5 mm, 2 mm, Inside" | **Spacing** ("mm") + **Width** ("mm"); **Side** Choice strip (`PresetStrip`, label "Side"): "Inside", "Outside" |
+| Ripple | "5 lines, 2 mm, Inward, 2.5 mm" | **Lines** (no unit) + **Spacing** ("mm"); **Direction** Choice strip: "Inward", "Outward"; **Stitch length** ("mm"); under Lines, while fewer are placed, the muted line "Placed: 3 lines" (12px `--panel-muted-fg`, the `0139` "Placed" look, read-only) |
+
+Validation messages: "Spacing is 0.5 to 20.0 mm.", "Width is 0.5 to 10.0 mm.", "Lines is 2 to 50.", "Spacing is 0.3 to 20.0 mm.", "Stitch length is 1.0 to 10.0 mm.". Each commit or strip pick one step "Edit settings".
+
+### 19.5 Decisions for veto (Proposal)
+
+- **E26** (superseded by E28 and E29, 2026-11-30) The eight-kind Operation group wraps whole; no row-2 expander.
+- **E27** E-stitch glyph a blanket stitch; Ripple three concentric rings.
+
+### 19.6 Mismatch for the product owner
+
+- **M9** (withdrawn 2026-11-30 by M10) **(criterion 46):** "when the buttons do not fit the bar, the toolbar's overflow rule applies": they fit a line of their own at every window width; please reword to "the Operation group wraps whole" (as `0159` M10).
+
+### 19.7 Implementer checklist (slices 3 and 4)
+
+- Glyphs Bean, Manual, Zigzag, E-stitch, Ripple in TSX and render-core; bar order of 19.2; no expander.
+- Stitches as section 17; Manual's needle dots with casing.
+- Rows, Value fields, strips, the Placed line.
+
+## 20. Slice 5: Satin column (criteria 55 to 68)
+
+ux-engineer, 2026-11-30 (Frage 494 A). Sections 17 and 18 hold: every stitch in the thread colour, 0.4 mm, over the thread casing, from the stitch-list builder. No new token or colour.
+
+### 20.1 Glyph (criterion 55)
+
+Grid and rules as 18.1.
+
+| Kind | Glyph |
+|---|---|
+| Satin column | two rails at 1.5 px, widening to the right: (2, 5) to (14, 3) and (2, 11) to (14, 13); between them a 1 px zigzag (3, 11.17) (4.5, 4.58) (6, 11.67) (7.5, 4.08) (9, 12.17) (10.5, 3.58) (12, 12.67) (13.5, 3.08): a column whose width follows its rails (Satin's built glyph is a constant zigzag with no rails) |
+
+### 20.2 Select bar: the Operation group gets its own row 2 (criteria 55, 69, 81)
+
+**Amends E26 and 19.2, and the design-system row "Output page of any family"** (the group wrapped whole with no expander). With 9 kinds now and 14 after slice 7 the customer's bar rule applies (`docs/design-system.md`, "Bar overflow: expandable second row, never a dropdown icon").
+
+- **Row 1 (common kinds, in criterion 81 order):** Running, Bean, Tatami, Contour, Satin, Satin column, then the expander. **Row 2 (rarer kinds):** Manual, Zigzag, E-stitch, Ripple, Guided, Meander, Circular, Gradient. Before slice 6 row 1 has no Contour; before slice 7 row 2 ends at Ripple. Each slice adds its kinds in these places (E28).
+- **Measured** (`0159` 20.2 method): row 1 is 6 kinds and the expander, 7 x 28 + 6 x 4 = 220 px. With the switches (60 px and the 25 px group gap) and the 8 px paddings it is 321 px, so at the narrowest bar (324 px) the Operation group stays on the first line beside the switches; it never wraps. Row 2 is 8 x 28 + 7 x 4 = 252 px of the 308 px inner width, one line.
+- **Expander:** the bar rule's `ChevronsDown` / `ChevronsUp` button, 28 x 28, the last control of the Operation group, 4 px after Satin column. Name "More stitch kinds" / "Fewer stitch kinds", `aria-expanded`, `aria-controls` on row 2. Open or closed is a per-user preference `curvyo.stitch-kinds-row2` (closed for a new user), not in the project, not an undo step.
+- **Row 2:** `role="group"` "More stitch kinds", the kind buttons of `OperationKindGroup` (same press, Shift and description rules), a line at the bottom of the pill with the bar rule's 1 px separator. Closed, its buttons are not in the DOM. Tab reaches row 2 after every row-1 control, as the Text row 2.
+- **No "Changed" dot:** kind buttons hold no value, so the bar rule's accent dot does not apply.
+- **With the Text row 2 too** (a text selected on an embroidery page): each group keeps its own expander at its own end; the rows stack at the bottom of the pill in row-1 order, stitch kinds above the text options. The two chevrons sit at the ends of different groups and have different names, so they do not read as one (E29).
+- **Entered group** (the pill holds only the Operation group, so row 1 is 220 px): the same expander; row 2 keeps the rule "never wider than row 1" by wrapping inside its group, five kinds on its first line (5 x 28 + 4 x 4 = 156 px) and the rest on the next.
+
+### 20.3 Drawing the rails and rungs (criterion 56)
+
+No new tool. The maker draws rails with the Pen or Pencil and joins them with the rail's Combine; rungs are short lines drawn across both rails and combined with them. A width-profile path is drawn with the Width tool (`0110`); a plain line works through its stroke width. In the normal view the item draws its own stroke, so rails and rungs are visible while they are edited; in the Operations view only the stitches are drawn (criterion 64), and the Node tool's path outline still shows the subpaths of a selected item. An item that gives no two rails shows the Output-off look and the warn check of criterion 56 (56 characters); the check is the only feedback, no canvas mark on the rungs.
+
+### 20.4 Operations view (criterion 64)
+
+Underlay stitches and top stitches as section 17.1, underlay first, the top over it, both in the thread colour. No needle dots (E19).
+
+### 20.5 Row and unfolded row (criteria 57, 61, 63)
+
+- **Line 3:** "<Zigzag spacing>, <Pull compensation>" and the underlays that are on, joined with " + ": "0.4 mm, 0 mm"; "0.4 mm, 0.2 mm, Walk + Contour + Zigzag" (39 characters). Ellipsis at the row width, the whole line in the tooltip.
+- **Unfolded, after the Thread pick** (Value fields as 18.4, 228 alone, 112 in a pair):
+  1. **Zigzag spacing** (228, "mm").
+  2. **Pull compensation** (228, "mm").
+  3. Heading **Short stitches** (11 px semibold muted, the "Work areas" heading look), then **Inset** (112, "%") + **Distance** (112, "mm"); Distance 0 is a valid value (off), no extra switch.
+  4. Heading **Underlay**, then three `PanelSwitch` rows, **Centre walk**, **Contour**, **Zigzag**, 8 px apart. While a switch is on, its two fields sit directly under it (4 px): Centre walk **Stitch length** (112, "mm") + **Repeats** (112, "×"); Contour **Stitch length** + **Inset** (112, "mm"); Zigzag **Spacing** + **Inset** (112, "mm"). The Zigzag Inset shows half the Contour inset until typed; no marker (it is not an override of a library).
+- Each commit or switch one step "Edit settings".
+- Validation (at most 70 characters): "Zigzag spacing is 0.20 to 2.00 mm.", "Pull compensation is -0.50 to 2.00 mm.", "Inset is 0 to 50 %.", "Distance is 0 to 2.00 mm.", "Stitch length is 1.0 to 10.0 mm.", "Repeats is 1 to 9.", "Inset is -1.00 to 5.00 mm.", "Spacing is 0.50 to 10.00 mm.".
+
+### 20.6 Decisions for veto (Proposal)
+
+- **E28** Row 1 of the Operation group: Running, Bean, Tatami, Contour, Satin, Satin column; the other eight kinds in its row 2.
+- **E29** The Operation group has its own expander and row 2, next to the Text expander; no "Changed" dot.
+- **E30** Satin column glyph: two widening rails with a zigzag between them.
+- **E31** No canvas mark for rungs or items without rails; the warn check tells it.
+
+### 20.7 Mismatches for the product owner
+
+- **M10 (criteria 46, 55):** criterion 46 and E26 ("wraps whole, no second-row expander") are replaced by 20.2; criterion 55 already says so. `0159` C25 stays for the plotter (eight kinds fit).
+
+## 21. Slices 6 and 7: fills (criteria 69 to 93)
+
+ux-engineer, 2026-11-30 (Frage 495 A). Sections 17 and 18 hold; fills and their underlays are drawn as the stitches they sew (criteria 76, 89), the underlay under the top layer. No new token or colour.
+
+### 21.1 Glyphs (criteria 69, 81)
+
+Grid and rules as 18.1. Ripple already owns concentric rings, so Contour is squares and Circular a spiral.
+
+| Kind | Glyph |
+|---|---|
+| Contour | three nested closed squares, centred on (8, 8), sides 12, 7 and 2 |
+| Guided | three arcs, dashed 3 on 1 as Tatami's rows: polyline (2, 6) (5, 4) (8, 3.5) (11, 4) (14, 6), and the same moved down by 4 and by 8: rows that follow a curve |
+| Meander | one solid polyline (2, 13) (2, 3) (6, 3) (6, 13) (10, 13) (10, 3) (14, 3) (14, 13): one continuous line |
+| Circular | a spiral centred on (8, 8): r = 1 + 5.5 θ / (4π) for θ = 0 to 4π, sampled every π/12, two turns |
+| Gradient | four lines from x = 2 to 14, dashed 3 on 1 as Tatami's, at y = 2.5, 4.5, 7.5 and 12.5: rows thinning out |
+
+### 21.2 Select bar (criteria 69, 81)
+
+Contour in row 1 after Tatami; Guided, Meander, Circular and Gradient at the end of row 2 (20.2).
+
+### 21.3 The fill block (Tatami, Contour, Guided, Meander, Circular)
+
+One shared block at the end of every fill's unfolded row, in this order (Value fields as 18.4):
+
+1. **Expand** (112, "mm"), except Guided (criterion 82 gives it none).
+2. **End row spacing** (Tatami, Circular): a `PanelSwitch` "End row spacing"; while on, a 228 field "mm" directly under it (criterion 75). Off stores no value.
+3. Heading **Underlay** (11 px semibold muted) with one `PanelSwitch` "Underlay"; while on, under it: **Angle** (112, "°") + **Row spacing** (112, "mm"), **Inset** (112, "mm") + **Max stitch** (112, "mm"). Gradient has no Underlay heading (criterion 86).
+
+Line 3 of a fill ends with ", underlay" while Underlay is on.
+
+### 21.4 Rows and unfolded rows (criteria 70, 72, 82 to 85)
+
+Each kind: the Thread pick, the kind's own fields, then the fill block (21.3). Choice strips are `PresetStrip`; a strip whose words do not fit three across takes two rows (as the plotter Blade strip).
+
+| Kind | Line 3 | Own fields, after the Thread pick |
+|---|---|---|
+| Tatami | built, then ", underlay" | built (Angle, Row spacing, Max stitch); **Staggers** (112, no unit) after Max stitch |
+| Contour | "0.25 mm, 2.5 mm, Inner to outer" | **Row spacing** + **Stitch length** (112 each); **Strategy** strip "Inner to outer" \| "Single spiral" in row 1, "Double spiral" in row 2; **Join** strip "Round" \| "Mitered"; `PanelSwitch` **Clockwise** |
+| Guided | "Copy, 0.25 mm, 3 mm" | **Strategy** strip "Copy" \| "Parallel offset"; **Row spacing** + **Max stitch**; **Staggers** (112) |
+| Meander | "N3-11a, 100 %, 0°" | **Pattern** pick (21.5); **Scale** (112, "%") + **Angle** (112, "°"); **Stitch length** (112, "mm"); **Seed** (112, no unit) and 4 px right of it the seed button (21.6) |
+| Circular | "0.25 mm, 2.5 mm" | **Row spacing** + **Stitch length**; after the fill block, last under a hairline, the item part of 21.7 while a selected item runs in it |
+| Gradient | "0°, 0.25 mm, 100 % to 0 %" | **Angle** + **Row spacing**; **Max stitch** + **Staggers**; **From** (112, "%") + **To** (112, "%"); no fill block (criteria 85, 86: no Expand, no underlay) |
+
+Each commit, strip pick or switch one step "Edit settings". Validation: "Row spacing is 0.10 to 2.00 mm.", "Stitch length is 1.0 to 10.0 mm.", "Expand is -2.00 to 2.00 mm.", "Staggers is 1 to 20.", "End row spacing is 0.10 to 2.00 mm.", "Angle is 0 to 179°.", "Row spacing is 0.30 to 5.00 mm." (underlay), "Inset is -1.00 to 5.00 mm.", "Max stitch is 1.0 to 10.0 mm.", "Scale is 10 to 400 %.", "Seed is 0 to 9999.", "From is 0 to 100 %.", "To is 0 to 100 %.".
+
+### 21.5 Meander Pattern pick (criteria 83, 88)
+
+The Work area pick look (`OutputPick`, full width x 28, label "Pattern" inside left, at the right the tile's 16 px preview and its name). A press unfolds the inline list under it inside the row body (no popup): one 28 px row per tile, preview 16 px and the name 13 px, the picked one with `Check`. The preview is the tile's own lines from the port's `tile.svg`, fitted into the 16 grid with its aspect kept, 1 px ink, non-scaling stroke (drawn from data, nothing hand-made per tile, so new tiles need no UI work). Tile names as upstream ("N3-11a", "hexagon", "diamond-square"). One step "Edit settings".
+
+### 21.6 Seed button (criterion 88)
+
+The design system's **Re-roll seed button** (28 x 28, Lucide `Dices`, one name and one look for every seed button): name and tooltip "Re-roll seed", one step "New seed" (the built step name). See M11.
+
+### 21.7 Circular centre handle (criterion 84)
+
+- The **Parameter handle** (10 px knob) at the centre of each selected item in a Circular operation, in the normal view and the Operations view; not in the Toolpath view, during a move, resize, rotate or skew drag, or beyond 50 items (the tab-handle rules of `0139`). Hit radius 12 px.
+- Drag moves the centre freely (no snap, no readout); release one step "Move centre"; the rows redraw live during the drag (16 ms, criterion 93).
+- **Item part** of the unfolded Circular row (the `0139` item part, under a hairline, while a selected item runs in it): the 12 px muted readout "Centroid" or "Own centre"; with an own centre the 28 px `RotateCcw` button "Reset centre" (tooltip the same), one step "Reset centre". Delete or Backspace on the current handle does the same.
+
+### 21.8 Guide line look (criterion 89)
+
+Operations view only: the guide line in the thread colour, 1 device px, dashed 8 on 4 screen px, over a 3 device px thread casing (E1), drawn after the stitches so it stays visible over the fill. It cannot read as Not assigned (1 px dashed `--lane-line`, 4 on 3, grey, no casing) or as Running (stitches 0.4 mm, dashes at true stitch length). Measured: the thread on its casing is at least 3.36:1 (17.2). Not drawn in the Toolpath view (it is not sewn). In the normal view the guide line is the item's own stroke.
+
+### 21.9 Texts
+
+Warn checks (criterion 82): "Guided 1: 1 item has several guide lines; the first is used." (60), "Guided 1: 2 items have no guide line; sewn as tatami." (53).
+
+### 21.10 Decisions for veto (Proposal)
+
+- **E32** Glyphs: Contour nested squares, Guided dashed arcs, Meander a square wave, Circular a spiral, Gradient thinning dashed rows.
+- **E33** One fill block (Expand, End row spacing switch, Underlay switch with four fields) at the end of every fill row.
+- **E34** Meander tiles in an inline list with previews drawn from the tile data.
+- **E35** Circular centre: the Parameter handle, no snap or readout; Reset centre in the item part and by Delete.
+- **E36** Guide line: thread colour, 1 device px, dashed 8 on 4 over the thread casing, Operations view only.
+
+### 21.11 Mismatches for the product owner
+
+- **M11 (criterion 88):** the seed button is named "Re-roll seed" (`Dices`), the one name of every seed button (design system); please read "New seed" as that button. Its undo step stays "New seed".
+- **M12 (criterion 85):** Gradient has no Expand (not listed); fine, but say so, since every other fill has it.
+
+## 22. Slice 8: fabrics (criteria 94 to 104)
+
+ux-engineer, 2026-11-30 (Frage 418 A). The laser's Materials tab (`0112` 7) and material model hold; one implementation with the laser's tab and the Machines tab. No new token or colour.
+
+### 22.1 Fabrics tab (criteria 94 to 96)
+
+- **Strip entry** in the Materials tab's place (after Operations, before Machines): Lucide `Shirt` (unused so far), name and tooltip "Fabrics"; only on embroidery pages. Header "Fabrics" with the Embroidery chip.
+- Top to bottom: **New fabric** (the "New material" button, 244 x 28), the list.
+- **New fabric form** (the `0112` 7.2 form): **Name** only (228, default "Fabric <N>", 1 to 60 characters), Cancel and Add. Add makes an own fabric with Woven cotton's values (M13), selected and unfolded, focus on Fill density; one step "Add fabric".
+- **Rows** (`MaterialRowView`, 40 px, 48 coarse): built-ins first in criterion 96's order, then the maker's own in their own order (Up, Down and drag as Materials). Line 1: name, the Machines tab's **Duplicate** button (`Copy` 16 px, tooltip "Duplicate", name "Duplicate <name>", Ctrl+D; makes "<name> copy", unfolded, its name in rename; one step "Duplicate fabric"), then on own rows the library sync toggle (`0116`) and the armed trash. Built-in rows have no rename, sync toggle, trash or arrows. Line 2 (11 px muted): "<stabiliser> · fill 0.40 mm · satin 0.40 mm" ("No stabiliser" for None).
+- A press unfolds the row (one at a time, as Materials). Rename by F2 or double-click (one step "Rename fabric").
+- **Delete armed:** "Press again to delete Knit copy. Pages keep its values." (55; a long name is cut with an ellipsis so the text keeps 70 characters, whole in the tooltip and accessible name); second press one step "Delete fabric"; pages that use it go to the stored state of 22.3.
+- **Damaged and newer records:** as `0028` 10.4: "Damaged fabric" with the reason on line 2, "Needs a newer Curvyo"; not in the pick.
+
+### 22.2 Unfolded fabric (criterion 95)
+
+Own fabric, body indented 8 px, 228 px, Value fields as 18.4:
+
+1. **Fill density** (112, "mm") + **Satin density** (112, "mm").
+2. **Pull compensation** (112, "mm").
+3. `PanelSwitch` **Fill underlay**.
+4. Heading **Satin underlay**, then three `PanelSwitch` rows **Centre walk**, **Contour**, **Zigzag** (the Satin column's words; none on means none).
+5. **Stabiliser** strip (`PresetStrip`, 2 x 2): "None" \| "Tear-away", "Cut-away" \| "Wash-away".
+6. `PanelSwitch` **Topping**.
+
+Each change one step "Edit fabric", reachable by undo only in its session (`0028` criterion 32). **Built-in fabric:** the same order as plain lines (label left 12 px muted, value right 13 px tabular, the Machines tab built-in look): "Fill density 0.40 mm", "Satin underlay Centre walk + Zigzag", "Stabiliser Cut-away", "Topping Off"; no fields.
+
+### 22.3 Fabric pick on the page (criteria 97, 100)
+
+- In the Document tab's Machine group, directly under the **Work area** pick, the same component: label "Fabric: <name>" ("Fabric: No fabric" by default), inline list "No fabric", the built-ins, then the own fabrics; damaged ones are not listed. A pick is one step "Use fabric".
+- **Missing fabric** (deleted or not on this computer): the Machine group's state row pattern under the pick: "Fabric not in your library" (12 px) with the 28 px `BookmarkPlus` button "Save to library" (one step), as "Not in your machines" with Save as machine. The pick keeps the stored name.
+
+### 22.4 Operation rows with a fabric (criterion 98)
+
+- A field that takes the fabric's value shows it plainly. A **typed** value is the laser's override: under the field the `0028` 8.4 line "Fabric 0.40" (11 px muted), and on line 3 the value gets " typed" ("0°, 0.30 mm typed, 3 mm"). A switch the maker turned against the fabric gets the line "Fabric: on" or "Fabric: off" under it.
+- **Reset to fabric**: the text button under the row's last field (the CNC "Reset to tool" look, `0161` N5), shown only while the row has an override; one step "Reset to fabric".
+
+### 22.5 Output group (criterion 99)
+
+The first line of the Output group, above the checks: `Shirt` 12 px muted, then the text 12 px ink: "Fabric: Knit (T-shirt). Cut-away stabiliser." (44), ", topping" added when on ("Fabric: Towel (terry). Tear-away stabiliser, topping." 53), "No stabiliser." for None. Not a check: no warn colour, no focus, no press. A long own name is cut with an ellipsis so the line keeps 70 characters; the tooltip holds it whole. No line with "No fabric".
+
+### 22.6 Decisions for veto (Proposal)
+
+- **E37** Fabrics tab icon `Shirt`; Duplicate on every row, built-ins read-only plain lines.
+- **E38** A new fabric starts from Woven cotton's values.
+- **E39** Fabric pick under the Work area pick; missing state as the Machine group's state row.
+- **E40** Override lines "Fabric 0.40" and "Fabric: on/off"; Reset to fabric only while an override exists.
+- **E41** The fabric information line heads the Output group.
+
+### 22.7 Mismatches for the product owner
+
+- **M13 (criterion 94):** a new own fabric's values are not stated; Proposal E38 (Woven cotton's).
+- **M14 (criterion 94):** "Copy" is the Machines tab's Duplicate (same glyph, name "Duplicate", Ctrl+D), so every library copies the same way; the copy's name stays "<name> copy".
+
+### 22.8 Implementer checklist (slices 5 to 8)
+
+- Glyphs of 20.1 and 21.1 in TSX and render-core; the Operation group's row 1 and row 2 with its expander and stored state (20.2).
+- Rows and unfolded rows of 20.5, 21.3 and 21.4; Pattern pick with data previews; Re-roll seed; Circular handle and item part; guide line look.
+- Fabrics tab from the Materials tab component; Fabric pick and its state row; override lines and Reset to fabric; the Output group line.
+
+## 23. Slice 9: stitch order and direction (criteria 105 to 117)
+
+ux-engineer, 2026-11-30 (Frage 423 A). The laser's start and direction model of `0139` is reused: its item part (3.2), start marker (5.2) and Operations-view chevron (6.1), one implementation. No new token or colour.
+
+### 23.1 Sewing direction on the canvas (criterion 105)
+
+Operations view, while an item is selected (at most 50 items, not during a transform drag, the `0139` handle limits), drawn from the job's needle points:
+
+- **Line kinds:** a **start dot** (6 px ink disc, 1.5 px white casing) at the first needle point of the item's block; the `0139` 6.1 **chevron** (open, ink, 5 px arms, white casing) every 96 screen px along the sewn path, pointing the way the needle goes, and one at the last needle point. Satin and Satin column: along the centre line between the rails, not on the zigzag. A path under 48 screen px: the dot only.
+- **Closed line:** the start marker of 23.3 stands at the entry; no dot under it (one mark per point).
+- **Fills:** the Start and End markers of 23.4 mark entry and exit; no chevrons inside the area (they would sink in the rows; M15).
+- **Toolpath view:** an arrowhead at every block start, always (the `0029` 4 look, as built for paths). Jumps, trims and colour changes stay Toolpath-only (criterion 113).
+
+### 23.2 Item part (criteria 106 to 108)
+
+The `0139` 3 item part, last in the unfolded row of an embroidery operation (the row reads: kind fields, the fill block, a hairline and the Order block of 23.5, a second hairline and this part), while a selected item runs in it (heading as `0139` 3.1). Rows, each only where it applies:
+
+1. **Start** (closed lines and fills): readout "Automatic" (muted), "Set", "Set on 2 of 3 items"; while any start or end is set, the outline button **Automatic** (name "Automatic start"), which returns starts and ends of the selected items: one step "Automatic start".
+2. **End** (Tatami, Guided, Meander, Gradient): readout only, "Automatic" or "Set".
+3. **Direction** (line kinds, open and closed): the built full-width pill under the muted label, "Automatic" | "As drawn" | "Reversed"; one step "Direction". On a Satin column it reverses both rails.
+
+### 23.3 Start marker on closed lines (criterion 107)
+
+The `0139` 5.2 triangle (set: solid `--accent`; Automatic: white with a 1.5 px `--accent` ring, resting where the needle enters), tip along the sewing direction; drag along the path, node snap 8 px, Alt suspends, readout "Start · 12.50 mm"; release "Move start point"; Delete or Backspace on a set marker "Automatic start". **Difference (E42):** the Automatic marker shows whenever the item is selected, in the normal and the Operations view; embroidery has no Tabs toggle (the Select bar's row 1 is 321 of 324 px). Not in the Toolpath view.
+
+### 23.4 Fill Start and End markers (criterion 108)
+
+- **Start**: the 23.3 triangle, its tip along the first row's direction (the fill angle). **End**: a 9 px square (E43). Kind is shape: neither can read as the round Parameter handle of the Circular centre (21.7).
+- Set: solid `--accent`; Automatic: white with a 1.5 px `--accent` ring at the job's real entry or exit point. Hit radius 12 px, cursor `pointer`.
+- Drag freely inside the area or on its edge; outside the area the marker holds at the nearest area point. No readout (as the Circular centre). Release one step "Move start point" or "Move end point"; the item redraws on every pointer move (criterion 117).
+- Delete or Backspace on a set marker returns it to Automatic: "Automatic start" or "Automatic end" (M16).
+- Contour and Circular: Start only. Shown in the normal and the Operations view, not in the Toolpath view, during transform drags, beyond 50 items or on an area under 48 screen px.
+
+### 23.5 Operation settings (criteria 109 to 111)
+
+After the kind fields and the fill block of every embroidery unfolded row, before the item part (23.2), under a hairline, heading **Order** (the fill block's heading look, 11 px semibold muted):
+
+1. **Order** `PresetStrip` 2 x 2: "Nearest" \| "Drawing order", "Right to left" \| "Left to right".
+2. **Travel** `PanelSwitch` (fills only).
+3. **Trim after** strip, one row of three: "Automatic" \| "Always" \| "Never".
+4. **Ties** `PanelSwitch`.
+
+Each change one step "Edit settings"; several selected rows take it together (built). No line under any of them. Line 3 unchanged.
+
+### 23.6 Output group: Trim over (criterion 111)
+
+Under the machine line and the fabric line, above the checks: **Trim over** Value field (228, "mm", bar end 50); one step "Edit settings". Validation "Trim over is 1 to 50 mm.". The total's trim count follows (built).
+
+### 23.7 Views (criterion 113)
+
+Travel stitches are stitches: drawn in the thread colour with its casing, no own look. Everything else as 17 and 6.
+
+### 23.8 Decisions for veto (Proposal)
+
+- **E42** Automatic start markers show whenever the item is selected (no Tabs toggle on embroidery pages).
+- **E43** Fill Start a triangle along the first row, End a square; no readout.
+- **E44** Start dot and chevrons every 96 screen px on selected line items; none inside fills.
+- **E45** One Automatic button resets starts and ends; End has a readout only.
+- **E46** Order, Travel, Trim after and Ties under one "Order" heading at the end of the row.
+- **E47** Trim over in the Output group under the machine line.
+
+### 23.9 Mismatches for the product owner
+
+- **M15 (criterion 105):** "arrowheads along the path" holds for the line kinds; on fills the Start and End markers show entry and exit (E44). Please word it so.
+- **M16 (criterion 108):** the undo names list only "Automatic start"; Delete on a set End marker needs "Automatic end". Please add it.
+
+### 23.10 Implementer checklist
+
+- Start dot and chevrons on selected line items (Operations view); block-start arrowheads in the Toolpath view.
+- Item part rows Start, End, Direction; Automatic button.
+- Closed-line start marker with the Automatic marker always shown; fill Start triangle and End square.
+- Order block (Order strip, Travel, Trim after, Ties); Trim over in the Output group.
+
+## 24. Slices 10 and 11: formats and the Licences view (criteria 118 to 133)
+
+ux-engineer, 2026-11-30 (Frage 424 A). The format pick follows `0029` P23 and the CNC dialects (`0161` 22.1); the Licences view uses the canvas area's side pane (`0077`, `0152`). No new token or colour.
+
+### 24.1 Output pick in the Machines tab (criteria 118, 128)
+
+- Own embroidery machine: the Origin pick's component (`InlinePickList`, full width x 28) after the work-area fields, label "Output: DST", accessible name "Output format"; rows (name, then the maker as detail): **DST** Tajima, **JEF** Janome, **EXP** Melco, **PES** Brother; slice 11 adds **VP3** Pfaff, **XXX** Singer, **U01** Barudan. One step "Edit machine".
+- Built-in W6 EU7: plain line "Output DST". Row line 2 "150 × 250 mm · PES".
+- The page: Output group machine line "My EU7 · PES" (its `…` Edit machine button reaches the pick); Export with "<project> - <page>.pes" and the file type "Brother PES" ("Janome JEF", "Melco EXP", "Pfaff VP3", "Singer XXX", "Barudan U01"); notice as built.
+- Thread colours: the row swatch stays the operation's colour; JEF and PES write the nearest chart colour without a notice or a second swatch (E48). The PEC label is not shown.
+
+### 24.2 Licences view (criterion 124)
+
+- **Opener:** in the File tab, at the right of the last line "Curvyo <version>", a text button **Licences** (the `text-link` look, 12 px); both builds. Like the Preview and Browse openers it is a toggle: `aria-pressed` while the pane shows Licences, a second press closes it.
+- **Pane:** the canvas area's one side pane (`0077` rows "Pane": split 35 %, divider, Full view, Close, Escape closes and returns focus to the opener), `role="region"` "Licences"; it replaces Font preview, Page preview and Library browser as they replace each other. View state: share, full, chosen entry.
+- **Header** (one 28 px row): "Licences" 13 px semibold, Full view, Close.
+- **From 560 px of pane width:** a 216 px list column (the Library browser facet column look) with one 40 px row per entry, line 1 the name 13 px ("Curvyo", "Ink/Stitch", "pyembroidery"), line 2 the licence 11 px muted ("AGPL-3.0-or-later", "GPL-3.0-or-later", "MIT"); `role="listbox"` "Licences", one Tab stop, Up, Down, Home, End. **Under 560 px:** a three-segment radiogroup row above the text instead.
+- **Text part** (own scroll, `role="document"`, focusable, 16 px padding): the name 16 px semibold; plain 12 px lines "Licence GPL-3.0-or-later", "Source https://github.com/inkstitch/inkstitch", "Commit <hash>" (monospace); Ink/Stitch also the heading "Ported files" and one file per line (12 px monospace); pyembroidery its copyright line; then the full licence text in 12 px monospace, `white-space: pre-wrap`, at most 80 characters wide, so its own line breaks stay. Addresses are selectable plain text, not links: the view fetches and opens nothing (E49).
+- No loading state (generated at build time); works offline.
+
+### 24.3 Decisions for veto (Proposal)
+
+- **E48** No palette swatch or notice for JEF and PES colour mapping.
+- **E49** Licences in the side pane, opened from the File tab's version line; addresses as plain text.
+- **E50** File types named by maker and format ("Brother PES").
+
+### 24.4 Mismatch for the lead
+
+- **M17 (brief "format choice in the Output group"):** criterion 118 puts the pick on the machine, as the CNC dialects and the laser's P23; these notes follow the spec. A pick in the Output group would let one machine write different formats per page; if the customer wants that, it is a spec change.
+
+### 24.5 Implementer checklist
+
+- Output pick with four, then seven formats; built-in plain line; export names and file types.
+- Licences opener, side pane with list or radiogroup, text part with monospace licence text.

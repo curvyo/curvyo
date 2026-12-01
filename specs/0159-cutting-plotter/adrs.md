@@ -137,7 +137,8 @@ bounds and the active mat's cut area. An item partly outside counts as outside. 
 into the output group's gate (`session/output/gate_facts.rs`) as the laser's work-area check does.
 
 **PL10. Not in slice 1.** No new dependency, no connector or protocol change (ADR 0097 §8 is
-slice 6), no GPGL and no CutcutGo. Drag-knife offset and overcut are slice 2.
+slice 9), no GPGL and no CutcutGo. Drag-knife offset and overcut are slice 3 (slice numbers as
+renumbered 2026-11-29).
 
 ## Note 2026-11-27: after the UX notes
 
@@ -168,3 +169,512 @@ profile's work area" for mat profiles).
   size. Set mat resizes about the top-left corner.
 - **Superseded 2026-11-28 (customer revision): tab gating for Machines: the Machines tab is on every page kind, not only output pages (criterion 20); the rest stands** The panel tabs, the shared views and the Machines tab are ADR 0098 decisions 2 to 4. The MVP's
   `PlotterPanel` is deleted.
+
+## Note 2026-11-29: slice 2, the Operations view shows the operation's effect (Frage 437 A)
+
+Architect, 2026-11-29, for criteria 23 to 30. OV1 to OV8 hold for all three families; `0160` and
+`0161` (same slice number) reference them and add only what is their own. Everything is a
+**(Proposal)** unless it quotes a criterion.
+
+**OV1. One per-item step, called by the job and by the look.** "The same builder" (criterion 24,
+`0160` 25, `0161` 26) means this: each family's job builder is split into a per-item function and
+an assembly. The job calls both and the look calls only the first, so the look equals the job's
+work moves by construction. The split is behaviour-preserving, and every golden stays
+byte-identical in the same commit. It adds a small public API to three core crates (named in
+PL12, `0160` EM11 and `0161` CN12). There is no new crate, dependency or trait.
+
+**OV2. One membership read.** The job, the look and the chips read each operation's items through
+one editor function, with the laser's nearest rule (`OperationList::nearest(.., ChainScope::Whole)`,
+as `family_look.rs` chips already do). Today `plotter_job`, `embroidery_items` and the CNC job take
+a leaf when *any* key of its chain is a member. An item assigned itself and also through its group
+then runs in both operations, but the look would draw only one, and criterion 24 ("every such move
+is drawn") would fail. This differs from the slice 1 build only for such nested assignments; it is
+a finding for the PO.
+
+**OV3. The effect cache** (`session/output/effect_cache.rs`).
+- **Type.** `EffectCache<I, E>`, generic over three concrete uses (one per family). Its key is
+  (operation node, leaf chain), and its entry is the input `I` by value with `Arc<E>`.
+- **Lookup.** It compares the input with `PartialEq`: equal reuses the entry, anything else builds,
+  stores and counts one regeneration. The input is the item's page-mm outlines from
+  `leaf_geometries` plus only the numbers that shape the effect (per family).
+- **Not the page revision.** The document version changes on every edit, and `LeafCache` and
+  `GeometryCache` hold by `Arc`, so they are rebuilt whole after any edit (cheap: one affine map per
+  leaf). The per-item value compare is what lets the costly step survive an edit of another item.
+  The specs' "cached ... by the page revision" reads "cached per item and operation, by the value
+  of its inputs" (finding for the PO).
+- **When it is checked.** Only when the frame's inputs changed: the document version, the drawing
+  read, the active page, a live edit or the extension switches. A frame without any of these reads
+  the held look and does no per-item work.
+- **Eviction.** A check visits every (operation, item) pair of the page, Show-off and Output-off
+  operations included, so turning Show back on regenerates nothing. Only the pairs that no longer
+  exist are dropped (the `width_outlines.retain` pattern), and a page switch clears the cache.
+
+**OV4. The live path through the session.**
+- **Live items.** The family look reads the frame's `artwork_objects`, which `draw.rs` already hands
+  to `operation_looked_artwork` and so to `family_looked_artwork`. They carry a Select drag's
+  swap, a Node drag's live paths, a text being typed and a panel style preview.
+- **Rebuild.** For an own item whose id is in that frame's live set, the input comes from
+  `leaf_geometry(live snapshot, page map)` instead of the drawing read, so each pointer move
+  regenerates that one item (a node drag, resize, rotate or typed text).
+- **Live slot.** That result goes into a separate live slot per key, which only the look reads.
+  The committed entries stay as they are, so a view that reads committed state (OV6) never
+  overwrites a live result in the same frame, and a drag step counts one regeneration. On release,
+  when the committed input equals the live slot's input, the slot is promoted without regenerating.
+- **Move drags.** A Select move drag (`select.move_in_flight()`) is a pure translation. The moved
+  items' committed effects are drawn translated by the live delta and nothing is regenerated. The
+  release commits, and the next check regenerates the moved items. This holds for all three
+  families: it is exact for the plotter and CNC within their 0.001 mm grid, and it is `0160`
+  criterion 31 for embroidery. A placed page's drag translates its members' effects the same way.
+- **Undo.** An undo is a document change, so the frame after it checks the cache and draws the old
+  look in that frame (criterion 28).
+
+**OV5. Drawing.**
+- **Artwork.** The family look returns the artwork without the page's assigned items, whose own fill
+  and stroke are not drawn. Not assigned and Output-off items are restyled with the laser's Not
+  assigned look (`look.rs`), and an item held only by Show-off operations is not drawn. The chips
+  stay as built.
+- **Effect list.** The effects are document-space geometry. Their draw list is built in list order
+  (later on top) with the casing of `0101` UX notes 13.2, and is held per (look generation, zoom),
+  as `artwork_memo.rs` keeps the artwork while only the view's origin moves: a pan reuses it, while
+  a zoom or an edit rebuilds it from the held effects. Budget (b) is timed on a zoom step, so it
+  includes that rebuild.
+- **Nothing clipped.** The work-area check stays the output group's (criterion 29).
+
+**OV6. The other views read the same cache; Export does not.** The Toolpath view, Play, the summary
+and the output group's checks assemble their job from the committed cache entries, never from a
+live slot (OV4). Today
+`plotter_look` rebuilds `plotter_job` on every call, and the embroidery plan is rebuilt every frame.
+Export keeps calling the core's whole-job builder from scratch, so a file never depends on a
+cache. One test per family asserts that the assembly from the cache equals the fresh build on that
+family's golden design.
+
+**OV7. Budgets** (criterion 30, `0160` 33, `0161` 32).
+- **What is timed.** The tests time `Session::frame_draw_list` (as `acceptance_0029_tester_budgets.rs`
+  does), with the Operations view on and the Toolpath view off. The Operations tab and the gate
+  are not inside these numbers.
+- **When.** They are timed in release only (`TIMED = !cfg!(debug_assertions)`), in the nightly
+  performance-budgets job, scaled by `CURVYO_BUDGET_FACTOR`.
+- **Test hook.** Each family exposes a `#[doc(hidden)] pub` count of the items its last cache check
+  regenerated, as `sketch_instance.rs` does, because a `#[cfg(test)]` counter is invisible to
+  `tests/`.
+- **Plotter numbers.** (a) 100 ms, (b) 16 ms and (c) 16 ms are **confirmed**. The per-item step is
+  a flatten only, and the laser meets the same 1,000-item page (`0029` criterion 36 a, f).
+
+**OV8. No format change.** The toggle stays session state (`0111` criterion 15), and the caches are
+never saved. There is no new stored field, register or record, `format_version` is unchanged, the
+connector protocol is unchanged, and the goldens are byte-identical. In `curvyo-render-core`, the
+Toolpath view's Draw moves get a solid ink stroke (a new `ToolpathStroke::Draw`; today they map to
+the dotted `Score`, criterion 27), and the run rings carry their digit through the existing
+`RingLabel` path.
+
+**PL12. The plotter's effect.**
+- **API.** `curvyo-cutter-core` makes today's private `flat` public as `item_paths(&JobItem) ->
+  Vec<Vec<PointUm>>`, and `build_job` maps it, then orders.
+- **Input.** The `JobItem` outlines in page mm (never `on_mat`). There are no numbers in it: the
+  kind only colours, and Passes, Pressure and Speed do not change the look (criterion 26).
+- **Look.** A Cut path is a 1-device-pixel `--cut` line, and a Draw path is ink at 1.5 px.
+- **Criterion 24's test.** It compares the drawn points with the job's work moves within 0.01 mm.
+  Against the HPGL file's `PD` runs it can only compare within half a plotter unit, 0.0125 mm per
+  axis, because the file counts 0.025 mm units (finding for the tester and the PO).
+
+## Note 2026-11-29: slices 3 and 4, tools (Fragen 490 A, 491 A)
+
+Architect, 2026-11-29, for criteria 31 to 55. S1 to S4 hold for slices 3 and 4 of all three
+families; `0160` and `0161` reference them and add only what is their own. Everything is a
+**(Proposal)** unless it quotes a criterion.
+
+**S1. One project format bump per slice** (amends [ADR 0097](../../docs/adr/0097-cutting-plotter-embroidery-and-cnc-families.md)
+§6 by its note of 2026-11-29).
+- **Who bumps.** Each of the six slices P3, P4, E3, E4, C3 and C4 adds a stored shape that an
+  older build would misread: new `op_kind` values, new options and a tool kind. Each takes one bump.
+  Slice 2 takes none (OV8).
+- **Numbers.** They are fixed at the final PR: the next free numbers at merge, in build order (76
+  onward while main stays at 75).
+- **Goldens.** Each slice re-cuts its family golden at its own number (`plotter_page_v<N>`). The
+  previous slice's golden is then that slice's test for "a file of the format before opens
+  unchanged".
+- **Reading.** A key that is missing reads as its default, which covers older files. A value out of
+  range or unknown also reads as the default, with a notice, and the stored value is not rewritten.
+  New keys are always written on the operations whose kind has them.
+
+**S2. A measured polyline in geometry-core** (P3, C4 and the laser).
+- **The move.** `curvyo-laser-core::cut_tabs::Measured` moves to a new
+  `curvyo-geometry-core::measured_polyline` as `MeasuredPolyline`, and the laser re-exports it. It
+  holds the arc length per vertex plus `point_at`, `tangent_at`, `nearest`, `wrap` and the
+  fractions, in µm on `PointUm` as the job builders work.
+- **Users.** Perforate's dashes, the plotter's overcut and blade offset, and the CNC tabs build on it.
+  `path_measure` (exact cubics in mm, text on path) stays as it is.
+- **How.** A `refactorer` pass, in the commit before the first new user, with every laser golden
+  byte-identical.
+
+**S3. Tabs shared without a family-to-family dependency** (C4; ADR 0097 decision 2).
+- **Rejected: the fixture-set pattern**, where the editor passes the laser's reader as a `fn`. The
+  laser's reader checks the width against `CutLength` (0.10 to 20 mm), but the CNC width is 1 to
+  50 mm, and placement needs types (`TabSpan`, `slide`, `add`), not one value.
+- **Rejected: a copy of `cut_tabs.rs` in cnc-core.** Two copies of the edit rules drift apart.
+- **Chosen: the pure parts move down.**
+  - **Geometry.** `curvyo-geometry-core::outline_tabs` takes `TabSpan`, the automatic spans for a
+    given k (centres at (i + 0.5) / k of L), the own spans, `overlap`, `has_room`, `slide`, `add`
+    and `with_width`. The minimum piece is a parameter: 1 mm on the laser, the tool diameter on the
+    mill (`0161` criterion 51). Each family keeps its own count rule and texts:
+    - laser: min(n, floor(L / 4W), floor(L / (W + 1 mm)));
+    - CNC: min(n, floor(L / (4 (W + D)))), `0161` criterion 49.
+  - **Register.** `curvyo-document-core::own_tabs` takes `PathFraction`, `OwnTab<W>`, the
+    `tabs.<key>` register codec, `outline_ref`, `below_target` and `outline_text`. Document-core
+    already keeps these registers (`operation_records.rs`).
+  - **The parameter.** The codec takes the family's width reader `fn(f64) -> Option<W>` and its
+    writer `fn(W) -> f64`, the same idea as the fixture-set reader. `W` has two concrete types:
+    `CutLength` and the CNC `TabWidth`.
+  - **Laser.** It moves onto both modules in the same PR, with its goldens byte-identical.
+- **Editor.** `session/operations/tabs.rs` and `tab_outlines.rs` serve laser and CNC pages. The
+  editor may depend on both families.
+
+**S4. The per-item step takes every number that shapes the drawn line** (amends OV1, OV3 and
+PL12).
+- **The rule.** The step takes those numbers and only those, and the cache compares exactly them.
+- **Kept out.** A tool's availability on the machine (P4) and the thread colour stay out of the
+  cache. They restyle at drawing time (OV5) and never regenerate.
+
+**PL13. Slice 3 modules in `curvyo-cutter-core`** (criteria 31 to 39).
+- **`operation.rs`** (259 lines). It keeps `OpKind`: `Cut`, `Draw`, `Score` and `Perforate`, and
+  slice 4 adds `Deboss`, `Engrave`, `Wavy` and `Foil`. It also keeps which line each kind follows:
+  - the outline: Cut, Perforate and Wavy;
+  - the centre line (PL8): Draw, Score, Deboss, Engrave and Foil.
+- **`operation_options.rs`** (new). It holds the path options with their ranges and damage: Cut
+  length, Gap length, Blade offset and Overcut, plus the picks (Score tool, Blade, Foil size).
+- **`perforate.rs`** (new). The dash rule of criterion 33, run on a `MeasuredPolyline` of the
+  flattened line.
+- **`knife_path.rs`** (new). The overcut, then the blade offset (criteria 34 and 35), which gives the
+  holder path.
+  - **Turns.** `TURN_ABOVE_DEG` = 15.
+  - **Arc steps.** Chosen so that b (1 - cos(step / 2)) <= 0.01 mm.
+  - **Defaults.** With b = 0 and an overcut of 0 the path comes back unchanged (criterion 42).
+- **`job.rs`** (398 lines).
+  - **Per-item step.** `item_paths` becomes the per-item step for every kind: the tip path, with
+    Perforate's dashes. Its cache input is the outlines, the kind's line rule, and Cut and Gap
+    length (S4).
+  - **Assembly.** The assembly applies `knife_path` on HPGL pages only. So the look is the tip path
+    (criterion 38), while the Toolpath view and the file read the holder path.
+  - **Lifts.** The pen-up moves between the dashes of one path are a third move kind, `Lift`. A lift
+    is not drawn as travel, is not counted in the cut length, and adds to the HPGL time at the
+    operation's Speed (criterion 39).
+  - **Size.** If `job.rs` passes 500 lines, the assembly moves to `job_assemble.rs`.
+
+**PL14. What a plotter operation stores** (criteria 43 and 54; S1).
+- **`op_kind`.** It takes `score` and `perforate` (P3), then `deboss`, `engrave_line`, `wavy` and
+  `foil` (P4).
+- **Engrave's id** (UX M15). The plotter's Engrave is stored and named in the session as
+  `engrave_line`, and its word stays "Engrave". `engrave` is already the laser's area hatch in
+  `OperationKind` and `KIND_WORDS`, which the glyphs, looks and chips share across families. A stored
+  kind is interpreted by its page's process (PL3), but a shared session id must not collide.
+- **`op_settings`.** Every kind keeps `{ pressure_pct, speed_mm_s, passes }` (`0150`, criterion 47).
+- **`op_options`.** These are the path options, as the laser's overcut is under ADR 0046:
+  - `blade_offset_mm` (Cut and Perforate);
+  - `overcut_mm` (Cut);
+  - `cut_length_mm` and `gap_length_mm` (Perforate);
+  - `tool` `"stylus"` or `"wheel"` (Score);
+  - `blade` `"fine_point"`, `"deep_point"`, `"rotary"` or `"knife"` (Cut);
+  - `size` `"fine"`, `"medium"` or `"bold"` (Foil).
+- **Other pages.** An HPGL page keeps the picks stored but unused, as criterion 8 keeps the numbers.
+
+**PL15. HPGL for Score and Perforate** (criterion 41).
+- **Runs.** They are runs like Cut: `VS` and `FS` from their own numbers, and no `SP`, because an
+  HPGL cutter has one tool (Out of scope).
+- **Dashes.** Every dash is its own `PU x,y;PD ...;` run. Passes repeat one path's whole dash run.
+- **Rounding.** PL7's rounding and dropping of equal points apply after the holder path is built.
+
+**PL16. Design Space SVG grouping** (criteria 40, 49 and 53).
+- **Groups.** One `<g>` per operation, as in PL6.
+- **`id`.** It comes from the name by today's `unique_id`, unchanged, so the slice 1 ids stay.
+- **`inkscape:label`.** The name plus " - <tool>" where criteria 40 and 49 give a tool. A Fine-point
+  Cut and a Draw keep the bare name.
+- **Perforate.** One `<path>` per item path, with every dash as its own `M ... L ...` subpath and no
+  `Z`. A `<path>` per dash would be one Design Space layer per dash.
+- **Colours.** One colour table keyed by kind, as constants in `write_svg.rs`, with the values from
+  `ux-notes.md` (C24 and C30).
+  - Only Cut groups take colours from the `CUT_COLOURS` cycle.
+  - Each new kind has its own fixed colour (criterion 49; UX M14), so a Cut group's colour never
+    shifts.
+  - Draw stays black.
+  - Without a new kind, the bytes are those of slice 1.
+- **Not written.** The file carries the tip path. Blade offset and Overcut never reach it.
+
+**PL17. The Tools field: cutter record format 11** (criteria 45 and 54).
+- **Version.** Record versions count per kind (ADR 0097 §4), so the cutter record goes from 10 to
+  11. This number is not renumbered at merge.
+- **Writing.** It always writes 11, as the work areas did at 10. Older builds then skip the record
+  as Newer, which is criterion 54. Rejected: writing 10 while the list equals its default, which
+  means a second writer for no customer gain.
+- **The field.** `tools` is a list of ids in criterion 45's order: `scoring_wheel`,
+  `debossing_tip`, `engraving_tip`, `wavy_blade`, `foil_tool`, `rotary_blade` and `knife_blade`.
+  An unknown id or a repeat makes the record damaged, like any unknown key.
+- **Old records.** A record of format 9 or 10 reads as all seven tools for Design Space SVG and as
+  none for HPGL.
+- **Built-ins.** Maker 3 has all seven, and the Generic HPGL cutter has an empty list.
+- **HPGL pages.** HPGL offers no tool. A copy switched to HPGL keeps its list stored, so switching
+  back restores it. This reads criterion 45's "has none" as "offers none" (finding).
+- **The page's copy.** `profile_copy.rs` carries the list too. P4's project bump covers the page's
+  `mfg_profile`.
+
+**PL18. Tool presence, clamps and tool changes** (criteria 50 and 51; no format change).
+- **`tools.rs`** (new).
+  - **What it holds.** The tool ids, the tool an operation needs (from its kind and picks), and
+    `missing_tool`.
+  - **Missing tool.** The output group's warn check comes from `missing_tool`, with the text built
+    in cutter-core, and the job leaves that operation out.
+  - **Look.** The Operations view gives it the Output-off look from the gate fact, not from the
+    cache (S4).
+- **`clamps.rs`** (new, pure). It takes the tools in run order and returns the load list and the
+  change points.
+  - **The table.** Clamp A takes the pen and the scoring stylus; clamp B takes every other tool. It
+    is a fixed table for Design Space SVG profiles, with no profile field, because the Maker 3 is
+    the only machine with clamps. HPGL has none.
+  - **Play and summary.** `play.rs` stops at each change, and the summary counts the changes.
+    Nothing is written to a file.
+
+**PL19. Looks.** The effect list (OV5) draws each kind in its `ux-notes.md` look. Wavy's wave is a
+decoration that list draws over the plain outline, with sizes in mm, held with the draw list per
+zoom. The per-item step and the file keep the plain outline (criterion 52).
+
+**PL20. Budgets.**
+- **Criterion 44: confirmed.**
+  - **(a) to (c).** The dashes are one walk of the flattened line, linear like PL12's flatten, and
+    the held draw list serves (b).
+  - **(d) 150 ms.** One arc per turning node, as on the laser page (`0139` criterion 25).
+- **Criterion 55: confirmed.** Deboss is a flatten. A Tools switch is a profile edit that
+  regenerates nothing (S4).
+
+**Central files.**
+- **P3:**
+  - `curvyo-geometry-core/src/measured_polyline.rs`;
+  - `curvyo-cutter-core/src/perforate.rs`, `knife_path.rs`, `job.rs`, `operation_options.rs`,
+    `write_hpgl.rs` and `write_svg.rs`;
+  - `curvyo-editor-wasm/src/session/plotter/effect.rs`.
+- **P4:**
+  - `curvyo-cutter-core/src/tools.rs`, `clamps.rs`, `profile_file.rs`, `profile_copy.rs`,
+    `write_svg.rs` and `play.rs`;
+  - `curvyo-editor-wasm/src/session/plotter/operations.rs`;
+  - `curvyo-editor-wasm/src/session/output/gate_facts.rs`.
+- **Size.** If `session/operations/family_look.rs` (473 lines) passes 500, its kind tables move to
+  `family_kinds.rs`.
+
+**Findings for the PO.**
+- **Criteria 33 and 34: check against the job, not the file.** Their tests must read the job's µm
+  moves, where 1 µm rounding fits both tolerances. The `.plt` rounds every point to 0.025 mm units:
+  - a dash's length can be off by up to 0.025 mm, against ±0.005 mm (criterion 33);
+  - a point at 45 degrees on the arc can lie up to about 0.018 mm off its radius, against
+    ±0.0125 mm (criterion 34).
+
+  The goldens of criterion 41 stay the byte check of the file. This is the same trap as criterion
+  24 (PL12).
+- **Criterion 37.** Read as the place where Add inserts a new operation. List order stays the only
+  run order (criterion 9).
+- **Criterion 45.** "Has none" is read as "offers none" (PL17).
+- **PL12.** Its "no numbers in the input" now has an exception: Perforate's two lengths (S4).
+
+## Note 2026-11-30: slice 5, cutter materials and test cut; library rules for P5, E8 and C5 (Frage 418 A, Frage 501 open, default A)
+
+Architect, 2026-11-30, for criteria 56 to 66. L1 to L5 hold for P5, `0160` E8 (fabrics) and `0161`
+C5 (tools); those notes reference them. Everything is a **(Proposal)** unless it quotes a criterion
+or an ADR.
+
+**L1. Records reuse library-core, with bodies and merges kept per family** (ADR 0097 §4).
+- **From library-core:** each family's reader opens with `record_envelope::open_family` (its
+  `Family`, its own oldest and newest). It writes with `new_record_id` (random bytes passed in) and
+  `pretty`, and merges with `record_merge::merge_record` and `conflict_id`.
+- **Per family:** each family has its own `merge_<kind>_record` that feeds `merge_record` its
+  reader's `Result<modified, MergeReason>`, as `merge_cutter_record` does for machines. No new
+  library-core module and no trait.
+- **Versions** (ADR 0097 §4): the cutter material starts at **6** (`materials/` is at laser 5),
+  the fabric at **7** (introduced after P5), the CNC tool at **1** (`tools/` is a new directory).
+- **Readers:** they never write. Laser, cutter and embroidery each skip the others' records in
+  `materials/` silently.
+
+**L2. Sync dispatches on `kind` in `materials/` too.** Today the `Material` arm of
+`library_arrived`, `library_switch` and `library_items` reads and merges only the laser library. A
+cutter material or a fabric would then arrive as `OtherFamily` and never be written.
+- **Change:** these arms dispatch on the record's `kind` as the `Machine` arm does, with the local
+  text from that family's session store.
+- **Split:** `curvyo-editor-wasm/src/session/library_sync.rs` (616 lines) first moves the per-kind
+  local text, merge, write and conflict into `library_sync_kinds.rs`.
+- **Tools:** they get `LibraryKind::Tool` and the `tools` map (C5).
+- **Toggle:** the per-item toggle defaults to on for all three, as materials (ADR 0062 §4).
+
+**L3. One `material-order.json` for every kind.**
+- **The bug:** `read_order` keeps unknown ids only until the next write, so a laser reorder would
+  drop cutter and fabric ids.
+- **The fix:** laser-core's store keeps ids it does not hold at their positions and prunes only
+  ids that no file in `materials/` has. Each family's tab shows its own ids in that order.
+  Built-in fabrics are listed first and are not in the file.
+- **The cap:** `MAX_MATERIALS` (1,000 files) counts every kind together. Accepted for now.
+
+**L4. Builds that do not know a kind.** Every build since G3 (on main) skips a cutter or fabric
+record silently as another family's, never as "newer"; only builds before G3 call it newer.
+- **The risk:** an entry skipped that way must not be lost when the device updates.
+- **Test:** a list entry that was present before the session started and has no local record is
+  applied at the first pump. If the glue delivers only deltas, the session applies every such entry
+  once at load.
+
+**L5. Links stay per family.**
+- **Different shapes:** the cutter material is linked per operation (a pick clears the overrides).
+  The fabric and the CNC material are picked per page (a pick keeps the overrides). The laser's
+  `MaterialLink` lives in laser-core, which no family crate may use. So there is no shared link
+  type (ADR 0097 §3); each family owns a small link module.
+- **Shared mechanism:** what they share is the refresh. The numbers last seen follow the library at
+  an edit and at a save, as `curvyo-editor-wasm/src/session/materials/refresh.rs` (ADR 0054 §3).
+  Each family adds its arm there or beside it.
+
+**PL21. The cutter material record** (criteria 56, 57, 63).
+- **File:** `materials/<uuid>.json`, `kind = "cutter"`, format 6, at most the envelope's 256 KiB.
+- **Body:** `{ machine: { id, name }, thickness_mm?, design_space_setting, sets: [{ tool,
+  pressure_pct, speed_mm_s, passes, source }], tests: [...] }`. Each tool has at most one set; the
+  tests are append-only.
+- **Ranges:** the record checks machine-free bounds (Speed 1 to 10,000 mm/s). The page clamps
+  Speed to its machine's Max speed with a check (finding 2).
+- **Modules:** `curvyo-cutter-core/src/material.rs` (model, ranges, the tool of an operation per
+  criterion 58), `material_file.rs` (read, write, merge), `material_link.rs` (criterion 59's link).
+
+**PL22. The test cut** (criteria 61, 62).
+- **Storage:** an operation of `op_kind` `test_cut` on the plotter page, the row "Test cut <N>".
+  Its `op_options` are `{ cells, pressure_from_pct, pressure_to_pct, speed_mm_s, passes,
+  test_id, marks: { best, second } }`. Its member items are the cells' paths (square and
+  triangle), and each cell's index is a `cells.<key>` per-item register on the operation node, the
+  mechanism of the CNC own tabs (`own_item_registers.rs`, `0160` EM21).
+- **Why not a group:** document-core holds `x.*` registers on manufacturing nodes only. The
+  laser's test grid group (`x.curvyo.laser.test_grid`, the ADR 0057 recipe) has dedicated
+  document-core code, and it is laser-keyed, with axes and labels that a pressure row lacks.
+  Generalising it, or adding a group key or node kind, is a document-model change (customer,
+  `CLAUDE.md` §3), and this needs none. If the UX notes need the laser's single-group behaviour,
+  that is a question for the customer.
+- **Edits:** a field edit regenerates the members in one step (`recording_named`).
+- **Code:** the pure part is `curvyo-cutter-core/src/test_cut.rs` (fields to cell geometry and
+  pressures, damage). The job runs each cell at its own pressure as one row "Test cut <N>".
+- **Test ids:** short ids from random bytes passed in. The laser's retired-id file is not used.
+
+**PL23. Design Space text** (Frage 501, default A; criterion 60).
+- **If A:** a linked operation's label is `label_of(run)` + " - " + the material's Design Space
+  setting, or its name when the setting is empty. `escape()` already covers the attribute.
+  The record accepts 0 to 60 characters after trimming, one line, no control characters. A
+  setting that breaks that is damage. The group `id` stays the name (the guard).
+- **If B:** no Materials tab on a Design Space page.
+- **If C:** the operation's line stays and the label suffix is dropped.
+
+**PL24. Stored shapes and bump.** P5 takes **85** (after E7's 84, fixed at the final PR, S1):
+`op_settings.material` (`{ id, name, modified, pick, sets last seen, overrides }`), the `op_kind`
+`test_cut` with its `op_options` and the `cells.<key>` registers (criterion 65). An operation without `material` exports as before (criterion 64).
+
+**PL25. Budgets** (criterion 66, release, thread CPU time): all confirmed.
+- **Tab with 200 materials:** as `0028`.
+- **Test cut:** 10 cells are 20 small paths.
+- **A set edit that 1,000 linked Cuts follow:** it is a lookup by id and a numbers rewrite, with no
+  geometry: pressure, speed and passes are not in the effect cache key (PL12).
+
+**Central files.**
+- `curvyo-cutter-core/src/material_file.rs`, `material_link.rs`, `test_cut.rs` and `write_svg.rs`;
+- `curvyo-laser-core/src/material_store.rs` (L3);
+- `curvyo-editor-wasm/src/session/library_sync_kinds.rs` and `session/plotter/test_cut.rs`.
+
+**Findings for the PO.**
+1. **Criterion 63:** "a build before this slice skips it as newer" holds only before G3. Since
+   G3 it is skipped silently (L4).
+2. **Criterion 57:** Speed in the record is checked against 1 to 10,000 mm/s. The machine's Max
+   speed applies on the page, as a check.
+3. **Criterion 60:** if the demo shows that Design Space names layers by `id`, not by
+   `inkscape:label`, PL16's tool part and this setting both move into the `id`. That is one writer
+   change and a re-cut of the goldens.
+
+## Note 2026-11-30: slices 6 to 8, GPGL, DXF and CutcutGo (Frage 417 A, 416 B, 502 open, default A)
+
+Architect, 2026-11-30, for criteria 67 to 91. Everything is a **(Proposal)** unless it quotes a
+criterion or an ADR.
+
+**S5. Bumps for build-order rows 16 to 23** (S1; ADR 0097 §6). In build order after C5's 87,
+fixed at each final PR: C6 **88**, E9 **89**, P6 **90**, E10 **91**, C7 **92**, P7 **93**, E11
+**94**, P8 **95**. Record formats count per kind and are fixed: cutter 12 (P6), 13 (P7) and 14
+(P8); embroidery 11 (E10) and 12 (E11); CNC 11 (C6) and 12 (C7). E9 changes no record. Each is
+always written, as PL17, so a build before the slice skips every record of that kind saved after
+it.
+
+**PL26. GPGL** (criteria 67 to 75).
+- **Sources:** Graphtec's GP-GL command reference is primary. The protocol notes in
+  `fablabnbg/inkscape-silhouette`'s documentation add the Silhouette's commands. That project's code
+  (GPL-2.0) is read as documentation and never transliterated (ADR 0097 decision 8). Command
+  letters, the step, the axis order and the force and speed ranges are facts; `plan.md` records
+  each with its source and version before the first golden.
+- **Rejected: checking whether some files there say "or later" so code could be copied.** The
+  writer is about 150 lines, and own code removes the question.
+- **`write_gpgl.rs`** (new) writes the initialisation, then per operation the tool select, force
+  and speed, the machine's knife compensation off, and the moves in whole steps, then the closing
+  commands.
+- **Units:** HPGL's `plotter_units` becomes `units_of(um, steps_per_mm)`, used by HPGL (40) and
+  GPGL. The HPGL goldens stay byte-identical.
+- **The step and the speed levels differ by machine.** The Silhouette's step is fixed, and the
+  Graphtec's GP-GL step is a menu setting. The body therefore gains `gpgl: { step_um, speed_levels
+  }`, set by each built-in, kept by a copy and shown in no field in P6 (finding 1).
+- **Carriages:** the body gains `carriages` (1 or 2) and the operation `carriage` (`tool_1`,
+  `tool_2`). `clamps.rs` (PL18) is generalised to take a slot and a tool per operation and return
+  the load list and change points. The Maker 3 takes its slot from its fixed table, GPGL from the
+  pick: one function, two callers, no trait.
+- **Split first:** `operation_options.rs` (495 lines) splits before `carriage` is added.
+- **Behaves as HPGL:** every `match` on `OutputFormat` is exhaustive, so each place that treats
+  HPGL gets its `Gpgl` arm from the compiler (numbers shown, the kinds offered, the material tool
+  names, the Test cut tool, Blade offset through `knife_path.rs`).
+- **Reader:** `curvyo-cutter-core/tests/support/gpgl_read.rs`, test code.
+- **Stores:** the profile copy's `output_format`, `carriages` and `gpgl`, and the operation's
+  `carriage`. Bump **90**; cutter record **12** confirmed.
+- **Budget** (criterion 75): confirmed, as criterion 44 (d). The writing is linear.
+
+**PL27. DXF R12** (criteria 76 to 83).
+- **`write_dxf.rs`** (new), an own string writer:
+  - `HEADER` with `$ACADVER` `AC1009`, `$EXTMIN` and `$EXTMAX`;
+  - `TABLES` with `LTYPE` `CONTINUOUS` and the `LAYER` table, so the layer colours hold;
+  - `ENTITIES` with `POLYLINE` (`66` 1, and `70` 1 when closed), `VERTEX` and `SEQEND`, then `EOF`.
+- **No handles:** R12 allows a file without them.
+- **Numbers:** 3 fixed decimals, `-0.000` written as `0.000`. Lines end in CRLF, DXF's own
+  convention.
+- **Coordinates:** mm from the work area's bottom-left corner, Y up (`y = height - y_page`).
+- **Layers:** names cleaned and made unique as criterion 78 says, colours Cut 1, Perforate 6,
+  Draw 7.
+- **Profile:** `OutputFormat::Dxf` hides the numbers, as Design Space does (`sets_numbers`).
+- **Reader:** `curvyo-cutter-core/tests/support/dxf_read.rs`, test code.
+- **Stores:** the profile copy's `output_format`. Bump **93**; cutter record **13** confirmed.
+- **Budget** (criterion 83): confirmed.
+
+**PL28. CutcutGo** (criteria 84 to 91; Frage 502 open, default A).
+- **`write_cutcutgo.rs`** (new): the job's moves with the Left margin added to X, Z from the
+  profile's fields, `F` as Speed x 60, flattened, with no arcs. `T0` and `T1` come from
+  `clamps.rs`.
+- **`gcode_text.rs`** (new, about 30 lines): `number`, `comment` and the 79-character rule. These
+  lines duplicate `curvyo-cnc-core`'s `gcode/text.rs` by design.
+  - **Why the copy:** cutter-core may not depend on cnc-core (ADR 0097 decision 2). Moving the lines
+    into `curvyo-connector-core` would put two family crates on the protocol crate for 30 lines,
+    which ADR 0097 §8 keeps them off.
+  - **One checker:** both crates' goldens pass `curvyo-connector-core`'s line check as a
+    dev-dependency (as `0161` CN4), so the two cannot drift in what a controller receives.
+- **Profile:** the body gains `cutcutgo: { tool_up_z_mm, tool_down_z_mm, z_feed_mm_min,
+  left_margin_mm }`, always written, as PL17's tools. Cutter record **14**.
+- **The virtual GRBL** (criterion 87) splits in two tests:
+  - **Positions:** a cutter-core test runs the pure responder (connector-core, a dev-dependency) on
+    each golden, with the settings of criterion 87 (laser mode off), and compares the traced
+    positions with the job's moves within 0.001 mm.
+  - **Completion:** the connector's end-to-end test of `0161` criterion 19 streams the same files to
+    `Done { Completed }`. It reads them by path, with no crate dependency.
+- **Source:** CutcutGo's documentation and source are read for facts only (units, steps, origin).
+  It is GRBL-derived firmware (GPL-3, as GRBL), and nothing is copied; the G-code is ours.
+- **Frage 502:** with B or C nothing here is built, and bump 95 and record 14 are not taken. P6 and
+  P7 do not depend on it.
+- **Stores:** bump **95**. **Budget** (criterion 91): confirmed.
+
+**Central files.**
+- **P6:** `curvyo-cutter-core/src/write_gpgl.rs`, `clamps.rs`, `profile.rs`, `profile_file.rs`,
+  `builtins.rs` and `operation_options.rs`; `curvyo-editor-wasm/src/session/plotter/operations.rs`.
+- **P7:** `curvyo-cutter-core/src/write_dxf.rs`, `builtins.rs` and `profile_file.rs`.
+- **P8:** `curvyo-cutter-core/src/write_cutcutgo.rs`, `gcode_text.rs`, `profile.rs` and
+  `profile_file.rs`.
+
+**Findings for the PO.**
+1. **Criterion 74:** the GPGL step and the speed levels differ between the Silhouette and the
+   Graphtec, whose step is a menu setting. Record 12 also stores `gpgl: { step_um, speed_levels }`,
+   set by each built-in and not shown as a field in P6.
+2. **Criterion 87:** the end-to-end run proves completion; the 0.001 mm position check runs on the
+   pure virtual GRBL in cutter-core.

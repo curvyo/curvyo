@@ -140,3 +140,63 @@ First an early end-to-end thin slice through all three families, then everything
   Tests: `familyFields`, `machine_families_0098`, `output_page::tests::the_family_bodies_carry_the_machine_limits_of_their_bars`.
 - [x] Kind chips on a family page's assigned items under View: Operations, six family glyphs in
   `curvyo-render-core`. Tests: `operation_symbol::every_family_glyph_draws_in_ink`, `family_look::tests`.
+
+## Order after PR #543
+
+Customer 2026-11-29: Frage 437 A first, then every remaining slice of `0159` (P), `0160` (E) and `0161`
+(C) one after another on this branch until he asks for the PR; UX polish of the new components at the very
+end. Product owner's proposal (2026-11-29): the families advance in step, one small end-to-end slice at
+a time. Slice numbers are the specs' numbers after the renumbering of 2026-11-29 (each spec's "Slices"
+has the old-to-new map). A slice that brings a new operation is built only after the customer has
+confirmed its one-line meaning (`CLAUDE.md` §3; Fragen 490 to 499, defaults A). Criteria are written
+before each slice is Ready.
+
+| # | Slice | Meaning in one line | Frage |
+|---|---|---|---|
+| 1 | P2 Operations view | Plotter items drawn as their Cut (red) or Draw (ink) line, live. | 437 A |
+| 2 | E2 Operations view | Embroidery items drawn as their stitches in the thread colour, live, with a stitch cache. | 437 A |
+| 3 | C2 Operations view | CNC Profiles drawn as the tool-width band on the tool-centre path, Outside and Inside visible, live. | 437 A |
+| 4 | P3 tools 1 | Score/Crease and Perforate operations; blade offset and overcut on Cut. | 490 |
+| 5 | E3 line stitches 1 | Bean, Manual and Zigzag stitch operations. | 492 |
+| 6 | C3 pocket and drill | Profile on the line, Pocket and Drill operations; drill in the tool list. | 496 |
+| 7 | P4 tools 2 | Deboss, Engrave, Wavy, Foil; blade kinds; tool change as a pause. | 491 |
+| 8 | E4 line stitches 2 | E-stitch and Ripple operations. | 493 |
+| 9 | C4 tabs and V-carve | Tabs on profiles and the V-carve operation; ball end mill and V-bit. | 497 |
+| 10 | E5 satin columns | Two-rail and variable-width satin, underlays, pull compensation, short stitches. | 494 |
+| 11 | E6 fills 1 | Contour fill, fill underlay, end rows, staggers. | 495 |
+| 12 | E7 fills 2 | Guided, meander, circular and linear gradient fills. | 495 |
+| 13 | P5 cutter materials | Material library per material and tool, synced; a test cut. | - |
+| 14 | E8 fabrics | Fabric presets (density, underlay, pull compensation, stabiliser), synced. | - |
+| 15 | C5 tool library | Tools and feeds per material in `tools/`, synced; tools can be renamed. | - |
+| 16 | C6 tool changes | Several tools per job: grouping, change order, M0 pause, G38.2 probe. | - |
+| 17 | E9 stitch order and direction | Travel, jumps versus trims, start and end points, path direction. | - |
+| 18 | P6 GPGL machines | Silhouette Cameo 4/5, Portrait and Graphtec over GPGL (golden files). | - |
+| 19 | E10 formats 1 | Write JEF, EXP, PES/PEC; the licence view. | - |
+| 20 | C7 dialects | grblHAL, Mach3, Mach4, LinuxCNC; G2/G3 arcs, also in the virtual GRBL. | - |
+| 21 | P7 DXF for ScanNCut | DXF at work-area scale for Brother ScanNCut. | - |
+| 22 | E11 formats 2 | Write VP3, XXX, U01. | - |
+| 23 | P8 CutcutGo | G-code for CutcutGo-flashed Cricut Maker (original Maker only, not the Maker 3), tested on the virtual GRBL only. | 502 |
+| 24 | E12 read embroidery files | An imported DST (and slices 10, 11's formats) becomes paths with a Manual stitch. | - |
+| 25 | P9 send | HPGL and GPGL sent through the connector, against a fake device. | - |
+| 26 | C8 machine controls | `0118` controls, Connection group and spindle mode on CNC pages (Start/Resume and Stop came with C6). | - |
+| 27 | C9 material simulation | 2.5D height map with play and scrub; warnings that need no stock. | - |
+| 28 | C10 3D view | The height map in a 3D view with play. | - |
+| 29 | E13 patterns | Pattern stitches and fill patterns. | 498 |
+| 30 | E14 lettering | Text from the normal font library sewn as fill, satin or running stitch, routed for few trims. | 422 C |
+| 31 | P10 weeding | Weed lines, weeding box, kiss cut versus cut through. | 499 |
+| 32 | C11 stock (optional) | A stock block on the CNC page, its depth limit, check and warnings. | - |
+| 33 | UX polish | Polish of the new components of all three families (UX review, one pass), with the plotter build's open point: the machine remembered per kind across sessions, not only for the session (`0159` `plan.md`, Deviations). | - |
+| parked | P11 Maker 3 research | Starts only when the customer's USB captures arrive; exit criteria R1 to R4. | 429 A |
+| not scheduled | print-then-cut | Registration marks (R-MFG-CUT-002, Could; ADR 0081). | - |
+
+Why this order (Proposal): the Operations view first (customer); then the operation kinds, one per
+family in turn, because they need the customer's meanings and give the most per slice; then the three
+libraries together (materials, fabrics, tools), since tool changes need the tool library; then the
+formats and dialects together, CutcutGo after the dialects (it runs on the virtual GRBL); then send and
+the machine controls together; the simulation and 3D next; patterns, lettering and weeding last before
+the optional stock. The Maker 3 research is not ranked: it needs captures.
+
+Fragen for the new operations (asked as one batch, all default A; text in each spec's "Questions for
+the customer (2026-11-29)"): 490 PLOT-SCORE-PERF, 491 PLOT-TOOLS-2, 499 PLOT-WEED (`0159`);
+492 EMB-LINE-1, 493 EMB-LINE-2, 494 EMB-SATIN-COL, 495 EMB-FILLS, 498 EMB-PATTERNS (`0160`);
+496 CNC-POCKET-DRILL, 497 CNC-TABS-VCARVE (`0161`). Next free Frage 503 (500 CNC-DRILL-TOOL answered A, 501 PLOT-MAT-DS and 502 PLOT-CUTCUTGO asked).

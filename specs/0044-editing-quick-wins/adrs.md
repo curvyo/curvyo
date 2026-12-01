@@ -118,6 +118,32 @@ on.
    a forgotten clear on document replacement (a test covers New and Open).
    The debt entry is updated in the PR.
 
+   **Narrowed 2026-11-30 (`specs/0161-cnc-output` CN25, commit `79bb3f66d`).**
+   The invariant is unchanged: the held read equals a fresh read of the
+   document. Only the trigger is narrowed: a write the session knows touches
+   no node may carry the held read to the new version
+   (`Session::keeping_read`, `ObjectCache::keep_across`) instead of a re-read.
+   - **Allowed writes (closed list):** `Document::commit_machine_edit` (the
+     root map's edit marker), `Document::set_process_register` and
+     `Document::refresh_process_registers` (a manufacturing's meta registers,
+     as `Session::refresh_cnc_tool_copies` writes them). Why it holds:
+     manufacturings live only at the tree root (`manufacturing_nodes`) and
+     `read_nodes` walks `group_tree::children_of(tree, None)`, which drops
+     them; the edit-marker key is read only by `material_edit_marker`, never
+     by a node read.
+   - **Never kept:** operation options or settings
+     (`write_operation_options`, the remap branch of a tool step), any node
+     or object write, undo, redo, import, open and merge. They read afresh.
+   - **Guard:** the `#[cfg(test)]` assertion in `ObjectCache::read` compares
+     the cached read with a fresh one on every test read. It must compare
+     `nodes` (every leaf and container with its effective flags; the other
+     lists derive from it), not only `leaves`. The 0161 test
+     `c70_register_writes_keep_the_drawing_read_and_an_object_write_does_not`
+     pins the kept and the re-read cases.
+   - **Rule:** a new `keeping_read` call site, or a new write inside one,
+     needs an architect review and a line in this list. Internal and
+     reversible (one PR); not `needs-customer`.
+
 ## Tests
 
 - `keys.rs` table rows: Ctrl+A in every tool and gate state; arrows with
