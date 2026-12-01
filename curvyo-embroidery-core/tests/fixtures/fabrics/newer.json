@@ -1,0 +1,18 @@
+{
+  "format_version": 8,
+  "id": "3f2a9c1e-7b4d-4e8a-9c0b-5d6e7f8a9b0c",
+  "kind": "embroidery",
+  "modified": 1764489600000,
+  "name": "Stretch velvet",
+  "fill_density_mm": 0.35,
+  "satin_density_mm": 0.3,
+  "pull_comp_mm": 0.25,
+  "fill_underlay": true,
+  "satin_underlay": {
+    "centre_walk": true,
+    "contour": true,
+    "zigzag": false
+  },
+  "stabiliser": "wash_away",
+  "topping": true
+}

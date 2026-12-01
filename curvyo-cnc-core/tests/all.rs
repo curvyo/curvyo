@@ -7,6 +7,18 @@
 
 #[path = "grbl_goldens.rs"]
 mod grbl_goldens;
+#[path = "slice3_goldens.rs"]
+mod slice3_goldens;
+#[path = "slice4_goldens.rs"]
+mod slice4_goldens;
+#[path = "slice5_goldens.rs"]
+mod slice5_goldens;
+#[path = "slice6_goldens.rs"]
+mod slice6_goldens;
+#[path = "slice7_goldens.rs"]
+mod slice7_goldens;
+#[path = "tool_records.rs"]
+mod tool_records;
 
 /// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
 /// or as a `[[test]]` of `Cargo.toml`.

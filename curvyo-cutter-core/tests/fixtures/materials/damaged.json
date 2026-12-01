@@ -1,0 +1,48 @@
+{
+  "format_version": 6,
+  "id": "7a1c2e3f-4b5d-4e6f-8a9b-0c1d2e3f4a5b",
+  "kind": "cutter",
+  "modified": 1764500000000,
+  "name": "Vinyl",
+  "machine": {
+    "id": "generic-hpgl-cutter",
+    "name": "Generic HPGL cutter"
+  },
+  "thickness_mm": 0.08,
+  "design_space_setting": "Premium Vinyl",
+  "sets": [
+    {
+      "tool": "drag_knife",
+      "pressure_pct": 140,
+      "speed_mm_s": 20,
+      "passes": 1,
+      "source": "test:K7Q2M"
+    },
+    {
+      "tool": "scoring_tool",
+      "pressure_pct": 25,
+      "speed_mm_s": 30,
+      "passes": 1,
+      "source": "typed"
+    },
+    {
+      "tool": "pen",
+      "pressure_pct": 10,
+      "speed_mm_s": 100,
+      "passes": 1,
+      "source": "typed"
+    }
+  ],
+  "tests": [
+    {
+      "id": "K7Q2M",
+      "cells": 5,
+      "pressure_from_pct": 20,
+      "pressure_to_pct": 60,
+      "speed_mm_s": 20,
+      "passes": 1,
+      "best": 2,
+      "second": 3
+    }
+  ]
+}

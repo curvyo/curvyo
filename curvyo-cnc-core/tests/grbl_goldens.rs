@@ -1,13 +1,17 @@
 //! `specs/0161-cnc-output` criteria 6, 8, 9, 12 to 14: the Profile toolpath, its passes and order,
 //! and the GRBL goldens `cnc_grbl_profile_outside.nc`, `cnc_grbl_profile_inside.nc` and
-//! `cnc_grbl_two_parts.nc`. `CURVYO_BLESS=1` rewrites the goldens.
+//! `cnc_grbl_two_parts.nc`; slice 3 (criteria 34, 36 to 39, 44, 45) in `slice3_goldens.rs`.
+//! `CURVYO_BLESS=1` rewrites the goldens.
 #![allow(clippy::unwrap_used, clippy::float_cmp, clippy::many_single_char_names)]
 
+#[path = "support/one_tool.rs"]
+mod one_tool;
+
 use curvyo_cnc_core::{
-    CncJob, Depth, Direction, GrblHeader, ItemLoops, ItemOutline, JobOperation, MAX_LINE, MoveKind,
-    ProfileSettings, Side, Tool, build_job, profile_loops, write_grbl,
+    CncJob, Depth, Direction, ItemLoops, ItemOutline, JobOperation, MAX_LINE, MoveKind, OpKind,
+    OperationSettings, Side, Tool, profile_loops,
 };
-use curvyo_document_core::{Length, Point, Vec2};
+use curvyo_document_core::{Point, Vec2};
 
 const TOL: f64 = 0.01;
 const K: f64 = 0.552_284_749_830_793_4;
@@ -108,27 +112,20 @@ fn c6_a_square_with_a_hole_keeps_part_and_hole_size() {
 
 fn op(side: Side, depth: f64, items: Vec<Vec<ItemOutline>>) -> JobOperation {
     let tool = Tool::default_with_id("default");
-    let mut settings = ProfileSettings::new(&tool, 10.0);
+    let mut settings = OperationSettings::new(OpKind::Profile, &tool, 10.0);
     settings.side = side;
     settings.depth = Depth::new(depth).unwrap();
     JobOperation {
         settings,
         tool,
         items,
+        own_tabs: Vec::new(),
     }
 }
 
 fn gcode(page: &str, ops: &[JobOperation]) -> (CncJob, String) {
     // A 150 mm high page: the MVP's stock depth, so the moves keep their golden numbers.
-    let job = build_job(ops, Length::from_mm(150.0), Length::from_mm(5.0));
-    let tool = &ops[0].tool;
-    let header = GrblHeader {
-        page,
-        tool,
-        safe: Length::from_mm(5.0),
-    };
-    let text = write_grbl(&job, &header, tool.rpm);
-    (job, text)
+    one_tool::one_tool_gcode(page, ops, 150.0)
 }
 
 fn golden(name: &str, text: &str) {

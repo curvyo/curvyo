@@ -61,6 +61,14 @@ mod cut_interactivity;
 mod dimension_frame_budget;
 #[path = "draw_list_cache_budget.rs"]
 mod draw_list_cache_budget;
+#[path = "embroidery_format_budget.rs"]
+mod embroidery_format_budget;
+#[path = "embroidery_order_budget.rs"]
+mod embroidery_order_budget;
+#[path = "embroidery_travel_budget.rs"]
+mod embroidery_travel_budget;
+#[path = "family_effect_budgets.rs"]
+mod family_effect_budgets;
 #[path = "fixture_jobs_budget.rs"]
 mod fixture_jobs_budget;
 #[path = "fixture_sets_budget.rs"]

@@ -1,0 +1,2114 @@
+  0
+SECTION
+  2
+HEADER
+  9
+$ACADVER
+  1
+AC1009
+  9
+$EXTMIN
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  9
+$EXTMAX
+ 10
+296.000
+ 20
+296.000
+ 30
+0.000
+  0
+ENDSEC
+  0
+SECTION
+  2
+TABLES
+  0
+TABLE
+  2
+LTYPE
+ 70
+1
+  0
+LTYPE
+  2
+CONTINUOUS
+ 70
+0
+  3
+Solid line
+ 72
+65
+ 73
+0
+ 40
+0.0
+  0
+ENDTAB
+  0
+TABLE
+  2
+LAYER
+ 70
+1
+  0
+LAYER
+  2
+Perforate_1
+ 70
+0
+ 62
+6
+  6
+CONTINUOUS
+  0
+ENDTAB
+  0
+ENDSEC
+  0
+SECTION
+  2
+ENTITIES
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+276.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+22.013
+ 20
+276.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+23.019
+ 20
+276.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+25.031
+ 20
+276.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+26.038
+ 20
+276.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+28.050
+ 20
+276.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+29.057
+ 20
+276.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+31.069
+ 20
+276.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+32.075
+ 20
+276.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+34.088
+ 20
+276.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+35.094
+ 20
+276.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+37.107
+ 20
+276.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+38.113
+ 20
+276.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+40.126
+ 20
+276.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+41.132
+ 20
+276.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+43.145
+ 20
+276.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+44.151
+ 20
+276.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+46.164
+ 20
+276.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+47.170
+ 20
+276.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+49.182
+ 20
+276.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+50.189
+ 20
+276.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+52.201
+ 20
+276.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+53.208
+ 20
+276.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+55.220
+ 20
+276.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+56.226
+ 20
+276.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+58.239
+ 20
+276.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+59.245
+ 20
+276.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+276.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+274.742
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+273.736
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+271.723
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+270.717
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+268.704
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+267.698
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+265.686
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+264.679
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+262.667
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+261.660
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+259.648
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+258.642
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+256.629
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+255.623
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+253.610
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+252.604
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+250.591
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+249.585
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+247.572
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+246.566
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+244.553
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+243.547
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+241.535
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+240.528
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+238.516
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+237.509
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+60.000
+ 20
+236.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+59.497
+ 20
+236.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+58.491
+ 20
+236.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+56.478
+ 20
+236.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+55.472
+ 20
+236.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+53.459
+ 20
+236.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+52.453
+ 20
+236.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+50.440
+ 20
+236.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+49.434
+ 20
+236.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+47.421
+ 20
+236.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+46.415
+ 20
+236.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+44.403
+ 20
+236.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+43.396
+ 20
+236.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+41.384
+ 20
+236.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+40.377
+ 20
+236.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+38.365
+ 20
+236.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+37.358
+ 20
+236.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+35.346
+ 20
+236.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+34.340
+ 20
+236.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+32.327
+ 20
+236.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+31.321
+ 20
+236.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+29.308
+ 20
+236.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+28.302
+ 20
+236.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+26.289
+ 20
+236.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+25.283
+ 20
+236.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+23.270
+ 20
+236.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+22.264
+ 20
+236.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.252
+ 20
+236.000
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+236.755
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+238.767
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+239.774
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+241.786
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+242.792
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+244.805
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+245.811
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+247.824
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+248.830
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+250.843
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+251.849
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+253.862
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+254.868
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+256.881
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+257.887
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+259.899
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+260.906
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+262.918
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+263.925
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+265.937
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+266.943
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+268.956
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+269.962
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+271.975
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+POLYLINE
+  8
+Perforate_1
+ 66
+1
+ 70
+0
+ 10
+0.000
+ 20
+0.000
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+272.981
+ 30
+0.000
+  0
+VERTEX
+  8
+Perforate_1
+ 10
+20.000
+ 20
+274.994
+ 30
+0.000
+  0
+SEQEND
+  8
+Perforate_1
+  0
+ENDSEC
+  0
+EOF
