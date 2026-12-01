@@ -61,6 +61,7 @@ passed alone (0.17 s). CLAUDE.md §5 wants thread CPU time. **Resolution:** meas
 of `curvyo-editor-wasm/tests/cpu_time/` (or move it there); a tester pass.
 Same pattern, 2026-11-30: `curvyo-editor-wasm::acceptance_0158_slice3_tester::c10_far_part_of_the_preview_is_frozen_live_fit_batches_of_eight`
 takes 25.8 s alone and hits nextest's 90 s timeout under a parallel gate; give it a nightly profile or a smaller input.
+Also `acceptance_0158_slice5_timed_tester::s04_answer_does_not_depend_on_how_the_samples_are_batched` (27 s alone, timed out at 90 s under a parallel gate, 2026-12-01).
 
 ## Every editor-wasm acceptance test links its own large binary (machine families, 2026-11-29)
 
