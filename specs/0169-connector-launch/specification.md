@@ -1,6 +1,6 @@
 # Connector launch: start the machine connector from the Machine tab and set it up there
 
-Status: Draft, specified 2026-12-01 (settings in `connector.toml`, customer 2026-12-01); Fragen 486 A, 487 A and 488 B answered by the customer (2026-12-01); Ready pending the architect's `adrs.md` and the UX notes (`ux-notes.md`)
+Status: Built, in review (PR number follows with the lead's PR); Fragen 486 A, 487 A, 488 B and 489 A answered by the customer (2026-12-01); settings in `connector.toml`
 Priority: Should
 Origin: Customer request of 2026-12-01. Translated: "Next I want to be able to start the machine connector from Curvyo (in the Machine tab) and, if needed, make settings there."
 
