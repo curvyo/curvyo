@@ -892,3 +892,84 @@ clone of 2026-12-01): `Vp3Writer.py`, `XxxWriter.py`, `U01Writer.py`, their read
 - `cargo nextest run -p curvyo-editor-wasm --test embroidery_page_format_v94` and the session
   test `criterion_128_vp3_xxx_and_u01_export_with_their_names_and_types`; the budget with
   `--profile nightly` in release: VP3 0.66 ms, XXX 0.59 ms, U01 0.88 ms (50 each).
+
+## Slice 12: read embroidery files (criteria 134 to 145, Frage 432 A)
+
+Implementer, 2026-12-01. Branch `story/machine-families-3`. pyembroidery read at `c16d1b46`
+(`DstReader.py`, `JefReader.py`, `ExpReader.py`, `PesReader.py`, `PecReader.py`,
+`Vp3Reader.py`, `XxxReader.py`, `U01Reader.py`, `EmbPattern.interpolate_trims`). No format bump
+(criterion 144, ADR 0097 decision 9).
+
+### Affected crates/modules
+
+- `curvyo-embroidery-core`: new `read/` (`mod.rs`: `ImportFormat`, `read`, `EmbroideryRead`,
+  `ReadThread`, the eight fallback colours; `dst.rs` moved from `dst_read.rs`, `jef.rs`,
+  `exp.rs`, `pec.rs`, `pes.rs`, `vp3.rs`, `xxx.rs`, `u01.rs` moved from `tests/readers/`), new
+  `file_frame.rs` (page mm to file tenths and back; `plan.rs` uses it), `thread_charts` (index to
+  RGB), `NOTICE.md` rows; `tests/readers/` goes; third-party fixtures
+  `tests/fixtures/embroidery_import/`.
+- `curvyo-editor-wasm`: new `session/embroidery/import.rs` (layer, groups, paths, Manual
+  operations, one batch "Import embroidery"), `session/image_import.rs` (the Import button's
+  batch routes an embroidery file by its extension, picker and drop alike), `svg_import.rs`
+  (`import_centre` shared), `wasm_embroidery.rs` binding, `wasm_image_import.rs` (busy notice
+  from 1 MiB), the budget `tests/embroidery_import_budget.rs`.
+- `curvyo-ui-core`: history name and step scope of `import_embroidery`.
+- `curvyo-app`: the Import dialog's filter "Embroidery files"; `frontend/src/platform/host.ts`:
+  the browser picker's accept list. Drop needs no change (the session routes by name).
+- `docs/design-system.md`: the Import button row's amendment loses "draft".
+
+### Tasks
+
+- [x] E12.1 Session first test: a Manual stitch sews a repeated node and a one-node path (EM45).
+- [x] E12.2 Core: readers as product code, full grammars, `truncated`, threads (134, 138, 139, 143).
+- [x] E12.3 Core: `file_frame` pair tested as inverses (136, 140); JEF/PEC tables distinct (140).
+- [x] E12.4 Core spike: every writer golden read, cut into runs, Manual plan, written byte-identical (140).
+- [x] E12.5 Session: import onto an embroidery page and another page, one step, notices (135 to 139, 142).
+- [x] E12.6 Session: the goldens imported and re-exported byte-identical (140).
+- [x] E12.7 Third-party fixtures with pyembroidery's counts (141).
+- [x] E12.8 wasm binding, picker filter and drop routing (134, ux-notes 25).
+- [x] E12.9 Budgets (145).
+
+### Deviations from pyembroidery and the ADRs, findings (Proposal)
+
+- **Finding (criterion 140, for the architect and the PO):** `embroidery_trims.dst` was sewn
+  with Trim over 10 mm, Trim after Always on one operation and Never on another, all in one
+  colour. Imported, it is one Manual operation that cannot carry two Trim after rules, and
+  criterion 140 says the import follows the rule. Its needle points and colour changes come back
+  exactly (Trim over 10 mm set on the page), its trims follow the rule; it is the one golden of 41
+  that is not byte-identical. The test names the exception; the criterion should name it too.
+- **Manual stitch (criterion 36, EM45's first test):** it merged a repeated node and dropped a
+  one-node path. Both are now sewn ("the needle goes down at each node"; criterion 135's single
+  stitch); every earlier golden is unchanged.
+- **Runs in core:** `EmbroideryRead::blocks` cuts the stitch list into colour blocks and runs in
+  `curvyo-embroidery-core` (EM45 put it in the session), so the core test of criterion 140 and
+  the session share one rule; the paths and operations are made in the session (criterion 143).
+- **Readers:** DST runs pyembroidery's `interpolate_trims` at three jumps (Curvyo's trim
+  sequence reads as before); JEF reads three zero jumps as a trim, then pyembroidery's 3 mm
+  interpolation; PEC's duplicate colour as a stop is left out with its repeated thread and sewn
+  on; a DST sequin mode record is a jump, a sequin eject a needle point; a U01 needle set or stop
+  after the first needle point is a colour change; a JEF index 0 is a colour change without a
+  colour (fallback); a VP3 block start is rounded to whole tenths (exact for our own files).
+  Every read is bounds checked: a damaged file gives what came before the damage.
+- **EXP has no header**, so any bytes named `.exp` read as stitches, as pyembroidery reads them;
+  criterion 139's "not the format" cannot hold for EXP.
+- **Direction:** one Entry register per operation on its group, outline 0 As drawn, covers every
+  one-outline run (one record write per block, not per run).
+- **Names:** a VP3 thread name names the group and the operation; group names are "Colour n" by
+  the block's place among blocks with stitches.
+
+### Validation
+
+- `cargo nextest run -p curvyo-embroidery-core`: the goldens read back through the product
+  readers (`format_goldens.rs`, `dst_goldens.rs`), `import_goldens.rs` (every golden re-written
+  byte-identical, cut files, third-party counts), chart colours distinct.
+- `cargo nextest run -p curvyo-editor-wasm --lib embroidery::import_tests`: criteria 134 to 140,
+  142 through the session, every golden imported and exported again.
+- Budget (`cargo nextest run --release -p curvyo-editor-wasm --test budget --profile nightly
+  e145`), 50,000 stitches in eight colours, 1,000 runs: first frame after the import 27 ms
+  (budget 100 ms), a frame without an edit 10 ms (16 ms), the import **270 ms (budget 200 ms,
+  over)**. Finding for the architect: reading and laying out the file takes 1 ms; the document's
+  `insert_drawing` of the 50,000 anchors alone takes 230 ms on a fresh document (the Loro write
+  of 0024's budget note, about 4.6 us per anchor). Criterion 135 keeps every needle point as a
+  node, so the budget cannot hold without a cheaper anchor write in `curvyo-document-core` or a
+  new budget; the test asserts 200 ms and fails in the nightly release run until decided.

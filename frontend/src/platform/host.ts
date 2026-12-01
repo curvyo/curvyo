@@ -60,8 +60,11 @@ const PICKER_ACCEPT: Record<string, string> = {
   project: ".curvyo",
 };
 
-/** What the Import button's picker offers (`specs/0058-bitmap-import` criterion 1). */
-const IMPORT_ACCEPT = ".svg,.png,.jpg,.jpeg,.webp,image/svg+xml,image/png,image/jpeg,image/webp";
+/** What the Import button's picker offers (`specs/0058-bitmap-import` criterion 1): drawings and
+ * images, and embroidery files (`specs/0160-embroidery` criterion 134). */
+const IMPORT_ACCEPT =
+  ".svg,.png,.jpg,.jpeg,.webp,image/svg+xml,image/png,image/jpeg,image/webp," +
+  ".dst,.jef,.exp,.pes,.vp3,.xxx,.u01";
 
 /** Browser Import: every picked file's name and bytes in the picker's order, none when the
  * picker was cancelled; a file that cannot be read is its read error. */

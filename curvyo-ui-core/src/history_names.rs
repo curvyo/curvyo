@@ -483,6 +483,8 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     // `specs/0088-trace-recognition` criterion 6.
     ("recognise_text", "Recognise text"),
     ("import_svg", "Import SVG"),
+    // `specs/0160-embroidery` criterion 135.
+    ("import_embroidery", "Import embroidery"),
     ("import_image", "Import image"),
     ("import_images", "Import images"),
     ("import", "Import"),

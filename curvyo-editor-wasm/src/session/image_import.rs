@@ -6,6 +6,8 @@
 
 use std::sync::Arc;
 
+use curvyo_embroidery_core::ImportFormat;
+
 use curvyo_document_core::{
     AssetError, DrawingNode, IMPORT_COMMIT_LABEL, IMPORT_IMAGE_COMMIT_LABEL,
     IMPORT_IMAGES_COMMIT_LABEL, IMPORT_SVG_COMMIT_LABEL, ImageInsertError, NodeId,
@@ -18,6 +20,7 @@ use curvyo_ui_core::{
     project_full_reason, read_svg_drawing, skipped_notice,
 };
 
+use super::embroidery::import::{EmbroideryPlan, IMPORT_EMBROIDERY_COMMIT_LABEL};
 use super::layers::ActiveLayer;
 use super::{Session, Tool};
 
@@ -27,6 +30,8 @@ pub const MAX_IMPORT_FILES: usize = 20;
 /// One file read for the import.
 enum Planned {
     Image(PlannedImage),
+    /// An embroidery file read and laid out (`specs/0160-embroidery` criteria 134 to 139).
+    Embroidery(Box<EmbroideryPlan>),
     Svg {
         layer_name: String,
         /// The drawing read, converted once the faces of its texts are loaded.
@@ -166,9 +171,14 @@ impl Session {
         batch.failed.push((file_name, reason));
     }
 
-    /// Reads one file of the import begun by [`Session::import_begin`]: an image is decoded, an
-    /// SVG parsed, anything else remembered as refused. Files past the 20th are skipped.
+    /// Reads one file of the import begun by [`Session::import_begin`]: an embroidery file (by
+    /// its extension, `specs/0160-embroidery` criterion 134) read and laid out, an image decoded,
+    /// an SVG parsed, anything else remembered as refused. Files past the 20th are skipped.
     pub fn import_add(&mut self, bytes: &[u8], file_name: &str) {
+        if let Some(format) = ImportFormat::of_file_name(file_name) {
+            self.import_add_embroidery(format, bytes, file_name);
+            return;
+        }
         let page = self.active_page().size;
         let Some(batch) = self.import.as_mut() else {
             return;
@@ -208,6 +218,30 @@ impl Session {
         }
     }
 
+    /// [`Session::import_add`] of an embroidery file: laid out on the embroidery page, or centred
+    /// on the drop point or the view centre on another (`ux-notes.md` 25.1).
+    fn import_add_embroidery(&mut self, format: ImportFormat, bytes: &[u8], file_name: &str) {
+        let Some(batch) = self.import.as_ref() else {
+            return;
+        };
+        let full = batch.planned.len() + batch.failed.len() >= MAX_IMPORT_FILES;
+        let (ImageTarget::ViewCentre(centre) | ImageTarget::Drop(centre)) = batch
+            .target
+            .unwrap_or(ImageTarget::ViewCentre(Point::new(0.0, 0.0)));
+        let plan = (!full).then(|| self.plan_embroidery(format, bytes, file_name, centre));
+        let Some(batch) = self.import.as_mut() else {
+            return;
+        };
+        batch.chosen += 1;
+        match plan {
+            Some(Ok(plan)) => batch
+                .planned
+                .push((file_name.to_owned(), Planned::Embroidery(Box::new(plan)))),
+            Some(Err(notice)) => batch.failed.push((file_name.to_owned(), notice)),
+            None => {}
+        }
+    }
+
     /// Commits the import begun by [`Session::import_begin`] as one step ("Import image",
     /// "Import images", "Import SVG" or, mixed, "Import"), selects everything new with the Select
     /// tool, and returns its notice. Nothing is written when nothing could be read. While the
@@ -232,7 +266,7 @@ impl Session {
         }
         let ready = batch.planned.iter().all(|(_, planned)| match planned {
             Planned::Svg { drawing, .. } => self.svg_faces_ready(drawing),
-            Planned::Image(_) => true,
+            Planned::Image(_) | Planned::Embroidery(_) => true,
         });
         if !ready && !force {
             self.import = Some(batch);
@@ -249,7 +283,7 @@ impl Session {
             .iter()
             .filter_map(|(_, planned)| match planned {
                 Planned::Image(image) => Some(image.image.clone()),
-                Planned::Svg { .. } => None,
+                Planned::Svg { .. } | Planned::Embroidery(_) => None,
             })
             .collect();
         if let Err(ImageInsertError::Assets(AssetError::ProjectFull { adds })) =
@@ -261,7 +295,7 @@ impl Session {
                     batch.failed.push((name.clone(), reason.clone()));
                     false
                 }
-                Planned::Svg { .. } => true,
+                Planned::Svg { .. } | Planned::Embroidery(_) => true,
             });
         }
         let ids = self.commit_import(&batch.planned, batch.origin, batch.paste_mask.as_ref());
@@ -295,7 +329,7 @@ impl Session {
         }
         batch.planned.retain(|(_, planned)| match planned {
             Planned::Svg { import, .. } => import.as_ref().is_some_and(|i| i.leaves > 0),
-            Planned::Image(_) => true,
+            Planned::Image(_) | Planned::Embroidery(_) => true,
         });
         batch.failed.extend(failed);
     }
@@ -315,15 +349,7 @@ impl Session {
             .iter()
             .filter(|(_, p)| matches!(p, Planned::Image(_)))
             .count();
-        let label = match (image_count, planned.len() - image_count) {
-            (1, 0) if matches!(origin, ImportOrigin::Paste | ImportOrigin::PastedFiles) => {
-                PASTE_IMAGE_COMMIT_LABEL
-            }
-            (1, 0) => IMPORT_IMAGE_COMMIT_LABEL,
-            (_, 0) => IMPORT_IMAGES_COMMIT_LABEL,
-            (0, 1) => IMPORT_SVG_COMMIT_LABEL,
-            _ => IMPORT_COMMIT_LABEL,
-        };
+        let label = commit_label(planned, origin);
         let anchor_ids: Vec<Vec<_>> = planned
             .iter()
             .map(|(_, p)| match p {
@@ -331,6 +357,9 @@ impl Session {
                     import: Some(import),
                     ..
                 } => (0..DrawingNode::anchor_count(&import.nodes))
+                    .map(|_| self.minter.mint())
+                    .collect(),
+                Planned::Embroidery(plan) => (0..DrawingNode::anchor_count(&plan.nodes))
                     .map(|_| self.minter.mint())
                     .collect(),
                 _ => Vec::new(),
@@ -353,7 +382,7 @@ impl Session {
                     import: Some(import),
                     ..
                 } => self.cache_pictures(import),
-                Planned::Svg { import: None, .. } => {}
+                Planned::Svg { import: None, .. } | Planned::Embroidery(_) => {}
             }
         }
         let (ids, layer) = self.recording_unguarded(|this| {
@@ -395,6 +424,12 @@ impl Session {
                             }
                         }
                         Planned::Svg { import: None, .. } => {}
+                        Planned::Embroidery(plan) => {
+                            if let Some((new_layer, groups)) = plan.write(document, anchors) {
+                                ids.extend(groups);
+                                layer = Some(new_layer);
+                            }
+                        }
                     }
                 }
                 (ids, layer)
@@ -421,6 +456,24 @@ impl Session {
             page.origin.x + page.size.width.as_mm() / 2.0,
             page.origin.y + page.size.height.as_mm() / 2.0,
         )
+    }
+}
+
+/// The commit label of an import of `planned` from `origin`: one kind names its step ("Paste
+/// image", "Import image", "Import images", "Import SVG", "Import embroidery"), a mix "Import".
+fn commit_label(planned: &[(String, Planned)], origin: ImportOrigin) -> &'static str {
+    let count = |f: fn(&Planned) -> bool| planned.iter().filter(|(_, p)| f(p)).count();
+    let images = count(|p| matches!(p, Planned::Image(_)));
+    let embroidery = count(|p| matches!(p, Planned::Embroidery(_)));
+    match (images, planned.len() - images - embroidery, embroidery) {
+        (1, 0, 0) if matches!(origin, ImportOrigin::Paste | ImportOrigin::PastedFiles) => {
+            PASTE_IMAGE_COMMIT_LABEL
+        }
+        (1, 0, 0) => IMPORT_IMAGE_COMMIT_LABEL,
+        (_, 0, 0) => IMPORT_IMAGES_COMMIT_LABEL,
+        (0, 1, 0) => IMPORT_SVG_COMMIT_LABEL,
+        (0, 0, 1) => IMPORT_EMBROIDERY_COMMIT_LABEL,
+        _ => IMPORT_COMMIT_LABEL,
     }
 }
 

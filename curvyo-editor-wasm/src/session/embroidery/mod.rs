@@ -17,9 +17,14 @@ mod fabric_view;
 pub(in crate::session) mod fabrics;
 #[cfg(test)]
 mod fill_tests;
+pub(in crate::session) mod import;
+#[cfg(target_arch = "wasm32")]
+pub use import::EmbroideryImportOutcome;
 #[cfg(test)]
 mod format_tests;
 pub(in crate::session) mod guides;
+#[cfg(test)]
+mod import_tests;
 pub(in crate::session) mod item_sewing;
 pub(in crate::session) mod job;
 mod line3;

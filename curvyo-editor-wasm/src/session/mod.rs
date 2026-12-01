@@ -434,6 +434,8 @@ pub use trace_pick::TracePickMode;
 pub use trace_text_write::TracedText;
 pub use weld::WeldOutcome;
 
+#[cfg(target_arch = "wasm32")]
+pub use embroidery::EmbroideryImportOutcome;
 pub use open_error::map_open_error;
 pub use svg_export::SvgExportResult;
 #[cfg(target_arch = "wasm32")]

@@ -63,6 +63,8 @@ mod dimension_frame_budget;
 mod draw_list_cache_budget;
 #[path = "embroidery_format_budget.rs"]
 mod embroidery_format_budget;
+#[path = "embroidery_import_budget.rs"]
+mod embroidery_import_budget;
 #[path = "embroidery_order_budget.rs"]
 mod embroidery_order_budget;
 #[path = "embroidery_travel_budget.rs"]

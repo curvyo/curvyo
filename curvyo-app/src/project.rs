@@ -27,6 +27,9 @@ const SVG_EXTENSION: &str = "svg";
 /// The filter of the Import button (`specs/0058-bitmap-import` criterion 1).
 const IMPORT_FILTER_NAME: &str = "Drawings and images";
 const IMPORT_EXTENSIONS: [&str; 5] = ["svg", "png", "jpg", "jpeg", "webp"];
+/// The second filter of the Import button (`specs/0160-embroidery` criterion 134).
+const EMBROIDERY_FILTER_NAME: &str = "Embroidery files";
+const EMBROIDERY_EXTENSIONS: [&str; 7] = ["dst", "jef", "exp", "pes", "vp3", "xxx", "u01"];
 const DEFAULT_FILE_NAME: &str = "Untitled.curvyo";
 
 /// What the page is told when a file could not be read or written.
@@ -208,6 +211,7 @@ fn pick_import_paths(app: &AppHandle) -> Vec<PathBuf> {
         app,
         &[
             (IMPORT_FILTER_NAME, &IMPORT_EXTENSIONS),
+            (EMBROIDERY_FILTER_NAME, &EMBROIDERY_EXTENSIONS),
             ("All files", &["*"]),
         ],
     )
@@ -222,6 +226,7 @@ fn pick_import_paths(app: &AppHandle) -> Vec<PathBuf> {
         app.dialog()
             .file()
             .add_filter(IMPORT_FILTER_NAME, &IMPORT_EXTENSIONS)
+            .add_filter(EMBROIDERY_FILTER_NAME, &EMBROIDERY_EXTENSIONS)
             .add_filter("All files", &["*"]),
     )
     .blocking_pick_files()
