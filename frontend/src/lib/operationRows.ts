@@ -286,3 +286,10 @@ export function nameKeyAction(key: string, altKey: boolean, armed: boolean): Nam
 export function focusAfterRename(reason: "enter" | "escape" | "blur"): boolean {
   return reason !== "blur";
 }
+
+/** The index of the first row of `after` appended behind every row of `before`, when `before`'s
+ * rows are all still there in the same order and at least one is; else `null`. */
+export function firstAppended(before: string[], after: string[]): number | null {
+  if (before.length === 0 || after.length <= before.length) return null;
+  return before.every((key, index) => after[index] === key) ? before.length : null;
+}

@@ -929,6 +929,8 @@ Implementer, 2026-12-01. Branch `story/machine-families-3`. pyembroidery read at
 - [x] E12.7 Third-party fixtures with pyembroidery's counts (141).
 - [x] E12.8 wasm binding, picker filter and drop routing (134, ux-notes 25).
 - [x] E12.9 Budgets (145).
+- [x] E12.10 Import budget follow-up: no whole-document read in the import; the list scrolls to
+  the first new row (ux-notes 25); criterion 140 names the `embroidery_trims.dst` exception.
 
 ### Deviations from pyembroidery and the ADRs, findings (Proposal)
 
@@ -973,3 +975,25 @@ Implementer, 2026-12-01. Branch `story/machine-families-3`. pyembroidery read at
   of 0024's budget note, about 4.6 us per anchor). Criterion 135 keeps every needle point as a
   node, so the budget cannot hold without a cheaper anchor write in `curvyo-document-core` or a
   new budget; the test asserts 200 ms and fails in the nightly release run until decided.
+- **Follow-up 2026-12-01 (E12.10), thread CPU in release, quiet machine (load below 2):**
+
+  | Part of the import | Before | After |
+  |---|---|---|
+  | Read, lay out, mint ids | 1 ms | 1 ms |
+  | `insert_drawing` write (50,000 anchors) | 200 ms | 200 ms |
+  | Commit of the step | 22 ms | 22 ms |
+  | Whole-document read for the active layer and the selection | 40 ms | 0 (next frame) |
+  | **Import (test median)** | **264 ms** | **218 ms** |
+  | First frame after it (budget 100 ms) | 27 ms | 67 ms |
+
+  The whole-document read moved to the first frame, which needs it anyway: the unchosen active
+  layer is now the front-most top-level layer read from the top level alone (layers do not
+  nest), and the import drops no inert object from its new groups (they are new in a new
+  visible, unlocked layer). The anchor write is Loro's floor, not ours: a bare Loro document of
+  the same shape (50,000 maps of five keys in movable lists) takes 135 to 160 ms to write and
+  20 ms to commit; one map key is one operation (about 0.4 us), so the 300,000 operations of
+  the unchanged format cannot get cheaper. Tried without effect: building the anchor maps
+  detached and attaching once, and sharing the kind and zero-handle values (same operations;
+  within noise). A path costs 7 us apart from its anchors. **Open for the architect:** 200 ms
+  holds only with fewer operations per anchor (a format change) or a new number (about 230 ms
+  with margin); the test still asserts 200 ms.

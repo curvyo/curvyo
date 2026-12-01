@@ -283,8 +283,9 @@ impl Session {
             )));
         };
         self.selection.set(&groups);
+        // The groups are new in a new visible, unlocked layer: none is inert, so the selection
+        // needs no read of the whole document here; the next frame makes that read (criterion 145).
         self.layers.active = ActiveLayer::Chosen(Some(layer));
-        self.drop_inert_selection();
         Ok(EmbroideryImportOutcome::Imported {
             paths: plan.paths,
             groups: groups.len(),
