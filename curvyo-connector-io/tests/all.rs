@@ -79,6 +79,10 @@ mod grbl_travel_0131;
 mod grbl_virtual_cnc;
 #[path = "home_fake.rs"]
 mod home_fake;
+#[path = "hpgl_pty_0159.rs"]
+mod hpgl_pty_0159;
+#[path = "hpgl_stream_budget.rs"]
+mod hpgl_stream_budget;
 #[path = "job_flow.rs"]
 mod job_flow;
 #[path = "job_list_0132.rs"]

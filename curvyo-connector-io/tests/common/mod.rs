@@ -5,6 +5,7 @@
 
 pub mod grbl_bench;
 pub mod grbl_sim;
+pub mod hpgl_fake;
 pub mod pty_link;
 pub mod service;
 

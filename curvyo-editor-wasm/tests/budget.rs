@@ -135,6 +135,8 @@ mod pencil_cpu_time;
 mod pencil_live_cpu_time;
 #[path = "placement_frame_budget.rs"]
 mod placement_frame_budget;
+#[path = "plotter_send_budget.rs"]
+mod plotter_send_budget;
 #[path = "raster_budget.rs"]
 mod raster_budget;
 #[path = "raster_session_budget.rs"]

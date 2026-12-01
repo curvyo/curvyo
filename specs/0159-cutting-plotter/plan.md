@@ -703,11 +703,41 @@ never on a machine.
   not-ready polls, refusal, cutter lost (95, 100); CutcutGo on the virtual GRBL in spindle mode
   (existing `grbl_virtual_cnc`, now `gcode`/`spindle`).
 - [x] P9.7 Front end: "older" and "newer than the app" (94).
-- [ ] P9.8 Session and front end: Send to machine on HPGL, GPGL and CutcutGo pages with the
+- [x] P9.8 Session and front end: Send to machine on HPGL, GPGL and CutcutGo pages with the
   page's dialect and mode, Send greyed by connector type, Connection group, footer (92, 95, 96,
-  99; ux-notes 26). **Open.**
-- [ ] P9.9 `examples/hpgl_fake.rs` on a pseudo-terminal and the pty end-to-end run (100 a). **Open.**
-- [ ] P9.10 Budgets (103). **Open.**
+  99; ux-notes 25). `session/output/send_shape.rs` (the shape and its cause),
+  `session/plotter/export.rs` (`plotter_send_job`), `session/plotter/send_tests.rs`; the app's
+  `connector_send_page_job` and `send_tracked_open` carry the page's shape; the frontend tells the
+  session the controller's dialect and mode (`set_send_controller`) and passes the job's shape.
+- [x] P9.9 `examples/hpgl_fake.rs` on a pseudo-terminal and the pty end-to-end run (100 a):
+  `tests/common/hpgl_fake.rs` (the fake, shared with the example), `tests/hpgl_pty_0159.rs`.
+- [x] P9.10 Budgets (103): `curvyo-editor-wasm/tests/plotter_send_budget.rs`,
+  `curvyo-connector-io/tests/hpgl_stream_budget.rs`.
+
+### Deviations (Proposal)
+
+- **Every sent job carries its page's shape:** laser `gcode`/`laser`, CNC and CutcutGo
+  `gcode`/`spindle`, HPGL `hpgl`, GPGL `gpgl`. Before, the app labelled a page's job with the
+  connector's own dialect, so the connector's refusal (criterion 95) could not happen. Send job...
+  (a file from disk) keeps the connector's dialect.
+- **Causes:** the shape cause greys Send on laser, CNC and plotter pages alike with the texts of
+  UX 25.3 (cause `format_not_spoken`, its text the connector's kind). On CNC and plotter pages
+  only the check, the shape and the address grey Send, as on CNC before; the pairing causes of
+  the laser's `0125` table are not applied there (unchanged from slice 8 of `0161`; follow-up).
+- **Connection group:** the laser's (address, port, baud, Test connection, Pair) on own HPGL,
+  GPGL and CutcutGo rows; the cutter record already stored the connection, so no format change.
+  UX 25.1's Flow control strip and the built-in's "Flow control XON/XOFF" line are not built:
+  flow control is a `connector.toml` setting (criterion 93, architect PL30, criterion 102).
+- **Footer:** the CNC toolbar (Start / Resume, Pause, Stop); HPGL and GPGL count commands
+  (bar, counts line, Ready and Completed lines), Stopped reads "Stopped. The cutter finishes what
+  it has already received.", and the GP-GL not-ready word ("Cutter not ready: unloaded.") stands
+  in the Running line. `cnc_paused_line` answers only on a CNC page.
+- **Fake cutter:** XOFF each time 256 bytes arrived since the last XON, XON after a hold of its own
+  clock; the pty test asserts byte identity of every `.plt` golden and that XOFF was sent. The
+  64-byte bound after XOFF stays a hub-seam assertion (P9.6): over a pty the operating system's
+  buffers hold bytes in flight.
+- Budgets (thread CPU): Send of 1,000 Cut items of 20 nodes 43 ms in release (150); the
+  connector 37.5 ms per MB streamed in a debug build (50).
 
 ### Dependency (Proposal)
 
