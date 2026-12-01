@@ -1,9 +1,9 @@
-//! The operations of a CNC page (`specs/0161-cnc-output` criterion 5, UX 6): Profile outside and
-//! Profile inside take the selection into the last Profile of that side or a new one with the
-//! first tool and the default depth, and its numbers are edited one at a time, each one
-//! history step.
+//! The operations of a CNC page (`specs/0161-cnc-output` criteria 5, 33, UX 6, 18.2): Profile
+//! outside, inside and on the line take the selection into the last Profile of that side, Pocket
+//! and Drill into the last of their kind, or a new one with the first tool the kind takes and
+//! the kind's default depth; their numbers are edited one at a time, each one history step.
 
-use curvyo_cnc_core::{PROFILE_KIND, ProfileSettings, Side};
+use curvyo_cnc_core::{OpKind, OperationSettings, Side, first_tool_for};
 use curvyo_document_core::{NewOperation, NodeId, OperationSnapshot, SettingsStep, SettingsWrite};
 use serde_json::{Map, Value};
 
@@ -20,13 +20,42 @@ fn object(value: Option<&Value>) -> Map<String, Value> {
         .unwrap_or_default()
 }
 
+/// What a Select-bar press asks for: a Profile of a side, or a Pocket or Drill.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::session) enum CncPress {
+    /// A Profile with this side.
+    Profile(Side),
+    /// A Pocket or a Drill.
+    Kind(OpKind),
+}
+
+impl CncPress {
+    /// The press a family kind key names: `outside`, `inside`, `on_line`, `pocket`, `drill`.
+    pub(in crate::session) fn parse(key: &str) -> Option<Self> {
+        Side::parse(key).map(Self::Profile).or_else(|| {
+            OpKind::parse(key)
+                .filter(|k| *k != OpKind::Profile)
+                .map(Self::Kind)
+        })
+    }
+
+    /// Its kind.
+    pub(in crate::session) const fn kind(self) -> OpKind {
+        match self {
+            Self::Profile(_) => OpKind::Profile,
+            Self::Kind(kind) => kind,
+        }
+    }
+}
+
 impl CncPage {
     /// The numbers of operation `op` as read, with how many were damaged.
     pub(in crate::session) fn settings_of(
         &self,
         op: &OperationSnapshot,
-    ) -> (ProfileSettings, usize) {
-        ProfileSettings::read(
+    ) -> (OperationSettings, usize) {
+        OperationSettings::read(
+            Self::kind_of(op).unwrap_or_default(),
             &object(op.options.as_ref()),
             &object(op.settings.as_ref()),
             &self.tools,
@@ -34,31 +63,33 @@ impl CncPage {
         )
     }
 
-    /// The next free name "Profile N".
-    pub(in crate::session) fn next_name(&self) -> String {
+    /// The next free name "`<Kind>` N" of `kind`.
+    pub(in crate::session) fn next_name(&self, kind: OpKind) -> String {
         let taken: Vec<&str> = self.operations.iter().map(|op| op.name.as_str()).collect();
         (1..=taken.len() + 1)
-            .map(|n| format!("Profile {n}"))
+            .map(|n| format!("{} {n}", kind.label()))
             .find(|name| !taken.contains(&name.as_str()))
             .unwrap_or_default()
     }
 
-    /// The last Profile operation of `side`.
-    pub(in crate::session) fn last_of(&self, side: Side) -> Option<&OperationSnapshot> {
-        self.operations
-            .iter()
-            .rev()
-            .find(|op| Self::is_profile(op) && self.settings_of(op).0.side == side)
+    /// The last operation a press of `press` assigns to: the last Profile of its side, or the
+    /// last of its kind.
+    pub(in crate::session) fn last_of(&self, press: CncPress) -> Option<&OperationSnapshot> {
+        self.operations.iter().rev().find(|op| match press {
+            CncPress::Profile(side) => Self::is_profile(op) && self.settings_of(op).0.side == side,
+            CncPress::Kind(kind) => Self::kind_of(op) == Some(kind),
+        })
     }
 }
 
 impl Session {
-    /// A press on Profile outside or Profile inside (`side`: `outside`, `inside`; criterion 5,
-    /// UX 6.1): the selection goes into the last Profile of that side, or a new "Profile N" at
-    /// the end of the list when there is none or `shift` is held, in one step "Assign to
-    /// `<name>`". The operation written to.
+    /// A press on Profile outside, inside or on the line (`side`: `outside`, `inside`,
+    /// `on_line`), Pocket or Drill (`pocket`, `drill`) (criteria 5, 33, UX 6.1, 18.2): the
+    /// selection goes into the last Profile of that side or the last operation of that kind,
+    /// or a new "`<Kind>` N" at the end of the list when there is none or `shift` is held, in
+    /// one step "Assign to `<name>`". The operation written to.
     pub fn press_cnc_profile(&mut self, side: &str, shift: bool) -> Option<NodeId> {
-        let side = Side::parse(side)?;
+        let press = CncPress::parse(side)?;
         let active = self.active_cnc()?;
         let selection = self.selection_targets();
         if selection.targets.is_empty() {
@@ -66,7 +97,7 @@ impl Session {
             return None;
         }
         let keys: Vec<Vec<NodeId>> = selection.targets.iter().map(|&id| vec![id]).collect();
-        if let Some(op) = active.last_of(side).filter(|_| !shift) {
+        if let Some(op) = active.last_of(press).filter(|_| !shift) {
             let (id, name) = (op.id, op.name.clone());
             let changed =
                 self.recording_named_counting(format!("Assign to {name}"), None, |this| {
@@ -76,15 +107,23 @@ impl Session {
                 });
             return changed.then_some(id);
         }
-        let name = active.next_name();
-        let mut settings = ProfileSettings::new(&active.tools[0], active.max_depth_mm());
-        settings.side = side;
+        let kind = press.kind();
+        let name = active.next_name(kind);
+        let side = match press {
+            CncPress::Profile(side) => side,
+            CncPress::Kind(_) => Side::Outside,
+        };
+        let tool = first_tool_for(kind, side, &active.tools)?;
+        let mut settings = OperationSettings::new(kind, tool, active.max_depth_mm());
+        if let CncPress::Profile(side) = press {
+            settings.side = side;
+        }
         let (options, feeds) = (settings.options(), settings.settings());
         let index = active.operations.len();
         self.recording_named_counting(format!("Assign to {name}"), None, |this| {
             this.document.batch("add_operation", |d| {
                 let new = NewOperation {
-                    kind: PROFILE_KIND,
+                    kind: kind.key(),
                     name: &name,
                     settings: Some(&feeds),
                 };
@@ -95,10 +134,10 @@ impl Session {
         })
     }
 
-    /// Sets the field `field` (`side`, `direction`, `depth_mm`, `tool`, `feed_mm_min`,
-    /// `plunge_mm_min`) of Profile `id` to the typed `text` (criterion 5, UX 6.3), one step
-    /// "Edit settings"; an empty feed follows the tool again, and `reset_to_tool` makes both
-    /// feeds follow it in that one step.
+    /// Sets the field `field` (`side`, `direction`, `depth_mm`, `tool`, `step_over_pct`,
+    /// `peck_mm`, `feed_mm_min`, `plunge_mm_min`, those of its kind) of CNC operation `id` to the
+    /// typed `text` (criteria 5, 41, UX 6.3, 18.6), one step "Edit settings"; an empty feed
+    /// follows the tool again, and `reset_to_tool` makes both feeds follow it in that one step.
     ///
     /// # Errors
     /// The field message for a value that does not read or is out of its range.
@@ -112,30 +151,34 @@ impl Session {
         let op = active
             .operations
             .iter()
-            .find(|op| op.id == id && CncPage::is_profile(op))
+            .find(|op| op.id == id && CncPage::kind_of(op).is_some())
             .ok_or_else(String::new)?;
         let (settings, _) = active.settings_of(op);
         let max_depth = active.max_depth_mm();
         // Reset to tool (`0161` N5): both typed feeds follow the tool again in one step.
         let edited = if field == "reset_to_tool" {
-            settings
-                .edit("feed_mm_min", "", &active.tools, max_depth)?
-                .edit("plunge_mm_min", "", &active.tools, max_depth)?
+            let mut both = settings.clone();
+            both.feed = None;
+            both.plunge = None;
+            both
         } else {
             settings.edit(field, text, &active.tools, max_depth)?
         };
         let (options, feeds) = (edited.options(), edited.settings());
+        // An operation is no node of the drawing: the drawing read is kept (criterion 32 (c)).
         Ok(self.recording_unguarded(|this| {
-            this.document.batch("edit_operation_settings", |d| {
-                let a = d.write_operation_options(id, &options).unwrap_or(false);
-                let write = SettingsWrite {
-                    operation: id,
-                    value: Some(feeds),
-                };
-                let b = d
-                    .write_operation_settings(SettingsStep::EditSettings, &[write])
-                    .unwrap_or(false);
-                a || b
+            this.keeping_read(|this| {
+                this.document.batch("edit_operation_settings", |d| {
+                    let a = d.write_operation_options(id, &options).unwrap_or(false);
+                    let write = SettingsWrite {
+                        operation: id,
+                        value: Some(feeds),
+                    };
+                    let b = d
+                        .write_operation_settings(SettingsStep::EditSettings, &[write])
+                        .unwrap_or(false);
+                    a || b
+                })
             })
         }))
     }

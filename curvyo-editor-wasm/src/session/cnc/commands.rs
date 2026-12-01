@@ -1,23 +1,18 @@
 //! The commands of a CNC page (`specs/0161-cnc-output` criteria 1 to 4, UX 3 to 5): Add page,
-//! Pick and Save as profile, the connector address and the tool list, each one history step (the
-//! connector address is a record edit, not a document step).
+//! Pick and Save as profile and the connector address, each one history step (the connector
+//! address is a record edit, not a document step). The tools are the library's
+//! (`tool_commands`).
 
 use curvyo_cnc_core::{
-    ADD_PAGE_COMMIT_LABEL, BUILTINS, CncCopy, CncProfile, DEFAULT_BUILTIN, PROCESS_ID, TOOLS_FIELD,
-    Tool, WORD, builtin, resize_anchor, write_copy, write_tools,
+    ADD_PAGE_COMMIT_LABEL, BUILTINS, CncCopy, CncProfile, DEFAULT_BUILTIN, PROCESS_ID, WORD,
+    builtin, resize_anchor, write_copy,
 };
-use curvyo_document_core::{NewOutputPage, NodeId, PageContents, ProfileChange, ProfileSets};
+use curvyo_document_core::{NewOutputPage, PageContents, ProfileChange, ProfileSets};
 use curvyo_laser_core::{LibraryWrite, new_record_id};
 
 use super::super::Session;
-use super::{CncPage, write_record};
+use super::write_record;
 
-/// The step of + Tool.
-pub(in crate::session) const ADD_TOOL_LABEL: &str = "add_tool";
-/// The step of a tool field.
-pub(in crate::session) const EDIT_TOOL_LABEL: &str = "edit_tool";
-/// The step of a tool's delete.
-pub(in crate::session) const REMOVE_TOOL_LABEL: &str = "remove_tool";
 /// The step of Pick profile.
 const PICK_PROFILE_LABEL: &str = "pick_profile";
 
@@ -147,81 +142,5 @@ impl Session {
     pub(in crate::session) fn cnc_record(&self) -> Option<CncProfile> {
         let id = self.active_cnc()?.copy.id?;
         self.manufacturing.cnc.find(&id).cloned()
-    }
-
-    fn write_cnc_tools(&mut self, active: &CncPage, tools: &[Tool], label: &str) -> bool {
-        let value = write_tools(tools);
-        self.recording_unguarded(|this| {
-            this.document
-                .set_process_register(active.id, TOOLS_FIELD, Some(&value), label)
-                .unwrap_or(false)
-        })
-    }
-
-    /// The + Tool button (criterion 4, UX 5): a flat 3.175 mm end mill with the defaults, its id from
-    /// `random`, one step "Add tool". The new id.
-    pub fn add_cnc_tool(&mut self, random: [u8; 16]) -> Option<String> {
-        let active = self.active_cnc()?;
-        let tool = Tool::default_with_id(&new_record_id(random));
-        let id = tool.id.clone();
-        let mut tools = active.tools.clone();
-        tools.push(tool);
-        self.write_cnc_tools(&active, &tools, ADD_TOOL_LABEL)
-            .then_some(id)
-    }
-
-    /// A tool field (criterion 4): one step "Edit tool".
-    ///
-    /// # Errors
-    /// The field message for a value out of its range.
-    pub fn edit_cnc_tool(&mut self, id: &str, field: &str, text: &str) -> Result<bool, String> {
-        let active = self.active_cnc().ok_or_else(String::new)?;
-        let mut tools = active.tools.clone();
-        let slot = tools
-            .iter_mut()
-            .find(|t| t.id == id)
-            .ok_or_else(String::new)?;
-        *slot = slot.edit(field, text, active.copy.values.spindle_max)?;
-        Ok(self.write_cnc_tools(&active, &tools, EDIT_TOOL_LABEL))
-    }
-
-    /// Deletes tool `id` (UX 5, N3): the operations that used it move to the first remaining
-    /// tool, one step "Remove tool"; the last tool stays.
-    pub fn remove_cnc_tool(&mut self, id: &str) -> bool {
-        let Some(active) = self.active_cnc() else {
-            return false;
-        };
-        if active.tools.len() < 2 || !active.tools.iter().any(|t| t.id == id) {
-            return false;
-        }
-        let tools: Vec<Tool> = active
-            .tools
-            .iter()
-            .filter(|t| t.id != id)
-            .cloned()
-            .collect();
-        let first = tools[0].id.clone();
-        let moved: Vec<(NodeId, serde_json::Map<String, serde_json::Value>)> = active
-            .operations
-            .iter()
-            .filter(|op| CncPage::is_profile(op))
-            .filter_map(|op| {
-                let (mut s, _) = active.settings_of(op);
-                (s.tool == id).then(|| {
-                    s.tool.clone_from(&first);
-                    (op.id, s.options())
-                })
-            })
-            .collect();
-        let value = write_tools(&tools);
-        self.recording_unguarded(|this| {
-            this.document.batch(REMOVE_TOOL_LABEL, |d| {
-                for (op, options) in &moved {
-                    let _ = d.write_operation_options(*op, options);
-                }
-                d.set_process_register(active.id, TOOLS_FIELD, Some(&value), REMOVE_TOOL_LABEL)
-                    .unwrap_or(false)
-            })
-        })
     }
 }

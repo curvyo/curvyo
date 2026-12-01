@@ -344,3 +344,56 @@ fn a_rows_add_page_adds_a_page_of_that_machine_in_one_step() {
         );
     }
 }
+
+/// `specs/0159` criterion 69, UX 22.1: an own GPGL machine has the Carriages strip, a built-in
+/// the plain line; picking 1 is one step and the page's rows lose their Carriage pick.
+#[test]
+fn an_own_gpgl_machine_sets_its_carriages_in_one_step() {
+    let mut s = Session::new(98_169);
+    let cameo = curvyo_cutter_core::SILHOUETTE_CAMEO_4.id;
+    s.add_page_of_kind("curvyo.cutter", Some(cameo)).unwrap();
+    let field = |s: &Session, id: &str| {
+        s.machines_view().sections[0]
+            .rows
+            .iter()
+            .find(|r| r.id == id)
+            .unwrap()
+            .fields
+            .iter()
+            .find(|f| f.key == "carriages")
+            .unwrap()
+            .clone()
+    };
+    let builtin = field(&s, cameo);
+    assert_eq!(
+        (builtin.kind, builtin.value.as_str()),
+        (super::FieldKind::Text, "2")
+    );
+    let id = s.duplicate_machine(cameo, [9; 16], 1).unwrap();
+    assert!(s.pick_plotter_profile(&id));
+    let own = field(&s, &id);
+    assert_eq!(own.kind, super::FieldKind::Strip);
+    assert_eq!(own.choices.as_deref(), Some(&["1", "2"][..]));
+    let steps = s.undo_len();
+    assert_eq!(s.set_machine_value(&id, "carriages", "1", 2), Ok(None));
+    assert_eq!(s.undo_len(), steps + 1, "one step");
+    assert_eq!(field(&s, &id).value, "1");
+    assert!(s.set_machine_value(&id, "carriages", "3", 3).is_err());
+}
+
+/// Lead decision 2026-12-01: the Cameo 5's Cut carriage is not stored, so a page on an own copy
+/// of it does not read as differing from its machine.
+#[test]
+fn an_own_cameo_5_page_does_not_differ_from_its_machine() {
+    let mut s = Session::new(98_170);
+    s.add_page_of_kind("curvyo.cutter", None).unwrap();
+    let id = s
+        .duplicate_machine(curvyo_cutter_core::SILHOUETTE_CAMEO_5.id, [8; 16], 1)
+        .unwrap();
+    assert!(s.pick_plotter_profile(&id));
+    let state = |s: &Session| s.machine_picker_view().unwrap()["state"].clone();
+    assert_eq!(state(&s), serde_json::Value::Null);
+    assert_eq!(s.set_machine_value(&id, "max_speed", "350", 2), Ok(None));
+    s.follow_machine();
+    assert_eq!(state(&s), serde_json::Value::Null);
+}

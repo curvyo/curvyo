@@ -108,6 +108,14 @@ impl Session {
     /// The bed cause, "No free spot ..." or the font notice.
     pub fn test_grid_press(&mut self, point: Option<Point>) -> Result<NodeId, String> {
         self.test_grid.notice = None;
+        // The slot holds the Test cut tool on an HPGL plotter page (`specs/0159` criterion 61).
+        if self.active_plotter().is_some() {
+            let placed = self.test_cut_press(point);
+            if let Err(refusal) = &placed {
+                self.test_grid.notice = Some(refusal.clone()).filter(|r| !r.is_empty());
+            }
+            return placed;
+        }
         if let Some(point) = point
             && let Some(group) = self.grid_at(point)
         {

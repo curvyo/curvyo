@@ -108,7 +108,11 @@ impl Session {
     /// record's sets without an undo step (`0113` criteria 44, 47; ADR 0059 §10).
     pub fn load_machine_profiles(&mut self, entries: &[(String, String)]) {
         self.manufacturing.machine.profiles = MachineProfiles::load(entries);
+        self.library.loaded |= 2;
+        // The cutter materials live in `materials/` and stay (`specs/0159` slice 5).
+        let materials = std::mem::take(&mut self.manufacturing.plotter.materials);
         self.manufacturing.plotter = super::super::plotter::PlotterLibrary::load(entries);
+        self.manufacturing.plotter.materials = materials;
         self.manufacturing.embroidery.profiles =
             super::super::embroidery::EmbroideryState::load(entries);
         self.manufacturing.cnc.profiles = super::super::cnc::CncState::load(entries);

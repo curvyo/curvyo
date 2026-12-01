@@ -99,9 +99,10 @@ pub fn read_own_burn(value: &Value) -> Result<Burn, RecordDamage> {
         .ok_or(RecordDamage::BadValue)
 }
 
-/// The outline index of stroke loop `n` of a leaf: stroke loops sort after every path outline
-/// (`adrs.md` B6, Path before Stroke) and are stored as `"s<n>"`.
-pub const STROKE_OUTLINE: u32 = 1 << 31;
+/// The outline index bit of a stroke loop: stroke loops sort after every path outline
+/// (`adrs.md` B6, Path before Stroke) and are stored as `"s<n>"`; and the stored text of an
+/// outline index.
+pub use curvyo_document_core::own_tabs::{STROKE_OUTLINE, outline_text};
 
 /// The outline index of stroke loop `n`.
 #[must_use]
@@ -110,17 +111,6 @@ pub fn stroke_outline(n: usize) -> u32 {
         | u32::try_from(n)
             .unwrap_or(STROKE_OUTLINE - 1)
             .min(STROKE_OUTLINE - 1)
-}
-
-/// The stored text of outline index `index`: `"<n>"` for a path outline, `"s<n>"` for a stroke
-/// loop.
-#[must_use]
-pub fn outline_text(index: u32) -> String {
-    if index & STROKE_OUTLINE == 0 {
-        index.to_string()
-    } else {
-        format!("s{}", index & !STROKE_OUTLINE)
-    }
 }
 
 /// The outline index a stored text names, `None` for any other text.

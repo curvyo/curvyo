@@ -1,21 +1,88 @@
-//! What the page's job says of the tabs (`specs/0139` criteria 2, 4, 5; adrs L12): the outlines
-//! of the selected items with the tabs each shows, so a handle sits where the file cuts, and the
-//! placed line of each operation.
+//! The outlines whose tabs have handles (`specs/0139` criteria 2, 4, 5; adrs L12; `0161`
+//! criterion 51, `adrs.md` CN19): one family-neutral outline of a selected item with the tabs it
+//! shows and its family's width rules, read from the laser page's job here or from the CNC page's
+//! items (`cnc/tabs.rs`).
 
 use std::collections::HashMap;
 
+use curvyo_cnc_core::TabWidth;
 use curvyo_document_core::{NodeId, Point};
 use curvyo_laser_core::job::{BlockSource, PointUm, cut_out_outlines, cut_outlines};
 use curvyo_laser_core::operations::OperationKind;
-use curvyo_laser_core::settings::{CutLength, CutSettings, PathOptions, cuts_through};
+use curvyo_laser_core::settings::{CutLength, PathOptions, cuts_through};
 use curvyo_laser_core::tabs::{
-    LeafPath, LeafTabs, Measured, OutlineEntry, TabSpan, automatic, outline_ref,
+    LeafPath, LeafTabs, MIN_PIECE_UM, Measured, OutlineEntry, TabSpan, automatic, outline_ref,
 };
 
 use super::super::Session;
 
 /// Handles show only on at most this many selected outlines (C5).
-const MAX_OUTLINES: usize = 50;
+pub(in crate::session) const MAX_OUTLINES: usize = 50;
+
+/// A tab width of either family: the laser's `CutLength` (0.1 to 20 mm) or the mill's
+/// [`TabWidth`] (1 to 50 mm), each stored through its own codec.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(in crate::session) enum FamilyWidth {
+    /// A laser page's.
+    Laser(CutLength),
+    /// A CNC page's.
+    Mill(TabWidth),
+}
+
+impl FamilyWidth {
+    /// In mm.
+    pub(in crate::session) fn mm(self) -> f64 {
+        match self {
+            Self::Laser(w) => w.mm(),
+            Self::Mill(w) => w.get(),
+        }
+    }
+
+    /// In µm of arc, as the spans measure it.
+    pub(super) fn um(self) -> f64 {
+        self.mm() * 1000.0
+    }
+
+    /// The stored width, for the register's writer.
+    pub(super) fn stored(self) -> f64 {
+        match self {
+            Self::Laser(w) => curvyo_laser_core::tabs::tab_width_mm(w),
+            Self::Mill(w) => w.get(),
+        }
+    }
+
+    /// `mm` typed as a width of the same family.
+    ///
+    /// # Errors
+    /// The family's range text.
+    pub(super) fn typed(self, mm: f64) -> Result<Self, &'static str> {
+        match self {
+            Self::Laser(_) => CutLength::typed_tab(mm).map(Self::Laser),
+            Self::Mill(_) => TabWidth::new(mm)
+                .map(Self::Mill)
+                .ok_or("Width is 1 to 50 mm."),
+        }
+    }
+
+    /// The reader of a stored width of the same family.
+    pub(super) fn reader(self) -> fn(f64) -> Option<Self> {
+        match self {
+            Self::Laser(_) => |mm| curvyo_laser_core::tabs::tab_width_of_mm(mm).map(Self::Laser),
+            Self::Mill(_) => |mm| TabWidth::new(mm).map(Self::Mill),
+        }
+    }
+}
+
+/// What only a laser outline has: its path options and where the job enters it.
+#[derive(Debug, Clone, PartialEq)]
+pub(in crate::session) struct LaserPart {
+    /// The operation's path options.
+    pub path: PathOptions,
+    /// The outline's set start (closed) or fixed direction (open); `None` for Automatic.
+    pub entry: Option<OutlineEntry>,
+    /// Where the job enters a closed outline, as an arc (the Automatic marker, C7).
+    pub entered: Option<f64>,
+}
 
 /// One outline of a selected item in the operation whose tabs it shows.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,19 +98,18 @@ pub(in crate::session) struct TabOutline {
     /// Its tabs in centre order.
     pub spans: Vec<TabSpan>,
     /// The own width of each tab, `None` for the operation's.
-    pub widths: Vec<Option<CutLength>>,
+    pub widths: Vec<Option<FamilyWidth>>,
     /// Whether the item has own tabs in the operation.
     pub own: bool,
-    /// The operation's cut settings.
-    pub settings: CutSettings,
-    /// The operation's path options.
-    pub path: PathOptions,
+    /// The operation's tab width.
+    pub width: FamilyWidth,
+    /// The shortest piece left between two tabs on the outline, in µm: 1 mm on the laser, twice
+    /// the tool's diameter on the mill (its lifts are Width + D long, CN19).
+    pub min_piece: f64,
     /// The page origin in document mm (page µm + origin = document).
     pub origin: Point,
-    /// The outline's set start (closed) or fixed direction (open); `None` for Automatic.
-    pub entry: Option<OutlineEntry>,
-    /// Where the job enters a closed outline, as an arc (the Automatic marker, C7).
-    pub entered: Option<f64>,
+    /// A laser outline's path part; `None` on a CNC page.
+    pub laser: Option<LaserPart>,
 }
 
 impl TabOutline {
@@ -57,6 +123,16 @@ impl TabOutline {
             (point.x - self.origin.x) * 1000.0,
             (point.y - self.origin.y) * 1000.0,
         )
+    }
+
+    /// The set start or fixed direction of a laser outline.
+    pub(super) fn entry(&self) -> Option<OutlineEntry> {
+        self.laser.as_ref().and_then(|l| l.entry)
+    }
+
+    /// Where the laser's job enters it.
+    pub(super) fn entered(&self) -> Option<f64> {
+        self.laser.as_ref().and_then(|l| l.entered)
     }
 }
 
@@ -88,8 +164,21 @@ impl Session {
     }
 
     /// The outlines of the selected items with their tabs, in the operation `only` or each in its
-    /// first Cut or Cut-out of the run order (C2), at most [`MAX_OUTLINES`].
+    /// first operation with tabs (C2), at most [`MAX_OUTLINES`]: on a CNC page its Profiles',
+    /// else the laser page's Cuts and Cut-outs.
     pub(in crate::session) fn tab_outlines(&self, only: Option<NodeId>) -> Vec<TabOutline> {
+        if self.selection.ids().is_empty() {
+            return Vec::new();
+        }
+        if let Some(page) = self.active_cnc() {
+            return self.cnc_tab_outlines(&page, only);
+        }
+        self.laser_tab_outlines(only)
+    }
+
+    /// The laser page's outlines of the selected items, each in the operation `only` or its first
+    /// Cut or Cut-out of the run order.
+    pub(super) fn laser_tab_outlines(&self, only: Option<NodeId>) -> Vec<TabOutline> {
         let selected = self.selection.ids();
         // Only Cut and Cut-out blocks have cut keys: no job is built for a page without them.
         if selected.is_empty()
@@ -191,29 +280,7 @@ fn key_outlines(
             continue;
         };
         let measured = Measured::new(points, closed);
-        let (spans, widths) = if let Some(own) = tabs.own(outline) {
-            let spans = curvyo_laser_core::tabs::own_spans(&measured, own, settings.tab_width);
-            (spans, own.iter().map(|t| t.width).collect())
-        } else {
-            // Skip inner shapes: the job's marks say whether this outline got any.
-            let placed = plan.is_some_and(|plan| {
-                plan.marks
-                    .iter()
-                    .any(|m| m.node == key.node && m.outline == outline && !m.gaps.is_empty())
-            });
-            let spans = if placed || !settings.tab_skip_inner {
-                automatic(
-                    measured.length(),
-                    settings.tab_count,
-                    settings.tab_width,
-                    measured.closed(),
-                )
-            } else {
-                Vec::new()
-            };
-            let widths = vec![None; spans.len()];
-            (spans, widths)
-        };
+        let (spans, widths) = laser_spans(&measured, tabs, outline, plan, key.node, settings);
         let reference = if kind == OperationKind::CutOut {
             outline.to_string()
         } else {
@@ -234,8 +301,6 @@ fn key_outlines(
                 measured.nearest((um(at.x), um(at.y))).0
             });
         out.push(TabOutline {
-            entry,
-            entered,
             op: key.op,
             key: key.key.clone(),
             reference,
@@ -243,12 +308,57 @@ fn key_outlines(
             spans,
             widths,
             own: !matches!(tabs, LeafTabs::Operation),
-            settings,
-            path: options.path,
+            width: FamilyWidth::Laser(settings.tab_width),
+            min_piece: MIN_PIECE_UM,
             origin,
+            laser: Some(LaserPart {
+                path: options.path,
+                entry,
+                entered,
+            }),
         });
     }
     Some(out)
+}
+
+/// The tabs a laser outline `outline` of a leaf of `node` shows and the own width of each: its
+/// own tabs, else the automatic ones where the job's `plan` placed any (Skip inner shapes).
+fn laser_spans(
+    measured: &Measured,
+    tabs: &LeafTabs,
+    outline: u32,
+    plan: Option<&std::sync::Arc<curvyo_laser_core::job::Plan>>,
+    node: NodeId,
+    settings: curvyo_laser_core::settings::CutSettings,
+) -> (Vec<TabSpan>, Vec<Option<FamilyWidth>>) {
+    if let Some(own) = tabs.own(outline) {
+        let spans = curvyo_laser_core::tabs::own_spans(measured, own, settings.tab_width);
+        (
+            spans,
+            own.iter()
+                .map(|t| t.width.map(FamilyWidth::Laser))
+                .collect(),
+        )
+    } else {
+        // Skip inner shapes: the job's marks say whether this outline got any.
+        let placed = plan.is_some_and(|plan| {
+            plan.marks
+                .iter()
+                .any(|m| m.node == node && m.outline == outline && !m.gaps.is_empty())
+        });
+        let spans = if placed || !settings.tab_skip_inner {
+            automatic(
+                measured.length(),
+                settings.tab_count,
+                settings.tab_width,
+                measured.closed(),
+            )
+        } else {
+            Vec::new()
+        };
+        let widths = vec![None; spans.len()];
+        (spans, widths)
+    }
 }
 
 fn um(value: i64) -> f64 {

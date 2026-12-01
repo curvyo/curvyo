@@ -4,6 +4,7 @@
 
 mod commands;
 mod cut_keys;
+pub(in crate::session) mod effect_cache;
 mod export;
 mod family_group;
 mod fixture_blocks;
@@ -13,9 +14,13 @@ mod frame;
 mod gate_facts;
 mod input;
 pub(in crate::session) use input::select_id;
+pub(in crate::session) mod held_job;
+pub(in crate::session) mod held_toolpath;
 mod job_cache;
 mod leaf_burn;
 mod leaf_geometry;
+pub(in crate::session) use input::page_maps;
+pub(in crate::session) use leaf_geometry::leaf_geometry;
 mod pane_picture;
 mod pixels;
 mod play;
@@ -62,6 +67,8 @@ pub(in crate::session) struct OutputState {
     toolpath: HashSet<NodeId>,
     /// The toolpath's draw caches (`toolpath.rs`).
     draw: toolpath::DrawCache,
+    /// A family page's Toolpath view as held (`held_toolpath.rs`).
+    held_toolpath: std::cell::RefCell<Option<std::sync::Arc<held_toolpath::HeldToolpath>>>,
     /// The play bar (`play.rs`).
     play: play::PlayState,
     /// The jobs handed out for saving, by token (`export.rs`).

@@ -362,12 +362,24 @@ impl Session {
         if !self.toolpath_view_on() {
             return Vec::new();
         }
-        let Some(job) = self.laser_job() else {
-            return Vec::new();
-        };
-        let (look, runs) = self.toolpath_look(&job);
         let view = self.view();
         let offset = curvyo_render_core::RING_OFFSET_PX;
+        let Some(job) = self.laser_job() else {
+            // A plotter page's rings carry their row's digit too (`specs/0159` criterion 27).
+            return self
+                .plotter_ring_labels()
+                .into_iter()
+                .map(|(at, digit)| {
+                    let (x, y) = view.document_to_screen(at);
+                    RingLabel {
+                        digit: Some(digit),
+                        x: x - offset,
+                        y: y - offset,
+                    }
+                })
+                .collect();
+        };
+        let (look, runs) = self.toolpath_look(&job);
         look.rings
             .iter()
             .zip(runs)

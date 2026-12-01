@@ -3,12 +3,30 @@
 //! cutter profiles. Reading only; the commands live in the submodules.
 
 mod commands;
+#[cfg(test)]
+mod cutcutgo_tests;
 pub(in crate::session) mod draw;
+#[cfg(test)]
+mod dxf_tests;
+pub(in crate::session) mod effect;
 mod export;
-mod job;
+#[cfg(test)]
+mod gpgl_tests;
+pub(in crate::session) mod job;
+pub(in crate::session) mod material_ops;
+#[cfg(test)]
+mod material_tests;
+mod material_view;
+pub(in crate::session) mod materials;
 mod operations;
+mod play;
+pub(in crate::session) mod test_cut;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tools2_tests;
+#[cfg(test)]
+mod tools_tests;
 mod view_json;
 
 use curvyo_cutter_core::{CutterCopy, CutterProfile, OpKind, PROCESS_ID, read_copy, read_record};
@@ -24,6 +42,8 @@ pub(in crate::session) struct PlotterLibrary {
     pub(in crate::session) profiles: Vec<CutterProfile>,
     /// The play position on the page's axis (seconds or mm); `None` shows the whole job.
     pub(in crate::session) play: Option<f64>,
+    /// The maker's cutter materials in `materials/` (`specs/0159` slice 5).
+    pub(in crate::session) materials: materials::CutterMaterialLibrary,
 }
 
 impl PlotterLibrary {
@@ -32,6 +52,7 @@ impl PlotterLibrary {
     pub(in crate::session) fn load(entries: &[(String, String)]) -> Self {
         Self {
             play: None,
+            materials: materials::CutterMaterialLibrary::default(),
             profiles: entries
                 .iter()
                 .filter_map(|(name, text)| read_record(name, text).ok())
@@ -76,6 +97,12 @@ impl PlotterPage {
     /// The kind of operation `op`, `None` for a kind the plotter does not know.
     pub(in crate::session) fn kind_of(op: &OperationSnapshot) -> Option<OpKind> {
         op.kind.as_deref().and_then(OpKind::parse)
+    }
+
+    /// The kind whose look and chip operation `op` draws with: its own, a test cut's cells the
+    /// Cut's (`ux-notes.md` 21.3).
+    pub(in crate::session) fn look_kind_of(op: &OperationSnapshot) -> Option<OpKind> {
+        Self::kind_of(op).or_else(|| test_cut::is_test_cut(op).then_some(OpKind::Cut))
     }
 
     /// The machine's area in page mm: the page, which is the chosen work area (ADR 0098

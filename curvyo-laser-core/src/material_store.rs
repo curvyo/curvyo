@@ -6,7 +6,7 @@ use std::cmp::Ordering;
 use serde_json::Value;
 
 use crate::material::next_modified;
-use crate::material_preferences::{read_order, write_order};
+use crate::material_preferences::{read_order, reorder_family, write_order};
 use crate::material_record::{Material, MaterialRead};
 use crate::material_record_edits::RecordRefusal;
 use crate::material_record_file::{
@@ -384,20 +384,38 @@ impl Library {
         self.sync_reads();
     }
 
-    /// Moves the row `id` to `index` of the rows and returns the text of `material-order.json`:
-    /// the rows in their new order; ids no record has are dropped by this write. `None` when `id`
-    /// is no row.
-    pub fn move_row(&mut self, id: &str, index: usize) -> Option<String> {
-        let mut rows: Vec<String> = self
+    /// Moves the row `id` to `index` of the rows and returns the text of `material-order.json`
+    /// (`specs/0159` `adrs.md` L3): ids of another family's records keep their positions, those
+    /// skipped at load and those `others_on_file` knows; ids no file has are dropped by this
+    /// write. `None` when `id` is no row.
+    pub fn move_row(
+        &mut self,
+        id: &str,
+        index: usize,
+        others_on_file: impl Fn(&str) -> bool,
+    ) -> Option<String> {
+        let rows: Vec<String> = self
             .listed()
             .iter()
             .map(|read| read.id().to_owned())
             .collect();
-        let from = rows.iter().position(|row| row == id)?;
-        let moved = rows.remove(from);
-        rows.insert(index.min(rows.len()), moved);
-        self.order = rows;
-        Some(write_order(&self.order))
+        let order = reorder_family(&self.order, &rows, id, index, |other| {
+            self.skipped.iter().any(|s| s == other) || others_on_file(other)
+        })?;
+        Some(self.set_order(order))
+    }
+
+    /// Whether a file in `materials/` has the id: a record of this library or one skipped at
+    /// load (another family's, or past the cap).
+    #[must_use]
+    pub fn on_file(&self, id: &str) -> bool {
+        self.entry(id).is_some() || self.skipped.iter().any(|s| s == id)
+    }
+
+    /// Replaces the shared order, another family's move (L3), and returns the file text.
+    pub fn set_order(&mut self, order: Vec<String>) -> String {
+        self.order = order;
+        write_order(&self.order)
     }
 
     fn entry(&self, id: &str) -> Option<&Entry> {

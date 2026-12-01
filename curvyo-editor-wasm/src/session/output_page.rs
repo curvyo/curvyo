@@ -37,25 +37,29 @@ impl FamilyPage {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "family", rename_all = "snake_case")]
 pub enum FamilyBodyView {
-    /// A plotter Cut or Draw: `pressure`, `speed`, `passes`.
+    /// A plotter row: `pressure`, `speed`, `passes`, its options and `setsNumbers`.
     Plotter {
-        /// The stored kind (`cut`, `draw`).
+        /// The stored kind (`cut`, `perforate`, `score`, `draw`).
         kind: String,
         /// The numbers.
         fields: Value,
     },
     /// An embroidery row: the stitch numbers of its kind and its thread.
     Embroidery {
-        /// The stored kind (`running`, `tatami`, `satin`).
+        /// The stored kind (`running`, `bean`, `manual`, `zigzag`, `e_stitch`, `ripple`,
+        /// `tatami`, `satin`).
         kind: String,
         /// The numbers.
         fields: Value,
     },
-    /// A CNC Profile: side, direction, depth, tool, feed and plunge.
+    /// A CNC row: a Profile's side, direction, depth, tool, feed and plunge; a Pocket's depth,
+    /// step-over, direction, tool and feeds; a Drill's depth, peck, tool and plunge.
     Cnc {
+        /// The stored kind (`profile`, `pocket`, `drill`).
+        kind: String,
         /// The numbers.
         fields: Value,
-        /// The page's tools the Tool pick lists: `[{id, name, line2}]`.
+        /// The page's tools the Tool pick lists, those the kind takes: `[{id, name, line2}]`.
         tools: Value,
     },
 }
@@ -64,12 +68,27 @@ pub enum FamilyBodyView {
 /// button (ADR 0098 decision 3: the ids are the `KindView` names).
 fn family_kind<'a>(family: &FamilyPage, button: &'a str) -> Option<&'a str> {
     match (family, button) {
-        (FamilyPage::Plotter(_), "cut" | "draw") => Some(button),
+        (
+            FamilyPage::Plotter(_),
+            "cut" | "wavy" | "perforate" | "score" | "deboss" | "engrave_line" | "foil" | "draw",
+        )
+        | (FamilyPage::Cnc(_), "pocket" | "drill")
+        | (
+            FamilyPage::Embroidery(_),
+            "e_stitch" | "satin_column" | "contour" | "guided" | "meander" | "circular"
+            | "gradient",
+        ) => Some(button),
+        (FamilyPage::Cnc(_), "v_carve") => Some("vcarve"),
         (FamilyPage::Embroidery(_), "running_stitch") => Some("running"),
+        (FamilyPage::Embroidery(_), "bean_stitch") => Some("bean"),
+        (FamilyPage::Embroidery(_), "manual_stitch") => Some("manual"),
+        (FamilyPage::Embroidery(_), "zigzag_stitch") => Some("zigzag"),
+        (FamilyPage::Embroidery(_), "ripple") => Some("ripple"),
         (FamilyPage::Embroidery(_), "tatami_fill") => Some("tatami"),
         (FamilyPage::Embroidery(_), "satin") => Some("satin"),
         (FamilyPage::Cnc(_), "profile_outside") => Some("outside"),
         (FamilyPage::Cnc(_), "profile_inside") => Some("inside"),
+        (FamilyPage::Cnc(_), "profile_on_line") => Some("on_line"),
         _ => None,
     }
 }
@@ -78,7 +97,9 @@ impl Session {
     /// The active page when it is a plotter, embroidery or CNC page with its extension on.
     pub(in crate::session) fn active_family(&self) -> Option<FamilyPage> {
         if let Some(page) = self.active_plotter() {
-            return Some(FamilyPage::Plotter(page));
+            // The look and chips read an operation that lacks its tool as Output off (`0159`
+            // criterion 50); rows read the stored Output from the document.
+            return Some(FamilyPage::Plotter(page.gated()));
         }
         if let Some(page) = self.active_embroidery() {
             return Some(FamilyPage::Embroidery(page));
@@ -128,9 +149,23 @@ impl Session {
         text: &str,
     ) -> Result<bool, String> {
         match self.active_family() {
+            // `specs/0159` criterion 59: the unfolded row's material pick, `""` for own numbers.
+            Some(FamilyPage::Plotter(_)) if field == "material" => {
+                Ok(self.use_cutter_material(&[id], text))
+            }
             Some(FamilyPage::Plotter(_)) => self.edit_plotter_setting(id, field, text),
             Some(FamilyPage::Embroidery(_)) if field == "thread" => {
                 Ok(self.set_embroidery_thread(id, text))
+            }
+            // `specs/0160` UX 21.7: the item part's Reset centre, its own step.
+            Some(FamilyPage::Embroidery(_)) if field == "reset_centre" => {
+                Ok(self.reset_selection_centres(id))
+            }
+            // `specs/0160` UX 23.2, 23.4, 23.6: the item part and the page's Trim over.
+            Some(FamilyPage::Embroidery(_))
+                if field.starts_with("item_") || field == "trim_over_mm" =>
+            {
+                self.edit_embroidery_sewing(id, field, text)
             }
             Some(FamilyPage::Embroidery(_)) => self.edit_embroidery_setting(id, field, text),
             Some(FamilyPage::Cnc(_)) => self.edit_cnc_setting(id, field, text),
@@ -175,13 +210,15 @@ mod tests {
     }
 
     /// ADR 0098 decision 2: every family page has Operations, Fixtures and Machines after
-    /// Document; Tools only on CNC; Materials only on the laser.
+    /// Document; Tools only on CNC; Materials only on the laser; Fabrics only on embroidery
+    /// (`0160` criterion 94).
     #[test]
     fn every_family_page_has_the_output_tabs_of_its_process() {
         let mut s = Session::new(98_004);
-        // Customer revision 2026-11-28: Fixtures on laser and CNC pages only.
+        // Customer revision 2026-11-28: Fixtures on laser and CNC pages only; `0159` criterion 56
+        // (slice 5): Materials on plotter pages too.
         for (process, tools, materials, fixtures) in [
-            ("curvyo.cutter", false, false, false),
+            ("curvyo.cutter", false, true, false),
             ("curvyo.embroidery", false, false, false),
             ("curvyo.cnc", true, false, true),
             ("curvyo.laser", false, true, true),
@@ -196,6 +233,18 @@ mod tests {
             assert_eq!(tabs.contains(&"materials"), materials, "{process}");
             assert!(s.press_panel_tab("machines"), "{process}");
             assert_eq!(s.press_panel_tab("tools"), tools, "{process}");
+            let embroidery = process == "curvyo.embroidery";
+            assert_eq!(tabs.contains(&"fabrics"), embroidery, "{process}");
+            if embroidery {
+                assert_eq!(tabs[at + 2], "fabrics", "in the Materials tab's place");
+            }
+            if process == "curvyo.cutter" {
+                assert_eq!(
+                    tabs[at + 2],
+                    "materials",
+                    "after Operations, before Machines"
+                );
+            }
         }
     }
 
@@ -218,8 +267,19 @@ mod tests {
             kinds,
             [
                 KindView::RunningStitch,
+                KindView::BeanStitch,
                 KindView::TatamiFill,
-                KindView::Satin
+                KindView::Contour,
+                KindView::Satin,
+                KindView::SatinColumn,
+                KindView::ManualStitch,
+                KindView::ZigzagStitch,
+                KindView::EStitch,
+                KindView::Ripple,
+                KindView::Guided,
+                KindView::Meander,
+                KindView::Circular,
+                KindView::Gradient
             ]
         );
         assert_eq!(view.cuts_last, None);
@@ -312,11 +372,13 @@ mod tests {
         s.add_page_of_kind("curvyo.cutter", None).unwrap();
         let a = square(&mut s);
         s.selection.set(&[a]);
-        s.press_operation_kind("cut", false).unwrap();
+        let cut = s.press_operation_kind("cut", false).unwrap();
+        // `0159` criterion 48: a Design Space Cut unfolds for its Blade strip only.
         assert!(
-            s.operations_view().unwrap().rows[0].body.is_none(),
+            s.operations_view().unwrap().rows[0].body.is_some(),
             "Design Space"
         );
+        assert_eq!(s.edit_operation_field(cut, "blade", "deep_point"), Ok(true));
     }
 
     /// Frage 438 A: a Value field's bar ends at the machine's limit, so the plotter body carries

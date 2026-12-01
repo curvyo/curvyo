@@ -82,6 +82,22 @@ pub enum FieldKind {
     Text,
     /// A free text field (the connector address).
     Entry,
+    /// A Choice strip of its `choices` (a GPGL machine's Carriages, `specs/0159` UX 22.1).
+    Strip,
+    /// An inline pick list of its `rows` (an embroidery machine's Output format, `specs/0160`
+    /// UX 24.1).
+    Pick,
+}
+
+/// One row of a [`FieldKind::Pick`]: the stored value, its name and a muted detail.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PickRowView {
+    /// The value `set_machine_value` takes ("pes").
+    pub id: &'static str,
+    /// Its name ("PES").
+    pub name: &'static str,
+    /// The detail at the right ("Brother").
+    pub detail: &'static str,
 }
 
 /// One field of a machine's body, in the order of UX unify 4.3.
@@ -103,6 +119,9 @@ pub struct MachineFieldView {
     /// The corners an Origin field offers when not all four (a plotter's two).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub choices: Option<Vec<&'static str>>,
+    /// The rows of a [`FieldKind::Pick`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rows: Option<Vec<PickRowView>>,
 }
 
 /// One machine row.
@@ -123,6 +142,10 @@ pub struct MachineRowView {
     /// The named work areas of a plotter or embroidery machine (lead decision 2026-11-28);
     /// `None` for a laser or CNC, which have one work area among their fields.
     pub work_areas: Option<Vec<WorkAreaView>>,
+    /// A Design Space plotter's Tools field (`specs/0159` criterion 45): one switch per tool, plain
+    /// lines on a built-in; absent elsewhere, an HPGL plotter included.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tools: Option<Vec<MachineFieldView>>,
 }
 
 /// One named work area of a machine row, edited through `set_machine_value` with the keys
@@ -298,6 +321,7 @@ impl Session {
                             baud_rate: p.connection.baud_rate.get(),
                         }),
                         work_areas: None,
+                        tools: None,
                     }
                 })
                 .collect(),
@@ -318,6 +342,7 @@ impl Session {
                         fields: fields::plotter_fields(&p.values, builtin),
                         connection: None,
                         work_areas: Some(work_area_views(&p.values.work_areas)),
+                        tools: fields::plotter_tools(&p.values, builtin),
                     }
                 })
                 .collect(),
@@ -338,6 +363,7 @@ impl Session {
                         fields: fields::embroidery_fields(&p.values, builtin),
                         connection: None,
                         work_areas: Some(work_area_views(&p.values.work_areas)),
+                        tools: None,
                     }
                 })
                 .collect(),
@@ -359,6 +385,7 @@ impl Session {
                         fields: fields::cnc_fields(&p.values, builtin),
                         connection: None,
                         work_areas: None,
+                        tools: None,
                     }
                 })
                 .collect(),

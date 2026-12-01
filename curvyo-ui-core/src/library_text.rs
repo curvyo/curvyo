@@ -43,13 +43,35 @@ pub fn library_arrived_notice(
     materials: usize,
     presets: usize,
 ) -> String {
-    let mut parts = Vec::new();
-    for (count, one, many) in [
+    batch_notice(&[
         (fonts, "font", "fonts"),
         (machines, "machine profile", "machine profiles"),
         (materials, "material", "materials"),
         (presets, "generator preset", "generator presets"),
-    ] {
+    ])
+}
+
+/// [`library_arrived_notice`] with CNC tools as one more kind (`0161` criterion 67): "2 machine
+/// profiles and 3 tools arrived from your devices."
+#[must_use]
+pub fn library_tools_arrived_notice(
+    machines: usize,
+    materials: usize,
+    presets: usize,
+    tools: usize,
+) -> String {
+    batch_notice(&[
+        (machines, "machine profile", "machine profiles"),
+        (materials, "material", "materials"),
+        (presets, "generator preset", "generator presets"),
+        (tools, "tool", "tools"),
+    ])
+}
+
+/// The notice of a batch of `(count, one, many)` kinds, at most 70 characters.
+fn batch_notice(kinds: &[(usize, &str, &str)]) -> String {
+    let mut parts = Vec::new();
+    for &(count, one, many) in kinds {
         if count > 0 {
             parts.push(format!("{count} {}", if count == 1 { one } else { many }));
         }
@@ -67,6 +89,13 @@ pub fn library_arrived_notice(
     } else {
         format!("{list} arrived.")
     }
+}
+
+/// The notice when exactly one CNC tool arrived (`0161` criterion 67): "Tool `<name>` arrived
+/// from your devices.", the name cut to 24 characters.
+#[must_use]
+pub fn tool_arrived_notice(name: &str) -> String {
+    format!("Tool {} arrived from your devices.", cut_label(name, 24))
 }
 
 /// The notice when exactly one generator preset arrived (`0151` criterion 26, UX notes P5.4):

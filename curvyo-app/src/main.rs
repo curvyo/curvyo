@@ -70,6 +70,7 @@ mod svg_export;
 #[cfg(target_os = "linux")]
 mod svg_preview;
 mod synced_fonts;
+mod tools;
 mod window_commands;
 mod workspace;
 mod workspace_around;
@@ -161,6 +162,9 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         generator_presets::list_generator_presets,
         generator_presets::write_generator_preset,
         generator_presets::remove_generator_preset,
+        tools::list_tools,
+        tools::write_tool,
+        tools::remove_tool,
         materials::list_materials,
         materials::write_material,
         materials::remove_material,

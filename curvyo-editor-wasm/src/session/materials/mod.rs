@@ -151,6 +151,13 @@ impl MaterialsState {
         self.outbox.push(write);
     }
 
+    /// Takes `order` as the shared `material-order.json` (another family's move, `specs/0159`
+    /// L3) and queues its text; the job cache's generation stays, the order is no job input.
+    pub(in crate::session) fn set_order(&mut self, order: Vec<String>) {
+        let text = self.library.library.set_order(order);
+        self.outbox.push(MaterialWrite::Order { text });
+    }
+
     /// The library as loaded and edited.
     pub(in crate::session) fn library(&self) -> &Library {
         &self.library
@@ -211,6 +218,13 @@ impl Session {
     /// the record text it finds.
     pub fn load_materials(&mut self, files: &[(String, String)], order: Option<&str>) {
         *self.materials.library.get_mut() = Library::load(files, order);
+        self.library.loaded |= 1;
+        // The fabrics share `materials/` (`specs/0160-embroidery` criterion 101).
+        self.manufacturing.embroidery.fabrics =
+            super::embroidery::fabrics::FabricLibrary::load(files);
+        // And the cutter materials (`specs/0159` criterion 63).
+        self.manufacturing.plotter.materials =
+            super::plotter::materials::CutterMaterialLibrary::load(files);
     }
 
     /// Reads the records as the JSON array `[{"name", "text"}]`; a text that is not such an array

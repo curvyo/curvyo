@@ -1,6 +1,6 @@
-//! The plotter's operation kinds Cut and Draw and their stored numbers (`specs/0159-cutting-plotter`
-//! criteria 7 to 9, `adrs.md` PL3): reading `op_settings` with damage as the default, writing it,
-//! and checking a typed value against its range.
+//! The plotter's operation kinds and their stored numbers (`specs/0159-cutting-plotter` criteria 7
+//! to 9, 31 to 33, `adrs.md` PL3, PL13): reading `op_settings` with damage as the default, writing
+//! it, and checking a typed value against its range.
 
 use serde_json::{Map, Value};
 
@@ -11,7 +11,7 @@ use crate::profile::CutterValues;
 pub const KEY_PRESSURE: &str = "pressure_pct";
 /// The `op_settings` key of Speed.
 pub const KEY_SPEED: &str = "speed_mm_s";
-/// The `op_settings` key of Passes (Cut only).
+/// The `op_settings` key of Passes (every kind but Draw).
 pub const KEY_PASSES: &str = "passes";
 
 /// What an operation of a plotter page does (Frage 428 A).
@@ -19,20 +19,48 @@ pub const KEY_PASSES: &str = "passes";
 pub enum OpKind {
     /// The blade cuts along each item's outline.
     Cut,
+    /// The blade cuts each item's outline as dashes (criterion 33).
+    Perforate,
+    /// A scoring tool presses each item's centre line (criterion 32).
+    Score,
     /// The pen follows each item's centre line.
     Draw,
+    /// The wavy blade cuts each item's outline with a wavy edge (criterion 47).
+    Wavy,
+    /// The debossing tip presses each item's centre line into the material (criterion 47).
+    Deboss,
+    /// The engraving tip scratches each item's centre line (criterion 47; stored `engrave_line`,
+    /// not the laser's `engrave`, `adrs.md` PL14).
+    EngraveLine,
+    /// The foil tool presses foil along each item's centre line (criterion 47).
+    Foil,
 }
 
 impl OpKind {
-    /// Both kinds, in Select-bar order.
-    pub const ALL: [Self; 2] = [Self::Cut, Self::Draw];
+    /// Every kind, in Select-bar order on a Maker 3 page (criteria 31, 46, Proposal).
+    pub const ALL: [Self; 8] = [
+        Self::Cut,
+        Self::Wavy,
+        Self::Perforate,
+        Self::Score,
+        Self::Deboss,
+        Self::EngraveLine,
+        Self::Foil,
+        Self::Draw,
+    ];
 
     /// The stored `op_kind`.
     #[must_use]
     pub const fn key(self) -> &'static str {
         match self {
             Self::Cut => "cut",
+            Self::Perforate => "perforate",
+            Self::Score => "score",
             Self::Draw => "draw",
+            Self::Wavy => "wavy",
+            Self::Deboss => "deboss",
+            Self::EngraveLine => "engrave_line",
+            Self::Foil => "foil",
         }
     }
 
@@ -47,14 +75,27 @@ impl OpKind {
     pub const fn label(self) -> &'static str {
         match self {
             Self::Cut => "Cut",
+            Self::Perforate => "Perforate",
+            Self::Score => "Score",
             Self::Draw => "Draw",
+            Self::Wavy => "Wavy",
+            Self::Deboss => "Deboss",
+            Self::EngraveLine => "Engrave",
+            Self::Foil => "Foil",
         }
     }
 
-    /// Whether the kind runs in the cutting section, last with Cuts last (criterion 9).
+    /// Whether the kind runs in the cutting section, last with Cuts last (criteria 9, 37): the
+    /// blades (Cut, Perforate, Wavy).
     #[must_use]
     pub const fn is_cutting(self) -> bool {
-        matches!(self, Self::Cut)
+        matches!(self, Self::Cut | Self::Perforate | Self::Wavy)
+    }
+
+    /// Whether the kind has Passes: every kind but Draw (criteria 8, 32, 33, 47).
+    #[must_use]
+    pub const fn has_passes(self) -> bool {
+        !matches!(self, Self::Draw)
     }
 }
 
@@ -96,9 +137,10 @@ impl CutterSettings {
         };
         let pressure = number(KEY_PRESSURE);
         let speed = number(KEY_SPEED);
-        let passes = match kind {
-            OpKind::Cut => number(KEY_PASSES),
-            OpKind::Draw => None,
+        let passes = if kind.has_passes() {
+            number(KEY_PASSES)
+        } else {
+            None
         };
         let mut checked = |n: Option<u64>, ok: Option<bool>| match (n, ok) {
             (Some(_), Some(true)) | (None, _) => {}
@@ -129,7 +171,7 @@ impl CutterSettings {
         let mut map = Map::new();
         map.insert(KEY_PRESSURE.to_owned(), Value::from(self.pressure.get()));
         map.insert(KEY_SPEED.to_owned(), Value::from(self.speed.get()));
-        if kind == OpKind::Cut {
+        if kind.has_passes() {
             map.insert(KEY_PASSES.to_owned(), Value::from(self.passes.get()));
         }
         map
@@ -143,7 +185,7 @@ pub enum Field {
     Pressure,
     /// Speed, mm/s.
     Speed,
-    /// Passes, Cut only.
+    /// Passes, every kind but Draw.
     Passes,
 }
 
@@ -188,7 +230,7 @@ pub fn edit_setting(
                 .filter(|s| *s <= max_speed)
                 .ok_or_else(|| format!("Speed is 1 to {} mm/s.", max_speed.get()))?;
         }
-        Field::Passes if kind == OpKind::Cut => {
+        Field::Passes if kind.has_passes() => {
             out.passes = Passes::new(n).ok_or_else(|| "Passes is 1 to 10.".to_owned())?;
         }
         Field::Passes => return Err("Draw has no passes.".to_owned()),

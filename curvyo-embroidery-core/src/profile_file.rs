@@ -11,9 +11,20 @@ use serde::{Deserialize, Serialize};
 use crate::profile::{EmbroideryProfile, EmbroideryValues, OutputFormat, StitchesPerMin};
 use crate::stitch::TenthMm;
 
-/// The record format this build writes: 10, the named work areas (lead decision 2026-11-28), so a
-/// build that knows only hoops skips it as newer. Format 9 (the EU7 hoops) still reads.
-pub const RECORD_FORMAT_VERSION: u64 = 10;
+/// The record format this build writes: 12, the output formats VP3, XXX and U01 (criterion 132),
+/// so a build that knows only DST, JEF, EXP and PES skips it as newer. Format 11 added JEF, EXP
+/// and PES (criterion 126). Format 10 (the named work areas, lead
+/// decision 2026-11-28) and 9 (the EU7 hoops) still read.
+pub const RECORD_FORMAT_VERSION: u64 = 12;
+/// The first record format that may name `format`: 9 for DST, 11 for JEF, EXP and PES, 12 for
+/// VP3, XXX and U01.
+const fn first_version_of(format: OutputFormat) -> u64 {
+    match format {
+        OutputFormat::Dst => OLDEST_FORMAT_VERSION,
+        OutputFormat::Jef | OutputFormat::Exp | OutputFormat::Pes => 11,
+        OutputFormat::Vp3 | OutputFormat::Xxx | OutputFormat::U01 => RECORD_FORMAT_VERSION,
+    }
+}
 /// The oldest record format this build reads: 9, the first embroidery record.
 const OLDEST_FORMAT_VERSION: u64 = 9;
 /// The largest record text that is read.
@@ -76,7 +87,7 @@ fn legacy_areas(hoops: &[String]) -> Option<Vec<NamedArea>> {
 ///
 /// # Errors
 /// [`RecordError::OtherFamily`] for a record of another known family; [`RecordError::Newer`] for
-/// a `format_version` above 9 or an unknown `kind`; [`RecordError::Damaged`] for a text over
+/// a `format_version` above 12 or an unknown `kind`; [`RecordError::Damaged`] for a text over
 /// 64 KiB, a JSON or type error, a missing or unknown key, an unknown spelling, a value out of
 /// its range, an id that differs from the file name, or invalid values. Nothing is written.
 pub fn read_record(file_name: &str, text: &str) -> Result<EmbroideryProfile, RecordError> {
@@ -106,9 +117,12 @@ pub fn read_record(file_name: &str, text: &str) -> Result<EmbroideryProfile, Rec
         _ => None,
     }
     .ok_or(RecordError::Damaged)?;
+    let output_format = OutputFormat::parse(&json.output_format)
+        .filter(|f| version >= first_version_of(*f))
+        .ok_or(RecordError::Damaged)?;
     let values = EmbroideryValues {
         name: json.name,
-        output_format: OutputFormat::parse(&json.output_format).ok_or(RecordError::Damaged)?,
+        output_format,
         work_areas,
         max_stitch: TenthMm::of_mm(json.max_stitch_mm),
         speed: StitchesPerMin::new(json.speed_spm).ok_or(RecordError::Damaged)?,
@@ -186,10 +200,10 @@ mod tests {
     }
 
     #[test]
-    fn a_record_writes_format_10_of_kind_embroidery_and_reads_back() {
+    fn a_record_writes_format_12_of_kind_embroidery_and_reads_back() {
         let profile = user();
         let text = write_record(&profile);
-        assert!(text.contains("\"format_version\": 10"), "{text}");
+        assert!(text.contains("\"format_version\": 12"), "{text}");
         assert!(text.contains("\"kind\": \"embroidery\""));
         let read = read_record(&record_file_name(ID), &text).unwrap();
         assert_eq!(read, profile);
@@ -204,8 +218,44 @@ mod tests {
         let damaged = write_record(&user()).replace("250.0", "5.0");
         assert_eq!(read_record(&name, &damaged), Err(RecordError::Damaged));
         let newer =
-            write_record(&user()).replace("\"format_version\": 10", "\"format_version\": 11");
+            write_record(&user()).replace("\"format_version\": 12", "\"format_version\": 13");
         assert_eq!(read_record(&name, &newer), Err(RecordError::Newer));
+    }
+
+    /// Criterion 126: a PES machine writes record format 11 and reads back; a format-10 record
+    /// cannot name PES (a build of format 10 knows only DST) and is damaged.
+    #[test]
+    fn c126_a_pes_record_is_format_11_and_a_format_10_one_with_pes_is_damaged() {
+        let mut profile = user();
+        profile.values.output_format = OutputFormat::Pes;
+        let text = write_record(&profile);
+        assert!(text.contains("\"output_format\": \"pes\""), "{text}");
+        assert_eq!(read_record(&record_file_name(ID), &text), Ok(profile));
+        let old = text.replace("\"format_version\": 12", "\"format_version\": 10");
+        assert_eq!(
+            read_record(&record_file_name(ID), &old),
+            Err(RecordError::Damaged)
+        );
+        let eleven = text.replace("\"format_version\": 12", "\"format_version\": 11");
+        assert!(read_record(&record_file_name(ID), &eleven).is_ok());
+    }
+
+    /// Criterion 132: a VP3 machine writes record format 12 and reads back; a format-11 record
+    /// cannot name VP3 and is damaged.
+    #[test]
+    fn c132_a_vp3_record_is_format_12_and_a_format_11_one_with_vp3_is_damaged() {
+        for format in [OutputFormat::Vp3, OutputFormat::Xxx, OutputFormat::U01] {
+            let mut profile = user();
+            profile.values.output_format = format;
+            let text = write_record(&profile);
+            assert!(text.contains(&format!("\"output_format\": \"{}\"", format.key())));
+            assert_eq!(read_record(&record_file_name(ID), &text), Ok(profile));
+            let old = text.replace("\"format_version\": 12", "\"format_version\": 11");
+            assert_eq!(
+                read_record(&record_file_name(ID), &old),
+                Err(RecordError::Damaged)
+            );
+        }
     }
 
     /// A format-9 record of the customer's branch build: its hoops become its work areas.

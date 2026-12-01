@@ -4,6 +4,10 @@
 
 //! The port's units (`CLAUDE.md` §5): lengths in millimetres and angles in radians.
 
+/// One upstream pixel in mm (Ink/Stitch works at 96 px per inch): the port converts upstream's
+/// bare pixel constants with it.
+pub(crate) const PX_MM: f64 = 25.4 / 96.0;
+
 /// A length in millimetres; never negative, never NaN.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
 pub struct Mm(f64);
@@ -29,6 +33,25 @@ impl Mm {
         } else {
             Self(mm.min(f64::MAX))
         }
+    }
+
+    /// The length in mm.
+    #[must_use]
+    pub const fn get(self) -> f64 {
+        self.0
+    }
+}
+
+/// A signed length in millimetres (a pull compensation or an inset that may be negative);
+/// finite.
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
+pub struct Offset(f64);
+
+impl Offset {
+    /// `mm` when it is finite.
+    #[must_use]
+    pub fn new(mm: f64) -> Option<Self> {
+        mm.is_finite().then_some(Self(mm))
     }
 
     /// The length in mm.

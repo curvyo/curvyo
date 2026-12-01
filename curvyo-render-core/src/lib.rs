@@ -34,6 +34,7 @@ mod guide_style;
 mod handwriting_overlay;
 mod history_preview;
 mod image_layer;
+mod line_looks;
 mod live_preview;
 mod marker_place;
 mod markers;
@@ -52,6 +53,7 @@ mod pen_cue;
 mod pen_preview;
 mod pencil_cues;
 mod pencil_preview;
+mod plotter_symbol;
 mod reference_box;
 mod refusal_outline;
 mod select_box;
@@ -77,6 +79,7 @@ pub use document_area::{
     CheckerGrid, background_at, build_document_area, build_page_areas, build_page_areas_with_grids,
     checker_grid, checker_tone,
 };
+pub use fill::fill_rings;
 pub use fixture_look::{
     BoardLook, FixtureLook, GridLook, PinLook, ScrewLook, SlotLook, SlotOutline, StopLook,
     TapeLook, TickLook, build_fixture_look,
@@ -84,7 +87,7 @@ pub use fixture_look::{
 pub use fixture_overlay::{
     build_fixture_box, build_fixture_ghost, build_fixture_preview, build_slot_cue,
 };
-pub use glyphs::{DrawList, Vertex, thick_line};
+pub use glyphs::{DrawList, Vertex, push_thick_line, thick_line};
 pub use gradient_fill::{
     GradientSpan, STOP_TEXTURE_WIDTH, StopTexel, StopTexture, placed_gradient, stop_texels,
 };
@@ -95,6 +98,7 @@ pub use handwriting_overlay::{
 };
 pub use history_preview::{build_history_preview, build_history_preview_greyed};
 pub use image_layer::{ImageQuad, build_unreadable_frame};
+pub use line_looks::{ENGRAVE_PATTERN_PX, WAVY_WAVE_PX, push_pattern_line, push_wave_line};
 pub use live_preview::{build_drag_ghost, build_live_edit_preview};
 pub use marks_overlay::{MarkLine, MarkRound, MarkTone, build_marks_overlay};
 pub use marquee_overlay::{MarqueeOverlay, build_marquee_overlay};
@@ -140,7 +144,8 @@ pub use theme::{
 pub use tiling_overlay::{KnobState, TilingCircleGuide, build_tiling_circle};
 pub use toolpath_look::{
     MAX_ARROWS, RING_DIAMETER_PX, RING_OFFSET_PX, ToolpathArrow, ToolpathHead, ToolpathLook,
-    ToolpathSegment, ToolpathStroke, build_toolpath, head_ring, target_ring,
+    ToolpathSegment, ToolpathStroke, build_toolpath, head_ring, target_ring, toolpath_marks,
+    toolpath_segments,
 };
 pub use trace_mask_overlay::{
     TraceLassoDraft, TraceMaskOutline, TraceMaskOverlay, TraceMaskSelection,

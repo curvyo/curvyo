@@ -3,13 +3,51 @@
 //! first item, and the numbers and the thread are edited one at a time, each one history step.
 
 use curvyo_document_core::{NewOperation, NodeId, OperationSnapshot, SettingsStep, SettingsWrite};
-use curvyo_embroidery_core::{EmbroiderySettings, OpKind, ThreadColour, edit_setting};
+use curvyo_embroidery_core::{
+    EmbroiderySettings, Field, OpKind, SewingOrder, ThreadColour, edit_setting, fabric_fields,
+    write_overrides,
+};
 
 use super::super::Session;
 use super::EmbroideryPage;
 
 /// The notice of a selection with nothing to assign.
 const NOTHING_TO_ASSIGN: &str = "Select items to assign.";
+
+/// An operation's own stored state, for an edit.
+struct OwnOp {
+    kind: OpKind,
+    settings: EmbroiderySettings,
+    thread: ThreadColour,
+    overrides: Vec<Field>,
+    fabric: bool,
+    /// Order, Travel, Trim after and Ties (criteria 109 to 111), carried by every write.
+    sewing: SewingOrder,
+}
+
+/// The stored settings of a new operation of `kind` (criterion 110: a new fill travels).
+pub(in crate::session) fn new_settings(
+    kind: OpKind,
+    thread: ThreadColour,
+) -> serde_json::Map<String, serde_json::Value> {
+    let mut settings = EmbroiderySettings::default().write(kind, thread);
+    write_sewing(
+        &mut settings,
+        SewingOrder {
+            travel: kind.is_fill(),
+            ..SewingOrder::default()
+        },
+    );
+    settings
+}
+
+/// Writes `sewing` into `settings` unless it is the default, so an operation stored without
+/// them keeps its file (a stored operation without Travel reads off, criterion 110).
+fn write_sewing(settings: &mut serde_json::Map<String, serde_json::Value>, sewing: SewingOrder) {
+    if sewing != SewingOrder::default() {
+        sewing.write_into(settings);
+    }
+}
 
 impl EmbroideryPage {
     /// The numbers and thread of operation `op` of `kind` as read, with how many were damaged.
@@ -61,8 +99,8 @@ impl Session {
             .unwrap_or_default()
     }
 
-    /// A press on Running stitch, Tatami fill or Satin (`kind`) on an embroidery page (criterion
-    /// 5): the selection goes into the last operation of that kind, or a new "`<Kind> <N>`" at the
+    /// A press on an embroidery kind (`kind`: `running`, `bean`, `manual`, `zigzag`, `e_stitch`,
+    /// `ripple`, `tatami`, `satin`) on an embroidery page (criteria 5, 34, 46): the selection goes into the last operation of that kind, or a new "`<Kind> <N>`" at the
     /// end of the list with the defaults and its first item's thread when there is none or
     /// `shift` is held, in one step "Assign to `<name>`". The operation written to; `None` when
     /// nothing changes.
@@ -96,7 +134,7 @@ impl Session {
         }
         let name = active.next_name(kind);
         let thread = self.first_thread(kind, &selection.targets);
-        let settings = EmbroiderySettings::default().write(kind, thread);
+        let settings = new_settings(kind, thread);
         let new = NewOperation {
             kind: kind.key(),
             name: &name,
@@ -110,10 +148,9 @@ impl Session {
         })
     }
 
-    fn embroidery_op(
-        &self,
-        id: NodeId,
-    ) -> Result<(OpKind, EmbroiderySettings, ThreadColour), String> {
+    /// Operation `id` of the active page: its kind, own settings, thread, overrides and whether
+    /// the page has a fabric.
+    fn embroidery_op(&self, id: NodeId) -> Result<OwnOp, String> {
         let active = self.active_embroidery().ok_or_else(String::new)?;
         let op = active
             .operations
@@ -122,7 +159,23 @@ impl Session {
             .ok_or_else(String::new)?;
         let kind = EmbroideryPage::kind_of(op).ok_or_else(String::new)?;
         let (settings, thread, _) = EmbroideryPage::settings_of(kind, op);
-        Ok((kind, settings, thread))
+        Ok(OwnOp {
+            kind,
+            settings,
+            thread,
+            overrides: EmbroideryPage::overrides_of(kind, op),
+            fabric: active.fabric.is_some(),
+            sewing: EmbroideryPage::sewing_of(op).0,
+        })
+    }
+
+    /// Writes the own `settings`, `thread` and `overrides` of operation `id` (overrides are
+    /// carried by every write, `adrs.md` EM24).
+    fn write_own_op(&mut self, id: NodeId, op: &OwnOp) -> bool {
+        let mut value = op.settings.write(op.kind, op.thread);
+        write_overrides(&mut value, &op.overrides);
+        write_sewing(&mut value, op.sewing);
+        self.write_embroidery_op(id, value)
     }
 
     fn write_embroidery_op(
@@ -140,7 +193,8 @@ impl Session {
     }
 
     /// Sets the field `field` (`stitch_length_mm`, `repeats`, `angle_deg`, `row_spacing_mm`,
-    /// `max_stitch_mm`, `zigzag_spacing_mm`) of operation `id` to the typed `text` (criterion 6),
+    /// `max_stitch_mm`, `zigzag_spacing_mm`, `width_mm`, `spacing_mm`, `lines`) of operation `id`
+    /// to the typed `text`, or the pick `side` or `direction` to its word (criteria 6, 39, 50),
     /// one step "Edit settings".
     ///
     /// # Errors
@@ -151,23 +205,58 @@ impl Session {
         field: &str,
         text: &str,
     ) -> Result<bool, String> {
-        let (kind, settings, thread) = self.embroidery_op(id)?;
-        let edited = edit_setting(kind, settings, field, text)?;
-        let value = edited.write(kind, thread);
-        Ok(self.recording_unguarded(|this| this.write_embroidery_op(id, value)))
+        let mut op = self.embroidery_op(id)?;
+        // `specs/0160` criterion 88: the Re-roll seed button sets the next Seed, one step "New
+        // seed".
+        if op.kind == OpKind::Meander && field == "seed" && text == "next" {
+            op.settings = op.settings.next_seed();
+            return Ok(
+                self.recording_named_counting("New seed".to_owned(), None, |this| {
+                    this.write_own_op(id, &op)
+                }),
+            );
+        }
+        // Criterion 98: Reset to fabric clears the overrides in one step.
+        if field == "reset_to_fabric" {
+            if op.overrides.is_empty() {
+                return Ok(false);
+            }
+            op.overrides.clear();
+            return Ok(
+                self.recording_named_counting("Reset to fabric".to_owned(), None, |this| {
+                    this.write_own_op(id, &op)
+                }),
+            );
+        }
+        // Criteria 109 to 111: Order, Travel, Trim after and Ties, one step "Edit settings".
+        if let Some(sewing) = op.sewing.edited(field, text) {
+            if sewing == op.sewing {
+                return Ok(false);
+            }
+            op.sewing = sewing;
+            return Ok(self.recording_unguarded(|this| this.write_own_op(id, &op)));
+        }
+        op.settings = edit_setting(op.kind, op.settings, field, text)?;
+        // A value typed while a fabric applies is the operation's override (criterion 98).
+        if op.fabric
+            && let Some(f) = Field::of(op.kind, field)
+            && fabric_fields(op.kind).contains(&f)
+            && !op.overrides.contains(&f)
+        {
+            op.overrides.push(f);
+        }
+        Ok(self.recording_unguarded(|this| this.write_own_op(id, &op)))
     }
 
     /// Sets the thread of operation `id` to `hex` ("#RRGGBB"), one step "Set thread colour"
     /// (UX 5.3).
     pub fn set_embroidery_thread(&mut self, id: NodeId, hex: &str) -> bool {
-        let (Ok((kind, settings, _)), Some(thread)) =
-            (self.embroidery_op(id), ThreadColour::parse(hex))
-        else {
+        let (Ok(mut op), Some(thread)) = (self.embroidery_op(id), ThreadColour::parse(hex)) else {
             return false;
         };
-        let value = settings.write(kind, thread);
+        op.thread = thread;
         self.recording_named_counting("Set thread colour".to_owned(), None, |this| {
-            this.write_embroidery_op(id, value)
+            this.write_own_op(id, &op)
         })
     }
 }

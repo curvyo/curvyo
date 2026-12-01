@@ -355,7 +355,7 @@ impl Document {
                 (false, true) => {
                     // `specs/0139` L4: the item's records of this operation go with its key.
                     if let Some(text) = key.strip_prefix(crate::operation_codec::MEMBER_PREFIX) {
-                        crate::operation_records::delete_records_of(&tree, tree_id_of(id), text);
+                        crate::own_item_registers::delete_records_of(&tree, tree_id_of(id), text);
                     }
                     meta.delete(&key)
                 }

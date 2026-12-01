@@ -9,11 +9,27 @@ use curvyo_library_core::{
 use serde::{Deserialize, Serialize};
 
 use crate::numbers::{PressurePct, SpeedMmS};
-use crate::profile::{CutterProfile, CutterValues, ForceRange, OriginCorner, OutputFormat};
+use crate::picks::Carriage;
+use crate::profile::{
+    CutcutgoSettings, CutterProfile, CutterValues, ForceRange, GpglSettings, OriginCorner,
+    OutputFormat,
+};
+use crate::tools::{Tool, legacy_tools, sorted_tools};
 
-/// The record format this build writes: 10, the named work areas (lead decision 2026-11-28), so
-/// a build that knows only mats skips it as newer. Format 9 (one work area and mats) still reads.
-pub const RECORD_FORMAT_VERSION: u64 = 10;
+/// The record format this build writes: 14, the `CutcutGo` fields (criterion 90, `adrs.md` PL28),
+/// so a build without them skips it as newer. Format 13 may name the output format `dxf`
+/// (criterion 82, `adrs.md` PL27), so a build without DXF skips it as newer. Format 12 added the Carriages
+/// and GP-GL numbers (criterion 74, `adrs.md` PL26), so a build that knows only the Tools list
+/// skips those as newer. Format 11 reads
+/// with one carriage and the Silhouette's GP-GL numbers; format 10 (named work areas) and 9 (one
+/// work area and mats) still read, with every tool for Design Space SVG and none for HPGL.
+pub const RECORD_FORMAT_VERSION: u64 = 14;
+/// The record format of DXF without the `CutcutGo` fields.
+const DXF_FORMAT_VERSION: u64 = 13;
+/// The record format of the Tools list without carriages.
+const TOOLS_FORMAT_VERSION: u64 = 11;
+/// The record format of the named work areas without a Tools list.
+const WORK_AREAS_FORMAT_VERSION: u64 = 10;
 /// The oldest record format this build reads: 9, the first cutter record (PL2).
 const OLDEST_FORMAT_VERSION: u64 = 9;
 /// The largest record text that is read.
@@ -58,6 +74,34 @@ struct RecordJson {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     mats: Option<Vec<String>>,
     connection: ConnectionJson,
+    /// Format 11: the tools the machine has on, in criterion 45's order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tools: Option<Vec<String>>,
+    /// Format 12: the tool carriages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    carriages: Option<u64>,
+    /// Format 12: the GP-GL step and speed levels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    gpgl: Option<GpglJson>,
+    /// Format 14: the `CutcutGo` Z and margin fields.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cutcutgo: Option<CutcutgoJson>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CutcutgoJson {
+    tool_up_z_mm: f64,
+    tool_down_z_mm: f64,
+    z_feed_mm_min: u64,
+    left_margin_mm: f64,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GpglJson {
+    step_um: u64,
+    speed_levels: u64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -87,7 +131,7 @@ struct ConnectionJson {
 ///
 /// # Errors
 /// [`RecordError::OtherFamily`] for a record of another known family; [`RecordError::Newer`] for
-/// a `format_version` above 9 or an unknown `kind`; [`RecordError::Damaged`] for a text over
+/// a `format_version` above 14 or an unknown `kind`; [`RecordError::Damaged`] for a text over
 /// 64 KiB, a JSON or type error, a missing or unknown key, a value out of its range, an unknown
 /// spelling, an id that differs from the file name, or invalid values. Nothing is written on read.
 pub fn read_record(file_name: &str, text: &str) -> Result<CutterProfile, RecordError> {
@@ -118,7 +162,7 @@ pub fn read_record(file_name: &str, text: &str) -> Result<CutterProfile, RecordE
             .collect()
     }
     .ok_or(RecordError::Damaged)?;
-    let values = CutterValues {
+    let mut values = CutterValues {
         name: json.name,
         work_areas,
         origin: OriginCorner::parse(&json.origin).ok_or(RecordError::Damaged)?,
@@ -132,6 +176,41 @@ pub fn read_record(file_name: &str, text: &str) -> Result<CutterProfile, RecordE
             controller_port: json.connection.controller_port,
             baud_rate: json.connection.baud_rate,
         },
+        tools: Vec::new(),
+        carriages: 1,
+        gpgl: GpglSettings::SILHOUETTE,
+        cutcutgo: CutcutgoSettings::DEFAULT,
+        cut_carriage: Carriage::Tool1,
+    };
+    match (version, json.cutcutgo) {
+        (v, None) if v <= DXF_FORMAT_VERSION => {}
+        (v, Some(c)) if v > DXF_FORMAT_VERSION => {
+            values.cutcutgo = CutcutgoSettings::new(
+                c.tool_up_z_mm,
+                c.tool_down_z_mm,
+                c.z_feed_mm_min,
+                c.left_margin_mm,
+            )
+            .ok_or(RecordError::Damaged)?;
+        }
+        _ => return Err(RecordError::Damaged),
+    }
+    match (version, json.carriages, json.gpgl) {
+        (v, None, None) if v <= TOOLS_FORMAT_VERSION => {}
+        (v, Some(carriages), Some(gpgl)) if v > TOOLS_FORMAT_VERSION => {
+            values.carriages = u8::try_from(carriages).map_err(|_| RecordError::Damaged)?;
+            values.gpgl =
+                GpglSettings::new(gpgl.step_um, gpgl.speed_levels).ok_or(RecordError::Damaged)?;
+        }
+        _ => return Err(RecordError::Damaged),
+    }
+    values.tools = match (version, json.tools) {
+        (v, None) if v <= WORK_AREAS_FORMAT_VERSION => legacy_tools(&values),
+        (v, Some(ids)) if v > WORK_AREAS_FORMAT_VERSION => {
+            let tools: Option<Vec<Tool>> = ids.iter().map(|id| Tool::parse(id)).collect();
+            tools.and_then(sorted_tools).ok_or(RecordError::Damaged)?
+        }
+        _ => return Err(RecordError::Damaged),
     };
     if !values.is_valid() {
         return Err(RecordError::Damaged);
@@ -176,6 +255,18 @@ pub fn write_record(profile: &CutterProfile) -> String {
             controller_port: v.connection.controller_port.clone(),
             baud_rate: v.connection.baud_rate,
         },
+        tools: Some(v.tools.iter().map(|t| t.key().to_owned()).collect()),
+        carriages: Some(u64::from(v.carriages)),
+        gpgl: Some(GpglJson {
+            step_um: u64::from(v.gpgl.step_um()),
+            speed_levels: u64::from(v.gpgl.speed_levels()),
+        }),
+        cutcutgo: Some(CutcutgoJson {
+            tool_up_z_mm: v.cutcutgo.tool_up_mm(),
+            tool_down_z_mm: v.cutcutgo.tool_down_mm(),
+            z_feed_mm_min: u64::from(v.cutcutgo.z_feed()),
+            left_margin_mm: v.cutcutgo.left_margin_mm(),
+        }),
     })
 }
 
@@ -233,10 +324,15 @@ mod tests {
     }
 
     #[test]
-    fn a_record_writes_format_10_of_kind_cutter_and_reads_back() {
-        let profile = user();
+    fn a_record_writes_format_14_of_kind_cutter_and_reads_back() {
+        let mut profile = user();
+        profile.values.tools.retain(|t| *t != Tool::FoilTool);
         let text = write_record(&profile);
-        assert!(text.contains("\"format_version\": 10"), "{text}");
+        assert!(text.contains("\"format_version\": 14"), "{text}");
+        assert!(
+            text.contains("\"tools\": [\n    \"scoring_wheel\""),
+            "{text}"
+        );
         assert!(text.contains("\"kind\": \"cutter\""));
         let read = read_record(&record_file_name(ID), &text).unwrap();
         assert_eq!(read, profile);
@@ -252,8 +348,111 @@ mod tests {
         let text = write_record(&user()).replace("596.9", "5.0");
         assert_eq!(read_record(&name, &text), Err(RecordError::Damaged));
         let newer =
-            write_record(&user()).replace("\"format_version\": 10", "\"format_version\": 11");
+            write_record(&user()).replace("\"format_version\": 14", "\"format_version\": 15");
         assert_eq!(read_record(&name, &newer), Err(RecordError::Newer));
+        let repeat = write_record(&user()).replace("\"rotary_blade\"", "\"knife_blade\"");
+        assert_eq!(
+            read_record(&name, &repeat),
+            Err(RecordError::Damaged),
+            "PL17"
+        );
+        let unknown = write_record(&user()).replace("\"foil_tool\"", "\"laser\"");
+        assert_eq!(read_record(&name, &unknown), Err(RecordError::Damaged));
+    }
+
+    /// Criterion 45: a format-10 record has every tool for Design Space SVG, none for HPGL.
+    #[test]
+    fn a_format_10_record_reads_its_tools_by_its_output_format() {
+        let mut maker = user();
+        maker.values.tools = Vec::new();
+        let old = |profile: &CutterProfile| {
+            let text = format_11(&write_record(profile))
+                .replace("\"format_version\": 11", "\"format_version\": 10");
+            let start = text.find(",\n  \"tools\"").unwrap();
+            let end = start + text[start..].find(']').unwrap() + 1;
+            format!("{}{}", &text[..start], &text[end..])
+        };
+        let read = read_record(&record_file_name(ID), &old(&maker)).unwrap();
+        assert_eq!(read.values.tools, Tool::ALL);
+        maker.values.output_format = OutputFormat::Hpgl;
+        let read = read_record(&record_file_name(ID), &old(&maker)).unwrap();
+        assert_eq!(read.values.tools, []);
+    }
+
+    /// Criterion 82: a DXF profile writes the record and reads back.
+    #[test]
+    fn c82_a_dxf_record_writes_and_reads_back() {
+        let mut profile = crate::builtins::BROTHER_SCANNCUT_SDX.profile();
+        profile.id = ID.to_owned();
+        let text = write_record(&profile);
+        assert!(text.contains("\"output_format\": \"dxf\""), "{text}");
+        assert!(text.contains("\"format_version\": 14"), "{text}");
+        assert_eq!(read_record(&record_file_name(ID), &text).unwrap(), profile);
+    }
+
+    /// `text` of format 14 as format 11: no carriages, GP-GL numbers or `CutcutGo` fields.
+    fn format_11(text: &str) -> String {
+        let start = text.find(",\n  \"carriages\"").unwrap();
+        let end = text.rfind("\n}").unwrap();
+        format!("{}{}", &text[..start], &text[end..])
+            .replace("\"format_version\": 14", "\"format_version\": 11")
+    }
+
+    /// `text` of format 14 as format 13: no `CutcutGo` fields.
+    fn format_13(text: &str) -> String {
+        let start = text.find(",\n  \"cutcutgo\"").unwrap();
+        let end = text.rfind("\n}").unwrap();
+        format!("{}{}", &text[..start], &text[end..])
+            .replace("\"format_version\": 14", "\"format_version\": 13")
+    }
+
+    /// Criterion 90: a `CutcutGo` profile writes record 14 with its fields and reads back; a
+    /// format-13 record reads the defaults; Tool down Z above Tool up Z is damaged.
+    #[test]
+    fn c90_a_cutcutgo_record_keeps_its_z_and_margin_fields() {
+        let mut profile = crate::builtins::CRICUT_MAKER_CUTCUTGO.profile();
+        profile.id = ID.to_owned();
+        profile.values.cutcutgo = CutcutgoSettings::new(1.5, -8.25, 20, 35.0).unwrap();
+        let text = write_record(&profile);
+        assert!(text.contains("\"output_format\": \"cutcutgo\""), "{text}");
+        assert!(text.contains("\"tool_down_z_mm\": -8.25"), "{text}");
+        let name = record_file_name(ID);
+        assert_eq!(read_record(&name, &text).unwrap(), profile);
+        let old = read_record(&name, &format_13(&text)).unwrap();
+        assert_eq!(old.values.cutcutgo, CutcutgoSettings::DEFAULT);
+        let upside = text.replace("-8.25", "2.0");
+        assert_eq!(read_record(&name, &upside), Err(RecordError::Damaged));
+        let missing = format_13(&text).replace("\"format_version\": 13", "\"format_version\": 14");
+        assert_eq!(read_record(&name, &missing), Err(RecordError::Damaged));
+    }
+
+    /// Criterion 74: a GPGL copy writes its carriages and GP-GL numbers and reads them back; a
+    /// format-11 record reads with one carriage; Carriages 0 is damaged.
+    #[test]
+    fn c74_a_gpgl_record_keeps_its_carriages_and_gpgl_numbers() {
+        let mut profile = crate::builtins::GRAPHTEC_CE6000_60_PLUS.profile();
+        profile.id = ID.to_owned();
+        let text = write_record(&profile);
+        assert!(
+            text.contains("\"carriages\": 1,\n  \"gpgl\": {\n    \"step_um\": 100"),
+            "{text}"
+        );
+        assert_eq!(read_record(&record_file_name(ID), &text).unwrap(), profile);
+        let mut cameo = crate::builtins::SILHOUETTE_CAMEO_4.profile();
+        cameo.id = ID.to_owned();
+        let old = format_11(&write_record(&cameo));
+        let read = read_record(&record_file_name(ID), &old).unwrap();
+        assert_eq!(read.values.carriages, 1);
+        let zero = write_record(&cameo).replace("\"carriages\": 2", "\"carriages\": 0");
+        assert_eq!(
+            read_record(&record_file_name(ID), &zero),
+            Err(RecordError::Damaged)
+        );
+        let step = write_record(&cameo).replace("\"step_um\": 50", "\"step_um\": 30");
+        assert_eq!(
+            read_record(&record_file_name(ID), &step),
+            Err(RecordError::Damaged)
+        );
     }
 
     /// A format-9 record of the customer's branch build: its mats become its work areas.

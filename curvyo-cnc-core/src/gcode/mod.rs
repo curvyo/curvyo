@@ -1,0 +1,226 @@
+//! The G-code of a CNC job in every dialect (`specs/0161-cnc-output` criteria 12 to 14, 75, 76
+//! and 84 to 88, `adrs.md` CN4, CN27, CN33): a comment header, the dialect's preamble, the
+//! spindle on, the moves as `G0`, `G1`, `G2` and `G3` with only the changed axes, each tool
+//! change and each Drill as the dialect's rules say, the spindle off and `M30`. One move loop
+//! and one line rule for all of them.
+
+mod canned;
+mod m6_change;
+mod manual_change;
+mod rules;
+mod text;
+
+use curvyo_document_core::Length;
+
+use crate::job_moves::{CncJob, MoveKind};
+use crate::profile::OutputFormat;
+use crate::tool_change::ToolChange;
+use crate::tool_runs::ToolRun;
+use crate::tools::{Tool, ToolKind};
+use crate::units::{FeedMmMin, Rpm};
+use crate::work::WorkPoint;
+
+use rules::{ChangeStyle, DrillStyle, DwellUnit, Rules, rules};
+pub use text::{MAX_LINE, number, written};
+
+/// What the header names.
+#[derive(Debug, Clone, Copy)]
+pub struct GcodeHeader<'a> {
+    /// The page's name.
+    pub page: &'a str,
+    /// The job's tool when it runs one (a job of several names each run's).
+    pub tool: &'a Tool,
+    /// The safe height above the top of the material.
+    pub safe: Length,
+    /// The profile's tool change and probe values.
+    pub change: &'a ToolChange,
+}
+
+/// How the header describes `tool`.
+fn tool_text(tool: &Tool) -> String {
+    match tool.kind {
+        ToolKind::Flat | ToolKind::Ball => {
+            format!("{}, {} flutes", tool.name(), tool.flutes.get())
+        }
+        ToolKind::Drill => tool.name(),
+        // The degree sign is no plain ASCII: the header spells it out.
+        ToolKind::VBit => format!(
+            "V-bit {} deg, {} mm, tip {} mm",
+            tool.angle.get(),
+            tool.diameter.get(),
+            number(tool.tip.get())
+        ),
+    }
+}
+
+fn header_lines(h: &GcodeHeader<'_>, runs: &[ToolRun], note: Option<&str>, out: &mut String) {
+    let mut lines = vec![format!("Curvyo CNC job: {}", h.page)];
+    if runs.len() > 1 {
+        // One line per tool in run order (CN27).
+        let mut named: Vec<usize> = Vec::new();
+        for run in runs {
+            if !named.contains(&run.number) {
+                named.push(run.number);
+                lines.push(format!("T{}: {}", run.number, tool_text(&run.tool)));
+            }
+        }
+    } else {
+        lines.push(format!("Tool: {}", tool_text(h.tool)));
+    }
+    lines.push("Work zero: front left corner of the page, Z 0 on top of the material".to_owned());
+    lines.extend(note.map(str::to_owned));
+    for line in lines {
+        out.push_str(&text::comment(&line));
+        out.push('\n');
+    }
+}
+
+/// The text written so far and what the controller holds: the last X, Y and Z and feed written
+/// in micrometres (`None`: unknown, as after a probe or a canned cycle).
+struct Writer {
+    out: String,
+    at: [Option<i64>; 3],
+    feed: Option<i64>,
+    rules: Rules,
+}
+
+impl Writer {
+    fn line(&mut self, text: &str) {
+        self.out.push_str(text);
+        self.out.push('\n');
+    }
+
+    /// Appends ` <letter><value>`.
+    fn word(&mut self, letter: char, um: i64) {
+        self.out.push(' ');
+        self.out.push(letter);
+        text::push_micrometres(&mut self.out, um);
+    }
+
+    /// Appends the feed word when `feed` differs from the one the controller holds.
+    fn feed_word(&mut self, feed: Option<f64>) {
+        if let Some(f) = feed.map(text::micrometres)
+            && Some(f) != self.feed
+        {
+            self.feed = Some(f);
+            self.word('F', f);
+        }
+    }
+
+    /// A `G0` or `G1` to `to` with only the changed axes, and the feed when it changed; nothing
+    /// when no axis changes.
+    fn motion(&mut self, rapid: bool, to: [Option<f64>; 3], feed: Option<f64>) {
+        let start = self.out.len();
+        self.out.push_str(if rapid { "G0" } else { "G1" });
+        let mut moved = false;
+        for (i, axis) in ['X', 'Y', 'Z'].into_iter().enumerate() {
+            if let Some(v) = to[i].map(text::micrometres)
+                && Some(v) != self.at[i]
+            {
+                self.word(axis, v);
+                self.at[i] = Some(v);
+                moved = true;
+            }
+        }
+        if moved {
+            self.feed_word(feed);
+            self.out.push('\n');
+        } else {
+            self.out.truncate(start);
+        }
+    }
+
+    /// A `G2` or `G3` to `to` around `centre` (criterion 88): X and Y always, I and J from the
+    /// written start to the centre.
+    fn arc(&mut self, to: WorkPoint, centre: WorkPoint, clockwise: bool, feed: Option<f64>) {
+        let um = text::micrometres;
+        let start = [self.at[0].unwrap_or(0), self.at[1].unwrap_or(0)];
+        #[allow(clippy::cast_precision_loss)] // exact: micrometres far below 2^53
+        let mm = |v: i64| v as f64 / 1000.0;
+        let end = [um(to.x()), um(to.y())];
+        let offset = [um(centre.x() - mm(start[0])), um(centre.y() - mm(start[1]))];
+        self.out.push_str(if clockwise { "G2" } else { "G3" });
+        self.word('X', end[0]);
+        self.word('Y', end[1]);
+        self.word('I', offset[0]);
+        self.word('J', offset[1]);
+        let z = um(to.z());
+        if Some(z) != self.at[2] {
+            self.word('Z', z);
+            self.at[2] = Some(z);
+        }
+        self.feed_word(feed);
+        self.out.push('\n');
+        self.at[0] = Some(end[0]);
+        self.at[1] = Some(end[1]);
+    }
+
+    /// `G4` for `seconds` in the dialect's unit.
+    fn dwell(&mut self, seconds: f64) {
+        let mut p = number(seconds);
+        if self.rules.dwell == DwellUnit::SecondsWithPoint && !p.contains('.') {
+            p.push_str(".0");
+        }
+        self.line(&format!("G4 P{p}"));
+    }
+}
+
+/// The G-code of `job` in `format` with the header `header` and the spindle at `rpm` at the
+/// start; each tool change and Drill as the dialect's rules say (criteria 75, 76, 86, 87). The
+/// same job writes the same bytes (criterion 14); a GRBL job of one tool writes what slice 1
+/// wrote, arcs aside (criteria 81, 88).
+#[must_use]
+pub fn write_gcode(
+    job: &CncJob,
+    header: &GcodeHeader<'_>,
+    format: OutputFormat,
+    rpm: Rpm,
+) -> String {
+    let rules = rules(format);
+    let mut w = Writer {
+        out: String::new(),
+        at: [Some(0); 3],
+        feed: None,
+        rules,
+    };
+    header_lines(header, &job.runs, rules.note, &mut w.out);
+    for line in rules.preamble {
+        w.line(line);
+    }
+    if let ChangeStyle::M6(offset) = rules.change {
+        let first = job.runs.first().map_or(1, |run| run.number);
+        m6_change::load(&mut w, first, offset);
+    }
+    w.line(&format!("M3 S{}", rpm.get()));
+    let safe = header.safe.as_mm();
+    let mut changes = job.runs.iter().skip(1).peekable();
+    let mut i = 0;
+    while i < job.moves.len() {
+        if let Some(run) = changes.next_if(|r| r.first_move == i) {
+            match rules.change {
+                ChangeStyle::ManualPause => manual_change::write(&mut w, header.change, run, safe),
+                ChangeStyle::M6(offset) => {
+                    m6_change::write(&mut w, header.change, run, safe, offset);
+                }
+            }
+        }
+        let m = &job.moves[i];
+        let cycle = job.drills.get(m.operation).copied().flatten();
+        if let (DrillStyle::Canned, Some(cycle)) = (rules.drill, cycle) {
+            i = canned::write(&mut w, &job.moves, i, cycle, safe);
+            continue;
+        }
+        let feed = m.feed.map(FeedMmMin::get);
+        if let Some(arc) = m.arc {
+            w.arc(m.to, arc.centre, arc.clockwise, feed);
+        } else {
+            let to = [Some(m.to.x()), Some(m.to.y()), Some(m.to.z())];
+            w.motion(m.kind == MoveKind::Rapid, to, feed);
+        }
+        i += 1;
+    }
+    w.line("M5");
+    w.line(&format!("G0 Z{}", number(safe)));
+    w.line("M30");
+    w.out
+}

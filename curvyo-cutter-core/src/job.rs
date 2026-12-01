@@ -1,11 +1,14 @@
 //! The plotter job: one builder for the Toolpath view and both writers (`specs/0159-cutting-plotter`
-//! criteria 9, 10, 14, 15, `adrs.md` PL5): items flattened to µm, ordered by `path_order`, each
-//! Cut path repeated per pass.
+//! criteria 9, 10, 14, 15, 33 to 35, 39, `adrs.md` PL5, PL13): items flattened to µm with
+//! Perforate's dashes, ordered by `path_order`, run through the knife path and repeated per pass.
 
 use curvyo_document_core::Tolerance;
-use curvyo_geometry_core::{OrderPath, OutlineTriple, PointUm, flatten_outline, order_paths};
+use curvyo_geometry_core::{OutlineTriple, PointUm, flatten_outline};
 
+pub use crate::job_assemble::{PathOperation, build_job, order_job};
 use crate::operation::{CutterSettings, OpKind};
+use crate::operation_options::{DashLengths, PathOptions};
+use crate::perforate::dashes;
 
 /// The flattening tolerance: with the 0.0005 mm of µm rounding a written point stays within
 /// 0.01 mm of the curve (criterion 15, as the laser's).
@@ -39,8 +42,13 @@ pub struct JobOperation {
     pub kind: OpKind,
     /// Its numbers.
     pub settings: CutterSettings,
+    /// Its path options, the knife's as the page applies them ([`PathOptions::for_output`]).
+    pub options: PathOptions,
     /// Its items.
     pub items: Vec<JobItem>,
+    /// The linked material's Design Space setting (else its name) the group label gains
+    /// (criterion 60); `None` without a material.
+    pub material: Option<String>,
 }
 
 /// One operation as built: its paths in run order.
@@ -52,22 +60,45 @@ pub struct OperationRun {
     pub kind: OpKind,
     /// The numbers.
     pub settings: CutterSettings,
-    /// The tool-down paths in run order, each once; a closed path ends on its start.
-    pub paths: Vec<Vec<PointUm>>,
+    /// The path options.
+    pub options: PathOptions,
+    /// The paths in run order, each once.
+    pub paths: Vec<RunPath>,
+    /// The linked material's Design Space text (criterion 60).
+    pub material: Option<String>,
+}
+
+/// One path of an operation as the holder runs it: its tool-down pieces in order, one for a
+/// whole path, one per dash for Perforate (criterion 41).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunPath {
+    /// The pieces; a closed whole path ends on its start.
+    pub pieces: Vec<Vec<PointUm>>,
+}
+
+impl RunPath {
+    /// A path cut in one piece.
+    #[must_use]
+    pub fn whole(points: Vec<PointUm>) -> Self {
+        Self {
+            pieces: vec![points],
+        }
+    }
 }
 
 impl OperationRun {
-    /// How often each path runs in a row: Cut's passes, one for Draw (criterion 14).
+    /// How often each path runs in a row: the passes, one for Draw (criteria 14, 33).
     #[must_use]
     pub fn passes(&self) -> usize {
-        match self.kind {
-            OpKind::Cut => usize::from(self.settings.passes.get()),
-            OpKind::Draw => 1,
+        if self.kind.has_passes() {
+            usize::from(self.settings.passes.get())
+        } else {
+            1
         }
     }
 
     /// The paths as the machine runs them: each path [`Self::passes`] times in a row.
-    pub fn runs(&self) -> impl Iterator<Item = &Vec<PointUm>> {
+    pub fn runs(&self) -> impl Iterator<Item = &RunPath> {
         self.paths
             .iter()
             .flat_map(|path| std::iter::repeat_n(path, self.passes()))
@@ -82,8 +113,14 @@ pub enum MoveKind {
         /// The operation's index.
         op: usize,
     },
-    /// The tool is up.
+    /// The tool is up between two paths.
     Travel,
+    /// The tool is up between two dashes of one path of operation `op`: on the path, so neither
+    /// drawn as travel nor counted in a length, but timed (criterion 39).
+    Lift {
+        /// The operation's index.
+        op: usize,
+    },
 }
 
 /// One straight move of the job.
@@ -105,37 +142,47 @@ pub struct CutterJob {
 }
 
 impl CutterJob {
-    /// Every move from the mat origin: travel to each path's start, then its segments.
+    /// Every move from the mat origin: travel to each path's start, a lift to each further
+    /// dash of it in every pass, then the pieces' segments.
     #[must_use]
     pub fn moves(&self) -> Vec<JobMove> {
         let mut out = Vec::new();
         let mut head = PointUm::new(0, 0);
         for (op, run) in self.operations.iter().enumerate() {
-            for path in run.runs() {
-                let Some(&start) = path.first() else {
-                    continue;
-                };
-                if start != head {
-                    out.push(JobMove {
-                        kind: MoveKind::Travel,
-                        from: head,
-                        to: start,
-                    });
+            for path in &run.paths {
+                // Between the dashes of one path, its passes included, the knife lifts.
+                let pieces = std::iter::repeat_n(&path.pieces, run.passes()).flatten();
+                for (index, piece) in pieces.enumerate() {
+                    let Some(&start) = piece.first() else {
+                        continue;
+                    };
+                    if start != head {
+                        out.push(JobMove {
+                            kind: if index == 0 || path.pieces.len() == 1 {
+                                MoveKind::Travel
+                            } else {
+                                MoveKind::Lift { op }
+                            },
+                            from: head,
+                            to: start,
+                        });
+                    }
+                    for pair in piece.windows(2) {
+                        out.push(JobMove {
+                            kind: MoveKind::Work { op },
+                            from: pair[0],
+                            to: pair[1],
+                        });
+                    }
+                    head = piece.last().copied().unwrap_or(head);
                 }
-                for pair in path.windows(2) {
-                    out.push(JobMove {
-                        kind: MoveKind::Work { op },
-                        from: pair[0],
-                        to: pair[1],
-                    });
-                }
-                head = path.last().copied().unwrap_or(head);
             }
         }
         out
     }
 
-    /// The tool-down length of the operations of `kind`, and the travel length, in mm.
+    /// The tool-down lengths, the blade's (Cut, Perforate) and the pen's and scoring tool's
+    /// (Draw, Score, Proposal), and the travel length, in mm; lifts count in none.
     #[must_use]
     pub fn lengths_mm(&self) -> Lengths {
         let mut lengths = Lengths::default();
@@ -143,10 +190,9 @@ impl CutterJob {
             let d = m.from.distance_mm(m.to);
             match m.kind {
                 MoveKind::Travel => lengths.travel += d,
-                MoveKind::Work { op } => match self.operations[op].kind {
-                    OpKind::Cut => lengths.cut += d,
-                    OpKind::Draw => lengths.draw += d,
-                },
+                MoveKind::Lift { .. } => {}
+                MoveKind::Work { op } if self.operations[op].kind.is_cutting() => lengths.cut += d,
+                MoveKind::Work { .. } => lengths.draw += d,
             }
         }
         lengths
@@ -169,48 +215,42 @@ impl CutterJob {
 /// The lengths of a job in mm.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Lengths {
-    /// Cut, tool down.
+    /// Cut and Perforate, blade down.
     pub cut: f64,
-    /// Draw, pen down.
+    /// Draw and Score, pen or scoring tool down.
     pub draw: f64,
     /// Travel, tool up.
     pub travel: f64,
 }
 
-/// The job of `operations` (in run order): each operation's outlines flattened, ordered inner
-/// first then nearest from where the last operation ended, each Cut path repeated per pass.
+/// The knife-tip paths of one item (`adrs.md` PL12, PL13): each outline flattened and rounded to
+/// µm with repeats removed, an outline with fewer than two distinct points left out, cut into
+/// Perforate's dashes when `dash` is given. The job and the Operations view both read it, so the
+/// view draws exactly the job's work moves.
 #[must_use]
-pub fn build_job(operations: &[JobOperation]) -> CutterJob {
-    let mut head = PointUm::new(0, 0);
-    let mut out = Vec::new();
-    for operation in operations {
-        let paths: Vec<OrderPath> = operation
-            .items
-            .iter()
-            .flat_map(|item| {
-                item.outlines
-                    .iter()
-                    .enumerate()
-                    .filter_map(move |(index, outline)| {
-                        let points = flat(outline)?;
-                        Some(OrderPath {
-                            points,
-                            closed: outline.closed,
-                            rank: (item.stacking, u32::try_from(index).unwrap_or(u32::MAX)),
-                        })
-                    })
+pub fn item_paths(item: &JobItem, dash: Option<DashLengths>) -> Vec<ItemPath> {
+    item.outlines
+        .iter()
+        .filter_map(|outline| {
+            let points = flat(outline)?;
+            Some(ItemPath {
+                dashes: dash.map_or_else(Vec::new, |d| dashes(&points, outline.closed, d)),
+                points,
+                closed: outline.closed,
             })
-            .collect();
-        let (runs, exit) = order_paths(&paths, head);
-        head = exit;
-        out.push(OperationRun {
-            name: operation.name.clone(),
-            kind: operation.kind,
-            settings: operation.settings,
-            paths: runs.into_iter().map(|run| run.points).collect(),
-        });
-    }
-    CutterJob { operations: out }
+        })
+        .collect()
+}
+
+/// One knife-tip path of an item in µm, page frame.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemPath {
+    /// The points; a closed path does not repeat its first point.
+    pub points: Vec<PointUm>,
+    /// Whether the tool returns to the first point.
+    pub closed: bool,
+    /// Perforate's dashes in the path's drawn direction; empty when the path is cut whole.
+    pub dashes: Vec<Vec<PointUm>>,
 }
 
 /// The outline flattened and rounded to µm with repeats removed, `None` with fewer than two
@@ -261,10 +301,12 @@ mod tests {
             name: kind.label().to_owned(),
             kind,
             settings,
+            options: PathOptions::default(),
             items: vec![JobItem {
                 outlines,
                 stacking: 0,
             }],
+            material: None,
         }
     }
 
@@ -274,9 +316,10 @@ mod tests {
         let paths: Vec<_> = job.operations[0].runs().collect();
         assert_eq!(paths.len(), 2, "criterion 14");
         assert_eq!(paths[0], paths[1]);
-        assert_eq!(paths[0].first(), paths[0].last(), "closed");
+        let piece = &paths[0].pieces[0];
+        assert_eq!(piece.first(), piece.last(), "closed");
         assert_eq!(
-            paths[0][0],
+            piece[0],
             PointUm::new(10_000, 10_000),
             "nearest to the origin"
         );
@@ -295,6 +338,57 @@ mod tests {
         let seconds = job.seconds();
         assert!((seconds - 100.0 / 200.0).abs() < 1e-9, "{seconds}");
         assert_eq!(job.moves().len(), 9);
+    }
+
+    #[test]
+    fn perforate_runs_each_dash_with_a_lift_between_and_counts_only_the_dashes() {
+        let mut perforate = op(OpKind::Perforate, 2, vec![square(0.0, 0.0, 40.0)]);
+        perforate.settings.speed = crate::SpeedMmS::new(100).unwrap();
+        let job = build_job(&[perforate]);
+        let path = &job.operations[0].paths[0];
+        assert_eq!(path.pieces.len(), 53, "criterion 33, on the job's µm moves");
+        assert_eq!(path.pieces[0][0], PointUm::new(0, 0));
+        for piece in &path.pieces {
+            let d: f64 = piece.windows(2).map(|w| w[0].distance_mm(w[1])).sum();
+            assert!((d - 2.013).abs() <= 0.005, "{d}");
+        }
+        let moves = job.moves();
+        let lifts = moves
+            .iter()
+            .filter(|m| matches!(m.kind, MoveKind::Lift { .. }))
+            .count();
+        assert_eq!(
+            lifts,
+            2 * 53 - 1,
+            "two passes of the dash run, lifts between"
+        );
+        let lengths = job.lengths_mm();
+        assert!((lengths.cut - 2.0 * 53.0 * 160.0 / 159.0 * 2.0).abs() < 0.01);
+        assert!(
+            lengths.travel.abs() < 1e-9,
+            "lifts are no travel (criterion 39)"
+        );
+        assert!(
+            job.seconds() > lengths.cut / 100.0 + 1.0,
+            "the lifts are timed at the operation's speed"
+        );
+    }
+
+    #[test]
+    fn a_cut_with_blade_offset_runs_the_holder_path() {
+        let mut cut = op(OpKind::Cut, 1, vec![square(0.0, 0.0, 50.0)]);
+        cut.options.knife.blade_offset = crate::Hundredths::new(25);
+        let job = build_job(&[cut]);
+        let piece = &job.operations[0].paths[0].pieces[0];
+        assert_eq!(piece[1], PointUm::new(50_250, 0), "criterion 34");
+        let corner = piece
+            .iter()
+            .position(|&p| p == PointUm::new(50_000, 250))
+            .unwrap();
+        for p in &piece[2..=corner] {
+            let r = p.distance_mm(PointUm::new(50_000, 0));
+            assert!((r - 0.25).abs() <= 0.0125, "{r}");
+        }
     }
 
     #[test]

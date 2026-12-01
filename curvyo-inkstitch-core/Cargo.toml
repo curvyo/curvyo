@@ -12,7 +12,9 @@ description = "The Ink/Stitch port (ADR 0097 decision 7): embroidery stitch algo
 workspace = true
 
 # The port may use `kurbo`, `i_overlay` and `thiserror` only, and never a `curvyo-*` crate, so
-# the licence boundary stays this one crate edge (ADR 0097 §2). Slice 1 needs `kurbo` only; the
-# row clip is the port's own scanline (`adrs.md` EM1).
+# the licence boundary stays this one crate edge (ADR 0097 §2). The row clip is the port's own
+# scanline (`adrs.md` EM1); the contour rings are offset by `i_overlay` (EM20, MIT, already in the
+# lock file through geometry-core).
 [dependencies]
+i_overlay.workspace = true
 kurbo.workspace = true

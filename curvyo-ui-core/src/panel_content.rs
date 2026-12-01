@@ -16,6 +16,8 @@ pub enum PanelContent {
     Fixtures,
     /// The Tools tab of a CNC page (ADR 0098 decision 2).
     Tools,
+    /// The Fabrics tab of an embroidery page (`specs/0160-embroidery` criterion 94).
+    Fabrics,
     /// The Machines tab of an output page (ADR 0098 decision 4).
     Machines,
     /// The File tab: the project and the file commands (`specs/0051-sidebar-and-no-menu`).
@@ -80,6 +82,7 @@ pub fn panel_body(
         PanelTab::Materials => PanelContent::Materials,
         PanelTab::Fixtures => PanelContent::Fixtures,
         PanelTab::Tools => PanelContent::Tools,
+        PanelTab::Fabrics => PanelContent::Fabrics,
         PanelTab::Machines => PanelContent::Machines,
     }
 }

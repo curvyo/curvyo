@@ -9,6 +9,7 @@
 
 pub(crate) mod boundary;
 mod chords;
+mod corners;
 mod extract;
 mod graph;
 mod mesh;
@@ -84,19 +85,45 @@ pub(crate) struct HoleMeasure {
     pub(crate) filled: Option<f64>,
 }
 
-/// The medial axis of `region`.
+/// How the axis ends: trimmed for a centre line, or carried into the corners for a V-bit.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Ends {
+    /// The clean-up for centre lines: short spurs pruned, rounded and steep ends trimmed, corners
+    /// settled (ADR 0063 §3).
+    Trimmed,
+    /// Every run into an outline corner kept to within `tolerance` mm of it, the spurs whose
+    /// junction already reaches their corner dropped (`corners.rs`, `0161` `adrs.md` CN18).
+    Corners {
+        /// How close a kept run's last disc reaches its corner, in mm.
+        tolerance: f64,
+    },
+}
+
+/// The medial axis of `region` with its `ends`.
 ///
 /// # Errors
 /// [`CentreLineError::Triangulation`] when the outline's edges cross.
-pub(crate) fn medial_axis(region: &Region) -> Result<MedialAxis, CentreLineError> {
+pub(crate) fn medial_axis(region: &Region, ends: Ends) -> Result<MedialAxis, CentreLineError> {
+    let split;
+    let region = if matches!(ends, Ends::Corners { .. }) {
+        split = corners::split_corners(region);
+        &split
+    } else {
+        region
+    };
     let mesh = mesh::triangulate(region)?;
     let boundary = boundary::Boundary::new(&region.rings_mm());
     let mut graph = graph::Graph::build(&mesh, &boundary);
     let widest = graph.samples.iter().map(|s| s.radius).fold(0.0, f64::max);
-    spurs::prune_spurs(&mut graph, &boundary, false);
-    trim::trim_ends(&mut graph, &boundary);
-    spurs::prune_spurs(&mut graph, &boundary, true);
-    trim::trim_steep_ends(&mut graph, &boundary);
+    match ends {
+        Ends::Trimmed => {
+            spurs::prune_spurs(&mut graph, &boundary, false);
+            trim::trim_ends(&mut graph, &boundary);
+            spurs::prune_spurs(&mut graph, &boundary, true);
+            trim::trim_steep_ends(&mut graph, &boundary);
+        }
+        Ends::Corners { tolerance } => corners::keep_corners(&mut graph, tolerance),
+    }
     let mut axis = extract::extract(&graph);
     axis.widest = widest;
     axis.holes = holes(&region.rings_mm(), &boundary, widest);

@@ -1,10 +1,14 @@
-//! The cutter machine profile body (`specs/0159-cutting-plotter` criterion 2, `adrs.md` PL1):
-//! work areas, origin corner, output format, force range, default numbers and connection.
+//! The cutter machine profile body (`specs/0159-cutting-plotter` criteria 2, 67, 69, 74, `adrs.md`
+//! PL1, PL26): work areas, origin corner, output format, force range, default numbers, carriages,
+//! GPGL step and connection.
 
 use curvyo_document_core::DocumentSize;
 use curvyo_library_core::{Connection, MIN_SIDE_MM, NamedArea, WorkArea, areas_valid};
 
+pub use crate::cutcutgo::CutcutgoSettings;
 use crate::numbers::{PressurePct, SpeedMmS};
+use crate::picks::Carriage;
+use crate::tools::Tool;
 
 /// The longest profile name.
 pub const MAX_NAME_CHARS: usize = 60;
@@ -16,11 +20,23 @@ pub enum OutputFormat {
     DesignSpaceSvg,
     /// HPGL for an open plotter (criterion 13).
     Hpgl,
+    /// Graphtec's GP-GL for Silhouette and Graphtec cutters (criterion 70).
+    Gpgl,
+    /// ASCII DXF R12 for the Brother `ScanNCut` (criterion 78).
+    Dxf,
+    /// G-code for an original Cricut Maker running `CutcutGo` (criterion 86).
+    CutcutGo,
 }
 
 impl OutputFormat {
     /// Every format.
-    pub const ALL: [Self; 2] = [Self::DesignSpaceSvg, Self::Hpgl];
+    pub const ALL: [Self; 5] = [
+        Self::DesignSpaceSvg,
+        Self::Hpgl,
+        Self::Gpgl,
+        Self::Dxf,
+        Self::CutcutGo,
+    ];
 
     /// The stored spelling.
     #[must_use]
@@ -28,6 +44,9 @@ impl OutputFormat {
         match self {
             Self::DesignSpaceSvg => "design_space_svg",
             Self::Hpgl => "hpgl",
+            Self::Gpgl => "gpgl",
+            Self::Dxf => "dxf",
+            Self::CutcutGo => "cutcutgo",
         }
     }
 
@@ -43,6 +62,9 @@ impl OutputFormat {
         match self {
             Self::DesignSpaceSvg => "Design Space SVG",
             Self::Hpgl => "HPGL",
+            Self::Gpgl => "GPGL",
+            Self::Dxf => "DXF",
+            Self::CutcutGo => "CutcutGo",
         }
     }
 
@@ -52,6 +74,9 @@ impl OutputFormat {
         match self {
             Self::DesignSpaceSvg => "svg",
             Self::Hpgl => "plt",
+            Self::Gpgl => "gpgl",
+            Self::Dxf => "dxf",
+            Self::CutcutGo => "nc",
         }
     }
 
@@ -61,13 +86,54 @@ impl OutputFormat {
         match self {
             Self::DesignSpaceSvg => "image/svg+xml",
             Self::Hpgl => "application/vnd.hp-hpgl",
+            Self::Gpgl => "application/octet-stream",
+            Self::Dxf => "image/vnd.dxf",
+            Self::CutcutGo => "text/plain",
         }
     }
 
-    /// Whether the machine sets pressure and speed itself, so the numbers are hidden (UX C13).
+    /// Whether the machine sets pressure and speed itself, so the numbers are hidden (UX C13):
+    /// Design Space and the `ScanNCut`'s DXF (criterion 77).
     #[must_use]
     pub const fn sets_numbers(self) -> bool {
+        matches!(self, Self::DesignSpaceSvg | Self::Dxf)
+    }
+
+    /// Whether the machine is a Cricut in Design Space, with its Tools list, clamps and blade
+    /// picks (criteria 45, 51).
+    #[must_use]
+    pub const fn is_design_space(self) -> bool {
         matches!(self, Self::DesignSpaceSvg)
+    }
+
+    /// Whether the file carries Pressure: not where the machine sets the numbers, and not on
+    /// `CutcutGo`, which has no force command (criterion 85, `ux-notes.md` C39).
+    #[must_use]
+    pub const fn writes_pressure(self) -> bool {
+        !self.sets_numbers() && !matches!(self, Self::CutcutGo)
+    }
+
+    /// Whether the machine holds its tools in the Cricut clamps A and B (criteria 51, 85): Design
+    /// Space and `CutcutGo`.
+    #[must_use]
+    pub const fn has_clamps(self) -> bool {
+        matches!(self, Self::DesignSpaceSvg | Self::CutcutGo)
+    }
+
+    /// Whether a page of this format has materials: every format but DXF, whose machine sets
+    /// everything itself (criterion 77, `ux-notes.md` C37).
+    #[must_use]
+    pub const fn has_materials(self) -> bool {
+        !matches!(self, Self::Dxf)
+    }
+
+    /// Line 3 of a row whose numbers the machine sets (criterion 77, `ux-notes.md` C38).
+    #[must_use]
+    pub const fn set_text(self) -> &'static str {
+        match self {
+            Self::Dxf => "Set on the ScanNCut",
+            _ => "Set in Design Space",
+        }
     }
 }
 
@@ -143,6 +209,76 @@ impl ForceRange {
     }
 }
 
+/// The GP-GL numbers of a machine (criterion 74, `adrs.md` PL26 finding 1): its plotter step and
+/// how many speed levels `!` takes. Set by each built-in and kept by a copy; no field shows them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct GpglSettings {
+    step_um: u16,
+    speed_levels: u8,
+}
+
+impl GpglSettings {
+    /// The Silhouette's: a fixed step of 0.05 mm and the levels 1 to 10 of `!` (the Silhouette
+    /// protocol notes of `fablabnbg/inkscape-silhouette`, `plan.md` P6 sources).
+    pub const SILHOUETTE: Self = Self {
+        step_um: 50,
+        speed_levels: 10,
+    };
+    /// The Graphtec's: the GP-GL step menu's factory setting of 0.1 mm and the levels 1 to 10 of
+    /// `!` (Graphtec's GP-GL reference; `plan.md` P6 sources).
+    pub const GRAPHTEC: Self = Self {
+        step_um: 100,
+        speed_levels: 10,
+    };
+    /// The steps the GP-GL step menu offers: 0.01, 0.025, 0.05 and 0.1 mm.
+    pub const STEPS_UM: [u16; 4] = [10, 25, 50, 100];
+
+    /// The settings when `step_um` is a step of the menu and `speed_levels` 1 to 100.
+    #[must_use]
+    pub fn new(step_um: u64, speed_levels: u64) -> Option<Self> {
+        let step_um = u16::try_from(step_um).ok()?;
+        let speed_levels = u8::try_from(speed_levels).ok()?;
+        (Self::STEPS_UM.contains(&step_um) && (1..=100).contains(&speed_levels)).then_some(Self {
+            step_um,
+            speed_levels,
+        })
+    }
+
+    /// The plotter step in µm.
+    #[must_use]
+    pub const fn step_um(self) -> u16 {
+        self.step_um
+    }
+
+    /// The save dialog's file type: "Silhouette GPGL" at the Silhouette's fixed 0.05 mm step,
+    /// "Graphtec GPGL" at another (`ux-notes.md` 22.3; Proposal: a copy keeps its machine's word).
+    #[must_use]
+    pub const fn file_type(self) -> &'static str {
+        if self.step_um == Self::SILHOUETTE.step_um {
+            "Silhouette GPGL"
+        } else {
+            "Graphtec GPGL"
+        }
+    }
+
+    /// The number of speed levels.
+    #[must_use]
+    pub const fn speed_levels(self) -> u8 {
+        self.speed_levels
+    }
+
+    /// `speed` as a level of `!`: its share of `max`, rounded half up, held to 1 to the levels
+    /// (criterion 70; level n runs at `max` x n / levels).
+    #[must_use]
+    pub fn speed_level(self, speed: SpeedMmS, max: SpeedMmS) -> u8 {
+        let levels = u64::from(self.speed_levels);
+        let max = u64::from(max.get().max(1));
+        let level = (u64::from(speed.get()) * levels * 2 + max) / (max * 2);
+        // invariant: clamped to 1..=levels <= 100
+        u8::try_from(level.clamp(1, levels)).unwrap_or(self.speed_levels)
+    }
+}
+
 /// The values of a cutter profile and of its copy on a page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CutterValues {
@@ -165,6 +301,20 @@ pub struct CutterValues {
     pub default_speed: SpeedMmS,
     /// How the profile reaches its machine (sending is slice 6).
     pub connection: Connection,
+    /// The tools the machine has on, in criterion 45's order, each once; kept on HPGL, where none
+    /// is offered (`adrs.md` PL17).
+    pub tools: Vec<Tool>,
+    /// The tool carriages of a GPGL machine, 1 or 2 (criterion 69); 1 on the others.
+    pub carriages: u8,
+    /// The GP-GL step and speed levels (criterion 74); kept, unused, on the other formats.
+    pub gpgl: GpglSettings,
+    /// The Z and margin fields of a `CutcutGo` machine (criterion 84); kept, unused, on the other
+    /// formats.
+    pub cutcutgo: CutcutgoSettings,
+    /// The carriage a Cut defaults to on a two-carriage page (criterion 69): Tool 2 on the Cameo
+    /// 5, whose Tool 1 holds only 300 gf, else Tool 1 (lead decision 2026-12-01, Proposal). Not
+    /// stored: a page copy of a built-in takes its built-in's, an own machine Tool 1.
+    pub cut_carriage: Carriage,
 }
 
 impl CutterValues {
@@ -177,6 +327,14 @@ impl CutterValues {
             && self.default_speed <= self.max_speed
             && areas_valid(&self.work_areas)
             && self.connection.is_valid()
+            && self.tools.windows(2).all(|w| w[0] < w[1])
+            && (1..=2).contains(&self.carriages)
+    }
+
+    /// Whether operations pick a carriage: a GPGL machine with two (criterion 69).
+    #[must_use]
+    pub fn two_carriages(&self) -> bool {
+        self.output_format == OutputFormat::Gpgl && self.carriages == 2
     }
 
     /// The work area at `index`, the first for an index past the list.
@@ -241,5 +399,24 @@ mod tests {
         assert_eq!(OutputFormat::DesignSpaceSvg.extension(), "svg");
         assert_eq!(OutputFormat::Hpgl.label(), "HPGL");
         assert!(OutputFormat::DesignSpaceSvg.sets_numbers());
+        assert_eq!(OutputFormat::parse("gpgl"), Some(OutputFormat::Gpgl));
+        assert_eq!(OutputFormat::Gpgl.extension(), "gpgl");
+        assert!(!OutputFormat::Gpgl.sets_numbers(), "criterion 68");
+    }
+
+    /// Criterion 70: Speed maps onto the levels of `!`, rounded and held to 1 to the levels.
+    #[test]
+    fn speed_maps_onto_the_gpgl_levels() {
+        let level = |s, max| {
+            GpglSettings::SILHOUETTE
+                .speed_level(SpeedMmS::new(s).unwrap(), SpeedMmS::new(max).unwrap())
+        };
+        assert_eq!(level(300, 300), 10);
+        assert_eq!(level(120, 300), 4);
+        assert_eq!(level(135, 300), 5, "4.5 rounds up");
+        assert_eq!(level(1, 300), 1, "never below 1");
+        assert_eq!(level(800, 300), 10, "never above the levels");
+        assert!(GpglSettings::new(30, 10).is_none());
+        assert_eq!(GpglSettings::new(100, 10), Some(GpglSettings::GRAPHTEC));
     }
 }

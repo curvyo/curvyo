@@ -2,7 +2,7 @@
 //! 19): the page's G-code under the laser export's name rule, refused while a check blocks; the
 //! same bytes go to the connector of the page's user profile.
 
-use curvyo_cnc_core::OutputFormat;
+use curvyo_cnc_core::{GcodeHeader, OutputFormat, write_gcode};
 
 use super::super::Session;
 use super::super::output::SentJobFile;
@@ -26,13 +26,25 @@ impl Session {
     #[must_use]
     pub fn cnc_export(&self) -> Option<CncExport> {
         let page = self.active_cnc()?;
-        let job = self.cnc_job(&page);
+        let job = self.cnc_job(&page, super::job::CncBuild::Export);
         if job.blocked() {
             return None;
         }
         let format: OutputFormat = page.copy.values.output_format;
+        // The job's first tool: the first running operation's; a job of several tools names
+        // each run's (criterion 72).
+        let tool = job.list_index.first().map_or(&page.tools[0], |&list| {
+            page.tool(&page.settings_of(&page.operations[list]).0.tool)
+        });
+        let rpm = job.job.runs.first().map_or(tool.rpm, |run| run.tool.rpm);
+        let header = GcodeHeader {
+            page: &page.page.name,
+            tool,
+            safe: page.copy.values.safe_height,
+            change: &page.copy.values.change,
+        };
         Some(CncExport {
-            bytes: job.gcode.into_bytes(),
+            bytes: write_gcode(&job.job, &header, format, rpm).into_bytes(),
             page: page.page.name.clone(),
             file_type: format.file_type(),
             extension: format.extension(),
@@ -40,9 +52,13 @@ impl Session {
     }
 
     /// The profile id and connector address of the active CNC page's user profile, `None`
-    /// without an address (a built-in has none).
+    /// without an address (a built-in has none) or on a dialect that is not sent (criterion 92).
     pub(in crate::session) fn cnc_connector(&self) -> Option<(String, String)> {
         let record = self.cnc_record()?;
+        // Criterion 92: Mach3, Mach4 and LinuxCNC load files themselves.
+        if !self.active_cnc()?.copy.values.output_format.can_send() {
+            return None;
+        }
         let address = record.values.connection.connector_address.trim().to_owned();
         (!address.is_empty()).then_some((record.id, address))
     }
@@ -54,6 +70,7 @@ impl Session {
         let (profile_id, address) = self.cnc_connector()?;
         let export = self.cnc_export()?;
         let state = &mut self.manufacturing.cnc;
+        state.sent = Some(String::from_utf8_lossy(&export.bytes).into_owned());
         let token = state.next_send;
         state.next_send = state.next_send.wrapping_add(1);
         Some(SentJobFile {
@@ -63,5 +80,69 @@ impl Session {
             address,
             token,
         })
+    }
+}
+
+/// `n` with a comma every three digits ("1,234").
+fn grouped(n: usize) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// The Paused line of `job` held at its `M0` after `answered` lines (`specs/0161-cnc-output`
+/// criterion 79, `adrs.md` CN30): GRBL answers the `M0` only after the resume, so it is line
+/// `answered + 1` and its comment the line before: "Paused at line 412: Tool change: T2 Drill 3
+/// mm"; `None` when that line is no `M0` after a comment.
+#[must_use]
+pub fn paused_line(job: &str, answered: usize) -> Option<String> {
+    let lines: Vec<&str> = job.lines().collect();
+    if lines.get(answered).map(|l| l.trim()) != Some("M0") {
+        return None;
+    }
+    let comment = lines
+        .get(answered.checked_sub(1)?)?
+        .trim()
+        .strip_prefix('(')?
+        .strip_suffix(')')?;
+    Some(format!(
+        "Paused at line {}: {}",
+        grouped(answered + 1),
+        comment.trim_end_matches('.')
+    ))
+}
+
+impl Session {
+    /// The Paused line of the CNC job this session sent last, held after `answered` lines
+    /// (criterion 79); `None` without one or at a pause that is no tool change.
+    #[must_use]
+    pub fn cnc_paused_line(&self, answered: usize) -> Option<String> {
+        paused_line(self.manufacturing.cnc.sent.as_deref()?, answered)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn c79_the_paused_line_names_the_m0_line_and_its_comment() {
+        let job = "(Curvyo CNC job: A)\nG0 Z5\nM5\n(Tool change: T2 Drill 3 mm)\nM0\nM3 S12000\n";
+        assert_eq!(
+            paused_line(job, 4).as_deref(),
+            Some("Paused at line 5: Tool change: T2 Drill 3 mm")
+        );
+        assert_eq!(paused_line(job, 3), None);
+        let long = format!("{}(Remove the probe clip.)\nM0\n", "G0 X1\n".repeat(1_000));
+        assert_eq!(
+            paused_line(&long, 1_001).as_deref(),
+            Some("Paused at line 1,002: Remove the probe clip")
+        );
     }
 }

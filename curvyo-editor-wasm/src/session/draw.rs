@@ -152,17 +152,25 @@ impl Session {
     /// reshapes the stroke and every decoration exactly as if it had
     /// already committed.
     #[must_use]
-    #[allow(clippy::too_many_lines)] // Explicit layer ordering keeps overlays auditable.
     pub fn draw_list(&self) -> DrawList {
+        let mut list = DrawList::default();
+        self.draw_into(&mut list);
+        list
+    }
+
+    /// Appends [`Session::draw_list`] to `list`, so a frame copies a family page's held effects
+    /// once, into the list it submits.
+    #[allow(clippy::too_many_lines)] // Explicit layer ordering keeps overlays auditable.
+    pub(in crate::session) fn draw_into(&self, list: &mut DrawList) {
         if self.workbench() == super::Workbench::Sketch {
-            let mut list = self.sketch_draw_list();
+            list.extend(self.sketch_draw_list());
             // Drawing objects selected over the sketch page: the box and handles of `0019`
             // (`specs/0106` criterion 7).
             list.extend(self.sketch_page_drawing_overlay());
             // A sketch row dragged onto the canvas: its ghost over everything (`specs/0099`).
             list.extend(self.row_drag_ghost_list());
             list.extend(self.clone_drop_ghost_list());
-            return list;
+            return;
         }
         let view = self.view();
         // The document is read once per frame and every step below works on
@@ -288,19 +296,27 @@ impl Session {
         // (`0101` criterion 18); "View: Drawn" leaves the artwork as it is.
         // The pill cells the pointer can hit are the ones this frame draws (`specs/0165`).
         self.forget_pill_cells();
-        let mut list = match self.operation_looked_artwork(&artwork_objects, view) {
+        match self.operation_looked_parts(&artwork_objects, view) {
             Some((looked, overlay)) => {
-                let mut artwork = self.artwork_list(&looked, &guides, view, self.visible_rect());
-                artwork.extend(overlay);
-                artwork
+                list.extend(self.artwork_list(&looked, &guides, view, self.visible_rect()));
+                // A family page's held effects are copied once, from where they are held.
+                overlay.append_to(list);
             }
             // The session's read as it is (no live edit, preview or look): its artwork is kept
             // between frames while only the view's origin moves (`artwork_memo.rs`).
-            None if matches!(&artwork_objects, Cow::Borrowed(drawn) if std::ptr::eq(*drawn, &raw const *render)) => {
-                self.read_artwork_list(&render, &guides, view, self.visible_rect())
+            None if matches!(&artwork_objects, Cow::Borrowed(drawn) if std::ptr::eq(*drawn, &raw const *render)) =>
+            {
+                list.extend(self.read_artwork_list(&render, &guides, view, self.visible_rect()));
             }
-            None => self.artwork_list(&artwork_objects, &guides, view, self.visible_rect()),
-        };
+            None => {
+                list.extend(self.artwork_list(
+                    &artwork_objects,
+                    &guides,
+                    view,
+                    self.visible_rect(),
+                ));
+            }
+        }
         // The dimensions over the artwork, following a drag in the same frame (`0070`).
         list.extend(self.dimension_layer(&artwork_objects));
         list.extend(self.kept_point_list());
@@ -364,9 +380,9 @@ impl Session {
         // The open tiling bar: instance outlines, circle path and handles (`0069` criterion 34).
         list.extend(self.tiling_draw_list(view));
         // The Trace tool's hollow preview outline (`specs/0025-raster-trace` criterion 8).
-        self.trace_draw_into(view, &mut list);
+        self.trace_draw_into(view, list);
         // The Find centre lines preview (`specs/0117-centre-lines` criterion 15b).
-        self.centre_lines_draw_into(view, &mut list);
+        self.centre_lines_draw_into(view, list);
         // The mask's regions and handles over the picture (`specs/0114-image-trace-mask`).
         list.extend(self.trace_mask_draw_list(view));
         // The Test grid tool's outline of the grid a press would place (`specs/0112` UX 3).
@@ -375,6 +391,8 @@ impl Session {
         list.extend(self.generator_knobs_draw_list());
         list.extend(self.tab_handles_draw_list());
         list.extend(self.start_markers_draw_list());
+        list.extend(self.centre_handles_draw_list());
+        list.extend(self.sewing_marks_draw_list());
         list.extend(self.sketch_knobs_draw_list());
         // The pale red box of a move drag or the open typed move (`0047` criteria 33, 36): above
         // the blue preview, whose white casing would otherwise cover it where the two coincide
@@ -413,15 +431,9 @@ impl Session {
         // A family page's Toolpath view (`specs/0159` criterion 10, `0160` 12 and 13, `0161`
         // 11) over the selection box: a box runs on the edges the moves follow, and the moves
         // must show while the item stays selected after Play (browser check 2026-11-28).
-        if let Some(toolpath) = self.plotter_toolpath(view) {
-            list.extend(toolpath);
-        }
-        if let Some(toolpath) = self.embroidery_toolpath(view) {
-            list.extend(toolpath);
-        }
-        if let Some(toolpath) = self.cnc_toolpath(view) {
-            list.extend(toolpath);
-        }
+        let _ = self.plotter_toolpath_into(view, list)
+            || self.embroidery_toolpath_into(view, list)
+            || self.cnc_toolpath_into(view, list);
         // The marks of a selected clone: over the selection and hover boxes, so a box that
         // coincides with an outline never hides its trace, and under the handles (`0049`).
         list.extend(self.clone_mark_layer(view, &objects, previewing));
@@ -552,7 +564,6 @@ impl Session {
         }
         list.extend(self.row_drag_ghost_list());
         list.extend(self.clone_drop_ghost_list());
-        list
     }
 
     /// A placement's or a create-drag's preview, with the pivot marker where it applies

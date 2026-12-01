@@ -828,7 +828,222 @@ impl DocumentVersion {
 /// absent key reads as on, so there is no migration and a file of 74 or lower exports the same
 /// bytes. A build that stops at 74 would ignore the key and switch the air on for the whole job,
 /// so this build's files are refused there by version.
-pub const CURRENT_FORMAT_VERSION: u32 = 75;
+/// Version 76 (`specs/0159-cutting-plotter` slice 3, `adrs.md` S1, PL14, Frage 490 A; the number
+/// is fixed at the final PR): a plotter operation's `op_kind` may be `score` or `perforate`, its
+/// `op_settings` hold `passes` for both, and its `op_options` hold `blade_offset_mm` and
+/// `overcut_mm` (Cut), `cut_length_mm`, `gap_length_mm` and `blade_offset_mm` (Perforate) and
+/// `tool` (Score), all opaque here and read by the cutter extension. A missing key reads as its
+/// default, so a file of 75 or lower opens and exports unchanged. A build that stops at 75 would
+/// open such an operation as an unknown kind, or cut without the offset and overcut, so this
+/// build's files are refused there by version. Damage (read by the extension): a value out of
+/// range reads as the default, with a notice; nothing is rewritten on read. Goldens (in
+/// `curvyo-editor-wasm`): `plotter_page_v76.curvyo`, `plotter_page_damaged_v76.curvyo`.
+/// Version 77 (`specs/0160-embroidery` slice 3, `adrs.md` EM15, Frage 492 A; the number is fixed
+/// at the final PR): an embroidery operation's `op_kind` may be `bean`, `manual` or `zigzag`, with
+/// `op_settings` `{ stitch_length_mm, repeats }`, `{}` or `{ width_mm, spacing_mm }` besides its
+/// `thread_colour`, all opaque here and read by the embroidery extension. A file of 76 or lower
+/// opens and exports unchanged. A build that stops at 76 would open such an operation as an
+/// unknown kind, so this build's files are refused there by version. Damage (read by the
+/// extension): a value out of range reads as the default, with a notice; nothing is rewritten on
+/// read. Goldens (in `curvyo-editor-wasm`): `embroidery_page_v77.curvyo`,
+/// `embroidery_page_damaged_v77.curvyo`.
+/// Version 78 (`specs/0161-cnc-output` slice 3, `adrs.md` CN17, Fragen 496 A and 500 A; the number
+/// is fixed at the final PR): a CNC Profile's `side` may be `on_line`; a CNC operation's `op_kind`
+/// may be `pocket` with `op_options` `{ depth_mm, step_over_pct, direction, tool }` or `drill`
+/// with `{ depth_mm, peck_mm, tool }`; a tool in the `x.curvyo.cnc.tools` register may be of
+/// `kind` `drill`, without `flutes`, `feed_mm_min` or `step_down_mm`. All opaque here and read
+/// by the CNC extension; a tool without a kind reads as a flat end mill. A file of 77 or lower
+/// opens and exports unchanged. A build that stops at 77 would open such an operation as an
+/// unknown kind, so this build's files are refused there by version. Damage (read by the
+/// extension): a value out of range reads as the default, with a notice; nothing is rewritten on
+/// read. Goldens (in `curvyo-editor-wasm`): `cnc_page_v78.curvyo`, `cnc_page_damaged_v78.curvyo`.
+/// Version 79 (`specs/0159-cutting-plotter` slice 4, `adrs.md` PL14, PL17, Frage 491 A; the
+/// number is fixed at the final PR): a plotter operation's `op_kind` may be `wavy`, `deboss`,
+/// `engrave_line` or `foil`; a Cut's `op_options` gain `blade` (`fine_point`, `deep_point`,
+/// `rotary`, `knife`) and a Foil's `size` (`fine`, `medium`, `bold`); the page's cutter copy in
+/// `mfg_profile` gains `tools`, the ids of the tools the machine has on. All opaque here and read
+/// by the plotter extension; a copy without `tools` reads as every tool on Design Space SVG and
+/// none on HPGL. A file of 78 or lower opens and exports unchanged. A build that stops at 78
+/// would open such an operation as an unknown kind, so this build's files are refused there by
+/// version. Damage (read by the extension): an unknown Blade or Size reads as Fine-point or
+/// Medium, with a notice; nothing is rewritten on read. Goldens (in `curvyo-editor-wasm`):
+/// `plotter_page_v79.curvyo`, `plotter_page_damaged_v79.curvyo`.
+/// Version 80 (`specs/0160-embroidery` slice 4, `adrs.md` EM15, Frage 493 A; the number is fixed
+/// at the final PR): an embroidery operation's `op_kind` may be `e_stitch` (settings `{
+/// spacing_mm, width_mm, side }`, `side` `inside` or `outside`) or `ripple` (settings `{ lines,
+/// spacing_mm, direction, stitch_length_mm }`, `direction` `inward` or `outward`). Opaque here and
+/// read by the embroidery extension; the embroidery profile record does not change. A file of 79
+/// or lower opens and exports unchanged. A build that stops at 79 would open such an operation as
+/// an unknown kind, so this build's files are refused there by version. Damage (read by the
+/// extension): Lines out of 2 to 50 or an unknown Side or Direction reads as its default, with a
+/// notice; nothing is rewritten on read. Goldens (in `curvyo-editor-wasm`):
+/// `embroidery_page_v80.curvyo`, `embroidery_page_damaged_v80.curvyo`.
+/// Version 81 (`specs/0161-cnc-output` slice 4, `adrs.md` CN17, Frage 497 A; the number is fixed
+/// at the final PR): a CNC Profile's `op_options` gain `tab_count`, `tab_width_mm`,
+/// `tab_height_mm` and `tab_skip_inner`, its items' own tabs are `tabs.<key>` registers on the
+/// operation node (read with the mill's width, 1 to 50 mm), an `op_kind` may be `vcarve` (options
+/// `{ max_depth_mm, tool }`), and a tool in `x.curvyo.cnc.tools` may be `ball` or `v_bit` (with
+/// `angle_deg` and `tip_mm`). Opaque here and read by the CNC extension; the CNC profile record
+/// does not change. A file of 80 or lower opens and exports unchanged. A build that stops at 80
+/// would open such an operation as an unknown kind, so this build's files are refused there by
+/// version. Damage (read by the extension): a tab Height above the Depth or an Angle out of 20 to
+/// 150 reads as its default, an own tab outside 0 to 1 leaves that item running nothing in that
+/// operation, each with a notice; nothing is rewritten on read. Goldens (in
+/// `curvyo-editor-wasm`): `cnc_page_v81.curvyo`, `cnc_page_damaged_v81.curvyo`.
+/// Version 82 (`specs/0160-embroidery` slice 5, `adrs.md` EM25, Frage 494 A; the number is fixed
+/// at the final PR): an embroidery operation's `op_kind` may be `satin_column`, its `op_settings`
+/// `{ zigzag_spacing_mm, pull_comp_mm, short_inset_pct, short_distance_mm, centre_walk,
+/// centre_walk_stitch_mm, centre_walk_repeats, contour, contour_stitch_mm, contour_inset_mm,
+/// zigzag_underlay, zigzag_underlay_spacing_mm, zigzag_underlay_inset_mm }` (the last only once
+/// typed). Opaque here and read by the embroidery extension; the profile record does not change.
+/// A file of 81 or lower opens and exports unchanged. A build that stops at 81 would open such an
+/// operation as an unknown kind, so this build's files are refused there by version. Damage (read
+/// by the extension): a number off its range or step, or a switch that is no `true` or `false`,
+/// reads as its default with a notice; nothing is rewritten on read. Goldens (in
+/// `curvyo-editor-wasm`): `embroidery_page_v82.curvyo`, `embroidery_page_damaged_v82.curvyo`.
+///
+/// Version 83 (`specs/0160-embroidery` slice 6, `adrs.md` EM25, Frage 495 A; the number is fixed
+/// at the final PR): an embroidery operation's `op_kind` may be `contour` with `op_settings` `{
+/// row_spacing_mm, stitch_length_mm, strategy, join, clockwise, expand_mm }` (`strategy`
+/// `inner_to_outer`, `single_spiral` or `double_spiral`, `join` `round` or `miter`); a Tatami or
+/// Contour may hold `expand_mm`, `underlay`, `underlay_angle_deg`, `underlay_spacing_mm`,
+/// `underlay_inset_mm` and `underlay_max_stitch_mm`, a Tatami also `staggers` and
+/// `end_row_spacing_mm` (absent while off). Opaque here and read by the embroidery extension; a
+/// Tatami without these keys sews as before. A file of 82 or lower opens and exports unchanged; a
+/// build that stops at 82 refuses this build's files by version. Damage (read by the extension):
+/// a number off its range or step or an unknown pick reads as its default with a notice; nothing
+/// is rewritten on read. Goldens (in `curvyo-editor-wasm`): `embroidery_page_v83.curvyo`,
+/// `embroidery_page_damaged_v83.curvyo`.
+///
+/// Version 84 (`specs/0160-embroidery` slice 7, `adrs.md` EM25, Frage 495 A; the number is fixed
+/// at the final PR): an embroidery operation's `op_kind` may be `guided` `{ strategy,
+/// row_spacing_mm, max_stitch_mm, staggers }` (`strategy` `copy` or `parallel_offset`), `meander`
+/// `{ pattern, scale_pct, angle_deg, stitch_length_mm, expand_mm, seed }` (`pattern` a ported
+/// tile's id), `circular` `{ row_spacing_mm, end_row_spacing_mm, stitch_length_mm, expand_mm }` or
+/// `gradient` `{ angle_deg, row_spacing_mm, max_stitch_mm, staggers, from_pct, to_pct }`, the first
+/// three with the fill underlay's keys of 83. Opaque here and read by the embroidery extension. A
+/// file of 83 or lower opens and exports unchanged; a build that stops at 83 refuses this build's
+/// files by version. Damage (read by the extension): an unknown pattern reads as the first tile, a
+/// number off its range as its default, each with a notice; nothing is rewritten on read. Goldens
+/// (in `curvyo-editor-wasm`): `embroidery_page_v84.curvyo`, `embroidery_page_damaged_v84.curvyo`.
+///
+/// Version 85 (`specs/0159-cutting-plotter` slice 5, `adrs.md` PL22, PL24, Frage 418 A, Frage 501
+/// at its default A; the number is fixed at the final PR): a plotter operation's `op_settings` may
+/// hold `material` `{ id, name, modified, set: { pressure_pct, speed_mm_s, passes }, overrides }`,
+/// the link to a cutter material with the set of its tool last seen and the fields typed while
+/// linked; an `op_kind` may be `test_cut` with `op_options` `{ cells, pressure_from_pct,
+/// pressure_to_pct, speed_mm_s, passes, test_id, marks: { best, second } }`, its items' cells in
+/// `cells.<key>` registers `{ cell }` on the operation node. Opaque here and read by the plotter
+/// extension; an operation without `material` exports as before. A file of 84 or lower opens and
+/// exports unchanged; a build that stops at 84 refuses this build's files by version. Damage
+/// (read by the extension): a link that does not read is no link, Cells off 1 to 10 or Pressure
+/// from above Pressure to reads as the defaults, each with a notice; nothing is rewritten on read.
+/// Built after version 86, so its goldens carry 86 (in `curvyo-editor-wasm`):
+/// `plotter_page_v86.curvyo`, `plotter_page_damaged_v86.curvyo`.
+///
+/// Version 86 (`specs/0160-embroidery` slice 8, `adrs.md` EM24, EM25, Frage 418 A; the number is
+/// fixed at the final PR): an embroidery page's process register `x.curvyo.embroidery.fabric` `{
+/// id, name, modified, values: { fill_density_mm, satin_density_mm, pull_comp_mm, fill_underlay,
+/// centre_walk, contour, zigzag, stabiliser, topping } }` links a fabric with the values last seen
+/// (absent: No fabric), and an embroidery operation's `op_settings` may hold `fabric_overrides`,
+/// the keys typed while a fabric applied. Opaque here and read by the embroidery extension; the
+/// save refresh writes the values last seen in the reserved commit of the material refresh. A
+/// file of 84 or lower opens and exports unchanged (no fabric); a build that stops at 84 refuses
+/// this build's files by version. Damage (read by the extension): a link value off its range
+/// reads as Woven cotton's with a notice; nothing is rewritten on read. Goldens (in
+/// `curvyo-editor-wasm`): `embroidery_page_v86.curvyo`, `embroidery_page_damaged_v86.curvyo`.
+///
+/// Version 87 (`specs/0161-cnc-output` slice 5, `adrs.md` CN24, Fragen 418 A, 433 A; the number
+/// is fixed at the final PR): a CNC page's process register `x.curvyo.cnc.material` holds the
+/// page's Material name (absent: Default), and its `x.curvyo.cnc.tools` holds the stored copies
+/// of the library tools its operations use, each entry gaining `name` with `named` and `feeds`
+/// (`[{ material, feed_mm_min, plunge_mm_min, rpm, step_down_mm }]`). Opaque here and read by the
+/// CNC extension; the save refresh writes the copies in the reserved commit of the material
+/// refresh. A file of 86 or lower opens and exports unchanged (its page tools read as stored
+/// tools, `default` as the built-in Flat 3.175 mm); a build that stops at 86 refuses this build's
+/// files by version. Damage (read by the extension): a Feeds row off its range is left out with a
+/// notice, an unknown tool id without a copy reads as the built-in Flat 3.175 mm with a notice;
+/// nothing is rewritten on read. Goldens (in `curvyo-editor-wasm`): `cnc_page_v87.curvyo`,
+/// `cnc_page_damaged_v87.curvyo`.
+///
+/// Version 88 (`specs/0161-cnc-output` slice 6, `adrs.md` CN31, Fragen 425 A, 500 A; the number
+/// is fixed at the final PR): a CNC page's process register `x.curvyo.cnc.group_by_tool` (a
+/// bool, absent: off) and `x.curvyo.cnc.tool_order` (tool ids in run order), and the page's
+/// profile copy gains `change_height_mm`, `spin_up_s`, `probe`, `probe_plate_mm`,
+/// `probe_feed_mm_min` and `probe_distance_mm`. Opaque here and read by the CNC extension. A file
+/// of 87 or lower opens and exports unchanged (one tool per job exports as before; a copy without
+/// the change values reads as Probe off, Change height 30 mm held to the Z travel, Spin-up 3 s);
+/// a build that stops at 87 refuses this build's files by version. Damage (read by the
+/// extension): a Tool order id naming no tool of the page is dropped with a notice, a change
+/// value off its range reads as its default with a notice; nothing is rewritten on read.
+/// Goldens (in `curvyo-editor-wasm`): `cnc_page_v88.curvyo`, `cnc_page_damaged_v88.curvyo`.
+///
+/// Version 89 (`specs/0160-embroidery` slice 9, `adrs.md` EM32, Frage 423 A; the number is fixed
+/// at the final PR): an embroidery operation's `op_settings` gain `order` (`nearest`, `drawing`,
+/// `right_to_left`, `left_to_right`), `travel`, `trim_after` (`automatic`, `always`, `never`) and
+/// `ties`, written only when they differ from Nearest, Travel off, Automatic and Ties on (a new
+/// fill operation writes Travel on); its items gain `entry.<key>` (a start fraction and a
+/// direction per outline, both allowed together) and `fill_ends.<key>` (`{ start?, end? }` as
+/// `{ u, v }` of the item's box); the page gains the process register
+/// `x.curvyo.embroidery.trim_over_mm` (1 to 50, absent: 5). Opaque here and read by the
+/// embroidery extension. A file of 88 or lower opens and sews unchanged (an operation without
+/// `travel` reads off); a build that stops at 88 refuses this build's files by version. Damage:
+/// each value off its words or range reads as its default with a notice; nothing is rewritten on
+/// read. Goldens (in `curvyo-editor-wasm`): `embroidery_page_v89.curvyo`,
+/// `embroidery_page_damaged_v89.curvyo`.
+///
+/// Version 90 (`specs/0159-cutting-plotter` slice 6, `adrs.md` S5, PL26, Frage 417 A; the number
+/// is fixed at the final PR): a plotter page's profile copy may hold `output_format` `gpgl` with
+/// `carriages` (1 or 2) and `gpgl` `{ step_um, speed_levels }`, written on GPGL copies only, and
+/// a plotter operation's `op_options` may hold `carriage` (`tool_1`, `tool_2`), written once
+/// picked. Opaque here and read by the plotter extension. A file of 89 or lower opens and exports
+/// unchanged (an operation without `carriage` takes its kind's: Tool 2 for Draw and Score, Tool 1
+/// for the others); a build that stops at 89 refuses this build's files by version. Damage (read
+/// by the extension): Carriages off 1 and 2 or an unknown `gpgl` reads as the copy's built-in's,
+/// an unknown Carriage as the kind's, each with a notice; nothing is rewritten on read. Goldens
+/// (in `curvyo-editor-wasm`): `plotter_page_v90.curvyo`, `plotter_page_damaged_v90.curvyo`.
+///
+/// Version 91 (`specs/0160-embroidery` slice 10, criterion 126, `adrs.md` EM37; the number is
+/// fixed at the final PR): an embroidery page's profile copy may hold `output_format` `jef`, `exp`
+/// or `pes` besides `dst`. Opaque here and read by the embroidery extension. A file of 90 or lower
+/// opens and exports unchanged; a build that stops at 90 refuses this build's files by version.
+/// Damage (read by the extension): an unknown output format reads as the copy's built-in's (DST)
+/// with a notice; nothing is rewritten on read. Goldens (in `curvyo-editor-wasm`):
+/// `embroidery_page_v91.curvyo`, `embroidery_page_damaged_v91.curvyo`.
+///
+/// Version 92 (`specs/0161-cnc-output` slice 7, criterion 93, `adrs.md` CN38; the number is fixed
+/// at the final PR): a CNC page's profile copy may hold `output_format` `grblhal`, `mach3`,
+/// `mach4` or `linuxcnc` besides `grbl`. Opaque here and read by the CNC extension. A file of 91
+/// or lower opens and exports unchanged; a build that stops at 91 refuses this build's files by
+/// version. Damage (read by the extension): an unknown output format reads as the copy's
+/// built-in's (GRBL) with a notice; nothing is rewritten on read. Goldens (in
+/// `curvyo-editor-wasm`): `cnc_page_v92.curvyo`, `cnc_page_damaged_v92.curvyo`.
+///
+/// Version 93 (`specs/0159-cutting-plotter` slice 7, criterion 82, `adrs.md` PL27; the number is
+/// fixed at the final PR): a plotter page's profile copy may hold `output_format` `dxf` (the
+/// Brother `ScanNCut`). Opaque here and read by the cutter extension. A file of 92 or lower opens
+/// and exports unchanged; a build that stops at 92 refuses this build's files by version. Damage
+/// (read by the extension): a work area 0 mm wide reads as the copy's built-in's with a notice;
+/// nothing is rewritten on read. Goldens (in `curvyo-editor-wasm`): `plotter_page_v93.curvyo`,
+/// `plotter_page_damaged_v93.curvyo`.
+///
+/// Version 94 (`specs/0160-embroidery` slice 11, criterion 132, `adrs.md` EM37; the number is
+/// fixed at the final PR): an embroidery page's profile copy may hold `output_format` `vp3`,
+/// `xxx` or `u01` besides `dst`, `jef`, `exp` and `pes`. Opaque here and read by the embroidery
+/// extension. A file of 93 or lower opens and exports unchanged; a build that stops at 93 refuses
+/// this build's files by version. Damage (read by the extension): an unknown output format reads
+/// as the copy's built-in's (DST) with a notice; nothing is rewritten on read. Goldens (in
+/// `curvyo-editor-wasm`): `embroidery_page_v94.curvyo`, `embroidery_page_damaged_v94.curvyo`.
+///
+/// Version 95 (`specs/0159-cutting-plotter` slice 8, criterion 90, `adrs.md` PL28; the number is
+/// fixed at the final PR): a plotter page's profile copy may hold `output_format` `cutcutgo` and,
+/// on such a copy, `cutcutgo` `{ tool_up_z_mm, tool_down_z_mm, z_feed_mm_min, left_margin_mm }`.
+/// Opaque here and read by the cutter extension. A file of 94 or lower opens and exports
+/// unchanged; a build that stops at 94 refuses this build's files by version. Damage (read by the
+/// extension): a Tool down Z above Tool up Z reads as the defaults with a notice; nothing is
+/// rewritten on read. Goldens (in `curvyo-editor-wasm`): `plotter_page_v95.curvyo`,
+/// `plotter_page_damaged_v95.curvyo`.
+pub const CURRENT_FORMAT_VERSION: u32 = 95;
 
 pub(crate) const ROOT_MAP: &str = "root";
 pub(crate) const KEY_FORMAT_VERSION: &str = "format_version";

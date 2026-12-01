@@ -53,6 +53,17 @@ impl Session {
         self.object_cache.read(&self.document, drag, &self.fonts)
     }
 
+    /// Runs `write`, which commits only to manufacturings (process registers, operations) or the
+    /// root's edit marker, keeping the read of the document it ran on: such a write changes no
+    /// node, so the next read would be the same (`specs/0161-cnc-output` criterion 70).
+    pub(super) fn keeping_read<R>(&mut self, write: impl FnOnce(&mut Self) -> R) -> R {
+        let before = self.document.version();
+        let result = write(self);
+        self.object_cache
+            .keep_across(&before, self.document.version());
+        result
+    }
+
     /// The objects of the context a press may hit: [`Session::objects`] without the hidden and
     /// locked ones (`specs/0050-layers-and-objects-panel` criteria 19 and 20), a Spiro by its
     /// curve or, without solution, by its control polygon.

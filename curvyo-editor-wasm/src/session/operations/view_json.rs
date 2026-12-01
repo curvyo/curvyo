@@ -50,6 +50,11 @@ pub struct OperationsView {
     pub tabs_tool: Option<bool>,
     /// The width chip of the current tab handle (`specs/0139` criterion 6); `None` without one.
     pub tab_chip: Option<super::tabs::TabChipView>,
+    /// On a CNC page, the Profile whose selected items have own tabs: the Select bar's "Operation's
+    /// tabs" action after the Tabs toggle (`specs/0161` criterion 51); `None` elsewhere, and
+    /// then not written.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tabs_back: Option<NodeId>,
 }
 
 /// One operation's row.
@@ -134,18 +139,59 @@ pub enum KindView {
     CutOut,
     /// Image (`specs/0123` criterion 47).
     Image,
-    /// The plotter's Draw (ADR 0098 decision 3; the plotter's Cut is [`KindView::Cut`]).
+    /// The plotter's Draw (ADR 0098 decision 3; the plotter's Cut is [`KindView::Cut`], its
+    /// Score [`KindView::Score`]).
     Draw,
+    /// The plotter's Perforate (`specs/0159` criterion 31).
+    Perforate,
+    /// The plotter's Wavy (`specs/0159` criterion 46).
+    Wavy,
+    /// The plotter's Deboss.
+    Deboss,
+    /// The plotter's Engrave, a scratched centre line (`engrave_line`, not the laser's Engrave).
+    EngraveLine,
+    /// The plotter's Foil.
+    Foil,
     /// The embroidery Running stitch.
     RunningStitch,
+    /// The embroidery Bean stitch (`specs/0160` criterion 34).
+    BeanStitch,
+    /// The embroidery Manual stitch.
+    ManualStitch,
+    /// The embroidery Zigzag stitch.
+    ZigzagStitch,
+    /// The embroidery E-stitch (`specs/0160` criterion 46).
+    EStitch,
+    /// The embroidery Ripple.
+    Ripple,
     /// The embroidery Tatami fill.
     TatamiFill,
     /// The embroidery Satin.
     Satin,
+    /// The embroidery Satin column (`specs/0160` criterion 55).
+    SatinColumn,
+    /// The embroidery Contour fill (`specs/0160` criterion 69).
+    Contour,
+    /// The embroidery Guided fill (`specs/0160` criterion 81).
+    Guided,
+    /// The embroidery Meander fill.
+    Meander,
+    /// The embroidery Circular fill.
+    Circular,
+    /// The embroidery Linear gradient fill ("Gradient").
+    Gradient,
     /// A CNC Profile with Side Outside.
     ProfileOutside,
     /// A CNC Profile with Side Inside.
     ProfileInside,
+    /// A CNC Profile with Side On the line (`specs/0161` criterion 33).
+    ProfileOnLine,
+    /// A CNC Pocket.
+    Pocket,
+    /// A CNC Drill.
+    Drill,
+    /// A CNC V-carve (`specs/0161` criterion 52).
+    VCarve,
     /// A kind this build does not know, or an unreadable record.
     Unknown,
 }
@@ -355,7 +401,8 @@ impl Session {
             select_bar_kinds: self.select_bar_kinds(&active),
             entered_group: self.entered_group_view(),
             pick,
-            tabs_tool: self.tabs_tool_shown().then(|| self.tabs_tool()),
+            tabs_tool: self.tabs_view().0,
+            tabs_back: None,
             tab_chip: self.current_tab_chip(),
         })
     }

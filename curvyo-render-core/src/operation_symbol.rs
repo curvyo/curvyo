@@ -70,16 +70,58 @@ pub enum Glyph {
     Image,
     /// A plotter's Draw (`0159` 7.1): a pen nib slanting up to the right.
     Draw,
+    /// A plotter's Perforate (`0159` 19.1): the Cut square (2.25 to 13.75) dashed 1.5 on 1.5.
+    Perforate,
     /// Embroidery Running stitch (`0160` 2): one dashed line through the middle.
     RunningStitch,
     /// Embroidery Tatami fill: three staggered dashed rows.
     TatamiFill,
     /// Embroidery Satin: a zigzag column.
     Satin,
+    /// Embroidery Bean (`0160` 18.1): the Running line at 2.5 px, dashes 3 on 1.5.
+    BeanStitch,
+    /// Embroidery Manual: a 1 px polyline with a filled 3 x 3 square on each of its four nodes.
+    ManualStitch,
+    /// Embroidery Zigzag: an open zigzag along the line.
+    ZigzagStitch,
+    /// Embroidery E-stitch (`0160` 19.1): a base line with three arms up, a blanket stitch.
+    EStitch,
+    /// Embroidery Ripple: three concentric 32-gons, radii 6.5, 4 and 1.5.
+    Ripple,
+    /// Embroidery Satin column (`0160` 20.1): two rails widening to the right with a zigzag
+    /// between them.
+    SatinColumn,
+    /// Embroidery Contour (`0160` 21.1): three nested closed squares, sides 12, 7 and 2.
+    Contour,
+    /// Embroidery Guided (`0160` 21.1): three dashed arcs, rows that follow a curve.
+    Guided,
+    /// Embroidery Meander: one square wave, one continuous line.
+    Meander,
+    /// Embroidery Circular: a spiral of two turns.
+    Circular,
+    /// Embroidery Gradient: four dashed rows thinning out.
+    Gradient,
     /// CNC Profile outside (`0161` 2): a solid inner square in a dashed outer one.
     ProfileOutside,
     /// CNC Profile inside: a solid outer square around a dashed inner one.
     ProfileInside,
+    /// CNC Profile on the line (`0161` 18.1): a 1 px square with the same square dashed on it.
+    ProfileOnLine,
+    /// CNC Pocket: a 1 px outer square, a dashed square inside it and a small solid one.
+    Pocket,
+    /// CNC Drill: a 1 px circle with a filled 3 x 3 square at its centre.
+    Drill,
+    /// CNC V-carve (`0161` 19.1): a V-groove, the polyline (2, 3) (8, 13) (14, 3).
+    VCarve,
+    /// A plotter's Wavy (`0159` 20.1): a closed box with two waves on its top and bottom edges.
+    Wavy,
+    /// A plotter's Deboss: a line pressed in, a V in its middle.
+    Deboss,
+    /// A plotter's Engrave (`engrave_line`, not the laser's Engrave): a line with three slanted
+    /// 1 px scratches.
+    EngraveLine,
+    /// A plotter's Foil: a closed ribbon.
+    Foil,
 }
 
 /// The dots of the Image glyph by column: the rows (0 to 3) that hold a dot.
@@ -379,13 +421,33 @@ fn remove_mark(mark: CellMark, at: &dyn Fn(f64, f64) -> Point, scale: f64) -> Dr
 /// is all `--panel-muted-fg`.
 fn symbol(glyph: Glyph, at: &dyn Fn(f64, f64) -> Point, scale: f64, muted: bool) -> DrawList {
     let mut list = DrawList::default();
-    let red = matches!(glyph, Glyph::Cut | Glyph::CutOut);
+    let red = matches!(
+        glyph,
+        Glyph::Cut | Glyph::CutOut | Glyph::Perforate | Glyph::Wavy
+    );
     let ink = if muted { OP_MUTED_INK } else { OP_INK };
     let colour = if red && !muted { OP_CUT } else { ink };
     let box_width = OUTLINE_PX / scale;
     match glyph {
         Glyph::Cut => list.extend(square_outline(at, box_width, colour, None)),
         Glyph::CutOut => list.extend(square_outline(at, box_width, colour, Some((4.0, 2.0)))),
+        Glyph::Perforate => {
+            let (near, far) = (2.25, 13.75);
+            let corners = [
+                (near, near),
+                (far, near),
+                (far, far),
+                (near, far),
+                (near, near),
+            ];
+            list.extend(polyline(
+                at,
+                &corners,
+                box_width,
+                colour,
+                Some((1.5, 1.5, 0.0)),
+            ));
+        }
         Glyph::Score => {
             // Five 1.5 px dots every 3 px, centred in the cell: 1.25 to 14.75.
             for dot in 0_u8..5 {
@@ -410,8 +472,28 @@ fn symbol(glyph: Glyph, at: &dyn Fn(f64, f64) -> Point, scale: f64, muted: bool)
         | Glyph::RunningStitch
         | Glyph::TatamiFill
         | Glyph::Satin
+        | Glyph::BeanStitch
+        | Glyph::ManualStitch
+        | Glyph::ZigzagStitch
+        | Glyph::EStitch
+        | Glyph::Ripple
+        | Glyph::SatinColumn
+        | Glyph::Contour
+        | Glyph::Guided
+        | Glyph::Meander
+        | Glyph::Circular
+        | Glyph::Gradient
         | Glyph::ProfileOutside
-        | Glyph::ProfileInside => list.extend(family_symbol(glyph, at, scale, ink)),
+        | Glyph::ProfileInside
+        | Glyph::ProfileOnLine
+        | Glyph::Pocket
+        | Glyph::Drill
+        | Glyph::VCarve => list.extend(family_symbol(glyph, at, scale, ink)),
+        Glyph::Wavy | Glyph::Deboss | Glyph::EngraveLine | Glyph::Foil => {
+            list.extend(crate::plotter_symbol::plotter_symbol(
+                glyph, at, scale, colour,
+            ));
+        }
     }
     list
 }
@@ -444,6 +526,110 @@ fn family_symbol(
                 None,
             ));
         }
+        Glyph::RunningStitch
+        | Glyph::BeanStitch
+        | Glyph::ManualStitch
+        | Glyph::ZigzagStitch
+        | Glyph::EStitch
+        | Glyph::Ripple
+        | Glyph::SatinColumn
+        | Glyph::Contour
+        | Glyph::Guided
+        | Glyph::Meander
+        | Glyph::Circular
+        | Glyph::Gradient
+        | Glyph::TatamiFill
+        | Glyph::Satin => list.extend(stitch_symbol(glyph, at, scale, ink)),
+        Glyph::ProfileOutside | Glyph::ProfileInside => {
+            let (inner, outer) = ((4.25, 4.25, 11.75, 11.75), (1.25, 1.25, 14.75, 14.75));
+            let dash = Some((3.0, 1.5));
+            let outside = glyph == Glyph::ProfileOutside;
+            let thin = 1.0 / scale;
+            list.extend(rect_outline(
+                at,
+                inner,
+                if outside { thin } else { box_width },
+                ink,
+                if outside { None } else { dash },
+            ));
+            list.extend(rect_outline(
+                at,
+                outer,
+                if outside { box_width } else { thin },
+                ink,
+                if outside { dash } else { None },
+            ));
+        }
+        Glyph::ProfileOnLine | Glyph::Pocket | Glyph::Drill | Glyph::VCarve => {
+            list.extend(cnc_symbol(glyph, at, scale, ink));
+        }
+        _ => {}
+    }
+    list
+}
+
+/// A CNC slice 3 kind's symbol (`OperationGlyphs.tsx`, `0161` UX 18.1), in `ink`.
+fn cnc_symbol(
+    glyph: Glyph,
+    at: &dyn Fn(f64, f64) -> Point,
+    scale: f64,
+    ink: crate::color::RgbaColor,
+) -> DrawList {
+    let mut list = DrawList::default();
+    let (thin, box_width) = (1.0 / scale, 1.5 / scale);
+    let dash = Some((3.0, 1.5));
+    match glyph {
+        Glyph::ProfileOnLine => {
+            let square = (2.75, 2.75, 13.25, 13.25);
+            list.extend(rect_outline(at, square, thin, ink, None));
+            list.extend(rect_outline(at, square, box_width, ink, dash));
+        }
+        Glyph::Pocket => {
+            list.extend(rect_outline(
+                at,
+                (1.25, 1.25, 14.75, 14.75),
+                thin,
+                ink,
+                None,
+            ));
+            list.extend(rect_outline(
+                at,
+                (4.25, 4.25, 11.75, 11.75),
+                box_width,
+                ink,
+                dash,
+            ));
+            list.extend(rect_outline(at, (7.0, 7.0, 9.0, 9.0), box_width, ink, None));
+        }
+        Glyph::Drill => {
+            let ring: Vec<(f64, f64)> = (0..=32)
+                .map(|k| {
+                    let a = f64::from(k) * std::f64::consts::TAU / 32.0;
+                    (8.0 + 5.5 * a.cos(), 8.0 + 5.5 * a.sin())
+                })
+                .collect();
+            list.extend(polyline(at, &ring, thin, ink, None));
+            list.extend(filled_rect(at(6.5, 6.5), at(9.5, 9.5), ink));
+        }
+        Glyph::VCarve => {
+            let groove = [(2.0, 3.0), (8.0, 13.0), (14.0, 3.0)];
+            list.extend(polyline(at, &groove, box_width, ink, None));
+        }
+        _ => {}
+    }
+    list
+}
+
+/// An embroidery kind's symbol (`OperationGlyphs.tsx`, `0160` UX 2 and 18.1), in `ink`.
+fn stitch_symbol(
+    glyph: Glyph,
+    at: &dyn Fn(f64, f64) -> Point,
+    scale: f64,
+    ink: crate::color::RgbaColor,
+) -> DrawList {
+    let mut list = DrawList::default();
+    let box_width = 1.5 / scale;
+    match glyph {
         Glyph::RunningStitch => {
             list.extend(polyline(
                 at,
@@ -475,28 +661,168 @@ fn family_symbol(
             ];
             list.extend(polyline(at, &zigzag, box_width, ink, None));
         }
-        Glyph::ProfileOutside | Glyph::ProfileInside => {
-            let (inner, outer) = ((4.25, 4.25, 11.75, 11.75), (1.25, 1.25, 14.75, 14.75));
-            let dash = Some((3.0, 1.5));
-            let outside = glyph == Glyph::ProfileOutside;
-            let thin = 1.0 / scale;
-            list.extend(rect_outline(
+        Glyph::BeanStitch => {
+            list.extend(polyline(
                 at,
-                inner,
-                if outside { thin } else { box_width },
+                &[(2.0, 8.0), (14.0, 8.0)],
+                2.5 / scale,
                 ink,
-                if outside { None } else { dash },
+                Some((3.0, 1.5, 0.0)),
             ));
-            list.extend(rect_outline(
+        }
+        Glyph::ManualStitch => {
+            let nodes = [(2.0, 12.0), (6.0, 5.0), (10.0, 11.0), (14.0, 4.0)];
+            list.extend(polyline(at, &nodes, 1.0 / scale, ink, None));
+            for (x, y) in nodes {
+                list.extend(filled_rect(at(x - 1.5, y - 1.5), at(x + 1.5, y + 1.5), ink));
+            }
+        }
+        Glyph::ZigzagStitch => {
+            let zigzag = [
+                (2.0, 10.0),
+                (4.0, 6.0),
+                (6.0, 10.0),
+                (8.0, 6.0),
+                (10.0, 10.0),
+                (12.0, 6.0),
+                (14.0, 10.0),
+            ];
+            list.extend(polyline(at, &zigzag, box_width, ink, None));
+        }
+        Glyph::EStitch => {
+            list.extend(polyline(
                 at,
-                outer,
-                if outside { box_width } else { thin },
+                &[(2.0, 12.0), (14.0, 12.0)],
+                box_width,
                 ink,
-                if outside { dash } else { None },
+                None,
             ));
+            for x in [4.0, 8.0, 12.0] {
+                list.extend(polyline(at, &[(x, 12.0), (x, 5.0)], box_width, ink, None));
+            }
+        }
+        Glyph::Ripple => {
+            for r in [6.5, 4.0, 1.5] {
+                let ring: Vec<(f64, f64)> = (0..=32)
+                    .map(|k| {
+                        let a = f64::from(k) * std::f64::consts::TAU / 32.0;
+                        (8.0 + r * a.cos(), 8.0 + r * a.sin())
+                    })
+                    .collect();
+                list.extend(polyline(at, &ring, box_width, ink, None));
+            }
+        }
+        Glyph::SatinColumn => list.extend(satin_column_symbol(at, scale, ink)),
+        Glyph::Contour => list.extend(contour_symbol(at, box_width, ink)),
+        Glyph::Guided | Glyph::Meander | Glyph::Circular | Glyph::Gradient => {
+            list.extend(fill_symbol(glyph, at, box_width, ink));
         }
         _ => {}
     }
+    list
+}
+
+/// The symbols of slice 7's fills (`0160` UX 21.1): Guided's three dashed arcs, Meander's square
+/// wave, Circular's two-turn spiral and Gradient's thinning dashed rows.
+fn fill_symbol(
+    glyph: Glyph,
+    at: &dyn Fn(f64, f64) -> Point,
+    width: f64,
+    ink: crate::color::RgbaColor,
+) -> DrawList {
+    let mut list = DrawList::default();
+    match glyph {
+        Glyph::Guided => {
+            for dy in [0.0, 4.0, 8.0] {
+                let arc: Vec<(f64, f64)> =
+                    [(2.0, 6.0), (5.0, 4.0), (8.0, 3.5), (11.0, 4.0), (14.0, 6.0)]
+                        .iter()
+                        .map(|&(x, y)| (x, y + dy))
+                        .collect();
+                list.extend(polyline(at, &arc, width, ink, Some((3.0, 1.0, 0.0))));
+            }
+        }
+        Glyph::Meander => {
+            let wave = [
+                (2.0, 13.0),
+                (2.0, 3.0),
+                (6.0, 3.0),
+                (6.0, 13.0),
+                (10.0, 13.0),
+                (10.0, 3.0),
+                (14.0, 3.0),
+                (14.0, 13.0),
+            ];
+            list.extend(polyline(at, &wave, width, ink, None));
+        }
+        Glyph::Circular => {
+            let spiral: Vec<(f64, f64)> = (0..=48)
+                .map(|k| {
+                    let theta = f64::from(k) * std::f64::consts::PI / 12.0;
+                    let r = 1.0 + 5.5 * theta / (4.0 * std::f64::consts::PI);
+                    (8.0 + r * theta.cos(), 8.0 + r * theta.sin())
+                })
+                .collect();
+            list.extend(polyline(at, &spiral, width, ink, None));
+        }
+        _ => {
+            for y in [2.5, 4.5, 7.5, 12.5] {
+                list.extend(polyline(
+                    at,
+                    &[(2.0, y), (14.0, y)],
+                    width,
+                    ink,
+                    Some((3.0, 1.0, 0.0)),
+                ));
+            }
+        }
+    }
+    list
+}
+
+/// The Contour symbol (`0160` UX 21.1): three nested closed squares, sides 12, 7 and 2.
+fn contour_symbol(
+    at: &dyn Fn(f64, f64) -> Point,
+    width: f64,
+    ink: crate::color::RgbaColor,
+) -> DrawList {
+    let mut list = DrawList::default();
+    for side in [12.0, 7.0, 2.0] {
+        let h = side / 2.0;
+        let ring = [
+            (8.0 - h, 8.0 - h),
+            (8.0 + h, 8.0 - h),
+            (8.0 + h, 8.0 + h),
+            (8.0 - h, 8.0 + h),
+            (8.0 - h, 8.0 - h),
+        ];
+        list.extend(polyline(at, &ring, width, ink, None));
+    }
+    list
+}
+
+/// The Satin column symbol (`0160` UX 20.1): two 1.5 px rails widening to the right and a 1 px
+/// zigzag between them.
+fn satin_column_symbol(
+    at: &dyn Fn(f64, f64) -> Point,
+    scale: f64,
+    ink: crate::color::RgbaColor,
+) -> DrawList {
+    let mut list = DrawList::default();
+    for rail in [[(2.0, 5.0), (14.0, 3.0)], [(2.0, 11.0), (14.0, 13.0)]] {
+        list.extend(polyline(at, &rail, 1.5 / scale, ink, None));
+    }
+    let zigzag = [
+        (3.0, 11.17),
+        (4.5, 4.58),
+        (6.0, 11.67),
+        (7.5, 4.08),
+        (9.0, 12.17),
+        (10.5, 3.58),
+        (12.0, 12.67),
+        (13.5, 3.08),
+    ];
+    list.extend(polyline(at, &zigzag, 1.0 / scale, ink, None));
     list
 }
 
@@ -546,7 +872,7 @@ fn rect_outline(
 
 /// Lines through `points` (box pixels); `dash` = (on, off, phase) pixels per segment, the phase
 /// shifting where the first dash starts, or solid lines.
-fn polyline(
+pub(crate) fn polyline(
     at: &dyn Fn(f64, f64) -> Point,
     points: &[(f64, f64)],
     width_mm: f64,

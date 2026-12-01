@@ -1,9 +1,10 @@
 //! The stitch list writer of the plan (`specs/0160-embroidery` criteria 10, 15, `adrs.md` EM3,
-//! EM10): jumps from the work-area centre, trims, jumps and colour changes between blocks, and every
-//! step longer than the limit split into equal parts of whole tenths.
+//! EM10): jumps from the work-area centre, trims, jumps and colour changes between blocks; a step
+//! longer than the limit is split into equal parts of whole tenths.
 
 use crate::operation::ThreadColour;
 use crate::profile::DST_MAX_STITCH;
+use crate::sewing_order::TrimAfter;
 use crate::stitch::{Stitch, StitchKind, StitchPoint, TenthMm};
 
 /// A travel between two blocks of one colour longer than this is a trim (Proposal: 5 mm).
@@ -11,7 +12,7 @@ pub const TRIM_ABOVE: TenthMm = TenthMm::new(50);
 
 /// The points that split the step `from` to `to` into equal parts no longer than `max` in X or
 /// Y, each rounded to whole tenths, `to` last (EM3: the parts sum exactly).
-fn split(from: StitchPoint, to: StitchPoint, max: TenthMm) -> Vec<StitchPoint> {
+pub(crate) fn split(from: StitchPoint, to: StitchPoint, max: TenthMm) -> Vec<StitchPoint> {
     let (dx, dy) = (to.x.get() - from.x.get(), to.y.get() - from.y.get());
     let longest = dx.unsigned_abs().max(dy.unsigned_abs());
     let max = max.get().unsigned_abs().max(1);
@@ -35,18 +36,21 @@ pub(crate) struct Emitter {
     stitches: Vec<Stitch>,
     at: StitchPoint,
     thread: Option<ThreadColour>,
-    max_stitch: TenthMm,
+    /// A travel longer than this between blocks of one colour is a trim (criterion 111).
+    trim_over: TenthMm,
+    /// The last block's item (operation, item) and its operation's Trim after.
+    last: Option<((usize, usize), TrimAfter)>,
 }
 
 impl Emitter {
-    /// A list that starts at the work-area centre; no stitch longer than `max_stitch` (at most the DST
-    /// limit).
-    pub(crate) fn new(max_stitch: TenthMm) -> Self {
+    /// A list that starts at the work-area centre, trimming travels longer than `trim_over`.
+    pub(crate) const fn new(trim_over: TenthMm) -> Self {
         Self {
             stitches: Vec::new(),
             at: StitchPoint::ORIGIN,
             thread: None,
-            max_stitch: max_stitch.min(DST_MAX_STITCH),
+            trim_over,
+            last: None,
         }
     }
 
@@ -69,31 +73,42 @@ impl Emitter {
         }
     }
 
-    /// Starts a block at `start` in `thread` (criterion 10): a colour change before a new
-    /// colour, a trim before a travel over 5 mm in the same colour, the jumps there, and the
-    /// first needle point at `start`.
-    pub(crate) fn enter(&mut self, start: StitchPoint, thread: ThreadColour) {
+    /// Starts a block of item `item` (operation, item) at `start` in `thread`, its operation's
+    /// Trim after `after` (criteria 10, 111): a colour change before a new colour; in the same
+    /// colour after another item a trim as the last item's Trim after says (Automatic: a travel
+    /// over Trim over); the jumps there, and the first needle point at `start`.
+    pub(crate) fn enter(
+        &mut self,
+        start: StitchPoint,
+        thread: ThreadColour,
+        item: (usize, usize),
+        after: TrimAfter,
+    ) {
+        let rule = match self.last {
+            Some((last, rule)) if last != item => rule,
+            _ => TrimAfter::Automatic,
+        };
+        let far = self.at.distance_mm(start) > self.trim_over.mm();
         match self.thread {
             Some(current) if current != thread => self.push(self.at, StitchKind::ColourChange),
-            Some(_) if self.at.distance_mm(start) > TRIM_ABOVE.mm() => {
+            Some(_)
+                if (rule == TrimAfter::Always && start != self.at)
+                    || (rule == TrimAfter::Automatic && far) =>
+            {
                 self.push(self.at, StitchKind::Trim);
             }
             _ => {}
         }
+        self.last = Some((item, after));
         self.thread = Some(thread);
         self.travel(start);
         self.push(start, StitchKind::Normal);
     }
 
-    /// Sews to each of `points` in turn, a repeat of the current point left out.
-    pub(crate) fn sew(&mut self, points: &[StitchPoint]) {
+    /// Sews to each of `points` in turn, already split to the limit ([`crate::item_stitches`]).
+    pub(crate) fn sew_split(&mut self, points: &[StitchPoint]) {
         for &to in points {
-            if to == self.at {
-                continue;
-            }
-            for point in split(self.at, to, self.max_stitch) {
-                self.push(point, StitchKind::Normal);
-            }
+            self.push(to, StitchKind::Normal);
         }
     }
 
@@ -117,10 +132,14 @@ mod tests {
     #[test]
     fn a_30_mm_travel_is_three_jumps_and_a_long_stitch_is_split() {
         use StitchKind::{End, Jump, Normal};
-        let mut e = Emitter::new(DST_MAX_STITCH);
+        let mut e = Emitter::new(TRIM_ABOVE);
         let red = ThreadColour::rgb(200, 0, 0);
-        e.enter(StitchPoint::new(300, 0), red);
-        e.sew(&[StitchPoint::new(300, 250)]);
+        e.enter(StitchPoint::new(300, 0), red, (0, 0), TrimAfter::Automatic);
+        e.sew_split(&split(
+            StitchPoint::new(300, 0),
+            StitchPoint::new(300, 250),
+            DST_MAX_STITCH,
+        ));
         let s = e.finish();
         assert_eq!(
             kinds(&s),
@@ -138,12 +157,12 @@ mod tests {
         use StitchKind::{ColourChange, End, Jump, Normal, Trim};
         let red = ThreadColour::rgb(200, 0, 0);
         let blue = ThreadColour::rgb(0, 0, 200);
-        let mut e = Emitter::new(DST_MAX_STITCH);
-        e.enter(StitchPoint::new(0, 0), red);
-        e.sew(&[StitchPoint::new(10, 0)]);
-        e.enter(StitchPoint::new(40, 0), red);
-        e.enter(StitchPoint::new(140, 0), red);
-        e.enter(StitchPoint::new(150, 0), blue);
+        let mut e = Emitter::new(TRIM_ABOVE);
+        e.enter(StitchPoint::new(0, 0), red, (0, 0), TrimAfter::Automatic);
+        e.sew_split(&[StitchPoint::new(10, 0)]);
+        e.enter(StitchPoint::new(40, 0), red, (0, 0), TrimAfter::Automatic);
+        e.enter(StitchPoint::new(140, 0), red, (0, 0), TrimAfter::Automatic);
+        e.enter(StitchPoint::new(150, 0), blue, (0, 0), TrimAfter::Automatic);
         assert_eq!(
             kinds(&e.finish()),
             [

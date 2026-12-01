@@ -103,7 +103,7 @@ fn keys_of<'a>(outlines: impl Iterator<Item = &'a TabOutline>) -> Vec<String> {
 impl Session {
     /// The path rows of the item part of operation `op`, `None` when no selected item runs in it.
     pub(in crate::session) fn item_path_view(&self, op: NodeId) -> Option<ItemPathView> {
-        let outlines = self.tab_outlines(Some(op));
+        let outlines = self.laser_tab_outlines(Some(op));
         if outlines.is_empty() {
             return None;
         }
@@ -126,12 +126,16 @@ impl Session {
             };
             ItemOptionsView {
                 own,
-                summary: (own == Some(false)).then(|| closed[0].path.summary()),
+                summary: closed[0]
+                    .laser
+                    .as_ref()
+                    .filter(|_| own == Some(false))
+                    .map(|l| l.path.summary()),
                 values: (own == Some(true)).then(|| PathOptionsView::of(owns[0])),
             }
         });
         let start = (!closed.is_empty()).then(|| {
-            let set = closed.iter().filter(|o| o.entry.is_some()).count();
+            let set = closed.iter().filter(|o| o.entry().is_some()).count();
             let readout = match (set, closed.len()) {
                 (0, _) => "Automatic".to_owned(),
                 (_, 1) => "Set".to_owned(),
@@ -143,11 +147,11 @@ impl Session {
             }
         });
         let direction = (!open.is_empty()).then(|| {
-            let first = direction_name(open[0].entry);
+            let first = direction_name(open[0].entry());
             ItemDirectionView {
                 value: open
                     .iter()
-                    .all(|o| direction_name(o.entry) == first)
+                    .all(|o| direction_name(o.entry()) == first)
                     .then_some(first),
             }
         });
@@ -179,9 +183,12 @@ impl Session {
     /// (criterion 21): Own copies the operation's values ("Own path options"), Operation's drops
     /// the own blocks ("Back to the operation's"). Whether it wrote.
     pub fn set_selection_path_own(&mut self, op: NodeId, own: bool) -> bool {
-        let outlines = self.tab_outlines(Some(op));
+        let outlines = self.laser_tab_outlines(Some(op));
         let closed = outlines.iter().filter(|o| o.measured.closed());
-        let Some(path) = outlines.first().map(|o| o.path) else {
+        let Some(path) = outlines
+            .first()
+            .and_then(|o| o.laser.as_ref().map(|l| l.path))
+        else {
             return false;
         };
         let records = self
@@ -222,7 +229,7 @@ impl Session {
     ) -> Result<bool, String> {
         let field = PathField::of(option).ok_or_else(|| "Enter a number.".to_owned())?;
         let edit = field.typed(value).map_err(str::to_owned)?;
-        let outlines = self.tab_outlines(Some(op));
+        let outlines = self.laser_tab_outlines(Some(op));
         let records = self
             .document
             .operation_records(op, ItemRecord::PathOwn)
@@ -292,10 +299,10 @@ impl Session {
     /// The Automatic button of operation `op` (criterion 19): every selected closed outline
     /// returns to Automatic, one step "Automatic start". Whether it wrote.
     pub fn set_selection_start_automatic(&mut self, op: NodeId) -> bool {
-        let outlines = self.tab_outlines(Some(op));
+        let outlines = self.laser_tab_outlines(Some(op));
         let changes: Vec<(&TabOutline, Option<OutlineEntry>)> = outlines
             .iter()
-            .filter(|o| o.measured.closed() && o.entry.is_some())
+            .filter(|o| o.measured.closed() && o.entry().is_some())
             .map(|o| (o, None))
             .collect();
         let writes = self.entry_writes(&changes);
@@ -311,7 +318,7 @@ impl Session {
             "reversed" => Some(OutlineEntry::Direction(Direction::Reversed)),
             _ => return false,
         };
-        let outlines = self.tab_outlines(Some(op));
+        let outlines = self.laser_tab_outlines(Some(op));
         let changes: Vec<(&TabOutline, Option<OutlineEntry>)> = outlines
             .iter()
             .filter(|o| !o.measured.closed())

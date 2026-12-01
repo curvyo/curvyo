@@ -30,6 +30,13 @@ pub(in crate::session) enum RecordKind {
     Machine,
     /// A machine record of any family a Machines tab edit changed (ADR 0098 decision 4).
     MachineEdit,
+    /// A fabric record a Fabrics tab edit changed (`specs/0160-embroidery` criterion 95).
+    Fabric,
+    /// A cutter material record a plotter Materials tab edit changed (`specs/0159` criterion
+    /// 57).
+    CutterMaterial,
+    /// A CNC tool record a Tools tab edit changed (`specs/0161` criterion 61).
+    CncTool,
 }
 
 /// One record a step changed: its texts around the step (`None`: absent).
@@ -138,6 +145,14 @@ impl Journal {
             .flatten()
     }
 
+    /// The kind of the record part of `step`, `None` for a step without one.
+    pub(in crate::session) fn kind_of(&self, step: StepRef) -> Option<RecordKind> {
+        self.entries
+            .iter()
+            .find(|entry| entry.step == step)
+            .map(|entry| entry.kind)
+    }
+
     fn recount(&mut self) {
         self.bytes = self.entries.iter().map(Entry::bytes).sum();
     }
@@ -178,7 +193,11 @@ impl Session {
                 Direction::Redo => "redone",
             };
             return Some(match kind {
-                RecordKind::Material | RecordKind::MachineEdit => {
+                RecordKind::Material
+                | RecordKind::MachineEdit
+                | RecordKind::Fabric
+                | RecordKind::CutterMaterial
+                | RecordKind::CncTool => {
                     format!("Only the project was {done}; {name} is too old.")
                 }
                 RecordKind::Machine => {
@@ -195,6 +214,11 @@ impl Session {
             RecordKind::MachineEdit => {
                 self.revert_machine_edit_records(direction, &name, &mut records)
             }
+            RecordKind::Fabric => self.revert_fabric_records(direction, &name, &mut records),
+            RecordKind::CutterMaterial => {
+                self.revert_cutter_records(direction, &name, &mut records)
+            }
+            RecordKind::CncTool => self.revert_cnc_tool_records(direction, &name, &mut records),
         };
         if let Some(entry) = self
             .library_journal

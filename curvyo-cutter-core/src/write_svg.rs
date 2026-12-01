@@ -1,19 +1,35 @@
-//! The Design Space SVG writer (`specs/0159-cutting-plotter` criteria 11, 16, `adrs.md` PL6): one
-//! group of stroked paths per operation on the sheet around the work area (the mat for a
-//! Cricut), mm from the sheet's corner, no date and no random id.
+//! The Design Space SVG writer (`specs/0159-cutting-plotter` criteria 11, 16, 40, 49, `adrs.md` PL6,
+//! PL16): one group of stroked paths per operation on the sheet around the work area (the mat for
+//! a Cricut), mm from the sheet's corner, no date and no random id.
 
 use std::fmt::Write as _;
 
 use curvyo_document_core::{DocumentSize, Point};
 use curvyo_geometry_core::{PointUm, mm_of_um};
 
-use crate::job::CutterJob;
+use crate::job::{CutterJob, OperationRun, RunPath};
 use crate::operation::OpKind;
+use crate::picks::Blade;
 
 /// The colours of the Cut groups in operation order; Draw is black.
 pub const CUT_COLOURS: [&str; 6] = [
     "#E5352B", "#1F6FB4", "#2CA02C", "#9467BD", "#FF7F0E", "#8C564B",
 ];
+
+/// The stroke of a Draw group.
+const DRAW_COLOUR: &str = "#000000";
+/// The stroke of a Score group (`ux-notes.md` C24).
+const SCORE_COLOUR: &str = "#17BECF";
+/// The stroke of a Perforate group, its own and no slot of the Cut cycle (`ux-notes.md` C24, M14).
+const PERFORATE_COLOUR: &str = "#E377C2";
+/// The stroke of a Wavy group (`ux-notes.md` C30).
+const WAVY_COLOUR: &str = "#BCBD22";
+/// The stroke of a Deboss group (`ux-notes.md` C30).
+const DEBOSS_COLOUR: &str = "#7F7F7F";
+/// The stroke of an Engrave group (`ux-notes.md` C30).
+const ENGRAVE_COLOUR: &str = "#393B79";
+/// The stroke of a Foil group, every size (`ux-notes.md` C30).
+const FOIL_COLOUR: &str = "#D4AF37";
 
 /// The stroke width of every path, in mm.
 const STROKE_MM: &str = "0.250";
@@ -71,7 +87,13 @@ pub fn write_svg(job: &CutterJob, sheet: DocumentSize) -> String {
             continue;
         }
         let colour = match run.kind {
-            OpKind::Draw => "#000000",
+            OpKind::Draw => DRAW_COLOUR,
+            OpKind::Score => SCORE_COLOUR,
+            OpKind::Perforate => PERFORATE_COLOUR,
+            OpKind::Wavy => WAVY_COLOUR,
+            OpKind::Deboss => DEBOSS_COLOUR,
+            OpKind::EngraveLine => ENGRAVE_COLOUR,
+            OpKind::Foil => FOIL_COLOUR,
             OpKind::Cut => {
                 let c = CUT_COLOURS[cut_index % CUT_COLOURS.len()];
                 cut_index += 1;
@@ -79,19 +101,50 @@ pub fn write_svg(job: &CutterJob, sheet: DocumentSize) -> String {
             }
         };
         let id = unique_id(&run.name, &mut ids);
-        let label = escape(&run.name);
+        let label = escape(&label_of(run));
         let _ = writeln!(
             out,
             "  <g id=\"{id}\" inkscape:label=\"{label}\" inkscape:groupmode=\"layer\" \
              fill=\"none\" stroke=\"{colour}\" stroke-width=\"{STROKE_MM}\">"
         );
         for path in &run.paths {
-            let _ = writeln!(out, "    <path d=\"{}\"/>", path_data(path));
+            let _ = writeln!(out, "    <path d=\"{}\"/>", run_path_data(path));
         }
         out.push_str("  </g>\n");
     }
     out.push_str("</svg>\n");
     out
+}
+
+/// The group's label: the name with " - <tool>" where the maker sets a tool in Design Space
+/// (criteria 40, 49); a Fine-point Cut, a Perforate and a Draw keep the bare name; then
+/// " - <setting>" of a linked material (criterion 60).
+fn label_of(run: &OperationRun) -> String {
+    let tool = match run.kind {
+        OpKind::Score => Some(run.options.tool.label().to_owned()),
+        OpKind::Cut if run.options.blade != Blade::FinePoint => {
+            Some(run.options.blade.tool_name().to_owned())
+        }
+        OpKind::Deboss => Some("Debossing tip".to_owned()),
+        OpKind::EngraveLine => Some("Engraving tip".to_owned()),
+        OpKind::Wavy => Some("Wavy blade".to_owned()),
+        OpKind::Foil => Some(format!("Foil {}", run.options.size.label().to_lowercase())),
+        OpKind::Cut | OpKind::Perforate | OpKind::Draw => None,
+    };
+    let label = tool.map_or_else(|| run.name.clone(), |tool| format!("{} - {tool}", run.name));
+    match run.material.as_deref() {
+        Some(setting) if !setting.is_empty() => format!("{label} - {setting}"),
+        _ => label,
+    }
+}
+
+/// The `d` of one run path: its pieces as subpaths, one `<path>` per item path (`adrs.md` PL16).
+fn run_path_data(path: &RunPath) -> String {
+    path.pieces
+        .iter()
+        .map(|piece| path_data(piece))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The `d` of one path: a closed path (ending on its start) ends with `Z`.

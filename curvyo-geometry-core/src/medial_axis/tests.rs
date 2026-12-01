@@ -222,7 +222,7 @@ fn errors(axis: &MedialAxis, truth: &[Truth]) -> (f64, f64) {
 fn single_axis(strokes: &[Stroke]) -> MedialAxis {
     let regions = union(strokes);
     assert_eq!(regions.len(), 1);
-    medial_axis(&regions[0]).unwrap()
+    medial_axis(&regions[0], super::Ends::Trimmed).unwrap()
 }
 
 fn check(name: &str, strokes: &[Stroke], edges: usize, rings: usize) {
@@ -395,12 +395,12 @@ fn two_holes_touching_at_a_vertex_triangulate() {
             square(10_000, 10_000, 8_000, true),
         ],
     };
-    let axis = medial_axis(&region).unwrap();
+    let axis = medial_axis(&region, super::Ends::Trimmed).unwrap();
     assert!(!axis.edges.is_empty() || !axis.rings.is_empty());
 }
 
 /// The CPU time this thread has used.
-fn thread_time_unscaled() -> std::time::Duration {
+pub(crate) fn thread_time_unscaled() -> std::time::Duration {
     #[cfg(unix)]
     {
         let now = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
@@ -487,7 +487,7 @@ fn the_skeleton_of_a_twenty_shape_drawing_stays_in_budget() {
     for _ in 0..3 {
         let start = thread_time();
         for region in &regions {
-            medial_axis(region).unwrap();
+            medial_axis(region, super::Ends::Trimmed).unwrap();
         }
         best = best.min(thread_time().saturating_sub(start));
     }
@@ -542,7 +542,7 @@ pub(crate) fn noisy_bar() -> Region {
 
 #[test]
 fn a_noisy_bar_keeps_one_axis_near_its_centre() {
-    let mut axis = medial_axis(&noisy_bar()).unwrap();
+    let mut axis = medial_axis(&noisy_bar(), super::Ends::Trimmed).unwrap();
     let ends = axis.edges.len();
     // No spur into a jaggy: every sample keeps most of the bar's clearance.
     let thinnest = axis

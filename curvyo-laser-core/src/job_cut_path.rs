@@ -159,7 +159,7 @@ impl CutRun {
     /// that covers it (criterion 19).
     pub(crate) fn start_arc(&self, at: PathFraction) -> f64 {
         let m = &self.measured;
-        let arc = m.arc_of(at);
+        let arc = crate::cut_tabs::arc_of(m, at);
         let covering = self.spans.iter().find(|span| {
             let d = (arc - span.start()).rem_euclid(m.length());
             d < span.width - SPECK

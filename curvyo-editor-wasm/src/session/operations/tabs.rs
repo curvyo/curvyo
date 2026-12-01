@@ -1,19 +1,20 @@
 //! The edits of the tabs of the selected items (`specs/0139` criteria 5, 6, 12; `ux-notes.md` 4,
-//! 5.1, 7, 8): the Tabs tool's add, a handle's drag, delete and width, the Own and Operation's
-//! presses, each one step; the pointer and keys hand on to the start markers.
+//! 5.1, 7, 8; `0161` criterion 51): the Tabs tool's add, a handle's drag, delete and width, the
+//! Own and Operation's presses, each one step, on a laser or a CNC page alike (the family's
+//! width and shortest piece come with the outline); the pointer and keys hand on to the start
+//! markers.
 
+use curvyo_document_core::own_tabs::{OwnTab, OwnTabs, read_own_tabs};
 use curvyo_document_core::{
     ADD_TAB_COMMIT_LABEL, DELETE_TAB_COMMIT_LABEL, MOVE_TAB_COMMIT_LABEL, NodeId,
     OPERATIONS_TABS_COMMIT_LABEL, OWN_TABS_COMMIT_LABEL, Point, TAB_WIDTH_COMMIT_LABEL,
 };
-use curvyo_laser_core::settings::CutLength;
-use curvyo_laser_core::tabs::{
-    Measured, OwnTab, OwnTabs, TabSpan, add, read_own_tabs, slide, with_width,
-};
+use curvyo_geometry_core::outline_tabs::{add, fraction_of, slide, with_width};
+use curvyo_laser_core::tabs::{Measured, NO_ROOM_TEXT, TabSpan};
 use serde::Serialize;
 
 use super::super::Session;
-use super::tab_outlines::TabOutline;
+use super::tab_outlines::{FamilyWidth, TabOutline};
 
 /// The pointer within this of a cut path adds a tab there (UX 4.3).
 const ADD_PX: f64 = 6.0;
@@ -83,11 +84,26 @@ impl Session {
         self.operations.tabs.tool && self.tabs_tool_shown()
     }
 
-    /// Whether the Tabs toggle shows: a selected item runs in a Cut or Cut-out and the Toolpath
-    /// view is off (UX 4.2).
+    /// Whether the Tabs toggle shows: a selected item runs in a Cut or Cut-out (a Profile on a
+    /// CNC page) and the Toolpath view is off (UX 4.2, `0161` UX 19.1).
     #[must_use]
     pub fn tabs_tool_shown(&self) -> bool {
         !self.toolpath_view_on() && !self.tab_outlines(None).is_empty()
+    }
+
+    /// The Operations tab's Tabs toggle (`None` while it does not show, else whether it is on)
+    /// and its "Back to the operation's" target, the first operation in which a selected item
+    /// has own tabs (`specs/0161` criterion 51), from one read of the selected outlines.
+    pub(in crate::session) fn tabs_view(&self) -> (Option<bool>, Option<NodeId>) {
+        if self.toolpath_view_on() {
+            return (None, None);
+        }
+        let outlines = self.tab_outlines(None);
+        if outlines.is_empty() {
+            return (None, None);
+        }
+        let back = outlines.iter().find(|o| o.own).map(|o| o.op);
+        (Some(self.operations.tabs.tool), back)
     }
 
     /// Turns the Tabs tool on or off; whether it changed (no step).
@@ -111,13 +127,13 @@ impl Session {
         &mut self,
         outline: &TabOutline,
         spans: &[TabSpan],
-        widths: &[Option<CutLength>],
+        widths: &[Option<FamilyWidth>],
         label: &str,
     ) -> bool {
         let records = self.document.operation_tabs(outline.op).unwrap_or_default();
         let mut own = records
             .get(&outline.key)
-            .and_then(|value| read_own_tabs(value).ok())
+            .and_then(|value| read_own_tabs(value, outline.width.reader()).ok())
             .unwrap_or_default();
         if !records.contains_key(&outline.key) {
             for other in self.tab_outlines(Some(outline.op)) {
@@ -130,7 +146,7 @@ impl Session {
             }
         }
         own.set(outline.reference.clone(), own_tabs(outline, spans, widths));
-        let serde_json::Value::Object(map) = own.to_value() else {
+        let serde_json::Value::Object(map) = own.to_value(FamilyWidth::stored) else {
             return false;
         };
         let (op, key) = (outline.op, outline.key.clone());
@@ -178,8 +194,14 @@ impl Session {
         };
         let snap = SNAP_PX / scale * 1000.0;
         let arc = slide_snap(&outline.measured, arc, snap);
-        let width = outline.settings.tab_width.mm() * 1000.0;
-        let Some((spans, index)) = add(&outline.measured, &outline.spans, arc, width) else {
+        let width = outline.width.um();
+        let Some((spans, index)) = add(
+            &outline.measured,
+            &outline.spans,
+            arc,
+            width,
+            outline.min_piece,
+        ) else {
             // No room: nothing changes and the press is the Tabs tool's (UX 4.3).
             return true;
         };
@@ -243,6 +265,7 @@ impl Session {
             drag.index,
             target,
             snap,
+            drag.outline.min_piece,
         );
         drag.centre = moved.centre;
         drag.snapped = moved.snapped;
@@ -269,7 +292,7 @@ impl Session {
         let mut order: Vec<usize> = (0..spans.len()).collect();
         order.sort_by(|&a, &b| spans[a].centre.total_cmp(&spans[b].centre));
         let sorted: Vec<TabSpan> = order.iter().map(|&i| spans[i]).collect();
-        let widths: Vec<Option<CutLength>> =
+        let widths: Vec<Option<FamilyWidth>> =
             order.iter().map(|&i| drag.outline.widths[i]).collect();
         self.write_tabs(&drag.outline, &sorted, &widths, MOVE_TAB_COMMIT_LABEL);
         true
@@ -345,6 +368,7 @@ impl Session {
     pub(in crate::session) fn tabs_escape(&mut self) -> bool {
         if self.operations.tabs.current.take().is_some()
             | self.operations.tabs.start_current.take().is_some()
+            | self.centre_escape()
         {
             return true;
         }
@@ -367,18 +391,25 @@ impl Session {
     /// "Tab width" (criterion 6). `Ok(false)` without a current tab or when nothing changes.
     ///
     /// # Errors
-    /// "Width is 0.10 to 20.00 mm." or "No room for this width."
+    /// The family's range ("Width is 0.10 to 20.00 mm." on a laser page, "Width is 1 to 50 mm."
+    /// on a CNC page) or "No room for this width."
     pub fn set_current_tab_width(&mut self, mm: Option<f64>) -> Result<bool, String> {
         let Some((outline, index)) = self.current_outline() else {
             return Ok(false);
         };
         let own = match mm {
-            Some(mm) => Some(CutLength::typed_tab(mm).map_err(str::to_owned)?),
+            Some(mm) => Some(outline.width.typed(mm).map_err(str::to_owned)?),
             None => None,
         };
-        let width = own.unwrap_or(outline.settings.tab_width).mm() * 1000.0;
-        let spans =
-            with_width(&outline.measured, &outline.spans, index, width).map_err(str::to_owned)?;
+        let width = own.unwrap_or(outline.width).um();
+        let spans = with_width(
+            &outline.measured,
+            &outline.spans,
+            index,
+            width,
+            outline.min_piece,
+        )
+        .ok_or_else(|| NO_ROOM_TEXT.to_owned())?;
         let mut widths = outline.widths.clone();
         if widths[index] == own && outline.own {
             return Ok(false);
@@ -404,7 +435,7 @@ impl Session {
                 for o in outlines.iter().filter(|o| o.key == key) {
                     record.set(o.reference.clone(), own_tabs(o, &o.spans, &o.widths));
                 }
-                if let serde_json::Value::Object(map) = record.to_value() {
+                if let serde_json::Value::Object(map) = record.to_value(FamilyWidth::stored) {
                     writes.push((key, Some(map)));
                 }
             } else if !own && present {
@@ -461,12 +492,16 @@ impl Session {
 }
 
 /// The own tabs of `outline` with `spans` and `widths` as stored fractions.
-fn own_tabs(outline: &TabOutline, spans: &[TabSpan], widths: &[Option<CutLength>]) -> Vec<OwnTab> {
+fn own_tabs(
+    outline: &TabOutline,
+    spans: &[TabSpan],
+    widths: &[Option<FamilyWidth>],
+) -> Vec<OwnTab<FamilyWidth>> {
     spans
         .iter()
         .zip(widths)
         .map(|(span, width)| OwnTab {
-            at: outline.measured.fraction_of(span.centre),
+            at: fraction_of(&outline.measured, span.centre),
             width: *width,
         })
         .collect()

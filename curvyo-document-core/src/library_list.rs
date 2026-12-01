@@ -1,8 +1,8 @@
 //! The maker's synced library list of the device group (ADR 0062 decisions 1, 2 and 4,
 //! `specs/0116-library-sync`): a Loro document of registers, with no Loro type in its API.
 //!
-//! The root map `library` holds `format_version`; the maps `machines`, `materials` and
-//! `generator_presets` (ADR 0105) map a record id (a lowercase UUID v4) to `{sync, text}`. Each value is one register: the last
+//! The root map `library` holds `format_version`; the maps `machines`, `materials`,
+//! `generator_presets` (ADR 0105) and `tools` (`specs/0161-cnc-output` CN23) map a record id (a lowercase UUID v4) to `{sync, text}`. Each value is one register: the last
 //! writer wins. `text` is the exact record text the writers of ADR 0038/0055/0058 produce;
 //! `sync` is the per-item toggle that travels. An item switched off keeps its entry as a marker
 //! without `text`, and every device keeps its local copy; deleting an item removes the entry.
@@ -34,11 +34,15 @@ pub const MAX_MATERIAL_TEXT_BYTES: usize = 640 * 1024;
 /// The largest generator preset record text an entry holds: the preset record reader's limit
 /// (`curvyo-ui-core`'s `MAX_PRESET_TEXT_BYTES`, ADR 0105 decision 4).
 pub const MAX_PRESET_TEXT_BYTES: usize = 64 * 1024;
+/// The largest CNC tool record text an entry holds: the tool record reader's limit
+/// (`curvyo-cnc-core`'s `MAX_TOOL_BYTES`, `specs/0161-cnc-output` CN23).
+pub const MAX_TOOL_TEXT_BYTES: usize = 64 * 1024;
 
 pub(crate) const ROOT: &str = "library";
 const MACHINES: &str = "machines";
 const MATERIALS: &str = "materials";
 const GENERATOR_PRESETS: &str = "generator_presets";
+const TOOLS: &str = "tools";
 pub(crate) const KEY_FORMAT_VERSION: &str = "format_version";
 const KEY_SYNC: &str = "sync";
 const KEY_TEXT: &str = "text";
@@ -73,6 +77,9 @@ pub enum LibraryKind {
     /// Generator presets: `generator_presets.<uuid>`, the record texts of ADR 0105. A build
     /// without presets never reads the map; the list format stays the same.
     GeneratorPreset,
+    /// CNC tools: `tools.<uuid>`, the record texts of `specs/0161-cnc-output` CN22. A build
+    /// without tools never reads the map; the list format stays 2 (CN23).
+    Tool,
 }
 
 impl LibraryKind {
@@ -83,6 +90,7 @@ impl LibraryKind {
             Self::Machine => MACHINES,
             Self::Material => MATERIALS,
             Self::GeneratorPreset => GENERATOR_PRESETS,
+            Self::Tool => TOOLS,
         }
     }
 
@@ -93,6 +101,7 @@ impl LibraryKind {
             Self::Machine => MAX_MACHINE_TEXT_BYTES,
             Self::Material => MAX_MATERIAL_TEXT_BYTES,
             Self::GeneratorPreset => MAX_PRESET_TEXT_BYTES,
+            Self::Tool => MAX_TOOL_TEXT_BYTES,
         }
     }
 }
@@ -514,5 +523,26 @@ mod tests {
         // A full snapshot of that replica (its `library.loro`) keeps it as well.
         let snap = LibraryList::from_snapshot(6, &again.snapshot().unwrap()).unwrap();
         assert_eq!(entries(&snap.doc.get_map("zz_unknown_kind")).len(), 1);
+    }
+
+    /// `specs/0161-cnc-output` criterion 67 (CN23): a tool entry lives in its own map and keeps
+    /// the list at the format a build without tools reads.
+    #[test]
+    fn c67_a_tool_entry_keeps_the_list_format() {
+        let list = LibraryList::new(1);
+        list.set(LibraryKind::Tool, MACHINE, "{}").unwrap();
+        let read = LibraryList::from_snapshot(2, &list.snapshot().unwrap()).unwrap();
+        assert_eq!(read.entries(LibraryKind::Tool).len(), 1);
+        assert_eq!(read.entries(LibraryKind::Machine), Vec::new());
+        let version = read.doc.get_map(ROOT).get(KEY_FORMAT_VERSION);
+        assert!(!matches!(
+            version,
+            Some(ValueOrContainer::Value(LoroValue::I64(v))) if v > LIBRARY_LIST_BASE_VERSION
+        ));
+        let big = "x".repeat(MAX_TOOL_TEXT_BYTES + 1);
+        assert_eq!(
+            list.set(LibraryKind::Tool, OTHER, &big),
+            Err(LibraryListError::TooLarge)
+        );
     }
 }

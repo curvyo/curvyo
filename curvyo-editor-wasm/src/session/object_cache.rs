@@ -1,6 +1,7 @@
 //! The one read of every object out of the document that a frame and the events between two
 //! frames share, kept for as long as the document version is the one it was read at
-//! (`specs/0044-editing-quick-wins/adrs.md`, decision 5).
+//! (`specs/0044-editing-quick-wins/adrs.md`, decision 5) or a write the session knows touches
+//! no node moved it on (a CNC page's Material or tool copies, `specs/0161-cnc-output` CN25).
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -208,13 +209,34 @@ impl ObjectCache {
                 read
             }
         };
+        // A kept read (`Self::keep_across`) must still be the document's: its nodes (layers,
+        // groups, flags) as well as its leaves.
         #[cfg(test)]
-        assert_eq!(
-            format!("{:?}", read.leaves),
-            format!("{:?}", DocumentRead::of(document, fonts).leaves),
-            "the cached read differs from the document: a write did not change its version"
-        );
+        {
+            let fresh = DocumentRead::of(document, fonts);
+            assert_eq!(
+                format!("{:?}", read.nodes),
+                format!("{:?}", fresh.nodes),
+                "the cached read's nodes differ from the document: a write did not change its version"
+            );
+            assert_eq!(
+                format!("{:?}", read.leaves),
+                format!("{:?}", fresh.leaves),
+                "the cached read differs from the document: a write did not change its version"
+            );
+        }
         read
+    }
+
+    /// Keeps the read held at `before` for the document at `after`: the commits in between wrote
+    /// only what no read holds, a manufacturing's process registers or operations or the root's
+    /// edit marker (manufacturings are no nodes of the read, `group_tree::children_of`).
+    pub(super) fn keep_across(&self, before: &DocumentVersion, after: DocumentVersion) {
+        if let Some(((at, _), _)) = self.held.borrow_mut().read.as_mut()
+            && at == before
+        {
+            *at = after;
+        }
     }
 }
 
@@ -308,6 +330,22 @@ mod tests {
             panic!("a clone")
         };
         assert_eq!(moved.resolved.anchors[0].point, Point::new(5.0, 0.0));
+    }
+
+    /// A read kept across a write that changes a node but no leaf (an empty layer's name) is
+    /// caught by the check of every read against a fresh one in tests: it compares the nodes.
+    #[test]
+    #[should_panic(expected = "the cached read's nodes differ")]
+    fn a_read_kept_across_a_node_write_fails_the_check() {
+        let document = Document::new(1);
+        add_path(&document, 1);
+        let layer = document.new_layer(None);
+        let cache = ObjectCache::default();
+        let _ = cache.read(&document, false, &TextFonts::default());
+        let before = document.version();
+        document.rename_node(layer, "Renamed").unwrap();
+        cache.keep_across(&before, document.version());
+        let _ = cache.read(&document, false, &TextFonts::default());
     }
 
     #[test]

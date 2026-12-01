@@ -1,5 +1,6 @@
 //! The embroidery extension (ADR 0097 §2, `specs/0160-embroidery`): its manifest, profiles,
-//! operations, the stitch plan with its summary, and the DST writer and reader. It receives
+//! operations, fabrics, the stitch plan with its summary, and the job file writers (DST, JEF, EXP,
+//! PES) with the DST reader. It receives
 //! document data as arguments and never writes.
 
 #![forbid(unsafe_code)]
@@ -11,27 +12,88 @@
 mod builtins;
 mod dst_read;
 mod dst_write;
+mod e_stitch;
 mod emit;
+mod exp_write;
+mod fabric;
+mod fabric_apply;
+mod fabric_builtins;
+mod fabric_file;
 mod field;
+mod fill_area;
+mod fill_ends;
+mod gradient;
+mod guide_lines;
+mod guided_rows;
+mod item_direction;
+mod item_runs;
+mod jef_hoops;
+mod jef_write;
+mod job_file;
 mod manifest;
+mod manual_stitch;
 mod operation;
+mod operation_settings;
+mod pec_thumbnail;
+mod pec_write;
+mod pes_write;
 mod plan;
 mod profile;
 mod profile_copy;
 mod profile_file;
+mod ripple;
+mod satin_rails;
+mod sewing_order;
+mod stations;
 mod stitch;
+mod stitch_order;
+mod stitch_steps;
 mod summary;
+mod thread_charts;
+mod thread_match;
+mod u01_write;
+mod vp3_write;
+mod xxx_write;
+mod zigzag_stitch;
+
+/// This crate's notice: the pyembroidery functions and tables transliterated into it, its pin and
+/// its MIT licence text (`NOTICE.md`), compiled in for the app's Licences view
+/// (`specs/0160-embroidery` criterion 124, `adrs.md` EM36).
+pub const NOTICE: &str = include_str!("../NOTICE.md");
 
 pub use builtins::{BUILTINS, Builtin, DEFAULT_BUILTIN, W6_EU7, builtin};
 pub use dst_read::{DstRead, read_dst};
 pub use dst_write::{DstError, Extents, HEADER_BYTES, MAX_STEP, encode_step, extents, write_dst};
 pub use emit::TRIM_ABOVE;
+pub use exp_write::{EXP_MAX_STEP, write_exp};
+pub use fabric::{
+    CentiMm, Fabric, FabricValues, MAX_FABRIC_NAME_CHARS, SatinUnderlay, Stabiliser, fabric_name,
+};
+pub use fabric_apply::{
+    FABRIC_REGISTER, KEY_FABRIC_OVERRIDES, PageFabric, apply_fabric, fabric_fields, fabric_line,
+    fabric_value, read_overrides, write_overrides,
+};
+pub use fabric_builtins::{BuiltinFabric, FABRIC_BUILTINS, KNIT, WOVEN_COTTON, builtin_fabric};
+pub use fabric_file::{
+    FABRIC_FORMAT_VERSION, FabricError, MAX_FABRIC_BYTES, is_fabric_record, merge_fabric_record,
+    read_fabric_record, values_valid, write_fabric_record,
+};
 pub use field::outside_field;
+pub use fill_area::{area_bounds, circular_centre};
+pub use guide_lines::{GuideChecks, assign_guides, is_guide};
+pub use item_direction::{AutoSide, ClosedStart, closed_start, outline_points};
+pub use jef_write::{JEF_MAX_STEP, jef_colours, write_jef};
+pub use job_file::{block_names, block_threads, write_job};
 pub use manifest::{ADD_PAGE_COMMIT_LABEL, PROCESS_ID, WORD, manifest};
-pub use operation::{EmbroiderySettings, Field, KEY_THREAD, OpKind, ThreadColour, edit_setting};
+pub use operation::{KEY_THREAD, OpKind, ThreadColour};
+pub use operation_settings::{
+    EmbroiderySettings, Field, RippleDirection, StitchSide, edit_setting,
+};
+pub use pec_write::{PEC_MAX_STEP, pec_colours, write_pec};
+pub use pes_write::write_pes;
 pub use plan::{
-    Block, FLATTEN_MM, ItemOutline, NARROW_SATIN_MM, PlanItem, PlanOperation, StitchPlan,
-    build_plan,
+    Block, FLATTEN_MM, ItemOutline, ItemSewing, ItemStitches, NARROW_SATIN_MM, OperationStitches,
+    PlanItem, PlanOperation, StitchPlan, assemble_plan, auto_side, build_plan, item_stitches,
 };
 pub use profile::{
     DST_MAX_STITCH, EmbroideryProfile, EmbroideryValues, MAX_NAME_CHARS, MIN_MAX_STITCH,
@@ -42,10 +104,16 @@ pub use profile_file::{
     MAX_RECORD_BYTES, RECORD_FORMAT_VERSION, RecordError, merge_embroidery_record, read_record,
     write_record,
 };
+pub use sewing_order::{
+    KEY_ORDER, KEY_TIES, KEY_TRAVEL, KEY_TRIM_AFTER, Order, SewingOrder, TrimAfter,
+};
 pub use stitch::{Stitch, StitchKind, StitchPoint, TenthMm};
 pub use summary::{Summary, summarise};
+pub use u01_write::{U01_MAX_STEP, write_u01};
+pub use vp3_write::{VP3_MAX_JUMP, VP3_MAX_STITCH, write_vp3};
+pub use xxx_write::{XXX_MAX_STEP, write_xxx};
 
-pub use curvyo_inkstitch_core::Mm;
+pub use curvyo_inkstitch_core::{ContourStrategy, Mm, Tile, meander_tiles};
 
 use curvyo_extension_core::{Extension, Manifest};
 

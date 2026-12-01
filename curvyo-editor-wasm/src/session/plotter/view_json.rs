@@ -1,7 +1,11 @@
 //! The active plotter page as JSON for the front end (`specs/0159-cutting-plotter` criteria 1 to
-//! 10, `ux-notes.md` 4, 6, 7, 9): machine, operations, checks, total and Export.
+//! 10, 31 to 36, 69, `ux-notes.md` 4, 6, 7, 9, 19.4, 22): machine, operations, checks, total and
+//! Export.
 
-use curvyo_cutter_core::{BUILTINS, OpKind, OutputFormat, PlayAxis};
+use curvyo_cutter_core::{
+    BUILTINS, Blade, Carriage, CutterSettings, CutterValues, FoilSize, OpKind, OutputFormat,
+    PathOptions, PlayAxis, ScoreTool, Tool, kind_offered, missing_text, offered,
+};
 use serde_json::{Value, json};
 
 use super::super::Session;
@@ -64,7 +68,10 @@ impl Session {
         let Some(page) = self.active_plotter() else {
             return;
         };
-        let total = self.plotter_job(&page, false).job.axis_total(axis(&page));
+        let total = self
+            .plotter_job(&page, super::job::JobBuild::Cached)
+            .job
+            .axis_total(axis(&page));
         self.manufacturing.plotter.play = Some(value.clamp(0.0, total));
     }
 }
@@ -106,7 +113,7 @@ impl Session {
     /// The view as a value, `None` on another page.
     pub(in crate::session) fn plotter_view(&self) -> Option<Value> {
         let page = self.active_plotter()?;
-        let built = self.plotter_job(&page, false);
+        let built = self.plotter_job(&page, super::job::JobBuild::Cached);
         let values = &page.copy.values;
         let format = values.output_format;
         let hidden_numbers = format.sets_numbers();
@@ -122,7 +129,8 @@ impl Session {
                 })
             })
             .collect();
-        let operations = rows(&page, &built, hidden_numbers);
+        let operations = self.plotter_rows(&page, &built, hidden_numbers);
+        let changes = tool_changes(&page, &built);
         let lengths = built.job.lengths_mm();
         let running: usize = built.counts.iter().sum();
         let runs = page
@@ -135,7 +143,17 @@ impl Session {
         let total = json!({
             "time": (!hidden_numbers && !built.job.is_empty()).then(|| about(built.job.seconds())),
             "runs": format!("Runs {} {}, {}.", runs, if runs == 1 { "operation" } else { "operations" }, items(running)),
-            "lengths": format!("Cut {} · draw {} · travel {}", metres(lengths.cut), metres(lengths.draw), metres(lengths.travel)),
+            "lengths": format!(
+                "Cut {} · draw {} · travel {}{}",
+                metres(lengths.cut),
+                metres(lengths.draw),
+                metres(lengths.travel),
+                match changes {
+                    0 => String::new(),
+                    1 => " · 1 tool change".to_owned(),
+                    n => format!(" · {n} tool changes"),
+                }
+            ),
         });
         Some(json!({
             "id": page.id.full_id(),
@@ -153,7 +171,8 @@ impl Session {
             },
             "profiles": profiles,
             "operations": operations,
-            "kinds": OpKind::ALL.iter().map(|&kind| {
+            // Criterion 46: a kind whose tool the machine lacks is absent.
+            "kinds": OpKind::ALL.iter().filter(|&&kind| kind_offered(kind, values)).map(|&kind| {
                 let last = page.operations.iter().rev().find(|op| PlotterPage::kind_of(op) == Some(kind));
                 json!({
                     "kind": kind.key(),
@@ -167,9 +186,10 @@ impl Session {
             "checks": checks,
             "total": total,
             "play": play_readout(&built, axis(&page), self.manufacturing.plotter.play),
+            "toolLine": super::play::tool_line(&page, &built, self.manufacturing.plotter.play),
             "machineLine": format!("{} · {}", values.name, format.label()),
             "exportAllowed": !blocked && !built.job.is_empty(),
-            "fileType": format.label(),
+            "fileType": super::export::file_type(values),
             "toolpath": self.toolpath_view_pressed(page.id),
             // Criterion 17: damaged values read as their defaults, with a notice.
             "notice": (page.copy_damaged + built.damaged > 0)
@@ -178,29 +198,70 @@ impl Session {
     }
 }
 
-fn rows(page: &PlotterPage, built: &PlotterJob, hidden: bool) -> Vec<Value> {
-    page.operations
+/// How many tool changes the job of `page` has (criteria 51, 69): Design Space and two-carriage
+/// GPGL pages only.
+fn tool_changes(page: &PlotterPage, built: &PlotterJob) -> usize {
+    super::play::tool_plan(page, built).map_or(0, |plan| plan.changes.len())
+}
+
+impl Session {
+    /// The Operations rows of `page` (criteria 8, 36, 50, 59 to 61): each with its numbers, line
+    /// 3, the material pick and whether it unfolds; a test cut with its cells and pressures.
+    fn plotter_rows(&self, page: &PlotterPage, built: &PlotterJob, hidden: bool) -> Vec<Value> {
+        // UX 21.2: with a material of the machine every row unfolds for the pick (Proposal: a
+        // machine without materials keeps the rows of slices 1 to 4).
+        // A DXF page has no materials (criterion 77, C37).
+        let format = page.copy.values.output_format;
+        let picks =
+            format.has_materials() && !self.cutter_materials_of(page.copy.id.as_deref()).is_empty();
+        page.operations
             .iter()
             .enumerate()
             .map(|(index, op)| {
-                let kind = PlotterPage::kind_of(op);
                 let count = built.counts.get(index).copied().unwrap_or(0);
-                let (numbers, line3) = match kind {
+                if super::test_cut::is_test_cut(op) {
+                    return test_cut_row(page, op, index);
+                }
+                let kind = PlotterPage::kind_of(op);
+                let (numbers, line3, unfolds) = match kind {
                     Some(kind) => {
-                        let (s, _) = page.settings_of(kind, op);
-                        let line = if hidden {
-                            "Set in Design Space".to_owned()
-                        } else if kind == OpKind::Cut {
-                            format!("{} %, {} mm/s, {} ×", s.pressure.get(), s.speed.get(), s.passes.get())
+                        let (s, _) = self.plotter_run_settings(page, kind, op);
+                        let (o, _) = PlotterPage::options_of(kind, op);
+                        let mut numbers = json!({
+                            // `CutcutGo` writes no Pressure (criterion 85, C39): kept, not shown.
+                            "pressure": (hidden || format.writes_pressure()).then_some(s.pressure.get()),
+                            "speed": s.speed.get(),
+                            "passes": s.passes.get(),
+                            "tool": o.tool.key(),
+                            "setsNumbers": hidden,
+                            "material": if format.has_materials() { self.row_material(page, kind, op) } else { Value::Null },
+                        });
+                        if let Some(map) = numbers.as_object_mut() {
+                            for (key, value) in o.write(kind) {
+                                map.insert(key, value);
+                            }
+                        }
+                        let strip = format.is_design_space().then(|| strip(kind, &o, &page.copy.values)).flatten();
+                        let linked = numbers["material"]["currentId"].is_string();
+                        let (line, unfolds) = if page.missing_tool(op).is_some() {
+                            // Criterion 50: muted line 3; the row unfolds only for its strip.
+                            ("Not on this machine".to_owned(), strip.is_some())
                         } else {
-                            format!("{} %, {} mm/s", s.pressure.get(), s.speed.get())
+                            let (line, unfolds) = line3(kind, s, &o, format, strip.is_some());
+                            let word = (line != format.set_text()).then_some(line.as_str());
+                            let line = self
+                                .material_line3(page, kind, op, word)
+                                .unwrap_or_else(|| line.clone());
+                            (line, unfolds || picks || linked)
                         };
-                        (
-                            json!({"pressure": s.pressure.get(), "speed": s.speed.get(), "passes": s.passes.get()}),
-                            line,
-                        )
+                        if let (Some(map), Some(strip)) = (numbers.as_object_mut(), strip) {
+                            map.insert("strip".to_owned(), strip);
+                        }
+                        let (line, unfolds) = gpgl_part(&mut numbers, kind, s, &o, &page.copy.values)
+                            .map_or((line.clone(), unfolds), |prefix| (format!("{prefix}{line}"), true));
+                        (numbers, line, unfolds)
                     }
-                    None => (Value::Null, "Unknown kind".to_owned()),
+                    None => (Value::Null, "Unknown kind".to_owned(), false),
                 };
                 json!({
                     "id": op.id,
@@ -211,10 +272,173 @@ fn rows(page: &PlotterPage, built: &PlotterJob, hidden: bool) -> Vec<Value> {
                     "line3": line3,
                     "numbers": numbers,
                     "output": op.output,
-                    "unfolds": !hidden && kind.is_some(),
+                    "missing": page.missing_tool(op).is_some(),
+                    "unfolds": unfolds,
                 })
             })
             .collect()
+    }
+}
+
+/// A GPGL row's parts (`ux-notes.md` 22.2, C35): the "Force 13 · speed 4" line of what the file
+/// writes and, on a two-carriage page, the Carriage strip; returns line 3's prefix "Tool 2 · " on
+/// a two-carriage page, `None` elsewhere.
+fn gpgl_part(
+    numbers: &mut Value,
+    kind: OpKind,
+    s: CutterSettings,
+    o: &PathOptions,
+    values: &CutterValues,
+) -> Option<String> {
+    if values.output_format != OutputFormat::Gpgl {
+        return None;
+    }
+    let map = numbers.as_object_mut()?;
+    map.insert(
+        "writes".to_owned(),
+        Value::from(format!(
+            "Force {} · speed {}",
+            values.force.force_of(s.pressure),
+            values.gpgl.speed_level(s.speed, values.max_speed)
+        )),
+    );
+    if !values.two_carriages() {
+        return None;
+    }
+    let carriage = o.carriage_of(kind, values.cut_carriage);
+    map.insert(
+        "carriage".to_owned(),
+        json!({
+            "field": curvyo_cutter_core::KEY_CARRIAGE,
+            "label": "Carriage",
+            "value": carriage.key(),
+            "cells": Carriage::ALL.iter().map(|c| json!({"id": c.key(), "label": c.label()})).collect::<Vec<_>>(),
+        }),
+    );
+    Some(format!("{} · ", carriage.label()))
+}
+
+/// A test cut's row (UX 21.3): "Test cut · 5 cells", "20 to 60 %, 20 mm/s, 1 ×"; its fields
+/// edit in the Test cut bar.
+fn test_cut_row(
+    page: &PlotterPage,
+    op: &curvyo_document_core::OperationSnapshot,
+    index: usize,
+) -> Value {
+    let (f, _) = page.test_cut_fields(op);
+    let cells = if f.cells == 1 { "cell" } else { "cells" };
+    json!({
+        "id": op.id,
+        "name": op.name,
+        "kind": curvyo_cutter_core::TEST_CUT_KIND,
+        "number": index + 1,
+        "line2": format!("Test cut · {} {cells}", f.cells),
+        "line3": format!(
+            "{} to {} %, {} mm/s, {} ×",
+            f.pressure_from.get(),
+            f.pressure_to.get(),
+            f.speed.get(),
+            f.passes.get()
+        ),
+        "numbers": Value::Null,
+        "testCut": { "testId": f.test_id, "pressures": f.pressures().iter().map(|p| p.get()).collect::<Vec<_>>() },
+        "output": op.output,
+        "missing": false,
+        "unfolds": false,
+    })
+}
+
+/// A Design Space row's Choice strip (`ux-notes.md` 19.4, 20.4, C23): Score's Tool, Cut's Blade
+/// and Foil's Size, each cell only while the machine has its tool on or it is the stored value;
+/// `None` for another kind or a strip of one cell.
+fn strip(kind: OpKind, o: &PathOptions, values: &CutterValues) -> Option<Value> {
+    let has = |tool: Tool| offered(values).contains(&tool);
+    let (field, label, cells, break_after): (&str, &str, Vec<(&str, &str)>, &[&str]) = match kind {
+        OpKind::Score => (
+            "tool",
+            "Tool",
+            [ScoreTool::Stylus, ScoreTool::Wheel]
+                .into_iter()
+                .filter(|t| *t == o.tool || *t == ScoreTool::Stylus || has(Tool::ScoringWheel))
+                .map(|t| (t.key(), t.label()))
+                .collect(),
+            &[],
+        ),
+        OpKind::Cut => (
+            "blade",
+            "Blade",
+            Blade::ALL
+                .into_iter()
+                .filter(|b| match b {
+                    Blade::FinePoint | Blade::DeepPoint => true,
+                    Blade::Rotary => *b == o.blade || has(Tool::RotaryBlade),
+                    Blade::Knife => *b == o.blade || has(Tool::KnifeBlade),
+                })
+                .map(|b| (b.key(), b.label()))
+                .collect(),
+            &["deep_point"],
+        ),
+        OpKind::Foil => (
+            "size",
+            "Size",
+            FoilSize::ALL
+                .into_iter()
+                .map(|z| (z.key(), z.label()))
+                .collect(),
+            &[],
+        ),
+        _ => return None,
+    };
+    (cells.len() > 1).then(|| {
+        json!({
+            "field": field,
+            "label": label,
+            "value": match kind {
+                OpKind::Score => o.tool.key(),
+                OpKind::Cut => o.blade.key(),
+                _ => o.size.key(),
+            },
+            "cells": cells.iter().map(|(id, label)| json!({"id": id, "label": label})).collect::<Vec<_>>(),
+            "breakAfter": break_after,
+        })
+    })
+}
+
+/// A row's line 3 and whether it unfolds (`ux-notes.md` 19.4, 20.4, 23, 24.2, C22, C38, C39): on
+/// HPGL the numbers, with Perforate's lengths first, without Pressure on `CutcutGo`; where the
+/// machine sets them only what the file carries, and a row unfolds only when it holds something
+/// Curvyo writes (its lengths or a `strip`).
+fn line3(
+    kind: OpKind,
+    s: CutterSettings,
+    o: &PathOptions,
+    format: OutputFormat,
+    strip: bool,
+) -> (String, bool) {
+    let mm = |n: curvyo_cutter_core::Hundredths| super::super::machines::number(n.mm());
+    let lengths = format!("{} mm cut, {} mm gap", mm(o.dash.cut), mm(o.dash.gap));
+    let numbers = if format.writes_pressure() {
+        format!("{} %, {} mm/s", s.pressure.get(), s.speed.get())
+    } else {
+        format!("{} mm/s", s.speed.get())
+    };
+    if format.sets_numbers() {
+        let ds = format.is_design_space();
+        let line = match kind {
+            OpKind::Perforate => return (lengths, true),
+            OpKind::Score if ds => o.tool.label().to_owned(),
+            OpKind::Cut if ds && o.blade != Blade::FinePoint => o.blade.tool_name().to_owned(),
+            OpKind::Foil if ds => format!("Foil {}", o.size.label().to_lowercase()),
+            _ => format.set_text().to_owned(),
+        };
+        return (line, strip);
+    }
+    let line = match kind {
+        OpKind::Perforate => format!("{lengths} · {numbers}"),
+        OpKind::Draw => numbers,
+        _ => format!("{numbers}, {} ×", s.passes.get()),
+    };
+    (line, true)
 }
 
 fn checks(page: &PlotterPage, built: &PlotterJob) -> Vec<Value> {
@@ -237,6 +461,14 @@ fn checks(page: &PlotterPage, built: &PlotterJob) -> Vec<Value> {
     }
     if built.job.is_empty() {
         out.push(json!({"severity": "block", "text": "Nothing runs. Assign items to an operation.", "items": []}));
+    }
+    // Criterion 50: one warn line per operation whose tool the machine lacks; Export goes on.
+    for &(list, tool) in &built.missing {
+        out.push(json!({
+            "severity": "warn",
+            "text": missing_text(&page.operations[list].name, tool),
+            "items": [],
+        }));
     }
     if page.copy.id.as_deref() == Some(curvyo_cutter_core::GENERIC_HPGL_CUTTER.id)
         && page.copy.values.output_format == OutputFormat::Hpgl

@@ -41,6 +41,36 @@ pub fn write_order(ids: &[String]) -> String {
     })
 }
 
+/// `order` after one machine family moved its row `id` to `index` of its own rows (`specs/0159`
+/// `adrs.md` L3): `rows` are that family's ids as its tab lists them. Every other id keeps its
+/// position, an id `on_file` does not know (no file in `materials/` has it) goes, and the family's
+/// rows fill its own positions in their new order, rows not listed before at the end. `None`
+/// when `id` is no row.
+#[must_use]
+pub fn reorder_family(
+    order: &[String],
+    rows: &[String],
+    id: &str,
+    index: usize,
+    on_file: impl Fn(&str) -> bool,
+) -> Option<Vec<String>> {
+    let mut moved: Vec<String> = rows.to_vec();
+    let from = moved.iter().position(|row| row == id)?;
+    let row = moved.remove(from);
+    moved.insert(index.min(moved.len()), row);
+    let mut fill = moved.into_iter();
+    let mut out: Vec<String> = Vec::with_capacity(order.len() + rows.len());
+    for listed in order {
+        if rows.contains(listed) {
+            out.extend(fill.next());
+        } else if on_file(listed) && !out.contains(listed) {
+            out.push(listed.clone());
+        }
+    }
+    out.extend(fill);
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -54,5 +84,24 @@ mod tests {
             read_order(r#"{"format_version": 2, "order": ["a"]}"#),
             Vec::<String>::new()
         );
+    }
+
+    fn ids(list: &[&str]) -> Vec<String> {
+        list.iter().map(|&id| id.to_owned()).collect()
+    }
+
+    /// L3: a family's move keeps every other family's id at its position and prunes ids no file
+    /// has.
+    #[test]
+    fn a_family_move_keeps_the_others_at_their_positions() {
+        let order = ids(&["l1", "f1", "gone", "l2", "f2", "l3"]);
+        let laser = ids(&["l1", "l2", "l3", "l4"]);
+        let on_file = |id: &str| id != "gone";
+        let moved = reorder_family(&order, &laser, "l3", 0, on_file).unwrap();
+        assert_eq!(moved, ids(&["l3", "f1", "l1", "f2", "l2", "l4"]));
+        let fabrics = ids(&["f1", "f2"]);
+        let moved = reorder_family(&order, &fabrics, "f2", 0, on_file).unwrap();
+        assert_eq!(moved, ids(&["l1", "f2", "l2", "f1", "l3"]));
+        assert!(reorder_family(&order, &fabrics, "l1", 0, on_file).is_none());
     }
 }

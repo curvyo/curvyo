@@ -18,17 +18,43 @@ pub const MIN_MAX_STITCH: TenthMm = TenthMm::new(10);
 pub enum OutputFormat {
     /// Tajima DST (criterion 14).
     Dst,
+    /// Janome JEF (criterion 120).
+    Jef,
+    /// Melco EXP (criterion 121).
+    Exp,
+    /// Brother PES version 1 with its PEC block (criterion 122).
+    Pes,
+    /// Pfaff VP3 (criterion 129).
+    Vp3,
+    /// Singer XXX (criterion 130).
+    Xxx,
+    /// Barudan U01 (criterion 130).
+    U01,
 }
 
 impl OutputFormat {
     /// Every format.
-    pub const ALL: [Self; 1] = [Self::Dst];
+    pub const ALL: [Self; 7] = [
+        Self::Dst,
+        Self::Jef,
+        Self::Exp,
+        Self::Pes,
+        Self::Vp3,
+        Self::Xxx,
+        Self::U01,
+    ];
 
     /// The stored spelling.
     #[must_use]
     pub const fn key(self) -> &'static str {
         match self {
             Self::Dst => "dst",
+            Self::Jef => "jef",
+            Self::Exp => "exp",
+            Self::Pes => "pes",
+            Self::Vp3 => "vp3",
+            Self::Xxx => "xxx",
+            Self::U01 => "u01",
         }
     }
 
@@ -43,6 +69,12 @@ impl OutputFormat {
     pub const fn label(self) -> &'static str {
         match self {
             Self::Dst => "DST",
+            Self::Jef => "JEF",
+            Self::Exp => "EXP",
+            Self::Pes => "PES",
+            Self::Vp3 => "VP3",
+            Self::Xxx => "XXX",
+            Self::U01 => "U01",
         }
     }
 
@@ -51,14 +83,32 @@ impl OutputFormat {
     pub const fn file_type(self) -> &'static str {
         match self {
             Self::Dst => "Tajima DST",
+            Self::Jef => "Janome JEF",
+            Self::Exp => "Melco EXP",
+            Self::Pes => "Brother PES",
+            Self::Vp3 => "Pfaff VP3",
+            Self::Xxx => "Singer XXX",
+            Self::U01 => "Barudan U01",
         }
     }
 
     /// The file extension, without the dot.
     #[must_use]
     pub const fn extension(self) -> &'static str {
+        self.key()
+    }
+
+    /// The machine maker the Output pick names after the format (UX 24.1: "Janome").
+    #[must_use]
+    pub const fn maker(self) -> &'static str {
         match self {
-            Self::Dst => "dst",
+            Self::Dst => "Tajima",
+            Self::Jef => "Janome",
+            Self::Exp => "Melco",
+            Self::Pes => "Brother",
+            Self::Vp3 => "Pfaff",
+            Self::Xxx => "Singer",
+            Self::U01 => "Barudan",
         }
     }
 }
@@ -161,5 +211,10 @@ mod tests {
         assert_eq!(StitchesPerMin::new(600).map(StitchesPerMin::get), Some(600));
         assert!(StitchesPerMin::new(1_501).is_none());
         assert_eq!(OutputFormat::parse("dst"), Some(OutputFormat::Dst));
+        assert_eq!(OutputFormat::parse("pes"), Some(OutputFormat::Pes));
+        assert_eq!(OutputFormat::Jef.extension(), "jef");
+        assert_eq!(OutputFormat::parse("vp3"), Some(OutputFormat::Vp3));
+        assert_eq!(OutputFormat::U01.file_type(), "Barudan U01");
+        assert_eq!(OutputFormat::parse("hus"), None);
     }
 }

@@ -322,6 +322,55 @@ fn a_single_material_arrival_names_the_item() {
     );
 }
 
+/// `specs/0160-embroidery` criterion 100, `0159` L2: a fabric in `materials/` travels in the
+/// materials list and lands in the other device's fabrics, never in its laser library; a newer
+/// edit of it converges.
+#[test]
+fn a_fabric_arrives_as_a_fabric_and_its_edit_converges() {
+    const F1: &str = "3f2a9c1e-7b4d-4e8a-9c0b-5d6e7f8a9b0c";
+    let own =
+        include_str!("../../curvyo-embroidery-core/tests/fixtures/fabrics/own_every_field.json");
+    let mut net = Net::new();
+    let a = net.add(
+        DeviceGroupGlue::create(SERVER, ROOM, "Desktop", &seeds(1), 11, Millis(net.now)).unwrap(),
+        Session::new(11),
+    );
+    net.run(500);
+    net.devices[a].glue.add_device(identity(2), "Laptop");
+    net.run(200);
+    net.devices[a]
+        .session
+        .load_materials(&[(record_file_name(F1), own.to_owned())], None);
+    let device = &mut net.devices[a];
+    let _ = device.session.library_first_sync(&mut device.glue);
+    net.run(500);
+    let b = net.add(
+        DeviceGroupGlue::join(SERVER, ROOM, "Laptop", &seeds(2), 12, Millis(net.now)).unwrap(),
+        Session::new(12),
+    );
+    net.run(1_500);
+    let fabrics: serde_json::Value =
+        serde_json::from_str(&net.devices[b].session.fabrics_view_json()).unwrap();
+    assert_eq!(fabrics["rows"][6]["name"], "Stretch velvet");
+    assert!(net.devices[b].session.materials().find(F1).is_none());
+    assert!(
+        net.devices[b]
+            .notices
+            .iter()
+            .any(|notice| notice == "Material Stretch velvet arrived from your devices.")
+    );
+    assert_eq!(
+        net.devices[b]
+            .session
+            .edit_fabric(F1, "fill_density_mm", "0.5"),
+        Ok(true)
+    );
+    net.run(1_500);
+    let fabrics: serde_json::Value =
+        serde_json::from_str(&net.devices[a].session.fabrics_view_json()).unwrap();
+    assert_eq!(fabrics["rows"][6]["values"]["fill_density_mm"], 0.5);
+}
+
 /// Criteria 8 and 9: two offline edits of the same record converge to the newer `modified` on
 /// both devices, and the loser's version stays as the conflict copy on the device that lost.
 #[test]
@@ -923,4 +972,125 @@ fn the_page_restores_the_confirmed_policy() {
         .rename_machine_profile(P1, "ZQX-MACH-7731 edit", 9);
     net.run(1_000);
     assert!(net.devices[b].session.machine_profiles().find(P1).is_some());
+}
+
+/// `0159` L4: an entry the list held before this session started and that has no local record
+/// (a build that skipped another family's record) is applied at the first pump; an entry whose
+/// record is here stays untouched.
+#[test]
+fn an_entry_held_before_the_session_without_a_record_is_applied_at_the_first_pump() {
+    const F1: &str = "3f2a9c1e-7b4d-4e8a-9c0b-5d6e7f8a9b0c";
+    let own =
+        include_str!("../../curvyo-embroidery-core/tests/fixtures/fabrics/own_every_field.json");
+    let mut net = Net::new();
+    let a = net.add(
+        DeviceGroupGlue::create(SERVER, ROOM, "Desktop", &seeds(1), 11, Millis(net.now)).unwrap(),
+        Session::new(11),
+    );
+    net.run(500);
+    net.devices[a].session.load_materials(
+        &[
+            (record_file_name(F1), own.to_owned()),
+            (record_file_name(M1), material_text(M1, "Birch", 5)),
+        ],
+        None,
+    );
+    let device = &mut net.devices[a];
+    let _ = device.session.library_first_sync(&mut device.glue);
+    net.run(500);
+    let files = net.devices[a].glue.take_files().unwrap();
+    let keyring_log =
+        curvyo_crypto_core::keyring::encode_log(&net.devices[a].glue.client.keyring_entries())
+            .unwrap();
+    let mut resumed = DeviceGroupGlue::resume(
+        SERVER,
+        ROOM,
+        &keyring_log,
+        &files.list,
+        &files.library,
+        files.server_seq,
+        Vec::new(),
+        &seeds(9),
+        19,
+        Millis(1),
+    )
+    .unwrap();
+    // The device updated: its build reads fabrics now, but its `materials/` has only Birch. A
+    // pump before the host's loads applies nothing held.
+    let mut session = Session::new(19);
+    let _ = session.library_sync_pump(&mut resumed);
+    assert_eq!(
+        session.take_material_writes_json(),
+        "[]",
+        "not before the loads"
+    );
+    session.load_materials(
+        &[(record_file_name(M1), material_text(M1, "Birch", 5))],
+        None,
+    );
+    session.load_machine_profiles(&[]);
+    let _ = session.library_sync_pump(&mut resumed);
+    let fabrics: serde_json::Value = serde_json::from_str(&session.fabrics_view_json()).unwrap();
+    assert_eq!(fabrics["rows"][6]["name"], "Stretch velvet");
+    let writes: Vec<serde_json::Value> =
+        serde_json::from_str(&session.take_material_writes_json()).unwrap();
+    let ids: Vec<&str> = writes.iter().filter_map(|w| w["id"].as_str()).collect();
+    assert_eq!(ids, [F1], "only the missing record is written");
+    let _ = session.library_sync_pump(&mut resumed);
+    assert_eq!(session.take_material_writes_json(), "[]", "once");
+}
+
+/// `0159` criterion 63 and L2: a cutter material arrives as a plotter material (the laser
+/// library stays empty), and its edit on the other device converges.
+#[test]
+fn a_cutter_material_arrives_as_one_and_its_edit_converges() {
+    const C1: &str = "7a1c2e3f-4b5d-4e6f-8a9b-0c1d2e3f4a5b";
+    let own = include_str!("../../curvyo-cutter-core/tests/fixtures/materials/full.json");
+    let plotter = |s: &mut Session| {
+        s.add_page_of_kind("curvyo.cutter", None).unwrap();
+        assert!(s.pick_plotter_profile(curvyo_cutter_core::GENERIC_HPGL_CUTTER.id));
+    };
+    let mut net = Net::new();
+    let a = net.add(
+        DeviceGroupGlue::create(SERVER, ROOM, "Desktop", &seeds(1), 11, Millis(net.now)).unwrap(),
+        Session::new(11),
+    );
+    net.run(500);
+    net.devices[a].glue.add_device(identity(2), "Laptop");
+    net.run(200);
+    plotter(&mut net.devices[a].session);
+    net.devices[a]
+        .session
+        .load_materials(&[(record_file_name(C1), own.to_owned())], None);
+    let device = &mut net.devices[a];
+    let _ = device.session.library_first_sync(&mut device.glue);
+    net.run(500);
+    let b = net.add(
+        DeviceGroupGlue::join(SERVER, ROOM, "Laptop", &seeds(2), 12, Millis(net.now)).unwrap(),
+        Session::new(12),
+    );
+    plotter(&mut net.devices[b].session);
+    net.run(1_500);
+    let tab = |s: &Session| -> serde_json::Value {
+        serde_json::from_str(&s.cutter_materials_view_json()).unwrap()
+    };
+    assert_eq!(tab(&net.devices[b].session)["rows"][0]["name"], "Vinyl");
+    assert!(net.devices[b].session.materials().find(C1).is_none());
+    assert!(
+        net.devices[b]
+            .notices
+            .iter()
+            .any(|notice| notice == "Material Vinyl arrived from your devices.")
+    );
+    assert_eq!(
+        net.devices[b]
+            .session
+            .edit_cutter_material(C1, "drag_knife.pressure", "55"),
+        Ok(true)
+    );
+    net.run(1_500);
+    assert_eq!(
+        tab(&net.devices[a].session)["rows"][0]["sets"][0]["pressure"],
+        55
+    );
 }

@@ -16,7 +16,7 @@ impl Session {
     /// (lead decision 2026-11-28), `null` on a laser or CNC page; `workAreaName` is the picker's
     /// label name (the stored name or size while missing), `null` with it; `workAreaNotice` is "Work area
     /// no longer in the machine" while the page's stored work area is not in its list, else
-    /// `null`.
+    /// `null`; `fabric` is an embroidery page's Fabric pick `{ chosen, options }`, else `null`.
     pub(in crate::session) fn machine_picker_view(&self) -> Option<Value> {
         let active = self.active_output_page()?;
         let family = Family::of_process(&active.process)?;
@@ -58,6 +58,12 @@ impl Session {
             "workAreas": self.work_area_rows(),
             "workAreaName": self.work_area_name(),
             "workAreaNotice": self.work_area_notice(),
+            // `specs/0160` criterion 97: the Fabric pick under the Work area pick.
+            "fabric": self
+                .active_embroidery()
+                .map_or(Value::Null, |page| self.page_fabric_view(&page)),
+            // `specs/0161` criterion 64: the CNC page's Material under the profile row.
+            "cncMaterial": self.cnc_material_pick().unwrap_or(Value::Null),
         }))
     }
 

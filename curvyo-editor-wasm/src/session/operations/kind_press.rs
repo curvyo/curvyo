@@ -26,6 +26,10 @@ pub struct KindButtonView {
     pub kind: KindView,
     /// What a press does, the accessible description: "Assigns to Engrave 1" or "Creates Cut 3".
     pub description: String,
+    /// The button sits in the bar's second row, opened by the Operation group's expander
+    /// (`specs/0160` criterion 55); not written while false.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub second_row: bool,
 }
 
 impl Session {
@@ -131,6 +135,7 @@ impl Session {
                         Some(at) => format!("Assigns to {}", active.operations[at].name),
                         None => format!("Creates {}", next_operation_name(kind, names())),
                     },
+                    second_row: false,
                 })
                 .collect(),
         )
