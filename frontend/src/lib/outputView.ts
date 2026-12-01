@@ -163,8 +163,11 @@ export interface OutputGroup {
   /** `null` without a connector address on the profile. */
   send: SendButton | null;
   toolpathView: boolean;
-  /** The Frame button (`specs/0118` 2b); `null` on a family page. */
+  /** The Frame button (`specs/0118` 2b; a CNC page's, `specs/0161` 98); `null` on a plotter or
+   * embroidery page. */
   frame: FrameButton | null;
+  /** The Machine controls footer's control set (`specs/0161` criterion 95). */
+  controls: "full" | "cnc" | "job";
   /** The fabric line of an embroidery page (`specs/0160` criterion 99); `null` without one. */
   fabric: string | null;
   /** A CNC job's tools while it uses two or more (`specs/0161` criteria 73, 74, 76). */
@@ -440,7 +443,9 @@ export function decodeOutputGroup(value: unknown): OutputGroup | null {
   const exportButton = asExport(value.export);
   const send = asSend(value.send);
   const frame = value.frame === undefined ? undefined : asFrame(value.frame);
+  const controls = value.controls === "full" || value.controls === "cnc" || value.controls === "job" ? value.controls : null;
   if (
+    controls === null ||
     typeof value.machine !== "string" ||
     typeof value.toolpath_view !== "boolean" ||
     start === null ||
@@ -461,6 +466,7 @@ export function decodeOutputGroup(value: unknown): OutputGroup | null {
     send,
     toolpathView: value.toolpath_view,
     frame: frame ?? null,
+    controls,
     fabric: typeof value.fabric === "string" ? value.fabric : null,
     tools: asToolOrder(value.tools),
     trimOver: typeof value.trim_over === "number" ? value.trim_over : null,

@@ -26,6 +26,7 @@ import {
   sendFailureBelow,
   pauseButton,
   pausePending,
+  toolChangeLine,
 } from "@/lib/machineControls";
 import { isTauri } from "@/platform/host";
 import { controller_warnings } from "@/wasm-bindings/curvyo_editor_wasm.js";
@@ -40,11 +41,14 @@ interface Props {
   /** The active page's Frame API (`specs/0118` 2b). */
   frame: FramePage;
   /**
-   * On a CNC page (`specs/0161` criterion 79, `ux-notes.md` 21.5): only Start / Resume, Pause and
-   * Stop (Send job..., Home, Jog and Frame wait for slice 8), and the Paused line of a tool
-   * change read from the job this app sent; `null` on a laser page.
+   * On a family page (`specs/0161` criterion 79): the Paused line of a tool change read from the
+   * job this app sent; `null` on a laser page.
    */
   cnc?: { pausedLine: (answered: number) => string | null } | null;
+  /** The control set (`specs/0161` criterion 95): `full` (all of `0118`, a laser page), `cnc` (the jog pad
+   * with Z and Zero, Frame; no Focus point or Set origin here) or `job` (Start / Resume, Pause and
+   * Stop on a plotter or embroidery page). */
+  controls?: "full" | "cnc" | "job";
 }
 
 interface ProfileValues {
@@ -65,7 +69,7 @@ export function MachineControls(props: Props) {
   return <MachineControlsFor key={`${props.profileId}|${props.address}`} {...props} />;
 }
 
-function MachineControlsFor({ profileId, address, profile, frame, cnc = null }: Props) {
+function MachineControlsFor({ profileId, address, profile, frame, cnc = null, controls = "full" }: Props) {
   const heading = useId();
   const model = useMachineControls(profileId, address, isTauri);
   const notice = footerNotice(model.entry, isTauri);
@@ -86,8 +90,8 @@ function MachineControlsFor({ profileId, address, profile, frame, cnc = null }: 
         </p>
       ) : paired ? (
         <>
-          <Warnings model={model} profile={profile} />
-          <ControlsBody model={model} corner={profile?.origin ?? "bottom_left"} frame={frame} cnc={cnc} />
+          <Warnings model={model} profile={profile} offsetTold={controls === "full"} />
+          <ControlsBody model={model} corner={profile?.origin ?? "bottom_left"} frame={frame} cnc={cnc} controls={controls} />
         </>
       ) : null}
     </section>
@@ -95,14 +99,23 @@ function MachineControlsFor({ profileId, address, profile, frame, cnc = null }: 
 }
 
 /** The Controller block's two settings warnings, where Start is pressed (W9). */
-function Warnings({ model, profile }: { model: MachineControlsModel; profile: ProfileValues | null }) {
+function Warnings({
+  model,
+  profile,
+  offsetTold,
+}: {
+  model: MachineControlsModel;
+  profile: ProfileValues | null;
+  /** A laser page tells a work offset; a CNC page sets one with Zero (`specs/0161` 97). */
+  offsetTold: boolean;
+}) {
   const info = model.entry.controller;
   const shown = info !== null && model.entry.status !== null && model.entry.status.state.name !== "NoController";
   const warnings = shown && profile !== null
     ? controller_warnings(profile.laserMode, profile.maxPower, info.settings?.laser_mode ?? undefined, info.settings?.s_max ?? undefined)
     : [];
   // A work offset on the controller is told, never written or changed (`specs/0118` 14).
-  const offset = workOffsetNotice(model.entry.status);
+  const offset = offsetTold ? workOffsetNotice(model.entry.status) : null;
   const shownWarnings = offset === null ? warnings : [...warnings, offset];
   return (
     <div role="status" className="flex flex-col gap-1 text-xs text-[var(--toolbar-icon)] empty:-mb-2">
@@ -121,20 +134,23 @@ function ControlsBody({
   corner,
   frame,
   cnc,
+  controls,
 }: {
   model: MachineControlsModel;
   corner: Corner;
   frame: FramePage;
   cnc: NonNullable<Props["cnc"]> | null;
+  controls: NonNullable<Props["controls"]>;
 }) {
   // Unlock leaves the tree when the alarm clears; a keyboard user who pressed it lands on the
   // toolbar's current button instead of the page body.
   const toolbar = useRef<HTMLDivElement>(null);
   const unlockHadFocus = useRef(false);
   const padId = useId();
-  const [view, setView] = useJogView();
+  const family = controls === "cnc" ? "cnc" : "full";
+  const [view, setView] = useJogView(family);
   // A member's app has no pad: rights are drawn, not greyed (`specs/0118` 12, W25).
-  const jogs = model.entry.session?.role !== "Member" && cnc === null;
+  const jogs = model.entry.session?.role !== "Member" && controls !== "job";
   const padOpen = jogs && view.open;
   const status = model.entry.status;
   const inAlarm = status?.state.name === "Alarm";
@@ -157,8 +173,10 @@ function ControlsBody({
   // ("Homing" after Idle) is still read, and a polite line that turns into an alert is read once.
   const shown = controlsLine(model.entry, model.own);
   // A CNC job held at a tool change's `M0` names the line and its comment (`specs/0161` 79).
-  const paused =
+  // A hold of a job another app sent reads the connector's comment (`specs/0161` 99).
+  const own =
     cnc !== null && status?.state.name === "Paused" && status.job !== null ? cnc.pausedLine(status.job.line) : null;
+  const paused = own ?? (controls === "cnc" ? toolChangeLine(status) : null);
   const line = shown !== null && paused !== null ? { ...shown, text: paused } : shown;
   // Send and start (`specs/0134` UX P8): the in-between Ready is not said while the start step
   // runs; a start that did not happen is said once with its Ready line, as an alert.
@@ -193,6 +211,7 @@ function ControlsBody({
           onStep={(step) => setView({ ...view, step })}
           onSetOrigin={frame.setOrigin}
           frame={frame}
+          family={family}
         />
       ) : null}
       <p role="status" className="sr-only">
@@ -201,12 +220,12 @@ function ControlsBody({
       <p role="alert" className="sr-only">
         {alert}
       </p>
-      {cnc === null ? <FrameRow model={model} frame={frame} /> : null}
+      {controls !== "job" ? <FrameRow model={model} frame={frame} /> : null}
       <Toolbar
         model={model}
         toolbarRef={toolbar}
         jog={jogs ? { open: padOpen, controls: padId, toggle: () => setView({ ...view, open: !view.open }) } : null}
-        jobOnly={cnc !== null}
+        jobOnly={controls === "job"}
       />
     </>
   );

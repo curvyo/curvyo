@@ -867,6 +867,7 @@ export function PropertiesPanel({
                 ? { pausedLine: (answered) => output.session.get()?.cnc_paused_line(answered) ?? null }
                 : null
             }
+            controls={output.view.controls}
           />
         ) : null}
       </aside>

@@ -2,7 +2,7 @@
 // W16). Not in the project, not synced; a storage that is blocked or empty means "closed, 1 mm".
 import { useState } from "react";
 
-import { type JogView, readJogView, writeJogView } from "@/lib/jog";
+import { type JogFamily, type JogView, readJogView, writeJogView } from "@/lib/jog";
 
 function storage(): Storage | null {
   try {
@@ -12,14 +12,14 @@ function storage(): Storage | null {
   }
 }
 
-/** The remembered view and a setter that remembers the new one. */
-export function useJogView(): [JogView, (view: JogView) => void] {
-  const [view, set] = useState<JogView>(() => readJogView(storage()));
+/** The remembered view of `family`'s pad and a setter that remembers the new one. */
+export function useJogView(family: JogFamily = "full"): [JogView, (view: JogView) => void] {
+  const [view, set] = useState<JogView>(() => readJogView(storage(), family));
   return [
     view,
     (next) => {
       set(next);
-      writeJogView(storage(), next);
+      writeJogView(storage(), next, family);
     },
   ];
 }

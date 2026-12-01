@@ -52,6 +52,8 @@ export interface MachineControlsModel {
     /** Resolves with whether the hold lives on; `false` ends the press. */
     keep: () => Promise<boolean>;
     release: () => void;
+    /** Zero X Y or Zero Z of a CNC page's pad (`specs/0161` 97): one command, no notice. */
+    zero: (axes: "xy" | "z") => void;
   };
   /** A press of the Focus point mode (`specs/0118` 34): the target in job file mm and the
    * profile's pulse; resolves with whether the connector took it. */
@@ -292,6 +294,13 @@ export function useMachineControls(profileId: string, address: string, enabled: 
     },
     release: () => {
       void invoke<CommandAnswer>("connector_jog_release", { profileId }).catch(lostAnswer);
+    },
+    zero: (axes: "xy" | "z") => {
+      if (!enabled) return;
+      const command = axes === "xy" ? "zero_xy" : "zero_z";
+      void invoke<CommandAnswer>("connector_command", { profileId, address, command })
+        .catch(lostAnswer)
+        .then(jogFailed);
     },
   };
 

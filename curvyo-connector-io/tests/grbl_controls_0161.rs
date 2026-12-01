@@ -245,3 +245,36 @@ fn c101_a_laser_job_is_refused_in_spindle_mode_and_the_reverse() {
         Some(RejectReason::ModeMismatch)
     );
 }
+
+const FRAMES: [&str; 2] = [
+    include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_frame_rectangle.nc"),
+    include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_frame_hull.nc"),
+];
+
+/// Criterion 98: each frame golden runs on the virtual GRBL through a spindle connector to its
+/// end, never below its safe height and with the spindle off.
+#[test]
+fn c98_the_frame_goldens_run_to_their_end_above_the_safe_height() {
+    for (n, frame) in FRAMES.iter().enumerate() {
+        connected(true, |c, grbl, _| {
+            let id = Uuid::from_u128(0x0161_0098 + n as u128);
+            c.send_kind(id, JobKind::Frame, "frame", frame, Instant::now() + WAIT)
+                .unwrap();
+            wait_state(c, State::Framing);
+            let back = wait_for(c, |m| state_of(m) != State::Framing);
+            let Message::Status { state, detail, .. } = back else {
+                unreachable!()
+            };
+            assert_eq!((state, detail), (State::Idle, None), "frame {n}");
+            let g = grbl.lock().unwrap();
+            assert!(g.faults.is_empty(), "{:?}", g.faults);
+            assert!(g.executed.len() >= 5, "frame {n} ran its moves");
+            assert!(
+                g.executed
+                    .iter()
+                    .all(|e| e.target[2] >= 5.0 - MM && !e.spindle_on),
+                "frame {n}"
+            );
+        });
+    }
+}

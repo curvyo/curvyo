@@ -65,6 +65,7 @@ const group = (start: unknown) =>
     total: null,
     export: { enabled: false, tooltip: null, file_type: "GRBL G-code", extension: "gcode" },
     toolpath_view: false,
+    controls: "full",
     frame: { enabled: false, cause: "Nothing to frame" },
   });
 const options = [

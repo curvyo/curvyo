@@ -403,17 +403,7 @@ pub(super) fn cnc_fields(v: &curvyo_cnc_core::CncValues, builtin: bool) -> Vec<M
             .into_iter()
             .filter(|f| grbl || f.key == "spin_up_s"),
     );
-    if v.output_format.can_send() {
-        // Send's connector (`0161` criterion 19): a record value, no page follows it.
-        out.push(field(
-            "connector",
-            "Connector",
-            v.connection.connector_address.clone(),
-            "",
-            FieldKind::Entry,
-            builtin,
-        ));
-    }
+    // Send's connector sits in the Connection group (`0161` criterion 100), not among the fields.
     out
 }
 

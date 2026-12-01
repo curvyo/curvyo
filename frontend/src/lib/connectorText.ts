@@ -74,6 +74,9 @@ export interface StatusMessage {
   /** The go to point's target, clamped to the travel, in job file coordinates, while it moves,
    * pulses or waits (`specs/0118` 2d); absent otherwise. */
   target?: [number, number] | null;
+  /** The job holds at a tool change's `M0` (`specs/0161` criterion 99): the comment before it,
+   * also through a jog or Home of the hold; absent otherwise. */
+  tool_change?: string | null;
 }
 
 /** Who this app is on the connector (`specs/0128` A26): from the login answer, not stored. */

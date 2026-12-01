@@ -42,6 +42,7 @@ use curvyo_document_core::NodeId;
 pub(in crate::session) use cut_keys::CutKey;
 pub use export::ExportedJob;
 pub use fixture_pick::FixtureOutputView;
+pub(in crate::session) use frame::FrameView;
 #[cfg(target_arch = "wasm32")]
 pub use frame::shape_of;
 pub(in crate::session) use job_cache::PageJob;

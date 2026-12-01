@@ -28,6 +28,9 @@ fn own_page(seed: u64, builtin: &Builtin, address: &str) -> (Session, String) {
     s.selection.set(&[item]);
     s.press_plotter_kind("cut", false).unwrap();
     s.selection.set(&[]);
+    // Paired, as the frontend tells the session (Send is greyed for the pairing since `0161`
+    // slice 8).
+    s.set_send_link("paired");
     (s, id)
 }
 

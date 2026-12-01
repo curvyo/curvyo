@@ -123,11 +123,14 @@ impl Session {
         let (file_type, extension) = file_kind(family);
         let manufacturing = family.manufacturing();
         let send = view["send"].as_object().map(|send| {
-            // `specs/0159` criterion 95: the connector's kind as the cause (`ux-notes.md` 25.3).
+            // `specs/0159` criterion 95: the connector's kind as the cause (`ux-notes.md` 25.3);
+            // then the pairing's, as on a laser page (`0125` S3).
             let spoken = send.get("cause").and_then(Value::as_str);
+            let enabled = send.get("enabled") == Some(&Value::Bool(true));
+            let link = self.family_link_cause().filter(|_| enabled);
             SendView {
-                enabled: send.get("enabled") == Some(&Value::Bool(true)),
-                cause: spoken.map(|_| "format_not_spoken"),
+                enabled: enabled && link.is_none(),
+                cause: link.or(spoken.map(|_| "format_not_spoken")),
                 text: spoken.map(str::to_owned),
                 profile_id: send["profileId"].as_str().unwrap_or_default().to_owned(),
                 address: send["address"].as_str().unwrap_or_default().to_owned(),
@@ -153,7 +156,15 @@ impl Session {
             },
             send,
             toolpath_view: self.toolpath_view_pressed(manufacturing),
-            frame: None,
+            // `specs/0161` criteria 95, 98: a CNC page frames and jogs, the others only run jobs.
+            frame: match family {
+                FamilyPage::Cnc(page) => Some(self.cnc_frame_view(page)),
+                _ => None,
+            },
+            controls: match family {
+                FamilyPage::Cnc(_) => "cnc",
+                _ => "job",
+            },
             fabric: view["fabric"]["chosen"]["line"].as_str().map(str::to_owned),
             tools: serde_json::from_value(view["toolOrder"].clone())
                 .ok()

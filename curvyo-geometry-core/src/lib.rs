@@ -23,6 +23,7 @@ mod boolean_grid;
 mod bspline;
 mod carve_axis;
 mod centre_line;
+mod convex_hull;
 mod cubic_fit;
 mod curve_chords;
 mod curve_contacts;
@@ -81,6 +82,7 @@ pub use centre_line::{
     CentreLines, CentreOptions, CentrePath, CentreRole, CentreSkeleton, CentreStages,
     DEFAULT_JOIN_TIPS, DEFAULT_OPTIMISE, DEFAULT_THICK_PARTS, KeptRegion, StageRuns,
 };
+pub use convex_hull::convex_hull;
 pub use curve_cuts_of::cut_parameters_of;
 pub use curve_intersections::{CutParameter, cut_parameters};
 pub use curvyo_document_core::Tolerance;

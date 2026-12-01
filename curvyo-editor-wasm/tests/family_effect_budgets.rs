@@ -1063,6 +1063,25 @@ fn c60_a_the_job_of_a_thousand_profile_items_with_four_tabs() {
         spent,
         Duration::from_millis(150),
     );
+    // `0161` criterion 105 (a): the frame text of that job, the hull the slower shape.
+    let header = curvyo_cnc_core::FrameHeader {
+        page: "Thousand",
+        safe: curvyo_document_core::Length::from_mm(5.0),
+        max_rate: [curvyo_cnc_core::FeedMmMin::new(3_000.0).unwrap(); 3],
+    };
+    for (shape, name) in [
+        (curvyo_cnc_core::FrameShape::Rectangle, "rectangle"),
+        (curvyo_cnc_core::FrameShape::RubberBand, "hull"),
+    ] {
+        let (text, spent) =
+            cpu_time::cpu_time_of(|| curvyo_cnc_core::write_frame(&job, shape, &header));
+        assert!(text.is_some_and(|t| t.contains("G0 Z5")));
+        check(
+            &format!("0161 105 a: the frame text ({name}) of 1,000 Profile items"),
+            spent,
+            Duration::from_millis(20),
+        );
+    }
 }
 
 /// `0161` criterion 94 (b): arc fitting of one closed path of 10,000 nodes (a wavy ring of about

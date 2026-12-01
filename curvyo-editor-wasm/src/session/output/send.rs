@@ -98,6 +98,19 @@ impl Session {
         self.output.send.controller = SendShape::parse(dialect, mode);
     }
 
+    /// Why a family page's Send is greyed by the pairing (`0125` S3, as on a laser page): the
+    /// spelling of the browser build, no pairing, a revoked one or a changed key; `None` while
+    /// paired.
+    pub(in crate::session) fn family_link_cause(&self) -> Option<&'static str> {
+        match self.output.send.link {
+            SendLink::Browser => Some("browser"),
+            SendLink::NotPaired => Some("not_paired"),
+            SendLink::NoLongerPaired => Some("no_longer_paired"),
+            SendLink::KeyChanged => Some("key_changed"),
+            SendLink::Paired => None,
+        }
+    }
+
     /// Why the page's connector cannot take a job of `job` (`ux-notes.md` 25.3); `None` while it
     /// speaks it or is not known yet.
     pub(in crate::session) fn send_shape_cause(&self, job: SendShape) -> Option<&'static str> {

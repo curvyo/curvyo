@@ -5,6 +5,7 @@
 //! and one line rule for all of them.
 
 mod canned;
+mod frame;
 mod m6_change;
 mod manual_change;
 mod rules;
@@ -20,6 +21,7 @@ use crate::tools::{Tool, ToolKind};
 use crate::units::{FeedMmMin, Rpm};
 use crate::work::WorkPoint;
 
+pub use frame::{FRAME_FEED_MM_MIN, FrameHeader, FrameShape, frame_outline, write_frame};
 use rules::{ChangeStyle, DrillStyle, DwellUnit, Rules, rules};
 pub use text::{MAX_LINE, number, written};
 

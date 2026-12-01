@@ -11,15 +11,30 @@ export type Arrow = "up" | "down" | "left" | "right";
 
 /** A jog request as the host takes it: the machine axis, the way and the step. */
 export interface JogRequest {
-  axis: "X" | "Y";
+  axis: "X" | "Y" | "Z";
   direction: "Plus" | "Minus";
   step: JogStep;
 }
 
 /** The distance of one press in millimetres: a closed set, never a typed number (Frage 315 A). */
 export const STEPS = ["0.1", "1", "10", "50"] as const;
-export type JogStep = (typeof STEPS)[number];
+/** A CNC page's steps (`specs/0161` criterion 96): finer, without 50 mm. */
+export const CNC_STEPS = ["0.01", "0.1", "1", "10"] as const;
+export type JogStep = (typeof STEPS)[number] | (typeof CNC_STEPS)[number];
 export const DEFAULT_STEP: JogStep = "1";
+
+/** Which pad: a laser page's, or a CNC page's with its Z column (`specs/0161` 96). */
+export type JogFamily = "full" | "cnc";
+
+/** The steps of `family`'s pad. */
+export function stepsOf(family: JogFamily): readonly JogStep[] {
+  return family === "cnc" ? CNC_STEPS : STEPS;
+}
+
+/** The request of a press on Z+ or Z- (`specs/0161` criterion 96): the Z axis has no corner. */
+export function zRequest(direction: "Plus" | "Minus", step: JogStep): JogRequest {
+  return { axis: "Z", direction, step };
+}
 
 /** How long a press may last and still be one step (criterion 16). */
 export const HOLD_AFTER_MS = 300;
@@ -57,6 +72,30 @@ export function focusAfter(from: Arrow, key: string): Arrow | null {
   const to: Record<string, Arrow> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
   const target = to[key];
   return target === undefined || target === from ? null : target;
+}
+
+/** A button of the pad that jogs: an arrow of the cross or Z+ / Z- of a CNC page's column. */
+export type PadKey = Arrow | "zplus" | "zminus";
+
+/** The request of a press on `key`: an arrow by the corner, Z+ and Z- on the Z axis. */
+export function padRequest(corner: Corner, key: PadKey, step: JogStep): JogRequest {
+  if (key === "zplus") return zRequest("Plus", step);
+  if (key === "zminus") return zRequest("Minus", step);
+  return requestOf(corner, key, step);
+}
+
+/** The button that takes the focus after `key` in a CNC page's pad (`specs/0161` UX 23.2): the
+ * cross as `focusAfter`, Up and Down within the Z column, Right from the cross's right arrow into
+ * the column and Left back. */
+export function padFocusAfter(from: PadKey, key: string): PadKey | null {
+  if (from === "zplus" || from === "zminus") {
+    if (key === "ArrowUp") return from === "zminus" ? "zplus" : null;
+    if (key === "ArrowDown") return from === "zplus" ? "zminus" : null;
+    if (key === "ArrowLeft") return "right";
+    return null;
+  }
+  if (from === "right" && key === "ArrowRight") return "zplus";
+  return focusAfter(from, key);
 }
 
 /** One arrow press from pointer or key down to its end. */
@@ -108,13 +147,18 @@ export interface JogView {
 
 const VIEW_KEY = "curvyo.jogPad";
 
+/** Where `family`'s view is kept: the step is kept per family (`specs/0161` UX N44). */
+function viewKey(family: JogFamily): string {
+  return family === "cnc" ? `${VIEW_KEY}.cnc` : VIEW_KEY;
+}
+
 /** The remembered view; closed at 1 mm when nothing (readable) is stored. */
-export function readJogView(storage: Pick<Storage, "getItem"> | null): JogView {
+export function readJogView(storage: Pick<Storage, "getItem"> | null, family: JogFamily = "full"): JogView {
   try {
-    const raw = storage?.getItem(VIEW_KEY);
+    const raw = storage?.getItem(viewKey(family));
     if (raw) {
       const value = JSON.parse(raw) as { open?: unknown; step?: unknown };
-      const step = STEPS.find((candidate) => candidate === value.step) ?? DEFAULT_STEP;
+      const step = stepsOf(family).find((candidate) => candidate === value.step) ?? DEFAULT_STEP;
       return { open: value.open === true, step };
     }
   } catch {
@@ -124,9 +168,9 @@ export function readJogView(storage: Pick<Storage, "getItem"> | null): JogView {
 }
 
 /** Remembers the view; a storage that refuses is no failure. */
-export function writeJogView(storage: Pick<Storage, "setItem"> | null, view: JogView): void {
+export function writeJogView(storage: Pick<Storage, "setItem"> | null, view: JogView, family: JogFamily = "full"): void {
   try {
-    storage?.setItem(VIEW_KEY, JSON.stringify(view));
+    storage?.setItem(viewKey(family), JSON.stringify(view));
   } catch {
     // Not remembered.
   }

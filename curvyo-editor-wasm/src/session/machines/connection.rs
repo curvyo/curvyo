@@ -1,4 +1,4 @@
-//! The laser and plotter rows' controller links in the Machines tab (UX unify 4.2, 4.3): the Connection group
+//! The laser, plotter and CNC rows' controller links in the Machines tab (UX unify 4.2, 4.3): the Connection group
 //! as a plain library write, and the machine-size offer of `specs/0131` keyed by record id.
 
 use curvyo_document_core::MachineStep;
@@ -30,6 +30,8 @@ impl Session {
         };
         if self.manufacturing.plotter.find(id).is_some() {
             self.set_plotter_connection(id, connection, now_ms);
+        } else if self.manufacturing.cnc.find(id).is_some() {
+            self.set_cnc_connection(id, connection, now_ms);
         } else {
             let machine = &mut self.manufacturing.machine;
             if let Some(write) = machine.profiles.set_connection(id, connection, now_ms) {
@@ -53,6 +55,26 @@ impl Session {
         record.modified = now_ms;
         let text = curvyo_cutter_core::write_record(&record);
         plotter.put(record);
+        self.manufacturing.machine.queue(LibraryWrite::Write {
+            id: id.to_owned(),
+            text,
+        });
+    }
+
+    /// The connection of the maker's CNC machine `id` (`specs/0161` criterion 100): the record is
+    /// written again, no history step and no page follows it.
+    fn set_cnc_connection(&mut self, id: &str, connection: Connection, now_ms: i64) {
+        let cnc = &mut self.manufacturing.cnc;
+        let Some(mut record) = cnc.find(id).cloned() else {
+            return;
+        };
+        if record.values.connection == connection {
+            return;
+        }
+        record.values.connection = connection;
+        record.modified = now_ms;
+        let text = crate::session::cnc::write_record(&record);
+        cnc.put(record);
         self.manufacturing.machine.queue(LibraryWrite::Write {
             id: id.to_owned(),
             text,

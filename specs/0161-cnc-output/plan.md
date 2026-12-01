@@ -778,8 +778,64 @@ Branch `story/machine-families-3`. `adrs.md` CN40 to CN43, `ux-notes.md` 23.
 - [x] C8.2 Config `spindle`, mode-aware frame check, `ModeMismatch` both ways (101, 104).
 - [x] C8.3 GRBL: Z jog with `$112` and `M5`, `G10 L20`, the hold at `M0` and its resume line in
   `jobs.log` (96, 97, 99).
-- [ ] C8.4 End to end on the virtual GRBL: Zero X Y, the hold with a Z jog and Zero Z, the frame
+- [x] C8.4 End to end on the virtual GRBL: Zero X Y, the hold with a Z jog and Zero Z, the frame
   goldens, the mode refusals; the hold budget (97 to 99, 101, 103, 105).
-- [ ] C8.5 `curvyo-cnc-core` `frame.rs` and its goldens; budget (98, 105).
-- [ ] C8.6 Session and app: CNC frame, family Send pairing causes, footer control set, zero
+- [x] C8.5 `curvyo-cnc-core` `frame.rs` and its goldens; budget (98, 105).
+- [x] C8.6 Session and app: CNC frame, family Send pairing causes, footer control set, zero
   commands; frontend pad and Connection group (95, 96, 97, 100, 102).
+
+### Deviations (Proposal, for the UX and architect review)
+
+- **The spindle key was not in `connector.toml` yet**: `[controller]` of `grbl-serial` takes
+  `spindle = true` (left out when false, so every config golden stays byte-identical); the
+  service ORs nothing in, the key is the setting. `curvyo-connector-ctl` has no port flags (it
+  applies a whole `connector.toml`), so its "switch" is the key in the applied file; `0169` is
+  not built, so its launch form has no switch yet.
+- **`SetZero` is an owner's motion** (the `Jog` row of the access table): a member's app has
+  no pad. It is refused while jogging ("Jogging.") and answers nothing on success (the work
+  position comes with the next report).
+- **The hold** (`grbl/tool_hold.rs`): the stream stops at a line that is exactly `M0` (case
+  ignored) and reports `ChangeHeld` at the first `Idle` report after every line before it was
+  answered with nothing else owed. Zero X Y, Zero Z, Jog and Home are taken then; a Stop resets
+  at once (GRBL is Idle). A Stop pressed during a jog of the hold ends the jog first (as on the
+  laser); a second Stop stops the job. `Status.tool_change` carries the comment (empty without
+  one) through the hold's jog and Home, so the app enables the pad from the status alone.
+- **The change height is read backwards** from the `M0` to the motion word in force
+  (`gcode_line::change_height`), so a hold costs the lines since the last motion word, not the
+  whole job; a `Z` on a `G53` or `G91` line counts none.
+- **The added line** is written to `jobs.log` as `Added line: G90 G0 Z30` (and the terminal)
+  through an event the job machine ignores (`Event::LineAdded`).
+- **0.01 mm jogs at 100 mm/min** (`JogStep::Hundredth`), capped as every step by `$110` to
+  `$112`. A Z jog is not clamped by the travel box (X and Y only); GRBL's soft limits refuse one
+  beyond `$132`.
+- **Readout:** the laser footer had no position readout, only the work offset warning. A CNC
+  pad shows "X 10.00 Y 0.00 Z −2.00" (the work position) under its step row, and a CNC page does
+  not show "Work offset on the controller" (Zero sets it on purpose).
+- **The frame** traces both ends of every cut and where each plunge goes down, with the
+  quarter points an arc passes; it starts at the corner nearest the work zero and writes `F` on
+  every `G1` (the spindle word list asks for it). It uses the cached job (as the Toolpath view).
+- **Send greyed for the pairing** on CNC and plotter pages: the laser's causes (`not_paired`,
+  `no_longer_paired`, `key_changed`, `browser`) after the connector's kind; `cnc_send_job` and
+  `plotter_send_job` refuse the same way.
+- **The output group names its control set** (`controls`: `full` on a laser page, `cnc`, `job`; no shell source names the laser), so a plotter
+  page keeps the job-only footer and a CNC page gets the full one.
+- **`convex_hull` is public in `curvyo-geometry-core`** (moved out of `stroke_shapes`), as CN40
+  says; one implementation for the stroke boxes and the frame.
+- **Tests changed on purpose:** slice 7's grblHAL check reads the Connection group instead of
+  the Connector field (criterion 100); the slice 1 send test and the plotter send tests tell the
+  session they are paired; the output view contract fixtures gain `"controls": "full"`;
+  `grbl_virtual_cnc.rs` takes its pty helpers from `tests/common/virtual_pty.rs`.
+
+### Budgets (thread CPU)
+
+- 105 (a) the frame text of 1,000 Profile items (Count 4): measured in release by
+  `family_effect_budgets` `c60_a` (20 ms each shape).
+- 105 (b) the hold: 34 µs per held line (1 ms), debug build, `grbl_hold_budget_0161`.
+- Gate 2026-12-01: fmt, clippy, nextest (20,382 passed), doc, wasm build, tsc, npm test (1,955), oxlint green.
+
+### Validation
+
+- `cargo nextest run -p curvyo-connector-core` (`machine_controls_0161`, frame and change height
+  units), `-p curvyo-connector-io` (`grbl_controls_0161` on the pty, `grbl_hold_budget_0161`),
+  `-p curvyo-cnc-core` (`c98` frame goldens), `-p curvyo-editor-wasm` (`slice8_tests`),
+  `-p curvyo-app` (`c97`); `frontend/tests/machine_controls_0161.test.ts`.

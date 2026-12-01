@@ -8,6 +8,7 @@ mod commands;
 mod draw;
 pub(in crate::session) mod effect;
 mod export;
+mod frame;
 pub(in crate::session) mod held_view;
 pub(in crate::session) mod job;
 pub(in crate::session) mod operations;
@@ -20,6 +21,8 @@ mod slice4_tests;
 mod slice6_tests;
 #[cfg(test)]
 mod slice7_tests;
+#[cfg(test)]
+mod slice8_tests;
 pub(in crate::session) mod tabs;
 #[cfg(test)]
 mod tests;

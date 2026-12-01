@@ -43,7 +43,10 @@ pub use checks::{
     uncut_middle_text,
 };
 pub use drill::{DrillPoint, LARGER_TOLERANCE_MM, PECK_CLEAR_MM, PECK_REENTRY_MM, drill_point};
-pub use gcode::{GcodeHeader, MAX_LINE, number, write_gcode, written};
+pub use gcode::{
+    FRAME_FEED_MM_MIN, FrameHeader, FrameShape, GcodeHeader, MAX_LINE, frame_outline, number,
+    write_frame, write_gcode, written,
+};
 pub use job::{
     JobOperation, OperationLoops, build_job, build_job_flat, item_loops, job_from_loops,
 };

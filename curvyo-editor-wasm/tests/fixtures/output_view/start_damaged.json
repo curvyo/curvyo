@@ -24,6 +24,7 @@
         "text": "Nothing runs. Assign items to an operation."
       }
     ],
+    "controls": "full",
     "export": {
       "enabled": false,
       "extension": "gcode",

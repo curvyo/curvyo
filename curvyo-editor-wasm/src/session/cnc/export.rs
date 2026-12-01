@@ -68,8 +68,10 @@ impl Session {
     /// written to the project.
     pub fn cnc_send_job(&mut self) -> Option<SentJobFile> {
         let (profile_id, address) = self.cnc_connector()?;
-        // `0161` criterion 101: a spindle job never goes to a connector in laser mode.
-        if self.send_shape_cause(SendShape::SPINDLE).is_some() {
+        // `0161` criterion 101: a spindle job never goes to a connector in laser mode; nor
+        // without a pairing, as on a laser page (`0125` S3).
+        if self.family_link_cause().is_some() || self.send_shape_cause(SendShape::SPINDLE).is_some()
+        {
             return None;
         }
         let export = self.cnc_export()?;

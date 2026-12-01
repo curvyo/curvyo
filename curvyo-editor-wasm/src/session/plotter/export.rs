@@ -93,7 +93,8 @@ impl Session {
     /// (criterion 95). Nothing is written to the project.
     pub fn plotter_send_job(&mut self) -> Option<SentJobFile> {
         let (profile_id, address, shape) = self.plotter_connector()?;
-        if self.send_shape_cause(shape).is_some() {
+        // Greyed for the pairing as on a laser page (`0125` S3), and for the connector's kind.
+        if self.family_link_cause().is_some() || self.send_shape_cause(shape).is_some() {
             return None;
         }
         let export = self.plotter_export()?;

@@ -210,6 +210,16 @@ fn plotter_connection(
     })
 }
 
+/// The Connection group of an own GRBL or grblHAL CNC machine (`specs/0161` criterion 100);
+/// `None` on a built-in and on the dialects that are not sent.
+fn cnc_connection(p: &curvyo_cnc_core::CncProfile, builtin: bool) -> Option<ConnectionView> {
+    (!builtin && p.values.output_format.can_send()).then(|| ConnectionView {
+        connector_address: p.values.connection.connector_address.clone(),
+        controller_port: p.values.connection.controller_port.clone(),
+        baud_rate: p.values.connection.baud_rate.get(),
+    })
+}
+
 /// The inline question after an edit (Frage 434 C, UX unify 4.5).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FollowView {
@@ -399,7 +409,7 @@ impl Session {
                         ),
                         builtin,
                         fields: fields::cnc_fields(&p.values, builtin),
-                        connection: None,
+                        connection: cnc_connection(p, builtin),
                         work_areas: None,
                         tools: None,
                     }

@@ -33,9 +33,13 @@ pub struct OutputGroupView {
     pub send: Option<super::send::SendView>,
     /// Whether the page's Toolpath view is pressed.
     pub toolpath_view: bool,
-    /// The Frame button (`specs/0118` 2b); absent on a family page.
+    /// The Frame button (`specs/0118` 2b); absent on a plotter and an embroidery page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frame: Option<super::frame::FrameView>,
+    /// The Machine controls footer's control set (`specs/0161` criterion 95): `full` (all of
+    /// `0118`), `cnc` (without Focus point and Set origin here) or `job` (Start / Resume, Pause
+    /// and Stop on a plotter or embroidery page).
+    pub controls: &'static str,
     /// The fabric line heading an embroidery page's group (`specs/0160` criterion 99): "Fabric:
     /// Knit (T-shirt). Cut-away stabiliser."; absent without a fabric. Not a check.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -323,6 +327,7 @@ impl Session {
             send,
             toolpath_view: self.toolpath_view_pressed(job.manufacturing),
             frame: Some(self.frame_view(&job)),
+            controls: "full",
             fabric: None,
             tools: None,
             trim_over: None,

@@ -13,6 +13,7 @@
         "text": "The machine is Generic laser; its limits may not match yours."
       }
     ],
+    "controls": "full",
     "export": {
       "enabled": true,
       "extension": "gcode",

@@ -303,6 +303,8 @@ fn criteria_11_12_14_18_19_the_view_the_file_and_the_send_agree() {
     let id = s.save_cnc_profile([9; 16], 1).unwrap();
     s.set_machine_value(&id, "connector", "127.0.0.1:7447", 2)
         .unwrap();
+    // Paired, as the frontend tells the session (`0125` S3; greyed otherwise since slice 8).
+    s.set_send_link("paired");
     let sent = s.cnc_send_job().unwrap();
     assert_eq!(sent.bytes, job.bytes);
     assert_eq!(sent.address, "127.0.0.1:7447");
