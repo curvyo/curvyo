@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use curvyo_connector_core::{Event, Job, Millimetres, check_frame};
+use curvyo_connector_core::{Event, Job, JobMode, Millimetres, check_frame_in};
 
 use crate::grbl::controller::{BUSY_WORDS, GrblController};
 use crate::grbl::prepare::prepare;
@@ -40,8 +40,13 @@ impl GrblController {
             let detail = format!("Controller state: {word}");
             return fail(self, detail);
         }
-        // Second guard behind the job machine: a frame may hold nothing that burns.
-        let Ok(moves) = check_frame(&job.text) else {
+        // Second guard behind the job machine: a frame may hold nothing that burns or cuts.
+        let mode = if self.spindle {
+            JobMode::Spindle
+        } else {
+            JobMode::Laser
+        };
+        let Ok(moves) = check_frame_in(&job.text, Some(mode)) else {
             return fail(self, "Not a frame".to_owned());
         };
         if let (true, Some(within), Some(mpos), true) =

@@ -114,9 +114,81 @@ pub fn is_system(line: &str) -> bool {
     line.starts_with('$')
 }
 
+/// The Z of the last `G0` before the line at `index` of the prepared `lines`, in work
+/// millimetres (`specs/0161` criterion 99, adrs CN41): a tool change's change height, which the
+/// connector rapids back to on a resume after the head moved in the hold. Read backwards from
+/// the `M0` to the motion word in force, so a hold costs the lines since it, not the whole job.
+/// A Z on a `G53` or `G91` line counts none; `None` when no `G0` named a Z.
+#[must_use]
+pub fn change_height(lines: &[String], index: usize) -> Option<f64> {
+    use crate::gcode_words::{number, words};
+    // The Z nearest the `M0` among the lines after the last motion word seen so far.
+    let mut nearest: Option<f64> = None;
+    for line in lines[..index.min(lines.len())].iter().rev() {
+        let upper = line.to_ascii_uppercase();
+        let Some(words) = words(&upper) else {
+            continue;
+        };
+        let (mut z, mut motion, mut skip) = (None, None, false);
+        for (letter, value) in words {
+            // A G number in tenths (`G38.2` is 382), so the groups compare exactly.
+            let tenths = number(value).map(|g| (g * 10.0).round());
+            match (letter, tenths) {
+                ('G', Some(0.0)) => motion = Some(true),
+                ('G', Some(10.0 | 20.0 | 30.0 | 800.0)) => motion = Some(false),
+                ('G', Some(g)) if (380.0..390.0).contains(&g) => motion = Some(false),
+                ('G', Some(530.0 | 910.0)) => skip = true,
+                ('Z', _) => z = number(value),
+                _ => {}
+            }
+        }
+        let z = z.filter(|_| !skip);
+        match motion {
+            Some(rapid) => {
+                let found = nearest.or(z);
+                if rapid && found.is_some() {
+                    return found;
+                }
+                nearest = None;
+            }
+            None => nearest = nearest.or(z),
+        }
+    }
+    // GRBL powers up in `G0`.
+    nearest
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn c99_the_change_height_is_the_last_absolute_rapid_z() {
+        let lines = |text: &str| prepare(text).unwrap();
+        let job = lines("G21 G90\nG0 Z5\nG1 Z-1 F300\nG0 Z5\nM5\nG0 Z30\nM0\nG0 Z5\n");
+        assert_eq!(change_height(&job, 6), Some(30.0));
+        assert_eq!(change_height(&job, 3), Some(5.0));
+        assert_eq!(change_height(&job, 1), None);
+        let modal = lines("G0 X1\nZ12\nG1 Z2 F100\nG91 G0 Z3\nG90 G53 G0 Z-1\nM0\n");
+        assert_eq!(change_height(&modal, 2), Some(12.0), "G0 stays in force");
+        assert_eq!(
+            change_height(&modal, 5),
+            Some(12.0),
+            "G91 and G53 count none"
+        );
+        assert_eq!(change_height(&modal, 3), Some(12.0), "the G1 Z is no rapid");
+        assert_eq!(
+            change_height(&lines("Z7\nM0\n"), 1),
+            Some(7.0),
+            "GRBL starts in G0"
+        );
+        let probed = lines("G0 Z20\nG91 G38.2 Z-5 F300\nG90\nZ8\nM0\n");
+        assert_eq!(
+            change_height(&probed, 4),
+            Some(20.0),
+            "Z8 runs under G38.2's mode"
+        );
+    }
 
     fn refused(text: &str) -> Option<(u32, Cause)> {
         prepare(text).err().map(|r| (r.line, r.cause))

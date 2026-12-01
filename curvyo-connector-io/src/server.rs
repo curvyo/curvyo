@@ -83,10 +83,14 @@ pub fn choice_of(
 ) -> ControllerChoice {
     use curvyo_connector_core::ControllerConfig as C;
     match config {
-        C::GrblSerial { port, baud } => ControllerChoice::Serial(crate::hub::SerialSettings {
+        C::GrblSerial {
+            port,
+            baud,
+            spindle,
+        } => ControllerChoice::Serial(crate::hub::SerialSettings {
             port: port.clone(),
             baud: *baud,
-            spindle: false,
+            spindle: *spindle,
             timing,
             cutter: None,
         }),

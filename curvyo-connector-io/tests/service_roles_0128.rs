@@ -294,6 +294,7 @@ fn a16_a_controller_change_waits_for_no_job_and_applies_without_a_restart() {
     let grbl = ControllerConfig::GrblSerial {
         port: String::new(),
         baud: 115_200,
+        spindle: false,
     };
     let mut bad = fake_config(5);
     bad.controller = grbl;

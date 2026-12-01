@@ -150,10 +150,11 @@ impl FakeController {
                 self.head.cancel(at);
             }
             // A frame needs its text for the moves (`take_frame`), a go to point answers with its
-            // target (`go_to`).
+            // target (`go_to`); the fake has no work offset to set (`specs/0161` 97).
             ControllerCommand::Unlock
             | ControllerCommand::Frame { .. }
-            | ControllerCommand::GoTo { .. } => {}
+            | ControllerCommand::GoTo { .. }
+            | ControllerCommand::SetZero { .. } => {}
             ControllerCommand::Pulse { length, .. } => {
                 self.pulse_until = Some(at + length.duration());
             }

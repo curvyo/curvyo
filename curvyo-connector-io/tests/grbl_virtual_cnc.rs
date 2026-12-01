@@ -9,21 +9,14 @@
 
 mod common;
 
-use std::io::{Read as _, Write as _};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
+use common::virtual_pty::connected;
 use common::{WAIT, line_of, state_of, wait_for, wait_state};
-use curvyo_connector_core::virtual_grbl::{GrblSettings, VirtualGrbl};
+use curvyo_connector_core::virtual_grbl::VirtualGrbl;
 use curvyo_connector_core::{JobResult, State};
-use curvyo_connector_io::client::{CONNECT_TIMEOUT, connect, open_paired};
-use curvyo_connector_io::grbl::Timing;
 use curvyo_connector_io::grbl::prepare::prepare;
-use curvyo_connector_io::hub::{ControllerChoice, SerialSettings};
-use curvyo_connector_io::pin_verifier::PinMode;
-use curvyo_connector_io::server::{RunningServer, ServerConfig};
-use serialport::{SerialPort as _, TTYPort};
 
 const GOLDENS: [&str; 14] = [
     include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grbl_profile_outside.nc"),
@@ -50,82 +43,6 @@ fn c13_every_golden_line_passes_the_connector_s_line_check() {
     }
 }
 
-/// The virtual GRBL behind a pty reached through `link`, its clock fast.
-struct VirtualPty {
-    grbl: Arc<Mutex<VirtualGrbl>>,
-    stop: Arc<AtomicBool>,
-    thread: Option<std::thread::JoinHandle<()>>,
-}
-
-impl VirtualPty {
-    fn plug(link: &std::path::Path) -> Self {
-        let mut settings = GrblSettings::default();
-        for (n, v) in [(30, "12000"), (130, "300"), (131, "300"), (132, "60")] {
-            settings.set(n, v).unwrap();
-        }
-        let grbl = Arc::new(Mutex::new(VirtualGrbl::new(settings)));
-        let (mut master, slave) = TTYPort::pair().unwrap();
-        std::os::unix::fs::symlink(slave.name().unwrap(), link).unwrap();
-        drop(slave);
-        let stop = Arc::new(AtomicBool::new(false));
-        let (g, s) = (Arc::clone(&grbl), Arc::clone(&stop));
-        let thread = std::thread::spawn(move || {
-            master.set_timeout(Duration::from_millis(5)).unwrap();
-            let mut buf = [0_u8; 512];
-            while !s.load(Ordering::Relaxed) {
-                let n = master.read(&mut buf).unwrap_or(0);
-                let out = {
-                    let mut g = g.lock().unwrap();
-                    g.receive(&buf[..n]);
-                    // Arcs run as many short chords, slower on the machine clock than lines.
-                    g.advance(0.2)
-                };
-                if !out.is_empty() {
-                    let _ = master.write_all(&out);
-                }
-            }
-        });
-        Self {
-            grbl,
-            stop,
-            thread: Some(thread),
-        }
-    }
-}
-
-impl Drop for VirtualPty {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-        if let Some(t) = self.thread.take() {
-            t.join().unwrap();
-        }
-    }
-}
-
-fn server(link: &std::path::Path, dir: &std::path::Path, spindle: bool) -> RunningServer {
-    RunningServer::start(&ServerConfig {
-        listen: "127.0.0.1:0".parse().unwrap(),
-        state_dir: dir.join("state"),
-        controller: ControllerChoice::Serial(SerialSettings {
-            port: link.to_str().unwrap().to_owned(),
-            baud: 115_200,
-            spindle,
-            timing: Timing {
-                retry: Duration::from_millis(100),
-                identify: Duration::from_secs(2),
-                poll_fast: Duration::from_millis(50),
-                poll_slow: Duration::from_millis(200),
-                ..Timing::default()
-            },
-            cutter: None,
-        }),
-        require_local_start: false,
-        connector_name: "Test connector".to_owned(),
-        issue_code: false,
-    })
-    .unwrap()
-}
-
 /// Sends `job` through the connector to the virtual GRBL (its probe plate at machine Z
 /// `probe_z`), starts it and lets `run` see it through to its end; the end state and the machine.
 fn run_job_with(
@@ -134,39 +51,20 @@ fn run_job_with(
     probe_z: Option<f64>,
     run: impl FnOnce(&mut curvyo_connector_io::client::Connection) -> State,
 ) -> (State, Arc<Mutex<VirtualGrbl>>) {
-    let dir = tempfile::tempdir().unwrap();
-    let link = dir.path().join("ttyVGRBL");
-    let pty = VirtualPty::plug(&link);
-    pty.grbl.lock().unwrap().set_probe_z(probe_z);
-    let server = server(&link, dir.path(), spindle);
-    let address = server.addr().to_string();
-    let record = connect(&address, PinMode::Capture, CONNECT_TIMEOUT)
-        .unwrap()
-        .pair(
-            &server.current_code().unwrap(),
-            "Laptop",
-            Instant::now() + WAIT,
-        )
-        .unwrap();
-    let (mut c, first) =
-        open_paired(&address, record.spki, &record.token, CONNECT_TIMEOUT).unwrap();
-    if state_of(&first) != State::Idle {
-        wait_state(&mut c, State::Idle);
-    }
-    let sent = c.send_job("job.nc", job, Instant::now() + WAIT);
-    let end = match sent {
-        Err(_) => State::Idle,
-        Ok(job) => {
-            wait_state(&mut c, State::Ready);
-            c.send(&curvyo_connector_core::Message::Start { job_id: job.job_id })
-                .unwrap();
-            run(&mut c)
-        }
-    };
-    server.shutdown();
-    let grbl = Arc::clone(&pty.grbl);
-    drop(pty);
-    (end, grbl)
+    connected(spindle, |c, grbl, _| {
+        grbl.lock().unwrap().set_probe_z(probe_z);
+        let sent = c.send_job("job.nc", job, Instant::now() + WAIT);
+        let end = match sent {
+            Err(_) => State::Idle,
+            Ok(job) => {
+                wait_state(c, State::Ready);
+                c.send(&curvyo_connector_core::Message::Start { job_id: job.job_id })
+                    .unwrap();
+                run(c)
+            }
+        };
+        (end, Arc::clone(grbl))
+    })
 }
 
 fn run_job(spindle: bool) -> (State, Arc<Mutex<VirtualGrbl>>) {

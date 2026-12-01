@@ -39,10 +39,14 @@ mod frame_hub;
 mod frame_service_0118;
 #[path = "golden_frames.rs"]
 mod golden_frames;
+#[path = "grbl_controls_0161.rs"]
+mod grbl_controls_0161;
 #[path = "grbl_focus.rs"]
 mod grbl_focus;
 #[path = "grbl_frame.rs"]
 mod grbl_frame;
+#[path = "grbl_hold_budget_0161.rs"]
+mod grbl_hold_budget_0161;
 #[path = "grbl_home.rs"]
 mod grbl_home;
 #[path = "grbl_home_first.rs"]

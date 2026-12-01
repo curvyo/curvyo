@@ -19,6 +19,7 @@ fn grbl() -> ConnectorConfig {
         controller: ControllerConfig::GrblSerial {
             port: "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0".into(),
             baud: 115_200,
+            spindle: false,
         },
     }
 }
@@ -190,6 +191,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 work_offset: None,
                 frame_id: None,
                 target: None,
+                tool_change: None,
             },
         ),
     ]

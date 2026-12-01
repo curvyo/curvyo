@@ -386,7 +386,7 @@ impl GrblController {
     pub(super) fn begin(&mut self, mut stream: Stream) {
         self.spindle_off = false;
         stream.fill(self.owed_bytes(), &mut self.out);
-        if stream.all_answered() {
+        if stream.drained() {
             stream.finished_at_report = Some(self.reports);
         }
         if stream.answered() > 0 {
@@ -410,8 +410,9 @@ impl GrblController {
             return;
         }
         let (held, homing, hold_sent) = match self.stream.as_ref() {
+            // GRBL stands Idle in a tool change's hold: the reset goes out at once (CN41).
             Some(stream) => (
-                matches!(stream.hold, Hold::Held { .. }),
+                matches!(stream.hold, Hold::Held { .. }) || stream.change_reported(),
                 stream.system_in_flight() || self.word.as_deref() == Some("Home"),
                 matches!(stream.hold, Hold::Requested(_)),
             ),
@@ -486,6 +487,7 @@ impl Controller for GrblController {
             ControllerCommand::Jog { .. }
             | ControllerCommand::JogHold { .. }
             | ControllerCommand::JogCancel => self.jog_command(command, at),
+            ControllerCommand::SetZero { axes } => self.set_zero(*axes),
             ControllerCommand::GoTo { target, feed } => self.go_to(*target, feed.0, at),
             ControllerCommand::Pulse { power, length } => self.pulse(*power, *length),
         }
@@ -536,7 +538,7 @@ impl Controller for GrblController {
                 let (line, elapsed_ms) = (stream.answered(), stream.elapsed_ms());
                 self.events.push(Event::Progress { line, elapsed_ms });
             }
-            if stream.all_answered() && stream.finished_at_report.is_none() {
+            if stream.drained() && stream.finished_at_report.is_none() {
                 stream.finished_at_report = Some(self.reports);
             }
         }

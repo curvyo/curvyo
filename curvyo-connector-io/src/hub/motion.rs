@@ -47,7 +47,7 @@ impl Hub {
         let at = self.at(now);
         self.apply(&mut inner, Event::Clock(at), now, &mut Vec::new());
         let before = inner.machine.state();
-        let answers_status = matches!(message, Message::Jog { .. });
+        let answers_status = matches!(message, Message::Jog { .. } | Message::SetZero { .. });
         let mut direct = Vec::new();
         let event = Event::Message(message, peer.clone());
         self.apply(&mut inner, event, now, &mut direct);

@@ -430,6 +430,17 @@ impl Hub {
         let at = self.at(now);
         let mut queue = VecDeque::from([event]);
         while let Some(event) = queue.pop_front() {
+            if let Event::LineAdded { line } = &event {
+                // The one line the connector adds to a job (`specs/0161` 99, adrs CN41).
+                let name = inner.job_name.clone();
+                self.append_job_line(
+                    inner,
+                    &name,
+                    &LogResult::Added(line.clone()),
+                    &LogPeople::default(),
+                );
+                let _ = inner.notices.send(format!("Job {name}: added line {line}"));
+            }
             if let Event::Message(Message::SubmitJob { job_id, name, .. }, _) = &event {
                 inner.submitted.retain(|(id, _)| id != job_id);
                 inner.submitted.push((*job_id, name.clone()));

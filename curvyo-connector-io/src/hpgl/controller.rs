@@ -203,7 +203,8 @@ impl Controller for HpglController {
             ControllerCommand::StartAt { .. }
             | ControllerCommand::Frame { .. }
             | ControllerCommand::Unlock
-            | ControllerCommand::JogCancel => Vec::new(),
+            | ControllerCommand::JogCancel
+            | ControllerCommand::SetZero { .. } => Vec::new(),
         }
     }
 

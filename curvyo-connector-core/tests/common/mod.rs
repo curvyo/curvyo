@@ -90,7 +90,8 @@ impl FakeController {
                 | ControllerCommand::JogHold { .. }
                 | ControllerCommand::JogCancel
                 | ControllerCommand::GoTo { .. }
-                | ControllerCommand::Pulse { .. } => {}
+                | ControllerCommand::Pulse { .. }
+                | ControllerCommand::SetZero { .. } => {}
             }
         }
     }

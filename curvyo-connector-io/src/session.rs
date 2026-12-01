@@ -372,6 +372,7 @@ impl Session {
             | Message::Jog { .. }
             | Message::JogKeep
             | Message::JogStop
+            | Message::SetZero { .. }
             | Message::GoToPoint { .. } => self.on_motion(socket, message, peer, now),
             Message::Unlock => {
                 let status = self.hub.unlock(peer, now);

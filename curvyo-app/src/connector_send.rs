@@ -518,6 +518,7 @@ mod tests {
             work_offset: None,
             frame_id: None,
             target: None,
+            tool_change: None,
         };
         assert!(send_pending(&map, "p"));
         assert_eq!(

@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::admin::{ClientEntry, ConnectorMode, LogName, Role, Secret};
 use crate::config::ConnectorConfig;
 use crate::focus::{Pulse, within_reach};
-use crate::jog::{JogAxis, JogDirection, JogStep};
+use crate::jog::{JogAxis, JogDirection, JogStep, ZeroAxes};
 use crate::millimetres::Millimetres;
 
 /// What a job is: the work itself or its outline traced with the laser off.
@@ -366,6 +366,12 @@ pub enum Message {
     },
     /// Keeps a held jog alive; the connector stops it when none arrives for 300 ms.
     JogKeep,
+    /// Makes the head's place the work zero of `axes` (GRBL `G10 L20 P1`); an owner only, in
+    /// the states a jog is taken in and during the hold at a tool change (`specs/0161` 97).
+    SetZero {
+        /// X and Y, or Z.
+        axes: ZeroAxes,
+    },
     /// Ends a jog at once (a released press); not `Stop`: outside a jog it does nothing.
     JogStop,
     /// Moves the head, laser off, to a point in job file coordinates and, with `pulse`, fires one
@@ -579,6 +585,10 @@ pub enum Message {
         /// moves, pulses or waits (`specs/0118` 2d); left out otherwise.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         target: Option<[Millimetres; 2]>,
+        /// The job holds at a tool change's `M0` (`specs/0161` 99): the comment before it, or
+        /// empty; through a jog or Home of the hold too. Left out otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tool_change: Option<String>,
     },
     /// A refusal that keeps the connection open, except where stated.
     Error {

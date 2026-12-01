@@ -1,8 +1,10 @@
-//! The lines a frame may hold (`specs/0118` 2b, adrs F3): a closed list of words, so a frame can
-//! never turn the laser on, and the check of its targets against the travel.
+//! The lines a frame may hold (`specs/0118` 2b, adrs F3; `specs/0161` 98, adrs CN40): a closed
+//! list of words per mode, so a frame can never turn the laser or the spindle on nor go below
+//! its safe height, and the check of its targets against the travel.
 
 use crate::gcode_words::{number, strip, words};
 use crate::jog::{EDGE, TravelBox};
+use crate::message::JobMode;
 use crate::millimetres::Millimetres;
 
 /// A frame line the connector refuses, counted from 1.
@@ -82,6 +84,115 @@ pub fn check(text: &str) -> Result<FrameMoves, NotAFrame> {
             return Err(refused);
         };
         targets.push(Target { relative, x, y });
+    }
+    Ok(FrameMoves { targets })
+}
+
+/// Checks `text` with the word list of `mode`: [`check`] for a laser (and a controller of no
+/// mode), [`check_spindle`] for a spindle.
+///
+/// # Errors
+/// [`NotAFrame`] with the first line the list refuses.
+pub fn check_in(text: &str, mode: Option<JobMode>) -> Result<FrameMoves, NotAFrame> {
+    if mode == Some(JobMode::Spindle) {
+        check_spindle(text)
+    } else {
+        check(text)
+    }
+}
+
+/// What the lines before this one of a spindle frame set.
+#[derive(Default)]
+struct SpindleModal {
+    millimetres: bool,
+    mode: Option<bool>,
+    spindle_off: bool,
+    /// The first `G0 Z`: the safe height no later Z may go below.
+    safe: Option<f64>,
+}
+
+/// Checks a spindle machine's frame line by line (`specs/0161` adrs CN40): `G21`, `G90`, `G91`,
+/// `G17`, `M5`, `M9`, `G0` with `Z` alone, and `G1` with `X`, `Y`, `F` above 0 and an optional
+/// `S0`; `G21`, a distance mode, `M5` and a `G0 Z` before the first `G1`, and no `Z` below the
+/// first one.
+///
+/// # Errors
+/// [`NotAFrame`] with the first line that breaks a rule: `M3`, `M4`, a positive `S`, a `Z` on a
+/// `G1` or below the safe height, any other word.
+pub fn check_spindle(text: &str) -> Result<FrameMoves, NotAFrame> {
+    let mut modal = SpindleModal::default();
+    let mut targets = Vec::new();
+    for (i, raw) in text.lines().enumerate() {
+        let refused = NotAFrame {
+            line: u32::try_from(i + 1).unwrap_or(u32::MAX),
+        };
+        let line = strip(raw);
+        let words = words(&line).ok_or(refused)?;
+        let mut motion: Option<bool> = None;
+        let mut axes: [Option<f64>; 5] = [None; 5];
+        for (letter, value) in &words {
+            let slot = match (*letter, *value) {
+                ('G', "21") => {
+                    modal.millimetres = true;
+                    continue;
+                }
+                ('G', "90") => {
+                    modal.mode = Some(false);
+                    continue;
+                }
+                ('G', "91") => {
+                    modal.mode = Some(true);
+                    continue;
+                }
+                ('G', "17") | ('M', "9") => continue,
+                ('M', "5") => {
+                    modal.spindle_off = true;
+                    continue;
+                }
+                ('G', "0") if motion.is_none() => {
+                    motion = Some(false);
+                    continue;
+                }
+                ('G', "1") if motion.is_none() => {
+                    motion = Some(true);
+                    continue;
+                }
+                ('X', _) => 0,
+                ('Y', _) => 1,
+                ('Z', _) => 2,
+                ('F', _) => 3,
+                ('S', _) => 4,
+                _ => return Err(refused),
+            };
+            let n = number(value).ok_or(refused)?;
+            if axes[slot].replace(n).is_some() {
+                return Err(refused);
+            }
+        }
+        let [x, y, z, feed, s] = axes;
+        let ready = modal.millimetres && modal.spindle_off && modal.mode.is_some();
+        match motion {
+            None if axes.iter().all(Option::is_none) => {}
+            Some(false) if ready && x.or(y).or(feed).or(s).is_none() => {
+                let z = z.ok_or(refused)?;
+                let safe = *modal.safe.get_or_insert(z);
+                if modal.mode == Some(true) || z < safe - EDGE {
+                    return Err(refused);
+                }
+            }
+            Some(true)
+                if ready
+                    && modal.safe.is_some()
+                    && z.is_none()
+                    && x.or(y).is_some()
+                    && feed.is_some_and(|f| f > 0.0)
+                    && s.is_none_or(|s| s == 0.0) =>
+            {
+                let relative = modal.mode == Some(true);
+                targets.push(Target { relative, x, y });
+            }
+            _ => return Err(refused),
+        }
     }
     Ok(FrameMoves { targets })
 }
@@ -222,6 +333,53 @@ mod tests {
             "an unclosed comment ends with its line"
         );
         assert!(check("G21\nG90\nM5\nG1 X1 Y1 F100 S0 (note) M3\n").is_err());
+    }
+
+    const SPINDLE: &str =
+        "(Curvyo CNC frame: a)\nG21 G90 G17\nM5\nG0 Z5\nG1 X10 Y10 F3000\nG1 X20 Y10\n";
+
+    #[test]
+    fn c98_the_spindle_list_takes_a_cnc_frame_and_refuses_what_could_cut() {
+        assert_eq!(
+            check_spindle(SPINDLE),
+            Err(NotAFrame { line: 6 }),
+            "every G1 names its feed"
+        );
+        let ok = "G21 G90 G17\nM5\nG0 Z5\nG1 X10 Y10 F3000\nG1 X20 Y10 F3000 S0\nG0 Z6\n";
+        assert_eq!(check_in(ok, Some(JobMode::Spindle)).unwrap().len(), 2);
+        assert!(
+            check_in(ok, Some(JobMode::Laser)).is_err(),
+            "the laser list is unchanged"
+        );
+        let head = "G21 G90\nM5\nG0 Z5\n";
+        for line in [
+            "M3 S12000",
+            "M4",
+            "G1 X1 Y1 F100 S10",
+            "G1 X1 Y1 Z-1 F100",
+            "G0 Z4",
+            "G0 X1 Z5",
+            "G1 Z1 F100",
+            "S100",
+            "G38.2 Z-5 F100",
+            "G1 X1 Y1",
+        ] {
+            assert_eq!(
+                check_spindle(&format!("{head}{line}\n")),
+                Err(NotAFrame { line: 4 }),
+                "{line}"
+            );
+        }
+        assert_eq!(
+            check_spindle("G21 G90\nM5\nG1 X1 Y1 F100\n"),
+            Err(NotAFrame { line: 3 }),
+            "the safe height comes before the first move"
+        );
+        assert_eq!(
+            check_spindle("G21 G90\nG0 Z5\n"),
+            Err(NotAFrame { line: 2 }),
+            "M5 comes before the first move"
+        );
     }
 
     fn boxed() -> TravelBox {

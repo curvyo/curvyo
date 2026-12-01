@@ -51,6 +51,8 @@ impl Machine {
             .map(|word| format!("Controller state: {word}."));
         match self.state {
             State::Idle | State::Ready | State::Done { .. } => busy_word,
+            // GRBL stands Idle in a tool change's hold and takes jogs (`specs/0161` 99).
+            State::Paused if self.in_change_hold() => busy_word,
             State::Alarm => Some("Alarm.".to_owned()),
             State::Homing => Some("Homing.".to_owned()),
             State::Running | State::Paused => Some("A job is running.".to_owned()),
@@ -159,6 +161,7 @@ impl Machine {
         let back = match self.motion_from {
             State::Ready | State::Done { .. } if self.held.is_none() => State::Idle,
             state @ (State::Ready | State::Done { .. }) => state,
+            State::Paused if self.in_change_hold() => State::Paused,
             _ => State::Idle,
         };
         match detail {

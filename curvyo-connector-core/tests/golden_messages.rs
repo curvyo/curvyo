@@ -44,6 +44,7 @@ fn status(
         work_offset: None,
         frame_id: None,
         target: None,
+        tool_change: None,
     }
 }
 
@@ -247,6 +248,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 work_offset: Some([100.0, 100.0, 0.0].map(Millimetres)),
                 frame_id: None,
                 target: None,
+                tool_change: None,
             },
         ),
         (
@@ -266,6 +268,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 work_offset: None,
                 frame_id: None,
                 target: None,
+                tool_change: None,
             },
         ),
         (

@@ -26,7 +26,8 @@ enum Kind {
     ApplyConfig,
     Login,
     Job,
-    /// `Jog`, `JogKeep`, `GoToPoint`: moving the head by hand is an owner's (Frage 308 A, 380 A).
+    /// `Jog`, `JogKeep`, `GoToPoint`, `SetZero`: moving the head by hand, and the work zero, are
+    /// an owner's (Frage 308 A, 380 A; `specs/0161` 97, Proposal).
     Motion,
     /// `MoveJob`, `RemoveJob`, `SetRunNext`: the job list.
     List,
@@ -41,7 +42,10 @@ fn kind(message: &Message) -> Kind {
         Message::ListPorts => Kind::ListPorts,
         Message::ApplyConfig { .. } => Kind::ApplyConfig,
         Message::Pair { .. } | Message::Auth { .. } => Kind::Login,
-        Message::Jog { .. } | Message::JogKeep | Message::GoToPoint { .. } => Kind::Motion,
+        Message::Jog { .. }
+        | Message::JogKeep
+        | Message::GoToPoint { .. }
+        | Message::SetZero { .. } => Kind::Motion,
         Message::MoveJob { .. } | Message::RestartFromLine { .. } => Kind::OwnerList,
         Message::RemoveJob { .. } | Message::SetRunNext { .. } => Kind::List,
         Message::GetConfig
@@ -132,6 +136,7 @@ mod tests {
     }
 
     /// One message of each row of the D4 table, with its row name.
+    #[allow(clippy::too_many_lines)] // one entry per message type, a flat table
     fn rows() -> Vec<(&'static str, Message)> {
         let id = uuid::Uuid::nil();
         vec![
@@ -177,6 +182,12 @@ mod tests {
             ),
             ("JogKeep", Message::JogKeep),
             ("JogStop", Message::JogStop),
+            (
+                "SetZero",
+                Message::SetZero {
+                    axes: crate::jog::ZeroAxes::Z,
+                },
+            ),
             (
                 "GoToPoint",
                 Message::GoToPoint {
@@ -282,6 +293,7 @@ mod tests {
             "Jog: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
             "JogKeep: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
             "JogStop: Maintenance Maintenance PairingRequired yes yes PairingRequired yes",
+            "SetZero: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
             "GoToPoint: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
             "MoveJob: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
             "RemoveJob: Maintenance Maintenance PairingRequired yes yes PairingRequired yes",

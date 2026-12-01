@@ -44,9 +44,10 @@ impl GrblController {
     /// Writes `$H` once, alone, never while a job streams or a stop runs (G14: only on the
     /// command). No `$X` first: GRBL 1.1 takes `$H` in Idle and in Alarm.
     pub(super) fn home(&mut self) {
-        if self.stream.is_some() || self.stop.is_some() || self.home_in_flight() {
+        if self.stream_owns_link() || self.stop.is_some() || self.home_in_flight() {
             return;
         }
+        self.note_moved();
         self.out.extend_from_slice(HOME_LINE);
         self.owed.push_back(Owed::Home);
         self.home_alarmed = false;

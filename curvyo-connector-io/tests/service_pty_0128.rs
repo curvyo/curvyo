@@ -60,6 +60,7 @@ fn a3_the_port_of_the_later_configuration_reads_zero_bytes_until_it_is_applied()
     config.controller = ControllerConfig::GrblSerial {
         port: slave_path,
         baud: 115_200,
+        spindle: false,
     };
     let answer = s.apply(&mut c, config);
     assert!(

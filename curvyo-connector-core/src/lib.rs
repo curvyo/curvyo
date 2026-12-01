@@ -41,13 +41,17 @@ pub use count::count;
 pub use focus::{
     ARRIVED, MAX_TARGET, PULSE_GRACE, Pulse, PulseLength, PulsePower, arrived, clamp_target,
 };
-pub use frame_text::{FrameMoves, NotAFrame, check as check_frame};
+pub use frame_text::{
+    FrameMoves, NotAFrame, check as check_frame, check_in as check_frame_in, check_spindle,
+};
 pub use handshake::{Handshake, Outcome, PROTOCOL_VERSION};
 pub use job_list::{
     Chain, Dropped, End, Entry, Item, JobList, MAX_BYTES, MAX_ENTRIES, Restored, StopPoint,
     StoredCurrent, StoredList, next as chain_next, restore,
 };
-pub use jog::{EDGE, Feed, JOG_DEAD_MAN, JogAxis, JogDirection, JogStep, TravelBox, clamp};
+pub use jog::{
+    EDGE, Feed, JOG_DEAD_MAN, JogAxis, JogDirection, JogStep, TravelBox, ZeroAxes, clamp,
+};
 pub use machine::{
     Confirmation, Confirms, ControllerCommand, Event, ListLog, Machine, Options, Output, Peer,
     People, StartRule,

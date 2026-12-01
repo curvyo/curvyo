@@ -120,6 +120,7 @@ fn all_messages() -> Vec<Message> {
             work_offset: None,
             frame_id: None,
             target: None,
+            tool_change: None,
         },
         Message::Error {
             code: ErrorCode::Malformed,
@@ -433,6 +434,7 @@ fn p3_status_nulls_are_present() {
         work_offset: None,
         frame_id: None,
         target: None,
+        tool_change: None,
     })
     .unwrap();
     let v: Value = serde_json::from_str(&text).unwrap();
@@ -467,6 +469,7 @@ fn p3_status_with_job_and_position_round_trips() {
         work_offset: None,
         frame_id: None,
         target: None,
+        tool_change: None,
     };
     let text = encode(&msg).unwrap();
     assert_eq!(decode(&text).unwrap(), msg);

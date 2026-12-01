@@ -290,9 +290,12 @@ impl Machine {
         }
     }
 
-    /// A job runs, is paused, or waits for its resume.
+    /// A job runs, is paused, holds at a tool change (also through its jog or Home), or waits
+    /// for its resume.
     fn in_flight(&self) -> bool {
-        matches!(self.state, State::Running | State::Paused) || self.waits_for_resume()
+        matches!(self.state, State::Running | State::Paused)
+            || self.waits_for_resume()
+            || self.in_change_hold()
     }
 
     fn on_job_event(&mut self, event: Event, out: &mut Output) {
@@ -339,6 +342,7 @@ impl Machine {
             Event::Held if self.state == State::Running && !self.stop_pending => {
                 self.set(State::Paused, out);
             }
+            Event::ChangeHeld => self.on_change_held(out),
             Event::PauseDeferred
                 if self.state == State::Running && !self.stop_pending && !self.pause_pending =>
             {

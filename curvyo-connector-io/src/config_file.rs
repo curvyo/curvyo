@@ -128,12 +128,34 @@ mod tests {
             grbl.controller,
             ControllerConfig::GrblSerial {
                 port: "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0".into(),
-                baud: 115_200
+                baud: 115_200,
+                spindle: false,
             }
         );
         assert_eq!(to_text(&grbl), fixture("connector_grbl.toml"));
         let fake = parse(&fixture("connector_fake.toml")).unwrap();
         assert_eq!(to_text(&fake), fixture("connector_fake.toml"));
+    }
+
+    #[test]
+    fn c101_spindle_is_read_written_and_reaches_the_controller() {
+        let text = "format = 2\nname = \"router\"\n\n[controller]\nkind = \"grbl-serial\"\nport = \"/dev/ttyUSB0\"\nbaud = 115200\nspindle = true\n";
+        let config = parse(text).unwrap();
+        assert!(matches!(
+            config.controller,
+            ControllerConfig::GrblSerial { spindle: true, .. }
+        ));
+        assert!(to_text(&config).contains("spindle = true"));
+        let choice = crate::server::choice_of(&config.controller, crate::grbl::Timing::default());
+        assert!(matches!(
+            choice,
+            crate::hub::ControllerChoice::Serial(crate::hub::SerialSettings { spindle: true, .. })
+        ));
+        // Without the key the laser guard stays (the default), and nothing is written for it.
+        let laser = parse(&fixture("connector_grbl.toml")).unwrap();
+        assert!(!to_text(&laser).contains("spindle"));
+        // A key this version does not know is refused, not ignored (criterion 104).
+        assert!(parse(&text.replace("spindle", "spindel")).is_err());
     }
 
     #[test]

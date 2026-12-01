@@ -749,3 +749,37 @@ Branch `story/machine-families-2`. `adrs.md` CN33 to CN39, `ux-notes.md` 22.
   `-p curvyo-connector-core` (`tests_c7`), `-p curvyo-connector-io --test grbl_virtual_cnc`.
 - `cargo nextest run -p curvyo-editor-wasm` (`cnc_page_format_v92`, session tests); budgets in
   release (`family_effect_budgets`, `c60_a`, `c94`).
+
+## Slice 8: machine controls (criteria 95 to 105)
+
+Branch `story/machine-families-3`. `adrs.md` CN40 to CN43, `ux-notes.md` 23.
+
+### Affected crates/modules
+
+- `curvyo-connector-core`: `jog.rs` (`JogAxis::Z`, `JogStep` 0.01 mm), `message.rs` (`SetZero`,
+  `ZeroAxes`, `Status.tool_change`), `machine/zero.rs` (new: `SetZero` per state, the hold at a
+  tool change), `machine/` (jog and Home from the hold and back to it), `frame_text.rs` (the
+  spindle word list), `config.rs` (`spindle` in `grbl-serial`), `gcode_line.rs`
+  (`change_height`), golden messages.
+- `curvyo-connector-io`: `grbl/tool_hold.rs` (new: the hold at `M0`, the resume line),
+  `grbl/zero.rs` (new: `G10 L20`), `grbl/jog.rs` (Z, `$112`, `M5` first), `grbl/stream.rs`,
+  the hub's `jobs.log` line of the added line, `server.rs` (config `spindle`), the fake head's Z.
+- `curvyo-cnc-core`: `frame.rs` (new: the frame text, rectangle and hull), goldens
+  `cnc_frame_rectangle.nc`, `cnc_frame_hull.nc`; `curvyo-geometry-core`: a public convex hull.
+- `curvyo-editor-wasm`: the CNC frame view, bytes and head ring; the family Send's pairing
+  causes; the footer's control set (`controls`).
+- `curvyo-app`: `zero_xy` and `zero_z`; frontend: the CNC footer, jog pad Z column, Zero X Y
+  and Zero Z, the CNC step row, the Connection group in the CNC machine body.
+
+### Tasks
+
+- [x] C8.1 Core: `JogAxis::Z`, `JogStep::Hundredth`, `SetZero` per state, the hold flag through
+  Jog and Home, `Status.tool_change`; goldens (96, 97, 99, 103).
+- [x] C8.2 Config `spindle`, mode-aware frame check, `ModeMismatch` both ways (101, 104).
+- [x] C8.3 GRBL: Z jog with `$112` and `M5`, `G10 L20`, the hold at `M0` and its resume line in
+  `jobs.log` (96, 97, 99).
+- [ ] C8.4 End to end on the virtual GRBL: Zero X Y, the hold with a Z jog and Zero Z, the frame
+  goldens, the mode refusals; the hold budget (97 to 99, 101, 103, 105).
+- [ ] C8.5 `curvyo-cnc-core` `frame.rs` and its goldens; budget (98, 105).
+- [ ] C8.6 Session and app: CNC frame, family Send pairing causes, footer control set, zero
+  commands; frontend pad and Connection group (95, 96, 97, 100, 102).

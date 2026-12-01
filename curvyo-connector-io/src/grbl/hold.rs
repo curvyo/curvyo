@@ -32,6 +32,9 @@ impl GrblController {
         if self.stop.is_some() {
             return;
         }
+        if self.resume_change() {
+            return;
+        }
         let Some(stream) = self.stream.as_mut() else {
             return;
         };
@@ -41,7 +44,7 @@ impl GrblController {
                 self.out.push(b'~');
                 stream.hold = Hold::Resuming;
             }
-            Hold::Running | Hold::Requested(Some(_)) | Hold::Resuming => {}
+            Hold::Running | Hold::Requested(Some(_)) | Hold::Resuming | Hold::Change { .. } => {}
         }
     }
 

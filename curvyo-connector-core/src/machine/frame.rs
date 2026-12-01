@@ -147,7 +147,7 @@ impl Machine {
                 return;
             }
         };
-        let moves = frame_text::check(&job.text).map_or(0, |moves| moves.len());
+        let moves = frame_text::check_in(&job.text, self.speaks.1).map_or(0, |moves| moves.len());
         let reason = if moves == 0 {
             Some(RejectReason::NotAFrame)
         } else if !self.frame_may_start() {

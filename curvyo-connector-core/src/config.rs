@@ -55,6 +55,11 @@ pub enum ControllerConfig {
         /// Its baud rate.
         #[serde(default = "default_baud")]
         baud: u32,
+        /// The machine drives a spindle (a CNC router): laser mode off is expected and jobs of
+        /// spindle mode are taken (`specs/0161` criterion 101, the `--spindle` flag); left out
+        /// when false.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        spindle: bool,
     },
     /// An HPGL cutter on a serial port (`specs/0159` criterion 93).
     HpglSerial {
@@ -251,7 +256,7 @@ fn check_port(port: &str) -> Result<(), ConfigError> {
 impl ControllerConfig {
     fn validate(&self) -> Result<(), ConfigError> {
         match self {
-            Self::GrblSerial { port, baud } | Self::HpglSerial { port, baud, .. } => {
+            Self::GrblSerial { port, baud, .. } | Self::HpglSerial { port, baud, .. } => {
                 check_port(port)?;
                 check_range("controller.baud", *baud, 1, MAX_BAUD)
             }
@@ -288,7 +293,14 @@ impl ControllerConfig {
     #[must_use]
     pub fn describe(&self) -> String {
         match self {
-            Self::GrblSerial { port, baud } => format!("GRBL on {port}, {baud} baud"),
+            Self::GrblSerial {
+                port,
+                baud,
+                spindle: false,
+            } => format!("GRBL on {port}, {baud} baud"),
+            Self::GrblSerial { port, baud, .. } => {
+                format!("GRBL on {port}, {baud} baud, spindle (CNC)")
+            }
             Self::HpglSerial {
                 port,
                 baud,
@@ -342,6 +354,7 @@ mod tests {
         c.controller = ControllerConfig::GrblSerial {
             port: "/dev/ttyUSB0".into(),
             baud: 0,
+            spindle: false,
         };
         assert_eq!(
             c.validate().unwrap_err().to_string(),
@@ -414,6 +427,7 @@ mod tests {
         let grbl = ControllerConfig::GrblSerial {
             port: "/dev/ttyUSB0".into(),
             baud: 115_200,
+            spindle: false,
         };
         assert_eq!(grbl.describe(), "GRBL on /dev/ttyUSB0, 115200 baud");
         assert_eq!(
