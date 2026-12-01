@@ -247,6 +247,7 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
   confirm_project_opened: () => undefined,
   reset_project: () => forgetOpenDocument(),
   set_dirty: () => undefined,
+  set_job_running: () => undefined,
   // The browser downloads an export without a dialog (`specs/0024-svg-import-export` criterion 4);
   // the page calls these two only on the desktop.
   pick_svg_export_path: (args) => String(args?.suggestedName ?? "Untitled.svg"),
@@ -336,6 +337,11 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
   connector_list_command: () => notInTheBrowser("connector_list_command"),
   connector_watch: () => notInTheBrowser("connector_watch"),
   connector_unwatch: () => undefined,
+  connector_local_ports: () => notInTheBrowser("connector_local_ports"),
+  connector_local_settings: () => notInTheBrowser("connector_local_settings"),
+  connector_local_status: () => notInTheBrowser("connector_local_status"),
+  connector_local_start: () => notInTheBrowser("connector_local_start"),
+  connector_local_stop: () => notInTheBrowser("connector_local_stop"),
   connector_send_page_job: () => notInTheBrowser("connector_send_page_job"),
   connector_send_frame: () => notInTheBrowser("connector_send_frame"),
   list_machine_profiles: () => listBrowserRecords(MACHINES_PREFIX),

@@ -12,6 +12,7 @@ import {
   type LinkError,
   type SendAnswer,
   type StatusMessage,
+  HOME_REQUIRED_TEXT,
   NO_JOB_TO_PAUSE_TEXT,
   UNKNOWN_JOB_TEXT,
   UNREADABLE_TEXT,
@@ -208,6 +209,10 @@ export function useMachineControls(profileId: string, address: string, enabled: 
         fail(answer.error);
       } else if (answer.kind === "unknownJob") {
         show({ text: UNKNOWN_JOB_TEXT, failure: true });
+      } else if (answer.kind === "homeRequired") {
+        // `require_home` is on and the machine is not homed (`specs/0169` criterion 19).
+        show({ text: HOME_REQUIRED_TEXT, failure: true });
+        await refresh();
       } else if (answer.kind === "wrongState" && kind === "home") {
         // A job started meanwhile (UX notes section 5); the fresh status shows the state.
         show({ text: BUSY_TEXT, failure: true });

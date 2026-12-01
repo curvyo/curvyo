@@ -136,6 +136,7 @@ export type CommandAnswer =
   | { kind: "done" }
   | { kind: "wrongState" }
   | { kind: "unknownJob" }
+  | { kind: "homeRequired" }
   | { kind: "failed"; error: LinkError };
 
 /** One line of the row: its words and how it looks. */
@@ -234,7 +235,12 @@ const REFUSALS: Record<string, string> = {
   LaserModeUnknown: "Laser mode unknown ($32 not read)",
   // The list holds 20 jobs or 256 MiB (`specs/0132` UX notes section 5).
   ListFull: "List full",
+  // `require_home` is on and the machine was not homed (`specs/0169` criterion 19).
+  HomeRequired: "Home the machine first",
 };
+
+/** The footer's line for a Start the connector refused until the machine is homed. */
+export const HOME_REQUIRED_TEXT = "Home the machine first";
 
 /** The words of a refused job; the alarm explains a `Busy` (Q19). */
 export function refusalText(reason: string, alarm: string | null): string {

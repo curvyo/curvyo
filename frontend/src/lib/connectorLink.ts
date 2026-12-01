@@ -422,6 +422,17 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
     setStatus,
     linkFailure,
     read,
+    /** The followed profile whose connector is on this computer (`isLocal` says so of its address)
+     * and reports a job running (`specs/0169` criterion 4), with that address; `null` otherwise. */
+    localJob(isLocal: (address: string) => boolean, running: (state: string) => boolean) {
+      for (const [profileId, { count, address }] of consumers) {
+        const status = get(profileId).status;
+        if (count > 0 && status !== null && isLocal(address) && running(status.state.name)) {
+          return { profileId, address };
+        }
+      }
+      return null;
+    },
     /** Marks `kind` as the press of `profileId` that waits for its answer; `false` (and nothing
      * changes) while another press waits. */
     claim(profileId: string, kind: Busy): boolean {
@@ -432,6 +443,11 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
     /** The waiting press got its answer. */
     release(profileId: string): void {
       patch(profileId, { busy: null });
+    },
+    /** Reads the pairing and a status again, as when the first reader came: after the app made
+     * itself owner of a connector it just started (`specs/0169` criterion 16). */
+    async reread(profileId: string, address: string): Promise<void> {
+      await bootstrap(profileId, address);
     },
     /** Counts a reader of `profileId`; `bootstrapping` readers also read the pairing and a status
      * once. The last release ends the host's watcher. */

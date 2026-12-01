@@ -22,6 +22,7 @@ const NOT_STARTED: Record<string, string> = {
   WrongState: "Connector busy",
   UnknownJob: "The connector holds another job",
   ConnectionLost: "Connection lost",
+  HomeRequired: "Home the machine first",
 };
 
 /** "Not started: <reason>" from the host's reason code (`0134` UX notes section 6). */

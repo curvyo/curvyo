@@ -24,6 +24,8 @@ export function InlinePickList({
   onPick,
   className,
   icon: Icon,
+  onOpen,
+  emptyNote,
 }: {
   /** The symbol left of the label (`docs/ui-elements.md` §0 Icon rule). */
   icon?: LucideIcon;
@@ -33,6 +35,10 @@ export function InlinePickList({
   rows: PickRow[];
   onPick: (id: string) => void;
   className: string;
+  /** Called each time the list opens (the Serial port pick detects its ports afresh). */
+  onOpen?: () => void;
+  /** A muted line above the rows that no press chooses ("No ports found"). */
+  emptyNote?: string;
 }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -55,7 +61,10 @@ export function InlinePickList({
         aria-controls={listId}
         onClick={() => {
           setOpen(!open);
-          if (!open) requestAnimationFrame(() => options()[0]?.focus());
+          if (!open) {
+            onOpen?.();
+            requestAnimationFrame(() => options()[0]?.focus());
+          }
         }}
       >
         {Icon ? <Icon size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden /> : null}
@@ -93,6 +102,7 @@ export function InlinePickList({
             }
           }}
         >
+          {emptyNote ? <div className="px-2 py-1 text-xs text-[var(--panel-muted-fg)]">{emptyNote}</div> : null}
           {rows.map((row) => (
             <Tooltip key={row.id} side="bottom" content={row.name}>
               <div
