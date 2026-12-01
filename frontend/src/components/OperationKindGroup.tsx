@@ -1,7 +1,11 @@
+import { RotateCcw } from "lucide-react";
 import { Toggle } from "radix-ui";
 import { useId } from "react";
 
+import { ExpandButton } from "@/components/TextBar";
+
 import { OperationGlyph, TabsGlyph } from "@/components/panel/OperationGlyphs";
+import { GLYPH } from "@/components/ui/looks";
 import { Tooltip } from "@/components/ui/tooltip";
 import { kindButtonName, leavesEnteredGroup } from "@/lib/kindButtons";
 import type { KindButton } from "@/lib/operationsView";
@@ -13,8 +17,65 @@ interface OperationKindGroupProps {
   onPress: (kind: string, shift: boolean) => void;
   /** Escape on a button inside an entered group: leave it. Absent outside a group. */
   onLeaveGroup?: () => void;
-  /** The Tabs toggle after the kinds (`specs/0139` `ux-notes.md` 4.2); absent while hidden. */
-  tabs?: { on: boolean; onToggle: (on: boolean) => void };
+  /**
+   * The Tabs toggle after the kinds (`specs/0139` `ux-notes.md` 4.2); absent while hidden. On a
+   * CNC page `onBack` returns the selected items' own tabs to the operation's (`specs/0161`
+   * criterion 51), shown only while they have own tabs.
+   */
+  tabs?: { on: boolean; onToggle: (on: boolean) => void; onBack?: () => void };
+  /**
+   * The expander of the group's second row (`specs/0160` criterion 55, `ux-notes.md` 20.2), the
+   * last control of the group while some kind sits in row 2; `controls` is the row's id.
+   */
+  row2?: { open: boolean; onToggle: (byKeyboard: boolean) => void; controls: string };
+  /** Returns the keyboard focus to the canvas after a mouse press of the expander. */
+  onReturnFocus?: () => void;
+}
+
+const KIND_BUTTON_CLASS =
+  "flex size-7 shrink-0 items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--toolbar-bg)]";
+
+/** The kind buttons of `kinds`: name and tooltip the kind word, the description for assistive
+ * technology, Shift creates a new operation. */
+function KindButtons({ kinds, onPress }: { kinds: readonly KindButton[]; onPress: (kind: string, shift: boolean) => void }) {
+  const id = useId();
+  return kinds.map((button) => {
+    const name = kindButtonName(button.kind);
+    return (
+      <Tooltip key={button.kind} side="bottom" offset={6} content={name}>
+        <button
+          type="button"
+          aria-label={name}
+          aria-describedby={`${id}-${button.kind}`}
+          onClick={(event) => onPress(button.kind, event.shiftKey)}
+          className={KIND_BUTTON_CLASS}
+        >
+          <OperationGlyph kind={button.kind} />
+          <span id={`${id}-${button.kind}`} className="sr-only">
+            {button.description}
+          </span>
+        </button>
+      </Tooltip>
+    );
+  });
+}
+
+/**
+ * The Operation group's second row (`specs/0160` `ux-notes.md` 20.2): the rarer stitch kinds
+ * under a 1 px separator at the bottom of the pill, a group "More stitch kinds"; absent from the
+ * DOM while closed.
+ */
+export function OperationKindRow2({ id, kinds, onPress }: { id: string; kinds: readonly KindButton[]; onPress: (kind: string, shift: boolean) => void }) {
+  return (
+    <div
+      id={id}
+      role="group"
+      aria-label="More stitch kinds"
+      className="relative flex w-0 min-w-full flex-wrap items-center gap-1 py-1 before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)]"
+    >
+      <KindButtons kinds={kinds.filter((k) => k.secondRow)} onPress={onPress} />
+    </div>
+  );
 }
 
 /**
@@ -24,8 +85,9 @@ interface OperationKindGroupProps {
  * Shift press (Shift+Enter, Shift+Space too) creates a new operation. The focus stays on the
  * pressed button, so Escape there leaves an entered group through `onLeaveGroup`.
  */
-export function OperationKindGroup({ kinds, onPress, onLeaveGroup, tabs }: OperationKindGroupProps) {
-  const id = useId();
+export function OperationKindGroup({ kinds, onPress, onLeaveGroup, tabs, row2, onReturnFocus = () => undefined }: OperationKindGroupProps) {
+  const first = kinds.filter((k) => !k.secondRow);
+  const hasRow2 = row2 !== undefined && first.length < kinds.length;
   return (
     <div
       role="group"
@@ -39,25 +101,17 @@ export function OperationKindGroup({ kinds, onPress, onLeaveGroup, tabs }: Opera
         }
       }}
     >
-      {kinds.map((button) => {
-        const name = kindButtonName(button.kind);
-        return (
-          <Tooltip key={button.kind} side="bottom" offset={6} content={name}>
-            <button
-              type="button"
-              aria-label={name}
-              aria-describedby={`${id}-${button.kind}`}
-              onClick={(event) => onPress(button.kind, event.shiftKey)}
-              className="flex size-7 shrink-0 items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--toolbar-bg)]"
-            >
-              <OperationGlyph kind={button.kind} />
-              <span id={`${id}-${button.kind}`} className="sr-only">
-                {button.description}
-              </span>
-            </button>
-          </Tooltip>
-        );
-      })}
+      <KindButtons kinds={row2 ? first : kinds} onPress={onPress} />
+      {hasRow2 ? (
+        <ExpandButton
+          open={row2.open}
+          onToggle={row2.onToggle}
+          controls={row2.controls}
+          labels={{ closed: "More stitch kinds", open: "Fewer stitch kinds" }}
+          changed={null}
+          onReturnFocus={onReturnFocus}
+        />
+      ) : null}
       {tabs ? (
         <Tooltip side="bottom" offset={6} content="Tabs">
           <Toggle.Root
@@ -68,6 +122,18 @@ export function OperationKindGroup({ kinds, onPress, onLeaveGroup, tabs }: Opera
           >
             <TabsGlyph pressed={tabs.on} />
           </Toggle.Root>
+        </Tooltip>
+      ) : null}
+      {tabs?.onBack ? (
+        <Tooltip side="bottom" offset={6} content="Operation's tabs">
+          <button
+            type="button"
+            aria-label="Operation's tabs"
+            onClick={tabs.onBack}
+            className="flex size-7 shrink-0 items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--toolbar-bg)]"
+          >
+            <RotateCcw {...GLYPH} aria-hidden />
+          </button>
         </Tooltip>
       ) : null}
     </div>

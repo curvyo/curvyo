@@ -34,6 +34,12 @@ export interface OutputApi {
   selectRunning: () => boolean;
   /** The Route toggle in the label of laser page `page`. */
   toggleRoute: (page: string) => boolean;
+  /** A CNC page's Group by tool (`specs/0161` criterion 73): one step; whether it changed. */
+  setGroupByTool: (on: boolean) => boolean;
+  /** Moves a CNC page's tool `id` to place `to` of its Tool order (criterion 74): one step. */
+  moveTool: (id: string, to: number) => boolean;
+  /** An embroidery page's Trim over (`specs/0160` criterion 111): the field message, empty when it took. */
+  setTrimOver: (text: string) => string;
   /** Export job file. */
   exportJob: () => Promise<void>;
   /** Send to machine and the connector's state (`specs/0125`). */
@@ -75,8 +81,35 @@ export function useOutput(
   );
   const selectRunning = useCallback(() => run((s) => s.select_operation_items("running")), [run]);
   const toggleRoute = useCallback((page: string) => run((s) => s.toggle_toolpath_view(page)), [run]);
+  const setGroupByTool = useCallback((on: boolean) => run((s) => s.set_cnc_group_by_tool(on)), [run]);
+  const moveTool = useCallback((id: string, to: number) => run((s) => s.move_cnc_tool(id, to)), [run]);
+  const setTrimOver = useCallback(
+    (text: string): string => {
+      const session = getSession();
+      if (!session) return "";
+      const message = session.set_embroidery_trim_over(text);
+      sync();
+      return message;
+    },
+    [getSession, sync],
+  );
   const exportJob = useJobExport(editor, projectFile, onError);
   const send = useSendJob(editor);
   const session = useMemo(() => ({ get: getSession, sync }), [getSession, sync]);
-  return { view, setFixtureMaterial, setStart, setUserOrigin, typeUserOrigin, selectItems, selectRunning, toggleRoute, exportJob, send, session };
+  return {
+    view,
+    setFixtureMaterial,
+    setStart,
+    setUserOrigin,
+    typeUserOrigin,
+    selectItems,
+    selectRunning,
+    toggleRoute,
+    setGroupByTool,
+    moveTool,
+    setTrimOver,
+    exportJob,
+    send,
+    session,
+  };
 }

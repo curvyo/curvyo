@@ -1,4 +1,4 @@
-import { Crosshair, Download } from "lucide-react";
+import { Crosshair, Download, Shirt } from "lucide-react";
 import { GLYPH, SECTION_HEADING } from "@/components/ui/looks";
 import { useEffect, useRef, useState } from "react";
 
@@ -6,6 +6,8 @@ import { EntryField } from "@/components/panel/EntryField";
 import { OutputChecks } from "@/components/panel/OutputChecks";
 import { OutputPick } from "@/components/panel/OutputPick";
 import { SendToMachine } from "@/components/panel/SendToMachine";
+import { SettingsValueField } from "@/components/panel/SettingsNumberFields";
+import { ToolOrderList } from "@/components/panel/ToolOrderList";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useLinkEntry } from "@/hooks/useLinkEntry";
 import type { OutputApi } from "@/hooks/useOutput";
@@ -83,10 +85,42 @@ export function OutputGroup({
     <section aria-label="Output" data-output-group className="flex flex-col gap-2">
       <Divider />
       <h3 className={SECTION_HEADING}>Output</h3>
+      {view.fabric === null ? null : (
+        // `specs/0160` `ux-notes.md` 22.5: an information line, not a check.
+        <p className="flex items-center gap-1 text-xs text-[var(--toolbar-icon)]" title={view.fabric} data-output-fabric>
+          <Shirt size={12} strokeWidth={1.5} absoluteStrokeWidth aria-hidden className="shrink-0 text-[var(--panel-muted-fg)]" />
+          <span className="truncate">{view.fabric}</span>
+        </p>
+      )}
       <p className="text-xs text-[var(--toolbar-icon)]" data-output-machine>
         <span className="font-semibold">{machine.name}</span>
         <span className="text-[var(--panel-muted-fg)]">{machine.rest}</span>
       </p>
+      {view.trimOver === null ? null : (
+        // `specs/0160` `ux-notes.md` 23.6: under the machine line and the fabric line, above the
+        // checks.
+        <SettingsValueField
+          label="Trim over"
+          name="Trim over, mm"
+          value={view.trimOver}
+          track={{ min: 1, max: 50, step: 0.5, decimals: 1 }}
+          unit="mm"
+          unitWords="millimetres"
+          width={228}
+          onCommit={(text) => api.setTrimOver(text)}
+          onReturnFocus={onReturnFocus}
+        />
+      )}
+      {view.tools === null ? null : (
+        // `specs/0161` `ux-notes.md` 21.2: under the machine line, above the checks, only while
+        // the job uses two or more tools.
+        <ToolOrderList
+          tools={view.tools}
+          onGroup={(on) => api.setGroupByTool(on)}
+          onMove={(id, to) => api.moveTool(id, to)}
+          onReturnFocus={onReturnFocus}
+        />
+      )}
       {start === null ? null : (
         // No Start pick on a family page (UX unify 6).
         <OutputPick

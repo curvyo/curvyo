@@ -1,9 +1,11 @@
-import { Crosshair, MoveVertical, ToggleRight, Wind, Zap } from "lucide-react";
-import { useState } from "react";
+import { ArrowDownToLine, Crosshair, MoveVertical, ToggleRight, Wind, Zap } from "lucide-react";
+import { type ComponentProps, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 
 import { InlinePickList } from "@/components/InlinePickList";
 import { EntryField } from "@/components/panel/EntryField";
+import { OperationGlyph } from "@/components/panel/OperationGlyphs";
+import { PresetStrip } from "@/components/panel/PresetStrip";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ConnectorGroup } from "@/components/workbench/ConnectorGroup";
@@ -12,15 +14,33 @@ import { ARM_TRASH, ARM_ZONE, type DeleteArm } from "@/hooks/useDeleteArm";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
 import { machineFieldLines } from "@/lib/machineFieldLines";
 import type { MachineConnection, MachineField, MachineRow, MachineWorkArea } from "@/lib/machinesView";
+import type { OperationKind } from "@/lib/operationsView";
 import { unitGutter } from "@/lib/unitGutter";
 
 /** The symbol of a machine's on/off setting, as the laser's Machine block had them (`0164`). */
-const SWITCH_GLYPHS: Readonly<Record<string, typeof Zap>> = {
+const SWITCH_GLYPHS: Readonly<Record<string, ComponentProps<typeof ToggleButton>["icon"]>> = {
   laser_mode: Zap,
   motorised_z: MoveVertical,
   air_assist: Wind,
   focus_pulse: Crosshair,
+  // A CNC machine's Probe (`0161` 21.4).
+  probe: ArrowDownToLine,
+  // A plotter's tools (`0159` 20.5): the glyph of the kind each enables.
+  scoring_wheel: kindIcon("score"),
+  debossing_tip: kindIcon("deboss"),
+  engraving_tip: kindIcon("engrave_line"),
+  wavy_blade: kindIcon("wavy"),
+  foil_tool: kindIcon("foil"),
+  rotary_blade: kindIcon("cut"),
+  knife_blade: kindIcon("cut"),
 };
+
+/** The kind glyph of `kind` as a toggle's icon. */
+function kindIcon(kind: OperationKind) {
+  return function KindIcon({ size }: { size?: number }) {
+    return <OperationGlyph kind={kind} size={size} />;
+  };
+}
 
 const HEADING = "text-[11px] font-semibold text-[var(--panel-muted-fg)]";
 const TEXT_BUTTON =
@@ -90,6 +110,33 @@ function FieldView({
         pressed={field.value === "on"}
         onPressedChange={(on) => set(on ? "on" : "off")}
         onReturnFocus={onReturnFocus}
+      />
+    );
+  }
+  if (field.kind === "strip") {
+    // `0159` UX 22.1 (C36): a GPGL machine's Carriages, the Blade strip look.
+    return (
+      <PresetStrip
+        label={field.label}
+        cells={(field.choices ?? []).map((c) => ({ id: c, label: c, tooltip: `${field.label} ${c}`, content: c }))}
+        value={field.value}
+        onPress={(id) => set(id)}
+        onReturnFocus={onReturnFocus}
+        width="w-[228px]"
+      />
+    );
+  }
+  if (field.kind === "pick") {
+    // `0160` UX 24.1 and `0161` UX 22.1: an embroidery or CNC machine's Output format, the Origin
+    // pick's look.
+    const rows = field.rows ?? [];
+    return (
+      <InlinePickList
+        label={`${field.label}: ${rows.find((r) => r.id === field.value)?.name ?? field.value}`}
+        ariaLabel={`${field.label} format`}
+        className={TEXT_BUTTON + " w-full justify-between"}
+        rows={rows}
+        onPick={(id) => set(id)}
       />
     );
   }
@@ -404,6 +451,15 @@ export function MachineBody({
       ))}
       {row.workAreas ? (
         <WorkAreasGroup row={row} areas={row.workAreas} workbenches={workbenches} onReturnFocus={onReturnFocus} arm={arm} />
+      ) : null}
+      {row.tools ? (
+        // `0159` 20.5: the Tools field after the work areas, one switch per tool (plain lines on a built-in).
+        <section aria-label="Tools" className="flex flex-col gap-2">
+          <h3 className={HEADING}>Tools</h3>
+          {row.tools.map((field) => (
+            <FieldView key={field.key} row={row} field={field} width={228} workbenches={workbenches} onReturnFocus={onReturnFocus} />
+          ))}
+        </section>
       ) : null}
       {follow ? <FollowBlock sentence={follow.sentence} workbenches={workbenches} /> : null}
       {row.connection ? (

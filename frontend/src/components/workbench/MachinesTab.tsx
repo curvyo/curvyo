@@ -93,6 +93,38 @@ export function MachineGroup({
       {picker.workAreaNotice ? (
         <div className="text-xs text-[var(--panel-muted-fg)]">{picker.workAreaNotice}</div>
       ) : null}
+      {picker.fabric ? (
+        // `specs/0160` `ux-notes.md` 22.3: the Fabric pick under the Work area pick, the same component.
+        <InlinePickList
+          label={`Fabric: ${picker.fabric.chosen?.name ?? "No fabric"}`}
+          className="flex h-7 w-full items-center justify-between rounded border border-[var(--field-border)] bg-[var(--field-bg,white)] px-2 text-sm pointer-coarse:min-h-9"
+          rows={[{ id: "", name: "No fabric", detail: "" }, ...picker.fabric.options.map((f) => ({ id: f.id, name: f.name, detail: "" }))]}
+          onPick={(id) => {
+            if (workbenches.output.useFabric(id)) onReturnFocus();
+          }}
+        />
+      ) : null}
+      {picker.cncMaterial ? (
+        // `specs/0161` `ux-notes.md` 20.3: the page's Material under the profile row, one step.
+        <InlinePickList
+          label={`Material: ${picker.cncMaterial.value}`}
+          className="flex h-7 w-full items-center justify-between rounded border border-[var(--field-border)] bg-[var(--field-bg,white)] px-2 text-sm pointer-coarse:min-h-9"
+          rows={["Default", ...picker.cncMaterial.names].map((name) => ({ id: name, name, detail: "" }))}
+          onPick={(id) => {
+            if (workbenches.output.useCncMaterial(id)) onReturnFocus();
+          }}
+        />
+      ) : null}
+      {picker.fabric?.chosen?.missing ? (
+        <div className="flex items-center justify-between gap-2 text-xs text-[var(--panel-muted-fg)]">
+          <span>Fabric not in your library</span>
+          <Tooltip content="Save to library" side="bottom">
+            <button type="button" aria-label="Save to library" className={ICON} onClick={() => workbenches.output.saveFabric()}>
+              <BookmarkPlus size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+            </button>
+          </Tooltip>
+        </div>
+      ) : null}
       {picker.state === "differs" ? (
         <div className="flex items-center justify-between gap-2 text-xs text-[var(--panel-muted-fg)]">
           <span>Differs from profile</span>

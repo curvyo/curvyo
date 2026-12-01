@@ -132,6 +132,7 @@ test("UX unify 6 and 8: a family row's unfolded body draws its white fields and 
     row,
     body: {
       family: "cnc",
+      kind: "profile",
       fields: { side: "outside", direction: "climb", depth_mm: 10, tool: "t1", feed_mm_min: 800, plunge_mm_min: 300 },
       tools: [{ id: "t1", name: "Flat 3.175 mm", line2: "" }],
     },
@@ -194,6 +195,7 @@ test("0160 5.3 and 0161 6.3: the thread is a colour pick, the CNC tool a pick wi
     row: { ...row, thread: null },
     body: {
       family: "cnc",
+      kind: "profile",
       fields: { side: "outside", direction: "conventional", depth_mm: 10, tool: "t1", feed_mm_min: 600, plunge_mm_min: 300, feedTyped: true },
       tools: [{ id: "t1", name: "Flat 3.175 mm", line2: "" }],
     },
@@ -278,6 +280,7 @@ test("Browser pass 3: a long unit keeps room for its whole word, a left value cl
     connection: null,
     fields: [{ key: "speed", label: "Speed", value: "600", unit: "stitches/min", kind: "number" }],
     workAreas: [{ name: "150 x 250 mm", width: "150", height: "250" }],
+    tools: null,
   };
   const body = await render("/src/components/workbench/MachineBody.tsx", "MachineBody", {
     row,
@@ -294,4 +297,35 @@ test("Browser pass 3: a long unit keeps room for its whole word, a left value cl
     const pad = Math.ceil(6 + fieldLabelWidth(label) + 8);
     assert.match(body, new RegExp(`aria-label="${name}"[^>]*padding-left:${pad}px`), name);
   }
+});
+
+const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+test("0160 21.5 and 21.7: the Pattern pick draws each tile's lines; a Circular row's item part resets its centre", async () => {
+  const row = { id: { peer: "1", counter: 2 }, name: "Meander 1", thread: "#112233" };
+  const tiles = [
+    { id: "hexagon", name: "hexagonal lattice", lines: [[1, 8, 15, 8], [8, 1, 8, 15]] },
+    { id: "diamond-square", name: "diamonds and squares", lines: [[2, 2, 14, 14]] },
+  ];
+  const meander = await render("/src/components/panel/FamilyBody.tsx", "FamilyBodyView", {
+    row,
+    body: { family: "embroidery", kind: "meander", fields: { pattern: "hexagon", tiles, thread: "#112233" } },
+    onEdit: () => "",
+    onReturnToRow: noop,
+  });
+  assert.match(meander, /aria-label="Pattern, hexagonal lattice"/);
+  assert.match(meander, /<line x1="1" y1="8" x2="15" y2="8"[^>]*vector-effect="non-scaling-stroke"/, "the picked tile's preview");
+  const circular = (itemCentre: unknown) =>
+    render("/src/components/panel/FamilyBody.tsx", "FamilyBodyView", {
+      row: { ...row, name: "Circular 1" },
+      body: { family: "embroidery", kind: "circular", fields: { row_spacing_mm: 0.25, thread: "#112233", itemCentre } },
+      onEdit: () => "",
+      onReturnToRow: noop,
+    });
+  assert.match(text(await circular({ own: false })), /Centroid/);
+  assert.doesNotMatch(await circular({ own: false }), /aria-label="Reset centre"/);
+  const own = await circular({ own: true });
+  assert.match(text(own), /Own centre/);
+  assert.match(own, /aria-label="Reset centre"/);
+  assert.doesNotMatch(text(await circular(null)), /Centroid|Own centre/, "no item part without a selected item");
 });

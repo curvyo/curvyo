@@ -1,7 +1,7 @@
 import { usePlaceOn } from "@/hooks/usePlaceOn";
 import { useSketch } from "@/hooks/useSketch";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Canvas } from "@/components/Canvas";
 import { CanvasArea } from "@/components/CanvasArea";
@@ -34,6 +34,7 @@ import { GeneratorsBar } from "@/components/GeneratorsBar";
 import { ShapeToolbar } from "@/components/ShapeToolbar";
 import { useBoxFromPath, useGeneratorKinds } from "@/hooks/useGenerators";
 import { TextBar } from "@/components/TextBar";
+import { TestCutBar, type TestCutApi, type TestCutView } from "@/components/TestCutBar";
 import { TestGridBar } from "@/components/TestGridBar";
 import { TraceBar } from "@/components/TraceBar";
 import { TilingBar } from "@/components/TilingBar";
@@ -42,7 +43,7 @@ import { CENTRE_INFO_TAB } from "@/lib/centreLinesText";
 import { RecogniseBar } from "@/components/RecogniseBar";
 import { useTraceInfo } from "@/hooks/useTraceInfo";
 import { focusCurrentFont } from "@/lib/textText";
-import { readRow2Open, writeRow2Open } from "@/lib/textBarRows";
+import { readRow2Open, readStitchKindsOpen, writeRow2Open, writeStitchKindsOpen } from "@/lib/textBarRows";
 import { setPreviewOpen } from "@/lib/fontPreviewStore";
 import { createCursorPosition } from "@/lib/cursorPosition";
 import { useWorkbenches } from "@/hooks/useWorkbenches";
@@ -86,6 +87,8 @@ import { SIZE_RANGE } from "@/lib/fontPreviewState";
 import { CollaborationPill } from "@/components/CollaborationPill";
 import { PresenceOverlay } from "@/components/PresenceOverlay";
 import { RULER_THICKNESS_PX } from "@/lib/rulerDraw";
+import { LicencesPane } from "@/components/LicencesPane";
+import { useLicencesPane } from "@/hooks/useLicencesPane";
 import { isTauri, unsupportedReason } from "@/platform/host";
 import { useHandwriting } from "@/hooks/useHandwriting";
 
@@ -144,6 +147,16 @@ function Editor() {
       setRow2Open(!row2Open);
     },
   };
+  // The Operation group's row 2 of rarer stitch kinds, its own per-user preference
+  // (`specs/0160` `ux-notes.md` 20.2).
+  const [kindsRow2Open, setKindsRow2Open] = useState(readStitchKindsOpen);
+  const kindsRow2 = {
+    open: kindsRow2Open,
+    onToggle: () => {
+      writeStitchKindsOpen(!kindsRow2Open);
+      setKindsRow2Open(!kindsRow2Open);
+    },
+  };
   const preview = useFontPreview({ node: editor.text.bar.sampleNode, sample: editor.text.bar.sample });
   // The Adjustments group of a selected picture and its Before and after pane (`specs/0135`); the
   // pane and the font preview share the canvas area's one side pane.
@@ -152,6 +165,7 @@ function Editor() {
   const beforeAfter = useBeforeAfter(editor);
   // The Library's page preview: the canvas area's one side pane with the font preview (`0137`).
   const libraryPane = useLibraryPane(preview.store.open);
+  const licences = useLicencesPane();
   usePaneExclusion(preview.store.open, beforeAfter.open, preview.close, beforeAfter.close);
   // The library browser (`specs/0152`): the fourth kind of the one side pane.
   const libraryBrowser = useLibraryBrowser();
@@ -163,7 +177,7 @@ function Editor() {
       releasePane("before-after");
     }
   }, [beforeAfter.open]);
-  const { getSession } = editor;
+  const { getSession, syncRevision } = editor;
   const placeOn = usePlaceOn(editor);
   const keepViewOrigin = useCallback(
     (delta: number) => getSession()?.keep_view_origin_for_panel_toggle(delta),
@@ -248,6 +262,27 @@ function Editor() {
   const generatorKinds = useGeneratorKinds(editor);
   const boxFromPath = useBoxFromPath(editor);
   const gridBar = testGrid.view !== null && (editor.tool === "test-grid" || (editor.tool === "select" && testGrid.view.group !== null));
+  // The Test cut bar of a selected test cut on an HPGL plotter page (`specs/0159` UX 21.3).
+  const testCutView = useMemo<TestCutView | null>(() => {
+    void syncRevision;
+    const session = getSession();
+    return session ? (JSON.parse(session.test_cut_view_json()) as TestCutView | null) : null;
+  }, [getSession, syncRevision]);
+  const testCutApi = useMemo<TestCutApi | null>(() => {
+    if (!testCutView) return null;
+    const op = JSON.stringify(testCutView.id);
+    const call = <T,>(f: (s: NonNullable<ReturnType<typeof editor.getSession>>) => T, fallback: T): T => {
+      const session = editor.getSession();
+      if (!session) return fallback;
+      const out = f(session);
+      editor.sync();
+      return out;
+    };
+    return {
+      edit: (field, text) => call((s) => s.edit_test_cut(op, field, text), ""),
+    };
+  }, [editor, testCutView]);
+  const cutBar = editor.tool === "select" && testCutView !== null && testCutApi !== null;
   // The workspace outlives the File tab: its scan and open document stay while other tabs show.
   const workspace = useWorkspace(editor, project);
   // Its sharing, joining and reconnecting (`specs/0095-workspace` criteria 25 to 33).
@@ -290,7 +325,7 @@ function Editor() {
             <FixtureLockBar row={selectedLock.row} setName={selectedLock.setName} api={fixtures} onReturnFocus={() => editor.containerRef.current?.focus()} />
           ) : null}
           {cropBar.view ? <CropBar api={cropBar} onReturnFocus={() => editor.containerRef.current?.focus()} /> : null}
-          {editor.tool === "select" && !cropBar.view && !gridBar && !editor.recognise.open && !editor.tiling.open && !fixtures.view?.selected ? (
+          {editor.tool === "select" && !cropBar.view && !gridBar && !cutBar && !editor.recognise.open && !editor.tiling.open && !fixtures.view?.selected ? (
             <SelectToolbar
               moveOnly={editor.getSession()?.selection_move_only() ?? false}
               scaleStrokeWidth={editor.scaleStrokeWidth}
@@ -360,10 +395,17 @@ function Editor() {
                 entered: operations.view?.enteredGroup != null,
                 onPress: (kind, shift) => operationTools.press(kind, shift),
                 onLeaveGroup: operationTools.leaveGroup,
+                row2: kindsRow2,
                 tabs:
                   operations.view?.tabsTool == null || operations.view.tabsTool === undefined
                     ? undefined
-                    : { on: operations.view.tabsTool, onToggle: (on) => operationTools.setTabsTool(on) },
+                    : {
+                        on: operations.view.tabsTool,
+                        onToggle: (on) => operationTools.setTabsTool(on),
+                        onBack: operations.view.tabsBack
+                          ? ((back) => () => operationTools.setTabsOwn(back, false))(operations.view.tabsBack)
+                          : undefined,
+                      },
               }}
               tile={{ slot: editor.tiling.slot, onEnter: editor.tiling.enter, onRelease: editor.tiling.release }}
               widthEdit={<WidthEditToggle editor={editor} inBar />}
@@ -372,6 +414,9 @@ function Editor() {
           ) : null}
           {editor.tool === "select" && !editor.recognise.open && !editor.tiling.open ? <CurveToBezierButton editor={editor} /> : null}
           {editor.tool !== "node" && editor.tool !== "select" ? <WidthEditToggle editor={editor} /> : null}
+          {cutBar && testCutView && testCutApi ? (
+            <TestCutBar view={testCutView} api={testCutApi} onReturnFocus={() => editor.containerRef.current?.focus()} />
+          ) : null}
           {gridBar && testGrid.view ? (
             <TestGridBar
               tool={testGrid}
@@ -509,9 +554,11 @@ function Editor() {
         <CanvasArea
           keepViewOrigin={keepViewOrigin}
           coverDrawing={editor.coverCanvasRight}
-          open={preview.store.open || beforeAfter.open || libraryPane.open || libraryBrowser.open}
+          open={preview.store.open || beforeAfter.open || libraryPane.open || libraryBrowser.open || licences.open}
           wantFull={
-            beforeAfter.open
+            licences.open
+              ? licences.full
+              : beforeAfter.open
               ? beforeAfter.full
               : libraryPane.open
                 ? libraryPane.full
@@ -520,14 +567,16 @@ function Editor() {
                   : preview.wantFull
           }
           size={
-            beforeAfter.open || libraryPane.open
+            beforeAfter.open || libraryPane.open || licences.open
               ? SIZE_RANGE.min
               : libraryBrowser.open
                 ? paneLayoutSize(libraryBrowser.prefs.size)
                 : preview.size
           }
           toggleFull={
-            beforeAfter.open
+            licences.open
+              ? licences.toggleFull
+              : beforeAfter.open
               ? beforeAfter.toggleFull
               : libraryPane.open
                 ? libraryPane.toggleFull
@@ -536,7 +585,9 @@ function Editor() {
                   : preview.toggleFull
           }
           split={
-            beforeAfter.open
+            licences.open
+              ? licences.split
+              : beforeAfter.open
               ? beforeAfter.split
               : libraryPane.open
                 ? libraryPane.split
@@ -545,7 +596,9 @@ function Editor() {
                   : preview.split
           }
           setSplit={
-            beforeAfter.open
+            licences.open
+              ? licences.setSplit
+              : beforeAfter.open
               ? beforeAfter.setSplit
               : libraryPane.open
                 ? libraryPane.setSplit
@@ -554,7 +607,9 @@ function Editor() {
                   : preview.setSplit
           }
           dividerLabel={
-            beforeAfter.open
+            licences.open
+              ? "Licences width"
+              : beforeAfter.open
               ? undefined
               : libraryPane.open
                 ? "Page preview width"
@@ -562,7 +617,9 @@ function Editor() {
                   ? "Resize library browser"
                   : undefined
           }
-          pane={(layout, switchView, resizing) => beforeAfter.open ? (
+          pane={(layout, switchView, resizing) => licences.open ? (
+            <LicencesPane layout={layout} onSwitchView={switchView} onReturnFocus={returnToText} />
+          ) : beforeAfter.open ? (
             <BeforeAfterPane api={beforeAfter} layout={layout} onSwitchView={switchView} onReturnFocus={returnToText} />
           ) : libraryPane.open ? (
             <LibraryPreview

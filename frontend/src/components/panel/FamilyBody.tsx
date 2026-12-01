@@ -1,9 +1,16 @@
 import { useLayoutEffect, useRef } from "react";
+import { Activity, Anchor, Dices, Equal, Layers, Minus, RotateCcw, RotateCw, Route, Rows3, SquareDashed } from "lucide-react";
 
+import { MaterialPick } from "@/components/panel/MaterialPick";
+import { TabsGlyph } from "@/components/panel/OperationGlyphs";
+import { OutputPick } from "@/components/panel/OutputPick";
 import { PresetStrip } from "@/components/panel/PresetStrip";
 import { SettingsValueField } from "@/components/panel/SettingsNumberFields";
 import { type ColourConverters, ThreadPick } from "@/components/panel/ThreadPick";
 import { ToolPick } from "@/components/panel/ToolPick";
+import { ToggleButton } from "@/components/ui/toggle-button";
+import { GLYPH } from "@/components/ui/looks";
+import { Tooltip } from "@/components/ui/tooltip";
 import type { FamilyBody, OperationRow } from "@/lib/operationsView";
 import { familyTrack } from "@/lib/settingsTrack";
 
@@ -39,6 +46,58 @@ const PASSES: NumberField = { key: "passes", label: "Passes", unit: "×", unitWo
 const SPEED: NumberField = { key: "speed", label: "Speed", unit: "mm/s", unitWords: "millimetres per second", width: 228 };
 const MM = "millimetres";
 
+// The plotter's path options (`0159` 19.4).
+const CUT_LENGTH: NumberField = { key: "cut_length_mm", label: "Cut length", prefix: "Cut", unit: "mm", unitWords: MM, width: 112 };
+const GAP_LENGTH: NumberField = { key: "gap_length_mm", label: "Gap length", prefix: "Gap", unit: "mm", unitWords: MM, width: 112 };
+const BLADE_OFFSET: NumberField = { key: "blade_offset_mm", label: "Blade offset", prefix: "Offset", unit: "mm", unitWords: MM, width: 112 };
+const BLADE_OFFSET_ALONE: NumberField = { key: "blade_offset_mm", label: "Blade offset", unit: "mm", unitWords: MM, width: 228 };
+const OVERCUT: NumberField = { key: "overcut_mm", label: "Overcut", unit: "mm", unitWords: MM, width: 112 };
+
+/** The plotter row's number lines, top to bottom (`0159` 19.4): on a Design Space page only what
+ * the file carries, Perforate's two lengths. */
+function plotterLines(kind: string, setsNumbers: boolean, pressure = true): NumberField[][] {
+  if (setsNumbers) return kind === "perforate" ? [[CUT_LENGTH, GAP_LENGTH]] : [];
+  // `0159` 24.2 (C39): a CutcutGo row has no Pressure; its line keeps the other fields.
+  if (!pressure) {
+    return plotterLines(kind, false)
+      .map((line) => line.filter((f) => f !== PRESSURE))
+      .filter((line) => line.length > 0);
+  }
+  switch (kind) {
+    case "cut":
+      return [[PRESSURE, PASSES], [SPEED], [BLADE_OFFSET, OVERCUT]];
+    case "perforate":
+      return [[CUT_LENGTH, GAP_LENGTH], [PRESSURE, PASSES], [SPEED], [BLADE_OFFSET_ALONE]];
+    case "score":
+      return [[PRESSURE, PASSES], [SPEED]];
+    default:
+      return [[PRESSURE], [SPEED]];
+  }
+}
+
+/** A plotter row's Choice strip as the session sends it (`0159` 19.4, 20.4): Score's Tool, Cut's
+ * Blade or Foil's Size, only the cells the machine has on. */
+interface PlotterStrip {
+  field: string;
+  label: string;
+  value: string;
+  cells: { id: string; label: string }[];
+  breakAfter: string[];
+}
+
+function plotterStrip(value: unknown): PlotterStrip | null {
+  if (typeof value !== "object" || value === null) return null;
+  const strip = value as Partial<PlotterStrip>;
+  if (typeof strip.field !== "string" || !Array.isArray(strip.cells)) return null;
+  return {
+    field: strip.field,
+    label: typeof strip.label === "string" ? strip.label : "",
+    value: typeof strip.value === "string" ? strip.value : "",
+    cells: strip.cells,
+    breakAfter: Array.isArray(strip.breakAfter) ? strip.breakAfter : [],
+  };
+}
+
 const EMBROIDERY: Record<string, NumberField[][]> = {
   running: [[{ key: "stitch_length_mm", label: "Stitch length", unit: "mm", unitWords: MM, width: 228 }]],
   tatami: [
@@ -46,23 +105,251 @@ const EMBROIDERY: Record<string, NumberField[][]> = {
       { key: "angle_deg", label: "Angle", unit: "°", unitWords: "degrees", width: 112 },
       { key: "row_spacing_mm", label: "Row spacing", prefix: "Rows", unit: "mm", unitWords: MM, width: 112 },
     ],
-    [{ key: "max_stitch_mm", label: "Max stitch", prefix: "Max", unit: "mm", unitWords: MM, width: 112 }],
+    [
+      { key: "max_stitch_mm", label: "Max stitch", prefix: "Max", unit: "mm", unitWords: MM, width: 112 },
+      { key: "staggers", label: "Staggers", unit: "", unitWords: "rows", width: 112 },
+    ],
+  ],
+  // `0160` 21.4: Contour's Row spacing and Stitch length.
+  contour: [
+    [
+      { key: "row_spacing_mm", label: "Row spacing", prefix: "Rows", unit: "mm", unitWords: MM, width: 112 },
+      { key: "stitch_length_mm", label: "Stitch length", prefix: "Length", unit: "mm", unitWords: MM, width: 112 },
+    ],
   ],
   satin: [[{ key: "zigzag_spacing_mm", label: "Zigzag spacing", unit: "mm", unitWords: MM, width: 228 }]],
+  // `0160` 21.4: Guided, Meander, Circular and Gradient.
+  guided: [
+    [
+      { key: "row_spacing_mm", label: "Row spacing", prefix: "Rows", unit: "mm", unitWords: MM, width: 112 },
+      { key: "max_stitch_mm", label: "Max stitch", prefix: "Max", unit: "mm", unitWords: MM, width: 112 },
+    ],
+    [{ key: "staggers", label: "Staggers", unit: "", unitWords: "rows", width: 112 }],
+  ],
+  meander: [
+    [
+      { key: "scale_pct", label: "Scale", unit: "%", unitWords: "percent", width: 112 },
+      { key: "angle_deg", label: "Angle", unit: "°", unitWords: "degrees", width: 112 },
+    ],
+    [{ key: "stitch_length_mm", label: "Stitch length", prefix: "Length", unit: "mm", unitWords: MM, width: 112 }],
+  ],
+  circular: [
+    [
+      { key: "row_spacing_mm", label: "Row spacing", prefix: "Rows", unit: "mm", unitWords: MM, width: 112 },
+      { key: "stitch_length_mm", label: "Stitch length", prefix: "Length", unit: "mm", unitWords: MM, width: 112 },
+    ],
+  ],
+  gradient: [
+    [
+      { key: "angle_deg", label: "Angle", unit: "°", unitWords: "degrees", width: 112 },
+      { key: "row_spacing_mm", label: "Row spacing", prefix: "Rows", unit: "mm", unitWords: MM, width: 112 },
+    ],
+    [
+      { key: "max_stitch_mm", label: "Max stitch", prefix: "Max", unit: "mm", unitWords: MM, width: 112 },
+      { key: "staggers", label: "Staggers", unit: "", unitWords: "rows", width: 112 },
+    ],
+    [
+      { key: "from_pct", label: "From", unit: "%", unitWords: "percent", width: 112 },
+      { key: "to_pct", label: "To", unit: "%", unitWords: "percent", width: 112 },
+    ],
+  ],
+  // `0160` 18.4: Bean's Repeats is a Value field (1 to 3), Manual has none.
+  bean: [
+    [
+      { key: "stitch_length_mm", label: "Stitch length", prefix: "Length", unit: "mm", unitWords: MM, width: 112 },
+      { key: "repeats", label: "Repeats", unit: "×", unitWords: "times", width: 112 },
+    ],
+  ],
+  zigzag: [
+    [
+      { key: "width_mm", label: "Width", unit: "mm", unitWords: MM, width: 112 },
+      { key: "spacing_mm", label: "Spacing", unit: "mm", unitWords: MM, width: 112 },
+    ],
+  ],
+  // `0160` 19.4: the E-stitch's Spacing and Width, then its Side strip.
+  e_stitch: [
+    [
+      { key: "spacing_mm", label: "Spacing", unit: "mm", unitWords: MM, width: 112 },
+      { key: "width_mm", label: "Width", unit: "mm", unitWords: MM, width: 112 },
+    ],
+  ],
+  // `0160` 19.4: the Ripple's Lines and Spacing, its Direction strip, then Stitch length.
+  ripple: [
+    [
+      { key: "lines", label: "Lines", unit: "", unitWords: "lines", width: 112 },
+      { key: "spacing_mm", label: "Spacing", unit: "mm", unitWords: MM, width: 112 },
+    ],
+  ],
 };
+
+/** `0160` 19.4: the E-stitch's Side and the Ripple's Direction. */
+const STITCH_SIDES = ["Inside", "Outside"].map((label) => ({ id: label.toLowerCase(), label, tooltip: label, content: label }));
+const RIPPLE_DIRECTIONS = ["Inward", "Outward"].map((label) => ({ id: label.toLowerCase(), label, tooltip: label, content: label }));
+const RIPPLE_LENGTH: NumberField = { key: "stitch_length_mm", label: "Stitch length", unit: "mm", unitWords: MM, width: 228 };
+
+// `0160` 20.5: the Satin column's numbers, its Short stitches pair and the three underlays, each
+// with the two fields that unfold under its switch.
+const SATIN_SPACING: NumberField = { key: "zigzag_spacing_mm", label: "Zigzag spacing", unit: "mm", unitWords: MM, width: 228 };
+const PULL: NumberField = { key: "pull_comp_mm", label: "Pull compensation", unit: "mm", unitWords: MM, width: 228 };
+const SHORT_INSET: NumberField = { key: "short_inset_pct", label: "Inset", unit: "%", unitWords: "percent", width: 112 };
+const SHORT_DISTANCE: NumberField = { key: "short_distance_mm", label: "Distance", unit: "mm", unitWords: MM, width: 112 };
+const UNDERLAYS: { key: string; label: string; icon: typeof SquareDashed; fields: [NumberField, NumberField] }[] = [
+  {
+    key: "centre_walk",
+    label: "Centre walk",
+    icon: Minus,
+    fields: [
+      { key: "centre_walk_stitch_mm", label: "Stitch length", prefix: "Length", unit: "mm", unitWords: MM, width: 112 },
+      { key: "centre_walk_repeats", label: "Repeats", unit: "×", unitWords: "times", width: 112 },
+    ],
+  },
+  {
+    key: "contour",
+    label: "Contour",
+    icon: Equal,
+    fields: [
+      { key: "contour_stitch_mm", label: "Stitch length", prefix: "Length", unit: "mm", unitWords: MM, width: 112 },
+      { key: "contour_inset_mm", label: "Inset", unit: "mm", unitWords: MM, width: 112 },
+    ],
+  },
+  {
+    key: "zigzag_underlay",
+    label: "Zigzag",
+    icon: Activity,
+    fields: [
+      { key: "zigzag_underlay_spacing_mm", label: "Spacing", unit: "mm", unitWords: MM, width: 112 },
+      { key: "zigzag_underlay_inset_mm", label: "Inset", unit: "mm", unitWords: MM, width: 112 },
+    ],
+  },
+];
+// `0160` 21.3: the fill block of every fill (Expand, End row spacing, Underlay) and 21.4 Contour's
+// strips.
+const EXPAND: NumberField = { key: "expand_mm", label: "Expand", unit: "mm", unitWords: MM, width: 112 };
+const END_ROWS: NumberField = { key: "end_row_spacing_mm", label: "End row spacing", unit: "mm", unitWords: MM, width: 228 };
+const FILL_UNDERLAY: NumberField[][] = [
+  [
+    { key: "underlay_angle_deg", label: "Angle", unit: "°", unitWords: "degrees", width: 112 },
+    { key: "underlay_spacing_mm", label: "Row spacing", prefix: "Rows", unit: "mm", unitWords: MM, width: 112 },
+  ],
+  [
+    { key: "underlay_inset_mm", label: "Inset", unit: "mm", unitWords: MM, width: 112 },
+    { key: "underlay_max_stitch_mm", label: "Max stitch", prefix: "Max", unit: "mm", unitWords: MM, width: 112 },
+  ],
+];
+const strip = (labels: [string, string][]) => labels.map(([id, label]) => ({ id, label, tooltip: label, content: label }));
+const CONTOUR_STRATEGIES = strip([
+  ["inner_to_outer", "Inner to outer"],
+  ["single_spiral", "Single spiral"],
+  ["double_spiral", "Double spiral"],
+]);
+const JOINS = strip([
+  ["round", "Round"],
+  ["miter", "Mitered"],
+]);
+const GUIDED_STRATEGIES = strip([
+  ["copy", "Copy"],
+  ["parallel_offset", "Parallel offset"],
+]);
+const SEED: NumberField = { key: "seed", label: "Seed", unit: "", unitWords: "", width: 112 };
+const SEED_BUTTON =
+  "flex size-7 shrink-0 items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)]";
+
+/** One Meander tile as the session sends it (`0160` 21.5): its lines `[x1, y1, x2, y2]` in the 16 px grid. */
+interface TileOption {
+  id: string;
+  name: string;
+  lines: [number, number, number, number][];
+}
+
+/** A Meander body's tiles as the session sends them (`0160` 21.5). */
+export function tilesOf(value: unknown): TileOption[] {
+  if (!Array.isArray(value)) return [];
+  const isLine = (l: unknown): l is [number, number, number, number] =>
+    Array.isArray(l) && l.length === 4 && l.every((n) => typeof n === "number" && Number.isFinite(n));
+  return value
+    .filter((t): t is { id: string; name?: unknown; lines?: unknown } => typeof t === "object" && t !== null && typeof (t as { id?: unknown }).id === "string")
+    .map((t) => ({
+      id: t.id,
+      name: typeof t.name === "string" ? t.name : t.id,
+      lines: Array.isArray(t.lines) ? t.lines.filter(isLine) : [],
+    }));
+}
+
+/** A tile's 16 px preview (`0160` 21.5): its own lines from the session, 1 px ink, never scaled. */
+function TilePreview({ lines }: { lines: TileOption["lines"] }) {
+  return (
+    <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden className="shrink-0 text-[var(--toolbar-icon)]">
+      {lines.map(([x1, y1, x2, y2], at) => (
+        <line key={at} x1={x1} y1={y1} x2={x2} y2={y2} stroke="currentColor" strokeWidth={1} vectorEffect="non-scaling-stroke" strokeLinecap="round" />
+      ))}
+    </svg>
+  );
+}
+
+/** The item part of a Circular row's selected items (`0160` 21.7), `null` without one. */
+function itemCentreOf(value: unknown): { own: boolean } | null {
+  if (typeof value !== "object" || value === null) return null;
+  return { own: (value as { own?: unknown }).own === true };
+}
+
+/** The fills with an End row spacing (`0160` 21.3). */
+const END_ROW_KINDS = new Set(["tatami", "circular"]);
+/** The fills without Expand (`0160` criterion 82). */
+const NO_EXPAND = new Set(["guided"]);
+
+/** `0160` 20.5: a group heading, the "Work areas" heading look. */
+const HEADING = "text-[11px] font-semibold text-[var(--panel-muted-fg)]";
 
 const PER_MIN = "millimetres per minute";
 const DEPTH: NumberField = { key: "depth_mm", label: "Depth", unit: "mm", unitWords: MM, width: 112 };
 const FEED: NumberField = { key: "feed_mm_min", label: "Feed", unit: "mm/min", unitWords: PER_MIN, width: 228 };
 const PLUNGE: NumberField = { key: "plunge_mm_min", label: "Plunge", unit: "mm/min", unitWords: PER_MIN, width: 228 };
+// `0161` 18.6: a Pocket's Step-over, a Drill's Peck beside its Depth.
+const STEP_OVER: NumberField = { key: "step_over_pct", label: "Step-over", unit: "%", unitWords: "percent", width: 228 };
+const PECK: NumberField = { key: "peck_mm", label: "Peck", unit: "mm", unitWords: MM, width: 112 };
+// `0161` 19.4: a V-carve's Max depth, a Profile's Tabs block (Count and Width, then Height).
+const MAX_DEPTH: NumberField = { key: "max_depth_mm", label: "Max depth", unit: "mm", unitWords: MM, width: 228 };
+const TAB_COUNT: NumberField = { key: "tab_count", label: "Count", unit: "", unitWords: "", width: 112 };
+const TAB_WIDTH: NumberField = { key: "tab_width_mm", label: "Width", unit: "mm", unitWords: MM, width: 112 };
+const TAB_HEIGHT: NumberField = { key: "tab_height_mm", label: "Height", unit: "mm", unitWords: MM, width: 228 };
+const HAIRLINE_LOOK = "my-1 h-px bg-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)]";
+const SIDES = [
+  { id: "outside", label: "Outside", tooltip: "Outside", content: "Outside" },
+  { id: "inside", label: "Inside", tooltip: "Inside", content: "Inside" },
+  { id: "on_line", label: "On the line", tooltip: "On the line", content: "On the line" },
+];
 
 const ROW = "flex items-center gap-1";
 const MUTED = "text-[11px] text-[var(--panel-muted-fg)]";
+/** `0160` 19.4: the Ripple's "Placed: 3 lines", the `0139` Placed look. */
+const PLACED = "text-[12px] text-[var(--panel-muted-fg)]";
 const TEXT_BUTTON =
   "flex h-7 w-fit items-center rounded border border-[color-mix(in_srgb,var(--toolbar-icon)_40%,transparent)] px-2 text-xs text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:min-h-9";
 
 /** The converters before the session exists: every colour reads as black. */
 const NO_COLOUR: ColourConverters = { hsvOf: () => [-1, 0, 0], rgbOf: () => 0 };
+
+/** A plotter row's material part (`0159` UX 21.2) as the session sends it. */
+interface PlotterMaterialPart {
+  value: string;
+  currentId: string | null;
+  entries: { id: string; name: string; thicknessMm: number; kinds: []; disabled: string | null }[];
+  set: Record<string, number> | null;
+  overrides: string[];
+}
+
+function plotterMaterialOf(value: unknown): PlotterMaterialPart | null {
+  if (typeof value !== "object" || value === null) return null;
+  const part = value as Partial<PlotterMaterialPart>;
+  if (typeof part.value !== "string" || !Array.isArray(part.entries)) return null;
+  return {
+    value: part.value,
+    currentId: typeof part.currentId === "string" ? part.currentId : null,
+    entries: part.entries,
+    set: typeof part.set === "object" && part.set !== null ? part.set : null,
+    overrides: Array.isArray(part.overrides) ? part.overrides : [],
+  };
+}
 
 function text(value: unknown): string {
   return value === null || value === undefined ? "" : String(value);
@@ -72,15 +359,82 @@ function numberOf(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+/** An embroidery row's fabric part (`0160` 22.4): the fabric's values and the typed keys. */
+function fabricPartOf(value: unknown): { values: Record<string, unknown>; typed: string[] } | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { values, typed } = value as { values?: unknown; typed?: unknown };
+  if (typeof values !== "object" || values === null || !Array.isArray(typed)) return null;
+  return { values: values as Record<string, unknown>, typed: typed.filter((k): k is string => typeof k === "string") };
+}
+
 /**
  * The unfolded body of a plotter, embroidery or CNC row (ADR 0098 decision 3, UX unify 6 and 8;
  * `0159` 7.2, `0160` 5.3, `0161` 6.3): the family's numbers in the laser's Value fields with their bars, its
  * choices as Choice strips, the thread as the colour pick of `0160` 5.3 and the CNC tool as the
- * pick of the page's tools (`0161` 6.3). Every commit is the family's own step; Reset to tool is
+ * pick of the page's tools the kind takes (`0161` 6.3, 18.6, 19.4: Profile with its Tabs, Pocket, Drill, V-carve). Every commit is the family's own step; Reset to tool is
  * one step for both feeds.
  */
+/** `0160` UX 23.5: an embroidery row's Order block as the session sends it. */
+interface Sewing {
+  order: string;
+  /** `null` where the kind has no travel (lines, Contour, Meander). */
+  travel: boolean | null;
+  trimAfter: string;
+  ties: boolean;
+}
+
+function sewingOf(value: unknown): Sewing | null {
+  if (typeof value !== "object" || value === null) return null;
+  const v = value as Record<string, unknown>;
+  return {
+    order: text(v.order),
+    travel: typeof v.travel === "boolean" ? v.travel : null,
+    trimAfter: text(v.trimAfter),
+    ties: v.ties === true,
+  };
+}
+
+/** `0160` UX 23.2: the item part while a selected item runs in the row. */
+interface ItemSewing {
+  start: string;
+  /** `null` where the kind takes no End. */
+  end: string | null;
+  /** `null` on a fill. */
+  direction: string | null;
+  anySet: boolean;
+}
+
+function itemSewingOf(value: unknown): ItemSewing | null {
+  if (typeof value !== "object" || value === null) return null;
+  const v = value as Record<string, unknown>;
+  return {
+    start: text(v.start),
+    end: typeof v.end === "string" ? v.end : null,
+    direction: typeof v.direction === "string" ? v.direction : null,
+    anySet: v.anySet === true,
+  };
+}
+
+const ORDERS = strip([
+  ["nearest", "Nearest"],
+  ["drawing", "Drawing order"],
+  ["right_to_left", "Right to left"],
+  ["left_to_right", "Left to right"],
+]);
+const TRIMS = strip([
+  ["automatic", "Automatic"],
+  ["always", "Always"],
+  ["never", "Never"],
+]);
+const DIRECTIONS = strip([
+  ["automatic", "Automatic"],
+  ["as_drawn", "As drawn"],
+  ["reversed", "Reversed"],
+]);
+
 export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHeight, hsv = NO_COLOUR }: FamilyBodyProps) {
   const box = useRef<HTMLDivElement>(null);
+  const patternButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return undefined;
@@ -92,33 +446,194 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
   }, [onHeight, rowKey]);
   // The session's message is the chip, as on a laser row.
   const commit = (f: NumberField) => (typed: string) => onEdit(f.key, typed);
+  // `0160` 22.4: a value typed against the page's fabric shows the fabric's under it.
+  const fabric = fabricPartOf(body.fields.fabric);
+  // `0159` UX 21.2: a number typed against the linked material shows the material's under it.
+  const material = body.family === "plotter" ? plotterMaterialOf(body.fields.material) : null;
+  const fabricLine = (key: string): string | null => {
+    const typed = material?.set?.[key];
+    if (material?.overrides.includes(key) && typeof typed === "number") return `Material ${typed}`;
+    const value = fabric?.values[key];
+    return fabric?.typed.includes(key) && typeof value === "number" ? `Fabric ${value.toFixed(2)}` : null;
+  };
+  const switchLine = (key: string, on: boolean) => {
+    const value = fabric?.values[key];
+    return fabric?.typed.includes(key) && typeof value === "boolean" && value !== on ? (
+      <p className={MUTED}>{value ? "Fabric: on" : "Fabric: off"}</p>
+    ) : null;
+  };
   const field = (f: NumberField, values: Record<string, unknown>) => (
     <SettingsValueField
       key={f.key}
       label={f.prefix ?? f.label}
-      name={`${f.label}, ${f.unit}`}
+      name={f.unit ? `${f.label}, ${f.unit}` : f.label}
       value={numberOf(values[f.key])}
-      track={familyTrack(f.key, values)}
+      track={familyTrack(f.key, values, body.kind)}
       unit={f.unit}
       unitWords={f.unitWords}
       width={f.width}
+      line={fabricLine(f.key)}
       onCommit={commit(f)}
       onReturnFocus={onReturnToRow}
     />
   );
+  const resetToFabric =
+    fabric && fabric.typed.length > 0 ? (
+      <button type="button" className={TEXT_BUTTON} onClick={() => onEdit("reset_to_fabric", "")}>
+        Reset to fabric
+      </button>
+    ) : null;
   const rows = (lines: NumberField[][], values: Record<string, unknown>) =>
     lines.map((line) => (
       <div key={line.map((f) => f.key).join("-")} className={ROW}>
         {line.map((f) => field(f, values))}
       </div>
     ));
+  // `0160` 21.3: the shared fill block at the end of every fill's body.
+  const fillBlock = (kind: string, values: Record<string, unknown>) => (
+    <>
+      {NO_EXPAND.has(kind) ? null : field(EXPAND, values)}
+      {END_ROW_KINDS.has(kind) ? (
+        <div className="flex flex-col gap-1">
+          <ToggleButton
+            icon={Rows3}
+            label="End row spacing"
+            pressed={values.end_row_spacing_mm !== null && values.end_row_spacing_mm !== undefined}
+            onPressedChange={(on) => onEdit("end_row_spacing_mm", on ? "true" : "false")}
+            onReturnFocus={onReturnToRow}
+          />
+          {values.end_row_spacing_mm !== null && values.end_row_spacing_mm !== undefined ? field(END_ROWS, values) : null}
+        </div>
+      ) : null}
+      <p className={HEADING}>Underlay</p>
+      <ToggleButton
+        icon={Layers}
+        label="Underlay"
+        pressed={values.underlay === true}
+        onPressedChange={(on) => onEdit("underlay", on ? "true" : "false")}
+        onReturnFocus={onReturnToRow}
+      />
+      {switchLine("underlay", values.underlay === true)}
+      {values.underlay === true ? rows(FILL_UNDERLAY, values) : null}
+    </>
+  );
+  // `0160` UX 23.5: Order, Travel (the fills that travel), Trim after and Ties under one heading.
+  const orderBlock = (sewing: Sewing | null) =>
+    sewing ? (
+      <div className="flex flex-col gap-1">
+        <div aria-hidden className={HAIRLINE_LOOK} />
+        <p className={HEADING}>Order</p>
+        <PresetStrip
+          label="Order"
+          cells={ORDERS}
+          value={sewing.order}
+          onPress={(id) => onEdit("order", id)}
+          onReturnFocus={onReturnToRow}
+          width="w-[228px]"
+          fixedRows={{ breakAfter: ["drawing"] }}
+        />
+        {sewing.travel !== null ? (
+          <ToggleButton
+            icon={Route}
+            label="Travel"
+            pressed={sewing.travel}
+            onPressedChange={(on) => onEdit("travel", on ? "true" : "false")}
+            onReturnFocus={onReturnToRow}
+          />
+        ) : null}
+        <PresetStrip
+          label="Trim after"
+          cells={TRIMS}
+          value={sewing.trimAfter}
+          onPress={(id) => onEdit("trim_after", id)}
+          onReturnFocus={onReturnToRow}
+          width="w-[228px]"
+        />
+        <ToggleButton
+          icon={Anchor}
+          label="Ties"
+          pressed={sewing.ties}
+          onPressedChange={(on) => onEdit("ties", on ? "true" : "false")}
+          onReturnFocus={onReturnToRow}
+        />
+      </div>
+    ) : null;
+  // `0160` UX 23.2: Start, End and Direction of the selected items, last in the row.
+  const itemPart = (item: ItemSewing | null) =>
+    item ? (
+      <div className="flex flex-col gap-1">
+        <div aria-hidden className={HAIRLINE_LOOK} />
+        <div className={ROW}>
+          <span className={PLACED}>Start: {item.start}</span>
+          {item.anySet ? (
+            <button type="button" aria-label="Automatic start" className={TEXT_BUTTON} onClick={() => onEdit("item_automatic_start", "")}>
+              Automatic
+            </button>
+          ) : null}
+        </div>
+        {item.end !== null ? <span className={PLACED}>End: {item.end}</span> : null}
+        {item.direction !== null ? (
+          <PresetStrip
+            label="Direction"
+            cells={DIRECTIONS}
+            value={item.direction}
+            onPress={(id) => onEdit("item_direction", id)}
+            onReturnFocus={onReturnToRow}
+            width="w-[228px]"
+          />
+        ) : null}
+      </div>
+    ) : null;
   let content;
   if (body.family === "plotter") {
-    // `0159` 7.2: Cut has Pressure and Passes in one row, then Speed; Draw Pressure and Speed.
-    const lines = body.kind === "cut" ? [[PRESSURE, PASSES], [SPEED]] : [[PRESSURE], [SPEED]];
-    content = rows(lines, body.fields);
+    // `0159` 7.2, 19.4 and 20.4: the kind's numbers; on a Design Space page the kind's strip.
+    const setsNumbers = body.fields.setsNumbers === true;
+    const strip = plotterStrip(body.fields.strip);
+    // `0159` UX 22.2: a two-carriage GPGL row's Carriage strip and the line of what the file writes.
+    const carriage = plotterStrip(body.fields.carriage);
+    const writes = typeof body.fields.writes === "string" ? body.fields.writes : null;
+    content = (
+      <>
+        {material && (material.entries.length > 0 || material.currentId !== null) ? (
+          <MaterialPick
+            subject={row.name}
+            value={material.value}
+            mixed={false}
+            currentId={material.currentId}
+            entries={material.entries.map((e) => ({ id: e.id, name: e.name, thicknessMm: e.thicknessMm, kinds: [] }))}
+            disabledFor={(id) => material.entries.find((e) => e.id === id)?.disabled ?? null}
+            onPick={(id) => onEdit("material", id)}
+          />
+        ) : null}
+        {carriage ? (
+          <PresetStrip
+            label={carriage.label}
+            cells={carriage.cells.map((c) => ({ id: c.id, label: c.label, tooltip: c.label, content: c.label }))}
+            value={carriage.value}
+            onPress={(id) => onEdit(carriage.field, id)}
+            onReturnFocus={onReturnToRow}
+            width="w-[228px]"
+          />
+        ) : null}
+        {rows(plotterLines(body.kind, setsNumbers, body.fields.pressure !== null), body.fields)}
+        {writes ? <p className="text-[11px] text-[var(--panel-muted-fg)]">{writes}</p> : null}
+        {strip ? (
+          <PresetStrip
+            label={strip.label}
+            cells={strip.cells.map((c) => ({ id: c.id, label: c.label, tooltip: c.label, content: c.label }))}
+            value={strip.value}
+            onPress={(id) => onEdit(strip.field, id)}
+            onReturnFocus={onReturnToRow}
+            width="w-[228px]"
+            fixedRows={strip.breakAfter.length > 0 ? { breakAfter: strip.breakAfter } : undefined}
+          />
+        ) : null}
+      </>
+    );
   } else if (body.family === "embroidery") {
     const lines = EMBROIDERY[body.kind] ?? [];
+    const tiles = tilesOf(body.fields.tiles);
+    const centre = itemCentreOf(body.fields.itemCentre);
     content = (
       <>
         <ThreadPick
@@ -139,48 +654,232 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
               width="w-[228px]"
             />
           </>
+        ) : body.kind === "e_stitch" ? (
+          <>
+            {rows(lines, body.fields)}
+            <PresetStrip
+              label="Side"
+              cells={STITCH_SIDES}
+              value={text(body.fields.side)}
+              onPress={(id) => onEdit("side", id)}
+              onReturnFocus={onReturnToRow}
+              width="w-[228px]"
+            />
+          </>
+        ) : body.kind === "ripple" ? (
+          <>
+            {rows(lines, body.fields)}
+            {typeof body.fields.placed === "string" ? <p className={PLACED}>{body.fields.placed}</p> : null}
+            <PresetStrip
+              label="Direction"
+              cells={RIPPLE_DIRECTIONS}
+              value={text(body.fields.direction)}
+              onPress={(id) => onEdit("direction", id)}
+              onReturnFocus={onReturnToRow}
+              width="w-[228px]"
+            />
+            {field(RIPPLE_LENGTH, body.fields)}
+          </>
+        ) : body.kind === "tatami" ? (
+          <>
+            {rows(lines, body.fields)}
+            {fillBlock(body.kind, body.fields)}
+          </>
+        ) : body.kind === "contour" ? (
+          <>
+            {rows(lines, body.fields)}
+            <PresetStrip
+              label="Strategy"
+              cells={CONTOUR_STRATEGIES}
+              value={text(body.fields.strategy)}
+              onPress={(id) => onEdit("strategy", id)}
+              onReturnFocus={onReturnToRow}
+              width="w-[228px]"
+              fixedRows={{ breakAfter: ["single_spiral"] }}
+            />
+            <PresetStrip
+              label="Join"
+              cells={JOINS}
+              value={text(body.fields.join)}
+              onPress={(id) => onEdit("join", id)}
+              onReturnFocus={onReturnToRow}
+              width="w-[228px]"
+            />
+            <ToggleButton
+              icon={RotateCw}
+              label="Clockwise"
+              pressed={body.fields.clockwise === true}
+              onPressedChange={(on) => onEdit("clockwise", on ? "true" : "false")}
+              onReturnFocus={onReturnToRow}
+            />
+            {fillBlock(body.kind, body.fields)}
+          </>
+        ) : body.kind === "guided" ? (
+          <>
+            <PresetStrip
+              label="Strategy"
+              cells={GUIDED_STRATEGIES}
+              value={text(body.fields.strategy)}
+              onPress={(id) => onEdit("strategy", id)}
+              onReturnFocus={onReturnToRow}
+              width="w-[228px]"
+            />
+            {rows(lines, body.fields)}
+            {fillBlock(body.kind, body.fields)}
+          </>
+        ) : body.kind === "meander" ? (
+          <>
+            <OutputPick
+              label="Pattern"
+              value={text(body.fields.pattern)}
+              valueText={tiles.find((t) => t.id === body.fields.pattern)?.name ?? text(body.fields.pattern)}
+              valueGlyph={(() => {
+                const picked = tiles.find((t) => t.id === body.fields.pattern);
+                return picked ? <TilePreview lines={picked.lines} /> : undefined;
+              })()}
+              options={tiles.map((t) => ({ id: t.id, name: t.name, pickable: true, note: null, glyph: <TilePreview lines={t.lines} /> }))}
+              buttonRef={patternButton}
+              openRequest={0}
+              onPick={(id) => onEdit("pattern", id)}
+              onReturnFocus={onReturnToRow}
+              dataName="meander-pattern"
+            />
+            {rows(lines, body.fields)}
+            <div className={ROW}>
+              {field(SEED, body.fields)}
+              <Tooltip side="bottom" offset={6} content="Re-roll seed">
+                <button type="button" aria-label="Re-roll seed" className={SEED_BUTTON} onClick={() => onEdit("seed", "next")}>
+                  <Dices {...GLYPH} aria-hidden />
+                </button>
+              </Tooltip>
+            </div>
+            {fillBlock(body.kind, body.fields)}
+          </>
+        ) : body.kind === "circular" ? (
+          <>
+            {rows(lines, body.fields)}
+            {fillBlock(body.kind, body.fields)}
+            {centre ? (
+              <div className="flex flex-col gap-1">
+                <div aria-hidden className={HAIRLINE_LOOK} />
+                <div className={ROW}>
+                  <span className={PLACED}>{centre.own ? "Own centre" : "Centroid"}</span>
+                  {centre.own ? (
+                    <Tooltip side="bottom" offset={6} content="Reset centre">
+                      <button type="button" aria-label="Reset centre" className={SEED_BUTTON} onClick={() => onEdit("reset_centre", "")}>
+                        <RotateCcw {...GLYPH} aria-hidden />
+                      </button>
+                    </Tooltip>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+          </>
+        ) : body.kind === "gradient" ? (
+          rows(lines, body.fields)
+        ) : body.kind === "satin_column" ? (
+          <>
+            {field(SATIN_SPACING, body.fields)}
+            {field(PULL, body.fields)}
+            <p className={HEADING}>Short stitches</p>
+            <div className={ROW}>
+              {field(SHORT_INSET, body.fields)}
+              {field(SHORT_DISTANCE, body.fields)}
+            </div>
+            <p className={HEADING}>Underlay</p>
+            {UNDERLAYS.map((u) => (
+              <div key={u.key} className="flex flex-col gap-1">
+                <ToggleButton
+                  icon={u.icon}
+                  label={u.label}
+                  pressed={body.fields[u.key] === true}
+                  onPressedChange={(on) => onEdit(u.key, on ? "true" : "false")}
+                  onReturnFocus={onReturnToRow}
+                />
+                {switchLine(u.key, body.fields[u.key] === true)}
+                {body.fields[u.key] === true ? <div className={ROW}>{u.fields.map((f) => field(f, body.fields))}</div> : null}
+              </div>
+            ))}
+          </>
         ) : (
           rows(lines, body.fields)
         )}
+        {resetToFabric}
+        {orderBlock(sewingOf(body.fields.sewing))}
+        {itemPart(itemSewingOf(body.fields.itemSewing))}
       </>
     );
   } else {
     const values = body.fields;
     const passes = Number(values.passes ?? 0);
+    const drill = body.kind === "drill";
+    const carve = body.kind === "vcarve";
+    const tabs =
+      body.kind === "profile" ? (
+        <div className="flex flex-col gap-1">
+          <div aria-hidden className={HAIRLINE_LOOK} />
+          <div className="flex h-6 items-center gap-1 text-xs font-semibold text-[var(--toolbar-icon)]">
+            <TabsGlyph size={14} />
+            Tabs
+          </div>
+          <div className={ROW}>
+            {field(TAB_COUNT, values)}
+            {field(TAB_WIDTH, values)}
+          </div>
+          {field(TAB_HEIGHT, values)}
+          <ToggleButton
+            icon={SquareDashed}
+            label="Skip inner shapes"
+            pressed={values.tab_skip_inner === true}
+            onPressedChange={(on) => onEdit("tab_skip_inner", on ? "true" : "false")}
+            onReturnFocus={onReturnToRow}
+          />
+          {typeof values.tabsPlaced === "string" ? <p className={PLACED}>{values.tabsPlaced}</p> : null}
+        </div>
+      ) : null;
     const typed = values.feedTyped === true || values.plungeTyped === true;
+    const direction = (
+      <PresetStrip
+        label="Direction"
+        cells={[
+          { id: "conventional", label: "Conventional", tooltip: "Conventional", content: "Conventional" },
+          { id: "climb", label: "Climb", tooltip: "Climb", content: "Climb" },
+        ]}
+        value={text(values.direction)}
+        onPress={(id) => onEdit("direction", id)}
+        onReturnFocus={onReturnToRow}
+        width="w-[228px]"
+      />
+    );
     content = (
       <>
         <ToolPick tools={body.tools} value={text(values.tool)} onPick={(id) => onEdit("tool", id)} onReturnFocus={onReturnToRow} />
-        <PresetStrip
-          label="Side"
-          cells={[
-            { id: "outside", label: "Outside", tooltip: "Outside", content: "Outside" },
-            { id: "inside", label: "Inside", tooltip: "Inside", content: "Inside" },
-          ]}
-          value={text(values.side)}
-          onPress={(id) => onEdit("side", id)}
-          onReturnFocus={onReturnToRow}
-          width="w-[228px]"
-        />
-        <div className={ROW}>
-          {field(DEPTH, values)}
-          {passes > 0 ? <span className={`${MUTED} pl-1`}>{passes === 1 ? "1 pass" : `${passes} passes`}</span> : null}
-        </div>
-        <PresetStrip
-          label="Direction"
-          cells={[
-            { id: "conventional", label: "Conventional", tooltip: "Conventional", content: "Conventional" },
-            { id: "climb", label: "Climb", tooltip: "Climb", content: "Climb" },
-          ]}
-          value={text(values.direction)}
-          onPress={(id) => onEdit("direction", id)}
-          onReturnFocus={onReturnToRow}
-          width="w-[228px]"
-        />
-        {field(FEED, values)}
-        {values.feedTyped === true ? <p className={MUTED}>Tool {text(values.toolFeed)}</p> : null}
+        {body.kind === "profile" ? (
+          <PresetStrip
+            label="Side"
+            cells={SIDES}
+            value={text(values.side)}
+            onPress={(id) => onEdit("side", id)}
+            onReturnFocus={onReturnToRow}
+            width="w-[228px]"
+          />
+        ) : null}
+        {carve ? (
+          field(MAX_DEPTH, values)
+        ) : (
+          <div className={ROW}>
+            {field(DEPTH, values)}
+            {drill ? field(PECK, values) : null}
+            {!drill && passes > 0 ? <span className={`${MUTED} pl-1`}>{passes === 1 ? "1 pass" : `${passes} passes`}</span> : null}
+          </div>
+        )}
+        {body.kind === "pocket" ? field(STEP_OVER, values) : null}
+        {drill || carve ? null : direction}
+        {drill ? null : field(FEED, values)}
+        {!drill && values.feedTyped === true ? <p className={MUTED}>Tool {text(values.toolFeed)}</p> : null}
         {field(PLUNGE, values)}
         {values.plungeTyped === true ? <p className={MUTED}>Tool {text(values.toolPlunge)}</p> : null}
+        {tabs}
         {typed ? (
           <button
             type="button"

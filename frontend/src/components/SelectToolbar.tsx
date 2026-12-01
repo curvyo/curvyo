@@ -42,7 +42,7 @@ import { TileGroup } from "@/components/TileGroup";
 import type { TileSlot } from "@/lib/tilingText";
 import { RatioSlider } from "@/components/RatioSlider";
 import { RATIO_SLIDER_NAMES } from "@/lib/sliderNames";
-import { OperationKindGroup } from "@/components/OperationKindGroup";
+import { OperationKindGroup, OperationKindRow2 } from "@/components/OperationKindGroup";
 import { enteredBarShown } from "@/lib/kindButtons";
 import type { KindButton } from "@/lib/operationsView";
 import type { SelectBarState } from "@/hooks/useEditorSession";
@@ -170,7 +170,9 @@ export interface SelectToolbarProps {
     /** Escape on a kind button inside the entered group leaves it. */
     onLeaveGroup: () => void;
     /** The Tabs toggle (`specs/0139` UX 4.2); absent while hidden. */
-    tabs?: { on: boolean; onToggle: (on: boolean) => void };
+    tabs?: { on: boolean; onToggle: (on: boolean) => void; onBack?: () => void };
+    /** The open state of the group's row 2 of rarer kinds (`specs/0160` `ux-notes.md` 20.2). */
+    row2?: Row2State;
   };
   /** Returns the keyboard focus to the canvas (after Enter or Escape in a
    * field). */
@@ -803,6 +805,7 @@ export function SelectToolbar({
   // line of the pill, under every other row.
   const textShown = Boolean(edits && textBar?.shown && only("text") && onShowFonts && onSetTextSize && onPreviewTextSize);
   const row2Id = useId();
+  const kindsRow2Id = useId();
   if (textBar && textShown && onShowFonts && onSetTextSize && onPreviewTextSize) {
     groups.push(
       <div key="text" role="group" aria-label="Text" className={GROUP_CLASS}>
@@ -957,6 +960,12 @@ export function SelectToolbar({
     groups.push(<div key="width-edit">{widthEdit}</div>);
   }
   const kindButtons = operationKinds && enteredBarShown(operationKinds.buttons) ? operationKinds.buttons : null;
+  // `specs/0160` 20.2: the Operation group's own expander and row 2, above the text options.
+  const kindsRow2 =
+    operationKinds?.row2 && kindButtons?.some((k) => k.secondRow)
+      ? { ...operationKinds.row2, controls: kindsRow2Id }
+      : undefined;
+  const kindsRow2Shown = kindsRow2?.open === true && kindButtons !== null && operationKinds !== undefined;
   // Inside an entered laser group the bar holds only the Operation group, and is absent with no
   // member selected (`ux-notes.md` 4.2, M3).
   if (operationKinds?.entered) {
@@ -972,12 +981,15 @@ export function SelectToolbar({
             kinds={kindButtons}
             onPress={operationKinds.onPress}
             tabs={operationKinds.tabs}
+            row2={kindsRow2}
+            onReturnFocus={onReturnFocus}
             onLeaveGroup={() => {
               operationKinds.onLeaveGroup();
               onReturnFocus();
             }}
           />
         </div>
+        {kindsRow2Shown ? <OperationKindRow2 id={kindsRow2Id} kinds={kindButtons} onPress={operationKinds.onPress} /> : null}
       </div>
     );
   }
@@ -1019,7 +1031,13 @@ export function SelectToolbar({
       {kindButtons && operationKinds ? (
         <div className="group/row relative flex min-h-9 items-start">
           {bar.scaleSwitchesShown && <Divider />}
-          <OperationKindGroup kinds={kindButtons} onPress={operationKinds.onPress} tabs={operationKinds.tabs} />
+          <OperationKindGroup
+            kinds={kindButtons}
+            onPress={operationKinds.onPress}
+            tabs={operationKinds.tabs}
+            row2={kindsRow2}
+            onReturnFocus={onReturnFocus}
+          />
         </div>
       ) : null}
       {/* The Flip group: second, after the switches, in every selection state, so the first
@@ -1048,6 +1066,9 @@ export function SelectToolbar({
         </BarGroup>
       ))}
     </div>
+    {kindsRow2Shown && kindButtons && operationKinds ? (
+      <OperationKindRow2 id={kindsRow2Id} kinds={kindButtons} onPress={operationKinds.onPress} />
+    ) : null}
     {textBar && textShown && textRow2?.open && onSetTextWritingMode && onSetTextOrientation ? (
       <TextRow2 id={row2Id} role="group">
         <TextRow2Groups

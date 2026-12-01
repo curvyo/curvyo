@@ -16,7 +16,7 @@ import {
   Check,
   PanelRightClose,
   PanelRightOpen,
-  Users, Drill, Factory } from "lucide-react";
+  Users, Drill, Factory, Shirt } from "lucide-react";
 import { type ComponentType, useEffect, useRef, useState } from "react";
 
 import { TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -47,6 +47,7 @@ const GLYPHS: Record<string, Glyph> = {
   materials: SwatchBook,
   fixtures: HolderGlyph,
   tools: Drill,
+  fabrics: Shirt,
   machines: Factory,
   history: History,
   fonts: CaseSensitive,

@@ -1,7 +1,9 @@
 import { useCallback, useMemo } from "react";
 
 import type { EditorSession } from "@/hooks/useEditorSession";
+import type { TestCutView } from "@/components/TestCutBar";
 import { storeExtensions } from "@/lib/extensionsFile";
+import { flushCncToolWrites } from "@/lib/cncToolsFile";
 import { flushMachineWrites } from "@/lib/machineProfilesFile";
 import { flushMaterialWrites } from "@/lib/materialsFile";
 import type { CncView } from "@/lib/cncView";
@@ -9,6 +11,56 @@ import { decodeMachinesView, type MachinePicker, type MachinesView } from "@/lib
 import { NO_WORKBENCHES, type WorkbenchList } from "@/workbenches/registry";
 
 /** The active laser page's values (`manufacturing_view_json`), `null` on another page. */
+/** One row of the Fabrics tab (`specs/0160` `ux-notes.md` 22.1). */
+export interface FabricRow {
+  id: string;
+  name: string;
+  builtin: boolean;
+  damaged?: boolean;
+  line2: string;
+  values?: Record<string, number | boolean | string>;
+  lines?: [string, string][];
+}
+
+/** One set of a cutter material (`specs/0159` UX 21.1). */
+export interface CutterSetRow {
+  tool: string;
+  label: string;
+  kind: string;
+  pressure: number;
+  speed: number;
+  passes: number;
+  source: string;
+}
+
+/** One row of the plotter Materials tab (`specs/0159` UX 21.1). */
+export interface CutterMaterialRow {
+  id: string;
+  name: string;
+  damaged: boolean;
+  line2: string;
+  thickness?: string | null;
+  setting?: string;
+  sets?: CutterSetRow[];
+  freeTools?: { tool: string; label: string; kind: string }[];
+  tests?: { id: string; line: string }[];
+}
+
+/** The plotter Materials tab: the page machine's materials, then damaged and newer records. */
+export interface CutterMaterialsView {
+  hpgl?: boolean;
+  /** `0159` UX 24.2 (C39): false on a CutcutGo page, whose sets have no Pressure. */
+  pressure?: boolean;
+  maxSpeed?: number;
+  nextName?: string;
+  rows: CutterMaterialRow[];
+}
+
+/** The Fabrics tab's rows: built-ins, own, then damaged and newer records. */
+export interface FabricsView {
+  rows: FabricRow[];
+}
+
 export interface ManufacturingView {
   id: string;
   name: string;
@@ -114,6 +166,7 @@ export function useWorkbenches(editor: EditorSession) {
       const result = command(session);
       sync();
       void flushMachineWrites(session, sync);
+      void flushCncToolWrites(session, sync);
       void flushMaterialWrites(session, sync);
       return result;
     },
@@ -139,6 +192,22 @@ export function useWorkbenches(editor: EditorSession) {
     const session = getSession();
     return session ? decodeMachinesView(session.machines_view_json()) : null;
   }, [getSession, syncRevision]);
+  const fabricsView = useMemo<FabricsView>(() => {
+    void syncRevision;
+    const session = getSession();
+    return session ? (JSON.parse(session.fabrics_view_json()) as FabricsView) : { rows: [] };
+  }, [getSession, syncRevision]);
+  const cutterView = useMemo<CutterMaterialsView>(() => {
+    void syncRevision;
+    const session = getSession();
+    return session ? (JSON.parse(session.cutter_materials_view_json()) as CutterMaterialsView) : { rows: [] };
+  }, [getSession, syncRevision]);
+  // The selected test cut's detail in the plotter Materials tab (`specs/0159` UX 21.4).
+  const testCutView = useMemo<TestCutView | null>(() => {
+    void syncRevision;
+    const session = getSession();
+    return session ? (JSON.parse(session.test_cut_view_json()) as TestCutView | null) : null;
+  }, [getSession, syncRevision]);
   const plotterProfiles = useMemo<MachineProfileRow[]>(() => {
     void syncRevision;
     const session = getSession();
@@ -157,9 +226,24 @@ export function useWorkbenches(editor: EditorSession) {
     } as Record<string, MachineProfileRow[]>,
     /** The tools of a CNC page (`specs/0161`, Tools tab). */
     cnc: {
-      addTool: () => run((session) => session.add_cnc_tool(randomBytes())) ?? "",
+      /** A button of the add bar: a tool of `kind` (`flat`, `ball`, `v_bit`, `drill`); the new id. */
+      addTool: (kind: "flat" | "ball" | "v_bit" | "drill") => run((session) => session.add_cnc_tool(kind, randomBytes())) ?? "",
+      /** A field of an own tool: empty, or the field message. */
       setTool: (id: string, field: string, text: string) => run((session) => session.edit_cnc_tool(id, field, text)) ?? "",
+      /** The armed trash's second press: the own tool leaves the library, pages keep a copy. */
       removeTool: (id: string) => run((session) => session.remove_cnc_tool(id)) ?? false,
+      /** F2 or a double-click: empty, or the name message. */
+      renameTool: (id: string, name: string) => run((session) => session.rename_cnc_tool(id, name)) ?? "",
+      /** Duplicate (Ctrl+D): the new own tool's id. */
+      duplicateTool: (id: string) => run((session) => session.duplicate_cnc_tool(id, randomBytes())) ?? "",
+      /** Save to library of a page's copy: the library id. */
+      saveTool: (id: string) => run((session) => session.save_cnc_tool_to_library(id, randomBytes())) ?? "",
+      /** "+ Material": the new row's index, -1 when none was added. */
+      addFeed: (id: string) => run((session) => session.add_cnc_tool_feed(id)) ?? -1,
+      /** A field of a material row (`material` renames it): empty, or the field message. */
+      setFeed: (id: string, index: number, field: string, text: string) =>
+        run((session) => session.edit_cnc_tool_feed(id, index, field, text)) ?? "",
+      removeFeed: (id: string, index: number) => run((session) => session.remove_cnc_tool_feed(id, index)) ?? false,
     },
     /** The Machine group of any output page (ADR 0098 decision 4): pick, reset and save. */
     output: {
@@ -168,6 +252,50 @@ export function useWorkbenches(editor: EditorSession) {
       saveAs: () => run((session) => session.save_output_profile(randomBytes(), Date.now())) ?? "",
       /** The page's work area `index` of a plotter or embroidery machine (lead decision 2026-11-28). */
       pickWorkArea: (index: number) => run((session) => session.pick_work_area(index)) ?? false,
+      /** The embroidery page's Fabric pick (`specs/0160` criterion 97): an id, `""` for No fabric. */
+      useFabric: (id: string) => run((session) => session.use_fabric(id)) ?? false,
+      /** The CNC page's Material ("Default" or a Feeds row's name), one step. */
+      useCncMaterial: (name: string) => run((session) => session.set_cnc_material(name)) ?? false,
+      /** Save to library of the page's missing fabric (criterion 100). */
+      saveFabric: () => run((session) => session.save_fabric_to_library()) ?? false,
+    },
+    /** The Fabrics tab (`specs/0160` criteria 94 to 96): its rows and the own fabrics' edits. */
+    fabrics: {
+      view: fabricsView,
+      /** New fabric: the new id, or `invalid:<message>`. */
+      add: (name: string) => run((session) => session.add_fabric(name, randomBytes())) ?? "",
+      duplicate: (id: string) => run((session) => session.duplicate_fabric(id, randomBytes())) ?? "",
+      /** Empty, or the name message. */
+      rename: (id: string, name: string) => run((session) => session.rename_fabric(id, name)) ?? "",
+      /** Empty, or the field message. */
+      edit: (id: string, key: string, text: string) => run((session) => session.edit_fabric(id, key, text)) ?? "",
+      remove: (id: string) => run((session) => session.delete_fabric(id)) ?? false,
+      /** Moves an own fabric to `index` of the own fabrics (Up, Down, drag): a list preference. */
+      move: (id: string, index: number) => run((session) => session.move_fabric(id, index)) ?? false,
+    },
+    /** The plotter Materials tab (`specs/0159` criteria 56, 57): rows and edits. */
+    cutterMaterials: {
+      view: cutterView,
+      /** New material: the new id, or `invalid:<message>`. */
+      add: (name: string, thickness: string) => run((session) => session.add_cutter_material(name, thickness, randomBytes())) ?? "",
+      /** Empty, or the name message. */
+      rename: (id: string, name: string) => run((session) => session.rename_cutter_material(id, name)) ?? "",
+      /** `thickness_mm`, `design_space_setting` or `<tool>.<field>`: empty, or the field message. */
+      edit: (id: string, key: string, text: string) => run((session) => session.edit_cutter_material(id, key, text)) ?? "",
+      addSet: (id: string, tool: string) => run((session) => session.add_cutter_set(id, tool)) ?? false,
+      removeSet: (id: string, tool: string) => run((session) => session.delete_cutter_set(id, tool)) ?? false,
+      remove: (id: string) => run((session) => session.delete_cutter_material(id)) ?? false,
+      move: (id: string, index: number) => run((session) => session.move_cutter_material(id, index)) ?? false,
+      /** The selected test cut, `null` when none is selected. */
+      test: testCutView,
+      /** A press on result cell `cell` with the pressed pick: marks it, a second press clears it. */
+      markTest: (mark: "best" | "second", cell: number) =>
+        testCutView ? (run((session) => session.mark_test_cut(JSON.stringify(testCutView.id), mark, cell)) ?? false) : false,
+      /** Save as material: `into` empty for a new one; the id, or `invalid:<message>`. */
+      saveTest: (name: string, into: string) =>
+        testCutView
+          ? (run((session) => session.save_test_cut_as_material(JSON.stringify(testCutView.id), name, "", into, randomBytes())) ?? "")
+          : "",
     },
     /** The Machines tab (ADR 0098 decisions 4 and 5): its view and its edits. */
     machines: {

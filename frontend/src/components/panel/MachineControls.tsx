@@ -39,6 +39,12 @@ interface Props {
   profile: ProfileValues | null;
   /** The active page's Frame API (`specs/0118` 2b). */
   frame: FramePage;
+  /**
+   * On a CNC page (`specs/0161` criterion 79, `ux-notes.md` 21.5): only Start / Resume, Pause and
+   * Stop (Send job..., Home, Jog and Frame wait for slice 8), and the Paused line of a tool
+   * change read from the job this app sent; `null` on a laser page.
+   */
+  cnc?: { pausedLine: (answered: number) => string | null } | null;
 }
 
 interface ProfileValues {
@@ -59,7 +65,7 @@ export function MachineControls(props: Props) {
   return <MachineControlsFor key={`${props.profileId}|${props.address}`} {...props} />;
 }
 
-function MachineControlsFor({ profileId, address, profile, frame }: Props) {
+function MachineControlsFor({ profileId, address, profile, frame, cnc = null }: Props) {
   const heading = useId();
   const model = useMachineControls(profileId, address, isTauri);
   const notice = footerNotice(model.entry, isTauri);
@@ -81,7 +87,7 @@ function MachineControlsFor({ profileId, address, profile, frame }: Props) {
       ) : paired ? (
         <>
           <Warnings model={model} profile={profile} />
-          <ControlsBody model={model} corner={profile?.origin ?? "bottom_left"} frame={frame} />
+          <ControlsBody model={model} corner={profile?.origin ?? "bottom_left"} frame={frame} cnc={cnc} />
         </>
       ) : null}
     </section>
@@ -110,7 +116,17 @@ function Warnings({ model, profile }: { model: MachineControlsModel; profile: Pr
   );
 }
 
-function ControlsBody({ model, corner, frame }: { model: MachineControlsModel; corner: Corner; frame: FramePage }) {
+function ControlsBody({
+  model,
+  corner,
+  frame,
+  cnc,
+}: {
+  model: MachineControlsModel;
+  corner: Corner;
+  frame: FramePage;
+  cnc: NonNullable<Props["cnc"]> | null;
+}) {
   // Unlock leaves the tree when the alarm clears; a keyboard user who pressed it lands on the
   // toolbar's current button instead of the page body.
   const toolbar = useRef<HTMLDivElement>(null);
@@ -118,7 +134,7 @@ function ControlsBody({ model, corner, frame }: { model: MachineControlsModel; c
   const padId = useId();
   const [view, setView] = useJogView();
   // A member's app has no pad: rights are drawn, not greyed (`specs/0118` 12, W25).
-  const jogs = model.entry.session?.role !== "Member";
+  const jogs = model.entry.session?.role !== "Member" && cnc === null;
   const padOpen = jogs && view.open;
   const status = model.entry.status;
   const inAlarm = status?.state.name === "Alarm";
@@ -139,7 +155,11 @@ function ControlsBody({ model, corner, frame }: { model: MachineControlsModel; c
   }, [status, model.entry.held]);
   // The live regions stay in the tree while paired, so a line that appears with the job block
   // ("Homing" after Idle) is still read, and a polite line that turns into an alert is read once.
-  const line = controlsLine(model.entry, model.own);
+  const shown = controlsLine(model.entry, model.own);
+  // A CNC job held at a tool change's `M0` names the line and its comment (`specs/0161` 79).
+  const paused =
+    cnc !== null && status?.state.name === "Paused" && status.job !== null ? cnc.pausedLine(status.job.line) : null;
+  const line = shown !== null && paused !== null ? { ...shown, text: paused } : shown;
   // Send and start (`specs/0134` UX P8): the in-between Ready is not said while the start step
   // runs; a start that did not happen is said once with its Ready line, as an alert.
   const notStarted = notStartedLine(model.entry);
@@ -181,11 +201,12 @@ function ControlsBody({ model, corner, frame }: { model: MachineControlsModel; c
       <p role="alert" className="sr-only">
         {alert}
       </p>
-      <FrameRow model={model} frame={frame} />
+      {cnc === null ? <FrameRow model={model} frame={frame} /> : null}
       <Toolbar
         model={model}
         toolbarRef={toolbar}
         jog={jogs ? { open: padOpen, controls: padId, toggle: () => setView({ ...view, open: !view.open }) } : null}
+        jobOnly={cnc !== null}
       />
     </>
   );
@@ -214,10 +235,13 @@ function Toolbar({
   model,
   toolbarRef,
   jog,
+  jobOnly,
 }: {
   model: MachineControlsModel;
   toolbarRef: RefObject<HTMLDivElement | null>;
   jog: JogToggle | null;
+  /** A CNC page: Start / Resume, Pause and Stop only (`specs/0161` `ux-notes.md` 21.5). */
+  jobOnly: boolean;
 }) {
   const { entry } = model;
   const confirm = confirmKind(entry.status, entry.session);
@@ -231,7 +255,7 @@ function Toolbar({
   const stateName = entry.status?.state.name;
   const next = stateName === "Idle" || stateName === "Done" ? firstWaiting(entry.jobList) : null;
   const full = listFull(entry.jobList);
-  const items: Item[] = [
+  const all: Item[] = [
     { key: "home", name: home.name ?? "Home", enabled: home.enabled, busy: home.busy, cause: home.cause, describedBy: home.name === "Confirm home" ? "machine-controls-state" : undefined, icon: <House {...GLYPH} />, press: () => model.command("home") },
     // Opening moves nothing, so the toggle is never greyed while paired (`specs/0118` 15, 20).
     ...(jog === null
@@ -266,6 +290,7 @@ function Toolbar({
         model.command("stop");
       } },
   ];
+  const items = jobOnly ? all.filter((item) => ["start", "pause", "stop"].includes(item.key)) : all;
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const [rover, setRover] = useState(0);
   const move = (event: KeyboardEvent, at: number) => {

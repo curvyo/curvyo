@@ -10,11 +10,13 @@ export interface MachineField {
   label: string;
   value: string;
   unit: string;
-  kind: "number" | "switch" | "corner" | "text" | "entry";
+  kind: "number" | "switch" | "corner" | "text" | "entry" | "strip" | "pick";
   /** Greyed in place with this cause, its value kept (the pulse while Laser mode is off). */
   greyed?: string;
-  /** The corners an Origin field offers when not all four (a plotter's two). */
+  /** The corners an Origin field offers when not all four (a plotter's two); a strip's cells. */
   choices?: string[];
+  /** A pick's rows: the value, its name and the muted detail (`0160` UX 24.1: "PES", "Brother"). */
+  rows?: { id: string; name: string; detail: string }[];
 }
 
 /** A laser machine's Connection group: a plain library write without a step. */
@@ -42,6 +44,9 @@ export interface MachineRow {
   connection: MachineConnection | null;
   /** A plotter's or embroidery machine's work areas; `null` for a laser or CNC. */
   workAreas: MachineWorkArea[] | null;
+  /** A Design Space plotter's Tools field (`0159` criterion 45): switches, or plain lines on a
+   * built-in; `null` elsewhere. */
+  tools: MachineField[] | null;
 }
 
 /** One family's section. */
@@ -82,6 +87,16 @@ export interface MachinePicker {
   workAreaName: string | null;
   /** "Work area no longer in the machine" while the page's stored work area is not in the list. */
   workAreaNotice: string | null;
+  /** The Fabric pick of an embroidery page (`specs/0160` criterion 97); absent or `null` elsewhere. */
+  fabric?: FabricPick | null;
+  /** The Material pick of a CNC page (`specs/0161` criterion 64); absent or `null` elsewhere. */
+  cncMaterial?: { value: string; names: string[] } | null;
+}
+
+/** An embroidery page's Fabric pick: the page's fabric (`null`: No fabric) and the pickable ones. */
+export interface FabricPick {
+  chosen: { id: string; name: string; missing: boolean; line: string } | null;
+  options: { id: string; name: string }[];
 }
 
 type Json = Record<string, unknown>;
@@ -90,7 +105,7 @@ function isObject(value: unknown): value is Json {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-const KINDS = ["number", "switch", "corner", "text", "entry"] as const;
+const KINDS = ["number", "switch", "corner", "text", "entry", "strip", "pick"] as const;
 
 function asField(value: unknown): MachineField | null {
   if (!isObject(value)) return null;
@@ -100,6 +115,12 @@ function asField(value: unknown): MachineField | null {
   const field: MachineField = { key, label, value: value.value, unit, kind: kind as MachineField["kind"] };
   if (typeof value.greyed === "string") field.greyed = value.greyed;
   if (Array.isArray(value.choices)) field.choices = value.choices.filter((c): c is string => typeof c === "string");
+  if (Array.isArray(value.rows)) {
+    field.rows = value.rows.filter(
+      (r): r is { id: string; name: string; detail: string } =>
+        isObject(r) && typeof r.id === "string" && typeof r.name === "string" && typeof r.detail === "string",
+    );
+  }
   return field;
 }
 
@@ -121,6 +142,12 @@ function asWorkAreas(value: unknown): MachineWorkArea[] | null {
   return areas.length === value.length ? areas.map(({ name, width, height }) => ({ name, width, height })) : null;
 }
 
+function asTools(value: unknown): MachineField[] | null {
+  if (!Array.isArray(value)) return null;
+  const fields = value.map(asField);
+  return fields.some((f) => f === null) ? null : (fields as MachineField[]);
+}
+
 function asRow(value: unknown): MachineRow | null {
   if (!isObject(value) || !Array.isArray(value.fields)) return null;
   const { id, name, line2, builtin } = value;
@@ -137,6 +164,7 @@ function asRow(value: unknown): MachineRow | null {
     fields: fields as MachineField[],
     connection: asConnection(value.connection),
     workAreas: asWorkAreas(value.work_areas),
+    tools: asTools(value.tools),
   };
 }
 

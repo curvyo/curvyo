@@ -41,6 +41,28 @@ export function writeRow2Open(open: boolean, storage: BarStorage | undefined = d
   }
 }
 
+/** The storage key of the Operation group's row 2 on an embroidery page (`specs/0160`
+ * `ux-notes.md` 20.2): its own per-user preference, closed for a new user. */
+export const STITCH_KINDS_ROW2_KEY = "curvyo.stitch-kinds-row2";
+
+/** Whether the stitch kinds' row 2 was open when the maker last toggled it. */
+export function readStitchKindsOpen(storage: BarStorage | undefined = defaultStorage()): boolean {
+  try {
+    return storage?.getItem(STITCH_KINDS_ROW2_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+/** Remembers whether the stitch kinds' row 2 is open. A failing write is ignored. */
+export function writeStitchKindsOpen(open: boolean, storage: BarStorage | undefined = defaultStorage()): void {
+  try {
+    storage?.setItem(STITCH_KINDS_ROW2_KEY, JSON.stringify(open));
+  } catch {
+    /* Not kept; the next start shows row 2 closed. */
+  }
+}
+
 /** What the Font button names: the face, "" for "Mixed", and whether it is missing. */
 export interface FontSubject {
   font: string;

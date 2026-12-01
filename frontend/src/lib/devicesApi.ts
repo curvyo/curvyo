@@ -52,7 +52,7 @@ export interface LibrarySyncApi {
   /** The Curvyo font rows' toggle (`specs/0116-library-sync` slice 2). */
   fonts: FontSyncApi;
   /** Switches one item on or off (criterion 4). */
-  switch: (kind: "machine" | "material" | "generator_preset", id: string, on: boolean) => void;
+  switch: (kind: "machine" | "material" | "generator_preset" | "tool", id: string, on: boolean) => void;
   /** The first sync: every item on behind the one confirm (criterion 3). */
   firstSync: () => void;
   /** Declines the first sync: the items stay local until their toggles are pressed. */

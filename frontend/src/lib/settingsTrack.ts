@@ -38,20 +38,95 @@ const FAMILY: Readonly<Record<string, SettingsTrack>> = {
   passes: whole(1, 10),
   speed: whole(1, 800),
   stitch_length_mm: { min: 1, max: 10, step: 0.1, decimals: 1 },
+  // `specs/0160` criterion 95: a fabric's densities.
+  fill_density_mm: { min: 0.1, max: 2, step: 0.01, decimals: 2 },
+  satin_density_mm: { min: 0.2, max: 2, step: 0.01, decimals: 2 },
   angle_deg: whole(0, 179),
   row_spacing_mm: { min: 0.1, max: 2, step: 0.01, decimals: 2 },
   max_stitch_mm: { min: 1, max: 10, step: 0.1, decimals: 1 },
   zigzag_spacing_mm: { min: 0.2, max: 2, step: 0.01, decimals: 2 },
+  // `0160` 21.3, 21.4: the fills' Staggers and the shared fill block.
+  staggers: whole(1, 20),
+  expand_mm: { min: -2, max: 2, step: 0.01, decimals: 2 },
+  end_row_spacing_mm: { min: 0.1, max: 2, step: 0.01, decimals: 2 },
+  underlay_angle_deg: whole(0, 179),
+  underlay_spacing_mm: { min: 0.3, max: 5, step: 0.01, decimals: 2 },
+  underlay_inset_mm: { min: -1, max: 5, step: 0.01, decimals: 2 },
+  underlay_max_stitch_mm: { min: 1, max: 10, step: 0.1, decimals: 1 },
+  // `0160` 21.4: Meander's Scale and Seed, a Gradient's From and To.
+  scale_pct: whole(10, 400),
+  seed: whole(0, 9999),
+  from_pct: whole(0, 100),
+  to_pct: whole(0, 100),
+  // `0160` 18.4: Bean's Repeats and the Zigzag stitch's Width and Spacing.
+  repeats: whole(1, 3),
+  width_mm: { min: 0.3, max: 10, step: 0.1, decimals: 1 },
+  spacing_mm: { min: 0.4, max: 10, step: 0.1, decimals: 1 },
   depth_mm: { min: 0.1, max: 10, step: 0.1, decimals: 1 },
+  // `0161` 18.6: Step-over to 90 %, the Peck bar to the operation's Depth.
+  step_over_pct: whole(10, 90),
+  peck_mm: { min: 0, max: 10, step: 0.1, decimals: 1 },
+  // `0161` 19.4: the Tabs block (Height's bar to the Depth) and a V-carve's Max depth (to the Z
+  // travel).
+  tab_count: whole(0, 20),
+  tab_width_mm: { min: 1, max: 50, step: 0.1, decimals: 1 },
+  tab_height_mm: { min: 0.1, max: 10, step: 0.1, decimals: 1 },
+  max_depth_mm: { min: 0.1, max: 10, step: 0.1, decimals: 1 },
+  // The plotter's path options (`0159` 19.4): two decimals, the bar to the range's upper end.
+  cut_length_mm: { min: 0.2, max: 50, step: 0.01, dragStep: 0.1, decimals: 2 },
+  gap_length_mm: { min: 0.2, max: 50, step: 0.01, dragStep: 0.1, decimals: 2 },
+  blade_offset_mm: { min: 0, max: 2, step: 0.01, decimals: 2 },
+  overcut_mm: { min: 0, max: 5, step: 0.01, decimals: 2 },
   // (Proposal) The bar ends at 5,000 mm/min; up to 50,000 is typed.
   feed_mm_min: { ...whole(1, 5000, 10), typedMax: 50_000 },
   plunge_mm_min: { ...whole(1, 5000, 10), typedMax: 50_000 },
 };
 
-/** The bar of family field `key`; `limits` carries the machine's Max speed and Z travel. */
-export function familyTrack(key: string, limits: { maxSpeed?: unknown; maxDepth?: unknown }): SettingsTrack {
-  const base = FAMILY[key] ?? whole(0, 100);
-  const limit = key === "speed" ? limits.maxSpeed : key === "depth_mm" ? limits.maxDepth : undefined;
+/** `0160` 19.4: the E-stitch's and the Ripple's numbers whose stored keys other kinds share with
+ * other ranges. */
+const FAMILY_OF_KIND: Readonly<Record<string, Readonly<Record<string, SettingsTrack>>>> = {
+  // `specs/0160` criterion 95: a fabric's Pull compensation is 0 to 2 mm.
+  fabric: {
+    pull_comp_mm: { min: 0, max: 2, step: 0.01, decimals: 2 },
+  },
+  e_stitch: {
+    spacing_mm: { min: 0.5, max: 20, step: 0.1, decimals: 1 },
+    width_mm: { min: 0.5, max: 10, step: 0.1, decimals: 1 },
+  },
+  ripple: {
+    lines: whole(2, 50),
+    spacing_mm: { min: 0.3, max: 20, step: 0.1, decimals: 1 },
+  },
+  // `0160` 20.5: the Satin column's numbers and its underlays'.
+  satin_column: {
+    pull_comp_mm: { min: -0.5, max: 2, step: 0.01, decimals: 2 },
+    short_inset_pct: whole(0, 50),
+    short_distance_mm: { min: 0, max: 2, step: 0.01, decimals: 2 },
+    centre_walk_stitch_mm: { min: 1, max: 10, step: 0.1, decimals: 1 },
+    centre_walk_repeats: whole(1, 9),
+    contour_stitch_mm: { min: 1, max: 10, step: 0.1, decimals: 1 },
+    contour_inset_mm: { min: -1, max: 5, step: 0.01, decimals: 2 },
+    zigzag_underlay_spacing_mm: { min: 0.5, max: 10, step: 0.01, decimals: 2 },
+    zigzag_underlay_inset_mm: { min: -1, max: 5, step: 0.01, decimals: 2 },
+  },
+};
+
+/** The bar of family field `key` of an operation of `kind`; `limits` carries the machine's Max
+ * speed and Z travel and a Drill's Depth (the end of its Peck bar). */
+export function familyTrack(
+  key: string,
+  limits: { maxSpeed?: unknown; maxDepth?: unknown; depth_mm?: unknown },
+  kind = "",
+): SettingsTrack {
+  const base = FAMILY_OF_KIND[kind]?.[key] ?? FAMILY[key] ?? whole(0, 100);
+  const ends: Record<string, unknown> = {
+    speed: limits.maxSpeed,
+    depth_mm: limits.maxDepth,
+    max_depth_mm: limits.maxDepth,
+    peck_mm: limits.depth_mm,
+    tab_height_mm: limits.depth_mm,
+  };
+  const limit = ends[key];
   return typeof limit === "number" && Number.isFinite(limit) && limit > base.min ? { ...base, max: limit } : base;
 }
 

@@ -76,6 +76,7 @@ test("c4 c147 Export SVG… sits below the block with four switches, all off", a
     "Selection only",
     "Active page only",
     "Quit",
+    "Licences",
   ]);
   assert.match(html, /role="group" aria-label="Export options"/);
   // 0164 S2: the four switches are toggle buttons, all off.

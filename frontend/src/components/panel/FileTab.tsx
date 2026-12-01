@@ -1,10 +1,12 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { Tooltip } from "@/components/ui/tooltip";
 import type { FileCommandName, InlineCheck, ProjectApi } from "@/hooks/useProject";
 import { RecoveryBlock } from "@/components/panel/RecoveryBlock";
 import type { RecoveryApi } from "@/hooks/useRecovery";
 import { TEMPLATE_NAME } from "@/lib/guideText";
+import { licencesOpen, subscribeLicences, toggleLicences } from "@/lib/licences";
+import { TEXT_LINK_CLASS } from "@/components/ui/looks";
 
 /** The name of the Import SVG… button and its tooltip (UX notes: the control's name only). */
 import { checkSentence, projectName, projectStatus } from "@/lib/projectText";
@@ -103,10 +105,21 @@ export function FileTab({
       ) : null}
       {extensions}
       {diagnostics}
-      <p className={`${desktop ? "mt-3" : "mt-4"} text-xs text-[var(--panel-muted-fg)]`}>
+      <p className={`${desktop ? "mt-3" : "mt-4"} flex items-baseline justify-between text-xs text-[var(--panel-muted-fg)]`}>
         {`Curvyo ${version}`}
+        <LicencesOpener />
       </p>
     </div>
+  );
+}
+
+/** The Licences opener (`specs/0160` UX 24.2): a text button that toggles the side pane. */
+function LicencesOpener() {
+  const open = useSyncExternalStore(subscribeLicences, licencesOpen, licencesOpen);
+  return (
+    <button type="button" data-licences-opener="" aria-pressed={open} className={`${TEXT_LINK_CLASS} text-xs`} onClick={toggleLicences}>
+      Licences
+    </button>
   );
 }
 
