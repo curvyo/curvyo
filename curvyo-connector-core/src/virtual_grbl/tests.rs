@@ -4,13 +4,29 @@ use super::*;
 
 const TWO_PARTS: &str =
     include_str!("../../../curvyo-cnc-core/tests/fixtures/cnc_grbl_two_parts.nc");
+/// The slice 3 goldens (`specs/0161` criterion 44).
+const SLICE_3: [&str; 3] = [
+    include_str!("../../../curvyo-cnc-core/tests/fixtures/cnc_grbl_profile_on_line.nc"),
+    include_str!("../../../curvyo-cnc-core/tests/fixtures/cnc_grbl_pocket.nc"),
+    include_str!("../../../curvyo-cnc-core/tests/fixtures/cnc_grbl_drill_peck.nc"),
+];
 
-fn text(bytes: &[u8]) -> String {
+const SLICE_4: [&str; 3] = [
+    include_str!("../../../curvyo-cnc-core/tests/fixtures/cnc_grbl_tabs.nc"),
+    include_str!("../../../curvyo-cnc-core/tests/fixtures/cnc_grbl_vcarve_rect.nc"),
+    include_str!("../../../curvyo-cnc-core/tests/fixtures/cnc_grbl_vcarve_ring.nc"),
+];
+/// `specs/0161` criterion 68: the page on "MDF".
+const SLICE_5: [&str; 1] = [include_str!(
+    "../../../curvyo-cnc-core/tests/fixtures/cnc_grbl_material_feeds.nc"
+)];
+
+pub(super) fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
 /// One line in, run until it is answered; the output.
-fn ask(g: &mut VirtualGrbl, line: &str) -> String {
+pub(super) fn ask(g: &mut VirtualGrbl, line: &str) -> String {
     g.receive(format!("{line}\n").as_bytes());
     let mut out = String::new();
     for _ in 0..10_000 {
@@ -23,7 +39,7 @@ fn ask(g: &mut VirtualGrbl, line: &str) -> String {
 }
 
 /// Streams `job` with character counting as the connector does; the replies.
-fn stream(g: &mut VirtualGrbl, job: &str) -> Vec<String> {
+pub(super) fn stream(g: &mut VirtualGrbl, job: &str) -> Vec<String> {
     let lines: Vec<String> = job.lines().map(crate::gcode_line::strip).collect();
     let mut in_flight: VecDeque<usize> = VecDeque::new();
     let mut next = 0;
@@ -90,6 +106,9 @@ fn c16_each_refusal_has_grbl_1_1_s_number() {
     let table = [
         ("M6 T1", "error:20"),
         ("G81 X1 Y1 Z-1 R1 F100", "error:20"),
+        // `specs/0161` criterion 38, CN16: no canned cycles at all.
+        ("G82 X1 Y1 Z-1 R1 P1 F100", "error:20"),
+        ("G83 X1 Y1 Z-1 R1 Q1 F100", "error:20"),
         ("G1 X10", "error:22"),
         ("G0 G1 X1", "error:21"),
         ("G1 X1 X2 F100", "error:25"),
@@ -119,7 +138,7 @@ fn c16_each_refusal_has_grbl_1_1_s_number() {
     );
 }
 
-fn router() -> GrblSettings {
+pub(super) fn router() -> GrblSettings {
     let mut s = GrblSettings::default();
     s.set(30, "12000").unwrap();
     for n in [130, 131] {
@@ -157,4 +176,36 @@ fn c17_c18_the_two_parts_job_runs_to_its_last_move_in_the_planner_s_time() {
         (ran - planned).abs() <= 0.01 * planned,
         "{ran} vs {planned}"
     );
+}
+
+/// The last X, Y and Z a G-code text moves to, each from its last word.
+pub(super) fn last_position(job: &str) -> [f64; 3] {
+    let mut at = [0.0; 3];
+    for line in job.lines() {
+        let code = line.split('(').next().unwrap_or_default();
+        for word in code.split_whitespace() {
+            for (i, axis) in ['X', 'Y', 'Z'].iter().enumerate() {
+                if let Some(v) = word.strip_prefix(*axis).and_then(|v| v.parse::<f64>().ok()) {
+                    at[i] = v;
+                }
+            }
+        }
+    }
+    at
+}
+
+#[test]
+fn c44_c57_c68_each_slice_3_to_5_golden_runs_to_its_last_move_without_an_error() {
+    for job in SLICE_3.into_iter().chain(SLICE_4).chain(SLICE_5) {
+        let mut g = VirtualGrbl::new(router());
+        g.take_output();
+        let replies = stream(&mut g, job);
+        assert!(replies.iter().all(|r| r == "ok"), "{replies:?}");
+        assert!(g.faults.is_empty(), "{:?}", g.faults);
+        let end = g.position();
+        let want = last_position(job);
+        for axis in 0..3 {
+            assert!((end[axis] - want[axis]).abs() < 1e-3, "{end:?} {want:?}");
+        }
+    }
 }

@@ -2,7 +2,7 @@
 //! `$#`, `$X`, `$H`, `$C`, `$<n>=<value>` and the `$J=` jog.
 
 use super::codes;
-use super::parse::{Action, parse_line};
+use super::parse::{Action, Motion, parse_line};
 use super::planner::block;
 use super::{HOMING_SECONDS, VERSION, VirtualGrbl};
 
@@ -23,9 +23,21 @@ pub(super) fn run(g: &mut VirtualGrbl, line: &str) -> bool {
             g.print("[OPT:V,15,128]");
         }
         "$G" => {
-            let motion = if g.modal.rapid { "G0" } else { "G1" };
+            let motion = match g.modal.motion {
+                Motion::Rapid => "G0".to_owned(),
+                Motion::Feed => "G1".to_owned(),
+                Motion::Arc(true) => "G2".to_owned(),
+                Motion::Arc(false) => "G3".to_owned(),
+                Motion::Probe(kind) => {
+                    format!(
+                        "G38.{}",
+                        2 + 2 * u8::from(!kind.toward) + u8::from(!kind.alarm)
+                    )
+                }
+            };
+            let system = 54 + g.modal.coords.active;
             let text = format!(
-                "[GC:{motion} G54 G17 G21 {} G94 M5 M9 T0 F{:.0} S{:.0}]",
+                "[GC:{motion} G{system} G17 G21 {} G94 M5 M9 T0 F{:.0} S{:.0}]",
                 if g.modal.absolute { "G90" } else { "G91" },
                 g.modal.feed.unwrap_or(0.0),
                 g.modal.rpm
@@ -95,7 +107,7 @@ fn jog(g: &mut VirtualGrbl, words: &str) -> bool {
         return true;
     }
     let mut modal = g.modal;
-    modal.rapid = false;
+    modal.motion = Motion::Feed;
     modal.feed = None;
     let actions = parse_line(&format!("G1{words}"), &mut modal, g.planned).unwrap_or_default();
     let target = actions.iter().find_map(|a| {

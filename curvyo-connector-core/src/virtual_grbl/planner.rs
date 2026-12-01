@@ -2,6 +2,7 @@
 //! GRBL 1.1's axis-limited rates and accelerations, junction speeds from the junction deviation,
 //! and trapezoid speed profiles over a run of moves that starts and ends at rest.
 
+use super::arc::arc_segments;
 use super::parse::{Action, Modal, parse_line};
 use super::settings::GrblSettings;
 use crate::gcode_line::strip;
@@ -187,7 +188,37 @@ pub fn plan_time(gcode: &str, settings: &GrblSettings) -> PlanTime {
                     }
                     pos = target;
                 }
-                Action::Spindle(..) => flush(&mut run, &mut clock, &mut ends),
+                Action::Arc {
+                    target,
+                    offset,
+                    radius,
+                    clockwise,
+                    feed_mm_min,
+                } => {
+                    let tolerance = settings.arc_tolerance();
+                    for p in arc_segments(pos, target, offset, radius, clockwise, tolerance) {
+                        if let Some(b) = block(pos, p, false, feed_mm_min, settings) {
+                            run.push((index, b));
+                        }
+                        pos = p;
+                    }
+                }
+                // A probe is planned to its programmed end (the plate is unknown here) after
+                // the moves before it ran out, as GRBL synchronises first (CN29).
+                Action::Probe {
+                    target,
+                    feed_mm_min,
+                    ..
+                } => {
+                    flush(&mut run, &mut clock, &mut ends);
+                    if let Some(b) = block(pos, target, false, feed_mm_min, settings) {
+                        run.push((index, b));
+                    }
+                    flush(&mut run, &mut clock, &mut ends);
+                    pos = target;
+                }
+                // A pause takes no planner time.
+                Action::Spindle(..) | Action::Pause => flush(&mut run, &mut clock, &mut ends),
                 Action::Dwell(seconds) => {
                     flush(&mut run, &mut clock, &mut ends);
                     clock += seconds.max(0.0);

@@ -44,16 +44,18 @@ fn axes(p: [f64; 3]) -> String {
     format!("{:.3},{:.3},{:.3}", p[0], p[1], p[2])
 }
 
-/// Prints the status report: state, `MPos` (or `WPos` when `$10` bit 0 is off), `Bf` when bit 1
-/// is on, `FS`, `WCO` now and then with `MPos`, and `A` while the spindle turns.
+/// Prints the status report: state, `MPos` (or `WPos`, machine less the offsets, when `$10` bit 0
+/// is off), `Bf` when bit 1 is on, `FS`, `WCO` now and then with `MPos`, and `A` while the
+/// spindle turns.
 pub(super) fn report(g: &mut VirtualGrbl) {
     let mask = g.settings.report_mask();
     let p = position_of(g);
+    let wco = g.modal.coords.offset();
     let mut text = format!("<{}", state_word(g));
     if mask & 1 == 1 {
         let _ = write!(text, "|MPos:{}", axes(p));
     } else {
-        let _ = write!(text, "|WPos:{}", axes(p));
+        let _ = write!(text, "|WPos:{}", axes(g.modal.coords.to_work(p)));
     }
     if mask & 2 == 2 {
         let used = g.queue.len() + usize::from(g.running.is_some());
@@ -73,7 +75,7 @@ pub(super) fn report(g: &mut VirtualGrbl) {
     };
     let _ = write!(text, "|FS:{feed:.0},{rpm:.0}");
     if mask & 1 == 1 && g.reports.is_multiple_of(10) {
-        text += "|WCO:0.000,0.000,0.000";
+        let _ = write!(text, "|WCO:{}", axes(wco));
     }
     match g.spindle.0 {
         Spindle::Cw => text += "|A:S",
