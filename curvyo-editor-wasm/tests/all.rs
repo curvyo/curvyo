@@ -379,6 +379,8 @@ mod bring_content_in_export;
 mod centre_snap_0113;
 #[path = "cnc_page_format.rs"]
 mod cnc_page_format;
+#[path = "cnc_page_format_v92.rs"]
+mod cnc_page_format_v92;
 #[path = "codes_barcodes_session.rs"]
 mod codes_barcodes_session;
 #[path = "codes_session.rs"]
@@ -415,6 +417,12 @@ mod edit_polish_orientation;
 mod edit_polish_typed_skew_move;
 #[path = "embroidery_page_format.rs"]
 mod embroidery_page_format;
+#[path = "embroidery_page_format_v89.rs"]
+mod embroidery_page_format_v89;
+#[path = "embroidery_page_format_v91.rs"]
+mod embroidery_page_format_v91;
+#[path = "embroidery_page_format_v94.rs"]
+mod embroidery_page_format_v94;
 #[path = "file_chord_gate_0051.rs"]
 mod file_chord_gate_0051;
 #[path = "fix_select_created_shape.rs"]
@@ -521,6 +529,12 @@ mod pencil_slice5;
 mod pencil_slice5_scribble;
 #[path = "plotter_page_format.rs"]
 mod plotter_page_format;
+#[path = "plotter_page_format_v90.rs"]
+mod plotter_page_format_v90;
+#[path = "plotter_page_format_v93.rs"]
+mod plotter_page_format_v93;
+#[path = "plotter_page_format_v95.rs"]
+mod plotter_page_format_v95;
 #[path = "polygon_star_box_refit.rs"]
 mod polygon_star_box_refit;
 #[path = "print_and_cut_svg_export.rs"]

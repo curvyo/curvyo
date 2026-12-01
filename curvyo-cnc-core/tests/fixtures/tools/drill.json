@@ -1,0 +1,12 @@
+{
+  "format_version": 1,
+  "id": "4a1c2e3f-4b5d-4e6f-8a9b-0c1d2e3f4a5b",
+  "kind": "cnc",
+  "modified": 1764500000000,
+  "tool": {
+    "diameter_mm": 3.0,
+    "kind": "drill",
+    "plunge_mm_min": 300.0,
+    "rpm": 12000
+  }
+}

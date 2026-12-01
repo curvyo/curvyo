@@ -5,6 +5,12 @@
 //! A helper module (`support`, `cpu_time`) is loaded by each file that uses it.
 #![allow(clippy::duplicate_mod)]
 
+#[path = "fabric_records.rs"]
+mod fabric_records;
+#[path = "satin_column.rs"]
+mod satin_column;
+#[path = "stitch_order.rs"]
+mod stitch_order;
 #[path = "stitch_plan.rs"]
 mod stitch_plan;
 

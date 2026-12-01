@@ -5,6 +5,14 @@
 //! A helper module (`support`, `cpu_time`) is loaded by each file that uses it.
 #![allow(clippy::duplicate_mod)]
 
+#[path = "cutcutgo_goldens.rs"]
+mod cutcutgo_goldens;
+#[path = "dxf_goldens.rs"]
+mod dxf_goldens;
+#[path = "gpgl_goldens.rs"]
+mod gpgl_goldens;
+#[path = "material_records.rs"]
+mod material_records;
 #[path = "writer_goldens.rs"]
 mod writer_goldens;
 

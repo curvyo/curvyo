@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use curvyo_document_core::{Document, OperationSnapshot, member_key_text, unpack};
 use curvyo_laser_core::operations::{KindRead, OperationKind};
 use curvyo_laser_core::settings::{OptionsDamage, read_options};
-use curvyo_laser_core::tabs::{LeafTabs, RecordDamage, read_own_tabs};
+use curvyo_laser_core::tabs::{LeafTabs, RecordDamage, read_own_tabs, tab_width_of_mm};
 
 fn golden(name: &str) -> Document {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -53,10 +53,10 @@ fn the_golden_reads_the_tab_options_and_every_own_tabs_record() {
     let group = &records[&member_key_text(&ops[0].members[1])];
     let reference = group.as_object().unwrap().keys().next().unwrap().clone();
     let (below, _) = reference.rsplit_once(':').unwrap();
-    let leaf = LeafTabs::of(Some(group), &[below.to_owned()], &[0]);
+    let leaf = LeafTabs::of(Some(group), &[below.to_owned()], &[0], tab_width_of_mm);
     assert_eq!(leaf.own(0), Some(&[][..]));
     assert_eq!(
-        LeafTabs::of(Some(group), &["1:1".to_owned()], &[0]),
+        LeafTabs::of(Some(group), &["1:1".to_owned()], &[0], tab_width_of_mm),
         LeafTabs::Operation
     );
     let cut_out = read_options(ops[1].options.as_ref(), kind(&ops[1]))
@@ -80,7 +80,10 @@ fn every_damaged_record_and_option_reads_as_damage() {
         let records = d.operation_tabs(op.id).unwrap();
         let record = records.values().next().unwrap();
         assert_eq!(read_own_tabs(record), Err(damage), "{}", op.name);
-        assert_eq!(LeafTabs::of(Some(record), &[], &[0]), LeafTabs::Damaged);
+        assert_eq!(
+            LeafTabs::of(Some(record), &[], &[0], tab_width_of_mm),
+            LeafTabs::Damaged
+        );
     }
     let by_name = |name: &str| ops.iter().find(|o| o.name == name).unwrap();
     let options = by_name("Damaged options");
@@ -96,7 +99,7 @@ fn every_damaged_record_and_option_reads_as_damage() {
     let planted = by_name("Damaged 1");
     let records = d.operation_tabs(planted.id).unwrap();
     assert_eq!(
-        LeafTabs::of(records.values().next(), &[], &[0]),
+        LeafTabs::of(records.values().next(), &[], &[0], tab_width_of_mm),
         LeafTabs::Damaged
     );
 }

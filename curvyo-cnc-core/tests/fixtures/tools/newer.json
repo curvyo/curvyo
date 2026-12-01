@@ -1,0 +1,10 @@
+{
+  "format_version": 2,
+  "id": "5a1c2e3f-4b5d-4e6f-8a9b-0c1d2e3f4a5b",
+  "kind": "cnc",
+  "modified": 1764500000000,
+  "tool": {
+    "kind": "flat",
+    "diameter_mm": 3.175
+  }
+}

@@ -1,4 +1,4 @@
-//! The golden files of `specs/0159-cutting-plotter` criteria 11, 13, 14 and 16: the Design Space
+//! The golden files of `specs/0159-cutting-plotter` criteria 11, 13, 14, 16, 40 to 42: the Design Space
 //! SVG and HPGL of fixed jobs (`tests/fixtures/cutter_*`). `CURVYO_UPDATE_GOLDEN=1` rewrites the
 //! files natively; review the diff. The goldens are embedded with `include_str!`, so the same
 //! comparison runs in Node on `wasm32-unknown-unknown` (`adrs.md` PL7):
@@ -10,8 +10,9 @@
 #![allow(clippy::unwrap_used, clippy::missing_panics_doc, missing_docs)]
 
 use curvyo_cutter_core::{
-    CRICUT_MAKER_3, CutterSettings, GENERIC_HPGL_CUTTER, ItemOutline, JobItem, JobOperation,
-    OpKind, Passes, build_job, design_space_sheet, write_hpgl, write_svg,
+    CRICUT_MAKER_3, CutterSettings, GENERIC_HPGL_CUTTER, Hundredths, ItemOutline, JobItem,
+    JobOperation, OpKind, Passes, PathOptions, PressurePct, SpeedMmS, TestCutFields, TestMark,
+    build_job, cell_operations, cell_shapes, design_space_sheet, write_hpgl, write_svg,
 };
 use curvyo_document_core::{DocumentSize, Point, Vec2};
 
@@ -79,6 +80,7 @@ fn operation(name: &str, kind: OpKind, passes: u64, outlines: Vec<ItemOutline>) 
         name: name.to_owned(),
         kind,
         settings,
+        options: PathOptions::default(),
         items: outlines
             .into_iter()
             .enumerate()
@@ -87,6 +89,7 @@ fn operation(name: &str, kind: OpKind, passes: u64, outlines: Vec<ItemOutline>) 
                 stacking: u32::try_from(n).unwrap(),
             })
             .collect(),
+        material: None,
     }
 }
 
@@ -244,4 +247,253 @@ fn consecutive_equal_points_after_rounding_are_dropped() {
     let plt = write_hpgl(&build_job(&ops), hpgl_page(), values.origin, values.force);
     let pd: Vec<&str> = plt.lines().filter(|l| l.starts_with("PD")).collect();
     assert_eq!(pd, ["PD1,40000,400,40000;"], "{plt}");
+}
+
+/// Score 1 on an open line, Perforate 1 on a 40 mm square and Cut 1 on a circle (criteria 40, 41).
+fn score_perforate() -> Vec<JobOperation> {
+    vec![
+        operation(
+            "Score 1",
+            OpKind::Score,
+            1,
+            vec![stroke(&[(40.0, 150.0), (240.0, 150.0)])],
+        ),
+        operation(
+            "Perforate 1",
+            OpKind::Perforate,
+            1,
+            vec![square(40.0, 40.0, 40.0)],
+        ),
+        operation("Cut 1", OpKind::Cut, 1, vec![circle(200.0, 220.0, 30.0)]),
+    ]
+}
+
+#[test]
+fn design_space_svg_of_score_perforate_and_cut() {
+    let svg = write_svg(&build_job(&score_perforate()), maker_sheet(0));
+    check(
+        "cutter_mat12_score_perforate.svg",
+        include_str!("fixtures/cutter_mat12_score_perforate.svg"),
+        &svg,
+    );
+    assert!(svg.contains("inkscape:label=\"Score 1 - Scoring stylus\""));
+    assert!(svg.contains("stroke=\"#17BECF\""), "criterion 40");
+    assert!(svg.contains("stroke=\"#E377C2\""));
+    assert!(
+        svg.contains("stroke=\"#E5352B\""),
+        "the Cut keeps the first Cut colour"
+    );
+    let perforate = svg
+        .lines()
+        .find(|l| l.contains("<path ") && l.matches(" M ").count() > 0);
+    let subpaths = perforate.map_or(0, |l| l.matches('M').count());
+    assert_eq!(subpaths, 53, "one path with every dash as its own subpath");
+}
+
+#[test]
+fn hpgl_of_score_and_perforate() {
+    let values = GENERIC_HPGL_CUTTER.profile().values;
+    let plt = write_hpgl(
+        &build_job(&score_perforate()),
+        hpgl_page(),
+        values.origin,
+        values.force,
+    );
+    check(
+        "cutter_hpgl_score_perforate.plt",
+        include_str!("fixtures/cutter_hpgl_score_perforate.plt"),
+        &plt,
+    );
+    assert_eq!(
+        plt.matches("VS").count(),
+        3,
+        "each operation sets its speed"
+    );
+    assert_eq!(plt.matches("SP").count(), 1, "no pen select per operation");
+    let pd = plt.lines().filter(|l| l.starts_with("PD")).count();
+    assert_eq!(
+        pd,
+        1 + 53 + 1,
+        "every dash its own PU/PD run (criterion 41)"
+    );
+}
+
+#[test]
+fn hpgl_of_a_square_with_blade_offset_and_overcut() {
+    let values = GENERIC_HPGL_CUTTER.profile().values;
+    let mut ops = vec![operation(
+        "Cut 1",
+        OpKind::Cut,
+        1,
+        vec![square(0.0, 950.0, 50.0)],
+    )];
+    ops[0].options.knife.blade_offset = Hundredths::new(25);
+    ops[0].options.knife.overcut = Hundredths::new(100);
+    let plt = write_hpgl(&build_job(&ops), hpgl_page(), values.origin, values.force);
+    check(
+        "cutter_hpgl_blade_offset.plt",
+        include_str!("fixtures/cutter_hpgl_blade_offset.plt"),
+        &plt,
+    );
+}
+
+/// One item of each slice 4 kind and a Rotary Cut, in the Maker 3 bar order (criterion 49).
+fn tools2() -> Vec<JobOperation> {
+    let mut rotary = operation("Cut 1", OpKind::Cut, 1, vec![square(30.0, 30.0, 40.0)]);
+    rotary.options.blade = curvyo_cutter_core::Blade::Rotary;
+    let mut foil = operation(
+        "Foil 1",
+        OpKind::Foil,
+        1,
+        vec![stroke(&[(40.0, 250.0), (240.0, 250.0)])],
+    );
+    foil.options.size = curvyo_cutter_core::FoilSize::Bold;
+    vec![
+        operation(
+            "Deboss 1",
+            OpKind::Deboss,
+            1,
+            vec![stroke(&[(40.0, 150.0), (240.0, 150.0)])],
+        ),
+        operation(
+            "Engrave 1",
+            OpKind::EngraveLine,
+            1,
+            vec![stroke(&[(40.0, 200.0), (140.0, 230.0)])],
+        ),
+        foil,
+        rotary,
+        operation("Wavy 1", OpKind::Wavy, 1, vec![circle(200.0, 70.0, 30.0)]),
+        operation("Cut 2", OpKind::Cut, 1, vec![square(120.0, 30.0, 20.0)]),
+    ]
+}
+
+#[test]
+fn design_space_svg_of_the_slice_4_kinds_and_a_rotary_cut() {
+    let svg = write_svg(&build_job(&tools2()), maker_sheet(0));
+    check(
+        "cutter_mat12_tools2.svg",
+        include_str!("fixtures/cutter_mat12_tools2.svg"),
+        &svg,
+    );
+    for label in [
+        "Deboss 1 - Debossing tip",
+        "Engrave 1 - Engraving tip",
+        "Foil 1 - Foil bold",
+        "Cut 1 - Rotary blade",
+        "Wavy 1 - Wavy blade",
+    ] {
+        assert!(
+            svg.contains(&format!("inkscape:label=\"{label}\"")),
+            "{label}"
+        );
+    }
+    assert!(
+        svg.contains("inkscape:label=\"Cut 2\""),
+        "Fine-point keeps the name"
+    );
+    for colour in ["#7F7F7F", "#393B79", "#D4AF37", "#BCBD22"] {
+        assert!(svg.contains(&format!("stroke=\"{colour}\"")), "{colour}");
+    }
+    // Criterion 53: the Cut cycle does not move for the new kinds.
+    let cut2 = svg.lines().find(|l| l.contains("id=\"Cut_2\"")).unwrap();
+    assert!(cut2.contains("stroke=\"#1F6FB4\""), "{cut2}");
+}
+
+/// Criterion 60: a Cut linked to "Cardstock" with the setting "Medium Cardstock - 80 lb" is the
+/// group "Cut - Medium Cardstock - 80 lb"; the Draw without a material keeps its label.
+#[test]
+fn c60_a_linked_group_label_gains_the_design_space_setting() {
+    let mut ops = cut_draw();
+    ops[1].name = "Cut".to_owned();
+    ops[1].material = Some("Medium Cardstock - 80 lb".to_owned());
+    let svg = write_svg(&build_job(&ops), maker_sheet(0));
+    check(
+        "cutter_mat12_material.svg",
+        include_str!("fixtures/cutter_mat12_material.svg"),
+        &svg,
+    );
+    assert!(svg.contains("inkscape:label=\"Cut - Medium Cardstock - 80 lb\""));
+    assert!(svg.contains("inkscape:label=\"Draw 1\""));
+}
+
+/// Criteria 59 and 64: a Cut linked to "Vinyl" (Drag knife 40 %, 20 mm/s, 1 pass) with Passes
+/// typed to 2 writes `VS2;`, the force of 40 % and each path twice.
+#[test]
+fn c59_a_linked_cut_writes_its_material_numbers() {
+    let mut cut = operation("Cut 1", OpKind::Cut, 2, vec![square(30.0, 30.0, 60.0)]);
+    cut.settings.pressure = PressurePct::new(40).unwrap();
+    cut.settings.speed = SpeedMmS::new(20).unwrap();
+    let profile = GENERIC_HPGL_CUTTER.profile().values;
+    let hpgl = write_hpgl(
+        &build_job(&[cut]),
+        profile.page_size_of(0),
+        profile.origin,
+        profile.force,
+    );
+    check(
+        "cutter_hpgl_material.plt",
+        include_str!("fixtures/cutter_hpgl_material.plt"),
+        &hpgl,
+    );
+    assert!(hpgl.contains("VS2;"));
+    assert!(hpgl.contains(&format!(
+        "FS{};",
+        profile.force.force_of(PressurePct::new(40).unwrap())
+    )));
+}
+
+/// Criterion 61: a test cut of 5 cells from 20 to 60 % writes five shapes with forces of 20, 30,
+/// 40, 50 and 60 % of the force range.
+#[test]
+fn c61_a_test_cut_writes_each_cell_at_its_pressure() {
+    let profile = GENERIC_HPGL_CUTTER.profile().values;
+    let mut first = curvyo_cutter_core::CutterSettings::defaults(&profile);
+    first.speed = SpeedMmS::new(20).unwrap();
+    let fields = TestCutFields::new(first, "K7Q2M");
+    let cells = (0..fields.cells)
+        .map(|i| {
+            cell_shapes(Point::new(20.0, 20.0), i)
+                .into_iter()
+                .zip(0u32..)
+                .map(|(points, n)| JobItem {
+                    outlines: vec![ItemOutline {
+                        anchors: points
+                            .into_iter()
+                            .map(|p| (p, Vec2::ZERO, Vec2::ZERO))
+                            .collect(),
+                        closed: true,
+                    }],
+                    stacking: u32::from(i) * 2 + n,
+                })
+                .collect()
+        })
+        .collect();
+    let ops = cell_operations("Test cut 1", &fields, cells);
+    let hpgl = write_hpgl(
+        &build_job(&ops),
+        profile.page_size_of(0),
+        profile.origin,
+        profile.force,
+    );
+    check(
+        "cutter_hpgl_test_cut.plt",
+        include_str!("fixtures/cutter_hpgl_test_cut.plt"),
+        &hpgl,
+    );
+    let forces: Vec<String> = [20, 30, 40, 50, 60]
+        .iter()
+        .map(|p| {
+            format!(
+                "FS{};",
+                profile.force.force_of(PressurePct::new(*p).unwrap())
+            )
+        })
+        .collect();
+    let written: Vec<&str> = hpgl.lines().filter(|l| l.starts_with("FS")).collect();
+    assert_eq!(
+        written,
+        forces.iter().map(String::as_str).collect::<Vec<_>>()
+    );
+    assert!(fields.marked(TestMark::Best, 2).is_some());
 }

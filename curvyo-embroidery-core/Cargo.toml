@@ -16,6 +16,10 @@ path = "tests/all.rs"
 name = "dst_goldens"
 path = "tests/dst_goldens.rs"
 
+[[test]]
+name = "format_goldens"
+path = "tests/format_goldens.rs"
+
 [lints]
 workspace = true
 
