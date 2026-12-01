@@ -3,14 +3,16 @@
 // `pyembroidery/DstReader.py` (https://github.com/EmbroidePy/pyembroidery, commit c16d1b46,
 // MIT, Copyright (c) 2018 the pyembroidery authors); see `NOTICE.md`.
 
-//! The Tajima DST reader (`specs/0160-embroidery` criterion 17, `adrs.md` EM2): the header's
-//! label, counts and extents and the records back as a stitch list. In slice 1 only the tests use
-//! it; slice 10 turns its stitches into paths (Frage 432 A).
+//! The Tajima DST reader (`specs/0160-embroidery` criteria 17, 134, `adrs.md` EM2, EM44): the
+//! header's label, counts and extents and the records back as a stitch list, three jumps read as
+//! a trim as pyembroidery reads them.
 
-use crate::dst_write::{
-    DstError, END_BYTE, Extents, HEADER_BYTES, JUMP_BIT, STOP_BYTE, TRIM_STEPS,
-};
-use crate::stitch::{Stitch, StitchKind, StitchPoint};
+use super::{EmbroideryRead, Pen, interpolate_trims};
+use crate::dst_write::{DstError, END_BYTE, Extents, HEADER_BYTES, JUMP_BIT, STOP_BYTE};
+use crate::stitch::{Stitch, StitchKind};
+
+/// pyembroidery's sequin mode bits (`0b0100_0011`).
+const SEQUIN_BYTE: u8 = 0b0100_0011;
 
 /// A DST file as read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,14 +97,39 @@ fn header(bytes: &[u8]) -> Result<(String, usize, usize, Extents), DstError> {
     ))
 }
 
-/// Whether the records of `body` from `at` on are the writer's trim sequence.
-fn is_trim(body: &[u8], at: usize) -> bool {
-    (0..3).all(|k| {
-        body.get((at + k) * 3..(at + k) * 3 + 3).is_some_and(|r| {
-            let r = [r[0], r[1], r[2]];
-            r[2] & JUMP_BIT != 0 && r[2] & STOP_BYTE != STOP_BYTE && decode(r) == TRIM_STEPS[k]
-        })
-    })
+/// The records of `body` as a stitch list (pyembroidery's `dst_read_stitches` with its trim
+/// interpolation at three jumps) and whether the end record was read. A colour change moves as
+/// its record says; a sequin mode record is a jump; a sequin eject is a needle point (Proposal).
+fn stitches(body: &[u8]) -> (Vec<Stitch>, bool) {
+    let mut pen = Pen::default();
+    let mut sequins = false;
+    let mut ended = false;
+    for b in body.as_chunks::<3>().0 {
+        let (dx, dy) = decode(*b);
+        if b[2] & END_BYTE == END_BYTE {
+            ended = true;
+            break;
+        }
+        if b[2] & STOP_BYTE == STOP_BYTE {
+            pen.push(dx, dy, StitchKind::ColourChange);
+        } else if b[2] & SEQUIN_BYTE == SEQUIN_BYTE {
+            sequins = !sequins;
+            if (dx, dy) != (0, 0) {
+                pen.push(dx, dy, StitchKind::Jump);
+            }
+        } else if b[2] & (JUMP_BIT | 0b11) == JUMP_BIT | 0b11 && !sequins {
+            pen.push(dx, dy, StitchKind::Jump);
+        } else {
+            pen.push(dx, dy, StitchKind::Normal);
+        }
+    }
+    let mut list = interpolate_trims(pen.stitches, Some(3), None, true);
+    let at = list.last().map(|s| s.at).unwrap_or_default();
+    list.push(Stitch {
+        at,
+        kind: StitchKind::End,
+    });
+    (list, ended)
 }
 
 /// The DST file `bytes` as read.
@@ -112,48 +139,8 @@ fn is_trim(body: &[u8], at: usize) -> bool {
 /// counts, or records that do not end with the end record.
 pub fn read_dst(bytes: &[u8]) -> Result<DstRead, DstError> {
     let (label, records, colour_changes, extents) = header(bytes)?;
-    let mut stitches = Vec::new();
-    let mut at = StitchPoint::ORIGIN;
-    let mut ended = false;
     let body = bytes.get(HEADER_BYTES..).ok_or(DstError::Damaged)?;
-    let mut index = 0;
-    let record = |i: usize| -> Option<[u8; 3]> { body.get(i * 3..i * 3 + 3)?.try_into().ok() };
-    while let Some(b) = record(index) {
-        index += 1;
-        if b[2] & END_BYTE == END_BYTE {
-            stitches.push(Stitch {
-                at,
-                kind: StitchKind::End,
-            });
-            ended = true;
-            break;
-        }
-        if b[2] & STOP_BYTE == STOP_BYTE {
-            stitches.push(Stitch {
-                at,
-                kind: StitchKind::ColourChange,
-            });
-            continue;
-        }
-        let jump = b[2] & (JUMP_BIT | 0b11) == JUMP_BIT | 0b11;
-        let trim = jump && is_trim(body, index - 1);
-        if trim {
-            stitches.push(Stitch {
-                at,
-                kind: StitchKind::Trim,
-            });
-            index += 2;
-            continue;
-        }
-        let (dx, dy) = decode(b);
-        at = StitchPoint::new(at.x.get() + dx, at.y.get() + dy);
-        let kind = if jump {
-            StitchKind::Jump
-        } else {
-            StitchKind::Normal
-        };
-        stitches.push(Stitch { at, kind });
-    }
+    let (stitches, ended) = stitches(body);
     if !ended {
         return Err(DstError::Damaged);
     }
@@ -166,10 +153,27 @@ pub fn read_dst(bytes: &[u8]) -> Result<DstRead, DstError> {
     })
 }
 
+/// The DST file `bytes` for an import: the records after the header, whatever the header says.
+pub(super) fn read(bytes: &[u8]) -> EmbroideryRead {
+    let Some(body) = bytes.get(HEADER_BYTES..) else {
+        return EmbroideryRead {
+            truncated: true,
+            ..EmbroideryRead::default()
+        };
+    };
+    let (stitches, ended) = stitches(body);
+    EmbroideryRead {
+        stitches,
+        threads: Vec::new(),
+        truncated: !ended,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::dst_write::{encode_step, write_dst};
+    use crate::stitch::StitchPoint;
 
     #[test]
     fn every_step_decodes_to_itself() {

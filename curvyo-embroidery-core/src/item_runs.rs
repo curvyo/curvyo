@@ -112,7 +112,7 @@ pub(crate) fn item_runs_toward(
                 .outlines
                 .iter()
                 .map(manual_stitch)
-                .filter(|l| l.len() >= 2)
+                .filter(|l| !l.is_empty())
                 .collect(),
             ..KindRuns::default()
         },

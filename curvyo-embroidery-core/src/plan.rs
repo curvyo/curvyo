@@ -116,10 +116,7 @@ pub struct StitchPlan {
 
 /// Maps page mm (Y down) to the DST frame: from `centre`, Y up, rounded once (EM3, EM10).
 fn to_stitch(centre: Point, p: kurbo::Point) -> StitchPoint {
-    StitchPoint {
-        x: TenthMm::of_mm(p.x - centre.x),
-        y: TenthMm::of_mm(centre.y - p.y),
-    }
+    crate::file_frame::page_to_file(centre, Point::new(p.x, p.y))
 }
 
 /// A run placed in the DST frame, a repeat of the last point left out.
@@ -207,7 +204,7 @@ pub fn item_stitches(
             .runs
             .iter()
             .filter(|r| !r.is_empty())
-            .map(|r| split_run(&placed(r), max))
+            .map(|r| split_run(&placed(r), max, kind == OpKind::Manual))
             .collect(),
         narrow: runs.narrow,
         no_area: runs.left_out == Some(LeftOut::NoArea),
@@ -307,8 +304,8 @@ fn fill_targets(kind: OpKind, item: &PlanItem, side: AutoSide, travel: bool) -> 
 }
 
 /// `run` with each step longer than `max` split as the emitter splits it; a repeat of the
-/// current point left out.
-fn split_run(run: &[StitchPoint], max: TenthMm) -> Vec<StitchPoint> {
+/// current point left out unless `repeats` (a Manual stitch sews every node, criterion 36).
+fn split_run(run: &[StitchPoint], max: TenthMm, repeats: bool) -> Vec<StitchPoint> {
     let Some(&first) = run.first() else {
         return Vec::new();
     };
@@ -316,6 +313,9 @@ fn split_run(run: &[StitchPoint], max: TenthMm) -> Vec<StitchPoint> {
     let mut at = first;
     for &to in &run[1..] {
         if to == at {
+            if repeats {
+                out.push(to);
+            }
             continue;
         }
         for point in split(at, to, max) {

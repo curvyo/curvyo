@@ -1,7 +1,7 @@
 //! The JEF, EXP, PES, VP3, XXX and U01 golden files of `specs/0160-embroidery` criteria 119 to
 //! 123 and 128 to 131 (`tests/fixtures/embroidery_*.{jef,exp,pes,vp3,xxx,u01}`): criterion 19's
-//! two-colour design and a 40 mm travel on the EU7 page, written, read back by the test readers
-//! of `tests/readers/` and compared.
+//! two-colour design and a 40 mm travel on the EU7 page, written, read back by the product readers
+//! (criterion 143) and compared; the header fields the readers do not return are read here.
 //! `CURVYO_UPDATE_GOLDEN=1` rewrites the files natively; review the diff. The goldens are embedded
 //! with `include_bytes!`, so the same comparison runs in Node (`adrs.md` EM35):
 //!
@@ -17,15 +17,13 @@
     missing_docs
 )]
 
-mod readers;
-
 use curvyo_document_core::{Point, Vec2};
 use curvyo_embroidery_core::{
-    DST_MAX_STITCH, EmbroiderySettings, ItemOutline, Mm, OpKind, OutputFormat, PlanItem,
-    PlanOperation, StitchKind, StitchPlan, StitchesPerMin, TRIM_ABOVE, ThreadColour, block_names,
-    block_threads, build_plan, extents, jef_colours, pec_colours, summarise, write_job,
+    DST_MAX_STITCH, EmbroideryRead, EmbroiderySettings, Extents, ImportFormat, ItemOutline, Mm,
+    OpKind, OutputFormat, PlanItem, PlanOperation, StitchKind, StitchPlan, StitchesPerMin,
+    TRIM_ABOVE, ThreadColour, block_names, block_threads, build_plan, extents, jef_colours,
+    pec_colours, read, summarise, write_job,
 };
-use readers::Read;
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -110,8 +108,6 @@ fn plan(design: fn() -> Vec<PlanOperation>) -> StitchPlan {
     build_plan(&design(), CENTRE, DST_MAX_STITCH, TRIM_ABOVE)
 }
 
-type Reader = fn(&[u8]) -> Read;
-
 type Golden = (&'static str, &'static [u8], fn() -> Vec<PlanOperation>);
 
 const GOLDENS: [Golden; 12] = [
@@ -184,18 +180,70 @@ fn names() -> Vec<String> {
         .to_vec()
 }
 
-/// The format, label and reader of a golden's name.
-fn format_of(name: &str) -> (OutputFormat, &str, Reader) {
+/// The format, label and import format of a golden's name.
+fn format_of(name: &str) -> (OutputFormat, &str, ImportFormat) {
     let (stem, ext) = name.rsplit_once('.').unwrap();
     let label = stem.trim_start_matches("embroidery_");
-    match ext {
-        "jef" => (OutputFormat::Jef, label, readers::jef_read::read_jef),
-        "exp" => (OutputFormat::Exp, label, readers::exp_read::read_exp),
-        "vp3" => (OutputFormat::Vp3, label, readers::vp3_read::read_vp3),
-        "xxx" => (OutputFormat::Xxx, label, readers::xxx_read::read_xxx),
-        "u01" => (OutputFormat::U01, label, readers::u01_read::read_u01),
-        _ => (OutputFormat::Pes, label, readers::pec_read::read_pes),
-    }
+    let output = match ext {
+        "jef" => OutputFormat::Jef,
+        "exp" => OutputFormat::Exp,
+        "vp3" => OutputFormat::Vp3,
+        "xxx" => OutputFormat::Xxx,
+        "u01" => OutputFormat::U01,
+        _ => OutputFormat::Pes,
+    };
+    (output, label, ImportFormat::of_file_name(name).unwrap())
+}
+
+/// A golden read by the product reader of its extension.
+fn reader(name: &str, bytes: &[u8]) -> EmbroideryRead {
+    read(format_of(name).2, bytes)
+}
+
+fn u32_at(bytes: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap())
+}
+
+/// A JEF header's chart indices, hoop code and extents from the centre.
+fn jef_header(bytes: &[u8]) -> (Vec<u8>, u32, Extents) {
+    let indices = (0..u32_at(bytes, 24) as usize)
+        .map(|i| u8::try_from(u32_at(bytes, 116 + 4 * i)).unwrap())
+        .collect();
+    let side = |k: usize| i32::try_from(u32_at(bytes, 36 + 4 * k)).unwrap();
+    let extents = Extents {
+        minus_x: side(0),
+        plus_y: side(1),
+        plus_x: side(2),
+        minus_y: side(3),
+    };
+    (indices, u32_at(bytes, 32), extents)
+}
+
+/// A PES file's PEC label, palette indices, design size and number of thumbnails.
+fn pec_header(bytes: &[u8]) -> (String, Vec<u8>, (i32, i32), usize) {
+    let pec = u32_at(bytes, 8) as usize;
+    let label = String::from_utf8(bytes[pec + 3..pec + 19].to_vec()).unwrap();
+    let (stride, height) = (bytes[pec + 34] as usize, bytes[pec + 35] as usize);
+    let changes = bytes[pec + 48] as usize;
+    let colours = bytes[pec + 49..pec + 50 + changes].to_vec();
+    let block = pec + 512;
+    let length = u32::from_le_bytes([bytes[block + 2], bytes[block + 3], bytes[block + 4], 0]);
+    let short = |k: usize| i32::from(u16::from_le_bytes([bytes[k], bytes[k + 1]]));
+    let size = (short(block + 8), short(block + 10));
+    let icons = (bytes.len() - (block + length as usize)) / (stride * height);
+    (label, colours, size, icons)
+}
+
+/// The needles a U01 file sets, in order.
+fn u01_needles(bytes: &[u8]) -> Vec<u8> {
+    bytes[0x100..]
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|b| b[0] & 0b1_1111)
+        .filter(|c| (0x08..=0x17).contains(c))
+        .map(|c| c - 0x08)
+        .collect()
 }
 
 fn written(name: &str, design: fn() -> Vec<PlanOperation>) -> Vec<u8> {
@@ -238,9 +286,10 @@ fn needles(stitches: &[curvyo_embroidery_core::Stitch]) -> Vec<(i32, i32)> {
 fn criterion_123_131_the_goldens_read_back_to_the_stitch_list_its_counts_and_extents() {
     let speed = StitchesPerMin::new(600).unwrap();
     for (name, golden, design) in GOLDENS {
-        let (format, _, reader) = format_of(name);
+        let (format, _, _) = format_of(name);
         let plan = plan(design);
-        let read = reader(golden);
+        let read = reader(name, golden);
+        assert!(!read.truncated, "{name}");
         let (got, want) = (needles(&read.stitches), needles(&plan.stitches));
         assert_eq!(got.len(), want.len(), "{name}");
         // Criterion 131: within 0.1 mm (VP3 rounds a block's start from its centre).
@@ -265,32 +314,46 @@ fn criterion_123_131_the_goldens_read_back_to_the_stitch_list_its_counts_and_ext
             "{name}: stitches, trims, colours"
         );
         let threads = block_threads(&plan);
+        let rgb: Vec<_> = read.threads.iter().map(|t| t.rgb).collect();
         match format {
             OutputFormat::Jef => {
-                assert_eq!(read.extents, Some(extents(&plan.stitches)), "{name}");
-                assert_eq!(read.colours, jef_colours(&threads), "{name}");
+                let (indices, _, sides) = jef_header(golden);
+                assert_eq!(sides, extents(&plan.stitches), "{name}");
+                assert_eq!(indices, jef_colours(&threads), "{name}");
+                // Criterion 138: the chart colours map back to the same indices.
+                let charted: Vec<_> = rgb.iter().map(|c| c.unwrap()).collect();
+                assert_eq!(jef_colours(&charted), indices, "{name}");
             }
             OutputFormat::Pes => {
                 let points = needles(&plan.stitches);
                 let span = |f: fn(&(i32, i32)) -> i32| {
                     points.iter().map(f).max().unwrap() - points.iter().map(f).min().unwrap()
                 };
-                assert_eq!(read.size, Some((span(|p| p.0), span(|p| p.1))), "{name}");
-                assert_eq!(read.colours, pec_colours(&threads), "{name}");
-                assert_eq!(read.icons.len(), threads.len() + 1, "{name}");
+                let (_, indices, size, icons) = pec_header(golden);
+                assert_eq!(size, (span(|p| p.0), span(|p| p.1)), "{name}");
+                assert_eq!(indices, pec_colours(&threads), "{name}");
+                assert_eq!(icons, threads.len() + 1, "{name}");
+                let charted: Vec<_> = rgb.iter().map(|c| c.unwrap()).collect();
+                assert_eq!(pec_colours(&charted), indices, "{name}");
             }
             // Criteria 129, 130: VP3 and XXX give the RGB colours back exactly; VP3 the names.
             OutputFormat::Vp3 | OutputFormat::Xxx => {
-                let rgb: Vec<_> = threads.iter().map(|t| t.channels()).collect();
-                assert_eq!(read.rgb, rgb, "{name}");
+                let want: Vec<_> = threads.iter().map(|&t| Some(t)).collect();
+                assert_eq!(rgb, want, "{name}");
                 if format == OutputFormat::Vp3 {
-                    assert_eq!(read.names, block_names(&plan, &names()), "{name}");
+                    let got: Vec<String> = read
+                        .threads
+                        .iter()
+                        .map(|t| t.name.clone().unwrap_or_default())
+                        .collect();
+                    assert_eq!(got, block_names(&plan, &names()), "{name}");
                 }
             }
             // Criterion 130: U01 writes no colours; a colour change is the next needle.
             OutputFormat::U01 => {
                 let needles: Vec<u8> = (1..=threads.len() as u8).collect();
-                assert_eq!(read.colours, needles, "{name}");
+                assert_eq!(u01_needles(golden), needles, "{name}");
+                assert!(read.threads.is_empty(), "{name}");
             }
             _ => {}
         }
@@ -299,7 +362,7 @@ fn criterion_123_131_the_goldens_read_back_to_the_stitch_list_its_counts_and_ext
 
 #[test]
 fn criterion_119_a_40_mm_travel_is_four_jef_jumps() {
-    let read = readers::jef_read::read_jef(GOLDENS[3].1);
+    let read = reader(GOLDENS[3].0, GOLDENS[3].1);
     let first = read
         .stitches
         .iter()
@@ -316,18 +379,14 @@ fn criterion_119_a_40_mm_travel_is_four_jef_jumps() {
 
 #[test]
 fn criterion_120_122_the_colours_and_the_hoop_of_the_two_colour_design() {
-    let jef = readers::jef_read::read_jef(GOLDENS[0].1);
-    let pes = readers::pec_read::read_pes(GOLDENS[2].1);
+    let (jef, hoop, _) = jef_header(GOLDENS[0].1);
+    let (label, pes, _, _) = pec_header(GOLDENS[2].1);
     // #C8102E and #1F4E9C, the nearest by CIE76 (checked against an independent Python CIELAB):
     // Janome Cardinal Red 42 and Blue 12, PEC Carmine 48 and Blue 2.
-    assert_eq!(jef.colours, [42, 12]);
-    assert_eq!(pes.colours, [48, 2]);
-    assert_eq!(
-        jef.hoop,
-        Some(0),
-        "60 mm square round the centre: 110 x 110"
-    );
-    assert_eq!(pes.label.as_deref(), Some("mvp_two_colours "));
+    assert_eq!(jef, [42, 12]);
+    assert_eq!(pes, [48, 2]);
+    assert_eq!(hoop, 0, "60 mm square round the centre: 110 x 110");
+    assert_eq!(label, "mvp_two_colours ");
 }
 
 /// Criterion 129: the VP3 header says "Curvyo" and no date or version; criterion 130: the XXX
@@ -346,8 +405,9 @@ fn criterion_129_130_the_producer_text_and_the_colour_tables() {
     );
     let names = block_names(&plan(mvp_two_colours), &names());
     assert_eq!(names, ["Running 1", "Satin 1"]);
-    let xxx = readers::xxx_read::read_xxx(GOLDENS[7].1);
-    assert_eq!(xxx.rgb, [(0xC8, 0x10, 0x2E), (0x1F, 0x4E, 0x9C)]);
+    let xxx = reader(GOLDENS[7].0, GOLDENS[7].1);
+    let rgb: Vec<_> = xxx.threads.iter().map(|t| t.rgb.unwrap().hex()).collect();
+    assert_eq!(rgb, ["#C8102E", "#1F4E9C"]);
     let u01 = GOLDENS[8].1;
     assert!(
         !u01.windows(3).any(|w| w == [0xC8, 0x10, 0x2E]),
@@ -359,8 +419,8 @@ fn criterion_129_130_the_producer_text_and_the_colour_tables() {
 /// per record, as pyembroidery splits them).
 #[test]
 fn criterion_128_a_40_mm_travel_is_split_at_each_format_limit() {
-    let u01 = readers::u01_read::read_u01(GOLDENS[11].1);
-    let xxx = readers::xxx_read::read_xxx(GOLDENS[10].1);
+    let u01 = reader(GOLDENS[11].0, GOLDENS[11].1);
+    let xxx = reader(GOLDENS[10].0, GOLDENS[10].1);
     for (read, jumps) in [(u01, 4), (xxx, 4)] {
         let first = read
             .stitches

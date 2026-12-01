@@ -1,7 +1,6 @@
 //! The embroidery extension (ADR 0097 §2, `specs/0160-embroidery`): its manifest, profiles,
-//! operations, fabrics, the stitch plan with its summary, and the job file writers (DST, JEF, EXP,
-//! PES) with the DST reader. It receives
-//! document data as arguments and never writes.
+//! operations, fabrics, the stitch plan with its summary, the job file writers and the readers of
+//! the seven stitch file formats. It receives document data as arguments and never writes.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(
@@ -10,7 +9,6 @@
 )]
 
 mod builtins;
-mod dst_read;
 mod dst_write;
 mod e_stitch;
 mod emit;
@@ -20,6 +18,7 @@ mod fabric_apply;
 mod fabric_builtins;
 mod fabric_file;
 mod field;
+mod file_frame;
 mod fill_area;
 mod fill_ends;
 mod gradient;
@@ -41,6 +40,7 @@ mod plan;
 mod profile;
 mod profile_copy;
 mod profile_file;
+mod read;
 mod ripple;
 mod satin_rails;
 mod sewing_order;
@@ -62,7 +62,6 @@ mod zigzag_stitch;
 pub const NOTICE: &str = include_str!("../NOTICE.md");
 
 pub use builtins::{BUILTINS, Builtin, DEFAULT_BUILTIN, W6_EU7, builtin};
-pub use dst_read::{DstRead, read_dst};
 pub use dst_write::{DstError, Extents, HEADER_BYTES, MAX_STEP, encode_step, extents, write_dst};
 pub use emit::TRIM_ABOVE;
 pub use exp_write::{EXP_MAX_STEP, write_exp};
@@ -79,6 +78,7 @@ pub use fabric_file::{
     read_fabric_record, values_valid, write_fabric_record,
 };
 pub use field::outside_field;
+pub use file_frame::{file_to_page, page_to_file};
 pub use fill_area::{area_bounds, circular_centre};
 pub use guide_lines::{GuideChecks, assign_guides, is_guide};
 pub use item_direction::{AutoSide, ClosedStart, closed_start, outline_points};
@@ -103,6 +103,9 @@ pub use profile_copy::{CopyRead, EmbroideryCopy, differs, read_copy, resize_anch
 pub use profile_file::{
     MAX_RECORD_BYTES, RECORD_FORMAT_VERSION, RecordError, merge_embroidery_record, read_record,
     write_record,
+};
+pub use read::{
+    DstRead, EmbroideryRead, FALLBACK_THREADS, ImportFormat, ReadBlock, ReadThread, read, read_dst,
 };
 pub use sewing_order::{
     KEY_ORDER, KEY_TIES, KEY_TRAVEL, KEY_TRIM_AFTER, Order, SewingOrder, TrimAfter,
