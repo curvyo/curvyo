@@ -273,7 +273,7 @@ Frage 432 A (customer, 2026-11-27): an imported embroidery file becomes paths wi
 142. Given the Operations view and the Toolpath view (criteria 24, 12), then an imported design is drawn as its stitches in its thread colours and its summary counts them, from the same builder as the export.
 143. Given the importer, then it is a pure function in `curvyo-embroidery-core` from bytes to a stitch list (points, jumps, trims, colour changes, colours), one per format, the readers of criteria 123 and 131 moved from the tests and extended to the formats' full grammars as pyembroidery reads them; the paths and operations are made in `curvyo-editor-wasm`; no file system access in core (`CLAUDE.md` §6).
 144. Given this slice, then the project format does not change (paths, groups and Manual operations are stored shapes; ADR 0097 decision 9).
-145. Budgets (thread CPU time; numbers Proposal, the architect confirms them): a DST of 50,000 stitches in eight colours imports (parse, paths, operations) within 200 ms; the page's first Operations view frame after it within 100 ms (as criterion 33 (b) per item, the Manual blocks cached); a frame without an edit as criterion 33 (a).
+145. Budgets (thread CPU time; numbers Proposal, the architect confirms them): a DST of 50,000 stitches in eight colours imports (parse, paths, operations) within 250 ms (lead decision 2026-12-01: Loro writes about 300,000 operations for the 50,000 anchors, about 200 ms alone; fewer operations per anchor would need a format change); the page's first Operations view frame after it within 100 ms (as criterion 33 (b) per item, the Manual blocks cached); a frame without an edit as criterion 33 (a).
 
 ### Slice 13: patterns (pattern stitch, fill patterns, cross stitch, tartan)
 
