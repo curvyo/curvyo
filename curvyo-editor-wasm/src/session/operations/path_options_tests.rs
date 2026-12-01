@@ -161,11 +161,11 @@ fn a_start_marker_stops_at_a_tab_edge_and_the_automatic_button_clears_it() {
     let into = at(&fx.s, op, 15.3);
     assert!(fx.s.tab_drag_end(into));
     let outline = fx.s.tab_outlines(Some(op)).remove(0);
-    let Some(curvyo_laser_core::tabs::OutlineEntry::Start(f)) = outline.entry else {
+    let Some(curvyo_laser_core::tabs::OutlineEntry::Start(f)) = outline.entry() else {
         panic!("a set start");
     };
     assert!(
-        (outline.measured.arc_of(f) - 16_000.0).abs() < 1.0,
+        (curvyo_laser_core::tabs::arc_of(&outline.measured, f) - 16_000.0).abs() < 1.0,
         "at the tab's end"
     );
     assert!(fx.s.set_selection_start_automatic(op));

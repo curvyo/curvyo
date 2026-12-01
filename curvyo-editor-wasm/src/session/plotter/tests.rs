@@ -82,7 +82,10 @@ fn criterion_2_the_profile_pick_lists_exactly_the_plotter_profiles() {
         .iter()
         .map(|p| p["name"].as_str().unwrap().to_owned())
         .collect();
-    assert_eq!(names, ["Cricut Maker 3", "Generic HPGL cutter"]);
+    // Criteria 67, 76 and 84 (slices 6 to 8) add the four GPGL machines, the ScanNCut and the
+    // CutcutGo Maker after these.
+    assert_eq!(names[..2], ["Cricut Maker 3", "Generic HPGL cutter"]);
+    assert_eq!(names.len(), 8);
     assert_eq!(view(&s)["profile"]["output"], "Design Space SVG");
     assert!(s.pick_plotter_profile(GENERIC_HPGL_CUTTER.id));
     assert_eq!(page_size(&s), DocumentSize::from_mm(600.0, 1000.0));
@@ -94,7 +97,11 @@ fn criterion_2_the_profile_pick_lists_exactly_the_plotter_profiles() {
     assert!(text.contains("\"kind\": \"cutter\""), "{text}");
     assert_eq!(writes[0]["id"], id.as_str());
     assert!(s.pick_plotter_profile(CRICUT_MAKER_3.id));
-    assert_eq!(view(&s)["profiles"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        view(&s)["profiles"].as_array().unwrap().len(),
+        9,
+        "eight built-ins and the saved copy"
+    );
 }
 
 /// Lead decision 2026-11-28: the Design Space SVG follows the chosen work area: the 12 x 24 in
@@ -188,7 +195,9 @@ fn criterion_8_a_design_space_page_hides_the_numbers() {
     assign(&mut s, "cut", &[a]);
     let v = view(&s);
     assert_eq!(v["operations"][0]["line3"], "Set in Design Space");
-    assert_eq!(v["operations"][0]["unfolds"], false);
+    // Slice 4 (criterion 48): the row unfolds for its Blade strip, never for the numbers.
+    assert_eq!(v["operations"][0]["unfolds"], true);
+    assert_eq!(v["operations"][0]["numbers"]["strip"]["field"], "blade");
     assert_eq!(v["total"]["time"], Value::Null);
     assert_eq!(v["profile"]["setsNumbers"], true);
 }
@@ -204,7 +213,7 @@ fn criterion_10_the_toolpath_view_draws_the_moves_of_the_written_job() {
     assert!(s.toggle_toolpath_view(&page));
     let page = s.active_plotter().unwrap();
     let look = s.plotter_look(&page);
-    let job = s.plotter_job(&page, true).job;
+    let job = s.plotter_job(&page, super::job::JobBuild::Export).job;
     assert_eq!(look.segments.len(), job.moves().len(), "one builder");
     assert!(s.plotter_toolpath(s.view()).is_some());
     assert_eq!(view(&s)["toolpath"], true);
@@ -317,9 +326,9 @@ fn criterion_18_cutter_profiles_go_out_on_first_sync_and_arrivals_take_the_cutte
     let items = s.library_items();
     let item = items.iter().find(|(_, i, _)| *i == id).unwrap();
     assert!(item.2.contains("\"kind\": \"cutter\""));
-    assert!(super::super::library_sync::is_cutter_record(&item.2));
+    assert!(super::super::library_sync_kinds::is_cutter_record(&item.2));
     let laser = r#"{"format_version": 8, "kind": "laser"}"#;
-    assert!(!super::super::library_sync::is_cutter_record(laser));
+    assert!(!super::super::library_sync_kinds::is_cutter_record(laser));
 }
 
 /// UX unify 6, `0159` C12: Cuts last is on for a new plotter page (Draw in Marking before Cut in

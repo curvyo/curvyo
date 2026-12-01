@@ -32,6 +32,7 @@ mod recovery_writer;
 // The frame generation of `WasmSession`, plain Rust so its unit tests run on the host.
 #[cfg(any(target_arch = "wasm32", test))]
 mod frame_gate;
+pub mod licences;
 mod ocr_pool_glue;
 mod pairing_glue;
 mod session;

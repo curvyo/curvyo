@@ -7,9 +7,17 @@
 mod assign;
 pub(in crate::session) mod burns;
 mod commands;
-mod family_look;
+pub(in crate::session) mod family_effects;
+mod family_kinds;
+pub(in crate::session) mod family_look;
+#[cfg(test)]
+mod family_look_cnc_tests;
+#[cfg(test)]
+mod family_look_tests;
 mod family_view;
 mod grid_look;
+pub(in crate::session) mod held_ops;
+pub(in crate::session) mod held_overlay;
 pub(in crate::session) mod image_view;
 pub(in crate::session) mod index;
 pub(in crate::session) mod items;
@@ -19,6 +27,7 @@ mod look_burn;
 mod look_overlay;
 mod look_picture;
 mod options;
+pub(in crate::session) mod path_marks;
 pub(in crate::session) mod path_options;
 #[cfg(test)]
 mod path_options_tests;

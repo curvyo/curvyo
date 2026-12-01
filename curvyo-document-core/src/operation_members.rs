@@ -48,7 +48,7 @@ impl Document {
         // is written, so the flag above covers them.
         crate::test_grid_rows::sweep_orphan_derived_rows(&tree);
         // `specs/0139` L4: an item's records go with its membership.
-        crate::operation_records::sweep_dead_records(&tree, self.record_entries());
+        crate::own_item_registers::sweep_dead_records(&tree, self.record_entries());
         let entries = self.member_entries();
         if entries.is_empty() {
             // Every key is gone: the next commits pay nothing again until a key is written.

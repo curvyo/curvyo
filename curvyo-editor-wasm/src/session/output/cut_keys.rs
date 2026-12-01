@@ -97,7 +97,10 @@ impl Session {
                     continue;
                 };
                 let key = curvyo_document_core::member_key_text(&target);
-                item.cut = LeafTabs::of_contours(records.get(&key));
+                item.cut = LeafTabs::of_contours(
+                    records.get(&key),
+                    curvyo_laser_core::tabs::tab_width_of_mm,
+                );
                 item.path = LeafPath::of_contours(own.get(&key), entries.get(&key));
                 keys.push(CutKey {
                     op: op.id,
@@ -119,7 +122,12 @@ impl Session {
                 .map(|node| curvyo_document_core::member_key_text(&[node]))
                 .collect();
             let outlines = burnt_outlines(input);
-            input.cut = LeafTabs::of(records.get(&key), &below, &outlines);
+            input.cut = LeafTabs::of(
+                records.get(&key),
+                &below,
+                &outlines,
+                curvyo_laser_core::tabs::tab_width_of_mm,
+            );
             input.path = LeafPath::of(own.get(&key), entries.get(&key), &below, &outlines);
             keys.push(CutKey {
                 op: op.id,

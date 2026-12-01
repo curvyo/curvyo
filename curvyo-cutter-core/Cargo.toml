@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "The cutting plotter extension (ADR 0097, `specs/0159-cutting-plotter`): manifest, profiles, mats, operations, job and the Design Space SVG and HPGL writers."
+description = "The cutting plotter extension (ADR 0097, `specs/0159-cutting-plotter`): manifest, profiles, mats, operations, job and the Design Space SVG, HPGL, GPGL, DXF and CutcutGo writers."
 # One test binary instead of one per file in `tests/` (`docs/guides/build-performance.md`).
 autotests = false
 
@@ -23,6 +23,11 @@ curvyo-library-core = { path = "../curvyo-library-core", version = "0.1.0" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+
+# The CutcutGo goldens pass the connector's line check and run on its virtual GRBL (`adrs.md`
+# PL28); a workspace crate, test code only.
+[dev-dependencies]
+curvyo-connector-core = { path = "../curvyo-connector-core", version = "0.1.0" }
 
 # The golden files are also compared in the wasm build, in Node (`adrs.md` PL7); MIT OR
 # Apache-2.0, already in the lock file through the laser's tests.

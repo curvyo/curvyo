@@ -1,6 +1,7 @@
 //! The CNC profile copy of a CNC page (`specs/0161-cnc-output` criterion 20, ADR 0039 via
 //! `adrs.md` CN2): the opaque `mfg_profile` map, every value read on its own with the default
-//! built-in's value on damage. The connection stays on the record.
+//! built-in's value on damage; the tool change values (criterion 82) default to the machine's.
+//! The connection stays on the record.
 
 use curvyo_document_core::{DocumentSize, Length, PageAnchor, PageCorner};
 use curvyo_library_core::Connection;
@@ -11,7 +12,8 @@ use crate::profile::{
     CncProfile, CncValues, MAX_NAME_CHARS, MIN_SAFE_HEIGHT_MM, OutputFormat, WORK_AREA_MM,
     Z_TRAVEL_MM,
 };
-use crate::units::{AccelMmS2, FeedMmMin, Rpm};
+use crate::tool_change::{MIN_PROBE_DISTANCE_MM, ToolChange};
+use crate::units::{AccelMmS2, FeedMmMin, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
 
 const ID: &str = "id";
 const NAME: &str = "name";
@@ -23,6 +25,12 @@ const SPINDLE_MAX: &str = "spindle_max_rpm";
 const MAX_RATE: &str = "max_rate_mm_min";
 const ACCELERATION: &str = "acceleration_mm_s2";
 const SAFE_HEIGHT: &str = "safe_height_mm";
+const CHANGE_HEIGHT: &str = "change_height_mm";
+const SPIN_UP: &str = "spin_up_s";
+const PROBE: &str = "probe";
+const PLATE: &str = "probe_plate_mm";
+const PROBE_FEED: &str = "probe_feed_mm_min";
+const PROBE_DISTANCE: &str = "probe_distance_mm";
 
 /// The copy a CNC page uses: the library id it came from and the copied values.
 #[derive(Debug, Clone, PartialEq)]
@@ -153,6 +161,37 @@ pub fn read_copy(stored: Option<&Map<String, Value>>) -> CopyRead {
             .map(|l| v.safe_height = l)
             .is_some()
     });
+    // A copy without the change values (before slice 6) reads the defaults of its machine.
+    let mut c = ToolChange::default_for(v.safe_height, v.z_travel);
+    let safe = v.safe_height.as_mm();
+    take(CHANGE_HEIGHT, &mut |x| {
+        mm_in(x, (safe, z)).map(|l| c.change_height = l).is_some()
+    });
+    take(SPIN_UP, &mut |x| {
+        x.as_f64()
+            .and_then(SpinUpS::new)
+            .map(|s| c.spin_up = s)
+            .is_some()
+    });
+    take(PROBE, &mut |x| x.as_bool().map(|p| c.probe = p).is_some());
+    take(PLATE, &mut |x| {
+        x.as_f64()
+            .and_then(PlateMm::new)
+            .map(|p| c.plate = p)
+            .is_some()
+    });
+    take(PROBE_FEED, &mut |x| {
+        x.as_f64()
+            .and_then(ProbeFeedMmMin::new)
+            .map(|f| c.probe_feed = f)
+            .is_some()
+    });
+    take(PROBE_DISTANCE, &mut |x| {
+        mm_in(x, (MIN_PROBE_DISTANCE_MM, z))
+            .map(|l| c.probe_distance = l)
+            .is_some()
+    });
+    v.change = c;
     CopyRead {
         copy: CncCopy { id, values: v },
         damaged,
@@ -182,6 +221,19 @@ pub fn write_copy(copy: &CncCopy) -> Map<String, Value> {
         Value::from(v.acceleration.map(AccelMmS2::get).to_vec()),
     );
     map.insert(SAFE_HEIGHT.to_owned(), Value::from(v.safe_height.as_mm()));
+    let c = &v.change;
+    map.insert(
+        CHANGE_HEIGHT.to_owned(),
+        Value::from(c.change_height.as_mm()),
+    );
+    map.insert(SPIN_UP.to_owned(), Value::from(c.spin_up.get()));
+    map.insert(PROBE.to_owned(), Value::from(c.probe));
+    map.insert(PLATE.to_owned(), Value::from(c.plate.get()));
+    map.insert(PROBE_FEED.to_owned(), Value::from(c.probe_feed.get()));
+    map.insert(
+        PROBE_DISTANCE.to_owned(),
+        Value::from(c.probe_distance.as_mm()),
+    );
     map
 }
 
@@ -220,8 +272,11 @@ mod tests {
         let mut map = write_copy(&copy);
         map.insert(SAFE_HEIGHT.into(), Value::from(500.0));
         map.insert(MAX_RATE.into(), Value::from(vec![1.0, 0.0]));
+        // `specs/0161` criterion 82: Plate thickness -1 mm reads as the default, counted.
+        map.insert(PLATE.into(), Value::from(-1.0));
         let read = read_copy(Some(&map));
-        assert_eq!(read.damaged, 2);
+        assert_eq!(read.damaged, 3);
+        assert_eq!(read.copy.values.change.plate.get(), 10.0);
         assert_eq!(read.copy.values.safe_height.as_mm(), 5.0);
         assert_eq!(read.copy.values.max_rate[0].get(), 500.0);
     }

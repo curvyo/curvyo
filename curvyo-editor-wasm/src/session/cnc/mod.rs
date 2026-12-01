@@ -1,23 +1,40 @@
-//! The session's CNC pages (`specs/0161-cnc-output` slice 1, ADR 0097): which output page of
+//! The session's CNC pages (`specs/0161-cnc-output` slices 1 to 3, ADR 0097): which output page of
 //! process `curvyo.cnc` is active, its copy, tools and operations as read, the maker's CNC
 //! profiles, the play position and the send in flight. Reading only; the commands live in the
 //! submodules.
 
+mod arcs;
 mod commands;
 mod draw;
+pub(in crate::session) mod effect;
 mod export;
-mod job;
-mod operations;
+pub(in crate::session) mod held_view;
+pub(in crate::session) mod job;
+pub(in crate::session) mod operations;
+pub(in crate::session) mod plan;
+#[cfg(test)]
+mod slice3_tests;
+#[cfg(test)]
+mod slice4_tests;
+#[cfg(test)]
+mod slice6_tests;
+#[cfg(test)]
+mod slice7_tests;
+pub(in crate::session) mod tabs;
 #[cfg(test)]
 mod tests;
+mod tool_commands;
+mod tool_library;
+#[cfg(test)]
+mod tool_library_tests;
+pub(in crate::session) mod tool_order;
+pub(in crate::session) mod tool_page;
 mod view_json;
 
+pub(in crate::session) use tool_library::ToolLibrary;
 pub(in crate::session) use view_json::duration;
 
-use curvyo_cnc_core::{
-    CncCopy, CncProfile, PROCESS_ID, PROFILE_KIND, RecordError, TOOLS_FIELD, Tool, read_copy,
-    read_tools,
-};
+use curvyo_cnc_core::{CncCopy, CncProfile, OpKind, PROCESS_ID, RecordError, Tool, read_copy};
 use curvyo_document_core::{
     FixtureSetRecord, ManufacturingSnapshot, NodeId, OperationSnapshot, Page,
 };
@@ -60,6 +77,10 @@ pub(in crate::session) struct CncState {
     pub(in crate::session) play: Option<f64>,
     /// The token of the next send.
     pub(in crate::session) next_send: u32,
+    /// The maker's tool library (`tools/`, criterion 61).
+    pub(in crate::session) tools: ToolLibrary,
+    /// The text of the last job this session sent, for the Paused line (criterion 79).
+    pub(in crate::session) sent: Option<String>,
 }
 
 impl CncState {
@@ -133,6 +154,7 @@ fn write_of(profile: &CncProfile) -> LibraryWrite {
 }
 
 /// The active CNC page as read.
+#[derive(Clone, PartialEq)]
 pub(in crate::session) struct CncPage {
     /// The manufacturing node.
     pub(in crate::session) id: NodeId,
@@ -140,8 +162,17 @@ pub(in crate::session) struct CncPage {
     pub(in crate::session) page: Page,
     /// The profile copy.
     pub(in crate::session) copy: CncCopy,
-    /// The tools, never empty.
+    /// The tools its operations can name, each with its row of the page's Material: the
+    /// built-ins, the library's, then the stored copies (criteria 64, 65); never empty.
     pub(in crate::session) tools: Vec<Tool>,
+    /// The tool copies the page stores (`x.curvyo.cnc.tools`).
+    pub(in crate::session) copies: Vec<Tool>,
+    /// The page's Material, `None` for Default (criterion 64).
+    pub(in crate::session) material: Option<String>,
+    /// Group by tool (criterion 73).
+    pub(in crate::session) group_by_tool: bool,
+    /// The stored Tool order: tool ids of the page (criterion 74).
+    pub(in crate::session) tool_order: Vec<String>,
     /// How many stored values of the copy and the tools were damaged.
     pub(in crate::session) damaged: usize,
     /// The operations in list order.
@@ -151,7 +182,12 @@ pub(in crate::session) struct CncPage {
 impl CncPage {
     /// Whether `op` is a Profile operation.
     pub(in crate::session) fn is_profile(op: &OperationSnapshot) -> bool {
-        op.kind.as_deref() == Some(PROFILE_KIND)
+        Self::kind_of(op) == Some(OpKind::Profile)
+    }
+
+    /// The CNC kind of `op`, `None` for a kind CNC does not know.
+    pub(in crate::session) fn kind_of(op: &OperationSnapshot) -> Option<OpKind> {
+        op.kind.as_deref().and_then(OpKind::parse)
     }
 
     /// The deepest cut on this machine: its Z travel, in mm.
@@ -168,11 +204,6 @@ impl CncPage {
     }
 }
 
-/// The register key of the tool list.
-pub(in crate::session) fn tools_key() -> String {
-    format!("x.{PROCESS_ID}.{TOOLS_FIELD}")
-}
-
 /// The CNC page of `manufacturing`, `None` for another process or one without its page.
 pub(in crate::session) fn cnc_page(manufacturing: &ManufacturingSnapshot) -> Option<CncPage> {
     if manufacturing.process != PROCESS_ID {
@@ -180,16 +211,19 @@ pub(in crate::session) fn cnc_page(manufacturing: &ManufacturingSnapshot) -> Opt
     }
     let page = manufacturing.page.clone()?;
     let read = read_copy(manufacturing.profile.as_ref());
-    let (tools, tools_damaged) = read_tools(
-        manufacturing.process_values.get(&tools_key()),
-        read.copy.values.spindle_max,
-    );
+    let (copies, tools_damaged) = tool_page::stored_copies(manufacturing);
+    let (group_by_tool, group_damaged) = tool_order::page_group(manufacturing);
+    let (order, order_damaged) = tool_order::page_tool_order(manufacturing);
     Some(CncPage {
         id: manufacturing.id,
         page,
-        damaged: read.damaged + tools_damaged,
+        damaged: read.damaged + tools_damaged + group_damaged + order_damaged,
+        group_by_tool,
+        tool_order: order,
         copy: read.copy,
-        tools,
+        tools: tool_page::page_tools(&ToolLibrary::default(), &copies),
+        copies,
+        material: tool_page::page_material(manufacturing),
         operations: Vec::new(),
     })
 }
@@ -205,6 +239,13 @@ impl Session {
             return None;
         }
         let mut page = cnc_page(&manufacturing)?;
+        self.resolve_cnc_tools(&mut page);
+        // A Tool order id naming no tool of the page is dropped with the notice (criterion 82).
+        let before = page.tool_order.len();
+        let tools = &page.tools;
+        page.tool_order
+            .retain(|id| tools.iter().any(|t| t.id == *id));
+        page.damaged += before - page.tool_order.len();
         page.operations = self.document.operations(id).unwrap_or_default();
         Some(page)
     }

@@ -17,10 +17,20 @@ pub enum ToolpathStroke {
     CutOut,
     /// A Score burn (and an Engrave + Outline's outline): 1.5 px ink, dotted.
     Score,
+    /// A plotter's Draw move, the pen down: 1.5 px ink, solid (`specs/0159` criterion 27).
+    Draw,
     /// An Engrave scan line: 1 px pale orange, thinned to 3 px apart.
     Engrave,
     /// A travel: 1 px lane line, dashed 4 on 3.
     Travel,
+    /// A plotter's Wavy move: 1 px red, a wave of 2 px on 8 px (`specs/0159` criterion 52).
+    Wavy,
+    /// A plotter's Deboss move: 3 px ink, solid.
+    Deboss,
+    /// A plotter's Engrave move: 1.5 px ink, dash-dot 6, 2, 1.5, 2.
+    EngraveLine,
+    /// A plotter's Foil move: a hollow ribbon, 4 px ink with 2 px white over it.
+    Foil,
 }
 
 /// One drawn move in document space.
@@ -86,12 +96,16 @@ const PALE_ALPHA: u8 = 89;
 /// The width after the head: 60 % (UX P7).
 const PALE_WIDTH: f64 = 0.6;
 
-/// The width in px, the colour and the dash (on, off in px; `None` solid) of a stroke.
+/// The width in px, the colour and the dash (on, off in px; `None` solid) of a stroke; Wavy's
+/// wave, Engrave's dash-dot and Foil's ribbon are drawn by [`draw_segments`] on top of these.
 const fn stroke_style(stroke: ToolpathStroke) -> (f64, RgbaColor, Option<(f64, f64)>) {
     match stroke {
-        ToolpathStroke::Cut => (1.0, OP_CUT, None),
+        ToolpathStroke::Cut | ToolpathStroke::Wavy => (1.0, OP_CUT, None),
+        ToolpathStroke::Deboss => (3.0, OP_INK, None),
+        ToolpathStroke::Foil => (4.0, OP_INK, None),
         ToolpathStroke::CutOut => (2.0, OP_CUT, Some((6.0, 3.0))),
         ToolpathStroke::Score => (1.5, OP_INK, Some((1.5, 2.0))),
+        ToolpathStroke::Draw | ToolpathStroke::EngraveLine => (1.5, OP_INK, None),
         ToolpathStroke::Engrave => (1.0, OP_ENGRAVE_HATCH, None),
         ToolpathStroke::Travel => (1.0, OP_LANE_LINE, Some((4.0, 3.0))),
     }
@@ -150,12 +164,16 @@ fn draw_segments(
     px: f64,
     pale: bool,
     head: Option<(usize, Point, bool)>,
+    mut starts: Option<&mut Vec<usize>>,
 ) {
     let mut dasher = Dasher {
         phase: 0.0,
         last: None,
     };
     for segment in segments {
+        if let Some(starts) = starts.as_deref_mut() {
+            starts.push(list.triangles.len());
+        }
         let (from, to) = match head {
             Some((index, at, true)) if segment.index == index => (segment.from, at),
             Some((index, at, false)) if segment.index == index => (at, segment.to),
@@ -176,12 +194,34 @@ fn draw_segments(
         } else {
             (width_px * px, color)
         };
-        match dash {
-            None => {
+        match (segment.stroke, dash) {
+            (ToolpathStroke::Wavy | ToolpathStroke::EngraveLine, _) => {
+                if dasher.last != Some(from) {
+                    dasher.phase = 0.0;
+                }
+                dasher.last = Some(to);
+                dasher.phase = if segment.stroke == ToolpathStroke::Wavy {
+                    let (amplitude, wavelength) = crate::WAVY_WAVE_PX;
+                    let wave = (amplitude * px, wavelength * px);
+                    crate::push_wave_line(list, (from, to), width, color, wave, dasher.phase)
+                } else {
+                    let pattern = crate::ENGRAVE_PATTERN_PX.map(|p| p * px);
+                    crate::push_pattern_line(list, (from, to), width, color, &pattern, dasher.phase)
+                };
+            }
+            (ToolpathStroke::Foil, _) => {
+                dasher.last = None;
+                push_thick_line(list, from, to, width, color);
+                let inner = SELECTION_CASING.with_alpha(color.a);
+                push_thick_line(list, from, to, width / 2.0, inner);
+            }
+            (_, None) => {
                 dasher.last = None;
                 push_thick_line(list, from, to, width, color);
             }
-            Some((on, off)) => dasher.draw(list, (from, to), width, (on * px, off * px), color),
+            (_, Some((on, off))) => {
+                dasher.draw(list, (from, to), width, (on * px, off * px), color);
+            }
         }
     }
 }
@@ -219,8 +259,8 @@ pub fn build_toolpath(
     });
     let (done, rest) = look.segments.split_at(split);
     let pending_head = head.map(|h| (h.index, h.at, false));
-    draw_segments(&mut list, rest, px, true, pending_head);
-    draw_segments(&mut list, done, px, false, None);
+    draw_segments(&mut list, rest, px, true, pending_head, None);
+    draw_segments(&mut list, done, px, false, None, None);
     if let (Some(h), Some(first)) = (head, rest.first())
         && first.index == h.index
     {
@@ -230,8 +270,50 @@ pub fn build_toolpath(
             px,
             false,
             Some((h.index, h.at, true)),
+            None,
         );
     }
+    list.extend(toolpath_marks(look, view));
+    if let Some(h) = head {
+        list.extend(head_ring(h.at, view));
+    }
+    list
+}
+
+/// `segments` drawn in `view` at full weight or `pale`, each with where its vertices end in the
+/// list, for a caller that holds the list and cuts it at a head ([`build_toolpath`] draws them
+/// alike).
+#[must_use]
+pub fn toolpath_segments(
+    segments: &[ToolpathSegment],
+    view: ViewTransform,
+    pale: bool,
+) -> (DrawList, Vec<usize>) {
+    let mut list = DrawList::default();
+    let mut starts = Vec::with_capacity(segments.len());
+    draw_segments(
+        &mut list,
+        segments,
+        1.0 / view.scale(),
+        pale,
+        None,
+        Some(&mut starts),
+    );
+    // Each segment's vertices end where the next one's start, the last one's at the end.
+    let mut ends = starts;
+    if !ends.is_empty() {
+        ends.remove(0);
+        ends.push(list.triangles.len());
+    }
+    (list, ends)
+}
+
+/// The arrowheads and run rings of `look` in `view`, which [`build_toolpath`] draws over the
+/// moves.
+#[must_use]
+pub fn toolpath_marks(look: &ToolpathLook, view: ViewTransform) -> DrawList {
+    let px = 1.0 / view.scale();
+    let mut list = DrawList::default();
     let mut arrows = 0;
     for arrow in &look.arrows {
         if arrows >= MAX_ARROWS {
@@ -253,9 +335,6 @@ pub fn build_toolpath(
         push_thick_line(&mut list, at, edge, px, OP_INK);
         list.extend(circle(centre, RING_DIAMETER_PX * px, SELECTION_CASING));
         list.extend(ring(centre, RING_DIAMETER_PX * px, 1.5 * px, OP_INK));
-    }
-    if let Some(h) = head {
-        list.extend(head_ring(h.at, view));
     }
     list
 }
@@ -310,6 +389,34 @@ mod tests {
 
     fn alphas(list: &DrawList) -> Vec<u8> {
         list.triangles.iter().map(|v| v.color.a).collect()
+    }
+
+    #[test]
+    fn a_draw_move_is_one_solid_ink_line_not_the_dotted_score() {
+        let one = |stroke| ToolpathLook {
+            segments: vec![segment(0, 0.0, 30.0, stroke)],
+            arrows: Vec::new(),
+            rings: Vec::new(),
+        };
+        let view = ViewTransform::new(1.0, Point::new(0.0, 0.0));
+        let draw = build_toolpath(&one(ToolpathStroke::Draw), None, view);
+        let score = build_toolpath(&one(ToolpathStroke::Score), None, view);
+        assert_eq!(draw.triangles.len(), 6, "one quad of two triangles");
+        assert!(score.triangles.len() > 6, "dotted");
+        assert!(draw.triangles.iter().all(|v| v.color == OP_INK));
+    }
+
+    #[test]
+    fn held_segments_and_marks_draw_what_the_whole_job_draws_with_each_segments_end() {
+        let view = ViewTransform::new(1.0, Point::new(0.0, 0.0));
+        let (mut held, ends) = toolpath_segments(&look().segments, view, false);
+        assert_eq!(ends.len(), 3, "one end per segment");
+        assert_eq!(ends[2], held.triangles.len());
+        assert_eq!(ends[1] - ends[0], 6, "the cut is one quad");
+        held.extend(toolpath_marks(&look(), view));
+        assert_eq!(held, build_toolpath(&look(), None, view));
+        let (pale, _) = toolpath_segments(&look().segments, view, true);
+        assert!(alphas(&pale).iter().all(|&a| a == PALE_ALPHA));
     }
 
     #[test]

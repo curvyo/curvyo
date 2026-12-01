@@ -42,9 +42,12 @@ pub fn outline_nesting(outlines: &[Outline<'_>]) -> Vec<Nesting> {
         .into_iter()
         .filter(|(a, b)| a != b)
         .collect();
+    let boxes = BoxGrid::new(&flats);
     let enclosers: Vec<Vec<usize>> = (0..outlines.len())
         .map(|inner| {
-            (0..outlines.len())
+            boxes
+                .candidates(&flats[inner])
+                .into_iter()
                 .filter(|&outer| {
                     outer != inner && encloses(outlines, &flats, &touching, outer, inner)
                 })
@@ -59,6 +62,116 @@ pub fn outline_nesting(outlines: &[Outline<'_>]) -> Vec<Nesting> {
             parent: list.iter().copied().max_by_key(|&outer| depths[outer]),
         })
         .collect()
+}
+
+/// The closed outlines' boxes, widened by the touch distance, in square cells: an outline can
+/// enclose another only when its widened box holds the other's lowest corner (the box test of
+/// [`encloses`]), so only the outlines of that corner's cell are tried instead of every one.
+struct BoxGrid {
+    min: Point,
+    cell: f64,
+    cols: usize,
+    rows: usize,
+    /// Per cell, the outlines whose widened box reaches into it, ascending.
+    cells: Vec<Vec<usize>>,
+    /// Closed outlines without a finite box: tried for every inner outline.
+    always: Vec<usize>,
+    /// Every closed outline: tried for an inner outline without a finite corner.
+    closed: Vec<usize>,
+}
+
+impl BoxGrid {
+    /// The cells most a side has.
+    const MAX_SIDE: usize = 256;
+    /// [`Self::MAX_SIDE`] as a length ratio.
+    const MAX_SIDE_F64: f64 = 256.0;
+
+    fn new(flats: &[Flat]) -> Self {
+        let t = TOUCH_DISTANCE_MM;
+        let closed: Vec<usize> = (0..flats.len()).filter(|&i| flats[i].closed).collect();
+        let finite = |f: &Flat| {
+            f.min.x.is_finite() && f.min.y.is_finite() && f.max.x.is_finite() && f.max.y.is_finite()
+        };
+        let (boxed, always): (Vec<usize>, Vec<usize>) =
+            closed.iter().partition(|&&i| finite(&flats[i]));
+        let mut lo = Point::new(f64::INFINITY, f64::INFINITY);
+        let mut hi = Point::new(f64::NEG_INFINITY, f64::NEG_INFINITY);
+        for &i in &boxed {
+            lo = Point::new(lo.x.min(flats[i].min.x - t), lo.y.min(flats[i].min.y - t));
+            hi = Point::new(hi.x.max(flats[i].max.x + t), hi.y.max(flats[i].max.y + t));
+        }
+        let (w, h) = (hi.x - lo.x, hi.y - lo.y);
+        #[allow(clippy::cast_precision_loss)]
+        // exact: outline counts are far below 2^52
+        let count = boxed.len().max(1) as f64;
+        let mut cell = (w * h / count).sqrt();
+        cell = cell.max(w / Self::MAX_SIDE_F64).max(h / Self::MAX_SIDE_F64);
+        if !(cell.is_finite() && cell > 0.0) {
+            cell = w.max(h).max(1.0);
+        }
+        let side = |extent: f64| {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            // invariant: extent / cell is between 0 and MAX_SIDE
+            let n = (extent / cell).floor().max(0.0) as usize;
+            n.min(Self::MAX_SIDE) + 1
+        };
+        let (cols, rows) = if boxed.is_empty() {
+            (1, 1)
+        } else {
+            (side(w), side(h))
+        };
+        let mut grid = Self {
+            min: lo,
+            cell,
+            cols,
+            rows,
+            cells: vec![Vec::new(); cols * rows],
+            always,
+            closed,
+        };
+        for &i in &boxed {
+            let f = &flats[i];
+            let (c0, r0) = grid.cell_of(Point::new(f.min.x - t, f.min.y - t));
+            let (c1, r1) = grid.cell_of(Point::new(f.max.x + t, f.max.y + t));
+            for r in r0..=r1 {
+                for c in c0..=c1 {
+                    grid.cells[r * cols + c].push(i);
+                }
+            }
+        }
+        grid
+    }
+
+    /// The cell of `p`, clamped to the grid.
+    fn cell_of(&self, p: Point) -> (usize, usize) {
+        let at = |v: f64, n: usize| {
+            let last = f64::from(u32::try_from(n - 1).unwrap_or(u32::MAX));
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            // invariant: clamped to 0..n
+            let k = (v / self.cell).floor().clamp(0.0, last) as usize;
+            k
+        };
+        (
+            at(p.x - self.min.x, self.cols),
+            at(p.y - self.min.y, self.rows),
+        )
+    }
+
+    /// The outlines that may enclose `inner`, ascending: a superset of those whose widened box
+    /// holds its lowest corner.
+    fn candidates(&self, inner: &Flat) -> Vec<usize> {
+        let corner = inner.min;
+        if !(corner.x.is_finite() && corner.y.is_finite()) {
+            return self.closed.clone();
+        }
+        let (c, r) = self.cell_of(corner);
+        let mut out = self.cells[r * self.cols + c].clone();
+        if !self.always.is_empty() {
+            out.extend(&self.always);
+            out.sort_unstable();
+        }
+        out
+    }
 }
 
 /// Whether `outer` encloses `inner`. `touching` holds the sorted pairs of different outlines that
@@ -269,4 +382,68 @@ pub fn outline_has_area(outline: &Outline<'_>) -> bool {
         })
         .sum();
     doubled / 2.0 > 1e-6
+}
+
+#[cfg(test)]
+mod tests {
+    use curvyo_document_core::Vec2;
+
+    use super::*;
+    use crate::OutlineTriple;
+
+    /// The nesting by trying every pair, as before the box grid.
+    fn every_pair(outlines: &[Outline<'_>]) -> Vec<Nesting> {
+        let flats: Vec<Flat> = outlines.iter().map(Flat::of).collect();
+        let touching: Vec<(usize, usize)> = touching_pairs(&flats)
+            .into_iter()
+            .filter(|(a, b)| a != b)
+            .collect();
+        let enclosers: Vec<Vec<usize>> = (0..outlines.len())
+            .map(|inner| {
+                (0..outlines.len())
+                    .filter(|&outer| {
+                        outer != inner && encloses(outlines, &flats, &touching, outer, inner)
+                    })
+                    .collect()
+            })
+            .collect();
+        let depths: Vec<usize> = enclosers.iter().map(Vec::len).collect();
+        enclosers
+            .iter()
+            .map(|list| Nesting {
+                depth: list.len(),
+                parent: list.iter().copied().max_by_key(|&outer| depths[outer]),
+            })
+            .collect()
+    }
+
+    fn rect(x: f64, y: f64, w: f64, h: f64) -> Vec<OutlineTriple> {
+        [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+            .iter()
+            .map(|&(x, y)| (Point::new(x, y), Vec2::ZERO, Vec2::ZERO))
+            .collect()
+    }
+
+    proptest::proptest! {
+        /// Nested, touching, equal and open rectangles nest as a try of every pair does.
+        #[test]
+        fn the_box_grid_nests_as_every_pair(
+            rects in proptest::collection::vec(
+                (0_u8..40, 0_u8..40, 1_u8..40, 1_u8..40, proptest::bool::weighted(0.9)), 0..30),
+            scale in proptest::sample::select(vec![0.5_f64, 1.0, 7.25]),
+        ) {
+            let anchors: Vec<Vec<OutlineTriple>> = rects
+                .iter()
+                .map(|&(x, y, w, h, _)| {
+                    rect(f64::from(x) * scale, f64::from(y) * scale, f64::from(w) * scale, f64::from(h) * scale)
+                })
+                .collect();
+            let outlines: Vec<Outline<'_>> = anchors
+                .iter()
+                .zip(&rects)
+                .map(|(a, r)| Outline::new(a, r.4))
+                .collect();
+            proptest::prop_assert_eq!(outline_nesting(&outlines), every_pair(&outlines));
+        }
+    }
 }

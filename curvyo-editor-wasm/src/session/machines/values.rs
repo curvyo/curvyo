@@ -180,6 +180,12 @@ pub(super) fn edit_embroidery(
         edit?;
         return Ok(v);
     }
+    // `specs/0160` criterion 118: the machine's Output format.
+    if key == "output" {
+        v.output_format =
+            curvyo_embroidery_core::OutputFormat::parse(text).ok_or_else(String::new)?;
+        return Ok(v);
+    }
     v.speed = whole(text)
         .ok()
         .and_then(curvyo_embroidery_core::StitchesPerMin::new)
@@ -203,6 +209,31 @@ pub(super) fn edit_plotter(
         v.origin = OriginCorner::parse(text).ok_or_else(String::new)?;
         return Ok(v);
     }
+    // A GPGL machine's Carriages (criterion 69): 1 or 2.
+    if key == "carriages" {
+        v.carriages = match text {
+            "1" => 1,
+            "2" => 2,
+            _ => return Err(String::new()),
+        };
+        return Ok(v);
+    }
+    // A `CutcutGo` machine's Z and margin fields (`specs/0159` criterion 84, UX 24.1).
+    if let Some(edit) = edit_cutcutgo(&mut v, key, text) {
+        edit?;
+        return Ok(v);
+    }
+    // A Tools switch (criterion 45): the list stays in its order, each tool once.
+    if let Some(tool) = curvyo_cutter_core::Tool::parse(key) {
+        v.tools.retain(|t| *t != tool);
+        match text {
+            "on" => v.tools.push(tool),
+            "off" => {}
+            _ => return Err(String::new()),
+        }
+        v.tools.sort_unstable();
+        return Ok(v);
+    }
     let n = whole(text)?;
     match key {
         "default_pressure" => {
@@ -224,17 +255,74 @@ pub(super) fn edit_plotter(
     Ok(v)
 }
 
+/// `v`'s `CutcutGo` field `key` set from `text`; `None` for another key.
+fn edit_cutcutgo(
+    v: &mut curvyo_cutter_core::CutterValues,
+    key: &str,
+    text: &str,
+) -> Option<Result<(), String>> {
+    use curvyo_cutter_core::CutcutgoSettings as Z;
+    let c = v.cutcutgo;
+    let (mut up, mut down, mut feed, mut margin) = (
+        c.tool_up_mm(),
+        c.tool_down_mm(),
+        u64::from(c.z_feed()),
+        c.left_margin_mm(),
+    );
+    let (lo, hi) = Z::Z_RANGE_MM;
+    let read = || -> Result<(), String> {
+        match key {
+            "tool_up_z" | "tool_down_z" => {
+                let mm = typed(text)?;
+                if !(lo..=hi).contains(&mm) {
+                    return Err(format!("Z is {lo} to {hi} mm."));
+                }
+                if key == "tool_up_z" {
+                    up = mm;
+                } else {
+                    down = mm;
+                }
+            }
+            "z_feed" => {
+                feed = whole(text)?;
+                if !(1..=u64::from(Z::MAX_Z_FEED)).contains(&feed) {
+                    return Err(format!("Z feed is 1 to {} mm/min.", Z::MAX_Z_FEED));
+                }
+            }
+            _ => {
+                margin = typed(text)?;
+                if !(0.0..=Z::MAX_MARGIN_MM).contains(&margin) {
+                    return Err("Left margin is 0 to 100 mm.".to_owned());
+                }
+            }
+        }
+        v.cutcutgo = Z::new(up, down, feed, margin)
+            .ok_or_else(|| "Tool down Z is below Tool up Z.".to_owned())?;
+        Ok(())
+    };
+    matches!(key, "tool_up_z" | "tool_down_z" | "z_feed" | "left_margin").then(read)
+}
+
 /// The CNC values `v` with `key` set from `text`.
 pub(super) fn edit_cnc(
     mut v: curvyo_cnc_core::CncValues,
     key: &str,
     text: &str,
 ) -> Result<curvyo_cnc_core::CncValues, String> {
-    let n = if key == "connector" {
+    // `specs/0161` criterion 84: the machine's dialect.
+    if key == "output" {
+        v.output_format = curvyo_cnc_core::OutputFormat::parse(text).ok_or_else(String::new)?;
+        return Ok(v);
+    }
+    let n = if matches!(key, "connector" | "probe") {
         0.0
     } else {
         typed(text)?
     };
+    if let Some(change) = edit_cnc_change(&v, key, text, n)? {
+        v.change = change;
+        return Ok(v);
+    }
     match key {
         "width" | "height" => {
             if !(10.0..=10_000.0).contains(&n) {
@@ -253,6 +341,7 @@ pub(super) fn edit_cnc(
             if v.safe_height.as_mm() > n {
                 v.safe_height = Length::from_mm(n);
             }
+            v.change = v.change.clamped(v.safe_height, v.z_travel);
         }
         "spindle_max_rpm" => {
             v.spindle_max = curvyo_cnc_core::Rpm::new(whole(text)?)
@@ -272,8 +361,55 @@ pub(super) fn edit_cnc(
                 return Err(format!("Safe height is 0.5 to {max} mm."));
             }
             v.safe_height = Length::from_mm(n);
+            v.change = v.change.clamped(v.safe_height, v.z_travel);
         }
         _ => return Err(String::new()),
     }
     Ok(v)
+}
+
+/// The tool change values of `v` with the change or probe field `key` set from `text` (its
+/// number `n`) (`specs/0161` criteria 75, 76, `ux-notes.md` 21.4); `None` for another key.
+fn edit_cnc_change(
+    v: &curvyo_cnc_core::CncValues,
+    key: &str,
+    text: &str,
+    n: f64,
+) -> Result<Option<curvyo_cnc_core::ToolChange>, String> {
+    let mut c = v.change;
+    let z = v.z_travel.as_mm();
+    match key {
+        "change_height_mm" => {
+            let safe = v.safe_height.as_mm();
+            if !(safe..=z).contains(&n) {
+                return Err(format!("Change height is {safe:.1} to {z:.1} mm."));
+            }
+            c.change_height = Length::from_mm(n);
+        }
+        "spin_up_s" => {
+            c.spin_up = curvyo_cnc_core::SpinUpS::new(n).ok_or("Spin-up is 0 to 30 s.")?;
+        }
+        "probe" => {
+            c.probe = match text {
+                "on" => true,
+                "off" => false,
+                _ => return Err(String::new()),
+            };
+        }
+        "probe_plate_mm" => {
+            c.plate = curvyo_cnc_core::PlateMm::new(n).ok_or("Plate thickness is 0 to 50 mm.")?;
+        }
+        "probe_feed_mm_min" => {
+            c.probe_feed =
+                curvyo_cnc_core::ProbeFeedMmMin::new(n).ok_or("Probe feed is 10 to 500 mm/min.")?;
+        }
+        "probe_distance_mm" => {
+            if !(1.0..=z).contains(&n) {
+                return Err(format!("Probe distance is 1 to {} mm.", super::number(z)));
+            }
+            c.probe_distance = Length::from_mm(n);
+        }
+        _ => return Ok(None),
+    }
+    Ok(Some(c))
 }

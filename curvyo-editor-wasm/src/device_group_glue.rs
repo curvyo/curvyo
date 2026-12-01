@@ -107,6 +107,9 @@ pub struct DeviceGroupGlue {
     snapshot_after_ack: bool,
     /// Library entries that changed and wait for the page's session to apply them.
     library_arrivals: VecDeque<LibraryArrival>,
+    /// The entries the list held when the group resumed, for the session to apply once where
+    /// it has no record (`specs/0159` `adrs.md` L4: an older build skipped them).
+    library_held: Vec<LibraryArrival>,
     /// The font entries' blobs and arrivals (`specs/0116-library-sync` slice 2).
     fonts: FontSync,
     /// The framed room snapshot being assembled, with the sequence of its first part.
@@ -223,6 +226,7 @@ impl DeviceGroupGlue {
         }
         glue.library_exported = glue.library.version();
         glue.library_synced = glue.library_exported.clone();
+        glue.library_held = glue.held_entries();
         glue.keys_changed = false;
         Ok(glue)
     }
@@ -263,6 +267,7 @@ impl DeviceGroupGlue {
             library_new_items: false,
             snapshot_after_ack: false,
             library_arrivals: VecDeque::new(),
+            library_held: Vec::new(),
             fonts: FontSync::default(),
             assembling: None,
             skipped_snapshot: None,

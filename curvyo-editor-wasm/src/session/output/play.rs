@@ -55,6 +55,10 @@ pub struct PlayView {
     /// The Speed segment pressed, 1, 4 or 16 (embroidery, UX unify 7); absent elsewhere.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub speed: Option<u32>,
+    /// The second line of a plotter whose machine has clamps (`0159` criterion 51): the tools to
+    /// load, the tool change Play stands at, or empty; absent elsewhere.
+    #[serde(rename = "toolLine", skip_serializing_if = "Option::is_none")]
+    pub tool_line: Option<String>,
 }
 
 impl Session {
@@ -78,6 +82,7 @@ impl Session {
             step: None,
             colour: None,
             speed: None,
+            tool_line: None,
         })
     }
 
@@ -169,10 +174,21 @@ impl Session {
             .map_or(1.0 / PLAY_WHOLE_MS, |rate| {
                 rate * f64::from(self.output.play.speed)
             });
+        // A plotter's or a CNC page's Play stops at each tool change after where it was (`0159`
+        // criterion 51, `0161` criterion 77).
+        let mut stops = self.plotter_play_stops();
+        stops.extend(self.cnc_play_stops());
         let play = &mut self.output.play;
+        let before = play.fraction;
         play.fraction = (play.fraction + elapsed * per_ms).min(1.0);
+        let stop = stops
+            .into_iter()
+            .find(|&stop| before < stop && stop <= play.fraction);
+        if let Some(stop) = stop {
+            play.fraction = stop;
+        }
         let fraction = play.fraction;
-        let done = fraction >= 1.0;
+        let done = fraction >= 1.0 || stop.is_some();
         play.playing = (!done).then_some((now_ms, generation));
         if let Some(family) = family {
             self.set_family_play(&family, fraction);

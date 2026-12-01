@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Ported from Ink/Stitch `lib/stitches/running_stitch.py` and the repeats of
+// Ported from Ink/Stitch `lib/stitches/running_stitch.py` (with `bean_stitch`) and the repeats of
 // `lib/elements/stroke.py` (https://github.com/inkstitch/inkstitch); Copyright (c) 2010 Authors
 // (see git history); changed for Curvyo (see `NOTICE.md`).
 
@@ -189,7 +189,11 @@ fn take_stitch(
 
 /// The stitches of one curve with lengths adapted so they come out even; the end point included,
 /// the start point not.
-fn stitch_curve_evenly(points: &[Point], stitch_length: f64, tolerance: f64) -> Vec<Point> {
+pub(crate) fn stitch_curve_evenly(
+    points: &[Point],
+    stitch_length: f64,
+    tolerance: f64,
+) -> Vec<Point> {
     if points.len() < 2 {
         return Vec::new();
     }
@@ -280,6 +284,29 @@ pub fn repeat_passes(stitches: &[Point], repeats: u8) -> Vec<Point> {
     out
 }
 
+/// `stitches` as a bean stitch (upstream `bean_stitch`, one repeat count for every stitch): after
+/// each needle point the stitch to it is sewn back and forward again `repeats` times, so every
+/// stitch lies 2 x `repeats` + 1 times. As upstream the first point is repeated in place; those
+/// zero-length stitches fall out where the plan drops a repeat of the current point.
+#[must_use]
+pub fn bean_stitch(stitches: &[Point], repeats: u8) -> Vec<Point> {
+    if stitches.len() < 2 {
+        return stitches.to_vec();
+    }
+    let per = 1 + 2 * usize::from(repeats);
+    let mut out = Vec::with_capacity(1 + stitches.len() * per);
+    out.push(stitches[0]);
+    for &stitch in stitches {
+        out.push(stitch);
+        for _ in 0..repeats {
+            let n = out.len();
+            let (a, b) = (out[n - 2], out[n - 1]);
+            out.extend([a, b]);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -340,5 +367,24 @@ mod tests {
         let out = repeat_passes(&s, 3);
         let xs: Vec<f64> = out.iter().map(|p| p.x).collect();
         assert_eq!(xs, [0.0, 1.0, 2.0, 2.0, 1.0, 0.0, 0.0, 1.0, 2.0]);
+    }
+
+    #[test]
+    fn a_bean_stitch_sews_every_stitch_forward_back_and_forward() {
+        let s = [
+            Point::new(0.0, 0.0),
+            Point::new(1.0, 0.0),
+            Point::new(2.0, 0.0),
+        ];
+        let out = bean_stitch(&s, 1);
+        let xs: Vec<f64> = out.iter().map(|p| p.x).collect();
+        // Upstream's first point repeated in place, then each stitch three times.
+        assert_eq!(xs, [0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 2.0, 1.0, 2.0]);
+        let mut distinct = out.clone();
+        distinct.dedup();
+        assert_eq!(distinct.len(), 1 + 2 * 3, "2 x 1 + 1 per stitch");
+        let mut twice = bean_stitch(&s, 2);
+        twice.dedup();
+        assert_eq!(twice.len(), 1 + 2 * 5, "2 x 2 + 1 per stitch");
     }
 }

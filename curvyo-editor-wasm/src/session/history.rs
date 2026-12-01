@@ -402,10 +402,7 @@ impl Session {
         };
         let name = target.name.clone();
         self.document.set_step_time((self.history.clock)());
-        let report = match direction {
-            Direction::Undo => self.document.undo_step(target.step),
-            Direction::Redo => self.document.redo_step(target.step),
-        };
+        let report = self.history_step(direction, target.step);
         let stack = &mut self.history.stack;
         let Ok(report) = report else {
             match direction {
@@ -467,6 +464,25 @@ impl Session {
         HistoryResult {
             notice,
             changed: report.wrote,
+        }
+    }
+
+    /// Undoes or redoes the document part of `step`. A Tools-tab step of a CNC page wrote no node
+    /// of the drawing (the edit marker, the pages' tool copies, an operation's tool), so the
+    /// drawing read is kept across it (`specs/0161-cnc-output` criterion 70).
+    fn history_step(
+        &mut self,
+        direction: Direction,
+        step: StepRef,
+    ) -> Result<curvyo_document_core::RestoreReport, curvyo_document_core::HistoryError> {
+        let apply = |this: &mut Self| match direction {
+            Direction::Undo => this.document.undo_step(step),
+            Direction::Redo => this.document.redo_step(step),
+        };
+        if self.library_journal.kind_of(step) == Some(super::library_journal::RecordKind::CncTool) {
+            self.keeping_read(apply)
+        } else {
+            apply(self)
         }
     }
 

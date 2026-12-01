@@ -6,7 +6,8 @@
 //! The Tajima DST writer (`specs/0160-embroidery` criteria 14 to 16, 18, `adrs.md` EM4): a
 //! 512-byte header and 3-byte balanced-ternary records of the stitch list's steps.
 
-use crate::stitch::{Stitch, StitchKind, StitchPoint};
+use crate::stitch::{Stitch, StitchKind, StitchPoint, TenthMm};
+use crate::stitch_steps::{Step, steps};
 
 /// The size of the header.
 pub const HEADER_BYTES: usize = 512;
@@ -146,32 +147,23 @@ fn header(label: &str, records: usize, stitches: &[Stitch]) -> Vec<u8> {
 /// per step from the work-area centre, a trim as the jumps out, back over and home, a colour change
 /// as the stop record, the end record last. Nothing else is written: no colours (criterion 16).
 ///
+/// A step past 12.1 mm is split into jumps (`stitch_steps.rs`).
+///
 /// # Errors
-/// [`DstError::StepTooLong`] for a step past 12.1 mm, which the plan never makes.
+/// None in practice: every record is within 12.1 mm after the split.
 pub fn write_dst(label: &str, stitches: &[Stitch]) -> Result<Vec<u8>, DstError> {
     let mut records = Vec::new();
-    let mut at = StitchPoint::ORIGIN;
-    for stitch in stitches {
-        let (dx, dy) = (
-            stitch.at.x.get() - at.x.get(),
-            stitch.at.y.get() - at.y.get(),
-        );
-        match stitch.kind {
-            StitchKind::Normal => records.push(encode_step(dx, dy, false)?),
-            StitchKind::Jump => records.push(encode_step(dx, dy, true)?),
-            StitchKind::Trim => {
+    for step in steps(stitches, TenthMm::new(MAX_STEP)) {
+        match step {
+            Step::Stitch(dx, dy) => records.push(encode_step(dx, dy, false)?),
+            Step::Jump(dx, dy) => records.push(encode_step(dx, dy, true)?),
+            Step::Trim => {
                 for (x, y) in TRIM_STEPS {
                     records.push(encode_step(x, y, true)?);
                 }
             }
-            StitchKind::ColourChange => records.push([0, 0, STOP_BYTE]),
-            StitchKind::End => records.push([0, 0, END_BYTE]),
-        }
-        if !matches!(
-            stitch.kind,
-            StitchKind::Trim | StitchKind::ColourChange | StitchKind::End
-        ) {
-            at = stitch.at;
+            Step::ColourChange => records.push([0, 0, STOP_BYTE]),
+            Step::End => records.push([0, 0, END_BYTE]),
         }
     }
     let mut out = header(label, records.len(), stitches);

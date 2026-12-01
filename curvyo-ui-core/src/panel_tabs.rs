@@ -50,6 +50,9 @@ pub enum PanelTab {
     /// The CNC tools of a CNC page (`specs/0161-cnc-output`, ADR 0098 decision 2): after
     /// Fixtures; never active by itself.
     Tools,
+    /// The fabrics of an embroidery page (`specs/0160-embroidery` criterion 94): in the
+    /// Materials tab's place, after Operations; never active by itself.
+    Fabrics,
     /// The machines of every enabled family (ADR 0098 decision 4, customer revision 2026-11-28):
     /// on every page, the last of the tabs after Document; never active by itself.
     Machines,
@@ -67,7 +70,12 @@ pub fn output_tabs(process: &str) -> &'static [PanelTab] {
             PanelTab::Fixtures,
             PanelTab::Machines,
         ],
-        "curvyo.cutter" | "curvyo.embroidery" => &[PanelTab::Operations, PanelTab::Machines],
+        "curvyo.cutter" => &[
+            PanelTab::Operations,
+            PanelTab::Materials,
+            PanelTab::Machines,
+        ],
+        "curvyo.embroidery" => &[PanelTab::Operations, PanelTab::Fabrics, PanelTab::Machines],
         "curvyo.cnc" => &[
             PanelTab::Operations,
             PanelTab::Fixtures,
@@ -100,6 +108,7 @@ impl PanelTab {
             Self::Materials => "materials",
             Self::Fixtures => "fixtures",
             Self::Tools => "tools",
+            Self::Fabrics => "fabrics",
             Self::Machines => "machines",
         }
     }
@@ -116,6 +125,7 @@ impl PanelTab {
                 Self::Materials,
                 Self::Fixtures,
                 Self::Tools,
+                Self::Fabrics,
                 Self::Machines,
             ])
             .find(|tab| tab.name() == name)
@@ -155,6 +165,7 @@ impl PanelTab {
             Self::Materials => "Materials",
             Self::Fixtures => "Fixtures",
             Self::Tools => "Tools",
+            Self::Fabrics => "Fabrics",
             Self::Machines => "Machines",
         }
     }
@@ -181,6 +192,7 @@ impl PanelTab {
             (Self::Materials, _) => "Materials",
             (Self::Fixtures, _) => "Fixtures",
             (Self::Tools, _) => "Tools",
+            (Self::Fabrics, _) => "Fabrics",
             (Self::Machines, _) => "Machines",
         }
     }
@@ -359,13 +371,19 @@ mod tests {
     /// Fixtures on laser and CNC pages only.
     #[test]
     fn every_page_has_machines_and_the_families_their_tabs_in_strip_order() {
-        use PanelTab::{Fixtures, Machines, Materials, Operations, Tools};
+        use PanelTab::{Fabrics, Fixtures, Machines, Materials, Operations, Tools};
         assert_eq!(
             output_tabs("curvyo.laser"),
             [Operations, Materials, Fixtures, Machines]
         );
-        assert_eq!(output_tabs("curvyo.cutter"), [Operations, Machines]);
-        assert_eq!(output_tabs("curvyo.embroidery"), [Operations, Machines]);
+        assert_eq!(
+            output_tabs("curvyo.cutter"),
+            [Operations, Materials, Machines]
+        );
+        assert_eq!(
+            output_tabs("curvyo.embroidery"),
+            [Operations, Fabrics, Machines]
+        );
         assert_eq!(
             output_tabs("curvyo.cnc"),
             [Operations, Fixtures, Tools, Machines]

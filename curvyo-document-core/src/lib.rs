@@ -234,6 +234,11 @@ mod operation_codec;
 mod operation_members;
 mod operation_records;
 mod operation_settings_commands;
+pub mod own_centres;
+pub mod own_entries;
+pub mod own_fill_ends;
+mod own_item_registers;
+pub mod own_tabs;
 mod test_grid_codec;
 mod test_grid_commands;
 mod test_grid_object;
@@ -253,11 +258,12 @@ pub use operation::{
 };
 pub use operation_codec::OperationSnapshot;
 pub use operation_records::{
-    ADD_TAB_COMMIT_LABEL, AUTOMATIC_START_COMMIT_LABEL, DELETE_TAB_COMMIT_LABEL,
-    DIRECTION_COMMIT_LABEL, ItemRecord, MOVE_START_POINT_COMMIT_LABEL, MOVE_TAB_COMMIT_LABEL,
+    ADD_TAB_COMMIT_LABEL, AUTOMATIC_END_COMMIT_LABEL, AUTOMATIC_START_COMMIT_LABEL,
+    DELETE_TAB_COMMIT_LABEL, DIRECTION_COMMIT_LABEL, MOVE_CENTRE_COMMIT_LABEL,
+    MOVE_END_POINT_COMMIT_LABEL, MOVE_START_POINT_COMMIT_LABEL, MOVE_TAB_COMMIT_LABEL,
     OPERATIONS_BURN_COMMIT_LABEL, OPERATIONS_PATH_OPTIONS_COMMIT_LABEL,
     OPERATIONS_TABS_COMMIT_LABEL, OWN_BURN_COMMIT_LABEL, OWN_PATH_OPTIONS_COMMIT_LABEL,
-    OWN_TABS_COMMIT_LABEL, RecordWrite, TAB_WIDTH_COMMIT_LABEL, member_key_text,
+    OWN_TABS_COMMIT_LABEL, RESET_CENTRE_COMMIT_LABEL, TAB_WIDTH_COMMIT_LABEL,
 };
 pub use operation_settings_commands::{
     ADD_MACHINE_COMMIT_LABEL, ADD_MATERIAL_COMMIT_LABEL, ADD_MATERIAL_SET_COMMIT_LABEL,
@@ -270,6 +276,7 @@ pub use operation_settings_commands::{
     UNMARK_PICK_COMMIT_LABEL, USE_MATERIAL_COMMIT_LABEL, USE_OWN_NUMBERS_COMMIT_LABEL,
     USE_PICK_COMMIT_LABEL,
 };
+pub use own_item_registers::{ItemRecord, RecordWrite, member_key_text};
 pub use test_grid_codec::{GridItem, TestGridSnapshot};
 pub use test_grid_commands::{
     ADD_TEST_GRID_COMMIT_LABEL, EDIT_TEST_GRID_COMMIT_LABEL, GridCellImage, GridItems, NewGridCell,
@@ -472,7 +479,8 @@ pub use library_fonts::{
 };
 pub use library_list::{
     LIBRARY_LIST_FORMAT_VERSION, LibraryEntry, LibraryKind, LibraryList, LibraryListError,
-    MAX_MACHINE_TEXT_BYTES, MAX_MATERIAL_TEXT_BYTES, MAX_PRESET_TEXT_BYTES, SnapshotImport,
+    MAX_MACHINE_TEXT_BYTES, MAX_MATERIAL_TEXT_BYTES, MAX_PRESET_TEXT_BYTES, MAX_TOOL_TEXT_BYTES,
+    SnapshotImport,
 };
 pub use node_edit::{
     RENAME_NODE_COMMIT_LABEL, SET_NODE_LOCKED_COMMIT_LABEL, SET_NODE_OPACITY_COMMIT_LABEL,

@@ -95,7 +95,7 @@ fn criterion_2_save_as_profile_writes_an_embroidery_record_that_syncs() {
     assert!(
         items
             .iter()
-            .any(|(_, i, t)| *i == id && super::super::library_sync::is_embroidery_record(t))
+            .any(|(_, i, t)| *i == id && super::super::library_sync_kinds::is_embroidery_record(t))
     );
     let mut other = W6_EU7.profile();
     other.id = "0b5f6c2e-9d4a-4c1b-8e7f-1a2b3c4d5e6f".to_owned();
@@ -172,7 +172,26 @@ fn criterion_5_6_three_kinds_each_with_its_numbers_and_thread() {
         .iter()
         .map(|k| k["label"].as_str().unwrap())
         .collect();
-    assert_eq!(kinds, ["Running stitch", "Tatami fill", "Satin"]);
+    // Slices 5 to 7 (criteria 55, 69, 81): the bar's first row, then its second.
+    assert_eq!(
+        kinds,
+        [
+            "Running stitch",
+            "Bean",
+            "Tatami fill",
+            "Contour",
+            "Satin",
+            "Satin column",
+            "Manual",
+            "Zigzag",
+            "E-stitch",
+            "Ripple",
+            "Guided",
+            "Meander",
+            "Circular",
+            "Gradient"
+        ]
+    );
     let rows = view(&s)["operations"].clone();
     assert_eq!(rows[0]["line3"], "2.5 mm, 1 ×");
     assert_eq!(rows[1]["line3"], "0°, 0.25 mm, 3 mm");
@@ -223,7 +242,10 @@ fn criterion_10_two_colours_give_one_colour_change() {
     assign(&mut s, "running", &[a]);
     let fill = assign(&mut s, "tatami", &[b]);
     assert!(s.set_embroidery_thread(fill, "#C8102E"));
-    let job = s.embroidery_job(&s.active_embroidery().unwrap());
+    let job = s.embroidery_job(
+        &s.active_embroidery().unwrap(),
+        super::job::PlanBuild::Export,
+    );
     let changes = job
         .plan
         .stitches

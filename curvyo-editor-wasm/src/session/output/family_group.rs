@@ -150,6 +150,11 @@ impl Session {
             send,
             toolpath_view: self.toolpath_view_pressed(manufacturing),
             frame: None,
+            fabric: view["fabric"]["chosen"]["line"].as_str().map(str::to_owned),
+            tools: serde_json::from_value(view["toolOrder"].clone())
+                .ok()
+                .flatten(),
+            trim_over: view["trimOver"].as_f64(),
         }
     }
 
@@ -181,6 +186,7 @@ impl Session {
                 .then(|| play["colour"].as_str().map(str::to_owned))
                 .flatten(),
             speed: embroidery.then_some(self.output.play.speed),
+            tool_line: view["toolLine"].as_str().map(str::to_owned),
         })
     }
 

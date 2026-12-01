@@ -75,6 +75,9 @@ pub const FREE_STEPS: &[&str] = &[
     "add_plotter_page",
     "add_embroidery_page",
     "add_cnc_page",
+    // `specs/0159` criteria 61, 62: a test cut creates and rebuilds its own cells.
+    "add_test_cut",
+    "edit_test_cut",
     "delete_fixture",
     "set_fixture_visible",
     "set_fixture_params",
@@ -173,9 +176,15 @@ pub const FREE_STEPS: &[&str] = &[
     "move_start_point",
     "automatic_start",
     "direction",
+    // `specs/0160` criterion 108: a fill's End marker is a record of an operation node.
+    "move_end_point",
+    "automatic_end",
     // `specs/0166`: an own Burns is a record of an operation node.
     "own_burn",
     "operations_burn",
+    // `specs/0160` criterion 84: an own Circular centre is a record of an operation node.
+    "move_centre",
+    "reset_centre",
     // `specs/0112-test-grid-and-materials`: the grid writes its group and its derived operations
     // from the tool bar and the Materials tab, never through the selected objects' handles; the
     // material steps write the root marker only.
@@ -212,6 +221,10 @@ pub const FREE_STEPS: &[&str] = &[
     "add_tool",
     "edit_tool",
     "remove_tool",
+    "use_cnc_material",
+    "save_tool_to_library",
+    "group_by_tool",
+    "cnc_tool_order",
     "edit_z_travel",
     "edit_spindle_max",
     "edit_safe_height",

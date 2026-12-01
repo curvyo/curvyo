@@ -1,6 +1,6 @@
-//! The HPGL writer (`specs/0159-cutting-plotter` criteria 13 to 16, `adrs.md` PL7): speed and
-//! force per operation, pen-up and pen-down runs in plotter units of 0.025 mm with the profile's
-//! origin, repeats after rounding dropped.
+//! The HPGL writer (`specs/0159-cutting-plotter` criteria 13 to 16, 41, `adrs.md` PL7, PL15): speed
+//! and force per operation, pen-up and pen-down runs in plotter units of 0.025 mm with the
+//! profile's origin, one run per dash, repeats after rounding dropped.
 
 use std::fmt::Write as _;
 
@@ -25,10 +25,17 @@ struct PlotterPoint {
     y: PlotterUnit,
 }
 
-/// `um` micrometres in plotter units, rounded half away from zero (25 µm each).
+/// `um` micrometres in HPGL plotter units, rounded half away from zero (25 µm each).
 #[must_use]
 pub fn plotter_units(um: i64) -> PlotterUnit {
-    let step = 1_000 / UNITS_PER_MM;
+    units_of(um, 1_000 / UNITS_PER_MM)
+}
+
+/// `um` micrometres in whole steps of `step_um`, rounded half away from zero (`adrs.md` PL26: HPGL
+/// at 25 µm, GPGL at its machine's step).
+#[must_use]
+pub fn units_of(um: i64, step_um: i64) -> PlotterUnit {
+    let step = step_um.max(1);
     let half = step / 2;
     let rounded = if um >= 0 {
         (um + half) / step
@@ -61,9 +68,9 @@ pub fn write_hpgl(
         }
         let _ = writeln!(out, "VS{};", cm_per_s(run.settings.speed));
         let _ = writeln!(out, "FS{};", force.force_of(run.settings.pressure));
-        for path in run.runs() {
+        for piece in run.runs().flat_map(|path| &path.pieces) {
             let mut points: Vec<PlotterPoint> = Vec::new();
-            for p in path.iter().copied().map(to_plotter) {
+            for p in piece.iter().copied().map(to_plotter) {
                 if points.last() != Some(&p) {
                     points.push(p);
                 }

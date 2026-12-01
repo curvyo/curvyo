@@ -36,6 +36,18 @@ pub struct OutputGroupView {
     /// The Frame button (`specs/0118` 2b); absent on a family page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frame: Option<super::frame::FrameView>,
+    /// The fabric line heading an embroidery page's group (`specs/0160` criterion 99): "Fabric:
+    /// Knit (T-shirt). Cut-away stabiliser."; absent without a fabric. Not a check.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fabric: Option<String>,
+    /// A CNC job's tools while it uses two or more (`specs/0161` criteria 73, 74, 76): Group by
+    /// tool, the Tool order and the stick-out line; absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tools: Option<crate::session::cnc::tool_order::ToolOrderView>,
+    /// An embroidery page's Trim over in mm (`specs/0160` criterion 111, `ux-notes.md` 23.6);
+    /// absent on every other page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trim_over: Option<f64>,
 }
 
 /// The Start pick (criterion 38; UX P29; `specs/0118` W42, W43): one value of three, User origin
@@ -311,6 +323,9 @@ impl Session {
             send,
             toolpath_view: self.toolpath_view_pressed(job.manufacturing),
             frame: Some(self.frame_view(&job)),
+            fabric: None,
+            tools: None,
+            trim_over: None,
         })
     }
 

@@ -485,14 +485,9 @@ pub fn thick_line(a: Point, b: Point, width_mm: f64, color: RgbaColor) -> DrawLi
 }
 
 /// [`thick_line`] appended to `list` in place: the same triangles without a list of its own
-/// (the fixture layer draws tens of thousands of them per frame, `0113` criterion 42a).
-pub(crate) fn push_thick_line(
-    list: &mut DrawList,
-    a: Point,
-    b: Point,
-    width_mm: f64,
-    color: RgbaColor,
-) {
+/// (the fixture layer draws tens of thousands of them per frame, `0113` criterion 42a; a
+/// family page's Operations view, `0159` criterion 30).
+pub fn push_thick_line(list: &mut DrawList, a: Point, b: Point, width_mm: f64, color: RgbaColor) {
     let direction = a.vector_to(b);
     if direction.length() <= f64::EPSILON {
         return;

@@ -25,6 +25,9 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("add_plotter_page", "Add plotter page"),
     ("add_embroidery_page", "Add embroidery page"),
     ("add_cnc_page", "Add CNC page"),
+    // `specs/0159-cutting-plotter` criteria 61, 62: the Test cut tool and its bar.
+    ("add_test_cut", "Add test cut"),
+    ("edit_test_cut", "Edit test cut"),
     ("delete_placement", "Delete placement"),
     ("delete_fixture", "Remove fixture"),
     ("set_fixture_visible", "Show or hide fixture"),
@@ -125,6 +128,12 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("move_start_point", "Move start point"),
     ("automatic_start", "Automatic start"),
     ("direction", "Direction"),
+    // `specs/0160-embroidery` criterion 108: a fill's End marker.
+    ("move_end_point", "Move end point"),
+    ("automatic_end", "Automatic end"),
+    // `specs/0160-embroidery` criterion 84: a Circular item's own centre in one operation.
+    ("move_centre", "Move centre"),
+    ("reset_centre", "Reset centre"),
     // `specs/0112-test-grid-and-materials` plan.md (UX section 11): the grid object, the
     // Materials tab and its tests.
     ("place_test_grid", "Place test grid"),
@@ -163,6 +172,12 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("add_tool", "Add tool"),
     ("edit_tool", "Edit tool"),
     ("remove_tool", "Remove tool"),
+    // `specs/0161-cnc-output` slice 5: the page's Material and Save to library.
+    ("use_cnc_material", "Use material"),
+    ("save_tool_to_library", "Save to library"),
+    // `specs/0161-cnc-output` slice 6: Group by tool and the Tool order.
+    ("group_by_tool", "Group by tool"),
+    ("cnc_tool_order", "Tool order"),
     ("edit_z_travel", "Edit Z travel"),
     ("edit_spindle_max", "Edit spindle max"),
     ("edit_safe_height", "Edit safe height"),

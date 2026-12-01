@@ -101,6 +101,39 @@ impl Document {
         self.write_output_register(id, field, value, label)
     }
 
+    /// The save refresh of process registers (ADR 0054 §3, `specs/0160-embroidery` `adrs.md`
+    /// EM24: a page's fabric values last seen): writes each `(manufacturing, field, value)` as
+    /// [`Document::set_process_register`] does, all in one commit with the reserved label of the
+    /// material refresh, which is no step of the stacks and no row of the history list.
+    /// `Ok(false)` when every register already holds its value.
+    ///
+    /// # Errors
+    /// [`OperationError::NoSuchManufacturing`] when an id names no live manufacturing; nothing
+    /// is written then.
+    pub fn refresh_process_registers(
+        &self,
+        writes: &[(NodeId, &str, serde_json::Value)],
+    ) -> Result<bool, OperationError> {
+        let mut targets = Vec::with_capacity(writes.len());
+        for (id, field, value) in writes {
+            let (meta, key) = self.output_register(*id, field)?;
+            targets.push((meta, key, crate::manufacturing_codec::loro_of(value)));
+        }
+        let mut changed = false;
+        self.commit_reserved(crate::history::LABEL_REFRESH_MATERIAL_NUMBERS, |_| {
+            for (meta, key, value) in targets {
+                let stored = match meta.get(&key) {
+                    Some(ValueOrContainer::Value(stored)) => Some(stored),
+                    _ => None,
+                };
+                if stored.as_ref() != Some(&value) && meta.insert(&key, value).is_ok() {
+                    changed = true;
+                }
+            }
+        });
+        Ok(changed)
+    }
+
     /// Writes `value` (`None` deletes the register) in one step `label`; `Ok(false)` when it is
     /// already stored.
     fn write_output_register(

@@ -147,7 +147,7 @@ fn criterion_22_a_cnc_machine_holds_fixture_sets_like_the_laser() {
     assert_eq!(record.fixture_sets.len(), 1);
     assert_eq!(record.fixture_sets[0].name, "Spoilboard");
     let text = write_record(&record);
-    assert!(text.contains("\"format_version\": 10") && text.contains("Spoilboard"));
+    assert!(text.contains("\"format_version\": 12") && text.contains("Spoilboard"));
     // Undo of the rename takes the record back, redo forward again.
     let name = |s: &Session| {
         s.manufacturing.cnc.find(&id).unwrap().fixture_sets[0]
@@ -169,7 +169,7 @@ fn criterion_22_a_cnc_machine_holds_fixture_sets_like_the_laser() {
 }
 
 #[test]
-fn criterion_4_one_default_tool_ranges_and_one_tool_per_job() {
+fn criterion_4_71_one_default_tool_ranges_and_two_tools_change_in_one_job() {
     let mut s = cnc();
     let v = view(&s);
     assert_eq!(v["tools"][0]["name"], "Flat 3.175 mm");
@@ -178,7 +178,7 @@ fn criterion_4_one_default_tool_ranges_and_one_tool_per_job() {
         "2 flutes · 800 mm/min · 12,000 rpm · 1 mm down"
     );
     let first = v["tools"][0]["id"].as_str().unwrap().to_owned();
-    let second = s.add_cnc_tool([3; 16]).unwrap();
+    let second = s.add_cnc_tool("flat", [3; 16]).unwrap();
     assert_eq!(undo_name(&mut s), "Add tool");
     assert!(s.edit_cnc_tool(&second, "diameter_mm", "30").is_err());
     assert_eq!(s.edit_cnc_tool(&second, "diameter_mm", "6"), Ok(true));
@@ -188,17 +188,28 @@ fn criterion_4_one_default_tool_ranges_and_one_tool_per_job() {
     s.selection.set(&[b]);
     let op2 = s.press_cnc_profile("outside", true).unwrap();
     assert_eq!(s.edit_cnc_setting(op2, "tool", &second), Ok(true));
-    assert!(
-        checks(&s)
-            .contains(&"block: Profile 2 uses another tool. One tool per job for now.".to_owned())
-    );
-    assert!(s.cnc_export().is_none());
-    // Deleting the used tool moves Profile 2 to the first tool.
+    // Slice 6 (criterion 71): two tools no longer block; the file changes tool once.
+    assert!(checks(&s).iter().all(|c| !c.contains("One tool per job")));
+    let file = String::from_utf8(s.cnc_export().unwrap().bytes).unwrap();
+    assert_eq!(file.matches("\nM0\n").count(), 1, "{file}");
+    // Since slice 5 (criterion 65, UX M14): deleting a used library tool keeps Profile 2 on its
+    // stored copy, listed under "In this project"; a built-in cannot be deleted.
     assert!(s.remove_cnc_tool(&second));
-    assert_eq!(undo_name(&mut s), "Remove tool");
+    assert_eq!(undo_name(&mut s), "Delete tool");
     let v = view(&s);
-    assert_eq!(v["operations"][1]["numbers"]["tool"], first.as_str());
-    assert!(!s.remove_cnc_tool(&first), "the last tool stays");
+    assert_eq!(v["operations"][1]["numbers"]["tool"], second.as_str());
+    let copy = v["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == second.as_str())
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (copy["section"].as_str(), copy["name"].as_str()),
+        (Some("project"), Some("Flat 6 mm"))
+    );
+    assert!(!s.remove_cnc_tool(&first), "a built-in stays");
 }
 
 #[test]
@@ -271,7 +282,12 @@ fn criteria_11_12_14_18_19_the_view_the_file_and_the_send_agree() {
     let values = s.active_cnc().unwrap().copy.values;
     let planned = plan_time(&text, &grbl_settings(&values)).total.get();
     let v = view(&s);
-    assert_eq!(v["play"]["length"].as_f64().unwrap(), planned);
+    // The view plans each travel and cut from rest to rest (`plan.rs`): within 1 % of the file.
+    let shown = v["play"]["length"].as_f64().unwrap();
+    assert!(
+        shown >= planned - 1e-9 && shown <= planned * 1.01,
+        "{shown} {planned}"
+    );
     assert!(v["total"]["time"].as_str().unwrap().starts_with("About "));
     // The Toolpath view draws the moves.
     let page_id = s.active_cnc().unwrap().page.id;
@@ -292,6 +308,26 @@ fn criteria_11_12_14_18_19_the_view_the_file_and_the_send_agree() {
     assert_eq!(sent.address, "127.0.0.1:7447");
 }
 
+/// The view plans each operation from rest to rest (`plan.rs`); the file's planner runs the job
+/// as one plan. The view's time is never under the file's and stays within 1 % of it here.
+#[test]
+fn criterion_18_the_view_time_of_two_operations_is_within_a_percent_of_the_file_s() {
+    let mut s = cnc();
+    let a = rect(&mut s, 20.0, 20.0, 50.0, 30.0);
+    let b = rect(&mut s, 100.0, 20.0, 40.0, 40.0);
+    let _ = assign(&mut s, "outside", &[a]);
+    let _ = assign(&mut s, "inside", &[b]);
+    let text = String::from_utf8(s.export_job("Parts.curvyo").unwrap().bytes).unwrap();
+    let values = s.active_cnc().unwrap().copy.values;
+    let file = plan_time(&text, &grbl_settings(&values)).total.get();
+    let shown = view(&s)["play"]["length"].as_f64().unwrap();
+    eprintln!("two operations: view {shown} s, file {file} s");
+    assert!(
+        shown >= file - 1e-9 && shown <= file * 1.01,
+        "{shown} {file}"
+    );
+}
+
 #[test]
 fn criterion_6_inner_holes_run_before_their_outline_in_the_file() {
     let mut s = cnc();
@@ -300,7 +336,7 @@ fn criterion_6_inner_holes_run_before_their_outline_in_the_file() {
     assign(&mut s, "outside", &[outer]);
     assign(&mut s, "inside", &[inner]);
     let page = s.active_cnc().unwrap();
-    let job = s.cnc_job(&page);
+    let job = s.cnc_job(&page, super::job::CncBuild::Export);
     assert_eq!(job.job.reports.len(), 2);
     assert!(job.job.reports.iter().all(|r| r.loops == 1));
 }
@@ -326,4 +362,33 @@ fn reset_to_tool_is_one_step_for_feed_and_plunge() {
     assert_eq!(numbers(&s), (Some(800.0), Some(300.0)), "the tool's feeds");
     s.undo();
     assert_eq!(numbers(&s), typed, "one undo brings both back");
+}
+
+/// The Toolpath view's frames read a held job view (`held_view.rs`): held while nothing
+/// changes, built anew after a document edit and after an edit of a library tool, which is the
+/// session's, not the document's.
+#[test]
+fn criterion_32_b_the_held_job_view_follows_a_setting_and_a_library_tool_edit() {
+    let mut s = cnc();
+    let a = rect(&mut s, 20.0, 20.0, 50.0, 30.0);
+    let op = assign(&mut s, "outside", &[a]);
+    let tool = s.add_cnc_tool("flat", [7; 16]).unwrap();
+    let held = |s: &Session| s.held_cnc_job(&s.active_cnc().unwrap());
+    let fresh = |s: &Session| {
+        let page = s.active_cnc().unwrap();
+        s.cnc_job(&page, super::job::CncBuild::Cached)
+            .job
+            .moves
+            .clone()
+    };
+    let before = held(&s);
+    assert!(std::sync::Arc::ptr_eq(&before, &held(&s)), "held");
+    assert_eq!(s.edit_cnc_setting(op, "tool", &tool), Ok(true));
+    let set = held(&s);
+    assert!(!std::sync::Arc::ptr_eq(&before, &set));
+    assert_eq!(set.job.moves, fresh(&s));
+    assert_eq!(s.edit_cnc_tool(&tool, "diameter_mm", "8"), Ok(true));
+    let edited = held(&s);
+    assert_ne!(edited.job.moves, set.job.moves);
+    assert_eq!(edited.job.moves, fresh(&s));
 }

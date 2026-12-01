@@ -1,59 +1,100 @@
-//! The job of the active plotter page (`specs/0159-cutting-plotter` criteria 6, 7, 9, 10, `adrs.md`
-//! PL5, PL8, PL9): each operation's items from the output page's leaf index in page mm, the
-//! cutter-core job built from them, and the items outside the cut area.
+//! The job of the active plotter page (`specs/0159-cutting-plotter` criteria 6, 7, 9, 10, 24,
+//! `adrs.md` PL5, PL8, PL9, OV6): each operation's items by the nearest rule in page mm, the
+//! cutter-core job ordered from the effect cache (built from scratch for Export), and the items
+//! outside the cut area.
+
+use std::sync::Arc;
 
 use curvyo_cutter_core::{
-    CutterJob, ItemOutline, JobItem, JobOperation, OutputFormat, build_job, outside_cut_area,
+    CutterJob, CutterSettings, ItemOutline, ItemPath, JobItem, JobOperation, OpKind, OutputFormat,
+    PathOperation, PathOptions, build_job, order_job, outside_cut_area,
 };
 use curvyo_document_core::{NodeId, Point};
 use curvyo_laser_core::job::{LeafGeometry, LeafOutline};
 
 use super::super::Session;
+use super::super::operations::family_effects::family_members;
 use super::PlotterPage;
 
 /// The job of a plotter page and what its checks read.
 pub(in crate::session) struct PlotterJob {
     /// How many stored numbers of its operations read as their default (criterion 17).
     pub(in crate::session) damaged: usize,
-    /// The built job.
-    pub(in crate::session) job: CutterJob,
+    /// The built job (held between views while its effects hold, `held_job.rs`).
+    pub(in crate::session) job: Arc<CutterJob>,
+    /// For each operation of the job, its index in the page's list.
+    pub(in crate::session) list_index: Vec<usize>,
     /// The nodes of the items outside the cut area (criterion 6).
     pub(in crate::session) outside: Vec<NodeId>,
     /// How many items each operation holds, in list order.
     pub(in crate::session) counts: Vec<usize>,
+    /// The operations with Output on whose tool the machine lacks, left out (criterion 50): their
+    /// list index and the tool.
+    pub(in crate::session) missing: Vec<(usize, curvyo_cutter_core::Tool)>,
+}
+
+/// Where a plotter job's paths come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::session) enum JobBuild {
+    /// From the effect cache, in page mm: the Toolpath view, play, the summary and the checks
+    /// (`adrs.md` OV6).
+    Cached,
+    /// From scratch for the file: on a Design Space profile on its sheet, as the writer counts
+    /// (ADR 0098 decision 1), else in page mm.
+    Export,
 }
 
 impl Session {
-    /// The job of `page`: its operations in list order, each with the leaves whose key chain one
-    /// of its members names, both Cut and Draw following the leaf's own outlines (PL8). With
-    /// `on_mat` on a Design Space profile the outlines are on its sheet, as the writer counts
-    /// (ADR 0098 decision 1); else in page mm. The checks read page mm either way.
-    pub(in crate::session) fn plotter_job(&self, page: &PlotterPage, on_mat: bool) -> PlotterJob {
+    /// The job of `page`: its operations in list order, each with the leaves it holds by the
+    /// nearest rule (`adrs.md` OV2), both Cut and Draw following the leaf's own outlines (PL8).
+    /// The checks read page mm either way.
+    pub(in crate::session) fn plotter_job(
+        &self,
+        page: &PlotterPage,
+        source: JobBuild,
+    ) -> PlotterJob {
+        let mut built = PlotterJob {
+            damaged: 0,
+            job: Arc::default(),
+            list_index: Vec::new(),
+            outside: Vec::new(),
+            counts: vec![0; page.operations.len()],
+            missing: Vec::new(),
+        };
         let Some(manufacturing) = self.document.manufacturing(page.id) else {
-            return PlotterJob {
-                damaged: 0,
-                job: CutterJob::default(),
-                outside: Vec::new(),
-                counts: Vec::new(),
-            };
+            return built;
         };
         let leaves = self.output_leaves(&manufacturing);
         let geometry = self.leaf_geometries(&manufacturing, &leaves);
+        let members = family_members(&page.operations, &leaves);
         let mut operations = Vec::new();
         let mut items: Vec<(NodeId, (Point, Point))> = Vec::new();
-        let mut counts = Vec::new();
-        let mut damaged = 0;
-        for op in &page.operations {
+        let mut test_cuts = false;
+        for (list, (op, members)) in page.operations.iter().zip(&members).enumerate() {
+            if super::test_cut::is_test_cut(op) {
+                // Criterion 61: each cell runs at its own pressure, one Cut per cell.
+                let cells = self.test_cut_job(page, op, members, &leaves, &geometry, source);
+                built.counts[list] = cells.iter().map(|c| c.items.len()).sum();
+                if op.output {
+                    test_cuts = true;
+                    let (_, bad) = page.test_cut_fields(op);
+                    built.damaged += bad;
+                    operations.extend(cells.into_iter().map(|cell| (list, cell)));
+                }
+                continue;
+            }
             let Some(kind) = PlotterPage::kind_of(op) else {
-                counts.push(0);
                 continue;
             };
+            let missing = page.missing_tool(op);
+            if let Some(tool) = missing.filter(|_| op.output) {
+                built.missing.push((list, tool));
+            }
+            let runs = op.output && missing.is_none();
             let mut job_items = Vec::new();
-            for (stacking, (leaf, geometry)) in leaves.iter().zip(geometry.iter()).enumerate() {
-                if !leaf.chain.iter().any(|key| op.members.contains(key)) {
-                    continue;
-                }
-                let Some(outlines) = geometry.as_ref().map(outlines_of) else {
+            for &stacking in members {
+                let leaf = &leaves[stacking];
+                let Some(outlines) = geometry[stacking].as_ref().map(outlines_of) else {
                     continue;
                 };
                 if outlines.is_empty() {
@@ -61,13 +102,13 @@ impl Session {
                 }
                 if let (Some(node), Some(bounds)) =
                     (super::super::output::select_id(leaf), bounds_of(&outlines))
-                    && op.output
+                    && runs
                     && !items.iter().any(|(n, _)| *n == node)
                 {
                     items.push((node, bounds));
                 }
                 job_items.push(JobItem {
-                    outlines: if on_mat
+                    outlines: if source == JobBuild::Export
                         && page.copy.values.output_format == OutputFormat::DesignSpaceSvg
                     {
                         outlines.into_iter().map(onto_sheet).collect()
@@ -77,32 +118,213 @@ impl Session {
                     stacking: u32::try_from(stacking).unwrap_or(u32::MAX),
                 });
             }
-            counts.push(job_items.len());
-            if !op.output {
+            built.counts[list] = job_items.len();
+            // Output off, or the machine lacks the tool: Export writes nothing for it and is not
+            // blocked by it (criterion 50).
+            if !runs {
                 continue;
             }
-            let (settings, bad) = page.settings_of(kind, op);
-            damaged += bad;
-            operations.push(JobOperation {
-                name: op.name.clone(),
-                kind,
-                settings,
-                items: job_items,
-            });
+            let (settings, bad) = self.plotter_run_settings(page, kind, op);
+            let (options, bad_options) = PlotterPage::options_of(kind, op);
+            built.damaged += bad + bad_options;
+            let material = self.job_material(page, kind, op);
+            // The knife numbers run on HPGL only; Design Space does its own (criteria 34, 40).
+            let options = options.for_output(page.copy.values.output_format.sets_numbers());
+            operations.push((
+                list,
+                JobOperation {
+                    name: op.name.clone(),
+                    kind,
+                    settings,
+                    options,
+                    items: job_items,
+                    material,
+                },
+            ));
         }
         let area = page.cut_area();
         let bounds: Vec<(Point, Point)> = items.iter().map(|(_, b)| *b).collect();
-        let outside = outside_cut_area(&bounds, area)
+        built.outside = outside_cut_area(&bounds, area)
             .into_iter()
             .map(|index| items[index].0)
             .collect();
-        PlotterJob {
-            damaged,
-            job: build_job(&operations),
-            outside,
-            counts,
-        }
+        built.list_index = operations.iter().map(|(list, _)| *list).collect();
+        built.job = match source {
+            // A test cut's cells are not in the effect cache: the page builds from scratch
+            // while one runs (Proposal; 10 cells are 20 small paths).
+            JobBuild::Cached if !test_cuts => self.plotter_job_from_cache(page, &operations),
+            JobBuild::Export | JobBuild::Cached => {
+                let ops: Vec<JobOperation> = operations.into_iter().map(|(_, op)| op).collect();
+                Arc::new(build_job(&ops))
+            }
+        };
+        built
     }
+
+    /// The text a linked group's Design Space label gains (criterion 60), `None` on HPGL or
+    /// without a material.
+    fn job_material(
+        &self,
+        page: &PlotterPage,
+        kind: OpKind,
+        op: &curvyo_document_core::OperationSnapshot,
+    ) -> Option<String> {
+        if page.copy.values.output_format != OutputFormat::DesignSpaceSvg {
+            return None;
+        }
+        self.op_material(page, kind, op)
+            .0
+            .map(|m| m.design_space_text())
+    }
+
+    /// The job operations of test cut `op`'s cells: its `members` grouped by their cell register.
+    fn test_cut_job(
+        &self,
+        page: &PlotterPage,
+        op: &curvyo_document_core::OperationSnapshot,
+        members: &[usize],
+        leaves: &[super::super::operations::index::IndexedLeaf],
+        geometry: &[Option<LeafGeometry>],
+        source: JobBuild,
+    ) -> Vec<JobOperation> {
+        let (fields, _) = page.test_cut_fields(op);
+        let cells = self.test_cut_cells(op);
+        let mut items: Vec<Vec<JobItem>> = vec![Vec::new(); usize::from(fields.cells)];
+        for &stacking in members {
+            let Some(node) = super::super::output::select_id(&leaves[stacking]) else {
+                continue;
+            };
+            let Some(&(_, cell)) = cells.iter().find(|(n, _)| *n == node) else {
+                continue;
+            };
+            let Some(outlines) = geometry[stacking].as_ref().map(outlines_of) else {
+                continue;
+            };
+            let outlines = if source == JobBuild::Export
+                && page.copy.values.output_format == OutputFormat::DesignSpaceSvg
+            {
+                outlines.into_iter().map(onto_sheet).collect()
+            } else {
+                outlines
+            };
+            if let Some(slot) = items.get_mut(usize::from(cell)) {
+                slot.push(JobItem {
+                    outlines,
+                    stacking: u32::try_from(stacking).unwrap_or(u32::MAX),
+                });
+            }
+        }
+        curvyo_cutter_core::cell_operations(&op.name, &fields, items)
+    }
+
+    /// The job of `operations` (list index and operation) from the plotter's effect cache: the
+    /// held one while every item's effect and every number holds (criterion 55).
+    fn plotter_job_from_cache(
+        &self,
+        page: &PlotterPage,
+        operations: &[(usize, JobOperation)],
+    ) -> Arc<CutterJob> {
+        let Some(checked) = self.plotter_effects(page, None) else {
+            return Arc::default();
+        };
+        let params: PlotterJobParams = (
+            page.id,
+            operations
+                .iter()
+                .map(|(list, op)| {
+                    let leaves = checked.ops[*list]
+                        .iter()
+                        .map(|p| u32::try_from(p.leaf).unwrap_or(u32::MAX))
+                        .collect();
+                    (
+                        *list,
+                        op.name.clone(),
+                        op.kind,
+                        (op.settings, op.material.clone()),
+                        op.options,
+                        leaves,
+                    )
+                })
+                .collect(),
+        );
+        let effects = operations
+            .iter()
+            .flat_map(|(list, _)| checked.ops[*list].iter().map(|p| Arc::clone(&p.effect)))
+            .collect();
+        // Numbers and the label move no path: a material's set edit restamps the held job
+        // (criterion 66, PL25).
+        let same_paths = |a: &PlotterJobParams, b: &PlotterJobParams| {
+            a.0 == b.0
+                && a.1.len() == b.1.len()
+                && a.1.iter().zip(&b.1).all(|(x, y)| {
+                    x.0 == y.0 && x.1 == y.1 && x.2 == y.2 && x.4 == y.4 && x.5 == y.5
+                })
+        };
+        let patch = |held: &CutterJob| {
+            let mut job = held.clone();
+            for (run, (_, op)) in job.operations.iter_mut().zip(operations) {
+                run.settings = op.settings;
+                run.material.clone_from(&op.material);
+            }
+            job
+        };
+        self.manufacturing.effects.plotter_job.job_patched(
+            params,
+            effects,
+            same_paths,
+            patch,
+            || assemble(&checked, operations),
+        )
+    }
+}
+
+/// What a plotter job is assembled from beside its effects: the page, and per running operation
+/// its list index, name, kind, numbers with the material's label text, options and its items'
+/// leaves.
+pub(in crate::session) type PlotterJobParams = (
+    NodeId,
+    Vec<(
+        usize,
+        String,
+        OpKind,
+        (CutterSettings, Option<String>),
+        PathOptions,
+        Vec<u32>,
+    )>,
+);
+
+/// The ordered job of `operations` from `checked`'s effects.
+fn assemble(
+    checked: &super::super::operations::family_effects::Checked<Vec<ItemPath>>,
+    operations: &[(usize, JobOperation)],
+) -> CutterJob {
+    let items: Vec<Vec<(u32, &[ItemPath])>> = operations
+        .iter()
+        .map(|(list, _)| {
+            checked.ops[*list]
+                .iter()
+                .map(|p| {
+                    (
+                        u32::try_from(p.leaf).unwrap_or(u32::MAX),
+                        p.effect.as_slice(),
+                    )
+                })
+                .collect()
+        })
+        .collect();
+    let ops: Vec<PathOperation<'_>> = operations
+        .iter()
+        .zip(&items)
+        .map(|((_, op), items)| PathOperation {
+            name: &op.name,
+            kind: op.kind,
+            settings: op.settings,
+            options: op.options,
+            items,
+            material: op.material.as_deref(),
+        })
+        .collect();
+    order_job(&ops)
 }
 
 /// `outline` on the Design Space sheet: moved by the sheet's margin.
@@ -118,7 +340,7 @@ fn onto_sheet(outline: ItemOutline) -> ItemOutline {
 }
 
 /// A leaf's outlines as the plotter follows them: a path's own outlines, an image's frame.
-fn outlines_of(geometry: &LeafGeometry) -> Vec<ItemOutline> {
+pub(super) fn outlines_of(geometry: &LeafGeometry) -> Vec<ItemOutline> {
     let convert = |o: &LeafOutline| ItemOutline {
         anchors: o.anchors.clone(),
         closed: o.closed,

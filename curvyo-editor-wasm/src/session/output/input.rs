@@ -59,7 +59,7 @@ pub(in crate::session) fn select_id(leaf: &IndexedLeaf) -> Option<NodeId> {
 
 /// The page-mm maps of a laser page: the page's own (document to page) first, then each
 /// placement's in placement order.
-pub(super) fn page_maps(
+pub(in crate::session) fn page_maps(
     session: &Session,
     manufacturing: &curvyo_document_core::ManufacturingSnapshot,
 ) -> Vec<Affine> {

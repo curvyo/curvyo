@@ -23,6 +23,7 @@ fn state_of(list: &LibraryList) -> LibraryState {
         LibraryKind::Machine,
         LibraryKind::Material,
         LibraryKind::GeneratorPreset,
+        LibraryKind::Tool,
     ] {
         for entry in list.entries(kind) {
             state.insert((kind, entry.id), (entry.sync, entry.text));
@@ -74,6 +75,7 @@ impl DeviceGroupGlue {
             "machines": rows(LibraryKind::Machine).collect::<Vec<_>>(),
             "materials": rows(LibraryKind::Material).collect::<Vec<_>>(),
             "generator_presets": rows(LibraryKind::GeneratorPreset).collect::<Vec<_>>(),
+            "tools": rows(LibraryKind::Tool).collect::<Vec<_>>(),
             "online": self.online,
             "acked": self.library_acked(),
             "state": state,
@@ -187,6 +189,27 @@ impl DeviceGroupGlue {
     /// The library entries that changed since the last call, for the page's session to apply.
     pub fn take_library_arrivals(&mut self) -> Vec<LibraryArrival> {
         self.library_arrivals.drain(..).collect()
+    }
+
+    /// The entries the list held when the group resumed (`specs/0159` L4), once.
+    pub fn take_library_held(&mut self) -> Vec<LibraryArrival> {
+        std::mem::take(&mut self.library_held)
+    }
+
+    /// Every entry of the list as an arrival of a new item.
+    pub(super) fn held_entries(&self) -> Vec<LibraryArrival> {
+        state_of(&self.library)
+            .into_iter()
+            .map(|((kind, id), (sync, text))| LibraryArrival {
+                kind,
+                id,
+                change: ArrivalChange::Arrived {
+                    sync,
+                    text,
+                    previous: None,
+                },
+            })
+            .collect()
     }
 
     /// Pushes the library's changes since the last push, beside the devices list's.

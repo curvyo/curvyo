@@ -12,7 +12,10 @@ use curvyo_laser_core::job::{LeafGeometry, LeafOutline};
 /// The geometry of `object` mapped by `map` (document space to page mm); an image's working
 /// image is left out (the job input adds it for an Engrave, `input.rs`). `None` for an object
 /// with no outline (a dimension, a text not laid out yet).
-pub(super) fn leaf_geometry(object: &ObjectSnapshot, map: Affine) -> Option<LeafGeometry> {
+pub(in crate::session) fn leaf_geometry(
+    object: &ObjectSnapshot,
+    map: Affine,
+) -> Option<LeafGeometry> {
     let outlines = match object {
         ObjectSnapshot::Image(image) => {
             return Some(LeafGeometry::Image {

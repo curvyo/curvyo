@@ -1,20 +1,25 @@
 //! The stitch plan of an embroidery page (`specs/0160-embroidery` criteria 7 to 10, 12, `adrs.md`
-//! EM2, EM3, EM6, EM10): each item's needle points from the port, tied in and off, placed from
+//! EM2, EM3, EM6, EM10, EM14): each item's needle points ([`crate::item_runs`]), tied in and off, placed from
 //! the work-area centre and rounded once, the items of an operation in nearest-next order, and the one
 //! stitch list the Toolpath view, the summary and the DST all read.
 
 use std::ops::Range;
 
-use curvyo_document_core::{Point, Tolerance};
-use curvyo_geometry_core::{OrderUnit, OutlineTriple, PointUm, flatten_outline, nearest_order};
-use curvyo_inkstitch_core::{
-    Mm, RUNNING_TOLERANCE, repeat_passes, running_stitch, satin_zigzag, tatami_fill, tie_in,
-    tie_off,
-};
+use curvyo_document_core::Point;
+use curvyo_document_core::own_entries::Entry;
+use curvyo_geometry_core::{OrderUnit, OutlineTriple, PointUm, WidthPoint, nearest_order};
+use curvyo_inkstitch_core::{Mm, tie_in, tie_off};
 
-use crate::emit::Emitter;
-use crate::operation::{EmbroiderySettings, OpKind, ThreadColour};
+use crate::emit::{Emitter, split};
+use crate::fill_ends::FillTargets;
+use crate::item_direction::{AutoSide, directed};
+use crate::item_runs::{LeftOut, item_runs_toward};
+use crate::operation::{OpKind, ThreadColour};
+use crate::operation_settings::EmbroiderySettings;
+use crate::profile::DST_MAX_STITCH;
+use crate::sewing_order::{Order, SewingOrder};
 use crate::stitch::{Stitch, StitchPoint, TenthMm};
+use crate::stitch_order::sorted;
 
 /// The flattening tolerance: a needle point on a flattened line stays within 0.01 mm of the
 /// curve before rounding (as the plotter's).
@@ -38,8 +43,29 @@ pub struct PlanItem {
     pub outlines: Vec<ItemOutline>,
     /// Its stroke width: the satin's column width.
     pub stroke_width: Mm,
+    /// The width profile of a single path (`specs/0110`), empty for a constant width: a Satin
+    /// column's local width as a multiplier of the stroke width (criterion 56 (c)).
+    pub width_points: Vec<WidthPoint>,
     /// Its stacking order, the nearest order's tie-breaker.
     pub stacking: u32,
+    /// The guide line a Guided area follows, set by [`crate::assign_guides`] (criterion 82).
+    pub guide: Option<ItemOutline>,
+    /// A Circular item's own centre in page mm, `None` for its centroid (criterion 84).
+    pub centre: Option<Point>,
+    /// Its own start points, directions and fill markers in the operation (criteria 106 to 108).
+    pub sewing: ItemSewing,
+}
+
+/// Where and which way one item is sewn in its operation (criteria 106 to 108); the default is
+/// Automatic.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ItemSewing {
+    /// Per outline, by index: its set start point and direction; missing or `None` is Automatic.
+    pub entries: Vec<Option<Entry>>,
+    /// A fill's Start marker in page mm.
+    pub fill_start: Option<Point>,
+    /// A fill's End marker in page mm.
+    pub fill_end: Option<Point>,
 }
 
 /// One operation of the page, in list order.
@@ -53,6 +79,8 @@ pub struct PlanOperation {
     pub thread: ThreadColour,
     /// Its items.
     pub items: Vec<PlanItem>,
+    /// Its order, travel, trim and tie settings (criteria 109 to 111).
+    pub sewing: SewingOrder,
 }
 
 /// One run of needle points without a jump: a line, an outline, a fill section.
@@ -79,6 +107,11 @@ pub struct StitchPlan {
     pub narrow: Vec<usize>,
     /// Per operation: how many of its items had no closed area to fill.
     pub no_area: Vec<usize>,
+    /// Per operation: a Ripple's fewest copies placed over its items (criterion 48, Proposal).
+    pub placed: Vec<Option<usize>>,
+    /// Per operation: the indices of its items that gave a Satin column no two rails, in item
+    /// order (criterion 56; the warn check selects them).
+    pub no_rails: Vec<Vec<usize>>,
 }
 
 /// Maps page mm (Y down) to the DST frame: from `centre`, Y up, rounded once (EM3, EM10).
@@ -89,76 +122,16 @@ fn to_stitch(centre: Point, p: kurbo::Point) -> StitchPoint {
     }
 }
 
-/// The outline flattened in page mm; a closed one ends on its start.
-fn polyline(outline: &ItemOutline) -> Vec<kurbo::Point> {
-    let mut points: Vec<kurbo::Point> = flatten_outline(
-        &outline.anchors,
-        outline.closed,
-        Tolerance::from_mm(FLATTEN_MM),
-    )
-    .into_iter()
-    .map(|p| kurbo::Point::new(p.x, p.y))
-    .collect();
-    if outline.closed && points.len() > 1 && points.first() != points.last() {
-        points.push(points[0]);
-    }
-    points
-}
-
-/// The runs of one item in page mm, without ties, and whether it was narrow or had no area.
-fn item_runs(
-    kind: OpKind,
-    s: EmbroiderySettings,
-    item: &PlanItem,
-) -> (Vec<Vec<kurbo::Point>>, bool, bool) {
-    let lines = || item.outlines.iter().map(polyline).filter(|l| l.len() >= 2);
-    match kind {
-        OpKind::Running => {
-            let runs = lines()
-                .map(|l| {
-                    repeat_passes(
-                        &running_stitch(&l, s.stitch_length(), RUNNING_TOLERANCE),
-                        s.repeats(),
-                    )
-                })
-                .collect();
-            (runs, false, false)
-        }
-        OpKind::Satin if item.stroke_width.get() < NARROW_SATIN_MM => {
-            let length = EmbroiderySettings::default().stitch_length();
-            let runs = lines()
-                .map(|l| running_stitch(&l, length, RUNNING_TOLERANCE))
-                .collect();
-            (runs, true, false)
-        }
-        OpKind::Satin => {
-            let runs = lines()
-                .map(|l| satin_zigzag(&l, item.stroke_width, s.zigzag_spacing()))
-                .collect();
-            (runs, false, false)
-        }
-        OpKind::Tatami => {
-            let rings: Vec<Vec<kurbo::Point>> = item
-                .outlines
-                .iter()
-                .filter(|o| o.closed)
-                .map(|o| {
-                    let mut ring = polyline(o);
-                    ring.pop();
-                    ring
-                })
-                .filter(|r| r.len() >= 3)
-                .collect();
-            if rings.is_empty() {
-                return (Vec::new(), false, true);
-            }
-            (
-                tatami_fill(&rings, s.angle(), s.row_spacing(), s.max_stitch()),
-                false,
-                false,
-            )
+/// A run placed in the DST frame, a repeat of the last point left out.
+fn placed(run: &[kurbo::Point], centre: Point) -> Vec<StitchPoint> {
+    let mut out: Vec<StitchPoint> = Vec::with_capacity(run.len());
+    for &p in run {
+        let at = to_stitch(centre, p);
+        if out.last() != Some(&at) {
+            out.push(at);
         }
     }
+    out
 }
 
 /// A run tied in and off (criterion 10) and placed in the DST frame.
@@ -180,63 +153,297 @@ fn um(p: StitchPoint) -> PointUm {
     PointUm::new(i64::from(p.x.get()) * 100, i64::from(p.y.get()) * 100)
 }
 
-/// The plan of `operations` (in list order) on a page whose work-area centre is `centre` (page mm):
-/// operations in order, the items of each nearest-next from where the last one ended, each run a
-/// block with a tie-in and a tie-off, no stitch longer than `max_stitch`, and an end.
+/// What one item sews in its operation (`adrs.md` EM11): its runs in the DST frame, each tied in
+/// and off (a Manual stitch's not, criterion 36) with every step already split to the maximum
+/// stitch, so the plan's Normal stitches of
+/// the item are exactly these runs' points.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ItemStitches {
+    /// The runs, each from its first needle point to its tie-off's last; none empty.
+    pub runs: Vec<Vec<StitchPoint>>,
+    /// The item was a satin too narrow to sew as one, run as running stitch (criterion 9).
+    pub narrow: bool,
+    /// The item had no closed area to fill.
+    pub no_area: bool,
+    /// A Ripple's fewest copies placed over its lines, the line itself included (criterion 48);
+    /// `None` for the other kinds.
+    pub placed: Option<usize>,
+    /// The item gave a Satin column no two rails and sews nothing (criterion 56).
+    pub no_rails: bool,
+    /// A Guided operation's guide line in the DST frame, which steers and sews nothing
+    /// (criterion 89); empty for every other item.
+    pub guide_line: Vec<Vec<StitchPoint>>,
+}
+
+/// The stitches item `item` sews in an operation of `kind` with `settings`, on a page whose
+/// work-area centre is `centre` (page mm), no stitch longer than `max_stitch` (at most the DST
+/// limit): the per-item step of [`build_plan`].
 #[must_use]
-pub fn build_plan(operations: &[PlanOperation], centre: Point, max_stitch: TenthMm) -> StitchPlan {
+pub fn item_stitches(
+    kind: OpKind,
+    settings: EmbroiderySettings,
+    sewing: SewingOrder,
+    item: &PlanItem,
+    centre: Point,
+    max_stitch: TenthMm,
+) -> ItemStitches {
+    let max = max_stitch.min(DST_MAX_STITCH);
+    let side = auto_side(sewing.order);
+    let turned = directed_item(kind, item, side);
+    let item = turned.as_ref().unwrap_or(item);
+    let targets = fill_targets(kind, item, side, sewing.travel);
+    let runs = item_runs_toward(kind, settings, item, targets);
+    let placed = |r: &Vec<kurbo::Point>| {
+        if runs.tied && sewing.ties {
+            tied(r, centre)
+        } else if runs.tied {
+            placed(r, centre)
+        } else {
+            r.iter().map(|&p| to_stitch(centre, p)).collect()
+        }
+    };
+    ItemStitches {
+        runs: runs
+            .runs
+            .iter()
+            .filter(|r| !r.is_empty())
+            .map(|r| split_run(&placed(r), max))
+            .collect(),
+        narrow: runs.narrow,
+        no_area: runs.left_out == Some(LeftOut::NoArea),
+        placed: runs.placed,
+        no_rails: runs.left_out == Some(LeftOut::NoRails),
+        guide_line: if kind == OpKind::Guided && crate::is_guide(item) {
+            item.outlines
+                .iter()
+                .map(|o| {
+                    let mut line: Vec<StitchPoint> = Vec::new();
+                    for p in crate::item_runs::polyline(o) {
+                        let at = to_stitch(centre, p);
+                        if line.last() != Some(&at) {
+                            line.push(at);
+                        }
+                    }
+                    line
+                })
+                .filter(|l| l.len() >= 2)
+                .collect()
+        } else {
+            Vec::new()
+        },
+    }
+}
+
+/// The side an Automatic item starts on under `order` (criterion 109).
+#[must_use]
+pub const fn auto_side(order: Order) -> AutoSide {
+    match order {
+        Order::RightToLeft => AutoSide::Right,
+        Order::LeftToRight => AutoSide::Left,
+        Order::Nearest | Order::Drawing => AutoSide::AsDrawn,
+    }
+}
+
+/// A line item with its outlines turned to their entries or `side` (criteria 106, 107, 109);
+/// `None` when every outline stays as drawn or the kind is a fill. A Satin column's rails turn
+/// together by its set direction only.
+fn directed_item(kind: OpKind, item: &PlanItem, side: AutoSide) -> Option<PlanItem> {
+    if kind.is_fill() {
+        return None;
+    }
+    let side = if kind == OpKind::SatinColumn {
+        AutoSide::AsDrawn
+    } else {
+        side
+    };
+    let entry = |i: usize| item.sewing.entries.get(i).copied().flatten();
+    let turned: Vec<Option<ItemOutline>> = item
+        .outlines
+        .iter()
+        .enumerate()
+        .map(|(i, o)| directed(o, entry(i), side))
+        .collect();
+    if turned.iter().all(Option::is_none) {
+        return None;
+    }
+    let mut out = item.clone();
+    for (slot, t) in out.outlines.iter_mut().zip(turned) {
+        if let Some(t) = t {
+            *slot = t;
+        }
+    }
+    Some(out)
+}
+
+/// A fill item's Start and End: its markers, else under `side` its rightmost and leftmost
+/// points (criteria 108, 109); and its operation's Travel (criterion 110).
+fn fill_targets(kind: OpKind, item: &PlanItem, side: AutoSide, travel: bool) -> FillTargets {
+    if !kind.is_fill() {
+        return FillTargets::default();
+    }
+    let points = || {
+        item.outlines
+            .iter()
+            .flat_map(|o| o.anchors.iter().map(|a| a.0))
+    };
+    let furthest = |sign: f64| {
+        points()
+            .reduce(|a, b| if sign * (b.x - a.x) > 1e-9 { b } else { a })
+            .map(|p| kurbo::Point::new(p.x, p.y))
+    };
+    let (auto_start, auto_end) = match side {
+        AutoSide::Right => (furthest(1.0), furthest(-1.0)),
+        AutoSide::Left => (furthest(-1.0), furthest(1.0)),
+        AutoSide::AsDrawn => (None, None),
+    };
+    let marker = |p: Option<Point>| p.map(|p| kurbo::Point::new(p.x, p.y));
+    let set_start = marker(item.sewing.fill_start);
+    let set_end = marker(item.sewing.fill_end).filter(|_| kind.takes_end());
+    FillTargets {
+        start: set_start.or(auto_start),
+        end: set_end.or(if kind.takes_end() { auto_end } else { None }),
+        travel,
+    }
+}
+
+/// `run` with each step longer than `max` split as the emitter splits it; a repeat of the
+/// current point left out.
+fn split_run(run: &[StitchPoint], max: TenthMm) -> Vec<StitchPoint> {
+    let Some(&first) = run.first() else {
+        return Vec::new();
+    };
+    let mut out = vec![first];
+    let mut at = first;
+    for &to in &run[1..] {
+        if to == at {
+            continue;
+        }
+        for point in split(at, to, max) {
+            out.push(point);
+            at = point;
+        }
+    }
+    out
+}
+
+/// One operation's stitched items in list order, as [`assemble_plan`] sews them.
+#[derive(Debug, Clone, Copy)]
+pub struct OperationStitches<'a> {
+    /// Its thread.
+    pub thread: ThreadColour,
+    /// Its items: the stacking order and the item's [`item_stitches`].
+    pub items: &'a [(u32, &'a ItemStitches)],
+    /// Its order, trim and tie settings.
+    pub sewing: SewingOrder,
+}
+
+/// The plan of `operations` (in list order) from their items' stitches: the items of each
+/// operation nearest-next from where the last one ended, each run a block entered with its
+/// colour change, trim and jumps, and an end.
+#[must_use]
+pub fn assemble_plan(operations: &[OperationStitches<'_>], trim_over: TenthMm) -> StitchPlan {
     let mut plan = StitchPlan::default();
-    let mut emitter = Emitter::new(max_stitch);
+    let mut emitter = Emitter::new(trim_over);
     let mut head = StitchPoint::ORIGIN;
     for (op_index, op) in operations.iter().enumerate() {
-        let mut narrow = 0;
-        let mut no_area = 0;
-        let items: Vec<Vec<Vec<StitchPoint>>> = op
+        plan.narrow
+            .push(op.items.iter().filter(|(_, s)| s.narrow).count());
+        plan.no_area
+            .push(op.items.iter().filter(|(_, s)| s.no_area).count());
+        plan.placed
+            .push(op.items.iter().filter_map(|(_, s)| s.placed).min());
+        plan.no_rails.push(
+            op.items
+                .iter()
+                .enumerate()
+                .filter(|(_, (_, s))| s.no_rails)
+                .map(|(i, _)| i)
+                .collect(),
+        );
+        let units: Vec<OrderUnit> = op
             .items
             .iter()
-            .map(|item| {
-                let (runs, is_narrow, is_empty) = item_runs(op.kind, op.settings, item);
-                narrow += usize::from(is_narrow);
-                no_area += usize::from(is_empty);
-                runs.iter()
-                    .filter(|r| !r.is_empty())
-                    .map(|r| tied(r, centre))
-                    .collect()
-            })
-            .collect();
-        plan.narrow.push(narrow);
-        plan.no_area.push(no_area);
-        let units: Vec<OrderUnit> = items
-            .iter()
-            .zip(&op.items)
-            .map(|(runs, item)| OrderUnit {
-                starts: runs
+            .map(|&(stacking, stitches)| OrderUnit {
+                starts: stitches
+                    .runs
                     .first()
                     .and_then(|r| r.first())
                     .map(|&p| um(p))
                     .into_iter()
                     .collect(),
-                rank: (item.stacking, 0),
+                rank: (stacking, 0),
                 parent: None,
-                done: runs.is_empty(),
+                done: stitches.runs.is_empty(),
             })
             .collect();
-        nearest_order(&units, um(head), |index, _| {
-            for run in &items[index] {
-                emitter.enter(run[0], op.thread);
+        let mut sew = |index: usize| -> StitchPoint {
+            let mut end = head;
+            for run in &op.items[index].1.runs {
+                emitter.enter(run[0], op.thread, (op_index, index), op.sewing.trim_after);
                 let start = emitter.len() - 1;
-                emitter.sew(&run[1..]);
+                emitter.sew_split(&run[1..]);
                 plan.blocks.push(Block {
                     operation: op_index,
                     item: index,
                     thread: op.thread,
                     stitches: start..emitter.len(),
                 });
-                head = *run.last().unwrap_or(&head);
+                end = *run.last().unwrap_or(&end);
             }
-            Some(um(head))
-        });
+            end
+        };
+        let start = um(head);
+        let mut last = head;
+        if let Some(order) = sorted(op.sewing.order, op.items) {
+            for index in order {
+                last = sew(index);
+            }
+        } else {
+            nearest_order(&units, start, |index, _| {
+                last = sew(index);
+                Some(um(last))
+            });
+        }
+        head = last;
     }
     plan.stitches = emitter.finish();
     plan
+}
+
+/// The plan of `operations` (in list order) on a page whose work-area centre is `centre` (page mm):
+/// each item's [`item_stitches`], then [`assemble_plan`].
+#[must_use]
+pub fn build_plan(
+    operations: &[PlanOperation],
+    centre: Point,
+    max_stitch: TenthMm,
+    trim_over: TenthMm,
+) -> StitchPlan {
+    let stitched: Vec<Vec<(u32, ItemStitches)>> = operations
+        .iter()
+        .map(|op| {
+            op.items
+                .iter()
+                .map(|item| {
+                    let s =
+                        item_stitches(op.kind, op.settings, op.sewing, item, centre, max_stitch);
+                    (item.stacking, s)
+                })
+                .collect()
+        })
+        .collect();
+    let refs: Vec<Vec<(u32, &ItemStitches)>> = stitched
+        .iter()
+        .map(|items| items.iter().map(|(k, s)| (*k, s)).collect())
+        .collect();
+    let ops: Vec<OperationStitches<'_>> = operations
+        .iter()
+        .zip(&refs)
+        .map(|(op, items)| OperationStitches {
+            thread: op.thread,
+            items,
+            sewing: op.sewing,
+        })
+        .collect();
+    assemble_plan(&ops, trim_over)
 }

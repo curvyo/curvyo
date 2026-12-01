@@ -2,13 +2,14 @@
 //! 9, 12, 13, `ux-notes.md` 3 to 7): machine, operations, checks, total, play and Export.
 
 use curvyo_embroidery_core::{
-    BUILTINS, EmbroiderySettings, OpKind, StitchKind, StitchPlan, summarise,
+    BUILTINS, OpKind, Order, StitchKind, StitchPlan, TrimAfter, summarise,
 };
 use serde_json::{Value, json};
 
 use super::super::Session;
 use super::EmbroideryPage;
 use super::job::EmbroideryJob;
+use super::line3::{line3, line3_typed, mm};
 
 /// "1 item", "3 items".
 fn items(n: usize) -> String {
@@ -42,25 +43,6 @@ fn grouped(n: usize) -> String {
         out.push(c);
     }
     out
-}
-
-/// A length without trailing zeros ("2.5 mm", "3 mm").
-fn mm(value: f64) -> String {
-    format!("{} mm", (value * 100.0).round() / 100.0)
-}
-
-/// The row's third line (UX 5.2).
-fn line3(kind: OpKind, s: EmbroiderySettings) -> String {
-    match kind {
-        OpKind::Running => format!("{}, {} ×", mm(s.stitch_length().get()), s.repeats()),
-        OpKind::Tatami => format!(
-            "{}°, {}, {}",
-            s.angle_degrees(),
-            mm(s.row_spacing().get()),
-            mm(s.max_stitch().get())
-        ),
-        OpKind::Satin => mm(s.zigzag_spacing().get()),
-    }
 }
 
 /// The play readout at `position` of `plan` (UX 6.2): the needle points sewn, of all, and the
@@ -134,7 +116,7 @@ impl Session {
     /// The view as a value, `None` on another page.
     pub(in crate::session) fn embroidery_view(&self) -> Option<Value> {
         let page = self.active_embroidery()?;
-        let job = self.embroidery_job(&page);
+        let job = self.embroidery_job(&page, super::job::PlanBuild::Cached);
         let values = &page.copy.values;
         let format = values.output_format;
         let profiles: Vec<Value> = self
@@ -156,6 +138,15 @@ impl Session {
             .embroidery
             .play
             .unwrap_or(job.plan.stitches.len());
+        let mut operations = rows(&page, &job, values.speed.get());
+        // `ux-notes.md` 21.7: a Circular row's item part, while a selected item runs in it.
+        for (row, op) in operations.iter_mut().zip(&page.operations) {
+            if row["kind"] == "circular" {
+                row["itemCentre"] = self.item_centre_view(op.id).unwrap_or(Value::Null);
+            }
+            // `ux-notes.md` 23.2: the item part, while a selected item runs in the row.
+            row["itemSewing"] = self.item_sewing_view(op.id).unwrap_or(Value::Null);
+        }
         Some(json!({
             "id": page.id.full_id(),
             "page": page.page.id,
@@ -167,8 +158,11 @@ impl Session {
                 "maxStitch": mm(values.max_stitch.mm()),
                 "area": page.area.and_then(|i| page.copy.values.work_areas.get(i)).map(|a| a.name.clone()),
             },
+            // Criterion 111, `ux-notes.md` 23.6.
+            "trimOver": page.trim_over.mm(),
             "profiles": profiles,
-            "operations": rows(&page, &job, values.speed.get()),
+            "fabric": self.page_fabric_view(&page),
+            "operations": operations,
             "kinds": OpKind::ALL.iter().map(|&kind| {
                 let last = page.operations.iter().rev().find(|op| EmbroideryPage::kind_of(op) == Some(kind));
                 json!({
@@ -189,7 +183,7 @@ impl Session {
             "play": play_readout(&job.plan, position),
             "stitchesPerSecond": f64::from(values.speed.get()) / 60.0,
             // Criterion 20: damaged values read as their defaults, with a notice.
-            "notice": (page.copy_damaged + job.damaged > 0)
+            "notice": (page.copy_damaged + job.damaged + page.fabric.as_ref().map_or(0, |f| f.damaged) > 0)
                 .then_some("Some stored values could not be read and show their defaults."),
         }))
     }
@@ -200,7 +194,7 @@ impl Session {
         let Some(page) = self.active_embroidery() else {
             return "null".to_owned();
         };
-        let job = self.embroidery_job(&page);
+        let job = self.embroidery_job(&page, super::job::PlanBuild::Cached);
         let position = position.min(job.plan.stitches.len());
         self.manufacturing.embroidery.play = Some(position);
         play_readout(&job.plan, position).to_string()
@@ -240,7 +234,7 @@ fn rows(page: &EmbroideryPage, job: &EmbroideryJob, speed: u16) -> Vec<Value> {
         .map(|(index, op)| {
             let kind = EmbroideryPage::kind_of(op);
             let count = job.counts.get(index).copied().unwrap_or(0);
-            let read = kind.map(|k| EmbroideryPage::settings_of(k, op));
+            let read = kind.map(|k| page.effective(k, op));
             let thread = read.map(|r| r.1.hex());
             let starts_colour = op.output && thread.is_some() && thread != previous;
             if op.output && thread.is_some() {
@@ -271,17 +265,49 @@ fn rows(page: &EmbroideryPage, job: &EmbroideryJob, speed: u16) -> Vec<Value> {
                 "line2": format!("{} · {}", kind.map_or("Unknown", OpKind::label), items(count)),
                 "time": (stitches > 0).then(|| about(seconds).trim_start_matches("About ").to_owned()),
                 "line3": match (kind, read) {
+                    (Some(k), Some((s, _, _))) if page.fabric.is_some() => {
+                        line3_typed(k, s, &EmbroideryPage::overrides_of(k, op))
+                    }
                     (Some(k), Some((s, _, _))) => line3(k, s),
                     _ => "Unknown kind".to_owned(),
                 },
-                "numbers": read.map(|(s, _, _)| json!({
-                    "stitch_length_mm": s.stitch_length().get(),
-                    "repeats": s.repeats(),
-                    "angle_deg": s.angle_degrees(),
-                    "row_spacing_mm": s.row_spacing().get(),
-                    "max_stitch_mm": s.max_stitch().get(),
-                    "zigzag_spacing_mm": s.zigzag_spacing().get(),
-                })),
+                // The kind's own fields by their stored keys (`spacing_mm` and `width_mm` differ
+                // per kind).
+                "numbers": kind.zip(read).map(|(k, (s, _, _))| {
+                    k.fields()
+                        .iter()
+                        .map(|&f| (f.key().to_owned(), s.value(f)))
+                        .collect::<serde_json::Map<_, _>>()
+                }),
+                // `ux-notes.md` 19.4: fewer lines placed than a Ripple's Lines (criterion 48).
+                "placed": match (kind, read, plan_op.and_then(|p| job.plan.placed.get(p).copied().flatten())) {
+                    (Some(OpKind::Ripple), Some((s, _, _)), Some(placed))
+                        if placed < usize::from(s.lines()) => Some(format!("Placed: {placed} lines")),
+                    _ => None,
+                },
+                "fabric": kind.map_or(Value::Null, |k| Session::row_fabric_view(page, k, op)),
+                // Criteria 109 to 111, `ux-notes.md` 23.5: the Order block; Travel only on the
+                // fills that travel (lead decision, Proposal: Contour and Meander have none
+                // upstream).
+                "sewing": kind.map(|k| {
+                    let sewing = EmbroideryPage::sewing_of(op).0;
+                    json!({
+                        "order": match sewing.order {
+                            Order::Nearest => "nearest",
+                            Order::Drawing => "drawing",
+                            Order::RightToLeft => "right_to_left",
+                            Order::LeftToRight => "left_to_right",
+                        },
+                        "travel": matches!(k, OpKind::Tatami | OpKind::Guided | OpKind::Circular | OpKind::Gradient)
+                            .then_some(sewing.travel),
+                        "trimAfter": match sewing.trim_after {
+                            TrimAfter::Automatic => "automatic",
+                            TrimAfter::Always => "always",
+                            TrimAfter::Never => "never",
+                        },
+                        "ties": sewing.ties,
+                    })
+                }),
                 "output": op.output,
                 "unfolds": kind.is_some(),
             })
@@ -324,12 +350,58 @@ fn checks(page: &EmbroideryPage, job: &EmbroideryJob) -> Vec<Value> {
                 "items": [],
             }));
         }
+        // Criterion 56: the count selects the items; Export is not blocked.
+        let no_rails = &job.no_rails[index];
+        if !no_rails.is_empty() {
+            let (verb, pronoun) = if no_rails.len() == 1 {
+                ("has", "it is")
+            } else {
+                ("have", "they are")
+            };
+            out.push(json!({
+                "severity": "warn",
+                "text": format!(
+                    "{}: {} {verb} no two rails; {pronoun} left out.",
+                    op.name,
+                    items(no_rails.len())
+                ),
+                "items": no_rails,
+            }));
+        }
+        // Criterion 82 (`ux-notes.md` 21.9): a Guided operation's guide checks.
+        let (several, none) = &job.guide_checks[index];
+        if !several.is_empty() {
+            let verb = if several.len() == 1 { "has" } else { "have" };
+            out.push(json!({
+                "severity": "warn",
+                "text": format!(
+                    "{}: {} {verb} several guide lines; the first is used.",
+                    op.name,
+                    items(several.len())
+                ),
+                "items": several,
+            }));
+        }
+        if !none.is_empty() {
+            let verb = if none.len() == 1 { "has" } else { "have" };
+            out.push(json!({
+                "severity": "warn",
+                "text": format!(
+                    "{}: {} {verb} no guide line; sewn as tatami.",
+                    op.name,
+                    items(none.len())
+                ),
+                "items": none,
+            }));
+        }
     }
     out
 }
 
 #[cfg(test)]
 mod tests {
+    use curvyo_embroidery_core::EmbroiderySettings;
+
     use super::*;
 
     #[test]
@@ -342,5 +414,10 @@ mod tests {
         assert_eq!(line3(OpKind::Running, s), "2.5 mm, 1 ×");
         assert_eq!(line3(OpKind::Tatami, s), "0°, 0.25 mm, 3 mm");
         assert_eq!(line3(OpKind::Satin, s), "0.4 mm");
+        assert_eq!(line3(OpKind::Bean, s), "2.5 mm, 1 ×", "UX 18.4");
+        assert_eq!(line3(OpKind::Manual, s), "");
+        assert_eq!(line3(OpKind::Zigzag, s), "2 mm, 2 mm");
+        assert_eq!(line3(OpKind::EStitch, s), "2.5 mm, 2 mm, Inside", "UX 19.4");
+        assert_eq!(line3(OpKind::Ripple, s), "5 lines, 2 mm, Inward, 2.5 mm");
     }
 }

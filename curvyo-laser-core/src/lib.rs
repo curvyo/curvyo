@@ -227,11 +227,11 @@ pub mod tabs {
     pub use crate::cut_entry_records::{Direction, Entries, LeafPath, OutlineEntry, read_entries};
     pub use crate::cut_item_records::{
         LeafTabs, OwnTab, OwnTabs, PathFraction, RecordDamage, below_target, outline_ref,
-        read_own_tabs,
+        read_own_tabs, tab_width_mm, tab_width_of_mm,
     };
     pub use crate::cut_tabs::{
-        MIN_PIECE_UM, Measured, NO_ROOM_TEXT, Slide, TabSpan, add, automatic, automatic_count,
-        has_room, overlap, own_spans, placed_text, slide, with_width,
+        MIN_PIECE_UM, Measured, NO_ROOM_TEXT, Slide, TabSpan, add, arc_of, automatic,
+        automatic_count, fraction_of, has_room, overlap, own_spans, placed_text, slide, with_width,
     };
 }
 /// The settings of operations and the numbers they share with material records (ADR 0054 §1 to
@@ -298,7 +298,7 @@ pub mod library {
         MAX_PHOTO_BYTES, MAX_PHOTO_SIDE, PhotoHeader, PhotoRefusal, PhotoWrite, check_photo,
         remove_photo, write_photo,
     };
-    pub use crate::material_preferences::{read_order, write_order};
+    pub use crate::material_preferences::{read_order, reorder_family, write_order};
     pub use crate::material_record::{
         HistoryEntry, HistoryEvent, LaserSets, MAX_LASERS, MAX_NOTE_CHARS, MAX_TESTS, Marks,
         Material, MaterialRead, PhotoKind, Set, SetSource, TestRecord, live_test_ids,

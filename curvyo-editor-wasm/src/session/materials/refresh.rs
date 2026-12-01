@@ -122,6 +122,8 @@ impl Session {
     /// when nothing differs, so a save of an unchanged project writes nothing.
     pub(in crate::session) fn refresh_material_numbers_for_save(&mut self) {
         let mut writes = self.refreshed_settings(None);
+        // And the plotter links' values last seen (`specs/0159` L5).
+        writes.extend(self.cutter_link_refreshes());
         if self.is_dirty() {
             writes.extend(self.derived_fills(None));
         }

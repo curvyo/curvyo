@@ -1,4 +1,5 @@
 use super::*;
+use crate::job_input::PointUm;
 
 fn square() -> Measured {
     // 40 x 40 mm drawn from its bottom-left corner (Y down).
@@ -149,5 +150,5 @@ fn the_nearest_point_and_the_tangent_follow_the_outline() {
     assert!((arc - 20_000.0).abs() < 1e-9 && (d2 - 1_000_000.0).abs() < 1e-6);
     assert_eq!(square.tangent_at(20_000.0), (1.0, 0.0));
     assert_eq!(square.tangent_at(60_000.0), (0.0, -1.0));
-    assert_eq!(square.fraction_of(40_000.0).ppb(), 250_000_000);
+    assert_eq!(fraction_of(&square, 40_000.0).ppb(), 250_000_000);
 }

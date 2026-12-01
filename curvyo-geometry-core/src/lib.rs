@@ -21,6 +21,7 @@ mod boolean;
 mod boolean_cleanup;
 mod boolean_grid;
 mod bspline;
+mod carve_axis;
 mod centre_line;
 mod cubic_fit;
 mod curve_chords;
@@ -34,6 +35,7 @@ mod flatten;
 mod fracture;
 mod fuse;
 mod interior;
+mod measured_polyline;
 mod medial_axis;
 mod nib_sweep;
 mod offset;
@@ -41,8 +43,10 @@ mod offset_finish;
 mod offset_pieces;
 mod offset_polyline;
 mod offset_rebuild;
+mod open_parallel;
 mod outline_nesting;
 mod outline_refit;
+pub mod outline_tabs;
 mod outline_touch;
 mod path_measure;
 mod path_nesting;
@@ -72,6 +76,7 @@ mod width_profile;
 pub use boolean::{BooleanError, BooleanOp, BooleanResult, Outline, boolean, signed_area_mm2};
 pub use boolean_grid::MAX_COORDINATE_MM;
 pub use bspline::{SplineControl, SplineCubic, SplineError, evaluate_bspline};
+pub use carve_axis::{CARVE_TOLERANCE_MM, CarveAxis, CarveSample, carve_axis};
 pub use centre_line::{
     CentreLines, CentreOptions, CentrePath, CentreRole, CentreSkeleton, CentreStages,
     DEFAULT_JOIN_TIPS, DEFAULT_OPTIMISE, DEFAULT_THICK_PARTS, KeptRegion, StageRuns,
@@ -84,12 +89,14 @@ pub use flatten::flatten_outline;
 pub use fracture::{Fracture, fracture_cells};
 pub use fuse::{FuseError, Fused, fuse_cut_out, fuse_stencil};
 pub use interior::{OutlineTriple, contains_point_in_outlines};
+pub use measured_polyline::MeasuredPolyline;
 pub use medial_axis::CentreLineError;
 pub use nib_sweep::{NIB_THICKNESS, NibSweepError, nib_sweep_outline};
 pub use offset::{
     OffsetAnchor, OffsetError, OffsetJoin, OffsetOutlines, offset, offset_distance_is_zero,
 };
 pub use offset_pieces::miter_within_limit;
+pub use open_parallel::open_parallel;
 pub use outline_nesting::{Nesting, outline_area_mm2, outline_has_area, outline_nesting};
 pub use outline_refit::{REFIT_NODE_SPACING, REFIT_TOLERANCE, refit_outlines};
 pub use outline_touch::{TOUCH_DISTANCE_MM, touching_outlines};

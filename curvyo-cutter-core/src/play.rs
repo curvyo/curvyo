@@ -11,7 +11,7 @@ use crate::job::{CutterJob, MoveKind};
 pub enum PlayAxis {
     /// Seconds at each operation's speed (HPGL).
     Seconds,
-    /// Millimetres of every move, travel included (Design Space sets the speed itself).
+    /// Millimetres of every move, travel and lifts included (Design Space sets the speed itself).
     Millimetres,
 }
 
@@ -29,11 +29,11 @@ impl CutterJob {
             }
             // A travel runs at the speed of the operation it leads into.
             let op = match m.kind {
-                MoveKind::Work { op } => op,
+                MoveKind::Work { op } | MoveKind::Lift { op } => op,
                 MoveKind::Travel => moves[index..]
                     .iter()
                     .find_map(|n| match n.kind {
-                        MoveKind::Work { op } => Some(op),
+                        MoveKind::Work { op } | MoveKind::Lift { op } => Some(op),
                         MoveKind::Travel => None,
                     })
                     .unwrap_or(next_op),
@@ -48,6 +48,22 @@ impl CutterJob {
     #[must_use]
     pub fn axis_total(&self, axis: PlayAxis) -> f64 {
         self.move_costs(axis).iter().sum()
+    }
+
+    /// Where operation `op` starts on `axis`: the end of the last move of the operations before
+    /// it, before the travel into it (a tool change happens there, criterion 51).
+    #[must_use]
+    pub fn op_start(&self, axis: PlayAxis, op: usize) -> f64 {
+        let mut at = 0.0;
+        let mut done = 0.0;
+        for (m, cost) in self.moves().iter().zip(self.move_costs(axis)) {
+            at += cost;
+            match m.kind {
+                MoveKind::Work { op: o } | MoveKind::Lift { op: o } if o < op => done = at,
+                _ => {}
+            }
+        }
+        done
     }
 
     /// The head at `value` along `axis`: the index of the first move not done in full and the
@@ -76,7 +92,7 @@ impl CutterJob {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::job::OperationRun;
+    use crate::job::{OperationRun, RunPath};
     use crate::{CutterSettings, GENERIC_HPGL_CUTTER, OpKind};
 
     /// One Draw operation at 100 mm/s: a 30 mm line from 40 mm right of the origin.
@@ -88,7 +104,12 @@ mod tests {
                 name: "Draw 1".to_owned(),
                 kind: OpKind::Draw,
                 settings,
-                paths: vec![vec![PointUm::new(40_000, 0), PointUm::new(70_000, 0)]],
+                options: crate::PathOptions::default(),
+                paths: vec![RunPath::whole(vec![
+                    PointUm::new(40_000, 0),
+                    PointUm::new(70_000, 0),
+                ])],
+                material: None,
             }],
         }
     }
@@ -116,5 +137,12 @@ mod tests {
         );
         assert_eq!(job.head_at(PlayAxis::Millimetres, 70.0), None, "the end");
         assert_eq!(CutterJob::default().head_at(PlayAxis::Seconds, 0.0), None);
+    }
+
+    #[test]
+    fn an_operation_starts_where_the_ones_before_it_end() {
+        let job = job();
+        assert_eq!(job.op_start(PlayAxis::Millimetres, 0), 0.0);
+        assert!((job.op_start(PlayAxis::Millimetres, 1) - 70.0).abs() < 1e-9);
     }
 }

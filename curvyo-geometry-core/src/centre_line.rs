@@ -26,7 +26,7 @@ mod tip_tests;
 mod tips;
 
 use crate::medial_axis::{
-    AxisSample, CentreLineError, HoleMeasure, MedialAxis, Region, medial_axis, regions,
+    AxisSample, CentreLineError, Ends, HoleMeasure, MedialAxis, Region, medial_axis, regions,
 };
 use crate::{Outline, OutlineTriple, WidthProfile};
 use branch_trim::{ParentCurve, cut_branch};
@@ -181,7 +181,7 @@ impl CentreSkeleton {
 
 impl RegionSkeleton {
     fn build(region: Region) -> Self {
-        let Ok(axis) = medial_axis(&region) else {
+        let Ok(axis) = medial_axis(&region, Ends::Trimmed) else {
             return Self {
                 blob: blob::BlobMeasure::of(&region, 0.0),
                 region,

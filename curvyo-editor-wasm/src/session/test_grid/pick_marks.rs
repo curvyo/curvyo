@@ -1,5 +1,6 @@
-//! The picks of the selected test grid as view data for the canvas (`specs/0146` criterion 8):
-//! one entry per marked cell with its box in canvas CSS pixels. Never written, never output.
+//! The picks of the selected test grid or test cut as view data for the canvas (`specs/0146`
+//! criterion 8, `0159` UX 21.4): one entry per marked cell with its box in canvas CSS pixels.
+//! Never written, never output.
 
 use serde::Serialize;
 
@@ -28,12 +29,13 @@ pub struct PickMark {
 }
 
 impl Session {
-    /// The picks of the grid selected as a whole, `Vec::new()` when none is selected, it names
-    /// no material test or the test has no pick: the canvas draws nothing then.
+    /// The picks of the grid selected as a whole, else of the selected test cut; `Vec::new()`
+    /// when none is selected, it names no material test or the test has no pick: the canvas
+    /// draws nothing then.
     #[must_use]
     pub fn pick_marks(&self) -> Vec<PickMark> {
         let Some(group) = self.whole_selected_grid() else {
-            return Vec::new();
+            return self.test_cut_pick_marks();
         };
         let Some(grid) = self.grid_object(group) else {
             return Vec::new();
@@ -86,6 +88,56 @@ impl Session {
                     height: (max.y - min.y) * scale,
                     pitch: width + GAP_MM * scale,
                     gap: GAP_MM * scale,
+                    kinds,
+                })
+            })
+            .collect()
+    }
+}
+
+impl Session {
+    /// The Best and Second best cells of the selected test cut (`0159` criterion 62, UX 21.4):
+    /// each marked cell's box, its square, with the test cut's gap.
+    fn test_cut_pick_marks(&self) -> Vec<PickMark> {
+        let Some((page, op)) = self.selected_test_cut() else {
+            return Vec::new();
+        };
+        let (fields, _) = page.test_cut_fields(&op);
+        let cells = self.test_cut_cells(&op);
+        let view = self.view();
+        let scale = view.scale();
+        let gap = curvyo_cutter_core::CELL_GAP_MM * scale;
+        (0..fields.cells)
+            .filter_map(|cell| {
+                let kinds: Vec<&'static str> =
+                    [(fields.best, "best"), (fields.second, "second_best")]
+                        .into_iter()
+                        .filter(|(marked, _)| *marked == Some(cell))
+                        .map(|(_, kind)| kind)
+                        .collect();
+                if kinds.is_empty() {
+                    return None;
+                }
+                let (min, max) = cells
+                    .iter()
+                    .filter(|(_, c)| *c == cell)
+                    .filter_map(|(node, _)| self.document.object(*node))
+                    .map(|o| curvyo_ui_core::object_bounds(&o))
+                    .reduce(|(a, b), (c, d)| {
+                        (
+                            curvyo_document_core::Point::new(a.x.min(c.x), a.y.min(c.y)),
+                            curvyo_document_core::Point::new(b.x.max(d.x), b.y.max(d.y)),
+                        )
+                    })?;
+                let (x, y) = view.document_to_screen(min);
+                let width = (max.x - min.x) * scale;
+                Some(PickMark {
+                    x,
+                    y,
+                    width,
+                    height: (max.y - min.y) * scale,
+                    pitch: width + gap,
+                    gap,
                     kinds,
                 })
             })

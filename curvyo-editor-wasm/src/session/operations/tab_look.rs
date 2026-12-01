@@ -99,8 +99,6 @@ impl Session {
 const LEAD_PX: f64 = 1.0;
 const DASH_PX: f64 = 3.0;
 const GAP_PX: f64 = 2.0;
-/// The chevron of a set start or fixed direction: 5 px arms (UX 6.1).
-const CHEVRON_PX: f64 = 5.0;
 
 /// `points` as a line of `width`, solid or in dashes of `(dash, gap)` along its length.
 fn dashed(
@@ -163,25 +161,6 @@ fn dash_spans(walked: f64, length: f64, on: f64, off: f64) -> Vec<(f64, f64)> {
     out
 }
 
-/// An open ink chevron at `at` pointing along `direction`, with its white casing (UX 6.1).
-fn chevron(list: &mut DrawList, at: Point, direction: (f64, f64), scale: f64) {
-    let (dx, dy) = direction;
-    let arm = CHEVRON_PX / scale;
-    let back = |side: f64| {
-        Point::new(
-            at.x - (dx + side * -dy) * arm * std::f64::consts::FRAC_1_SQRT_2,
-            at.y - (dy + side * dx) * arm * std::f64::consts::FRAC_1_SQRT_2,
-        )
-    };
-    for (width, color) in [
-        (CASING_PX / scale, RgbaColor::WHITE),
-        (BAR_WIDTH_PX / scale, OP_INK),
-    ] {
-        list.extend(thick_line(back(1.0), at, width, color));
-        list.extend(thick_line(back(-1.0), at, width, color));
-    }
-}
-
 /// The bar across a gap in the Operations view: 8 px long (UX 6.1).
 const BAR_PX: f64 = 8.0;
 /// Its width, 1.5 px, and the white casing that breaks the red cut line, 3 px.
@@ -226,7 +205,7 @@ impl Session {
                 let dash = Some((DASH_PX / scale, GAP_PX / scale));
                 dashed(&mut list, &overcut, BAR_WIDTH_PX / scale, OP_INK, dash);
                 if let Some((at, (dx, dy))) = mark.start {
-                    chevron(
+                    super::path_marks::chevron(
                         &mut list,
                         doc(at),
                         (f64::from(dx) / 1e6, f64::from(dy) / 1e6),

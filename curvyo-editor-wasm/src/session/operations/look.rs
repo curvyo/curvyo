@@ -20,6 +20,7 @@ use curvyo_render_core::{
 
 use super::super::Session;
 use super::grid_look::GridLooks;
+use super::held_overlay::LookedOverlay;
 use super::index::IndexedLeaf;
 use super::look_overlay::{ChipRows, own_overlay};
 use super::look_picture::{picture_clone_leaves, picture_overlay};
@@ -313,20 +314,35 @@ impl Session {
     /// hatch and the symbol chips (View: Operations only). `None` when the page has no operations to
     /// look by, so the drawing is left as it is (a family page: its chips only). Show-off items are dropped in both views (criterion
     /// 15).
+    #[cfg(test)]
     pub(in crate::session) fn operation_looked_artwork(
         &self,
         objects: &[ObjectSnapshot],
         view: ViewTransform,
     ) -> Option<(Vec<ObjectSnapshot>, DrawList)> {
+        let (artwork, overlay) = self.operation_looked_parts(objects, view)?;
+        Some((artwork, overlay.into_list()))
+    }
+
+    /// [`Session::operation_looked_artwork`] with a family page's held effects kept by reference,
+    /// as a frame draws them.
+    pub(in crate::session) fn operation_looked_parts(
+        &self,
+        objects: &[ObjectSnapshot],
+        view: ViewTransform,
+    ) -> Option<(Vec<ObjectSnapshot>, LookedOverlay)> {
         // A plotter, embroidery or CNC page draws its items as they are, with its chips.
         let Some(active) = self.active_operations() else {
-            return self.family_looked_artwork(objects, view);
+            return self.family_look(objects, view);
         };
         let grids = self.grid_looks(&active.operations);
         let table = self.look_table_with(&active, &grids)?;
         if let Some(mut toolpath) = self.toolpath_overlay() {
             toolpath.extend(self.frame_head_overlay(view).unwrap_or_default());
-            return Some((self.toolpath_artwork(objects, &table), toolpath));
+            return Some((
+                self.toolpath_artwork(objects, &table),
+                LookedOverlay::own(toolpath),
+            ));
         }
         let operations_view = self.operations_view_on();
         let dimming = self.entered_group_dimming();
@@ -395,7 +411,7 @@ impl Session {
         }
         self.chips_overlay(&mut overlay, rows, view);
         overlay.extend(self.frame_head_overlay(view).unwrap_or_default());
-        Some((out, overlay))
+        Some((out, LookedOverlay::own(overlay)))
     }
 
     /// What the Toolpath view keeps of the artwork (`without_looked_items`) and its dot pictures;

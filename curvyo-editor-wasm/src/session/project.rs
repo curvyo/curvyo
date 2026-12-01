@@ -24,6 +24,8 @@ impl Session {
         // The stored numbers beside material links follow the library (`specs/0028` Frage 187
         // C): a reserved commit, no step, before the version is taken.
         self.refresh_material_numbers_for_save();
+        self.refresh_fabric_links();
+        self.refresh_cnc_tool_copies();
         let version = self.document.version();
         // A document of a shared workspace keeps its workspace and id (`specs/0095-workspace`
         // criterion 15); the records applied so far are in the file once it is written.

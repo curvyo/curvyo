@@ -78,7 +78,7 @@ fn listed_takes_the_order_file_then_names() {
     library.add(material(TWO, "acrylic")).unwrap();
     let names: Vec<&str> = library.listed().iter().map(|r| r.id()).collect();
     assert_eq!(names, [TWO, ONE]);
-    let text = library.move_row(ONE, 0).unwrap();
+    let text = library.move_row(ONE, 0, |_| false).unwrap();
     assert!(text.contains(ONE));
     let names: Vec<&str> = library.listed().iter().map(|r| r.id()).collect();
     assert_eq!(names, [ONE, TWO]);
@@ -186,4 +186,33 @@ fn a_material_of_another_family_is_skipped_silently() {
     assert_eq!(library.reads().len(), 1);
     assert_eq!(library.notices, Vec::<String>::new());
     assert!(library.skipped.iter().any(|id| id == TWO));
+}
+
+/// `specs/0159` L3: a laser move keeps a fabric's id at its position in `material-order.json`.
+#[test]
+fn a_laser_move_keeps_another_familys_id_in_the_order() {
+    const THREE: &str = "22222222-2222-4222-8222-222222222222";
+    let fabric = write_record(&material(TWO, "Felt")).replacen(
+        "\"kind\": \"laser\"",
+        "\"kind\": \"embroidery\"",
+        1,
+    );
+    let order = write_order(&[ONE.to_owned(), TWO.to_owned(), THREE.to_owned()]);
+    let mut library = Library::load(
+        &[
+            (record_file_name(ONE), write_record(&material(ONE, "Birch"))),
+            (record_file_name(TWO), fabric),
+            (
+                record_file_name(THREE),
+                write_record(&material(THREE, "Oak")),
+            ),
+        ],
+        Some(&order),
+    );
+    let text = library.move_row(THREE, 0, |_| false).unwrap();
+    assert_eq!(read_order(&text), [THREE, TWO, ONE]);
+    // An id no file has goes at the next write.
+    library.set_order(vec!["gone".to_owned(), THREE.to_owned()]);
+    let text = library.move_row(ONE, 0, |_| false).unwrap();
+    assert_eq!(read_order(&text), [ONE, THREE]);
 }

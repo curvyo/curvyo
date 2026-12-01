@@ -32,6 +32,7 @@ const fn is_output_tab(tab: PanelTab) -> bool {
             | PanelTab::Materials
             | PanelTab::Fixtures
             | PanelTab::Tools
+            | PanelTab::Fabrics
             | PanelTab::Machines
     )
 }
@@ -48,6 +49,7 @@ const fn output_label(tab: PanelTab) -> &'static str {
         PanelTab::Materials => "Materials",
         PanelTab::Fixtures => "Fixtures",
         PanelTab::Tools => "Tools",
+        PanelTab::Fabrics => "Fabrics",
         PanelTab::Machines => "Machines",
         _ => "Operations",
     }
@@ -78,6 +80,13 @@ impl Session {
     /// 2026-11-28): its process's list while it is an output page with its extension on, else
     /// Machines alone.
     pub(in crate::session) fn output_tabs(&self) -> &'static [PanelTab] {
+        // `specs/0159` criterion 77 (C37): a DXF page has no Materials tab.
+        if self
+            .active_plotter()
+            .is_some_and(|p| !p.copy.values.output_format.has_materials())
+        {
+            return &[PanelTab::Operations, PanelTab::Machines];
+        }
         self.active_output_page()
             .filter(|m| self.process_enabled(&m.process))
             .map_or_else(|| output_tabs(""), |m| output_tabs(&m.process))
@@ -323,6 +332,7 @@ impl PanelTabsRecord {
             PanelContent::Materials => "materials",
             PanelContent::Fixtures => "fixtures",
             PanelContent::Tools => "tools",
+            PanelContent::Fabrics => "fabrics",
             PanelContent::Machines => "machines",
             PanelContent::Empty => "empty",
         };

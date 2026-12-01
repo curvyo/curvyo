@@ -1,6 +1,7 @@
 //! The CNC milling extension (ADR 0097 §2, `specs/0161-cnc-output`): its manifest, profiles,
-//! tools, the Profile operation's toolpath, the job's moves, its checks and the GRBL
-//! writer. It receives document data as arguments and never writes.
+//! tools, the Profile (with tabs), Pocket, Drill and V-carve toolpaths, the job's moves, its
+//! checks, the arc fit and the G-code writer of every dialect. It receives document data as
+//! arguments and never writes.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(
@@ -8,38 +9,91 @@
     allow(clippy::unwrap_used, clippy::expect_used, clippy::float_cmp)
 )]
 
+mod arc_fit;
 mod builtins;
 mod checks;
+mod drill;
+mod gcode;
 mod job;
+mod job_moves;
+mod job_passes;
 mod manifest;
 mod operation;
+mod operation_options;
+mod pocket;
 mod profile;
 mod profile_copy;
 mod profile_file;
+mod profile_tabs;
 mod profile_toolpath;
+mod tool_builtins;
+mod tool_change;
+mod tool_feeds;
+mod tool_file;
+mod tool_runs;
 mod tools;
 mod units;
+mod vcarve;
 mod work;
-mod write_grbl;
 
+pub use arc_fit::{ArcFits, arc_length, fit_arcs, fit_arcs_held};
 pub use builtins::{BUILTINS, Builtin, DEFAULT_BUILTIN, GENERIC_GRBL_ROUTER, builtin};
-pub use checks::{EDGE_TOLERANCE_MM, other_tools, outside_page, outside_work_area};
-pub use job::{CncJob, JobOperation, Move, MoveKind, OperationReport, build_job};
+pub use checks::{
+    EDGE_TOLERANCE_MM, covered_paths_text, larger_holes_text, outside_page, outside_work_area,
+    uncut_middle_text,
+};
+pub use drill::{DrillPoint, LARGER_TOLERANCE_MM, PECK_CLEAR_MM, PECK_REENTRY_MM, drill_point};
+pub use gcode::{GcodeHeader, MAX_LINE, number, write_gcode, written};
+pub use job::{
+    JobOperation, OperationLoops, build_job, build_job_flat, item_loops, job_from_loops,
+};
+pub use job_moves::{ArcTo, CncJob, DrillCycle, Move, MoveKind, OperationReport};
 pub use manifest::{ADD_PAGE_COMMIT_LABEL, PROCESS_ID, WORD, manifest};
-pub use operation::{DEFAULT_DEPTH_MM, Direction, PROFILE_KIND, ProfileSettings, Side};
+pub use operation::{Direction, OpKind, PROFILE_KIND, Side};
+pub use operation_options::{
+    DEFAULT_DEPTH_MM, DEFAULT_PECK_MM, DEFAULT_STEP_OVER_PCT, KIND_DEPTH_MM, OperationSettings,
+    first_tool_for,
+};
+pub use pocket::{PocketRings, pocket_band, pocket_rings};
 pub use profile::{CncProfile, CncValues, JUNCTION_DEVIATION_MM, MAX_NAME_CHARS, OutputFormat};
 pub use profile_copy::{CncCopy, CopyRead, differs, read_copy, resize_anchor, write_copy};
 pub use profile_file::{
     MAX_RECORD_BYTES, RECORD_FORMAT_VERSION, ReadSets, RecordError, WriteSets, merge_cnc_record,
     read_record, write_record,
 };
-pub use profile_toolpath::{
-    FLATTEN_TOLERANCE_MM, ItemLoops, ItemOutline, OFFSET_TOLERANCE_MM, ToolLoop, profile_loops,
+pub use profile_tabs::{
+    OwnMillTabs, ProfileTabs, TabLift, cut_pieces, lift_stretches, measured_outline, outline_spans,
+    place_tabs, placed_text, tab_count_for,
 };
-pub use tools::{DEFAULT_TOOL_ID, TOOLS_FIELD, Tool, read_tools, write_tools};
-pub use units::{AccelMmS2, Depth, FeedMmMin, Flutes, Rpm, StepDown, ToolDiameter};
+pub use profile_toolpath::{
+    BAND_TOLERANCE_MM, FLATTEN_TOLERANCE_MM, ItemLoops, ItemOutline, OFFSET_TOLERANCE_MM, ToolLoop,
+    band_of_pieces, band_rings, band_rings_of_width, profile_loops,
+};
+pub use tool_builtins::{BUILTIN_TOOL_IDS, builtin_tool, builtin_tools, is_builtin_tool};
+pub use tool_change::{
+    ChangeStep, DEFAULT_CHANGE_HEIGHT_MM, REMOVE_CLIP, ToolChange, change_steps, change_text,
+    stick_out_text,
+};
+pub use tool_feeds::{
+    DEFAULT_MATERIAL, FeedRow, MAX_FEED_ROWS, MAX_TOOL_NAME_CHARS, material_names, no_feeds_text,
+    tool_name,
+};
+pub use tool_file::{
+    LibraryTool, MAX_TOOL_BYTES, TOOL_FORMAT_VERSION, TOOLS_DIR, ToolError, merge_tool_record,
+    read_tool_record, write_tool_record,
+};
+pub use tool_runs::{
+    GROUP_BY_TOOL_FIELD, TOOL_ORDER_FIELD, ToolRun, run_order, tool_order, tool_runs,
+};
+pub use tools::{
+    DEFAULT_TOOL_ID, MATERIAL_FIELD, TOOLS_FIELD, Tool, ToolKind, read_tools, write_tools,
+};
+pub use units::{
+    AccelMmS2, AngleDeg, Depth, FeedMmMin, Flutes, Peck, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS,
+    StepDown, StepOverPct, TabCount, TabHeight, TabWidth, TipMm, ToolDiameter,
+};
+pub use vcarve::{CarvePath, CarvePoint, VCarve, capped_radius, vcarve};
 pub use work::{WorkPoint, page_to_work, work_to_page};
-pub use write_grbl::{GrblHeader, MAX_LINE, number, write_grbl, write_grbl_mapped};
 
 use curvyo_extension_core::{Extension, Manifest};
 

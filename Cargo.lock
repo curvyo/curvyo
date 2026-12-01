@@ -1103,6 +1103,7 @@ dependencies = [
 name = "curvyo-cutter-core"
 version = "0.1.0"
 dependencies = [
+ "curvyo-connector-core",
  "curvyo-document-core",
  "curvyo-extension-core",
  "curvyo-geometry-core",
@@ -1147,6 +1148,7 @@ dependencies = [
  "curvyo-geometry-core",
  "curvyo-image-core",
  "curvyo-imageai-core",
+ "curvyo-inkstitch-core",
  "curvyo-laser-core",
  "curvyo-library-core",
  "curvyo-render-core",
@@ -1254,6 +1256,7 @@ dependencies = [
 name = "curvyo-inkstitch-core"
 version = "0.1.0"
 dependencies = [
+ "i_overlay",
  "kurbo",
 ]
 

@@ -1,16 +1,21 @@
-//! The job of the active CNC page (`specs/0161-cnc-output` criteria 4 to 12, 18, `adrs.md` CN5,
-//! CN8): each Profile operation's items from the output page's leaf index, the cnc-core moves and
-//! G-code built from them, the planner's time, and the checks that block Export.
+//! The job of the active CNC page (`specs/0161-cnc-output` criteria 4 to 12, 18, 37 to 40,
+//! `adrs.md` CN5, CN8): each operation's items from the output page's leaf index, the cnc-core
+//! moves built from them with the planner's time, and the checks that block Export. Only
+//! Export and Send write G-code (`export.rs`).
+
+use std::sync::{Arc, OnceLock};
 
 use curvyo_cnc_core::{
-    CncJob, CncValues, GrblHeader, ItemOutline, JobOperation, build_job, other_tools, outside_page,
-    outside_work_area, write_grbl_mapped,
+    CncJob, CncValues, FeedMmMin, ItemOutline, JobOperation, MoveKind, OpKind, OperationLoops,
+    OwnMillTabs, build_job, job_from_loops, outside_page, outside_work_area, placed_text,
+    run_order,
 };
-use curvyo_connector_core::virtual_grbl::{GrblSettings, PlanTime, plan_time};
-use curvyo_document_core::NodeId;
+use curvyo_connector_core::virtual_grbl::{GrblSettings, Seconds};
+use curvyo_document_core::{DocumentSize, NodeId};
 use curvyo_laser_core::job::LeafGeometry;
 
 use super::super::Session;
+use super::super::operations::family_effects::family_members;
 use super::CncPage;
 
 /// The job of a CNC page and what its checks read.
@@ -18,23 +23,31 @@ pub(in crate::session) struct CncJobView {
     /// How many stored numbers of its operations read as their default.
     pub(in crate::session) damaged: usize,
     /// The moves.
-    pub(in crate::session) job: CncJob,
-    /// The G-code Export writes and Send sends.
-    pub(in crate::session) gcode: String,
-    /// The planner's time of the G-code (criterion 18).
-    pub(in crate::session) time: PlanTime,
+    pub(in crate::session) job: Arc<CncJob>,
+    /// The planner's time of the job (criterion 18); zero for Export, which reads no time.
+    pub(in crate::session) total: Seconds,
     /// When each move of the job ends, in seconds of the planner's time.
-    pub(in crate::session) move_end: Vec<f64>,
+    pub(in crate::session) move_end: Arc<[f64]>,
+    /// What the views read off the moves, each once per run.
+    facts: Arc<RunFacts>,
     /// For each operation of the job, its index in the page's list.
     pub(in crate::session) list_index: Vec<usize>,
+    /// For each operation of the job, its kind.
+    pub(in crate::session) kinds: Vec<OpKind>,
+    /// For each operation of the job, its tool's id.
+    pub(in crate::session) tool_ids: Vec<String>,
+    /// For each operation of the job, its items' nodes (what a check selects).
+    pub(in crate::session) item_nodes: Vec<Vec<Option<NodeId>>>,
     /// How many items each operation of the list holds.
     pub(in crate::session) counts: Vec<usize>,
     /// The items outside the page, the machine's work area (criterion 10).
     pub(in crate::session) outside_page: Vec<NodeId>,
     /// List operations whose toolpath leaves the work area (criterion 10).
     pub(in crate::session) outside_area: Vec<usize>,
-    /// List operations with another tool than the first (criterion 4).
-    pub(in crate::session) other_tools: Vec<usize>,
+    /// List operations of a kind without a tool it takes: a V-carve on a page without a V-bit.
+    pub(in crate::session) no_tool: Vec<usize>,
+    /// For each operation of the list, a Profile's "Placed: 3 per path" while fewer tabs fit.
+    pub(in crate::session) placed: Vec<Option<String>>,
 }
 
 impl CncJobView {
@@ -48,9 +61,95 @@ impl CncJobView {
         self.is_empty()
             || !self.outside_page.is_empty()
             || !self.outside_area.is_empty()
-            || !self.other_tools.is_empty()
+            || !self.no_tool.is_empty()
             || self.job.reports.iter().any(|r| r.too_narrow > 0)
     }
+
+    /// The cutting (plunges included) and the rapid lengths in mm.
+    pub(in crate::session) fn lengths(&self) -> (f64, f64) {
+        *self.facts.lengths.get_or_init(|| self.job.lengths())
+    }
+
+    /// The planner's seconds of the cutting moves of job operation `op` (passes, not the
+    /// rapids between them); zero for a job without time.
+    pub(in crate::session) fn operation_seconds(&self, op: usize) -> f64 {
+        let seconds = self.facts.seconds.get_or_init(|| {
+            let mut seconds = vec![0.0; self.job.reports.len()];
+            if self.move_end.len() != self.job.moves.len() {
+                return seconds;
+            }
+            let mut start = 0.0;
+            for (m, &end) in self.job.moves.iter().zip(self.move_end.iter()) {
+                if m.pass > 0
+                    && let Some(slot) = seconds.get_mut(m.operation)
+                {
+                    *slot += end - start;
+                }
+                start = end;
+            }
+            seconds
+        });
+        seconds.get(op).copied().unwrap_or(0.0)
+    }
+}
+
+/// What the views read off a run's moves, each read once per run: the moves are many (about
+/// 830,000 for 1,000 Profile items, `specs/0161-cnc-output` criterion 32 (b)).
+#[derive(Debug, Default)]
+pub(in crate::session) struct RunFacts {
+    /// The operations leaving the work area of the page size it was read for (criterion 10).
+    outside: OnceLock<(DocumentSize, Vec<usize>)>,
+    /// The cutting and the rapid lengths.
+    lengths: OnceLock<(f64, f64)>,
+    /// Per operation of the job, the planner's seconds of its cutting moves.
+    seconds: OnceLock<Vec<f64>>,
+}
+
+impl RunFacts {
+    /// The operations of `job` with a move outside a work area of `size`.
+    fn outside(&self, job: &CncJob, size: DocumentSize) -> Vec<usize> {
+        let (read_for, ops) = self
+            .outside
+            .get_or_init(|| (size, outside_work_area(job, size)));
+        if *read_for == size {
+            ops.clone()
+        } else {
+            outside_work_area(job, size)
+        }
+    }
+}
+
+/// A CNC job's moves with the planner's time, held between views while its effects hold
+/// (`held_job.rs`).
+#[derive(Debug, Clone)]
+pub(in crate::session) struct CncRun {
+    job: Arc<CncJob>,
+    total: Seconds,
+    move_end: Arc<[f64]>,
+    facts: Arc<RunFacts>,
+}
+
+/// What a CNC run is assembled from beside its effects: the page and its name, per running
+/// operation its list index, numbers, tool and items' leaves, and the machine's numbers.
+pub(in crate::session) type CncRunParams = (
+    NodeId,
+    String,
+    Vec<(usize, JobOperationNumbers, Vec<usize>)>,
+    CncValues,
+    curvyo_document_core::Length,
+);
+
+/// An operation's numbers and tool as the job reads them.
+pub(in crate::session) type JobOperationNumbers =
+    (curvyo_cnc_core::OperationSettings, curvyo_cnc_core::Tool);
+
+/// Where a CNC job's loops come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::session) enum CncBuild {
+    /// From the cut cache: the Toolpath view, play and the checks (`0159` `adrs.md` OV6).
+    Cached,
+    /// From scratch, for the file.
+    Export,
 }
 
 /// The `$` settings of a machine of `values`: the GRBL defaults with its rates, accelerations,
@@ -74,7 +173,7 @@ pub(in crate::session) fn grbl_settings(values: &CncValues) -> GrblSettings {
 }
 
 /// A leaf's outlines: a path's own outlines, nothing of an image.
-fn outlines_of(geometry: &LeafGeometry) -> Vec<ItemOutline> {
+pub(super) fn outlines_of(geometry: &LeafGeometry) -> Vec<ItemOutline> {
     match geometry {
         LeafGeometry::Outlines(outlines) | LeafGeometry::Gradient { outlines, .. } => outlines
             .iter()
@@ -88,44 +187,61 @@ fn outlines_of(geometry: &LeafGeometry) -> Vec<ItemOutline> {
 }
 
 impl Session {
-    /// The items of `op` among the page's leaves with their nodes.
+    /// The items of operation `op` (the leaves at `members`) with their nodes and, on a Profile,
+    /// their own tabs.
     fn cnc_items(
+        &self,
         op: &curvyo_document_core::OperationSnapshot,
+        members: &[usize],
         leaves: &[super::super::operations::index::IndexedLeaf],
         geometry: &[Option<LeafGeometry>],
-    ) -> (Vec<Vec<ItemOutline>>, Vec<Option<NodeId>>) {
+    ) -> (Vec<Vec<ItemOutline>>, Vec<Option<NodeId>>, Vec<OwnMillTabs>) {
+        let records = if CncPage::is_profile(op) {
+            self.document.operation_tabs(op.id).unwrap_or_default()
+        } else {
+            std::collections::BTreeMap::new()
+        };
         let mut items = Vec::new();
         let mut nodes = Vec::new();
-        for (leaf, geometry) in leaves.iter().zip(geometry) {
-            if !leaf.chain.iter().any(|key| op.members.contains(key)) {
+        let mut own = Vec::new();
+        for &index in members {
+            let Some(g) = geometry[index].as_ref() else {
                 continue;
-            }
-            let outlines = geometry.as_ref().map(outlines_of).unwrap_or_default();
+            };
+            let outlines = outlines_of(g);
             if outlines.is_empty() {
                 continue;
             }
             items.push(outlines);
-            nodes.push(super::super::output::select_id(leaf));
+            nodes.push(super::super::output::select_id(&leaves[index]));
+            own.push(if records.is_empty() {
+                OwnMillTabs::Operation
+            } else {
+                super::tabs::own_tabs_of(&leaves[index], &op.members, &records, g)
+            });
         }
-        (items, nodes)
+        (items, nodes, own)
     }
 
-    /// The job of `page`: its Profile operations with Output on in list order.
-    pub(in crate::session) fn cnc_job(&self, page: &CncPage) -> CncJobView {
+    /// The job of `page`: its CNC operations with Output on in list order, each with the leaves
+    /// it holds by the nearest rule (`0159` `adrs.md` OV2).
+    pub(in crate::session) fn cnc_job(&self, page: &CncPage, source: CncBuild) -> CncJobView {
         let n = page.operations.len();
         let mut counts = vec![0; n];
         let mut operations = Vec::new();
         let mut list_index = Vec::new();
+        let mut item_nodes = Vec::new();
         let mut outside = Vec::new();
         let mut damaged = 0;
         if let Some(manufacturing) = self.document.manufacturing(page.id) {
             let leaves = self.output_leaves(&manufacturing);
             let geometry = self.leaf_geometries(&manufacturing, &leaves);
-            for (list, op) in page.operations.iter().enumerate() {
-                if !CncPage::is_profile(op) {
+            let members = family_members(&page.operations, &leaves);
+            for (list, (op, members)) in page.operations.iter().zip(&members).enumerate() {
+                if CncPage::kind_of(op).is_none() {
                     continue;
                 }
-                let (items, nodes) = Self::cnc_items(op, &leaves, &geometry);
+                let (items, nodes, own_tabs) = self.cnc_items(op, members, &leaves, &geometry);
                 counts[list] = items.len();
                 if !op.output {
                     continue;
@@ -139,42 +255,230 @@ impl Session {
                     }
                 }
                 let (settings, bad) = page.settings_of(op);
-                damaged += bad;
+                // A damaged own-tabs register: the item runs nothing, with the notice.
+                damaged += bad
+                    + own_tabs
+                        .iter()
+                        .filter(|t| matches!(t, OwnMillTabs::Damaged))
+                        .count();
                 let tool = page.tool(&settings.tool).clone();
                 operations.push(JobOperation {
                     settings,
                     tool,
                     items,
+                    own_tabs,
                 });
                 list_index.push(list);
+                item_nodes.push(nodes);
             }
         }
-        let values = &page.copy.values;
-        let job = build_job(&operations, page.page.size.height, values.safe_height);
-        let tool = operations.first().map_or(&page.tools[0], |op| &op.tool);
-        let header = GrblHeader {
-            page: &page.page.name,
-            tool,
-            safe: values.safe_height,
+        if page.group_by_tool {
+            // Criterion 73: grouped by tool in the Tool order, each group in list order.
+            let ids: Vec<&str> = operations.iter().map(|op| op.tool.id.as_str()).collect();
+            let order = run_order(&ids, true, &page.tool_order);
+            operations = order.iter().map(|&i| operations[i].clone()).collect();
+            list_index = order.iter().map(|&i| list_index[i]).collect();
+            item_nodes = order.iter().map(|&i| item_nodes[i].clone()).collect();
+        }
+        let mut placed = vec![None; n];
+        let run = match source {
+            CncBuild::Export => Arc::new(CncRun {
+                job: Arc::new(build_job(
+                    &operations,
+                    page.page.size.height,
+                    page.copy.values.safe_height,
+                )),
+                total: Seconds::default(),
+                move_end: Arc::from([]),
+                facts: Arc::default(),
+            }),
+            CncBuild::Cached => {
+                self.cnc_run_from_cache(page, &operations, &list_index, &mut placed)
+            }
         };
-        let (gcode, lines) = write_grbl_mapped(&job, &header, tool.rpm);
-        let time = plan_time(&gcode, &grbl_settings(values));
-        let move_end = lines
-            .iter()
-            .map(|&l| time.line_end.get(l).map_or(0.0, |t| t.get()))
-            .collect();
+        let CncRun {
+            job,
+            total,
+            move_end,
+            facts,
+        } = (*run).clone();
         let to_list = |ops: Vec<usize>| ops.into_iter().map(|i| list_index[i]).collect();
         CncJobView {
+            kinds: operations.iter().map(|op| op.settings.kind).collect(),
+            tool_ids: operations.iter().map(|op| op.tool.id.clone()).collect(),
+            item_nodes,
             damaged,
-            outside_area: to_list(outside_work_area(&job, page.page.size)),
-            other_tools: to_list(other_tools(&operations)),
+            outside_area: to_list(facts.outside(&job, page.page.size)),
+            no_tool: operations
+                .iter()
+                .zip(&list_index)
+                .filter(|(op, _)| !op.settings.takes(op.tool.kind))
+                .map(|(_, &list)| list)
+                .collect(),
             job,
-            gcode,
-            time,
+            total,
             move_end,
+            facts,
             list_index,
             counts,
             outside_page: outside,
+            placed,
         }
+    }
+
+    /// The run of `operations` (at `list_index` in the page's list) from the cut cache: the held
+    /// one while every item's cut and every number holds (`0159` criterion 55).
+    fn cnc_run_from_cache(
+        &self,
+        page: &CncPage,
+        operations: &[JobOperation],
+        list_index: &[usize],
+        placed: &mut [Option<String>],
+    ) -> Arc<CncRun> {
+        let height = page.page.size.height;
+        let safe = page.copy.values.safe_height;
+        let Some(checked) = self.cnc_effects(page, None) else {
+            return Arc::new(self.cnc_run(build_job(operations, height, safe), page));
+        };
+        for (op, &list) in operations.iter().zip(list_index) {
+            let per_path: Vec<usize> = checked.ops[list]
+                .iter()
+                .flat_map(|p| p.effect.placed.iter().copied())
+                .collect();
+            if op.settings.kind == OpKind::Profile && !per_path.is_empty() {
+                placed[list] = placed_text(op.settings.tab_count, &per_path);
+            }
+        }
+        let params: CncRunParams = (
+            page.id,
+            page.page.name.clone(),
+            operations
+                .iter()
+                .zip(list_index)
+                .map(|(op, &list)| {
+                    let leaves = checked.ops[list].iter().map(|p| p.leaf).collect();
+                    (list, (op.settings.clone(), op.tool.clone()), leaves)
+                })
+                .collect(),
+            page.copy.values.clone(),
+            height,
+        );
+        let effects = list_index
+            .iter()
+            .flat_map(|&list| checked.ops[list].iter().map(|p| Arc::clone(&p.effect)))
+            .collect();
+        // A Material pick or a feed edit moves no path: the held moves take the new feeds and
+        // only the time is planned again (CN25, criterion 70 (b)).
+        let patch = |held: &CncRun| self.cnc_run(refed(&held.job, operations), page);
+        self.manufacturing
+            .effects
+            .cnc_run
+            .job_patched(params, effects, same_paths, patch, || {
+                let items: Vec<Vec<&curvyo_cnc_core::ItemLoops>> = list_index
+                    .iter()
+                    .map(|&list| checked.ops[list].iter().map(|p| &p.effect.loops).collect())
+                    .collect();
+                let ops: Vec<OperationLoops<'_>> = operations
+                    .iter()
+                    .zip(&items)
+                    .map(|(op, items)| OperationLoops {
+                        settings: &op.settings,
+                        tool: &op.tool,
+                        items,
+                    })
+                    .collect();
+                let fits = &mut self.manufacturing.effects.cnc_fits.borrow_mut();
+                self.cnc_run(job_from_loops(&ops, height, safe, fits), page)
+            })
+    }
+
+    /// The run of `job` on `page`: the planner's time of its moves and when each ends, each
+    /// operation's plan held while its moves hold (`plan.rs`).
+    fn cnc_run(&self, job: CncJob, page: &CncPage) -> CncRun {
+        let job = Arc::new(job);
+        let (total, move_end) = self
+            .manufacturing
+            .effects
+            .cnc_plans
+            .time(&job, &grbl_settings(&page.copy.values));
+        CncRun {
+            job,
+            total: Seconds::new(total),
+            move_end,
+            facts: Arc::default(),
+        }
+    }
+}
+
+/// Whether operation numbers `next` move the same paths as `held`: equal but for the feeds,
+/// the spindle speed, the tool's name and its material rows (a row's step-down reaches the job
+/// through the tool's own).
+fn same_numbers(held: &JobOperationNumbers, next: &JobOperationNumbers) -> bool {
+    let (mut settings, mut tool) = next.clone();
+    settings.feed = held.0.feed;
+    settings.plunge = held.0.plunge;
+    tool.feed = held.1.feed;
+    tool.plunge = held.1.plunge;
+    tool.rpm = held.1.rpm;
+    tool.named.clone_from(&held.1.named);
+    tool.feeds.clone_from(&held.1.feeds);
+    (settings, tool) == *held
+}
+
+/// Whether the runs of `held` and `next` have the same moves: the same page, machine and items,
+/// each operation's numbers equal but for its feeds and spindle speed.
+fn same_paths(held: &CncRunParams, next: &CncRunParams) -> bool {
+    held.0 == next.0
+        && held.1 == next.1
+        && held.3 == next.3
+        && held.4 == next.4
+        && held.2.len() == next.2.len()
+        && held
+            .2
+            .iter()
+            .zip(&next.2)
+            .all(|(a, b)| a.0 == b.0 && a.2 == b.2 && same_numbers(&a.1, &b.1))
+}
+
+/// `job` with each operation's cuts and plunges at the feeds of `operations`, the typed ones
+/// over the tool's.
+fn refed(job: &CncJob, operations: &[JobOperation]) -> CncJob {
+    let feeds: Vec<(FeedMmMin, FeedMmMin)> = operations
+        .iter()
+        .map(|op| {
+            let s = &op.settings;
+            (
+                s.feed.unwrap_or(op.tool.feed),
+                s.plunge.unwrap_or(op.tool.plunge),
+            )
+        })
+        .collect();
+    let mut moves = job.moves.clone();
+    for m in &mut moves {
+        if let Some(&(cut, plunge)) = feeds.get(m.operation) {
+            m.feed = match m.kind {
+                MoveKind::Rapid => None,
+                MoveKind::Plunge => Some(plunge),
+                MoveKind::Cut => Some(cut),
+            };
+        }
+    }
+    // The runs start where they started; each takes its operation's tool as it reads now.
+    let runs = job
+        .runs
+        .iter()
+        .map(|run| {
+            let mut run = run.clone();
+            if let Some(op) = operations.get(run.operation) {
+                run.tool.clone_from(&op.tool);
+            }
+            run
+        })
+        .collect();
+    CncJob {
+        moves,
+        reports: job.reports.clone(),
+        runs,
+        drills: job.drills.clone(),
     }
 }

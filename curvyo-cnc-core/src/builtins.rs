@@ -5,6 +5,7 @@ use curvyo_document_core::{DocumentSize, Length};
 use curvyo_library_core::Connection;
 
 use crate::profile::{CncProfile, CncValues, OutputFormat};
+use crate::tool_change::ToolChange;
 use crate::units::{AccelMmS2, FeedMmMin, Rpm};
 
 /// One built-in profile: its id (not a UUID, as `generic-laser` is not) and its name; its values
@@ -42,6 +43,7 @@ impl Builtin {
                 max_rate: [rate; 3],
                 acceleration: [accel; 3],
                 safe_height: Length::from_mm(5.0),
+                change: ToolChange::default_for(Length::from_mm(5.0), Length::from_mm(60.0)),
                 connection: Connection::default(),
             },
             fixture_sets: Vec::new(),

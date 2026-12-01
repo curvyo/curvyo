@@ -4,17 +4,13 @@
 //! `curvyo-ui-core::library_text`'s.
 
 use curvyo_document_core::LibraryKind;
-use curvyo_laser_core::library::{
-    Material, MaterialRead, PhotoWrite, read_record as read_material, remove_photo,
-    write_record as write_material,
-};
+use curvyo_laser_core::library::{Material, MaterialRead, PhotoWrite, remove_photo};
 use curvyo_laser_core::{
-    LibraryWrite, MergeReason, RecordMerge, conflict_id, merge_machine_record,
-    merge_material_record, read_record as read_machine, record_file_name,
-    write_record as write_machine,
+    LibraryWrite, MergeReason, RecordMerge, conflict_id, read_record as read_machine,
+    record_file_name, write_record as write_machine,
 };
 use curvyo_ui_core::library_text as texts;
-use curvyo_ui_core::preset_record::{merge_preset_record, read_preset, write_preset};
+use curvyo_ui_core::preset_record::{read_preset, write_preset};
 
 use crate::device_group_glue::{ArrivalChange, DeviceGroupGlue};
 
@@ -50,6 +46,9 @@ pub(in crate::session) struct LibrarySyncState {
     notices: std::collections::VecDeque<String>,
     /// An arrival changed a local record or queued a host write since the page last asked.
     applied: bool,
+    /// The host's loads seen: 1 the materials, 2 the machine profiles. The entries the group
+    /// held before this session are applied only once both are in (`specs/0159` L4).
+    pub(in crate::session) loaded: u8,
 }
 
 impl LibrarySyncState {
@@ -129,6 +128,26 @@ impl Session {
                 items.push((LibraryKind::Material, read.id().to_owned(), text.to_owned()));
             }
         }
+        // And the fabrics in the same list (`0160` criterion 100, `0159` L2).
+        for fabric in &self.manufacturing.embroidery.fabrics.own {
+            items.push((
+                LibraryKind::Material,
+                fabric.id.clone(),
+                curvyo_embroidery_core::write_fabric_record(fabric),
+            ));
+        }
+        // And the cutter materials (`0159` criterion 63).
+        for material in &self.manufacturing.plotter.materials.own {
+            items.push((
+                LibraryKind::Material,
+                material.id.clone(),
+                curvyo_cutter_core::write_material_record(material),
+            ));
+        }
+        // And the CNC tools in their own map (`0161` criterion 67, CN23).
+        for (id, text) in self.manufacturing.cnc.tools.texts() {
+            items.push((LibraryKind::Tool, id, text));
+        }
         items
     }
 
@@ -152,12 +171,7 @@ impl Session {
             group.library_switch_off(kind, id);
             return false;
         }
-        let text = match kind {
-            LibraryKind::Machine => self.machine_record_text(id),
-            LibraryKind::Material => self.materials.library().text(id).map(str::to_owned),
-            LibraryKind::GeneratorPreset => self.preset_text(id),
-        };
-        match text {
+        match self.library_local_text(kind, id) {
             Some(text) => {
                 group.library_set(kind, id, &text);
                 true
@@ -178,10 +192,22 @@ impl Session {
     /// The library entries that arrived in the group, applied against the local records
     /// through the merge (ADR 0062 decision 5).
     pub fn apply_library_arrivals(&mut self, group: &mut DeviceGroupGlue) {
-        let arrivals = group.take_library_arrivals();
+        // L4: an entry held before this session with no local record arrives once, after the
+        // host loaded the local records (else every record would look missing).
+        let held = if self.library.loaded == 3 {
+            group.take_library_held()
+        } else {
+            Vec::new()
+        };
+        let mut arrivals: Vec<_> = held
+            .into_iter()
+            .filter(|arrival| self.library_local_text(arrival.kind, &arrival.id).is_none())
+            .collect();
+        arrivals.extend(group.take_library_arrivals());
         let mut machines = 0;
         let mut materials = 0;
         let mut presets = 0;
+        let mut tools = 0;
         let mut only: Option<(LibraryKind, String)> = None;
         for arrival in arrivals {
             match arrival.change {
@@ -202,6 +228,7 @@ impl Session {
                             LibraryKind::Machine => machines += 1,
                             LibraryKind::Material => materials += 1,
                             LibraryKind::GeneratorPreset => presets += 1,
+                            LibraryKind::Tool => tools += 1,
                         }
                     }
                 }
@@ -221,7 +248,7 @@ impl Session {
                 } => {}
             }
         }
-        let notice = if machines + materials + presets == 1
+        let notice = if machines + materials + presets + tools == 1
             && let Some((kind, id)) = only
             && let Some(name) = self.library_arrival_name(kind, &id)
         {
@@ -229,7 +256,10 @@ impl Session {
                 LibraryKind::Machine => texts::machine_arrived_notice(&name),
                 LibraryKind::Material => texts::material_arrived_notice(&name),
                 LibraryKind::GeneratorPreset => texts::preset_arrived_notice(&name),
+                LibraryKind::Tool => texts::tool_arrived_notice(&name),
             }
+        } else if tools > 0 {
+            texts::library_tools_arrived_notice(machines, materials, presets, tools)
         } else if machines + materials + presets > 0 {
             texts::library_arrived_notice(0, machines, materials, presets)
         } else {
@@ -248,33 +278,6 @@ impl Session {
     /// The next notice of a library arrival, once.
     pub fn take_library_notice(&mut self) -> Option<String> {
         self.library.notices.pop_front()
-    }
-
-    /// The canonical text of the machine record `id` of any family, the built-ins included.
-    pub(in crate::session) fn machine_record_text(&self, id: &str) -> Option<String> {
-        self.manufacturing
-            .machine
-            .profiles
-            .find(id)
-            .map(write_machine)
-            .or_else(|| {
-                self.manufacturing
-                    .plotter
-                    .find(id)
-                    .map(curvyo_cutter_core::write_record)
-            })
-            .or_else(|| {
-                self.manufacturing
-                    .embroidery
-                    .find(id)
-                    .map(curvyo_embroidery_core::write_record)
-            })
-            .or_else(|| {
-                self.manufacturing
-                    .cnc
-                    .find(id)
-                    .map(crate::session::cnc::write_record)
-            })
     }
 
     /// A synced item's name from the local record that holds it now, for its notice.
@@ -304,8 +307,19 @@ impl Session {
                         .find(id)
                         .map(|profile| profile.values.name.clone())
                 }),
-            LibraryKind::Material => self.materials.library().name_of(id).map(str::to_owned),
+            LibraryKind::Material => self.material_record_name(id),
             LibraryKind::GeneratorPreset => self.preset_name(id),
+            LibraryKind::Tool => self.manufacturing.cnc.tools.find(id).map(|t| t.tool.name()),
+        }
+    }
+
+    /// The local record text of the item, if this device holds it.
+    fn library_local_text(&self, kind: LibraryKind, id: &str) -> Option<String> {
+        match kind {
+            LibraryKind::Machine => self.machine_record_text(id),
+            LibraryKind::Material => self.material_record_text(id),
+            LibraryKind::GeneratorPreset => self.preset_text(id),
+            LibraryKind::Tool => self.manufacturing.cnc.tools.text(id),
         }
     }
 
@@ -323,26 +337,8 @@ impl Session {
         text: &str,
         previous: Option<&str>,
     ) -> bool {
-        let local = match kind {
-            LibraryKind::Machine => self.machine_record_text(id),
-            LibraryKind::Material => self.materials.library().text(id).map(str::to_owned),
-            LibraryKind::GeneratorPreset => self.preset_text(id),
-        };
-        // The merge is the family's whose `kind` the incoming record names (ADR 0097 §4).
-        let merge = match kind {
-            LibraryKind::Machine if is_cutter_record(text) => {
-                curvyo_cutter_core::merge_cutter_record(id, text, local.as_deref())
-            }
-            LibraryKind::Machine if is_embroidery_record(text) => {
-                curvyo_embroidery_core::merge_embroidery_record(id, text, local.as_deref())
-            }
-            LibraryKind::Machine if is_cnc_record(text) => {
-                crate::session::cnc::merge_record(id, text, local.as_deref())
-            }
-            LibraryKind::Machine => merge_machine_record(id, text, local.as_deref()),
-            LibraryKind::Material => merge_material_record(id, text, local.as_deref()),
-            LibraryKind::GeneratorPreset => merge_preset_record(id, text, local.as_deref()),
-        };
+        let local = self.library_local_text(kind, id);
+        let merge = Self::record_merge(kind, id, text, local.as_deref());
         match merge {
             // Another machine family's record is its own merge's to take, with no notice (ADR
             // 0097 §4).
@@ -413,7 +409,7 @@ impl Session {
                 });
             }
             LibraryKind::Material => {
-                self.materials.library_mut().restore(id, Some(text));
+                self.restore_material_record(id, text);
                 self.materials.queue(MaterialWrite::Write {
                     id: id.to_owned(),
                     text: text.to_owned(),
@@ -425,6 +421,17 @@ impl Session {
                     id: id.to_owned(),
                     text: text.to_owned(),
                 });
+            }
+            LibraryKind::Tool => {
+                // The exact text travels: written as it came, read back into the library.
+                if let Ok(tool) = curvyo_cnc_core::read_tool_record(&record_file_name(id), text) {
+                    self.manufacturing.cnc.tools.put(tool);
+                    if let Some(LibraryWrite::Write { text: queued, .. }) =
+                        self.manufacturing.cnc.tools.outbox.last_mut()
+                    {
+                        text.clone_into(queued);
+                    }
+                }
             }
         }
     }
@@ -457,6 +464,13 @@ impl Session {
                 self.materials
                     .queue(MaterialWrite::Write { id: copy, text });
             }
+            LibraryKind::Tool => {
+                self.manufacturing
+                    .cnc
+                    .tools
+                    .outbox
+                    .push(LibraryWrite::Write { id: copy, text });
+            }
             LibraryKind::GeneratorPreset => {}
         }
         let notice = match name {
@@ -464,54 +478,6 @@ impl Session {
             None => texts::CONFLICT_UNNAMED_NOTICE.to_owned(),
         };
         self.library.notices.push_back(notice);
-    }
-
-    /// The conflict copy's record text (criterion 9): the loser renamed
-    /// "<name> (from your devices)" when its text parses — everything else of the record stays
-    /// as it travelled — else the loser's bytes as they are; with the name for the notice, or
-    /// `None` when the text did not parse.
-    fn conflict_copy(kind: LibraryKind, id: &str, loser: &str) -> (String, Option<String>) {
-        let file = record_file_name(id);
-        match kind {
-            LibraryKind::Machine => match read_machine(&file, loser) {
-                Ok(mut profile) => {
-                    let name = texts::conflict_copy_name(&profile.values.name);
-                    profile.values.name.clone_from(&name);
-                    (write_machine(&profile), Some(name))
-                }
-                Err(_) => match curvyo_cutter_core::read_record(&file, loser) {
-                    Ok(mut profile) => {
-                        let name = texts::conflict_copy_name(&profile.values.name);
-                        profile.values.name.clone_from(&name);
-                        (curvyo_cutter_core::write_record(&profile), Some(name))
-                    }
-                    Err(_) => match curvyo_embroidery_core::read_record(&file, loser) {
-                        Ok(mut profile) => {
-                            let name = texts::conflict_copy_name(&profile.values.name);
-                            profile.values.name.clone_from(&name);
-                            (curvyo_embroidery_core::write_record(&profile), Some(name))
-                        }
-                        Err(_) => match crate::session::cnc::read_record(&file, loser) {
-                            Ok(mut profile) => {
-                                let name = texts::conflict_copy_name(&profile.values.name);
-                                profile.values.name.clone_from(&name);
-                                (crate::session::cnc::write_record(&profile), Some(name))
-                            }
-                            Err(_) => (loser.to_owned(), None),
-                        },
-                    },
-                },
-            },
-            LibraryKind::Material => match read_material(&file, loser) {
-                Ok(mut material) => {
-                    let name = texts::conflict_copy_name(&material.name);
-                    material.name.clone_from(&name);
-                    (write_material(&material), Some(name))
-                }
-                Err(_) => (loser.to_owned(), None),
-            },
-            LibraryKind::GeneratorPreset => (loser.to_owned(), None),
-        }
     }
 
     /// A deleted synced item (criterion 11): the local record goes with its photos and retired
@@ -549,6 +515,14 @@ impl Session {
                 self.manufacturing.machine.queue(write);
                 true
             }
+            LibraryKind::Material
+                if self.manufacturing.embroidery.fabrics.remove(id)
+                    || self.manufacturing.plotter.materials.remove(id) =>
+            {
+                self.materials
+                    .queue(MaterialWrite::Remove { id: id.to_owned() });
+                true
+            }
             LibraryKind::Material => {
                 let Ok((write, material)) = self.materials.library_mut().delete(id) else {
                     return;
@@ -569,6 +543,7 @@ impl Session {
                 self.queue_preset_write(write);
                 true
             }
+            LibraryKind::Tool => self.manufacturing.cnc.tools.remove(id),
         };
         if gone {
             self.library.applied = true;
@@ -594,23 +569,4 @@ fn preset_conflict_copy(fresh: &str, id: &str, loser: &str) -> (String, Option<S
         }
         Err(_) => (loser.to_owned(), None),
     }
-}
-
-/// Whether `text` is a record of kind `cutter` (ADR 0097 §4: the merge follows the kind).
-pub(in crate::session) fn is_cutter_record(text: &str) -> bool {
-    serde_json::from_str::<serde_json::Value>(text)
-        .is_ok_and(|value| value.get("kind").and_then(serde_json::Value::as_str) == Some("cutter"))
-}
-
-/// Whether `text` is a record of kind `embroidery` (ADR 0097 §4: the merge follows the kind).
-pub(in crate::session) fn is_embroidery_record(text: &str) -> bool {
-    serde_json::from_str::<serde_json::Value>(text).is_ok_and(|value| {
-        value.get("kind").and_then(serde_json::Value::as_str) == Some("embroidery")
-    })
-}
-
-/// Whether `text` is a record of kind `cnc` (ADR 0097 §4: the merge follows the kind).
-pub(in crate::session) fn is_cnc_record(text: &str) -> bool {
-    serde_json::from_str::<serde_json::Value>(text)
-        .is_ok_and(|value| value.get("kind").and_then(serde_json::Value::as_str) == Some("cnc"))
 }

@@ -14,57 +14,183 @@ use super::items::ItemLists;
 use super::kind_press::KindButtonView;
 use super::view_json::{KindView, OperationsView, RowView, SectionView};
 
-/// The Select-bar buttons of a family in bar order (ADR 0098 decision 3, UX unify 5).
-const fn bar_kinds(family: &FamilyPage) -> &'static [KindView] {
+/// The view kind of a plotter kind.
+const fn plotter_view_kind(kind: curvyo_cutter_core::OpKind) -> KindView {
+    use curvyo_cutter_core::OpKind;
+    match kind {
+        OpKind::Cut => KindView::Cut,
+        OpKind::Wavy => KindView::Wavy,
+        OpKind::Perforate => KindView::Perforate,
+        OpKind::Score => KindView::Score,
+        OpKind::Deboss => KindView::Deboss,
+        OpKind::EngraveLine => KindView::EngraveLine,
+        OpKind::Foil => KindView::Foil,
+        OpKind::Draw => KindView::Draw,
+    }
+}
+
+/// The Select-bar buttons of a family in bar order (ADR 0098 decision 3, UX unify 5); a
+/// plotter's kinds whose tool the machine lacks are absent (`specs/0159` criterion 46).
+fn bar_kinds(family: &FamilyPage) -> Vec<KindView> {
     match family {
-        FamilyPage::Plotter(_) => &[KindView::Cut, KindView::Draw],
+        // `specs/0159` criteria 31, 46: Cut, Wavy, Perforate, Score, Deboss, Engrave, Foil, Draw
+        // (Proposal).
+        FamilyPage::Plotter(page) => curvyo_cutter_core::OpKind::ALL
+            .into_iter()
+            .filter(|kind| curvyo_cutter_core::kind_offered(*kind, &page.copy.values))
+            .map(plotter_view_kind)
+            .collect(),
+        FamilyPage::Embroidery(_) | FamilyPage::Cnc(_) => fixed_bar_kinds(family).to_vec(),
+    }
+}
+
+/// The Select-bar buttons of an embroidery or CNC page in bar order.
+const fn fixed_bar_kinds(family: &FamilyPage) -> &'static [KindView] {
+    match family {
+        FamilyPage::Plotter(_) => &[],
+        // `specs/0160` criteria 55, 69, 81 (`ux-notes.md` 20.2, E28): row 1 Running, Bean,
+        // Tatami, Contour, Satin, Satin column; row 2 the rarer Manual, Zigzag, E-stitch, Ripple,
+        // Guided, Meander, Circular, Gradient.
         FamilyPage::Embroidery(_) => &[
             KindView::RunningStitch,
+            KindView::BeanStitch,
             KindView::TatamiFill,
+            KindView::Contour,
             KindView::Satin,
+            KindView::SatinColumn,
+            KindView::ManualStitch,
+            KindView::ZigzagStitch,
+            KindView::EStitch,
+            KindView::Ripple,
+            KindView::Guided,
+            KindView::Meander,
+            KindView::Circular,
+            KindView::Gradient,
         ],
-        FamilyPage::Cnc(_) => &[KindView::ProfileOutside, KindView::ProfileInside],
+        // `specs/0161` criteria 33, 52: the three Profile sides, Pocket, Drill, V-carve (N21, N28).
+        FamilyPage::Cnc(_) => &[
+            KindView::ProfileOutside,
+            KindView::ProfileInside,
+            KindView::ProfileOnLine,
+            KindView::Pocket,
+            KindView::Drill,
+            KindView::VCarve,
+        ],
     }
+}
+
+/// Whether a family kind's button sits in the Select bar's second row (`specs/0160`
+/// criterion 55, `ux-notes.md` 20.2): the rarer stitch kinds.
+fn second_row(kind: KindView) -> bool {
+    matches!(
+        kind,
+        KindView::ManualStitch
+            | KindView::ZigzagStitch
+            | KindView::EStitch
+            | KindView::Ripple
+            | KindView::Guided
+            | KindView::Meander
+            | KindView::Circular
+            | KindView::Gradient
+    )
 }
 
 /// The view kind of a family row as its family view names it.
 fn row_kind(family: &FamilyPage, row: &Value) -> KindView {
     let key = |name: &str| row.get(name).and_then(Value::as_str).unwrap_or_default();
-    match (family, key("kind"), key("side")) {
-        (FamilyPage::Plotter(_), "cut", _) => KindView::Cut,
-        (FamilyPage::Plotter(_), "draw", _) => KindView::Draw,
-        (FamilyPage::Embroidery(_), "running", _) => KindView::RunningStitch,
-        (FamilyPage::Embroidery(_), "tatami", _) => KindView::TatamiFill,
-        (FamilyPage::Embroidery(_), "satin", _) => KindView::Satin,
-        (FamilyPage::Cnc(_), _, "outside") => KindView::ProfileOutside,
-        (FamilyPage::Cnc(_), _, "inside") => KindView::ProfileInside,
+    if let FamilyPage::Plotter(_) = family {
+        // A test cut's cells run as Cuts (`0159` UX 21.3).
+        let kind = match key("kind") {
+            curvyo_cutter_core::TEST_CUT_KIND => Some(curvyo_cutter_core::OpKind::Cut),
+            other => curvyo_cutter_core::OpKind::parse(other),
+        };
+        return kind.map_or(KindView::Unknown, plotter_view_kind);
+    }
+    match (family, key("kind")) {
+        (FamilyPage::Embroidery(_), "running") => KindView::RunningStitch,
+        (FamilyPage::Embroidery(_), "bean") => KindView::BeanStitch,
+        (FamilyPage::Embroidery(_), "manual") => KindView::ManualStitch,
+        (FamilyPage::Embroidery(_), "zigzag") => KindView::ZigzagStitch,
+        (FamilyPage::Embroidery(_), "e_stitch") => KindView::EStitch,
+        (FamilyPage::Embroidery(_), "ripple") => KindView::Ripple,
+        (FamilyPage::Embroidery(_), "tatami") => KindView::TatamiFill,
+        (FamilyPage::Embroidery(_), "satin") => KindView::Satin,
+        (FamilyPage::Embroidery(_), "satin_column") => KindView::SatinColumn,
+        (FamilyPage::Embroidery(_), "contour") => KindView::Contour,
+        (FamilyPage::Embroidery(_), "guided") => KindView::Guided,
+        (FamilyPage::Embroidery(_), "meander") => KindView::Meander,
+        (FamilyPage::Embroidery(_), "circular") => KindView::Circular,
+        (FamilyPage::Embroidery(_), "gradient") => KindView::Gradient,
+        (FamilyPage::Cnc(_), "profile_outside") => KindView::ProfileOutside,
+        (FamilyPage::Cnc(_), "profile_inside") => KindView::ProfileInside,
+        (FamilyPage::Cnc(_), "profile_on_line") => KindView::ProfileOnLine,
+        (FamilyPage::Cnc(_), "pocket") => KindView::Pocket,
+        (FamilyPage::Cnc(_), "drill") => KindView::Drill,
+        (FamilyPage::Cnc(_), "vcarve") => KindView::VCarve,
         _ => KindView::Unknown,
     }
 }
 
 /// The description of a family kind button from the family view's `kinds` entry.
-fn description(view: &Value, family: &FamilyPage, kind: KindView) -> String {
+fn description(view: &Value, kind: KindView) -> String {
     let wanted = match kind {
         KindView::Cut => "cut",
         KindView::Draw => "draw",
+        KindView::Score => "score",
+        KindView::Perforate => "perforate",
+        KindView::Wavy => "wavy",
+        KindView::Deboss => "deboss",
+        KindView::EngraveLine => "engrave_line",
+        KindView::Foil => "foil",
         KindView::RunningStitch => "running",
+        KindView::BeanStitch => "bean",
+        KindView::ManualStitch => "manual",
+        KindView::ZigzagStitch => "zigzag",
+        KindView::EStitch => "e_stitch",
+        KindView::Ripple => "ripple",
         KindView::TatamiFill => "tatami",
         KindView::Satin => "satin",
-        KindView::ProfileOutside => "outside",
-        KindView::ProfileInside => "inside",
+        KindView::SatinColumn => "satin_column",
+        KindView::Contour => "contour",
+        KindView::Guided => "guided",
+        KindView::Meander => "meander",
+        KindView::Circular => "circular",
+        KindView::Gradient => "gradient",
+        KindView::ProfileOutside => "profile_outside",
+        KindView::ProfileInside => "profile_inside",
+        KindView::ProfileOnLine => "profile_on_line",
+        KindView::Pocket => "pocket",
+        KindView::Drill => "drill",
+        KindView::VCarve => "vcarve",
         _ => "",
-    };
-    let key = if matches!(family, FamilyPage::Cnc(_)) {
-        "side"
-    } else {
-        "kind"
     };
     view["kinds"]
         .as_array()
-        .and_then(|kinds| kinds.iter().find(|k| k[key] == wanted))
+        .and_then(|kinds| kinds.iter().find(|k| k["kind"] == wanted))
         .and_then(|k| k["description"].as_str())
         .unwrap_or_default()
         .to_owned()
+}
+
+/// `operations` with a plotter's Perforate and Wavy read as the laser's Cut kind, so the laser's
+/// run and reorder rules keep them in the cutting section with Cut (`specs/0159` criteria 37, 46);
+/// the copy is only read, never written.
+fn as_laser_sections(
+    family: &FamilyPage,
+    mut operations: Vec<curvyo_document_core::OperationSnapshot>,
+) -> Vec<curvyo_document_core::OperationSnapshot> {
+    if matches!(family, FamilyPage::Plotter(_)) {
+        let cutting = |kind: Option<&str>| {
+            kind.and_then(curvyo_cutter_core::OpKind::parse)
+                .is_some_and(curvyo_cutter_core::OpKind::is_cutting)
+        };
+        for op in &mut operations {
+            if cutting(op.kind.as_deref()) {
+                op.kind = Some(curvyo_cutter_core::OpKind::Cut.key().to_owned());
+            }
+        }
+    }
+    operations
 }
 
 /// The unfolded body of a family row.
@@ -84,6 +210,23 @@ fn body(family: &FamilyPage, row: &Value, view: &Value) -> Option<FamilyBodyView
             let mut fields = fields;
             if let Some(map) = fields.as_object_mut() {
                 map.insert("thread".to_owned(), row["thread"].clone());
+                // `ux-notes.md` 19.4: "Placed: 3 lines" under a Ripple's Lines.
+                map.insert("placed".to_owned(), row["placed"].clone());
+                // `ux-notes.md` 22.4: the fabric's values and the typed keys.
+                map.insert("fabric".to_owned(), row["fabric"].clone());
+                // `ux-notes.md` 21.5: the Pattern pick's tiles with their preview lines.
+                if kind == "circular" {
+                    map.insert("itemCentre".to_owned(), row["itemCentre"].clone());
+                }
+                // `ux-notes.md` 23.2 and 23.5: the Order block and the item part.
+                map.insert("sewing".to_owned(), row["sewing"].clone());
+                map.insert("itemSewing".to_owned(), row["itemSewing"].clone());
+                if kind == "meander" {
+                    map.insert(
+                        "tiles".to_owned(),
+                        super::super::embroidery::tile_previews(),
+                    );
+                }
             }
             FamilyBodyView::Embroidery { kind, fields }
         }
@@ -95,9 +238,11 @@ fn body(family: &FamilyPage, row: &Value, view: &Value) -> Option<FamilyBodyView
                 map.insert("passes".to_owned(), row["passes"].clone());
                 map.insert("maxDepth".to_owned(), Value::from(page.max_depth_mm()));
             }
+            // The Tool pick lists the kinds the operation takes (`0161` criterion 35).
             FamilyBodyView::Cnc {
+                kind: row["opKind"].as_str().unwrap_or_default().to_owned(),
                 fields,
-                tools: view["tools"].clone(),
+                tools: row["tools"].clone(),
             }
         }
     })
@@ -117,7 +262,7 @@ impl Session {
         let manufacturing = family.manufacturing();
         Some(ActiveOperations {
             manufacturing,
-            operations: self.document.operations(manufacturing).ok()?,
+            operations: as_laser_sections(&family, self.document.operations(manufacturing).ok()?),
             cuts_last: self.family_cuts_last(&family).unwrap_or(false),
         })
     }
@@ -145,7 +290,8 @@ impl Session {
         let manufacturing = family.manufacturing();
         let operations = self.document.operations(manufacturing).unwrap_or_default();
         let cuts_last = self.family_cuts_last(family);
-        let list = OperationList::new(&operations, cuts_last.unwrap_or(false));
+        let sections = as_laser_sections(family, operations.clone());
+        let list = OperationList::new(&sections, cuts_last.unwrap_or(false));
         let leaves = self.document.manufacturing(manufacturing).map_or_else(
             || std::sync::Arc::from(Vec::new()),
             |m| self.output_leaves(&m),
@@ -174,7 +320,9 @@ impl Session {
                     section: cuts_last
                         .filter(|on| *on)
                         .map(|_| match row_kind(family, &row) {
-                            KindView::Cut => SectionView::Cutting,
+                            KindView::Cut | KindView::Perforate | KindView::Wavy => {
+                                SectionView::Cutting
+                            }
                             _ => SectionView::Marking,
                         }),
                     show: op.show,
@@ -207,12 +355,15 @@ impl Session {
                 }
             })
             .collect();
+        // A CNC page's Profiles take the laser's Tabs toggle and chip (`0161` criterion 51).
+        let (tabs_tool, tabs_back) = self.tabs_view();
         let select_bar_kinds = self.family_bar_shown().then(|| {
             bar_kinds(family)
                 .iter()
                 .map(|&kind| KindButtonView {
                     kind,
-                    description: description(&view, family, kind),
+                    description: description(&view, kind),
+                    second_row: second_row(kind),
                 })
                 .collect()
         });
@@ -225,8 +376,9 @@ impl Session {
             select_bar_kinds,
             entered_group: None,
             pick: Vec::new(),
-            tabs_tool: None,
-            tab_chip: None,
+            tabs_tool,
+            tab_chip: self.current_tab_chip(),
+            tabs_back,
         }
     }
 

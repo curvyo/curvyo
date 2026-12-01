@@ -1,20 +1,27 @@
 //! The stitch plan of the active embroidery page (`specs/0160-embroidery` criteria 4, 5, 9, 10,
-//! `adrs.md` EM6, EM7): each operation's items from the output page's leaf index in page mm with
-//! their stroke widths, the embroidery-core plan built from them, and the items outside the page's work area.
+//! `adrs.md` EM6, EM7, EM11): each operation's items by the nearest rule in page mm with their
+//! stroke widths, the plan assembled from the stitch cache (built from scratch for Export), and the
+//! items outside the page's work area.
+
+use std::sync::Arc;
 
 use curvyo_document_core::NodeId;
-use curvyo_embroidery_core::{ItemOutline, Mm, PlanItem, PlanOperation, StitchPlan, build_plan};
+use curvyo_embroidery_core::{
+    ItemOutline, ItemStitches, Mm, OperationStitches, PlanItem, PlanOperation, StitchPlan, TenthMm,
+    ThreadColour, assemble_plan, build_plan,
+};
 use curvyo_laser_core::job::LeafGeometry;
 
 use super::super::Session;
+use super::super::operations::family_effects::family_members;
 use super::EmbroideryPage;
 
 /// The plan of an embroidery page and what its checks read.
 pub(in crate::session) struct EmbroideryJob {
     /// How many stored numbers of its operations read as their default (criterion 20).
     pub(in crate::session) damaged: usize,
-    /// The stitch plan.
-    pub(in crate::session) plan: StitchPlan,
+    /// The stitch plan (held between views while its stitches hold, `held_job.rs`).
+    pub(in crate::session) plan: Arc<StitchPlan>,
     /// For each operation of the plan, its index in the page's list.
     pub(in crate::session) list_index: Vec<usize>,
     /// How many items each operation of the list holds.
@@ -25,6 +32,13 @@ pub(in crate::session) struct EmbroideryJob {
     pub(in crate::session) narrow: Vec<usize>,
     /// Per list operation: how many items had no closed area to fill.
     pub(in crate::session) no_area: Vec<usize>,
+    /// Per list operation: the nodes of a Satin column's items without two rails (criterion 56).
+    pub(in crate::session) no_rails: Vec<Vec<NodeId>>,
+    /// Per list operation: a Guided operation's areas whose group holds several guide lines and
+    /// those without one (criterion 82).
+    pub(in crate::session) guide_checks: Vec<(Vec<NodeId>, Vec<NodeId>)>,
+    /// Per plan operation: each item's node, as `Block::item` counts them.
+    pub(in crate::session) nodes: Vec<Vec<Option<NodeId>>>,
 }
 
 impl EmbroideryJob {
@@ -35,7 +49,7 @@ impl EmbroideryJob {
 }
 
 /// A leaf's outlines as embroidery reads them: a path's own outlines, nothing of an image.
-fn outlines_of(geometry: &LeafGeometry) -> Vec<ItemOutline> {
+pub(super) fn outlines_of(geometry: &LeafGeometry) -> Vec<ItemOutline> {
     match geometry {
         LeafGeometry::Outlines(outlines) | LeafGeometry::Gradient { outlines, .. } => outlines
             .iter()
@@ -48,92 +62,152 @@ fn outlines_of(geometry: &LeafGeometry) -> Vec<ItemOutline> {
     }
 }
 
+/// Where an embroidery plan's stitches come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::session) enum PlanBuild {
+    /// From the stitch cache: the Toolpath view, the summary and the checks (`adrs.md` OV6).
+    Cached,
+    /// From scratch, for the file.
+    Export,
+}
+
 impl Session {
-    /// The items of `op` among `leaves` with their nodes: each leaf whose key chain one of its
-    /// members names, with its outlines and stroke width.
-    fn embroidery_items(
+    /// The items of `op` (the leaves at `members`) with their nodes: each with its outlines and
+    /// stroke width.
+    pub(super) fn embroidery_items(
         &self,
-        op: &curvyo_document_core::OperationSnapshot,
+        members: &[usize],
         leaves: &[super::super::operations::index::IndexedLeaf],
         geometry: &[Option<LeafGeometry>],
     ) -> (Vec<PlanItem>, Vec<Option<NodeId>>) {
         let mut items = Vec::new();
         let mut nodes = Vec::new();
-        for (stacking, (leaf, geometry)) in leaves.iter().zip(geometry.iter()).enumerate() {
-            if !leaf.chain.iter().any(|key| op.members.contains(key)) {
-                continue;
-            }
-            let Some(outlines) = geometry.as_ref().map(outlines_of) else {
+        // The held read, not the document: reading a path out of the document is its every
+        // anchor again (`0160` criterion 45).
+        let read = self.document_read();
+        for &stacking in members {
+            let leaf = &leaves[stacking];
+            let Some(outlines) = geometry[stacking].as_ref().map(outlines_of) else {
                 continue;
             };
             if outlines.is_empty() {
                 continue;
             }
             let node = super::super::output::select_id(leaf);
-            let width = node
-                .and_then(|id| self.document.object(id))
-                .map_or(0.0, |o| {
-                    let stroke = &o.style().stroke;
-                    if stroke.enabled {
-                        stroke.width.as_mm()
-                    } else {
-                        0.0
-                    }
-                });
+            let object = node.and_then(|id| read.clones.get(id));
+            let width = object.map_or(0.0, |o| {
+                let stroke = &o.style().stroke;
+                if stroke.enabled {
+                    stroke.width.as_mm()
+                } else {
+                    0.0
+                }
+            });
             items.push(PlanItem {
                 outlines,
                 stroke_width: Mm::saturating(width),
+                width_points: object.map_or_else(Vec::new, super::effect::width_points_of),
                 stacking: u32::try_from(stacking).unwrap_or(u32::MAX),
+                guide: None,
+                centre: None,
+                sewing: curvyo_embroidery_core::ItemSewing::default(),
             });
             nodes.push(node);
         }
         (items, nodes)
     }
 
-    /// The plan of `page`: its operations with Output on in list order, each with the leaves
-    /// whose key chain one of its members names.
-    pub(in crate::session) fn embroidery_job(&self, page: &EmbroideryPage) -> EmbroideryJob {
+    /// The plan of `page`: its operations with Output on in list order, each with the leaves it
+    /// holds by the nearest rule (`adrs.md` OV2).
+    pub(in crate::session) fn embroidery_job(
+        &self,
+        page: &EmbroideryPage,
+        build: PlanBuild,
+    ) -> EmbroideryJob {
         let n = page.operations.len();
         let mut job = EmbroideryJob {
             damaged: 0,
-            plan: StitchPlan::default(),
+            plan: Arc::default(),
             list_index: Vec::new(),
             counts: vec![0; n],
             outside: vec![Vec::new(); n],
             narrow: vec![0; n],
             no_area: vec![0; n],
+            no_rails: vec![Vec::new(); n],
+            guide_checks: vec![(Vec::new(), Vec::new()); n],
+            nodes: Vec::new(),
         };
+        let guides = self.embroidery_guides(page);
+        let centres = self.centre_records(page);
+        let records = self.sewing_records(page);
+        job.damaged += page.trim_damaged;
         let Some(manufacturing) = self.document.manufacturing(page.id) else {
             return job;
         };
         let leaves = self.output_leaves(&manufacturing);
         let geometry = self.leaf_geometries(&manufacturing, &leaves);
+        let members = family_members(&page.operations, &leaves);
         let mut operations = Vec::new();
         let mut nodes: Vec<Vec<Option<NodeId>>> = Vec::new();
-        for (list, op) in page.operations.iter().enumerate() {
+        for (list, (op, members)) in page.operations.iter().zip(&members).enumerate() {
             let Some(kind) = EmbroideryPage::kind_of(op) else {
                 continue;
             };
-            let (items, item_nodes) = self.embroidery_items(op, &leaves, &geometry);
+            let (mut items, item_nodes) = self.embroidery_items(members, &leaves, &geometry);
+            for (item, node) in items.iter_mut().zip(&item_nodes) {
+                if let Some(area) = node {
+                    item.guide = guides.by_area.get(&(op.id, *area)).cloned();
+                }
+                // Criterion 92: a damaged own centre sews from the centroid, with the notice.
+                let leaf = &leaves[item.stacking as usize];
+                let (centre, damaged) = self.own_centre_of(&centres, op, leaf, item);
+                item.centre = centre;
+                job.damaged += usize::from(damaged);
+                // Criteria 106 to 108, 116: a damaged record sews Automatic, with the notice.
+                let (mut sewing, bad) = super::sewing::item_sewing(&records, op, leaf, item);
+                if let Some(key) = super::centres::target_key(op, leaf) {
+                    self.live_marker_sewing(op.id, &key, page.page.origin, &mut sewing);
+                }
+                item.sewing = sewing;
+                job.damaged += bad;
+            }
+            job.guide_checks[list] = (
+                guides.several.get(&op.id).cloned().unwrap_or_default(),
+                guides.none.get(&op.id).cloned().unwrap_or_default(),
+            );
             job.counts[list] = items.len();
             if !op.output {
                 continue;
             }
-            let (settings, thread, bad) = EmbroideryPage::settings_of(kind, op);
-            job.damaged += bad;
+            let (settings, thread, bad) = page.effective(kind, op);
+            let (sewing, bad_sewing) = EmbroideryPage::sewing_of(op);
+            job.damaged += bad + bad_sewing;
             operations.push(PlanOperation {
                 kind,
                 settings,
                 thread,
                 items,
+                sewing,
             });
             nodes.push(item_nodes);
             job.list_index.push(list);
         }
-        job.plan = build_plan(&operations, page.page_centre(), page.copy.values.max_stitch);
+        job.plan = match build {
+            PlanBuild::Export => Arc::new(build_plan(
+                &operations,
+                page.page_centre(),
+                page.copy.values.max_stitch,
+                page.trim_over,
+            )),
+            PlanBuild::Cached => self.plan_from_cache(page, &operations, &job.list_index),
+        };
         for (plan_op, &list) in job.list_index.iter().enumerate() {
             job.narrow[list] = job.plan.narrow[plan_op];
             job.no_area[list] = job.plan.no_area[plan_op];
+            job.no_rails[list] = job.plan.no_rails[plan_op]
+                .iter()
+                .filter_map(|&item| nodes[plan_op].get(item).copied().flatten())
+                .collect();
         }
         for block in &job.plan.blocks {
             let outside = !curvyo_embroidery_core::outside_field(
@@ -149,6 +223,73 @@ impl Session {
                 job.outside[list].push(node);
             }
         }
+        job.nodes = nodes;
         job
     }
+
+    /// The plan of `operations` (at `list_index` in the page's list) from the stitch cache: the
+    /// held one while every item's stitches and thread hold (`0159` criterion 55).
+    fn plan_from_cache(
+        &self,
+        page: &EmbroideryPage,
+        operations: &[PlanOperation],
+        list_index: &[usize],
+    ) -> Arc<StitchPlan> {
+        let Some(checked) = self.embroidery_effects(page, None) else {
+            return Arc::default();
+        };
+        let params: PlanParams = (
+            page.id,
+            page.trim_over,
+            operations
+                .iter()
+                .zip(list_index)
+                .map(|(op, &list)| {
+                    let leaves = checked.ops[list].iter().map(|p| p.leaf).collect();
+                    (list, op.thread, op.sewing, leaves)
+                })
+                .collect(),
+        );
+        let effects = list_index
+            .iter()
+            .flat_map(|&list| checked.ops[list].iter().map(|p| Arc::clone(&p.effect)))
+            .collect();
+        self.manufacturing
+            .effects
+            .embroidery_plan
+            .job(params, effects, || {
+                let items: Vec<Vec<(u32, &ItemStitches)>> = list_index
+                    .iter()
+                    .map(|&list| {
+                        checked.ops[list]
+                            .iter()
+                            .map(|p| (u32::try_from(p.leaf).unwrap_or(u32::MAX), &*p.effect))
+                            .collect()
+                    })
+                    .collect();
+                let ops: Vec<OperationStitches<'_>> = operations
+                    .iter()
+                    .zip(&items)
+                    .map(|(op, items)| OperationStitches {
+                        thread: op.thread,
+                        items,
+                        sewing: op.sewing,
+                    })
+                    .collect();
+                assemble_plan(&ops, page.trim_over)
+            })
+    }
 }
+
+/// What a stitch plan is assembled from beside its stitches: the page and its Trim over, and per
+/// running operation its list index, thread, order settings and items' leaves.
+pub(in crate::session) type PlanParams = (
+    NodeId,
+    TenthMm,
+    Vec<(
+        usize,
+        ThreadColour,
+        curvyo_embroidery_core::SewingOrder,
+        Vec<usize>,
+    )>,
+);

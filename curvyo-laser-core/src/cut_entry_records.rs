@@ -1,43 +1,16 @@
 //! Where one item's paths are entered in one operation and with which own path options
-//! (`specs/0139` criteria 19 to 22, adrs L3): the `entry.<key>` register, its damage, and both
+//! (`specs/0139` criteria 19 to 22, adrs L3): the laser's rule on the `entry.<key>` register, and both
 //! records resolved per outline of a leaf.
 
 use std::collections::BTreeMap;
 
+use curvyo_document_core::own_entries::read_entry_register;
 use serde_json::{Map, Value, json};
 
 use crate::cut_item_records::{PathFraction, RecordDamage, outline_ref};
 use crate::operation_path_options::{PathOptions, read_own_path};
 
-/// The fixed direction of an open path (criterion 20); Automatic has no record.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Direction {
-    /// From its first stored point.
-    AsDrawn,
-    /// From its last stored point.
-    Reversed,
-}
-
-impl Direction {
-    /// The stored text.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::AsDrawn => "as_drawn",
-            Self::Reversed => "reversed",
-        }
-    }
-
-    /// The direction of a stored text.
-    #[must_use]
-    pub fn of_str(text: &str) -> Option<Self> {
-        match text {
-            "as_drawn" => Some(Self::AsDrawn),
-            "reversed" => Some(Self::Reversed),
-            _ => None,
-        }
-    }
-}
+pub use curvyo_document_core::own_entries::Direction;
 
 /// How one outline is entered when it is not Automatic (Frage 414 A).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -101,23 +74,16 @@ impl Entries {
 /// # Errors
 /// The damage of a register that does not read.
 pub fn read_entries(value: &Value) -> Result<Entries, RecordDamage> {
-    let map = value.as_object().ok_or(RecordDamage::NotAMap)?;
+    let read = read_entry_register(value)?;
     let mut out = BTreeMap::new();
-    for (reference, entry) in map {
-        let entry = entry.as_object().ok_or(RecordDamage::NotAMap)?;
-        if entry.len() != 1 {
-            return Err(RecordDamage::UnknownField);
-        }
-        let read = if let Some(start) = entry.get(FIELD_START) {
-            let ppb = start.as_u64().ok_or(RecordDamage::WrongType)?;
-            OutlineEntry::Start(PathFraction::new(ppb).ok_or(RecordDamage::BadFraction)?)
-        } else if let Some(direction) = entry.get(FIELD_DIRECTION) {
-            let text = direction.as_str().ok_or(RecordDamage::WrongType)?;
-            OutlineEntry::Direction(Direction::of_str(text).ok_or(RecordDamage::BadValue)?)
-        } else {
-            return Err(RecordDamage::UnknownField);
+    for (reference, entry) in read.iter() {
+        // The laser's rule: a start or a direction, never both (adrs L3).
+        let entry = match (entry.start, entry.direction) {
+            (Some(at), None) => OutlineEntry::Start(at),
+            (None, Some(d)) => OutlineEntry::Direction(d),
+            _ => return Err(RecordDamage::UnknownField),
         };
-        out.insert(reference.clone(), read);
+        out.insert(reference.to_owned(), entry);
     }
     Ok(Entries(out))
 }

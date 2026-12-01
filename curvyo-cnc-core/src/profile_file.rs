@@ -10,11 +10,16 @@ use curvyo_library_core::{
 use serde::{Deserialize, Serialize};
 
 use crate::profile::{CncProfile, CncValues, OutputFormat};
-use crate::units::{AccelMmS2, FeedMmMin, Rpm};
+use crate::tool_change::ToolChange;
+use crate::units::{AccelMmS2, FeedMmMin, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
 
-/// The record format this build writes: 10, with the fixture sets (`specs/0161-cnc-output`
-/// criterion 22, ADR 0097 §4: a family's version moves on its own).
-pub const RECORD_FORMAT_VERSION: u64 = 10;
+/// The record format this build writes: 12, with the dialects' output formats
+/// (`specs/0161-cnc-output` criterion 93, `adrs.md` CN38; 11 added the tool change and probe
+/// values, 10 the fixture sets; ADR 0097 §4: a family's version moves on its own).
+pub const RECORD_FORMAT_VERSION: u64 = 12;
+/// The first record format with the tool change and probe values (criterion 82).
+const CHANGE_FORMAT: u64 = 11;
+
 /// The oldest record format read: 9, without fixture sets.
 pub const RECORD_FORMAT_OLDEST: u64 = 9;
 /// The largest record text that is read: the shared limit of a record with fixture sets.
@@ -58,9 +63,50 @@ struct RecordJson {
     acceleration_mm_s2: [f64; 3],
     safe_height_mm: f64,
     connection: ConnectionJson,
-    /// Format 10 only; in a format 9 record it is an unknown key.
+    /// From format 10 on; in a format 9 record it is an unknown key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     fixture_sets: Option<serde_json::Value>,
+    /// From format 11 on, with the other five change values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    change_height_mm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    spin_up_s: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    probe: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    probe_plate_mm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    probe_feed_mm_min: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    probe_distance_mm: Option<f64>,
+}
+
+impl RecordJson {
+    /// The change values a record of format `version` holds: the defaults below 11 (where the
+    /// keys are unknown), else all six; `None` when that does not hold.
+    fn change(&self, version: u64) -> Option<ToolChange> {
+        let safe = Length::from_mm(self.safe_height_mm);
+        let z = Length::from_mm(self.z_travel_mm);
+        let keys = [
+            self.change_height_mm.is_some(),
+            self.spin_up_s.is_some(),
+            self.probe.is_some(),
+            self.probe_plate_mm.is_some(),
+            self.probe_feed_mm_min.is_some(),
+            self.probe_distance_mm.is_some(),
+        ];
+        if version < CHANGE_FORMAT {
+            return (!keys.contains(&true)).then(|| ToolChange::default_for(safe, z));
+        }
+        Some(ToolChange {
+            change_height: Length::from_mm(self.change_height_mm?),
+            spin_up: SpinUpS::new(self.spin_up_s?)?,
+            probe: self.probe?,
+            plate: PlateMm::new(self.probe_plate_mm?)?,
+            probe_feed: ProbeFeedMmMin::new(self.probe_feed_mm_min?)?,
+            probe_distance: Length::from_mm(self.probe_distance_mm?),
+        })
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -78,7 +124,8 @@ struct ConnectionJson {
     baud_rate: BaudRate,
 }
 
-fn values_of(json: RecordJson) -> Option<(String, i64, CncValues)> {
+fn values_of(json: RecordJson, version: u64) -> Option<(String, i64, CncValues)> {
+    let change = json.change(version)?;
     let rates = json.max_rate_mm_min.map(FeedMmMin::new);
     let accels = json.acceleration_mm_s2.map(AccelMmS2::new);
     let values = CncValues {
@@ -90,6 +137,7 @@ fn values_of(json: RecordJson) -> Option<(String, i64, CncValues)> {
         max_rate: [rates[0]?, rates[1]?, rates[2]?],
         acceleration: [accels[0]?, accels[1]?, accels[2]?],
         safe_height: Length::from_mm(json.safe_height_mm),
+        change,
         connection: Connection {
             connector_address: json.connection.connector_address,
             controller_port: json.connection.controller_port,
@@ -105,11 +153,12 @@ fn values_of(json: RecordJson) -> Option<(String, i64, CncValues)> {
 ///
 /// # Errors
 /// [`RecordError::OtherFamily`] for a record of another known family; [`RecordError::Newer`] for
-/// a `format_version` above 10 or an unknown `kind`; [`RecordError::Damaged`] for a text over
+/// a `format_version` above 12 or an unknown `kind`; [`RecordError::Damaged`] for a text over
 /// 256 KiB, a format below 9, a JSON or type error, a missing or unknown key (`fixture_sets` in a
 /// format 9 record), an unknown spelling, a value out of its range, an id that differs from the
-/// file name, invalid values or damaged fixture sets (as a laser record's). A format 9 record
-/// holds no sets. `read_sets` reads the sets. Nothing is written.
+/// file name, invalid values or damaged fixture sets (as a laser record's), a change key below
+/// format 11 or a missing one from it. A format 9 record holds no sets; a record below 11 reads
+/// as Probe off, Spin-up 3 s and Change height 30 mm held to the Z travel. `read_sets` reads the sets. Nothing is written.
 pub fn read_record(
     file_name: &str,
     text: &str,
@@ -136,7 +185,7 @@ pub fn read_record(
         (false, Some(sets)) => read_sets(sets).ok_or(RecordError::Damaged)?,
         _ => return Err(RecordError::Damaged),
     };
-    let (id, modified, values) = values_of(json).ok_or(RecordError::Damaged)?;
+    let (id, modified, values) = values_of(json, version).ok_or(RecordError::Damaged)?;
     Ok(CncProfile {
         id,
         modified,
@@ -172,6 +221,12 @@ pub fn write_record(profile: &CncProfile, write_sets: WriteSets) -> String {
             baud_rate: v.connection.baud_rate,
         },
         fixture_sets: Some(write_sets(&profile.fixture_sets)),
+        change_height_mm: Some(v.change.change_height.as_mm()),
+        spin_up_s: Some(v.change.spin_up.get()),
+        probe: Some(v.change.probe),
+        probe_plate_mm: Some(v.change.plate.get()),
+        probe_feed_mm_min: Some(v.change.probe_feed.get()),
+        probe_distance_mm: Some(v.change.probe_distance.as_mm()),
     })
 }
 
@@ -265,7 +320,7 @@ mod tests {
         let mut profile = user();
         profile.fixture_sets = sets();
         let text = write_text(&profile);
-        assert!(text.contains("\"format_version\": 10"), "{text}");
+        assert!(text.contains("\"format_version\": 12"), "{text}");
         let read = read_text(&record_file_name(ID), &text).unwrap();
         assert_eq!(read.fixture_sets, profile.fixture_sets);
         assert_eq!(write_text(&read), text);
@@ -274,6 +329,9 @@ mod tests {
         nine["format_version"] = 9.into();
         let fields = nine.as_object_mut().unwrap();
         let _ = fields.remove("fixture_sets");
+        for key in CHANGE_KEYS {
+            let _ = fields.remove(key);
+        }
         let nine = serde_json::to_string(&nine).unwrap();
         let read = read_text(&record_file_name(ID), &nine).unwrap();
         assert_eq!(read.fixture_sets, []);
@@ -285,11 +343,61 @@ mod tests {
         );
     }
 
+    const CHANGE_KEYS: [&str; 6] = [
+        "change_height_mm",
+        "spin_up_s",
+        "probe",
+        "probe_plate_mm",
+        "probe_feed_mm_min",
+        "probe_distance_mm",
+    ];
+
+    /// `specs/0161-cnc-output` criterion 82: format 11 holds the change values; a format 10
+    /// record reads as Probe off, Change height 30 mm (held to the Z travel), Spin-up 3 s.
     #[test]
-    fn a_record_writes_format_10_of_kind_cnc_and_reads_back() {
-        let profile = user();
+    fn c82_a_format_11_record_holds_the_change_values_and_format_10_reads_the_defaults() {
+        let mut profile = user();
+        profile.values.change.probe = true;
+        profile.values.change.plate = crate::units::PlateMm::new(12.5).unwrap();
         let text = write_text(&profile);
-        assert!(text.contains("\"format_version\": 10"), "{text}");
+        for key in CHANGE_KEYS {
+            assert!(text.contains(&format!("\"{key}\"")), "{key}");
+        }
+        assert_eq!(read_text(&record_file_name(ID), &text).unwrap(), profile);
+        let mut ten = serde_json::from_str::<serde_json::Value>(&text).unwrap();
+        ten["format_version"] = 10.into();
+        ten["z_travel_mm"] = 20.0.into();
+        let with_keys = serde_json::to_string(&ten).unwrap();
+        assert_eq!(
+            read_text(&record_file_name(ID), &with_keys),
+            Err(RecordError::Damaged),
+            "a change key below format 11"
+        );
+        let fields = ten.as_object_mut().unwrap();
+        for key in CHANGE_KEYS {
+            let _ = fields.remove(key);
+        }
+        let ten = serde_json::to_string(&ten).unwrap();
+        let read = read_text(&record_file_name(ID), &ten).unwrap();
+        assert!(!read.values.change.probe);
+        assert_eq!(read.values.change.change_height.as_mm(), 20.0);
+        assert_eq!(read.values.change.spin_up.get(), 3.0);
+        let mut missing = serde_json::from_str::<serde_json::Value>(&text).unwrap();
+        let _ = missing.as_object_mut().unwrap().remove("spin_up_s");
+        let missing = serde_json::to_string(&missing).unwrap();
+        assert_eq!(
+            read_text(&record_file_name(ID), &missing),
+            Err(RecordError::Damaged)
+        );
+    }
+
+    #[test]
+    fn a_record_writes_format_12_of_kind_cnc_and_reads_back() {
+        let mut profile = user();
+        profile.values.output_format = OutputFormat::LinuxCnc;
+        let text = write_text(&profile);
+        assert!(text.contains("\"format_version\": 12"), "{text}");
+        assert!(text.contains("\"output_format\": \"linuxcnc\""), "{text}");
         assert!(text.contains("\"kind\": \"cnc\""));
         let read = read_text(&record_file_name(ID), &text).unwrap();
         assert_eq!(read, profile);
@@ -301,9 +409,9 @@ mod tests {
         let name = record_file_name(ID);
         let cutter = format!(r#"{{"format_version": 10, "id": "{ID}", "kind": "cutter"}}"#);
         assert_eq!(read_text(&name, &cutter), Err(RecordError::OtherFamily));
-        let damaged = write_text(&user()).replace("\"grbl\"", "\"mach3\"");
+        let damaged = write_text(&user()).replace("\"grbl\"", "\"fanuc\"");
         assert_eq!(read_text(&name, &damaged), Err(RecordError::Damaged));
-        let newer = write_text(&user()).replace("\"format_version\": 10", "\"format_version\": 11");
+        let newer = write_text(&user()).replace("\"format_version\": 12", "\"format_version\": 13");
         assert_eq!(read_text(&name, &newer), Err(RecordError::Newer));
     }
 

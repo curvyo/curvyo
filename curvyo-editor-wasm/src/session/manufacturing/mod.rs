@@ -35,6 +35,8 @@ pub(super) struct ManufacturingState {
     pub(super) embroidery: super::embroidery::EmbroideryState,
     /// The maker's CNC profiles, the play position and the sends (`specs/0161-cnc-output`).
     pub(super) cnc: super::cnc::CncState,
+    /// The Operations view effects of plotter and embroidery items (`0159` `adrs.md` OV3).
+    pub(super) effects: super::operations::family_look::FamilyEffects,
 }
 
 impl Session {

@@ -64,7 +64,7 @@ impl Session {
             list.extend(self.output_pages_overlay());
             return list;
         }
-        list.extend(self.draw_list());
+        self.draw_into(&mut list);
         list.extend(self.output_pages_overlay());
         list.extend(self.fixture_overlay());
         list
