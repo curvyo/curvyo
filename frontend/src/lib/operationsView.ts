@@ -31,11 +31,31 @@ export const OPERATION_KINDS = [
   "cut_out",
   "image",
   "draw",
+  "perforate",
+  "wavy",
+  "deboss",
+  "engrave_line",
+  "foil",
   "running_stitch",
+  "bean_stitch",
+  "manual_stitch",
+  "zigzag_stitch",
+  "e_stitch",
+  "ripple",
   "tatami_fill",
+  "contour",
   "satin",
+  "satin_column",
+  "guided",
+  "meander",
+  "circular",
+  "gradient",
   "profile_outside",
   "profile_inside",
+  "profile_on_line",
+  "pocket",
+  "drill",
+  "v_carve",
 ] as const;
 
 /** The unfolded body of a plotter, embroidery or CNC row: the family's fields as the session
@@ -43,7 +63,7 @@ export const OPERATION_KINDS = [
 export type FamilyBody =
   | { family: "plotter"; kind: string; fields: Record<string, unknown> }
   | { family: "embroidery"; kind: string; fields: Record<string, unknown> }
-  | { family: "cnc"; fields: Record<string, unknown>; tools: { id: string; name: string; line2: string }[] };
+  | { family: "cnc"; kind: string; fields: Record<string, unknown>; tools: { id: string; name: string; line2: string }[] };
 
 /** A row's kind; `unknown` for a kind this build does not know (criterion 26). */
 export type OperationKind = (typeof OPERATION_KINDS)[number] | "unknown";
@@ -237,6 +257,9 @@ export interface KindButton {
   kind: Exclude<OperationKind, "unknown">;
   /** "Assigns to Engrave 1" or "Creates Cut 1": the accessible description, never the name. */
   description: string;
+  /** The button sits in the Operation group's second row, opened by its expander (`specs/0160`
+   * criterion 55, `ux-notes.md` 20.2). */
+  secondRow: boolean;
 }
 
 /** The read-only entered group's crumb (`specs/0111` criterion 11): the page, then the groups. */
@@ -263,6 +286,8 @@ export interface OperationsView {
   tabsTool: boolean | null;
   /** The width chip of the current tab handle; `null` without one. */
   tabChip: TabChip | null;
+  /** On a CNC page, the Profile whose selected items have own tabs (`specs/0161` criterion 51). */
+  tabsBack: OperationId | null;
 }
 
 type Json = Record<string, unknown>;
@@ -408,7 +433,7 @@ function asRow(value: unknown): OperationRow | null {
 }
 
 /** The kinds only the other families have; their rows carry no section. */
-const FAMILY_KINDS: readonly OperationKind[] = ["draw", "running_stitch", "tatami_fill", "satin", "profile_outside", "profile_inside", "cut"];
+const FAMILY_KINDS: readonly OperationKind[] = ["draw", "perforate", "wavy", "deboss", "engrave_line", "foil", "score", "running_stitch", "bean_stitch", "manual_stitch", "zigzag_stitch", "e_stitch", "ripple", "tatami_fill", "contour", "satin", "satin_column", "guided", "meander", "circular", "gradient", "profile_outside", "profile_inside", "profile_on_line", "pocket", "drill", "v_carve", "cut"];
 
 function asBody(value: unknown): FamilyBody | null {
   if (!isObject(value) || !isObject(value.fields)) return null;
@@ -421,7 +446,7 @@ function asBody(value: unknown): FamilyBody | null {
       name: String(t.name ?? ""),
       line2: String(t.line2 ?? ""),
     }));
-    return { family: "cnc", fields: value.fields, tools };
+    return { family: "cnc", kind: typeof value.kind === "string" ? value.kind : "", fields: value.fields, tools };
   }
   return null;
 }
@@ -436,7 +461,7 @@ function asKindButtons(value: unknown): KindButton[] | null | undefined {
     if (!isObject(raw) || typeof raw.description !== "string") return undefined;
     const kind = (BUTTON_KINDS as readonly unknown[]).includes(raw.kind) ? (raw.kind as KindButton["kind"]) : null;
     if (kind === null) return undefined;
-    buttons.push({ kind, description: raw.description });
+    buttons.push({ kind, description: raw.description, secondRow: raw.second_row === true });
   }
   return buttons;
 }
@@ -467,6 +492,7 @@ export function decodeOperationsView(value: unknown): OperationsView | null {
   const enteredGroup = asEnteredGroup(value.entered_group);
   const tabChip = asTabChip(value.tab_chip);
   const tabsTool = value.tabs_tool === null || value.tabs_tool === undefined ? null : value.tabs_tool;
+  const tabsBack = value.tabs_back === null || value.tabs_back === undefined ? null : asId(value.tabs_back);
   if (
     tabChip === undefined ||
     (tabsTool !== null && typeof tabsTool !== "boolean") ||
@@ -486,6 +512,7 @@ export function decodeOperationsView(value: unknown): OperationsView | null {
     pick,
     tabsTool: tabsTool as boolean | null,
     tabChip,
+    tabsBack,
   };
 }
 

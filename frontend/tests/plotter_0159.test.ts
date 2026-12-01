@@ -76,9 +76,20 @@ test("criteria 1 to 3: a new plotter page is the first work area, the pick resiz
   assert.ok(s.pick_work_area(1));
   assert.match(JSON.parse(s.manufacturing_view_json()).status, /292\.1 × 596\.9 mm/);
   const profiles = JSON.parse(s.plotter_profiles_json()) as { name: string }[];
+  // Criteria 67, 76 and 84 (slices 6 to 8) add the four GPGL machines, the ScanNCut and the
+  // CutcutGo Maker after these two.
   assert.deepEqual(
     profiles.map((p) => p.name),
-    ["Cricut Maker 3", "Generic HPGL cutter"],
+    [
+      "Cricut Maker 3",
+      "Generic HPGL cutter",
+      "Silhouette Cameo 4",
+      "Silhouette Cameo 5",
+      "Silhouette Portrait 3",
+      "Graphtec CE6000-60 Plus",
+      "Brother ScanNCut SDX",
+      "Cricut Maker (CutcutGo)",
+    ],
   );
 });
 

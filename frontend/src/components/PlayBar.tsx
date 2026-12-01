@@ -11,6 +11,9 @@ import { barPlace, readoutParts, sliderMinWidth } from "@/lib/outputText";
 import { SLIDER_INSET_PX, SLIDER_THUMB_PX, SliderMarks } from "@/components/ui/slider";
 
 const THUMB = SLIDER_THUMB_PX;
+/** The narrowest bar with the plotter's tool line (`0159` 20.3: as embroidery E14). */
+const TOOL_LINE_BAR_MIN = 440;
+
 /** The embroidery Speed segments (`0160` E13: 1× is the machine's speed). */
 const SPEEDS = [1, 4, 16];
 /** The embroidery bar's minimum width, which holds the Speed segments (`0160` E14). */
@@ -89,6 +92,7 @@ export function PlayBar({ getSession, frame }: { getSession: () => WasmSession |
     onDoubleClick: () => {},
   });
   const readout = view?.readout ?? "";
+  const toolLine = view?.toolLine ?? null;
   const playing = view?.playing ?? false;
   const Glyph = playing ? Pause : Play;
   const name = playing ? "Pause" : "Play";
@@ -98,13 +102,15 @@ export function PlayBar({ getSession, frame }: { getSession: () => WasmSession |
       role="group"
       aria-label="Toolpath playback"
       data-play-bar
-      className="pointer-events-auto absolute z-10 flex h-9 items-center gap-x-2.5 rounded-[8px] bg-[var(--toolbar-bg)] px-2"
+      className={`pointer-events-auto absolute z-10 flex items-center gap-x-2.5 rounded-[8px] bg-[var(--toolbar-bg)] px-2 ${toolLine === null ? "h-9" : "h-14 flex-col items-stretch justify-center"}`}
       style={{
         ...place,
         ...(view?.speed ? { width: Math.max(place.width, SPEED_BAR_MIN) } : {}),
+        ...(toolLine !== null ? { width: Math.max(place.width, TOOL_LINE_BAR_MIN) } : {}),
         boxShadow: "var(--panel-elevation-shadow)",
       }}
     >
+      <div className={toolLine === null ? "contents" : "flex h-9 items-center gap-x-2.5"}>
       <Tooltip side="top" content={name}>
         <button
           type="button"
@@ -176,6 +182,14 @@ export function PlayBar({ getSession, frame }: { getSession: () => WasmSession |
             </button>
           ))}
         </div>
+      ) : null}
+      </div>
+      {toolLine !== null ? (
+        // `0159` 20.3: the tool line under Play and the slider, there even when empty so the bar
+        // keeps its height during a run; a long text truncates, whole in the tooltip.
+        <p role="status" aria-live="polite" title={toolLine} className="h-4 truncate text-xs text-[var(--toolbar-icon)]">
+          {toolLine}
+        </p>
       ) : null}
     </div>
   );

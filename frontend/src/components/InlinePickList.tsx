@@ -19,6 +19,7 @@ export interface PickRow {
  */
 export function InlinePickList({
   label,
+  ariaLabel,
   rows,
   onPick,
   className,
@@ -27,6 +28,8 @@ export function InlinePickList({
   /** The symbol left of the label (`docs/ui-elements.md` §0 Icon rule). */
   icon?: LucideIcon;
   label: string;
+  /** The button's accessible name when it differs from its label (`0160` UX 24.1). */
+  ariaLabel?: string;
   rows: PickRow[];
   onPick: (id: string) => void;
   className: string;
@@ -47,6 +50,7 @@ export function InlinePickList({
         ref={button}
         type="button"
         className={className}
+        aria-label={ariaLabel}
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => {

@@ -169,7 +169,8 @@ test("AC6: the header chip is on the page-scoped tabs only", () => {
   assert.ok(match, "a page-scoped tab list");
   const names = match[1].split(",").map((s) => s.trim().replace(/"/g, ""));
   // Superseded by `0113` and `0029`: the Fixtures tab is page-scoped too (`0029` has no Output tab).
-  assert.deepEqual(names.sort(), ["document", "fixtures", "grid", "layers", "materials", "parameters", "sketches", "snapping", "style"]);
+  // Superseded by `0160` UX notes 22.1 (lead-authorised): the Fabrics tab's header has the Embroidery chip.
+  assert.deepEqual(names.sort(), ["document", "fabrics", "fixtures", "grid", "layers", "materials", "parameters", "sketches", "snapping", "style"]);
 });
 
 test("AC6: the chip is in the page row and the canvas label", () => {

@@ -144,6 +144,8 @@ const MATERIAL_ORDER_KEY = "curvyo.material-order";
 /** The generator preset records, one entry per preset (`curvyo.generator-presets/<id>`, ADR 0105
  * decision 1); never part of a document. */
 export const GENERATOR_PRESETS_PREFIX = "curvyo.generator-presets/";
+/** The CNC tool records, one entry per tool (`curvyo.tools/<id>`, `specs/0161` `adrs.md` CN23). */
+export const TOOLS_PREFIX = "curvyo.tools/";
 const TEST_GRID_CHOICE_KEY = "curvyo.test-grid-choice";
 /** The test ids never given again (ADR 0058 §1, §4); the photos are in IndexedDB
  * (`materialPhotoStore`), `localStorage` cannot hold them. */
@@ -348,6 +350,9 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
     window.localStorage.setItem(`${GENERATOR_PRESETS_PREFIX}${String(args?.id)}`, String(args?.text)),
   remove_generator_preset: (args) =>
     window.localStorage.removeItem(`${GENERATOR_PRESETS_PREFIX}${String(args?.id)}`),
+  list_tools: () => listBrowserRecords(TOOLS_PREFIX),
+  write_tool: (args) => window.localStorage.setItem(`${TOOLS_PREFIX}${String(args?.id)}`, String(args?.text)),
+  remove_tool: (args) => window.localStorage.removeItem(`${TOOLS_PREFIX}${String(args?.id)}`),
   list_materials: () => listBrowserRecords(MATERIALS_PREFIX),
   write_material: (args) => {
     const text = String(args?.text);

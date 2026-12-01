@@ -5,6 +5,8 @@ import { GLYPH } from "@/components/ui/looks";
 import { selectedRow } from "@/lib/fixturesView";
 import { FixturesTab } from "@/components/workbench/FixturesTab";
 import { CncToolsTab } from "@/components/workbench/CncToolsTab";
+import { CutterMaterialsTab } from "@/components/panel/CutterMaterialsTab";
+import { FabricsTab } from "@/components/panel/FabricsTab";
 import { MachinesTab } from "@/components/workbench/MachinesTab";
 import { ManifestTab } from "@/components/workbench/ManifestTab";
 import { MachineControls } from "@/components/panel/MachineControls";
@@ -367,7 +369,7 @@ export function PropertiesPanel({
     output.view?.start?.value === "head_position",
   );
   // The kind chip sits in the header of the page-scoped tabs only (`specs/0098` criterion 6).
-  const pageScoped = ["document", "style", "layers", "snapping", "grid", "sketches", "parameters", "materials", "fixtures"].includes(
+  const pageScoped = ["document", "style", "layers", "snapping", "grid", "sketches", "parameters", "materials", "fabrics", "fixtures"].includes(
     doc.view.content,
   );
   const subject =
@@ -786,9 +788,14 @@ export function PropertiesPanel({
             ) : doc.view.content === "fixtures" ? (
               <FixturesTab api={fixtures} />
             ) : doc.view.content === "tools" && manufacturing ? (
-              <CncToolsTab view={manufacturing} workbenches={workbenches} onReturnFocus={returnFocus} />
+              <CncToolsTab view={manufacturing} workbenches={workbenches} library={devicesForTabs.library} onReturnFocus={returnFocus} />
+            ) : doc.view.content === "fabrics" ? (
+              <FabricsTab workbenches={workbenches} library={devicesForTabs.library} onReturnFocus={returnFocus} />
             ) : doc.view.content === "machines" ? (
               <MachinesTab workbenches={workbenches} onReturnFocus={returnFocus} library={devicesForTabs.library} />
+            ) : doc.view.content === "materials" && workbenches.cutterMaterials.view.hpgl !== undefined ? (
+              // `specs/0159` UX 21.1: a plotter page's Materials tab lists its machine's cutter materials.
+              <CutterMaterialsTab workbenches={workbenches} library={devicesForTabs.library} onReturnFocus={returnFocus} />
             ) : doc.view.content === "materials" ? (
               <MaterialsTab api={materials} library={devicesForTabs.library} onReturnFocus={returnFocus} />
             ) : doc.view.content === "layers" ? (
@@ -851,6 +858,12 @@ export function PropertiesPanel({
                     maxPower: manufacturing.machine.copy.max_power,
                     origin: manufacturing.machine.copy.origin,
                   }
+                : null
+            }
+            // A family page has no Start pick; of the families only a CNC page sends (`0161` 79).
+            cnc={
+              output.view.start === null
+                ? { pausedLine: (answered) => output.session.get()?.cnc_paused_line(answered) ?? null }
                 : null
             }
           />

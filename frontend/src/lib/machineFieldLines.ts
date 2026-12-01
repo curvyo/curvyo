@@ -6,10 +6,14 @@ import type { MachineField } from "./machinesView.ts";
 /** One body line: a field alone (228 px), or a pair (112 px each). */
 export type MachineFieldLine = { fields: MachineField[]; width: 112 | 228 };
 
-/** The pair of 4.3: Width and Height (laser, matless plotter, CNC). The laser's Default power and
+/** The pairs of 4.3: Width and Height (laser, matless plotter, CNC), and a CutcutGo machine's
+ * Tool up Z and Tool down Z (`0159` UX 24.1, C40). The laser's Default power and
  * Default speed (the `0150` pair) stay on their own lines (Proposal): "Speed" and "mm/min" leave
  * about 20 px for the digits of a 112 px field. */
-const PAIRS: readonly (readonly [string, string])[] = [["width", "height"]];
+const PAIRS: readonly (readonly [string, string])[] = [
+  ["width", "height"],
+  ["tool_up_z", "tool_down_z"],
+];
 
 const editable = (field: MachineField | undefined) => field?.kind === "number" && field.greyed === undefined;
 

@@ -3,7 +3,7 @@
 // how it closes, and `claimPane` calls it. The kinds keep their own layout state.
 
 /** The kinds of the one side pane. */
-export type PaneKind = "font-preview" | "library-page" | "library-browser" | "before-after";
+export type PaneKind = "font-preview" | "library-page" | "library-browser" | "before-after" | "licences";
 
 let open: PaneKind | null = null;
 const closers = new Map<PaneKind, () => void>();

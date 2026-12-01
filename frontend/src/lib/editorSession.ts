@@ -10,6 +10,7 @@
 // frontend/.gitignore. This import only resolves once that has run.
 import { applyExtensions, extensionsFileReady } from "@/lib/extensionsFile";
 import { applyGeneratorPresets, generatorPresetsReady } from "@/lib/generatorPresetsFile";
+import { applyCncTools, cncToolsReady } from "@/lib/cncToolsFile";
 import { applyMachineProfiles, machineProfilesReady } from "@/lib/machineProfilesFile";
 import { applyMaterials, materialFilesReady } from "@/lib/materialsFile";
 import { applyFormats, formatsFileReady } from "@/lib/formatsFile";
@@ -66,12 +67,14 @@ export async function createSession(): Promise<WasmSession> {
   await extensionsFileReady();
   await machineProfilesReady();
   await generatorPresetsReady();
+  await cncToolsReady();
   await materialFilesReady();
   const session = new WasmSession(mintPeerId());
   applyFormats(session);
   applyExtensions(session);
   applyMachineProfiles(session);
   applyGeneratorPresets(session);
+  applyCncTools(session);
   applyMaterials(session);
   return session;
 }
@@ -94,12 +97,14 @@ export async function openSession(bytes: Uint8Array): Promise<WasmSession> {
   await extensionsFileReady();
   await machineProfilesReady();
   await generatorPresetsReady();
+  await cncToolsReady();
   await materialFilesReady();
   const session = WasmSession.open(mintPeerId(), bytes);
   applyFormats(session);
   applyExtensions(session);
   applyMachineProfiles(session);
   applyGeneratorPresets(session);
+  applyCncTools(session);
   applyMaterials(session);
   return session;
 }
@@ -113,12 +118,14 @@ export async function openRecoveredSession(bytes: Uint8Array): Promise<WasmSessi
   await extensionsFileReady();
   await machineProfilesReady();
   await generatorPresetsReady();
+  await cncToolsReady();
   await materialFilesReady();
   const session = WasmSession.open_recovered(mintPeerId(), bytes);
   applyFormats(session);
   applyExtensions(session);
   applyMachineProfiles(session);
   applyGeneratorPresets(session);
+  applyCncTools(session);
   applyMaterials(session);
   return session;
 }
@@ -133,12 +140,14 @@ export async function openFileSession(bytes: Uint8Array, fileName: string): Prom
   await extensionsFileReady();
   await machineProfilesReady();
   await generatorPresetsReady();
+  await cncToolsReady();
   await materialFilesReady();
   const session = WasmSession.open_file(mintPeerId(), bytes, fileName);
   applyFormats(session);
   applyExtensions(session);
   applyMachineProfiles(session);
   applyGeneratorPresets(session);
+  applyCncTools(session);
   applyMaterials(session);
   return session;
 }

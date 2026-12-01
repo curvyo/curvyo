@@ -42,6 +42,7 @@ async function renderTab(): Promise<string> {
     fields: [],
     connection: null,
     workAreas: null,
+    tools: null,
   });
   const view = {
     sections: [

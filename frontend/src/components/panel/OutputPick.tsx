@@ -1,6 +1,6 @@
 import { Check, ChevronDown, ChevronUp, type LucideIcon } from "lucide-react";
 import { GLYPH } from "@/components/ui/looks";
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import { Tooltip } from "@/components/ui/tooltip";
 
@@ -10,6 +10,8 @@ export interface PickOption {
   name: string;
   pickable: boolean;
   note: string | null;
+  /** A 16 px preview before the name (the Meander tiles, `0160` UX 21.5); absent: none. */
+  glyph?: ReactNode;
 }
 
 /**
@@ -25,6 +27,7 @@ export function OutputPick({
   Icon,
   value,
   valueText,
+  valueGlyph,
   options,
   buttonRef,
   openRequest,
@@ -42,6 +45,8 @@ export function OutputPick({
   value: string;
   /** The words at the button's right. */
   valueText: string;
+  /** A 16 px preview before the words at the button's right; absent: none. */
+  valueGlyph?: ReactNode;
   options: readonly PickOption[];
   buttonRef: RefObject<HTMLButtonElement | null>;
   /** A counter: each increase opens the list and focuses the picked row. */
@@ -147,7 +152,8 @@ export function OutputPick({
         >
           {Icon ? <Icon size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden className="shrink-0" /> : null}
           <span className="shrink-0 text-xs text-[var(--panel-muted-fg)]">{label}</span>
-          <span className="min-w-0 flex-1 truncate text-right">{valueText}</span>
+          {valueGlyph ? <span className="ml-auto flex shrink-0 items-center">{valueGlyph}</span> : null}
+          <span className={`min-w-0 truncate text-right ${valueGlyph ? "" : "flex-1"}`}>{valueText}</span>
           <Chevron size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden className="shrink-0" />
         </button>
       </Tooltip>
@@ -180,7 +186,10 @@ export function OutputPick({
                 {checked ? (
                   <span aria-hidden className="absolute left-0 top-0 h-full w-[3px] rounded-full bg-[var(--editor-accent)]" />
                 ) : null}
-                <span className="truncate">{option.name}</span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  {option.glyph ? <span className="flex shrink-0 items-center">{option.glyph}</span> : null}
+                  <span className="truncate">{option.name}</span>
+                </span>
                 {checked ? (
                   <Check {...GLYPH} aria-hidden className="shrink-0" />
                 ) : option.note ? (

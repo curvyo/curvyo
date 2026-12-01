@@ -16,6 +16,7 @@ export type PanelContent =
   | "materials"
   | "fixtures"
   | "tools"
+  | "fabrics"
   | "machines"
   | "file" | "document" | "style" | "layers" | "history" | "fonts" | "library" | "empty";
 

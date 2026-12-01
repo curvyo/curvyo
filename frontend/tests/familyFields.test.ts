@@ -54,3 +54,23 @@ test("the machine's Max speed and Z travel end the plotter Speed and the CNC Dep
   assert.equal(familyTrack("depth_mm", { maxDepth: "x" }).max, 10, "a missing limit keeps the range");
   assert.equal(trackBar(familyTrack("pressure", {}), null), 0);
 });
+
+test("the fills' numbers have the session's ranges (`0160` 21.3, 21.4)", () => {
+  assert.deepEqual([familyTrack("staggers", {}).min, familyTrack("staggers", {}).max], [1, 20]);
+  assert.deepEqual([familyTrack("expand_mm", {}).min, familyTrack("expand_mm", {}).max], [-2, 2]);
+  assert.equal(familyTrack("underlay_spacing_mm", {}).min, 0.3);
+  const body = source("FamilyBody.tsx");
+  assert.match(body, /label="End row spacing"/);
+  assert.match(body, /label="Underlay"/);
+  assert.match(body, /label="Clockwise"/);
+});
+
+test("slice 7's fills: Meander's Pattern pick and Re-roll seed, From and To in whole percent (`0160` 21.4 to 21.6)", () => {
+  assert.deepEqual([familyTrack("seed", {}).min, familyTrack("seed", {}).max], [0, 9999]);
+  assert.deepEqual([familyTrack("scale_pct", {}).min, familyTrack("scale_pct", {}).max], [10, 400]);
+  assert.equal(familyTrack("from_pct", {}).decimals, 0);
+  const body = source("FamilyBody.tsx");
+  assert.match(body, /aria-label="Re-roll seed"/);
+  assert.match(body, /onEdit\("seed", "next"\)/);
+  assert.match(body, /label="Pattern"/);
+});

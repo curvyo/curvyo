@@ -17,7 +17,7 @@ import { BooleanCommands } from "@/components/BooleanCommands";
 import { BooleanNotice } from "@/components/BooleanNotice";
 import { GroupCommands } from "@/components/GroupCommands";
 import { ImportCard } from "@/components/ImportCard";
-import { TestGridGlyph } from "@/components/panel/OperationGlyphs";
+import { TestCutGlyph, TestGridGlyph } from "@/components/panel/OperationGlyphs";
 import { PathCommands } from "@/components/PathCommands";
 import {
   COLUMN_A_TOOLTIP_OFFSET_PX,
@@ -57,6 +57,8 @@ interface ToolRailProps {
   /** The Test grid tool is offered: a laser page (`specs/0112` criterion 1). Off it, the button
    * stays in the card, dimmed. */
   testGridAvailable?: boolean;
+  /** The slot holds the Test cut tool: an HPGL plotter page (`specs/0159` criterion 61, UX 21.3). */
+  testCutAvailable?: boolean;
   /** At least one generator kind is on (`specs/0141` UX notes §1); with none, the Generators
    * button is not drawn. */
   generatorsAvailable?: boolean;
@@ -182,6 +184,7 @@ export function ToolRail({
   paused = false,
   onImport,
   testGridAvailable = false,
+  testCutAvailable = false,
   generatorsAvailable = false,
 }: ToolRailProps) {
   // The one state that changes a letter: the Select tool with a selection.
@@ -327,6 +330,16 @@ export function ToolRail({
                 label="Test grid tool"
                 name="Test grid tool"
                 icon={<TestGridGlyph size={20} />}
+                onSelect={onSelect}
+                onReturnFocus={onReturnFocus}
+              />
+            ) : testCutAvailable ? (
+              <ToolButton
+                tool="test-grid"
+                active={tool === "test-grid"}
+                label="Test cut tool"
+                name="Test cut tool"
+                icon={<TestCutGlyph size={20} />}
                 onSelect={onSelect}
                 onReturnFocus={onReturnFocus}
               />

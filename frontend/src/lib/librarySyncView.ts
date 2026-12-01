@@ -21,6 +21,8 @@ export interface LibrarySyncView {
   /** The generator presets that have an entry (`specs/0151` slice 3): only ones switched on once;
    * absent from a glue that lists none. */
   generator_presets?: LibraryToggleRow[];
+  /** The CNC tools (`specs/0161` criterion 67), absent from a build without tools. */
+  tools?: LibraryToggleRow[];
   /** Whether the group session is connected. */
   online: boolean;
   /** Whether every library change went out and the relay acknowledged it. */
@@ -62,8 +64,10 @@ export function decodeLibrarySync(text: string): LibrarySyncView | null {
   const machines = rows(parsed.machines);
   const materials = rows(parsed.materials);
   const presets = parsed.generator_presets === undefined ? [] : rows(parsed.generator_presets);
+  const tools = parsed.tools === undefined ? [] : rows(parsed.tools);
   if (
     presets === null ||
+    tools === null ||
     fonts === null ||
     machines === null ||
     materials === null ||
@@ -84,6 +88,9 @@ export function decodeLibrarySync(text: string): LibrarySyncView | null {
   if (presets.length > 0) {
     view.generator_presets = presets;
   }
+  if (tools.length > 0) {
+    view.tools = tools;
+  }
   return view;
 }
 
@@ -93,7 +100,7 @@ export function decodeLibrarySync(text: string): LibrarySyncView | null {
  * the toggles are greyed and show the stored state, on by default (Frage 214 A). */
 export function librarySyncOn(
   view: LibrarySyncView | null,
-  kind: "machines" | "materials" | "generator_presets",
+  kind: "machines" | "materials" | "generator_presets" | "tools",
   id: string,
 ): boolean {
   if (view === null) {

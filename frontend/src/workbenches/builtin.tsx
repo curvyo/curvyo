@@ -36,6 +36,7 @@ function vectorRail(ctx: WorkbenchContext) {
       paused={ctx.paused}
       onImport={ctx.onImport}
       testGridAvailable={ctx.editor.getSession()?.test_grid_tool_available() ?? false}
+      testCutAvailable={ctx.editor.getSession()?.test_cut_tool_available() ?? false}
       generatorsAvailable={
         decodeKinds(ctx.editor.getSession()?.generator_kinds_json() ?? "[]").length > 0
       }

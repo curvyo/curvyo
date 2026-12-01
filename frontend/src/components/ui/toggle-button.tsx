@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { Toggle } from "radix-ui";
-import type { MouseEvent } from "react";
+import type { ComponentType, MouseEvent } from "react";
 
 import { Tooltip } from "@/components/ui/tooltip";
 import { useControlTooltipSide } from "@/components/ui/tooltip-side";
@@ -14,7 +14,8 @@ interface ToggleButtonProps {
   name?: string;
   /** A shorter visible label for a narrow bar; the accessible name keeps `label`. */
   shortLabel?: string;
-  icon: LucideIcon;
+  /** A Lucide icon, or a component of the same props (a kind glyph, `0159` 20.5). */
+  icon: LucideIcon | ComponentType<{ size?: number; strokeWidth?: number; absoluteStrokeWidth?: boolean; "aria-hidden"?: boolean }>;
   pressed: boolean;
   onPressedChange: (pressed: boolean) => void;
   /** Full-width panel row (Frage 452 A), labelled bar button, or icon-only. */

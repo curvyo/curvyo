@@ -165,6 +165,48 @@ export interface OutputGroup {
   toolpathView: boolean;
   /** The Frame button (`specs/0118` 2b); `null` on a family page. */
   frame: FrameButton | null;
+  /** The fabric line of an embroidery page (`specs/0160` criterion 99); `null` without one. */
+  fabric: string | null;
+  /** A CNC job's tools while it uses two or more (`specs/0161` criteria 73, 74, 76). */
+  tools: ToolOrder | null;
+  /** An embroidery page's Trim over in mm (`specs/0160` criterion 111); `null` elsewhere. */
+  trimOver: number | null;
+}
+
+/** One tool of a CNC job in run order ("T1 Flat 3.175 mm · 2 operations"). */
+export interface ToolOrderRow {
+  id: string;
+  number: number;
+  name: string;
+  /** The tool kind's key (`flat`, `ball`, `v_bit`, `drill`). */
+  kind: string;
+  text: string;
+}
+
+/** Group by tool, the Tool order and the stick-out line of a CNC job of several tools. */
+export interface ToolOrder {
+  group: boolean;
+  rows: ToolOrderRow[];
+  stickOut: string | null;
+}
+
+function asToolOrder(value: unknown): ToolOrder | null {
+  if (!isObject(value) || typeof value.group !== "boolean" || !Array.isArray(value.rows)) return null;
+  const rows: ToolOrderRow[] = [];
+  for (const row of value.rows) {
+    if (
+      !isObject(row) ||
+      typeof row.id !== "string" ||
+      typeof row.number !== "number" ||
+      typeof row.name !== "string" ||
+      typeof row.kind !== "string" ||
+      typeof row.text !== "string"
+    ) {
+      return null;
+    }
+    rows.push({ id: row.id, number: row.number, name: row.name, kind: row.kind, text: row.text });
+  }
+  return { group: value.group, rows, stickOut: typeof value.stick_out === "string" ? value.stick_out : null };
 }
 
 /** What the page says of the Frame button: whether it frames, and the cause if not. */
@@ -193,6 +235,9 @@ export interface PlayView {
   colour: string | null;
   /** The Speed segment pressed, 1, 4 or 16 (embroidery, `0160` E13); `null` elsewhere. */
   speed: number | null;
+  /** The second line of a plotter with clamps (`0159` 20.3): the tools to load, the tool change
+   * Play stands at, or empty; `null` elsewhere. */
+  toolLine: string | null;
 }
 
 type Json = Record<string, unknown>;
@@ -416,6 +461,9 @@ export function decodeOutputGroup(value: unknown): OutputGroup | null {
     send,
     toolpathView: value.toolpath_view,
     frame: frame ?? null,
+    fabric: typeof value.fabric === "string" ? value.fabric : null,
+    tools: asToolOrder(value.tools),
+    trimOver: typeof value.trim_over === "number" ? value.trim_over : null,
   };
 }
 
@@ -445,7 +493,8 @@ export function decodePlayView(value: unknown): PlayView | null {
   const step = typeof value.step === "number" && value.step > 0 ? value.step : null;
   const colour = typeof value.colour === "string" ? value.colour : null;
   const speed = typeof value.speed === "number" ? value.speed : null;
-  return { fraction, playing: value.playing, readout: value.readout, enabled: value.enabled, step, colour, speed };
+  const toolLine = typeof value.toolLine === "string" ? value.toolLine : null;
+  return { fraction, playing: value.playing, readout: value.readout, enabled: value.enabled, step, colour, speed, toolLine };
 }
 
 /** [`decodeOutputGroup`] of a JSON text. */
