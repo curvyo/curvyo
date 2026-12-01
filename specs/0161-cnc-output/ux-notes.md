@@ -4,7 +4,7 @@ Revised 2026-11-28 by `docs/design-drafts/2026-11-machine-families/ux-unify.md` 
 
 **Superseded 2026-11-28 (customer revision):** no stock in the MVP and the laser's fixtures (customer, spec `Revision 2026-11-28`, criteria 3, 22): the page is the work area. The Machines tab is visible on every page kind (criterion 21). The CNC kind uses the customer's icon (criterion 23) wherever the kind is shown, not the placeholder glyph. Items marked Superseded below are obsolete.
 
-ux-engineer, 2026-11-27. Slice 1 only (criteria 1 to 20). Written from `specification.md` (Fragen 418, 425 to 428 answered), `docs/design-drafts/2026-11-machine-families/plan.md`, and checked against the laser page notes listed in `specs/0159-cutting-plotter/ux-notes.md` (header), whose sections 2 (Add page, kind chip) and 3 (shared output-page rules) apply here unchanged, plus `specs/0112-test-grid-and-materials/ux-notes.md` 7 (Materials tab rows), `specs/0125-send-to-machine/ux-notes.md` and `specs/0118-machine-control/ux-notes.md` (Send button, machine controls footer). Customer rules: the family looks and works like the laser page; no invented colour, kind is shape; no operating tips or hint labels; no success notice except the export notice; hidden, not disabled; no popups in the panel. Items marked (Proposal) are vetoable; section 13 lists them as N1 to N16.
+ux-engineer, 2026-11-27. Slice 1 (criteria 1 to 20); section 17 adds slice 2 (criteria 24 to 32), sections 18 and 19 slices 3 and 4 (criteria 33 to 60), 2026-11-29; section 20 slice 5, sections 21 and 22 slices 6 and 7 (criteria 61 to 94), 2026-11-30. Written from `specification.md` (Fragen 418, 425 to 428 answered), `docs/design-drafts/2026-11-machine-families/plan.md`, and checked against the laser page notes listed in `specs/0159-cutting-plotter/ux-notes.md` (header), whose sections 2 (Add page, kind chip) and 3 (shared output-page rules) apply here unchanged, plus `specs/0112-test-grid-and-materials/ux-notes.md` 7 (Materials tab rows), `specs/0125-send-to-machine/ux-notes.md` and `specs/0118-machine-control/ux-notes.md` (Send button, machine controls footer). Customer rules: the family looks and works like the laser page; no invented colour, kind is shape; no operating tips or hint labels; no success notice except the export notice; hidden, not disabled; no popups in the panel. Items marked (Proposal) are vetoable; section 13 lists them as N1 to N16.
 
 Terminology: "tool band" is the strip a tool of diameter d sweeps; "ink" is `--toolbar-icon`; "virtual GRBL" as the spec.
 
@@ -30,7 +30,7 @@ One new token (added to `docs/design-system.md`):
 
 | Token | Value | Use | Measured |
 |---|---|---|---|
-| `--tool-band` | `--cut` at 20 % (`#D8B3BC` over `--toolbar-bg`, `#E2BDC5` over `--canvas-bg`) | the strip the tool sweeps, in the Operations and the Toolpath view | band against the stock 1.38:1 and the canvas 1.39:1 (informational, like `--grid-minor`); the `--cut` centre line on the band 3.11:1; ink on the band 5.97:1. 15 % fails the cut line (it passes at 3.37:1 but the band against the stock drops to 1.28:1, barely seen); 25 % drops the cut line to 2.86:1 |
+| `--tool-band` | `--cut` at 20 % (`#E2BDC5` over `--canvas-bg`; re-measured 2026-11-29 without a stock, section 17.2) | the strip a tool sweeps, centred on the tool-centre path, in the Operations and the Toolpath view | band against the canvas 1.39:1 (informational, like `--grid-minor`); the `--cut` centre line on the band 3.45:1, ink on the band 6.63:1; on the pasteboard and on overlapping bands the lines' white casing carries them (section 17.2) |
 
 **Superseded 2026-11-28 (customer revision): no stock outline or stock ground** Existing: cutting moves `--cut`; rapids `--lane-line` dashed 4 on 3 (the laser's travel); plunge dots, rings, head and stock outline ink; stock ground `--toolbar-bg` (the holder board, `--cut` on it 4.30:1).
 
@@ -88,6 +88,8 @@ The `0111` 3 Operation group with **two** buttons, **Profile outside** and **Pro
 - Commit, validation chip, one step "Edit settings" per commit (`0111` 6.4).
 
 ### 6.4 Operations view look (canvas)
+
+**Superseded 2026-11-29 (Frage 437 A, slice 2):** section 17. The outline is ink now, the `--cut` line is the tool-centre path, and the band is centred on it (the same strip as below for Outside and Inside); the bullets below are obsolete where they differ.
 
 - The item's outline: solid `--cut` 1 device px (it is cut along it).
 - The **tool band** on the milled side: a strip one tool diameter wide (drawing scale) outside the outline for Outside, inside for Inside, in `--tool-band` (N6). The side is therefore visible before any toolpath is built.
@@ -149,9 +151,9 @@ Nothing new in the app. The maker (or the demo) starts the virtual GRBL from the
 - **Superseded 2026-11-28 (customer revision): no stock** **N1** Stock in the holder-board look, labelled with material and thickness.
 - **N2** A new tool is named from its diameter until renamed.
 - **N3** Deleting a used tool moves its operations to the first remaining tool; the last tool cannot be deleted (no trash).
-- **N4** Two Select-bar buttons, Profile outside and Profile inside.
+- **N4** Two Select-bar buttons, Profile outside and Profile inside. **Amended 2026-11-29 by N21 (section 18.2):** a third, Profile on the line.
 - **N5** Feed and Plunge follow the tool until typed, with "Tool 800" and "Reset to tool" (the material pattern).
-- **N6** The Operations view shows the tool band on the milled side.
+- **N6** The Operations view shows the tool band on the milled side (**amended 2026-11-29, Frage 437 A:** centred on the `--cut` tool-centre path, the outline in ink, section 17).
 - **N7** Passes share one drawn path; the readout gives the depth.
 - **N8** Play-bar readout adds the head's Z.
 - **N9** No app control or badge for the virtual GRBL.
@@ -171,6 +173,7 @@ Nothing new in the app. The maker (or the demo) starts the virtual GRBL from the
 - **M4 (criterion 12):** file name `<page name>.nc` differs from the laser's "<project> - <page>" (as `0159` M6). The laser's GRBL export uses `.gcode`; `.nc` here as the spec says.
 - **M5:** the spec's "UX notes" section should point to this file.
 - **Superseded 2026-11-28 (customer revision): work zero is the work area's front-left corner on the material top (`adrs.md` CN10 as revised)** **M6 (Words "Stock", architect):** the stock's top-left corner is at the page origin and Z = 0 on its top; a real GRBL router's machine origin is usually front left with Y growing away from the operator. The page keeps the spec's top-left (N13); the export transform from page coordinates (Y down) to G-code work coordinates (Y up, zero at the stock corner the maker touches off) is the architect's to state.
+- **M7 (slice 2, criterion 27):** an open path in a Profile is assigned, so the Not assigned look (no chip, criterion 28) hides its assignment. Proposal N17: the Output-off look (Not assigned with muted chips). Please change criterion 27 to read so.
 
 ## 15. Design system
 
@@ -184,3 +187,376 @@ Nothing new in the app. The maker (or the demo) starts the virtual GRBL from the
 - Select bar Profile outside and inside; rows; unfolded Tool pick, Side, Depth with pass count, Direction, typed feeds.
 - Operations view: outline plus tool band on the milled side; Toolpath view: centre path, band, rapids, plunge dots, head with tool circle, Z readout.
 - Output group checks, total, Export ".nc", Send and the footer without Frame and Focus point.
+
+## 17. Slice 2: the Operations view shows the cut (criteria 24 to 32)
+
+ux-engineer, 2026-11-29 (Frage 437 A). Replaces section 6.4 and the slice 1 build's look (items in their own style with kind chips, `family_look.rs`). The look follows the laser's (`0101` 13.2, `0111` 5): the same toggle at the page label, the same rules; a CNC page draws what each Profile cuts away. Nothing in the panel changes.
+
+### 17.1 Look of a Profile (criteria 24 to 26)
+
+Per item and Profile, bottom to top:
+
+1. **Tool band**: the tool-centre path stroked as wide as the tool's diameter (drawing scale, so it scales with the zoom; never widened, it is the measure), round caps and joins, filled once in `--tool-band`. One shape per path, so its own overlaps (inside corners) do not darken; bands of different paths or Profiles overlap and darken, which shows where the tool runs twice.
+2. **Item outline**: every contour of the item (outer and holes), solid ink (`--toolbar-icon`), 1 device px, over the white casing of `0101` 13.2.
+3. **Tool-centre path**: solid `--cut`, 1 device px, over the white casing.
+
+- **Outside** therefore reads as a band outside the ink outline with the red line in its middle, **Inside** as the same inside; an Outside item with holes gets an inside band in each hole (criterion 25), so part and holes show the size they keep.
+- The item's own fill and stroke are not drawn.
+- **Not drawn** (criterion 26, N19): depth, step-down, passes (one band per path), direction, rapids, plunge dots, arrowheads, run rings. They are the Toolpath view's.
+- Several Profiles on one item: each with its three layers, in list order, the later on top.
+
+### 17.2 Measured (`--tool-band` = `--cut` at 20 %, WCAG 2.x)
+
+There is no stock ground any more (customer revision 2026-11-28): the band lies on the page (`--canvas-bg` by default) and, outside the work area, on the pasteboard.
+
+| Ground | Band | Band on ground | `--cut` line on band | Ink outline on band |
+|---|---|---|---|---|
+| `--canvas-bg` | `#E2BDC5` | 1.39:1 | 3.45:1 | 6.63:1 |
+| white page | `#F4CFD5` | 1.43:1 | 4.13:1 | 7.93:1 |
+| `--pasteboard-bg` | `#BB96A1` | 1.33:1 | 2.24:1 | 4.30:1 |
+| two bands on `--canvas-bg` | `#DD9AA7` | | 2.59:1 | 4.98:1 |
+
+- Where the red line falls under 3:1 (pasteboard, overlapping bands), its white casing carries it: `--cut` on white 5.88:1, ink on white 11.31:1. Both lines stay readable on every ground.
+- The band is informational (like `--grid-minor`): the side is read from where the red line lies against the ink outline, both above 3:1; the band makes the cut width visible at a glance.
+- **20 % stays** (N12): 15 % drops the band to 1.28:1 on the canvas, hard to see as an area; 25 % gains little (1.52:1) and darkens overlaps (ink on two bands 4.35:1). The Toolpath view uses the same token.
+
+### 17.3 Items the Profile skips (criterion 27)
+
+- **Open path** ("Open path: not milled"): the Output-off look (the Not assigned look with its chips muted): assigned, but it does not run (N17).
+- **Too narrow for the tool** (the block check of criterion 7): every contour as a solid 1 device px ink line over the white casing, no band, no centre line, chips as built (N18). It differs from Not assigned (dimmed, dashed `--lane-line`, no chip) in line shape, weight and chip, and from a milled item by the missing red. No red and no new colour: nothing is cut, and red means "cut". The check's count selects the item. If the builder skips a single contour (a hole smaller than the tool) and mills the rest, only that contour takes this look.
+
+### 17.4 States, live, outside (criteria 28 to 30, 32)
+
+- Laser rules unchanged, as `0159` 18.2; fixtures drawn as built.
+- An edit that changes a Profile's cut shows the new bands in the frame of the edit, during a drag on every pointer move; one undo the old bands in its frame. Depth, step-down, feeds and Direction leave the look unchanged. A tool diameter change of many items: no progress mark (N20).
+- **Outside the work area**: drawn where it falls, on the pasteboard too; nothing clipped; the check names it.
+
+### 17.5 Toolpath view (criterion 31)
+
+Unchanged but for an arrowhead at each path start, the `0029` 4 look (as `0159` 8).
+
+### 17.6 Decisions for veto (Proposal)
+
+- **N17** An open path in a Profile is drawn in the Output-off look.
+- **N18** The too-narrow block look: solid ink outline, no band, no red, chips kept.
+- **N19** No depth, passes, direction, rapids or plunge dots in the Operations view.
+- **N20** No progress mark while bands rebuild.
+
+### 17.7 Implementer checklist
+
+- Operations view per Profile: band (stroked tool-centre path, diameter wide, round, `--tool-band`, one fill per path), ink outline, `--cut` centre path; casings under both lines; list order.
+- Holes of an Outside item get inside bands; open paths in the Output-off look; too-narrow items in the block look.
+- Same-frame update and undo; cached per item by the page revision (criterion 32).
+- Toolpath view: arrowhead at each path start.
+- `docs/design-system.md`: token `--tool-band` re-measured; rows "Machines tab" and "Output page of any family" carry the slice 2 look (changed 2026-11-29).
+
+## 18. Slice 3: Profile on the line, Pocket, Drill, the drill tool (criteria 33 to 47)
+
+ux-engineer, 2026-11-29 (Frage 496 A). Section 17 holds for the new kinds. No new token or colour: everything the tool cuts is `--cut` and `--tool-band`, outlines ink.
+
+### 18.1 Glyphs (criterion 33)
+
+16 x 16 grid, ink, `currentColor`, 1.5 px stroke unless named, polylines only (a circle is a regular 32-gon); `OperationGlyphs.tsx` and `operation_symbol.rs` (`family_symbol`) draw the same coordinates. The built convention holds: a thin solid line is the item's outline, a dashed line the tool path.
+
+| Kind | Glyph |
+|---|---|
+| Profile outside, inside | built |
+| Profile on the line | a 1 px solid square (2.75, 2.75) to (13.25, 13.25) and, on it, the same square dashed 3 on 1.5 at 1.5 px: the path on the outline |
+| Pocket | a 1 px solid square (1.25, 1.25) to (14.75, 14.75); a square (4.25, 4.25) to (11.75, 11.75) dashed 3 on 1.5; a solid square (7, 7) to (9, 9): rings inward |
+| Drill | a 1 px circle of radius 5.5 centred on (8, 8) and a filled 3 x 3 square at its centre: a hole and its point. Not Lucide `Drill` (the Tools tab glyph) and not the Drill tool glyph (18.5) |
+
+### 18.2 Select bar (criterion 33)
+
+Order **Profile outside, Profile inside, Profile on the line, Pocket, Drill** (N21): N4's rule (one button per Side, a press makes a Profile with that Side) gains the third Side; 5 x 28 + 4 x 4 = 156 px. Names and tooltips the kind words; "Profile on the line" reuses the last Profile with that Side (`0111` 3.3).
+
+### 18.3 Operations view (criterion 42)
+
+Bottom to top per item and operation, as 17.1: area fill, item outline (ink 1 device px over casing), tool lines (`--cut` 1 device px over casing).
+
+| Kind | Fill (`--tool-band`) | Red lines |
+|---|---|---|
+| Profile on the line | the band centred on the outline (half the tool each side); open paths too | the tool-centre path, which lies on the ink outline and covers it |
+| Pocket | the union of all ring bands of the item, **filled once** (overlaps do not darken; islands stay unfilled, their outline ink) | every ring, and every link cut at depth (a retract-and-rapid link is travel and not drawn) |
+| Drill | a disc of the drill's diameter at each point; overlapping discs of one operation filled once | a cross at each point, arms 4 screen px each side, screen-constant |
+
+- Union filled once (N22): stacked 20 % layers darken (two on `--canvas-bg` give `#DD9AA7`, `--cut` on it 2.59:1); one fill keeps the slice 2 figures.
+- A circle larger than the drill: its ink outline, the disc at its centre; the gap between them shows it (the warn check names it).
+- Skipped and too-narrow items as 17.3 (Pocket's "too narrow" gets the N18 block look).
+
+Measured (WCAG 2.x, script 2026-11-29; `--tool-band` = `--cut` at 20 %):
+
+| Ground | Fill | `--cut` line on fill | Ink on fill | `--cut` on casing |
+|---|---|---|---|---|
+| `--canvas-bg` | `#E2BDC5` | 3.45:1 | 6.63:1 | 5.88:1 |
+| white page | `#F4CFD5` | 4.13:1 | 7.93:1 | 5.88:1 |
+| `--pasteboard-bg` | `#BB96A1` | 2.24:1 (the casing carries it) | 4.30:1 | 5.88:1 |
+
+### 18.4 Toolpath view (criterion 43)
+
+Rings, links, retracts and pecks from the builder as built (cutting moves `--cut` over the band, rapids dashed, a plunge dot per peck, arrowheads). Readout during a Drill: "2 min 3 s of 7 min 40 s · Z −4.00 mm · peck 2 of 3" ("peck" only while the head is in a Drill).
+
+### 18.5 Tools tab: tool kinds (criterion 35)
+
+- **Adding**: "+ Tool" becomes the Fixtures-tab add bar (`FixtureAddBar` look: 28 px glyph buttons, one Tab stop, arrows move) at the right of the "Tools" heading, one button per kind: **Flat end mill, Drill** (slice 4 adds Ball end mill and V-bit before Drill). Name and tooltip the kind word; a press adds that tool with its defaults, unfolded, focus on Diameter, one step "Add tool". The kind is fixed from then on (criterion 35): no Kind control on the tool.
+- **Rows** line 1: the tool's glyph (16 px) before the name.
+- **Tool glyphs** (16 grid, ink, 1.5 px; shank the closed polyline (6.25, 1) (9.75, 1) (9.75, 6) (6.25, 6) in each):
+
+| Tool | Body below the shank |
+|---|---|
+| Flat end mill | closed (5.25, 6) (10.75, 6) (10.75, 15) (5.25, 15); 1 px flutes (5.25, 9) to (10.75, 7), (5.25, 13) to (10.75, 11) |
+| Drill | closed (5.25, 6) (10.75, 6) (10.75, 13) (8, 15) (5.25, 13); 1 px flutes (5.25, 9) to (10.75, 7), (5.25, 12) to (10.75, 10) |
+| Ball end mill (slice 4) | (5.25, 6) (10.75, 6) (10.75, 12) (10.4, 13.4) (9.4, 14.6) (8, 15) (6.6, 14.6) (5.6, 13.4) (5.25, 12) closed; 1 px flute (5.25, 9) to (10.75, 7) |
+| V-bit (slice 4) | closed (5.25, 6) (10.75, 6) (10.75, 8) (8, 15) (5.25, 8); no flutes |
+
+- Unfolded Drill tool: Diameter ("mm"), Plunge ("mm/min"), Spindle ("rpm"); no Flutes, Feed or Step-down.
+- **Tool pick** of an operation lists only the kinds it takes (criterion 35), each with its glyph.
+
+### 18.6 Rows and unfolded rows (criteria 34, 36, 37, 41)
+
+Numbers are the settings Value field with its fill bar (Frage 438 A), 112 in a pair, 228 alone. Bar ends: Depth and Peck as criterion 41 (Z travel; the operation's Depth), Step-over 90 %, Feed and Plunge 5,000 mm/min as built (M9). Each commit one step "Edit settings".
+
+| Kind | Line 2 / line 3 | Unfolded |
+|---|---|---|
+| Profile | "Profile · On the line · 3 items" / as built | Side strip gains **On the line** ("Outside", "Inside", "On the line" in one row) |
+| Pocket | "Pocket · 2 items" / "Ø 3.175 mm, 3 mm deep, 3 passes, 40 %" | Tool pick; **Depth** ("mm") with its "3 passes" line (N14); **Step-over** ("%"); Direction strip; Feed + Plunge (typed lines as N5) |
+| Drill | "Drill · 3 items" / "Ø 5 mm, 6 mm deep, peck 2 mm" | Tool pick; **Depth** + **Peck** ("mm"); Plunge (typed line as N5) |
+
+Texts (at most 70 characters, measured): warn "3 holes are larger than the drill; drilled at their centre only." (64; M10); block "Pocket 1: 1 item is too narrow for this tool." (45); warn "Pocket 1: 1 open path is not milled." Validation: "Step-over is 10 to 90 %.", "Peck is 0 or 0.1 to 6.0 mm." (the upper end is the Depth).
+
+### 18.7 Decisions for veto (Proposal)
+
+- **N21** A third Select-bar button "Profile on the line".
+- **N22** Pocket rings, drill discs and V-carve discs are one union filled once.
+- **N23** Drill drawn as disc and a 4 px red cross.
+- **N24** Tool kinds are chosen by an add bar of glyph buttons; no Kind control afterwards.
+- **N25** Glyphs of 18.1 and tool glyphs of 18.5.
+
+### 18.8 Mismatches for the product owner
+
+- **M8 (criteria 33, 48):** the bar has no single Profile button (N4); Proposal N21 adds "Profile on the line". Also "the Operations tab's Add offers the same kinds": the built tab has no Add group; please strike it (as `0159` M9).
+- **M9 (criterion 41):** "feeds at the machine's max feed" against the built bar end of 5,000 mm/min (design system, Frage 438 A row). Proposal: keep 5,000 for every family's Feed and Plunge.
+- **M10 (criterion 37):** the warn check "3 holes are larger than the drill and are drilled at their centre only." is 71 characters; Proposal "3 holes are larger than the drill; drilled at their centre only." (64).
+
+## 19. Slice 4: tabs, V-carve, ball end mill, V-bit (criteria 48 to 60)
+
+ux-engineer, 2026-11-29 (Frage 497 A). Section 18 holds.
+
+### 19.1 Glyphs and Select bar
+
+| Kind | Glyph (rules as 18.1) |
+|---|---|
+| V-carve | polyline (2, 3) (8, 13) (14, 3): a V-groove |
+
+Order **Profile outside, Profile inside, Profile on the line, Pocket, Drill, V-carve**, then the built **Tabs** toggle (`TabsGlyph`, 4 px gap) while a selected item runs in a Profile and the Toolpath view is off (criterion 51): 6 x 28 + 5 x 4 + 4 + 28 = 220 px.
+
+### 19.2 Operations view (criterion 55)
+
+| Item | Look |
+|---|---|
+| Tabs | over each tab span (Width + D along the tool-centre path) the band and the red tool-centre path are not drawn; the band pieces keep their round caps (radius D / 2), so the unfilled bridge is lens-ended: Width long on the tool-centre path, Width + D at the part's edge (the material left at full depth, M12). Across the bridge at its centre a 1.5 px ink bar over a 1 px white casing, as long as the band is wide (never under 8 screen px). The ink outline runs on (N26) |
+| V-carve | the union of the cutting discs at Z = 0 filled once in `--tool-band`; the medial axis as `--cut` 1 device px over casing; the outline ink. An uncut middle stays unfilled |
+| Ball end mill, V-bit band | as Profile, at the width criterion 55 gives; nothing else changes |
+| Tab handles | on the selected item's outline, as `0139` (Parameter handle; drag, Add tab, Delete) |
+
+Measured as 18.3 (the same three layers). The tab bar: ink on casing 11.31:1, ink on the band 6.63:1.
+
+### 19.3 Toolpath view (criterion 56)
+
+XYZ moves from the builder as built: tab lifts and V-carve depth changes are XY lines in the cut look; the readout's Z follows the marker ("Z −4.50 mm" over a tab).
+
+### 19.4 Rows and unfolded rows (criteria 48, 49, 52, 54)
+
+| Kind | Line 3 | Unfolded |
+|---|---|---|
+| Profile | as built | after Feed and Plunge, under a hairline, the **Tabs** block of `0139` (sub-heading with the Tabs glyph): **Count** (no unit) + **Width** ("mm"); **Height** ("mm"); **Skip inner shapes** (the built on/off look); "Placed: 3 per path" muted while fewer are placed. Value fields (criterion 54; M11) |
+| V-carve | "V 90° 12.7 mm, max 3 mm" | Tool pick (V-bits only); **Max depth** ("mm"); Feed + Plunge |
+| V-bit tool | line 2 "90° · tip 0 mm · 800 mm/min · 12,000 rpm" | **Angle** ("°", bar end 150) + **Diameter** ("mm"); **Tip** ("mm"); Feed; Plunge; Spindle; Step-down |
+| Ball end mill tool | as Flat end mill | as Flat end mill |
+
+Texts: warn "1 item is wider than the V-bit reaches; its middle stays." (57); warn "V-carve 1: 1 open path is not milled."; validation "Height is 0.1 to 6.0 mm." (upper end the Depth), "Angle is 20 to 150°.", "Tip is 0.00 to 1.00 mm.".
+
+### 19.5 Decisions for veto (Proposal)
+
+- **N26** The tab look: band and red path broken over the span, round caps leave the Width unfilled, an ink bar across.
+- **N27** V-carve: the cut area at Z = 0 filled once, the axis red.
+- **N28** Order of the Select bar with V-carve last before the Tabs toggle.
+
+### 19.6 Mismatch for the product owner
+
+- **M11 (criterion 54):** CNC Tabs numbers are Value fields; the laser's Tabs group (`0139`) keeps its bar number fields, so the two Tabs blocks differ. Left as is now; one of them follows the other in a later slice (customer's choice when it comes up).
+
+- **M12 (architect and product owner, criteria 49, 50):** criterion 49 measures the tab Width along the item's outline, criterion 50 leaves a span of Width + D on the tool-centre path; with a tool of diameter D the bridge is then Width on the centre path and Width + D at the part's edge, so both cannot hold. Please state which Width the maker types (the drawing of 19.2 follows the builder either way).
+
+### 19.7 Implementer checklist (slices 3 and 4)
+
+- Glyphs of 18.1 and 19.1, tool glyphs of 18.5; bar order with the third Profile button and the Tabs toggle.
+- Operations view: band, outline, red lines; unions filled once; drill discs and crosses; tabs and V-carve looks; Toolpath readout peck and Z.
+- Tools tab add bar and kinds; Tool pick filtered by kind.
+- Rows, Value fields, strips, Tabs block, texts.
+
+## 20. Slice 5: tool library (criteria 61 to 70)
+
+ux-engineer, 2026-11-30 (Fragen 418 A, 433 A). Sections 5 and 18.5 hold for row, glyph and add bar; the list becomes the maker's library, as the Machines tab and the laser's materials. No new token or colour.
+
+### 20.1 Tools tab (criteria 61, 62, 65)
+
+- **Order:** the four built-ins (Flat 3.175 mm, Ball 3.175 mm, V 90° 12.7 mm, Drill 3 mm), then the maker's own tools in creation order; then, only when there are any, the heading **In this project** (11 px semibold muted) with the stored tools the library lacks.
+- **Line 1:** glyph, name, the Machines tab's **Duplicate** button (`Copy`, tooltip "Duplicate", name "Duplicate <name>", Ctrl+D; makes "<name> copy", unfolded, its name in rename; one step "Duplicate tool"), then on own tools the library sync toggle (`0116`) and the armed trash. Built-ins: no rename, sync or trash; their body is plain lines (the Machines tab built-in look).
+- **Rename** (criterion 62): F2 or double-click, 1 to 40 characters, Enter or leaving commits, Escape cancels, empty reverts; one step "Rename tool".
+- **Delete armed** (replaces N3 for library tools): "Press again to delete Upcut 6. Pages keep their copy." (53; a long name is cut with an ellipsis so the text keeps 70 characters, whole in the tooltip and accessible name); the second press one step "Delete tool"; pages that use it keep their stored copy (In this project).
+- **In this project rows:** line 2 "Not in your library" (11 px muted) and the 24 px `BookmarkPlus` button "Save to library" in the trash slot, one step. Their body as built-ins (plain lines). Offered in the Tool pick after the library tools.
+- **Damaged:** one row "Damaged tool" with the reason on line 2; not in any pick.
+- The add bar (18.5) adds own library tools; nothing else changes there.
+
+### 20.2 Feeds table in the unfolded tool (criterion 63)
+
+Own tool, after Diameter and Flutes (and the kind's own fields of 18.5 and 19), Value fields as 18.6:
+
+1. Heading **Feeds** (11 px semibold muted).
+2. Block **Default** (heading 24 px, "Default" 12 px semibold, no rename, no trash): **Feed** (228, "mm/min"), **Plunge** (228, "mm/min"), **Spindle** (228, "rpm"), **Step-down** (112, "mm"): the tool's built fields in their built sizes, moved under the heading. A Drill: Plunge and Spindle only.
+3. One block per material row, the same fields; heading 24 px: the material name 12 px semibold (F2 or double-click renames in place, 1 to 40 characters) and the armed trash 24 px at the right.
+4. **+ Material** (outline 228 x 28, `Plus`): adds a row copied from Default with its name open in rename; the name starts as the page's Material when that is not Default and the tool has no row for it, else "Material <N>".
+
+Each change one step "Edit tool". Built-in tools show the same blocks as plain lines.
+
+### 20.3 Material pick on the page (criterion 64)
+
+- In the Document tab's Machine group, directly under the profile row (CNC has no Work area pick), the Work area pick's component: label "Material: Default", inline list "Default" and the material names (sorted, case-insensitive duplicates merged). One step "Use material".
+- **Operation rows:** the Feed and Plunge fields show the tool's row for the page's material; the `0028` 8.4 line under a typed field reads "Tool 1200" (the value the tool gives for this material); Reset to tool as N5. Line 3 unchanged.
+- **Warn check** per tool without the material's row: "Flat 3.175 mm has no feeds for MDF; Default is used." (52). With long names the line keeps 70 characters: the tool name is cut first with an ellipsis (down to 12 characters), then the material name; the tooltip and the check's accessible name hold it whole.
+
+### 20.4 Texts
+
+Validation: "Name is 1 to 40 characters." (tools and material rows), the built ranges for the numbers. "Damaged tool" reasons as `0028` 10.4.
+
+### 20.5 Decisions for veto (Proposal)
+
+- **N29** Built-ins first, own tools, then "In this project"; Duplicate on every row; built-ins read-only plain lines.
+- **N30** The Feeds table as blocks under one heading, Default first, the built fields moved into it.
+- **N31** + Material names the new row after the page's Material when it can.
+- **N32** The page's Material pick under the profile row; warn check cut to 70 characters tool name first.
+
+### 20.6 Mismatches for the product owner
+
+- **M13 (criterion 61):** "Copy" is the Machines tab's Duplicate (same glyph and Ctrl+D), so every library copies the same way; the copy's name stays "<name> copy".
+- **M14 (criteria 61, N3):** with built-ins always present a page always has a tool, so deleting a used own tool no longer moves operations to another tool: they keep the stored copy (criterion 65). N3's "moves those operations to the first remaining tool" is replaced for library tools.
+
+### 20.7 Implementer checklist
+
+- Tools tab as a library: order, Duplicate, sync, armed trash, In this project with Save to library, damaged rows.
+- Feeds blocks with Default and material rows; + Material naming.
+- Material pick in the Machine group; feeds per material; "Tool 1200" lines; truncated warn check.
+
+## 21. Slice 6: tool changes (criteria 71 to 83)
+
+ux-engineer, 2026-11-30. Reused: the plotter's tool-change line on the play bar (`0159` 20.3, C28), the Materials list's reorder (`0112` 9: drag, Alt+Up and Alt+Down), the fabric information line (`0160` 22.5), the `0118` footer. No new token, colour or glyph beyond one Lucide symbol (`ArrowDownToLine` for Probe).
+
+### 21.1 Tool numbers on the rows (criterion 72)
+
+- While the job uses **two or more tools**, line 3 starts with the tool number and the tool's name in place of the "Ø" value: "T2 · Drill 3 mm, 6 mm deep, peck 2 mm", "T1 · Flat 3.175 mm, 10 mm deep, 4 passes, 800 mm/min". With one tool line 3 stays as built: no "T1" (N33).
+- The line ends in an ellipsis at the row width; tooltip and accessible name hold it whole. An operation of which nothing runs gets no number.
+
+### 21.2 Output group: Group by tool and the tool order (criteria 73, 74)
+
+Under the machine line, above the checks, **only while the job uses two or more tools** (hidden, not disabled; with one tool both change nothing; the stored values stay) (N34):
+
+1. `PanelSwitch` **Group by tool**; one step "Group by tool". No line under it.
+2. The **tool order**, `role="list"` "Tool order": one 28 px row per tool in run order: "T1" (12 px semibold tabular, 20 px box), the tool glyph 16 px, the name 12 px ink, " · 2 operations" 12 px muted. The name is cut first with an ellipsis so the row fits 228 px; tooltip and accessible name whole ("T1, Flat 3.175 mm, 2 operations").
+   - **Group by tool on:** the Materials list's reorder: drag a row (drop line and ghost as there), or Alt+Up / Alt+Down on the focused row; one Tab stop, Up, Down, Home, End move the focus. One step "Tool order"; the T numbers, line 3 of the rows and the run rings change in the same frame.
+   - **Off:** the same rows as plain lines, run order, no drag, no focus stop, not greyed (they state what runs).
+3. **Stick-out line** (GRBL, Probe off, at least one change), the `0160` 22.5 information look: the Flat end mill glyph 12 px muted, then 12 px ink "2 tool changes without probe: tools need the same stick-out." (60). Not a check: no warn colour, no focus, no press.
+
+### 21.3 Total and Toolpath view (criterion 77)
+
+- **Total**: "About 7 min 40 s + 2 tool changes" (the planner time of the moves, then the count; " + 1 tool change" singular). The other two total lines unchanged.
+- **Play bar second line** (`0159` 20.3, C28), on a CNC page whose job has a tool change: before Play "Load: T1 Flat 3.175 mm."; standing at a change "Tool change: put in T2 Drill 3 mm." or, Probe on, "Tool change: put in T2 Drill 3 mm, then probe."; otherwise empty. The line is there, empty or not, whenever the job has a change, so the bar never changes height during a run; minimum bar width 440 px. A long name is cut first with an ellipsis; the tooltip and the polite live region hold it whole.
+- Play stops at every change; the next Play continues; a slider drag passes changes without stopping. The readout ("· Z −5.00 mm") is unchanged. The probe move is the built plunge dot; no new canvas mark.
+
+### 21.4 Machines tab: change and probe fields (criteria 75, 76)
+
+In an own CNC machine's body, after Safe height, Value fields with their bars (18.6):
+
+1. **Change height** (112, "mm", bar end the Z travel) + **Spin-up** (112, "s", bar end 30).
+2. **Probe**: the capability `ToggleButton` (the Air assist look), Lucide `ArrowDownToLine`, label "Probe".
+3. While Probe is on (absent while off, values kept): **Plate** (112, "mm"; accessible name "Plate thickness, millimetres") + **Distance** (112, "mm"; "Probe distance, millimetres"); **Probe feed** (228, "mm/min", bar end 500).
+
+Each change one step "Edit machine". Built-in Generic GRBL router: plain lines "Change height 30 mm", "Spin-up 3 s", "Probe Off". Validation chips: "Change height is 5.0 to 60.0 mm." (from Safe height to the Z travel), "Spin-up is 0 to 30 s.", "Plate thickness is 0 to 50 mm.", "Probe feed is 10 to 500 mm/min.", "Probe distance is 1 to 60 mm.".
+
+### 21.5 Machine controls on CNC pages (criterion 79)
+
+- The `0118` footer on a CNC page whose machine names a connector address (GRBL and grblHAL, 22.3): heading "Machine controls", job block, toolbar **Start / Resume**, **Pause**, **Stop** (N37, M16), the `0118` glyphs, names, enabling, busy and state texts. Send job..., Home, Jog and Frame absent until slice 8 (Frame and Focus point stay laser-only, N15).
+- At an `M0` the state line reads the connector's text, "Paused at line 412: Tool change: T2 Drill 3 mm" (wraps in the 212 px left of Unlock; the tool name as the file comment writes it); Resume sends the resume. The play bar is not tied to the machine.
+
+### 21.6 Texts (at most 70 characters, measured)
+
+| Text | Kind |
+|---|---|
+| "2 tool changes without probe: tools need the same stick-out." (60) | information line |
+| "About 7 min 40 s + 2 tool changes" | total |
+| "Load: T1 Flat 3.175 mm." / "Tool change: put in T2 Drill 3 mm, then probe." (46) | play bar line |
+| "T1, Flat 3.175 mm, 2 operations" | tool order row name |
+| "Change height is 5.0 to 60.0 mm." / "Probe feed is 10 to 500 mm/min." | validation chip |
+
+Steps: "Group by tool", "Tool order", "Edit machine". Damaged Tool order or Plate thickness: the built damaged-value notices (criterion 82).
+
+### 21.7 Decisions for veto (Proposal)
+
+- **N33** Line 3 names "T<n> · <tool>" only while the job uses two or more tools.
+- **N34** Group by tool and the tool order are shown only while the job uses two or more tools.
+- **N35** Tool order rows reorder as the Materials list (drag, Alt+arrows); plain lines while grouping is off.
+- **N36** The tool-change and Load texts on the plotter's second play-bar line; the Z readout stays.
+- **N37** The CNC footer has Start / Resume, Pause and Stop.
+- **N38** Probe fields shown only while Probe is on; Plate and Distance as short inside labels.
+
+### 21.8 Mismatches for the product owner
+
+- **M15 (criterion 72):** the example "T2 · Drill 3 mm" replaces line 3's "Ø" value (the rest of line 3 stays) and appears only with two or more tools (N33). Please word it so.
+- **M16 (criterion 79):** Pause is not named. The `0118` toolbar has it and GRBL's feed hold is the gentle stop; Proposal N37 shows it with Start / Resume and Stop. Please add it, or say it waits for slice 8.
+- **M17 (criterion 79):** "the Connection group stays in slice 8": since `ux-unify` the Connection group lives in the CNC machine's body in the Machines tab, and the slice 1 build sets the address on a saved profile (`plan.md`, Deviations). Please say whether the slice 6 footer needs the Machines tab's Connection group (Proposal: yes, it is the one place a CNC address is entered).
+- **M18 (criterion 77):** "the readout says" is the play bar's second line (N36); the readout keeps time and Z.
+
+### 21.9 Implementer checklist
+
+- Line 3 "T<n> · <tool>" with two or more tools; ellipsis.
+- Output group: Group by tool switch, tool order list (drag, Alt+arrows, plain when off), stick-out line; total "+ n tool changes".
+- Play bar second line, stops at changes.
+- Machines tab: Change height, Spin-up, Probe toggle with its three fields.
+- Footer on CNC pages: Start / Resume, Pause, Stop; Paused state line.
+
+## 22. Slice 7: dialects (criteria 84 to 94)
+
+ux-engineer, 2026-11-30 (Frage 425 A). The format pick follows `0029` P23 (more than three formats: the inline list). No new token, colour or glyph; arcs change no look (criterion 90).
+
+### 22.1 Output pick in the Machines tab (criterion 84)
+
+- Own CNC machine, directly after the work-area fields: the Origin pick's component (`InlinePickList`, full width x 28), label "Output: GRBL", accessible name "Output format"; rows **GRBL**, **grblHAL**, **Mach3**, **Mach4**, **LinuxCNC**, each with its extension as the detail (".nc", ".nc", ".tap", ".tap", ".ngc"). One step "Edit machine".
+- Built-in Generic GRBL router: plain line "Output GRBL". Row line 2 as built: "300 × 300 mm · LinuxCNC".
+
+### 22.2 Fields per dialect (criteria 76, 86, 92)
+
+| Dialect | Change height | Spin-up | Probe and its fields | Connection group |
+|---|---|---|---|---|
+| GRBL | shown | shown | shown | shown |
+| grblHAL | absent | shown | absent | shown |
+| Mach3, Mach4, LinuxCNC | absent | shown | absent | absent |
+
+Absent fields keep their stored values; picking GRBL again shows them as they were (N39).
+
+### 22.3 The page (criteria 84, 92)
+
+- Output group machine line "Shop router · LinuxCNC". **Send to machine** and the Machine controls footer only on GRBL and grblHAL pages; absent on Mach3, Mach4 and LinuxCNC (hidden, not disabled).
+- **Export**: the save dialog with the dialect's name and file type: "GRBL G-code" and "grblHAL G-code" (".nc"), "Mach3 G-code" and "Mach4 G-code" (".tap"), "LinuxCNC G-code" (".ngc"); notice "Exported Parts - CNC 1.ngc.".
+- Tool changes read as 21.3 in every dialect ("then probe" on GRBL only); the stick-out line (21.2) on GRBL only: the other controllers keep their own tool lengths (criterion 86).
+- No text says a dialect is untested on hardware (no hint labels; N40). The built "may not match yours" warn holds for every dialect.
+
+### 22.4 Decisions for veto (Proposal)
+
+- **N39** Fields a dialect does not use are absent and keep their values.
+- **N40** No "untested" text for the new dialects.
+- **N41** The Output pick sits after the work-area fields, with the extension as each row's detail.
+
+### 22.5 Implementer checklist
+
+- Output pick with five rows and extensions; built-in plain line.
+- Field and Connection group visibility per dialect (22.2).
+- Send and footer only for GRBL and grblHAL; export names and file types per dialect.

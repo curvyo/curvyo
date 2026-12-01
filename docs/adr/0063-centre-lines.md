@@ -528,6 +528,21 @@ CENTRE-THROUGH crest rule and criterion 20's node budget; measurements in `specs
   `2 + 2 t + ceil(0.12 L)`, `t` the tips a path runs through (Proposal); the width point budget
   already counts a tip as two pointed ends.
 
+## Amendment 2026-11-29 (architect, `specs/0161-cnc-output` slice 4: the axis into the corners)
+
+Decision 3 is the clean-up for centre lines. V-carving needs the axis into every corner.
+
+- **The parameter.** `medial_axis` takes an `Ends` parameter:
+  - `Ends::Trimmed` is decision 3, unchanged, and the centre-line goldens stay byte-identical;
+  - `Ends::Corners { tolerance }` skips the end trim, the steep trim and the corner settle.
+- **What `Ends::Corners` keeps.** It keeps a leaf run up to the first sample whose disc reaches
+  within the tolerance of its tip. It drops a spur when its junction's disc already does, which
+  removes the spurs of flattening noise and keeps every real corner. That the raw `Tip` nodes reach
+  obtuse corners is unverified: the release probe of CN18 includes a 120 degree hexagon.
+- **Where.** The code is in `medial_axis/corners.rs`, and the public entry is
+  `curvyo-geometry-core::carve_axis`. The parameter has two users, centre lines and carving.
+- **Where it is used.** `specs/0161-cnc-output/adrs.md` CN18.
+
 ## Consequences
 
 - **Gained.** Centre lines arrive with editable profiles, and the axis graph is reusable for V-carve

@@ -104,3 +104,791 @@
 - `cargo nextest run -p curvyo-editor-wasm -E 'test(/embroidery/)'` and
   `--test embroidery_page_format`.
 - `frontend/tests/embroidery_0160.test.ts`; the full `CLAUDE.md` §7 gate once at the end.
+
+## Slice 2: Operations view shows the stitches (criteria 24 to 33, Frage 437 A)
+
+Shared mechanics in `0159` `plan.md` slice 2 (OV1 to OV8); this adds EM11 and EM12.
+
+### Affected crates/modules
+
+- `curvyo-embroidery-core`: `plan.rs` public `item_stitches` (`ItemStitches`) and
+  `assemble_plan`; `build_plan` calls both, DST goldens byte-identical (EM11).
+- `curvyo-editor-wasm`: new `session/embroidery/effect.rs` (stitch cache and look);
+  `embroidery/job.rs` assembles from the cache, Export builds fresh.
+
+### Tasks
+
+- [x] E2.1 `item_stitches` + `assemble_plan` split, goldens byte-identical (25, 26, EM11).
+- [x] E2.2 Nearest-assigned-operation membership (lead decision 2026-11-29; 27).
+- [x] E2.3 Stitch cache: compares outlines, stroke width, kind, the kind's numbers, centre and
+  maximum stitch, not the thread; `stitch_regenerations_for_tests` (29, 30, 31).
+- [x] E2.4 Look: each stitch 0.4 mm (at least 1 device px) in the thread colour over the white or
+  ink casing, per block casings under threads, sewing order; an item that sews nothing in the
+  Output-off look; nothing clipped (24, 26, 27, 28).
+- [x] E2.5 Toolpath view, summary and checks from the committed cache; Export fresh (25, 32).
+- [x] E2.6 Budgets (a) 16 ms, (b) 16 / 25 ms, (c) 500 ms, release (33, EM12).
+
+### Deviations and measurements
+
+- Blocks are drawn per operation in list order and per item in stacking order, not in the
+  nearest sewing order (same-thread overlaps only differ in their casing).
+- `Emitter::sew` is gone: the items arrive split (`sew_split`); DST goldens byte-identical.
+- Budgets, release, thread CPU (`tests/family_effect_budgets.rs`, 2026-11-29): (a) 3 to 5 ms (at
+  least 20,000 stitches asserted), (b) running 1 m line 0.6 ms, 100 x 100 mm tatami 4 ms, (c) 20 tatamis 56 to 88 ms. The Satin
+  case of (b) is not measured separately (Running and Satin share the per-item step).
+- Tests changed on purpose: `embroidery/tests.rs` (the plan's `PlanBuild::Export`).
+
+### Validation
+
+- `cargo nextest run -p curvyo-embroidery-core`; `git diff --exit-code -- curvyo-embroidery-core/tests/fixtures`.
+- `cargo nextest run -p curvyo-editor-wasm -E 'test(/embroidery|family/)'`.
+- `cargo nextest run --release -p curvyo-editor-wasm --test family_effect_budgets`.
+
+## Slice 3: line stitches 1 (Bean, Manual, Zigzag; criteria 34 to 45, Frage 492 A)
+
+### Affected crates/modules
+
+- `curvyo-inkstitch-core` (GPL): `running_stitch.rs` gains the port of upstream `bean_stitch`
+  (one repeat count, no ignored tags); `NOTICE.md` names it (EM13).
+- `curvyo-embroidery-core` (AGPL): `operation.rs` split (EM14) into `operation.rs` (kinds,
+  names, thread) and `operation_settings.rs` (fields, ranges, damage; `Field::of` per kind since
+  Running's and Bean's `repeats` differ); new `item_runs.rs` (per-kind dispatch, whether tied),
+  `manual_stitch.rs`, `zigzag_stitch.rs`; goldens `embroidery_bean.dst`, `embroidery_manual.dst`,
+  `embroidery_zigzag.dst`.
+- `curvyo-render-core`: `Glyph::BeanStitch`, `ManualStitch`, `ZigzagStitch` (UX 18.1).
+- `curvyo-editor-wasm`: Select-bar kinds and rows (`family_view.rs`, `output_page.rs`,
+  `embroidery/view_json.rs`), Manual's needle dots in `embroidery/effect.rs` (EM16), budgets.
+- `curvyo-document-core`: `CURRENT_FORMAT_VERSION` 77 (doc only); goldens
+  `embroidery_page_v77.curvyo` and its damaged variant; v73 goldens kept as the format before.
+- `frontend`: kinds, glyphs, words and the Value fields of the new rows.
+
+### Tasks
+
+- [x] E3.1 Bean port beside `repeat_passes`; 2 x Repeats + 1 per stitch (35, 38).
+- [x] E3.2 Split `operation.rs`; Bean, Manual, Zigzag kinds with numbers, ranges, messages (34 to
+  37, 39, 44).
+- [x] E3.3 `item_runs.rs`; Manual (nodes, no ties, split per axis) and Zigzag (stations of equal
+  arc length, normal or bisector) as new code (36 to 38).
+- [x] E3.4 DST goldens of the three kinds, read back, byte-identical; slice 1 goldens unchanged
+  (42, 43).
+- [x] E3.5 Session: Select-bar order Running, Bean, Manual, Zigzag, Tatami, Satin; rows and line 3;
+  Manual's dots; Toolpath summary (34, 39 to 41).
+- [x] E3.6 Glyphs in render-core and the front end (34, UX 18.1).
+- [x] E3.7 Format 77 with the v77 goldens (44).
+- [x] E3.8 Budgets in release, thread CPU (45).
+
+### Deviations and measurements
+
+- Bean is the port of upstream `bean_stitch` (EM13): its repeats give 2 x Repeats + 1 per stitch;
+  upstream repeats the first point in place, and the plan's dropping of a repeated point makes
+  criterion 35's 121 and 201 needle points.
+- Running's and Bean's `repeats` share the stored key with different ranges (1, 3, 5 and 1 to 3),
+  so a field is looked up per kind (`Field::of`; `Field::parse` is gone).
+- Zigzag starts on the left of the drawn direction (Proposal); a closed line takes the bisector at
+  its seam.
+- The settings Value fields of Bean and Zigzag sit in one pair each (Length and Repeats, Width and
+  Spacing, 112 px).
+- Budgets, release, thread CPU (`tests/family_effect_budgets.rs`, 2026-11-29): Bean 1 m 0.7 ms,
+  Zigzag 1 m 0.6 ms, Manual of 10,000 nodes 11.5 ms (the frame after the release; 17 to 18 ms by
+  2026-11-30, 4.5 ms since the stitch input takes the item's node from the drawing read instead of
+  reading the 10,000-node path out of the document twice), frames without
+  an edit 0.15 to 1.4 ms. **For the lead:** the release of that Manual move itself (the document
+  commit of 10,000 anchors) takes about 87 ms; it is not stitch work and not budgeted here.
+- Tests changed on purpose: `embroidery/tests.rs` criterion 5 (six kinds), `output_page.rs` (the
+  shared views' kinds), every format-version literal 76 to 77.
+
+### Validation
+
+- `cargo nextest run -p curvyo-inkstitch-core -p curvyo-embroidery-core`;
+  `git diff --exit-code -- curvyo-embroidery-core/tests/fixtures/embroidery_{running,tatami,satin,mvp_two_colours}.dst`.
+- `cargo nextest run -p curvyo-editor-wasm -E 'test(/embroidery|family/)'`, `--test
+  embroidery_page_format`; `cargo test --release -p curvyo-editor-wasm --test
+  family_effect_budgets`; the full `CLAUDE.md` §7 gate once at the end.
+
+## Slice 4: line stitches 2 (E-stitch, Ripple; criteria 46 to 54, Frage 493 A)
+
+`adrs.md` EM13 to EM17; `ux-notes.md` 19.
+
+### Affected crates/modules
+
+- `curvyo-geometry-core`: new `open_parallel.rs`, the one-sided parallel of an open polyline
+  (`offset` refuses open paths, EM13).
+- `curvyo-embroidery-core` (AGPL, no GPL header): `OpKind::EStitch`, `Ripple`; picks Side and
+  Direction beside the numbers (`operation_settings.rs`, its tests move to
+  `operation_settings_tests.rs`); new `stations.rs` (the station walk and normals, moved out of
+  `zigzag_stitch.rs`), `e_stitch.rs`, `ripple.rs`; `ItemStitches::placed` and
+  `StitchPlan::placed`; goldens `embroidery_estitch.dst`, `embroidery_ripple.dst`.
+- `curvyo-render-core`: `Glyph::EStitch`, `Ripple` (UX 19.1).
+- `curvyo-editor-wasm`: bar order, rows, numbers from the kind's fields, line 3, the Placed line,
+  budgets.
+- `curvyo-document-core`: `CURRENT_FORMAT_VERSION` 80; goldens `embroidery_page_v80.curvyo` and
+  its damaged variant; the v77 goldens kept as the format before.
+- `frontend`: kinds, glyphs, rows, strips and the Placed line.
+
+### Tasks
+
+- [x] E4.1 Ripple core and its release timing first (architect's condition, 54): 100 x 100 mm,
+  Lines 50, Spacing 1 mm; over 20 ms is reported to the lead (48, 49, 54).
+- [x] E4.2 `open_parallel` in geometry-core; Ripple on an open path (48, 49).
+- [x] E4.3 Stations shared with Zigzag (goldens byte-identical); E-stitch (47, 49).
+- [x] E4.4 Kinds, numbers, picks with damage, messages (46 to 48, 50, 53).
+- [x] E4.5 DST goldens of the two kinds, read back, byte-identical; earlier goldens unchanged (52).
+- [x] E4.6 Session: bar order, rows, line 3, Placed line, Operations and Toolpath view, summary
+  (46, 48, 50, 51).
+- [x] E4.7 Glyphs in render-core and the front end (46, UX 19.1).
+- [x] E4.8 Format 80 with the v80 goldens (53).
+- [x] E4.9 Budgets in release, thread CPU (54).
+
+### Deviations and measurements
+
+- E4.1 probe (release, wall clock, core only): the Ripple of 100 x 100 mm, Lines 50, Spacing 1 mm
+  takes 0.6 to 0.8 ms (4,218 needle points), far under the architect's 20 ms; nothing to report.
+- Each copy is offset from the line itself (k x Spacing), not from the copy before; a closed
+  copy's rings are wound as the line and started at their nearest point to where the run ends,
+  several rings of one copy nearest-next. Any refusal of `offset` ends the ripple like a vanished
+  copy (Proposal).
+- `open_parallel` meets the moved segments at their crossing where the side turns inward and
+  joins them (miter clipped at 4 x |d|, or round) where it turns outward; crossings of parts
+  further apart are left (Proposal).
+- A closed E-stitch line has n base points (the seam's once) and ends back on its first without a
+  second arm (Proposal).
+- "Placed: N lines" shows the fewest lines placed over the operation's items (Proposal).
+- A row's `numbers` now hold the kind's own fields by their stored keys (E-stitch's and Ripple's
+  `spacing_mm` and `width_mm` have their own ranges); the front end's bars take the kind too.
+- The settings tests moved to `operation_settings_tests.rs`; `operation_settings.rs` is still 501
+  lines, nearly all its field table (to justify in the PR).
+- Since format 80 the plotter v79 goldens are a format before and no longer rewritten.
+- Budgets, release, thread CPU (`tests/family_effect_budgets.rs`, 2026-11-30): E-stitch 1 m
+  0.6 ms, Ripple 100 x 100 mm Lines 50 Spacing 1 mm 1.2 ms (25), frames without an edit 0.15 to
+  0.24 ms.
+- Tests changed on purpose: the kind lists of `embroidery/tests.rs`, `line_stitch_tests.rs` and
+  `output_page.rs` (eight kinds), every format-version pin 79 to 80.
+
+### Validation
+
+- `cargo nextest run -p curvyo-geometry-core -p curvyo-embroidery-core`; `git status --short
+  curvyo-embroidery-core/tests/fixtures` shows only the two new goldens.
+- `cargo nextest run -p curvyo-editor-wasm -E 'test(/embroider|family|stitch/)'`, `--test
+  embroidery_page_format`; `cargo test --release -p curvyo-editor-wasm --test
+  family_effect_budgets`; the full `CLAUDE.md` §7 gate once at the end.
+
+## Slice 5: satin columns (Satin column, underlays, pull compensation, short stitches; criteria 55 to 68, Frage 494 A)
+
+`adrs.md` EM18, EM19, EM25 to EM27; `ux-notes.md` 20.
+
+### Affected crates/modules
+
+- `curvyo-inkstitch-core` (GPL, transliterated, per-file header and `NOTICE.md` row): new
+  `satin_column/` with `rails.rs` (`rail_indices`, the implied rungs at the nodes, automatic
+  reversal, the sections, `plot_points_on_rails`), `top.rs` (`_do_satin`), `underlay.rs` (centre
+  walk, contour, zigzag), `compensation.rs` (`offset_points`, `apply_push_comp`),
+  `short_stitches.rs`, `mod.rs` (`to_stitch_groups`' assembly) and `line.rs` (the shapely calls);
+  `units::Offset`, a signed length.
+- `curvyo-embroidery-core` (own code): `OpKind::SatinColumn`; `operation_settings.rs` split into
+  `operation_settings/` (`mod.rs`, `line.rs`, `fill.rs`, `satin.rs`) with signed values, switches
+  and the zigzag underlay inset that follows half the contour's until typed; `satin_rails.rs`
+  (one path to two rails); `PlanItem::width_points`; `StitchPlan::no_rails`; goldens
+  `embroidery_satin_column_{rails,width,ring,underlays}.dst`.
+- `curvyo-render-core`: `Glyph::SatinColumn`.
+- `curvyo-editor-wasm`: the kind in the Select bar's new order with `KindButtonView::second_row`,
+  the press, rows (line 3, numbers, switches), the no-rails warn check, the width points in the
+  stitch input and its shift test, a variable stroke's drawn outline kept from the live input;
+  format 82 with `embroidery_page_v82.curvyo` and its damaged variant; budgets.
+- `curvyo-document-core`: `CURRENT_FORMAT_VERSION` 82; the pins of every format test.
+- `frontend`: kind, word, glyph, the Satin column body (Short stitches and Underlay headings, three
+  switches with their strips), the tracks, the Operation group's expander and row 2
+  (`curvyo.stitch-kinds-row2`).
+
+### Tasks
+
+- [x] E5.1 Split `operation_settings.rs` (behaviour kept, tests green) (EM19).
+- [x] E5.2 Port: rails and rungs, node and proportional pairing, reversal, stations (56, 58).
+- [x] E5.3 Port: pull compensation, short stitches, the three underlays in order (59 to 61).
+- [x] E5.4 Settings: keys, ranges, messages, switches, damage, the derived zigzag inset (57, 61, 67).
+- [x] E5.5 Own rails of one path from its width profile or stroke (56 c, d, 58 b, 62).
+- [x] E5.6 Plan: the no-rails count, one tied run per column; four DST goldens read back,
+  byte-identical, every earlier golden unchanged (64 to 66).
+- [x] E5.7 Session: bar order and row 2 flag, press "Satin column 1", rows, warn check, the
+  Operations view and summary equal to the file, cache input with width points (55 to 57, 63, 64,
+  EM26).
+- [x] E5.8 Frontend: glyph, body, tracks, expander and row 2 (55, 63, UX 20).
+- [x] E5.9 Format 82 with the v82 goldens; the CNC v81 goldens become a format before (67).
+- [x] E5.10 Budgets in release, thread CPU (68).
+
+### Deviations and measurements
+
+- **Width profile in criterion 58 (b)**: the `0110` profile interpolates between its points by
+  smoothstep, so "0.5 mm growing linearly to 2.5 mm" holds at the two ends; the test checks every
+  needle point at half the profile's local width within 0.1 mm (Proposal: criterion 58 (b) reads
+  "half the local width").
+- **The implied rungs** of two rails without rungs cut the rails at their nodes directly (a rung
+  from node to node crosses each rail there) instead of intersecting a scaled rung line; same
+  result, linear time. A crossing at a shared vertex counts once (shapely's intersection).
+- **No two rails** (criterion 56): an item of three or more subpaths of which no other subpath
+  crosses both rails, fewer than two subpaths with points, or one path with no stroke. Upstream
+  would guess the two longest; Curvyo leaves it out with the warn check.
+- **Joins**: the underlays and the top are joined by upstream's 2.5 mm running stitches
+  (`add_running_stitches`); the join to the next group ends on that group's first point.
+- **Underlay switches** are the built `ToggleButton` (the CNC Tabs' Skip inner shapes look) with
+  Lucide `Minus`, `Equal` and `Activity` glyphs; `PanelSwitch` is not a component of the panel
+  (Proposal, for the UX review).
+- **Live input of a variable stroke**: the frame draws a path with a width profile as its filled
+  outline, which made the item live and sewed it from the outline (no rails, Output-off look);
+  such an item now keeps its committed stitches while the frame's object is that outline (a
+  drag of it redraws at the release). The effect's shift test also compares the width points.
+- Budgets (release, thread CPU, `family_effect_budgets`, 2026-11-30, load under 1): a Satin
+  column with all three underlays on 1 m rails (two circles 3 mm apart) rebuilt after a move
+  3.3 ms (16), on a 1 m path with 200 width points 9.3 ms (16, most of it the variable stroke's
+  own outline), frames without an edit 0.5 to 1.5 ms (16).
+- Tests changed on purpose: the kind lists of `embroidery/tests.rs`, `line_stitch_tests.rs` and
+  `output_page.rs` (the new bar order); every format pin 81 to 82; the CNC v81 goldens read-only.
+
+### Validation
+
+- `cargo nextest run -p curvyo-inkstitch-core -p curvyo-embroidery-core`; `git status --short
+  curvyo-embroidery-core/tests/fixtures` shows only the four new goldens.
+- `cargo nextest run -p curvyo-editor-wasm -E 'test(/satin_column|embroider|stitch/)'`, `--test
+  embroidery_page_format`; `cargo nextest run --release --profile nightly -p curvyo-editor-wasm
+  --test family_effect_budgets -E 'test(/e68/)' -j1`; the full `CLAUDE.md` §7 gate once at the end.
+
+## Slice 6: fills 1 (Contour fill; fill underlay, end row spacing, expand and staggers; criteria 69 to 80, Frage 495 A)
+
+`adrs.md` EM18, EM20, EM25 to EM27; `ux-notes.md` 21.
+
+### Affected crates/modules
+
+- `curvyo-inkstitch-core` (GPL, transliterated, header and `NOTICE.md` row): `tatami_fill.rs`
+  split into `tatami_fill/` (`mod.rs`, `grating.rs` with End row spacing and Staggers as a
+  number, `runs.rs` with `pull_runs` and the rows' stitches); `contour_fill.rs` (`offset_polygon`,
+  the ring tree, inner to outer, single and double spiral, `_make_fermat_spiral`); `offset.rs`
+  (the shapely ring offsets through `i_overlay`, Round and Miter, integer math); `fill_underlay.rs`
+  (`fill_stitch.py` `do_underlay`).
+- `curvyo-embroidery-core` (own): `OpKind::Contour`; `operation_settings/fill.rs` gains Expand,
+  Staggers, End row spacing (an off state), the underlay switch and its four numbers, the Contour
+  numbers and picks; `fill_area.rs` (Expand and the underlay Inset through geometry-core
+  `offset`, round joins; no offset at 0); five DST goldens.
+- `curvyo-render-core`: `Glyph::Contour`.
+- `curvyo-editor-wasm`: the kind in row 1 after Tatami, press "Contour 1", rows (line 3, numbers,
+  picks, switches), the Operations view and summary from the builder; format 83 with
+  `embroidery_page_v83.curvyo` and its damaged variant; budgets.
+- `curvyo-document-core`: `CURRENT_FORMAT_VERSION` 83; the format pins.
+- `frontend`: kind, word, glyph, the Contour body, the shared fill block (Expand, End row spacing,
+  Underlay) on Tatami and Contour, Staggers on Tatami.
+
+### Tasks
+
+- [x] E6.1 Budget probe: 100 x 100 mm Contour at 0.25 mm and a 100 mm circle in release (80).
+- [x] E6.2 Port split of `tatami_fill` (behaviour kept, goldens unchanged) (78).
+- [x] E6.3 Port: End row spacing and Staggers in the grating and rows (72).
+- [x] E6.4 Port: ring offsets, the ring tree, inner to outer, single and double spiral (70, 71, 74).
+- [x] E6.5 Port: the fill underlay (73, 74).
+- [x] E6.6 Settings: keys, ranges, picks, switches, the off End row spacing, damage (70, 72, 73, 75, 79).
+- [x] E6.7 Own: Expand and the underlay Inset through geometry-core (72, 73, 74).
+- [x] E6.8 Plan and goldens: five DST goldens read back, byte-identical, every earlier golden
+  unchanged (76 to 78).
+- [x] E6.9 Session: bar order, press "Contour 1", rows, Operations view and summary (69, 75, 76).
+- [x] E6.10 Frontend: glyph, Contour body, fill block, Staggers (69, 75, UX 21).
+- [x] E6.11 Format 83 with the v83 goldens (79).
+- [x] E6.12 Budgets in release, thread CPU (80).
+
+### Deviations and measurements
+
+- **Grating direction** (criterion 72): the rows start at the side the grating's normal points
+  away from; at Angle 0 that is the top of the area on the page (Y down), so End row spacing
+  grows the gaps from the top edge (0.25 mm) to the bottom (0.494 mm): 84 rows on the 50 x 30 mm
+  rectangle, 120 without.
+- **Inner to outer's entry line** (criterion 70): upstream enters each child ring at the first
+  point of its parent within 1.5 x Row spacing; started from the page origin (upstream's default
+  start), every ring is entered at its corner nearest the origin, so the run descends from the
+  outline to the innermost ring along one straight line (the square's diagonal, a ray around a
+  hole) and the running stitch places needle points on it between the rings. Every other needle
+  point lies on a ring within 0.1 mm; the tests check that, the entry line excepted (Proposal:
+  criterion 70 reads "every needle point on a ring or on the entry line").
+- **Offsets** (EM20): one `i_overlay` outline of the polygon with its holes per ring step (the
+  outline shrunk and the holes grown together) on a fixed 0.001 mm grid in integer math, round
+  joins at 18 degrees (shapely's resolution 5), miters at upstream's limit 10; each ring then
+  simplified within 0.01 px as upstream, without which round joins multiply the nodes ring by ring.
+- **Underlay join** (criterion 73): the underlay's last section runs into the top's first in one
+  run through a straight 2.5 mm running stitch (upstream's running join; its travel graph is slice
+  9), so no trim falls between them (Proposal).
+- **End row spacing switched on** starts at twice the Row spacing, at most 2 mm (Proposal).
+- `curvyo-inkstitch-core` now depends on `i_overlay` (MIT, already in the lock file through
+  geometry-core), allowed by its `Cargo.toml` rule (ADR 0097 §2).
+- Probe (E6.1, release, wall clock, 2026-11-30): a 100 x 100 mm Contour at 0.25 mm 1.8 ms; a
+  100 mm circle 44 ms, 36 ms of it the 200 ring offsets (over the 20 ms of criterion 80's
+  condition: for the architect).
+- **Switches** (Clockwise, Underlay, End row spacing) are the built `ToggleButton`, as slice 5's
+  underlays (`PanelSwitch` is not a component of the panel; Proposal, for the UX review).
+- Budgets (release, thread CPU, `family_effect_budgets` `e80`, 2026-11-30): a 100 x 100 mm Contour
+  at 0.25 mm rebuilt after a move 5.0 ms (25), a 100 x 100 mm Tatami with underlay 2.3 ms (30),
+  frames without an edit 0.35 to 0.39 ms (16); probe, a 100 mm circle Contour 36 ms (no budget;
+  over criterion 80's 20 ms condition, for the architect).
+- Tests changed on purpose: the kind lists of `embroidery/tests.rs`, `line_stitch_tests.rs`,
+  `satin_column_tests.rs` and `output_page.rs` (Contour after Tatami); the Tatami defaults'
+  written map in `operation_settings/tests.rs` (the new keys); every format pin 82 to 83.
+
+### Validation
+
+- `cargo nextest run -p curvyo-inkstitch-core -p curvyo-embroidery-core`; `git status --short
+  curvyo-embroidery-core/tests/fixtures` shows only the five new goldens.
+- `cargo nextest run -p curvyo-editor-wasm -E 'test(/contour|embroider|stitch/)'`, `--test
+  embroidery_page_format`; the budgets in release; the full `CLAUDE.md` §7 gate once at the end.
+
+## Slice 7: fills 2 (Guided, Meander, Circular, Linear gradient; criteria 81 to 93, Frage 495 A)
+
+`adrs.md` EM18, EM21 to EM23, EM25 to EM27; `ux-notes.md` 21.
+
+### Affected crates/modules
+
+- `curvyo-inkstitch-core` (GPL): `guided_fill.rs` (Copy rows anchored at the guide, staggers),
+  `circular_fill.rs` (on E6's Fermat spiral), `meander_fill.rs`, `tiles.rs`, `tile_svg.rs`,
+  `graph.rs`, `prng.rs`; the tiles `hexagon` and `diamond-square` under `tiles/<id>/`.
+- `curvyo-embroidery-core` (own): the four kinds and their settings; `guide_lines.rs` (which guide
+  an area takes and the two checks); `gradient.rs` (EM22); the Circular centre; Parallel offset
+  rows by geometry-core `open_parallel`; five DST goldens.
+- `curvyo-document-core`: `own_item_registers.rs` shared by `own_tabs.rs` and a new
+  `own_centres.rs`; `CURRENT_FORMAT_VERSION` 84.
+- `curvyo-render-core`: four glyphs.
+- `curvyo-editor-wasm`: the kinds at the end of row 2, rows, Pattern pick data, Re-roll seed, the
+  Circular centre handle and item part, the dashed guide line; format 84; budgets.
+- `frontend`: kinds, words, glyphs, bodies, Pattern pick, seed button, centre handle.
+
+### Tasks
+
+- [x] E7.1 Budget probe: 100 x 100 mm Meander and Guided Copy in release (93).
+- [x] E7.2 Port: Guided Copy and its rows; Parallel offset rows passed in (82, 87).
+- [x] E7.3 Port: Circular on the Fermat spiral (84, 87).
+- [x] E7.4 Port: tiles, tile reader, graph, prng and the meander walk (83, 87).
+- [x] E7.5 Own: guide assignment and checks, Gradient rows (EM22 property test), Circular centre
+  (82, 84, 85).
+- [x] E7.6 Settings and the underlay on Guided, Meander and Circular (82 to 86, 88, 92).
+- [x] E7.7 Plan and goldens: five DST goldens, every earlier golden unchanged (89 to 91).
+- [x] E7.8 Own centres in document-core (84, 92).
+- [x] E7.9 Session and frontend: kinds, rows, Pattern pick with its tile previews, Re-roll seed
+  (81, 88); the centre handle, its item part and the guide line look (84, 89).
+- [x] E7.10 Format 84 with the v84 goldens (92), own centres included.
+- [x] E7.11 Budgets in release, thread CPU (93), the centre drag included.
+
+### Deviations and measurements
+
+- **Circular rows** (criterion 84): upstream sews the circles as contour fill's double spiral, in
+  through every other circle and out through the rest, so each arm's distance from the centre
+  changes by twice the Row spacing per turn and the two arms interleave one Row spacing apart.
+  The test checks 2 mm per turn per arm and rows on 1 mm steps (Proposal: criterion 84 reads
+  "the rows lie one Row spacing apart").
+- **Circular on a circle**: the outermost circle of the spiral runs along a circular outline and
+  leaves it in slivers, so a circle is a few runs, not one.
+- **Meander coverage** (criterion 83): the walk grows by random detours of at most 7 and 10
+  edges as upstream, so it need not reach every node; on the default hexagon every point of a
+  60 x 40 mm rectangle lies within a tile cell (6.9 mm) of a stitch (worst 4.4 mm), on
+  diamond-square a hole of 25 mm remains at Seed 0. The test checks the coverage on hexagon only
+  (Proposal: criterion 83's coverage reads "on the default tile").
+- **Meander tile names** are upstream's `tile.json` names ("hexagonal lattice", "diamonds and
+  squares"); ids `hexagon` and `diamond-square` are stored. N3-11a is not ported (EM23), so
+  21.4's line-3 example reads "hexagonal lattice, 100 %, 0°".
+- **Guided rows** (criterion 82): stitches at fixed steps from each row's staggered start (as
+  upstream's stagger positions), cut where the row crosses the outline; parts of neighbouring
+  rows join a section when their ends are within 5 x Row spacing (at least 1 mm) and the join
+  lies inside or on the outline (the port's stand-in for upstream's travel graph, slice 9).
+- **Guide assignment** (criterion 82): groups are numbered by the caller; with no guide in the
+  area's groups the nearest guide to the middle of its bounds is taken (Proposal).
+- **Circular centre**: the centroid of the area after Expand (upstream's `shape.centroid` of the
+  fill shape) or the item's own centre.
+- Probe (E7.1, release, wall clock, 2026-11-30): a 100 x 100 mm Meander at 100 % 2.2 ms
+  (hexagon), 1.4 ms (diamond-square); a 100 x 100 mm Guided Copy along an arc 1.0 ms (427 rows);
+  a 100 x 100 mm Circular at 0.25 mm 30 ms (332 parts, most of it the spiral's 20 points per
+  stitch length before simplification).
+- **Own centres** (criteria 84, 92): `own_item_registers.rs` now holds what every per-item
+  register shares (the families and prefixes, the key text, the removal with the membership and
+  the item), `operation_records.rs` the reads and writes, `own_centres.rs` the `{ u, v }` model
+  (shares rounded to 10^-6). The box is the **area's** bounding box (its closed outlines before
+  Expand), so an item of one path stores its centre in its own box; a group item in a Circular
+  stores one `{ u, v }` that each of its areas applies to its own box (Proposal). A drag past the
+  box stops at its edge (Proposal: the register cannot hold a centre outside it). A damaged
+  register (outside the box, unknown field, not a number) sews from the centroid, counts into the
+  page's damaged-values notice and stays unchanged; it is never "runs nothing" as a damaged tab
+  register is.
+- **Centre handle** (UX 21.7): the Parameter handle on each selected item of a Circular
+  operation, after the tabs and start markers in the pointer chain; the drag feeds its centre to
+  the stitch cache on every move (the held Operations view look is bypassed while it is live),
+  release one step "Move centre"; Delete or Backspace on the current handle and the item part's
+  Reset centre (`edit_operation_field` "reset_centre", its own step) one step "Reset centre".
+- **Cache shift** (EM26): a cached item is moved instead of rebuilt only without a guide and
+  with its own centre moved as far as its outlines; before, a dragged guide or centre over an
+  unmoved area kept the old rows.
+- **Guide line** (criterion 89, UX 21.8): the builder returns a Guided guide's line in the stitch
+  frame (`ItemStitches::guide_line`); the Operations view draws it after every stitch, dashed 8
+  on 4 screen px, 1 device px in the thread over a 3 device px casing, and no longer as an item
+  that runs nothing.
+- **Pattern pick** is the built `OutputPick` (the Work area pick look) with an optional 16 px
+  glyph per option and at the button; the Meander body draws each tile's lines from the session
+  (1 px, non-scaling), nothing per tile in the frontend.
+- **Port speed-ups** (output unchanged, every DST golden byte-identical): Douglas-Peucker and the
+  ring reorder search squared distances, `Line::substring` finds its vertices by bisection.
+- Budgets (release, thread CPU, `e93_a_circular_centre_drag_redraws_per_move`, 2026-11-30): a
+  Circular centre drag at 0.25 mm, per move and its frame: 50 x 50 mm 6.8 ms (16), 100 x 100 mm
+  23.2 ms (25; 26.3 ms before the speed-ups); a 100 x 100 mm Circular rebuilt 20.6 ms (25).
+- Probe (release, thread CPU, 2026-11-30): the 100 mm circle Contour stays 36 ms (criterion 80's
+  20 ms not reached; within the 40 ms accepted as Proposal). Profiled: the 199 ring offsets
+  through `i_overlay` are all of it (about 180 us each on the simplified 256-gon rings); a faster
+  offset would change the 0.001 mm grid result and with it the E6 goldens (criterion 91).
+- **Re-roll seed** sends `seed` = `next` through the operation field edit: the next Seed (0 after
+  9999), one step "New seed".
+- **Guides in the live frame**: the stitch cache reads each area's guide from the committed
+  document, so a dragged guide redraws its areas at the release.
+- Budgets (release, thread CPU, `family_effect_budgets` `e93`, 2026-11-30): 100 x 100 mm items at
+  0.25 mm rebuilt after a move: Guided Copy 4.0 ms (25), Meander 2.6 ms (50), Circular 22.8 ms
+  (25, after a one-pass resample of the spiral rings; 28.9 ms before), Gradient 1.1 ms (25);
+  frames without an edit 0.2 to 0.4 ms (16).
+- Tests changed on purpose: the kind lists of `embroidery/tests.rs`, `line_stitch_tests.rs`,
+  `satin_column_tests.rs` and `output_page.rs` (the four kinds at the end of row 2); every format
+  pin 83 to 84.
+
+## Slice 8: fabrics (criteria 94 to 104, Frage 418 A)
+
+`adrs.md` EM24 to EM27, `0159` `adrs.md` L1 to L5; `ux-notes.md` 22.
+
+### Affected crates/modules
+
+- `curvyo-embroidery-core`: `fabric.rs` (values, ranges, edits), `fabric_builtins.rs` (six, fixed
+  ids), `fabric_file.rs` (format 7 in `materials/`, merge), `fabric_apply.rs` (criterion 98's
+  table, effective settings, overrides, the page link, the output line); goldens
+  `tests/fixtures/fabrics/` and `embroidery_fabric_knit.dst`.
+- `curvyo-document-core`: `refresh_process_registers` (the save refresh of a register in the
+  material refresh's reserved commit); `CURRENT_FORMAT_VERSION` 86 (85 is P5's).
+- `curvyo-ui-core`: `PanelTab::Fabrics` after Operations on an embroidery page.
+- `curvyo-editor-wasm`: `session/embroidery/fabrics.rs` (library, Fabrics tab commands, journal
+  kind `Fabric`), `fabric_page.rs` (link, pick, effective settings, refresh), `fabric_view.rs`;
+  overrides carried by every operation write; `library_sync_kinds.rs` split out of
+  `library_sync.rs` with the fabric arms (L2); Machine group, output group and row fields;
+  `wasm_embroidery.rs`; format 86 goldens; budgets.
+- `frontend`: `FabricsTab.tsx`, the Fabric pick and its state row in `MachineGroup`, override
+  lines and Reset to fabric in `FamilyBody.tsx`, the Output line, `useWorkbenches` fabrics.
+
+### Tasks
+
+- [x] E8.1 Core: fabric values, six built-ins, record read/write/merge with goldens (95, 96, 101).
+- [x] E8.2 Core: resolution table, overrides, link, output line; Knit DST golden, earlier goldens
+  unchanged (97 to 99, 102).
+- [x] E8.3 Session: fabric library from `materials/`, Fabrics tab commands with session-only undo
+  (94, 95), Fabric pick, overrides, Reset to fabric, live edit, missing state and Save to library
+  (97 to 100).
+- [x] E8.4 Sync: `materials/` arms dispatch on `kind` (L2), a fabric converges between devices (100).
+- [x] E8.5 Format 86 with the v86 goldens (103).
+- [x] E8.6 Frontend: Fabrics tab, Fabric pick, override lines, Reset to fabric, Output line (94 to
+  99).
+- [x] E8.7 Budgets in release, thread CPU (104).
+- [x] E8.8 Own fabrics' order (L3, UX 22.1), L4's first-pump test, the Embroidery chip (UX 22.1).
+
+### Deviations and measurements
+
+- **Damaged link values** (criterion 103) read as Woven cotton's value of that field, with the
+  page's damaged-values notice (Proposal).
+- **Other records in `materials/`**: the fabric reader checks `kind` before anything else, so a
+  laser or cutter material (any size), an unknown kind or a record without `kind` is skipped
+  silently; only `kind = "embroidery"` can be "Damaged fabric" or "Needs a newer Curvyo".
+- **Steps**: the Fabrics tab's steps use the Machines tab's root marker (`commit_machine_edit`)
+  with their own History names ("Add fabric", "Duplicate fabric", "Rename fabric", "Edit fabric",
+  "Delete fabric", "Save fabric to library"); the library journal keeps the record texts (kind
+  `Fabric`), so their undo is reachable only in the session (`0028` criterion 32). "Use fabric"
+  and "Reset to fabric" are document steps.
+- **Values last seen** follow the library after every Fabrics-tab step, a sync arrival and at a
+  save, in the reserved commit of the material refresh (no step, no history row).
+- **Line 3** marks a typed Row spacing, Zigzag spacing or Pull compensation " typed" ("0°, 0.3 mm
+  typed, 3 mm, underlay"); the "Fabric 0.40" line sits under the field (the Value field's
+  `line`), "Fabric: on/off" under a switch turned against the fabric.
+- **Sync arrival notice** of a fabric is the materials one ("Material X arrived from your
+  devices.") (Proposal).
+- Budgets (release, thread CPU, `family_effect_budgets` `e104`, 2026-11-30): the Fabrics tab
+  with 200 fabrics 1.6 ms (50); Knit picked on a page with 20 Tatamis of 100 x 100 mm, the
+  regeneration and its frame 42 ms (500).
+- **Own fabrics' order** (L3): Up, Down, Alt+arrows and drag move an own fabric in the shared
+  `material-order.json` (no step, as Materials); every other family's id keeps its position and
+  only ids no file in `materials/` has are pruned (`reorder_family` in laser-core, used by the
+  laser move too). The Fabric pick lists the own fabrics in the same order.
+- **L4:** the group glue hands the session, once at the first pump after a resume, every entry
+  the list held; the session applies those with no local record (an older build skipped them).
+- **Header chip:** the Fabrics tab is page-scoped, so its header carries the Embroidery chip;
+  the tester test `acceptance_0098_tester.test.ts` AC6's tab list gains `fabrics`
+  (lead-authorised, deliberate).
+
+## Slice 9: stitch order and direction (criteria 105 to 117, Frage 423 A)
+
+### Affected crates/modules
+
+- `curvyo-document-core`: `own_entries.rs` (the `entry.<key>` codec moved down from laser-core,
+  a start and a direction together allowed), `own_fill_ends.rs` (`fill_ends.<key>`, `{ u, v }`
+  markers as own centres), `own_item_registers.rs` (the prefix joins `RECORD_PREFIXES`).
+- `curvyo-laser-core`: `cut_entry_records.rs` reads through the moved codec and keeps its rule
+  (both together is damage); laser goldens unchanged.
+- `curvyo-embroidery-core`: `sewing_order.rs` (Order, Travel, Trim after, Ties in
+  `op_settings`), `item_direction.rs`, `stitch_order.rs`, `fill_ends.rs`, `emit.rs` (Trim over,
+  Trim after), `plan.rs` (`ItemSewing` per item, `SewingOrder` per operation, Trim over per
+  page), `item_runs.rs` (a fill turned toward its targets).
+- Later: `curvyo-inkstitch-core/src/tatami_fill/` (travel, EM42), `curvyo-editor-wasm` (records,
+  settings, markers, chevrons, format 89), the front end.
+
+### Tasks
+
+- [x] P1. Upstream path at `42e771e9` confirmed: `lib/stitches/auto_fill.py` does not exist;
+  `build_fill_stitch_graph`, `build_travel_graph`, `find_stitch_path`, `travel` and
+  `path_to_stitches` are in `lib/stitches/tatami_fill.py` (953 lines; finding 2 corrected).
+- [x] P2. Time the travel graph of a 100 x 100 mm Tatami with ten round holes (117's condition):
+  `curvyo-editor-wasm/tests/embroidery_travel_budget.rs` (thread CPU, release, median of 20,
+  asserted at 20 ms). First port 28.7 ms; with the output-keeping levers of EM43 (segment index
+  for both queries, the search's tables kept between searches, reused buffers, bounds before the
+  exact tests) 16.6 ms on the dev VM (wall, release, alone). Under 20 ms: no numbers for the
+  architect.
+- [x] P3. `entry.<key>` codec to document-core, laser re-reads it (106, 107, 116).
+- [x] P4. `fill_ends.<key>` codec and prefix (108, 116).
+- [x] P5. Order settings: read, write, edit, damage as default (109 to 111, 116).
+- [x] P6. Direction and start point of line items; Right to left and Left to right start
+  (106, 107, 109).
+- [x] P7. Order of items: Drawing, Right to left, Left to right (109).
+- [x] P8. Trim over, Trim after, Ties (111); fill Start and End with Travel off (108).
+- [x] P9a. Goldens `embroidery_direction`, `_fill_start_end`, `_right_to_left`, `_trims`
+  (114); every earlier golden unchanged (115).
+- [x] P9. Travel graph port (EM39 to EM43) into `curvyo-inkstitch-core/src/tatami_fill/`
+  (`fill_graph`, `travel_edges`, `travel_graph`, `stitch_path`, `travel_fill`) and the crate
+  root (`multigraph`, `eulerize`, `segment_index`, `clamp_path`, `smoothing`), with NOTICE rows
+  (110, 112); Guided, Circular, Gradient and the underlay travel; golden
+  `embroidery_travel_hole` (114); `graph.rs` unchanged.
+- [x] P10. Editor: the records (`entry.<key>` by outline index, `fill_ends.<key>` in the item's
+  box) and the order settings into `PlanItem::sewing` and `PlanOperation::sewing`
+  (`session/embroidery/sewing.rs`), the cache key (the stitch input carries the operation's
+  `SewingOrder`, the assembly key Trim over and each operation's settings), Trim over on the
+  page (`x.curvyo.embroidery.trim_over_mm`), format 89 with goldens `embroidery_page_v89` and
+  its damaged variant (113, 116); new fill operations write Travel on; the order settings are
+  written only when they differ from the defaults, so an untouched operation keeps its file.
+- [x] P11 (part). The Order block (Order 2 x 2, Travel on Tatami, Guided, Circular and Gradient
+  only, Trim after, Ties), the item part (Start and End readouts, Automatic, Direction) and Trim
+  over in the Output group (`ux-notes.md` 23.2, 23.5, 23.6); the commands for the fill markers
+  (`item_fill_start`, `item_fill_end`), Automatic start and end, one step each (106 to 111).
+- [x] P11 (rest). The canvas: start dot and chevrons on selected line items, block-start
+  arrowheads in the Toolpath view, the closed-line start marker and the fill Start triangle and
+  End square with their drags (105, 107, 108 handles, `ux-notes.md` 23.1, 23.3, 23.4); the
+  budgets of the marker drag and of 1,000 items (117). `session/embroidery/markers.rs`,
+  `marker_drag.rs`, `marks_geometry.rs`, the arrowheads in `draw.rs`; the laser's start triangle
+  and chevron moved to the family-neutral `session/operations/path_marks.rs`; the closed start
+  from `curvyo-embroidery-core` `closed_start` (the arc `directed` turns the outline at). Tests
+  `marker_tests.rs`, budgets `tests/embroidery_order_budget.rs` (release, thread CPU, dev VM
+  2026-11-30): the order of 1,000 items 0.09 to 0.14 ms by Order (budget 50 ms); a Start marker
+  drag on a 50 x 50 mm Tatami with Travel off 0.52 ms per move with its frame (budget 16 ms);
+  with one of the 20 Tatamis of 33 (a) selected, a frame without an edit 0.82 ms and a hover
+  move with its frame 0.76 ms (budget 16 ms).
+
+### Deviations and measurements (Proposal)
+
+- **networkx:** upstream pins no version; the searches match networkx 3.4.2 (read in its
+  `generic.py`: `shortest_path` with a weight is `bidirectional_dijkstra`, without one
+  `bidirectional_shortest_path`): forward first, one counter for both heaps, ties by push order,
+  a multigraph edge weighing its lightest key (a missing weight 1). networkx's `copy()` and
+  `MultiGraph(G)` reorder each node's neighbours (earlier nodes first), which the walk follows.
+  The two transliterated searches and the networkx parts of `eulerize` carry networkx's
+  BSD-3-Clause notice (`multigraph/search.rs`, `eulerize.rs`; `NOTICE.md` rows and full text).
+- **Travel scope:** per polygon (outline and its holes, outline 0 the outer one, projections
+  from each ring's first point); the polygons of one item in order of their distance from Start,
+  each after the first starting where the last ended, only the last aiming at End; disjoint
+  parts still join by the built rule. A disconnected fill graph is planned per part.
+- **Automatic with Travel on:** the fill begins at upstream's first fill-graph node and ends near
+  it; Right to left and Left to right pass the rightmost and leftmost points.
+- **Underlay with Travel on:** planned with travel from Start; the top starts at the underlay's
+  last needle point (as upstream); the 2.5 mm join stays and is one short stitch there.
+- **Gradient with Travel on:** its own tatami rows (not upstream's intersected lines) with
+  underpath off, the travel before the first row and after the last left out (upstream
+  `remove_start_end_travel`; Curvyo has no "stop at ending point").
+- **Guided and Circular:** travel gratings at angle 0 (no guide angle; Circular has no fill
+  angle); a Circular spiral in one part stays one run.
+- **A repeated needle point** (a travel's end and the next row's start) is sewn once.
+- **Travel switch** (lead decision): shown on Tatami, Guided, Circular and Gradient only; Contour
+  and Meander have no travel upstream.
+- **Entries on embroidery** are keyed by the outline's index (`"0"`, `"1"`), as the laser's
+  Cut-out keys them.
+- **Fill Start and End with Travel off:** the fill's runs as sewn, all reversed, and for Tatami
+  and Gradient with every row sewn the other way (rows kept in order); the variant nearest both
+  wins, Start counted twice. A snake of an even row count that begins at a corner ends on the
+  same side, so criterion 108's test (Start bottom-left, End top-right, 50 x 30 mm at 0.25 mm:
+  120 rows) meets Start within 0.35 mm and ends on the top edge, at the top-left corner. For the
+  product owner: the test's End holds with Travel on (P9) or an odd row count.
+- **Ties:** a block's ties are the tie-in's four and the tie-off's four needle points (the built
+  `ties.rs`), so Ties off removes eight per block, not six (criterion 111's wording).
+- **Canvas marks (P11):** chevrons follow the midpoints of a block's stitches (a satin's centre
+  line, a bean stitch's repeats folded); their direction is taken over the last 12 screen px (at
+  least 2 mm) so a tie stitch never turns one. The block-start arrowhead and a fill Start's tip
+  point to the first needle point 2 mm on (past the tie-in). The arrowheads are cut at the play
+  head with the stitches (E9). A closed line's start marker sits on its flattened outline at the
+  arc `directed` uses; an item of closed outlines shows no dot. A Satin column shows no start
+  marker (its rails turn by Direction only). A fill marker dragged outside the area (holes
+  outside, even-odd) holds at the nearest edge point; a drag writes the dragged item only.
+- **Ties and Direction** are part of the item's stitches (`item_stitches` takes the operation's
+  `SewingOrder`), not applied at assembly as EM33 has it; the cache key gains them (P10).
+- **A Satin column** turns its rails by a set Direction only; Right to left does not turn it
+  automatically (its rails would have to turn together).
+- **Order settings** live beside the numbers in `op_settings` but are read by their own reader
+  (`sewing_order.rs`), so `operation_settings/mod.rs` (484 lines) does not pass 500.
+- The 111 test pair is two circles with an 8 mm travel (each sewn from its rightmost point).
+
+### Validation
+
+- `cargo nextest run -p curvyo-embroidery-core -p curvyo-document-core -p curvyo-laser-core`
+  (`stitch_order`, `dst_goldens`, the codecs' unit tests).
+
+## Slice 10: formats 1 (JEF, EXP, PES/PEC; the Licences view; criteria 118 to 127, Frage 424 A)
+
+### Affected crates/modules
+
+- `curvyo-embroidery-core`: `stitch_steps.rs` (the step splitter; DST moved onto it),
+  `job_file.rs` (`write_job`, one match), `jef_write.rs` with `jef_hoops.rs`, `exp_write.rs`,
+  `pes_write.rs`, `pec_write.rs`, `pec_thumbnail.rs`, `thread_charts.rs`, `thread_match.rs`,
+  `profile.rs` (`OutputFormat` Jef, Exp, Pes), `profile_file.rs` (record format 11), `NOTICE`,
+  `NOTICE.md` rows; test readers in `tests/readers/`, goldens in `tests/format_goldens.rs`.
+- `curvyo-inkstitch-core`: `NOTICE` and `LICENSE_TEXT` exported.
+- `curvyo-document-core`: format 91 (opaque).
+- `curvyo-editor-wasm`: the Output pick (`machines/fields.rs`, `values.rs`, `FieldKind::Pick`),
+  `embroidery/export.rs` (`write_job`), `licences.rs` (`licences_json`), goldens
+  `embroidery_page_v91.curvyo` and its damaged variant, budget `embroidery_format_budget.rs`;
+  `curvyo-inkstitch-core` moves from dev-dependencies to dependencies (the Licences view; it was
+  in the build through embroidery-core, the lock file is unchanged).
+- Front end: `MachineBody.tsx` (the pick), `InlinePickList.tsx` (`ariaLabel`), `FileTab.tsx`
+  (the Licences opener), `LicencesPane.tsx`, `hooks/useLicencesPane.ts`, `lib/licences.ts`,
+  `App.tsx` (the side pane).
+
+### Tasks
+
+- [x] L0 (lead decision 2026-12-01, Proposal): on the Silhouette Cameo 5 a Cut defaults to Tool 2
+  (`0159` plan.md, uncertain items; criterion 69 wording note for the PO there).
+- [x] L1. `stitch_steps.rs`; DST onto it, its 29 goldens byte-identical (125).
+- [x] L2. Thread charts and the CIELAB match (120, 122); EXP, JEF with hoops, PEC and PES v1
+  writers (119 to 122); `write_job`; Export job file writes the machine's format (118).
+- [x] L3. Test readers and goldens `embroidery_mvp_two_colours` and `embroidery_long_jump`
+  (`.jef`, `.exp`, `.pes`), read back to needle points, counts, extents, colours, thumbnails
+  count; two writes byte-identical; 40 mm travel is four JEF jumps (119, 123).
+- [x] L4. Record format 11 (126); format 91 with goldens and the damaged variant (126).
+- [x] L5. The Output pick in the Machines tab, row line 2, machine line (118, UX 24.1).
+- [x] L6. The Licences view: notices compiled in, `licences.rs`, the drift test, the File tab
+  opener and the side pane (124, UX 24.2).
+- [x] L7. Budget (127): release, thread CPU, median of 9, dev VM 2026-12-01: DST 0.67 ms, JEF
+  0.60 ms, EXP 0.50 ms, PES 1.01 ms (budget 50 ms each).
+
+### Deviations from pyembroidery and uncertainties (Proposal)
+
+pyembroidery read at `c16d1b46` (cloned 2026-12-01). The PES mode is version 1, not truncated
+(pyembroidery's default): `#PES0001`, one `CEmbOne` with `CSewSeg` segments and the colour log,
+then the PEC block. Cross-check: pyembroidery's own readers (run on the goldens from the clone)
+read the JEF, EXP and PES goldens of the two-colour design to the same 1,264 needle points as its
+DST reader reads `embroidery_mvp_two_colours.dst`, one colour change, three trims, and its PEC
+thumbnail shows the design the right way up.
+
+- **Travel jumps stay split at 12.1 mm by the plan** (DST's limit; the plan, the simulation and
+  criterion 15's tests depend on it). `stitch_steps` splits again at the format's limit (JEF and
+  EXP 127, PEC 2047 tenths), so only a step the plan did not split would differ; criterion 119's
+  40 mm travel is four jumps either way, and a PES long jump is four 10 mm jumps, not one.
+- **JEF trims:** pyembroidery writes none by default; Curvyo writes its `trims` mode (three zero
+  jumps `80 02 00 00`, `trim_at` 3) so the trims reach the machine and read back (123). Whether a
+  Janome machine cuts on them is unverified (no machine).
+- **JEF date:** fourteen `0` characters instead of the write time (criterion 119).
+- **JEF extents:** the four sides from the work-area centre (left, top, right, bottom) instead of
+  pyembroidery's symmetric half sizes; the hoop edge distances per side, all `-1` when one side
+  leaves the hoop.
+- **JEF hoop:** the smallest of pyembroidery's five hoops (by area: 50 x 50, 110 x 110,
+  126 x 110, 140 x 200, 200 x 200 mm) that holds twice the farther side on each axis (`<=`);
+  none holds: 200 x 200 (pyembroidery's `get_jef_hoop_size` uses `<`, never picks 110 x 110 for a
+  small design and falls back to 110 x 110).
+- **Colours:** nearest by CIELAB (D65) CIE76, ties to the lowest index, the charts' placeholder 0
+  never written (criterion 120); pyembroidery uses its own red-mean distance, JEF's non-repeat
+  patch and PEC's unique palette, which Curvyo leaves out: two operations of near colours may
+  get one chart colour. The two-colour design: Janome 42 (Cardinal Red) and 12 (Blue), PEC 48
+  (Carmine) and 2 (Blue), checked against an independent Python CIELAB.
+- **PEC label:** cut to 16 characters as criterion 122 says (pyembroidery cuts to 8 and pads to
+  16); characters outside printable ASCII as spaces. Whether older Brother machines show more
+  than 8 is unverified.
+- **PEC trims:** pyembroidery marks every jump after the first with the trim code; Curvyo marks
+  only the first jump after a trim, the others with the jump code, so a short travel within one
+  colour is not cut and the trims read back (123).
+- **PEC and PES bounds:** the needle points' bounding box (pyembroidery's `bounds` also counts
+  jumps and the centre); the PEC size, the thumbnails and the `CEmbOne` frame use it.
+- **Thumbnails:** each needle point one pixel, as pyembroidery draws them (not lines; EM38's
+  "one line per stitch" is read as one mark per stitch).
+- **Output pick accessible name:** "Output format" (UX 24.1), the visible text "Output: PES".
+- **Licences view data:** the Ink/Stitch and pyembroidery sources and commits are constants in
+  `licences.rs`, checked against the notices by the drift test; the "Ported files" are the
+  notices' table rows' first cells and bullet rows' first code spans (line scanning, no Markdown
+  parser); pyembroidery's licence text is the notice's fenced block. Each entry also shows its
+  notice in full ("Notice", monospace), so the networkx BSD-3-Clause notice inside the Ink/Stitch
+  notice reaches the app; the view shows the three entries of the criterion.
+- **Tests changed on purpose:** the File tab's button lists of `acceptance_0051_tester`,
+  `fileTab` and `exportSvgSection` gain the Licences opener (criterion 124, UX 24.2 put it
+  there).
+- **Cameo 5 Cut carriage** is left out of `differs` (not stored), so a page on an own copy of the
+  Cameo 5 does not read as differing (`an_own_cameo_5_page_does_not_differ_from_its_machine`).
+- **CI:** the wasm golden job runs `format_goldens` beside `dst_goldens` (EM35).
+- **Goldens of format 91** are written by a session and are not byte-reproducible between runs
+  (as the v90 ones); the tests read them.
+
+### Validation
+
+- `cargo nextest run -p curvyo-embroidery-core` (`format_goldens`, `dst_goldens` unchanged,
+  writers' unit tests); `-p curvyo-editor-wasm --lib -E 'test(/format_tests|licences|machines/)'`;
+  `--test embroidery_page_format_v91`; the budget with `--release --profile nightly --test
+  embroidery_format_budget`; `frontend/tests/licences.test.ts`.
+- Not tried: a Janome, Melco or Brother machine; the wasm comparison of the PES golden in Node
+  (`format_goldens` is written for it, not run here).
+
+## Slice 11: formats 2 (VP3, XXX, U01; criteria 128 to 133)
+
+Implementer, 2026-12-01. Branch `story/machine-families-2`. pyembroidery read at `c16d1b46` (the
+clone of 2026-12-01): `Vp3Writer.py`, `XxxWriter.py`, `U01Writer.py`, their readers and
+`EmbEncoder.py` (the needle numbering).
+
+### Affected crates/modules
+
+- `curvyo-embroidery-core`: `profile` (`Vp3`, `Xxx`, `U01`: keys, labels, file types "Pfaff
+  VP3", "Singer XXX", "Barudan U01", makers), `stitch_steps` (`steps_split` with a jump limit of
+  its own, `records` in pyembroidery's Y-down frame; `steps` unchanged), new `vp3_write`,
+  `xxx_write`, `u01_write`, `job_file` (`write_job` takes the operation names, `block_names`),
+  `profile_file` (record 12), `NOTICE.md`; goldens `embroidery_mvp_two_colours.{vp3,xxx,u01}`,
+  `embroidery_long_jump.{vp3,xxx,u01}`; test readers `tests/readers/{vp3,xxx,u01}_read.rs`.
+- `curvyo-document-core`: format 94 note and bump.
+- `curvyo-editor-wasm`: `session/embroidery/export.rs` (the operation names for VP3); goldens
+  `embroidery_page_v94.curvyo` and its damaged variant; the budget of criterion 127 covers the
+  three formats through `OutputFormat::ALL` (criterion 133).
+
+### Tasks
+
+- [x] E11.1 Core: the three formats, keys and labels, record 12 (128, 132).
+- [x] E11.2 Core: writers, step split, goldens and test readers (128 to 131).
+- [x] E11.3 Session: Output pick rows, export names and types, VP3 thread names (128, 129).
+- [x] E11.4 Format 94 goldens with a VP3 page, damaged variant (132).
+- [x] E11.5 Budget (133).
+
+### Deviations from pyembroidery and uncertainties (Proposal)
+
+- **Step limits** as each writer's settings: VP3 needle steps 255 and jumps 3200 tenths, XXX 124,
+  U01 127. Curvyo splits a long step into equal parts (as for DST, JEF, EXP, PES), not
+  pyembroidery's jump-then-needle contingency; the plan's stitches never exceed 12.1 mm.
+- **Bounds:** the needle points' bounding box, as E10 (pyembroidery's `bounds` counts every
+  record).
+- **VP3:** "Curvyo" replaces "Produced by     Software Ltd" in both places; each colour block's
+  thread name is the name of its first operation (two operations of one thread in a row are one
+  block); catalog number and brand empty. The end is written as a trim (`80 03`), as
+  pyembroidery writes it, so a read-back counts one trim more; a block's start from the centre
+  is truncated to whole tenths as pyembroidery does, so needle points read back within 0.1 mm
+  (criterion 131), not exactly.
+- **U01:** a needle set `08 + n` stands before the first stitch and at each colour change, the
+  needle 1 to 5 in turn (pyembroidery's default `needle_count` 5), as its encoder writes a colour
+  change for U01; the test reader treats a needle set before the first needle point as no colour
+  change.
+- **XXX:** header B (pyembroidery's `write`), the colour table padded to 21 slots.
+- **The test readers** read the files as pyembroidery's readers do, Y up for the plan's frame;
+  VP3's reader keeps pyembroidery's `abs_x != 0 and abs_y != 0` rule for a block's start move.
+- `write_job` gains the operation names (one per plan operation), so VP3 can name its threads.
+- **Tests changed on purpose:** the Output pick's rows (`format_tests.rs`) gain VP3, XXX and U01;
+  the unknown spelling of the format tests is now `hus`; record tests write format 12.
+
+### Validation
+
+- `cargo nextest run -p curvyo-embroidery-core`; `git status curvyo-embroidery-core/tests/fixtures`
+  shows only the six new goldens; every earlier golden is byte-identical.
+- `cargo nextest run -p curvyo-editor-wasm --test embroidery_page_format_v94` and the session
+  test `criterion_128_vp3_xxx_and_u01_export_with_their_names_and_types`; the budget with
+  `--profile nightly` in release: VP3 0.66 ms, XXX 0.59 ms, U01 0.88 ms (50 each).

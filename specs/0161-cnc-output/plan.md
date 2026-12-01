@@ -124,3 +124,628 @@
   curvyo-connector-io -E 'binary(grbl_virtual_cnc)'`.
 - `cargo nextest run -p curvyo-editor-wasm -E 'test(/cnc/)'` and `--test cnc_page_format`.
 - `frontend/tests/cnc_0161.test.ts`; the full `CLAUDE.md` §7 gate once at the end.
+
+## Slice 2: Operations view shows the tool band (criteria 24 to 32, Frage 437 A)
+
+Shared mechanics in `0159` `plan.md` slice 2 (OV1 to OV8); this adds CN12 and CN13.
+
+### Affected crates/modules
+
+- `curvyo-cnc-core`: `job.rs` public `job_from_loops` (`OperationLoops`); `build_job` calls
+  `profile_loops` per item, then it; G-code goldens byte-identical (CN12).
+- `curvyo-render-core`: public `fill_rings` (even-odd, real alpha); `curvyo-cnc-core`: public
+  `band_rings`, `BAND_TOLERANCE_MM`.
+- `curvyo-editor-wasm`: new `session/cnc/effect.rs` (band cache and look); `cnc/job.rs`
+  assembles from the cache, Export builds fresh; `cnc/draw.rs` Toolpath band from the cached
+  rings (no wedge gaps at convex corners) and arrowheads.
+
+### Tasks
+
+- [x] C2.0 Probe in release: 1,000 x (`profile_loops` + `stroke_outline`) on the 20-node item
+  (CN13).
+- [x] C2.1 `job_from_loops` split, goldens byte-identical (26, CN12).
+- [x] C2.2 Nearest-assigned-operation membership (lead decision 2026-11-29; 28).
+- [x] C2.3 Band cache: compares outlines, Side and tool diameter only (29, 32).
+- [x] C2.4 Look: band between the item and its offset by the diameter (lead decision, CN13), in
+  `--tool-band`; item outline ink 1 px and centre loop `--cut` 1 px over casings; holes inside
+  bands; open path Output-off look; too narrow in the block look (24, 25, 27, 28, 30).
+- [x] C2.5 Toolpath view and checks from the committed cache; Export fresh (26).
+- [x] C2.6 Toolpath view: arrowhead at each path start; band from the cached rings (31).
+- [x] C2.7 Budgets (a) 100 ms, (b) 16 ms, (c) 16 ms, (d) 100 ms, release (32, CN13).
+
+### The band after the probe (CN13)
+
+- C2.0 probe, release, thread CPU, 2026-11-29: 1,000 x (`profile_loops` + `stroke_outline` of
+  the loop) took about 590 ms (`profile_loops` 22 to 24 ms), far over CN13's 80 ms. Lead decision
+  2026-11-29 (`adrs.md` CN13 note): the band is the region between the item and its offset by the
+  diameter (`band_rings`), filled even-odd (`fill_rings`).
+- An item's drawn layers are held with its cut per zoom and place; a drawn line skips points
+  within a quarter device pixel of its chord; a Profile's side and diameter are read once per
+  check.
+- Budgets after the lead decision of 2026-11-29 (the held overlay by reference): the frame
+  appends the held lists once, straight into the list it submits (`Session::draw_into`); the
+  lists are held per Profile, so an edit of one operation draws only its list again; a move drag
+  keeps the held list and translates the moved cuts' vertex ranges as it appends them; the band
+  rings are thinned at the display tolerance (a quarter device pixel) before the fill, 360 to
+  120 vertices per item. Casings stay: each 1 px line keeps its own 3 px casing (UX 17.1).
+  Release, thread CPU, `-j1`, two runs: (a) 80 to 84 ms (budget 100), (b) 6.0 to 6.4 ms (16),
+  (c) move-drag step 7.7 to 8.3 ms and a Side change of one item 10.8 ms (16), (d) 71 to 75 ms
+  (100).
+- The Toolpath view's band keeps the per-segment pieces with round join pieces (no wedge gaps),
+  not the cached rings.
+
+### Validation
+
+- `cargo nextest run -p curvyo-cnc-core`; `git diff --exit-code -- curvyo-cnc-core/tests/fixtures`.
+- `cargo nextest run -p curvyo-editor-wasm -E 'test(/cnc|family/)'`.
+- `cargo nextest run --release --profile nightly -p curvyo-editor-wasm --test family_effect_budgets -j1`.
+
+## Slice 3: pocket and drill (criteria 33 to 47, Fragen 496 A, 500 A)
+
+### Affected crates/modules
+
+- `curvyo-cnc-core`: `operation.rs` (kinds Profile, Pocket, Drill; Side `OnLine`),
+  `operation_options.rs` (new: the numbers per kind, ranges, damage), `tools.rs` (Kind Flat or
+  Drill, the pick filter), `units.rs` (`StepOverPct`, `Peck`), `profile_toolpath.rs` (On the
+  line), `pocket.rs` (new, CN15), `drill.rs` (new, CN16), `job.rs` (per-kind dispatch),
+  `checks.rs` (the drill warn text), `write_grbl.rs` (a drill's header line); goldens
+  `cnc_grbl_profile_on_line.nc`, `cnc_grbl_pocket.nc`, `cnc_grbl_drill_peck.nc`.
+- `curvyo-connector-core`: the virtual GRBL tests add `G82`/`G83` (error 20) and run the new
+  goldens to their end (criterion 44); `curvyo-connector-io`'s line check takes them too.
+- `curvyo-document-core`: `CURRENT_FORMAT_VERSION` 78; test literals renumbered.
+- `curvyo-editor-wasm`: `session/cnc/` (press per kind, edit, rows, body, effect per kind, the
+  Toolpath readout "peck n of m"), `family_view.rs`/`output_page.rs` kinds, `family_look.rs` chips;
+  goldens `cnc_page_v78.curvyo` and `cnc_page_damaged_v78.curvyo` (v74 frozen as the format before).
+- `curvyo-render-core`: glyphs Profile on the line, Pocket, Drill (`family_symbol`).
+- `frontend`: kinds, labels and glyphs, the CNC body per kind, the Tools tab add bar per kind,
+  `settingsTrack` for Step-over and Peck.
+
+### Tasks
+
+- [x] P3.0 Probe in release: one 100 x 100 mm Pocket, 3.175 mm, 40 % (CN21).
+- [x] P3.1 Tool Kind Flat or Drill, the name, the pick filter, a missing kind reads as Flat (35).
+- [x] P3.2 Operation kinds and numbers per kind, ranges and damage; Side On the line (34, 36, 37, 41).
+- [x] P3.3 On the line: the outlines themselves, open paths too (34).
+- [x] P3.4 Pocket rings outside in, the last ring at -r, links, checks (a) to (c), islands (36, 39).
+- [x] P3.5 Drill points, pecks as `G0`/`G1`, the warn check (37, 38, 39).
+- [x] P3.6 Goldens, line check, virtual GRBL runs, `G82`/`G83` error 20; slice 1 goldens unchanged
+  (38, 44, 45).
+- [x] P3.7 Session: Select-bar kinds, names per kind, rows, Value fields, Tool pick by kind, the
+  one-tool block (33, 35, 40, 41).
+- [x] P3.8 Operations view per kind: On the line band, Pocket cleared area and rings, Drill discs
+  and crosses; Toolpath readout (42, 43).
+- [x] P3.9 Format 78 and the goldens (46).
+- [x] P3.10 Budgets (47).
+
+### Probe and budgets (CN21; release, thread CPU, `-j1`)
+
+- P3.0, `pocket_rings` alone: one 100 x 100 mm square, 3.175 mm, 40 %: 39 rings in 0.22 to
+  0.57 ms; a 100 mm circle (7,272 ring points) 3.3 ms. Far under the 20 ms condition.
+- Criterion 47: (a) one 100 mm Pocket built and drawn 0.6 ms (budget 25); (b) first frame of
+  1,000 Drill items 22 ms (100); (c) a frame without an edit 7.1 ms (16); (d) one move-drag step of
+  a Drill item 9.2 ms (16), of a Pocket item 0.24 ms (25); (e) a Step-over change on 20 Pockets
+  8.4 ms (500). Slice 2's 32 (a) to (d) unchanged within noise (87, 7.0, 9.5 and 11.2, 77 ms).
+
+### Deviations (Proposal, for the UX and architect review)
+
+- **Rings from the item.** Ring k is one offset of the item's own outlines by r + k x Step-over
+  (erosions by discs compose), not an offset of ring k - 1 (CN15); pieces are found per level
+  and visited depth first, so every piece's rings finish before the next. The last ring at -r is
+  an offset of the piece itself, as CN15 says.
+- **Ring starts.** Ring 0 starts at its first node as the offsetter gives it, ring k + 1 at its
+  node nearest ring k's start; the job enters a Pocket item there (not at the node nearest the
+  head), so the cache's rings and links equal the job's whatever the Direction.
+- **Drill discs.** Each item's disc is filled once; discs of two items of one Drill that overlap
+  darken where they overlap (N22 asks for one union per operation; the held lists are per item).
+  **Lead decision 2026-11-29 (Proposal):** accepted, overlapping Drill discs are filled per item
+  and may darken where they overlap.
+- **Larger than the drill.** An item counts when it is closed and its bounding box is wider than
+  the drill plus 0.01 mm both ways.
+- **On the line** runs in the Outside direction; a drill's G-code header reads "Tool: Drill 5 mm"
+  (no flutes). A new Drill tool is 3 mm (Proposal); a Drill row's line 3 reads "no peck" for Peck 0.
+- **Tool pick.** A stored tool the kind does not take reads as the first tool it takes (damage);
+  deleting a tool moves each operation to the first remaining tool its kind takes.
+- The embroidery v73 and v77 goldens are read-only "format before" goldens too since format 78
+  (same fix as the plotter v76 ones).
+- The add bar unfolds the new tool and moves focus to its Diameter field (UX 18.5; fixed with
+  `0159` slice 4).
+- Tests changed on purpose: a stored tool without `kind` no longer counts as damage (criterion
+  46); `add_cnc_tool` takes a kind; `ProfileSettings` is `OperationSettings` in `grbl_goldens.rs`;
+  the `machine_families_0098.test.ts` CNC bodies carry `kind`; the format literals 77 to 78.
+
+### Validation
+
+- `cargo nextest run -p curvyo-cnc-core -p curvyo-connector-core`; `cargo nextest run -p
+  curvyo-connector-io -E 'binary(grbl_virtual_cnc)'`; `git diff --exit-code --
+  curvyo-cnc-core/tests/fixtures/cnc_grbl_profile_* curvyo-cnc-core/tests/fixtures/cnc_grbl_two_parts.nc`.
+- `cargo nextest run -p curvyo-editor-wasm -E 'test(/cnc|family/)'` and `--test cnc_page_format`.
+- `cargo nextest run --release --profile nightly -p curvyo-editor-wasm --test family_effect_budgets -j1`.
+
+## Views without G-code (perf, before slice 4)
+
+The Operations tab, the output group and play of a CNC page wrote the whole job's G-code and ran
+the virtual GRBL's planner over its text on the first read after any change (about 855 ms for
+1,000 Profile items, 830,000 moves); a plotter page's first read after an item change took 42 to
+46 ms in `nearest_order`.
+
+- `curvyo-geometry-core::path_order`: `nearest_order` searches the starts in a grid of square
+  cells from the head's cell outwards; the order is the scan's (a property test against the scan
+  of every start), so every laser, plotter, embroidery and CNC golden is unchanged.
+- `session/cnc/plan.rs` (new): the time from the job's moves with the virtual GRBL's planner
+  (`block`, `durations`), at the written micrometre. Every travel (a rapid in X or Y) and every cut
+  between two travels runs from rest to rest; a cut's plan is held by its steps relative to its
+  start, so an unchanged or only moved item is not planned again. Only Export and Send write
+  G-code (`export.rs`); Export plans no time.
+- **Deviation (Proposal):** the view's time runs from rest to rest at each travel, the file's
+  planner blends the junctions there: the view's time is never under the file's and within 1 % of
+  it (two Profiles of criterion 18's test: 553.37 s against 552.92 s, 0.08 %).
+- `write_grbl_mapped` (cnc-core) had no user left; removed in slice 4 (C4.8), `write_grbl` writes
+  the same bytes.
+- Budgets (release, thread CPU, `family_effect_budgets`): the Operations tab's first read after a
+  move of one of 1,000 Profile items 41 ms (budget 50 ms; was about 855 ms), of one of 1,000
+  plotter Cut items 8.7 ms (budget 16 ms; was 42 to 46 ms).
+
+## Slice 4: tabs and V-carve (criteria 48 to 60, Frage 497 A)
+
+### Affected crates/modules
+
+- `curvyo-geometry-core`: `carve_axis.rs` (new), `medial_axis.rs` (`Ends`), `medial_axis/corners.rs`
+  (new), `outline_tabs.rs` (new, the laser's spans and handle rules with the shortest piece a
+  parameter).
+- `curvyo-document-core`: `own_tabs.rs` (new: `PathFraction`, `OwnTab<W>`, the `tabs.<key>` codec
+  with the family's width reader and writer, `LeafTabs<W>`, outline references); format 81.
+- `curvyo-laser-core`: `cut_tabs.rs` and `cut_item_records.rs` on both (1 mm piece, `CutLength`);
+  every laser golden byte-identical.
+- `curvyo-cnc-core`: `tools.rs` (Ball, V-bit), `units.rs` (`TabCount`, `TabWidth`, `TabHeight`,
+  `AngleDeg`, `TipMm`), `operation.rs` (V-carve, `takes_on`), `operation_options.rs` (tabs, Max
+  depth), `profile_tabs.rs` (new), `vcarve.rs` (new), `job.rs`, `job_passes.rs` (new: lifted and
+  clamped passes), `checks.rs`, `write_grbl.rs` (headers); goldens `cnc_grbl_tabs.nc`,
+  `cnc_grbl_vcarve_rect.nc`, `cnc_grbl_vcarve_ring.nc`.
+- `curvyo-render-core`: the V-carve glyph.
+- `curvyo-editor-wasm`: `session/cnc/` (`effect.rs` cache input and looks, `tabs.rs` (new) own
+  tabs from the register and the selected items' tab outlines, `job.rs`, `view_json.rs` rows and
+  checks), the Select-bar kind; `session/operations/tab_outlines.rs` (the outline family-neutral:
+  `FamilyWidth`, the shortest piece, the laser's path part) and `tabs.rs` (the handle edits on
+  either family), `family_view.rs` (Tabs toggle and chip); goldens `cnc_page_v81.curvyo` and its
+  damaged variant.
+- `frontend`: the V-carve kind and glyph, the CNC body's Tabs block and Max depth, the Tools tab's
+  Ball and V-bit with Angle and Tip, the bars of the new numbers.
+
+### Tasks
+
+- [x] C4.0 Probe in release (CN21): carve axis of the rectangle 0.33 ms, ring 0.80 ms, 120°
+  hexagon 0.38 ms (every obtuse corner reached), a 200-node letter 2.0 ms (condition 20 ms).
+- [x] C4.1 Carve axis into the corners, centre lines unchanged (52).
+- [x] C4.2 Tabs and own tabs moved down, the laser on them byte-identical (51, S3).
+- [x] C4.3 Ball end mill and V-bit, names, fields, cut width at Z 0, tool picks (48, 54).
+- [x] C4.4 Tabs on a Profile: placement, lifts over Width + D below the tab top (49, 50).
+- [x] C4.5 V-carve depths, capped contour, passes, uncut middle (52, 53).
+- [x] C4.6 GRBL goldens, line check, virtual GRBL; earlier goldens unchanged (57, 58).
+- [x] C4.7 Session: kind, rows, Value fields, cache input, looks, checks (52 to 55).
+- [x] C4.8 Tab handles on CNC pages: drag, add, delete, width chip, own tabs, back to the
+  operation's (session only, see Open), undo names, one tool diameter milled between two lifts
+  (51); the handle outline family-neutral.
+- [x] C4.9 Format 81 and the goldens (59).
+- [x] C4.10 Budgets (60 a to d).
+- [x] C4.11 Lead decisions of criterion 51 (2026-11-30): the shortest piece between two tabs is
+  twice the tool's diameter (built in C4.8); "back to the operation's tabs" from the Select bar;
+  own tabs whose lifts leave a tool path nothing to cut give the warn line "1 path is covered by
+  tabs and cuts nothing." (`0139` criterion 10; the count selects the items, Export not blocked).
+
+### Budgets (release, thread CPU, `family_effect_budgets`)
+
+- Criterion 60: (a) the job of 1,000 Profile items with Count 4 41 ms (150); (b) one V-carve
+  letter of 200 nodes built and drawn 19.4 ms (25), the job of a 20-letter text 129 ms (300);
+  (c) a frame without an edit 0.20 ms (16); (d) one tab handle drag step, the selected
+  square among 400 Profile items, 2.4 ms (16); the laser's `0139` 25 (b) 0.47 ms (16). Slices 2 and 3 unchanged within
+  noise (32 a 82 ms, 47 b 22 ms).
+- Rerun of 60 b on a quiet machine (2026-11-30, `uptime` load 0.06 to 0.14, release, `-j1`, two
+  runs): one letter 19.2 and 20.4 ms (25), the 20-letter job 127 and 121 ms (300).
+
+### Deviations (Proposal, for the UX and architect review)
+
+- **Corners split for carving.** A fan of triangles at a corner has no end triangle, so the raw
+  axis missed two corners of the 100 x 10 mm rectangle and every corner of the hexagon (CN18
+  assumed it reaches every convex corner). In carve mode each convex corner turning by 20° or more
+  gets two points 0.05 mm from it on its edges before triangulating; centre lines are unchanged.
+- **V-carve passes** run per path: as many as its deepest point needs at the V-bit's step-down.
+- **A V-carve without a V-bit** (the page has none) runs nothing and blocks Export with "V-carve 1
+  needs a V-bit. Add one in the Tools tab."; its stored tool reads without damage.
+- **Ball end mill and V-bit bands** Outside and Inside lie between the tool-centre offsets
+  r - w/2 and r + w/2; with tabs the band is the stroke of the cut pieces, round-ended (UX 19.2).
+- **G-code header** of a V-bit: "Tool: V-bit 90 deg, 12.7 mm, tip 0 mm" (the degree sign is no
+  ASCII).
+- **The Tools tab's add bar** order is Flat, Ball, V-bit, Drill.
+- **The handles' shortest piece on a mill** (criterion 51, CN19) is twice the tool's diameter
+  between two tabs on the outline: each lift is Width + D long on the tool path (criterion 50),
+  so this leaves one diameter milled between two lifts, which "at least the tool diameter of
+  cutting between them" asks; D on the outline would let two lifts touch and merge.
+- **CNC handles read** cnc-core's `outline_spans` over the cached leaf geometry (the inputs the
+  cut cache places its lifts from), not the cut cache itself; only Profiles with Output on show
+  handles, as on a laser page.
+- **"Back to the operation's tabs" on a CNC page** (criterion 51, lead decision): the CNC rows
+  have no item part, and the laser's Select bar holds only the Tabs toggle, so the action is a
+  28 px `RotateCcw` button "Operation's tabs" right after the Tabs toggle, shown while a selected
+  Profile item has own tabs (`OperationsView::tabs_back`); it is the laser pill's Operation's
+  segment (`set_selection_tabs_own(op, false)`, one step "Back to the operation's") (Proposal,
+  for the UX review).
+- **Covered paths on a mill** come from the lifts, not the outline: own tabs that keep their
+  gaps on the outline can still leave a tool path nothing to cut once each lift is Width + D long
+  (a small item, or one made smaller after its tabs were set); `OperationReport::covered` lists
+  one entry per such path.
+- Tests changed on purpose: the slice 3 Select-bar test lists V-carve last; `add_cnc_tool` takes
+  `ball` and `v_bit`; `first_tool_for` takes a side; `JobOperation` gains `own_tabs`; the
+  embroidery v80 goldens are read-only formats before since format 81; the format literals 80
+  to 81.
+
+### Validation
+
+- `cargo nextest run -p curvyo-geometry-core -p curvyo-cnc-core -p curvyo-laser-core
+  -p curvyo-document-core`; `git diff --exit-code -- '*/tests/fixtures/*'` for every earlier golden.
+- `cargo nextest run -p curvyo-connector-core -E 'test(/c44_c57/)'`; `-p curvyo-connector-io -E
+  'binary(grbl_virtual_cnc)'`.
+- `cargo nextest run -p curvyo-editor-wasm -E 'test(/slice4_tests/)'` and `--test cnc_page_format`.
+- `cargo nextest run --release --profile nightly -p curvyo-editor-wasm --test
+  family_effect_budgets -j1`.
+
+## Slice 5: tool library (criteria 61 to 70, Fragen 418 A, 433 A)
+
+Branch `story/machine-families-2`. `adrs.md` CN22 to CN25, `ux-notes.md` 20, the library rules
+L1 to L5 of `specs/0159-cutting-plotter/adrs.md`.
+
+### Affected crates/modules
+
+- `curvyo-cnc-core`: `tools.rs` (a tool's `named` and `feeds`, stored on the copies),
+  `tool_feeds.rs` (rows, material lookup without case, Default fallback, the warn text),
+  `tool_builtins.rs` (four built-ins, `default` reads as Flat 3.175 mm), `tool_file.rs` (record
+  format 1 in `tools/`, read, write, merge); goldens `tests/fixtures/tools/`,
+  `cnc_grbl_material_feeds.nc`.
+- `curvyo-document-core`: `LibraryKind::Tool`, the `tools` map, `MAX_TOOL_TEXT_BYTES` (list
+  format stays 2); `CURRENT_FORMAT_VERSION` 87.
+- `curvyo-ui-core`: history names and scopes `use_cnc_material`, `save_tool_to_library`; the
+  tool arrival notices.
+- `curvyo-app`: `tools.rs` (list, write, remove `tools/<id>.json`).
+- `curvyo-connector-core`, `curvyo-connector-io`: the MDF golden on the virtual GRBL.
+- `curvyo-editor-wasm`: `session/cnc/tool_library.rs` (records, host writes),
+  `tool_commands.rs` (the Tools tab's steps, the journal kind `CncTool`, Save to library, the
+  page's Material), `tool_page.rs` (the page's tools: built-ins, library live, stored copies, the
+  material's rows; the copies' refresh at a tool step and at a save; rows, the Material pick,
+  the checks); the `tools` sync arms; `wasm_cnc.rs`; goldens `cnc_page_v87.curvyo` and its
+  damaged variant; budgets.
+- `frontend`: `cncToolsFile.ts` (host), `CncToolsTab.tsx` (sections, rename, Duplicate, sync,
+  Feeds), the Material pick in the Machine group.
+
+### Tasks
+
+- [x] C5.1 Core: tool name and feeds, built-ins, record format 1 with goldens, merge (61 to 63,
+  67).
+- [x] C5.2 Core: material lookup, warn text, MDF GRBL golden on the virtual GRBL (64, 68).
+- [x] C5.3 Library list `tools` map, host commands, browser prefix, sync arms (67).
+- [x] C5.4 Session: library, Tools tab steps, Duplicate, rename, Feeds rows, undo in session
+  (61 to 63).
+- [x] C5.5 Session: page tools (built-ins, live, copies), Material pick, overrides, checks, Save
+  to library with the `default` remap, copies refreshed (64 to 66).
+- [x] C5.6 Format 87, goldens v87 and damaged (69).
+- [x] C5.7 Frontend: Tools tab sections and Feeds, Material pick (61 to 65).
+- [x] C5.8 Budgets (70).
+
+### Deviations (Proposal, for the UX and architect review)
+
+- **Order of own tools** by name (criterion 61, the lead's brief), not the UX notes' creation
+  order.
+- **Record shape:** `tool` holds the stored tool entry (kind, numbers, `name` with `named`,
+  `feeds`), the envelope keys beside it; CN22's top-level `named` and `feeds` live inside `tool`
+  so the record and the page copy share one writer. Keys are sorted (canonical text).
+- **Copies** are never dropped: a copy follows the library while the library has it, a library
+  tool an operation uses gains one; a tool deleted from the library stays a copy ("In this
+  project"). The refresh is one reserved commit at a Tools-tab step and at a save.
+- **`default`**: a page without a copy of it runs the built-in Flat under the id `default` (not
+  a pick of its own); Save to library of a stored `default` gives a fresh id and moves its
+  operations in the same step.
+- **One tool per job** stays: criterion 68's golden is a Profile and a Drill on one tool with an
+  MDF row; a tool without the row is covered by the session test (warn, Default feeds).
+- **Spindle over the machine's maximum:** a warn check "<tool> runs at N rpm, over the machine's
+  M rpm." (not blocking); the record accepts 1 to 100,000 rpm.
+- **"V-carve needs a V-bit"** is no longer reachable (the built-in V-bit is always there); the
+  check stays for pages whose tools hold none.
+- **Built-in rows** show the numbers as plain lines; their Feeds block shows Default only.
+- **Tests changed on purpose:** the slice 1 to 4 tests that indexed the page's tool list or
+  edited the `default` tool now name the tool (built-ins come first, a built-in is read-only);
+  criterion 4's delete now keeps the copy ("Delete tool", UX M14); the v74 to v81 goldens list
+  their page tools under "In this project".
+
+### Budgets (release, thread CPU, `family_effect_budgets`, 2026-11-30)
+
+- 70 (a) Tools tab with 200 tools 1.0 ms (50).
+- 70 (b) Material pick on 1,000 Profile items, the step and the whole CNC view: 33 ms (50; was
+  61 to 74 ms). The pick writes only the page's register, so the drawing read is kept
+  (`Session::keeping_read`), and a change of feeds alone takes the new feeds into the held moves
+  and plans the time again instead of assembling the job (`HeldJob::job_patched`, CN25 (b)).
+- 70 (c) a tool edit that 1,000 linked items follow 62 to 64 ms (100; was 109 to 111 ms) and
+  32 (d) the same diameter change 70 to 75 ms (100; was 109 to 118 ms, 77 ms at slice 4): the
+  copy refresh ran as a second commit after the step, so the next frame read the whole drawing
+  again (about 30 ms); it now runs inside the step and, like the step's marker, keeps the read.
+- 32 (c) the Operations tab's first read after a move: 34 to 35 ms (50; was 44 to 53 ms). Of
+  830,000 moves only the cuts whose moves changed are planned again: a cut with the same moves
+  from the same head as last time keeps its plan without reading its steps (`HeldPlans`); the
+  nesting of the 1,000 tool loops tries only loops whose box holds the inner loop's corner
+  (`curvyo-geometry-core` `outline_nesting`, about 2 ms); lengths, times per operation and the
+  work-area check are read once per run (`RunFacts`); the Tabs toggle reads the selected outlines
+  once. The order and the moves are still assembled whole (about 13 ms; Export builds fresh).
+- 32 (b) the Operations tab's view again 6.6 ms (16; was 12 to 16 ms); 32 (c) a Side change of one
+  item 10 to 11 ms (16; was 13 ms): an operation's numbers write no node, so the read is kept.
+- A tool delete whose pages first take their copy, and the undo and redo of a Tools-tab step, keep
+  the drawing read too (`Session::history_step`, criterion 70).
+- Thin, unchanged by this slice: 32 (a) 83 to 88 ms (100), 60 (b) a V-carve letter 19 to 21 ms
+  (25), `0160` 93 a 100 mm Circular centre drag 20 to 22 ms (25).
+
+### Validation
+
+- `cargo nextest run -p curvyo-cnc-core -p curvyo-document-core`; `--test tool_records`,
+  `--test slice5_goldens`; `git status curvyo-cnc-core/tests/fixtures` shows only new goldens.
+- `cargo nextest run -p curvyo-connector-core -E 'test(/c44_c57_c68/)'`; `-p curvyo-connector-io
+  --test grbl_virtual_cnc`.
+- `cargo nextest run -p curvyo-editor-wasm -E 'test(/tool_library_tests|cnc/)'` and
+  `--test cnc_page_format`; budgets in release.
+
+## Slice 6: tool changes (criteria 71 to 83, Fragen 425 A, 500 A)
+
+Branch `story/machine-families-2`. `adrs.md` CN26 to CN32, `ux-notes.md` 21.
+
+### GRBL 1.1 facts (`gnea/grbl` v1.1h, read by the architect 2026-11-30, CN28)
+
+- `M0` (`grbl/gcode.c`, `PROGRAM_FLOW_PAUSED`): `protocol_buffer_synchronize()`, then
+  `EXEC_FEED_HOLD` and `protocol_execute_realtime()`; the report reads `Hold:0`, `~` resumes and
+  the `ok` of the `M0` line comes after the resume. `M0` leaves the spindle as it is.
+- Jogging (`doc/markdown/jogging.md`): "A jog command will only be accepted when Grbl is in
+  either the 'Idle' or 'Jog' states"; in Hold it answers an error.
+- `G38.2` to `G38.5` (`gcode.c`, `motion_control.c` `mc_probe_cycle`): synchronise, alarm 4
+  (`ALARM_PROBE_FAIL_INITIAL`) when the probe is already in the state it seeks (G38.2/G38.3
+  triggered, G38.4/G38.5 not), the move stops at the change, `[PRB:x,y,z:1]` in machine
+  coordinates (`:0` without contact), alarm 5 (`ALARM_PROBE_FAIL_CONTACT`) without contact for
+  G38.2 and G38.4 only (`doc/csv/alarm_codes_en_US.csv`).
+- `G10 L2 P<n>` sets system n to the axis words; `G10 L20 P<n>` sets it so the current position
+  reads the axis words (`WCS = MPos - G92 - TLO - value`); `P0` is the active system.
+- `G28`/`G30` move through the optional intermediate point to the stored position;
+  `G28.1`/`G30.1` store the current machine position; `G53` moves in machine coordinates for its
+  block; `G92` sets the offset so the position reads the axis words, `G92.1` clears it;
+  `G43.1 Z` sets the dynamic tool length offset, `G49` clears it. `G4 P` is in seconds.
+- Extended ASCII bytes (0x80 to 0xFF) are real-time commands and never enter the line buffer
+  (`serial.c`); unknown ones are dropped.
+
+### Affected crates/modules
+
+- `curvyo-connector-core`: `virtual_grbl/parse.rs` (codes in tenths, `L`, the new codes),
+  `coords.rs` (offsets, new), `probe.rs` (new), `run.rs` (`M0` hold, the probe's end),
+  `status.rs` (WCO and WPos from the offsets), `planner.rs` (`plan_time` with probes, pauses and
+  offsets); `message.rs` `Progress.line` doc comment (lines GRBL answered).
+- `curvyo-connector-io`: `examples/grbl_virtual.rs --probe-z`; `tests/grbl_virtual_cnc.rs` (the
+  new goldens on the virtual GRBL through the connector, two pauses per change).
+- `curvyo-cnc-core`: `tool_runs.rs` (run order, tool numbers, notices), `tool_change.rs` (the
+  steps of one change, the profile's change fields), `job.rs`/`job_moves.rs` (`CncJob.runs`),
+  `write_grbl.rs` (header per tool, the manual change, `%` in comments), `profile.rs`,
+  `profile_file.rs` (record format 11), `profile_copy.rs`, `checks.rs` (`other_tools` goes, the
+  stick-out line); goldens `cnc_grbl_tool_change.nc`, `cnc_grbl_tool_change_probe.nc`,
+  `cnc_grbl_tool_order.nc`.
+- `curvyo-document-core`: `CURRENT_FORMAT_VERSION` 88.
+- `curvyo-editor-wasm`: `session/cnc` (registers `group_by_tool`, `tool_order`, steps, the job
+  in run order, tool numbers on line 3, the output group's tool list and stick-out line, the
+  total "+ n tool changes", play stops), the Machines tab's change and probe fields, goldens
+  `cnc_page_v88.curvyo` and its damaged variant, budgets.
+- `frontend`: the Group by tool switch and the Tool order list, the play bar line, the Probe
+  toggle and fields, the CNC footer (Start/Resume, Pause, Stop) and the Paused line.
+
+### Tasks
+
+- [x] C6.1 Virtual GRBL: codes in tenths, offsets (`G10`, `G28`, `G30`, `G53`, `G92`, `G43.1`),
+  `G38.2` to `G38.5` with alarms 4 and 5, `M0` hold, extended real-time bytes, `--probe-z` (78).
+- [x] C6.2 Core: run order, tool numbers, Tool order resolution (72 to 74).
+- [x] C6.3 Core: the change steps and the GRBL words, probe, header, comments (75, 76).
+- [x] C6.4 Core: profile fields and record format 11 (82).
+- [x] C6.5 Goldens, the one-tool guard, the goldens on the virtual GRBL (80, 81); through the
+  connector with two pauses per change (79).
+- [x] C6.6 Session: the block goes, registers and steps, job in run order, view (71 to 74, 77).
+- [x] C6.7 Format 88, goldens v88 and damaged (82).
+- [x] C6.8 Machines tab fields; frontend: switch, order list, play bar, footer (75, 76, 79).
+- [x] C6.9 Budgets (83).
+
+### Deviations (Proposal, for the UX and architect review)
+
+- **Commits:** the C6 core (`curvyo-cnc-core`) carries the minimal session changes that let it
+  build (the block goes, the header's change values, the runs kept through a feed patch); the
+  session, format 88 and the frontend follow in the next commit.
+- **Retract steps** are written only when Z changes (the writer's "only the changed axes"): the
+  operation before a change already ends at the safe height, so the change starts `M5`,
+  `G0 Z30`; after a probed change the spindle start ends at the safe height already.
+- **Trace reference:** criterion 80's virtual GRBL runs check the final work position, the
+  pauses and the zero after each probe (`virtual_grbl/tests_c6.rs`); no move-by-move trace with
+  `tool_change::positions` (CN26), whose plate the preview does not know.
+- **Toolpath view:** the probe is not drawn as a dot (criterion 77); the play bar's line and
+  the stops are as the plotter's.
+- **Connection group:** the CNC machine's body keeps its Connector field (slice 1) as the one
+  place a CNC address is entered (UX M17); no port or baud rate for CNC yet.
+- **Probe toggle** is the Machines tab's switch (`ToggleButton`, Lucide `ArrowDownToLine`); the
+  Plate, Distance and Probe feed fields show while it is on.
+- **Footer:** the CNC footer keeps the 0132 job list beside Start / Resume, Pause and Stop; the
+  Paused line is read from the text of the job this app sent last (`Session::cnc_paused_line`).
+- **Unknown Tool order ids** count as damaged values (the page's notice); an id of a tool the
+  page holds but no operation uses is dropped silently.
+- **Virtual GRBL:** probe alarms lock as `$X` unlocks (no `ok` for the alarmed line); `M1` is
+  read and ignored; Toggle Spindle Stop (0x9E) in a hold stops the spindle until the resume.
+- **Tests changed on purpose:** the slice 1 and 3 session tests and the v78 and v81 goldens'
+  readers now expect two tools to export (criterion 71) and line 3's tool numbers (criterion
+  72); the format assertions of earlier tester files move from 87 to 88 as at every bump.
+
+### Budgets (release, thread CPU, `family_effect_budgets`, 2026-11-30)
+
+- 83 (a) the job of 1,000 Profile items of 20 nodes over five tools, grouped: 33 to 39 ms (150).
+- 83 (b) a Group by tool switch 51 ms, a Tool order drag 51 ms (100): the step, the job rebuilt
+  from the cached loops in its new order with its time (the Operations tab's view) and the
+  frame, with the Toolpath view off as criterion 32 (b) measures.
+- 83 (c) a frame without an edit 5.9 ms (16).
+- For the architect: a frame with the Toolpath view on draws every move of the job each frame,
+  84 to 93 ms for these 1,000 items whether or not anything changed (not a slice 6 cost, and
+  no budget names it); the switch plus that frame takes about 118 ms.
+- Done 2026-11-30 (lead decision, Proposal): the Toolpath view of plotter, embroidery and CNC
+  pages is held per job and view scale (`curvyo-editor-wasm/src/session/output/
+  held_toolpath.rs`), each layer with per-move vertex ends, so a still or scrubbed frame copies
+  it cut at the head; the pale look is drawn once when play starts. The CNC view draws a
+  deeper pass only where it leaves the first pass's XY path (it was drawn exactly over it), 830k
+  moves to 81k segments. Release, quiet machine, one test thread: 83 (c) Toolpath frame without
+  an edit 11.5 to 14.3 ms (16), a scrub frame 13.9 ms (16), the Group by tool switch with the
+  view on 83 ms (100); 32 b 12.1 ms; plotter 30 b 7.4 ms; embroidery 33 a 1.9 ms, a play frame
+  0.9 ms. The laser view already served still frames from its cached list (a pan rebuilds it).
+  One held layer per job, not per operation: a full rebuild after the switch fits the budget.
+- Thin, unchanged: 32 (a) 83 ms (100), 70 (b) 29 ms, 70 (c) 61 ms, 32 (d) 73 ms.
+
+### Validation
+
+- `cargo nextest run -p curvyo-connector-core` (`tests_c6`), `-p curvyo-cnc-core`
+  (`slice6_goldens`, the one-tool guard in every golden test), `-p curvyo-connector-io --test
+  grbl_virtual_cnc` (criterion 79 end to end).
+- `cargo nextest run -p curvyo-editor-wasm -E 'test(/slice6|cnc/)'`, `--test cnc_page_format`;
+  budgets in release (`family_effect_budgets`, `c83`).
+
+## Slice 7: dialects (criteria 84 to 94, Frage 425 A)
+
+Branch `story/machine-families-2`. `adrs.md` CN33 to CN39, `ux-notes.md` 22.
+
+### Sources of each dialect's codes (read 2026-12-01)
+
+- **GRBL 1.1** (`gnea/grbl` v1.1h, `doc/csv/error_codes_en_US.csv`, `gcode.c`,
+  `motion_control.c`): as slice 6; arc errors 32 (no axis word in the plane), 33 (invalid
+  target: the end off the circle by over 0.005 mm and 0.1 % of the radius, or over 0.5 mm; a
+  radius-form arc to where it starts), 34 (arc radius), 35 (no offset in the plane), 36 (unused
+  words); `mc_arc` chords from `$12` with 12 small-angle steps between exact ones.
+- **grblHAL** (`grblHAL/core` `README.md`, build 20261129): G0 to G3, G4, G17, G21, G40, G49,
+  G80, G81, G83, G90, G91.1, G94, G98, G99, M3, M5, M6 (manual or ATC, "driver/configuration
+  dependent"), M30; no `G64` (only `G61`); `G43` is configuration dependent, so none is written
+  (criterion 86). **Uncertain:** the README marks the `Q` word "driver/configuration dependent"
+  while it lists `G83`; a build without `Q` would refuse the peck line. `G4 P` in seconds as GRBL.
+- **Mach3** (Mach3 mill G-code programming guide, machsupport.com; forum reports for the
+  dwell): `G4 P` is seconds by default, milliseconds when "G04 Dwell in ms" is ticked in General
+  Config, so the header says "Dwell P in seconds: Mach3's default setting". The arc centre mode
+  (IJ incremental or absolute) is also a setting (Configure > State), so the file writes `G91.1`.
+  **Uncertain:** the default could not be read from Mach3's own manual (the PDF did not extract).
+- **Mach4** (MachMotion "Mach4 G-code and M-code reference"; Mach4 Mill G-code manual 1.0,
+  whose PDF did not extract): `G4 P` "in milliseconds with no decimal point; if a decimal point
+  is used, then P specifies seconds", so the dwell is written with a point (`G4 P3.0`); `G43 H`,
+  `M6` with `T` in or before the block, `G64` constant velocity, `G81`, `G83` with `Q` and `R`,
+  `G98`, `G90.1`/`G91.1`. **Uncertain:** the spec's "seconds on Mach4" holds only with the
+  point; the glossary of the same page says seconds.
+- **LinuxCNC** (G-code reference, linuxcnc.org/docs/html, updated 2026-11-28): `G4 P` seconds;
+  `G64 P` blending tolerance; `G43` without `H` takes the loaded tool (`T1 M6 G43`); incremental
+  arc centres by default, end radius error over 0.5 mm, or over 0.005 mm and 0.1 %; `G83` pecks
+  `Q` from the `R` plane, retracts to `R` and re-enters 0.254 mm above the last depth; under
+  `G98` the cycle ends at the Z before it when that is above `R`.
+
+### Affected crates/modules
+
+- `curvyo-cnc-core`: `profile.rs` (`OutputFormat` with five dialects, `can_send`),
+  `profile_file.rs` (record format 12), `job_moves.rs` (`Move.arc`, `ArcTo`, `DrillCycle`, arc
+  lengths), `job.rs` (`fit_arcs` after the moves, `build_job_flat`), `arc_fit.rs` (new),
+  `write_grbl.rs` becomes `gcode/` (`mod.rs`, `text.rs`, `rules.rs`, `manual_change.rs`,
+  `m6_change.rs`, `canned.rs`); goldens re-cut, old ones in `tests/fixtures/flattened/`, twelve
+  dialect goldens and `cnc_grbl_arcs.nc`; `tests/support/gcode_read.rs` (test reader).
+- `curvyo-connector-core`: `virtual_grbl/arc.rs` (new, public `arc_segments`), `parse.rs`
+  (`G2`/`G3` in both forms with GRBL's checks), `planner.rs`, `mod.rs`, `settings.rs` (`$12`),
+  `system.rs` (`$G`), `codes.rs`.
+- `curvyo-document-core`: `CURRENT_FORMAT_VERSION` 92.
+- `curvyo-editor-wasm`: `session/cnc/arcs.rs` (new), `draw.rs` and `plan.rs` (the chords),
+  `export.rs` (dialect, Send only on GRBL and grblHAL), the Machines tab's Output pick and the
+  fields per dialect; goldens `cnc_page_v92.curvyo` and its damaged variant; budgets.
+
+### Tasks
+
+- [x] C7.0 (lead decision 2026-12-01, Proposal, `0159`): on the Cameo 5 Perforate follows Cut
+  into Tool 2 and Draw takes Tool 1 (`0159` `plan.md`).
+- [x] C7.1 The writer moved to `gcode/` with the GRBL text byte-identical (fit off); then the
+  rule table and the dialects (84 to 87).
+- [x] C7.2 `arc_fit.rs` test-first; criterion 60 (a)'s job with fitting timed first (88, 94).
+- [x] C7.3 The re-cut: old goldens to `flattened/`, the comparison both ways, the permanent
+  fit-against-flat check in every one-tool golden test and the dialect goldens (88).
+- [x] C7.4 The test reader and the dialect goldens read back (91).
+- [x] C7.5 The virtual GRBL's arcs, errors and planner; the arc goldens streamed (89).
+- [x] C7.6 Session: chords in the Toolpath view and the planner, export per dialect, Send gate
+  (90, 92); Machines tab Output pick and fields per dialect (84, UX 22).
+- [x] C7.7 Format 92, record format 12, goldens v92 and damaged (93).
+- [x] C7.8 Budgets (94).
+
+### Deviations (Proposal, for the UX and architect review)
+
+- **The rectangle of criterion 88** writes four arcs and five `G1` lines per pass: the loop is
+  entered on its last corner (the nearest point to the head), so that corner's first chord stays
+  a `G1` before the loop and the corner's rest is the fourth arc. Loop starts are not moved.
+  Lead decision 2026-12-01 (Proposal): a closed loop entered partway around a corner keeps that
+  first chord as `G1` (5 `G1` + 4 arcs per pass for the 50 x 30 rectangle); the PO rewords the spec.
+- **A closed circle's fit** takes its candidate through the first point and the points at a
+  third and two thirds (first, middle and last are one point there); a sweep over 180 degrees
+  is split on its bisector into two equal arcs.
+- **The work-area check** (criterion 10) reads an arc by its end and the north, south, east and
+  west points it passes, since an arc bulges past its ends (`checks.rs`).
+- **Tab tops** (cuts at constant Z over a tab) may be fitted: only moves that change Z stay lines.
+- **`G83` pecks count from `R`** in every controller's reference (LinuxCNC, Mach), so a canned
+  hole pecks at -1.5, -3.5, -5.5 and -6 mm where the GRBL moves peck at -2, -4 and -6 mm.
+  Criterion 91's comparison checks each hole's plunge point, its final depth and that no peck
+  goes deeper than the Peck (finding 1 reads "peck depths"; flagged for the architect).
+- **`G91.1` on Mach3 and Mach4** in the preamble (beyond criterion 85's list): both controllers
+  make the arc centre mode a setting, and an absolute setting would cut every arc wrong.
+- **Mach dwell with a point** (`G4 P3.0`): Mach4 reads a `P` without a point as milliseconds.
+- **After an `M6` change** the four dialects rapid to the safe height again after the dwell (the
+  controller may have moved Z); before it, the rapid to the safe height writes no line when the
+  head is already there (as GRBL's change since slice 6).
+- **The cycle's `F`** is always written on the `G83`/`G81` line; the plunge after the cycle then
+  keeps it modally.
+- **The Toolpath view** draws arcs as GRBL's chords at `$12` 0.002 mm and the planner times them
+  at the machine's `$12`; the head moves along the chords.
+- **Machines tab:** on a dialect that does not send, the Connector field is absent (the UX's
+  Connection group); Change height and the probe fields only on GRBL; values are kept.
+- **Numbers without a float formatter:** `number` rounds to the micrometre (half away from zero)
+  and writes the digits itself, and the writer holds the last X, Y, Z and F in micrometres; every
+  golden stayed byte-identical. The file of 1,000 items (450,000 moves) took 425 ms to write and
+  takes 32 ms (criterion 94 (c)); the old GRBL writer took 700 ms for the flattened job.
+- **Fits are held** (`ArcFits`, `job_from_loops` takes it; the session keeps one beside its
+  plans): a run takes the fit it had in the job before or in an earlier pass when its points are
+  the same, so the passes of a loop are fitted once and an edit fits only the runs it changed
+  (the fit of 830,000 moves fell from about 120 ms to 10 ms; criterion 32 (c) rebuilds the whole
+  job on a move). For the architect: a public parameter of
+  `job_from_loops`.
+- **The connector's virtual GRBL test clock** (`grbl_virtual_cnc.rs`) runs 0.2 s per 5 ms poll
+  (was 0.05 s): GRBL runs an arc as chords of about 0.3 mm on a 6 mm hole, slower on the machine
+  clock than the flattened lines, and the two-parts job outran the 20 s wait.
+- **Tests changed on purpose:** the GRBL goldens are re-cut once (criterion 88); the slice 1 to
+  5 golden tests read the job's arcs as chords (`support/one_tool.rs` `chords`) for their
+  geometric checks; the record tests write format 12; the format assertions move to 92.
+
+### Budgets (release, thread CPU, `family_effect_budgets`, 2026-12-01)
+
+- 94 (a) = 60 (a) the job of 1,000 Profile items with Count 4, arcs fitted: 47 to 49 ms (150;
+  CN39's 120 ms condition holds).
+- 94 (b) arc fitting of one 10,000-node path: 0.3 ms (30). 94 (c) a dialect pick's text of
+  1,000 items (450,000 moves): 21 to 24 ms (100).
+- **Over or at budget after C7, fixed (perf):** 32 (c) the Operations tab's first read after a
+  move was 47 to 58 ms (50), 83 (b) a Group by tool switch with the Toolpath view on 94 to 106 ms
+  (100). Timed by phase: the straight job of 830,000 moves 18 to 20 ms before the fit made it
+  430,000 (10 to 12 ms), and the work-area check 10 ms (a list per move). Now the cuts are fitted
+  as they are made (`arc_fit::Fitter`: each run of cuts is fitted, or takes its held fit, when it
+  ends, so the straight job is never held whole), and the check allocates nothing and reads an
+  arc's angles only when its whole circle leaves the area. The moved item's runs are fitted again
+  (under 1 ms; a translated fit would leave the written micrometre grid the fit is decided on);
+  the unmoved items' runs keep their fit; the view writes no G-code. Goldens byte-identical.
+- After (release, thread CPU, quiet machine, six runs): 32 (c) 37 to 41 ms (50); 83 (b) a Group
+  by tool switch 48 to 60 ms, a Tool order drag 49 to 60 ms, with the Toolpath view on 82 to
+  91 ms (100); 32 (a) 80 to 89 ms, 32 (d) 75 to 79 ms, 60 (a) 42 to 43 ms, 70 (b) 24 ms, 70 (c)
+  57 to 60 ms, 83 (a) 37 to 47 ms, 94 (c) 25 ms; plotter 30 c 6.9 to 7.7 ms, embroidery 33 a
+  frames 0.7 to 0.9 ms.
+- Thin, not changed here: the Toolpath view frame without an edit (32 b, 83 c) 11.4 to 13.7 ms
+  with single runs at 16 to 19 ms (16), flaky before this change too; `0160` 45 a Manual of
+  10,000 nodes rebuilt 27 to 39 ms (16; 11.5 ms in `0160` `plan.md`), failing before this change
+  too: slice 7 touched no embroidery path (only the `cnc_fits` field in `family_look.rs`), so an
+  earlier regression, for the lead.
+
+### Validation
+
+- `cargo nextest run -p curvyo-cnc-core` (`slice7_goldens`, the fit check in every golden test),
+  `-p curvyo-connector-core` (`tests_c7`), `-p curvyo-connector-io --test grbl_virtual_cnc`.
+- `cargo nextest run -p curvyo-editor-wasm` (`cnc_page_format_v92`, session tests); budgets in
+  release (`family_effect_budgets`, `c60_a`, `c94`).

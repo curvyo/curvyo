@@ -4,7 +4,7 @@ Revised 2026-11-28 by `docs/design-drafts/2026-11-machine-families/ux-unify.md` 
 
 **Superseded 2026-11-28 (customer revision):** no mats (customer, spec `Revision 2026-11-28`): the plotter page is the profile's rectangular work area, the grid is the page grid of `0090`, the Machines tab is visible on every page kind (criterion 20). Items marked Superseded below are obsolete.
 
-ux-engineer, 2026-11-27. Slice 1 only (criteria 1 to 18). Written from `specification.md` (Fragen 416 to 420, 427 to 429 answered), `docs/design-drafts/2026-11-machine-families/plan.md` and the three mat photos in that folder, and checked against the built laser page: `specs/0098-page-kinds/ux-notes.md` (Add page, kind chip), `specs/0101-laser-operations/ux-notes.md` (row, kind looks, casing, Cuts last), `specs/0111-laser-operation-tools/ux-notes.md` (Select-bar Operation group, unfolded row), `specs/0029-laser-job-preview-and-output/ux-notes.md` (Toolpath view, play bar, output group, checks, total, Export), `specs/0150-operation-always-has-numbers/ux-notes.md` (Default pair), `specs/0102-laser-fixtures/ux-notes.md` and `specs/0113-fixture-sets-and-pins/ux-notes.md` (Fixtures tab, fixture looks), `docs/design-system.md` ("Interaction conventions"). Customer rules applied: the new families look and work like the laser page; no operating tips or hint labels; no success notice except the export notice; hidden, not disabled; no popups in the panel; kind is shape, colour only says "cut"; nothing moves under the pointer. Items marked (Proposal) are vetoable at the demo; section 14 lists them as C1 to C16. `0160-embroidery/ux-notes.md` and `0161-cnc-output/ux-notes.md` refer to sections 2 and 3 of this file.
+ux-engineer, 2026-11-27. Slice 1 (criteria 1 to 18); section 18 adds slice 2 (criteria 23 to 30), sections 19 and 20 slices 3 and 4 (criteria 31 to 55), 2026-11-29; section 21 slice 5, sections 22 to 24 slices 6 to 8 (criteria 56 to 91), 2026-11-30. Written from `specification.md` (Fragen 416 to 420, 427 to 429 answered), `docs/design-drafts/2026-11-machine-families/plan.md` and the three mat photos in that folder, and checked against the built laser page: `specs/0098-page-kinds/ux-notes.md` (Add page, kind chip), `specs/0101-laser-operations/ux-notes.md` (row, kind looks, casing, Cuts last), `specs/0111-laser-operation-tools/ux-notes.md` (Select-bar Operation group, unfolded row), `specs/0029-laser-job-preview-and-output/ux-notes.md` (Toolpath view, play bar, output group, checks, total, Export), `specs/0150-operation-always-has-numbers/ux-notes.md` (Default pair), `specs/0102-laser-fixtures/ux-notes.md` and `specs/0113-fixture-sets-and-pins/ux-notes.md` (Fixtures tab, fixture looks), `docs/design-system.md` ("Interaction conventions"). Customer rules applied: the new families look and work like the laser page; no operating tips or hint labels; no success notice except the export notice; hidden, not disabled; no popups in the panel; kind is shape, colour only says "cut"; nothing moves under the pointer. Items marked (Proposal) are vetoable at the demo; section 14 lists them as C1 to C16. `0160-embroidery/ux-notes.md` and `0161-cnc-output/ux-notes.md` refer to sections 2 and 3 of this file.
 
 Terminology: "ink" is `--toolbar-icon`; "field" is the mat's printed 12 x 12 in (or 12 x 24 in) grid area; "sheet" is the whole plastic mat; "mat origin" is the field's top-left corner as fed (next to the logo).
 
@@ -50,7 +50,7 @@ Terminology: "ink" is `--toolbar-icon`; "field" is the mat's printed 12 x 12 in 
   - Matless profile: "Work area" line, Origin corner (built control, default bottom left).
   - **Max speed** (mm/s), **Default pressure** (%) and **Default speed** (mm/s): the `0150` 2 fields and commit rules with the words changed; History "Edit default pressure", "Edit default speed". On a Design Space SVG profile these three fields are absent (they change nothing there, as the row numbers of C13); their values stay stored in the copy (criterion 8).
   - **Output** row, read-only (section 3).
-- Connection group: absent in slice 1 (sending is slice 6).
+- Connection group: absent in slice 1 (sending is slice 9).
 
 ## 5. The mat on the canvas (criteria 3 to 5)
 
@@ -138,6 +138,8 @@ The `0111` 3 Operation group with **two** buttons: **Cut** (the laser's Cut glyp
 
 ### 7.3 Operations view look (canvas)
 
+**Amended 2026-11-29 (Frage 437 A, slice 2):** the full look, the lines each kind is drawn on, the casing and the states are section 18; the table below stays true.
+
 | Kind | Look |
 |---|---|
 | Cut | solid `--cut` line, 1 device px, on each outline (the laser Cut look) |
@@ -200,7 +202,7 @@ As the laser page: kind buttons in the Select bar (Enter, Space, Shift+Enter), d
 - **Superseded 2026-11-28 (customer revision): no grip** **C10** One grip per page, kept across a size change.
 - **Superseded 2026-11-28 (customer revision): no cut-area or field corners; grid snapping is the page grid's (`0060`, `0090`)** **C11** Cut-area corners are snap targets; field corners, grid and centre cross only with grid snapping on.
 - **C12** Cuts last on by default; Draw is Marking, Cut is Cutting.
-- **C13** On a Design Space page the numbers are hidden, line 3 reads "Set in Design Space", the row does not unfold.
+- **C13** On a Design Space page the numbers are hidden, line 3 reads "Set in Design Space", the row does not unfold. **Amended 2026-11-29 by C22 (section 19.4):** a row with a pick or a number Curvyo writes unfolds and line 3 names it.
 - **C14** Design Space play axis is path length, readout in metres.
 - **C15** File name "<project> - <page>.<ext>" as the laser export.
 - **C16** No history step for an export on a plotter page.
@@ -231,3 +233,376 @@ As the laser page: kind buttons in the Select bar (Enter, Space, Shift+Enter), d
 - Select bar Cut and Draw; Cuts last default on; rows with line 3; Design Space rows without numbers, no unfold.
 - Operations and Toolpath looks; Design Space play axis in metres.
 - Output group without Start; checks, total, Export with file type; notices.
+
+## 18. Slice 2: the Operations view shows the operation's effect (criteria 23 to 30)
+
+ux-engineer, 2026-11-29 (Frage 437 A). Replaces the slice 1 build's look (items in their own style with kind chips, `family_look.rs`). The look is the laser's (`0101` 13.2, `0111` 5): the same toggle at the page label, the same rules, the plotter's two kinds. Nothing in the panel changes.
+
+### 18.1 Look per kind (criteria 23, 24)
+
+| Kind | Line | Drawn on (the lines of criterion 7, from the job builder) |
+|---|---|---|
+| Cut | solid `--cut`, 1 device px | each line the blade follows: a closed shape's outline (holes included, filled or not), an open path itself, a text object's glyph outlines, a single-line text's strokes |
+| Draw | solid ink (`--toolbar-icon`), 1.5 px, round caps and joins (C17) | the line the pen follows: the centre line (a filled circle is one closed line), a single-line text's strokes |
+
+- Every line lies over the white casing of `0101` 13.2 (1 px `--selection-casing` on each side). The widths are screen widths, the same at every zoom: neither blade nor pen has a width worth drawing.
+- The item's fill and its own stroke are not drawn; nothing of the item shows but its operation lines.
+- **Draw order**: operations in list order, the later on top; inside one operation, the casings of all its lines under all its lines. Selection, hover box and handles over everything, as on a laser page.
+- **Not drawn** (criterion 27, C19): travel, arrowheads, run rings, knife or pen marks. They are the Toolpath view's.
+- Passes, Pressure and Speed change nothing (criterion 26, C18): Passes 3 draws one line. A Design Space page draws the same look.
+
+Measured (WCAG 2.x, light theme):
+
+| Pair | Contrast |
+|---|---|
+| `--cut` on its casing / on `--canvas-bg` / on `--pasteboard-bg` | 5.88:1 / 4.81:1 / 2.98:1 (the casing carries it) |
+| ink on its casing / on `--canvas-bg` / on `--pasteboard-bg` | 11.31:1 / 9.25:1 / 5.73:1 |
+
+Cut and Draw are told apart by weight and colour (red says "cut", the accepted rule) and by the kind chips.
+
+### 18.2 States (criteria 25, 29)
+
+- As the laser page, unchanged: Not assigned dimmed with the 1 px dashed `--lane-line` outline and no chip; Output off in the Not assigned look with muted chips; Show off draws nothing of its items; several operations on one item in list order; the kind chips as built (500 cap, `0101` 13.4); toggle unpressed: every item in its own style, no chips. Select, move and the edit tools work in both states.
+- **Outside the work area**: drawn where it lies, on the pasteboard too (the casing keeps it visible there); nothing clipped, no extra mark; the output group's check names it.
+- The toggle is per page, session state, not saved, not a step.
+
+### 18.3 Live and undo (criteria 28, 30)
+
+- The new look appears in the frame of the edit, during a drag on every pointer move; one undo shows the old look in its frame. No transition, no flash, no "updating" mark.
+- Many items: every line is drawn (1 px lines need no level of detail); the chips keep the `0101` 13.4 cap.
+
+### 18.4 Toolpath view (criterion 27)
+
+Unchanged but for what the slice 1 build left out: Draw moves are solid ink 1.5 px (section 8; not the laser's dotted Score stroke) and every run ring carries its operation's digit (`0029` 4).
+
+### 18.5 Decisions for veto (Proposal)
+
+- **C17** Draw line 1.5 px solid ink, round caps and joins.
+- **C18** Passes, Pressure and Speed do not change the look.
+- **C19** No travel, arrowheads or run rings in the Operations view.
+
+### 18.6 Implementer checklist
+
+- Operations view: Cut red 1 device px, Draw ink 1.5 px, from the job builder, with casing; no fill, no own stroke; list order.
+- States as the laser page; outside lines drawn, not clipped.
+- Same-frame update and undo; cached per item by the page revision (criterion 30).
+- Toolpath view: Draw solid ink, digits in every run ring.
+- `docs/design-system.md` rows "Machines tab" and "Output page of any family" carry the slice 2 look (changed 2026-11-29).
+
+## 19. Slice 3: Score, Perforate, blade offset, overcut (criteria 31 to 44)
+
+ux-engineer, 2026-11-29 (Frage 490 A). The slice 2 rules (section 18) hold for the new kinds. No new token, no new colour: red `--cut` only where the blade cuts (Perforate), ink where a tool presses (Score). Shape carries the kind.
+
+### 19.1 Glyphs (criterion 31)
+
+16 x 16 grid, 1.5 px stroke, `currentColor`, butt caps unless named; `OperationGlyphs.tsx` and `curvyo-render-core/src/operation_symbol.rs` draw the same coordinates (polylines only). Red glyphs are `--cut` (render-core: the `red` match of `symbol()` gains Perforate and, slice 4, Wavy).
+
+| Kind | Colour | Glyph |
+|---|---|---|
+| Cut | red | built (the laser Cut square) |
+| Perforate | red | the Cut square (2.25, 2.25) to (13.75, 13.75), dashed 1.5 on 1.5 (the laser Cut-out's 4 on 2 is not used on a plotter page, and the two stay apart by dash length) |
+| Score | ink | the laser Score glyph, built (five 1.5 px dots on y = 8): plotter Score and laser Score both mark a line without cutting (criterion 38) |
+| Draw | ink | built (pen nib) |
+
+### 19.2 Select bar (criterion 31)
+
+- Operation group order on every plotter page: **Cut, Perforate, Score, Draw**. Press rules, Shift press, descriptions as `0111` 3.3. Names and tooltips the kind word.
+- The group is 4 x 28 + 3 x 4 = 124 px; nothing else in the bar changes.
+
+### 19.3 Operations view and Toolpath view (criteria 38, 39)
+
+| Kind | Operations view | Drawn on |
+|---|---|---|
+| Score | dotted ink, 1.5 px, round dots every 3 screen px (the laser Score look, `0101` 13.2) | the centre line (criterion 32), from the job builder |
+| Perforate | solid `--cut`, 1 device px, one dash per written dash, at its true length (drawing scale); the gaps empty | the dashes of criterion 33 |
+
+- Every line over the white casing (1 px each side); a dash's casing ends with the dash, so the gaps show the ground.
+- Zoomed out until a gap is under one device pixel, the dashes run together; no level of detail is added (C20). The chip tells Perforate from Cut.
+- Blade offset and Overcut do not change the Operations view (criterion 38): it draws the knife-tip line.
+- **Toolpath view**: Score dotted ink 1.5 px, Perforate red dashes; the knife lifts inside one Perforate path are not drawn (no travel dashes between dashes); blade-offset arcs and the overcut are drawn as written, in the move's look (red for Cut and Perforate). Run rings, arrowheads, travel as built.
+
+Measured (WCAG 2.x, light theme, script 2026-11-29): `--cut` on its casing 5.88:1, on `--canvas-bg` 4.81:1, on `--pasteboard-bg` 2.98:1 (the casing carries it); ink on its casing 11.31:1, on `--canvas-bg` 9.25:1, on `--pasteboard-bg` 5.73:1.
+
+### 19.4 Rows and unfolded rows (criteria 32 to 36)
+
+Numbers are the settings Value field with its fill bar (`SettingsValueField`, Frage 438 A): 112 px in a pair, 228 px alone; label inside left, unit inside right. Bar ends: Speed at the machine's Max speed, every other at its range's upper end. Each commit one step "Edit settings".
+
+| Kind | HPGL page: line 3 | HPGL page: unfolded, top to bottom |
+|---|---|---|
+| Cut | "40 %, 200 mm/s, 2 ×" (built) | Pressure + Passes; Speed; **Blade offset** ("mm") + **Overcut** ("mm") |
+| Perforate | "2 mm cut, 1 mm gap · 40 %, 200 mm/s" | **Cut length** ("mm") + **Gap length** ("mm"); Pressure + Passes; Speed; Blade offset (228) |
+| Score | "40 %, 200 mm/s, 1 ×" | Pressure + Passes; Speed |
+
+Design Space page (criterion 36; **amends C13**): a row unfolds only when it holds something Curvyo writes; line 3 names that, else "Set in Design Space".
+
+| Kind | Design Space page: line 3 | Unfolded |
+|---|---|---|
+| Cut | "Set in Design Space" (slice 3; slice 4 section 20.4) | no unfold (slice 3) |
+| Perforate | "2 mm cut, 1 mm gap" | Cut length + Gap length |
+| Score | "Scoring stylus" or "Scoring wheel" | **Tool** Choice strip (`PresetStrip`, label "Tool"): "Scoring stylus", "Scoring wheel" in one row; the wheel cell only while the machine has it on (criterion 45) or it is the stored value. One cell left: the strip is absent, line 3 still names the tool. One step "Edit settings" |
+| Draw | "Set in Design Space" (built) | no unfold (built) |
+
+- A line 3 longer than the row truncates at its end; the row tooltip and the accessible name carry the whole text (the built row rule).
+- Validation messages (at most 70 characters): "Cut length is 0.20 to 50.00 mm.", "Gap length is 0.20 to 50.00 mm.", "Blade offset is 0.00 to 2.00 mm.", "Overcut is 0.00 to 5.00 mm."; Pressure, Speed, Passes as section 11.
+- Sections of the list with Cuts last on: Score in Marking with Draw, Perforate in Cutting with Cut (criterion 37).
+
+### 19.5 Design Space SVG colours (criterion 40)
+
+| Group | Stroke |
+|---|---|
+| Cut groups | the built cycle `CUT_COLOURS` (unchanged; criterion 42) |
+| Draw | `#000000` (built) |
+| Score | `#17BECF` |
+| Perforate | `#E377C2` (its own colour, not a slot of the Cut cycle, so the Cut groups' colours never shift; M14) |
+
+None of these is black or a `CUT_COLOURS` value. They are file colours only; the canvas keeps the two-colour rule.
+
+### 19.6 Decisions for veto (Proposal)
+
+- **C20** Perforate dashes at true length, no level of detail; zoomed out they run together.
+- **C21** Perforate glyph: the Cut square dashed 1.5 on 1.5; Score reuses the laser Score glyph and look.
+- **C22** A Design Space row unfolds only for what Curvyo writes; line 3 names it, except a Fine-point Cut, which keeps "Set in Design Space" (amends C13).
+- **C23** Score's Tool strip lists the tools the machine has on, plus a stored one it lacks; one cell left, no strip.
+- **C24** SVG colours Score `#17BECF`, Perforate `#E377C2`.
+
+### 19.7 Mismatches for the product owner
+
+- **M9 (criteria 31, 46):** "the Operations tab's Add offers the same kinds": the built Operations tab has no Add group since `0111` (kinds are added from the Select bar; `OperationsSection.tsx` renders none). Please strike the clause; nothing is built for it.
+- **M14 (criterion 40):** "the Perforate group in the Cut colour" against criterion 49's "each kind has its own stroke colour": Proposal C24 gives Perforate its own colour, so a Perforate group never takes a Cut-cycle slot.
+
+### 19.8 Implementer checklist
+
+- Glyphs Perforate (red, render-core `red` match) and the reused Score; bar order Cut, Perforate, Score, Draw.
+- Operations view: Score dotted ink, Perforate red dashes with per-dash casing; Toolpath view: dashes, no lifts drawn, offset arcs and overcut as written.
+- Value fields and Choice strip of 19.4; Design Space rows unfold per C22.
+- SVG colours of 19.5.
+
+## 20. Slice 4: Deboss, Engrave, Wavy, Foil; blades; tool change (criteria 45 to 55)
+
+ux-engineer, 2026-11-29 (Frage 491 A). Section 19's rules hold. Red for Wavy (it cuts), ink for Deboss, Engrave and Foil (they press or scratch).
+
+### 20.1 Glyphs (criteria 46, 52)
+
+Grid and rules as 19.1.
+
+| Kind | Colour | Glyph |
+|---|---|---|
+| Wavy | red | closed: top edge y = 3.5 − 1.25 sin(π (x − 2.25) / 2.875) for x = 2.25 to 13.75 in steps of 0.25 (two waves), right edge straight down to y = 12.5, bottom edge y = 12.5 + 1.25 sin(π (x − 2.25) / 2.875) back to x = 2.25, left edge straight up |
+| Deboss | ink | polyline (2, 6) (6, 6) (8, 10) (10, 6) (14, 6): a line pressed in |
+| Engrave | ink | line (2, 8) to (14, 8); three 1 px strokes (3.5, 11) to (5.5, 5), (7, 11) to (9, 5), (10.5, 11) to (12.5, 5): a scratched line (own kind id, M15) |
+| Foil | ink | closed polyline (5.25, 5.5) (10.75, 5.5) (12.5, 6.25) (13.25, 8) (12.5, 9.75) (10.75, 10.5) (5.25, 10.5) (3.5, 9.75) (2.75, 8) (3.5, 6.25): a ribbon |
+
+### 20.2 Select bar and the overflow (criterion 46)
+
+- Order on a Maker 3 page: **Cut, Wavy, Perforate, Score, Deboss, Engrave, Foil, Draw** (criterion 46). A kind whose tool is off is absent (not dimmed).
+- **Overflow (C25):** the Operation group never splits and gets no row-2 expander. Measured: eight 28 px buttons with 4 px gaps are 252 px. With the switches before it (60 px and the 25 px group gap) row 1 needs 353 px with the 8 px paddings; the narrowest bar is 324 px (800 px window, panel open, `docs/ui-elements.md` 13 "Narrow class"), where the built whole-group wrap (Frage 457 A) puts the group on a line of its own: 252 + 16 = 268 px of 324. The group fits a line of its own up to nine controls (9 x 28 + 8 x 4 = 284 px of 308 inner); ten would not (316 px). The buttons are 28 px at every pointer (no coarse size in `OperationKindGroup`). The Select bar's one expander stays the Text row 2; a second chevron would collide with it, and hiding a kind behind it would cost a press for the page's main action.
+
+### 20.3 Operations view and Toolpath view (criterion 52)
+
+Every look is screen-constant in width, over the white casing, from the job builder's lines (the Toolpath view uses the same looks, criterion 52).
+
+| Kind | Look | Drawn on |
+|---|---|---|
+| Wavy | solid `--cut`, 1 device px, a wave of 2 screen px amplitude and 8 screen px wavelength centred on the line, in screen space as the laser hatch (C26) | the outline (Cut rule) |
+| Deboss | solid ink, 3 px | the centre line |
+| Engrave | ink 1.5 px, dash-dot: 6 on 2, dot 1.5 (round cap) on 2 | the centre line |
+| Foil | ink, a hollow ribbon: a 4 px ink line with a 2 px white (`--selection-casing`) line over it, so two 1 px ink edges | the centre line |
+| Cut with any Blade | as Cut (the blade does not change the look) | |
+
+The ink looks are told apart by shape: Draw solid 1.5, Score dotted, Engrave dash-dot, Deboss solid 3, Foil hollow; none is grey or 4 on 3, so none reads as Not assigned (1 px dashed `--lane-line`). Foil Size does not change the look (as Passes, C18). Measured: ink on casing 11.31:1 (the Foil ribbon's edges and the Deboss line), `--cut` Wavy on casing 5.88:1; on `--canvas-bg` 9.25:1 and 4.81:1; on `--pasteboard-bg` 5.73:1 and 2.98:1 (casing).
+
+**Not on this machine** (criterion 50): the items in the Output-off look (Not assigned with muted chips).
+
+**Tool change in the Toolpath view** (criterion 51), Design Space pages whose machine has clamps:
+- The play bar gets a second line under Play and the slider, across the bar's inner width (12 px ink, one line): at the start "Load: pen in clamp A, Debossing tip in clamp B."; while Play stands at a tool change "Tool change: put the Fine-point blade in clamp B."; otherwise empty. The line is there, empty or not, on every page whose machine has clamps, so the bar never changes height during a run. On such pages the bar's minimum width is 440 px (as embroidery E14): the longest text, "Load: Scoring stylus in clamp A, Debossing tip in clamp B." (58 characters), is about 365 px at 12 px of the 424 px inside; a longer one truncates at its end, the full text in the tooltip and the polite live region. Play stops at each tool change; the next Play press continues.
+- No canvas mark: the run ring of the operation that needs the change is where the head stands.
+- Total line: "Cut 1.24 m · draw 0.56 m · travel 0.88 m · 2 tool changes" (the count only when above 0).
+
+### 20.4 Rows and unfolded rows (criteria 47, 48, 50)
+
+Design Space page (C22):
+
+| Kind | Line 3 | Unfolded |
+|---|---|---|
+| Cut | "Set in Design Space" with Fine-point (unchanged from slice 1); "Deep-point blade", "Rotary blade", "Knife blade" otherwise | **Blade** Choice strip, label "Blade": "Fine-point", "Deep-point" in row 1, "Rotary", "Knife" in row 2 (each only while the machine has it on, or stored) |
+| Wavy, Deboss, Engrave | "Set in Design Space" | no unfold |
+| Foil | "Foil medium" (fine, bold) | **Size** Choice strip: "Fine", "Medium", "Bold" |
+
+A Fine-point Cut row looks exactly as in slice 1 except that it unfolds for its Blade strip.
+
+**Not on this machine** (criterion 50): line 3 reads "Not on this machine" (11px `--panel-muted-fg`); line 2 has no time; the row unfolds only if it has a strip (so the maker can pick another tool or blade). Warn checks, one per operation (at most 70 characters, measured): "Foil 1: this machine has no foil tool; it is left out." (54), "Wavy 1: this machine has no wavy blade; it is left out.", "Deboss 1: this machine has no debossing tip; it is left out.", "Engrave 1: this machine has no engraving tip; it is left out." (61), "Score 1: this machine has no scoring wheel; it is left out.", "Cut 1: this machine has no rotary blade; it is left out." (knife likewise).
+
+### 20.5 Machines tab: the Tools field (criterion 45)
+
+- In a Design Space profile's row body, after the Work areas group: heading "Tools" (the "Work areas" heading look, 11 px semibold muted), then one on/off per tool in this order: **Scoring wheel, Debossing tip, Engraving tip, Wavy blade, Foil tool, Rotary blade, Knife blade**, each the built capability look (`ToggleButton`, full row width, as Air assist and Motorised Z), one per line, 8 px apart. Glyph: the kind glyph of what it enables (Scoring wheel Score, Debossing tip Deboss, Engraving tip Engrave, Wavy blade Wavy, Foil tool Foil, Rotary and Knife blade Cut); `ToggleButton`'s `icon` prop takes a component, not only a `LucideIcon` (implementer).
+- Each press one undo step "Edit machine" (the built machine step) with the library journal; the Select bar and the Operations view follow in the same frame (criterion 55).
+- **Built-in Maker 3**: a body of plain lines as every built-in row: the heading "Tools" and seven lines "<tool>" with "On" at the right (the built plain-line look). Duplicate to change them.
+- **HPGL profile**: no Tools heading and no lines.
+- Accessible names: the tool word, `aria-pressed`; the section `aria-label` "Tools".
+
+### 20.6 Design Space SVG colours (criterion 49)
+
+| Group | Stroke |
+|---|---|
+| Wavy | `#BCBD22` |
+| Deboss | `#7F7F7F` |
+| Engrave | `#393B79` |
+| Foil (every size) | `#D4AF37` |
+| Cut with Deep-point, Rotary or Knife blade | the Cut cycle as any Cut (it is a Cut group; criterion 53 holds) |
+
+### 20.7 Decisions for veto (Proposal)
+
+- **C25** The Operation group wraps whole; no row-2 expander for kinds.
+- **C26** Wavy drawn as a screen-space wave on the outline, not the cut edge.
+- **C27** Ink looks Deboss solid 3 px, Engrave dash-dot, Foil hollow ribbon; Foil Size and Blade do not change the look.
+- **C28** The tool-change and Load texts on a second play-bar line; Play stops at each change.
+- **C29** Tools switches in the capability look with the kind glyphs; built-in Maker 3 as plain lines.
+- **C30** SVG colours Wavy `#BCBD22`, Deboss `#7F7F7F`, Engrave `#393B79`, Foil `#D4AF37`.
+
+### 20.8 Mismatches for the product owner and the architect
+
+- **M10 (criterion 46):** "when the buttons do not fit the bar, the toolbar's overflow rule applies (an expandable second row)": they always fit a line of their own (20.2); Proposal C25: the built whole-group wrap. Please reword to "the Operation group wraps whole".
+- **M11 (criteria 24, 52):** the stylised wave is not on the blade's path, so criterion 24's equality holds for Wavy's line (the outline the wave is centred on), not for the drawn wave.
+- **M12 (criterion 45):** built-in rows show plain lines, not switches; the test "the Maker 3 row lists seven switches, all on" reads "seven tool lines, all On".
+- **M13 (criteria 36, 47):** "the row has no unfold except Foil's Size pick" also holds for Cut's Blade strip (criterion 48) and Score's Tool strip (criterion 32); see C22. Criterion 36's "the Tool pick of Score is shown": C23 hides the strip when only the stylus is left (a one-cell choice); line 3 still names the tool.
+- **M15 (architect, criteria 47, 54):** the plotter Engrave scratches a centre line; `OperationKind` and `KIND_WORDS` already use `engrave` for the laser's area hatch. The plotter kind needs its own id (stored name and session kind), so glyph, look and chip do not collide.
+
+### 20.9 Implementer checklist
+
+- Glyphs Wavy (red), Deboss, Engrave (own id), Foil; bar order of 20.2; no expander.
+- Looks of 20.3 in both views; Not on this machine in the Output-off look.
+- Play bar second line, stops, total count.
+- Rows and strips of 20.4; warn checks.
+- Machines tab Tools field (capability toggles; built-in plain lines; none on HPGL).
+- SVG colours of 20.6.
+
+## 21. Slice 5: cutter materials and the test cut (criteria 56 to 66)
+
+ux-engineer, 2026-11-30 (Frage 418 A; Frage 501 at its default A). The laser's Materials tab (`0112` 7, 8), the test picks (`0146`) and the Test grid tool (`0112` 3, 4) hold, one implementation each. No new token or colour.
+
+### 21.1 Materials tab (criteria 56, 57)
+
+- **Strip entry** after Operations, before Machines (plotter pages have no Fixtures): `SwatchBook`, "Materials", on every plotter page; header with the Plotter chip. Lists the cutter materials of the page's machine only.
+- **New material**: the `0112` 7.2 form; Thickness two decimals, 0.01 to 10 mm.
+- **Rows** as `0112` 7.3. Line 2: on an HPGL machine "<n> sets · <n> tests" ("No sets"); on a Design Space machine the Design Space setting ("Medium Cardstock - 80 lb"), or "No Design Space setting".
+- **Unfolded, HPGL machine** (body 228 px): **Thickness** (112, "mm"); one **set block per tool**: heading 24 px with the glyph of the kind the tool serves (Drag knife the Cut glyph, Scoring tool Score, Pen Draw), the tool word 12 px semibold, at the right the source ("Typed", "Test K7Q2M") and the set's armed trash; fields **Pressure** (112, "%") + **Passes** (112, "×"), **Speed** (228, "mm/s"). Then **+ Set** (outline 228 x 28, `Plus`), shown while a tool of the machine has no set: a press unfolds in place a `radiogroup` of those tools (28 px rows, glyph and word) with Cancel; a pick adds the set with empty fields, source "Typed", focus in Pressure, one step "Add set". Then "Tests (n)" and the test rows (`0112` 8.1).
+- **Unfolded, Design Space machine:** **Thickness** and the **Design Space setting** text field (228, label inside "Design Space", 0 to 60 characters, one step "Edit material"); no sets, no tests: Curvyo writes no numbers for Design Space (criterion 8) and has no test cut there (C31, M16).
+- Set field commits one step "Edit material", as the laser.
+
+### 21.2 Material pick on the operation (criteria 58 to 60)
+
+- The laser's `MaterialPick` heads the unfolded row on every plotter page, as on a laser row (`0111` 6.2); its list holds the machine's cutter materials. A pick is one step "Use material". Several selected rows take it together.
+- **HPGL page:** the numbers follow the set of the operation's tool; a typed number is the laser's override (the `0028` 8.4 line "Material 40" under the field, " typed" on line 3). With no set for the tool, line 3 reads "No Drag knife set in Vinyl" (11 px muted; a long material name is cut with an ellipsis so the line keeps 70 characters, whole in the tooltip and accessible name) and the fields keep the operation's own numbers.
+- **Design Space page:** every row now unfolds (for the pick; before, only rows with a strip did: Cut's Blade, Score's Tool, Foil's Size). Line 3, first that applies: "Not on this machine" (20.4); with a material, the tool word when it is not the kind's default (C22), then "Set in Design Space: <setting>" (the setting, else the material's name): "Set in Design Space: Medium Cardstock - 80 lb" (45), "Rotary blade · Set in Design Space: Felt"; without a material, as slices 1 to 4. A long line ends in an ellipsis at the row width, the tooltip and accessible name hold it whole.
+
+### 21.3 Test cut tool (criterion 61)
+
+- **Rail:** on an HPGL plotter page the "More tools" card's third slot (the laser's Test grid tool slot) holds the **Test cut tool**; on a Design Space page and every other non-laser page it is removed from the tree, as the Test grid off laser pages (`0112` 3.1). Glyph (16 grid at 20 px, ink, 1.5 px): the closed square (2.5, 2.5) (13.5, 2.5) (13.5, 13.5) (2.5, 13.5) and the triangle (8, 4.9) (11.5, 10.96) (4.5, 10.96). Name and tooltip "Test cut tool". No letter key.
+- **On the canvas:** as the Test grid tool (`0112` 3.2): a press on empty page places the test cut at the press point, else at the first free spot; one step "Add test cut"; the tool returns to Select. Selected look, move, Duplicate and Delete as the test grid. Cells drawn in the Cut look; one Cut chip on the box; no burned labels.
+- **Test cut bar** (in place of the Select bar for a selected test cut; `role="toolbar"` "Test cut <id>", the Test grid bar pill, one row wrapping by whole groups): **Test id** (64); **Material** (the Trace Preset button look, 200; the machine's materials and "New material"); **Pressure**: "From" (104, "%"), "To" (104, "%"), "Cells" (88, 1 to 10); **Shared**: "Speed" (128, "mm/s"), "Passes" (88, "×"). Commit, validation and regeneration as `0112` 4.3; one step "Edit test cut".
+- **Row:** one Operations row "Test cut 1"; line 2 "Test cut · 5 cells"; line 3 "20 to 60 %, 20 mm/s, 1 ×"; unfolded only the `0112` 6 source line ("Vinyl · K7Q2M"), the bar edits it.
+
+### 21.4 Test detail and picks (criterion 62)
+
+- The `0112` 8.2 test detail; the result table is one row of the cells, each column headed by its pressure ("20 %"), the `0146` pick cells.
+- **Pick control:** the `0146` component with two cells only, one row: **Best** \| **Second best** (112 x 28 each, 228). No Fastest or Deepest cells (not dimmed: absent).
+- Pick line under the table: "Best: 40 %, 20 mm/s, 1 ×" (24). **Save as material** as `0112`. The `0146` pick overlay shows on a selected test cut too.
+
+### 21.5 Texts
+
+Validation: "Cells is 1 to 10.", "Pressure is 1 to 100 %.", "Speed is 1 to <max> mm/s.", "Passes is 1 to 10.", "Thickness is 0.01 to 10.00 mm.", "Design Space setting is at most 60 characters.". Delete armed: the built "Press again to delete Vinyl. Its 2 tests go with it.".
+
+### 21.6 Decisions for veto (Proposal)
+
+- **C31** A Design Space machine's material shows only Thickness and the Design Space setting; an HPGL machine's only the sets.
+- **C32** The Test cut is a rail tool in the Test grid slot with its own bar, as the laser's test grid is built.
+- **C33** Pick control with Best and Second best only, in one row.
+- **C34** Every Design Space row unfolds for the material pick; a long setting ends in an ellipsis.
+
+### 21.7 Mismatches for the product owner
+
+- **M16 (criterion 57):** a material is for one machine, so a Design Space machine's material never uses sets and an HPGL machine's never uses the Design Space setting; C31 shows each only where it is used. The record may still hold both.
+- **M17 (criterion 61):** the Operations tab has no Test grid button as built: the test grid is a rail tool (`0112` 3) placed by a press, not added "at once". Please read criterion 61 as the Test cut tool of 21.3 (press places; the first free spot when the press point does not fit).
+
+### 21.8 Implementer checklist
+
+- Materials tab on plotter pages with the machine's materials; set blocks per tool and "+ Set"; the Design Space body.
+- Material pick on every plotter row; HPGL overrides; Design Space line 3 with ellipsis.
+- Test cut tool, glyph, bar, row; test detail with one cell row; two-cell pick control; overlay.
+
+## 22. Slice 6: GPGL machines (criteria 67 to 75)
+
+ux-engineer, 2026-11-30 (Frage 417 A). A GPGL page is an HPGL page (criterion 68): sections 19 to 21 hold, one implementation; wherever they say "HPGL page" or "HPGL machine" (numbers, set blocks, the Materials row's line 2 "<n> sets · <n> tests", the Test cut tool in the rail), GPGL is included. No new token, colour or glyph.
+
+### 22.1 Machines tab (criteria 67, 69)
+
+- The plotter section lists the four GPGL built-ins after the Maker 3 and Generic HPGL cutter; built-in bodies as plain lines, among them "Carriages 2" and "Output GPGL". Row line 2 "304.8 × 304.8 mm · GPGL".
+- Own GPGL machine: **Carriages** strip "1" \| "2" (two 112 px cells, label "Carriages" over it, the Blade strip look), after the work areas; one step "Edit machine".
+
+### 22.2 Carriage pick (criterion 69)
+
+- On a two-carriage page every unfolded row has a **Carriage** strip "Tool 1" \| "Tool 2" directly under the Material pick (where a Design Space row has its Blade strip); one step "Edit settings". A one-carriage page has no strip.
+- Line 3 on a two-carriage page starts with the carriage: "Tool 2 · 40 %, 20 mm/s, 1 ×".
+- Under the Pressure and Speed pair, a muted 11 px line with what the file writes: "Force 13 · speed 4" (criterion 70's mapping; a state, as the CNC pass count, C35).
+
+### 22.3 Play bar and output (criteria 69, 70, 72)
+
+- The second play-bar line of 20.3 on every two-carriage page: "Load: blade in Tool 1, pen in Tool 2."; at a change "Tool change: put the pen in Tool 1."; tool words blade (Cut, Perforate), scoring tool (Score), pen (Draw). Play stops at each change.
+- Output group machine line "Silhouette Cameo 4 · GPGL"; time total as HPGL. Export "<project> - <page>.gpgl", file type "Silhouette GPGL" (Graphtec: "Graphtec GPGL"). Send to machine absent.
+
+### 22.4 Decisions for veto (Proposal)
+
+- **C35** Two-carriage rows: Carriage strip under the Material pick, "Tool n · " on line 3, the "Force 13 · speed 4" line.
+- **C36** Carriages as a two-cell strip on own GPGL machines.
+
+### 22.5 Implementer checklist
+
+- GPGL built-ins in the Machines tab; Carriages strip on own machines.
+- Carriage strip, line 3 prefix, force and speed line; Load and change line; export name and type.
+
+## 23. Slice 7: DXF for ScanNCut (criteria 76 to 83)
+
+ux-engineer, 2026-11-30. A DXF page draws and plays as a Design Space page (criterion 80; sections 8, 18, 20.3). No new token, colour or glyph.
+
+- **Machines tab:** built-in "Brother ScanNCut SDX", plain lines, line 2 "296 × 296 mm · DXF".
+- **Select bar:** Cut, Perforate, Draw.
+- **Rows:** numbers hidden (criterion 77); line 3 "Set on the ScanNCut" for Cut and Draw (the Design Space wording), Perforate its lengths as built. Only Perforate unfolds (its lengths).
+- **Materials:** no Material pick on the rows (criterion 77) and, since nothing then uses a material, no Materials tab on a DXF page (C37, M18).
+- **Toolpath view:** no time; the slider over path length, "0.62 of 1.80 m".
+- **Output group:** machine line "Brother ScanNCut SDX · DXF"; total without time; Export "<project> - <page>.dxf", file type "DXF R12"; Send to machine absent.
+
+### 23.1 Decisions for veto (Proposal)
+
+- **C37** No Materials tab and no Material pick on a DXF page.
+- **C38** Line 3 "Set on the ScanNCut".
+
+### 23.2 Mismatch for the product owner
+
+- **M18 (criterion 77):** "the row has no unfold except Perforate's lengths" leaves no Material pick, so "the Materials tab shows Thickness only and a link writes nothing" has nothing to act on. Proposal C37: no Materials tab on DXF pages. The alternative is the Design Space rule (C34: every row unfolds for the pick, line 3 "Set on the ScanNCut: <material>"); please pick one.
+
+## 24. Slice 8: CutcutGo (criteria 84 to 91)
+
+ux-engineer, 2026-11-30. Written for Frage 502 at its default A (built as the spec says); if the customer answers otherwise this section goes. The Maker 3's clamps and tool-change line (20.3) and the HPGL rows hold. No new token, colour or glyph.
+
+### 24.1 Machines tab (criterion 84)
+
+- Built-in "Cricut Maker (CutcutGo)": plain lines, among them "Tool up Z 0 mm", "Tool down Z −10 mm", "Z feed 10 mm/min", "Left margin 40 mm", "Output CutcutGo"; line 2 "292.1 × 292.1 mm · CutcutGo".
+- Own copy, Value fields after the work areas: **Tool up Z** (112, "mm") + **Tool down Z** (112, "mm"); **Z feed** (228, "mm/min"); **Left margin** (228, "mm", bar end 100). One step "Edit machine" each. Validation: "Left margin is 0 to 100 mm.", "Tool down Z is below Tool up Z.".
+
+### 24.2 The page (criteria 85, 86, 88)
+
+- Select bar Cut, Perforate, Score, Draw. Rows as HPGL without **Pressure** (absent, its value kept): Speed and Passes, Blade offset and Overcut; line 3 "20 mm/s, 1 ×". Material sets show Speed and Passes only; the Materials row's line 2 "<n> sets" (no tests).
+- **No Test cut tool** in the rail (it varies Pressure, which CutcutGo does not write; C41): removed from the tree as on Design Space pages.
+- Play bar: the clamps line of 20.3, "Load: pen in clamp A, blade in clamp B."; time axis (Speed is known).
+- Output group machine line "Cricut Maker (CutcutGo) · CutcutGo". Export "<project> - <page>.nc", file type "CutcutGo G-code"; Send to machine absent. No text about hardware tests (no hint labels).
+
+### 24.3 Decisions for veto (Proposal)
+
+- **C39** Pressure absent on CutcutGo rows and sets; line 3 without it.
+- **C40** Tool up Z and Tool down Z as a pair, Z feed and Left margin alone.
+- **C41** No Test cut tool on CutcutGo pages; Materials line 2 without tests.
+
+### 24.4 Implementer checklist (slices 6 to 8)
+
+- Built-ins and own-machine fields of 22.1, 24.1; Carriage strip and lines of 22.2.
+- DXF page as Design Space without materials; export names and types for GPGL, DXF, CutcutGo; Send absent on all three.

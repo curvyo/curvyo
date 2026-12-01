@@ -177,6 +177,9 @@ Facts checked in the code on 2026-11-28:
      of `MaterialStep`, or that marker generalised). For the field values this keeps the accepted
      rule that a machine edit can be undone. For the profile list (rename, delete, work area),
      which writes no step today, it is a change. The Connection group stays a plain write.
+     *Note 2026-11-30:* the marker (`commit_machine_edit`) and process-register writes touch no
+     node, so the session keeps its drawing read across them
+     (`specs/0044-editing-quick-wins/adrs.md` decision 5, "Narrowed 2026-11-30").
    - **Removed from the page in the same PR** (as dead code): the copy field setters on the page
      (`set_machine_name`, `_origin`, `_max_feed`, `_max_power`, `_default_power`, `_default_speed`,
      `_laser_mode`, `set_machine_motorised_z`, `set_machine_air_assist`, `update_machine_profile`,

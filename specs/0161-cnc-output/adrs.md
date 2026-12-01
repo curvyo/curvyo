@@ -5,14 +5,14 @@ stood on 2026-11-27. Later slices get dated notes here once they are Ready. Ever
 **(Proposal)** unless it quotes an ADR, a criterion or a customer answer (Fragen 425, 426 C,
 431 A).
 
-**Superseded 2026-11-28 (customer revision):** all stock parts below (CN1 `stock`, CN2 stock fixture and depth damage, CN8 stock check, CN10 stock corner, the 2026-11-28 stock line) are obsolete: **no stock** in the MVP (optional slice 7), **CNC fixtures are the laser's**, the Machines tab is on every page kind (spec `Revision 2026-11-28`, criteria 3, 21 to 23). Marked inline.
+**Superseded 2026-11-28 (customer revision):** all stock parts below (CN1 `stock`, CN2 stock fixture and depth damage, CN8 stock check, CN10 stock corner, the 2026-11-28 stock line) are obsolete: **no stock** in the MVP (optional slice 11; slices renumbered 2026-11-29), **CNC fixtures are the laser's**, the Machines tab is on every page kind (spec `Revision 2026-11-28`, criteria 3, 21 to 23). Marked inline.
 
 ## ADRs this feature depends on
 
 - [ADR 0097](../../docs/adr/0097-cutting-plotter-embroidery-and-cnc-families.md) is the family
   decision. This spec uses its process id `curvyo.cnc` (§1), the crate `curvyo-cnc-core` (§2),
   records of kind `cnc` with a connection (§4), the format rule (§6), the virtual GRBL in
-  `curvyo-connector-core` served on a pty (§8), and CNC tools in `tools/` for slice 6 (§5, Frage
+  `curvyo-connector-core` served on a pty (§8), and CNC tools in `tools/` for slice 5 (§5, Frage
   431 A).
 - [ADR 0042](../../docs/adr/0042-page-kinds.md), [ADR 0046](../../docs/adr/0046-laser-operations-record.md),
   [ADR 0049](../../docs/adr/0049-laser-fixtures-in-the-project-file.md) and
@@ -37,7 +37,7 @@ geometry-core `path_order` from the plotter MVP is used here.
 - `profile`, `profile_file` and `builtins`: Generic GRBL router with id `generic-grbl-router`, as
   criterion 2. The output format is a closed enum, `Grbl` only in slice 1. Records are of kind
   `cnc`, first `format_version` 9 in `machines/`, with the library-core `connection`.
-- **Superseded 2026-11-28 (customer revision): the module `stock` is deleted; no stock object, the page is the work area, Z = 0 is the material top the maker touches off; stock is the optional slice 7 (criterion 3 withdrawn)** `stock`: one job fixture of kind `curvyo.cnc/stock` with params `width_mm`, `height_mm`,
+- **Superseded 2026-11-28 (customer revision): the module `stock` is deleted; no stock object, the page is the work area, Z = 0 is the material top the maker touches off; stock is the optional slice 11 (criterion 3 withdrawn)** `stock`: one job fixture of kind `curvyo.cnc/stock` with params `width_mm`, `height_mm`,
   `thickness_mm` and `material`, anchored at the page origin. A fixture is never output, is drawn
   and feeds the gate, which is what criterion 3 asks.
 - `tools`: the page's tool list.
@@ -58,7 +58,7 @@ Newtypes: `Depth`, `ToolDiameter`, `FeedMmMin`, `Rpm` and `StepDown`, all in mm 
   `{ side, depth_mm, tool, direction }`, and `op_settings` hold the typed feed overrides
   (criterion 5).
 
-The tool library of slice 6 (records in `tools/`) will copy a tool into this list, as the profile
+The tool library of slice 5 (records in `tools/`) will copy a tool into this list, as the profile
 copy does. A deleted library tool never changes a project.
 
 **Superseded 2026-11-28 (customer revision): "a depth beyond the stock" reads "beyond the profile's Z travel" (criterion 20)** Damage: a tool diameter of 0 reads as the default with a notice, and so does a depth beyond the
@@ -120,7 +120,7 @@ existing draw list:
 - plunges as dots, and the tool width as a faint band;
 - the pass depth in the readout.
 
-The play slider of `0029` is reused. The 2.5D height map and the 3D view are slice 5 (Frage 426 C;
+The play slider of `0029` is reused. The 2.5D height map and the 3D view are slices 9 and 10 (Frage 426 C;
 the height map goes in cnc-core, ADR 0097 §8).
 
 **Superseded 2026-11-28 (customer revision): no "outside the stock" check; one tool per job, too narrow and outside the work area remain (criterion 10)** **CN8. Checks** (criteria 4, 7 and 10): one tool per job, too narrow, outside the stock and
@@ -128,7 +128,7 @@ outside the work area. They are pure functions in cnc-core and feed the output g
 plotter (PL9).
 
 **CN9. Not in slice 1.** No new dependency, and no other dialects (grblHAL, Mach3, Mach4 and
-LinuxCNC are slice 3, Frage 425 A). No tool changes and no `tools/` records.
+LinuxCNC are slice 7, Frage 425 A). No tool changes and no `tools/` records.
 
 ## Note 2026-11-27: after the UX notes
 
@@ -170,3 +170,475 @@ owner can state this in criterion 6.
 - The views are shared: Profile outside and inside are two `KindView`s of one stored Profile kind
   with its Side. The play bar uses the shared `PlayView`, and `set_cnc_play` goes (decision 3).
 - The MVP's `CncPanel` is deleted.
+
+## Note 2026-11-29: slice 2, the Operations view shows the tool band (Frage 437 A)
+
+Architect, 2026-11-29, for criteria 24 to 32. The shared mechanics are OV1 to OV8 in
+`specs/0159-cutting-plotter/adrs.md`. This note adds what is CNC's own. Everything is a
+**(Proposal)** unless it quotes a criterion.
+
+**CN12. The band and its cache.**
+- **Split** (OV1). `profile_loops` is already public, and it is the per-item step. `build_job` is
+  split into `profile_loops` per item and a new public `job_from_loops`, which takes each item's
+  `ItemLoops` with the page height and safe height. The G-code goldens stay byte-identical.
+- **What the cache compares** (OV3). The outlines in page mm, the Side and the tool's diameter. It
+  does not compare Depth, step-down, feeds, rpm or Direction: Direction only orients the job's
+  loops (`directed`), so the look is unchanged and nothing regenerates (criterion 29).
+- **Holes** (criterion 25). `profile_loops` offsets the whole filled region (CN11), so each hole has
+  its own loop and an inside band by construction. `OpenPath` draws the Not assigned look, and
+  `TooNarrow` draws the outline in the block look of `ux-notes.md` (criterion 27).
+- **The band** (criterion 24, `ux-notes.md` section 17). Each tool-centre loop is stroked with
+  `curvyo-geometry-core::stroke_outline`: the width is the tool's diameter, with round joins, giving
+  one shape per loop. Its rings are built and tessellated once per cache entry, not per frame.
+  - **Fill.** The rings are filled once in `--tool-band` (`--cut` at 20 %, with real alpha), so a
+    loop's own inside corners do not darken, while the bands of different loops or Profiles overlap
+    and darken, as UX asks.
+  - **Precision.** The loops are polylines, so the rings are exact lines and arcs on the 0.001 mm
+    grid. The band's edges then lie within CN3's 0.008 mm of the exact edge.
+  - **Lines on top.** The centre loop is a 1-device-pixel `--cut` line and the item's outline a
+    1-pixel ink line, each over the white casing.
+  - **API.** `curvyo-render-core` gains one public fill of rings with holes, which wraps its
+    crate-private `fill`.
+- **Rejected:** a quad per segment and a disc per vertex in an opaque pre-blended colour, which is
+  how the Toolpath view draws its band today. It is cheaper and runs no `i_overlay` pass, but it
+  cannot darken where two bands overlap (UX's rule), and it gives the test no edges to read.
+- **What the tests read.** A `#[doc(hidden)] pub` read gives each item's loops and band rings in
+  page mm. Criterion 24: the band's edges against the rectangle and the circle, within 0.01 mm.
+  Criterion 26: the loops against the XY of the job's cutting moves, within 0.01 mm.
+- **Toolpath view** (criterion 31). It gains the arrowheads through the existing `ToolpathArrow`.
+  Its own band keeps the per-segment `thick_line`, whose wedge gaps at convex corners are a finding
+  for UX: the band of this note could serve both views.
+
+**CN13. Budgets** (criterion 32; release, `Session::frame_draw_list`, OV7).
+- **(b) 16 ms and (c) 16 ms** are confirmed.
+- **(a) 100 ms and (d) 100 ms** are confirmed on one condition. 1,000 items' `profile_loops` plus
+  their band rings are unmeasured: per item, one offset with exact pieces and one `stroke_outline`.
+  The plan's first task times them in release on the 20-node item.
+- **If they exceed 80 ms,** the lead brings the numbers to the architect before the view is built.
+  There are no ticks in this slice.
+- **Lead decision 2026-11-29 (Proposal), after the probe** (`stroke_outline` about 590 ms per
+  1,000 items in release): the band is not a `stroke_outline` but the region between two offsets
+  of the item that the offsetter already makes, filled even-odd in `--tool-band`: Outside between
+  the outline (offset 0) and offset +2r, Inside between offset 0 and offset -2r (holes mirrored),
+  on the line between -r and +r (slice 3). One more offset per item, about 24 ms per 1,000 items.
+  `curvyo-cnc-core::band_rings` makes the rings, `curvyo-render-core::fill_rings` fills them.
+
+## Note 2026-11-29: slices 3 and 4, pocket, drill, tabs and V-carve (Fragen 496 A, 497 A, 500 default A)
+
+Architect, 2026-11-29, for criteria 33 to 60. The shared decisions are S1 to S4 in
+`specs/0159-cutting-plotter/adrs.md`: one format bump per slice, a measured polyline in
+geometry-core, tabs without a family-to-family dependency, and the cache input. This note adds what
+is CNC's own. Everything is a **(Proposal)** unless it quotes a criterion.
+
+**CN14. Slice 3 modules in `curvyo-cnc-core`.**
+- **`operation.rs`** (314 lines). Its kinds are Profile, whose Side gains `OnLine`, then Pocket and
+  Drill. Slice 4 adds V-carve. The options move to `operation_options.rs` once the file passes
+  about 450 lines.
+- **`tools.rs`** (240 lines). A tool's `Kind` is `Flat` or `Drill`, and slice 4 adds `Ball` and
+  `VBit` with an angle and a tip. It holds the fields each kind has, the name from kind and
+  diameter, and the tool pick's filter for each operation kind (criteria 35 and 48).
+- **`profile_toolpath.rs`.** On the line, the loops are the outlines themselves, open paths
+  included (criterion 34).
+- **`pocket.rs`** (new; CN15).
+- **`drill.rs`** (new).
+  - **Points.** Each leaf is drilled at its bounding-box centre.
+  - **Pecks.** The peck moves of criterion 38.
+  - **Warn check.** It counts the holes larger than the drill (criterion 37).
+- **`job.rs`.** Pecks, links and tab lifts are its existing rapid, plunge and feed moves.
+- **`checks.rs`.** It holds the texts of the two warn checks (criteria 37 and 53).
+
+**CN15. Pocket rings** (criterion 36).
+- **Rings.** The first ring is the area offset by -r, through geometry-core `offset`, with the holes
+  growing. Each later ring is a further offset by -Step-over, taken per piece once an offset splits.
+- **Last step.** When a piece's next offset at Step-over is empty, one last ring is tried at -r, and
+  the piece ends there. It is not a loop: after that ring the remaining inradius is below r, because
+  Step-over is at most 90 %. Without this step, a Step-over above 50 % would leave a middle of up to
+  Step-over minus r uncut (check (b)).
+- **Links.** A link between rings is a cutting move when the straight segment lies inside the first
+  ring's region (the region the tool centre may reach without gouging, check (a)). Otherwise it is a
+  retract and a rapid.
+
+**CN16. GRBL drill as `G0` and `G1`** (criterion 38).
+- **Writer.** `write_grbl` already writes rapids as `G0` and plunges and cuts as `G1`. Pecks are
+  plain job moves, so the writer does not change.
+- **Constants.** `PECK_CLEAR_MM` = 0.5 and `PECK_REENTRY_MM` = 0.2, in `drill.rs`.
+- **Virtual GRBL.** It already answers `G81` with error 20, and a test adds `G82` and `G83`. The
+  golden test checks that no word `G8` appears.
+
+**CN17. What a CNC page stores** (criteria 46 and 59; S1).
+- **Profile.** Side `on_line`, and the tabs in `op_options`: `tab_count`, `tab_width_mm`,
+  `tab_height_mm` and `tab_skip_inner`. Own tabs are `tabs.<key>` registers on the operation node,
+  read through S3's codec with CNC's width range.
+- **Pocket.** `op_kind` `pocket`, with `op_options` `{ depth_mm, step_over_pct, direction, tool }`.
+- **Drill.** `op_kind` `drill`, with `op_options` `{ depth_mm, peck_mm, tool }`.
+- **V-carve.** `op_kind` `vcarve`, with `op_options` `{ max_depth_mm, tool }`.
+- **Tools.** In `x.curvyo.cnc.tools`, `kind` is `flat`, `drill`, `ball` or `v_bit`; the key already
+  exists (CN2), and a missing one reads as `flat`. A V-bit adds `angle_deg` and `tip_mm`, and a
+  drill writes no `step_down_mm`.
+- **No record change.** Tools live in the project's register, and `tools/` is slice 5.
+
+**CN18. V-carve** (criteria 52, 53, 55 and 57; amends ADR 0063 §3 and ADR 0003 §5 by their notes
+of 2026-11-29).
+- **The axis into the corners (geometry-core).**
+  - **API.** A new public `carve_axis(outlines, tolerance) -> Result<CarveAxis, CentreLineError>`
+    gives axis edges and rings as `(point, clearance)` samples in mm.
+  - **The parameter.** It runs `medial_axis` with an `Ends` parameter. `Ends::Trimmed` is today's
+    clean-up for centre lines, unchanged, and their goldens stay byte-identical. `Ends::Corners {
+    tolerance }` is for carving, in a new `medial_axis/corners.rs`. The parameter has two users,
+    centre lines and carving, so it is not a speculative flag.
+  - **What carving keeps.** The raw graph already reaches every convex corner through its `Tip`
+    nodes at radius 0. Carving skips the end trim, the steep trim and the corner settle. A leaf run
+    is kept up to the first sample whose disc reaches within the tolerance of its tip, and a spur is
+    dropped when its junction's disc already does.
+  - **Effect.** A 90 degree corner keeps its run to about 0.034 mm of the tip, and the spurs of
+    flattening noise go, so no stray retracts reach criterion 57.
+  - **Tolerance.** 0.01 mm.
+  - **Rejected: the trimmed `CentreLines`.** They cut the runs at the corners, which is the problem
+    criterion 52 names.
+- **Depth and the capped contour (`curvyo-cnc-core::vcarve`).**
+  - **Formulas.** The capped radius is r_cap = min(Max depth x tan(A / 2) + Tip / 2, Diameter / 2).
+    The depth at clearance c is z(c) = max(0, (c - Tip / 2) / tan(A / 2)).
+  - **Where c <= r_cap.** The axis is split at c = r_cap, and these parts are cut at z(c).
+  - **Where c > r_cap.** The tip leaves the axis and runs along `offset(region, -r_cap)`, the capped
+    contour, at z(r_cap). That contour meets the axis exactly at the split points.
+  - **What is cut.** The cut at Z = 0 is every point within 2 r_cap of the outline. The uncut middle
+    is `offset(region, -2 r_cap)`: the warn check fires when it is not empty (criterion 53), and the
+    look is the region minus it.
+  - **Passes and order.** Step-down passes clamp each pass at min(z, k x step-down). Branches and
+    contours run nearest-next through `path_order`, as `G1 X Y Z` moves, joined by a retract and a
+    rapid.
+
+**CN19. Tabs on the mill** (criteria 49 to 51).
+- **`profile_tabs.rs`** (new). Tabs are placed on the item's outline through S3, with CNC's count
+  rule.
+- **Width (UX M12: criteria 49 and 50 agree).**
+  - **On the outline.** Width is the bridge left in the material, measured along the outline. It is
+    what is placed, stored, and dragged by the handles.
+  - **On the tool path.** The job maps each tab's centre to the nearest arc of the tool centre path
+    (`MeasuredPolyline::nearest`) and lifts over Width + D there. The tool's radius on each side then
+    leaves a bridge of exactly Width on a straight side, and about Width at a corner.
+- **`job.rs`.** Only the passes below the tab top get the lift: a `G1` to the tab top at the plunge
+  feed, across at the feed, and back down.
+- **Editor.** The laser's handles (S3) serve CNC pages, with the minimum piece equal to the tool
+  diameter.
+
+**CN20. Bands and cache** (criteria 42 and 55; amends CN12 by S4).
+- **Looks.** Every look uses CN13's region between two offsets:
+  - **On the line:** between -w/2 and +w/2. On an open path, an offset of the open polyline with
+    round caps.
+  - **Pocket:** the cleared area is `offset(offset(area, -r), +r)`. That is two offsets, and it
+    equals the union of the rings' bands once check (b) holds; islands stay out.
+  - **Drill:** one disc per point.
+  - **V-carve:** the region minus `offset(region, -2 r_cap)`.
+  - **Ball end mill and V-bit:** w is their cut width at Z = 0 (criterion 55).
+  - **Tabs:** the band is interrupted over the span.
+- **The cache compares** the outlines, the kind, the Side, the tool's kind, diameter, angle and tip,
+  Step-over, Max depth, the Depth for ball end mills and V-bits only, and the tabs' Count, Width,
+  Skip inner shapes and own-tabs register.
+- **It does not compare** the feeds, rpm, Direction, Peck, the tab Height or a flat tool's Depth.
+
+**CN21. Budgets.**
+- **Criterion 47: (b) to (d) confirmed.**
+- **Criterion 47: (a) 25 ms and (e) 500 ms confirmed on one condition.** A Pocket needs about 40
+  ring offsets plus two for its look. The plan's first task times one 100 x 100 mm Pocket in
+  release. If it takes over 20 ms, the lead brings the numbers to the architect.
+- **Criterion 60: (a) confirmed,** as on the laser page (`0139` criterion 25), with the same spans.
+- **Criterion 60: (c) and (d) confirmed.**
+- **Criterion 60: (b) confirmed on one condition.** The carve axis of a 200-node letter is
+  unmeasured, and ADR 0063 §10 gives no bound per letter. The plan's first task probes it in release
+  on criterion 52's rectangle and ring, on a 120 degree hexagon (whether `Tip` nodes reach obtuse
+  corners is unverified) and on a 200-node glyph. If one letter takes over 20 ms, the
+  lead brings the numbers to the architect before V-carve is built.
+
+**Central files.**
+- **C3:**
+  - `curvyo-cnc-core/src/pocket.rs`, `drill.rs`, `profile_toolpath.rs`, `tools.rs` and `job.rs`;
+  - `curvyo-editor-wasm/src/session/cnc/effect.rs`.
+- **C4:**
+  - `curvyo-geometry-core/src/carve_axis.rs`, `medial_axis/corners.rs` and `outline_tabs.rs`;
+  - `curvyo-document-core/src/own_tabs.rs`;
+  - `curvyo-cnc-core/src/vcarve.rs` and `profile_tabs.rs`;
+  - `curvyo-editor-wasm/src/session/operations/tabs.rs`.
+
+**Findings for the PO.**
+- **Criterion 53's test.** With r_cap = 5 mm, the tip runs 5 mm inside each edge and cuts 10 mm from
+  each edge. A 30 mm strip therefore leaves a middle of 30 - 4 x 5 = 10 mm, not 20 mm.
+- **Criterion 55.** "The union of discs along the axis" reads "along the tool path", which includes
+  the capped contour (CN18).
+- **Criterion 52.** "The tip follows the medial axis" holds where the depth is not capped.
+
+## Note 2026-11-30: slice 5, the tool library (Fragen 418 A, 433 A)
+
+Architect, 2026-11-30, for criteria 61 to 70. The library rules L1 to L5 are in
+`specs/0159-cutting-plotter/adrs.md` (note of 2026-11-30). Everything is a **(Proposal)** unless
+it quotes a criterion or an ADR.
+
+**CN22. The tool record** (criteria 61 to 63, 67; ADR 0097 §5).
+- **File:** `tools/<uuid>.json`, `kind = "cnc"`, first `format_version` **1** (a new directory),
+  at most 64 KiB. The browser key is `curvyo.tools/<id>`. Losers are hidden `<uuid>.conflict.json`,
+  as in `machines/`.
+- **Body:** `{ named, tool: <the x.curvyo.cnc.tools entry without id>, feeds: [{ material,
+  feed_mm_min, plunge_mm_min, spindle_rpm, step_down_mm }] }`, with at most 100 rows.
+  - `named` turns true at the first rename (criterion 62).
+  - Default is the tool's own numbers, not a row.
+  - A Drill's rows hold plunge and spindle only.
+- **Ranges** are machine-free (spindle 1 to 100,000 rpm). The page checks against its machine
+  (finding 2).
+- **Built-ins:** four, in code with fixed ids (`builtin-flat-3-175`, `builtin-ball-3-175`,
+  `builtin-v90-12-7`, `builtin-drill-3`), with `Tool::new_of`'s numbers. They are never written,
+  and Copy gives a UUID.
+- **Modules:**
+  - `curvyo-cnc-core/src/tool_file.rs`: read, write and `merge_tool_record` (L1);
+  - `tool_feeds.rs`: the rows, with the material lookup case-insensitive and Default otherwise;
+  - `tool_builtins.rs`.
+  - `tools.rs` (464 lines) gains `name` and `named` and stays under 500 lines through the split.
+
+**CN23. Library list and host** (criterion 67).
+- **The map:** `curvyo-document-core/src/library_list.rs` gains `LibraryKind::Tool`, the map
+  `tools` and `MAX_TOOL_TEXT_BYTES` = 64 KiB.
+- **No list format bump.** The list format **stays 2**, as for `generator_presets` (ADR 0105 §4):
+  a build without tools never reads the map, and entries of another shape are skipped. That amends
+  ADR 0097 §5 (note of 2026-11-30); see finding 1.
+- **Host:** `curvyo-app/src/tools.rs` lists, writes atomically and removes. It gates ids and
+  `.conflict` names as `materials.rs` does, on `curvyo-storage-io`. The browser uses a `host.ts`
+  prefix. Nothing is parsed natively.
+
+**CN24. The project's tools** (criteria 64 to 66, 69).
+- **Stored copies:** `x.curvyo.cnc.tools` stays the register and now holds the stored copies of
+  the tools the page's operations use. Entries gain `name`, `named` and `feeds`, and an operation's
+  `tool` is still the id.
+- **Live and stored:** a library tool with that id wins (live). Otherwise the copy is used (stored,
+  "Not in your library"). Copies follow the library at a tool edit and at a save (L5).
+- **Slice 1 to 3 pages and `default`:** an absent register, or the id `default` without a copy,
+  reads silently as the built-in Flat 3.175 mm (the guard, criterion 68). The notice of criterion
+  69 is only for an unknown id without a copy.
+- **Slice 4 pages** read as stored tools with nothing written. When Save to library meets a tool
+  whose id is not a record id (`default`), it gives a fresh UUID and remaps that page's
+  operations' `tool` in the same undo step.
+- **Material:** the page register `x.curvyo.cnc.material` holds the material name; absent means
+  Default.
+- **Feeds** are resolved in cnc-core in this order: the operation's typed override, then the
+  tool's row for the page's material, then Default, plus the warn check.
+- **Bump:** C5 takes **87** (after E8's 86, fixed at the final PR, S1).
+
+**CN25. Budgets** (criterion 70, release, thread CPU time): all confirmed.
+- **(a)** As `0028`.
+- **(b)** Feeds are not in the effect cache key (CN20), so a Material pick on 1,000 Profiles
+  rewrites numbers only.
+- **(c)** As criterion 32 (d).
+
+**Central files.**
+- `curvyo-cnc-core/src/tool_file.rs`, `tool_feeds.rs` and `tools.rs`;
+- `curvyo-document-core/src/library_list.rs`;
+- `curvyo-app/src/tools.rs`;
+- `curvyo-editor-wasm/src/session/cnc/tool_library.rs` and `session/library_sync_kinds.rs`.
+
+**Findings for the PO.**
+1. **Criterion 67:** "the library list format goes up with the first tool entry" reads "stays 2"
+   (CN23). A bump would make every build before C5 refuse the whole list.
+2. **Criterion 61:** the tool's ranges cannot depend on a machine. The record checks wide bounds,
+   and a spindle speed over the machine's maximum becomes a check on the page.
+3. **Criterion 61:** the order of own tools is unspecified. The Proposal is by name, so there is
+   no order file; UX may ask for drag order.
+
+## Note 2026-11-30: slices 6 and 7, tool changes and dialects (Fragen 425 A, 500 A)
+
+Architect, 2026-11-30, for criteria 71 to 94. S1 (`specs/0159-cutting-plotter/adrs.md`) holds:
+one project bump per slice, fixed at the final PR. The GRBL 1.1 facts in CN28 and CN35 were read on
+2026-11-30 in `gnea/grbl` (v1.1h): `grbl/gcode.c`, `doc/markdown/jogging.md` and
+`doc/csv/alarm_codes_en_US.csv`. The plan quotes each with its source, as criterion 16's table does,
+before the first golden. Everything is a **(Proposal)** unless it quotes a criterion.
+
+**CN26. C6 modules in `curvyo-cnc-core`.**
+- **Split first:** `job.rs` (517 lines) moves `Move`, `MoveKind`, `CncJob` and `lengths` into
+  `job_moves.rs`, in a `refactorer` commit with every golden byte-identical.
+- **`tool_runs.rs`** (new, pure): the run order (list order, or grouped in the Tool order), the
+  tool numbers T1, T2, ... in run order, and the change points. It resolves the stored Tool order:
+  an unknown id is dropped with a notice, a tool new to the job is appended in the order of its
+  first operation in the list (criterion 74).
+- **`tool_change.rs`** (new, pure): the steps of one change from the profile's fields:
+  `Spindle off`, `Retract`, `ToChangeHeight`, `Pause(text)`, then with Probe `Probe { distance,
+  feed }`, `SetZ(plate)`, `Retract`, `Pause(text)`, then `SpindleOn(rpm)`, `Dwell(s)`, `Retract`.
+  One step list, two renderers: the writer's words (CN27) and the Toolpath view's moves, stops and
+  readout (criterion 77, `session/cnc/plan.rs`). The steps are not job moves, so `lengths`, the
+  effect cache and the per-item loops do not change.
+- **`CncJob`** gains `runs: Vec<ToolRun { number, tool, rpm, first_move }>`. A one-tool job has
+  one run and no change, so its file is byte-identical (criterion 81).
+- **The trace reference** (criteria 17 and 80): the job's moves with each change's steps expanded
+  by the same positional renderer the Toolpath view uses (`tool_change::positions`), the probe
+  ending at the test's plate. The comparison is in work coordinates, the virtual GRBL's machine
+  positions mapped through its offsets after each `G10 L20`.
+- **`profile.rs`, `profile_file.rs`, `profile_copy.rs`:** the six fields of criterion 82.
+
+**CN27. The GRBL tool change** (criteria 75, 76).
+- **Words** as criteria 75 and 76, from `tool_change.rs`. The spindle start takes the new run's
+  rpm; the job start keeps slice 1's `M3 S` with no dwell.
+- **Comments:** `comment()` maps `(`, `)`, `?`, `!`, `~`, `%`, `;` and every non-printable
+  character to `_`, one rule for every comment. `%` is new; no golden contains one.
+- **Header:** a one-tool job keeps today's `Tool:` line. A job of several tools writes one line per
+  tool, `T<n>: <tool>` in run order.
+
+**CN28. GRBL 1.1 facts confirmed** (criteria 76, 78).
+- **`M0`:** `gc_execute_line` calls `protocol_buffer_synchronize` (every queued move finishes),
+  sets the feed hold and runs the suspend inside `protocol_execute_realtime`: the status reads
+  `Hold:0` and `~` resumes. The `ok` for the `M0` line therefore comes only after the resume, and
+  the first unanswered line is the `M0`.
+- **Jog in Hold:** "A jog command will only be accepted when Grbl is in either the 'Idle' or 'Jog'
+  states" (`jogging.md`); in Hold it answers an error. Criterion 76's information line is right.
+- **Probe:** `G91 G38.2 Z-25 F50` is one valid block (distance mode and motion are different modal
+  groups). `[PRB:x,y,z:1]` is in machine coordinates. Alarm 4 when the probe is already in its
+  wrong state at the start (G38.2 and G38.3 already triggered, G38.4 and G38.5 not triggered).
+  Alarm 5 when nothing is touched within the move: **G38.2 and G38.4 only**; G38.3 and G38.5 end
+  without an alarm (finding 4).
+- **`G10 L20 P0`:** P0 is the active coordinate system in GRBL 1.1. `G4 P` is in seconds. `M0`
+  leaves the spindle as it is, so criterion 75's `M5` is needed.
+
+**CN29. The virtual GRBL for C6** (`curvyo-connector-core::virtual_grbl`, criterion 78).
+- **`parse.rs`:** G and M numbers become whole tenths (`G38.2` is 382), so `code()` stays exact
+  and the tables can list `G10`, `G28`, `G28.1`, `G30`, `G30.1`, `G38.2` to `G38.5`, `G43.1`, `G49`,
+  `G53`, `G92` and `G92.1`; `L` joins the value words. The `.1` setters are GRBL 1.1's and make
+  `G28`, `G30` and `G92` testable (finding 5).
+- **`coords.rs`** (new): the six work coordinate systems (`G10 L2` and `L20`), the `G92` offset, the
+  `G43.1` tool length offset, the `G28` and `G30` positions and `G53` for one block. Machine =
+  work + offsets. All offsets start at zero, so slice 1 jobs run as today (CN10).
+- **`probe.rs`** (new): `G38.x` toward a plate at machine Z `probe_z` (none: never touches), the
+  contact within 0.001 mm, `[PRB:...]` and alarms 4 and 5.
+- **`M0`:** in the run loop. `mod.rs` (442 lines) first moves that loop into `run.rs`.
+- **Planner time:** `plan_time` counts a probe move to its programmed end (the plate is unknown in
+  the preview) and a pause as 0 s; the view appends "+ 2 tool changes" (criterion 77).
+- **Example:** `grbl_virtual.rs` gains `--probe-z <mm>`.
+
+**CN30. The pause through the connector** (criterion 79). No protocol change, `PROTOCOL_VERSION`
+stays. The GRBL controller fills `Progress.line` with the lines GRBL **answered**
+(`connector-io/src/grbl/controller.rs`, `stream.answered()`; the field's doc comment "Lines sent so
+far" is corrected in the same commit). GRBL holds before answering the `M0` (CN28), so the `M0` is
+line `line + 1`, and the app reads the comment line before it from its own job text. Start/Resume and Stop of `0118` open
+for CNC pages in the footer's family gate; Home, Jog and the Connection group stay slice 8.
+
+**CN31. What C6 stores** (criterion 82; S1).
+- **Page:** the registers `x.curvyo.cnc.group_by_tool` (bool, absent = off) and
+  `x.curvyo.cnc.tool_order` (tool ids). Bump: **88** after C5's 87, fixed at the final PR.
+- **CNC profile record format 11 confirmed.** Record versions count per kind (ADR 0097 §4). As
+  PL17, a build always writes 11, so a build before C6 skips every CNC record saved after it.
+- **Format 10** reads as Probe off, Spin-up 3 s and Change height 30 mm, clamped to the Z travel when
+  that is smaller (finding 6).
+
+**CN32. Budgets C6** (criterion 83, release, thread CPU time): all confirmed. Grouping is a stable
+sort of operations over cached loops; a drag or a switch reorders cached loops into a new job and
+redraws the rings with no geometry.
+
+**CN33. C7: one writer, one rule table, no trait** (criteria 84 to 87, 92).
+- **`OutputFormat`** gains `GrblHal`, `Mach3`, `Mach4` and `LinuxCnc`; `key`, `label`,
+  `extension` and `can_send` (GRBL, grblHAL) are exhaustive matches.
+- **`write_grbl.rs` becomes `gcode/`:**
+  - `mod.rs`: `write_gcode(job, header, format)`, the one move loop for every dialect;
+  - `text.rs`: `number`, `comment` and the line rule;
+  - `rules.rs`: `const fn rules(format) -> Rules`, one exhaustive match. It holds the preamble words,
+    the path mode, the tool change style (`ManualPause`, or `M6` with offset none, `G43` or
+    `G43 H<n>`), the drill style (`Plain` or `Canned`) and the dwell unit;
+  - `manual_change.rs` (GRBL, CN27), `m6_change.rs` and `canned.rs`.
+- **Rejected: a `Dialect` trait** (five implementations would satisfy §5). The dialects differ in a
+  handful of data points and two blocks, while the move loop is most of the text and the source of
+  the GRBL guard. A trait spreads the differences over five types and still needs the enum for the
+  stored key and the pick.
+- **Rejected: five writer functions.** Each would copy the move loop and the arc words, and the
+  GRBL guard would have four copies to drift from.
+- **Codes:** each comes from the controller's documentation recorded in `plan.md`. A test lists
+  every word each dialect writes, so a code outside that list fails.
+
+**CN34. Arcs as G2 and G3** (criteria 88, 90).
+- **Where:** `curvyo-cnc-core/src/arc_fit.rs` (new, pure), a separate pass `fit_arcs(moves)` at the
+  end of `build_job`. Every dialect writes arcs, so the job carries them; the writer, the views
+  and the lengths read the same moves (criterion 90).
+- **`Move`** gains `arc: Option<ArcTo { centre, clockwise }>` in work coordinates. Work Y is up, so
+  the sense is taken after `page_to_work`.
+- **The fit:**
+  - **Input.** Runs of feed moves at constant Z (within 0.0005 mm). Plunges, tab lifts and V-carve
+    are never fitted.
+  - **Candidate.** The circle through the first, middle and last point of a run.
+  - **Accept.** Every vertex lies within 0.009 mm of the circle, and every segment's chord-to-arc
+    gap is at most 0.01 mm. That leaves 0.001 mm for the 3-decimal rounding.
+  - **Limits.** At least three segments, one turning sense, radius 0.5 to 5,000 mm. A sweep over
+    180 degrees is split into equal parts, so a circle is two lines.
+  - **Cost.** Galloping extension with a bisection back, O(n log n) per path.
+  - **Written numbers.** The fit rounds start, end and I J to 3 decimals as the writer will and
+    accepts the arc only when the radii to start and end then differ by at most 0.002 mm (finding
+    2). An arc the writer could not write never enters the job, so file and views stay one.
+  - **Arithmetic.** `+ - * /` and `sqrt` only, so wasm and native agree, as `offset.rs`.
+- **Written:** `G2`/`G3 X Y I J`, with I and J from the written start to the centre, exactly as the
+  fit rounded them. GRBL 1.1 accepts a radius difference up to 0.005 mm (`gcode.c`).
+- **Rejected: `cavalier_contours`** (ADR 0097 §12). It is a second offset engine beside ADR 0003
+  §4's and would re-cut every Profile and Pocket through it. Circles drawn by the maker would still
+  need fitting.
+- **Rejected: fitting in the writer only.** The views would then draw chords while the file holds
+  arcs (criterion 90).
+- **The re-cut** of the earlier GRBL goldens is one commit. The old files move to
+  `curvyo-cnc-core/tests/fixtures/flattened/` for criterion 88's comparison, which is vertex-based
+  in both directions (finding 3). A second, permanent test compares every golden's job with and
+  without `fit_arcs` within 0.01 mm. A later slice that re-cuts these toolpaths deletes
+  `flattened/` in its PR.
+
+**CN35. The virtual GRBL runs arcs** (criterion 89). `virtual_grbl/arc.rs` (new) is GRBL 1.1's
+`mc_arc`:
+- **Segments:** chords within `$12` (0.002 mm), with its small-angle correction.
+- **Forms:** centre (`I J K`) and radius (`R`).
+- **Errors:** the arc entries of criterion 16's table. Error 33 (invalid target) is a radius
+  difference over 0.005 mm that is also over 0.001 x r, or over 0.5 mm (`gcode.c`); the radius form
+  fails with GRBL's arc radius error.
+- **One segmentation:** `arc_segments` is public. The Toolpath view draws with it and `plan_time`
+  plans its chords, so the times agree by construction.
+
+**CN36. Canned cycles** (criterion 87).
+- **`G98`, not `G99`** (finding 1). `G98` retracts to the initial level, the safe height, between
+  holes, as the GRBL drill moves do and as clamps on the page need. `G99` rapids at 0.5 mm over the
+  material.
+- **Words:** `R0.5`, `Z-<depth>`, `F<plunge>`, `Q<peck>` on `G83` only.
+- **Comparison:** a drill's moves are compared by their plunges (X, Y and each peck's depth). The
+  re-entry clearance of `G83` is the controller's own (finding 1).
+
+**CN37. The test reader** (criterion 91). `curvyo-cnc-core/tests/support/gcode_read.rs` is test
+code with no connector dependency. It reads `G0` to `G3`, `G90` and `G91`, and `G81` and `G83` with
+`G98`, `G99`, `R`, `Q` and `G80`. It records `T M6` and `G43`, and interpolates arcs within
+0.002 mm.
+
+**CN38. What C7 stores** (criterion 93). The page's profile copy takes the four new
+`output_format` keys. Bump: **92**, fixed at the final PR. **CNC profile record format 12
+confirmed**, always written. An unknown format reads as GRBL with a notice.
+
+**CN39. Budgets C7** (criterion 94, release, thread CPU time).
+- **(b) 30 ms and (c) 100 ms: confirmed.** A dialect pick does not rebuild the job, because every
+  dialect writes arcs; it rewrites the text.
+- **(a) 150 ms: confirmed on one condition.** Fitting adds one pass over the flattened moves. The
+  plan's first task times criterion 60 (a)'s job with fitting in release; if it takes over
+  120 ms, the lead brings the numbers to the architect.
+
+**Central files.**
+- **C6:**
+  - `curvyo-cnc-core/src/tool_runs.rs`, `tool_change.rs`, `job.rs`, `write_grbl.rs` and
+    `profile_file.rs`;
+  - `curvyo-connector-core/src/virtual_grbl/coords.rs`, `probe.rs` and `parse.rs`;
+  - `curvyo-editor-wasm/src/session/cnc/plan.rs`.
+- **C7:**
+  - `curvyo-cnc-core/src/arc_fit.rs`, `gcode/mod.rs`, `gcode/rules.rs`, `gcode/canned.rs` and
+    `profile.rs`;
+  - `curvyo-connector-core/src/virtual_grbl/arc.rs`;
+  - `curvyo-cnc-core/tests/support/gcode_read.rs`.
+  - The re-cut also touches every reader of the GRBL goldens or `G1` text:
+    `curvyo-cnc-core/tests/grbl_goldens.rs` and `slice3_goldens.rs` to `slice5_goldens.rs`,
+    `curvyo-connector-io/tests/grbl_virtual_cnc.rs`, `curvyo-editor-wasm/src/session/cnc/tests.rs`
+    and `curvyo-editor-wasm/tests/send_to_machine.rs`.
+
+**Findings for the PO.**
+1. **Criteria 87 and 91:** use `G98`, not `G99`, so holes are left at safe height as on GRBL. The
+   drill comparison of criterion 91 reads "by plunge points and peck depths", because each
+   controller sets its own `G83` re-entry clearance.
+2. **Criterion 88:** "the end point within 0.001 mm of the arc of its centre" cannot hold for a half
+   circle on 3-decimal numbers. Proposed reading: on the written numbers, the radii to start and end
+   differ by at most 0.002 mm, else that run stays `G1` moves.
+3. **Criterion 88's test:** read as every old move end within 0.01 mm of the new path, and every
+   new move end within 0.01 mm of the old one.
+4. **Criterion 78:** alarm 5 is raised for `G38.2` and `G38.4` only; `G38.3` and `G38.5` end
+   without an alarm.
+5. **Criterion 78:** add `G28.1`, `G30.1` and `G92.1`, GRBL 1.1's setters; without them `G28` and
+   `G30` only go to machine zero.
+6. **Criterion 82:** a profile whose Z travel is below 30 mm reads Change height as its Z travel.

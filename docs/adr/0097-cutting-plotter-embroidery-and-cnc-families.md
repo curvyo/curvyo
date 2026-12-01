@@ -145,6 +145,13 @@ customer's thin-slice-first change requires.
      branch extend its reserved number and re-cut its goldens. Projects saved by a branch build
      the customer looked at may therefore not open after the merge.
 
+   - **Note 2026-11-29 (architect, slices 3 and 4 of `0159`, `0160` and `0161`).** This replaces
+     "at most one bump per family". Each slice that adds a stored shape takes one bump, and slice 2
+     takes none. The numbers are still fixed at the final PR: the next free numbers in build order.
+     Each slice re-cuts its family golden, and the previous slice's golden is its test for "the
+     format before" (`specs/0159-cutting-plotter/adrs.md` S1). Record formats are not affected:
+     they count per kind (decision 4), and the cutter record goes to 11 for its Tools field.
+
 7. **The Ink/Stitch port** (Frage 421 C; mechanics **(Proposal)**).
    - Ink/Stitch is GPL-3.0 (repository licence), and its file headers say "Licensed under the GNU
      GPL version 3.0 or later" (checked in `lib/stitches/fill.py`, 2026-11-27).
@@ -282,3 +289,42 @@ customer's thin-slice-first change requires.
 - **Frage 432 A (MF-EMB-READ):** an imported embroidery design becomes paths per colour with a
   Manual stitch operation; no stitch node kind (decision 9).
 - **Frage 433 A (MF-TOOLS-DIR):** CNC tools in `tools/` with a `tools` list map (decision 5).
+
+## Note 2026-11-30 (architect, slices P5, E5 to E8 and C5)
+
+- **Decision 3:** no shared material, fabric or tool link type. The cutter links per operation;
+  the fabric and the CNC material are picked per page. What they share is the refresh mechanism of
+  ADR 0054 §3 (`specs/0159-cutting-plotter/adrs.md` L5).
+- **Decision 4:** the first record formats are 6 for the cutter material and 7 for the fabric
+  (`materials/`), and 1 for the CNC tool (`tools/`). `material-order.json` holds the ids of every
+  kind, and no family's write drops another's (L3). Sync in `materials/` dispatches on `kind` as it
+  does in `machines/` (L2).
+- **Decision 5, amended:** the `tools` map does **not** raise the library list format. It stays 2,
+  as for `generator_presets` (ADR 0105 §4): a build without tools never reads the map. A bump would
+  make every older build refuse the whole list (`specs/0161-cnc-output/adrs.md` CN23).
+- **Decision 7:** the port also holds own replacements for the upstream library calls its ported
+  functions need, each named in `NOTICE.md`: shapely, networkx (`graph.rs`, so no `petgraph`),
+  numpy, the inkex SVG read of the tiles, and `blake2s` (an own counter-mode PRNG, so no `blake2`).
+  Meander tiles are upstream data. Each tile is ported only with a `NOTICE.md` row that names its
+  adding commit, "authors: see git history" and its licence basis. A tile whose source is unstated is not ported
+  (`specs/0160-embroidery/adrs.md` EM18, EM23).
+
+## Note 2026-11-30 (architect, slices C6, C7, E9 to E11, P6 to P8)
+
+- **Decision 2:** `0139`'s start point and direction codec moves from laser-core into
+  document-core `own_entries.rs`, as the tabs did (S3), so embroidery uses it with no
+  family-to-family edge (`specs/0160-embroidery/adrs.md` EM28). CutcutGo's G-code text rules are
+  about 30 lines copied in cutter-core, not shared through cnc-core or connector-core; both
+  crates' goldens pass connector-core's line check (`specs/0159-cutting-plotter/adrs.md` PL28).
+- **Decision 7:** the Licences view's data is the crates' `NOTICE.md` and licence texts compiled
+  in with `include_str!` and assembled in `curvyo-editor-wasm/src/licences.rs` (EM36).
+- **Decision 8, amended:** the virtual GRBL is GRBL 1.1 only. grblHAL, Mach3, Mach4 and LinuxCNC
+  files are checked by a test-only reader in cnc-core (`specs/0161-cnc-output/adrs.md` CN37). The
+  GPGL writer is own code from Graphtec's GP-GL reference and the protocol notes of
+  inkscape-silhouette's documentation (PL26). CutcutGo's source is read for facts only.
+- **Decision 12:** `cavalier_contours` stays out. G2/G3 arcs are fitted on the flattened toolpath
+  in cnc-core `arc_fit.rs` (CN34). pyembroidery is pinned by commit (`c16d1b46`, the DST pin), not
+  by release. `petgraph` is still out; the E9 travel graph is a second own module, `multigraph.rs` (networkx
+  `MultiGraph`, keyed edges, networkx edge order, eulerize), beside the meander's `graph.rs`
+  (`specs/0160-embroidery/adrs.md` EM39, amended 2026-11-30).
+- **Dialects** are one writer with a rule table chosen by an exhaustive match, not a trait (CN33).
