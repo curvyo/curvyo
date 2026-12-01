@@ -19,7 +19,7 @@ assigned in the order the folders are created** and a row sits in the group of
 its state, so inside a group the numbers can be out of order (the order the
 lead starts the waiting ones is in "Proposed build order" below).
 
-The next free number is 0169; the next free Frage is 486 (the number history is in
+The next free number is 0170; the next free Frage is 489 (the number history is in
 "State of the list" below).
 
 Columns: **No.** = folder number. **MVP slice** = the label the same feature
@@ -64,6 +64,7 @@ own entry when the customer schedules it.
 
 | No. | Slug | What it delivers | Status | Priority | Requirements | MVP slice |
 |---|---|---|---|---|---|---|
+| 0169 | `connector-launch` | Start the machine connector from the app's Machine tab (desktop app: as a background program on the same computer) and set its options there (serial port, baud, listen port). Customer request 2026-12-01. Reserved; Fragen 486 to 488; folder follows with the story. | Reserved | Should | R-MFG-011 | - |
 | [0168](0168-slider-wheel/) | `slider-wheel` | Every slider of the app also answers the mouse wheel: one notch is one keyboard step, Shift a large step, a burst of notches is one undo step. Customer request 2026-11-30. | Ready (built on `story/slider-wheel`; Done with its PR) | Should | R-EDIT-055 | - |
 | [0022](0022-color-management/) | `color-management` | Palettes, thread palettes for embroidery, colour history, other colour models. A sketch for the customer, after the MVP. | Draft | Could | R-EDIT-017 | - |
 | [0063](0063-manufacturing-workbenches/) | `manufacturing-workbenches` | Epic, reworked for concept A (accepted by the customer 2026-11-05): the machine's bed is an ordinary page of kind Laser; the tools follow the active page, no workbench switcher; designs come in as live linked clones or placed pages; an ordered operation list per output page with assignment at any depth and a Cuts last switch; fixtures as selectable objects with fixture jobs. Slices 0098 to 0103, then 0028 and 0029. Fragen 147 to 156 answered. Customer request of 2026-10-17. | Draft (epic; concept A accepted 2026-11-05) | Should | R-MFG-001 to R-MFG-010 | - |
@@ -241,6 +242,7 @@ prioritises them.
 
 The state lines as the product owner wrote them:
 
+State of this list: 2026-12-01: 0169 `connector-launch` reserved (customer: start the connector from the Machine tab, settings there); Fragen 486 CONNECTOR-WHERE, 487 CONNECTOR-LIFE, 488 CONNECTOR-SETTINGS taken; next free number 0170, next free Frage 489.
 State of this list: 2026-11-30 (built): 0168 `slider-wheel` specified and built on `story/slider-wheel` (criteria 1 to 12, frontend only, no Frage); next free number 0169, next free Frage 486.
 State of this list: 2026-11-30 (later): 0168 `slider-wheel` reserved (customer: every slider also by mouse wheel); next free number 0169, next free Frage 486.
 State of this list: 2026-11-29 (after PR #547): 0167 `hinge-box` slice 4 In wall Ready (criteria 34 to 41; ADR 0106 Amendment 3, UX notes revision 5); no Frage taken (checked against origin/main), next free Frage 484, next free number 0168.
