@@ -207,6 +207,12 @@ impl GrblController {
                 self.info = Some(ControllerInfo {
                     name: "GRBL".to_owned(),
                     firmware: found.version.clone(),
+                    dialect: curvyo_connector_core::Dialect::Gcode,
+                    mode: Some(if self.spindle {
+                        curvyo_connector_core::JobMode::Spindle
+                    } else {
+                        curvyo_connector_core::JobMode::Laser
+                    }),
                     port: Some(self.port.clone()),
                     baud: Some(self.baud),
                     settings: Some(self.settings.to_wire()),

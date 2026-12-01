@@ -88,6 +88,22 @@ pub fn choice_of(
             baud: *baud,
             spindle: false,
             timing,
+            cutter: None,
+        }),
+        C::HpglSerial {
+            port,
+            baud,
+            flow_control,
+        } => ControllerChoice::Serial(crate::hub::SerialSettings {
+            port: port.clone(),
+            baud: *baud,
+            spindle: false,
+            timing,
+            cutter: Some(*flow_control),
+        }),
+        C::GpglUsb { device } => ControllerChoice::Usb(crate::hub::UsbSettings {
+            device: device.clone(),
+            timing,
         }),
         C::Fake {
             lines_per_second,

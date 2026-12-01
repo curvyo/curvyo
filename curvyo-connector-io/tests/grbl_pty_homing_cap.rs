@@ -48,6 +48,7 @@ fn server(link: &Path, state: &Path) -> RunningServer {
             baud: 115_200,
             spindle: false,
             timing: timing(),
+            cutter: None,
         }),
         require_local_start: false,
         connector_name: "Test connector".to_owned(),

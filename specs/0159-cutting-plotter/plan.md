@@ -670,3 +670,81 @@ never on a machine.
   only the two new `.nc` goldens; every earlier golden is byte-identical (criterion 89).
 - `cargo nextest run -p curvyo-connector-io --test grbl_virtual_cnc`; `-p curvyo-editor-wasm
   --test plotter_page_format_v95`; the budgets with `--profile nightly`.
+
+## Slice 9: send (criteria 92 to 103; adrs S6, PL29 to PL33)
+
+### Affected crates/modules
+
+- `curvyo-connector-core`: `message` (`Dialect`, `JobMode`, `SubmitJob.dialect/mode`,
+  `ControllerInfo.dialect/mode`, `RejectReason::DialectMismatch/ModeMismatch`), `handshake`
+  (protocol 1, close text from the constant), `assembly` (`JobShape`, ETX for GP-GL, commands per
+  dialect), `config` (format 2, `hpgl-serial`, `gpgl-usb`, `FlowControl`, `usb_ids`), `machine`
+  (`Machine::speaking`, the refusal before assembly), `job_list` (an entry keeps its dialect; a
+  laser entry is stored as before); goldens `submit_job*.json`, `welcome*.json`,
+  `errors/unsupported_protocol.json` re-cut, `submit_job_gpgl.json`, `welcome_hpgl.json`,
+  `job_rejected_dialect_mismatch.json` new.
+- `curvyo-connector-io`: `hpgl/controller.rs` and `gpgl/controller.rs` (pure, the third and
+  fourth `Controller`), `usb_link.rs` (feature `usb`, `nusb`), `serial_link.rs` (flow control;
+  no GRBL reset written to a cutter), `hub` (`SerialSettings.cutter`, `ControllerChoice::Usb`,
+  `attach_usb`, "Cutter disconnected"), `supervisor` (the USB thread, or "This connector was
+  built without USB support."), `server::choice_of`, `job_send` (`send_shaped`; a file from disk
+  takes the controller's dialect and mode); `tests/plotter_send_0159.rs`.
+- `curvyo-connector-server`: the `usb` feature on.
+- `frontend`: the protocol texts of criterion 94.
+
+### Tasks
+
+- [x] P9.1 Core: protocol 1, dialect and mode, refusal, ETX byte rule, commands, goldens (94, 95).
+- [x] P9.2 Core: `connector.toml` format 2 with the two kinds and `flow_control` (93).
+- [x] P9.3 IO: HPGL controller, chunks, XON/XOFF, Pause, Stop `;PU;` (97).
+- [x] P9.4 IO: GP-GL controller, ESC ENQ polls, not-ready words, Done after ready (98).
+- [x] P9.5 IO: `usb_link.rs` with `nusb`, the hub and supervisor wiring, RTS/CTS port setting (93).
+- [x] P9.6 IO: goldens end to end at the hub seam: HPGL with XOFF at 256 bytes, GP-GL with three
+  not-ready polls, refusal, cutter lost (95, 100); CutcutGo on the virtual GRBL in spindle mode
+  (existing `grbl_virtual_cnc`, now `gcode`/`spindle`).
+- [x] P9.7 Front end: "older" and "newer than the app" (94).
+- [ ] P9.8 Session and front end: Send to machine on HPGL, GPGL and CutcutGo pages with the
+  page's dialect and mode, Send greyed by connector type, Connection group, footer (92, 95, 96,
+  99; ux-notes 26). **Open.**
+- [ ] P9.9 `examples/hpgl_fake.rs` on a pseudo-terminal and the pty end-to-end run (100 a). **Open.**
+- [ ] P9.10 Budgets (103). **Open.**
+
+### Dependency (Proposal)
+
+- `nusb = "=0.2.9"` in `curvyo-connector-io` behind the feature `usb` (on in
+  `curvyo-connector-server`): Apache-2.0 OR MIT, pure Rust (no libusb), the USB access ADR 0097 §12
+  names. It brings
+  `io-kit-sys` and `mach2` on macOS only. `cargo deny check`: advisories, bans, licences and
+  sources ok.
+
+### Sources (fetched 2026-12-01; read for facts only, nothing copied)
+
+- `fablabnbg/inkscape-silhouette` `Commands.md` (branch `main`): ESC ENQ (`\x1b\x05`) "Query
+  Status", reply `"%d\x03"`, "0 ready, 1 moving, 2 empty tray", answered before initialise;
+  ESC EOT initialise; `H` home (G); no abort command.
+- The same repository's `silhouette/Graphtec.py` (GPLv2, read only for the ids and words): vendor
+  `0x0b4d`; products CC200-20 `0x110a`, CC300-20 `0x111a`, Cameo `0x1121`, Portrait `0x1123`,
+  Cameo 2 `0x112b`, Cameo 3 `0x112f`, Portrait 2 `0x1132`, Cameo 4 `0x1137`, 4 Plus `0x1138`,
+  4 Pro `0x1139`, Portrait 3 `0x113a`, Portrait 4 `0x113f`, Cameo 5 `0x1140`, 5 Plus `0x1141`,
+  Cameo Pro Mk II `0x1146` (the Cameo 5 Alpha's own vendor `0x3844` is left out); status words
+  `0` ready, `1` moving, `2` unloaded. The not-ready line reads "Cutter not ready: unloaded.".
+- **Stop on GP-GL (Proposal):** ETX ends a command cut off midway, then `M0,0` ETX moves to the
+  origin with the tool up, the end every job of our writer has; the sources name no abort.
+
+### Deviations and findings (Proposal)
+
+- **File sends:** a job file sent from disk (`connector_send_job`, Send job) takes the dialect
+  and mode the connector reported, so laser and CNC sending work unchanged; a page that knows its
+  own dialect uses `send_shaped`.
+- **Old guards:** the tester guards "fixtures unchanged since main" and "protocol stays 0"
+  (`acceptance_0118`, `0127`, `0133`, `0064`, `trust`, `ctl_setup_0128`) now name the six
+  protocol 1 re-cuts and protocol 1; for the tester to confirm.
+- **A `Welcome` of protocol 0** still decodes (`dialect` defaults to `gcode`); a `SubmitJob`
+  without `dialect` is malformed. A G-code `SubmitJob` without `mode` is `ModeMismatch`.
+- **`list.json`** stays format 1: an entry stores `dialect` and `mode` only when they are not
+  G-code for a laser.
+
+### Validation
+
+- `cargo nextest run -p curvyo-connector-core -p curvyo-connector-io -p curvyo-connector-server
+  -p curvyo-connector-ctl --features curvyo-connector-io/usb`; `cargo deny check`.

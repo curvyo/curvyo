@@ -763,7 +763,7 @@ mod tests {
         let TestAnswer::Maintenance { protocol, version } = answer else {
             panic!("{answer:?}");
         };
-        assert_eq!(protocol, 0);
+        assert_eq!(protocol, 1);
         assert_ne!(version, "");
     }
 

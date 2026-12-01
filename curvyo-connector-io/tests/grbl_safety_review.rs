@@ -77,6 +77,8 @@ fn direct_start(bench: &mut Bench, text: &str) -> Vec<Event> {
         job_id: job_id(77),
         name: "direct.gcode".into(),
         kind: JobKind::Job,
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         text: text.into(),
     };
     let command = ControllerCommand::Start { job_id: job.job_id };
@@ -101,6 +103,8 @@ fn g34_laser_mode_unknown_refuses_every_job_and_the_controller_refuses_start_too
             job_id: job_id(9),
             name: "unknown.gcode".into(),
             kind: JobKind::Job,
+            dialect: curvyo_connector_core::Dialect::Gcode,
+            mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: job.len() as u64,
             sha256: "0".repeat(64),
         },
@@ -329,6 +333,8 @@ fn a_controller_in_the_door_state_takes_no_job() {
             job_id: job_id(5),
             name: "door.gcode".into(),
             kind: JobKind::Job,
+            dialect: curvyo_connector_core::Dialect::Gcode,
+            mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: text.len() as u64,
             sha256: "0".repeat(64),
         },

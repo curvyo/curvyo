@@ -98,8 +98,19 @@ fn port_group(_port: &str) -> Option<String> {
     None
 }
 
+/// The port's flow control: the operating system's RTS/CTS for an HPGL cutter set so; none for
+/// GRBL and for XON/XOFF, which the HPGL controller reads itself (`specs/0159` adrs PL30).
+#[must_use]
+pub fn flow_control_of(settings: &SerialSettings) -> serialport::FlowControl {
+    match settings.cutter {
+        Some(curvyo_connector_core::FlowControl::RtsCts) => serialport::FlowControl::Hardware,
+        _ => serialport::FlowControl::None,
+    }
+}
+
 fn open(settings: &SerialSettings) -> Result<Box<dyn SerialPort>, serialport::Error> {
     serialport::new(&settings.port, settings.baud)
+        .flow_control(flow_control_of(settings))
         .timeout(READ_TIMEOUT)
         .open()
 }
@@ -157,7 +168,10 @@ impl Link {
             format!("Lost the controller: {error}"),
             now,
         );
-        if let Some(mut port) = self.port.take() {
+        if let Some(mut port) = self.port.take()
+            && self.settings.cutter.is_none()
+        {
+            // GRBL's reset; a cutter has none every model takes.
             let _ = port.write_all(SAFETY);
         }
         self.next_try = now + self.settings.timing.retry;

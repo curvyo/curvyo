@@ -3,6 +3,9 @@
 // the host says, which job buttons apply in which state, and the number formats. Pure, so the
 // tests load it without a bundler.
 
+/** The connector protocol this app speaks (`PROTOCOL_VERSION` of `curvyo-connector-core`). */
+export const APP_PROTOCOL = 1;
+
 /** The state of the connector's job, as the protocol sends it (`State` in `curvyo-connector-core`). */
 export type JobState =
   | {
@@ -165,7 +168,12 @@ export function errorLine(error: LinkError): Line {
     case "noLongerPaired":
       return neutral("No longer paired");
     case "protocolMismatch":
-      return failure(`Protocol mismatch: app 0, connector ${error.connector}`);
+      // `specs/0159` criterion 94: the app speaks protocol 1.
+      return failure(
+        error.connector < APP_PROTOCOL
+          ? "This connector is older than the app."
+          : "This connector is newer than the app. Update the app.",
+      );
     case "inMaintenance":
       return failure("Connector in maintenance mode");
     case "memberOnly":

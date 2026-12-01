@@ -56,6 +56,8 @@ fn submit(job_id: Uuid, kind: JobKind, text: &str) -> Message {
         job_id,
         name: "job".into(),
         kind,
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: text.len() as u64,
         sha256: sha_hex(text.as_bytes()),
     }
@@ -331,12 +333,14 @@ fn p2_fixed_encoding_per_message() {
         (
             submit(j1(), JobKind::Job, "G0\n"),
             json!({"type": "SubmitJob", "job_id": uuid, "name": "job",
-                   "kind": "Job", "bytes": 3, "sha256": sha_hex(b"G0\n")}),
+                   "kind": "Job", "dialect": "gcode", "mode": "laser",
+                   "bytes": 3, "sha256": sha_hex(b"G0\n")}),
         ),
         (
             submit(j1(), JobKind::Frame, ""),
             json!({"type": "SubmitJob", "job_id": uuid, "name": "job",
-                   "kind": "Frame", "bytes": 0, "sha256": sha_hex(b"")}),
+                   "kind": "Frame", "dialect": "gcode", "mode": "laser",
+                   "bytes": 0, "sha256": sha_hex(b"")}),
         ),
         (
             chunk(j1(), 4, "G1"),
@@ -543,10 +547,10 @@ fn p5_size_is_checked_before_parsing() {
 // P6, P7: version check
 // ---------------------------------------------------------------------------
 
-// P6: the protocol constant is 0 (ADR 0035 section 6).
+// P6: the protocol constant is 1 since `specs/0159` criterion 94 (ADR 0035 section 6).
 #[test]
 fn p6_protocol_constant_is_zero() {
-    assert_eq!(PROTOCOL_VERSION, 0);
+    assert_eq!(PROTOCOL_VERSION, 1);
 }
 
 // P6: a matching Hello passes.
@@ -561,7 +565,7 @@ fn p6_matching_hello_passes() {
 // nothing is accepted.
 #[test]
 fn p6_mismatch_higher_or_lower_closes_and_accepts_nothing_after() {
-    for protocol in [1u32, 2, 9999, u32::MAX] {
+    for protocol in [0u32, 2, 9999, u32::MAX] {
         let mut h = Handshake::new();
         match h.on_message(&hello(protocol)) {
             Outcome::Close(Message::Error { code, .. }) => {
@@ -734,6 +738,8 @@ fn p11_bytes_above_64_mib_refused_before_chunks() {
         job_id: j1(),
         name: "big".into(),
         kind: JobKind::Job,
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: MAX_JOB_BYTES + 1,
         sha256: "00".repeat(32),
     });
@@ -750,6 +756,8 @@ fn p11_bytes_exactly_64_mib_is_accepted() {
         job_id: j1(),
         name: "max".into(),
         kind: JobKind::Job,
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: MAX_JOB_BYTES,
         sha256: "00".repeat(32),
     });

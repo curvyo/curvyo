@@ -166,6 +166,8 @@ impl Bench {
             job_id: id,
             name: "bench.gcode".into(),
             kind: JobKind::Job,
+            dialect: curvyo_connector_core::Dialect::Gcode,
+            mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: text.len() as u64,
             sha256: sha256_hex(text),
         });
@@ -193,6 +195,8 @@ impl Bench {
             job_id: id,
             name: "frame".into(),
             kind: JobKind::Frame,
+            dialect: curvyo_connector_core::Dialect::Gcode,
+            mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: text.len() as u64,
             sha256: sha256_hex(text),
         });

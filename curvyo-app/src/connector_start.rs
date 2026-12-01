@@ -132,6 +132,8 @@ mod tests {
                 job_id,
                 name: "page".to_owned(),
                 kind: JobKind::Job,
+                dialect: curvyo_connector_core::Dialect::Gcode,
+                mode: Some(curvyo_connector_core::JobMode::Laser),
                 bytes: 3,
                 sha256: "3b7fe25639867d0e186bd77a042b8cfd7a1dc313b72ce8603a5681a9093ac19c"
                     .to_owned(),

@@ -35,6 +35,8 @@ pub fn submit(text: &str, kind: JobKind) -> Message {
         job_id: job_id(),
         name: "coaster.gcode".to_owned(),
         kind,
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: text.len() as u64,
         sha256: sha256_hex(text),
     }

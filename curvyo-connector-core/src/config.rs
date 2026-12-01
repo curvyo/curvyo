@@ -6,8 +6,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::count::count;
 
-/// The format this build reads and writes.
-pub const CONFIG_FORMAT: u32 = 1;
+/// The format this build writes; it reads every format from 1 up to it. 2 since `specs/0159`
+/// slice 9 (the kinds `hpgl-serial` and `gpgl-usb`, `flow_control`; adrs PL30).
+pub const CONFIG_FORMAT: u32 = 2;
 /// The longest connector name and owner label, in characters (A16).
 pub const MAX_LABEL: usize = 64;
 /// The longest client name, in characters (A16).
@@ -20,6 +21,8 @@ pub const MAX_BAUD: u32 = 4_000_000;
 pub const MAX_LINES_PER_SECOND: u32 = 10_000;
 /// The baud rate a `grbl-serial` controller without `baud` gets.
 pub const DEFAULT_BAUD: u32 = 115_200;
+/// The baud rate an `hpgl-serial` controller without `baud` gets (`specs/0159` criterion 93).
+pub const DEFAULT_HPGL_BAUD: u32 = 9_600;
 /// The pace a fake controller without `lines_per_second` gets.
 pub const DEFAULT_LINES_PER_SECOND: u32 = 20;
 
@@ -53,6 +56,23 @@ pub enum ControllerConfig {
         #[serde(default = "default_baud")]
         baud: u32,
     },
+    /// An HPGL cutter on a serial port (`specs/0159` criterion 93).
+    HpglSerial {
+        /// The port path.
+        port: String,
+        /// Its baud rate.
+        #[serde(default = "default_hpgl_baud")]
+        baud: u32,
+        /// How the cutter holds the stream.
+        #[serde(default)]
+        flow_control: FlowControl,
+    },
+    /// A GP-GL cutter (Silhouette, Graphtec) on USB (`specs/0159` criterion 93).
+    GpglUsb {
+        /// The device as `vendor:product` in hex (`0b4d:1137`); absent: the first known one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        device: Option<String>,
+    },
     /// The fake controller: nothing moves.
     Fake {
         /// Its pace.
@@ -64,8 +84,47 @@ pub enum ControllerConfig {
     },
 }
 
+/// How a serial cutter holds the stream (`specs/0159` criterion 93).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FlowControl {
+    /// The cutter sends XOFF (0x13) and XON (0x11).
+    #[default]
+    XonXoff,
+    /// The cutter holds CTS low; the operating system waits.
+    RtsCts,
+}
+
+impl FlowControl {
+    /// Its name in `connector.toml`.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::XonXoff => "xon-xoff",
+            Self::RtsCts => "rts-cts",
+        }
+    }
+}
+
+/// The USB vendor and product id of `device` (`0b4d:1137`), or `None` when it is not two
+/// four-digit hex numbers.
+#[must_use]
+pub fn usb_ids(device: &str) -> Option<(u16, u16)> {
+    let (vendor, product) = device.split_once(':')?;
+    let hex = |part: &str| {
+        (part.len() == 4)
+            .then(|| u16::from_str_radix(part, 16).ok())
+            .flatten()
+    };
+    Some((hex(vendor)?, hex(product)?))
+}
+
 fn default_baud() -> u32 {
     DEFAULT_BAUD
+}
+
+fn default_hpgl_baud() -> u32 {
+    DEFAULT_HPGL_BAUD
 }
 
 fn default_pace() -> u32 {
@@ -136,11 +195,17 @@ impl ConnectorConfig {
     /// # Errors
     /// The first field that breaks a rule.
     pub fn validate(&self) -> Result<(), ConfigError> {
-        if self.format != CONFIG_FORMAT {
+        if self.format > CONFIG_FORMAT {
             return Err(fault(
                 "format",
-                format!("{} is not {CONFIG_FORMAT}", self.format),
+                format!(
+                    "{} was written by a newer version (this one reads 1 to {CONFIG_FORMAT})",
+                    self.format
+                ),
             ));
+        }
+        if self.format == 0 {
+            return Err(fault("format", "0 is not from 1 to 2".to_owned()));
         }
         check_text(&self.name, MAX_LABEL).map_err(|r| fault("name", r))?;
         if let Some(owner) = &self.owner {
@@ -164,27 +229,39 @@ impl ConnectorConfig {
     }
 }
 
+fn check_port(port: &str) -> Result<(), ConfigError> {
+    if port.is_empty() {
+        return Err(fault("controller.port", "is empty".to_owned()));
+    }
+    if port.len() > MAX_PORT_BYTES {
+        return Err(fault(
+            "controller.port",
+            format!("has more than {MAX_PORT_BYTES} bytes"),
+        ));
+    }
+    if port.chars().any(char::is_control) {
+        return Err(fault(
+            "controller.port",
+            "has a control character".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 impl ControllerConfig {
     fn validate(&self) -> Result<(), ConfigError> {
         match self {
-            Self::GrblSerial { port, baud } => {
-                if port.is_empty() {
-                    return Err(fault("controller.port", "is empty".to_owned()));
-                }
-                if port.len() > MAX_PORT_BYTES {
-                    return Err(fault(
-                        "controller.port",
-                        format!("has more than {MAX_PORT_BYTES} bytes"),
-                    ));
-                }
-                if port.chars().any(char::is_control) {
-                    return Err(fault(
-                        "controller.port",
-                        "has a control character".to_owned(),
-                    ));
-                }
+            Self::GrblSerial { port, baud } | Self::HpglSerial { port, baud, .. } => {
+                check_port(port)?;
                 check_range("controller.baud", *baud, 1, MAX_BAUD)
             }
+            Self::GpglUsb { device } => match device {
+                Some(device) if usb_ids(device).is_none() => Err(fault(
+                    "controller.device",
+                    format!("{device} is not vendor:product in hex (0b4d:1137)"),
+                )),
+                _ => Ok(()),
+            },
             Self::Fake {
                 lines_per_second,
                 alarm_at_line,
@@ -212,6 +289,13 @@ impl ControllerConfig {
     pub fn describe(&self) -> String {
         match self {
             Self::GrblSerial { port, baud } => format!("GRBL on {port}, {baud} baud"),
+            Self::HpglSerial {
+                port,
+                baud,
+                flow_control,
+            } => format!("HPGL cutter on {port}, {baud} baud, {}", flow_control.key()),
+            Self::GpglUsb { device: Some(d) } => format!("GP-GL cutter on USB {d}"),
+            Self::GpglUsb { device: None } => "GP-GL cutter on USB".to_owned(),
             Self::Fake { .. } => "Fake controller: nothing moves".to_owned(),
         }
     }
@@ -277,6 +361,43 @@ mod tests {
         c.listen = Some("[::]:7447".into());
         assert_eq!(c.validate(), Ok(()));
         assert_eq!(c.listen_addr().unwrap().port(), 7447);
+    }
+
+    #[test]
+    fn format_two_adds_the_cutter_kinds_and_format_one_reads_unchanged() {
+        let one = r#"{"format":1,"name":"a","controller":{"kind":"grbl-serial","port":"/dev/x"}}"#;
+        let config: ConnectorConfig = serde_json::from_str(one).unwrap();
+        assert_eq!(config.validate(), Ok(()));
+        let hpgl = r#"{"format":2,"name":"a","controller":{"kind":"hpgl-serial","port":"/dev/x"}}"#;
+        let config: ConnectorConfig = serde_json::from_str(hpgl).unwrap();
+        assert_eq!(
+            config.controller,
+            ControllerConfig::HpglSerial {
+                port: "/dev/x".into(),
+                baud: 9_600,
+                flow_control: FlowControl::XonXoff,
+            }
+        );
+        let rts = r#"{"kind":"hpgl-serial","port":"/dev/x","flow_control":"rts-cts"}"#;
+        assert!(matches!(
+            serde_json::from_str::<ControllerConfig>(rts).unwrap(),
+            ControllerConfig::HpglSerial {
+                flow_control: FlowControl::RtsCts,
+                ..
+            }
+        ));
+        let usb =
+            r#"{"format":2,"name":"a","controller":{"kind":"gpgl-usb","device":"0b4d:1137"}}"#;
+        let config: ConnectorConfig = serde_json::from_str(usb).unwrap();
+        assert_eq!(config.validate(), Ok(()));
+        assert_eq!(usb_ids("0b4d:1137"), Some((0x0b4d, 0x1137)));
+        assert_eq!(usb_ids("0b4d-1137"), None);
+        let mut newer = config;
+        newer.format = 3;
+        assert_eq!(
+            newer.validate().unwrap_err().to_string(),
+            "format: 3 was written by a newer version (this one reads 1 to 2)"
+        );
     }
 
     #[test]

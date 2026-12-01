@@ -8,10 +8,12 @@ use curvyo_connector_core::{Event, StartRule, State};
 
 use curvyo_connector_core::ControllerConfig;
 
-use super::{ControllerChoice, Exchange, Hub, Inner, SerialSettings, machine_for};
+use super::{ControllerChoice, Exchange, Hub, Inner, SerialSettings, UsbSettings, machine_for};
 use crate::controller::Controller;
 use crate::fake_controller::FakeController;
+use crate::gpgl::GpglController;
 use crate::grbl::GrblController;
+use crate::hpgl::HpglController;
 
 impl Hub {
     /// Lets the controller run up to `now` with nothing read (the fake controller's pace).
@@ -88,10 +90,23 @@ impl Hub {
         if inner.serial_port.as_deref() != Some(serial.port.as_str()) {
             return;
         }
-        let controller =
-            GrblController::new(&serial.port, serial.baud, serial.timing, self.at(now))
-                .with_spindle(serial.spindle);
-        inner.controller = Some(Box::new(controller));
+        inner.controller = Some(match serial.cutter {
+            Some(flow) => Box::new(HpglController::new(&serial.port, serial.baud, flow)),
+            None => Box::new(
+                GrblController::new(&serial.port, serial.baud, serial.timing, self.at(now))
+                    .with_spindle(serial.spindle),
+            ),
+        });
+    }
+
+    /// The USB thread claimed the cutter `device` (`vendor:product`): a GP-GL controller drives
+    /// it. A thread that a new configuration replaced attaches nothing.
+    pub fn attach_usb(&self, usb: &UsbSettings, device: &str) {
+        let mut inner = self.lock();
+        if inner.serial_port.as_deref() != Some(usb.link_name().as_str()) {
+            return;
+        }
+        inner.controller = Some(Box::new(GpglController::new(device)));
     }
 
     /// The port `port` failed (read or write error): the controller is lost (G15). A port a new
@@ -101,7 +116,24 @@ impl Hub {
         if inner.serial_port.as_deref() == Some(port) && inner.controller.is_some() {
             let _ = inner.notices.send(notice);
             inner.pending_write.clear();
-            self.drop_controller(&mut inner, now);
+            let cutter = inner
+                .info
+                .as_ref()
+                .is_some_and(|info| info.dialect != curvyo_connector_core::Dialect::Gcode);
+            if cutter {
+                // The job list names it (`specs/0159` criterion 100).
+                inner.controller = None;
+                self.publish_info(&mut inner);
+                let detail = crate::gpgl::controller::DISCONNECTED.to_owned();
+                self.apply(
+                    &mut inner,
+                    Event::ControllerLostWith { detail },
+                    now,
+                    &mut Vec::new(),
+                );
+            } else {
+                self.drop_controller(&mut inner, now);
+            }
         }
     }
 
@@ -165,6 +197,7 @@ impl Hub {
 pub(super) fn serial_port_of(choice: &ControllerChoice) -> Option<String> {
     match choice {
         ControllerChoice::Serial(serial) => Some(serial.port.clone()),
+        ControllerChoice::Usb(usb) => Some(usb.link_name()),
         _ => None,
     }
 }

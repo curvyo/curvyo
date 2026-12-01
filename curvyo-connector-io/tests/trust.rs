@@ -77,7 +77,7 @@ fn q7_a_man_in_the_middle_is_one_wrong_attempt_and_nothing_is_stored() {
         send(
             &mut app,
             &Message::Hello {
-                protocol: 0,
+                protocol: curvyo_connector_core::PROTOCOL_VERSION,
                 software: "relay".into(),
                 version: "0".into(),
             },
@@ -151,7 +151,7 @@ fn q11_the_test_reads_the_controller_protocol_and_version() {
     let rig = rig(20);
     let record = rig.pair("Laptop");
     let (connection, status) = rig.open(&record);
-    assert_eq!(connection.greeting.protocol, 0);
+    assert_eq!(connection.greeting.protocol, 1);
     assert_eq!(connection.greeting.version, env!("CARGO_PKG_VERSION"));
     assert_eq!(connection.greeting.name, "Test connector");
     assert_eq!(

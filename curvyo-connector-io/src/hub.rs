@@ -54,6 +54,25 @@ pub struct SerialSettings {
     pub spindle: bool,
     /// The limits (the tests shorten them).
     pub timing: Timing,
+    /// An HPGL cutter with this flow control instead of GRBL (`specs/0159` criterion 93).
+    pub cutter: Option<curvyo_connector_core::FlowControl>,
+}
+
+/// A GP-GL cutter on USB (`specs/0159` criterion 93).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UsbSettings {
+    /// The device as `vendor:product`; `None`: the first known Silhouette or Graphtec.
+    pub device: Option<String>,
+    /// The limits (the retry of a device that is absent).
+    pub timing: Timing,
+}
+
+impl UsbSettings {
+    /// The name the hub knows the device by, as the serial port's path for GRBL.
+    #[must_use]
+    pub fn link_name(&self) -> String {
+        format!("USB {}", self.device.as_deref().unwrap_or("cutter"))
+    }
 }
 
 /// Which controller the connector has; one choice, so the flags cannot mix (addendum C2).
@@ -63,8 +82,10 @@ pub enum ControllerChoice {
     None,
     /// The fake controller.
     Fake(FakeSettings),
-    /// GRBL on a serial port.
+    /// GRBL, or an HPGL cutter, on a serial port.
     Serial(SerialSettings),
+    /// A GP-GL cutter on USB.
+    Usb(UsbSettings),
 }
 
 /// What the hub is made of.
@@ -184,9 +205,18 @@ impl Refused {
 
 /// The machine for a controller choice: a serial controller confirms Pause, Resume and Stop.
 fn machine_for(choice: &ControllerChoice, start_rule: StartRule) -> Machine {
+    use curvyo_connector_core::{Dialect, JobMode};
     let options = Options { start_rule };
     match choice {
-        ControllerChoice::Serial(_) => Machine::confirming(options),
+        ControllerChoice::Serial(serial) => {
+            let machine = Machine::confirming(options);
+            match (serial.cutter, serial.spindle) {
+                (Some(_), _) => machine.speaking(Dialect::Hpgl, None),
+                (None, true) => machine.speaking(Dialect::Gcode, Some(JobMode::Spindle)),
+                (None, false) => machine,
+            }
+        }
+        ControllerChoice::Usb(_) => Machine::confirming(options).speaking(Dialect::Gpgl, None),
         _ => Machine::new(options),
     }
 }

@@ -16,6 +16,8 @@ fn submit(kind: JobKind, name: &str) -> Message {
         job_id: job_id(),
         name: name.to_owned(),
         kind,
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: 52,
         sha256: HASH.to_owned(),
     }
@@ -60,6 +62,8 @@ fn controller() -> ControllerInfo {
     ControllerInfo {
         name: "/dev/ttyUSB0".to_owned(),
         firmware: "Grbl 1.1h".to_owned(),
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         port: None,
         baud: None,
         settings: None,
@@ -162,6 +166,42 @@ fn all() -> Vec<(&'static str, Message)> {
             Message::JobRejected {
                 job_id: job_id(),
                 reason: RejectReason::HashMismatch,
+            },
+        ),
+        // Protocol 1 (`specs/0159` criterion 94): a GP-GL job, an HPGL cutter, the refusal.
+        (
+            "submit_job_gpgl",
+            Message::SubmitJob {
+                job_id: job_id(),
+                name: "square.gpgl".into(),
+                kind: JobKind::Job,
+                dialect: curvyo_connector_core::Dialect::Gpgl,
+                mode: None,
+                bytes: 52,
+                sha256: HASH.to_owned(),
+            },
+        ),
+        (
+            "welcome_hpgl",
+            Message::Welcome {
+                connector_name: "Workshop Pi".into(),
+                controller: Some(ControllerInfo {
+                    name: "HPGL cutter".to_owned(),
+                    firmware: "flow control xon-xoff".to_owned(),
+                    dialect: curvyo_connector_core::Dialect::Hpgl,
+                    mode: None,
+                    port: Some("/dev/ttyUSB0".to_owned()),
+                    baud: Some(9_600),
+                    settings: None,
+                }),
+                mode: None,
+            },
+        ),
+        (
+            "job_rejected_dialect_mismatch",
+            Message::JobRejected {
+                job_id: job_id(),
+                reason: RejectReason::DialectMismatch,
             },
         ),
         ("status_idle", status(State::Idle, None, None, None)),

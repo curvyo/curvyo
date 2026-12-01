@@ -72,6 +72,7 @@ fn controller(args: &Args) -> ControllerChoice {
                 homing: args.homing_timeout,
                 ..Timing::default()
             },
+            cutter: None,
         })
     } else if args.fake_controller {
         ControllerChoice::Fake(FakeSettings {

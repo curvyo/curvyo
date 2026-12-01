@@ -1,4 +1,4 @@
-//! Assembles a checked job from its chunks (size, order, ASCII, hash).
+//! Assembles a checked job from its chunks (size, order, the dialect's bytes, hash).
 
 use std::fmt::Write as _;
 use std::sync::Arc;
@@ -6,7 +6,7 @@ use std::sync::Arc;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::message::{JobKind, RejectReason};
+use crate::message::{Dialect, JobKind, JobMode, RejectReason};
 
 /// The largest job, in bytes (ADR 0035 §5).
 pub const MAX_JOB_BYTES: u64 = 64 * 1024 * 1024;
@@ -22,8 +22,43 @@ pub struct Job {
     pub name: String,
     /// Job or frame.
     pub kind: JobKind,
-    /// The G-code text.
+    /// Its language (`specs/0159` criterion 94).
+    pub dialect: Dialect,
+    /// What a G-code job drives; `None` for the others.
+    pub mode: Option<JobMode>,
+    /// The text as built: G-code, HPGL or GP-GL.
     pub text: Arc<str>,
+}
+
+impl Job {
+    /// Its commands: lines for G-code and HPGL, ETX-ended commands for GP-GL (adrs PL29).
+    #[must_use]
+    pub fn commands(&self) -> u32 {
+        self.dialect.command_count(&self.text)
+    }
+}
+
+/// What an announced job is: job or frame, its dialect and its mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct JobShape {
+    /// Job or frame.
+    pub kind: JobKind,
+    /// Its language.
+    pub dialect: Dialect,
+    /// What a G-code job drives.
+    pub mode: Option<JobMode>,
+}
+
+impl JobShape {
+    /// A G-code job or frame for a laser: what every job before protocol 1 was.
+    #[must_use]
+    pub const fn laser(kind: JobKind) -> Self {
+        Self {
+            kind,
+            dialect: Dialect::Gcode,
+            mode: Some(JobMode::Laser),
+        }
+    }
 }
 
 /// Why a chunk was not taken.
@@ -40,7 +75,7 @@ pub(crate) enum ChunkError {
 pub(crate) struct Assembly {
     job_id: Uuid,
     name: String,
-    kind: JobKind,
+    shape: JobShape,
     bytes: u64,
     sha256: String,
     next_index: u32,
@@ -56,7 +91,7 @@ impl Assembly {
     pub fn begin(
         job_id: Uuid,
         name: String,
-        kind: JobKind,
+        shape: JobShape,
         bytes: u64,
         sha256: String,
     ) -> Result<Self, RejectReason> {
@@ -66,7 +101,7 @@ impl Assembly {
         Ok(Self {
             job_id,
             name,
-            kind,
+            shape,
             bytes,
             sha256,
             next_index: 0,
@@ -103,7 +138,7 @@ impl Assembly {
     ///
     /// # Errors
     /// [`ChunkError::UnknownJob`] for another `job_id`; otherwise a rejection (gap or repeat is
-    /// `HashMismatch`, size is `TooLarge`, a bad byte is `NotAscii`).
+    /// `HashMismatch`, size is `TooLarge`, a byte outside the dialect's rule is `NotAscii`).
     pub fn push(&mut self, job_id: Uuid, index: u32, text: &str) -> Result<(), ChunkError> {
         if job_id != self.job_id {
             return Err(ChunkError::UnknownJob);
@@ -130,7 +165,8 @@ impl Assembly {
                 return Err(bad);
             }
             self.pending_cr = byte == b'\r';
-            if !(byte == b'\n' || byte == b'\r' || (0x20..=0x7E).contains(&byte)) {
+            let etx = byte == 0x03 && self.shape.dialect == Dialect::Gpgl;
+            if !(etx || byte == b'\n' || byte == b'\r' || (0x20..=0x7E).contains(&byte)) {
                 return Err(bad);
             }
         }
@@ -158,7 +194,9 @@ impl Assembly {
         Ok(Job {
             job_id: self.job_id,
             name: self.name,
-            kind: self.kind,
+            kind: self.shape.kind,
+            dialect: self.shape.dialect,
+            mode: self.shape.mode,
             text: Arc::from(self.text),
         })
     }
@@ -171,17 +209,12 @@ impl Assembly {
 pub(crate) fn check_whole(
     job_id: Uuid,
     name: &str,
+    shape: JobShape,
     bytes: u64,
     sha256: &str,
     text: &str,
 ) -> Result<Job, RejectReason> {
-    let mut assembly = Assembly::begin(
-        job_id,
-        name.to_owned(),
-        JobKind::Job,
-        bytes,
-        sha256.to_owned(),
-    )?;
+    let mut assembly = Assembly::begin(job_id, name.to_owned(), shape, bytes, sha256.to_owned())?;
     let mut rest = text;
     let mut index = 0;
     while !rest.is_empty() {
@@ -207,12 +240,62 @@ mod tests {
 
     #[test]
     fn a_chunk_index_that_would_overflow_is_too_large() {
-        let mut assembly =
-            Assembly::begin(Uuid::nil(), "a".to_owned(), JobKind::Job, 10, String::new()).unwrap();
+        let mut assembly = Assembly::begin(
+            Uuid::nil(),
+            "a".to_owned(),
+            JobShape::laser(JobKind::Job),
+            10,
+            String::new(),
+        )
+        .unwrap();
         assembly.next_index = u32::MAX;
         assert_eq!(
             assembly.push(Uuid::nil(), u32::MAX, "G0"),
             Err(ChunkError::Reject(RejectReason::TooLarge))
         );
+    }
+
+    fn gpgl(text: &str) -> Result<(), ChunkError> {
+        let shape = JobShape {
+            kind: JobKind::Job,
+            dialect: Dialect::Gpgl,
+            mode: None,
+        };
+        let mut assembly =
+            Assembly::begin(Uuid::nil(), "a".to_owned(), shape, 100, String::new()).unwrap();
+        assembly.push(Uuid::nil(), 0, text)
+    }
+
+    #[test]
+    fn etx_ends_gpgl_commands_and_is_refused_in_the_other_dialects() {
+        assert_eq!(gpgl("FN0\u{3}M10,10\u{3}"), Ok(()));
+        assert_eq!(
+            gpgl("M\u{4}"),
+            Err(ChunkError::Reject(RejectReason::NotAscii))
+        );
+        let mut hpgl = Assembly::begin(
+            Uuid::nil(),
+            "a".to_owned(),
+            JobShape {
+                kind: JobKind::Job,
+                dialect: Dialect::Hpgl,
+                mode: None,
+            },
+            100,
+            String::new(),
+        )
+        .unwrap();
+        assert_eq!(
+            hpgl.push(Uuid::nil(), 0, "PU0,0;\u{3}"),
+            Err(ChunkError::Reject(RejectReason::NotAscii))
+        );
+    }
+
+    #[test]
+    fn a_command_ends_at_lf_or_at_etx() {
+        assert_eq!(Dialect::Gcode.command_count("G0\nG1\n"), 2);
+        assert_eq!(Dialect::Hpgl.command_count("IN;\nPU;"), 2);
+        assert_eq!(Dialect::Gpgl.command_count("FN0\u{3}M1,1\u{3}"), 2);
+        assert_eq!(Dialect::Gpgl.command_count(""), 0);
     }
 }

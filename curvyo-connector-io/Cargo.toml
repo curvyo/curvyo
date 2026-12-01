@@ -40,11 +40,16 @@ zeroize = "1"
 # open, arbitrary baud rates, and a pty pair for the tests. MPL-2.0; no libudev (no enumeration).
 # Behind the `serial` feature (architect addendum D2): `curvyoctl` and the app never open a port.
 serialport = { version = "4.10.1", default-features = false, optional = true }
+# The USB link of a GP-GL cutter (`specs/0159` adrs PL31, ADR 0097 §12): pure Rust, Apache-2.0 OR
+# MIT, pinned exactly; only `usb_link.rs` uses it.
+nusb = { version = "=0.2.9", optional = true }
 # `connector.toml` (`specs/0128`, addendum D8); already in the workspace.
 toml.workspace = true
 
 [features]
 default = ["serial"]
+# The USB thread of the GP-GL cutter and the `nusb` dependency (`specs/0159` adrs PL31).
+usb = ["dep:nusb"]
 # The serial port thread of the GRBL controller and the `serialport` dependency.
 serial = ["dep:serialport"]
 

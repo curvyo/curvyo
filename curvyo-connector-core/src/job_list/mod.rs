@@ -13,8 +13,9 @@ pub use chain::{Chain, End, next};
 pub use rights::{Action, may};
 pub use stored::{Dropped, Restored, STORED_FORMAT, StoredCurrent, StoredList, restore};
 
+use crate::assembly::JobShape;
 use crate::machine::Peer;
-use crate::message::ListEntry;
+use crate::message::{Dialect, JobKind, JobMode, ListEntry};
 use crate::millimetres::Millimetres;
 
 /// The most jobs the list holds, waiting, interrupted and in flight together.
@@ -61,9 +62,44 @@ pub struct Entry {
     /// Where it stood then; `None` for a job that never started and in a slice-1 `list.json`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop: Option<StopPoint>,
+    /// Its language; G-code in a `list.json` of protocol 0 (`specs/0159` criterion 94).
+    #[serde(default = "gcode", skip_serializing_if = "is_gcode")]
+    pub dialect: Dialect,
+    /// What a G-code job drives; absent for a laser (so a laser job's entry is as before
+    /// protocol 1) and for the other dialects.
+    #[serde(default, skip_serializing_if = "is_laser_or_none")]
+    pub mode: Option<JobMode>,
+}
+
+const fn gcode() -> Dialect {
+    Dialect::Gcode
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde passes a reference
+fn is_gcode(dialect: &Dialect) -> bool {
+    *dialect == Dialect::Gcode
+}
+
+#[allow(clippy::ref_option, clippy::trivially_copy_pass_by_ref)] // serde passes a reference
+fn is_laser_or_none(mode: &Option<JobMode>) -> bool {
+    matches!(mode, None | Some(JobMode::Laser))
 }
 
 impl Entry {
+    /// The job's shape: a job of its dialect and mode.
+    #[must_use]
+    pub fn shape(&self) -> JobShape {
+        let mode = match (self.dialect, self.mode) {
+            (Dialect::Gcode, None) => Some(JobMode::Laser),
+            (_, mode) => mode,
+        };
+        JobShape {
+            kind: JobKind::Job,
+            dialect: self.dialect,
+            mode,
+        }
+    }
+
     /// The entry as the app sees it at `position` (0 for the current and an interrupted job).
     #[must_use]
     pub fn shown(&self, position: u32) -> ListEntry {
@@ -252,6 +288,8 @@ mod tests {
                 lines: 1,
                 bytes,
                 sha256: String::new(),
+                dialect: crate::message::Dialect::Gcode,
+                mode: Some(crate::message::JobMode::Laser),
                 sent_by: "Phone".into(),
                 run_next_by: None,
                 interrupted_at: interrupted,

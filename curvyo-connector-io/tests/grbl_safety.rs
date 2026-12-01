@@ -423,6 +423,8 @@ fn g34_no_job_is_taken_with_laser_mode_off() {
         job_id: common::grbl_bench::job_id(99),
         name: "m3.gcode".into(),
         kind: curvyo_connector_core::JobKind::Job,
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: text.len() as u64,
         sha256: "0".repeat(64),
     });

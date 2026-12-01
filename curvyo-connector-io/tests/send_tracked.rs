@@ -205,6 +205,8 @@ fn s19_a_transfer_cut_mid_way_does_not_leave_the_connector_busy() {
         job_id: cut_id,
         name: "cut".to_owned(),
         kind: JobKind::Job,
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: big.len() as u64,
         sha256: "0".repeat(64),
     })

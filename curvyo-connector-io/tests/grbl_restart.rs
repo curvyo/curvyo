@@ -46,6 +46,8 @@ fn item(text: &str, exact: bool) -> Item {
             lines: u32::try_from(text.lines().count()).unwrap(),
             bytes: text.len() as u64,
             sha256,
+            dialect: curvyo_connector_core::Dialect::Gcode,
+            mode: Some(curvyo_connector_core::JobMode::Laser),
             sent_by: "Phone".into(),
             run_next_by: None,
             interrupted_at: Some(40),

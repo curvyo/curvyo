@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use super::{BUSY_WORDS, Event, Held, Machine, Output, Peer, People};
 use crate::admin::Role;
-use crate::assembly::{Assembly, ChunkError, Job};
+use crate::assembly::{Assembly, ChunkError, Job, JobShape};
 use crate::job_list::{Action, Chain, End, Entry, Item, may, next};
 use crate::message::{ErrorCode, JobKind, Message, RejectReason, State};
 
@@ -112,7 +112,7 @@ impl Machine {
     /// A `SubmitJob` while a job is held or arriving: a transfer for the list.
     pub(super) fn submit_waiting(
         &mut self,
-        (job_id, name, kind): (Uuid, String, JobKind),
+        (job_id, name, shape): (Uuid, String, JobShape),
         (bytes, sha256): (u64, String),
         sender: &str,
         out: &mut Output,
@@ -122,7 +122,7 @@ impl Machine {
             Self::reject(out, job_id, RejectReason::ListFull);
             return;
         }
-        match Assembly::begin(job_id, name, kind, bytes, sha256) {
+        match Assembly::begin(job_id, name, shape, bytes, sha256) {
             Err(reason) => Self::reject(out, job_id, reason),
             Ok(assembly) => {
                 let transfer = Transfer {
@@ -179,13 +179,15 @@ impl Machine {
                 let entry = Entry {
                     job_id,
                     name: job.name.clone(),
-                    lines: count_lines(&job.text),
+                    lines: job.commands(),
                     bytes,
                     sha256,
                     sent_by: transfer.sender,
                     run_next_by: None,
                     interrupted_at: None,
                     stop: None,
+                    dialect: job.dialect,
+                    mode: job.mode,
                 };
                 let position = self.list.push(Item {
                     entry,
@@ -326,11 +328,14 @@ impl Machine {
         if peer.role == Role::Owner {
             self.note = None;
         }
+        let mode = item.entry.shape().mode;
         self.held = Some(Held {
             job: Job {
                 job_id,
                 name: item.entry.name,
                 kind: JobKind::Job,
+                dialect: item.entry.dialect,
+                mode,
                 text: item.text,
             },
             lines: item.entry.lines,
@@ -442,10 +447,6 @@ impl Machine {
     }
 }
 
-fn count_lines(text: &str) -> u32 {
-    u32::try_from(text.lines().count()).unwrap_or(u32::MAX)
-}
-
 pub(super) fn entry_of(held: &Held) -> Entry {
     Entry {
         job_id: held.job.job_id,
@@ -457,5 +458,7 @@ pub(super) fn entry_of(held: &Held) -> Entry {
         run_next_by: None,
         interrupted_at: None,
         stop: None,
+        dialect: held.job.dialect,
+        mode: held.job.mode,
     }
 }

@@ -117,6 +117,7 @@ fn server(link: &std::path::Path, dir: &std::path::Path, spindle: bool) -> Runni
                 poll_slow: Duration::from_millis(200),
                 ..Timing::default()
             },
+            cutter: None,
         }),
         require_local_start: false,
         connector_name: "Test connector".to_owned(),

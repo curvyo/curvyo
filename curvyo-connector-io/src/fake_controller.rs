@@ -76,6 +76,8 @@ impl FakeController {
         ControllerInfo {
             name: "Fake controller".to_owned(),
             firmware: "curvyo-fake 0".to_owned(),
+            dialect: curvyo_connector_core::Dialect::Gcode,
+            mode: Some(curvyo_connector_core::JobMode::Laser),
             port: None,
             baud: None,
             settings: None,

@@ -87,6 +87,8 @@ mod job_list_0132;
 mod jog_hub;
 #[path = "jog_service_0118.rs"]
 mod jog_service_0118;
+#[path = "plotter_send_0159.rs"]
+mod plotter_send_0159;
 #[path = "restart_hub.rs"]
 mod restart_hub;
 #[path = "send_tracked.rs"]

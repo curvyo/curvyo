@@ -59,6 +59,8 @@ fn a3_every_other_message_answers_maintenance() {
             job_id,
             name: "x.gcode".into(),
             kind: JobKind::Job,
+            dialect: curvyo_connector_core::Dialect::Gcode,
+            mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: 1,
             sha256: "00".repeat(32),
         },

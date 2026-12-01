@@ -21,11 +21,13 @@ use std::time::Duration;
 
 use uuid::Uuid;
 
-use crate::assembly::{Assembly, Job};
+use crate::assembly::{Assembly, Job, JobShape};
 pub(crate) use crate::count::count;
 use crate::job_list::JobList;
 use crate::jog::TravelBox;
-use crate::message::{ErrorCode, JobKind, Message, Progress, RejectReason, State};
+use crate::message::{
+    Dialect, ErrorCode, JobKind, JobMode, Message, Progress, RejectReason, State,
+};
 use crate::millimetres::Millimetres;
 use focus::FocusRun;
 use frame::FrameRun;
@@ -90,6 +92,8 @@ struct Held {
 #[allow(clippy::struct_excessive_bools)] // independent flags of the job machine, each read on its own
 pub struct Machine {
     options: Options,
+    /// The controller's dialect and, for G-code, its mode: what a job must match.
+    speaks: (Dialect, Option<JobMode>),
     /// Pause, Resume and Stop wait for the controller's `Held`, `Resumed` and `Stopped`.
     confirm: bool,
     state: State,
@@ -165,6 +169,7 @@ impl Machine {
     pub fn new(options: Options) -> Self {
         Self {
             options,
+            speaks: (Dialect::Gcode, Some(JobMode::Laser)),
             confirm: false,
             state: State::NoController,
             assembly: None,
@@ -210,6 +215,16 @@ impl Machine {
         Self {
             confirm: true,
             ..Self::new(options)
+        }
+    }
+
+    /// The machine for a controller of `dialect` and, for G-code, `mode` (a new machine speaks
+    /// G-code for a laser): jobs of another dialect or mode are refused (`specs/0159` 95).
+    #[must_use]
+    pub fn speaking(self, dialect: Dialect, mode: Option<JobMode>) -> Self {
+        Self {
+            speaks: (dialect, mode),
+            ..self
         }
     }
 
@@ -415,18 +430,36 @@ impl Machine {
             Message::GetStatus => out.messages.push(self.status()),
             Message::SubmitJob {
                 job_id,
+                kind: JobKind::Frame,
+                dialect,
+                ..
+            } if dialect != Dialect::Gcode || self.speaks.0 != Dialect::Gcode => {
+                Self::reject(out, job_id, RejectReason::DialectMismatch);
+            }
+            Message::SubmitJob {
+                job_id,
                 name,
                 kind: JobKind::Frame,
                 bytes,
                 sha256,
+                ..
             } => self.submit_frame((job_id, name), (bytes, sha256), peer, out),
             Message::SubmitJob {
                 job_id,
                 name,
                 kind,
+                dialect,
+                mode,
                 bytes,
                 sha256,
-            } => self.submit(job_id, name, kind, (bytes, sha256), &peer.name, out),
+            } => {
+                let shape = JobShape {
+                    kind,
+                    dialect,
+                    mode,
+                };
+                self.submit(job_id, name, shape, (bytes, sha256), &peer.name, out);
+            }
             Message::MoveJob { .. } | Message::RemoveJob { .. } | Message::SetRunNext { .. } => {
                 self.list_message(&message, peer, out);
             }

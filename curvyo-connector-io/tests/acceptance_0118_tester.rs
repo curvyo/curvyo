@@ -1106,6 +1106,18 @@ const LONG_HOME: u64 = 20_000;
 // Criterion 3: Home from Idle, Ready, Done, Alarm
 // ---------------------------------------------------------------------------------------------
 
+/// The goldens protocol 1 re-cut (`specs/0159` criterion 94): jobs and controllers carry their
+/// dialect and mode, the close names protocol 1, `connector.toml` format 2 is valid.
+const PROTOCOL_ONE_RECUTS: [&str; 7] = [
+    "config_failures.txt",
+    "messages/submit_job.json",
+    "messages/submit_job_frame.json",
+    "messages/submit_frame.json",
+    "messages/welcome.json",
+    "messages/welcome_grbl.json",
+    "errors/unsupported_protocol.json",
+];
+
 #[test]
 fn c3_home_from_idle_writes_dollar_h_once_reports_homing_then_idle() {
     let mut r = idle(Cfg {
@@ -1357,6 +1369,8 @@ fn c5_home_refused_while_receiving() {
         job_id: id,
         name: "t.gcode".into(),
         kind: curvyo_connector_core::JobKind::Job,
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: text.len() as u64,
         sha256: hash,
     });
@@ -1830,7 +1844,9 @@ fn golden_old_fixtures_are_unchanged_since_main_and_round_trip() {
         for l in text.lines() {
             // jobs.log is a log whose new Home line is appended; every golden message is new or untouched
             assert!(
-                l.starts_with('A') || l.ends_with("jobs.log"),
+                l.starts_with('A')
+                    || l.ends_with("jobs.log")
+                    || PROTOCOL_ONE_RECUTS.iter().any(|f| l.ends_with(f)),
                 "an existing fixture changed: {l}"
             );
         }

@@ -455,6 +455,8 @@ fn q9_an_unpaired_client_gets_pairing_required_and_changes_nothing() {
             job_id: id,
             name: "evil".into(),
             kind: JobKind::Job,
+            dialect: curvyo_connector_core::Dialect::Gcode,
+            mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: 0,
             sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".into(),
         },
@@ -578,6 +580,8 @@ fn q13_refusals_name_the_reason_hold_nothing_and_are_logged() {
         job_id: id,
         name: "hash.gcode".into(),
         kind: JobKind::Job,
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: 3,
         sha256: "0".repeat(64),
     })
