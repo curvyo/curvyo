@@ -36,6 +36,12 @@ pub(crate) fn answer(frame: &Message, job_id: Uuid) -> Option<ListAnswer> {
             code: ErrorCode::OwnerRequired,
             ..
         } => Some(ListAnswer::OwnerRequired),
+        Message::Error {
+            code: ErrorCode::HomeRequired,
+            message,
+        } => Some(ListAnswer::Refused {
+            cause: message.clone(),
+        }),
         Message::Error { code, .. } => Some(ListAnswer::Refused {
             cause: format!("{code:?}"),
         }),
@@ -134,6 +140,16 @@ mod tests {
         assert_eq!(
             answer(&error(ErrorCode::OwnerRequired, "x"), id),
             Some(ListAnswer::OwnerRequired)
+        );
+        assert_eq!(
+            answer(
+                &error(ErrorCode::HomeRequired, "Home the machine first"),
+                id
+            ),
+            Some(ListAnswer::Refused {
+                cause: "Home the machine first".into()
+            }),
+            "a refused restart reads the connector's words"
         );
         assert_eq!(
             answer(&status(State::Running, Some(1234)), id),

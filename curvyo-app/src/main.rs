@@ -19,6 +19,8 @@ mod connector;
 mod connector_frame;
 mod connector_jog;
 mod connector_link;
+mod connector_local;
+mod connector_local_run;
 mod connector_point;
 mod connector_restart;
 mod connector_send;
@@ -105,6 +107,7 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         project::confirm_project_opened,
         project::reset_project,
         project::set_dirty,
+        project::set_job_running,
         project::set_shared,
         project::save_project_bytes,
         library::library_scan,
@@ -207,6 +210,11 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         connector::connector_list_command,
         connector::connector_watch,
         connector::connector_unwatch,
+        connector_local::connector_local_ports,
+        connector_local::connector_local_settings,
+        connector_local::connector_local_status,
+        connector_local::connector_local_start,
+        connector_local::connector_local_stop,
         connector_send::connector_send_page_job,
         device_keys::read_device_keys,
         device_keys::write_document_keys,
@@ -259,6 +267,7 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
+        .manage(connector_local_run::LocalProcess::default())
         .manage(library::LibraryState::default())
         .manage(online::OnlineState::default())
         .manage(workspace_shared::ShareCache::default())

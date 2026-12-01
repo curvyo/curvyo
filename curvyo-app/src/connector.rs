@@ -61,7 +61,7 @@ pub(crate) fn forget_record(
     store.remove(&record_name(profile_id))
 }
 
-fn valid_id(profile_id: &str) -> bool {
+pub(crate) fn valid_id(profile_id: &str) -> bool {
     curvyo_laser_core::is_profile_id(profile_id)
 }
 
