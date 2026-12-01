@@ -178,6 +178,31 @@ pub fn write_gcode(
     format: OutputFormat,
     rpm: Rpm,
 ) -> String {
+    write(job, header, format, rpm, None)
+}
+
+/// Per move of `job`, the line of [`write_gcode`]'s text (from 1) that writes it: a move that
+/// writes nothing reads the line before, a canned cycle's moves its cycle line (the warnings of
+/// `specs/0161-cnc-output` criterion 110).
+#[must_use]
+pub fn move_lines(
+    job: &CncJob,
+    header: &GcodeHeader<'_>,
+    format: OutputFormat,
+    rpm: Rpm,
+) -> Vec<usize> {
+    let mut lines = Vec::with_capacity(job.moves.len());
+    let _ = write(job, header, format, rpm, Some(&mut lines));
+    lines
+}
+
+fn write(
+    job: &CncJob,
+    header: &GcodeHeader<'_>,
+    format: OutputFormat,
+    rpm: Rpm,
+    mut lines: Option<&mut Vec<usize>>,
+) -> String {
     let rules = rules(format);
     let mut w = Writer {
         out: String::new(),
@@ -197,6 +222,7 @@ pub fn write_gcode(
     let safe = header.safe.as_mm();
     let mut changes = job.runs.iter().skip(1).peekable();
     let mut i = 0;
+    let (mut counted, mut line_count) = (0, 0);
     while i < job.moves.len() {
         if let Some(run) = changes.next_if(|r| r.first_move == i) {
             match rules.change {
@@ -210,16 +236,21 @@ pub fn write_gcode(
         let cycle = job.drills.get(m.operation).copied().flatten();
         if let (DrillStyle::Canned, Some(cycle)) = (rules.drill, cycle) {
             i = canned::write(&mut w, &job.moves, i, cycle, safe);
-            continue;
-        }
-        let feed = m.feed.map(FeedMmMin::get);
-        if let Some(arc) = m.arc {
-            w.arc(m.to, arc.centre, arc.clockwise, feed);
         } else {
-            let to = [Some(m.to.x()), Some(m.to.y()), Some(m.to.z())];
-            w.motion(m.kind == MoveKind::Rapid, to, feed);
+            let feed = m.feed.map(FeedMmMin::get);
+            if let Some(arc) = m.arc {
+                w.arc(m.to, arc.centre, arc.clockwise, feed);
+            } else {
+                let to = [Some(m.to.x()), Some(m.to.y()), Some(m.to.z())];
+                w.motion(m.kind == MoveKind::Rapid, to, feed);
+            }
+            i += 1;
         }
-        i += 1;
+        if let Some(lines) = lines.as_deref_mut() {
+            line_count += w.out[counted..].matches('\n').count();
+            counted = w.out.len();
+            lines.resize(i, line_count);
+        }
     }
     w.line("M5");
     w.line(&format!("G0 Z{}", number(safe)));

@@ -2022,3 +2022,158 @@ fn c83_b_a_group_switch_and_a_tool_order_drag_on_a_thousand_items() {
         FRAME,
     );
 }
+
+/// The map job of `job` (one tool, `tool`) over a 300 x 300 mm work area, arcs as GRBL's chords
+/// at `$12` (`0161` criterion 112).
+fn c115_map_job(
+    job: &curvyo_cnc_core::CncJob,
+    tool: &curvyo_cnc_core::Tool,
+) -> std::sync::Arc<curvyo_cnc_core::height_map::MapJob> {
+    use curvyo_cnc_core::WorkPoint;
+    use curvyo_cnc_core::height_map::{Grid, MapJob, MapTool, segments_of};
+    let segments = segments_of(job, &[0, 0], |from, m| {
+        let Some(arc) = m.arc else {
+            return vec![m.to];
+        };
+        let offset = [arc.centre.x() - from.x(), arc.centre.y() - from.y()];
+        curvyo_connector_core::virtual_grbl::arc_segments(
+            [from.x(), from.y(), from.z()],
+            [m.to.x(), m.to.y(), m.to.z()],
+            offset,
+            offset[0].hypot(offset[1]),
+            arc.clockwise,
+            0.002,
+        )
+        .into_iter()
+        .map(|p| WorkPoint::mm(p[0], p[1], p[2]))
+        .collect()
+    });
+    std::sync::Arc::new(MapJob::new(
+        Grid::for_area(300.0, 300.0),
+        vec![MapTool::of(tool)],
+        segments,
+    ))
+}
+
+/// `0161` criterion 115: the height map of the job of 1,000 Profile items of 20 nodes (and of
+/// criterion 68's golden) built whole, a Play frame of 1/600 of the job, a scrub to any time.
+#[test]
+fn c115_the_height_map_built_played_and_scrubbed() {
+    use curvyo_cnc_core::height_map::MapBuild;
+    let items: Vec<Vec<curvyo_cnc_core::ItemOutline>> = (0..1_000)
+        .map(|i| {
+            let c = Point::new(10.0 + 9.0 * (i % 40) as f64, 10.0 + 9.0 * (i / 40) as f64);
+            vec![curvyo_cnc_core::ItemOutline {
+                anchors: gon(c, 3.5, 20)
+                    .into_iter()
+                    .map(|p| {
+                        (
+                            p,
+                            curvyo_document_core::Vec2::ZERO,
+                            curvyo_document_core::Vec2::ZERO,
+                        )
+                    })
+                    .collect(),
+                closed: true,
+            }]
+        })
+        .collect();
+    let tool = curvyo_cnc_core::Tool::default_with_id("default");
+    let mut settings =
+        curvyo_cnc_core::OperationSettings::new(curvyo_cnc_core::OpKind::Profile, &tool, 60.0);
+    settings.depth = curvyo_cnc_core::Depth::new(3.0).unwrap();
+    let mut small = settings.clone();
+    let big = curvyo_cnc_core::JobOperation {
+        settings,
+        tool: tool.clone(),
+        items,
+        own_tabs: Vec::new(),
+    };
+    small.depth = curvyo_cnc_core::Depth::new(2.0).unwrap();
+    let rect = |x: f64, y: f64, w: f64, h: f64| curvyo_cnc_core::ItemOutline {
+        anchors: [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+            .iter()
+            .map(|&(x, y)| {
+                (
+                    Point::new(x, y),
+                    curvyo_document_core::Vec2::ZERO,
+                    curvyo_document_core::Vec2::ZERO,
+                )
+            })
+            .collect(),
+        closed: true,
+    };
+    let mut drill = small.clone();
+    drill.kind = curvyo_cnc_core::OpKind::Drill;
+    drill.depth = curvyo_cnc_core::Depth::new(3.0).unwrap();
+    let golden = [
+        curvyo_cnc_core::JobOperation {
+            settings: small,
+            tool: tool.clone(),
+            items: vec![vec![rect(20.0, 20.0, 50.0, 30.0)]],
+            own_tabs: Vec::new(),
+        },
+        curvyo_cnc_core::JobOperation {
+            settings: drill,
+            tool: tool.clone(),
+            items: vec![vec![rect(100.0, 30.0, 2.0, 2.0)]],
+            own_tabs: Vec::new(),
+        },
+    ];
+    let page = curvyo_document_core::Length::from_mm(300.0);
+    let safe = curvyo_document_core::Length::from_mm(5.0);
+    for (name, ops, budget) in [
+        ("criterion 68's golden", &golden[..], 300),
+        ("1,000 Profile items", std::slice::from_ref(&big), 1_500),
+    ] {
+        let cnc = curvyo_cnc_core::build_job(ops, page, safe);
+        let job = c115_map_job(&cnc, &tool);
+        let (b, spent) = cpu_time::cpu_time_of(|| {
+            let mut b = MapBuild::new(std::sync::Arc::clone(&job));
+            b.step(usize::MAX);
+            b
+        });
+        assert!(b.warnings().is_empty(), "{name}: {:?}", &b.warnings()[..1]);
+        check(
+            &format!("0161 115: the height map of {name}"),
+            spent,
+            Duration::from_millis(budget),
+        );
+        c115_play_and_scrub(name, &job, &b);
+    }
+}
+
+/// A Play frame of 1/600 of `job` and a scrub to any time, each within its budget.
+fn c115_play_and_scrub(
+    name: &str,
+    job: &curvyo_cnc_core::height_map::MapJob,
+    b: &curvyo_cnc_core::height_map::MapBuild,
+) {
+    use curvyo_cnc_core::height_map::MapPlay;
+    {
+        let n = job.segments().len();
+        let mut play = MapPlay::new(job.grid());
+        let at = |k: usize| job.at(job.segments()[k.min(n - 1)].move_index, 0.5);
+        play.go_to(b, at(n / 3));
+        let mut worst = Duration::ZERO;
+        for frame in 1..=20 {
+            let ((), spent) = cpu_time::cpu_time_of(|| play.go_to(b, at(n / 3 + frame * n / 600)));
+            worst = worst.max(spent);
+        }
+        check(
+            &format!("0161 115: a Play frame of {name}"),
+            worst,
+            Duration::from_millis(8),
+        );
+        let mut worst = Duration::ZERO;
+        for k in [9, 2, 7, 4, 1, 8, 3] {
+            let ((), spent) = cpu_time::cpu_time_of(|| play.go_to(b, at(k * n / 10)));
+            worst = worst.max(spent);
+        }
+        check(
+            &format!("0161 115: a scrub of {name}"),
+            worst,
+            Duration::from_millis(50),
+        );
+    }
+}

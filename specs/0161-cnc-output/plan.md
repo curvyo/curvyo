@@ -829,7 +829,8 @@ Branch `story/machine-families-3`. `adrs.md` CN40 to CN43, `ux-notes.md` 23.
 ### Budgets (thread CPU)
 
 - 105 (a) the frame text of 1,000 Profile items (Count 4): measured in release by
-  `family_effect_budgets` `c60_a` (20 ms each shape).
+  `family_effect_budgets` `c60_a` (20 ms each shape): rectangle 3.2 ms, hull 12.2 ms
+  (2026-12-01).
 - 105 (b) the hold: 34 µs per held line (1 ms), debug build, `grbl_hold_budget_0161`.
 - Gate 2026-12-01: fmt, clippy, nextest (20,382 passed), doc, wasm build, tsc, npm test (1,955), oxlint green.
 
@@ -839,3 +840,61 @@ Branch `story/machine-families-3`. `adrs.md` CN40 to CN43, `ux-notes.md` 23.
   units), `-p curvyo-connector-io` (`grbl_controls_0161` on the pty, `grbl_hold_budget_0161`),
   `-p curvyo-cnc-core` (`c98` frame goldens), `-p curvyo-editor-wasm` (`slice8_tests`),
   `-p curvyo-app` (`c97`); `frontend/tests/machine_controls_0161.test.ts`.
+
+## Slice 9: material simulation (criteria 106 to 115)
+
+Branch `story/machine-families-3`. `adrs.md` CN44 to CN46, `ux-notes.md` 24.
+
+### Affected crates/modules
+
+- `curvyo-cnc-core`: `height_map/` (new, pure): `grid.rs` (cells, tiles, `CellZ`, `Volume`),
+  `shape.rs` (`ToolShape`), `sweep.rs` (one move stamped), `job.rs` (segments, tools, play
+  position), `build.rs` (the build in steps, warnings), `checkpoints.rs`, `play.rs` (Play and
+  scrub); `gcode/mod.rs` `move_lines` (the line of each move, for the warnings); golden
+  `height_map_tool_kinds.txt`.
+- `curvyo-editor-wasm`: `session/cnc/material.rs` (new: the toggle, the build stepped per
+  frame, the map at the play position, the readouts, the warnings), the map drawn under the
+  Toolpath view from held tile lists; the play view's `material` fields; the checks.
+- Frontend: the CNC play bar (two lines, 520 px, Material toggle, the reserved 3D slot,
+  "Removed"), the build step in the frame loop, the warning's line button, the tokens.
+
+### Tasks
+
+- [x] C9.1 Core: grid, tool shapes, sweep per kind against the exact surface, the volumes of
+  108, the scrub equality of 109 (also with the copies capped), the warnings of 110 on
+  hand-made segments and none on built jobs of every kind (criterion 68's among them), each
+  move's G-code line, golden (107 to 110, 113).
+- [ ] C9.2 Session: Material per page, the build stepped off the frame path, the map at the
+  play time from the planner's chords (one builder), "Removed", the depth readout, the
+  warnings with their line and marker, a press moving the slider (106, 109 to 112, 114).
+- [ ] C9.3 The map drawn under the toolpath, the bands left out while Material is on (106).
+- [ ] C9.4 Frontend: the play bar's two lines and toggles, the build step, the line button.
+- [ ] C9.5 Budgets (115).
+
+### Deviations (Proposal, for the UX and architect review)
+
+- **`CellZ`, not `Depth`:** `units.rs` already has `Depth` (an operation's depth, 0.1 to
+  1,000 mm); the cell's Z newtype over `f32` is `CellZ`.
+- **`ToolShape::Vee` carries the radius** besides the half angle and tip, since its profile
+  ends at the tool's radius.
+- **Warnings read cells half a cell inside the tool's reach:** an arc fitted within its
+  tolerance (a centre 0.01 mm off between passes) otherwise leaves a sliver at the groove's
+  edge that reads as a 3 mm deep cut on the third pass.
+- **One warning per move and kind;** at most 1,000 of each kind are kept (markers); the
+  output group lists the first of each kind (a job with hundreds of rapids would flood it).
+- **The build counts cell visits, not time:** core has no clock; the session steps it by a
+  visit budget calibrated to about 8 ms (CN45).
+- **The map is drawn from held tile lists of the Toolpath view (lead decision 2026-12-01),
+  not CN46's R32F atlas:** each tile's cut cells as row runs of one ramp step, in page mm,
+  redrawn only when the tile changes. C10's 3D view needs the atlas; it comes then.
+
+### Budgets (release, thread CPU, `family_effect_budgets` `c115`, 2026-12-01)
+
+- Criterion 68's golden on 300 x 300 mm: map 1.8 ms (300), Play frame 0.01 ms (8), scrub
+  0.8 ms (50).
+- 1,000 Profile items of 20 nodes, depth 3 mm: map 192 ms (1,500), Play frame of 1/600 of the
+  job 0.9 ms (8), scrub 3.0 ms (50).
+
+### Validation
+
+- `cargo nextest run -p curvyo-cnc-core` (`height_map_0161`, the sweep and grid units).

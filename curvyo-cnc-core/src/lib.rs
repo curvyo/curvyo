@@ -1,6 +1,6 @@
 //! The CNC milling extension (ADR 0097 §2, `specs/0161-cnc-output`): its manifest, profiles,
 //! tools, the Profile (with tabs), Pocket, Drill and V-carve toolpaths, the job's moves, its
-//! checks, the arc fit and the G-code writer of every dialect. It receives document data as
+//! checks, the arc fit, the G-code writer of every dialect and the material simulation. It receives document data as
 //! arguments and never writes.
 
 #![forbid(unsafe_code)]
@@ -14,6 +14,7 @@ mod builtins;
 mod checks;
 mod drill;
 mod gcode;
+pub mod height_map;
 mod job;
 mod job_moves;
 mod job_passes;
@@ -44,8 +45,8 @@ pub use checks::{
 };
 pub use drill::{DrillPoint, LARGER_TOLERANCE_MM, PECK_CLEAR_MM, PECK_REENTRY_MM, drill_point};
 pub use gcode::{
-    FRAME_FEED_MM_MIN, FrameHeader, FrameShape, GcodeHeader, MAX_LINE, frame_outline, number,
-    write_frame, write_gcode, written,
+    FRAME_FEED_MM_MIN, FrameHeader, FrameShape, GcodeHeader, MAX_LINE, frame_outline, move_lines,
+    number, write_frame, write_gcode, written,
 };
 pub use job::{
     JobOperation, OperationLoops, build_job, build_job_flat, item_loops, job_from_loops,

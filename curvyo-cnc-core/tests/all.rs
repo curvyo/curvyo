@@ -7,6 +7,8 @@
 
 #[path = "grbl_goldens.rs"]
 mod grbl_goldens;
+#[path = "height_map_0161.rs"]
+mod height_map_0161;
 #[path = "slice3_goldens.rs"]
 mod slice3_goldens;
 #[path = "slice4_goldens.rs"]
