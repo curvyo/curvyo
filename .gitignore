@@ -23,3 +23,4 @@ curvyo-app/gen/
 .projectatlas/repository-graph-stage.lock
 specs/*/spike/webview/gen/
 frontend/dist-perf/
+curvyo-app/binaries/

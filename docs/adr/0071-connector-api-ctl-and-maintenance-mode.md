@@ -15,6 +15,9 @@ up again." Amends: ADR 0035 §1 (configuration file) and §4 (who issues a pairi
 code), ADR 0070 (what starts an enrolment, what "the press at the machine" is, decision 9's
 flags), addendum A5, A10 and A11 of `specs/0064-machine-connector/adrs.md`. Choices marked
 (Proposal) are the architect's.
+Amended 2026-12-01 by [ADR 0107](0107-desktop-app-starts-a-local-connector.md): decision 4 gains
+`Shutdown`, `ShuttingDown` and `ErrorCode::HomeRequired`, decision 5 gains `require_home`,
+`log_level` and `controller.homing_timeout_s` (see "Amendment 2026-12-01" at the end).
 
 ## Context
 
@@ -364,3 +367,17 @@ line), `jobs.log` the line `Restart from line <n>: <client>`; `jobs/list.json` s
 the stop point added. A job ended by Stop, an alarm or a lost controller now also stays listed as
 interrupted (Frage 390 C, customer 2026-11-25). No new crate, no new dependency. Details:
 `specs/0118-machine-control/adrs.md` R1 to R11 and its implementation notes.
+
+## Amendment 2026-12-01: shutdown, require home, log level (spec `0169`, ADR 0107)
+
+Decision 3's table gains one owner-only row: `Shutdown { stop_running }` (a member gets
+`OwnerRequired`, maintenance mode `Maintenance`, foreground mode `OwnerRequired`), protocol 0,
+additive, answered `ShuttingDown`; while a running or paused job or a go to point would be stopped
+and `stop_running` is false it is answered `WrongState` and nothing stops, otherwise the program
+takes the SIGTERM path and exits 0, and `admin.log` gains `shutdown`. `ErrorCode::HomeRequired`
+refuses a job's `Start` and `RestartFromLine` only (Home, Jog, Frame and Go to point stay allowed)
+while `require_home` is set and the controller has not been homed since it was identified.
+Decision 5's `connector.toml` gains `require_home`, `log_level` and `controller.homing_timeout_s`,
+each additive and left out at its default; `format` stays 1 and an older connector refuses a file
+with such a key, naming it. `admin.log` also gains `configured` with the address `local file`
+(the desktop app's first write, `local_setup`). Details: ADR 0107 decisions 4 to 9.
