@@ -19,7 +19,7 @@ assigned in the order the folders are created** and a row sits in the group of
 its state, so inside a group the numbers can be out of order (the order the
 lead starts the waiting ones is in "Proposed build order" below).
 
-The next free number is 0170; the next free Frage is 489 (the number history is in
+The next free number is 0170; the next free Frage is 490 (the number history is in
 "State of the list" below).
 
 Columns: **No.** = folder number. **MVP slice** = the label the same feature
@@ -45,6 +45,7 @@ Their order, dependencies and conflicts are in "Proposed build order" below.
 | [0159](0159-cutting-plotter/) | `cutting-plotter` | Machine family 2 (customer, 2026-11-27): a Plotter output page (`curvyo.cutter`) with the Cricut Maker 3 and a generic HPGL cutter, each with a list of named work areas (plain rectangles, a picker next to the machine; no mats, customer revision 2026-11-28) and the per-page grid of `0090`, Cut and Draw, Design Space SVG at mat size and HPGL (slice 1 MVP, the plotter part of the three-family Durchstich); later tools, cutter materials, GPGL, CutcutGo (golden files and the virtual GRBL of `0161` only), send, a time-boxed Maker 3 protocol research slice with an honest exit, weeding. Fragen 416 to 420, 427 answered; 428 (OP-MEANING-MVP) and 429 (CRICUT-KEY) open, default A. Revised 2026-11-28 (customer): no mats, Machines tab always visible on every page kind (criteria 3 to 5 withdrawn, 19 and 20 new). | Slice 1 Done (PR #543); later slices Draft | Should | R-MFG-CUT-001, R-MFG-CUT-003 to R-MFG-CUT-010 | - |
 | [0160](0160-embroidery/) | `embroidery` | Machine family 3: an Embroidery output page (`curvyo.embroidery`) for the W6 EU7 with the named work areas 150 x 250 and 100 x 100 mm (plain rectangles, a picker next to the machine; no hoops, customer revision 2026-11-28; other machines are other work areas; DST from the work-area centre), Running stitch, Tatami fill and simple Satin ported from Ink/Stitch into a GPL-3 crate, lock stitches, trims, colour changes, stitch simulation and DST (slice 1 MVP); later line stitches, satin columns, fills, stitch order, patterns, lettering from the font library, more formats, fabrics, DST reading. Fragen 420 to 424, 427 answered; 428 open, default A. Revised 2026-11-28: hoop criterion 3 withdrawn, 4 rewritten, Machines tab always visible (21). | Slice 1 Done (PR #543); later slices Draft | Should | R-MFG-EMB-001 to R-MFG-EMB-012 | - |
 | [0161](0161-cnc-output/) | `cnc-output` | Machine family 4: a CNC output page (`curvyo.cnc`) with a work area, the laser's fixtures (pins, screws, clamps, brackets), the customer's new CNC icon and one flat end mill (stock is no fixture and not MVP: optional slice 7, customer revision 2026-11-28), Profile outside and inside, GRBL G-code, and a virtual GRBL 1.1 on a pseudo-terminal that the connector drives, with planner time (slice 1 MVP); later pocket, drill, V-carve, tabs, grblHAL, Mach3, Mach4, LinuxCNC, tool changes, height map and 3D view, tool library. Fragen 418, 425 to 427 answered; 428 open, default A. Revised 2026-11-28: criterion 3 (stock) withdrawn, 21 to 23 new. | Slice 1 Done (PR #543); later slices Draft | Should | R-MFG-CNC-001 to R-MFG-CNC-009 | - |
+| [0169](0169-connector-launch/) | `connector-launch` | Start the machine connector from the app's Machines tab (desktop app: as a background program on the same computer; browser build: the start command to copy) and set its options there (serial port, baud, listen port, Require Home before a job). Customer request 2026-12-01. Fragen 486 A, 487 A, 488 B answered (advanced rows: log level, homing timeout); `adrs.md` (ADR 0107) and UX notes in; Frage 489 CONNECTOR-FOLD default A. | Ready | Should | R-MFG-011 | - |
 
 ### Specified but not built
 
@@ -64,7 +65,6 @@ own entry when the customer schedules it.
 
 | No. | Slug | What it delivers | Status | Priority | Requirements | MVP slice |
 |---|---|---|---|---|---|---|
-| 0169 | `connector-launch` | Start the machine connector from the app's Machine tab (desktop app: as a background program on the same computer) and set its options there (serial port, baud, listen port). Customer request 2026-12-01. Reserved; Fragen 486 to 488; folder follows with the story. | Reserved | Should | R-MFG-011 | - |
 | [0168](0168-slider-wheel/) | `slider-wheel` | Every slider of the app also answers the mouse wheel: one notch is one keyboard step, Shift a large step, a burst of notches is one undo step. Customer request 2026-11-30. | Ready (built on `story/slider-wheel`; Done with its PR) | Should | R-EDIT-055 | - |
 | [0022](0022-color-management/) | `color-management` | Palettes, thread palettes for embroidery, colour history, other colour models. A sketch for the customer, after the MVP. | Draft | Could | R-EDIT-017 | - |
 | [0063](0063-manufacturing-workbenches/) | `manufacturing-workbenches` | Epic, reworked for concept A (accepted by the customer 2026-11-05): the machine's bed is an ordinary page of kind Laser; the tools follow the active page, no workbench switcher; designs come in as live linked clones or placed pages; an ordered operation list per output page with assignment at any depth and a Cuts last switch; fixtures as selectable objects with fixture jobs. Slices 0098 to 0103, then 0028 and 0029. Fragen 147 to 156 answered. Customer request of 2026-10-17. | Draft (epic; concept A accepted 2026-11-05) | Should | R-MFG-001 to R-MFG-010 | - |
@@ -242,6 +242,7 @@ prioritises them.
 
 The state lines as the product owner wrote them:
 
+State of this list: 2026-12-01 (later): 0169 `connector-launch` Ready (`adrs.md` with ADR 0107 and UX notes in, criteria 1 to 28; Fragen 486 A, 487 A, 488 B answered; Frage 489 CONNECTOR-FOLD taken, default A); next free number 0170, next free Frage 490.
 State of this list: 2026-12-01: 0169 `connector-launch` reserved (customer: start the connector from the Machine tab, settings there); Fragen 486 CONNECTOR-WHERE, 487 CONNECTOR-LIFE, 488 CONNECTOR-SETTINGS taken; next free number 0170, next free Frage 489.
 State of this list: 2026-11-30 (built): 0168 `slider-wheel` specified and built on `story/slider-wheel` (criteria 1 to 12, frontend only, no Frage); next free number 0169, next free Frage 486.
 State of this list: 2026-11-30 (later): 0168 `slider-wheel` reserved (customer: every slider also by mouse wheel); next free number 0169, next free Frage 486.
