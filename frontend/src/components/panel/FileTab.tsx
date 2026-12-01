@@ -11,7 +11,9 @@ import { TEXT_LINK_CLASS } from "@/components/ui/looks";
 /** The name of the Import SVG… button and its tooltip (UX notes: the control's name only). */
 import { checkSentence, projectName, projectStatus } from "@/lib/projectText";
 import { Button } from "@/components/ui/button";
-import { Eraser, FilePlus, FolderOpen, LayoutTemplate, type LucideIcon, Power, Save, SaveAll, X } from "lucide-react";
+import { GLYPH, buttonClass } from "@/components/ui/looks";
+import { type JobCheck, JOB_CHECK_SENTENCE } from "@/hooks/useJobCheck";
+import { Eraser, FilePlus, LoaderCircle, FolderOpen, LayoutTemplate, type LucideIcon, Power, Save, SaveAll, X } from "lucide-react";
 import { AlertLine } from "@/components/ui/notice";
 
 /** Discard ignores presses for this long after the check appears (a double-click on the button
@@ -86,6 +88,8 @@ export function FileTab({
       <div className="mt-3 h-[100px]">
         {check ? (
           <UnsavedCheck key={check.id} check={check} fileName={info.fileName} project={project} />
+        ) : project.jobCheck ? (
+          <JobRunningCheck key={project.jobCheck.id} check={project.jobCheck} project={project} />
         ) : (
           <Buttons {...buttonProps} />
         )}
@@ -234,6 +238,71 @@ function CommandButton({
         {label}
       </Button>
     </Tooltip>
+  );
+}
+
+/** The close check of a running job (`specs/0169` UX notes section 10): the connector program runs
+ * on in every answer; Cancel keeps the app open. */
+function JobRunningCheck({ check, project }: { check: JobCheck; project: ProjectApi }) {
+  const cancel = useRef<HTMLButtonElement>(null);
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    cancel.current?.focus();
+    const timer = window.setTimeout(() => setArmed(true), DISCARD_ARM_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const sentenceId = useId();
+  const small = "text-xs";
+  return (
+    <div
+      role="group"
+      aria-label={JOB_CHECK_SENTENCE}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          project.cancelJobCheck();
+        }
+      }}
+    >
+      <p id={sentenceId} className="text-xs text-[var(--toolbar-icon)]">
+        {JOB_CHECK_SENTENCE}
+      </p>
+      {check.failure ? (
+        <p role="alert" className="mt-1 text-xs text-[var(--destructive)]">
+          {check.failure}
+        </p>
+      ) : null}
+      <div className="mt-2 flex gap-2">
+        <button
+          ref={cancel}
+          type="button"
+          aria-describedby={sentenceId}
+          className={buttonClass("secondary", "bar", `w-16 justify-center ${small}`)}
+          onClick={project.cancelJobCheck}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          aria-disabled={!armed || check.stopping}
+          aria-busy={check.stopping || undefined}
+          className={buttonClass("destructive", "bar", `w-[72px] justify-center ${small}`)}
+          onClick={() => {
+            if (armed && !check.stopping) project.stopJob();
+          }}
+        >
+          {check.stopping ? <LoaderCircle {...GLYPH} aria-hidden className="motion-safe:animate-spin" /> : "Stop job"}
+        </button>
+        <button
+          type="button"
+          className={buttonClass("primary", "bar", `w-[92px] justify-center ${small}`)}
+          onClick={project.keepRunning}
+        >
+          Keep running
+        </button>
+      </div>
+    </div>
   );
 }
 

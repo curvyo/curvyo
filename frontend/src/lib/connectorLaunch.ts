@@ -1,0 +1,399 @@
+// The form of the "Connector program" group (`specs/0169-connector-launch`, UX notes sections 3 to
+// 9): the settings the desktop app writes into `connector.toml`, their refusals, the Start and
+// Stop button table, the one-port rule and the text the browser build lets the maker copy. The
+// ranges and words are those of `curvyo-connector-core`'s `launch` module; the fixtures of
+// `curvyo-connector-io/tests/fixtures/config/launch_0169/` hold both to it. No React and no `@/`
+// import, so the tests load it without a bundler.
+
+export type LogLevel = "error" | "warn" | "info" | "debug";
+
+/** What the host stores and starts with (`LocalSettings` of the host). */
+export interface HostSettings {
+  port: string | null;
+  baud: number;
+  listenPort: number;
+  reachable: boolean;
+  requireHome: boolean;
+  logLevel: LogLevel;
+  homingTimeoutS: number;
+}
+
+/** No pick yet, the fake controller, or a serial port. */
+export type Controller = "none" | "fake" | "serial";
+
+/** The rows of the group as the maker sees them. */
+export interface Form {
+  controller: Controller;
+  port: string;
+  baud: number;
+  listenPort: number;
+  reachable: boolean;
+  requireHome: boolean;
+  logLevel: LogLevel;
+  homingTimeout: number;
+}
+
+export const DEFAULT_LISTEN_PORT = 7447;
+export const DEFAULT_BAUD = 115_200;
+export const DEFAULT_HOMING_TIMEOUT = 120;
+export const FAKE_NAME = "Fake controller (no machine)";
+/** The one command the browser build shows. */
+export const COMMAND = "curvyo-connector-server";
+export const APPLIES_AT_NEXT_START = "Applies at the next start";
+export const NOT_FOUND = "Not found";
+export const NO_PORTS = "No ports found";
+
+export const DEFAULT_FORM: Form = {
+  controller: "none",
+  port: "",
+  baud: DEFAULT_BAUD,
+  listenPort: DEFAULT_LISTEN_PORT,
+  reachable: false,
+  requireHome: false,
+  logLevel: "info",
+  homingTimeout: DEFAULT_HOMING_TIMEOUT,
+};
+
+/** A setting the connector would refuse, in the order the rows are shown. */
+export type Issue = "listenPort" | "serialPort" | "baud" | "homingTimeout";
+
+const CAUSES: Record<Issue, string> = {
+  listenPort: "Listen port is invalid",
+  serialPort: "No serial port",
+  baud: "Baud rate is invalid",
+  homingTimeout: "Homing timeout is invalid",
+};
+const RANGES: Record<Issue, string> = {
+  listenPort: "1 to 65535",
+  serialPort: "Choose a serial port",
+  baud: "1 to 4,000,000",
+  homingTimeout: "10 to 3600 seconds",
+};
+
+/** Why Start is greyed: the tooltip's second line. */
+export function startCause(issue: Issue): string {
+  return CAUSES[issue];
+}
+
+/** What the refused field says in place. */
+export function rangeText(issue: Issue): string {
+  return RANGES[issue];
+}
+
+function inRange(value: number, low: number, high: number): boolean {
+  return Number.isInteger(value) && value >= low && value <= high;
+}
+
+/** The first setting the connector would refuse; `null` when all are fine. With no controller
+ * picked yet Start has no serial port to start with. */
+export function issueOf(form: Form): Issue | null {
+  if (!inRange(form.listenPort, 1, 65_535)) return "listenPort";
+  if (form.controller === "none" || (form.controller === "serial" && form.port === "")) return "serialPort";
+  if (form.controller === "serial") {
+    if (!inRange(form.baud, 1, 4_000_000)) return "baud";
+    if (!inRange(form.homingTimeout, 10, 3600)) return "homingTimeout";
+  }
+  return null;
+}
+
+/** A typed whole number ("115,200" and "115 200" read as 115200); `null` when it is not one. */
+export function parseCount(text: string): number | null {
+  const plain = text.replace(/[\s,]/g, "");
+  return /^\d{1,9}$/.test(plain) ? Number(plain) : null;
+}
+
+/** 115200 as "115,200". */
+export function formatCount(value: number): string {
+  return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+/** The form for the settings the host read from the file; a fake controller shows no baud rate. */
+export function formOf(host: HostSettings): Form {
+  return {
+    controller: host.port === null ? "fake" : "serial",
+    port: host.port ?? "",
+    baud: host.baud,
+    listenPort: host.listenPort,
+    reachable: host.reachable,
+    requireHome: host.requireHome,
+    logLevel: host.logLevel,
+    homingTimeout: host.homingTimeoutS,
+  };
+}
+
+/** What Start sends; `null` while no controller is picked. */
+export function hostOf(form: Form): HostSettings | null {
+  if (form.controller === "none") return null;
+  return {
+    port: form.controller === "fake" ? null : form.port,
+    baud: form.baud,
+    listenPort: form.listenPort,
+    reachable: form.reachable,
+    requireHome: form.requireHome,
+    logLevel: form.logLevel,
+    homingTimeoutS: form.homingTimeout,
+  };
+}
+
+/** The values a fake controller does not use are not compared. */
+function comparable(form: Form): string {
+  const serial = form.controller === "serial";
+  return JSON.stringify([
+    form.controller,
+    serial ? form.port : "",
+    serial ? form.baud : 0,
+    form.listenPort,
+    form.reachable,
+    form.requireHome,
+    form.logLevel,
+    serial ? form.homingTimeout : 0,
+  ]);
+}
+
+/** "Applies at the next start": a shown value differs from what the running connector started with. */
+export function appliesAtNextStart(shown: Form, started: Form | null): boolean {
+  return started !== null && comparable(shown) !== comparable(started);
+}
+
+/** The Advanced rows that differ from their defaults (the fold's dot, "Changed: ..."). */
+export function advancedChanged(form: Form): string[] {
+  const changed: string[] = [];
+  if (form.controller === "serial" && form.homingTimeout !== DEFAULT_HOMING_TIMEOUT) changed.push("Homing timeout");
+  if (form.logLevel !== "info") changed.push("Log level");
+  return changed;
+}
+
+export const LOG_LEVELS: ReadonlyArray<{ id: LogLevel; name: string }> = [
+  { id: "error", name: "Error" },
+  { id: "warn", name: "Warn" },
+  { id: "info", name: "Info" },
+  { id: "debug", name: "Debug" },
+];
+
+// -- the Serial port pick ------------------------------------------------------------------
+
+export interface Row {
+  id: string;
+  name: string;
+  detail: string;
+}
+
+/** The rows of the Serial port list: a chosen port that is not detected first with "Not found",
+ * the detected ports, the fake controller last (UX notes section 7). */
+export function portRows(detected: readonly string[], form: Form): Row[] {
+  const rows: Row[] = [];
+  if (form.controller === "serial" && form.port !== "" && !detected.includes(form.port)) {
+    rows.push({ id: `port:${form.port}`, name: form.port, detail: NOT_FOUND });
+  }
+  for (const path of detected) rows.push({ id: `port:${path}`, name: path, detail: "" });
+  rows.push({ id: "fake", name: FAKE_NAME, detail: "" });
+  return rows;
+}
+
+/** The form after a pick: a port brings the baud rate and homing timeout back with their values. */
+export function pickPort(form: Form, id: string): Form {
+  if (id === "fake") return { ...form, controller: "fake" };
+  return { ...form, controller: "serial", port: id.replace(/^port:/, "") };
+}
+
+/** The value in the button's label; a long path is cut at its start. */
+export function serialLabel(form: Form, max = 22): string {
+  if (form.controller === "none") return "none";
+  if (form.controller === "fake") return FAKE_NAME;
+  return form.port.length > max ? `…${form.port.slice(form.port.length - max + 1)}` : form.port;
+}
+
+/** The first form of a machine whose file does not exist: the stored port when it is detected
+ * (criterion 28), else no pick. */
+export function seedForm(storedPort: string, storedBaud: number, detected: readonly string[]): Form {
+  if (storedPort !== "" && detected.includes(storedPort)) {
+    return { ...DEFAULT_FORM, controller: "serial", port: storedPort, baud: inRange(storedBaud, 1, 4_000_000) ? storedBaud : DEFAULT_BAUD };
+  }
+  return DEFAULT_FORM;
+}
+
+// -- the one port of the Listen port and a local address ----------------------------------
+
+interface Parsed {
+  host: string;
+  port: number | null;
+}
+
+function parseAddress(address: string): Parsed | null {
+  const text = address.trim();
+  const v6 = /^\[(.+)\](?::(\d+))?$/.exec(text);
+  if (v6) return { host: v6[1], port: v6[2] ? Number(v6[2]) : null };
+  if (text === "::1") return { host: "::1", port: null };
+  const plain = /^([^:\s]+)(?::(\d+))?$/.exec(text);
+  return plain ? { host: plain[1], port: plain[2] ? Number(plain[2]) : null } : null;
+}
+
+/** An empty address or one that names this computer (`localhost`, `127.0.0.1`, `::1`). */
+export function isThisComputer(address: string): boolean {
+  if (address.trim() === "") return true;
+  const parsed = parseAddress(address);
+  return parsed !== null && ["localhost", "127.0.0.1", "::1"].includes(parsed.host.toLowerCase());
+}
+
+/** The port a local address names, `null` when it names none (or is not local). */
+export function addressPort(address: string): number | null {
+  const parsed = parseAddress(address);
+  if (!isThisComputer(address) || parsed === null || parsed.port === null) return null;
+  return inRange(parsed.port, 1, 65_535) ? parsed.port : null;
+}
+
+/** `address` with its port replaced; an empty address becomes `127.0.0.1:<port>`. */
+export function addressWithPort(address: string, port: number): string {
+  const parsed = parseAddress(address);
+  if (address.trim() === "" || parsed === null) return `127.0.0.1:${port}`;
+  return parsed.host.includes(":") ? `[${parsed.host}]:${port}` : `${parsed.host}:${port}`;
+}
+
+/** Which form the group takes (UX notes section 3): the Start form for the desktop app with an
+ * empty or local Connector address, the copy form in the browser and for another computer. */
+export function programForm(desktop: boolean, address: string): "start" | "copy" {
+  return desktop && isThisComputer(address) ? "start" : "copy";
+}
+
+// -- Start and Stop ------------------------------------------------------------------------
+
+/** The kinds of the host's `LocalStatus`. */
+export type StatusKind =
+  | "notSetUp"
+  | "notRunning"
+  | "starting"
+  | "running"
+  | "ownerNeeded"
+  | "otherOnPort"
+  | "notStarted"
+  | "stoppedUnexpectedly";
+
+export interface StartButton {
+  label: "Start" | "Stop";
+  /** The accessible name and the tooltip's first line. */
+  name: string;
+  enabled: boolean;
+  busy: boolean;
+  /** Stop of a running job: the armed action. */
+  armed: boolean;
+  /** The tooltip's second line and the description. */
+  cause: string | null;
+}
+
+/** The slot of UX notes section 5. */
+export function startButton(input: {
+  status: StatusKind | null;
+  working: "start" | "stop" | null;
+  issue: Issue | null;
+  jobRunning: boolean;
+}): StartButton {
+  const { status, working, issue, jobRunning } = input;
+  const start = (enabled: boolean, busy: boolean, cause: string | null): StartButton => ({
+    label: "Start",
+    name: "Start connector program",
+    enabled,
+    busy,
+    armed: false,
+    cause,
+  });
+  const stop = (enabled: boolean, busy: boolean, cause: string | null, armed = false): StartButton => ({
+    label: "Stop",
+    name: armed ? "Stop connector program and the running job" : "Stop connector program",
+    enabled,
+    busy,
+    armed,
+    cause,
+  });
+  if (working === "start" || status === "starting") return start(false, true, null);
+  if (working === "stop") return stop(false, true, null);
+  if (status === "running") return stop(true, false, null, jobRunning);
+  if (status === "ownerNeeded") return stop(false, false, "Started outside Curvyo");
+  return start(issue === null, false, issue === null ? null : startCause(issue));
+}
+
+// -- the text of the browser build --------------------------------------------------------
+
+/** The place of `connector.toml` for the guessed system, as the first comment of the text. */
+export function tomlPlace(platform: "linux" | "windows" | "macos" | "browser", userAgent = ""): string {
+  const os = platform !== "browser" ? platform : /Windows/i.test(userAgent) ? "windows" : /Mac/i.test(userAgent) ? "macos" : "linux";
+  if (os === "windows") return "%APPDATA%\\curvyo-connector\\connector.toml";
+  if (os === "macos") return "~/Library/Application Support/curvyo-connector/connector.toml";
+  return "~/.local/share/curvyo-connector/connector.toml";
+}
+
+function isControl(char: string): boolean {
+  const code = char.charCodeAt(0);
+  return code < 32 || code === 127;
+}
+
+/** A TOML string the way the connector's writer spells it. */
+export function tomlString(text: string): string {
+  const chars = Array.from(text);
+  const bad = chars.some(isControl);
+  const needsEscape = text.includes('"') || text.includes("\\");
+  if (!needsEscape && !bad) return `"${text}"`;
+  if (!bad && !text.includes("'")) return `'${text}'`;
+  if (!bad && text.includes('"') && !text.includes("\\")) return `"""${text}"""`;
+  const escaped = chars
+    .map((c) => {
+      if (c === "\\") return "\\\\";
+      if (c === '"') return '\\"';
+      return isControl(c) ? `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}` : c;
+    })
+    .join("");
+  return `"${escaped}"`;
+}
+
+/** The file name a profile's name makes: no control characters, 64 characters at most. */
+export function fileNameFor(profileName: string): string {
+  const name = Array.from(profileName).filter((c) => !isControl(c)).slice(0, 64).join("");
+  return name.trim() === "" ? "curvyo-connector" : name;
+}
+
+/** Exactly what Start would write for these rows, without the place comment; `null` while a row
+ * is refused or no controller is picked. */
+export function tomlBody(form: Form, profileName: string): string | null {
+  if (issueOf(form) !== null) return null;
+  const host = form.reachable ? "0.0.0.0" : "127.0.0.1";
+  const lines = ["format = 1", `name = ${tomlString(fileNameFor(profileName))}`, `listen = "${host}:${form.listenPort}"`];
+  if (form.requireHome) lines.push("require_home = true");
+  if (form.logLevel !== "info") lines.push(`log_level = "${form.logLevel}"`);
+  lines.push("", "[controller]");
+  if (form.controller === "fake") {
+    lines.push('kind = "fake"', "lines_per_second = 20");
+  } else {
+    lines.push('kind = "grbl-serial"', `port = ${tomlString(form.port)}`, `baud = ${form.baud}`);
+    if (form.homingTimeout !== DEFAULT_HOMING_TIMEOUT) lines.push(`homing_timeout_s = ${form.homingTimeout}`);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+/** The block the maker copies: the place of the file as a comment, then the body. */
+export function tomlText(form: Form, profileName: string, place: string): string | null {
+  const body = tomlBody(form, profileName);
+  return body === null ? null : `# ${place}\n${body}`;
+}
+
+// -- what the host answers ------------------------------------------------------------------
+
+/** `LocalView` of the host: the status, its words and how it is drawn. */
+export interface LocalView {
+  status: { kind: StatusKind; port?: number; lastLine?: string | null };
+  text: string;
+  look: "neutral" | "muted" | "failure";
+  alreadyRunning: boolean;
+  jobRunning: boolean;
+}
+
+/** The job states in which closing the app asks first and Stop arms (UX notes sections 5 and 10):
+ * Running, Paused, Homing, Framing and a jog or a go to point that moves. */
+const JOB_STATES = ["Running", "Paused", "Homing", "Framing", "Jogging", "Focusing", "Pulsing"];
+
+export function jobRuns(stateName: string): boolean {
+  return JOB_STATES.includes(stateName);
+}
+
+/** "Stopping" while the stop waits for the program to end. */
+export const STOPPING = "Stopping";
+/** What the Status row reads before the first answer. */
+export const NOT_RUNNING = "Not running";

@@ -14,6 +14,8 @@ import { createBusyGate } from "@/lib/busyGate";
 import { templateOutcome } from "@/lib/guideText";
 import { closePenWindow, downloadSvg, invoke, isTauri, listen, PLATFORM } from "@/platform/host";
 import { withGradientNotice } from "@/hooks/useGradient";
+import { type JobCheck, useJobCheck } from "@/hooks/useJobCheck";
+import type { LocalJobApi } from "@/hooks/useLocalJob";
 import { parseSvgExportAnswer, parseTimedNotice, type SvgExportOptions } from "@/lib/svgExport";
 import {
   clipboard_notice,
@@ -105,6 +107,14 @@ export interface ProjectApi {
   dirty: boolean;
   /** The check on screen, or `null`. */
   check: InlineCheck | null;
+  /** The running-job check of the window close, or `null` (`specs/0169` criterion 4). */
+  jobCheck: JobCheck | null;
+  /** Cancel in the job check: the app stays open. */
+  cancelJobCheck: () => void;
+  /** Keep running: the app closes, the job and the connector run on. */
+  keepRunning: () => void;
+  /** Stop job: the app closes once the connector reports the job stopped. */
+  stopJob: () => void;
   /** A button of the File tab was pressed. */
   press: (command: FileCommandName) => void;
   /** The Template button (`specs/0046-document-shapes` criterion 19): the file dialog, then the
@@ -176,6 +186,9 @@ interface ProjectDeps {
   /** Runs before the app quits: the project's recovery copy goes (`specs/0136-autosave-and-restore`
    * criterion 3). */
   onQuit?: () => Promise<void> | void;
+  /** The job that runs on the connector of this computer: closing asks first
+   * (`specs/0169` criterion 4). */
+  localJob?: LocalJobApi;
 }
 
 const SAVE_FAILED = "This project couldn't be saved.";
@@ -660,6 +673,9 @@ export function useProject(deps: ProjectDeps): ProjectApi {
     }
   }, []);
 
+  const jobs = useJobCheck(deps, quit);
+  const raiseJobCheck = jobs.raise;
+
   const runAction = useCallback(
     async (action: Action) => {
       switch (action.kind) {
@@ -678,14 +694,15 @@ export function useProject(deps: ProjectDeps): ProjectApi {
           await openBytes(action.path, action.bytes);
           break;
         case "quit":
-          await quit();
+          // A job on the local connector asks first, after the unsaved check (criterion 4).
+          if (!raiseJobCheck()) await quit();
           break;
         case "then":
           await action.then();
           break;
       }
     },
-    [openBytes, openFlow, quit, resetProject],
+    [openBytes, openFlow, quit, raiseJobCheck, resetProject],
   );
 
   /** Save and Save as: `"saved"` once the bytes are written, `"cancelled"` when the maker closed
@@ -979,9 +996,13 @@ export function useProject(deps: ProjectDeps): ProjectApi {
 
   return {
     info,
-    fateOpen: check !== null || dialogOpen,
+    fateOpen: check !== null || jobs.check !== null || dialogOpen,
     dirty,
     check,
+    jobCheck: jobs.check,
+    cancelJobCheck: jobs.cancel,
+    keepRunning: jobs.keepRunning,
+    stopJob: () => void jobs.stopJob(),
     press,
     loadTemplate: () => void loadTemplate(),
     importFiles: (dropped?: DroppedFiles) => void importFiles(dropped),

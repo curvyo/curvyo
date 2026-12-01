@@ -9,6 +9,7 @@ import { PresetStrip } from "@/components/panel/PresetStrip";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ConnectorGroup } from "@/components/workbench/ConnectorGroup";
+import { ConnectorProgram } from "@/components/workbench/ConnectorProgram";
 import { MachineSizeOffer } from "@/components/workbench/MachineSizeOffer";
 import { ARM_TRASH, ARM_ZONE, type DeleteArm } from "@/hooks/useDeleteArm";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
@@ -178,7 +179,9 @@ function FieldView({
 }
 
 /** The Connection group of a maker's laser (`0064`, UX unify 4.2): a library write on commit,
- * no undo step; the connector's state under it. */
+ * no undo step; the Connector program group (`0169`), which stands where the Controller port and
+ * Baud rate rows stood (the stored values are kept and seed its first form), and the connector's
+ * state under it. */
 function ConnectionGroup({
   row,
   connection,
@@ -210,33 +213,12 @@ function ConnectionGroup({
         onReturnFocus={() => {}}
         commitOnBlur
       />
-      <EntryField
-        label="Controller port"
-        prefix="Port"
-        shown={port}
-        mixed={false}
-        width={228}
-        align="left"
-        inputMode="text"
-        onSubmit={(text) => commit(address, text, baud)}
-        messages={{}}
-        onReturnFocus={() => {}}
-        commitOnBlur
-      />
-      <EntryField
-        label="Baud rate"
-        prefix="Baud rate"
-        shown={String(baud)}
-        mixed={false}
-        width={228}
-        inputMode="decimal"
-        onSubmit={(text) => {
-          const value = Number(text.replace(/,/g, ""));
-          return Number.isFinite(value) ? commit(address, port, value) : "invalid:field";
-        }}
-        messages={{ field: "Enter a number." }}
-        onReturnFocus={() => {}}
-        commitOnBlur
+      <ConnectorProgram
+        profileId={row.id}
+        profileName={row.name}
+        address={address.trim()}
+        stored={{ port, baud }}
+        onAddress={(next) => commit(next, port, baud)}
       />
       {notice ? <p className="text-[11px] text-[var(--panel-muted-fg)]">{notice}</p> : null}
       <ConnectorGroup profileId={row.id} address={address.trim()} />

@@ -68,6 +68,7 @@ import { useDevices } from "@/hooks/useDevices";
 import { useImageClipboard } from "@/hooks/useImageClipboard";
 import { useCollaboration } from "@/hooks/useCollaboration";
 import { useFixtures } from "@/hooks/useFixtures";
+import { useLocalJob } from "@/hooks/useLocalJob";
 import { useMachineRecords } from "@/hooks/useMachineRecords";
 import { usePrintAndCut } from "@/hooks/usePrintAndCut";
 import { useFixtureJobs } from "@/hooks/useFixtureJobs";
@@ -215,8 +216,10 @@ function Editor() {
     onRelease: editor.text.path.release,
   };
   const recoveryRef = useRef<RecoveryApi | null>(null);
+  const localJob = useLocalJob();
   const project = useProject({
     editor,
+    localJob,
     panelOpen,
     panel: documentPanel,
     onOpenError: (message: string, title = "Can't open project") => setOpenError({ message, title }),
