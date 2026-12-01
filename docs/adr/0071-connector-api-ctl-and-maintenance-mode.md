@@ -364,3 +364,11 @@ line), `jobs.log` the line `Restart from line <n>: <client>`; `jobs/list.json` s
 the stop point added. A job ended by Stop, an alarm or a lost controller now also stays listed as
 interrupted (Frage 390 C, customer 2026-11-25). No new crate, no new dependency. Details:
 `specs/0118-machine-control/adrs.md` R1 to R11 and its implementation notes.
+
+## Reader's note, 2026-12-01
+
+The machine families' send slice raises `CONFIG_FORMAT` to 2. It adds the `[controller]` kinds
+`hpgl-serial` (with `flow_control`) and `gpgl-usb` (with `device`), and the `grbl-serial` key
+`spindle`. Format 1 files read unchanged (`specs/0159-cutting-plotter/adrs.md` PL30,
+`specs/0161-cnc-output/adrs.md` CN42; ADR 0097 note of 2026-12-01). Decision 5's key list grows
+by these; the rest is unchanged.

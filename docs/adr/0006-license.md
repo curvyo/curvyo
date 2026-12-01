@@ -146,3 +146,9 @@ The decision above is unchanged.
 The crate `vectrace` ([ADR 0048](0048-vectrace-crate.md), Proposed) is licensed MIT OR Apache-2.0,
 by the customer's decision of 2026-11-10 (`specs/0108` Frage 3 A), so that it can live in its own
 repository. Curvyo itself stays AGPL-3.0-or-later. The decision above is unchanged.
+
+## Reader's note, 2026-12-01
+
+Which font licences Curvyo ships, and which fonts a maker can add, is
+[ADR 0099](0099-font-licences-for-shipped-and-added-fonts.md) (Proposed, `needs-customer`). It fills
+§5 with a rule; the decision above is unchanged.
