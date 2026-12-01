@@ -191,6 +191,12 @@ impl Session {
             "exportAllowed": !blocked && !built.job.is_empty(),
             "fileType": super::export::file_type(values),
             "toolpath": self.toolpath_view_pressed(page.id),
+            // Criteria 92, 95, 96: Send on an own HPGL, GPGL or CutcutGo machine with an address,
+            // greyed with the connector's kind when it drives another machine.
+            "send": self.plotter_connector().map(|(id, address, shape)| {
+                let cause = self.send_shape_cause(shape);
+                json!({"profileId": id, "address": address, "enabled": !blocked && !built.job.is_empty() && cause.is_none(), "cause": cause})
+            }),
             // Criterion 17: damaged values read as their defaults, with a notice.
             "notice": (page.copy_damaged + built.damaged > 0)
                 .then_some("Some stored values could not be read and show their defaults."),

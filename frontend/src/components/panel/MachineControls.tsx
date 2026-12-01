@@ -13,7 +13,7 @@ import { useJogView } from "@/hooks/useJogView";
 import { notStartedLine } from "@/lib/connectorLink";
 import { type Corner } from "@/lib/jog";
 import { firstWaiting, listFull, senderText, startName } from "@/lib/jobList";
-import { confirmKind, formatCount, formatElapsed, jobButtons } from "@/lib/connectorText";
+import { confirmKind, countUnit, formatCount, formatElapsed, jobButtons } from "@/lib/connectorText";
 import {
   type ControlsLine,
   afterHoming,
@@ -349,6 +349,8 @@ function JobBlock({
   if (line === null) return null;
   const status = entry.status;
   const name = countsName(entry, own);
+  // HPGL and GP-GL count commands, G-code lines (`specs/0159` criterion 94, UX 25.4).
+  const unit = countUnit(entry.controller);
   const me = entry.session?.clientName ?? null;
   const sender = status?.sent_by ? senderText(status.sent_by, me) : null;
   const stateName = status?.state.name;
@@ -395,7 +397,7 @@ function JobBlock({
           aria-valuemin={0}
           aria-valuemax={line.bar.lines}
           aria-valuenow={line.bar.line}
-          aria-valuetext={`${formatCount(line.bar.line)} of ${formatCount(line.bar.lines)} lines`}
+          aria-valuetext={`${formatCount(line.bar.line)} of ${formatCount(line.bar.lines)} ${unit}`}
           className="h-1.5 w-[244px] max-w-full overflow-hidden rounded-full border border-[var(--field-border)] bg-white"
         >
           <div
@@ -408,7 +410,7 @@ function JobBlock({
         <JobName name={name ?? ""} sender={name ? sender : null} />
         {line.bar !== null ? (
           <span className="shrink-0 tabular-nums text-[var(--toolbar-icon)]">
-            {formatCount(line.bar.line)} / {formatCount(line.bar.lines)} lines
+            {formatCount(line.bar.line)} / {formatCount(line.bar.lines)} {unit}
           </span>
         ) : null}
       </div>

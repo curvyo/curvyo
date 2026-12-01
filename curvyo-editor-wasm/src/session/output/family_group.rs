@@ -122,14 +122,18 @@ impl Session {
             .to_owned();
         let (file_type, extension) = file_kind(family);
         let manufacturing = family.manufacturing();
-        let send = view["send"].as_object().map(|send| SendView {
-            enabled: send.get("enabled") == Some(&Value::Bool(true)),
-            cause: None,
-            text: None,
-            profile_id: send["profileId"].as_str().unwrap_or_default().to_owned(),
-            address: send["address"].as_str().unwrap_or_default().to_owned(),
-            starts: false,
-            job: 0,
+        let send = view["send"].as_object().map(|send| {
+            // `specs/0159` criterion 95: the connector's kind as the cause (`ux-notes.md` 25.3).
+            let spoken = send.get("cause").and_then(Value::as_str);
+            SendView {
+                enabled: send.get("enabled") == Some(&Value::Bool(true)),
+                cause: spoken.map(|_| "format_not_spoken"),
+                text: spoken.map(str::to_owned),
+                profile_id: send["profileId"].as_str().unwrap_or_default().to_owned(),
+                address: send["address"].as_str().unwrap_or_default().to_owned(),
+                starts: false,
+                job: 0,
+            }
         });
         OutputGroupView {
             machine: view["machineLine"].as_str().unwrap_or_default().to_owned(),

@@ -83,7 +83,11 @@ impl Rig {
             DEFAULT_PORT,
             &self.record,
             held,
-            ("page", JOB),
+            (
+                curvyo_connector_core::JobShape::laser(curvyo_connector_core::JobKind::Job),
+                "page",
+                JOB,
+            ),
             start,
         )
     }
@@ -209,8 +213,14 @@ fn accepted_then(rig: &Rig, between: impl FnOnce(&Rig)) -> (StartView, curvyo_co
             CONNECT_TIMEOUT,
         )
     };
-    let (_, connection) =
-        send_tracked_open(&mut open, &watch, "page", JOB, Instant::now() + WAIT).unwrap();
+    let (_, connection) = send_tracked_open(
+        &mut open,
+        &watch,
+        curvyo_connector_core::JobShape::laser(curvyo_connector_core::JobKind::Job),
+        ("page", JOB),
+        Instant::now() + WAIT,
+    )
+    .unwrap();
     let mut connection = connection.unwrap();
     between(rig);
     (start_own_job(&mut connection, id), id)

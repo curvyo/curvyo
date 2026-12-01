@@ -42,6 +42,12 @@ pub struct WasmSentJob {
     pub address: String,
     /// The token `send_job_done` and `send_job_failed` take.
     pub token: u32,
+    /// The job's dialect: `gcode`, `hpgl` or `gpgl` (`specs/0159` criterion 96).
+    #[wasm_bindgen(getter_with_clone)]
+    pub dialect: String,
+    /// A G-code job's mode, `laser` or `spindle`; `undefined` for the cutter dialects.
+    #[wasm_bindgen(getter_with_clone)]
+    pub mode: Option<String>,
 }
 
 #[wasm_bindgen]
@@ -207,6 +213,13 @@ impl WasmSession {
         self.session.set_send_machine(state, controller_word);
     }
 
+    /// The dialect (`gcode`, `hpgl`, `gpgl`) and mode (`laser`, `spindle`, `""`) the page
+    /// connector's controller reported (`specs/0159` criterion 95); `""` before it is known.
+    /// Session state, never saved.
+    pub fn set_send_controller(&mut self, dialect: &str, mode: &str) {
+        self.session.set_send_controller(dialect, mode);
+    }
+
     /// Whether a press of Send to machine now also starts the job (`0134` UX P4), read at the
     /// arming and at the confirming press.
     #[must_use]
@@ -224,6 +237,8 @@ impl WasmSession {
             profile_id: job.profile_id,
             address: job.address,
             token: job.token,
+            dialect: job.shape.dialect_word().to_owned(),
+            mode: job.shape.mode_word().map(str::to_owned),
         })
     }
 

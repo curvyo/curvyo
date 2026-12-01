@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use super::super::Session;
 use super::export::{HandOut, OUTPUT_NOTICE_MS};
+use super::send_shape::{SendShape, shape_cause};
 
 /// The Send button of the output group, present only for a profile that names a connector (S1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -43,6 +44,8 @@ pub struct SentJobFile {
     pub address: String,
     /// The token [`Session::send_job_done`] and [`Session::send_job_failed`] take.
     pub token: u32,
+    /// The job's dialect and mode, as the page that built it says (`specs/0159` criterion 96).
+    pub shape: SendShape,
 }
 
 /// The one send in flight, the next token and the link to the connector.
@@ -54,6 +57,8 @@ pub(super) struct SendState {
     next: u32,
     link: SendLink,
     machine: SendMachine,
+    /// The dialect and mode the page's connector reported for its controller; `None` before.
+    controller: Option<SendShape>,
 }
 
 /// The notice after an accepted send: only the fixture jobs it switched off, `None` for none
@@ -87,6 +92,27 @@ impl Session {
         self.output.send.machine = SendMachine::parse(state, controller_word);
     }
 
+    /// The dialect and mode of the page connector's controller (`specs/0159` criterion 95), set
+    /// by the frontend from its link store: the protocol's spellings, `""` before it is known.
+    pub fn set_send_controller(&mut self, dialect: &str, mode: &str) {
+        self.output.send.controller = SendShape::parse(dialect, mode);
+    }
+
+    /// Why the page's connector cannot take a job of `job` (`ux-notes.md` 25.3); `None` while it
+    /// speaks it or is not known yet.
+    pub(in crate::session) fn send_shape_cause(&self, job: SendShape) -> Option<&'static str> {
+        shape_cause(job, self.output.send.controller)
+    }
+
+    /// A token for a family page's send, which commits nothing: [`Self::send_job_done`] answers
+    /// it with `None`.
+    pub(in crate::session) fn next_send_token(&mut self) -> u32 {
+        let state = &mut self.output.send;
+        let token = state.next;
+        state.next = state.next.wrapping_add(1);
+        token
+    }
+
     /// Whether a press of Send to machine now also starts the job (`0134` SS9, UX P4): the
     /// check made at the arming and at the confirming press, after [`Self::set_send_machine`].
     #[must_use]
@@ -114,16 +140,22 @@ impl Session {
         let format = hand.input.machine.values.output_format;
         let sending = self.output.send.pending.is_some();
         let state = &self.output.send;
-        let button = send_button(&hand.gate, format, state.link, sending, state.machine);
+        let mut button = send_button(&hand.gate, format, state.link, sending, state.machine);
+        let spoken = self.send_shape_cause(SendShape::LASER);
+        if button.enabled && spoken.is_some() {
+            button.enabled = false;
+            button.starts = false;
+            button.cause = Some(SendCause::FormatNotSpoken(format));
+        }
         let (cause, text) = match button.cause {
             None => (None, None),
             Some(SendCause::Blocked) => (Some("blocked"), blocked),
             Some(SendCause::Browser) => (Some("browser"), None),
             Some(SendCause::FormatNotSpoken(format)) => (
                 Some("format_not_spoken"),
-                Some(format!(
-                    "The connector does not speak {}",
-                    format_name(format)
+                Some(spoken.map_or_else(
+                    || format!("The connector does not speak {}", format_name(format)),
+                    str::to_owned,
                 )),
             ),
             Some(SendCause::NotPaired) => (Some("not_paired"), None),
@@ -146,16 +178,22 @@ impl Session {
     /// The job of the active laser page for the connector (S6): the gate is checked again at
     /// this moment, and `None` unless Send is enabled. Nothing is written to the project.
     pub fn send_job(&mut self) -> Option<SentJobFile> {
-        // A CNC page sends its G-code (`specs/0161`, ADR 0098 decision 3).
+        // A CNC page sends its G-code (`specs/0161`, ADR 0098 decision 3), a plotter page its
+        // HPGL, GP-GL or CutcutGo job (`specs/0159` criterion 96).
         if self.active_cnc().is_some() {
             return self.cnc_send_job();
+        }
+        if self.active_plotter().is_some() {
+            return self.plotter_send_job();
         }
         let (profile_id, address) = self.connector_of_page()?;
         let HandOut { job, effects } = self.hand_out()?;
         let format = job.input.machine.values.output_format;
         let state = &mut self.output.send;
         let sending = state.pending.is_some();
-        if !send_button(&job.gate, format, state.link, sending, state.machine).enabled {
+        if !send_button(&job.gate, format, state.link, sending, state.machine).enabled
+            || shape_cause(SendShape::LASER, state.controller).is_some()
+        {
             return None;
         }
         let token = state.next;
@@ -168,6 +206,7 @@ impl Session {
             profile_id,
             address,
             token,
+            shape: SendShape::LASER,
         })
     }
 

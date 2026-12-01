@@ -228,7 +228,11 @@ impl Session {
             "toolLine": super::tool_order::tool_line(&page, &job, self.manufacturing.cnc.play),
             "toolOrder": super::tool_order::tool_order_view(&page, &job),
             // Criterion 92: absent on Mach3, Mach4 and LinuxCNC pages (`cnc_connector`).
-            "send": self.cnc_connector().map(|(id, address)| json!({"profileId": id, "address": address, "enabled": !job.blocked()})),
+            "send": self.cnc_connector().map(|(id, address)| {
+                // `0161` criterion 101: greyed with the connector's mode as its cause.
+                let cause = self.send_shape_cause(crate::session::output::SendShape::SPINDLE);
+                json!({"profileId": id, "address": address, "enabled": !job.blocked() && cause.is_none(), "cause": cause})
+            }),
             // Criterion 20: damaged values read as their defaults, with a notice.
             "notice": (page.damaged + job.damaged > 0)
                 .then_some("Some stored values could not be read and show their defaults."),

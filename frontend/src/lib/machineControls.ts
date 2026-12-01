@@ -9,6 +9,7 @@ import {
   clearsRefusal,
   confirmsHome,
   controllerWord,
+  countUnit,
   errorLine,
   PAUSE_PENDING_TEXT,
   hasProgress,
@@ -260,7 +261,7 @@ export function controlsLine(entry: LinkEntry, own: OwnPress = NO_PRESS): Contro
   if (status.state.name === "Idle" && status.detail?.startsWith("Not started: Restart from line") === true) {
     return entry.stoppedHere ? null : { ...pressed({ text: status.detail, failure: false }), muted: true };
   }
-  const line = jobStateLine(status, held, entry.session);
+  const line = jobStateLine(status, held, entry.session, countUnit(entry.controller));
   if (line === null) return null;
   const bar = barOf(status, line);
   if (entry.lost) return { text: "Connection lost", failure: true, alarm: false, alerts: false, bar };

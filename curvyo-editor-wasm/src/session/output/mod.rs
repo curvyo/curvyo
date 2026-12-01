@@ -27,6 +27,7 @@ mod play;
 mod raster_picture;
 mod raster_view;
 mod send;
+mod send_shape;
 mod tab_facts;
 #[cfg(test)]
 mod tests;
@@ -46,6 +47,7 @@ pub use frame::shape_of;
 pub(in crate::session) use job_cache::PageJob;
 pub use play::PlayView;
 pub use send::{SendView, SentJobFile, send_notice};
+pub use send_shape::{SendDialect, SendShape};
 pub use tab_facts::RowRunView;
 pub(in crate::session) use toolpath::shifted;
 pub(in crate::session) use view_json::STALE_TIME;

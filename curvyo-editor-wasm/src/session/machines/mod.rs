@@ -137,7 +137,8 @@ pub struct MachineRowView {
     pub builtin: bool,
     /// The body fields.
     pub fields: Vec<MachineFieldView>,
-    /// The Connection group of a maker's laser (`0064`, UX unify 4.2); `None` elsewhere.
+    /// The Connection group of a maker's laser (`0064`, UX unify 4.2) or of a maker's HPGL, GPGL
+    /// or `CutcutGo` plotter (`specs/0159` criterion 92); `None` elsewhere.
     pub connection: Option<ConnectionView>,
     /// The named work areas of a plotter or embroidery machine (lead decision 2026-11-28);
     /// `None` for a laser or CNC, which have one work area among their fields.
@@ -192,6 +193,21 @@ pub struct ConnectionView {
     pub controller_port: String,
     /// The baud rate.
     pub baud_rate: u32,
+}
+
+/// The Connection group of an own HPGL, GPGL or `CutcutGo` plotter (`specs/0159` criterion 92);
+/// `None` on a built-in and on the formats that are not sent.
+fn plotter_connection(
+    p: &curvyo_cutter_core::CutterProfile,
+    builtin: bool,
+) -> Option<ConnectionView> {
+    (!builtin && super::plotter::send_shape(p.values.output_format).is_some()).then(|| {
+        ConnectionView {
+            connector_address: p.values.connection.connector_address.clone(),
+            controller_port: p.values.connection.controller_port.clone(),
+            baud_rate: p.values.connection.baud_rate.get(),
+        }
+    })
 }
 
 /// The inline question after an edit (Frage 434 C, UX unify 4.5).
@@ -340,7 +356,7 @@ impl Session {
                         ),
                         builtin,
                         fields: fields::plotter_fields(&p.values, builtin),
-                        connection: None,
+                        connection: plotter_connection(p, builtin),
                         work_areas: Some(work_area_views(&p.values.work_areas)),
                         tools: fields::plotter_tools(&p.values, builtin),
                     }

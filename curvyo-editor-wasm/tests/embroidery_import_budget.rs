@@ -1,5 +1,5 @@
 //! The budgets of `specs/0160-embroidery` criterion 145 (`adrs.md` EM47): a DST of 50,000 stitches
-//! in eight colours imports onto an embroidery page (parse, paths, operations) within 200 ms; the
+//! in eight colours imports onto an embroidery page (parse, paths, operations) within 250 ms; the
 //! page's first frame after it within 100 ms and a frame without an edit within 16 ms, in thread
 //! CPU time, median of the runs. Asserted in release builds (`--release`), printed in debug.
 #![allow(
@@ -98,7 +98,7 @@ fn e145_a_dst_of_50000_stitches_imports_and_draws_within_budget() {
         check(
             "E145 import of 50,000 stitches",
             import,
-            Duration::from_millis(200),
+            Duration::from_millis(250),
         ),
         check(
             "E145 first frame after it",

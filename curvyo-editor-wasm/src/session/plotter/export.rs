@@ -8,6 +8,7 @@ use curvyo_cutter_core::{
 };
 
 use super::super::Session;
+use super::super::output::{SendDialect, SendShape, SentJobFile};
 
 /// A plotter job file for the save dialog.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +52,58 @@ impl Session {
             page: page.page.name.clone(),
             file_type,
             extension: format.extension(),
+        })
+    }
+}
+
+/// The dialect and mode a page writing `format` sends with (`specs/0159` criterion 96); `None`
+/// for the formats that are not sent (Design Space, DXF).
+pub(in crate::session) const fn send_shape(format: OutputFormat) -> Option<SendShape> {
+    match format {
+        OutputFormat::Hpgl => Some(SendShape {
+            dialect: SendDialect::Hpgl,
+            mode: None,
+        }),
+        OutputFormat::Gpgl => Some(SendShape {
+            dialect: SendDialect::Gpgl,
+            mode: None,
+        }),
+        // A knife on a GRBL board: the connector's spindle mode (laser mode off).
+        OutputFormat::CutcutGo => Some(SendShape::SPINDLE),
+        OutputFormat::DesignSpaceSvg | OutputFormat::Dxf => None,
+    }
+}
+
+impl Session {
+    /// The profile id, connector address and job shape of the active plotter page (criteria 92,
+    /// 96): its own machine's record names an address and its format is sent; `None` on a
+    /// built-in, a Design Space or DXF page and without an address.
+    pub(in crate::session) fn plotter_connector(&self) -> Option<(String, String, SendShape)> {
+        let page = self.active_plotter()?;
+        let shape = send_shape(page.copy.values.output_format)?;
+        let id = page.copy.id?;
+        let record = self.manufacturing.plotter.find(&id)?;
+        let address = record.values.connection.connector_address.trim().to_owned();
+        (!address.is_empty()).then_some((id, address, shape))
+    }
+
+    /// Send to machine on a plotter page (criterion 96): exactly the bytes Export job file
+    /// writes, with the page's dialect and mode, for the connector of its machine; `None` without
+    /// one, while Export is refused or while the connector drives another kind of machine
+    /// (criterion 95). Nothing is written to the project.
+    pub fn plotter_send_job(&mut self) -> Option<SentJobFile> {
+        let (profile_id, address, shape) = self.plotter_connector()?;
+        if self.send_shape_cause(shape).is_some() {
+            return None;
+        }
+        let export = self.plotter_export()?;
+        Some(SentJobFile {
+            bytes: export.text.into_bytes(),
+            name: export.page,
+            profile_id,
+            address,
+            token: self.next_send_token(),
+            shape,
         })
     }
 }
