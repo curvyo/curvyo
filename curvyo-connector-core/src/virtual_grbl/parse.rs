@@ -1,7 +1,10 @@
-//! How the virtual GRBL reads one G-code line (`specs/0161-cnc-output` criterion 16): the words
-//! GRBL 1.1 takes, the modal state they change, and the error number of what it refuses.
+//! How the virtual GRBL reads one G-code line (`specs/0161-cnc-output` criteria 16 and 78): the
+//! words GRBL 1.1 takes, the modal state they change, and the error number of what it refuses.
+//! G and M numbers are read in whole tenths (`G38.2` is 382), so every code compares exactly.
 
 use super::codes;
+use super::coords::{Coords, SYSTEMS};
+use super::probe::ProbeKind;
 
 /// The spindle as `M3`, `M4` and `M5` leave it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -15,11 +18,25 @@ pub enum Spindle {
     Ccw,
 }
 
+/// The motion mode (modal group 1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Motion {
+    /// `G0`.
+    #[default]
+    Rapid,
+    /// `G1`.
+    Feed,
+    /// `G2` (clockwise) or `G3`.
+    Arc(bool),
+    /// `G38.2` to `G38.5`.
+    Probe(ProbeKind),
+}
+
 /// The parser's modal state.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Modal {
-    /// The motion mode is `G0`.
-    pub rapid: bool,
+    /// The motion mode.
+    pub motion: Motion,
     /// `G90` (else `G91`).
     pub absolute: bool,
     /// `G20` (else `G21`).
@@ -30,18 +47,21 @@ pub struct Modal {
     pub spindle: Spindle,
     /// The spindle speed `S`.
     pub rpm: f64,
+    /// The coordinate offsets and the active system.
+    pub coords: Coords,
 }
 
 impl Default for Modal {
-    /// GRBL's power-up state: `G0 G90 G21 M5`, no feed.
+    /// GRBL's power-up state: `G0 G54 G90 G21 M5`, no feed, no offsets.
     fn default() -> Self {
         Self {
-            rapid: true,
+            motion: Motion::Rapid,
             absolute: true,
             inches: false,
             feed: None,
             spindle: Spindle::Off,
             rpm: 0.0,
+            coords: Coords::default(),
         }
     }
 }
@@ -58,10 +78,35 @@ pub enum Action {
         /// The feed of a `G1`.
         feed_mm_min: f64,
     },
+    /// A probe move toward `target` (machine mm) at `feed_mm_min`.
+    Probe {
+        /// The programmed end point.
+        target: [f64; 3],
+        /// The feed.
+        feed_mm_min: f64,
+        /// Which of `G38.2` to `G38.5`.
+        kind: ProbeKind,
+    },
+    /// An arc to `target` (machine mm) around the centre at `offset` from the start (criterion
+    /// 89), cut into chords by [`super::arc_segments`].
+    Arc {
+        /// The end point.
+        target: [f64; 3],
+        /// The centre less the start, in X and Y.
+        offset: [f64; 2],
+        /// The radius.
+        radius: f64,
+        /// `G2`.
+        clockwise: bool,
+        /// The feed.
+        feed_mm_min: f64,
+    },
     /// The spindle set.
     Spindle(Spindle, f64),
     /// `G4 P<seconds>`.
     Dwell(f64),
+    /// `M0`: a program pause until cycle start.
+    Pause,
 }
 
 fn words(line: &str) -> Result<Vec<(char, f64)>, u16> {
@@ -86,66 +131,146 @@ fn words(line: &str) -> Result<Vec<(char, f64)>, u16> {
     Ok(out)
 }
 
-/// The G codes GRBL 1.1 has (no canned cycles, no cutter compensation, no tool length offset
-/// beyond `G49`).
+/// The G codes GRBL 1.1 has, in tenths (no canned cycles, no cutter compensation, no `G43`).
 const G_CODES: &[i64] = &[
-    0, 1, 2, 3, 4, 17, 18, 19, 20, 21, 40, 49, 54, 80, 90, 91, 94,
+    0, 10, 20, 30, 40, 100, 170, 180, 190, 200, 210, 280, 281, 300, 301, 382, 383, 384, 385, 400,
+    431, 490, 530, 540, 550, 560, 570, 580, 590, 800, 900, 910, 920, 921, 940,
 ];
-/// The M codes GRBL 1.1 has (no `M6`).
-const M_CODES: &[i64] = &[0, 1, 2, 3, 4, 5, 7, 8, 9, 30];
+/// The M codes GRBL 1.1 has, in tenths (no `M6`).
+const M_CODES: &[i64] = &[0, 10, 20, 30, 40, 50, 70, 80, 90, 300];
 
-/// A G or M number as a whole code; `None` for a fraction (`G38.2` and the like are not had).
-fn code(value: f64) -> Option<i64> {
-    // invariant: a parsed number checked to be whole and small before the cast
+/// A G or M number in whole tenths; `None` for a value that is not.
+fn tenths(value: f64) -> Option<i64> {
+    let scaled = value * 10.0;
+    let rounded = scaled.round();
+    // invariant: a parsed number checked to be whole tenths and small before the cast
     #[allow(clippy::cast_possible_truncation)]
-    let whole = (value.fract() == 0.0 && value.abs() < 1e6).then_some(value as i64);
+    let whole = ((scaled - rounded).abs() < 1e-6 && value.abs() < 1e5).then_some(rounded as i64);
     whole
 }
-/// The value words GRBL 1.1 takes.
-const VALUE_WORDS: &str = "FIJKNPRSTXYZ";
 
-/// The actions of the stripped, upper-case `line` from `pos` (machine mm), the modal state
-/// updated.
-///
-/// # Errors
-/// The GRBL 1.1 error number of a line GRBL refuses; the modal state is then unchanged.
-pub fn parse_line(line: &str, modal: &mut Modal, pos: [f64; 3]) -> Result<Vec<Action>, u16> {
-    let mut next = *modal;
+/// `tenths` of a G or M word when GRBL has it: an unknown fraction of a known whole code is
+/// error 23 (`G59.1`), every other unknown code error 20.
+fn known(value: f64, list: &[i64]) -> Result<i64, u16> {
+    let code = tenths(value).ok_or(codes::COMMAND_VALUE_NOT_INTEGER)?;
+    if list.contains(&code) {
+        return Ok(code);
+    }
+    let whole = code - code % 10;
+    let has_fractions = list.iter().any(|c| c / 10 == whole / 10 && c % 10 != 0);
+    if code % 10 != 0 && list.contains(&whole) && !has_fractions {
+        Err(codes::COMMAND_VALUE_NOT_INTEGER)
+    } else {
+        Err(codes::UNSUPPORTED_COMMAND)
+    }
+}
+
+/// The value words GRBL 1.1 takes.
+const VALUE_WORDS: &str = "FIJKLNPRSTXYZ";
+
+/// A non-modal command of a block (modal group 0).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NonModal {
+    Dwell,
+    SetSystem,
+    Home(bool),
+    SetHome(bool),
+    Absolute,
+    SetG92,
+    ClearG92,
+}
+
+impl NonModal {
+    fn of(g: i64) -> Option<Self> {
+        Some(match g {
+            40 => Self::Dwell,
+            100 => Self::SetSystem,
+            280 | 300 => Self::Home(g == 300),
+            281 | 301 => Self::SetHome(g == 301),
+            530 => Self::Absolute,
+            920 => Self::SetG92,
+            921 => Self::ClearG92,
+            _ => return None,
+        })
+    }
+
+    /// Whether its axis words are its own (no motion may use them too).
+    fn takes_axes(self) -> bool {
+        matches!(self, Self::SetSystem | Self::Home(_) | Self::SetG92)
+    }
+}
+
+/// What a block says before it acts.
+#[derive(Default)]
+struct Block {
+    motion: Option<Motion>,
+    non_modal: Option<NonModal>,
+    tool_length: Option<bool>,
+    axes: [Option<f64>; 3],
+    words: [Option<f64>; 2],
+    spindle: Option<Spindle>,
+    pause: bool,
+    /// `G2` or `G3`.
+    arc: bool,
+    /// The `I`, `J` and `K` words.
+    ijk: [Option<f64>; 3],
+    /// The `R` word.
+    radius: Option<f64>,
+}
+
+fn read_block(line: &str, next: &mut Modal) -> Result<Block, u16> {
+    let mut b = Block::default();
     let mut seen = String::new();
-    let mut motion: Option<bool> = None;
-    let mut axes: [Option<f64>; 3] = [None; 3];
-    let (mut dwell, mut seconds, mut spindle_word) = (false, 0.0, None);
     for (letter, value) in words(line)? {
         match letter {
             'G' => {
-                let g = code(value)
-                    .filter(|g| G_CODES.contains(g))
-                    .ok_or(codes::UNSUPPORTED_COMMAND)?;
-                match g {
-                    0..=3 => {
-                        if motion.is_some() {
-                            return Err(codes::MODAL_GROUP_VIOLATION);
-                        }
-                        motion = Some(g == 0);
+                let g = known(value, G_CODES)?;
+                if let Some(nm) = NonModal::of(g) {
+                    if b.non_modal.is_some() {
+                        return Err(codes::MODAL_GROUP_VIOLATION);
                     }
-                    4 => dwell = true,
-                    20 => next.inches = true,
-                    21 => next.inches = false,
-                    90 => next.absolute = true,
-                    91 => next.absolute = false,
+                    b.non_modal = Some(nm);
+                    continue;
+                }
+                let motion = match g {
+                    0 => Some(Motion::Rapid),
+                    10 => Some(Motion::Feed),
+                    20 | 30 => Some(Motion::Arc(g == 20)),
+                    _ => ProbeKind::of(g).map(Motion::Probe),
+                };
+                if let Some(m) = motion {
+                    b.arc = matches!(g, 20 | 30);
+                    if b.motion.is_some() {
+                        return Err(codes::MODAL_GROUP_VIOLATION);
+                    }
+                    b.motion = Some(m);
+                    continue;
+                }
+                match g {
+                    200 => next.inches = true,
+                    210 => next.inches = false,
+                    900 => next.absolute = true,
+                    910 => next.absolute = false,
+                    431 => b.tool_length = Some(true),
+                    490 => b.tool_length = Some(false),
+                    540..=590 => {
+                        // invariant: 540 to 590 in steps of ten give 0 to 5
+                        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                        let index = ((g - 540) / 10) as usize;
+                        next.coords.active = index;
+                    }
                     _ => {}
                 }
             }
             'M' => {
-                let m = code(value)
-                    .filter(|m| M_CODES.contains(m))
-                    .ok_or(codes::UNSUPPORTED_COMMAND)?;
-                spindle_word = match m {
-                    3 => Some(Spindle::Cw),
-                    4 => Some(Spindle::Ccw),
-                    2 | 5 | 30 => Some(Spindle::Off),
-                    _ => spindle_word,
-                };
+                let m = known(value, M_CODES)?;
+                match m {
+                    0 => b.pause = true,
+                    30 => b.spindle = Some(Spindle::Cw),
+                    40 => b.spindle = Some(Spindle::Ccw),
+                    20 | 50 | 300 => b.spindle = Some(Spindle::Off),
+                    _ => {}
+                }
             }
             l if VALUE_WORDS.contains(l) => {
                 if seen.contains(l) {
@@ -156,45 +281,239 @@ pub fn parse_line(line: &str, modal: &mut Modal, pos: [f64; 3]) -> Result<Vec<Ac
                 match l {
                     'F' => next.feed = Some(value * scale),
                     'S' => next.rpm = value,
-                    'P' => seconds = value,
-                    'X' => axes[0] = Some(value * scale),
-                    'Y' => axes[1] = Some(value * scale),
-                    'Z' => axes[2] = Some(value * scale),
+                    'P' => b.words[0] = Some(value),
+                    'L' => b.words[1] = Some(value),
+                    'X' => b.axes[0] = Some(value * scale),
+                    'Y' => b.axes[1] = Some(value * scale),
+                    'Z' => b.axes[2] = Some(value * scale),
+                    'I' => b.ijk[0] = Some(value * scale),
+                    'J' => b.ijk[1] = Some(value * scale),
+                    'K' => b.ijk[2] = Some(value * scale),
+                    'R' => b.radius = Some(value * scale),
                     _ => {}
                 }
             }
             _ => return Err(codes::UNSUPPORTED_COMMAND),
         }
     }
-    if let Some(rapid) = motion {
-        next.rapid = rapid;
+    Ok(b)
+}
+
+/// The machine point the axis words `axes` name from machine point `pos`: work coordinates in
+/// the distance mode of `modal`, or machine coordinates under `G53`.
+fn target_of(axes: [Option<f64>; 3], modal: &Modal, pos: [f64; 3], machine: bool) -> [f64; 3] {
+    let work = modal.coords.to_work(pos);
+    let mut t = if machine { pos } else { work };
+    for (axis, value) in axes.iter().enumerate() {
+        if let Some(v) = value {
+            t[axis] = if machine || modal.absolute {
+                *v
+            } else {
+                work[axis] + v
+            };
+        }
     }
-    let moves = axes.iter().any(Option::is_some) && !dwell;
-    if moves && !next.rapid && next.feed.is_none_or(|f| f <= 0.0) {
-        return Err(codes::UNDEFINED_FEED_RATE);
+    if machine {
+        t
+    } else {
+        modal.coords.to_machine(t)
     }
-    let mut actions = Vec::new();
-    if let Some(s) = spindle_word {
-        next.spindle = s;
+}
+
+/// The checks of `b` that do not depend on the position.
+fn check(b: &Block, has_axes: bool) -> Result<(), u16> {
+    let axis_command = b.non_modal.is_some_and(NonModal::takes_axes) || b.tool_length == Some(true);
+    if axis_command && b.motion.is_some() && has_axes {
+        return Err(codes::AXIS_COMMAND_CONFLICT);
     }
-    if spindle_word.is_some() || (next.rpm - modal.rpm).abs() > 0.0 {
-        actions.push(Action::Spindle(next.spindle, next.rpm));
-    }
-    if dwell {
-        actions.push(Action::Dwell(seconds));
-    }
-    if moves {
-        let mut target = pos;
-        for (axis, value) in axes.iter().enumerate() {
-            if let Some(v) = value {
-                target[axis] = if next.absolute { *v } else { pos[axis] + v };
+    match b.non_modal {
+        Some(NonModal::SetSystem) => {
+            if !has_axes {
+                return Err(codes::NO_AXIS_WORDS);
+            }
+            let (Some(p), Some(l)) = (b.words[0], b.words[1]) else {
+                return Err(codes::VALUE_WORD_MISSING);
+            };
+            if !(0.0..=6.0).contains(&p) || p.fract() != 0.0 {
+                return Err(codes::UNSUPPORTED_COORD_SYS);
+            }
+            if !matches!(tenths(l), Some(20 | 200)) {
+                return Err(codes::UNSUPPORTED_COMMAND);
             }
         }
-        actions.push(Action::Move {
+        Some(NonModal::SetG92) if !has_axes => return Err(codes::NO_AXIS_WORDS),
+        Some(NonModal::Absolute) if b.arc || matches!(b.motion, Some(Motion::Probe(_))) => {
+            return Err(codes::G53_INVALID_MOTION_MODE);
+        }
+        _ => {}
+    }
+    if b.tool_length == Some(true) && (b.axes[0].is_some() || b.axes[1].is_some() || !has_axes) {
+        return Err(codes::G43_DYNAMIC_AXIS_ERROR);
+    }
+    Ok(())
+}
+
+/// The arc of block `b` from `pos` to `target` (machine mm) in the XY plane, checked as GRBL 1.1's
+/// `gcode.c` checks it: the radius form (`R`) or the centre form (`I J`, whose end must lie on
+/// the circle within 0.005 mm, or 0.1 % of the radius up to 0.5 mm).
+fn arc_action(
+    b: &Block,
+    pos: [f64; 3],
+    target: [f64; 3],
+    clockwise: bool,
+    feed_mm_min: f64,
+) -> Result<Action, u16> {
+    if b.axes[0].is_none() && b.axes[1].is_none() {
+        return Err(codes::NO_AXIS_WORDS_IN_PLANE);
+    }
+    let (x, y) = (target[0] - pos[0], target[1] - pos[1]);
+    let (offset, radius) = if let Some(r) = b.radius {
+        // GRBL compares the two positions exactly; on 3-decimal input that is within 1 nm.
+        if (0..3).all(|i| (pos[i] - target[i]).abs() < 1e-6) {
+            return Err(codes::INVALID_TARGET);
+        }
+        let h = 4.0 * r * r - x * x - y * y;
+        if h < 0.0 {
+            return Err(codes::ARC_RADIUS_ERROR);
+        }
+        let mut h = -h.sqrt() / x.hypot(y);
+        if !clockwise {
+            h = -h;
+        }
+        if r < 0.0 {
+            h = -h;
+        }
+        ([f64::midpoint(x, -y * h), f64::midpoint(y, x * h)], r.abs())
+    } else {
+        if b.ijk[0].is_none() && b.ijk[1].is_none() {
+            return Err(codes::NO_OFFSETS_IN_PLANE);
+        }
+        let offset = [b.ijk[0].unwrap_or(0.0), b.ijk[1].unwrap_or(0.0)];
+        let radius = offset[0].hypot(offset[1]);
+        let delta = ((x - offset[0]).hypot(y - offset[1]) - radius).abs();
+        if delta > 0.005 && (delta > 0.5 || delta > 0.001 * radius) {
+            return Err(codes::INVALID_TARGET);
+        }
+        (offset, radius)
+    };
+    Ok(Action::Arc {
+        target,
+        offset,
+        radius,
+        clockwise,
+        feed_mm_min,
+    })
+}
+
+/// The motion of block `b` from `pos` (machine mm) in the modal state `next`.
+fn motion_action(b: &Block, next: &Modal, pos: [f64; 3], feed_mm_min: f64) -> Result<Action, u16> {
+    let machine = b.non_modal == Some(NonModal::Absolute);
+    let target = target_of(b.axes, next, pos, machine);
+    Ok(match next.motion {
+        Motion::Probe(kind) => {
+            let length: f64 = (0..3).map(|i| (target[i] - pos[i]).powi(2)).sum();
+            if length.sqrt() < 1e-6 {
+                return Err(codes::INVALID_TARGET);
+            }
+            Action::Probe {
+                target,
+                feed_mm_min,
+                kind,
+            }
+        }
+        Motion::Arc(clockwise) => arc_action(b, pos, target, clockwise, feed_mm_min)?,
+        motion => Action::Move {
             target,
-            rapid: next.rapid,
-            feed_mm_min: next.feed.unwrap_or(0.0),
-        });
+            rapid: motion == Motion::Rapid,
+            feed_mm_min,
+        },
+    })
+}
+
+/// The actions of the stripped, upper-case `line` from `pos` (machine mm), the modal state
+/// updated.
+///
+/// # Errors
+/// The GRBL 1.1 error number of a line GRBL refuses; the modal state is then unchanged.
+pub fn parse_line(line: &str, modal: &mut Modal, pos: [f64; 3]) -> Result<Vec<Action>, u16> {
+    let mut next = *modal;
+    let b = read_block(line, &mut next)?;
+    let has_axes = b.axes.iter().any(Option::is_some);
+    check(&b, has_axes)?;
+    if let Some(m) = b.motion {
+        next.motion = m;
+    }
+    let axis_command = b.non_modal.is_some_and(NonModal::takes_axes) || b.tool_length.is_some();
+    let moves = has_axes && !axis_command && b.non_modal != Some(NonModal::Dwell);
+    let feeds = matches!(
+        next.motion,
+        Motion::Feed | Motion::Arc(_) | Motion::Probe(_)
+    );
+    let arc_words = b.ijk.iter().any(Option::is_some) || b.radius.is_some();
+    if arc_words && !(moves && matches!(next.motion, Motion::Arc(_))) {
+        return Err(codes::UNUSED_WORDS);
+    }
+    if moves && feeds && next.feed.is_none_or(|f| f <= 0.0) {
+        return Err(codes::UNDEFINED_FEED_RATE);
+    }
+    if matches!(b.motion, Some(Motion::Probe(_))) && !has_axes {
+        return Err(codes::NO_AXIS_WORDS);
+    }
+    let mut actions = Vec::new();
+    if let Some(s) = b.spindle {
+        next.spindle = s;
+    }
+    if b.spindle.is_some() || (next.rpm - modal.rpm).abs() > 0.0 {
+        actions.push(Action::Spindle(next.spindle, next.rpm));
+    }
+    let feed_mm_min = next.feed.unwrap_or(0.0);
+    match b.non_modal {
+        Some(NonModal::Dwell) => actions.push(Action::Dwell(b.words[0].unwrap_or(0.0))),
+        Some(NonModal::SetSystem) => {
+            // invariant: `check` holds P to a whole 0 to 6
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let p = b.words[0].unwrap_or(0.0) as usize;
+            let l20 = b.words[1].and_then(tenths) == Some(200);
+            next.coords.set_system(p.min(SYSTEMS), b.axes, l20, pos);
+        }
+        Some(NonModal::SetG92) => next.coords.set_g92(b.axes, pos),
+        Some(NonModal::ClearG92) => next.coords.g92 = [0.0; 3],
+        Some(NonModal::SetHome(g30)) => {
+            if g30 {
+                next.coords.g30 = pos;
+            } else {
+                next.coords.g28 = pos;
+            }
+        }
+        Some(NonModal::Home(g30)) => {
+            if has_axes {
+                actions.push(Action::Move {
+                    target: target_of(b.axes, &next, pos, false),
+                    rapid: true,
+                    feed_mm_min,
+                });
+            }
+            let stored = if g30 {
+                next.coords.g30
+            } else {
+                next.coords.g28
+            };
+            actions.push(Action::Move {
+                target: stored,
+                rapid: true,
+                feed_mm_min,
+            });
+        }
+        Some(NonModal::Absolute) | None => {}
+    }
+    if let Some(on) = b.tool_length {
+        next.coords.tool_length = if on { b.axes[2].unwrap_or(0.0) } else { 0.0 };
+    }
+    if moves {
+        actions.push(motion_action(&b, &next, pos, feed_mm_min)?);
+    }
+    if b.pause {
+        actions.push(Action::Pause);
     }
     *modal = next;
     Ok(actions)
@@ -245,5 +564,15 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn codes_are_read_in_whole_tenths() {
+        assert_eq!(tenths(38.2), Some(382));
+        assert_eq!(tenths(92.1), Some(921));
+        assert_eq!(tenths(1.0), Some(10));
+        assert_eq!(tenths(1.25), None);
+        assert_eq!(known(59.1, G_CODES), Err(23));
+        assert_eq!(known(38.1, G_CODES), Err(20));
     }
 }

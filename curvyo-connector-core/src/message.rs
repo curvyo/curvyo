@@ -96,7 +96,8 @@ pub enum State {
 pub struct Progress {
     /// The job.
     pub job_id: Uuid,
-    /// Lines sent so far.
+    /// Lines GRBL answered so far, counted in the job file's lines (comments and empty lines
+    /// included); a line GRBL holds before answering, such as `M0`, is `line + 1`.
     pub line: u32,
     /// Lines in the job.
     pub lines: u32,

@@ -124,6 +124,12 @@ impl GrblSettings {
         self.axis(130, axis)
     }
 
+    /// The arc tolerance `$12` in mm (criterion 89).
+    #[must_use]
+    pub fn arc_tolerance(&self) -> f64 {
+        self.get(12)
+    }
+
     /// The junction deviation `$11` in mm.
     #[must_use]
     pub fn junction_deviation(&self) -> f64 {

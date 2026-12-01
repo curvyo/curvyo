@@ -2,7 +2,8 @@
 //! CN5): prints the slave's path, then answers on it as a GRBL router (the Generic GRBL router's
 //! settings) until stopped. Run the connector with `--serial <that path> --spindle`. By default
 //! its clock runs as fast as the host allows; `--real-time` runs it at the wall clock for the
-//! demo. Not part of the shipped connector; Linux and macOS.
+//! demo; `--probe-z <mm>` puts a probe plate's top at that machine Z (`0161` criterion 78), else
+//! the probe never touches. Not part of the shipped connector; Linux and macOS.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 #[cfg(not(unix))]
@@ -21,7 +22,13 @@ fn main() {
     /// The machine time one read of the port lets pass when the clock runs fast.
     const FAST_STEP_S: f64 = 0.05;
 
-    let real_time = std::env::args().any(|a| a == "--real-time");
+    let args: Vec<String> = std::env::args().collect();
+    let real_time = args.iter().any(|a| a == "--real-time");
+    let probe_z = args
+        .iter()
+        .position(|a| a == "--probe-z")
+        .and_then(|i| args.get(i + 1))
+        .map(|z| z.parse::<f64>().expect("--probe-z takes a number in mm"));
     let mut settings = GrblSettings::default();
     // The Generic GRBL router (`0161` criterion 2): spindle up to 12 000 rpm, 300 x 300 x 60 mm.
     for (n, v) in [(30, "12000"), (130, "300"), (131, "300"), (132, "60")] {
@@ -43,6 +50,10 @@ fn main() {
         .set_timeout(Duration::from_millis(2))
         .expect("a read timeout");
     let mut grbl = VirtualGrbl::new(settings);
+    grbl.set_probe_z(probe_z);
+    if let Some(z) = probe_z {
+        println!("Probe plate at machine Z {z} mm");
+    }
     let mut buf = [0_u8; 512];
     let mut last = Instant::now();
     loop {
