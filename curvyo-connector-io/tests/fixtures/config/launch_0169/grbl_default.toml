@@ -1,0 +1,8 @@
+format = 1
+name = "Diode laser"
+listen = "127.0.0.1:7447"
+
+[controller]
+kind = "grbl-serial"
+port = "/dev/ttyUSB0"
+baud = 115200

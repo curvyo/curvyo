@@ -13,6 +13,8 @@ mod process;
 mod serial_and_exit;
 #[path = "service_0128.rs"]
 mod service_0128;
+#[path = "shutdown_0169.rs"]
+mod shutdown_0169;
 
 /// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
 /// or as a `[[test]]` of `Cargo.toml`.

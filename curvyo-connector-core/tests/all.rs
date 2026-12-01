@@ -25,6 +25,8 @@ mod confirming_machine;
 mod focus_0118;
 #[path = "frame_0118.rs"]
 mod frame_0118;
+#[path = "golden_0169.rs"]
+mod golden_0169;
 #[path = "golden_admin_0128.rs"]
 mod golden_admin_0128;
 #[path = "golden_list_0132.rs"]
@@ -45,6 +47,8 @@ mod jog_0118;
 mod owner_rule_0128;
 #[path = "pause_pending_0133.rs"]
 mod pause_pending_0133;
+#[path = "require_home_0169.rs"]
+mod require_home_0169;
 #[path = "restart_0118.rs"]
 mod restart_0118;
 #[path = "state_machine.rs"]

@@ -20,11 +20,16 @@ pub enum AdminEvent {
         /// The sender's address.
         peer: IpAddr,
     },
+    /// The first configuration, written into the state directory by the desktop app under the
+    /// connector's lock (ADR 0107 decision 5): the address is `local file`.
+    ConfiguredLocally,
     /// A later configuration changed these top-level fields.
     ConfigChanged {
-        /// `controller`, `listen`, `name`, `owner`, in that order.
+        /// `controller`, `listen`, `require_home`, `log_level`, `name`, `owner`, in that order.
         fields: Vec<&'static str>,
     },
+    /// An owner's `Shutdown` ended the connector.
+    Shutdown,
     /// A pairing code was issued for this name and role; never the code.
     CodeIssued {
         /// The name the pairing will be recorded under.
@@ -122,6 +127,8 @@ impl AdminEvent {
     fn fields(&self) -> (&'static str, String, String) {
         match self {
             Self::Configured { peer } => ("configured", String::new(), peer.to_string()),
+            Self::ConfiguredLocally => ("configured", String::new(), "local file".to_owned()),
+            Self::Shutdown => ("shutdown", String::new(), String::new()),
             Self::ConfigChanged { fields } => ("config-changed", String::new(), fields.join(", ")),
             Self::CodeIssued { name, role } => {
                 ("code-issued", name.clone(), role_word(*role).to_owned())
@@ -226,6 +233,18 @@ impl AdminLog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_local_configuration_and_the_shutdown_of_0169_have_their_lines() {
+        let at = OffsetDateTime::from_unix_timestamp(1_795_010_771).unwrap();
+        let local = format_line(at, "marc-laptop", &AdminEvent::ConfiguredLocally);
+        assert_eq!(
+            local,
+            "2026-11-18T14:06:11Z\tconfigured\tmarc-laptop\t\tlocal file"
+        );
+        let off = format_line(at, "marc-laptop", &AdminEvent::Shutdown);
+        assert_eq!(off, "2026-11-18T14:06:11Z\tshutdown\tmarc-laptop\t\t");
+    }
 
     #[test]
     fn a18_the_log_matches_its_golden_file() {

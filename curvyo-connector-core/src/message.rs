@@ -203,11 +203,14 @@ pub enum ErrorCode {
     OwnerRequired,
     /// No client or connector is called that (A11, A19).
     UnknownName,
+    /// `require_home` is set and the controller has not been homed since it was identified; a
+    /// job's `Start` and a restart from a line are refused (`specs/0169` 19).
+    HomeRequired,
 }
 
 impl ErrorCode {
     /// Every code, in the order of the golden file `errors/codes.json`.
-    pub const ALL: [ErrorCode; 14] = [
+    pub const ALL: [ErrorCode; 15] = [
         ErrorCode::UnsupportedProtocol,
         ErrorCode::Malformed,
         ErrorCode::UnknownType,
@@ -222,6 +225,7 @@ impl ErrorCode {
         ErrorCode::InvalidConfig,
         ErrorCode::OwnerRequired,
         ErrorCode::UnknownName,
+        ErrorCode::HomeRequired,
     ];
 }
 
@@ -387,6 +391,12 @@ pub enum Message {
         /// The connector's name, typed by the owner as the confirmation.
         connector_name: String,
     },
+    /// Ends the connector (owner): a running job is stopped as on SIGTERM first, but only when
+    /// `stop_running` is true; otherwise a running job is answered `WrongState` and nothing stops.
+    Shutdown {
+        /// The owner confirmed that a running job may be stopped.
+        stop_running: bool,
+    },
     /// Answer to `Hello` once accepted.
     Welcome {
         /// The connector's name.
@@ -444,6 +454,8 @@ pub enum Message {
     },
     /// Answer to `Reset`, sent before the connector deletes its state and ends.
     ResetDone,
+    /// Answer to `Shutdown`, sent before the connector stops what runs and exits with code 0.
+    ShuttingDown,
     /// Answer to `Pair`.
     Paired {
         /// The token for later `Auth`.

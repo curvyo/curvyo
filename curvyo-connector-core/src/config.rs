@@ -22,6 +22,40 @@ pub const MAX_LINES_PER_SECOND: u32 = 10_000;
 pub const DEFAULT_BAUD: u32 = 115_200;
 /// The pace a fake controller without `lines_per_second` gets.
 pub const DEFAULT_LINES_PER_SECOND: u32 = 20;
+/// The homing timeout a `grbl-serial` controller without `homing_timeout_s` gets, in seconds
+/// (`specs/0142` HC2).
+pub const DEFAULT_HOMING_TIMEOUT_S: u32 = 120;
+/// The range of `controller.homing_timeout_s` in seconds: 0 is refused, a cap that can never
+/// fire is as bad as none (`specs/0142` HC2).
+pub const HOMING_TIMEOUT_S: core::ops::RangeInclusive<u32> = 10..=3600;
+
+/// How much of the connector's stdout journal is printed (ADR 0107 decision 8).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LogLevel {
+    /// Only what went wrong.
+    Error,
+    /// Also what was refused or is not as expected.
+    Warn,
+    /// Today's output, byte for byte.
+    #[default]
+    Info,
+    /// Also each connection and the controller's exchange outside a job.
+    Debug,
+}
+
+impl LogLevel {
+    /// Whether a line of level `line` is printed at this level.
+    #[must_use]
+    pub fn shows(self, line: LogLevel) -> bool {
+        line <= self
+    }
+
+    #[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` passes a reference
+    fn is_default(&self) -> bool {
+        *self == Self::Info
+    }
+}
 
 /// What one connector is set up as (ADR 0071 decision 5).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,6 +71,13 @@ pub struct ConnectorConfig {
     /// Where to listen, `addr:port`; counts from the next start.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub listen: Option<String>,
+    /// A job's `Start` and a restart from a line are refused until the controller has been
+    /// homed since the connector identified it (ADR 0107 decision 7); left out when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub require_home: bool,
+    /// How much of the stdout journal is printed; left out at `info`.
+    #[serde(default, skip_serializing_if = "LogLevel::is_default")]
+    pub log_level: LogLevel,
     /// The controller.
     pub controller: ControllerConfig,
 }
@@ -52,6 +93,13 @@ pub enum ControllerConfig {
         /// Its baud rate.
         #[serde(default = "default_baud")]
         baud: u32,
+        /// Seconds the controller may take to answer a homing cycle before it counts as lost;
+        /// left out at [`DEFAULT_HOMING_TIMEOUT_S`].
+        #[serde(
+            default = "default_homing_timeout",
+            skip_serializing_if = "is_default_homing_timeout"
+        )]
+        homing_timeout_s: u32,
     },
     /// The fake controller: nothing moves.
     Fake {
@@ -66,6 +114,15 @@ pub enum ControllerConfig {
 
 fn default_baud() -> u32 {
     DEFAULT_BAUD
+}
+
+fn default_homing_timeout() -> u32 {
+    DEFAULT_HOMING_TIMEOUT_S
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` passes a reference
+fn is_default_homing_timeout(seconds: &u32) -> bool {
+    *seconds == DEFAULT_HOMING_TIMEOUT_S
 }
 
 fn default_pace() -> u32 {
@@ -167,7 +224,11 @@ impl ConnectorConfig {
 impl ControllerConfig {
     fn validate(&self) -> Result<(), ConfigError> {
         match self {
-            Self::GrblSerial { port, baud } => {
+            Self::GrblSerial {
+                port,
+                baud,
+                homing_timeout_s,
+            } => {
                 if port.is_empty() {
                     return Err(fault("controller.port", "is empty".to_owned()));
                 }
@@ -183,7 +244,13 @@ impl ControllerConfig {
                         "has a control character".to_owned(),
                     ));
                 }
-                check_range("controller.baud", *baud, 1, MAX_BAUD)
+                check_range("controller.baud", *baud, 1, MAX_BAUD)?;
+                check_range(
+                    "controller.homing_timeout_s",
+                    *homing_timeout_s,
+                    *HOMING_TIMEOUT_S.start(),
+                    *HOMING_TIMEOUT_S.end(),
+                )
             }
             Self::Fake {
                 lines_per_second,
@@ -211,7 +278,7 @@ impl ControllerConfig {
     #[must_use]
     pub fn describe(&self) -> String {
         match self {
-            Self::GrblSerial { port, baud } => format!("GRBL on {port}, {baud} baud"),
+            Self::GrblSerial { port, baud, .. } => format!("GRBL on {port}, {baud} baud"),
             Self::Fake { .. } => "Fake controller: nothing moves".to_owned(),
         }
     }
@@ -227,6 +294,8 @@ mod tests {
             name: "workshop-laser".to_owned(),
             owner: Some("Marc".to_owned()),
             listen: None,
+            require_home: false,
+            log_level: LogLevel::Info,
             controller: ControllerConfig::Fake {
                 lines_per_second: 20,
                 alarm_at_line: None,
@@ -258,6 +327,7 @@ mod tests {
         c.controller = ControllerConfig::GrblSerial {
             port: "/dev/ttyUSB0".into(),
             baud: 0,
+            homing_timeout_s: 120,
         };
         assert_eq!(
             c.validate().unwrap_err().to_string(),
@@ -293,6 +363,7 @@ mod tests {
         let grbl = ControllerConfig::GrblSerial {
             port: "/dev/ttyUSB0".into(),
             baud: 115_200,
+            homing_timeout_s: 120,
         };
         assert_eq!(grbl.describe(), "GRBL on /dev/ttyUSB0, 115200 baud");
         assert_eq!(

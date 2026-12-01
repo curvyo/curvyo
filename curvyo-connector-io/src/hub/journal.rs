@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use curvyo_connector_core::{
-    Confirmation, Confirms, ListLog, Message, People, RejectReason, State,
+    Confirmation, Confirms, ListLog, LogLevel, Message, People, RejectReason, State,
 };
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -41,7 +41,9 @@ impl Hub {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         if let Err(e) = self.job_log.append(at, name, result, people) {
-            let _ = inner.notices.send(format!("Cannot write the job log: {e}"));
+            let _ = inner
+                .notices
+                .send_at(LogLevel::Error, format!("Cannot write the job log: {e}"));
         }
     }
 
@@ -50,7 +52,7 @@ impl Hub {
         if let Err(e) = self.admin_log.append(OffsetDateTime::now_utc(), by, event) {
             let _ = inner
                 .notices
-                .send(format!("Cannot write the admin log: {e}"));
+                .send_at(LogLevel::Error, format!("Cannot write the admin log: {e}"));
         }
     }
 

@@ -2,29 +2,67 @@
 
 use std::time::{Duration, Instant};
 
-use curvyo_connector_core::{Event, Message, Peer, State};
+use curvyo_connector_core::{ErrorCode, Event, Message, Peer, State};
 
-use super::Hub;
+use super::{Hub, Inner, Refused};
+use crate::admin_log::AdminEvent;
 
 /// The longest a stop at exit may take: G12's hold and banner limits plus `M5` and `M9`.
 const EXIT_STOP: Duration = Duration::from_secs(6);
 
+/// Whether the connector would stop something to exit: a running or paused job (a paused job
+/// whose resume waits counts) or a go to point. One source of truth for [`Hub::stop_for_exit`]
+/// and the refusal of a `Shutdown` that did not agree to it (ADR 0107 decision 9).
+fn would_stop(inner: &Inner) -> bool {
+    inner.machine.waits_for_resume()
+        || matches!(
+            inner.machine.state(),
+            State::Running | State::Paused | State::Focusing | State::Pulsing
+        )
+}
+
 impl Hub {
+    /// `Shutdown { stop_running }`: refused with `WrongState` while [`Hub::stop_for_exit`] would
+    /// stop something and the owner did not agree to it.
+    ///
+    /// # Errors
+    /// `WrongState`; nothing changes.
+    pub fn check_shutdown(&self, stop_running: bool) -> Result<(), Refused> {
+        if !stop_running && self.exit_would_stop() {
+            return Err(Refused {
+                code: ErrorCode::WrongState,
+                text: "A job is running; shut down with stop_running to stop it first.".to_owned(),
+            });
+        }
+        Ok(())
+    }
+
+    /// Writes the `shutdown` line of `admin.log`, by the owner who asked.
+    pub fn log_shutdown(&self, by: &str) {
+        let inner = self.lock();
+        self.append_admin(&inner, by, &AdminEvent::Shutdown);
+    }
+
+    /// Whether [`Hub::stop_for_exit`] would stop a job or a go to point now.
+    #[must_use]
+    pub fn exit_would_stop(&self) -> bool {
+        would_stop(&self.lock())
+    }
+
     /// Stops a running or paused job as a client's Stop would (G16, A19); the job's name if one
     /// ran, "Focus point" for a go to point. A paused job whose resume waits for an owner counts
     /// as paused.
     pub fn stop_for_exit(&self, now: Instant) -> Option<String> {
         let mut inner = self.lock();
+        if !would_stop(&inner) {
+            return None;
+        }
         if matches!(inner.machine.state(), State::Focusing | State::Pulsing) {
             // A go to point ends with the connector: the move by the jog cancel, the pulse by the
             // stop of G12 before the port closes (`specs/0118` 35 c).
             let stop = Event::Message(Message::Stop, Peer::host());
             self.apply(&mut inner, stop, now, &mut Vec::new());
             return Some("Focus point".to_owned());
-        }
-        let paused = inner.machine.waits_for_resume();
-        if !paused && !matches!(inner.machine.state(), State::Running | State::Paused) {
-            return None;
         }
         let name = inner.job_name.clone();
         // The job is written as interrupted at its line, then the list stays as it is.

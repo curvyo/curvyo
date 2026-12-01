@@ -1,0 +1,7 @@
+{"format":1,"name":"a","require_home":true,"log_level":"debug","controller":{"kind":"grbl-serial","port":"/dev/ttyUSB0","homing_timeout_s":600}} -> valid
+{"format":1,"name":"a","require_home":"yes","controller":{"kind":"fake"}} -> refused
+{"format":1,"name":"a","log_level":"loud","controller":{"kind":"fake"}} -> refused
+{"format":1,"name":"a","controller":{"kind":"grbl-serial","port":"/dev/ttyUSB0","homing_timeout_s":0}} -> controller.homing_timeout_s: 0 is not from 10 to 3,600
+{"format":1,"name":"a","controller":{"kind":"grbl-serial","port":"/dev/ttyUSB0","homing_timeout_s":9}} -> controller.homing_timeout_s: 9 is not from 10 to 3,600
+{"format":1,"name":"a","controller":{"kind":"grbl-serial","port":"/dev/ttyUSB0","homing_timeout_s":3601}} -> controller.homing_timeout_s: 3,601 is not from 10 to 3,600
+{"format":1,"name":"a","controller":{"kind":"fake","homing_timeout_s":60}} -> refused

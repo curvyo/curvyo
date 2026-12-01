@@ -128,12 +128,84 @@ mod tests {
             grbl.controller,
             ControllerConfig::GrblSerial {
                 port: "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0".into(),
-                baud: 115_200
+                baud: 115_200,
+                homing_timeout_s: 120,
             }
         );
         assert_eq!(to_text(&grbl), fixture("connector_grbl.toml"));
         let fake = parse(&fixture("connector_fake.toml")).unwrap();
         assert_eq!(to_text(&fake), fixture("connector_fake.toml"));
+    }
+
+    #[test]
+    fn the_new_keys_of_0169_match_their_golden_and_are_left_out_at_their_defaults() {
+        let config = parse(&fixture("connector_grbl_0169.toml")).unwrap();
+        assert!(config.require_home);
+        assert_eq!(config.log_level, curvyo_connector_core::LogLevel::Debug);
+        assert_eq!(
+            config.controller,
+            ControllerConfig::GrblSerial {
+                port: "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0".into(),
+                baud: 115_200,
+                homing_timeout_s: 600
+            }
+        );
+        assert_eq!(to_text(&config), fixture("connector_grbl_0169.toml"));
+        // Absent keys read as their defaults and are not written back: the older goldens stay.
+        let plain = parse(&fixture("connector_grbl.toml")).unwrap();
+        assert!(!plain.require_home);
+        assert_eq!(plain.log_level, curvyo_connector_core::LogLevel::Info);
+        assert_eq!(to_text(&plain), fixture("connector_grbl.toml"));
+    }
+
+    #[test]
+    fn the_new_keys_that_break_a_rule_are_named() {
+        let head = "format = 1\nname = \"a\"\n";
+        let serial = "[controller]\nkind = \"grbl-serial\"\nport = \"/dev/ttyUSB0\"\n";
+        for (text, expected) in [
+            (
+                format!("{head}{serial}homing_timeout_s = 0\n"),
+                "controller.homing_timeout_s: 0 is not from 10 to 3,600",
+            ),
+            (
+                format!("{head}{serial}homing_timeout_s = 3601\n"),
+                "controller.homing_timeout_s: 3,601 is not from 10 to 3,600",
+            ),
+        ] {
+            assert_eq!(parse(&text).unwrap_err().to_string(), expected);
+        }
+        // Wrong kinds and unknown values are refused by the parser, which names the key or value;
+        // an older connector without the key refuses the file the same way (`deny_unknown_fields`).
+        let cases = [
+            (
+                format!("{head}log_level = \"loud\"\n[controller]\nkind = \"fake\"\n"),
+                "loud",
+            ),
+            (
+                format!("{head}require_home = \"yes\"\n[controller]\nkind = \"fake\"\n"),
+                "boolean",
+            ),
+            (
+                format!("{head}[controller]\nkind = \"fake\"\nhoming_timeout_s = 60\n"),
+                "homing_timeout_s",
+            ),
+        ];
+        for (text, word) in cases {
+            match parse(&text).unwrap_err() {
+                ConfigFileError::Syntax { message, .. } => {
+                    assert!(message.contains(word), "{message}");
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+        let message = parse(&format!(
+            "{head}log_level = \"loud\"\n[controller]\nkind = \"fake\"\n"
+        ))
+        .unwrap_err()
+        .to_string();
+        for allowed in ["error", "warn", "info", "debug"] {
+            assert!(message.contains(allowed), "{message}");
+        }
     }
 
     #[test]

@@ -1,0 +1,11 @@
+format = 1
+name = "Diode laser"
+listen = "0.0.0.0:9000"
+require_home = true
+log_level = "debug"
+
+[controller]
+kind = "grbl-serial"
+port = "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0"
+baud = 250000
+homing_timeout_s = 300
