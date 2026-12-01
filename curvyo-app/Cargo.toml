@@ -74,6 +74,11 @@ curvyo-ui-core = { path = "../curvyo-ui-core", version = "0.1.0" }
 # sends the requests this crate builds and keeps the answers for the session.
 curvyo-library-core = { path = "../curvyo-library-core", version = "0.1.0" }
 
+[target.'cfg(windows)'.dependencies]
+# The COM ports for the connector's Serial port pick (`specs/0169`, ADR 0107 decision 10): the
+# `serial` feature brings `serialport` (MPL-2.0, locked, in `deny.toml`) without opening a port.
+curvyo-connector-io = { path = "../curvyo-connector-io", version = "0.1.0", default-features = false, features = ["serial"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 # An SVG's preview reads the file through the importer of Import SVG and its hostile-input limits
 # (`specs/0024-svg-import-export`, no second SVG parser) and draws it with `kurbo`'s stroker and our

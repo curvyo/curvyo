@@ -247,6 +247,8 @@ pub(crate) enum CommandAnswer {
     WrongState,
     /// The job is not the one the connector holds, or this app does not know it.
     UnknownJob,
+    /// `require_home` is set and the machine has not been homed (`specs/0169` criterion 19).
+    HomeRequired,
     /// The connection failed.
     Failed { error: LinkError },
 }
@@ -256,6 +258,7 @@ impl CommandAnswer {
         match &error {
             ClientError::Protocol(text) if text == "WrongState" => Self::WrongState,
             ClientError::Protocol(text) if text == "UnknownJob" => Self::UnknownJob,
+            ClientError::Protocol(text) if text == "HomeRequired" => Self::HomeRequired,
             ClientError::Protocol(text) if text == "OwnerRequired" => Self::Failed {
                 error: LinkError::MemberOnly,
             },
@@ -278,6 +281,15 @@ pub(crate) struct PairingView {
 mod tests {
     use super::*;
     use curvyo_connector_io::spki::SpkiHash;
+
+    #[test]
+    fn a_refused_start_of_an_unhomed_machine_has_its_own_answer() {
+        let refused = ClientError::Protocol("HomeRequired".to_owned());
+        assert!(matches!(
+            CommandAnswer::from_error(refused),
+            CommandAnswer::HomeRequired
+        ));
+    }
 
     #[test]
     fn a_foreground_connector_treats_every_paired_app_as_owner() {

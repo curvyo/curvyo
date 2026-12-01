@@ -263,6 +263,14 @@ pub(crate) fn set_dirty(app: AppHandle, dirty: bool) {
     refresh_window_title(&app);
 }
 
+/// The page's report that a job runs, or no longer runs, on the connector of this computer.
+/// The window close then waits for the page's check (`specs/0169` criterion 4).
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub(crate) fn set_job_running(app: AppHandle, running: bool) {
+    app.state::<AppState>().set_job_running(running);
+}
+
 /// The page reports whether the open document is shared: the title says "(shared)".
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]

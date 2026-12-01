@@ -1,0 +1,452 @@
+//! `specs/0169` criteria 1 to 3, 6, 9 to 13, 16, 17 and 20 for the app's side: the start and stop
+//! steps against an in-process connector that follows the program's exit path, and the real
+//! spawn against a stub program. Nothing here waits by the clock.
+
+use std::path::{Path, PathBuf};
+use std::process::Child;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use curvyo_connector_core::{Failure, LocalSettings, LocalStatus, Message, State, local_address};
+use curvyo_connector_io::client::{CONNECT_TIMEOUT, open_paired_on};
+use curvyo_connector_io::config_file;
+use curvyo_connector_io::hub::ExitReason;
+use curvyo_connector_io::record::PairingRecord;
+use curvyo_connector_io::server::{RunningServer, ServerTiming, ServiceConfig};
+
+use crate::connector_local_run::{self as run, Deps, LocalProcess};
+
+const WAIT: Duration = Duration::from_secs(10);
+
+/// A folder, a free port, a credential store of one slot and a launcher that starts the
+/// connector in this process and ends it on `Shutdown` as the program does.
+struct Rig {
+    dir: tempfile::TempDir,
+    port: u16,
+    process: LocalProcess,
+    store: Arc<Mutex<Option<Vec<u8>>>>,
+    store_ok: bool,
+    launches: Arc<AtomicUsize>,
+    ended: Arc<Mutex<Vec<std::thread::JoinHandle<()>>>>,
+}
+
+fn free_port() -> u16 {
+    let socket = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    socket.local_addr().unwrap().port()
+}
+
+impl Rig {
+    fn new() -> Self {
+        Self {
+            dir: tempfile::tempdir().unwrap(),
+            port: free_port(),
+            process: LocalProcess::default(),
+            store: Arc::default(),
+            store_ok: true,
+            launches: Arc::default(),
+            ended: Arc::default(),
+        }
+    }
+
+    fn settings(&self) -> LocalSettings {
+        LocalSettings {
+            listen_port: u32::from(self.port),
+            ..LocalSettings::default()
+        }
+    }
+
+    fn record(&self) -> Option<PairingRecord> {
+        let bytes = self.store.lock().unwrap().clone()?;
+        Some(PairingRecord::from_bytes(&bytes).unwrap())
+    }
+
+    fn start(&self, settings: &LocalSettings) -> run::Started {
+        let dir = self.dir.path().to_owned();
+        let store = self.store.clone();
+        let ok = self.store_ok;
+        let launches = self.launches.clone();
+        let ended = self.ended.clone();
+        let ready = move || {
+            if ok {
+                Ok(())
+            } else {
+                Err("no store".to_owned())
+            }
+        };
+        let save = move |record: &PairingRecord| {
+            *store.lock().unwrap() = Some(record.to_bytes().to_vec());
+            Ok(())
+        };
+        let launch = move |state_dir: &Path| {
+            launches.fetch_add(1, Ordering::SeqCst);
+            let server = RunningServer::start_service(&ServiceConfig {
+                listen: "0.0.0.0:7447".parse().unwrap(),
+                state_dir: state_dir.to_owned(),
+                host_name: "test".to_owned(),
+                timing: ServerTiming::default(),
+            })
+            .map_err(|e| Failure::Other {
+                text: e.to_string(),
+            })?;
+            let exits = server.take_exits().unwrap();
+            ended.lock().unwrap().push(std::thread::spawn(move || {
+                if let Ok(ExitReason::Shutdown { .. } | ExitReason::Signal) = exits.recv() {
+                    if server.stop_for_exit().is_some() {
+                        server.await_exit_stop();
+                    }
+                    server.shutdown();
+                }
+            }));
+            Ok::<Option<Child>, Failure>(None)
+        };
+        let deps = Deps {
+            state_dir: &dir,
+            wait: WAIT,
+            client_name: "test-laptop",
+            store_ready: &ready,
+            save_record: &save,
+            launch: &launch,
+        };
+        run::start(
+            &deps,
+            &self.process,
+            self.record().as_ref(),
+            settings,
+            "Diode laser",
+        )
+    }
+
+    fn stop(&self, stop_running: bool) -> run::Stopped {
+        run::stop(
+            self.dir.path(),
+            WAIT,
+            &self.process,
+            self.record().as_ref(),
+            stop_running,
+        )
+    }
+
+    fn status(&self) -> LocalStatus {
+        run::status(self.dir.path(), &self.process, self.record().as_ref())
+    }
+
+    fn join_ended(&self) {
+        for handle in self.ended.lock().unwrap().drain(..) {
+            handle.join().unwrap();
+        }
+    }
+}
+
+fn running(status: &LocalStatus, port: u16) -> bool {
+    matches!(status, LocalStatus::Running { port: p, .. } if *p == port)
+}
+
+#[test]
+fn a_first_start_writes_the_file_makes_the_app_owner_and_waits_for_the_answer() {
+    let rig = Rig::new();
+    let started = rig.start(&rig.settings());
+    assert!(running(&started.status, rig.port), "{:?}", started.status);
+    assert!(!started.already_running);
+
+    let config = config_file::load(rig.dir.path()).unwrap().unwrap();
+    assert_eq!(config.name, "Diode laser");
+    assert_eq!(
+        config.listen.as_deref(),
+        Some(format!("127.0.0.1:{}", rig.port).as_str())
+    );
+    assert_eq!(local_address(Some(&config)).port(), rig.port);
+    // The app is owner: its stored token logs in and the connector is configured, no window.
+    let record = rig.record().expect("the pairing is stored");
+    let address = format!("127.0.0.1:{}", rig.port);
+    let (connection, _) = open_paired_on(
+        &address,
+        rig.port,
+        record.spki,
+        &record.token,
+        CONNECT_TIMEOUT,
+    )
+    .unwrap();
+    assert_eq!(
+        connection.session.map(|(name, _)| name).as_deref(),
+        Some("test-laptop")
+    );
+    assert_eq!(
+        connection.greeting.mode,
+        Some(curvyo_connector_core::ConnectorMode::Configured { owner: None })
+    );
+
+    // A second session of the app (a new process table) still finds it and can stop it.
+    let again = LocalProcess::default();
+    let seen = run::status(rig.dir.path(), &again, rig.record().as_ref());
+    assert!(running(&seen, rig.port), "{seen:?}");
+    assert_eq!(rig.stop(false).status, LocalStatus::NotRunning);
+    rig.join_ended();
+    assert_eq!(rig.status(), LocalStatus::NotRunning);
+}
+
+#[test]
+fn start_with_a_connector_running_starts_nothing_a_second_time() {
+    let rig = Rig::new();
+    assert!(running(&rig.start(&rig.settings()).status, rig.port));
+    let second = rig.start(&rig.settings());
+    assert!(second.already_running);
+    assert!(running(&second.status, rig.port));
+    assert_eq!(rig.launches.load(Ordering::SeqCst), 1);
+    rig.stop(false);
+    rig.join_ended();
+}
+
+#[test]
+fn a_port_held_by_another_program_is_not_started_and_nothing_is_written() {
+    let rig = Rig::new();
+    let _held = std::net::TcpListener::bind(("127.0.0.1", rig.port)).unwrap();
+    let started = rig.start(&rig.settings());
+    assert_eq!(
+        started.status.text(),
+        format!("Not started: port {} is already in use", rig.port)
+    );
+    assert_eq!(rig.launches.load(Ordering::SeqCst), 0);
+    assert!(
+        std::fs::read_dir(rig.dir.path()).unwrap().next().is_none(),
+        "the directory is still fresh"
+    );
+}
+
+#[test]
+fn settings_the_connector_would_refuse_start_nothing() {
+    let rig = Rig::new();
+    let bad = LocalSettings {
+        port: Some("/dev/ttyUSB0".into()),
+        homing_timeout_s: 0,
+        ..rig.settings()
+    };
+    let started = rig.start(&bad);
+    assert_eq!(
+        started.status.text(),
+        "Not started: Homing timeout is invalid"
+    );
+    assert_eq!(rig.launches.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn no_credential_store_leaves_the_directory_fresh() {
+    let mut rig = Rig::new();
+    rig.store_ok = false;
+    let started = rig.start(&rig.settings());
+    assert!(
+        started
+            .status
+            .text()
+            .starts_with("Not started: the pairing cannot be stored"),
+        "{}",
+        started.status.text()
+    );
+    assert!(std::fs::read_dir(rig.dir.path()).unwrap().next().is_none());
+}
+
+#[test]
+fn an_invalid_file_is_reported_in_the_connectors_words_and_never_overwritten() {
+    let rig = Rig::new();
+    let text = "format = 1\nname = \"x\"\n[controller]\nkind = \"grbl-serial\"\nport = \"/dev/ttyUSB0\"\nbaud = 0\n";
+    std::fs::write(rig.dir.path().join("connector.toml"), text).unwrap();
+    let shown = rig.status();
+    assert_eq!(
+        shown.text(),
+        "Not started: controller.baud: 0 is not from 1 to 4,000,000"
+    );
+    let started = rig.start(&rig.settings());
+    assert!(
+        started
+            .status
+            .text()
+            .starts_with("Not started: controller.baud")
+    );
+    assert_eq!(
+        std::fs::read_to_string(rig.dir.path().join("connector.toml")).unwrap(),
+        text
+    );
+    assert_eq!(rig.launches.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn a_directory_set_up_before_keeps_its_owners_and_the_app_cannot_stop_it() {
+    let rig = Rig::new();
+    // `curvyoctl` or another app made the directory: the file and an owner entry exist.
+    let config = rig.settings().apply(None, "Shop laser");
+    curvyo_connector_io::local_setup::provision_owner(rig.dir.path(), &config, "curvyoctl")
+        .unwrap();
+    let before = std::fs::read_to_string(rig.dir.path().join("clients.json")).unwrap();
+    let started = rig.start(&LocalSettings {
+        require_home: true,
+        ..rig.settings()
+    });
+    assert!(running(&started.status, rig.port), "{:?}", started.status);
+    assert!(rig.record().is_none(), "the app added no owner");
+    assert_eq!(
+        before,
+        std::fs::read_to_string(rig.dir.path().join("clients.json")).unwrap()
+    );
+    let kept = config_file::load(rig.dir.path()).unwrap().unwrap();
+    assert_eq!(kept.name, "Shop laser", "the name is kept");
+    assert!(kept.require_home, "the app's keys are written");
+    // Without an owner pairing the app sees a connector it cannot stop.
+    assert_eq!(rig.status(), LocalStatus::OwnerNeeded { port: rig.port });
+    assert_eq!(
+        rig.stop(true).status,
+        LocalStatus::OwnerNeeded { port: rig.port }
+    );
+    let owner = curvyo_connector_io::clients::Clients::new(rig.dir.path())
+        .list()
+        .unwrap();
+    assert_eq!(owner.len(), 1);
+}
+
+#[test]
+fn stop_asks_before_it_ends_a_running_job() {
+    let rig = Rig::new();
+    assert!(running(&rig.start(&rig.settings()).status, rig.port));
+    let record = rig.record().unwrap();
+    let address = format!("127.0.0.1:{}", rig.port);
+    let (mut owner, _) = open_paired_on(
+        &address,
+        rig.port,
+        record.spki,
+        &record.token,
+        CONNECT_TIMEOUT,
+    )
+    .unwrap();
+    // 5000 lines at the fake's 20 a second: the job runs for the whole test.
+    let job = "G1 X1\n".repeat(5000);
+    let sent = owner
+        .send_job("long.gcode", &job, Instant::now() + WAIT)
+        .unwrap();
+    owner
+        .send(&Message::Start {
+            job_id: sent.job_id,
+        })
+        .unwrap();
+    let until = Instant::now() + WAIT;
+    loop {
+        match owner.recv_message(until).unwrap() {
+            Message::Status {
+                state: State::Running,
+                ..
+            } => break,
+            Message::Error { code, .. } => panic!("refused: {code:?}"),
+            _ => {}
+        }
+    }
+    let asked = rig.stop(false);
+    assert!(asked.job_running, "{:?}", asked.status);
+    assert!(running(&asked.status, rig.port), "nothing was stopped");
+    let done = rig.stop(true);
+    assert!(!done.job_running);
+    assert_eq!(done.status, LocalStatus::NotRunning);
+    rig.join_ended();
+}
+
+// -- the real spawn, against a stub program -------------------------------------------------
+
+#[cfg(unix)]
+fn stub(dir: &Path, body: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt as _;
+    let path = dir.join("curvyo-connector-server");
+    std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+#[cfg(unix)]
+#[test]
+fn the_program_is_looked_for_in_the_apps_folder_only() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let empty = tempfile::tempdir().unwrap();
+    let missing = run::find_program(empty.path()).unwrap_err();
+    assert_eq!(
+        missing.text(),
+        format!(
+            "Not started: connector program not found in {}",
+            empty.path().display()
+        )
+    );
+    let here = tempfile::tempdir().unwrap();
+    let path = stub(here.path(), "exit 0");
+    assert_eq!(run::find_program(here.path()).unwrap(), path);
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(
+        run::find_program(here.path()).unwrap_err().text(),
+        format!("Not started: no permission to run {}", path.display())
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn the_program_gets_the_state_directory_only_and_an_emptied_output_log() {
+    let here = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let program = stub(here.path(), "echo \"args:$#:$1:$2\"; echo \"line two\"");
+    std::fs::write(state.path().join("output.log"), "from an earlier run\n").unwrap();
+    let mut child = run::spawn(&program, state.path()).unwrap();
+    assert!(child.wait().unwrap().success());
+    let log = std::fs::read_to_string(state.path().join("output.log")).unwrap();
+    assert_eq!(
+        log,
+        format!("args:2:--state-dir:{}\nline two\n", state.path().display())
+    );
+    assert_eq!(run::last_line(state.path()).as_deref(), Some("line two"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_program_runs_in_a_process_group_of_its_own() {
+    let here = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let program = stub(here.path(), "cut -d' ' -f5 /proc/$$/stat");
+    let mut child = run::spawn(&program, state.path()).unwrap();
+    child.wait().unwrap();
+    let theirs: u32 = std::fs::read_to_string(state.path().join("output.log"))
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    let ours: u32 = std::fs::read_to_string("/proc/self/stat")
+        .unwrap()
+        .rsplit_once(')')
+        .unwrap()
+        .1
+        .split_whitespace()
+        .nth(2)
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_ne!(theirs, ours, "not the app's group");
+    assert_eq!(theirs, child.id(), "its own group");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_program_that_ends_by_itself_is_reported_with_its_last_line() {
+    let here = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    let program = stub(here.path(), "echo boom; exit 3");
+    let state = rig.dir.path().to_owned();
+    let launch = move |dir: &Path| run::spawn(&program, dir).map(Some);
+    let ready = || Ok(());
+    let save = |_: &PairingRecord| Ok(());
+    let deps = Deps {
+        state_dir: &state,
+        wait: WAIT,
+        client_name: "test-laptop",
+        store_ready: &ready,
+        save_record: &save,
+        launch: &launch,
+    };
+    let started = run::start(&deps, &rig.process, None, &rig.settings(), "Diode laser");
+    assert_eq!(
+        started.status.text(),
+        format!("Not started: no answer on port {} in 10 s: boom", rig.port)
+    );
+    // The same process, seen later, is a connector that stopped by itself.
+    assert_eq!(rig.status().text(), "Stopped unexpectedly: boom");
+}

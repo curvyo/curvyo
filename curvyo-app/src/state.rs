@@ -96,6 +96,9 @@ pub struct AppState {
     project: Mutex<ProjectState>,
     pending_open: Mutex<Option<PendingOpen>>,
     dirty: AtomicBool,
+    /// A job runs on the connector on this computer (`specs/0169` criterion 4): the page reports
+    /// it, and the window close waits for the page's check like unsaved changes.
+    job_running: AtomicBool,
     /// The open document is shared (the title's "(shared)").
     shared: AtomicBool,
     quitting: AtomicBool,
@@ -186,6 +189,11 @@ impl AppState {
         self.dirty.store(dirty, Ordering::SeqCst);
     }
 
+    /// Records what the page reported: a job runs on the local connector.
+    pub fn set_job_running(&self, running: bool) {
+        self.job_running.store(running, Ordering::SeqCst);
+    }
+
     /// Whether the page last reported unsaved changes.
     pub fn is_dirty(&self) -> bool {
         self.dirty.load(Ordering::SeqCst)
@@ -230,10 +238,11 @@ impl AppState {
     }
 
     /// Whether a window close or an exit must wait for the page's answer: there are unsaved
-    /// changes and the page has not asked to quit. A clean project is never held, so a hung page
+    /// changes or a job runs on the local connector, and the page has not asked to quit. A clean project is never held, so a hung page
     /// cannot block closing it.
     pub fn must_hold_close(&self) -> bool {
-        self.is_dirty() && !self.quitting.load(Ordering::SeqCst)
+        (self.is_dirty() || self.job_running.load(Ordering::SeqCst))
+            && !self.quitting.load(Ordering::SeqCst)
     }
 
     /// Locks the project state.
@@ -294,6 +303,22 @@ mod tests {
             "the exit the page asked for goes through"
         );
         state.set_dirty(false);
+        assert!(!state.must_hold_close());
+    }
+
+    #[test]
+    fn a_job_on_the_local_connector_holds_the_close_of_a_clean_project() {
+        let state = AppState::default();
+        state.set_job_running(true);
+        assert!(state.must_hold_close());
+        state.begin_quit();
+        assert!(
+            !state.must_hold_close(),
+            "the exit the page asked for goes through"
+        );
+        let state = AppState::default();
+        state.set_job_running(true);
+        state.set_job_running(false);
         assert!(!state.must_hold_close());
     }
 
