@@ -5,6 +5,7 @@ mod exit;
 mod journal;
 mod link;
 mod motion;
+mod notices;
 mod owner;
 mod pairing;
 mod setup;
@@ -17,7 +18,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{
-    ControllerCommand, ControllerInfo, Event, Machine, Message, Options, Peer, StartRule, State,
+    ControllerCommand, ControllerInfo, Event, LogLevel, Machine, Message, Options, Peer, StartRule,
+    State,
 };
 use uuid::Uuid;
 
@@ -31,6 +33,7 @@ use crate::pairing_code::PairingCodes;
 use crate::spki::SpkiHash;
 
 use link::{fake_of, serial_port_of};
+use notices::Notices;
 pub use setup::{ExitReason, HubMode};
 
 /// Settings of the fake controller.
@@ -107,7 +110,7 @@ pub(crate) struct Inner {
     frozen: bool,
     /// A restart ended before its line: the state change it causes writes no result line.
     pub(crate) restart_returned: bool,
-    pub(crate) notices: Sender<String>,
+    pub(crate) notices: Notices,
     /// Bytes the controller produced outside the serial thread's turn.
     pending_write: Vec<u8>,
     mode: HubMode,
@@ -183,12 +186,14 @@ impl Refused {
 }
 
 /// The machine for a controller choice: a serial controller confirms Pause, Resume and Stop.
-fn machine_for(choice: &ControllerChoice, start_rule: StartRule) -> Machine {
+fn machine_for(choice: &ControllerChoice, start_rule: StartRule, require_home: bool) -> Machine {
     let options = Options { start_rule };
-    match choice {
+    let mut machine = match choice {
         ControllerChoice::Serial(_) => Machine::confirming(options),
         _ => Machine::new(options),
-    }
+    };
+    machine.set_require_home(require_home);
+    machine
 }
 
 impl Hub {
@@ -201,7 +206,7 @@ impl Hub {
         } else {
             StartRule::Immediate
         };
-        let mut machine = machine_for(&settings.controller, rule);
+        let mut machine = machine_for(&settings.controller, rule, false);
         let controller = fake_of(&settings.controller);
         if controller.is_some() {
             machine.handle(Event::ControllerConnected);
@@ -223,7 +228,7 @@ impl Hub {
                 last_stored: None,
                 frozen: false,
                 restart_returned: false,
-                notices,
+                notices: Notices::new(notices),
                 pending_write: Vec::new(),
                 mode: HubMode::Foreground,
                 epoch: 0,
@@ -347,6 +352,11 @@ impl Hub {
         self.lock().machine.job_list()
     }
 
+    /// A line of level `debug` for the connector's terminal (a connection, an exchange).
+    pub fn debug_notice(&self, line: String) {
+        let _ = self.lock().notices.send_at(LogLevel::Debug, line);
+    }
+
     /// A line for the connector's terminal.
     pub fn notice(&self, line: String) {
         let _ = self.lock().notices.send(line);
@@ -362,7 +372,7 @@ impl Hub {
 
     /// Ends the terminal's notices: the receiver reads what was sent, then its end.
     pub fn close_notices(&self) {
-        self.lock().notices = channel().0;
+        self.lock().notices.close();
     }
 
     /// The press of the start button on the connector's host; the job's name if it started.

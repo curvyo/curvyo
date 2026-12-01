@@ -4,11 +4,11 @@
 use std::sync::mpsc::Sender;
 use std::time::Instant;
 
-use curvyo_connector_core::{Event, StartRule, State};
+use curvyo_connector_core::{Event, LogLevel, StartRule, State};
 
 use curvyo_connector_core::ControllerConfig;
 
-use super::{ControllerChoice, Exchange, Hub, Inner, SerialSettings, machine_for};
+use super::{ControllerChoice, Exchange, Hub, HubMode, Inner, SerialSettings, machine_for};
 use crate::controller::Controller;
 use crate::fake_controller::FakeController;
 use crate::grbl::GrblController;
@@ -38,6 +38,14 @@ impl Hub {
         };
         let advance = controller.advance(read, at);
         inner.pending_write.extend_from_slice(&advance.write);
+        let streaming = matches!(inner.machine.state(), State::Running | State::Paused);
+        if inner.notices.level() == LogLevel::Debug && !streaming {
+            for (arrow, bytes) in [("<", read), (">", advance.write.as_slice())] {
+                for line in super::notices::exchange_lines(arrow, bytes) {
+                    let _ = inner.notices.send_at(LogLevel::Debug, line);
+                }
+            }
+        }
         for notice in advance.notices {
             let _ = inner.notices.send(notice);
         }
@@ -53,7 +61,7 @@ impl Hub {
         let Some(notice) = advance.close else {
             return false;
         };
-        let _ = inner.notices.send(notice);
+        let _ = inner.notices.send_at(LogLevel::Warn, notice);
         self.drop_controller(inner, now);
         true
     }
@@ -99,7 +107,7 @@ impl Hub {
     pub fn lose(&self, port: &str, notice: String, now: Instant) {
         let mut inner = self.lock();
         if inner.serial_port.as_deref() == Some(port) && inner.controller.is_some() {
-            let _ = inner.notices.send(notice);
+            let _ = inner.notices.send_at(LogLevel::Warn, notice);
             inner.pending_write.clear();
             self.drop_controller(&mut inner, now);
         }
@@ -138,7 +146,8 @@ impl Hub {
     /// The machine starts afresh with the controller of `choice` under `rule`.
     pub(super) fn rebuild(&self, inner: &mut Inner, choice: &ControllerChoice, rule: StartRule) {
         let kept = inner.machine.take_list();
-        inner.machine = machine_for(choice, rule);
+        let require_home = matches!(&inner.mode, HubMode::Configured(c) if c.require_home);
+        inner.machine = machine_for(choice, rule, require_home);
         inner.machine.restore(kept);
         inner.controller = fake_of(choice);
         inner.serial_port = serial_port_of(choice);

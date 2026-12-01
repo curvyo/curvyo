@@ -1,0 +1,1 @@
+{"port":"/dev/ttyUSB0","baud":115200,"listenPort":0,"reachable":false,"requireHome":false,"logLevel":"info","homingTimeoutS":120}

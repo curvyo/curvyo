@@ -190,6 +190,8 @@ impl Machine {
                 Self::wrong_state(out);
             } else if waited_id != Some(job_id) {
                 self.not_held(job_id, out);
+            } else if self.waiting == Waiting::Start && self.refuses_unhomed(out) {
+                // The member's request was taken before the machine lost its home.
             } else {
                 self.run_waiting(Some(peer), out);
             }
@@ -202,6 +204,8 @@ impl Machine {
             }
         } else if held_id != Some(job_id) {
             self.not_held(job_id, out);
+        } else if self.refuses_unhomed(out) {
+            // Nothing is requested, nothing is sent: Home, then Start again.
         } else if rule == StartRule::LocalPress
             || (rule == StartRule::OwnerConfirms && peer.role == Role::Member)
         {

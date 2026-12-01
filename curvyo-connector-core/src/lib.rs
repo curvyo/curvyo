@@ -20,6 +20,7 @@ mod gcode_words;
 mod handshake;
 mod job_list;
 mod jog;
+mod launch;
 mod machine;
 mod message;
 mod millimetres;
@@ -34,7 +35,8 @@ pub use assembly::{Job, MAX_CHUNK_BYTES, MAX_JOB_BYTES};
 pub use codec::{CodecError, MAX_FRAME_BYTES, decode, encode};
 pub use config::{
     CONFIG_FORMAT, ConfigError, ConnectorConfig, ControllerConfig, DEFAULT_BAUD,
-    DEFAULT_LINES_PER_SECOND, MAX_BAUD, MAX_CLIENT_NAME, MAX_LABEL, check_client_name, check_text,
+    DEFAULT_HOMING_TIMEOUT_S, DEFAULT_LINES_PER_SECOND, HOMING_TIMEOUT_S, LogLevel, MAX_BAUD,
+    MAX_CLIENT_NAME, MAX_LABEL, check_client_name, check_text,
 };
 pub use count::count;
 pub use focus::{
@@ -47,6 +49,11 @@ pub use job_list::{
     StoredCurrent, StoredList, next as chain_next, restore,
 };
 pub use jog::{EDGE, Feed, JOG_DEAD_MAN, JogAxis, JogDirection, JogStep, TravelBox, clamp};
+pub use launch::{
+    APPLIES_AT_NEXT_START, Child, DEFAULT_LISTEN_PORT, FALLBACK_NAME, Failure, LocalSettings,
+    LocalStatus, Look, NOT_RUNNING, Observed, Probe, STARTING, STOPPING, SettingsIssue, StartStep,
+    WAIT_SECONDS, decide, decide_start, file_name_for, local_address, sidecar_args,
+};
 pub use machine::{
     Confirmation, Confirms, ControllerCommand, Event, ListLog, Machine, Options, Output, Peer,
     People, StartRule,

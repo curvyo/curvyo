@@ -24,6 +24,7 @@ pub mod identity;
 pub mod job_log;
 pub mod job_send;
 pub mod job_store;
+pub mod local_setup;
 pub mod log_tail;
 pub mod maintenance;
 pub mod pairing;

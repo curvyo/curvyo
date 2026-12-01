@@ -87,6 +87,10 @@ mod job_list_0132;
 mod jog_hub;
 #[path = "jog_service_0118.rs"]
 mod jog_service_0118;
+#[path = "launch_0169.rs"]
+mod launch_0169;
+#[path = "local_setup_0169.rs"]
+mod local_setup_0169;
 #[path = "restart_hub.rs"]
 mod restart_hub;
 #[path = "send_tracked.rs"]
@@ -99,6 +103,8 @@ mod service_pty_0128;
 mod service_roles_0128;
 #[path = "service_setup_0128.rs"]
 mod service_setup_0128;
+#[path = "shutdown_0169.rs"]
+mod shutdown_0169;
 #[path = "trust.rs"]
 mod trust;
 

@@ -6,8 +6,8 @@ mod common;
 
 use common::{fixture, job_id};
 use curvyo_connector_core::{
-    ClientEntry, ConnectorConfig, ConnectorMode, ControllerConfig, ErrorCode, LogName, Message,
-    Progress, Role, Secret, State, decode, encode, refusal,
+    ClientEntry, ConnectorConfig, ConnectorMode, ControllerConfig, ErrorCode, LogLevel, LogName,
+    Message, Progress, Role, Secret, State, decode, encode, refusal,
 };
 
 fn grbl() -> ConnectorConfig {
@@ -16,9 +16,12 @@ fn grbl() -> ConnectorConfig {
         name: "workshop-laser".into(),
         owner: Some("Marc's workshop".into()),
         listen: Some("0.0.0.0:7447".into()),
+        require_home: false,
+        log_level: LogLevel::Info,
         controller: ControllerConfig::GrblSerial {
             port: "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0".into(),
             baud: 115_200,
+            homing_timeout_s: 120,
         },
     }
 }
@@ -29,6 +32,8 @@ fn fake() -> ConnectorConfig {
         name: "workshop-laser".into(),
         owner: None,
         listen: None,
+        require_home: false,
+        log_level: LogLevel::Info,
         controller: ControllerConfig::Fake {
             lines_per_second: 20,
             alarm_at_line: Some(3),
@@ -270,7 +275,12 @@ fn the_configurations_match_their_goldens() {
 /// breaks, or `refused` when serde refuses it (an unknown or missing field).
 #[test]
 fn the_configurations_that_break_a_rule() {
-    let golden = fixture("config_failures.txt");
+    // `config_failures_0169.txt` adds the keys of `0169`; the first file never changes.
+    let golden = format!(
+        "{}{}",
+        fixture("config_failures.txt"),
+        fixture("config_failures_0169.txt")
+    );
     let mut lines = 0;
     for line in golden.lines() {
         let (json, expected) = line.split_once(" -> ").unwrap();

@@ -1,0 +1,1 @@
+SerialPort: Choose a serial port / No serial port

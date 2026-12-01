@@ -83,11 +83,23 @@ pub fn choice_of(
 ) -> ControllerChoice {
     use curvyo_connector_core::ControllerConfig as C;
     match config {
-        C::GrblSerial { port, baud } => ControllerChoice::Serial(crate::hub::SerialSettings {
+        C::GrblSerial {
+            port,
+            baud,
+            homing_timeout_s,
+        } => ControllerChoice::Serial(crate::hub::SerialSettings {
             port: port.clone(),
             baud: *baud,
             spindle: false,
-            timing,
+            timing: crate::grbl::Timing {
+                // The key at its default leaves the caller's limit (the tests shorten it).
+                homing: if *homing_timeout_s == curvyo_connector_core::DEFAULT_HOMING_TIMEOUT_S {
+                    timing.homing
+                } else {
+                    std::time::Duration::from_secs(u64::from(*homing_timeout_s))
+                },
+                ..timing
+            },
         }),
         C::Fake {
             lines_per_second,

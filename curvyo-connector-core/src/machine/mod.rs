@@ -121,6 +121,8 @@ pub struct Machine {
     motion_from: State,
     /// The controller has been homed since it was identified (`specs/0118` 13).
     homed: bool,
+    /// A job's `Start` and a restart from a line need `homed` (`specs/0169` 19).
+    require_home: bool,
     /// The jog the controller runs.
     jog: Option<JogRun>,
     /// The last `Clock` of the caller, for the jog's dead-man.
@@ -183,6 +185,7 @@ impl Machine {
             waiting: Waiting::Start,
             motion_from: State::Idle,
             homed: false,
+            require_home: false,
             jog: None,
             now: Duration::ZERO,
             mpos: None,
@@ -211,6 +214,21 @@ impl Machine {
             confirm: true,
             ..Self::new(options)
         }
+    }
+
+    /// Whether a job's `Start` and a restart from a line wait for a homed controller.
+    pub fn set_require_home(&mut self, on: bool) {
+        self.require_home = on;
+    }
+
+    /// Refuses with `HomeRequired` when the configuration asks for a homed machine and the
+    /// controller has not been homed since it was identified; true when it refused.
+    fn refuses_unhomed(&self, out: &mut Output) -> bool {
+        let refuse = self.require_home && !self.homed;
+        if refuse {
+            Self::error(out, ErrorCode::HomeRequired, "Home the machine first");
+        }
+        refuse
     }
 
     /// The current state.

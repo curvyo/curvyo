@@ -49,7 +49,8 @@ fn kind(message: &Message) -> Kind {
         | Message::ListClients
         | Message::RevokeClient { .. }
         | Message::GetLog { .. }
-        | Message::Reset { .. } => Kind::OwnerCall,
+        | Message::Reset { .. }
+        | Message::Shutdown { .. } => Kind::OwnerCall,
         // The job and control messages, `GetStatus`, `Unlock`, `Home` (a member's waits for an
         // owner, `specs/0118` 37), `JogStop`, and the answers only a connector sends (the job machine refuses those as unexpected).
         _ => Kind::Job,
@@ -124,6 +125,8 @@ mod tests {
             name: "a".into(),
             owner: None,
             listen: None,
+            require_home: false,
+            log_level: crate::config::LogLevel::Info,
             controller: ControllerConfig::Fake {
                 lines_per_second: 20,
                 alarm_at_line: None,
@@ -132,6 +135,7 @@ mod tests {
     }
 
     /// One message of each row of the D4 table, with its row name.
+    #[allow(clippy::too_many_lines)] // one flat table, a split would only hide a row
     fn rows() -> Vec<(&'static str, Message)> {
         let id = uuid::Uuid::nil();
         vec![
@@ -231,6 +235,12 @@ mod tests {
                     connector_name: "a".into(),
                 },
             ),
+            (
+                "Shutdown",
+                Message::Shutdown {
+                    stop_running: false,
+                },
+            ),
         ]
     }
 
@@ -293,6 +303,7 @@ mod tests {
             "RevokeClient: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired OwnerRequired",
             "GetLog: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired OwnerRequired",
             "Reset: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired OwnerRequired",
+            "Shutdown: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired OwnerRequired",
         ];
         assert_eq!(table, expected);
     }

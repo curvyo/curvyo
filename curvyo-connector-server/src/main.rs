@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
 use args::{Args, Command};
-use curvyo_connector_core::PROTOCOL_VERSION;
+use curvyo_connector_core::{LogLevel, PROTOCOL_VERSION};
 use curvyo_connector_io::clients::Clients;
 use curvyo_connector_io::grbl::Timing;
 use curvyo_connector_io::hub::{ControllerChoice, ExitReason, FakeSettings, SerialSettings};
@@ -83,14 +83,33 @@ fn controller(args: &Args) -> ControllerChoice {
     }
 }
 
-fn print_listening(server: &RunningServer) {
+/// Prints one line of the journal at `level` when the configured `log` shows it.
+macro_rules! journal {
+    ($log:expr, $level:expr, $($arg:tt)*) => {
+        if $log.shows($level) {
+            println!($($arg)*);
+        }
+    };
+}
+
+fn print_listening(server: &RunningServer, log: LogLevel) {
     let addr = server.addr();
     if addr.ip().is_unspecified() {
-        println!("Listening on all addresses, port {}", addr.port());
+        journal!(
+            log,
+            LogLevel::Info,
+            "Listening on all addresses, port {}",
+            addr.port()
+        );
     } else {
-        println!("Listening on {addr}");
+        journal!(log, LogLevel::Info, "Listening on {addr}");
     }
-    println!("Key fingerprint: {}", server.spki().fingerprint());
+    journal!(
+        log,
+        LogLevel::Info,
+        "Key fingerprint: {}",
+        server.spki().fingerprint()
+    );
 }
 
 /// Foreground mode (A28): the run flags of slices 2 and 4, held in memory, with the terminal.
@@ -104,13 +123,13 @@ fn start_foreground(args: &Args) -> Result<RunningServer> {
         issue_code: args.pair,
     };
     let server = RunningServer::start(&config).context("cannot start")?;
-    print_version();
+    print_version(LogLevel::Info);
     if args.fake_controller {
         println!("Fake controller: no machine is attached, nothing moves.");
     } else if args.serial.is_none() {
         println!("No controller is attached.");
     }
-    print_listening(&server);
+    print_listening(&server, LogLevel::Info);
     if let Some(code) = server.current_code() {
         println!("Pairing code: {code}, valid for 10 minutes");
     }
@@ -133,31 +152,55 @@ fn start_service(args: &Args) -> Result<RunningServer> {
         timing: ServerTiming::default(),
     };
     let server = RunningServer::start_service(&service).context("cannot start")?;
-    print_version();
+    let log = log_level(&server);
+    print_version(log);
     match server.config() {
         Some(config) => {
             match &config.owner {
-                Some(owner) => println!("Configured: {}, belongs to {owner}", config.name),
-                None => println!("Configured: {}", config.name),
+                Some(owner) => journal!(
+                    log,
+                    LogLevel::Info,
+                    "Configured: {}, belongs to {owner}",
+                    config.name
+                ),
+                None => journal!(log, LogLevel::Info, "Configured: {}", config.name),
             }
-            println!("Controller: {}", config.controller.describe());
+            journal!(
+                log,
+                LogLevel::Info,
+                "Controller: {}",
+                config.controller.describe()
+            );
             if let (Some(flag), Some(listen)) = (args.listen_flag, config.listen_addr())
                 && listen != flag
             {
-                println!("--listen {flag} ignored: connector.toml sets {listen}");
+                journal!(
+                    log,
+                    LogLevel::Warn,
+                    "--listen {flag} ignored: connector.toml sets {listen}"
+                );
             }
         }
-        None => println!(
+        None => journal!(
+            log,
+            LogLevel::Info,
             "Maintenance mode until {}: waiting for curvyoctl apply-config --insecure",
             utc_clock(ServerTiming::default().maintenance_window)
         ),
     }
-    print_listening(&server);
+    print_listening(&server, log);
     Ok(server)
 }
 
-fn print_version() {
-    println!(
+/// The journal's level: the configuration's, else `info` (foreground and maintenance mode).
+fn log_level(server: &RunningServer) -> LogLevel {
+    server.config().map_or(LogLevel::Info, |c| c.log_level)
+}
+
+fn print_version(log: LogLevel) {
+    journal!(
+        log,
+        LogLevel::Info,
         "Curvyo connector {}, protocol {PROTOCOL_VERSION}",
         env!("CARGO_PKG_VERSION")
     );
@@ -200,12 +243,14 @@ fn run(args: &Args) -> Result<ExitCode> {
         .and_then(|e| e.recv().ok())
         .unwrap_or(ExitReason::Signal);
     let code = match reason {
-        ExitReason::Signal => {
-            stop_for_exit(&server);
+        // An owner's `Shutdown` takes the same path as SIGTERM (ADR 0107 decision 9).
+        ExitReason::Signal | ExitReason::Shutdown { .. } => {
+            let log = log_level(&server);
+            stop_for_exit(&server, log);
             // The serial thread's last write is done and every notice printed before "Exiting".
             server.close();
             finish(printer);
-            println!("Exiting");
+            journal!(log, LogLevel::Info, "Exiting");
             ExitCode::SUCCESS
         }
         ExitReason::Reset { by } => {
@@ -229,9 +274,9 @@ fn finish(printer: Option<std::thread::JoinHandle<()>>) {
 /// A running or paused job or a go to point is stopped as a client's Stop would (G16); then the
 /// program exits.
 /// A second signal during the stop is not awaited, so it changes nothing.
-fn stop_for_exit(server: &RunningServer) {
+fn stop_for_exit(server: &RunningServer, log: LogLevel) {
     if let Some(name) = server.stop_for_exit() {
-        println!("Stopping {name}");
+        journal!(log, LogLevel::Info, "Stopping {name}");
         server.await_exit_stop();
     }
 }

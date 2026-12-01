@@ -276,9 +276,10 @@ fn status_shows_empty_fields_as_null_not_omitted() {
 
 #[test]
 fn every_error_code_is_fixed_by_the_golden_file() {
-    // `codes.json` holds the codes up to slice 4, `codes_0128.json` the ones `specs/0128` added;
+    // `codes.json` holds the codes up to slice 4, `codes_0128.json` the ones `specs/0128` added, `codes_0169.json` those of `specs/0169`;
     // together, in order, they are every code.
-    let (old, added) = ErrorCode::ALL.split_at(9);
+    let (old, rest) = ErrorCode::ALL.split_at(9);
+    let (added, later) = rest.split_at(5);
     assert_eq!(
         serde_json::to_string(old).unwrap(),
         fixture("errors/codes.json")
@@ -286,6 +287,10 @@ fn every_error_code_is_fixed_by_the_golden_file() {
     assert_eq!(
         serde_json::to_string(added).unwrap(),
         fixture("errors/codes_0128.json")
+    );
+    assert_eq!(
+        serde_json::to_string(later).unwrap(),
+        fixture("errors/codes_0169.json")
     );
 }
 

@@ -85,9 +85,28 @@ impl Session {
             Message::Reset { connector_name } => {
                 return self.on_reset(socket, &connector_name, peer);
             }
+            Message::Shutdown { stop_running } => {
+                return self.on_shutdown(socket, stop_running, peer);
+            }
             other => other,
         };
         send(socket, answer)
+    }
+
+    /// `Shutdown`: refused with `WrongState` while a job or a go to point would be stopped and
+    /// `stop_running` is false; otherwise `ShuttingDown` goes out, then the main thread is asked
+    /// to take the SIGTERM path and exit (ADR 0107 decision 9).
+    fn on_shutdown(&mut self, socket: &mut Socket, stop_running: bool, peer: &Peer) -> bool {
+        if let Err(refused) = self.hub.check_shutdown(stop_running) {
+            return send(socket, refused.message());
+        }
+        let _ = send(socket, Message::ShuttingDown);
+        let _ = socket.flush();
+        self.hub.log_shutdown(&peer.name);
+        self.hub.request_exit(ExitReason::Shutdown {
+            by: peer.name.clone(),
+        });
+        false
     }
 
     /// `Reset`: a running job is stopped as on SIGTERM, `ResetDone` goes out, then the main thread

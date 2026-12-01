@@ -160,6 +160,9 @@ impl Machine {
             Self::wrong_state(out);
             return self.refresh_list(out);
         };
+        if self.refuses_unhomed(out) {
+            return;
+        }
         if let Some(cause) = self.restart_cause(plan, item) {
             return Self::error(out, ErrorCode::WrongState, &cause);
         }

@@ -1,0 +1,1 @@
+Baud: 1 to 4,000,000 / Baud rate is invalid

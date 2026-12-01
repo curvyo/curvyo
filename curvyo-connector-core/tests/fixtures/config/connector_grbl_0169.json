@@ -1,0 +1,1 @@
+{"format":1,"name":"workshop-laser","owner":"Marc's workshop","listen":"127.0.0.1:7447","require_home":true,"log_level":"debug","controller":{"kind":"grbl-serial","port":"/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0","baud":115200,"homing_timeout_s":600}}

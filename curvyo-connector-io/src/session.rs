@@ -141,7 +141,14 @@ pub fn serve(
         maintenance_epoch: None,
         holding: false,
     };
+    session
+        .hub
+        .debug_notice(format!("Connection from {peer_ip} opened"));
     session.run(&mut socket, deadline, shutdown);
+    session.hub.debug_notice(match &session.peer {
+        Some(peer) => format!("Connection from {peer_ip} closed ({})", peer.name),
+        None => format!("Connection from {peer_ip} closed"),
+    });
     if !session.submitted.is_empty() {
         session
             .hub
@@ -383,7 +390,8 @@ impl Session {
             | Message::ListClients
             | Message::RevokeClient { .. }
             | Message::GetLog { .. }
-            | Message::Reset { .. }) => self.on_owner_call(socket, owner_call, peer),
+            | Message::Reset { .. }
+            | Message::Shutdown { .. }) => self.on_owner_call(socket, owner_call, peer),
             other => {
                 if let Message::SubmitJob { job_id, .. } = &other {
                     self.submitted.push(*job_id);

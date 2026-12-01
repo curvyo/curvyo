@@ -1,0 +1,1 @@
+{"port":"/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0","baud":250000,"listenPort":9000,"reachable":true,"requireHome":true,"logLevel":"debug","homingTimeoutS":300}

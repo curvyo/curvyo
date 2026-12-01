@@ -7,8 +7,8 @@ use std::sync::mpsc::Sender;
 use std::time::Instant;
 
 use curvyo_connector_core::{
-    ConnectorConfig, ConnectorMode, ErrorCode, Message, Mode, Peer, Role, StartRule, State,
-    check_client_name,
+    ConnectorConfig, ConnectorMode, ErrorCode, LogLevel, Message, Mode, Peer, Role, StartRule,
+    State, check_client_name,
 };
 use time::OffsetDateTime;
 
@@ -40,6 +40,11 @@ pub enum ExitReason {
         /// The owner who sent it.
         by: String,
     },
+    /// An owner's `Shutdown`: the SIGTERM path, then exit 0 (ADR 0107 decision 9).
+    Shutdown {
+        /// The owner who sent it.
+        by: String,
+    },
 }
 
 fn error(code: ErrorCode, text: String) -> Refused {
@@ -68,6 +73,12 @@ fn changed_fields(old: &ConnectorConfig, new: &ConnectorConfig) -> Vec<&'static 
     if old.listen != new.listen {
         fields.push("listen");
     }
+    if old.require_home != new.require_home {
+        fields.push("require_home");
+    }
+    if old.log_level != new.log_level {
+        fields.push("log_level");
+    }
     if old.name != new.name {
         fields.push("name");
     }
@@ -87,6 +98,9 @@ impl Hub {
         };
         let configured = matches!(mode, HubMode::Configured(_));
         let mut inner = self.lock();
+        if let HubMode::Configured(config) = &mode {
+            inner.notices.set_level(config.log_level);
+        }
         inner.mode = mode;
         if configured {
             self.rebuild(&mut inner, &self.settings.controller.clone(), rule);
@@ -220,7 +234,9 @@ impl Hub {
         config.validate().map_err(|e| invalid(e.to_string()))?;
         check_client_name(client_name).map_err(|r| invalid(format!("client_name: {r}")))?;
         let failed = |e: &dyn std::fmt::Display| {
-            let _ = inner.notices.send(format!("Cannot configure: {e}"));
+            let _ = inner
+                .notices
+                .send_at(LogLevel::Error, format!("Cannot configure: {e}"));
             error(
                 ErrorCode::WrongState,
                 "The configuration was not written.".to_owned(),
@@ -241,6 +257,8 @@ impl Hub {
         let _ = inner
             .notices
             .send(format!("Controller: {}", controller.describe()));
+        inner.notices.set_level(config.log_level);
+        inner.machine.set_require_home(config.require_home);
         inner.mode = HubMode::Configured(Box::new(config));
         inner.epoch += 1;
         inner.configured_by = Some((client_name.to_owned(), peer));
@@ -266,9 +284,10 @@ impl Hub {
             .validate()
             .map_err(|e| error(ErrorCode::InvalidConfig, e.to_string()))?;
         if let Err(e) = config_file::store(&self.settings.state_dir, &config) {
-            let _ = inner
-                .notices
-                .send(format!("Cannot change the configuration: {e}"));
+            let _ = inner.notices.send_at(
+                LogLevel::Error,
+                format!("Cannot change the configuration: {e}"),
+            );
             return Err(error(
                 ErrorCode::WrongState,
                 "The configuration was not written.".to_owned(),
@@ -276,6 +295,8 @@ impl Hub {
         }
         let fields = changed_fields(old, &config);
         let controller = (old.controller != config.controller).then(|| config.controller.clone());
+        inner.machine.set_require_home(config.require_home);
+        inner.notices.set_level(config.log_level);
         inner.mode = HubMode::Configured(Box::new(config));
         let _ = inner.notices.send(format!("Configuration changed by {by}"));
         self.append_admin(inner, by, &AdminEvent::ConfigChanged { fields });
@@ -306,9 +327,10 @@ impl Hub {
             },
             |(name, address)| format!("{name} from {address}"),
         );
-        let _ = inner
-            .notices
-            .send(format!("Setup from {peer} refused: configured by {by}"));
+        let _ = inner.notices.send_at(
+            LogLevel::Warn,
+            format!("Setup from {peer} refused: configured by {by}"),
+        );
     }
 
     /// A refused setup from a session that is not logged in, seen by the gate (A7).
