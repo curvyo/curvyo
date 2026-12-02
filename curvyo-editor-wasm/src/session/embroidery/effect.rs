@@ -174,6 +174,7 @@ impl Session {
             }
         };
         let width = object.or(node).map_or(0.0, stroke_mm);
+        let lettering = super::job::lettering_of(object.or(node), outlines.len());
         let mut item = PlanItem {
             outlines,
             stroke_width: Mm::saturating(width),
@@ -182,6 +183,7 @@ impl Session {
             guide: Self::guide_of(guides, op.id, leaf),
             centre: None,
             sewing: curvyo_embroidery_core::ItemSewing::default(),
+            lettering,
         };
         item.centre = self.own_centre_of(centres, op, leaf, &item).0;
         item.sewing = super::sewing::item_sewing(records, op, leaf, &item).0;

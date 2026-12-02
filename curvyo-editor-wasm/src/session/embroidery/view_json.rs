@@ -354,6 +354,8 @@ fn rows(page: &EmbroideryPage, job: &EmbroideryJob, speed: u16) -> Vec<Value> {
                     _ => None,
                 },
                 "fabric": kind.map_or(Value::Null, |k| Session::row_fabric_view(page, k, op)),
+                // `ux-notes.md` 27.1 (E60): Max width shows while the row holds outline text.
+                "holdsOutlineText": job.outline_text.get(index).copied().unwrap_or(false),
                 // Criteria 109 to 111, `ux-notes.md` 23.5: the Order block; Travel only on the
                 // fills that travel (lead decision, Proposal: Contour and Meander have none
                 // upstream).
@@ -434,6 +436,16 @@ fn checks(page: &EmbroideryPage, job: &EmbroideryJob) -> Vec<Value> {
                     items(no_rails.len())
                 ),
                 "items": no_rails,
+            }));
+        }
+        // Criterion 159 (`ux-notes.md` 27.1): a state, not a tip; the name unfolds the row.
+        let (too_wide, max) = &job.too_wide[index];
+        if !too_wide.is_empty() {
+            let mm = format!("{max}");
+            out.push(json!({
+                "severity": "warn",
+                "text": format!("{}: letters wider than {mm} mm are sewn at {mm} mm.", op.name),
+                "items": too_wide,
             }));
         }
         // Criterion 82 (`ux-notes.md` 21.9): a Guided operation's guide checks.

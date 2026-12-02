@@ -14,6 +14,7 @@ use crate::emit::{Emitter, split};
 use crate::fill_ends::FillTargets;
 use crate::item_direction::{AutoSide, directed};
 use crate::item_runs::{LeftOut, item_runs_toward};
+use crate::lettering::letter_runs;
 use crate::operation::{OpKind, ThreadColour};
 use crate::operation_settings::EmbroiderySettings;
 use crate::pattern_input::PatternInput;
@@ -55,6 +56,18 @@ pub struct PlanItem {
     pub centre: Option<Point>,
     /// Its own start points, directions and fill markers in the operation (criteria 106 to 108).
     pub sewing: ItemSewing,
+    /// A text item's letters (criteria 158 to 160); `None` for every other item.
+    pub lettering: Option<Lettering>,
+}
+
+/// The letters of a text item (criteria 158 to 160): how many of its outlines each letter has,
+/// in reading order (the text engine's cluster order, line by line), and its face's kind.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Lettering {
+    /// Per letter, how many consecutive outlines of the item it draws; a space draws none.
+    pub letters: Vec<usize>,
+    /// The face draws centre lines (a single-line font), not closed areas.
+    pub single_line: bool,
 }
 
 /// Where and which way one item is sewn in its operation (criteria 106 to 108); the default is
@@ -115,6 +128,9 @@ pub struct StitchPlan {
     /// Per operation: the indices of its items that gave a Satin column no two rails, in item
     /// order (criterion 56; the warn check selects them).
     pub no_rails: Vec<Vec<usize>>,
+    /// Per operation: the indices of its text items with a letter wider than the Satin column's
+    /// Max width, in item order (criterion 159).
+    pub too_wide: Vec<Vec<usize>>,
 }
 
 /// Maps page mm (Y down) to the DST frame: from `centre`, Y up, rounded once (EM3, EM10).
@@ -157,6 +173,8 @@ fn um(p: StitchPoint) -> PointUm {
 /// and off (a Manual stitch's not, criterion 36) with every step already split to the maximum
 /// stitch, so the plan's Normal stitches of
 /// the item are exactly these runs' points.
+// Each flag is its own warn check of the Output group (criteria 9, 56, 159 and the fills').
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ItemStitches {
     /// The runs, each from its first needle point to its tie-off's last; none empty.
@@ -176,6 +194,8 @@ pub struct ItemStitches {
     /// Each run's own thread, parallel to `runs`; empty when every run takes the operation's
     /// (a Tartan's stripes, criterion 151).
     pub colours: Vec<ThreadColour>,
+    /// A letter of a Satin column's text was wider than Max width (criterion 159).
+    pub too_wide: bool,
 }
 
 impl ItemStitches {
@@ -198,11 +218,18 @@ pub fn item_stitches(
     max_stitch: TenthMm,
 ) -> ItemStitches {
     let max = max_stitch.min(DST_MAX_STITCH);
-    let side = auto_side(sewing.order);
-    let turned = directed_item(kind, item, side);
-    let item = turned.as_ref().unwrap_or(item);
-    let targets = fill_targets(kind, item, side, sewing.travel);
-    let runs = item_runs_toward(kind, settings, item, targets, pattern);
+    let runs = match &item.lettering {
+        Some(lettering) if !matches!(kind, OpKind::Manual | OpKind::Ripple) => {
+            letter_runs(kind, settings, item, lettering, sewing.travel, pattern)
+        }
+        _ => {
+            let side = auto_side(sewing.order);
+            let turned = directed_item(kind, item, side);
+            let item = turned.as_ref().unwrap_or(item);
+            let targets = fill_targets(kind, item, side, sewing.travel);
+            item_runs_toward(kind, settings, item, targets, pattern)
+        }
+    };
     let placed = |r: &Vec<kurbo::Point>| {
         if runs.tied && sewing.ties {
             tied(r, centre)
@@ -229,6 +256,7 @@ pub fn item_stitches(
         no_area: runs.left_out == Some(LeftOut::NoArea),
         placed: runs.placed,
         no_rails: runs.left_out == Some(LeftOut::NoRails),
+        too_wide: runs.too_wide,
         guide_line: if kind == OpKind::Guided && crate::is_guide(item) {
             item.outlines
                 .iter()
@@ -376,6 +404,14 @@ pub fn assemble_plan(operations: &[OperationStitches<'_>], trim_over: TenthMm) -
                 .iter()
                 .enumerate()
                 .filter(|(_, (_, s))| s.no_rails)
+                .map(|(i, _)| i)
+                .collect(),
+        );
+        plan.too_wide.push(
+            op.items
+                .iter()
+                .enumerate()
+                .filter(|(_, (_, s))| s.too_wide)
                 .map(|(i, _)| i)
                 .collect(),
         );

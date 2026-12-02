@@ -217,6 +217,8 @@ const RIPPLE_LENGTH: NumberField = { key: "stitch_length_mm", label: "Stitch len
 // with the two fields that unfold under its switch.
 const SATIN_SPACING: NumberField = { key: "zigzag_spacing_mm", label: "Zigzag spacing", unit: "mm", unitWords: MM, width: 228 };
 const PULL: NumberField = { key: "pull_comp_mm", label: "Pull compensation", unit: "mm", unitWords: MM, width: 228 };
+// `0160` 27.1: a letter's column is sewn at most this wide.
+const MAX_WIDTH: NumberField = { key: "max_width_mm", label: "Max width", unit: "mm", unitWords: MM, width: 112 };
 const SHORT_INSET: NumberField = { key: "short_inset_pct", label: "Inset", unit: "%", unitWords: "percent", width: 112 };
 const SHORT_DISTANCE: NumberField = { key: "short_distance_mm", label: "Distance", unit: "mm", unitWords: MM, width: 112 };
 const UNDERLAYS: { key: string; label: string; icon: typeof SquareDashed; fields: [NumberField, NumberField] }[] = [
@@ -977,6 +979,7 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
           <>
             {field(SATIN_SPACING, body.fields)}
             {field(PULL, body.fields)}
+            {body.fields.holdsOutlineText === true ? field(MAX_WIDTH, body.fields) : null}
             <p className={HEADING}>Short stitches</p>
             <div className={ROW}>
               {field(SHORT_INSET, body.fields)}

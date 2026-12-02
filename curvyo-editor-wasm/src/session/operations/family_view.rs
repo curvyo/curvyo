@@ -235,7 +235,13 @@ fn body(family: &FamilyPage, row: &Value, view: &Value) -> Option<FamilyBodyView
                 map.insert("sewing".to_owned(), row["sewing"].clone());
                 map.insert("itemSewing".to_owned(), row["itemSewing"].clone());
                 // `ux-notes.md` 26.3, 26.5 and 26.7: the Motif row, the Pattern group, the sett.
-                for key in ["motif", "motifCause", "fillPattern", "sett"] {
+                for key in [
+                    "motif",
+                    "motifCause",
+                    "fillPattern",
+                    "sett",
+                    "holdsOutlineText",
+                ] {
                     if let Some(value) = row.get(key) {
                         map.insert(key.to_owned(), value.clone());
                     }

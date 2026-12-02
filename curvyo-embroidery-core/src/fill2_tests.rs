@@ -29,6 +29,7 @@ fn item(outlines: Vec<ItemOutline>, stacking: u32) -> PlanItem {
         guide: None,
         centre: None,
         sewing: crate::ItemSewing::default(),
+        lettering: None,
     }
 }
 

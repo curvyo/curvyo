@@ -23,7 +23,7 @@ pub enum AutoSide {
 }
 
 /// A polyline as an outline of corners.
-fn corners(points: &[kurbo::Point], closed: bool) -> ItemOutline {
+pub(crate) fn corners(points: &[kurbo::Point], closed: bool) -> ItemOutline {
     ItemOutline {
         anchors: points
             .iter()
@@ -34,7 +34,7 @@ fn corners(points: &[kurbo::Point], closed: bool) -> ItemOutline {
 }
 
 /// The closed `ring` (ending on its start) starting at arc length `arc` from its start.
-fn rotated(ring: &[kurbo::Point], arc: f64) -> Vec<kurbo::Point> {
+pub(crate) fn rotated(ring: &[kurbo::Point], arc: f64) -> Vec<kurbo::Point> {
     let mut walked = 0.0;
     for (k, pair) in ring.windows(2).enumerate() {
         let length = pair[0].distance(pair[1]);

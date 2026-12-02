@@ -115,6 +115,7 @@ const FAMILY_OF_KIND: Readonly<Record<string, Readonly<Record<string, SettingsTr
   // `0160` 20.5: the Satin column's numbers and its underlays'.
   satin_column: {
     pull_comp_mm: { min: -0.5, max: 2, step: 0.01, decimals: 2 },
+    max_width_mm: { min: 1, max: 12, step: 0.1, decimals: 1 },
     short_inset_pct: whole(0, 50),
     short_distance_mm: { min: 0, max: 2, step: 0.01, decimals: 2 },
     centre_walk_stitch_mm: { min: 1, max: 10, step: 0.1, decimals: 1 },

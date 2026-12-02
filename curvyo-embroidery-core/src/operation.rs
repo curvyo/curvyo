@@ -265,6 +265,7 @@ impl OpKind {
             Self::SatinColumn => &[
                 Field::ZigzagSpacing,
                 Field::PullCompensation,
+                Field::MaxWidth,
                 Field::ShortInset,
                 Field::ShortDistance,
                 Field::CentreWalk,

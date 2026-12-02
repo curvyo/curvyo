@@ -29,6 +29,9 @@ use curvyo_embroidery_core::{
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
+#[path = "text_items/mod.rs"]
+mod text_items;
+
 const CENTRE: Point = Point { x: 95.0, y: 145.0 };
 
 fn line(points: &[(f64, f64)], closed: bool) -> ItemOutline {
@@ -61,6 +64,7 @@ fn op(kind: OpKind, thread: &str, items: Vec<(Vec<ItemOutline>, f64)>) -> PlanOp
                 guide: None,
                 centre: None,
                 sewing: curvyo_embroidery_core::ItemSewing::default(),
+                lettering: None,
             })
             .collect(),
         sewing: curvyo_embroidery_core::SewingOrder::default(),
@@ -529,6 +533,28 @@ fn tartan() -> Vec<PlanOperation> {
     ops
 }
 
+/// "Curvyo" in a lettering operation of `kind` (criterion 166): Source Sans 3 (shipped with the
+/// app) at 15 mm, or the single-line EMS Readability; fills with Travel on.
+fn lettering(kind: OpKind, font: &[u8]) -> Vec<PlanOperation> {
+    let item = text_items::text_item(font, "Curvyo", 15.0, (68.0, 152.0));
+    let mut ops = vec![op(kind, BLUE, Vec::new())];
+    ops[0].items = vec![item];
+    ops[0].sewing.travel = kind == OpKind::Tatami;
+    ops
+}
+
+fn lettering_tatami() -> Vec<PlanOperation> {
+    lettering(OpKind::Tatami, text_items::SANS)
+}
+
+fn lettering_satin() -> Vec<PlanOperation> {
+    lettering(OpKind::SatinColumn, text_items::SANS)
+}
+
+fn lettering_single_line() -> Vec<PlanOperation> {
+    lettering(OpKind::Running, text_items::SINGLE_LINE)
+}
+
 fn plan(ops: &[PlanOperation]) -> StitchPlan {
     plan_over(ops, TRIM_ABOVE)
 }
@@ -537,7 +563,7 @@ fn plan_over(ops: &[PlanOperation], over: TenthMm) -> StitchPlan {
     build_plan(ops, CENTRE, DST_MAX_STITCH, over)
 }
 
-const GOLDENS: [(&str, &[u8], fn() -> Vec<PlanOperation>); 33] = [
+const GOLDENS: [(&str, &[u8], fn() -> Vec<PlanOperation>); 36] = [
     (
         "embroidery_running.dst",
         include_bytes!("fixtures/embroidery_running.dst"),
@@ -702,6 +728,21 @@ const GOLDENS: [(&str, &[u8], fn() -> Vec<PlanOperation>); 33] = [
         "embroidery_tartan.dst",
         include_bytes!("fixtures/embroidery_tartan.dst"),
         tartan,
+    ),
+    (
+        "embroidery_lettering_tatami.dst",
+        include_bytes!("fixtures/embroidery_lettering_tatami.dst"),
+        lettering_tatami,
+    ),
+    (
+        "embroidery_lettering_satin.dst",
+        include_bytes!("fixtures/embroidery_lettering_satin.dst"),
+        lettering_satin,
+    ),
+    (
+        "embroidery_lettering_single_line.dst",
+        include_bytes!("fixtures/embroidery_lettering_single_line.dst"),
+        lettering_single_line,
     ),
 ];
 

@@ -22,6 +22,7 @@ mod file_frame;
 mod fill_area;
 mod fill_ends;
 mod fill_pattern;
+mod glyph_satin;
 mod gradient;
 mod guide_lines;
 mod guided_rows;
@@ -30,6 +31,7 @@ mod item_runs;
 mod jef_hoops;
 mod jef_write;
 mod job_file;
+mod lettering;
 mod manifest;
 mod manual_stitch;
 mod op_patterns;
@@ -103,8 +105,9 @@ pub use pattern_input::{
 pub use pec_write::{PEC_MAX_STEP, pec_colours, write_pec};
 pub use pes_write::write_pes;
 pub use plan::{
-    Block, FLATTEN_MM, ItemOutline, ItemSewing, ItemStitches, NARROW_SATIN_MM, OperationStitches,
-    PlanItem, PlanOperation, StitchPlan, assemble_plan, auto_side, build_plan, item_stitches,
+    Block, FLATTEN_MM, ItemOutline, ItemSewing, ItemStitches, Lettering, NARROW_SATIN_MM,
+    OperationStitches, PlanItem, PlanOperation, StitchPlan, assemble_plan, auto_side, build_plan,
+    item_stitches,
 };
 pub use profile::{
     DST_MAX_STITCH, EmbroideryProfile, EmbroideryValues, MAX_NAME_CHARS, MIN_MAX_STITCH,

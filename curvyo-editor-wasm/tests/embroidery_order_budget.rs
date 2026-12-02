@@ -58,6 +58,7 @@ fn line_item(k: usize) -> PlanItem {
         guide: None,
         centre: None,
         sewing: ItemSewing::default(),
+        lettering: None,
     }
 }
 

@@ -34,6 +34,10 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 
+[dev-dependencies]
+# Lettering tests lay out real text (`specs/0160-embroidery` criteria 158 to 160, 166).
+curvyo-text-core = { path = "../curvyo-text-core", version = "0.1.0" }
+
 # The golden files are also compared in the wasm build, in Node (`adrs.md` EM9); MIT OR
 # Apache-2.0, already in the lock file through the laser's tests.
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]

@@ -44,6 +44,7 @@ fn item(outline: ItemOutline, stacking: u32) -> PlanItem {
         guide: None,
         centre: None,
         sewing: ItemSewing::default(),
+        lettering: None,
     }
 }
 

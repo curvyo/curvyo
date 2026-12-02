@@ -1185,6 +1185,7 @@ dependencies = [
  "curvyo-geometry-core",
  "curvyo-inkstitch-core",
  "curvyo-library-core",
+ "curvyo-text-core",
  "kurbo",
  "serde",
  "serde_json",

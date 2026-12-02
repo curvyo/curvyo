@@ -47,6 +47,8 @@ pub(crate) struct KindRuns {
     /// Each run's own thread, parallel to `runs`; empty when every run takes the operation's
     /// (a Tartan's stripes, criterion 151).
     pub(crate) colours: Vec<crate::operation::ThreadColour>,
+    /// A letter was wider than the Satin column's Max width (criterion 159).
+    pub(crate) too_wide: bool,
 }
 
 /// Why an item sews nothing in its operation.

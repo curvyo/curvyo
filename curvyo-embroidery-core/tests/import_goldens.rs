@@ -241,6 +241,7 @@ pub fn reexported(name: &str, bytes: &[u8]) -> Vec<u8> {
                         guide: None,
                         centre: None,
                         sewing: ItemSewing::default(),
+                        lettering: None,
                     }
                 })
                 .collect();

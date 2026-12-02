@@ -131,13 +131,15 @@ pub enum Field {
     TartanRowSpacing,
     /// Tartan: Stitch length, 1.0 to 10.0 mm, default 3 mm.
     TartanStitchLength,
+    /// Satin column: Max width of a letter's column, 1.0 to 12.0 mm (criterion 159).
+    MaxWidth,
 }
 
 /// A spec row: key, raw unit per stored unit, step, min, max, default (raw) and message.
 type Row = (&'static str, f64, i32, i32, i32, i32, &'static str);
 
 /// How many fields there are.
-const FIELDS: usize = 54;
+const FIELDS: usize = 55;
 
 /// The raw value of a field that has none of its own yet (the zigzag underlay's inset, which
 /// follows the contour's until typed).
@@ -224,6 +226,7 @@ impl Field {
         Self::Symmetric,
         Self::TartanRowSpacing,
         Self::TartanStitchLength,
+        Self::MaxWidth,
     ];
 
     const fn spec(self) -> Spec {
@@ -260,7 +263,8 @@ impl Field {
             | Self::ContourInset
             | Self::ZigzagUnderlay
             | Self::ZigzagUnderlaySpacing
-            | Self::ZigzagUnderlayInset => satin::row(self),
+            | Self::ZigzagUnderlayInset
+            | Self::MaxWidth => satin::row(self),
             Self::RepeatLength
             | Self::WidthPct
             | Self::Cell

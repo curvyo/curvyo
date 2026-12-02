@@ -62,6 +62,7 @@ fn op(kind: OpKind, thread: &str, items: Vec<(ItemOutline, f64)>) -> PlanOperati
                 guide: None,
                 centre: None,
                 sewing: curvyo_embroidery_core::ItemSewing::default(),
+                lettering: None,
             })
             .collect(),
         sewing: curvyo_embroidery_core::SewingOrder::default(),

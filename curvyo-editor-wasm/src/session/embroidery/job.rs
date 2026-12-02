@@ -37,6 +37,12 @@ pub(in crate::session) struct EmbroideryJob {
     /// Per list operation: a Guided operation's areas whose group holds several guide lines and
     /// those without one (criterion 82).
     pub(in crate::session) guide_checks: Vec<(Vec<NodeId>, Vec<NodeId>)>,
+    /// Per list operation: the nodes of a Satin column's texts with letters wider than its Max
+    /// width, and that width in mm (criterion 159).
+    pub(in crate::session) too_wide: Vec<(Vec<NodeId>, f64)>,
+    /// Per list operation: whether it holds a text in an outline font, which shows Max width
+    /// (`ux-notes.md` 27.1, E60).
+    pub(in crate::session) outline_text: Vec<bool>,
     /// Per plan operation: each item's node, as `Block::item` counts them.
     pub(in crate::session) nodes: Vec<Vec<Option<NodeId>>>,
 }
@@ -54,6 +60,8 @@ impl EmbroideryJob {
             no_area: vec![0; n],
             no_rails: vec![Vec::new(); n],
             guide_checks: vec![(Vec::new(), Vec::new()); n],
+            too_wide: vec![(Vec::new(), 0.0); n],
+            outline_text: vec![false; n],
             nodes: Vec::new(),
         }
     }
@@ -76,6 +84,25 @@ pub(super) fn outlines_of(geometry: &LeafGeometry) -> Vec<ItemOutline> {
             .collect(),
         LeafGeometry::Image { .. } => Vec::new(),
     }
+}
+
+/// The letters of a text `object` whose geometry has `outlines` outlines (criteria 158 to 160):
+/// its laid-out glyphs' outline counts in drawing order, which is the text engine's reading
+/// order; `None` for any other object, or when the counts do not add up to the geometry.
+pub(super) fn lettering_of(
+    object: Option<&curvyo_document_core::ObjectSnapshot>,
+    outlines: usize,
+) -> Option<curvyo_embroidery_core::Lettering> {
+    let curvyo_document_core::ObjectSnapshot::Text(text) = object? else {
+        return None;
+    };
+    let laid = text.outline.as_deref()?;
+    (laid.glyph_outlines.iter().sum::<usize>() == outlines).then(|| {
+        curvyo_embroidery_core::Lettering {
+            letters: laid.glyph_outlines.clone(),
+            single_line: text.font.kind == curvyo_document_core::FontKind::SingleLine,
+        }
+    })
 }
 
 /// Where an embroidery plan's stitches come from.
@@ -119,6 +146,7 @@ impl Session {
                     0.0
                 }
             });
+            let lettering = lettering_of(object, outlines.len());
             items.push(PlanItem {
                 outlines,
                 stroke_width: Mm::saturating(width),
@@ -127,6 +155,7 @@ impl Session {
                 guide: None,
                 centre: None,
                 sewing: curvyo_embroidery_core::ItemSewing::default(),
+                lettering,
             });
             nodes.push(node);
         }
@@ -183,10 +212,14 @@ impl Session {
                 guides.none.get(&op.id).cloned().unwrap_or_default(),
             );
             job.counts[list] = items.len();
+            job.outline_text[list] = items
+                .iter()
+                .any(|i| i.lettering.as_ref().is_some_and(|l| !l.single_line));
             if !op.output {
                 continue;
             }
             let (settings, thread, bad) = page.effective(kind, op);
+            job.too_wide[list].1 = settings.max_width().get();
             let (sewing, bad_sewing) = EmbroideryPage::sewing_of(op);
             job.damaged += bad + bad_sewing + pattern.damaged;
             operations.push(PlanOperation {
@@ -213,6 +246,10 @@ impl Session {
             job.narrow[list] = job.plan.narrow[plan_op];
             job.no_area[list] = job.plan.no_area[plan_op];
             job.no_rails[list] = job.plan.no_rails[plan_op]
+                .iter()
+                .filter_map(|&item| nodes[plan_op].get(item).copied().flatten())
+                .collect();
+            job.too_wide[list].0 = job.plan.too_wide[plan_op]
                 .iter()
                 .filter_map(|&item| nodes[plan_op].get(item).copied().flatten())
                 .collect();

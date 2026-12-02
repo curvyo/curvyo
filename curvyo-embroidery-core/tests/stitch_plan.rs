@@ -41,6 +41,7 @@ fn item(outlines: Vec<ItemOutline>, stroke: f64) -> PlanItem {
         guide: None,
         centre: None,
         sewing: curvyo_embroidery_core::ItemSewing::default(),
+        lettering: None,
     }
 }
 

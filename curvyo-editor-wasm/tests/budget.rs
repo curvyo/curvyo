@@ -65,6 +65,8 @@ mod draw_list_cache_budget;
 mod embroidery_format_budget;
 #[path = "embroidery_import_budget.rs"]
 mod embroidery_import_budget;
+#[path = "embroidery_lettering_budget.rs"]
+mod embroidery_lettering_budget;
 #[path = "embroidery_order_budget.rs"]
 mod embroidery_order_budget;
 #[path = "embroidery_travel_budget.rs"]

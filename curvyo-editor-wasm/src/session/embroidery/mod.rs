@@ -27,6 +27,8 @@ pub(in crate::session) mod guides;
 mod import_tests;
 pub(in crate::session) mod item_sewing;
 pub(in crate::session) mod job;
+#[cfg(test)]
+mod lettering_tests;
 mod line3;
 #[cfg(test)]
 mod line_stitch_tests;
