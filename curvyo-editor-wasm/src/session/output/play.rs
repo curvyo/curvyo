@@ -59,6 +59,20 @@ pub struct PlayView {
     /// load, the tool change Play stands at, or empty; absent elsewhere.
     #[serde(rename = "toolLine", skip_serializing_if = "Option::is_none")]
     pub tool_line: Option<String>,
+    /// A CNC page's Material toggle (`0161` criteria 106, 109); absent elsewhere.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub material: Option<MaterialView>,
+}
+
+/// The Material toggle of a CNC page's play bar and its readout.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MaterialView {
+    /// Whether it is pressed.
+    pub on: bool,
+    /// Whether the map is being built (the busy look after 150 ms, UX 24.1).
+    pub building: bool,
+    /// "Removed: 12.4 cm³" while pressed and a map exists.
+    pub removed: Option<String>,
 }
 
 impl Session {
@@ -83,6 +97,7 @@ impl Session {
             colour: None,
             speed: None,
             tool_line: None,
+            material: None,
         })
     }
 
@@ -110,6 +125,11 @@ impl Session {
         if let Some(family) = self.active_family() {
             self.set_family_play(&family, fraction);
         }
+    }
+
+    /// Pauses Play where it is.
+    pub(in crate::session) fn pause_play(&mut self) {
+        self.output.play.playing = None;
     }
 
     /// The arrow and page keys: steps the slider by `percent` of the run (UX notes §5).

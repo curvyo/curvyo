@@ -9,7 +9,7 @@ mod play;
 mod shape;
 mod sweep;
 
-pub use build::{MAX_WARNINGS, MapBuild, MapWarning, WARN_TOLERANCE_MM, WarningKind};
+pub use build::{MAX_WARNINGS, MapBuild, MapWarning, TICK_VISITS, WARN_TOLERANCE_MM, WarningKind};
 pub use checkpoints::{CHECKPOINT_VISITS, COPIES_CAP_BYTES};
 pub use grid::{BASE_CELL_MM, CellZ, Grid, HeightMap, MAX_CELLS, TILE, Volume};
 pub use job::{MapAt, MapJob, MapSegment, MapTool, segments_of};

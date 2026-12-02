@@ -20,6 +20,8 @@ export interface PlayBarApi {
   key: (key: string) => boolean;
   /** The embroidery Speed segment (1, 4 or 16). */
   setSpeed: (speed: number) => void;
+  /** A CNC page's Material toggle (`specs/0161` criterion 106). */
+  toggleMaterial: () => void;
 }
 
 /** The play bar's API for the session `getSession` gives. */
@@ -75,5 +77,8 @@ export function usePlayBar(getSession: () => WasmSession | null): PlayBarApi {
     },
     [getSession],
   );
-  return { view, toggle, seek, key, setSpeed };
+  const toggleMaterial = useCallback(() => {
+    getSession()?.toggle_cnc_material();
+  }, [getSession]);
+  return { view, toggle, seek, key, setSpeed, toggleMaterial };
 }

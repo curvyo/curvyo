@@ -153,7 +153,7 @@ impl MapJob {
         let Some((&a, &b)) = self
             .first
             .get(move_index)
-            .zip(self.first.get(move_index + 1))
+            .zip(self.first.get(move_index.saturating_add(1)))
         else {
             return end;
         };

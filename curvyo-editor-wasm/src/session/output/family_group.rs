@@ -43,6 +43,20 @@ fn split_count(text: &str) -> (String, String, String) {
 fn check(value: &Value) -> CheckView {
     let text = value["text"].as_str().unwrap_or_default().to_owned();
     let items = ids(&value["items"]);
+    // `0161` criterion 110: "line 412" of a map warning moves the play slider to its move.
+    if let Some(index) = value["move"].as_u64().and_then(|m| usize::try_from(m).ok())
+        && let Some(at) = text.rfind("line ")
+    {
+        return CheckView {
+            severity: "warn",
+            before: text[..at].to_owned(),
+            button: text[at..].to_owned(),
+            after: String::new(),
+            count: 1,
+            target: CheckTargetView::Move { index },
+            text,
+        };
+    }
     let (before, button, after) = if items.is_empty() {
         (text.clone(), String::new(), String::new())
     } else {
@@ -202,6 +216,13 @@ impl Session {
                 .flatten(),
             speed: embroidery.then_some(self.output.play.speed),
             tool_line: view["toolLine"].as_str().map(str::to_owned),
+            material: view["material"]
+                .as_object()
+                .map(|m| super::play::MaterialView {
+                    on: m.get("on") == Some(&Value::Bool(true)),
+                    building: m.get("building") == Some(&Value::Bool(true)),
+                    removed: m.get("removed").and_then(Value::as_str).map(str::to_owned),
+                }),
         })
     }
 

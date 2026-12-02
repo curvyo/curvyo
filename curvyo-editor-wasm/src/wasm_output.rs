@@ -79,6 +79,24 @@ impl WasmSession {
         self.session.toggle_toolpath_view(page)
     }
 
+    /// The Material toggle of the active CNC page's play bar (`specs/0161` criterion 106).
+    /// Whether it is pressed now. Session state, no step.
+    pub fn toggle_cnc_material(&mut self) -> bool {
+        self.session.toggle_cnc_material()
+    }
+
+    /// A press on a map warning's line or marker (`specs/0161` criterion 110): the Toolpath view
+    /// and Material on, the slider at move `index`. Whether the page took it.
+    pub fn cnc_show_move(&mut self, index: usize) -> bool {
+        self.session.cnc_show_move(index)
+    }
+
+    /// The map warnings' markers in canvas CSS px (`[{"x", "y", "text", "move"}]`).
+    #[must_use]
+    pub fn cnc_material_markers_json(&self) -> String {
+        self.session.cnc_material_markers_json()
+    }
+
     /// Selects the items of a check line (JSON array of id texts). Whether it selected.
     pub fn select_output_items(&mut self, ids_json: &str) -> bool {
         self.session

@@ -256,6 +256,10 @@ impl Session {
     /// own. `None` otherwise.
     #[must_use]
     pub fn live_readout(&self) -> Option<LiveReadout> {
+        // The depth under the pointer over a CNC height map (`0161` criterion 106).
+        if let Some(readout) = self.cnc_material_readout() {
+            return Some(readout);
+        }
         if let Some(readout) = self.width_live_readout() {
             return Some(readout);
         }

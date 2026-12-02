@@ -594,6 +594,65 @@ fn c32_a_thousand_profile_items_first_frame_still_frame_one_edit_and_a_diameter_
     toolpath_still_frame(&mut s, "0161 32 b");
 }
 
+/// `0161` criterion 115 in the session: the page of 1,000 Profile items of 20 nodes (as
+/// criterion 32 a) with its Toolpath view and Material on.
+#[test]
+fn c115_b_the_map_of_a_thousand_profile_items_in_the_session() {
+    let (d, page) = family_document("curvyo.cnc");
+    let o = page.origin;
+    let (w, h) = (page.size.width.as_mm(), page.size.height.as_mm());
+    let (dx, dy) = ((w - 20.0) / 40.0, (h - 20.0) / 25.0);
+    let r = dx.min(dy) * 0.3;
+    let items: Vec<NodeId> = (0..1_000)
+        .map(|i| {
+            let c = Point::new(
+                o.x + 10.0 + dx * ((i % 40) as f64 + 0.5),
+                o.y + 10.0 + dy * ((i / 40) as f64 + 0.5),
+            );
+            path(&d, &gon(c, r, 20), true, i as u64 * 20 + 10)
+        })
+        .collect();
+    operation(&d, &page, "profile", 0, &items);
+    let mut s = session_of(&d, &page);
+    let page = s.active_page().id;
+    assert!(s.toggle_toolpath_view(&page));
+    let _ = s.frame_draw_list();
+    material_frames(&mut s);
+}
+
+/// `0161` criterion 115 in the session: the map built in ticks (each about 8 ms), the map drawn
+/// with the Toolpath view (a still frame within 16 ms) and a Play frame.
+fn material_frames(s: &mut Session) {
+    assert!(s.toggle_cnc_material());
+    let (mut worst, mut total, mut ticks) = (Duration::ZERO, Duration::ZERO, 0);
+    while s.job_pending() {
+        let (_, spent) = cpu_time::cpu_time_of(|| s.advance_job());
+        worst = worst.max(spent);
+        total += spent;
+        ticks += 1;
+        assert!(ticks < 10_000);
+    }
+    eprintln!("0161 115: the map of 1,000 Profile items in {ticks} ticks, {total:?} (thread CPU)");
+    check(
+        "0161 115: one tick of the map's build",
+        worst,
+        Duration::from_millis(8),
+    );
+    let (_, first) = cpu_time::cpu_time_of(|| s.frame_draw_list());
+    eprintln!("0161 115: the first frame with the map {first:?} (thread CPU, not budgeted)");
+    let ((), still) = cpu_time::cpu_time_of(|| {
+        let _ = s.frame_draw_list();
+    });
+    check("0161 115: a frame with the map", still, FRAME);
+    s.set_play_position(0.5);
+    let _ = s.frame_draw_list();
+    s.set_play_position(0.501);
+    let ((), frame) = cpu_time::cpu_time_of(|| {
+        let _ = s.frame_draw_list();
+    });
+    check("0161 115: a Play frame with the map", frame, FRAME);
+}
+
 /// `0159` criterion 44 (`adrs.md` PL20): 1,000 Perforate items of 20 nodes and about 100 mm (about
 /// 33 dashes each), and the job of 1,000 Cut items with Blade offset 0.25 mm and Overcut 1 mm.
 #[test]

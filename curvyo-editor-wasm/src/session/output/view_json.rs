@@ -112,6 +112,11 @@ pub enum CheckTargetView {
     FixturePick,
     /// Opens the Start pick.
     StartPick,
+    /// Moves the play slider to a CNC job's move (`specs/0161` criterion 110).
+    Move {
+        /// The move.
+        index: usize,
+    },
 }
 
 /// One check line (criteria 4, 5; UX notes §6.4).

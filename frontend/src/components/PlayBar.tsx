@@ -1,5 +1,5 @@
-import { Pause, Play } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { LoaderCircle, Mountain, Pause, Play } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Tooltip } from "@/components/ui/tooltip";
 import { usePlayBar } from "@/hooks/usePlayBar";
@@ -13,6 +13,11 @@ import { SLIDER_INSET_PX, SLIDER_THUMB_PX, SliderMarks } from "@/components/ui/s
 const THUMB = SLIDER_THUMB_PX;
 /** The narrowest bar with the plotter's tool line (`0159` 20.3: as embroidery E14). */
 const TOOL_LINE_BAR_MIN = 440;
+
+/** The narrowest CNC bar: two lines, Material and the 3D slot (`0161` UX 24.1, N46). */
+const CNC_BAR_MIN = 520;
+/** How long a map builds before Material shows the busy look (`0161` UX 24.1). */
+const BUSY_AFTER_MS = 150;
 
 /** The embroidery Speed segments (`0160` E13: 1× is the machine's speed). */
 const SPEEDS = [1, 4, 16];
@@ -92,7 +97,10 @@ export function PlayBar({ getSession, frame }: { getSession: () => WasmSession |
     onDoubleClick: () => {},
   });
   const readout = view?.readout ?? "";
-  const toolLine = view?.toolLine ?? null;
+  const material = view?.material ?? null;
+  // A CNC bar always has its second line, so it never changes height (`0161` UX 24.1).
+  const toolLine = view?.toolLine ?? (material ? "" : null);
+  const busy = useBusy(material?.building ?? false);
   const playing = view?.playing ?? false;
   const Glyph = playing ? Pause : Play;
   const name = playing ? "Pause" : "Play";
@@ -106,7 +114,7 @@ export function PlayBar({ getSession, frame }: { getSession: () => WasmSession |
       style={{
         ...place,
         ...(view?.speed ? { width: Math.max(place.width, SPEED_BAR_MIN) } : {}),
-        ...(toolLine !== null ? { width: Math.max(place.width, TOOL_LINE_BAR_MIN) } : {}),
+        ...(toolLine !== null ? { width: Math.max(place.width, material ? CNC_BAR_MIN : TOOL_LINE_BAR_MIN) } : {}),
         boxShadow: "var(--panel-elevation-shadow)",
       }}
     >
@@ -158,6 +166,13 @@ export function PlayBar({ getSession, frame }: { getSession: () => WasmSession |
           </span>
         ))}
       </span>
+      {material ? (
+        <span className="flex shrink-0 items-center gap-1">
+          <MaterialToggle pressed={material.on} busy={busy} onPress={play.toggleMaterial} />
+          {/* The 3D toggle's slot, reserved so the slider keeps its width (`0161` N45). */}
+          <span aria-hidden data-slot-3d className="size-7 shrink-0" />
+        </span>
+      ) : null}
       {view?.speed ? (
         // The bar's own segments (the Choice-strip rule for bars, UX unify 7), session state.
         <div role="radiogroup" aria-label="Speed" className="flex shrink-0 gap-px">
@@ -186,11 +201,63 @@ export function PlayBar({ getSession, frame }: { getSession: () => WasmSession |
       </div>
       {toolLine !== null ? (
         // `0159` 20.3: the tool line under Play and the slider, there even when empty so the bar
-        // keeps its height during a run; a long text truncates, whole in the tooltip.
-        <p role="status" aria-live="polite" title={toolLine} className="h-4 truncate text-xs text-[var(--toolbar-icon)]">
-          {toolLine}
-        </p>
+        // keeps its height during a run; a long text truncates, whole in the tooltip. A CNC bar
+        // puts "Removed: 12.4 cm³" at its right while Material is on (`0161` UX 24.1).
+        <div className="flex h-4 items-center gap-2.5">
+          <p role="status" aria-live="polite" title={toolLine} className="min-w-0 flex-1 truncate text-xs text-[var(--toolbar-icon)]">
+            {toolLine}
+          </p>
+          {material?.on && material.removed ? <RemovedText text={material.removed} /> : null}
+        </div>
       ) : null}
     </div>
+  );
+}
+
+/** Whether `building` has lasted `BUSY_AFTER_MS`: a short build shows no busy look. */
+function useBusy(building: boolean): boolean {
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!building) {
+      setBusy(false);
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setBusy(true), BUSY_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [building]);
+  return busy;
+}
+
+/**
+ * The Material toggle of a CNC play bar (`specs/0161` criterion 106, UX 24.1): a 28 px symbol
+ * button, `Mountain`, pressed in the Link-corners look; `LoaderCircle` while a map takes long.
+ */
+function MaterialToggle({ pressed, busy, onPress }: { pressed: boolean; busy: boolean; onPress: () => void }) {
+  const Glyph = busy ? LoaderCircle : Mountain;
+  return (
+    <Tooltip side="top" content="Material">
+      <button
+        type="button"
+        aria-label="Material"
+        aria-pressed={pressed}
+        aria-busy={busy}
+        onClick={onPress}
+        className="inline-flex size-7 shrink-0 items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] aria-pressed:bg-[var(--toolbar-icon-active-bg)] aria-pressed:text-[var(--toolbar-icon-active-fg)]"
+      >
+        <Glyph size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden className={busy ? "animate-spin" : undefined} />
+      </button>
+    </Tooltip>
+  );
+}
+
+/** "Removed: 12.4 cm³", 12 px tabular, the unit muted. */
+function RemovedText({ text }: { text: string }) {
+  const unit = " cm³";
+  const number = text.endsWith(unit) ? text.slice(0, -unit.length) : text;
+  return (
+    <span data-removed className="shrink-0 whitespace-nowrap text-xs tabular-nums text-[var(--toolbar-icon)]">
+      {number}
+      {text.endsWith(unit) ? <span className="text-[var(--panel-muted-fg)]">{unit}</span> : null}
+    </span>
   );
 }

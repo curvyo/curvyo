@@ -864,12 +864,13 @@ Branch `story/machine-families-3`. `adrs.md` CN44 to CN46, `ux-notes.md` 24.
   108, the scrub equality of 109 (also with the copies capped), the warnings of 110 on
   hand-made segments and none on built jobs of every kind (criterion 68's among them), each
   move's G-code line, golden (107 to 110, 113).
-- [ ] C9.2 Session: Material per page, the build stepped off the frame path, the map at the
-  play time from the planner's chords (one builder), "Removed", the depth readout, the
+- [x] C9.2 Session: Material per page, the build ticked off the frame path, the map at the
+  play time from the Toolpath view's chords (one builder), "Removed", the depth readout, the
   warnings with their line and marker, a press moving the slider (106, 109 to 112, 114).
-- [ ] C9.3 The map drawn under the toolpath, the bands left out while Material is on (106).
-- [ ] C9.4 Frontend: the play bar's two lines and toggles, the build step, the line button.
-- [ ] C9.5 Budgets (115).
+- [x] C9.3 The map drawn under the toolpath, the bands left out while Material is on (106).
+- [x] C9.4 Frontend: the play bar's two lines, Material and the reserved 3D slot, "Removed",
+  the busy look, the warning's line button and the markers, the depth tokens.
+- [x] C9.5 Budgets (115).
 
 ### Deviations (Proposal, for the UX and architect review)
 
@@ -882,8 +883,19 @@ Branch `story/machine-families-3`. `adrs.md` CN44 to CN46, `ux-notes.md` 24.
   edge that reads as a 3 mm deep cut on the third pass.
 - **One warning per move and kind;** at most 1,000 of each kind are kept (markers); the
   output group lists the first of each kind (a job with hundreds of rapids would flood it).
-- **The build counts cell visits, not time:** core has no clock; the session steps it by a
-  visit budget calibrated to about 8 ms (CN45).
+- **The build counts cell visits, not time:** core has no clock; a tick is 1.2 million cell
+  visits (`TICK_VISITS`, about 7 ms in release, CN45). The ticks are the laser's pending-job
+  ticks (`job_pending`, `advance_job`, `useJobTicks`): the host needs no second loop.
+- **The map builds with Material off too,** so the warnings are listed on any CNC page (a
+  warning's line turns Material on, N49). Proposal.
+- **The play position is the tool marker's** (`head_fraction`, by time within a move, along
+  its chords by length), and the map's chords are the Toolpath view's (`arcs.rs`, `$12` 0.002
+  mm), the same the planner times.
+- **The depth readout** is the live readout chip at the pointer (`live_readout`), "0.00 mm"
+  over uncut material, none during a press.
+- **Markers are DOM buttons over the canvas** (as the ring labels), `tabIndex -1`, the check
+  text as tooltip and name; a press does what the check's line does (`cnc_show_move`).
+- **The 3D slot** is an empty 28 px span until C10.
 - **The map is drawn from held tile lists of the Toolpath view (lead decision 2026-12-01),
   not CN46's R32F atlas:** each tile's cut cells as row runs of one ramp step, in page mm,
   redrawn only when the tile changes. C10's 3D view needs the atlas; it comes then.
@@ -894,7 +906,17 @@ Branch `story/machine-families-3`. `adrs.md` CN44 to CN46, `ux-notes.md` 24.
   0.8 ms (50).
 - 1,000 Profile items of 20 nodes, depth 3 mm: map 192 ms (1,500), Play frame of 1/600 of the
   job 0.9 ms (8), scrub 3.0 ms (50).
+- In the session (`c115_b`, the page of criterion 32 a): the map in 97 ticks, 604 ms in all;
+  the worst tick 7.1 ms (8); a frame with the map 6.4 ms, a Play frame 5.6 ms (16); the first
+  frame with the map 49 ms (all tiles drawn once, not budgeted).
+- Not of this slice: `c32_a`'s first Operations view frame measures 116 to 125 ms against
+  100 ms on this machine; nothing of slice 9 runs on that path.
+
+- Gate 2026-12-02: fmt, clippy, nextest, doc, wasm build, tsc, npm test (1,957), oxlint green
+  (the 0158 timed test `s04` timed out once under a parallel run and passed alone).
 
 ### Validation
 
-- `cargo nextest run -p curvyo-cnc-core` (`height_map_0161`, the sweep and grid units).
+- `cargo nextest run -p curvyo-cnc-core` (`height_map_0161`, the sweep and grid units),
+  `-p curvyo-editor-wasm` (`slice9_tests`, `map_tiles`); `frontend/tests/material_0161.test.ts`;
+  release `cargo test -p curvyo-editor-wasm --test budget c115`.

@@ -4,6 +4,7 @@ import { useBarBox } from "@/hooks/useBarBox";
 import type { WasmSession } from "@/lib/editorSession";
 import { OPERATIONS_VIEW_NAME, TOOLPATH_VIEW_NAME, operationsToggle, pageLabelTop, readPages, toolpathToggle } from "@/lib/pages";
 import { PlayBar } from "@/components/PlayBar";
+import { MaterialMarkers } from "@/components/MaterialMarkers";
 import { RingLabels } from "@/components/RingLabels";
 import { UserOriginMarks } from "@/components/UserOriginMarks";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -123,6 +124,7 @@ export function PageFrames({
       {route ? (
         <>
           <RingLabels getSession={getSession} />
+          <MaterialMarkers getSession={getSession} />
           <PlayBar
             getSession={getSession}
             frame={{

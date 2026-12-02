@@ -69,6 +69,7 @@ export function OutputGroup({
     else if (target.kind === "operations" && target.ids.length > 0) onOpenOperation(target.ids[0], target.focus);
     else if (target.kind === "fixture_pick") onFixturePick();
     else if (target.kind === "start_pick") setStartRequest((count) => count + 1);
+    else if (target.kind === "move") api.showMove(target.index);
   };
   const exportOn = view.export.enabled;
   const describedBy = "output-export-reason";
