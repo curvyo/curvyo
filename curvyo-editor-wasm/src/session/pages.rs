@@ -39,6 +39,11 @@ impl Session {
         if !page.overlaps(min, max) || reveal {
             self.viewport.pan_by_screen_delta(x - w / 2.0, y - h / 2.0);
         }
+        // Opening a page reads the document once (held until it changes), so its first frame
+        // only builds the page's look: since the active layer no longer reads the whole document
+        // (`specs/0160` criterion 145) that read had moved into the first frame (`specs/0161`
+        // criterion 32 (a): about 43 of 120 ms with 1,000 items).
+        let _ = self.document_read();
         true
     }
 
