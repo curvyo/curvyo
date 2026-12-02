@@ -137,3 +137,66 @@ width (P2 8).
 
 Screenshots: `/tmp/claude-1000/-home-marc-curvyo/f041f263-7bfb-4b51-8c3d-e5fc7fda6191/scratchpad/ux/`
 (names start with the screen numbers used above).
+
+## Re-check 2026-12 (after `15742af1..9189c7e3`)
+
+ux-engineer, branch `story/machine-families-3` at `9189c7e3`. Wasm rebuilt (up to date), Vite on port 1421, Playwright,
+Chromium 1440 x 1000, deviceScaleFactor 1. Machine rows stay always unfolded (customer's decision); P1 1 is judged only on
+"built-in rows compact and readable". Screenshots: `/tmp/claude-1000/-home-marc-curvyo/f041f263-7bfb-4b51-8c3d-e5fc7fda6191/scratchpad/ux2/`.
+Not drivable in the browser (Tauri only): JogPad, machine-controls footer; the JogPad is checked from code.
+
+**Verdict: CHANGES REQUESTED.** Of the 34 findings 28 pass, 3 pass in part (P1 2, P1 6, P3 28), 2 fail (P2 10, P3 33) and 1 is unchanged by choice (P3 34). Two defects are still visible (R1, R2); the rest is P3.
+
+| # | Result | Evidence |
+|---|---|---|
+| P1 1 | PASS (as decided) | Built-in rows are 3 to 12 label/value lines (screens 11, 87), one body column, no scroll surprises. "Add page" sits in the body. |
+| P1 2 | PASS in part | Machines tab: "Top left", "Bottom left", On/Off, "12,000 rpm", "6,000 mm/min" all fine. The Tools tab built-in body still writes "Spindle 12000 rpm" (screen 72b). See R4. |
+| P1 3 | PASS | CNC tool body: "3.175 mm" whole, 228 px fields, nothing clipped (screen 91). The unit gap is still wrong, see R1. |
+| P1 4 | PASS | Tartan Sett: thread pick 228 px, Width 112 px plus trash on line 2, nothing past 244 px (screen 47-row2). |
+| P1 5 | PASS | Home reads 0; five ArrowRight read 5; Shift+ArrowRight +10; ArrowLeft -1; End 7,832; End then ArrowLeft 7,831; Shift+ArrowLeft 7,821. |
+| P1 6 | FAIL in part | Folded rows read in full ("Running stitch 1", "Pattern stitch 1"). A hovered, focused or open row gives the name about 64 px: "Tatami f…", "Runnin…", "Pattern …", "Cross s…" (screens 44c, 47-row1/4). See R2. |
+| P1 7 | PASS | "Trim after" and "Direction" captions, "Start" with its value on the label/value grid (screen 48). |
+| P2 8 | PASS | Weeding, Underlay, End row spacing, Travel, Ties, Skip inner shapes: all 228 px, in line with the fields (screens 28, 46, 75). |
+| P2 9 | PASS | "Pressure 40 %", "Rows 0.25 mm", "Coverage 50 %", "Max 3 mm": label and value clear of each other. |
+| P2 10 | FAIL | Own embroidery Speed: "600stitches/min" overlaps (value over "stitches"). Feed, Plunge, "Max speed 800mm/s": value touches the unit (zoom screens 82-speed, 91-feed). "mm", "rpm", "%" and "s" are fine. See R1. |
+| P2 11 | PASS | Every own-body control ends at 1418; Width and Height pair 112 + 4 + 112; work-area row is Name plus 28 px trash (screens 82, 87). |
+| P2 12 | PASS | "Add page" moved into the body; name, Duplicate, Sync, Trash on line 1; "W6 EU7 copy" whole; "Generic HPGL cutter …" cut only at 3 icons; rename field takes the full row. |
+| P2 13 | PASS | "… · thread" wraps with "22.1 m" kept together (screen 44). |
+| P2 14 | PASS | Names and tooltips read "Add flat end mill", "Add ball end mill", "Add V-bit", "Add drill". The four glyphs still carry no "+" (optional: one "+ Tool" button). |
+| P2 15 | PASS | Tool line 2 is one line with an ellipsis; all rows 40 px (screen 72). |
+| P2 16 | PASS | New fabric and New material: form box, title, label inside, "mm" unit, Cancel and Add both 112 px, 4 px apart (screens 90, 92). |
+| P2 17 | PASS | "+ Stripe" with `Plus`; "Reset to fabric" and "Set motif" are the Button look with symbols. |
+| P2 18 | PASS | "Set motif" is gone while it cannot act; "No motif" stays (Frage MF-MOTIF-GREY A). |
+| P2 19 | PASS | No "Underlay" heading over the toggle (screen 46). |
+| P2 20 | PASS | Plotter bar: Cut, Score, Draw and "More cut kinds"; Wavy, Perforate, Deboss, Engrave, Foil in row 2 (screens 24, 24b). |
+| P2 21 | PASS | CNC play bar is one line; "Removed: 9.9 cm³" shows only with Material on (screens 77, 79). |
+| P2 22 | PASS | In 3D the page label and the rulers are hidden (screen 79). The bar's toggles are the way back. See R3. |
+| P2 23 | PASS | Add page Kind strip is `w-fit`, 199 px, no filler (screen 20). |
+| P2 24 | PASS (code only) | `JogPad.tsx`: `ToggleGroup` named "Step", `HELD` from `ui/looks`, `ArrowUpToLine`/`ArrowDownToLine` named "Z up"/"Z down". |
+| P3 25 | PASS | One "Machines" header; section headings carry the kind glyph (screen 87). |
+| P3 26 | PASS | One "Tools" header (screen 72). |
+| P3 27 | PASS | Built-in work areas show the size only when the name differs ("150 × 250 mm"). |
+| P3 28 | PASS in part | "Cut 0.30 m · travel 0.12 m" (no "draw 0.00 m"). The empty "Marking" lane heading stays (open decision, `technical-debt.md`). |
+| P3 29 | PASS | "Connection" and the connector block share one 12 px heading level. |
+| P3 30 | PASS | "Fixture jobs" with the count muted at the right (screen 75). |
+| P3 31 | PASS | The CNC kind chip in the page label is 16 px and reads as a glyph. |
+| P3 32 | PASS | "Feeds · Default" is one heading (screen 91). |
+| P3 33 | FAIL (open) | "Embroidery" still fills the whole third tag row (254 px). Known, in `technical-debt.md`: it needs a look for the row end first. |
+| P3 34 | Unchanged | Cut, Wavy, Perforate red, the rest ink. Accepted as "red marks cuts through". |
+| Old-style spots | PASS | The grep over the 11 listed files finds no `rounded-md`, `rounded-sm`, bare `rounded`, `text-[13px]` or 14 px glyph. Only two `OperationGlyph size={16}` remain in `CutterMaterialsTab.tsx` (they are not stroke glyphs). |
+| Frage A | PASS | No notice after adding `curvyo_stitch_test.zip`. |
+| Frage B | PASS | The new stitch font has only the "Embroidery" tag. |
+
+### New defects found in the re-check
+
+- **R1 (P2, visible)** `MachineBody.tsx`, `CncToolsTab.tsx` unit gutter: with a long unit the value collides. "Speed" 600 over "stitches/min" is unreadable;
+  "800mm/min", "300mm/min", "200mm/s" have no gap while "3.175 mm" has 4 px. The gutter seems to be measured for "mm" and does not
+  grow with the unit's width. Fix: pad the input by the unit's measured width plus 4 px in every field (`unitGutter.ts`).
+- **R2 (P1 6 follow-up)** `OperationRow.tsx`: the hover/focus arrows take their width from the name. On hover the name jumps from 128 to 64 px and
+  re-truncates ("Tatami f…"). An open row is always focused, so it always shows the short name. A single row has no arrows, yet still keeps about 44 px
+  free. Fix: render the placeholder spans only when an arrow exists, and move the arrows out of line 1 (for example on line 2 at the right, in place of the duration
+  while hovered), or overlay them on the right end of line 1.
+- **R3 (P3)** 3D view: a 24 px white band stays on top and at the left where the rulers were (screen 79). Fix: let the 3D canvas fill the frame, or keep the canvas
+  background in the band.
+- **R4 (P3)** Tools tab, built-in tool body: repeats row line 2 as its first line and writes "Spindle 12000 rpm" without the separator the row uses. Own machine bodies show
+  "Output HPGL" at 14 px next to 12 px lines and "Max stitch" as a read-only line among fields. The "Name" field value touches the right edge in the New fabric and New material forms.
