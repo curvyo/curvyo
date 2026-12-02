@@ -24,7 +24,10 @@ export function FormField({ label, unit, invalid, width, children }: { label: st
         <span aria-hidden className={`${FIELD_FRAME_LABEL} pr-1.5`}>
           {unit}
         </span>
-      ) : null}
+      ) : (
+        // Without a unit the value keeps the 6 px edge (with the input's 2 px; UX review 2026-12 R4).
+        <span aria-hidden data-field-edge="" className="w-1 shrink-0" />
+      )}
     </div>
   );
 }

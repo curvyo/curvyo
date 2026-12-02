@@ -11,6 +11,7 @@ import type { ManufacturingView, WorkbenchesApi } from "@/hooks/useWorkbenches";
 import type { CncFeedRow, CncTool } from "@/lib/cncView";
 import type { LibrarySyncApi } from "@/lib/devicesApi";
 import { librarySyncOn } from "@/lib/librarySyncView";
+import { plainFeeds } from "@/lib/plainFeeds";
 import { unitGutter } from "@/lib/unitGutter";
 
 /** The tool kinds of the add bar, in its order, with their words (`0161` 18.5). */
@@ -180,17 +181,6 @@ function RenameField({
   );
 }
 
-/** The numbers of a Feeds block as plain lines (a built-in or a copy). */
-function plainFeeds(kind: string, row: Partial<CncFeedRow>): string {
-  const parts = [
-    kind === "drill" ? null : `Feed ${row.feed_mm_min} mm/min`,
-    `Plunge ${row.plunge_mm_min} mm/min`,
-    `Spindle ${row.rpm} rpm`,
-    kind === "drill" ? null : `Step-down ${row.step_down_mm} mm`,
-  ];
-  return parts.filter(Boolean).join(" · ");
-}
-
 /**
  * The Tools tab of a CNC page (`0161` criteria 61 to 65, `ux-notes.md` 20): the maker's library,
  * the same on every CNC page: the four built-ins (read-only, plain lines), the own tools by name
@@ -308,15 +298,15 @@ export function CncToolsTab({ view, workbenches, library, onReturnFocus }: Famil
         </div>
         {unfolded === tool.id ? (
           <div className="flex flex-col gap-1 border-l-2 border-[var(--editor-accent)] pl-3">
+            {/* A built-in's size is the row's second line already: its body starts at the feeds
+                (UX review 2026-12 R4). */}
             {own ? (
               <div className="flex flex-wrap gap-1">
                 {TOOL_FIELDS.filter((f) => f.kinds.includes(kind) && !(FEED_KEYS as readonly string[]).includes(f.key)).map((f) =>
                   field(f.key, f.label, f.unit, String(tool.numbers[f.key] ?? ""), 228, (text) => api.setTool(tool.id, f.key, text), onReturnFocus, added === tool.id && f.key === "diameter_mm"),
                 )}
               </div>
-            ) : (
-              <p className={MUTED}>{tool.line2}</p>
-            )}
+            ) : null}
             <div className="flex flex-col gap-1">
               {/* One heading for the default feeds (UX review 2026-12 P3 32). */}
               <h4 className={`flex h-6 items-center ${SECTION_HEADING}`}>Feeds · Default</h4>

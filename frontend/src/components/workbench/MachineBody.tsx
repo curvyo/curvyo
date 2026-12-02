@@ -98,9 +98,9 @@ function FieldView({
     // Greyed in place at 40 % with its cause, its value kept (`specs/0118` W62).
     return (
       <Tooltip side="left" content={<><div>{field.label}</div><div className="text-muted-foreground">{field.greyed}</div></>}>
-        <div aria-disabled="true" aria-description={field.greyed} className="flex items-baseline justify-between gap-2 opacity-40">
-          <span className="text-xs text-[var(--panel-muted-fg)]">{field.label}</span>
-          <span className="text-sm tabular-nums text-[var(--toolbar-icon)]">
+        <div aria-disabled="true" aria-description={field.greyed} className={`${PLAIN_LINE} opacity-40`}>
+          <span className="truncate text-[var(--panel-muted-fg)]">{field.label}</span>
+          <span className="shrink-0 tabular-nums text-[var(--toolbar-icon)]">
             {plainValue(field.value)}
             {field.unit && field.kind !== "switch" ? ` ${field.unit}` : ""}
           </span>
@@ -109,10 +109,12 @@ function FieldView({
     );
   }
   if (field.kind === "text") {
+    // A read-only value ("Output HPGL") is a 12 px plain line, as the lines beside it (UX review
+    // 2026-12 R4).
     return (
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-xs text-[var(--panel-muted-fg)]">{field.label}</span>
-        <span className="text-sm tabular-nums text-[var(--toolbar-icon)]">
+      <div className={PLAIN_LINE}>
+        <span className="truncate text-[var(--panel-muted-fg)]">{field.label}</span>
+        <span className="shrink-0 tabular-nums text-[var(--toolbar-icon)]">
           {plainValue(field.value)}
           {field.unit && field.value ? ` ${field.unit}` : ""}
         </span>
