@@ -1073,7 +1073,15 @@ impl DocumentVersion {
 /// version. Damage (read by the extension): a Spacing of 0 or an unknown Depth reads as its
 /// default with a notice; nothing is rewritten on read. Goldens (in `curvyo-editor-wasm`):
 /// `plotter_page_v98.curvyo`, `plotter_page_damaged_v98.curvyo`.
-pub const CURRENT_FORMAT_VERSION: u32 = 98;
+///
+/// Version 99 (`specs/0160-embroidery` slice 14, criteria 162 and 168, `adrs.md` EM60; the number
+/// is fixed at the final PR): a text's `text_font.kind` may be `stitch`, a text in an Ink/Stitch
+/// font (its `face_hash` the hash of the font's zip in the maker's font library). The font is
+/// never embedded (no asset under that hash). A file of 98 or lower opens and exports unchanged;
+/// a build that stops at 98 refuses this build's files by version (a build of 18 to 98 would read
+/// `stitch` as outline and could match an outline face of the same family). Goldens (in
+/// `curvyo-editor-wasm`): `embroidery_page_v99.curvyo`, `embroidery_page_damaged_v99.curvyo`.
+pub const CURRENT_FORMAT_VERSION: u32 = 99;
 
 pub(crate) const ROOT_MAP: &str = "root";
 pub(crate) const KEY_FORMAT_VERSION: &str = "format_version";

@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use curvyo_document_core::{
     AssetHash, CuttableChoice, FontBudgetError, FontDetails, FontDocument, FontEntry,
-    MAX_SYNCED_FONT_BYTES, MAX_SYNCED_FONTS_BYTES,
+    FontEntryKind, MAX_SYNCED_FONT_BYTES, MAX_SYNCED_FONTS_BYTES,
 };
 use curvyo_sync_core::{BlobAssembler, Millis, RecordKind, encode_blob_parts};
 use curvyo_ui_core::library_text as texts;
@@ -159,6 +159,20 @@ impl DeviceGroupGlue {
     /// # Errors
     /// The notice text of a refusal (criterion 19), or of a name the list refuses.
     pub fn font_set(&mut self, input: FontInput, bytes: Vec<u8>) -> Result<AssetHash, String> {
+        self.font_set_of_kind(input, bytes, FontEntryKind::File)
+    }
+
+    /// [`Self::font_set`] for an entry of `kind`: an Ink/Stitch font's zip is
+    /// [`FontEntryKind::InkStitch`] (`specs/0160-embroidery` EM59).
+    ///
+    /// # Errors
+    /// As [`Self::font_set`].
+    pub fn font_set_of_kind(
+        &mut self,
+        input: FontInput,
+        bytes: Vec<u8>,
+        kind: FontEntryKind,
+    ) -> Result<AssetHash, String> {
         let mut input = input;
         input
             .documents
@@ -180,6 +194,7 @@ impl DeviceGroupGlue {
                     name: name.clone(),
                 })
                 .collect(),
+            kind,
         };
         let shown = stem(&details.file_name).to_owned();
         self.library
@@ -306,7 +321,10 @@ impl DeviceGroupGlue {
             let Some(details) = entry.details.filter(|_| entry.sync) else {
                 continue;
             };
-            if self.fonts.delivered.contains(&entry.hash) {
+            // A later build's kind keeps its blobs in the snapshot but never reaches the host
+            // (`specs/0160-embroidery` EM59).
+            if details.kind == FontEntryKind::Unknown || self.fonts.delivered.contains(&entry.hash)
+            {
                 continue;
             }
             if self.fonts.host_has.contains(&entry.hash) {

@@ -213,11 +213,13 @@ impl TextFonts {
         found
     }
 
-    /// The included sans Regular, or EMS Readability for a single-line text, as a font reference
-    /// once it is loaded.
+    /// The included sans Regular (also for a text in an Ink/Stitch font), or EMS Readability for a
+    /// single-line text, as a font reference once it is loaded.
     pub(crate) fn fallback(&self, kind: FontKind) -> Option<(FaceKey, FontRef)> {
         let family = match kind {
-            FontKind::Outline => FALLBACK_FAMILY,
+            // No stitch font ships (Frage 507 B): a missing one is drawn in the included sans
+            // and sews by the operation's kind (`specs/0160-embroidery` EM60 (c)).
+            FontKind::Outline | FontKind::Stitch => FALLBACK_FAMILY,
             FontKind::SingleLine => SINGLE_LINE_FALLBACK_FAMILY,
         };
         let index = self.faces.iter().position(|face| {

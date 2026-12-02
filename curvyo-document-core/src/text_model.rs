@@ -42,6 +42,10 @@ pub enum FontKind {
     Outline,
     /// Open centre lines: stroke only, never filled (`text_font.kind = "single_line"`).
     SingleLine,
+    /// An Ink/Stitch embroidery font (`text_font.kind = "stitch"`, `specs/0160-embroidery`
+    /// EM60): drawn as its glyphs' shapes, sewn as digitised. Written by the maker's pick and
+    /// never changed by matching; a missing face falls back to the outline substitute.
+    Stitch,
 }
 
 impl FontKind {
@@ -49,6 +53,17 @@ impl FontKind {
     #[must_use]
     pub const fn is_outline(&self) -> bool {
         matches!(self, Self::Outline)
+    }
+
+    /// Whether the text draws open centre lines (stroke only, never filled). An Ink/Stitch
+    /// font's glyph shapes are closed areas, so it draws as an outline text does
+    /// (`specs/0160-embroidery` criterion 162).
+    #[must_use]
+    pub const fn is_single_line(self) -> bool {
+        match self {
+            Self::SingleLine => true,
+            Self::Outline | Self::Stitch => false,
+        }
     }
 }
 
@@ -66,7 +81,7 @@ pub struct FontRef {
     pub face_hash: String,
     /// The face's index in a collection file (the `<font>` ordinal of an SVG font), else 0.
     pub face_index: u32,
-    /// Outline or single-line; absent in the file means outline.
+    /// Outline, single-line or stitch; absent in the file means outline.
     #[serde(skip_serializing_if = "FontKind::is_outline")]
     pub kind: FontKind,
 }

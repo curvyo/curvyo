@@ -165,6 +165,7 @@ fn the_blob_and_the_entry_may_arrive_in_either_order() {
                     favourite: false,
                     cuttable: CuttableChoice::Auto,
                     documents: Vec::new(),
+                    kind: curvyo_document_core::FontEntryKind::File,
                 },
             )
             .unwrap();
@@ -268,6 +269,7 @@ fn no_snapshot_goes_up_while_an_on_font_lacks_its_bytes() {
                 favourite: false,
                 cuttable: CuttableChoice::Auto,
                 documents: Vec::new(),
+                kind: curvyo_document_core::FontEntryKind::File,
             },
         )
         .unwrap();
@@ -433,4 +435,57 @@ fn a_blob_that_does_not_match_its_hash_is_dropped() {
             .len(),
         0
     );
+}
+
+/// `specs/0160-embroidery` EM59: an Ink/Stitch entry and an entry of a later build's kind both
+/// keep their blob in the snapshot; the Ink/Stitch one is delivered with its kind, the unknown
+/// one is never delivered to the host.
+#[test]
+fn em59_inkstitch_and_unknown_entries_keep_their_blobs_and_only_inkstitch_arrives() {
+    use curvyo_document_core::FontEntryKind;
+    let (mut net, a) = desktop();
+    let zip = font_bytes(40_000, 7);
+    let later = font_bytes(30_000, 8);
+    let zip_hash = net.devices[a]
+        .glue
+        .font_set_of_kind(input("Abril.zip"), zip, FontEntryKind::InkStitch)
+        .unwrap();
+    let later_hash = net.devices[a]
+        .glue
+        .font_set(input("later.zz"), later)
+        .unwrap();
+    // A later build marks the second entry with a kind this build does not know.
+    let doc = loro::LoroDoc::new();
+    doc.import(&net.devices[a].glue.library.snapshot().unwrap())
+        .unwrap();
+    doc.get_map("fonts")
+        .insert(&format!("{}.kind", later_hash.as_str()), "zz_later")
+        .unwrap();
+    doc.commit();
+    net.devices[a].glue.library =
+        LibraryList::from_snapshot(11, &doc.export(loro::ExportMode::Snapshot).unwrap()).unwrap();
+    let stream = net.devices[a].glue.group_snapshot_stream().unwrap();
+    let mut assembler = SnapshotAssembler::default();
+    let mut blobs = BTreeSet::new();
+    for part in split_snapshot(&stream, [7; 16]) {
+        for entry in assembler.push_part(&part).unwrap() {
+            if let Some((hash, _)) = decode_blob_entry(&entry) {
+                blobs.insert(AssetHash::from_bytes(&hash));
+            }
+        }
+    }
+    assert!(blobs.contains(&zip_hash) && blobs.contains(&later_hash));
+    net.devices[a].glue.fonts.delivered.clear();
+    let arrivals = net.devices[a].glue.take_font_arrivals();
+    let kinds: Vec<_> = arrivals
+        .iter()
+        .filter_map(|arrival| match &arrival.change {
+            FontChange::Add(details) | FontChange::Meta(details) => {
+                Some((arrival.hash.clone(), details.kind))
+            }
+            FontChange::Removed => None,
+        })
+        .collect();
+    assert!(!kinds.iter().any(|(hash, _)| *hash == later_hash));
+    assert!(kinds.contains(&(zip_hash, FontEntryKind::InkStitch)));
 }

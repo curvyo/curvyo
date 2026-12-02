@@ -7,7 +7,7 @@
 use std::borrow::Cow;
 
 use curvyo_document_core::{
-    FontKind, NewAnchor, NodeId, ObjectSnapshot, PathSnapshot, TextConversion, TextSnapshot,
+    NewAnchor, NodeId, ObjectSnapshot, PathSnapshot, TextConversion, TextSnapshot,
 };
 
 use crate::anchor_id_minter::AnchorIdMinter;
@@ -77,7 +77,7 @@ pub fn area_refusal(objects: &[ObjectSnapshot], ids: &[NodeId]) -> Option<TextRe
         .iter()
         .filter(|o| ids.contains(&o.id()))
         .filter_map(|object| match object {
-            ObjectSnapshot::Text(text) if text.font.kind == FontKind::SingleLine => Some(text.id),
+            ObjectSnapshot::Text(text) if text.font.kind.is_single_line() => Some(text.id),
             _ => None,
         })
         .collect();

@@ -236,6 +236,6 @@ fn ac31_a_format_41_file_is_refused_and_a_format_40_file_opens() {
     // 44), `0114` (format 45), `0112` (format 46) and `0113` (format 47): the control opens at 47,
     // and 48 is refused.
     assert!(unpack(42, &bytes).is_ok(), "the control: format 47 opens");
-    let future = with_format(&bytes, 99);
+    let future = with_format(&bytes, 100);
     assert!(unpack(43, &future).is_err(), "the next format is refused");
 }

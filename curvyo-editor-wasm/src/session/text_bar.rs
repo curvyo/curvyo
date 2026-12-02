@@ -118,7 +118,8 @@ impl Session {
                 "index": self.current_face_index(font),
                 // The face a missing one is drawn in (`0076` criterion 22, UX notes §6).
                 "substitute": match font.kind {
-                    curvyo_document_core::FontKind::Outline => super::text_fonts::FALLBACK_FAMILY,
+                    curvyo_document_core::FontKind::Outline
+                    | curvyo_document_core::FontKind::Stitch => super::text_fonts::FALLBACK_FAMILY,
                     curvyo_document_core::FontKind::SingleLine => {
                         super::text_fonts::SINGLE_LINE_FALLBACK_FAMILY
                     }

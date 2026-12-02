@@ -474,8 +474,8 @@ pub use gradient_model::{
 pub use junction::{COINCIDENT_MM, interior_handle, merged_junction};
 pub use layers::{DELETE_LAYER_COMMIT_LABEL, INITIAL_LAYER_NAME, NEW_LAYER_COMMIT_LABEL};
 pub use library_fonts::{
-    CuttableChoice, FontBudgetError, FontDetails, FontDocument, FontEntry, MAX_FONT_DOCUMENT_BYTES,
-    MAX_FONT_DOCUMENTS, MAX_SYNCED_FONT_BYTES, MAX_SYNCED_FONTS_BYTES,
+    CuttableChoice, FontBudgetError, FontDetails, FontDocument, FontEntry, FontEntryKind,
+    MAX_FONT_DOCUMENT_BYTES, MAX_FONT_DOCUMENTS, MAX_SYNCED_FONT_BYTES, MAX_SYNCED_FONTS_BYTES,
 };
 pub use library_list::{
     LIBRARY_LIST_FORMAT_VERSION, LibraryEntry, LibraryKind, LibraryList, LibraryListError,

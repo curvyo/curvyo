@@ -101,7 +101,7 @@ fn opened(bytes: &[u8]) -> (Session, Value) {
 
 #[test]
 fn c112_the_v98_golden_reads_back_its_weeding_cut() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 98);
+    assert_eq!(CURRENT_FORMAT_VERSION, 99);
     let bytes = read_or_write("plotter_page_v98.curvyo", build_v98);
     assert_eq!(read_manifest(&bytes)["format_version"], 98);
     let (s, view) = opened(&bytes);

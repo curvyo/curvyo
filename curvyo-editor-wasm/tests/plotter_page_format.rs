@@ -51,7 +51,7 @@ fn opened(bytes: &[u8]) -> (Session, Value) {
 
 #[test]
 fn the_golden_reads_back_its_page_and_operations() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 98);
+    assert_eq!(CURRENT_FORMAT_VERSION, 99);
     // The format before slice 3 (`adrs.md` S1): never rewritten, it opens unchanged.
     let bytes = std::fs::read(fixture_path("plotter_page_v72.curvyo")).unwrap();
     let (s, view) = opened(&bytes);

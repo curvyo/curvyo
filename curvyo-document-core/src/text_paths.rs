@@ -154,7 +154,7 @@ fn write_group(
     // filled (`specs/0076-single-line-fonts` criterion 17).
     if shown
         .as_ref()
-        .is_some_and(|text| text.font.kind == crate::text_model::FontKind::SingleLine)
+        .is_some_and(|text| text.font.kind.is_single_line())
     {
         style.fill.enabled = false;
     }

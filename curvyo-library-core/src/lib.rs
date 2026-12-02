@@ -17,6 +17,7 @@ mod connection;
 mod error;
 mod fold;
 mod fold_table;
+mod font_licence;
 mod iconify;
 mod iconify_listing;
 mod iconify_tile;
@@ -41,6 +42,7 @@ pub use error::{
     CatalogueError, Failure, IconifyError, KeywordsError, RequestError, SourcesError, VerifyError,
 };
 pub use fold::fold;
+pub use font_licence::FontLicence;
 pub use iconify::{
     IconBody, IconRef, IconSet, MAX_ICONIFY_BYTES, MAX_SEARCH_RESULTS, MAX_WORDS_CHARS,
     Millimetres, SearchAnswer, collection_request, collections_request, icon_svg, icon_svg_mm,

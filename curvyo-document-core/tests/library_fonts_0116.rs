@@ -23,6 +23,7 @@ fn details(name: &str, size: u64) -> FontDetails {
         favourite: true,
         cuttable: CuttableChoice::Yes,
         documents: Vec::new(),
+        kind: curvyo_document_core::FontEntryKind::File,
     }
 }
 
@@ -353,4 +354,53 @@ fn a_version_two_list_golden_reads_back() {
     let off = list.font_entry(&hash(2)).unwrap();
     assert!(!off.sync && off.details.is_none());
     assert_eq!(list.entries(LibraryKind::Machine).len(), 1);
+}
+
+/// `specs/0160-embroidery` EM59: an Ink/Stitch entry round-trips with its kind; a font file
+/// writes no `kind` register; switching it off leaves only the marker.
+#[test]
+fn em59_an_inkstitch_entry_round_trips_and_a_font_file_writes_no_kind() {
+    let list = LibraryList::new(1);
+    list.font_set(&hash(1), &details("a.ttf", 10)).unwrap();
+    assert!(
+        !state_registers(&list)
+            .iter()
+            .any(|line| line.contains(".kind="))
+    );
+    let mut zip = details("Abril.zip", 20);
+    zip.kind = curvyo_document_core::FontEntryKind::InkStitch;
+    list.font_set(&hash(2), &zip).unwrap();
+    assert_eq!(list.font_entry(&hash(2)).unwrap().details, Some(zip));
+    assert!(
+        state_registers(&list)
+            .iter()
+            .any(|line| line.starts_with(&format!("{}.kind=", hash(2).as_str())))
+    );
+    list.font_switch_off(&hash(2)).unwrap();
+    assert!(
+        !state_registers(&list)
+            .iter()
+            .any(|line| line.contains(".kind="))
+    );
+}
+
+/// EM59: a later build's kind reads as `Unknown` and counts in the budget.
+#[test]
+fn em59_an_entry_of_a_later_kind_reads_as_unknown_and_counts() {
+    let list = LibraryList::new(1);
+    list.font_set(&hash(1), &details("a.zz", 1_000)).unwrap();
+    let doc = loro::LoroDoc::new();
+    doc.import(&list.snapshot().unwrap()).unwrap();
+    doc.get_map("fonts")
+        .insert(&format!("{}.kind", hash(1).as_str()), "zz_later")
+        .unwrap();
+    doc.commit();
+    let read =
+        LibraryList::from_snapshot(5, &doc.export(loro::ExportMode::Snapshot).unwrap()).unwrap();
+    let entry = read.font_entry(&hash(1)).unwrap();
+    assert_eq!(
+        entry.details.unwrap().kind,
+        curvyo_document_core::FontEntryKind::Unknown
+    );
+    assert_eq!(read.font_total_bytes(), 1_000);
 }

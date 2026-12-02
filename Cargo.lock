@@ -1377,6 +1377,7 @@ dependencies = [
 name = "curvyo-text-core"
 version = "0.1.0"
 dependencies = [
+ "curvyo-library-core",
  "curvyo-svg-core",
  "harfrust",
  "kurbo",

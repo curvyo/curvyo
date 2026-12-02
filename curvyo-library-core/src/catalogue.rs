@@ -120,19 +120,11 @@ impl TemplateEntry {
     }
 }
 
-/// Whether `spdx` names a font licence this build treats as allowing embedding.
+/// Whether `spdx` names a font licence this build treats as allowing embedding in a template:
+/// the `template` entries of the one font licence list (ADR 0099 decision 1).
 #[must_use]
 pub fn font_licence_is_known(spdx: &str) -> bool {
-    matches!(
-        spdx.trim(),
-        "OFL-1.1"
-            | "OFL-1.1-RFN"
-            | "Apache-2.0"
-            | "MIT"
-            | "CC0-1.0"
-            | "Unlicense"
-            | "Ubuntu-font-1.0"
-    )
+    crate::font_licence::FontLicence::by_spdx(spdx).is_some_and(|licence| licence.template)
 }
 
 /// Whether the licence `spdx` needs the author's credit (CC BY and its variants).
