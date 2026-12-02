@@ -843,7 +843,10 @@ something else.
 - **No upstream code,** so no GPL header (ADR 0097 §7).
 
 **EM49. Fill pattern** (criterion 149).
-- **Add:** a port of `lib/patterns.py` (`_apply_fill_patterns`, `_get_pattern_points`) into
+- **Amended 2026-12-02 (as built):** the port is `_apply_stroke_patterns` (the function that adds
+  points where a pattern crosses a row). The setting
+  is stored under `fill_pattern`, because `pattern` is Meander's key (criterion 156).
+- **Add:** a port of `lib/patterns.py` (`_apply_stroke_patterns`, `_get_pattern_points`) into
   `curvyo-inkstitch-core/src/patterns.rs`, with a `NOTICE.md` row.
 - **Ours,** in `curvyo-embroidery-core/src/fill_pattern.rs`: the tiling of the motif across the
   area at Spacing X and Y (upstream places one pattern element, untiled) and the **Shift** mode.
@@ -862,6 +865,9 @@ something else.
 - **Order:** upstream sews each connected region as Eulerian cycles over the cross edges, so
   travel runs under the arms, not row by row. Criterion 150's hand order is not upstream's
   (finding 3).
+- **Amended 2026-12-02 (as built):** upstream's cycles pass through the cell centres, so needle
+  points are on grid corners or cell centres. Travel is hidden on Cross stitch and on Tartan; a
+  convex tartan stripe part is sewn back and forth.
 - **Coverage:** computed per row strip (the area clipped to the strip once, then cut per cell),
   not one boolean per cell.
 
@@ -944,7 +950,7 @@ crate).
   zip of its folder (`font_archive.rs` reads zips). It syncs as fonts do. The plan checks that a
   build before E14 skips the unknown kind; if it refuses instead, this returns to the architect.
 - **Not in the project.** A text stores its family and licence record id as any text does. The
-  starter fonts are in every build. A missing user font falls back as `0075` says, with its
+  fonts are not shipped (Frage 507 B, default while open; a later A or C revises this). A missing user font falls back as `0075` says, with its
   notice. So criterion 168 takes no glyph data and no extra bump.
   - **Rejected: embedding the font in the project.** A font can be 21 MB, and a CC-BY-SA or GPL
     font embedded in a shared project is redistribution under ADR 0099's rule.
@@ -957,10 +963,9 @@ crate).
   `frontend/public/fonts/inkstitch.toml` into the bundle.
   - **Rejected: committing the folders,** which adds about 265 MB to every clone's history.
   - **Rejected: downloading on first use,** a network use that needs the customer.
-- **Size:** by a preliminary pass, about 108 fonts pass ADR 0099's default rule, 265 MB of SVG
-  uncompressed; the largest, `mai_en_fleur`, is 21 MB. The measured bundle size goes into
-  `plan.md` and `docs/technical-debt.md` (no cap, the customer's rule).
-- **Lazy loading:** the browser build fetches a font's files from its own origin only on first
+- **Size (only if Frage 507 is answered A or C):** by a preliminary pass, about 108 fonts pass ADR 0099's default rule, 265 MB of SVG
+  uncompressed; the largest, `mai_en_fleur`, is 21 MB. Under 507 B nothing ships and the goldens use a small test font fixture in `tests/fixtures/` with a compatible licence; no submodule.
+- **Lazy loading (only under 507 A or C):** the browser build fetches a font's files from its own origin only on first
   use, and the listing reads only `font.toml` and `font.json`.
 - **Licence rule:** [ADR 0099](../../docs/adr/0099-font-licences-for-shipped-and-added-fonts.md)
   (`needs-customer`, Frage 506 proposed, default A).
