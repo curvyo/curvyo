@@ -9,6 +9,7 @@ import { RingLabels } from "@/components/RingLabels";
 import { ThreeDView } from "@/components/ThreeDView";
 import { UserOriginMarks } from "@/components/UserOriginMarks";
 import { Tooltip } from "@/components/ui/tooltip";
+import { GLYPH, ICON_PX } from "@/components/ui/looks";
 import { KindChip } from "@/components/KindChip";
 import { pagesTick, perfPagesCommitted, perfPagesTick, perfRender, perfStart } from "@/lib/perfProbe";
 /** Screen-sized page chrome above the un-clipped drawing. Geometry comes from Rust. */
@@ -104,8 +105,10 @@ export function PageFrames({
                 {page.name}
               </span>
               <span aria-hidden className="flex shrink-0 items-center">
+                {/* A 16 px glyph in the label, so the CNC drawing reads (UX review 2026-12 P3 31, Proposal). */}
                 <KindChip
                   size={12}
+                  glyphSize={ICON_PX}
                   kind={{
                     icon: page.kindIcon,
                     word: page.screenWidth >= 96 ? page.kindWord : "",
@@ -200,7 +203,7 @@ function ViewToggle({
               : "border border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] hover:bg-[var(--editor-accent-hover)]"
           }`}
         >
-          <Glyph aria-hidden size={14} strokeWidth={1.5} absoluteStrokeWidth />
+          <Glyph aria-hidden {...GLYPH} />
         </span>
       </button>
     </Tooltip>

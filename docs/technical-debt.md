@@ -80,14 +80,26 @@ the tester files into a few test binaries (one `tests/acceptance/main.rs` with m
 `[profile.dev] debug = 0` for tests; a refactorer pass. Until then a long session deletes
 `target/debug/deps` and `target/debug/incremental` when `df` drops under 25 GB.
 
-## Machine families UI: old-style spots and broken browser scripts (`0159`–`0161`, ADR 0098, 2026-11-29)
+## Machine families UI: review leftovers, long view functions and broken browser scripts (`0159`–`0161`, ADR 0098, 2026-11-29)
 
-About 19 places in the new family components (Machines tab, family operation bodies, work areas) still use the
-pre-`0164` look (`rounded-md`, hand-set icon sizes). The browser scripts in `frontend/tests/browser/*.cjs`
-`fill()` the laser Power/Speed fields as text boxes, which are Value fields now (Frage 438 A); they are not
-part of the gate. Several view functions (`plotter_view`, `plotter_job`, `embroidery_view`,
-`FamilyBodyView`, `MachineRowView`, `FieldView`) are over ~60 lines. **Resolution:** a UX pass plus a
-refactorer pass in the next machine-families slice.
+**Update 2026-12-02:** the 39 old-style spots of the UX review (`docs/design-drafts/2026-11-machine-families/
+ux-review-2026-12.md`) and its P3 findings 25, 26, 29, 31, 32 and part of 28 and 30 are on the `ui/looks.ts`
+tokens and components now. What remains:
+
+- The browser scripts in `frontend/tests/browser/*.cjs` `fill()` the laser Power/Speed fields as text boxes,
+  which are Value fields now (Frage 438 A); they are not part of the gate.
+- Several view functions (`plotter_view`, `plotter_job`, `embroidery_view`, `FamilyBodyView`,
+  `MachineRowView`, `FieldView`) are over ~60 lines.
+- P3 28: the empty "Marking" lane heading stays, because `listGroups` keeps both sections with their drop slot
+  (`ux-notes.md` 4.1); leaving it out on family pages is a UX decision.
+- P3 30: the Fixture jobs header shows the count muted at the right, but its accessible name and `0103`
+  criterion 1 still say "Fixture jobs (N)"; the criterion's wording needs updating.
+- P3 33: the Fonts tag strip still grows its cells to fill each row; sizing them to their words shows the
+  strip's border-coloured ground at a row's end (the P2 23 filler), so it needs a UX look first.
+- The group captions inside family bodies (`HEADING` in `FamilyBody.tsx`, "Satin underlay" in `FabricsTab.tsx`)
+  stay 11 px muted list captions, not the 12 px `SECTION_HEADING`.
+
+**Resolution:** a UX decision on 28, 30 and 33, then a refactorer pass for the long functions.
 
 ## The per-user record envelope and merge rule live in `curvyo-laser-core` (`0151` slice 3, ADR 0105, 2026-11-28)
 

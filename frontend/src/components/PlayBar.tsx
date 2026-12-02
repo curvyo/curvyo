@@ -1,6 +1,7 @@
 import { LoaderCircle, Mountain, Pause, Play, Rotate3d } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { GLYPH, SEGMENT_ITEM, SEGMENT_STRIP } from "@/components/ui/looks";
 import { Tooltip } from "@/components/ui/tooltip";
 import { usePlayBar } from "@/hooks/usePlayBar";
 import { usePublishPlayBarClearance } from "@/hooks/usePlayBarClearance";
@@ -127,7 +128,7 @@ export function PlayBar({ getSession, frame }: { getSession: () => WasmSession |
           onClick={play.toggle}
           className="inline-flex size-7 shrink-0 items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] disabled:opacity-40 disabled:hover:bg-transparent"
         >
-          <Glyph size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+          <Glyph {...GLYPH} aria-hidden />
         </button>
       </Tooltip>
       <div
@@ -158,7 +159,7 @@ export function PlayBar({ getSession, frame }: { getSession: () => WasmSession |
       >
         {view?.colour ? (
           // The thread of the colour block at the head (embroidery, `0160` E11).
-          <span aria-hidden className="size-2.5 shrink-0 rounded-sm" style={{ background: view.colour }} />
+          <span aria-hidden className="size-2.5 shrink-0 rounded-[2px]" style={{ background: view.colour }} />
         ) : null}
         {readoutParts(readout).map((part, index) => (
           <span key={index} className={part.muted ? "text-[var(--panel-muted-fg)]" : undefined}>
@@ -179,7 +180,7 @@ export function PlayBar({ getSession, frame }: { getSession: () => WasmSession |
       ) : null}
       {view?.speed ? (
         // The bar's own segments (the Choice-strip rule for bars, UX unify 7), session state.
-        <div role="radiogroup" aria-label="Speed" className="flex shrink-0 gap-px">
+        <div role="radiogroup" aria-label="Speed" className={`flex shrink-0 ${SEGMENT_STRIP}`}>
           {SPEEDS.map((speed) => (
             <button
               key={speed}
@@ -195,7 +196,7 @@ export function PlayBar({ getSession, frame }: { getSession: () => WasmSession |
                 event.preventDefault();
                 play.setSpeed(SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, next))]);
               }}
-              className="h-7 w-8 rounded text-xs tabular-nums text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] aria-checked:bg-[var(--value-fill)]"
+              className={`${SEGMENT_ITEM} min-w-8 tabular-nums`}
             >
               {speed}×
             </button>
@@ -248,7 +249,7 @@ function MaterialToggle({ pressed, busy, onPress }: { pressed: boolean; busy: bo
         onClick={onPress}
         className="inline-flex size-7 shrink-0 items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] aria-pressed:bg-[var(--toolbar-icon-active-bg)] aria-pressed:text-[var(--toolbar-icon-active-fg)]"
       >
-        <Glyph size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden className={busy ? "animate-spin" : undefined} />
+        <Glyph {...GLYPH} aria-hidden className={busy ? "animate-spin" : undefined} />
       </button>
     </Tooltip>
   );
@@ -268,7 +269,7 @@ function ThreeDToggle({ pressed, onPress }: { pressed: boolean; onPress: () => v
         onClick={onPress}
         className="inline-flex size-7 shrink-0 items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] aria-pressed:bg-[var(--toolbar-icon-active-bg)] aria-pressed:text-[var(--toolbar-icon-active-fg)]"
       >
-        <Rotate3d size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+        <Rotate3d {...GLYPH} aria-hidden />
       </button>
     </Tooltip>
   );

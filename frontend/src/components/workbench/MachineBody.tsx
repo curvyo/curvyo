@@ -1,12 +1,12 @@
-import { ArrowDownToLine, Crosshair, FilePlus2, MoveVertical, ToggleRight, Wind, Zap } from "lucide-react";
+import { ArrowDownToLine, Crosshair, FilePlus2, MoveVertical, Plus, RefreshCw, ToggleRight, Trash2, Wind, X, Zap } from "lucide-react";
 import { type ComponentProps, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
 
 import { InlinePickList } from "@/components/InlinePickList";
 import { EntryField } from "@/components/panel/EntryField";
 import { OperationGlyph } from "@/components/panel/OperationGlyphs";
 import { PresetStrip } from "@/components/panel/PresetStrip";
 import { Button } from "@/components/ui/button";
+import { buttonClass, GLYPH, SECTION_HEADING } from "@/components/ui/looks";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ConnectorGroup } from "@/components/workbench/ConnectorGroup";
@@ -43,7 +43,6 @@ function kindIcon(kind: OperationKind) {
   };
 }
 
-const HEADING = "text-[11px] font-semibold text-[var(--panel-muted-fg)]";
 /** One read-only line of a built-in's compact body: label left, value right, 12 px. */
 const PLAIN_LINE = "flex h-5 items-baseline justify-between gap-2 text-xs";
 
@@ -61,8 +60,8 @@ function PlainLines({ fields }: { fields: MachineField[] }) {
     </div>
   );
 }
-const TEXT_BUTTON =
-  "flex h-7 items-center gap-1 rounded border border-[color-mix(in_srgb,var(--toolbar-icon)_40%,transparent)] px-2 text-xs text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:min-h-9";
+/** A pick's closed row: the secondary button look, full width (the Print and cut Sheet's). */
+const PICK = buttonClass("secondary", "bar", "w-full justify-between");
 const CORNERS = [
   { id: "top_left", name: "Top left" },
   { id: "top_right", name: "Top right" },
@@ -101,7 +100,7 @@ function FieldView({
       <Tooltip side="left" content={<><div>{field.label}</div><div className="text-muted-foreground">{field.greyed}</div></>}>
         <div aria-disabled="true" aria-description={field.greyed} className="flex items-baseline justify-between gap-2 opacity-40">
           <span className="text-xs text-[var(--panel-muted-fg)]">{field.label}</span>
-          <span className="text-[13px] tabular-nums text-[var(--toolbar-icon)]">
+          <span className="text-sm tabular-nums text-[var(--toolbar-icon)]">
             {plainValue(field.value)}
             {field.unit && field.kind !== "switch" ? ` ${field.unit}` : ""}
           </span>
@@ -113,7 +112,7 @@ function FieldView({
     return (
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-xs text-[var(--panel-muted-fg)]">{field.label}</span>
-        <span className="text-[13px] tabular-nums text-[var(--toolbar-icon)]">
+        <span className="text-sm tabular-nums text-[var(--toolbar-icon)]">
           {plainValue(field.value)}
           {field.unit && field.value ? ` ${field.unit}` : ""}
         </span>
@@ -152,7 +151,7 @@ function FieldView({
       <InlinePickList
         label={`${field.label}: ${rows.find((r) => r.id === field.value)?.name ?? field.value}`}
         ariaLabel={`${field.label} format`}
-        className={TEXT_BUTTON + " w-full justify-between"}
+        className={PICK}
         rows={rows}
         onPick={(id) => set(id)}
       />
@@ -162,7 +161,7 @@ function FieldView({
     return (
       <InlinePickList
         label={`Origin: ${CORNERS.find((c) => c.id === field.value)?.name ?? field.value}`}
-        className={TEXT_BUTTON + " w-full justify-between"}
+        className={PICK}
         rows={CORNERS.filter((c) => field.choices?.includes(c.id) ?? true).map((c) => ({ id: c.id, name: c.name, detail: "" }))}
         onPick={(id) => set(id)}
       />
@@ -214,7 +213,7 @@ function ConnectionGroup({
   };
   return (
     <section aria-label="Connection" className="mt-1 flex flex-col gap-2">
-      <h3 className={HEADING}>Connection</h3>
+      <h3 className={SECTION_HEADING}>Connection</h3>
       <EntryField
         label="Connector address"
         prefix="Connector"
@@ -329,12 +328,11 @@ function WorkAreasGroup({
   return (
     <section aria-label="Work areas" className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
-        <h3 className={HEADING}>Work areas</h3>
+        <h3 className={SECTION_HEADING}>Work areas</h3>
         {row.builtin ? null : (
-          <button type="button" className={TEXT_BUTTON} onClick={() => workbenches.machines.set(row.id, "area_add", "")}>
-            <Plus size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+          <Button icon={Plus} size="bar" onClick={() => workbenches.machines.set(row.id, "area_add", "")}>
             Work area
-          </button>
+          </Button>
         )}
       </div>
       {row.builtin
@@ -353,7 +351,7 @@ function WorkAreasGroup({
         <div
           key={`${index}-${area.name}`}
           {...{ [ARM_ZONE]: keyOf(index) }}
-          className={`flex flex-col gap-1 rounded-md ${armed ? "bg-[var(--destructive-soft)]" : ""}`}
+          className={`flex flex-col gap-1 rounded-[5px] ${armed ? "bg-[var(--destructive-soft)]" : ""}`}
         >
           <div className="flex items-start gap-1">
             <AreaField row={row} fieldKey={`area.${index}.name`} label="Name" unit="" shown={area.name} width={areas.length > 1 ? 196 : 228} workbenches={workbenches} onReturnFocus={onReturnFocus} />
@@ -371,7 +369,7 @@ function WorkAreasGroup({
                   })
                 }
               >
-                <Trash2 size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+                <Trash2 {...GLYPH} aria-hidden />
               </button>
               </Tooltip>
             ) : null}
@@ -396,26 +394,28 @@ function FollowBlock({ sentence, workbenches }: { sentence: string; workbenches:
     <div
       role="group"
       aria-label={sentence}
-      className="flex flex-col gap-2 rounded-md p-2"
+      className="flex flex-col gap-2 rounded-[8px] p-2"
       style={{ background: "var(--toolbar-bg)" }}
       onKeyDown={(event) => event.key === "Escape" && workbenches.machines.keep()}
     >
       <p role="status" className="text-xs text-[var(--toolbar-icon)]">
         {sentence}
       </p>
+      {/* The inline form pair (`docs/ui-elements.md` §17): secondary left, primary right, equal width. */}
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" className={TEXT_BUTTON + " justify-center"} onClick={() => workbenches.machines.keep()}>
+        <Button icon={X} size="bar" onClick={() => workbenches.machines.keep()}>
           Keep pages
-        </button>
-        <button
-          type="button"
-          className="flex h-7 items-center justify-center rounded bg-[var(--toolbar-icon-active-bg)] px-2 text-xs text-[var(--toolbar-icon-active-fg)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:min-h-9"
+        </Button>
+        <Button
+          variant="primary"
+          icon={RefreshCw}
+          size="bar"
           onClick={() => {
             if (Date.now() - shownSince >= FOLLOW_GUARD_MS) workbenches.machines.follow();
           }}
         >
           Update pages
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -484,7 +484,7 @@ export function MachineBody({
       {row.tools ? (
         // `0159` 20.5: the Tools field after the work areas, one switch per tool (plain lines on a built-in).
         <section aria-label="Tools" className="flex flex-col gap-2">
-          <h3 className={HEADING}>Tools</h3>
+          <h3 className={SECTION_HEADING}>Tools</h3>
           {row.builtin ? (
             <PlainLines fields={row.tools} />
           ) : (

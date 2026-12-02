@@ -63,6 +63,11 @@ export type ToggleLook = "panel" | "bar" | "icon";
 export const PRESSED =
   "aria-pressed:border-[var(--toolbar-icon-active-bg)] aria-pressed:bg-[var(--toolbar-icon-active-bg)] aria-pressed:text-[var(--toolbar-icon-active-fg)]";
 
+/** The Pressed look of a momentary button while it is held down (a jog arrow), keyed on
+ * `data-held`: no `aria-pressed`, since it toggles nothing; the fill stays under the pointer. */
+export const HELD =
+  "data-held:border-[var(--toolbar-icon-active-bg)] data-held:bg-[var(--toolbar-icon-active-bg)] data-held:text-[var(--toolbar-icon-active-fg)] data-held:hover:bg-[var(--toolbar-icon-active-bg)]";
+
 const TOGGLE_LOOK: Record<ToggleLook, string> = {
   panel: `${BUTTON_BASE} w-full justify-start border-[var(--field-border)] px-2 text-[var(--toolbar-icon)]`,
   bar: `${BUTTON_BASE} border-[var(--field-border)] px-2 text-[var(--toolbar-icon)]`,

@@ -7,7 +7,8 @@ import { OperationGlyph } from "@/components/panel/OperationGlyphs";
 import { SettingsValueField } from "@/components/panel/SettingsNumberFields";
 import { FormField } from "@/components/panel/NewMaterialForm";
 import { Button } from "@/components/ui/button";
-import { FORM_BORDER, FORM_BOX, FORM_INPUT, SECTION_HEADING } from "@/components/ui/looks";
+import { FORM_BORDER, FORM_BOX, FORM_INPUT, fieldClass, GLYPH, iconButtonClass, SECTION_HEADING } from "@/components/ui/looks";
+import { RenameField } from "@/components/ui/rename-field";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ARM_TRASH, ARM_ZONE, useDeleteArm } from "@/hooks/useDeleteArm";
 import { useMaterialDrag } from "@/hooks/useMaterialDrag";
@@ -18,12 +19,9 @@ import { moveTarget } from "@/lib/materialRows";
 import type { OperationKind } from "@/lib/operationsView";
 import { familyTrack } from "@/lib/settingsTrack";
 
-const GLYPH = { size: 16, strokeWidth: 1.5, absoluteStrokeWidth: true } as const;
-const CONTROL =
-  "flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)]";
+const CONTROL = iconButtonClass("plain", 24);
 const MUTED = "text-[11px] text-[var(--panel-muted-fg)]";
-const FIELD =
-  "h-7 w-[228px] rounded border border-[var(--field-border)] bg-[var(--field-bg,white)] px-2 text-sm text-[var(--toolbar-icon)]";
+const FIELD = fieldClass({ extra: "w-[228px] px-2" });
 
 /** The armed text, its name cut so it keeps 70 characters (`ux-notes.md` 21.5). */
 function armText(row: CutterMaterialRow): string {
@@ -241,7 +239,7 @@ function MaterialRow(props: MaterialRowProps) {
         >
           {row.damaged ? <TriangleAlert {...GLYPH} aria-hidden className="shrink-0 text-[var(--toolbar-icon)]" /> : null}
           {renaming ? (
-            <input
+            <RenameField
               autoFocus
               aria-label={`Name of ${row.name}`}
               defaultValue={row.name}
@@ -251,7 +249,7 @@ function MaterialRow(props: MaterialRowProps) {
                 if (e.key === "Enter") props.onRenamed(e.currentTarget.value.trim() ? e.currentTarget.value : null);
                 if (e.key === "Escape") props.onRenamed(null);
               }}
-              className="h-6 min-w-0 flex-1 rounded border border-[var(--field-border)] px-1 text-sm"
+              className="flex-1"
             />
           ) : (
             <Tooltip side="left" content={row.name}>
@@ -309,7 +307,7 @@ function MoveButton({ name, up, onMove }: { name: string; up: boolean; onMove: (
   return (
     <Tooltip side="left" content={up ? "Move up" : "Move down"}>
       <button type="button" aria-label={`Move ${name} ${up ? "up" : "down"}`} onClick={() => onMove(up ? "ArrowUp" : "ArrowDown")} className={CONTROL}>
-        <Icon size={16} aria-hidden />
+        <Icon {...GLYPH} aria-hidden />
       </button>
     </Tooltip>
   );
@@ -353,7 +351,7 @@ function MaterialBody(props: MaterialRowProps) {
                       props.onAddSet(tool.tool);
                       setPicking(false);
                     }}
-                    className="flex h-7 items-center gap-2 rounded px-1 text-left text-sm text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)]"
+                    className="flex h-7 items-center gap-2 rounded-[5px] px-1 text-left text-sm text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)]"
                   >
                     <OperationGlyph kind={tool.kind as OperationKind} size={16} />
                     {tool.label}

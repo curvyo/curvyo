@@ -1,6 +1,7 @@
 import { ArrowDownToLine, ArrowUpToLine, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LocateFixed, Target } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
+import { HELD, toggleClass } from "@/components/ui/looks";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Tooltip } from "@/components/ui/tooltip";
 import { GLYPH, ICON_BUTTON } from "@/components/workbench/machineStyles";
@@ -46,7 +47,6 @@ const CELLS: Record<Arrow, string> = {
   down: "col-start-2 row-start-3",
 };
 
-const PRESSED = "bg-[var(--toolbar-icon-active-bg)] text-[var(--toolbar-icon-active-fg)] hover:bg-[var(--toolbar-icon-active-bg)]";
 const OFF = "aria-disabled:opacity-40 aria-disabled:hover:bg-transparent";
 
 interface Props {
@@ -262,7 +262,8 @@ export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame, fa
             aria-disabled={!enabled}
             aria-describedby={cause === null ? undefined : causeId}
             tabIndex={rover === key ? 0 : -1}
-            className={`${ICON_BUTTON} ${OFF} ${pressed === key ? PRESSED : ""} [-webkit-touch-callout:none]`}
+            data-held={pressed === key || undefined}
+            className={`${ICON_BUTTON} ${OFF} ${HELD} [-webkit-touch-callout:none]`}
             onFocus={() => setRover(key)}
             onPointerDown={onPointerDown(key)}
             onPointerMove={onPointerMove}
@@ -485,7 +486,7 @@ function FocusPointButton({ id, focus }: { id: string; focus: FocusPointToggle }
           aria-pressed={on && cause === null}
           aria-disabled={cause !== null}
           aria-describedby={cause === null ? undefined : causeId}
-          className={`${ICON_BUTTON} ${OFF} ${on ? PRESSED : ""}`}
+          className={toggleClass("icon")}
           onClick={toggle}
           onKeyDown={(event) => {
             if (event.key !== "Enter" && event.key !== " ") return;

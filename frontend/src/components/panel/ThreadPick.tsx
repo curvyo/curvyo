@@ -1,4 +1,5 @@
 import { ChevronDown, ChevronUp } from "lucide-react";
+import { SMALL_GLYPH } from "@/components/ui/looks";
 import { useEffect, useRef, useState } from "react";
 
 import { ColourPicker } from "@/components/panel/ColourPicker";
@@ -96,14 +97,14 @@ export function ThreadPick({
         aria-expanded={open}
         aria-label={`Thread, ${shownHex}`}
         onClick={() => setOpen((was) => !was)}
-        className="flex h-7 w-[228px] items-center gap-1.5 rounded-[5px] border border-[var(--field-border)] bg-white px-1.5 text-[13px] text-[var(--toolbar-icon)] outline-none hover:border-[var(--editor-accent)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)]"
+        className="flex h-7 w-[228px] items-center gap-1.5 rounded-[5px] border border-[var(--field-border)] bg-white px-1.5 text-sm text-[var(--toolbar-icon)] outline-none hover:border-[var(--editor-accent)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)]"
       >
         <span className="shrink-0 text-xs text-[var(--panel-muted-fg)]">Thread</span>
         <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5 tabular-nums">
           <span aria-hidden className="size-3 shrink-0 rounded-[2px] border border-[var(--field-border)]" style={{ background: shownHex }} />
           {shownHex}
         </span>
-        <Chevron size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden className="shrink-0" />
+        <Chevron {...SMALL_GLYPH} aria-hidden className="shrink-0" />
       </button>
       {open ? (
         <>

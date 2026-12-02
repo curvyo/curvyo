@@ -405,7 +405,15 @@ export function FixtureJobsSection({ api, selectFixture, onPickMaterial, onRetur
         className="flex h-7 w-full items-center gap-1 rounded-[5px] text-left text-sm text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)]"
       >
         {expanded ? <ChevronDown {...SMALL_GLYPH} aria-hidden /> : <ChevronRight {...SMALL_GLYPH} aria-hidden />}
-        <span className="flex-1">{sectionTitle(view.count)}</span>
+        {/* The name keeps "Fixture jobs (N)" (`0103` criterion 1); the row shows the count muted at the
+            right, as a disclosure row (`docs/ui-elements.md` §17, UX review 2026-12 P3 30). */}
+        <span className="sr-only">{sectionTitle(view.count)}</span>
+        <span aria-hidden className="flex-1">
+          Fixture jobs
+        </span>
+        <span aria-hidden className="pr-1 text-xs tabular-nums text-[var(--panel-muted-fg)]">
+          {view.count}
+        </span>
         {view.output ? (
           <span data-fixture-time className="pr-1 text-[11px] tabular-nums text-[var(--panel-muted-fg)]">
             {view.output.time}

@@ -4,6 +4,8 @@ import { BookmarkPlus, Copy, Plus, Trash2 } from "lucide-react";
 import { LibrarySyncToggle } from "@/components/LibrarySyncToggle";
 import { EntryField } from "@/components/panel/EntryField";
 import { Button } from "@/components/ui/button";
+import { GLYPH, iconButtonClass, SECTION_HEADING } from "@/components/ui/looks";
+import { RenameField as RenameInput } from "@/components/ui/rename-field";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { ManufacturingView, WorkbenchesApi } from "@/hooks/useWorkbenches";
 import type { CncFeedRow, CncTool } from "@/lib/cncView";
@@ -11,8 +13,6 @@ import type { LibrarySyncApi } from "@/lib/devicesApi";
 import { librarySyncOn } from "@/lib/librarySyncView";
 import { unitGutter } from "@/lib/unitGutter";
 
-/** The heading look of the Tools section (`0113` 4.1). */
-const HEADING = "text-[11px] font-semibold text-[var(--panel-muted-fg)]";
 /** The tool kinds of the add bar, in its order, with their words (`0161` 18.5). */
 const KINDS = [
   { kind: "flat", word: "Flat end mill", add: "Add flat end mill" },
@@ -66,7 +66,7 @@ function ToolAddBar({ onAdd }: { onAdd: (kind: ToolKind) => void }) {
             type="button"
             aria-label={add}
             tabIndex={index === 0 ? 0 : -1}
-            className="flex h-7 w-7 items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:h-9 pointer-coarse:w-9"
+            className={iconButtonClass("plain", 28)}
             onClick={() => onAdd(kind)}
           >
             <CncToolGlyph kind={kind} />
@@ -144,16 +144,27 @@ function armText(name: string): string {
   return `${head}${name.length > room ? `${name.slice(0, room - 1)}…` : name}${tail}`;
 }
 
-const ICON =
-  "flex size-6 shrink-0 items-center justify-center rounded text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)]";
+const ICON = iconButtonClass("plain", 24);
 const MUTED = "text-[11px] text-[var(--panel-muted-fg)]";
 
-/** A name typed in place: Enter or leaving commits, Escape cancels (`ux-notes.md` 20.1). */
-function RenameField({ name, label, onDone }: { name: string; label: string; onDone: (text: string | null) => void }) {
+/** A name typed in place, the shared rename field: Enter or leaving commits, Escape cancels
+ * (`ux-notes.md` 20.1). `height` is the row's minus 4 px. */
+function RenameField({
+  name,
+  label,
+  height,
+  onDone,
+}: {
+  name: string;
+  label: string;
+  height: 20 | 24;
+  onDone: (text: string | null) => void;
+}) {
   const [text, setText] = useState(name);
   return (
-    <input
+    <RenameInput
       autoFocus
+      height={height}
       aria-label={label}
       maxLength={40}
       value={text}
@@ -164,7 +175,7 @@ function RenameField({ name, label, onDone }: { name: string; label: string; onD
         if (e.key === "Escape") onDone(null);
         e.stopPropagation();
       }}
-      className="h-7 min-w-0 flex-1 rounded border border-[var(--field-border)] bg-[var(--field-bg,white)] px-2 text-sm text-[var(--toolbar-icon)]"
+      className="flex-1"
     />
   );
 }
@@ -213,8 +224,7 @@ export function CncToolsTab({ view, workbenches, library, onReturnFocus }: Famil
     return (
       <li
         key={tool.id}
-        className="flex flex-col gap-1 rounded-md px-1 py-1"
-        style={armed === tool.id ? { background: "color-mix(in srgb, var(--destructive) 12%, transparent)" } : undefined}
+        className={`flex flex-col gap-1 rounded-[5px] px-1 py-1 ${armed === tool.id ? "bg-[var(--destructive-soft)]" : ""}`}
         onKeyDown={(e) => {
           if (e.key === "F2" && own) {
             e.preventDefault();
@@ -231,6 +241,7 @@ export function CncToolsTab({ view, workbenches, library, onReturnFocus }: Famil
             <RenameField
               name={tool.name}
               label="Tool name"
+              height={24}
               onDone={(text) => {
                 if (text !== null) api.renameTool(tool.id, text);
                 setRenaming(null);
@@ -258,7 +269,7 @@ export function CncToolsTab({ view, workbenches, library, onReturnFocus }: Famil
           )}
           <Tooltip side="left" content="Duplicate">
             <button type="button" aria-label={`Duplicate ${tool.name}`} className={ICON} onClick={duplicate}>
-              <Copy size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+              <Copy {...GLYPH} aria-hidden />
             </button>
           </Tooltip>
           {own && library ? (
@@ -284,13 +295,13 @@ export function CncToolsTab({ view, workbenches, library, onReturnFocus }: Famil
                   } else setArmed(tool.id);
                 }}
               >
-                <Trash2 size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+                <Trash2 {...GLYPH} aria-hidden />
               </button>
             </Tooltip>
           ) : tool.section === "project" ? (
             <Tooltip side="left" content="Save to library">
               <button type="button" aria-label={`Save ${tool.name} to library`} className={ICON} onClick={() => api.saveTool(tool.id)}>
-                <BookmarkPlus size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+                <BookmarkPlus {...GLYPH} aria-hidden />
               </button>
             </Tooltip>
           ) : null}
@@ -306,9 +317,9 @@ export function CncToolsTab({ view, workbenches, library, onReturnFocus }: Famil
             ) : (
               <p className={MUTED}>{tool.line2}</p>
             )}
-            <h4 className={HEADING}>Feeds</h4>
             <div className="flex flex-col gap-1">
-              <span className="flex h-6 items-center text-xs font-semibold text-[var(--toolbar-icon)]">Default</span>
+              {/* One heading for the default feeds (UX review 2026-12 P3 32). */}
+              <h4 className={`flex h-6 items-center ${SECTION_HEADING}`}>Feeds · Default</h4>
               {own ? (
                 <div className="flex flex-wrap gap-1">
                   {TOOL_FIELDS.filter((f) => f.kinds.includes(kind) && (FEED_KEYS as readonly string[]).includes(f.key)).map((f) =>
@@ -328,6 +339,7 @@ export function CncToolsTab({ view, workbenches, library, onReturnFocus }: Famil
                       <RenameField
                         name={feed.material}
                         label="Material name"
+                        height={20}
                         onDone={(text) => {
                           if (text !== null && text.trim() !== "") api.setFeed(tool.id, index, "material", text);
                           setRenamingRow(null);
@@ -364,7 +376,7 @@ export function CncToolsTab({ view, workbenches, library, onReturnFocus }: Famil
                             } else setArmed(key);
                           }}
                         >
-                          <Trash2 size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+                          <Trash2 {...GLYPH} aria-hidden />
                         </button>
                       </Tooltip>
                     ) : null}
@@ -400,8 +412,8 @@ export function CncToolsTab({ view, workbenches, library, onReturnFocus }: Famil
   };
   return (
     <section aria-label="Tools" className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <h3 className={HEADING}>Tools</h3>
+      {/* The panel header names the tab: no second "Tools" heading (UX review 2026-12 P3 26). */}
+      <div className="flex items-center justify-end">
         <ToolAddBar
           onAdd={(kind) => {
             const id = api.addTool(kind);
@@ -416,7 +428,7 @@ export function CncToolsTab({ view, workbenches, library, onReturnFocus }: Famil
       </ul>
       {project.length > 0 ? (
         <>
-          <h3 className={HEADING}>In this project</h3>
+          <h3 className={SECTION_HEADING}>In this project</h3>
           <ul role="list" className="flex flex-col">
             {project.map(row)}
           </ul>

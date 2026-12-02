@@ -11,7 +11,7 @@ import { type ColourConverters, ThreadPick } from "@/components/panel/ThreadPick
 import { ToolPick } from "@/components/panel/ToolPick";
 import { Button } from "@/components/ui/button";
 import { ToggleButton } from "@/components/ui/toggle-button";
-import { GLYPH } from "@/components/ui/looks";
+import { GLYPH, SMALL_ICON_PX } from "@/components/ui/looks";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { FamilyBody, OperationRow } from "@/lib/operationsView";
 import { familyTrack } from "@/lib/settingsTrack";
@@ -1074,7 +1074,7 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
         <div className="flex flex-col gap-1">
           <div aria-hidden className={HAIRLINE_LOOK} />
           <div className="flex h-6 items-center gap-1 text-xs font-semibold text-[var(--toolbar-icon)]">
-            <TabsGlyph size={14} />
+            <TabsGlyph size={SMALL_ICON_PX} />
             Tabs
           </div>
           <div className={ROW}>

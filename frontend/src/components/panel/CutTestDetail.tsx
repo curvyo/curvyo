@@ -5,6 +5,7 @@ import { InlinePickList } from "@/components/InlinePickList";
 import { PickGlyph } from "@/components/panel/PickGlyph";
 import type { TestCutView } from "@/components/TestCutBar";
 import { Button } from "@/components/ui/button";
+import { fieldClass } from "@/components/ui/looks";
 import { PICK_COLOUR } from "@/lib/picks";
 
 const MUTED = "text-[11px] text-[var(--panel-muted-fg)]";
@@ -142,7 +143,7 @@ export function CutTestDetail({ test, onMark, onSave }: CutTestDetailProps) {
                   if (e.key === "Enter") save();
                   if (e.key === "Escape") setSaving(null);
                 }}
-                className="h-7 w-[228px] rounded border border-[var(--field-border)] bg-[var(--field-bg,white)] px-2 text-sm text-[var(--toolbar-icon)]"
+                className={fieldClass({ extra: "w-[228px] px-2" })}
               />
             </label>
           ) : null}

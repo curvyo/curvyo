@@ -1,5 +1,6 @@
 import { createElement } from "react";
 
+import { ICON_STROKE, SMALL_ICON_PX } from "@/components/ui/looks";
 import { glyphOf } from "@/workbenches/iconNames";
 
 /** What a page's kind chip shows (`specs/0098-page-kinds` criterion 6), from the session. */
@@ -14,18 +15,21 @@ export interface KindInfo {
 }
 
 /**
- * The kind chip (UX notes §1): a 12 px Lucide glyph at 1.5 px absolute stroke, 3 px gap, then the
- * kind word. Static text: no hover, no focus stop, no press. Shape and word, never colour alone.
+ * The kind chip (UX notes §1): a 12 px Lucide glyph (16 px in the page label) at 1.5 px absolute
+ * stroke, 3 px gap, then the kind word. Static text: no hover, no focus stop, no press. Shape and word, never colour alone.
  */
 export function KindChip({
   kind,
   size = 11,
+  glyphSize = SMALL_ICON_PX,
   hidden = false,
   className = "",
 }: {
   kind: KindInfo;
   /** The word's size in px (11 in the page row, 12 elsewhere). */
   size?: 11 | 12;
+  /** The glyph's size in px: 12, or 16 in the canvas page label. */
+  glyphSize?: 12 | 16;
   /** `aria-hidden` where the row already reads "<name>, <kind> page". */
   hidden?: boolean;
   className?: string;
@@ -38,8 +42,8 @@ export function KindChip({
       style={{ fontSize: size }}
     >
       {createElement(glyphOf(kind.icon), {
-        size: 12,
-        strokeWidth: 1.5,
+        size: glyphSize,
+        strokeWidth: ICON_STROKE,
         absoluteStrokeWidth: true,
         "aria-hidden": true,
         style: { color: kind.off ? "var(--panel-muted-fg)" : "currentColor" },
