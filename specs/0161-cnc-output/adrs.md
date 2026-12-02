@@ -756,6 +756,8 @@ paths, and the hull is `O(n log n)`.
   - **Level per tile** (`curvyo-cnc-core/src/height_map/levels.rs`, pure): a tile whose cells lie
     within 0.01 mm of each other draws one quad. Every other tile is drawn at full grid, stride 1.
     When the total exceeds 2 million triangles, the busiest tiles switch to stride 2, and so on.
+    **Lead decision 2026-12-02:** the calmest tiles coarsen first (as built in `levels.rs`), so
+    the detailed tiles keep their full grid longest.
   - **Exact heights:** every vertex is a cell's height, exactly.
 - **Play:** only changed tiles are re-uploaded, and their levels recomputed.
 - **Toolpath:** drawn as `LineList`, dashed rapids in the shader. The tool is a small revolved
