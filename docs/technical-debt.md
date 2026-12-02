@@ -53,6 +53,14 @@ write a different byte than the native golden, the exposure the Cut-out margin a
 **Resolution:** run `burn_goldens.rs` under `--target wasm32-unknown-unknown` in CI like
 `adjust_goldens.rs` (ADR 0073 §1). (issue: [#538](https://github.com/curvyo/curvyo/issues/538))
 
+## Release budgets that already failed on main (audit 2026-12-02, single-threaded, quiet machine)
+
+Not caused by the machine families; listed so they stay visible: `0101` 29 b (16 to 27 ms of 16),
+`0126` phase 4 frame_phase "all selected" (205 to 218 ms of 32; 44 to 48 ms of 12), `0087` 14 image
+copy (61 to 68 ms of 50), `0167` 12 and 40 (a stale `panel.contains("hinge_angle")` check, not a
+time overrun), `0144` 17 QR v40 (92 to 105 ms of 100, flaky). **Resolution:** a perf/tester pass
+per story owner; the nightly budget job shows them.
+
 ## A wall-time scaling test fails under parallel load (`0016` PR 2 tester, 2026-11-30)
 
 `curvyo-document-core/tests/acceptance_0016_pr2_tester.rs::rotate_commit_cost_grows_roughly_linearly_with_the_number_of_outlines`
