@@ -381,18 +381,21 @@ Frage 503 (EMB-CROSS-TARTAN): Meaning of Cross stitch and Tartan (slice 13; Frag
 - B: as A, but one Tartan operation per colour (the sett shared), so every operation stays one colour.
 - C: changes (name them).
 Recommendation A (one sett in one place; the colours follow it). Default if unanswered: A.
+Answered: A (customer, 2026-12-02; has not embroidered yet, will judge at the demo).
 
 Frage 505 (EMB-INKSTITCH-FONT): How a text in an Ink/Stitch font is sewn (slice 14)
 - A: in whatever embroidery operation it is put, a text in an Ink/Stitch font is sewn as the font's digitiser made it (its own satins, fills, underlays); the operation gives only the thread colour, the order and the trims.
 - B: only in a Satin column operation is it sewn as digitised; in other operations it is treated like any outline font.
 - C: Ink/Stitch fonts are only shapes; every operation sews them with its own numbers like a TrueType font.
 Recommendation A (the font's quality is why one picks it; no extra font controls needed). Default if unanswered: A.
+Answered: A (customer, 2026-12-02; will check it in practice).
 
 Frage 506 (EMB-FONT-LICENCE): Which font licences Curvyo accepts, shipped and added (slice 14; [ADR 0099](../../docs/adr/0099-font-licences-for-shipped-and-added-fonts.md), `needs-customer`)
 - A: one accept list for shipped and added fonts (open and attribution licences such as OFL, CC-BY, CC-BY-SA, GPL with the flags of the ADR); a font whose licence is not on it is refused with criterion 161's message.
 - B: as A for shipped fonts; an added folder with any licence file is kept with that file and shown in the library.
 - C: changes (name them).
 Recommendation: see ADR 0099 (its text names B). Default if unanswered: A (the ADR decides under A while this is open).
+Answered: B (customer, 2026-12-02): any added font is accepted, with or without a licence file (the maker's responsibility); a licence that is present is shown as usual.
 
 ## Customer answers 2026-11-27 (machine families, all three specs)
 

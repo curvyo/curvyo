@@ -306,6 +306,7 @@ Frage 504 (CNC-3D-SCOPE): What the 3D view of the CNC simulation is (slice 10)
 - B: as A, but beside the 2D view (the canvas split in two), both following the play bar.
 - C: a still 3D picture of the finished part only (no play, no orbit beyond a few fixed views).
 Recommendation A (one place, no layout change, play works as in 2D). Default if unanswered: A.
+Answered: A (customer, 2026-12-02; wants to see how it looks as a page).
 
 ## Customer answers 2026-11-27 (machine families, all three specs)
 
