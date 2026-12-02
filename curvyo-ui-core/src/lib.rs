@@ -41,6 +41,7 @@ mod display_unit_text;
 mod document_fit;
 mod document_presets_view;
 mod ellipse_tool;
+mod stitch_font_check;
 mod variable_artwork;
 mod width_edit_geometry;
 mod width_gesture;
@@ -660,6 +661,7 @@ pub use snapping::{
 pub use speed_pressure::{ZERO_PRESSURE_SPEED_MM_PER_S, speed_pressure_at};
 pub use split::{SPLIT_COMMIT_LABEL, SplitPlan, SplitRefusal, plan_split};
 pub use stack_plan::{MAX_STACK_PIECES, StackPlan, StackRefusal};
+pub use stitch_font_check::{StitchFontCheck, check_stitch_font};
 pub use stroke_area::{StrokeAreaError, stroke_area};
 pub use stroke_to_path_plan::{
     StrokeToPathPlan, StrokeToPathRefusal, draws_stroke, plan_stroke_to_path,

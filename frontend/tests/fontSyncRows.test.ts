@@ -49,6 +49,14 @@ test("the faces of one host id are one file, a collection's families share it (c
   assert.equal(filesOfFamily(files, "Lobster").length, 1);
 });
 
+test("an Ink/Stitch zip is a stitch file on either host, by its listed kind (0160 EM59)", () => {
+  const files = groupFiles([
+    ...FACES,
+    { id: "9f3a", family: "Stitch Test", index: 0, stamp: "5-1", file: "Stitch.zip", size: 5, folder: null, kind: "stitch" },
+  ]);
+  assert.deepEqual(files.map((file) => file.stitch), [false, false, true]);
+});
+
 test("a family reads on only when every file is hashed and has an entry that is on", () => {
   const files = filesOfFamily(groupFiles(FACES), "Lobster");
   const hashes = new Map([["a1", "h1"]]);

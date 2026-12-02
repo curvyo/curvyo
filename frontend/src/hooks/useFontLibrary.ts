@@ -6,7 +6,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { addBrowserFontFiles, type BrowserAddResult, pickBrowserFontFiles } from "@/lib/browserFonts";
 import { addBrowserFontArchives, isArchiveFile } from "@/lib/browserFontArchives";
-import { type StitchAddResult, addStitchFolder, addStitchZips } from "@/lib/browserStitchFonts";
+import {
+  type StitchAddResult,
+  addStitchFolder,
+  addStitchZips,
+  notAStitchFolder,
+  stitchNotice,
+  zipStitchFolder,
+} from "@/lib/browserStitchFonts";
 import type { DroppedFolder } from "@/hooks/useFontDrop";
 import { addNoticeWithArchives } from "@/lib/fontArchiveText";
 import { FONT_LIBRARY_CHANGED } from "@/lib/fontSyncModel";
@@ -249,10 +256,19 @@ export function useFontLibrary(
       try {
         if (files && isTauri) {
           // A drop on the desktop: the bytes go to the host, which checks and copies them as Add
-          // font does (`specs/0087-image-clipboard-and-drop` criterion 19).
+          // font does (`specs/0087-image-clipboard-and-drop` criterion 19); a dropped Ink/Stitch
+          // folder goes as its zip (`specs/0160-embroidery` UX notes 27.3).
           const dropped = await Promise.all(
             files.map(async (file) => ({ name: file.name, bytes: Array.from(new Uint8Array(await file.arrayBuffer())) })),
           );
+          for (const folder of folders) {
+            const zip = await zipStitchFolder(folder.name, folder.files);
+            if (zip) {
+              dropped.push({ name: `${folder.name}.zip`, bytes: Array.from(zip) });
+            } else {
+              stitchNotices.push(notAStitchFolder(folder.name));
+            }
+          }
           result = await invoke<AddResult>("add_dropped_fonts", { files: dropped });
         } else if (files) {
           // Loose fonts in one transaction, then each archive in one of its own (`0083`
@@ -264,9 +280,7 @@ export function useFontLibrary(
           // A dropped folder is an Ink/Stitch font when it holds a font.json (UX notes 27.3).
           for (const folder of folders) {
             const notice = await addStitchFolder(folder.name, folder.files);
-            stitchNotices.push(
-              notice ?? { kind: "refusal", text: `${folder.name}: not an Ink/Stitch font folder. Nothing was added.` },
-            );
+            stitchNotices.push(notice ?? notAStitchFolder(folder.name));
           }
           const rest = [...files.filter((file) => !isArchiveFile(file)), ...stitched.rest];
           const loose = await addBrowserFontFiles(rest.filter((file) => !isArchiveFile(file)));
@@ -283,6 +297,10 @@ export function useFontLibrary(
       }
       if (!result) {
         return null;
+      }
+      // The desktop host checked the Ink/Stitch zips itself (`specs/0160-embroidery` criterion 161).
+      for (const added of "stitch" in result ? (result.stitch ?? []) : []) {
+        stitchNotices.push(stitchNotice(added.name, added.outcome, added.notice));
       }
       if (stitchNotices.length > 0 && result.added.length === 0 && (result.archives ?? []).length === 0) {
         // Only Ink/Stitch fonts were added: their own notices (UX notes 27.3).

@@ -80,7 +80,10 @@ pub use recent_workspaces::{
 };
 pub use recovery_copies::{ListedCopy, RecoveryError, RecoveryFolder, SessionLock};
 pub use room_keys::{decode_room_keys, encode_room_keys};
-pub use stitch_font_files::{STITCH_FONTS_FOLDER, write_synced_stitch_font};
+pub use stitch_font_files::{
+    RemovedStitchFonts, STITCH_FONTS_FOLDER, StitchFontFile, add_stitch_font, list_stitch_fonts,
+    remove_stitch_fonts, write_synced_stitch_font,
+};
 pub use workspace::{
     MARKER_DIR, MARKER_FILE, ScannedEntry, ScannedKind, WORKSPACE_FORMAT_VERSION, WorkspaceError,
     create_document, create_folder, fresh_workspace_id, marker_text, move_entry, open_workspace,

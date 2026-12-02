@@ -3,11 +3,11 @@
 //! written into the Curvyo font folder under the rules of Add font; a font deleted on another
 //! device goes to the operating system's trash. The commands decide nothing about the sync.
 
-use std::path::PathBuf;
-
 use tauri::{AppHandle, State};
 
-use crate::fonts::{FaceToRemove, FontFiles, RemovedFonts, fonts_dir};
+use crate::fonts::{
+    FaceToRemove, FontFiles, RemovedFonts, fonts_dir, remove_listed, stitch_fonts_dir,
+};
 
 /// One font that arrived: its name, folder, bytes and licence files.
 #[derive(serde::Deserialize)]
@@ -83,29 +83,34 @@ pub(crate) async fn add_synced_stitch_fonts(
     app: AppHandle,
     fonts: Vec<ArrivedStitchFont>,
 ) -> Result<Vec<&'static str>, String> {
-    let dir = fonts_dir(&app)?
-        .parent()
-        .map(|parent| parent.join(curvyo_storage_io::STITCH_FONTS_FOLDER))
-        .ok_or_else(|| "the data folder is not available".to_owned())?;
-    tauri::async_runtime::spawn_blocking(move || {
-        fonts
-            .iter()
-            .map(|font| {
-                outcome(&curvyo_storage_io::write_synced_stitch_font(
-                    &dir,
-                    &font.file_name,
-                    &font.bytes,
-                ))
-            })
-            .collect()
-    })
-    .await
-    .map_err(|error| error.to_string())
+    let dir = stitch_fonts_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || write_all_stitch(&dir, &fonts))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// Keeps each arrived zip that Add font's check accepts (ADR 0099), as the browser does.
+fn write_all_stitch(dir: &std::path::Path, fonts: &[ArrivedStitchFont]) -> Vec<&'static str> {
+    fonts
+        .iter()
+        .map(|font| {
+            let accepted = curvyo_ui_core::check_stitch_font(&font.bytes, &font.file_name)
+                .is_some_and(|checked| checked.refused.is_none());
+            if !accepted {
+                return "refused";
+            }
+            outcome(&curvyo_storage_io::write_synced_stitch_font(
+                dir,
+                &font.file_name,
+                &font.bytes,
+            ))
+        })
+        .collect()
 }
 
 /// Moves the files of the listed faces to the operating system's trash (a font deleted on
 /// another device, criterion 11), under the rules of Remove: only files in the Curvyo folder
-/// whose faces are all given.
+/// whose faces are all given, and kept Ink/Stitch zips.
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
 pub(crate) fn trash_font_files(
@@ -113,13 +118,13 @@ pub(crate) fn trash_font_files(
     faces: Vec<FaceToRemove>,
     files: State<'_, FontFiles>,
 ) -> Result<RemovedFonts, String> {
-    let dir = fonts_dir(&app)?;
-    let faces: Vec<(PathBuf, u32)> = faces
-        .into_iter()
-        .filter_map(|face| files.path_of(&face.id).map(|path| (path, face.index)))
-        .collect();
-    let report = curvyo_storage_io::trash_font_files(&dir, &faces);
-    Ok(RemovedFonts::from_report(report))
+    Ok(remove_listed(
+        &files,
+        &fonts_dir(&app)?,
+        &stitch_fonts_dir(&app)?,
+        faces,
+        true,
+    ))
 }
 
 #[cfg(test)]
@@ -137,5 +142,27 @@ mod tests {
             documents: Vec::new(),
         }];
         assert_eq!(write_all(dir.path(), &fonts), ["refused"]);
+    }
+
+    /// EM59: an arrived zip whose licence Add font refuses is not kept, as in the browser.
+    #[test]
+    fn em59_an_arrived_zip_is_kept_only_when_its_licence_passes() {
+        let dir = tempfile::tempdir().unwrap();
+        let bytes = std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../curvyo-text-core/tests/fixtures/stitch_font/curvyo_stitch_test.zip"),
+        )
+        .unwrap();
+        let fonts = [
+            ArrivedStitchFont {
+                file_name: "a.zip".to_owned(),
+                bytes: bytes.clone(),
+            },
+            ArrivedStitchFont {
+                file_name: "junk.zip".to_owned(),
+                bytes: b"nope".to_vec(),
+            },
+        ];
+        assert_eq!(write_all_stitch(dir.path(), &fonts), ["written", "refused"]);
     }
 }

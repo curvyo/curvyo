@@ -91,6 +91,26 @@ async function keep(name: string, family: string, bytes: Uint8Array): Promise<"w
   }
 }
 
+/** The notice of one Ink/Stitch zip Add font checked: kept (`"added"`), `"present"` already,
+ * `"refused"` with the check's notice, or not kept for lack of room (`"failed"`). The same words
+ * on both hosts. */
+export function stitchNotice(
+  name: string,
+  outcome: "added" | "present" | "refused" | "failed",
+  notice?: string | null,
+): StitchAddResult["notices"][number] {
+  switch (outcome) {
+    case "added":
+      return { kind: "success", text: `${shown(name)}: 1 font added.` };
+    case "present":
+      return { kind: "success", text: `${shown(name)}: already there.` };
+    case "refused":
+      return { kind: "refusal", text: notice ?? `${shown(name)}: Nothing was added.` };
+    default:
+      return { kind: "refusal", text: `${shown(name)}: there is no room to keep it. Nothing was added.` };
+  }
+}
+
 /** Checks and keeps the zip `bytes` named `name`; `null` when it holds no Ink/Stitch font. */
 async function addOne(name: string, bytes: Uint8Array): Promise<StitchAddResult["notices"][number] | null> {
   const checked = JSON.parse(stitch_font_check(bytes, name)) as Checked;
@@ -98,16 +118,10 @@ async function addOne(name: string, bytes: Uint8Array): Promise<StitchAddResult[
     return null;
   }
   if (checked.refused) {
-    return { kind: "refusal", text: checked.refused };
+    return stitchNotice(name, "refused", checked.refused);
   }
   const written = await keep(name, checked.family ?? name, bytes);
-  if (written === "present") {
-    return { kind: "success", text: `${shown(name)}: already there.` };
-  }
-  if (written !== "written") {
-    return { kind: "refusal", text: `${shown(name)}: there is no room to keep it. Nothing was added.` };
-  }
-  return { kind: "success", text: `${shown(name)}: 1 font added.` };
+  return stitchNotice(name, written === "written" ? "added" : written === "present" ? "present" : "failed");
 }
 
 /** Adds the zips among `files` that hold an Ink/Stitch font; the other files are `rest`. */
@@ -127,12 +141,10 @@ export async function addStitchZips(files: File[]): Promise<StitchAddResult> {
   return result;
 }
 
-/** Adds a dropped folder `folder` whose `files` hold an Ink/Stitch font (a `font.json` among
- * them): zipped by the engine the same way on every device. `null` when it is no such folder. */
-export async function addStitchFolder(
-  folder: string,
-  files: { path: string; file: File }[],
-): Promise<StitchAddResult["notices"][number] | null> {
+/** The zip of a dropped folder `folder` whose `files` hold an Ink/Stitch font (a `font.json`
+ * among them), zipped by the engine the same way on every device; `null` when it is no such
+ * folder. */
+export async function zipStitchFolder(folder: string, files: { path: string; file: File }[]): Promise<Uint8Array | null> {
   if (!files.some((f) => f.path === "font.json")) {
     return null;
   }
@@ -145,10 +157,22 @@ export async function addStitchFolder(
     at += blob.byteLength;
   }
   const zip = stitch_folder_zip(folder, files.map((f) => f.path).join("\n"), lengths, joined);
-  if (zip.length === 0) {
-    return null;
-  }
-  return addOne(`${folder}.zip`, zip);
+  return zip.length === 0 ? null : zip;
+}
+
+/** The refusal of a dropped folder that holds no Ink/Stitch font (UX notes 27.3). */
+export function notAStitchFolder(folder: string): StitchAddResult["notices"][number] {
+  return { kind: "refusal", text: `${folder}: not an Ink/Stitch font folder. Nothing was added.` };
+}
+
+/** Adds a dropped folder `folder` whose `files` hold an Ink/Stitch font. `null` when it is no
+ * such folder. */
+export async function addStitchFolder(
+  folder: string,
+  files: { path: string; file: File }[],
+): Promise<StitchAddResult["notices"][number] | null> {
+  const zip = await zipStitchFolder(folder, files);
+  return zip === null ? null : addOne(`${folder}.zip`, zip);
 }
 
 /** The Curvyo block's Ink/Stitch faces: one per kept zip, kind "stitch". */

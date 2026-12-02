@@ -3,7 +3,6 @@
 // budgets allow and what arrived; this module reads and writes the font files through the host,
 // hashes them (the same SHA-256 as the entry key), carries a family's tags, star and Cuttable
 // between the font library file and the group, and refreshes the listing after a write.
-import { STITCH_FONT_PREFIX } from "@/lib/browserStitchFonts";
 import {
   FONT_LIBRARY_CHANGED,
   type FontFileInfo,
@@ -162,7 +161,7 @@ export class FontSync {
       file_name: file.file,
       folder: file.folder,
       ...meta,
-      ...(file.id.startsWith(STITCH_FONT_PREFIX) ? { entry_kind: "inkstitch" } : {}),
+      ...(file.stitch ? { entry_kind: "inkstitch" } : {}),
     };
     const out = JSON.parse(group.library_font_set(JSON.stringify(input), bytes)) as { hash?: string; notice?: string };
     if (out.hash !== undefined) {

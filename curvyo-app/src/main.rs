@@ -66,6 +66,7 @@ mod raster;
 mod raw_ipc;
 mod recovery;
 mod state;
+mod stitch_fonts;
 mod svg_export;
 #[cfg(target_os = "linux")]
 mod svg_preview;

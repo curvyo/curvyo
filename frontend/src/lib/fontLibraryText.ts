@@ -36,6 +36,8 @@ export interface AddResult {
   present: string[];
   notFonts: string[];
   archives?: ArchiveResult[];
+  /** The desktop's Ink/Stitch zips (`specs/0160-embroidery` criterion 161). */
+  stitch?: { name: string; outcome: "added" | "present" | "refused" | "failed"; notice: string | null }[];
 }
 
 /** The notice of an Add (criteria 22, 23): what happened, the names of the refused and present

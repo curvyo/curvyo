@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use tauri::AppHandle;
 
-use crate::fonts::{AddedFonts, add_paths, fonts_dir};
+use crate::fonts::{AddedFonts, add_paths, fonts_dir, stitch_fonts_dir};
 
 /// One file dropped on the Fonts tab: its name as the page saw it and its bytes.
 #[derive(serde::Deserialize)]
@@ -60,10 +60,11 @@ pub(crate) async fn add_dropped_fonts(
     files: Vec<DroppedFont>,
 ) -> Result<AddedFonts, String> {
     let dir = fonts_dir(&app)?;
+    let stitch_dir = stitch_fonts_dir(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let root = staging_root();
         let staged = stage(&root, &files);
-        let report = staged.map(|paths| add_paths(&dir, paths));
+        let report = staged.map(|paths| add_paths(&dir, &stitch_dir, paths));
         let _ = std::fs::remove_dir_all(&root);
         report.map_err(|error| error.to_string())
     })
@@ -117,7 +118,7 @@ mod tests {
         let root = staging_root();
         let target = staging_root();
         let paths = stage(&root, &[dropped("notes.ttf", b"not a font")]).unwrap();
-        let report = add_paths(&target, paths);
+        let report = add_paths(&target, &target.join("stitch"), paths);
         let json = serde_json::to_value(&report).unwrap();
         assert_eq!(json["notFonts"], serde_json::json!(["notes.ttf"]));
         assert_eq!(json["added"], serde_json::json!([]));

@@ -1222,13 +1222,19 @@ Deviations and findings (Proposal):
 - **Shapes (162):** a run is drawn as a 0.4 mm stroke at the font's own size; overlapping
   elements are wound alike so they fill as one under nonzero.
 - **Text on a path** in an Ink/Stitch font sews its shapes by the operation's kind.
-- **Desktop partly wired (open for the lead):** arrived Ink/Stitch zips are kept in
-  `stitch-fonts/` beside the Curvyo font folder (`curvyo-storage-io/src/stitch_font_files.rs`,
-  command `add_synced_stitch_fonts`). Not built: the desktop listing of that folder
-  (`font_folder_list`, `font_bytes`, `remove_font_files`), its hashes in `font_host_hashes`
-  (so after a restart an E14 desktop does not supply the zip again yet), and the stitch branch
-  of `add_font_files` / `add_dropped_fonts` (a stitch zip picked there takes the archive path
-  and is refused as before). Criterion 161 holds in the browser build only.
+- **Desktop (finished 2026-12-02):** the desktop keeps Ink/Stitch zips in `stitch-fonts/` beside
+  the Curvyo font folder (`curvyo-storage-io/src/stitch_font_files.rs`: `list_stitch_fonts`,
+  `add_stitch_font`, `remove_stitch_fonts`). `font_folder_list` lists each zip as one face of
+  kind `stitch` in the Curvyo block, so `font_bytes` hands the zip, the page hashes it for
+  `font_host_hashes` and supplies it again after a restart; `add_font_files` and
+  `add_dropped_fonts` take a zip holding an Ink/Stitch font through the browser's check, now
+  `curvyo-ui-core::check_stitch_font` (the wasm `stitch_font_check` is its JSON), and report it
+  in `stitch` (the page words the notices as the browser's); a dropped folder goes as the zip the
+  engine makes of it; `remove_font_files` and `trash_font_files` take kept zips away;
+  `add_synced_stitch_fonts` refuses a zip the check refuses, as the browser does. The page sends
+  `entry_kind: "inkstitch"` by the listed face's kind on both hosts (it read the browser's id
+  prefix). Host-seam tests: `curvyo-app` `fonts::stitch_tests`, `synced_fonts` `em59_*`,
+  `curvyo-storage-io` `stitch_font_files`. Criterion 161 holds in both builds.
 - **Browser:** the Fonts tab row and preview of an Ink/Stitch font are drawn by the engine (as a
   single-line face's); Remove deletes its zip; the info panel's licence is `font.json`'s
   `font_license`.
