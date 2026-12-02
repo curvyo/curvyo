@@ -226,6 +226,42 @@ export function OperationGlyph({ kind, size = 16 }: { kind: OperationKind; size?
           ))}
         </svg>
       );
+    // `0160` 26.1: Pattern stitch's diamonds on a line, Cross stitch's four X's, Tartan's plaid.
+    case "pattern_stitch":
+      return (
+        <svg {...common}>
+          <line x1="1" y1="12" x2="15" y2="12" />
+          {[4, 8, 12].map((x) => (
+            <polygon key={x} points={`${x},5.5 ${x + 2},8.5 ${x},11.5 ${x - 2},8.5`} strokeWidth={1.25} strokeLinejoin="round" />
+          ))}
+        </svg>
+      );
+    case "cross_stitch":
+      return (
+        <svg {...common} strokeWidth={1.25}>
+          {[
+            [0, 0],
+            [6, 0],
+            [0, 6],
+            [6, 6],
+          ].map(([dx, dy]) => (
+            <g key={`${dx}-${dy}`}>
+              <line x1={3 + dx} y1={3 + dy} x2={7 + dx} y2={7 + dy} />
+              <line x1={7 + dx} y1={3 + dy} x2={3 + dx} y2={7 + dy} />
+            </g>
+          ))}
+        </svg>
+      );
+    case "tartan":
+      return (
+        <svg {...common} strokeWidth={1}>
+          <rect x="1.5" y="1.5" width="13" height="13" />
+          <line x1="5.5" y1="1.5" x2="5.5" y2="14.5" strokeWidth={2.5} />
+          <line x1="11" y1="1.5" x2="11" y2="14.5" />
+          <line x1="1.5" y1="5.5" x2="14.5" y2="5.5" strokeWidth={2.5} />
+          <line x1="1.5" y1="11" x2="14.5" y2="11" />
+        </svg>
+      );
     // `0160` 20.1: two rails widening to the right with a 1 px zigzag between them.
     case "satin_column":
       return (

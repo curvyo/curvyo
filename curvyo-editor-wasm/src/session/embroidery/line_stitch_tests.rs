@@ -66,10 +66,13 @@ fn c34_the_select_bar_offers_the_line_stitches_after_running_and_a_press_creates
             KindView::ZigzagStitch,
             KindView::EStitch,
             KindView::Ripple,
+            KindView::PatternStitch,
             KindView::Guided,
             KindView::Meander,
             KindView::Circular,
-            KindView::Gradient
+            KindView::Gradient,
+            KindView::CrossStitch,
+            KindView::Tartan
         ]
     );
     let bean = s.press_operation_kind("bean_stitch", false).unwrap();

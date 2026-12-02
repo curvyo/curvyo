@@ -191,13 +191,14 @@ fn c81_the_slice_7_kinds_end_row_2_and_meander_creates_meander_1() {
     let kinds = s.operations_view().unwrap().select_bar_kinds.unwrap();
     let rows: Vec<(KindView, bool)> = kinds.iter().map(|k| (k.kind, k.second_row)).collect();
     assert_eq!(
-        rows[rows.len() - 4..],
+        rows[rows.len() - 6..rows.len() - 2],
         [
             (KindView::Guided, true),
             (KindView::Meander, true),
             (KindView::Circular, true),
             (KindView::Gradient, true),
-        ]
+        ],
+        "slice 13 puts Cross stitch and Tartan after them (criterion 146)"
     );
     let op = s.press_operation_kind("meander", false).unwrap();
     let page = s.active_embroidery().unwrap();

@@ -1043,7 +1043,19 @@ impl DocumentVersion {
 /// extension): a Tool down Z above Tool up Z reads as the defaults with a notice; nothing is
 /// rewritten on read. Goldens (in `curvyo-editor-wasm`): `plotter_page_v95.curvyo`,
 /// `plotter_page_damaged_v95.curvyo`.
-pub const CURRENT_FORMAT_VERSION: u32 = 95;
+///
+/// Version 96 (`specs/0160-embroidery` slice 13, criterion 156, `adrs.md` EM53; the number is
+/// fixed at the final PR): an embroidery operation may be of kind `pattern_stitch`
+/// `{ motif, repeat_length_mm, width_pct, stitch_length_mm }`, `cross_stitch` `{ cell_mm,
+/// angle_deg, coverage_pct, method, repeats }` or `tartan` `{ sett: [{ colour, width_mm }],
+/// symmetric, angle_deg, row_spacing_mm, stitch_length_mm }`, and a fill operation may hold
+/// `fill_pattern` `{ motif, spacing_x_mm, spacing_y_mm, mode }`; a motif is a node id. Opaque here
+/// and read by the embroidery extension. A file of 95 or lower opens and exports unchanged; a
+/// build that stops at 95 refuses this build's files by version. Damage (read by the extension):
+/// an empty sett reads as the default sett, a Coverage of 0 as 50 % and a motif id that names no
+/// item as no motif, each with a notice; nothing is rewritten on read. Goldens (in
+/// `curvyo-editor-wasm`): `embroidery_page_v96.curvyo`, `embroidery_page_damaged_v96.curvyo`.
+pub const CURRENT_FORMAT_VERSION: u32 = 96;
 
 pub(crate) const ROOT_MAP: &str = "root";
 pub(crate) const KEY_FORMAT_VERSION: &str = "format_version";

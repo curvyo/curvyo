@@ -97,7 +97,9 @@ pub use operation::{KEY_THREAD, OpKind, ThreadColour};
 pub use operation_settings::{
     EmbroiderySettings, Field, RippleDirection, StitchSide, edit_setting,
 };
-pub use pattern_input::{FillPatternInput, PatternInput, default_spacing, normalised};
+pub use pattern_input::{
+    FillPatternInput, PatternInput, default_spacing, flattened, motif_repeat_length, normalised,
+};
 pub use pec_write::{PEC_MAX_STEP, pec_colours, write_pec};
 pub use pes_write::write_pes;
 pub use plan::{

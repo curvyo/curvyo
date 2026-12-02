@@ -2264,3 +2264,125 @@ fn c115_play_and_scrub(
         );
     }
 }
+
+/// An embroidery page with one operation of `kind` on the item `item` makes, its settings
+/// `settings` plus, when `motif` is set, a motif path of that page's `motif_key` (`Value::Null`
+/// for none) holding the id of a 4 x 2 mm "V" or a 10 mm square ring.
+fn pattern_session(
+    kind: &str,
+    item: ItemOf,
+    settings: Value,
+    motif_key: Option<&str>,
+) -> (Session, NodeId) {
+    let (d, page) = family_document("curvyo.embroidery");
+    let o = page.origin;
+    let it = item(&d, o);
+    let op = operation(&d, &page, kind, 0, &[it]);
+    let Value::Object(mut value) = settings else {
+        unreachable!()
+    };
+    if let Some(key) = motif_key {
+        let motif = if kind == "pattern_stitch" {
+            path(
+                &d,
+                &[
+                    Point::new(o.x + 140.0, o.y + 5.0),
+                    Point::new(o.x + 142.0, o.y + 3.0),
+                    Point::new(o.x + 144.0, o.y + 5.0),
+                ],
+                false,
+                9_000,
+            )
+        } else {
+            square(&d, Point::new(o.x + 135.0, o.y + 5.0), 10.0, 9_000)
+        };
+        let id = serde_json::to_value(motif).unwrap();
+        match key {
+            "fill_pattern" => {
+                value.insert(key.into(), json!({ "motif": id, "spacing_x_mm": 12.0, "spacing_y_mm": 12.0, "mode": "add" }));
+            }
+            _ => {
+                value.insert(key.into(), id);
+            }
+        }
+    }
+    d.write_operation_settings(
+        curvyo_document_core::SettingsStep::EditSettings,
+        &[curvyo_document_core::SettingsWrite {
+            operation: op,
+            value: Some(value),
+        }],
+    )
+    .unwrap();
+    (session_of(&d, &page), it)
+}
+
+/// `0160` criterion 157 (`adrs.md` EM53): a Pattern stitch on a 1 m line within a frame, a
+/// 100 x 100 mm Tatami with a fill pattern, a Cross stitch at Cell 2 mm within 25 ms and a Tartan
+/// of six stripes within 50 ms, each rebuilt after a move, and a frame without an edit.
+#[test]
+fn e157_the_pattern_kinds_rebuilt_after_a_move() {
+    let hundred: ItemOf = |d, o| square(d, Point::new(o.x + 20.0, o.y + 20.0), 100.0, 10);
+    let six = json!([
+        {"colour": "#C62828", "width_mm": 6.0}, {"colour": "#1A1A1A", "width_mm": 3.0},
+        {"colour": "#F2C400", "width_mm": 1.5}, {"colour": "#1F4E9C", "width_mm": 4.0},
+        {"colour": "#2E7D32", "width_mm": 2.0}, {"colour": "#FFFFFF", "width_mm": 1.0}
+    ]);
+    let cases: [(&str, ItemOf, Value, Option<&str>, Duration); 4] = [
+        (
+            "pattern_stitch",
+            metre_line,
+            json!({"repeat_length_mm": 4.0, "thread_colour": "#1E50A0"}),
+            Some("motif"),
+            FRAME,
+        ),
+        (
+            "tatami",
+            hundred,
+            json!({"row_spacing_mm": 0.25, "thread_colour": "#C8102E"}),
+            Some("fill_pattern"),
+            Duration::from_millis(25),
+        ),
+        (
+            "cross_stitch",
+            hundred,
+            json!({"cell_mm": 2.0, "thread_colour": "#C8102E"}),
+            None,
+            Duration::from_millis(25),
+        ),
+        (
+            "tartan",
+            hundred,
+            json!({"sett": six, "thread_colour": "#C8102E"}),
+            None,
+            Duration::from_millis(50),
+        ),
+    ];
+    for (kind, item, settings, motif, budget) in cases {
+        let (mut s, it) = pattern_session(kind, item, settings, motif);
+        let _ = s.frame_draw_list();
+        let _ = s.stitch_regenerations_for_tests();
+        let at = first_anchor(&s, it);
+        // A Cross stitch does not shift with its area (its grid stays at the page origin), so its
+        // live frame of the move rebuilds it and the release reuses that: both are timed.
+        s.pointer_hover(at, false, false);
+        s.pointer_down(at, false);
+        let to = Point::new(at.x + 2.0, at.y + 1.0);
+        let ((), took) = cpu_time::cpu_time_of(|| {
+            s.pointer_hover(to, false, false);
+            let _ = s.frame_draw_list();
+            s.pointer_up(to, false, false);
+            let _ = s.frame_draw_list();
+        });
+        assert!(s.stitch_regenerations_for_tests() >= 1, "{kind}");
+        check(&format!("0160 157: the {kind} item rebuilt"), took, budget);
+        let ((), still) = cpu_time::cpu_time_of(|| {
+            let _ = s.frame_draw_list();
+        });
+        check(
+            &format!("0160 157: a {kind} frame without an edit"),
+            still,
+            FRAME,
+        );
+    }
+}

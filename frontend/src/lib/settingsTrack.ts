@@ -97,6 +97,21 @@ const FAMILY_OF_KIND: Readonly<Record<string, Readonly<Record<string, SettingsTr
     lines: whole(2, 50),
     spacing_mm: { min: 0.3, max: 20, step: 0.1, decimals: 1 },
   },
+  // `0160` 26.4, 26.6 and 26.7: the pattern kinds' numbers.
+  pattern_stitch: {
+    repeat_length_mm: { min: 1, max: 50, step: 0.1, decimals: 1 },
+    width_pct: whole(10, 400),
+  },
+  cross_stitch: {
+    cell_mm: { min: 1, max: 10, step: 0.1, decimals: 1 },
+    angle_deg: whole(0, 89),
+    coverage_pct: whole(1, 100),
+    repeats: whole(1, 3),
+  },
+  tartan: {
+    row_spacing_mm: { min: 0.2, max: 5, step: 0.1, decimals: 1 },
+    stitch_length_mm: { min: 1, max: 10, step: 0.1, decimals: 1 },
+  },
   // `0160` 20.5: the Satin column's numbers and its underlays'.
   satin_column: {
     pull_comp_mm: { min: -0.5, max: 2, step: 0.01, decimals: 2 },
@@ -111,6 +126,13 @@ const FAMILY_OF_KIND: Readonly<Record<string, Readonly<Record<string, SettingsTr
   },
 };
 
+/** `0160` 26.5 and 26.7: a fill pattern's Spacing and a sett stripe's Width (`sett.width.<i>`). */
+function patternTrack(key: string): SettingsTrack | undefined {
+  if (key.startsWith("fill_pattern.spacing_")) return { min: 2, max: 200, step: 0.1, decimals: 1 };
+  if (key.startsWith("sett.width.")) return { min: 0.5, max: 100, step: 0.1, decimals: 1 };
+  return undefined;
+}
+
 /** The bar of family field `key` of an operation of `kind`; `limits` carries the machine's Max
  * speed and Z travel and a Drill's Depth (the end of its Peck bar). */
 export function familyTrack(
@@ -118,7 +140,7 @@ export function familyTrack(
   limits: { maxSpeed?: unknown; maxDepth?: unknown; depth_mm?: unknown },
   kind = "",
 ): SettingsTrack {
-  const base = FAMILY_OF_KIND[kind]?.[key] ?? FAMILY[key] ?? whole(0, 100);
+  const base = FAMILY_OF_KIND[kind]?.[key] ?? FAMILY[key] ?? patternTrack(key) ?? whole(0, 100);
   const ends: Record<string, unknown> = {
     speed: limits.maxSpeed,
     depth_mm: limits.maxDepth,

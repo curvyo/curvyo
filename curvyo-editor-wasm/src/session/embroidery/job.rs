@@ -42,6 +42,22 @@ pub(in crate::session) struct EmbroideryJob {
 }
 
 impl EmbroideryJob {
+    /// The job of a page of `n` operations before anything is planned.
+    fn empty(n: usize) -> Self {
+        Self {
+            damaged: 0,
+            plan: Arc::default(),
+            list_index: Vec::new(),
+            counts: vec![0; n],
+            outside: vec![Vec::new(); n],
+            narrow: vec![0; n],
+            no_area: vec![0; n],
+            no_rails: vec![Vec::new(); n],
+            guide_checks: vec![(Vec::new(), Vec::new()); n],
+            nodes: Vec::new(),
+        }
+    }
+
     /// Whether nothing is sewn.
     pub(in crate::session) fn is_empty(&self) -> bool {
         self.plan.blocks.is_empty()
@@ -124,19 +140,7 @@ impl Session {
         page: &EmbroideryPage,
         build: PlanBuild,
     ) -> EmbroideryJob {
-        let n = page.operations.len();
-        let mut job = EmbroideryJob {
-            damaged: 0,
-            plan: Arc::default(),
-            list_index: Vec::new(),
-            counts: vec![0; n],
-            outside: vec![Vec::new(); n],
-            narrow: vec![0; n],
-            no_area: vec![0; n],
-            no_rails: vec![Vec::new(); n],
-            guide_checks: vec![(Vec::new(), Vec::new()); n],
-            nodes: Vec::new(),
-        };
+        let mut job = EmbroideryJob::empty(page.operations.len());
         let guides = self.embroidery_guides(page);
         let centres = self.centre_records(page);
         let records = self.sewing_records(page);
@@ -147,13 +151,16 @@ impl Session {
         let leaves = self.output_leaves(&manufacturing);
         let geometry = self.leaf_geometries(&manufacturing, &leaves);
         let members = family_members(&page.operations, &leaves);
+        let patterns = self.embroidery_patterns(page, &manufacturing);
         let mut operations = Vec::new();
         let mut nodes: Vec<Vec<Option<NodeId>>> = Vec::new();
         for (list, (op, members)) in page.operations.iter().zip(&members).enumerate() {
             let Some(kind) = EmbroideryPage::kind_of(op) else {
                 continue;
             };
-            let (mut items, item_nodes) = self.embroidery_items(members, &leaves, &geometry);
+            let pattern = &patterns[list];
+            let members = without_motif(members, &leaves, pattern.motif);
+            let (mut items, item_nodes) = self.embroidery_items(&members, &leaves, &geometry);
             for (item, node) in items.iter_mut().zip(&item_nodes) {
                 if let Some(area) = node {
                     item.guide = guides.by_area.get(&(op.id, *area)).cloned();
@@ -181,14 +188,14 @@ impl Session {
             }
             let (settings, thread, bad) = page.effective(kind, op);
             let (sewing, bad_sewing) = EmbroideryPage::sewing_of(op);
-            job.damaged += bad + bad_sewing;
+            job.damaged += bad + bad_sewing + pattern.damaged;
             operations.push(PlanOperation {
                 kind,
                 settings,
                 thread,
                 items,
                 sewing,
-                pattern: curvyo_embroidery_core::PatternInput::default(),
+                pattern: pattern.input.clone(),
             });
             nodes.push(item_nodes);
             job.list_index.push(list);
@@ -280,6 +287,20 @@ impl Session {
                 assemble_plan(&ops, page.trim_over)
             })
     }
+}
+
+/// `members` without the leaf of `motif`: the motif item is never sewn by its own operation
+/// (`adrs.md` EM52).
+fn without_motif(
+    members: &[usize],
+    leaves: &[super::super::operations::index::IndexedLeaf],
+    motif: Option<NodeId>,
+) -> Vec<usize> {
+    members
+        .iter()
+        .copied()
+        .filter(|&m| motif.is_none() || super::super::output::select_id(&leaves[m]) != motif)
+        .collect()
 }
 
 /// What a stitch plan is assembled from beside its stitches: the page and its Trim over, and per

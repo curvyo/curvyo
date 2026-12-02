@@ -997,3 +997,108 @@ Implementer, 2026-12-01. Branch `story/machine-families-3`. pyembroidery read at
   within noise). A path costs 7 us apart from its anchors. **Open for the architect:** 200 ms
   holds only with fewer operations per anchor (a format change) or a new number (about 230 ms
   with margin); the test still asserts 200 ms.
+
+## Slice 13: patterns (criteria 146 to 157, Frage 498 C, Frage 503 default A)
+
+Format 96 on the branch (criterion 156; fixed at the final PR). Built 2026-12-02 on
+`story/machine-families-3`.
+
+### Upstream files at the pin `42e771e9` (checked 2026-12-02)
+
+- `lib/patterns.py` (95 lines): `_apply_stroke_patterns`, `_get_pattern_points`.
+- `lib/stitches/cross_stitch.py` (353), `lib/stitches/cross_stitch_half.py` (146) and the cross
+  geometry module at `lib/stitches/utils/cross_stitch.py` (486; EM50 asked the plan to confirm
+  this path).
+- `lib/stitches/tartan_fill.py` (828) and `lib/tartan/utils.py` (353; `stripes_to_shapes`,
+  `_stripes_to_sett`). `lib/tartan/palette.py`, `colors.py`, `svg.py` are not ported (no palette
+  codes, no SVG output).
+
+### Affected crates/modules
+
+- `curvyo-inkstitch-core`: `cross_stitch/` (`cells`, `cycles`), `tartan/`, `patterns`, `clip`
+  (own replacement of the shapely calls), `tatami_fill::drawn_rows_travel`; `NOTICE.md` rows.
+- `curvyo-embroidery-core`: `OpKind` Pattern stitch, Cross stitch, Tartan; ten fields
+  (`operation_settings/pattern.rs`); `op_patterns` (motif, sett, fill pattern stored beside the
+  numbers); `pattern_input`, `pattern_stitch`, `fill_pattern` (own code); per-run threads in
+  `ItemStitches` and the one-pass-per-thread assembly in `plan.rs`; four DST goldens.
+- `curvyo-render-core`: the three chip glyphs.
+- `curvyo-document-core`: `CURRENT_FORMAT_VERSION` 96 (the number only; the values are opaque).
+- `curvyo-editor-wasm`: `embroidery/patterns.rs` (the motif read in page mm, the motif look),
+  the commands in `embroidery/operations.rs`, the row view, the Select bar kinds; tests
+  `pattern_tests.rs`, `tests/embroidery_page_format_v96.rs`, budget `e157`.
+- `frontend`: glyphs, kind words, row 2 in two lines, the three rows, the Fill pattern group,
+  the sett list.
+
+### Tasks
+
+- [x] T1 Ports: cross stitch cells and cycles, half crosses, tartan, pattern crossings (150, 151, 149).
+- [x] T2 Kinds, fields, stored motif, sett and fill pattern with damage as default (146, 152, 156).
+- [x] T3 Pattern stitch bent repeat, fill pattern tiling, Add and Shift (147 to 149).
+- [x] T4 Per-run threads, one colour block per sett colour across items (151).
+- [x] T5 DST goldens `embroidery_pattern_stitch`, `_fill_pattern` (Add, Shift), `_cross_stitch`
+  (Full X, Half), `_tartan` (three colours, Symmetric on); every earlier golden byte-identical
+  (154, 155).
+- [x] T6 Set motif, Clear motif, Edit sett, fill pattern values; the motif never sewn by its own
+  operation; a stale id dropped at the next settings write (147, 149, 151, 156, EM52).
+- [x] T7 Format 96 goldens `embroidery_page_v96.curvyo` and its damaged variant (156).
+- [x] T8 Budgets (157), the motif look (153), the UI rows (146, 26.1 to 26.7).
+
+### Mapping onto upstream (finding 4)
+
+- **Cross stitch:** Full X is `simple_cross`, Upright `upright_cross`; Half sews the "/"
+  diagonal (upstream's flipped half cross) so the strip's "Half (/)" holds. Repeats r is
+  upstream's thread count 2r for full and upright crosses (each arm r times) and a bean stitch
+  of r - 1 for half crosses. Coverage is `fill_coverage` with upstream's +0.0001. The grid is at
+  the page's origin (upstream `canvas_grid_origin` on) and turns about it.
+- **Tartan:** Curvyo's Angle is upstream's `rotate`; the rows stay at upstream's default
+  `tartan_angle` of -45 degrees to the stripes. One row per thread: warp and weft rows alternate
+  at half the Row spacing, so each set's rows lie Row spacing apart. Widths are mm. Herringbone,
+  offsets, palette codes and narrow-stripe running stitches are left out.
+
+### Deviations and findings (Proposal, for the architect and the product owner)
+
+- **EM49 names the wrong function for Add.** `_apply_fill_patterns` removes fill points inside a
+  closed pattern; criterion 149's Add (a needle point at every crossing, the count equal to the
+  crossings) is the insertion loop of `_apply_stroke_patterns` with `_get_pattern_points` at
+  interval 1, offset 0. That is what is ported; the SPDX header and `NOTICE.md` say so.
+- **Storage key `fill_pattern`, not `pattern`.** Criterion 156 names a fill's group `pattern`,
+  which Meander's tile pick already stores; the group is `fill_pattern` `{ motif, spacing_x_mm,
+  spacing_y_mm, mode }`. A motif is the node id as `document.json` writes it.
+- **Criterion 150 "every needle point on a grid corner".** Upstream's cycles pass through each
+  cross's centre (travel under the arms, EM50), so the test reads "on a grid corner or a cell
+  centre" (a 1.5 mm grid at Cell 3 mm) and counts the 200 arms as consecutive needle-point pairs.
+- **Tartan routing.** Each stripe's part of the area is sewn on its own; a convex part (every
+  stripe of a convex area) back and forth with straight joins inside it, any other through the
+  port's travel fill along that part's outline. Upstream routes a colour's rows through one
+  travel graph of the whole area: 59 ms for six stripes at 100 mm against the 50 ms budget, the
+  back-and-forth 4 ms. Within each colour the warp stripes come before the weft stripes.
+- **Travel is not offered** on Cross stitch and Tartan rows (UX 26.6, 26.7 show the Order block
+  with Travel): both route themselves (cycles, travel inside each stripe), so the switch would
+  change nothing; the Order block shows Order, Trim after and Ties.
+- **Defaults while unset:** Repeat length reads the motif's length until set (Set motif writes
+  it); Spacing X and Y read the motif's box plus 2 mm until typed, and the fields show empty
+  until then (open: show the resolved default).
+- **A deleted motif** shows the "Some stored values could not be read" notice while its stale id
+  stays (criterion 156 asks the notice for the damaged file; the same read gives it after a
+  delete). Undo of the delete brings the motif back without a notice.
+- **UI simplified (open for the UX review):** the motif name is plain text, not the button that
+  selects the motif; a stripe's trash removes at once (no armed second press) and stripes move
+  by Alt+Up and Alt+Down only (no drag); the Tartan row's swatch shows the operation's thread,
+  not up to four sett colours (the view sends `swatch` for it).
+
+### Validation
+
+- `cargo test -p curvyo-inkstitch-core -p curvyo-embroidery-core`; DST goldens
+  `--test dst_goldens` (33 designs, the four new ones written with `CURVYO_UPDATE_GOLDEN=1`).
+- Session: `cargo test -p curvyo-editor-wasm --lib pattern_tests`; format:
+  `--test all embroidery_page_format_v96` (written with `CURVYO_WRITE_FIXTURES=1`).
+- Budgets, thread CPU, release, quiet machine (`--test budget e157`), each the move's live frame
+  and its release timed together:
+
+  | Case | Budget | Measured |
+  |---|---|---|
+  | Pattern stitch on a 1 m line | 16 ms | 1.3 ms |
+  | 100 x 100 mm Tatami with a fill pattern | 25 ms | 7.0 ms |
+  | 100 x 100 mm Cross stitch at Cell 2 mm | 25 ms | 4.7 ms |
+  | 100 x 100 mm Tartan of six stripes | 50 ms | 12.3 ms |
+  | A frame without an edit (each) | 16 ms | 0.3 to 0.9 ms |

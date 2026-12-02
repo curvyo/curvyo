@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef } from "react";
-import { Activity, Anchor, Dices, Equal, Layers, Minus, RotateCcw, RotateCw, Route, Rows3, SquareDashed } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Activity, Anchor, Dices, Equal, FlipHorizontal2, Layers, Minus, RotateCcw, RotateCw, Route, Rows3, SquareDashed, X } from "lucide-react";
 
+import { RowTrash } from "@/components/panel/FontTreeRows";
 import { MaterialPick } from "@/components/panel/MaterialPick";
 import { TabsGlyph } from "@/components/panel/OperationGlyphs";
 import { OutputPick } from "@/components/panel/OutputPick";
@@ -173,6 +174,31 @@ const EMBROIDERY: Record<string, NumberField[][]> = {
       { key: "width_mm", label: "Width", unit: "mm", unitWords: MM, width: 112 },
     ],
   ],
+  // `0160` 26.4, 26.6 and 26.7: Pattern stitch, Cross stitch and Tartan.
+  pattern_stitch: [
+    [
+      { key: "repeat_length_mm", label: "Repeat length", prefix: "Repeat", unit: "mm", unitWords: MM, width: 112 },
+      { key: "width_pct", label: "Width", unit: "%", unitWords: "percent", width: 112 },
+    ],
+    [{ key: "stitch_length_mm", label: "Stitch length", prefix: "Length", unit: "mm", unitWords: MM, width: 112 }],
+  ],
+  cross_stitch: [
+    [
+      { key: "cell_mm", label: "Cell", unit: "mm", unitWords: MM, width: 112 },
+      { key: "angle_deg", label: "Angle", unit: "°", unitWords: "degrees", width: 112 },
+    ],
+    [
+      { key: "coverage_pct", label: "Coverage", unit: "%", unitWords: "percent", width: 112 },
+      { key: "repeats", label: "Repeats", unit: "×", unitWords: "times", width: 112 },
+    ],
+  ],
+  tartan: [
+    [
+      { key: "angle_deg", label: "Angle", unit: "°", unitWords: "degrees", width: 112 },
+      { key: "row_spacing_mm", label: "Row spacing", prefix: "Rows", unit: "mm", unitWords: MM, width: 112 },
+    ],
+    [{ key: "stitch_length_mm", label: "Stitch length", prefix: "Length", unit: "mm", unitWords: MM, width: 112 }],
+  ],
   // `0160` 19.4: the Ripple's Lines and Spacing, its Direction strip, then Stitch length.
   ripple: [
     [
@@ -290,6 +316,37 @@ function TilePreview({ lines }: { lines: TileOption["lines"] }) {
 function itemCentreOf(value: unknown): { own: boolean } | null {
   if (typeof value !== "object" || value === null) return null;
   return { own: (value as { own?: unknown }).own === true };
+}
+
+/** `0160` 26.6: Cross stitch's Method strip. */
+const CROSS_METHODS = [
+  { id: "full", label: "Full X", tooltip: "Full X", content: "Full X" },
+  { id: "half", label: "Half (/)", tooltip: "Half (/)", content: "Half" },
+  { id: "upright", label: "Upright (+)", tooltip: "Upright (+)", content: "Upright" },
+];
+/** `0160` 26.5: the fill pattern's Mode strip. */
+const PATTERN_MODES = strip([
+  ["add", "Add"],
+  ["shift", "Shift"],
+]);
+/** `0160` criterion 149: the six fills with a Fill pattern group. */
+const FILL_PATTERN_KINDS = new Set(["tatami", "contour", "guided", "meander", "circular", "gradient"]);
+const SPACING_X: NumberField = { key: "fill_pattern.spacing_x_mm", label: "Spacing X", prefix: "X", unit: "mm", unitWords: MM, width: 112 };
+const SPACING_Y: NumberField = { key: "fill_pattern.spacing_y_mm", label: "Spacing Y", prefix: "Y", unit: "mm", unitWords: MM, width: 112 };
+
+/** A row's motif as the session sends it (`0160` 26.3): its name, `null` without one. */
+function motifOf(value: unknown): { name: string } | null {
+  if (typeof value !== "object" || value === null) return null;
+  const name = (value as { name?: unknown }).name;
+  return typeof name === "string" ? { name } : null;
+}
+
+/** A Tartan's sett as the session sends it (`0160` 26.7). */
+function settOf(value: unknown): { colour: string; widthMm: number }[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((s): s is { colour: string; widthMm: number } => typeof s === "object" && s !== null && typeof s.colour === "string" && typeof s.widthMm === "number")
+    .map((s) => ({ colour: s.colour, widthMm: s.widthMm }));
 }
 
 /** The fills with an End row spacing (`0160` 21.3). */
@@ -435,6 +492,8 @@ const DIRECTIONS = strip([
 export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHeight, hsv = NO_COLOUR }: FamilyBodyProps) {
   const box = useRef<HTMLDivElement>(null);
   const patternButton = useRef<HTMLButtonElement>(null);
+  // `0160` UX 26.7, `0081`: the sett stripe whose trash is armed (a second press removes it).
+  const [armedStripe, setArmedStripe] = useState<number | null>(null);
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return undefined;
@@ -584,6 +643,112 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
         ) : null}
       </div>
     ) : null;
+  // `0160` UX 26.3: the Motif row, its Set motif greyed with the cause, and Clear motif.
+  const motifRow = (field: string) => {
+    const motif = motifOf(body.fields.motif);
+    const cause = typeof body.fields.motifCause === "string" ? body.fields.motifCause : null;
+    return (
+      <div className={`${ROW} h-7 w-[228px]`}>
+        <span className={`min-w-0 flex-1 truncate ${motif ? "text-xs text-[var(--toolbar-icon)]" : MUTED}`}>
+          {motif ? `Motif: ${motif.name}` : "No motif"}
+        </span>
+        <Tooltip side="bottom" offset={6} content={cause ?? "Set motif"}>
+          <button
+            type="button"
+            aria-disabled={cause !== null}
+            className={`${TEXT_BUTTON} shrink-0 ${cause !== null ? "opacity-50" : ""}`}
+            onClick={() => {
+              if (cause === null) onEdit(field, "set");
+            }}
+          >
+            Set motif
+          </button>
+        </Tooltip>
+        {motif ? (
+          <Tooltip side="bottom" offset={6} content="Clear motif">
+            <button type="button" aria-label="Clear motif" className={SEED_BUTTON} onClick={() => onEdit(field, "clear")}>
+              <X {...GLYPH} aria-hidden />
+            </button>
+          </Tooltip>
+        ) : null}
+      </div>
+    );
+  };
+  // `0160` UX 26.5: the Fill pattern group of the six fills.
+  const fillPatternGroup = () => {
+    const pattern = (body.fields.fillPattern ?? {}) as Record<string, unknown>;
+    const values = { "fill_pattern.spacing_x_mm": pattern.spacingX, "fill_pattern.spacing_y_mm": pattern.spacingY };
+    return (
+      <div className="flex flex-col gap-1">
+        <div aria-hidden className={HAIRLINE_LOOK} />
+        <p className={HEADING}>Fill pattern</p>
+        {motifRow("fill_pattern.motif")}
+        {motifOf(body.fields.motif) ? (
+          <>
+            <div className={ROW}>
+              {field(SPACING_X, values)}
+              {field(SPACING_Y, values)}
+            </div>
+            <PresetStrip
+              label="Mode"
+              cells={PATTERN_MODES}
+              value={text(pattern.mode ?? "add")}
+              onPress={(id) => onEdit("fill_pattern.mode", id)}
+              onReturnFocus={onReturnToRow}
+              width="w-[228px]"
+            />
+          </>
+        ) : null}
+      </div>
+    );
+  };
+  // `0160` UX 26.7: the sett, one row per stripe (colour, Width, remove; Alt+Up and Alt+Down
+  // move it), then + Stripe.
+  const settList = () => {
+    const sett = settOf(body.fields.sett);
+    return (
+      <div className="flex flex-col gap-1">
+        <p className={HEADING}>Sett</p>
+        <div role="list" aria-label="Sett" className="flex flex-col gap-1">
+          {sett.map((stripe, at) => (
+            <div
+              key={at}
+              role="listitem"
+              className={`${ROW} rounded-[5px] ${armedStripe === at ? "bg-[var(--destructive-soft)]" : ""}`}
+              onKeyDown={(event) => {
+                if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+                  event.preventDefault();
+                  onEdit(event.key === "ArrowUp" ? "sett.up" : "sett.down", String(at));
+                }
+              }}
+            >
+              <ThreadPick hex={stripe.colour} colour={hsv} onCommit={(hex) => onEdit(`sett.colour.${at}`, hex)} onReturnFocus={onReturnToRow} />
+              {field({ key: `sett.width.${at}`, label: "Width", unit: "mm", unitWords: MM, width: 112 }, { [`sett.width.${at}`]: stripe.widthMm })}
+              {sett.length > 1 ? (
+                <RowTrash
+                  target={`sett-${at}`}
+                  armed={armedStripe === at}
+                  label={armedStripe === at ? `Press again to remove stripe ${at + 1}` : `Remove stripe ${at + 1}`}
+                  tip={armedStripe === at ? "Press again to remove" : "Remove"}
+                  onPress={() => {
+                    if (armedStripe === at) {
+                      setArmedStripe(null);
+                      onEdit("sett.remove", String(at));
+                    } else {
+                      setArmedStripe(at);
+                    }
+                  }}
+                />
+              ) : null}
+            </div>
+          ))}
+        </div>
+        <button type="button" className={TEXT_BUTTON} onClick={() => onEdit("sett.add", "")}>
+          + Stripe
+        </button>
+      </div>
+    );
+  };
   let content;
   if (body.family === "plotter") {
     // `0159` 7.2, 19.4 and 20.4: the kind's numbers; on a Design Space page the kind's strip.
@@ -636,13 +801,44 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
     const centre = itemCentreOf(body.fields.itemCentre);
     content = (
       <>
-        <ThreadPick
-          hex={text(body.fields.thread ?? row.thread)}
-          colour={hsv}
-          onCommit={(hex) => onEdit("thread", hex)}
-          onReturnFocus={onReturnToRow}
-        />
-        {body.kind === "running" ? (
+        {body.kind === "tartan" ? null : (
+          <ThreadPick
+            hex={text(body.fields.thread ?? row.thread)}
+            colour={hsv}
+            onCommit={(hex) => onEdit("thread", hex)}
+            onReturnFocus={onReturnToRow}
+          />
+        )}
+        {body.kind === "pattern_stitch" ? (
+          <>
+            {motifRow("motif")}
+            {rows(lines, body.fields)}
+          </>
+        ) : body.kind === "cross_stitch" ? (
+          <>
+            {rows(lines, body.fields)}
+            <PresetStrip
+              label="Method"
+              cells={CROSS_METHODS}
+              value={text(body.fields.method)}
+              onPress={(id) => onEdit("method", id)}
+              onReturnFocus={onReturnToRow}
+              width="w-[228px]"
+            />
+          </>
+        ) : body.kind === "tartan" ? (
+          <>
+            {settList()}
+            <ToggleButton
+              icon={FlipHorizontal2}
+              label="Symmetric"
+              pressed={body.fields.symmetric === true}
+              onPressedChange={(on) => onEdit("symmetric", on ? "true" : "false")}
+              onReturnFocus={onReturnToRow}
+            />
+            {rows(lines, body.fields)}
+          </>
+        ) : body.kind === "running" ? (
           <>
             {rows(lines, body.fields)}
             <PresetStrip
@@ -804,6 +1000,7 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
         ) : (
           rows(lines, body.fields)
         )}
+        {FILL_PATTERN_KINDS.has(body.kind) ? fillPatternGroup() : null}
         {resetToFabric}
         {orderBlock(sewingOf(body.fields.sewing))}
         {itemPart(itemSewingOf(body.fields.itemSewing))}

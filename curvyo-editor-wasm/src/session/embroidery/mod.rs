@@ -37,6 +37,9 @@ pub(in crate::session) mod markers;
 mod marks_geometry;
 mod operations;
 #[cfg(test)]
+mod pattern_tests;
+pub(in crate::session) mod patterns;
+#[cfg(test)]
 mod satin_column_tests;
 pub(in crate::session) mod sewing;
 #[cfg(test)]

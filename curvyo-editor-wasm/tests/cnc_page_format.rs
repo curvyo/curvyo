@@ -66,7 +66,7 @@ fn opened(bytes: &[u8]) -> (Session, Value) {
 
 #[test]
 fn the_golden_reads_back_its_page_tools_and_operations() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 95);
+    assert_eq!(CURRENT_FORMAT_VERSION, 96);
     let bytes = std::fs::read(fixture_path("cnc_page_v74.curvyo")).unwrap();
     let (s, view) = opened(&bytes);
     assert_eq!(view["profile"]["name"], "Generic GRBL router");
@@ -454,7 +454,7 @@ fn gcode(s: &Session) -> String {
 
 #[test]
 fn c82_the_v88_golden_reads_back_its_grouping_order_and_probe() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 95);
+    assert_eq!(CURRENT_FORMAT_VERSION, 96);
     let bytes = read_or_write("cnc_page_v88.curvyo", build_v88);
     assert_eq!(read_manifest(&bytes)["format_version"], 88);
     let (s, view) = opened(&bytes);

@@ -64,10 +64,13 @@ fn c55_satin_column_follows_satin_in_row_one_and_a_press_creates_satin_column_1(
             (KindView::ZigzagStitch, true),
             (KindView::EStitch, true),
             (KindView::Ripple, true),
+            (KindView::PatternStitch, true),
             (KindView::Guided, true),
             (KindView::Meander, true),
             (KindView::Circular, true),
             (KindView::Gradient, true),
+            (KindView::CrossStitch, true),
+            (KindView::Tartan, true),
         ]
     );
     let op = s.press_operation_kind("satin_column", false).unwrap();

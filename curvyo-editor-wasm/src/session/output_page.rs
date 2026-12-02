@@ -76,7 +76,7 @@ fn family_kind<'a>(family: &FamilyPage, button: &'a str) -> Option<&'a str> {
         | (
             FamilyPage::Embroidery(_),
             "e_stitch" | "satin_column" | "contour" | "guided" | "meander" | "circular"
-            | "gradient",
+            | "gradient" | "pattern_stitch" | "cross_stitch" | "tartan",
         ) => Some(button),
         (FamilyPage::Cnc(_), "v_carve") => Some("vcarve"),
         (FamilyPage::Embroidery(_), "running_stitch") => Some("running"),
@@ -276,10 +276,13 @@ mod tests {
                 KindView::ZigzagStitch,
                 KindView::EStitch,
                 KindView::Ripple,
+                KindView::PatternStitch,
                 KindView::Guided,
                 KindView::Meander,
                 KindView::Circular,
-                KindView::Gradient
+                KindView::Gradient,
+                KindView::CrossStitch,
+                KindView::Tartan
             ]
         );
         assert_eq!(view.cuts_last, None);
