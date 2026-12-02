@@ -13,6 +13,8 @@ mod dxf_goldens;
 mod gpgl_goldens;
 #[path = "material_records.rs"]
 mod material_records;
+#[path = "weeding_goldens.rs"]
+mod weeding_goldens;
 #[path = "writer_goldens.rs"]
 mod writer_goldens;
 

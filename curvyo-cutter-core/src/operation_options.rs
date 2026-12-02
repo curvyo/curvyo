@@ -4,12 +4,14 @@
 
 use serde_json::{Map, Value};
 
+use crate::cut_depth::CutDepth;
 use crate::operation::OpKind;
 pub use crate::option_range::{
     BLADE_OFFSET, CUT_LENGTH, GAP_LENGTH, Hundredths, KEY_BLADE_OFFSET, KEY_CUT_LENGTH,
     KEY_GAP_LENGTH, KEY_OVERCUT, OVERCUT, OptionRange,
 };
 pub use crate::picks::{Blade, Carriage, FoilSize, KEY_BLADE, KEY_CARRIAGE, KEY_SIZE};
+use crate::weeding_options::Weeding;
 
 /// The `op_options` key of Score's tool.
 pub const KEY_TOOL: &str = "tool";
@@ -93,6 +95,10 @@ pub struct PathOptions {
     pub size: FoilSize,
     /// The carriage picked on a two-carriage GPGL page; `None` takes the kind's (criterion 69).
     pub carriage: Option<Carriage>,
+    /// Cut's and Wavy's weeding (criterion 104).
+    pub weeding: Weeding,
+    /// Cut's Depth (criterion 108).
+    pub depth: CutDepth,
 }
 
 impl Default for PathOptions {
@@ -107,6 +113,8 @@ impl Default for PathOptions {
             blade: Blade::FinePoint,
             size: FoilSize::Medium,
             carriage: None,
+            weeding: Weeding::default(),
+            depth: CutDepth::default(),
         }
     }
 }
@@ -254,6 +262,16 @@ impl PathOptions {
                 None => damaged += 1,
             }
         }
+        if kind.has_weeding() {
+            let (weeding, bad) = Weeding::read(stored);
+            out.weeding = weeding;
+            damaged += bad;
+        }
+        if kind == OpKind::Cut {
+            let (depth, bad) = CutDepth::read(stored);
+            out.depth = depth;
+            damaged += bad;
+        }
         (out, damaged)
     }
 
@@ -278,6 +296,12 @@ impl PathOptions {
         if let Some(carriage) = self.carriage {
             map.insert(KEY_CARRIAGE.to_owned(), Value::from(carriage.key()));
         }
+        if kind.has_weeding() {
+            self.weeding.write_into(&mut map);
+        }
+        if kind == OpKind::Cut {
+            self.depth.write_into(&mut map);
+        }
         map
     }
 
@@ -297,6 +321,16 @@ impl PathOptions {
                     })
                 })
                 .ok_or_else(String::new);
+        }
+        if kind.has_weeding()
+            && let Some(weeding) = self.weeding.edit(key, text)?
+        {
+            return Ok(Some(Self { weeding, ..self }));
+        }
+        if kind == OpKind::Cut
+            && let Some(depth) = self.depth.edit(key, text)?
+        {
+            return Ok(Some(Self { depth, ..self }));
         }
         if pick_key(kind) == Some(key) {
             return self
@@ -333,7 +367,7 @@ mod tests {
         let cut = options.write(OpKind::Cut);
         assert_eq!(
             serde_json::to_string(&cut).unwrap(),
-            r#"{"blade":"fine_point","blade_offset_mm":0.25,"overcut_mm":0.0}"#
+            r#"{"blade":"fine_point","blade_offset_mm":0.25,"depth":"kiss","overcut_mm":0.0,"through_pressure_pct":100,"weeding_box":false,"weeding_direction":"both","weeding_gap_mm":1.0,"weeding_lines":false,"weeding_margin_mm":3.0,"weeding_spacing_mm":25.0}"#
         );
         assert_eq!(PathOptions::read(OpKind::Cut, &cut), (options, 0));
         let perforate = PathOptions::default().write(OpKind::Perforate);

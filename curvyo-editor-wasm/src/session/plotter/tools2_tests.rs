@@ -157,7 +157,9 @@ fn criteria_47_48_the_rows_unfold_only_for_their_strips() {
         .collect();
     assert_eq!(cells, ["Fine-point", "Deep-point", "Rotary", "Knife"]);
     assert_eq!(row(&v, "Foil 1")["line3"], "Foil medium");
-    for name in ["Deboss 1", "Engrave 1", "Wavy 1"] {
+    // Criterion 104: Wavy unfolds for its Weeding group.
+    assert_eq!(row(&v, "Wavy 1")["unfolds"], true);
+    for name in ["Deboss 1", "Engrave 1"] {
         assert_eq!(row(&v, name)["line3"], "Set in Design Space", "{name}");
         assert_eq!(row(&v, name)["unfolds"], false, "{name}");
     }

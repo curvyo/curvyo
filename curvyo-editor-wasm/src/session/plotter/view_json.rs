@@ -253,17 +253,22 @@ impl Session {
                             // Criterion 50: muted line 3; the row unfolds only for its strip.
                             ("Not on this machine".to_owned(), strip.is_some())
                         } else {
-                            let (line, unfolds) = line3(kind, s, &o, format, strip.is_some());
+                            let shown = super::weeding_row::written(kind, s, &o);
+                            let (line, unfolds) = line3(kind, shown, &o, format, strip.is_some());
                             let word = (line != format.set_text()).then_some(line.as_str());
                             let line = self
                                 .material_line3(page, kind, op, word)
                                 .unwrap_or_else(|| line.clone());
-                            (line, unfolds || picks || linked)
+                            let line = super::weeding_row::line3_with(line, kind, &o, format);
+                            (line, unfolds || picks || linked || kind.has_weeding())
                         };
                         if let (Some(map), Some(strip)) = (numbers.as_object_mut(), strip) {
                             map.insert("strip".to_owned(), strip);
                         }
-                        let (line, unfolds) = gpgl_part(&mut numbers, kind, s, &o, &page.copy.values)
+                        if let Some(map) = numbers.as_object_mut() {
+                            super::weeding_row::add_parts(map, kind, &o, format);
+                        }
+                        let (line, unfolds) = gpgl_part(&mut numbers, kind, super::weeding_row::written(kind, s, &o), &o, &page.copy.values)
                             .map_or((line.clone(), unfolds), |prefix| (format!("{prefix}{line}"), true));
                         (numbers, line, unfolds)
                     }

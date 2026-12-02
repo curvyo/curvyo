@@ -739,6 +739,7 @@ fn p44_a_thousand_perforate_items_and_a_thousand_knife_paths() {
                     closed: true,
                 }],
                 stacking: i as u32,
+                design: i as u32,
             })
             .collect(),
         material: None,
@@ -781,6 +782,7 @@ fn p75_the_gpgl_file_of_a_thousand_knife_paths() {
                     closed: true,
                 }],
                 stacking: i as u32,
+                design: i as u32,
             })
             .collect(),
         material: None,
@@ -823,6 +825,7 @@ fn p83_the_dxf_of_a_thousand_cut_items() {
                     closed: true,
                 }],
                 stacking: i as u32,
+                design: i as u32,
             })
             .collect(),
         material: None,
@@ -870,6 +873,7 @@ fn p91_the_cutcutgo_file_of_a_thousand_cut_items_and_the_goldens_on_the_virtual_
                     closed: true,
                 }],
                 stacking: i as u32,
+                design: i as u32,
             })
             .collect(),
         material: None,
