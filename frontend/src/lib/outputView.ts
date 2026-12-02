@@ -232,6 +232,8 @@ export interface MaterialToggle {
   on: boolean;
   building: boolean;
   removed: string | null;
+  /** The 3D toggle beside it (`specs/0161` criterion 116), pressed. */
+  threeD: boolean;
 }
 
 /** A CNC map warning's marker in canvas CSS px (`specs/0161` criterion 110). */
@@ -526,7 +528,12 @@ export function decodePlayView(value: unknown): PlayView | null {
   const m = value.material;
   const material =
     isObject(m) && typeof m.on === "boolean" && typeof m.building === "boolean"
-      ? { on: m.on, building: m.building, removed: typeof m.removed === "string" ? m.removed : null }
+      ? {
+          on: m.on,
+          building: m.building,
+          removed: typeof m.removed === "string" ? m.removed : null,
+          threeD: m.threeD === true,
+        }
       : null;
   return { fraction, playing: value.playing, readout: value.readout, enabled: value.enabled, step, colour, speed, toolLine, material };
 }

@@ -54,6 +54,9 @@ mod gpu_images;
 #[cfg(target_arch = "wasm32")]
 mod gpu_info;
 #[cfg(target_arch = "wasm32")]
+mod gpu_mesh3d;
+mod gpu_mesh3d_shader;
+#[cfg(target_arch = "wasm32")]
 mod gpu_pipeline;
 mod gpu_shader;
 #[cfg(target_arch = "wasm32")]

@@ -222,6 +222,7 @@ impl Session {
                     on: m.get("on") == Some(&Value::Bool(true)),
                     building: m.get("building") == Some(&Value::Bool(true)),
                     removed: m.get("removed").and_then(Value::as_str).map(str::to_owned),
+                    three_d: m.get("threeD") == Some(&Value::Bool(true)),
                 }),
         })
     }

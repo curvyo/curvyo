@@ -57,6 +57,8 @@ pub use width_preset::WidthPreset;
 mod extensions;
 mod face_style_pick;
 mod family_key;
+mod orbit_view;
+pub use orbit_view::{Matrix, OrbitView, Vec3};
 mod file_chords;
 mod flatten_command;
 mod flip;

@@ -1,4 +1,4 @@
-import { LoaderCircle, Mountain, Pause, Play } from "lucide-react";
+import { LoaderCircle, Mountain, Pause, Play, Rotate3d } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Tooltip } from "@/components/ui/tooltip";
@@ -169,8 +169,12 @@ export function PlayBar({ getSession, frame }: { getSession: () => WasmSession |
       {material ? (
         <span className="flex shrink-0 items-center gap-1">
           <MaterialToggle pressed={material.on} busy={busy} onPress={play.toggleMaterial} />
-          {/* The 3D toggle's slot, reserved so the slider keeps its width (`0161` N45). */}
-          <span aria-hidden data-slot-3d className="size-7 shrink-0" />
+          {/* The 3D toggle in the slot C9 kept for it, there only while Material is on (`0161` UX 25.1). */}
+          {material.on ? (
+            <ThreeDToggle pressed={material.threeD} onPress={play.toggle3d} />
+          ) : (
+            <span aria-hidden data-slot-3d className="size-7 shrink-0" />
+          )}
         </span>
       ) : null}
       {view?.speed ? (
@@ -245,6 +249,26 @@ function MaterialToggle({ pressed, busy, onPress }: { pressed: boolean; busy: bo
         className="inline-flex size-7 shrink-0 items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] aria-pressed:bg-[var(--toolbar-icon-active-bg)] aria-pressed:text-[var(--toolbar-icon-active-fg)]"
       >
         <Glyph size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden className={busy ? "animate-spin" : undefined} />
+      </button>
+    </Tooltip>
+  );
+}
+
+/**
+ * The 3D toggle of a CNC play bar (`specs/0161` criterion 116, UX 25.1): a 28 px symbol button,
+ * `Rotate3d`, pressed in the Link-corners look, as Material.
+ */
+function ThreeDToggle({ pressed, onPress }: { pressed: boolean; onPress: () => void }) {
+  return (
+    <Tooltip side="top" content="3D">
+      <button
+        type="button"
+        aria-label="3D"
+        aria-pressed={pressed}
+        onClick={onPress}
+        className="inline-flex size-7 shrink-0 items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] aria-pressed:bg-[var(--toolbar-icon-active-bg)] aria-pressed:text-[var(--toolbar-icon-active-fg)]"
+      >
+        <Rotate3d size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
       </button>
     </Tooltip>
   );

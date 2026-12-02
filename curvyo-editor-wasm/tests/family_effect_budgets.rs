@@ -651,6 +651,34 @@ fn material_frames(s: &mut Session) {
         let _ = s.frame_draw_list();
     });
     check("0161 115: a Play frame with the map", frame, FRAME);
+    three_d_frames(s);
+}
+
+/// `0161` criterion 123 (`adrs.md` CN47) on criterion 115's map: entering 3D chooses the levels
+/// and hands over the atlas, an orbit or zoom frame, and a Play frame's tile rebuild.
+fn three_d_frames(s: &mut Session) {
+    assert!(s.toggle_cnc_3d());
+    let (frame, enter) = cpu_time::cpu_time_of(|| s.cnc_3d_frame(1.6).unwrap());
+    assert!(frame.reset && !frame.uploads.is_empty());
+    check(
+        "0161 123: entering 3D (levels and atlas)",
+        enter,
+        Duration::from_millis(300),
+    );
+    let ((), orbit) = cpu_time::cpu_time_of(|| {
+        s.cnc_3d_drag(30.0, 10.0, false);
+        let _ = s.cnc_3d_frame(1.6).unwrap();
+    });
+    check("0161 123: an orbit frame", orbit, FRAME);
+    let ((), zoom) = cpu_time::cpu_time_of(|| {
+        s.cnc_3d_wheel(1.0, 800.0, 500.0);
+        let _ = s.cnc_3d_frame(1.6).unwrap();
+    });
+    check("0161 123: a zoom frame", zoom, FRAME);
+    s.set_play_position(0.502);
+    let (played, frame) = cpu_time::cpu_time_of(|| s.cnc_3d_frame(1.6).unwrap());
+    assert!(!played.reset);
+    check("0161 123: a Play frame in 3D", frame, FRAME);
 }
 
 /// `0159` criterion 44 (`adrs.md` PL20): 1,000 Perforate items of 20 nodes and about 100 mm (about

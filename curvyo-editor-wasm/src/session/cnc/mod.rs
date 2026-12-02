@@ -1,6 +1,6 @@
 //! The session's CNC pages (`specs/0161-cnc-output` slices 1 to 3, ADR 0097): which output page of
 //! process `curvyo.cnc` is active, its copy, tools and operations as read, the maker's CNC
-//! profiles, the play position, the send in flight and the material simulation. Reading only; the commands live in the
+//! profiles, the play position, the send in flight, the material simulation and its 3D view. Reading only; the commands live in the
 //! submodules.
 
 mod arcs;
@@ -15,6 +15,8 @@ mod map_tiles;
 pub(in crate::session) mod material;
 pub(in crate::session) mod operations;
 pub(in crate::session) mod plan;
+#[cfg(test)]
+mod slice10_tests;
 #[cfg(test)]
 mod slice3_tests;
 #[cfg(test)]
@@ -34,8 +36,10 @@ mod tool_commands;
 mod tool_library;
 #[cfg(test)]
 mod tool_library_tests;
+mod tool_mesh;
 pub(in crate::session) mod tool_order;
 pub(in crate::session) mod tool_page;
+pub(in crate::session) mod view3d;
 mod view_json;
 
 pub(in crate::session) use tool_library::ToolLibrary;
@@ -90,6 +94,8 @@ pub(in crate::session) struct CncState {
     pub(in crate::session) sent: Option<String>,
     /// The Material toggles and the height map (slice 9).
     pub(in crate::session) material: material::Material,
+    /// The 3D toggles and cameras (slice 10).
+    pub(in crate::session) three_d: view3d::ThreeD,
 }
 
 impl CncState {

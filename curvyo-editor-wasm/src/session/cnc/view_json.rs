@@ -233,6 +233,7 @@ impl Session {
             "material": {
                 "on": material,
                 "building": self.cnc_material_building(),
+                "threeD": self.cnc_3d_on_page(&page),
                 "removed": if material { self.cnc_removed_text(&job) } else { None },
             },
             "toolOrder": super::tool_order::tool_order_view(&page, &job),

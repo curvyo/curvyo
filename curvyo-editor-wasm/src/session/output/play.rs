@@ -73,6 +73,9 @@ pub struct MaterialView {
     pub building: bool,
     /// "Removed: 12.4 cm³" while pressed and a map exists.
     pub removed: Option<String>,
+    /// Whether the 3D toggle beside it is pressed (`0161` criterion 116).
+    #[serde(rename = "threeD")]
+    pub three_d: bool,
 }
 
 impl Session {

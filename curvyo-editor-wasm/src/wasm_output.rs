@@ -85,6 +85,38 @@ impl WasmSession {
         self.session.toggle_cnc_material()
     }
 
+    /// The 3D toggle of the active CNC page's play bar (`specs/0161` criterion 116). Whether it
+    /// is pressed now. Session state, no step.
+    pub fn toggle_cnc_3d(&mut self) -> bool {
+        self.session.toggle_cnc_3d()
+    }
+
+    /// Whether the canvas shows the active CNC page's 3D view (criterion 116).
+    #[must_use]
+    pub fn cnc_3d_on(&self) -> bool {
+        self.session.cnc_3d_on()
+    }
+
+    /// A drag of `dx`, `dy` CSS px in the 3D view: orbit, or pan with `pan` (criterion 117).
+    pub fn cnc_3d_drag(&mut self, dx: f64, dy: f64, pan: bool) -> bool {
+        self.session.cnc_3d_drag(dx, dy, pan)
+    }
+
+    /// The wheel in the 3D view: `notches` (up positive) toward CSS px `(x, y)`.
+    pub fn cnc_3d_wheel(&mut self, notches: f64, x: f64, y: f64) -> bool {
+        self.session.cnc_3d_wheel(notches, x, y)
+    }
+
+    /// A key in the focused 3D view; whether the view took it (UX 25.3).
+    pub fn cnc_3d_key(&mut self, key: &str) -> bool {
+        self.session.cnc_3d_key(key)
+    }
+
+    /// Reset view of the 3D view.
+    pub fn cnc_3d_reset(&mut self) -> bool {
+        self.session.cnc_3d_reset()
+    }
+
     /// A press on a map warning's line or marker (`specs/0161` criterion 110): the Toolpath view
     /// and Material on, the slider at move `index`. Whether the page took it.
     pub fn cnc_show_move(&mut self, index: usize) -> bool {

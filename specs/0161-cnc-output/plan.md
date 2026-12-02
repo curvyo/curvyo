@@ -909,8 +909,9 @@ Branch `story/machine-families-3`. `adrs.md` CN44 to CN46, `ux-notes.md` 24.
 - In the session (`c115_b`, the page of criterion 32 a): the map in 97 ticks, 604 ms in all;
   the worst tick 7.1 ms (8); a frame with the map 6.4 ms, a Play frame 5.6 ms (16); the first
   frame with the map 49 ms (all tiles drawn once, not budgeted).
-- Not of this slice: `c32_a`'s first Operations view frame measures 116 to 125 ms against
-  100 ms on this machine; nothing of slice 9 runs on that path.
+- Not of this slice: `c32_a`'s first Operations view frame measured 116 to 125 ms against
+  100 ms on this machine; nothing of slice 9 runs on that path. Found and fixed with slice 10
+  (below): 81 to 85 ms.
 
 - Gate 2026-12-02: fmt, clippy, nextest, doc, wasm build, tsc, npm test (1,957), oxlint green
   (the 0158 timed test `s04` timed out once under a parallel run and passed alone).
@@ -920,3 +921,88 @@ Branch `story/machine-families-3`. `adrs.md` CN44 to CN46, `ux-notes.md` 24.
 - `cargo nextest run -p curvyo-cnc-core` (`height_map_0161`, the sweep and grid units),
   `-p curvyo-editor-wasm` (`slice9_tests`, `map_tiles`); `frontend/tests/material_0161.test.ts`;
   release `cargo test -p curvyo-editor-wasm --test budget c115`.
+
+## Slice 10: 3D view (criteria 116 to 123, Frage 504 open, default A)
+
+Branch `story/machine-families-3`. `adrs.md` CN47, `ux-notes.md` 25.
+
+### Affected crates/modules
+
+- `curvyo-cnc-core`: `height_map/levels.rs` (new, pure): the level per tile (one quad when its
+  vertices' cells lie within 0.01 mm, else a stride), the 2-million-triangle bound, the changed
+  tiles, the vertex-to-cell and atlas index math the shader mirrors.
+- `curvyo-ui-core`: `orbit_view.rs` (new, pure): orbit, zoom toward the pointer's hit on Z = 0,
+  pan, reset, the perspective and view matrices in `f64` handed over as `f32`, projection.
+- `curvyo-editor-wasm`: `session/cnc/view3d.rs` (toggle, cameras, the frame handed to the GPU:
+  changed tiles, instances by stride, lines once per job, the tool), `session/cnc/tool_mesh.rs`
+  (the `ToolShape` revolved), `gpu_mesh3d.rs` and `gpu_mesh3d_shader.rs` (a second set of
+  pipelines on the existing device, the R32F atlas as a 2D array texture), `Gpu::draw_3d`, the
+  render switch in `wasm_render.rs`, the wasm calls; a tool press (`set_tool`) and Material off
+  leave 3D; the markers projected by the camera.
+- Frontend: the 3D toggle (`Rotate3d`) in the play bar's C9 slot, `ThreeDView.tsx` (the input
+  layer with Reset view), `PageFrames` in 3D (the active page's label at the top-left, the play
+  bar stuck to the bottom, no ring labels).
+
+### Tasks
+
+- [x] C10.0 `c32_a` regression (lead brief): measured 122 to 126 ms at HEAD and 110 to 129 ms
+  at `b55d0645^` (before C8): older than slices 8 and 9. Cause: `933d9757` (`0160` criterion
+  145) stopped the active layer reading the whole document, so the first frame after opening
+  the page paid that read (43 ms of the frame, timed with a non-LTO probe build). Fix (own perf
+  commit): opening a page reads the document once (`activate_page`, held until it changes);
+  81 to 85 ms. No output changes (goldens untouched); `page_activation_budget` green.
+- [x] C10.1 Core: levels per tile, the bound, changed tiles and their neighbours, vertex-to-cell
+  and atlas texel math (119, 121).
+- [x] C10.2 Core: the orbit camera, its limits, zoom toward a point, pan, reset (117, 121).
+- [x] C10.3 Session: the 3D toggle with Material and the Toolpath view, leaving it by a tool or
+  Material off, the camera's drag, wheel, keys and Reset view, the frame (atlas once, then the
+  changed tiles), the tool at the play position, the markers in 3D (116 to 118, 122).
+- [x] C10.4 GPU: the surface displaced from the atlas per tile and stride, the lines with dashed
+  rapids and a depth pull, the lit tool; the shader validated for GLSL ES 3.00 on the host (119).
+- [x] C10.5 Frontend: the toggle, the 3D input layer, Reset view, the page label and play bar in
+  3D (116, 117).
+- [x] C10.6 Budgets (123).
+
+### Deviations (Proposal, for the UX and architect review)
+
+- **The calmest tiles coarsen first** (CN47 says the busiest): over the bound, tiles of the
+  finest stride go to the next one in order of their height spread, so the detail lost is the
+  least; strides of neighbouring busy tiles differ by one step at most.
+- **A tile's flatness reads the cells its vertices read**, including the next tile's first
+  column and row, so a one-quad tile meets its neighbours exactly.
+- **The atlas is 2,048 cells wide, as tall as the tiles need and at least two layers**, so WebGL
+  makes it an array texture; a grid of over 1,024 tiles takes a second layer (CN46's 2,048 ×
+  2,048 holds 1,024 tiles; a long work area can have more).
+- **Normals come from the cells up to four cells away** (the stride, at most 4), dashes of the
+  rapids are measured at the target's depth, the tool is drawn three diameters tall.
+- **The rulers stay** in 3D (UX 25.1 replaces them): hiding them resizes the canvas, and the
+  2D view must return exactly as it was. The page label sits at the view's top-left.
+- **The orbit pivots about the camera's target**, which starts at the work area's centre
+  (criterion 117, CN47) and moves with a pan or a zoom toward the pointer, as in 3D tools;
+  Reset view returns it to the centre.
+- **Mesh3d::new is about 100 lines** (pipelines, layouts and buffers of one view; the vertex
+  layouts, bind layout and index buffers are split out), over the ~60-line guideline.
+- **No busy look on the 3D toggle:** entering 3D chooses the levels in one frame (29 to 37 ms on
+  the 1,000-item page), far below UX 25.3's 150 ms.
+- **The look is not checked here** (no browser in this run): criterion 121's screenshot at the
+  demo (Pocket, Profile and V-carve on one page) is open.
+
+### Budgets (release, thread CPU, `family_effect_budgets` `c115_b`, 2026-12-02)
+
+- The page of criterion 32 (a) with its map: entering 3D (levels and the atlas's tiles) 29 to
+  37 ms (300), an orbit frame 3.0 ms, a zoom frame 2.8 ms, a Play frame 3.4 ms (16 each).
+- `c115`'s worst build tick measured once 9.7 ms against 8 ms, then 6.5 to 7.4 ms (slice 9's
+  budget, not changed here).
+
+- Gate 2026-12-02: fmt, clippy, nextest (20,415), doc, wasm build, tsc, npm test, oxlint green.
+  The whole release `budget` binary run once single-threaded: 10 budgets fail the same way
+  before this slice (`0029` c36d, `0101` c29b, `frame_phase_cost`, `generators_cpu_time`,
+  `image_copy_budget`, `into_slot_budget`, `plotter_send_budget` p103); `0101` c29a flakes at
+  11 to 15 ms in both binaries.
+
+### Validation
+
+- `cargo nextest run -p curvyo-cnc-core` (`levels`), `-p curvyo-ui-core` (`orbit_view`),
+  `-p curvyo-editor-wasm` (`slice10_tests`, `tool_mesh`, `gpu_mesh3d_shader`);
+  `frontend/tests/material_0161.test.ts`; release `cargo test -p curvyo-editor-wasm --test
+  budget c115_b c32_a`.

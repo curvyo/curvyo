@@ -6,6 +6,7 @@ import { OPERATIONS_VIEW_NAME, TOOLPATH_VIEW_NAME, operationsToggle, pageLabelTo
 import { PlayBar } from "@/components/PlayBar";
 import { MaterialMarkers } from "@/components/MaterialMarkers";
 import { RingLabels } from "@/components/RingLabels";
+import { ThreeDView } from "@/components/ThreeDView";
 import { UserOriginMarks } from "@/components/UserOriginMarks";
 import { Tooltip } from "@/components/ui/tooltip";
 import { KindChip } from "@/components/KindChip";
@@ -27,6 +28,8 @@ export function PageFrames({
 }) {
   perfRender("PageFrames");
   const [json, setJson] = useState("[]");
+  // The active CNC page's 3D view replaces the page frames (`specs/0161` criterion 116, UX 25.1).
+  const [threeD, setThreeD] = useState(false);
   useLayoutEffect(() => perfPagesCommitted(), [json]);
   useEffect(() => {
     let frame = 0;
@@ -34,6 +37,7 @@ export function PageFrames({
     const tick = () => {
       const probeStart = perfStart();
       perfPagesTick(true);
+      setThreeD(getSession()?.cnc_3d_on() ?? false);
       const next = getSession()?.pages_json() ?? "[]";
       const changed = next !== previous;
       if (changed) {
@@ -57,16 +61,19 @@ export function PageFrames({
       className="pointer-events-none absolute inset-0 overflow-hidden"
       data-page-frames=""
     >
-      {pages.map((page) => (
+      {pages.filter((page) => !threeD || page.active).map((page) => (
         <div
           key={page.id}
           className="absolute"
           style={{
-            left: page.screenX,
-            top: page.screenY,
-            width: page.screenWidth,
-            height: page.screenHeight,
-            outline: `${page.active ? 2 : 1}px solid var(--toolbar-icon)`,
+            // In 3D only the active page's label stays, 12 px from the view's top-left (UX 25.1).
+            left: threeD ? 12 : page.screenX,
+            top: threeD ? 12 : page.screenY,
+            width: threeD ? 480 : page.screenWidth,
+            height: threeD ? 16 : page.screenHeight,
+            outline: threeD ? "none" : `${page.active ? 2 : 1}px solid var(--toolbar-icon)`,
+            // Over the 3D view, so its toggles stay pressable; the view is the next Tab stop.
+            zIndex: threeD ? 1 : undefined,
             outlineOffset: -1,
             outlineColor: page.active
               ? "var(--toolbar-icon)"
@@ -89,7 +96,7 @@ export function PageFrames({
             <span
               data-page-label=""
               className="absolute left-0 flex h-4 max-w-full items-center gap-1.5 whitespace-nowrap text-xs"
-              style={{ color: "var(--toolbar-icon)", top: pageLabelTop(page, bars) }}
+              style={{ color: "var(--toolbar-icon)", top: threeD ? 0 : pageLabelTop(page, bars) }}
             >
               <span aria-hidden className={`min-w-0 truncate ${page.active || page.home ? "font-semibold" : ""}`}>
                 {page.name}
@@ -120,18 +127,24 @@ export function PageFrames({
           )}
         </div>
       ))}
-      <UserOriginMarks getSession={getSession} />
+      {route && threeD ? <ThreeDView getSession={getSession} /> : null}
+      {threeD ? null : <UserOriginMarks getSession={getSession} />}
       {route ? (
         <>
-          <RingLabels getSession={getSession} />
+          {threeD ? null : <RingLabels getSession={getSession} />}
           <MaterialMarkers getSession={getSession} />
           <PlayBar
             getSession={getSession}
-            frame={{
-              left: route.screenX,
-              bottom: route.screenY + route.screenHeight,
-              width: route.screenWidth,
-            }}
+            frame={
+              threeD
+                ? // In 3D the bar sticks to the view's bottom, left at the rail (UX 25.1).
+                  { left: 0, bottom: -1, width: 0 }
+                : {
+                    left: route.screenX,
+                    bottom: route.screenY + route.screenHeight,
+                    width: route.screenWidth,
+                  }
+            }
           />
         </>
       ) : null}

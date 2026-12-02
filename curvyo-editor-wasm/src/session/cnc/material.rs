@@ -110,6 +110,8 @@ impl Session {
         };
         let on = &mut self.manufacturing.cnc.material.on;
         if on.remove(&page.id) {
+            // Material off leaves 3D (`ux-notes.md` 25.1).
+            self.manufacturing.cnc.three_d.on.remove(&page.id);
             return false;
         }
         on.insert(page.id);
@@ -368,20 +370,25 @@ impl Session {
         let view = self.held_cnc_job(&page);
         let (origin, height) = (page.page.origin, page.page.size.height.as_mm());
         let transform = self.view();
+        let three_d = self.cnc_3d_on_page(&page);
         self.cnc_material_warnings(&page, &view)
             .into_iter()
-            .map(|(w, line)| {
-                let at = curvyo_document_core::Point::new(
-                    origin.x + w.at.x(),
-                    origin.y + height - w.at.y(),
-                );
-                let (x, y) = transform.document_to_screen(at);
-                MaterialMarker {
+            .filter_map(|(w, line)| {
+                // In 3D the marker sits where the camera shows the move (`ux-notes.md` 25.2).
+                let (x, y) = if three_d {
+                    self.cnc_3d_project(&page, w.at)?
+                } else {
+                    transform.document_to_screen(curvyo_document_core::Point::new(
+                        origin.x + w.at.x(),
+                        origin.y + height - w.at.y(),
+                    ))
+                };
+                Some(MaterialMarker {
                     x,
                     y,
                     text: w.text(line),
                     move_index: w.move_index,
-                }
+                })
             })
             .collect()
     }

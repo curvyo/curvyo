@@ -5,6 +5,7 @@ mod build;
 mod checkpoints;
 mod grid;
 mod job;
+mod levels;
 mod play;
 mod shape;
 mod sweep;
@@ -13,5 +14,9 @@ pub use build::{MAX_WARNINGS, MapBuild, MapWarning, TICK_VISITS, WARN_TOLERANCE_
 pub use checkpoints::{CHECKPOINT_VISITS, COPIES_CAP_BYTES};
 pub use grid::{BASE_CELL_MM, CellZ, Grid, HeightMap, MAX_CELLS, TILE, Volume};
 pub use job::{MapAt, MapJob, MapSegment, MapTool, segments_of};
+pub use levels::{
+    ATLAS_CELLS, ATLAS_TILES, FLAT_MM, FLAT_STRIDE, Levels, MAX_TRIANGLES, atlas_layers,
+    atlas_texel, atlas_tile, triangles, vertex_cell, vertices_per_side,
+};
 pub use play::MapPlay;
 pub use shape::ToolShape;
