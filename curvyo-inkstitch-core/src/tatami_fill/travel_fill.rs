@@ -271,9 +271,22 @@ pub(crate) fn stitched_rows_travel(
     ends: TravelEnds,
     running: Mm,
 ) -> Vec<Vec<Point>> {
+    drawn_rows_travel(shape, rows, ends, running, (0.0, true))
+}
+
+/// Already stitched rows of one polygon joined by travel along gratings at `travel.0` radians,
+/// under the rows when `travel.1` (the half cross and tartan routes, upstream `path_to_stitches`
+/// of `cross_stitch_half.py` and `circular_fill.py` without underpath).
+pub(crate) fn drawn_rows_travel(
+    shape: &Shape,
+    rows: &[Vec<Point>],
+    ends: TravelEnds,
+    running: Mm,
+    travel: (f64, bool),
+) -> Vec<Vec<Point>> {
     let plan = Plan {
-        angle: 0.0,
-        underpath: true,
+        angle: travel.0,
+        underpath: travel.1,
         running,
         rows: Rows::AsDrawn,
     };
