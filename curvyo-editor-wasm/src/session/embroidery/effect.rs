@@ -174,7 +174,7 @@ impl Session {
             }
         };
         let width = object.or(node).map_or(0.0, stroke_mm);
-        let lettering = super::job::lettering_of(object.or(node), outlines.len());
+        let lettering = self.lettering_of(object.or(node), outlines.len());
         let mut item = PlanItem {
             outlines,
             stroke_width: Mm::saturating(width),

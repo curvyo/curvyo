@@ -7,6 +7,7 @@ use harfrust::{Buffer, Direction, Feature, ShapeOptions, ShaperFont, Tag};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::face::{Face, Source};
+use crate::stitch_font::StitchFont;
 use crate::svg_font::SvgFont;
 use crate::writing_mode::GlyphOrientation;
 
@@ -102,6 +103,20 @@ fn shape_upright(face: &Face, run: &str, ligatures: bool) -> Vec<ShapedGlyph> {
                 ..glyph
             })
             .collect(),
+        Source::Stitch(font) => {
+            let metrics = face.metrics();
+            let top = metrics.ascender / (metrics.ascender - metrics.descender);
+            shape_stitch(font, run)
+                .into_iter()
+                .map(|glyph| ShapedGlyph {
+                    advance: 1.0,
+                    x_offset: top,
+                    y_offset: -font.advance(glyph.glyph) / 2.0,
+                    upright: true,
+                    ..glyph
+                })
+                .collect()
+        }
         Source::Svg(font) => {
             let metrics = face.metrics();
             let top = metrics.ascender / (metrics.ascender - metrics.descender);
@@ -134,6 +149,7 @@ fn shape_run(face: &Face, run: &str, ligatures: bool, direction: Direction) -> V
     let shaper = match face.source() {
         Source::OpenType { shaper, .. } => shaper,
         Source::Svg(font) => return shape_svg(font, run),
+        Source::Stitch(font) => return shape_stitch(font, run),
     };
     let shaper = ShaperFont::new(shaper);
     let mut buffer = Buffer::new();
@@ -196,6 +212,32 @@ fn shape_svg(font: &SvgFont, line: &str) -> Vec<ShapedGlyph> {
                 glyph,
                 cluster,
                 advance: (advance - kern) * scale,
+                x_offset: 0.0,
+                y_offset: 0.0,
+                upright: false,
+            }
+        })
+        .collect()
+}
+
+/// One glyph per character of an Ink/Stitch font (its forced letter case applied): its advance
+/// less the kerning to the next glyph; a character without a glyph advances by the font's space.
+fn shape_stitch(font: &StitchFont, line: &str) -> Vec<ShapedGlyph> {
+    let glyphs: Vec<(usize, u32)> = line
+        .char_indices()
+        .map(|(at, c)| (at, font.glyph_of(c)))
+        .collect();
+    glyphs
+        .iter()
+        .enumerate()
+        .map(|(i, &(cluster, glyph))| {
+            let kern = glyphs
+                .get(i + 1)
+                .map_or(0.0, |&(_, next)| font.kerning(glyph, next));
+            ShapedGlyph {
+                glyph,
+                cluster,
+                advance: font.advance(glyph) - kern,
                 x_offset: 0.0,
                 y_offset: 0.0,
                 upright: false,

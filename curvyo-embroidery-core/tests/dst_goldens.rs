@@ -555,6 +555,15 @@ fn lettering_single_line() -> Vec<PlanOperation> {
     lettering(OpKind::Running, text_items::SINGLE_LINE)
 }
 
+/// "HILO" in the Ink/Stitch-format test font added as a maker adds it (criterion 166, Frage
+/// 507 B), in a Tatami operation: sewn as the font's digitiser made it (criterion 163).
+fn lettering_inkstitch() -> Vec<PlanOperation> {
+    let item = text_items::text_item(text_items::STITCH, "HILO", 15.0, (68.0, 152.0));
+    let mut ops = vec![op(OpKind::Tatami, BLUE, Vec::new())];
+    ops[0].items = vec![item];
+    ops
+}
+
 fn plan(ops: &[PlanOperation]) -> StitchPlan {
     plan_over(ops, TRIM_ABOVE)
 }
@@ -563,7 +572,7 @@ fn plan_over(ops: &[PlanOperation], over: TenthMm) -> StitchPlan {
     build_plan(ops, CENTRE, DST_MAX_STITCH, over)
 }
 
-const GOLDENS: [(&str, &[u8], fn() -> Vec<PlanOperation>); 36] = [
+const GOLDENS: [(&str, &[u8], fn() -> Vec<PlanOperation>); 37] = [
     (
         "embroidery_running.dst",
         include_bytes!("fixtures/embroidery_running.dst"),
@@ -743,6 +752,11 @@ const GOLDENS: [(&str, &[u8], fn() -> Vec<PlanOperation>); 36] = [
         "embroidery_lettering_single_line.dst",
         include_bytes!("fixtures/embroidery_lettering_single_line.dst"),
         lettering_single_line,
+    ),
+    (
+        "embroidery_lettering_inkstitch.dst",
+        include_bytes!("fixtures/embroidery_lettering_inkstitch.dst"),
+        lettering_inkstitch,
     ),
 ];
 

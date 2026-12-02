@@ -34,6 +34,7 @@ impl Fonts {
             let kind = match store.get(&key).unwrap().kind() {
                 FaceKind::Outline => FontKind::Outline,
                 FaceKind::SingleLine => FontKind::SingleLine,
+                FaceKind::Stitch => FontKind::Stitch,
             };
             faces.push(ListedFace {
                 block: FontBlock::Included,

@@ -86,25 +86,6 @@ pub(super) fn outlines_of(geometry: &LeafGeometry) -> Vec<ItemOutline> {
     }
 }
 
-/// The letters of a text `object` whose geometry has `outlines` outlines (criteria 158 to 160):
-/// its laid-out glyphs' outline counts in drawing order, which is the text engine's reading
-/// order; `None` for any other object, or when the counts do not add up to the geometry.
-pub(super) fn lettering_of(
-    object: Option<&curvyo_document_core::ObjectSnapshot>,
-    outlines: usize,
-) -> Option<curvyo_embroidery_core::Lettering> {
-    let curvyo_document_core::ObjectSnapshot::Text(text) = object? else {
-        return None;
-    };
-    let laid = text.outline.as_deref()?;
-    (laid.glyph_outlines.iter().sum::<usize>() == outlines).then(|| {
-        curvyo_embroidery_core::Lettering {
-            letters: laid.glyph_outlines.clone(),
-            single_line: text.font.kind == curvyo_document_core::FontKind::SingleLine,
-        }
-    })
-}
-
 /// Where an embroidery plan's stitches come from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::session) enum PlanBuild {
@@ -115,6 +96,34 @@ pub(in crate::session) enum PlanBuild {
 }
 
 impl Session {
+    /// The letters of a text `object` whose geometry has `outlines` outlines (criteria 158 to
+    /// 160): its laid-out glyphs' outline counts in drawing order, which is the text engine's
+    /// reading order; with an Ink/Stitch face present, its glyphs' own elements (criterion 163;
+    /// a missing one sews its substitute by the operation's kind, EM60 (c)). `None` for any other
+    /// object, or when the counts do not add up to the geometry.
+    pub(super) fn lettering_of(
+        &self,
+        object: Option<&curvyo_document_core::ObjectSnapshot>,
+        outlines: usize,
+    ) -> Option<curvyo_embroidery_core::Lettering> {
+        let curvyo_document_core::ObjectSnapshot::Text(text) = object? else {
+            return None;
+        };
+        let laid = text.outline.as_deref()?;
+        if laid.glyph_outlines.iter().sum::<usize>() != outlines {
+            return None;
+        }
+        let stitch = self
+            .face_of(&text.font)
+            .filter(|_| !laid.substitute)
+            .and_then(|face| super::stitch_text::stitch_text(text, face));
+        Some(curvyo_embroidery_core::Lettering {
+            letters: laid.glyph_outlines.clone(),
+            single_line: text.font.kind.is_single_line(),
+            stitch,
+        })
+    }
+
     /// The items of `op` (the leaves at `members`) with their nodes: each with its outlines and
     /// stroke width.
     pub(super) fn embroidery_items(
@@ -146,7 +155,7 @@ impl Session {
                     0.0
                 }
             });
-            let lettering = lettering_of(object, outlines.len());
+            let lettering = self.lettering_of(object, outlines.len());
             items.push(PlanItem {
                 outlines,
                 stroke_width: Mm::saturating(width),

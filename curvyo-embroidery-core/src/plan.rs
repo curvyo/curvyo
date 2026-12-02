@@ -21,6 +21,7 @@ use crate::pattern_input::PatternInput;
 use crate::profile::DST_MAX_STITCH;
 use crate::sewing_order::{Order, SewingOrder};
 use crate::stitch::{Stitch, StitchPoint, TenthMm};
+use crate::stitch_font_sew::{StitchText, stitch_text_runs};
 use crate::stitch_order::sorted;
 
 /// The flattening tolerance: a needle point on a flattened line stays within 0.01 mm of the
@@ -62,12 +63,15 @@ pub struct PlanItem {
 
 /// The letters of a text item (criteria 158 to 160): how many of its outlines each letter has,
 /// in reading order (the text engine's cluster order, line by line), and its face's kind.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Lettering {
     /// Per letter, how many consecutive outlines of the item it draws; a space draws none.
     pub letters: Vec<usize>,
     /// The face draws centre lines (a single-line font), not closed areas.
     pub single_line: bool,
+    /// The text's face is an Ink/Stitch font that is present: its glyphs' own elements, sewn as
+    /// digitised in any operation (criterion 163); `None` for every other face.
+    pub stitch: Option<StitchText>,
 }
 
 /// Where and which way one item is sewn in its operation (criteria 106 to 108); the default is
@@ -219,6 +223,13 @@ pub fn item_stitches(
 ) -> ItemStitches {
     let max = max_stitch.min(DST_MAX_STITCH);
     let runs = match &item.lettering {
+        // Frage 505 A: an Ink/Stitch font's text sews as digitised in every operation kind.
+        Some(Lettering {
+            stitch: Some(text), ..
+        }) => {
+            let targets = fill_targets(kind, item, auto_side(sewing.order), sewing.travel);
+            stitch_text_runs(text, targets.start)
+        }
         Some(lettering) if !matches!(kind, OpKind::Manual | OpKind::Ripple) => {
             // The text's own Start and End: its fill markers, else its operation's side.
             let targets = fill_targets(kind, item, auto_side(sewing.order), sewing.travel);

@@ -27,6 +27,7 @@ pub(crate) const fn font_kind(kind: FaceKind) -> FontKind {
     match kind {
         FaceKind::Outline => FontKind::Outline,
         FaceKind::SingleLine => FontKind::SingleLine,
+        FaceKind::Stitch => FontKind::Stitch,
     }
 }
 

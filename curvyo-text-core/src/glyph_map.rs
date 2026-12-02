@@ -20,6 +20,11 @@ pub(crate) struct GlyphMap {
 }
 
 impl GlyphMap {
+    /// The map without its taper: em units straight into text space.
+    pub fn untapered(&self) -> Affine {
+        self.outer * self.inner
+    }
+
     /// `outline` (em) in text space, curves within `accuracy` mm of the exact taper.
     pub fn path(&self, outline: &BezPath, accuracy: f64) -> BezPath {
         let framed = self.inner * outline;

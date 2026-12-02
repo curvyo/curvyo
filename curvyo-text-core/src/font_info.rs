@@ -26,6 +26,8 @@ pub enum FontFormat {
     },
     /// An SVG font (single-line).
     SvgFont,
+    /// An Ink/Stitch embroidery font (a zip of its folder, `specs/0160-embroidery`).
+    InkStitch,
 }
 
 /// The info fields of one face; `None` where the font states nothing.
@@ -136,6 +138,10 @@ pub fn font_info(face: &Face) -> FontInfo {
         Source::Svg(font) => stated_nothing(
             FontFormat::SvgFont,
             u32::try_from(font.glyphs.len().saturating_sub(1)).unwrap_or(u32::MAX),
+        ),
+        Source::Stitch(font) => stated_nothing(
+            FontFormat::InkStitch,
+            u32::try_from(font.glyph_count()).unwrap_or(u32::MAX),
         ),
     }
 }

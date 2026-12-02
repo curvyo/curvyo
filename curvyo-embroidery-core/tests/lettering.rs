@@ -265,3 +265,41 @@ fn a_single_line_text_in_satin_column_is_a_column_per_stroke_at_its_stroke_width
     let span = hi - lo - (x1 - x0);
     assert!(span <= 0.4 + 0.25, "the stroke width 0.4 mm: {span}");
 }
+
+/// Criterion 163 (Frage 505 A): a text in an Ink/Stitch font sews the font's own elements the
+/// same in every operation kind; only the thread and the ties are the operation's.
+#[test]
+fn c163_an_inkstitch_text_sews_alike_in_every_operation_kind() {
+    let item = || text_item(text_items::STITCH, "HILO", 15.0, (60.0, 150.0));
+    let sewn = |kind| needle_points(&plan(&[op(kind, vec![item()], &[], false)]));
+    let tatami = sewn(OpKind::Tatami);
+    assert!(tatami.len() > 100, "{}", tatami.len());
+    for kind in [OpKind::SatinColumn, OpKind::Running, OpKind::Ripple] {
+        assert_eq!(sewn(kind), tatami, "{kind:?}");
+    }
+}
+
+/// Criterion 163: the element parameters steer the stitches. The L's run has 1.5 mm stitches
+/// sewn three times; the I's satin has 0.35 mm zigzags and a centre walk; the O's fill starts
+/// at its start marker.
+#[test]
+fn c163_the_fonts_own_parameters_and_start_marker_are_sewn() {
+    let one = |text: &str| {
+        let item = text_item(text_items::STITCH, text, 15.9, (60.0, 150.0));
+        needle_points(&plan(&[op(OpKind::Tatami, vec![item], &[], false)]))
+    };
+    let l = one("L");
+    // 15.9 mm cap height is about the font's own size: the L's two strokes are about 15.9 and
+    // 9.3 mm long, at 1.5 mm about 18 stitches, sewn three times plus the ties.
+    assert!((50..=70).contains(&l.len()), "{}", l.len());
+    let i = one("I");
+    // Two 0.35 mm zigzags per 0.7 mm of column (15.9 mm): about 45 pairs, and the walk.
+    assert!(i.len() > 90, "{}", i.len());
+    let o = one("O");
+    // The start marker sits at the O's bottom left (60 + 1.3, 150): the first needle point near.
+    let first = o[0];
+    assert!(
+        (first.0 - 61.3).abs() < 1.5 && (first.1 - 150.0).abs() < 1.5,
+        "{first:?}"
+    );
+}

@@ -25,6 +25,7 @@ mod eulerize;
 mod fill_underlay;
 mod graph;
 mod guided_fill;
+pub mod lettering;
 mod line;
 mod meander_fill;
 mod multigraph;

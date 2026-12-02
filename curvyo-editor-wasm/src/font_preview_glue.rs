@@ -83,6 +83,7 @@ impl PreviewFacesGlue {
                 json!({ "kind": "collection", "face": face, "faces": faces })
             }
             FontFormat::SvgFont => json!({ "kind": "svg" }),
+            FontFormat::InkStitch => json!({ "kind": "inkstitch" }),
         };
         json!({
             "format": format,

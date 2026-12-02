@@ -46,6 +46,7 @@ mod satin_column_tests;
 pub(in crate::session) mod sewing;
 #[cfg(test)]
 mod sewing_tests;
+mod stitch_text;
 #[cfg(test)]
 mod tests;
 mod view_json;

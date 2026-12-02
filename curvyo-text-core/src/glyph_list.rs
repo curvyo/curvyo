@@ -81,6 +81,11 @@ impl Face {
                     candidates.add(u32::from(c));
                 }
             }
+            Source::Stitch(font) => {
+                for c in font.chars() {
+                    candidates.add(u32::from(c));
+                }
+            }
         }
         let names = font.as_ref().map(GlyphNames::new);
         candidates
@@ -105,6 +110,7 @@ impl Face {
                 .filter(|name| !name.is_synthesized() && !name.as_str().is_empty())
                 .map(|name| Box::from(name.as_str())),
             (None, Source::Svg(svg)) => svg.glyph_name(glyph).map(Box::from),
+            (None, Source::Stitch(font)) => font.glyph_name(glyph).map(Box::from),
             (None, Source::OpenType { .. }) => None,
         }
     }

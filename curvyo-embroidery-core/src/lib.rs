@@ -52,6 +52,7 @@ mod satin_rails;
 mod sewing_order;
 mod stations;
 mod stitch;
+mod stitch_font_sew;
 mod stitch_order;
 mod stitch_steps;
 mod summary;
@@ -125,6 +126,7 @@ pub use sewing_order::{
     KEY_ORDER, KEY_TIES, KEY_TRAVEL, KEY_TRIM_AFTER, Order, SewingOrder, TrimAfter,
 };
 pub use stitch::{Stitch, StitchKind, StitchPoint, TenthMm};
+pub use stitch_font_sew::{StitchElement, StitchPart, StitchPath, StitchText};
 pub use summary::{Summary, summarise};
 pub use u01_write::{U01_MAX_STEP, write_u01};
 pub use vp3_write::{VP3_MAX_JUMP, VP3_MAX_STITCH, write_vp3};

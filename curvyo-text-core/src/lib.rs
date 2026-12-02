@@ -1,6 +1,6 @@
 //! The Curvyo text engine (ADR 0020 §2): turns a face's bytes, a string and a size into
-//! positioned glyph outlines and line metrics. Reads OpenType faces and SVG fonts
-//! (`specs/0076-single-line-fonts`).
+//! positioned glyph outlines and line metrics. Reads OpenType faces, SVG fonts
+//! (`specs/0076-single-line-fonts`) and Ink/Stitch embroidery fonts (`specs/0160-embroidery`).
 //!
 //! Pure: no file, font enumeration, clock or thread. A platform crate finds the fonts and passes
 //! the bytes of a face in once per face per session ([`FaceStore::add`]); everything here is
@@ -28,6 +28,7 @@ mod outline;
 mod preview;
 mod recognise;
 mod shape;
+mod stitch_font;
 mod svg_font;
 mod taper;
 mod unicode_blocks;
@@ -57,6 +58,10 @@ pub use layout::{LayoutOptions, LineLayout, PlacedGlyph, TAPER_ACCURACY, TextLay
 pub use outline::GlyphOutline;
 pub use preview::{preview_path, preview_path_within};
 pub use recognise::{LineMatch, NearestFace, RecognisedRun, Recogniser, StrokeFit};
+pub use stitch_font::{
+    StitchCommand, StitchElement, StitchElementKind, StitchFontError, StitchFontInfo, StitchGlyph,
+    stitch_font_info,
+};
 pub use unicode_blocks::{BLOCKS, UNICODE_VERSION, block_of};
 pub use unicode_names::UnicodeNames;
 pub use units::Mm;
