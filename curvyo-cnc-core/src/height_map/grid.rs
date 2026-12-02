@@ -59,13 +59,14 @@ impl Volume {
     }
 }
 
-/// The cells of a stock (criterion 128): the columns and rows whose centres lie on it, and its
-/// bottom.
+/// The cells of a stock (criterion 128): the columns and rows whose centres lie on it, its
+/// bottom and the lowest Z a cut may reach (the bottom minus Into the bed).
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct StockCells {
     cols: (usize, usize),
     rows: (usize, usize),
     bottom: CellZ,
+    floor: f64,
 }
 
 /// The cells over a work area: `cols` by `rows` cells of `cell` mm from work zero, X right and
@@ -103,9 +104,16 @@ impl Grid {
     }
 
     /// The grid with material only on the stock from `(x0, y0)` to `(x1, y1)` work mm, from
-    /// Z = 0 down to −`thickness` mm (criterion 128); every other cell starts at that bottom.
+    /// Z = 0 down to −`thickness` mm (criterion 128); every other cell starts at that bottom. A
+    /// cut may go `into_bed` mm below it (criterion 126) before it warns.
     #[must_use]
-    pub fn with_stock(self, (x0, y0): (f64, f64), (x1, y1): (f64, f64), thickness: f64) -> Self {
+    pub fn with_stock(
+        self,
+        (x0, y0): (f64, f64),
+        (x1, y1): (f64, f64),
+        thickness: f64,
+        into_bed: f64,
+    ) -> Self {
         let cols = self.span(x0, x1, self.cols);
         let rows = self.span(y0, y1, self.rows);
         Self {
@@ -113,6 +121,7 @@ impl Grid {
                 cols: (cols.start, cols.end),
                 rows: (rows.start, rows.end),
                 bottom: CellZ::mm(-thickness),
+                floor: -thickness - into_bed,
             }),
             ..self
         }
@@ -128,10 +137,11 @@ impl Grid {
         })
     }
 
-    /// The stock's bottom, `None` without a stock.
+    /// The lowest Z in mm a cut may reach: the stock's bottom minus Into the bed; `None`
+    /// without a stock.
     #[must_use]
-    pub fn stock_bottom(self) -> Option<CellZ> {
-        self.stock.map(|s| s.bottom)
+    pub fn stock_floor(self) -> Option<f64> {
+        self.stock.map(|s| s.floor)
     }
 
     /// Whether cell `(col, row)` starts as material: every cell without a stock, else the
@@ -398,7 +408,7 @@ mod tests {
 
     #[test]
     fn c128_material_lies_only_on_the_stock_and_counts_down_to_its_bottom() {
-        let g = Grid::for_area(20.0, 20.0).with_stock((5.0, 5.0), (15.0, 15.0), 2.0);
+        let g = Grid::for_area(20.0, 20.0).with_stock((5.0, 5.0), (15.0, 15.0), 2.0, 0.3);
         let mut m = HeightMap::new(g);
         assert_eq!(m.z_at(10.0, 10.0), Some(CellZ::TOP));
         assert_eq!(m.z_at(2.0, 10.0), None);

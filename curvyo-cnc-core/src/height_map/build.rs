@@ -24,7 +24,8 @@ pub enum WarningKind {
     RapidIntoMaterial,
     /// A flat or ball end mill's cut deeper than its step-down below the material it meets.
     DeeperThanStepDown,
-    /// A cutting move below the stock's bottom (criterion 128), once per operation.
+    /// A cutting move below the stock's bottom minus Into the bed (criterion 128), once per
+    /// operation.
     CutIntoBed,
 }
 
@@ -111,15 +112,16 @@ impl MapBuild {
         self.is_done()
     }
 
-    /// "Cut into the bed" (criterion 128): a cutting move more than [`WARN_TOLERANCE_MM`] below
-    /// the stock's bottom, the first of each operation.
+    /// "Cut into the bed" (criterion 128, CN48): a cutting move more than [`WARN_TOLERANCE_MM`]
+    /// below the stock's bottom minus Into the bed, the first of each operation; a through-cut
+    /// within Into the bed does not warn.
     fn warn_bed(&mut self, s: &MapSegment) {
-        let Some(bottom) = self.job.grid().stock_bottom() else {
+        let Some(floor) = self.job.grid().stock_floor() else {
             return;
         };
         let low = if s.from.z() < s.to.z() { s.from } else { s.to };
         if s.rapid
-            || low.z() >= bottom.get() - WARN_TOLERANCE_MM
+            || low.z() >= floor - WARN_TOLERANCE_MM
             || self.into_bed.contains(&s.operation)
             || self.into_bed.len() >= MAX_WARNINGS
         {

@@ -256,6 +256,51 @@ impl Session {
         }
     }
 
+    /// The play bar's arrow keys on an embroidery page (`0160` E11): moves the simulation
+    /// `count` needle points (the readout's unit) on or back, past jumps, trims and the End
+    /// record; the slider follows. Nothing on another page.
+    pub fn step_embroidery_play(&mut self, count: i64) {
+        let Some(page) = self.active_embroidery() else {
+            return;
+        };
+        let job = self.embroidery_job(&page, super::job::PlanBuild::Cached);
+        let stitches = &job.plan.stitches;
+        let position = self
+            .manufacturing
+            .embroidery
+            .play
+            .unwrap_or(stitches.len())
+            .min(stitches.len());
+        let normal = |s: &&curvyo_embroidery_core::Stitch| s.kind == StitchKind::Normal;
+        let sewn = stitches[..position].iter().filter(normal).count();
+        let total = stitches.iter().filter(normal).count();
+        let target = usize::try_from(
+            i64::try_from(sewn)
+                .unwrap_or(i64::MAX)
+                .saturating_add(count),
+        )
+        .unwrap_or(0)
+        .min(total);
+        // The first position with `target` needle points sewn: just after the target-th one.
+        let next = if target == 0 {
+            0
+        } else {
+            stitches
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| s.kind == StitchKind::Normal)
+                .nth(target - 1)
+                .map_or(stitches.len(), |(i, _)| i + 1)
+        };
+        if stitches.is_empty() {
+            return;
+        }
+        #[allow(clippy::cast_precision_loss)] // exact: far fewer stitches than 2^53
+        let fraction = next as f64 / stitches.len() as f64;
+        // The slider maps back to `next` exactly: `fraction × length` rounds to it.
+        self.set_play_position(fraction);
+    }
+
     /// Moves the simulation to `position` stitches of the list (criterion 13, session state, no
     /// step); the readout at the new position.
     pub fn set_embroidery_play(&mut self, position: usize) -> String {

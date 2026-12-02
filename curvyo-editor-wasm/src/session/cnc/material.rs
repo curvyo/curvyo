@@ -74,6 +74,7 @@ fn map_grid(page: &CncPage) -> Grid {
             (x, y),
             (x + s.width.as_mm(), y + s.length.as_mm()),
             s.thickness.as_mm(),
+            s.into_bed.as_mm(),
         )
     })
 }

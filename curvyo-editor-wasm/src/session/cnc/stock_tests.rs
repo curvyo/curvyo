@@ -186,7 +186,14 @@ fn c128_the_map_starts_from_the_stock_and_warns_a_cut_into_the_bed() {
     assert!(s.set_cnc_stock(true));
     assert!(s.job_pending(), "a stock change builds the map again");
     tick(&s);
-    assert!(bed(&s));
+    assert!(
+        !bed(&s),
+        "a through-cut within Into the bed does not warn (CN48)"
+    );
+    assert_eq!(s.edit_cnc_stock("into_bed", "0"), Ok(true));
+    assert!(s.job_pending(), "Into the bed builds the map again");
+    tick(&s);
+    assert!(bed(&s), "past Into the bed the cut warns");
     let view = s.held_cnc_job(&s.active_cnc().unwrap());
     let off_stock = s
         .with_cnc_map(&view, |map, _, _| map.z_at(250.0, 250.0))

@@ -203,6 +203,12 @@ impl WasmSession {
         self.session.step_play_position(percent);
     }
 
+    /// The embroidery play bar's arrow keys: `count` needle points on or back (one per arrow,
+    /// ten with Shift).
+    pub fn step_play_stitches(&mut self, count: i32) {
+        self.session.step_embroidery_play(i64::from(count));
+    }
+
     /// The embroidery play bar's Speed segment: 1, 4 or 16.
     pub fn set_play_speed(&mut self, speed: u32) {
         self.session.set_play_speed(speed);

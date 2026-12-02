@@ -1260,3 +1260,12 @@ e169`: Ink/Stitch font letter typed 7.3 ms of 25 ms; Add font of a generated 300
   |---|---|---|
   | Satin column | 50 ms | 13.5 ms |
   | Tatami | 25 ms | 15.0 ms |
+
+### UX polish (machine families row 33, lead decisions 2026-12-02, Proposal)
+
+- **Frage MF-STITCH-NOTICE A:** adding an Ink/Stitch font shows no "1 font added." notice (no
+  success notices); refusals and "already there" stay (UX 27.3 reworded by the product owner).
+- **Frage MF-STITCH-TAG A:** an Ink/Stitch font carries only Embroidery, never Cuttable by itself.
+- **Frage MF-MOTIF-GREY A:** "Set motif" is hidden while it cannot act (UX 26.3 chose greyed).
+- **E11 arrows:** an arrow steps one needle point of the readout (jumps, trims and the End record
+  are passed), Shift+arrow ten; Page Up and Page Down keep 10 %.

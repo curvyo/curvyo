@@ -1051,10 +1051,11 @@ Branch `story/machine-families-3`. `adrs.md` CN48, `ux-notes.md` 26.
 ### Deviations (Proposal, for the UX and architect review)
 
 - **Format 100, not 99:** 99 was taken by `0160` L6 (the stitch font kind) on this branch.
-- **Cut into the bed follows criterion 128, not CN48:** a cutting move more than 0.01 mm below
-  the stock's bottom warns, once per operation, so a through-cut within Into the bed warns once
-  (criterion 128's Proposal); CN48 warns only past Into the bed, which the block check of
-  criterion 126 already covers.
+- **Cut into the bed follows CN48 (lead decision 2026-12-02, UX polish; supersedes the first
+  reading of criterion 128):** a cutting move warns only when it goes more than 0.01 mm below the
+  stock's bottom minus Into the bed, the first of each operation; a through-cut within Into the bed
+  does not warn. The allowance is part of the map's grid, so changing it builds the map again. The
+  product owner rewords criterion 128 to match.
 - **Off the stock the map starts at its bottom:** the 3D view then shows the stock's sides and the
   ground; the 2D map draws its uncut ground over the stock only and leaves every cell off it
   plain, also one a tool cut below the bottom.

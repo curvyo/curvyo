@@ -402,3 +402,36 @@ fn the_stitches_are_drawn_over_the_selection_box() {
     };
     assert!(stitch >= end, "stitch at {stitch}, box until {end}");
 }
+
+/// `0160` E11 (UX review 2026-12 P1 5): an arrow steps one needle point of the readout, past the
+/// jumps before the first stitch and the End record after the last; Shift steps ten.
+#[test]
+fn the_play_arrows_step_one_needle_point_of_the_readout() {
+    let mut s = embroidery();
+    let a = rect(&mut s, 0.0, 0.0, 80.0, 60.0);
+    assign(&mut s, "tatami", &[a]);
+    let page = s.active_page().id;
+    assert!(s.toggle_toolpath_view(&page));
+    let sewn = |s: &Session| {
+        let readout = s.play_view().unwrap().readout;
+        readout.split(" of ").next().unwrap().to_owned()
+    };
+    s.set_play_position(0.0);
+    for n in 1..=5 {
+        s.step_embroidery_play(1);
+        assert_eq!(sewn(&s), n.to_string());
+    }
+    s.step_embroidery_play(10);
+    assert_eq!(sewn(&s), "15");
+    s.step_embroidery_play(-20);
+    assert_eq!(sewn(&s), "0");
+    s.set_play_position(1.0);
+    let total = sewn(&s);
+    s.step_embroidery_play(-1);
+    let back: usize = sewn(&s).replace(',', "").parse().unwrap();
+    assert_eq!(back + 1, total.replace(',', "").parse::<usize>().unwrap());
+    let steps = s.undo_len();
+    s.step_embroidery_play(1);
+    assert_eq!(sewn(&s), total);
+    assert_eq!(s.undo_len(), steps, "session state, no step");
+}

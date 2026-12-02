@@ -222,8 +222,9 @@ pub fn automatic(tag: BuiltInTag, facts: &FamilyFacts) -> Membership {
     }
     let source = match tag {
         BuiltInTag::Cuttable => match facts.check {
-            // A single-line face is never cuttable automatically (`0076` criterion 5).
-            Some(CheckResult::Pieces(pieces)) if !facts.single_line => {
+            // A single-line face is never cuttable automatically (`0076` criterion 5), nor an
+            // Ink/Stitch font, which is sewn (Frage MF-STITCH-TAG A, Proposal).
+            Some(CheckResult::Pieces(pieces)) if !facts.single_line && !facts.stitch => {
                 MemberSource::Detected(pieces)
             }
             _ => MemberSource::Nothing,
@@ -589,10 +590,13 @@ mod tests {
     fn em59_embroidery_is_automatic_only() {
         let stitch = FamilyFacts {
             stitch: true,
+            check: Some(CheckResult::Pieces(1)),
             ..FamilyFacts::default()
         };
         let mut library = FontLibrary::default();
         assert!(library.is_member("embroidery", "abril", &stitch));
+        // Frage MF-STITCH-TAG A: only Embroidery, never Cuttable by itself.
+        assert!(!library.is_member("cuttable", "abril", &stitch));
         assert!(!library.is_member("embroidery", "serif", &FamilyFacts::default()));
         assert!(!library.remove_tag("abril", "embroidery", &stitch));
         assert!(library.is_member("embroidery", "abril", &stitch));
