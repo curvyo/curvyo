@@ -1,6 +1,5 @@
 //! One parsed Ink/Stitch glyph: its embroidery elements in the layer's order, each with its
-//! geometry, its `inkstitch:*` parameters and the commands attached to it (start and end
-//! markers), the way upstream's elements read them from the SVG (`specs/0160-embroidery` EM56).
+//! geometry, `inkstitch:*` parameters and attached commands (`specs/0160-embroidery` EM56).
 
 use std::collections::BTreeMap;
 

@@ -333,6 +333,10 @@ fn rows(page: &EmbroideryPage, job: &EmbroideryJob, speed: u16) -> Vec<Value> {
                 "line2": format!("{} · {}", kind.map_or("Unknown", OpKind::label), items(count)),
                 "time": (stitches > 0).then(|| about(seconds).trim_start_matches("About ").to_owned()),
                 "line3": match (kind, read) {
+                    // Criterion 163 (`ux-notes.md` 27.2, E61): every item sews the font's own.
+                    _ if job.own_stitches.get(index).copied().unwrap_or(false) => {
+                        "Font's own stitches".to_owned()
+                    }
                     (Some(k), Some((s, _, _))) if page.fabric.is_some() => {
                         line3_typed(k, s, &EmbroideryPage::overrides_of(k, op))
                     }
@@ -446,6 +450,15 @@ fn checks(page: &EmbroideryPage, job: &EmbroideryJob) -> Vec<Value> {
                 "severity": "warn",
                 "text": format!("{}: letters wider than {mm} mm are sewn at {mm} mm.", op.name),
                 "items": too_wide,
+            }));
+        }
+        // Criterion 163 (`ux-notes.md` 27.2): never a block; "Text" selects those texts.
+        let (off_size, (min, max)) = &job.off_size[index];
+        if !off_size.is_empty() {
+            out.push(json!({
+                "severity": "warn",
+                "text": format!("Text outside the font's sizes ({min} to {max} %)."),
+                "items": off_size,
             }));
         }
         // Criterion 82 (`ux-notes.md` 21.9): a Guided operation's guide checks.

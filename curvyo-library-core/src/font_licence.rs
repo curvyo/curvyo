@@ -1,5 +1,5 @@
-//! The one list of font licences Curvyo ships and accepts at Add font, with the spellings
-//! upstream font metadata uses for them (ADR 0099 decision 1, `specs/0160-embroidery` EM61).
+//! The one list of font licences Curvyo accepts, for shipped fonts as for added ones, with
+//! upstream metadata's spellings of them (ADR 0099 decision 1, `specs/0160-embroidery` EM61).
 
 /// One accepted font licence and what it asks of Curvyo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

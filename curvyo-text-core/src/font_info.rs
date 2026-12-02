@@ -139,9 +139,13 @@ pub fn font_info(face: &Face) -> FontInfo {
             FontFormat::SvgFont,
             u32::try_from(font.glyphs.len().saturating_sub(1)).unwrap_or(u32::MAX),
         ),
-        Source::Stitch(font) => stated_nothing(
-            FontFormat::InkStitch,
-            u32::try_from(font.glyph_count()).unwrap_or(u32::MAX),
-        ),
+        // Its licence record is `font.json`'s `font_license` (`specs/0160-embroidery` 161).
+        Source::Stitch(font) => FontInfo {
+            licence: Some(font.licence().to_owned()),
+            ..stated_nothing(
+                FontFormat::InkStitch,
+                u32::try_from(font.glyph_count()).unwrap_or(u32::MAX),
+            )
+        },
     }
 }

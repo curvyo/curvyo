@@ -29,6 +29,7 @@ mod font_file_glue;
 mod font_library_glue;
 mod font_preview_glue;
 mod recovery_writer;
+mod stitch_font_glue;
 // The frame generation of `WasmSession`, plain Rust so its unit tests run on the host.
 #[cfg(any(target_arch = "wasm32", test))]
 mod frame_gate;
@@ -277,6 +278,7 @@ pub use session::{
     TraceCreateOutcome, TracePickMode, TraceSelection, TraceSource, TraceView, TracedText,
 };
 pub use session::{align_command_from_code, distribute_from_code};
+pub use stitch_font_glue::{stitch_folder_zip, stitch_font_check};
 pub use trace_analysis_glue::analysis_json as trace_analysis_json;
 pub use trace_fit_glue::{FitTextRead, FitWorker, read_fit_result};
 pub use trace_glue::{

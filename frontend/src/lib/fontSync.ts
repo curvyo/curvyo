@@ -3,6 +3,7 @@
 // budgets allow and what arrived; this module reads and writes the font files through the host,
 // hashes them (the same SHA-256 as the entry key), carries a family's tags, star and Cuttable
 // between the font library file and the group, and refreshes the listing after a write.
+import { STITCH_FONT_PREFIX } from "@/lib/browserStitchFonts";
 import {
   FONT_LIBRARY_CHANGED,
   type FontFileInfo,
@@ -37,6 +38,8 @@ export interface FontSyncHost {
 interface Arrival {
   hash: string;
   kind: "add" | "meta" | "removed";
+  /** An Ink/Stitch font's zip is kept in its own store (`specs/0160-embroidery` EM59). */
+  entry_kind?: "file" | "inkstitch";
   file_name: string | null;
   folder: string | null;
   tags: string[];
@@ -155,7 +158,12 @@ export class FontSync {
       group.library_font_stage_document(doc.name, doc.bytes);
     }
     const meta = JSON.parse(page.library.sync_meta(file.families[0])) as { tags: string[]; favourite: boolean; cuttable: string };
-    const input = { file_name: file.file, folder: file.folder, ...meta };
+    const input = {
+      file_name: file.file,
+      folder: file.folder,
+      ...meta,
+      ...(file.id.startsWith(STITCH_FONT_PREFIX) ? { entry_kind: "inkstitch" } : {}),
+    };
     const out = JSON.parse(group.library_font_set(JSON.stringify(input), bytes)) as { hash?: string; notice?: string };
     if (out.hash !== undefined) {
       this.meta.set(out.hash, JSON.stringify(meta));
@@ -271,7 +279,15 @@ export class FontSync {
     if (arrivals.length === 0) {
       return;
     }
-    const adds = arrivals.filter((a) => a.kind === "add" && a.file_name !== null);
+    const stitchAdds = arrivals.filter((a) => a.kind === "add" && a.file_name !== null && a.entry_kind === "inkstitch");
+    if (stitchAdds.length > 0) {
+      const fonts = stitchAdds.map((a) => ({ file_name: a.file_name, bytes: hostBytes(group.library_font_blob(a.hash)) }));
+      const outcome = await invoke<string[]>("add_synced_stitch_fonts", { fonts }).catch(() => []);
+      if (outcome.some((word) => word !== "written" && word !== "present")) {
+        this.host.notice(library_word("font-skipped"));
+      }
+    }
+    const adds = arrivals.filter((a) => a.kind === "add" && a.file_name !== null && a.entry_kind !== "inkstitch");
     const before = new Set<string>();
     let written: string[] = [];
     for (const arrival of arrivals) {

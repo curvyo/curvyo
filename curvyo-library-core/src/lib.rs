@@ -1,4 +1,5 @@
-//! Two module groups. The per-user machine records shared by every machine family (ADR 0097 §4):
+//! Three module groups. The one font licence list (ADR 0099). The per-user machine records shared
+//! by every machine family (ADR 0097 §4):
 //! their envelope, `kind`, merge, `connection` value and named work areas. And the protocols of the online template
 //! library (`specs/0138-template-library`, ADR 0085) as pure
 //! functions: the text of the sources file, the catalogue index and its checks, the Iconify

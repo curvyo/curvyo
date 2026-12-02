@@ -360,7 +360,7 @@ impl WasmSession {
 
     /// The faces the host listed for `block` (`"curvyo"`, `"included"`, `"system"`), as JSON:
     /// `{"faces": [{"id", "family", "style", "index", "kind"?}], "skipped": ["name"]}`; `kind` is
-    /// `"single_line"` for a single-line face, else absent.
+    /// `"single_line"` for a single-line face, `"stitch"` for an Ink/Stitch font, else absent.
     pub fn set_font_list(&mut self, block_code: &str, json: &str) {
         let Some(block) = block(block_code) else {
             return;
@@ -383,10 +383,10 @@ impl WasmSession {
                                 .as_u64()
                                 .and_then(|i| u32::try_from(i).ok())
                                 .unwrap_or(0),
-                            if face["kind"].as_str() == Some("single_line") {
-                                curvyo_document_core::FontKind::SingleLine
-                            } else {
-                                curvyo_document_core::FontKind::Outline
+                            match face["kind"].as_str() {
+                                Some("single_line") => curvyo_document_core::FontKind::SingleLine,
+                                Some("stitch") => curvyo_document_core::FontKind::Stitch,
+                                _ => curvyo_document_core::FontKind::Outline,
                             },
                         )
                     })

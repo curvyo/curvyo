@@ -1,5 +1,4 @@
-//! SVG `transform` lists as affine maps: `matrix`, `translate`, `scale`, `rotate`, `skewX` and
-//! `skewY`; a list that does not parse is `None`.
+//! SVG `transform` lists as affine maps; a list that does not parse is `None`.
 
 use kurbo::{Affine, Point};
 

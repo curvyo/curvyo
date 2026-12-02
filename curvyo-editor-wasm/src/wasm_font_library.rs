@@ -221,6 +221,30 @@ pub fn font_file_faces(bytes: &[u8]) -> String {
     crate::font_file_faces(bytes)
 }
 
+/// What Add font does with a zip that may hold an Ink/Stitch font, as JSON
+/// (`specs/0160-embroidery` criterion 161).
+#[wasm_bindgen]
+#[must_use]
+pub fn stitch_font_check(bytes: &[u8], file_name: &str) -> String {
+    crate::stitch_font_check(bytes, file_name)
+}
+
+/// The zip of a dropped Ink/Stitch font folder: `names` (one per line, relative to the folder)
+/// with their bytes laid end to end in `blob` at the lengths `lengths`; empty when a name is not
+/// a plain relative path (UX notes 27.3).
+#[wasm_bindgen]
+#[must_use]
+pub fn stitch_folder_zip(folder: &str, names: &str, lengths: &[u32], blob: &[u8]) -> Vec<u8> {
+    let mut files = Vec::new();
+    let mut at = 0_usize;
+    for (name, length) in names.split('\n').zip(lengths) {
+        let end = at.saturating_add(*length as usize).min(blob.len());
+        files.push((name.to_owned(), blob[at..end].to_vec()));
+        at = end;
+    }
+    crate::stitch_folder_zip(folder, &files).unwrap_or_default()
+}
+
 /// Whether a name that arrived with a synced font is safe to write as it is; `document` for a
 /// licence or readme file (the browser's reception, as the desktop's).
 #[wasm_bindgen]

@@ -164,3 +164,14 @@ fn damaged_zips_never_panic() {
         let _ = stitch_font_info(&FIXTURE[..at]);
     }
 }
+
+/// Criterion 161: the font's info shows its licence record and its glyph count.
+#[test]
+fn c161_the_info_states_the_licence_and_glyph_count() {
+    let mut store = FaceStore::new();
+    let key = store.add(FIXTURE.to_vec(), 0).unwrap();
+    let info = crate::font_info(store.get(&key).unwrap());
+    assert_eq!(info.format, crate::FontFormat::InkStitch);
+    assert_eq!(info.licence.as_deref(), Some("Public Domain"));
+    assert_eq!(info.glyphs, 4);
+}

@@ -60,7 +60,7 @@ pub use preview::{preview_path, preview_path_within};
 pub use recognise::{LineMatch, NearestFace, RecognisedRun, Recogniser, StrokeFit};
 pub use stitch_font::{
     StitchCommand, StitchElement, StitchElementKind, StitchFontError, StitchFontInfo, StitchGlyph,
-    stitch_font_info,
+    stitch_folder_zip, stitch_font_info,
 };
 pub use unicode_blocks::{BLOCKS, UNICODE_VERSION, block_of};
 pub use unicode_names::UnicodeNames;

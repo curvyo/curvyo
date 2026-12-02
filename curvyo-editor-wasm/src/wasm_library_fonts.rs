@@ -45,7 +45,8 @@ impl WasmDeviceGroup {
     }
 
     /// Switches a font on with its file bytes: `input` is JSON `{"file_name", "folder"?,
-    /// "tags": [..], "favourite", "cuttable": "auto"|"yes"|"no"}`. Returns `{"hash"}` or, for a
+    /// "tags": [..], "favourite", "cuttable": "auto"|"yes"|"no", "entry_kind"?: "inkstitch"}`.
+    /// Returns `{"hash"}` or, for a
     /// refusal (criterion 19), `{"notice"}` with its text; a refused font writes nothing.
     pub fn library_font_set(&mut self, input: &str, bytes: Vec<u8>) -> String {
         let Ok(value) = serde_json::from_str::<Value>(input) else {
@@ -59,7 +60,13 @@ impl WasmDeviceGroup {
             cuttable: cuttable(value["cuttable"].as_str().unwrap_or("auto")),
             documents: Vec::new(),
         };
-        match self.glue.font_set(input, bytes) {
+        // An Ink/Stitch font's zip is an entry of its own kind (`specs/0160-embroidery` EM59).
+        let kind = if value["entry_kind"].as_str() == Some("inkstitch") {
+            curvyo_document_core::FontEntryKind::InkStitch
+        } else {
+            curvyo_document_core::FontEntryKind::File
+        };
+        match self.glue.font_set_of_kind(input, bytes, kind) {
             Ok(hash) => json!({ "hash": hash.as_str() }),
             Err(notice) => json!({ "notice": notice }),
         }
@@ -126,7 +133,7 @@ impl WasmDeviceGroup {
     }
 
     /// The font changes for the page's fonts folder, once, as JSON `[{"hash", "kind":
-    /// "add"|"meta"|"removed", "file_name", "folder", "tags", "favourite", "cuttable",
+    /// "add"|"meta"|"removed", "entry_kind": "file"|"inkstitch", "file_name", "folder", "tags", "favourite", "cuttable",
     /// "documents": [{"hash", "name"}]}]`; an "add" carries bytes the page reads with
     /// `library_font_blob`.
     pub fn library_font_arrivals(&mut self) -> String {
@@ -143,6 +150,11 @@ impl WasmDeviceGroup {
                 json!({
                     "hash": arrival.hash.as_str(),
                     "kind": kind,
+                    "entry_kind": details.as_ref().map_or("file", |d| match d.kind {
+                        curvyo_document_core::FontEntryKind::InkStitch => "inkstitch",
+                        curvyo_document_core::FontEntryKind::File
+                        | curvyo_document_core::FontEntryKind::Unknown => "file",
+                    }),
                     "file_name": details.as_ref().map(|d| d.file_name.clone()),
                     "folder": details.as_ref().and_then(|d| d.folder.clone()),
                     "tags": details.as_ref().map(|d| d.tags.clone()).unwrap_or_default(),

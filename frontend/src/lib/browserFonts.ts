@@ -7,6 +7,7 @@
 // key is `<folder>/<file>` (top-level files keep their bare name), and the folder's documents are
 // kept in a store of their own under the same keys (`adrs.md` decision 4).
 import type { AddResult } from "@/lib/fontLibraryText";
+import { STITCH_FONT_PREFIX, listStitchFonts, removeStitchFonts, stitchFontBytes } from "@/lib/browserStitchFonts";
 import { requestFontStorageKeep } from "@/lib/fontStorageKeep";
 import { font_file_faces } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
@@ -33,7 +34,8 @@ interface StoredFace {
   family: string;
   style: string;
   os2: string | null;
-  /** `"single_line"` for an SVG font face (`0076`); absent for an outline face. */
+  /** `"single_line"` for an SVG font face (`0076`), `"stitch"` for an Ink/Stitch font
+   * (`specs/0160-embroidery`); absent for an outline face. */
   kind?: string;
 }
 
@@ -183,7 +185,9 @@ export async function listBrowserFonts(): Promise<{
       ...(folder !== null ? { folder } : {}),
     }));
   });
-  return { faces, skipped: [], folders: foldersOf(files, documents) };
+  // Ink/Stitch fonts are kept in a database of their own (`specs/0160-embroidery` EM59).
+  const stitch = await listStitchFonts().catch(() => []);
+  return { faces: [...faces, ...stitch], skipped: [], folders: foldersOf(files, documents) };
 }
 
 /** The bytes of document `name` of font folder `folder`. */
@@ -200,6 +204,9 @@ export async function browserDocumentBytes(folder: string, name: string): Promis
 
 /** The bytes of the stored file behind host id `id`. */
 export async function browserFontBytes(id: string): Promise<ArrayBuffer> {
+  if (id.startsWith(STITCH_FONT_PREFIX)) {
+    return stitchFontBytes(id);
+  }
   const db = await database();
   const name = id.slice(BROWSER_FONT_PREFIX.length);
   const file = await request(db.transaction(FILES).objectStore(FILES).get(name) as IDBRequest<StoredFile | undefined>);
@@ -295,8 +302,11 @@ export async function addBrowserFontFiles(files: File[]): Promise<BrowserAddResu
  * every face of it is among `faces`, else it is kept. A font folder left without a file loses
  * its documents in the same transaction (`0083` criterion 14). */
 export async function removeBrowserFontFiles(
-  faces: { id: string; index: number }[],
+  asked: { id: string; index: number }[],
 ): Promise<{ removed: string[]; kept: string[]; documents: number }> {
+  // An Ink/Stitch font is one zip in its own database (`specs/0160-embroidery` EM59).
+  const stitched = await removeStitchFonts(asked.map((face) => face.id)).catch(() => []);
+  const faces = asked.filter((face) => !face.id.startsWith(STITCH_FONT_PREFIX));
   const files = await allFaces();
   const documents = await allDocuments();
   const removed: string[] = [];
@@ -333,7 +343,7 @@ export async function removeBrowserFontFiles(
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
-  return { removed, kept, documents: gone };
+  return { removed: [...removed, ...stitched], kept, documents: gone };
 }
 
 /** The browser's file picker for Add font (criterion 28): several fonts and zip archives

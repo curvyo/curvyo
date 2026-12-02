@@ -1,6 +1,5 @@
-//! An Ink/Stitch font's `font.json`: its name, licence text, leading, advances, kerning, size
-//! range and forced letter case, each field read on its own with upstream's default when absent
-//! or of another type.
+//! An Ink/Stitch font's `font.json`, each field read on its own with upstream's default when
+//! absent or of another type.
 
 use std::collections::BTreeMap;
 

@@ -1,6 +1,6 @@
-//! Ink/Stitch embroidery fonts, read from a zip of the font's folder (`specs/0160-embroidery`
-//! criteria 161 to 163, `adrs.md` EM56): `font.json` and the licence file when the font is added,
-//! each glyph of the left-to-right SVG parsed on its first use.
+//! Ink/Stitch embroidery fonts read from a zip of the font's folder (`specs/0160-embroidery`
+//! criteria 161 to 163, `adrs.md` EM56). At add only `font.json`, the licence file's presence
+//! and the glyph index are read; each glyph of the left-to-right SVG is parsed on first use.
 //!
 //! Own code over Ink/Stitch's published folder format; no upstream code. The licence knowledge
 //! is `curvyo-library-core`'s: this module hands out the raw `font_license` text and whether a
@@ -16,6 +16,7 @@ mod transform;
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
+pub use archive::stitch_folder_zip;
 pub use glyph::{StitchCommand, StitchElement, StitchElementKind, StitchGlyph};
 
 use crate::outline::GlyphOutline;
@@ -154,6 +155,11 @@ impl StitchFont {
     pub(crate) fn glyph_name(&self, glyph: u32) -> Option<&str> {
         let at = usize::try_from(glyph).ok()?.checked_sub(1)?;
         self.index.names().nth(at)
+    }
+
+    /// `font.json`'s `font_license`, as upstream writes it.
+    pub(crate) fn licence(&self) -> &str {
+        &self.meta.licence
     }
 
     /// How many glyph layers the font has.

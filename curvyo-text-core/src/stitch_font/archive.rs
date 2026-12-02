@@ -1,9 +1,10 @@
-//! The files of an Ink/Stitch font folder inside its zip: `font.json`, the left-to-right glyph
-//! SVG and whether a licence file is there, the folder at the zip's top or one level down.
+//! The zip of an Ink/Stitch font folder, read from (`font.json`, the left-to-right glyph SVG, a
+//! licence file's presence; the folder at the top or one level down) or written for a dropped one.
 
-use std::io::{Cursor, Read};
+use std::io::{Cursor, Read, Write as _};
 
-use zip::ZipArchive;
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
 
 use super::StitchFontError;
 use crate::limits::{MAX_ARCHIVE_ENTRIES, MAX_FACE_BYTES};
@@ -108,4 +109,37 @@ pub(super) fn read_folder(bytes: &[u8]) -> Result<Folder, StitchFontError> {
         svg,
         has_licence_file,
     })
+}
+
+/// The zip of a dropped folder `folder` holding `files` (`(name, bytes)`, names relative to the
+/// folder): the entries sorted by name under `<folder>/`, deflated, with a fixed timestamp, so
+/// the same folder gives the same bytes and hash on every device. `None` for a name that is not
+/// a plain relative path.
+#[must_use]
+pub fn stitch_folder_zip(folder: &str, files: &[(String, Vec<u8>)]) -> Option<Vec<u8>> {
+    let plain = |name: &str| {
+        !name.is_empty()
+            && !name.starts_with('/')
+            && !name.contains('\\')
+            && name
+                .split('/')
+                .all(|part| !part.is_empty() && part != "." && part != "..")
+    };
+    if !plain(folder) || folder.contains('/') || files.iter().any(|(name, _)| !plain(name)) {
+        return None;
+    }
+    let mut sorted: Vec<&(String, Vec<u8>)> = files.iter().collect();
+    sorted.sort_by(|a, b| a.0.cmp(&b.0));
+    let options = SimpleFileOptions::default()
+        .compression_method(CompressionMethod::Deflated)
+        .last_modified_time(DateTime::default())
+        .unix_permissions(0o644);
+    let mut writer = ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, bytes) in sorted {
+        writer
+            .start_file(format!("{folder}/{name}"), options)
+            .ok()?;
+        writer.write_all(bytes).ok()?;
+    }
+    writer.finish().ok().map(std::io::Cursor::into_inner)
 }

@@ -151,6 +151,9 @@ export function chipTooltip(source: string): string | null {
   if (source === "detected:single_line") {
     return "Detected: single-line font";
   }
+  if (source === "detected:stitch") {
+    return "Detected: Ink/Stitch font";
+  }
   if (source.startsWith("detected:")) {
     const pieces = Number(source.slice("detected:".length));
     return pieces === 1 ? "Detected: one piece" : `Detected: ${pieces} pieces`;

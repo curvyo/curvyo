@@ -147,6 +147,7 @@ impl Session {
                     "loaded": face.key.is_some(),
                     "faceIndex": face.index,
                     "singleLine": face.kind == curvyo_document_core::FontKind::SingleLine,
+                    "stitch": face.kind == curvyo_document_core::FontKind::Stitch,
                     "installed": face.block == curvyo_ui_core::FontBlock::Document
                         && self.fonts.is_installed(face),
                 })

@@ -4,6 +4,7 @@
 // functions are served by a tiny in-page implementation, so `App` runs
 // the same code on both. Browser Open reads a picked file, Save downloads it
 // and counts as saved: the page cannot see whether the browser's own save prompt was cancelled.
+import { addSyncedStitchFonts } from "@/lib/browserStitchFonts";
 import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core";
 import {
   listen as tauriListen,
@@ -401,6 +402,8 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
   // Fonts that arrived from the maker's other devices (`specs/0116-library-sync`); the browser
   // has no trash, so a font deleted elsewhere is removed as Remove removes it.
   add_synced_fonts: (args) => addBrowserSyncedFonts(args?.fonts as Parameters<typeof addBrowserSyncedFonts>[0]),
+  // Ink/Stitch zips that arrived are kept in their own store (`specs/0160-embroidery` EM59).
+  add_synced_stitch_fonts: (args) => addSyncedStitchFonts(args?.fonts as Parameters<typeof addSyncedStitchFonts>[0]),
   trash_font_files: (args) => removeBrowserFontFiles(args?.faces as { id: string; index: number }[]),
   // A font folder's documents from IndexedDB (`specs/0083-font-info-and-zip` criterion 4): the
   // first 1 MiB of a text, a PDF in a new tab from the stored bytes (no network request).

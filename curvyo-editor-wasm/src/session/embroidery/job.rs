@@ -43,6 +43,12 @@ pub(in crate::session) struct EmbroideryJob {
     /// Per list operation: whether it holds a text in an outline font, which shows Max width
     /// (`ux-notes.md` 27.1, E60).
     pub(in crate::session) outline_text: Vec<bool>,
+    /// Per list operation: whether every item is a text in an Ink/Stitch font, so its row's third
+    /// line reads "Font's own stitches" (criterion 163, `ux-notes.md` 27.2, E61).
+    pub(in crate::session) own_stitches: Vec<bool>,
+    /// Per list operation: its texts in an Ink/Stitch font scaled outside the font's sizes, and
+    /// that range in percent (criterion 163's warn check).
+    pub(in crate::session) off_size: Vec<(Vec<NodeId>, (f64, f64))>,
     /// Per plan operation: each item's node, as `Block::item` counts them.
     pub(in crate::session) nodes: Vec<Vec<Option<NodeId>>>,
 }
@@ -62,6 +68,8 @@ impl EmbroideryJob {
             guide_checks: vec![(Vec::new(), Vec::new()); n],
             too_wide: vec![(Vec::new(), 0.0); n],
             outline_text: vec![false; n],
+            own_stitches: vec![false; n],
+            off_size: vec![(Vec::new(), (0.0, 0.0)); n],
             nodes: Vec::new(),
         }
     }
@@ -122,6 +130,46 @@ impl Session {
             single_line: text.font.kind.is_single_line(),
             stitch,
         })
+    }
+
+    /// Notes of list operation `list` whether it holds outline text (Max width), whether all its
+    /// items are Ink/Stitch font texts (line 3) and which of those are off the font's sizes.
+    fn note_lettering(
+        &self,
+        job: &mut EmbroideryJob,
+        list: usize,
+        items: &[PlanItem],
+        item_nodes: &[Option<NodeId>],
+    ) {
+        let stitch = |i: &PlanItem| i.lettering.as_ref().is_some_and(|l| l.stitch.is_some());
+        job.outline_text[list] = items
+            .iter()
+            .any(|i| !stitch(i) && i.lettering.as_ref().is_some_and(|l| !l.single_line));
+        job.own_stitches[list] = !items.is_empty() && items.iter().all(stitch);
+        for (item, node) in items.iter().zip(item_nodes) {
+            if let (true, Some(node)) = (stitch(item), node)
+                && let Some((outside, range)) = self.stitch_size_of(*node)
+            {
+                job.off_size[list].1 = range;
+                if outside {
+                    job.off_size[list].0.push(*node);
+                }
+            }
+        }
+    }
+
+    /// Whether the text `node` in an Ink/Stitch font is scaled outside the font's sizes, with
+    /// that range in percent (criterion 163); `None` for any other object.
+    fn stitch_size_of(&self, node: NodeId) -> Option<(bool, (f64, f64))> {
+        let read = self.document_read();
+        let curvyo_document_core::ObjectSnapshot::Text(text) = read.clones.get(node)? else {
+            return None;
+        };
+        let face = self.face_of(&text.font)?;
+        let (scale, (min, max)) = face.stitch_scale(text.size.as_mm())?;
+        // A hundredth of a percent of slack: a size typed at the edge is inside.
+        let outside = scale < min - 1e-4 || scale > max + 1e-4;
+        Some((outside, ((min * 100.0).round(), (max * 100.0).round())))
     }
 
     /// The items of `op` (the leaves at `members`) with their nodes: each with its outlines and
@@ -221,9 +269,7 @@ impl Session {
                 guides.none.get(&op.id).cloned().unwrap_or_default(),
             );
             job.counts[list] = items.len();
-            job.outline_text[list] = items
-                .iter()
-                .any(|i| i.lettering.as_ref().is_some_and(|l| !l.single_line));
+            self.note_lettering(&mut job, list, &items, &item_nodes);
             if !op.output {
                 continue;
             }

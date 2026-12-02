@@ -69,6 +69,40 @@ pub(crate) async fn add_synced_fonts(
         .map_err(|error| error.to_string())
 }
 
+/// One Ink/Stitch zip that arrived (`specs/0160-embroidery` EM59).
+#[derive(serde::Deserialize)]
+pub(crate) struct ArrivedStitchFont {
+    file_name: String,
+    bytes: Vec<u8>,
+}
+
+/// Keeps Ink/Stitch zips that arrived in `stitch-fonts/` beside the Curvyo font folder, where a
+/// build before E14 never lists them; one outcome per zip, in order. Runs off the main thread.
+#[tauri::command]
+pub(crate) async fn add_synced_stitch_fonts(
+    app: AppHandle,
+    fonts: Vec<ArrivedStitchFont>,
+) -> Result<Vec<&'static str>, String> {
+    let dir = fonts_dir(&app)?
+        .parent()
+        .map(|parent| parent.join(curvyo_storage_io::STITCH_FONTS_FOLDER))
+        .ok_or_else(|| "the data folder is not available".to_owned())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        fonts
+            .iter()
+            .map(|font| {
+                outcome(&curvyo_storage_io::write_synced_stitch_font(
+                    &dir,
+                    &font.file_name,
+                    &font.bytes,
+                ))
+            })
+            .collect()
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
 /// Moves the files of the listed faces to the operating system's trash (a font deleted on
 /// another device, criterion 11), under the rules of Remove: only files in the Curvyo folder
 /// whose faces are all given.

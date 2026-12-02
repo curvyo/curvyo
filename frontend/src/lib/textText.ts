@@ -115,6 +115,9 @@ export interface FontFace {
   loaded: boolean;
   /** A single-line face: its row draws the name in its own centre lines (`0076` criterion 6). */
   singleLine?: boolean;
+  /** An Ink/Stitch embroidery font: it carries the automatic Embroidery tag
+   * (`specs/0160-embroidery` UX notes 27.3). */
+  stitch?: boolean;
   /** A Document Fonts face: whether a face of the same family and style is installed
    * (`specs/0107-document-fonts` criterion 11). */
   installed?: boolean;

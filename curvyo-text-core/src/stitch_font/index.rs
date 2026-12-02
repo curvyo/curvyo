@@ -1,6 +1,5 @@
-//! The glyph index of an Ink/Stitch glyph SVG: each `GlyphLayer-<name>` group's byte range found
-//! by a scan of the text, without parsing it, with the root's namespaces, units and the
-//! `baseline` guide; one glyph parsed from its range on demand.
+//! The glyph index of an Ink/Stitch glyph SVG: each `GlyphLayer-<name>` group's byte range,
+//! found by a scan of the text without parsing it, from which one glyph is parsed on demand.
 
 use std::fmt::Write as _;
 use std::ops::Range;
