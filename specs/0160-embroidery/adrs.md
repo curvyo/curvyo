@@ -908,8 +908,8 @@ something else.
 
 **EM54. Lettering order and joins** (criteria 158, 160, 167). The code is ours, in
 `curvyo-embroidery-core/src/lettering.rs`.
-- **Order:** a text item's glyph clusters in logical order from the text engine (`curvyo-text-core`
-  layout, which also gives right-to-left runs), each cluster one letter and one block.
+- **Order:** a text item's glyph clusters in the text engine's layout order, each cluster one
+  letter and one block. (Corrected 2026-12-02, EM62: the layout has no right-to-left runs.)
 - **Joins:** each letter starts at its nearest point (a fill's Start of criterion 108). The join
   is a jump or a trim by Trim over. Order treats the text as one item.
 - **Prerequisite:** the plan checks that the layout hands out outlines grouped by cluster. If not,
@@ -929,14 +929,15 @@ crate).
 - **Format:** a folder with `font.json`, glyph SVGs (`ltr.svg`, and `rtl.svg` and others where
   present) and `LICENSE`.
 - **Reading** is our own code in `curvyo-text-core/src/stitch_font/`, a font kind beside OpenType.
-  The text engine gets an enum `FaceKind { OpenType, Stitch }` with exhaustive matches, no trait.
+  The text engine's existing enums each get a third variant, `FaceKind::Stitch` and
+  `Source::Stitch`, with exhaustive matches, no trait (corrected 2026-12-02, EM60).
   - **At add:** it reads `font.json` (`serde_json`, already in the tree, new to text-core) and
     indexes each `GlyphLayer-<char>` group of the SVG by byte range, without parsing it.
   - **On first use of a glyph:** it parses that glyph with `roxmltree` and svg-core's path and
     transform readers into ordered elements. Each element is its geometry in mm, its `inkstitch:*`
     attributes as a string map, and its commands (start and end markers).
-  - **Layout:** from `font.json`: advances, kerning, leading, size range, letter case and the
-    right-to-left variant.
+  - **Layout:** from `font.json`: advances, kerning, leading, size range and letter case. The
+    right-to-left variant is not read while the text engine has no bidi (EM62).
   - **Shapes** for other pages (criterion 162), from the same elements: a satin is the area
     between its rails, a fill its area, a run its stroke.
 - **Sewing** (criterion 163) is in `curvyo-embroidery-core/src/stitch_font_sew.rs`. Each element's
@@ -947,11 +948,11 @@ crate).
   with `NOTICE.md` rows: the letter joins at the font's marked points, and the glyph element
   order. The plan names the functions at the pin.
 - **Library:** a font the maker adds is one font library entry of kind `inkstitch` whose file is a
-  zip of its folder (`font_archive.rs` reads zips). It syncs as fonts do. The plan checks that a
-  build before E14 skips the unknown kind; if it refuses instead, this returns to the architect.
+  zip of its folder (`font_archive.rs` reads zips). It syncs as fonts do. How the kind is stored
+  and how a build before E14 skips it: EM59 (2026-12-02).
 - **Not in the project.** A text stores its family and licence record id as any text does. The
   fonts are not shipped (Frage 507 B, default while open; a later A or C revises this). A missing user font falls back as `0075` says, with its
-  notice. So criterion 168 takes no glyph data and no extra bump.
+  notice. So criterion 168 takes no glyph data. The text's face kind is stored (EM60, 2026-12-02).
   - **Rejected: embedding the font in the project.** A font can be 21 MB, and a CC-BY-SA or GPL
     font embedded in a shared project is redistribution under ADR 0099's rule.
 - **Starter set source:** the fonts are not in Ink/Stitch's tree. They are its submodule
@@ -971,7 +972,8 @@ crate).
   (`needs-customer`, Frage 506 proposed, default A).
   - The Licences view lists each starter font with its licence, author line and source.
   - `font.json`'s `font_license` is free text with upstream typos ("SCC-BY-SA 4.0", "Mublic
-    Domain"). An alias table in `stitch_font/licence.rs` maps it to SPDX ids.
+    Domain"). An alias table maps it to SPDX ids, in `curvyo-library-core/src/font_licence.rs`
+    (moved there 2026-12-02, EM61).
 
 **EM57. What E14 stores, and budgets** (criteria 168, 169).
 - **Bump 97:** the Satin column's `max_width_mm` only.
@@ -1063,3 +1065,165 @@ family, `precious` under GPL-3.0). Folder (font licence): reason.
 - `priscilla` (CC-BY-NC-SA-4.0): NC; CC-BY-NC-SA-4.0
 - `tieralphabet` (OFL-1.1): permission to Ink/Stitch
 - `very_crossy` (CC-BY-NC-SA-4.0): NC; CC-BY-NC-SA-4.0
+
+## Note 2026-12-02: E14 Ink/Stitch fonts, the open questions of `plan.md` L6
+
+Architect, 2026-12-02, against `story/machine-families-3` at `58d50fbb`. Answers items 2 and 3 of
+the plan's "Open: Ink/Stitch fonts (L6)", fixes the order and corrects EM54 and EM56. Everything
+is a **(Proposal)** unless it quotes a criterion, an ADR or a customer answer. No new ADR, crate
+or dependency. The library list stays format 2 and the font library file format 2. The project
+format is 97 if L6 lands in the PR that fixes 97, else the next free number (EM60).
+
+**EM59. The library entry kind** (criteria 161, 165; plan L6 item 2).
+- **What a build before E14 does (read in the code):** `read_entry` ignores registers it does not
+  know, so it reads an Ink/Stitch entry as a font file.
+  - Its host refuses to write the zip: `curvyo-storage-io/src/font_sync_files.rs`
+    (`NotAFont`, `is_listable`) and `frontend/src/lib/browserSyncedFonts.ts` ("refused"); the page
+    shows the existing "font-skipped" notice and lists nothing. The plan's "lists it as a font
+    whose zip holds no face" does not happen.
+  - It counts the zip in the 512 MiB budget (from the entry, always).
+  - It carries the zip in its room snapshots only while the glue holds it in memory
+    (`curvyo-editor-wasm/src/device_group_fonts.rs`: `referenced`, `wanted`). After a restart its
+    host has no file to supply (`font_wants` asks only for hashes the host holds), so its next
+    snapshot goes up without the zip and the relay prunes the zip's records (ADR 0062 decision 3).
+    A device of E14 or later that holds the zip supplies it again from `stitch-fonts/` for its own
+    next snapshot (its host reports those hashes in `font_host_hashes`). A device joining between
+    the two gets the entry without bytes until then.
+  - That is a skip without damage to the list or to any other entry, so no list format bump.
+- **Decision:** a ninth register `<hash>.kind` in the `fonts` map, the string `"inkstitch"`.
+  - Absent means a font file, as today. `font_set` writes it only for an Ink/Stitch entry, so
+    every existing update golden stays byte-identical; `font_clear` deletes it.
+  - The entry: `file_name` `<folder>.zip`, `folder` empty, `documents` empty (the zip carries
+    `LICENSE`). The 16 MiB per file applies to the zip, the 512 MiB total is shared with font
+    files; a larger zip gets the existing too-large notice.
+- **Unknown kinds:** `FontEntry` gets `kind: FontEntryKind { File, InkStitch, Unknown }`. An
+  `Unknown` entry (a later build's kind) counts in the budget and keeps its blobs in the snapshot,
+  and is never delivered to the host. So the next kind gets from E14 the safe skip E14 gets today.
+- **On the device:** the desktop host keeps the zips in `stitch-fonts/` beside the Curvyo font
+  folder, the browser store under its own key prefix, so a build before E14 never lists them (also
+  after a downgrade). The stitch write checks "a zip with a `font.json`" in place of `is_listable`.
+- **Font library file (`0075` decision 1) unchanged, format 2.** A stitch family is keyed by its
+  family key (`font.json` `name`) as any family. The built-in tag **Embroidery** is automatic only
+  and never overridden, so no `[overrides.embroidery]` is written and a format-2 reader never meets
+  an unknown override id (the reason `0076` decision 7 bumped). An older reader's
+  `chosen = "embroidery"` falls back to All.
+- **Rejected:**
+  - **A separate root map** (as ADR 0105's `generator_presets`): it has the same relay gap
+    (a build before E14 leaves its blobs out of every snapshot it writes, not only after a
+    restart), and the zips fall out of the budget a build before E14 enforces (ADR 0062
+    decision 6). It also duplicates the set, switch-off, delete and arrival code of the `fonts`
+    map. It would only spare older builds the "font-skipped" notice.
+  - **`kind` with list format 3:** `check_format` makes every build before E14 refuse the whole
+    list, machines and materials included (ADR 0040 decision 11).
+  - **No register, the kind read from the `.zip` name:** a hidden convention with no rule for a
+    later kind.
+- **Tests:**
+  - `curvyo-document-core` (`library_fonts.rs` tests): an Ink/Stitch entry round-trips with its
+    kind; a font-file entry writes no `kind` register; an entry with `kind = "zz_later"` reads as
+    `Unknown` and counts in `font_total_bytes`.
+  - `curvyo-editor-wasm` (`device_group_fonts_tests.rs`): an `Unknown` and an Ink/Stitch entry
+    keep their blob in the snapshot; the `Unknown` one is not in `take_font_arrivals`.
+  - `curvyo-storage-io`: the zip of the test font fixture is `NotAFont` for `write_synced_font`
+    (pins what a build before E14 does with it).
+
+**EM60. The text's face kind is stored** (criteria 162, 168; plan L6 item 3).
+- **The plan's premise is not the code:** `FontKind` derives only `Serialize`, and
+  `text_codec::read_font` reads an absent or any other `kind` as outline (`0076` decision 1: "no
+  refusal for a value a later build may add"). A third value does not fail an older reader. It
+  reads as outline.
+- **Decision:** `FontKind::Stitch`, stored as `text_font.kind = "stitch"`, written by the maker's
+  pick and never changed by matching.
+  - The face: `face_hash` the zip's SHA-256 (the library entry's hash), `face_index` 0, `family`
+    `font.json`'s `name`, `style` "Regular".
+  - With its face present, drawing, shapes, sewing and refusals follow the stitch font. Without
+    it they follow the substitute's kind (c); the stored kind then decides matching and the "Font
+    missing" mark only. (`0076` could follow the stored kind throughout because its substitute
+    is of the same kind.)
+  - **Not embedded:** `Document::used_fonts` (`font_assets.rs`, the faces ADR 0047 embeds and
+    keeps alive) leaves out `FontKind::Stitch` texts, so no zip goes into a project, its assets or
+    its sync records (EM56, criterion 168, ADR 0099 decision 5).
+- **Matching** (ADR 0020 §1), kind-aware as `0076` decision 1:
+  - (a) a hash match of another kind counts as missing;
+  - (b) family and style match among stitch faces only;
+  - (c) no stitch font ships under Frage 507 B, so the substitute is the included sans face with
+    the "Font missing" mark. On an embroidery page that text sews as an outline text by the
+    operation's kind. The stored kind stays `stitch`, so the text returns to its font once the font
+    is added. Under 507 A or C the substitute becomes a shipped stitch font (revisit then).
+- **Bump:** a build of format 18 to 96 would read `stitch` as outline and, in step (b), could match
+  an outline face of the same family. Ink/Stitch fonts are often named after their underlying
+  TrueType font. That is a misread under ADR 0004 §9, so the kind needs a bump.
+  - Format 97 is not released. If L6 lands in the PR that fixes 97, `stitch` is part of 97 (one
+    more sentence in the `CURRENT_FORMAT_VERSION` doc comment). If L6 lands later, it takes the
+    next free number.
+  - Golden `text_stitch_v<N>.curvyo` with the Ink/Stitch text of criterion 168, read back with its
+    kind; reading 96 is the identity.
+  - Test: a document with a stitch text has no entry for it in `used_fonts`, and its saved file
+    holds no asset under the zip's hash.
+- **Rejected: deriving the kind from the listed face at read time** (`0076` decision 1 rejected
+  the same). On a peer without the font the text is then an outline text: step (b) can match an
+  outline face of the same family and draw it with no "Font missing" mark, and adding the font
+  later does not bring the text back to it. An older build shows the same in both options (it
+  refuses 97), so deriving saves only the format sentence.
+- **Every `FontKind` use is audited** (about 70 outside tests in document-core, ui-core,
+  render-core, editor-wasm and app). A comparison `== FontKind::SingleLine` silently treats `Stitch`
+  as outline. The central ones become exhaustive matches: `text_paths.rs`, `texts.rs`,
+  `ui-core::{font_match, text_convert, svg_export_parts}` and the cuttable check. Conversion, Weld
+  and export of a stitch text use its shapes (criterion 162).
+- **Extension interface unchanged.** `curvyo-extension-core/src/param.rs` stores a font parameter
+  without `kind` and reads it as outline. Font parameters list outline faces only, so no stitch
+  face reaches an extension.
+- **Correction of EM56:** text-core already has `FaceKind { Outline, SingleLine }` and
+  `Source { OpenType, Svg }` (`face.rs`). Each gets a `Stitch` variant; no second enum.
+
+**EM61. The order of L6, `font_licence.rs` first** (ADR 0099 decision 1).
+1. `curvyo-library-core/src/font_licence.rs` (pure). It holds ADR 0099's accept list as
+   `FontLicence { spdx, credit, share_alike, template }`, with `by_spdx(id)` for records and
+   `from_upstream(text)` for `font.json`.
+   - **Alias table:** case and spaces folded. "SIL OFL 1.1", "SCC-BY-SA 4.0", "Mublic Domain",
+     "Public Domain" and "CC-BY-SA 2.5" map to SPDX ids. Today's `font.toml` id `Hershey` maps to
+     `LicenseRef-Hershey`.
+   - **It replaces** `catalogue.rs::font_licence_is_known` (its `template` entries are the seven
+     ids) and the allowed set in `curvyo-text-core/tests/included_fonts.rs`. text-core takes
+     library-core as a **dev-dependency**; library-core depends on no workspace crate, so there is
+     no cycle. That test's licence-text marker check stays.
+   - **`catalogue.rs::needs_credit` stays.** It applies to template licences (`catalogue.rs`,
+     `curvyo-app/src/online_state.rs`), not to the font list.
+   - **The alias table lives here,** not in `stitch_font/licence.rs` (EM56). text-core hands out
+     the raw `font_license` string and whether a `LICENSE` file exists, so the licence knowledge
+     stays in one place.
+   - **Added fonts under Frage 506 A:** `font.json`'s licence through `from_upstream`, and a
+     `LICENSE` file, are checked. The underlying font's licence, named only in `LICENSE` prose, is
+     not machine-read for an added font; for shipped fonts the per-font table records it (ADR 0099
+     rule 2).
+2. `curvyo-document-core`: `FontKind::Stitch` and `text_codec` (EM60); the `kind` register in
+   `library_fonts.rs` (EM59); their goldens.
+3. `curvyo-text-core/src/stitch_font/` and the `Stitch` variants (EM56, EM60).
+4. `curvyo-embroidery-core/src/stitch_font_sew.rs` and `curvyo-inkstitch-core/src/lettering/`.
+5. `curvyo-editor-wasm` (pick, matching, sync kind), the hosts (`stitch-fonts/`), the front end
+   (Fonts tab, Embroidery tag, Licences row).
+- **Tests of step 1** (`font_licence.rs` unit tests):
+  - `template` is exactly the seven ids of `0138`;
+  - every id of ADR 0099's list passes with its flags (CC-BY credit; CC-BY-SA and GPL share-alike);
+  - `CC-BY-NC-SA-4.0`, `CC-BY-ND-4.0`, a freeware text and an unknown string are refused;
+  - the aliases map as listed;
+  - the catalogue tests and `included_fonts.rs` pass unchanged.
+
+**EM62. Lettering order, a correction of EM54** (criterion 158).
+- `curvyo-text-core/src/shape.rs` lays every line out left to right; bidi is out of scope of
+  `0074`. The text engine gives no right-to-left runs, so a Hebrew or Arabic string is drawn and
+  sewn in logical order from the left. Sewing follows what is drawn: the layout's cluster order.
+- Frage 423 A reads "right to left" as a **stitch direction** (slice 9, Done), not as right-to-left
+  lettering, so no customer answer asks for it in slice 14.
+- **Finding for the PO (Proposal, default while unanswered):** criterion 158's "right to left in a
+  right-to-left run" and its Arabic or Hebrew test leave slice 14. They go to a later story that
+  brings bidi into the text engine, which changes how every right-to-left text draws, not only how
+  it sews. The Out of scope line "right-to-left lettering (slice 14)" names that story. This does
+  not block L6.
+
+**Central files (L6).**
+- `curvyo-library-core/src/{font_licence,catalogue}.rs`;
+- `curvyo-document-core/src/{text_model,text_codec,library_fonts,font_assets,document}.rs`;
+- `curvyo-text-core/src/{face.rs,stitch_font/}` and `tests/included_fonts.rs`;
+- `curvyo-embroidery-core/src/stitch_font_sew.rs`, `curvyo-inkstitch-core/src/lettering/`;
+- `curvyo-editor-wasm/src/device_group_fonts.rs`, `curvyo-ui-core/src/font_match.rs`;
+- `curvyo-storage-io/src/font_sync_files.rs`, `frontend/src/lib/browserSyncedFonts.ts`.

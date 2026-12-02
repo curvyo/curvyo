@@ -122,3 +122,15 @@ This is a decision about project intent, not legal advice (as ADR 0006).
 - **Ten folders lose:** the eight NC fonts, the ND font and the folder without a licence. A permission
   granted to Ink/Stitch alone excludes several more until their authors grant it to everyone.
 - With B, a maker's own fonts behave the same for TrueType and Ink/Stitch.
+
+## Note 2026-12-02 (architect)
+
+Decision 1 in the build (`specs/0160-embroidery/adrs.md` EM61):
+- **The font list only.** `font_licence.rs` replaces `catalogue.rs::font_licence_is_known` and
+  the set in `included_fonts.rs`. `catalogue.rs::needs_credit` stays: it covers template licences,
+  not fonts.
+- **The alias table** for `font.json` spellings lives in `font_licence.rs` as well, not in
+  text-core.
+- **Decision 4 A, added fonts:** the check reads `font.json`'s licence and requires a `LICENSE`
+  file. The underlying font's licence, named only in that file's prose, is checked for shipped
+  fonts (per-font table, rule 2), not machine-read at Add.

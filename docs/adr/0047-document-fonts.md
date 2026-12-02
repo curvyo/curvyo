@@ -20,3 +20,9 @@ A text stores a `FontRef` with the SHA-256 of the font file (`face_hash`), but n
 ## Consequences
 
 The container grows by the used font files (a few hundred KB each; CJK fonts are large). Files opened in an older build look as before. A text now draws in the embedded bytes instead of a same-named installed font with other bytes. Unused embedded fonts stay until a wipe (debt entry).
+
+## Note 2026-12-02 (architect)
+
+A text in an Ink/Stitch font (`FontKind::Stitch`, `specs/0160-embroidery/adrs.md` EM60) names
+the zip of its font in `face_hash`. `Document::used_fonts` leaves it out, so the zip is never
+embedded, kept alive or synced as a document asset (ADR 0099 decision 5).
