@@ -220,7 +220,13 @@ pub fn item_stitches(
     let max = max_stitch.min(DST_MAX_STITCH);
     let runs = match &item.lettering {
         Some(lettering) if !matches!(kind, OpKind::Manual | OpKind::Ripple) => {
-            letter_runs(kind, settings, item, lettering, sewing.travel, pattern)
+            // The text's own Start and End: its fill markers, else its operation's side.
+            let targets = fill_targets(kind, item, auto_side(sewing.order), sewing.travel);
+            let targets = FillTargets {
+                travel: sewing.travel,
+                ..targets
+            };
+            letter_runs((kind, settings, pattern), item, lettering, targets)
         }
         _ => {
             let side = auto_side(sewing.order);

@@ -15,20 +15,21 @@ use crate::plan::{ItemOutline, Lettering, PlanItem};
 /// its letters in reading order, each starting nearest where the last one ended; a fill letter
 /// with the operation's `travel`. A Satin column sews an outline font's glyphs along their
 /// centre lines (criterion 159) and a single-line font's strokes as columns of the text's stroke
-/// width (criterion 160). Manual and Ripple sew the whole item as built.
+/// width (criterion 160). Manual and Ripple sew the whole item as built. `targets` are the
+/// text's own Start and End (a fill's markers or its operation's side, criteria 108, 109): the
+/// first letter is entered nearest Start, the last aims at End.
 pub(crate) fn letter_runs(
-    kind: OpKind,
-    s: EmbroiderySettings,
+    (kind, s, pattern): (OpKind, EmbroiderySettings, &PatternInput),
     item: &PlanItem,
     lettering: &Lettering,
-    travel: bool,
-    pattern: &PatternInput,
+    targets: FillTargets,
 ) -> KindRuns {
+    let travel = targets.travel;
     let mut out = KindRuns {
         tied: true,
         ..KindRuns::default()
     };
-    let mut at: Option<kurbo::Point> = None;
+    let mut at: Option<kurbo::Point> = targets.start;
     let mut sewn = 0_usize;
     let mut left_out = None;
     let mut coloured = true;
@@ -42,9 +43,10 @@ pub(crate) fn letter_runs(
         first = end;
     }
     for (k, outlines) in slices.iter().enumerate() {
-        let toward = slices
-            .get(k + 1)
-            .and_then(|next| nearest_anchor(next, outlines));
+        let toward = match slices.get(k + 1) {
+            Some(next) => nearest_anchor(next, outlines),
+            None => targets.end,
+        };
         let letter = letter_runs_of(
             (kind, s, pattern),
             item,

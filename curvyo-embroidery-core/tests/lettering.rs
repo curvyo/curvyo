@@ -187,6 +187,32 @@ fn an_o_in_satin_column_is_one_closed_column() {
     let ops = [op(OpKind::SatinColumn, vec![item], &[], false)];
     let plan = plan(&ops);
     assert_eq!(plan.blocks.len(), 1);
+    // Closed: away from the tie-in and tie-off, the column ends where it began.
+    let points = needle_points(&plan);
+    let n = points.len();
+    let mid = |a: (f64, f64), b: (f64, f64)| (f64::midpoint(a.0, b.0), f64::midpoint(a.1, b.1));
+    let (first, last) = (mid(points[4], points[5]), mid(points[n - 6], points[n - 5]));
+    let gap = (first.0 - last.0).hypot(first.1 - last.1);
+    assert!(gap <= 1.0, "the column closes: {gap}");
+}
+
+#[test]
+fn a_texts_start_marker_sets_where_its_first_letter_is_entered() {
+    let mut item = text_item(SANS, "minimum", 15.0, (20.0, 150.0));
+    let m = item.lettering.as_ref().unwrap().letters[0];
+    let right = item.outlines[..m]
+        .iter()
+        .flat_map(|o| o.anchors.iter().map(|a| a.0.x))
+        .fold(f64::NEG_INFINITY, f64::max);
+    // Criterion 108: a Start marker right of the text; the first letter (reading order) is
+    // entered at its point nearest the marker.
+    item.sewing.fill_start = Some(Point::new(120.0, 145.0));
+    let ops = [op(OpKind::Tatami, vec![item], &[], true)];
+    let first = needle_points(&plan(&ops))[0];
+    assert!(
+        first.0 >= right - 1.0,
+        "{first:?} at the m's right edge {right}"
+    );
 }
 
 #[test]

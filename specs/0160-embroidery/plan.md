@@ -1102,3 +1102,106 @@ Format 96 on the branch (criterion 156; fixed at the final PR). Built 2026-12-02
   | 100 x 100 mm Cross stitch at Cell 2 mm | 25 ms | 4.7 ms |
   | 100 x 100 mm Tartan of six stripes | 50 ms | 12.3 ms |
   | A frame without an edit (each) | 16 ms | 0.3 to 0.9 ms |
+
+## Slice 14: lettering (criteria 158 to 169, Fragen 505 A, 506 A, 507 B while open)
+
+Format 97 on the branch (criterion 168; fixed at the final PR). Built 2026-12-02 on
+`story/machine-families-3`. Upstream read at `42e771e9` (`lib/lettering/`, `tests/lettering/
+fonts/testfont`).
+
+### Affected crates/modules
+
+- `curvyo-embroidery-core`: `PlanItem::lettering` (the letters of a text item in reading
+  order, its face kind); `lettering` (order and nearest joins, criteria 158, 160);
+  `glyph_satin` (Satin column on outline text, criterion 159); `Field::MaxWidth`
+  (`max_width_mm`); `ItemStitches::too_wide` and `StitchPlan::too_wide`; DST goldens.
+- `curvyo-editor-wasm`: the text item's letters from `TextOutline::glyph_outlines` and its
+  `FontKind` at both item builders (`job.rs`, `effect.rs`); the Max width row and its visibility
+  (`holds_outline_text`); the warn check; format 97 goldens; budgets.
+- `curvyo-document-core`: `CURRENT_FORMAT_VERSION` 97 (the number only).
+- `frontend`: the Max width field, the warn check text.
+- Ink/Stitch fonts (161 to 163, 165, the Ink/Stitch golden of 166 and 168, the font budgets of
+  169): `curvyo-text-core/src/stitch_font/`, `curvyo-library-core/src/font_licence.rs`,
+  `curvyo-embroidery-core/src/stitch_font_sew.rs`, the library kind `inkstitch`, the Fonts tab.
+
+### Tasks
+
+- [x] L1 Letters on the plan item; reading order and nearest joins for fills and line kinds;
+  jump or trim by Trim over; the text's own Start and End seed the first and last letter
+  (158, 160, 108).
+- [x] L2 Satin column on outline text: centre lines per glyph (`0117`, Join tips), local width,
+  Max width clamp and the warn check; single-line text in Satin column at its stroke width
+  (159, 160).
+- [x] L3 Max width stored (`max_width_mm`), format 97, the v97 goldens and the damaged variant
+  (168).
+- [x] L4 DST goldens `embroidery_lettering_tatami`, `_satin`, `_single_line`; every earlier
+  golden byte-identical (166, 167).
+- [x] L5 Budgets: one letter typed into 20 letters in Satin column and in Tatami (169).
+- [ ] L6 Ink/Stitch fonts (161 to 163, 165; the Ink/Stitch golden of 166, the Ink/Stitch text
+  of 168, the add-font budget of 169): open, see below.
+
+### Deviations and findings (Proposal, for the product owner and the architect)
+
+- **Criterion 158, test size.** "minimum" at 20 mm in Source Sans 3 has letters 4.8 mm apart
+  and the dot of the "i" ends 6.4 mm from the "n" (a fill ends inside its letter), so it has
+  trims under Trim over 5 mm. The test runs at 15 mm (no trim). "AB CD" at 20 mm with a word
+  gap above 5 mm has exactly one trim.
+- **Criterion 158, right to left: not buildable here.** `curvyo-text-core/src/shape.rs` shapes
+  every line left to right (bidi is out of scope of `0074`), so EM54's "the layout gives
+  right-to-left runs" does not hold. Reading order is the layout's cluster order; the Hebrew
+  and Arabic test is open (needs bidi in the text engine first, which changes how every
+  right-to-left text draws: architect and customer).
+- **How a fill letter is sewn (own code):** area by area (an "i": stem, then dot), each area
+  entered nearest the last end and aiming its end at the nearest anchor of the next area or
+  letter; a line letter's strokes nearest-next, each entered at its nearer end (closed: its
+  nearest point). Manual and Ripple sew a text as built (no letter routing). A text's per-outline
+  start points (106, 107) do not apply to its letters; its fill Start and End markers and the
+  operation's side do (first and last letter).
+- **Criterion 159.** A part no centre line describes (a round dot) is filled with the default
+  Tatami. EM55's centre-line cache is not built: the budget holds without it (13.5 ms of 50).
+  "TrueType" reads as "outline font": the goldens use Source Sans 3 (CFF in OTF).
+- **Clones** of a text get no letters (the clone draws its picture's leaves).
+- **Criterion 167.** No earlier golden holds text: the re-cut set is empty and every earlier DST
+  golden passes byte-identical.
+- **v97 goldens** are about 353 KB each: ADR 0047 embeds the text's face (Source Sans 3) as it
+  embeds any used face.
+
+### Open: Ink/Stitch fonts (L6)
+
+Not built in this run. The order for the next run, and the two questions found on the way:
+
+1. `curvyo-library-core/src/font_licence.rs` (ADR 0099 decision 1): the accept list with its
+   `credit`, `share_alike` and `template` flags replacing both lists, and the alias table for
+   upstream's spellings. Fully specified, no open question.
+2. **The library entry kind (EM56's own check).** A synced font entry has no `kind` register
+   (`curvyo-document-core/src/library_fonts.rs`: `sync`, `file_name`, `folder`, `size`, `tags`,
+   `favourite`, `cuttable`, `documents`). A build before E14 ignores an unknown register, so it
+   neither refuses nor skips an `inkstitch` entry: it lists it as a font whose zip holds no face.
+   Back to the architect (EM56: "if it refuses instead, this returns to the architect").
+3. **How a reopened text is known to be in a stitch font.** `FontRef.kind` is stored and has
+   only `outline` and `single_line`, derived `Deserialize` without an unknown-variant fallback: a
+   third value is a document-model change (an older build fails to read the text). The other
+   way is to keep `outline` stored and take the kind from the listed face (then a missing stitch
+   font falls back as an outline text). Architect.
+4. Then `curvyo-text-core/src/stitch_font/` (font.json, glyph index, on-demand glyph parse,
+   layout from advances and kerning), the shapes for other pages (162),
+   `curvyo-embroidery-core/src/stitch_font_sew.rs` (163; upstream's params `satin_column`,
+   `zigzag_spacing_mm`, `pull_compensation_mm`, the underlays, `angle`, `row_spacing_mm`,
+   `max_stitch_length_mm`, `fill_underlay*`, `running_stitch_length_mm`, `repeats`,
+   `bean_stitch_repeats` map onto ours), `curvyo-inkstitch-core/src/lettering/` (165), the
+   Fonts tab's zip and folder drop, the Embroidery tag and the Licences row (UX 27.2, 27.3).
+   The upstream fonts submodule is not in the scratchpad clone; the test font fixture is to be
+   our own (CC0) in the upstream format.
+
+### Validation
+
+- `cargo test -p curvyo-embroidery-core` (`--test dst_goldens`, `CURVYO_UPDATE_GOLDEN=1` for new
+  files); `cargo test -p curvyo-editor-wasm --test all embroidery_page_format_v97`
+  (`CURVYO_WRITE_FIXTURES=1`); budgets `--release --test budget e169`.
+- Budgets, thread CPU, release (`--test budget e169`), one letter typed into "Embroideredlettering"
+  at 10 mm, the input and its frame timed together:
+
+  | Case | Budget | Measured |
+  |---|---|---|
+  | Satin column | 50 ms | 13.5 ms |
+  | Tatami | 25 ms | 15.0 ms |
