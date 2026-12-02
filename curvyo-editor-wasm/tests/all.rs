@@ -425,6 +425,8 @@ mod embroidery_page_format_v91;
 mod embroidery_page_format_v94;
 #[path = "embroidery_page_format_v96.rs"]
 mod embroidery_page_format_v96;
+#[path = "embroidery_page_format_v97.rs"]
+mod embroidery_page_format_v97;
 #[path = "file_chord_gate_0051.rs"]
 mod file_chord_gate_0051;
 #[path = "fix_select_created_shape.rs"]

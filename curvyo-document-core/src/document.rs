@@ -1055,7 +1055,15 @@ impl DocumentVersion {
 /// an empty sett reads as the default sett, a Coverage of 0 as 50 % and a motif id that names no
 /// item as no motif, each with a notice; nothing is rewritten on read. Goldens (in
 /// `curvyo-editor-wasm`): `embroidery_page_v96.curvyo`, `embroidery_page_damaged_v96.curvyo`.
-pub const CURRENT_FORMAT_VERSION: u32 = 96;
+///
+/// Version 97 (`specs/0160-embroidery` slice 14, criterion 168, `adrs.md` EM57; the number is
+/// fixed at the final PR): a Satin column operation may hold `max_width_mm` (1 to 12 mm, default
+/// 8 mm). Opaque here and read by the embroidery extension. A text in any font is stored as any
+/// text; no glyph data goes into the file. A file of 96 or lower opens and exports unchanged; a
+/// build that stops at 96 refuses this build's files by version. Damage (read by the extension):
+/// a Max width of 0 reads as 8 mm with a notice; nothing is rewritten on read. Goldens (in
+/// `curvyo-editor-wasm`): `embroidery_page_v97.curvyo`, `embroidery_page_damaged_v97.curvyo`.
+pub const CURRENT_FORMAT_VERSION: u32 = 97;
 
 pub(crate) const ROOT_MAP: &str = "root";
 pub(crate) const KEY_FORMAT_VERSION: &str = "format_version";
