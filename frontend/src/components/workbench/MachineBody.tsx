@@ -1,4 +1,4 @@
-import { ArrowDownToLine, Crosshair, MoveVertical, ToggleRight, Wind, Zap } from "lucide-react";
+import { ArrowDownToLine, Crosshair, FilePlus2, MoveVertical, ToggleRight, Wind, Zap } from "lucide-react";
 import { type ComponentProps, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 
@@ -6,13 +6,14 @@ import { InlinePickList } from "@/components/InlinePickList";
 import { EntryField } from "@/components/panel/EntryField";
 import { OperationGlyph } from "@/components/panel/OperationGlyphs";
 import { PresetStrip } from "@/components/panel/PresetStrip";
+import { Button } from "@/components/ui/button";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ConnectorGroup } from "@/components/workbench/ConnectorGroup";
 import { MachineSizeOffer } from "@/components/workbench/MachineSizeOffer";
 import { ARM_TRASH, ARM_ZONE, type DeleteArm } from "@/hooks/useDeleteArm";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
-import { machineFieldLines } from "@/lib/machineFieldLines";
+import { areaLine, machineFieldLines, plainLines, plainValue } from "@/lib/machineFieldLines";
 import type { MachineConnection, MachineField, MachineRow, MachineWorkArea } from "@/lib/machinesView";
 import type { OperationKind } from "@/lib/operationsView";
 import { unitGutter } from "@/lib/unitGutter";
@@ -43,6 +44,23 @@ function kindIcon(kind: OperationKind) {
 }
 
 const HEADING = "text-[11px] font-semibold text-[var(--panel-muted-fg)]";
+/** One read-only line of a built-in's compact body: label left, value right, 12 px. */
+const PLAIN_LINE = "flex h-5 items-baseline justify-between gap-2 text-xs";
+
+/** A built-in's read-only values as compact plain lines (customer 2026-11-29 keeps every row
+ * unfolded; UX review 2026-12 P1 1, 2): Width and Height on one Size line, worded values. */
+function PlainLines({ fields }: { fields: MachineField[] }) {
+  return (
+    <div className="flex flex-col">
+      {plainLines(fields).map((line) => (
+        <div key={line.key} className={`${PLAIN_LINE} ${line.greyed ? "opacity-40" : ""}`} aria-description={line.greyed}>
+          <span className="truncate text-[var(--panel-muted-fg)]">{line.label}</span>
+          <span className="shrink-0 tabular-nums text-[var(--toolbar-icon)]">{line.value}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
 const TEXT_BUTTON =
   "flex h-7 items-center gap-1 rounded border border-[color-mix(in_srgb,var(--toolbar-icon)_40%,transparent)] px-2 text-xs text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:min-h-9";
 const CORNERS = [
@@ -84,7 +102,7 @@ function FieldView({
         <div aria-disabled="true" aria-description={field.greyed} className="flex items-baseline justify-between gap-2 opacity-40">
           <span className="text-xs text-[var(--panel-muted-fg)]">{field.label}</span>
           <span className="text-[13px] tabular-nums text-[var(--toolbar-icon)]">
-            {field.kind === "switch" ? (field.value === "on" ? "On" : "Off") : field.value}
+            {plainValue(field.value)}
             {field.unit && field.kind !== "switch" ? ` ${field.unit}` : ""}
           </span>
         </div>
@@ -96,7 +114,7 @@ function FieldView({
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-xs text-[var(--panel-muted-fg)]">{field.label}</span>
         <span className="text-[13px] tabular-nums text-[var(--toolbar-icon)]">
-          {field.value}
+          {plainValue(field.value)}
           {field.unit && field.value ? ` ${field.unit}` : ""}
         </span>
       </div>
@@ -261,7 +279,7 @@ function AreaField({
   label: string;
   unit: string;
   shown: string;
-  width: 112 | 228;
+  width: 112 | 196 | 228;
   workbenches: WorkbenchesApi;
   onReturnFocus: () => void;
 }) {
@@ -320,14 +338,15 @@ function WorkAreasGroup({
         )}
       </div>
       {row.builtin
-        ? areas.map((area) => (
-            <div key={area.name} className="flex items-baseline justify-between gap-2">
-              <span className="text-xs text-[var(--panel-muted-fg)]">{area.name}</span>
-              <span className="text-[13px] tabular-nums text-[var(--toolbar-icon)]">
-                {area.width} × {area.height} mm
-              </span>
-            </div>
-          ))
+        ? areas.map((area) => {
+            const line = areaLine(area);
+            return (
+              <div key={area.name} className={PLAIN_LINE}>
+                <span className="truncate text-[var(--panel-muted-fg)]">{line.name}</span>
+                {line.size ? <span className="shrink-0 tabular-nums text-[var(--toolbar-icon)]">{line.size}</span> : null}
+              </div>
+            );
+          })
         : areas.map((area, index) => {
         const armed = arm.armed === keyOf(index);
         return (
@@ -337,7 +356,7 @@ function WorkAreasGroup({
           className={`flex flex-col gap-1 rounded-md ${armed ? "bg-[var(--destructive-soft)]" : ""}`}
         >
           <div className="flex items-start gap-1">
-            <AreaField row={row} fieldKey={`area.${index}.name`} label="Name" unit="" shown={area.name} width={228} workbenches={workbenches} onReturnFocus={onReturnFocus} />
+            <AreaField row={row} fieldKey={`area.${index}.name`} label="Name" unit="" shown={area.name} width={areas.length > 1 ? 196 : 228} workbenches={workbenches} onReturnFocus={onReturnFocus} />
             {areas.length > 1 ? (
               <Tooltip side="left" content={armed ? "Press again to delete" : "Delete"}>
               <button
@@ -413,6 +432,7 @@ export function MachineBody({
   onReturnFocus,
   follow,
   arm,
+  onAddPage,
 }: {
   row: MachineRow;
   workbenches: WorkbenchesApi;
@@ -420,11 +440,20 @@ export function MachineBody({
   follow: { sentence: string } | null;
   /** The Machines tab's one armed trash (`specs/0081`). */
   arm: DeleteArm;
+  /** Add page of this machine: in the body, so line 1 keeps room for the name (UX review
+   * 2026-12 P2 12). */
+  onAddPage: () => void;
 }) {
   const number = (key: string) => Number(row.fields.find((f) => f.key === key)?.value ?? "0");
   return (
-    <div className="flex flex-col gap-2 border-l-2 border-[var(--editor-accent)] py-2 pl-4" data-machine-body>
-      {machineFieldLines(row.fields).map((line) => (
+    // One 228 px body column (UX review 2026-12 P2 11): pairs 112 + 4 + 112, a work area's Name
+    // 196 plus its 28 px trash.
+    <div className="flex w-[246px] flex-col gap-2 border-l-2 border-[var(--editor-accent)] py-2 pl-4" data-machine-body>
+      <Button icon={FilePlus2} aria-label={`Add page of ${row.name}`} className="w-fit" onClick={onAddPage}>
+        Add page
+      </Button>
+      {row.builtin ? <PlainLines fields={row.fields} /> : null}
+      {row.builtin ? null : machineFieldLines(row.fields).map((line) => (
         <div key={line.fields.map((f) => f.key).join("-")} className="contents">
           {line.fields.length === 2 ? (
             <div className="flex items-start gap-1">
@@ -456,9 +485,13 @@ export function MachineBody({
         // `0159` 20.5: the Tools field after the work areas, one switch per tool (plain lines on a built-in).
         <section aria-label="Tools" className="flex flex-col gap-2">
           <h3 className={HEADING}>Tools</h3>
-          {row.tools.map((field) => (
-            <FieldView key={field.key} row={row} field={field} width={228} workbenches={workbenches} onReturnFocus={onReturnFocus} />
-          ))}
+          {row.builtin ? (
+            <PlainLines fields={row.tools} />
+          ) : (
+            row.tools.map((field) => (
+              <FieldView key={field.key} row={row} field={field} width={228} workbenches={workbenches} onReturnFocus={onReturnFocus} />
+            ))
+          )}
         </section>
       ) : null}
       {follow ? <FollowBlock sentence={follow.sentence} workbenches={workbenches} /> : null}

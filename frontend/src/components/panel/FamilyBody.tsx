@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Activity, Anchor, Dices, Equal, FlipHorizontal2, Grid3x3, Layers, Minus, RotateCcw, RotateCw, Route, Rows3, Square, SquareDashed, X } from "lucide-react";
+import { Activity, Anchor, Dices, Equal, FlipHorizontal2, Grid3x3, Layers, Minus, Plus, RotateCcw, RotateCw, Route, Rows3, Shapes, Square, SquareDashed, X } from "lucide-react";
 
 import { RowTrash } from "@/components/panel/FontTreeRows";
 import { MaterialPick } from "@/components/panel/MaterialPick";
@@ -9,6 +9,7 @@ import { PresetStrip } from "@/components/panel/PresetStrip";
 import { SettingsValueField } from "@/components/panel/SettingsNumberFields";
 import { type ColourConverters, ThreadPick } from "@/components/panel/ThreadPick";
 import { ToolPick } from "@/components/panel/ToolPick";
+import { Button } from "@/components/ui/button";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import { GLYPH } from "@/components/ui/looks";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -387,8 +388,8 @@ const ROW = "flex items-center gap-1";
 const MUTED = "text-[11px] text-[var(--panel-muted-fg)]";
 /** `0160` 19.4: the Ripple's "Placed: 3 lines", the `0139` Placed look. */
 const PLACED = "text-[12px] text-[var(--panel-muted-fg)]";
-const TEXT_BUTTON =
-  "flex h-7 w-fit items-center rounded border border-[color-mix(in_srgb,var(--toolbar-icon)_40%,transparent)] px-2 text-xs text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:min-h-9";
+/** A label and its value on one line (`0160` UX 23.2's Start and End). */
+const LABEL_VALUE = "flex h-7 w-[228px] items-center justify-between gap-2 text-xs";
 
 /** The converters before the session exists: every colour reads as black. */
 const NO_COLOUR: ColourConverters = { hsvOf: () => [-1, 0, 0], rgbOf: () => 0 };
@@ -545,9 +546,9 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
   );
   const resetToFabric =
     fabric && fabric.typed.length > 0 ? (
-      <button type="button" className={TEXT_BUTTON} onClick={() => onEdit("reset_to_fabric", "")}>
+      <Button icon={RotateCcw} className="w-fit" onClick={() => onEdit("reset_to_fabric", "")}>
         Reset to fabric
-      </button>
+      </Button>
     ) : null;
   const rows = (lines: NumberField[][], values: Record<string, unknown>) =>
     lines.map((line) => (
@@ -571,7 +572,6 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
           {values.end_row_spacing_mm !== null && values.end_row_spacing_mm !== undefined ? field(END_ROWS, values) : null}
         </div>
       ) : null}
-      <p className={HEADING}>Underlay</p>
       <ToggleButton
         icon={Layers}
         label="Underlay"
@@ -607,6 +607,7 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
             onReturnFocus={onReturnToRow}
           />
         ) : null}
+        <p className={HEADING}>Trim after</p>
         <PresetStrip
           label="Trim after"
           cells={TRIMS}
@@ -629,15 +630,22 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
     item ? (
       <div className="flex flex-col gap-1">
         <div aria-hidden className={HAIRLINE_LOOK} />
-        <div className={ROW}>
-          <span className={PLACED}>Start: {item.start}</span>
-          {item.anySet ? (
-            <button type="button" aria-label="Automatic start" className={TEXT_BUTTON} onClick={() => onEdit("item_automatic_start", "")}>
-              Automatic
-            </button>
-          ) : null}
+        <div className={LABEL_VALUE}>
+          <span className="text-[var(--panel-muted-fg)]">Start</span>
+          <span className="truncate text-[var(--toolbar-icon)]">{item.start}</span>
         </div>
-        {item.end !== null ? <span className={PLACED}>End: {item.end}</span> : null}
+        {item.anySet ? (
+          <Button icon={RotateCcw} aria-label="Automatic start" className="w-fit" onClick={() => onEdit("item_automatic_start", "")}>
+            Automatic
+          </Button>
+        ) : null}
+        {item.end !== null ? (
+          <div className={LABEL_VALUE}>
+            <span className="text-[var(--panel-muted-fg)]">End</span>
+            <span className="truncate text-[var(--toolbar-icon)]">{item.end}</span>
+          </div>
+        ) : null}
+        {item.direction !== null ? <p className={HEADING}>Direction</p> : null}
         {item.direction !== null ? (
           <PresetStrip
             label="Direction"
@@ -650,7 +658,8 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
         ) : null}
       </div>
     ) : null;
-  // `0160` UX 26.3: the Motif row, its Set motif greyed with the cause, and Clear motif.
+  // `0160` UX 26.3: the Motif row, its Set motif (hidden while it cannot act, Frage
+  // MF-MOTIF-GREY A: the panel hides what cannot act), and Clear motif.
   const motifRow = (field: string) => {
     const motif = motifOf(body.fields.motif);
     const cause = typeof body.fields.motifCause === "string" ? body.fields.motifCause : null;
@@ -659,18 +668,11 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
         <span className={`min-w-0 flex-1 truncate ${motif ? "text-xs text-[var(--toolbar-icon)]" : MUTED}`}>
           {motif ? `Motif: ${motif.name}` : "No motif"}
         </span>
-        <Tooltip side="bottom" offset={6} content={cause ?? "Set motif"}>
-          <button
-            type="button"
-            aria-disabled={cause !== null}
-            className={`${TEXT_BUTTON} shrink-0 ${cause !== null ? "opacity-50" : ""}`}
-            onClick={() => {
-              if (cause === null) onEdit(field, "set");
-            }}
-          >
+        {cause === null ? (
+          <Button icon={Shapes} onClick={() => onEdit(field, "set")}>
             Set motif
-          </button>
-        </Tooltip>
+          </Button>
+        ) : null}
         {motif ? (
           <Tooltip side="bottom" offset={6} content="Clear motif">
             <button type="button" aria-label="Clear motif" className={SEED_BUTTON} onClick={() => onEdit(field, "clear")}>
@@ -718,10 +720,11 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
         <p className={HEADING}>Sett</p>
         <div role="list" aria-label="Sett" className="flex flex-col gap-1">
           {sett.map((stripe, at) => (
+            // Two lines per stripe, so nothing passes the 228 px body (UX review 2026-12 P1 4).
             <div
               key={at}
               role="listitem"
-              className={`${ROW} rounded-[5px] ${armedStripe === at ? "bg-[var(--destructive-soft)]" : ""}`}
+              className={`flex flex-col gap-1 rounded-[5px] ${armedStripe === at ? "bg-[var(--destructive-soft)]" : ""}`}
               onKeyDown={(event) => {
                 if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
                   event.preventDefault();
@@ -730,6 +733,7 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
               }}
             >
               <ThreadPick hex={stripe.colour} colour={hsv} onCommit={(hex) => onEdit(`sett.colour.${at}`, hex)} onReturnFocus={onReturnToRow} />
+              <div className={ROW}>
               {field({ key: `sett.width.${at}`, label: "Width", unit: "mm", unitWords: MM, width: 112 }, { [`sett.width.${at}`]: stripe.widthMm })}
               {sett.length > 1 ? (
                 <RowTrash
@@ -747,12 +751,13 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
                   }}
                 />
               ) : null}
+              </div>
             </div>
           ))}
         </div>
-        <button type="button" className={TEXT_BUTTON} onClick={() => onEdit("sett.add", "")}>
-          + Stripe
-        </button>
+        <Button icon={Plus} className="w-fit" onClick={() => onEdit("sett.add", "")}>
+          Stripe
+        </Button>
       </div>
     );
   };
@@ -1131,19 +1136,16 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
         {values.plungeTyped === true ? <p className={MUTED}>Tool {text(values.toolPlunge)}</p> : null}
         {tabs}
         {typed ? (
-          <button
-            type="button"
-            className={TEXT_BUTTON}
-            onClick={() => onEdit("reset_to_tool", "")}
-          >
+          <Button icon={RotateCcw} className="w-fit" onClick={() => onEdit("reset_to_tool", "")}>
             Reset to tool
-          </button>
+          </Button>
         ) : null}
       </>
     );
   }
   return (
-    <div ref={box} className="flex flex-col gap-2 py-2">
+    // Every control of an unfolded row spans the 228 px body (UX review 2026-12 P2 8).
+    <div ref={box} className="flex w-[228px] flex-col gap-2 py-2">
       {content}
     </div>
   );

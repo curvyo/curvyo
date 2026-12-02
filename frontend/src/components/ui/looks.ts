@@ -186,3 +186,9 @@ export const PANEL_ROW = "flex h-7 items-center gap-2";
 export const PANEL_LABEL = "w-[60px] shrink-0 text-sm text-[var(--toolbar-icon)]";
 /** The panel's control column, px. */
 export const PANEL_CONTROL_PX = 176;
+
+/** The input inside a New form's `FormField` (the "Add and Edit form" look of `0045`). */
+export const FORM_INPUT = "h-full min-w-0 flex-1 bg-transparent px-0.5 text-right text-sm tabular-nums text-[var(--toolbar-icon)] outline-none";
+/** The inline box of a New form, its 1 px border in `FORM_BORDER`. */
+export const FORM_BOX = "flex w-[244px] flex-col gap-1 rounded-[5px] p-2";
+export const FORM_BORDER = { border: "1px solid color-mix(in srgb, var(--toolbar-icon) 25%, transparent)" };

@@ -138,7 +138,7 @@ export function AddPageGroup({
         ref={kindRow}
         role="radiogroup"
         aria-labelledby="add-page-kind"
-        className={`flex ${SEGMENT_STRIP}`}
+        className={`flex w-fit ${SEGMENT_STRIP}`}
       >
         {kinds.map((k, index) => (
           <Tooltip key={k.id} content={k.label} side="bottom">

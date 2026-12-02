@@ -91,7 +91,8 @@ async function keep(name: string, family: string, bytes: Uint8Array): Promise<"w
   }
 }
 
-/** The notice of one Ink/Stitch zip Add font checked: kept (`"added"`), `"present"` already,
+/** The notice of one Ink/Stitch zip Add font checked: kept (`"added"`, no words: the new row
+ * is the confirmation, no success notices, Frage MF-STITCH-NOTICE A), `"present"` already,
  * `"refused"` with the check's notice, or not kept for lack of room (`"failed"`). The same words
  * on both hosts. */
 export function stitchNotice(
@@ -101,7 +102,7 @@ export function stitchNotice(
 ): StitchAddResult["notices"][number] {
   switch (outcome) {
     case "added":
-      return { kind: "success", text: `${shown(name)}: 1 font added.` };
+      return { kind: "success", text: "" };
     case "present":
       return { kind: "success", text: `${shown(name)}: already there.` };
     case "refused":

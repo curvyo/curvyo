@@ -84,11 +84,17 @@ const fn fixed_bar_kinds(family: &FamilyPage) -> &'static [KindView] {
 }
 
 /// Whether a family kind's button sits in the Select bar's second row (`specs/0160`
-/// criterion 55, `ux-notes.md` 20.2): the rarer stitch kinds.
+/// criterion 55, `ux-notes.md` 20.2): the rarer stitch kinds, and the plotter's kinds after Cut,
+/// Score and Draw (UX review 2026-12 P2 20, the same toolbar rule).
 fn second_row(kind: KindView) -> bool {
     matches!(
         kind,
-        KindView::ManualStitch
+        KindView::Wavy
+            | KindView::Perforate
+            | KindView::Deboss
+            | KindView::EngraveLine
+            | KindView::Foil
+            | KindView::ManualStitch
             | KindView::ZigzagStitch
             | KindView::EStitch
             | KindView::Ripple

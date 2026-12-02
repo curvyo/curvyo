@@ -1,6 +1,7 @@
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LocateFixed, Target } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LocateFixed, Target } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
+import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Tooltip } from "@/components/ui/tooltip";
 import { GLYPH, ICON_BUTTON } from "@/components/workbench/machineStyles";
 import { type FocusPointToggle, focusMode, useFocusPoint } from "@/hooks/useFocusPoint";
@@ -257,7 +258,7 @@ export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame, fa
             ref={(node) => {
               buttons.current[key] = node;
             }}
-            aria-label={JOG_NAMES[name] ?? name}
+            aria-label={name}
             aria-disabled={!enabled}
             aria-describedby={cause === null ? undefined : causeId}
             tabIndex={rover === key ? 0 : -1}
@@ -314,9 +315,9 @@ export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame, fa
         {cnc ? (
           // The Z column, 4 px right of the cross, level with its rows (`specs/0161` UX 23.2).
           <div className="grid grid-rows-[repeat(3,28px)] gap-1 pointer-coarse:grid-rows-[repeat(3,36px)]">
-            {jogButton("zplus", "Z+", <span className="text-xs font-semibold">Z+</span>, "row-start-1")}
+            {jogButton("zplus", "Z up", <ArrowUpToLine {...GLYPH} />, "row-start-1")}
             <ZeroButton id={id} axes="z" cause={cause} onZero={() => jog.zero("z")} />
-            {jogButton("zminus", "Z\u2212", <span className="text-xs font-semibold">{"Z\u2212"}</span>, "row-start-3")}
+            {jogButton("zminus", "Z down", <ArrowDownToLine {...GLYPH} />, "row-start-3")}
           </div>
         ) : null}
       </div>
@@ -326,8 +327,6 @@ export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame, fa
   );
 }
 
-/** The accessible names of the Z column's text buttons (`specs/0161` UX 23.2, N42). */
-const JOG_NAMES: Record<string, string> = { "Z+": "Z plus", "Z\u2212": "Z minus" };
 
 function isArrow(key: PadKey): key is Arrow {
   return key !== "zplus" && key !== "zminus";
@@ -506,7 +505,8 @@ function FocusPointButton({ id, focus }: { id: string; focus: FocusPointToggle }
   );
 }
 
-/** The step pick, a four-segment pill named "Step" (UX notes W17), and the state label "Not homed". */
+/** The step pick, the panel's segment strip named "Step" with "mm" as its unit (UX notes W17;
+ * UX review 2026-12 P2 24), and the state label "Not homed". */
 function StepPick({
   step,
   steps,
@@ -518,40 +518,22 @@ function StepPick({
   onStep: (step: JogStep) => void;
   homed: boolean;
 }) {
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const move = (event: KeyboardEvent, at: number) => {
-    const to = event.key === "ArrowLeft" ? at - 1 : event.key === "ArrowRight" ? at + 1 : null;
-    if (to === null || to < 0 || to >= steps.length) return;
-    event.preventDefault();
-    onStep(steps[to]);
-    refs.current[to]?.focus();
-  };
+  // The steps name themselves: no tooltip.
+  const tooltip = "";
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs text-[var(--panel-muted-fg)]">Step (mm)</span>
-      <div role="radiogroup" aria-label="Step" className="flex overflow-hidden rounded-[5px] border border-[var(--field-border)]">
-        {steps.map((value, at) => (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={step === value}
-            aria-label={`${value} mm`}
-            tabIndex={step === value ? 0 : -1}
-            ref={(node) => {
-              refs.current[at] = node;
-            }}
-            className={`h-7 min-w-7 px-1.5 text-xs tabular-nums outline-none pointer-coarse:h-9 pointer-coarse:min-w-9 focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] ${
-              step === value
-                ? "bg-[var(--toolbar-icon-active-bg)] text-[var(--toolbar-icon-active-fg)]"
-                : "text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)]"
-            }`}
-            onClick={() => onStep(value)}
-            onKeyDown={(event) => move(event, at)}
-          >
-            {value}
-          </button>
-        ))}
+      <div className="flex items-center gap-1">
+        <ToggleGroup
+          label="Step"
+          options={steps.map((value) => ({ value, label: `${value} mm`, tooltip, icon: null, text: value }))}
+          value={step}
+          onChange={onStep}
+          itemWidth={36}
+          onReturnFocus={() => {}}
+        />
+        <span aria-hidden className="text-xs text-[var(--panel-muted-fg)]">
+          mm
+        </span>
       </div>
       {homed ? null : <span className="text-xs text-[var(--panel-muted-fg)]">Not homed</span>}
     </div>

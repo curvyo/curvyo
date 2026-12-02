@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import type { WasmSession } from "@/lib/editorSession";
-import { playKeyAction } from "@/lib/playKeys";
+import { playKeyAction, stitchStep } from "@/lib/playKeys";
 import { decodePlayViewText, type PlayView } from "@/lib/outputView";
 
 /**
@@ -16,8 +16,8 @@ export interface PlayBarApi {
   toggle: () => void;
   /** The slider moved to `fraction` (0 to 1) of the job's time. */
   seek: (fraction: number) => void;
-  /** A key on the slider; whether it was one the slider handles. */
-  key: (key: string) => boolean;
+  /** A key on the slider, with Shift held or not; whether it was one the slider handles. */
+  key: (key: string, shift?: boolean) => boolean;
   /** The embroidery Speed segment (1, 4 or 16). */
   setSpeed: (speed: number) => void;
   /** A CNC page's Material toggle (`specs/0161` criterion 106). */
@@ -60,14 +60,15 @@ export function usePlayBar(getSession: () => WasmSession | null): PlayBarApi {
     [getSession],
   );
   const key = useCallback(
-    (name: string) => {
+    (name: string, shift = false) => {
       const action = playKeyAction(name);
       const session = getSession();
       if (!action || !session) return false;
-      // An embroidery page steps one stitch per arrow (ADR 0098 decision 3, `0160` E10).
-      if (action.kind === "step" && view?.step) {
-        session.set_play_position(Math.min(1, Math.max(0, view.fraction + Math.sign(action.percent) * view.step)));
-      } else if (action.kind === "step") session.step_play_position(action.percent);
+      // An embroidery page steps one needle point of the readout per arrow, past jumps and trims
+      // (ADR 0098 decision 3, `0160` E10, E11), ten with Shift.
+      const stitches = view?.step ? stitchStep(name, shift) : null;
+      if (stitches !== null) session.step_play_stitches(stitches);
+      else if (action.kind === "step") session.step_play_position(action.percent);
       else session.set_play_position(action.fraction);
       return true;
     },

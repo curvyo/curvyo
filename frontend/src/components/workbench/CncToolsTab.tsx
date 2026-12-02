@@ -9,15 +9,16 @@ import type { ManufacturingView, WorkbenchesApi } from "@/hooks/useWorkbenches";
 import type { CncFeedRow, CncTool } from "@/lib/cncView";
 import type { LibrarySyncApi } from "@/lib/devicesApi";
 import { librarySyncOn } from "@/lib/librarySyncView";
+import { unitGutter } from "@/lib/unitGutter";
 
 /** The heading look of the Tools section (`0113` 4.1). */
 const HEADING = "text-[11px] font-semibold text-[var(--panel-muted-fg)]";
 /** The tool kinds of the add bar, in its order, with their words (`0161` 18.5). */
 const KINDS = [
-  { kind: "flat", word: "Flat end mill" },
-  { kind: "ball", word: "Ball end mill" },
-  { kind: "v_bit", word: "V-bit" },
-  { kind: "drill", word: "Drill" },
+  { kind: "flat", word: "Flat end mill", add: "Add flat end mill" },
+  { kind: "ball", word: "Ball end mill", add: "Add ball end mill" },
+  { kind: "v_bit", word: "V-bit", add: "Add V-bit" },
+  { kind: "drill", word: "Drill", add: "Add drill" },
 ] as const;
 
 export type ToolKind = (typeof KINDS)[number]["kind"];
@@ -58,11 +59,12 @@ function ToolAddBar({ onAdd }: { onAdd: (kind: ToolKind) => void }) {
   };
   return (
     <div role="toolbar" aria-label="Add tool" className="flex gap-1" onKeyDown={move}>
-      {KINDS.map(({ kind, word }, index) => (
-        <Tooltip key={kind} side="left" content={word}>
+      {/* Each names what it adds (UX review 2026-12 P2 14). */}
+      {KINDS.map(({ kind, add }, index) => (
+        <Tooltip key={kind} side="left" content={add}>
           <button
             type="button"
-            aria-label={word}
+            aria-label={add}
             tabIndex={index === 0 ? 0 : -1}
             className="flex h-7 w-7 items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:h-9 pointer-coarse:w-9"
             onClick={() => onAdd(kind)}
@@ -102,6 +104,8 @@ function field(
       shown={shown}
       mixed={false}
       suffix={unit || undefined}
+      // The unit's measured room keeps value and unit apart (UX review 2026-12 P1 3).
+      gutter={unit ? unitGutter(unit) : undefined}
       width={width}
       align={unit ? "right" : "left"}
       onSubmit={(text) => {
@@ -248,7 +252,8 @@ export function CncToolsTab({ view, workbenches, library, onReturnFocus }: Famil
                 <CncToolGlyph kind={kind} />
                 <span className="truncate">{tool.name}</span>
               </span>
-              <span className={MUTED}>{tool.section === "project" ? "Not in your library" : tool.line2}</span>
+              {/* One line, truncated: the full text is in the row's name (the 40 px row rule). */}
+              <span className={`${MUTED} w-full truncate`}>{tool.section === "project" ? "Not in your library" : tool.line2}</span>
             </button>
           )}
           <Tooltip side="left" content="Duplicate">
@@ -295,7 +300,7 @@ export function CncToolsTab({ view, workbenches, library, onReturnFocus }: Famil
             {own ? (
               <div className="flex flex-wrap gap-1">
                 {TOOL_FIELDS.filter((f) => f.kinds.includes(kind) && !(FEED_KEYS as readonly string[]).includes(f.key)).map((f) =>
-                  field(f.key, f.label, f.unit, String(tool.numbers[f.key] ?? ""), 112, (text) => api.setTool(tool.id, f.key, text), onReturnFocus, added === tool.id && f.key === "diameter_mm"),
+                  field(f.key, f.label, f.unit, String(tool.numbers[f.key] ?? ""), 228, (text) => api.setTool(tool.id, f.key, text), onReturnFocus, added === tool.id && f.key === "diameter_mm"),
                 )}
               </div>
             ) : (
@@ -307,7 +312,7 @@ export function CncToolsTab({ view, workbenches, library, onReturnFocus }: Famil
               {own ? (
                 <div className="flex flex-wrap gap-1">
                   {TOOL_FIELDS.filter((f) => f.kinds.includes(kind) && (FEED_KEYS as readonly string[]).includes(f.key)).map((f) =>
-                    field(f.key, f.label, f.unit, String(tool.numbers[f.key] ?? ""), f.key === "step_down_mm" ? 112 : 228, (text) => api.setTool(tool.id, f.key, text), onReturnFocus),
+                    field(f.key, f.label, f.unit, String(tool.numbers[f.key] ?? ""), 228, (text) => api.setTool(tool.id, f.key, text), onReturnFocus),
                   )}
                 </div>
               ) : (
@@ -367,7 +372,7 @@ export function CncToolsTab({ view, workbenches, library, onReturnFocus }: Famil
                   {own ? (
                     <div className="flex flex-wrap gap-1">
                       {TOOL_FIELDS.filter((f) => f.kinds.includes(kind) && (FEED_KEYS as readonly string[]).includes(f.key)).map((f) =>
-                        field(`${key}:${f.key}`, f.label, f.unit, String(feed[f.key as keyof CncFeedRow] ?? ""), f.key === "step_down_mm" ? 112 : 228, (text) => api.setFeed(tool.id, index, f.key, text), onReturnFocus),
+                        field(`${key}:${f.key}`, f.label, f.unit, String(feed[f.key as keyof CncFeedRow] ?? ""), 228, (text) => api.setFeed(tool.id, index, f.key, text), onReturnFocus),
                       )}
                     </div>
                   ) : (

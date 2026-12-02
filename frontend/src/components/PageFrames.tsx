@@ -61,7 +61,9 @@ export function PageFrames({
       className="pointer-events-none absolute inset-0 overflow-hidden"
       data-page-frames=""
     >
-      {pages.filter((page) => !threeD || page.active).map((page) => (
+      {/* In 3D no page frame or label shows: the bar's 3D toggle and Reset view are the way back
+          (UX review 2026-12 P2 22). */}
+      {pages.filter(() => !threeD).map((page) => (
         <div
           key={page.id}
           className="absolute"

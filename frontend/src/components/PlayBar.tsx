@@ -9,6 +9,7 @@ import { useSliderWheel } from "@/hooks/useSliderWheel";
 import type { WasmSession } from "@/lib/editorSession";
 import { barPlace, readoutParts, sliderMinWidth } from "@/lib/outputText";
 import { SLIDER_INSET_PX, SLIDER_THUMB_PX, SliderMarks } from "@/components/ui/slider";
+import { playSecondLine } from "@/lib/playSecondLine";
 
 const THUMB = SLIDER_THUMB_PX;
 /** The narrowest bar with the plotter's tool line (`0159` 20.3: as embroidery E14). */
@@ -98,8 +99,7 @@ export function PlayBar({ getSession, frame }: { getSession: () => WasmSession |
   });
   const readout = view?.readout ?? "";
   const material = view?.material ?? null;
-  // A CNC bar always has its second line, so it never changes height (`0161` UX 24.1).
-  const toolLine = view?.toolLine ?? (material ? "" : null);
+  const toolLine = playSecondLine(view?.toolLine, material);
   const busy = useBusy(material?.building ?? false);
   const playing = view?.playing ?? false;
   const Glyph = playing ? Pause : Play;
@@ -114,7 +114,7 @@ export function PlayBar({ getSession, frame }: { getSession: () => WasmSession |
       style={{
         ...place,
         ...(view?.speed ? { width: Math.max(place.width, SPEED_BAR_MIN) } : {}),
-        ...(toolLine !== null ? { width: Math.max(place.width, material ? CNC_BAR_MIN : TOOL_LINE_BAR_MIN) } : {}),
+        ...(toolLine !== null || material ? { width: Math.max(place.width, material ? CNC_BAR_MIN : TOOL_LINE_BAR_MIN) } : {}),
         boxShadow: "var(--panel-elevation-shadow)",
       }}
     >
@@ -147,7 +147,7 @@ export function PlayBar({ getSession, frame }: { getSession: () => WasmSession |
         onPointerUp={enabled ? pointer.onPointerUp : undefined}
         onPointerCancel={enabled ? pointer.onPointerCancel : undefined}
         onKeyDown={(event) => {
-          if (enabled && play.key(event.key)) event.preventDefault();
+          if (enabled && play.key(event.key, event.shiftKey)) event.preventDefault();
         }}
       >
         <SliderMarks thumbLeft={thumbLeft} />

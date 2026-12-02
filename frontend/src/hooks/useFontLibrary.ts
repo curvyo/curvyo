@@ -306,7 +306,8 @@ export function useFontLibrary(
         // Only Ink/Stitch fonts were added: their own notices (UX notes 27.3).
         await listHostFonts();
         const refused = stitchNotices.some((n) => n.kind === "refusal");
-        show("add", refused ? "refusal" : "success", stitchNotices.map((n) => n.text).join(" "));
+        const text = stitchNotices.map((n) => n.text).filter((t) => t !== "").join(" ");
+        if (text !== "") show("add", refused ? "refusal" : "success", text);
         return null;
       }
       const nothingKept = result.added.length === 0 && (result.archives ?? []).every((a) => a.added === 0);

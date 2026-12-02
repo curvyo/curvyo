@@ -4,7 +4,9 @@ import { ChevronDown, ChevronUp, Copy, Layers, Plus, Trash2, TriangleAlert, X } 
 import { LibrarySyncToggle } from "@/components/LibrarySyncToggle";
 import { PresetStrip } from "@/components/panel/PresetStrip";
 import { SettingsValueField } from "@/components/panel/SettingsNumberFields";
+import { FormField } from "@/components/panel/NewMaterialForm";
 import { Button } from "@/components/ui/button";
+import { FORM_BORDER, FORM_BOX, FORM_INPUT, SECTION_HEADING } from "@/components/ui/looks";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ARM_TRASH, ARM_ZONE, useDeleteArm } from "@/hooks/useDeleteArm";
@@ -83,9 +85,10 @@ export function FabricsTab({ workbenches, library, onReturnFocus }: FabricsTabPr
   return (
     <section aria-label="Fabrics" className="flex flex-col gap-2">
       {form !== null ? (
-        <div className="flex flex-col gap-2">
-          <label className="flex flex-col gap-1 text-xs text-[var(--panel-muted-fg)]">
-            Name
+        // The laser New material form's look (UX review 2026-12 P2 16).
+        <div role="group" aria-label="New fabric" className={FORM_BOX} style={FORM_BORDER}>
+          <span className={SECTION_HEADING}>New fabric</span>
+          <FormField label="Name" invalid={false} width={228}>
             <input
               autoFocus
               aria-label="Name"
@@ -96,13 +99,13 @@ export function FabricsTab({ workbenches, library, onReturnFocus }: FabricsTabPr
                 if (e.key === "Enter") add();
                 if (e.key === "Escape") setForm(null);
               }}
-              className="h-7 w-[228px] rounded border border-[var(--field-border)] bg-[var(--field-bg,white)] px-2 text-sm text-[var(--toolbar-icon)]"
+              className={FORM_INPUT}
             />
-          </label>
+          </FormField>
           {formError ? <p className="text-xs text-[var(--destructive)]">{formError}</p> : null}
-          <div className="flex gap-2">
-            <Button icon={X} onClick={() => setForm(null)}>Cancel</Button>
-            <Button variant="primary" icon={Plus} onClick={add}>Add</Button>
+          <div className="flex gap-1">
+            <Button icon={X} className="min-w-[112px]" onClick={() => setForm(null)}>Cancel</Button>
+            <Button variant="primary" icon={Plus} className="min-w-[112px]" onClick={add}>Add</Button>
           </div>
         </div>
       ) : (

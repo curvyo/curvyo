@@ -117,7 +117,7 @@ export function OperationRowView(props: RowProps) {
       aria-selected={props.open}
       {...{ [ARM_ZONE]: `op:${key}` }}
       style={{ height: props.height }}
-      className={`relative flex flex-col rounded-[5px] px-1 ${props.unfolded ? "" : "overflow-hidden"} has-[[data-row-name]:focus-visible]:ring-2 has-[[data-row-name]:focus-visible]:ring-inset has-[[data-row-name]:focus-visible]:ring-[var(--editor-accent)] ${props.open ? "bg-[var(--value-fill)]" : ""} ${props.dropping ? "bg-[var(--value-fill)] outline outline-[1.5px] -outline-offset-[1.5px] outline-[var(--editor-accent)]" : ""} ${props.dragSource ? "outline outline-[1.5px] -outline-offset-[1.5px] outline-dashed outline-[var(--drag-ghost)]" : ""}`}
+      className={`group/row relative flex flex-col rounded-[5px] px-1 ${props.unfolded ? "" : "overflow-hidden"} has-[[data-row-name]:focus-visible]:ring-2 has-[[data-row-name]:focus-visible]:ring-inset has-[[data-row-name]:focus-visible]:ring-[var(--editor-accent)] ${props.open ? "bg-[var(--value-fill)]" : ""} ${props.dropping ? "bg-[var(--value-fill)] outline outline-[1.5px] -outline-offset-[1.5px] outline-[var(--editor-accent)]" : ""} ${props.dragSource ? "outline outline-[1.5px] -outline-offset-[1.5px] outline-dashed outline-[var(--drag-ghost)]" : ""}`}
     >
       {props.insertion ? (
         <div
@@ -194,7 +194,9 @@ export function OperationRowView(props: RowProps) {
         )}
         {renaming ? null : <TrashButton row={row} armed={armed} actions={actions} />}
         {renaming || unknown ? null : (
-          <>
+          // A family row's arrows show on hover or focus only, so its longer kind names stay
+          // readable (UX review 2026-12 P1 6); a laser row keeps them.
+          <span data-row-arrows className={row.body === null ? "contents" : "hidden group-hover/row:contents group-focus-within/row:contents"}>
             <span className="w-1 shrink-0" />
             {props.canUp ? (
               <ArrowButton row={row} up actions={actions} />
@@ -206,7 +208,7 @@ export function OperationRowView(props: RowProps) {
             ) : (
               <span className="h-6 w-6 shrink-0" aria-hidden />
             )}
-          </>
+          </span>
         )}
       </div>
       <Tooltip side="left" content={line2Title(row, props.digit)}>

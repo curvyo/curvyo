@@ -60,6 +60,14 @@ function KindButtons({ kinds, onPress }: { kinds: readonly KindButton[]; onPress
   });
 }
 
+/** The plotter's kinds of the second row (UX review 2026-12 P2 20). */
+const PLOTTER_ROW2 = new Set(["wavy", "perforate", "deboss", "engrave_line", "foil"]);
+
+/** What the second row holds, for its names: "cut" kinds on a plotter page, else "stitch". */
+function row2Word(kinds: readonly KindButton[]): "cut" | "stitch" {
+  return kinds.some((k) => PLOTTER_ROW2.has(k.kind)) ? "cut" : "stitch";
+}
+
 /** The fills of the second row, its second line (`specs/0160` `ux-notes.md` 26.2, E54). */
 const ROW2_FILLS = new Set(["guided", "meander", "circular", "gradient", "cross_stitch", "tartan"]);
 
@@ -75,7 +83,7 @@ export function OperationKindRow2({ id, kinds, onPress }: { id: string; kinds: r
     <div
       id={id}
       role="group"
-      aria-label="More stitch kinds"
+      aria-label={`More ${row2Word(kinds)} kinds`}
       className="relative flex w-0 min-w-full flex-col gap-1 py-1 before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)]"
     >
       {lines.map((line) => (
@@ -116,7 +124,7 @@ export function OperationKindGroup({ kinds, onPress, onLeaveGroup, tabs, row2, o
           open={row2.open}
           onToggle={row2.onToggle}
           controls={row2.controls}
-          labels={{ closed: "More stitch kinds", open: "Fewer stitch kinds" }}
+          labels={{ closed: `More ${row2Word(kinds)} kinds`, open: `Fewer ${row2Word(kinds)} kinds` }}
           changed={null}
           onReturnFocus={onReturnFocus}
         />

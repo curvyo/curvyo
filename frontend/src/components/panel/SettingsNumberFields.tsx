@@ -86,6 +86,7 @@ export function SettingsValueField(props: SettingsValueFieldProps) {
     >
       <ValueField
         label={label}
+        smallLabel
         name={name}
         text={text}
         bar={trackBar(track, shown)}

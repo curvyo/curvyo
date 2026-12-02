@@ -6,7 +6,6 @@ import {
   ChevronRight,
   Copy,
   Ellipsis,
-  FilePlus2,
   Plus,
   RectangleHorizontal,
   Trash2,
@@ -264,11 +263,13 @@ function MachineRowView({
     <li {...{ [ARM_ZONE]: armKey }} className={`flex flex-col rounded-md ${armed ? "bg-[var(--destructive-soft)]" : ""}`}>
       <div className="flex min-h-10 items-center gap-1 px-1 pointer-coarse:min-h-12">
         {renaming ? (
+          // The rename field takes the row's whole width; the row's buttons wait for it (UX
+          // review 2026-12 P2 12).
           <EntryField
             label="Name"
             shown={row.name}
             mixed={false}
-            width={160}
+            width={228}
             align="left"
             autoFocus
             onSubmit={(text) => (workbenches.machines.rename(row.id, text) ? "committed" : "unchanged")}
@@ -304,18 +305,8 @@ function MachineRowView({
           </button>
           </Tooltip>
         )}
-        <Tooltip content="Add page" side="bottom">
-          <button
-            type="button"
-            aria-label={`Add page of ${row.name}`}
-            className={ICON}
-            onClick={() => {
-              if (workbenches.addPage(process, row.id)) onReturnFocus();
-            }}
-          >
-            <FilePlus2 size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
-          </button>
-        </Tooltip>
+        {renaming ? null : (
+        <>
         <Tooltip content="Duplicate" side="bottom">
           <button type="button" aria-label={`Duplicate ${row.name}`} className={ICON} onClick={onDuplicate}>
             <Copy size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
@@ -341,8 +332,19 @@ function MachineRowView({
           </button>
           </Tooltip>
         )}
+        </>
+        )}
       </div>
-      <MachineBody row={row} workbenches={workbenches} onReturnFocus={onReturnFocus} follow={follow} arm={arm} />
+      <MachineBody
+        row={row}
+        workbenches={workbenches}
+        onReturnFocus={onReturnFocus}
+        follow={follow}
+        arm={arm}
+        onAddPage={() => {
+          if (workbenches.addPage(process, row.id)) onReturnFocus();
+        }}
+      />
     </li>
   );
 }

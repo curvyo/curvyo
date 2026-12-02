@@ -18,6 +18,7 @@ import type { Check, StartValue } from "@/lib/outputView";
 import { parseMeasure } from "@/lib/printAndCutView";
 import { sendCauseText } from "@/lib/sendText";
 import { isTauri } from "@/platform/host";
+import { keepUnits } from "@/lib/keepUnits";
 
 /**
  * The output group at the end of the Operations tab of a laser page
@@ -150,7 +151,7 @@ export function OutputGroup({
       {view.total ? (
         <section aria-label="Total" role="status" aria-atomic="true" className="flex flex-col gap-0.5">
           {view.total.time === null ? null : (
-            <p className="text-sm leading-4 font-semibold text-[var(--toolbar-icon)]">{view.total.time}</p>
+            <p className="text-sm leading-4 font-semibold text-[var(--toolbar-icon)]">{keepUnits(view.total.time)}</p>
           )}
           {view.total.runs === null ? null : (
             <p className="text-xs tabular-nums text-[var(--panel-muted-fg)]" data-total-runs>
@@ -177,7 +178,7 @@ export function OutputGroup({
               {fixtureLine.after}
             </p>
           )}
-          <p className="text-xs tabular-nums text-[var(--panel-muted-fg)]">{view.total.lengths}</p>
+          <p className="text-xs tabular-nums text-[var(--panel-muted-fg)]">{keepUnits(view.total.lengths)}</p>
         </section>
       ) : null}
       <div className="flex gap-1">

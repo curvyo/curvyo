@@ -200,6 +200,12 @@ export function Rulers({ editor, unit }: RulersProps) {
       if (!session) {
         return;
       }
+      // The rulers measure nothing in a CNC page's 3D view: hidden while it shows, their room
+      // kept (UX review 2026-12 P2 22).
+      const hidden = session.cnc_3d_on() ? "hidden" : "";
+      for (const element of [horizontal.parentElement, vertical.parentElement, corner]) {
+        if (element && element.style.visibility !== hidden) element.style.visibility = hidden;
+      }
       const now: Painted = {
         scale: session.view_scale(),
         originX: session.view_origin_x(),

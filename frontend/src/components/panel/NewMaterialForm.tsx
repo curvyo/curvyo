@@ -4,14 +4,13 @@ import type { MaterialsApi } from "@/hooks/useMaterials";
 import { NAME_MAX, newMaterialRefusal, typedNumber } from "@/lib/materialRows";
 import { Button } from "@/components/ui/button";
 import { Plus, X } from "lucide-react";
-import { FIELD_FRAME_LABEL, fieldFrameClass, SECTION_HEADING } from "@/components/ui/looks";
+import { FIELD_FRAME_LABEL, FORM_INPUT, fieldFrameClass, SECTION_HEADING } from "@/components/ui/looks";
 import { AlertLine } from "@/components/ui/notice";
 
-const INPUT = "h-full min-w-0 flex-1 bg-transparent px-0.5 text-right text-sm tabular-nums text-[var(--toolbar-icon)] outline-none";
 
 /** A plain field with its word inside the left edge and its unit inside the right (the app's
  * field look); the border marks a refused value. */
-function FormField({ label, unit, invalid, width, children }: { label: string; unit?: string; invalid: boolean; width: number; children: ReactNode }) {
+export function FormField({ label, unit, invalid, width, children }: { label: string; unit?: string; invalid: boolean; width: number; children: ReactNode }) {
   return (
     <div
       className={fieldFrameClass(invalid)}
@@ -93,7 +92,7 @@ export function NewMaterialForm({ api, defaultName, onDone }: { api: MaterialsAp
           maxLength={NAME_MAX}
           onChange={(event) => setDraft({ ...draft, name: event.target.value })}
           onKeyDown={keys}
-          className={INPUT}
+          className={FORM_INPUT}
         />
       </FormField>
       <FormField label="Thickness" unit="mm" invalid={refusal?.field === "thickness"} width={112}>
@@ -105,7 +104,7 @@ export function NewMaterialForm({ api, defaultName, onDone }: { api: MaterialsAp
           value={draft.thickness}
           onChange={(event) => setDraft({ ...draft, thickness: event.target.value })}
           onKeyDown={keys}
-          className={INPUT}
+          className={FORM_INPUT}
         />
       </FormField>
       {refusal ? (
