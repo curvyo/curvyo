@@ -20,6 +20,11 @@ stood on 2026-11-27. Later slices get dated notes here once they are Ready. Ever
   `specs/0159-cutting-plotter/adrs.md`.
 - [ADR 0006](../../docs/adr/0006-license.md) (note of 2026-11-27): Curvyo stays AGPL; the port
   crate is the one GPL exception.
+- [ADR 0099](../../docs/adr/0099-font-licences-for-shipped-and-added-fonts.md) (slices 14, 15): the
+  one font licence list; it gates what Curvyo offers (the catalogue), not what the maker adds
+  (Frage 506 B).
+- [ADR 0100](../../docs/adr/0100-stitch-font-catalogue-converter-crate-and-fork.md) (slice 15): the
+  converter crate `curvyo-stitchfonts-ctl`, the catalogue font entry and the fork (EM63 to EM71).
 
 ## Groundwork
 
@@ -951,10 +956,11 @@ crate).
   zip of its folder (`font_archive.rs` reads zips). It syncs as fonts do. How the kind is stored
   and how a build before E14 skips it: EM59 (2026-12-02).
 - **Not in the project.** A text stores its family and licence record id as any text does. The
-  fonts are not shipped (Frage 507 B, default while open; a later A or C revises this). A missing user font falls back as `0075` says, with its
+  fonts are not shipped (Frage 507 B, default while open; answered C 2026-12-02: not bundled, a catalogue whose texts are outline texts, EM66). A missing user font falls back as `0075` says, with its
   notice. So criterion 168 takes no glyph data. The text's face kind is stored (EM60, 2026-12-02).
   - **Rejected: embedding the font in the project.** A font can be 21 MB, and a CC-BY-SA or GPL
     font embedded in a shared project is redistribution under ADR 0099's rule.
+- **Superseded 2026-12-02 (Frage 507 C):** nothing is bundled and there is no submodule; the fonts come from the stitch font catalogue of slice 15 (EM63 to EM70). The four bullets below (starter set source, shipping, size, lazy loading) are obsolete.
 - **Starter set source:** the fonts are not in Ink/Stitch's tree. They are its submodule
   `inkstitch/embroidery-fonts`, which `42e771e9` pins at `084eac03` (140 folders; finding 8).
 - **Starter set shipping:** as ADR 0020 §4, unmodified, each folder with a `font.toml`: family,
@@ -969,7 +975,8 @@ crate).
 - **Lazy loading (only under 507 A or C):** the browser build fetches a font's files from its own origin only on first
   use, and the listing reads only `font.toml` and `font.json`.
 - **Licence rule:** [ADR 0099](../../docs/adr/0099-font-licences-for-shipped-and-added-fonts.md)
-  (`needs-customer`, Frage 506 proposed, default A).
+  (`needs-customer`, Frage 506 proposed, default A). **Answered 2026-12-02: 506 B** (added fonts are
+  accepted with or without a licence file; the list gates only what Curvyo offers, the catalogue).
   - The Licences view lists each starter font with its licence, author line and source.
   - `font.json`'s `font_license` is free text with upstream typos ("SCC-BY-SA 4.0", "Mublic
     Domain"). An alias table maps it to SPDX ids, in `curvyo-library-core/src/font_licence.rs`
@@ -998,8 +1005,7 @@ crate).
   - `curvyo-embroidery-core/src/{lettering,glyph_satin,stitch_font_sew}.rs`;
   - `curvyo-inkstitch-core/src/lettering/`;
   - `curvyo-text-core/tests/included_fonts.rs` (ADR 0099's list);
-  - `frontend/public/fonts/inkstitch.toml`;
-  - `.gitmodules`.
+  - `frontend/public/fonts/inkstitch.toml` and `.gitmodules`: dropped 2026-12-02 (507 C, no bundled fonts).
 
 **Findings for the PO.**
 1. **Criterion 136:** on a VP3 block with a thread name, the Manual operation takes that name (as
@@ -1149,6 +1155,7 @@ format is 97 if L6 lands in the PR that fixes 97, else the next free number (EM6
     the "Font missing" mark. On an embroidery page that text sews as an outline text by the
     operation's kind. The stored kind stays `stitch`, so the text returns to its font once the font
     is added. Under 507 A or C the substitute becomes a shipped stitch font (revisit then).
+    **Settled 2026-12-02 (507 C):** nothing ships, so the substitute stays the included sans face.
 - **Bump:** a build of format 18 to 96 would read `stitch` as outline and, in step (b), could match
   an outline face of the same family. Ink/Stitch fonts are often named after their underlying
   TrueType font. That is a misread under ADR 0004 §9, so the kind needs a bump.
@@ -1191,7 +1198,8 @@ format is 97 if L6 lands in the PR that fixes 97, else the next free number (EM6
    - **The alias table lives here,** not in `stitch_font/licence.rs` (EM56). text-core hands out
      the raw `font_license` string and whether a `LICENSE` file exists, so the licence knowledge
      stays in one place.
-   - **Added fonts under Frage 506 A:** `font.json`'s licence through `from_upstream`, and a
+   - **Superseded 2026-12-02 (506 B):** no licence check at Add; a present licence is shown (ADR 0099 decision 4).
+     **Added fonts under Frage 506 A:** `font.json`'s licence through `from_upstream`, and a
      `LICENSE` file, are checked. The underlying font's licence, named only in `LICENSE` prose, is
      not machine-read for an added font; for shipped fonts the per-font table records it (ADR 0099
      rule 2).
@@ -1227,3 +1235,378 @@ format is 97 if L6 lands in the PR that fixes 97, else the next free number (EM6
 - `curvyo-embroidery-core/src/stitch_font_sew.rs`, `curvyo-inkstitch-core/src/lettering/`;
 - `curvyo-editor-wasm/src/device_group_fonts.rs`, `curvyo-ui-core/src/font_match.rs`;
 - `curvyo-storage-io/src/font_sync_files.rs`, `frontend/src/lib/browserSyncedFonts.ts`.
+
+## Note 2026-12-02 (2): slice 15, the stitch font catalogue (Fragen 506 B, 507 C)
+
+Architect, 2026-12-02, against `story/machine-families-3` at `d2f204da`. Covers criteria 170 to 182.
+The decisions are [ADR 0100](../../docs/adr/0100-stitch-font-catalogue-converter-crate-and-fork.md)
+(new crate `curvyo-stitchfonts-ctl`, dependency `write-fonts =0.54.0`, catalogue font entry, second
+ready entry, fork layout) and [ADR 0099](../../docs/adr/0099-font-licences-for-shipped-and-added-fonts.md)
+as amended for 506 B and 507 C. Everything below is a **(Proposal)** unless it quotes a criterion,
+an ADR or a customer answer. **No `format_version` bump:** a catalogue text is an outline text
+(EM66). The library list stays format 2, the font library file format 2 and `catalogue_format` 1.
+
+**EM63. The converter** (criteria 171, 173; ADR 0100 decision 1).
+- **Commands.**
+  - `curvyo-stitchfonts convert --upstream <main checkout> --commits <commits.tsv> --review <review/underlying.toml> --out <catalogue checkout>`
+    rewrites `curvyo-catalogue.json`, `licences.md` and `fonts/`. It deletes the folders of fonts
+    that left, and writes `pr-body.md` next to the output (EM68).
+  - `curvyo-stitchfonts check --catalogue <dir> --review <file>` checks:
+    - every entry's files exist, with sizes and SHA-256 as indexed;
+    - every font's own and underlying ids are on ADR 0099's list;
+    - no file is over its limit;
+    - `licences.md` names every upstream folder once.
+- **Inputs.**
+  - The upstream folders.
+  - `commits.tsv`: per folder, the commit that last changed it and its time, written by the
+    workflow with `git log -1 --format='%H %ct' -- <folder>`. The library takes no clock and no git.
+  - The reviewed table `review/underlying.toml`, one row per folder:
+    - `underlying`: an SPDX id, `none` or `freeware`;
+    - `reserved_font_name`;
+    - `relabelled` (an OFL font upstream relabels CC-BY-SA);
+    - `ink_stitch_only` (a permission granted to Ink/Stitch alone);
+    - `note`.
+  - A folder without a row is out ("not reviewed yet"). EM58's pass is the table's first fill.
+    Criterion 173: the underlying licence is read from the table, never guessed from the prose.
+- **Output per font,** in `fonts/<id>/`. `<id>` is the upstream folder name and must pass ADR 0085's
+  path rule, else the folder is out.
+  - `<id>.ttf` (EM64).
+  - `<id>.stitch.zip`: E14's `stitch_font::stitch_folder_zip` over the upstream folder's files.
+    Sorted, deflated, fixed timestamp, so it is the very zip a maker's drop of the same folder
+    gives.
+  - `specimen.svg` and `stitches.png` (EM67).
+  - `LICENSE`, unchanged.
+  - `font.toml`:
+    - `family`, `spdx`, `underlying_spdx`, `author`, `credit`;
+    - `upstream_repository`, `upstream_folder`;
+    - `upstream_commit`: the folder's last commit, not the branch head, so an unchanged folder
+      gives unchanged bytes;
+    - `converter`: the ref of `tool.toml`.
+- **Determinism:** no clock, no map iteration order (sorted keys), fixed float formatting. Two runs
+  give byte-identical output (criterion 171).
+- **The gate** (criterion 173) is ADR 0099 rule 2 on both layers:
+  - `FontLicence::from_upstream(font_license)` for the font's own licence and `by_spdx` for the
+    table's id;
+  - the exclusions of the table;
+  - "over 16 MiB" (`MAX_SYNCED_FONT_BYTES`, for the `.ttf` or the zip);
+  - "glyph too complex" (EM64).
+  - A folder that fails gets only its `licences.md` row, with its reason.
+
+**EM64. The outline font** (criterion 172; ADR 0100 decision 2).
+- **Shapes:** `curvyo_text_core::stitch_font::shapes`, the drawing of criterion 162. A run is
+  0.4 mm wide (`RUN_WIDTH_MM`), as 172 says.
+- **Merging:**
+  - each glyph is flattened at 0.25 output units;
+  - its overlaps are merged with the nonzero union of `curvyo-geometry-core`;
+  - points are rounded to integer units;
+  - collinear points are dropped;
+  - outer contours are wound clockwise and holes counter-clockwise, y flipped to y-up.
+- **Units:**
+  - One em is the font's `leading`, as the E14 face has it (`StitchFont::units_per_em`,
+    `face.rs::new_stitch`), so the `.ttf` and the drawn stitch text have one size.
+  - `unitsPerEm` is `round(leading × s)`, where `s` is the smallest integer that gives at least
+    1000 units (16 384 at most). Outlines, advances and kerning are scaled by the same factor.
+  - **Error bound:**
+    - an advance or kerning value that is a multiple of `1/s` user units is exact;
+    - other values are rounded per glyph, so a line drifts by at most 0.5 unit per glyph
+      (about 0.015 mm at 20 mm cap height, 0.3 mm over 20 letters);
+    - the `licences.md` row reports the largest per-glyph rounding.
+    - Criterion 172's 0.1 mm compares per glyph outline, after the glyph's own origin.
+    - Sewing keeps E14's layout, so the DST of criterion 178 stays byte-identical.
+  - **Baseline:**
+    - the glyph outlines are taken from the same `StitchFont` outlines the face draws (y-up, origin
+      on the baseline);
+    - `hhea` and `OS/2` ascender, descender and line gap are the stitch face's metrics × `unitsPerEm`;
+    - text-core therefore puts the first baseline and the line height at the same place for both.
+- **Limits:**
+  - `glyf` coordinates are `i16`, and a glyph has at most 65 535 points.
+  - A glyph over the point limit is simplified within 0.5 unit. If it is still over, the font is
+    out as "glyph too complex".
+  - This needs measuring on `mai_en_fleur` (21 MB of SVG) in the first build task.
+- **Mapping:**
+  - **Single characters:** a glyph layer whose name is one Unicode scalar gets a `cmap` entry
+    (format 4, plus 12 above the BMP).
+  - **Ligatures:** a name of several characters without a suffix becomes a `GSUB liga` ligature,
+    longest first, as Ink/Stitch's lettering picks them.
+  - **Unmapped glyphs:** other names (positional forms such as `.init`, `.medi`, `.fina`, and
+    other suffixed names) get a glyph and no mapping, and are counted in `licences.md`.
+    Right-to-left text is out of scope (EM62), so drawn and sewn text agree for every mapped glyph.
+  - **Glyph 0 and space:** glyph 0 is an empty `.notdef`, and the space glyph takes
+    `horiz_adv_x_space`.
+- **Metrics:**
+  - `hmtx` takes `horiz_adv_x` per glyph, else `horiz_adv_x_default`.
+  - `GPOS` pair kerning (format 1) takes `font.json`'s kerning pairs.
+  - `hhea` and `OS/2` take ascender and descender from the glyphs' extremes, and line gap so
+    that ascender + descender + gap is `leading`.
+- **Other tables:**
+  - **`name`:**
+    - ID 1 is the family (`font.json` `name`) and ID 2 is `Regular`;
+    - ID 0 is the credit, ID 9 the author;
+    - ID 10 is "Outlines made by Curvyo from the Ink/Stitch font <name>";
+    - IDs 13 and 14 are the licence name and URL.
+  - **`OS/2`:** version 4, `fsType` 0.
+  - **Marker:** name ID 10 begins with the fixed text "Outlines made by Curvyo from the Ink/Stitch
+    font". `font_info` reports it as `curvyo_stitch_outline: bool`, and EM67 step (2) uses it.
+  - **`post`:** version 3.
+  - **`head`:** created and modified are the folder's commit time from `commits.tsv`.
+- **Tests** (in the crate):
+  - criterion 172's parity: a word set from the `.ttf` through text-core against the same word from
+    `shapes` (Hausdorff, 0.1 mm per glyph at 20 mm cap height);
+  - the marker is read back by `font_info`, and a plain TrueType font reads without it;
+  - the `.ttf` loads through `curvyo_text_core::font_info` without a warning and shows licence and
+    credit;
+  - a synthetic glyph over the point limit is simplified, and one that stays over is reported;
+  - winding and `i16` bounds;
+  - two runs are byte-identical.
+
+**EM65. The catalogue font entry** (criterion 174; ADR 0100 decision 3).
+- **Index:** `curvyo-catalogue.json` with `catalogue_format` 1, `name` "Curvyo stitch fonts",
+  `templates` empty and `fonts`, sorted by `path`. Each entry:
+
+  ```json
+  { "path": "fonts/<id>", "name": "…", "author": "…", "tags": ["…"],
+    "licence": { "spdx": "OFL-1.1", "name": "…", "url": "…" },
+    "underlying_licence": { "spdx": "OFL-1.1", "name": "…", "url": "…" },
+    "credit": "…", "glyphs": 92, "scale_percent": [75, 150],
+    "ttf_size": 0, "ttf_sha256": "…", "stitch_size": 0, "stitch_sha256": "…",
+    "specimen_sha256": "…", "stitch_preview_sha256": "…" }
+  ```
+
+  - `underlying_licence` is `null` when the licence file names none.
+  - `tags` are `font.json`'s `keywords`, which give the Category filter.
+  - `scale_percent` is `min_scale` and `max_scale` in whole percent.
+- **Files** are fixed names under `path`: `<id>.ttf`, `<id>.stitch.zip`, `specimen.svg` and
+  `stitches.png`, where `<id>` is the last segment. A request is built as `TemplateEntry`'s are.
+- **Reader and writer share one type:**
+  - `curvyo-library-core::catalogue::FontCatalogueEntry` (`Deserialize` + `Serialize`);
+  - `Catalogue` gains `fonts`;
+  - `MAX_FONTS` is 10 000;
+  - an entry that breaks a rule is skipped and counted.
+- **Rules per entry:**
+  - the path rule and a unique path;
+  - a name;
+  - `hex64` on all four hashes;
+  - `ttf_size` and `stitch_size` at most 16 MiB;
+  - the previews at most `MAX_PICTURE_BYTES` each;
+  - a stated licence, plus a credit when `needs_credit`.
+- **No accept list in the reader** (Frage 506 B: the list gates the conversion, which is what Curvyo
+  offers).
+- **Ready entry:** `request.rs` gains `READY_STITCH_FONTS_ADDRESS` beside `READY_ADDRESS` (same
+  `READY_HOST`), and the Online section lists both ready entries (criterion 175).
+- **Tests:**
+  - a converter-written index round-trips through `Catalogue::parse`;
+  - a format-1 index with only `templates` parses as before;
+  - an entry with a bad hash, an over-limit size, or CC-BY without credit is skipped.
+
+**EM66. The installed catalogue font in the library** (criteria 176, 179, 181; ADR 0100 decision 5).
+- **One entry,** keyed by the `.ttf`'s SHA-256, with `kind` absent (a font file), so the font pick,
+  Fonts tab and `0077` see one outline family. Two new registers in the `fonts` map:
+  - `<hash>.stitch`: one `FontDocument` item (the zip's hash, size and name `<id>.stitch.zip`),
+    written in the `documents` item encoding;
+  - `<hash>.origin`: `<catalogue address>#<font path>`.
+  - `FontDetails` gains `stitch: Option<FontDocument>` and `origin: Option<String>`. `font_set`
+    writes them only when set, so every update golden stays byte-identical. `documents` holds
+    the zip's `LICENSE`.
+- **Budget and sync:**
+  - the zip counts in the 16 MiB per file and the 512 MiB total, and its blob is in
+    `font_total_bytes` and every snapshot;
+  - the host keeps the `.ttf` in the synced fonts folder as any font, and the zip in
+    `stitch-fonts/` (EM59).
+- **Older builds:**
+  - `read_entry` ignores unknown registers, so a build before E15 lists a plain outline font.
+  - A build before E15 leaves the zip's blob out of the snapshots it writes after a restart. That
+    is EM59's accepted relay gap, and an E15 device re-supplies the zip. No list format bump.
+- **Install** (desktop host, `curvyo-app` online commands):
+  - it fetches the `.ttf` and the zip through `storage-io`'s HTTP with a 16 MiB cap each;
+  - it checks both with `library-core`'s `verify` against the index before anything is kept;
+  - the `.ttf` then goes through Add font's checks, and the zip through `stitch_font_info` (an index
+    scan, no glyph parse);
+  - one `font_set` writes the entry.
+  - **Budget 300 ms confirmed:** two native SHA-256 over at most 32 MiB (about 70 ms), the face
+    read, and the zip scan (within E14's 200 ms).
+- **Installed, Update and gone:**
+  - **Installed:** an on entry has this source's `origin`.
+  - **Update:** its `.ttf` or stitch hash differs from the index.
+    - Update installs the new files and switches the old entry off in the same step (`font_clear`).
+    - Texts keep their font through ADR 0020 §1 step (b): family and style among outline faces.
+    - A document that embedded the old `.ttf` keeps drawing it (ADR 0047), and it sews with the
+      new stitch data (EM67).
+  - **"No longer in the catalogue":** the `origin` path is missing from a fetched index.
+  - **Remove:** clears the entry. The host deletes the `.ttf` and `stitch-fonts/<hash>` only when no
+    other on entry names that hash, since an E14 entry can share the zip (below).
+- **Same folder added by the maker in E14:**
+  - the zip bytes are equal (one `stitch_folder_zip`), so the blob is stored once;
+  - there are two entries: a `kind = "inkstitch"` family and the outline family;
+  - matching is kind-aware (EM60), so each text keeps its own. Finding 3.
+- **The project** (criterion 181):
+  - the text is `FontKind::Outline` with `face_hash` = the `.ttf` hash, as any outline text;
+  - nothing new is stored, so no format bump;
+  - `used_fonts` embeds the `.ttf` (ADR 0047 decisions 2 and 7, `fsType` 0), never the zip
+    (finding 2).
+- **Tests:**
+  - `library_fonts.rs`:
+    - an entry with `stitch` and `origin` round-trips;
+    - an entry without them writes neither register;
+    - the zip counts in `font_total_bytes`;
+    - an entry with an unknown register still reads.
+  - `device_group_fonts_tests.rs`: the stitch blob is kept in the snapshot.
+  - Two entries share one zip, a catalogue entry and an E14 `inkstitch` entry. Removing either
+    keeps the blob, and the other still sews.
+  - The Install, Update and gone states against the fixture catalogue (EM70).
+
+**EM67. Sewing, drawing and previews** (criteria 177, 178).
+- **Which stitch data an outline text uses** in an embroidery operation:
+  - (1) the on entry keyed by its `face_hash`, if that entry has `stitch`;
+  - (2) else, only when no on library entry has the text's `face_hash` and the bytes the text draws
+    (an embedded or synced face) carry the converter's marker (EM64): an on entry with `stitch`
+    whose family and style match (ADR 0020 §1 step (b), outline faces only). This step serves a
+    document that embedded an older `.ttf` after Update.
+    - A text in the maker's own TrueType font is never sewn with stitch data, even under the same
+      family name: its entry exists and has no `stitch`, or its bytes have no marker.
+  - (3) else none: it sews as any outline text by the operation's kind (criteria 158, 159).
+  - An E14 `inkstitch` entry is never used for an outline text.
+- **Reading:**
+  - The zip is requested from the host the first time an embroidery operation sews the text,
+    through the same request as E14's `stitch-fonts/<hash>`, and parsed per glyph with EM57's
+    cache keyed by the zip's hash.
+  - Then it sews exactly as a `FontKind::Stitch` text: criterion 163, line 3 "Font's own
+    stitches" and the size-range check.
+  - Nothing reads the zip at start or at Install beyond the index scan.
+- **Glyph positions:** sewing uses E14's layout (`font.json`'s advances and kerning in user units).
+  The drawn `.ttf` follows within EM64's error bound.
+- **Everything else draws the `.ttf`** (canvas, Text tool, font pick, `0077`, SVG and PDF, the
+  laser, plotter and CNC operations), as any outline font.
+- **Specimen** (`specimen.svg`):
+  - the converter sets the font's name and "AaBbCc 0123" (only the characters the font has, in
+    two lines) from the written `.ttf` through text-core's shaping;
+  - the outlines are written as SVG path data in integer font units, with `viewBox` in font units
+    and no fill colour (black); tile theming is the UX engineer's.
+- **Stitch preview** (`stitches.png`, 1200 x 300 px):
+  - the same line is sewn through `curvyo-embroidery-core`'s stitch font sewing with default
+    operation values, thread `#202020`;
+  - it is fitted into the image with a 24 px margin;
+  - each stitch is a capsule of `max(0.4 mm scaled, 1 px)` width on white, rendered by the crate's
+    own 4 x 4 supersampled rasteriser over each segment's box. Jumps, trims and colour changes are
+    not drawn (criterion 25). It looks like the Operations view without the casing, which white
+    makes unnecessary;
+  - encoded as 8-bit grayscale PNG with `png` (locked), fixed filter and compression.
+- **Before Install:** the browser fetches visible fonts' `.ttf` (`0152` criterion 6's rule), checks
+  its SHA-256 against the index before parsing it (`0138` criterion 8), and sets the sample text in
+  it as `0077` does. The bytes are held for the session only (ADR 0085 decision 8).
+  - **Budget 100 ms for 40 local `.ttf` confirmed:** each is a `skrifa` face read plus about 10
+    shaped glyphs. Measured in thread CPU time in `curvyo-editor-wasm/tests/cpu_time/`.
+
+**EM68. The fork and its workflow** (criteria 170, 179; ADR 0100 decision 7).
+- **Branches:**
+  - `main`: upstream, only fast-forwarded.
+  - `catalogue`: orphan and the **default branch**, because GitHub runs `schedule` only there. It
+    holds:
+    - `README.md`, which says what the fork is, that each font keeps its own licence and credit,
+      how the catalogue is made, and the total and largest size (criterion 182);
+    - `.github/workflows/catalogue.yml`;
+    - `tool.toml` (the `curvyo/curvyo` commit of the converter; a release tag once the repository
+      has tags, which it has none of on 2026-12-02);
+    - `review/underlying.toml`;
+    - `curvyo-catalogue.json`, `licences.md` and `fonts/`.
+- **Weekly job,** cron `17 3 * * 1` plus `workflow_dispatch`, with permissions
+  `contents: write, pull-requests: write` and a concurrency group:
+  1. Fetch `inkstitch/embroidery-fonts` `main` and fast-forward the fork's `main`; a non-fast-forward
+     fails the job.
+  2. Check out `curvyo/curvyo` at the ref of `tool.toml` (public, no token; its git dependency
+     `curvyo/vectrace` is public too, checked 2026-12-02) and run
+     `cargo build --release --locked -p curvyo-stitchfonts-ctl` (cached).
+  3. Write `commits.tsv`, run `convert`, then `check`.
+  4. If the output changed: commit to `update/<date>`, push, and run
+     `gh pr create --base catalogue --body-file pr-body.md`.
+  - The body names every font entering, leaving or changing licence (from the old and new index),
+    the changed folders, the `licences.md` diff, the sizes and the `check` result.
+  - The label `licence-change` is added when any font enters, leaves or changes licence. Such a PR
+    waits for the customer; others are merged by the lead after reading the check result.
+- **A PR opened with `GITHUB_TOKEN` starts no workflow,** so step 3 is the check. A second workflow,
+  `on: pull_request`, covers PRs pushed by people (a converter bump in `tool.toml`, a review-table
+  row). It reruns `convert` and `check` and fails when the committed output differs.
+- **A converter bump** is such a PR. It regenerates everything (criterion 179).
+
+**EM69. Access outside `curvyo/curvyo`, and what the customer sets up.**
+- **The customer:**
+  1. Fork `inkstitch/embroidery-fonts` to `curvyo/embroidery-fonts`.
+  2. Enable Actions on the fork, which GitHub disables on forks.
+  3. Settings, Actions: workflow permissions "Read and write", and tick "Allow GitHub Actions to
+     create and approve pull requests".
+  4. Give the lead's GitHub account and the session's GitHub app write access to the fork.
+  5. After the lead pushes the orphan `catalogue` branch, make it the default branch.
+- **The lead,** once: creates the label `licence-change` in the fork, because `gh pr create --label`
+  fails without it.
+- **The lead,** with push access to the fork:
+  - creates `catalogue`;
+  - pushes the workflow, `tool.toml` and the first `review/underlying.toml`;
+  - merges the weekly PRs.
+- **The workflow needs network** to `github.com` (upstream fetch and the `curvyo/curvyo` checkout),
+  crates.io (build) and the GitHub API (PR). It needs no secret.
+- **Optional, the customer:** a fine-grained token as a secret, if PR checks should show on the PR
+  itself (EM68).
+- **Upkeep:**
+  - GitHub disables scheduled workflows of a public repository after 60 days without activity. A
+    quiet upstream can do that, and `gh workflow enable` (lead) turns it back on.
+  - Upstream has no `.gitattributes` and no LFS (checked 2026-12-02), so the raw files are the
+    content, not LFS pointers.
+- **Curvyo itself** needs no new host: `raw.githubusercontent.com` is the first ready entry's host.
+
+**EM70. Tests with a local fixture catalogue** (criterion 180; no network).
+- **Converter goldens:** `curvyo-stitchfonts-ctl/tests/fixtures/catalogue/`:
+  - `upstream/` holds:
+    - the slice 14 test font, read in place from `curvyo-text-core/tests/fixtures/stitch_font/curvyo_stitch_test` (not copied);
+    - `nc_font` (`CC-BY-NC-SA 4.0`);
+    - `no_licence` (no `LICENSE`).
+  - `commits.tsv` and `review/underlying.toml`;
+  - `expected/`, the whole output: index, `licences.md`, and `fonts/curvyo_stitch_test/` with the
+    `.ttf`, zip, both previews, `LICENSE` and `font.toml`.
+  - The tests compare byte for byte and run twice. Both off-list folders have only their rows.
+  - `check` fails on an index entry whose id is not on the list.
+- **App-side tests** use `expected/` as the catalogue, served by the fake transport of the `0138`
+  tests (`curvyo-storage-io/tests/acceptance_0138_tester.rs` `Fake`, and `curvyo-app` online tests):
+  - Install;
+  - a hash mismatch ("does not match its catalogue entry", nothing added);
+  - Update, using a second fixture index with another hash;
+  - "No longer in the catalogue";
+  - Offline.
+- **Criterion 178:** on an embroidery page the DST equals `embroidery_lettering_inkstitch.dst`,
+  because it is the same zip bytes and the same sewing. On a laser page the Cut follows the `.ttf`
+  within 0.1 mm.
+
+**EM71. Findings for the PO** (defaults apply while unanswered).
+1. **`.otf` becomes `.ttf`** in criteria 171, 172, 176 and 177. The outlines are `glyf` (ADR 0100
+   decision 2), and Frage 507 C says "TTF/OTF".
+2. **Criterion 181,** "no font data goes into the project", becomes "no stitch data goes into the
+   project".
+   - The `.ttf` is embedded as every outline font is (ADR 0047). It passed ADR 0099's list and is
+     small.
+   - Not embedding would need a document marker or a library-aware embed filter, for no licence
+     gain.
+   - A peer without the font draws it right and sews it by the operation's stitch.
+   - Default: embed.
+3. **Same font from E14 and the catalogue:** a maker who added an Ink/Stitch folder (E14) and
+   installs the same font from the catalogue has two same-named families of two kinds. Data:
+   both are kept. How the font pick shows them is the UX engineer's.
+4. **Fixture glyphs:** the test font fixture has only H, I, L and O. Criterion 177's "Hamburg" and
+   178's "Curvyo" become words from those glyphs ("HOLI", "OIL"). The alternative grows the
+   fixture and re-cuts E14's `embroidery_lettering_inkstitch.dst`. Default: the fixture's words.
+5. **Criterion 170:** `catalogue` also holds the README, the workflow, `tool.toml` and
+   `review/underlying.toml`, and it is the fork's default branch. `main` stays upstream unchanged.
+6. **Criterion 171(d):** "upstream commit" is the commit that last changed the folder.
+   **Criterion 173:** `licences.md` sits at the branch root. Its reasons also include "not
+   reviewed yet", "over 16 MiB" and "glyph too complex", and it counts unmapped glyphs.
+7. **Criterion 179:** "once its checks pass" means the `check` result in the PR body (EM68),
+   unless the customer adds a token (EM69).
+8. **A catalogue text whose stitch data is missing** (a peer without the font installed) sews by
+   the operation's stitch with no check line. Adding one is the PO's choice. Default: none.
+
+**Central files (E15).**
+- `curvyo-stitchfonts-ctl/src/{gate,outline,ttf,specimen,stitch_preview,raster,entry,table}.rs`
+  and `src/main.rs`;
+- `curvyo-library-core/src/{catalogue,request}.rs`;
+- `curvyo-document-core/src/library_fonts.rs`;
+- `curvyo-text-core/src/stitch_font/` (the em mapping, EM64);
+- `curvyo-editor-wasm/src/device_group_fonts.rs` and the embroidery text sewing path (EM67);
+- `curvyo-app/src/online.rs` (Install);
+- root `Cargo.toml`, `Cargo.lock` and `deny.toml`.

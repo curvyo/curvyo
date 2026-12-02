@@ -3155,3 +3155,13 @@ built with a nightly compiler; `rust-toolchain.toml` pins stable, so the builds 
 The advisory is on the `ignore` lists of `deny.toml` and `.github/workflows/audit.yml`.
 **Resolution:** move to `spake2` 0.5 (on `curve25519-dalek` 5) when it is released, then remove both
 ignore entries. Trigger: the `spake2` 0.5 release, or any move of the toolchain pin off stable.
+
+## The stitch font catalogue's history grows with every full regeneration (ADR 0100, 2026-12-02)
+
+The fork `curvyo/embroidery-fonts` keeps its converted fonts on the `catalogue` branch. Unchanged
+folders keep byte-identical output. A converter bump that changes the bytes (`zip`, `flate2`,
+`write-fonts`, the geometry) adds the whole catalogue to the history again: an estimated 100 to
+250 MB compressed, measured at the first run. The fork's README reports the size (criterion 182);
+nothing is capped (the customer's rule on sizes).
+**Resolution:** squash the `catalogue` history (a force-push on a branch Curvyo reads), only with the
+customer's approval. Trigger: the repository nears GitHub's recommended 1 GB.
