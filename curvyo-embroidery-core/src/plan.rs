@@ -16,6 +16,7 @@ use crate::item_direction::{AutoSide, directed};
 use crate::item_runs::{LeftOut, item_runs_toward};
 use crate::operation::{OpKind, ThreadColour};
 use crate::operation_settings::EmbroiderySettings;
+use crate::pattern_input::PatternInput;
 use crate::profile::DST_MAX_STITCH;
 use crate::sewing_order::{Order, SewingOrder};
 use crate::stitch::{Stitch, StitchPoint, TenthMm};
@@ -81,6 +82,8 @@ pub struct PlanOperation {
     pub items: Vec<PlanItem>,
     /// Its order, travel, trim and tie settings (criteria 109 to 111).
     pub sewing: SewingOrder,
+    /// Its motif, sett and grid origin (criteria 147, 149 to 151).
+    pub pattern: PatternInput,
 }
 
 /// One run of needle points without a jump: a line, an outline, a fill section.
@@ -170,15 +173,25 @@ pub struct ItemStitches {
     /// A Guided operation's guide line in the DST frame, which steers and sews nothing
     /// (criterion 89); empty for every other item.
     pub guide_line: Vec<Vec<StitchPoint>>,
+    /// Each run's own thread, parallel to `runs`; empty when every run takes the operation's
+    /// (a Tartan's stripes, criterion 151).
+    pub colours: Vec<ThreadColour>,
 }
 
-/// The stitches item `item` sews in an operation of `kind` with `settings`, on a page whose
-/// work-area centre is `centre` (page mm), no stitch longer than `max_stitch` (at most the DST
-/// limit): the per-item step of [`build_plan`].
+impl ItemStitches {
+    /// The thread run `index` is sewn in: its own, else `thread`.
+    #[must_use]
+    pub fn thread_of(&self, index: usize, thread: ThreadColour) -> ThreadColour {
+        self.colours.get(index).copied().unwrap_or(thread)
+    }
+}
+
+/// The stitches item `item` sews in an operation of `kind` with `settings` and `pattern`, on a
+/// page whose work-area centre is `centre` (page mm), no stitch longer than `max_stitch` (at most
+/// the DST limit): the per-item step of [`build_plan`].
 #[must_use]
 pub fn item_stitches(
-    kind: OpKind,
-    settings: EmbroiderySettings,
+    (kind, settings, pattern): (OpKind, EmbroiderySettings, &PatternInput),
     sewing: SewingOrder,
     item: &PlanItem,
     centre: Point,
@@ -189,7 +202,7 @@ pub fn item_stitches(
     let turned = directed_item(kind, item, side);
     let item = turned.as_ref().unwrap_or(item);
     let targets = fill_targets(kind, item, side, sewing.travel);
-    let runs = item_runs_toward(kind, settings, item, targets);
+    let runs = item_runs_toward(kind, settings, item, targets, pattern);
     let placed = |r: &Vec<kurbo::Point>| {
         if runs.tied && sewing.ties {
             tied(r, centre)
@@ -199,12 +212,18 @@ pub fn item_stitches(
             r.iter().map(|&p| to_stitch(centre, p)).collect()
         }
     };
+    let kept: Vec<usize> = (0..runs.runs.len())
+        .filter(|&i| !runs.runs[i].is_empty())
+        .collect();
     ItemStitches {
-        runs: runs
-            .runs
+        colours: if runs.colours.is_empty() {
+            Vec::new()
+        } else {
+            kept.iter().map(|&i| runs.colours[i]).collect()
+        },
+        runs: kept
             .iter()
-            .filter(|r| !r.is_empty())
-            .map(|r| split_run(&placed(r), max, kind == OpKind::Manual))
+            .map(|&i| split_run(&placed(&runs.runs[i]), max, kind == OpKind::Manual))
             .collect(),
         narrow: runs.narrow,
         no_area: runs.left_out == Some(LeftOut::NoArea),
@@ -376,38 +395,93 @@ pub fn assemble_plan(operations: &[OperationStitches<'_>], trim_over: TenthMm) -
                 done: stitches.runs.is_empty(),
             })
             .collect();
-        let mut sew = |index: usize| -> StitchPoint {
-            let mut end = head;
-            for run in &op.items[index].1.runs {
-                emitter.enter(run[0], op.thread, (op_index, index), op.sewing.trim_after);
-                let start = emitter.len() - 1;
-                emitter.sew_split(&run[1..]);
-                plan.blocks.push(Block {
-                    operation: op_index,
-                    item: index,
-                    thread: op.thread,
-                    stitches: start..emitter.len(),
+        for pass in thread_passes(op) {
+            let takes =
+                |s: &ItemStitches, k: usize| pass.is_none_or(|t| s.thread_of(k, op.thread) == t);
+            let mut sew = |index: usize| -> StitchPoint {
+                let mut end = head;
+                let item = op.items[index].1;
+                for (k, run) in item.runs.iter().enumerate() {
+                    if !takes(item, k) {
+                        continue;
+                    }
+                    let thread = item.thread_of(k, op.thread);
+                    emitter.enter(run[0], thread, (op_index, index), op.sewing.trim_after);
+                    let start = emitter.len() - 1;
+                    emitter.sew_split(&run[1..]);
+                    plan.blocks.push(Block {
+                        operation: op_index,
+                        item: index,
+                        thread,
+                        stitches: start..emitter.len(),
+                    });
+                    end = *run.last().unwrap_or(&end);
+                }
+                end
+            };
+            let start = um(head);
+            let mut last = head;
+            if let Some(order) = sorted(op.sewing.order, op.items) {
+                for index in order {
+                    last = sew(index);
+                }
+            } else {
+                let units = pass_units(&units, op, &takes);
+                nearest_order(&units, start, |index, _| {
+                    last = sew(index);
+                    Some(um(last))
                 });
-                end = *run.last().unwrap_or(&end);
             }
-            end
-        };
-        let start = um(head);
-        let mut last = head;
-        if let Some(order) = sorted(op.sewing.order, op.items) {
-            for index in order {
-                last = sew(index);
-            }
-        } else {
-            nearest_order(&units, start, |index, _| {
-                last = sew(index);
-                Some(um(last))
-            });
+            head = last;
         }
-        head = last;
     }
     plan.stitches = emitter.finish();
     plan
+}
+
+/// The threads an operation is sewn in, one pass each (criterion 151): `[None]` (every run in
+/// the operation's thread) unless its runs carry their own threads (a Tartan), then each thread
+/// in the order it first appears, so each is one colour block.
+fn thread_passes(op: &OperationStitches<'_>) -> Vec<Option<ThreadColour>> {
+    if op.items.iter().all(|(_, s)| s.colours.is_empty()) {
+        return vec![None];
+    }
+    let mut threads: Vec<ThreadColour> = Vec::new();
+    for (_, s) in op.items {
+        for k in 0..s.runs.len() {
+            let t = s.thread_of(k, op.thread);
+            if !threads.contains(&t) {
+                threads.push(t);
+            }
+        }
+    }
+    threads.into_iter().map(Some).collect()
+}
+
+/// The order units of one pass: each item starting at its first run the pass `takes`, done
+/// when it has none.
+fn pass_units(
+    units: &[OrderUnit],
+    op: &OperationStitches<'_>,
+    takes: &dyn Fn(&ItemStitches, usize) -> bool,
+) -> Vec<OrderUnit> {
+    units
+        .iter()
+        .enumerate()
+        .map(|(i, u)| {
+            let item = op.items[i].1;
+            let first = (0..item.runs.len()).find(|&k| takes(item, k));
+            OrderUnit {
+                starts: first
+                    .and_then(|k| item.runs[k].first())
+                    .map(|&p| um(p))
+                    .into_iter()
+                    .collect(),
+                done: first.is_none(),
+                ..u.clone()
+            }
+        })
+        .collect()
 }
 
 /// The plan of `operations` (in list order) on a page whose work-area centre is `centre` (page mm):
@@ -425,8 +499,13 @@ pub fn build_plan(
             op.items
                 .iter()
                 .map(|item| {
-                    let s =
-                        item_stitches(op.kind, op.settings, op.sewing, item, centre, max_stitch);
+                    let s = item_stitches(
+                        (op.kind, op.settings, &op.pattern),
+                        op.sewing,
+                        item,
+                        centre,
+                        max_stitch,
+                    );
                     (item.stacking, s)
                 })
                 .collect()

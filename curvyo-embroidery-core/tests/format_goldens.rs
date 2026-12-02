@@ -65,6 +65,7 @@ fn op(kind: OpKind, thread: &str, items: Vec<(ItemOutline, f64)>) -> PlanOperati
             })
             .collect(),
         sewing: curvyo_embroidery_core::SewingOrder::default(),
+        pattern: curvyo_embroidery_core::PatternInput::default(),
     }
 }
 

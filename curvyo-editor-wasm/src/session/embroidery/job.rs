@@ -188,6 +188,7 @@ impl Session {
                 thread,
                 items,
                 sewing,
+                pattern: curvyo_embroidery_core::PatternInput::default(),
             });
             nodes.push(item_nodes);
             job.list_index.push(list);

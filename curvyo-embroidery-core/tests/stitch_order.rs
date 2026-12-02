@@ -54,6 +54,7 @@ fn op(kind: OpKind, items: Vec<PlanItem>) -> PlanOperation {
         thread: ThreadColour::parse("#C8102E").unwrap(),
         items,
         sewing: SewingOrder::default(),
+        pattern: curvyo_embroidery_core::PatternInput::default(),
     }
 }
 

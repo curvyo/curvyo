@@ -6,6 +6,7 @@
 
 mod fill;
 mod line;
+mod pattern;
 mod satin;
 
 #[cfg(test)]
@@ -110,13 +111,33 @@ pub enum Field {
     From,
     /// Gradient: To, 0 to 100 % at the last row.
     To,
+    /// Pattern stitch: Repeat length, 1 to 50 mm; the motif's length until set (criterion 147).
+    RepeatLength,
+    /// Pattern stitch: Width across the line, 10 to 400 %.
+    WidthPct,
+    /// Cross stitch: Cell, 1 to 10 mm (criterion 150).
+    Cell,
+    /// Cross stitch: the grid's Angle, 0 to 89 degrees.
+    CrossAngle,
+    /// Cross stitch: Coverage, 1 to 100 %.
+    Coverage,
+    /// Cross stitch: Method, Full X, Half or Upright.
+    CrossMethod,
+    /// Cross stitch: Repeats, 1 to 3.
+    CrossRepeats,
+    /// Tartan: Symmetric, on or off (criterion 151).
+    Symmetric,
+    /// Tartan: Row spacing, 0.2 to 5.0 mm.
+    TartanRowSpacing,
+    /// Tartan: Stitch length, 1.0 to 10.0 mm, default 3 mm.
+    TartanStitchLength,
 }
 
 /// A spec row: key, raw unit per stored unit, step, min, max, default (raw) and message.
 type Row = (&'static str, f64, i32, i32, i32, i32, &'static str);
 
 /// How many fields there are.
-const FIELDS: usize = 44;
+const FIELDS: usize = 54;
 
 /// The raw value of a field that has none of its own yet (the zigzag underlay's inset, which
 /// follows the contour's until typed).
@@ -193,6 +214,16 @@ impl Field {
         Self::Seed,
         Self::From,
         Self::To,
+        Self::RepeatLength,
+        Self::WidthPct,
+        Self::Cell,
+        Self::CrossAngle,
+        Self::Coverage,
+        Self::CrossMethod,
+        Self::CrossRepeats,
+        Self::Symmetric,
+        Self::TartanRowSpacing,
+        Self::TartanStitchLength,
     ];
 
     const fn spec(self) -> Spec {
@@ -230,6 +261,16 @@ impl Field {
             | Self::ZigzagUnderlay
             | Self::ZigzagUnderlaySpacing
             | Self::ZigzagUnderlayInset => satin::row(self),
+            Self::RepeatLength
+            | Self::WidthPct
+            | Self::Cell
+            | Self::CrossAngle
+            | Self::Coverage
+            | Self::CrossMethod
+            | Self::CrossRepeats
+            | Self::Symmetric
+            | Self::TartanRowSpacing
+            | Self::TartanStitchLength => pattern::row(self),
             _ => line::row(self),
         };
         let kind = match self {
@@ -239,11 +280,13 @@ impl Field {
             Self::Join => Kind::Pick(&fill::JOINS),
             Self::GuidedStrategy => Kind::Pick(&fill::GUIDED_STRATEGIES),
             Self::Pattern => Kind::Pick(&fill::PATTERNS),
+            Self::CrossMethod => Kind::Pick(&pattern::METHODS),
             Self::CentreWalk
             | Self::Contour
             | Self::ZigzagUnderlay
             | Self::Underlay
-            | Self::Clockwise => Kind::Switch,
+            | Self::Clockwise
+            | Self::Symmetric => Kind::Switch,
             _ => Kind::Number,
         };
         Spec {
@@ -309,6 +352,9 @@ impl Field {
                 | Self::CentreWalkRepeats
                 | Self::Staggers
                 | Self::Seed
+                | Self::WidthPct
+                | Self::Coverage
+                | Self::CrossRepeats
         )
     }
 

@@ -46,6 +46,7 @@ fn column(items: Vec<PlanItem>, edits: &[(&str, &str)]) -> PlanOperation {
         thread: ThreadColour::parse("#1F4E9C").unwrap(),
         items,
         sewing: curvyo_embroidery_core::SewingOrder::default(),
+        pattern: curvyo_embroidery_core::PatternInput::default(),
     }
 }
 

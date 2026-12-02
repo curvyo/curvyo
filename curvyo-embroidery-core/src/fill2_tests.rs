@@ -232,9 +232,9 @@ fn a_guide_line_comes_with_its_stitches_and_sews_nothing() {
     let guide = item(vec![arc()], 0);
     let centre = Point::new(0.0, 0.0);
     let max = crate::TenthMm::new(121);
+    let none = crate::PatternInput::default();
     let s = crate::item_stitches(
-        OpKind::Guided,
-        settings(OpKind::Guided, &[]),
+        (OpKind::Guided, settings(OpKind::Guided, &[]), &none),
         crate::SewingOrder::default(),
         &guide,
         centre,
@@ -253,8 +253,7 @@ fn a_guide_line_comes_with_its_stitches_and_sews_nothing() {
     );
     assert!(s.guide_line[0].len() > 10);
     let running = crate::item_stitches(
-        OpKind::Running,
-        settings(OpKind::Running, &[]),
+        (OpKind::Running, settings(OpKind::Running, &[]), &none),
         crate::SewingOrder::default(),
         &guide,
         centre,

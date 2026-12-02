@@ -21,6 +21,7 @@ mod field;
 mod file_frame;
 mod fill_area;
 mod fill_ends;
+mod fill_pattern;
 mod gradient;
 mod guide_lines;
 mod guided_rows;
@@ -31,8 +32,11 @@ mod jef_write;
 mod job_file;
 mod manifest;
 mod manual_stitch;
+mod op_patterns;
 mod operation;
 mod operation_settings;
+mod pattern_input;
+mod pattern_stitch;
 mod pec_thumbnail;
 mod pec_write;
 mod pes_write;
@@ -85,10 +89,15 @@ pub use item_direction::{AutoSide, ClosedStart, closed_start, outline_points};
 pub use jef_write::{JEF_MAX_STEP, jef_colours, write_jef};
 pub use job_file::{block_names, block_threads, write_job};
 pub use manifest::{ADD_PAGE_COMMIT_LABEL, PROCESS_ID, WORD, manifest};
+pub use op_patterns::{
+    FillPattern, KEY_FILL_PATTERN, KEY_MOTIF, KEY_SETT, OpPatterns, PatternMode, SettStripe,
+    default_sett, edit_pattern,
+};
 pub use operation::{KEY_THREAD, OpKind, ThreadColour};
 pub use operation_settings::{
     EmbroiderySettings, Field, RippleDirection, StitchSide, edit_setting,
 };
+pub use pattern_input::{FillPatternInput, PatternInput, default_spacing, normalised};
 pub use pec_write::{PEC_MAX_STEP, pec_colours, write_pec};
 pub use pes_write::write_pes;
 pub use plan::{
@@ -116,7 +125,7 @@ pub use u01_write::{U01_MAX_STEP, write_u01};
 pub use vp3_write::{VP3_MAX_JUMP, VP3_MAX_STITCH, write_vp3};
 pub use xxx_write::{XXX_MAX_STEP, write_xxx};
 
-pub use curvyo_inkstitch_core::{ContourStrategy, Mm, Tile, meander_tiles};
+pub use curvyo_inkstitch_core::{ContourStrategy, CrossMethod, Mm, Tile, meander_tiles};
 
 use curvyo_extension_core::{Extension, Manifest};
 

@@ -51,6 +51,7 @@ fn op(kind: OpKind, thread: u32, items: Vec<PlanItem>) -> PlanOperation {
         thread: ThreadColour::parse(&format!("#{thread:06X}")).unwrap(),
         items,
         sewing: curvyo_embroidery_core::SewingOrder::default(),
+        pattern: curvyo_embroidery_core::PatternInput::default(),
     }
 }
 
@@ -366,5 +367,45 @@ fn criterion_48_an_open_ripple_steps_left_and_alternates_direction() {
     assert!(
         (last.0 - 115.0).abs() <= 0.1 && (last.1 - 141.0).abs() <= 0.1,
         "{last:?}"
+    );
+}
+
+#[test]
+fn criterion_151_a_tartan_sews_one_colour_block_per_sett_colour_across_its_items() {
+    let red = ThreadColour::parse("#C62828").unwrap();
+    let black = ThreadColour::parse("#1A1A1A").unwrap();
+    let mut tartan = op(
+        OpKind::Tartan,
+        0,
+        vec![item(vec![rect(65.0, 115.0, 60.0, 60.0)], 0.3), {
+            let mut second = item(vec![rect(130.0, 115.0, 20.0, 20.0)], 0.3);
+            second.stacking = 1;
+            second
+        }],
+    );
+    tartan.settings = edit_setting(OpKind::Tartan, tartan.settings, "symmetric", "false").unwrap();
+    tartan.pattern.sett = vec![
+        curvyo_embroidery_core::SettStripe {
+            thread: red,
+            width_mm: 10.0,
+        },
+        curvyo_embroidery_core::SettStripe {
+            thread: black,
+            width_mm: 5.0,
+        },
+    ];
+    let plan = plan(&[tartan]);
+    let mut threads: Vec<ThreadColour> = plan.blocks.iter().map(|b| b.thread).collect();
+    threads.dedup();
+    assert_eq!(threads, vec![red, black], "two colour blocks");
+    let changes = plan
+        .stitches
+        .iter()
+        .filter(|s| s.kind == StitchKind::ColourChange)
+        .count();
+    assert_eq!(changes, 1);
+    assert_eq!(
+        curvyo_embroidery_core::block_threads(&plan),
+        vec![red, black]
     );
 }

@@ -35,6 +35,8 @@ pub(in crate::session) struct StitchInput {
     /// The operation's order settings: Order, Travel and Ties shape the item's stitches
     /// (`adrs.md` EM43).
     sewing: curvyo_embroidery_core::SewingOrder,
+    /// The operation's motif, sett and grid origin (`specs/0160` criteria 147, 149 to 151).
+    pattern: curvyo_embroidery_core::PatternInput,
 }
 
 /// The cache of the embroidery page's stitches.
@@ -70,8 +72,7 @@ fn stroke_mm(object: &ObjectSnapshot) -> f64 {
 
 fn build(input: &StitchInput) -> ItemStitches {
     item_stitches(
-        input.kind,
-        input.settings,
+        (input.kind, input.settings, &input.pattern),
         input.sewing,
         &input.item,
         input.centre,
@@ -185,6 +186,7 @@ impl Session {
             settings: page.effective(kind, op).0,
             centre: page.page_centre(),
             max_stitch: page.copy.values.max_stitch,
+            pattern: curvyo_embroidery_core::PatternInput::default(),
         })
     }
 

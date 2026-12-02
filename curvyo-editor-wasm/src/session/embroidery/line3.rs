@@ -123,6 +123,7 @@ fn own_line3(kind: OpKind, s: EmbroiderySettings) -> String {
             },
             mm(s.stitch_length().get())
         ),
+        OpKind::PatternStitch | OpKind::CrossStitch | OpKind::Tartan => pattern_line3(kind, s),
         // `ux-notes.md` 20.5: "0.4 mm, 0.2 mm, Walk + Contour + Zigzag".
         OpKind::SatinColumn => {
             let mut text = format!(
@@ -141,5 +142,39 @@ fn own_line3(kind: OpKind, s: EmbroiderySettings) -> String {
             }
             text
         }
+    }
+}
+
+/// The pattern kinds' part of the third line (`ux-notes.md` 26.4, 26.6, 26.7): "4 mm, 100 %,
+/// 2.5 mm", "3 mm, Full X, 50 %" and "0°, 0.6 mm" (Tartan's colour count is put first by the
+/// row, which reads its sett).
+fn pattern_line3(kind: OpKind, s: EmbroiderySettings) -> String {
+    match kind {
+        OpKind::PatternStitch => format!(
+            "{}, {} %, {}",
+            s.repeat_length()
+                .map_or_else(|| "motif length".to_owned(), |r| mm(r.get())),
+            (s.width_factor() * 100.0).round(),
+            mm(s.stitch_length().get())
+        ),
+        OpKind::CrossStitch => {
+            let c = s.cross_stitch(kurbo::Point::ORIGIN);
+            format!(
+                "{}, {}, {} %",
+                mm(c.cell.get()),
+                match c.method {
+                    curvyo_embroidery_core::CrossMethod::Full => "Full X",
+                    curvyo_embroidery_core::CrossMethod::Half => "Half",
+                    curvyo_embroidery_core::CrossMethod::Upright => "Upright",
+                },
+                c.coverage
+            )
+        }
+        OpKind::Tartan => format!(
+            "{}°, {}",
+            s.angle_degrees(),
+            mm(s.tartan_row_spacing().get())
+        ),
+        _ => String::new(),
     }
 }

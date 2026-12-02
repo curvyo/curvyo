@@ -253,6 +253,7 @@ pub fn reexported(name: &str, bytes: &[u8]) -> Vec<u8> {
                     order: Order::Drawing,
                     ..SewingOrder::default()
                 },
+                pattern: curvyo_embroidery_core::PatternInput::default(),
             }
         })
         .collect();
