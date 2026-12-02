@@ -185,6 +185,7 @@ before each slice is Ready.
 | 30 | E14 lettering | Text from the normal font library sewn as fill, satin or running stitch, routed for few trims; Ink/Stitch fonts in that library (`0160` criteria 158 to 169). | 422 C, 505 |
 | 31 | P10 weeding | Weed lines, weeding box, kiss cut versus cut through (`0159` criteria 104 to 113). | 499 A |
 | 32 | C11 stock (optional) | A stock block on the CNC page, its depth limit, check and warnings (`0161` criteria 124 to 131). | - |
+| 32a | E15 stitch font catalogue | The Ink/Stitch fonts as a catalogue in the library from the fork `curvyo/embroidery-fonts`: each converted to an OTF outline font plus stitch data, previews and licence, only redistributable licences (ADR 0099); Install from the library, sews on embroidery pages, updates by pull request in the fork (`0160` criteria 170 to 182). Needs E14 and the fork (the customer creates it). | 507 C, 506 B |
 | 33 | UX polish | Polish of the new components of all three families (UX review, one pass), with the plotter build's open point: the machine remembered per kind across sessions, not only for the session (`0159` `plan.md`, Deviations). | - |
 | parked | P11 Maker 3 research | Starts only when the customer's USB captures arrive; exit criteria R1 to R4. | 429 A |
 | not scheduled | print-then-cut | Registration marks (R-MFG-CUT-002, Could; ADR 0081). | - |
@@ -200,5 +201,7 @@ Fragen for the new operations (asked as one batch, all default A; text in each s
 the customer (2026-11-29)"): 490 PLOT-SCORE-PERF, 491 PLOT-TOOLS-2, 499 PLOT-WEED (`0159`);
 492 EMB-LINE-1, 493 EMB-LINE-2, 494 EMB-SATIN-COL, 495 EMB-FILLS, 498 EMB-PATTERNS (`0160`);
 496 CNC-POCKET-DRILL, 497 CNC-TABS-VCARVE (`0161`). Next free Frage 503 (500 CNC-DRILL-TOOL answered A, 501 PLOT-MAT-DS and 502 PLOT-CUTCUTGO asked).
+
+Row 32a (E15) added 2026-12-02 after Frage 507 C (product owner): last of the family slices, before the UX polish and the PR, so the fork exists by then; it stores nothing new in the project (no format bump, the architect confirms). Fragen 503 A, 505 A, 506 B and 507 C answered 2026-12-02; next free Frage 508.
 
 Criteria for rows 24 to 32 written 2026-12-01 (product owner; Draft until the architect note and UX notes): Fragen 503 EMB-CROSS-TARTAN and 505 EMB-INKSTITCH-FONT (`0160`) and 504 CNC-3D-SCOPE (`0161`) asked, defaults A; next free Frage 506. Each slice that stores a new shape takes its own `format_version` bump (P9, P10, E13, E14, C11); E12, C8, C9 and C10 store nothing new. C8 needs P9 first (protocol 1).
