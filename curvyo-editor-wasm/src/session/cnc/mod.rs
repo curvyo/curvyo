@@ -29,6 +29,9 @@ mod slice7_tests;
 mod slice8_tests;
 #[cfg(test)]
 mod slice9_tests;
+pub(in crate::session) mod stock;
+#[cfg(test)]
+mod stock_tests;
 pub(in crate::session) mod tabs;
 #[cfg(test)]
 mod tests;
@@ -96,6 +99,10 @@ pub(in crate::session) struct CncState {
     pub(in crate::session) material: material::Material,
     /// The 3D toggles and cameras (slice 10).
     pub(in crate::session) three_d: view3d::ThreeD,
+    /// The stock values of pages whose Stock is off (slice 11, UX N53).
+    pub(in crate::session) kept_stock: stock::KeptStock,
+    /// The CNC pages' boards, read once per document version (slice 11).
+    pub(in crate::session) stock_boards: stock::StockBoards,
 }
 
 impl CncState {
@@ -184,6 +191,8 @@ pub(in crate::session) struct CncPage {
     pub(in crate::session) copies: Vec<Tool>,
     /// The page's Material, `None` for Default (criterion 64).
     pub(in crate::session) material: Option<String>,
+    /// The page's stock, `None` while Stock is off (criterion 124).
+    pub(in crate::session) stock: Option<curvyo_cnc_core::Stock>,
     /// Group by tool (criterion 73).
     pub(in crate::session) group_by_tool: bool,
     /// The stored Tool order: tool ids of the page (criterion 74).
@@ -229,10 +238,12 @@ pub(in crate::session) fn cnc_page(manufacturing: &ManufacturingSnapshot) -> Opt
     let (copies, tools_damaged) = tool_page::stored_copies(manufacturing);
     let (group_by_tool, group_damaged) = tool_order::page_group(manufacturing);
     let (order, order_damaged) = tool_order::page_tool_order(manufacturing);
+    let (stock, stock_damaged) = stock::page_stock(manufacturing, &read.copy);
     Some(CncPage {
         id: manufacturing.id,
         page,
-        damaged: read.damaged + tools_damaged + group_damaged + order_damaged,
+        stock,
+        damaged: read.damaged + tools_damaged + group_damaged + order_damaged + stock_damaged,
         group_by_tool,
         tool_order: order,
         copy: read.copy,

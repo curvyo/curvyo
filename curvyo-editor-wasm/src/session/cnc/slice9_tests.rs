@@ -120,6 +120,7 @@ fn c110_a_warning_names_its_line_and_moves_the_slider_to_its_move() {
         rapid,
         tool: 0,
         move_index: cut,
+        operation: 0,
     };
     let size = page.page.size;
     s.hold_cnc_map_for_tests(MapJob::new(

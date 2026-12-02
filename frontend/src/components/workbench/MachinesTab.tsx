@@ -1,9 +1,22 @@
 import { useEffect, useRef, useState } from "react";
-import { BookmarkCheck, BookmarkPlus, ChevronDown, ChevronRight, Copy, Ellipsis, FilePlus2, Plus, Trash2 } from "lucide-react";
+import {
+  BookmarkCheck,
+  BookmarkPlus,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Ellipsis,
+  FilePlus2,
+  Plus,
+  RectangleHorizontal,
+  Trash2,
+} from "lucide-react";
 
 import { InlinePickList } from "@/components/InlinePickList";
 import { LibrarySyncToggle } from "@/components/LibrarySyncToggle";
 import { EntryField } from "@/components/panel/EntryField";
+import { SettingsValueField } from "@/components/panel/SettingsNumberFields";
+import { ToggleButton } from "@/components/ui/toggle-button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { MachineBody } from "@/components/workbench/MachineBody";
 import { ARM_TRASH, ARM_ZONE, type DeleteArm, useDeleteArm } from "@/hooks/useDeleteArm";
@@ -21,7 +34,7 @@ import {
   takeNameRequest,
   takeRowRequest,
 } from "@/lib/machinesTabMemory";
-import type { MachinePicker, MachineRow } from "@/lib/machinesView";
+import type { CncStock, MachinePicker, MachineRow } from "@/lib/machinesView";
 
 const HEADING = "text-[11px] font-semibold text-[var(--panel-muted-fg)]";
 const ICON =
@@ -115,6 +128,7 @@ export function MachineGroup({
           }}
         />
       ) : null}
+      {picker.cncStock ? <StockBlock stock={picker.cncStock} workbenches={workbenches} onReturnFocus={onReturnFocus} /> : null}
       {picker.fabric?.chosen?.missing ? (
         <div className="flex items-center justify-between gap-2 text-xs text-[var(--panel-muted-fg)]">
           <span>Fabric not in your library</span>
@@ -145,6 +159,62 @@ export function MachineGroup({
         </div>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * A CNC page's Stock (`specs/0161` `ux-notes.md` 26.1): the switch after the Material pick, one
+ * step "Stock", and while on Width and Length, X and Y, Thickness, Into the bed as the settings
+ * Value fields, each change one step "Edit stock" with the session's range message.
+ */
+function StockBlock({
+  stock,
+  workbenches,
+  onReturnFocus,
+}: {
+  stock: CncStock;
+  workbenches: WorkbenchesApi;
+  onReturnFocus: () => void;
+}) {
+  const field = (f: CncStock["fields"][number]) => (
+    <SettingsValueField
+      key={f.key}
+      label={f.label}
+      name={`${f.label}, mm`}
+      value={f.value}
+      track={{ min: f.min, max: Math.max(f.min, f.max), step: f.key === "into_bed" || f.key === "thickness" ? 0.1 : 1, decimals: 1 }}
+      unit="mm"
+      unitWords="millimetres"
+      width={f.width}
+      onCommit={(text) => workbenches.output.editCncStock(f.key, text)}
+      onReturnFocus={onReturnFocus}
+    />
+  );
+  const rows = [
+    ["width", "length"],
+    ["x", "y"],
+    ["thickness"],
+    ["into_bed"],
+  ].map((keys) => stock.fields.filter((f) => keys.includes(f.key)));
+  return (
+    <div className="flex flex-col gap-1">
+      <ToggleButton
+        icon={RectangleHorizontal}
+        label="Stock"
+        pressed={stock.on}
+        onPressedChange={(on) => workbenches.output.setCncStock(on)}
+        onReturnFocus={onReturnFocus}
+      />
+      {stock.on
+        ? rows
+            .filter((row) => row.length > 0)
+            .map((row) => (
+              <div key={row.map((f) => f.key).join("-")} className="flex gap-1">
+                {row.map(field)}
+              </div>
+            ))
+        : null}
+    </div>
   );
 }
 

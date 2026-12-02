@@ -99,13 +99,19 @@ fn draw_tile(map: &HeightMap, index: usize, origin: Point, height: f64, deepest:
         let y0 = origin.y + height - at(r + 1).min(height);
         let y1 = origin.y + height - at(r);
         let mut c = 0;
+        // Off the stock the work area stays plain (`specs/0161-cnc-output` UX 26.3).
+        let step = |c: usize| {
+            grid.holds_material(tx * TILE + c, r)
+                .then(|| step_of(line[c], deepest))
+                .flatten()
+        };
         while c < cols {
-            let Some(k) = step_of(line[c], deepest) else {
+            let Some(k) = step(c) else {
                 c += 1;
                 continue;
             };
             let start = c;
-            while c < cols && step_of(line[c], deepest) == Some(k) {
+            while c < cols && step(c) == Some(k) {
                 c += 1;
             }
             let x0 = origin.x + at(tx * TILE + start);
@@ -129,10 +135,15 @@ impl MapTiles {
         list: &mut DrawList,
     ) {
         let (width, height) = size;
+        // The uncut ground: the work area, with a stock only the stock (criterion 128).
+        let ((x0, y0), (x1, y1)) = map
+            .grid()
+            .stock_mm()
+            .unwrap_or(((0.0, 0.0), (width, height)));
         quad(
             list,
-            (origin.x, origin.x + width),
-            (origin.y, origin.y + height),
+            (origin.x + x0, origin.x + x1.min(width)),
+            (origin.y + height - y1.min(height), origin.y + height - y0),
             UNCUT,
         );
         let deepest = deepest.get().min(-CUT_MM);

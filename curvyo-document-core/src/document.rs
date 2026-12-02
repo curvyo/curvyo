@@ -1081,7 +1081,16 @@ impl DocumentVersion {
 /// a build that stops at 98 refuses this build's files by version (a build of 18 to 98 would read
 /// `stitch` as outline and could match an outline face of the same family). Goldens (in
 /// `curvyo-editor-wasm`): `embroidery_page_v99.curvyo`, `embroidery_page_damaged_v99.curvyo`.
-pub const CURRENT_FORMAT_VERSION: u32 = 99;
+///
+/// Version 100 (`specs/0161-cnc-output` slice 11, criterion 130, `adrs.md` CN48; the number is
+/// fixed at the final PR): a CNC page's process register `x.curvyo.cnc.stock` `{ width_mm,
+/// length_mm, thickness_mm, x_mm, y_mm, into_bed_mm }` holds its stock (absent: Stock off). Opaque
+/// here and read by the CNC extension; the G-code does not change with it. A file of 99 or lower
+/// opens and exports unchanged (no stock); a build that stops at 99 refuses this build's files by
+/// version. Damage (read by the extension): a value off its range or a stock outside the work
+/// area reads as the default stock with a notice; nothing is rewritten on read. Goldens (in
+/// `curvyo-editor-wasm`): `cnc_page_v100.curvyo`, `cnc_page_damaged_v100.curvyo`.
+pub const CURRENT_FORMAT_VERSION: u32 = 100;
 
 pub(crate) const ROOT_MAP: &str = "root";
 pub(crate) const KEY_FORMAT_VERSION: &str = "format_version";

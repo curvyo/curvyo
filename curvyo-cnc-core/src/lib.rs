@@ -27,6 +27,7 @@ mod profile_copy;
 mod profile_file;
 mod profile_tabs;
 mod profile_toolpath;
+mod stock;
 mod tool_builtins;
 mod tool_change;
 mod tool_feeds;
@@ -40,8 +41,8 @@ mod work;
 pub use arc_fit::{ArcFits, arc_length, fit_arcs, fit_arcs_held};
 pub use builtins::{BUILTINS, Builtin, DEFAULT_BUILTIN, GENERIC_GRBL_ROUTER, builtin};
 pub use checks::{
-    EDGE_TOLERANCE_MM, covered_paths_text, larger_holes_text, outside_page, outside_work_area,
-    uncut_middle_text,
+    EDGE_TOLERANCE_MM, covered_paths_text, into_bed_mm, into_bed_text, larger_holes_text,
+    outside_page, outside_stock, outside_stock_text, outside_work_area, uncut_middle_text,
 };
 pub use drill::{DrillPoint, LARGER_TOLERANCE_MM, PECK_CLEAR_MM, PECK_REENTRY_MM, drill_point};
 pub use gcode::{
@@ -73,6 +74,7 @@ pub use profile_toolpath::{
     BAND_TOLERANCE_MM, FLATTEN_TOLERANCE_MM, ItemLoops, ItemOutline, OFFSET_TOLERANCE_MM, ToolLoop,
     band_of_pieces, band_rings, band_rings_of_width, profile_loops,
 };
+pub use stock::{MAX_INTO_BED_MM, STOCK_FIELD, Stock};
 pub use tool_builtins::{BUILTIN_TOOL_IDS, builtin_tool, builtin_tools, is_builtin_tool};
 pub use tool_change::{
     ChangeStep, DEFAULT_CHANGE_HEIGHT_MM, REMOVE_CLIP, ToolChange, change_steps, change_text,

@@ -554,6 +554,19 @@ fn checks(page: &CncPage, job: &CncJobView) -> Vec<Value> {
             Some(op.id.full_id()),
         ));
     }
+    // Criterion 126: a Depth past the stock's allowance blocks; criterion 127 only warns.
+    for &(l, by) in &job.into_bed {
+        let op = &page.operations[l];
+        out.push(block(
+            curvyo_cnc_core::into_bed_text(&op.name, by),
+            &[],
+            Some(op.id.full_id()),
+        ));
+    }
+    for &l in &job.outside_stock {
+        let op = &page.operations[l];
+        out.push(json!({"severity": "warn", "text": curvyo_cnc_core::outside_stock_text(&op.name), "items": [], "operation": op.id.full_id()}));
+    }
     report_checks(page, job, &mut out);
     // Criterion 64 and CN22: the page's Material and the spindle speed, warnings only.
     for text in page.tool_checks() {

@@ -222,6 +222,9 @@ pub const FREE_STEPS: &[&str] = &[
     "edit_tool",
     "remove_tool",
     "use_cnc_material",
+    // `specs/0161-cnc-output` slice 11: the page's stock.
+    "cnc_stock",
+    "edit_cnc_stock",
     "save_tool_to_library",
     "group_by_tool",
     "cnc_tool_order",

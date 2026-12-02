@@ -8,7 +8,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use curvyo_cnc_core::height_map::{
-    MapAt, MapBuild, MapJob, MapPlay, MapTool, MapWarning, TICK_VISITS, WarningKind, segments_of,
+    Grid, MapAt, MapBuild, MapJob, MapPlay, MapTool, MapWarning, TICK_VISITS, WarningKind,
+    segments_of,
 };
 use curvyo_cnc_core::{CncJob, GcodeHeader, move_lines};
 use curvyo_document_core::NodeId;
@@ -26,6 +27,8 @@ struct Built {
     id: usize,
     /// The job it was built from (by identity).
     job: Arc<CncJob>,
+    /// The grid it was built over, with the page's stock (criterion 128).
+    grid: Grid,
     build: MapBuild,
     /// Each move's G-code line, read once a warning needs it.
     lines: OnceCell<Vec<usize>>,
@@ -60,10 +63,29 @@ impl std::fmt::Debug for Material {
     }
 }
 
+/// The grid of `page`'s map: its work area, with Stock on material only on the stock
+/// (criterion 128).
+fn map_grid(page: &CncPage) -> Grid {
+    let size = page.page.size;
+    let grid = Grid::for_area(size.width.as_mm(), size.height.as_mm());
+    page.stock.map_or(grid, |s| {
+        let (x, y) = (s.x.as_mm(), s.y.as_mm());
+        grid.with_stock(
+            (x, y),
+            (x + s.width.as_mm(), y + s.length.as_mm()),
+            s.thickness.as_mm(),
+        )
+    })
+}
+
+/// Whether `built` is the map of `view`'s job over `grid`.
+fn is_of(built: &Built, view: &CncJobView, grid: Grid) -> bool {
+    Arc::ptr_eq(&built.job, &view.job) && built.grid == grid
+}
+
 /// The map job of `view` on `page`: the work area's grid, each job operation's tool, the moves
 /// as the chords the Toolpath view draws and the planner times (criterion 112).
 fn map_job(page: &CncPage, view: &CncJobView) -> MapJob {
-    let size = page.page.size;
     let tools: Vec<MapTool> = view
         .tool_ids
         .iter()
@@ -75,7 +97,7 @@ fn map_job(page: &CncPage, view: &CncJobView) -> MapJob {
     } else {
         tools
     };
-    let grid = curvyo_cnc_core::height_map::Grid::for_area(size.width.as_mm(), size.height.as_mm());
+    let grid = map_grid(page);
     let segments = segments_of(&view.job, &tool_of, |from, m| {
         chords(from, m, ARC_TOLERANCE_MM)
     });
@@ -125,25 +147,23 @@ impl Session {
             return false;
         };
         let view = self.held_cnc_job(&page);
+        let grid = map_grid(&page);
         let mut held = self.manufacturing.cnc.material.held.borrow_mut();
-        if held
-            .done
-            .as_ref()
-            .is_some_and(|d| Arc::ptr_eq(&d.job, &view.job))
-        {
+        if held.done.as_ref().is_some_and(|d| is_of(d, &view, grid)) {
             held.building = None;
             return false;
         }
         if held
             .building
             .as_ref()
-            .is_none_or(|b| !Arc::ptr_eq(&b.job, &view.job))
+            .is_none_or(|b| !is_of(b, &view, grid))
         {
             held.next_id += 1;
             let id = held.next_id;
             held.building = Some(Built {
                 id,
                 job: Arc::clone(&view.job),
+                grid,
                 build: MapBuild::new(Arc::new(map_job(&page, &view))),
                 lines: OnceCell::new(),
             });
@@ -236,12 +256,9 @@ impl Session {
         page: &CncPage,
         view: &CncJobView,
     ) -> Vec<(MapWarning, usize)> {
+        let grid = map_grid(page);
         let held = self.manufacturing.cnc.material.held.borrow();
-        let Some(done) = held
-            .done
-            .as_ref()
-            .filter(|d| Arc::ptr_eq(&d.job, &view.job))
-        else {
+        let Some(done) = held.done.as_ref().filter(|d| is_of(d, view, grid)) else {
             return Vec::new();
         };
         let warnings = done.build.warnings();
@@ -278,6 +295,7 @@ impl Session {
         [
             WarningKind::RapidIntoMaterial,
             WarningKind::DeeperThanStepDown,
+            WarningKind::CutIntoBed,
         ]
         .iter()
         .filter_map(|&kind| warnings.iter().find(|(w, _)| w.kind == kind))
@@ -414,6 +432,7 @@ impl Session {
         held.done = Some(Built {
             id: held.next_id,
             job: Arc::clone(&view.job),
+            grid: map_grid(&page),
             build,
             lines: OnceCell::new(),
         });

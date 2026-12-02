@@ -620,6 +620,52 @@ fn c115_b_the_map_of_a_thousand_profile_items_in_the_session() {
     material_frames(&mut s);
 }
 
+/// `0161` criterion 131 (a): a stock field change re-checks the job of 1,000 Profile items.
+#[test]
+fn c131_a_a_stock_field_change_rechecks_a_thousand_profile_items() {
+    let (mut s, _, _) = c70_page();
+    assert!(s.set_cnc_stock(true));
+    let _ = s.cnc_view_json();
+    let ((), took) = cpu_time::cpu_time_of(|| {
+        assert_eq!(s.edit_cnc_stock("thickness", "8"), Ok(true));
+        let _ = s.cnc_view_json();
+    });
+    check(
+        "0161 131 (a): a stock field change on 1,000 Profile items",
+        took,
+        Duration::from_millis(50),
+    );
+}
+
+/// `0161` criterion 131 (b): criterion 115's map of 1,000 Profile items built from a stock over
+/// the whole work area.
+#[test]
+fn c131_b_the_map_with_stock_of_a_thousand_profile_items() {
+    let (d, page) = family_document("curvyo.cnc");
+    let o = page.origin;
+    let (w, h) = (page.size.width.as_mm(), page.size.height.as_mm());
+    let (dx, dy) = ((w - 20.0) / 40.0, (h - 20.0) / 25.0);
+    let r = dx.min(dy) * 0.3;
+    let items: Vec<NodeId> = (0..1_000)
+        .map(|i| {
+            let c = Point::new(
+                o.x + 10.0 + dx * ((i % 40) as f64 + 0.5),
+                o.y + 10.0 + dy * ((i / 40) as f64 + 0.5),
+            );
+            path(&d, &gon(c, r, 20), true, i as u64 * 20 + 10)
+        })
+        .collect();
+    operation(&d, &page, "profile", 0, &items);
+    let mut s = session_of(&d, &page);
+    assert!(s.set_cnc_stock(true));
+    assert_eq!(s.edit_cnc_stock("width", &w.to_string()), Ok(true));
+    assert_eq!(s.edit_cnc_stock("length", &h.to_string()), Ok(true));
+    let page = s.active_page().id;
+    assert!(s.toggle_toolpath_view(&page));
+    let _ = s.frame_draw_list();
+    material_frames(&mut s);
+}
+
 /// `0161` criterion 115 in the session: the map built in ticks (each about 8 ms), the map drawn
 /// with the Toolpath view (a still frame within 16 ms) and a Play frame.
 fn material_frames(s: &mut Session) {

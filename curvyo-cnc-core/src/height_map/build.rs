@@ -24,6 +24,8 @@ pub enum WarningKind {
     RapidIntoMaterial,
     /// A flat or ball end mill's cut deeper than its step-down below the material it meets.
     DeeperThanStepDown,
+    /// A cutting move below the stock's bottom (criterion 128), once per operation.
+    CutIntoBed,
 }
 
 /// One warning found on the map.
@@ -46,6 +48,7 @@ impl MapWarning {
             WarningKind::DeeperThanStepDown => {
                 format!("Cut deeper than the step-down at line {line}")
             }
+            WarningKind::CutIntoBed => format!("Cut into the bed at line {line}"),
         }
     }
 }
@@ -66,6 +69,8 @@ pub struct MapBuild {
     next: usize,
     pub(crate) checkpoints: Checkpoints,
     warnings: Vec<MapWarning>,
+    /// The operations warned for cutting into the bed.
+    into_bed: Vec<usize>,
 }
 
 impl MapBuild {
@@ -86,6 +91,7 @@ impl MapBuild {
             next: 0,
             checkpoints,
             warnings: Vec::new(),
+            into_bed: Vec::new(),
         }
     }
 
@@ -105,7 +111,30 @@ impl MapBuild {
         self.is_done()
     }
 
+    /// "Cut into the bed" (criterion 128): a cutting move more than [`WARN_TOLERANCE_MM`] below
+    /// the stock's bottom, the first of each operation.
+    fn warn_bed(&mut self, s: &MapSegment) {
+        let Some(bottom) = self.job.grid().stock_bottom() else {
+            return;
+        };
+        let low = if s.from.z() < s.to.z() { s.from } else { s.to };
+        if s.rapid
+            || low.z() >= bottom.get() - WARN_TOLERANCE_MM
+            || self.into_bed.contains(&s.operation)
+            || self.into_bed.len() >= MAX_WARNINGS
+        {
+            return;
+        }
+        self.into_bed.push(s.operation);
+        self.warnings.push(MapWarning {
+            kind: WarningKind::CutIntoBed,
+            move_index: s.move_index,
+            at: low,
+        });
+    }
+
     fn warn(&mut self, s: &MapSegment, stamp: Stamp) {
+        self.warn_bed(s);
         let Some((by, (x, y))) = stamp.deepest else {
             return;
         };

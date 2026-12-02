@@ -379,6 +379,8 @@ mod bring_content_in_export;
 mod centre_snap_0113;
 #[path = "cnc_page_format.rs"]
 mod cnc_page_format;
+#[path = "cnc_page_format_v100.rs"]
+mod cnc_page_format_v100;
 #[path = "cnc_page_format_v92.rs"]
 mod cnc_page_format_v92;
 #[path = "codes_barcodes_session.rs"]

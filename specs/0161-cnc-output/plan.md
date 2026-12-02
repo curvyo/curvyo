@@ -1008,3 +1008,63 @@ Branch `story/machine-families-3`. `adrs.md` CN47, `ux-notes.md` 25.
   `-p curvyo-editor-wasm` (`slice10_tests`, `tool_mesh`, `gpu_mesh3d_shader`);
   `frontend/tests/material_0161.test.ts`; release `cargo test -p curvyo-editor-wasm --test
   budget c115_b c32_a`.
+
+## Slice 11: stock (criteria 124 to 131)
+
+Branch `story/machine-families-3`. `adrs.md` CN48, `ux-notes.md` 26.
+
+### Affected crates/modules
+
+- `curvyo-cnc-core`: `stock.rs` (new, pure: `Stock`, its defaults, ranges, field edit, read with
+  damage, write, label, the tool-inside-the-stock test); `checks.rs` (`outside_stock`,
+  `into_bed_mm` and their texts); `height_map/grid.rs` (`Grid::with_stock`: material only on the
+  stock's cells, every other cell starting at its bottom; the removed volume down to the bottom;
+  no depth readout off the stock), `checkpoints.rs` (a restored tile goes back to its start, not
+  to the top), `build.rs` (`WarningKind::CutIntoBed`), `job.rs` (`MapSegment::operation`).
+- `curvyo-document-core`: format 100 (doc comment only; the register is opaque).
+- `curvyo-ui-core`: the step names "Stock" and "Edit stock".
+- `curvyo-editor-wasm`: `session/cnc/stock.rs` (new: the switch, the fields, the values kept while
+  off, the board corners, label and snap points), `CncPage::stock` and `depth_limit_mm`, the
+  checks in `job.rs` and `view_json.rs`, the map's grid and build key in `material.rs`, the board
+  in the page's layer (`fixtures/draw.rs`, the `0102` board look), the label
+  (`fixtures/labels.rs`), the snap points (`fixtures/snap.rs`); `wasm_cnc.rs`.
+- Frontend: the Stock block in the Machine group (`MachinesTab.tsx`), the stock label
+  (`FixtureLabels.tsx`).
+
+### Tasks
+
+- [x] C11.1 Core: the stock, its ranges and messages, read and write with damage, the label
+  (124, 125, 130).
+- [x] C11.2 Core: the Depth limit and its block text, the cut outside the stock (126, 127).
+- [x] C11.3 Core: the map from the stock, the removed volume to its bottom, Rapid into material
+  on the stock only, Cut into the bed once per operation (128).
+- [x] C11.4 Session: the switch and fields with their steps and messages, the kept values, the
+  Depth limit of a typed Depth and its bar, the checks and Export/Send blocked, the map rebuilt
+  on a stock change (124, 126 to 128).
+- [x] C11.5 The board under the items in the page's layer, its label, its snap points, not a
+  fixture (125).
+- [x] C11.6 Format 100, goldens `cnc_page_v100.curvyo` and its damaged variant, the G-code
+  guard over every earlier CNC golden with the stock on (129, 130).
+- [x] C11.7 Frontend: the Stock switch and fields, the label.
+- [x] C11.8 Budgets (131).
+
+### Deviations (Proposal, for the UX and architect review)
+
+- **Format 100, not 99:** 99 was taken by `0160` L6 (the stitch font kind) on this branch.
+- **Cut into the bed follows criterion 128, not CN48:** a cutting move more than 0.01 mm below
+  the stock's bottom warns, once per operation, so a through-cut within Into the bed warns once
+  (criterion 128's Proposal); CN48 warns only past Into the bed, which the block check of
+  criterion 126 already covers.
+- **Off the stock the map starts at its bottom:** the 3D view then shows the stock's sides and the
+  ground; the 2D map draws its uncut ground over the stock only and leaves every cell off it
+  plain, also one a tool cut below the bottom.
+- **A damaged stock reads as the whole default stock** (criterion 130 "read as the defaults").
+- **The stock's corners and centre snap as fixture points** (N54), while the Fixtures snapping
+  switch is on.
+- **The look and the label are not checked here** (no browser in this run).
+
+### Validation
+
+- `cargo nextest run -p curvyo-cnc-core stock c126 c128`, `-p curvyo-editor-wasm --lib
+  stock_tests`, `--test all cnc_page_format_v100` (`CURVYO_WRITE_FIXTURES=1` for the goldens);
+  release `cargo test -p curvyo-editor-wasm --release --test budget c131`.

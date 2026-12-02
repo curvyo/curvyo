@@ -110,14 +110,15 @@ impl Checkpoints {
         let k = self.at.partition_point(|&s| s <= segment).max(1) - 1;
         map.next_stamp();
         let stamp = map.stamp;
-        for (tile, list) in map.tiles.iter_mut().zip(&self.copies) {
+        let grid = map.grid();
+        for (index, (tile, list)) in map.tiles.iter_mut().zip(&self.copies).enumerate() {
             let j = list.partition_point(|(c, _)| *c <= k);
             // A tile that reads the same keeps its stamp, so a drawing keeps it too.
             match j.checked_sub(1).map(|j| &list[j].1) {
                 Some(cells) if *tile.z == **cells => continue,
                 Some(cells) => tile.z.copy_from_slice(cells),
-                None if tile.z.iter().all(|&z| z == CellZ::TOP) => continue,
-                None => tile.z.fill(CellZ::TOP),
+                None if tile.is_fresh(grid, index) => continue,
+                None => tile.reset(grid, index),
             }
             tile.changed = stamp;
         }

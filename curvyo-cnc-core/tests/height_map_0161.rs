@@ -175,6 +175,7 @@ fn c108_a_90_degree_v_carve_2_mm_deep_is_4_mm_wide_at_the_top() {
             rapid: false,
             tool: 0,
             move_index: 0,
+            operation: 0,
         }],
     ));
     let b = built(&job);
@@ -272,6 +273,7 @@ fn line(from: (f64, f64, f64), to: (f64, f64, f64), rapid: bool, move_index: usi
         rapid,
         tool: 0,
         move_index,
+        operation: 0,
     }
 }
 
@@ -495,4 +497,50 @@ fn c110_each_move_names_the_line_that_writes_it() {
         let last = *lines.last().unwrap();
         assert!(last < text_lines.len() && text_lines[last].starts_with("M5"));
     }
+}
+
+#[test]
+fn c128_with_stock_material_and_rapids_meet_only_the_stock_and_the_bed_warns_once_per_operation() {
+    let tool = MapTool::of(&Tool::default_with_id("default"));
+    let on = |mut s: MapSegment, operation: usize| {
+        s.operation = operation;
+        s
+    };
+    // A 20 x 20 x 2 mm stock at (10, 10) on a 50 x 50 mm work area.
+    let segments = vec![
+        // A rapid at -1 off the stock: no material there.
+        line((0.0, 0.0, 5.0), (0.0, 0.0, -1.0), true, 0),
+        line((0.0, 0.0, -1.0), (0.0, 40.0, -1.0), true, 1),
+        line((0.0, 40.0, -1.0), (0.0, 40.0, 5.0), true, 2),
+        // Operation 0 cuts through within the allowance, two moves at -2.3.
+        on(line((15.0, 15.0, 5.0), (15.0, 15.0, -2.3), false, 3), 0),
+        on(line((15.0, 15.0, -2.3), (25.0, 15.0, -2.3), false, 4), 0),
+        // Operation 1 cuts through as well: its own warning.
+        on(line((25.0, 25.0, 5.0), (25.0, 25.0, -2.3), false, 5), 1),
+        // A rapid at -1 across uncut stock: the rapid warning still holds on the stock.
+        line((25.0, 25.0, 5.0), (12.0, 25.0, -1.0), true, 6),
+    ];
+    let mut tool = tool;
+    tool.step_down = None;
+    let grid = Grid::for_area(50.0, 50.0).with_stock((10.0, 10.0), (30.0, 30.0), 2.0);
+    let job = Arc::new(MapJob::new(grid, vec![tool], segments));
+    let b = built(&job);
+    let found: Vec<(WarningKind, usize)> = b
+        .warnings()
+        .iter()
+        .map(|w| (w.kind, w.move_index))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (WarningKind::CutIntoBed, 3),
+            (WarningKind::CutIntoBed, 5),
+            (WarningKind::RapidIntoMaterial, 6)
+        ]
+    );
+    assert_eq!(b.warnings()[0].text(230), "Cut into the bed at line 230");
+    // Off the stock nothing is material; the cut stock counts down to its bottom only.
+    assert_eq!(b.map().z_at(5.0, 5.0), None);
+    let removed = b.map().removed().mm3();
+    assert!(removed > 0.0 && removed <= 20.0 * 20.0 * 2.0);
 }

@@ -1,13 +1,15 @@
-//! The checks of a CNC Export (`specs/0161-cnc-output` criteria 7, 10 and 37, `adrs.md` CN8,
-//! CN14): items outside the page and a toolpath outside the work area block it; holes larger
-//! than the drill and V-carve areas wider than the bit reaches only warn. Several tools no
-//! longer block (criterion 71).
+//! The checks of a CNC Export (`specs/0161-cnc-output` criteria 7, 10, 37, 126 and 127,
+//! `adrs.md` CN8, CN14, CN48): items outside the page, a toolpath outside the work area and a
+//! Depth past the stock's allowance block it; holes larger than the drill, V-carve areas wider
+//! than the bit reaches and cuts outside the stock only warn. Several tools no longer block
+//! (criterion 71).
 
 use curvyo_document_core::{DocumentSize, Tolerance};
 use curvyo_geometry_core::flatten_outline;
 
-use crate::job_moves::{CncJob, Move};
+use crate::job_moves::{CncJob, Move, MoveKind};
 use crate::profile_toolpath::{FLATTEN_TOLERANCE_MM, ItemOutline};
+use crate::stock::Stock;
 use crate::work::{WorkPoint, work_to_page};
 
 /// The distance a point may lie beyond an edge and still count as inside, in mm.
@@ -94,6 +96,45 @@ pub fn outside_work_area(job: &CncJob, work_area: DocumentSize) -> Vec<usize> {
     out
 }
 
+/// The operations of `job` with a cutting move whose tool of radius `radius[operation]` reaches
+/// outside `stock` (criterion 127), an arc by its farthest points.
+#[must_use]
+pub fn outside_stock(job: &CncJob, stock: &Stock, radius: &[f64]) -> Vec<usize> {
+    let mut out: Vec<usize> = Vec::new();
+    let mut from = WorkPoint::mm(0.0, 0.0, 0.0);
+    for m in &job.moves {
+        let r = radius.get(m.operation).copied().unwrap_or(0.0);
+        if m.kind != MoveKind::Rapid
+            && !out.contains(&m.operation)
+            && reaches(from, m, |to| !stock.holds_disc(to.x(), to.y(), r))
+        {
+            out.push(m.operation);
+        }
+        from = m.to;
+    }
+    out
+}
+
+/// How far an operation of `depth` mm cuts into the bed below `stock`, when it passes the
+/// stock's allowance (criterion 126): `None` within Thickness plus Into the bed.
+#[must_use]
+pub fn into_bed_mm(depth: f64, stock: &Stock) -> Option<f64> {
+    (depth > stock.depth_limit().as_mm() + 1e-9).then(|| depth - stock.thickness.as_mm())
+}
+
+/// The block check of an operation `name` that cuts `by` mm into the bed (criterion 126):
+/// "Profile 2 cuts 1.7 mm into the bed."
+#[must_use]
+pub fn into_bed_text(name: &str, by: f64) -> String {
+    format!("{name} cuts {by:.1} mm into the bed.")
+}
+
+/// The warn check of an operation `name` that cuts outside the stock (criterion 127).
+#[must_use]
+pub fn outside_stock_text(name: &str) -> String {
+    format!("{name} cuts outside the stock.")
+}
+
 /// The warn check of a V-carve's `n` items wider than the bit reaches (criterion 53): "1 item is
 /// wider than the V-bit reaches; its middle stays."
 #[must_use]
@@ -130,7 +171,53 @@ pub fn larger_holes_text(n: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::job_moves::{ArcTo, MoveKind};
+    use crate::job_moves::ArcTo;
+    use curvyo_document_core::Length;
+
+    #[test]
+    fn c126_c127_a_depth_past_the_allowance_and_a_cut_outside_the_stock() {
+        let stock = Stock::default_for(DocumentSize::from_mm(300.0, 300.0), Length::from_mm(80.0));
+        assert_eq!(into_bed_mm(10.3, &stock), None);
+        let by = into_bed_mm(11.7, &stock).unwrap();
+        assert_eq!(
+            into_bed_text("Profile 2", by),
+            "Profile 2 cuts 1.7 mm into the bed."
+        );
+        let cut = |x: f64, op: usize| Move {
+            kind: MoveKind::Cut,
+            to: WorkPoint::mm(x, 50.0, -1.0),
+            feed: None,
+            operation: op,
+            pass: 1,
+            arc: None,
+        };
+        let rapid = Move {
+            kind: MoveKind::Rapid,
+            ..cut(250.0, 0)
+        };
+        let job = CncJob {
+            moves: vec![
+                rapid,
+                Move {
+                    kind: MoveKind::Plunge,
+                    ..cut(100.0, 0)
+                },
+                cut(150.0, 0),
+                cut(198.0, 1),
+            ],
+            ..CncJob::default()
+        };
+        // Operation 1's 3 mm tool at X 198 reaches 199.5 mm: inside; a 6 mm tool reaches 201.
+        assert_eq!(
+            outside_stock(&job, &stock, &[1.5, 1.5]),
+            Vec::<usize>::new()
+        );
+        assert_eq!(outside_stock(&job, &stock, &[1.5, 3.0]), [1]);
+        assert_eq!(
+            outside_stock_text("Pocket 1"),
+            "Pocket 1 cuts outside the stock."
+        );
+    }
 
     #[test]
     fn c10_c88_an_arc_that_bulges_past_the_work_area_between_its_ends_is_outside() {

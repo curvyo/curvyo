@@ -192,7 +192,7 @@ fn tatami_row(view: &Value) -> Value {
 /// under the zip's hash, and with the font present the operation sews the font's own stitches.
 #[test]
 fn c168_the_v99_golden_reads_back_its_stitch_text_without_the_font() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 99);
+    assert_eq!(CURRENT_FORMAT_VERSION, 100);
     let bytes = read_or_write("embroidery_page_v99.curvyo", build_v99);
     assert_eq!(read_manifest(&bytes)["format_version"], 99);
     let hash = curvyo_text_core::FaceHash::of(STITCH).to_hex();

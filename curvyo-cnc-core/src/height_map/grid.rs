@@ -59,13 +59,23 @@ impl Volume {
     }
 }
 
+/// The cells of a stock (criterion 128): the columns and rows whose centres lie on it, and its
+/// bottom.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct StockCells {
+    cols: (usize, usize),
+    rows: (usize, usize),
+    bottom: CellZ,
+}
+
 /// The cells over a work area: `cols` by `rows` cells of `cell` mm from work zero, X right and
-/// Y up.
+/// Y up; with a stock, material lies only on its cells.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Grid {
     cell: f64,
     cols: usize,
     rows: usize,
+    stock: Option<StockCells>,
 }
 
 /// Cells of side `cell` over `mm`.
@@ -88,6 +98,62 @@ impl Grid {
             cell,
             cols: count(width, cell),
             rows: count(height, cell),
+            stock: None,
+        }
+    }
+
+    /// The grid with material only on the stock from `(x0, y0)` to `(x1, y1)` work mm, from
+    /// Z = 0 down to −`thickness` mm (criterion 128); every other cell starts at that bottom.
+    #[must_use]
+    pub fn with_stock(self, (x0, y0): (f64, f64), (x1, y1): (f64, f64), thickness: f64) -> Self {
+        let cols = self.span(x0, x1, self.cols);
+        let rows = self.span(y0, y1, self.rows);
+        Self {
+            stock: Some(StockCells {
+                cols: (cols.start, cols.end),
+                rows: (rows.start, rows.end),
+                bottom: CellZ::mm(-thickness),
+            }),
+            ..self
+        }
+    }
+
+    /// The stock's cells as work mm from `(x0, y0)` to `(x1, y1)`, `None` without a stock.
+    #[must_use]
+    #[allow(clippy::cast_precision_loss)] // exact: far fewer cells than 2^53
+    pub fn stock_mm(self) -> Option<((f64, f64), (f64, f64))> {
+        self.stock.map(|s| {
+            let mm = |n: usize| n as f64 * self.cell;
+            ((mm(s.cols.0), mm(s.rows.0)), (mm(s.cols.1), mm(s.rows.1)))
+        })
+    }
+
+    /// The stock's bottom, `None` without a stock.
+    #[must_use]
+    pub fn stock_bottom(self) -> Option<CellZ> {
+        self.stock.map(|s| s.bottom)
+    }
+
+    /// Whether cell `(col, row)` starts as material: every cell without a stock, else the
+    /// stock's.
+    #[must_use]
+    pub fn holds_material(self, col: usize, row: usize) -> bool {
+        self.stock.is_none_or(|s| {
+            (s.cols.0..s.cols.1).contains(&col) && (s.rows.0..s.rows.1).contains(&row)
+        })
+    }
+
+    /// The Z cell `i` of tile `tile` starts at: the top on material, else the stock's bottom.
+    pub(crate) fn start_z(self, tile: usize, i: usize) -> CellZ {
+        let Some(stock) = self.stock else {
+            return CellZ::TOP;
+        };
+        let col = (tile % self.tiles_x()) * TILE + i % TILE;
+        let row = (tile / self.tiles_x()) * TILE + i / TILE;
+        if self.holds_material(col, row) {
+            CellZ::TOP
+        } else {
+            stock.bottom
         }
     }
 
@@ -174,6 +240,29 @@ pub(crate) struct Tile {
     pub(crate) changed: u64,
 }
 
+impl Tile {
+    /// Whether every cell holds the Z it starts at as tile `index` of `grid`.
+    pub(crate) fn is_fresh(&self, grid: Grid, index: usize) -> bool {
+        self.z
+            .iter()
+            .enumerate()
+            .all(|(i, &z)| z == grid.start_z(index, i))
+    }
+
+    /// Sets every cell to the Z it starts at as tile `index` of `grid`; a tile off the stock
+    /// in part is marked changed at stamp 1.
+    pub(crate) fn reset(&mut self, grid: Grid, index: usize) {
+        let mut off = false;
+        for (i, z) in self.z.iter_mut().enumerate() {
+            *z = grid.start_z(index, i);
+            off |= *z != CellZ::TOP;
+        }
+        if off {
+            self.changed = self.changed.max(1);
+        }
+    }
+}
+
 /// The lowest Z reached over each cell of a grid.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HeightMap {
@@ -184,16 +273,23 @@ pub struct HeightMap {
 }
 
 impl HeightMap {
-    /// Uncut material over `grid`.
+    /// Uncut material over `grid`: a tile that holds a cell off the stock starts changed, so
+    /// a drawing draws it.
     #[must_use]
     pub fn new(grid: Grid) -> Self {
         let tile = Tile {
             z: vec![CellZ::TOP; TILE_CELLS].into_boxed_slice(),
             changed: 0,
         };
+        let mut tiles = vec![tile; grid.tile_count()];
+        if grid.stock.is_some() {
+            for (index, tile) in tiles.iter_mut().enumerate() {
+                tile.reset(grid, index);
+            }
+        }
         Self {
             grid,
-            tiles: vec![tile; grid.tile_count()],
+            tiles,
             stamp: 1,
         }
     }
@@ -211,10 +307,14 @@ impl HeightMap {
         self.tiles[tile].z[i]
     }
 
-    /// The Z under the work point `(x, y)`, `None` off the work area (the depth readout).
+    /// The Z under the work point `(x, y)`, `None` off the work area or the stock (the depth
+    /// readout).
     #[must_use]
     pub fn z_at(&self, x: f64, y: f64) -> Option<CellZ> {
-        self.grid.cell_at(x, y).map(|(c, r)| self.at(c, r))
+        self.grid
+            .cell_at(x, y)
+            .filter(|&(c, r)| self.grid.holds_material(c, r))
+            .map(|(c, r)| self.at(c, r))
     }
 
     /// Tile `index`'s cells, row by row (cells beyond the grid's edge stay at the top).
@@ -236,7 +336,8 @@ impl HeightMap {
         self.grid == other.grid && self.tiles.iter().zip(&other.tiles).all(|(a, b)| a.z == b.z)
     }
 
-    /// The volume removed below the top of the material.
+    /// The volume removed below the top of the material, down to the stock's bottom; a tile never
+    /// cut removes nothing.
     #[must_use]
     pub fn removed(&self) -> Volume {
         let g = self.grid;
@@ -248,9 +349,26 @@ impl HeightMap {
             let (tx, ty) = (index % g.tiles_x(), index / g.tiles_x());
             let cols = (g.cols - tx * TILE).min(TILE);
             let rows = (g.rows - ty * TILE).min(TILE);
-            for row in 0..rows {
-                let line = &tile.z[row * TILE..row * TILE + cols];
-                sum -= line.iter().map(|z| f64::from(z.0.min(0.0))).sum::<f64>();
+            match g.stock {
+                None => {
+                    for row in 0..rows {
+                        let line = &tile.z[row * TILE..row * TILE + cols];
+                        sum -= line.iter().map(|z| f64::from(z.0.min(0.0))).sum::<f64>();
+                    }
+                }
+                // With a stock only its cells count, down to its bottom (criterion 128).
+                Some(stock) => {
+                    let bottom = stock.bottom.get();
+                    let (c0, r0) = (tx * TILE, ty * TILE);
+                    let cols = stock.cols.0.max(c0)..stock.cols.1.min(c0 + cols);
+                    for row in stock.rows.0.max(r0)..stock.rows.1.min(r0 + rows) {
+                        for col in cols.clone() {
+                            sum -= tile.z[(row - r0) * TILE + col - c0]
+                                .get()
+                                .clamp(bottom, 0.0);
+                        }
+                    }
+                }
             }
         }
         Volume(sum * g.cell * g.cell)
@@ -277,6 +395,22 @@ impl HeightMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn c128_material_lies_only_on_the_stock_and_counts_down_to_its_bottom() {
+        let g = Grid::for_area(20.0, 20.0).with_stock((5.0, 5.0), (15.0, 15.0), 2.0);
+        let mut m = HeightMap::new(g);
+        assert_eq!(m.z_at(10.0, 10.0), Some(CellZ::TOP));
+        assert_eq!(m.z_at(2.0, 10.0), None);
+        assert_eq!(m.at(0, 0), CellZ::mm(-2.0));
+        assert_eq!(m.tile_stamp(0), 1);
+        assert_eq!(m.removed().mm3(), 0.0);
+        // A cell of the stock cut 3 mm deep removes only the 2 mm of the stock.
+        let (tile, i) = g.slot(40, 40);
+        m.lower(tile, i, -3.0);
+        assert!((m.removed().mm3() - 2.0 * 0.25 * 0.25).abs() < 1e-9);
+        assert!(!m.tiles[0].is_fresh(g, 0));
+    }
 
     #[test]
     fn c107_cells_double_until_the_grid_holds_four_million() {

@@ -257,11 +257,12 @@ fn body(family: &FamilyPage, row: &Value, view: &Value) -> Option<FamilyBodyView
         }
         FamilyPage::Cnc(page) => {
             // The "4 passes" line beside Depth (`0161` 6.3): from Depth and the tool's step-down;
-            // the Depth bar ends at the machine's Z travel (Frage 438 A).
+            // the Depth bar ends at the machine's Z travel (Frage 438 A), with Stock on at Thickness plus
+            // Into the bed (criterion 126).
             let mut fields = fields;
             if let Some(map) = fields.as_object_mut() {
                 map.insert("passes".to_owned(), row["passes"].clone());
-                map.insert("maxDepth".to_owned(), Value::from(page.max_depth_mm()));
+                map.insert("maxDepth".to_owned(), Value::from(page.depth_limit_mm()));
             }
             // The Tool pick lists the kinds the operation takes (`0161` criterion 35).
             FamilyBodyView::Cnc {

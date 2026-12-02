@@ -135,7 +135,7 @@ fn ac20_golden_v41_saves_as_format_41() {
                 // since `specs/0028-material-test-library`, 44 since `specs/0111`, 45 since `specs/0114`,
                 // 46 since `specs/0112`.
                 assert!(
-                    t.contains("\"format_version\": 99") || t.contains("\"format_version\":99"),
+                    t.contains("\"format_version\": 100") || t.contains("\"format_version\":100"),
                     "the manifest says 46"
                 );
                 seen = true;
@@ -205,7 +205,7 @@ fn ac20_a_format_42_file_is_refused() {
     .unwrap();
     // Superseded by `0110` (format 42), `0028` (format 43), `0111` (format 44), `0114` (format
     // 45), `0112` (format 46) and `0113` (format 47): the next number is refused.
-    let future = with_format(&bytes, 100);
+    let future = with_format(&bytes, 101);
     assert!(
         unpack(8, &future).is_err(),
         "a file of a later format is refused, not read"

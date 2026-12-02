@@ -172,7 +172,7 @@ fn row<'a>(view: &'a Value, kind: &str) -> &'a Value {
 
 #[test]
 fn c156_the_v96_golden_reads_back_its_pattern_operations() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 99);
+    assert_eq!(CURRENT_FORMAT_VERSION, 100);
     let bytes = read_or_write("embroidery_page_v96.curvyo", build_v96);
     assert_eq!(read_manifest(&bytes)["format_version"], 96);
     let d = unpack(101, &bytes).unwrap();

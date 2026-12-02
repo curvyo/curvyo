@@ -22,6 +22,8 @@ pub struct MapSegment {
     pub tool: usize,
     /// The move of the job it belongs to; the segments of one move follow each other.
     pub move_index: usize,
+    /// The job operation of that move.
+    pub operation: usize,
 }
 
 /// A tool as the map sweeps it.
@@ -65,6 +67,7 @@ pub fn segments_of(
                 rapid: m.kind == MoveKind::Rapid,
                 tool,
                 move_index,
+                operation: m.operation,
             });
             at = to;
         }

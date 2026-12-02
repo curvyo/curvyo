@@ -271,7 +271,35 @@ impl Session {
         {
             return;
         }
-        for (index, mut list) in self.fixture_page_lists(pages) {
+        // A CNC page's stock lies under its fixtures and over the page's view grid
+        // (`specs/0161-cnc-output` criterion 125): the laser board's look, one implementation.
+        let mut boards: Vec<(usize, DrawList)> = self
+            .cnc_stock_boards(pages)
+            .into_iter()
+            .map(|(index, corners)| {
+                let look = FixtureLook {
+                    boards: vec![BoardLook {
+                        corners,
+                        slots: Vec::new(),
+                        engraved: false,
+                    }],
+                    ..FixtureLook::default()
+                };
+                let view = self.view();
+                (
+                    index,
+                    curvyo_render_core::build_fixture_look(&look, view, self.device_pixel_ratio),
+                )
+            })
+            .collect();
+        let mut lists = self.fixture_page_lists(pages);
+        for (index, board) in &mut boards {
+            match lists.iter_mut().find(|(i, _)| i == index) {
+                Some((_, list)) => list.triangles.append(&mut board.triangles),
+                None => lists.push((*index, std::mem::take(board))),
+            }
+        }
+        for (index, mut list) in lists {
             if grids.len() < pages.len() {
                 grids.resize_with(pages.len(), DrawList::default);
             }
