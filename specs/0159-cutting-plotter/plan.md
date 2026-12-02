@@ -778,3 +778,61 @@ never on a machine.
 
 - `cargo nextest run -p curvyo-connector-core -p curvyo-connector-io -p curvyo-connector-server
   -p curvyo-connector-ctl --features curvyo-connector-io/usb`; `cargo deny check`.
+
+## Slice 10: weeding (criteria 104 to 113; adrs S6, PL34 to PL36, Frage 499 A)
+
+### Affected crates/modules
+
+- `curvyo-cutter-core`: `weeding_options` (the six weeding keys, ranges, damage), `cut_depth`
+  (Depth and Through pressure), `weeding` (boxes per design, merged where they meet, weed lines
+  clipped to Gap), `operation_options` (Cut and Wavy read and write them), `job` (`JobItem.design`,
+  `OperationRun::pressure`, `cuts_through`), `job_assemble` (`PathOperation.designs`, weed lines
+  then boxes after the parts), `write_hpgl`, `write_gpgl` (the written pressure),
+  `write_cutcutgo` (Tool down Z minus 0.5 mm), `write_svg` (" - Cut through"); goldens
+  `cutter_hpgl_weeding.plt`, `cutter_gpgl_weeding.gpgl`, `cutter_mat12_weeding.svg`
+  (`tests/weeding_goldens.rs`).
+- `curvyo-document-core`: format 98.
+- `curvyo-editor-wasm`: `session/plotter/job.rs` (design keys from each leaf's top-level node,
+  in the held job's params), `effect.rs` (the weeding list in the Operations view),
+  `weeding_row.rs` (Depth strip, Direction strip, line 3 words), `held_ops.rs` (`push_drawn`);
+  `weeding_tests.rs`; `tests/plotter_page_format_v98.rs` with its two goldens;
+  `tests/plotter_weeding_budget.rs`.
+- `frontend`: `FamilyBody.tsx` (Depth strip, Through pressure, Weeding group), `settingsTrack.ts`.
+
+### Tasks
+
+- [x] P10.1 Core: weeding and Depth options with ranges, messages and damage (104, 108, 112).
+- [x] P10.2 Core: boxes per design, merged; weed lines at Spacing clipped to Gap; pieces under
+  2 mm dropped (105, 106).
+- [x] P10.3 Core: the job cuts parts, weed lines, boxes with the operation's numbers and knife
+  path; Cut through in HPGL, GPGL, `CutcutGo` and Design Space (107, 108).
+- [x] P10.4 Core goldens, two exports byte-identical; earlier goldens unchanged (110, 111).
+- [x] P10.5 Session: design keys, the Operations view's weeding list, the Toolpath through the job,
+  rows and line 3 (104, 107 to 109).
+- [x] P10.6 Format 98, goldens `plotter_page_v98` and its damaged variant (112).
+- [x] P10.7 Front end: Depth strip, Through pressure, Weeding group (UX 26.1).
+- [x] P10.8 Budgets (113): one move-drag step 1.6 ms (16), a Spacing change 8.8 ms (50), release.
+
+### Deviations and findings (Proposal)
+
+- **Criterion 106's test:** a 20 mm square in a 40 mm box at Spacing 10 mm has four lines each way
+  (at 5, 15, 25, 35 mm); the two that cross the square run in two pieces, so the pieces are six
+  each way, not four. The test asserts four lines and six pieces; the criterion's wording is for
+  the product owner.
+- **Clipping:** a weed line is clipped exactly against each part's segments grown by Gap (round
+  ends) and the inside of its closed paths, even-odd per design, instead of an offset and boolean
+  through `i_overlay` (PL34): the same set on a line, no polygon built. So a weed line runs
+  through a letter's counter.
+- **No per-design cache (PL34):** the budget holds without it; the weeding is computed from the
+  held effects on each job build and each Operations view frame.
+- **Validation messages** show whole numbers ("Margin is 0 to 50 mm.", UX 26.1); the older
+  option numbers keep "0.20 to 50.00 mm".
+- **`CutcutGo` line 3** on Cut through reads "Through, 25 mm/s, 1 ×" (no Pressure to name).
+- **Unfolding:** every Cut and Wavy row unfolds for its Weeding group, also on DXF and Design Space
+  pages (criterion 104 names no exception); the slice 6 and slice 4 tests say so now.
+- `view_json.rs` is 507 lines (502 before); the row parts went to `weeding_row.rs`.
+
+### Validation
+
+- `cargo nextest run -p curvyo-cutter-core -p curvyo-editor-wasm`; the budget with
+  `--release --profile nightly --test budget -E 'test(/p113/)'`; the full gate.

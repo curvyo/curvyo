@@ -94,7 +94,7 @@ fn opened(bytes: &[u8]) -> (Session, Value) {
 
 #[test]
 fn c93_the_v92_golden_reads_back_its_linuxcnc_page() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 97);
+    assert_eq!(CURRENT_FORMAT_VERSION, 98);
     let bytes = read_or_write("cnc_page_v92.curvyo", build_v92);
     assert_eq!(read_manifest(&bytes)["format_version"], 92);
     let d = unpack(95, &bytes).unwrap();

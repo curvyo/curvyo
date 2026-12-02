@@ -281,8 +281,8 @@ fn a_build_of_format_54_refuses_the_golden() {
     assert!(matches!(
         unpack(3, &newer),
         Err(OpenError::FormatTooNew {
-            found: 98,
-            supported: 97
+            found: 99,
+            supported: 98
         })
     ));
 }

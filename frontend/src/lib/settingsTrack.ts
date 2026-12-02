@@ -77,6 +77,11 @@ const FAMILY: Readonly<Record<string, SettingsTrack>> = {
   gap_length_mm: { min: 0.2, max: 50, step: 0.01, dragStep: 0.1, decimals: 2 },
   blade_offset_mm: { min: 0, max: 2, step: 0.01, decimals: 2 },
   overcut_mm: { min: 0, max: 5, step: 0.01, decimals: 2 },
+  // `0159` criteria 104, 108: Through pressure and the Weeding numbers.
+  through_pressure_pct: whole(1, 100),
+  weeding_margin_mm: { min: 0, max: 50, step: 0.01, dragStep: 0.5, decimals: 2 },
+  weeding_spacing_mm: { min: 5, max: 200, step: 0.01, dragStep: 1, decimals: 2 },
+  weeding_gap_mm: { min: 0.5, max: 10, step: 0.01, dragStep: 0.1, decimals: 2 },
   // (Proposal) The bar ends at 5,000 mm/min; up to 50,000 is typed.
   feed_mm_min: { ...whole(1, 5000, 10), typedMax: 50_000 },
   plunge_mm_min: { ...whole(1, 5000, 10), typedMax: 50_000 },

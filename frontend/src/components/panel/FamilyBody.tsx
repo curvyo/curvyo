@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Activity, Anchor, Dices, Equal, FlipHorizontal2, Layers, Minus, RotateCcw, RotateCw, Route, Rows3, SquareDashed, X } from "lucide-react";
+import { Activity, Anchor, Dices, Equal, FlipHorizontal2, Grid3x3, Layers, Minus, RotateCcw, RotateCw, Route, Rows3, Square, SquareDashed, X } from "lucide-react";
 
 import { RowTrash } from "@/components/panel/FontTreeRows";
 import { MaterialPick } from "@/components/panel/MaterialPick";
@@ -53,6 +53,11 @@ const GAP_LENGTH: NumberField = { key: "gap_length_mm", label: "Gap length", pre
 const BLADE_OFFSET: NumberField = { key: "blade_offset_mm", label: "Blade offset", prefix: "Offset", unit: "mm", unitWords: MM, width: 112 };
 const BLADE_OFFSET_ALONE: NumberField = { key: "blade_offset_mm", label: "Blade offset", unit: "mm", unitWords: MM, width: 228 };
 const OVERCUT: NumberField = { key: "overcut_mm", label: "Overcut", unit: "mm", unitWords: MM, width: 112 };
+// `0159` UX 26.1: Cut through's pressure and the Weeding group's numbers.
+const THROUGH_PRESSURE: NumberField = { key: "through_pressure_pct", label: "Through pressure", unit: "%", unitWords: "percent", width: 228 };
+const WEED_MARGIN: NumberField = { key: "weeding_margin_mm", label: "Margin", unit: "mm", unitWords: MM, width: 228 };
+const WEED_SPACING: NumberField = { key: "weeding_spacing_mm", label: "Spacing", unit: "mm", unitWords: MM, width: 112 };
+const WEED_GAP: NumberField = { key: "weeding_gap_mm", label: "Gap", unit: "mm", unitWords: MM, width: 112 };
 
 /** The plotter row's number lines, top to bottom (`0159` 19.4): on a Design Space page only what
  * the file carries, Perforate's two lengths. */
@@ -759,6 +764,22 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
     // `0159` UX 22.2: a two-carriage GPGL row's Carriage strip and the line of what the file writes.
     const carriage = plotterStrip(body.fields.carriage);
     const writes = typeof body.fields.writes === "string" ? body.fields.writes : null;
+    // `0159` UX 26.1 (C46): the Depth strip above the numbers, Through pressure under it while
+    // Cut through is picked on a page that writes Pressure.
+    const depth = plotterStrip(body.fields.depthStrip);
+    const direction = plotterStrip(body.fields.weedDirection);
+    const strips = (s: PlotterStrip) => (
+      <PresetStrip
+        label={s.label}
+        cells={s.cells.map((c) => ({ id: c.id, label: c.label, tooltip: c.label, content: c.label }))}
+        value={s.value}
+        onPress={(id) => onEdit(s.field, id)}
+        onReturnFocus={onReturnToRow}
+        width="w-[228px]"
+      />
+    );
+    const boxOn = body.fields.weeding_box === true;
+    const linesOn = body.fields.weeding_lines === true;
     content = (
       <>
         {material && (material.entries.length > 0 || material.currentId !== null) ? (
@@ -782,6 +803,8 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
             width="w-[228px]"
           />
         ) : null}
+        {depth ? strips(depth) : null}
+        {body.fields.throughPressure === true ? field(THROUGH_PRESSURE, body.fields) : null}
         {rows(plotterLines(body.kind, setsNumbers, body.fields.pressure !== null), body.fields)}
         {writes ? <p className="text-[11px] text-[var(--panel-muted-fg)]">{writes}</p> : null}
         {strip ? (
@@ -794,6 +817,33 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
             width="w-[228px]"
             fixedRows={strip.breakAfter.length > 0 ? { breakAfter: strip.breakAfter } : undefined}
           />
+        ) : null}
+        {direction ? (
+          <div className="flex flex-col gap-1">
+            <div aria-hidden className={HAIRLINE_LOOK} />
+            <p className={HEADING}>Weeding</p>
+            <ToggleButton
+              icon={Square}
+              label="Box"
+              pressed={boxOn}
+              onPressedChange={(on) => onEdit("weeding_box", on ? "true" : "false")}
+              onReturnFocus={onReturnToRow}
+            />
+            <ToggleButton
+              icon={Grid3x3}
+              label="Weed lines"
+              pressed={linesOn}
+              onPressedChange={(on) => onEdit("weeding_lines", on ? "true" : "false")}
+              onReturnFocus={onReturnToRow}
+            />
+            {boxOn || linesOn ? field(WEED_MARGIN, body.fields) : null}
+            {linesOn ? (
+              <>
+                {strips(direction)}
+                {rows([[WEED_SPACING, WEED_GAP]], body.fields)}
+              </>
+            ) : null}
+          </div>
         ) : null}
       </>
     );

@@ -1063,7 +1063,17 @@ impl DocumentVersion {
 /// build that stops at 96 refuses this build's files by version. Damage (read by the extension):
 /// a Max width of 0 reads as 8 mm with a notice; nothing is rewritten on read. Goldens (in
 /// `curvyo-editor-wasm`): `embroidery_page_v97.curvyo`, `embroidery_page_damaged_v97.curvyo`.
-pub const CURRENT_FORMAT_VERSION: u32 = 97;
+///
+/// Version 98 (`specs/0159-cutting-plotter` slice 10, criterion 112, `adrs.md` PL36; the number is
+/// fixed at the final PR): a plotter Cut or Wavy operation may hold the option keys
+/// `weeding_box`, `weeding_margin_mm`, `weeding_lines`, `weeding_direction`, `weeding_spacing_mm`
+/// and `weeding_gap_mm`, a Cut also `depth` (`kiss`, `through`) and `through_pressure_pct`. Opaque
+/// here and read by the cutter extension; an absent key reads as its default. A file of 97 or
+/// lower opens and exports unchanged; a build that stops at 97 refuses this build's files by
+/// version. Damage (read by the extension): a Spacing of 0 or an unknown Depth reads as its
+/// default with a notice; nothing is rewritten on read. Goldens (in `curvyo-editor-wasm`):
+/// `plotter_page_v98.curvyo`, `plotter_page_damaged_v98.curvyo`.
+pub const CURRENT_FORMAT_VERSION: u32 = 98;
 
 pub(crate) const ROOT_MAP: &str = "root";
 pub(crate) const KEY_FORMAT_VERSION: &str = "format_version";
