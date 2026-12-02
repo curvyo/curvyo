@@ -883,9 +883,11 @@ Branch `story/machine-families-3`. `adrs.md` CN44 to CN46, `ux-notes.md` 24.
   edge that reads as a 3 mm deep cut on the third pass.
 - **One warning per move and kind;** at most 1,000 of each kind are kept (markers); the
   output group lists the first of each kind (a job with hundreds of rapids would flood it).
-- **The build counts cell visits, not time:** core has no clock; a tick is 1.2 million cell
-  visits (`TICK_VISITS`, about 7 ms in release, CN45). The ticks are the laser's pending-job
-  ticks (`job_pending`, `advance_job`, `useJobTicks`): the host needs no second loop.
+- **The build counts cell visits, not time:** core has no clock; a tick is 800,000 cell
+  visits (`TICK_VISITS`, about 4 ms in release, worst tick 5.8 ms of CN45's 8 ms; 1.2 million
+  gave 6.2 ms average and 7.8 to 8.3 ms worst on the 1,000-item page). The ticks are the
+  laser's pending-job ticks (`job_pending`, `advance_job`, `useJobTicks`): the host needs no
+  second loop.
 - **The map builds with Material off too,** so the warnings are listed on any CNC page (a
   warning's line turns Material on, N49). Proposal.
 - **The play position is the tool marker's** (`head_fraction`, by time within a move, along

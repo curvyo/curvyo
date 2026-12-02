@@ -11,8 +11,9 @@ use crate::work::WorkPoint;
 
 /// A cell lowered by at most this much is not a warning (criterion 110).
 pub const WARN_TOLERANCE_MM: f64 = 0.01;
-/// The cell visits of one tick of a build in the editor: about 8 ms of a release build (CN45).
-pub const TICK_VISITS: usize = 1_200_000;
+/// The cell visits of one tick of a build in the editor: about 4 ms of a release build, so the
+/// slowest tick stays under the 8 ms of CN45 (6.2 ms average, 7.8 ms worst at 1.2 million).
+pub const TICK_VISITS: usize = 800_000;
 /// The most warnings of each kind a build keeps (Proposal).
 pub const MAX_WARNINGS: usize = 1_000;
 
