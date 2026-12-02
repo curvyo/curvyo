@@ -77,6 +77,8 @@ fn p103_a_send_of_1000_cut_items_is_handed_out_within_150_ms() {
     .unwrap();
     let mut s = Session::open(3, &pack(&d, "budget").unwrap()).unwrap();
     s.load_machine_profiles(&records());
+    // Send is greyed until the connector is paired (`0125` S3).
+    s.set_send_link("paired");
     assert!(s.activate_page(&page.id));
     let (job, took) = cpu_time::cpu_time_of(|| s.send_job());
     let job = job.expect("an HPGL page with a connector sends");
