@@ -38,6 +38,32 @@ fn metres(mm: f64) -> String {
     format!("{:.2} m", mm / 1000.0)
 }
 
+/// Below this a cut or draw length is no part of the total line, mm.
+const NO_LENGTH_MM: f64 = 1e-6;
+
+/// The total's lengths line (`ux-notes.md` 9): "Cut 1.24 m · draw 0.56 m · travel 0.88 m", a cut
+/// or draw part left out while it is zero (UX review 2026-12 P3 28), the first word capitalised,
+/// the tool changes when above 0.
+fn lengths_line(cut: f64, draw: f64, travel: f64, changes: usize) -> String {
+    let mut parts: Vec<String> = [("cut", cut), ("draw", draw)]
+        .into_iter()
+        .filter(|(_, mm)| *mm > NO_LENGTH_MM)
+        .map(|(word, mm)| format!("{word} {}", metres(mm)))
+        .collect();
+    parts.push(format!("travel {}", metres(travel)));
+    match changes {
+        0 => {}
+        1 => parts.push("1 tool change".to_owned()),
+        n => parts.push(format!("{n} tool changes")),
+    }
+    let line = parts.join(" · ");
+    let mut chars = line.chars();
+    chars
+        .next()
+        .map(|first| first.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
+}
+
 /// The play bar's axis of `page` (UX C14): time on HPGL, path length on Design Space.
 pub(in crate::session) fn axis(page: &PlotterPage) -> PlayAxis {
     if page.copy.values.output_format.sets_numbers() {
@@ -143,17 +169,7 @@ impl Session {
         let total = json!({
             "time": (!hidden_numbers && !built.job.is_empty()).then(|| about(built.job.seconds())),
             "runs": format!("Runs {} {}, {}.", runs, if runs == 1 { "operation" } else { "operations" }, items(running)),
-            "lengths": format!(
-                "Cut {} · draw {} · travel {}{}",
-                metres(lengths.cut),
-                metres(lengths.draw),
-                metres(lengths.travel),
-                match changes {
-                    0 => String::new(),
-                    1 => " · 1 tool change".to_owned(),
-                    n => format!(" · {n} tool changes"),
-                }
-            ),
+            "lengths": lengths_line(lengths.cut, lengths.draw, lengths.travel, changes),
         });
         Some(json!({
             "id": page.id.full_id(),
@@ -503,5 +519,22 @@ mod tests {
         assert_eq!(about(11.2), "About 12 s");
         assert_eq!(about(120.0), "About 2 min");
         assert_eq!(metres(1240.0), "1.24 m");
+    }
+
+    #[test]
+    fn the_lengths_line_leaves_out_a_zero_cut_or_draw() {
+        assert_eq!(
+            lengths_line(1240.0, 560.0, 880.0, 2),
+            "Cut 1.24 m · draw 0.56 m · travel 0.88 m · 2 tool changes"
+        );
+        assert_eq!(
+            lengths_line(1240.0, 0.0, 880.0, 0),
+            "Cut 1.24 m · travel 0.88 m"
+        );
+        assert_eq!(
+            lengths_line(0.0, 560.0, 880.0, 1),
+            "Draw 0.56 m · travel 0.88 m · 1 tool change"
+        );
+        assert_eq!(lengths_line(0.0, 0.0, 0.0, 0), "Travel 0.00 m");
     }
 }
