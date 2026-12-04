@@ -11,6 +11,7 @@
 mod builtins;
 mod clamps;
 mod cut_area;
+mod cut_depth;
 mod cutcutgo;
 mod gcode_text;
 mod job;
@@ -32,6 +33,8 @@ mod profile_copy;
 mod profile_file;
 mod test_cut;
 mod tools;
+mod weeding;
+mod weeding_options;
 mod write_cutcutgo;
 mod write_dxf;
 mod write_gpgl;
@@ -46,6 +49,7 @@ pub use builtins::{
 pub use clamps::{Clamp, ClampTool, ToolChange, ToolPlan};
 pub use curvyo_library_core::{NamedArea, WorkArea};
 pub use cut_area::{CUT_AREA_TOLERANCE_MM, Rect, outside_cut_area};
+pub use cut_depth::{CutDepth, Depth, KEY_DEPTH, KEY_THROUGH_PRESSURE, THROUGH_Z_UM};
 pub use gcode_text::MAX_LINE;
 pub use job::{
     CutterJob, FLATTEN_MM, ItemOutline, ItemPath, JobItem, JobMove, JobOperation, Lengths,
@@ -89,6 +93,11 @@ pub use test_cut::{
     cell_shapes, test_cut_size,
 };
 pub use tools::{Tool, kind_offered, legacy_tools, missing_text, missing_tool, offered};
+pub use weeding::{MIN_WEED_PIECE_UM, WeedPaths, weed_paths};
+pub use weeding_options::{
+    KEY_WEEDING_BOX, KEY_WEEDING_DIRECTION, KEY_WEEDING_GAP, KEY_WEEDING_LINES, KEY_WEEDING_MARGIN,
+    KEY_WEEDING_SPACING, WEEDING_GAP, WEEDING_MARGIN, WEEDING_SPACING, WeedDirection, Weeding,
+};
 pub use write_cutcutgo::{cutcutgo_point, write_cutcutgo};
 pub use write_dxf::{MAX_LAYER_CHARS, write_dxf};
 pub use write_gpgl::{ETX, write_gpgl};

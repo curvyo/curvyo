@@ -48,6 +48,8 @@ fn item(kind: ItemKind, name: &str, source: u32) -> BrowseItem {
         font_note: String::new(),
         licence: None,
         author: String::new(),
+        install: String::new(),
+        glyphs: 0,
     }
 }
 
@@ -540,6 +542,7 @@ fn card(kind: CardKind, name: &str, key: &str) -> BrowseCard {
         narrow: String::new(),
         count: 0,
         pages: 0,
+        fonts: 0,
     }
 }
 

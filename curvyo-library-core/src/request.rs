@@ -6,6 +6,11 @@ use crate::error::RequestError;
 /// The ready Curvyo catalogue (Frage 334 A): GitHub raw files of `curvyo/templates`.
 pub const READY_ADDRESS: &str = "https://raw.githubusercontent.com/curvyo/templates/main/";
 
+/// The ready Curvyo stitch font catalogue (`specs/0160-embroidery` criterion 175, EM65): the
+/// `catalogue` branch of the fork `curvyo/embroidery-fonts`.
+pub const READY_STITCH_FONTS_ADDRESS: &str =
+    "https://raw.githubusercontent.com/curvyo/embroidery-fonts/catalogue/";
+
 /// The only host the ready entry may be read from; a redirect to another host is refused.
 pub const READY_HOST: &str = "raw.githubusercontent.com";
 
@@ -48,10 +53,16 @@ impl Request {
     }
 }
 
-/// Whether `address` is the ready Curvyo catalogue.
+/// Whether `address` is one of the two ready entries: the Curvyo catalogue or the stitch fonts.
 #[must_use]
 pub fn is_ready(address: &str) -> bool {
-    address == READY_ADDRESS
+    address == READY_ADDRESS || address == READY_STITCH_FONTS_ADDRESS
+}
+
+/// Whether `address` is the ready Curvyo stitch font catalogue.
+#[must_use]
+pub fn is_ready_stitch_fonts(address: &str) -> bool {
+    address == READY_STITCH_FONTS_ADDRESS
 }
 
 /// The host of an `https` URL, lower case, without a port.
@@ -150,6 +161,14 @@ mod tests {
     #[test]
     fn the_ready_entry_pins_its_host() {
         assert!(Request::below(READY_ADDRESS, "curvyo-catalogue.json").pins_host());
+        // Criterion 175: the stitch font entry is a ready entry with the same host pin.
+        assert!(is_ready_stitch_fonts(READY_STITCH_FONTS_ADDRESS));
+        assert!(!is_ready_stitch_fonts(READY_ADDRESS));
+        assert!(Request::below(READY_STITCH_FONTS_ADDRESS, "curvyo-catalogue.json").pins_host());
+        assert_eq!(
+            host_of(READY_STITCH_FONTS_ADDRESS).as_deref(),
+            Some(READY_HOST)
+        );
         assert!(!Request::below("https://example.org/", "x").pins_host());
         assert_eq!(host_of(READY_ADDRESS).as_deref(), Some(READY_HOST));
         assert_eq!(

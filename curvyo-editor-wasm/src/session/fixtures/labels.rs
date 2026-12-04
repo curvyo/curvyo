@@ -15,8 +15,9 @@ use super::shape::Shape;
 /// name, or the tag of the selected fixture, at screen coordinates in CSS px.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct FixtureLabel {
-    /// `tape`, `fixture`, `slot`, `tag` (the selected fixture's name chip) or `lock` (the lock
-    /// badge of a locked job fixture, at its box's upper left, `0113` criterion 32).
+    /// `tape`, `fixture`, `slot`, `tag` (the selected fixture's name chip), `lock` (the lock
+    /// badge of a locked job fixture, at its box's upper left, `0113` criterion 32) or `stock`
+    /// (a CNC page's stock at its front-left corner, `0161` criterion 125).
     pub kind: &'static str,
     /// The text.
     pub text: String,
@@ -59,8 +60,16 @@ impl Session {
     /// px across (UX notes §5.1, §5.2).
     #[must_use]
     pub fn fixture_labels(&self) -> Vec<FixtureLabel> {
+        // The stock's label at its front-left corner (`specs/0161-cnc-output` criterion 125).
+        let stock = self.cnc_stock_label().map(|(text, x, y)| FixtureLabel {
+            kind: "stock",
+            text,
+            x,
+            y,
+            edge: None,
+        });
         let Some(fixtures) = self.active_fixtures() else {
-            return Vec::new();
+            return stock.into_iter().collect();
         };
         let view = self.view();
         let device = view.scale() * self.device_pixel_ratio.max(f64::MIN_POSITIVE);
@@ -119,6 +128,7 @@ impl Session {
                 });
             }
         }
+        out.extend(stock);
         out
     }
 

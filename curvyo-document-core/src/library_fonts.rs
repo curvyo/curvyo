@@ -36,6 +36,15 @@ const TAGS: &str = "tags";
 const FAVOURITE: &str = "favourite";
 const CUTTABLE: &str = "cuttable";
 const DOCUMENTS: &str = "documents";
+/// The ninth register: the entry's kind, absent for a font file (`specs/0160-embroidery` EM59).
+const KIND: &str = "kind";
+/// The [`KIND`] of an Ink/Stitch font entry.
+const KIND_INKSTITCH: &str = "inkstitch";
+/// The tenth register: an installed catalogue font's stitch zip, one `documents` item
+/// (`specs/0160-embroidery` EM66).
+const STITCH: &str = "stitch";
+/// The eleventh register: `<catalogue address>#<font path>` of an installed catalogue font.
+const ORIGIN: &str = "origin";
 /// Separates the items of a list register; no tag, name or hash holds it.
 const LIST_SEP: char = '\n';
 
@@ -70,6 +79,19 @@ impl CuttableChoice {
     }
 }
 
+/// What file an entry holds (`specs/0160-embroidery` EM59).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FontEntryKind {
+    /// A font file (absent `kind` register).
+    #[default]
+    File,
+    /// An Ink/Stitch font: a zip of its folder (`kind = "inkstitch"`).
+    InkStitch,
+    /// A kind a later build wrote: counted in the budget and kept in snapshots, never delivered
+    /// to the host.
+    Unknown,
+}
+
 /// A licence or readme file that travels with a font (`0083`, criterion 18).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FontDocument {
@@ -98,6 +120,12 @@ pub struct FontDetails {
     pub cuttable: CuttableChoice,
     /// The kept licence and readme files.
     pub documents: Vec<FontDocument>,
+    /// What the file is.
+    pub kind: FontEntryKind,
+    /// The stitch zip of an installed catalogue font (EM66); its blob is keyed by its hash.
+    pub stitch: Option<FontDocument>,
+    /// `<catalogue address>#<font path>` of an installed catalogue font.
+    pub origin: Option<String>,
 }
 
 /// One font entry: on with its details, or the marker of a switched-off font.
@@ -157,6 +185,11 @@ impl FontDetails {
             && folder_ok
             && documents_ok
             && self.tags.iter().all(tag_ok)
+            && self.stitch.as_ref().is_none_or(|d| is_plain(&d.name))
+            && self
+                .origin
+                .as_deref()
+                .is_none_or(|o| !o.is_empty() && !o.contains(LIST_SEP))
         {
             Ok(())
         } else {
@@ -182,7 +215,7 @@ impl LibraryList {
         let documents = details
             .documents
             .iter()
-            .map(|d| format!("{} {} {}", d.hash.as_str(), d.size, d.name))
+            .map(document_line)
             .collect::<Vec<_>>()
             .join("\n");
         // Fixed order: the update bytes of a golden must not depend on a hash map.
@@ -202,8 +235,25 @@ impl LibraryList {
             (CUTTABLE, LoroValue::from(details.cuttable.word())),
             (DOCUMENTS, LoroValue::from(documents)),
         ];
+        // Written only for an Ink/Stitch entry, so every font file's update stays as before; an
+        // unknown kind is a later build's register and is left as it is.
+        let kind = (details.kind == FontEntryKind::InkStitch)
+            .then(|| (KIND, LoroValue::from(KIND_INKSTITCH)));
+        let stitch = details
+            .stitch
+            .as_ref()
+            .map(|d| (STITCH, LoroValue::from(document_line(d))));
+        let origin = details
+            .origin
+            .as_deref()
+            .map(|o| (ORIGIN, LoroValue::from(o)));
         let mut wrote = false;
-        for (field, value) in registers {
+        for (field, value) in registers
+            .into_iter()
+            .chain(kind)
+            .chain(stitch)
+            .chain(origin)
+        {
             let at = key(hash, field);
             let same = matches!(map.get(&at), Some(ValueOrContainer::Value(held)) if held == value);
             if !same {
@@ -254,7 +304,8 @@ impl LibraryList {
     fn font_clear(&self, hash: &AssetHash) -> Result<(), LibraryListError> {
         let map = self.doc.get_map(FONTS);
         for field in [
-            SYNC, FILE_NAME, FOLDER, SIZE, TAGS, FAVOURITE, CUTTABLE, DOCUMENTS,
+            SYNC, FILE_NAME, FOLDER, SIZE, TAGS, FAVOURITE, CUTTABLE, DOCUMENTS, KIND, STITCH,
+            ORIGIN,
         ] {
             let at = key(hash, field);
             if map.get(&at).is_some() {
@@ -323,6 +374,7 @@ impl LibraryList {
         if let Some(big) = details
             .documents
             .iter()
+            .chain(details.stitch.as_ref())
             .find(|d| d.size > MAX_FONT_DOCUMENT_BYTES)
         {
             return Err(FontBudgetError::TooLarge {
@@ -364,7 +416,7 @@ fn total_bytes(entries: &[FontEntry]) -> u64 {
     for entry in entries {
         if let Some(details) = entry.details.as_ref().filter(|_| entry.sync) {
             seen.insert(&entry.hash, details.size);
-            for document in &details.documents {
+            for document in details.documents.iter().chain(details.stitch.as_ref()) {
                 seen.insert(&document.hash, document.size);
             }
         }
@@ -378,7 +430,11 @@ fn extra_bytes(entries: &[FontEntry], hash: &AssetHash, details: &FontDetails) -
         entries.iter().any(|entry| {
             entry.sync
                 && entry.details.as_ref().is_some_and(|d| {
-                    &entry.hash == wanted || d.documents.iter().any(|doc| &doc.hash == wanted)
+                    &entry.hash == wanted
+                        || d.documents
+                            .iter()
+                            .chain(d.stitch.as_ref())
+                            .any(|doc| &doc.hash == wanted)
                 })
         })
     };
@@ -386,6 +442,7 @@ fn extra_bytes(entries: &[FontEntry], hash: &AssetHash, details: &FontDetails) -
     let docs: u64 = details
         .documents
         .iter()
+        .chain(details.stitch.as_ref())
         .filter(|d| !named(&d.hash))
         .map(|d| d.size)
         .sum();
@@ -437,6 +494,18 @@ fn read_entry(hash: AssetHash, fields: &BTreeMap<String, LoroValue>) -> Option<F
         .map(read_document)
         .collect::<Option<Vec<_>>>()
         .filter(|documents| documents.len() <= MAX_FONT_DOCUMENTS)?;
+    let kind = match fields.get(KIND) {
+        None => FontEntryKind::File,
+        Some(LoroValue::String(kind)) if kind.as_str() == KIND_INKSTITCH => {
+            FontEntryKind::InkStitch
+        }
+        Some(_) => FontEntryKind::Unknown,
+    };
+    let stitch = match text(STITCH) {
+        Some(line) => Some(read_document(&line)?),
+        None => None,
+    };
+    let origin = text(ORIGIN).filter(|o| !o.is_empty() && !o.contains(LIST_SEP));
     Some(FontEntry {
         hash,
         sync,
@@ -448,8 +517,15 @@ fn read_entry(hash: AssetHash, fields: &BTreeMap<String, LoroValue>) -> Option<F
             favourite,
             cuttable,
             documents,
+            kind,
+            stitch,
+            origin,
         }),
     })
+}
+
+fn document_line(d: &FontDocument) -> String {
+    format!("{} {} {}", d.hash.as_str(), d.size, d.name)
 }
 
 fn read_document(line: &str) -> Option<FontDocument> {

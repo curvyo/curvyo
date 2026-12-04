@@ -142,6 +142,7 @@ impl GrblController {
             return;
         }
         self.on_job_report(report);
+        self.change_report(report);
         self.jog_report(report);
     }
 
@@ -192,6 +193,9 @@ impl GrblController {
             }
             _ => {}
         }
+        if stream.at_change() {
+            return;
+        }
         let complete = stream.hold == Hold::Running
             && stream.all_answered()
             && report.state == "Idle"
@@ -234,7 +238,7 @@ impl GrblController {
             self.out.push(crate::grbl::stop::HOLD);
         }
         let (line, elapsed_ms) = (stream.answered(), stream.elapsed_ms());
-        if stream.all_answered() {
+        if stream.drained() {
             stream.finished_at_report = Some(reports);
         }
         self.events.push(Event::Progress { line, elapsed_ms });

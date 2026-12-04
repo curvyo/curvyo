@@ -16,7 +16,7 @@ fn a23_a34_identify_ports_and_apply_config_with_the_fingerprint() {
     let out = marc.ok(&["identify", "--insecure", &address]);
     let lines: Vec<&str> = out.lines().collect();
     assert_eq!(lines[0], "Name:     workshop-pi");
-    assert_eq!(lines[1], "Software: Curvyo connector 0.1.0, protocol 0");
+    assert_eq!(lines[1], "Software: Curvyo connector 0.1.0, protocol 1");
     assert!(
         lines[2].starts_with("Mode:     Maintenance mode, closes in 29 min ("),
         "{out}"
@@ -221,7 +221,7 @@ fn a22_a34_usage_errors_exit_2_with_the_usage_line_and_help_fits_80_columns() {
             assert!(l.len() <= 80 && l.is_ascii(), "{l}");
         }
     }
-    assert_eq!(marc.ok(&["version"]), "curvyoctl 0.1.0, protocol 0\n");
+    assert_eq!(marc.ok(&["version"]), "curvyoctl 0.1.0, protocol 1\n");
 }
 
 #[test]

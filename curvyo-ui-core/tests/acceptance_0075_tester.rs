@@ -49,7 +49,8 @@ fn round_trip(lib: &FontLibrary) -> FontLibrary {
 #[test]
 fn ac1_ac6_strip_order_builtins_first_then_own_a_to_z() {
     let mut lib = FontLibrary::default();
-    // `specs/0076-single-line-fonts` criterion 4 puts Single line after Cuttable.
+    // `specs/0076-single-line-fonts` criterion 4 puts Single line after Cuttable;
+    // `specs/0160-embroidery` UX notes 27.3 adds the automatic Embroidery after Initials.
     assert_eq!(
         strip(&lib),
         [
@@ -58,7 +59,8 @@ fn ac1_ac6_strip_order_builtins_first_then_own_a_to_z() {
             "Script",
             "Sans",
             "Serif",
-            "Initials"
+            "Initials",
+            "Embroidery"
         ]
     );
     lib.add_tag("lobster", "wedding", &nothing()).unwrap();
@@ -73,6 +75,7 @@ fn ac1_ac6_strip_order_builtins_first_then_own_a_to_z() {
             "Sans",
             "Serif",
             "Initials",
+            "Embroidery",
             "Arabic",
             "wedding",
             "Zebra"

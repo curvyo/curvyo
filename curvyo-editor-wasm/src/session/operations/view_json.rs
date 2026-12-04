@@ -180,6 +180,12 @@ pub enum KindView {
     Circular,
     /// The embroidery Linear gradient fill ("Gradient").
     Gradient,
+    /// The embroidery Pattern stitch (`specs/0160` criterion 146).
+    PatternStitch,
+    /// The embroidery Cross stitch.
+    CrossStitch,
+    /// The embroidery Tartan.
+    Tartan,
     /// A CNC Profile with Side Outside.
     ProfileOutside,
     /// A CNC Profile with Side Inside.

@@ -70,7 +70,11 @@ fn c77_a_dxf_page_hides_the_numbers_and_unfolds_only_perforate() {
     assert_eq!(v["toolLine"], Value::Null);
     let cut = row(&s, "Cut 1");
     assert_eq!(cut["line3"], "Set on the ScanNCut");
-    assert_eq!(cut["unfolds"], false);
+    assert_eq!(cut["unfolds"], true, "criterion 104: the Weeding group");
+    assert!(
+        cut["numbers"]["depthStrip"].is_null(),
+        "criterion 108: no Depth on DXF"
+    );
     assert_eq!(cut["numbers"]["material"], Value::Null);
     assert!(cut["numbers"]["strip"].is_null(), "no Blade strip");
     assert_eq!(row(&s, "Draw 1")["line3"], "Set on the ScanNCut");
@@ -89,7 +93,11 @@ fn c77_a_dxf_page_has_no_materials_tab() {
     assert!(tabs.contains(&"operations") && tabs.contains(&"machines"));
     let a = square(&mut s, 20.0, 20.0, 30.0);
     press(&mut s, "cut", &[a]);
-    assert_eq!(row(&s, "Cut 1")["unfolds"], false, "no Material pick");
+    assert_eq!(
+        row(&s, "Cut 1")["numbers"]["material"],
+        Value::Null,
+        "no Material pick"
+    );
 }
 
 /// Criterion 78: Export writes `.dxf` text of R12 at work-area scale, twice the same.

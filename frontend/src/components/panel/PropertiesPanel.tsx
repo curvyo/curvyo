@@ -860,12 +860,14 @@ export function PropertiesPanel({
                   }
                 : null
             }
-            // A family page has no Start pick; of the families only a CNC page sends (`0161` 79).
+            // A family page has no Start pick; CNC (`0161` 79) and plotter pages (`0159` 99) send
+            // and share the footer of Start / Resume, Pause and Stop.
             cnc={
               output.view.start === null
                 ? { pausedLine: (answered) => output.session.get()?.cnc_paused_line(answered) ?? null }
                 : null
             }
+            controls={output.view.controls}
           />
         ) : null}
       </aside>

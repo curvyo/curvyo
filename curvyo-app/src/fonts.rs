@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use curvyo_storage_io::FontFace;
+
+use crate::stitch_fonts::{AddedStitch, add_stitch_zip};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -78,6 +80,24 @@ pub(crate) struct FolderList {
     folders: Vec<ListedFolder>,
 }
 
+/// The opaque id of the file at `path`, remembered in `known`; its file name and its folder for
+/// display.
+fn register(known: &mut HashMap<String, PathBuf>, path: PathBuf) -> (String, String, String) {
+    let mut hasher = DefaultHasher::new();
+    path.hash(&mut hasher);
+    let id = format!("{:016x}", hasher.finish());
+    let file = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let shown = path
+        .parent()
+        .map(|dir| dir.display().to_string())
+        .unwrap_or_default();
+    known.insert(id.clone(), path);
+    (id, file, shown)
+}
+
 fn listed(files: &FontFiles, faces: Vec<FontFace>) -> Vec<ListedFace> {
     let mut known = files
         .0
@@ -86,20 +106,7 @@ fn listed(files: &FontFiles, faces: Vec<FontFace>) -> Vec<ListedFace> {
     faces
         .into_iter()
         .map(|face| {
-            let mut hasher = DefaultHasher::new();
-            face.path.hash(&mut hasher);
-            let id = format!("{:016x}", hasher.finish());
-            let file = face
-                .path
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let path = face
-                .path
-                .parent()
-                .map(|dir| dir.display().to_string())
-                .unwrap_or_default();
-            known.insert(id.clone(), face.path);
+            let (id, file, path) = register(&mut known, face.path);
             ListedFace {
                 id,
                 family: face.family,
@@ -123,6 +130,37 @@ fn listed(files: &FontFiles, faces: Vec<FontFace>) -> Vec<ListedFace> {
         .collect()
 }
 
+/// The kept Ink/Stitch fonts as faces of the Curvyo block, one per zip with kind `"stitch"`
+/// (`specs/0160-embroidery` criterion 161, EM59), as the browser's store lists them.
+fn listed_stitch(
+    files: &FontFiles,
+    fonts: Vec<curvyo_storage_io::StitchFontFile>,
+) -> Vec<ListedFace> {
+    let mut known = files
+        .0
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    fonts
+        .into_iter()
+        .map(|font| {
+            let (id, file, path) = register(&mut known, font.path);
+            ListedFace {
+                id,
+                family: font.family,
+                style: "Regular".to_owned(),
+                index: 0,
+                os2: None,
+                stamp: font.stamp,
+                kind: Some("stitch"),
+                file,
+                size: font.size,
+                path,
+                folder: None,
+            }
+        })
+        .collect()
+}
+
 pub(crate) fn fonts_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
         .app_data_dir()
@@ -130,18 +168,24 @@ pub(crate) fn fonts_dir(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|error| format!("the data folder is not available ({error})"))
 }
 
-/// The faces of the Curvyo font folder, read again on every call so a file copied in appears
-/// without a restart; the folder is created when missing.
-#[tauri::command]
-#[allow(clippy::needless_pass_by_value)]
-pub(crate) fn font_folder_list(
-    app: AppHandle,
-    files: State<'_, FontFiles>,
-) -> Result<FolderList, String> {
-    let dir = fonts_dir(&app)?;
-    let folder = curvyo_storage_io::list_font_folder(&dir);
-    Ok(FolderList {
-        faces: listed(&files, folder.faces),
+/// The folder of the kept Ink/Stitch fonts, beside the Curvyo font folder (EM59).
+pub(crate) fn stitch_fonts_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join(curvyo_storage_io::STITCH_FONTS_FOLDER))
+        .map_err(|error| format!("the data folder is not available ({error})"))
+}
+
+/// The Curvyo block of the folder `dir` and the Ink/Stitch fonts kept in `stitch_dir`.
+pub(crate) fn folder_list(files: &FontFiles, dir: &Path, stitch_dir: &Path) -> FolderList {
+    let folder = curvyo_storage_io::list_font_folder(dir);
+    let mut faces = listed(files, folder.faces);
+    faces.extend(listed_stitch(
+        files,
+        curvyo_storage_io::list_stitch_fonts(stitch_dir),
+    ));
+    FolderList {
+        faces,
         skipped: folder.skipped,
         folders: folder
             .folders
@@ -158,7 +202,22 @@ pub(crate) fn font_folder_list(
                     .collect(),
             })
             .collect(),
-    })
+    }
+}
+
+/// The faces of the Curvyo font folder and the kept Ink/Stitch fonts, read again on every call so a file copied in appears
+/// without a restart; the folder is created when missing.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub(crate) fn font_folder_list(
+    app: AppHandle,
+    files: State<'_, FontFiles>,
+) -> Result<FolderList, String> {
+    Ok(folder_list(
+        &files,
+        &fonts_dir(&app)?,
+        &stitch_fonts_dir(&app)?,
+    ))
 }
 
 /// The installed system fonts; async, so the slow first read runs off the main thread
@@ -205,6 +264,8 @@ pub(crate) struct AddedFonts {
     present: Vec<String>,
     not_fonts: Vec<String>,
     archives: Vec<AddedArchive>,
+    /// The zips that hold an Ink/Stitch font (`specs/0160-embroidery` criterion 161).
+    stitch: Vec<AddedStitch>,
 }
 
 /// What adding one archive did; `refused` is `"unreadable"` or `"over_limit"`.
@@ -297,6 +358,7 @@ pub(crate) async fn add_font_files(
     granted: State<'_, GrantedFontPaths>,
 ) -> Result<AddedFonts, String> {
     let dir = fonts_dir(&app)?;
+    let stitch_dir = stitch_fonts_dir(&app)?;
     let chosen: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
     {
         let mut granted = granted
@@ -310,18 +372,27 @@ pub(crate) async fn add_font_files(
             granted.remove(path);
         }
     }
-    tauri::async_runtime::spawn_blocking(move || add_paths(&dir, chosen))
+    tauri::async_runtime::spawn_blocking(move || add_paths(&dir, &stitch_dir, chosen))
         .await
         .map_err(|error| error.to_string())
 }
 
-/// Checks the font files and archives at `chosen` and copies them into the Curvyo folder `dir`:
-/// the one rule of Add font, for the dialog's files and for dropped bytes staged as files.
-pub(crate) fn add_paths(dir: &Path, chosen: Vec<PathBuf>) -> AddedFonts {
+/// Checks the font files and archives at `chosen` and copies them into the Curvyo folder `dir`,
+/// a zip holding an Ink/Stitch font whole into `stitch_dir`: the one rule of Add font, for the
+/// dialog's files and for dropped bytes staged as files.
+pub(crate) fn add_paths(dir: &Path, stitch_dir: &Path, chosen: Vec<PathBuf>) -> AddedFonts {
     let (archives, fonts): (Vec<PathBuf>, Vec<PathBuf>) = chosen
         .into_iter()
         .partition(|path| curvyo_storage_io::is_archive(path));
-    let archives: Vec<AddedArchive> = archives
+    let mut stitch = Vec::new();
+    let mut font_archives = Vec::new();
+    for path in archives {
+        match add_stitch_zip(stitch_dir, &path) {
+            Some(added) => stitch.push(added),
+            None => font_archives.push(path),
+        }
+    }
+    let archives: Vec<AddedArchive> = font_archives
         .iter()
         .map(|path| curvyo_storage_io::add_font_archive(dir, path).into())
         .collect();
@@ -331,6 +402,7 @@ pub(crate) fn add_paths(dir: &Path, chosen: Vec<PathBuf>) -> AddedFonts {
         present: report.present,
         not_fonts: report.not_fonts,
         archives,
+        stitch,
     }
 }
 
@@ -362,8 +434,9 @@ impl RemovedFonts {
 }
 
 /// Remove from Curvyo fonts (`0075` criterion 25): deletes the files of these faces that lie
-/// directly in the Curvyo folder or a subfolder of it and hold no other face; any other file is
-/// kept and named. An emptied font folder goes with its documents (`0083` criterion 14).
+/// directly in the Curvyo folder or a subfolder of it and hold no other face, and the kept
+/// Ink/Stitch zips among them; any other file is kept and named. An emptied font folder goes with
+/// its documents (`0083` criterion 14).
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
 pub(crate) fn remove_font_files(
@@ -371,20 +444,49 @@ pub(crate) fn remove_font_files(
     faces: Vec<FaceToRemove>,
     files: State<'_, FontFiles>,
 ) -> Result<RemovedFonts, String> {
-    let dir = fonts_dir(&app)?;
-    let known = files
-        .0
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
-    let faces: Vec<(PathBuf, u32)> = faces
-        .into_iter()
-        .filter_map(|face| known.get(&face.id).map(|path| (path.clone(), face.index)))
-        .collect();
-    let report = curvyo_storage_io::remove_font_files(&dir, &faces);
-    Ok(RemovedFonts {
-        removed: report.removed,
-        kept: report.kept,
-        documents: report.documents,
-    })
+    Ok(remove_listed(
+        &files,
+        &fonts_dir(&app)?,
+        &stitch_fonts_dir(&app)?,
+        faces,
+        false,
+    ))
 }
+
+/// A listed face's file and its index in it.
+type FaceFile = (PathBuf, u32);
+
+/// Removes the files of the listed `faces`: a kept Ink/Stitch zip from `stitch_dir`, any other
+/// face's file under the rules of Remove from `dir`; `trash` moves them to the operating
+/// system's trash (a font deleted on another device).
+pub(crate) fn remove_listed(
+    files: &FontFiles,
+    dir: &Path,
+    stitch_dir: &Path,
+    faces: Vec<FaceToRemove>,
+    trash: bool,
+) -> RemovedFonts {
+    let stitch_folder = stitch_dir.canonicalize().ok();
+    let (stitch, fonts): (Vec<FaceFile>, Vec<FaceFile>) = faces
+        .into_iter()
+        .filter_map(|face| files.path_of(&face.id).map(|path| (path, face.index)))
+        .partition(|(path, _)| {
+            stitch_folder.is_some()
+                && path.parent().and_then(|p| p.canonicalize().ok()) == stitch_folder
+        });
+    let report = if trash {
+        curvyo_storage_io::trash_font_files(dir, &fonts)
+    } else {
+        curvyo_storage_io::remove_font_files(dir, &fonts)
+    };
+    let stitch_paths: Vec<PathBuf> = stitch.into_iter().map(|(path, _)| path).collect();
+    let stitched = curvyo_storage_io::remove_stitch_fonts(stitch_dir, &stitch_paths, trash);
+    let mut removed = RemovedFonts::from_report(report);
+    removed.removed.extend(stitched.removed);
+    removed.kept.extend(stitched.kept);
+    removed
+}
+
+#[cfg(test)]
+#[path = "fonts_stitch_tests.rs"]
+mod stitch_tests;

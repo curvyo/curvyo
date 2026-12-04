@@ -148,13 +148,15 @@ impl LocalSettings {
         config.require_home = self.require_home;
         config.log_level = self.log_level;
         config.controller = match (&self.port, config.controller) {
-            (Some(port), _) => ControllerConfig::GrblSerial {
+            (Some(port), previous) => ControllerConfig::GrblSerial {
                 port: port.clone(),
                 baud: self.baud,
+                // The launch settings do not name the spindle flag: a router's file keeps it.
+                spindle: matches!(previous, ControllerConfig::GrblSerial { spindle: true, .. }),
                 homing_timeout_s: self.homing_timeout_s,
             },
             (None, kept @ ControllerConfig::Fake { .. }) => kept,
-            (None, ControllerConfig::GrblSerial { .. }) => ControllerConfig::Fake {
+            (None, _) => ControllerConfig::Fake {
                 lines_per_second: DEFAULT_LINES_PER_SECOND,
                 alarm_at_line: None,
             },
@@ -181,6 +183,7 @@ impl LocalSettings {
             port,
             baud,
             homing_timeout_s,
+            ..
         } = &config.controller
         {
             settings.port = Some(port.clone());

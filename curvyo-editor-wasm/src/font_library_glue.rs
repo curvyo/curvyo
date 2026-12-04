@@ -45,6 +45,7 @@ fn source_code(source: MemberSource) -> String {
         MemberSource::Declared(class) => format!("declared:{}", class_code(class)),
         MemberSource::Detected(pieces) => format!("detected:{pieces}"),
         MemberSource::SingleLine => "detected:single_line".to_owned(),
+        MemberSource::Stitch => "detected:stitch".to_owned(),
         MemberSource::Nothing => String::new(),
     }
 }
@@ -102,6 +103,7 @@ impl FontLibraryGlue {
                 check: check_of(family["pieces"].as_i64()),
                 shipped,
                 single_line: family["single_line"].as_bool().unwrap_or(false),
+                stitch: family["stitch"].as_bool().unwrap_or(false),
             };
             self.facts.insert(key, facts);
         }

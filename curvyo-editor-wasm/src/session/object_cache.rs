@@ -31,8 +31,6 @@ pub(super) struct DocumentRead {
     /// The leaves drawn and picked as guides: their own flag, or a clone's root's
     /// (`specs/0046-document-shapes` criteria 5, 7 and 34).
     pub(super) guides: Arc<HashSet<NodeId>>,
-    /// The front-most layer, if the document has one.
-    pub(super) front_layer: Option<NodeId>,
     /// Every leaf with an index by id and the direct clones of each: what the panel of linked
     /// clones reads (`specs/0049-linked-clone` decision 3).
     pub(super) clones: Arc<curvyo_document_core::ObjectRead>,
@@ -88,17 +86,11 @@ impl DocumentRead {
             .filter(|read| read.guide && read.object().is_some())
             .map(|read| read.id)
             .collect();
-        let front_layer = nodes
-            .iter()
-            .rev()
-            .find(|read| read.kind == curvyo_document_core::NodeKind::Layer)
-            .map(|read| read.id);
         let clones = Arc::new(curvyo_document_core::ObjectRead::from_objects(Arc::clone(
             &leaves,
         )));
         Self {
             clones,
-            front_layer,
             nodes,
             leaves,
             visible,

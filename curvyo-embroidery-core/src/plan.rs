@@ -14,11 +14,14 @@ use crate::emit::{Emitter, split};
 use crate::fill_ends::FillTargets;
 use crate::item_direction::{AutoSide, directed};
 use crate::item_runs::{LeftOut, item_runs_toward};
+use crate::lettering::letter_runs;
 use crate::operation::{OpKind, ThreadColour};
 use crate::operation_settings::EmbroiderySettings;
+use crate::pattern_input::PatternInput;
 use crate::profile::DST_MAX_STITCH;
 use crate::sewing_order::{Order, SewingOrder};
 use crate::stitch::{Stitch, StitchPoint, TenthMm};
+use crate::stitch_font_sew::{StitchText, stitch_text_runs};
 use crate::stitch_order::sorted;
 
 /// The flattening tolerance: a needle point on a flattened line stays within 0.01 mm of the
@@ -54,6 +57,21 @@ pub struct PlanItem {
     pub centre: Option<Point>,
     /// Its own start points, directions and fill markers in the operation (criteria 106 to 108).
     pub sewing: ItemSewing,
+    /// A text item's letters (criteria 158 to 160); `None` for every other item.
+    pub lettering: Option<Lettering>,
+}
+
+/// The letters of a text item (criteria 158 to 160): how many of its outlines each letter has,
+/// in reading order (the text engine's cluster order, line by line), and its face's kind.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Lettering {
+    /// Per letter, how many consecutive outlines of the item it draws; a space draws none.
+    pub letters: Vec<usize>,
+    /// The face draws centre lines (a single-line font), not closed areas.
+    pub single_line: bool,
+    /// The text's face is an Ink/Stitch font that is present: its glyphs' own elements, sewn as
+    /// digitised in any operation (criterion 163); `None` for every other face.
+    pub stitch: Option<StitchText>,
 }
 
 /// Where and which way one item is sewn in its operation (criteria 106 to 108); the default is
@@ -81,6 +99,8 @@ pub struct PlanOperation {
     pub items: Vec<PlanItem>,
     /// Its order, travel, trim and tie settings (criteria 109 to 111).
     pub sewing: SewingOrder,
+    /// Its motif, sett and grid origin (criteria 147, 149 to 151).
+    pub pattern: PatternInput,
 }
 
 /// One run of needle points without a jump: a line, an outline, a fill section.
@@ -112,14 +132,14 @@ pub struct StitchPlan {
     /// Per operation: the indices of its items that gave a Satin column no two rails, in item
     /// order (criterion 56; the warn check selects them).
     pub no_rails: Vec<Vec<usize>>,
+    /// Per operation: the indices of its text items with a letter wider than the Satin column's
+    /// Max width, in item order (criterion 159).
+    pub too_wide: Vec<Vec<usize>>,
 }
 
 /// Maps page mm (Y down) to the DST frame: from `centre`, Y up, rounded once (EM3, EM10).
 fn to_stitch(centre: Point, p: kurbo::Point) -> StitchPoint {
-    StitchPoint {
-        x: TenthMm::of_mm(p.x - centre.x),
-        y: TenthMm::of_mm(centre.y - p.y),
-    }
+    crate::file_frame::page_to_file(centre, Point::new(p.x, p.y))
 }
 
 /// A run placed in the DST frame, a repeat of the last point left out.
@@ -157,6 +177,8 @@ fn um(p: StitchPoint) -> PointUm {
 /// and off (a Manual stitch's not, criterion 36) with every step already split to the maximum
 /// stitch, so the plan's Normal stitches of
 /// the item are exactly these runs' points.
+// Each flag is its own warn check of the Output group (criteria 9, 56, 159 and the fills').
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ItemStitches {
     /// The runs, each from its first needle point to its tie-off's last; none empty.
@@ -173,26 +195,58 @@ pub struct ItemStitches {
     /// A Guided operation's guide line in the DST frame, which steers and sews nothing
     /// (criterion 89); empty for every other item.
     pub guide_line: Vec<Vec<StitchPoint>>,
+    /// Each run's own thread, parallel to `runs`; empty when every run takes the operation's
+    /// (a Tartan's stripes, criterion 151).
+    pub colours: Vec<ThreadColour>,
+    /// A letter of a Satin column's text was wider than Max width (criterion 159).
+    pub too_wide: bool,
 }
 
-/// The stitches item `item` sews in an operation of `kind` with `settings`, on a page whose
-/// work-area centre is `centre` (page mm), no stitch longer than `max_stitch` (at most the DST
-/// limit): the per-item step of [`build_plan`].
+impl ItemStitches {
+    /// The thread run `index` is sewn in: its own, else `thread`.
+    #[must_use]
+    pub fn thread_of(&self, index: usize, thread: ThreadColour) -> ThreadColour {
+        self.colours.get(index).copied().unwrap_or(thread)
+    }
+}
+
+/// The stitches item `item` sews in an operation of `kind` with `settings` and `pattern`, on a
+/// page whose work-area centre is `centre` (page mm), no stitch longer than `max_stitch` (at most
+/// the DST limit): the per-item step of [`build_plan`].
 #[must_use]
 pub fn item_stitches(
-    kind: OpKind,
-    settings: EmbroiderySettings,
+    (kind, settings, pattern): (OpKind, EmbroiderySettings, &PatternInput),
     sewing: SewingOrder,
     item: &PlanItem,
     centre: Point,
     max_stitch: TenthMm,
 ) -> ItemStitches {
     let max = max_stitch.min(DST_MAX_STITCH);
-    let side = auto_side(sewing.order);
-    let turned = directed_item(kind, item, side);
-    let item = turned.as_ref().unwrap_or(item);
-    let targets = fill_targets(kind, item, side, sewing.travel);
-    let runs = item_runs_toward(kind, settings, item, targets);
+    let runs = match &item.lettering {
+        // Frage 511 A: an Ink/Stitch font's text sews as digitised in every operation kind.
+        Some(Lettering {
+            stitch: Some(text), ..
+        }) => {
+            let targets = fill_targets(kind, item, auto_side(sewing.order), sewing.travel);
+            stitch_text_runs(text, targets.start)
+        }
+        Some(lettering) if !matches!(kind, OpKind::Manual | OpKind::Ripple) => {
+            // The text's own Start and End: its fill markers, else its operation's side.
+            let targets = fill_targets(kind, item, auto_side(sewing.order), sewing.travel);
+            let targets = FillTargets {
+                travel: sewing.travel,
+                ..targets
+            };
+            letter_runs((kind, settings, pattern), item, lettering, targets)
+        }
+        _ => {
+            let side = auto_side(sewing.order);
+            let turned = directed_item(kind, item, side);
+            let item = turned.as_ref().unwrap_or(item);
+            let targets = fill_targets(kind, item, side, sewing.travel);
+            item_runs_toward(kind, settings, item, targets, pattern)
+        }
+    };
     let placed = |r: &Vec<kurbo::Point>| {
         if runs.tied && sewing.ties {
             tied(r, centre)
@@ -202,17 +256,24 @@ pub fn item_stitches(
             r.iter().map(|&p| to_stitch(centre, p)).collect()
         }
     };
+    let kept: Vec<usize> = (0..runs.runs.len())
+        .filter(|&i| !runs.runs[i].is_empty())
+        .collect();
     ItemStitches {
-        runs: runs
-            .runs
+        colours: if runs.colours.is_empty() {
+            Vec::new()
+        } else {
+            kept.iter().map(|&i| runs.colours[i]).collect()
+        },
+        runs: kept
             .iter()
-            .filter(|r| !r.is_empty())
-            .map(|r| split_run(&placed(r), max))
+            .map(|&i| split_run(&placed(&runs.runs[i]), max, kind == OpKind::Manual))
             .collect(),
         narrow: runs.narrow,
         no_area: runs.left_out == Some(LeftOut::NoArea),
         placed: runs.placed,
         no_rails: runs.left_out == Some(LeftOut::NoRails),
+        too_wide: runs.too_wide,
         guide_line: if kind == OpKind::Guided && crate::is_guide(item) {
             item.outlines
                 .iter()
@@ -307,8 +368,8 @@ fn fill_targets(kind: OpKind, item: &PlanItem, side: AutoSide, travel: bool) -> 
 }
 
 /// `run` with each step longer than `max` split as the emitter splits it; a repeat of the
-/// current point left out.
-fn split_run(run: &[StitchPoint], max: TenthMm) -> Vec<StitchPoint> {
+/// current point left out unless `repeats` (a Manual stitch sews every node, criterion 36).
+fn split_run(run: &[StitchPoint], max: TenthMm, repeats: bool) -> Vec<StitchPoint> {
     let Some(&first) = run.first() else {
         return Vec::new();
     };
@@ -316,6 +377,9 @@ fn split_run(run: &[StitchPoint], max: TenthMm) -> Vec<StitchPoint> {
     let mut at = first;
     for &to in &run[1..] {
         if to == at {
+            if repeats {
+                out.push(to);
+            }
             continue;
         }
         for point in split(at, to, max) {
@@ -360,6 +424,14 @@ pub fn assemble_plan(operations: &[OperationStitches<'_>], trim_over: TenthMm) -
                 .map(|(i, _)| i)
                 .collect(),
         );
+        plan.too_wide.push(
+            op.items
+                .iter()
+                .enumerate()
+                .filter(|(_, (_, s))| s.too_wide)
+                .map(|(i, _)| i)
+                .collect(),
+        );
         let units: Vec<OrderUnit> = op
             .items
             .iter()
@@ -376,38 +448,93 @@ pub fn assemble_plan(operations: &[OperationStitches<'_>], trim_over: TenthMm) -
                 done: stitches.runs.is_empty(),
             })
             .collect();
-        let mut sew = |index: usize| -> StitchPoint {
-            let mut end = head;
-            for run in &op.items[index].1.runs {
-                emitter.enter(run[0], op.thread, (op_index, index), op.sewing.trim_after);
-                let start = emitter.len() - 1;
-                emitter.sew_split(&run[1..]);
-                plan.blocks.push(Block {
-                    operation: op_index,
-                    item: index,
-                    thread: op.thread,
-                    stitches: start..emitter.len(),
+        for pass in thread_passes(op) {
+            let takes =
+                |s: &ItemStitches, k: usize| pass.is_none_or(|t| s.thread_of(k, op.thread) == t);
+            let mut sew = |index: usize| -> StitchPoint {
+                let mut end = head;
+                let item = op.items[index].1;
+                for (k, run) in item.runs.iter().enumerate() {
+                    if !takes(item, k) {
+                        continue;
+                    }
+                    let thread = item.thread_of(k, op.thread);
+                    emitter.enter(run[0], thread, (op_index, index), op.sewing.trim_after);
+                    let start = emitter.len() - 1;
+                    emitter.sew_split(&run[1..]);
+                    plan.blocks.push(Block {
+                        operation: op_index,
+                        item: index,
+                        thread,
+                        stitches: start..emitter.len(),
+                    });
+                    end = *run.last().unwrap_or(&end);
+                }
+                end
+            };
+            let start = um(head);
+            let mut last = head;
+            if let Some(order) = sorted(op.sewing.order, op.items) {
+                for index in order {
+                    last = sew(index);
+                }
+            } else {
+                let units = pass_units(&units, op, &takes);
+                nearest_order(&units, start, |index, _| {
+                    last = sew(index);
+                    Some(um(last))
                 });
-                end = *run.last().unwrap_or(&end);
             }
-            end
-        };
-        let start = um(head);
-        let mut last = head;
-        if let Some(order) = sorted(op.sewing.order, op.items) {
-            for index in order {
-                last = sew(index);
-            }
-        } else {
-            nearest_order(&units, start, |index, _| {
-                last = sew(index);
-                Some(um(last))
-            });
+            head = last;
         }
-        head = last;
     }
     plan.stitches = emitter.finish();
     plan
+}
+
+/// The threads an operation is sewn in, one pass each (criterion 151): `[None]` (every run in
+/// the operation's thread) unless its runs carry their own threads (a Tartan), then each thread
+/// in the order it first appears, so each is one colour block.
+fn thread_passes(op: &OperationStitches<'_>) -> Vec<Option<ThreadColour>> {
+    if op.items.iter().all(|(_, s)| s.colours.is_empty()) {
+        return vec![None];
+    }
+    let mut threads: Vec<ThreadColour> = Vec::new();
+    for (_, s) in op.items {
+        for k in 0..s.runs.len() {
+            let t = s.thread_of(k, op.thread);
+            if !threads.contains(&t) {
+                threads.push(t);
+            }
+        }
+    }
+    threads.into_iter().map(Some).collect()
+}
+
+/// The order units of one pass: each item starting at its first run the pass `takes`, done
+/// when it has none.
+fn pass_units(
+    units: &[OrderUnit],
+    op: &OperationStitches<'_>,
+    takes: &dyn Fn(&ItemStitches, usize) -> bool,
+) -> Vec<OrderUnit> {
+    units
+        .iter()
+        .enumerate()
+        .map(|(i, u)| {
+            let item = op.items[i].1;
+            let first = (0..item.runs.len()).find(|&k| takes(item, k));
+            OrderUnit {
+                starts: first
+                    .and_then(|k| item.runs[k].first())
+                    .map(|&p| um(p))
+                    .into_iter()
+                    .collect(),
+                done: first.is_none(),
+                ..u.clone()
+            }
+        })
+        .collect()
 }
 
 /// The plan of `operations` (in list order) on a page whose work-area centre is `centre` (page mm):
@@ -425,8 +552,13 @@ pub fn build_plan(
             op.items
                 .iter()
                 .map(|item| {
-                    let s =
-                        item_stitches(op.kind, op.settings, op.sewing, item, centre, max_stitch);
+                    let s = item_stitches(
+                        (op.kind, op.settings, &op.pattern),
+                        op.sewing,
+                        item,
+                        centre,
+                        max_stitch,
+                    );
                     (item.stacking, s)
                 })
                 .collect()

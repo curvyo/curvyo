@@ -3,15 +3,12 @@
 This crate is Curvyo's own code under AGPL-3.0-or-later, with functions and tables transliterated
 from **pyembroidery** (https://github.com/EmbroidePy/pyembroidery), pinned at commit
 `c16d1b46390a1632ee36ff98eb8b3ec01934a8e9`, read on 2026-11-27 (DST) and 2026-12-01 (JEF, EXP,
-PES, VP3, XXX, U01). The stitch list is Y up from the work-area centre, so pyembroidery's Y flip moves to the
+PES, VP3, XXX, U01, the readers). The stitch list is Y up from the work-area centre, so pyembroidery's Y flip moves to the
 formats that count Y down (PEC, PES).
 
 - `src/dst_write.rs`: `encode_step` and the trim sequence from `pyembroidery/DstWriter.py`
   (`encode_record`, `write`); changed: the stitch list is Y up, so the Y flip is left out, and a
   step past 121 tenths is an error instead of an exception.
-- `src/dst_read.rs`: `decode` and the record classes from `pyembroidery/DstReader.py`
-  (`decode_dx`, `decode_dy`, `dst_read_stitches`); changed: Y up, unflipped, and exactly the
-  writer's trim sequence is read as a trim instead of pyembroidery's trim interpolation.
 - `src/exp_write.rs`: `write_exp` from `pyembroidery/ExpWriter.py` (`write`); changed: Y up,
   unflipped.
 - `src/jef_write.rs`: `write_jef` from `pyembroidery/JefWriter.py` (`write`,
@@ -40,9 +37,28 @@ formats that count Y down (PEC, PES).
   points' bounds.
 - `src/thread_charts.rs`: the Janome and PEC thread charts from `pyembroidery/EmbThreadJef.py` and
   `pyembroidery/EmbThreadPec.py`.
-- `tests/readers/`: the test readers from `pyembroidery/JefReader.py`,
-  `pyembroidery/ExpReader.py`, `pyembroidery/PesReader.py`, `pyembroidery/PecReader.py`,
-  `pyembroidery/Vp3Reader.py`, `pyembroidery/XxxReader.py` and `pyembroidery/U01Reader.py`.
+- `src/read/dst.rs`: `decode` and the record classes from `pyembroidery/DstReader.py`
+  (`decode_dx`, `decode_dy`, `dst_read_stitches`); changed: Y up, unflipped, a sequin mode record
+  read as a jump and a sequin eject as a needle point.
+- `src/read/mod.rs`: `interpolate_trims` from `pyembroidery/EmbPattern.py`; changed: an inserted
+  trim stands at the last needle point.
+- `src/read/jef.rs`: from `pyembroidery/JefReader.py` (`read`, `read_jef_stitches`); changed: three
+  zero jumps read as a trim before its 3 mm trim interpolation, an index 0 sewn on as a colour
+  change.
+- `src/read/exp.rs`: from `pyembroidery/ExpReader.py` (`read_exp_stitches`).
+- `src/read/pes.rs`: from `pyembroidery/PesReader.py` (`read`, `read_pes_header_version_*`,
+  `read_pes_thread`).
+- `src/read/pec.rs`: from `pyembroidery/PecReader.py` (`read_pec`, `map_pec_colors`,
+  `read_pec_stitches`) and `pyembroidery/EmbPattern.py` (`interpolate_duplicate_color_as_stop`);
+  changed: a stop with a repeated thread sewn on.
+- `src/read/vp3.rs`: from `pyembroidery/Vp3Reader.py` (`read`, `vp3_read_colorblock`,
+  `vp3_read_thread`); changed: a block's start rounded to whole tenths.
+- `src/read/xxx.rs`: from `pyembroidery/XxxReader.py` (`read`).
+- `src/read/u01.rs`: from `pyembroidery/U01Reader.py` (`read_u01_stitches`); changed: a needle set
+  or stop after the first needle point read as a colour change.
+  Every reader counts Y up and checks every read: a damaged file gives what came before the
+  damage.
+- `tests/fixtures/embroidery_import/`: files written by pyembroidery from its test patterns.
 
 pyembroidery's licence:
 

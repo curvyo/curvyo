@@ -20,6 +20,7 @@ import {
   missingInfoText,
   unreadableInfoText,
 } from "@/lib/fontInfoText";
+import { installedCatalogueFonts } from "@/lib/catalogueFonts";
 import { isTauri } from "@/platform/host";
 
 interface InfoViewProps {
@@ -90,6 +91,8 @@ export function InfoView({ subject, info, full }: InfoViewProps) {
   } else if (face && fields) {
     const licence = info.licence;
     const licenceText = licence ? licenceName(licence.id) : fields.licence;
+    // An installed catalogue font names the source it came from (UX 28.5); none otherwise.
+    const source = installedCatalogueFonts().find((font) => font.ttf_file === info.file)?.source ?? "";
     body = (
       <dl key={faceKey} className="m-0 mt-4 max-w-[640px]">
         <Row label="Full name">
@@ -105,6 +108,11 @@ export function InfoView({ subject, info, full }: InfoViewProps) {
             {info.path ? <p className="m-0 text-xs text-[var(--panel-muted-fg)]">{info.path}</p> : null}
           </dd>
         </Row>
+        {source ? (
+          <Row label="Source">
+            <InfoValue text={source} clamp={false} />
+          </Row>
+        ) : null}
         <Row label="Version" gap>
           <InfoValue text={fields.version} />
         </Row>

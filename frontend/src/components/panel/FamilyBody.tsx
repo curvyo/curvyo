@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef } from "react";
-import { Activity, Anchor, Dices, Equal, Layers, Minus, RotateCcw, RotateCw, Route, Rows3, SquareDashed } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Activity, Anchor, Dices, Equal, FlipHorizontal2, Grid3x3, Layers, Minus, Plus, RotateCcw, RotateCw, Route, Rows3, Shapes, Square, SquareDashed, X } from "lucide-react";
 
+import { RowTrash } from "@/components/panel/FontTreeRows";
 import { MaterialPick } from "@/components/panel/MaterialPick";
 import { TabsGlyph } from "@/components/panel/OperationGlyphs";
 import { OutputPick } from "@/components/panel/OutputPick";
@@ -8,8 +9,9 @@ import { PresetStrip } from "@/components/panel/PresetStrip";
 import { SettingsValueField } from "@/components/panel/SettingsNumberFields";
 import { type ColourConverters, ThreadPick } from "@/components/panel/ThreadPick";
 import { ToolPick } from "@/components/panel/ToolPick";
+import { Button } from "@/components/ui/button";
 import { ToggleButton } from "@/components/ui/toggle-button";
-import { GLYPH } from "@/components/ui/looks";
+import { GLYPH, SMALL_ICON_PX } from "@/components/ui/looks";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { FamilyBody, OperationRow } from "@/lib/operationsView";
 import { familyTrack } from "@/lib/settingsTrack";
@@ -52,6 +54,11 @@ const GAP_LENGTH: NumberField = { key: "gap_length_mm", label: "Gap length", pre
 const BLADE_OFFSET: NumberField = { key: "blade_offset_mm", label: "Blade offset", prefix: "Offset", unit: "mm", unitWords: MM, width: 112 };
 const BLADE_OFFSET_ALONE: NumberField = { key: "blade_offset_mm", label: "Blade offset", unit: "mm", unitWords: MM, width: 228 };
 const OVERCUT: NumberField = { key: "overcut_mm", label: "Overcut", unit: "mm", unitWords: MM, width: 112 };
+// `0159` UX 26.1: Cut through's pressure and the Weeding group's numbers.
+const THROUGH_PRESSURE: NumberField = { key: "through_pressure_pct", label: "Through pressure", unit: "%", unitWords: "percent", width: 228 };
+const WEED_MARGIN: NumberField = { key: "weeding_margin_mm", label: "Margin", unit: "mm", unitWords: MM, width: 228 };
+const WEED_SPACING: NumberField = { key: "weeding_spacing_mm", label: "Spacing", unit: "mm", unitWords: MM, width: 112 };
+const WEED_GAP: NumberField = { key: "weeding_gap_mm", label: "Gap", unit: "mm", unitWords: MM, width: 112 };
 
 /** The plotter row's number lines, top to bottom (`0159` 19.4): on a Design Space page only what
  * the file carries, Perforate's two lengths. */
@@ -173,6 +180,31 @@ const EMBROIDERY: Record<string, NumberField[][]> = {
       { key: "width_mm", label: "Width", unit: "mm", unitWords: MM, width: 112 },
     ],
   ],
+  // `0160` 26.4, 26.6 and 26.7: Pattern stitch, Cross stitch and Tartan.
+  pattern_stitch: [
+    [
+      { key: "repeat_length_mm", label: "Repeat length", prefix: "Repeat", unit: "mm", unitWords: MM, width: 112 },
+      { key: "width_pct", label: "Width", unit: "%", unitWords: "percent", width: 112 },
+    ],
+    [{ key: "stitch_length_mm", label: "Stitch length", prefix: "Length", unit: "mm", unitWords: MM, width: 112 }],
+  ],
+  cross_stitch: [
+    [
+      { key: "cell_mm", label: "Cell", unit: "mm", unitWords: MM, width: 112 },
+      { key: "angle_deg", label: "Angle", unit: "°", unitWords: "degrees", width: 112 },
+    ],
+    [
+      { key: "coverage_pct", label: "Coverage", unit: "%", unitWords: "percent", width: 112 },
+      { key: "repeats", label: "Repeats", unit: "×", unitWords: "times", width: 112 },
+    ],
+  ],
+  tartan: [
+    [
+      { key: "angle_deg", label: "Angle", unit: "°", unitWords: "degrees", width: 112 },
+      { key: "row_spacing_mm", label: "Row spacing", prefix: "Rows", unit: "mm", unitWords: MM, width: 112 },
+    ],
+    [{ key: "stitch_length_mm", label: "Stitch length", prefix: "Length", unit: "mm", unitWords: MM, width: 112 }],
+  ],
   // `0160` 19.4: the Ripple's Lines and Spacing, its Direction strip, then Stitch length.
   ripple: [
     [
@@ -191,6 +223,8 @@ const RIPPLE_LENGTH: NumberField = { key: "stitch_length_mm", label: "Stitch len
 // with the two fields that unfold under its switch.
 const SATIN_SPACING: NumberField = { key: "zigzag_spacing_mm", label: "Zigzag spacing", unit: "mm", unitWords: MM, width: 228 };
 const PULL: NumberField = { key: "pull_comp_mm", label: "Pull compensation", unit: "mm", unitWords: MM, width: 228 };
+// `0160` 27.1: a letter's column is sewn at most this wide.
+const MAX_WIDTH: NumberField = { key: "max_width_mm", label: "Max width", unit: "mm", unitWords: MM, width: 112 };
 const SHORT_INSET: NumberField = { key: "short_inset_pct", label: "Inset", unit: "%", unitWords: "percent", width: 112 };
 const SHORT_DISTANCE: NumberField = { key: "short_distance_mm", label: "Distance", unit: "mm", unitWords: MM, width: 112 };
 const UNDERLAYS: { key: string; label: string; icon: typeof SquareDashed; fields: [NumberField, NumberField] }[] = [
@@ -292,6 +326,37 @@ function itemCentreOf(value: unknown): { own: boolean } | null {
   return { own: (value as { own?: unknown }).own === true };
 }
 
+/** `0160` 26.6: Cross stitch's Method strip. */
+const CROSS_METHODS = [
+  { id: "full", label: "Full X", tooltip: "Full X", content: "Full X" },
+  { id: "half", label: "Half (/)", tooltip: "Half (/)", content: "Half" },
+  { id: "upright", label: "Upright (+)", tooltip: "Upright (+)", content: "Upright" },
+];
+/** `0160` 26.5: the fill pattern's Mode strip. */
+const PATTERN_MODES = strip([
+  ["add", "Add"],
+  ["shift", "Shift"],
+]);
+/** `0160` criterion 149: the six fills with a Fill pattern group. */
+const FILL_PATTERN_KINDS = new Set(["tatami", "contour", "guided", "meander", "circular", "gradient"]);
+const SPACING_X: NumberField = { key: "fill_pattern.spacing_x_mm", label: "Spacing X", prefix: "X", unit: "mm", unitWords: MM, width: 112 };
+const SPACING_Y: NumberField = { key: "fill_pattern.spacing_y_mm", label: "Spacing Y", prefix: "Y", unit: "mm", unitWords: MM, width: 112 };
+
+/** A row's motif as the session sends it (`0160` 26.3): its name, `null` without one. */
+function motifOf(value: unknown): { name: string } | null {
+  if (typeof value !== "object" || value === null) return null;
+  const name = (value as { name?: unknown }).name;
+  return typeof name === "string" ? { name } : null;
+}
+
+/** A Tartan's sett as the session sends it (`0160` 26.7). */
+function settOf(value: unknown): { colour: string; widthMm: number }[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((s): s is { colour: string; widthMm: number } => typeof s === "object" && s !== null && typeof s.colour === "string" && typeof s.widthMm === "number")
+    .map((s) => ({ colour: s.colour, widthMm: s.widthMm }));
+}
+
 /** The fills with an End row spacing (`0160` 21.3). */
 const END_ROW_KINDS = new Set(["tatami", "circular"]);
 /** The fills without Expand (`0160` criterion 82). */
@@ -323,8 +388,8 @@ const ROW = "flex items-center gap-1";
 const MUTED = "text-[11px] text-[var(--panel-muted-fg)]";
 /** `0160` 19.4: the Ripple's "Placed: 3 lines", the `0139` Placed look. */
 const PLACED = "text-[12px] text-[var(--panel-muted-fg)]";
-const TEXT_BUTTON =
-  "flex h-7 w-fit items-center rounded border border-[color-mix(in_srgb,var(--toolbar-icon)_40%,transparent)] px-2 text-xs text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:min-h-9";
+/** A label and its value on one line (`0160` UX 23.2's Start and End). */
+const LABEL_VALUE = "flex h-7 w-[228px] items-center justify-between gap-2 text-xs";
 
 /** The converters before the session exists: every colour reads as black. */
 const NO_COLOUR: ColourConverters = { hsvOf: () => [-1, 0, 0], rgbOf: () => 0 };
@@ -435,6 +500,8 @@ const DIRECTIONS = strip([
 export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHeight, hsv = NO_COLOUR }: FamilyBodyProps) {
   const box = useRef<HTMLDivElement>(null);
   const patternButton = useRef<HTMLButtonElement>(null);
+  // `0160` UX 26.7, `0081`: the sett stripe whose trash is armed (a second press removes it).
+  const [armedStripe, setArmedStripe] = useState<number | null>(null);
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return undefined;
@@ -479,9 +546,9 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
   );
   const resetToFabric =
     fabric && fabric.typed.length > 0 ? (
-      <button type="button" className={TEXT_BUTTON} onClick={() => onEdit("reset_to_fabric", "")}>
+      <Button icon={RotateCcw} className="w-fit" onClick={() => onEdit("reset_to_fabric", "")}>
         Reset to fabric
-      </button>
+      </Button>
     ) : null;
   const rows = (lines: NumberField[][], values: Record<string, unknown>) =>
     lines.map((line) => (
@@ -505,7 +572,6 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
           {values.end_row_spacing_mm !== null && values.end_row_spacing_mm !== undefined ? field(END_ROWS, values) : null}
         </div>
       ) : null}
-      <p className={HEADING}>Underlay</p>
       <ToggleButton
         icon={Layers}
         label="Underlay"
@@ -541,6 +607,7 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
             onReturnFocus={onReturnToRow}
           />
         ) : null}
+        <p className={HEADING}>Trim after</p>
         <PresetStrip
           label="Trim after"
           cells={TRIMS}
@@ -563,15 +630,22 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
     item ? (
       <div className="flex flex-col gap-1">
         <div aria-hidden className={HAIRLINE_LOOK} />
-        <div className={ROW}>
-          <span className={PLACED}>Start: {item.start}</span>
-          {item.anySet ? (
-            <button type="button" aria-label="Automatic start" className={TEXT_BUTTON} onClick={() => onEdit("item_automatic_start", "")}>
-              Automatic
-            </button>
-          ) : null}
+        <div className={LABEL_VALUE}>
+          <span className="text-[var(--panel-muted-fg)]">Start</span>
+          <span className="truncate text-[var(--toolbar-icon)]">{item.start}</span>
         </div>
-        {item.end !== null ? <span className={PLACED}>End: {item.end}</span> : null}
+        {item.anySet ? (
+          <Button icon={RotateCcw} aria-label="Automatic start" className="w-fit" onClick={() => onEdit("item_automatic_start", "")}>
+            Automatic
+          </Button>
+        ) : null}
+        {item.end !== null ? (
+          <div className={LABEL_VALUE}>
+            <span className="text-[var(--panel-muted-fg)]">End</span>
+            <span className="truncate text-[var(--toolbar-icon)]">{item.end}</span>
+          </div>
+        ) : null}
+        {item.direction !== null ? <p className={HEADING}>Direction</p> : null}
         {item.direction !== null ? (
           <PresetStrip
             label="Direction"
@@ -584,6 +658,109 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
         ) : null}
       </div>
     ) : null;
+  // `0160` UX 26.3: the Motif row, its Set motif (hidden while it cannot act, Frage
+  // MF-MOTIF-GREY A: the panel hides what cannot act), and Clear motif.
+  const motifRow = (field: string) => {
+    const motif = motifOf(body.fields.motif);
+    const cause = typeof body.fields.motifCause === "string" ? body.fields.motifCause : null;
+    return (
+      <div className={`${ROW} h-7 w-[228px]`}>
+        <span className={`min-w-0 flex-1 truncate ${motif ? "text-xs text-[var(--toolbar-icon)]" : MUTED}`}>
+          {motif ? `Motif: ${motif.name}` : "No motif"}
+        </span>
+        {cause === null ? (
+          <Button icon={Shapes} onClick={() => onEdit(field, "set")}>
+            Set motif
+          </Button>
+        ) : null}
+        {motif ? (
+          <Tooltip side="bottom" offset={6} content="Clear motif">
+            <button type="button" aria-label="Clear motif" className={SEED_BUTTON} onClick={() => onEdit(field, "clear")}>
+              <X {...GLYPH} aria-hidden />
+            </button>
+          </Tooltip>
+        ) : null}
+      </div>
+    );
+  };
+  // `0160` UX 26.5: the Fill pattern group of the six fills.
+  const fillPatternGroup = () => {
+    const pattern = (body.fields.fillPattern ?? {}) as Record<string, unknown>;
+    const values = { "fill_pattern.spacing_x_mm": pattern.spacingX, "fill_pattern.spacing_y_mm": pattern.spacingY };
+    return (
+      <div className="flex flex-col gap-1">
+        <div aria-hidden className={HAIRLINE_LOOK} />
+        <p className={HEADING}>Fill pattern</p>
+        {motifRow("fill_pattern.motif")}
+        {motifOf(body.fields.motif) ? (
+          <>
+            <div className={ROW}>
+              {field(SPACING_X, values)}
+              {field(SPACING_Y, values)}
+            </div>
+            <PresetStrip
+              label="Mode"
+              cells={PATTERN_MODES}
+              value={text(pattern.mode ?? "add")}
+              onPress={(id) => onEdit("fill_pattern.mode", id)}
+              onReturnFocus={onReturnToRow}
+              width="w-[228px]"
+            />
+          </>
+        ) : null}
+      </div>
+    );
+  };
+  // `0160` UX 26.7: the sett, one row per stripe (colour, Width, remove; Alt+Up and Alt+Down
+  // move it), then + Stripe.
+  const settList = () => {
+    const sett = settOf(body.fields.sett);
+    return (
+      <div className="flex flex-col gap-1">
+        <p className={HEADING}>Sett</p>
+        <div role="list" aria-label="Sett" className="flex flex-col gap-1">
+          {sett.map((stripe, at) => (
+            // Two lines per stripe, so nothing passes the 228 px body (UX review 2026-12 P1 4).
+            <div
+              key={at}
+              role="listitem"
+              className={`flex flex-col gap-1 rounded-[5px] ${armedStripe === at ? "bg-[var(--destructive-soft)]" : ""}`}
+              onKeyDown={(event) => {
+                if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+                  event.preventDefault();
+                  onEdit(event.key === "ArrowUp" ? "sett.up" : "sett.down", String(at));
+                }
+              }}
+            >
+              <ThreadPick hex={stripe.colour} colour={hsv} onCommit={(hex) => onEdit(`sett.colour.${at}`, hex)} onReturnFocus={onReturnToRow} />
+              <div className={ROW}>
+              {field({ key: `sett.width.${at}`, label: "Width", unit: "mm", unitWords: MM, width: 112 }, { [`sett.width.${at}`]: stripe.widthMm })}
+              {sett.length > 1 ? (
+                <RowTrash
+                  target={`sett-${at}`}
+                  armed={armedStripe === at}
+                  label={armedStripe === at ? `Press again to remove stripe ${at + 1}` : `Remove stripe ${at + 1}`}
+                  tip={armedStripe === at ? "Press again to remove" : "Remove"}
+                  onPress={() => {
+                    if (armedStripe === at) {
+                      setArmedStripe(null);
+                      onEdit("sett.remove", String(at));
+                    } else {
+                      setArmedStripe(at);
+                    }
+                  }}
+                />
+              ) : null}
+              </div>
+            </div>
+          ))}
+        </div>
+        <Button icon={Plus} className="w-fit" onClick={() => onEdit("sett.add", "")}>
+          Stripe
+        </Button>
+      </div>
+    );
+  };
   let content;
   if (body.family === "plotter") {
     // `0159` 7.2, 19.4 and 20.4: the kind's numbers; on a Design Space page the kind's strip.
@@ -592,6 +769,22 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
     // `0159` UX 22.2: a two-carriage GPGL row's Carriage strip and the line of what the file writes.
     const carriage = plotterStrip(body.fields.carriage);
     const writes = typeof body.fields.writes === "string" ? body.fields.writes : null;
+    // `0159` UX 26.1 (C46): the Depth strip above the numbers, Through pressure under it while
+    // Cut through is picked on a page that writes Pressure.
+    const depth = plotterStrip(body.fields.depthStrip);
+    const direction = plotterStrip(body.fields.weedDirection);
+    const strips = (s: PlotterStrip) => (
+      <PresetStrip
+        label={s.label}
+        cells={s.cells.map((c) => ({ id: c.id, label: c.label, tooltip: c.label, content: c.label }))}
+        value={s.value}
+        onPress={(id) => onEdit(s.field, id)}
+        onReturnFocus={onReturnToRow}
+        width="w-[228px]"
+      />
+    );
+    const boxOn = body.fields.weeding_box === true;
+    const linesOn = body.fields.weeding_lines === true;
     content = (
       <>
         {material && (material.entries.length > 0 || material.currentId !== null) ? (
@@ -615,6 +808,8 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
             width="w-[228px]"
           />
         ) : null}
+        {depth ? strips(depth) : null}
+        {body.fields.throughPressure === true ? field(THROUGH_PRESSURE, body.fields) : null}
         {rows(plotterLines(body.kind, setsNumbers, body.fields.pressure !== null), body.fields)}
         {writes ? <p className="text-[11px] text-[var(--panel-muted-fg)]">{writes}</p> : null}
         {strip ? (
@@ -628,6 +823,33 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
             fixedRows={strip.breakAfter.length > 0 ? { breakAfter: strip.breakAfter } : undefined}
           />
         ) : null}
+        {direction ? (
+          <div className="flex flex-col gap-1">
+            <div aria-hidden className={HAIRLINE_LOOK} />
+            <p className={HEADING}>Weeding</p>
+            <ToggleButton
+              icon={Square}
+              label="Box"
+              pressed={boxOn}
+              onPressedChange={(on) => onEdit("weeding_box", on ? "true" : "false")}
+              onReturnFocus={onReturnToRow}
+            />
+            <ToggleButton
+              icon={Grid3x3}
+              label="Weed lines"
+              pressed={linesOn}
+              onPressedChange={(on) => onEdit("weeding_lines", on ? "true" : "false")}
+              onReturnFocus={onReturnToRow}
+            />
+            {boxOn || linesOn ? field(WEED_MARGIN, body.fields) : null}
+            {linesOn ? (
+              <>
+                {strips(direction)}
+                {rows([[WEED_SPACING, WEED_GAP]], body.fields)}
+              </>
+            ) : null}
+          </div>
+        ) : null}
       </>
     );
   } else if (body.family === "embroidery") {
@@ -636,13 +858,44 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
     const centre = itemCentreOf(body.fields.itemCentre);
     content = (
       <>
-        <ThreadPick
-          hex={text(body.fields.thread ?? row.thread)}
-          colour={hsv}
-          onCommit={(hex) => onEdit("thread", hex)}
-          onReturnFocus={onReturnToRow}
-        />
-        {body.kind === "running" ? (
+        {body.kind === "tartan" ? null : (
+          <ThreadPick
+            hex={text(body.fields.thread ?? row.thread)}
+            colour={hsv}
+            onCommit={(hex) => onEdit("thread", hex)}
+            onReturnFocus={onReturnToRow}
+          />
+        )}
+        {body.kind === "pattern_stitch" ? (
+          <>
+            {motifRow("motif")}
+            {rows(lines, body.fields)}
+          </>
+        ) : body.kind === "cross_stitch" ? (
+          <>
+            {rows(lines, body.fields)}
+            <PresetStrip
+              label="Method"
+              cells={CROSS_METHODS}
+              value={text(body.fields.method)}
+              onPress={(id) => onEdit("method", id)}
+              onReturnFocus={onReturnToRow}
+              width="w-[228px]"
+            />
+          </>
+        ) : body.kind === "tartan" ? (
+          <>
+            {settList()}
+            <ToggleButton
+              icon={FlipHorizontal2}
+              label="Symmetric"
+              pressed={body.fields.symmetric === true}
+              onPressedChange={(on) => onEdit("symmetric", on ? "true" : "false")}
+              onReturnFocus={onReturnToRow}
+            />
+            {rows(lines, body.fields)}
+          </>
+        ) : body.kind === "running" ? (
           <>
             {rows(lines, body.fields)}
             <PresetStrip
@@ -781,6 +1034,7 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
           <>
             {field(SATIN_SPACING, body.fields)}
             {field(PULL, body.fields)}
+            {body.fields.holdsOutlineText === true ? field(MAX_WIDTH, body.fields) : null}
             <p className={HEADING}>Short stitches</p>
             <div className={ROW}>
               {field(SHORT_INSET, body.fields)}
@@ -804,6 +1058,7 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
         ) : (
           rows(lines, body.fields)
         )}
+        {FILL_PATTERN_KINDS.has(body.kind) ? fillPatternGroup() : null}
         {resetToFabric}
         {orderBlock(sewingOf(body.fields.sewing))}
         {itemPart(itemSewingOf(body.fields.itemSewing))}
@@ -819,7 +1074,7 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
         <div className="flex flex-col gap-1">
           <div aria-hidden className={HAIRLINE_LOOK} />
           <div className="flex h-6 items-center gap-1 text-xs font-semibold text-[var(--toolbar-icon)]">
-            <TabsGlyph size={14} />
+            <TabsGlyph size={SMALL_ICON_PX} />
             Tabs
           </div>
           <div className={ROW}>
@@ -881,19 +1136,16 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
         {values.plungeTyped === true ? <p className={MUTED}>Tool {text(values.toolPlunge)}</p> : null}
         {tabs}
         {typed ? (
-          <button
-            type="button"
-            className={TEXT_BUTTON}
-            onClick={() => onEdit("reset_to_tool", "")}
-          >
+          <Button icon={RotateCcw} className="w-fit" onClick={() => onEdit("reset_to_tool", "")}>
             Reset to tool
-          </button>
+          </Button>
         ) : null}
       </>
     );
   }
   return (
-    <div ref={box} className="flex flex-col gap-2 py-2">
+    // Every control of an unfolded row spans the 228 px body (UX review 2026-12 P2 8).
+    <div ref={box} className="flex w-[228px] flex-col gap-2 py-2">
       {content}
     </div>
   );

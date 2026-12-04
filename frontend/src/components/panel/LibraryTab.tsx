@@ -55,11 +55,14 @@ import {
   slotDragOf,
   templateSlotSource,
 } from "@/lib/libraryLoad";
+import { registerInstalledFont } from "@/lib/catalogueFonts";
 import { IntoSlotButton, IntoSlotList } from "@/components/IntoSlotList";
 import { intoSlotListHeight } from "@/lib/intoSlot";
 import { BROWSE_BUTTON_ID, notifyLibraryChanged, onBrowserFetched, toggleBrowser, useBrowserOpen } from "@/lib/libraryBrowserStore";
 import {
   addReadySource,
+  addReadyStitchFontsSource,
+  installOnlineFont,
   openLicence,
   openOnlineList,
   openOnlineSet,
@@ -90,6 +93,7 @@ const HEIGHTS: Record<LibraryRow["kind"], number> = {
   document: 44,
   page: 52,
   ready: 32,
+  font: 52,
   template: 52,
   set: 44,
   icons: 40,
@@ -534,8 +538,8 @@ export function LibraryTab({ getSession, sync, canvasRef, showNotice, onSubject,
   const hasIconify = rows.some((r) => r.kind === "source" && r.online?.glyph === "iconify");
 
   const handlers: OnlineHandlers = {
-    addReady: () => {
-      void addReadySource().then((answer) => {
+    addReady: (row) => {
+      void (row.key === "r:stitch-fonts" ? addReadyStitchFontsSource() : addReadySource()).then((answer) => {
         setRefusal(answer.kind === "refused" ? answer.text : "");
         // The entry becomes the source row in the same place; the focus stays on it.
         if (answer.kind === "added" && document.activeElement?.closest(".library-tree")) {
@@ -543,6 +547,19 @@ export function LibraryTab({ getSession, sync, canvasRef, showNotice, onSubject,
         }
         refreshNow.current();
       });
+    },
+    installFont: (row) => {
+      // Install and Update (`specs/0160-embroidery` criterion 176): the host fetches and checks both
+      // files; the row reads Installed once the library records the font.
+      void installOnlineFont(row.source, row.path.join("/")).then(async (answer) => {
+        if (answer.kind === "installed") {
+          const notice = await registerInstalledFont(answer).catch(() => null);
+          if (notice) {
+            setRefusal(notice);
+          }
+        }
+        refreshNow.current();
+      }, () => refreshNow.current());
     },
     refresh: refreshSource,
     token: (row) => {
@@ -776,7 +793,7 @@ export function LibraryTab({ getSession, sync, canvasRef, showNotice, onSubject,
                   aria-selected={row.kind === "page" ? isCurrent(row) : undefined}
                   style={{ top: tops.result[index]?.top, height: tops.result[index]?.height, paddingLeft: 4 + 12 * Math.min(row.level, 6) }}
                   onClick={() => {
-                    if (row.kind === "heading" || row.kind === "status" || row.kind === "icons" || row.kind === "ready") {
+                    if (row.kind === "heading" || row.kind === "status" || row.kind === "icons" || row.kind === "ready" || row.kind === "font") {
                       return;
                     }
                     setFocusKey(row.key);

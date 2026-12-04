@@ -7,6 +7,10 @@
 
 #[path = "fabric_records.rs"]
 mod fabric_records;
+#[path = "import_goldens.rs"]
+mod import_goldens;
+#[path = "lettering.rs"]
+mod lettering;
 #[path = "satin_column.rs"]
 mod satin_column;
 #[path = "stitch_order.rs"]

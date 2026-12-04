@@ -33,6 +33,7 @@ fn g15_get_status_after_the_serial_thread_died_is_not_running() {
         baud: 115_200,
         spindle: false,
         timing: Timing::default(),
+        cutter: None,
     };
     let started = Instant::now();
     let (hub, _notices) = Hub::new(
@@ -72,6 +73,8 @@ fn g15_get_status_after_the_serial_thread_died_is_not_running() {
             job_id: id,
             name: "hub.gcode".into(),
             kind: JobKind::Job,
+            dialect: curvyo_connector_core::Dialect::Gcode,
+            mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: text.len() as u64,
             sha256,
         },

@@ -180,4 +180,24 @@ mod tests {
         assert_eq!(write_synced_font(dir.path(), &junk), SyncedWrite::NotAFont);
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
+
+    /// `specs/0160-embroidery` EM59: what a build before E14 does with an Ink/Stitch entry's zip
+    /// that arrives as a font: refused, nothing written (the page shows "font-skipped").
+    #[test]
+    fn em59_an_inkstitch_zip_is_not_a_font_for_the_font_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let bytes = std::fs::read(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../curvyo-text-core/tests/fixtures/stitch_font/curvyo_stitch_test.zip"),
+        )
+        .unwrap();
+        let font = SyncedFont {
+            file_name: "curvyo_stitch_test.zip",
+            folder: None,
+            bytes: &bytes,
+            documents: &[],
+        };
+        assert_eq!(write_synced_font(dir.path(), &font), SyncedWrite::NotAFont);
+        assert!(std::fs::read_dir(dir.path()).unwrap().next().is_none());
+    }
 }

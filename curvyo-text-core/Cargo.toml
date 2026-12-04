@@ -32,11 +32,15 @@ unicode-segmentation.workspace = true
 # Zip archives of fonts (`specs/0083-font-info-and-zip` adrs.md decision 1): the reader already
 # in the workspace for the `.curvyo` container, deflate only.
 zip.workspace = true
+# An Ink/Stitch font's `font.json` (`specs/0160-embroidery` EM56); already in the workspace.
+serde_json.workspace = true
 
 [dev-dependencies]
+# The one font licence list of ADR 0099 decision 1, checked against the shipped fonts
+# (`specs/0160-embroidery` EM61); library-core depends on no workspace crate.
+curvyo-library-core = { path = "../curvyo-library-core", version = "0.1.0" }
 toml.workspace = true
 serde.workspace = true
-serde_json.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 # Hostile-input property test over mutated font files (spec criterion 32).

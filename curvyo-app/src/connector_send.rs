@@ -8,7 +8,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use curvyo_connector_core::{Message, RejectReason, Resolution, SendWatch};
+use curvyo_connector_core::{
+    Dialect, JobKind, JobMode, JobShape, Message, RejectReason, Resolution, SendWatch,
+};
 use curvyo_connector_io::client::{CONNECT_TIMEOUT, DEFAULT_PORT, open_paired_on};
 use curvyo_connector_io::job_send::new_job_id;
 use curvyo_connector_io::record::PairingRecord;
@@ -181,10 +183,10 @@ fn run_send(
     default_port: u16,
     record: &PairingRecord,
     held: &Pending,
-    job: (&str, &str),
+    job: (JobShape, &str, &str),
     start: bool,
 ) -> PageSendAnswer {
-    let (name, text) = job;
+    let (shape, name, text) = job;
     let job_id = watched_job(&held.watch);
     let mut first: Option<Message> = None;
     let mut open = || {
@@ -205,8 +207,8 @@ fn run_send(
     let tracked = send_tracked_open(
         &mut open,
         &held.watch,
-        name,
-        text,
+        shape,
+        (name, text),
         Instant::now() + SEND_TIMEOUT,
     );
     let (end, accepted_on) = match tracked {
@@ -247,6 +249,22 @@ struct SendArgs {
     /// (`0134` SS9, SS13).
     #[serde(default)]
     start: bool,
+    /// The job's dialect as the page that built it says (`specs/0159` criterion 96).
+    dialect: Dialect,
+    /// A G-code job's mode; absent for the cutter dialects.
+    #[serde(default)]
+    mode: Option<JobMode>,
+}
+
+impl SendArgs {
+    /// The job's shape: the page's dialect and mode, which the connector checks.
+    const fn shape(&self) -> JobShape {
+        JobShape {
+            kind: JobKind::Job,
+            dialect: self.dialect,
+            mode: self.mode,
+        }
+    }
 }
 
 /// Send to machine: the raw body is the job text of the page (the file Export would write).
@@ -298,7 +316,8 @@ pub(crate) fn connector_send_page_job(
         &args.profile_id,
         SendEvent::SendStarted {
             job_id: job_id.to_string(),
-            lines: u32::try_from(text.lines().count()).unwrap_or(u32::MAX),
+            // Commands, not lines: a GP-GL command ends at ETX (`specs/0159` criterion 94).
+            lines: args.dialect.command_count(&text),
             bytes: text.len() as u64,
         },
     );
@@ -307,7 +326,7 @@ pub(crate) fn connector_send_page_job(
         DEFAULT_PORT,
         &record,
         &held,
-        (&args.name, &text),
+        (args.shape(), &args.name, &text),
         args.start,
     );
     if !matches!(answer, PageSendAnswer::Unresolved { .. }) {
@@ -329,6 +348,7 @@ mod tests {
     use curvyo_connector_io::server::{RunningServer, ServerConfig};
 
     const JOB: &str = "G21\nG90\nG1 X1 F100 S10\n";
+    const LASER: JobShape = JobShape::laser(JobKind::Job);
 
     fn rig() -> (RunningServer, tempfile::TempDir, PairingRecord) {
         let dir = tempfile::tempdir().unwrap();
@@ -375,7 +395,7 @@ mod tests {
             DEFAULT_PORT,
             &record,
             &held,
-            ("page", JOB),
+            (LASER, "page", JOB),
             false,
         );
         assert_eq!(
@@ -397,7 +417,7 @@ mod tests {
             DEFAULT_PORT,
             &record,
             &pending(),
-            ("one", JOB),
+            (LASER, "one", JOB),
             false,
         );
         let answer = run_send(
@@ -405,7 +425,7 @@ mod tests {
             DEFAULT_PORT,
             &record,
             &pending(),
-            ("two", JOB),
+            (LASER, "two", JOB),
             true,
         );
         let PageSendAnswer::Resolved {
@@ -419,12 +439,47 @@ mod tests {
         assert_eq!(start, None, "a held job is never started (SS2)");
     }
 
+    /// `specs/0159` criterion 95: an HPGL job to a G-code connector is refused before assembly.
+    #[test]
+    fn a_job_of_another_dialect_is_refused_by_the_connector() {
+        let (server, _dir, record) = rig();
+        let hpgl = JobShape {
+            kind: JobKind::Job,
+            dialect: Dialect::Hpgl,
+            mode: None,
+        };
+        let answer = run_send(
+            &server.addr().to_string(),
+            DEFAULT_PORT,
+            &record,
+            &pending(),
+            (hpgl, "cut", "IN;PU0,0;PD100,0;PU;\n"),
+            false,
+        );
+        let PageSendAnswer::Resolved { resolution, .. } = answer else {
+            panic!("{answer:?}");
+        };
+        assert_eq!(
+            resolution,
+            ResolutionView::Rejected {
+                reason: reject_name(RejectReason::DialectMismatch)
+            }
+        );
+    }
+
     #[test]
     fn nothing_listening_fails_before_anything_is_sent() {
         let (server, _dir, record) = rig();
         let port = server.addr().port();
         drop(server);
-        let answer = run_send("127.0.0.1", port, &record, &pending(), ("page", JOB), true);
+        let answer = run_send(
+            "127.0.0.1",
+            port,
+            &record,
+            &pending(),
+            (LASER, "page", JOB),
+            true,
+        );
         assert!(
             matches!(
                 answer,
@@ -463,6 +518,7 @@ mod tests {
             work_offset: None,
             frame_id: None,
             target: None,
+            tool_change: None,
         };
         assert!(send_pending(&map, "p"));
         assert_eq!(

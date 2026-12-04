@@ -38,6 +38,8 @@ export interface OnlineExtra {
   licence_url: string;
   size: string;
   font_note: string;
+  /** A stitch font row's action (`specs/0160-embroidery` criterion 176): install, update, installed or empty. */
+  font_action: string;
   thumbnail: boolean;
   loadable: boolean;
   cells: IconCell[];
@@ -47,7 +49,7 @@ export interface OnlineExtra {
 /** One row of the tree, as `curvyo_ui_core::library_tree::LibraryRow` serialises it. */
 export interface LibraryRow {
   key: string;
-  kind: "heading" | "source" | "folder" | "document" | "page" | "ready" | "template" | "set" | "icons" | "status";
+  kind: "heading" | "source" | "folder" | "document" | "page" | "ready" | "template" | "font" | "set" | "icons" | "status";
   online?: OnlineExtra;
   level: number;
   name: string;

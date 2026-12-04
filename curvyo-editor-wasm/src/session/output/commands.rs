@@ -53,10 +53,13 @@ impl Session {
         if curvyo_laser_core::job::Start::parse(start).is_none() {
             return false;
         }
+        // The Start pick is the page's, no node of the drawing: the drawing read is kept.
         self.recording_unguarded(|this| {
-            this.document
-                .set_start(manufacturing, start)
-                .unwrap_or(false)
+            this.keeping_read(|this| {
+                this.document
+                    .set_start(manufacturing, start)
+                    .unwrap_or(false)
+            })
         })
     }
 

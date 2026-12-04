@@ -69,9 +69,9 @@ fn push_join(
     }
 }
 
-/// The head at `t` seconds of `job`: the first move not done and where along it the head is.
-pub(in crate::session) fn head_at(job: &CncJobView, t: f64) -> Option<(usize, WorkPoint)> {
-    let moves = &job.job.moves;
+/// The head at `t` seconds of `job`: the first move not done and how far along it the head is,
+/// 0 to 1 of its time (its length: a move runs at one feed).
+pub(in crate::session) fn head_fraction(job: &CncJobView, t: f64) -> Option<(usize, f64)> {
     let index = job.move_end.iter().position(|&end| end > t)?;
     let start = if index == 0 {
         0.0
@@ -79,15 +79,22 @@ pub(in crate::session) fn head_at(job: &CncJobView, t: f64) -> Option<(usize, Wo
         job.move_end[index - 1]
     };
     let end = job.move_end[index];
-    let from = if index == 0 {
-        WorkPoint::mm(0.0, 0.0, 0.0)
-    } else {
-        moves[index - 1].to
-    };
     let f = if end > start {
         ((t - start) / (end - start)).clamp(0.0, 1.0)
     } else {
         1.0
+    };
+    Some((index, f))
+}
+
+/// The head at `t` seconds of `job`: the first move not done and where along it the head is.
+pub(in crate::session) fn head_at(job: &CncJobView, t: f64) -> Option<(usize, WorkPoint)> {
+    let moves = &job.job.moves;
+    let (index, f) = head_fraction(job, t)?;
+    let from = if index == 0 {
+        WorkPoint::mm(0.0, 0.0, 0.0)
+    } else {
+        moves[index - 1].to
     };
     Some((index, point_along(from, &moves[index], f)))
 }
@@ -216,6 +223,20 @@ impl Session {
         let job = self.held_cnc_job(&page);
         let height = page.page.size.height.as_mm();
         let origin = page.page.origin;
+        // Criterion 106: the height map under the toolpath, without the tool bands (UX N48).
+        let material = self.cnc_material_on(&page);
+        if material {
+            let size = (page.page.size.width.as_mm(), height);
+            self.with_cnc_map(&job, |map, map_job, source| {
+                self.manufacturing.cnc.material.tiles.append(
+                    map,
+                    source,
+                    map_job.deepest(),
+                    (origin, size),
+                    list,
+                );
+            });
+        }
         let at = |w: WorkPoint| {
             let p = work_to_page(w, height);
             Point::new(origin.x + p.x, origin.y + p.y)
@@ -233,10 +254,16 @@ impl Session {
             .play
             .and_then(|t| head_at(&job, t))
             .map(|(index, w)| ToolpathHead { index, at: at(w) });
-        let own = (point_bits(origin), height.to_bits(), diameter.to_bits());
+        let own = (
+            point_bits(origin),
+            height.to_bits(),
+            diameter.to_bits(),
+            material,
+        );
         let key = HeldKey::new(page.id, &job.job, view, head.is_some(), own);
         let kept = self.held_toolpath(key, &job.job, || {
-            cnc_held(&job, &at, diameter / 2.0, view, head.is_some())
+            let r = if material { None } else { Some(diameter / 2.0) };
+            cnc_held(&job, &at, r, view, head.is_some())
         });
         kept.append_to(head.map(|h| h.index), list);
         let Some(head) = head else {
@@ -333,19 +360,19 @@ impl Drawing {
     }
 }
 
-/// The held layers of `job`'s Toolpath view with a tool of radius `r`: the band, the pale moves
-/// when `faded`, the moves, the arrowheads and rings, the plunge dots.
+/// The held layers of `job`'s Toolpath view with a tool of radius `r`: the band (none without
+/// a radius), the pale moves when `faded`, the moves, the arrowheads and rings, the plunge dots.
 fn cnc_held(
     job: &CncJobView,
     at: &dyn Fn(WorkPoint) -> Point,
-    r: f64,
+    r: Option<f64>,
     view: ViewTransform,
     faded: bool,
 ) -> HeldParts {
     let mut d = Drawing {
         look: ToolpathLook::default(),
         painter: BandPainter {
-            r,
+            r: r.unwrap_or(0.0),
             band: DrawList::default(),
             last: None,
             end: None,
@@ -375,7 +402,12 @@ fn cnc_held(
         work = m.to;
     }
     d.painter.close();
-    let mut layers = vec![HeldLayer::whole(d.painter.band)];
+    let band = if r.is_some() {
+        d.painter.band
+    } else {
+        DrawList::default()
+    };
+    let mut layers = vec![HeldLayer::whole(band)];
     if faded {
         layers.push(HeldLayer::segments(&d.look.segments, view, true));
     }

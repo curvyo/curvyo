@@ -112,6 +112,8 @@ fn list() -> BrowseList {
                 font_note: String::new(),
                 licence: None,
                 author: String::new(),
+                install: String::new(),
+                glyphs: 0,
             }
         })
         .collect();
@@ -256,6 +258,8 @@ fn icon(name: &str) -> BrowseItem {
         font_note: String::new(),
         licence: None,
         author: String::new(),
+        install: String::new(),
+        glyphs: 0,
     }
 }
 

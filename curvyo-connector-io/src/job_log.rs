@@ -40,6 +40,9 @@ pub enum LogResult {
     FocusPulse(String),
     /// A start that waited for an owner was withdrawn or discarded (`specs/0128` A14).
     Discarded,
+    /// The connector wrote this line itself into the running job: the rapid to the change
+    /// height on a resume from a tool change's hold (`specs/0161` 99, adrs CN41).
+    Added(String),
     /// The owner of this name restarted the interrupted job from this line (`specs/0118` 2e).
     Restart {
         /// The line.
@@ -78,6 +81,7 @@ impl LogResult {
             Self::FocusPoint(client) => format!("Focus point: {}", clean(client)),
             Self::FocusPulse(client) => format!("Focus pulse: {}", clean(client)),
             Self::Discarded => "Discarded".to_owned(),
+            Self::Added(line) => format!("Added line: {}", clean(line)),
             Self::Restart { line, by } => format!("Restart from line {line}: {}", clean(by)),
         }
     }

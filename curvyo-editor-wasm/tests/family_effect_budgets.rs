@@ -594,6 +594,139 @@ fn c32_a_thousand_profile_items_first_frame_still_frame_one_edit_and_a_diameter_
     toolpath_still_frame(&mut s, "0161 32 b");
 }
 
+/// `0161` criterion 115 in the session: the page of 1,000 Profile items of 20 nodes (as
+/// criterion 32 a) with its Toolpath view and Material on.
+#[test]
+fn c115_b_the_map_of_a_thousand_profile_items_in_the_session() {
+    let (d, page) = family_document("curvyo.cnc");
+    let o = page.origin;
+    let (w, h) = (page.size.width.as_mm(), page.size.height.as_mm());
+    let (dx, dy) = ((w - 20.0) / 40.0, (h - 20.0) / 25.0);
+    let r = dx.min(dy) * 0.3;
+    let items: Vec<NodeId> = (0..1_000)
+        .map(|i| {
+            let c = Point::new(
+                o.x + 10.0 + dx * ((i % 40) as f64 + 0.5),
+                o.y + 10.0 + dy * ((i / 40) as f64 + 0.5),
+            );
+            path(&d, &gon(c, r, 20), true, i as u64 * 20 + 10)
+        })
+        .collect();
+    operation(&d, &page, "profile", 0, &items);
+    let mut s = session_of(&d, &page);
+    let page = s.active_page().id;
+    assert!(s.toggle_toolpath_view(&page));
+    let _ = s.frame_draw_list();
+    material_frames(&mut s);
+}
+
+/// `0161` criterion 131 (a): a stock field change re-checks the job of 1,000 Profile items.
+#[test]
+fn c131_a_a_stock_field_change_rechecks_a_thousand_profile_items() {
+    let (mut s, _, _) = c70_page();
+    assert!(s.set_cnc_stock(true));
+    let _ = s.cnc_view_json();
+    let ((), took) = cpu_time::cpu_time_of(|| {
+        assert_eq!(s.edit_cnc_stock("thickness", "8"), Ok(true));
+        let _ = s.cnc_view_json();
+    });
+    check(
+        "0161 131 (a): a stock field change on 1,000 Profile items",
+        took,
+        Duration::from_millis(50),
+    );
+}
+
+/// `0161` criterion 131 (b): criterion 115's map of 1,000 Profile items built from a stock over
+/// the whole work area.
+#[test]
+fn c131_b_the_map_with_stock_of_a_thousand_profile_items() {
+    let (d, page) = family_document("curvyo.cnc");
+    let o = page.origin;
+    let (w, h) = (page.size.width.as_mm(), page.size.height.as_mm());
+    let (dx, dy) = ((w - 20.0) / 40.0, (h - 20.0) / 25.0);
+    let r = dx.min(dy) * 0.3;
+    let items: Vec<NodeId> = (0..1_000)
+        .map(|i| {
+            let c = Point::new(
+                o.x + 10.0 + dx * ((i % 40) as f64 + 0.5),
+                o.y + 10.0 + dy * ((i / 40) as f64 + 0.5),
+            );
+            path(&d, &gon(c, r, 20), true, i as u64 * 20 + 10)
+        })
+        .collect();
+    operation(&d, &page, "profile", 0, &items);
+    let mut s = session_of(&d, &page);
+    assert!(s.set_cnc_stock(true));
+    assert_eq!(s.edit_cnc_stock("width", &w.to_string()), Ok(true));
+    assert_eq!(s.edit_cnc_stock("length", &h.to_string()), Ok(true));
+    let page = s.active_page().id;
+    assert!(s.toggle_toolpath_view(&page));
+    let _ = s.frame_draw_list();
+    material_frames(&mut s);
+}
+
+/// `0161` criterion 115 in the session: the map built in ticks (each about 8 ms), the map drawn
+/// with the Toolpath view (a still frame within 16 ms) and a Play frame.
+fn material_frames(s: &mut Session) {
+    assert!(s.toggle_cnc_material());
+    let (mut worst, mut total, mut ticks) = (Duration::ZERO, Duration::ZERO, 0);
+    while s.job_pending() {
+        let (_, spent) = cpu_time::cpu_time_of(|| s.advance_job());
+        worst = worst.max(spent);
+        total += spent;
+        ticks += 1;
+        assert!(ticks < 10_000);
+    }
+    eprintln!("0161 115: the map of 1,000 Profile items in {ticks} ticks, {total:?} (thread CPU)");
+    check(
+        "0161 115: one tick of the map's build",
+        worst,
+        Duration::from_millis(8),
+    );
+    let (_, first) = cpu_time::cpu_time_of(|| s.frame_draw_list());
+    eprintln!("0161 115: the first frame with the map {first:?} (thread CPU, not budgeted)");
+    let ((), still) = cpu_time::cpu_time_of(|| {
+        let _ = s.frame_draw_list();
+    });
+    check("0161 115: a frame with the map", still, FRAME);
+    s.set_play_position(0.5);
+    let _ = s.frame_draw_list();
+    s.set_play_position(0.501);
+    let ((), frame) = cpu_time::cpu_time_of(|| {
+        let _ = s.frame_draw_list();
+    });
+    check("0161 115: a Play frame with the map", frame, FRAME);
+    three_d_frames(s);
+}
+
+/// `0161` criterion 123 (`adrs.md` CN47) on criterion 115's map: entering 3D chooses the levels
+/// and hands over the atlas, an orbit or zoom frame, and a Play frame's tile rebuild.
+fn three_d_frames(s: &mut Session) {
+    assert!(s.toggle_cnc_3d());
+    let (frame, enter) = cpu_time::cpu_time_of(|| s.cnc_3d_frame(1.6).unwrap());
+    assert!(frame.reset && !frame.uploads.is_empty());
+    check(
+        "0161 123: entering 3D (levels and atlas)",
+        enter,
+        Duration::from_millis(300),
+    );
+    let ((), orbit) = cpu_time::cpu_time_of(|| {
+        s.cnc_3d_drag(30.0, 10.0, false);
+        let _ = s.cnc_3d_frame(1.6).unwrap();
+    });
+    check("0161 123: an orbit frame", orbit, FRAME);
+    let ((), zoom) = cpu_time::cpu_time_of(|| {
+        s.cnc_3d_wheel(1.0, 800.0, 500.0);
+        let _ = s.cnc_3d_frame(1.6).unwrap();
+    });
+    check("0161 123: a zoom frame", zoom, FRAME);
+    s.set_play_position(0.502);
+    let (played, frame) = cpu_time::cpu_time_of(|| s.cnc_3d_frame(1.6).unwrap());
+    assert!(!played.reset);
+    check("0161 123: a Play frame in 3D", frame, FRAME);
+}
+
 /// `0159` criterion 44 (`adrs.md` PL20): 1,000 Perforate items of 20 nodes and about 100 mm (about
 /// 33 dashes each), and the job of 1,000 Cut items with Blade offset 0.25 mm and Overcut 1 mm.
 #[test]
@@ -652,6 +785,7 @@ fn p44_a_thousand_perforate_items_and_a_thousand_knife_paths() {
                     closed: true,
                 }],
                 stacking: i as u32,
+                design: i as u32,
             })
             .collect(),
         material: None,
@@ -694,6 +828,7 @@ fn p75_the_gpgl_file_of_a_thousand_knife_paths() {
                     closed: true,
                 }],
                 stacking: i as u32,
+                design: i as u32,
             })
             .collect(),
         material: None,
@@ -736,6 +871,7 @@ fn p83_the_dxf_of_a_thousand_cut_items() {
                     closed: true,
                 }],
                 stacking: i as u32,
+                design: i as u32,
             })
             .collect(),
         material: None,
@@ -783,6 +919,7 @@ fn p91_the_cutcutgo_file_of_a_thousand_cut_items_and_the_goldens_on_the_virtual_
                     closed: true,
                 }],
                 stacking: i as u32,
+                design: i as u32,
             })
             .collect(),
         material: None,
@@ -1063,6 +1200,25 @@ fn c60_a_the_job_of_a_thousand_profile_items_with_four_tabs() {
         spent,
         Duration::from_millis(150),
     );
+    // `0161` criterion 105 (a): the frame text of that job, the hull the slower shape.
+    let header = curvyo_cnc_core::FrameHeader {
+        page: "Thousand",
+        safe: curvyo_document_core::Length::from_mm(5.0),
+        max_rate: [curvyo_cnc_core::FeedMmMin::new(3_000.0).unwrap(); 3],
+    };
+    for (shape, name) in [
+        (curvyo_cnc_core::FrameShape::Rectangle, "rectangle"),
+        (curvyo_cnc_core::FrameShape::RubberBand, "hull"),
+    ] {
+        let (text, spent) =
+            cpu_time::cpu_time_of(|| curvyo_cnc_core::write_frame(&job, shape, &header));
+        assert!(text.is_some_and(|t| t.contains("G0 Z5")));
+        check(
+            &format!("0161 105 a: the frame text ({name}) of 1,000 Profile items"),
+            spent,
+            Duration::from_millis(20),
+        );
+    }
 }
 
 /// `0161` criterion 94 (b): arc fitting of one closed path of 10,000 nodes (a wavy ring of about
@@ -2002,4 +2158,281 @@ fn c83_b_a_group_switch_and_a_tool_order_drag_on_a_thousand_items() {
         scrub,
         FRAME,
     );
+}
+
+/// The map job of `job` (one tool, `tool`) over a 300 x 300 mm work area, arcs as GRBL's chords
+/// at `$12` (`0161` criterion 112).
+fn c115_map_job(
+    job: &curvyo_cnc_core::CncJob,
+    tool: &curvyo_cnc_core::Tool,
+) -> std::sync::Arc<curvyo_cnc_core::height_map::MapJob> {
+    use curvyo_cnc_core::WorkPoint;
+    use curvyo_cnc_core::height_map::{Grid, MapJob, MapTool, segments_of};
+    let segments = segments_of(job, &[0, 0], |from, m| {
+        let Some(arc) = m.arc else {
+            return vec![m.to];
+        };
+        let offset = [arc.centre.x() - from.x(), arc.centre.y() - from.y()];
+        curvyo_connector_core::virtual_grbl::arc_segments(
+            [from.x(), from.y(), from.z()],
+            [m.to.x(), m.to.y(), m.to.z()],
+            offset,
+            offset[0].hypot(offset[1]),
+            arc.clockwise,
+            0.002,
+        )
+        .into_iter()
+        .map(|p| WorkPoint::mm(p[0], p[1], p[2]))
+        .collect()
+    });
+    std::sync::Arc::new(MapJob::new(
+        Grid::for_area(300.0, 300.0),
+        vec![MapTool::of(tool)],
+        segments,
+    ))
+}
+
+/// `0161` criterion 115: the height map of the job of 1,000 Profile items of 20 nodes (and of
+/// criterion 68's golden) built whole, a Play frame of 1/600 of the job, a scrub to any time.
+#[test]
+fn c115_the_height_map_built_played_and_scrubbed() {
+    use curvyo_cnc_core::height_map::MapBuild;
+    let items: Vec<Vec<curvyo_cnc_core::ItemOutline>> = (0..1_000)
+        .map(|i| {
+            let c = Point::new(10.0 + 9.0 * (i % 40) as f64, 10.0 + 9.0 * (i / 40) as f64);
+            vec![curvyo_cnc_core::ItemOutline {
+                anchors: gon(c, 3.5, 20)
+                    .into_iter()
+                    .map(|p| {
+                        (
+                            p,
+                            curvyo_document_core::Vec2::ZERO,
+                            curvyo_document_core::Vec2::ZERO,
+                        )
+                    })
+                    .collect(),
+                closed: true,
+            }]
+        })
+        .collect();
+    let tool = curvyo_cnc_core::Tool::default_with_id("default");
+    let mut settings =
+        curvyo_cnc_core::OperationSettings::new(curvyo_cnc_core::OpKind::Profile, &tool, 60.0);
+    settings.depth = curvyo_cnc_core::Depth::new(3.0).unwrap();
+    let mut small = settings.clone();
+    let big = curvyo_cnc_core::JobOperation {
+        settings,
+        tool: tool.clone(),
+        items,
+        own_tabs: Vec::new(),
+    };
+    small.depth = curvyo_cnc_core::Depth::new(2.0).unwrap();
+    let rect = |x: f64, y: f64, w: f64, h: f64| curvyo_cnc_core::ItemOutline {
+        anchors: [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+            .iter()
+            .map(|&(x, y)| {
+                (
+                    Point::new(x, y),
+                    curvyo_document_core::Vec2::ZERO,
+                    curvyo_document_core::Vec2::ZERO,
+                )
+            })
+            .collect(),
+        closed: true,
+    };
+    let mut drill = small.clone();
+    drill.kind = curvyo_cnc_core::OpKind::Drill;
+    drill.depth = curvyo_cnc_core::Depth::new(3.0).unwrap();
+    let golden = [
+        curvyo_cnc_core::JobOperation {
+            settings: small,
+            tool: tool.clone(),
+            items: vec![vec![rect(20.0, 20.0, 50.0, 30.0)]],
+            own_tabs: Vec::new(),
+        },
+        curvyo_cnc_core::JobOperation {
+            settings: drill,
+            tool: tool.clone(),
+            items: vec![vec![rect(100.0, 30.0, 2.0, 2.0)]],
+            own_tabs: Vec::new(),
+        },
+    ];
+    let page = curvyo_document_core::Length::from_mm(300.0);
+    let safe = curvyo_document_core::Length::from_mm(5.0);
+    for (name, ops, budget) in [
+        ("criterion 68's golden", &golden[..], 300),
+        ("1,000 Profile items", std::slice::from_ref(&big), 1_500),
+    ] {
+        let cnc = curvyo_cnc_core::build_job(ops, page, safe);
+        let job = c115_map_job(&cnc, &tool);
+        let (b, spent) = cpu_time::cpu_time_of(|| {
+            let mut b = MapBuild::new(std::sync::Arc::clone(&job));
+            b.step(usize::MAX);
+            b
+        });
+        assert!(b.warnings().is_empty(), "{name}: {:?}", &b.warnings()[..1]);
+        check(
+            &format!("0161 115: the height map of {name}"),
+            spent,
+            Duration::from_millis(budget),
+        );
+        c115_play_and_scrub(name, &job, &b);
+    }
+}
+
+/// A Play frame of 1/600 of `job` and a scrub to any time, each within its budget.
+fn c115_play_and_scrub(
+    name: &str,
+    job: &curvyo_cnc_core::height_map::MapJob,
+    b: &curvyo_cnc_core::height_map::MapBuild,
+) {
+    use curvyo_cnc_core::height_map::MapPlay;
+    {
+        let n = job.segments().len();
+        let mut play = MapPlay::new(job.grid());
+        let at = |k: usize| job.at(job.segments()[k.min(n - 1)].move_index, 0.5);
+        play.go_to(b, at(n / 3));
+        let mut worst = Duration::ZERO;
+        for frame in 1..=20 {
+            let ((), spent) = cpu_time::cpu_time_of(|| play.go_to(b, at(n / 3 + frame * n / 600)));
+            worst = worst.max(spent);
+        }
+        check(
+            &format!("0161 115: a Play frame of {name}"),
+            worst,
+            Duration::from_millis(8),
+        );
+        let mut worst = Duration::ZERO;
+        for k in [9, 2, 7, 4, 1, 8, 3] {
+            let ((), spent) = cpu_time::cpu_time_of(|| play.go_to(b, at(k * n / 10)));
+            worst = worst.max(spent);
+        }
+        check(
+            &format!("0161 115: a scrub of {name}"),
+            worst,
+            Duration::from_millis(50),
+        );
+    }
+}
+
+/// An embroidery page with one operation of `kind` on the item `item` makes, its settings
+/// `settings` plus, when `motif` is set, a motif path of that page's `motif_key` (`Value::Null`
+/// for none) holding the id of a 4 x 2 mm "V" or a 10 mm square ring.
+fn pattern_session(
+    kind: &str,
+    item: ItemOf,
+    settings: Value,
+    motif_key: Option<&str>,
+) -> (Session, NodeId) {
+    let (d, page) = family_document("curvyo.embroidery");
+    let o = page.origin;
+    let it = item(&d, o);
+    let op = operation(&d, &page, kind, 0, &[it]);
+    let Value::Object(mut value) = settings else {
+        unreachable!()
+    };
+    if let Some(key) = motif_key {
+        let motif = if kind == "pattern_stitch" {
+            path(
+                &d,
+                &[
+                    Point::new(o.x + 140.0, o.y + 5.0),
+                    Point::new(o.x + 142.0, o.y + 3.0),
+                    Point::new(o.x + 144.0, o.y + 5.0),
+                ],
+                false,
+                9_000,
+            )
+        } else {
+            square(&d, Point::new(o.x + 135.0, o.y + 5.0), 10.0, 9_000)
+        };
+        let id = serde_json::to_value(motif).unwrap();
+        match key {
+            "fill_pattern" => {
+                value.insert(key.into(), json!({ "motif": id, "spacing_x_mm": 12.0, "spacing_y_mm": 12.0, "mode": "add" }));
+            }
+            _ => {
+                value.insert(key.into(), id);
+            }
+        }
+    }
+    d.write_operation_settings(
+        curvyo_document_core::SettingsStep::EditSettings,
+        &[curvyo_document_core::SettingsWrite {
+            operation: op,
+            value: Some(value),
+        }],
+    )
+    .unwrap();
+    (session_of(&d, &page), it)
+}
+
+/// `0160` criterion 157 (`adrs.md` EM53): a Pattern stitch on a 1 m line within a frame, a
+/// 100 x 100 mm Tatami with a fill pattern, a Cross stitch at Cell 2 mm within 25 ms and a Tartan
+/// of six stripes within 50 ms, each rebuilt after a move, and a frame without an edit.
+#[test]
+fn e157_the_pattern_kinds_rebuilt_after_a_move() {
+    let hundred: ItemOf = |d, o| square(d, Point::new(o.x + 20.0, o.y + 20.0), 100.0, 10);
+    let six = json!([
+        {"colour": "#C62828", "width_mm": 6.0}, {"colour": "#1A1A1A", "width_mm": 3.0},
+        {"colour": "#F2C400", "width_mm": 1.5}, {"colour": "#1F4E9C", "width_mm": 4.0},
+        {"colour": "#2E7D32", "width_mm": 2.0}, {"colour": "#FFFFFF", "width_mm": 1.0}
+    ]);
+    let cases: [(&str, ItemOf, Value, Option<&str>, Duration); 4] = [
+        (
+            "pattern_stitch",
+            metre_line,
+            json!({"repeat_length_mm": 4.0, "thread_colour": "#1E50A0"}),
+            Some("motif"),
+            FRAME,
+        ),
+        (
+            "tatami",
+            hundred,
+            json!({"row_spacing_mm": 0.25, "thread_colour": "#C8102E"}),
+            Some("fill_pattern"),
+            Duration::from_millis(25),
+        ),
+        (
+            "cross_stitch",
+            hundred,
+            json!({"cell_mm": 2.0, "thread_colour": "#C8102E"}),
+            None,
+            Duration::from_millis(25),
+        ),
+        (
+            "tartan",
+            hundred,
+            json!({"sett": six, "thread_colour": "#C8102E"}),
+            None,
+            Duration::from_millis(50),
+        ),
+    ];
+    for (kind, item, settings, motif, budget) in cases {
+        let (mut s, it) = pattern_session(kind, item, settings, motif);
+        let _ = s.frame_draw_list();
+        let _ = s.stitch_regenerations_for_tests();
+        let at = first_anchor(&s, it);
+        // A Cross stitch does not shift with its area (its grid stays at the page origin), so its
+        // live frame of the move rebuilds it and the release reuses that: both are timed.
+        s.pointer_hover(at, false, false);
+        s.pointer_down(at, false);
+        let to = Point::new(at.x + 2.0, at.y + 1.0);
+        let ((), took) = cpu_time::cpu_time_of(|| {
+            s.pointer_hover(to, false, false);
+            let _ = s.frame_draw_list();
+            s.pointer_up(to, false, false);
+            let _ = s.frame_draw_list();
+        });
+        assert!(s.stitch_regenerations_for_tests() >= 1, "{kind}");
+        check(&format!("0160 157: the {kind} item rebuilt"), took, budget);
+        let ((), still) = cpu_time::cpu_time_of(|| {
+            let _ = s.frame_draw_list();
+        });
+        check(
+            &format!("0160 157: a {kind} frame without an edit"),
+            still,
+            FRAME,
+        );
+    }
 }

@@ -118,7 +118,7 @@ pub fn write_svg(job: &CutterJob, sheet: DocumentSize) -> String {
 
 /// The group's label: the name with " - <tool>" where the maker sets a tool in Design Space
 /// (criteria 40, 49); a Fine-point Cut, a Perforate and a Draw keep the bare name; then
-/// " - <setting>" of a linked material (criterion 60).
+/// " - <setting>" of a linked material (criterion 60), then " - Cut through" (criterion 108).
 fn label_of(run: &OperationRun) -> String {
     let tool = match run.kind {
         OpKind::Score => Some(run.options.tool.label().to_owned()),
@@ -132,9 +132,15 @@ fn label_of(run: &OperationRun) -> String {
         OpKind::Cut | OpKind::Perforate | OpKind::Draw => None,
     };
     let label = tool.map_or_else(|| run.name.clone(), |tool| format!("{} - {tool}", run.name));
-    match run.material.as_deref() {
+    let label = match run.material.as_deref() {
         Some(setting) if !setting.is_empty() => format!("{label} - {setting}"),
         _ => label,
+    };
+    // Criterion 108: the maker sets Cut through in Design Space.
+    if run.cuts_through() {
+        format!("{label} - Cut through")
+    } else {
+        label
     }
 }
 

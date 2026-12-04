@@ -67,7 +67,7 @@ pub fn write_hpgl(
             continue;
         }
         let _ = writeln!(out, "VS{};", cm_per_s(run.settings.speed));
-        let _ = writeln!(out, "FS{};", force.force_of(run.settings.pressure));
+        let _ = writeln!(out, "FS{};", force.force_of(run.pressure()));
         for piece in run.runs().flat_map(|path| &path.pieces) {
             let mut points: Vec<PlotterPoint> = Vec::new();
             for p in piece.iter().copied().map(to_plotter) {

@@ -123,6 +123,22 @@ fn criterion_46_the_bar_offers_the_kinds_of_the_machines_tools() {
             "draw"
         ]
     );
+    // Cut, Score and Draw in row 1, the rarer kinds in the bar's second row (UX review 2026-12).
+    s.selection.set(&[item]);
+    let kinds = s.operations_view().unwrap().select_bar_kinds.unwrap();
+    s.selection.set(&[]);
+    let row1: Vec<String> = kinds
+        .iter()
+        .filter(|k| !k.second_row)
+        .map(|k| {
+            serde_json::to_value(k.kind)
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(row1, ["cut", "score", "draw"]);
     let copy = own_maker(&mut s);
     assert!(s.set_machine_value(&copy, "foil_tool", "off", 2).is_ok());
     assert!(s.follow_machine(), "the page follows its machine");
@@ -157,7 +173,9 @@ fn criteria_47_48_the_rows_unfold_only_for_their_strips() {
         .collect();
     assert_eq!(cells, ["Fine-point", "Deep-point", "Rotary", "Knife"]);
     assert_eq!(row(&v, "Foil 1")["line3"], "Foil medium");
-    for name in ["Deboss 1", "Engrave 1", "Wavy 1"] {
+    // Criterion 104: Wavy unfolds for its Weeding group.
+    assert_eq!(row(&v, "Wavy 1")["unfolds"], true);
+    for name in ["Deboss 1", "Engrave 1"] {
         assert_eq!(row(&v, name)["line3"], "Set in Design Space", "{name}");
         assert_eq!(row(&v, name)["unfolds"], false, "{name}");
     }

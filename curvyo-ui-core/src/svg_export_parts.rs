@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 
 use curvyo_document_core::{
-    Document, FontKind, NodeKind, ObjectSnapshot, PathSnapshot, TextSnapshot, single_line_style,
+    Document, NodeKind, ObjectSnapshot, PathSnapshot, TextSnapshot, single_line_style,
 };
 use curvyo_svg_core::{ExportKind, ExportNode, ExportState, ExportStyle, PathId, Shadow};
 use kurbo::{Affine, ParamCurveArclen};
@@ -458,7 +458,7 @@ impl<'t, 'a> Parts<'t, 'a> {
     /// A text: live, or its glyph outlines (criteria 132 to 136); `None` for outlines without a
     /// node (a text of spaces).
     fn text(&mut self, text: &TextSnapshot, state: ExportState) -> Option<ExportNode> {
-        let single_line = text.font.kind == FontKind::SingleLine;
+        let single_line = text.font.kind.is_single_line();
         let stroked = self.options.strokes_as_paths && draws_stroke(&text.style);
         let want_paths = single_line || self.options.text_as_paths || stroked;
         let glyphs = text

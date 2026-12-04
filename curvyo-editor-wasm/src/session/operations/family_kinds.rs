@@ -37,6 +37,9 @@ pub(super) fn family_glyph(family: &FamilyPage, op: &OperationSnapshot) -> Optio
             curvyo_embroidery_core::OpKind::Meander => Glyph::Meander,
             curvyo_embroidery_core::OpKind::Circular => Glyph::Circular,
             curvyo_embroidery_core::OpKind::Gradient => Glyph::Gradient,
+            curvyo_embroidery_core::OpKind::PatternStitch => Glyph::PatternStitch,
+            curvyo_embroidery_core::OpKind::CrossStitch => Glyph::CrossStitch,
+            curvyo_embroidery_core::OpKind::Tartan => Glyph::Tartan,
         }),
         FamilyPage::Cnc(page) => CncPage::kind_of(op).map(|kind| match kind {
             curvyo_cnc_core::OpKind::Pocket => Glyph::Pocket,

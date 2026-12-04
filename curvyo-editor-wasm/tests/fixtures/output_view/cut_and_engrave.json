@@ -49,6 +49,7 @@
         "text": "Score 1 has Output off."
       }
     ],
+    "controls": "full",
     "export": {
       "enabled": true,
       "extension": "gcode",

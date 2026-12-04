@@ -101,6 +101,12 @@ pub enum Glyph {
     Circular,
     /// Embroidery Gradient: four dashed rows thinning out.
     Gradient,
+    /// Embroidery Pattern stitch (`0160` 26.1): a line with three open diamonds standing on it.
+    PatternStitch,
+    /// Embroidery Cross stitch: four X's in a 2 x 2 grid.
+    CrossStitch,
+    /// Embroidery Tartan: a square with two stripes each way, a plaid.
+    Tartan,
     /// CNC Profile outside (`0161` 2): a solid inner square in a dashed outer one.
     ProfileOutside,
     /// CNC Profile inside: a solid outer square around a dashed inner one.
@@ -483,6 +489,9 @@ fn symbol(glyph: Glyph, at: &dyn Fn(f64, f64) -> Point, scale: f64, muted: bool)
         | Glyph::Meander
         | Glyph::Circular
         | Glyph::Gradient
+        | Glyph::PatternStitch
+        | Glyph::CrossStitch
+        | Glyph::Tartan
         | Glyph::ProfileOutside
         | Glyph::ProfileInside
         | Glyph::ProfileOnLine
@@ -538,6 +547,9 @@ fn family_symbol(
         | Glyph::Meander
         | Glyph::Circular
         | Glyph::Gradient
+        | Glyph::PatternStitch
+        | Glyph::CrossStitch
+        | Glyph::Tartan
         | Glyph::TatamiFill
         | Glyph::Satin => list.extend(stitch_symbol(glyph, at, scale, ink)),
         Glyph::ProfileOutside | Glyph::ProfileInside => {
@@ -716,6 +728,65 @@ fn stitch_symbol(
         Glyph::Contour => list.extend(contour_symbol(at, box_width, ink)),
         Glyph::Guided | Glyph::Meander | Glyph::Circular | Glyph::Gradient => {
             list.extend(fill_symbol(glyph, at, box_width, ink));
+        }
+        Glyph::PatternStitch | Glyph::CrossStitch | Glyph::Tartan => {
+            list.extend(pattern_symbol(glyph, at, scale, ink));
+        }
+        _ => {}
+    }
+    list
+}
+
+/// The symbols of slice 13 (`0160` UX 26.1): Pattern stitch's diamonds on a line, Cross
+/// stitch's four X's and Tartan's plaid.
+fn pattern_symbol(
+    glyph: Glyph,
+    at: &dyn Fn(f64, f64) -> Point,
+    scale: f64,
+    ink: crate::color::RgbaColor,
+) -> DrawList {
+    let mut list = DrawList::default();
+    let thin = 1.25 / scale;
+    match glyph {
+        Glyph::PatternStitch => {
+            list.extend(polyline(
+                at,
+                &[(1.0, 12.0), (15.0, 12.0)],
+                1.5 / scale,
+                ink,
+                None,
+            ));
+            for x in [4.0, 8.0, 12.0] {
+                let diamond = [
+                    (x, 5.5),
+                    (x + 2.0, 8.5),
+                    (x, 11.5),
+                    (x - 2.0, 8.5),
+                    (x, 5.5),
+                ];
+                list.extend(polyline(at, &diamond, thin, ink, None));
+            }
+        }
+        Glyph::CrossStitch => {
+            for (dx, dy) in [(0.0, 0.0), (6.0, 0.0), (0.0, 6.0), (6.0, 6.0)] {
+                for line in [[(3.0, 3.0), (7.0, 7.0)], [(7.0, 3.0), (3.0, 7.0)]] {
+                    let moved = line.map(|(x, y)| (x + dx, y + dy));
+                    list.extend(polyline(at, &moved, thin, ink, None));
+                }
+            }
+        }
+        Glyph::Tartan => {
+            list.extend(rect_outline(
+                at,
+                (1.5, 1.5, 14.5, 14.5),
+                1.0 / scale,
+                ink,
+                None,
+            ));
+            for (c, w) in [(5.5, 2.5), (11.0, 1.0)] {
+                list.extend(polyline(at, &[(c, 1.5), (c, 14.5)], w / scale, ink, None));
+                list.extend(polyline(at, &[(1.5, c), (14.5, c)], w / scale, ink, None));
+            }
         }
         _ => {}
     }

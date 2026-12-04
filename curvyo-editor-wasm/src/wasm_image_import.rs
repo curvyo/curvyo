@@ -89,7 +89,11 @@ pub fn import_busy_notice(bytes: &[u8], file_name: &str, at: u32, of: u32) -> St
     let large_header = curvyo_image_core::probe(bytes).is_ok_and(|info| {
         u64::from(info.stored_width) * u64::from(info.stored_height) >= LARGE_HEADER
     });
-    if of > 1 || bytes.len() >= LARGE_FILE || large_header {
+    // An embroidery file from 1 MiB (`specs/0160-embroidery` `ux-notes.md` 25.1).
+    const LARGE_EMBROIDERY: usize = 1024 * 1024;
+    let large_embroidery = bytes.len() >= LARGE_EMBROIDERY
+        && curvyo_embroidery_core::ImportFormat::of_file_name(file_name).is_some();
+    if of > 1 || bytes.len() >= LARGE_FILE || large_header || large_embroidery {
         curvyo_ui_core::importing_notice(file_name, at as usize, of as usize)
     } else {
         String::new()

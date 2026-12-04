@@ -78,6 +78,8 @@ pub enum RowKind {
     Ready,
     /// A template of an online catalogue.
     Template,
+    /// A stitch font of an online catalogue (`specs/0160-embroidery` criterion 175).
+    Font,
     /// An icon set of an Iconify source.
     Set,
     /// One row of icon cells.
@@ -159,6 +161,7 @@ pub fn row_key(kind: RowKind, source: &str, path: &[String], page: Option<&str>)
         RowKind::Ready => "r",
         RowKind::Template => "t",
         RowKind::Set => "e",
+        RowKind::Font => "n",
         RowKind::Icons => "i",
         RowKind::Status => "x",
     };

@@ -84,6 +84,13 @@ pub(in crate::session) struct OperationsState {
     pill: pill_remove::PillRemove,
 }
 
+impl OperationsState {
+    /// The one unfolded operation row, if any.
+    pub(in crate::session) const fn unfolded(&self) -> Option<NodeId> {
+        self.tools.unfolded()
+    }
+}
+
 /// The operations of the active laser page, in stored list order.
 pub(in crate::session) struct ActiveOperations {
     pub(in crate::session) manufacturing: NodeId,

@@ -1,8 +1,10 @@
 //! Thin host bridge of embroidery pages (`specs/0160-embroidery` slices 1 and 8, ADR 0098): the
-//! Add page machine list, the Fabrics tab's commands and the page's Fabric pick.
+//! Add page machine list, the Fabrics tab's commands, the page's Fabric pick and the import of
+//! embroidery files (slice 12).
 
 use wasm_bindgen::prelude::*;
 
+use crate::session::EmbroideryImportOutcome;
 use crate::wasm_api::WasmSession;
 
 /// The first 16 bytes of `random`, zero-padded: the caller passes `crypto.getRandomValues`.
@@ -21,6 +23,17 @@ fn message<T>(result: Result<T, String>) -> String {
 
 #[wasm_bindgen]
 impl WasmSession {
+    /// Import of an embroidery file (criteria 134 to 139): `"imported:<paths>"` with its groups
+    /// selected, `"nothing:<notice>"` when nothing could be imported, `"error:<sentence>"` for a
+    /// name without an embroidery extension. Only `"imported"` changed anything.
+    pub fn import_embroidery(&mut self, bytes: &[u8], file_name: &str) -> String {
+        match self.session.import_embroidery(bytes, file_name) {
+            Ok(EmbroideryImportOutcome::Imported { paths, .. }) => format!("imported:{paths}"),
+            Ok(EmbroideryImportOutcome::Nothing(notice)) => format!("nothing:{notice}"),
+            Err(message) => format!("error:{message}"),
+        }
+    }
+
     /// Trim over of the active embroidery page (`specs/0160` criterion 111): empty, or the field
     /// message.
     pub fn set_embroidery_trim_over(&mut self, text: &str) -> String {

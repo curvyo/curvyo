@@ -1043,7 +1043,54 @@ impl DocumentVersion {
 /// extension): a Tool down Z above Tool up Z reads as the defaults with a notice; nothing is
 /// rewritten on read. Goldens (in `curvyo-editor-wasm`): `plotter_page_v95.curvyo`,
 /// `plotter_page_damaged_v95.curvyo`.
-pub const CURRENT_FORMAT_VERSION: u32 = 95;
+///
+/// Version 96 (`specs/0160-embroidery` slice 13, criterion 156, `adrs.md` EM53; the number is
+/// fixed at the final PR): an embroidery operation may be of kind `pattern_stitch`
+/// `{ motif, repeat_length_mm, width_pct, stitch_length_mm }`, `cross_stitch` `{ cell_mm,
+/// angle_deg, coverage_pct, method, repeats }` or `tartan` `{ sett: [{ colour, width_mm }],
+/// symmetric, angle_deg, row_spacing_mm, stitch_length_mm }`, and a fill operation may hold
+/// `fill_pattern` `{ motif, spacing_x_mm, spacing_y_mm, mode }`; a motif is a node id. Opaque here
+/// and read by the embroidery extension. A file of 95 or lower opens and exports unchanged; a
+/// build that stops at 95 refuses this build's files by version. Damage (read by the extension):
+/// an empty sett reads as the default sett, a Coverage of 0 as 50 % and a motif id that names no
+/// item as no motif, each with a notice; nothing is rewritten on read. Goldens (in
+/// `curvyo-editor-wasm`): `embroidery_page_v96.curvyo`, `embroidery_page_damaged_v96.curvyo`.
+///
+/// Version 97 (`specs/0160-embroidery` slice 14, criterion 168, `adrs.md` EM57; the number is
+/// fixed at the final PR): a Satin column operation may hold `max_width_mm` (1 to 12 mm, default
+/// 8 mm). Opaque here and read by the embroidery extension. A text in any font is stored as any
+/// text; no glyph data goes into the file. A file of 96 or lower opens and exports unchanged; a
+/// build that stops at 96 refuses this build's files by version. Damage (read by the extension):
+/// a Max width of 0 reads as 8 mm with a notice; nothing is rewritten on read. Goldens (in
+/// `curvyo-editor-wasm`): `embroidery_page_v97.curvyo`, `embroidery_page_damaged_v97.curvyo`.
+///
+/// Version 98 (`specs/0159-cutting-plotter` slice 10, criterion 112, `adrs.md` PL36; the number is
+/// fixed at the final PR): a plotter Cut or Wavy operation may hold the option keys
+/// `weeding_box`, `weeding_margin_mm`, `weeding_lines`, `weeding_direction`, `weeding_spacing_mm`
+/// and `weeding_gap_mm`, a Cut also `depth` (`kiss`, `through`) and `through_pressure_pct`. Opaque
+/// here and read by the cutter extension; an absent key reads as its default. A file of 97 or
+/// lower opens and exports unchanged; a build that stops at 97 refuses this build's files by
+/// version. Damage (read by the extension): a Spacing of 0 or an unknown Depth reads as its
+/// default with a notice; nothing is rewritten on read. Goldens (in `curvyo-editor-wasm`):
+/// `plotter_page_v98.curvyo`, `plotter_page_damaged_v98.curvyo`.
+///
+/// Version 99 (`specs/0160-embroidery` slice 14, criteria 162 and 168, `adrs.md` EM60; the number
+/// is fixed at the final PR): a text's `text_font.kind` may be `stitch`, a text in an Ink/Stitch
+/// font (its `face_hash` the hash of the font's zip in the maker's font library). The font is
+/// never embedded (no asset under that hash). A file of 98 or lower opens and exports unchanged;
+/// a build that stops at 98 refuses this build's files by version (a build of 18 to 98 would read
+/// `stitch` as outline and could match an outline face of the same family). Goldens (in
+/// `curvyo-editor-wasm`): `embroidery_page_v99.curvyo`, `embroidery_page_damaged_v99.curvyo`.
+///
+/// Version 100 (`specs/0161-cnc-output` slice 11, criterion 130, `adrs.md` CN48; the number is
+/// fixed at the final PR): a CNC page's process register `x.curvyo.cnc.stock` `{ width_mm,
+/// length_mm, thickness_mm, x_mm, y_mm, into_bed_mm }` holds its stock (absent: Stock off). Opaque
+/// here and read by the CNC extension; the G-code does not change with it. A file of 99 or lower
+/// opens and exports unchanged (no stock); a build that stops at 99 refuses this build's files by
+/// version. Damage (read by the extension): a value off its range or a stock outside the work
+/// area reads as the default stock with a notice; nothing is rewritten on read. Goldens (in
+/// `curvyo-editor-wasm`): `cnc_page_v100.curvyo`, `cnc_page_damaged_v100.curvyo`.
+pub const CURRENT_FORMAT_VERSION: u32 = 100;
 
 pub(crate) const ROOT_MAP: &str = "root";
 pub(crate) const KEY_FORMAT_VERSION: &str = "format_version";

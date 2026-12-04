@@ -48,6 +48,11 @@ pub(in crate::session) struct CncJobView {
     pub(in crate::session) no_tool: Vec<usize>,
     /// For each operation of the list, a Profile's "Placed: 3 per path" while fewer tabs fit.
     pub(in crate::session) placed: Vec<Option<String>>,
+    /// List operations whose Depth passes the stock's allowance, with how far they cut into
+    /// the bed (criterion 126).
+    pub(in crate::session) into_bed: Vec<(usize, f64)>,
+    /// List operations with a cutting move outside the stock (criterion 127).
+    pub(in crate::session) outside_stock: Vec<usize>,
 }
 
 impl CncJobView {
@@ -62,6 +67,7 @@ impl CncJobView {
             || !self.outside_page.is_empty()
             || !self.outside_area.is_empty()
             || !self.no_tool.is_empty()
+            || !self.into_bed.is_empty()
             || self.job.reports.iter().any(|r| r.too_narrow > 0)
     }
 
@@ -303,7 +309,10 @@ impl Session {
             facts,
         } = (*run).clone();
         let to_list = |ops: Vec<usize>| ops.into_iter().map(|i| list_index[i]).collect();
+        let (into_bed, outside_stock) = stock_checks(page, &operations, &list_index, &job);
         CncJobView {
+            into_bed,
+            outside_stock,
             kinds: operations.iter().map(|op| op.settings.kind).collect(),
             tool_ids: operations.iter().map(|op| op.tool.id.clone()).collect(),
             item_nodes,
@@ -481,4 +490,34 @@ fn refed(job: &CncJob, operations: &[JobOperation]) -> CncJob {
         runs,
         drills: job.drills.clone(),
     }
+}
+
+/// The stock's checks of the job of `operations` (at `list_index` in the page's list): the
+/// operations whose Depth passes its allowance with how far, and those cutting outside it
+/// (criteria 126, 127). The stock only checks; the moves are the same with it.
+fn stock_checks(
+    page: &CncPage,
+    operations: &[JobOperation],
+    list_index: &[usize],
+    job: &CncJob,
+) -> (Vec<(usize, f64)>, Vec<usize>) {
+    let Some(stock) = page.stock else {
+        return (Vec::new(), Vec::new());
+    };
+    let into_bed = operations
+        .iter()
+        .zip(list_index)
+        .filter_map(|(op, &list)| {
+            curvyo_cnc_core::into_bed_mm(op.settings.depth.get(), &stock).map(|by| (list, by))
+        })
+        .collect();
+    let radius: Vec<f64> = operations
+        .iter()
+        .map(|op| op.tool.diameter.get() / 2.0)
+        .collect();
+    let outside = curvyo_cnc_core::outside_stock(job, &stock, &radius)
+        .into_iter()
+        .map(|i| list_index[i])
+        .collect();
+    (into_bed, outside)
 }

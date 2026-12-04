@@ -192,6 +192,8 @@ fn submit(bench: &mut Bench, n: u128, text: &str) -> Vec<Message> {
                 job_id: job_id(n),
                 name: "t.gcode".into(),
                 kind: JobKind::Job,
+                dialect: curvyo_connector_core::Dialect::Gcode,
+                mode: Some(curvyo_connector_core::JobMode::Laser),
                 bytes: text.len() as u64,
                 sha256: "0".repeat(64),
             },

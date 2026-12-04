@@ -35,6 +35,8 @@ pub(in crate::session) struct StitchInput {
     /// The operation's order settings: Order, Travel and Ties shape the item's stitches
     /// (`adrs.md` EM43).
     sewing: curvyo_embroidery_core::SewingOrder,
+    /// The operation's motif, sett and grid origin (`specs/0160` criteria 147, 149 to 151).
+    pattern: curvyo_embroidery_core::PatternInput,
 }
 
 /// The cache of the embroidery page's stitches.
@@ -70,8 +72,7 @@ fn stroke_mm(object: &ObjectSnapshot) -> f64 {
 
 fn build(input: &StitchInput) -> ItemStitches {
     item_stitches(
-        input.kind,
-        input.settings,
+        (input.kind, input.settings, &input.pattern),
         input.sewing,
         &input.item,
         input.centre,
@@ -81,7 +82,10 @@ fn build(input: &StitchInput) -> ItemStitches {
 
 fn shift(from: &StitchInput, to: &StitchInput) -> Option<Vec2> {
     // A Guided area's rows hang on its guide, which need not move with it.
+    // A Cross stitch's grid stays at the page origin, so its crosses do not move with the area.
     let same = from.kind == to.kind
+        && from.kind != OpKind::CrossStitch
+        && from.pattern == to.pattern
         && from.settings == to.settings
         && from.centre == to.centre
         && from.max_stitch == to.max_stitch
@@ -145,8 +149,14 @@ impl Session {
             &super::sewing::SewingRecords,
             &DocumentRead,
         ),
+        pattern: Option<&super::patterns::OpPattern>,
     ) -> Option<StitchInput> {
         let kind = EmbroideryPage::kind_of(op)?;
+        // `adrs.md` EM52: the motif item is never sewn by its own operation.
+        let pattern = pattern.cloned().unwrap_or_default();
+        if pattern.motif.is_some() && super::super::output::select_id(leaf) == pattern.motif {
+            return None;
+        }
         let outlines = super::job::outlines_of(geometry);
         if outlines.is_empty() {
             return None;
@@ -164,6 +174,7 @@ impl Session {
             }
         };
         let width = object.or(node).map_or(0.0, stroke_mm);
+        let lettering = self.lettering_of(object.or(node), outlines.len());
         let mut item = PlanItem {
             outlines,
             stroke_width: Mm::saturating(width),
@@ -172,6 +183,7 @@ impl Session {
             guide: Self::guide_of(guides, op.id, leaf),
             centre: None,
             sewing: curvyo_embroidery_core::ItemSewing::default(),
+            lettering,
         };
         item.centre = self.own_centre_of(centres, op, leaf, &item).0;
         item.sewing = super::sewing::item_sewing(records, op, leaf, &item).0;
@@ -185,6 +197,7 @@ impl Session {
             settings: page.effective(kind, op).0,
             centre: page.page_centre(),
             max_stitch: page.copy.values.max_stitch,
+            pattern: pattern.input,
         })
     }
 
@@ -200,6 +213,12 @@ impl Session {
         let centres = self.centre_records(page);
         let records = self.sewing_records(page);
         let read = self.document_read();
+        let patterns: std::collections::HashMap<NodeId, super::patterns::OpPattern> = page
+            .operations
+            .iter()
+            .map(|op| op.id)
+            .zip(self.embroidery_patterns(page, &manufacturing))
+            .collect();
         let input = |op: &OperationSnapshot,
                      leaf: &IndexedLeaf,
                      geometry: &LeafGeometry,
@@ -209,6 +228,7 @@ impl Session {
                 op,
                 (leaf, geometry, object),
                 (&guides, &centres, &records, &read),
+                patterns.get(&op.id),
             )
         };
         let family = Family {
@@ -262,7 +282,15 @@ pub(in crate::session) fn effect_list(
                 )
             };
             let mut lines = DrawList::default();
-            for run in &placed.effect.runs {
+            // `specs/0160` criterion 151: a Tartan's runs carry their own threads.
+            let own = EmbroideryPage::settings_of(kind, op).1;
+            for (k, run) in placed.effect.runs.iter().enumerate() {
+                let (thread, casing) = if placed.effect.colours.is_empty() {
+                    (thread, casing)
+                } else {
+                    let t = super::draw::rgba(placed.effect.thread_of(k, own));
+                    (t, super::draw::casing(t))
+                };
                 for pair in run.windows(2) {
                     let (a, b) = (at(pair[0]), at(pair[1]));
                     push_thick_line(&mut list, a, b, width + 2.0 * px, casing);
@@ -301,7 +329,7 @@ pub(in crate::session) fn effect_list(
 
 /// The dashes of the polyline `points`, `on` long with `off` between them, from its start; a
 /// dash that turns a corner is split there.
-fn dashes(points: &[Point], on: f64, off: f64) -> Vec<(Point, Point)> {
+pub(super) fn dashes(points: &[Point], on: f64, off: f64) -> Vec<(Point, Point)> {
     let mut out = Vec::new();
     if on <= 0.0 || off <= 0.0 {
         return out;

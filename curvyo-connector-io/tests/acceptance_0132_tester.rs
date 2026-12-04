@@ -49,6 +49,8 @@ fn submit(conn: &mut Connection, job: Uuid, name: &str, text: &str, kind: JobKin
         job_id: job,
         name: name.to_owned(),
         kind,
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: text.len() as u64,
         sha256: sha_hex(text),
     })

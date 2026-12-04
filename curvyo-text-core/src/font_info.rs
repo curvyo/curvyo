@@ -8,6 +8,10 @@ use skrifa::{FontRef, MetadataProvider, Tag};
 
 use crate::face::{Face, Source};
 
+/// The start of name ID 10 in an outline font the stitch font converter made
+/// (`specs/0160-embroidery` EM64): only such bytes may borrow an installed font's stitch data.
+pub const STITCH_OUTLINE_MARKER: &str = "Outlines made by Curvyo from the Ink/Stitch font";
+
 /// How a face's file is built (criterion 2, Format).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FontFormat {
@@ -26,6 +30,8 @@ pub enum FontFormat {
     },
     /// An SVG font (single-line).
     SvgFont,
+    /// An Ink/Stitch embroidery font (a zip of its folder, `specs/0160-embroidery`).
+    InkStitch,
 }
 
 /// The info fields of one face; `None` where the font states nothing.
@@ -53,6 +59,8 @@ pub struct FontInfo {
     pub fs_type: Option<u16>,
     /// `maxp` glyph count; an SVG font's `<glyph>` count.
     pub glyphs: u32,
+    /// Name ID 10 begins with [`STITCH_OUTLINE_MARKER`]: the stitch font converter made it.
+    pub curvyo_stitch_outline: bool,
 }
 
 /// The faces a collection declares (bytes 8 to 11 of a `ttcf` header).
@@ -104,6 +112,8 @@ fn opentype_info(bytes: &[u8], index: u32) -> Option<FontInfo> {
         licence_url: name(&font, 14),
         fs_type: os2.map(|os2| os2.fs_type()),
         glyphs: font.maxp().map_or(0, |maxp| u32::from(maxp.num_glyphs())),
+        curvyo_stitch_outline: name(&font, 10)
+            .is_some_and(|text| text.starts_with(STITCH_OUTLINE_MARKER)),
     })
 }
 
@@ -121,6 +131,7 @@ const fn stated_nothing(format: FontFormat, glyphs: u32) -> FontInfo {
         licence_url: None,
         fs_type: None,
         glyphs,
+        curvyo_stitch_outline: false,
     }
 }
 
@@ -137,5 +148,14 @@ pub fn font_info(face: &Face) -> FontInfo {
             FontFormat::SvgFont,
             u32::try_from(font.glyphs.len().saturating_sub(1)).unwrap_or(u32::MAX),
         ),
+        // Its licence as stated: the licence file's text, else `font_license`; `None` when it
+        // states none (`specs/0160-embroidery` criterion 161, Frage 512 B).
+        Source::Stitch(font) => FontInfo {
+            licence: font.licence().map(str::to_owned),
+            ..stated_nothing(
+                FontFormat::InkStitch,
+                u32::try_from(font.glyph_count()).unwrap_or(u32::MAX),
+            )
+        },
     }
 }

@@ -121,6 +121,9 @@ impl FontLibrary {
     }
 
     fn set_override(&mut self, tag: BuiltInTag, key: &str, state: Option<bool>) {
+        if tag == BuiltInTag::Embroidery {
+            return;
+        }
         let over = self.overrides.entry(tag).or_default();
         over.added.remove(key);
         over.removed.remove(key);

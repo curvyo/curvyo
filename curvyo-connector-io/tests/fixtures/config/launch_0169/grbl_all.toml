@@ -1,4 +1,4 @@
-format = 1
+format = 2
 name = "Diode laser"
 listen = "0.0.0.0:9000"
 require_home = true

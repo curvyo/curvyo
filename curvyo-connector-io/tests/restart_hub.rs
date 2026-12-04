@@ -71,6 +71,8 @@ fn stopped(hub: &Hub, t0: Instant) -> Instant {
         job_id: id(),
         name: "sign.gcode".into(),
         kind: JobKind::Job,
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: text.len() as u64,
         sha256: sha(&text),
     };
@@ -197,6 +199,8 @@ fn under_require_local_start_the_restart_waits_for_enter() {
         job_id: id(),
         name: "sign.gcode".into(),
         kind: JobKind::Job,
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: text.len() as u64,
         sha256: sha(&text),
     };

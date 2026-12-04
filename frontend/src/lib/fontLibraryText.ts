@@ -36,6 +36,8 @@ export interface AddResult {
   present: string[];
   notFonts: string[];
   archives?: ArchiveResult[];
+  /** The desktop's Ink/Stitch zips (`specs/0160-embroidery` criterion 161). */
+  stitch?: { name: string; outcome: "added" | "present" | "failed" }[];
 }
 
 /** The notice of an Add (criteria 22, 23): what happened, the names of the refused and present
@@ -150,6 +152,9 @@ export function chipTooltip(source: string): string | null {
   }
   if (source === "detected:single_line") {
     return "Detected: single-line font";
+  }
+  if (source === "detected:stitch") {
+    return "Detected: Ink/Stitch font";
   }
   if (source.startsWith("detected:")) {
     const pieces = Number(source.slice("detected:".length));

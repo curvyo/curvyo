@@ -475,7 +475,15 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
     async sendPage(
       profileId: string,
       address: string,
-      job: { token: number; name: string; bytes: Uint8Array; start?: boolean },
+      job: {
+        token: number;
+        name: string;
+        bytes: Uint8Array;
+        start?: boolean;
+        /** The page's dialect and mode as the session built the job (`specs/0159` criterion 96). */
+        dialect?: string;
+        mode?: string | null;
+      },
       settleSend: (accepted: boolean) => void,
       timedOut?: () => void,
     ): Promise<void> {
@@ -503,7 +511,7 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
       try {
         answer = await host.invoke<PageSendAnswer>(
           "connector_send_page_job",
-          { profileId, address, name: job.name, start },
+          { profileId, address, name: job.name, start, dialect: job.dialect, mode: job.mode ?? null },
           job.bytes,
         );
       } catch {

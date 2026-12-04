@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::Peer;
 use crate::focus::{PulseLength, PulsePower};
-use crate::jog::{Feed, JogAxis, JogDirection, TravelBox};
+use crate::jog::{Feed, JogAxis, JogDirection, TravelBox, ZeroAxes};
 use crate::message::Message;
 use crate::millimetres::Millimetres;
 
@@ -78,6 +78,16 @@ pub enum Event {
     },
     /// The controller holds the job (asked for or not): `Running` becomes `Paused`.
     Held,
+    /// The controller holds the job at a tool change's `M0`: GRBL stands Idle with every line
+    /// before it answered; `Running` becomes `Paused`, and Jog, Zero and Home are taken
+    /// (`specs/0161` criterion 99).
+    ChangeHeld,
+    /// The connector wrote `line` itself, on the resume from a tool change's hold (`specs/0161`
+    /// 99): for `jobs.log`; the job machine changes nothing.
+    LineAdded {
+        /// The line ("G90 G0 Z30").
+        line: String,
+    },
     /// The controller runs the held job again.
     Resumed,
     /// The controller confirms that a stop ended: the job is `Done { Stopped }`.
@@ -221,6 +231,11 @@ pub enum ControllerCommand {
     },
     /// End the jog now; the position stays.
     JogCancel,
+    /// Make the head's place the work zero of `axes` (`specs/0161` criterion 97).
+    SetZero {
+        /// X and Y, or Z.
+        axes: ZeroAxes,
+    },
     /// Move the head with the laser off to `target` (job file coordinates), already clamped to
     /// the travel by core; the controller clamps it again with the same inputs before it writes
     /// the jog and answers with `GoToTarget`, the target it moves to (`specs/0118` 2d, P4).

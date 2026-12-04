@@ -12,6 +12,7 @@ mod jog;
 mod list;
 mod restart;
 mod store;
+mod zero;
 
 pub use confirm::{Confirmation, Confirms, Peer, People, StartRule};
 pub use event::{ControllerCommand, Event};
@@ -21,11 +22,13 @@ use std::time::Duration;
 
 use uuid::Uuid;
 
-use crate::assembly::{Assembly, Job};
+use crate::assembly::{Assembly, Job, JobShape};
 pub(crate) use crate::count::count;
 use crate::job_list::JobList;
 use crate::jog::TravelBox;
-use crate::message::{ErrorCode, JobKind, Message, Progress, RejectReason, State};
+use crate::message::{
+    Dialect, ErrorCode, JobKind, JobMode, Message, Progress, RejectReason, State,
+};
 use crate::millimetres::Millimetres;
 use focus::FocusRun;
 use frame::FrameRun;
@@ -90,6 +93,8 @@ struct Held {
 #[allow(clippy::struct_excessive_bools)] // independent flags of the job machine, each read on its own
 pub struct Machine {
     options: Options,
+    /// The controller's dialect and, for G-code, its mode: what a job must match.
+    speaks: (Dialect, Option<JobMode>),
     /// Pause, Resume and Stop wait for the controller's `Held`, `Resumed` and `Stopped`.
     confirm: bool,
     state: State,
@@ -156,6 +161,8 @@ pub struct Machine {
     breaks: u64,
     /// Entries a Stop interrupted, with the break count then (`specs/0118` adrs R4, Frage 390 C).
     unbroken: Vec<(Uuid, u64)>,
+    /// The job holds at a tool change's `M0`: its comment (`specs/0161` 99, adrs CN41).
+    change_hold: Option<String>,
 }
 
 /// Controller states in which no job may start (`specs/0127` G4): the door, check mode, sleep.
@@ -167,6 +174,7 @@ impl Machine {
     pub fn new(options: Options) -> Self {
         Self {
             options,
+            speaks: (Dialect::Gcode, Some(JobMode::Laser)),
             confirm: false,
             state: State::NoController,
             assembly: None,
@@ -203,6 +211,7 @@ impl Machine {
             entering: false,
             breaks: 0,
             unbroken: Vec::new(),
+            change_hold: None,
         }
     }
 
@@ -213,6 +222,16 @@ impl Machine {
         Self {
             confirm: true,
             ..Self::new(options)
+        }
+    }
+
+    /// The machine for a controller of `dialect` and, for G-code, `mode` (a new machine speaks
+    /// G-code for a laser): jobs of another dialect or mode are refused (`specs/0159` 95).
+    #[must_use]
+    pub fn speaking(self, dialect: Dialect, mode: Option<JobMode>) -> Self {
+        Self {
+            speaks: (dialect, mode),
+            ..self
         }
     }
 
@@ -309,6 +328,7 @@ impl Machine {
             work_offset: self.wco,
             frame_id: self.shown_frame_id(),
             target: self.shown_target(),
+            tool_change: self.shown_tool_change(),
         }
     }
 
@@ -376,6 +396,11 @@ impl Machine {
         if state != State::Jogging {
             self.jog = None;
         }
+        // A jog or Home of a tool change's hold keeps it; any other state ends it (CN41).
+        let home_waits = state == State::AwaitingLocalStart && self.waiting == Waiting::Home;
+        if !matches!(state, State::Paused | State::Jogging | State::Homing) && !home_waits {
+            self.change_hold = None;
+        }
         let point_waits = state == State::AwaitingLocalStart && self.waiting == Waiting::Point;
         if !matches!(state, State::Focusing | State::Pulsing) && !point_waits {
             self.focus = None;
@@ -433,18 +458,36 @@ impl Machine {
             Message::GetStatus => out.messages.push(self.status()),
             Message::SubmitJob {
                 job_id,
+                kind: JobKind::Frame,
+                dialect,
+                ..
+            } if dialect != Dialect::Gcode || self.speaks.0 != Dialect::Gcode => {
+                Self::reject(out, job_id, RejectReason::DialectMismatch);
+            }
+            Message::SubmitJob {
+                job_id,
                 name,
                 kind: JobKind::Frame,
                 bytes,
                 sha256,
+                ..
             } => self.submit_frame((job_id, name), (bytes, sha256), peer, out),
             Message::SubmitJob {
                 job_id,
                 name,
                 kind,
+                dialect,
+                mode,
                 bytes,
                 sha256,
-            } => self.submit(job_id, name, kind, (bytes, sha256), &peer.name, out),
+            } => {
+                let shape = JobShape {
+                    kind,
+                    dialect,
+                    mode,
+                };
+                self.submit(job_id, name, shape, (bytes, sha256), &peer.name, out);
+            }
             Message::MoveJob { .. } | Message::RemoveJob { .. } | Message::SetRunNext { .. } => {
                 self.list_message(&message, peer, out);
             }
@@ -467,6 +510,7 @@ impl Machine {
             Message::Jog { .. } | Message::JogKeep | Message::JogStop => {
                 self.jog_message(&message, out);
             }
+            Message::SetZero { axes } => self.set_zero(axes, out),
             Message::GoToPoint { x, y, pulse } => self.go_to_point([x, y], pulse, peer, out),
             _ => Self::error(
                 out,

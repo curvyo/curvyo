@@ -75,6 +75,19 @@ impl Default for ServerTiming {
     }
 }
 
+/// `timing` with the homing limit of the configuration; the key at its default leaves the
+/// caller's limit (the tests shorten it).
+fn homing_timing(timing: Timing, homing_timeout_s: u32) -> Timing {
+    Timing {
+        homing: if homing_timeout_s == curvyo_connector_core::DEFAULT_HOMING_TIMEOUT_S {
+            timing.homing
+        } else {
+            std::time::Duration::from_secs(u64::from(homing_timeout_s))
+        },
+        ..timing
+    }
+}
+
 /// The controller a configuration names.
 #[must_use]
 pub fn choice_of(
@@ -86,20 +99,29 @@ pub fn choice_of(
         C::GrblSerial {
             port,
             baud,
+            spindle,
             homing_timeout_s,
         } => ControllerChoice::Serial(crate::hub::SerialSettings {
             port: port.clone(),
             baud: *baud,
+            spindle: *spindle,
+            timing: homing_timing(timing, *homing_timeout_s),
+            cutter: None,
+        }),
+        C::HpglSerial {
+            port,
+            baud,
+            flow_control,
+        } => ControllerChoice::Serial(crate::hub::SerialSettings {
+            port: port.clone(),
+            baud: *baud,
             spindle: false,
-            timing: crate::grbl::Timing {
-                // The key at its default leaves the caller's limit (the tests shorten it).
-                homing: if *homing_timeout_s == curvyo_connector_core::DEFAULT_HOMING_TIMEOUT_S {
-                    timing.homing
-                } else {
-                    std::time::Duration::from_secs(u64::from(*homing_timeout_s))
-                },
-                ..timing
-            },
+            timing,
+            cutter: Some(*flow_control),
+        }),
+        C::GpglUsb { device } => ControllerChoice::Usb(crate::hub::UsbSettings {
+            device: device.clone(),
+            timing,
         }),
         C::Fake {
             lines_per_second,

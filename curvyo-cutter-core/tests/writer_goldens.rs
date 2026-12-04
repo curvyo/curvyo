@@ -87,6 +87,7 @@ fn operation(name: &str, kind: OpKind, passes: u64, outlines: Vec<ItemOutline>) 
             .map(|(n, outline)| JobItem {
                 outlines: vec![outline],
                 stacking: u32::try_from(n).unwrap(),
+                design: u32::try_from(n).unwrap(),
             })
             .collect(),
         material: None,
@@ -465,6 +466,7 @@ fn c61_a_test_cut_writes_each_cell_at_its_pressure() {
                         closed: true,
                     }],
                     stacking: u32::from(i) * 2 + n,
+                    design: u32::from(i) * 2 + n,
                 })
                 .collect()
         })

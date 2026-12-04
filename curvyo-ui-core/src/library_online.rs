@@ -10,6 +10,8 @@ use curvyo_library_core::{
 };
 
 use crate::library_index::IndexedDocument;
+use crate::library_online_fonts::push_fonts;
+pub use crate::library_online_fonts::{FontInstall, failure_line as font_failure_line};
 use crate::library_online_icons::push_iconify;
 use crate::library_online_templates::push_templates;
 pub use crate::library_online_text::*;
@@ -22,6 +24,10 @@ pub const ONLINE_HEADING: &str = "Online";
 pub const READY_NAME: &str = "Curvyo catalogue";
 /// The key of the ready entry's row.
 pub const READY_KEY: &str = "r:ready";
+/// The ready stitch font entry's name (`specs/0160-embroidery` criterion 175).
+pub const READY_STITCH_FONTS_NAME: &str = "Curvyo stitch fonts";
+/// The key of the ready stitch font entry's row.
+pub const READY_STITCH_FONTS_KEY: &str = "r:stitch-fonts";
 /// Icon cells per row (UX notes 6).
 pub const CELLS_PER_ROW: usize = 5;
 
@@ -75,6 +81,8 @@ pub struct OnlineExtra {
     pub size: String,
     /// "Font not included" when the template's fonts are withheld.
     pub font_note: String,
+    /// A stitch font row's action: `install`, `update`, `installed` or empty.
+    pub font_action: String,
     /// Whether a template has a thumbnail to fetch.
     pub thumbnail: bool,
     /// Whether Load is offered.
@@ -126,6 +134,9 @@ pub struct OnlineSourceView<'a> {
     pub templates: &'a HashMap<String, IndexedDocument>,
     /// The templates whose download or check failed, by template path.
     pub refused: &'a HashMap<String, Failure>,
+    /// What the maker's font library says of each font of the index, by font path, and the
+    /// installed fonts the index no longer lists (`specs/0160-embroidery` criteria 176, 179).
+    pub fonts: &'a HashMap<String, FontInstall>,
 }
 
 /// What the tree shows of the Online group.
@@ -134,6 +145,8 @@ pub struct OnlineView<'a> {
     pub sources: Vec<OnlineSourceView<'a>>,
     /// Whether the ready Curvyo catalogue is offered (it is not an added source).
     pub ready_offered: bool,
+    /// Whether the ready stitch font entry is offered (it is not an added source either).
+    pub stitch_fonts_offered: bool,
     /// The expanded row keys.
     pub expanded: &'a HashSet<String>,
     /// The search text.
@@ -167,7 +180,10 @@ pub fn online_rows(view: &OnlineView<'_>) -> Vec<LibraryRow> {
         ..plain_row(String::new(), RowKind::Heading, 0, ONLINE_HEADING, "")
     }];
     if view.ready_offered && !searching {
-        rows.push(ready_row());
+        rows.push(ready_row(READY_KEY, READY_NAME));
+    }
+    if view.stitch_fonts_offered && !searching {
+        rows.push(ready_row(READY_STITCH_FONTS_KEY, READY_STITCH_FONTS_NAME));
     }
     for source in &view.sources {
         push_source(&mut rows, source, view);
@@ -178,15 +194,15 @@ pub fn online_rows(view: &OnlineView<'_>) -> Vec<LibraryRow> {
     rows
 }
 
-fn ready_row() -> LibraryRow {
+fn ready_row(key: &str, name: &str) -> LibraryRow {
     LibraryRow {
         online: Some(OnlineExtra {
             glyph: "ready".to_owned(),
             host: READY_HOST.to_owned(),
             ..OnlineExtra::default()
         }),
-        label: format!("{READY_NAME}, Git catalogue, not added"),
-        ..plain_row(READY_KEY.to_owned(), RowKind::Ready, 0, READY_NAME, "")
+        label: format!("{name}, Git catalogue, not added"),
+        ..plain_row(key.to_owned(), RowKind::Ready, 0, name, "")
     }
 }
 
@@ -203,7 +219,10 @@ fn push_source(rows: &mut Vec<LibraryRow>, source: &OnlineSourceView<'_>, view: 
     let mut body = Vec::new();
     let mut opened = view.expanded.contains(&key);
     match source.kind {
-        SourceKind::Git => push_templates(&mut body, source, view),
+        SourceKind::Git => {
+            push_templates(&mut body, source, view);
+            push_fonts(&mut body, source, view);
+        }
         SourceKind::Iconify => push_iconify(&mut body, source, view),
     }
     if searching {
@@ -213,6 +232,13 @@ fn push_source(rows: &mut Vec<LibraryRow>, source: &OnlineSourceView<'_>, view: 
     }
     let host = host_of(source.address).unwrap_or_default();
     let (count_word, count) = match source.kind {
+        SourceKind::Git
+            if source
+                .catalogue
+                .is_some_and(|c| c.templates.is_empty() && !c.fonts.is_empty()) =>
+        {
+            ("font", source.catalogue.map(|c| c.fonts.len()))
+        }
         SourceKind::Git => ("template", source.catalogue.map(|c| c.templates.len())),
         SourceKind::Iconify => ("icon set", source.sets.map(<[IconSet]>::len)),
     };

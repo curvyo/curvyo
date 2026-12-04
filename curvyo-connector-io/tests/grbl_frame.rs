@@ -169,6 +169,8 @@ fn f3_laser_mode_off_does_not_refuse_a_frame_but_still_refuses_a_job() {
             job_id: common::grbl_bench::job_id(77),
             name: "job".into(),
             kind: curvyo_connector_core::JobKind::Job,
+            dialect: curvyo_connector_core::Dialect::Gcode,
+            mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: 3,
             sha256: String::new(),
         },

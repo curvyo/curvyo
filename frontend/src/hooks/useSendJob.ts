@@ -15,7 +15,8 @@ export interface SendApi {
   press: (start: boolean) => Promise<void>;
   /** Tells the session how this app stands to the page's connector (`set_send_link`). */
   applyLink: (profileId: string, spelling: string) => void;
-  /** Tells the session the connector's last status (`set_send_machine`). */
+  /** Tells the session the connector's last status (`set_send_machine`) and its controller's
+   * dialect and mode (`set_send_controller`, `specs/0159` criterion 95). */
   applyMachine: (entry: LinkEntry) => void;
   /** Whether a press now also starts: the session's rule over the link store's latest status of
    * `profileId`, read at the press (`0134` UX P4). */
@@ -56,10 +57,14 @@ export function useSendJob(editor: JobExportEditor): SendApi {
   const applyMachine = useCallback(
     (entry: LinkEntry) => {
       const [state, word] = machineOf(entry);
+      const dialect = entry.controller?.dialect ?? "";
+      const mode = entry.controller?.mode ?? "";
+      const told = `${state}|${word}|${dialect}|${mode}`;
       const session = getSession();
-      if (!session || toldMachine.current === `${state}|${word}`) return;
-      toldMachine.current = `${state}|${word}`;
+      if (!session || toldMachine.current === told) return;
+      toldMachine.current = told;
       session.set_send_machine(state, word);
+      session.set_send_controller(dialect, mode);
       sync();
     },
     [getSession, sync],
@@ -68,9 +73,13 @@ export function useSendJob(editor: JobExportEditor): SendApi {
     (profileId: string) => {
       const session = getSession();
       if (!session) return false;
-      const [state, word] = machineOf(linkStore.get(profileId));
-      toldMachine.current = `${state}|${word}`;
+      const entry = linkStore.get(profileId);
+      const [state, word] = machineOf(entry);
+      const dialect = entry.controller?.dialect ?? "";
+      const mode = entry.controller?.mode ?? "";
+      toldMachine.current = `${state}|${word}|${dialect}|${mode}`;
       session.set_send_machine(state, word);
+      session.set_send_controller(dialect, mode);
       const starts = session.send_will_start();
       sync();
       return starts;
@@ -83,9 +92,9 @@ export function useSendJob(editor: JobExportEditor): SendApi {
     if (!session) return;
     const job = session.send_job();
     if (!job) return;
-    const { bytes, name, profile_id: profile, address: to, token } = job;
+    const { bytes, name, profile_id: profile, address: to, token, dialect, mode } = job;
     sync();
-    await linkStore.sendPage(profile, to, { token, name, bytes, start }, (accepted) => {
+    await linkStore.sendPage(profile, to, { token, name, bytes, start, dialect, mode: mode ?? null }, (accepted) => {
       const now = getSession();
       if (!now) return;
       if (accepted) {

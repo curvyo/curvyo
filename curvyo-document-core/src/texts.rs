@@ -12,7 +12,7 @@ use crate::style_model::Style;
 use crate::text_chars::{self, TextChars};
 use crate::text_codec::{self, SHAPE_TEXT};
 use crate::text_model::{
-    FontKind, FontRef, MAX_TEXT_CHARS, MAX_TEXT_SIZE, MIN_TEXT_SIZE, TextLayoutValues, TextSnapshot,
+    FontRef, MAX_TEXT_CHARS, MAX_TEXT_SIZE, MIN_TEXT_SIZE, TextLayoutValues, TextSnapshot,
 };
 use crate::units::Length;
 
@@ -197,7 +197,7 @@ impl Document {
             on_path: None,
             source: None,
         });
-        if font.kind == FontKind::SingleLine
+        if font.kind.is_single_line()
             && let Ok(meta) = self.text_meta(id)
         {
             apply_single_line_stroke(&meta);
@@ -326,7 +326,7 @@ impl Document {
         for (meta, (_, font)) in metas.iter().zip(fonts) {
             if text_codec::read_font(meta).as_ref() != Some(font) {
                 text_codec::write_font(meta, font);
-                if font.kind == FontKind::SingleLine {
+                if font.kind.is_single_line() {
                     apply_single_line_stroke(meta);
                 }
             }

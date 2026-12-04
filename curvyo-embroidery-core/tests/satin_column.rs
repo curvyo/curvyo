@@ -32,6 +32,7 @@ fn item(outlines: Vec<ItemOutline>, stroke: f64, width_points: Vec<WidthPoint>) 
         guide: None,
         centre: None,
         sewing: curvyo_embroidery_core::ItemSewing::default(),
+        lettering: None,
     }
 }
 
@@ -46,6 +47,7 @@ fn column(items: Vec<PlanItem>, edits: &[(&str, &str)]) -> PlanOperation {
         thread: ThreadColour::parse("#1F4E9C").unwrap(),
         items,
         sewing: curvyo_embroidery_core::SewingOrder::default(),
+        pattern: curvyo_embroidery_core::PatternInput::default(),
     }
 }
 
@@ -181,6 +183,7 @@ fn c67_the_settings_store_their_keys_and_damage_reads_as_the_default() {
             "contour",
             "contour_inset_mm",
             "contour_stitch_mm",
+            "max_width_mm",
             "pull_comp_mm",
             "short_distance_mm",
             "short_inset_pct",

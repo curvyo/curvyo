@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{
-    ErrorCode, JobKind, MAX_CHUNK_BYTES, MAX_JOB_BYTES, Message, RejectReason, State,
+    ErrorCode, JobKind, JobShape, MAX_CHUNK_BYTES, MAX_JOB_BYTES, Message, RejectReason, State,
 };
 use ring::digest;
 use ring::rand::{SecureRandom, SystemRandom};
@@ -107,7 +107,9 @@ impl Connection {
     }
 
     /// [`Self::send_job_with_id`] for a job of `kind`: a frame (`specs/0118` 2b) is sent the same
-    /// way and answered with `JobAccepted` once the connector has checked its words.
+    /// way and answered with `JobAccepted` once the connector has checked its words. A job takes
+    /// the dialect and mode the connector reported for its controller (a file from disk is what
+    /// the maker says it is), a frame is G-code for a laser.
     ///
     /// # Errors
     /// As [`Self::send_job`]; a frame with a word it may not hold is `NotAFrame`.
@@ -119,12 +121,44 @@ impl Connection {
         text: &str,
         deadline: Instant,
     ) -> Result<SentJob, SendError> {
+        let shape = match (kind, self.greeting.controller.as_ref()) {
+            (JobKind::Job, Some(info)) => JobShape {
+                kind,
+                dialect: info.dialect,
+                mode: info.mode,
+            },
+            _ => JobShape::laser(kind),
+        };
+        self.send_shaped(job_id, shape, name, text, deadline)
+    }
+
+    /// [`Self::send_kind`] with the job's own dialect and mode, as the page that built it says
+    /// (`specs/0159` criteria 94 to 96): the connector refuses a job its controller does not speak.
+    ///
+    /// # Errors
+    /// As [`Self::send_job`]; `DialectMismatch` or `ModeMismatch` for a job of another dialect
+    /// or mode.
+    pub fn send_shaped(
+        &mut self,
+        job_id: Uuid,
+        shape: JobShape,
+        name: &str,
+        text: &str,
+        deadline: Instant,
+    ) -> Result<SentJob, SendError> {
+        let JobShape {
+            kind,
+            dialect,
+            mode,
+        } = shape;
         let bytes = text.len() as u64;
         let sha256 = hex::encode(digest::digest(&digest::SHA256, text.as_bytes()).as_ref());
         self.send(&Message::SubmitJob {
             job_id,
             name: name.to_owned(),
             kind,
+            dialect,
+            mode,
             bytes,
             sha256,
         })?;
@@ -149,7 +183,7 @@ impl Connection {
             } = message
                 && accepted == job_id
             {
-                let lines = u32::try_from(text.lines().count()).unwrap_or(u32::MAX);
+                let lines = dialect.command_count(text);
                 return Ok(SentJob {
                     job_id,
                     lines,
@@ -177,6 +211,8 @@ impl Connection {
             job_id,
             name: name.to_owned(),
             kind: JobKind::Job,
+            dialect: curvyo_connector_core::Dialect::Gcode,
+            mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: size,
             sha256: String::new(),
         })?;

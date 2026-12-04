@@ -43,6 +43,8 @@ mod clone_view;
 mod clones;
 mod close_path;
 mod cnc;
+#[cfg_attr(not(target_arch = "wasm32"), allow(unused_imports))]
+pub use cnc::view3d::{Frame3d, LineVertex};
 mod colour_pick;
 mod combine;
 mod context;
@@ -434,6 +436,8 @@ pub use trace_pick::TracePickMode;
 pub use trace_text_write::TracedText;
 pub use weld::WeldOutcome;
 
+#[cfg(target_arch = "wasm32")]
+pub use embroidery::EmbroideryImportOutcome;
 pub use open_error::map_open_error;
 pub use svg_export::SvgExportResult;
 #[cfg(target_arch = "wasm32")]
@@ -1126,6 +1130,8 @@ impl Session {
         if tool != self.tool {
             self.centre_lines_close();
         }
+        // A tool press leaves a CNC page's 3D view (`specs/0161` criterion 117, UX N50).
+        self.leave_cnc_3d();
         self.end_width_wheel();
         self.width_edit = None;
         // Another tool releases the ink and leaves the Handwriting mode (`0158` slice 6

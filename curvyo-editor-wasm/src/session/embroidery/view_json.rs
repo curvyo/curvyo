@@ -146,6 +146,9 @@ impl Session {
             }
             // `ux-notes.md` 23.2: the item part, while a selected item runs in the row.
             row["itemSewing"] = self.item_sewing_view(op.id).unwrap_or(Value::Null);
+            if let Some(kind) = EmbroideryPage::kind_of(op) {
+                self.pattern_row(kind, op, row);
+            }
         }
         Some(json!({
             "id": page.id.full_id(),
@@ -186,6 +189,116 @@ impl Session {
             "notice": (page.copy_damaged + job.damaged + page.fabric.as_ref().map_or(0, |f| f.damaged) > 0)
                 .then_some("Some stored values could not be read and show their defaults."),
         }))
+    }
+
+    /// The pattern parts of row `row` of operation `op` (`ux-notes.md` 26.3 to 26.7): the Motif
+    /// row, a fill's Pattern group, a Tartan's sett and swatch colours, and line 3's pattern words.
+    fn pattern_row(
+        &self,
+        kind: OpKind,
+        op: &curvyo_document_core::OperationSnapshot,
+        row: &mut Value,
+    ) {
+        let (patterns, _) = EmbroideryPage::patterns_of(kind, op);
+        let read = self.object_read();
+        let motif = patterns
+            .motif_of(kind)
+            .filter(|&id| read.get(id).is_some())
+            .map(|id| json!({ "id": id, "name": curvyo_ui_core::object_name(&read, id) }));
+        let takes_motif = kind == OpKind::PatternStitch || kind.takes_fill_pattern();
+        if takes_motif {
+            let targets = self.selection_targets().targets;
+            let cause = match targets.as_slice() {
+                [one] => self.motif_cause(kind, *one),
+                _ => Some("Not one path selected"),
+            };
+            row["motif"] = motif.clone().unwrap_or(Value::Null);
+            row["motifCause"] = cause.map_or(Value::Null, Value::from);
+        }
+        let line3 = row["line3"].as_str().unwrap_or_default().to_owned();
+        match kind {
+            OpKind::PatternStitch if motif.is_none() => {
+                row["line3"] = json!("No motif: running stitch");
+            }
+            OpKind::Tartan => {
+                let mut colours: Vec<String> = Vec::new();
+                for stripe in &patterns.sett {
+                    if !colours.contains(&stripe.thread.hex()) {
+                        colours.push(stripe.thread.hex());
+                    }
+                }
+                let n = colours.len();
+                row["line3"] = json!(format!(
+                    "{n} {}, {line3}",
+                    if n == 1 { "colour" } else { "colours" }
+                ));
+                row["sett"] = patterns
+                    .sett
+                    .iter()
+                    .map(|s| json!({ "colour": s.thread.hex(), "widthMm": s.width_mm }))
+                    .collect();
+                row["swatch"] = colours.into_iter().take(4).collect();
+            }
+            _ if kind.takes_fill_pattern() => {
+                row["fillPattern"] = json!({
+                    "spacingX": patterns.fill.spacing_x,
+                    "spacingY": patterns.fill.spacing_y,
+                    "mode": match patterns.fill.mode {
+                        curvyo_embroidery_core::PatternMode::Add => "add",
+                        curvyo_embroidery_core::PatternMode::Shift => "shift",
+                    },
+                });
+                if motif.is_some() {
+                    row["line3"] = json!(format!("{line3}, pattern"));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The play bar's arrow keys on an embroidery page (`0160` E11): moves the simulation
+    /// `count` needle points (the readout's unit) on or back, past jumps, trims and the End
+    /// record; the slider follows. Nothing on another page.
+    pub fn step_embroidery_play(&mut self, count: i64) {
+        let Some(page) = self.active_embroidery() else {
+            return;
+        };
+        let job = self.embroidery_job(&page, super::job::PlanBuild::Cached);
+        let stitches = &job.plan.stitches;
+        let position = self
+            .manufacturing
+            .embroidery
+            .play
+            .unwrap_or(stitches.len())
+            .min(stitches.len());
+        let normal = |s: &&curvyo_embroidery_core::Stitch| s.kind == StitchKind::Normal;
+        let sewn = stitches[..position].iter().filter(normal).count();
+        let total = stitches.iter().filter(normal).count();
+        let target = usize::try_from(
+            i64::try_from(sewn)
+                .unwrap_or(i64::MAX)
+                .saturating_add(count),
+        )
+        .unwrap_or(0)
+        .min(total);
+        // The first position with `target` needle points sewn: just after the target-th one.
+        let next = if target == 0 {
+            0
+        } else {
+            stitches
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| s.kind == StitchKind::Normal)
+                .nth(target - 1)
+                .map_or(stitches.len(), |(i, _)| i + 1)
+        };
+        if stitches.is_empty() {
+            return;
+        }
+        #[allow(clippy::cast_precision_loss)] // exact: far fewer stitches than 2^53
+        let fraction = next as f64 / stitches.len() as f64;
+        // The slider maps back to `next` exactly: `fraction × length` rounds to it.
+        self.set_play_position(fraction);
     }
 
     /// Moves the simulation to `position` stitches of the list (criterion 13, session state, no
@@ -265,6 +378,10 @@ fn rows(page: &EmbroideryPage, job: &EmbroideryJob, speed: u16) -> Vec<Value> {
                 "line2": format!("{} · {}", kind.map_or("Unknown", OpKind::label), items(count)),
                 "time": (stitches > 0).then(|| about(seconds).trim_start_matches("About ").to_owned()),
                 "line3": match (kind, read) {
+                    // Criterion 163 (`ux-notes.md` 27.2, E61): every item sews the font's own.
+                    _ if job.own_stitches.get(index).copied().unwrap_or(false) => {
+                        "Font's own stitches".to_owned()
+                    }
                     (Some(k), Some((s, _, _))) if page.fabric.is_some() => {
                         line3_typed(k, s, &EmbroideryPage::overrides_of(k, op))
                     }
@@ -286,6 +403,8 @@ fn rows(page: &EmbroideryPage, job: &EmbroideryJob, speed: u16) -> Vec<Value> {
                     _ => None,
                 },
                 "fabric": kind.map_or(Value::Null, |k| Session::row_fabric_view(page, k, op)),
+                // `ux-notes.md` 27.1 (E60): Max width shows while the row holds outline text.
+                "holdsOutlineText": job.outline_text.get(index).copied().unwrap_or(false),
                 // Criteria 109 to 111, `ux-notes.md` 23.5: the Order block; Travel only on the
                 // fills that travel (lead decision, Proposal: Contour and Meander have none
                 // upstream).
@@ -366,6 +485,25 @@ fn checks(page: &EmbroideryPage, job: &EmbroideryJob) -> Vec<Value> {
                     items(no_rails.len())
                 ),
                 "items": no_rails,
+            }));
+        }
+        // Criterion 159 (`ux-notes.md` 27.1): a state, not a tip; the name unfolds the row.
+        let (too_wide, max) = &job.too_wide[index];
+        if !too_wide.is_empty() {
+            let mm = format!("{max}");
+            out.push(json!({
+                "severity": "warn",
+                "text": format!("{}: letters wider than {mm} mm are sewn at {mm} mm.", op.name),
+                "items": too_wide,
+            }));
+        }
+        // Criterion 163 (`ux-notes.md` 27.2): never a block; "Text" selects those texts.
+        let (off_size, (min, max)) = &job.off_size[index];
+        if !off_size.is_empty() {
+            out.push(json!({
+                "severity": "warn",
+                "text": format!("Text outside the font's sizes ({min} to {max} %)."),
+                "items": off_size,
             }));
         }
         // Criterion 82 (`ux-notes.md` 21.9): a Guided operation's guide checks.

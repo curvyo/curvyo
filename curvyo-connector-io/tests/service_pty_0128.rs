@@ -41,6 +41,8 @@ fn a3_the_port_of_the_later_configuration_reads_zero_bytes_until_it_is_applied()
             job_id,
             name: "x.gcode".into(),
             kind: JobKind::Job,
+            dialect: curvyo_connector_core::Dialect::Gcode,
+            mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: 6,
             sha256: "00".repeat(32),
         },
@@ -58,6 +60,7 @@ fn a3_the_port_of_the_later_configuration_reads_zero_bytes_until_it_is_applied()
     config.controller = ControllerConfig::GrblSerial {
         port: slave_path,
         baud: 115_200,
+        spindle: false,
         homing_timeout_s: 120,
     };
     let answer = s.apply(&mut c, config);

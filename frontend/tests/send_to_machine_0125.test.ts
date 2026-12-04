@@ -73,6 +73,7 @@ test("S1: the group view decodes the send button and its absence", () => {
     total: null,
     export: { enabled: true, tooltip: null, file_type: "GRBL G-code", extension: "gcode" },
     toolpath_view: false,
+    controls: "full",
     frame: { enabled: false, cause: "Nothing to frame" },
   };
   assert.equal(decodeOutputGroup(view)?.send, null);

@@ -51,6 +51,7 @@ fn operation(kind: OpKind, outline: ItemOutline) -> JobOperation {
         items: vec![JobItem {
             outlines: vec![outline],
             stacking: 0,
+            design: 0,
         }],
         material: None,
     }

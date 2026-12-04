@@ -131,6 +131,11 @@
      * hatch of engraved areas (`specs/0101-laser-operations/ux-notes.md` section 13.1). */
     --cut: #C8102E;
     --engrave-hatch: #C46A1C;
+    /* docs/design-system.md, "--depth-shallow" and "--depth-deep" (`0161` slice 9): the ramp of
+       the CNC height map's cut cells (drawn by curvyo-editor-wasm's `map_tiles.rs`, kept here so
+       the two stay one value); uncut material is --toolbar-bg. */
+    --depth-shallow: #BCBCC0;
+    --depth-deep: #838387;
     /* docs/design-system.md, "Material test picks (`0146`)": the frame and glyph colours of the four
        picks of a test; every one reaches 3:1 on the panel, the selected body, the hover ground, the
        canvas and white. Second best is Best's green with a dashed frame. Light values: the dark

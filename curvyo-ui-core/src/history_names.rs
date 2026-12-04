@@ -174,6 +174,9 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("remove_tool", "Remove tool"),
     // `specs/0161-cnc-output` slice 5: the page's Material and Save to library.
     ("use_cnc_material", "Use material"),
+    // `specs/0161-cnc-output` slice 11: the page's stock.
+    ("cnc_stock", "Stock"),
+    ("edit_cnc_stock", "Edit stock"),
     ("save_tool_to_library", "Save to library"),
     // `specs/0161-cnc-output` slice 6: Group by tool and the Tool order.
     ("group_by_tool", "Group by tool"),
@@ -483,6 +486,8 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     // `specs/0088-trace-recognition` criterion 6.
     ("recognise_text", "Recognise text"),
     ("import_svg", "Import SVG"),
+    // `specs/0160-embroidery` criterion 135.
+    ("import_embroidery", "Import embroidery"),
     ("import_image", "Import image"),
     ("import_images", "Import images"),
     ("import", "Import"),

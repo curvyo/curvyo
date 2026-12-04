@@ -80,6 +80,7 @@ fn operation(name: &str, kind: OpKind, outlines: Vec<ItemOutline>) -> JobOperati
         items: vec![JobItem {
             outlines,
             stacking: 0,
+            design: 0,
         }],
         material: None,
     }

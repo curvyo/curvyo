@@ -18,6 +18,7 @@ struct Held {
     search: Option<SearchView>,
     templates: HashMap<String, IndexedDocument>,
     refused: HashMap<String, Failure>,
+    fonts: HashMap<String, FontInstall>,
 }
 
 impl Held {
@@ -31,6 +32,7 @@ impl Held {
             search: None,
             templates: HashMap::new(),
             refused: HashMap::new(),
+            fonts: HashMap::new(),
         }
     }
 
@@ -75,8 +77,10 @@ impl Held {
                 search: self.search.as_ref(),
                 templates: &self.templates,
                 refused: &self.refused,
+                fonts: &self.fonts,
             }],
             ready_offered,
+            stitch_fonts_offered: false,
             expanded,
             query,
         }
@@ -94,6 +98,7 @@ fn with_no_source_only_the_ready_entry_is_offered() {
     let view = OnlineView {
         sources: Vec::new(),
         ready_offered: true,
+        stitch_fonts_offered: false,
         expanded: &none,
         query: "",
     };
@@ -548,4 +553,99 @@ fn a_refused_token_reads_so_keeps_what_was_fetched_and_keeps_the_action_shown() 
             "the cached items stay visible"
         );
     }
+}
+
+fn font_catalogue() -> Catalogue {
+    let bytes = std::fs::read(format!(
+        "{}/../curvyo-stitchfonts-ctl/tests/fixtures/catalogue/expected/curvyo-catalogue.json",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap();
+    Catalogue::parse(&bytes).unwrap()
+}
+
+fn font_rows(fonts: HashMap<String, FontInstall>) -> Vec<LibraryRow> {
+    let held = Held {
+        catalogue: Some(font_catalogue()),
+        fonts,
+        ..Held::git()
+    };
+    let key = "s:online:https://example.org/cat/\u{1f}".to_owned();
+    let expanded = open(&key);
+    online_rows(&held.view(SourceKind::Git, None, &expanded, "", false))
+}
+
+/// `specs/0160-embroidery` criterion 175: the stitch fonts are a second ready entry under the
+/// Curvyo catalogue's, with the same host in its tooltip, and none while searching.
+#[test]
+fn c175_the_stitch_font_entry_is_a_second_ready_row() {
+    let none = HashSet::new();
+    let view = OnlineView {
+        sources: Vec::new(),
+        ready_offered: true,
+        stitch_fonts_offered: true,
+        expanded: &none,
+        query: "",
+    };
+    let rows = online_rows(&view);
+    let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
+    assert_eq!(names, ["Online", "Curvyo catalogue", "Curvyo stitch fonts"]);
+    assert_eq!(rows[2].kind, RowKind::Ready);
+    assert_eq!(
+        rows[2].online.as_ref().unwrap().host,
+        "raw.githubusercontent.com"
+    );
+    let searching = online_rows(&OnlineView { query: "x", ..view });
+    assert!(searching.iter().all(|r| r.kind != RowKind::Ready));
+}
+
+/// Criteria 175 and 176: a catalogue font is a row of its own kind with licence, author, size and
+/// Install; Installed and Update replace Install; a failed Install keeps the button.
+#[test]
+fn c176_a_font_row_has_install_installed_or_update() {
+    let path = "fonts/curvyo_stitch_test".to_owned();
+    let font = |rows: &[LibraryRow]| {
+        rows.iter()
+            .find(|r| r.kind == RowKind::Font)
+            .cloned()
+            .unwrap()
+    };
+    let plain = font(&font_rows(HashMap::new()));
+    assert_eq!(plain.name, "Curvyo Stitch Test");
+    assert_eq!(plain.line, "Public domain · Curvyo test suite · 4 KB");
+    assert_eq!(plain.online.as_ref().unwrap().font_action, "install");
+    assert_eq!(
+        plain.label,
+        "Curvyo Stitch Test, stitch font by Curvyo test suite, licence Public domain, 4 kilobytes, not installed"
+    );
+    for (state, action, word) in [
+        (FontInstall::Installed, "installed", "installed"),
+        (FontInstall::Update, "update", "update available"),
+    ] {
+        let row = font(&font_rows(HashMap::from([(path.clone(), state)])));
+        assert_eq!(row.online.as_ref().unwrap().font_action, action);
+        assert!(row.label.ends_with(word), "{}", row.label);
+    }
+    let failed = font(&font_rows(HashMap::from([(
+        path.clone(),
+        FontInstall::Failed {
+            failure: Failure::Mismatch,
+            update: false,
+        },
+    )])));
+    assert_eq!(failed.line, "Does not match its catalogue entry.");
+    assert_eq!(failed.online.as_ref().unwrap().font_action, "install");
+}
+
+/// Criterion 179: an installed font the index no longer lists keeps a row whose second line says so.
+#[test]
+fn c179_a_font_missing_from_the_index_keeps_a_row() {
+    let rows = font_rows(HashMap::from([(
+        "fonts/old_one".to_owned(),
+        FontInstall::Gone("Old One".to_owned()),
+    )]));
+    let gone = rows.iter().find(|r| r.name == "Old One").unwrap();
+    assert_eq!(gone.kind, RowKind::Font);
+    assert_eq!(gone.line, "No longer in the catalogue");
+    assert_eq!(gone.online.as_ref().unwrap().font_action, "installed");
 }

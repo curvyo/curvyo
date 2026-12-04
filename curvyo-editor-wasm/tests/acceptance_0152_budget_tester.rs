@@ -56,6 +56,8 @@ fn list(count: usize) -> BrowseList {
                 font_note: String::new(),
                 licence: None,
                 author: String::new(),
+                install: String::new(),
+                glyphs: 0,
             }
         })
         .collect();

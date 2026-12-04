@@ -10,6 +10,8 @@ import {
   FileText,
   Globe,
   GitBranch,
+  Check,
+  Download,
   Import,
   KeyRound,
   LoaderCircle,
@@ -17,6 +19,7 @@ import {
   RefreshCw,
   Search,
   TriangleAlert,
+  Type,
   WifiOff,
   X,
 } from "lucide-react";
@@ -90,8 +93,10 @@ function Thumbnail({ row }: { row: LibraryRow }) {
 }
 
 export interface OnlineHandlers {
-  /** Add on the ready Curvyo catalogue's entry. */
-  addReady: () => void;
+  /** Add on a ready entry: the Curvyo catalogue's or the stitch fonts' (by the row's key). */
+  addReady: (row: LibraryRow) => void;
+  /** Install or Update of a stitch font row. */
+  installFont: (row: LibraryRow) => void;
   /** Refresh of a source row. */
   refresh: (row: LibraryRow) => void;
   /** Change token or Add token of a source row: opens the token form. */
@@ -198,7 +203,7 @@ export function OnlineRowContent({ row, handlers: h }: { row: LibraryRow; handle
           tabIndex={-1}
           onClick={(event) => {
             event.stopPropagation();
-            h.addReady();
+            h.addReady(row);
           }}
         >
           Add
@@ -268,6 +273,51 @@ export function OnlineRowContent({ row, handlers: h }: { row: LibraryRow; handle
             {` · ${extra.size}`}
           </span>
         </span>
+      </>
+    );
+  }
+  if (row.kind === "font") {
+    const action = extra.font_action;
+    return (
+      <>
+        <span className="library-chevron" aria-hidden="true" />
+        <Type {...GLYPH} aria-hidden="true" />
+        <span className="library-names">
+          <span className="library-name">
+            <span className="library-name-text">{row.name}</span>
+          </span>
+          {row.unreadable || !extra.licence ? (
+            <span className="library-line">{row.line}</span>
+          ) : row.line === "No longer in the catalogue" ? (
+            <span className="library-line">{row.line}</span>
+          ) : (
+            <span className="library-line library-licence-line">
+              <LicenceLink extra={extra} h={h} />
+              {extra.author ? ` · ${extra.author}` : null}
+              {` · ${extra.size}`}
+            </span>
+          )}
+        </span>
+        {action === "install" || action === "update" ? (
+          <Button
+            icon={action === "install" ? Download : RefreshCw}
+            size="bar"
+            className="library-online-add mr-1 h-6 text-xs"
+            aria-label={`${action === "install" ? "Install" : "Update"} ${row.name}`}
+            tabIndex={-1}
+            onClick={(event) => {
+              event.stopPropagation();
+              h.installFont(row);
+            }}
+          >
+            {action === "install" ? "Install" : "Update"}
+          </Button>
+        ) : action === "installed" ? (
+          <span className="library-line mr-1 flex items-center gap-1 text-xs">
+            <Check size={14} aria-hidden="true" />
+            Installed
+          </span>
+        ) : null}
       </>
     );
   }

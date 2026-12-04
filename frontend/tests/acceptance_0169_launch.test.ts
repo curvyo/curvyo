@@ -171,7 +171,7 @@ test("criterion 18: the copied text names the place of the file and only the cho
   assert.equal(tomlPlace("windows"), "%APPDATA%\\curvyo-connector\\connector.toml");
   assert.equal(tomlPlace("browser", "Mozilla/5.0 (Windows NT 10.0)"), "%APPDATA%\\curvyo-connector\\connector.toml");
   const text = tomlText(serial, "Diode laser", tomlPlace("linux"));
-  assert.ok(text?.startsWith("# ~/.local/share/curvyo-connector/connector.toml\nformat = 1\n"));
+  assert.ok(text?.startsWith("# ~/.local/share/curvyo-connector/connector.toml\nformat = 2\n"));
   assert.equal(tomlText(DEFAULT_FORM, "x", "p"), null);
   assert.equal(tomlString("Marc's laser"), '"Marc\'s laser"');
   assert.equal(tomlString('a"b'), `'a"b'`);

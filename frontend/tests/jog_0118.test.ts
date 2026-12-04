@@ -239,7 +239,8 @@ test("criteria 12, 15: a member's app has no pad and the toggle is never greyed;
   assert.match(hook, /command: "jog"/);
   const pad = source("components/panel/JogPad.tsx");
   assert.match(pad, /aria-label="Jog"/);
-  assert.match(pad, /role="radiogroup"/);
+  // The step pick is a radio group: the shared ToggleGroup since the UX review 2026-12 P2 24.
+  assert.match(pad, /<ToggleGroup\s+label="Step"/);
   // No hint or tip text in the pad: only names of controls and states.
   assert.doesNotMatch(pad, /[Tt]ip:|[Hh]int|Hold to|Press and hold/);
 });

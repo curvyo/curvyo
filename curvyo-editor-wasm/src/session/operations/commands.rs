@@ -44,9 +44,12 @@ impl Session {
         self.operations.notice = None;
         self.is_active_row_operation(id)
             && self.recording_unguarded(|this| {
-                this.document
-                    .set_operation_switch(id, which, on)
-                    .unwrap_or(false)
+                // An operation is no node of the drawing: the drawing read is kept.
+                this.keeping_read(|this| {
+                    this.document
+                        .set_operation_switch(id, which, on)
+                        .unwrap_or(false)
+                })
             })
     }
 

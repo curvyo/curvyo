@@ -1,0 +1,11 @@
+# The reviewed table of the fixture catalogue (`specs/0160-embroidery` EM63, EM70).
+
+[curvyo_stitch_test]
+underlying = "none"
+author = "Curvyo test suite"
+credit = "Curvyo Stitch Test by the Curvyo test suite"
+note = "Drawn for the tests, CC0."
+
+[nc_font]
+underlying = "none"
+note = "Non-commercial: out by its own licence."

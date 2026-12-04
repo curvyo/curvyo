@@ -38,6 +38,9 @@ export interface OutputApi {
   setGroupByTool: (on: boolean) => boolean;
   /** Moves a CNC page's tool `id` to place `to` of its Tool order (criterion 74): one step. */
   moveTool: (id: string, to: number) => boolean;
+  /** A CNC map warning's line (`specs/0161` criterion 110): the Toolpath view and Material on,
+   * the slider at move `index`. Session state, no step. */
+  showMove: (index: number) => boolean;
   /** An embroidery page's Trim over (`specs/0160` criterion 111): the field message, empty when it took. */
   setTrimOver: (text: string) => string;
   /** Export job file. */
@@ -83,6 +86,7 @@ export function useOutput(
   const toggleRoute = useCallback((page: string) => run((s) => s.toggle_toolpath_view(page)), [run]);
   const setGroupByTool = useCallback((on: boolean) => run((s) => s.set_cnc_group_by_tool(on)), [run]);
   const moveTool = useCallback((id: string, to: number) => run((s) => s.move_cnc_tool(id, to)), [run]);
+  const showMove = useCallback((index: number) => run((s) => s.cnc_show_move(index)), [run]);
   const setTrimOver = useCallback(
     (text: string): string => {
       const session = getSession();
@@ -107,6 +111,7 @@ export function useOutput(
     toggleRoute,
     setGroupByTool,
     moveTool,
+    showMove,
     setTrimOver,
     exportJob,
     send,

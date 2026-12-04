@@ -92,6 +92,8 @@ fn a3_in_maintenance_mode_no_message_reaches_the_controller() {
             job_id,
             name: "x.gcode".into(),
             kind: JobKind::Job,
+            dialect: curvyo_connector_core::Dialect::Gcode,
+            mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: text.len() as u64,
             sha256: crate::hex::encode(
                 ring::digest::digest(&ring::digest::SHA256, text.as_bytes()).as_ref(),

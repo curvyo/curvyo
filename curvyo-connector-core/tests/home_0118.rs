@@ -103,6 +103,7 @@ fn m1_home_and_homing_match_their_golden_files() {
                 work_offset: None,
                 frame_id: None,
                 target: None,
+                tool_change: None,
             },
         ),
         (
@@ -122,6 +123,7 @@ fn m1_home_and_homing_match_their_golden_files() {
                 work_offset: None,
                 frame_id: None,
                 target: None,
+                tool_change: None,
             },
         ),
     ];

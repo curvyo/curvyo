@@ -3,22 +3,27 @@
 use uuid::Uuid;
 
 use super::{BUSY_WORDS, Held, Machine, Output, Waiting};
-use crate::assembly::{Assembly, ChunkError};
+use crate::assembly::{Assembly, ChunkError, JobShape};
 use crate::machine::People;
-use crate::message::{ErrorCode, JobKind, Message, RejectReason, State};
+use crate::message::{Dialect, ErrorCode, Message, RejectReason, State};
 
 impl Machine {
     pub(super) fn submit(
         &mut self,
         job_id: Uuid,
         name: String,
-        kind: JobKind,
+        shape: JobShape,
         (bytes, sha256): (u64, String),
         sender: &str,
         out: &mut Output,
     ) {
         let refusal = match self.state {
             State::NoController => Some(RejectReason::NoController),
+            // Before any byte is assembled (`specs/0159` criterion 95, adrs PL29).
+            _ if shape.dialect != self.speaks.0 => Some(RejectReason::DialectMismatch),
+            _ if shape.dialect == Dialect::Gcode && shape.mode != self.speaks.1 => {
+                Some(RejectReason::ModeMismatch)
+            }
             State::Alarm
             | State::Homing
             | State::Jogging
@@ -43,7 +48,7 @@ impl Machine {
             // The same id twice is no second job.
             Self::reject(out, job_id, RejectReason::Busy);
         } else if !self.becomes_current() {
-            self.submit_waiting((job_id, name, kind), (bytes, sha256), sender, out);
+            self.submit_waiting((job_id, name, shape), (bytes, sha256), sender, out);
         } else if self
             .word
             .as_deref()
@@ -51,7 +56,7 @@ impl Machine {
         {
             Self::reject(out, job_id, RejectReason::Busy);
         } else {
-            match Assembly::begin(job_id, name, kind, bytes, sha256) {
+            match Assembly::begin(job_id, name, shape, bytes, sha256) {
                 Err(reason) => Self::reject(out, job_id, reason),
                 Ok(assembly) => {
                     sender.clone_into(&mut self.sender);
@@ -105,7 +110,7 @@ impl Machine {
         let sha256 = assembly.sha256().to_owned();
         match assembly.finish() {
             Ok(job) => {
-                let lines = u32::try_from(job.text.lines().count()).unwrap_or(u32::MAX);
+                let lines = job.commands();
                 self.held = Some(Held {
                     job,
                     sha256,

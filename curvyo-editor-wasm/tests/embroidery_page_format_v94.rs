@@ -99,7 +99,7 @@ fn opened(bytes: &[u8]) -> (Session, Value, NodeId) {
 
 #[test]
 fn c132_the_v94_golden_reads_back_its_vp3_page() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 95);
+    assert_eq!(CURRENT_FORMAT_VERSION, 100);
     let bytes = read_or_write("embroidery_page_v94.curvyo", build_v94);
     assert_eq!(read_manifest(&bytes)["format_version"], 94);
     let d = unpack(95, &bytes).unwrap();

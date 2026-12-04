@@ -229,6 +229,8 @@ fn q16_a_connection_cut_mid_transfer_drops_the_job_and_the_next_submit_is_accept
             job_id: uuid::Uuid::from_u128(7),
             name: "half.gcode".to_owned(),
             kind: curvyo_connector_core::JobKind::Job,
+            dialect: curvyo_connector_core::Dialect::Gcode,
+            mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: 1000,
             sha256: "0".repeat(64),
         })

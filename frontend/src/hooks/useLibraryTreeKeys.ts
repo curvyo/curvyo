@@ -68,10 +68,10 @@ export function useLibraryTreeKeys(keys: TreeKeys) {
     if (importable && event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       keys.importPage(row);
-    } else if ((event.key === "Enter" || event.key === " ") && (row.kind === "ready" || row.kind === "icons")) {
+    } else if ((event.key === "Enter" || event.key === " ") && (row.kind === "ready" || row.kind === "font" || row.kind === "icons")) {
       // The ready entry's one act is Add; an icon row's cells are its content.
       event.preventDefault();
-      if (row.kind === "ready") {
+      if (row.kind === "ready" || row.kind === "font") {
         event.currentTarget.querySelector<HTMLElement>(".library-online-add")?.click();
       } else {
         event.currentTarget.querySelector<HTMLElement>("[data-icon-cell]")?.focus();

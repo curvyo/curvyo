@@ -4,7 +4,7 @@
 use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
-use curvyo_connector_core::{Message, Resolution, SendWatch};
+use curvyo_connector_core::{JobKind, JobShape, Message, Resolution, SendWatch};
 
 use crate::client::{ClientError, Connection};
 use crate::job_send::SendError;
@@ -47,7 +47,7 @@ fn end_of(resolution: Option<Resolution>) -> SendEnd {
     resolution.map_or(SendEnd::ResolvedElsewhere, SendEnd::Resolved)
 }
 
-/// Opens a connection with `open`, sends `text` as the job `watch` follows and reports how it
+/// Opens a connection with `open`, sends `text` as the laser job `watch` follows and reports how it
 /// ended. A connection that drops after the announcement is replaced once by a fresh one, whose
 /// first `Status` decides (`Ready` or later with the job id: accepted; anything else: not
 /// received).
@@ -61,27 +61,31 @@ pub fn send_tracked(
     text: &str,
     deadline: Instant,
 ) -> Result<SendEnd, ClientError> {
-    send_tracked_open(open, watch, name, text, deadline).map(|(end, _)| end)
+    let shape = JobShape::laser(JobKind::Job);
+    send_tracked_open(open, watch, shape, (name, text), deadline).map(|(end, _)| end)
 }
 
-/// [`send_tracked`], also handing back the connection that got `JobAccepted`, still open, so the
-/// caller can send `Start` for the job on it (`specs/0134` addendum S2); `None` on every other
-/// path, also when the acceptance was read from a fresh connection's status.
+/// [`send_tracked`] for a job of `shape` (`specs/0159` criterion 96: the page's own dialect and
+/// mode, which the connector refuses when its controller speaks another), also handing back the
+/// connection that got `JobAccepted`, still open, so the caller can send `Start` for the job on it
+/// (`specs/0134` addendum S2); `None` on every other path, also when the acceptance was read from
+/// a fresh connection's status.
 ///
 /// # Errors
 /// As [`send_tracked`].
 pub fn send_tracked_open(
     open: &mut dyn FnMut() -> Result<(Connection, Message), ClientError>,
     watch: &SharedWatch,
-    name: &str,
-    text: &str,
+    shape: JobShape,
+    job: (&str, &str),
     deadline: Instant,
 ) -> Result<(SendEnd, Option<Connection>), ClientError> {
+    let (name, text) = job;
     let Some(job_id) = watched_job(watch) else {
         return Ok((SendEnd::ResolvedElsewhere, None));
     };
     let (mut connection, _) = open()?;
-    match connection.send_job_with_id(job_id, name, text, deadline) {
+    match connection.send_shaped(job_id, shape, name, text, deadline) {
         Ok(sent) => {
             let accepted = Message::JobAccepted {
                 job_id,

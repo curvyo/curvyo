@@ -111,6 +111,11 @@ name = "curvyo-connector-server"
 allow = ["AGPL-3.0-or-later"]
 name = "curvyo-connector-ctl"
 
+# The stitch font converter `curvyo-stitchfonts` (ADR 0100 decision 1).
+[[licenses.exceptions]]
+allow = ["AGPL-3.0-or-later"]
+name = "curvyo-stitchfonts-ctl"
+
 [[licenses.exceptions]]
 allow = ["AGPL-3.0-or-later"]
 name = "curvyo-ui-core"

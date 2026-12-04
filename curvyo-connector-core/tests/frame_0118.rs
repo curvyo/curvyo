@@ -49,6 +49,8 @@ fn frame_submit(text: &str) -> Message {
         job_id: frame_id(),
         name: "frame".to_owned(),
         kind: JobKind::Frame,
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: text.len() as u64,
         sha256: sha256_hex(text),
     }
@@ -407,6 +409,8 @@ fn a_frame_refuses_its_checks_before_anything_moves() {
         job_id: frame_id(),
         name: "f".into(),
         kind: JobKind::Frame,
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: FRAME.len() as u64,
         sha256: sha256_hex("other"),
     };
@@ -424,6 +428,8 @@ fn a_frame_refuses_its_checks_before_anything_moves() {
         job_id: frame_id(),
         name: "f".into(),
         kind: JobKind::Frame,
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: 300 * 1024,
         sha256: sha256_hex(""),
     };

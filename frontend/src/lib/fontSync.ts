@@ -37,6 +37,11 @@ export interface FontSyncHost {
 interface Arrival {
   hash: string;
   kind: "add" | "meta" | "removed";
+  /** An Ink/Stitch font's zip is kept in its own store (`specs/0160-embroidery` EM59). */
+  entry_kind?: "file" | "inkstitch";
+  /** An installed catalogue font's stitch zip and origin (EM66). */
+  stitch?: { hash: string; name: string } | null;
+  origin?: string | null;
   file_name: string | null;
   folder: string | null;
   tags: string[];
@@ -155,7 +160,12 @@ export class FontSync {
       group.library_font_stage_document(doc.name, doc.bytes);
     }
     const meta = JSON.parse(page.library.sync_meta(file.families[0])) as { tags: string[]; favourite: boolean; cuttable: string };
-    const input = { file_name: file.file, folder: file.folder, ...meta };
+    const input = {
+      file_name: file.file,
+      folder: file.folder,
+      ...meta,
+      ...(file.stitch ? { entry_kind: "inkstitch" } : {}),
+    };
     const out = JSON.parse(group.library_font_set(JSON.stringify(input), bytes)) as { hash?: string; notice?: string };
     if (out.hash !== undefined) {
       this.meta.set(out.hash, JSON.stringify(meta));
@@ -166,6 +176,36 @@ export class FontSync {
       }
       this.told.add(hash);
     }
+  }
+
+  /** Records a catalogue font the host installed (`specs/0160-embroidery` EM66): one entry keyed
+   * by the `.ttf`, with the stitch zip and the origin. Resolves to a notice or `null`. */
+  async installCatalogue(
+    group: WasmDeviceGroup,
+    answer: { ttf_file: string; stitch_file: string; origin: string },
+  ): Promise<string | null> {
+    await loadPage();
+    await this.host.refreshFonts();
+    this.stamps.clear();
+    await this.hashListed();
+    const files = this.files();
+    const ttf = files.find((f) => f.file === answer.ttf_file && !f.stitch);
+    const zip = files.find((f) => f.file === answer.stitch_file && f.stitch);
+    if (!ttf || !zip || page.library === null) {
+      return null;
+    }
+    const [ttfBytes, zipBytes] = await Promise.all([listedFileBytes(ttf.id), listedFileBytes(zip.id)]);
+    const meta = JSON.parse(page.library.sync_meta(ttf.families[0])) as { tags: string[]; favourite: boolean; cuttable: string };
+    const input = { file_name: ttf.file, ...meta, stitch_name: zip.file, origin: answer.origin };
+    const out = JSON.parse(group.library_font_set_catalogue(JSON.stringify(input), ttfBytes, zipBytes)) as {
+      hash?: string;
+      notice?: string;
+    };
+    if (out.hash !== undefined) {
+      this.meta.set(out.hash, JSON.stringify(meta));
+    }
+    this.host.changed();
+    return out.notice ?? null;
   }
 
   /** The text documents of the file's font folder, as bytes. */
@@ -271,7 +311,27 @@ export class FontSync {
     if (arrivals.length === 0) {
       return;
     }
-    const adds = arrivals.filter((a) => a.kind === "add" && a.file_name !== null);
+    const stitchAdds = arrivals.filter((a) => a.kind === "add" && a.file_name !== null && a.entry_kind === "inkstitch");
+    if (stitchAdds.length > 0) {
+      const fonts = stitchAdds.map((a) => ({ file_name: a.file_name, bytes: hostBytes(group.library_font_blob(a.hash)) }));
+      const outcome = await invoke<string[]>("add_synced_stitch_fonts", { fonts }).catch(() => []);
+      if (outcome.some((word) => word !== "written" && word !== "present")) {
+        this.host.notice(library_word("font-skipped"));
+      }
+    }
+    // An installed catalogue font arrives with its stitch zip, kept beside the `.ttf` (EM66).
+    const catalogueAdds = arrivals.filter((a) => a.kind === "add" && a.stitch && a.entry_kind !== "inkstitch");
+    if (catalogueAdds.length > 0) {
+      const fonts = catalogueAdds.map((a) => ({
+        file_name: a.stitch?.name ?? "",
+        bytes: hostBytes(group.library_font_blob(a.stitch?.hash ?? "")),
+      }));
+      const outcome = await invoke<string[]>("add_synced_stitch_fonts", { fonts }).catch(() => []);
+      if (outcome.some((word) => word !== "written" && word !== "present")) {
+        this.host.notice(library_word("font-skipped"));
+      }
+    }
+    const adds = arrivals.filter((a) => a.kind === "add" && a.file_name !== null && a.entry_kind !== "inkstitch");
     const before = new Set<string>();
     let written: string[] = [];
     for (const arrival of arrivals) {

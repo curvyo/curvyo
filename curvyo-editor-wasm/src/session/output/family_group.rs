@@ -43,6 +43,20 @@ fn split_count(text: &str) -> (String, String, String) {
 fn check(value: &Value) -> CheckView {
     let text = value["text"].as_str().unwrap_or_default().to_owned();
     let items = ids(&value["items"]);
+    // `0161` criterion 110: "line 412" of a map warning moves the play slider to its move.
+    if let Some(index) = value["move"].as_u64().and_then(|m| usize::try_from(m).ok())
+        && let Some(at) = text.rfind("line ")
+    {
+        return CheckView {
+            severity: "warn",
+            before: text[..at].to_owned(),
+            button: text[at..].to_owned(),
+            after: String::new(),
+            count: 1,
+            target: CheckTargetView::Move { index },
+            text,
+        };
+    }
     let (before, button, after) = if items.is_empty() {
         (text.clone(), String::new(), String::new())
     } else {
@@ -122,14 +136,21 @@ impl Session {
             .to_owned();
         let (file_type, extension) = file_kind(family);
         let manufacturing = family.manufacturing();
-        let send = view["send"].as_object().map(|send| SendView {
-            enabled: send.get("enabled") == Some(&Value::Bool(true)),
-            cause: None,
-            text: None,
-            profile_id: send["profileId"].as_str().unwrap_or_default().to_owned(),
-            address: send["address"].as_str().unwrap_or_default().to_owned(),
-            starts: false,
-            job: 0,
+        let send = view["send"].as_object().map(|send| {
+            // `specs/0159` criterion 95: the connector's kind as the cause (`ux-notes.md` 25.3);
+            // then the pairing's, as on a laser page (`0125` S3).
+            let spoken = send.get("cause").and_then(Value::as_str);
+            let enabled = send.get("enabled") == Some(&Value::Bool(true));
+            let link = self.family_link_cause().filter(|_| enabled);
+            SendView {
+                enabled: enabled && link.is_none(),
+                cause: link.or(spoken.map(|_| "format_not_spoken")),
+                text: spoken.map(str::to_owned),
+                profile_id: send["profileId"].as_str().unwrap_or_default().to_owned(),
+                address: send["address"].as_str().unwrap_or_default().to_owned(),
+                starts: false,
+                job: 0,
+            }
         });
         OutputGroupView {
             machine: view["machineLine"].as_str().unwrap_or_default().to_owned(),
@@ -149,7 +170,15 @@ impl Session {
             },
             send,
             toolpath_view: self.toolpath_view_pressed(manufacturing),
-            frame: None,
+            // `specs/0161` criteria 95, 98: a CNC page frames and jogs, the others only run jobs.
+            frame: match family {
+                FamilyPage::Cnc(page) => Some(self.cnc_frame_view(page)),
+                _ => None,
+            },
+            controls: match family {
+                FamilyPage::Cnc(_) => "cnc",
+                _ => "job",
+            },
             fabric: view["fabric"]["chosen"]["line"].as_str().map(str::to_owned),
             tools: serde_json::from_value(view["toolOrder"].clone())
                 .ok()
@@ -187,6 +216,14 @@ impl Session {
                 .flatten(),
             speed: embroidery.then_some(self.output.play.speed),
             tool_line: view["toolLine"].as_str().map(str::to_owned),
+            material: view["material"]
+                .as_object()
+                .map(|m| super::play::MaterialView {
+                    on: m.get("on") == Some(&Value::Bool(true)),
+                    building: m.get("building") == Some(&Value::Bool(true)),
+                    removed: m.get("removed").and_then(Value::as_str).map(str::to_owned),
+                    three_d: m.get("threeD") == Some(&Value::Bool(true)),
+                }),
         })
     }
 

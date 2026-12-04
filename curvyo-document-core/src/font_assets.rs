@@ -25,7 +25,7 @@ fn stored_font(value: &serde_json::Value) -> Option<FontRef> {
 
 impl Document {
     /// The faces the texts of the tree and the `Font` parameters of generated objects use, one entry per distinct `(file hash, index)`, in the
-    /// order of first use (ADR 0047 decision 2).
+    /// order of first use (ADR 0047 decision 2); texts in an Ink/Stitch font are left out.
     #[must_use]
     pub fn used_fonts(&self) -> Vec<FontRef> {
         let mut seen: HashSet<(String, u32)> = HashSet::new();
@@ -37,7 +37,11 @@ impl Document {
         };
         for id in self.object_ids() {
             if let Some(text) = self.text(id) {
-                note(text.font);
+                // An Ink/Stitch font is never embedded: its zip stays in the maker's library
+                // (`specs/0160-embroidery` EM56, EM60; ADR 0099 decision 5).
+                if text.font.kind != crate::text_model::FontKind::Stitch {
+                    note(text.font);
+                }
             } else if let Some(stored) = self.generated_params(id) {
                 stored
                     .params

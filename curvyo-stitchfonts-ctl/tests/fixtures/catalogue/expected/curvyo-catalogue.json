@@ -1,0 +1,31 @@
+{
+  "catalogue_format": 1,
+  "name": "Curvyo stitch fonts",
+  "templates": [],
+  "fonts": [
+    {
+      "path": "fonts/curvyo_stitch_test",
+      "name": "Curvyo Stitch Test",
+      "author": "Curvyo test suite",
+      "tags": [],
+      "licence": {
+        "spdx": "LicenseRef-public-domain",
+        "name": "Public domain",
+        "url": ""
+      },
+      "underlying_licence": null,
+      "credit": "Curvyo Stitch Test by the Curvyo test suite",
+      "glyphs": 4,
+      "scale_percent": [
+        75,
+        150
+      ],
+      "ttf_size": 1492,
+      "ttf_sha256": "2b984aa14c1cd385e6b846f8bb22be454d0cf0f2440bb4ff9c77b1d2d6fc9035",
+      "stitch_size": 1929,
+      "stitch_sha256": "7403a9bc649488840f0ee0e7b1dbe01f54912310fa03b0e698a4c1d71176286e",
+      "specimen_sha256": "84ef18a0b969fdd72835efaea5d17d0f35327252ff14aee972d4949658504faa",
+      "stitch_preview_sha256": "9fdf3325d57c5c204658f365782aebb04f2c36e0203101cb143f61bef471d1a7"
+    }
+  ]
+}

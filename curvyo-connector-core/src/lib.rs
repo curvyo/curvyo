@@ -31,24 +31,29 @@ pub mod virtual_grbl;
 
 pub use access::{Mode, admit, refusal};
 pub use admin::{ClientEntry, ConnectorMode, LogName, Role, Secret};
-pub use assembly::{Job, MAX_CHUNK_BYTES, MAX_JOB_BYTES};
+pub use assembly::{Job, JobShape, MAX_CHUNK_BYTES, MAX_JOB_BYTES};
 pub use codec::{CodecError, MAX_FRAME_BYTES, decode, encode};
 pub use config::{
     CONFIG_FORMAT, ConfigError, ConnectorConfig, ControllerConfig, DEFAULT_BAUD,
-    DEFAULT_HOMING_TIMEOUT_S, DEFAULT_LINES_PER_SECOND, HOMING_TIMEOUT_S, LogLevel, MAX_BAUD,
-    MAX_CLIENT_NAME, MAX_LABEL, check_client_name, check_text,
+    DEFAULT_HOMING_TIMEOUT_S, DEFAULT_HPGL_BAUD, DEFAULT_LINES_PER_SECOND, FlowControl,
+    HOMING_TIMEOUT_S, LogLevel, MAX_BAUD, MAX_CLIENT_NAME, MAX_LABEL, check_client_name,
+    check_text, usb_ids,
 };
 pub use count::count;
 pub use focus::{
     ARRIVED, MAX_TARGET, PULSE_GRACE, Pulse, PulseLength, PulsePower, arrived, clamp_target,
 };
-pub use frame_text::{FrameMoves, NotAFrame, check as check_frame};
+pub use frame_text::{
+    FrameMoves, NotAFrame, check as check_frame, check_in as check_frame_in, check_spindle,
+};
 pub use handshake::{Handshake, Outcome, PROTOCOL_VERSION};
 pub use job_list::{
     Chain, Dropped, End, Entry, Item, JobList, MAX_BYTES, MAX_ENTRIES, Restored, StopPoint,
     StoredCurrent, StoredList, next as chain_next, restore,
 };
-pub use jog::{EDGE, Feed, JOG_DEAD_MAN, JogAxis, JogDirection, JogStep, TravelBox, clamp};
+pub use jog::{
+    EDGE, Feed, JOG_DEAD_MAN, JogAxis, JogDirection, JogStep, TravelBox, ZeroAxes, clamp,
+};
 pub use launch::{
     APPLIES_AT_NEXT_START, Child, DEFAULT_LISTEN_PORT, FALLBACK_NAME, Failure, LocalSettings,
     LocalStatus, Look, NOT_RUNNING, Observed, Probe, STARTING, STOPPING, SettingsIssue, StartStep,
@@ -59,8 +64,8 @@ pub use machine::{
     People, StartRule,
 };
 pub use message::{
-    ControllerInfo, ControllerSettings, ErrorCode, JobKind, JobResult, ListEntry, Message,
-    Progress, RejectReason, State,
+    ControllerInfo, ControllerSettings, Dialect, ErrorCode, JobKind, JobMode, JobResult, ListEntry,
+    Message, Progress, RejectReason, State,
 };
 pub use millimetres::Millimetres;
 pub use send_watch::{Resolution, SendWatch};

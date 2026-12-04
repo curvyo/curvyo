@@ -20,14 +20,17 @@ use curvyo_document_core::own_entries::{Direction, Entry};
 use curvyo_document_core::own_tabs::PathFraction;
 use curvyo_document_core::{Point, Vec2};
 use curvyo_embroidery_core::{
-    DST_MAX_STITCH, EmbroiderySettings, Extents, ItemOutline, KNIT, Mm, OpKind, Order, PlanItem,
-    PlanOperation, StitchKind, StitchPlan, StitchesPerMin, TRIM_ABOVE, TenthMm, ThreadColour,
-    TrimAfter, apply_fabric, assign_guides, build_plan, edit_setting, extents, read_dst, summarise,
-    write_dst,
+    DST_MAX_STITCH, EmbroiderySettings, Extents, FillPatternInput, ItemOutline, KNIT, Mm, OpKind,
+    Order, PatternMode, PlanItem, PlanOperation, SettStripe, StitchKind, StitchPlan,
+    StitchesPerMin, TRIM_ABOVE, TenthMm, ThreadColour, TrimAfter, apply_fabric, assign_guides,
+    build_plan, edit_setting, extents, read_dst, summarise, write_dst,
 };
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
+
+#[path = "text_items/mod.rs"]
+mod text_items;
 
 const CENTRE: Point = Point { x: 95.0, y: 145.0 };
 
@@ -61,9 +64,11 @@ fn op(kind: OpKind, thread: &str, items: Vec<(Vec<ItemOutline>, f64)>) -> PlanOp
                 guide: None,
                 centre: None,
                 sewing: curvyo_embroidery_core::ItemSewing::default(),
+                lettering: None,
             })
             .collect(),
         sewing: curvyo_embroidery_core::SewingOrder::default(),
+        pattern: curvyo_embroidery_core::PatternInput::default(),
     }
 }
 
@@ -451,6 +456,114 @@ fn trim_over(name: &str) -> TenthMm {
     }
 }
 
+/// Slice 13 (criterion 154): a Pattern stitch with a "V" motif along a bent line.
+fn pattern_stitch() -> Vec<PlanOperation> {
+    let l = line(&[(75.0, 145.0), (95.0, 135.0), (115.0, 145.0)], false);
+    let mut ops = vec![op(OpKind::PatternStitch, RED, vec![(vec![l], 0.3)])];
+    ops[0].pattern.motif = Some(vec![
+        kurbo::Point::new(0.0, 0.0),
+        kurbo::Point::new(2.0, -2.0),
+        kurbo::Point::new(4.0, 0.0),
+    ]);
+    ops
+}
+
+/// A 10 mm circle tiled at 12 mm over two Tatami areas, Add and Shift.
+fn fill_pattern() -> Vec<PlanOperation> {
+    let circle: Vec<kurbo::Point> = (0..=48)
+        .map(|k| {
+            let a = std::f64::consts::TAU * f64::from(k) / 48.0;
+            kurbo::Point::new(5.0 + 5.0 * a.cos(), 5.0 + 5.0 * a.sin())
+        })
+        .collect();
+    let mut ops = vec![
+        op(
+            OpKind::Tatami,
+            RED,
+            vec![(vec![rect(70.0, 125.0, 24.0, 40.0)], 0.3)],
+        ),
+        op(
+            OpKind::Tatami,
+            BLUE,
+            vec![(vec![rect(96.0, 125.0, 24.0, 40.0)], 0.3)],
+        ),
+    ];
+    for (op, mode) in ops.iter_mut().zip([PatternMode::Add, PatternMode::Shift]) {
+        op.pattern.fill = Some(FillPatternInput {
+            lines: vec![circle.clone()],
+            spacing: (12.0, 12.0),
+            mode,
+        });
+    }
+    ops
+}
+
+/// Full X and Half crosses at the defaults (Cell 3 mm, grid at the page origin).
+fn cross_stitch() -> Vec<PlanOperation> {
+    let mut ops = vec![
+        op(
+            OpKind::CrossStitch,
+            RED,
+            vec![(vec![rect(75.0, 130.0, 24.0, 18.0)], 0.3)],
+        ),
+        op(
+            OpKind::CrossStitch,
+            BLUE,
+            vec![(vec![rect(101.0, 130.0, 15.0, 15.0)], 0.3)],
+        ),
+    ];
+    ops[1].settings = edit_setting(OpKind::CrossStitch, ops[1].settings, "method", "half").unwrap();
+    ops
+}
+
+/// A Tartan of three colours, Symmetric on.
+fn tartan() -> Vec<PlanOperation> {
+    let mut ops = vec![op(
+        OpKind::Tartan,
+        RED,
+        vec![(vec![rect(70.0, 125.0, 50.0, 40.0)], 0.3)],
+    )];
+    ops[0].pattern.sett = [(RED, 6.0), ("#1A1A1A", 3.0), ("#F2C400", 1.5)]
+        .into_iter()
+        .map(|(hex, width_mm)| SettStripe {
+            thread: ThreadColour::parse(hex).unwrap(),
+            width_mm,
+        })
+        .collect();
+    ops
+}
+
+/// "Curvyo" in a lettering operation of `kind` (criterion 166): Source Sans 3 (shipped with the
+/// app) at 15 mm, or the single-line EMS Readability; fills with Travel on.
+fn lettering(kind: OpKind, font: &[u8]) -> Vec<PlanOperation> {
+    let item = text_items::text_item(font, "Curvyo", 15.0, (68.0, 152.0));
+    let mut ops = vec![op(kind, BLUE, Vec::new())];
+    ops[0].items = vec![item];
+    ops[0].sewing.travel = kind == OpKind::Tatami;
+    ops
+}
+
+fn lettering_tatami() -> Vec<PlanOperation> {
+    lettering(OpKind::Tatami, text_items::SANS)
+}
+
+fn lettering_satin() -> Vec<PlanOperation> {
+    lettering(OpKind::SatinColumn, text_items::SANS)
+}
+
+fn lettering_single_line() -> Vec<PlanOperation> {
+    lettering(OpKind::Running, text_items::SINGLE_LINE)
+}
+
+/// "HILO" in the Ink/Stitch-format test font added as a maker adds it (criterion 166, Frage
+/// 513 B), in a Tatami operation: sewn as the font's digitiser made it (criterion 163).
+fn lettering_inkstitch() -> Vec<PlanOperation> {
+    let item = text_items::text_item(text_items::STITCH, "HILO", 15.0, (68.0, 152.0));
+    let mut ops = vec![op(OpKind::Tatami, BLUE, Vec::new())];
+    ops[0].items = vec![item];
+    ops
+}
+
 fn plan(ops: &[PlanOperation]) -> StitchPlan {
     plan_over(ops, TRIM_ABOVE)
 }
@@ -459,7 +572,7 @@ fn plan_over(ops: &[PlanOperation], over: TenthMm) -> StitchPlan {
     build_plan(ops, CENTRE, DST_MAX_STITCH, over)
 }
 
-const GOLDENS: [(&str, &[u8], fn() -> Vec<PlanOperation>); 29] = [
+const GOLDENS: [(&str, &[u8], fn() -> Vec<PlanOperation>); 37] = [
     (
         "embroidery_running.dst",
         include_bytes!("fixtures/embroidery_running.dst"),
@@ -605,6 +718,46 @@ const GOLDENS: [(&str, &[u8], fn() -> Vec<PlanOperation>); 29] = [
         include_bytes!("fixtures/embroidery_travel_hole.dst"),
         travel_hole,
     ),
+    (
+        "embroidery_pattern_stitch.dst",
+        include_bytes!("fixtures/embroidery_pattern_stitch.dst"),
+        pattern_stitch,
+    ),
+    (
+        "embroidery_fill_pattern.dst",
+        include_bytes!("fixtures/embroidery_fill_pattern.dst"),
+        fill_pattern,
+    ),
+    (
+        "embroidery_cross_stitch.dst",
+        include_bytes!("fixtures/embroidery_cross_stitch.dst"),
+        cross_stitch,
+    ),
+    (
+        "embroidery_tartan.dst",
+        include_bytes!("fixtures/embroidery_tartan.dst"),
+        tartan,
+    ),
+    (
+        "embroidery_lettering_tatami.dst",
+        include_bytes!("fixtures/embroidery_lettering_tatami.dst"),
+        lettering_tatami,
+    ),
+    (
+        "embroidery_lettering_satin.dst",
+        include_bytes!("fixtures/embroidery_lettering_satin.dst"),
+        lettering_satin,
+    ),
+    (
+        "embroidery_lettering_single_line.dst",
+        include_bytes!("fixtures/embroidery_lettering_single_line.dst"),
+        lettering_single_line,
+    ),
+    (
+        "embroidery_lettering_inkstitch.dst",
+        include_bytes!("fixtures/embroidery_lettering_inkstitch.dst"),
+        lettering_inkstitch,
+    ),
 ];
 
 fn written(name: &str, design: fn() -> Vec<PlanOperation>) -> Vec<u8> {
@@ -615,7 +768,7 @@ fn written(name: &str, design: fn() -> Vec<PlanOperation>) -> Vec<u8> {
 }
 
 #[test]
-fn criterion_14_16_42_52_65_77_90_102_the_designs_write_their_golden_files() {
+fn criterion_14_16_42_52_65_77_90_102_154_the_designs_write_their_golden_files() {
     for (name, golden, design) in GOLDENS {
         let bytes = written(name, design);
         #[cfg(not(target_arch = "wasm32"))]

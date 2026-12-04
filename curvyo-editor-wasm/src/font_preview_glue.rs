@@ -83,6 +83,7 @@ impl PreviewFacesGlue {
                 json!({ "kind": "collection", "face": face, "faces": faces })
             }
             FontFormat::SvgFont => json!({ "kind": "svg" }),
+            FontFormat::InkStitch => json!({ "kind": "inkstitch" }),
         };
         json!({
             "format": format,
@@ -92,7 +93,12 @@ impl PreviewFacesGlue {
             "vendor": info.vendor,
             "copyright": info.copyright,
             "trademark": info.trademark,
-            "licence": info.licence,
+            // An Ink/Stitch font that states no licence reads "Licence unknown" (criterion
+            // 161, Frage 512 B).
+            "licence": info.licence.or_else(|| {
+                (info.format == FontFormat::InkStitch)
+                    .then(|| curvyo_ui_core::library_online_text::LICENCE_UNKNOWN.to_owned())
+            }),
             "licence_url": info.licence_url,
             "fs_type": info.fs_type,
             "glyphs": info.glyphs,

@@ -20,6 +20,10 @@ impl Machine {
                 busy_word.map(|word| format!("Controller state: {word}."))
             }
             State::Alarm => None,
+            // A tool change's hold: GRBL stands Idle (`specs/0161` 99).
+            State::Paused if self.in_change_hold() => {
+                busy_word.map(|word| format!("Controller state: {word}."))
+            }
             State::Homing => return,
             State::Running | State::Paused => Some("A job is running.".to_owned()),
             State::Receiving => Some("A job is arriving.".to_owned()),
@@ -37,6 +41,7 @@ impl Machine {
         self.motion_from = match self.state {
             State::Ready => State::Ready,
             State::Alarm => State::Alarm,
+            State::Paused => State::Paused,
             _ => State::Idle,
         };
         if self.motion_from == State::Idle {
@@ -74,6 +79,7 @@ impl Machine {
     pub(super) fn end_homing(&mut self, out: &mut Output) {
         let back = match self.motion_from {
             State::Alarm => State::Alarm,
+            State::Paused if self.in_change_hold() => State::Paused,
             _ if self.held.is_some() => State::Ready,
             _ => State::Idle,
         };
@@ -87,12 +93,15 @@ impl Machine {
                 // GRBL leaves the alarm by homing.
                 self.homed = true;
                 self.alarm = None;
-                self.motion_from = State::Idle;
+                if self.motion_from != State::Paused {
+                    self.motion_from = State::Idle;
+                }
                 self.end_homing(out);
             }
             Event::HomingFailed { detail } => {
                 let back = match self.motion_from {
                     State::Alarm => State::Alarm,
+                    State::Paused if self.in_change_hold() => State::Paused,
                     _ if self.held.is_some() => State::Ready,
                     _ => State::Idle,
                 };

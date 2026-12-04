@@ -1,6 +1,6 @@
 //! The CNC milling extension (ADR 0097 §2, `specs/0161-cnc-output`): its manifest, profiles,
 //! tools, the Profile (with tabs), Pocket, Drill and V-carve toolpaths, the job's moves, its
-//! checks, the arc fit and the G-code writer of every dialect. It receives document data as
+//! checks, the arc fit, the G-code writer of every dialect and the material simulation. It receives document data as
 //! arguments and never writes.
 
 #![forbid(unsafe_code)]
@@ -14,6 +14,7 @@ mod builtins;
 mod checks;
 mod drill;
 mod gcode;
+pub mod height_map;
 mod job;
 mod job_moves;
 mod job_passes;
@@ -26,6 +27,7 @@ mod profile_copy;
 mod profile_file;
 mod profile_tabs;
 mod profile_toolpath;
+mod stock;
 mod tool_builtins;
 mod tool_change;
 mod tool_feeds;
@@ -39,11 +41,14 @@ mod work;
 pub use arc_fit::{ArcFits, arc_length, fit_arcs, fit_arcs_held};
 pub use builtins::{BUILTINS, Builtin, DEFAULT_BUILTIN, GENERIC_GRBL_ROUTER, builtin};
 pub use checks::{
-    EDGE_TOLERANCE_MM, covered_paths_text, larger_holes_text, outside_page, outside_work_area,
-    uncut_middle_text,
+    EDGE_TOLERANCE_MM, covered_paths_text, into_bed_mm, into_bed_text, larger_holes_text,
+    outside_page, outside_stock, outside_stock_text, outside_work_area, uncut_middle_text,
 };
 pub use drill::{DrillPoint, LARGER_TOLERANCE_MM, PECK_CLEAR_MM, PECK_REENTRY_MM, drill_point};
-pub use gcode::{GcodeHeader, MAX_LINE, number, write_gcode, written};
+pub use gcode::{
+    FRAME_FEED_MM_MIN, FrameHeader, FrameShape, GcodeHeader, MAX_LINE, frame_outline, move_lines,
+    number, write_frame, write_gcode, written,
+};
 pub use job::{
     JobOperation, OperationLoops, build_job, build_job_flat, item_loops, job_from_loops,
 };
@@ -69,6 +74,7 @@ pub use profile_toolpath::{
     BAND_TOLERANCE_MM, FLATTEN_TOLERANCE_MM, ItemLoops, ItemOutline, OFFSET_TOLERANCE_MM, ToolLoop,
     band_of_pieces, band_rings, band_rings_of_width, profile_loops,
 };
+pub use stock::{MAX_INTO_BED_MM, STOCK_FIELD, Stock};
 pub use tool_builtins::{BUILTIN_TOOL_IDS, builtin_tool, builtin_tools, is_builtin_tool};
 pub use tool_change::{
     ChangeStep, DEFAULT_CHANGE_HEIGHT_MM, REMOVE_CLIP, ToolChange, change_steps, change_text,

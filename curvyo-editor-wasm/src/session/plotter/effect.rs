@@ -64,6 +64,7 @@ fn build(input: &PathInput) -> Vec<ItemPath> {
         &JobItem {
             outlines: input.outlines.clone(),
             stacking: 0,
+            design: 0,
         },
         input.dash,
     )
@@ -128,6 +129,7 @@ pub(in crate::session) fn effect_lists(
     let px = 1.0 / (view.scale() * device_px_ratio.max(f64::MIN_POSITIVE));
     let origin = page.page.origin;
     let mut lists = OpLists::keeping(held, live);
+    let mut designs: Option<Vec<u32>> = None;
     for (op, effects) in page.operations.iter().zip(&checked.ops) {
         let Some(kind) = PlotterPage::look_kind_of(op).filter(|_| op.show && op.output) else {
             continue;
@@ -144,8 +146,81 @@ pub(in crate::session) fn effect_lists(
         let pen = Pen::of(kind, origin, px);
         let item = |p: &PlacedEffect<Vec<ItemPath>>| Vec::from(pen.item(p));
         lists.push(key, &placed, &item, || drawn_op(key, pen, &placed));
+        let weeding = PlotterPage::options_of(kind, op).0.weeding;
+        if kind.has_weeding() && weeding.is_on() {
+            let designs = designs.get_or_insert_with(|| super::job::design_keys(&checked.leaves));
+            let weeds = weed_effect(&placed, designs, weeding);
+            if !weeds.is_empty() {
+                let shown = PlacedEffect {
+                    leaf: 0,
+                    effect: Arc::new(weeds),
+                    shift: Vec2::ZERO,
+                };
+                lists.push_drawn(drawn_op(
+                    (op.id, WEEDING_LOOK, key.2, key.3, key.4),
+                    pen,
+                    &[&shown],
+                ));
+            }
+        }
     }
     lists.finish()
+}
+
+/// The look bits of an operation's weeding list, apart from its parts' kinds.
+const WEEDING_LOOK: u64 = 1 << 32;
+
+/// The weeding paths of an operation's `placed` items as the job builds them (`0159` criteria
+/// 107, 109, UX 26.2), each item moved by its drag's shift, so they follow the edit in its frame.
+fn weed_effect(
+    placed: &[&PlacedEffect<Vec<ItemPath>>],
+    designs: &[u32],
+    weeding: curvyo_cutter_core::Weeding,
+) -> Vec<ItemPath> {
+    let shifted: Vec<std::borrow::Cow<'_, [ItemPath]>> = placed
+        .iter()
+        .map(|p| {
+            if p.shift == Vec2::ZERO {
+                std::borrow::Cow::Borrowed(p.effect.as_slice())
+            } else {
+                let by = curvyo_geometry_core::PointUm::of_mm(Point::new(p.shift.x, p.shift.y));
+                std::borrow::Cow::Owned(
+                    p.effect
+                        .iter()
+                        .map(|path| ItemPath {
+                            points: path
+                                .points
+                                .iter()
+                                .map(|q| curvyo_geometry_core::PointUm::new(q.x + by.x, q.y + by.y))
+                                .collect(),
+                            closed: path.closed,
+                            dashes: Vec::new(),
+                        })
+                        .collect(),
+                )
+            }
+        })
+        .collect();
+    let items: Vec<(u32, &[ItemPath])> = placed
+        .iter()
+        .zip(&shifted)
+        .map(|(p, paths)| {
+            (
+                designs.get(p.leaf).copied().unwrap_or(u32::MAX),
+                paths.as_ref(),
+            )
+        })
+        .collect();
+    let weed = curvyo_cutter_core::weed_paths(&items, weeding);
+    let open = weed.lines.into_iter().map(|points| (points, false));
+    let closed = weed.boxes.into_iter().map(|points| (points, true));
+    open.chain(closed)
+        .map(|(points, closed)| ItemPath {
+            points,
+            closed,
+            dashes: Vec::new(),
+        })
+        .collect()
 }
 
 /// The shape of a kind's line beyond its width and colour (UX 19.3, 20.3).

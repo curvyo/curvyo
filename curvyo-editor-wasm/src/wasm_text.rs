@@ -360,7 +360,7 @@ impl WasmSession {
 
     /// The faces the host listed for `block` (`"curvyo"`, `"included"`, `"system"`), as JSON:
     /// `{"faces": [{"id", "family", "style", "index", "kind"?}], "skipped": ["name"]}`; `kind` is
-    /// `"single_line"` for a single-line face, else absent.
+    /// `"single_line"` for a single-line face, `"stitch"` for an Ink/Stitch font, else absent.
     pub fn set_font_list(&mut self, block_code: &str, json: &str) {
         let Some(block) = block(block_code) else {
             return;
@@ -383,10 +383,10 @@ impl WasmSession {
                                 .as_u64()
                                 .and_then(|i| u32::try_from(i).ok())
                                 .unwrap_or(0),
-                            if face["kind"].as_str() == Some("single_line") {
-                                curvyo_document_core::FontKind::SingleLine
-                            } else {
-                                curvyo_document_core::FontKind::Outline
+                            match face["kind"].as_str() {
+                                Some("single_line") => curvyo_document_core::FontKind::SingleLine,
+                                Some("stitch") => curvyo_document_core::FontKind::Stitch,
+                                _ => curvyo_document_core::FontKind::Outline,
                             },
                         )
                     })
@@ -398,6 +398,32 @@ impl WasmSession {
             .map(|names| names.iter().map(text).collect())
             .unwrap_or_default();
         self.session.set_font_list_with_kinds(block, faces, skipped);
+    }
+
+    /// The installed catalogue fonts' stitch zips (`specs/0160-embroidery` EM67), as JSON
+    /// `[{"ttf_hash", "family", "style", "stitch_id"}]`: an embroidery operation sews a text in
+    /// that `.ttf` from the zip's listed Ink/Stitch face.
+    pub fn set_catalogue_stitch(&mut self, json: &str) {
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(json) else {
+            return;
+        };
+        let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_owned();
+        let pairs = value
+            .as_array()
+            .map(|rows| {
+                rows.iter()
+                    .map(|row| {
+                        (
+                            text(&row["ttf_hash"]),
+                            text(&row["family"]),
+                            text(&row["style"]),
+                            text(&row["stitch_id"]),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        self.session.set_catalogue_stitch(pairs);
     }
 
     /// The host ids of the font files to read and hand in with [`WasmSession::add_font_file`].

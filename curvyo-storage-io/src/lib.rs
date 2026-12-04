@@ -27,6 +27,7 @@ mod online_fetch;
 mod recent_workspaces;
 mod recovery_copies;
 mod room_keys;
+mod stitch_font_files;
 mod svg_fonts;
 mod workspace;
 mod workspace_around;
@@ -70,8 +71,8 @@ pub use library_sources::{
     read_library_members, read_page_picture, scan_library_source,
 };
 pub use online_fetch::{
-    fetch_catalogue, fetch_collection, fetch_collections, fetch_icons, fetch_search,
-    fetch_template, fetch_thumbnail,
+    FontFile, fetch_catalogue, fetch_collection, fetch_collections, fetch_font_file, fetch_icons,
+    fetch_search, fetch_template, fetch_thumbnail,
 };
 pub use recent_workspaces::{
     MAX_RECENT_WORKSPACES, RECENT_WORKSPACES_FILE, RECENT_WORKSPACES_FORMAT, RecentWorkspace,
@@ -79,6 +80,10 @@ pub use recent_workspaces::{
 };
 pub use recovery_copies::{ListedCopy, RecoveryError, RecoveryFolder, SessionLock};
 pub use room_keys::{decode_room_keys, encode_room_keys};
+pub use stitch_font_files::{
+    RemovedStitchFonts, STITCH_FONTS_FOLDER, StitchFontFile, add_stitch_font, list_stitch_fonts,
+    remove_stitch_fonts, write_synced_stitch_font,
+};
 pub use workspace::{
     MARKER_DIR, MARKER_FILE, ScannedEntry, ScannedKind, WORKSPACE_FORMAT_VERSION, WorkspaceError,
     create_document, create_folder, fresh_workspace_id, marker_text, move_entry, open_workspace,

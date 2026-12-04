@@ -17,11 +17,18 @@ mod fabric_view;
 pub(in crate::session) mod fabrics;
 #[cfg(test)]
 mod fill_tests;
+pub(in crate::session) mod import;
+#[cfg(target_arch = "wasm32")]
+pub use import::EmbroideryImportOutcome;
 #[cfg(test)]
 mod format_tests;
 pub(in crate::session) mod guides;
+#[cfg(test)]
+mod import_tests;
 pub(in crate::session) mod item_sewing;
 pub(in crate::session) mod job;
+#[cfg(test)]
+mod lettering_tests;
 mod line3;
 #[cfg(test)]
 mod line_stitch_tests;
@@ -32,10 +39,14 @@ pub(in crate::session) mod markers;
 mod marks_geometry;
 mod operations;
 #[cfg(test)]
+mod pattern_tests;
+pub(in crate::session) mod patterns;
+#[cfg(test)]
 mod satin_column_tests;
 pub(in crate::session) mod sewing;
 #[cfg(test)]
 mod sewing_tests;
+mod stitch_text;
 #[cfg(test)]
 mod tests;
 mod view_json;

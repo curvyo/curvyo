@@ -44,6 +44,7 @@ fn item(outline: ItemOutline, stacking: u32) -> PlanItem {
         guide: None,
         centre: None,
         sewing: ItemSewing::default(),
+        lettering: None,
     }
 }
 
@@ -54,6 +55,7 @@ fn op(kind: OpKind, items: Vec<PlanItem>) -> PlanOperation {
         thread: ThreadColour::parse("#C8102E").unwrap(),
         items,
         sewing: SewingOrder::default(),
+        pattern: curvyo_embroidery_core::PatternInput::default(),
     }
 }
 

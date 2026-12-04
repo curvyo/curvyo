@@ -12,6 +12,10 @@ use crate::grbl::Timing;
 use crate::hub::{ControllerChoice, Hub, TICK};
 use crate::server::choice_of;
 
+/// Why a `gpgl-usb` controller does not start in a build without the `usb` feature (criterion 93).
+#[cfg_attr(feature = "usb", allow(dead_code))]
+pub const NO_USB: &str = "This connector was built without USB support.";
+
 /// One controller thread and its own stop flag.
 struct Running {
     thread: JoinHandle<()>,
@@ -48,6 +52,16 @@ fn start(hub: &Arc<Hub>, choice: &ControllerChoice) -> Option<Running> {
         ControllerChoice::Serial(serial) => {
             let detail = "This build has no serial ports".to_owned();
             hub.open_failed(&serial.port, detail, Instant::now());
+            return None;
+        }
+        #[cfg(feature = "usb")]
+        ControllerChoice::Usb(usb) => {
+            crate::usb_link::spawn(usb.clone(), Arc::clone(hub), Arc::clone(&stop))
+        }
+        #[cfg(not(feature = "usb"))]
+        ControllerChoice::Usb(usb) => {
+            hub.open_failed(&usb.link_name(), NO_USB.to_owned(), Instant::now());
+            hub.notice(NO_USB.to_owned());
             return None;
         }
     };

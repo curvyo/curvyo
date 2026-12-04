@@ -38,6 +38,7 @@ import {
   parseWritingMode,
 } from "@/lib/textWritingText";
 import { createFontListing } from "@/lib/fontListing";
+import { refreshInstalledFromHost, subscribeInstalled } from "@/lib/catalogueFonts";
 import { invoke, isTauri } from "@/platform/host";
 
 /** What the Text bar (Text tool) or the Select bar's Text group shows (criterion 11). */
@@ -198,8 +199,38 @@ const ensureListing = createFontListing<Listed>(
   },
 );
 
+/** The installed catalogue fonts, as the font library last said (`specs/0160-embroidery` EM66). */
+let catalogueFonts: { ttf_sha256: string; stitch_name: string }[] = [];
+
+/** The library's installed catalogue fonts changed: every session pairs their `.ttf` with the
+ * zip again. */
+export function setCatalogueFonts(fonts: { ttf_sha256: string; stitch_name: string }[]): void {
+  catalogueFonts = fonts;
+  for (const listed of listeners) {
+    listed();
+  }
+}
+
+// The host's record (`catalogue-fonts.json`) pairs the fonts with or without a paired device.
+subscribeInstalled(setCatalogueFonts);
+if (isTauri) {
+  void refreshInstalledFromHost();
+}
+
+/** Each installed catalogue font's `.ttf` hash with the zip's listed Ink/Stitch face (EM67). */
+function cataloguePairs(): string {
+  const faces = lists.curvyo?.faces ?? [];
+  return JSON.stringify(
+    catalogueFonts.flatMap((font) => {
+      const zip = faces.find((face) => face.kind === "stitch" && face.file === font.stitch_name);
+      return zip ? [{ ttf_hash: font.ttf_sha256, family: zip.family, style: zip.style, stitch_id: zip.id }] : [];
+    }),
+  );
+}
+
 /** Sends every list read so far to `session`. */
 export function sendFontLists(session: WasmSession): void {
+  session.set_catalogue_stitch(cataloguePairs());
   for (const block of ["curvyo", "included", "system"] as const) {
     const listed = lists[block];
     if (listed) {

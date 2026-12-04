@@ -24,6 +24,9 @@ fn announce(glue: &mut DeviceGroupGlue, seq: u64, hash: &AssetHash, name: &str, 
                 favourite: false,
                 cuttable: CuttableChoice::Auto,
                 documents: Vec::new(),
+                kind: curvyo_document_core::FontEntryKind::File,
+                stitch: None,
+                origin: None,
             },
         )
         .unwrap();
