@@ -4,7 +4,7 @@ Revised 2026-11-28 by `docs/design-drafts/2026-11-machine-families/ux-unify.md` 
 
 **Superseded 2026-11-28 (customer revision):** no hoops (customer, spec `Revision 2026-11-28`): the embroidery page is the profile's rectangular work area, DST counts from its centre, the Machines tab is visible on every page kind (criterion 21). Items marked Superseded below are obsolete.
 
-ux-engineer, 2026-11-27. Slice 1 (criteria 1 to 20); section 17 adds slice 2 (criteria 24 to 33), sections 18 and 19 slices 3 and 4 (criteria 34 to 54), 2026-11-29; sections 20 to 22 slices 5 to 8, sections 23 and 24 slices 9 to 11 (criteria 105 to 133), 2026-11-30. Written from `specification.md` (Fragen 420 to 424, 427, 428 answered), `docs/design-drafts/2026-11-machine-families/plan.md`, and checked against the laser page notes listed in `specs/0159-cutting-plotter/ux-notes.md` (header), whose sections 2 (Add page, kind chip) and 3 (shared output-page rules) apply here unchanged. Customer rules: the family looks and works like the laser page; no operating tips or hint labels; no success notice except the export notice; hidden, not disabled; no popups in the panel; kind is shape; **no font controls in the embroidery view** (Fragen 422 C, 423). Items marked (Proposal) are vetoable; section 13 lists them as E1 to E18.
+ux-engineer, 2026-11-27. Slice 1 (criteria 1 to 20); section 17 adds slice 2 (criteria 24 to 33), sections 18 and 19 slices 3 and 4 (criteria 34 to 54), 2026-11-29; sections 20 to 22 slices 5 to 8, sections 23 and 24 slices 9 to 11 (criteria 105 to 133), 2026-11-30; sections 25 to 27 slices 12 to 14 (criteria 134 to 169), 2026-12-01; section 28 slice 15 (criteria 170 to 182), 2026-12-02. Written from `specification.md` (Fragen 420 to 424, 427, 428 answered), `docs/design-drafts/2026-11-machine-families/plan.md`, and checked against the laser page notes listed in `specs/0159-cutting-plotter/ux-notes.md` (header), whose sections 2 (Add page, kind chip) and 3 (shared output-page rules) apply here unchanged. Customer rules: the family looks and works like the laser page; no operating tips or hint labels; no success notice except the export notice; hidden, not disabled; no popups in the panel; kind is shape; **no font controls in the embroidery view** (Fragen 422 C, 423). Items marked (Proposal) are vetoable; section 13 lists them as E1 to E18.
 
 Terminology: "block" is one item of one operation (criterion 10); "thread colour" is an operation's colour; "ink" is `--toolbar-icon`.
 
@@ -653,3 +653,316 @@ ux-engineer, 2026-11-30 (Frage 424 A). The format pick follows `0029` P23 and th
 
 - Output pick with four, then seven formats; built-in plain line; export names and file types.
 - Licences opener, side pane with list or radiogroup, text part with monospace licence text.
+
+## 25. Slice 12: read embroidery files (criteria 134 to 145)
+
+ux-engineer, 2026-12-01 (Fragen 432 A, 424 A). The one Import of `0058` and `0024`, its busy state, drop and notices are reused. There is no new button, dialog or token.
+
+### 25.1 Picker and drop (criterion 134)
+
+- **Picker filters**, in this order:
+  - "Drawings and images (...)", unchanged.
+  - "Embroidery files (*.dst, *.jef, *.exp, *.pes, *.vp3, *.xxx, *.u01)", new.
+  - "All files".
+
+  Amends the design-system row "Import button".
+- **Drop:** an embroidery file dropped on the canvas imports like a picked one. On an embroidery page the file's origin rule (criterion 136) wins over the drop point. On other pages the drop point is the centre, as `0058` (E51).
+- **Busy and notices:** as `0024`. From 1 MiB, "Importing poster.dst..." shows in the notice slot. "Nothing in poster.dst could be imported." shows as status for 3 s. There is no message after a success or after a partial read (criterion 139).
+
+### 25.2 What appears (criteria 135 to 137)
+
+- **Layers tab:** one new layer on top, named after the file, active. Its groups are "Colour 1", "Colour 2", ... (or the VP3 thread names) in file order. All groups are selected with the Select tool, as `0058`.
+- **Operations tab (embroidery page):** one Manual row per colour block, appended folded after the existing rows. Each is named "poster 1", "poster 2", ... with the block's thread swatch. Line 3 is as built for Manual. The list scrolls to the first new row; focus stays on the canvas.
+- **One step** "Import embroidery" takes back the layer and every new row.
+- **Too large:** a design larger than the work area gets the built check of criterion 4. Nothing moves.
+
+### 25.3 Thread colours for DST, EXP and U01 (criterion 138)
+
+Eight fixed colours, used in this order and repeated. The order is chosen so that neighbours differ in hue and in lightness. Each is drawn over the E1 thread casing.
+
+| # | Colour | Hex | Contrast to white | Contrast to ink (`#3A3A3F`) |
+|---|---|---|---|---|
+| 1 | black | `#1A1A1A` | 17.4 | 1.54 |
+| 2 | red | `#C62828` | 5.62 | 2.01 |
+| 3 | blue | `#1565C0` | 5.75 | 1.97 |
+| 4 | gold | `#F9A825` | 1.97 | 5.74 |
+| 5 | green | `#2E7D32` | 5.13 | 2.21 |
+| 6 | orange | `#EF6C00` | 3.08 | 3.67 |
+| 7 | purple | `#6A1B9A` | 9.39 | 1.20 |
+| 8 | teal | `#00838F` | 4.52 | 2.50 |
+
+Every colour reaches 3:1 or better against its casing: the white casing for 1, 2, 3, 5, 7 and 8, and the ink casing for 4 and 6, by the E1 rule (E52). These are data, not tokens.
+
+### 25.4 Decisions for veto (Proposal)
+
+- **E51** A dropped embroidery file on an embroidery page is placed by its own origin, not at the drop point.
+- **E52** The eight fallback thread colours of 25.3, black first.
+- **E53** The new rows are appended folded; the list scrolls to the first; focus stays on the canvas.
+
+### 25.5 Implementer checklist
+
+- The filter row "Embroidery files"; drop routing by extension.
+- Layer, groups and paths; Manual rows; one step; the fallback colours.
+
+## 26. Slice 13: patterns (criteria 146 to 157)
+
+ux-engineer, 2026-12-01. Written for Frage 509 at its default A. If the customer answers otherwise, 26.7 goes. Sections 17, 20.2, 21.3 and 23.5 hold. There is no new token or colour.
+
+### 26.1 Glyphs (criterion 146)
+
+Grid and rules as 18.1, ink.
+
+| Kind | Glyph |
+|---|---|
+| Pattern stitch | a 1.5 px line from (1, 12) to (15, 12), with three open 1.25 px diamonds standing on it, centred at x = 4, 8, 12: top (x, 5.5), right (x + 2, 8.5), bottom (x, 11.5), left (x − 2, 8.5). A motif repeated along a line |
+| Cross stitch | four X's of 1.25 px in a 2 x 2 grid of 6 px cells from (2, 2) to (14, 14), each inset 1 px: (3, 3)–(7, 7) and (7, 3)–(3, 7), and the same moved by 6 in x, in y, and in both |
+| Tartan | a 1 px square (1.5, 1.5)–(14.5, 14.5); inside it, vertical stripes 2.5 px wide at x = 5.5 and 1 px wide at x = 11, and horizontal stripes 2.5 px at y = 5.5 and 1 px at y = 11, edge to edge. A plaid |
+
+### 26.2 Select bar: row 2 becomes two lines (criterion 146)
+
+**Amends 20.2 and the design-system row "Operation group row 2".**
+
+- Row 1 is full (321 of 324 px), so the three new kinds go to row 2.
+- Eleven kinds take 11 x 28 + 10 x 4 = 348 px, more than the 308 px inner width. At most nine fit on one line.
+- Row 2 therefore has **two lines, one per family**:
+  - Line kinds: Manual, Zigzag, E-stitch, Ripple, **Pattern stitch** (5 kinds, 156 px).
+  - Fills: Guided, Meander, Circular, Gradient, **Cross stitch**, **Tartan** (6 kinds, 188 px).
+- Both lines are narrower than the entered-group row 1 (220 px), so the entered-group bar uses the same two lines. The "five kinds per line" wrap of 20.2 goes (E54).
+- One `role="group"` "More stitch kinds" holds both lines. Tab and arrow keys run through them in reading order. Lines are 4 px apart.
+
+### 26.3 Motif (criteria 147, 149, 153)
+
+- **Motif row** (28 px, full width), in the Pattern stitch row and in the Fill pattern group:
+  - At the left: "Motif: Path 12" (12 px ink). The name is a text button, underlined, that selects the motif item on the canvas (the check-name rule, `0029` P15). With no motif set, the row reads "No motif" in muted text.
+  - At the right: **Set motif**, the `0113` outline text button.
+  - While a motif is set, a 24 px `X` button "Clear motif" sits after Set motif; one step "Clear motif".
+  - The name is cut first with an ellipsis.
+- **Set motif** takes the one selected path: one step "Set motif".
+  - When the selection is not one path, the button is greyed in place (`aria-disabled`, with a two-line tooltip giving the cause), the `0125` pattern (E55). Causes: "Not one path selected"; for Pattern stitch also "Not an open path".
+  - A path that runs in this operation leaves it in the same step, because a motif is not sewn by its own operation.
+  - Repeat length takes the motif's length (clamped) in the same step.
+- **Motif look:** shown while its operation's row is unfolded, in the normal and the Operations view (not the Toolpath view).
+  - The look: `--accent`, 1.5 device px, round dots 1.5 on 3 screen px, over a 3 device px `--selection-casing`, along the motif path, drawn over the item's own style.
+  - It cannot be confused with the guide line (thread colour, dashes 8 on 4), with Not assigned (grey, 4 on 3) or with a selection (solid) (E56).
+
+### 26.4 Pattern stitch row (criteria 147, 148)
+
+- After the Thread pick: the Motif row; **Repeat length** (112, "mm") + **Width** (112, "%"); **Stitch length** (112, "mm"). Then the Order block (23.5) and the item part (23.2).
+- Line 3: "4 mm, 100 %, 2.5 mm". With no motif: "No motif: running stitch" (criterion 147).
+- Validation:
+  - "Repeat length is 1 to 50 mm."
+  - "Width is 10 to 400 %."
+  - "Stitch length is 1.0 to 10.0 mm."
+
+### 26.5 Fill pattern group (criterion 149)
+
+- In every fill row, after the fill block (21.3), under a hairline, heading **Fill pattern**. Meander's tile pick is already labelled "Pattern", so the heading keeps the two apart (E57). Gradient has no fill block, so the group comes after its own fields.
+- Content:
+  - The Motif row.
+  - While a motif is set: **Spacing X** (112, "mm") + **Spacing Y** (112, "mm"), then the **Mode** strip "Add" \| "Shift" (two 112 px cells).
+  - Values are kept while hidden.
+- Line 3 ends with ", pattern" while a motif is set.
+- Validation: "Spacing X is 2 to 200 mm.", "Spacing Y is 2 to 200 mm.".
+
+### 26.6 Cross stitch row (criterion 150)
+
+- After the Thread pick:
+  - **Cell** (112, "mm") + **Angle** (112, "°").
+  - **Coverage** (112, "%") + **Repeats** (112, "×").
+  - **Method** strip "Full X" \| "Half" \| "Upright", with accessible names "Full X", "Half (/)" and "Upright (+)".
+  - Then the Order block with Travel (a cross stitch takes areas).
+
+  There is no fill block.
+- Line 3: "3 mm, Full X, 50 %".
+- Validation:
+  - "Cell is 1 to 10 mm."
+  - "Angle is 0 to 89°."
+  - "Coverage is 1 to 100 %."
+  - "Repeats is 1 to 3."
+
+### 26.7 Tartan row and the sett (criterion 151; Frage 509 A)
+
+- **Row swatch:** up to four equal vertical bands of the sett's colours, in first-appearance order. The ring keeps the built colour-change fill (E58).
+- **No Thread pick:** the sett holds the colours.
+- **Sett** heading (11 px semibold muted), then `role="list"` "Sett", one 28 px row per stripe:
+  - A 20 px colour swatch button, named "Stripe 2 colour, red". It unfolds the built inline Thread picker under the stripe row (no popup; Escape closes).
+  - 8 px, then **Width** (112, "mm").
+  - At the right, the armed trash of `0081` (the row turns `--destructive-soft`; press again). The last stripe has no trash.
+  - Reorder as the Materials list: drag a row (drop line and ghost), or Alt+Up / Alt+Down from any control of the row.
+- **+ Stripe** (the `0113` outline text button, "Stripe") adds a copy of the last stripe and moves focus to its swatch.
+- Every add, remove, move, colour and width change is one step "Edit sett".
+- A new Tartan operation starts with red `#C62828` 10 mm and black `#1A1A1A` 5 mm (the spec's test sett) (E59).
+- After the sett: **Symmetric** `PanelSwitch`; **Angle** (112, "°") + **Row spacing** (112, "mm"); **Stitch length** (112, "mm"); then the Order block with Travel.
+- Line 3: "3 colours, 0°, 0.6 mm".
+- Validation:
+  - "Width is 0.5 to 100 mm."
+  - "Angle is 0 to 179°."
+  - "Row spacing is 0.2 to 5.0 mm."
+  - "Stitch length is 1.0 to 10.0 mm."
+
+### 26.8 Views and output (criteria 151, 153)
+
+- The stitches are drawn as built (section 17).
+- In the Toolpath view, a Tartan run counts as one colour block per sett colour. The play-bar readout "■ 2 of 5" and the colour-change rings count them as any colour change does.
+
+### 26.9 Decisions for veto (Proposal)
+
+- **E54** Row 2 has two lines, line kinds then fills, also in the entered-group bar.
+- **E55** Set motif is greyed with a cause, not hidden: it is the only way to set a motif.
+- **E56** Motif look: accent dots over a white casing while the row is unfolded.
+- **E57** The heading "Fill pattern"; a Clear motif button.
+- **E58** The Tartan row swatch shows up to four sett colours; Tartan has no Thread pick.
+- **E59** The default sett is red 10 mm and black 5 mm; + Stripe copies the last stripe.
+
+### 26.10 Implementer checklist
+
+- Three glyphs; row 2 in two lines.
+- The Motif row, Set and Clear, and the motif look.
+- Pattern stitch, Cross stitch and Tartan rows; the sett list (swatch, width, armed trash, reorder, + Stripe); the Fill pattern group in every fill.
+
+## 27. Slice 14: lettering (criteria 158 to 169)
+
+ux-engineer, 2026-12-01. Written for Frage 511 at its default A. Section 8 holds: no font control is added to the embroidery page; the Text tool and the Fonts tab are unchanged. Reading order and routing need no UI: the Toolpath view shows them.
+
+### 27.1 Satin column on TrueType text (criterion 159)
+
+- **Max width** (112, "mm") after Pull compensation. It is shown while the operation holds a TrueType text, and the value is kept otherwise, because two-rail columns ignore it (E60). Validation: "Max width is 1 to 12 mm.".
+- **Too-wide letters:** a warn check in the Output group, "Satin column 1: letters wider than 8 mm are sewn at 8 mm." (57). The operation name unfolds its row (`0029` P15). The spec's ": use a fill" is a tip (M18).
+
+### 27.2 Ink/Stitch font text in an operation (criterion 163)
+
+- **Line 3** reads "Font's own stitches" when every item of the operation is a text in an Ink/Stitch font. With other items mixed in, line 3 is as built, and the operation's numbers stay shown because they sew those items (E61, M18).
+- **Size check:** a warn check, "Text outside the font's sizes (75 to 150 %).". "Text" is the text button that selects those texts.
+
+### 27.3 Adding an Ink/Stitch font (criterion 161)
+
+- The Fonts tab's **Add font** stays a file picker. It already takes `.zip` (`0083`), so an Ink/Stitch font folder is taken **as a zip of the folder** or **dropped as a folder** on the tab body (the built drop outline). Neither adds a new button or a folder dialog (E62, M18).
+- **Notices:** the built Action notice under Add font.
+  - Accepted: "Abril.zip: 1 font added.".
+  - Refused: "Abril.zip: its licence (CC BY-NC 4.0) does not allow it in Curvyo." The name is cut at 24 characters, the line is at most 70.
+  - A folder without a licence file: "Abril: no licence file. Nothing was added.".
+- **Library row:** an Ink/Stitch font carries the built tag **Embroidery** (the `0075` tag look), so the tag strip can filter for it. It needs no other mark (E63). Its preview (`0077`) and the font pick draw its glyph shapes (criterion 162).
+- **Starter set:** listed with the built-in fonts. In the Licences view (24.2) it is one list row, "Ink/Stitch fonts", after Ink/Stitch. Its text part lists each font with its licence, source path and commit, then each distinct licence text once (E64).
+- **Missing font:** the built `0075` fallback and its notice.
+
+### 27.4 Decisions for veto (Proposal)
+
+- **E60** Max width is shown only while the operation holds a TrueType text.
+- **E61** "Font's own stitches" only when all of the operation's items are Ink/Stitch texts.
+- **E62** An Ink/Stitch folder is added as a zip or by dropping the folder.
+- **E63** The automatic tag "Embroidery" on Ink/Stitch fonts.
+- **E64** One Licences row for the whole starter set.
+
+### 27.5 Mismatches for the product owner
+
+- **M18:**
+  - Criterion 159: "the row shows the warn line ...: use a fill" is a tip in a row. Proposal: a warn check stating the state, as in 27.1.
+  - Criterion 163: "its row's third line reads 'Font's own stitches'" fails when the operation also holds other items. Proposal: E61.
+  - Criterion 161: "Add font takes a folder" does not fit a file picker. Proposal: E62.
+
+### 27.6 Implementer checklist
+
+- Max width with its visibility rule; the two warn checks; line 3 for Ink/Stitch text.
+- Zip and folder drop for Add font; the notices; the Embroidery tag; the Licences row.
+
+## 28. Slice 15: stitch font catalogue (criteria 170 to 182)
+
+ux-engineer, 2026-12-02. Written for Frage 513 C and 512 B, ADR 0100 (EM63 to EM71). Everything is the `0138` Online section, the `0152` browser and the `0083` Info mode with one new item kind, **Font**; the Fonts tab and the Text bar get no new control. No popup, no hint label, no success notice, no toast. **(Proposal)** items are vetoable at the demo (E65 to E72, section 28.9). The customer asked for previews "in the font manager's quality": they are the `0077` tile's look (white card, the face's own glyphs large and ink, a quiet skeleton while loading).
+
+### 28.1 The ready entry and the rows in the Library tab (criteria 175, 176)
+
+- **Ready entry:** a second row in the Online group directly under the Curvyo catalogue's, the same anatomy (32 px, `Globe` at 55 %, name "Curvyo stitch fonts" muted, outline text button **Add** 24 x 52, tooltip line 2 muted "raw.githubusercontent.com"). Nothing is fetched while it is only offered. Added, it is a Git catalogue row (`GitBranch`) whose state text counts what it holds ("84", `0138` 4); Remove brings the ready entry back.
+- **Font row** (under the source, once fetched): 52 px like a template row, with a 16 px `Type` glyph where the template thumbnail is (E65: the tab fetches no previews; the previews are the browser's). Line 1 the name 14 px; line 2 12 px muted: the licence name as the `0138` link cell, " · ", author, " · ", size ("450 KB", the `.ttf` and the zip together). Nothing else on the row: no tag, no star.
+- **Action slot** (right, 56 px, one of): **Install** (outline text button 24 px); `LoaderCircle` 14 px in the button's place after 150 ms while it runs, `aria-busy`; **Installed** (`Check` 14 px and the word, 12 px muted, not a button); **Update** (outline text button 24 px). Install and Update are Tab stops; Enter or Space presses. The row's own press does nothing (a font has no pages to expand).
+- **Failure:** line 2 becomes `CircleAlert` 14 px `--destructive` and the reason, 12 px muted: "Does not match its catalogue entry." (`0138` 8; nothing was added), "Offline.", "Could not be installed." The button stays and tries again.
+- **Accessible name:** "Abril Fatface, stitch font by Jane Doe, licence OFL 1.1, 450 kilobytes, not installed" (last part "installed", "update available", "no longer in the catalogue").
+- **No longer in the catalogue** (criterion 179): an installed font whose origin names this source but whose path is missing from the fetched index keeps a row under the source: line 2 reads "No longer in the catalogue", the action slot shows Installed. It is the only case where a row exists without an index entry (E69).
+
+### 28.2 Font tiles in the browser (criteria 175, 177)
+
+Facets, sort, search, Size, keys and states are `0152`, unchanged; the Source row "Curvyo stitch fonts" and the Category list from the fonts' tags are the only additions. Colour and Customizable follow the existing rule for items without colour data. The Sets view gets the group "Curvyo stitch fonts" under the Curvyo catalogue's, its card (`GitBranch`, name, "84 fonts"; "12 templates · 84 fonts" when both kinds are in one index); the ready entry card says "Not added".
+
+- **Tile:** the `0152` tile (S + 16 wide, S x S preview, name line 12 px, meta line with the licence chip first, then "Curvyo stitch fonts" 11 px muted); tooltip line 1 the name, line 2 "Curvyo stitch fonts · OFL 1.1 · Jane Doe · 450 KB". Accessible name "Abril Fatface, Curvyo stitch fonts, OFL 1.1, installed".
+- **Preview, the maker's sample empty** (the Font preview's sample field, `0077`; the browser has no sample field of its own): the **specimen** drawn as inline SVG from the checked bytes with `fill="currentColor"` in `--toolbar-icon`, fitted to the width with 8 px side margins and centred, aspect kept, never taller than the preview. It is a picture of the font, sharp at every Size, and needs no `.ttf`.
+- **Preview, a sample typed:** the sample set in the font's `.ttf` as the `0077` tile sets it: one line, left aligned at 8 px, cut hard at the preview's right edge (no "…"), ink `--toolbar-icon`, em = S / 4, vertically centred. The specimen shows until the `.ttf` is checked and read, then the sample replaces it in place (same box, nothing moves). The `.ttf` of a visible tile is fetched only while a sample is typed (E66).
+- **Loading:** the `--tile-skeleton` bar of `0152` 6.2 until the specimen is there; never another font's glyphs.
+- **State chip** (bottom right inside the preview, the page-count chip's look: 16 px, `--panel-bg`, 1 px `--tile-edge`): installed `Check` 12 px; update available `RefreshCw` 12 px and the word "Update" from S 128 up; accessible name and tooltip "Installed" / "Update available". Not installed: no chip. Under 96 px the icon only.
+- **Press model:** a press selects; **double-click or Enter opens the font's place** (28.4), the way a multi-page document opens its pages. Nothing installs by a double-click or a key (a download is the maker's explicit act, E67). No drag: a font has no drop target.
+- **No longer in the catalogue** (28.1): the tile draws the installed `.ttf` as `0077` does (the name in its own face, em from S); its meta line is the licence chip and "No longer in the catalogue", the source word dropped.
+
+### 28.3 Detail bar (criteria 176, 179)
+
+- Box 96 x 96 (narrow 72): the specimen, as the tile at that size. Line 1 name 14 px; line 2 "Curvyo stitch fonts" (the place); line 3 the licence link · author (the **new** licence while an update is on offer: the licence line is the one thing the maker reads before Update); line 4 12 px muted: "450 KB · 92 glyphs · Not installed", or "Installed", "Update available", "Update available · licence was MIT" (only when it changed), "No longer in the catalogue".
+- **Buttons** (right, stacked 4 px, outline text 28 x 112; narrow 28 px icon buttons): **Install** (`Download`) or **Update** (`RefreshCw`) when it applies, then **Show stitches** (`Spool`), the font's second level. While Install runs the button shows `LoaderCircle` in place of its label. Done: the button is not drawn, line 4 reads "Installed", no notice. Failure: line 4 is `CircleAlert` and the reason of 28.1; the button stays. They act on the current tile (hidden, not disabled, while a different tile is hovered, `0152` U16).
+- Update replaces the files in place; the texts keep their font (criterion 179). No Remove here: Remove is the Fonts tab's inline-confirm trash (E67).
+
+### 28.4 The font's place (Show stitches; criterion 177)
+
+A place of the browser as the Hosting guide is: Back "Back to all items", one scroll region (`role="region"`, "Font <name>", `tabindex="0"`), 16 px padding, content at most 640 px wide; subject line "Abril Fatface · Curvyo stitch fonts". From the top:
+
+1. The specimen on a white card (`--tile-bg`, 1 px `--tile-edge`, 8 px radius, 16 px padding) at the content width, in `--toolbar-icon`.
+2. 12 px below, the **stitch preview** PNG on its own white card, the same width (1200 x 300, shown at 2x when the width allows, never scaled above 1200), `alt` "Abril Fatface sewn in its own stitches". While it loads: the skeleton bar. It is fetched when the place opens, not for tiles.
+3. 16 px below, a `dl` as Info's (label column 96 px 14 px muted, value 14 px, selectable): **Licence** (name as link), **Font licence** (only when `underlying_licence` is present, e.g. "OFL 1.1"), **Author**, **Credit** (the text, wraps), **Glyphs**, **Sizes** ("75 to 150 %"), **Files** ("450 KB and 38 KB"). Rows without a value are not drawn.
+
+Escape and Alt+Left go Back first (`0152` 11). A font that cannot be fetched: line "Offline." or the reason in place of the images, 14 px muted, 24 px from the top.
+
+### 28.5 An installed catalogue font in the font lists (criteria 176, 178)
+
+- **Once.** One family row in Curvyo fonts (the entry keyed by the `.ttf`), in the Fonts tab, the preview tiles (`0077`), the Text bar's font pick and Document Fonts: nothing lists it twice and nothing marks it as two files. It is an ordinary outline family: the name in its own face (the `.ttf`), star, tags, Remove trash. Remove is `0081`'s inline confirm unchanged ("Press again to remove Abril Fatface from Curvyo fonts."); both files go, the browser's tile is Install again.
+- **Tag Embroidery:** one built-in tag "Embroidery" (E72) on every Ink/Stitch font, catalogue or added (E63 of slice 14; criterion 176's "Stitches" is the same tag, M19). A built-in strip cell (no Rename, no Delete), order All, Favourites, Cuttable, Single line, **Embroidery**, Script, Sans, Serif, Initials, then own A to Z; chip order the same (Embroidery third among the production tags, so it stays out of "+N" with Cuttable and Single line). Chip tooltip "Set for stitch fonts". Empty list text "No font in Embroidery yet.".
+- **Info** (`0083`) is unchanged for the `.ttf`: the Licence and credit rows come from its name table, the Documents row lists the zip's `LICENSE` as `0083` 3 does. One row is added after File: **Source**, "Curvyo stitch fonts"; the row is absent (not "Not stated") for a font without an origin.
+
+### 28.6 Two same-named families (criterion 176)
+
+A folder-added font (kind stitch, criterion 161) and an installed catalogue font of the same name are two families and both stay. They look alike (same name, same tag), so a name shared by **two or more families in the whole library** (all blocks and Document Fonts, whatever the strip or search shows, so a filter never changes a name) gets a **source word** after it, 12 px `--panel-muted-fg`, in the UI font, separated by 4 px: **"catalogue"** for an installed catalogue font, **"added"** for one added from a folder (E71). The name in its own face ellipsises first; the word never does.
+
+- Shown wherever the family name is shown: the Fonts tab family row, the `0077` tile footer, Info's header subline (after the style), the Font button's accessible name ("Font: Abril Fatface, catalogue, Regular") and the Missing row's name.
+- A name that stops being shared loses the word at once (the maker removes one of the two). No word on a name that is shared only across kinds the old rule already tells apart (the same family as a single-line and an outline font keep their `0076` look).
+- A text keeps the kind it was set in (EM60), so the word is also what tells him which of the two a text uses.
+
+### 28.7 Added Ink/Stitch fonts in Info (criterion 161; Frage 512 B)
+
+Info keeps its 13 rows (`0083` 2) for a stitch folder: Format "Ink/Stitch font", File "<name>.zip · 38 KB", Glyphs from `font.json`, the rows it does not state "Not stated". Only **Licence** changes:
+
+- **A licence is present:** the **raw text** (the licence file's text, else `font.json`'s `font_license`), clamped to 3 lines with the built Show all / Show less, `white-space: pre-wrap`, selectable. No name is guessed from it, no check, no badge.
+- **None:** the value "Licence unknown" in `--panel-muted-fg`, the look of "Not stated". Not a notice and no warning colour (Embedding's rule: it never blocks anything).
+- The licence file also appears in Documents as for any font folder. The Add font notices for a folder are 27.3's; a refused non-Ink/Stitch folder is the only refusal.
+
+### 28.8 States and keyboard
+
+| State | Look |
+|---|---|
+| Source not fetched | the Sets card or tab row of `0138`; no tile |
+| Offline | per source as built (tab row "Offline", card row 3 `WifiOff`); installed fonts work offline and their Fonts tab rows are unaffected |
+| Specimen fails or its hash differs | the skeleton bar stays; tile usable; the place shows the reason |
+| `.ttf` hash differs (sample) | the specimen stays |
+| Install refused | 28.1 and 28.3 |
+
+Keys: no new shortcut. Tile Enter opens the place; Install, Update and Show stitches are detail-bar Tab stops after Pick elements' slot; in the tab Install and Update are Tab stops of the row. Polite region: "Abril Fatface installed" is **not** announced as a notice (no success notices); the detail bar's line 4 changes in the polite region as `0152` 11 already specifies. When the pressed button goes away (Install done), focus moves to the current tile.
+
+### 28.9 Decisions for veto (Proposal)
+
+- **E65** The Library tab's font rows carry no previews; previews belong to the browser.
+- **E66** A catalogue font's tile shows the specimen; the `.ttf` is fetched only while the Font preview's sample is typed, then the sample replaces the specimen.
+- **E67** Install and Update are buttons (tab row, detail bar), never a double-click, Enter or drag; Remove stays in the Fonts tab only.
+- **E68** The stitch preview lives in the font's place (Show stitches), not in the 96 px detail box.
+- **E69** An installed font missing from the index keeps a tile and a row with "No longer in the catalogue".
+- **E70** Double-click or Enter on a font tile opens its place.
+- **E71** The source words "catalogue" and "added", shown only for a shared name.
+- **E72** "Embroidery" is a built-in strip cell and chip.
+
+### 28.10 Mismatches for the product owner
+
+- **M19:** criterion 176 names the tag "Stitches"; slice 14 (27.3, E63) and the customer's wording use "Embroidery". Proposal: one tag, "Embroidery".
+- Criterion 176: "its tile and row have Install (in place of Load)": in the browser no tile has a button and nothing loads by a press; Install is the detail bar's and the tab row's (E67).
+- Criterion 177: "visible fonts' `.ttf` are fetched" and "the tile's detail shows the stitch preview": E66 and E68. Test and budget (100 ms for 40 local `.ttf`) stay as written, with a sample typed.
+- Criterion 179: "its tile's second line": E69, which needs the installed entries listed with their origin (architect, EM66 `origin`).
+- Criterion 176 leaves the same-name question to the UX: 28.6.
+
+### 28.11 Implementer checklist
+
+- Ready entry row, font rows and action slot (28.1); the Sets group, Source and Category rows.
+- Font tile: specimen as inline SVG with `currentColor`, the sample line, skeleton, state chip, tooltip, accessible name (28.2).
+- Detail bar lines and buttons (28.3); the font's place (28.4); no Remove outside the Fonts tab.
+- The built-in Embroidery tag; the source word rule over the whole library (28.5, 28.6); Info's Source row, raw licence text and "Licence unknown" (28.5, 28.7).
+- Tests against the fixture catalogue: Install, hash mismatch, Update, "No longer in the catalogue", Offline.

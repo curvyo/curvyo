@@ -114,3 +114,17 @@ ADR 0007 (accepted) put the pure protocols in `curvyo-library-core` and HTTP in 
 - Without credentials, private catalogues cannot be read yet; ADR 0007 §1 to §4 apply unchanged when a story asks.
 - The public Iconify API's terms and limits are unknown to us; the PR checks it with one live request before release, and its endpoints are pinned by recorded fixtures.
 - **For the UX notes:** no credential field (F1); session-only data (F2); "Offline" is per source on a connection failure (F7); credits are derived (F4); adding sends one request (F6); the form of an Iconify source says that Enter sends the words to it; the browser's Library tab has no Online section in this slice.
+
+## Note 2026-12-02 (architect): decision 3, fonts in a Git catalogue and a second ready entry
+
+[ADR 0100](0100-stitch-font-catalogue-converter-crate-and-fork.md) (`specs/0160-embroidery`
+slice 15, EM65):
+- **Fonts in the index:** `curvyo-catalogue.json` gains a `fonts` array of font entries beside
+  `templates`. `catalogue_format` stays 1: older readers skip the key.
+- **Install:** a font entry has Install, which fetches its `.ttf` and stitch zip, checks both
+  SHA-256 and adds one font library entry.
+- **Second ready entry:** "Curvyo stitch fonts" at
+  `https://raw.githubusercontent.com/curvyo/embroidery-fonts/catalogue/`.
+  - It uses the same host as the first entry, so there is no new host and no CSP change.
+  - Requests are GET only, on the maker's action.
+  - Each file is capped at 16 MiB, the font library's per-file limit.

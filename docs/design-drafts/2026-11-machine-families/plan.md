@@ -176,15 +176,16 @@ before each slice is Ready.
 | 21 | P7 DXF for ScanNCut | DXF at work-area scale for Brother ScanNCut. | - |
 | 22 | E11 formats 2 | Write VP3, XXX, U01. | - |
 | 23 | P8 CutcutGo | G-code for CutcutGo-flashed Cricut Maker (original Maker only, not the Maker 3), tested on the virtual GRBL only. | 502 |
-| 24 | E12 read embroidery files | An imported DST (and slices 10, 11's formats) becomes paths with a Manual stitch. | - |
-| 25 | P9 send | HPGL and GPGL sent through the connector, against a fake device. | - |
-| 26 | C8 machine controls | `0118` controls, Connection group and spindle mode on CNC pages (Start/Resume and Stop came with C6). | - |
-| 27 | C9 material simulation | 2.5D height map with play and scrub; warnings that need no stock. | - |
-| 28 | C10 3D view | The height map in a 3D view with play. | - |
-| 29 | E13 patterns | Pattern stitches and fill patterns. | 498 |
-| 30 | E14 lettering | Text from the normal font library sewn as fill, satin or running stitch, routed for few trims. | 422 C |
-| 31 | P10 weeding | Weed lines, weeding box, kiss cut versus cut through. | 499 |
-| 32 | C11 stock (optional) | A stock block on the CNC page, its depth limit, check and warnings. | - |
+| 24 | E12 read embroidery files | An imported DST (and slices 10, 11's formats) becomes paths with a Manual stitch (`0160` criteria 134 to 145). | 432 A |
+| 25 | P9 send | HPGL and GPGL sent through the connector (`hpgl-serial`, `gpgl-usb`, protocol 1), against fake devices; CutcutGo through `grbl-serial` (`0159` criteria 92 to 103). | - |
+| 26 | C8 machine controls | `0118` controls, Connection group and spindle mode on CNC pages (Start/Resume and Stop came with C6); Zero X Y and Z; re-zero in a tool-change pause (`0161` criteria 95 to 105). | - |
+| 27 | C9 material simulation | 2.5D height map with play and scrub; warnings that need no stock (`0161` criteria 106 to 115). | 426 C |
+| 28 | C10 3D view | The height map in a 3D view with play (`0161` criteria 116 to 123). | 510 |
+| 29 | E13 patterns | Pattern stitches and fill patterns, cross stitch and tartan (`0160` criteria 146 to 157). | 498 C, 509 |
+| 30 | E14 lettering | Text from the normal font library sewn as fill, satin or running stitch, routed for few trims; Ink/Stitch fonts in that library (`0160` criteria 158 to 169). | 422 C, 511 |
+| 31 | P10 weeding | Weed lines, weeding box, kiss cut versus cut through (`0159` criteria 104 to 113). | 499 A |
+| 32 | C11 stock (optional) | A stock block on the CNC page, its depth limit, check and warnings (`0161` criteria 124 to 131). | - |
+| 32a | E15 stitch font catalogue | The Ink/Stitch fonts as a catalogue in the library from the fork `curvyo/embroidery-fonts`: each converted to an OTF outline font plus stitch data, previews and licence, only redistributable licences (ADR 0099); Install from the library, sews on embroidery pages, updates by pull request in the fork (`0160` criteria 170 to 182). Needs E14 and the fork (the customer creates it). | 513 C, 512 B |
 | 33 | UX polish | Polish of the new components of all three families (UX review, one pass), with the plotter build's open point: the machine remembered per kind across sessions, not only for the session (`0159` `plan.md`, Deviations). | - |
 | parked | P11 Maker 3 research | Starts only when the customer's USB captures arrive; exit criteria R1 to R4. | 429 A |
 | not scheduled | print-then-cut | Registration marks (R-MFG-CUT-002, Could; ADR 0081). | - |
@@ -200,3 +201,7 @@ Fragen for the new operations (asked as one batch, all default A; text in each s
 the customer (2026-11-29)"): 490 PLOT-SCORE-PERF, 491 PLOT-TOOLS-2, 499 PLOT-WEED (`0159`);
 492 EMB-LINE-1, 493 EMB-LINE-2, 494 EMB-SATIN-COL, 495 EMB-FILLS, 498 EMB-PATTERNS (`0160`);
 496 CNC-POCKET-DRILL, 497 CNC-TABS-VCARVE (`0161`). Next free Frage 503 (500 CNC-DRILL-TOOL answered A, 501 PLOT-MAT-DS and 502 PLOT-CUTCUTGO asked).
+
+Row 32a (E15) added 2026-12-02 after Frage 513 C (product owner): last of the family slices, before the UX polish and the PR, so the fork exists by then; it stores nothing new in the project (no format bump, the architect confirms). Fragen 509 A, 511 A, 512 B and 513 C answered 2026-12-02; next free Frage 508.
+
+Criteria for rows 24 to 32 written 2026-12-01 (product owner; Draft until the architect note and UX notes): Fragen 509 EMB-CROSS-TARTAN and 511 EMB-INKSTITCH-FONT (`0160`) and 510 CNC-3D-SCOPE (`0161`) asked, defaults A; next free Frage 506. Each slice that stores a new shape takes its own `format_version` bump (P9, P10, E13, E14, C11); E12, C8, C9 and C10 store nothing new. C8 needs P9 first (protocol 1).

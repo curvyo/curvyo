@@ -127,3 +127,12 @@ Answered 2026-11-13 (all A, with the merge of spec PR #354): the first-sync defa
 (all on), the budgets of decision 6 (16 MiB per font file, 512 MiB total), conflict copy with
 notice over silent last-writer-wins of decision 5, and no Share-tab library block. The remaining
 (Proposal) items stand accepted as written.
+
+## Note 2026-12-02 (architect)
+
+Decision 2 gains an optional register `<hash>.kind` in the `fonts` map (`specs/0160-embroidery/
+adrs.md` EM59): absent is a font file, `"inkstitch"` an Ink/Stitch font zip. The list format stays
+2: a build without it ignores the register, counts the zip in its budget, and its host refuses
+the zip as no font; after a restart its snapshots leave the zip out, and a device that holds the
+zip supplies it again. A reader that meets a kind it does not know keeps the entry for
+the budget and the snapshot and never hands it to the host.
