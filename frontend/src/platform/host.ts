@@ -4,6 +4,7 @@
 // functions are served by a tiny in-page implementation, so `App` runs
 // the same code on both. Browser Open reads a picked file, Save downloads it
 // and counts as saved: the page cannot see whether the browser's own save prompt was cancelled.
+import { addSyncedStitchFonts } from "@/lib/browserStitchFonts";
 import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core";
 import {
   listen as tauriListen,
@@ -60,8 +61,11 @@ const PICKER_ACCEPT: Record<string, string> = {
   project: ".curvyo",
 };
 
-/** What the Import button's picker offers (`specs/0058-bitmap-import` criterion 1). */
-const IMPORT_ACCEPT = ".svg,.png,.jpg,.jpeg,.webp,image/svg+xml,image/png,image/jpeg,image/webp";
+/** What the Import button's picker offers (`specs/0058-bitmap-import` criterion 1): drawings and
+ * images, and embroidery files (`specs/0160-embroidery` criterion 134). */
+const IMPORT_ACCEPT =
+  ".svg,.png,.jpg,.jpeg,.webp,image/svg+xml,image/png,image/jpeg,image/webp," +
+  ".dst,.jef,.exp,.pes,.vp3,.xxx,.u01";
 
 /** Browser Import: every picked file's name and bytes in the picker's order, none when the
  * picker was cancelled; a file that cannot be read is its read error. */
@@ -300,6 +304,11 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
   // the browser build sends nothing and its Library tab says so.
   online_add: () => notInTheBrowser("online_add"),
   online_add_ready: () => notInTheBrowser("online_add_ready"),
+  online_add_ready_stitch_fonts: () => notInTheBrowser("online_add_ready_stitch_fonts"),
+  online_font_install: () => notInTheBrowser("online_font_install"),
+  online_installed_set: () => notInTheBrowser("online_installed_set"),
+  online_installed_get: () => notInTheBrowser("online_installed_get"),
+  online_font_picture: () => notInTheBrowser("online_font_picture"),
   online_remove: () => notInTheBrowser("online_remove"),
   online_set_token: () => notInTheBrowser("online_set_token"),
   online_forget_token: () => notInTheBrowser("online_forget_token"),
@@ -404,6 +413,8 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
   // Fonts that arrived from the maker's other devices (`specs/0116-library-sync`); the browser
   // has no trash, so a font deleted elsewhere is removed as Remove removes it.
   add_synced_fonts: (args) => addBrowserSyncedFonts(args?.fonts as Parameters<typeof addBrowserSyncedFonts>[0]),
+  // Ink/Stitch zips that arrived are kept in their own store (`specs/0160-embroidery` EM59).
+  add_synced_stitch_fonts: (args) => addSyncedStitchFonts(args?.fonts as Parameters<typeof addSyncedStitchFonts>[0]),
   trash_font_files: (args) => removeBrowserFontFiles(args?.faces as { id: string; index: number }[]),
   // A font folder's documents from IndexedDB (`specs/0083-font-info-and-zip` criterion 4): the
   // first 1 MiB of a text, a PDF in a new tab from the stored bytes (no network request).

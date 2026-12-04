@@ -12,6 +12,7 @@ import type { OperationSettingsApi } from "@/hooks/useOperationSettings";
 import type { OperationToolsApi } from "@/hooks/useOperationTools";
 import { NO_ROWS, extend, press as pressRow, prune, type PressMods, type RowSelection } from "@/lib/rowSelection";
 import {
+  firstAppended,
   ghostTop,
   insertionEdge,
   listEntries,
@@ -178,17 +179,23 @@ export function OperationsSection({ api, selectionCount, onReturnFocus, fixtureJ
     const { view: current, openBodyKey: openKeyNow, bodyHeight: height } = latest.current;
     const index = current ? indexOfKey(current, key) : -1;
     if (!current || index < 0) return;
-    const entries = listEntries(current, openKeyNow, height, coarse);
-    const at = entryOfRow(entries)[index];
-    const list = listRef.current;
-    if (list && at !== undefined) {
-      const top = entries.slice(0, at).reduce((sum, entry) => sum + entry.height, 0);
-      if (top < list.scrollTop || top + entries[at].height > list.scrollTop + VIEWPORT) {
-        // The list's scroll event follows and keeps the window in step.
-        list.scrollTop = Math.max(0, top - VIEWPORT / 2);
-      }
-    }
+    revealRow(listRef.current, listEntries(current, openKeyNow, height, coarse), index);
   }, [pressedSeq, pressedId, coarse]);
+
+  // Rows appended after the existing ones (an embroidery import's Manual rows, `specs/0160` UX 25)
+  // bring the first new row into view; nothing is selected and the focus stays where it is. A new
+  // page's list (no row kept) does not scroll.
+  const seenKeys = useRef<string[]>(orderKeys);
+  useEffect(() => {
+    const before = seenKeys.current;
+    seenKeys.current = orderKeys;
+    const first = firstAppended(before, orderKeys);
+    const { view: current, openBodyKey: openKeyNow, bodyHeight: height } = latest.current;
+    if (first === null || !current) return;
+    revealRow(listRef.current, listEntries(current, openKeyNow, height, coarse), first);
+    // `order` names the keys; `orderKeys` is a new array each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order, coarse]);
 
   const dropAtRef = useRef<number | null>(null);
   useEffect(() => {
@@ -573,4 +580,15 @@ function roomUnder(list: HTMLElement | null): number | null {
     }
   }
   return Math.max(0, Math.floor(bottom - list.getBoundingClientRect().top - 8));
+}
+
+/** Scrolls `list` so the row `index` is in view (centred) when it is not. */
+function revealRow(list: HTMLDivElement | null, entries: ListEntry[], index: number) {
+  const at = entryOfRow(entries)[index];
+  if (!list || at === undefined) return;
+  const top = entries.slice(0, at).reduce((sum, entry) => sum + entry.height, 0);
+  if (top < list.scrollTop || top + entries[at].height > list.scrollTop + VIEWPORT) {
+    // The list's scroll event follows and keeps the window in step.
+    list.scrollTop = Math.max(0, top - VIEWPORT / 2);
+  }
 }

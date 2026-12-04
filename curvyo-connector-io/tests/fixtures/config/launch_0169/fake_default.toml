@@ -1,4 +1,4 @@
-format = 1
+format = 2
 name = "Diode laser"
 listen = "127.0.0.1:7447"
 

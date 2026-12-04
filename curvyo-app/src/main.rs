@@ -50,6 +50,7 @@ mod menu;
 #[cfg(target_os = "linux")]
 mod native_file_lists;
 mod online;
+mod online_fonts;
 mod online_state;
 mod online_token;
 #[cfg(target_os = "linux")]
@@ -68,6 +69,7 @@ mod raster;
 mod raw_ipc;
 mod recovery;
 mod state;
+mod stitch_fonts;
 mod svg_export;
 #[cfg(target_os = "linux")]
 mod svg_preview;
@@ -122,6 +124,11 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         library_browse::online_icon_tiles,
         online::online_add,
         online::online_add_ready,
+        online::online_add_ready_stitch_fonts,
+        online::online_installed_set,
+        online::online_installed_get,
+        online::online_font_picture,
+        online::online_font_install,
         online::online_remove,
         online::online_set_token,
         online::online_forget_token,
@@ -189,6 +196,7 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         local_files::read_local_files,
         fonts::remove_font_files,
         synced_fonts::add_synced_fonts,
+        synced_fonts::add_synced_stitch_fonts,
         synced_fonts::trash_font_files,
         font_documents::read_font_document,
         font_documents::open_font_document,
@@ -298,6 +306,7 @@ fn main() {
         .setup(|app| {
             let handle = app.handle().clone();
             online::use_system_key_store(&handle);
+            online::use_catalogue_record(&handle);
             // WebKitGTK hides a dragged file list from the page; the host keeps it for a drop.
             #[cfg(target_os = "linux")]
             native_file_lists::watch_drags(&handle);

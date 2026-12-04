@@ -54,6 +54,9 @@ fn golden_font_entry_record_and_sealed_blob_part() {
             favourite: true,
             cuttable: CuttableChoice::Auto,
             documents: Vec::new(),
+            kind: curvyo_document_core::FontEntryKind::File,
+            stitch: None,
+            origin: None,
         },
     )
     .unwrap();

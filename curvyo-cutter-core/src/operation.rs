@@ -92,6 +92,13 @@ impl OpKind {
         matches!(self, Self::Cut | Self::Perforate | Self::Wavy)
     }
 
+    /// Whether the kind has the Weeding group: the cutting kinds that cut whole parts, Cut and
+    /// Wavy (criterion 104).
+    #[must_use]
+    pub const fn has_weeding(self) -> bool {
+        matches!(self, Self::Cut | Self::Wavy)
+    }
+
     /// Whether the kind has Passes: every kind but Draw (criteria 8, 32, 33, 47).
     #[must_use]
     pub const fn has_passes(self) -> bool {

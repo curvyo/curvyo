@@ -19,8 +19,9 @@ use kurbo::Point;
 use grating::intersect_region_with_grating;
 use runs::{RowStitch, pull_runs, stitch_row};
 
+pub(crate) use fill_graph::Shape;
 pub use travel_fill::{TravelEnds, tatami_fill_rows_travel, tatami_fill_travel};
-pub(crate) use travel_fill::{per_polygon, stitched_rows_travel};
+pub(crate) use travel_fill::{drawn_rows_travel, per_polygon, stitched_rows_travel};
 
 use crate::{Angle, Mm};
 

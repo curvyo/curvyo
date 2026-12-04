@@ -114,7 +114,7 @@ impl Session {
             CncPress::Kind(_) => Side::Outside,
         };
         let tool = first_tool_for(kind, side, &active.tools)?;
-        let mut settings = OperationSettings::new(kind, tool, active.max_depth_mm());
+        let mut settings = OperationSettings::new(kind, tool, active.depth_limit_mm());
         if let CncPress::Profile(side) = press {
             settings.side = side;
         }
@@ -154,7 +154,8 @@ impl Session {
             .find(|op| op.id == id && CncPage::kind_of(op).is_some())
             .ok_or_else(String::new)?;
         let (settings, _) = active.settings_of(op);
-        let max_depth = active.max_depth_mm();
+        // With Stock on a typed Depth stops at Thickness plus Into the bed (criterion 126).
+        let max_depth = active.depth_limit_mm();
         // Reset to tool (`0161` N5): both typed feeds follow the tool again in one step.
         let edited = if field == "reset_to_tool" {
             let mut both = settings.clone();

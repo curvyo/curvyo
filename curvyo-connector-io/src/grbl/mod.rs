@@ -18,6 +18,8 @@ pub mod settings;
 pub mod stop;
 pub mod stream;
 pub mod texts;
+mod tool_hold;
+mod zero;
 
 use std::time::Duration;
 

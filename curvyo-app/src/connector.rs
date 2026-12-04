@@ -435,6 +435,13 @@ fn command_message(
         "home" => Message::Home,
         // One step of the jog pad (`specs/0118` 16); a held press has its own commands.
         "jog" => jog?.message(false),
+        // Zero X Y and Zero Z of a CNC page's jog pad (`specs/0161` criterion 97).
+        "zero_xy" => Message::SetZero {
+            axes: curvyo_connector_core::ZeroAxes::Xy,
+        },
+        "zero_z" => Message::SetZero {
+            axes: curvyo_connector_core::ZeroAxes::Z,
+        },
         // A press of the Focus point mode (`specs/0118` 34, adrs P10); owners only.
         "go_to_point" => point?.message()?,
         // The owner confirms a member's waiting frame with the frame's id (`specs/0118` 2b, F5).
@@ -445,7 +452,7 @@ fn command_message(
     })
 }
 
-/// Start, pause, resume, stop, unlock, home or go to point, over a fresh connection (Q15, Q16; `0127` G14;
+/// Start, pause, resume, stop, unlock, home, jog, zero or go to point, over a fresh connection (Q15, Q16; `0127` G14;
 /// `0118`).
 #[tauri::command(async)]
 #[allow(clippy::needless_pass_by_value)]
@@ -763,7 +770,7 @@ mod tests {
         let TestAnswer::Maintenance { protocol, version } = answer else {
             panic!("{answer:?}");
         };
-        assert_eq!(protocol, 0);
+        assert_eq!(protocol, 1);
         assert_ne!(version, "");
     }
 
@@ -817,6 +824,7 @@ mod tests {
             work_offset: None,
             frame_id: None,
             target: None,
+            tool_change: None,
         }
     }
 
@@ -868,6 +876,26 @@ mod tests {
             serde_json::from_str::<JogRequest>(r#"{"axis":"X","direction":"Plus","step":"7"}"#)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn c97_zero_xy_and_zero_z_map_to_set_zero_and_a_z_jog_reads_its_words() {
+        let idle = status(JobState::Idle, None);
+        assert_eq!(
+            command_message("zero_xy", &idle, None, None, None),
+            Some(Message::SetZero {
+                axes: curvyo_connector_core::ZeroAxes::Xy
+            })
+        );
+        assert_eq!(
+            command_message("zero_z", &idle, None, None, None),
+            Some(Message::SetZero {
+                axes: curvyo_connector_core::ZeroAxes::Z
+            })
+        );
+        let parsed: JogRequest =
+            serde_json::from_str(r#"{"axis":"Z","direction":"Minus","step":"0.01"}"#).unwrap();
+        assert_eq!((parsed.axis, parsed.step), (JogAxis::Z, JogStep::Hundredth));
     }
 
     #[test]

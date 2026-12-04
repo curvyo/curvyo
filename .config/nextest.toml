@@ -113,3 +113,9 @@ connector-real-io = { max-threads = 1 }
 [[profile.default.overrides]]
 filter = '(package(curvyo-connector-io) & test(/^[^:]*pty[^:]*::/)) | (package(curvyo-connector-server) & test(/^serial_and_exit::/))'
 test-group = 'connector-real-io'
+
+# The pencil tester's long property runs (`0158` slices 3 and 5) take 25 to 30 s alone and miss the
+# default 90 s when a second gate runs on the same machine (docs/technical-debt.md); give them 180 s.
+[[profile.default.overrides]]
+filter = 'package(curvyo-editor-wasm) & (test(/acceptance_0158_slice3_tester::c10_/) | test(/acceptance_0158_slice5_timed_tester::s04_/))'
+slow-timeout = { period = "60s", terminate-after = 3 }

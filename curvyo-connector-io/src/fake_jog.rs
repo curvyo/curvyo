@@ -18,7 +18,7 @@ struct Move {
 /// The head and the jogs queued behind each other.
 #[derive(Debug, Clone, Default)]
 pub struct FakeHead {
-    pos: [f64; 2],
+    pos: [f64; 3],
     moves: VecDeque<Move>,
     last: Duration,
 }
@@ -45,12 +45,13 @@ impl FakeHead {
     /// running (a frame).
     pub fn trace(&mut self, points: &[[f64; 2]], feed: f64, at: Duration) {
         self.start(at);
-        let mut from = self.moves.iter().fold(self.pos, |mut p, m| {
+        let ahead = self.moves.iter().fold(self.pos, |mut p, m| {
             if m.remaining.is_finite() {
                 p[m.axis.index()] += m.sign * m.remaining;
             }
             p
         });
+        let mut from = [ahead[0], ahead[1]];
         for to in points {
             for (axis, i) in [(JogAxis::X, 0), (JogAxis::Y, 1)] {
                 let delta = to[i] - from[i];
@@ -95,16 +96,16 @@ impl FakeHead {
     /// it stood there, so the position is known after every homing (`specs/0118` 2e).
     pub fn home(&mut self) -> Vec<Event> {
         self.moves.clear();
-        self.pos = [0.0; 2];
+        self.pos = [0.0; 3];
         self.position_events()
     }
 
-    fn same(a: [f64; 2], b: [f64; 2]) -> bool {
+    fn same(a: [f64; 3], b: [f64; 3]) -> bool {
         a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-12)
     }
 
     fn position_events(&self) -> Vec<Event> {
-        let p = [self.pos[0], self.pos[1], 0.0].map(Millimetres);
+        let p = self.pos.map(Millimetres);
         vec![
             Event::Position(p),
             Event::MachinePosition {
@@ -117,7 +118,7 @@ impl FakeHead {
     /// Where the head stands, machine X and Y.
     #[must_use]
     pub fn position(&self) -> [f64; 2] {
-        self.pos
+        [self.pos[0], self.pos[1]]
     }
 
     /// Whether a move is under way.

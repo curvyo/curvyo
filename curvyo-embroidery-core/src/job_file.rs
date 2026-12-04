@@ -26,18 +26,34 @@ pub fn block_threads(plan: &StitchPlan) -> Vec<ThreadColour> {
 }
 
 /// The name of each colour block of `plan`, in sewing order: the name of its first block's
-/// operation in `names` (one per plan operation; criterion 129, Proposal), empty past the list.
+/// operation in `names` (one per plan operation; criterion 129, Proposal), empty past the list;
+/// an operation that sews several colour blocks (a Tartan) names them `"<operation> <n>"` from 1
+/// (criterion 151).
 #[must_use]
 pub fn block_names(plan: &StitchPlan, names: &[String]) -> Vec<String> {
-    let mut out = Vec::new();
+    let mut starts: Vec<usize> = Vec::new();
     let mut thread = None;
     for block in &plan.blocks {
         if thread != Some(block.thread) {
             thread = Some(block.thread);
-            out.push(names.get(block.operation).cloned().unwrap_or_default());
+            starts.push(block.operation);
         }
     }
-    out
+    let mut seen: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+    starts
+        .iter()
+        .map(|&op| {
+            let name = names.get(op).cloned().unwrap_or_default();
+            let total = starts.iter().filter(|&&o| o == op).count();
+            let n = seen.entry(op).or_insert(0);
+            *n += 1;
+            if total > 1 {
+                format!("{name} {n}")
+            } else {
+                name
+            }
+        })
+        .collect()
 }
 
 /// The `format` file of `plan` labelled `label` (the page name); `names` holds each plan

@@ -38,6 +38,32 @@ fn metres(mm: f64) -> String {
     format!("{:.2} m", mm / 1000.0)
 }
 
+/// Below this a cut or draw length is no part of the total line, mm.
+const NO_LENGTH_MM: f64 = 1e-6;
+
+/// The total's lengths line (`ux-notes.md` 9): "Cut 1.24 m · draw 0.56 m · travel 0.88 m", a cut
+/// or draw part left out while it is zero (UX review 2026-12 P3 28), the first word capitalised,
+/// the tool changes when above 0.
+fn lengths_line(cut: f64, draw: f64, travel: f64, changes: usize) -> String {
+    let mut parts: Vec<String> = [("cut", cut), ("draw", draw)]
+        .into_iter()
+        .filter(|(_, mm)| *mm > NO_LENGTH_MM)
+        .map(|(word, mm)| format!("{word} {}", metres(mm)))
+        .collect();
+    parts.push(format!("travel {}", metres(travel)));
+    match changes {
+        0 => {}
+        1 => parts.push("1 tool change".to_owned()),
+        n => parts.push(format!("{n} tool changes")),
+    }
+    let line = parts.join(" · ");
+    let mut chars = line.chars();
+    chars
+        .next()
+        .map(|first| first.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
+}
+
 /// The play bar's axis of `page` (UX C14): time on HPGL, path length on Design Space.
 pub(in crate::session) fn axis(page: &PlotterPage) -> PlayAxis {
     if page.copy.values.output_format.sets_numbers() {
@@ -143,17 +169,7 @@ impl Session {
         let total = json!({
             "time": (!hidden_numbers && !built.job.is_empty()).then(|| about(built.job.seconds())),
             "runs": format!("Runs {} {}, {}.", runs, if runs == 1 { "operation" } else { "operations" }, items(running)),
-            "lengths": format!(
-                "Cut {} · draw {} · travel {}{}",
-                metres(lengths.cut),
-                metres(lengths.draw),
-                metres(lengths.travel),
-                match changes {
-                    0 => String::new(),
-                    1 => " · 1 tool change".to_owned(),
-                    n => format!(" · {n} tool changes"),
-                }
-            ),
+            "lengths": lengths_line(lengths.cut, lengths.draw, lengths.travel, changes),
         });
         Some(json!({
             "id": page.id.full_id(),
@@ -191,6 +207,12 @@ impl Session {
             "exportAllowed": !blocked && !built.job.is_empty(),
             "fileType": super::export::file_type(values),
             "toolpath": self.toolpath_view_pressed(page.id),
+            // Criteria 92, 95, 96: Send on an own HPGL, GPGL or CutcutGo machine with an address,
+            // greyed with the connector's kind when it drives another machine.
+            "send": self.plotter_connector().map(|(id, address, shape)| {
+                let cause = self.send_shape_cause(shape);
+                json!({"profileId": id, "address": address, "enabled": !blocked && !built.job.is_empty() && cause.is_none(), "cause": cause})
+            }),
             // Criterion 17: damaged values read as their defaults, with a notice.
             "notice": (page.copy_damaged + built.damaged > 0)
                 .then_some("Some stored values could not be read and show their defaults."),
@@ -247,17 +269,22 @@ impl Session {
                             // Criterion 50: muted line 3; the row unfolds only for its strip.
                             ("Not on this machine".to_owned(), strip.is_some())
                         } else {
-                            let (line, unfolds) = line3(kind, s, &o, format, strip.is_some());
+                            let shown = super::weeding_row::written(kind, s, &o);
+                            let (line, unfolds) = line3(kind, shown, &o, format, strip.is_some());
                             let word = (line != format.set_text()).then_some(line.as_str());
                             let line = self
                                 .material_line3(page, kind, op, word)
                                 .unwrap_or_else(|| line.clone());
-                            (line, unfolds || picks || linked)
+                            let line = super::weeding_row::line3_with(line, kind, &o, format);
+                            (line, unfolds || picks || linked || kind.has_weeding())
                         };
                         if let (Some(map), Some(strip)) = (numbers.as_object_mut(), strip) {
                             map.insert("strip".to_owned(), strip);
                         }
-                        let (line, unfolds) = gpgl_part(&mut numbers, kind, s, &o, &page.copy.values)
+                        if let Some(map) = numbers.as_object_mut() {
+                            super::weeding_row::add_parts(map, kind, &o, format);
+                        }
+                        let (line, unfolds) = gpgl_part(&mut numbers, kind, super::weeding_row::written(kind, s, &o), &o, &page.copy.values)
                             .map_or((line.clone(), unfolds), |prefix| (format!("{prefix}{line}"), true));
                         (numbers, line, unfolds)
                     }
@@ -492,5 +519,22 @@ mod tests {
         assert_eq!(about(11.2), "About 12 s");
         assert_eq!(about(120.0), "About 2 min");
         assert_eq!(metres(1240.0), "1.24 m");
+    }
+
+    #[test]
+    fn the_lengths_line_leaves_out_a_zero_cut_or_draw() {
+        assert_eq!(
+            lengths_line(1240.0, 560.0, 880.0, 2),
+            "Cut 1.24 m · draw 0.56 m · travel 0.88 m · 2 tool changes"
+        );
+        assert_eq!(
+            lengths_line(1240.0, 0.0, 880.0, 0),
+            "Cut 1.24 m · travel 0.88 m"
+        );
+        assert_eq!(
+            lengths_line(0.0, 560.0, 880.0, 1),
+            "Draw 0.56 m · travel 0.88 m · 1 tool change"
+        );
+        assert_eq!(lengths_line(0.0, 0.0, 0.0, 0), "Travel 0.00 m");
     }
 }

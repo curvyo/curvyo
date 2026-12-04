@@ -3,10 +3,10 @@
 //! failure by the table of decision 6. No state is kept; the caller holds the session's lists.
 
 use curvyo_library_core::{
-    Catalogue, Failure, IconBody, IconSet, MAX_ICONIFY_BYTES, MAX_INDEX_BYTES, MAX_PICTURE_BYTES,
-    MAX_TEMPLATE_BYTES, SearchAnswer, SetListing, TemplateEntry, collection_request,
-    collections_request, icons_request, parse_collections, parse_icons, parse_search,
-    parse_set_listing, search_request, verify,
+    Catalogue, Failure, FontCatalogueEntry, IconBody, IconSet, MAX_ICONIFY_BYTES, MAX_INDEX_BYTES,
+    MAX_PICTURE_BYTES, MAX_TEMPLATE_BYTES, SearchAnswer, SetListing, TemplateEntry,
+    collection_request, collections_request, icons_request, parse_collections, parse_icons,
+    parse_search, parse_set_listing, search_request, verify,
 };
 
 use crate::http::Transport;
@@ -114,6 +114,57 @@ pub fn fetch_thumbnail(
     let bytes = transport.get(&entry.thumbnail_request(base), max)?;
     let fine = bytes.starts_with(PNG_MAGIC) && verify(&bytes, None, hash).is_ok();
     Ok(fine.then_some(bytes))
+}
+
+/// A file of a catalogue font (`specs/0160-embroidery` EM65).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FontFile {
+    /// The outline font `<id>.ttf`.
+    Ttf,
+    /// The stitch data `<id>.stitch.zip`.
+    Stitch,
+    /// The specimen `specimen.svg`.
+    Specimen,
+    /// The stitch preview `stitches.png`.
+    StitchPreview,
+}
+
+/// The `file` of the catalogue font `entry`, checked against its size (the `.ttf` and the zip) and
+/// SHA-256 before it is returned (`0138` criterion 8); a different file is a `Mismatch`.
+///
+/// # Errors
+/// [`Failure`] by decision 6; an entry over the size limit is `TooLarge`.
+pub fn fetch_font_file(
+    transport: &dyn Transport,
+    base: &str,
+    entry: &FontCatalogueEntry,
+    file: FontFile,
+) -> Result<Vec<u8>, Failure> {
+    let id = entry.id();
+    let (name, size, sha256) = match file {
+        FontFile::Ttf => (format!("{id}.ttf"), Some(entry.ttf_size), &entry.ttf_sha256),
+        FontFile::Stitch => (
+            format!("{id}.stitch.zip"),
+            Some(entry.stitch_size),
+            &entry.stitch_sha256,
+        ),
+        FontFile::Specimen => ("specimen.svg".to_owned(), None, &entry.specimen_sha256),
+        FontFile::StitchPreview => (
+            "stitches.png".to_owned(),
+            None,
+            &entry.stitch_preview_sha256,
+        ),
+    };
+    let limit = size.unwrap_or(MAX_PICTURE_BYTES);
+    let max = usize::try_from(limit).map_err(|_| Failure::TooLarge)?;
+    let bytes = transport
+        .get(&entry.file_request(base, &name), max)
+        .map_err(|error| match Failure::from(error) {
+            Failure::TooLarge => Failure::Mismatch,
+            other => other,
+        })?;
+    verify(&bytes, size, sha256)?;
+    Ok(bytes)
 }
 
 #[cfg(test)]

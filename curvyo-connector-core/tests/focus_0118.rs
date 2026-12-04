@@ -135,6 +135,7 @@ fn status(state: State, target: Option<[f64; 2]>, requested_by: Option<&str>) ->
         work_offset: None,
         frame_id: None,
         target: target.map(|t| t.map(Millimetres)),
+        tool_change: None,
     }
 }
 

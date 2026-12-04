@@ -67,6 +67,7 @@ impl Session {
         let leaves = self.output_leaves(&manufacturing);
         let geometry = self.leaf_geometries(&manufacturing, &leaves);
         let members = family_members(&page.operations, &leaves);
+        let designs = design_keys(&leaves);
         let mut operations = Vec::new();
         let mut items: Vec<(NodeId, (Point, Point))> = Vec::new();
         let mut test_cuts = false;
@@ -108,14 +109,9 @@ impl Session {
                     items.push((node, bounds));
                 }
                 job_items.push(JobItem {
-                    outlines: if source == JobBuild::Export
-                        && page.copy.values.output_format == OutputFormat::DesignSpaceSvg
-                    {
-                        outlines.into_iter().map(onto_sheet).collect()
-                    } else {
-                        outlines
-                    },
+                    outlines: in_file_frame(page, source, outlines),
                     stacking: u32::try_from(stacking).unwrap_or(u32::MAX),
+                    design: designs[stacking],
                 });
             }
             built.counts[list] = job_items.len();
@@ -200,17 +196,12 @@ impl Session {
             let Some(outlines) = geometry[stacking].as_ref().map(outlines_of) else {
                 continue;
             };
-            let outlines = if source == JobBuild::Export
-                && page.copy.values.output_format == OutputFormat::DesignSpaceSvg
-            {
-                outlines.into_iter().map(onto_sheet).collect()
-            } else {
-                outlines
-            };
+            let outlines = in_file_frame(page, source, outlines);
             if let Some(slot) = items.get_mut(usize::from(cell)) {
                 slot.push(JobItem {
                     outlines,
                     stacking: u32::try_from(stacking).unwrap_or(u32::MAX),
+                    design: u32::try_from(stacking).unwrap_or(u32::MAX),
                 });
             }
         }
@@ -227,14 +218,16 @@ impl Session {
         let Some(checked) = self.plotter_effects(page, None) else {
             return Arc::default();
         };
+        let designs = design_keys(&checked.leaves);
         let params: PlotterJobParams = (
             page.id,
             operations
                 .iter()
                 .map(|(list, op)| {
+                    // The designs too: a group or ungroup moves no path but changes the boxes.
                     let leaves = checked.ops[*list]
                         .iter()
-                        .map(|p| u32::try_from(p.leaf).unwrap_or(u32::MAX))
+                        .map(|p| (u32::try_from(p.leaf).unwrap_or(u32::MAX), designs[p.leaf]))
                         .collect();
                     (
                         *list,
@@ -273,14 +266,14 @@ impl Session {
             effects,
             same_paths,
             patch,
-            || assemble(&checked, operations),
+            || assemble(&checked, operations, &designs),
         )
     }
 }
 
 /// What a plotter job is assembled from beside its effects: the page, and per running operation
 /// its list index, name, kind, numbers with the material's label text, options and its items'
-/// leaves.
+/// leaves with their designs.
 pub(in crate::session) type PlotterJobParams = (
     NodeId,
     Vec<(
@@ -289,7 +282,7 @@ pub(in crate::session) type PlotterJobParams = (
         OpKind,
         (CutterSettings, Option<String>),
         PathOptions,
-        Vec<u32>,
+        Vec<(u32, u32)>,
     )>,
 );
 
@@ -297,7 +290,12 @@ pub(in crate::session) type PlotterJobParams = (
 fn assemble(
     checked: &super::super::operations::family_effects::Checked<Vec<ItemPath>>,
     operations: &[(usize, JobOperation)],
+    designs: &[u32],
 ) -> CutterJob {
+    let keys: Vec<Vec<u32>> = operations
+        .iter()
+        .map(|(list, _)| checked.ops[*list].iter().map(|p| designs[p.leaf]).collect())
+        .collect();
     let items: Vec<Vec<(u32, &[ItemPath])>> = operations
         .iter()
         .map(|(list, _)| {
@@ -314,17 +312,55 @@ fn assemble(
         .collect();
     let ops: Vec<PathOperation<'_>> = operations
         .iter()
-        .zip(&items)
-        .map(|((_, op), items)| PathOperation {
+        .zip(items.iter().zip(&keys))
+        .map(|((_, op), (items, designs))| PathOperation {
             name: &op.name,
             kind: op.kind,
             settings: op.settings,
             options: op.options,
             items,
+            designs,
             material: op.material.as_deref(),
         })
         .collect();
     order_job(&ops)
+}
+
+/// Each leaf's design key (criterion 105): the leaf's top-level item or group, numbered in the
+/// order the leaves first name it, so the key is the same for every leaf of one design.
+pub(super) fn design_keys(leaves: &[super::super::operations::index::IndexedLeaf]) -> Vec<u32> {
+    // Keys are given in leaf order, so a lookup map does not change them.
+    let mut tops: std::collections::HashMap<NodeId, u32> = std::collections::HashMap::new();
+    let mut next = 0_u32;
+    leaves
+        .iter()
+        .map(|leaf| {
+            let top = leaf.chain.last().and_then(|key| key.first().copied());
+            let fresh = |next: &mut u32| {
+                *next += 1;
+                *next - 1
+            };
+            match top {
+                Some(top) => *tops.entry(top).or_insert_with(|| fresh(&mut next)),
+                None => fresh(&mut next),
+            }
+        })
+        .collect()
+}
+
+/// `outlines` in the frame `source` builds in: on the Design Space sheet for a Design Space
+/// Export, else as they are in page mm.
+fn in_file_frame(
+    page: &PlotterPage,
+    source: JobBuild,
+    outlines: Vec<ItemOutline>,
+) -> Vec<ItemOutline> {
+    if source == JobBuild::Export && page.copy.values.output_format == OutputFormat::DesignSpaceSvg
+    {
+        outlines.into_iter().map(onto_sheet).collect()
+    } else {
+        outlines
+    }
 }
 
 /// `outline` on the Design Space sheet: moved by the sheet's margin.

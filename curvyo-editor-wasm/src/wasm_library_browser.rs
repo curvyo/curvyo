@@ -168,6 +168,7 @@ impl WasmLibraryIndex {
             &OnlineView {
                 sources: Vec::new(),
                 ready_offered: false,
+                stitch_fonts_offered: false,
                 expanded: &expanded,
                 query: "",
             },

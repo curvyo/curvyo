@@ -186,7 +186,10 @@ impl Session {
             .map(|p| json!({"id": p.id, "name": p.values.name, "builtin": BUILTINS.iter().any(|b| b.id == p.id)}))
             .collect();
         let tools = self.cnc_tool_rows(&page);
-        let checks = checks(&page, &job);
+        let mut checks = checks(&page, &job);
+        // Criterion 110: the map's warnings, once it is built.
+        checks.extend(self.cnc_material_checks(&page, &job));
+        let material = self.cnc_material_on(&page);
         let (cut, rapid) = job.lengths();
         let passes: u32 = job
             .job
@@ -226,9 +229,20 @@ impl Session {
             "toolpath": self.toolpath_view_pressed(page.id),
             "play": play_readout(&job, self.manufacturing.cnc.play),
             "toolLine": super::tool_order::tool_line(&page, &job, self.manufacturing.cnc.play),
+            // Criteria 106, 109: the Material toggle, its busy look and the removed volume.
+            "material": {
+                "on": material,
+                "building": self.cnc_material_building(),
+                "threeD": self.cnc_3d_on_page(&page),
+                "removed": if material { self.cnc_removed_text(&job) } else { None },
+            },
             "toolOrder": super::tool_order::tool_order_view(&page, &job),
             // Criterion 92: absent on Mach3, Mach4 and LinuxCNC pages (`cnc_connector`).
-            "send": self.cnc_connector().map(|(id, address)| json!({"profileId": id, "address": address, "enabled": !job.blocked()})),
+            "send": self.cnc_connector().map(|(id, address)| {
+                // `0161` criterion 101: greyed with the connector's mode as its cause.
+                let cause = self.send_shape_cause(crate::session::output::SendShape::SPINDLE);
+                json!({"profileId": id, "address": address, "enabled": !job.blocked() && cause.is_none(), "cause": cause})
+            }),
             // Criterion 20: damaged values read as their defaults, with a notice.
             "notice": (page.damaged + job.damaged > 0)
                 .then_some("Some stored values could not be read and show their defaults."),
@@ -539,6 +553,19 @@ fn checks(page: &CncPage, job: &CncJobView) -> Vec<Value> {
             &[],
             Some(op.id.full_id()),
         ));
+    }
+    // Criterion 126: a Depth past the stock's allowance blocks; criterion 127 only warns.
+    for &(l, by) in &job.into_bed {
+        let op = &page.operations[l];
+        out.push(block(
+            curvyo_cnc_core::into_bed_text(&op.name, by),
+            &[],
+            Some(op.id.full_id()),
+        ));
+    }
+    for &l in &job.outside_stock {
+        let op = &page.operations[l];
+        out.push(json!({"severity": "warn", "text": curvyo_cnc_core::outside_stock_text(&op.name), "items": [], "operation": op.id.full_id()}));
     }
     report_checks(page, job, &mut out);
     // Criterion 64 and CN22: the page's Material and the spindle speed, warnings only.

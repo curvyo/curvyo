@@ -140,6 +140,12 @@ impl<'a, E> OpLists<'a, E> {
         self.lists.push(op);
     }
 
+    /// Adds `op`, drawn afresh this frame: a list that follows every item of its operation, such
+    /// as the plotter's weeding (`0159` criterion 107), is never kept.
+    pub(in crate::session) fn push_drawn(&mut self, op: HeldOp<E>) {
+        self.lists.push(op);
+    }
+
     /// The lists in drawing order and the ranges patched.
     pub(in crate::session) fn finish(self) -> (Vec<HeldOp<E>>, Patches) {
         (self.lists, self.patches)

@@ -58,6 +58,7 @@ fn line_item(k: usize) -> PlanItem {
         guide: None,
         centre: None,
         sewing: ItemSewing::default(),
+        lettering: None,
     }
 }
 
@@ -78,8 +79,11 @@ fn e117_the_order_of_a_thousand_items_within_50_ms() {
             .map(|k| {
                 let item = line_item(k);
                 let s = item_stitches(
-                    OpKind::Running,
-                    EmbroiderySettings::default(),
+                    (
+                        OpKind::Running,
+                        EmbroiderySettings::default(),
+                        &curvyo_embroidery_core::PatternInput::default(),
+                    ),
                     sewing,
                     &item,
                     centre,

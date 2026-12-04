@@ -67,6 +67,7 @@
         "text": "Image 1: Lowest power is above Power."
       }
     ],
+    "controls": "full",
     "export": {
       "enabled": true,
       "extension": "gcode",

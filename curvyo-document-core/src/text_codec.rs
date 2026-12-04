@@ -57,6 +57,8 @@ const KEY_FACE_HASH: &str = "face_hash";
 const KEY_FACE_INDEX: &str = "face_index";
 const KEY_KIND: &str = "kind";
 const KIND_SINGLE_LINE: &str = "single_line";
+/// An Ink/Stitch font's text (format 99, `specs/0160-embroidery` EM60).
+const KIND_STITCH: &str = "stitch";
 const KEY_ALIGN: &str = "text_align";
 const KEY_LETTER_SPACE: &str = "text_letter_space";
 const KEY_WORD_SPACE: &str = "text_word_space";
@@ -264,8 +266,13 @@ pub(crate) fn write_font(meta: &LoroMap, font: &FontRef) {
             LoroValue::I64(i64::from(font.face_index)),
         ),
     ]);
-    if font.kind == FontKind::SingleLine {
-        value.insert(KEY_KIND.to_owned(), LoroValue::from(KIND_SINGLE_LINE));
+    let kind = match font.kind {
+        FontKind::Outline => None,
+        FontKind::SingleLine => Some(KIND_SINGLE_LINE),
+        FontKind::Stitch => Some(KIND_STITCH),
+    };
+    if let Some(kind) = kind {
+        value.insert(KEY_KIND.to_owned(), LoroValue::from(kind));
     }
     // invariant: inserting a plain value under a known key on an attached map cannot fail.
     #[allow(clippy::unwrap_used)]
@@ -305,10 +312,11 @@ pub(crate) fn read_font(meta: &LoroMap) -> Option<FontRef> {
         style: text(KEY_STYLE)?,
         face_hash: hex.then_some(face_hash)?,
         face_index: u32::try_from(*index).ok()?,
-        kind: if text(KEY_KIND).as_deref() == Some(KIND_SINGLE_LINE) {
-            FontKind::SingleLine
-        } else {
-            FontKind::Outline
+        // No refusal for a value a later build may add (`0076` decision 1): it reads as outline.
+        kind: match text(KEY_KIND).as_deref() {
+            Some(KIND_SINGLE_LINE) => FontKind::SingleLine,
+            Some(KIND_STITCH) => FontKind::Stitch,
+            _ => FontKind::Outline,
         },
     })
 }
@@ -437,6 +445,22 @@ mod tests {
             read_text_snapshot(NodeId::from_parts(1, 0), &meta),
             Some(sample())
         );
+    }
+
+    /// `specs/0160-embroidery` EM60: the stitch kind is stored as `"stitch"` and reads back.
+    #[test]
+    fn a_stitch_kind_round_trips() {
+        let doc = LoroDoc::new();
+        let meta = doc.get_map("meta");
+        crate::shape_codec::write_shape_tag(&meta, SHAPE_TEXT);
+        let mut text = sample();
+        text.font.kind = FontKind::Stitch;
+        write_text(&meta, &text);
+        let Some(ValueOrContainer::Value(LoroValue::Map(map))) = meta.get(KEY_FONT) else {
+            unreachable!()
+        };
+        assert_eq!(map.get(KEY_KIND), Some(&LoroValue::from("stitch")));
+        assert_eq!(read_font(&meta).unwrap().kind, FontKind::Stitch);
     }
 
     /// `specs/0076-single-line-fonts` criterion 21: an unknown kind reads as outline.

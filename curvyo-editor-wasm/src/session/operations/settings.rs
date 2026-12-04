@@ -279,10 +279,13 @@ impl Session {
             return false;
         }
         self.recording_unguarded(|this| {
-            let done = this
-                .document
-                .write_operation_settings(step, writes)
-                .unwrap_or(false);
+            // An operation is no node of the drawing: the drawing read is kept across the
+            // settings write; a grid renewed below writes nodes and drops it.
+            let done = this.keeping_read(|this| {
+                this.document
+                    .write_operation_settings(step, writes)
+                    .unwrap_or(false)
+            });
             // A settings or material edit of a Lasered grid's row gives the grid a new id
             // (`specs/0112` criterion 11).
             if done {

@@ -12,6 +12,8 @@ export interface ListedFontFace {
   file?: string;
   size?: number;
   folder?: string | null;
+  /** `"stitch"` for an Ink/Stitch font's zip (`specs/0160-embroidery` EM59). */
+  kind?: string | null;
 }
 
 /** One font file of the Curvyo folder: its faces share the host id. */
@@ -23,6 +25,8 @@ export interface FontFileInfo {
   stamp: string;
   /** The families of its faces, in listed order; the first carries the file's metadata (plan P26). */
   families: string[];
+  /** An Ink/Stitch font's zip, synced with `entry_kind` "inkstitch" from either host (EM59). */
+  stitch: boolean;
 }
 
 /** The files of a Curvyo listing, one per host id. */
@@ -43,6 +47,7 @@ export function groupFiles(faces: ListedFontFace[]): FontFileInfo[] {
       size: face.size ?? 0,
       stamp: face.stamp ?? "",
       families: [face.family],
+      stitch: face.kind === "stitch",
     });
   }
   return [...files.values()];

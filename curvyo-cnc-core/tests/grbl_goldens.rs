@@ -1,6 +1,6 @@
 //! `specs/0161-cnc-output` criteria 6, 8, 9, 12 to 14: the Profile toolpath, its passes and order,
 //! and the GRBL goldens `cnc_grbl_profile_outside.nc`, `cnc_grbl_profile_inside.nc` and
-//! `cnc_grbl_two_parts.nc`; slice 3 (criteria 34, 36 to 39, 44, 45) in `slice3_goldens.rs`.
+//! `cnc_grbl_two_parts.nc`, and the frame goldens of criterion 98; slice 3 (criteria 34, 36 to 39, 44, 45) in `slice3_goldens.rs`.
 //! `CURVYO_BLESS=1` rewrites the goldens.
 #![allow(clippy::unwrap_used, clippy::float_cmp, clippy::many_single_char_names)]
 
@@ -252,4 +252,69 @@ fn c5_conventional_outside_is_counter_clockwise_and_climb_reverses_it() {
     let mut i = op(Side::Inside, 1.0, vec![vec![circle(50.0, 50.0, 10.0)]]);
     i.settings.direction = Direction::Climb;
     assert!(work_area_of_pass(&gcode("p", &[i]).0) > 0.0);
+}
+
+/// `specs/0161-cnc-output` criterion 98: the frame of the two parts traces the box and the hull
+/// of every cut's tool-centre path at the safe height, spindle off; goldens
+/// `cnc_frame_rectangle.nc` and `cnc_frame_hull.nc`.
+#[test]
+fn c98_the_frame_goldens_enclose_every_cut_at_the_safe_height() {
+    use curvyo_cnc_core::{FeedMmMin, FrameHeader, FrameShape, frame_outline, write_frame};
+    let (job, _) = gcode("Two parts", &two_parts());
+    let header = FrameHeader {
+        page: "Two parts",
+        safe: curvyo_document_core::Length::from_mm(5.0),
+        max_rate: [FeedMmMin::new(2_000.0).unwrap(); 3],
+    };
+    let cuts: Vec<Point> = one_tool::chords(&job.moves)
+        .iter()
+        .filter(|m| m.kind != MoveKind::Rapid)
+        .map(|m| Point::new(m.to.x(), m.to.y()))
+        .collect();
+    for (shape, name, corners) in [
+        (FrameShape::Rectangle, "cnc_frame_rectangle.nc", Some(4)),
+        (FrameShape::RubberBand, "cnc_frame_hull.nc", None),
+    ] {
+        let text = write_frame(&job, shape, &header).unwrap();
+        golden(name, &text);
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(&lines[2..5], ["G21 G90 G17", "M5", "G0 Z5"], "{name}");
+        let moves = &lines[5..];
+        assert!(
+            moves
+                .iter()
+                .all(|l| l.starts_with("G1 X") && l.ends_with(" F2000"))
+        );
+        assert_eq!(
+            moves.first(),
+            moves.last(),
+            "{name}: back to its first point"
+        );
+        assert!(
+            frame_words_only(&text),
+            "{name}: no M3, M4, S or Z below the safe height"
+        );
+        let ring = frame_outline(&job, shape).unwrap();
+        if let Some(n) = corners {
+            assert_eq!(ring.len(), n);
+        }
+        // Every cut point lies inside (or on) the convex ring, counter-clockwise.
+        for p in &cuts {
+            for i in 0..ring.len() {
+                let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+                let cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+                assert!(cross >= -0.01, "{name}: {p:?} outside {a:?} {b:?}");
+            }
+        }
+    }
+}
+
+/// Whether `text` holds only the words a spindle frame may (`adrs.md` CN40).
+fn frame_words_only(text: &str) -> bool {
+    text.lines().filter(|l| !l.starts_with('(')).all(|l| {
+        l.split_whitespace().all(|w| {
+            ["G21", "G90", "G17", "M5", "G0", "G1"].contains(&w)
+                || w.starts_with(['X', 'Y', 'Z', 'F'])
+        })
+    })
 }

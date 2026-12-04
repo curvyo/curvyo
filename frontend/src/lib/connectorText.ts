@@ -3,6 +3,20 @@
 // the host says, which job buttons apply in which state, and the number formats. Pure, so the
 // tests load it without a bundler.
 
+/** The connector protocol this app speaks (`PROTOCOL_VERSION` of `curvyo-connector-core`). */
+export const APP_PROTOCOL = 1;
+
+/** What a job's progress counts: G-code lines, or HPGL and GP-GL commands (`specs/0159` criterion 94). */
+export type CountUnit = "lines" | "commands";
+
+/** The unit of a connector whose controller reported `info`: commands on the cutter dialects. */
+export function countUnit(info: ControllerInfo | null): CountUnit {
+  return info?.dialect === "hpgl" || info?.dialect === "gpgl" ? "commands" : "lines";
+}
+
+/** The Stopped line of an HPGL or GP-GL job (`specs/0159` criterion 97, UX 25.4). */
+export const CUTTER_STOPPED_TEXT = "Stopped. The cutter finishes what it has already received.";
+
 /** The state of the connector's job, as the protocol sends it (`State` in `curvyo-connector-core`). */
 export type JobState =
   | {
@@ -60,6 +74,9 @@ export interface StatusMessage {
   /** The go to point's target, clamped to the travel, in job file coordinates, while it moves,
    * pulses or waits (`specs/0118` 2d); absent otherwise. */
   target?: [number, number] | null;
+  /** The job holds at a tool change's `M0` (`specs/0161` criterion 99): the comment before it,
+   * also through a jog or Home of the hold; absent otherwise. */
+  tool_change?: string | null;
 }
 
 /** Who this app is on the connector (`specs/0128` A26): from the login answer, not stored. */
@@ -80,6 +97,10 @@ export const NO_JOB_TO_PAUSE_TEXT = "No job to pause";
 export interface ControllerInfo {
   name: string;
   firmware: string;
+  /** The language it speaks (protocol 1, `specs/0159` criterion 94); absent before protocol 1. */
+  dialect?: "gcode" | "hpgl" | "gpgl";
+  /** What a G-code controller drives; absent for the cutter dialects. */
+  mode?: string | null;
   port?: string | null;
   baud?: number | null;
   settings?: { laser_mode: boolean | null; s_max: number | null; travel: [number, number] | null } | null;
@@ -166,7 +187,12 @@ export function errorLine(error: LinkError): Line {
     case "noLongerPaired":
       return neutral("No longer paired");
     case "protocolMismatch":
-      return failure(`Protocol mismatch: app 0, connector ${error.connector}`);
+      // `specs/0159` criterion 94: the app speaks protocol 1.
+      return failure(
+        error.connector < APP_PROTOCOL
+          ? "This connector is older than the app."
+          : "This connector is newer than the app. Update the app.",
+      );
     case "inMaintenance":
       return failure("Connector in maintenance mode");
     case "memberOnly":
@@ -419,7 +445,12 @@ export function waitingText(status: StatusMessage, session: Session | null): str
 }
 
 /** The state line of the job block (UX notes §8); `null` when there is no block. */
-export function jobStateLine(status: StatusMessage, held: HeldJob | null, session: Session | null = null): Line | null {
+export function jobStateLine(
+  status: StatusMessage,
+  held: HeldJob | null,
+  session: Session | null = null,
+  unit: CountUnit = "lines",
+): Line | null {
   const lines = status.job?.lines ?? held?.lines ?? 0;
   const line = status.job?.line ?? 0;
   switch (status.state.name) {
@@ -429,7 +460,7 @@ export function jobStateLine(status: StatusMessage, held: HeldJob | null, sessio
       // A refused homing keeps the job and names its cause until the next state (`0118` §5).
       if (stateFailure(status) !== null) return failure(stateFailure(status) as string);
       return neutral(
-        held ? `Ready: ${held.name}, ${formatCount(held.lines)} lines, ${formatSize(held.bytes)}` : "Ready",
+        held ? `Ready: ${held.name}, ${formatCount(held.lines)} ${unit}, ${formatSize(held.bytes)}` : "Ready",
       );
     case "AwaitingLocalStart":
       return neutral(waitingText(status, session));
@@ -453,6 +484,8 @@ export function jobStateLine(status: StatusMessage, held: HeldJob | null, sessio
         const from = formatCount(status.job.from_line);
         return neutral(status.job.entering === true ? `Moving to line ${from}` : `Running from line ${from}`);
       }
+      // A GP-GL cutter that is not ready holds the job (`specs/0159` criterion 98, UX 25.4).
+      if (controllerWord(status)?.startsWith("Cutter not ready") === true) return neutral(controllerWord(status) as string);
       return neutral("Running");
     case "Paused":
       return neutral("Paused");
@@ -467,8 +500,10 @@ export function jobStateLine(status: StatusMessage, held: HeldJob | null, sessio
           if (status.job?.from_line != null) {
             return neutral(`Completed, lines ${formatCount(status.job.from_line)} to ${formatCount(lines)}`);
           }
-          return neutral(`Completed, ${formatCount(lines)} lines`);
+          return neutral(`Completed, ${formatCount(lines)} ${unit}`);
         case "Stopped":
+          // A cutter buffers what it received and has no abort every model takes (criterion 97).
+          if (unit === "commands") return neutral(CUTTER_STOPPED_TEXT);
           return neutral(`Stopped at line ${formatCount(line)}`);
         case "Failed":
           return failure(status.detail ?? `Failed at line ${formatCount(line)}`);

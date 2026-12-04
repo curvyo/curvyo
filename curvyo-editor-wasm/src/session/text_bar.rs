@@ -83,6 +83,25 @@ impl Session {
         self.fonts.set_block(block, faces, skipped);
     }
 
+    /// Tells the session which installed catalogue fonts have a stitch zip
+    /// (`specs/0160-embroidery` EM66, EM67): `(the .ttf's file hash, family, style, the zip's
+    /// listed host id)` each. An embroidery operation sews a text in such a `.ttf` from the zip.
+    pub fn set_catalogue_stitch(&mut self, pairs: Vec<(String, String, String, String)>) {
+        self.fonts.set_catalogue(
+            pairs
+                .into_iter()
+                .map(|(ttf_hash, family, style, stitch_host_id)| {
+                    super::text_fonts::CatalogueStitch {
+                        ttf_hash,
+                        family,
+                        style,
+                        stitch_host_id,
+                    }
+                })
+                .collect(),
+        );
+    }
+
     /// The host ids of the font files the session needs and has not got: the host reads each
     /// and hands it to [`Session::add_font_file`] (once per face per session, criterion 33).
     #[must_use]
@@ -118,7 +137,8 @@ impl Session {
                 "index": self.current_face_index(font),
                 // The face a missing one is drawn in (`0076` criterion 22, UX notes §6).
                 "substitute": match font.kind {
-                    curvyo_document_core::FontKind::Outline => super::text_fonts::FALLBACK_FAMILY,
+                    curvyo_document_core::FontKind::Outline
+                    | curvyo_document_core::FontKind::Stitch => super::text_fonts::FALLBACK_FAMILY,
                     curvyo_document_core::FontKind::SingleLine => {
                         super::text_fonts::SINGLE_LINE_FALLBACK_FAMILY
                     }
@@ -136,6 +156,7 @@ impl Session {
             .faces()
             .iter()
             .enumerate()
+            .filter(|(_, face)| !self.fonts.is_catalogue_zip(&face.host_id))
             .map(|(index, face)| {
                 serde_json::json!({
                     "index": index,
@@ -146,6 +167,8 @@ impl Session {
                     "loaded": face.key.is_some(),
                     "faceIndex": face.index,
                     "singleLine": face.kind == curvyo_document_core::FontKind::SingleLine,
+                    "stitch": face.kind == curvyo_document_core::FontKind::Stitch
+                        || self.fonts.is_catalogue_outline(face),
                     "installed": face.block == curvyo_ui_core::FontBlock::Document
                         && self.fonts.is_installed(face),
                 })

@@ -17,6 +17,7 @@ use curvyo_ui_core::library_online::{
 };
 use curvyo_ui_core::library_tree::LibraryRow;
 
+use crate::online_fonts::InstalledFont;
 pub(crate) use crate::online_state::OnlineState;
 use crate::online_state::{AddStop, IconImport, TemplateOrigin};
 use crate::online_token::{Keys, under_token};
@@ -362,6 +363,31 @@ pub(crate) async fn online_thumbnail(app: AppHandle, key: String, path: String) 
     Response::new(png.map(|p| (*p).clone()).unwrap_or_default())
 }
 
+/// The specimen SVG (`file` = `specimen`) or stitch preview PNG (`stitch_preview`) of a catalogue
+/// font, checked by its hash; empty when it cannot be fetched or does not match.
+#[tauri::command]
+pub(crate) async fn online_font_picture(
+    app: AppHandle,
+    key: String,
+    path: String,
+    file: String,
+) -> Response {
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<OnlineState>();
+        let entry = listed_sources(&app).find(&key).cloned()?;
+        let file = match file.as_str() {
+            "specimen" => curvyo_storage_io::FontFile::Specimen,
+            "stitch_preview" => curvyo_storage_io::FontFile::StitchPreview,
+            _ => return None,
+        };
+        state.font_picture(&state.transport, &entry, &path, file)
+    })
+    .await
+    .ok()
+    .flatten();
+    Response::new(bytes.map(|b| (*b).clone()).unwrap_or_default())
+}
+
 /// The drawn SVG of the icons `names` of a set, one request for the ones not held: `[name, svg]`.
 #[tauri::command]
 pub(crate) async fn online_icons(
@@ -480,6 +506,134 @@ pub(crate) fn online_open_licence(app: AppHandle, url: String) -> Result<(), Str
 #[tauri::command]
 pub(crate) async fn online_add_ready(app: AppHandle) -> AddSourceAnswer {
     online_add(app, SourceKind::Git, READY_ADDRESS.to_owned(), None).await
+}
+
+/// Add on the ready Curvyo stitch font entry: it joins the list and sends nothing
+/// (`specs/0160-embroidery` criterion 175).
+#[tauri::command]
+pub(crate) async fn online_add_ready_stitch_fonts(app: AppHandle) -> AddSourceAnswer {
+    online_add(
+        app,
+        SourceKind::Git,
+        curvyo_library_core::READY_STITCH_FONTS_ADDRESS.to_owned(),
+        None,
+    )
+    .await
+}
+
+/// The page says which catalogue fonts its font library holds, so the rows can show Installed,
+/// Update and "No longer in the catalogue".
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub(crate) fn online_installed_set(app: AppHandle, fonts: Vec<InstalledFont>) {
+    app.state::<OnlineState>().set_installed(fonts);
+}
+
+/// The installed catalogue fonts as the host record holds them (Frage 514 A), with the files
+/// they sew from; the page pairs each `.ttf` hash with its zip.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub(crate) fn online_installed_get(app: AppHandle) -> Vec<InstalledFont> {
+    app.state::<OnlineState>().installed_now()
+}
+
+/// Reads `catalogue-fonts.json`, beside `font-library.toml`, once at start.
+pub(crate) fn use_catalogue_record(app: &AppHandle) {
+    let (Ok(dir), Ok(fonts)) = (app.path().app_data_dir(), crate::fonts::fonts_dir(app)) else {
+        return;
+    };
+    app.state::<OnlineState>()
+        .use_record(dir.join("catalogue-fonts.json"), fonts);
+}
+
+/// What Install or Update did.
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum FontAnswer {
+    /// Both files are kept; the page lists them and writes the library entry.
+    Installed {
+        name: String,
+        /// The `.ttf` as kept in the fonts folder, and the zip in `stitch-fonts/`.
+        ttf_file: String,
+        stitch_file: String,
+        /// `<catalogue address>#<font path>`.
+        origin: String,
+    },
+    /// Nothing was kept; the sentence for the row.
+    Refused { text: String },
+}
+
+/// Install and Update (criterion 176): both files are fetched, checked against the index, and only
+/// then kept (the `.ttf` in the font folder, the zip in `stitch-fonts/`).
+#[tauri::command]
+pub(crate) async fn online_font_install(app: AppHandle, key: String, path: String) -> FontAnswer {
+    tauri::async_runtime::spawn_blocking(move || install_font(&app, &key, &path))
+        .await
+        .unwrap_or_else(|_| refused(Failure::Invalid))
+}
+
+use curvyo_storage_io::SyncedWrite::{NotAFont, Present, Written};
+
+fn refused(failure: Failure) -> FontAnswer {
+    FontAnswer::Refused {
+        text: curvyo_ui_core::library_online::font_failure_line(failure),
+    }
+}
+
+fn install_font(app: &AppHandle, key: &str, path: &str) -> FontAnswer {
+    let state = app.state::<OnlineState>();
+    let Some(entry) = listed_sources(app).find(key).cloned() else {
+        return refused(Failure::Invalid);
+    };
+    let fetched = match state.fetch_font(&state.transport, &entry, path) {
+        Ok(fetched) => fetched,
+        Err(failure) => return refused(failure),
+    };
+    let (Ok(fonts), Ok(stitch_dir)) = (
+        crate::fonts::fonts_dir(app),
+        crate::fonts::stitch_fonts_dir(app),
+    ) else {
+        return refused(Failure::Invalid);
+    };
+    let ttf = curvyo_storage_io::write_synced_font(
+        &fonts,
+        &curvyo_storage_io::SyncedFont {
+            file_name: &fetched.ttf_name,
+            folder: None,
+            bytes: &fetched.ttf,
+            documents: &[],
+        },
+    );
+    let stitch =
+        curvyo_storage_io::add_stitch_font(&stitch_dir, &fetched.stitch_name, &fetched.stitch);
+    let kept = |write, name: &str| match write {
+        Written(name) => Some(name),
+        Present => Some(name.to_owned()),
+        NotAFont => None,
+    };
+    match (
+        kept(ttf, &fetched.ttf_name),
+        kept(stitch, &fetched.stitch_name),
+    ) {
+        (Some(ttf_file), Some(stitch_file)) => {
+            state.add_installed(crate::online_fonts::InstalledFont {
+                name: fetched.name.clone(),
+                origin: fetched.origin.clone(),
+                ttf_sha256: curvyo_library_core::sha256_hex(&fetched.ttf),
+                stitch_sha256: curvyo_library_core::sha256_hex(&fetched.stitch),
+                ttf_file: ttf_file.clone(),
+                stitch_file: stitch_file.clone(),
+                source: entry.name.clone(),
+            });
+            FontAnswer::Installed {
+                name: fetched.name,
+                ttf_file,
+                stitch_file,
+                origin: fetched.origin,
+            }
+        }
+        _ => refused(Failure::Invalid),
+    }
 }
 
 #[cfg(test)]

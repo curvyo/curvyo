@@ -27,12 +27,26 @@ pub(crate) const fn font_kind(kind: FaceKind) -> FontKind {
     match kind {
         FaceKind::Outline => FontKind::Outline,
         FaceKind::SingleLine => FontKind::SingleLine,
+        FaceKind::Stitch => FontKind::Stitch,
     }
+}
+
+/// An installed catalogue font's stitch zip as the font library records it
+/// (`specs/0160-embroidery` EM66): the `.ttf`'s file hash, its family and style, and the host id
+/// of the zip's listed Ink/Stitch face.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CatalogueStitch {
+    pub(crate) ttf_hash: String,
+    pub(crate) family: String,
+    pub(crate) style: String,
+    pub(crate) stitch_host_id: String,
 }
 
 /// The fonts of the session.
 #[derive(Debug, Default)]
 pub(crate) struct TextFonts {
+    /// The installed catalogue fonts' stitch zips.
+    catalogue: Vec<CatalogueStitch>,
     store: FaceStore,
     faces: Vec<ListedFace>,
     /// Folder files that are not readable fonts, for the block header (criterion 19).
@@ -52,6 +66,71 @@ impl TextFonts {
     /// What changes the layout of a text: compared by the object cache.
     pub(crate) const fn generation(&self) -> u64 {
         self.generation
+    }
+
+    /// Replaces the installed catalogue fonts' stitch zips.
+    pub(crate) fn set_catalogue(&mut self, pairs: Vec<CatalogueStitch>) {
+        if self.catalogue != pairs {
+            self.catalogue = pairs;
+            self.generation += 1;
+        }
+    }
+
+    /// Whether host file `host_id` is the stitch zip of an installed catalogue font: it is the
+    /// font's second file and is not listed as a family of its own (UX notes 28.5).
+    pub(crate) fn is_catalogue_zip(&self, host_id: &str) -> bool {
+        self.catalogue
+            .iter()
+            .any(|pair| pair.stitch_host_id == host_id)
+    }
+
+    /// Whether `face` is the outline face of an installed catalogue font: the Curvyo block's
+    /// outline face of the zip's family and style carries the built-in Embroidery tag.
+    pub(crate) fn is_catalogue_outline(&self, face: &ListedFace) -> bool {
+        face.block == curvyo_ui_core::FontBlock::Curvyo
+            && face.kind == FontKind::Outline
+            && self.catalogue.iter().any(|pair| {
+                curvyo_ui_core::family_key(&pair.family) == curvyo_ui_core::family_key(&face.family)
+                    && pair.style.eq_ignore_ascii_case(&face.style)
+            })
+    }
+
+    /// The Ink/Stitch face an outline text in `font` (drawn in `outline`) sews with
+    /// (`specs/0160-embroidery` EM67): (1) the zip recorded for the `.ttf`'s file hash, else
+    /// (2) only for a `.ttf` the converter made (its marker), the zip of the installed font of
+    /// the same family and style, which serves a document that embedded an older `.ttf`. A
+    /// maker's own font of the same name has neither, so it is never sewn with stitch data. The
+    /// zip is asked for here, the first time an embroidery operation sews the text.
+    pub(crate) fn catalogue_stitch_face(
+        &self,
+        font: &FontRef,
+        outline: &curvyo_text_core::Face,
+    ) -> Option<&curvyo_text_core::Face> {
+        if font.kind != FontKind::Outline {
+            return None;
+        }
+        let pair = self
+            .catalogue
+            .iter()
+            .find(|pair| pair.ttf_hash == font.face_hash)
+            .or_else(|| {
+                curvyo_text_core::font_info(outline)
+                    .curvyo_stitch_outline
+                    .then(|| {
+                        self.catalogue.iter().find(|pair| {
+                            curvyo_ui_core::family_key(&pair.family)
+                                == curvyo_ui_core::family_key(&font.family)
+                                && pair.style.eq_ignore_ascii_case(&font.style)
+                        })
+                    })
+                    .flatten()
+            })?;
+        let index = self.position(&pair.stitch_host_id, 0)?;
+        let Some(key) = self.faces.get(index)?.key else {
+            self.want(index);
+            return None;
+        };
+        self.face(&key).filter(|f| f.kind() == FaceKind::Stitch)
     }
 
     /// The engine's loaded faces.
@@ -213,11 +292,13 @@ impl TextFonts {
         found
     }
 
-    /// The included sans Regular, or EMS Readability for a single-line text, as a font reference
-    /// once it is loaded.
+    /// The included sans Regular (also for a text in an Ink/Stitch font), or EMS Readability for a
+    /// single-line text, as a font reference once it is loaded.
     pub(crate) fn fallback(&self, kind: FontKind) -> Option<(FaceKey, FontRef)> {
         let family = match kind {
-            FontKind::Outline => FALLBACK_FAMILY,
+            // No stitch font ships (Frage 513 B): a missing one is drawn in the included sans
+            // and sews by the operation's kind (`specs/0160-embroidery` EM60 (c)).
+            FontKind::Outline | FontKind::Stitch => FALLBACK_FAMILY,
             FontKind::SingleLine => SINGLE_LINE_FALLBACK_FAMILY,
         };
         let index = self.faces.iter().position(|face| {

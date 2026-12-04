@@ -53,6 +53,7 @@ struct Held {
     search: Option<SearchView>,
     empty: HashMap<String, IndexedDocument>,
     refused: HashMap<String, Failure>,
+    fonts: HashMap<String, crate::library_online::FontInstall>,
 }
 
 impl Held {
@@ -90,6 +91,7 @@ impl Held {
             search: None,
             empty: HashMap::new(),
             refused: HashMap::new(),
+            fonts: HashMap::new(),
         }
     }
 
@@ -109,6 +111,7 @@ impl Held {
                 search: None,
                 templates: &self.empty,
                 refused: &self.refused,
+                fonts: &self.fonts,
             },
             OnlineSourceView {
                 key: "online:https://api.iconify.design".into(),
@@ -124,6 +127,7 @@ impl Held {
                 search: self.search.as_ref(),
                 templates: &self.empty,
                 refused: &self.refused,
+                fonts: &self.fonts,
             },
         ];
         let expanded = HashSet::new();
@@ -135,6 +139,7 @@ impl Held {
             &OnlineView {
                 sources: views,
                 ready_offered: ready,
+                stitch_fonts_offered: false,
                 expanded: &expanded,
                 query: "",
             },
@@ -524,6 +529,7 @@ fn an_empty_items_view_offers_show_sets_when_there_is_a_set_to_open() {
     let online = |ready: bool| OnlineView {
         sources: Vec::new(),
         ready_offered: ready,
+        stitch_fonts_offered: false,
         expanded: &expanded,
         query: "",
     };

@@ -6,7 +6,9 @@ import { useCallback, useEffect, useRef } from "react";
 
 import type { EditorSession } from "@/hooks/useEditorSession";
 import type { FontSyncApi } from "@/lib/devicesApi";
+import { rememberInstalledCatalogueFonts, setCatalogueRegistrar } from "@/lib/catalogueFonts";
 import { FontSync } from "@/lib/fontSync";
+import { type InstalledCatalogueFont, getInstalledCatalogueFonts } from "@/lib/onlineApi";
 import { type LibrarySyncView } from "@/lib/librarySyncView";
 import type { WasmDeviceGroup } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
@@ -36,6 +38,44 @@ export function useFontSync(
     notice: (text) => latest.current.showNotice(text, 5000, "canvas", "status"),
     changed: () => latest.current.reread(),
   });
+  const published = useRef<InstalledCatalogueFont[]>([]);
+  // The installed catalogue fonts the group's list holds: the host's rows and the sessions' sewing
+  // read them (`specs/0160-embroidery` EM66, EM67).
+  const publishCatalogue = useCallback((group: WasmDeviceGroup) => {
+    const fonts = JSON.parse(group.library_font_catalogue()) as InstalledCatalogueFont[];
+    const same = JSON.stringify(fonts) === JSON.stringify(published.current);
+    if (!same) {
+      published.current = fonts;
+      void rememberInstalledCatalogueFonts(fonts);
+    }
+  }, []);
+  // A device group now exists: what the host record holds and the list lacks is mirrored into it.
+  const mirrored = useRef(false);
+  const mirrorHostRecord = useCallback(async (group: WasmDeviceGroup) => {
+    if (mirrored.current) {
+      return;
+    }
+    mirrored.current = true;
+    const inList = new Set((JSON.parse(group.library_font_catalogue()) as InstalledCatalogueFont[]).map((f) => f.origin));
+    for (const font of await getInstalledCatalogueFonts().catch(() => [])) {
+      if (font.ttf_file !== "" && !inList.has(font.origin)) {
+        await engine.current?.installCatalogue(group, font);
+      }
+    }
+    publishCatalogue(group);
+  }, [publishCatalogue]);
+  useEffect(() => {
+    setCatalogueRegistrar(async (answer) => {
+      const group = groupRef.current;
+      if (!group) {
+        return null;
+      }
+      const notice = (await engine.current?.installCatalogue(group, answer)) ?? null;
+      publishCatalogue(group);
+      return notice;
+    });
+    return () => setCatalogueRegistrar(null);
+  }, [groupRef, publishCatalogue]);
   const toggle = useCallback((family: Parameters<FontSyncApi["toggle"]>[0]) => {
     const group = groupRef.current;
     const current = latest.current.view;
@@ -47,10 +87,14 @@ export function useFontSync(
     (group: WasmDeviceGroup, newItems: boolean) => {
       const current = latest.current.view;
       if (current) {
-        void engine.current?.pump(group, newItems, current.fonts).catch(() => undefined);
+        void engine.current
+          ?.pump(group, newItems, current.fonts)
+          .then(() => mirrorHostRecord(group))
+          .then(() => publishCatalogue(group))
+          .catch(() => undefined);
       }
     },
-    [],
+    [publishCatalogue, mirrorHostRecord],
   );
   const forget = useCallback((ids: string[]) => engine.current?.forgetFiles(ids), []);
   return {

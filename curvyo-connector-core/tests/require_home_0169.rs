@@ -164,6 +164,8 @@ fn interrupted_machine(require_home: bool, homed: bool) -> Machine {
         bytes: text.len() as u64,
         sha256: sha256_hex(&text),
         sent_by: "Phone".into(),
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         run_next_by: None,
         interrupted_at: Some(43),
         stop: Some(StopPoint {

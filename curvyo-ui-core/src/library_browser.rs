@@ -38,6 +38,8 @@ pub enum ItemKind {
     Page,
     /// A local document with several pages; its pages are the second level.
     Document,
+    /// A stitch font of a Git catalogue (`specs/0160-embroidery`, UX notes 28.2).
+    Font,
 }
 
 /// Where items come from: one row of the Source filter and what every item of it shares.
@@ -132,6 +134,12 @@ pub struct BrowseItem {
     /// A template's own author.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub author: String,
+    /// A font's state in the maker's font library: `install`, `installed`, `update` or `gone`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub install: String,
+    /// A font's glyph count.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub glyphs: u32,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
@@ -212,6 +220,9 @@ pub struct BrowseCard {
     /// The Items view's Source key opening narrows to; empty when opening stays in Sets.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub narrow: String,
+    /// A catalogue's fonts.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub fonts: u64,
     /// A catalogue's templates or a folder's documents.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
     pub count: u64,

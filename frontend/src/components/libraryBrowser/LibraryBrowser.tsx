@@ -11,6 +11,7 @@ import { BrowserFacets } from "@/components/libraryBrowser/BrowserFacets";
 import { BrowserGrid, type GridHandle } from "@/components/libraryBrowser/BrowserGrid";
 import { BrowserHeader } from "@/components/libraryBrowser/BrowserHeader";
 import { GuideView } from "@/components/libraryBrowser/GuideView";
+import { FontPlace } from "@/components/libraryBrowser/FontPlace";
 import { KeywordLicencesView } from "@/components/libraryBrowser/KeywordLicencesView";
 import { GeneratorsSet } from "@/components/libraryBrowser/GeneratorsSet";
 import { SetsGrid, type SetsHandle } from "@/components/libraryBrowser/SetsGrid";
@@ -38,6 +39,7 @@ import {
   escapeGoesBack,
   goBack,
   guideOpened,
+  notifyLibraryChanged,
   placeApplied,
   pushPlace,
   refreshItems,
@@ -66,6 +68,8 @@ import { IntoSlotButton, IntoSlotList, type SlotResolve } from "@/components/Int
 import { openPreview } from "@/lib/libraryStore";
 import {
   addReadySource,
+  addReadyStitchFontsSource,
+  installOnlineFont,
   beginOnlineSearch,
   openLicence,
   openOnlineList,
@@ -73,6 +77,8 @@ import {
   searchOnlineSource,
 } from "@/lib/onlineApi";
 import { isTauri } from "@/platform/host";
+const READY_STITCH_FONTS_KEY = "r:stitch-fonts";
+import { registerInstalledFont } from "@/lib/catalogueFonts";
 import { backApplies, isBackKey, isTextField } from "@/lib/browserBack";
 
 interface LibraryBrowserProps extends LoadContext {
@@ -94,9 +100,11 @@ export function LibraryBrowser({ api, layout, onSwitchView, canvasRef, onReturnF
   const { session } = store;
   const { prefs, keep } = api;
   const wide = isWide(layout.width);
-  const view = session.guide ? "guide" : session.licences ? "licences" : prefs.view;
-  /** The guide or the keyword licences stand in for the views. */
-  const standIn = view === "guide" || view === "licences";
+  const view = session.guide ? "guide" : session.licences ? "licences" : session.font ? "font" : prefs.view;
+  /** The guide, the keyword licences or a font's place stand in for the views. */
+  const standIn = view === "guide" || view === "licences" || view === "font";
+  const [installing, setInstalling] = useState<ReadonlySet<number>>(new Set());
+  const [installFailure, setInstallFailure] = useState<{ index: number; text: string } | null>(null);
   const keywords = useKeywords();
   const searchRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<GridHandle>(null);
@@ -225,7 +233,7 @@ export function LibraryBrowser({ api, layout, onSwitchView, canvasRef, onReturnF
   /** The place shown now (criterion 30). */
   const snapshot = (opened: number | null): string => {
     const place: Place = {
-      view,
+      view: view === "font" ? "items" : view,
       items: query,
       sets: session.sets,
       current: view === "sets" ? session.setsCurrent : current,
@@ -258,6 +266,7 @@ export function LibraryBrowser({ api, layout, onSwitchView, canvasRef, onReturnF
     setBrowserSession({
       guide: place.view === "guide",
       licences: place.view === "licences",
+      font: null,
       sources: place.items.sources,
       categories: place.items.categories,
       level: place.items.level,
@@ -355,7 +364,7 @@ export function LibraryBrowser({ api, layout, onSwitchView, canvasRef, onReturnF
     }
     leave(null, false);
     keep({ view: next });
-    setBrowserSession({ guide: false, licences: false });
+    setBrowserSession({ guide: false, licences: false, font: null });
   };
 
   const pageOfWords = (words: TileWords): PageToImport => ({
@@ -411,6 +420,54 @@ export function LibraryBrowser({ api, layout, onSwitchView, canvasRef, onReturnF
     window.setTimeout(() => gridRef.current?.focusFirst(), 0);
   };
 
+  /** A font's place (UX 28.4): the specimen, the stitch preview and the facts; Back returns. */
+  const showStitches = (words: TileWords) => {
+    if (words.install === "gone") {
+      return;
+    }
+    leave(words.index, true);
+    setBrowserSession({
+      font: {
+        host: words.host,
+        path: words.path,
+        name: words.name,
+        source: words.meta,
+        licence: words.licence,
+        licenceUrl: words.licence_url,
+        author: words.author,
+        facts: words.facts,
+      },
+    });
+  };
+
+  /** Install or Update: the host fetches and checks both files, the library records the font. */
+  const installFont = (words: TileWords) => {
+    setInstallFailure(null);
+    setInstalling((now) => new Set(now).add(words.index));
+    const done = () =>
+      setInstalling((now) => {
+        const next = new Set(now);
+        next.delete(words.index);
+        return next;
+      });
+    void installOnlineFont(words.host, words.path.join("/")).then(
+      async (answer) => {
+        if (answer.kind === "installed") {
+          await registerInstalledFont(answer).catch(() => null);
+        } else {
+          setInstallFailure({ index: words.index, text: answer.text });
+        }
+        done();
+        browserFetched();
+        notifyLibraryChanged();
+      },
+      () => {
+        setInstallFailure({ index: words.index, text: "Could not be installed." });
+        done();
+      },
+    );
+  };
+
   /** A double-click or Enter on a tile: a multi-page document opens its pages, else it loads. */
   const activate = (index: number, byKeyboard: boolean) => {
     const words = tileWords([index])[0];
@@ -420,6 +477,8 @@ export function LibraryBrowser({ api, layout, onSwitchView, canvasRef, onReturnF
     select(index);
     if (words.kind === "document") {
       showPages(index);
+    } else if (words.kind === "font") {
+      showStitches(words);
     } else {
       void load(words, byKeyboard);
     }
@@ -428,6 +487,14 @@ export function LibraryBrowser({ api, layout, onSwitchView, canvasRef, onReturnF
   const action = (name: TileWords["actions"][number], words: TileWords) => {
     if (name === "show_pages") {
       showPages(words.index);
+      return;
+    }
+    if (name === "install" || name === "update") {
+      installFont(words);
+      return;
+    }
+    if (name === "show_stitches") {
+      showStitches(words);
       return;
     }
     leave(words.index, true);
@@ -448,7 +515,7 @@ export function LibraryBrowser({ api, layout, onSwitchView, canvasRef, onReturnF
     leave(opened, true);
     const items = narrowedItems(key);
     applyItems(items);
-    setBrowserSession({ guide: false, licences: false, sources: items.sources, categories: [], level: null, narrowed: items.narrowed });
+    setBrowserSession({ guide: false, licences: false, font: null, sources: items.sources, categories: [], level: null, narrowed: items.narrowed });
     // The opened card leaves the page: the keyboard goes on in the new place (Escape, Alt+Left).
     window.setTimeout(() => gridRef.current?.focusFirst(), 0);
   };
@@ -473,7 +540,7 @@ export function LibraryBrowser({ api, layout, onSwitchView, canvasRef, onReturnF
     setBrowserSession({ setsCurrent: card.index });
     if (card.kind === "ready") {
       busy(true);
-      void addReadySource().then((answer) => {
+      void (card.key === READY_STITCH_FONTS_KEY ? addReadyStitchFontsSource() : addReadySource()).then((answer) => {
         if (answer.kind !== "added") {
           busy(false);
           return;
@@ -538,7 +605,7 @@ export function LibraryBrowser({ api, layout, onSwitchView, canvasRef, onReturnF
 
   const dragStart = (event: React.PointerEvent<HTMLDivElement>, words: TileWords) => {
     // The drag of the tab's row, split view only (the drawing is hidden in full view).
-    if (layout.full || event.button !== 0 || words.refusal || words.kind === "document") {
+    if (layout.full || event.button !== 0 || words.refusal || words.kind === "document" || words.kind === "font") {
       return;
     }
     const picture = event.currentTarget.querySelector<HTMLImageElement>("img")?.src ?? null;
@@ -622,6 +689,8 @@ export function LibraryBrowser({ api, layout, onSwitchView, canvasRef, onReturnF
       ? "Host your own library"
       : view === "licences"
         ? "Search keyword licences"
+        : view === "font" && session.font
+          ? `${session.font.name} · ${session.font.source}`
         : view === "sets"
           ? sets.subject
           : keywords.slow && searching && !answer.subject.includes(" · ")
@@ -655,7 +724,7 @@ export function LibraryBrowser({ api, layout, onSwitchView, canvasRef, onReturnF
       </span>
       <BrowserHeader
         wide={wide}
-        view={view === "licences" ? "guide" : view}
+        view={view === "licences" || view === "font" ? "guide" : view}
         onView={switchView}
         backName={back}
         onBack={goBackNow}
@@ -693,7 +762,9 @@ export function LibraryBrowser({ api, layout, onSwitchView, canvasRef, onReturnF
             {facets}
           </div>
         ) : null}
-        {view === "guide" ? (
+        {view === "font" && session.font ? (
+          <FontPlace font={session.font} onLicence={(url) => void openLicence(url).catch(() => undefined)} />
+        ) : view === "guide" ? (
           <GuideView />
         ) : view === "licences" ? (
           <KeywordLicencesView />
@@ -783,6 +854,8 @@ export function LibraryBrowser({ api, layout, onSwitchView, canvasRef, onReturnF
           wide={wide}
           why={shownWhy}
           onAction={action}
+          installing={installing}
+          installFailure={installFailure !== null && installFailure.index === current ? installFailure.text : ""}
           onLicence={(url) => void openLicence(url).catch(() => undefined)}
           extra={
             slotResolve && shownWords && shownWords.index === current ? (

@@ -80,7 +80,7 @@ fn opened(bytes: &[u8]) -> (Session, Value) {
 
 #[test]
 fn the_golden_reads_back_its_page_and_operations() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 95);
+    assert_eq!(CURRENT_FORMAT_VERSION, 100);
     let bytes = std::fs::read(fixture_path("embroidery_page_v73.curvyo")).unwrap();
     let (s, view) = opened(&bytes);
     assert_eq!(view["profile"]["name"], "W6 EU7");
@@ -233,7 +233,7 @@ fn a_build_of_format_76_refuses_the_v77_goldens() {
 
 #[test]
 fn the_v80_golden_reads_back_its_e_stitch_and_ripple() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 95);
+    assert_eq!(CURRENT_FORMAT_VERSION, 100);
     let bytes = std::fs::read(fixture_path("embroidery_page_v80.curvyo")).unwrap();
     assert_eq!(read_manifest(&bytes)["format_version"], 80);
     let (s, view) = opened(&bytes);
@@ -366,7 +366,7 @@ fn build_v82_damaged() -> Vec<u8> {
 
 #[test]
 fn c67_the_v82_golden_reads_back_its_satin_column_and_underlays() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 95);
+    assert_eq!(CURRENT_FORMAT_VERSION, 100);
     let bytes = read_or_write("embroidery_page_v82.curvyo", build_v82);
     assert_eq!(read_manifest(&bytes)["format_version"], 82);
     let (s, view) = opened(&bytes);
@@ -511,7 +511,7 @@ fn build_v83_damaged() -> Vec<u8> {
 
 #[test]
 fn c79_the_v83_golden_reads_back_its_contour_and_tatami_underlay() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 95);
+    assert_eq!(CURRENT_FORMAT_VERSION, 100);
     let bytes = read_or_write("embroidery_page_v83.curvyo", build_v83);
     assert_eq!(read_manifest(&bytes)["format_version"], 83);
     let (s, view) = opened(&bytes);
@@ -694,7 +694,7 @@ fn build_v84_damaged() -> Vec<u8> {
 
 #[test]
 fn c92_the_v84_golden_reads_back_its_guided_meander_circular_and_gradient() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 95);
+    assert_eq!(CURRENT_FORMAT_VERSION, 100);
     let bytes = read_or_write("embroidery_page_v84.curvyo", build_v84);
     assert_eq!(read_manifest(&bytes)["format_version"], 84);
     let (s, view) = opened(&bytes);
@@ -835,7 +835,7 @@ fn tatami_row(view: &Value) -> Value {
 
 #[test]
 fn c103_the_v86_golden_reads_back_its_fabric_and_override() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 95);
+    assert_eq!(CURRENT_FORMAT_VERSION, 100);
     let bytes = read_or_write("embroidery_page_v86.curvyo", build_v86);
     assert_eq!(read_manifest(&bytes)["format_version"], 86);
     let (s, view) = opened(&bytes);

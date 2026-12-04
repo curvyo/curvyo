@@ -13,6 +13,18 @@ import { WasmLibraryBrowser } from "@/wasm-bindings/curvyo_editor_wasm.js";
  * with the focus inside (UX notes 2). */
 export const BROWSE_BUTTON_ID = "library-browse-button";
 
+/** The font whose place is open: what the tile said of it. */
+export interface FontPlaceOf {
+  host: string;
+  path: string[];
+  name: string;
+  source: string;
+  licence: string;
+  licenceUrl: string;
+  author: string;
+  facts: string;
+}
+
 /** What lives for the session only (UX G7). */
 export interface BrowserSession {
   sources: string[];
@@ -27,6 +39,8 @@ export interface BrowserSession {
   guide: boolean;
   /** The search keyword licences stand in for the view (`0153` UX K9). */
   licences: boolean;
+  /** A stitch font's place (Show stitches) stands in for the view (`specs/0160` UX 28.4). */
+  font: FontPlaceOf | null;
   /** Sources is a set, catalogue or folder opened from the Sets view (criterion 27). */
   narrowed: boolean;
   /** The Sets view's own search and facets (H10). */
@@ -76,6 +90,7 @@ let state: State = {
     scrollTop: 0,
     guide: false,
     licences: false,
+    font: null,
     narrowed: false,
     sets: { text: "", sources: [], categories: [], colour: "all" },
     setsCurrent: null,

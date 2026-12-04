@@ -60,7 +60,9 @@ export interface SetsAnswer {
 /** One tile's words and what loading it needs. */
 export interface TileWords {
   index: number;
-  kind: "icon" | "template" | "page" | "document";
+  kind: "icon" | "template" | "page" | "document" | "font";
+  /** A font's state: install, installed, update or gone. */
+  install: string;
   name: string;
   meta: string;
   chip: string;
@@ -73,7 +75,7 @@ export interface TileWords {
   author: string;
   facts: string;
   /** The detail bar's buttons; none of them loads (H4). */
-  actions: ("show_pages" | "pick")[];
+  actions: ("show_pages" | "pick" | "install" | "update" | "show_stitches")[];
   pages: number;
   refusal: string;
   host: string;

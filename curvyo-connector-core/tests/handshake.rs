@@ -23,15 +23,15 @@ fn close_text(outcome: &Outcome) -> String {
 
 #[test]
 fn the_constant_is_zero_and_matching_hello_passes() {
-    assert_eq!(PROTOCOL_VERSION, 0);
+    assert_eq!(PROTOCOL_VERSION, 1);
     let mut handshake = Handshake::new();
-    assert_eq!(handshake.on_message(&hello(0)), Outcome::Hello);
+    assert_eq!(handshake.on_message(&hello(1)), Outcome::Hello);
     assert_eq!(handshake.on_message(&Message::GetStatus), Outcome::Pass);
 }
 
 #[test]
 fn a_different_version_closes_and_nothing_is_accepted_after() {
-    for protocol in [1, 7, u32::MAX] {
+    for protocol in [0, 7, u32::MAX] {
         let mut handshake = Handshake::new();
         let outcome = handshake.on_message(&hello(protocol));
         assert_eq!(

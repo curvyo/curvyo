@@ -138,6 +138,7 @@ fn update_keeps_what_the_edit_keeps_and_a_bad_file_stays_untouched() {
         config.controller = ControllerConfig::GrblSerial {
             port: "/dev/ttyUSB0".into(),
             baud: 250_000,
+            spindle: false,
             homing_timeout_s: 300,
         };
         config

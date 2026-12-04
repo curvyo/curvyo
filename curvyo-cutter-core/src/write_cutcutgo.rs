@@ -1,7 +1,7 @@
 //! The `CutcutGo` writer (`specs/0159-cutting-plotter` criteria 85, 86, `adrs.md` PL28): G-code for
 //! an original Cricut Maker running the `CutcutGo` GRBL port. The job's moves with the Left margin
 //! added to X and Y negative below the work area's top edge, the tool lowered and raised by Z,
-//! `T0` for clamp A and `T1` for clamp B, flattened with no arcs.
+//! `T0` for clamp A and `T1` for clamp B, flattened with no arcs; Cut through 0.5 mm deeper.
 
 use curvyo_geometry_core::PointUm;
 
@@ -23,7 +23,11 @@ pub fn write_cutcutgo(job: &CutterJob, name: &str, values: &CutterValues) -> Str
     let z = values.cutcutgo;
     let z_feed = z.z_feed();
     let up = format!("G1 Z{} F{z_feed}", number(z.tool_up_um()));
-    let down = format!("G1 Z{} F{z_feed}", number(z.tool_down_um()));
+    // Criterion 108 (Proposal): Cut through lowers Tool down Z by 0.5 mm, `CutcutGo`'s depth.
+    let down = |through: bool| {
+        let z_um = z.tool_down_um() - if through { crate::THROUGH_Z_UM } else { 0 };
+        format!("G1 Z{} F{z_feed}", number(z_um))
+    };
     let xy = |p: PointUm| {
         let (x, y) = cutcutgo_point(p, values);
         format!("X{} Y{}", number(x), number(y))
@@ -44,6 +48,7 @@ pub fn write_cutcutgo(job: &CutterJob, name: &str, values: &CutterValues) -> Str
             _ => "T1".to_owned(),
         });
         let feed = u32::from(run.settings.speed.get()) * 60;
+        let down = down(run.cuts_through());
         for piece in run.runs().flat_map(|path| &path.pieces) {
             let Some((first, rest)) = piece.split_first() else {
                 continue;

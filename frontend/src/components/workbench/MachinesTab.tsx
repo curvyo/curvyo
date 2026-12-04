@@ -1,9 +1,23 @@
-import { useEffect, useRef, useState } from "react";
-import { BookmarkCheck, BookmarkPlus, ChevronDown, ChevronRight, Copy, Ellipsis, FilePlus2, Plus, Trash2 } from "lucide-react";
+import { createElement, useEffect, useRef, useState } from "react";
+import {
+  BookmarkCheck,
+  BookmarkPlus,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Ellipsis,
+  Plus,
+  RectangleHorizontal,
+  Trash2,
+} from "lucide-react";
 
 import { InlinePickList } from "@/components/InlinePickList";
 import { LibrarySyncToggle } from "@/components/LibrarySyncToggle";
 import { EntryField } from "@/components/panel/EntryField";
+import { SettingsValueField } from "@/components/panel/SettingsNumberFields";
+import { Button } from "@/components/ui/button";
+import { fieldClass, GLYPH, iconButtonClass, SECTION_HEADING, SMALL_GLYPH } from "@/components/ui/looks";
+import { ToggleButton } from "@/components/ui/toggle-button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { MachineBody } from "@/components/workbench/MachineBody";
 import { ARM_TRASH, ARM_ZONE, type DeleteArm, useDeleteArm } from "@/hooks/useDeleteArm";
@@ -21,13 +35,12 @@ import {
   takeNameRequest,
   takeRowRequest,
 } from "@/lib/machinesTabMemory";
-import type { MachinePicker, MachineRow } from "@/lib/machinesView";
+import type { CncStock, MachinePicker, MachineRow } from "@/lib/machinesView";
+import { glyphOf } from "@/workbenches/iconNames";
 
-const HEADING = "text-[11px] font-semibold text-[var(--panel-muted-fg)]";
-const ICON =
-  "flex size-7 shrink-0 items-center justify-center rounded text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:size-9";
-const TEXT_BUTTON =
-  "flex h-7 items-center gap-1 rounded border border-[color-mix(in_srgb,var(--toolbar-icon)_40%,transparent)] px-2 text-xs text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:min-h-9";
+const ICON = iconButtonClass("plain", 28);
+/** A Document-tab pick's closed row: the field look. */
+const PICK = fieldClass({ extra: "flex w-full items-center justify-between px-2 pointer-coarse:min-h-9" });
 
 /** The write-failure alert (UX unify 4.4): the library is read back from storage. */
 const WRITE_FAILED = "Could not save the machine. Nothing was changed.";
@@ -54,12 +67,12 @@ export function MachineGroup({
 }) {
   return (
     <section aria-label="Machine" className="flex flex-col gap-1">
-      <h3 className={HEADING}>Machine</h3>
+      <h3 className={SECTION_HEADING}>Machine</h3>
       <div className="flex items-center gap-1">
         <div className="min-w-0 flex-1">
           <InlinePickList
             label={picker.name}
-            className="flex h-7 w-full items-center justify-between rounded border border-[var(--field-border)] bg-[var(--field-bg,white)] px-2 text-sm pointer-coarse:min-h-9"
+            className={PICK}
             rows={picker.profiles.map((p) => ({ id: p.id, name: p.name, detail: p.detail }))}
             onPick={(id) => {
               if (workbenches.output.pick(id)) onReturnFocus();
@@ -76,14 +89,14 @@ export function MachineGroup({
               onOpenMachines();
             }}
           >
-            <Ellipsis size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+            <Ellipsis {...GLYPH} aria-hidden />
           </button>
         </Tooltip>
       </div>
       {picker.workAreas ? (
         <InlinePickList
           label={`Work area: ${picker.workAreaName ?? ""}`}
-          className="flex h-7 w-full items-center justify-between rounded border border-[var(--field-border)] bg-[var(--field-bg,white)] px-2 text-sm pointer-coarse:min-h-9"
+          className={PICK}
           rows={picker.workAreas.map((a) => ({ id: String(a.index), name: a.name, detail: a.detail }))}
           onPick={(id) => {
             if (workbenches.output.pickWorkArea(Number(id))) onReturnFocus();
@@ -97,7 +110,7 @@ export function MachineGroup({
         // `specs/0160` `ux-notes.md` 22.3: the Fabric pick under the Work area pick, the same component.
         <InlinePickList
           label={`Fabric: ${picker.fabric.chosen?.name ?? "No fabric"}`}
-          className="flex h-7 w-full items-center justify-between rounded border border-[var(--field-border)] bg-[var(--field-bg,white)] px-2 text-sm pointer-coarse:min-h-9"
+          className={PICK}
           rows={[{ id: "", name: "No fabric", detail: "" }, ...picker.fabric.options.map((f) => ({ id: f.id, name: f.name, detail: "" }))]}
           onPick={(id) => {
             if (workbenches.output.useFabric(id)) onReturnFocus();
@@ -108,19 +121,20 @@ export function MachineGroup({
         // `specs/0161` `ux-notes.md` 20.3: the page's Material under the profile row, one step.
         <InlinePickList
           label={`Material: ${picker.cncMaterial.value}`}
-          className="flex h-7 w-full items-center justify-between rounded border border-[var(--field-border)] bg-[var(--field-bg,white)] px-2 text-sm pointer-coarse:min-h-9"
+          className={PICK}
           rows={["Default", ...picker.cncMaterial.names].map((name) => ({ id: name, name, detail: "" }))}
           onPick={(id) => {
             if (workbenches.output.useCncMaterial(id)) onReturnFocus();
           }}
         />
       ) : null}
+      {picker.cncStock ? <StockBlock stock={picker.cncStock} workbenches={workbenches} onReturnFocus={onReturnFocus} /> : null}
       {picker.fabric?.chosen?.missing ? (
         <div className="flex items-center justify-between gap-2 text-xs text-[var(--panel-muted-fg)]">
           <span>Fabric not in your library</span>
           <Tooltip content="Save to library" side="bottom">
             <button type="button" aria-label="Save to library" className={ICON} onClick={() => workbenches.output.saveFabric()}>
-              <BookmarkPlus size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+              <BookmarkPlus {...GLYPH} aria-hidden />
             </button>
           </Tooltip>
         </div>
@@ -130,7 +144,7 @@ export function MachineGroup({
           <span>Differs from profile</span>
           <Tooltip content="Reset from profile" side="bottom">
             <button type="button" aria-label="Reset from profile" className={ICON} onClick={() => workbenches.output.reset()}>
-              <BookmarkCheck size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+              <BookmarkCheck {...GLYPH} aria-hidden />
             </button>
           </Tooltip>
         </div>
@@ -139,12 +153,68 @@ export function MachineGroup({
           <span>Not in your machines</span>
           <Tooltip content="Save as machine" side="bottom">
             <button type="button" aria-label="Save as machine" className={ICON} onClick={() => workbenches.output.saveAs()}>
-              <BookmarkPlus size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+              <BookmarkPlus {...GLYPH} aria-hidden />
             </button>
           </Tooltip>
         </div>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * A CNC page's Stock (`specs/0161` `ux-notes.md` 26.1): the switch after the Material pick, one
+ * step "Stock", and while on Width and Length, X and Y, Thickness, Into the bed as the settings
+ * Value fields, each change one step "Edit stock" with the session's range message.
+ */
+function StockBlock({
+  stock,
+  workbenches,
+  onReturnFocus,
+}: {
+  stock: CncStock;
+  workbenches: WorkbenchesApi;
+  onReturnFocus: () => void;
+}) {
+  const field = (f: CncStock["fields"][number]) => (
+    <SettingsValueField
+      key={f.key}
+      label={f.label}
+      name={`${f.label}, mm`}
+      value={f.value}
+      track={{ min: f.min, max: Math.max(f.min, f.max), step: f.key === "into_bed" || f.key === "thickness" ? 0.1 : 1, decimals: 1 }}
+      unit="mm"
+      unitWords="millimetres"
+      width={f.width}
+      onCommit={(text) => workbenches.output.editCncStock(f.key, text)}
+      onReturnFocus={onReturnFocus}
+    />
+  );
+  const rows = [
+    ["width", "length"],
+    ["x", "y"],
+    ["thickness"],
+    ["into_bed"],
+  ].map((keys) => stock.fields.filter((f) => keys.includes(f.key)));
+  return (
+    <div className="flex flex-col gap-1">
+      <ToggleButton
+        icon={RectangleHorizontal}
+        label="Stock"
+        pressed={stock.on}
+        onPressedChange={(on) => workbenches.output.setCncStock(on)}
+        onReturnFocus={onReturnFocus}
+      />
+      {stock.on
+        ? rows
+            .filter((row) => row.length > 0)
+            .map((row) => (
+              <div key={row.map((f) => f.key).join("-")} className="flex gap-1">
+                {row.map(field)}
+              </div>
+            ))
+        : null}
+    </div>
   );
 }
 
@@ -191,14 +261,16 @@ function MachineRowView({
     if (takeRowRequest(row.id)) nameRef.current?.focus();
   }, [row.id]);
   return (
-    <li {...{ [ARM_ZONE]: armKey }} className={`flex flex-col rounded-md ${armed ? "bg-[var(--destructive-soft)]" : ""}`}>
+    <li {...{ [ARM_ZONE]: armKey }} className={`flex flex-col rounded-[5px] ${armed ? "bg-[var(--destructive-soft)]" : ""}`}>
       <div className="flex min-h-10 items-center gap-1 px-1 pointer-coarse:min-h-12">
         {renaming ? (
+          // The rename field takes the row's whole width; the row's buttons wait for it (UX
+          // review 2026-12 P2 12).
           <EntryField
             label="Name"
             shown={row.name}
             mixed={false}
-            width={160}
+            width={228}
             align="left"
             autoFocus
             onSubmit={(text) => (workbenches.machines.rename(row.id, text) ? "committed" : "unchanged")}
@@ -234,21 +306,11 @@ function MachineRowView({
           </button>
           </Tooltip>
         )}
-        <Tooltip content="Add page" side="bottom">
-          <button
-            type="button"
-            aria-label={`Add page of ${row.name}`}
-            className={ICON}
-            onClick={() => {
-              if (workbenches.addPage(process, row.id)) onReturnFocus();
-            }}
-          >
-            <FilePlus2 size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
-          </button>
-        </Tooltip>
+        {renaming ? null : (
+        <>
         <Tooltip content="Duplicate" side="bottom">
           <button type="button" aria-label={`Duplicate ${row.name}`} className={ICON} onClick={onDuplicate}>
-            <Copy size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+            <Copy {...GLYPH} aria-hidden />
           </button>
         </Tooltip>
         {library && !row.builtin ? (
@@ -267,12 +329,23 @@ function MachineRowView({
             }
             onClick={pressTrash}
           >
-            <Trash2 size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+            <Trash2 {...GLYPH} aria-hidden />
           </button>
           </Tooltip>
         )}
+        </>
+        )}
       </div>
-      <MachineBody row={row} workbenches={workbenches} onReturnFocus={onReturnFocus} follow={follow} arm={arm} />
+      <MachineBody
+        row={row}
+        workbenches={workbenches}
+        onReturnFocus={onReturnFocus}
+        follow={follow}
+        arm={arm}
+        onAddPage={() => {
+          if (workbenches.addPage(process, row.id)) onReturnFocus();
+        }}
+      />
     </li>
   );
 }
@@ -314,7 +387,6 @@ export function MachinesTab({
   if (!view) return null;
   return (
     <div className="flex flex-col gap-4">
-      <h2 className="text-sm font-semibold text-[var(--toolbar-icon)]">Machines</h2>
       {failed ? (
         <p role="alert" className="text-xs text-[var(--field-invalid)]">
           {WRITE_FAILED}
@@ -327,6 +399,7 @@ export function MachinesTab({
       ) : null}
       {view.sections.map((section) => {
         const isFolded = sectionFolded(folded[section.family], section.active, section.rows.map((r) => r.id), requested);
+        const icon = workbenches.list?.kinds.find((k) => k.id === section.process)?.icon;
         return (
           <section key={section.family} aria-label={`${section.word} machines`} className="flex flex-col gap-1">
             <div className="flex items-center justify-between">
@@ -334,31 +407,24 @@ export function MachinesTab({
                 type="button"
                 aria-expanded={!isFolded}
                 aria-label={`${section.word} machines, ${section.rows.length}`}
-                className="flex h-7 items-center gap-1 text-[11px] font-semibold text-[var(--panel-muted-fg)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)]"
+                className={`flex h-7 items-center gap-1 rounded-[5px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] ${SECTION_HEADING}`}
                 onClick={() => setFolded({ ...folded, [section.family]: !isFolded })}
               >
-                {isFolded ? (
-                  <ChevronRight size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
-                ) : (
-                  <ChevronDown size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
-                )}
+                {isFolded ? <ChevronRight {...SMALL_GLYPH} aria-hidden /> : <ChevronDown {...SMALL_GLYPH} aria-hidden />}
+                {/* The family's kind chip glyph (ux-unify 4.2; UX review 2026-12 P3 25). */}
+                {icon ? createElement(glyphOf(icon), { ...SMALL_GLYPH, "aria-hidden": true }) : null}
                 {section.word} · {section.rows.length}
               </button>
               {isFolded ? null : (
-                <button
-                  type="button"
-                  className={TEXT_BUTTON}
-                  onClick={() => opened(workbenches.machines.add(section.family))}
-                >
-                  <Plus size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+                <Button icon={Plus} size="bar" onClick={() => opened(workbenches.machines.add(section.family))}>
                   Machine
-                </button>
+                </Button>
               )}
             </div>
             {isFolded ? null : (
               <>
                 {section.notices.map((notice) => (
-                  <p key={notice} role="status" className="rounded-md p-2 text-xs text-[var(--toolbar-icon)]" style={{ background: "var(--toolbar-bg)" }}>
+                  <p key={notice} role="status" className="rounded-[8px] p-2 text-xs text-[var(--toolbar-icon)]" style={{ background: "var(--toolbar-bg)" }}>
                     {notice}
                   </p>
                 ))}

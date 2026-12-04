@@ -5,7 +5,7 @@
 // buttons in the wide layout, icon buttons in the narrow one; a card has none. While searching, an
 // item that matched only through a keyword, category or related word says so on line 4
 // (`specs/0153-library-keywords` criterion 14, UX notes K4 to K6).
-import { Files, Folder, GitBranch, Globe, MousePointerClick } from "lucide-react";
+import { Download, Files, Folder, GitBranch, Globe, LoaderCircle, MousePointerClick, RefreshCw, Spool } from "lucide-react";
 
 import { ItemPreview } from "@/components/libraryBrowser/ItemPreview";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -21,6 +21,9 @@ type Action = TileWords["actions"][number];
 const ACTIONS: Record<Action, { name: string; Glyph: typeof Files }> = {
   show_pages: { name: "Show pages", Glyph: Files },
   pick: { name: "Pick elements…", Glyph: MousePointerClick },
+  install: { name: "Install", Glyph: Download },
+  update: { name: "Update", Glyph: RefreshCw },
+  show_stitches: { name: "Show stitches", Glyph: Spool },
 };
 
 const BUTTON = iconButtonClass("outlined", 28);
@@ -35,6 +38,10 @@ interface DetailBarProps {
   why: WhyWords | null;
   onAction: (action: Action, words: TileWords) => void;
   onLicence: (url: string) => void;
+  /** The tile indices whose font Install or Update runs (the button shows a spinner). */
+  installing?: ReadonlySet<number>;
+  /** The reason the last Install or Update of the current font failed. */
+  installFailure?: string;
   /** The Into slot… button of a page tile (`specs/0154` criterion 10), last in the column. */
   extra?: React.ReactNode;
 }
@@ -56,14 +63,15 @@ function CardPicture({ card, box }: { card: CardWords; box: number }) {
   );
 }
 
-export function BrowserDetailBar({ words, card, isCurrent, wide, why, onAction, onLicence, extra = null }: DetailBarProps) {
+export function BrowserDetailBar({ words, card, isCurrent, wide, why, onAction, onLicence, installing, installFailure = "", extra = null }: DetailBarProps) {
   const box = wide ? 96 : 72;
   const actions = words && isCurrent ? words.actions : [];
   const shown = words ?? card;
   const licence = words ? words.licence : (card?.chip ?? "");
   const licenceUrl = words ? words.licence_url : (card?.licence_url ?? "");
   const author = shown?.author ?? "";
-  const facts = shown?.facts ?? "";
+  const facts = (words && isCurrent && installFailure) || (shown?.facts ?? "");
+  const running = words !== null && installing?.has(words.index) === true;
   const reason = words ? why : null;
   // The full reasons and facts the line cuts (K5, K6).
   const boxTitle = [reason?.all, wide && !reason ? "" : facts].filter(Boolean).join("\n") || undefined;
@@ -90,7 +98,13 @@ export function BrowserDetailBar({ words, card, isCurrent, wide, why, onAction, 
           <div className="order-last flex shrink-0 flex-col gap-1" style={{ width: wide ? 112 : 28 }}>
             {actions.map((action) =>
               wide ? (
-                <Button key={action} icon={ACTIONS[action].Glyph} className="w-full px-2" onClick={() => words && onAction(action, words)}>
+                <Button
+                  key={action}
+                  icon={running && (action === "install" || action === "update") ? LoaderCircle : ACTIONS[action].Glyph}
+                  className="w-full px-2"
+                  aria-busy={running && (action === "install" || action === "update")}
+                  onClick={() => words && onAction(action, words)}
+                >
                   {ACTIONS[action].name}
                 </Button>
               ) : (

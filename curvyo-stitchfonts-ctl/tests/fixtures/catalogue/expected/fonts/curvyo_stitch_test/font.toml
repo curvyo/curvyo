@@ -1,0 +1,8 @@
+family = "Curvyo Stitch Test"
+spdx = "LicenseRef-public-domain"
+author = "Curvyo test suite"
+credit = "Curvyo Stitch Test by the Curvyo test suite"
+upstream_repository = "https://github.com/inkstitch/embroidery-fonts"
+upstream_folder = "curvyo_stitch_test"
+upstream_commit = "1111111111111111111111111111111111111111"
+converter = "fixture"

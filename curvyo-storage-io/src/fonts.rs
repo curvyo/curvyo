@@ -141,7 +141,7 @@ fn file_face_tables(path: &Path, index: u32) -> Option<FaceTables> {
 }
 
 /// `<length>-<modified seconds>` of the file at `path`; empty when it cannot be read.
-fn stamp_of(path: &Path) -> String {
+pub(crate) fn stamp_of(path: &Path) -> String {
     std::fs::metadata(path).map_or_else(
         |_| String::new(),
         |meta| {

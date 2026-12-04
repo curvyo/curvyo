@@ -56,6 +56,7 @@ fn the_exit_during_a_pulse_waits_for_the_confirmed_stop_and_its_reset() {
             baud: 115_200,
             spindle: false,
             timing: timing(),
+            cutter: None,
         }),
         require_local_start: false,
         connector_name: "Test connector".to_owned(),

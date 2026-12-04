@@ -62,7 +62,9 @@ export type CheckTarget =
       focus: "dither" | "lowest_power" | null;
     }
   | { kind: "fixture_pick" }
-  | { kind: "start_pick" };
+  | { kind: "start_pick" }
+  /** A CNC map warning's "line 412": the play slider moves to move `index` (`specs/0161` criterion 110). */
+  | { kind: "move"; index: number };
 
 /** One check line (criteria 4, 5; UX notes 6.4): `before`, the button, `after`. */
 export interface Check {
@@ -163,8 +165,11 @@ export interface OutputGroup {
   /** `null` without a connector address on the profile. */
   send: SendButton | null;
   toolpathView: boolean;
-  /** The Frame button (`specs/0118` 2b); `null` on a family page. */
+  /** The Frame button (`specs/0118` 2b; a CNC page's, `specs/0161` 98); `null` on a plotter or
+   * embroidery page. */
   frame: FrameButton | null;
+  /** The Machine controls footer's control set (`specs/0161` criterion 95). */
+  controls: "full" | "cnc" | "job";
   /** The fabric line of an embroidery page (`specs/0160` criterion 99); `null` without one. */
   fabric: string | null;
   /** A CNC job's tools while it uses two or more (`specs/0161` criteria 73, 74, 76). */
@@ -222,6 +227,23 @@ export interface RingLabel {
   y: number;
 }
 
+/** A CNC play bar's Material toggle: pressed, the map building, "Removed: 12.4 cm³". */
+export interface MaterialToggle {
+  on: boolean;
+  building: boolean;
+  removed: string | null;
+  /** The 3D toggle beside it (`specs/0161` criterion 116), pressed. */
+  threeD: boolean;
+}
+
+/** A CNC map warning's marker in canvas CSS px (`specs/0161` criterion 110). */
+export interface MaterialMarker {
+  x: number;
+  y: number;
+  text: string;
+  move: number;
+}
+
 /** The play bar (criterion 37). */
 export interface PlayView {
   /** 0 to 1 of the job's time. */
@@ -238,6 +260,8 @@ export interface PlayView {
   /** The second line of a plotter with clamps (`0159` 20.3): the tools to load, the tool change
    * Play stands at, or empty; `null` elsewhere. */
   toolLine: string | null;
+  /** A CNC page's Material toggle (`specs/0161` criteria 106, 109); `null` elsewhere. */
+  material: MaterialToggle | null;
 }
 
 type Json = Record<string, unknown>;
@@ -312,6 +336,10 @@ export function asTarget(value: unknown): CheckTarget | null {
       return { kind: "fixture_pick" };
     case "start_pick":
       return { kind: "start_pick" };
+    case "move":
+      return Number.isInteger(value.index) && (value.index as number) >= 0
+        ? { kind: "move", index: value.index as number }
+        : null;
     case "items": {
       const ids = asList(value.ids, asId);
       const unfold = value.unfold === null ? null : asId(value.unfold);
@@ -440,7 +468,9 @@ export function decodeOutputGroup(value: unknown): OutputGroup | null {
   const exportButton = asExport(value.export);
   const send = asSend(value.send);
   const frame = value.frame === undefined ? undefined : asFrame(value.frame);
+  const controls = value.controls === "full" || value.controls === "cnc" || value.controls === "job" ? value.controls : null;
   if (
+    controls === null ||
     typeof value.machine !== "string" ||
     typeof value.toolpath_view !== "boolean" ||
     start === null ||
@@ -461,6 +491,7 @@ export function decodeOutputGroup(value: unknown): OutputGroup | null {
     send,
     toolpathView: value.toolpath_view,
     frame: frame ?? null,
+    controls,
     fabric: typeof value.fabric === "string" ? value.fabric : null,
     tools: asToolOrder(value.tools),
     trimOver: typeof value.trim_over === "number" ? value.trim_over : null,
@@ -494,7 +525,17 @@ export function decodePlayView(value: unknown): PlayView | null {
   const colour = typeof value.colour === "string" ? value.colour : null;
   const speed = typeof value.speed === "number" ? value.speed : null;
   const toolLine = typeof value.toolLine === "string" ? value.toolLine : null;
-  return { fraction, playing: value.playing, readout: value.readout, enabled: value.enabled, step, colour, speed, toolLine };
+  const m = value.material;
+  const material =
+    isObject(m) && typeof m.on === "boolean" && typeof m.building === "boolean"
+      ? {
+          on: m.on,
+          building: m.building,
+          removed: typeof m.removed === "string" ? m.removed : null,
+          threeD: m.threeD === true,
+        }
+      : null;
+  return { fraction, playing: value.playing, readout: value.readout, enabled: value.enabled, step, colour, speed, toolLine, material };
 }
 
 /** [`decodeOutputGroup`] of a JSON text. */
@@ -503,6 +544,25 @@ export function decodeOutputGroupText(text: string): OutputGroup | null {
     return decodeOutputGroup(JSON.parse(text));
   } catch {
     return null;
+  }
+}
+
+/** The map warnings' markers of a JSON text; none for a broken one. */
+export function decodeMaterialMarkersText(text: string): MaterialMarker[] {
+  try {
+    return (
+      asList(JSON.parse(text), (item) =>
+        isObject(item) &&
+        Number.isFinite(item.x) &&
+        Number.isFinite(item.y) &&
+        typeof item.text === "string" &&
+        Number.isInteger(item.move)
+          ? { x: item.x as number, y: item.y as number, text: item.text, move: item.move as number }
+          : null,
+      ) ?? []
+    );
+  } catch {
+    return [];
   }
 }
 

@@ -355,7 +355,7 @@ export function fileNameFor(profileName: string): string {
 export function tomlBody(form: Form, profileName: string): string | null {
   if (issueOf(form) !== null) return null;
   const host = form.reachable ? "0.0.0.0" : "127.0.0.1";
-  const lines = ["format = 1", `name = ${tomlString(fileNameFor(profileName))}`, `listen = "${host}:${form.listenPort}"`];
+  const lines = ["format = 2", `name = ${tomlString(fileNameFor(profileName))}`, `listen = "${host}:${form.listenPort}"`];
   if (form.requireHome) lines.push("require_home = true");
   if (form.logLevel !== "info") lines.push(`log_level = "${form.logLevel}"`);
   lines.push("", "[controller]");

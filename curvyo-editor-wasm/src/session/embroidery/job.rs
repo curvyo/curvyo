@@ -5,12 +5,13 @@
 
 use std::sync::Arc;
 
-use curvyo_document_core::NodeId;
+use curvyo_document_core::{FontRef, NodeId};
 use curvyo_embroidery_core::{
     ItemOutline, ItemStitches, Mm, OperationStitches, PlanItem, PlanOperation, StitchPlan, TenthMm,
     ThreadColour, assemble_plan, build_plan,
 };
 use curvyo_laser_core::job::LeafGeometry;
+use kurbo::Affine;
 
 use super::super::Session;
 use super::super::operations::family_effects::family_members;
@@ -37,11 +38,43 @@ pub(in crate::session) struct EmbroideryJob {
     /// Per list operation: a Guided operation's areas whose group holds several guide lines and
     /// those without one (criterion 82).
     pub(in crate::session) guide_checks: Vec<(Vec<NodeId>, Vec<NodeId>)>,
+    /// Per list operation: the nodes of a Satin column's texts with letters wider than its Max
+    /// width, and that width in mm (criterion 159).
+    pub(in crate::session) too_wide: Vec<(Vec<NodeId>, f64)>,
+    /// Per list operation: whether it holds a text in an outline font, which shows Max width
+    /// (`ux-notes.md` 27.1, E60).
+    pub(in crate::session) outline_text: Vec<bool>,
+    /// Per list operation: whether every item is a text in an Ink/Stitch font, so its row's third
+    /// line reads "Font's own stitches" (criterion 163, `ux-notes.md` 27.2, E61).
+    pub(in crate::session) own_stitches: Vec<bool>,
+    /// Per list operation: its texts in an Ink/Stitch font scaled outside the font's sizes, and
+    /// that range in percent (criterion 163's warn check).
+    pub(in crate::session) off_size: Vec<(Vec<NodeId>, (f64, f64))>,
     /// Per plan operation: each item's node, as `Block::item` counts them.
     pub(in crate::session) nodes: Vec<Vec<Option<NodeId>>>,
 }
 
 impl EmbroideryJob {
+    /// The job of a page of `n` operations before anything is planned.
+    fn empty(n: usize) -> Self {
+        Self {
+            damaged: 0,
+            plan: Arc::default(),
+            list_index: Vec::new(),
+            counts: vec![0; n],
+            outside: vec![Vec::new(); n],
+            narrow: vec![0; n],
+            no_area: vec![0; n],
+            no_rails: vec![Vec::new(); n],
+            guide_checks: vec![(Vec::new(), Vec::new()); n],
+            too_wide: vec![(Vec::new(), 0.0); n],
+            outline_text: vec![false; n],
+            own_stitches: vec![false; n],
+            off_size: vec![(Vec::new(), (0.0, 0.0)); n],
+            nodes: Vec::new(),
+        }
+    }
+
     /// Whether nothing is sewn.
     pub(in crate::session) fn is_empty(&self) -> bool {
         self.plan.blocks.is_empty()
@@ -72,6 +105,90 @@ pub(in crate::session) enum PlanBuild {
 }
 
 impl Session {
+    /// The face a text in `font` sews with: its own when it is an Ink/Stitch font, else the stitch
+    /// zip of the installed catalogue font whose `.ttf` it is drawn in (EM67); any other face is
+    /// returned as the text engine draws it, and sews by the operation's kind.
+    fn stitch_face_of(&self, font: &FontRef) -> Option<&curvyo_text_core::Face> {
+        let face = self.face_of(font)?;
+        if face.kind() == curvyo_text_core::FaceKind::Outline
+            && let Some(stitch) = self.fonts.catalogue_stitch_face(font, face)
+        {
+            return Some(stitch);
+        }
+        Some(face)
+    }
+
+    /// The letters of a text `object` whose geometry has `outlines` outlines (criteria 158 to
+    /// 160): its laid-out glyphs' outline counts in drawing order, which is the text engine's
+    /// reading order; with an Ink/Stitch face present, its glyphs' own elements (criterion 163;
+    /// a missing one sews its substitute by the operation's kind, EM60 (c)). `None` for any other
+    /// object, or when the counts do not add up to the geometry.
+    pub(super) fn lettering_of(
+        &self,
+        object: Option<&curvyo_document_core::ObjectSnapshot>,
+        outlines: usize,
+    ) -> Option<curvyo_embroidery_core::Lettering> {
+        let curvyo_document_core::ObjectSnapshot::Text(text) = object? else {
+            return None;
+        };
+        let laid = text.outline.as_deref()?;
+        if laid.glyph_outlines.iter().sum::<usize>() != outlines {
+            return None;
+        }
+        let to_page = self.active_embroidery().map_or(Affine::IDENTITY, |page| {
+            Affine::translate((-page.page.origin.x, -page.page.origin.y))
+        });
+        let stitch = self
+            .stitch_face_of(&text.font)
+            .filter(|_| !laid.substitute)
+            .and_then(|face| super::stitch_text::stitch_text(text, face, to_page));
+        Some(curvyo_embroidery_core::Lettering {
+            letters: laid.glyph_outlines.clone(),
+            single_line: text.font.kind.is_single_line(),
+            stitch,
+        })
+    }
+
+    /// Notes of list operation `list` whether it holds outline text (Max width), whether all its
+    /// items are Ink/Stitch font texts (line 3) and which of those are off the font's sizes.
+    fn note_lettering(
+        &self,
+        job: &mut EmbroideryJob,
+        list: usize,
+        items: &[PlanItem],
+        item_nodes: &[Option<NodeId>],
+    ) {
+        let stitch = |i: &PlanItem| i.lettering.as_ref().is_some_and(|l| l.stitch.is_some());
+        job.outline_text[list] = items
+            .iter()
+            .any(|i| !stitch(i) && i.lettering.as_ref().is_some_and(|l| !l.single_line));
+        job.own_stitches[list] = !items.is_empty() && items.iter().all(stitch);
+        for (item, node) in items.iter().zip(item_nodes) {
+            if let (true, Some(node)) = (stitch(item), node)
+                && let Some((outside, range)) = self.stitch_size_of(*node)
+            {
+                job.off_size[list].1 = range;
+                if outside {
+                    job.off_size[list].0.push(*node);
+                }
+            }
+        }
+    }
+
+    /// Whether the text `node` in an Ink/Stitch font is scaled outside the font's sizes, with
+    /// that range in percent (criterion 163); `None` for any other object.
+    fn stitch_size_of(&self, node: NodeId) -> Option<(bool, (f64, f64))> {
+        let read = self.document_read();
+        let curvyo_document_core::ObjectSnapshot::Text(text) = read.clones.get(node)? else {
+            return None;
+        };
+        let face = self.stitch_face_of(&text.font)?;
+        let (scale, (min, max)) = face.stitch_scale(text.size.as_mm())?;
+        // A hundredth of a percent of slack: a size typed at the edge is inside.
+        let outside = scale < min - 1e-4 || scale > max + 1e-4;
+        Some((outside, ((min * 100.0).round(), (max * 100.0).round())))
+    }
+
     /// The items of `op` (the leaves at `members`) with their nodes: each with its outlines and
     /// stroke width.
     pub(super) fn embroidery_items(
@@ -103,6 +220,7 @@ impl Session {
                     0.0
                 }
             });
+            let lettering = self.lettering_of(object, outlines.len());
             items.push(PlanItem {
                 outlines,
                 stroke_width: Mm::saturating(width),
@@ -111,6 +229,7 @@ impl Session {
                 guide: None,
                 centre: None,
                 sewing: curvyo_embroidery_core::ItemSewing::default(),
+                lettering,
             });
             nodes.push(node);
         }
@@ -124,19 +243,7 @@ impl Session {
         page: &EmbroideryPage,
         build: PlanBuild,
     ) -> EmbroideryJob {
-        let n = page.operations.len();
-        let mut job = EmbroideryJob {
-            damaged: 0,
-            plan: Arc::default(),
-            list_index: Vec::new(),
-            counts: vec![0; n],
-            outside: vec![Vec::new(); n],
-            narrow: vec![0; n],
-            no_area: vec![0; n],
-            no_rails: vec![Vec::new(); n],
-            guide_checks: vec![(Vec::new(), Vec::new()); n],
-            nodes: Vec::new(),
-        };
+        let mut job = EmbroideryJob::empty(page.operations.len());
         let guides = self.embroidery_guides(page);
         let centres = self.centre_records(page);
         let records = self.sewing_records(page);
@@ -147,13 +254,16 @@ impl Session {
         let leaves = self.output_leaves(&manufacturing);
         let geometry = self.leaf_geometries(&manufacturing, &leaves);
         let members = family_members(&page.operations, &leaves);
+        let patterns = self.embroidery_patterns(page, &manufacturing);
         let mut operations = Vec::new();
         let mut nodes: Vec<Vec<Option<NodeId>>> = Vec::new();
         for (list, (op, members)) in page.operations.iter().zip(&members).enumerate() {
             let Some(kind) = EmbroideryPage::kind_of(op) else {
                 continue;
             };
-            let (mut items, item_nodes) = self.embroidery_items(members, &leaves, &geometry);
+            let pattern = &patterns[list];
+            let members = without_motif(members, &leaves, pattern.motif);
+            let (mut items, item_nodes) = self.embroidery_items(&members, &leaves, &geometry);
             for (item, node) in items.iter_mut().zip(&item_nodes) {
                 if let Some(area) = node {
                     item.guide = guides.by_area.get(&(op.id, *area)).cloned();
@@ -176,18 +286,21 @@ impl Session {
                 guides.none.get(&op.id).cloned().unwrap_or_default(),
             );
             job.counts[list] = items.len();
+            self.note_lettering(&mut job, list, &items, &item_nodes);
             if !op.output {
                 continue;
             }
             let (settings, thread, bad) = page.effective(kind, op);
+            job.too_wide[list].1 = settings.max_width().get();
             let (sewing, bad_sewing) = EmbroideryPage::sewing_of(op);
-            job.damaged += bad + bad_sewing;
+            job.damaged += bad + bad_sewing + pattern.damaged;
             operations.push(PlanOperation {
                 kind,
                 settings,
                 thread,
                 items,
                 sewing,
+                pattern: pattern.input.clone(),
             });
             nodes.push(item_nodes);
             job.list_index.push(list);
@@ -205,6 +318,10 @@ impl Session {
             job.narrow[list] = job.plan.narrow[plan_op];
             job.no_area[list] = job.plan.no_area[plan_op];
             job.no_rails[list] = job.plan.no_rails[plan_op]
+                .iter()
+                .filter_map(|&item| nodes[plan_op].get(item).copied().flatten())
+                .collect();
+            job.too_wide[list].0 = job.plan.too_wide[plan_op]
                 .iter()
                 .filter_map(|&item| nodes[plan_op].get(item).copied().flatten())
                 .collect();
@@ -279,6 +396,20 @@ impl Session {
                 assemble_plan(&ops, page.trim_over)
             })
     }
+}
+
+/// `members` without the leaf of `motif`: the motif item is never sewn by its own operation
+/// (`adrs.md` EM52).
+fn without_motif(
+    members: &[usize],
+    leaves: &[super::super::operations::index::IndexedLeaf],
+    motif: Option<NodeId>,
+) -> Vec<usize> {
+    members
+        .iter()
+        .copied()
+        .filter(|&m| motif.is_none() || super::super::output::select_id(&leaves[m]) != motif)
+        .collect()
 }
 
 /// What a stitch plan is assembled from beside its stitches: the page and its Trim over, and per

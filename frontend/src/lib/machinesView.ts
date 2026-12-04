@@ -91,6 +91,15 @@ export interface MachinePicker {
   fabric?: FabricPick | null;
   /** The Material pick of a CNC page (`specs/0161` criterion 64); absent or `null` elsewhere. */
   cncMaterial?: { value: string; names: string[] } | null;
+  /** The Stock switch of a CNC page and its fields while on (`specs/0161` criterion 124). */
+  cncStock?: CncStock | null;
+}
+
+/** A CNC page's stock (`specs/0161` `ux-notes.md` 26.1): the switch and, while on, each field with
+ * the range a typed value must meet. */
+export interface CncStock {
+  on: boolean;
+  fields: { key: string; label: string; width: 112 | 228; value: number; min: number; max: number }[];
 }
 
 /** An embroidery page's Fabric pick: the page's fabric (`null`: No fabric) and the pickable ones. */

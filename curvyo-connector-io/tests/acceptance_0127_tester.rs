@@ -952,6 +952,18 @@ const CUT: &str = "G21\nG90\nM3 S500\nG1 X10 Y10 F600\nG1 X20 Y20\nM5\n";
 // G1, G27
 // ---------------------------------------------------------------------------------------------
 
+/// The goldens protocol 1 re-cut (`specs/0159` criterion 94): jobs and controllers carry their
+/// dialect and mode, the close names protocol 1, `connector.toml` format 2 is valid.
+const PROTOCOL_ONE_RECUTS: [&str; 7] = [
+    "config_failures.txt",
+    "messages/submit_job.json",
+    "messages/submit_job_frame.json",
+    "messages/submit_frame.json",
+    "messages/welcome.json",
+    "messages/welcome_grbl.json",
+    "errors/unsupported_protocol.json",
+];
+
 #[test]
 fn g1_usage_errors_and_help() {
     let (c, _, e) = run_bin(&["--serial", "/dev/null", "--fake-controller"]);
@@ -2528,7 +2540,10 @@ fn wire_old_golden_messages_decode_and_encode_unchanged() {
         names.lines().count() > 10,
         "no golden messages on main: {names}"
     );
-    for path in names.lines() {
+    for path in names
+        .lines()
+        .filter(|p| !PROTOCOL_ONE_RECUTS.iter().any(|f| p.ends_with(f)))
+    {
         let old = Command::new("git")
             .current_dir(&root)
             .args(["show", &format!("{base}:{path}")])
@@ -2571,8 +2586,9 @@ fn wire_old_golden_messages_decode_and_encode_unchanged() {
 
 #[test]
 fn protocol_stays_zero() {
+    // Protocol 1 since `specs/0159` criterion 94.
     let mut r = idle_rig(Cfg::default());
-    assert_eq!(r.conn().greeting.protocol, 0);
+    assert_eq!(r.conn().greeting.protocol, 1);
 }
 
 // ---------------------------------------------------------------------------------------------

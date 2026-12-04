@@ -42,6 +42,12 @@ pub struct WasmSentJob {
     pub address: String,
     /// The token `send_job_done` and `send_job_failed` take.
     pub token: u32,
+    /// The job's dialect: `gcode`, `hpgl` or `gpgl` (`specs/0159` criterion 96).
+    #[wasm_bindgen(getter_with_clone)]
+    pub dialect: String,
+    /// A G-code job's mode, `laser` or `spindle`; `undefined` for the cutter dialects.
+    #[wasm_bindgen(getter_with_clone)]
+    pub mode: Option<String>,
 }
 
 #[wasm_bindgen]
@@ -71,6 +77,56 @@ impl WasmSession {
     /// laser page. Session state, no step.
     pub fn toggle_toolpath_view(&mut self, page: &str) -> bool {
         self.session.toggle_toolpath_view(page)
+    }
+
+    /// The Material toggle of the active CNC page's play bar (`specs/0161` criterion 106).
+    /// Whether it is pressed now. Session state, no step.
+    pub fn toggle_cnc_material(&mut self) -> bool {
+        self.session.toggle_cnc_material()
+    }
+
+    /// The 3D toggle of the active CNC page's play bar (`specs/0161` criterion 116). Whether it
+    /// is pressed now. Session state, no step.
+    pub fn toggle_cnc_3d(&mut self) -> bool {
+        self.session.toggle_cnc_3d()
+    }
+
+    /// Whether the canvas shows the active CNC page's 3D view (criterion 116).
+    #[must_use]
+    pub fn cnc_3d_on(&self) -> bool {
+        self.session.cnc_3d_on()
+    }
+
+    /// A drag of `dx`, `dy` CSS px in the 3D view: orbit, or pan with `pan` (criterion 117).
+    pub fn cnc_3d_drag(&mut self, dx: f64, dy: f64, pan: bool) -> bool {
+        self.session.cnc_3d_drag(dx, dy, pan)
+    }
+
+    /// The wheel in the 3D view: `notches` (up positive) toward CSS px `(x, y)`.
+    pub fn cnc_3d_wheel(&mut self, notches: f64, x: f64, y: f64) -> bool {
+        self.session.cnc_3d_wheel(notches, x, y)
+    }
+
+    /// A key in the focused 3D view; whether the view took it (UX 25.3).
+    pub fn cnc_3d_key(&mut self, key: &str) -> bool {
+        self.session.cnc_3d_key(key)
+    }
+
+    /// Reset view of the 3D view.
+    pub fn cnc_3d_reset(&mut self) -> bool {
+        self.session.cnc_3d_reset()
+    }
+
+    /// A press on a map warning's line or marker (`specs/0161` criterion 110): the Toolpath view
+    /// and Material on, the slider at move `index`. Whether the page took it.
+    pub fn cnc_show_move(&mut self, index: usize) -> bool {
+        self.session.cnc_show_move(index)
+    }
+
+    /// The map warnings' markers in canvas CSS px (`[{"x", "y", "text", "move"}]`).
+    #[must_use]
+    pub fn cnc_material_markers_json(&self) -> String {
+        self.session.cnc_material_markers_json()
     }
 
     /// Selects the items of a check line (JSON array of id texts). Whether it selected.
@@ -147,6 +203,12 @@ impl WasmSession {
         self.session.step_play_position(percent);
     }
 
+    /// The embroidery play bar's arrow keys: `count` needle points on or back (one per arrow,
+    /// ten with Shift).
+    pub fn step_play_stitches(&mut self, count: i32) {
+        self.session.step_embroidery_play(i64::from(count));
+    }
+
     /// The embroidery play bar's Speed segment: 1, 4 or 16.
     pub fn set_play_speed(&mut self, speed: u32) {
         self.session.set_play_speed(speed);
@@ -207,6 +269,13 @@ impl WasmSession {
         self.session.set_send_machine(state, controller_word);
     }
 
+    /// The dialect (`gcode`, `hpgl`, `gpgl`) and mode (`laser`, `spindle`, `""`) the page
+    /// connector's controller reported (`specs/0159` criterion 95); `""` before it is known.
+    /// Session state, never saved.
+    pub fn set_send_controller(&mut self, dialect: &str, mode: &str) {
+        self.session.set_send_controller(dialect, mode);
+    }
+
     /// Whether a press of Send to machine now also starts the job (`0134` UX P4), read at the
     /// arming and at the confirming press.
     #[must_use]
@@ -224,6 +293,8 @@ impl WasmSession {
             profile_id: job.profile_id,
             address: job.address,
             token: job.token,
+            dialect: job.shape.dialect_word().to_owned(),
+            mode: job.shape.mode_word().map(str::to_owned),
         })
     }
 

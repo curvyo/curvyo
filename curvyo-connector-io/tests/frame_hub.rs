@@ -51,6 +51,8 @@ fn send(hub: &Hub, id: Uuid, kind: JobKind, text: &str, peer: &Peer, now: Instan
         job_id: id,
         name: "x".into(),
         kind,
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: text.len() as u64,
         sha256: sha(text),
     };

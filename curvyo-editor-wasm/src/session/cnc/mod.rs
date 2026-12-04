@@ -1,6 +1,6 @@
 //! The session's CNC pages (`specs/0161-cnc-output` slices 1 to 3, ADR 0097): which output page of
 //! process `curvyo.cnc` is active, its copy, tools and operations as read, the maker's CNC
-//! profiles, the play position and the send in flight. Reading only; the commands live in the
+//! profiles, the play position, the send in flight, the material simulation and its 3D view. Reading only; the commands live in the
 //! submodules.
 
 mod arcs;
@@ -8,10 +8,15 @@ mod commands;
 mod draw;
 pub(in crate::session) mod effect;
 mod export;
+mod frame;
 pub(in crate::session) mod held_view;
 pub(in crate::session) mod job;
+mod map_tiles;
+pub(in crate::session) mod material;
 pub(in crate::session) mod operations;
 pub(in crate::session) mod plan;
+#[cfg(test)]
+mod slice10_tests;
 #[cfg(test)]
 mod slice3_tests;
 #[cfg(test)]
@@ -20,6 +25,13 @@ mod slice4_tests;
 mod slice6_tests;
 #[cfg(test)]
 mod slice7_tests;
+#[cfg(test)]
+mod slice8_tests;
+#[cfg(test)]
+mod slice9_tests;
+pub(in crate::session) mod stock;
+#[cfg(test)]
+mod stock_tests;
 pub(in crate::session) mod tabs;
 #[cfg(test)]
 mod tests;
@@ -27,8 +39,10 @@ mod tool_commands;
 mod tool_library;
 #[cfg(test)]
 mod tool_library_tests;
+mod tool_mesh;
 pub(in crate::session) mod tool_order;
 pub(in crate::session) mod tool_page;
+pub(in crate::session) mod view3d;
 mod view_json;
 
 pub(in crate::session) use tool_library::ToolLibrary;
@@ -67,8 +81,8 @@ pub(in crate::session) fn merge_record(
     curvyo_cnc_core::merge_cnc_record(id, incoming, local, curvyo_laser_core::read_fixture_sets)
 }
 
-/// The maker's CNC profiles (records of kind `cnc` in `machines/`), the play position and the
-/// send in flight (session state).
+/// The maker's CNC profiles (records of kind `cnc` in `machines/`), the play position, the send
+/// in flight and the material simulation (session state).
 #[derive(Debug, Default)]
 pub(in crate::session) struct CncState {
     /// The user profiles that read, in file order.
@@ -81,6 +95,14 @@ pub(in crate::session) struct CncState {
     pub(in crate::session) tools: ToolLibrary,
     /// The text of the last job this session sent, for the Paused line (criterion 79).
     pub(in crate::session) sent: Option<String>,
+    /// The Material toggles and the height map (slice 9).
+    pub(in crate::session) material: material::Material,
+    /// The 3D toggles and cameras (slice 10).
+    pub(in crate::session) three_d: view3d::ThreeD,
+    /// The stock values of pages whose Stock is off (slice 11, UX N53).
+    pub(in crate::session) kept_stock: stock::KeptStock,
+    /// The CNC pages' boards, read once per document version (slice 11).
+    pub(in crate::session) stock_boards: stock::StockBoards,
 }
 
 impl CncState {
@@ -169,6 +191,8 @@ pub(in crate::session) struct CncPage {
     pub(in crate::session) copies: Vec<Tool>,
     /// The page's Material, `None` for Default (criterion 64).
     pub(in crate::session) material: Option<String>,
+    /// The page's stock, `None` while Stock is off (criterion 124).
+    pub(in crate::session) stock: Option<curvyo_cnc_core::Stock>,
     /// Group by tool (criterion 73).
     pub(in crate::session) group_by_tool: bool,
     /// The stored Tool order: tool ids of the page (criterion 74).
@@ -214,10 +238,12 @@ pub(in crate::session) fn cnc_page(manufacturing: &ManufacturingSnapshot) -> Opt
     let (copies, tools_damaged) = tool_page::stored_copies(manufacturing);
     let (group_by_tool, group_damaged) = tool_order::page_group(manufacturing);
     let (order, order_damaged) = tool_order::page_tool_order(manufacturing);
+    let (stock, stock_damaged) = stock::page_stock(manufacturing, &read.copy);
     Some(CncPage {
         id: manufacturing.id,
         page,
-        damaged: read.damaged + tools_damaged + group_damaged + order_damaged,
+        stock,
+        damaged: read.damaged + tools_damaged + group_damaged + order_damaged + stock_damaged,
         group_by_tool,
         tool_order: order,
         copy: read.copy,

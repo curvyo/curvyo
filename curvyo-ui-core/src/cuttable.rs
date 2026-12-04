@@ -108,8 +108,10 @@ pub fn cuttable_pieces(bytes: &[u8], index: u32) -> Result<usize, TextError> {
     let face = store.get(&key).ok_or(TextError::UnknownFace(key))?;
     // A single-line face has no glyph with area: Union would close every stroke
     // (`specs/0076-single-line-fonts` criterion 5).
-    if face.kind() == curvyo_text_core::FaceKind::SingleLine {
-        return Ok(0);
+    match face.kind() {
+        curvyo_text_core::FaceKind::SingleLine => return Ok(0),
+        // An Ink/Stitch font's shapes are closed areas: cut as an outline face's (criterion 162).
+        curvyo_text_core::FaceKind::Outline | curvyo_text_core::FaceKind::Stitch => {}
     }
     Ok(union_pieces(&glyph_contours(face)?))
 }

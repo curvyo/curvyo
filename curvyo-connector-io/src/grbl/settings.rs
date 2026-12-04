@@ -72,6 +72,7 @@ impl Settings {
         let number = match axis {
             curvyo_connector_core::JogAxis::X => 110,
             curvyo_connector_core::JogAxis::Y => 111,
+            curvyo_connector_core::JogAxis::Z => 112,
         };
         self.number(number).filter(|v| v.is_finite() && *v > 0.0)
     }

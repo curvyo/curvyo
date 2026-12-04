@@ -22,7 +22,7 @@ import {
 import { useFontLibrary } from "@/hooks/useFontLibrary";
 import { useDeleteArm } from "@/hooks/useDeleteArm";
 import { useFontTagLine } from "@/hooks/useFontTagLine";
-import { useFontDrop } from "@/hooks/useFontDrop";
+import { type DroppedFolder, useFontDrop } from "@/hooks/useFontDrop";
 import { readFaceBytes } from "@/lib/fontFaceLoader";
 import { fontFileName } from "@/lib/fontFileName";
 import { isTauri } from "@/platform/host";
@@ -263,7 +263,10 @@ export function FontsTab({
     });
   };
 
-  const addFonts = async (dropped: { paths?: string[]; files?: File[] } | undefined, byKeyboard: boolean) => {
+  const addFonts = async (
+    dropped: { paths?: string[]; files?: File[]; folders?: DroppedFolder[] } | undefined,
+    byKeyboard: boolean,
+  ) => {
     const family = await lib.addFonts(dropped);
     if (!family) {
       return;
@@ -283,7 +286,7 @@ export function FontsTab({
   };
   const addFontsRef = useRef(addFonts);
   addFontsRef.current = addFonts;
-  const onDrop = useCallback((dropped: { paths?: string[]; files?: File[] }) => {
+  const onDrop = useCallback((dropped: { paths?: string[]; files?: File[]; folders?: DroppedFolder[] }) => {
     void addFontsRef.current(dropped, false);
   }, []);
   const drop = useFontDrop(bodyRef, onDrop);

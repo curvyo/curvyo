@@ -28,6 +28,7 @@ pub(crate) fn categories_of(list: &BrowseList) -> Categories {
                 own.extend(item.groups.iter().cloned());
             }
             ItemKind::Page | ItemKind::Document if source.local => own.push(source.label.clone()),
+            ItemKind::Font => own.extend(item.tags.iter().cloned()),
             _ => {}
         }
         for name in &own {

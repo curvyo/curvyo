@@ -5,22 +5,27 @@
 use curvyo_document_core::Tolerance;
 use curvyo_geometry_core::flatten_outline;
 use curvyo_inkstitch_core::{
-    Mm, RUNNING_TOLERANCE, TravelEnds, bean_stitch, circular_fill, circular_fill_travel,
-    contour_fill, fill_underlay, fill_underlay_travel, guided_copy_rows, guided_fallback,
-    guided_fallback_travel, guided_fill, guided_fill_travel, meander_fill, meander_tiles,
-    repeat_passes, running_stitch, satin_column, satin_zigzag, tatami_fill, tatami_fill_rows,
-    tatami_fill_rows_travel, tatami_fill_travel, tatami_row_count,
+    Mm, RUNNING_TOLERANCE, Stripe, Tartan, TravelEnds, bean_stitch, circular_fill,
+    circular_fill_travel, contour_fill, cross_stitch, fill_underlay, fill_underlay_travel,
+    guided_copy_rows, guided_fallback, guided_fallback_travel, guided_fill, guided_fill_travel,
+    meander_fill, meander_tiles, repeat_passes, running_stitch, satin_column, satin_zigzag,
+    tartan_fill, tatami_fill, tatami_fill_rows, tatami_fill_rows_travel, tatami_fill_travel,
+    tatami_row_count,
 };
 
 use crate::e_stitch::e_stitch;
 use crate::fill_area::{Ring, centroid, fill_rings};
 use crate::fill_ends::{FillTargets, toward};
+use crate::fill_pattern::apply_fill_pattern;
 use crate::gradient::gradient_rows;
 use crate::guide_lines::is_guide;
 use crate::guided_rows::parallel_rows;
 use crate::manual_stitch::manual_stitch;
+use crate::op_patterns::SettStripe;
 use crate::operation::OpKind;
 use crate::operation_settings::EmbroiderySettings;
+use crate::pattern_input::PatternInput;
+use crate::pattern_stitch::pattern_stitch;
 use crate::plan::{FLATTEN_MM, ItemOutline, NARROW_SATIN_MM, PlanItem};
 use crate::ripple::ripple;
 use crate::satin_rails::column_of;
@@ -39,6 +44,11 @@ pub(crate) struct KindRuns {
     pub(crate) left_out: Option<LeftOut>,
     /// A Ripple's fewest copies placed over its lines (criterion 48).
     pub(crate) placed: Option<usize>,
+    /// Each run's own thread, parallel to `runs`; empty when every run takes the operation's
+    /// (a Tartan's stripes, criterion 151).
+    pub(crate) colours: Vec<crate::operation::ThreadColour>,
+    /// A letter was wider than the Satin column's Max width (criterion 159).
+    pub(crate) too_wide: bool,
 }
 
 /// Why an item sews nothing in its operation.
@@ -69,7 +79,13 @@ pub(crate) fn polyline(outline: &ItemOutline) -> Vec<kurbo::Point> {
 /// The runs of `item` in an operation of `kind` with the numbers `s`.
 #[cfg(test)]
 pub(crate) fn item_runs(kind: OpKind, s: EmbroiderySettings, item: &PlanItem) -> KindRuns {
-    item_runs_toward(kind, s, item, FillTargets::default())
+    item_runs_toward(
+        kind,
+        s,
+        item,
+        FillTargets::default(),
+        &PatternInput::default(),
+    )
 }
 
 /// The runs of `item` as [`item_runs`], a fill turned toward `targets` (criterion 108).
@@ -78,6 +94,7 @@ pub(crate) fn item_runs_toward(
     s: EmbroiderySettings,
     item: &PlanItem,
     targets: FillTargets,
+    pattern: &PatternInput,
 ) -> KindRuns {
     let lines = || item.outlines.iter().map(polyline).filter(|l| l.len() >= 2);
     let tied = |runs| KindRuns {
@@ -112,7 +129,7 @@ pub(crate) fn item_runs_toward(
                 .outlines
                 .iter()
                 .map(manual_stitch)
-                .filter(|l| l.len() >= 2)
+                .filter(|l| !l.is_empty())
                 .collect(),
             ..KindRuns::default()
         },
@@ -127,6 +144,23 @@ pub(crate) fn item_runs_toward(
                 .collect(),
         ),
         OpKind::Ripple => ripple_runs(s, item),
+        OpKind::PatternStitch => tied(
+            lines()
+                .map(|l| pattern_stitch(&l, pattern.motif.as_deref(), s))
+                .collect(),
+        ),
+        OpKind::CrossStitch => area_runs(item, |rings| {
+            let ends = TravelEnds {
+                start: targets.start,
+                end: None,
+            };
+            let origin = pattern.grid_origin;
+            (
+                cross_stitch(rings, &s.cross_stitch(origin), ends),
+                Vec::new(),
+            )
+        }),
+        OpKind::Tartan => area_runs(item, |rings| tartan_runs(rings, s, &pattern.sett, targets)),
         OpKind::SatinColumn => match column_of(item, s.zigzag_spacing().get()) {
             Some(column) => tied(vec![satin_column(&column, &s.satin_column())]),
             None => KindRuns {
@@ -156,8 +190,70 @@ pub(crate) fn item_runs_toward(
         | OpKind::Guided
         | OpKind::Meander
         | OpKind::Circular
-        | OpKind::Gradient => fill_runs(kind, s, item, targets),
+        | OpKind::Gradient => fill_runs(kind, s, item, targets, pattern),
     }
+}
+
+/// The runs of an area kind of `item` with their threads, or the item left out without an area.
+fn area_runs(
+    item: &PlanItem,
+    sew: impl FnOnce(&[Ring]) -> (Vec<Vec<kurbo::Point>>, Vec<crate::operation::ThreadColour>),
+) -> KindRuns {
+    let rings = fill_rings(item, 0.0);
+    if rings.is_empty() {
+        return KindRuns {
+            left_out: Some(LeftOut::NoArea),
+            ..KindRuns::default()
+        };
+    }
+    let (runs, colours) = sew(&rings);
+    KindRuns {
+        runs,
+        colours,
+        tied: true,
+        ..KindRuns::default()
+    }
+}
+
+/// A Tartan's runs of `rings`, each with its stripe's thread (criterion 151).
+fn tartan_runs(
+    rings: &[Ring],
+    s: EmbroiderySettings,
+    sett: &[SettStripe],
+    targets: FillTargets,
+) -> (Vec<Vec<kurbo::Point>>, Vec<crate::operation::ThreadColour>) {
+    let mut threads: Vec<crate::operation::ThreadColour> = Vec::new();
+    let stripes = sett
+        .iter()
+        .map(|stripe| {
+            let colour = threads
+                .iter()
+                .position(|&t| t == stripe.thread)
+                .unwrap_or_else(|| {
+                    threads.push(stripe.thread);
+                    threads.len() - 1
+                });
+            Stripe {
+                colour,
+                width: Mm::saturating(stripe.width_mm),
+            }
+        })
+        .collect();
+    let t = Tartan {
+        sett: stripes,
+        symmetric: s.symmetric(),
+        angle: s.angle(),
+        row_spacing: s.tartan_row_spacing(),
+        stitch_length: s.tartan_stitch_length(),
+    };
+    let ends = TravelEnds {
+        start: targets.start,
+        end: None,
+    };
+    tartan_fill(rings, &t, ends)
+        .into_iter()
+        .map(|r| (r.run, threads[r.colour]))
+        .unzip()
 }
 
 /// The running join from an underlay's end to the top's start (upstream's 2.5 mm running join,
@@ -174,6 +270,7 @@ fn fill_runs(
     s: EmbroiderySettings,
     item: &PlanItem,
     targets: FillTargets,
+    pattern: &PatternInput,
 ) -> KindRuns {
     let base = fill_rings(item, 0.0);
     if base.is_empty() {
@@ -248,6 +345,11 @@ fn fill_runs(
                 row_axis(kind, i32::from(s.angle_degrees())),
             )
         }
+    };
+    // Criterion 149: the pattern is applied to the top's rows before ties (`adrs.md` EM49).
+    let top = match &pattern.fill {
+        Some(fill) => apply_fill_pattern(top, &top_rings, fill, s.max_stitch().get()),
+        None => top,
     };
     let Some(mut runs) = under else {
         return KindRuns {

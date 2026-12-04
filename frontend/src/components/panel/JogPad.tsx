@@ -1,6 +1,8 @@
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LocateFixed, Target } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LocateFixed, Target } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
+import { HELD, toggleClass } from "@/components/ui/looks";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Tooltip } from "@/components/ui/tooltip";
 import { GLYPH, ICON_BUTTON } from "@/components/workbench/machineStyles";
 import { type FocusPointToggle, focusMode, useFocusPoint } from "@/hooks/useFocusPoint";
@@ -10,7 +12,9 @@ import { FOCUS_POINT } from "@/lib/focusPoint";
 import {
   type Arrow,
   type Corner,
+  type JogFamily,
   type JogStep,
+  type PadKey,
   type PressEffect,
   type PressEvent,
   type PressState,
@@ -18,13 +22,14 @@ import {
   HOLD_AFTER_MS,
   IDLE,
   KEEP_EVERY_MS,
-  STEPS,
   focusAfter,
   keyPress,
+  padFocusAfter,
+  padRequest,
   press,
-  requestOf,
+  stepsOf,
 } from "@/lib/jog";
-import { jogCause, setOriginCause } from "@/lib/machineControls";
+import { jogCause, positionReadout, setOriginCause } from "@/lib/machineControls";
 import { userOriginWords } from "@/lib/outputView";
 
 const GLYPHS: Record<Arrow, ReactNode> = {
@@ -42,7 +47,6 @@ const CELLS: Record<Arrow, string> = {
   down: "col-start-2 row-start-3",
 };
 
-const PRESSED = "bg-[var(--toolbar-icon-active-bg)] text-[var(--toolbar-icon-active-fg)] hover:bg-[var(--toolbar-icon-active-bg)]";
 const OFF = "aria-disabled:opacity-40 aria-disabled:hover:bg-transparent";
 
 interface Props {
@@ -56,11 +60,14 @@ interface Props {
   onSetOrigin: (x: number, y: number) => boolean;
   /** The active page's frame and focus API: the Focus point mode maps presses with it. */
   frame: FramePage;
+  /** A CNC page's pad (`specs/0161` 96, 97): Zero X Y in the centre, the Z column, no Focus
+   * point; the laser's otherwise. */
+  family?: JogFamily;
 }
 
 /** One arrow press at a time: which arrow, its reducer state, and what started it. */
 interface Active {
-  arrow: Arrow;
+  arrow: PadKey;
   state: PressState;
   source: "pointer" | "space";
   /** The pointer of a pointer press: the ends of other pointers are not this press's end. */
@@ -77,8 +84,9 @@ interface Active {
  * 300 ms is one step, a press held past it moves the head until the release, kept alive every
  * 100 ms from here; the connector stops a hold whose keep-alive is late.
  */
-export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame }: Props) {
-  const [pressed, setPressed] = useState<Arrow | null>(null);
+export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame, family = "full" }: Props) {
+  const cnc = family === "cnc";
+  const [pressed, setPressed] = useState<PadKey | null>(null);
   // A jog of this pad keeps the Focus point mode on until the connector leaves Jogging (W56).
   const [jogged, setJogged] = useState(false);
   const jogging = model.entry.status?.state.name === "Jogging";
@@ -88,9 +96,9 @@ export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame }: 
     if (!jogging && pressed === null) setJogged(false);
   }
   const focus = useFocusPoint(model, frame, jogged || pressed !== null);
-  const [rover, setRover] = useState<Arrow>("up");
+  const [rover, setRover] = useState<PadKey>("up");
   const active = useRef<Active | null>(null);
-  const buttons = useRef<Partial<Record<Arrow, HTMLButtonElement | null>>>({});
+  const buttons = useRef<Partial<Record<PadKey, HTMLButtonElement | null>>>({});
   const jog = model.jog;
   const cause = jogCause(model.entry, pressed !== null);
   const enabled = cause === null;
@@ -115,7 +123,7 @@ export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame }: 
       if (now === null) return;
       const [next, effect]: [PressState, PressEffect] = press(now.state, event);
       now.state = next;
-      const request = requestOf(latest.current.corner, now.arrow, latest.current.step);
+      const request = padRequest(latest.current.corner, now.arrow, latest.current.step);
       if (effect === "step") latest.current.jog.step(request);
       if (effect === "keep") {
         void latest.current.jog.keep().then((lives) => {
@@ -146,7 +154,7 @@ export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame }: 
   );
 
   const begin = useCallback(
-    (arrow: Arrow, source: "pointer" | "space", at: number, pointerId: number | null = null) => {
+    (arrow: PadKey, source: "pointer" | "space", at: number, pointerId: number | null = null) => {
       // Only the first press counts; other pointers on the pad are ignored while one holds.
       if (active.current !== null || !enabled) return false;
       const now: Active = { arrow, state: IDLE, source, pointerId, holding: false, timeout: undefined, interval: undefined };
@@ -180,7 +188,7 @@ export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame }: 
     if (!enabled && model.entry.status?.state.name !== "Jogging") dispatch({ kind: "end" });
   }, [enabled, dispatch, model.entry.status?.state.name]);
 
-  const onPointerDown = (arrow: Arrow) => (event: PointerEvent<HTMLButtonElement>) => {
+  const onPointerDown = (arrow: PadKey) => (event: PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0 || !event.isPrimary) return;
     event.preventDefault();
     if (begin(arrow, "pointer", event.timeStamp, event.pointerId)) event.currentTarget.setPointerCapture(event.pointerId);
@@ -196,8 +204,8 @@ export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame }: 
     const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
     if (!inside) dispatch({ kind: "end" });
   };
-  const onKeyDown = (arrow: Arrow) => (event: KeyboardEvent<HTMLButtonElement>) => {
-    const moved = focusAfter(arrow, event.key);
+  const onKeyDown = (arrow: PadKey) => (event: KeyboardEvent<HTMLButtonElement>) => {
+    const moved = cnc ? padFocusAfter(arrow, event.key) : isArrow(arrow) ? focusAfter(arrow, event.key) : null;
     if (moved !== null) {
       // The arrow keys move the focus and never the head.
       event.preventDefault();
@@ -218,7 +226,7 @@ export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame }: 
     if (key === "enter") {
       if (enabled) {
         setJogged(true);
-        jog.step(requestOf(corner, arrow, step));
+        jog.step(padRequest(corner, arrow, step));
       }
     } else {
       begin(arrow, "space", event.timeStamp);
@@ -228,13 +236,65 @@ export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame }: 
     if (event.key === " " && active.current?.source === "space") dispatch({ kind: "end" });
   };
 
+  const jogButton = (key: PadKey, name: string, glyph: ReactNode, cell: string) => {
+    const causeId = `${id}-${key}-cause`;
+    return (
+      <div key={key} className={cell}>
+        <Tooltip
+          side="top"
+          content={
+            cause === null ? (
+              name
+            ) : (
+              <>
+                <div>{name}</div>
+                <div className="text-muted-foreground">{cause}</div>
+              </>
+            )
+          }
+        >
+          <button
+            type="button"
+            ref={(node) => {
+              buttons.current[key] = node;
+            }}
+            aria-label={name}
+            aria-disabled={!enabled}
+            aria-describedby={cause === null ? undefined : causeId}
+            tabIndex={rover === key ? 0 : -1}
+            data-held={pressed === key || undefined}
+            className={`${ICON_BUTTON} ${OFF} ${HELD} [-webkit-touch-callout:none]`}
+            onFocus={() => setRover(key)}
+            onPointerDown={onPointerDown(key)}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerEnd}
+            onPointerCancel={onPointerEnd}
+            onLostPointerCapture={onPointerEnd}
+            onContextMenu={(event) => event.preventDefault()}
+            onBlur={() => dispatch({ kind: "end" })}
+            onKeyDown={onKeyDown(key)}
+            onKeyUp={onKeyUp}
+          >
+            {glyph}
+          </button>
+        </Tooltip>
+        {cause === null ? null : (
+          <span id={causeId} className="sr-only">
+            {cause}
+          </span>
+        )}
+      </div>
+    );
+  };
+
   const arrows: Arrow[] = ["up", "left", "right", "down"];
+  const readout = cnc ? positionReadout(model.entry.status) : null;
   return (
     <div
       id={id}
       role="group"
       aria-label="Jog"
-      className="flex flex-wrap items-start gap-3 select-none [touch-action:none]"
+      className={`flex select-none [touch-action:none] ${cnc ? "flex-col gap-3" : "flex-wrap items-start gap-3"}`}
       onKeyDown={(event) => {
         // Escape in the pad ends the Focus point mode, one step per press (W64).
         if (event.key === "Escape" && focusMode.get()) {
@@ -243,61 +303,94 @@ export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame }: 
         }
       }}
     >
-      <div className="grid grid-cols-[repeat(3,28px)] grid-rows-[repeat(3,28px)] gap-1 pointer-coarse:grid-cols-[repeat(3,36px)] pointer-coarse:grid-rows-[repeat(3,36px)]">
-        {arrows.map((arrow) => {
-          const name = ARROWS[corner][arrow].name;
-          const causeId = `${id}-${arrow}-cause`;
-          return (
-            <div key={arrow} className={CELLS[arrow]}>
-              <Tooltip
-                side="top"
-                content={
-                  cause === null ? (
-                    name
-                  ) : (
-                    <>
-                      <div>{name}</div>
-                      <div className="text-muted-foreground">{cause}</div>
-                    </>
-                  )
-                }
-              >
-                <button
-                  type="button"
-                  ref={(node) => {
-                    buttons.current[arrow] = node;
-                  }}
-                  aria-label={name}
-                  aria-disabled={!enabled}
-                  aria-describedby={cause === null ? undefined : causeId}
-                  tabIndex={rover === arrow ? 0 : -1}
-                  className={`${ICON_BUTTON} ${OFF} ${pressed === arrow ? PRESSED : ""} [-webkit-touch-callout:none]`}
-                  onFocus={() => setRover(arrow)}
-                  onPointerDown={onPointerDown(arrow)}
-                  onPointerMove={onPointerMove}
-                  onPointerUp={onPointerEnd}
-                  onPointerCancel={onPointerEnd}
-                  onLostPointerCapture={onPointerEnd}
-                  onContextMenu={(event) => event.preventDefault()}
-                  onBlur={() => dispatch({ kind: "end" })}
-                  onKeyDown={onKeyDown(arrow)}
-                  onKeyUp={onKeyUp}
-                >
-                  {GLYPHS[arrow]}
-                </button>
-              </Tooltip>
-              {cause === null ? null : (
-                <span id={causeId} className="sr-only">
-                  {cause}
-                </span>
-              )}
-            </div>
-          );
-        })}
-        <SetOriginHere id={id} model={model} onSetOrigin={onSetOrigin} />
-        <FocusPointButton id={id} focus={focus} />
+      <div className="flex items-start gap-1">
+        <div className="grid grid-cols-[repeat(3,28px)] grid-rows-[repeat(3,28px)] gap-1 pointer-coarse:grid-cols-[repeat(3,36px)] pointer-coarse:grid-rows-[repeat(3,36px)]">
+          {arrows.map((arrow) => jogButton(arrow, ARROWS[corner][arrow].name, GLYPHS[arrow], CELLS[arrow]))}
+          {cnc ? (
+            <ZeroButton id={id} axes="xy" cause={cause} onZero={() => jog.zero("xy")} />
+          ) : (
+            <SetOriginHere id={id} model={model} onSetOrigin={onSetOrigin} />
+          )}
+          {cnc ? null : <FocusPointButton id={id} focus={focus} />}
+        </div>
+        {cnc ? (
+          // The Z column, 4 px right of the cross, level with its rows (`specs/0161` UX 23.2).
+          <div className="grid grid-rows-[repeat(3,28px)] gap-1 pointer-coarse:grid-rows-[repeat(3,36px)]">
+            {jogButton("zplus", "Z up", <ArrowUpToLine {...GLYPH} />, "row-start-1")}
+            <ZeroButton id={id} axes="z" cause={cause} onZero={() => jog.zero("z")} />
+            {jogButton("zminus", "Z down", <ArrowDownToLine {...GLYPH} />, "row-start-3")}
+          </div>
+        ) : null}
       </div>
-      <StepPick step={step} onStep={onStep} homed={model.entry.status?.homed === true} />
+      <StepPick step={step} steps={stepsOf(family)} onStep={onStep} homed={model.entry.status?.homed === true} />
+      {readout !== null ? <p className="text-xs tabular-nums text-[var(--toolbar-icon)]">{readout}</p> : null}
+    </div>
+  );
+}
+
+
+function isArrow(key: PadKey): key is Arrow {
+  return key !== "zplus" && key !== "zminus";
+}
+
+/** Zero Z's glyph on the 16 grid: a tool meeting the surface (`specs/0161` UX 23.2). */
+function ZeroZGlyph() {
+  return (
+    <svg width={16} height={16} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" aria-hidden>
+      <path d="M2 12H14M8 3V12" />
+    </svg>
+  );
+}
+
+/**
+ * Zero X Y in the cross's centre (`LocateFixed`, the slot of the laser's Set origin here) or Zero Z
+ * in the Z column's middle cell (`specs/0161` criterion 97, UX 23.2): its own Tab stop, one
+ * command per press, no notice; greyed with the arrows' cause. The new work position is said once.
+ */
+function ZeroButton({ id, axes, cause, onZero }: { id: string; axes: "xy" | "z"; cause: string | null; onZero: () => void }) {
+  const name = axes === "xy" ? "Zero X Y" : "Zero Z";
+  const causeId = `${id}-zero-${axes}-cause`;
+  const press = () => {
+    if (cause === null) onZero();
+  };
+  return (
+    <div className={axes === "xy" ? "col-start-2 row-start-2" : "row-start-2"}>
+      <Tooltip
+        side="top"
+        content={
+          cause === null ? (
+            name
+          ) : (
+            <>
+              <div>{name}</div>
+              <div className="text-muted-foreground">{cause}</div>
+            </>
+          )
+        }
+      >
+        <button
+          type="button"
+          data-zero={axes}
+          aria-label={name}
+          aria-disabled={cause !== null}
+          aria-describedby={cause === null ? undefined : causeId}
+          className={`${ICON_BUTTON} ${OFF}`}
+          onClick={press}
+          onKeyDown={(event) => {
+            // One press on key down; a held key repeats nothing.
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            if (!event.repeat) press();
+          }}
+        >
+          {axes === "xy" ? <LocateFixed {...GLYPH} /> : <ZeroZGlyph />}
+        </button>
+      </Tooltip>
+      {cause === null ? null : (
+        <span id={causeId} className="sr-only">
+          {cause}
+        </span>
+      )}
     </div>
   );
 }
@@ -393,7 +486,7 @@ function FocusPointButton({ id, focus }: { id: string; focus: FocusPointToggle }
           aria-pressed={on && cause === null}
           aria-disabled={cause !== null}
           aria-describedby={cause === null ? undefined : causeId}
-          className={`${ICON_BUTTON} ${OFF} ${on ? PRESSED : ""}`}
+          className={toggleClass("icon")}
           onClick={toggle}
           onKeyDown={(event) => {
             if (event.key !== "Enter" && event.key !== " ") return;
@@ -413,42 +506,35 @@ function FocusPointButton({ id, focus }: { id: string; focus: FocusPointToggle }
   );
 }
 
-/** The step pick, a four-segment pill named "Step" (UX notes W17), and the state label "Not homed". */
-function StepPick({ step, onStep, homed }: { step: JogStep; onStep: (step: JogStep) => void; homed: boolean }) {
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const move = (event: KeyboardEvent, at: number) => {
-    const to = event.key === "ArrowLeft" ? at - 1 : event.key === "ArrowRight" ? at + 1 : null;
-    if (to === null || to < 0 || to >= STEPS.length) return;
-    event.preventDefault();
-    onStep(STEPS[to]);
-    refs.current[to]?.focus();
-  };
+/** The step pick, the panel's segment strip named "Step" with "mm" as its unit (UX notes W17;
+ * UX review 2026-12 P2 24), and the state label "Not homed". */
+function StepPick({
+  step,
+  steps,
+  onStep,
+  homed,
+}: {
+  step: JogStep;
+  steps: readonly JogStep[];
+  onStep: (step: JogStep) => void;
+  homed: boolean;
+}) {
+  // The steps name themselves: no tooltip.
+  const tooltip = "";
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs text-[var(--panel-muted-fg)]">Step (mm)</span>
-      <div role="radiogroup" aria-label="Step" className="flex overflow-hidden rounded-[5px] border border-[var(--field-border)]">
-        {STEPS.map((value, at) => (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={step === value}
-            aria-label={`${value} mm`}
-            tabIndex={step === value ? 0 : -1}
-            ref={(node) => {
-              refs.current[at] = node;
-            }}
-            className={`h-7 min-w-7 px-1.5 text-xs tabular-nums outline-none pointer-coarse:h-9 pointer-coarse:min-w-9 focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] ${
-              step === value
-                ? "bg-[var(--toolbar-icon-active-bg)] text-[var(--toolbar-icon-active-fg)]"
-                : "text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)]"
-            }`}
-            onClick={() => onStep(value)}
-            onKeyDown={(event) => move(event, at)}
-          >
-            {value}
-          </button>
-        ))}
+      <div className="flex items-center gap-1">
+        <ToggleGroup
+          label="Step"
+          options={steps.map((value) => ({ value, label: `${value} mm`, tooltip, icon: null, text: value }))}
+          value={step}
+          onChange={onStep}
+          itemWidth={36}
+          onReturnFocus={() => {}}
+        />
+        <span aria-hidden className="text-xs text-[var(--panel-muted-fg)]">
+          mm
+        </span>
       </div>
       {homed ? null : <span className="text-xs text-[var(--panel-muted-fg)]">Not homed</span>}
     </div>

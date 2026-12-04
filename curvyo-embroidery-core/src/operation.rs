@@ -38,12 +38,18 @@ pub enum OpKind {
     Circular,
     /// A tatami sewing a share of its rows that runs from one side to the other (criterion 85).
     Gradient,
+    /// A motif repeated along each line as running stitch (criterion 147).
+    PatternStitch,
+    /// Each closed area sewn as crosses on a square grid (criterion 150).
+    CrossStitch,
+    /// Each closed area sewn as a tartan of a sett of coloured stripes (criterion 151).
+    Tartan,
 }
 
 impl OpKind {
     /// Every kind, in Select-bar order (criteria 55, 69, `ux-notes.md` 20.2): the bar's first row,
     /// then its second.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 17] = [
         Self::Running,
         Self::Bean,
         Self::Tatami,
@@ -54,15 +60,25 @@ impl OpKind {
         Self::Zigzag,
         Self::EStitch,
         Self::Ripple,
+        Self::PatternStitch,
         Self::Guided,
         Self::Meander,
         Self::Circular,
         Self::Gradient,
+        Self::CrossStitch,
+        Self::Tartan,
     ];
 
-    /// Whether the kind is a fill (criterion 108), else a line kind (criterion 106).
+    /// Whether the kind takes closed areas (criterion 108), else a line kind (criterion 106).
     #[must_use]
     pub const fn is_fill(self) -> bool {
+        self.takes_fill_pattern() || matches!(self, Self::CrossStitch | Self::Tartan)
+    }
+
+    /// Whether the kind is one of the six fills with a Pattern group (criterion 149): not Cross
+    /// stitch or Tartan, whose areas are sewn as crosses and stripes.
+    #[must_use]
+    pub const fn takes_fill_pattern(self) -> bool {
         matches!(
             self,
             Self::Tatami
@@ -75,10 +91,15 @@ impl OpKind {
     }
 
     /// Whether the kind ends where its strategy ends, so a fill End marker does not apply
-    /// (criterion 108: Contour and Circular take Start only).
+    /// (criterion 108: Contour and Circular take Start only; Cross stitch ends where its cycle
+    /// began and Tartan where its last stripe ends, Proposal).
     #[must_use]
     pub const fn takes_end(self) -> bool {
-        self.is_fill() && !matches!(self, Self::Contour | Self::Circular)
+        self.is_fill()
+            && !matches!(
+                self,
+                Self::Contour | Self::Circular | Self::CrossStitch | Self::Tartan
+            )
     }
 
     /// Whether the kind's button sits in the Select bar's second row, the rarer kinds
@@ -91,10 +112,13 @@ impl OpKind {
                 | Self::Zigzag
                 | Self::EStitch
                 | Self::Ripple
+                | Self::PatternStitch
                 | Self::Guided
                 | Self::Meander
                 | Self::Circular
                 | Self::Gradient
+                | Self::CrossStitch
+                | Self::Tartan
         )
     }
 
@@ -116,6 +140,9 @@ impl OpKind {
             Self::Meander => "meander",
             Self::Circular => "circular",
             Self::Gradient => "gradient",
+            Self::PatternStitch => "pattern_stitch",
+            Self::CrossStitch => "cross_stitch",
+            Self::Tartan => "tartan",
         }
     }
 
@@ -143,6 +170,9 @@ impl OpKind {
             Self::Meander => "Meander",
             Self::Circular => "Circular",
             Self::Gradient => "Gradient",
+            Self::PatternStitch => "Pattern stitch",
+            Self::CrossStitch => "Cross stitch",
+            Self::Tartan => "Tartan",
         }
     }
 
@@ -220,6 +250,7 @@ impl OpKind {
                 Field::UnderlayInset,
                 Field::UnderlayMaxStitch,
             ],
+            Self::PatternStitch | Self::CrossStitch | Self::Tartan => self.pattern_fields(),
             Self::Satin => &[Field::ZigzagSpacing],
             Self::Bean => &[Field::StitchLength, Field::BeanRepeats],
             Self::Manual => &[],
@@ -234,6 +265,7 @@ impl OpKind {
             Self::SatinColumn => &[
                 Field::ZigzagSpacing,
                 Field::PullCompensation,
+                Field::MaxWidth,
                 Field::ShortInset,
                 Field::ShortDistance,
                 Field::CentreWalk,
@@ -246,6 +278,29 @@ impl OpKind {
                 Field::ZigzagUnderlaySpacing,
                 Field::ZigzagUnderlayInset,
             ],
+        }
+    }
+}
+
+impl OpKind {
+    /// The fields of the pattern kinds, in panel order (criteria 147, 150, 151).
+    const fn pattern_fields(self) -> &'static [Field] {
+        match self {
+            Self::PatternStitch => &[Field::RepeatLength, Field::WidthPct, Field::StitchLength],
+            Self::CrossStitch => &[
+                Field::Cell,
+                Field::CrossAngle,
+                Field::Coverage,
+                Field::CrossMethod,
+                Field::CrossRepeats,
+            ],
+            Self::Tartan => &[
+                Field::Symmetric,
+                Field::Angle,
+                Field::TartanRowSpacing,
+                Field::TartanStitchLength,
+            ],
+            _ => &[],
         }
     }
 }

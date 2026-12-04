@@ -16,8 +16,10 @@ pub mod controller;
 pub mod fake_controller;
 mod fake_jog;
 pub mod frames;
+pub mod gpgl;
 pub mod grbl;
 pub mod hex;
+pub mod hpgl;
 pub mod hub;
 pub mod hub_log;
 pub mod identity;
@@ -44,6 +46,8 @@ pub mod state_dir;
 pub mod status_limit;
 mod supervisor;
 pub mod token;
+#[cfg(feature = "usb")]
+pub mod usb_link;
 pub mod watch;
 
 pub use uuid::Uuid;

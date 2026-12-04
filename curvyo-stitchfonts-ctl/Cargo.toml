@@ -1,0 +1,45 @@
+[package]
+name = "curvyo-stitchfonts-ctl"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "curvyo-stitchfonts: converts Ink/Stitch font folders into Curvyo's stitch font catalogue (ADR 0100)."
+# One test binary instead of one per file in `tests/` (`docs/guides/build-performance.md`).
+autotests = false
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
+
+[lints]
+workspace = true
+
+[lib]
+name = "curvyo_stitchfonts_ctl"
+path = "src/lib.rs"
+
+[[bin]]
+name = "curvyo-stitchfonts"
+path = "src/main.rs"
+
+[dependencies]
+# The stitch font reader, its glyph shapes and the layout of the specimen (criteria 162, 171).
+curvyo-text-core = { path = "../curvyo-text-core", version = "0.1.0" }
+# The font's own sewing for the stitch preview (criterion 177).
+curvyo-embroidery-core = { path = "../curvyo-embroidery-core", version = "0.1.0" }
+# The nonzero union of a glyph's overlaps (EM64).
+curvyo-geometry-core = { path = "../curvyo-geometry-core", version = "0.1.0" }
+curvyo-document-core = { path = "../curvyo-document-core", version = "0.1.0" }
+# ADR 0099's list and the catalogue's font entry (EM65).
+curvyo-library-core = { path = "../curvyo-library-core", version = "0.1.0" }
+write-fonts.workspace = true
+# The stitch preview (EM67): MIT OR Apache-2.0, already locked.
+png = { version = "0.18", default-features = false }
+kurbo.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+thiserror.workspace = true
+# Only in `main.rs` (CLAUDE.md §5).
+anyhow = "1"

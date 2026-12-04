@@ -1215,6 +1215,18 @@ fn final_status(r: &Rig) -> Message {
 // PH1, PH2
 // ---------------------------------------------------------------------------------------------
 
+/// The goldens protocol 1 re-cut (`specs/0159` criterion 94): jobs and controllers carry their
+/// dialect and mode, the close names protocol 1, `connector.toml` format 2 is valid.
+const PROTOCOL_ONE_RECUTS: [&str; 7] = [
+    "config_failures.txt",
+    "messages/submit_job.json",
+    "messages/submit_job_frame.json",
+    "messages/submit_frame.json",
+    "messages/welcome.json",
+    "messages/welcome_grbl.json",
+    "errors/unsupported_protocol.json",
+];
+
 #[test]
 fn ph1_pause_during_job_dollar_h_is_pending_and_nothing_is_sent() {
     let mut r = job_homing(homing_cfg());
@@ -1641,7 +1653,9 @@ fn golden_status_pause_pending_and_old_messages_byte_identical() {
         .unwrap();
     for l in String::from_utf8_lossy(&out.stdout).lines() {
         assert!(
-            l.starts_with('A') || l.ends_with("jobs.log"),
+            l.starts_with('A')
+                || l.ends_with("jobs.log")
+                || PROTOCOL_ONE_RECUTS.iter().any(|f| l.ends_with(f)),
             "an existing fixture changed: {l}"
         );
     }

@@ -33,6 +33,8 @@ fn submit() -> Message {
         job_id: id(),
         name: "frame".into(),
         kind: JobKind::Frame,
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: FRAME.len() as u64,
         sha256: sha(FRAME),
     }

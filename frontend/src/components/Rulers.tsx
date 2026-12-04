@@ -1,6 +1,7 @@
 import { createRulerRaster } from "@/lib/rulerRaster";
 import { useEffect, useRef } from "react";
 import { perfSpan, perfStart } from "@/lib/perfProbe";
+import { rulerBand } from "@/lib/rulerBand";
 
 import type { EditorSession } from "@/hooks/useEditorSession";
 import {
@@ -199,6 +200,20 @@ export function Rulers({ editor, unit }: RulersProps) {
       const session = getSession();
       if (!session) {
         return;
+      }
+      // The rulers measure nothing in a CNC page's 3D view: their marks hidden while it shows,
+      // their room kept in the 3D view's ground, no white band (UX review 2026-12 P2 22, R3).
+      const band = rulerBand(session.cnc_3d_on());
+      for (const element of [horizontal, vertical]) {
+        if (element.style.visibility !== band.marks) element.style.visibility = band.marks;
+        const strip = element.parentElement;
+        if (strip && strip.style.background !== band.strip) strip.style.background = band.strip;
+      }
+      if (corner && corner.style.background !== band.corner) {
+        corner.style.background = band.corner;
+        corner.style.color = band.ink;
+        corner.style.borderRightColor = band.edge;
+        corner.style.borderBottomColor = band.edge;
       }
       const now: Painted = {
         scale: session.view_scale(),

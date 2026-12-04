@@ -10,7 +10,11 @@ use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use common::{JOB, WAIT, rig, state_of};
-use curvyo_connector_core::{JobKind, MAX_CHUNK_BYTES, Message, Resolution, SendWatch, State};
+use curvyo_connector_core::{
+    JobKind, JobShape, MAX_CHUNK_BYTES, Message, Resolution, SendWatch, State,
+};
+
+const LASER: JobShape = JobShape::laser(JobKind::Job);
 use curvyo_connector_io::client::{CONNECT_TIMEOUT, ClientError, Connection, open_paired};
 use curvyo_connector_io::job_send::new_job_id;
 use curvyo_connector_io::record::PairingRecord;
@@ -121,7 +125,8 @@ fn a_connection_that_died_resolves_by_a_fresh_status_accepted_when_the_job_is_he
         }
         Ok((connection, status))
     };
-    let (end, connection) = send_tracked_open(&mut open, &watch, "page", JOB, deadline()).unwrap();
+    let (end, connection) =
+        send_tracked_open(&mut open, &watch, LASER, ("page", JOB), deadline()).unwrap();
     assert_eq!(end, SendEnd::Resolved(Resolution::Accepted));
     assert!(
         connection.is_none(),
@@ -184,6 +189,7 @@ fn a_dead_connector_after_the_cut_leaves_the_send_unresolved_for_the_watcher() {
         work_offset: None,
         frame_id: None,
         target: None,
+        tool_change: None,
     };
     assert_eq!(
         observe_shared(&watch, &status),
@@ -205,6 +211,8 @@ fn s19_a_transfer_cut_mid_way_does_not_leave_the_connector_busy() {
         job_id: cut_id,
         name: "cut".to_owned(),
         kind: JobKind::Job,
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: big.len() as u64,
         sha256: "0".repeat(64),
     })
@@ -279,8 +287,8 @@ fn the_accepting_connection_comes_back_open_and_a_refusal_hands_back_none() {
     let (end, connection) = send_tracked_open(
         &mut opener(&address, &record),
         &watch,
-        "page",
-        JOB,
+        LASER,
+        ("page", JOB),
         deadline(),
     )
     .unwrap();
@@ -303,8 +311,8 @@ fn the_accepting_connection_comes_back_open_and_a_refusal_hands_back_none() {
     let (end, connection) = send_tracked_open(
         &mut opener(&address, &record),
         &refused,
-        "two",
-        JOB,
+        LASER,
+        ("two", JOB),
         deadline(),
     )
     .unwrap();

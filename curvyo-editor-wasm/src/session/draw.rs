@@ -393,6 +393,8 @@ impl Session {
         list.extend(self.start_markers_draw_list());
         list.extend(self.centre_handles_draw_list());
         list.extend(self.sewing_marks_draw_list());
+        // The motif of an unfolded embroidery row (`specs/0160` criterion 153, UX 26.3).
+        list.extend(self.motif_look());
         list.extend(self.sketch_knobs_draw_list());
         // The pale red box of a move drag or the open typed move (`0047` criteria 33, 36): above
         // the blue preview, whose white casing would otherwise cover it where the two coincide

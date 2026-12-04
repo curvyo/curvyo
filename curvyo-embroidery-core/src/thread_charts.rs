@@ -159,3 +159,19 @@ pub(crate) const PEC_CHART: [(u8, u8, u8); 64] = [
     (255, 240, 141), // Cream Yellow 63
     (255, 200, 200), // Applique 64
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Criterion 140: an imported chart colour matches back to its own index only if no two
+    /// entries of a chart share an RGB value.
+    #[test]
+    fn criterion_140_every_chart_colour_is_distinct() {
+        for chart in [&JEF_CHART[..], &PEC_CHART[..]] {
+            for (i, a) in chart.iter().enumerate() {
+                assert!(!chart[i + 1..].contains(a), "{a:?} twice");
+            }
+        }
+    }
+}

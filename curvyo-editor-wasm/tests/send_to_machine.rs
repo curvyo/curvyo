@@ -376,7 +376,7 @@ fn s16_a_listed_send_commits_and_the_format_stays() {
     // `0141`'s and 55 `0121`'s.
     assert_eq!(
         curvyo_document_core::CURRENT_FORMAT_VERSION,
-        95,
+        100,
         "no format_version change (60 is `0145` slice 3's, 61 `0118` slice 2c's, 62 `0099` slice 1's, 63 `0118` slice 2d's, 64 `0099` slice 2's, 65 `0147` slice 3's, 66 `0146`, 67 `0139` slice 1's, 68 `0139` slice 2, 70 `0144` slice 4, 71 `0166`, 72 `0159`, 73 `0160`, 74 `0161`, 75 ADR 0098)"
     );
 }
@@ -411,6 +411,8 @@ fn s19_a_transfer_that_was_cut_commits_nothing_and_the_retry_commits_once() {
         job_id: cut_id,
         name: "cut".to_owned(),
         kind: JobKind::Job,
+        dialect: curvyo_connector_core::Dialect::Gcode,
+        mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: big.len() as u64,
         sha256: "0".repeat(64),
     })

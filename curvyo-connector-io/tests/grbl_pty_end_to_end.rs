@@ -70,6 +70,7 @@ fn g23_the_whole_demo_over_a_real_pty() {
             baud: 115_200,
             spindle: false,
             timing: timing(),
+            cutter: None,
         }),
         require_local_start: false,
         connector_name: "Test connector".to_owned(),

@@ -48,9 +48,10 @@ fn bar_kinds(family: &FamilyPage) -> Vec<KindView> {
 const fn fixed_bar_kinds(family: &FamilyPage) -> &'static [KindView] {
     match family {
         FamilyPage::Plotter(_) => &[],
-        // `specs/0160` criteria 55, 69, 81 (`ux-notes.md` 20.2, E28): row 1 Running, Bean,
-        // Tatami, Contour, Satin, Satin column; row 2 the rarer Manual, Zigzag, E-stitch, Ripple,
-        // Guided, Meander, Circular, Gradient.
+        // `specs/0160` criteria 55, 69, 81, 146 (`ux-notes.md` 20.2, 26.2, E28, E54): row 1
+        // Running, Bean, Tatami, Contour, Satin, Satin column; row 2 the rarer kinds in two
+        // lines, Manual, Zigzag, E-stitch, Ripple, Pattern stitch, then Guided, Meander,
+        // Circular, Gradient, Cross stitch, Tartan.
         FamilyPage::Embroidery(_) => &[
             KindView::RunningStitch,
             KindView::BeanStitch,
@@ -62,10 +63,13 @@ const fn fixed_bar_kinds(family: &FamilyPage) -> &'static [KindView] {
             KindView::ZigzagStitch,
             KindView::EStitch,
             KindView::Ripple,
+            KindView::PatternStitch,
             KindView::Guided,
             KindView::Meander,
             KindView::Circular,
             KindView::Gradient,
+            KindView::CrossStitch,
+            KindView::Tartan,
         ],
         // `specs/0161` criteria 33, 52: the three Profile sides, Pocket, Drill, V-carve (N21, N28).
         FamilyPage::Cnc(_) => &[
@@ -80,11 +84,17 @@ const fn fixed_bar_kinds(family: &FamilyPage) -> &'static [KindView] {
 }
 
 /// Whether a family kind's button sits in the Select bar's second row (`specs/0160`
-/// criterion 55, `ux-notes.md` 20.2): the rarer stitch kinds.
+/// criterion 55, `ux-notes.md` 20.2): the rarer stitch kinds, and the plotter's kinds after Cut,
+/// Score and Draw (UX review 2026-12 P2 20, the same toolbar rule).
 fn second_row(kind: KindView) -> bool {
     matches!(
         kind,
-        KindView::ManualStitch
+        KindView::Wavy
+            | KindView::Perforate
+            | KindView::Deboss
+            | KindView::EngraveLine
+            | KindView::Foil
+            | KindView::ManualStitch
             | KindView::ZigzagStitch
             | KindView::EStitch
             | KindView::Ripple
@@ -92,6 +102,9 @@ fn second_row(kind: KindView) -> bool {
             | KindView::Meander
             | KindView::Circular
             | KindView::Gradient
+            | KindView::PatternStitch
+            | KindView::CrossStitch
+            | KindView::Tartan
     )
 }
 
@@ -121,6 +134,9 @@ fn row_kind(family: &FamilyPage, row: &Value) -> KindView {
         (FamilyPage::Embroidery(_), "meander") => KindView::Meander,
         (FamilyPage::Embroidery(_), "circular") => KindView::Circular,
         (FamilyPage::Embroidery(_), "gradient") => KindView::Gradient,
+        (FamilyPage::Embroidery(_), "pattern_stitch") => KindView::PatternStitch,
+        (FamilyPage::Embroidery(_), "cross_stitch") => KindView::CrossStitch,
+        (FamilyPage::Embroidery(_), "tartan") => KindView::Tartan,
         (FamilyPage::Cnc(_), "profile_outside") => KindView::ProfileOutside,
         (FamilyPage::Cnc(_), "profile_inside") => KindView::ProfileInside,
         (FamilyPage::Cnc(_), "profile_on_line") => KindView::ProfileOnLine,
@@ -156,6 +172,9 @@ fn description(view: &Value, kind: KindView) -> String {
         KindView::Meander => "meander",
         KindView::Circular => "circular",
         KindView::Gradient => "gradient",
+        KindView::PatternStitch => "pattern_stitch",
+        KindView::CrossStitch => "cross_stitch",
+        KindView::Tartan => "tartan",
         KindView::ProfileOutside => "profile_outside",
         KindView::ProfileInside => "profile_inside",
         KindView::ProfileOnLine => "profile_on_line",
@@ -221,6 +240,18 @@ fn body(family: &FamilyPage, row: &Value, view: &Value) -> Option<FamilyBodyView
                 // `ux-notes.md` 23.2 and 23.5: the Order block and the item part.
                 map.insert("sewing".to_owned(), row["sewing"].clone());
                 map.insert("itemSewing".to_owned(), row["itemSewing"].clone());
+                // `ux-notes.md` 26.3, 26.5 and 26.7: the Motif row, the Pattern group, the sett.
+                for key in [
+                    "motif",
+                    "motifCause",
+                    "fillPattern",
+                    "sett",
+                    "holdsOutlineText",
+                ] {
+                    if let Some(value) = row.get(key) {
+                        map.insert(key.to_owned(), value.clone());
+                    }
+                }
                 if kind == "meander" {
                     map.insert(
                         "tiles".to_owned(),
@@ -232,11 +263,12 @@ fn body(family: &FamilyPage, row: &Value, view: &Value) -> Option<FamilyBodyView
         }
         FamilyPage::Cnc(page) => {
             // The "4 passes" line beside Depth (`0161` 6.3): from Depth and the tool's step-down;
-            // the Depth bar ends at the machine's Z travel (Frage 438 A).
+            // the Depth bar ends at the machine's Z travel (Frage 438 A), with Stock on at Thickness plus
+            // Into the bed (criterion 126).
             let mut fields = fields;
             if let Some(map) = fields.as_object_mut() {
                 map.insert("passes".to_owned(), row["passes"].clone());
-                map.insert("maxDepth".to_owned(), Value::from(page.max_depth_mm()));
+                map.insert("maxDepth".to_owned(), Value::from(page.depth_limit_mm()));
             }
             // The Tool pick lists the kinds the operation takes (`0161` criterion 35).
             FamilyBodyView::Cnc {

@@ -112,7 +112,11 @@ pub fn card_words(index: u32, card: &BrowseCard) -> CardWords {
             plural(card.total, "icon"),
             card.category.as_deref().unwrap_or(UNCATEGORISED)
         ),
-        CardKind::Catalogue => plural(card.count, "template"),
+        CardKind::Catalogue => match (card.count, card.fonts) {
+            (n, 0) => plural(n, "template"),
+            (0, f) => plural(f, "font"),
+            (n, f) => format!("{} · {}", plural(n, "template"), plural(f, "font")),
+        },
         CardKind::Folder => format!(
             "{} · {}",
             plural(card.count, "document"),

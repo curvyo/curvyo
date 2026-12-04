@@ -2,7 +2,8 @@
 //! npm check do not see `frontend/public/fonts/`, this test does. Every family folder has a
 //! `font.toml` with an allowed licence and a licence text that matches it; every font file is
 //! listed there, parses, and carries the family name and the listing's style name the record
-//! states. The allowed licences are OFL 1.1, Apache 2.0 and the Hershey notice
+//! states. The allowed licences are those of ADR 0099's one list (`curvyo-library-core`'s
+//! `FontLicence`); today's fonts use OFL 1.1, Apache 2.0 and the Hershey notice
 //! (`specs/0076-single-line-fonts` criterion 25, customer 2026-10-20).
 #![allow(clippy::unwrap_used)]
 #![cfg(not(target_arch = "wasm32"))]
@@ -12,6 +13,7 @@ mod common;
 use std::collections::BTreeSet;
 
 use common::fonts_dir;
+use curvyo_library_core::FontLicence;
 use curvyo_text_core::{FaceKind, FaceStore, listable_faces, style_name};
 use serde::Deserialize;
 use skrifa::{FontRef, MetadataProvider, string::StringId};
@@ -140,11 +142,19 @@ fn every_included_font_has_an_allowed_licence_record() {
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ");
-        let marker = match record.licence.as_str() {
+        // The one list of ADR 0099 decision 1 decides; the marker checks the text matches it.
+        let licence = FontLicence::by_spdx(&record.licence).unwrap_or_else(|| {
+            panic!(
+                "{}: licence {} is not allowed",
+                folder.display(),
+                record.licence
+            )
+        });
+        let marker = match licence.spdx {
             "OFL-1.1" => "SIL Open Font License, Version 1.1",
             "Apache-2.0" => "Apache License",
-            "Hershey" => "originally created by Dr. A. V. Hershey",
-            other => panic!("{}: licence {other} is not allowed", folder.display()),
+            "LicenseRef-Hershey" => "originally created by Dr. A. V. Hershey",
+            other => panic!("{}: no licence text marker for {other}", folder.display()),
         };
         assert!(
             licence_text.contains(marker),

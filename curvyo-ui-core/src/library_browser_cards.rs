@@ -6,7 +6,10 @@ use curvyo_library_core::{Failure, READY_HOST, SourceKind, host_of, is_ready};
 use crate::library_browser::{BrowseCard, BrowseGroup, BrowseList, CardKind};
 use crate::library_browser_items::LocalView;
 use crate::library_index::DocumentState;
-use crate::library_online::{OnlineSourceView, OnlineView, READY_NAME, kind_glyph};
+use crate::library_online::{
+    OnlineSourceView, OnlineView, READY_NAME, READY_STITCH_FONTS_KEY, READY_STITCH_FONTS_NAME,
+    kind_glyph,
+};
 use crate::library_token_text::source_failure_text;
 use crate::workspace_rows::natural_cmp;
 
@@ -14,6 +17,8 @@ use crate::workspace_rows::natural_cmp;
 pub const LOCAL_GROUP: &str = "local";
 /// The ready Curvyo catalogue's group key while it is not added.
 pub const READY_GROUP: &str = "ready";
+/// The ready Curvyo stitch fonts entry's group key while it is not added.
+pub const READY_STITCH_GROUP: &str = "ready-stitch-fonts";
 
 fn card(kind: CardKind, name: &str, group: &str) -> BrowseCard {
     BrowseCard {
@@ -36,6 +41,7 @@ fn card(kind: CardKind, name: &str, group: &str) -> BrowseCard {
         narrow: String::new(),
         count: 0,
         pages: 0,
+        fonts: 0,
     }
 }
 
@@ -92,6 +98,7 @@ fn push_catalogue(list: &mut BrowseList, view: &OnlineSourceView<'_>) {
             kind: CardKind::Catalogue,
             loaded: true,
             count: catalogue.templates.len() as u64,
+            fonts: catalogue.fonts.len() as u64,
             ..base
         },
         None => base,
@@ -159,6 +166,20 @@ pub(crate) fn push_cards(
             host: READY_HOST.to_owned(),
             glyph: "ready".to_owned(),
             ..card(CardKind::Ready, READY_NAME, READY_GROUP)
+        });
+    }
+    if online.stitch_fonts_offered {
+        list.groups.push(BrowseGroup {
+            key: READY_STITCH_GROUP.to_owned(),
+            label: READY_STITCH_FONTS_NAME.to_owned(),
+            rank: 1,
+            private: false,
+        });
+        list.cards.push(BrowseCard {
+            key: READY_STITCH_FONTS_KEY.to_owned(),
+            host: host_of(curvyo_library_core::READY_STITCH_FONTS_ADDRESS).unwrap_or_default(),
+            glyph: "ready".to_owned(),
+            ..card(CardKind::Ready, READY_STITCH_FONTS_NAME, READY_STITCH_GROUP)
         });
     }
     for view in &online.sources {

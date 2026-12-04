@@ -24,7 +24,11 @@ impl OnlineState {
         let ready_added = sources
             .entries()
             .iter()
-            .any(|e| curvyo_library_core::is_ready(&e.address));
+            .any(|e| e.address == curvyo_library_core::READY_ADDRESS);
+        let stitch_added = sources
+            .entries()
+            .iter()
+            .any(|e| curvyo_library_core::is_ready_stitch_fonts(&e.address));
         let expanded = std::collections::HashSet::new();
         self.with_views(sources, |views| {
             browse_list(
@@ -32,6 +36,7 @@ impl OnlineState {
                 &OnlineView {
                     sources: views,
                     ready_offered: !ready_added,
+                    stitch_fonts_offered: !stitch_added,
                     expanded: &expanded,
                     query: "",
                 },

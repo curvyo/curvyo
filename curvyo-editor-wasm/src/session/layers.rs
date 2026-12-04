@@ -38,11 +38,19 @@ pub(super) struct LayerState {
 impl Session {
     /// The active layer as the document holds it now: the chosen one while it is a live layer,
     /// else (unchosen) the front-most layer. `None` when the document has no layer to draw into.
+    /// Reads only the top level (layers do not nest), not the whole document: every recorded
+    /// command asks for it, and a read of all objects belongs to the next frame
+    /// (`specs/0160-embroidery` criterion 145).
     #[must_use]
     pub fn active_layer(&self) -> Option<NodeId> {
         match self.layers.active {
             ActiveLayer::Chosen(chosen) => chosen.filter(|&id| self.document.is_layer(id)),
-            ActiveLayer::Unchosen => self.document_read().front_layer,
+            ActiveLayer::Unchosen => self
+                .document
+                .children(None)
+                .into_iter()
+                .rev()
+                .find(|&id| self.document.is_layer(id)),
         }
     }
 

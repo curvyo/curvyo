@@ -16,7 +16,7 @@ import {
   typedCode,
 } from "@/lib/connectorText";
 import { isTauri } from "@/platform/host";
-import { FIELD_FRAME, FIELD_FRAME_LABEL } from "@/components/ui/looks";
+import { FIELD_FRAME, FIELD_FRAME_LABEL, SECTION_HEADING } from "@/components/ui/looks";
 
 interface Props {
   /** The chosen saved profile's id; `null` for the built-in profile or a profile not in the library. */
@@ -46,7 +46,8 @@ function ConnectorGroupFor({ profileId, address, reasonId }: Props) {
   return (
     <section aria-label="Connector" className="mt-1 flex flex-col gap-1">
       <div className="flex h-7 items-center justify-between">
-        <h4 className="text-sm text-[var(--toolbar-icon)]">Connector</h4>
+        {/* The Connection group's heading level (UX review 2026-12 P3 29). */}
+        <h4 className={SECTION_HEADING}>Connector</h4>
         {desktop ? (
           <SymbolButton
             name="Test connection"

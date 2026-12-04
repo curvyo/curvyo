@@ -92,7 +92,7 @@ impl GrblController {
 
     /// Whether another motion or a stop owns the link, so no jog may be written.
     fn jog_blocked(&self) -> bool {
-        self.stream.is_some()
+        self.stream_owns_link()
             || self.stop.is_some()
             || self.home_in_flight()
             || self.alarmed
@@ -222,12 +222,16 @@ impl GrblController {
             return false;
         }
         self.laser_off_first();
+        self.note_moved();
         self.out.extend_from_slice(line.as_bytes());
         self.owed.push_back(Owed::Jog(line.len()));
         let seconds = delta.abs() / (feed / 60.0);
         if let Some(run) = self.jog.as_mut() {
             run.planned = base.map(|mut p| {
-                p[axis.index()] += delta;
+                // The box is X and Y; a Z jog leaves the planned X and Y as they were.
+                if let Some(slot) = p.get_mut(axis.index()) {
+                    *slot += delta;
+                }
                 p
             });
             run.busy_until = run.busy_until.max(at) + Duration::from_secs_f64(seconds);

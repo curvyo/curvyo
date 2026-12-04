@@ -183,6 +183,8 @@ impl Machine {
                 job_id,
                 name: item.entry.name.clone(),
                 kind: JobKind::Job,
+                dialect: item.entry.dialect,
+                mode: item.entry.shape().mode,
                 text: std::sync::Arc::clone(&item.text),
             },
             sha256: item.entry.sha256.clone(),

@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::{BUSY_WORDS, ControllerCommand, Event, Machine, Output, Peer, StartRule, Waiting};
 use crate::MAX_CHUNK_BYTES;
 use crate::admin::Role;
-use crate::assembly::{Assembly, ChunkError, Job};
+use crate::assembly::{Assembly, ChunkError, Job, JobShape};
 use crate::frame_text;
 use crate::message::{ErrorCode, JobKind, Message, RejectReason, State};
 
@@ -82,7 +82,7 @@ impl Machine {
             Self::reject(out, job_id, reason);
             return;
         }
-        match Assembly::begin(job_id, name, JobKind::Frame, bytes, sha256) {
+        match Assembly::begin(job_id, name, JobShape::laser(JobKind::Frame), bytes, sha256) {
             Err(reason) => Self::reject(out, job_id, reason),
             Ok(assembly) => {
                 let mut run = FrameRun {
@@ -147,7 +147,7 @@ impl Machine {
                 return;
             }
         };
-        let moves = frame_text::check(&job.text).map_or(0, |moves| moves.len());
+        let moves = frame_text::check_in(&job.text, self.speaks.1).map_or(0, |moves| moves.len());
         let reason = if moves == 0 {
             Some(RejectReason::NotAFrame)
         } else if !self.frame_may_start() {

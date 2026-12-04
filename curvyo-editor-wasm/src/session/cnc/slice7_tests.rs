@@ -22,10 +22,10 @@ fn view(s: &Session) -> Value {
     serde_json::from_str(&s.cnc_view_json()).unwrap()
 }
 
-/// The keys of the Machines tab's fields of the CNC machine `id`, and its Output field.
-fn fields(s: &Session, id: &str) -> (Vec<String>, Value) {
+/// The Machines tab's row of the CNC machine `id`.
+pub(super) fn machine_row(s: &Session, id: &str) -> Value {
     let v = serde_json::to_value(s.machines_view()).unwrap();
-    let row = v["sections"]
+    v["sections"]
         .as_array()
         .unwrap()
         .iter()
@@ -36,7 +36,12 @@ fn fields(s: &Session, id: &str) -> (Vec<String>, Value) {
         .iter()
         .find(|r| r["id"] == id)
         .unwrap()
-        .clone();
+        .clone()
+}
+
+/// The keys of the Machines tab's fields of the CNC machine `id`, and its Output field.
+fn fields(s: &Session, id: &str) -> (Vec<String>, Value) {
+    let row = machine_row(s, id);
     let all = row["fields"].as_array().unwrap();
     let keys = all
         .iter()
@@ -47,7 +52,7 @@ fn fields(s: &Session, id: &str) -> (Vec<String>, Value) {
 }
 
 /// A page with a 20 mm circle in a Profile Inside on an own machine with a connector address.
-fn own_page() -> (Session, String) {
+pub(super) fn own_page() -> (Session, String) {
     let mut s = cnc();
     let o = s.active_cnc().unwrap().page.origin;
     let circle = s.document.create_ellipse(EllipseFrame {
@@ -103,9 +108,11 @@ fn c84_c92_a_mach3_page_exports_tap_and_offers_no_send_and_grbl_comes_back() {
     s.set_machine_value(&id, "output", "mach3", 3).unwrap();
     assert!(s.follow_machine(), "the page takes the dialect");
     let (keys, _) = fields(&s, &id);
-    for absent in ["change_height_mm", "probe", "connector"] {
+    for absent in ["change_height_mm", "probe"] {
         assert!(!keys.iter().any(|k| k == absent), "{absent}: {keys:?}");
     }
+    // The Connection group (criterion 100) is absent on a dialect that does not send.
+    assert_eq!(machine_row(&s, &id)["connection"], Value::Null);
     assert!(keys.iter().any(|k| k == "spin_up_s"));
     let v = view(&s);
     assert_eq!(v["fileType"], "Mach3 G-code");
@@ -117,8 +124,10 @@ fn c84_c92_a_mach3_page_exports_tap_and_offers_no_send_and_grbl_comes_back() {
     assert!(text.contains("\nG91.1\nG64\nT1 M6\nG43 H1\n"), "{text}");
     s.set_machine_value(&id, "output", "grblhal", 4).unwrap();
     assert!(s.follow_machine(), "the page takes the dialect");
-    let (keys, _) = fields(&s, &id);
-    assert!(keys.iter().any(|k| k == "connector"), "grblHAL sends");
+    assert!(
+        machine_row(&s, &id)["connection"].is_object(),
+        "grblHAL sends"
+    );
     assert!(view(&s)["send"].is_object());
     s.set_machine_value(&id, "output", "grbl", 5).unwrap();
     assert!(s.follow_machine(), "the page takes the dialect");

@@ -3,11 +3,11 @@
 //! written into the Curvyo font folder under the rules of Add font; a font deleted on another
 //! device goes to the operating system's trash. The commands decide nothing about the sync.
 
-use std::path::PathBuf;
-
 use tauri::{AppHandle, State};
 
-use crate::fonts::{FaceToRemove, FontFiles, RemovedFonts, fonts_dir};
+use crate::fonts::{
+    FaceToRemove, FontFiles, RemovedFonts, fonts_dir, remove_listed, stitch_fonts_dir,
+};
 
 /// One font that arrived: its name, folder, bytes and licence files.
 #[derive(serde::Deserialize)]
@@ -69,9 +69,47 @@ pub(crate) async fn add_synced_fonts(
         .map_err(|error| error.to_string())
 }
 
+/// One Ink/Stitch zip that arrived (`specs/0160-embroidery` EM59).
+#[derive(serde::Deserialize)]
+pub(crate) struct ArrivedStitchFont {
+    file_name: String,
+    bytes: Vec<u8>,
+}
+
+/// Keeps Ink/Stitch zips that arrived in `stitch-fonts/` beside the Curvyo font folder, where a
+/// build before E14 never lists them; one outcome per zip, in order. Runs off the main thread.
+#[tauri::command]
+pub(crate) async fn add_synced_stitch_fonts(
+    app: AppHandle,
+    fonts: Vec<ArrivedStitchFont>,
+) -> Result<Vec<&'static str>, String> {
+    let dir = stitch_fonts_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || write_all_stitch(&dir, &fonts))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// Keeps each arrived zip that holds an Ink/Stitch font, whatever its licence (Frage 512 B), as
+/// the browser does.
+fn write_all_stitch(dir: &std::path::Path, fonts: &[ArrivedStitchFont]) -> Vec<&'static str> {
+    fonts
+        .iter()
+        .map(|font| {
+            if curvyo_ui_core::check_stitch_font(&font.bytes).is_none() {
+                return "refused";
+            }
+            outcome(&curvyo_storage_io::write_synced_stitch_font(
+                dir,
+                &font.file_name,
+                &font.bytes,
+            ))
+        })
+        .collect()
+}
+
 /// Moves the files of the listed faces to the operating system's trash (a font deleted on
 /// another device, criterion 11), under the rules of Remove: only files in the Curvyo folder
-/// whose faces are all given.
+/// whose faces are all given, and kept Ink/Stitch zips.
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
 pub(crate) fn trash_font_files(
@@ -79,13 +117,13 @@ pub(crate) fn trash_font_files(
     faces: Vec<FaceToRemove>,
     files: State<'_, FontFiles>,
 ) -> Result<RemovedFonts, String> {
-    let dir = fonts_dir(&app)?;
-    let faces: Vec<(PathBuf, u32)> = faces
-        .into_iter()
-        .filter_map(|face| files.path_of(&face.id).map(|path| (path, face.index)))
-        .collect();
-    let report = curvyo_storage_io::trash_font_files(&dir, &faces);
-    Ok(RemovedFonts::from_report(report))
+    Ok(remove_listed(
+        &files,
+        &fonts_dir(&app)?,
+        &stitch_fonts_dir(&app)?,
+        faces,
+        true,
+    ))
 }
 
 #[cfg(test)]
@@ -103,5 +141,27 @@ mod tests {
             documents: Vec::new(),
         }];
         assert_eq!(write_all(dir.path(), &fonts), ["refused"]);
+    }
+
+    /// EM59: an arrived zip is kept when it holds an Ink/Stitch font, as in the browser.
+    #[test]
+    fn em59_an_arrived_zip_is_kept_only_when_it_is_an_inkstitch_font() {
+        let dir = tempfile::tempdir().unwrap();
+        let bytes = std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../curvyo-text-core/tests/fixtures/stitch_font/curvyo_stitch_test.zip"),
+        )
+        .unwrap();
+        let fonts = [
+            ArrivedStitchFont {
+                file_name: "a.zip".to_owned(),
+                bytes: bytes.clone(),
+            },
+            ArrivedStitchFont {
+                file_name: "junk.zip".to_owned(),
+                bytes: b"nope".to_vec(),
+            },
+        ];
+        assert_eq!(write_all_stitch(dir.path(), &fonts), ["written", "refused"]);
     }
 }

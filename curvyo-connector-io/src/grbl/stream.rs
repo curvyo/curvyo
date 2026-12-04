@@ -24,6 +24,15 @@ pub enum Hold {
     },
     /// `~` sent; `Running` once GRBL reports `Run` or `Idle`.
     Resuming,
+    /// The next line is a tool change's `M0`, which is not sent (`specs/0161` 99, adrs CN41):
+    /// `reported` once GRBL stood Idle with every line before it answered; `moved` once a jog
+    /// or Home ran in the hold.
+    Change {
+        /// The hold was reported to the job machine.
+        reported: bool,
+        /// The head moved during the hold.
+        moved: bool,
+    },
 }
 
 /// The job.
@@ -93,7 +102,11 @@ impl Stream {
 
     /// Counts the time up to `at`, pauses excluded (`0064` Q14).
     pub fn tick(&mut self, at: Duration) {
-        if !matches!(self.hold, Hold::Held { .. }) {
+        let held = matches!(
+            self.hold,
+            Hold::Held { .. } | Hold::Change { reported: true, .. }
+        );
+        if !held {
             self.ran += at.saturating_sub(self.last);
         }
         self.last = at;
@@ -116,6 +129,14 @@ impl Stream {
                 break;
             }
             let job_line = self.job_line(self.next);
+            if line.eq_ignore_ascii_case("M0") {
+                // The connector holds here itself, so GRBL stays Idle and takes jogs (CN41).
+                self.hold = Hold::Change {
+                    reported: false,
+                    moved: false,
+                };
+                break;
+            }
             if line.is_empty() {
                 self.flow.push(job_line, 0);
                 self.next += 1;
@@ -175,6 +196,42 @@ impl Stream {
     #[must_use]
     pub fn all_answered(&self) -> bool {
         self.next == self.lines.len() && self.flow.is_idle()
+    }
+
+    /// Whether every line was answered up to the end or up to a tool change's `M0`.
+    #[must_use]
+    pub fn drained(&self) -> bool {
+        self.flow.is_idle() && (self.next == self.lines.len() || self.at_change())
+    }
+
+    /// Whether the stream holds at a tool change's `M0`, reported or not.
+    #[must_use]
+    pub fn at_change(&self) -> bool {
+        matches!(self.hold, Hold::Change { .. })
+    }
+
+    /// Whether the hold at a tool change was reported: GRBL stands Idle for jogs, Zero and Home.
+    #[must_use]
+    pub fn change_reported(&self) -> bool {
+        matches!(self.hold, Hold::Change { reported: true, .. })
+    }
+
+    /// The prepared lines before the held `M0`, for its change height.
+    #[must_use]
+    pub fn before_change(&self) -> &[String] {
+        &self.lines[..self.next.min(self.lines.len())]
+    }
+
+    /// Resumes after a tool change's hold: the `M0` counts as answered without being sent, and
+    /// lines go out again.
+    pub fn pass_change(&mut self) {
+        if !self.at_change() {
+            return;
+        }
+        let job_line = self.job_line(self.next);
+        self.flow.push(job_line, 0);
+        self.next += 1;
+        self.hold = Hold::Running;
     }
 
     /// Whether a `$` line (homing) is in flight.

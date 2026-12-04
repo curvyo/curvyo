@@ -1,4 +1,5 @@
-//! Two module groups. The per-user machine records shared by every machine family (ADR 0097 §4):
+//! Three module groups. The one font licence list (ADR 0099). The per-user machine records shared
+//! by every machine family (ADR 0097 §4):
 //! their envelope, `kind`, merge, `connection` value and named work areas. And the protocols of the online template
 //! library (`specs/0138-template-library`, ADR 0085) as pure
 //! functions: the text of the sources file, the catalogue index and its checks, the Iconify
@@ -13,10 +14,12 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod catalogue;
+mod catalogue_font;
 mod connection;
 mod error;
 mod fold;
 mod fold_table;
+mod font_licence;
 mod iconify;
 mod iconify_listing;
 mod iconify_tile;
@@ -34,13 +37,15 @@ mod work_areas;
 pub use catalogue::{
     CATALOGUE_FILE, Catalogue, FontEntry, Licence, MAX_INDEX_BYTES, MAX_PICTURE_BYTES,
     MAX_TEMPLATE_BYTES, MAX_TEMPLATES, SUPPORTED_CATALOGUE_FORMAT, TemplateEntry,
-    font_licence_is_known, needs_credit,
+    font_licence_is_known, is_catalogue_path, needs_credit,
 };
+pub use catalogue_font::{FontCatalogueEntry, MAX_CATALOGUE_FONT_BYTES, MAX_FONTS};
 pub use connection::{BaudRate, Connection, MAX_CONNECTION_CHARS};
 pub use error::{
     CatalogueError, Failure, IconifyError, KeywordsError, RequestError, SourcesError, VerifyError,
 };
 pub use fold::fold;
+pub use font_licence::FontLicence;
 pub use iconify::{
     IconBody, IconRef, IconSet, MAX_ICONIFY_BYTES, MAX_SEARCH_RESULTS, MAX_WORDS_CHARS,
     Millimetres, SearchAnswer, collection_request, collections_request, icon_svg, icon_svg_mm,
@@ -57,7 +62,8 @@ pub use record_envelope::{
 pub use record_kind::{Family, KindRead, record_kind};
 pub use record_merge::{CONFLICT_SUFFIX, MergeReason, RecordMerge, conflict_id, merge_record};
 pub use request::{
-    READY_ADDRESS, READY_HOST, Request, SourceKind, base_address, host_of, is_ready,
+    READY_ADDRESS, READY_HOST, READY_STITCH_FONTS_ADDRESS, Request, SourceKind, base_address,
+    host_of, is_ready, is_ready_stitch_fonts,
 };
 pub use search::{
     MAX_QUERY_CHARS, Scratch, SearchIndex, WEIGHT_ALIAS, WEIGHT_CATEGORY, WEIGHT_KEYWORD,

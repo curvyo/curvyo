@@ -231,7 +231,7 @@ impl Session {
 
     /// The centre of the visible canvas in document millimetres, or the page's centre when the
     /// canvas has no size yet.
-    fn import_centre(&self) -> Point {
+    pub(in crate::session) fn import_centre(&self) -> Point {
         let (width, height) = self.viewport.canvas_size();
         if width > 0.0 && height > 0.0 {
             return self.viewport_centre();

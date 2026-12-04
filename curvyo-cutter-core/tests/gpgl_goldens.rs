@@ -52,6 +52,7 @@ fn operation(values: &CutterValues, kind: OpKind, outline: ItemOutline) -> JobOp
         items: vec![JobItem {
             outlines: vec![outline],
             stacking: 0,
+            design: 0,
         }],
         material: None,
     }

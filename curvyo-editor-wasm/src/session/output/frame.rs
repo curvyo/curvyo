@@ -112,6 +112,10 @@ impl Session {
     /// The frame text of the active laser page for the connector, `shape` read now; `None` while
     /// the page cannot be framed. Nothing is written to the project and no history step is made.
     pub fn frame_bytes(&self, shape: FrameShape) -> Option<Vec<u8>> {
+        // A CNC page frames its toolpath at the safe height (`specs/0161` criterion 98).
+        if self.active_cnc().is_some() {
+            return self.cnc_frame_bytes(shape);
+        }
         let job = self.laser_job()?;
         let frame = self.frame_of(&job);
         frame_cause(&job, frame).is_none().then_some(())?;
@@ -122,6 +126,10 @@ impl Session {
     /// The head ring at the controller's position; whether the page has a job to place it on.
     /// `relative` for Head position: the position is the offset from where the frame began.
     pub fn set_frame_head(&mut self, x_mm: f64, y_mm: f64, relative: bool) -> bool {
+        if let Some(place) = self.cnc_frame_head_place(x_mm, y_mm) {
+            self.output.frame_head = Some(FrameHead(place));
+            return true;
+        }
         let Some(job) = self.laser_job() else {
             return false;
         };

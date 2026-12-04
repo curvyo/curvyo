@@ -18,15 +18,19 @@
 
 mod circular_fill;
 mod clamp_path;
+mod clip;
 mod contour_fill;
+mod cross_stitch;
 mod eulerize;
 mod fill_underlay;
 mod graph;
 mod guided_fill;
+pub mod lettering;
 mod line;
 mod meander_fill;
 mod multigraph;
 mod offset;
+mod patterns;
 mod polygon;
 mod prng;
 mod running_stitch;
@@ -34,6 +38,7 @@ mod satin_column;
 mod satin_zigzag;
 mod segment_index;
 mod smoothing;
+mod tartan;
 mod tatami_fill;
 mod ties;
 mod tile_svg;
@@ -48,6 +53,7 @@ pub const LICENSE_TEXT: &str = include_str!("../LICENSE");
 
 pub use circular_fill::{Circular, circular_fill, circular_fill_travel};
 pub use contour_fill::{ContourFill, ContourStrategy, contour_fill};
+pub use cross_stitch::{CrossMethod, CrossStitch, cross_stitch};
 pub use fill_underlay::{FillUnderlay, fill_underlay, fill_underlay_travel};
 pub use guided_fill::{
     Guided, extend_guide, guided_copy_rows, guided_fallback, guided_fallback_travel, guided_fill,
@@ -55,12 +61,14 @@ pub use guided_fill::{
 };
 pub use meander_fill::{Meander, meander_fill};
 pub use offset::Join;
+pub use patterns::{PatternLines, add_pattern_points};
 pub use running_stitch::{RUNNING_TOLERANCE, bean_stitch, repeat_passes, running_stitch};
 pub use satin_column::{
     CentreWalk, ContourUnderlay, SatinColumn, SatinColumnSettings, Subpath, ZigzagUnderlay,
     satin_column,
 };
 pub use satin_zigzag::satin_zigzag;
+pub use tartan::{Stripe, Tartan, TartanRun, tartan_fill};
 pub use tatami_fill::{
     Tatami, TravelEnds, tatami_fill, tatami_fill_rows, tatami_fill_rows_travel, tatami_fill_travel,
     tatami_row_count,

@@ -19,6 +19,8 @@ pub enum JogAxis {
     X,
     /// The Y axis.
     Y,
+    /// The Z axis of a CNC machine (`specs/0161` criterion 96).
+    Z,
 }
 
 impl JogAxis {
@@ -28,6 +30,7 @@ impl JogAxis {
         match self {
             Self::X => 0,
             Self::Y => 1,
+            Self::Z => 2,
         }
     }
 
@@ -37,6 +40,7 @@ impl JogAxis {
         match self {
             Self::X => 'X',
             Self::Y => 'Y',
+            Self::Z => 'Z',
         }
     }
 }
@@ -64,6 +68,9 @@ impl JogDirection {
 /// The distance of one jog press: a closed set, never a typed number (Frage 315 A).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum JogStep {
+    /// 0.01 mm, a CNC page's finest step (`specs/0161` criterion 96).
+    #[serde(rename = "0.01")]
+    Hundredth,
     /// 0.1 mm.
     #[serde(rename = "0.1")]
     Tenth,
@@ -78,6 +85,28 @@ pub enum JogStep {
     Fifty,
 }
 
+/// What Zero X Y and Zero Z set: the head's place becomes the work zero of these axes
+/// (`specs/0161` criterion 97, adrs CN40).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ZeroAxes {
+    /// X and Y.
+    Xy,
+    /// Z.
+    Z,
+}
+
+impl ZeroAxes {
+    /// The G-code line that sets it in GRBL's first work system (`G54`).
+    #[must_use]
+    pub const fn line(self) -> &'static str {
+        match self {
+            Self::Xy => "G10 L20 P1 X0 Y0",
+            Self::Z => "G10 L20 P1 Z0",
+        }
+    }
+}
+
 /// A feed rate in millimetres per minute.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub struct Feed(pub f64);
@@ -87,6 +116,7 @@ impl JogStep {
     #[must_use]
     pub fn distance(self) -> Millimetres {
         Millimetres(match self {
+            Self::Hundredth => 0.01,
             Self::Tenth => 0.1,
             Self::One => 1.0,
             Self::Ten => 10.0,
@@ -95,10 +125,12 @@ impl JogStep {
     }
 
     /// The step's jog feed: 3,000 mm/min for 10 and 50 mm, 1,000 for 1 mm, 300 for 0.1 mm
-    /// (criterion 16); a controller caps it at its own maximum rate.
+    /// (criterion 16), 100 for 0.01 mm (`specs/0161` criterion 96, Proposal); a controller caps
+    /// it at its own maximum rate.
     #[must_use]
     pub fn feed(self) -> Feed {
         Feed(match self {
+            Self::Hundredth => 100.0,
             Self::Tenth => 300.0,
             Self::One => 1_000.0,
             Self::Ten | Self::Fifty => 3_000.0,
@@ -144,7 +176,8 @@ impl TravelBox {
 }
 
 /// The distance a jog of `delta` along `axis` may go from `from` (machine coordinates): `delta`
-/// itself, a shorter one that ends at the edge, or `None` at the edge (nothing is written).
+/// itself, a shorter one that ends at the edge, or `None` at the edge (nothing is written). The
+/// box holds X and Y only: a Z jog is not clamped (GRBL's soft limits refuse one beyond `$132`).
 #[must_use]
 pub fn clamp(
     from: [f64; 2],
@@ -153,6 +186,9 @@ pub fn clamp(
     within: &TravelBox,
 ) -> Option<Millimetres> {
     let i = axis.index();
+    if i >= 2 {
+        return (delta.0.abs() > EDGE).then_some(delta);
+    }
     let target = (from[i] + delta.0).clamp(within.min[i], within.max[i]);
     let allowed = target - from[i];
     (allowed.abs() > EDGE && allowed * delta.0 > 0.0).then_some(Millimetres(allowed))
@@ -174,6 +210,7 @@ mod tests {
     #[test]
     fn feeds_and_distances_are_the_closed_set() {
         let table = [
+            (JogStep::Hundredth, 0.01, 100.0),
             (JogStep::Tenth, 0.1, 300.0),
             (JogStep::One, 1.0, 1_000.0),
             (JogStep::Ten, 10.0, 3_000.0),
@@ -183,6 +220,14 @@ mod tests {
             assert!((step.distance().0 - distance).abs() < 1e-12);
             assert!((step.feed().0 - feed).abs() < 1e-12);
         }
+    }
+
+    #[test]
+    fn c96_a_z_jog_is_not_clamped_by_the_xy_box() {
+        assert_eq!(go([0.0, 0.0], JogAxis::Z, -2.0, &BOX), Some(-2.0));
+        assert_eq!(go([0.0, 0.0], JogAxis::Z, 0.001, &BOX), None);
+        assert_eq!(JogAxis::Z.index(), 2);
+        assert_eq!(JogAxis::Z.letter(), 'Z');
     }
 
     #[test]

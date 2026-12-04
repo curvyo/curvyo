@@ -4,8 +4,8 @@
 
 use curvyo_document_core::{NewOperation, NodeId, OperationSnapshot, SettingsStep, SettingsWrite};
 use curvyo_embroidery_core::{
-    EmbroiderySettings, Field, OpKind, SewingOrder, ThreadColour, edit_setting, fabric_fields,
-    write_overrides,
+    EmbroiderySettings, Field, OpKind, OpPatterns, SewingOrder, ThreadColour, edit_pattern,
+    edit_setting, fabric_fields, motif_repeat_length, write_overrides,
 };
 
 use super::super::Session;
@@ -23,6 +23,8 @@ struct OwnOp {
     fabric: bool,
     /// Order, Travel, Trim after and Ties (criteria 109 to 111), carried by every write.
     sewing: SewingOrder,
+    /// The motif, sett and fill pattern (criteria 147, 149, 151), carried by every write.
+    patterns: OpPatterns,
 }
 
 /// The stored settings of a new operation of `kind` (criterion 110: a new fill travels).
@@ -31,6 +33,7 @@ pub(in crate::session) fn new_settings(
     thread: ThreadColour,
 ) -> serde_json::Map<String, serde_json::Value> {
     let mut settings = EmbroiderySettings::default().write(kind, thread);
+    OpPatterns::new_of(kind).write_into(kind, &mut settings);
     write_sewing(
         &mut settings,
         SewingOrder {
@@ -166,6 +169,7 @@ impl Session {
             overrides: EmbroideryPage::overrides_of(kind, op),
             fabric: active.fabric.is_some(),
             sewing: EmbroideryPage::sewing_of(op).0,
+            patterns: EmbroideryPage::patterns_of(kind, op).0,
         })
     }
 
@@ -175,6 +179,16 @@ impl Session {
         let mut value = op.settings.write(op.kind, op.thread);
         write_overrides(&mut value, &op.overrides);
         write_sewing(&mut value, op.sewing);
+        // `adrs.md` EM52: a motif id that names no item is dropped at the next settings write.
+        let mut patterns = op.patterns.clone();
+        let gone = |motif: Option<NodeId>| motif.is_some_and(|m| self.document.object(m).is_none());
+        if gone(patterns.motif) {
+            patterns.motif = None;
+        }
+        if gone(patterns.fill.motif) {
+            patterns.fill.motif = None;
+        }
+        patterns.write_into(op.kind, &mut value);
         self.write_embroidery_op(id, value)
     }
 
@@ -236,6 +250,27 @@ impl Session {
             op.sewing = sewing;
             return Ok(self.recording_unguarded(|this| this.write_own_op(id, &op)));
         }
+        // Criteria 147 and 149: Set motif and Clear motif, each its own step.
+        if matches!(field, "motif" | "fill_pattern.motif") {
+            return self.set_embroidery_motif(id, op, text == "set");
+        }
+        // Criteria 149 and 151: a fill pattern's values ("Edit settings") and the sett ("Edit
+        // sett").
+        if let Some(edited) = edit_pattern(&op.patterns, field, text) {
+            let edited = edited?;
+            if edited == op.patterns {
+                return Ok(false);
+            }
+            op.patterns = edited;
+            if field.starts_with("sett.") {
+                return Ok(
+                    self.recording_named_counting("Edit sett".to_owned(), None, |this| {
+                        this.write_own_op(id, &op)
+                    }),
+                );
+            }
+            return Ok(self.recording_unguarded(|this| this.write_own_op(id, &op)));
+        }
         op.settings = edit_setting(op.kind, op.settings, field, text)?;
         // A value typed while a fabric applies is the operation's override (criterion 98).
         if op.fabric
@@ -246,6 +281,59 @@ impl Session {
             op.overrides.push(f);
         }
         Ok(self.recording_unguarded(|this| this.write_own_op(id, &op)))
+    }
+
+    /// Sets operation `id`'s motif to the one selected path (`set`), or clears it, as one step
+    /// "Set motif" or "Clear motif" (`ux-notes.md` 26.3): a path that runs in this operation
+    /// leaves it, and a Pattern stitch's Repeat length takes the motif's length, in the same step.
+    fn set_embroidery_motif(
+        &mut self,
+        id: NodeId,
+        mut op: OwnOp,
+        set: bool,
+    ) -> Result<bool, String> {
+        if !set {
+            if op.patterns.motif_of(op.kind).is_none() {
+                return Ok(false);
+            }
+            op.patterns.set_motif(op.kind, None);
+            return Ok(
+                self.recording_named_counting("Clear motif".to_owned(), None, |this| {
+                    this.write_own_op(id, &op)
+                }),
+            );
+        }
+        let targets = self.selection_targets().targets;
+        let [motif] = targets.as_slice() else {
+            return Err("Not one path selected".to_owned());
+        };
+        let motif = *motif;
+        if let Some(cause) = self.motif_cause(op.kind, motif) {
+            return Err(cause.to_owned());
+        }
+        if op.kind == OpKind::PatternStitch {
+            let manufacturing = self
+                .active_embroidery()
+                .and_then(|page| self.document.manufacturing(page.id));
+            let length = manufacturing
+                .and_then(|m| self.motif_outlines(&m, motif))
+                .and_then(|o| motif_repeat_length(&o));
+            if let Some(mm) = length {
+                op.settings =
+                    edit_setting(op.kind, op.settings, "repeat_length_mm", &mm.to_string())?;
+            }
+        }
+        op.patterns.set_motif(op.kind, Some(motif));
+        Ok(
+            self.recording_named_counting("Set motif".to_owned(), None, |this| {
+                // A motif is not sewn by its own operation: it leaves it in the same step.
+                let left = this
+                    .document
+                    .set_operation_members(id, &[vec![motif]], false)
+                    .unwrap_or(false);
+                this.write_own_op(id, &op) || left
+            }),
+        )
     }
 
     /// Sets the thread of operation `id` to `hex` ("#RRGGBB"), one step "Set thread colour"

@@ -60,7 +60,7 @@ pub fn write_gpgl(job: &CutterJob, page: DocumentSize, values: &CutterValues) ->
             .gpgl
             .speed_level(run.settings.speed, values.max_speed);
         command(&format!("!{level},{tool}"));
-        let force = values.force.force_of(run.settings.pressure);
+        let force = values.force.force_of(run.pressure());
         command(&format!("FX{force},{tool}"));
         // The holder path is Curvyo's (criterion 34, `adrs.md` PL26): the machine's own offset is
         // off on every operation, so a setting left by an earlier one never applies.

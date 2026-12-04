@@ -93,6 +93,9 @@ interface ValueFieldProps {
   pageSteps?: boolean;
   /** A mark drawn right after the label (the link mark of a linked value). */
   labelMark?: ReactNode;
+  /** The inside label in the 12 px muted label font of `docs/ui-elements.md` §10, so it keeps
+   * its 8 px of air to the value in a 112 px field (UX review 2026-12 P2 9). */
+  smallLabel?: boolean;
   /** It follows another field's gesture (a linked partner, `specs/0099` UX notes 12.9.3): the
    * border takes the hover strength. */
   following?: boolean;
@@ -160,6 +163,7 @@ export function ValueField({
   shiftOnlyThis = false,
   pageSteps = false,
   labelMark,
+  smallLabel = false,
   following = false,
   onPreview,
   onSettle,
@@ -329,7 +333,7 @@ export function ValueField({
             <span
               ref={labelSpan}
               aria-hidden
-              className="absolute top-1/2 left-2 flex -translate-y-1/2 items-center gap-1 text-sm text-[var(--toolbar-icon)]"
+              className={`absolute top-1/2 left-2 flex -translate-y-1/2 items-center gap-1 ${smallLabel ? "text-xs text-[var(--panel-muted-fg)]" : "text-sm text-[var(--toolbar-icon)]"}`}
             >
               {label}
               {labelMark}

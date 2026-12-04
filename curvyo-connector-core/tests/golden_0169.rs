@@ -66,6 +66,7 @@ fn the_new_keys_match_their_golden_and_every_default_is_left_out() {
         controller: ControllerConfig::GrblSerial {
             port: "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0".into(),
             baud: 115_200,
+            spindle: false,
             homing_timeout_s: 600,
         },
     };
@@ -82,6 +83,7 @@ fn the_new_keys_match_their_golden_and_every_default_is_left_out() {
         controller: ControllerConfig::GrblSerial {
             port: "/dev/ttyUSB0".into(),
             baud: 115_200,
+            spindle: false,
             homing_timeout_s: 120,
         },
         ..config

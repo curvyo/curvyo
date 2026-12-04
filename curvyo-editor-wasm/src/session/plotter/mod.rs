@@ -10,6 +10,7 @@ pub(in crate::session) mod draw;
 mod dxf_tests;
 pub(in crate::session) mod effect;
 mod export;
+pub(in crate::session) use export::send_shape;
 #[cfg(test)]
 mod gpgl_tests;
 pub(in crate::session) mod job;
@@ -20,6 +21,8 @@ mod material_view;
 pub(in crate::session) mod materials;
 mod operations;
 mod play;
+#[cfg(test)]
+mod send_tests;
 pub(in crate::session) mod test_cut;
 #[cfg(test)]
 mod tests;
@@ -28,6 +31,9 @@ mod tools2_tests;
 #[cfg(test)]
 mod tools_tests;
 mod view_json;
+mod weeding_row;
+#[cfg(test)]
+mod weeding_tests;
 
 use curvyo_cutter_core::{CutterCopy, CutterProfile, OpKind, PROCESS_ID, read_copy, read_record};
 use curvyo_document_core::{ManufacturingSnapshot, NodeId, OperationSnapshot, Page};

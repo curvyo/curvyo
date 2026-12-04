@@ -144,7 +144,8 @@ pub fn read_font_library(text: &str) -> Result<FontLibrary, FontLibraryFileError
         if over.added.intersection(&over.removed).next().is_some() {
             return Err(broken(format!("overrides.{id} adds and removes one font")));
         }
-        if !over.added.is_empty() || !over.removed.is_empty() {
+        // Embroidery is automatic only: an override of it is never written and never read.
+        if tag != BuiltInTag::Embroidery && (!over.added.is_empty() || !over.removed.is_empty()) {
             library.overrides.insert(tag, over);
         }
     }

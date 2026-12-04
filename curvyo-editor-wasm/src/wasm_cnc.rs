@@ -102,6 +102,21 @@ impl WasmSession {
         self.session.set_cnc_material(name)
     }
 
+    /// The Stock switch of the active CNC page (`specs/0161-cnc-output` criterion 124), one
+    /// step "Stock". Whether it changed.
+    pub fn set_cnc_stock(&mut self, on: bool) -> bool {
+        self.session.set_cnc_stock(on)
+    }
+
+    /// A stock field of the active CNC page (criterion 124), one step "Edit stock": the field
+    /// message, empty when taken.
+    pub fn edit_cnc_stock(&mut self, field: &str, text: &str) -> String {
+        self.session
+            .edit_cnc_stock(field, text)
+            .err()
+            .unwrap_or_default()
+    }
+
     /// Group by tool on the CNC page (`specs/0161` criterion 73); whether it changed.
     pub fn set_cnc_group_by_tool(&mut self, on: bool) -> bool {
         self.session.set_cnc_group_by_tool(on)

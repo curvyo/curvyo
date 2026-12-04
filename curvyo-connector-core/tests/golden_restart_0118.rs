@@ -49,6 +49,7 @@ fn status(state: State, line: u32, entering: bool) -> Message {
         work_offset: Some([-400.0, -300.0, 0.0].map(Millimetres)),
         frame_id: None,
         target: None,
+        tool_change: None,
     }
 }
 

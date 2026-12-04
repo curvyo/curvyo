@@ -1,4 +1,4 @@
-//! The message types of protocol version 0 (ADR 0035 §6) as plain data.
+//! The message types of protocol version 1 (ADR 0035 §6, ADR 0097 §8) as plain data.
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::admin::{ClientEntry, ConnectorMode, LogName, Role, Secret};
 use crate::config::ConnectorConfig;
 use crate::focus::{Pulse, within_reach};
-use crate::jog::{JogAxis, JogDirection, JogStep};
+use crate::jog::{JogAxis, JogDirection, JogStep, ZeroAxes};
 use crate::millimetres::Millimetres;
 
 /// What a job is: the work itself or its outline traced with the laser off.
@@ -16,6 +16,52 @@ pub enum JobKind {
     Job,
     /// The frame: the job's outline, the laser off (`specs/0118` 2b).
     Frame,
+}
+
+/// The command language of a job and of a controller (`specs/0159` criterion 94, adrs PL29).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Dialect {
+    /// G-code, one command per line (GRBL).
+    Gcode,
+    /// HPGL, one command per line.
+    Hpgl,
+    /// GP-GL, each command ended by ETX (0x03).
+    Gpgl,
+}
+
+impl Dialect {
+    /// The byte that ends one command: LF, or ETX for GP-GL.
+    #[must_use]
+    pub const fn command_end(self) -> u8 {
+        match self {
+            Self::Gcode | Self::Hpgl => b'\n',
+            Self::Gpgl => 0x03,
+        }
+    }
+
+    /// The commands of `text`: each ended by [`Dialect::command_end`], and a last one without it.
+    #[must_use]
+    pub fn command_count(self, text: &str) -> u32 {
+        let end = self.command_end();
+        let ended = text.bytes().filter(|&b| b == end).count();
+        let open = usize::from(!text.is_empty() && text.as_bytes().last() != Some(&end));
+        u32::try_from(ended + open).unwrap_or(u32::MAX)
+    }
+}
+
+const fn gcode() -> Dialect {
+    Dialect::Gcode
+}
+
+/// What a G-code machine drives (`specs/0161` criterion 101, adrs PL29).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum JobMode {
+    /// A laser: GRBL's laser mode on.
+    Laser,
+    /// A spindle or a knife: GRBL's laser mode off.
+    Spindle,
 }
 
 /// Why a submitted job is refused.
@@ -39,6 +85,10 @@ pub enum RejectReason {
     ListFull,
     /// A frame holds a line a frame may not (`specs/0118` 2b, adrs F3): the laser could turn on.
     NotAFrame,
+    /// The job's dialect is not the controller's (`specs/0159` criterion 95).
+    DialectMismatch,
+    /// The G-code job's mode is not the controller's, or it names none (`specs/0161` 101).
+    ModeMismatch,
 }
 
 /// How a job ended.
@@ -118,6 +168,12 @@ pub struct ControllerInfo {
     pub name: String,
     /// Its firmware version ("1.1h").
     pub firmware: String,
+    /// The language it speaks (protocol 1); G-code in a `Welcome` of protocol 0.
+    #[serde(default = "gcode")]
+    pub dialect: Dialect,
+    /// What a G-code controller drives; absent for the others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<JobMode>,
     /// The serial port the connector uses; absent for the fake controller.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub port: Option<String>,
@@ -264,6 +320,11 @@ pub enum Message {
         name: String,
         /// Job or frame.
         kind: JobKind,
+        /// The job's language (protocol 1).
+        dialect: Dialect,
+        /// What the G-code job drives; required for `gcode`, absent for the others.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mode: Option<JobMode>,
         /// Size of the whole text in bytes.
         bytes: u64,
         /// SHA-256 of the text, lower-case hex.
@@ -309,6 +370,12 @@ pub enum Message {
     },
     /// Keeps a held jog alive; the connector stops it when none arrives for 300 ms.
     JogKeep,
+    /// Makes the head's place the work zero of `axes` (GRBL `G10 L20 P1`); an owner only, in
+    /// the states a jog is taken in and during the hold at a tool change (`specs/0161` 97).
+    SetZero {
+        /// X and Y, or Z.
+        axes: ZeroAxes,
+    },
     /// Ends a jog at once (a released press); not `Stop`: outside a jog it does nothing.
     JogStop,
     /// Moves the head, laser off, to a point in job file coordinates and, with `pulse`, fires one
@@ -530,6 +597,10 @@ pub enum Message {
         /// moves, pulses or waits (`specs/0118` 2d); left out otherwise.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         target: Option<[Millimetres; 2]>,
+        /// The job holds at a tool change's `M0` (`specs/0161` 99): the comment before it, or
+        /// empty; through a jog or Home of the hold too. Left out otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tool_change: Option<String>,
     },
     /// A refusal that keeps the connection open, except where stated.
     Error {

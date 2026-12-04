@@ -23,6 +23,9 @@ fn details(name: &str, size: u64) -> FontDetails {
         favourite: true,
         cuttable: CuttableChoice::Yes,
         documents: Vec::new(),
+        kind: curvyo_document_core::FontEntryKind::File,
+        stitch: None,
+        origin: None,
     }
 }
 
@@ -353,4 +356,108 @@ fn a_version_two_list_golden_reads_back() {
     let off = list.font_entry(&hash(2)).unwrap();
     assert!(!off.sync && off.details.is_none());
     assert_eq!(list.entries(LibraryKind::Machine).len(), 1);
+}
+
+/// `specs/0160-embroidery` EM59: an Ink/Stitch entry round-trips with its kind; a font file
+/// writes no `kind` register; switching it off leaves only the marker.
+#[test]
+fn em59_an_inkstitch_entry_round_trips_and_a_font_file_writes_no_kind() {
+    let list = LibraryList::new(1);
+    list.font_set(&hash(1), &details("a.ttf", 10)).unwrap();
+    assert!(
+        !state_registers(&list)
+            .iter()
+            .any(|line| line.contains(".kind="))
+    );
+    let mut zip = details("Abril.zip", 20);
+    zip.kind = curvyo_document_core::FontEntryKind::InkStitch;
+    list.font_set(&hash(2), &zip).unwrap();
+    assert_eq!(list.font_entry(&hash(2)).unwrap().details, Some(zip));
+    assert!(
+        state_registers(&list)
+            .iter()
+            .any(|line| line.starts_with(&format!("{}.kind=", hash(2).as_str())))
+    );
+    list.font_switch_off(&hash(2)).unwrap();
+    assert!(
+        !state_registers(&list)
+            .iter()
+            .any(|line| line.contains(".kind="))
+    );
+}
+
+/// EM59: a later build's kind reads as `Unknown` and counts in the budget.
+#[test]
+fn em59_an_entry_of_a_later_kind_reads_as_unknown_and_counts() {
+    let list = LibraryList::new(1);
+    list.font_set(&hash(1), &details("a.zz", 1_000)).unwrap();
+    let doc = loro::LoroDoc::new();
+    doc.import(&list.snapshot().unwrap()).unwrap();
+    doc.get_map("fonts")
+        .insert(&format!("{}.kind", hash(1).as_str()), "zz_later")
+        .unwrap();
+    doc.commit();
+    let read =
+        LibraryList::from_snapshot(5, &doc.export(loro::ExportMode::Snapshot).unwrap()).unwrap();
+    let entry = read.font_entry(&hash(1)).unwrap();
+    assert_eq!(
+        entry.details.unwrap().kind,
+        curvyo_document_core::FontEntryKind::Unknown
+    );
+    assert_eq!(read.font_total_bytes(), 1_000);
+}
+
+fn stitch_of(seed: u8, size: u64) -> FontDocument {
+    FontDocument {
+        hash: hash(seed),
+        size,
+        name: "abril.stitch.zip".to_owned(),
+    }
+}
+
+/// `specs/0160-embroidery` EM66: an installed catalogue font round-trips with its stitch zip and
+/// origin, a plain font writes neither register, and an unknown register still reads.
+#[test]
+fn em66_stitch_and_origin_round_trip_and_a_plain_font_writes_neither() {
+    let list = LibraryList::new(1);
+    list.font_set(&hash(1), &details("a.ttf", 10)).unwrap();
+    let plain = state_registers(&list).join("\n");
+    assert!(!plain.contains(".stitch=") && !plain.contains(".origin="));
+    let mut font = details("abril.ttf", 20);
+    font.stitch = Some(stitch_of(7, 30));
+    font.origin = Some("https://example.com/c/#fonts/abril".to_owned());
+    list.font_set(&hash(2), &font).unwrap();
+    assert_eq!(list.font_entry(&hash(2)).unwrap().details, Some(font));
+    let doc = loro::LoroDoc::new();
+    doc.import(&list.snapshot().unwrap()).unwrap();
+    doc.get_map("fonts")
+        .insert(&format!("{}.later", hash(2).as_str()), "x")
+        .unwrap();
+    doc.commit();
+    let read =
+        LibraryList::from_snapshot(5, &doc.export(loro::ExportMode::Snapshot).unwrap()).unwrap();
+    assert!(read.font_entry(&hash(2)).is_some());
+    list.font_switch_off(&hash(2)).unwrap();
+    let off = state_registers(&list).join("\n");
+    assert!(!off.contains(".stitch=") && !off.contains(".origin="));
+}
+
+/// EM66: the stitch zip counts in the font budget, once per hash.
+#[test]
+fn em66_the_stitch_zip_counts_in_the_budget() {
+    let list = LibraryList::new(1);
+    let mut font = details("abril.ttf", 20);
+    font.stitch = Some(stitch_of(7, 30));
+    list.font_set(&hash(2), &font).unwrap();
+    assert_eq!(list.font_total_bytes(), 50);
+    let mut other = details("other.ttf", 5);
+    other.stitch = Some(stitch_of(7, 30));
+    list.font_set(&hash(3), &other).unwrap();
+    assert_eq!(list.font_total_bytes(), 55);
+    let mut huge = details("big.ttf", 5);
+    huge.stitch = Some(stitch_of(8, MAX_SYNCED_FONT_BYTES + 1));
+    assert!(matches!(
+        list.font_check_budget(&hash(4), &huge),
+        Err(FontBudgetError::TooLarge { .. })
+    ));
 }

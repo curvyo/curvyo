@@ -265,6 +265,9 @@ impl Session {
         let real = mode == FitMode::RealSize;
         let notice = join_notices(fill_notice(empty.len(), skipped, &scales, real), &reports);
         self.select_copies(&reports);
+        // The read of the filled document is made once, here: the Into slot list that follows
+        // and the next frame both use it (`specs/0154-library-into-slots` criterion 8).
+        let _ = self.document_read();
         Ok(SlotDrop {
             refused: None,
             notice,

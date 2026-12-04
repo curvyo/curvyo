@@ -27,7 +27,7 @@ pub struct LocalView<'a> {
     pub index: &'a LibraryIndex,
 }
 
-fn item(kind: ItemKind, name: &str, source: usize) -> BrowseItem {
+pub(crate) fn item(kind: ItemKind, name: &str, source: usize) -> BrowseItem {
     BrowseItem {
         kind,
         name: name.to_owned(),
@@ -50,6 +50,8 @@ fn item(kind: ItemKind, name: &str, source: usize) -> BrowseItem {
         font_note: String::new(),
         licence: None,
         author: String::new(),
+        install: String::new(),
+        glyphs: 0,
     }
 }
 
@@ -201,6 +203,7 @@ fn push_templates(list: &mut BrowseList, view: &OnlineSourceView<'_>) {
             }
         }
     }
+    crate::library_browser_fonts::push_fonts(list, view, at);
 }
 
 fn push_sets(list: &mut BrowseList, view: &OnlineSourceView<'_>) {

@@ -45,6 +45,9 @@ export const KIND_WORDS: Record<OperationKind, string> = {
   meander: "Meander",
   circular: "Circular",
   gradient: "Gradient",
+  pattern_stitch: "Pattern stitch",
+  cross_stitch: "Cross stitch",
+  tartan: "Tartan",
   profile_outside: "Profile outside",
   profile_inside: "Profile inside",
   profile_on_line: "Profile on the line",
@@ -285,4 +288,11 @@ export function nameKeyAction(key: string, altKey: boolean, armed: boolean): Nam
  * keep it on the row; leaving the field by a press elsewhere (a blur) does not take it back. */
 export function focusAfterRename(reason: "enter" | "escape" | "blur"): boolean {
   return reason !== "blur";
+}
+
+/** The index of the first row of `after` appended behind every row of `before`, when `before`'s
+ * rows are all still there in the same order and at least one is; else `null`. */
+export function firstAppended(before: string[], after: string[]): number | null {
+  if (before.length === 0 || after.length <= before.length) return null;
+  return before.every((key, index) => after[index] === key) ? before.length : null;
 }

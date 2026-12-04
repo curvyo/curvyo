@@ -65,3 +65,23 @@ fn ac3_a_wipe_keeps_the_fonts_a_text_uses_and_drops_the_rest() {
     assert!(d.asset(&kept).is_some());
     assert!(d.asset(&gone).is_none());
 }
+
+/// `specs/0160-embroidery` criterion 168, EM60: a text in an Ink/Stitch font names its zip but is
+/// never embedded, so its saved file keeps no asset under the zip's hash.
+#[test]
+fn c168_a_stitch_text_is_not_a_used_font_and_keeps_no_asset() {
+    let zip = b"an ink/stitch font zip".as_slice();
+    let mut d = Document::new(1);
+    let mut font = font_of(zip, 0);
+    font.kind = FontKind::Stitch;
+    add_text(&d, "A", &font);
+    assert_eq!(d.used_fonts(), Vec::new());
+    assert!(d.used_font_hashes().is_empty());
+    let held = d.insert_asset(zip).unwrap();
+    d.wipe_history().unwrap();
+    assert!(d.asset(&held).is_none());
+    let opened = unpack(2, &pack(&d, "t").unwrap()).unwrap();
+    assert!(opened.asset(&held).is_none());
+    let text = opened.text(opened.object_ids()[0]).unwrap();
+    assert_eq!(text.font.kind, FontKind::Stitch);
+}

@@ -5,7 +5,7 @@
 use curvyo_cnc_core::{GcodeHeader, OutputFormat, write_gcode};
 
 use super::super::Session;
-use super::super::output::SentJobFile;
+use super::super::output::{SendShape, SentJobFile};
 
 /// A CNC job file for the save dialog.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,6 +68,12 @@ impl Session {
     /// written to the project.
     pub fn cnc_send_job(&mut self) -> Option<SentJobFile> {
         let (profile_id, address) = self.cnc_connector()?;
+        // `0161` criterion 101: a spindle job never goes to a connector in laser mode; nor
+        // without a pairing, as on a laser page (`0125` S3).
+        if self.family_link_cause().is_some() || self.send_shape_cause(SendShape::SPINDLE).is_some()
+        {
+            return None;
+        }
         let export = self.cnc_export()?;
         let state = &mut self.manufacturing.cnc;
         state.sent = Some(String::from_utf8_lossy(&export.bytes).into_owned());
@@ -79,6 +85,7 @@ impl Session {
             profile_id,
             address,
             token,
+            shape: SendShape::SPINDLE,
         })
     }
 }
@@ -120,9 +127,11 @@ pub fn paused_line(job: &str, answered: usize) -> Option<String> {
 
 impl Session {
     /// The Paused line of the CNC job this session sent last, held after `answered` lines
-    /// (criterion 79); `None` without one or at a pause that is no tool change.
+    /// (criterion 79); `None` without one, at a pause that is no tool change and off a CNC page
+    /// (a plotter page shares the footer, `specs/0159` criterion 99).
     #[must_use]
     pub fn cnc_paused_line(&self, answered: usize) -> Option<String> {
+        self.active_cnc()?;
         paused_line(self.manufacturing.cnc.sent.as_deref()?, answered)
     }
 }

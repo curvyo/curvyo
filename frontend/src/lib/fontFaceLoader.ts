@@ -90,7 +90,9 @@ export function loadFace(face: ListedFace, done: () => void): void {
   faceCounter += 1;
   const name = `curvyo-face-${faceCounter}`;
   const source = readFaceBytes(face);
-  if (face.singleLine) {
+  // A single-line face and an Ink/Stitch font (a zip, no CSS font) draw their names through the
+  // engine (`specs/0076` criterion 6, `specs/0160-embroidery` UX notes 27.3).
+  if (face.singleLine || face.stitch) {
     void source
       .then((buffer) => {
         const bytes = new Uint8Array(buffer);

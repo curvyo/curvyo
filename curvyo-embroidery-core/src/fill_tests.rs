@@ -24,6 +24,7 @@ fn rect(x: f64, y: f64, w: f64, h: f64) -> PlanItem {
         guide: None,
         centre: None,
         sewing: crate::ItemSewing::default(),
+        lettering: None,
     }
 }
 

@@ -44,6 +44,7 @@ pub fn glyph_cell(face: &Face, c: char) -> Option<GlyphCell> {
             .glyphs
             .get(usize::try_from(glyph).unwrap_or(0))
             .map_or(0.0, |(advance, _)| advance / font.units_per_em),
+        Source::Stitch(font) => font.advance(glyph),
     };
     Some(GlyphCell {
         empty: outline.path.elements().is_empty(),

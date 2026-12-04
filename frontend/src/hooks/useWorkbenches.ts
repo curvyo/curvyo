@@ -256,6 +256,10 @@ export function useWorkbenches(editor: EditorSession) {
       useFabric: (id: string) => run((session) => session.use_fabric(id)) ?? false,
       /** The CNC page's Material ("Default" or a Feeds row's name), one step. */
       useCncMaterial: (name: string) => run((session) => session.set_cnc_material(name)) ?? false,
+      /** The CNC page's Stock switch (`specs/0161` criterion 124), one step "Stock". */
+      setCncStock: (on: boolean) => run((session) => session.set_cnc_stock(on)) ?? false,
+      /** A stock field (criterion 124), one step "Edit stock": the field message, empty when taken. */
+      editCncStock: (field: string, text: string) => run((session) => session.edit_cnc_stock(field, text)) ?? "",
       /** Save to library of the page's missing fabric (criterion 100). */
       saveFabric: () => run((session) => session.save_fabric_to_library()) ?? false,
     },

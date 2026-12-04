@@ -28,3 +28,11 @@ export function playKeyAction(key: string): PlayKeyAction | null {
       return null;
   }
 }
+
+/** The needle points an arrow key steps on an embroidery page's slider (`0160` E11): one, ten
+ * with Shift (Proposal); `null` for every other key, which keeps its percent or jump. */
+export function stitchStep(key: string, shift: boolean): number | null {
+  const action = playKeyAction(key);
+  if (action?.kind !== "step" || Math.abs(action.percent) !== 1) return null;
+  return action.percent * (shift ? 10 : 1);
+}

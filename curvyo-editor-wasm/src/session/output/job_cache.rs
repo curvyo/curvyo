@@ -262,16 +262,22 @@ impl Session {
         }
     }
 
-    /// Whether the views read a stale job: the host calls [`Session::advance_job`] in ticks.
+    /// Whether the views read a stale job, or a CNC page's height map is being built
+    /// (`specs/0161` criterion 115): the host calls [`Session::advance_job`] in ticks.
     #[must_use]
     pub fn job_pending(&self) -> bool {
+        self.laser_job_pending() || self.cnc_material_pending()
+    }
+
+    /// Whether the laser views read a stale job.
+    fn laser_job_pending(&self) -> bool {
         self.settled_job().is_some_and(|(_, stale)| stale)
     }
 
     /// The host's 300 ms mark of a pending job (UX notes P35): from now until the job is built,
     /// the views show the stale job's times and lengths as "…".
     pub fn show_stale_words(&self) {
-        self.output.job.stale_words.set(self.job_pending());
+        self.output.job.stale_words.set(self.laser_job_pending());
     }
 
     /// Whether the views write a stale job's times and lengths as "…".
@@ -285,7 +291,10 @@ impl Session {
     pub fn advance_job(&self) -> bool {
         let cache = &self.output.job;
         let pendings = cache.pendings.get();
-        if !self.job_pending() || cache.pendings.get() != pendings {
+        if !self.laser_job_pending() {
+            return self.cnc_material_advance();
+        }
+        if cache.pendings.get() != pendings {
             return false;
         }
         if cache.prepared.get() {

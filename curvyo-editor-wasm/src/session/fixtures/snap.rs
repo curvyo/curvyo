@@ -91,10 +91,17 @@ impl Session {
             return Vec::new();
         }
         if !every_page {
-            return self
+            let mut targets = self
                 .active_fixtures()
                 .map(|f| targets_of(&f))
                 .unwrap_or_default();
+            // The stock's corners and centre (`specs/0161-cnc-output` UX N54).
+            targets.extend(
+                self.cnc_stock_snap_points()
+                    .into_iter()
+                    .map(|p| SnapTarget::point(p, (p, p), TargetKind::Fixture)),
+            );
+            return targets;
         }
         self.available_page_fixtures()
             .iter()

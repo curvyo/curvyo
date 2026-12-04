@@ -59,6 +59,7 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
                 work_offset: None,
                 frame_id: None,
                 target: None,
+                tool_change: None,
             },
         ),
         (
@@ -78,6 +79,7 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
                 work_offset: None,
                 frame_id: None,
                 target: None,
+                tool_change: None,
             },
         ),
         (
@@ -97,6 +99,7 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
                 work_offset: None,
                 frame_id: None,
                 target: None,
+                tool_change: None,
             },
         ),
         (
@@ -106,6 +109,8 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
                 controller: Some(ControllerInfo {
                     name: "GRBL".into(),
                     firmware: "1.1h".into(),
+                    dialect: curvyo_connector_core::Dialect::Gcode,
+                    mode: Some(curvyo_connector_core::JobMode::Laser),
                     port: Some("/dev/ttyUSB0".into()),
                     baud: Some(115_200),
                     settings: Some(ControllerSettings {

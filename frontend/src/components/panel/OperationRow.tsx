@@ -107,6 +107,8 @@ function TickBox({ row, actions }: { row: Row; actions: RowActions }) {
 export function OperationRowView(props: RowProps) {
   const { row, index, renaming, armed, actions } = props;
   const unknown = row.kind === "unknown";
+  /** A family row (plotter, embroidery, CNC) has a body; its longer kind names need line 1. */
+  const family = row.body !== null && !unknown;
   const key = `${row.id.peer}:${row.id.counter}`;
   return (
     <li
@@ -117,7 +119,7 @@ export function OperationRowView(props: RowProps) {
       aria-selected={props.open}
       {...{ [ARM_ZONE]: `op:${key}` }}
       style={{ height: props.height }}
-      className={`relative flex flex-col rounded-[5px] px-1 ${props.unfolded ? "" : "overflow-hidden"} has-[[data-row-name]:focus-visible]:ring-2 has-[[data-row-name]:focus-visible]:ring-inset has-[[data-row-name]:focus-visible]:ring-[var(--editor-accent)] ${props.open ? "bg-[var(--value-fill)]" : ""} ${props.dropping ? "bg-[var(--value-fill)] outline outline-[1.5px] -outline-offset-[1.5px] outline-[var(--editor-accent)]" : ""} ${props.dragSource ? "outline outline-[1.5px] -outline-offset-[1.5px] outline-dashed outline-[var(--drag-ghost)]" : ""}`}
+      className={`group/row relative flex flex-col rounded-[5px] px-1 ${props.unfolded ? "" : "overflow-hidden"} has-[[data-row-name]:focus-visible]:ring-2 has-[[data-row-name]:focus-visible]:ring-inset has-[[data-row-name]:focus-visible]:ring-[var(--editor-accent)] ${props.open ? "bg-[var(--value-fill)]" : ""} ${props.dropping ? "bg-[var(--value-fill)] outline outline-[1.5px] -outline-offset-[1.5px] outline-[var(--editor-accent)]" : ""} ${props.dragSource ? "outline outline-[1.5px] -outline-offset-[1.5px] outline-dashed outline-[var(--drag-ghost)]" : ""}`}
     >
       {props.insertion ? (
         <div
@@ -193,19 +195,12 @@ export function OperationRowView(props: RowProps) {
           </>
         )}
         {renaming ? null : <TrashButton row={row} armed={armed} actions={actions} />}
-        {renaming || unknown ? null : (
+        {renaming || unknown || family ? null : (
+          // A laser row keeps its arrows in line 1, a missing one as a gap so the columns align.
           <>
             <span className="w-1 shrink-0" />
-            {props.canUp ? (
-              <ArrowButton row={row} up actions={actions} />
-            ) : (
-              <span className="h-6 w-6 shrink-0" aria-hidden />
-            )}
-            {props.canDown ? (
-              <ArrowButton row={row} up={false} actions={actions} />
-            ) : (
-              <span className="h-6 w-6 shrink-0" aria-hidden />
-            )}
+            {props.canUp ? <ArrowButton row={row} up actions={actions} /> : <span className="h-6 w-6 shrink-0" aria-hidden />}
+            {props.canDown ? <ArrowButton row={row} up={false} actions={actions} /> : <span className="h-6 w-6 shrink-0" aria-hidden />}
           </>
         )}
       </div>
@@ -218,6 +213,17 @@ export function OperationRowView(props: RowProps) {
           <NumbersLines row={row} />
         </div>
       </Tooltip>
+      {family && !renaming && (props.canUp || props.canDown) ? (
+        // A family row's arrows lie over the right end of lines 2 and 3 on hover or focus, so the
+        // name keeps its whole width in every state (UX review 2026-12 P1 6, R2).
+        <span
+          data-row-arrows
+          className={`absolute right-1 top-[26px] hidden rounded-[5px] pointer-coarse:top-[34px] group-hover/row:flex group-focus-within/row:flex ${armed ? "bg-[var(--destructive-soft)]" : props.open || props.dropping ? "bg-[var(--value-fill)]" : "bg-[var(--panel-bg)]"}`}
+        >
+          {props.canUp ? <ArrowButton row={row} up actions={actions} /> : <span className="h-6 w-6 shrink-0" aria-hidden />}
+          {props.canDown ? <ArrowButton row={row} up={false} actions={actions} /> : null}
+        </span>
+      ) : null}
       </div>
       {props.body}
     </li>

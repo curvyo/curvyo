@@ -2,7 +2,8 @@
 // 8): an icon drawn from its body as an `<img>` of a `blob:` URL (never inline markup), a
 // template's thumbnail or a page's stored picture, each asked once the tile has been in the page
 // for 100 ms; until then a quiet bar, never another icon.
-import { FileText, Files, TriangleAlert } from "lucide-react";
+import { Check, FileText, Files, RefreshCw, TriangleAlert } from "lucide-react";
+import { FontSpecimen } from "@/components/libraryBrowser/FontSpecimen";
 import { GLYPH, SMALL_GLYPH } from "@/components/ui/looks";
 import { useEffect, useState } from "react";
 
@@ -26,7 +27,7 @@ function usePicture(words: TileWords): string | null {
     icon ? (heldIconTile(words.host, words.prefix, words.name)?.url ?? null) : null,
   );
   useEffect(() => {
-    if (words.refusal || (!icon && !words.picture)) {
+    if (words.refusal || (!icon && !words.picture) || words.kind === "font") {
       return;
     }
     let live = true;
@@ -88,7 +89,13 @@ export function ItemPreview({
   }
   return (
     <div className="relative flex items-center justify-center overflow-hidden" style={{ width: size, height: size }}>
-      {url ? (
+      {words.kind === "font" ? (
+        words.picture ? (
+          <FontSpecimen host={words.host} path={words.path.join("/")} width={size} height={size} />
+        ) : (
+          <span className="px-1 text-center text-sm text-[var(--toolbar-icon)]">{words.name}</span>
+        )
+      ) : url ? (
         words.kind === "icon" ? (
           <img src={url} alt="" draggable={false} style={{ width: size * 0.75, height: size * 0.75 }} />
         ) : (
@@ -110,6 +117,18 @@ export function ItemPreview({
           style={{ width: size * 0.6, height: Math.max(4, size / 4) }}
         />
       )}
+      {words.kind === "font" && (words.install === "installed" || words.install === "update") ? (
+        <Tooltip side="bottom" content={words.install === "installed" ? "Installed" : "Update available"}>
+          <span
+            role="img"
+            aria-label={words.install === "installed" ? "Installed" : "Update available"}
+            className="absolute right-1 bottom-1 flex h-4 items-center gap-0.5 rounded-[5px] border border-[var(--tile-edge)] bg-[var(--panel-bg)] px-1 text-[11px] text-[var(--toolbar-icon)]"
+          >
+            {words.install === "installed" ? <Check {...SMALL_GLYPH} aria-hidden /> : <RefreshCw {...SMALL_GLYPH} aria-hidden />}
+            {words.install === "update" && size >= 128 ? "Update" : null}
+          </span>
+        </Tooltip>
+      ) : null}
       {words.pages > 1 ? (
         // A press on the chip shows the pages, as Show pages (H4); a 24 px target around it.
         <Tooltip side="bottom" content="Show pages">

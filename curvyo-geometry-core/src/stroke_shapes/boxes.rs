@@ -29,36 +29,6 @@ impl StrokeBox {
     }
 }
 
-/// The convex hull of `points`, counter-clockwise in Y-up terms (monotone chain).
-pub(super) fn hull(points: &[Point]) -> Vec<Point> {
-    let mut sorted: Vec<Point> = points.to_vec();
-    sorted.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
-    sorted.dedup();
-    if sorted.len() < 3 {
-        return sorted;
-    }
-    let cross =
-        |o: Point, a: Point, b: Point| (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-    let mut lower: Vec<Point> = Vec::new();
-    for &p in &sorted {
-        while lower.len() >= 2 && cross(lower[lower.len() - 2], lower[lower.len() - 1], p) <= 0.0 {
-            lower.pop();
-        }
-        lower.push(p);
-    }
-    let mut upper: Vec<Point> = Vec::new();
-    for &p in sorted.iter().rev() {
-        while upper.len() >= 2 && cross(upper[upper.len() - 2], upper[upper.len() - 1], p) <= 0.0 {
-            upper.pop();
-        }
-        upper.push(p);
-    }
-    lower.pop();
-    upper.pop();
-    lower.extend(upper);
-    lower
-}
-
 /// The extent of `points` along the unit direction `(cos, sin)` and across it:
 /// `(min_u, max_u, min_v, max_v)`.
 fn extent_along(points: &[Point], (cos, sin): (f64, f64)) -> (f64, f64, f64, f64) {
@@ -91,7 +61,7 @@ fn box_of((u0, u1, v0, v1): (f64, f64, f64, f64), rotation: f64) -> StrokeBox {
 /// a hull edge), its rotation in (−45°, 45°]; `None` for fewer than two distinct points.
 #[must_use]
 pub fn minimum_area_box(points: &[Point]) -> Option<StrokeBox> {
-    let hull = hull(points);
+    let hull = crate::convex_hull::convex_hull(points);
     if hull.len() < 2 {
         return None;
     }

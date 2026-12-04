@@ -30,6 +30,18 @@ impl WasmSession {
         gpu: &mut Gpu,
         phases: &mut FramePhases,
     ) -> Result<(), JsValue> {
+        // A CNC page's 3D view replaces the draw list (`specs/0161` criterion 116).
+        if let Some(frame) = session.cnc_3d_frame(gpu.aspect()) {
+            let result = gpu.draw_3d(&frame);
+            if result.is_ok() {
+                session.frame_drawn();
+            } else {
+                // The tiles read for this frame were not uploaded: the next one uploads all.
+                session.forget_cnc_3d_upload();
+                session.force_frame();
+            }
+            return result;
+        }
         let frame = session.untracked_mut();
         phases.start();
         let mut draw_list = frame.frame_draw_list();
@@ -73,6 +85,8 @@ impl WasmSession {
         device_pixel_ratio: f64,
     ) -> Result<(), JsValue> {
         self.gpu = Some(Gpu::attach(canvas, width, height, device_pixel_ratio).await?);
+        // A new device has a new, empty atlas: the next 3D frame uploads every tile.
+        self.session.forget_cnc_3d_upload();
         self.set_viewport_css_size(width, height, device_pixel_ratio);
         // A new surface shows nothing yet.
         self.session.force_frame();

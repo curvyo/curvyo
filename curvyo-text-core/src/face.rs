@@ -11,6 +11,7 @@ use skrifa::{FontRef, MetadataProvider};
 use crate::error::TextError;
 use crate::glyph_list::ListedChar;
 use crate::outline::{GlyphOutline, draw_glyph};
+use crate::stitch_font::{StitchFont, StitchGlyph, looks_like_zip};
 use crate::svg_font::{SvgFont, parse_svg_font};
 
 /// How a face's glyphs are drawn (`specs/0076-single-line-fonts`, "Terms").
@@ -20,9 +21,12 @@ pub enum FaceKind {
     Outline,
     /// Open centre lines (SVG fonts): drawn with the stroke, never filled.
     SingleLine,
+    /// An Ink/Stitch embroidery font: drawn as its glyphs' shapes (closed areas), sewn as
+    /// digitised (`specs/0160-embroidery` criteria 162, 163).
+    Stitch,
 }
 
-/// Where a face's glyphs come from: two kinds exist, so an enum (`adrs.md` decision 3).
+/// Where a face's glyphs come from: an enum over the kinds (`adrs.md` decision 3).
 pub(crate) enum Source {
     /// A TrueType or OpenType face, shaped by `harfrust`, outlines by `skrifa` on demand.
     OpenType {
@@ -32,6 +36,8 @@ pub(crate) enum Source {
     },
     /// An SVG font, every glyph parsed when the face is added.
     Svg(SvgFont),
+    /// An Ink/Stitch font's zip, each glyph parsed on first use (`specs/0160-embroidery` EM56).
+    Stitch(Box<StitchFont>),
 }
 
 /// A face's metrics in em units (1.0 = the em square), y up as fonts state them.
@@ -125,6 +131,9 @@ impl Face {
         if crate::svg_font::looks_like_xml(&bytes) {
             return Self::new_svg(&bytes, index);
         }
+        if looks_like_zip(&bytes) {
+            return Self::new_stitch(&bytes, index);
+        }
         let unreadable = || TextError::Unreadable(index);
         let font_ref = FontRef::from_index(&bytes, index).map_err(|_| unreadable())?;
         font_ref.outline_glyphs().format().ok_or_else(unreadable)?;
@@ -184,13 +193,61 @@ impl Face {
         })
     }
 
-    /// Whether the face draws closed areas or open centre lines.
+    /// An Ink/Stitch font zipped in `bytes`: one face, index 0; one line is one em (its
+    /// leading), the cap height measured on its H.
+    fn new_stitch(bytes: &[u8], index: u32) -> Result<Self, TextError> {
+        if index != 0 {
+            return Err(TextError::Unreadable(index));
+        }
+        let font = StitchFont::read(bytes).map_err(|_| TextError::Unreadable(index))?;
+        let units_per_em = font.units_per_em();
+        let mut metrics = DEFAULT_METRICS;
+        let h = font.glyph_of('H');
+        metrics.cap_height = (h != 0)
+            .then(|| font.outline(h))
+            .and_then(|outline| outline.top())
+            .filter(|cap| CAP_HEIGHT_RANGE.contains(cap))
+            .unwrap_or(FALLBACK_CAP_HEIGHT);
+        Ok(Self {
+            source: Source::Stitch(Box::new(font)),
+            index,
+            units_per_em,
+            metrics,
+            listed: OnceLock::new(),
+            recognise: OnceLock::new(),
+        })
+    }
+
+    /// Whether the face draws closed areas, open centre lines or an embroidery font's shapes.
     #[must_use]
     pub const fn kind(&self) -> FaceKind {
         match self.source {
             Source::OpenType { .. } => FaceKind::Outline,
             Source::Svg(_) => FaceKind::SingleLine,
+            Source::Stitch(_) => FaceKind::Stitch,
         }
+    }
+
+    /// The elements of glyph `glyph` of an Ink/Stitch font in em units (y down, the origin on
+    /// the baseline), as its digitiser made them (criterion 163); `None` for another kind.
+    #[must_use]
+    pub fn stitch_glyph(&self, glyph: u32) -> Option<Arc<StitchGlyph>> {
+        match &self.source {
+            Source::Stitch(font) => Some(font.glyph(glyph)),
+            Source::OpenType { .. } | Source::Svg(_) => None,
+        }
+    }
+
+    /// The scale of an Ink/Stitch font's text of `size` (cap height, mm) against the font's own
+    /// size (1.0 = as digitised) and the font's smallest and largest scale (criterion 163's
+    /// size check); `None` for another kind.
+    #[must_use]
+    pub fn stitch_scale(&self, size: f64) -> Option<(f64, (f64, f64))> {
+        let Source::Stitch(font) = &self.source else {
+            return None;
+        };
+        let own_cap = self.metrics.cap_height * font.units_per_em() * font.mm_per_unit();
+        (own_cap > 0.0).then(|| (size / own_cap, font.scale_range()))
     }
 
     pub(crate) const fn source(&self) -> &Source {
@@ -270,6 +327,7 @@ impl Face {
                 .map_unicode(c)
                 .map_or(0, harfrust::GlyphId::to_u32),
             Source::Svg(font) => font.glyph_of(c),
+            Source::Stitch(font) => font.glyph_of(c),
         }
     }
 
@@ -277,7 +335,7 @@ impl Face {
     pub(crate) fn open_type_bytes(&self) -> Option<&[u8]> {
         match &self.source {
             Source::OpenType { bytes, .. } => Some(bytes),
-            Source::Svg(_) => None,
+            Source::Svg(_) | Source::Stitch(_) => None,
         }
     }
 
@@ -323,6 +381,7 @@ impl Face {
                 .ok()
                 .and_then(|at| font.glyphs.get(at))
                 .map_or_else(Arc::default, |(_, outline)| outline.clone()),
+            Source::Stitch(font) => font.outline(glyph),
         }
     }
 }

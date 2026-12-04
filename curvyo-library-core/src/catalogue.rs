@@ -6,6 +6,7 @@ use std::collections::HashSet;
 
 use serde::Deserialize;
 
+use crate::catalogue_font::{FontCatalogueEntry, MAX_FONTS};
 use crate::error::CatalogueError;
 use crate::request::Request;
 
@@ -120,19 +121,11 @@ impl TemplateEntry {
     }
 }
 
-/// Whether `spdx` names a font licence this build treats as allowing embedding.
+/// Whether `spdx` names a font licence this build treats as allowing embedding in a template:
+/// the `template` entries of the one font licence list (ADR 0099 decision 1).
 #[must_use]
 pub fn font_licence_is_known(spdx: &str) -> bool {
-    matches!(
-        spdx.trim(),
-        "OFL-1.1"
-            | "OFL-1.1-RFN"
-            | "Apache-2.0"
-            | "MIT"
-            | "CC0-1.0"
-            | "Unlicense"
-            | "Ubuntu-font-1.0"
-    )
+    crate::font_licence::FontLicence::by_spdx(spdx).is_some_and(|licence| licence.template)
 }
 
 /// Whether the licence `spdx` needs the author's credit (CC BY and its variants).
@@ -148,6 +141,8 @@ pub struct Catalogue {
     pub name: String,
     /// The templates that passed the checks, in the index's order.
     pub templates: Vec<TemplateEntry>,
+    /// The fonts that passed the checks, in the index's order (`specs/0160-embroidery` EM65).
+    pub fonts: Vec<FontCatalogueEntry>,
     /// How many entries were left out for breaking a rule.
     pub skipped: usize,
 }
@@ -160,6 +155,8 @@ struct Wire {
     name: String,
     #[serde(default)]
     templates: Vec<serde_json::Value>,
+    #[serde(default)]
+    fonts: Vec<serde_json::Value>,
 }
 
 impl Catalogue {
@@ -184,7 +181,7 @@ impl Catalogue {
         if wire.catalogue_format == 0 {
             return Err(CatalogueError::Invalid);
         }
-        if wire.templates.len() > MAX_TEMPLATES {
+        if wire.templates.len() > MAX_TEMPLATES || wire.fonts.len() > MAX_FONTS {
             return Err(CatalogueError::TooLarge);
         }
         let mut seen = HashSet::new();
@@ -198,9 +195,19 @@ impl Catalogue {
                 _ => skipped += 1,
             }
         }
+        let mut fonts = Vec::new();
+        for value in wire.fonts {
+            match serde_json::from_value::<FontCatalogueEntry>(value) {
+                Ok(entry) if entry.is_valid() && seen.insert(entry.path.clone()) => {
+                    fonts.push(entry);
+                }
+                _ => skipped += 1,
+            }
+        }
         Ok(Self {
             name: wire.name,
             templates,
+            fonts,
             skipped,
         })
     }
@@ -212,13 +219,20 @@ impl Catalogue {
     }
 }
 
-fn hex64(text: &str) -> bool {
+pub(crate) fn hex64(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Whether `path` keeps the catalogue's path rule (ADR 0085 decision 3): what the stitch font
+/// converter checks its folder names against (`specs/0160-embroidery` EM63).
+#[must_use]
+pub fn is_catalogue_path(path: &str) -> bool {
+    path_ok(path)
 }
 
 /// The path rule of ADR 0085 decision 3: 1 to 4 segments of `[a-z0-9][a-z0-9._-]*`, no `..`, at
 /// most 200 characters.
-fn path_ok(path: &str) -> bool {
+pub(crate) fn path_ok(path: &str) -> bool {
     if path.is_empty() || path.len() > 200 {
         return false;
     }

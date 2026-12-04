@@ -9,6 +9,7 @@ import {
   clearsRefusal,
   confirmsHome,
   controllerWord,
+  countUnit,
   errorLine,
   PAUSE_PENDING_TEXT,
   hasProgress,
@@ -33,6 +34,20 @@ export interface HomeButton {
 /** GRBL's states in which the connector refuses Home outside Alarm (`specs/0127` G4, `0118` M3). */
 const REFUSING_WORDS = ["Door", "Check", "Sleep"];
 
+/** Whether the job holds at a tool change's `M0` (`specs/0161` criterion 99): GRBL stands Idle,
+ * so the pad, Zero X Y, Zero Z and Home are enabled (`ux-notes.md` 23.3). */
+export function inToolChange(status: StatusMessage | null | undefined): boolean {
+  return status?.state.name === "Paused" && typeof status.tool_change === "string";
+}
+
+/** The Paused line of a tool change's hold when the app did not send the job itself: "Paused at
+ * line 412: Tool change: T2 Drill 3 mm" (`specs/0161` 79, 99); `null` outside the hold. */
+export function toolChangeLine(status: StatusMessage | null | undefined): string | null {
+  if (!inToolChange(status) || status?.job === null || status?.job === undefined) return null;
+  const line = `Paused at line ${(status.job.line + 1).toLocaleString("en-US")}`;
+  return status.tool_change ? `${line}: ${status.tool_change}` : line;
+}
+
 /** Home in the footer (UX notes section 4 table): the first cause that applies wins. */
 export function homeButton(entry: LinkEntry): HomeButton {
   const off = (cause: string | null): HomeButton => ({ enabled: false, busy: false, cause });
@@ -53,8 +68,10 @@ export function homeButton(entry: LinkEntry): HomeButton {
       return off("Focus point");
     case "Pulsing":
       return off("Pulse");
-    case "Running":
     case "Paused":
+      if (inToolChange(status)) break;
+      return off("A job is running");
+    case "Running":
       return off("A job is running");
     case "AwaitingLocalStart":
       return off(waitingText(status, entry.session));
@@ -99,8 +116,10 @@ export function jogCause(entry: LinkEntry, own: boolean): string | null {
       return "Focus point";
     case "Pulsing":
       return "Pulse";
-    case "Running":
     case "Paused":
+      if (inToolChange(status)) break;
+      return "A job is running";
+    case "Running":
       return "A job is running";
     case "AwaitingLocalStart":
       return waitingText(status, entry.session);
@@ -115,6 +134,18 @@ export function jogCause(entry: LinkEntry, own: boolean): string | null {
   }
   const word = controllerWord(status);
   return word !== null ? `Controller state: ${word}` : null;
+}
+
+/** The work position "X 10.00 Y 0.00 Z −2.00" of a CNC page's pad (`specs/0161` 97, UX 23.2),
+ * from the status's work position; `null` before the machine reported one. */
+export function positionReadout(status: StatusMessage | null | undefined): string | null {
+  const p = status?.position ?? null;
+  if (p === null) return null;
+  const shown = (value: number) => {
+    const text = (Math.abs(value) < 0.005 ? 0 : value).toFixed(2);
+    return text.startsWith("-") ? `\u2212${text.slice(1)}` : text;
+  };
+  return `X ${shown(p[0])} Y ${shown(p[1])} Z ${shown(p[2])}`;
 }
 
 /** Why Restart from line is greyed, the first cause that applies (`specs/0118` W68); `null` when a
@@ -260,7 +291,7 @@ export function controlsLine(entry: LinkEntry, own: OwnPress = NO_PRESS): Contro
   if (status.state.name === "Idle" && status.detail?.startsWith("Not started: Restart from line") === true) {
     return entry.stoppedHere ? null : { ...pressed({ text: status.detail, failure: false }), muted: true };
   }
-  const line = jobStateLine(status, held, entry.session);
+  const line = jobStateLine(status, held, entry.session, countUnit(entry.controller));
   if (line === null) return null;
   const bar = barOf(status, line);
   if (entry.lost) return { text: "Connection lost", failure: true, alarm: false, alerts: false, bar };

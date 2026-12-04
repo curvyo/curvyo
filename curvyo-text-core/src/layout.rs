@@ -500,6 +500,27 @@ impl TextLayout {
             .collect()
     }
 
+    /// Each laid-out glyph's id and the map of its em units into text space (scaled, at its
+    /// origin, framed and turned, never tapered), in drawing order: an Ink/Stitch font's glyph
+    /// elements are sewn through it (`specs/0160-embroidery` criterion 163).
+    #[must_use]
+    pub fn glyph_frames(&self) -> Vec<(u32, Affine)> {
+        self.lines
+            .iter()
+            .flat_map(|line| line.glyphs.iter())
+            .map(|placed| {
+                let turn = self.rotation_rad + placed.rotation_rad;
+                let map = glyph_to_text(
+                    placed,
+                    self.frame(),
+                    self.mm_per_em,
+                    (turn, 0.0, self.size.0),
+                );
+                (placed.glyph, map.untapered())
+            })
+            .collect()
+    }
+
     /// One glyph's outline in line space: scaled, at its origin, tapered and turned as
     /// [`Self::glyph_paths`] draws it, without the writing mode's frame (text on a path places
     /// each glyph itself, `specs/0080-text-on-path`). `None` for a glyph without contours.

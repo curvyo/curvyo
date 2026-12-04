@@ -63,6 +63,10 @@ mod dimension_frame_budget;
 mod draw_list_cache_budget;
 #[path = "embroidery_format_budget.rs"]
 mod embroidery_format_budget;
+#[path = "embroidery_import_budget.rs"]
+mod embroidery_import_budget;
+#[path = "embroidery_lettering_budget.rs"]
+mod embroidery_lettering_budget;
 #[path = "embroidery_order_budget.rs"]
 mod embroidery_order_budget;
 #[path = "embroidery_travel_budget.rs"]
@@ -133,6 +137,10 @@ mod pencil_cpu_time;
 mod pencil_live_cpu_time;
 #[path = "placement_frame_budget.rs"]
 mod placement_frame_budget;
+#[path = "plotter_send_budget.rs"]
+mod plotter_send_budget;
+#[path = "plotter_weeding_budget.rs"]
+mod plotter_weeding_budget;
 #[path = "raster_budget.rs"]
 mod raster_budget;
 #[path = "raster_session_budget.rs"]

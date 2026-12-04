@@ -6,7 +6,7 @@ import type { WasmSession } from "@/lib/editorSession";
 
 /** One text over the canvas as the session places it (canvas CSS px). */
 interface FixtureLabel {
-  kind: "tape" | "fixture" | "slot" | "tag" | "lock";
+  kind: "tape" | "fixture" | "slot" | "tag" | "lock" | "stock";
   text: string;
   x: number;
   y: number;
@@ -14,7 +14,7 @@ interface FixtureLabel {
   edge?: "bottom" | "left" | "top" | "right";
 }
 
-const KINDS = new Set(["tape", "fixture", "slot", "tag", "lock"]);
+const KINDS = new Set(["tape", "fixture", "slot", "tag", "lock", "stock"]);
 const EDGES = new Set(["bottom", "left", "top", "right"]);
 
 function isLabel(value: unknown): value is FixtureLabel {
@@ -60,6 +60,8 @@ function placement(label: FixtureLabel): { transform: string; color: string } {
   const color = "var(--toolbar-icon)";
   // The selected fixture's tag stands above its box's corner (`ux-notes.md` section 6.3).
   if (label.kind === "tag") return { transform: "translate(0, calc(-100% - 4px))", color };
+  // A CNC stock's label stands inside its front-left corner (`specs/0161` criterion 125).
+  if (label.kind === "stock") return { transform: "translate(4px, calc(-100% - 4px))", color };
   // A board or clamp name stands inside the top-left corner; a slot name is centred.
   return label.kind === "fixture"
     ? { transform: "translate(4px, 4px)", color }

@@ -8,7 +8,7 @@ use curvyo_inkstitch_core::{
 use super::{EmbroiderySettings, Field, Row};
 
 /// The spec row of a satin field: key, scale, step, min, max, default and message; lengths are
-/// raw hundredths of a mm, the inset whole percent, switches 0 or 1.
+/// raw hundredths of a mm (Max width tenths), the inset whole percent, switches 0 or 1.
 pub(super) const fn row(field: Field) -> Row {
     match field {
         Field::PullCompensation => (
@@ -79,6 +79,15 @@ pub(super) const fn row(field: Field) -> Row {
             super::UNSET,
             "Inset is -1.00 to 5.00 mm.",
         ),
+        Field::MaxWidth => (
+            "max_width_mm",
+            10.0,
+            1,
+            10,
+            120,
+            80,
+            "Max width is 1 to 12 mm.",
+        ),
         // Zigzag spacing; the other families' fields have their rows in `line` and `fill`.
         _ => (
             "zigzag_spacing_mm",
@@ -105,6 +114,12 @@ impl EmbroiderySettings {
 
     fn on(self, field: Field) -> bool {
         self.at(field) == 1
+    }
+
+    /// Satin column: the widest a letter's column is sewn (criterion 159).
+    #[must_use]
+    pub fn max_width(self) -> Mm {
+        Mm::saturating(f64::from(self.at(Field::MaxWidth)) / 10.0)
     }
 
     /// Satin column: the pull compensation each side.

@@ -136,6 +136,8 @@ fn q9_an_unpaired_client_gets_pairing_required_and_changes_nothing() {
             job_id: id,
             name: "x".to_owned(),
             kind: curvyo_connector_core::JobKind::Job,
+            dialect: curvyo_connector_core::Dialect::Gcode,
+            mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: 0,
             sha256: String::new(),
         },

@@ -43,6 +43,8 @@ mod home_0118;
 mod job_list_0132;
 #[path = "jog_0118.rs"]
 mod jog_0118;
+#[path = "machine_controls_0161.rs"]
+mod machine_controls_0161;
 #[path = "owner_rule_0128.rs"]
 mod owner_rule_0128;
 #[path = "pause_pending_0133.rs"]

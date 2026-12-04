@@ -77,6 +77,54 @@ export function addReadySource(): Promise<AddSourceAnswer> {
   return invoke<AddSourceAnswer>("online_add_ready");
 }
 
+/** Add on the ready Curvyo stitch font entry: it joins the list and sends nothing. */
+export function addReadyStitchFontsSource(): Promise<AddSourceAnswer> {
+  return invoke<AddSourceAnswer>("online_add_ready_stitch_fonts");
+}
+
+/** What Install or Update did (`specs/0160-embroidery` criterion 176). */
+export type FontAnswer =
+  | { kind: "installed"; name: string; ttf_file: string; stitch_file: string; origin: string }
+  | { kind: "refused"; text: string };
+
+/** Install or Update of a catalogue font: both files are fetched, checked and kept by the host. */
+export function installOnlineFont(key: string, path: string): Promise<FontAnswer> {
+  return invoke<FontAnswer>("online_font_install", { key, path });
+}
+
+/** One installed catalogue font as the font library records it (`library_font_catalogue`). */
+export interface InstalledCatalogueFont {
+  name: string;
+  origin: string;
+  ttf_sha256: string;
+  stitch_sha256: string;
+  stitch_name: string;
+  /** The host record's file names and source name; absent for a font only the library list knows. */
+  ttf_file?: string;
+  source?: string;
+}
+
+/** One installed catalogue font as the host record holds it (`catalogue-fonts.json`). */
+export interface HostCatalogueFont {
+  name: string;
+  origin: string;
+  ttf_sha256: string;
+  stitch_sha256: string;
+  ttf_file: string;
+  stitch_file: string;
+  source: string;
+}
+
+/** The host's record of the installed catalogue fonts; it works without a paired device. */
+export function getInstalledCatalogueFonts(): Promise<HostCatalogueFont[]> {
+  return invoke<HostCatalogueFont[]>("online_installed_get");
+}
+
+/** Tells the host which catalogue fonts the library holds, so its rows read Installed or Update. */
+export function setInstalledCatalogueFonts(fonts: InstalledCatalogueFont[]): Promise<void> {
+  return invoke<void>("online_installed_set", { fonts });
+}
+
 /** Remove a source from the list; its fetched data leaves the session and its token the key store. */
 export function removeOnlineSource(key: string): Promise<TokenCleanup> {
   return invoke<TokenCleanup>("online_remove", { key });
@@ -136,6 +184,13 @@ export function onlineIconImport(key: string, prefix: string, name: string): Pro
 /** Opens a licence address in the system browser. */
 export function openLicence(url: string): Promise<void> {
   return invoke<void>("online_open_licence", { url });
+}
+
+/** A catalogue font's specimen SVG or stitch preview PNG, checked by the host; empty when it cannot
+ * be fetched or differs from its catalogue entry. */
+export async function onlineFontPicture(key: string, path: string, file: "specimen" | "stitch_preview"): Promise<Uint8Array> {
+  const raw = await invoke<ArrayBuffer>("online_font_picture", { key, path, file });
+  return new Uint8Array(raw);
 }
 
 /** The thumbnail PNG of a template row; empty when it has none. */

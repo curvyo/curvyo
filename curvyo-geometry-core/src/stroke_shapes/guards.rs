@@ -4,7 +4,7 @@
 use curvyo_document_core::{Angle, Point};
 
 use super::{
-    Bands, DENT_SHARE, DrawnShape, FIT_SHARE, GAP_BANDS, STAR_POINTS, boxes, closing, ring_distance,
+    Bands, DENT_SHARE, DrawnShape, FIT_SHARE, GAP_BANDS, STAR_POINTS, closing, ring_distance,
 };
 
 /// The gap's chord is tested every this many mm.
@@ -27,7 +27,7 @@ pub(super) fn has_no_dent(ring: &[Point], shape: &DrawnShape) -> bool {
     let outline = outline_points(shape);
     let (w, h) = closing::extent(&outline);
     let band = Bands::of(w.max(h), FIT_SHARE).max;
-    let hull = boxes::hull(ring);
+    let hull = crate::convex_hull::convex_hull(ring);
     let perimeter = closing::path_length(ring);
     closing::signed_area(&hull).abs() - closing::signed_area(ring).abs()
         <= DENT_SHARE * band * perimeter

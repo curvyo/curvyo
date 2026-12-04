@@ -13,6 +13,8 @@ impl PressurePct {
     pub const MIN: u8 = 1;
     /// The highest pressure.
     pub const MAX: u8 = 100;
+    /// Full pressure, 100 %.
+    pub const FULL: Self = Self(Self::MAX);
 
     /// `pct` when it is within 1 to 100.
     #[must_use]

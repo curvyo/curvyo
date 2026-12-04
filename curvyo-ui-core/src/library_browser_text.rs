@@ -173,6 +173,8 @@ pub struct TileWords {
     pub picture: bool,
     /// `true` colour, `false` monochrome, absent unknown.
     pub colour: Option<bool>,
+    /// A font's state: `install`, `installed`, `update` or `gone`; empty for the others.
+    pub install: String,
 }
 
 fn humane(name: &str) -> String {
@@ -264,6 +266,7 @@ pub fn tile_words(
         page_name,
         picture: item.picture,
         colour,
+        install: item.install.clone(),
     }
 }
 
@@ -314,6 +317,9 @@ fn label_of(item: &BrowseItem, meta: &str, licence: Option<&str>, colour: Option
     ];
     parts.extend(licence.map(str::to_owned));
     parts.extend(colour_word(colour).map(str::to_owned));
+    if item.kind == ItemKind::Font {
+        parts.push(crate::library_browser_fonts::install_word(&item.install).to_owned());
+    }
     if item.pages > 1 {
         parts.push(counted(item.pages as usize, "page"));
     }
@@ -344,6 +350,7 @@ fn facts_of(item: &BrowseItem, colour: Option<bool>) -> String {
                 facts.push(page_kind_word(&item.page_kind));
             }
         }
+        ItemKind::Font => facts.extend(crate::library_browser_fonts::facts(item)),
         ItemKind::Template | ItemKind::Document => {
             if item.pages > 1 {
                 facts.push(counted(item.pages as usize, "page"));
@@ -362,6 +369,7 @@ fn facts_of(item: &BrowseItem, colour: Option<bool>) -> String {
 fn actions_of(item: &BrowseItem) -> Vec<&'static str> {
     // No Load or Import page button (H4): a double-click, Enter or a drag loads.
     match item.kind {
+        ItemKind::Font => crate::library_browser_fonts::actions(item),
         ItemKind::Template | ItemKind::Document if item.pages > 1 && item.refusal.is_empty() => {
             vec!["show_pages"]
         }

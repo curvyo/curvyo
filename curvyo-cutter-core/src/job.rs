@@ -31,6 +31,8 @@ pub struct JobItem {
     pub outlines: Vec<ItemOutline>,
     /// The stacking order, the order's tie-breaker.
     pub stacking: u32,
+    /// The design it belongs to, the key of its top-level item or group (criterion 105).
+    pub design: u32,
 }
 
 /// One operation of the job, in run order.
@@ -87,6 +89,22 @@ impl RunPath {
 }
 
 impl OperationRun {
+    /// Whether it cuts through: a Cut with Depth Cut through (criterion 108).
+    #[must_use]
+    pub fn cuts_through(&self) -> bool {
+        self.kind == OpKind::Cut && self.options.depth.depth == crate::Depth::Through
+    }
+
+    /// The pressure written: the Through pressure on Cut through, else Pressure (criterion 108).
+    #[must_use]
+    pub fn pressure(&self) -> crate::PressurePct {
+        if self.kind == OpKind::Cut {
+            self.options.depth.pressure(self.settings.pressure)
+        } else {
+            self.settings.pressure
+        }
+    }
+
     /// How often each path runs in a row: the passes, one for Draw (criteria 14, 33).
     #[must_use]
     pub fn passes(&self) -> usize {
@@ -305,6 +323,7 @@ mod tests {
             items: vec![JobItem {
                 outlines,
                 stacking: 0,
+                design: 0,
             }],
             material: None,
         }

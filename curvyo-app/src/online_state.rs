@@ -8,8 +8,9 @@ use serde::Serialize;
 
 use curvyo_document_core::{OnlineOrigin, UnixMillis};
 use curvyo_library_core::{
-    Catalogue, Failure, IconBody, IconSet, Licence, Millimetres, Millis, SetListing, SourceEntry,
-    SourceKind, Sources, base_address, host_of, icon_svg_mm, is_ready, needs_credit, search_words,
+    Catalogue, Failure, IconBody, IconSet, Licence, Millimetres, Millis, READY_ADDRESS, SetListing,
+    SourceEntry, SourceKind, Sources, base_address, host_of, icon_svg_mm, is_ready,
+    is_ready_stitch_fonts, needs_credit, search_words,
 };
 use curvyo_storage_io::{
     AccessToken, Authorized, Transport, UreqTransport, fetch_catalogue, fetch_collection,
@@ -17,9 +18,9 @@ use curvyo_storage_io::{
 };
 use curvyo_ui_core::library_index::IndexedDocument;
 use curvyo_ui_core::library_online::{
-    OnlineSourceView, OnlineView, READY_NAME, Refusal, RefusalField, SearchView, add_address_text,
-    add_duplicate_text, add_refusal, icon_credit_text, key_store_text, online_rows,
-    search_done_text,
+    OnlineSourceView, OnlineView, READY_NAME, READY_STITCH_FONTS_NAME, Refusal, RefusalField,
+    SearchView, add_address_text, add_duplicate_text, add_refusal, icon_credit_text,
+    key_store_text, online_rows, search_done_text,
 };
 use curvyo_ui_core::library_tree::LibraryRow;
 
@@ -40,6 +41,9 @@ pub(crate) struct Held {
     pub(crate) documents: HashMap<String, IndexedDocument>,
     pub(crate) refused: HashMap<String, Failure>,
     pub(crate) thumbnails: HashMap<String, Option<Arc<Vec<u8>>>>,
+    /// The specimens and stitch previews of catalogue fonts, by font path and file; `None` when
+    /// the file failed its check.
+    pub(crate) font_pictures: HashMap<(String, u8), Option<Arc<Vec<u8>>>>,
 }
 
 /// The session's memory of the online sources and the one transport.
@@ -51,6 +55,12 @@ pub(crate) struct OnlineState {
     /// Counts the Cancels of the Add source form; a check that started before one is discarded.
     add_cancels: std::sync::atomic::AtomicU64,
     held: Mutex<HashMap<String, Held>>,
+    /// The catalogue fonts the font library holds, as the page last said (criterion 176).
+    pub(crate) installed: Mutex<Vec<crate::online_fonts::InstalledFont>>,
+    /// The host record file of `installed` and the fonts folder it is checked against.
+    pub(crate) record: Mutex<Option<(std::path::PathBuf, std::path::PathBuf)>>,
+    /// The catalogue fonts whose last Install or Update failed, by source key and font path.
+    pub(crate) font_failures: Mutex<HashMap<(String, String), Failure>>,
 }
 
 impl OnlineState {
@@ -115,7 +125,9 @@ impl OnlineState {
             added: Millis(0),
             token: false,
         };
-        let name = if is_ready(&base) {
+        let name = if is_ready_stitch_fonts(&base) {
+            READY_STITCH_FONTS_NAME.to_owned()
+        } else if is_ready(&base) {
             READY_NAME.to_owned()
         } else {
             let authorized = token.map(|token| Authorized::new(transport, token));
@@ -182,6 +194,7 @@ impl OnlineState {
                     held.documents.clear();
                     held.refused.clear();
                     held.thumbnails.clear();
+                    held.font_pictures.clear();
                 }
                 if sets.is_some() {
                     held.sets = sets;
@@ -400,10 +413,19 @@ impl OnlineState {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let empty = Held::default();
-        let views = sources
+        let fonts: Vec<HashMap<String, curvyo_ui_core::library_online::FontInstall>> = sources
             .entries()
             .iter()
             .map(|entry| {
+                let held = all.get(&entry.key());
+                self.font_states(entry, held.and_then(|h| h.catalogue.as_ref()))
+            })
+            .collect();
+        let views = sources
+            .entries()
+            .iter()
+            .zip(&fonts)
+            .map(|(entry, fonts)| {
                 let held = all.get(&entry.key()).unwrap_or(&empty);
                 OnlineSourceView {
                     key: entry.key(),
@@ -419,6 +441,7 @@ impl OnlineState {
                     search: held.search.as_ref(),
                     templates: &held.documents,
                     refused: &held.refused,
+                    fonts,
                 }
             })
             .collect();
@@ -432,11 +455,16 @@ impl OnlineState {
         expanded: &std::collections::HashSet<String>,
         query: &str,
     ) -> Vec<LibraryRow> {
-        let ready_added = sources.entries().iter().any(|e| is_ready(&e.address));
+        let ready_added = sources.entries().iter().any(|e| e.address == READY_ADDRESS);
+        let stitch_added = sources
+            .entries()
+            .iter()
+            .any(|e| is_ready_stitch_fonts(&e.address));
         self.with_views(sources, |views| {
             online_rows(&OnlineView {
                 sources: views,
                 ready_offered: !ready_added,
+                stitch_fonts_offered: !stitch_added,
                 expanded,
                 query,
             })

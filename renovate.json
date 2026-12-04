@@ -16,6 +16,11 @@
             "description": "rten moves with the vectrace tag (one rten in the wasm, ADR 0075 §5; CI checks the lock file): one PR for every rten crate and vectrace.",
             "matchPackageNames": ["rten", "rten-tensor", "vectrace"],
             "groupName": "rten and vectrace"
+        },
+        {
+            "description": "write-fonts is pinned to the version that reads with skrifa's read-fonts (ADR 0100 decision 2): one PR for both; a bump re-cuts the stitch font converter's goldens.",
+            "matchPackageNames": ["skrifa", "write-fonts"],
+            "groupName": "fontations"
         }
     ]
 }

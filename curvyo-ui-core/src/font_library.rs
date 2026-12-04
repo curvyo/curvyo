@@ -39,17 +39,21 @@ pub enum BuiltInTag {
     Serif,
     /// Set by the maker only.
     Initials,
+    /// Ink/Stitch embroidery fonts: automatic only, never overridden (`specs/0160-embroidery`
+    /// UX notes 27.3, `adrs.md` EM59).
+    Embroidery,
 }
 
 impl BuiltInTag {
     /// The tags in chip and strip order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Cuttable,
         Self::SingleLine,
         Self::Script,
         Self::Sans,
         Self::Serif,
         Self::Initials,
+        Self::Embroidery,
     ];
 
     /// The fixed id, as in the file.
@@ -62,6 +66,7 @@ impl BuiltInTag {
             Self::Sans => "sans",
             Self::Serif => "serif",
             Self::Initials => "initials",
+            Self::Embroidery => "embroidery",
         }
     }
 
@@ -75,6 +80,7 @@ impl BuiltInTag {
             Self::Sans => "Sans",
             Self::Serif => "Serif",
             Self::Initials => "Initials",
+            Self::Embroidery => "Embroidery",
         }
     }
 
@@ -98,7 +104,7 @@ impl BuiltInTag {
             Self::Script => Some(DeclaredClass::Script),
             Self::Sans => Some(DeclaredClass::Sans),
             Self::Serif => Some(DeclaredClass::Serif),
-            Self::Initials | Self::Cuttable | Self::SingleLine => None,
+            Self::Initials | Self::Cuttable | Self::SingleLine | Self::Embroidery => None,
         }
     }
 }
@@ -123,6 +129,8 @@ pub struct FamilyFacts {
     pub shipped: Option<BTreeSet<BuiltInTag>>,
     /// Its faces are single-line (`0076` criterion 4).
     pub single_line: bool,
+    /// It is an Ink/Stitch embroidery font (`specs/0160-embroidery` UX notes 27.3).
+    pub stitch: bool,
 }
 
 /// Why a family carries a tag: what its chip's tooltip names.
@@ -138,6 +146,8 @@ pub enum MemberSource {
     Detected(usize),
     /// The face kind: a single-line font (`0076` criterion 4).
     SingleLine,
+    /// The face kind: an Ink/Stitch font (`specs/0160-embroidery` UX notes 27.3).
+    Stitch,
     /// No source: not a member.
     Nothing,
 }
@@ -212,13 +222,15 @@ pub fn automatic(tag: BuiltInTag, facts: &FamilyFacts) -> Membership {
     }
     let source = match tag {
         BuiltInTag::Cuttable => match facts.check {
-            // A single-line face is never cuttable automatically (`0076` criterion 5).
-            Some(CheckResult::Pieces(pieces)) if !facts.single_line => {
+            // A single-line face is never cuttable automatically (`0076` criterion 5), nor an
+            // Ink/Stitch font, which is sewn (Frage MF-STITCH-TAG A, Proposal).
+            Some(CheckResult::Pieces(pieces)) if !facts.single_line && !facts.stitch => {
                 MemberSource::Detected(pieces)
             }
             _ => MemberSource::Nothing,
         },
         BuiltInTag::SingleLine if facts.single_line => MemberSource::SingleLine,
+        BuiltInTag::Embroidery if facts.stitch => MemberSource::Stitch,
         _ => match (tag.declared(), facts.declared) {
             (Some(wanted), Some(declared)) if wanted == declared => {
                 MemberSource::Declared(declared)
@@ -228,7 +240,7 @@ pub fn automatic(tag: BuiltInTag, facts: &FamilyFacts) -> Membership {
     };
     let member = match source {
         MemberSource::Detected(pieces) => pieces == 1,
-        MemberSource::Declared(_) | MemberSource::SingleLine => true,
+        MemberSource::Declared(_) | MemberSource::SingleLine | MemberSource::Stitch => true,
         _ => false,
     };
     Membership { member, source }
@@ -339,7 +351,11 @@ impl FontLibrary {
     /// The state of `key` in the built-in `tag`.
     #[must_use]
     pub fn membership(&self, tag: BuiltInTag, key: &str, facts: &FamilyFacts) -> Membership {
-        if let Some(over) = self.overrides.get(&tag) {
+        if let Some(over) = self
+            .overrides
+            .get(&tag)
+            .filter(|_| tag != BuiltInTag::Embroidery)
+        {
             if over.added.contains(key) {
                 return Membership {
                     member: true,
@@ -409,7 +425,8 @@ impl FontLibrary {
     }
 
     fn set_builtin(&mut self, tag: BuiltInTag, key: &str, on: bool, facts: &FamilyFacts) -> bool {
-        if self.membership(tag, key, facts).member == on {
+        // Embroidery is the face kind's, never the maker's (`specs/0160-embroidery` EM59).
+        if tag == BuiltInTag::Embroidery || self.membership(tag, key, facts).member == on {
             return false;
         }
         let over = self.overrides.entry(tag).or_default();
@@ -563,7 +580,29 @@ mod tests {
             check: pieces.map(CheckResult::Pieces),
             shipped: None,
             single_line: false,
+            stitch: false,
         }
+    }
+
+    /// `specs/0160-embroidery` UX notes 27.3, EM59: an Ink/Stitch family carries Embroidery by
+    /// itself; the maker can neither add nor remove it, and no override of it is written.
+    #[test]
+    fn em59_embroidery_is_automatic_only() {
+        let stitch = FamilyFacts {
+            stitch: true,
+            check: Some(CheckResult::Pieces(1)),
+            ..FamilyFacts::default()
+        };
+        let mut library = FontLibrary::default();
+        assert!(library.is_member("embroidery", "abril", &stitch));
+        // Frage MF-STITCH-TAG A: only Embroidery, never Cuttable by itself.
+        assert!(!library.is_member("cuttable", "abril", &stitch));
+        assert!(!library.is_member("embroidery", "serif", &FamilyFacts::default()));
+        assert!(!library.remove_tag("abril", "embroidery", &stitch));
+        assert!(library.is_member("embroidery", "abril", &stitch));
+        let _ = library.add_tag("serif", "Embroidery", &FamilyFacts::default());
+        assert!(!library.is_member("embroidery", "serif", &FamilyFacts::default()));
+        assert!(!crate::write_font_library(&library).contains("embroidery"));
     }
 
     /// `0076` criteria 4 and 5: a single-line family is in Single line, after Cuttable in the

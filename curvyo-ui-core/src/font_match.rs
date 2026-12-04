@@ -189,4 +189,26 @@ mod tests {
             })
         ));
     }
+
+    /// `specs/0160-embroidery` EM60: a stitch text matches only stitch faces, by hash or by
+    /// family and style; an outline face of the same family or hash counts as missing.
+    #[test]
+    fn em60_a_stitch_text_matches_stitch_faces_only() {
+        let outline = listed(FontBlock::Curvyo, "Abril", "Regular", Some(6));
+        let mut stitch = listed(FontBlock::Curvyo, "Abril", "Regular", Some(7));
+        stitch.kind = FontKind::Stitch;
+        let mut text = font("Abril", "Regular", 6);
+        text.kind = FontKind::Stitch;
+        assert_eq!(
+            match_face(&text, std::slice::from_ref(&outline)),
+            FaceMatch::Missing
+        );
+        assert!(matches!(
+            match_face(&text, &[outline, stitch]),
+            FaceMatch::Face(FaceKey {
+                hash: FaceHash([7, ..]),
+                ..
+            })
+        ));
+    }
 }

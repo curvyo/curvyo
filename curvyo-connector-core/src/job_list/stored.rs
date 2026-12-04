@@ -79,9 +79,14 @@ pub fn restore<S: std::hash::BuildHasher>(
             out.dropped.push(dropped(&entry, "text missing"));
             continue;
         };
-        if let Err(reason) =
-            check_whole(entry.job_id, &entry.name, entry.bytes, &entry.sha256, text)
-        {
+        if let Err(reason) = check_whole(
+            entry.job_id,
+            &entry.name,
+            entry.shape(),
+            entry.bytes,
+            &entry.sha256,
+            text,
+        ) {
             out.dropped.push(dropped(&entry, &format!("{reason:?}")));
             continue;
         }
@@ -128,6 +133,8 @@ mod tests {
                 lines: u32::try_from(text.lines().count()).unwrap(),
                 bytes: text.len() as u64,
                 sha256,
+                dialect: crate::message::Dialect::Gcode,
+                mode: Some(crate::message::JobMode::Laser),
                 sent_by: "Phone".into(),
                 run_next_by: None,
                 interrupted_at: None,
