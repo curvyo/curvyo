@@ -80,6 +80,11 @@ lost for the same reason as in 0062 (an overwritten preset would vanish without 
 2. **What a preset holds.** The block's normalised `StoredParams` without every `ParamKind::Path` value
    (the outline comes from the selection, as slice 2's memory). **Content** is every `ParamKind::Text`
    value (today: the QR text and the 1D data); with "Keep the content" off its keys are left out.
+
+   > **Note 2026-12-04 ([ADR 0108](0108-qr-content-types-typed-payload-builder-and-flat-content-keys.md)
+   > decision 6):** content becomes every parameter marked `Param.content` (every Text value is marked, so
+   > nothing changes for existing kinds); the QR content type and its typed fields are content.
+
 3. **Version tolerance.** No per-kind schema version (speculative, §5); the read rule of ADR 0080 §2 is the
    tolerance.
    - **Apply** = `Param::defaults(schema)` (new-object values, `initial` included), overlaid by each preset

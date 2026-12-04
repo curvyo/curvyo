@@ -87,6 +87,9 @@ Clear-area measurement in §5.
    symbology in place is a kind change; it is designed in slice 2, when a second kind exists
    (CLAUDE.md §5, nothing speculative), as `GeneratorKind.family` plus a host command that keeps parameters
    of equal key.
+   > **Note 2026-12-04 ([ADR 0108](0108-qr-content-types-typed-payload-builder-and-flat-content-keys.md)):** the QR's
+   > `content` stays the encoded text in every content type; typed fields rebuild it only on a content edit.
+
 3. **Contract additions** (extension-core 0.x, `CHANGELOG.md`):
    - `ParamKind::Text { multiline: bool }`, `ParamValue::Text(String)`, stored `{"text": "..."}`;
      `ParamKind::Percent { min: u32, max: u32 }`, `ParamValue::Percent(u32)`, stored

@@ -114,6 +114,7 @@ QR: `qrcode` (MIT or Apache-2.0, encoding only, plain module grid), `fast_qr` (M
 - Other symbologies: PDF417, Aztec, Code 93, ITF, GS1 DataBar, Micro QR, rectangular Data Matrix (Later, same contract).
 - A logo stored inside the code object (Frage 320 B) and per-module colour, image-filled modules, gradient per module.
 - Smoothing adjacent modules into liquid blobs (Later, a Module shape).
+- Content helpers, serial codes and scan checks: continued in `specs/0170-qr-studio/` (0170).
 
 ## Questions for the customer
 
