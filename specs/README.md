@@ -19,7 +19,7 @@ assigned in the order the folders are created** and a row sits in the group of
 its state, so inside a group the numbers can be out of order (the order the
 lead starts the waiting ones is in "Proposed build order" below).
 
-The next free number is 0170; the next free Frage is 503 (the number history is in
+The next free number is 0171; the next free Frage is 509 (the number history is in
 "State of the list" below).
 
 Columns: **No.** = folder number. **MVP slice** = the label the same feature
@@ -65,6 +65,7 @@ own entry when the customer schedules it.
 
 | No. | Slug | What it delivers | Status | Priority | Requirements | MVP slice |
 |---|---|---|---|---|---|---|
+| 0170 | `qr-studio` | The QR code generator of `0144` grows into a QR studio (customer concept of 2026-12-04, milestones P0 to P4): structured content types (URL, text, Wi-Fi, a full vCard, phone, email, SMS, calendar event, location, bank transfer, crypto, social, file, media, product, smart home, JSON) with an Encoded content preview, then scan checks, serial codes from counters and CSV, further QR standards, design and manufacturing. Reserved; Fragen 503 to 508; folder follows. | Reserved | Should | R-EDIT-055 | - |
 | [0168](0168-slider-wheel/) | `slider-wheel` | Every slider of the app also answers the mouse wheel: one notch is one keyboard step, Shift a large step, a burst of notches is one undo step. Customer request 2026-11-30. | Ready (built on `story/slider-wheel`; Done with its PR) | Should | R-EDIT-055 | - |
 | [0022](0022-color-management/) | `color-management` | Palettes, thread palettes for embroidery, colour history, other colour models. A sketch for the customer, after the MVP. | Draft | Could | R-EDIT-017 | - |
 | [0063](0063-manufacturing-workbenches/) | `manufacturing-workbenches` | Epic, reworked for concept A (accepted by the customer 2026-11-05): the machine's bed is an ordinary page of kind Laser; the tools follow the active page, no workbench switcher; designs come in as live linked clones or placed pages; an ordered operation list per output page with assignment at any depth and a Cuts last switch; fixtures as selectable objects with fixture jobs. Slices 0098 to 0103, then 0028 and 0029. Fragen 147 to 156 answered. Customer request of 2026-10-17. | Draft (epic; concept A accepted 2026-11-05) | Should | R-MFG-001 to R-MFG-010 | - |
@@ -242,6 +243,7 @@ prioritises them.
 
 The state lines as the product owner wrote them:
 
+State of this list: 2026-12-04: 0170 `qr-studio` reserved (customer: QR codes done properly, a full vCard, coordinates and the other content types; concept as a markdown file); Fragen 503 to 508 taken; next free number 0171, next free Frage 509.
 State of this list: 2026-12-01 (machine families slices 2 to 11, rebased onto main): the branch's Fragen 482 to 494 collided with main's 482 to 489 (0167, 0158, 0169) and are renumbered to 490 to 502 (482 -> 490 ... 494 -> 502) in 0159, 0160, 0161, ADR 0097 and 0098 and the machine families plan; formats 76 to 95 unchanged (main stays at 75); next free number 0170, next free Frage 503.
 State of this list: 2026-12-01 (later): 0169 `connector-launch` Ready (`adrs.md` with ADR 0107 and UX notes in, criteria 1 to 28; Fragen 486 A, 487 A, 488 B answered; Frage 489 CONNECTOR-FOLD taken, default A); next free number 0170, next free Frage 490.
 State of this list: 2026-12-01: 0169 `connector-launch` reserved (customer: start the connector from the Machine tab, settings there); Fragen 486 CONNECTOR-WHERE, 487 CONNECTOR-LIFE, 488 CONNECTOR-SETTINGS taken; next free number 0170, next free Frage 489.
