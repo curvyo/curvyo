@@ -200,3 +200,16 @@ and `s = floor(power_permille x $30 / 1000) >= 1`. Stop during the move is the j
 pulse the stop of `0127` G12, as are a busy word, a pulse not ended within its length plus 1 s and
 the connector's shutdown. `jobs.log` writes `Focus point: <client>` and `Focus pulse: <client>`.
 Details: `specs/0118-machine-control/adrs.md` P1 to P12.
+
+## Amendment 2026-12-01: machine controls on a CNC page (spec `0161`, slice 8)
+
+Protocol 1, additive, no second bump (`specs/0161-cnc-output/adrs.md` CN40 to CN42): `JogAxis`
+gains `Z` and `JogStep` gains `"0.01"`; `SetZero { axes: "xy" | "z" }` (an owner's, as `Jog`)
+writes `G10 L20 P1 X0 Y0` or `G10 L20 P1 Z0` in the states a jog is taken in and during the hold
+at a tool change; `Status` gains `tool_change`, the comment of the `M0` the job holds at, left out
+otherwise. The GRBL controller never sends a job line that is exactly `M0`: it holds the stream
+there, reports `Paused` once GRBL stands Idle, takes Jog, Zero and Home, and on Resume first writes
+`G90 G0 Z<z>` (the Z of the job's last `G0` before the `M0`) when the head moved, a `jobs.log` line
+`Added line: <line>`. A spindle connector checks frames with its own word list (`M5`, `G0 Z` at
+or above the first, `G1` with `X`, `Y`, `F` and an optional `S0`). Every earlier golden stays
+byte-identical.

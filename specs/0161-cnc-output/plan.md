@@ -749,3 +749,323 @@ Branch `story/machine-families-2`. `adrs.md` CN33 to CN39, `ux-notes.md` 22.
   `-p curvyo-connector-core` (`tests_c7`), `-p curvyo-connector-io --test grbl_virtual_cnc`.
 - `cargo nextest run -p curvyo-editor-wasm` (`cnc_page_format_v92`, session tests); budgets in
   release (`family_effect_budgets`, `c60_a`, `c94`).
+
+## Slice 8: machine controls (criteria 95 to 105)
+
+Branch `story/machine-families-3`. `adrs.md` CN40 to CN43, `ux-notes.md` 23.
+
+### Affected crates/modules
+
+- `curvyo-connector-core`: `jog.rs` (`JogAxis::Z`, `JogStep` 0.01 mm), `message.rs` (`SetZero`,
+  `ZeroAxes`, `Status.tool_change`), `machine/zero.rs` (new: `SetZero` per state, the hold at a
+  tool change), `machine/` (jog and Home from the hold and back to it), `frame_text.rs` (the
+  spindle word list), `config.rs` (`spindle` in `grbl-serial`), `gcode_line.rs`
+  (`change_height`), golden messages.
+- `curvyo-connector-io`: `grbl/tool_hold.rs` (new: the hold at `M0`, the resume line),
+  `grbl/zero.rs` (new: `G10 L20`), `grbl/jog.rs` (Z, `$112`, `M5` first), `grbl/stream.rs`,
+  the hub's `jobs.log` line of the added line, `server.rs` (config `spindle`), the fake head's Z.
+- `curvyo-cnc-core`: `frame.rs` (new: the frame text, rectangle and hull), goldens
+  `cnc_frame_rectangle.nc`, `cnc_frame_hull.nc`; `curvyo-geometry-core`: a public convex hull.
+- `curvyo-editor-wasm`: the CNC frame view, bytes and head ring; the family Send's pairing
+  causes; the footer's control set (`controls`).
+- `curvyo-app`: `zero_xy` and `zero_z`; frontend: the CNC footer, jog pad Z column, Zero X Y
+  and Zero Z, the CNC step row, the Connection group in the CNC machine body.
+
+### Tasks
+
+- [x] C8.1 Core: `JogAxis::Z`, `JogStep::Hundredth`, `SetZero` per state, the hold flag through
+  Jog and Home, `Status.tool_change`; goldens (96, 97, 99, 103).
+- [x] C8.2 Config `spindle`, mode-aware frame check, `ModeMismatch` both ways (101, 104).
+- [x] C8.3 GRBL: Z jog with `$112` and `M5`, `G10 L20`, the hold at `M0` and its resume line in
+  `jobs.log` (96, 97, 99).
+- [x] C8.4 End to end on the virtual GRBL: Zero X Y, the hold with a Z jog and Zero Z, the frame
+  goldens, the mode refusals; the hold budget (97 to 99, 101, 103, 105).
+- [x] C8.5 `curvyo-cnc-core` `frame.rs` and its goldens; budget (98, 105).
+- [x] C8.6 Session and app: CNC frame, family Send pairing causes, footer control set, zero
+  commands; frontend pad and Connection group (95, 96, 97, 100, 102).
+
+### Deviations (Proposal, for the UX and architect review)
+
+- **The spindle key was not in `connector.toml` yet**: `[controller]` of `grbl-serial` takes
+  `spindle = true` (left out when false, so every config golden stays byte-identical); the
+  service ORs nothing in, the key is the setting. `curvyo-connector-ctl` has no port flags (it
+  applies a whole `connector.toml`), so its "switch" is the key in the applied file; `0169` is
+  not built, so its launch form has no switch yet.
+- **`SetZero` is an owner's motion** (the `Jog` row of the access table): a member's app has
+  no pad. It is refused while jogging ("Jogging.") and answers nothing on success (the work
+  position comes with the next report).
+- **The hold** (`grbl/tool_hold.rs`): the stream stops at a line that is exactly `M0` (case
+  ignored) and reports `ChangeHeld` at the first `Idle` report after every line before it was
+  answered with nothing else owed. Zero X Y, Zero Z, Jog and Home are taken then; a Stop resets
+  at once (GRBL is Idle). A Stop pressed during a jog of the hold ends the jog first (as on the
+  laser); a second Stop stops the job. `Status.tool_change` carries the comment (empty without
+  one) through the hold's jog and Home, so the app enables the pad from the status alone.
+- **The change height is read backwards** from the `M0` to the motion word in force
+  (`gcode_line::change_height`), so a hold costs the lines since the last motion word, not the
+  whole job; a `Z` on a `G53` or `G91` line counts none.
+- **The added line** is written to `jobs.log` as `Added line: G90 G0 Z30` (and the terminal)
+  through an event the job machine ignores (`Event::LineAdded`).
+- **0.01 mm jogs at 100 mm/min** (`JogStep::Hundredth`), capped as every step by `$110` to
+  `$112`. A Z jog is not clamped by the travel box (X and Y only); GRBL's soft limits refuse one
+  beyond `$132`.
+- **Readout:** the laser footer had no position readout, only the work offset warning. A CNC
+  pad shows "X 10.00 Y 0.00 Z −2.00" (the work position) under its step row, and a CNC page does
+  not show "Work offset on the controller" (Zero sets it on purpose).
+- **The frame** traces both ends of every cut and where each plunge goes down, with the
+  quarter points an arc passes; it starts at the corner nearest the work zero and writes `F` on
+  every `G1` (the spindle word list asks for it). It uses the cached job (as the Toolpath view).
+- **Send greyed for the pairing** on CNC and plotter pages: the laser's causes (`not_paired`,
+  `no_longer_paired`, `key_changed`, `browser`) after the connector's kind; `cnc_send_job` and
+  `plotter_send_job` refuse the same way.
+- **The output group names its control set** (`controls`: `full` on a laser page, `cnc`, `job`; no shell source names the laser), so a plotter
+  page keeps the job-only footer and a CNC page gets the full one.
+- **`convex_hull` is public in `curvyo-geometry-core`** (moved out of `stroke_shapes`), as CN40
+  says; one implementation for the stroke boxes and the frame.
+- **Tests changed on purpose:** slice 7's grblHAL check reads the Connection group instead of
+  the Connector field (criterion 100); the slice 1 send test and the plotter send tests tell the
+  session they are paired; the output view contract fixtures gain `"controls": "full"`;
+  `grbl_virtual_cnc.rs` takes its pty helpers from `tests/common/virtual_pty.rs`.
+
+### Budgets (thread CPU)
+
+- 105 (a) the frame text of 1,000 Profile items (Count 4): measured in release by
+  `family_effect_budgets` `c60_a` (20 ms each shape): rectangle 3.2 ms, hull 12.2 ms
+  (2026-12-01).
+- 105 (b) the hold: 34 µs per held line (1 ms), debug build, `grbl_hold_budget_0161`.
+- Gate 2026-12-01: fmt, clippy, nextest (20,382 passed), doc, wasm build, tsc, npm test (1,955), oxlint green.
+
+### Validation
+
+- `cargo nextest run -p curvyo-connector-core` (`machine_controls_0161`, frame and change height
+  units), `-p curvyo-connector-io` (`grbl_controls_0161` on the pty, `grbl_hold_budget_0161`),
+  `-p curvyo-cnc-core` (`c98` frame goldens), `-p curvyo-editor-wasm` (`slice8_tests`),
+  `-p curvyo-app` (`c97`); `frontend/tests/machine_controls_0161.test.ts`.
+
+## Slice 9: material simulation (criteria 106 to 115)
+
+Branch `story/machine-families-3`. `adrs.md` CN44 to CN46, `ux-notes.md` 24.
+
+### Affected crates/modules
+
+- `curvyo-cnc-core`: `height_map/` (new, pure): `grid.rs` (cells, tiles, `CellZ`, `Volume`),
+  `shape.rs` (`ToolShape`), `sweep.rs` (one move stamped), `job.rs` (segments, tools, play
+  position), `build.rs` (the build in steps, warnings), `checkpoints.rs`, `play.rs` (Play and
+  scrub); `gcode/mod.rs` `move_lines` (the line of each move, for the warnings); golden
+  `height_map_tool_kinds.txt`.
+- `curvyo-editor-wasm`: `session/cnc/material.rs` (new: the toggle, the build stepped per
+  frame, the map at the play position, the readouts, the warnings), the map drawn under the
+  Toolpath view from held tile lists; the play view's `material` fields; the checks.
+- Frontend: the CNC play bar (two lines, 520 px, Material toggle, the reserved 3D slot,
+  "Removed"), the build step in the frame loop, the warning's line button, the tokens.
+
+### Tasks
+
+- [x] C9.1 Core: grid, tool shapes, sweep per kind against the exact surface, the volumes of
+  108, the scrub equality of 109 (also with the copies capped), the warnings of 110 on
+  hand-made segments and none on built jobs of every kind (criterion 68's among them), each
+  move's G-code line, golden (107 to 110, 113).
+- [x] C9.2 Session: Material per page, the build ticked off the frame path, the map at the
+  play time from the Toolpath view's chords (one builder), "Removed", the depth readout, the
+  warnings with their line and marker, a press moving the slider (106, 109 to 112, 114).
+- [x] C9.3 The map drawn under the toolpath, the bands left out while Material is on (106).
+- [x] C9.4 Frontend: the play bar's two lines, Material and the reserved 3D slot, "Removed",
+  the busy look, the warning's line button and the markers, the depth tokens.
+- [x] C9.5 Budgets (115).
+
+### Deviations (Proposal, for the UX and architect review)
+
+- **`CellZ`, not `Depth`:** `units.rs` already has `Depth` (an operation's depth, 0.1 to
+  1,000 mm); the cell's Z newtype over `f32` is `CellZ`.
+- **`ToolShape::Vee` carries the radius** besides the half angle and tip, since its profile
+  ends at the tool's radius.
+- **Warnings read cells half a cell inside the tool's reach:** an arc fitted within its
+  tolerance (a centre 0.01 mm off between passes) otherwise leaves a sliver at the groove's
+  edge that reads as a 3 mm deep cut on the third pass.
+- **One warning per move and kind;** at most 1,000 of each kind are kept (markers); the
+  output group lists the first of each kind (a job with hundreds of rapids would flood it).
+- **The build counts cell visits, not time:** core has no clock; a tick is 800,000 cell
+  visits (`TICK_VISITS`, about 4 ms in release, worst tick 5.8 ms of CN45's 8 ms; 1.2 million
+  gave 6.2 ms average and 7.8 to 8.3 ms worst on the 1,000-item page). The ticks are the
+  laser's pending-job ticks (`job_pending`, `advance_job`, `useJobTicks`): the host needs no
+  second loop.
+- **The map builds with Material off too,** so the warnings are listed on any CNC page (a
+  warning's line turns Material on, N49). Proposal.
+- **The play position is the tool marker's** (`head_fraction`, by time within a move, along
+  its chords by length), and the map's chords are the Toolpath view's (`arcs.rs`, `$12` 0.002
+  mm), the same the planner times.
+- **The depth readout** is the live readout chip at the pointer (`live_readout`), "0.00 mm"
+  over uncut material, none during a press.
+- **Markers are DOM buttons over the canvas** (as the ring labels), `tabIndex -1`, the check
+  text as tooltip and name; a press does what the check's line does (`cnc_show_move`).
+- **The 3D slot** is an empty 28 px span until C10.
+- **The map is drawn from held tile lists of the Toolpath view (lead decision 2026-12-01),
+  not CN46's R32F atlas:** each tile's cut cells as row runs of one ramp step, in page mm,
+  redrawn only when the tile changes. C10's 3D view needs the atlas; it comes then.
+
+### Budgets (release, thread CPU, `family_effect_budgets` `c115`, 2026-12-01)
+
+- Criterion 68's golden on 300 x 300 mm: map 1.8 ms (300), Play frame 0.01 ms (8), scrub
+  0.8 ms (50).
+- 1,000 Profile items of 20 nodes, depth 3 mm: map 192 ms (1,500), Play frame of 1/600 of the
+  job 0.9 ms (8), scrub 3.0 ms (50).
+- In the session (`c115_b`, the page of criterion 32 a): the map in 97 ticks, 604 ms in all;
+  the worst tick 7.1 ms (8); a frame with the map 6.4 ms, a Play frame 5.6 ms (16); the first
+  frame with the map 49 ms (all tiles drawn once, not budgeted).
+- Not of this slice: `c32_a`'s first Operations view frame measured 116 to 125 ms against
+  100 ms on this machine; nothing of slice 9 runs on that path. Found and fixed with slice 10
+  (below): 81 to 85 ms.
+
+- Gate 2026-12-02: fmt, clippy, nextest, doc, wasm build, tsc, npm test (1,957), oxlint green
+  (the 0158 timed test `s04` timed out once under a parallel run and passed alone).
+
+### Validation
+
+- `cargo nextest run -p curvyo-cnc-core` (`height_map_0161`, the sweep and grid units),
+  `-p curvyo-editor-wasm` (`slice9_tests`, `map_tiles`); `frontend/tests/material_0161.test.ts`;
+  release `cargo test -p curvyo-editor-wasm --test budget c115`.
+
+## Slice 10: 3D view (criteria 116 to 123, Frage 510 open, default A)
+
+Branch `story/machine-families-3`. `adrs.md` CN47, `ux-notes.md` 25.
+
+### Affected crates/modules
+
+- `curvyo-cnc-core`: `height_map/levels.rs` (new, pure): the level per tile (one quad when its
+  vertices' cells lie within 0.01 mm, else a stride), the 2-million-triangle bound, the changed
+  tiles, the vertex-to-cell and atlas index math the shader mirrors.
+- `curvyo-ui-core`: `orbit_view.rs` (new, pure): orbit, zoom toward the pointer's hit on Z = 0,
+  pan, reset, the perspective and view matrices in `f64` handed over as `f32`, projection.
+- `curvyo-editor-wasm`: `session/cnc/view3d.rs` (toggle, cameras, the frame handed to the GPU:
+  changed tiles, instances by stride, lines once per job, the tool), `session/cnc/tool_mesh.rs`
+  (the `ToolShape` revolved), `gpu_mesh3d.rs` and `gpu_mesh3d_shader.rs` (a second set of
+  pipelines on the existing device, the R32F atlas as a 2D array texture), `Gpu::draw_3d`, the
+  render switch in `wasm_render.rs`, the wasm calls; a tool press (`set_tool`) and Material off
+  leave 3D; the markers projected by the camera.
+- Frontend: the 3D toggle (`Rotate3d`) in the play bar's C9 slot, `ThreeDView.tsx` (the input
+  layer with Reset view), `PageFrames` in 3D (the active page's label at the top-left, the play
+  bar stuck to the bottom, no ring labels).
+
+### Tasks
+
+- [x] C10.0 `c32_a` regression (lead brief): measured 122 to 126 ms at HEAD and 110 to 129 ms
+  at `b55d0645^` (before C8): older than slices 8 and 9. Cause: `933d9757` (`0160` criterion
+  145) stopped the active layer reading the whole document, so the first frame after opening
+  the page paid that read (43 ms of the frame, timed with a non-LTO probe build). Fix (own perf
+  commit): opening a page reads the document once (`activate_page`, held until it changes);
+  81 to 85 ms. No output changes (goldens untouched); `page_activation_budget` green.
+- [x] C10.1 Core: levels per tile, the bound, changed tiles and their neighbours, vertex-to-cell
+  and atlas texel math (119, 121).
+- [x] C10.2 Core: the orbit camera, its limits, zoom toward a point, pan, reset (117, 121).
+- [x] C10.3 Session: the 3D toggle with Material and the Toolpath view, leaving it by a tool or
+  Material off, the camera's drag, wheel, keys and Reset view, the frame (atlas once, then the
+  changed tiles), the tool at the play position, the markers in 3D (116 to 118, 122).
+- [x] C10.4 GPU: the surface displaced from the atlas per tile and stride, the lines with dashed
+  rapids and a depth pull, the lit tool; the shader validated for GLSL ES 3.00 on the host (119).
+- [x] C10.5 Frontend: the toggle, the 3D input layer, Reset view, the page label and play bar in
+  3D (116, 117).
+- [x] C10.6 Budgets (123).
+
+### Deviations (Proposal, for the UX and architect review)
+
+- **The calmest tiles coarsen first** (CN47 says the busiest): over the bound, tiles of the
+  finest stride go to the next one in order of their height spread, so the detail lost is the
+  least; strides of neighbouring busy tiles differ by one step at most.
+- **A tile's flatness reads the cells its vertices read**, including the next tile's first
+  column and row, so a one-quad tile meets its neighbours exactly.
+- **The atlas is 2,048 cells wide, as tall as the tiles need and at least two layers**, so WebGL
+  makes it an array texture; a grid of over 1,024 tiles takes a second layer (CN46's 2,048 ×
+  2,048 holds 1,024 tiles; a long work area can have more).
+- **Normals come from the cells up to four cells away** (the stride, at most 4), dashes of the
+  rapids are measured at the target's depth, the tool is drawn three diameters tall.
+- **The rulers stay** in 3D (UX 25.1 replaces them): hiding them resizes the canvas, and the
+  2D view must return exactly as it was. The page label sits at the view's top-left.
+- **The orbit pivots about the camera's target**, which starts at the work area's centre
+  (criterion 117, CN47) and moves with a pan or a zoom toward the pointer, as in 3D tools;
+  Reset view returns it to the centre.
+- **Mesh3d::new is about 100 lines** (pipelines, layouts and buffers of one view; the vertex
+  layouts, bind layout and index buffers are split out), over the ~60-line guideline.
+- **No busy look on the 3D toggle:** entering 3D chooses the levels in one frame (29 to 37 ms on
+  the 1,000-item page), far below UX 25.3's 150 ms.
+- **The look is not checked here** (no browser in this run): criterion 121's screenshot at the
+  demo (Pocket, Profile and V-carve on one page) is open.
+
+### Budgets (release, thread CPU, `family_effect_budgets` `c115_b`, 2026-12-02)
+
+- The page of criterion 32 (a) with its map: entering 3D (levels and the atlas's tiles) 29 to
+  37 ms (300), an orbit frame 3.0 ms, a zoom frame 2.8 ms, a Play frame 3.4 ms (16 each).
+- `c115`'s worst build tick measured once 9.7 ms against 8 ms, then 6.5 to 7.4 ms (slice 9's
+  budget, not changed here).
+
+- Gate 2026-12-02: fmt, clippy, nextest (20,415), doc, wasm build, tsc, npm test, oxlint green.
+  The whole release `budget` binary run once single-threaded: 10 budgets fail the same way
+  before this slice (`0029` c36d, `0101` c29b, `frame_phase_cost`, `generators_cpu_time`,
+  `image_copy_budget`, `into_slot_budget`, `plotter_send_budget` p103); `0101` c29a flakes at
+  11 to 15 ms in both binaries.
+
+### Validation
+
+- `cargo nextest run -p curvyo-cnc-core` (`levels`), `-p curvyo-ui-core` (`orbit_view`),
+  `-p curvyo-editor-wasm` (`slice10_tests`, `tool_mesh`, `gpu_mesh3d_shader`);
+  `frontend/tests/material_0161.test.ts`; release `cargo test -p curvyo-editor-wasm --test
+  budget c115_b c32_a`.
+
+## Slice 11: stock (criteria 124 to 131)
+
+Branch `story/machine-families-3`. `adrs.md` CN48, `ux-notes.md` 26.
+
+### Affected crates/modules
+
+- `curvyo-cnc-core`: `stock.rs` (new, pure: `Stock`, its defaults, ranges, field edit, read with
+  damage, write, label, the tool-inside-the-stock test); `checks.rs` (`outside_stock`,
+  `into_bed_mm` and their texts); `height_map/grid.rs` (`Grid::with_stock`: material only on the
+  stock's cells, every other cell starting at its bottom; the removed volume down to the bottom;
+  no depth readout off the stock), `checkpoints.rs` (a restored tile goes back to its start, not
+  to the top), `build.rs` (`WarningKind::CutIntoBed`), `job.rs` (`MapSegment::operation`).
+- `curvyo-document-core`: format 100 (doc comment only; the register is opaque).
+- `curvyo-ui-core`: the step names "Stock" and "Edit stock".
+- `curvyo-editor-wasm`: `session/cnc/stock.rs` (new: the switch, the fields, the values kept while
+  off, the board corners, label and snap points), `CncPage::stock` and `depth_limit_mm`, the
+  checks in `job.rs` and `view_json.rs`, the map's grid and build key in `material.rs`, the board
+  in the page's layer (`fixtures/draw.rs`, the `0102` board look), the label
+  (`fixtures/labels.rs`), the snap points (`fixtures/snap.rs`); `wasm_cnc.rs`.
+- Frontend: the Stock block in the Machine group (`MachinesTab.tsx`), the stock label
+  (`FixtureLabels.tsx`).
+
+### Tasks
+
+- [x] C11.1 Core: the stock, its ranges and messages, read and write with damage, the label
+  (124, 125, 130).
+- [x] C11.2 Core: the Depth limit and its block text, the cut outside the stock (126, 127).
+- [x] C11.3 Core: the map from the stock, the removed volume to its bottom, Rapid into material
+  on the stock only, Cut into the bed once per operation (128).
+- [x] C11.4 Session: the switch and fields with their steps and messages, the kept values, the
+  Depth limit of a typed Depth and its bar, the checks and Export/Send blocked, the map rebuilt
+  on a stock change (124, 126 to 128).
+- [x] C11.5 The board under the items in the page's layer, its label, its snap points, not a
+  fixture (125).
+- [x] C11.6 Format 100, goldens `cnc_page_v100.curvyo` and its damaged variant, the G-code
+  guard over every earlier CNC golden with the stock on (129, 130).
+- [x] C11.7 Frontend: the Stock switch and fields, the label.
+- [x] C11.8 Budgets (131).
+
+### Deviations (Proposal, for the UX and architect review)
+
+- **Format 100, not 99:** 99 was taken by `0160` L6 (the stitch font kind) on this branch.
+- **Cut into the bed follows CN48 (lead decision 2026-12-02, UX polish; supersedes the first
+  reading of criterion 128):** a cutting move warns only when it goes more than 0.01 mm below the
+  stock's bottom minus Into the bed, the first of each operation; a through-cut within Into the bed
+  does not warn. The allowance is part of the map's grid, so changing it builds the map again. The
+  product owner rewords criterion 128 to match.
+- **Off the stock the map starts at its bottom:** the 3D view then shows the stock's sides and the
+  ground; the 2D map draws its uncut ground over the stock only and leaves every cell off it
+  plain, also one a tool cut below the bottom.
+- **A damaged stock reads as the whole default stock** (criterion 130 "read as the defaults").
+- **The stock's corners and centre snap as fixture points** (N54), while the Fixtures snapping
+  switch is on.
+- **The look and the label are not checked here** (no browser in this run).
+
+### Validation
+
+- `cargo nextest run -p curvyo-cnc-core stock c126 c128`, `-p curvyo-editor-wasm --lib
+  stock_tests`, `--test all cnc_page_format_v100` (`CURVYO_WRITE_FIXTURES=1` for the goldens);
+  release `cargo test -p curvyo-editor-wasm --release --test budget c131`.

@@ -53,6 +53,14 @@ write a different byte than the native golden, the exposure the Cut-out margin a
 **Resolution:** run `burn_goldens.rs` under `--target wasm32-unknown-unknown` in CI like
 `adjust_goldens.rs` (ADR 0073 §1). (issue: [#538](https://github.com/curvyo/curvyo/issues/538))
 
+## Release budgets that already failed on main (audit 2026-12-02, single-threaded, quiet machine)
+
+Not caused by the machine families; listed so they stay visible: `0101` 29 b (16 to 27 ms of 16),
+`0126` phase 4 frame_phase "all selected" (205 to 218 ms of 32; 44 to 48 ms of 12), `0087` 14 image
+copy (61 to 68 ms of 50), `0167` 12 and 40 (a stale `panel.contains("hinge_angle")` check, not a
+time overrun), `0144` 17 QR v40 (92 to 105 ms of 100, flaky). **Resolution:** a perf/tester pass
+per story owner; the nightly budget job shows them.
+
 ## A wall-time scaling test fails under parallel load (`0016` PR 2 tester, 2026-11-30)
 
 `curvyo-document-core/tests/acceptance_0016_pr2_tester.rs::rotate_commit_cost_grows_roughly_linearly_with_the_number_of_outlines`
@@ -61,6 +69,7 @@ passed alone (0.17 s). CLAUDE.md §5 wants thread CPU time. **Resolution:** meas
 of `curvyo-editor-wasm/tests/cpu_time/` (or move it there); a tester pass.
 Same pattern, 2026-11-30: `curvyo-editor-wasm::acceptance_0158_slice3_tester::c10_far_part_of_the_preview_is_frozen_live_fit_batches_of_eight`
 takes 25.8 s alone and hits nextest's 90 s timeout under a parallel gate; give it a nightly profile or a smaller input.
+Also `acceptance_0158_slice5_timed_tester::s04_answer_does_not_depend_on_how_the_samples_are_batched` (27 s alone, timed out at 90 s under a parallel gate, 2026-12-01). Both now get 180 s in `.config/nextest.toml`; the input size stays a tester task.
 
 ## Every editor-wasm acceptance test links its own large binary (machine families, 2026-11-29)
 
@@ -71,14 +80,26 @@ the tester files into a few test binaries (one `tests/acceptance/main.rs` with m
 `[profile.dev] debug = 0` for tests; a refactorer pass. Until then a long session deletes
 `target/debug/deps` and `target/debug/incremental` when `df` drops under 25 GB.
 
-## Machine families UI: old-style spots and broken browser scripts (`0159`–`0161`, ADR 0098, 2026-11-29)
+## Machine families UI: review leftovers, long view functions and broken browser scripts (`0159`–`0161`, ADR 0098, 2026-11-29)
 
-About 19 places in the new family components (Machines tab, family operation bodies, work areas) still use the
-pre-`0164` look (`rounded-md`, hand-set icon sizes). The browser scripts in `frontend/tests/browser/*.cjs`
-`fill()` the laser Power/Speed fields as text boxes, which are Value fields now (Frage 438 A); they are not
-part of the gate. Several view functions (`plotter_view`, `plotter_job`, `embroidery_view`,
-`FamilyBodyView`, `MachineRowView`, `FieldView`) are over ~60 lines. **Resolution:** a UX pass plus a
-refactorer pass in the next machine-families slice.
+**Update 2026-12-02:** the 39 old-style spots of the UX review (`docs/design-drafts/2026-11-machine-families/
+ux-review-2026-12.md`) and its P3 findings 25, 26, 29, 31, 32 and part of 28 and 30 are on the `ui/looks.ts`
+tokens and components now. What remains:
+
+- The browser scripts in `frontend/tests/browser/*.cjs` `fill()` the laser Power/Speed fields as text boxes,
+  which are Value fields now (Frage 438 A); they are not part of the gate.
+- Several view functions (`plotter_view`, `plotter_job`, `embroidery_view`, `FamilyBodyView`,
+  `MachineRowView`, `FieldView`) are over ~60 lines.
+- P3 28: the empty "Marking" lane heading stays, because `listGroups` keeps both sections with their drop slot
+  (`ux-notes.md` 4.1); leaving it out on family pages is a UX decision.
+- P3 30: the Fixture jobs header shows the count muted at the right, but its accessible name and `0103`
+  criterion 1 still say "Fixture jobs (N)"; the criterion's wording needs updating.
+- P3 33: the Fonts tag strip still grows its cells to fill each row; sizing them to their words shows the
+  strip's border-coloured ground at a row's end (the P2 23 filler), so it needs a UX look first.
+- The group captions inside family bodies (`HEADING` in `FamilyBody.tsx`, "Satin underlay" in `FabricsTab.tsx`)
+  stay 11 px muted list captions, not the 12 px `SECTION_HEADING`.
+
+**Resolution:** a UX decision on 28, 30 and 33, then a refactorer pass for the long functions.
 
 ## The per-user record envelope and merge rule live in `curvyo-laser-core` (`0151` slice 3, ADR 0105, 2026-11-28)
 
@@ -3134,3 +3155,13 @@ built with a nightly compiler; `rust-toolchain.toml` pins stable, so the builds 
 The advisory is on the `ignore` lists of `deny.toml` and `.github/workflows/audit.yml`.
 **Resolution:** move to `spake2` 0.5 (on `curve25519-dalek` 5) when it is released, then remove both
 ignore entries. Trigger: the `spake2` 0.5 release, or any move of the toolchain pin off stable.
+
+## The stitch font catalogue's history grows with every full regeneration (ADR 0100, 2026-12-02)
+
+The fork `curvyo/embroidery-fonts` keeps its converted fonts on the `catalogue` branch. Unchanged
+folders keep byte-identical output. A converter bump that changes the bytes (`zip`, `flate2`,
+`write-fonts`, the geometry) adds the whole catalogue to the history again: an estimated 100 to
+250 MB compressed, measured at the first run. The fork's README reports the size (criterion 182);
+nothing is capped (the customer's rule on sizes).
+**Resolution:** squash the `catalogue` history (a force-push on a branch Curvyo reads), only with the
+customer's approval. Trigger: the repository nears GitHub's recommended 1 GB.

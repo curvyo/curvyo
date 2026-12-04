@@ -670,3 +670,169 @@ never on a machine.
   only the two new `.nc` goldens; every earlier golden is byte-identical (criterion 89).
 - `cargo nextest run -p curvyo-connector-io --test grbl_virtual_cnc`; `-p curvyo-editor-wasm
   --test plotter_page_format_v95`; the budgets with `--profile nightly`.
+
+## Slice 9: send (criteria 92 to 103; adrs S6, PL29 to PL33)
+
+### Affected crates/modules
+
+- `curvyo-connector-core`: `message` (`Dialect`, `JobMode`, `SubmitJob.dialect/mode`,
+  `ControllerInfo.dialect/mode`, `RejectReason::DialectMismatch/ModeMismatch`), `handshake`
+  (protocol 1, close text from the constant), `assembly` (`JobShape`, ETX for GP-GL, commands per
+  dialect), `config` (format 2, `hpgl-serial`, `gpgl-usb`, `FlowControl`, `usb_ids`), `machine`
+  (`Machine::speaking`, the refusal before assembly), `job_list` (an entry keeps its dialect; a
+  laser entry is stored as before); goldens `submit_job*.json`, `welcome*.json`,
+  `errors/unsupported_protocol.json` re-cut, `submit_job_gpgl.json`, `welcome_hpgl.json`,
+  `job_rejected_dialect_mismatch.json` new.
+- `curvyo-connector-io`: `hpgl/controller.rs` and `gpgl/controller.rs` (pure, the third and
+  fourth `Controller`), `usb_link.rs` (feature `usb`, `nusb`), `serial_link.rs` (flow control;
+  no GRBL reset written to a cutter), `hub` (`SerialSettings.cutter`, `ControllerChoice::Usb`,
+  `attach_usb`, "Cutter disconnected"), `supervisor` (the USB thread, or "This connector was
+  built without USB support."), `server::choice_of`, `job_send` (`send_shaped`; a file from disk
+  takes the controller's dialect and mode); `tests/plotter_send_0159.rs`.
+- `curvyo-connector-server`: the `usb` feature on.
+- `frontend`: the protocol texts of criterion 94.
+
+### Tasks
+
+- [x] P9.1 Core: protocol 1, dialect and mode, refusal, ETX byte rule, commands, goldens (94, 95).
+- [x] P9.2 Core: `connector.toml` format 2 with the two kinds and `flow_control` (93).
+- [x] P9.3 IO: HPGL controller, chunks, XON/XOFF, Pause, Stop `;PU;` (97).
+- [x] P9.4 IO: GP-GL controller, ESC ENQ polls, not-ready words, Done after ready (98).
+- [x] P9.5 IO: `usb_link.rs` with `nusb`, the hub and supervisor wiring, RTS/CTS port setting (93).
+- [x] P9.6 IO: goldens end to end at the hub seam: HPGL with XOFF at 256 bytes, GP-GL with three
+  not-ready polls, refusal, cutter lost (95, 100); CutcutGo on the virtual GRBL in spindle mode
+  (existing `grbl_virtual_cnc`, now `gcode`/`spindle`).
+- [x] P9.7 Front end: "older" and "newer than the app" (94).
+- [x] P9.8 Session and front end: Send to machine on HPGL, GPGL and CutcutGo pages with the
+  page's dialect and mode, Send greyed by connector type, Connection group, footer (92, 95, 96,
+  99; ux-notes 25). `session/output/send_shape.rs` (the shape and its cause),
+  `session/plotter/export.rs` (`plotter_send_job`), `session/plotter/send_tests.rs`; the app's
+  `connector_send_page_job` and `send_tracked_open` carry the page's shape; the frontend tells the
+  session the controller's dialect and mode (`set_send_controller`) and passes the job's shape.
+- [x] P9.9 `examples/hpgl_fake.rs` on a pseudo-terminal and the pty end-to-end run (100 a):
+  `tests/common/hpgl_fake.rs` (the fake, shared with the example), `tests/hpgl_pty_0159.rs`.
+- [x] P9.10 Budgets (103): `curvyo-editor-wasm/tests/plotter_send_budget.rs`,
+  `curvyo-connector-io/tests/hpgl_stream_budget.rs`.
+
+### Deviations (Proposal)
+
+- **Every sent job carries its page's shape:** laser `gcode`/`laser`, CNC and CutcutGo
+  `gcode`/`spindle`, HPGL `hpgl`, GPGL `gpgl`. Before, the app labelled a page's job with the
+  connector's own dialect, so the connector's refusal (criterion 95) could not happen. Send job...
+  (a file from disk) keeps the connector's dialect.
+- **Causes:** the shape cause greys Send on laser, CNC and plotter pages alike with the texts of
+  UX 25.3 (cause `format_not_spoken`, its text the connector's kind). On CNC and plotter pages
+  only the check, the shape and the address grey Send, as on CNC before; the pairing causes of
+  the laser's `0125` table are not applied there (unchanged from slice 8 of `0161`; follow-up).
+- **Connection group:** the laser's (address, port, baud, Test connection, Pair) on own HPGL,
+  GPGL and CutcutGo rows; the cutter record already stored the connection, so no format change.
+  UX 25.1's Flow control strip and the built-in's "Flow control XON/XOFF" line are not built:
+  flow control is a `connector.toml` setting (criterion 93, architect PL30, criterion 102).
+- **Footer:** the CNC toolbar (Start / Resume, Pause, Stop); HPGL and GPGL count commands
+  (bar, counts line, Ready and Completed lines), Stopped reads "Stopped. The cutter finishes what
+  it has already received.", and the GP-GL not-ready word ("Cutter not ready: unloaded.") stands
+  in the Running line. `cnc_paused_line` answers only on a CNC page.
+- **Fake cutter:** XOFF each time 256 bytes arrived since the last XON, XON after a hold of its own
+  clock; the pty test asserts byte identity of every `.plt` golden and that XOFF was sent. The
+  64-byte bound after XOFF stays a hub-seam assertion (P9.6): over a pty the operating system's
+  buffers hold bytes in flight.
+- Budgets (thread CPU): Send of 1,000 Cut items of 20 nodes 43 ms in release (150); the
+  connector 37.5 ms per MB streamed in a debug build (50).
+
+### Dependency (Proposal)
+
+- `nusb = "=0.2.9"` in `curvyo-connector-io` behind the feature `usb` (on in
+  `curvyo-connector-server`): Apache-2.0 OR MIT, pure Rust (no libusb), the USB access ADR 0097 §12
+  names. It brings
+  `io-kit-sys` and `mach2` on macOS only. `cargo deny check`: advisories, bans, licences and
+  sources ok.
+
+### Sources (fetched 2026-12-01; read for facts only, nothing copied)
+
+- `fablabnbg/inkscape-silhouette` `Commands.md` (branch `main`): ESC ENQ (`\x1b\x05`) "Query
+  Status", reply `"%d\x03"`, "0 ready, 1 moving, 2 empty tray", answered before initialise;
+  ESC EOT initialise; `H` home (G); no abort command.
+- The same repository's `silhouette/Graphtec.py` (GPLv2, read only for the ids and words): vendor
+  `0x0b4d`; products CC200-20 `0x110a`, CC300-20 `0x111a`, Cameo `0x1121`, Portrait `0x1123`,
+  Cameo 2 `0x112b`, Cameo 3 `0x112f`, Portrait 2 `0x1132`, Cameo 4 `0x1137`, 4 Plus `0x1138`,
+  4 Pro `0x1139`, Portrait 3 `0x113a`, Portrait 4 `0x113f`, Cameo 5 `0x1140`, 5 Plus `0x1141`,
+  Cameo Pro Mk II `0x1146` (the Cameo 5 Alpha's own vendor `0x3844` is left out); status words
+  `0` ready, `1` moving, `2` unloaded. The not-ready line reads "Cutter not ready: unloaded.".
+- **Stop on GP-GL (Proposal):** ETX ends a command cut off midway, then `M0,0` ETX moves to the
+  origin with the tool up, the end every job of our writer has; the sources name no abort.
+
+### Deviations and findings (Proposal)
+
+- **File sends:** a job file sent from disk (`connector_send_job`, Send job) takes the dialect
+  and mode the connector reported, so laser and CNC sending work unchanged; a page that knows its
+  own dialect uses `send_shaped`.
+- **Old guards:** the tester guards "fixtures unchanged since main" and "protocol stays 0"
+  (`acceptance_0118`, `0127`, `0133`, `0064`, `trust`, `ctl_setup_0128`) now name the six
+  protocol 1 re-cuts and protocol 1; for the tester to confirm.
+- **A `Welcome` of protocol 0** still decodes (`dialect` defaults to `gcode`); a `SubmitJob`
+  without `dialect` is malformed. A G-code `SubmitJob` without `mode` is `ModeMismatch`.
+- **`list.json`** stays format 1: an entry stores `dialect` and `mode` only when they are not
+  G-code for a laser.
+
+### Validation
+
+- `cargo nextest run -p curvyo-connector-core -p curvyo-connector-io -p curvyo-connector-server
+  -p curvyo-connector-ctl --features curvyo-connector-io/usb`; `cargo deny check`.
+
+## Slice 10: weeding (criteria 104 to 113; adrs S6, PL34 to PL36, Frage 499 A)
+
+### Affected crates/modules
+
+- `curvyo-cutter-core`: `weeding_options` (the six weeding keys, ranges, damage), `cut_depth`
+  (Depth and Through pressure), `weeding` (boxes per design, merged where they meet, weed lines
+  clipped to Gap), `operation_options` (Cut and Wavy read and write them), `job` (`JobItem.design`,
+  `OperationRun::pressure`, `cuts_through`), `job_assemble` (`PathOperation.designs`, weed lines
+  then boxes after the parts), `write_hpgl`, `write_gpgl` (the written pressure),
+  `write_cutcutgo` (Tool down Z minus 0.5 mm), `write_svg` (" - Cut through"); goldens
+  `cutter_hpgl_weeding.plt`, `cutter_gpgl_weeding.gpgl`, `cutter_mat12_weeding.svg`
+  (`tests/weeding_goldens.rs`).
+- `curvyo-document-core`: format 98.
+- `curvyo-editor-wasm`: `session/plotter/job.rs` (design keys from each leaf's top-level node,
+  in the held job's params), `effect.rs` (the weeding list in the Operations view),
+  `weeding_row.rs` (Depth strip, Direction strip, line 3 words), `held_ops.rs` (`push_drawn`);
+  `weeding_tests.rs`; `tests/plotter_page_format_v98.rs` with its two goldens;
+  `tests/plotter_weeding_budget.rs`.
+- `frontend`: `FamilyBody.tsx` (Depth strip, Through pressure, Weeding group), `settingsTrack.ts`.
+
+### Tasks
+
+- [x] P10.1 Core: weeding and Depth options with ranges, messages and damage (104, 108, 112).
+- [x] P10.2 Core: boxes per design, merged; weed lines at Spacing clipped to Gap; pieces under
+  2 mm dropped (105, 106).
+- [x] P10.3 Core: the job cuts parts, weed lines, boxes with the operation's numbers and knife
+  path; Cut through in HPGL, GPGL, `CutcutGo` and Design Space (107, 108).
+- [x] P10.4 Core goldens, two exports byte-identical; earlier goldens unchanged (110, 111).
+- [x] P10.5 Session: design keys, the Operations view's weeding list, the Toolpath through the job,
+  rows and line 3 (104, 107 to 109).
+- [x] P10.6 Format 98, goldens `plotter_page_v98` and its damaged variant (112).
+- [x] P10.7 Front end: Depth strip, Through pressure, Weeding group (UX 26.1).
+- [x] P10.8 Budgets (113): one move-drag step 1.6 ms (16), a Spacing change 8.8 ms (50), release.
+
+### Deviations and findings (Proposal)
+
+- **Criterion 106's test:** a 20 mm square in a 40 mm box at Spacing 10 mm has four lines each way
+  (at 5, 15, 25, 35 mm); the two that cross the square run in two pieces, so the pieces are six
+  each way, not four. The test asserts four lines and six pieces; the criterion's wording is for
+  the product owner.
+- **Clipping:** a weed line is clipped exactly against each part's segments grown by Gap (round
+  ends) and the inside of its closed paths, even-odd per design, instead of an offset and boolean
+  through `i_overlay` (PL34): the same set on a line, no polygon built. So a weed line runs
+  through a letter's counter.
+- **No per-design cache (PL34):** the budget holds without it; the weeding is computed from the
+  held effects on each job build and each Operations view frame.
+- **Validation messages** show whole numbers ("Margin is 0 to 50 mm.", UX 26.1); the older
+  option numbers keep "0.20 to 50.00 mm".
+- **`CutcutGo` line 3** on Cut through reads "Through, 25 mm/s, 1 ×" (no Pressure to name).
+- **Unfolding:** every Cut and Wavy row unfolds for its Weeding group, also on DXF and Design Space
+  pages (criterion 104 names no exception); the slice 6 and slice 4 tests say so now.
+- `view_json.rs` is 507 lines (502 before); the row parts went to `weeding_row.rs`.
+
+### Validation
+
+- `cargo nextest run -p curvyo-cutter-core -p curvyo-editor-wasm`; the budget with
+  `--release --profile nightly --test budget -E 'test(/p113/)'`; the full gate.

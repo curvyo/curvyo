@@ -235,3 +235,10 @@ budget for the text engine 1.3 MiB uncompressed). Details in `specs/0074-text-ob
   wasm for drawing). Accepted: they never disagree about anything stored, only the list.
 - Single-line fonts (ADR 0002 §7) later reuse `text_font` with a different source; the open-path
   output already fits the engine's `BezPath`.
+
+## Reader's note, 2026-12-01
+
+§4's allowed licences are now one list in `curvyo-library-core/src/font_licence.rs`, with the
+font's and its underlying font's licence both checked:
+[ADR 0099](0099-font-licences-for-shipped-and-added-fonts.md) (Proposed, `needs-customer`). The
+rest of §4 is unchanged.

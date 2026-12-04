@@ -678,3 +678,176 @@ it.
    set by each built-in and not shown as a field in P6.
 2. **Criterion 87:** the end-to-end run proves completion; the 0.001 mm position check runs on the
    pure virtual GRBL in cutter-core.
+
+## Note 2026-12-01: slices 9 and 10, send and weeding (Frage 499 A)
+
+Architect, 2026-12-01, for criteria 92 to 113. Read against the code at `8a401200`
+(`curvyo-connector-core/src/{assembly,config,handshake,message}.rs`,
+`curvyo-connector-io/src/{controller,serial_link,supervisor}.rs`, the GPGL goldens). Everything is
+a **(Proposal)** unless it quotes a criterion or an ADR.
+
+**S6. Bumps for build-order rows 24 to 32** (S1; ADR 0097 §6). The project is at 95 on the branch
+and on `main`. In build order, fixed at each final PR: E12 none, P9 none (PL30, finding 1), C8,
+C9 and C10 none, E13 **96**, E14 **97**, P10 **98**, C11 **99**. No record format changes in these
+rows: the cutter record stays 14. If the PO keeps Flow control in the profile (finding 1), P9
+takes 96 and cutter record 15, and the later numbers move up by one. The connector's
+`CONFIG_FORMAT` goes from 1 to 2 with P9 (PL30); that is the connector's file, not the project.
+
+**PL29. Protocol 1** (criteria 94 to 96; ADR 0097 §8). Every connector protocol change on this
+branch is protocol 1, defined here once and fixed at the final PR, so C8 adds nothing on the wire
+beyond its new commands (`specs/0161-cnc-output/adrs.md` CN40).
+- **Job:** `SubmitJob` and `Job` gain `dialect` (`gcode`, `hpgl`, `gpgl`) and, for `gcode` only,
+  `mode` (`laser`, `spindle`). Both are required in protocol 1. Laser jobs are `gcode`/`laser`;
+  CNC and CutcutGo jobs are `gcode`/`spindle`. `mode` is in P9 because the connector-side refusal
+  of `0161` criterion 101 needs it, and CutcutGo already sends in spindle mode here.
+- **ControllerInfo** gains `dialect` and, for `gcode` controllers, `mode`. `grbl-serial` and `fake`
+  report `gcode` and `laser`, or `spindle` with `--spindle` (C8 adds the config key).
+- **Refusal:** the app checks dialect and mode before it offers Send (the causes of criterion 95
+  and `0161` criterion 101). The connector checks them in `SubmitJob`, before assembly, and answers
+  `Rejected` with the new reasons `DialectMismatch` or `ModeMismatch`. The job list does not change.
+- **Bytes:** the assembly's byte rule depends on the dialect. `gcode` and `hpgl` stay as built
+  (0x20 to 0x7E, LF, CRLF). `gpgl` also takes 0x03 (ETX), which ends every GPGL command in our
+  goldens. JSON carries it as `\u0003`, and the hash and size are over the text as built.
+  - **Rejected: a base64 payload.** It changes the chunk and size rules and the hash input for
+    every dialect, re-cuts every laser message golden, and makes the job log unreadable.
+  - **Rejected: GPGL ended by LF.** The goldens and the sources of criterion 70 end commands with
+    ETX, and a writer change would break criterion 101.
+- **Line = command:** `Progress.line` and `lines` count commands. A command ends at LF for `gcode`
+  and `hpgl` (the HPGL writer writes one command per line) and at ETX for `gpgl`. The job list,
+  the job store and the progress bar stay as built. A restart from a line (`0118`) is offered for
+  `gcode` only, so `restart_line` is absent for the others.
+- **Handshake:** the close text is formatted from `PROTOCOL_VERSION` ("This connector speaks
+  protocol 1."). The app reads N from an `UnsupportedProtocol` message: below its own it shows
+  criterion 94's words; above it shows "This connector is newer than the app. Update the app." (finding
+  4). Protocol 0's text is fixed, so this works against every connector out there.
+- **Goldens:** `curvyo-connector-core/tests/fixtures/messages/` gains or re-cuts `SubmitJob`,
+  `ControllerInfo` and `Rejected`.
+
+**PL30. `hpgl-serial`** (criteria 93, 97).
+- **Config:** `[controller] kind = "hpgl-serial"` takes `port`, `baud` (default 9600, the common
+  rate of HPGL cutters) and **`flow_control`** (`xon-xoff` or `rts-cts`, default `xon-xoff`). Flow
+  control is set in the connector configuration, not in the profile, because the connector opens
+  the port at its start, before any job, as it does with `baud` (`0127`). Criterion 92's pick in
+  the Machines tab and criterion 102's stored field therefore go (finding 1). `curvyo-connector-ctl`
+  and the launch of `0169` offer it next to the baud.
+- **`CONFIG_FORMAT` 2:** `ConnectorConfig` and `ControllerConfig` are `deny_unknown_fields`, so an
+  older connector refuses the new kinds and keys anyway. Format 2 makes that refusal read "written
+  by a newer version" instead of an unknown-field error. Format 1 files read unchanged. A connector
+  that cannot speak protocol 1 is unusable with this app in any case.
+- **Controller:** `curvyo-connector-io/src/hpgl/controller.rs` is pure (bytes and time in; events,
+  bytes and notices out), the third `Controller` implementation. It hands the link chunks of at
+  most 64 bytes, cut at command ends where a command fits. It reads XOFF (0x13) and XON (0x11) from
+  the port itself: after XOFF it starts no new chunk until XON. RTS/CTS is the OS's job:
+  `serialport` `FlowControl::Hardware`, set by the link, and the controller never sees CTS.
+- **Pause, Resume and Stop** follow criterion 97: Pause takes effect at the next command end; Stop
+  drops the rest and writes `;PU;`.
+- **Done:** the link reports "drained" after `flush()` (tcdrain) of the last chunk. A lost port
+  gives `Done { Failed }` with "Cutter disconnected".
+- **Link:** `serial_link.rs` serves GRBL and HPGL. Its settings gain the flow control, and it
+  stays the only module that touches a port.
+
+**PL31. `gpgl-usb`** (criteria 93, 98).
+- **Dependency:** `nusb` (Apache-2.0 OR MIT, pure Rust, ADR 0097 §12), the newest 0.2 release
+  pinned exactly when it is added, behind the `usb` feature of `curvyo-connector-io`. The feature
+  is in `curvyo-connector-server`'s defaults on Linux, macOS and Windows. `cargo deny` must pass.
+- **Link:** `curvyo-connector-io/src/usb_link.rs` sits beside `serial_link.rs` and is the only
+  module that touches USB. One thread does bulk OUT and IN with nusb's blocking `wait()`. The
+  device is the configured `device` (vendor:product) or the first of the ids recorded in `plan.md`.
+  - **Linux:** the Silhouette enumerates as a USB printer, so the link detaches `usblp` when it
+    claims the interface.
+  - **Windows:** the device needs the WinUSB driver (finding 5).
+- **Controller:** `curvyo-connector-io/src/gpgl/controller.rs` is pure, the fourth `Controller`
+  implementation. It polls with ESC ENQ and writes while the device reports ready or moving, as
+  criterion 98 says. The status bytes and their words come from `plan.md`, from Graphtec's GP-GL
+  reference and the protocol notes of PL26.
+- **No transport trait.** The controller is pure, so its tests need no transport double.
+  Criterion 100(b) is met with a scripted GPGL device in
+  `curvyo-connector-io/tests/common/gpgl_device/`, fed through the hub's read/write seam as
+  `tests/common/grbl_sim` feeds GRBL. `usb_link.rs` has no test without hardware, like
+  `serial_link.rs` without a port (finding 2).
+  - **Rejected: a `UsbTransport` trait with nusb and a double.** §5 would allow it, but it adds a
+    seam the hub already has, and it would test only the 30 lines of nusb calls.
+
+**PL32. Fake devices and tests** (criterion 100).
+- **HPGL fake:** a pure responder in `curvyo-connector-io/tests/common/hpgl_device/` (bytes and its
+  own time in, bytes out). It records every byte, sends XOFF after N bytes and XON after T of its
+  own time. `examples/hpgl_fake.rs` serves it on a pseudo-terminal with the wall clock for the
+  demo, as `grbl_virtual` does.
+- **End to end over the pty:** each `cutter_*.plt` golden arrives byte-identical with XOFF at 256
+  bytes. Waiting for completion is bounded by a timeout, with no sleeps.
+- **On the pure controller:** the XOFF bound (no new chunk after XOFF, so at most the 64-byte
+  chunk in flight; finding 3), Pause at a command end, and Stop's `;PU;`.
+- **RTS/CTS:** only its mapping to `FlowControl::Hardware` is tested. A pty has no CTS line, and
+  the customer has no cutter (finding 3).
+- **GPGL** goldens go through the scripted device with three not-ready polls. `cutter_cutcutgo_cut_draw.nc`
+  runs on the virtual GRBL in spindle mode.
+
+**PL33. Plotter pages that send** (criteria 92, 96, 99).
+- **Connection group:** the laser's and the CNC's, one implementation, shown for HPGL, GPGL and
+  CutcutGo machines.
+- **Send:** goes through `0125` with the file builder of criterion 75, so the sent bytes equal the
+  exported bytes, and one test compares them.
+- **Footer:** shows Start/Resume, Pause, Stop and the job list. The footer's control set is chosen
+  by the page's family, as C6 made it for CNC.
+- **Budget** (criterion 103): confirmed. The 1,000-item build is criterion 75's. The connector cost
+  per MB is the chunking plus the job log.
+
+**PL34. Weeding** (criteria 104 to 107, 109 to 111).
+- **Module:** `curvyo-cutter-core/src/weeding.rs`, pure. It takes the operation's designs (the
+  outlines of each top-level item or group, stroke excluded) and its settings, and returns the
+  weed lines and boxes as cut paths.
+- **Boxes:** each design's bounding box grown by Margin. Boxes that overlap or touch, within
+  0.001 mm, are merged into their union's bounding box, repeated until none overlap: a union-find
+  pass, repeated while a merge happened.
+- **Lines:** horizontal and vertical lines at Spacing, the first at half a Spacing. Each is
+  clipped to the box's inside minus the union of the parts grown by Gap (offset and boolean in
+  `curvyo-geometry-core`, `i_overlay`). Pieces shorter than 2 mm are dropped.
+- **Cache:** each design's grown outline is cached by its geometry and Gap. An edit of one design
+  recomputes its outline, its merged box and that box's lines only. A Spacing change recomputes
+  the lines only.
+- **Not items.** The paths are made in the job builder that the file and the Operations view share
+  (`0029` criterion 9), after the parts' nearest-next order: parts, then lines, then boxes.
+- **Budget** (criterion 113): confirmed under that cache.
+
+**PL35. Depth** (criterion 108).
+- **Stored:** the Cut operation gains `depth` (`kiss`, `through`) and `through_pressure_pct`.
+  Writing Cut through replaces Pressure by Through pressure before the force mapping each writer
+  already has: HPGL `FS`, GPGL force.
+- **CutcutGo** writes Tool down Z minus 0.5 mm.
+- **Design Space:** the label rule of criterion 60.
+- **DXF:** no pick (`OutputFormat::Dxf` hides numbers, PL27).
+
+**PL36. What P10 stores** (criterion 112). Bump **98** (S6). The fields are option keys of the
+operation, as the built Cut options are (`operation_options.rs`), with the names of criterion
+112. ADR 0033 §1's one register per parameter holds, so `weeding` is a key prefix, not one JSON
+value: `weeding_box`, `weeding_margin_mm`, `weeding_lines`, `weeding_direction`,
+`weeding_spacing_mm`, `weeding_gap_mm`. An absent key reads as its default. The damaged-variant
+rules are criterion 112's.
+
+**Central files.**
+- **P9:**
+  - `curvyo-connector-core/src/{message,assembly,handshake,config}.rs`;
+  - `curvyo-connector-io/src/{hpgl/controller.rs,gpgl/controller.rs,usb_link.rs,serial_link.rs,supervisor.rs}`;
+  - `curvyo-connector-io/Cargo.toml` and `Cargo.lock` (`nusb`);
+  - `curvyo-editor-wasm/src/session/plotter/` (send and footer).
+- **P10:** `curvyo-cutter-core/src/{weeding.rs,job_assemble.rs,operation_options.rs,write_hpgl.rs,write_gpgl.rs,write_cutcutgo.rs}`.
+
+**Findings for the PO.**
+1. **Criteria 92 and 102:** Flow control belongs to the connector configuration (PL30), not to the
+   Machines tab or the profile copy. With that, criterion 102's bump, cutter record 15 and its
+   golden go. If it stays in the profile, the protocol must carry it per job and the connector must
+   reopen the port per job, which is more code for no gain.
+2. **Criterion 100(b):** read it as "a scripted GPGL device at the hub's seam". No transport trait
+   (PL31).
+3. **Criterion 97:**
+   - "At most one more byte after XOFF" cannot be met above the OS. Read it as "no new chunk after
+     XOFF, at most the 64-byte chunk in flight".
+   - The CTS part is tested only as the port setting (PL32).
+   - "Counts progress in bytes" reads "in commands" (PL29).
+4. **Criterion 94:** add the newer-connector case: "This connector is newer than the app. Update
+   the app."
+5. **Criterion 93:** on Windows a Silhouette needs the WinUSB driver for `gpgl-usb` (for example
+   installed with Zadig). The connector's start message names this when the device is found but
+   cannot be claimed.
+6. **Criterion 95:** `DialectMismatch` (and `ModeMismatch` for `0161` criterion 101) are reasons of
+   `Rejected`, the existing job refusal message, not new `Error` codes.

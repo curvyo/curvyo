@@ -328,3 +328,24 @@ customer's thin-slice-first change requires.
   `MultiGraph`, keyed edges, networkx edge order, eulerize), beside the meander's `graph.rs`
   (`specs/0160-embroidery/adrs.md` EM39, amended 2026-11-30).
 - **Dialects** are one writer with a rule table chosen by an exhaustive match, not a trait (CN33).
+
+## Note 2026-12-01 (architect, rows 24 to 32: E12 to E14, P9, P10, C8 to C11)
+
+- **Decision 6:** project bumps E13 96, E14 97, P10 98 and C11 99. No record format changes
+  (`specs/0159-cutting-plotter/adrs.md` S6).
+- **Decision 7:** the Ink/Stitch fonts are the submodule `inkstitch/embroidery-fonts` at `084eac03`,
+  shipped as data under [ADR 0099](0099-font-licences-for-shipped-and-added-fonts.md)'s rule. Their
+  reader is our own code in `curvyo-text-core`. Only upstream lettering algorithms enter the port
+  crate (`specs/0160-embroidery/adrs.md` EM56).
+- **Decision 8, amended:**
+  - **Protocol 1** carries `dialect` and, for `gcode`, `mode` (`laser`, `spindle`). It also carries
+    a byte rule per dialect (GPGL takes ETX), counts lines as commands, and gains C8's `SetZero`
+    and Z jog (PL29, CN40).
+  - **Flow control** is a `hpgl-serial` configuration key, not a profile field (PL30).
+  - **`CONFIG_FORMAT`** goes to 2.
+  - **`gpgl-usb`** is a pure controller plus `usb_link.rs`, with no transport trait (PL31).
+  - **The 3D view** is a second pipeline on the existing `wgpu` device that reads the height map's
+    atlas texture. It has no new dependency, so it needs no ADR (`specs/0161-cnc-output/adrs.md`
+    CN46, CN47).
+- **Decision 9:** the readers move from the tests into `curvyo-embroidery-core/src/read/`
+  (`specs/0160-embroidery/adrs.md` EM44).

@@ -642,3 +642,174 @@ confirmed**, always written. An unknown format reads as GRBL with a notice.
 5. **Criterion 78:** add `G28.1`, `G30.1` and `G92.1`, GRBL 1.1's setters; without them `G28` and
    `G30` only go to machine zero.
 6. **Criterion 82:** a profile whose Z travel is below 30 mm reads Change height as its Z travel.
+
+## Note 2026-12-01: slices 8 to 11, machine controls, height map, 3D view and stock (Frage 426 C; 510 open, default A)
+
+Architect, 2026-12-01, for criteria 95 to 131. Bumps: `specs/0159-cutting-plotter/adrs.md` S6
+(C8, C9 and C10 none, C11 **99**). The protocol is 1 as PL29 defines it there. C8 adds commands to
+protocol 1 on the same branch, with no second bump. Everything is a **(Proposal)** unless it
+quotes a criterion or an ADR.
+
+**CN40. Controls on a CNC page** (criteria 95 to 98, 102).
+- **Footer:** the laser's footer of `0118`, one implementation, with its control set chosen by the
+  page's family (PL33).
+- **Protocol 1 additions:**
+  - `JogAxis` gains `Z`, and `JogStep` gains 0.01 mm. In spindle mode the GRBL controller writes
+    `M5` before a jog, and caps the Z feed at `$112`.
+  - **`SetZero { axes: xy | z }`** is a new message and `ControllerCommand`. It writes
+    `G10 L20 P1 X0 Y0` or `G10 L20 P1 Z0`. It is allowed in the states of `0118` criterion 8 and
+    in the hold of CN41, and refused with `WrongState` otherwise.
+  - Goldens for both in `curvyo-connector-core/tests/fixtures/messages/`.
+- **Frame:** the text comes from `curvyo-cnc-core/src/frame.rs`, from the job's tool-centre paths:
+  a rectangle, or the hull through `curvyo-geometry-core`. It is sent as a Frame job, as the
+  laser's is.
+- **Frame check in spindle mode:** `frame_text.rs`'s closed word list takes `M5`, `G0 Z`, and `G1`
+  with X, Y and F. It refuses `M3`, `M4`, a positive `S`, and any Z below the frame's first Z (the
+  safe height). The laser list is unchanged.
+- **Frame goldens:** `cnc_frame_rectangle.nc` and `cnc_frame_hull.nc`.
+
+**CN41. The hold at a tool change** (criterion 99).
+- **The GRBL controller:**
+  - At a job line that is exactly `M0`, it stops streaming instead of sending it.
+  - It waits for an empty planner buffer and `Idle`, then reports `Paused` with the line and its
+    comment.
+  - Jog, SetZero and Home are allowed while held.
+- **On Resume:**
+  - If a jog or Home ran during the hold, the controller first sends `G90 G0 Z<z>`. `<z>` is the Z
+    of the job's last `G0` before the `M0` (the change height of criterion 75), read with
+    `modal.rs`. The protocol carries no safe height, and the line is in the job log.
+  - It then continues with the line after the `M0`.
+- **Scope:** only on the connector's stream. The exported file keeps its `M0`. The virtual GRBL's
+  own `M0` hold of C6 stays for files run without the connector.
+
+**CN42. Spindle mode** (criteria 101, 104).
+- **Config:** `[controller]` of `grbl-serial` gains `spindle` (bool, default false), equal to
+  `--spindle`. The flag stays for the examples. `ControllerInfo.mode` reports it (PL29).
+- **Refusals:** the app refuses on mode, and the connector refuses with `Rejected { ModeMismatch }`.
+  The laser guard of Frage 240 B runs only in laser mode.
+- **No further mechanism is needed:** the job's `dialect` and `mode` of PL29 carry it.
+- **Config format:** `ControllerConfig` is `deny_unknown_fields`, so an older connector refuses a
+  file with `spindle`; it does not ignore it. `CONFIG_FORMAT` goes to 2 with P9 (PL30) and holds
+  `spindle` too (finding 1).
+
+**CN43. Budgets C8** (criterion 105): confirmed. The frame text is one pass over the tool-centre
+paths, and the hull is `O(n log n)`.
+
+**CN44. The height map** (criteria 106 to 110, 112, 113): `curvyo-cnc-core/src/height_map/`, pure.
+- **Grid:** cells of 0.25 mm, doubling until the work area has at most 4 million cells. Each cell
+  holds the lowest Z reached. A newtype `Depth` over `f32` in mm keeps 0.001 mm over ±1,000 mm, and
+  the API never shows a bare float.
+- **Storage:** tiles of 64 × 64 cells, each with a changed flag.
+- **Tools:** `ToolShape { Flat { r }, Ball { r }, Vee { half_angle, tip_r }, Drill { r } }`,
+  each with `profile(d)` (height above the tip at radius d; none beyond the tool). This is one
+  enum with exhaustive matches, no trait.
+- **Sweep:** for a cell at p and a segment c(t), z(t), the cell gets
+  `min over t of z(t) + profile(|p − c(t)|)`.
+  - Flat-Z segments, almost every move, are solved in closed form from the distance to the
+    segment.
+  - Sloped segments (V-carve, plunges, ramps) are solved by golden-section search to 0.001 mm.
+    The function is convex for all four shapes.
+  - Only cells in the segment's bounding box grown by the tool radius are visited.
+- **Input:** the virtual GRBL's executed segments, with arcs as its `$12` chords (CN35), handed
+  over by `curvyo-editor-wasm`. There is no `cnc-core` to `connector-core` edge (ADR 0097 §8). The
+  time, marker and map share one segment list (criterion 112).
+- **Warnings** (criterion 110) are found during the same sweep:
+  - **Rapid into material:** a `G0` whose swept tool would lower a cell.
+  - **Cut deeper than the step-down:** the depth below the cell's value before the move is
+    greater than step-down plus 0.01 mm, for flat and ball tools.
+  - Both carry the move's line from the segment list.
+- **Rejected: a voxel or dexel model.** It holds undercuts, which are out of scope (2.5D only), at
+  several times the memory.
+- **Rejected: sweeping on the GPU.** The map must exist in core for the warnings and the tests,
+  and WebGL 2 has no compute.
+
+**CN45. Play, scrub and building off the frame path** (criteria 109, 115).
+- **Checkpoints:** taken every 500,000 cell updates. Each stores only the tiles changed since the
+  previous one, as copies. A tile's history is a list of (checkpoint, copy).
+- **Scrub to t:** each tile takes its latest copy at or before the checkpoint below t, then the
+  sweep runs forward to t. That is under 25 ms of sweep plus about 6 MB of copies.
+- **Memory:** the copies are capped at 128 MB. When the cap is reached the spacing doubles and
+  every other checkpoint is dropped, so scrub gets slower but memory is bounded.
+- **Play** sweeps only the segments since the last frame.
+- **Building:** wasm has no thread here, so the first build of a job's map runs time-sliced in
+  the session's idle step, at most 8 ms per frame. Until it reaches the play time, the 2D view
+  shows the map as far as it is built. The look while building is the UX engineer's.
+- **Budget** (criterion 115): confirmed, counted as the build's total thread CPU time.
+
+**CN46. Drawing the map in 2D** (criteria 106, 115).
+- **Atlas:** the tiles go into one R32F atlas texture of 2048 × 2048 cells (1,024 tiles; 4
+  million cells take about 977). This works around WebGL 2's guaranteed texture size of 2048 for
+  any work area. Changed tiles are uploaded with `write_texture` of their region.
+- **Draw:** a quad per tile, whose fragment shader reads the atlas with `textureLoad`, so no
+  filtering of R32F is needed. The depth colour ramp is the UX engineer's, passed as a uniform.
+  The new pipeline is `curvyo-editor-wasm/src/gpu_height_map.rs`.
+- **Readout:** the depth under the pointer comes from the map in core, not the GPU.
+
+**CN47. The 3D view** (criteria 116 to 121, 123; Frage 510 A). **No new dependency, so no ADR**
+(ADR 0097 §8).
+- **Pipeline:** the view is a second pipeline on the existing `wgpu` 30 device with its WebGL 2
+  backend, which already has a `Depth32Float` depth buffer (`gpu_pipeline.rs`). The new pipeline
+  is `curvyo-editor-wasm/src/gpu_mesh3d.rs`.
+- **Mesh:** the vertex shader moves a fixed grid in z by reading the 2D map's own atlas
+  (`textureLoad`; WebGL 2 guarantees vertex texture fetch). Normals come from neighbouring cells
+  in the shader. So the mesh is a per-tile choice of level, not a vertex buffer.
+  - **Level per tile** (`curvyo-cnc-core/src/height_map/levels.rs`, pure): a tile whose cells lie
+    within 0.01 mm of each other draws one quad. Every other tile is drawn at full grid, stride 1.
+    When the total exceeds 2 million triangles, the busiest tiles switch to stride 2, and so on.
+    **Lead decision 2026-12-02:** the calmest tiles coarsen first (as built in `levels.rs`), so
+    the detailed tiles keep their full grid longest.
+  - **Exact heights:** every vertex is a cell's height, exactly.
+- **Play:** only changed tiles are re-uploaded, and their levels recomputed.
+- **Toolpath:** drawn as `LineList`, dashed rapids in the shader. The tool is a small revolved
+  mesh of its `ToolShape`, made once per tool.
+- **Camera** (`curvyo-ui-core/src/orbit_view.rs`, pure):
+  - orbit about the work-area centre, with the elevation clamped above the work plane;
+  - zoom toward the pointer's ray hit on Z = 0;
+  - pan;
+  - reset;
+  - its own small 4 × 4 perspective and view matrices in `f64`, handed over as `f32`.
+  - **Rejected:** `glam` or `nalgebra` for one camera.
+- **Tests** (criterion 121): the level choice and its bound, the changed tiles, the vertex-to-cell
+  index math, and the camera's limits, zoom point and reset.
+- **Rejected: a JS library such as three.js.** It is a second renderer and a second GPU context
+  beside `wgpu`, and a heavy npm dependency.
+- **Rejected: a CPU mesh of up to 2 million triangles.** It means about 48 MB of buffers, rebuilt
+  per Play frame.
+- **Budget** (criterion 123): confirmed. Entering 3D chooses levels and uploads the atlas once.
+
+**CN48. Stock** (criteria 124 to 131).
+- **Stored:** one atomic page register `x.curvyo.cnc.stock` with criterion 130's object, absent
+  when off, as `x.curvyo.cnc.tools` is. Bump **99**.
+- **Checks** in `curvyo-cnc-core/src/checks.rs`, beside criterion 7's block: the Depth limit
+  (criterion 126) and outside-stock (criterion 127, tool radius included).
+- **The map starts from the stock** (criterion 128): cells outside are empty and inside are 0. The
+  bottom is −Thickness. A cut deeper than the bottom by more than Into the bed raises "Cut into
+  the bed", once per operation.
+- **The board** is the laser's board look of `0102`, one implementation.
+- **Budget** (criterion 131): confirmed.
+
+**Central files.**
+- **C8:**
+  - `curvyo-connector-core/src/{message.rs,frame_text.rs,jog.rs,config.rs,machine/}`;
+  - `curvyo-connector-io/src/grbl/{hold,jog,controller}.rs`;
+  - `curvyo-cnc-core/src/frame.rs`.
+- **C9:** `curvyo-cnc-core/src/height_map/` and `curvyo-editor-wasm/src/gpu_height_map.rs`.
+- **C10:** `curvyo-editor-wasm/src/gpu_mesh3d.rs`, `curvyo-cnc-core/src/height_map/levels.rs` and
+  `curvyo-ui-core/src/orbit_view.rs`.
+- **C11:** `curvyo-cnc-core/src/{stock.rs,checks.rs}` and `height_map/`.
+
+**Findings for the PO.**
+1. **Criterion 104:** "an older connector ignores an unknown key" is false. The configuration is
+   `deny_unknown_fields`. `CONFIG_FORMAT` goes to 2 with P9 (PL30), so an older connector refuses
+   the file as written by a newer version. That connector cannot speak protocol 1 anyway.
+2. **Criterion 120 cannot occur.** The app does not start without WebGL 2 (`frontend/src/platform/host.ts`),
+   and everything the view needs is guaranteed by WebGL 2. Recommendation: drop the criterion.
+3. **Criterion 101:** the mechanism is PL29's `mode` field and the `spindle` key (CN42). The
+   connector's refusal is `Rejected { ModeMismatch }`.
+4. **Criterion 99:** the added line's Z is the job's last `G0` Z before the `M0` (CN41), so the
+   connector needs no profile value.
+5. **Criteria 119 and 121:** CN47 builds no CPU mesh. Read "a mesh of the height map's cells" as
+   "a level per tile (one quad when flat within 0.01 mm, else the cell grid at a stride),
+   displaced on the GPU from the map's cells". Read "the mesh build" tests as tests of the level
+   choice and its 2-million-triangle bound, the changed tiles, and the vertex-to-cell index math
+   (every vertex reads exactly one cell's height).

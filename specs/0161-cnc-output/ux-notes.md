@@ -4,7 +4,7 @@ Revised 2026-11-28 by `docs/design-drafts/2026-11-machine-families/ux-unify.md` 
 
 **Superseded 2026-11-28 (customer revision):** no stock in the MVP and the laser's fixtures (customer, spec `Revision 2026-11-28`, criteria 3, 22): the page is the work area. The Machines tab is visible on every page kind (criterion 21). The CNC kind uses the customer's icon (criterion 23) wherever the kind is shown, not the placeholder glyph. Items marked Superseded below are obsolete.
 
-ux-engineer, 2026-11-27. Slice 1 (criteria 1 to 20); section 17 adds slice 2 (criteria 24 to 32), sections 18 and 19 slices 3 and 4 (criteria 33 to 60), 2026-11-29; section 20 slice 5, sections 21 and 22 slices 6 and 7 (criteria 61 to 94), 2026-11-30. Written from `specification.md` (Fragen 418, 425 to 428 answered), `docs/design-drafts/2026-11-machine-families/plan.md`, and checked against the laser page notes listed in `specs/0159-cutting-plotter/ux-notes.md` (header), whose sections 2 (Add page, kind chip) and 3 (shared output-page rules) apply here unchanged, plus `specs/0112-test-grid-and-materials/ux-notes.md` 7 (Materials tab rows), `specs/0125-send-to-machine/ux-notes.md` and `specs/0118-machine-control/ux-notes.md` (Send button, machine controls footer). Customer rules: the family looks and works like the laser page; no invented colour, kind is shape; no operating tips or hint labels; no success notice except the export notice; hidden, not disabled; no popups in the panel. Items marked (Proposal) are vetoable; section 13 lists them as N1 to N16.
+ux-engineer, 2026-11-27. Slice 1 (criteria 1 to 20); section 17 adds slice 2 (criteria 24 to 32), sections 18 and 19 slices 3 and 4 (criteria 33 to 60), 2026-11-29; section 20 slice 5, sections 21 and 22 slices 6 and 7 (criteria 61 to 94), 2026-11-30; sections 23 to 26 slices 8 to 11 (criteria 95 to 131), 2026-12-01. Written from `specification.md` (Fragen 418, 425 to 428 answered), `docs/design-drafts/2026-11-machine-families/plan.md`, and checked against the laser page notes listed in `specs/0159-cutting-plotter/ux-notes.md` (header), whose sections 2 (Add page, kind chip) and 3 (shared output-page rules) apply here unchanged, plus `specs/0112-test-grid-and-materials/ux-notes.md` 7 (Materials tab rows), `specs/0125-send-to-machine/ux-notes.md` and `specs/0118-machine-control/ux-notes.md` (Send button, machine controls footer). Customer rules: the family looks and works like the laser page; no invented colour, kind is shape; no operating tips or hint labels; no success notice except the export notice; hidden, not disabled; no popups in the panel. Items marked (Proposal) are vetoable; section 13 lists them as N1 to N16.
 
 Terminology: "tool band" is the strip a tool of diameter d sweeps; "ink" is `--toolbar-icon`; "virtual GRBL" as the spec.
 
@@ -560,3 +560,202 @@ Absent fields keep their stored values; picking GRBL again shows them as they we
 - Output pick with five rows and extensions; built-in plain line.
 - Field and Connection group visibility per dialect (22.2).
 - Send and footer only for GRBL and grblHAL; export names and file types per dialect.
+
+## 23. Slice 8: machine controls on a CNC page (criteria 95 to 105)
+
+ux-engineer, 2026-12-01. The laser's footer of `0118` is reused as built: the toolbar, the 2a jog pad, the 2b Frame row, causes, busy states, the member rules, the keys. **Supersedes** 21.5's "Send job..., Home, Jog and Frame absent until slice 8" and N15's "Frame laser-only", and amends the design-system row "CNC machine controls". Focus point and Set origin here stay laser-only. Only GRBL and grblHAL pages with a connector address show the footer (22.3). In the browser build the footer is absent (criterion 102).
+
+### 23.1 Footer (criterion 95)
+
+- **Toolbar:** Home, Jog \| Send job..., Start / Resume, Pause, Stop, as on a laser page.
+- **Frame row:** Frame and the "Rectangle \| Rubber band" pick above the toolbar.
+- **Frame causes:** the laser's, with "Nothing to frame" meaning no item in a CNC operation.
+- **Frame trace:** it runs at the safe height, so the canvas shows the `0118` W33 head ring and nothing new.
+
+### 23.2 Jog pad on a CNC page (criteria 96, 97)
+
+- **XY cross:** the laser's arrows, named by the origin corner (W20).
+  - The **centre cell** is **Zero X Y**: Lucide `LocateFixed`, the glyph and the slot of the laser's Set origin here, which has the same meaning (here becomes zero).
+  - The Focus point cell is empty.
+- **Z column**, 4 px to the right of the cross, three cells (28 px, 36 coarse) level with the cross's rows:
+  - **Z+**: the text "Z+", 12 px semibold, in the symbol button.
+  - **Zero Z**: a custom glyph on the 16 grid, a 1.5 px line (2, 12)–(14, 12) and a 1.5 px line (8, 3)–(8, 12), a tool meeting the surface.
+  - **Z−**: the text "Z−".
+
+  Tooltips "Z+", "Zero Z", "Z−"; accessible names "Z plus", "Zero Z", "Z minus" (N42). Z+ and Z− follow the arrows' press, hold, step and release rules (W21). They join the arrows' roving: Up and Down move within the column, Left and Right move between it and the cross.
+- **Zero X Y and Zero Z:**
+  - Each is its own Tab stop after the arrows, as Set origin here.
+  - Press: one command, no notice. The position readout changes, and the new work position is said once in the sr-only status (as Set origin here).
+  - Causes: the arrows' causes.
+- **Step pick** "0.01 \| 0.1 \| 1 \| 10", default 1, radios "0.01 mm" to "10 mm".
+  - The step is an app setting on this computer, kept per family, so the laser's step does not change.
+  - Measured: the cross and the Z column are 124 px (156 coarse), plus 12 px and the pill at about 130 px (146 coarse). That is more than 244 px, so on CNC pages the "Step (mm)" label and the pill always sit in a row of their own, 12 px under the cross (the built flex wrap) (N43).
+- **Heights:** the pad is about 40 px taller than the laser's. In the worst case (2b, pad open, three-line alarm), the column above keeps about 180 px at 800 x 600; on a laser page it keeps 224 px (N43).
+- **Readout:** the built position readout (`0118` criterion 14) gains Z, in work coordinates from `WCO`: "X 10.00 Y 0.00 Z −2.00".
+
+### 23.3 Hold at a tool change (criterion 99)
+
+- **State line:** as 21.5, "Paused at line 412: Tool change: T2 Drill 3 mm". The Start slot reads "Resume".
+- **During the hold:** the arrows, Z+ and Z−, Zero X Y, Zero Z and Home are enabled (GRBL is Idle). Send job... and Frame are greyed with the cause "A job is running".
+- **Resume:** the safe-height line it adds is not shown (it goes to the job log). There is no notice.
+
+### 23.4 Connection and spindle mode (criteria 100, 101)
+
+- **Connection group:** the one Connection group sits in the GRBL and grblHAL machine body (22.2), in place of the slice 1 Connector field. A stored address is kept.
+- **Send causes:** "This connector runs a laser" on CNC and CutcutGo pages, and "This connector runs a spindle" on laser pages. Both are row 3 of the `0125` cause table (`0159` 25.3 and M19). The spec's "Switch it to Spindle (CNC)." is an instruction (M19).
+- **`0169` launch form:** where it is built, a `PanelSwitch` "Spindle (CNC)" directly after the port pick.
+
+### 23.5 Decisions for veto (Proposal)
+
+- **N42** Zero X Y in the cross's centre (`LocateFixed`); a Z column with the text buttons "Z+" and "Z−" and the ⊥ glyph for Zero Z.
+- **N43** On CNC pages the step pick has its own row under the cross; about 180 px is left for the column in the worst case at 800 x 600.
+- **N44** The jog step is kept per family.
+
+### 23.6 Mismatch for the product owner
+
+- **M19 (criterion 101):** "This connector runs a laser. Switch it to Spindle (CNC)." Proposal: "This connector runs a laser." (a cause states a state; `0159` M19).
+
+## 24. Slice 9: material simulation (criteria 106 to 115)
+
+ux-engineer, 2026-12-01 (Frage 426 C). The map is drawn under the toolpath in the Toolpath view only. It adds two tokens and one glyph.
+
+### 24.1 Play bar on a CNC page (criteria 106, 109)
+
+- **Line 1:** Play, slider, readout "2 min 3 s of 7 min 40 s · Z −5.00 mm", 10 px, **Material**, 4 px, the **3D** slot (section 25).
+  - **Material:** a 28 px symbol button, Lucide `Mountain` (not used elsewhere), with name and tooltip "Material". It is a toggle with `aria-pressed` and the Link-corners pressed look.
+  - **3D slot:** reserved and empty while Material is off, so the slider never changes width when 3D appears (N45).
+- **Line 2 is always present on a CNC page**, so the bar never changes height (amends 21.3's "whenever the job has a change"):
+  - At the left: the tool-change text of 21.3.
+  - At the right, while Material is on: "Removed: 12.4 cm³" (12 px tabular, " cm³" muted).
+- **Width:** the bar's minimum width on a CNC page is 520 px.
+  - Measured: Play 28 + 10, slider 120 + 10, the longest readout "12 min 30 s of 47 min 40 s · Z −12.00 mm" about 250 px, 10, toggles 60, and padding 16 come to about 504 px.
+  - This replaces 21.3's 440 px (N46).
+- **Session state:** Material is per page and off by default. It is not a History step and shows no notice.
+- **Busy:** when the map takes over 150 ms to build (a toggle or an edit), Material shows the busy look (`LoaderCircle`, `aria-busy`). The previous map stays drawn until the new one replaces it.
+
+### 24.2 The height map (criteria 106, 107)
+
+- **Uncut material:** `--toolbar-bg` (`#DCDCE0`) over the whole work area (with stock: the stock rectangle, section 26).
+- **Cut cells:** a linear ramp from `--depth-shallow` (`#BCBCC0`, ink at 20 % on `--toolbar-bg`) at the shallowest cut to `--depth-deep` (`#838387`, ink at 55 %) at the **deepest cell of the finished job**. The scale does not change while scrubbing (N47).
+- **Toolpath over the map:**
+  - The centre lines, rapids, plunge dots, rings and head are drawn as built over the map. The tool bands are not drawn while Material is on, because the map shows the width the tool takes (N48).
+  - Measured: the `--cut` line on its white casing is 5.88:1. The casing on `--depth-deep` is 3.78:1, and ink on uncut material is 8.27:1. The shallowest cut against uncut material is 1.38:1 (informational, as `--tool-band`); the centre line on the cut marks the edge.
+- **Depth readout:** the built readout chip at the pointer, "−4.20 mm" ("0.00 mm" over uncut material). It shows while Material is on and the pointer is over material, and not during a drag.
+- **Operations view:** unchanged (criterion 111).
+
+### 24.3 Warnings (criterion 110)
+
+- **Warn checks** in the Output group (the `0029` 6.4 look), at most 70 characters:
+  - "Rapid into material at line 412"
+  - "Cut deeper than the step-down at line 87"
+
+  The text "line 412" is a text button. It turns on the Toolpath view and Material if they are off, and moves the slider to that move; Play pauses. It is the keyboard route to the warnings.
+- **Map marker:** shown while Material is on. A 16 px white disc (`--selection-casing`) with the `TriangleAlert` 12 px in ink, at the move's place.
+  - Its hit radius is 12 px, and its tooltip is the check text. A press does what the check's text button does.
+  - Markers are not Tab stops.
+
+### 24.4 Decisions for veto (Proposal)
+
+- **N45** The 3D slot is reserved, so nothing moves when 3D appears.
+- **N46** The CNC play bar always has two lines and a 520 px minimum; "Removed" sits on line 2.
+- **N47** The ramp is normalised to the finished job's deepest cell.
+- **N48** No tool bands while Material is on.
+- **N49** A press on a warning turns the view and Material on.
+
+### 24.5 Mismatch for the product owner
+
+- **M20 (criterion 109):** the "Removed: 12.4 cm³" readout goes on the bar's second line, not into the time readout (N46). Please word it so.
+
+## 25. Slice 10: 3D view (criteria 116 to 123)
+
+ux-engineer, 2026-12-01. Written for Frage 510 at its default A. If the customer answers otherwise, this section goes. There is no new token. One glyph is added.
+
+### 25.1 Toggle and place (criteria 116, 120)
+
+- **3D toggle:** in the slot of 24.1, Lucide `Rotate3d` (not used elsewhere), with name and tooltip "3D", `aria-pressed`. It is present only while Material is on.
+- **Without WebGL 2:** the toggle is greyed in place with a two-line tooltip "3D" / "3D needs WebGL 2", as in `0125` 3.
+- **When 3D is on**, the canvas viewport (between the tool rail and the panel) shows the 3D view in place of the page, the pasteboard and the rulers. These stay in place:
+  - The **page label** with its toggles, fixed 12 px from the top-left of the view, so the Toolpath view can still be turned off.
+  - The **play bar**, stuck 12 px above the bottom and left-aligned at the rail + 12 px.
+  - **Reset view**, a 28 px symbol button `RotateCcw` (the "reset" glyph, as Reset centre), with name and tooltip "Reset view (Home)". It sits in the play-bar chrome (`--toolbar-bg`, radius 8, elevation shadow), 12 px from the top-right.
+- **Per page, session state.** It is not a History step and shows no notice.
+- **Turning 3D off:** turning off 3D, Material or the Toolpath view returns the 2D canvas exactly as it was (zoom and scroll kept).
+
+### 25.2 Look (criterion 116)
+
+- **Ground:** `--canvas-bg`. The work-area outline at Z = 0 is 1 device px ink.
+- **Surface:** the 24.2 colours (uncut `--toolbar-bg`, cuts on the depth ramp), lit by one light from the front left, above (ambient 55 %, diffuse 45 %), so that 2D and 3D read alike. Without stock the material is a sheet with no sides.
+- **Toolpath:**
+  - Cutting moves: `--cut`, 1 device px. Rapids: `--lane-line` dashed 4 on 3 screen px.
+  - The lines are depth-tested with a small bias, so lines in grooves show and lines inside uncut material are hidden.
+- **Warning markers:** the markers of 24.3, always facing the camera.
+- **Tool:** its shape (criterion 108) in `--toolbar-icon`, lit, at the play position. Ink on uncut material is 8.27:1 and on `--depth-deep` 2.99:1; the lighting adds the edge.
+
+### 25.3 Camera and keys (criterion 117)
+
+- **Start view:** from the front, 45° above, the work area fitted with a 10 % margin.
+- **Mouse:**
+  - Drag orbits around the work area's centre. The elevation stays between 5° and 90°, never below the work plane.
+  - The wheel zooms toward the pointer, from 0.1× to 50× the start distance.
+  - Shift+drag or a middle-button drag pans.
+  - Cursors: `grab`, `grabbing` while orbiting, `move` while panning.
+- **Keyboard:**
+  - The view is one Tab stop after the page label: `role="application"`, `aria-roledescription` "3D view", name "Material in 3D", with the 2 px accent focus ring inside its edge.
+  - While it has focus: the arrow keys orbit 15° per press, + and − zoom 1.25×, and Home resets.
+  - Escape keeps its panel meanings.
+- **Reduced motion:** no camera tweens. Reset is instant in any case.
+- **Tool rail:** the rail stays usable. A press on a tool or a tool key leaves 3D and picks that tool (permit over refuse, N50). The panel works as always.
+- **Edits:** an edit from the panel rebuilds the map and the mesh; Play pauses (built).
+- **Busy:** a mesh build over 150 ms shows the busy look on the 3D toggle.
+
+### 25.4 Decisions for veto (Proposal)
+
+- **N50** A tool press leaves 3D and picks the tool; the rail is not greyed.
+- **N51** The page label stays at the top-left of the 3D view; Reset view sits at the top-right.
+- **N52** The 3D surface uses the 2D map colours, plus one light.
+
+### 25.5 Mismatch for the product owner
+
+- **M21 (criterion 117):** "the canvas tools are inactive in 3D". Proposal N50: a tool press leaves 3D instead of doing nothing.
+
+## 26. Slice 11: stock (criteria 124 to 131)
+
+ux-engineer, 2026-12-01. The board look of `0102` and the Value fields are reused. There is no new token or glyph.
+
+### 26.1 Document tab (criterion 124)
+
+- **Stock switch:** in the Machine group, directly after the "Material: <name>" pick, a `PanelSwitch` "Stock"; one step "Stock".
+- **Fields while it is on** (Value fields with their bars, criterion 41), each change one step "Edit stock":
+  - **Width** (112, "mm") + **Length** (112, "mm")
+  - **X** (112, "mm") + **Y** (112, "mm")
+  - **Thickness** (228, "mm")
+  - **Into the bed** (228, "mm")
+- **Validation chips:** "Width is 1 to 300 mm.", "Length is 1 to 300 mm.", "X is 0 to 100 mm." (the range left by Width), "Y is 0 to 150 mm.", "Thickness is 0.1 to 80 mm.", "Into the bed is 0 to 2.0 mm.". A refused value keeps its text and writes nothing (`0111` 6.4).
+- **Switching off:** hides the fields. The values come back if it is switched on again before the project is closed (N53).
+
+### 26.2 Canvas (criterion 125)
+
+- **Board:** the `0102` board under the items and the toolpath, in every view: opaque `--toolbar-bg`, a 1.5 px ink outline with its casing.
+- **Label:** "Plywood · 10 mm" (11 px ink) inside the front-left corner, drawn while the board is at least 80 device px wide. It reads "Stock · 10 mm" when the Material pick is Default.
+- **Interaction:** the board is not hit and not selectable. Its corners and centre are snap targets, so parts can be laid on it (N54). It has no handles and no move: X and Y place it.
+- **Lists:** the Fixtures tab does not list it.
+
+### 26.3 Checks and the map (criteria 126 to 128)
+
+- **Depth:** a typed Depth above the limit gets the chip "Depth is 0.1 to 10.3 mm.".
+- **Block check:** "Profile 2 cuts 1.7 mm into the bed." Export and Send are blocked with the same cause.
+- **Warn checks:** "Pocket 1 cuts outside the stock."; the map warning "Cut into the bed at line 230" (24.3 look, text button and marker).
+- **Height map:** material only inside the stock. Outside it, the work area is drawn plain, with no ramp and no depth chip.
+- **3D:** the stock is drawn as a block with lit sides, and through-cuts show the ground.
+
+### 26.4 Decisions for veto (Proposal)
+
+- **N53** Stock values are kept for the session while switched off.
+- **N54** The stock's corners and centre are snap targets.
+
+### 26.5 Implementer checklist (slices 8 to 11)
+
+- CNC footer with the Frame row; the jog pad's Zero X Y, Z column and step row; Z in the readout; the hold rules.
+- The Material toggle, the two-line bar, the map colours, the depth chip, the warnings and markers.
+- The 3D toggle and view, Reset view, camera and keys, leaving 3D.
+- The Stock switch and fields, the board and label, the checks.

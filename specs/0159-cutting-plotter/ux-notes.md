@@ -4,7 +4,7 @@ Revised 2026-11-28 by `docs/design-drafts/2026-11-machine-families/ux-unify.md` 
 
 **Superseded 2026-11-28 (customer revision):** no mats (customer, spec `Revision 2026-11-28`): the plotter page is the profile's rectangular work area, the grid is the page grid of `0090`, the Machines tab is visible on every page kind (criterion 20). Items marked Superseded below are obsolete.
 
-ux-engineer, 2026-11-27. Slice 1 (criteria 1 to 18); section 18 adds slice 2 (criteria 23 to 30), sections 19 and 20 slices 3 and 4 (criteria 31 to 55), 2026-11-29; section 21 slice 5, sections 22 to 24 slices 6 to 8 (criteria 56 to 91), 2026-11-30. Written from `specification.md` (Fragen 416 to 420, 427 to 429 answered), `docs/design-drafts/2026-11-machine-families/plan.md` and the three mat photos in that folder, and checked against the built laser page: `specs/0098-page-kinds/ux-notes.md` (Add page, kind chip), `specs/0101-laser-operations/ux-notes.md` (row, kind looks, casing, Cuts last), `specs/0111-laser-operation-tools/ux-notes.md` (Select-bar Operation group, unfolded row), `specs/0029-laser-job-preview-and-output/ux-notes.md` (Toolpath view, play bar, output group, checks, total, Export), `specs/0150-operation-always-has-numbers/ux-notes.md` (Default pair), `specs/0102-laser-fixtures/ux-notes.md` and `specs/0113-fixture-sets-and-pins/ux-notes.md` (Fixtures tab, fixture looks), `docs/design-system.md` ("Interaction conventions"). Customer rules applied: the new families look and work like the laser page; no operating tips or hint labels; no success notice except the export notice; hidden, not disabled; no popups in the panel; kind is shape, colour only says "cut"; nothing moves under the pointer. Items marked (Proposal) are vetoable at the demo; section 14 lists them as C1 to C16. `0160-embroidery/ux-notes.md` and `0161-cnc-output/ux-notes.md` refer to sections 2 and 3 of this file.
+ux-engineer, 2026-11-27. Slice 1 (criteria 1 to 18); section 18 adds slice 2 (criteria 23 to 30), sections 19 and 20 slices 3 and 4 (criteria 31 to 55), 2026-11-29; section 21 slice 5, sections 22 to 24 slices 6 to 8 (criteria 56 to 91), 2026-11-30; sections 25 and 26 slices 9 and 10 (criteria 92 to 113), 2026-12-01. Written from `specification.md` (Fragen 416 to 420, 427 to 429 answered), `docs/design-drafts/2026-11-machine-families/plan.md` and the three mat photos in that folder, and checked against the built laser page: `specs/0098-page-kinds/ux-notes.md` (Add page, kind chip), `specs/0101-laser-operations/ux-notes.md` (row, kind looks, casing, Cuts last), `specs/0111-laser-operation-tools/ux-notes.md` (Select-bar Operation group, unfolded row), `specs/0029-laser-job-preview-and-output/ux-notes.md` (Toolpath view, play bar, output group, checks, total, Export), `specs/0150-operation-always-has-numbers/ux-notes.md` (Default pair), `specs/0102-laser-fixtures/ux-notes.md` and `specs/0113-fixture-sets-and-pins/ux-notes.md` (Fixtures tab, fixture looks), `docs/design-system.md` ("Interaction conventions"). Customer rules applied: the new families look and work like the laser page; no operating tips or hint labels; no success notice except the export notice; hidden, not disabled; no popups in the panel; kind is shape, colour only says "cut"; nothing moves under the pointer. Items marked (Proposal) are vetoable at the demo; section 14 lists them as C1 to C16. `0160-embroidery/ux-notes.md` and `0161-cnc-output/ux-notes.md` refer to sections 2 and 3 of this file.
 
 Terminology: "ink" is `--toolbar-icon`; "field" is the mat's printed 12 x 12 in (or 12 x 24 in) grid area; "sheet" is the whole plastic mat; "mat origin" is the field's top-left corner as fed (next to the logo).
 
@@ -606,3 +606,117 @@ ux-engineer, 2026-11-30. Written for Frage 502 at its default A (built as the sp
 
 - Built-ins and own-machine fields of 22.1, 24.1; Carriage strip and lines of 22.2.
 - DXF page as Design Space without materials; export names and types for GPGL, DXF, CutcutGo; Send absent on all three.
+
+## 25. Slice 9: send (criteria 92 to 103)
+
+ux-engineer, 2026-12-01 (ADR 0097 §8). One implementation with the laser and the CNC: the `0064` Connection group, the `0125` Send button with its cause table, the `0118` footer and the `0132` job list. **Supersedes** "Send to machine absent" in 22.3 and 24.2 for GPGL and CutcutGo pages, and section 4's "Connection group: absent". Design Space and DXF pages keep no Connection group, no Send and no footer (hidden, not disabled). No new token, colour or glyph.
+
+### 25.1 Machines tab (criteria 92, 102)
+
+- An own HPGL, GPGL or CutcutGo machine's body ends with the **Connection group** as on a laser or CNC machine. Built-in rows have no Connection group (they get one once copied). This is the CNC rule.
+- **Flow control** (HPGL only): a two-cell strip "XON/XOFF" \| "RTS/CTS" (112 px cells, label "Flow control" over it, the Carriages strip look of 22.1). It is the first row of the Connection group, before the connector address, because it describes the cable, not the pairing. One step "Edit machine". A built-in HPGL row shows the plain line "Flow control XON/XOFF".
+- A damaged flow control reads as XON/XOFF with the built damaged-value notice.
+
+### 25.2 Link line: protocol (criterion 94)
+
+An app of protocol 1 meeting a connector of protocol 0: the link line's failure look (`CircleAlert`, `--destructive`). The text is "This connector is older than the app." (37 characters). The spec's "Update the connector." is an instruction (M19). Send is greyed with the same text as its cause. Nothing is sent.
+
+### 25.3 Send to machine (criteria 95, 96)
+
+- The `0125` button beside Export, the same glyph, names, arming (`0134`) and busy look, on HPGL, GPGL and CutcutGo pages whose machine names a paired connector.
+- **Causes:** row 3 of the `0125` cause table ("format the connector does not speak") now uses the dialect of the connector's last `ControllerInfo`:
+  - "This connector drives a GRBL machine"
+  - "This connector drives an HPGL cutter"
+  - "This connector drives a GPGL cutter"
+  - "This connector runs a laser" (a CutcutGo page meeting a connector in laser mode, `0161` criterion 101; M19)
+  - "This connector runs a spindle" (a laser page meeting a connector in spindle mode)
+
+  Before the app knows the dialect, Send stays enabled (reachability is never guessed, `0125` S3). A refusal by the connector (`DialectMismatch`) reads in the state line with the same text in the refusal look. The job list is unchanged.
+
+### 25.4 Machine controls footer (criteria 97 to 99)
+
+- **Footer:** heading, job block, job list, and the toolbar **Start / Resume**, **Pause**, **Stop**. It has the CNC slice 6 toolbar (N37), and it is absent in the browser build and without a paired connector.
+  - Send job..., Home, Jog, Frame and Focus point are absent on every plotter page (hidden, not disabled) (C42). Send job... sends a file from disk, and a plotter page sends its own job. A CutcutGo page has the same toolbar, even though its connector is GRBL.
+- **Progress** on HPGL and GPGL: bytes, not lines.
+  - Bar: `aria-valuetext` "420 of 12,000 commands".
+  - Counts line: "420 / 12,000 commands" (spec 0159 criterion 94: commands, not bytes).
+  - Done line: "Completed, 12,000 commands".
+
+  CutcutGo counts lines as GRBL (C43).
+- **State texts (at most 70 characters):**
+  - Pause holds after the current command; the state line reads "Paused".
+  - Stop: "Stopped. The cutter finishes what it has already received." (59), polite. This replaces "Stopped at line <n>" on HPGL and GPGL.
+  - GPGL not ready: "Cutter not ready: <word>." (for example "Cutter not ready: no media."). Neutral, no glyph, held bar, polite once. When the device reports ready, the line returns to "Running" with no notice.
+  - Lost device: "Failed: Cutter disconnected" in the state line and the job list (the `0127` alert look).
+- The play bar is not tied to the machine (as `0161` 21.5).
+
+### 25.5 Connector launch (criterion 93)
+
+Where `0169`'s launch form is built, its controller pick gains "HPGL serial" and "GPGL USB" after "GRBL serial". "HPGL serial" takes the port and baud fields of GRBL. "GPGL USB" takes one optional field "Device" (vendor:product, empty = first found). There is no new UI in `curvyo-connector-ctl` beyond its options.
+
+### 25.6 Decisions for veto (Proposal)
+
+- **C42** The plotter footer has Start / Resume, Pause and Stop. It has no Send job..., Home, Jog or Frame.
+- **C43** HPGL and GPGL progress in commands (spec criterion 94); CutcutGo in lines.
+- **C44** Flow control is the first row of the Connection group, as a two-cell strip.
+
+### 25.7 Mismatch for the product owner
+
+- **M19 (criteria 94, 101):**
+  - "...Update the connector." and "...Switch it to Spindle (CNC)." are instructions. Causes and link lines state a state (`0125` 3, customer rule 2026-10-16).
+  - Proposal: "This connector is older than the app.", "This connector runs a laser." and "This connector runs a spindle.".
+
+### 25.8 Implementer checklist
+
+- Connection group and the Flow control strip on own HPGL, GPGL and CutcutGo machines; absent on Design Space and DXF machines.
+- Send causes from the dialect and the spindle mode; protocol link line.
+- Footer with three buttons; byte progress; the Stopped, not-ready and disconnected texts.
+
+## 26. Slice 10: weeding (criteria 104 to 113)
+
+ux-engineer, 2026-12-01 (Frage 499 A). There is no new tool, token or glyph. The box and the weed lines are the operation's own output, drawn as its parts are drawn.
+
+### 26.1 Unfolded Cut row (criteria 104, 108)
+
+The order follows the row's built layout (Material pick, Carriage strip, numbers). Value fields as criterion 41; strips are `PresetStrip`.
+
+1. **Depth** strip "Kiss cut" \| "Cut through" (two 112 px cells), directly above the Pressure and Speed pair. While Cut through is picked, **Through pressure** (228, "%") follows directly under the strip, before Pressure. On a CutcutGo page the strip shows with no Through pressure field, because Z carries the depth. On a Design Space page only the strip shows. On a DXF page the strip is absent.
+2. At the end of the row, under a hairline, heading **Weeding** (11 px semibold muted, the fill block's heading look):
+   - `PanelSwitch` **Box**.
+   - `PanelSwitch` **Weed lines**.
+   - While either is on: **Margin** (228, "mm"). The weed lines use Margin too when Box is off (criterion 106), so Margin follows both switches and does not sit under one of them (C45).
+   - While Weed lines is on: **Direction** strip "Horizontal" \| "Vertical" \| "Both" (one row of three where the words fit, else the built two-row rule), then **Spacing** (112, "mm") + **Gap** (112, "mm").
+
+   Values are kept while hidden.
+3. Each change is one step "Edit settings". Wavy on a Maker 3 page has the same Weeding group. Perforate, Score and the pen kinds have none.
+
+**Line 3:**
+- Cut through puts "Through" before the pressure: "Through 90 %, 20 mm/s, 1 ×". On a Design Space page line 3 reads "Set in Design Space: <setting> - Cut through" (the criterion 60 rule).
+- With weeding on, ", box", ", weed lines" or ", box, weed lines" is added (as the fills' ", underlay").
+- An ellipsis at the row width; the whole line is in the tooltip.
+
+**Validation:**
+- "Margin is 0 to 50 mm."
+- "Spacing is 5 to 200 mm."
+- "Gap is 0.5 to 10 mm."
+- "Through pressure is 1 to 100 %."
+
+There is no material marker on Through pressure (it is always typed).
+
+### 26.2 Canvas (criteria 107, 109)
+
+- In the Operations view, the box and the weed lines are drawn in the Cut look of their operation from the same builder as the file. They have no hit target, no hover and no handle, and they cannot be selected.
+- In the normal view they are not drawn: they are output, not items.
+- In the Toolpath view they run after the parts in their real order (parts, weed lines, box) and are counted in the total and the time.
+
+### 26.3 Decisions for veto (Proposal)
+
+- **C45** One Margin field shown while Box or Weed lines is on.
+- **C46** Depth strip above Pressure; Through pressure under it only while Cut through is picked.
+- **C47** Weeding not drawn in the normal view.
+- **C48** Line 3 "Through 90 %" and ", box, weed lines".
+
+### 26.4 Implementer checklist
+
+- Depth strip and Through pressure per page format; the Weeding group with its switches, Margin, Direction, Spacing and Gap.
+- Operations and Toolpath view drawing, with no hit target; line 3 suffixes.

@@ -892,3 +892,555 @@ clone of 2026-12-01): `Vp3Writer.py`, `XxxWriter.py`, `U01Writer.py`, their read
 - `cargo nextest run -p curvyo-editor-wasm --test embroidery_page_format_v94` and the session
   test `criterion_128_vp3_xxx_and_u01_export_with_their_names_and_types`; the budget with
   `--profile nightly` in release: VP3 0.66 ms, XXX 0.59 ms, U01 0.88 ms (50 each).
+
+## Slice 12: read embroidery files (criteria 134 to 145, Frage 432 A)
+
+Implementer, 2026-12-01. Branch `story/machine-families-3`. pyembroidery read at `c16d1b46`
+(`DstReader.py`, `JefReader.py`, `ExpReader.py`, `PesReader.py`, `PecReader.py`,
+`Vp3Reader.py`, `XxxReader.py`, `U01Reader.py`, `EmbPattern.interpolate_trims`). No format bump
+(criterion 144, ADR 0097 decision 9).
+
+### Affected crates/modules
+
+- `curvyo-embroidery-core`: new `read/` (`mod.rs`: `ImportFormat`, `read`, `EmbroideryRead`,
+  `ReadThread`, the eight fallback colours; `dst.rs` moved from `dst_read.rs`, `jef.rs`,
+  `exp.rs`, `pec.rs`, `pes.rs`, `vp3.rs`, `xxx.rs`, `u01.rs` moved from `tests/readers/`), new
+  `file_frame.rs` (page mm to file tenths and back; `plan.rs` uses it), `thread_charts` (index to
+  RGB), `NOTICE.md` rows; `tests/readers/` goes; third-party fixtures
+  `tests/fixtures/embroidery_import/`.
+- `curvyo-editor-wasm`: new `session/embroidery/import.rs` (layer, groups, paths, Manual
+  operations, one batch "Import embroidery"), `session/image_import.rs` (the Import button's
+  batch routes an embroidery file by its extension, picker and drop alike), `svg_import.rs`
+  (`import_centre` shared), `wasm_embroidery.rs` binding, `wasm_image_import.rs` (busy notice
+  from 1 MiB), the budget `tests/embroidery_import_budget.rs`.
+- `curvyo-ui-core`: history name and step scope of `import_embroidery`.
+- `curvyo-app`: the Import dialog's filter "Embroidery files"; `frontend/src/platform/host.ts`:
+  the browser picker's accept list. Drop needs no change (the session routes by name).
+- `docs/design-system.md`: the Import button row's amendment loses "draft".
+
+### Tasks
+
+- [x] E12.1 Session first test: a Manual stitch sews a repeated node and a one-node path (EM45).
+- [x] E12.2 Core: readers as product code, full grammars, `truncated`, threads (134, 138, 139, 143).
+- [x] E12.3 Core: `file_frame` pair tested as inverses (136, 140); JEF/PEC tables distinct (140).
+- [x] E12.4 Core spike: every writer golden read, cut into runs, Manual plan, written byte-identical (140).
+- [x] E12.5 Session: import onto an embroidery page and another page, one step, notices (135 to 139, 142).
+- [x] E12.6 Session: the goldens imported and re-exported byte-identical (140).
+- [x] E12.7 Third-party fixtures with pyembroidery's counts (141).
+- [x] E12.8 wasm binding, picker filter and drop routing (134, ux-notes 25).
+- [x] E12.9 Budgets (145).
+- [x] E12.10 Import budget follow-up: no whole-document read in the import; the list scrolls to
+  the first new row (ux-notes 25); criterion 140 names the `embroidery_trims.dst` exception.
+
+### Deviations from pyembroidery and the ADRs, findings (Proposal)
+
+- **Finding (criterion 140, for the architect and the PO):** `embroidery_trims.dst` was sewn
+  with Trim over 10 mm, Trim after Always on one operation and Never on another, all in one
+  colour. Imported, it is one Manual operation that cannot carry two Trim after rules, and
+  criterion 140 says the import follows the rule. Its needle points and colour changes come back
+  exactly (Trim over 10 mm set on the page), its trims follow the rule; it is the one golden of 41
+  that is not byte-identical. The test names the exception; the criterion should name it too.
+- **Manual stitch (criterion 36, EM45's first test):** it merged a repeated node and dropped a
+  one-node path. Both are now sewn ("the needle goes down at each node"; criterion 135's single
+  stitch); every earlier golden is unchanged.
+- **Runs in core:** `EmbroideryRead::blocks` cuts the stitch list into colour blocks and runs in
+  `curvyo-embroidery-core` (EM45 put it in the session), so the core test of criterion 140 and
+  the session share one rule; the paths and operations are made in the session (criterion 143).
+- **Readers:** DST runs pyembroidery's `interpolate_trims` at three jumps (Curvyo's trim
+  sequence reads as before); JEF reads three zero jumps as a trim, then pyembroidery's 3 mm
+  interpolation; PEC's duplicate colour as a stop is left out with its repeated thread and sewn
+  on; a DST sequin mode record is a jump, a sequin eject a needle point; a U01 needle set or stop
+  after the first needle point is a colour change; a JEF index 0 is a colour change without a
+  colour (fallback); a VP3 block start is rounded to whole tenths (exact for our own files).
+  Every read is bounds checked: a damaged file gives what came before the damage.
+- **EXP has no header**, so any bytes named `.exp` read as stitches, as pyembroidery reads them;
+  criterion 139's "not the format" cannot hold for EXP.
+- **Direction:** one Entry register per operation on its group, outline 0 As drawn, covers every
+  one-outline run (one record write per block, not per run).
+- **Names:** a VP3 thread name names the group and the operation; group names are "Colour n" by
+  the block's place among blocks with stitches.
+
+### Validation
+
+- `cargo nextest run -p curvyo-embroidery-core`: the goldens read back through the product
+  readers (`format_goldens.rs`, `dst_goldens.rs`), `import_goldens.rs` (every golden re-written
+  byte-identical, cut files, third-party counts), chart colours distinct.
+- `cargo nextest run -p curvyo-editor-wasm --lib embroidery::import_tests`: criteria 134 to 140,
+  142 through the session, every golden imported and exported again.
+- Budget (`cargo nextest run --release -p curvyo-editor-wasm --test budget --profile nightly
+  e145`), 50,000 stitches in eight colours, 1,000 runs: first frame after the import 27 ms
+  (budget 100 ms), a frame without an edit 10 ms (16 ms), the import **270 ms (budget 200 ms,
+  over)**. Finding for the architect: reading and laying out the file takes 1 ms; the document's
+  `insert_drawing` of the 50,000 anchors alone takes 230 ms on a fresh document (the Loro write
+  of 0024's budget note, about 4.6 us per anchor). Criterion 135 keeps every needle point as a
+  node, so the budget cannot hold without a cheaper anchor write in `curvyo-document-core` or a
+  new budget; the test asserts 200 ms and fails in the nightly release run until decided.
+- **Follow-up 2026-12-01 (E12.10), thread CPU in release, quiet machine (load below 2):**
+
+  | Part of the import | Before | After |
+  |---|---|---|
+  | Read, lay out, mint ids | 1 ms | 1 ms |
+  | `insert_drawing` write (50,000 anchors) | 200 ms | 200 ms |
+  | Commit of the step | 22 ms | 22 ms |
+  | Whole-document read for the active layer and the selection | 40 ms | 0 (next frame) |
+  | **Import (test median)** | **264 ms** | **218 ms** |
+  | First frame after it (budget 100 ms) | 27 ms | 67 ms |
+
+  The whole-document read moved to the first frame, which needs it anyway: the unchosen active
+  layer is now the front-most top-level layer read from the top level alone (layers do not
+  nest), and the import drops no inert object from its new groups (they are new in a new
+  visible, unlocked layer). The anchor write is Loro's floor, not ours: a bare Loro document of
+  the same shape (50,000 maps of five keys in movable lists) takes 135 to 160 ms to write and
+  20 ms to commit; one map key is one operation (about 0.4 us), so the 300,000 operations of
+  the unchanged format cannot get cheaper. Tried without effect: building the anchor maps
+  detached and attaching once, and sharing the kind and zero-handle values (same operations;
+  within noise). A path costs 7 us apart from its anchors. **Open for the architect:** 200 ms
+  holds only with fewer operations per anchor (a format change) or a new number (about 230 ms
+  with margin); the test still asserts 200 ms.
+
+## Slice 13: patterns (criteria 146 to 157, Frage 498 C, Frage 509 default A)
+
+Format 96 on the branch (criterion 156; fixed at the final PR). Built 2026-12-02 on
+`story/machine-families-3`.
+
+### Upstream files at the pin `42e771e9` (checked 2026-12-02)
+
+- `lib/patterns.py` (95 lines): `_apply_stroke_patterns`, `_get_pattern_points`.
+- `lib/stitches/cross_stitch.py` (353), `lib/stitches/cross_stitch_half.py` (146) and the cross
+  geometry module at `lib/stitches/utils/cross_stitch.py` (486; EM50 asked the plan to confirm
+  this path).
+- `lib/stitches/tartan_fill.py` (828) and `lib/tartan/utils.py` (353; `stripes_to_shapes`,
+  `_stripes_to_sett`). `lib/tartan/palette.py`, `colors.py`, `svg.py` are not ported (no palette
+  codes, no SVG output).
+
+### Affected crates/modules
+
+- `curvyo-inkstitch-core`: `cross_stitch/` (`cells`, `cycles`), `tartan/`, `patterns`, `clip`
+  (own replacement of the shapely calls), `tatami_fill::drawn_rows_travel`; `NOTICE.md` rows.
+- `curvyo-embroidery-core`: `OpKind` Pattern stitch, Cross stitch, Tartan; ten fields
+  (`operation_settings/pattern.rs`); `op_patterns` (motif, sett, fill pattern stored beside the
+  numbers); `pattern_input`, `pattern_stitch`, `fill_pattern` (own code); per-run threads in
+  `ItemStitches` and the one-pass-per-thread assembly in `plan.rs`; four DST goldens.
+- `curvyo-render-core`: the three chip glyphs.
+- `curvyo-document-core`: `CURRENT_FORMAT_VERSION` 96 (the number only; the values are opaque).
+- `curvyo-editor-wasm`: `embroidery/patterns.rs` (the motif read in page mm, the motif look),
+  the commands in `embroidery/operations.rs`, the row view, the Select bar kinds; tests
+  `pattern_tests.rs`, `tests/embroidery_page_format_v96.rs`, budget `e157`.
+- `frontend`: glyphs, kind words, row 2 in two lines, the three rows, the Fill pattern group,
+  the sett list.
+
+### Tasks
+
+- [x] T1 Ports: cross stitch cells and cycles, half crosses, tartan, pattern crossings (150, 151, 149).
+- [x] T2 Kinds, fields, stored motif, sett and fill pattern with damage as default (146, 152, 156).
+- [x] T3 Pattern stitch bent repeat, fill pattern tiling, Add and Shift (147 to 149).
+- [x] T4 Per-run threads, one colour block per sett colour across items (151).
+- [x] T5 DST goldens `embroidery_pattern_stitch`, `_fill_pattern` (Add, Shift), `_cross_stitch`
+  (Full X, Half), `_tartan` (three colours, Symmetric on); every earlier golden byte-identical
+  (154, 155).
+- [x] T6 Set motif, Clear motif, Edit sett, fill pattern values; the motif never sewn by its own
+  operation; a stale id dropped at the next settings write (147, 149, 151, 156, EM52).
+- [x] T7 Format 96 goldens `embroidery_page_v96.curvyo` and its damaged variant (156).
+- [x] T8 Budgets (157), the motif look (153), the UI rows (146, 26.1 to 26.7).
+
+### Mapping onto upstream (finding 4)
+
+- **Cross stitch:** Full X is `simple_cross`, Upright `upright_cross`; Half sews the "/"
+  diagonal (upstream's flipped half cross) so the strip's "Half (/)" holds. Repeats r is
+  upstream's thread count 2r for full and upright crosses (each arm r times) and a bean stitch
+  of r - 1 for half crosses. Coverage is `fill_coverage` with upstream's +0.0001. The grid is at
+  the page's origin (upstream `canvas_grid_origin` on) and turns about it.
+- **Tartan:** Curvyo's Angle is upstream's `rotate`; the rows stay at upstream's default
+  `tartan_angle` of -45 degrees to the stripes. One row per thread: warp and weft rows alternate
+  at half the Row spacing, so each set's rows lie Row spacing apart. Widths are mm. Herringbone,
+  offsets, palette codes and narrow-stripe running stitches are left out.
+
+### Deviations and findings (Proposal, for the architect and the product owner)
+
+- **EM49 names the wrong function for Add.** `_apply_fill_patterns` removes fill points inside a
+  closed pattern; criterion 149's Add (a needle point at every crossing, the count equal to the
+  crossings) is the insertion loop of `_apply_stroke_patterns` with `_get_pattern_points` at
+  interval 1, offset 0. That is what is ported; the SPDX header and `NOTICE.md` say so.
+- **Storage key `fill_pattern`, not `pattern`.** Criterion 156 names a fill's group `pattern`,
+  which Meander's tile pick already stores; the group is `fill_pattern` `{ motif, spacing_x_mm,
+  spacing_y_mm, mode }`. A motif is the node id as `document.json` writes it.
+- **Criterion 150 "every needle point on a grid corner".** Upstream's cycles pass through each
+  cross's centre (travel under the arms, EM50), so the test reads "on a grid corner or a cell
+  centre" (a 1.5 mm grid at Cell 3 mm) and counts the 200 arms as consecutive needle-point pairs.
+- **Tartan routing.** Each stripe's part of the area is sewn on its own; a convex part (every
+  stripe of a convex area) back and forth with straight joins inside it, any other through the
+  port's travel fill along that part's outline. Upstream routes a colour's rows through one
+  travel graph of the whole area: 59 ms for six stripes at 100 mm against the 50 ms budget, the
+  back-and-forth 4 ms. Within each colour the warp stripes come before the weft stripes.
+- **Travel is not offered** on Cross stitch and Tartan rows (UX 26.6, 26.7 show the Order block
+  with Travel): both route themselves (cycles, travel inside each stripe), so the switch would
+  change nothing; the Order block shows Order, Trim after and Ties.
+- **Defaults while unset:** Repeat length reads the motif's length until set (Set motif writes
+  it); Spacing X and Y read the motif's box plus 2 mm until typed, and the fields show empty
+  until then (open: show the resolved default).
+- **A deleted motif** shows the "Some stored values could not be read" notice while its stale id
+  stays (criterion 156 asks the notice for the damaged file; the same read gives it after a
+  delete). Undo of the delete brings the motif back without a notice.
+- **UI simplified (open for the UX review):** the motif name is plain text, not the button that
+  selects the motif; a stripe's trash removes at once (no armed second press) and stripes move
+  by Alt+Up and Alt+Down only (no drag); the Tartan row's swatch shows the operation's thread,
+  not up to four sett colours (the view sends `swatch` for it).
+
+### Validation
+
+- `cargo test -p curvyo-inkstitch-core -p curvyo-embroidery-core`; DST goldens
+  `--test dst_goldens` (33 designs, the four new ones written with `CURVYO_UPDATE_GOLDEN=1`).
+- Session: `cargo test -p curvyo-editor-wasm --lib pattern_tests`; format:
+  `--test all embroidery_page_format_v96` (written with `CURVYO_WRITE_FIXTURES=1`).
+- Budgets, thread CPU, release, quiet machine (`--test budget e157`), each the move's live frame
+  and its release timed together:
+
+  | Case | Budget | Measured |
+  |---|---|---|
+  | Pattern stitch on a 1 m line | 16 ms | 1.3 ms |
+  | 100 x 100 mm Tatami with a fill pattern | 25 ms | 7.0 ms |
+  | 100 x 100 mm Cross stitch at Cell 2 mm | 25 ms | 4.7 ms |
+  | 100 x 100 mm Tartan of six stripes | 50 ms | 12.3 ms |
+  | A frame without an edit (each) | 16 ms | 0.3 to 0.9 ms |
+
+## Slice 14: lettering (criteria 158 to 169, Fragen 511 A, 512 A, 513 B while open)
+
+Format 97 on the branch (criterion 168; fixed at the final PR). Built 2026-12-02 on
+`story/machine-families-3`. Upstream read at `42e771e9` (`lib/lettering/`, `tests/lettering/
+fonts/testfont`).
+
+### Affected crates/modules
+
+- `curvyo-embroidery-core`: `PlanItem::lettering` (the letters of a text item in reading
+  order, its face kind); `lettering` (order and nearest joins, criteria 158, 160);
+  `glyph_satin` (Satin column on outline text, criterion 159); `Field::MaxWidth`
+  (`max_width_mm`); `ItemStitches::too_wide` and `StitchPlan::too_wide`; DST goldens.
+- `curvyo-editor-wasm`: the text item's letters from `TextOutline::glyph_outlines` and its
+  `FontKind` at both item builders (`job.rs`, `effect.rs`); the Max width row and its visibility
+  (`holds_outline_text`); the warn check; format 97 goldens; budgets.
+- `curvyo-document-core`: `CURRENT_FORMAT_VERSION` 97 (the number only).
+- `frontend`: the Max width field, the warn check text.
+- Ink/Stitch fonts (161 to 163, 165, the Ink/Stitch golden of 166 and 168, the font budgets of
+  169): `curvyo-text-core/src/stitch_font/`, `curvyo-library-core/src/font_licence.rs`,
+  `curvyo-embroidery-core/src/stitch_font_sew.rs`, the library kind `inkstitch`, the Fonts tab.
+
+### Tasks
+
+- [x] L1 Letters on the plan item; reading order and nearest joins for fills and line kinds;
+  jump or trim by Trim over; the text's own Start and End seed the first and last letter
+  (158, 160, 108).
+- [x] L2 Satin column on outline text: centre lines per glyph (`0117`, Join tips), local width,
+  Max width clamp and the warn check; single-line text in Satin column at its stroke width
+  (159, 160).
+- [x] L3 Max width stored (`max_width_mm`), format 97, the v97 goldens and the damaged variant
+  (168).
+- [x] L4 DST goldens `embroidery_lettering_tatami`, `_satin`, `_single_line`; every earlier
+  golden byte-identical (166, 167).
+- [x] L5 Budgets: one letter typed into 20 letters in Satin column and in Tatami (169).
+- [x] L6 Ink/Stitch fonts (161 to 163, 165; the Ink/Stitch golden of 166, the Ink/Stitch text
+  of 168, the add-font budget of 169), built 2026-12-02 in the order of EM61, see "Ink/Stitch
+  fonts (L6)" below.
+
+### Deviations and findings (Proposal, for the product owner and the architect)
+
+- **Criterion 158, test size.** "minimum" at 20 mm in Source Sans 3 has letters 4.8 mm apart
+  and the dot of the "i" ends 6.4 mm from the "n" (a fill ends inside its letter), so it has
+  trims under Trim over 5 mm. The test runs at 15 mm (no trim). "AB CD" at 20 mm with a word
+  gap above 5 mm has exactly one trim.
+- **Criterion 158, right to left: left out of slice 14 (EM62, corrected 2026-12-02).**
+  `curvyo-text-core/src/shape.rs` shapes every line left to right (bidi is out of scope of
+  `0074`), so the layout has no right-to-left runs (EM54 corrected). Reading order is the
+  layout's cluster order. Frage 423 A is a stitch direction (slice 9), not right-to-left
+  lettering; the Hebrew and Arabic test goes with the later story that brings bidi into the text
+  engine (PO finding of EM62, default while unanswered).
+- **How a fill letter is sewn (own code):** area by area (an "i": stem, then dot), each area
+  entered nearest the last end and aiming its end at the nearest anchor of the next area or
+  letter; a line letter's strokes nearest-next, each entered at its nearer end (closed: its
+  nearest point). Manual and Ripple sew a text as built (no letter routing). A text's per-outline
+  start points (106, 107) do not apply to its letters; its fill Start and End markers and the
+  operation's side do (first and last letter).
+- **Criterion 159.** A part no centre line describes (a round dot) is filled with the default
+  Tatami. EM55's centre-line cache is not built: the budget holds without it (13.5 ms of 50).
+  "TrueType" reads as "outline font": the goldens use Source Sans 3 (CFF in OTF).
+- **Clones** of a text get no letters (the clone draws its picture's leaves).
+- **Criterion 167.** No earlier golden holds text: the re-cut set is empty and every earlier DST
+  golden passes byte-identical.
+- **v97 goldens** are about 353 KB each: ADR 0047 embeds the text's face (Source Sans 3) as it
+  embeds any used face.
+
+### Ink/Stitch fonts (L6)
+
+Built 2026-12-02 to the defaults of Fragen 511 A, 512 A and 513 B, in the order of EM61.
+
+- **Licences (EM61 step 1):** `curvyo-library-core/src/font_licence.rs`, ADR 0099's list with
+  `credit`, `share_alike` and `template` and the alias table; `catalogue::font_licence_is_known`
+  is its `template` entries; `included_fonts.rs` checks every record against it.
+- **Document (EM59, EM60):** `FontKind::Stitch` stored as `kind = "stitch"`, **format 99** (the
+  next free number after 98; goldens `embroidery_page_v99.curvyo` and its damaged variant);
+  `used_fonts` leaves stitch texts out; the library entry's `kind` register and
+  `FontEntryKind { File, InkStitch, Unknown }` (in `FontDetails`, written by
+  `font_set_of_kind`; `font_set` keeps its signature).
+- **FontKind audit (EM60):** `FontKind::is_single_line` is the one exhaustive check of the
+  drawing sites (`texts.rs`, `text_paths.rs`, `text_convert`, `svg_export_parts`); every other
+  `== SingleLine` comparison treats a stitch text as an outline text, which its shapes are
+  (criterion 162); the fallbacks (`text_fonts`, `text_bar`) give the included sans; matching
+  is kind-aware already (`font_match`, test added); the cuttable check and `FaceKind` matches
+  are exhaustive; the extension interface is unchanged.
+- **Reader:** `curvyo-text-core/src/stitch_font/` (archive, `font.json`, byte-range glyph index,
+  glyph parse on first use, transforms, shapes). `FaceKind::Stitch`, `Source::Stitch`;
+  `Face::stitch_glyph`, `Face::stitch_scale`, `TextLayout::glyph_frames`, `stitch_font_info`,
+  `stitch_folder_zip`.
+- **Port (165):** `curvyo-inkstitch-core/src/lettering/` (`commands.rs` from `lib/commands.py`,
+  `params.rs` from `lib/elements/element.py` and the `@param` defaults); `NOTICE.md` rows.
+- **Sewing (163):** `curvyo-embroidery-core/src/stitch_font_sew.rs` through
+  `Lettering::stitch`; the editor hands the placed elements (`session/embroidery/stitch_text.rs`)
+  when the resolved face is an Ink/Stitch font; a missing font sews its substitute by the
+  operation's kind (EM60 (c)).
+- **Add font (161) and UX 27.3:** `stitch_font_check` (licence through `from_upstream`, the
+  licence file required, the two refusal notices), the browser's own database
+  `curvyo-stitch-fonts`, a zip through the picker or a dropped folder (zipped by
+  `stitch_folder_zip`, sorted names, fixed timestamp), the automatic built-in tag **Embroidery**
+  (never overridden, never written), "Font's own stitches" on line 3 (E61), the size warn check.
+- **Sync (EM59):** `entry_kind: "inkstitch"` from the page to `library_font_set`, arrivals carry
+  `entry_kind`, the browser keeps arrived zips in its stitch store.
+
+Deviations and findings (Proposal):
+
+- **Glyph file name:** upstream reads `ltr.svg`, else the legacy `→.svg` (`font_variant.py`
+  at `42e771e9`); both are read. `.svg.xz` files and variant folders are not read.
+- **Units:** glyph geometry and `font.json` lengths are in the SVG's user units; one em is the
+  font's `leading`; mm per unit from `width` over the `viewBox` width (else CSS pixels); the
+  baseline from the `baseline` guide (Inkscape states it from the page bottom). Upstream places
+  a word's first glyph by its left edge; here every glyph keeps its drawn offset.
+- **Not ported (finding 9, Curvyo's defaults):** auto-satin, back-and-forth lines, trim options,
+  colour sort, cross-stitch pattern scaling, the right-to-left variant, ligature and Arabic
+  glyph selection (`a.init`), the `trim` and `stop` commands, `ignore_layer`. Of the element
+  parameters only those of Curvyo's satin column (zigzag spacing, pull compensation, short
+  stitches, the three underlays), tatami (angle, row spacing, max stitch length, staggers, fill
+  underlay) and running stitch (length, repeats, bean repeats) are read; a fill is always
+  tatami with travel, a stroke always a running stitch. Glyph names are not NFC-normalised.
+- **Shapes (162):** a run is drawn as a 0.4 mm stroke at the font's own size; overlapping
+  elements are wound alike so they fill as one under nonzero.
+- **Text on a path** in an Ink/Stitch font sews its shapes by the operation's kind.
+- **Desktop (finished 2026-12-02):** the desktop keeps Ink/Stitch zips in `stitch-fonts/` beside
+  the Curvyo font folder (`curvyo-storage-io/src/stitch_font_files.rs`: `list_stitch_fonts`,
+  `add_stitch_font`, `remove_stitch_fonts`). `font_folder_list` lists each zip as one face of
+  kind `stitch` in the Curvyo block, so `font_bytes` hands the zip, the page hashes it for
+  `font_host_hashes` and supplies it again after a restart; `add_font_files` and
+  `add_dropped_fonts` take a zip holding an Ink/Stitch font through the browser's check, now
+  `curvyo-ui-core::check_stitch_font` (the wasm `stitch_font_check` is its JSON), and report it
+  in `stitch` (the page words the notices as the browser's); a dropped folder goes as the zip the
+  engine makes of it; `remove_font_files` and `trash_font_files` take kept zips away;
+  `add_synced_stitch_fonts` refuses a zip the check refuses, as the browser does. The page sends
+  `entry_kind: "inkstitch"` by the listed face's kind on both hosts (it read the browser's id
+  prefix). Host-seam tests: `curvyo-app` `fonts::stitch_tests`, `synced_fonts` `em59_*`,
+  `curvyo-storage-io` `stitch_font_files`. Criterion 161 holds in both builds.
+- **Browser:** the Fonts tab row and preview of an Ink/Stitch font are drawn by the engine (as a
+  single-line face's); Remove deletes its zip; the info panel's licence is `font.json`'s
+  `font_license`.
+- **Tester test touched:** `curvyo-ui-core/tests/acceptance_0075_tester.rs` lists the built-in
+  tags; Embroidery is appended (UX 27.3), as `0076` appended Single line.
+
+Validation (L6): `cargo test -p curvyo-library-core font_licence`, `-p curvyo-text-core --lib
+stitch_font`, `-p curvyo-inkstitch-core lettering`, `-p curvyo-embroidery-core --test all c163`,
+`--test dst_goldens` (`embroidery_lettering_inkstitch.dst`), `-p curvyo-editor-wasm --test all
+embroidery_page_format_v99`, `--lib stitch_font_glue em59`; budgets `--release --test budget
+e169`: Ink/Stitch font letter typed 7.3 ms of 25 ms; Add font of a generated 300-glyph font
+(about 21 MB of SVG) 30 ms of 200 ms.
+
+### Validation
+
+- `cargo test -p curvyo-embroidery-core` (`--test dst_goldens`, `CURVYO_UPDATE_GOLDEN=1` for new
+  files); `cargo test -p curvyo-editor-wasm --test all embroidery_page_format_v97`
+  (`CURVYO_WRITE_FIXTURES=1`); budgets `--release --test budget e169`.
+- Budgets, thread CPU, release (`--test budget e169`), one letter typed into "Embroideredlettering"
+  at 10 mm, the input and its frame timed together:
+
+  | Case | Budget | Measured |
+  |---|---|---|
+  | Satin column | 50 ms | 13.5 ms |
+  | Tatami | 25 ms | 15.0 ms |
+
+### UX polish (machine families row 33, lead decisions 2026-12-02, Proposal)
+
+- **Frage MF-STITCH-NOTICE A:** adding an Ink/Stitch font shows no "1 font added." notice (no
+  success notices); refusals and "already there" stay (UX 27.3 reworded by the product owner).
+- **Frage MF-STITCH-TAG A:** an Ink/Stitch font carries only Embroidery, never Cuttable by itself.
+- **Frage MF-MOTIF-GREY A:** "Set motif" is hidden while it cannot act (UX 26.3 chose greyed).
+- **E11 arrows:** an arrow steps one needle point of the readout (jumps, trims and the End record
+  are passed), Shift+arrow ten; Page Up and Page Down keep 10 %.
+
+### Frage 512 B: no licence refusals at Add (criterion 161, ADR 0099 decision 4 amended)
+
+- [x] `curvyo-text-core` `stitch_font`: `font.json`'s `font_license` is optional (no OFL default
+  any more) and the folder's licence file is kept as text (the first by name, at most 256 KiB);
+  `font_info` of an Ink/Stitch face states the licence file's text, else `font_license`, else
+  none. Test `c161_the_info_states_the_raw_licence_and_glyph_count`.
+- [x] `curvyo-ui-core::check_stitch_font` only reads (family, size range, the licence as stated,
+  "Licence unknown" without one); its two refusals are gone, only "not an Ink/Stitch font"
+  stays. Tests `c161_a_non_commercial_font_and_one_without_licence_are_accepted` (was the
+  refusal test) and `c161_the_test_font_is_read_with_its_licence_text`.
+- [x] Both hosts: the wasm `stitch_font_check(bytes)` JSON loses `refused`, `credit` and
+  `share_alike`; the browser store, the desktop's `add_stitch_zip` (outcome `refused` and its
+  `notice` gone) and `add_synced_stitch_fonts` keep any Ink/Stitch zip. The info panel shows
+  "Licence unknown" for an Ink/Stitch face that states none (`font_preview_glue.rs`, the
+  constant of `library_online_text`). Host test `c161_a_picked_inkstitch_zip_is_kept_listed_and_removed`
+  now adds a non-commercial folder without a licence file.
+- ADR 0099's list stays for what Curvyo offers: `included_fonts.rs`, the converter's gate
+  (slice 15) and the template subset.
+
+## Slice 15: stitch font catalogue, the converter (criteria 170 to 182; ADR 0100, EM63 to EM71)
+
+Built 2026-12-02 on `story/machine-families-3`: the core (the converter crate and the
+catalogue's font entry). The app side (ready entry, Font tiles, Install/Update, the `stitch` and
+`origin` registers, sewing from the stitch zip) and the fork parts (170, 175 live, 179, the
+workflow, README sizes, `pr-body.md`) follow.
+
+### Affected crates/modules
+
+- **New crate `curvyo-stitchfonts-ctl`** (ADR 0100 decision 1, ADR 0011 note; `deny.toml` row):
+  `review` (the reviewed table), `gate` (ADR 0099 rule 2 on both layers, licence names),
+  `mapping` (glyphs, `cmap`, ligatures, metrics as a font spec), `outline` (shapes to integer
+  contours), `ttf`, `ttf_tables`, `ttf_layout` (the TrueType file), `specimen`, `stitch_preview`,
+  `raster`, `entry` (index entry, `font.toml`), `table` (`licences.md`), `convert` (one run),
+  `check`; binary `curvyo-stitchfonts` (`convert`, `check`).
+- `curvyo-text-core`: `stitch_font_tables` (names, advances, kerning, keywords, leading of an
+  Ink/Stitch font), `font_info`'s `curvyo_stitch_outline` with `STITCH_OUTLINE_MARKER`; the
+  stitch face is boxed in `Source` (enum size).
+- `curvyo-library-core`: `FontCatalogueEntry` (`catalogue_font.rs`), `Catalogue::fonts`,
+  `MAX_FONTS`, `MAX_CATALOGUE_FONT_BYTES`, `is_catalogue_path`.
+- `curvyo-embroidery-core`: `stitch_paths` moved here from `curvyo-editor-wasm`'s
+  `stitch_text.rs` (behaviour kept), so the converter and the app place glyph elements alike.
+- Dependencies: `write-fonts =0.54.0` (MIT OR Apache-2.0, `tables` feature; locks no other new
+  crate), `png 0.18` (already locked). `renovate.json` groups `write-fonts` with `skrifa`.
+  `cargo deny check`: advisories, bans, licenses, sources ok.
+
+### Tasks
+
+- [x] Spike: a two-glyph font written with `write-fonts` reads back through `FaceStore` and
+  `font_info` (licence, credit, `fsType` 0, marker, cap height) (`ttf::tests`).
+- [x] 173: `gate` with every exclusion and both layers (`c173_both_layers_and_every_exclusion`);
+  `licences.md` rows for in and out folders; `check` passes the output and fails on an id off
+  the list (`c173_the_check_fails_on_an_id_off_the_list`).
+- [x] 174: `FontCatalogueEntry` round-trips through `Catalogue::parse`; a templates-only index
+  parses as before; bad hash, over-limit size and CC BY without credit are skipped
+  (`curvyo-library-core` `catalogue_font::tests`).
+- [x] 172: outline contours merged, wound clockwise (holes counter-clockwise), `i16` and point
+  limits with simplification within 0.5 unit (`outline::tests`); "HOLI" set in the `.ttf` and
+  drawn by 162 within 0.1 mm per glyph at 20 mm cap height, licence, credit and marker in the
+  info (`c172_the_outline_font_draws_as_the_stitch_font_within_a_tenth`).
+- [x] 171, 180: the fixture catalogue converted byte for byte as `tests/fixtures/catalogue/expected/`
+  and twice identical (`c171_c180_...`); the stitch zip is `stitch_folder_zip`'s
+  (`c171_the_stitch_zip_is_the_dropped_folders_zip`); the off-list fixtures `nc_font`
+  (CC-BY-NC-SA 4.0) and `no_licence` have only their rows (`c173_off_list_folders_have_only_their_rows`).
+- [x] 177: specimen SVG in whole font units and a 1200 x 300 grey stitch preview
+  (`c177_the_previews_are_a_grey_png_and_an_svg`); looked at once, upright.
+- [x] The binary run on a copy of the fixture gives `expected/` exactly and its `check` passes.
+- [x] App side, host and library (175, 176, 179 Update/gone, 181; built 2026-12-03):
+  - `READY_STITCH_FONTS_ADDRESS` with the same host pin, the second ready row (`c175_...`),
+    font rows with Install, Installed, Update and "No longer in the catalogue"
+    (`c176_a_font_row_...`, `c179_a_font_missing_...`), `fetch_font_file` and the host's
+    `fetch_font` with hash mismatch, Update and Offline against the converter's `expected/`
+    served by a fake (`online_fonts_tests`), commands `online_add_ready_stitch_fonts`,
+    `online_font_install`, `online_installed_set`.
+  - Library list: the `stitch` and `origin` registers (`em66_...` tests), the zip's blob in the
+    snapshot and the budget, `font_set_catalogue`.
+  - Sewing from the zip (178; EM67 steps 1 and 2): `set_catalogue_stitch`,
+    `catalogue_stitch_face`, test `embroidery_catalogue_font` (job file equal to the folder-added
+    font's, none for a same-named own font, the zip asked for only when an embroidery operation
+    sews).
+  - Page: ready row, font row with Install/Update/Installed, `FontSync::installCatalogue`, the
+    arrival writes the zip, the pairs reach the session.
+- [x] App side, built 2026-12-04 (Frage 514 A: the host record):
+  - The installed record is the host's `catalogue-fonts.json` beside `font-library.toml`
+    (`online_fonts.rs`, `online_installed_get`); the library list's registers mirror it when a
+    group exists (`useFontSync`), Installed, Update, Gone and the sewing pairing read it. Test
+    `c176_the_installed_record_is_host_side_and_needs_no_group`. ADR note under EM66.
+  - Browser: `ItemKind::Font` tiles (`library_browser_fonts.rs`, tests `c175_...`,
+    `c176_c179_...`), Category from the tags, the Sets card ("84 fonts", the ready card "Not
+    added"), detail bar Install, Update, Show stitches, the font's place (`FontPlace.tsx`),
+    the specimen drawn from the checked SVG's path data (`fontSpecimen.ts`), state chip,
+    `online_font_picture` (specimen and stitch preview, hash-checked, once per session; test
+    `c177_the_pictures_are_checked_and_fetched_once`).
+  - Font lists: a catalogue zip is not listed as a family (`fonts_tab_json`), the `.ttf` family
+    carries Embroidery (test `c176_the_catalogue_zip_is_not_a_family_of_its_own`); Info's
+    Source row from the host record.
+  - EM67 step (2) test `em67_step_two_an_embedded_older_ttf_sews_with_the_installed_zip`.
+  - 182 budgets in thread CPU time: Install (two 8 MiB files) under 300 ms, host part of 40 `.ttf`
+    under 100 ms (`c182_...`).
+- [ ] App side, still open (defaults below): the `.ttf` sample in the browser tile (the Font
+  preview's sample lives in that pane's state; default: the specimen always), source words
+  "catalogue"/"added" (28.6), the place's Font licence, Credit, Sizes and Files rows and
+  "licence was ..." on Update (the place shows Licence, Author, size and glyphs), a gone font's
+  tile in its own face, the Online section is desktop-only so the browser could not drive it.
+- [x] Fork side (170, 179 workflow, `pr-body.md`, README sizes): `catalogue` pushed to `curvyo/embroidery-fonts`
+  at `7b153e5e` (2026-12-04), then `1748c02` the same day: `review/underlying.toml` filled for the 101
+  "not reviewed yet" folders by the lead's agent after reading each `LICENSE` (Frage 516 A, Proposal,
+  the customer reviews later; every row has a `note`). `convert` and `check` (also `--upstream`) pass:
+  **88 of 142 folders in the catalogue**, 39 MB of `fonts/`, 33.06 MB of `.ttf` plus stitch zip, largest
+  file 1.71 MB (limit 16 MiB; `MAX_FONTS` 10 000). Of the 101: 88 in; out 13: freeware underlying
+  or a permission for Ink/Stitch alone (8: aventurina, bluenesia_satin, cherryforinkstitch,
+  cherryforkaalleen, dinomouse72, learning_curve, monicha, nick_ainley), `precious` (GPL-3 text
+  against an OFL label, permission for the Ink/Stitch project, no-resale clause), `roman_ags`
+  (underlying LPPL-1.3c, not on the list), `fold_inkstitch` (Reserved Font Name "Fold"),
+  `califragilistic` ("glyph too complex"), `barstitch_mandala` (specimen 1.4 MiB over the 1 MiB
+  picture limit; its row is left out with a comment because the converter does not turn an
+  over-limit picture into a reason). Judgement calls to look at: no Reserved Font Name recorded
+  where the catalogue name differs from it (ADR 0099: "upstream name uses one"); `animals`, `animaux`,
+  `tieralphabet` in (the emoji author allows use "for Ink/Stitch fonts under OFL"); `ellenika` as
+  OFL (Clara is OFL or GPL); `emilio_20*` (7) as underlying CC-BY-SA-4.0 (LICENSE states CC BY-SA
+  without a version); `tt_directors`, `tt_masters` (demo fonts, OFL stated in the text);
+  `circular_3letters_monogram` credit names no author. Also out for another reason, not mine: 8 NC, 1
+  ND, 2 `SCC-BY-SA 2.5` (`geneva_*`: "SCC-BY-SA 2.5" is not an alias of CC-BY-SA-2.5 in
+  `font_licence.rs`, a one-line alias if the customer wants them), 19 path rule, 11 not Ink/Stitch.
+  Added `.github/workflows/verify.yml` (`on: pull_request`, EM68). **Open:** `convert` does not yet write
+  `pr-body.md` or `tool.toml` itself (EM63; `scripts/report.sh` writes the body); `tool.toml` pins
+  `38d80a51`, which is not on `curvyo/curvyo` until this branch is pushed (the crate is unchanged
+  since); the customer sets Actions, default branch and the `licence-change` label.
+
+### Deviations and findings (Proposal)
+
+- **Review row fields:** `font.json` states no author and no credit, so `review/underlying.toml`
+  rows carry optional `author` and `credit` beside EM63's fields; a CC BY font (own or
+  underlying) without a reviewed credit is out ("credit missing in the review table").
+- **Gate order and reasons:** path rule, readable font, licence file, stated licence, own licence
+  on the list, review row, underlying licence (`none`, an SPDX id; `freeware` is off the list),
+  Ink/Stitch-only, relabelled, Reserved Font Name, credit, then the conversion's "over 16 MiB" and
+  "glyph too complex". A missing `font_license` is "no licence stated" (no OFL default since
+  512 B).
+- **Line metrics** are the stitch face's (ascender 0.8, descender -0.2, gap 0 em), EM64's
+  "Baseline" bullet, so both faces put baselines alike; `sCapHeight` is the face's H-measured cap
+  height.
+- **Forced letter case:** the `cmap` maps the other case to the same glyph (`letter_case`
+  upper or lower), so "holi" draws as "HOLI" in both.
+- **Glyph ids:** `.notdef` 0, the stitch font's glyphs 1..n in layer order, the space n+1; a
+  missing character advances by the space as the stitch face does.
+- **Pictures' text:** the name and "AaBbCc 0123" each cut to the characters the font has; a
+  sample left empty becomes the font's own glyph characters (the fixture: "HILO"). The stitch
+  preview sews the sample line with the default Running operation, ties on.
+- **`LICENSE`** is the folder's first licence file by name, written as `LICENSE`.
+- **Fixture zip bytes:** `curvyo-text-core`'s `curvyo_stitch_test.zip` was deflated by a build
+  with only `flate2`'s zlib-rs back end; the app and the converter link `flate2`'s default back
+  end too and deflate differently. The files inside are equal; the converter's zip equals what
+  `stitch_folder_zip` gives in the app's build.
+- **`check`** also takes `--upstream` to check that `licences.md` lists every folder once, and
+  checks that each entry's underlying licence matches its review row.
+- **Installed record needs a group (finding, 2026-12-03):** EM66 stores `stitch` and `origin` in the
+  library list's `fonts` map, but the page holds that list only through a device group
+  (`WasmDeviceGroup`, paired devices). Without a paired device nothing records an installed
+  catalogue font, so the row cannot read Installed and the sewing cannot pair the zip. Safe
+  default until the architect answers: a host-side record (`catalogue-fonts.json` beside
+  `font-library.toml`) that the list mirrors when a group exists.
+- **Stitch text placement (fix):** `stitch_text` placed glyph elements in document millimetres,
+  while every other item is in page millimetres; on any embroidery page not at the document origin
+  the text lay outside the work area. It now maps through the active page's origin (found by the
+  `embroidery_catalogue_font` test).
+- **Zip in the font lists:** the installed zip is a listed Ink/Stitch file, so until the font
+  lists hide catalogue zips (28.5, 28.6) it also shows as an added stitch family.
+- **Converter ref:** `--converter`, else `tool.toml`'s `commit` in the output folder.
+
+### Validation
+
+`cargo nextest run -p curvyo-stitchfonts-ctl` (`CURVYO_UPDATE_GOLDEN=1` rewrites `expected/`),
+`-p curvyo-library-core catalogue_font`, `-p curvyo-text-core tables`; `cargo deny check`;
+`cargo run -p curvyo-stitchfonts-ctl -- convert ...` on a copy of the fixture, then `check`.

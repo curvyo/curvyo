@@ -353,3 +353,12 @@ for the cost of one `lib.rs`: doing it now is a speculative crate
 - **Nothing here is load-bearing on a customer decision**, so if the lead
   disagrees with any boundary it is a refactor under an ADR superseding this
   one, not a conversation with the customer.
+
+## Note 2026-12-02 (architect): §2, `curvyo-stitchfonts-ctl`
+
+[ADR 0100](0100-stitch-font-catalogue-converter-crate-and-fork.md) adds the native crate
+`curvyo-stitchfonts-ctl`: a pure `[lib]` and the binary `curvyo-stitchfonts`, which converts the
+fork's Ink/Stitch fonts into the stitch font catalogue. It uses the `-ctl` suffix as ADR 0071 does,
+for a command-line binary over the core crates. Edges: `→ text-core, embroidery-core,
+geometry-core, library-core`. No crate depends on it, it is not built for wasm32, and it gets a
+`deny.toml` exception row like every first-party crate.
