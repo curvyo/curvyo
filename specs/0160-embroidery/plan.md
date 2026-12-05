@@ -1444,3 +1444,71 @@ workflow, README sizes, `pr-body.md`) follow.
 `cargo nextest run -p curvyo-stitchfonts-ctl` (`CURVYO_UPDATE_GOLDEN=1` rewrites `expected/`),
 `-p curvyo-library-core catalogue_font`, `-p curvyo-text-core tables`; `cargo deny check`;
 `cargo run -p curvyo-stitchfonts-ctl -- convert ...` on a copy of the fixture, then `check`.
+
+## Slice 16: stitch fonts in the library, tidied (criteria 183 to 186; UX notes 29; the Frage 515 default A items)
+
+### Affected crates/modules
+
+- `curvyo-ui-core`: `library_online*` (the source row's Install all), `library_browser*` (the font
+  place's rows). `curvyo-app`: `online_fonts.rs` (a failed picture is not kept).
+- `frontend`: `FontSpecimen`, `lib/specimenLoader.ts`, `lib/installAll.ts`, `OnlineRows`, `LibraryTab`,
+  `FontPlace`.
+
+### Tasks
+
+- [x] **Verify the specimen bug first (183).** The live fork `curvyo/embroidery-fonts`, branch
+  `catalogue`, is up: 88 fonts, and every `specimen.svg` and `stitches.png` I fetched matches its
+  hash and the 1 MiB picture limit. So (a) and (b) are not the cause on the server's side. Found in
+  our code: `font_picture` kept a failed fetch for the whole session (`None` in `font_pictures`),
+  the frontend kept `null` the same way, every tile of a 88-font page asked at once after 100 ms (a
+  burst the host can refuse), and `FontSpecimen` drew the skeleton for good on a failure. One of
+  those turns a single refused request into an empty tile until restart. Not reproduced in the
+  customer's build (no access). Test `c183_a_failed_picture_is_asked_again`, loader tests in
+  `acceptance_0160_slice16.test.ts`.
+- [x] Failures are not kept (host and loader), six requests at most at once, "No preview" with the name
+  when a specimen cannot be had (183, UX 29.1).
+- [x] **Install all (185, 186):** `OnlineExtra.install_all` (count, size, items; at least two fonts the
+  search shows and not installed), the source row's Download and Cancel actions, "Installing n of m"
+  in the count cell, one failure line with Retry; `runInstallAll` is a pure sequence (tests: a wrong
+  hash is listed, Cancel stops after the first).
+- [x] **Frage 515 default A items:** the font place rows Font licence, Credit, Glyphs, Sizes, Files
+  (`FontFacts`); the "Font" row goes.
+- [ ] Not built, with the reason in the PR: source words "catalogue" / "added" (28.6 reaches the Fonts
+  tab, tiles, Info and the Font button's name over the whole library, a slice of its own) and
+  "Licence was X" on Update (the installed record keeps no licence to compare, so it needs a record
+  change, architect first).
+- [ ] 184: the detail box already shows the specimen and the place the stitch preview (built in
+  slice 15); no change.
+
+### Validation
+
+`cargo nextest run --workspace -E 'package(curvyo-ui-core)'`, `-E 'package(curvyo-app) and test(/c177|c183/)'`,
+`npm test`, `tsc -b --noEmit`, `oxlint`. Not run: a browser or Tauri session against the live
+catalogue, `build:wasm` (no wasm export changed).
+
+## Slice 18: the ">>" / "<<" expander (criteria 195 to 197; UX notes 31)
+
+### Affected crates/modules
+
+- `frontend` only: `OperationKindGroup.tsx` (the expander and the inline extra kinds),
+  `SelectToolbar.tsx` (row 2 of the Operation group goes), `tests`.
+
+### Tasks
+
+- [x] **195:** `>>` (`ChevronsRight`) as the last control; open, the extra kinds then `<<`
+  (`ChevronsLeft`) in the same line; the group wraps inside itself in lines of 9 cells.
+- [x] **196:** the stored preference and its keys stay; `aria-expanded`, `aria-controls`; the button is
+  one DOM node moved by React (keeps keyboard focus); closed, the extras are not in the DOM.
+- [x] **197:** the same component on every machine page's Operation group (it is one component, the
+  plotter uses it too); `OperationKindRow2` and its renders in `SelectToolbar` are deleted; the Text
+  row and the Text, Pencil, Pen and Trace bars keep `ChevronsDown`.
+
+Deviations (Proposal): the 9-cells-per-line wrap is the group's natural flex wrap at the bar's
+width, not a fixed limit; "<<" is kept with the last extra kind by a no-wrap pair. Lettering is not
+among the extras (slice 17 is not built). The old test titles "second row" in
+`machine_families_polish.test.ts` stay (the tester's); a new test covers the expander.
+
+### Validation
+
+`npm test`, `tsc -b --noEmit`, `oxlint`; a render test closed and open for embroidery and plotter.
+Not run: the 324 px and 800 px frames in a browser.
