@@ -309,7 +309,7 @@ impl SimplifyJob {
             points: &points,
             at: &at,
         };
-        range.fit(chunk.from, chunk.to, 0, chunk.start, chunk.end)
+        range.fit(chunk.from, chunk.to, 0, chunk.start, chunk.end, false)
     }
 
     /// Joins the runs of one outline; `None` when it stays as it is.
@@ -666,6 +666,7 @@ impl Range<'_> {
         depth: u32,
         start: Option<Vec2>,
         end: Option<Vec2>,
+        split: bool,
     ) -> Vec<SimplifiedNode> {
         let tol = self.job.options.tolerance.as_mm();
         let piece = &self.points[self.at[lo - self.chunk.from]..=self.at[hi - self.chunk.from]];
@@ -673,11 +674,18 @@ impl Range<'_> {
         let limit = CHECK_FRACTION * tol;
         // A polygon source is faceted: the smooth fit bulges past its chords, so a miss is
         // first answered with a tighter fit of the same run, then by cutting it.
-        for fraction in FIT_FRACTIONS {
-            let path = fit_piece_between(piece, fraction * tol, kurbo_dir(start), kurbo_dir(end));
+        // A closed run that starts and ends at the same node must keep three nodes once joined
+        // (four here, the first twice), so a coarser fit of the whole loop is not accepted.
+        let whole_loop = hi - lo == self.job.outlines[self.chunk.outline].anchors.len();
+        let enough = if whole_loop { 4 } else { 2 };
+        for fraction in FIT_FRACTIONS.iter().take(if split { 0 } else { 3 }) {
+            let path = fit_piece_between(piece, *fraction * tol, kurbo_dir(start), kurbo_dir(end));
             let flat = flatten_bez(&path, FIT_FLATTEN * tol);
             if all_within(piece, &flat, limit) && all_within(&flat, piece, limit) {
                 let nodes = nodes_of(&path, lo, hi, self.job, self.chunk.outline);
+                if nodes.len() < enough {
+                    continue;
+                }
                 if nodes.len() < hi - lo + 1 {
                     return nodes;
                 }
@@ -690,8 +698,11 @@ impl Range<'_> {
                 self.chunk.outline,
                 mid % self.job.outlines[self.chunk.outline].anchors.len(),
             );
-            let mut left = self.fit(lo, mid, depth + 1, start, seam);
-            let right = self.fit(mid, hi, depth + 1, seam, end);
+            let right = self.fit(mid, hi, depth + 1, seam, end, false);
+            let mut left = self.fit(lo, mid, depth + 1, start, seam, false);
+            if whole_loop && left.len() + right.len() < enough + 1 && mid - lo >= 2 {
+                left = self.fit(lo, mid, depth + 1, start, seam, true);
+            }
             if let (Some(joint), Some(first)) = (left.last_mut(), right.first()) {
                 joint.handle_out = first.handle_out;
             }
