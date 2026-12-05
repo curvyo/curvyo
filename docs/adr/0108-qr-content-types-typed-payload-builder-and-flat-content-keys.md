@@ -1,6 +1,10 @@
 # ADR 0108: QR content types: a typed payload builder in `curvyo-codes-core`, flat content keys, `content` as the encoded truth
 
-**Status:** Proposed 2026-12-04 (architect); number to be reserved on `main`. Not `needs-customer` as a
+**Status:** Accepted for slices 1 to 3 (architect review 2026-12-04, as built on `story/qr-studio`, PR #574;
+the review items of `specs/0170-qr-studio/adrs.md` "Architect review 2026-12-04" apply); the slice 4 amendment
+at the end is Proposed 2026-12-04; slice 5 is decided by
+[ADR 0111](0111-qr-series-one-template-with-a-data-source-and-derived-instances.md), which replaces decision 12.
+Number reserved on `main` (`afb450010`). Not `needs-customer` as a
 whole: no new crate, no `format_version` change, nothing leaves the machine. The contract serves every
 answer of Fragen 503 (raw editing), 505 (other symbologies) and 506 (blocking); Frage 507 (serial
 storage, slice 5) is a document-model question and `needs-customer`; KEPT-FIELDS is the UX notes'. Spec `specs/0170-qr-studio`, written
@@ -123,6 +127,11 @@ Options considered (rejected in one line each):
    would make every older build refuse every file with a 0170 code. An unknown `content_type` id
    (a newer build's type) makes the code Raw text with its bytes (spec S6); an unknown entry `type`
    reads as the part's first kind.
+   > **Note 2026-12-04 (slices 4 and 5 join PR #574).** Slice 5 bumps `format_version` (ADR 0111
+   > decision 16) in the same PR as slices 1 to 3, and the container stamps the current number on every
+   > save, so no released build will hold typed QR codes without the bump: after the merge **every file
+   > saved by the new build is refused by older builds**, and the known loss above holds only between
+   > branch builds. Spec S9 and Q7 take this wording (`specs/0170-qr-studio/adrs.md` item 19).
 7. **Serializers.** The payload rules are the spec's criteria 2 to 6, 13 to 31 and 35 to 47; the
    implementer verifies each cited document (RFC 3966, 5724, 5870, 6068, 2426, 6350, 5545, EPC069-12,
    BIP-21/173/350, GS1 General Specifications) and names its version in the module doc. Decided here:
@@ -195,3 +204,138 @@ Options considered (rejected in one line each):
   and unfolds to the input, and determinism; migration: a 0144 record opens as Raw text with the
   same bytes, a style edit keeps `content` and parts, a record stripped of the new keys (an older
   build) keeps its bytes; presets leave out every `content` param.
+
+## Amendment 2026-12-04: slice 4, scan checks (criteria 51 to 60)
+
+**Status:** Proposed 2026-12-04 (architect). Replaces decision 11. No `format_version` change: nothing of
+the checks is stored. Everything marked **(Proposal)** is vetoable at the demo.
+
+Options for where the decoder runs (rejected in one line each): **A**, `rqrr` compiled into the one editor
+wasm and run in a worker (chosen); **B**, a Cargo feature: one wasm ships, so a feature saves nothing and
+is a speculative flag (CLAUDE.md §5); **C**, a second, lazily loaded scan wasm: a second build artifact,
+`wasm-bindgen` run and size row for an estimated 30 to 60 KB gzip; only the fallback of A1 below;
+**D**, test-only (`rxing`/`rqrr` as dev-dependencies, as today): criterion 52 asks for the decoder in
+the product.
+
+**A1. Dependency.** `curvyo-codes-core`: the `rqrr` dev entry goes, `rqrr = { version = "=0.11.0",
+default-features = false }` becomes a normal dependency (default features off drops `image`). Its tree
+(correcting ADR 0091 §7, "no dependencies"): `g2p` 1.2.2, `g2poly` 1.2.2 (`MIT/Apache-2.0`), the
+proc-macro `g2gen` 1.2.2 (build host only, not in the wasm) and `lru` 0.18.5 (`MIT`) with `hashbrown`
+0.17.1 and `foldhash`, both already in the editor's tree; `rqrr` itself is `(MIT OR Apache-2.0) AND ISC`.
+Every licence is on the `deny.toml` allow-list; task 4.1 runs `cargo deny check` (licenses, bans,
+advisories, sources), `cargo tree -e normal -p curvyo-codes-core` and `cargo build -p curvyo-codes-core
+--target wasm32-unknown-unknown`, and the PR text names each crate, licence and reason. No `getrandom`,
+clock, thread or I/O enters the tree; `rxing` stays dev-only (the second opinion of `0144` criterion 4).
+
+**A2. Wasm size: method and budget.** The size is the release `curvyo_editor_wasm_bg.wasm` built by
+`frontend/scripts/build-wasm.sh`, measured as `gzip -9 -c <wasm> | wc -c`, exactly as the `wasm size`
+workflow does. Task 4.1 measures it on the branch before and after the `Cargo.toml` change (same
+toolchain, one after the other) and writes both numbers here and in the PR text; the PR's `wasm size` job
+shows the delta against the newest `main` row of `metrics/wasm-size` and `wasm size (record)` appends the
+row after the merge. That job **never fails on size**: the budget is a reviewed number. Budget
+**(Proposal)**: at most **100 KB gzip** added; **raised to 150 KB gzip on 2026-12-04 (lead)**, see the measured numbers below. Over budget, the builder
+stops and reports; the lead reopens the budget with the customer or the slice takes option C (then the
+scan wasm gets its own row in `wasm_size_report.py`). No feature flag either way.
+
+**Measured 2026-12-04 (slice 4 as built):** before 11,879,841 bytes gzip; with only the `rqrr` call linked 11,969,353
+(+89,512, 87.4 KiB); with the whole slice 12,013,173 (**+133,332, 130.2 KiB**). Over the proposed 100 KB, accepted by
+the lead with the budget raised to **150 KB gzip**: `rqrr` alone is 87 KiB (the estimate of 30 to 60 KB for option C was
+too low) and the cost is 1.1 % of the editor wasm; no second lazy wasm, no feature flag.
+
+**A3. Where it runs.** Pure functions in codes-core `src/scan/`, exported by `curvyo-editor-wasm` as one
+call that takes a request and returns a report (JSON, like `trace_job`). The decoder test runs **only on
+Run decoder test**, in a new `frontend/src/workers/scanWorker.ts` that instantiates the same compiled
+module the page posts (the pattern of `traceWorker.ts`), created on the first run; a newer request
+terminates and restarts it (a synchronous wasm call cannot be interrupted). The static checks (A6) are
+cheap and computed in ui-core with the panel view on the main thread, never in the keystroke path (after
+the edit commits). Nothing leaves the page: request and decoded bytes travel by `postMessage` inside the
+app (S1); no check writes to the document, the history or a log.
+
+**A4. Raster pipeline** (`scan/raster.rs`, `scan/conditions.rs`, `scan/decode.rs`), one fixed order, each
+step a pure, deterministic function (same input, same bytes, native and wasm):
+1. **Scene** (ui-core builds it from the generated record and the document): the parts in paint order as
+   frame-local closed paths (Background part, modules, Finder part; a `job: false` part is painted, as it
+   is on the canvas), each with its ink: a solid sRGB colour or the object's gradient as
+   `document-core`'s `PlacedGradient` (evaluated per pixel centre with `colour_at`); under all of it the
+   **document background** (`document_background.rs`; none reads as white and the statement says so); the
+   module size in mm; the symbol width in modules; the `quiet_zone` in modules. The window is the symbol
+   plus its quiet zone plus 2 modules, so a quiet zone of 0 is tested against the document background.
+2. **Geometry conditions** on the flattened points before rasterising: rotation (any angle) and
+   perspective tilt (a fixed projective map of the tilt angle about the horizontal axis), both through
+   `libm` (`sin`, `cos`, `tan`), never `f64::sin`.
+3. **Raster** at **10 pixels per module**: the filler of `tests/support/mod.rs` moved to `src/`
+   (non-zero rule, cubics flattened at 12 steps, pixel centres, `+ - * /` only); each pixel takes the
+   colour of the topmost layer covering its centre; colour to grey = WCAG relative luminance Y of the
+   linearised sRGB colour, written as the 8-bit sRGB-encoded value of Y (`libm::pow`, rounded half up).
+   Up to version 40 that is at most 1,890 x 1,890 pixels (3.6 MB of grey).
+4. **Raster conditions**, in this order: module growth (dilation of the ink by the growth share of half a
+   module, a disc of whole pixels; negative values erode); blur (three box passes of radius r, integer
+   sums, rounded half up); contrast loss (`g' = 128 + (g - 128) * (100 - loss) / 100`, integer);
+   downsampling (integer box average to 1 to 9 pixels per module); noise (uniform integer offsets of
+   +-amplitude, clamped to 0..255, from PCG32 as `docs/guides/pcg32.md`, seed 1 widened to `u64`, one
+   draw per pixel in row order; a copy in `scan/noise.rs`, checked against the
+   repository's `tests/fixtures/tiling/pcg32.json`; the two copies go to `docs/technical-debt.md`). Limits
+   **(Proposal)**: blur 0 to 10 px, rotation -180 to 180 degrees, tilt 0 to 60 degrees, noise 0 to 64,
+   contrast loss 0 to 90 %, module growth -40 to +40 %, downsampling 1 to 10 px per module.
+5. **Decode** with `rqrr`: `PreparedImage::prepare_from_greyscale`, the first grid, `decode_to` a byte
+   buffer. **Passed** when the bytes equal `content` exactly; **Failed** for no grid, a decode error or
+   other bytes. The report names `rqrr 0.11.0` (a constant beside the pinned version, tested equal to the
+   `Cargo.lock` entry), the pixels per module and the conditions. Known false negative: an outer circle
+   finder (ADR 0091 §7), listed in the Why line when that finder is chosen.
+
+**A5. Three statements, never one verdict** (ui-core `code_checks.rs`). `CheckState` = `NotRun | Passed |
+Warning | Failed | NotAvailable`; `Statement { state, why: Vec<WhyLine> }`, `WhyLine` an id plus its
+numbers (ui-core words them; no value of the content is quoted, S1, S5):
+- **Encoding valid:** the generator's last result for the stored params: Failed when it refused (`parts:
+  []`, ADR 0091 §3), Warning when it gave notes (ADR 0108 decision 4), else Passed. Never Not run.
+- **Decoder test:** Not run until pressed; the last report while its request equals the current one
+  (compared in full, A7); after any change "Not run (the code changed since the last test)".
+- **Fit for the chosen manufacturing:** A6's module size and CNC rule; Not available off a CNC page.
+- The fixed note of criterion 51 is a constant line, always shown.
+
+**A6. Static checks** (the numbers are constants, never options; rules of thumb, stated in the Why lines):
+- **Quiet zone** (criterion 54): the `quiet_zone` value in modules (it is what the Background part and an
+  inverted code draw); below 4 a warning, 0 a failure. Without a Background part and not inverted, the Why
+  line adds "The quiet zone depends on what is around the code"; other objects inside it are not checked.
+- **Contrast** (criterion 55): WCAG contrast ratio of every painted part (modules, Finder part) against
+  its ground (the Background part, else the document background, else white, said so); a gradient at its
+  worst module, sampling `colour_at` at every dark module centre; below 3 : 1 failed, below 4.5 : 1 a
+  warning; light ink on a darker ground adds the info "Not every scanner reads inverted codes".
+- **Module size** (criterion 56): `module_size` in mm, below 0.25 mm a warning, below 0.15 mm a failure,
+  with "small modules need a sharp process; test on the real material"; no scan distance.
+- **Logo** (criterion 57): the cleared modules' share of the level's budget (`clear_area::budget`, ADR
+  0091 §5); above half of it a warning "High error correction does not guarantee a read". Module and
+  finder styles have no rule of their own: the decoder test reads the real rendering.
+- **CNC** (criterion 58): the tool is that of the CNC operations the code runs with (its nearest
+  membership); several, the largest diameter; none, Not available "Assign the code to an operation".
+  The smallest feature is an analytic estimate per module shape from `module_size` and `module_fill`
+  (`scan/features.rs`: the narrowest dark part and the narrowest light gap, for example a Dot's gap is
+  `module x (1 - fill)`), so the statement says "estimated"; a feature narrower than the tool diameter
+  failed, within 1.2 times a warning. Laser, plotter and embroidery pages: Not available, "No minimum
+  size is stored for this material or machine" (a minimum-size field is a new story, CLAUDE.md §3).
+
+**A7. Data shapes and session state.** codes-core: `ScanScene` (A4.1, `Serialize`/`Deserialize`),
+`Conditions` (seven integers, all 0 = none), `DecoderReport { decoder, pixels_per_module, conditions,
+outcome: Match | Other { bytes } | Nothing }`, `FeatureSizes { dark_mm, light_mm }`, `contrast_ratio`.
+ui-core: `CodeChecks { encoding, decoder, manufacturing: Statement }` from the record, the scene and the
+last report. Session: one last report per selected code with the request it answered; it lives only in
+the session (never in the document, the history, a preset, a recovery copy or the room), is dropped on
+deselect, and reads "Not run" after a reopen. The decoded bytes are shown only in the Checks group.
+
+**A8. Budgets** (thread CPU, release, `curvyo-editor-wasm/tests/cpu_time/`): one decoder test of a
+version-40 code, Dot Separate, Background on, no condition **at most 150 ms**; the same with every
+condition at its maximum **at most 400 ms** **(Proposal)**; the static checks of a version-40 code with a
+gradient **at most 5 ms**. A version-10 test in codes-core is the fast regression guard.
+
+**A9. Tests** (criterion 59). `curvyo-codes-core/tests/scan_decode.rs` and `scan_conditions.rs` (in
+`tests/all.rs`): the 12 must-pass and 12 must-fail scenes as files in `tests/fixtures/scan/` (params plus
+conditions plus expected outcome), the outer circle finder as the recorded false negative,
+`false_positive/` and `false_negative/` folders that grow as cases appear; each condition at fixed values
+gives a raster whose SHA-256 is a golden (native, and the `wasm32` determinism run of the crate); the
+`Cargo.lock` version test. ui-core `codes_checks_0170.rs`: every threshold on both sides, gradient worst
+module, document background, Not available per page kind, no wording with "guaranteed", "scans
+everywhere" or "100 %", no check changes the record. The offline test of criterion 11 runs the checks.
+
+**A10. Notes on decisions 11 and 12.** The encode cache and every derived instance are owned by the
+session (a cache type may live in ui-core, as `PatternCache` does); "never in a core crate" in decision 12
+means never in document-core or the file. Decision 12 is replaced by ADR 0111.

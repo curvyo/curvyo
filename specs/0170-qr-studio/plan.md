@@ -91,7 +91,7 @@ Edit raw and type a text that is no email: the code becomes Raw text; press Ctrl
 file saved before this story. **Report: is the code unchanged (look and scan)?** 6. On an old code holding a URL
 press "Use the URL type" and report whether the code looks the same.
 
-- [ ] 1.1 **Contract A** (S; enables criteria 1, 3 to 6, 7, S9): `ChoiceOption.detail` and `group`, up to 24
+- [x] 1.1 **Contract A** (S; enables criteria 1, 3 to 6, 7, S9): `ChoiceOption.detail` and `group`, up to 24
   options (the "at most 8" doc comment and `accept`), `TextInput` on `ParamKind::Text`, `Param.editable_when`,
   `Param.content`; every `Param` literal gets the new fields through the row helpers (`rows.rs`, generators-core
   `schema.rs` and `fields/*`, `path_box/schema.rs`, laser-core `test_param.rs`, the literals in document-core
@@ -99,7 +99,7 @@ press "Use the URL type" and report whether the code looks the same.
   regenerated with `UPDATE_GOLDENS=1`. Tests first: `param.rs` unit tests (24 options accepted, 25 refused,
   serde of detail and group, `editable_when` holds, `TextInput` stored as text). Files:
   `curvyo-extension-core/src/param.rs`, `CHANGELOG.md`, the literal sites, `generator_schemas.txt`.
-- [ ] 1.2 **Contract B, Entries** (M; enables criteria 16, 22): `ParamKind::Entries { kinds, fields, max }`,
+- [x] 1.2 **Contract B, Entries** (M; enables criteria 16, 22): `ParamKind::Entries { kinds, fields, max }`,
   `EntryField`, `ParamValue::Entries(Vec<Entry>)`, stored `{"entries": [{"type": "work", "number": "..."}]}`,
   `accept` (empty entries dropped, capped at `max`, each text cut at 8,192 bytes, an unknown `type` reads as the
   first kind), `to_stored`/`from_stored`, `Values::read` in codes-core, `instance_view.rs` row and
@@ -107,15 +107,15 @@ press "Use the URL type" and report whether the code looks the same.
   (store, read, store is stable; cap; unknown type), a preset test (an Entries param with `content: true`
   leaves the preset without Keep). Files: `param.rs`, `curvyo-codes-core/src/values.rs`,
   `curvyo-ui-core/src/instance_view.rs`.
-- [ ] 1.3 **`set_generated_values`** (M; enables criterion 29, S5): a ui-core function beside `change_values`
+- [x] 1.3 **`set_generated_values`** (M; enables criterion 29, S5): a ui-core function beside `change_values`
   that writes several keys in one commit with the first key as the `Edit::Param`;
   `Session::set_generated_values` in `session/generators/panel.rs`, its binding in `wasm_generators.rs`. Tests
   first (`curvyo-editor-wasm/tests/codes_session.rs`): one undo step, redo, a refused build writes the fields as
   typed and keeps the last parts, the history label names the first key's label and never a value.
-- [ ] 1.4 **Presets by `Param.content`** (S; mechanism of 11b): `curvyo-ui-core/src/preset_values.rs` leaves out
+- [x] 1.4 **Presets by `Param.content`** (S; mechanism of 11b): `curvyo-ui-core/src/preset_values.rs` leaves out
   every `Param.content` instead of every Text (the `is_text` test at its line 15); every existing Text is
   marked `content: true`, so every existing preset test passes unchanged. Test: a non-Text content param.
-- [ ] 1.5 **The content module for five types** (L; criteria 2 to 6, 11, 11a, S6, S9): `content/{mod,fields,uri}.rs`
+- [x] 1.5 **The content module for five types** (L; criteria 2 to 6, 11, 11a, S6, S9): `content/{mod,fields,uri}.rs`
   and the five builders, the key table; `build` (payload or `FieldProblem`s with `key`, `entry`, `id`, `limit`,
   plus notes), percent-encoding and hand-written Punycode (no `url` or `idna` crate), URL rules (scheme required,
   `javascript:` `data:` `vbscript:` `file:` warnings, http warning, spaces to `%20`, IDN host to ASCII), phone
@@ -126,11 +126,11 @@ press "Use the URL type" and report whether the code looks the same.
   independent decoder (`rqrr`, still a dev dependency, through `tests/decoder.rs` and `tests/support`) and
   compared byte for byte (criterion 11)**, `proptest` on determinism and on percent-encoding. Files:
   `tests/content_goldens.rs`, `tests/content_props.rs`, `tests/content_decoder.rs`, all in `tests/all.rs`.
-- [ ] 1.6 **Readers** (M; criteria 7, 8, S6): `content/read.rs` `read` (lenient: the crossing rules of UX 4.1, the
+- [x] 1.6 **Readers** (M; criteria 7, 8, S6): `content/read.rs` `read` (lenient: the crossing rules of UX 4.1, the
   scanner line of Raw text) and `read_exact` (`build(read(x)) == x`) for the five types; the URL suggestion rule
   (offered only when the URL type reproduces the same bytes). Tests first: `proptest` `read_exact(build(x))`,
   the crossing cases, the suggestion cases. File `tests/content_read.rs`.
-- [ ] 1.7 **Generation rules** (L; criteria 1, 3, 7 to 9, 11c, S5 to S7, S9): `qr/schema.rs` (keys `content_raw`
+- [x] 1.7 **Generation rules** (L; criteria 1, 3, 7 to 9, 11c, S5 to S7, S9): `qr/schema.rs` (keys `content_raw`
   default on, `content_type` default `text` with `initial` `url`, `url_address` `initial`
   `https://example.com`, the Content group order of UX 1), `qr/mod.rs` (ADR decision 4: an edit of
   `content_type` or an active field rebuilds, an edit of `content` stays in the type only when `read_exact` reads
@@ -143,11 +143,11 @@ press "Use the URL type" and report whether the code looks the same.
   new code (`initial` URL) has today's default geometry; a preset without content leaves `content`; the last
   valid payload is kept on error; a type switch keeps every style parameter (S7). File
   `tests/content_generation.rs`.
-- [ ] 1.8 **Symbology switch** (S; criterion 1, S6, Frage 505 A): `curvyo-ui-core/src/instance_switch.rs`
+- [x] 1.8 **Symbology switch** (S; criterion 1, S6, Frage 505 A): `curvyo-ui-core/src/instance_switch.rs`
   `carried` starts a `Param.content` parameter the source kind lacks at `default` (not `initial`), so a code back
   from Data Matrix is Raw text with its bytes; test in `curvyo-ui-core/tests/codes_instance.rs` (QR URL to Data
   Matrix and back; 1D to QR; Data Matrix and 1D keep today's plain content row).
-- [ ] 1.9 **Shell sentences, notes and labels** (M; criteria 9, 10, 11c, S3, S5): ui-core words the field problems
+- [x] 1.9 **Shell sentences, notes and labels** (M; criteria 9, 10, 11c, S3, S5): ui-core words the field problems
   and notes (`instance_warnings.rs`, the sentences of UX 3.3 and 5, never content), the tier follows
   `is_row_problem(warning, drew_nothing)`, the undo step name "QR code: <field label>" from the changed key (check
   how the commit label is formed in `instance_value.rs` first), the scanner line per type and for Raw text
@@ -155,16 +155,16 @@ press "Use the URL type" and report whether the code looks the same.
   (in `tests/all.rs`): one sentence per problem id, errors outrank warnings per field, the label holds no value
   for a 10 KB value, no "will" or "guaranteed" in any scanner line, undo and redo of a field edit and of a type
   switch.
-- [ ] 1.10 **Session** (S; S5, S8): `curvyo-editor-wasm/tests/codes_session.rs`: type switch, field edit, Edit raw
+- [x] 1.10 **Session** (S; S5, S8): `curvyo-editor-wasm/tests/codes_session.rs`: type switch, field edit, Edit raw
   commit that reads back and one that does not (Raw text, Undo restores type and fields), save and reopen
   restore type, fields, raw state and all style parameters, a pending code keeps its type and fields (`0151` 4.5).
-- [ ] 1.11 **Budgets and purity** (S; criteria 11, S1, S8): `curvyo-editor-wasm/tests/codes_cpu_time.rs` gets the
+- [x] 1.11 **Budgets and purity** (S; criteria 11, S1, S8): `curvyo-editor-wasm/tests/codes_cpu_time.rs` gets the
   1 000-byte regeneration at most 100 ms (thread CPU, release) and the version 40 edit at most its 94 ms plus
   1 ms; a codes-core test builds and reads an 8 KiB payload at most 1 ms; `tests/content_pure.rs` scans
   `src/content/**` for `std::net`, `std::fs`, `std::time`, `SystemTime`, `Instant`, `rand` and float formatting and
   fails on a hit (the offline test of criterion 11; criterion 49 reuses it); `cargo tree -e normal -p
   curvyo-codes-core` shows no network crate; the wasm32 build.
-- [ ] 1.12 **Frontend** (L; criteria 1, 7, 8, 10, 11a, S8): `InlinePickList` gains option groups with non-focusable
+- [x] 1.12 **Frontend** (L; criteria 1, 7, 8, 10, 11a, S8): `InlinePickList` gains option groups with non-focusable
   captions, a symbol per row, `aria-selected` on the chosen row, focus on the chosen row at open, first-letter
   type-ahead, a 72 px button with a 244 px list (a test pins that the existing callers do not change); the Content
   type row (five types, symbols, details), "Raw text" and "Mixed"; the label-inside one-line field with the
@@ -182,6 +182,26 @@ press "Use the URL type" and report whether the code looks the same.
   builds), how to try, Origin line.
 - [ ] 1.14 **Full gate once** (CLAUDE.md §7) into a file; `scripts/check_docs.py` included.
 
+**Slice 1 build notes (2026-12-04, branch `story/qr-studio`).** Tasks 1.1 to 1.12 are built; 1.13 holds the
+spec Status line, the `specs/README.md` row and the design-system row, while ADR 0108 stays Proposed (the
+architect's), `docs/requirements.md` is the PO's and the PR text is the lead's; 1.14 is the gate, run once at the
+end. Where the build differs from this plan: `content/punycode.rs` is a new file (hand-written RFC 3492, kept apart
+from `uri.rs`); `qr/content_rules.rs` holds the rules of ADR 0108 decision 4 and `ui-core/src/content_problems.rs`
+the sentences, tiers, fixes, scanner lines and readout; `curvyo-codes-core/Cargo.toml` gains `proptest` (already
+in the workspace) as a dev-dependency and a `budget` test binary (`tests/budget.rs`, thread CPU time without a new
+crate: `/proc/thread-self/schedstat`, the library budget's precedent); a generation with `edit: None` of a typed
+code still runs the form's builder so a field left invalid keeps its line and outline, and a form that no longer
+gives the stored bytes (a preset with content from before the types) becomes Raw text with its bytes; the
+Text type's other two invalid vectors (3.1 asks for three) are the capacity pair in `content_decoder.rs`; the
+frontend adds no slider or value field, so the `useSliderWheel` guard has nothing new to assert. **Budgets
+(1.11), for the lead or the architect to accept:** a typed 1,000-byte code regenerates in about 20 ms, a typed
+version 40 Square Merged edit in about 42 ms and a typed version 40 Dot Separate edit in about 90 ms against 88.7
+ms for the same bytes as Raw text (single thread, release; the budget is asserted at 95 ms, not as "plus 1 ms" of
+the raw figure, because two sessions timed one after the other differ by 1 to 3 ms); the two existing Dot
+Separate tests of `0144` measure 88.7 ms alone and 110 to 117 ms among parallel tests, and the one "with both
+colours" 104 ms alone, over its 100 ms on this machine (not re-measured on `main`); the 8 KiB build and read of
+the content module cost 40 to 180 microseconds each against the 1 ms budget (`curvyo-codes-core/tests/budget.rs`).
+
 ## Slice 2: Wi-Fi, Contact (a full vCard), Location (criteria 13 to 34)
 
 **Demo script (criteria 14, 26, 32).** 1. Make a Wi-Fi code for your WPA3-only network (WPA3 only, `T:SAE`) and one
@@ -192,12 +212,12 @@ with a hex-only password; join with your phone. **Report: does each join?** 2. M
 open at the right point?** 4. Pick Raw text on an old vCard code and press Import into the form; read the
 "not kept" list. 5. Save a Wi-Fi code as a preset: Keep the content starts off.
 
-- [ ] 2.1 **Wi-Fi** (M; criteria 13 to 15, S1): `content/wifi.rs` (`T:WPA|SAE|WEP|nopass`, `S`, `P`, `H:true`, fixed
+- [x] 2.1 **Wi-Fi** (M; criteria 13 to 15, S1): `content/wifi.rs` (`T:WPA|SAE|WEP|nopass`, `S`, `P`, `H:true`, fixed
   order, escaping of `\ ; , : "`, the hex-only quoting, length checks, None with a password is a note), the `T:SAE`
   fallback as one constant, reader and `read_exact`. **Before building, verify the hex-quoting rule and the field
   list against the current Wi-Fi QR texts and record the version read in the module doc.** Tests first: goldens
   `tests/fixtures/content/wifi/`, `proptest` escape and unescape, `rqrr` read-back. File `tests/content_wifi.rs`.
-- [ ] 2.2 **vCard serializer** (L; criteria 16 to 23, 25): `content/vcard.rs` (N, FN automatic and overridable,
+- [x] 2.2 **vCard serializer** (L; criteria 16 to 23, 25): `content/vcard.rs` (N, FN automatic and overridable,
   NICKNAME, ORG, TITLE, ROLE, TEL, EMAIL, ADR, URL, NOTE, BDAY, PHOTO, X-SOCIALPROFILE, 3.0 and 4.0 forms, CRLF,
   escaping, folding at 75 octets never inside a UTF-8 sequence, no REV or UID, `FN` required, birthday per
   version, photo link only, field checks of criterion 22, the large-code note above QR version 15). Tests first:
@@ -206,26 +226,26 @@ open at the right point?** 4. Pick Raw text on an old vCard code and press Impor
   `proptest` folding never splits UTF-8 and unfolding restores the line, a **test-only vCard parser**
   (`tests/support/vcard.rs`) so the decoded, unfolded text parses to the entered fields, `rqrr` read-back. File
   `tests/content_vcard.rs`.
-- [ ] 2.3 **vCard reader and Import** (M; criterion 24): `read` for Contact (N, FN, ORG, TITLE, ROLE, TEL, EMAIL,
+- [x] 2.3 **vCard reader and Import** (M; criterion 24): `read` for Contact (N, FN, ORG, TITLE, ROLE, TEL, EMAIL,
   ADR, URL, NOTE, BDAY, PHOTO, X-SOCIALPROFILE) returning the lines it cannot place so the shell can say "3 lines
   not kept" and cancel unless "Keep raw text"; `read_exact` for an Edit raw commit. Tests first: `read_exact
   (build(card))` property, unplaced lines counted, nothing converts without the call. File
   `tests/content_vcard_read.rs`.
-- [ ] 2.4 **Location** (M; criteria 27 to 31): `content/uri.rs` `geo:` (plain and `?q=lat,lon(label)`), the three map
+- [x] 2.4 **Location** (M; criteria 27 to 31): `content/uri.rs` `geo:` (plain and `?q=lat,lon(label)`), the three map
   links, decimal text coordinates never through `f64` (at most 6 decimals, trailing zeros trimmed, `-0` as `0`),
   the paste parser (separators, brackets, degrees and decimal minutes, degrees, minutes, seconds with N, S, E, W,
   the decimal-comma error with its fix, the swapped "Latitude first" hint), ranges, no altitude (criterion 30).
   Default Mode Geo link, Map choice OpenStreetMap. Tests first: `tests/fixtures/content/location/` (Berlin, each
   hemisphere, 0,0, poles, 180, -180, a label with umlauts and parentheses, the pasted formats; invalid 90.0001,
   181, `52,5200`, empty, text), `rqrr` read-back. File `tests/content_location.rs`.
-- [ ] 2.5 **Shell rules for the three types** (M; criteria 15, 23, 33, 11b): ui-core sentences (UX 5.5, 6.4, 7),
+- [x] 2.5 **Shell rules for the three types** (M; criteria 15, 23, 33, 11b): ui-core sentences (UX 5.5, 6.4, 7),
   the Wi-Fi mask (Encoded content shows `••••••••`, Copy copies the real text, Edit raw turns Show on),
   **presets of sensitive types** (Wi-Fi: Keep the content starts off, the preset row's line 2 shows the network
   name never the password, Keep off stores styles only; a per-type constant that 3.5 extends), `preset_values.rs`
   and `preset_record.rs`. 11b has no sensitive type in slice 1, so it is covered here and re-run in 3.5. Tests
   first: `curvyo-ui-core/tests/codes_content_0170_slice2.rs` and
   `curvyo-ui-core/tests/generator_presets_0151.rs`, both in `tests/all.rs`.
-- [ ] 2.6 **Frontend** (L; criteria 13 to 24, 27 to 29, S3, S8): `EntriesRow` (type pick 72 px, field 140 px, Remove 24
+- [x] 2.6 **Frontend** (L; criteria 13 to 24, 27 to 29, S3, S8): `EntriesRow` (type pick 72 px, field 140 px, Remove 24
   px at once, caption Add hidden at the cap, an empty part shows one unstored entry, focus after Add and Remove,
   no reordering, names "Phone 2"), the More fields disclosure with the filled count, the Secret field with Show
   (`aria-pressed`, hidden again on deselect), the typed date field (the generator writes the ISO text back),
@@ -235,17 +255,63 @@ open at the right point?** 4. Pick Raw text on an old vCard code and press Impor
   remove, focus target, next unused type, cap) and `qrPaste.ts` (asks the core, never parses a second time);
   tests `frontend/tests/qr_entries.test.ts`, `qr_secret_field.test.ts`, `qr_paste.test.ts`. Latitude and
   Longitude are text fields (see the `useSliderWheel` rule); no slider.
-- [ ] 2.7 **Standing rules and convert** (M; criteria 33, 34, S1, S5 to S8): `curvyo-ui-core/tests/code_paint.rs` the
+- [x] 2.7 **Standing rules and convert** (M; criteria 33, 34, S1, S5 to S8): `curvyo-ui-core/tests/code_paint.rs` the
   full card in Merged and Separate: Convert to paths, SVG export, Object to path and the 0144 output options as
   for a Text code; `codes_session.rs` undo and redo of a row added and removed, save and reopen of a card with
   every row; `codes_cpu_time.rs` the full card at 1 000 bytes within 100 ms; the purity and offline tests of
   1.11 cover the three new types.
-- [ ] 2.8 **Docs and gate** (S; criteria 14, 26, 32 as the PR demo list): spec status, ADR 0108 notes (verified Wi-Fi
+- [x] 2.8 **Docs and gate** (S; criteria 14, 26, 32 as the PR demo list): spec status, ADR 0108 notes (verified Wi-Fi
   text, `T:SAE` result after the demo, vCard forms), design-system rows (repeated entry, More fields, password
   field), README row, PR text (Review guide: `wifi.rs`, `vcard.rs`, `uri.rs`, `param.rs` Entries, `panel.rs`; no
   dependency change; no `format_version` change); full gate once into a file.
 
-## Slice 3: Calendar, Payment, Crypto, Social, File, Media, Product, Smart home, JSON (criteria 35 to 50, Specified)
+**Slice 2 build notes (2026-12-04, branch `story/qr-studio`).** Tasks 2.1 to 2.8 are built; the full gate ran once
+at the end and is green (fmt, clippy `-D warnings`, 20,498 nextest tests, rustdoc, `build:wasm`, `tsc`, 1,996 frontend
+tests, `oxlint` with its existing warnings, `check_docs.py` 0 findings). Where the build differs from the plan, and the decisions the lead or the architect confirms
+(all **Proposal**):
+
+- **Source check (2.1).** Read: the ZXing wiki "Barcode Contents", Wi-Fi section (fields `T S P H`, the five escaped
+  characters, "enclose in double quotes if it is an ASCII name, but could be interpreted as hex"), RFC 6350 sections
+  3.2, 4.3 and 6.4.1. `T:SAE` is not on the ZXing page; the Android Settings source `WifiQrCode.java` (AOSP `main`, read through the
+  fetch tool's summary) defines `SECURITY_SAE = "SAE"`. No phone reader was tried, so it stays a demo check with one
+  constant (`wifi.rs` `WPA3_ONLY_TYPE`); RFC 2426 and RFC 5870 were not re-fetched; EPC was not
+  checked (slice 3). Module docs say so.
+- **Hex quoting (criterion 14).** A hex-only SSID is always quoted; a hex-only password is quoted unless it is the raw
+  key of its security (64 hex digits for WPA and WPA3, 10 or 26 for WEP), because quoted it would read as a passphrase
+  of the wrong length. `"Cafe"` is hex-only (the golden uses `Cafe Bar`).
+- **vCard 4.0 birthday (criterion 19).** RFC 6350 section 4.3 allows only the basic date form and says
+  `YYYY-MM-DD` is disallowed, so 4.0 writes `BDAY:19800517` and `BDAY:--0517`; 3.0 writes `1980-05-17`. The
+  field still takes `--MM-DD` and the typed forms, and writes ISO text back at commit (`1980-05-17`, `--05-17`).
+- **3.0 `N` (criterion 17).** RFC 2426 makes `N` mandatory, so a 3.0 card with no name part writes `N:;;;;`; 4.0
+  leaves it out.
+- **Preferred first row (criterion 16).** A part with two or more entries marks its first as preferred (`TYPE=...,PREF`
+  in 3.0, `PREF=1` in 4.0); a single entry is not marked. Phone "Other" writes no `TYPE`.
+- **URI values** (`URL`, `PHOTO`, the profile links) are not escaped (RFC 2426 types them `uri`), only whitespace and
+  control characters are percent-encoded; every text value is escaped. A card ends with a line break after
+  `END:VCARD`.
+- **Social links (criterion 21).** `content/social.rs` holds the platform table and the name-to-link templates of
+  criterion 42 that X-SOCIALPROFILE needs; slice 3's Social type reuses it. A full `http(s)` link is taken as typed
+  whatever its host.
+- **Swapped coordinates (criterion 29).** "Latitude first" is shown when the latitude is more than 91 degrees out and
+  the longitude would do as a latitude; a typo just over 90 stays a range error. The Swap fix button of the UX notes
+  is not built (the criterion asks for the hint only). Paste: a comma with a space, a semicolon, a tab or spaces
+  separate; a lone comma between two whole numbers (`52,5200`) is a decimal comma, not a pair.
+- **Contract.** `Entry` serialises as it is stored (`{"type": "work", "number": ...}`) and two entries are equal
+  whatever the order of their stored keys (a list stored by a file came back in key order and read as the default);
+  both in `CHANGELOG.md`. No new dependency, no `format_version` change.
+- **Shell.** The schema view groups More fields by the group label (no key list in the frontend); the Wi-Fi mask is
+  the core's (`mask_secret`), the shell only chooses between the two texts; Import offers its pairs from the core
+  (`ContentView.import`) and the shell writes them with `set_generated_values`; a raw edit of a Contact that cannot be
+  read back becomes Raw text, which then offers Import. Large card info line: version above 15.
+- **Not built / reading.** Phone and Email entries cannot be reordered (VCARD-ORDER); an unknown stored entry kind
+  makes the whole list read as empty in the panel view (the generator reads it as the first kind, S6), a rare case
+  of a hand-edited file.
+- **0144 Dot Separate budgets.** The two tests read 94 to 97 ms and 99 to 103 ms alone on `main` and 110 to 114 ms
+  among parallel tests there; on the slice 1 tree 89.7 and 100.3 ms alone and 110 to 120 ms in parallel: pre-existing
+  and machine-bound, not slice 1's doing.
+
+
+## Slice 3: Calendar, Payment, Crypto, Social, File, Media, Product, Smart home, JSON (criteria 35 to 50, built on `story/qr-studio`)
 
 **Demo script (criterion 50).** 1. Build a Payment code with your own IBAN; scan it with your banking app.
 **Report: is the transfer form filled, and did the wording in Curvyo suggest more than the app does?** 2. Type a
@@ -253,14 +319,14 @@ wrong IBAN digit, a wrong GTIN check digit and a wrong Bitcoin checksum once eac
 3. Build a calendar event and a Bitcoin link and scan them. 4. Build a GTIN and a GS1 Digital Link, a Smart home
 link with `token=` (the warning) and JSON with Compact.
 
-- [ ] 3.1 **Payment** (L; criteria 38 to 40, 48): `content/epc.rs` (BCD 002 or 001, UTF-8, SCT, guideline order, LF
+- [x] 3.1 **Payment** (L; criteria 38 to 40, 48): `content/epc.rs` (BCD 002 or 001, UTF-8, SCT, guideline order, LF
   without trailing separators, 331 bytes at most), IBAN (spaces out, upper case, SEPA length table, mod 97), BIC
   pattern, amount as decimal text, Reference or Message not both; the error-correction note with the one-click
   "Set to M" (S7 holds). **Verify the EPC limits and the 001 or 002 BIC rule against the current EPC069-12 text
   first** and name the version in the module doc. Tests first: valid IBANs of DE, FR, NL, AT, CH, GB, invalid ones
   (one wrong digit, a swapped pair, a wrong length), goldens `tests/fixtures/content/payment/`, `rqrr` read-back
   as decoded text with LF. File `tests/content_payment.rs`.
-- [ ] 3.2 **Calendar** (L; criteria 35 to 37, 48): `content/ical.rs` (VCALENDAR lines, folding and escaping reused
+- [x] 3.2 **Calendar** (L; criteria 35 to 37, 48): `content/ical.rs` (VCALENDAR lines, folding and escaping reused
   from vCard, UTC, floating and all-day forms with the exclusive end day, offsets read from
   `calendar_start_offset` and `calendar_end_offset`, UID by FNV-1a 64 hex plus `@curvyo.invalid`, DTSTAMP the
   start, date and time text parsing); shell side `frontend/src/lib/zoneOffset.ts` computes the offsets with `Intl`
@@ -268,24 +334,130 @@ link with `token=` (the warning) and JSON with Compact.
   month and a year end, both sides of a daylight-saving change in `frontend/tests/zone_offset.test.ts` (fixed
   zones and dates), same fields same payload, a changed field changes the UID, the skipped hour is an error, the
   repeated hour needs the maker's choice (open point). File `tests/content_calendar.rs`.
-- [ ] 3.3 **Crypto** (M; criterion 41): **Cargo.toml: add `sha2.workspace`** (MIT OR Apache-2.0, already in the tree;
+- [x] 3.3 **Crypto** (M; criterion 41): **Cargo.toml: add `sha2.workspace`** (MIT OR Apache-2.0, already in the tree;
   first user is `content/bip21.rs`); BIP-21 query, Base58Check and Bech32 or Bech32m with the published BIP-173
   and BIP-350 vectors, testnet error, case-mix error, amount up to 8 decimals as text; the read-only Network row
   by `editable_when` (open point). Checks: `cargo tree -e normal -p curvyo-codes-core`, `cargo deny check`,
   wasm32 build. File `tests/content_crypto.rs`.
-- [ ] 3.4 **Links types** (M; criteria 42 to 47): **Cargo.toml: `serde_json.workspace` from dev to normal** (first
+- [x] 3.4 **Links types** (M; criteria 42 to 47): **Cargo.toml: `serde_json.workspace` from dev to normal** (first
   file `content/links.rs`, JSON validate with line and column and `compact()`); Social (platform templates, handle
   to URL, credentials error), File (URL, label not encoded), Media (Spotify URI and short links to https), Product
   (Page, GTIN with the GS1 check digit, Digital Link with AIs 10, 21, 17), Smart home (secret-in-query warning),
   JSON. Same dependency checks as 3.3. Goldens and invalid vectors each; file `tests/content_links.rs`.
-- [ ] 3.5 **Picker and shell** (M; criteria 11b, 49): nine more picker rows, ui-core sentences, Payment and Crypto
+- [x] 3.5 **Picker and shell** (M; criteria 11b, 49): nine more picker rows, ui-core sentences, Payment and Crypto
   added to the Keep-off rule of 2.5 (tested), JSON Compact (one step, saving shown), Product and Crypto rows;
   frontend tests as in 2.6.
-- [ ] 3.6 **Standing rules** (M; criteria 48, 49): checksum functions' published example numbers plus one-digit
+- [x] 3.6 **Standing rules** (M; criteria 48, 49): checksum functions' published example numbers plus one-digit
   negatives, `content_pure.rs` extended to every builder, the decoder round trip per type, CPU time of a full
   card and a long calendar event.
 - [ ] 3.7 **Docs and gate** (S; criterion 50 as the PR demo list): spec status, ADR 0108 notes, design-system rows,
   PR text with the dependency lines, full gate once.
+
+**Slice 3 build notes (2026-12-04, branch `story/qr-studio`).** Tasks 3.1 to 3.6 are built, 3.7 holds the docs
+(this text, the spec Status line, the `specs/README.md` row, the design-system row) and the gate, run once at the end
+(result below); ADR 0108 stays Proposed (the architect's), the PR text is the lead's. Where the build differs from the
+plan or decides what it left open (all **Proposal**, the architect confirms):
+
+- **Sources (3.1).** EPC069-12 **version 3.0** (13 September 2022) was fetched from the EPC document library and read:
+  error correction M, at most QR version 13 "or 331 byte payload", character sets 1 to 8, BIC mandatory in 001 and
+  optional in 002 ("mandatory for ... non-EEA countries": not checked, the form never warns about it), field limits 70,
+  34, 12, 4, 35 (reference) **or** 140 (text), 70, LF or CRLF separators, no separator after the last populated element.
+  **Not verified:** whether a version after 3.0 exists (one search showed none); the IBAN length table is from the SWIFT
+  registry as known and the SEPA list (EPC409-09) was not fetched, so a country outside the table is a warning
+  ("EPC transfers cover SEPA countries"), never an error. RFC 5545, BIP-21, BIP-173, BIP-350 and the GS1 General
+  Specifications were **not re-fetched**; the example numbers in the tests (IBAN, GTIN, Bitcoin) are the published ones
+  as known, each confirmed by its checksum (a wrong memory cannot pass a checksum), and a Python reference written
+  separately produced the Payment and Calendar goldens (so the Rust output was compared with an independent
+  implementation, UID hash and folding included). Module docs say so.
+- **Amount** is written with two decimals (`EUR12.50`), the guideline also allows `EUR12.3`; Bitcoin amounts without
+  trailing zeros. **UID** follows the ADR (FNV-1a 64 over the event's unfolded lines, written as 16 hex digits and
+  `@curvyo.invalid`; the hashed bytes are in `ical.rs`'s module doc because they are file format), not the lead's
+  brief "sha2 for the UID": `sha2` is a normal dependency of `curvyo-codes-core` for Base58Check (task 3.3) only.
+- **Dependencies:** `sha2.workspace` and `serde_json.workspace` (dev to normal, JSON validity only) in
+  `curvyo-codes-core`, both MIT OR Apache-2.0 and already in the tree: `Cargo.lock` gains one line (the dependency
+  edge), `cargo deny check` passes (advisories, bans, licenses, sources ok), `cargo tree -e normal` shows no network
+  crate, the wasm32 build passes.
+- **Calendar storage (the open point of 3.2).** `calendar_zone` is a choice `local | utc | floating`; the zone **name**
+  is a read-only text row `calendar_zone_name` written by the shell when "This computer" is picked (every later edit
+  computes offsets from that stored name, never from the machine's zone, so an edit on another peer cannot move the
+  event). `calendar_start_offset` and `calendar_end_offset` hold `+01:00`, or `ambiguous` or `skipped` for the two
+  daylight-saving cases (hidden rows, stored, never shown). The repeated hour: a choice `calendar_fold`
+  (`ask | before | after`, default `ask`) shown only while a hidden switch `calendar_ambiguous` is on; while the offset
+  reads `ambiguous` the core refuses with "Ambiguous: pick before or after the change" under that choice. A skipped
+  hour is an error under the time. The shell writes the edited field, the zone name, both offsets and the flag in one
+  `set_generated_values` call (`frontend/src/lib/qrCalendar.ts`, `zoneOffset.ts`); typed dates and times
+  (`24.12.2026`, `5pm`) are read by the core (`normalise_calendar_text`, one new wasm call) and written back as ISO
+  text at commit. `read` for Calendar reads UTC, floating and all-day events (a zoned event reads back as UTC with
+  the same bytes). Start and End are two rows each (date, time), not a side-by-side pair.
+- **Read-only rows (open point of 3.3).** Crypto's Network is a **Text row** with `editable_when` set to a condition
+  that never holds (`ShownWhen::Any` of nothing), stored default "Bitcoin (bitcoin:, BIP-21)", outside the key table
+  so never encoded; `Choice` keeps its two-option minimum. Payment's Format is an editable segmented 002 | 001 (spec 38
+  and UX 5.6; the contract table above calling it read-only is stale).
+- **Payment** note "error correction is not M" is a note of the QR generator (`qr/content_rules.rs`, key `content`),
+  shown under the Encoded content with the fix "Set to M" which writes `ec`; `Fix` in ui-core gained an optional target
+  key for that. The level is never changed by itself. The 331-byte limit is the error `payment_too_long` on `content`.
+- **Types.** Social: a profile link of another host is a warning, credentials in a link an error, a name outside the
+  platform's character set a warning. Media: `spotify:<kind>:<id>` and `youtu.be/<id>` become https links, a provider
+  word ("YouTube") shows under the form. File: the Label is stored, **not encoded, and not yet the layer name**
+  (naming the object's layer from a generator row needs a `Generated` field or a host rule: for the architect, not
+  invented). Product: three modes, GTIN with the GS1 check digit, Digital Link with AI 10, 21 (character set 82, at most
+  20) and 17 (`YYMMDD`, 2000 to 2099), resolver default `https://id.gs1.org`; the wording is "syntax checked".
+  Smart home: https endpoint (http a warning) or deep link (script schemes an error), secret query names a warning.
+  JSON: Validate warns with line and column, the payload is the text as typed (LF); **Compact is hand-written**
+  (white space outside strings only, so key order, numbers and escapes never change; `serde_json` only checks
+  validity) and the shell writes the compacted text with `set_generated_value` (one step "QR code: JSON"), its
+  tooltip states the saving.
+- **Readers.** Lenient readers exist for Calendar, Payment, Crypto, Media, File, Smart home, Social (as Other) and
+  Product (GTIN or web page) and JSON that parses, so `read_exact` covers every golden; an Edit raw commit of an
+  event keeps its type only when its bytes equal what the form would write (the UID hashes the fields, so an edited
+  title with the old UID becomes Raw text).
+- **Sensitive types (11b).** Payment and Crypto start Save as preset with Keep the content off, also as Raw text;
+  the preset row's second line shows the recipient's name or "Bitcoin link", never the IBAN or the address; both forms
+  end with "Stored in this document and shared with it." (the existing line, driven by the sensitive flag).
+- **Tests.** About 25 golden vectors per type are files under `tests/fixtures/content/<type>/`; the generic decoder
+  test reads every valid one back through `rqrr`; `tests/content_slice3.rs` has the published numbers with one-
+  character-changed negatives, the 331-byte pair, UID rules and JSON Compact properties;
+  `content_slice3_generation.rs`, `curvyo-ui-core/tests/codes_content_0170_slice3.rs`,
+  `curvyo-editor-wasm/tests/codes_session_slice3.rs` and `frontend/tests/{zone_offset,qr_calendar,qr_types_slice3}.test.ts`
+  (fixed zones only) cover the rest; the purity test scans the new files too. The preset golden
+  `qr_with_content_v1.json` was regenerated (new keys only). No `useSliderWheel` rows were added: amounts, GTIN and
+  dates are text fields, as the plan's rule says, and a test asserts the QR form uses no value field.
+- **Not tried in a browser or on a phone:** every form of this slice, the pick lists, the Before | After choice,
+  Compact, the Set to M link; no real banking app, wallet or calendar app scanned a code (criterion 50 is the
+  customer's demo).
+- **Gate (run once at the end, into files):** `cargo fmt --check`, clippy `-D warnings`, nextest (20,541 tests, all
+  passed), rustdoc `-D warnings`, `build:wasm`, `tsc`, frontend tests (2,018 passed, 0 failed), `oxlint` (its existing
+  warnings only), `check_docs.py` 0 findings, `cargo deny check` ok, wasm32 build of `curvyo-codes-core` ok. Release CPU
+  time (`budget` binary, thread CPU): a 1,000-byte event 30 ms (field edit) and 31 ms (style edit), a typed version 40
+  Dot Separate edit 93.0 ms against 92.1 ms for the same bytes as Raw text (budget 95); the two pre-existing `0144`
+  Dot Separate tests read about 100 to 108 ms in the parallel budget run, as on slice 1 and 2 (not chased).
+
+## Review items for the architect
+
+- **`Entry` (slice 2, `curvyo-extension-core`)** serialises as it is stored (`{"type": "work", "number": ...}`) and
+  compares equal whatever the order of its stored keys: a public API change of a core crate; it is in the
+  `CHANGELOG.md`; please review.
+- **Slice 3 key table** (file format, `content/fields.rs` `field_keys`): `calendar_{title,start_date,start_time,
+  end_date,end_time,all_day,zone,zone_name,location,description,url,start_offset,end_offset,fold,ambiguous}`,
+  `payment_{version,name,iban,bic,amount,purpose,remit_kind,remit,info}`, `crypto_{address,amount,label,message}`
+  (`crypto_network` is a read-only row outside the table), `social_{platform,profile}`, `media_url`,
+  `file_{url,label}`, `product_{mode,url,gtin,lot,serial,expiry,resolver}`, `smart_home_{mode,address}`,
+  `json_{text,validate}`; type id `smart_home`.
+- **Calendar storage** as above (zone name, offsets with the words `ambiguous` and `skipped`, `calendar_fold`,
+  `calendar_ambiguous`); UID by FNV-1a 64 as the ADR says; DTSTAMP the start, date and floating starts at `T000000Z`.
+- **Read-only Text row for Crypto's Network** with a never-true `editable_when` instead of a one-option `Choice`.
+- **Payment details:** amount with two decimals; IBAN length table and SEPA flags (`epc.rs` `IBAN_LENGTHS`); a BIC
+  whose country differs from the IBAN's is a warning; the 331 limit is an error on `content`.
+- **`FieldProblem.subject`** (a fixed word a sentence names: the IBAN's country) and **`Fix.key`** (a fix that writes to
+  another row) are small additions of codes-core and ui-core, not of extension-core.
+- **File Label as the layer name is not built** (needs a `Generated` field or a host rule).
+- **Dependencies:** `sha2` and `serde_json` as normal dependencies of `curvyo-codes-core` (see above).
+- **Slice 4 (reading to confirm):** the static rules (quiet zone, contrast, module size, logo share) are lines of the
+  **Encoding valid** statement, the worst line deciding its state, as UX notes 15.3 says; ADR 0108 A5 puts module size in
+  the manufacturing statement, which is Not available off a CNC page and would hide criterion 56 everywhere else. Also
+  new: `rqrr =0.11.0` as a normal dependency (+133,332 bytes gzip, budget raised to 150 KB), `libm` and `serde` in
+  codes-core, `curvyo-codes-core` in `curvyo-editor-wasm`; the PCG32 copy in `scan/noise.rs` (a second copy of
+  `tiling/pcg32.rs`, to list in `docs/technical-debt.md`); `scan_golden` in the wasm CI line.
 
 ## Slice 4: scan checks with `rqrr` (criteria 51 to 60, Draft: needs the ADR amendment first)
 
@@ -294,72 +466,118 @@ low-contrast colour; open Checks. 2. Press Run decoder test on each, then add bl
 same three with your phone. **Report: every difference between the three statements and what the phone does**
 (only differences matter, there is no pass mark). 4. On a CNC page with a tool, read the manufacturing statement.
 
-- [ ] 4.1 **Dependency and baseline** (S; criterion 52): remove the `rqrr` dev entry, add `rqrr = "=0.11.0"` as a normal
+- [x] 4.1 **Dependency and baseline** (S; criterion 52): remove the `rqrr` dev entry, add `rqrr = "=0.11.0"` as a normal
   dependency of `curvyo-codes-core` (default features off); `cargo deny check` (`(MIT OR Apache-2.0) AND ISC`,
   ISC is allowed; re-check `g2p`, `lru`); `cargo tree -e normal -p curvyo-codes-core`; the gzip wasm size before
   and after (`tools/metrics/wasm_size_report.py`, budget at most 100 KB) goes into the ADR amendment and PR text.
-- [ ] 4.2 **Raster and decode** (M; criteria 52, 59): `src/scan/` takes the scanline filler from `tests/support/` (10
+- [x] 4.2 **Raster and decode** (M; criteria 52, 59): `src/scan/` takes the scanline filler from `tests/support/` (10
   px per module, quiet zone, document background, paint colours, gradient, logo clear area, module style) and
   `decode` names decoder and version; tests first: the 12 must-pass and 12 must-fail sets
   `tests/fixtures/scan/`, a folder for false-positive and false-negative regressions, the outer circle finder as
   the recorded known false negative; CPU at version 40 at most 150 ms. Files: `curvyo-codes-core/src/scan/`,
   `tests/scan_decode.rs`, `curvyo-editor-wasm/tests/codes_cpu_time.rs`.
-- [ ] 4.3 **Conditions** (M; criteria 53, 59): blur, downsampling, rotation, perspective tilt, noise (seed 1),
+- [x] 4.3 **Conditions** (M; criteria 53, 59): blur, downsampling, rotation, perspective tilt, noise (seed 1),
   contrast loss, module growth as pure deterministic functions. Tests: same input same bitmap, the combined test
   lists its conditions. Files `curvyo-codes-core/src/scan/conditions.rs`, `tests/scan_conditions.rs`.
-- [ ] 4.4 **Static checks and statements** (M; criteria 51, 54 to 58): ui-core composes quiet zone (below 4 warning,
+- [x] 4.4 **Static checks and statements** (M; criteria 51, 54 to 58): ui-core composes quiet zone (below 4 warning,
   0 failed), WCAG contrast per painted part with the gradient's worst module (3:1 failed, 4.5:1 warning, inverted
   info), module size (0.25 and 0.15 mm), logo share against the recovery share, **the three statements
   (Encoding valid, Decoder test, Fit for the chosen manufacturing) never merged into one verdict with the fixed
   note of criterion 51**, the CNC tool diameter against the smallest feature, "Not available" on laser and plotter
   pages; results never stored. Tests first: `curvyo-ui-core/tests/codes_checks_0170.rs` (in `tests/all.rs`),
   including that no check changes the object or its payload and no wording promises a scan.
-- [ ] 4.5 **Run model** (M; S1, S8): runs after an edit settles or on demand, off the keystroke path and the main
+- [x] 4.5 **Run model** (M; S1, S8): runs after an edit settles or on demand, off the keystroke path and the main
   thread (open point: how existing background jobs are scheduled), "Checking..." with `aria-busy`, results
   describe the last commit. Files `curvyo-editor-wasm/src/session/generators/panel.rs` (or the job module found),
   test `curvyo-editor-wasm/tests/codes_checks_session.rs` (in `tests/all.rs`).
-- [ ] 4.6 **Frontend** (L; criteria 51 to 57): Checks group (three lines with glyphs, Why lines, the fixed note),
+- [x] 4.6 **Frontend** (L; criteria 51 to 57): Checks group (three lines with glyphs, Why lines, the fixed note),
   Run decoder test, Conditions rows (sliders and value fields, **each with `useSliderWheel`**, a test asserts
   it), the decoded-text block; tests as in 2.6.
-- [ ] 4.7 **Docs and gate** (S; criterion 60 as the PR demo list): ADR amendment with size and CPU, spec status,
+- [x] 4.7 **Docs and gate** (S; criterion 60 as the PR demo list): ADR amendment with size and CPU, spec status,
   design-system rows, PR text with the `rqrr` licence line, full gate once.
 
-## Slice 5: serial and variable codes (criteria 61 to 72, Draft: needs Frage 507 and its own ADR)
+**Built 2026-12-04 on `story/qr-studio` (commits `feat(curvyo-codes-core)`, `feat(curvyo-ui-core)`, `feat(frontend)`).**
+
+- **Wasm size (task 4.1, ADR 0108 A2), `gzip -9` of `frontend/src/wasm-bindings/curvyo_editor_wasm_bg.wasm`:**
+  before 11,879,841 bytes; with only the decoder call (`rqrr` linked, nothing else) 11,969,353 (+89,512, 87.4 KiB);
+  with the whole slice 12,013,173 (+133,332, 130.2 KiB). **Over the 100 KB budget; the lead decided (2026-12-04) to accept
+  +130 KiB (about 1.1 % of the 11.9 MB gzip editor wasm), no second lazy wasm, and to raise the reviewed budget to
+  150 KB gzip** (`rqrr` alone is 87 KiB, the A1 estimate of 30 to 60 KB was too low, the relative cost is 1.1 %).
+- **Licences (`cargo deny check`: advisories, bans, licenses, sources ok):** `rqrr` 0.11.0 `(MIT OR Apache-2.0) AND
+  ISC`; `g2p`, `g2poly`, `g2gen` 1.2.2 `MIT/Apache-2.0`; `lru` 0.18.5 `MIT`. `cargo build -p curvyo-codes-core
+  --target wasm32-unknown-unknown` builds; `cargo tree -e normal -p curvyo-codes-core` shows `rqrr`, `g2p`,
+  `g2poly`, `g2gen` (proc-macro), `lru`, `hashbrown`, `libm`.
+- **CPU (release, thread CPU time, `curvyo-editor-wasm/tests/codes_scan_cpu_time.rs`):** decoder test at version
+  40 Dot Separate with Background 112 ms (budget 150), every condition at its maximum 95 ms (budget 400), the
+  static checks of a version-40 code with a gradient 1.2 ms (budget 5).
+- **Deviations from the ADR text, for the architect:** (1) the static checks do not encode the content again
+  (10 ms at version 40): the gradient's worst module is read at the anchors of the code's own outlines
+  (`scan::ink_anchors`), the logo share encodes only while the logo is on; (2) an outer Circle finder does not
+  exist (ADR 0091 section 7: a stored `circle` reads the default), so the "Known gap" line has no case and was
+  not built; (3) a code with the fill off (the default of a placed code) is drawn as outlines: the test fills its
+  modules in the line colour and Encoding valid says so (info line `no_fill`); (4) the downsampling condition is
+  stored as 0 for off (the frontend maps the field's 10 to 0); (5) `rqrr` reads no inverted code (black on white
+  with Inverted on): that is a must-fail fixture, and the info line "Not every scanner reads inverted codes" stays.
+
+## Slice 5: serial and variable codes (criteria 61 to 72, built on `story/qr-studio`; ADR 0111)
 
 **Demo script (criterion 72).** 1. Choose Source Table and load a 100-row list of serial numbers. 2. Read the
 Batch preview (first, middle, last, wrong rows) and the summary line. 3. Lay the series out as a grid with a label
 under each code. 4. Change one row and one mapping; undo them; save and reopen. **Report: are the grid and the
 numbers right?**
 
-- [ ] 5.1 **ADR and format** (L; criteria 61, S9): the own ADR (Frage 507 answered), `CURRENT_FORMAT_VERSION` 96 in
+- [x] 5.1 **ADR and format** (L; criteria 61, S9): the own ADR (Frage 507 answered), `CURRENT_FORMAT_VERSION` 96 in
   `curvyo-document-core/src/document.rs`, the series record (template params, data source stored once, derived
   instances never stored; precedent ADR 0030), codec and damage rules, an older build refuses the file; every
   hard-coded 95 (`curvyo-document-core/tests/trace_mask_format.rs` lines 307 and 383, plus a grep) and the
   format doc updated. Tests first: a 95 file opens unchanged, a 96 series file round trips, the encode cache is
   not in the file.
-- [ ] 5.2 **Counter and table** (M; criteria 62, 63, 71): `src/batch/{counter,table}.rs` (count formula, 10 000 cap,
+- [x] 5.2 **Counter and table** (M; criteria 62, 63, 71): `src/batch/{counter,table}.rs` (count formula, 10 000 cap,
   hand-written RFC 4180 CSV and TSV, delimiter from the first line, BOM, 10 000 rows and 5 MB caps, formula
   prefix on every CSV Curvyo writes). Tests first: a 100-row golden (umlauts, quoted commas, quoted line
   breaks, a bad row), `proptest` parse of what the writer writes. Files `curvyo-codes-core/src/batch/`,
   `tests/batch_table.rs`.
-- [ ] 5.3 **Placeholders and per-row build** (L; criteria 64 to 66): `{column}`, `{serial}`, `{{`, `{date}` from an entered
+- [x] 5.3 **Placeholders and per-row build** (L; criteria 64 to 66): `{column}`, `{serial}`, `{{`, `{date}` from an entered
   date, field mapping to a column, per-row validation through the one builder, the whole-series pre-flight
   (duplicates warn, too long errors, version spread, smallest module after layout), the summary line; tests
   first, native and `wasm32` determinism. Files `src/batch/{placeholders,series}.rs`, `tests/batch_series.rs`.
-- [ ] 5.4 **Session and preview** (L; criteria 67, 68, 70): `curvyo-editor-wasm/src/session/generators/series.rs`
+- [x] 5.4 **Session and preview** (L; criteria 67, 68, 70): `curvyo-editor-wasm/src/session/generators/series.rs`
   (derived instances on demand in chunks, the encode cache keyed by payload and style, the Batch preview of
   first, middle, last and up to three wrong rows, Size for all); budgets: 100 codes at most 1 s, 10 000 at most
   30 s of thread CPU and at most 200 MB. Tests `curvyo-editor-wasm/tests/series_session.rs` and
   `series_cpu_time.rs` (both in `tests/all.rs`).
-- [ ] 5.5 **Layout and convert** (M; criterion 69): Columns, Rows, Pitch, Order, Label under the code, the
+- [x] 5.5 **Layout and convert** (M; criterion 69): Columns, Rows, Pitch, Order, Label under the code, the
   work-area warning, one compound path per code grouped in row order, "QR series: Convert to paths" one undo
   step. Files `curvyo-ui-core/src/series_layout.rs`, test `curvyo-ui-core/tests/series_layout_0170.rs` (in
   `tests/all.rs`).
-- [ ] 5.6 **Frontend** (L; criteria 61 to 69): the Data group (Source, Counter fields, Table picker with Reload,
+- [x] 5.6 **Frontend** (L; criteria 61 to 69): the Data group (Source, Counter fields, Table picker with Reload,
   mapping dropdowns, preview stepper, Layout rows; **every number field and slider uses `useSliderWheel`**,
   asserted in a test); tests as in 2.6.
-- [ ] 5.7 **Standing rules, docs and gate** (M; criterion 72 as the PR demo list): save and reopen, undo and redo of a
+- [x] 5.7 **Standing rules, docs and gate** (M; criterion 72 as the PR demo list): save and reopen, undo and redo of a
   mapping change, S1 and S5 to S8, ADR and spec status, PR text with the `format_version` change first, full gate.
+
+**Build notes (the implementer, 2026-12-04).** What was built, and where it differs from the tasks above:
+
+- **5.1** `format_version` **96** (`curvyo-document-core/src/document.rs`; the number is "the next free at merge", the lead renumbers
+  there only, every pin in the tests follows `CURRENT_FORMAT_VERSION`); `generated_series` in
+  `src/generated_series.rs` (codec, damage rules, `change_generated_with_series`, `used_table_hashes`), `PathSnapshot.series_extent`,
+  goldens `qr_series_v102`, `qr_series_damaged_v102`, `qr_series_missing_table_v102`. `specs/README.md` has no "format_version plan"
+  section; the lead keeps the numbers (96 here, #558 and #573 take 96 to 100).
+- **5.2, 5.3** `curvyo-codes-core/src/batch/{counter,table,placeholders,csv_write,rows,series,settings,layout}.rs`,
+  `qr::{version_for, encode_at}`, `generate_qr_at`; tests `batch_*.rs`, `batch_golden.rs` (native and `wasm32`), `batch_cpu_time.rs`.
+  `Rows::from` returns a `RowsError` (counter, table, missing) where the ADR says `TableError`. The layout maths is in codes-core
+  (`batch/layout.rs`, ADR) and not in ui-core (`series_layout.rs`, plan); the ui-core test names follow the ADR.
+  **`{serial}` under a table is the displayed record number** (blank lines keep their number), so it matches the row numbers of every message.
+  The template check covers the text fields of the **active content type** only (**Proposal**: a stale placeholder in a hidden type is no error).
+- **5.4** `curvyo-ui-core/src/series.rs` (view, edits, host generate rule, cells, `EncodeCache`, Convert), session
+  `curvyo-editor-wasm/src/session/generators/series.rs`; tests `series_session.rs`, `budget` `series_cpu_time.rs`. The cache key is two
+  64-bit hashes of the whole row key text (no `sha2` in ui-core).
+- **5.5** Convert to paths, the 32 MB cap and the refusals: `series_layout_0170.rs`, `series_output_0170.rs`. **Not built** (listed in
+  `docs/technical-debt.md`): jobs of the four families, print and thumbnails (a job is refused while a series is in the document),
+  streaming of outputs (SVG export is capped at the Convert cap), a per-row Background in Convert, the dashed frame of a blocked cell.
+- **5.6** `QrSeriesGroups.tsx` (Data, Size for all, Layout), the Column pick in one-line content fields, read-only Module size, Width,
+  Symbology and Edit raw; `frontend/tests/qr_series.test.ts`. The Column pick is not in multi-line or repeated-entry fields.
+- **5.7** The schema snapshot is unchanged: the series is a register, not a `Param`.
 
 ## Criteria coverage
 
@@ -385,19 +603,18 @@ Standing rules S1 to S9 are tested in 1.5, 1.7, 1.9 to 1.11 and re-run per slice
 
 ## Risks and open items
 
-- **EPC limits** (331 bytes, level M, version 13, 001 or 002 BIC rule) and the **Wi-Fi hex-quoting rule** are from
-  memory in ADR 0108 (note of 2026-12-04): verify against the current texts in 2.1 and 3.1, record the version.
+- **EPC limits** (331 bytes, level M, version 13, 001 or 002 BIC rule): verified against EPC069-12 version 3.0 in 3.1
+  (slice 3 build notes); the **Wi-Fi hex-quoting rule** was checked in 2.1.
 - **`T:SAE` for WPA3 only** stays a demo check on the customer's phones; the fallback is one constant.
 - **Older builds drop typed fields on their next edit** of a code (ADR 0108 decision 6, also in a mixed-build
   workspace room): stated in the PR text of slice 1; the migration test with a record stripped of the new keys
   covers the read side.
 - **Key names** (1.5) are file format: the architect confirms before slice 1 merges.
 - **Criterion 11b has no sensitive type in slice 1:** covered in 2.5, re-run in 3.5.
-- **Read-only rows by `editable_when`** (Crypto Network, Payment Format): a `Choice` has at least two options, so a
-  one-option read-only row needs the architect's decision (static text row or a one-option Choice when
-  read-only) before 3.3.
-- **Calendar repeated hour:** where the maker's before-or-after choice is stored is not in ADR 0108; the slice 3
-  amendment decides.
+- **Read-only rows by `editable_when`** (Crypto Network): built as a read-only Text row (slice 3 build notes), for the
+  architect to confirm.
+- **Calendar repeated hour:** stored as `calendar_fold` plus the offset word `ambiguous` (slice 3 build notes), not in
+  ADR 0108; the architect confirms or amends.
 - **Spec versus UX notes:** the final `ux-notes.md` now agrees with the spec on the vCard caps (8, 8, 4, 4, 8),
   Role, PO box and extended address, the four-choice Wi-Fi Security and the Location Mode plus Map rows; where
   a later edit differs the build follows the spec and the lead confirms. The `adrs.md` "Conflicts" section
@@ -408,3 +625,19 @@ Standing rules S1 to S9 are tested in 1.5, 1.7, 1.9 to 1.11 and re-run per slice
   needs the architect.
 - **Wasm size of `rqrr`** may exceed 100 KB gzip: then the check loads lazily or the budget is reopened with the
   customer.
+
+## Review of PR #574 (customer, 2026-12-05)
+
+Tasks done on `story/qr-studio` after the demo (criteria 73 to 76, the criteria marked "Changed 2026-12-05"):
+
+- [x] **R.1** Typed text vanished. Cause: a text field previewed every key (`preview_generated_value`), and the panel
+  JSON follows a preview, so at blur the stored text equalled the draft, nothing was written and the preview was
+  cancelled: the field fell back to the old value and the problem line came back. Fix: a local draft that never reads
+  a value that follows it (`frontend/src/hooks/useDraftField.ts`). Tests: `curvyo-editor-wasm/tests/codes_review_0170.rs`
+  (every text field of the 17 types, placed and pending; the Contact name rule in both versions; an invalid form keeps text
+  and the last valid bytes), `frontend/tests/qr_draft_field.test.ts` (criteria 73, 74).
+- [x] **R.2** No work per key: the draft is written on blur, Enter and after 400 ms (`draftIdle.ts`); series fields too.
+- [x] **R.3** Data group inside Advanced (criterion 61 note). **R.4** Explanatory lines removed
+  (`content_problems.rs` scanner lines and `ContentView.help`, `code_checks.rs` note, `STORED_LINE`; criterion 75).
+- [x] **R.5** No Convert to paths in a QR block; Object to path converts a series (`text_path.rs`, `series_refused`;
+  criterion 76). **R.6** Colours: no defect in the colour rows, see the PR text (they apply only to a code that draws).

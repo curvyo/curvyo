@@ -2,12 +2,14 @@
 
 ux-engineer, 2026-12-04. **Revision 2** (same day): aligned with the lead's decisions in
 `specification.md` (criteria 1 to 50, S1 to S9, Fragen 503 to 508 with their defaults) and the contract of
-ADR 0108 (`adrs.md` Q1 to Q12). Revision 1's open questions are decided (section 17); where a sentence or a
+ADR 0108 (`adrs.md` Q1 to Q12). Revision 1's open questions are decided (section 18); where a sentence or a
 field list here differs from a criterion, **the criterion wins** and the lead tells the UX engineer.
+**Revision 3** (same day): slices 4 and 5 are Ready; sections 15 (Checks) and 16 (series) are full notes
+against criteria 51 to 72, `adrs.md` items 13 to 28, the ADR 0108 slice 4 amendment and ADR 0111.
 
 Covers milestone P0 of the customer concept of 2026-12-04 (slices 1 to 3: structured content types,
-Encoded content, Edit raw, the scanner line) in full, and slices 4 (scan checks) and 5 (serial codes) as
-sketches only (section 15). Written against `specs/0144-qr-and-barcodes/ux-notes.md` (sections 3 to 5, 10,
+Encoded content, Edit raw, the help line) and slices 4 (scan checks, section 15) and 5 (serial codes,
+section 16) in full. Written against `specs/0144-qr-and-barcodes/ux-notes.md` (sections 3 to 5, 10,
 11.4, 12, 13), `specs/0151-generator-ui-polish/ux-notes.md` (section 4, P4.5), `docs/design-system.md`
 (rows "QR code block", "Barcode block", "Multi-line text field", "Text field", "Inline confirm", "Armed
 action", "No popups in the properties panel", "Hidden, not disabled", "No solution outline"),
@@ -146,6 +148,8 @@ date.", "Enter a latitude.", "Enter a longitude.", "Enter the recipient's name."
 
 ### 3.4 Sensitive fields and the S1 line
 
+> **Changed 2026-12-05 (customer review of #574), see section 20.** The S1 line ("Stored in this document and shared with it.") is removed; masking, Show and Copy stay.
+
 - **Wi-Fi password** (criterion 15): the field is masked (`Secret` hint) with a **Show** icon button
   inside its right edge (24 x 24, `Eye` / `EyeOff`, `aria-pressed`, name and tooltip "Show password" /
   "Hide password"). The same Show governs the **Encoded content**, which masks the password as
@@ -171,6 +175,8 @@ format ("EUR" two decimals, "BTC" up to 8, no exponent); dates `YYYY-MM-DD`, tim
 counts as "47 / 2331 bytes" (criterion 9; no thousands separator, as the "too long" sentence).
 
 ### 3.6 The help line
+
+> **Changed 2026-12-05 (customer review of #574), see section 20.** The help line is removed: no scanner sentence and no type sentence under a form. The rest of this section is history.
 
 - One block **under the form** (criterion 10), 12px `--panel-muted-fg`, no glyph, not a live region,
   wrapping in 244px; the Type button's `aria-describedby` points to it.
@@ -558,7 +564,7 @@ A scanner may offer to save this contact. What happens depends ...
 
 In slices 1 to 3 the scan preview **is** the help line plus Encoded content: they show the decoded text
 and the likely action, and no link is ever opened (no anchor, no "Open" button, no link handling in the
-block). The read-back of the drawn symbol arrives with the scan check (15.1).
+block). The read-back of the drawn symbol arrives with the scan check (15.4).
 
 ## 11. Several codes, symbology switch, presets, convert
 
@@ -606,34 +612,348 @@ notice or log holds content (S1, S5).
   `aria-selected` on the chosen row, type-ahead. Touch: 36px rows and controls (`pointer-coarse`).
 - Tokens only; nothing animates (S8).
 
-## 15. Later slices (sketches only)
+## 15. Slice 4: the Checks group (criteria 51 to 60, Ready)
 
-### 15.1 Scan check (slice 4, criteria 51 to 59, Draft)
+Revision 3 (2026-12-04): full notes, replacing the sketch. Contract: ADR 0108 amendment A3 to A8. Every
+point with a criterion number is **Decided**; the rest **(Proposal)**.
 
-- A group **"Checks"** in the code's block, after Colours, folded like Advanced. **Three separate
-  statements**, each with a state (Not run, Passed, Warning, Failed, Not available) as glyph and word
-  (`CircleCheck`, `TriangleAlert`, `CircleX`, `CircleDashed`) and a "Why" line, never merged into one
-  verdict: **Encoding valid**, **Decoder test** (with the named conditions and "rqrr 0.11.0"), **Fit for
-  the chosen manufacturing** (Not available on laser and plotter pages: "No minimum size is stored for this
-  material or machine").
-- **Run decoder test** (secondary, `ScanSearch`, busy state while it runs, `aria-busy`); **Conditions**
-  as rows of number fields (blur, downsampling, rotation, tilt, noise, contrast loss, module growth); the
-  decoded text in the 8.1 block look, compared with the payload.
-- The fixed last line (51): "A software decoder does not replace ISO/IEC 15415 grading or a test with real
-  phones and material." Never "guaranteed", "scans everywhere" or "100 %".
+### 15.1 Place and layout
 
-### 15.2 Serial codes (slice 5, criteria 60 to 72, Draft, Frage 507)
+> **Changed 2026-12-05 (customer review of #574), see section 20.** The fixed note (last line of the group) is removed.
 
-- A **Data** group: **Source** segmented **None \| Counter \| Table**. Counter: Start, End, Step, Digits,
-  Prefix, Suffix. Table: **Import CSV…** (`FileInput`) and one labelled pick list per placeholder mapping a
-  column (`Param.content` params are the targets).
-- **Placeholders** `{serial}`, `{column name}` in any one-line field, shown in `--editor-accent` text
-  inside the field; the Encoded content shows the first record.
-- **Batch preview strip** under Data: thumbnails of the first, middle, last and every failing record (48 x
-  48, `role="listbox"`, arrows), a count line, each failing row's 3.2 sentence with its row number; the
-  pre-flight (66) as warning and error lines; the series layout (69) as its own group.
+- **Group "Checks"** in the Generator block of a QR code (single code and series), **after Colours, before
+  Advanced**; an ordinary open group (not folded): the three statements are what the maker must not miss
+  **(Proposal)**. Absent from a pending code (`0151`: nothing placed, nothing to check) and from 1D codes
+  and Data Matrix.
+- Top down: the **Encoding valid** statement, the **Decoder test** statement, the **Run decoder test**
+  button, the **Conditions** disclosure, the **Fit for the chosen manufacturing** statement, the fixed note.
 
-## 16. Contract and components (ADR 0108 decision 5 and the shell)
+```
+Checks
+(v) Encoding valid                         Passed
+    Quiet zone 4 modules. Contrast 21 : 1 on the document background.
+(o) Decoder test                           Not run
+    The code changed since the last test.
+[ScanSearch  Run decoder test                   ]
+> Conditions                                 2 on
+(-) Fit for the chosen manufacturing  Not available
+    No minimum size is stored for this material or machine.
+A software decoder does not replace ISO/IEC 15415 grading or a test with real phones and material.
+```
+
+### 15.2 A statement row
+
+- **Head row**, 28px: state glyph 16px, the statement name 14px `--toolbar-icon`, the **state word** 12px
+  right-aligned. One look per state (glyph and word, never colour alone):
+
+| State | Glyph (Lucide) | Word | Colour |
+|---|---|---|---|
+| Passed | `CircleCheck` | Passed | `--toolbar-icon` |
+| Warning | `TriangleAlert` | Warning | `--toolbar-icon` |
+| Failed | `CircleX` | Failed | `--field-invalid` |
+| Not run | `CircleDashed` | Not run | `--panel-muted-fg` |
+| Not available | `CircleMinus` | Not available | `--panel-muted-fg` |
+
+- **Why lines** under it, 12px `--panel-muted-fg`, one sentence each, wrapping in 244px with a 20px
+  indent (under the name), the line of a warning or failure first. They name rules and numbers, **never a
+  value of the content** (S1, S5). Each statement is a `role="group"` named "Encoding valid, Passed" and
+  so on; the Why lines are its `aria-describedby`.
+- **Never merged into one verdict** (criterion 51, Decided): no summary chip, no total, no green tick for
+  the group, no word "guaranteed", "scans everywhere", "100 %" or "verified" anywhere (S2).
+- The **fixed note** (criterion 51, Decided) is the group's last line, 12px muted, always shown: "A
+  software decoder does not replace ISO/IEC 15415 grading or a test with real phones and material."
+
+### 15.3 Encoding valid
+
+- **Never Not run** (criterion 51, Decided): it is the generator's last result for the stored values,
+  recomputed after every commit (not per keystroke), so it is current whenever the group is shown.
+- **Failed** when the generator refused (the No solution state, `0144` section 5): Why "The content cannot
+  be encoded: <the field's error sentence>." **Warning** when it built with notes (section 3.2 warnings):
+  Why "Built with 2 warnings in the content."
+- **The static checks** (criteria 54 to 57, ADR 0108 A6) are Why lines of this statement, and the
+  statement takes the worst of its lines **(Proposal**, a reading for the lead: they are computed without
+  the decoder from the code as stored, which is this statement's scope; the manufacturing statement is
+  CNC only):
+  - Quiet zone: "Quiet zone is 2 modules; 4 is the QR standard" (warning, 54), "No quiet zone" (failure).
+    **Without a Background part and not inverted** the line adds **"The result depends on what is around
+    the code; other objects are not checked."** (criterion 54, Decided).
+  - Contrast: "Contrast 2.4 : 1 on the Background, at least 3 : 1 needed" (failure), "... 4.5 : 1
+    recommended" (warning); the ground is named: "on the Background", "on the document background", "on
+    white (no background)" (55); a gradient "at its worst module"; light on dark adds the info "Not every
+    scanner reads inverted codes" (55).
+  - Module size: "Modules 0.20 mm: small modules need a sharp process; test on the real material"
+    (warning below 0.25 mm, failure below 0.15 mm, 56). It follows a resize at once.
+  - Logo: "The logo area uses 60 % of what error correction H can recover. High error correction does not
+    guarantee a read" (warning above half, 57).
+  - Passed with no finding: one line naming what was checked, "Quiet zone 4 modules. Contrast 21 : 1 on
+    the document background."
+
+### 15.4 Decoder test and Run decoder test
+
+- **Not run** until pressed, and **after any change of the code** (a field, a style value, a move that
+  changes the ground, an undo): Why "The code changed since the last test." (criterion 51, Decided). A
+  reopen, a deselect and a new session read Not run.
+- **Run decoder test** (criterion 52, Decided): secondary button 244 x 28, `ScanSearch`. Runs **on demand
+  only, in a background worker** (A3); while it runs the button shows the Busy look (`LoaderCircle`
+  spinning, `motion-safe`, label "Testing…", width unchanged, `aria-busy`) and the statement reads "Not run"
+  with Why "Testing…"; the canvas and panel stay usable. A press while running, or a change of the code,
+  **replaces** the running test (the worker restarts); Escape does nothing to it.
+- **Passed:** "Read back exactly by rqrr 0.11.0 at 10 pixels per module on the document background." plus
+  the conditions when any ("... with blur 2 px, rotation 15°"). **Failed:** "No code found by rqrr 0.11.0
+  ..." or "rqrr 0.11.0 read other bytes ..."; with an outer Circle finder the line adds "Known gap: this
+  decoder often misses circle finders." (A5, the recorded false negative).
+- **Decoded text** (the scan preview of section 10, read back): under a Passed or Failed-with-other-bytes
+  result a disclosure "Decoded text" (6.3 look, closed) opens the 8.1 block look with the decoded bytes,
+  a masked Wi-Fi password as in 3.4, links as text, never anchors.
+- **Results are session state and never saved** (criterion 59, A7, Decided): not in the document, the
+  history, a preset, a recovery copy or a room; dropped on deselect. Running the test writes no step.
+
+### 15.5 Conditions
+
+- **Disclosure** "Conditions" (6.3 look) with the muted count of conditions on ("2 on"; nothing when none),
+  closed by default, not stored. Inside, one **Value field** (244 x 28, label inside, unit) per condition
+  in the pipeline's fixed order (A4); 0 is off and the field shows "Off" in `--field-placeholder`:
+
+| Condition | Unit | Range (A4, Proposal) | Step (Shift) |
+|---|---|---|---|
+| Rotation | ° | -180 to 180 | 1 (15) |
+| Tilt | ° | 0 to 60 | 1 (10) |
+| Module growth | % | -40 to +40, signed | 1 (10) |
+| Blur | px | 0 to 10 | 1 (2) |
+| Contrast loss | % | 0 to 90 | 1 (10) |
+| Downsampling | px per module | 10 (off) down to 1 | 1 (3) |
+| Noise | level | 0 to 64 | 1 (8) |
+
+- Every field is a Value field, so it drags, clicks, types and **answers the mouse wheel by
+  `useSliderWheel`** (one notch one step, Shift the large step, a burst one commit; `0168`). The values
+  are session state with the result (not stored, no undo step) **(Proposal)**; changing one sets the
+  Decoder test to Not run.
+- **Fixed seeds** (criterion 53, Decided): noise uses seed 1; the same values give the same bitmap, so a
+  Passed or Failed is repeatable. No "Randomize". The Why line of a result lists every condition that was
+  on. Several conditions run as one combined test.
+- Tab order inside: the fields top down; Escape in a field restores its value as any Value field.
+
+### 15.6 Fit for the chosen manufacturing
+
+- **CNC page** with the code in a CNC operation: the tool is the largest diameter among the operations it
+  runs with; Why "Smallest feature 0.40 mm (estimated) against a 0.50 mm tool" → **Failed** below the
+  diameter, **Warning** within 1.2 times, **Passed** above (criterion 58, Decided). The word "estimated" is
+  always in the line.
+- **CNC page, no operation:** **Not available**, Why **"Assign the code to an operation"** (criterion 58,
+  Decided).
+- **Laser, plotter or embroidery page:** **Not available**, Why **"No minimum size is stored for this
+  material or machine"** (criterion 58, Decided). On a drawing or sketch page: Not available, "Place the
+  code on a machine page to check it." **(Proposal)**.
+
+### 15.7 Series
+
+On a series (section 16) the statements test the **representative** (the first valid row, ADR 0111
+decision 2); the Encoding valid Why adds "Row 1 of 500 tested; the series check is in Data." The per-row
+results are the pre-flight of section 16.6.
+
+## 16. Slice 5: series (criteria 61 to 72, Ready)
+
+Revision 3 (2026-12-04): full notes, replacing the sketch. Model: ADR 0111 (one template with a data
+source, derived instances, Frage 507 A). **Materialize** (each row an ordinary code) is **Later** (criterion
+61, Decided): no button, no menu entry, no hint in this slice.
+
+### 16.1 Place in the Generator block
+
+> **Changed 2026-12-05 (customer review of #574), see section 20.** The **Data** group is no longer after Content: it sits **inside the collapsed Advanced group** (after its rows, shown when Advanced is open).
+
+| Group | Where | Shown when |
+|---|---|---|
+| **Data** | directly after **Content**, before Size (the source feeds the content's placeholders) | always on a placed QR code (Source None is one row) |
+| **Layout** | directly after **Size** | Source is Counter or Table |
+| **Checks** | after Colours (section 15) | always |
+
+Not on a pending code: a series starts from a placed code **(Proposal)**. The subject line reads "QR series"
+while Source is not None, the Layers row the same with the `QrCode` glyph; history labels "QR series:
+<field>" (ADR 0111 decision 15).
+
+### 16.2 Source
+
+- **Row:** segmented **None \| Counter \| Table** (80, 80, 84px), the group heading "Data" is its label;
+  default None (criterion 61, Decided). One step "QR series: Source".
+- **Turning it on** (Counter or Table):
+  - a **Raw text** code becomes type **Text** with the same bytes in the same step (criterion 61, Decided);
+  - with **linked clones** the press is refused: the strip stays at None and the refusal notice
+    (validation chip look, `role="alert"`, 8s) under the strip reads **"Unlink the clones of this code
+    first"** (criterion 61, Decided).
+- **Back to None** keeps the counter, the table and the layout in the record (they come back with a pick)
+  and the code shows the first valid row's payload until the next field edit (ADR 0111 decision 2).
+
+### 16.3 Counter (criterion 62, Decided)
+
+| Row | Element | Notes |
+|---|---|---|
+| Start, End | two Number fields side by side (120 + 4 + 120), label inside, integers, right-aligned | ±10^15; arrows step 1, Shift 10 |
+| Step | Number field 120, default 1 | negative allowed; 0 is an error |
+| Digits | Number field 120, 0 to 18 | zero-padded, the sign before the padding (`-007`) |
+| Prefix, Suffix | one-line fields 244, optional | literal text, at most 64 bytes each, no placeholders |
+| (count) | read-only line 12px muted: "500 codes: SN-0001 to SN-0500" | first and last value as they will be written |
+
+- Number fields (no track): ranges of 10^15 do not suit a dragged track, so these are the plain Number
+  fields of ui-elements §10 and do **not** answer the wheel (`0168` scope: plain number fields are not
+  sliders) **(Proposal)**.
+- Errors under the field (3.2 look): "Step 0 makes no series.", "Start is beyond End for this Step.",
+  "More than 10,000 codes: at most 10,000 in one series." (the limit named, 62), "Prefix is longer than 64
+  bytes."
+- `{serial}` is the counter value.
+
+### 16.4 Table (criteria 63, 64, Decided)
+
+- **No table yet:** a secondary button **Load table…** (`FileInput`, 244 x 28) opens the system file
+  picker (CSV, TSV, TXT). Nothing is uploaded (S1); no file path is stored.
+- **Loading:** a Load (and a Reload, and a template commit) of a large table waits for the pre-flight
+  under a **busy state** (criterion 70, Decided): the Data group shows "Loading table…" with `LoaderCircle`
+  12px (`motion-safe`) and `aria-busy`, its rows are `inert` (the "Loading font" precedent), the canvas
+  keeps drawing the previous state; at most about 1 s for 10,000 rows.
+- **Loaded:** a 28px row: `Table` 16px, the file name 14px (truncated, full name in the tooltip), at the
+  right **Reload** (`RefreshCw` 24 x 24, "Reload table": re-reads the file picked in this session, else
+  opens the picker) and **Load another** (`FileInput` 24 x 24, "Load another table…"). Under it 12px muted:
+  "500 rows, 4 columns, semicolon-separated". One step "QR series: Load table" / "Reload table".
+- **Placeholders line**, 12px muted, `select-text`, `font-mono` for the names: "Placeholders: {serial}
+  {product} {batch} {date} ..." (the built-ins and every column; it names state, so it is not a hint).
+- **File-level errors** keep the previous table and show under the row (3.2 error look): "Save the table as
+  UTF-8.", "Row 12, column 3: a quote inside an unquoted field.", "Row 12: the quote is not closed.",
+  "The header has an empty column name.", "Column name used twice: batch.", "Column names serial and date
+  are reserved.", "More than 10,000 rows.", "Larger than 5,000,000 bytes." Row-level problems go to the
+  pre-flight (16.6).
+- **Missing table** (a file whose table asset is gone): alert line "The table is missing from this file"
+  and Load table…; 0 rows.
+- **Date** row (both sources): `Date` field, optional, "Date" inside, placeholder "2026-12-24"; it is
+  `{date}` (written `YYYY-MM-DD`, never the clock, criterion 64, Decided). Using `{date}` with no date is
+  a field error "Enter a date for {date}." on the field that uses it.
+
+### 16.5 Template fields and column mapping (criterion 64, Decided)
+
+- While Source is not None every **text field of the content form** (one-line and multi-line, entry fields
+  included) shows a **Column** button inside its right edge: 24 x 24, `Columns3`, name and tooltip
+  "Column for Given name". It opens an inline pick list under the field: `{serial}`, `{date}`, then every
+  column (detail: the first row's cell, truncated); a pick **writes `{column}` as the field text**, one
+  step "QR code: Given name", focus back in the field. The field width shrinks by 28px; hidden with Source
+  None.
+- Typing works too: any text field takes `{name}` placeholders, `{{` and `}}` for braces (the grammar of
+  ADR 0111 decision 4). Choices, switches and entry types (Wi-Fi Security, vCard phone type) stay fixed.
+- **Template errors** under the field (3.2 error look, they block the whole series): "Unknown placeholder
+  {prodcut}.", "A { is not closed.", "Empty placeholder {}.", "Enter a date for {date}." (placeholder
+  names are template text, not content).
+- The **form shows the template**, the **Encoded content shows the first valid row** (criterion 67,
+  Decided) with the disclosure detail "Row 1 of 500 · 47 / 2331 bytes at M".
+
+### 16.6 Pre-flight lines (criteria 65, 66, Decided)
+
+At the end of the Data group, in this order, in the 3.2 looks:
+
+1. **Summary** (info look when all are OK, error look otherwise): "500 rows OK." / "498 of 500 rows OK, 2
+   with errors."
+2. **Row errors**, at most 5 listed, then "and 12 more": "Row 17, Given name: Enter a name or an
+   organisation." (row, field, reason; the header is row 0); "Row 233: too long for error correction M."
+   Each row number is a text button that opens that row in the preview (16.7).
+3. **Duplicates** (warning, never blocks): "3 rows repeat an earlier payload: 12 = 4, 40 = 39, 41 = 39."
+   (first 10).
+4. **Short rows** (warning): "Row 8 has fewer cells than the header; the rest read as empty."
+5. **Version spread** (info): "Rows need QR versions 3 to 5."
+6. **Module size** against the slice 4 constants (warning or error look as 15.3).
+
+The lines are `role="status"` (summary) and linked to the Data group; nothing is ever silently skipped.
+
+### 16.7 Batch preview (criterion 67, Decided)
+
+- **Strip** under the pre-flight lines: cells of 76 x 96px, three per row, 8px apart: the code of row 1,
+  the middle row `(n + 1) div 2`, row n, then up to three rows with an error (de-duplicated, row order). A
+  cell: the symbol drawn at 72 x 72 on white (a blocked row: a dashed `--destructive` frame with
+  `TriangleAlert` 16px), its caption 12px "Row 250" (`--field-invalid` for an error row).
+- `role="listbox"` named "Batch preview", one Tab stop, Left / Right / Home / End move, the chosen cell in
+  the List row selected look. Choosing a cell shows below the strip:
+- **Row detail:** a stepper row "Row [ 250 ] of 500" (a Number field 80px, `ChevronLeft` / `ChevronRight`
+  24 x 24 "Previous row" / "Next row"; Enter goes to the typed row) and the row's payload in the 8.1 block
+  look (masked password as 3.4), and its error sentence when it has one. Any row can be shown; it is
+  generated on demand. Session state only, no step.
+- **Empty states:** Source with 0 rows (no table, a missing table, Start beyond End): no strip, the line
+  "No rows." **(Proposal)**.
+
+### 16.8 Size for all (criterion 68, Decided)
+
+- In **Size**, while a series runs: segmented **Largest version \| Each by its own** (2 x 122px), default
+  Largest version, with a 12px muted line stating the effect in millimetres: "All codes 37.0 mm (version
+  5)." / "Codes 29.0 to 37.0 mm (versions 3 to 5)." One step "QR series: Size for all".
+- **Module size** and **Width** are **read-only in a series** (criterion 69, Decided): drawn in the
+  derived look (`--field-derived-fg`), `aria-readonly="true"`, no drag, **no wheel** (`useSliderWheel`
+  ignores read-only fields, `0168` criterion 5), tooltip "Set Source to None to change it." Width shows the
+  largest symbol. The canvas shows **no resize handles** on a series (move and rotate stay).
+
+### 16.9 Layout (criterion 69, Decided)
+
+| Row | Element | Notes |
+|---|---|---|
+| Columns | Value field, count, 1 to 1000 | wheel by `useSliderWheel` |
+| Rows | read-only row "Rows 50" (derived from the count and Columns) | `aria-readonly`, derived look, no wheel |
+| Pitch x, Pitch y | Value fields, mm, **automatic** by default (the symbol with its quiet zone and label, plus 5 mm), shown in the automatic look with its reset slot | wheel by `useSliderWheel`; a typed value leaves automatic |
+| Label under the code | toggle button, `Type` 16px, off | |
+| Label text | one-line field, default `{serial}`, placeholders as 16.5 | label on |
+| Font | the `0144` 11.9 Font row | label on |
+| Size | Value field, mm | label on |
+
+- No Order row: row by row is the only order (the one-cell precedent) **(Proposal)**.
+- **Work area warning** (warning look, last line of Layout): "Only 120 of 500 codes fit on the page."
+  (criterion 69, Decided).
+- Steps "QR series: Columns", "QR series: Pitch x", "QR series: Label".
+
+### 16.10 Read-only controls in a series (criterion 61, Decided)
+
+A recorded exception to "hidden, not disabled" (the controls name a state the series keeps): **Symbology**
+strip and **Edit raw** toggle show `aria-disabled` at 40 %, keep their Tab stop and say why in the tooltip
+"Set Source to None first" (ADR 0111 decision 2). Module size, Width and Rows: 16.8, 16.9.
+
+### 16.11 On the canvas (criterion 67, Decided)
+
+- **The whole grid is drawn** in place of the single code, cells in the viewport through the encode cache;
+  below one device pixel per module a cell is a flat square in the module colour at 25 % opacity; a blocked
+  row's cell is a dashed `--destructive` frame with its row number (screen only, never output). The
+  selection box is the series' extent (all cells and labels). While cells are still being encoded the
+  canvas draws what is ready, nothing flickers back to blank.
+
+### 16.12 Convert, export, jobs and other commands
+
+> **Changed 2026-12-05 (customer review of #574), see section 20.** The panel has no Convert to paths button for a QR code; **Object to path** of the Select bar converts a series (same step, cap and sentence; a refusal shows under that button).
+
+- **Any row with an error** (criterion 66, Decided): Convert to paths, every export, print and every job
+  **refuse** with **"2 rows cannot be encoded: 17, 233. Fix or remove them."** (at most 10 numbers, then
+  "and 12 more"); Convert's refusal is the action notice under its button, exports and jobs use their own
+  refusal place. The canvas still draws the series.
+- **Convert to paths** (criterion 69, Decided): one step "QR series: Convert to paths", a group "QR
+  series" with one compound path per code in row order. Above the **32 MB** cap it refuses before any work
+  with **"Too large to convert: 4,000 codes need about 46 MB; 2,700 fit in 32 MB."** (the number that fits,
+  Proposal wording).
+- **Create clone, Detach part, booleans, Combine, Stroke to path** refuse on a series with "Convert the
+  series to paths first" (ADR 0111 decision 2), in each command's refusal place.
+- **Codes extension disabled:** every output refuses "This QR series needs the Codes extension".
+
+### 16.13 Keyboard and accessibility
+
+- Tab order: Source, the source rows (Counter fields or the table row and its buttons, Placeholders line is
+  not a stop), Date, the pre-flight row buttons, the Batch preview strip, the stepper, then Size (Size for
+  all), Layout rows, Checks.
+- Every field has its label inside; read-only fields are `aria-readonly` and announce their value; the
+  busy Data group is `aria-busy`; the summary line is `role="status"`; refusals `role="alert"`.
+- Value fields (Pitch, Columns, label Size, the Conditions) answer the wheel by `useSliderWheel`; Number
+  fields and read-only fields do not.
+
+### 16.14 Empty and edge states
+
+| State | Shows |
+|---|---|
+| Source None | the Source strip only |
+| Counter with an error | the field's error, no strip, "No rows." |
+| Table not loaded | Load table…, Date, no strip |
+| Table missing from the file | alert line, Load table…, 0 rows |
+| Loading | "Loading table…", group inert, `aria-busy` |
+| All rows blocked | summary "0 of 500 rows OK, 500 with errors", strip of the first three error rows, outputs refuse |
+| Placeholder error | the field error; the whole series blocked: "The template has an error; no row is built." |
+
+## 17. Contract and components (ADR 0108 decision 5 and the shell)
 
 What revision 1 asked for, and where it is now:
 
@@ -656,7 +976,7 @@ first-letter type-ahead, a 72px button with a 244px list under its row; the Show
 field and its masking in Encoded content; Show control characters; the fix button in a problem line; the
 info look; the URL suggestion and Import into the form (4.2); Compact's tooltip (5.13).
 
-## 17. Questions (all decided)
+## 18. Questions (all decided)
 
 | Question | Decided as | Where |
 |---|---|---|
@@ -672,16 +992,50 @@ info look; the URL suggestion and Import into the form (4.2); Compact's tooltip 
 | FILE-TITLE | Label not encoded, names the layer | criterion 43, section 5.10 |
 | SMART-MATTER | later mode | criterion 46 |
 | SCAN-PREVIEW | help line plus Encoded content in slices 1 to 3; read-back in slice 4 | criterion 10, section 10 |
+| Checks: three statements, Encoding valid never Not run, Decoder test Not run after any change | Decided | criterion 51, sections 15.2 to 15.4 |
+| Decoder test on demand in a worker, rqrr 0.11.0, results session state only | Decided | criteria 52, 59, section 15.4 |
+| Conditions with fixed seeds | Decided | criterion 53, section 15.5 |
+| Quiet zone Why without Background; contrast ground named | Decided | criteria 54, 55, section 15.3 |
+| Manufacturing: "Assign the code to an operation"; Not available on laser, plotter, embroidery | Decided | criterion 58, section 15.6 |
+| Series: one template, derived instances, Materialize later | Decided (Frage 507 A) | criterion 61, ADR 0111, section 16 |
+| Raw text becomes Text; Edit raw and Symbology read-only; clones refuse | Decided | criterion 61, sections 16.2, 16.10 |
+| Counter, Table, placeholders, column mapping, `{date}` never the clock | Decided | criteria 62 to 64, sections 16.3 to 16.5 |
+| Pre-flight, refusal "2 rows cannot be encoded: 17, 233." | Decided | criteria 65, 66, sections 16.6, 16.12 |
+| Preview first, middle, last, wrong rows; whole grid on the canvas | Decided | criterion 67, sections 16.7, 16.11 |
+| Size for all; Module size and Width read-only; Rows derived; Convert cap 32 MB naming how many fit; work area warning | Decided | criteria 68, 69, sections 16.8, 16.9, 16.12 |
+| Busy state while a large table loads | Decided | criterion 70, section 16.4 |
 
-Readings for the product owner (no Frage; the criterion wins if he disagrees): the S1 line on three forms
+Readings for the product owner (no Frage; the criterion wins if he disagrees): the static checks
+(quiet zone, contrast, module size, logo) as Why lines of Encoding valid, which takes their worst state
+(15.3); Checks open, not folded (15.1); no series on a pending code (16.1); Module size read-only in a
+series, set before Source is turned on (16.8); the S1 line on three forms
 only (3.4); criterion 19's "picker" as a typed date (3.1); criterion 24's "Keep raw text" as the only
 button when lines cannot be placed (4.2); criterion 47's byte saving shown in Compact's tooltip (5.13);
 Cc and Bcc in More fields (5.4).
 
-## 18. For `docs/design-system.md` when Done
+## 19. For `docs/design-system.md` when Done
 
 The Type pick (grouped pick list with symbols and format details), the label-inside one-line text field,
 the repeated entry row and the part caption with Add, the More fields disclosure with its filled count, the
 password field with Show, the warning and info lines with the fix button, the help line, the Encoded
-content foldout with Show control characters, Edit raw and Copy. A draft row is in "QR content types
-(`0170`, draft)".
+content foldout with Show control characters, Edit raw and Copy; the Checks group (statement row, state
+glyphs and words, Run decoder test, Conditions); the Data and Layout groups (Source, Counter, table row,
+Column button, pre-flight lines, Batch preview strip and row stepper, read-only series fields). Draft rows
+are in "QR content types (`0170`, draft)" and "QR checks and series (`0170`, draft)".
+
+## 20. Review of PR #574 (customer, 2026-12-05)
+
+- **Typing.** A text field (every QR content type, the entry lists, Prefix, Suffix, Date, label text and the
+  counter fields) keeps a **local draft**: a key regenerates nothing. The draft is written as one undo step on
+  blur (Tab, a press elsewhere), Enter (Ctrl+Enter in a multi-line field) and after **400 ms** without typing;
+  the code and the problem lines follow the write. The field always shows what was typed, valid or not (the
+  problem line under it names the rule, the code keeps the last valid bytes). Escape drops the draft. Edit raw
+  commits on blur and Ctrl+Enter only. Choice, switch and pick rows write at once.
+- **Advanced holds Data.** The QR block's collapsed **Advanced** group (Quiet zone) holds the **Data** group
+  after its rows: Source, counter or table, placeholders, Date, pre-flight lines and the Batch preview strip.
+  The **Layout** group still follows Size while a series runs.
+- **No explanatory lines.** Removed: the help line of every type, the S1 storage line, the fixed decoder note.
+  The Symbology group's "Set Source to None first" line stays for now (it names why a control is read-only; the
+  lead may move it into a tooltip).
+- **Convert.** No Convert to paths in the QR panel; the Select bar's **Object to path** converts the code or the
+  series. A refusal ("2 rows cannot be encoded: 17, 233. Fix or remove them.") is the notice under that button.
