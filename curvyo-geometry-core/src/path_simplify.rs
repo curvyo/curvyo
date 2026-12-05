@@ -8,7 +8,7 @@ use kurbo::{BezPath, PathEl};
 use crate::cubic_fit::{anchors_of, fit_piece_between};
 use crate::node_turn::{arriving_direction, is_corner, leaving_direction, node_turn};
 use crate::offset::OffsetAnchor;
-use crate::outline_refit::crossings::crossing_nodes;
+use crate::outline_refit::crossings::crossing_nodes_pass;
 use crate::{OutlineTriple, flatten_outline, signed_area_mm2};
 
 /// The longest run fitted in one unit, in source segments; a longer run is cut with a seam node.
@@ -110,7 +110,63 @@ pub struct SimplifyJob {
     next: usize,
     /// The outlines joined so far, in order.
     joined: Vec<Simplified>,
+    /// The outline being joined and measured, in stages.
+    tail: Option<Tail>,
+    /// The crossing guard, in stages.
+    guard: Option<Guard>,
     result: Option<Vec<Simplified>>,
+}
+
+/// The stages after an outline's runs are joined: the area guard of a closed outline, the two
+/// polylines, and the two distance scans in pieces, so no call of a stepped job costs more than
+/// one of them (ADR 0110 decision 8).
+struct Tail {
+    index: usize,
+    nodes: Vec<SimplifiedNode>,
+    stage: TailStage,
+    old: Vec<kurbo::Point>,
+    new: Vec<kurbo::Point>,
+    /// The scan in progress: next point, the walk's hint and the worst distance so far.
+    at: usize,
+    hint: usize,
+    worst: f64,
+    /// The result of the first scan.
+    forward: f64,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TailStage {
+    Area,
+    OldPolyline,
+    NewPolyline,
+    /// Old points against the new polyline.
+    Forward,
+    /// New points against the old polyline.
+    Backward,
+}
+
+/// Points one scan piece covers.
+const SCAN_PIECE: usize = 8192;
+
+/// The crossing guard's phases; the crossings of the old outlines are found once.
+struct Guard {
+    old: Vec<Vec<OffsetAnchor>>,
+    closed: Vec<bool>,
+    new: Vec<Vec<OffsetAnchor>>,
+    before: BTreeSet<(usize, usize)>,
+    after: BTreeSet<(usize, usize)>,
+    before_found: bool,
+    phase: GuardPhase,
+    nodes: usize,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GuardPhase {
+    Build,
+    Before(bool),
+    BuildNew,
+    After(bool),
+    Apply,
 }
 
 impl SimplifyJob {
@@ -141,6 +197,8 @@ impl SimplifyJob {
             runs,
             next: 0,
             joined: Vec::new(),
+            tail: None,
+            guard: None,
             result: None,
         }
     }
@@ -164,24 +222,55 @@ impl SimplifyJob {
         if self.next < self.chunks.len() {
             return Progress::Working;
         }
-        // Joining the runs of an outline costs its nodes; the crossing check is one unit.
-        while self.joined.len() < self.outlines.len() {
-            let index = self.joined.len();
-            let cost = self.outlines[index].anchors.len();
-            if spent > 0 && spent.saturating_add(cost) > budget {
-                return Progress::Working;
+        // Joining the runs of an outline costs its nodes, and so does each stage after it.
+        loop {
+            if let Some(tail) = &self.tail {
+                let cost = tail.cost(&self.outlines[tail.index]);
+                if spent > 0 && spent.saturating_add(cost) > budget {
+                    return Progress::Working;
+                }
+                spent = spent.saturating_add(cost);
+                self.advance_tail();
+                continue;
             }
-            let result = self.join_outline(index);
-            self.joined.push(result);
-            spent = spent.saturating_add(cost);
+            if self.joined.len() < self.outlines.len() {
+                let index = self.joined.len();
+                let cost = self.outlines[index].anchors.len();
+                if spent > 0 && spent.saturating_add(cost) > budget {
+                    return Progress::Working;
+                }
+                spent = spent.saturating_add(cost);
+                match self.join_nodes(index) {
+                    Some(nodes) => {
+                        self.tail = Some(Tail::new(index, nodes, self.outlines[index].closed));
+                    }
+                    None => self.joined.push(Simplified::Unchanged),
+                }
+                continue;
+            }
+            break;
         }
         if self.result.is_none() {
-            if spent > 0 && self.joined.iter().any(|r| *r != Simplified::Unchanged) {
-                return Progress::Working;
+            if self.guard.is_none() {
+                if self.joined.iter().all(|r| *r == Simplified::Unchanged) {
+                    self.result = Some(std::mem::take(&mut self.joined));
+                    return Progress::Done;
+                }
+                self.guard = Some(Guard::new(&self.outlines));
             }
-            let mut results = std::mem::take(&mut self.joined);
-            self.guard_crossings(&mut results);
-            self.result = Some(results);
+            while let Some(guard) = &self.guard {
+                let cost = guard.cost();
+                if spent > 0 && spent.saturating_add(cost) > budget {
+                    return Progress::Working;
+                }
+                spent = spent.saturating_add(cost);
+                if self.advance_guard() {
+                    let results = std::mem::take(&mut self.joined);
+                    self.guard = None;
+                    self.result = Some(results);
+                    break;
+                }
+            }
         }
         Progress::Done
     }
@@ -223,8 +312,8 @@ impl SimplifyJob {
         range.fit(chunk.from, chunk.to, 0, chunk.start, chunk.end)
     }
 
-    /// Joins the runs of one outline, applies the area guard and measures the deviation.
-    fn join_outline(&self, index: usize) -> Simplified {
+    /// Joins the runs of one outline; `None` when it stays as it is.
+    fn join_nodes(&self, index: usize) -> Option<Vec<SimplifiedNode>> {
         let outline = &self.outlines[index];
         let mut nodes: Vec<SimplifiedNode> = Vec::new();
         for fitted in &self.fitted[self.runs[index]..self.runs[index + 1]] {
@@ -236,7 +325,7 @@ impl SimplifyJob {
             nodes.extend(run);
         }
         if nodes.is_empty() {
-            return Simplified::Unchanged;
+            return None;
         }
         if outline.closed {
             // The last node of the last run is the first node again.
@@ -256,60 +345,203 @@ impl SimplifyJob {
         }
         let minimum = if outline.closed { 3 } else { 2 };
         if nodes.len() >= outline.anchors.len() || nodes.len() < minimum {
-            return Simplified::Unchanged;
+            return None;
         }
+        Some(nodes)
+    }
+
+    /// Runs the next stage of the outline being measured; when its last stage is done the outline
+    /// joins `joined`.
+    fn advance_tail(&mut self) {
+        let Some(mut tail) = self.tail.take() else {
+            return;
+        };
+        let outline = &self.outlines[tail.index];
         let tol = self.options.tolerance.as_mm();
-        if outline.closed && !keeps_area(outline, &nodes, tol) {
-            return Simplified::Unchanged;
+        match tail.stage {
+            TailStage::Area => {
+                if keeps_area(outline, &tail.nodes, tol) {
+                    tail.stage = TailStage::OldPolyline;
+                } else {
+                    self.joined.push(Simplified::Unchanged);
+                    return;
+                }
+            }
+            TailStage::OldPolyline => {
+                tail.old = polyline(&outline.anchors, outline.closed, MEASURE_MM);
+                tail.stage = TailStage::NewPolyline;
+            }
+            TailStage::NewPolyline => {
+                tail.new = polyline(&triples(&tail.nodes), outline.closed, MEASURE_MM);
+                tail.stage = TailStage::Forward;
+                tail.start_scan();
+            }
+            TailStage::Forward | TailStage::Backward => {
+                let forward = tail.stage == TailStage::Forward;
+                let (points, poly) = if forward {
+                    (&tail.old, &tail.new)
+                } else {
+                    (&tail.new, &tail.old)
+                };
+                let end = (tail.at + SCAN_PIECE).min(points.len());
+                let (hint, worst) = scan_piece(&points[tail.at..end], poly, tail.hint, tail.worst);
+                tail.at = end;
+                tail.hint = hint;
+                tail.worst = worst;
+                if end == points.len() {
+                    if forward {
+                        tail.forward = tail.worst;
+                        tail.stage = TailStage::Backward;
+                        tail.start_scan();
+                    } else {
+                        let deviation_mm = tail.forward.max(tail.worst);
+                        self.joined.push(Simplified::Nodes {
+                            nodes: tail.nodes,
+                            deviation_mm,
+                        });
+                        return;
+                    }
+                }
+            }
         }
-        let deviation_mm = deviation(outline, &nodes);
-        Simplified::Nodes {
+        self.tail = Some(tail);
+    }
+
+    /// Runs the next phase of the crossing guard; `true` when it is finished.
+    fn advance_guard(&mut self) -> bool {
+        let Some(guard) = self.guard.as_mut() else {
+            return true;
+        };
+        match guard.phase {
+            GuardPhase::Build => {
+                guard.old = self
+                    .outlines
+                    .iter()
+                    .map(|o| anchors_of_outline(&o.anchors))
+                    .collect();
+                guard.closed = self.outlines.iter().map(|o| o.closed).collect();
+                guard.phase = GuardPhase::BuildNew;
+            }
+            GuardPhase::BuildNew => {
+                guard.new = self
+                    .joined
+                    .iter()
+                    .zip(&guard.old)
+                    .map(|(r, old)| match r {
+                        Simplified::Unchanged => old.clone(),
+                        Simplified::Nodes { nodes, .. } => nodes
+                            .iter()
+                            .map(|n| OffsetAnchor {
+                                point: n.point,
+                                handle_in: n.handle_in,
+                                handle_out: n.handle_out,
+                                smooth: false,
+                            })
+                            .collect(),
+                    })
+                    .collect();
+                guard.after.clear();
+                // The old outlines' crossings are found once.
+                guard.phase = if guard.before.is_empty() && !guard.before_found {
+                    GuardPhase::Before(false)
+                } else {
+                    GuardPhase::After(false)
+                };
+            }
+            GuardPhase::Before(uniform) => {
+                guard
+                    .before
+                    .extend(crossing_nodes_pass(&guard.old, &guard.closed, uniform));
+                if uniform {
+                    guard.before_found = true;
+                    guard.phase = GuardPhase::After(false);
+                } else {
+                    guard.phase = GuardPhase::Before(true);
+                }
+            }
+            GuardPhase::After(uniform) => {
+                guard
+                    .after
+                    .extend(crossing_nodes_pass(&guard.new, &guard.closed, uniform));
+                guard.phase = if uniform {
+                    GuardPhase::Apply
+                } else {
+                    GuardPhase::After(true)
+                };
+            }
+            GuardPhase::Apply => {
+                let before = per_ring(&guard.before, guard.old.len());
+                let after = per_ring(&guard.after, guard.new.len());
+                let mut changed = false;
+                for (i, result) in self.joined.iter_mut().enumerate() {
+                    if *result != Simplified::Unchanged && after[i] > before[i] {
+                        *result = Simplified::Unchanged;
+                        changed = true;
+                    }
+                }
+                if !changed || self.joined.iter().all(|r| *r == Simplified::Unchanged) {
+                    return true;
+                }
+                guard.phase = GuardPhase::BuildNew;
+            }
+        }
+        false
+    }
+}
+
+impl Tail {
+    fn new(index: usize, nodes: Vec<SimplifiedNode>, closed: bool) -> Self {
+        Self {
+            index,
             nodes,
-            deviation_mm,
+            stage: if closed {
+                TailStage::Area
+            } else {
+                TailStage::OldPolyline
+            },
+            old: Vec::new(),
+            new: Vec::new(),
+            at: 0,
+            hint: 0,
+            worst: 0.0,
+            forward: 0.0,
         }
     }
 
-    /// Outlines whose result crosses where the old one did not go back to unchanged.
-    fn guard_crossings(&self, results: &mut [Simplified]) {
-        loop {
-            let old: Vec<Vec<OffsetAnchor>> = self
-                .outlines
-                .iter()
-                .map(|o| anchors_of_outline(&o.anchors))
-                .collect();
-            let new: Vec<Vec<OffsetAnchor>> = results
-                .iter()
-                .zip(&old)
-                .map(|(r, old)| match r {
-                    Simplified::Unchanged => old.clone(),
-                    Simplified::Nodes { nodes, .. } => nodes
-                        .iter()
-                        .map(|n| OffsetAnchor {
-                            point: n.point,
-                            handle_in: n.handle_in,
-                            handle_out: n.handle_out,
-                            smooth: false,
-                        })
-                        .collect(),
-                })
-                .collect();
-            let closed: Vec<bool> = self.outlines.iter().map(|o| o.closed).collect();
-            if results.iter().all(|r| *r == Simplified::Unchanged) {
-                return;
-            }
-            let before = per_ring(&crossing_nodes(&old, &closed), old.len());
-            let after = per_ring(&crossing_nodes(&new, &closed), new.len());
-            let mut changed = false;
-            for (i, result) in results.iter_mut().enumerate() {
-                if *result != Simplified::Unchanged && after[i] > before[i] {
-                    *result = Simplified::Unchanged;
-                    changed = true;
-                }
-            }
-            if !changed {
-                return;
-            }
+    fn start_scan(&mut self) {
+        self.at = 0;
+        self.hint = 0;
+        self.worst = 0.0;
+    }
+
+    /// What the next stage costs, in the units of a step's budget.
+    fn cost(&self, outline: &SimplifyOutline) -> usize {
+        match self.stage {
+            TailStage::Area | TailStage::OldPolyline => outline.anchors.len(),
+            TailStage::NewPolyline => self.nodes.len(),
+            TailStage::Forward => SCAN_PIECE.min(self.old.len() - self.at),
+            TailStage::Backward => SCAN_PIECE.min(self.new.len() - self.at),
         }
+    }
+}
+
+impl Guard {
+    fn new(outlines: &[SimplifyOutline]) -> Self {
+        Self {
+            old: Vec::new(),
+            closed: Vec::new(),
+            new: Vec::new(),
+            before: BTreeSet::new(),
+            before_found: false,
+            after: BTreeSet::new(),
+            phase: GuardPhase::Build,
+            nodes: outlines.iter().map(|o| o.anchors.len()).sum(),
+        }
+    }
+
+    /// What the next phase costs: the nodes of all outlines.
+    const fn cost(&self) -> usize {
+        self.nodes
     }
 }
 
@@ -550,13 +782,19 @@ fn distance_to_segment(p: kurbo::Point, a: kurbo::Point, b: kurbo::Point) -> f64
 }
 
 /// The nearest distance of each of `points` to the polyline `poly`, found walking along it (an
-/// upper bound of the true distance), the largest first.
-fn max_distance(points: &[kurbo::Point], poly: &[kurbo::Point], limit: f64) -> f64 {
+/// upper bound of the true distance), the largest first. `hint` is where the walk starts and
+/// `worst` the largest distance so far; returns the walk's new hint and the new largest distance,
+/// so a long list can be scanned in pieces.
+fn scan_piece(
+    points: &[kurbo::Point],
+    poly: &[kurbo::Point],
+    mut hint: usize,
+    mut worst: f64,
+) -> (usize, f64) {
     let segments = poly.len().saturating_sub(1);
     if segments == 0 {
-        return f64::INFINITY;
+        return (hint, f64::INFINITY);
     }
-    let (mut hint, mut worst) = (0usize, 0.0_f64);
     for &p in points {
         let (mut best, mut best_at) = (f64::INFINITY, hint.saturating_sub(LOOK));
         let mut k = best_at;
@@ -571,10 +809,19 @@ fn max_distance(points: &[kurbo::Point], poly: &[kurbo::Point], limit: f64) -> f
             k += 1;
         }
         worst = worst.max(best);
-        if worst > limit {
-            return worst;
-        }
         hint = best_at;
+    }
+    (hint, worst)
+}
+
+/// The largest nearest distance of `points` to `poly`; stops early once it passes `limit`.
+fn max_distance(points: &[kurbo::Point], poly: &[kurbo::Point], limit: f64) -> f64 {
+    let (mut hint, mut worst) = (0, 0.0_f64);
+    for piece in points.chunks(SCAN_PIECE) {
+        (hint, worst) = scan_piece(piece, poly, hint, worst);
+        if worst > limit {
+            break;
+        }
     }
     worst
 }
@@ -596,12 +843,6 @@ fn triples(nodes: &[SimplifiedNode]) -> Vec<OutlineTriple> {
         .iter()
         .map(|n| (n.point, n.handle_in, n.handle_out))
         .collect()
-}
-
-fn deviation(outline: &SimplifyOutline, nodes: &[SimplifiedNode]) -> f64 {
-    let old = polyline(&outline.anchors, outline.closed, MEASURE_MM);
-    let new = polyline(&triples(nodes), outline.closed, MEASURE_MM);
-    max_distance(&old, &new, f64::INFINITY).max(max_distance(&new, &old, f64::INFINITY))
 }
 
 /// Whether the new closed outline keeps the orientation and the area within tolerance times length.
