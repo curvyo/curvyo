@@ -1,10 +1,11 @@
 # ADRs for laser job quality (job analysis, one sweep across objects, acceleration, Passes)
 
 Architect, 2026-12-06. Covers slices 1, 3 and 4 of `specification.md` (draft of 2026-12-06,
-Fragen 541 to 543 answered) and the engrave part of slice 5's candidate fixes; slice 2 (rapids,
-the controller's `$` values read-only) only where it touches the estimate (J2). **No new ADR, no
-new crate, no new external dependency.** One new internal dependency edge
-(`curvyo-connector-ctl` -> `curvyo-laser-core`, J1). Two format counters move (J3, J4).
+Fragen 541 to 543 answered) and the engrave part of slice 5's candidate fixes. **Slice 2** (read
+controller settings, Frage 546 A+: read, never write) is J13 to J19 (architect, 2026-12-07). **No
+new ADR, no new crate, no new external dependency.** One new internal dependency edge
+(`curvyo-connector-ctl` -> `curvyo-laser-core`, J1, J19). Two format counters move (record format 9
+in slice 2, J3 and J17; `format_version` in slice 3, J4); the connector protocol stays 1 (J13).
 Everything below is a **(Proposal)** unless it quotes an ADR, a criterion or a customer answer.
 
 ## ADRs this feature depends on or amends
@@ -32,7 +33,16 @@ Everything below is a **(Proposal)** unless it quotes an ADR, a criterion or a c
 - [ADR 0004](../../docs/adr/0004-persistence-and-cross-machine-sync.md) §9 (a build refuses a file
   it would read wrongly) for the format bump of J4.
 - [ADR 0011](../../docs/adr/0011-workspace-and-crate-layout.md) §2: new modules in
-  `curvyo-laser-core` only.
+  `curvyo-laser-core` only. §3 ("no edge not listed exists") **needs a note** for the edge
+  `curvyo-connector-ctl -> curvyo-laser-core` (J19), in the slice 1 PR.
+- [ADR 0035](../../docs/adr/0035-machine-connector-protocol.md) §6 (messages) and its amendments
+  (additive messages under one protocol number, "Protocol 1, additive, no second bump" of
+  2026-12-01): **amended by J13 to J15** (one request, one answer, three fields, two error codes;
+  the amendment text is J13's last bullet, added to 0035 in the slice 2 PR). The connector specs
+  `0127` (G2 identify, G19 settings, G34 laser mode), `0118` (2e: the restart's `$$` re-read, R8,
+  R9) and `0161` (the virtual GRBL) are the code this builds on. There is no ADR 0127; ADR 0071
+  (roles, maintenance mode) and ADR 0097 decision 8 (protocol 1, `Controller` per dialect) apply
+  unchanged.
 
 ## What the customer's file says (architect, 2026-12-06, measured with a throw-away script)
 
@@ -158,6 +168,11 @@ The file is Curvyo's own output (`; Curvyo job: Laser 1`, `M4`). Facts that deci
 - When slice 2 reads `$120`/`$121` from the controller, the job still uses the profile's values
   (the file must not depend on whether a connector answered); showing the read values next to
   the fields is the UX notes' business.
+- **Amended 2026-12-07 by J16 and J17** (criterion 9: the read fills the fields): the fields are
+  Rapid X/Y/Z and Acceleration X/Y/Z, each optional (absent = the default: Acceleration 2000,
+  Rapid the max feed), with a per-field "read from the machine" mark in the record; record format
+  9 moves to **slice 2** with all of them, and slice 3 adds no record field. The last bullet above
+  stays: the job reads the profile, never the connector.
 
 **J4. The Optimise switch in the file (criteria 11, 13).** `op_options.optimise`, a bool, on
 `engrave` and `engrave_outline` (the Engrave kinds that hatch; Engrave + Outline is included,
@@ -287,7 +302,183 @@ time.
 unchanged until slice 3). Slice 3: J2 (Timeline), J3, J4, J5 to J9, and J11 items 1 to 5 and 7.
 Slice 4: J10 and J11 item 6. One `format_version` bump (J4) and one record format (J3), both in
 slice 3; slice 4 changes no format. Per `CLAUDE.md` §4 slices 3 and 4 may ship as one PR if
-slice 3 is not tried alone.
+slice 3 is not tried alone. **Amended 2026-12-07:** slice 2 is J13 to J18 and takes record format
+9 (J17, with J3's acceleration keys); slice 3 keeps only the `format_version` bump (J4).
+
+## Slice 2: read controller settings (architect, 2026-12-07; Frage 546 A+)
+
+What the code already does (read 2026-12-07): `curvyo-connector-io/src/grbl/identify.rs` sends
+`$I`, `$$` and `?` after the soft reset at every connect; `grbl/settings.rs` keeps every
+`$<n>=<value>` line by number and turns `$32`, `$30`, `$130`/`$131` into the wire's
+`ControllerSettings`, which rides on `Welcome.controller.settings` (`message.rs`) and reaches the
+webview's per-profile `controller` (`frontend/src/lib/connectorLink.ts`). The restart from a line
+(`0118` 2e) already sends `$$` again mid-session (`grbl/restart.rs`: `Owed::Settings`, `Recheck`,
+`on_settings_answer`, `take_settings`), because settings can change after connect (the
+controller's own panel, another program on a Wi-Fi or TCP link; `0118` tester finding).
+
+**J13. The protocol: one additive request, protocol stays 1 (chosen).**
+- App to connector: `ReadSettings` (no fields). Connector to the asking connection only:
+  `SettingsRead { settings: ControllerSettings }`, or `Error` with `WrongState` (a job or a
+  motion is in progress, no controller, the controller is not idle; the message names it),
+  `NotAvailable` (new code: the controller kind has no `$` settings) or `NotRead` (new code: the
+  `$$` got `error:<n>`, no `$<n>=` line, no `ok` within 5 s, or a reset, alarm or loss of the
+  controller while it waited; the message names it). Any paired client may read (read only, no
+  motion; members too, ADR 0071); maintenance mode answers `Maintenance` as for every other call.
+- **No protocol bump.** `PROTOCOL_VERSION` is 1; a bump would refuse every existing connector at
+  `Hello` (ADR 0035 §6), while an additive message costs nothing: an older connector answers
+  `Error { UnknownType }` and keeps the connection (§6), which the app reads as "not available:
+  the connector is older than the app" (J16). The two new `ErrorCode` variants reach only an app
+  that sent `ReadSettings`, which knows them. Precedent: every amendment of 0035 since 2026-11-23.
+- **`ControllerSettings` grows, it is not duplicated:** three fields, each
+  `#[serde(default, skip_serializing_if = "Option::is_none")]`:
+  `rapid: Option<AxisValues<Feed>>` (`$110` to `$112`, mm/min), `acceleration:
+  Option<AxisValues<Acceleration>>` (`$120` to `$122`, mm/s²), `travel_z: Option<Millimetres>`
+  (`$132`; X and Y stay in the existing `travel`, which focus and frame use). `AxisValues<T> { x,
+  y, z: Option<T> }`, each left out when absent, the whole field left out when no axis was
+  reported, so "a value the controller does not report is absent, not zero" (criterion 6) holds
+  per axis. Three concrete `T` (`Feed`, `Acceleration`, `Millimetres`), so the generic is allowed
+  (`CLAUDE.md` §5). `Feed` (`jog.rs`) gains serde `transparent`; `Acceleration(pub f64)` mm/s² is
+  new in connector-core, next to `Millimetres`. `$30` and `$32` are already there. Since the
+  connector keeps one `Settings`, `Welcome.controller.settings` carries the new fields too
+  (additive; an older app ignores unknown fields, `ControllerSettings` has no
+  `deny_unknown_fields`); `welcome_grbl.json` stays byte-identical because its values are absent.
+  Rejected: **a separate answer struct** (it would repeat `$30`, `$32` and the travel and need a
+  second `to_wire`).
+- Rejected: **no request, the app takes `Welcome`'s identify values** (nothing sent, simplest),
+  because settings change after connect (above) and criterion 6 asks for a read when the maker
+  presses; the identify values stay what the Machines tab may show before a read (UX notes).
+  **A protocol bump to 2**: refuses all deployed connectors for one optional request.
+- **ADR 0035 amendment text** (added in the slice 2 PR): "Amendment 2026-12-xx: reading the
+  controller's settings (spec `0174`, slice 2). Protocol 1, additive: the app sends
+  `ReadSettings`; the connector answers that connection with `SettingsRead { settings }` after a
+  fresh `$$`, or `Error` `WrongState`, `NotAvailable` (new) or `NotRead` (new).
+  `ControllerSettings` gains `rapid`, `acceleration` (per axis) and `travel_z`, each left out when
+  not reported; every earlier golden stays byte-identical. The connector never writes a `$`
+  setting. Details: `specs/0174-laser-job-quality/adrs.md` J13 to J15."
+
+**J14. When a read is taken (core, pure: `curvyo-connector-core/src/machine/settings_read.rs`,
+"How the job machine takes a settings read").**
+- Taken in `Idle`, `Receiving` (an upload moves nothing), `Ready` (a held job that has not
+  started), `Done` and **`Alarm`** (Proposal: GRBL and grblHAL answer `$$` in alarm, and a homing
+  machine stands in alarm after every connect). Refused with `WrongState` in `Running`, `Paused`, `AwaitingLocalStart`, `Jogging`, `Framing`, `Focusing`,
+  `Pulsing`, homing, a stop, a waiting restart (`Recheck`), a tool-change hold, and `NoController`
+  (message "No controller"). Refused means nothing is written to the controller (criterion 7).
+- One read in flight per connector: a second `ReadSettings` while one waits joins it (no second
+  `$$`) and gets the same answer. The hub keeps the waiting connections and drops one that
+  closes; the answer goes only to them, never as a broadcast.
+- A `Start`, jog, home or frame that arrives while the `$$` waits is taken as today: GRBL handles
+  `$$` before the next line in its buffer, and the `ok` accounting is FIFO (`owed`), so no new
+  lock is needed. The read does not change the core `State`.
+
+**J15. How `$$` is read from a GRBL-family controller (`curvyo-connector-io`, GRBL only).**
+- `ControllerCommand::ReadSettings` reaches the controller. The non-GRBL controllers (`hpgl`,
+  `gpgl`, `fake_controller`, whose `settings` is `None` today) answer the event
+  `SettingsNotAvailable` at once; GRBL and grblHAL (same `GrblController`, also over `grbl-tcp` of
+  PR #586, which reuses it) answer as below. No new trait method: the existing command dispatch of
+  each controller gains one arm.
+- **GRBL:** first the controller's own check: the last status word must be `Idle` or `Alarm`
+  (otherwise the event `SettingsRefused("Controller state: <word>")`, answered `WrongState`,
+  nothing written, since GRBL would answer `error:8`). Then `$$\n` with `Owed::Settings`, as the restart does. The
+  restart's `Recheck.fresh` becomes a `SettingsRead { purpose: Restart(Recheck) | Request, fresh:
+  Settings }` slot (one module, `grbl/settings_read.rs`, "The controller's answer to a `$$` sent
+  after identify"); `controller.rs`'s `Reply::Setting` arm feeds that slot instead of only
+  `recheck`. Lines while it waits: `$<n>=<v>` into `fresh`; `<...>` status reports (the `?` poll
+  keeps running, real-time byte) are handled as reports and never close the read; `[MSG:...]` and
+  other lines are ignored; only the owed `ok` or `error:<n>` closes it. `ok` with at least one
+  setting line: `take_settings(fresh)` (the cache and `info.settings` are replaced, so a changed
+  `$32` reaches core as `LaserModeOff`/`LaserModeUnknown`, as after a restart's read) and the
+  event `SettingsRead(to_wire())`. `error:<n>`, an empty answer, no `ok` within the identify limit
+  (5 s), a banner (reset), an alarm line or the port lost: `SettingsNotRead(<sentence>)`, the old
+  cache kept. A restart's read keeps its own rules (`0118` R8, R9).
+- **Parsing** stays `reply::parse` -> `Reply::Setting(u16, String)` and `Settings::number`: the
+  Ortur's `$110=20040.000` reads 20040.0; grblHAL's extra numbers (`$14`, `$37`, `$300` and up,
+  string values such as a Wi-Fi name) are kept by number and ignored; a value that is not a finite
+  number, or not above 0 for rapid, acceleration and travel, is absent. `Settings` gains
+  `rapid(axis)` (generalising today's `max_rate`), `acceleration(axis)` and `travel_z`; the jog
+  cap keeps using the X/Y rates. The connector writes no `$<n>=` line anywhere: `gcode_line.rs`
+  already refuses `ChangesSetting` in jobs and frames, and no message carries a setting number.
+
+**J16. The app: host command and the webview (`curvyo-app`, frontend).**
+- Host command `connector_read_settings(profile_id, address) -> ReadAnswer` in a new
+  `curvyo-app/src/connector_settings.rs` ("The Read from machine call to a profile's connector"),
+  over a fresh paired connection as `connector_command`, 10 s timeout. `ReadAnswer` (serde
+  `kind`): `Read { settings }`, `NotAvailable { why: Kind | OldConnector | NoConnector |
+  Maintenance }`, `Refused { message }` (`WrongState`), `Failed { message }` (`NotRead`, link
+  errors as `LinkError`). The mapping table from `ClientError` lives beside it and is tested
+  without a window, as `connector_link.rs`'s. `UnknownType` -> `OldConnector`. No error dialog for
+  `NotAvailable` (criterion 7).
+- The webview turns `Read { settings }` into one profile edit through `curvyo-editor-wasm`
+  (`machine_profile_take_read(profile_id, read)`, one undo step with the library journal as every
+  Machines tab edit). The rule of what is taken lives in Rust (J17), not in TypeScript. A profile
+  without a connector shows the action as not available; the browser build has no connector link
+  yet, so it is not available there.
+
+**J17. Ownership and state in the profile (`curvyo-laser-core`, record format 9).**
+- `ProfileValues` gains `rapid_x`, `rapid_y`, `rapid_z: Option<FeedRate>` and
+  `acceleration_x`, `acceleration_y`, `acceleration_z: Option<Acceleration>` (J2's newtype).
+  `None` = nothing read or entered: Acceleration uses 2000 mm/s² (J3), Rapid uses the max feed
+  (criterion 10). `MachineProfile` (the record, not the page copy) gains `read_from_machine`: the
+  set of those six fields whose value came from the last read. Every value is used the same way;
+  the mark only drives the state chip (criterion 9).
+- `machine_profile_read.rs` ("Takes a controller read into a profile's Rapid and Acceleration"),
+  pure: `take_read(&mut MachineProfile, ReadValues) -> ReadOutcome`. `ReadValues` is plain
+  `Option<f64>` per field, built by editor-wasm from the wire's numbers (laser-core cannot see
+  connector-core types; the mapping is the six assignments). Each reported value is rounded to a
+  whole mm/min or mm/s², and taken when in range (Rapid: Max feed's range; Acceleration 10 to
+  50,000, J3); then the field is set and marked read. A value absent from the read or out of
+  range leaves the field and its mark unchanged and is named in `ReadOutcome` ("$122 not reported",
+  "$110=0 out of range"). A hand edit of a field sets it and removes its mark; a hand-entered
+  value wins until the next Read, which replaces it (criterion 9). No `$` line is ever derived
+  from the profile (criterion 8).
+- **Record format 9** (`RECORD_FORMAT_VERSION` 8 -> 9, slice 2): keys `rapid_x_mm_min`,
+  `rapid_y_mm_min`, `rapid_z_mm_min`, `acceleration_x_mm_s2`, `acceleration_y_mm_s2`,
+  `acceleration_z_mm_s2`, each written only when set, and `read_from_machine` (a list of those
+  key names, written only when not empty). This replaces J3's "always written, default 2000": an
+  absent key is the default, so "nothing read or entered" stays visible. Formats 5 to 8 read all
+  absent; a format 9 record read by an older build is `Newer` and skipped (existing rule). A
+  damaged value or an unknown name in the list: the record is damaged.
+- **Page copy** (`mfg_profile`, ADR 0039): the six values only, read field by field, missing or
+  unreadable = absent; no mark (it is the library's state, not the page's). An older build ignores
+  the keys, so **no `format_version` bump in slice 2**. Differs, Update and Reset compare and copy
+  the six values like every other profile value.
+- Use: J2's estimate takes the directional rapid `min(rx/|ux|, ry/|uy|)` for `G0` moves (rapid
+  Z for a Z move of a motorised-Z profile), falling back to the max feed per absent axis; the
+  acceleration likewise. The job file never depends on whether a connector answered (J3).
+
+**J18. Tests.**
+- connector-core: goldens `tests/fixtures/messages/read_settings.json`, `settings_read.json` (all
+  fields, one axis absent), `error_not_available.json`, `error_not_read.json`; `welcome_grbl.json`
+  unchanged. `machine/settings_read.rs` unit tests: taken in each allowed state, refused with
+  nothing commanded in each refused one (criterion 7), a second request joins.
+- connector-io, **two `$$` transcripts as golden fixtures** (`tests/fixtures/grbl_settings/`):
+  `ortur_lm3_grblhal.txt` (a grblHAL 1.1f listing with `$110=20040.000`, `$111=20040.000`,
+  `$112=600.000`, `$120=2000.000`, `$121=1800.000`, `$122=200.000`, `$30`, `$32`, `$130` to `$132`,
+  grblHAL extras and a string value, then `ok`, with status reports interleaved) and
+  `grbl_11_two_axis.txt` (GRBL 1.1 of a two-axis laser build: no `$112`, `$122`, `$132`), each
+  with its expected `ControllerSettings` JSON; parsed through `reply::parse` and the read slot;
+  asserts exact values and absent Z (criterion 6, 25). The Ortur values are those the customer
+  sent; the rest of the listing is GRBL's defaults, named so in the fixture's first comment line.
+- connector-io over the pty (`tests/common/virtual_pty.rs`, the virtual GRBL of `0161`): a plug
+  variant with the Ortur values (`GrblSettings::set`); `ReadSettings` answers them; a second read
+  after changing `$121` in the virtual GRBL answers the new value (the read is fresh); refused
+  while a job streams with no `$$` in the virtual GRBL's input log; HPGL and fake answer
+  `NotAvailable`. The virtual GRBL lists every GRBL 1.1 setting, so "absent Z" is covered by the
+  transcript test only.
+- laser-core: `take_read` table (read fills and marks; hand edit clears the mark and wins; Read
+  again replaces; absent and out-of-range kept and named); record goldens format 9 round trip and
+  format 8 reading all absent; the estimate with the Ortur read and with the GRBL 1.1 read
+  (criterion 25: 20040 and 2000/1800; the other values for the second).
+- curvyo-app: the `ReadAnswer` mapping table, `UnknownType` -> `OldConnector`.
+
+**J19. The edge `curvyo-connector-ctl -> curvyo-laser-core` (J1) is allowed.** It points from a
+native binary crate to a `-core` crate, the permitted direction (`CLAUDE.md` §5, §6: `-core` never
+depends on `-io`/`-app`; `laser-core` gains nothing). It adds no crate and no external dependency
+(`laser-core`'s are in the workspace already); `curvyoctl` does not reach `laser-core` today
+(checked with `cargo tree`), so it compiles `laser-core`, `geometry-core`, `image-core`,
+`extension-core` and `library-core` additionally (accepted, J1). ADR 0011 §3 says "no edge not
+listed exists" and its `curvyo-connector-ctl` line lists `connector-core, connector-io,
+storage-io`: the slice 1 PR adds a dated note there ("`curvyo-connector-ctl → laser-core` for
+`curvyoctl analyse`, spec `0174` J1"), as the 2026-12-02 note did for `curvyo-stitchfonts-ctl`.
 
 ## Questions for the customer (numbers provisional: the PO edits the spec in parallel; next free was 547)
 
@@ -301,6 +492,13 @@ short to reach speed). C: A with a 5 mm cap (a little faster, the burn starts at
 controller's way of braking and speeding up from the profile's Acceleration X/Y; every job's
 estimate becomes longer and closer to the real run (recommended, default). B: keep constant
 feed; Optimise then shows no time gain in the estimate even where the machine runs much faster.
+
+**Frage 549 (READ-SCOPE, number provisional): What does Read from machine fill in the profile?**
+A: only Rapid X/Y/Z and Acceleration X/Y/Z (criterion 9); laser mode (`$32`), max power (`$30`)
+and the travel (`$130` to `$132`) are read and may be shown, but the profile keeps its own values
+(recommended, default: those three already have their own meaning in the profile and the work
+area, and a wrong `$30` would change every power). B: also laser mode and max power. C: B and the
+work area from the travel.
 
 **Request (to add to Frage 540):** how long the job `patches - Laser 1` really ran (minutes), to
 check J2's model (about 3,160 s estimated at the machine's own `$120`/`$121`); the controller's
