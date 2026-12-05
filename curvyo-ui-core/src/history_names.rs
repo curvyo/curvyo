@@ -395,6 +395,7 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("bend_segment", "Bend segment"),
     ("join_endpoints", "Join nodes"),
     ("reverse_paths", "Reverse direction"),
+    ("simplify_paths", "Simplify"),
     ("split_at_anchor", "Split path"),
     ("boolean_union", "Union"),
     ("boolean_difference", "Difference"),

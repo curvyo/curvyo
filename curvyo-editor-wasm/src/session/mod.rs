@@ -44,6 +44,7 @@ mod clone_view;
 mod clones;
 mod close_path;
 mod cnc;
+mod path_preview;
 mod reverse;
 #[cfg_attr(not(target_arch = "wasm32"), allow(unused_imports))]
 pub use cnc::view3d::{Frame3d, LineVertex};
@@ -657,6 +658,8 @@ pub struct Session {
     artwork_memo: std::cell::RefCell<artwork_memo::ArtworkMemo>,
     /// The open Find centre lines bar with its preview (`centre_lines.rs`).
     centre: Option<centre_lines_bar::CentreBar>,
+    /// The open Simplify bar's preview (`0172`).
+    simplify: Option<path_preview::PathPreview>,
     /// `window.devicePixelRatio` as of the last attach or resize, so the
     /// selection box can snap to whole device pixels
     /// (`edit-interaction-polish` criterion 65). Always positive and finite.
@@ -891,6 +894,7 @@ impl Session {
             group_memo: std::cell::RefCell::default(),
             artwork_memo: std::cell::RefCell::default(),
             centre: None,
+            simplify: None,
             device_pixel_ratio: 1.0,
             button_down: false,
             limit_notice: None,
@@ -1027,6 +1031,7 @@ impl Session {
             group_memo: std::cell::RefCell::default(),
             artwork_memo: std::cell::RefCell::default(),
             centre: None,
+            simplify: None,
             device_pixel_ratio: 1.0,
             button_down: false,
             limit_notice: None,
@@ -1142,6 +1147,7 @@ impl Session {
         // Another tool cancels an open Find centre lines bar (`0117` UX notes §4).
         if tool != self.tool {
             self.centre_lines_close();
+            self.simplify = None;
         }
         // A tool press leaves a CNC page's 3D view (`specs/0161` criterion 117, UX N50).
         self.leave_cnc_3d();
@@ -1372,7 +1378,7 @@ impl Session {
             Tool::Node => {
                 // While the Find centre lines bar is open a press does nothing, and a press on
                 // empty canvas deselects, which cancels (`0117` UX notes §4).
-                if self.centre_lines_press(point) {
+                if self.centre_lines_press(point) || self.path_preview_held() {
                     self.button_down = false;
                     return;
                 }

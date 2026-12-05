@@ -87,6 +87,66 @@ pub fn build_preview_outline(
     list
 }
 
+/// The nodes' square side in a Simplify preview, screen pixels (`0172` criterion 46).
+const PREVIEW_NODE_PX: f64 = 4.0;
+
+/// The preview of a node reduction: every outline (closed or open, with its flag) as the hollow
+/// `--preview-new` line over a white casing, and a small `--preview-new` square at each of its
+/// nodes, of constant screen size.
+#[must_use]
+pub fn build_node_reduction_preview(
+    outlines: &[(Vec<PreviewAnchor>, bool)],
+    view: ViewTransform,
+) -> DrawList {
+    let width_mm = theme::LIVE_PREVIEW_STROKE_PX / view.scale();
+    let tolerance_mm = theme::DISPLAY_TOLERANCE_PX / view.scale();
+    let paths: Vec<Vec<NewAnchor>> = outlines
+        .iter()
+        .map(|(outline, _)| {
+            outline
+                .iter()
+                .map(|&(point, handle_in, handle_out)| NewAnchor {
+                    id: UNUSED_ANCHOR_ID,
+                    point,
+                    handle_in,
+                    handle_out,
+                    kind: AnchorKind::Corner,
+                })
+                .collect()
+        })
+        .collect();
+    let refs: Vec<stroke::OutlineRef<'_>> = paths
+        .iter()
+        .zip(outlines)
+        .map(|(anchors, (_, closed))| stroke::OutlineRef {
+            anchors,
+            closed: *closed,
+        })
+        .collect();
+    let all = stroke::build_outlines(&refs, false);
+    let mut list = DrawList::default();
+    for casing in [true, false] {
+        let (width, color) = if casing {
+            (
+                width_mm * theme::CASING_WIDTH_FACTOR,
+                theme::SELECTION_CASING,
+            )
+        } else {
+            (width_mm, theme::PREVIEW_NEW)
+        };
+        if let Some(path) = &all {
+            list.extend(stroke::path_stroke_of(path, width, color, tolerance_mm));
+        }
+    }
+    let side = PREVIEW_NODE_PX / view.scale();
+    for (outline, _) in outlines {
+        for &(point, _, _) in outline {
+            list.extend(crate::glyphs::square(point, side, theme::PREVIEW_NEW));
+        }
+    }
+    list
+}
+
 /// `color` with its alpha scaled by `strength`.
 pub(crate) fn at_strength(color: RgbaColor, strength: f64) -> RgbaColor {
     // invariant: the product of an alpha byte and a strength in 0..=1 is a byte.

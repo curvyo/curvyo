@@ -97,8 +97,7 @@ struct Chunk {
     end: Option<Vec2>,
 }
 
-/// The simplify of a set of outlines, in units of one run each so a caller can spend a budget per
-/// frame. The result does not depend on how the units are spent.
+/// The simplify of a set of outlines, in runs a caller steps with a budget per frame. The result does not depend on how the units are spent.
 pub struct SimplifyJob {
     outlines: Vec<SimplifyOutline>,
     corners: Vec<Vec<bool>>,
@@ -136,15 +135,21 @@ impl SimplifyJob {
         }
     }
 
-    /// Does up to `units` runs of work (the last step also joins the runs and checks the result)
-    /// and says whether more is left.
-    pub fn step(&mut self, units: usize) -> Progress {
-        let mut left = units.max(1);
-        while left > 0 && self.next < self.chunks.len() {
-            let nodes = self.fit_chunk(&self.chunks[self.next]);
+    /// Fits runs until about `budget` source segments are spent (at least one run per call), and,
+    /// after the last run, joins them and checks the result; says whether more is left. A run is
+    /// at most 1024 segments, so a call costs at most about one run over the budget.
+    pub fn step(&mut self, budget: usize) -> Progress {
+        let mut spent = 0_usize;
+        while self.next < self.chunks.len() {
+            let chunk = &self.chunks[self.next];
+            let cost = chunk.to - chunk.from;
+            if spent > 0 && spent.saturating_add(cost) > budget {
+                break;
+            }
+            let nodes = self.fit_chunk(chunk);
             self.fitted.push(nodes);
             self.next += 1;
-            left -= 1;
+            spent = spent.saturating_add(cost);
         }
         if self.next < self.chunks.len() {
             return Progress::Working;

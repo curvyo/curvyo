@@ -386,6 +386,9 @@ impl Session {
         if self.document_preview_active() {
             return KeyOutcome::Paused;
         }
+        if let Some(outcome) = self.path_preview_key(&input) {
+            return outcome;
+        }
         if let Some(outcome) = self.page_switch_key(&input) {
             return outcome;
         }

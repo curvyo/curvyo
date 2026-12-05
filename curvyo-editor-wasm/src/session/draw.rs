@@ -350,7 +350,7 @@ impl Session {
         list.extend(self.path_box_marks_list(view));
         // The Node tool draws the nodes and handles of its editing set only (customer 2026-10-26).
         let control_paths: Vec<_> = paths.iter().map(super::node::control_view).collect();
-        let decorated = if self.centre_lines_hides_marks() {
+        let decorated = if self.centre_lines_hides_marks() || self.path_preview_held() {
             Cow::Owned(Vec::new())
         } else if self.tool == Tool::Node {
             self.in_node_set(&control_paths)
@@ -358,7 +358,9 @@ impl Session {
             Cow::Borrowed(&control_paths[..])
         };
         // The path direction view (`0172`): under the handles and nodes, over the artwork.
-        list.extend(self.direction_marks_list(view, &control_paths, &decorated));
+        if !self.path_preview_held() {
+            list.extend(self.direction_marks_list(view, &control_paths, &decorated));
+        }
         list.extend(build_decorations(
             &decorated,
             view,
@@ -409,6 +411,7 @@ impl Session {
         self.trace_draw_into(view, list);
         // The Find centre lines preview (`specs/0117-centre-lines` criterion 15b).
         self.centre_lines_draw_into(view, list);
+        self.simplify_draw_into(view, list);
         // The mask's regions and handles over the picture (`specs/0114-image-trace-mask`).
         list.extend(self.trace_mask_draw_list(view));
         // The Test grid tool's outline of the grid a press would place (`specs/0112` UX 3).

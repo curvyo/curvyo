@@ -106,8 +106,105 @@ pub struct ReverseResultView {
     pub not_paths: u32,
 }
 
+/// What the Simplify bar shows (`0172` criteria 34 to 46).
+#[wasm_bindgen]
+#[derive(Debug, Clone, Copy)]
+pub struct SimplifyStateView {
+    /// The bar is open.
+    pub open: bool,
+    /// The job is still running; Apply waits.
+    pub working: bool,
+    /// The tolerance in millimetres.
+    pub tolerance_mm: f64,
+    /// Nodes before.
+    pub nodes_before: u32,
+    /// Nodes after.
+    pub nodes_after: u32,
+    /// The largest deviation of the result, millimetres.
+    pub max_deviation_mm: f64,
+    /// Paths that lose no node.
+    pub unchanged: u32,
+    /// Locked paths skipped.
+    pub locked: u32,
+    /// Hidden paths skipped.
+    pub hidden: u32,
+    /// Members that are not plain paths.
+    pub not_paths: u32,
+}
+
+/// What a Simplify Apply did.
+#[wasm_bindgen]
+#[derive(Debug, Clone, Copy)]
+pub struct SimplifyAppliedView {
+    /// One step was written.
+    pub applied: bool,
+    /// Paths that lose no node.
+    pub unchanged: u32,
+    /// Locked paths skipped.
+    pub locked: u32,
+    /// Hidden paths skipped.
+    pub hidden: u32,
+    /// Members that are not plain paths.
+    pub not_paths: u32,
+}
+
 #[wasm_bindgen]
 impl WasmSession {
+    /// `0172` criterion 34: opens the Simplify bar over the selected paths; `false` when there is
+    /// none.
+    pub fn simplify_open(&mut self) -> bool {
+        self.session.simplify_open()
+    }
+
+    /// Whether the Simplify bar is open (it closes itself when the tool or selection changes).
+    pub fn simplify_is_open(&mut self) -> bool {
+        self.session.simplify_is_open()
+    }
+
+    /// `0172` criterion 44: closes the bar, nothing is written.
+    pub fn simplify_cancel(&mut self) {
+        self.session.simplify_cancel();
+    }
+
+    /// `0172` criterion 35: the tolerance in millimetres (clamped to 0.001 to 10).
+    pub fn simplify_set_tolerance(&mut self, millimetres: f64) {
+        self.session.simplify_set_tolerance(millimetres);
+    }
+
+    /// `0172` criterion 45: runs one frame's budget of the job; `true` while more is left.
+    pub fn simplify_step(&mut self) -> bool {
+        self.session.simplify_step()
+    }
+
+    /// What the bar shows now.
+    pub fn simplify_state(&mut self) -> SimplifyStateView {
+        let state = self.session.simplify_state();
+        SimplifyStateView {
+            open: state.open,
+            working: state.working,
+            tolerance_mm: state.tolerance_mm,
+            nodes_before: saturating_u32(state.nodes_before),
+            nodes_after: saturating_u32(state.nodes_after),
+            max_deviation_mm: state.max_deviation_mm,
+            unchanged: saturating_u32(state.unchanged),
+            locked: saturating_u32(state.locked),
+            hidden: saturating_u32(state.hidden),
+            not_paths: saturating_u32(state.not_paths),
+        }
+    }
+
+    /// `0172` criterion 43: writes the previewed result as one step and closes the bar.
+    pub fn simplify_apply(&mut self) -> SimplifyAppliedView {
+        let outcome = self.session.simplify_apply();
+        SimplifyAppliedView {
+            applied: outcome.applied,
+            unchanged: saturating_u32(outcome.unchanged),
+            locked: saturating_u32(outcome.locked),
+            hidden: saturating_u32(outcome.hidden),
+            not_paths: saturating_u32(outcome.not_paths),
+        }
+    }
+
     /// The node-kind conversion actions: `"corner"`, `"symmetric"` or
     /// `"asymmetric"` (`specs/0006-path-merge-split-and-node-types/
     /// specification.md` acceptance criteria 1, 2, 4, 5, 16).

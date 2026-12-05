@@ -4,7 +4,7 @@
 use curvyo_document_core::{
     AnchorId, AnchorKind, Document, NewAnchor, NodeId, OutlineRewrite, PathRewrite,
 };
-use curvyo_geometry_core::{Simplified, SimplifyOutline};
+use curvyo_geometry_core::{OutlineTriple, Simplified, SimplifyOutline};
 
 use crate::anchor_id_minter::AnchorIdMinter;
 use crate::reverse_plan::inert;
@@ -46,6 +46,9 @@ pub struct SimplifyPlan {
     pub max_deviation_mm: f64,
     /// Paths that lose no node.
     pub unchanged: usize,
+    /// The new outlines (changed ones only) as nodes with relative handles, and whether each is
+    /// closed, for the preview.
+    pub drawn: Vec<(Vec<OutlineTriple>, bool)>,
 }
 
 impl SimplifyInput {
@@ -126,6 +129,13 @@ impl SimplifyInput {
             };
             plan.nodes_after += nodes.len();
             plan.max_deviation_mm = plan.max_deviation_mm.max(*deviation_mm);
+            plan.drawn.push((
+                nodes
+                    .iter()
+                    .map(|n| (n.point, n.handle_in, n.handle_out))
+                    .collect(),
+                outline.closed,
+            ));
             let anchors: Vec<NewAnchor> = nodes
                 .iter()
                 .map(|node| NewAnchor {

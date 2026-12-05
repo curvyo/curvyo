@@ -414,6 +414,7 @@ pub const EDIT_STEPS: &[&str] = &[
     "bend_segment",
     "join_endpoints",
     "reverse_paths",
+    "simplify_paths",
     "split_at_anchor",
     "boolean_union",
     "boolean_difference",
