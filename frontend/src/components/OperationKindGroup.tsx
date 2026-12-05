@@ -1,8 +1,6 @@
-import { RotateCcw } from "lucide-react";
+import { ChevronsLeft, ChevronsRight, RotateCcw } from "lucide-react";
 import { Toggle } from "radix-ui";
-import { useId } from "react";
-
-import { ExpandButton } from "@/components/TextBar";
+import { useId, useLayoutEffect, useMemo, useRef } from "react";
 
 import { OperationGlyph, TabsGlyph } from "@/components/panel/OperationGlyphs";
 import { GLYPH } from "@/components/ui/looks";
@@ -24,8 +22,9 @@ interface OperationKindGroupProps {
    */
   tabs?: { on: boolean; onToggle: (on: boolean) => void; onBack?: () => void };
   /**
-   * The expander of the group's second row (`specs/0160` criterion 55, `ux-notes.md` 20.2), the
-   * last control of the group while some kind sits in row 2; `controls` is the row's id.
+   * The ">>" / "<<" expander of the rarer kinds (`specs/0160` criteria 195 to 197, `ux-notes.md`
+   * 31), the last control of the kinds while some kind is rarer; `controls` is the id of the
+   * extra kinds' group.
    */
   row2?: { open: boolean; onToggle: (byKeyboard: boolean) => void; controls: string };
   /** Returns the keyboard focus to the canvas after a mouse press of the expander. */
@@ -63,35 +62,62 @@ function KindButtons({ kinds, onPress }: { kinds: readonly KindButton[]; onPress
 /** The plotter's kinds of the second row (UX review 2026-12 P2 20). */
 const PLOTTER_ROW2 = new Set(["wavy", "perforate", "deboss", "engrave_line", "foil"]);
 
-/** What the second row holds, for its names: "cut" kinds on a plotter page, else "stitch". */
+/** What the extra kinds are called in the expander's names: "cut" on a plotter page, else "stitch". */
 function row2Word(kinds: readonly KindButton[]): "cut" | "stitch" {
   return kinds.some((k) => PLOTTER_ROW2.has(k.kind)) ? "cut" : "stitch";
 }
 
-/** The fills of the second row, its second line (`specs/0160` `ux-notes.md` 26.2, E54). */
-const ROW2_FILLS = new Set(["guided", "meander", "circular", "gradient", "cross_stitch", "tartan"]);
-
 /**
- * The Operation group's second row (`specs/0160` `ux-notes.md` 20.2, 26.2): the rarer stitch
- * kinds under a 1 px separator at the bottom of the pill, a group "More stitch kinds" in two lines
- * 4 px apart, the line kinds then the fills; absent from the DOM while closed.
+ * The ">>" / "<<" button (`specs/0160` `ux-notes.md` 31.1): `ChevronsRight` while the rarer kinds
+ * are hidden, `ChevronsLeft` after them while they show. A keyboard press keeps the focus on the
+ * button in its new place; a mouse press returns it to the canvas.
  */
-export function OperationKindRow2({ id, kinds, onPress }: { id: string; kinds: readonly KindButton[]; onPress: (kind: string, shift: boolean) => void }) {
-  const rare = kinds.filter((k) => k.secondRow);
-  const lines = [rare.filter((k) => !ROW2_FILLS.has(k.kind)), rare.filter((k) => ROW2_FILLS.has(k.kind))].filter((l) => l.length > 0);
+function KindsExpander({
+  word,
+  row2,
+  byKeyboard,
+  onReturnFocus,
+}: {
+  word: "cut" | "stitch";
+  row2: { open: boolean; onToggle: (byKeyboard: boolean) => void; controls: string };
+  /** The group's memory of a keyboard press: `mark` on the press, `take` once by the button drawn
+   * in its new place. */
+  byKeyboard: { mark: () => void; take: () => boolean };
+  onReturnFocus: () => void;
+}) {
+  const ref = useRef<HTMLButtonElement>(null);
+  // The button is drawn in another place once the kinds open (a new element), so a keyboard
+  // press puts the focus back on it.
+  useLayoutEffect(() => {
+    if (byKeyboard.take()) {
+      ref.current?.focus();
+    }
+  }, [row2.open, byKeyboard]);
+  const label = row2.open ? `Fewer ${word} kinds` : `More ${word} kinds`;
+  const Glyph = row2.open ? ChevronsLeft : ChevronsRight;
   return (
-    <div
-      id={id}
-      role="group"
-      aria-label={`More ${row2Word(kinds)} kinds`}
-      className="relative flex w-0 min-w-full flex-col gap-1 py-1 before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)]"
-    >
-      {lines.map((line) => (
-        <div key={line[0].kind} className="flex items-center gap-1">
-          <KindButtons kinds={line} onPress={onPress} />
-        </div>
-      ))}
-    </div>
+    <Tooltip side="bottom" offset={6} content={label}>
+      <button
+        ref={ref}
+        type="button"
+        aria-label={label}
+        aria-expanded={row2.open}
+        aria-controls={row2.controls}
+        onClick={(event) => {
+          const keyboard = event.detail === 0;
+          if (keyboard) {
+            byKeyboard.mark();
+          }
+          row2.onToggle(keyboard);
+          if (!keyboard) {
+            onReturnFocus();
+          }
+        }}
+        className={KIND_BUTTON_CLASS}
+      >
+        <Glyph {...GLYPH} aria-hidden />
+      </button>
+    </Tooltip>
   );
 }
 
@@ -104,12 +130,29 @@ export function OperationKindRow2({ id, kinds, onPress }: { id: string; kinds: r
  */
 export function OperationKindGroup({ kinds, onPress, onLeaveGroup, tabs, row2, onReturnFocus = () => undefined }: OperationKindGroupProps) {
   const first = kinds.filter((k) => !k.secondRow);
-  const hasRow2 = row2 !== undefined && first.length < kinds.length;
+  const extra = kinds.filter((k) => k.secondRow);
+  const hasRow2 = row2 !== undefined && extra.length > 0;
+  const open = hasRow2 && row2.open;
+  const word = row2Word(kinds);
+  const pressed = useRef(false);
+  const byKeyboard = useMemo(
+    () => ({
+      mark: () => {
+        pressed.current = true;
+      },
+      take: () => {
+        const was = pressed.current;
+        pressed.current = false;
+        return was;
+      },
+    }),
+    [],
+  );
   return (
     <div
       role="group"
       aria-label="Operation"
-      className="flex items-center gap-1 py-1"
+      className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1 gap-y-2 py-1"
       onKeyDown={(event) => {
         if (onLeaveGroup && leavesEnteredGroup(event.key, true)) {
           event.preventDefault();
@@ -118,16 +161,23 @@ export function OperationKindGroup({ kinds, onPress, onLeaveGroup, tabs, row2, o
         }
       }}
     >
-      <KindButtons kinds={row2 ? first : kinds} onPress={onPress} />
+      <KindButtons kinds={hasRow2 ? first : kinds} onPress={onPress} />
       {hasRow2 ? (
-        <ExpandButton
-          open={row2.open}
-          onToggle={row2.onToggle}
-          controls={row2.controls}
-          labels={{ closed: `More ${row2Word(kinds)} kinds`, open: `Fewer ${row2Word(kinds)} kinds` }}
-          changed={null}
-          onReturnFocus={onReturnFocus}
-        />
+        <>
+          {/* The extra kinds follow in the same line, right beside the button; "<<" is kept with
+              the last of them, so it never stands alone on a wrapped line (UX 31.2). */}
+          {open ? (
+            <div id={row2.controls} role="group" aria-label={`More ${word} kinds`} className="contents">
+              <KindButtons kinds={extra.slice(0, -1)} onPress={onPress} />
+              <span className="flex items-center gap-1">
+                <KindButtons kinds={extra.slice(-1)} onPress={onPress} />
+                <KindsExpander word={word} row2={row2} byKeyboard={byKeyboard} onReturnFocus={onReturnFocus} />
+              </span>
+            </div>
+          ) : (
+            <KindsExpander word={word} row2={row2} byKeyboard={byKeyboard} onReturnFocus={onReturnFocus} />
+          )}
+        </>
       ) : null}
       {tabs ? (
         <Tooltip side="bottom" offset={6} content="Tabs">

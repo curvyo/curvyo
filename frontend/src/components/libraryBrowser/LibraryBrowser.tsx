@@ -436,6 +436,11 @@ export function LibraryBrowser({ api, layout, onSwitchView, canvasRef, onReturnF
         licenceUrl: words.licence_url,
         author: words.author,
         facts: words.facts,
+        fontLicence: words.font_facts.font_licence,
+        credit: words.font_facts.credit,
+        glyphs: words.glyphs,
+        sizes: words.font_facts.sizes,
+        files: words.font_facts.files,
       },
     });
   };

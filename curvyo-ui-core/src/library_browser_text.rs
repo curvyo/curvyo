@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use curvyo_library_core::Failure;
 
-use crate::library_browser::{BrowseItem, BrowseList, BrowseSource, ItemKind};
+use crate::library_browser::{BrowseItem, BrowseList, BrowseSource, FontFacts, ItemKind};
 use crate::library_online::SearchView;
 use crate::library_online_text::{counted, licence_line};
 
@@ -175,6 +175,10 @@ pub struct TileWords {
     pub colour: Option<bool>,
     /// A font's state: `install`, `installed`, `update` or `gone`; empty for the others.
     pub install: String,
+    /// A font's place rows: Font licence, Credit, Sizes and Files (UX notes 28.4).
+    pub font_facts: FontFacts,
+    /// A font's glyph count (0: none).
+    pub glyphs: u32,
 }
 
 fn humane(name: &str) -> String {
@@ -267,6 +271,8 @@ pub fn tile_words(
         picture: item.picture,
         colour,
         install: item.install.clone(),
+        font_facts: item.font_facts.clone(),
+        glyphs: item.glyphs,
     }
 }
 

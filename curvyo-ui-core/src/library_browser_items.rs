@@ -52,6 +52,7 @@ pub(crate) fn item(kind: ItemKind, name: &str, source: usize) -> BrowseItem {
         author: String::new(),
         install: String::new(),
         glyphs: 0,
+        font_facts: crate::library_browser::FontFacts::default(),
     }
 }
 

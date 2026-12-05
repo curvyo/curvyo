@@ -13,14 +13,17 @@ use crate::tool_feeds::MAX_FEED_ROWS;
 use crate::tools::Tool;
 use crate::units::Rpm;
 
-/// The tool record format: 1, the first of the `tools/` directory (CN22).
-pub const TOOL_FORMAT_VERSION: u64 = 1;
+/// The newest tool record format this build reads: 2, which adds a V-bit's `cutting_length_mm`
+/// (criterion 132, CN50). Format 1 was the first of the `tools/` directory (CN22).
+pub const TOOL_FORMAT_VERSION: u64 = 2;
+/// The format of every record but a V-bit's: the lowest version that holds the content.
+const BASE_FORMAT_VERSION: u64 = 1;
 /// The largest tool record text that is read: 64 KiB (criterion 67).
 pub const MAX_TOOL_BYTES: usize = 64 * 1024;
 /// The directory of the tool records in the app data directory (Frage 433 A).
 pub const TOOLS_DIR: &str = "tools";
 /// The keys a stored tool may hold.
-const TOOL_KEYS: [&str; 12] = [
+const TOOL_KEYS: [&str; 13] = [
     "kind",
     "diameter_mm",
     "flutes",
@@ -30,6 +33,7 @@ const TOOL_KEYS: [&str; 12] = [
     "step_down_mm",
     "angle_deg",
     "tip_mm",
+    "cutting_length_mm",
     "name",
     "named",
     "feeds",
@@ -72,17 +76,17 @@ fn damaged(reason: &str) -> ToolError {
 /// The tool the record file `file_name` holds.
 ///
 /// # Errors
-/// [`ToolError::Newer`] above format 1 or for a `kind` this build does not know;
+/// [`ToolError::Newer`] above format 2 or for a `kind` this build does not know;
 /// [`ToolError::Damaged`] with one reason for a text over 64 KiB, another family's kind, an
 /// unknown key, a value of the wrong type or out of its range (spindle 1 to 100,000 rpm), a name
 /// over 40 characters, over 100 Feeds rows or an id that differs from the file name. Nothing is
 /// written on read.
 pub fn read_tool_record(file_name: &str, text: &str) -> Result<LibraryTool, ToolError> {
-    let (value, _) = open_family(
+    let (value, version) = open_family(
         text,
         MAX_TOOL_BYTES,
         Family::Cnc,
-        TOOL_FORMAT_VERSION,
+        BASE_FORMAT_VERSION,
         TOOL_FORMAT_VERSION,
     )
     .map_err(|error| match error {
@@ -97,7 +101,9 @@ pub fn read_tool_record(file_name: &str, text: &str) -> Result<LibraryTool, Tool
     if record_id(file_name) != Some(json.id.as_str()) {
         return Err(damaged("The id differs from the file name."));
     }
-    if json.tool.keys().any(|k| !TOOL_KEYS.contains(&k.as_str())) {
+    // Format 1 has no cutting length: a build that reads only format 1 refuses the key as unknown.
+    let late_key = version == BASE_FORMAT_VERSION && json.tool.contains_key("cutting_length_mm");
+    if late_key || json.tool.keys().any(|k| !TOOL_KEYS.contains(&k.as_str())) {
         return Err(damaged("A value is missing, unknown or of the wrong type."));
     }
     let rows = json
@@ -133,8 +139,14 @@ pub fn write_tool_record(tool: &LibraryTool) -> String {
         _ => Map::new(),
     };
     entry.remove("id");
+    // Only a V-bit carries the new key, so only its record needs format 2 (CN50).
+    let format_version = if entry.contains_key("cutting_length_mm") {
+        TOOL_FORMAT_VERSION
+    } else {
+        BASE_FORMAT_VERSION
+    };
     pretty(&RecordJson {
-        format_version: TOOL_FORMAT_VERSION,
+        format_version,
         id: tool.tool.id.clone(),
         kind: Family::Cnc.key().to_owned(),
         modified: tool.modified,

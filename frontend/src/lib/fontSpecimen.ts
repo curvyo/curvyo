@@ -2,14 +2,9 @@
 // font's name in whole font units. Only its `viewBox` and path data are read and drawn again as
 // our own markup, so nothing else of a fetched file ever enters the page.
 import { onlineFontPicture } from "@/lib/onlineApi";
+import { specimenLoader, type Specimen } from "@/lib/specimenLoader";
 
-/** The drawable part of a specimen. */
-export interface Specimen {
-  viewBox: [number, number, number, number];
-  paths: string[];
-}
-
-const held = new Map<string, Promise<Specimen | null>>();
+export type { Specimen };
 
 /** Reads `svg`'s viewBox and path data; `null` when it has none. */
 export function readSpecimen(svg: string): Specimen | null {
@@ -28,16 +23,5 @@ export function readSpecimen(svg: string): Specimen | null {
   return { viewBox: [box[0], box[1], box[2], box[3]], paths };
 }
 
-/** The specimen of the font at `path` of source `key`, fetched once per session. */
-export function fontSpecimen(key: string, path: string): Promise<Specimen | null> {
-  const id = `${key}\u001f${path}`;
-  let found = held.get(id);
-  if (!found) {
-    found = onlineFontPicture(key, path, "specimen").then(
-      (bytes) => (bytes.length === 0 ? null : readSpecimen(new TextDecoder().decode(bytes))),
-      () => null,
-    );
-    held.set(id, found);
-  }
-  return found;
-}
+/** The specimen of the font at `path` of source `key`; `null` when it cannot be fetched or read. */
+export const fontSpecimen = specimenLoader((key, path) => onlineFontPicture(key, path, "specimen"), readSpecimen);

@@ -49,6 +49,7 @@ fn item(kind: ItemKind, name: &str, source: u32) -> BrowseItem {
         author: String::new(),
         install: String::new(),
         glyphs: 0,
+        font_facts: curvyo_ui_core::library_browser::FontFacts::default(),
     }
 }
 

@@ -13,6 +13,7 @@ import {
   LayoutGrid,
   Lock,
   Plus,
+  RefreshCw,
   TriangleAlert,
   X,
 } from "lucide-react";
@@ -56,6 +57,7 @@ import {
   templateSlotSource,
 } from "@/lib/libraryLoad";
 import { registerInstalledFont } from "@/lib/catalogueFonts";
+import { failureLine, runInstallAll, type InstallItem } from "@/lib/installAll";
 import { IntoSlotButton, IntoSlotList } from "@/components/IntoSlotList";
 import { intoSlotListHeight } from "@/lib/intoSlot";
 import { BROWSE_BUTTON_ID, notifyLibraryChanged, onBrowserFetched, toggleBrowser, useBrowserOpen } from "@/lib/libraryBrowserStore";
@@ -192,6 +194,8 @@ function PagePicture({ row }: { row: LibraryRow }) {
 
 export function LibraryTab({ getSession, sync, canvasRef, showNotice, onSubject, onReturnFocus }: LibraryTabProps) {
   const [rows, setRows] = useState<LibraryRow[]>([]);
+  const rowsNow = useRef<LibraryRow[]>([]);
+  rowsNow.current = rows;
   const [count, setCount] = useState<number | null>(null);
   const [unreadable, setUnreadable] = useState(false);
   const [focusKey, setFocusKey] = useState<string | null>(null);
@@ -210,6 +214,10 @@ export function LibraryTab({ getSession, sync, canvasRef, showNotice, onSubject,
   const [keyStoreLine, setKeyStoreLine] = useState("");
   const [refreshing, setRefreshing] = useState<ReadonlySet<string>>(new Set());
   const [announce, setAnnounce] = useState("");
+  // Install all of a stitch font source: its progress, its Cancel and the fonts that failed.
+  const [installing, setInstalling] = useState<{ source: string; done: number; total: number } | null>(null);
+  const [installFailed, setInstallFailed] = useState<{ source: string; items: InstallItem[] } | null>(null);
+  const cancelInstall = useRef(false);
   const searchTicket = useRef(0);
   /** A row to focus once the rows hold it (an added source); Add source... after the form closes. */
   const focusWhenListed = useRef<string | null>(null);
@@ -492,6 +500,41 @@ export function LibraryTab({ getSession, sync, canvasRef, showNotice, onSubject,
   const importIcon = (row: LibraryRow, cell: IconCell, at: DropAt) =>
     importLibraryIcon(loadContext, row.source, cell.prefix, cell.name, sourceNameOf(row), at);
 
+  /** Install all (`specs/0160-embroidery` criterion 185): the fonts one after another as one Install
+   * each, a failed font skipped and named in one line at the end. */
+  const installAllOf = (source: string, items: InstallItem[]) => {
+    cancelInstall.current = false;
+    setInstallFailed(null);
+    void runInstallAll(
+      items,
+      async (item) => {
+        const held = rowsNow.current.find((r) => r.kind === "font" && r.source === source && r.path.join("/") === item.path);
+        if (held?.online?.font_action === "installed") {
+          return "skipped";
+        }
+        const answer = await installOnlineFont(source, item.path);
+        if (answer.kind !== "installed") {
+          return "failed";
+        }
+        const notice = await registerInstalledFont(answer).catch(() => null);
+        if (notice) {
+          setRefusal(notice);
+        }
+        return "installed";
+      },
+      () => cancelInstall.current,
+      (done, total) => {
+        setInstalling({ source, done, total });
+        setAnnounce(done < total ? `Installing ${done + 1} of ${total}` : "");
+        refreshNow.current();
+      },
+    ).then((result) => {
+      setInstalling(null);
+      setInstallFailed(result.failed.length > 0 ? { source, items: result.failed } : null);
+      refreshNow.current();
+    });
+  };
+
   const refreshSource = (row: LibraryRow) => {
     setRefreshing((now) => new Set(now).add(row.source));
     forgetOnlineIcons(row.source);
@@ -562,6 +605,16 @@ export function LibraryTab({ getSession, sync, canvasRef, showNotice, onSubject,
       }, () => refreshNow.current());
     },
     refresh: refreshSource,
+    installAll: (row) => {
+      const items = row.online?.install_all?.items;
+      if (items && !installing) {
+        installAllOf(row.source, items);
+      }
+    },
+    cancelInstallAll: () => {
+      cancelInstall.current = true;
+    },
+    installing,
     token: (row) => {
       setAddingSource(false);
       setTokenFor({ source: row.source, name: row.name, hasToken: row.online?.token.private === true });
@@ -734,6 +787,17 @@ export function LibraryTab({ getSession, sync, canvasRef, showNotice, onSubject,
         </button>
       </Tooltip>
       </div>
+      {installFailed ? (
+        <AlertLine className="library-keystore-line" announce={false}>
+          <CircleAlert {...GLYPH} aria-hidden="true" style={{ color: "var(--destructive)" }} />
+          <span className="min-w-0 flex-1 truncate" title={failureLine(installFailed.items)}>
+            {failureLine(installFailed.items)}
+          </span>
+          <Button icon={RefreshCw} size="bar" className="h-6 text-xs" onClick={() => installAllOf(installFailed.source, installFailed.items)}>
+            Retry
+          </Button>
+        </AlertLine>
+      ) : null}
       {isTauri && keyStoreLine ? (
         <AlertLine className="library-keystore-line">
           <CircleAlert {...GLYPH} aria-hidden="true" style={{ color: "var(--destructive)" }} />

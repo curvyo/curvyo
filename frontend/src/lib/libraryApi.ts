@@ -40,6 +40,8 @@ export interface OnlineExtra {
   font_note: string;
   /** A stitch font row's action (`specs/0160-embroidery` criterion 176): install, update, installed or empty. */
   font_action: string;
+  /** A catalogue source row's Install all (criterion 185); absent below two fonts to install. */
+  install_all: { count: number; size: string; label: string; items: { path: string; name: string }[] } | null;
   thumbnail: boolean;
   loadable: boolean;
   cells: IconCell[];

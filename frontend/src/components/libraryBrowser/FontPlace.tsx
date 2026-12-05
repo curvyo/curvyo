@@ -68,8 +68,12 @@ export function FontPlace({ font, onLicence }: { font: FontPlaceOf; onLicence: (
         ""
       ),
     ],
+    ["Font licence", font.fontLicence],
     ["Author", font.author],
-    ["Font", font.facts],
+    ["Credit", font.credit],
+    ["Glyphs", font.glyphs > 0 ? String(font.glyphs) : ""],
+    ["Sizes", font.sizes],
+    ["Files", font.files],
   ];
   return (
     <div
@@ -81,7 +85,7 @@ export function FontPlace({ font, onLicence }: { font: FontPlaceOf; onLicence: (
     >
       <div className="max-w-[640px] select-text">
         <div className={`${CARD} flex justify-center`} style={{ height: 160 }}>
-          <FontSpecimen host={font.host} path={font.path.join("/")} width={600} height={128} />
+          <FontSpecimen host={font.host} path={font.path.join("/")} name={font.name} width={600} height={128} />
         </div>
         <StitchPreview font={font} />
         <dl className="mt-4 grid grid-cols-[96px_1fr] gap-y-1">

@@ -5,6 +5,7 @@
 // server through the vite harness of `machinesTabRows.test.ts`.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 
 import { areaLine, plainLines, plainValue } from "../src/lib/machineFieldLines.ts";
@@ -150,6 +151,36 @@ test("P2 20: the plotter's rarer kinds sit in the second row, named cut kinds", 
   assert.match(html, /aria-label="More cut kinds"/);
   assert.doesNotMatch(html, /aria-label="Wavy"/, "row 2 is closed");
   assert.match(html, /aria-label="Score"/);
+});
+
+test("0160 195 to 197: the kind group's >> shows the extras beside it and << after them", async () => {
+  const k = (kind: string, secondRow: boolean) => ({ kind, description: `Creates ${kind}`, secondRow });
+  const kinds = [k("cut", false), k("wavy", true), k("perforate", true), k("score", false), k("deboss", true)];
+  const props = { kinds, onPress: noop };
+  const closed = await render("/src/components/OperationKindGroup.tsx", "OperationKindGroup", {
+    ...props,
+    row2: { open: false, onToggle: noop, controls: "more" },
+  });
+  assert.match(closed, /aria-label="More cut kinds"[^>]*aria-expanded="false"/);
+  assert.doesNotMatch(closed, /aria-label="Wavy"|Fewer cut kinds/, "closed, the extras are not in the DOM");
+  assert.ok(closed.indexOf('aria-label="Score"') < closed.indexOf("More cut kinds"), ">> is the last control of the kinds");
+  const open = await render("/src/components/OperationKindGroup.tsx", "OperationKindGroup", {
+    ...props,
+    row2: { open: true, onToggle: noop, controls: "more" },
+  });
+  const at = (label: string) => open.indexOf(`aria-label="${label}"`);
+  assert.ok(at("Score") < at("Wavy") && at("Wavy") < at("Perforate") && at("Perforate") < at("Deboss") && at("Deboss") < at("Fewer cut kinds"));
+  assert.match(open, /aria-label="Fewer cut kinds"[^>]*aria-expanded="true"[^>]*aria-controls="more"/);
+  assert.match(open, /id="more"[^>]*role="group"/);
+  assert.doesNotMatch(open, /More cut kinds"[^>]*aria-expanded/, "one expander only");
+});
+
+test("0160 197: the Text bar keeps its chevron expander and no kind row 2 exists any more", async () => {
+  const bar = readFileSync(new URL("../src/components/SelectToolbar.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(bar, /OperationKindRow2/);
+  const group = readFileSync(new URL("../src/components/OperationKindGroup.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(group, /ChevronsDown|ExpandButton/);
+  assert.match(readFileSync(new URL("../src/components/TextBar.tsx", import.meta.url), "utf8"), /ChevronsDown/);
 });
 
 test("Frage MF-MOTIF-GREY A: Set motif is hidden while it cannot act", async () => {

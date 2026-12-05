@@ -91,7 +91,7 @@ export function ItemPreview({
     <div className="relative flex items-center justify-center overflow-hidden" style={{ width: size, height: size }}>
       {words.kind === "font" ? (
         words.picture ? (
-          <FontSpecimen host={words.host} path={words.path.join("/")} width={size} height={size} />
+          <FontSpecimen host={words.host} path={words.path.join("/")} name={words.name} width={size} height={size} />
         ) : (
           <span className="px-1 text-center text-sm text-[var(--toolbar-icon)]">{words.name}</span>
         )

@@ -3,7 +3,9 @@
 
 use curvyo_library_core::{Failure, FontCatalogueEntry};
 
-use crate::library_online::{OnlineExtra, OnlineSourceView, OnlineView, kind_glyph};
+use crate::library_online::{
+    InstallAll, InstallItem, OnlineExtra, OnlineSourceView, OnlineView, kind_glyph,
+};
 use crate::library_online_text::{licence_line, size_text, size_words};
 use crate::library_tree::{LibraryRow, RowKind, matched, plain_row, row_key};
 
@@ -61,6 +63,39 @@ pub(crate) fn push_fonts(
             ));
         }
     }
+}
+
+/// Install all of a source row: the fonts the search shows that are not installed, offered while
+/// there are at least two (`specs/0160-embroidery` criterion 185).
+pub(crate) fn install_all(source: &OnlineSourceView<'_>, query: &str) -> Option<InstallAll> {
+    let catalogue = source.catalogue?;
+    let todo: Vec<&FontCatalogueEntry> = catalogue
+        .fonts
+        .iter()
+        .filter(|e| kept(e, query))
+        .filter(|e| {
+            matches!(
+                source.fonts.get(&e.path),
+                None | Some(FontInstall::Failed { update: false, .. })
+            )
+        })
+        .collect();
+    if todo.len() < 2 {
+        return None;
+    }
+    let bytes: u64 = todo.iter().map(|e| e.ttf_size + e.stitch_size).sum();
+    Some(InstallAll {
+        count: todo.len(),
+        size: size_text(bytes),
+        label: format!("{} fonts, {}", todo.len(), size_words(bytes)),
+        items: todo
+            .iter()
+            .map(|e| InstallItem {
+                path: e.path.clone(),
+                name: e.name.clone(),
+            })
+            .collect(),
+    })
 }
 
 fn kept(entry: &FontCatalogueEntry, query: &str) -> bool {

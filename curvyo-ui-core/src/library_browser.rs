@@ -140,6 +140,29 @@ pub struct BrowseItem {
     /// A font's glyph count.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub glyphs: u32,
+    /// A font's place rows: the underlying font's licence, the credit, the size range and the files
+    /// kept (`specs/0160-embroidery` UX notes 28.4); each empty when the index states none.
+    #[serde(default, skip_serializing_if = "FontFacts::is_empty")]
+    pub font_facts: FontFacts,
+}
+
+/// The rows of a stitch font's place that the tile does not say.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FontFacts {
+    /// The licence of the font it was made from ("OFL 1.1").
+    pub font_licence: String,
+    /// The credit text.
+    pub credit: String,
+    /// The size range ("75 to 150 %").
+    pub sizes: String,
+    /// The files kept ("450 KB and 38 KB").
+    pub files: String,
+}
+
+impl FontFacts {
+    fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]

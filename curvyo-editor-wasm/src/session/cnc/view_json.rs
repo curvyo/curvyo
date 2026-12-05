@@ -405,6 +405,13 @@ fn rows(page: &CncPage, job: &CncJobView) -> Vec<Value> {
                     Some(OpKind::Drill) => put("peck_mm", Value::from(s.peck.get())),
                     Some(OpKind::VCarve) => {
                         put("max_depth_mm", Value::from(s.depth.get()));
+                        // The Max depth bar ends at the bit's cutting length unless the maker
+                        // may go deeper (criteria 133, 134).
+                        put("go_deeper", Value::from(s.go_deeper));
+                        put(
+                            "maxDepth",
+                            Value::from(s.depth_limit(&page.tools, page.depth_limit_mm())),
+                        );
                     }
                     None => {}
                 }
@@ -515,6 +522,33 @@ fn report_checks(page: &CncPage, job: &CncJobView, out: &mut Vec<Value>) {
     }
 }
 
+/// The warn checks of the V-carves whose Max depth passes their bit's cutting length (criteria
+/// 133, 134): never a block, and the stored value is never rewritten.
+fn deeper_checks(page: &CncPage, out: &mut Vec<Value>) {
+    for op in &page.operations {
+        if CncPage::kind_of(op) != Some(OpKind::VCarve) {
+            continue;
+        }
+        let (s, _) = page.settings_of(op);
+        let Some(cut) = page
+            .tools
+            .iter()
+            .find(|t| t.id == s.tool)
+            .and_then(Tool::cutting_depth)
+        else {
+            continue;
+        };
+        if s.depth.get() > cut + 1e-9 {
+            out.push(json!({
+                "severity": "warn",
+                "text": curvyo_cnc_core::deeper_than_bit_text(&op.name, s.depth.get(), cut, s.go_deeper),
+                "items": [],
+                "operation": op.id.full_id(),
+            }));
+        }
+    }
+}
+
 fn checks(page: &CncPage, job: &CncJobView) -> Vec<Value> {
     let mut out = Vec::new();
     let block = |text: String, items: &[curvyo_document_core::NodeId], op: Option<String>| json!({"severity": "block", "text": text, "items": items, "operation": op});
@@ -568,6 +602,7 @@ fn checks(page: &CncPage, job: &CncJobView) -> Vec<Value> {
         out.push(json!({"severity": "warn", "text": curvyo_cnc_core::outside_stock_text(&op.name), "items": [], "operation": op.id.full_id()}));
     }
     report_checks(page, job, &mut out);
+    deeper_checks(page, &mut out);
     // Criterion 64 and CN22: the page's Material and the spindle speed, warnings only.
     for text in page.tool_checks() {
         out.push(json!({"severity": "warn", "text": text, "items": [], "operation": null}));

@@ -58,6 +58,7 @@ fn list(count: usize) -> BrowseList {
                 author: String::new(),
                 install: String::new(),
                 glyphs: 0,
+                font_facts: curvyo_ui_core::library_browser::FontFacts::default(),
             }
         })
         .collect();

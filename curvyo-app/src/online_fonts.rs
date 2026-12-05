@@ -211,8 +211,8 @@ impl OnlineState {
     ) -> Option<std::sync::Arc<Vec<u8>>> {
         let key = entry.key();
         let slot = (path.to_owned(), file as u8);
-        if let Some(done) = self.with(&key, |held| held.font_pictures.get(&slot).cloned()) {
-            return done;
+        if let Some(Some(done)) = self.with(&key, |held| held.font_pictures.get(&slot).cloned()) {
+            return Some(done);
         }
         let listed: FontCatalogueEntry = self.with(&key, |held| {
             held.catalogue
@@ -225,9 +225,13 @@ impl OnlineState {
             })
             .ok()
             .map(std::sync::Arc::new);
-        self.with(&key, |held| {
-            held.font_pictures.insert(slot, bytes.clone());
-        });
+        // Only a picture that came is kept: a failure (offline, a busy host) is asked again by the
+        // next tile or place, so a tile never stays without its specimen for the session.
+        if bytes.is_some() {
+            self.with(&key, |held| {
+                held.font_pictures.insert(slot, bytes.clone());
+            });
+        }
         bytes
     }
 

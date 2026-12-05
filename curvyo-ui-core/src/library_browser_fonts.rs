@@ -3,10 +3,10 @@
 
 use curvyo_library_core::SourceKind;
 
-use crate::library_browser::{BrowseItem, BrowseList, ItemKind};
+use crate::library_browser::{BrowseItem, BrowseList, FontFacts, ItemKind};
 use crate::library_browser_items::item;
 use crate::library_online::{FontInstall, OnlineSourceView};
-use crate::library_online_text::size_text;
+use crate::library_online_text::{licence_line, size_text};
 
 /// The state word of a font item as the maker reads it in the accessible name.
 pub(crate) fn install_word(install: &str) -> &'static str {
@@ -74,6 +74,20 @@ pub(crate) fn push_fonts(list: &mut BrowseList, view: &OnlineSourceView<'_>, at:
             author: entry.author.clone(),
             install: install.to_owned(),
             glyphs: entry.glyphs,
+            font_facts: FontFacts {
+                font_licence: entry
+                    .underlying_licence
+                    .as_ref()
+                    .map(|l| licence_line(Some(l)).0)
+                    .unwrap_or_default(),
+                credit: entry.credit.clone().unwrap_or_default(),
+                sizes: format!("{} to {} %", entry.scale_percent[0], entry.scale_percent[1]),
+                files: format!(
+                    "{} and {}",
+                    size_text(entry.ttf_size),
+                    size_text(entry.stitch_size)
+                ),
+            },
             ..item(ItemKind::Font, &entry.name, at)
         });
     }
