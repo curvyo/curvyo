@@ -1,6 +1,6 @@
 # Connector network: GRBL over TCP and the connector found by mDNS
 
-Status: Ready (slices 1, 1b, 2 and 3; `adrs.md`, ADR 0112 and `ux-notes.md` exist; Fragen 534 to 536 answered 2026-12-05; Fragen 537, 538 and 539 open at their default A)
+Status: Ready (slices 1, 1b, 2 and 3; `adrs.md`, ADR 0112 and `ux-notes.md` exist; Fragen 534 to 539 answered 2026-12-05, 537 A, 538 A, 539 A)
 Priority: Should
 Origin: Customer request of 2026-12-05. Translated: "(1) The connector needs network support to the machine: the only thing I can test is the Ortur Laser Master 3, and that one is reachable over Wi-Fi only. (2) The connector should announce itself with mDNS so the app finds it without typing an address; on Linux through Avahi over D-Bus with zbus, other platforms later." Decided by the customer: `zbus` on Linux (2026-12-05). Answers of 2026-12-05: Frage 534 A, Frage 535 A (advertise on by default, the customer's choice against the Proposal B), Frage 536 A.
 
@@ -15,7 +15,7 @@ What other tools do: LightBurn and LaserGRBL offer "TCP/IP" next to USB for Wi-F
 - A controller kind **`grbl-tcp`** in `connector.toml` (`CONFIG_FORMAT` goes to 3 with a `host` and a `port` key for this kind only, see Format below). The connector connects to the machine at `host:port`; Home, jog, frame, job, progress, status line, Require Home and the pause/stop behaviour are those of `grbl-serial` (`0127`, `0118`). (Slice 1, connector.)
 - **Slice 1b (app):** the Connector program group of `0169` gets a **Network machine** choice in its Controller pick, with Host and Port rows, in the Start form (desktop app) and in the Copy form (both builds). The pick reads **"Controller"** instead of "Serial port" (NW1). (Proposal; `ux-notes.md` sections 2 and 6 decide the form.)
 - **Slice 2 (app):** the Connector program group gets the switch **Announce on the local network** beside Reachable from other computers, on by default (Frage 535 A), shown only while Reachable is on (Frage 538 A).
-- **Slice 3 (app):** the connector address of the Machines tab gets a **Find connectors** button (Linux desktop only) that opens a **Discovered** list of connectors found on the local network; the search runs only while the list is open (Frage 537 default); choosing one fills the address and starts pairing as today (`0064`, `0128`). Typing an address still works.
+- **Slice 3 (app):** the connector address of the Machines tab gets a **Find connectors** button (Linux desktop only) that opens a **Discovered** list of connectors found on the local network; the search runs only while the list is open (Frage 537 A); choosing one fills the address and starts pairing as today (`0064`, `0128`). Typing an address still works.
 - Nothing else changes: the wire protocol, jobs, roles and pairing are the same.
 
 ## New operations (one-line meanings, for the customer to veto)
@@ -29,11 +29,11 @@ What other tools do: LightBurn and LaserGRBL offer "TCP/IP" next to USB for Wi-F
 1. **Slice 1, `grbl-tcp` (connector; no app change in this slice):** criteria 1 to 11. The app changes of the Network machine pick are slice 1b, so this slice is tried with a hand-written `connector.toml`: `kind = "grbl-tcp"`, start the connector, check what the Ortur answers to `?` on `host:port`, and drive it from the existing app over Wi-Fi.
 1b. **Slice 1b, Network machine pick (app):** criteria 29 to 37; depends on slice 1. Try: Machines tab, Connector program group, Controller: Network machine, Host and Port typed, Start; the Ortur over Wi-Fi with no file editing.
 2. **Slice 2, advertise on Linux (connector) and the Announce switch (app):** criteria 12 to 22, 28, and 38 to 40.
-3. **Slice 3, Discovered list (app):** criteria 23 to 27 and 41 to 48; depends on slice 2; Frage 536 answered A, Frage 537 at its default.
+3. **Slice 3, Discovered list (app):** criteria 23 to 27 and 41 to 48; depends on slice 2; Frages 536 and 537 answered A.
 
 Slices 1 and 2 are testable without the Discovered list: slice 1 with a hand-written file, slice 2 with `avahi-browse -r _curvyo-conn._tcp`. Slices 1b, 2 and 3 are the first changes the maker sees in the Machines tab; slice 3 is the first with the Find connectors button. One PR per slice that can be tried (CLAUDE.md §4).
 
-## Decisions (open, with defaults)
+## Decisions (answered 2026-12-05)
 
 **Frage 534 (CONNECTOR-GRBL-NET): Which transport does `grbl-tcp` speak? (Answered A, 2026-12-05.)**
 - A: A raw TCP line stream: GRBL lines out, replies in, the same bytes as over serial. `host` and `port` are configurable.
@@ -46,21 +46,21 @@ Slices 1 and 2 are testable without the Discovered list: slice 1 with a hand-wri
 **Frage 536 (CONNECTOR-DISCOVER-APP): When does the app list discovered connectors? (Answered A, 2026-12-05.)**
 - A: Slice 3 follows slices 1, 1b and 2 on the same epic (Discovered list beside the connector address).
 
-**Frage 537 (CONNECTOR-BROWSE): When does the app search the network for connectors? (Open, default A.)**
+**Frage 537 (CONNECTOR-BROWSE): When does the app search the network for connectors? (Answered A, 2026-12-05.)**
 - A: Only while the Find connectors list is open (nothing is browsed otherwise). Built as `ux-notes.md` section 5.2.
 - B: Always, in the background.
 - C: A Search button in the add flow.
-- Recommendation: A. Default if unanswered: A.
+- Recommendation: A. Answered: A.
 
-**Frage 538 (CONNECTOR-ANNOUNCE-REACHABLE): Is Announce shown next to Reachable, and is Reachable on by default? (Open, default A.)**
+**Frage 538 (CONNECTOR-ANNOUNCE-REACHABLE): Is Announce shown next to Reachable, and is Reachable on by default? (Answered A, 2026-12-05.)**
 - A: Announce sits next to Reachable and is shown only while Reachable is on. Reachable stays off by default, so with the defaults the app's own connector does not announce until the maker turns Reachable on (UX M2, NW5).
 - B: Reachable is on by default. This changes accepted 0169 behaviour and opens the listen port to the LAN on every default start.
-- Recommendation: A. Default if unanswered: A.
+- Recommendation: A. Answered: A.
 
-**Frage 539 (CONNECTOR-SOCKET-NOTE): Does the Network machine form say anything about the open GRBL socket and buffered lines? (Open, default A.)**
+**Frage 539 (CONNECTOR-SOCKET-NOTE): Does the Network machine form say anything about the open GRBL socket and buffered lines? (Answered A, 2026-12-05.)**
 - A: No text (NW14). The fact belongs to the machine, and a standing sentence is a hint; the customer's rule of 2026-10-16 forbids hint labels.
 - B: One muted 12px line under Port while Network machine is chosen.
-- Recommendation: A. Default if unanswered: A.
+- Recommendation: A. Answered: A.
 
 ## Format
 
@@ -152,13 +152,13 @@ Slice 3, Discovered list (app; criteria written to default Frage 536 A):
 
 ## Open questions
 
-Frages 537, 538 and 539 are open at their default A (see Decisions). Fragen 534 to 536 are answered.
+Fragen 534 to 539 are answered (537 A, 538 A, 539 A; see Decisions). Nothing is open.
 
 Proposals, vetoable at the demo: TXT keys (criterion 13), no host in logs (10), Network machine pick in the Controller pick (29 to 37), Homing timeout stays visible under Network machine (34), `searching` and `local` fields in the host's answer (44, 47; the architect fixes the shape, `ux-notes.md` M6), and NW1 to NW14 of `ux-notes.md` section 6.
 
 ## UX notes
 
-See `specs/0173-connector-network/ux-notes.md` (ux-engineer, 2026-12-05): the Network machine pick and its rows (sections 2 and 2.2), the Announce switch (section 3), the Find connectors button and its list with states and keyboard rules (section 5), the design-system rows (section 8). Its mismatches M1 to M8 are resolved in this spec: M1 and M2 by Frages 539 and 538 (default A), M3 by the Find connectors list (Out of scope), M4 and M5 by slice 1b and criteria 33 to 36, M7 by the architect's ADR amendment (Format), M8 by criterion 25.
+See `specs/0173-connector-network/ux-notes.md` (ux-engineer, 2026-12-05): the Network machine pick and its rows (sections 2 and 2.2), the Announce switch (section 3), the Find connectors button and its list with states and keyboard rules (section 5), the design-system rows (section 8). Its mismatches M1 to M8 are resolved in this spec: M1 and M2 by Frages 539 and 538 (answered A), M3 by the Find connectors list (Out of scope), M4 and M5 by slice 1b and criteria 33 to 36, M7 by the architect's ADR amendment (Format), M8 by criterion 25.
 
 ## Links
 

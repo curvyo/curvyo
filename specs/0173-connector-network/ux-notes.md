@@ -1,6 +1,6 @@
 # 0173 Connector network: UX notes
 
-ux-engineer, 2026-12-05. Written for `specification.md` (Ready) with Frage 534 A, 535 A and 536 A answered and Frage 537 at its default A, `adrs.md` (NT1 to NT6, NS1 to NS7) and ADR 0112.
+ux-engineer, 2026-12-05. Written for `specification.md` (Ready) with Frage 534 A, 535 A and 536 A answered and Frage 537 answered A (2026-12-05), `adrs.md` (NT1 to NT6, NS1 to NS7) and ADR 0112.
 
 Built state read on 2026-12-05:
 - `frontend/src/components/workbench/MachineBody.tsx` (`ConnectionGroup`);
@@ -231,14 +231,14 @@ The unavailable line is muted, not `--destructive`. It describes this computer's
 
 ## 7. Mismatches for the product owner and the architect
 
-- **M1 (spec Out of scope, NT2):** the spec asks for the open-socket fact and the buffered-lines risk to be "said once in the settings form". That would be an explanatory text, which the customer rule of 2026-10-16 forbids. These notes add none (NW14). It is a customer question:
+- **M1 (spec Out of scope, NT2):** the spec asks for the open-socket fact and the buffered-lines risk to be "said once in the settings form". That would be an explanatory text, which the customer rule of 2026-10-16 forbids. These notes add none (NW14). It was a customer question, answered A (Frage 539, 2026-12-05):
   - A: no text.
   - B: one muted 12px line under Port while Network machine is chosen.
-  - Recommendation and default: A. The fact belongs to the machine, and a standing line is a hint.
-- **M2 (Frage 535 A against criterion 28 and 0169's default):** Reachable is off by default, so the app's own connector does not announce until Reachable is on. The customer chose A so that the app finds the connector at once. It is a customer question:
+  - Answered A (Frage 539, 2026-12-05). The fact belongs to the machine, and a standing line is a hint.
+- **M2 (Frage 535 A against criterion 28 and 0169's default):** Reachable is off by default, so the app's own connector does not announce until Reachable is on. The customer chose A so that the app finds the connector at once. It was a customer question, answered A (Frage 538, 2026-12-05):
   - A: accept. Reachable stays off by default, and announcing starts when the maker turns Reachable on.
   - B: Reachable on by default. This changes accepted 0169 behaviour and opens the listen port to the LAN on every default start.
-  - Recommendation and default: A. A connector for a Wi-Fi laser on this computer needs no LAN listener, and the one press that turns Reachable on is the deliberate step that also turns announcing on.
+  - Answered A (Frage 538, 2026-12-05). A connector for a Wi-Fi laser on this computer needs no LAN listener, and the one press that turns Reachable on is the deliberate step that also turns announcing on.
 - **M3 (slice 3, criterion 23):** the built UI has no "add-connector flow". The Find connectors list beside Connector address takes its role. The search window of Frage 537 A is that list being open (section 5.2).
 - **M4 (Network machine pick):** the spec lists it under "What changes in the demo", but no criterion covers it and no slice includes it (slice 1 is "connector only, no app change"). The PO adds criteria, for example: Network machine writes `grbl-tcp` with `host` and `port`; it reads back from a `curvyoctl` file; Start greys with "No host" / "No port"; the Copy form text. The PO also names the slice it ships in.
 - **M5 (spec "browser build shows the `connector.toml` text as today"):** NW2 adds Network machine to the Copy form, which makes that text.
