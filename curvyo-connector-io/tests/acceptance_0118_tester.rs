@@ -614,12 +614,14 @@ impl Drop for Pty {
 const WAIT: Duration = Duration::from_secs(25);
 
 fn bin() -> PathBuf {
+    // Cargo 1.100 puts test binaries under `target/<profile>/build/<crate>/<hash>/out/`, so the
+    // connector binary is found by walking up to the directory that holds it.
     let exe = std::env::current_exe().unwrap();
-    exe.parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("curvyo-connector-server")
+    exe.ancestors()
+        .skip(1)
+        .map(|dir| dir.join("curvyo-connector-server"))
+        .find(|path| path.is_file())
+        .expect("curvyo-connector-server is built next to the test binaries")
 }
 
 struct Rig {
