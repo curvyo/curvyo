@@ -278,7 +278,10 @@ impl Session {
             return self.select_live_readout();
         }
         if self.tool == Tool::Node {
-            return self.node_marquee_readout().or_else(|| self.bend_readout());
+            return self
+                .node_marquee_readout()
+                .or_else(|| self.bend_readout())
+                .or_else(|| self.node_move_readout());
         }
         if self.tool == Tool::Trace {
             return self.trace_mask_readout();

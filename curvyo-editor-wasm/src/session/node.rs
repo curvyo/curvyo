@@ -31,7 +31,7 @@ pub(super) fn control_view(path: &PathSnapshot) -> PathSnapshot {
 
 impl Session {
     pub(super) fn capture_node_spiro_sources(&mut self, paths: &[PathSnapshot], point: Point) {
-        let moved = self.node.snapping_points(paths, point);
+        let moved = self.node.snapping_points(paths, point, false);
         self.node_spiro_sources = moved
             .into_iter()
             .filter_map(|(id, _, _)| self.document.path(id))
@@ -118,9 +118,9 @@ impl Session {
         let Some(cursor) = self.pointer_position else {
             return;
         };
-        let Some(live) = self
-            .node
-            .live_drag(self.snapped_node_pointer(cursor), self.held.shift)
+        let Some(live) =
+            self.node
+                .live_drag_snapped(cursor, self.held.shift, self.node_snap_offset())
         else {
             return;
         };
@@ -307,7 +307,7 @@ impl Session {
         let cursor = self.pointer_position?;
         match self
             .node
-            .live_drag(self.snapped_node_pointer(cursor), self.held.shift)?
+            .live_drag_snapped(cursor, self.held.shift, self.node_snap_offset())?
         {
             LiveNodeDrag::Bend(bend) => Some(bend),
             LiveNodeDrag::Nodes { .. } | LiveNodeDrag::Handle { .. } => None,

@@ -52,7 +52,7 @@ impl Session {
         }
         let outcome = self
             .node
-            .pointer_up(&self.document, point.translated(correction), modifiers);
+            .pointer_up_snapped(&self.document, point, correction, modifiers);
         self.node_spiro_sources.clear();
         self.spiro_cache.borrow_mut().commit_node_previews();
         self.end_snapping_drag();
