@@ -196,7 +196,7 @@ pub fn connect_on(
         .and_then(|()| stream.set_nodelay(true))
         .map_err(|e| ClientError::Io(e.to_string()))?;
     let verifier = PinVerifier::new(mode);
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(crate::server_tls::ring_provider());
     let config = ClientConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(|e| ClientError::Tls(e.to_string()))?

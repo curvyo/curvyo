@@ -212,7 +212,7 @@ fn q11_another_protocol_version_is_named() {
 fn another_path_than_the_connector_path_gets_http_404() {
     let rig = rig(20);
     let verifier = curvyo_connector_io::pin_verifier::PinVerifier::new(PinMode::Capture);
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(curvyo_connector_io::server_tls::ring_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])
         .unwrap()
