@@ -17,7 +17,7 @@ pub struct ReversePlan {
 }
 
 /// `(locked, hidden)` of `id` or a node that holds it.
-fn inert(document: &Document, id: NodeId) -> (bool, bool) {
+pub(crate) fn inert(document: &Document, id: NodeId) -> (bool, bool) {
     let (mut locked, mut hidden) = (false, false);
     let mut current = Some(id);
     let mut steps = 0;

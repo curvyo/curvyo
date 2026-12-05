@@ -31,7 +31,7 @@ const LOOK: usize = 32;
 const KEPT_CORNER_DEGREES: f64 = 0.1;
 
 /// One outline to simplify: its anchors in document space and whether it is closed.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SimplifyOutline {
     /// The anchors, handles relative to the point.
     pub anchors: Vec<OutlineTriple>,
