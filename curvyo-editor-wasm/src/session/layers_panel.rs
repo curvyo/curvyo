@@ -537,6 +537,7 @@ fn row_json(row: &LayerRow, index: usize) -> Value {
         "id": row.id,
         "level": row.depth + 1,
         "kind": row.kind.code(),
+        "clip": row.clip,
         // The generator of a generated object, lower case: the host's glyph key ("gear", "box").
         "generator": row.generator.as_ref().map(|label| label.to_lowercase()),
         "name": row.name,

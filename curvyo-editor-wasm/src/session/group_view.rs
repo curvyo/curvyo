@@ -69,11 +69,14 @@ type HeldGroup = (Arc<[ObjectSnapshot]>, Vec<NodeId>, Option<GroupSelection>);
 impl Session {
     /// The group of the selection over `objects`, in every tool; kept in [`GroupMemo`] when
     /// `objects` is the session's own read, computed afresh over any other (a live edit's).
-    fn group_of(&self, objects: &[ObjectSnapshot]) -> Option<GroupSelection> {
+    pub(super) fn group_of(&self, objects: &[ObjectSnapshot]) -> Option<GroupSelection> {
         let compute = || {
-            SelectTool::group_of_with_artwork(objects, &self.selection, &|path| {
-                self.width_artwork(path)
-            })
+            SelectTool::group_of_with_artwork(
+                objects,
+                &self.selection,
+                &|path| self.width_artwork(path),
+                self.units().clip_mask(),
+            )
         };
         let read = self.objects();
         if !std::ptr::eq(objects, &raw const *read) {
@@ -151,11 +154,12 @@ impl Session {
                 .flat_map(|(at, unit)| unit.leaves.iter().map(move |&leaf| (leaf, at)))
                 .collect();
             let mut per_unit: Vec<Vec<[Point; 4]>> = vec![Vec::new(); selected_units.len()];
+            // A clip group's leaves count by their visible part (`0067` criterion 9).
             for object in objects.iter().filter(|o| selected.contains(&o.id())) {
                 if let Some(&at) = unit_of.get(&object.id())
-                    && let Some(bounds) = self.cached_oriented_bounds(object)
+                    && let Some(corners) = self.shown_corners(units.clip_mask(), object)
                 {
-                    per_unit[at].push(bounds.document_corners());
+                    per_unit[at].push(corners);
                 }
             }
             let boxes: Vec<[Point; 4]> = per_unit
@@ -387,10 +391,12 @@ impl Session {
                 let objects = self.objects();
                 let live = self.select_live_edit_in(&objects);
                 let live_objects = Self::live_objects_in(&objects, live.as_ref());
-                let group =
-                    SelectTool::group_of_with_artwork(&live_objects, &self.selection, &|path| {
-                        self.width_artwork(path)
-                    })?;
+                let group = SelectTool::group_of_with_artwork(
+                    &live_objects,
+                    &self.selection,
+                    &|path| self.width_artwork(path),
+                    self.units().clip_mask(),
+                )?;
                 let (sx, sy) = self
                     .select
                     .live_resize_factors(

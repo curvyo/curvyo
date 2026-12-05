@@ -166,8 +166,11 @@ impl Session {
         {
             return held.clone();
         }
-        let units =
-            Arc::new(Units::build(&self.document, context).with_inert(Arc::clone(&read.inert)));
+        let units = Arc::new(
+            Units::build(&self.document, context)
+                .with_inert(Arc::clone(&read.inert))
+                .with_clips(self.clip_mask(&read, context)),
+        );
         let objects = match context {
             // Placed pages are objects of the root, under the drawing (`specs/0100` criterion 17).
             None => {

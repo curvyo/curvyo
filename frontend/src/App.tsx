@@ -392,6 +392,7 @@ function Editor() {
               align={editor.align}
               guideState={editor.guideState}
               onToggleGuide={editor.toggleGuide}
+              clip={editor.clip}
               arcBar={editor.arcBar}
               operationKinds={{
                 buttons: operations.view?.selectBarKinds ?? null,
@@ -520,6 +521,7 @@ function Editor() {
         <CanvasNotice
           notice={editor.canvasNotice}
           groupDepth={editor.grouping.depth}
+          groupClipLevels={editor.clip.clipLevels}
           onLeaveToLevel={(level) => {
             editor.grouping.leaveToLevel(level);
             // The pressed crumb unmounts; keep the keyboard on the canvas.

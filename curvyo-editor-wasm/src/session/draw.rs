@@ -124,11 +124,25 @@ impl Session {
         }
         // A gradient on a laser page is drawn as its grey (`specs/0124-gradient-fill` crit. 10).
         let laser = self.laser_gradient_ids(objects);
-        curvyo_render_core::build_artwork_greyed(
-            &drawn(self, objects),
-            guides,
+        // Clip groups draw their content inside their clip; an entered one's clip is a
+        // marking-style line (`specs/0067-clipping` criteria 8, 10). The clips are this frame's,
+        // so a drag moves the visible region with them.
+        let (mut plan, marked) = self.clip_plan(objects);
+        let objects = self.clipped_geometry(objects, &mut plan);
+        let guides: std::borrow::Cow<'_, std::collections::HashSet<curvyo_document_core::NodeId>> =
+            if marked.is_empty() {
+                std::borrow::Cow::Borrowed(guides)
+            } else {
+                let mut all = guides.clone();
+                all.extend(marked);
+                std::borrow::Cow::Owned(all)
+            };
+        curvyo_render_core::build_artwork_clipped(
+            &drawn(self, &objects),
+            &guides,
             &|id| laser.contains(&id),
             view,
+            &plan,
         )
     }
 
@@ -364,9 +378,10 @@ impl Session {
                     })
                 })
                 .collect();
-            list.extend(swap.ghost(&ghost_objects, view));
+            list.extend(swap.ghost_shown(&ghost_objects, view, |old| self.ghost_shown(old)));
         } else {
-            list.extend(swap.ghost(&objects, view));
+            // A clip group leaves the ghost of its visible region (`0067` criterion 9).
+            list.extend(swap.ghost_shown(&objects, view, |old| self.ghost_shown(old)));
         }
         list.extend(clone_previews);
         // The texts on a carrier the Node tool drags follow it in the same frame (`0080`

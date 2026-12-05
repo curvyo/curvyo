@@ -12,6 +12,8 @@ interface CanvasNoticeProps {
   notice: CanvasNoticeState | null;
   /** How many groups deep the Select tool is (`specs/0023-groups`); the indicator is absent at 0. */
   groupDepth: number;
+  /** Per entered level: a clip group (`specs/0067-clipping`). */
+  groupClipLevels?: readonly boolean[];
   onLeaveToLevel: (level: number) => void;
   /** What a screen reader hears when a group is entered or left. */
   announcement: ContextAnnouncement;
@@ -36,6 +38,7 @@ interface CanvasNoticeProps {
 export function CanvasNotice({
   notice,
   groupDepth,
+  groupClipLevels = [],
   onLeaveToLevel,
   announcement,
   laserGroup = null,
@@ -86,7 +89,7 @@ export function CanvasNotice({
           </div>
         ) : null}
       </div>
-      <OpenGroups depth={laserGroup ? laserGroup.groups.length : groupDepth} onLeaveToLevel={onLeaveToLevel} laserGroup={laserGroup} />
+      <OpenGroups depth={laserGroup ? laserGroup.groups.length : groupDepth} onLeaveToLevel={onLeaveToLevel} laserGroup={laserGroup} clipLevels={groupClipLevels} />
       {persistent}
       <div role="status" aria-live="polite" className="sr-only">
         {announcement.text}

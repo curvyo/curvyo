@@ -122,6 +122,8 @@ pub struct Gpu {
     checker_pipeline: wgpu::RenderPipeline,
     /// Draws the overlay (editor decorations): no depth test, no writes.
     overlay_pipeline: wgpu::RenderPipeline,
+    /// Adds a clip group's clip to the stencil, and takes it off again (ADR 0109 §4).
+    clip_pipelines: (wgpu::RenderPipeline, wgpu::RenderPipeline),
     /// The image objects' textures and pipeline (`specs/0058-bitmap-import`).
     images: GpuImages,
     /// The gradient stop table, bind group 1 of the draw-list pipelines (ADR 0067 §2).
@@ -319,6 +321,10 @@ impl Gpu {
         let artwork_pipeline = pipeline(PipelineKind::Artwork);
         let checker_pipeline = pipeline(PipelineKind::Checker);
         let overlay_pipeline = pipeline(PipelineKind::Overlay);
+        let clip_pipelines = (
+            pipeline(PipelineKind::ClipAdd),
+            pipeline(PipelineKind::ClipRemove),
+        );
         let stops = StopTable::new(&device, &queue, stop_table_layout);
         let gradient_attributes = GradientAttributes::new(&device);
         let msaa_view = create_msaa_view(&device, &config, sample_count);
@@ -338,6 +344,7 @@ impl Gpu {
             artwork_pipeline,
             checker_pipeline,
             overlay_pipeline,
+            clip_pipelines,
             images,
             stops,
             gradient_attributes,
@@ -461,10 +468,12 @@ impl Gpu {
             draw_list.overlay_start() as u32,
             uploaded.count as u32,
         );
+        let clip_draws = clip_draws(draw_list);
         PreparedFrame {
             vertex_buffer: uploaded.buffer,
             gradient_buffer,
             image_draws,
+            clip_draws,
             ranges,
         }
     }
@@ -506,7 +515,10 @@ impl Gpu {
                         load: wgpu::LoadOp::Clear(1.0),
                         store: wgpu::StoreOp::Discard,
                     }),
-                    stencil_ops: None,
+                    stencil_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0),
+                        store: wgpu::StoreOp::Discard,
+                    }),
                 }),
                 timestamp_writes: None,
                 occlusion_query_set: None,
@@ -521,7 +533,7 @@ impl Gpu {
                     &mut pass,
                     (vertex_buffer, gradient_buffer),
                     prepared.ranges,
-                    &prepared.image_draws,
+                    (&prepared.image_draws, &prepared.clip_draws),
                 );
             }
         }
@@ -601,6 +613,8 @@ pub struct PreparedFrame {
     vertex_buffer: Option<wgpu::Buffer>,
     gradient_buffer: Option<wgpu::Buffer>,
     image_draws: ImageDraws,
+    /// The clip groups' starts and ends (ADR 0109 §4).
+    clip_draws: Vec<ClipDraw>,
     /// The checker end, the overlay start and the vertex count.
     ranges: (u32, u32, u32),
 }
@@ -653,14 +667,15 @@ impl Gpu {
     /// Issues the frame's draw calls: the checkerboard prefix when there is
     /// one (one call, however large the document or the zoom), the rest of the
     /// artwork with single coverage per layer, split at each image layer where the
-    /// image's quad is drawn (`specs/0058-bitmap-import` criterion 27), then the
+    /// image's quad is drawn (`specs/0058-bitmap-import` criterion 27) and at each clip group's
+    /// start and end, where its clip goes into or out of the stencil (ADR 0109 §4), then the
     /// overlay over it in list order.
     fn record_draws(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         (vertex_buffer, gradient_buffer): (&wgpu::Buffer, &wgpu::Buffer),
         (checker_end, overlay_start, end): (u32, u32, u32),
-        images: &ImageDraws,
+        (images, clips): (&ImageDraws, &[ClipDraw]),
     ) {
         let bind_list = |pass: &mut wgpu::RenderPass<'_>| {
             pass.set_bind_group(0, &self.transform_bind_group, &[]);
@@ -669,29 +684,90 @@ impl Gpu {
             pass.set_vertex_buffer(1, gradient_buffer.slice(..));
         };
         bind_list(pass);
+        pass.set_stencil_reference(0);
         if checker_end > 0 {
             pass.set_pipeline(&self.checker_pipeline);
             pass.draw(0..checker_end, 0..1);
         }
         let mut start = checker_end;
-        for (index, split) in images.splits().enumerate() {
-            let split = split.clamp(start, overlay_start);
-            if split > start {
+        let artwork = |pass: &mut wgpu::RenderPass<'_>, from: u32, to: u32| {
+            let to = to.min(overlay_start);
+            if to > from {
                 pass.set_pipeline(&self.artwork_pipeline);
-                pass.draw(start..split, 0..1);
+                pass.draw(from..to, 0..1);
             }
+        };
+        let mut pending = clips.iter().peekable();
+        let splits: Vec<u32> = images.splits().collect();
+        for index in 0..=splits.len() {
+            while let Some(clip) = pending.next_if(|clip| clip.images_before <= index) {
+                let (stop, resume) = if clip.open {
+                    (clip.clip.start, clip.clip.end)
+                } else {
+                    (clip.at, clip.at)
+                };
+                artwork(pass, start, stop);
+                self.draw_clip(pass, clip);
+                start = start.max(resume);
+            }
+            let Some(&split) = splits.get(index) else {
+                break;
+            };
+            let split = split.clamp(start, overlay_start);
+            artwork(pass, start, split);
             self.images.draw(pass, images, index);
             // The image quad bound its own vertices and texture: the list's are bound again.
             bind_list(pass);
             start = split;
         }
-        if overlay_start > start {
-            pass.set_pipeline(&self.artwork_pipeline);
-            pass.draw(start..overlay_start, 0..1);
-        }
+        artwork(pass, start, overlay_start);
+        pass.set_stencil_reference(0);
         if end > overlay_start {
             pass.set_pipeline(&self.overlay_pipeline);
             pass.draw(overlay_start..end, 0..1);
         }
     }
+
+    /// One clip group's start or end: its clip's fill into the stencil (increment at a start,
+    /// decrement at an end), the reference left at the depth the artwork after it is drawn at.
+    fn draw_clip(&self, pass: &mut wgpu::RenderPass<'_>, clip: &ClipDraw) {
+        let (pipeline, reference, after) = if clip.open {
+            (&self.clip_pipelines.0, clip.depth - 1, clip.depth)
+        } else {
+            (&self.clip_pipelines.1, clip.depth, clip.depth - 1)
+        };
+        pass.set_stencil_reference(reference);
+        pass.set_pipeline(pipeline);
+        pass.draw(clip.clip.clone(), 0..1);
+        pass.set_stencil_reference(after);
+    }
+}
+
+/// One clip group's start or end in a prepared frame (ADR 0109 §4).
+struct ClipDraw {
+    /// The vertices of the clip's fill.
+    clip: std::ops::Range<u32>,
+    /// The vertex the artwork stops at for an end.
+    at: u32,
+    depth: u32,
+    open: bool,
+    /// How many of the frame's images come before it.
+    images_before: usize,
+}
+
+/// The clip marks of `list` as draws, each with the number of images drawn before it.
+fn clip_draws(list: &DrawList) -> Vec<ClipDraw> {
+    let mut image_layers: Vec<usize> = list.images.iter().map(|quad| quad.layer).collect();
+    image_layers.sort_unstable();
+    let vertex = |index: usize| u32::try_from(index).unwrap_or(u32::MAX);
+    list.clip_marks()
+        .iter()
+        .map(|mark| ClipDraw {
+            clip: vertex(mark.clip.start)..vertex(mark.clip.end),
+            at: vertex(list.layer_start(mark.layers_before)),
+            depth: mark.depth,
+            open: mark.open,
+            images_before: image_layers.partition_point(|&layer| layer < mark.layers_before),
+        })
+        .collect()
 }

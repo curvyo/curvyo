@@ -35,6 +35,7 @@ mod background_view;
 mod boolean;
 #[cfg(test)]
 mod box_refit_tests;
+mod clips;
 mod clone_drop;
 mod clone_overrides;
 #[cfg(test)]
@@ -380,6 +381,7 @@ pub use background_view::BackgroundView;
 pub use boolean::BooleanOutcome;
 #[cfg(any(target_arch = "wasm32", test))]
 pub use centre_lines::CentreLinesOutcome;
+pub use clips::{ClipKind, ClipResult};
 #[cfg(target_arch = "wasm32")]
 pub use clones::CloneResult;
 pub use close_path::{ClosePathOutcome, ClosePathState};
@@ -696,6 +698,8 @@ pub struct Session {
     /// The objects and units of the context, kept for as long as the document read they were made
     /// from (`grouping.rs`).
     context_cache: context::ContextCache,
+    /// The visible boxes of each clip group, reused across reads (`clips.rs`, ADR 0109 §5).
+    clip_boxes: std::cell::RefCell<clips::ClipBoxCache>,
     /// The memo of every shape's pattern pieces (`specs/0071-pattern-fill`, `pattern.rs`).
     patterns: std::cell::RefCell<curvyo_ui_core::PatternCache>,
     /// Why the last pattern commit was refused over a limit, until the host takes it.
@@ -895,6 +899,7 @@ impl Session {
             nudge_run: None,
             context: Vec::new(),
             context_cache: context::ContextCache::default(),
+            clip_boxes: std::cell::RefCell::default(),
             patterns: std::cell::RefCell::default(),
             pattern_refusal: None,
             gradient: gradient::GradientState::default(),
@@ -1029,6 +1034,7 @@ impl Session {
             nudge_run: None,
             context: Vec::new(),
             context_cache: context::ContextCache::default(),
+            clip_boxes: std::cell::RefCell::default(),
             patterns: std::cell::RefCell::default(),
             pattern_refusal: None,
             gradient: gradient::GradientState::default(),

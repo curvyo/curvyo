@@ -183,12 +183,16 @@ impl Session {
         };
         // An edge resize handle with a skew arrow on its side: the arrow sits 16
         // px out and is 12 px deep, so the glyphs reach 22 px.
-        let drawn = SelectTool::group_handle_positions(
-            &self.objects(),
-            &self.selection,
-            tolerances,
-            entry.side_rotate_revealed(),
-        );
+        let drawn = self
+            .group_of(&self.objects())
+            .map_or_else(Vec::new, |group| {
+                curvyo_ui_core::group_handles(
+                    &group,
+                    group.bounds(),
+                    &tolerances,
+                    entry.side_rotate_revealed(),
+                )
+            });
         let skew_beyond = matches!(
             entry.handle(),
             EditHandle::Resize(direction)

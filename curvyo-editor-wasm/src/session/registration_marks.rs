@@ -33,10 +33,12 @@ impl Session {
         let read = self.document_read();
         let membership = self.page_membership();
         let mut artwork: Option<(Point, Point)> = None;
+        let clips = self.clip_mask(&read, None);
         for object in read.visible.iter().filter(|o| {
             !read.guides.contains(&o.id()) && !matches!(o, ObjectSnapshot::RegistrationMark(_))
         }) {
-            let Some((a, b)) = self.page_fit_bounds(object) else {
+            let Some(curvyo_ui_core::LeafBox::Box(a, b)) = self.page_fit_counted(object, &clips)
+            else {
                 continue;
             };
             if !membership.is_member(&page, object.id(), (a, b), curvyo_ui_core::Reach::Touches) {

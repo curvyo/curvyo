@@ -169,6 +169,8 @@ mod acceptance_0066_revision_runtime;
 mod acceptance_0066_revision_session;
 #[path = "acceptance_0066_session.rs"]
 mod acceptance_0066_session;
+#[path = "acceptance_0067_tester_svg.rs"]
+mod acceptance_0067_tester_svg;
 #[path = "acceptance_0068_tester.rs"]
 mod acceptance_0068_tester;
 #[path = "acceptance_0069_tester.rs"]

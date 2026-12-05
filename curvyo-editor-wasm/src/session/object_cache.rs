@@ -34,6 +34,42 @@ pub(super) struct DocumentRead {
     /// Every leaf with an index by id and the direct clones of each: what the panel of linked
     /// clones reads (`specs/0049-linked-clone` decision 3).
     pub(super) clones: Arc<curvyo_document_core::ObjectRead>,
+    /// The clip groups, outermost first, each with its clip leaf as laid out and the leaves it
+    /// clips (`specs/0067-clipping`, ADR 0109 §3).
+    pub(super) clips: Arc<[ClipGroupRead]>,
+}
+
+/// One clip group of a [`DocumentRead`].
+#[derive(Debug, Clone)]
+pub(super) struct ClipGroupRead {
+    /// The clip group.
+    pub(super) group: NodeId,
+    /// Its clip leaf, laid out (a text's glyphs attached); `None` when it is not a leaf of the read.
+    pub(super) clip: Option<ObjectSnapshot>,
+    /// The leaves it clips, every leaf below it but its own clip, in stacking order.
+    pub(super) members: Vec<NodeId>,
+}
+
+/// The clip groups of `document` with their clips taken from `leaves`.
+fn clip_groups_of(document: &Document, leaves: &[ObjectSnapshot]) -> Arc<[ClipGroupRead]> {
+    let groups = document.clip_groups();
+    if groups.is_empty() {
+        return Arc::new([]);
+    }
+    let by_id: std::collections::HashMap<NodeId, &ObjectSnapshot> =
+        leaves.iter().map(|leaf| (leaf.id(), leaf)).collect();
+    groups
+        .into_iter()
+        .map(|(group, clip)| ClipGroupRead {
+            group,
+            clip: by_id.get(&clip).map(|leaf| (*leaf).clone()),
+            members: document
+                .leaves_of(group)
+                .into_iter()
+                .filter(|&leaf| leaf != clip)
+                .collect(),
+        })
+        .collect()
 }
 
 impl DocumentRead {
@@ -89,7 +125,9 @@ impl DocumentRead {
         let clones = Arc::new(curvyo_document_core::ObjectRead::from_objects(Arc::clone(
             &leaves,
         )));
+        let clips = clip_groups_of(document, &leaves);
         Self {
+            clips,
             clones,
             nodes,
             leaves,

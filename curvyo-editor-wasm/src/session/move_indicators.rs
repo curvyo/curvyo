@@ -119,6 +119,7 @@ impl Session {
                 self.transform_handle_tolerances(),
                 self.held,
                 &|path| self.width_artwork(path),
+                self.units().clip_mask(),
             );
             (
                 target.begins_move(),

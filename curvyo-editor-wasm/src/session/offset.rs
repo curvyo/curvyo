@@ -273,6 +273,7 @@ impl Session {
             handle_tolerances,
             Modifiers::default(),
             &|path| self.width_artwork(path),
+            self.units().clip_mask(),
         );
         if let PressTarget::Object(hit) = hit {
             let units = self.units();
@@ -293,6 +294,7 @@ impl Session {
             handle_tolerances,
             modifiers,
             &super::width_outlines::memo_lookup(&self.width_outlines),
+            self.units().clip_mask(),
         );
         if matches!(target, PressTarget::Empty | PressTarget::Lasso) {
             self.select.pointer_down_with_artwork(

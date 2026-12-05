@@ -47,3 +47,36 @@ export function GroupGlyph({ command }: { command: GroupCommand }) {
     </svg>
   );
 }
+
+/** The square of the clip glyphs (content): x 1.5 to 10.5, y 4.5 to 13.5, corners 1.5. */
+const CLIP_SQUARE = "M3 4.5H9A1.5 1.5 0 0 1 10.5 6V12A1.5 1.5 0 0 1 9 13.5H3A1.5 1.5 0 0 1 1.5 12V6A1.5 1.5 0 0 1 3 4.5Z";
+
+/**
+ * The glyphs of Set clip and Release clip (`specs/0067-clipping` UX notes 2.2, P3), 16 x 16 at
+ * 16px. Set clip: the rounded square (content) with the part inside the circle (clip, centre
+ * 10 / 6, radius 4.75) solid and the rest outlined, the circle dashed 2 / 2 (the marking style).
+ * Release clip: the square whole and solid, the dashed circle moved up and right, clear of it.
+ */
+export function ClipGlyph({ command }: { command: "set" | "release" }) {
+  const dashed = { ...STROKE, strokeDasharray: "2 2", strokeLinecap: "butt" as const };
+  if (command === "release") {
+    return (
+      <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+        <path d="M2.5 6.5H6.5A1 1 0 0 1 7.5 7.5V12.5A1 1 0 0 1 6.5 13.5H2.5A1 1 0 0 1 1.5 12.5V7.5A1 1 0 0 1 2.5 6.5Z" fill="currentColor" />
+        <circle cx={11.5} cy={4.5} r={3.25} fill="none" {...dashed} />
+      </svg>
+    );
+  }
+  return (
+    <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <defs>
+        <clipPath id="clip-glyph-circle">
+          <circle cx={10} cy={6} r={4.75} />
+        </clipPath>
+      </defs>
+      <path d={CLIP_SQUARE} fill="none" {...STROKE} />
+      <path d={CLIP_SQUARE} fill="currentColor" clipPath="url(#clip-glyph-circle)" />
+      <circle cx={10} cy={6} r={4.75} fill="none" {...dashed} />
+    </svg>
+  );
+}

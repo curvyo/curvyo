@@ -270,3 +270,12 @@ render-core tests in `clip_span.rs`.
   handles of its content (entered, the shape shows them, UX 4).
 - Manual browser check (lead): the frontend parts of U6 (notice glyph, chip clamp) and the GPU
   look of U1 to U3 (stencil follows the drag; photo at 35 % entered).
+- [x] S1. Stroke follows the clipped geometry (criteria 8, 21; Frage 527 A, 2026-12-05): the canvas
+  replaces each vector leaf of a clip group that is not entered by a path of its cached visible
+  pieces in its own style (`Session::clipped_geometry`, `ClipPlan::unclip`,
+  `GroupVisible::shown_outlines`; no kernel per frame), the SVG export writes such leaves as
+  clipped paths and only pictures, gradients and patterns keep the `clip-path`
+  (`svg_export_parts.rs`). Content of an entered group keeps the stencil, so its stroke is cut
+  while entered. The K9 box stays the geometry's box (no stroke width, as for every object) and
+  the hit test stays on the path. Format unchanged (101). Tests: the 4 mm stroke on a rectangle
+  clipped by a 40 mm circle, canvas and export; golden `export_clip_group.svg` rewritten.

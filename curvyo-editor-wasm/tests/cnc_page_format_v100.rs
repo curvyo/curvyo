@@ -91,7 +91,7 @@ fn picker_stock(s: &Session) -> Value {
 
 #[test]
 fn c130_the_v100_golden_reads_back_its_stock() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 100);
+    assert_eq!(CURRENT_FORMAT_VERSION, 101);
     let bytes = read_or_write("cnc_page_v100.curvyo", build_v100);
     assert_eq!(read_manifest(&bytes)["format_version"], 100);
     let d = unpack(105, &bytes).unwrap();

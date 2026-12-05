@@ -17,7 +17,8 @@ fn count(n: usize) -> u32 {
 }
 
 /// What `apply_fuse` did. `kind` is `"ignored"`, `"applied"` (`count` bridges) or a refusal:
-/// `"placed_page"`, `"linked_clones"` (`count` clones), `"images"`, `"one_page"`, `"nothing_to_join"`, `"too_many_bridges"`, `"no_islands"`,
+/// `"placed_page"`, `"linked_clones"` (`count` clones), `"images"`, `"clip_groups"` (`count`
+/// selected objects that are or hold a clip group), `"one_page"`, `"nothing_to_join"`, `"too_many_bridges"`, `"no_islands"`,
 /// `"extended_path"`, `"no_area"`, `"out_of_range"` (`count` of the `of` selected objects are to
 /// blame), `"missing_fonts"`, `"fonts_loading"` or `"single_line_texts"` (`count` texts).
 #[wasm_bindgen]
@@ -48,6 +49,9 @@ impl From<FuseOutcome> for FuseResultView {
                 view("linked_clones", clones.len(), 0)
             }
             FuseOutcome::Refused(FuseSessionRefusal::Images) => view("images", 0, 0),
+            FuseOutcome::Refused(FuseSessionRefusal::ClipGroups(groups)) => {
+                view("clip_groups", groups.len(), 0)
+            }
             FuseOutcome::Refused(FuseSessionRefusal::Plan(refusal)) => match refusal {
                 FuseRefusal::NothingToJoin => view("nothing_to_join", 0, 0),
                 FuseRefusal::TooManyBridges => view("too_many_bridges", 0, 0),

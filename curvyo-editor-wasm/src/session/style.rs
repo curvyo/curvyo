@@ -56,6 +56,12 @@ impl Session {
         if self.marks_selected() {
             "Registration marks".clone_into(&mut scope.subject);
         }
+        // A clip group reads as itself, without a count (`specs/0067-clipping` UX notes 2.8).
+        if self.style_tool() != StyleTool::Node
+            && let Some(subject) = self.clip_group_subject()
+        {
+            scope.subject = subject;
+        }
         scope
     }
 

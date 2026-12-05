@@ -316,6 +316,17 @@ impl Session {
         bounds
     }
 
+    /// The box Fit page and the marks measure `object` by among the clip groups `clips`: a leaf
+    /// of a clip group by its visible part (`specs/0067-clipping` criterion 9), `Hidden` when
+    /// none of it shows; else [`Session::page_fit_bounds`].
+    pub(super) fn page_fit_counted(
+        &self,
+        object: &ObjectSnapshot,
+        clips: &curvyo_ui_core::ClipMask,
+    ) -> Option<curvyo_ui_core::LeafBox> {
+        clips.counted_box(object, |o| self.page_fit_bounds(o))
+    }
+
     /// Notes that a variable stroke has no outline, so a page operation is refused.
     fn note_width_not_ready(&self) {
         *self.unsupported_width_notice.borrow_mut() =
@@ -328,12 +339,16 @@ impl Session {
     /// one of them has none.
     pub(super) fn page_contents(&self) -> Option<PageContents> {
         let pages = self.document.pages();
+        let read = self.document_read();
         let contents = curvyo_ui_core::page_contents_with_artwork(
             &self.document,
             &pages,
             &self.page_membership(),
-            &self.document_read().leaves,
-            &|path| self.width_artwork(path),
+            &read.leaves,
+            (
+                &|path| self.width_artwork(path),
+                &self.clip_mask(&read, None),
+            ),
         );
         if contents.is_none() {
             self.note_width_not_ready();
@@ -408,13 +423,17 @@ impl Session {
         let mut min = Point::new(f64::INFINITY, f64::INFINITY);
         let mut max = Point::new(f64::NEG_INFINITY, f64::NEG_INFINITY);
         let mut found = false;
+        let clips = self.clip_mask(&read, None);
         for object in read
             .visible
             .iter()
             .filter(|object| !read.guides.contains(&object.id()))
         {
-            let Some((a, b)) = self.page_fit_bounds(object) else {
+            let Some(counted) = self.page_fit_counted(object, &clips) else {
                 return super::FitOutcome::Blocked;
+            };
+            let curvyo_ui_core::LeafBox::Box(a, b) = counted else {
+                continue;
             };
             if membership.is_member(&page, object.id(), (a, b), Reach::Touches) {
                 found = true;

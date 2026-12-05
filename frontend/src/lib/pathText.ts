@@ -1,3 +1,4 @@
+import { groupsHint } from "./clipText.ts";
 /**
  * The words of the Path card (`specs/0035-combine-and-break-apart/` criteria 2, 7, 11,
  * `specs/0048-split-compound-path/` criteria 2, 7 to 9, 12 and 13, `specs/0036-cut-at-crossings/`
@@ -203,7 +204,7 @@ export function splitRefusalText(result: SplitResult): string | null {
     case "no_compound":
       return `Split ${NO_COMPOUND} ${NOTHING_CHANGED}`;
     case "groups":
-      return `Split does not work on groups. Ungroup first. ${NOTHING_CHANGED}`;
+      return `Split does not work on groups. ${groupsHint()} ${NOTHING_CHANGED}`;
     case "one_piece":
       // `0054` criterion 17: "with its holes" and "release the holes" only when there is a hole.
       if (!result.withHoles) {
@@ -238,7 +239,7 @@ export function breakApartRefusalText(result: BreakApartResult): string | null {
     case "no_compound":
       return `Break apart ${NO_COMPOUND} ${NOTHING_CHANGED}`;
     case "groups":
-      return `Break apart does not work on groups. Ungroup first. ${NOTHING_CHANGED}`;
+      return `Break apart does not work on groups. ${groupsHint()} ${NOTHING_CHANGED}`;
     default:
       return null;
   }

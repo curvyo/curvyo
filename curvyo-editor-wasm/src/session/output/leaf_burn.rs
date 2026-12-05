@@ -179,6 +179,11 @@ pub(super) struct LeafBurns<'a> {
 }
 
 impl<'a> LeafBurns<'a> {
+    /// The page objects these burns read, for the clip area of a Cut-out item's leaf.
+    pub(super) const fn objects(&self) -> Option<&LeafObjects<'a>> {
+        self.objects.as_ref()
+    }
+
     /// Burns for a block of `objects`' page.
     pub(super) fn new(objects: LeafObjects<'a>, block: Option<BlockBurns>) -> Self {
         Self {
@@ -350,7 +355,7 @@ impl Session {
         let leaves = self.output_leaves(&manufacturing);
         let statuses = super::input::leaf_statuses(&list, &leaves);
         let read = self.document_read();
-        let maps = super::input::page_maps(self, &manufacturing);
+        let maps = super::page_leaves::page_maps(self, &manufacturing);
         let objects = LeafObjects {
             read: &read,
             manufacturing: &manufacturing,

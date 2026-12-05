@@ -3,17 +3,9 @@
      xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" xmlns:curvyo="urn:curvyo:svg:1"
      width="210mm" height="297mm" viewBox="0 0 210 297" curvyo:format="1">
   <sodipodi:namedview id="namedview1" inkscape:document-units="mm" pagecolor="#e8e8eb" inkscape:pageopacity="1"/>
-  <defs>
-    <clipPath id="clip-1-35" clipPathUnits="userSpaceOnUse">
-      <path d="M 50 0 L 80 0 L 80 70 L 50 70 Z"/>
-    </clipPath>
-    <clipPath id="clip-1-21" clipPathUnits="userSpaceOnUse">
-      <path d="M 80 35 C 80 46.045695 71.045695 55 60 55 C 48.954305 55 40 46.045695 40 35 C 40 23.954305 48.954305 15 60 15 C 71.045695 15 80 23.954305 80 35 Z"/>
-    </clipPath>
-  </defs>
-  <g id="g1" clip-path="url(#clip-1-35)">
-    <g id="g2" clip-path="url(#clip-1-21)">
-      <rect id="rect1" x="10" y="10" width="100" height="50" fill="none" stroke="#000000" stroke-width="0.25"/>
+  <g id="g1">
+    <g id="g2">
+      <path id="path1" d="M 50 17.679 L 50.809 17.232 L 51.74 16.78 L 52.697 16.375 L 53.678 16.02 L 54.683 15.714 L 55.71 15.461 L 56.756 15.262 L 57.821 15.117 L 58.903 15.03 L 60 15 L 61.097 15.03 L 62.179 15.117 L 63.244 15.262 L 64.29 15.461 L 65.317 15.714 L 66.322 16.02 L 67.303 16.375 L 68.26 16.78 L 69.191 17.232 L 70.094 17.731 L 70.968 18.273 L 71.812 18.859 L 72.623 19.486 L 73.4 20.153 L 74.142 20.858 L 74.847 21.6 L 75.514 22.377 L 76.141 23.188 L 76.727 24.032 L 77.269 24.906 L 77.768 25.809 L 78.22 26.74 L 78.625 27.697 L 78.98 28.678 L 79.286 29.683 L 79.539 30.71 L 79.738 31.756 L 79.883 32.821 L 79.97 33.903 L 80 35 L 79.97 36.097 L 79.883 37.179 L 79.738 38.244 L 79.539 39.29 L 79.286 40.317 L 78.98 41.322 L 78.625 42.303 L 78.22 43.26 L 77.768 44.191 L 77.269 45.094 L 76.727 45.968 L 76.141 46.812 L 75.514 47.623 L 74.847 48.4 L 74.142 49.142 L 73.4 49.847 L 72.623 50.514 L 71.812 51.141 L 70.968 51.727 L 70.094 52.269 L 69.191 52.768 L 68.26 53.22 L 67.303 53.625 L 66.322 53.98 L 65.317 54.286 L 64.29 54.539 L 63.244 54.738 L 62.179 54.883 L 61.097 54.97 L 60 55 L 58.903 54.97 L 57.821 54.883 L 56.756 54.738 L 55.71 54.539 L 54.683 54.286 L 53.678 53.98 L 52.697 53.625 L 51.74 53.22 L 50.809 52.768 L 50 52.321 Z" sodipodi:nodetypes="ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc" fill="none" stroke="#000000" stroke-width="0.25"/>
     </g>
   </g>
 </svg>

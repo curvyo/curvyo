@@ -404,7 +404,8 @@ pub mod sketch_dimension_geometry;
 pub use blob_merge::{BLOB_OVERLAP_MM2, BlobMerge, blob_merge, is_blob_shape};
 pub use clip::{
     ClipAvailability, ClipMask, NOT_A_CLIP_NOTICE, SetClipNote, clip_area_of, clip_availability,
-    clip_groups_refusal_notice, clip_outlines, pieces_box, visible_pieces,
+    clip_follows_geometry, clip_groups_refusal_notice, clip_outlines, pieces_box, pieces_path,
+    visible_pieces,
 };
 pub use clip_visible::{GroupVisible, LeafBox, VisibleMember};
 pub use extensions::{

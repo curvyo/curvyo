@@ -79,7 +79,7 @@ impl WasmSession {
     /// `"no_crossing"`, `of` is the number of selected objects (the sentence says "path" or
     /// "paths"); a refusal leaves the selection as it was.
     pub fn apply_cut(&mut self) -> CutResultView {
-        if self.session.refuse_images() {
+        if self.session.refuse_images_before_groups() {
             return CutResultView {
                 kind: "images".to_owned(),
                 ..CutResultView::default()

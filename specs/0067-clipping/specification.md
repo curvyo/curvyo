@@ -1,6 +1,6 @@
 # Clipping: punch out a bitmap or a vector with another shape, without destroying either
 
-Status: Done (PR #558; slices 1 to 3 in one PR by the customer's decision of 2026-11-30; Fragen 517 to 521 answered 2026-11-30; ADR 0109)
+Status: Done (PR #558; slices 1 to 3 in one PR by the customer's decision of 2026-11-30; Fragen 522 to 526 answered 2026-11-30; ADR 0109)
 Priority: Should
 Origin: Customer (request of 2026-10-17, translated): "I forgot clipping as a feature, so you can 'punch out' bitmaps and other vectors." On 2026-11-30 the customer said clipping may be built independently of the manufacturing and generator work. Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 
@@ -40,7 +40,7 @@ Each slice is one PR the customer can try end to end; model, kernel and renderer
 | 2 Pictures and shades | The same with a bitmap or a gradient-filled shape as content: shown, exported and engraved only inside the clip | 23 to 35 |
 | 3 SVG clip paths | Open or import an SVG with `clip-path` and get live clips instead of unclipped objects | 36 to 44 |
 
-A text object as the clip is part of slice 1 (Frage 521 B, criteria 3 and 3a to 3e).
+A text object as the clip is part of slice 1 (Frage 526 B, criteria 3 and 3a to 3e).
 
 ## Acceptance criteria
 
@@ -52,7 +52,7 @@ A text object as the clip is part of slice 1 (Frage 521 B, criteria 3 and 3a to 
 
 1. Given any state of the app, then **Set clip** and **Release clip** are two symbol buttons in the Select bar (always present; dimmed with a tooltip that says why when they do not apply, the rule of `0016`), with the tooltips "Set clip: the top object clips the others" and "Release clip". Core behaviour: the commands `set_clip` and `release_clip` in the document model, each one undo step ("Set clip", "Release clip").
 2. Given a selection of two or more objects of the same context (`0023` criterion 8), when the maker presses Set clip, then the **topmost** object (highest in z-order, as Illustrator does) is the clip and every other selected object is content; the result is one clip group at the z-place of the topmost object, in the same parent, and it is selected. Test: two objects, then Set clip, then Undo: the document equals the one before, byte for byte.
-3. Given a topmost object that is not a closed shape or a text object (an open path, a group, a dimension, a registration mark, a guide, a clip group), then Set clip is refused with "Set clip needs a closed shape or a text on top. Nothing was changed." and the offender is outlined red (the refusal style of `0016` criterion 15). A text object is accepted as the clip (Frage 521 B, criteria 3a to 3e). A group as the clip is out of scope (Combine or Union it first).
+3. Given a topmost object that is not a closed shape or a text object (an open path, a group, a dimension, a registration mark, a guide, a clip group), then Set clip is refused with "Set clip needs a closed shape or a text on top. Nothing was changed." and the offender is outlined red (the refusal style of `0016` criterion 15). A text object is accepted as the clip (Frage 526 B, criteria 3a to 3e). A group as the clip is out of scope (Combine or Union it first).
 3a. Given a text object (`0074`) as the topmost object, then it is the clip with its text kept live: the glyph outlines of the text engine are the clip, the text is not converted, and the clip group's clip child is still a text object (Object to path on it afterwards gives the same visible region). Test: the word "CURVYO" in a bold face over a 100 x 40 rectangle: the visible region equals the intersection of the rectangle and the glyph outlines, within 0.01 mm.
 3b. Given an entered clip group whose clip is a text, when the maker edits the string, the font, the size, the spacing or the transform of the text (`0074`), then the visible region follows live at every change, and the whole edit is the text's own undo steps (Ctrl+Z of the text edit, `0074`).
 3c. Given a text clip whose string is empty, or whose glyphs have no area (spaces only), or whose font is missing, then Set clip is refused ("Set clip needs a closed shape or a text on top. Nothing was changed.") when it happens at Set clip; when it happens later by editing, the clip group keeps the clip and shows an empty visible region as criterion 20 (not deleted, not unclipped), and a missing font draws with the fallback of `0074`.
@@ -65,7 +65,7 @@ A text object as the clip is part of slice 1 (Frage 521 B, criteria 3 and 3a to 
 
 **What the canvas shows and how it behaves**
 
-8. Given a clip group, then the content is drawn only inside the clip, strokes included (a stroke is cut at the clip's edge, not moved); a hole in the clip (compound path, `0016`) is a hole in what shows; the clip is read with the document's one fill rule (non-zero). Test: a 100 x 50 rectangle clipped by a circle of diameter 40 mm shows exactly the pixels of the circle that the rectangle covers, a ring clip shows a ring.
+8. Given a clip group, then the clip clips the **paths** of the content, not its pixels (Frage 527 A, 2026-12-05): the visible geometry (closed content cut like Intersection, open paths trimmed) is what is filled and stroked with the content's own stroke style, full width, caps and joins as usual, so the stroke also runs along the cut edge and reaches half a stroke width outside the clip; nested clips give the doubly clipped geometry. A picture, a gradient or pattern fill and a variable-width stroke keep the pixel clip of the canvas (no stroke is cut off or added there); a hole in the clip (compound path, `0016`) is a hole in what shows; the clip is read with the document's one fill rule (non-zero). Test: a 100 x 50 rectangle clipped by a circle of diameter 40 mm shows exactly the pixels of the circle that the rectangle covers, a ring clip shows a ring; a 100 mm square with a 4 mm stroke clipped by a 40 mm circle draws a stroke that reaches 2 mm outside and 2 mm inside the circle's edge along the whole cut.
 9. Given the Select tool, then a clip group is one object: one click selects it, a click on the part of the content outside the clip hits nothing (the hidden part is not hit, not boxed and not marquee-selected), move, scale, rotate, skew, flip, typed values and the arrow keys move clip and content together and keep the relationship (`0019`, `0023` criterion 22). Its box, and so the alignment, snapping, fit-to-page and auto-layout (`0109`), is the box of the **visible region**, not of the hidden content.
 10. Given Enter (or a double-click) on exactly one clip group, then it is entered like a group (`0023` criteria 15 to 21): the clip and the content are editable separately, the clip is drawn only as a marking-style line (`0046`, no fill and no stroke of its own: a filled clip on top would cover the content), the content outside it is drawn dimmed so the maker sees what is hidden, and the Node tool edits the clip's nodes while the visible region follows live. Escape leaves it. The dimmed outside is a view state and is not saved.
 11. Given an entered clip group, then a new object (Pen, a shape tool, paste) becomes content on top; the clip is exactly one object and cannot be moved out of it by drag in the Objects panel. Deleting the clip makes the group an ordinary group (Proposal, the content stays where it is); deleting the last content object deletes the group (`0023` criterion 14) and so the clip.
@@ -81,7 +81,7 @@ A text object as the clip is part of slice 1 (Frage 521 B, criteria 3 and 3a to 
 18. Given a clip group in a **laser job** (`0029`), then every leaf of the content burns only inside the clip: the job builder reads the clip group by its visible region (a closed outline: the intersection of the content's own outline and the clip, at the kernel tolerance; an Engrave hatch fills the visible region; the stroke of a stroke burn (`0166`) is the stroke's area inside the clip). It does not add the clip's own outline. Test, using the geometry of `0016` Intersection as the oracle: for ten fixtures of content and clip (rectangle and circle, ring clip, star, compound content with holes, a clone, text content, a rotated clip group, nested clip groups), the Cut outline of the clip group equals the outline of the Intersection of the same two objects within 0.01 mm, and the Toolpath view shows no other geometry.
 19. Given an **open path** as content, then the output holds the pieces of the line inside the clip as open paths, not a closed outline (Intersection closes open outlines, `0054`; clipping trims them). Test: a 100 mm line through a circle of diameter 40 mm gives one open piece 40 mm long within 0.01 mm; a zig-zag that enters the circle three times gives three pieces; an open path wholly outside gives nothing.
 20. Given a clip group whose visible region is empty (the content lies outside the clip), then it draws nothing and the output holds nothing from it; the group stays in the document and the Objects panel. Set clip is not refused in this case (Proposal; the maker may move the clip next).
-21. Given an **SVG export** (`0024`) of a clip group (Frage 520 B), then the content is written in its own place as before, inside a group with a `clip-path` to a `<clipPath>` that holds the clip's outline (paths, the clip's own style is not written), with the group's name, so that Inkscape reopens it as a clip (slice 3 reads it back); the project keeps the live clip. This is the file export only: the laser job and every machine output keep real geometry (criterion 18). The export's info panel carries one line (a tooltip-level hint, no label on the surface): "Some laser and cutter programs ignore clip paths." Test: the exported file holds one `clipPath`, the content is not intersected, and a browser renders the same pixels as the canvas.
+21. Given an **SVG export** (`0024`) of a clip group (Frage 525 B, narrowed by Frage 527 A), then content that has an outline (shapes, paths, text, criterion 8) is written as its clipped geometry in its own style, as ordinary paths with no `clip-path`, so the stroke follows the cut; a picture, a gradient or a pattern fill is written in its own place inside a group with a `clip-path` to a `<clipPath>` that holds the clip's outline (paths, the clip's own style is not written), with the group's name, so that Inkscape reopens it as a clip (slice 3 reads it back); the project keeps the live clip. This is the file export only: the laser job and every machine output keep real geometry (criterion 18). The export's info panel carries one line (a tooltip-level hint, no label on the surface): "Some laser and cutter programs ignore clip paths." Test: the file of a clipped shape holds no `clipPath` and one path of the clipped outline; the file of a clipped picture holds one `clipPath` and the picture is not intersected; a browser renders the same pixels as the canvas.
 22. Given performance (thread CPU time, `curvyo-editor-wasm/tests/cpu_time/`; the architect confirms the limits; Proposal): Set clip of a 200-node clip over a 5,000-node content finishes within 200 ms, and the visible region of the same clip group for the output within 500 ms; moving a selected clip group of that size redraws within the budget of `0050` for a group of that size.
 
 22a. **(Proposal)** Given a clip group selected (not entered), then a style edit (fill, stroke, opacity of the style area) reaches the content leaves only; the clip keeps its style (criterion 6); mixed values show "Mixed" as for a group.
@@ -96,7 +96,7 @@ A text object as the clip is part of slice 1 (Frage 521 B, criteria 3 and 3a to 
 25. Given a Gradient fill (`0124`) as content, then the shade is drawn inside the clip only and its handles are still shown when the shape is selected inside the entered clip group; the gradient is not re-fitted to the visible region.
 26. Given a hole in the clip, then it is a hole for images and shades as for vectors (criterion 8).
 27. Given an image in a clip group in a **laser Image operation** (`0123`), then only the dots whose centre lies inside the visible region are burned; the dot grid is the one the unclipped image would have (the same positions, same dither result inside), so a clip never shifts or re-dithers the picture. A gradient-filled leaf in a clip group is a raster item (`0123` criterion 23) with the same rule. Test (golden dot maps, `curvyo-laser-core/tests/fixtures/raster/`): a 16 x 16 ramp image clipped by a circle: the dots inside the circle equal those of the unclipped image at the same positions; none outside; the clipped runs fit in one row start and run lengths, no extra rows.
-28. Given an image in a clip group in **Cut, Score, Cut-out, Engrave or Engrave + Outline** (`0123` Frage 271 A: an image is its frame rectangle there), then the output geometry is the frame rectangle intersected with the clip, as a closed region at the kernel tolerance (Engrave hatches it, Cut traces it). This is Frage 518 option A (answered). Test: a 100 x 50 image clipped by a circle of diameter 40 mm cuts as the intersection of that rectangle and that circle.
+28. Given an image in a clip group in **Cut, Score, Cut-out, Engrave or Engrave + Outline** (`0123` Frage 271 A: an image is its frame rectangle there), then the output geometry is the frame rectangle intersected with the clip, as a closed region at the kernel tolerance (Engrave hatches it, Cut traces it). This is Frage 523 option A (answered). Test: a 100 x 50 image clipped by a circle of diameter 40 mm cuts as the intersection of that rectangle and that circle.
 29. Given a clip group with an image in an operation, then the job gate (`0029`) warns nothing extra; given an image whose visible region is empty, then it burns nothing and is not counted as "outside the bed" (`0123` criterion 31 reads the visible region's box, not the frame).
 30. Given an **SVG export** of a clip group with an image, then the picture is written as `<image>` inside a group with a `clip-path` to a `clipPath` of the clip (the only way to keep the pixels; `0024` image export), at the same placement as on the canvas; a vector inside the same clip group follows criterion 21 (the same `clipPath`).
 31. Given the page pictures and thumbnails the app draws (there is no page PNG export), then they show a clip group as the canvas does: only the visible region, the rest as the background; the picture's own opacity applies.
@@ -115,7 +115,7 @@ A text object as the clip is part of slice 1 (Frage 521 B, criteria 3 and 3a to 
 41. Given a `clip-path` on an element inside a `<defs>`, `symbol`, `pattern`, `marker` or `mask`, then it follows the rule of that element (not drawn, so nothing is imported).
 42. Given a linked clone of `0024` criterion 47(a), then a `use` of a clipped path stays a copy (the original's clip is part of the copy; a clone cannot be a clip group, criterion 16).
 43. Given the golden files (`0024` criterion 74), then slice 3 updates `unsupported.svg` (its clip path now gives a clip group; mask and filter stay ignored), `images.svg` (the image in a clipped group becomes a clip group with the image; `0024` criterion 102's clause for `clip-path` on an image is replaced by criterion 36 here), and adds `clip_paths.svg` with the cases of criteria 36 to 41, Inkscape-made, plus their expected `.document.json`.
-44. Given the amendment, then `0024` criteria 13 and 48 and its out-of-scope list lose the word "clip paths" as ignored, and its decision "CLIP A" of 2026-10-16 (clip paths are ignored) is replaced by this entry's Frage 519 A (answered 2026-11-30: slice 3 is part of the story). This is made in the slice-3 PR and recorded in `0024`'s status line.
+44. Given the amendment, then `0024` criteria 13 and 48 and its out-of-scope list lose the word "clip paths" as ignored, and its decision "CLIP A" of 2026-10-16 (clip paths are ignored) is replaced by this entry's Frage 524 A (answered 2026-11-30: slice 3 is part of the story). This is made in the slice-3 PR and recorded in `0024`'s status line.
 
 ## Out of scope
 
@@ -130,32 +130,38 @@ A text object as the clip is part of slice 1 (Frage 521 B, criteria 3 and 3a to 
 
 ## Open questions (customer; each has a default)
 
-**Frage 517 (CLIP-KIND): How is a clip stored?** Proposal, decides the ADR (document model, `needs-customer`).
+**Frage 522 (CLIP-KIND): How is a clip stored?** Proposal, decides the ADR (document model, `needs-customer`).
 **Answered by the customer 2026-11-30: A.**
 - A (default, recommended): a group whose first child is the clip (no new idea for the user; the Objects panel shows it as a group with a clip glyph). Groups, Enter, Delete, Duplicate, hit-testing, the box and the opacity already exist for groups and are reused.
 - B: a clip reference on any node (more flexible; each node kind must handle it, and a clip would need its own place in the tree).
 - Default was: A.
 
-**Frage 518 (CLIP-OUTPUT): What does a clipped bitmap give to the machine?**
+**Frage 523 (CLIP-OUTPUT): What does a clipped bitmap give to the machine?**
 **Answered by the customer 2026-11-30: A.**
 - A (default, recommended): in an Image operation only the dots inside the clip are burned (criterion 27); in every other operation kind the picture is, as now, its frame rectangle, and with a clip the frame rectangle intersected with the clip (criterion 28).
 - B: in the other kinds the clip is ignored and the whole frame rectangle is used (the clip is for the picture only).
 - C: the other kinds refuse a clipped picture ("Nothing to cut here").
 - Default was: A.
 
-**Frage 519 (CLIP-SVG): Import clips from SVG?** Revokes the customer's earlier "clip paths are ignored" (`0024`, CLIP A of 2026-10-16).
+**Frage 524 (CLIP-SVG): Import clips from SVG?** Revokes the customer's earlier "clip paths are ignored" (`0024`, CLIP A of 2026-10-16).
 **Answered by the customer 2026-11-30: A** (slice 3 is in the story).
 - A (recommended): yes, slice 3 (criteria 36 to 44; the importer keeps ignoring what it cannot place).
 - B: no, keep ignoring; slice 3 is dropped.
 - Default was: B until slice 3 is accepted (not used, answered A).
 
-**Frage 520 (CLIP-EXPORT): How does an SVG export write a clipped vector?** A picture can only be written with a `clipPath` (criterion 30).
+**Frage 525 (CLIP-EXPORT): How does an SVG export write a clipped vector?** A picture can only be written with a `clipPath` (criterion 30).
 **Answered by the customer 2026-11-30: B** (an SVG file export writes `clip-path` and `clipPath` for vectors too; the laser and plotter job stays real geometry).
 - A (default, recommended): real geometry (the sketch's criterion 21): every cutting and plotting tool, LightBurn and Cricut included, reads it right; the clip is not recoverable from the file.
 - B: a `clip-path` plus a `clipPath` for vectors too: Inkscape reopens it as a clip, but many laser and cutter tools ignore a `clipPath` and would cut the whole content.
 - Default was: A.
 
-**Frage 521 (CLIP-TEXT): Letters as the clip ("a photo in the shape of a word")?**
+**Frage 527 (CLIP-STROKE): Is the stroke of clipped content cut at the clip's edge?**
+**Answered by the customer 2026-12-05: A** (a clip group clips the paths, then the stroke is drawn normally around the clipped result).
+- A (recommended): clip the geometry, then stroke it: the stroke runs along the cut and reaches half a stroke width outside the clip; canvas, SVG export and the laser job show the same shape.
+- B (was criterion 8): cut the pixels, so the stroke is cut off at the clip's edge; the SVG `clip-path` and the canvas stencil already do this, the laser job did not.
+- Default was: B.
+
+**Frage 526 (CLIP-TEXT): Letters as the clip ("a photo in the shape of a word")?**
 **Answered by the customer 2026-11-30: B** (text object as the clip in slice 1, criteria 3 and 3a to 3e).
 - A (default, recommended): not now; the maker runs Object to path on the text first (`0074`) and then Set clip works (a group is refused as the clip, criterion 3; Combine the letters first).
 - B: slice 1 accepts a text object as the clip, with live text (the glyph outlines are the clip; editing the text moves the visible region).
@@ -177,10 +183,10 @@ PR: -
 ## Amended 2026-11-30 (product owner)
 
 What the sketch of 2026-10-17 said that was no longer true or was missing:
-- "No gradients in the model" and "no text before text exists": both exist now (`0124`, `0074`). Gradients are content in slice 2, text is content in slice 1 (as outline) and, by Frage 521 B, also the clip.
+- "No gradients in the model" and "no text before text exists": both exist now (`0124`, `0074`). Gradients are content in slice 2, text is content in slice 1 (as outline) and, by Frage 526 B, also the clip.
 - Criterion 9 of the sketch ("a clip on a linked clone belongs to the clone"): a clone is a leaf and may be content or the clip, but a clip group itself is a group and has no linked clone (`0049` criterion 4); reworded (criterion 16).
 - Criterion 10 ("Fracture and Flatten treat a clipped object like a group"): `0023` criterion 28 refuses groups; the clip group is refused the same way (criterion 17).
 - "Applied as a boolean intersection": an open path would be closed (`0054`); clipping trims it instead (criterion 19).
-- SVG export of a clipped picture cannot be real geometry (criterion 30); the question moved into Frage 520 (answered B: vectors too use a `clipPath` in the file export).
+- SVG export of a clipped picture cannot be real geometry (criterion 30); the question moved into Frage 525 (answered B: vectors too use a `clipPath` in the file export).
 - CLIP-OUTPUT is now decided against the built `0123` (an image is its frame rectangle in every kind but Image).
-- Slicing and numbering of criteria are new; the three original questions are Fragen 517, 518 and 519 (CLIP-KIND, CLIP-OUTPUT, CLIP-SVG); 520 and 521 are new.
+- Slicing and numbering of criteria are new; the three original questions are Fragen 522, 523 and 524 (CLIP-KIND, CLIP-OUTPUT, CLIP-SVG); 525 and 526 are new.

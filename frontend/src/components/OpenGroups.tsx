@@ -13,6 +13,8 @@ interface OpenGroupsProps {
   /** The read-only group of a laser page (`specs/0111` criterion 11): the root crumb is the page
    * name and a "Read-only" segment follows the groups. */
   laserGroup?: EnteredGroup | null;
+  /** Per entered level, outermost first: a clip group (crumb "Clip group"). */
+  clipLevels?: readonly boolean[];
 }
 
 const CRUMB_CLASS =
@@ -24,13 +26,14 @@ const CRUMB_CLASS =
  * group; every crumb but the last is a text button that makes that level the context, the last is
  * text. A muted "Esc: leave" closes the line. Absent at the root.
  */
-export function OpenGroups({ depth, onLeaveToLevel, laserGroup = null }: OpenGroupsProps) {
+export function OpenGroups({ depth, onLeaveToLevel, laserGroup = null, clipLevels = [] }: OpenGroupsProps) {
   if (depth === 0) {
     return null;
   }
   const { crumbs, collapsed, collapsedAt } = crumbRow(
     depth,
     laserGroup ? { root: laserGroup.page, groups: laserGroup.groups } : undefined,
+    clipLevels,
   );
   return (
     <div

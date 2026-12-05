@@ -1,3 +1,4 @@
+import { groupsHint } from "./clipText.ts";
 /**
  * The words of the boolean operations (`specs/0016-boolean-operations/`
  * criteria 1, 2, 16, 17, 29, 38; `specs/0054-combine-open-paths/` criteria
@@ -128,7 +129,7 @@ export function sharedRefusalText(
     }
     case "groups":
       // The operations do not look through groups (`0023` criterion 28).
-      return `${name} does not work on groups. Ungroup first. ${NOTHING_CHANGED}`;
+      return `${name} does not work on groups. ${groupsHint()} ${NOTHING_CHANGED}`;
     default:
       return null;
   }

@@ -69,6 +69,21 @@ impl ClipPlan {
         }
     }
 
+    /// Draws `leaf` outside every clip span, because the caller replaced it by its clipped
+    /// geometry (criterion 8: the stroke follows the clipped outline). Not done, and `false`,
+    /// when one of its clip groups is entered: its dimmed whole and clipped copies stay.
+    pub fn unclip(&mut self, leaf: NodeId) -> bool {
+        if self
+            .chains
+            .get(&leaf)
+            .is_some_and(|chain| chain.iter().any(|g| self.entered.contains(g)))
+        {
+            return false;
+        }
+        self.chains.remove(&leaf);
+        true
+    }
+
     /// Whether the plan holds no clip group.
     #[must_use]
     pub fn is_empty(&self) -> bool {

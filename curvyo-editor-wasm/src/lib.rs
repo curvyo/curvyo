@@ -81,6 +81,8 @@ mod wasm_boolean;
 #[cfg(target_arch = "wasm32")]
 mod wasm_centre_lines;
 #[cfg(target_arch = "wasm32")]
+mod wasm_clip;
+#[cfg(target_arch = "wasm32")]
 mod wasm_clone;
 #[cfg(target_arch = "wasm32")]
 mod wasm_cnc;
@@ -243,13 +245,13 @@ pub use session::PreviewView;
 pub use session::SvgExportResult;
 pub use session::TraceRegionTool;
 pub use session::{
-    APP_VERSION, BooleanOutcome, BreakApartOutcome, CloneOutcome, ClosePathOutcome, ClosePathState,
-    CombineOutcome, CutOutcome, DocumentPresetsRecord, DocumentSide, DoubleClickHint, DropPlace,
-    EscapeStep, FAR_PREVIEW_ROWS, FitOutcome, FormTexts, FormatEdit, GoToOutcome, GroupingKind,
-    GroupingResult, HistoryResult, HistoryRowPress, KeyHint, KeyInput, KeyOutcome, MoveIndicators,
-    ObjectWipeOutcome, PanelReply, PanelTabsRecord, PanelView, PenJoinNotice, RowFlag, RowPress,
-    Session, SizeOutcome, SnappingSettingsRecord, SnappingToolbarRecord, SplitOutcome,
-    StackOutcome, Tool, WipeOutcome, WipeState,
+    APP_VERSION, BooleanOutcome, BreakApartOutcome, ClipKind, ClipResult, CloneOutcome,
+    ClosePathOutcome, ClosePathState, CombineOutcome, CutOutcome, DocumentPresetsRecord,
+    DocumentSide, DoubleClickHint, DropPlace, EscapeStep, FAR_PREVIEW_ROWS, FitOutcome, FormTexts,
+    FormatEdit, GoToOutcome, GroupingKind, GroupingResult, HistoryResult, HistoryRowPress, KeyHint,
+    KeyInput, KeyOutcome, MoveIndicators, ObjectWipeOutcome, PanelReply, PanelTabsRecord,
+    PanelView, PenJoinNotice, RowFlag, RowPress, Session, SizeOutcome, SnappingSettingsRecord,
+    SnappingToolbarRecord, SplitOutcome, StackOutcome, Tool, WipeOutcome, WipeState,
 };
 pub use session::{
     AddTarget, ApplyCandidate, FitCue, FixtureJobsView, FixtureKindView, FixtureLabel, FixtureRow,

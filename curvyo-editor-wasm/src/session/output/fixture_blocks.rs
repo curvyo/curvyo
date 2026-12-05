@@ -70,6 +70,7 @@ pub(super) fn fixture_blocks(runs: &[FixtureRun], to_page: Option<Affine>) -> Ve
                         cut: curvyo_laser_core::tabs::LeafTabs::default(),
                         path: curvyo_laser_core::tabs::LeafPath::default(),
                         stroke: curvyo_laser_core::job::LeafStroke::default(),
+                        clip: None,
                     });
                 }
             }

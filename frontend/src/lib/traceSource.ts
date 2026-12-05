@@ -125,7 +125,8 @@ export function readView(session: WasmSession | null): ViewState {
     maskRegions: raw.mask_regions,
     maskOutsideImage: raw.mask_outside_image,
     maskFailed: raw.mask_failed,
-    mask: raw.mask_regions > 0 && session ? session.trace_mask_json() : "",
+    // Empty without mask regions, unless the picture is clipped (`specs/0067-clipping` criterion 33).
+    mask: session ? session.trace_mask_json() : "",
     parts,
     partSettings: session && raw.images.length === 1 ? session.trace_part_settings(active) : "",
   };

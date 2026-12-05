@@ -1,21 +1,24 @@
 # ADRs for Clipping (`0067`)
 
-Architect, 2026-11-30, amended the same day for the customer's answers (Fragen 517 A, 518 A,
-519 A, 520 B, 521 B). Covers every criterion of `specification.md` (three slices, text clips in
+Architect, 2026-11-30, amended the same day for the customer's answers (Fragen 522 A, 523 A,
+524 A, 525 B, 526 B). Covers every criterion of `specification.md` (three slices, text clips in
 slice 1). **One new ADR ([0109](../../docs/adr/0109-clip-groups-in-the-document-and-their-outputs.md);
 §1 accepted by the customer, §2 to §10 Proposed), no new crate, no new dependency, no trait.**
 Everything below is a **(Proposal)** unless it quotes an ADR, a criterion or a customer answer.
 
 ## Customer answers recorded
 
-- **2026-11-30, Frage 517 (CLIP-KIND) A:** a clip is a group that names its clip child (ADR 0109
+- **2026-11-30, Frage 522 (CLIP-KIND) A:** a clip is a group that names its clip child (ADR 0109
   §1, accepted; the Fragen were numbered 486 to 490 in the first draft).
-- **Frage 518 (CLIP-OUTPUT) A:** an image in a non-Image operation is its frame rectangle cut by
+- **Frage 523 (CLIP-OUTPUT) A:** an image in a non-Image operation is its frame rectangle cut by
   the clip (ADR 0109 §6).
-- **Frage 519 (CLIP-SVG) A:** slice 3 is in scope (ADR 0109 §9).
-- **Frage 520 (CLIP-EXPORT) B:** the SVG export writes clipped vectors with `clip-path` and
+- **Frage 524 (CLIP-SVG) A:** slice 3 is in scope (ADR 0109 §9).
+- **Frage 525 (CLIP-EXPORT) B:** the SVG export writes clipped vectors with `clip-path` and
   `clipPath` too; machine outputs keep real geometry (ADR 0109 §7, §8).
-- **Frage 521 (CLIP-TEXT) B:** a live text may be the clip, in slice 1 (ADR 0109 §1, §3, §5, §10).
+- **2026-12-05, Frage 527 (CLIP-STROKE) A:** a clip group clips paths, then the stroke is drawn
+  around the clipped geometry; the canvas and the SVG export follow the laser job (ADR 0109 §4,
+  §8; narrows Frage 525 B to pictures, gradients and patterns).
+- **Frage 526 (CLIP-TEXT) B:** a live text may be the clip, in slice 1 (ADR 0109 §1, §3, §5, §10).
 - **2026-11-30, one PR:** all three slices ship in one PR, so one `format_version` bump (K2,
   ADR 0109 §2 amended).
 
@@ -84,7 +87,7 @@ Everything below is a **(Proposal)** unless it quotes an ADR, a criterion or a c
   is intersected with the clip area by `clip_region`; the pixels are not masked.
 - **K5: hit area.** A click hits a clip group only on visible content (ADR 0109 §5); whether the
   empty inside of the clip also hits is the UX notes' call and needs no model change.
-- **K6: SVG round trip.** Export writes the clip group as `<g clip-path>` around its content and
+- **K6: SVG round trip.** Export writes the clip group as `<g clip-path>` around its picture content (vector content is clipped geometry since Frage 527 A) and
   import turns a `<g clip-path>` into the clip group itself, so export then import gives the same
   structure, the clip as a path (a text clip as its outlines). Criterion 36 reads "the content is
   the element as it imported before"; for a `<g>` that would add a group inside the clip group:

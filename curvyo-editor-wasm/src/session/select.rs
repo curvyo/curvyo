@@ -515,15 +515,20 @@ impl Session {
         self.hovered_object = if self.select.drag_in_flight() {
             None
         } else {
+            // What a press there may hit: the hidden part of a clip group hovers nothing
+            // (`specs/0067-clipping` criterion 9, UX notes 3.1), as the press itself filters.
+            let units = self.units();
+            let pickable = self.pickable_objects();
             match curvyo_ui_core::classify_press_with_artwork(
                 &objects,
-                &self.pickable_objects(),
+                &units.visible_at(&pickable, point),
                 &self.selection,
                 point,
                 self.object_tolerance(),
                 self.transform_handle_tolerances(),
                 modifiers,
                 &|path| self.width_artwork(path),
+                units.clip_mask(),
             ) {
                 curvyo_ui_core::PressTarget::Object(id) => Some(id),
                 _ => None,

@@ -4,9 +4,7 @@
 //! clip groups reads back as the same structure (criterion 21, ADR 0109 §9).
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
-use curvyo_document_core::{
-    Document, DrawingNode, EllipseFrame, Length, NodeId, Point, RectBounds,
-};
+use curvyo_document_core::{Document, DrawingNode, EllipseFrame, Point};
 use curvyo_text_core::FaceStore;
 use curvyo_ui_core::{ExportScope, ImportFaces, SvgExportOptions, SvgPlacement, svg_export};
 
@@ -46,20 +44,34 @@ fn criteria_36_to_41_the_fixture_gives_four_clip_groups_and_ignores_the_rest() {
     assert_eq!(found, vec![3, 2, 2, 2], "{nodes:#?}");
 }
 
-#[allow(clippy::many_single_char_names)]
-fn rect(d: &Document, x: f64, y: f64, w: f64, h: f64) -> NodeId {
-    d.create_rect(RectBounds {
-        origin: Point::new(x, y),
-        width: Length::from_mm(w),
-        height: Length::from_mm(h),
-    })
-}
-
 #[test]
 fn criterion_21_an_exported_clip_group_reads_back_as_the_same_structure() {
     let d = Document::new(1);
-    let a = rect(&d, 10.0, 10.0, 100.0, 50.0);
-    let b = rect(&d, 20.0, 20.0, 10.0, 10.0);
+    // Pictures: a shape is written as its clipped geometry, with no clip-path (Frage 527).
+    let png = curvyo_image_core::encode_png(&curvyo_image_core::WorkingImage {
+        width: 2,
+        height: 2,
+        pixels: vec![0; 16],
+        original_size: (2, 2),
+        truncated: false,
+        animated: false,
+    })
+    .unwrap();
+    let ids = d
+        .add_images(&[
+            curvyo_document_core::NewImage {
+                bytes: std::sync::Arc::from(png.clone()),
+                placement: curvyo_document_core::Affine::new(100.0, 0.0, 0.0, 50.0, 10.0, 10.0),
+                name: "a.png".to_owned(),
+            },
+            curvyo_document_core::NewImage {
+                bytes: std::sync::Arc::from(png),
+                placement: curvyo_document_core::Affine::new(10.0, 0.0, 0.0, 10.0, 20.0, 20.0),
+                name: "b.png".to_owned(),
+            },
+        ])
+        .unwrap();
+    let (a, b) = (ids[0], ids[1]);
     let circle = d.create_ellipse(EllipseFrame::from_corners(
         Point::new(40.0, 15.0),
         Point::new(80.0, 55.0),
@@ -92,6 +104,6 @@ fn criterion_21_an_exported_clip_group_reads_back_as_the_same_structure() {
     assert_eq!(
         found,
         vec![3],
-        "two rectangles and the clip:\n{text}\n{nodes:#?}"
+        "two pictures and the clip:\n{text}\n{nodes:#?}"
     );
 }

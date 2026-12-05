@@ -302,8 +302,25 @@ fn c21_svg_export_writes_one_clip_path_and_the_content_is_not_intersected() {
     use curvyo_text_core::FaceStore;
     use curvyo_ui_core::{ExportScope, ImportFaces, SvgExportOptions, svg_export};
 
+    // Frage 527 (criterion 8): a shape is written as its clipped geometry, so the content here is a
+    // picture, which the `clip-path` still cuts.
     let d = doc();
-    let content = rect(&d, -50.0, -25.0, 100.0, 50.0);
+    let png = curvyo_image_core::encode_png(&curvyo_image_core::WorkingImage {
+        width: 2,
+        height: 2,
+        pixels: vec![0; 16],
+        original_size: (2, 2),
+        truncated: false,
+        animated: false,
+    })
+    .expect("png");
+    let content = d
+        .add_images(&[curvyo_document_core::NewImage {
+            bytes: std::sync::Arc::from(png),
+            placement: curvyo_document_core::Affine::new(100.0, 0.0, 0.0, 50.0, -50.0, -25.0),
+            name: "p.png".to_owned(),
+        }])
+        .expect("picture")[0];
     let clip = circle(&d, 0.0, 0.0, 20.0);
     d.set_clip(&[content, clip]).expect("set clip");
     let store = FaceStore::new();

@@ -804,10 +804,20 @@ export function LayersTab({
       {drag?.active ? (
         <div
           aria-hidden
-          className="pointer-events-none fixed z-50 flex items-center gap-1 rounded-[8px] bg-[var(--panel-bg)] px-2 py-1 text-xs text-[var(--toolbar-icon)] opacity-70 shadow"
-          style={{ left: drag.x + 12, top: drag.y + 8 }}
+          className="pointer-events-none fixed z-50 flex w-max items-center gap-1 rounded-[8px] bg-[var(--panel-bg)] px-2 py-1 text-xs text-[var(--toolbar-icon)] opacity-70 shadow"
+          style={{
+            left: drag.x + 12,
+            top: drag.y + 8,
+            // Kept 8 px inside the viewport: the panel sits at the right edge, so a refusal such
+            // as "Release clip to move the clip out." would run off it (`specs/0067` UX review).
+            transform: `translate(min(0px, calc(100vw - ${drag.x + 20}px - 100%)), min(0px, calc(100vh - ${drag.y + 16}px - 100%)))`,
+          }}
         >
-          <span className="max-w-[160px] truncate">{drag.refusal !== "" ? drag.refusal : drag.pressed.name}</span>
+          {drag.refusal !== "" ? (
+            <span className="max-w-[240px]">{drag.refusal}</span>
+          ) : (
+            <span className="max-w-[160px] truncate">{drag.pressed.name}</span>
+          )}
           {dragBadge(drag.count) !== "" ? (
             <span className="rounded-full bg-[var(--editor-accent)] px-1.5 text-white">{dragBadge(drag.count)}</span>
           ) : null}

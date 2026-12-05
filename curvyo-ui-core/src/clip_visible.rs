@@ -173,6 +173,35 @@ impl GroupVisible {
         }
     }
 
+    /// The outlines of the visible part of the member `leaf` as drawn now, each with whether it
+    /// is closed: those as read, mapped by the affine fit when `leaf` was moved as a whole since
+    /// (a live drag). `None` when it is not a member, counts by its own box, or was changed
+    /// otherwise; empty when nothing of it shows.
+    #[must_use]
+    pub fn shown_outlines(&self, leaf: &ObjectSnapshot) -> Option<Vec<(Vec<Point>, bool)>> {
+        let Counted::Pieces(pieces, closed) = self.counted(leaf)? else {
+            return self.visible_outlines(leaf);
+        };
+        let held = self.index.get(&leaf.id()).map(|&at| &self.members[at].leaf);
+        let map = match held.filter(|&held| held != leaf) {
+            None => None,
+            Some(held) => Some(fitted_map(held, leaf)?),
+        };
+        Some(
+            pieces
+                .iter()
+                .enumerate()
+                .map(|(at, piece)| {
+                    let piece = match &map {
+                        Some(map) => piece.iter().map(|&p| map.apply_point(p)).collect(),
+                        None => piece.clone(),
+                    };
+                    (piece, at < closed)
+                })
+                .collect(),
+        )
+    }
+
     /// How `leaf` counts, computed on first demand.
     pub(crate) fn counted(&self, leaf: &ObjectSnapshot) -> Option<Counted> {
         let boxes = self.boxes.get_or_init(|| self.compute());

@@ -108,16 +108,32 @@ impl Session {
     }
 
     /// The region for the worker's settings (`"mask"`, `trace_glue::trace_mask_region`): `{"outside":
-    /// bool, "region": [numbers]}`, or empty without a region.
+    /// bool, "region": [numbers]}`, or empty without a region. A picture inside a clip group
+    /// traces within its visible region (`specs/0067-clipping` criterion 33).
     #[must_use]
     pub fn trace_mask_json(&self) -> String {
-        self.trace_region().map_or_else(String::new, |region| {
+        let region = self.trace_region();
+        let region = self.trace_within_clip(region.as_ref()).or(region);
+        region.map_or_else(String::new, |region| {
             serde_json::json!({
                 "outside": region.outside(),
                 "region": region.to_numbers(),
             })
             .to_string()
         })
+    }
+
+    /// `region` (`None`: the whole picture) within the clip area of the traced picture when it
+    /// lies in a clip group (`specs/0067-clipping` criterion 33, `adrs.md` K4); `None` when it
+    /// does not.
+    pub(super) fn trace_within_clip(&self, region: Option<&TraceRegion>) -> Option<TraceRegion> {
+        let image = self.trace_mask_image()?;
+        let area = self.clip_area_mapped(image.id, curvyo_document_core::Affine::IDENTITY)?;
+        Some(TraceRegion::within_clip(
+            region,
+            area.outlines(),
+            image.full_corners(),
+        ))
     }
 
     /// Chooses Inside (`false`) or Outside in the Mask item: for a stored part one step "Mask:

@@ -44,7 +44,10 @@ impl SnappingDrag {
         pages: &[Page],
         settings: SnapSettings,
         exclusions: SnapExclusions<'_>,
-        artwork: &curvyo_ui_core::VariableArtworkLookup<'_>,
+        (artwork, clips): (
+            &curvyo_ui_core::VariableArtworkLookup<'_>,
+            &curvyo_ui_core::ClipMask,
+        ),
     ) -> Self {
         let all = SnapSettings {
             objects: true,
@@ -53,8 +56,14 @@ impl SnappingDrag {
             page: true,
             ..settings
         };
-        let targets =
-            SnapTargets::gather_pages_with_artwork(&read.nodes, pages, &all, exclusions, artwork);
+        let targets = SnapTargets::gather_pages_with_artwork(
+            &read.nodes,
+            pages,
+            &all,
+            exclusions,
+            artwork,
+            clips,
+        );
         let mut anchors = exclusions.anchors.cloned().unwrap_or_default();
         anchors.extend(exclusions.anchor);
         Self {
@@ -111,19 +120,21 @@ impl SnappingState {
     }
 
     /// Begins a drag with the current zoom (`mm_per_px = 1 / view.scale()`),
-    /// gathering targets from `read` and `pages`, excluding `exclusions`.
+    /// gathering targets from `read` and `pages`, excluding `exclusions`, a clip group of
+    /// `boxes.1` by its visible region (`specs/0067-clipping` criterion 9).
     pub fn begin_drag(
         &mut self,
         read: &DocumentRead,
         pages: &[Page],
         mm_per_px: f64,
         exclusions: SnapExclusions<'_>,
-        artwork: &curvyo_ui_core::VariableArtworkLookup<'_>,
+        boxes: (
+            &curvyo_ui_core::VariableArtworkLookup<'_>,
+            &curvyo_ui_core::ClipMask,
+        ),
     ) {
         let settings = SnapSettings::from_document(self.stored, mm_per_px);
-        self.drag = Some(SnappingDrag::new(
-            read, pages, settings, exclusions, artwork,
-        ));
+        self.drag = Some(SnappingDrag::new(read, pages, settings, exclusions, boxes));
     }
 
     /// The last resolved result, for drawing the marker.
@@ -191,14 +202,23 @@ impl super::Session {
             anchors: None,
         };
         let artwork = self.frozen_width_artwork();
+        let clips = self.clip_mask(&read, self.context_group());
         self.snapping.update_stored(self.document.snapping());
-        self.snapping
-            .begin_drag(&read, &pages, mm_per_px, exclusions, &|path| {
-                artwork
-                    .get(&path.id)
-                    .filter(|(source, _)| source == path)
-                    .map(|(_, result)| Arc::clone(result))
-            });
+        self.snapping.begin_drag(
+            &read,
+            &pages,
+            mm_per_px,
+            exclusions,
+            (
+                &|path| {
+                    artwork
+                        .get(&path.id)
+                        .filter(|(source, _)| source == path)
+                        .map(|(_, result)| Arc::clone(result))
+                },
+                &clips,
+            ),
+        );
         if let Some(drag) = &mut self.snapping.drag {
             drag.grid_nodes = curvyo_ui_core::grid_snap_nodes(&read.nodes, &excluded_boxes);
         }
@@ -240,14 +260,23 @@ impl super::Session {
             anchors: None,
         };
         let artwork = self.frozen_width_artwork();
+        let clips = self.clip_mask(&read, self.context_group());
         self.snapping.update_stored(self.document.snapping());
-        self.snapping
-            .begin_drag(&read, &pages, mm_per_px, exclusions, &|path| {
-                artwork
-                    .get(&path.id)
-                    .filter(|(source, _)| source == path)
-                    .map(|(_, result)| Arc::clone(result))
-            });
+        self.snapping.begin_drag(
+            &read,
+            &pages,
+            mm_per_px,
+            exclusions,
+            (
+                &|path| {
+                    artwork
+                        .get(&path.id)
+                        .filter(|(source, _)| source == path)
+                        .map(|(_, result)| Arc::clone(result))
+                },
+                &clips,
+            ),
+        );
         self.snapping.version = Some(self.document.version());
     }
 
@@ -286,6 +315,7 @@ impl super::Session {
             let read = self.document_read();
             let pages = self.document.pages();
             let artwork = self.frozen_width_artwork();
+            let clips = self.clip_mask(&read, self.context_group());
             if let Some(drag) = &mut self.snapping.drag {
                 let all = SnapSettings {
                     objects: true,
@@ -310,6 +340,7 @@ impl super::Session {
                             .filter(|(source, _)| source == path)
                             .map(|(_, result)| Arc::clone(result))
                     },
+                    &clips,
                 );
                 if !drag.fixture_targets.is_empty() {
                     drag.targets = with_fixtures(&drag.targets, &drag.fixture_targets);

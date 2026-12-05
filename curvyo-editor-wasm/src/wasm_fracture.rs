@@ -103,7 +103,7 @@ impl From<StackOutcome> for StackResultView {
 impl WasmSession {
     /// Fracture on the selected objects, in one commit.
     pub fn apply_fracture(&mut self) -> StackResultView {
-        if self.session.refuse_images() {
+        if self.session.refuse_images_before_groups() {
             return StackResultView {
                 kind: "images".to_owned(),
                 ..StackResultView::default()
@@ -114,7 +114,7 @@ impl WasmSession {
 
     /// Flatten on the selected objects, in one commit.
     pub fn apply_flatten(&mut self) -> StackResultView {
-        if self.session.refuse_images() {
+        if self.session.refuse_images_before_groups() {
             return StackResultView {
                 kind: "images".to_owned(),
                 ..StackResultView::default()
