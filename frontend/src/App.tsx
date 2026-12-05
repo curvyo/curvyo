@@ -330,6 +330,12 @@ function Editor() {
           {cropBar.view ? <CropBar api={cropBar} onReturnFocus={() => editor.containerRef.current?.focus()} /> : null}
           {editor.tool === "select" && !cropBar.view && !gridBar && !cutBar && !editor.recognise.open && !editor.tiling.open && !fixtures.view?.selected ? (
             <SelectToolbar
+              direction={{
+                showing: editor.direction.showing,
+                reverseEnabled: editor.direction.reverseEnabled,
+                toggle: () => editor.setShowDirection(!editor.direction.showing),
+                reverse: editor.reverseDirection,
+              }}
               moveOnly={editor.getSession()?.selection_move_only() ?? false}
               scaleStrokeWidth={editor.scaleStrokeWidth}
               onSetScaleStrokeWidth={editor.setScaleStrokeWidth}

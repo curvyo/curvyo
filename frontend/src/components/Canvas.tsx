@@ -17,6 +17,7 @@ import { PrintAndCutLabels } from "@/components/PrintAndCutLabels";
 import { PlacedPageTags } from "@/components/PlacedPageTags";
 import { EditHintChip } from "@/components/EditHintChip";
 import { HandleHintChip } from "@/components/HandleHintChip";
+import { StartsHereChip } from "@/components/StartsHereChip";
 import { KeyHintChip } from "@/components/KeyHintChip";
 import { CloneTags } from "@/components/CloneTags";
 import { FontMissingTags } from "@/components/FontMissingTags";
@@ -421,6 +422,11 @@ export function Canvas({
         // A press picks a colour while the eyedropper is on: no move to promise.
         hint={editor.cursorHint === "eyedropper" ? "" : editor.handleHint}
         cornerLines={editor.cornerHintLines}
+        containerRef={editor.containerRef}
+      />
+      <StartsHereChip
+        active={editor.direction.showing && (editor.tool === "node" || editor.tool === "select")}
+        getSession={editor.getSession}
         containerRef={editor.containerRef}
       />
       <KeyHintChip hint={editor.keyHint} containerRef={editor.containerRef} />

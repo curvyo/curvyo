@@ -153,12 +153,12 @@ Tasks:
   no document diff after toggling. (AC 20, 23, 25, 27)
 - [x] 2.6 `[O]` CPU-time test `cpu_time/node_direction_marks_0172.rs`: 5000-node path pan frames under 20 ms
   thread CPU. (AC 24)
-- [~] 2.7 (Node bar, menu and Pen window done; Select bar group and Starts here chip not built) `[S]` Frontend: Direction group (Show path direction `Navigation2`, `aria-pressed`; Reverse direction
+- [x] 2.7 `[S]` Frontend: Direction group (Show path direction `Navigation2`, `aria-pressed`; Reverse direction
   `ArrowRightLeft`, dimmed `aria-disabled` with "Select a path.") in the Node bar position 3 and the Select bar when
   the selection has a path; context menu entries (UX §2.2, no toggle in the menu); `lib/nodeEditText.ts` for notice
   sentences; `--direction-mark` token. Vitest-style tests `frontend/tests/node_edit_direction.test.ts`: enabled
   rules, text/plural helpers. The Pen window gets the Direction group only. (AC 20, 28)
-- [~] 2.8 (Direction marks row only) `[S]` Docs: design-system rows "Direction marks", "Starts here chip", token row; spec criterion 32 gets
+- [x] 2.8 `[S]` Docs: design-system rows "Direction marks", "Starts here chip", token row; spec criterion 32 gets
   the tabs/entry sentence (PO). `docs/technical-debt.md`: no new entry in this slice.
 
 **Risks:** the entry/tab record registers (own_tabs/own_entries) have shared-document and damaged-register
