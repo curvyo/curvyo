@@ -12,7 +12,7 @@ use curvyo_document_core::{
 };
 use curvyo_geometry_core::{BentHandles, bend_segment_handles, nearest_point_on_segment};
 
-use crate::select_tool::{Axis, lock_axis};
+use crate::axis_lock::{Axis, lock_axis};
 use crate::transform_drag::DragOrigin;
 
 /// A net displacement shorter than this (millimetres) writes nothing (`0031` criterion 19).

@@ -10,26 +10,13 @@ use curvyo_document_core::{Document, NodeId, ObjectSnapshot, Point, Vec2};
 
 use super::{SelectDrag, SelectTool};
 use crate::anchor_id_minter::AnchorIdMinter;
+use crate::axis_lock::{Axis, lock_axis};
 use crate::modifiers::Modifiers;
 use crate::object_bounds::object_outline_bounds_with_artwork;
 use crate::object_selection::ObjectSelection;
 use crate::transform_commit::{MOVE_EQUAL_EPSILON_MM, commit_move};
 use crate::transform_drag::DragOrigin;
 use crate::units::Units;
-
-/// Two absolute displacements closer than this (millimetres) are equal: an
-/// exact tie of the axis choice keeps the previous axis (criterion 30).
-const AXIS_TIE_EPSILON_MM: f64 = 1e-12;
-
-/// One of the document's two axes, the one an axis-locked move runs along
-/// (the document's own, never the rotated axes of a rotated object).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Axis {
-    /// The horizontal axis: the offset is `(Dx, 0)`.
-    X,
-    /// The vertical axis: the offset is `(0, Dy)`.
-    Y,
-}
 
 /// What a move drag would commit right now.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -63,25 +50,6 @@ pub(super) struct MoveDrag {
     /// a Shift press adds is counted in) (`specs/0047-transform-polish/` criterion 33); the
     /// reference box is this box moved by the live offset.
     start_bounds: Option<(Point, Point)>,
-}
-
-/// `displacement` limited to the axis on which it is larger, chosen again on every call (no
-/// latch, no hysteresis); an exact tie keeps `last_axis`, x if there was none. The one rule of
-/// an axis-locked move and of an axis-locked segment bend (`0031` criterion 13).
-pub(crate) fn lock_axis(displacement: Vec2, last_axis: Option<Axis>) -> (Vec2, Axis) {
-    let (across_x, across_y) = (displacement.x.abs(), displacement.y.abs());
-    let axis = if (across_x - across_y).abs() <= AXIS_TIE_EPSILON_MM {
-        last_axis.unwrap_or(Axis::X)
-    } else if across_x > across_y {
-        Axis::X
-    } else {
-        Axis::Y
-    };
-    let locked = match axis {
-        Axis::X => Vec2::new(displacement.x, 0.0),
-        Axis::Y => Vec2::new(0.0, displacement.y),
-    };
-    (locked, axis)
 }
 
 impl MoveDrag {

@@ -53,8 +53,7 @@ pub use entry::{EntryKey, KeyEntryRefusal, MoveEntryMode, double_click, double_c
 pub use gesture::{GestureKind, GestureShape, LiveGesture};
 pub use handles::entry_anchor;
 use move_drag::MoveDrag;
-pub(crate) use move_drag::lock_axis;
-pub use move_drag::{Axis, MoveResolution};
+pub use move_drag::MoveResolution;
 use press::begin_object_press;
 pub use press::{PressTarget, classify_press, classify_press_with_artwork};
 pub use preview::LiveEdit;
