@@ -4,7 +4,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { centreFieldText } from "../src/lib/centreLinesText.ts";
 import {
+  SIMPLIFY_FIELD,
   clampTolerance,
   deviationReadout,
   nodesReadout,
@@ -55,4 +57,10 @@ test("Ctrl+L opens Simplify once per press in the Node and Select tool only", ()
 test("the tooltip names the shortcut, or the reason when dimmed", () => {
   assert.match(simplifyTooltipNote(true), /Ctrl\+L/);
   assert.equal(simplifyTooltipNote(false), "Select a path.");
+});
+
+test("the Tolerance field shows all three decimals of a stepped value", () => {
+  assert.equal(centreFieldText(SIMPLIFY_FIELD, 0.101), "0.101");
+  assert.equal(centreFieldText(SIMPLIFY_FIELD, 0.1), "0.100");
+  assert.equal(centreFieldText(SIMPLIFY_FIELD, 10), "10.000");
 });
