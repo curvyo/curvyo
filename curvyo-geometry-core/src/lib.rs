@@ -54,6 +54,7 @@ mod outline_touch;
 mod path_measure;
 mod path_nesting;
 mod path_order;
+mod path_reduce;
 mod path_simplify;
 mod pattern;
 mod point_fit;
@@ -112,6 +113,7 @@ pub use path_nesting::{NestPath, path_parents};
 pub use path_order::{
     OrderPath, OrderUnit, OrderedRun, PathEntry, nearest_order, order_paths, path_run, path_starts,
 };
+pub use path_reduce::{ReductionJob, ReductionOptions, ReductionOrder, reduce_order};
 pub use path_simplify::{
     Progress, Simplified, SimplifiedNode, SimplifyJob, SimplifyOptions, SimplifyOutline,
     simplify_outlines,

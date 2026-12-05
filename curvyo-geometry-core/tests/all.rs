@@ -79,6 +79,10 @@ mod open_outlines_0054;
 mod outline_refit;
 #[path = "outline_touch_nesting.rs"]
 mod outline_touch_nesting;
+#[path = "path_reduce_0172.rs"]
+mod path_reduce_0172;
+#[path = "path_reduce_golden_0172.rs"]
+mod path_reduce_golden_0172;
 #[path = "path_simplify_0172.rs"]
 mod path_simplify_0172;
 #[path = "path_simplify_golden_0172.rs"]
