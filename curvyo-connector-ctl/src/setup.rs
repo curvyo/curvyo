@@ -155,12 +155,15 @@ pub fn read_config(file: &Path) -> Result<ConnectorConfig, CtlError> {
     let shown = file.display();
     let text = std::fs::read_to_string(file)
         .map_err(|e| CtlError::refused(format!("cannot read {shown}: {e}")))?;
-    config_file::parse(&text).map_err(|e| match e {
-        ConfigFileError::Syntax { line, message } => {
-            CtlError::refused(format!("{shown}, line {line}: {message}"))
-        }
-        other => CtlError::refused(format!("{shown}: {other}")),
-    })
+    // The format a connector of this version needs to read the file (`specs/0173` NT4).
+    config_file::parse(&text)
+        .map(ConnectorConfig::with_needed_format)
+        .map_err(|e| match e {
+            ConfigFileError::Syntax { line, message } => {
+                CtlError::refused(format!("{shown}, line {line}: {message}"))
+            }
+            other => CtlError::refused(format!("{shown}: {other}")),
+        })
 }
 
 /// `apply-config`.

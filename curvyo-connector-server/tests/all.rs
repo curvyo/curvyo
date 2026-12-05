@@ -7,6 +7,8 @@
 
 #[path = "acceptance_0064_q.rs"]
 mod acceptance_0064_q;
+#[path = "acceptance_0173_tester.rs"]
+mod acceptance_0173_tester;
 #[path = "process.rs"]
 mod process;
 #[path = "serial_and_exit.rs"]

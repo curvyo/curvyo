@@ -79,6 +79,9 @@ fn changed_fields(old: &ConnectorConfig, new: &ConnectorConfig) -> Vec<&'static 
     if old.log_level != new.log_level {
         fields.push("log_level");
     }
+    if old.advertise != new.advertise {
+        fields.push("advertise");
+    }
     if old.name != new.name {
         fields.push("name");
     }

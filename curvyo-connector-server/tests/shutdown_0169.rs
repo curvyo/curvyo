@@ -42,6 +42,7 @@ fn config(port: u16, lines_per_second: u32) -> ConnectorConfig {
         listen: Some(format!("127.0.0.1:{port}")),
         require_home: false,
         log_level: LogLevel::Info,
+        advertise: true,
         controller: ControllerConfig::Fake {
             lines_per_second,
             alarm_at_line: None,

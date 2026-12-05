@@ -10,6 +10,7 @@ import { buttonClass, GLYPH, SECTION_HEADING } from "@/components/ui/looks";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ConnectorGroup } from "@/components/workbench/ConnectorGroup";
+import { ConnectorFind } from "@/components/workbench/ConnectorFind";
 import { ConnectorProgram } from "@/components/workbench/ConnectorProgram";
 import { MachineSizeOffer } from "@/components/workbench/MachineSizeOffer";
 import { MotionGroup } from "@/components/workbench/MotionGroup";
@@ -19,6 +20,8 @@ import { areaLine, machineFieldLines, plainLines, plainValue } from "@/lib/machi
 import type { MachineConnection, MachineField, MachineRow, MachineWorkArea } from "@/lib/machinesView";
 import type { OperationKind } from "@/lib/operationsView";
 import { unitGutter } from "@/lib/unitGutter";
+import { canFind } from "@/lib/connectorDiscover";
+import { PLATFORM, isTauri } from "@/platform/host";
 
 /** The symbol of a machine's on/off setting, as the laser's Machine block had them (`0164`). */
 const SWITCH_GLYPHS: Readonly<Record<string, ComponentProps<typeof ToggleButton>["icon"]>> = {
@@ -222,22 +225,29 @@ function ConnectionGroup({
     setNotice(onCommit(a, p, b));
     return "committed" as const;
   };
+  const addressField = (width: number) => (
+    <EntryField
+      label="Connector address"
+      prefix="Connector"
+      shown={address}
+      mixed={false}
+      width={width}
+      align="left"
+      inputMode="text"
+      onSubmit={(text) => commit(text, port, baud)}
+      messages={{}}
+      onReturnFocus={() => {}}
+      commitOnBlur
+    />
+  );
   return (
     <section aria-label="Connection" className="mt-1 flex flex-col gap-2">
       <h3 className={SECTION_HEADING}>Connection</h3>
-      <EntryField
-        label="Connector address"
-        prefix="Connector"
-        shown={address}
-        mixed={false}
-        width={228}
-        align="left"
-        inputMode="text"
-        onSubmit={(text) => commit(text, port, baud)}
-        messages={{}}
-        onReturnFocus={() => {}}
-        commitOnBlur
-      />
+      {canFind(isTauri, PLATFORM) ? (
+        <ConnectorFind field={addressField(196)} onPick={(next) => commit(next, port, baud)} />
+      ) : (
+        addressField(228)
+      )}
       <ConnectorProgram
         profileId={row.id}
         profileName={row.name}

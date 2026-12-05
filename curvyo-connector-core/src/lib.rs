@@ -14,6 +14,7 @@ mod axis_values;
 mod codec;
 mod config;
 mod count;
+pub mod dns_sd;
 mod focus;
 mod frame_text;
 pub mod gcode_line;
@@ -39,7 +40,7 @@ pub use config::{
     CONFIG_FORMAT, ConfigError, ConnectorConfig, ControllerConfig, DEFAULT_BAUD,
     DEFAULT_HOMING_TIMEOUT_S, DEFAULT_HPGL_BAUD, DEFAULT_LINES_PER_SECOND, FlowControl,
     HOMING_TIMEOUT_S, LogLevel, MAX_BAUD, MAX_CLIENT_NAME, MAX_LABEL, check_client_name,
-    check_text, usb_ids,
+    check_text, network_address, usb_ids,
 };
 pub use count::count;
 pub use focus::{
@@ -58,8 +59,9 @@ pub use jog::{
 };
 pub use launch::{
     APPLIES_AT_NEXT_START, Child, DEFAULT_LISTEN_PORT, FALLBACK_NAME, Failure, LocalSettings,
-    LocalStatus, Look, NOT_RUNNING, Observed, Probe, STARTING, STOPPING, SettingsIssue, StartStep,
-    WAIT_SECONDS, decide, decide_start, file_name_for, local_address, sidecar_args,
+    LocalStatus, Look, NOT_RUNNING, NetworkMachine, Observed, Probe, STARTING, STOPPING,
+    SettingsIssue, StartStep, WAIT_SECONDS, decide, decide_start, file_name_for, local_address,
+    sidecar_args,
 };
 pub use machine::{
     Confirmation, Confirms, ControllerCommand, Event, ListLog, Machine, Options, Output, Peer,

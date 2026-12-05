@@ -63,6 +63,28 @@ pub struct SerialSettings {
     pub cutter: Option<curvyo_connector_core::FlowControl>,
 }
 
+/// A GRBL machine on the network, reached over a raw TCP line stream (`specs/0173` slice 1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TcpSettings {
+    /// Its host name or address.
+    pub host: String,
+    /// Its TCP port.
+    pub port: u16,
+    /// As [`SerialSettings::spindle`].
+    pub spindle: bool,
+    /// The limits (the tests shorten them).
+    pub timing: Timing,
+}
+
+impl TcpSettings {
+    /// The name the hub knows the link by, as the serial port's path: `host:port`, an IPv6
+    /// literal in brackets.
+    #[must_use]
+    pub fn link_name(&self) -> String {
+        curvyo_connector_core::network_address(&self.host, u32::from(self.port))
+    }
+}
+
 /// A GP-GL cutter on USB (`specs/0159` criterion 93).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UsbSettings {
@@ -89,6 +111,8 @@ pub enum ControllerChoice {
     Fake(FakeSettings),
     /// GRBL, or an HPGL cutter, on a serial port.
     Serial(SerialSettings),
+    /// GRBL on a TCP socket.
+    Tcp(TcpSettings),
     /// A GP-GL cutter on USB.
     Usb(UsbSettings),
 }
@@ -223,6 +247,10 @@ fn machine_for(choice: &ControllerChoice, start_rule: StartRule, require_home: b
                 (None, false) => machine,
             }
         }
+        ControllerChoice::Tcp(tcp) if tcp.spindle => {
+            Machine::confirming(options).speaking(Dialect::Gcode, Some(JobMode::Spindle))
+        }
+        ControllerChoice::Tcp(_) => Machine::confirming(options),
         ControllerChoice::Usb(_) => Machine::confirming(options).speaking(Dialect::Gpgl, None),
         _ => Machine::new(options),
     };

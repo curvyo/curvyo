@@ -3,11 +3,13 @@
 //! condition with a long deadline, never by sleep.
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
 
+pub mod dbus_bus;
 pub mod grbl_bench;
 pub mod grbl_sim;
 pub mod hpgl_fake;
 pub mod pty_link;
 pub mod service;
+pub mod tcp_sim;
 pub mod virtual_pty;
 
 use std::net::SocketAddr;

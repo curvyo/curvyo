@@ -101,6 +101,11 @@ pub enum AdminEvent {
         /// `<id> <cause>`.
         detail: String,
     },
+    /// The connector does not announce itself on the local network (`specs/0173`): why.
+    AdvertiseUnavailable {
+        /// The reason, as a fact.
+        reason: String,
+    },
     /// The stored job list could not be read: every stored job was dropped.
     JobListDropped {
         /// The cause.
@@ -181,6 +186,9 @@ impl AdminEvent {
             ),
             Self::JobDropped { job_name, detail } => {
                 ("job-dropped", job_name.clone(), detail.clone())
+            }
+            Self::AdvertiseUnavailable { reason } => {
+                ("advertise-unavailable", String::new(), reason.clone())
             }
             Self::JobListDropped { detail } => ("job-list-dropped", String::new(), detail.clone()),
         }

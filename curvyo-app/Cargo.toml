@@ -80,6 +80,9 @@ curvyo-library-core = { path = "../curvyo-library-core", version = "0.1.0" }
 curvyo-connector-io = { path = "../curvyo-connector-io", version = "0.1.0", default-features = false, features = ["serial"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# The Find connectors list browses `_curvyo-conn._tcp` through Avahi over D-Bus (`specs/0173`
+# slice 3, ADR 0112 decision 2): `zbus` is already the connector's dependency, no new crate.
+curvyo-connector-io = { path = "../curvyo-connector-io", version = "0.1.0", default-features = false, features = ["mdns"] }
 # An SVG's preview reads the file through the importer of Import SVG and its hostile-input limits
 # (`specs/0024-svg-import-export`, no second SVG parser) and draws it with `kurbo`'s stroker and our
 # own small fill (`src/raster.rs`); no new crate, no gdk-pixbuf or librsvg decoding.

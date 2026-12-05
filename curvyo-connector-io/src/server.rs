@@ -10,6 +10,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use crate::admin_log::{AdminEvent, AdminLog};
+use crate::avahi::{self, Advertiser, Bus};
 use crate::clients::ClientsError;
 use curvyo_connector_core::{ConnectorConfig, State};
 
@@ -108,6 +110,18 @@ pub fn choice_of(
             timing: homing_timing(timing, *homing_timeout_s),
             cutter: None,
         }),
+        C::GrblTcp {
+            host,
+            port,
+            spindle,
+            homing_timeout_s,
+        } => ControllerChoice::Tcp(crate::hub::TcpSettings {
+            host: host.clone(),
+            // invariant: `validate` holds the port to 1..=65535 before a choice is made.
+            port: u16::try_from(*port).unwrap_or(u16::MAX),
+            spindle: *spindle,
+            timing: homing_timing(timing, *homing_timeout_s),
+        }),
         C::HpglSerial {
             port,
             baud,
@@ -180,6 +194,7 @@ pub struct RunningServer {
     exits: Mutex<Option<Receiver<ExitReason>>>,
     exit_sender: Sender<ExitReason>,
     state_dir: PathBuf,
+    advertiser: Mutex<Option<Advertiser>>,
     _lock: Lock,
 }
 
@@ -229,6 +244,14 @@ impl RunningServer {
     /// # Errors
     /// [`ServerError`]: a held lock, a bad `connector.toml` or key, a failed bind.
     pub fn start_service(service: &ServiceConfig) -> Result<Self, ServerError> {
+        Self::start_service_on(service, Bus::System)
+    }
+
+    /// [`Self::start_service`] announcing itself on `bus` (the tests give a private one).
+    ///
+    /// # Errors
+    /// As [`Self::start_service`].
+    pub fn start_service_on(service: &ServiceConfig, bus: Bus) -> Result<Self, ServerError> {
         let dir = &service.state_dir;
         let stored = config_file::load(dir).map_err(|source| ServerError::Config {
             path: dir.join(config_file::CONFIG_FILE),
@@ -259,7 +282,12 @@ impl RunningServer {
             spki: identity.spki,
         };
         let closes_at = utc_clock(service.timing.maintenance_window);
-        Self::start_with(
+        // Only a configured connector announces itself, never one in maintenance mode.
+        let announce = match &mode {
+            HubMode::Configured(config) if config.advertise => Some(config.name.clone()),
+            _ => None,
+        };
+        let server = Self::start_with(
             &identity,
             Start {
                 listen,
@@ -270,7 +298,37 @@ impl RunningServer {
                 closes_at,
                 state_dir: dir,
             },
-        )
+        )?;
+        if let Some(name) = announce {
+            server.advertise(name, bus);
+        }
+        Ok(server)
+    }
+
+    /// Starts the announcement on the local network, or writes the one `admin.log` line that says
+    /// why not (`specs/0173` criteria 16, 18, 22, 28). Nothing is retried.
+    fn advertise(&self, name: String, bus: Bus) {
+        let log = AdminLog::new(&self.state_dir);
+        let report = move |reason: &str| {
+            let event = AdminEvent::AdvertiseUnavailable {
+                reason: reason.to_owned(),
+            };
+            let _ = log.append(time::OffsetDateTime::now_utc(), "connector", &event);
+        };
+        if self.addr.ip().is_loopback() {
+            report(avahi::LOOPBACK);
+            return;
+        }
+        let announcement = avahi::Announcement {
+            name,
+            port: self.addr.port(),
+            proto: curvyo_connector_core::PROTOCOL_VERSION,
+        };
+        let advertiser = Advertiser::start(announcement, bus, report);
+        *self
+            .advertiser
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = advertiser;
     }
 
     fn start_with(identity: &identity::Identity, start: Start<'_>) -> Result<Self, ServerError> {
@@ -318,6 +376,7 @@ impl RunningServer {
             exits: Mutex::new(Some(exits)),
             exit_sender,
             state_dir: start.state_dir.to_owned(),
+            advertiser: Mutex::new(None),
             _lock: lock,
         })
     }
@@ -436,6 +495,15 @@ impl RunningServer {
     }
 
     fn stop(&self) {
+        // The announcement is withdrawn first, so it is gone before the connector is.
+        let advertiser = self
+            .advertiser
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(advertiser) = advertiser {
+            advertiser.stop();
+        }
         self.shutdown.store(true, Ordering::Relaxed);
         let threads =
             std::mem::take(&mut *self.threads.lock().unwrap_or_else(PoisonError::into_inner));

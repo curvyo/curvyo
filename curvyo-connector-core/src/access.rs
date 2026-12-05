@@ -131,6 +131,7 @@ mod tests {
             listen: None,
             require_home: false,
             log_level: crate::config::LogLevel::Info,
+            advertise: true,
             controller: ControllerConfig::Fake {
                 lines_per_second: 20,
                 alarm_at_line: None,

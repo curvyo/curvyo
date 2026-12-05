@@ -1,0 +1,1 @@
+{"port":null,"network":{"host":"2001:db8::5","port":8080},"advertise":false,"baud":115200,"listenPort":9000,"reachable":true,"requireHome":true,"logLevel":"debug","homingTimeoutS":300}

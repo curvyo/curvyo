@@ -18,6 +18,7 @@ fn grbl() -> ConnectorConfig {
         listen: Some("0.0.0.0:7447".into()),
         require_home: false,
         log_level: LogLevel::Info,
+        advertise: true,
         controller: ControllerConfig::GrblSerial {
             port: "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0".into(),
             baud: 115_200,
@@ -35,6 +36,7 @@ fn fake() -> ConnectorConfig {
         listen: None,
         require_home: false,
         log_level: LogLevel::Info,
+        advertise: true,
         controller: ControllerConfig::Fake {
             lines_per_second: 20,
             alarm_at_line: Some(3),

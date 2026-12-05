@@ -63,6 +63,7 @@ fn the_new_keys_match_their_golden_and_every_default_is_left_out() {
         listen: Some("127.0.0.1:7447".into()),
         require_home: true,
         log_level: LogLevel::Debug,
+        advertise: true,
         controller: ControllerConfig::GrblSerial {
             port: "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0".into(),
             baud: 115_200,
@@ -80,6 +81,7 @@ fn the_new_keys_match_their_golden_and_every_default_is_left_out() {
     let plain = ConnectorConfig {
         require_home: false,
         log_level: LogLevel::Info,
+        advertise: true,
         controller: ControllerConfig::GrblSerial {
             port: "/dev/ttyUSB0".into(),
             baud: 115_200,

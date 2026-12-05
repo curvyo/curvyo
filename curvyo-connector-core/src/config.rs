@@ -6,9 +6,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::count::count;
 
-/// The format this build writes; it reads every format from 1 up to it. 2 since `specs/0159`
-/// slice 9 (the kinds `hpgl-serial` and `gpgl-usb`, `flow_control`; adrs PL30).
-pub const CONFIG_FORMAT: u32 = 2;
+/// The newest format this build reads and the newest it ever writes; it reads every format from 1
+/// up to it. 2 since `specs/0159` slice 9 (the kinds `hpgl-serial` and `gpgl-usb`,
+/// `flow_control`; adrs PL30), 3 since `specs/0173` (the kind `grbl-tcp`, the key `advertise`).
+/// A writer sets a file's format with [`ConnectorConfig::with_needed_format`], not to this.
+pub const CONFIG_FORMAT: u32 = 3;
+/// The longest host name or address of a `grbl-tcp` controller, in bytes (RFC 1035).
+pub const MAX_HOST_BYTES: usize = 253;
 /// The longest connector name and owner label, in characters (A16).
 pub const MAX_LABEL: usize = 64;
 /// The longest client name, in characters (A16).
@@ -81,8 +85,21 @@ pub struct ConnectorConfig {
     /// How much of the stdout journal is printed; left out at `info`.
     #[serde(default, skip_serializing_if = "LogLevel::is_default")]
     pub log_level: LogLevel,
+    /// Announce the connector on the local network (`specs/0173` Frage 535 A); absent means on,
+    /// and only `false` is written.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub advertise: bool,
     /// The controller.
     pub controller: ControllerConfig,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` passes a reference
+fn is_true(value: &bool) -> bool {
+    *value
 }
 
 /// The controller of a configuration.
@@ -103,6 +120,22 @@ pub enum ControllerConfig {
         spindle: bool,
         /// Seconds the controller may take to answer a homing cycle before it counts as lost;
         /// left out at [`DEFAULT_HOMING_TIMEOUT_S`].
+        #[serde(
+            default = "default_homing_timeout",
+            skip_serializing_if = "is_default_homing_timeout"
+        )]
+        homing_timeout_s: u32,
+    },
+    /// GRBL on a TCP socket, a raw line stream to `host:port` (`specs/0173` slice 1).
+    GrblTcp {
+        /// The machine's host name or address.
+        host: String,
+        /// Its TCP port; a number wide enough to carry a refused value to the check.
+        port: u32,
+        /// As for `grbl-serial`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        spindle: bool,
+        /// As for `grbl-serial`.
         #[serde(
             default = "default_homing_timeout",
             skip_serializing_if = "is_default_homing_timeout"
@@ -170,6 +203,16 @@ pub fn usb_ids(device: &str) -> Option<(u16, u16)> {
             .flatten()
     };
     Some((hex(vendor)?, hex(product)?))
+}
+
+/// `host:port`, an IPv6 literal in brackets: how a network machine is named in words.
+#[must_use]
+pub fn network_address(host: &str, port: u32) -> String {
+    if host.contains(':') {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    }
 }
 
 fn default_baud() -> u32 {
@@ -267,7 +310,10 @@ impl ConnectorConfig {
             ));
         }
         if self.format == 0 {
-            return Err(fault("format", "0 is not from 1 to 2".to_owned()));
+            return Err(fault(
+                "format",
+                format!("0 is not from 1 to {CONFIG_FORMAT}"),
+            ));
         }
         check_text(&self.name, MAX_LABEL).map_err(|r| fault("name", r))?;
         if let Some(owner) = &self.owner {
@@ -282,6 +328,28 @@ impl ConnectorConfig {
             ));
         }
         self.controller.validate()
+    }
+
+    /// The lowest format that holds every key and kind this configuration uses (`specs/0173`
+    /// adrs NT4): 3 for `grbl-tcp` or `advertise = false`, 2 for the cutter kinds, else 1. An older connector refuses a newer key anyway; the format makes its
+    /// refusal read "written by a newer version".
+    #[must_use]
+    pub fn needed_format(&self) -> u32 {
+        let by_controller = match self.controller {
+            ControllerConfig::GrblTcp { .. } => 3,
+            ControllerConfig::HpglSerial { .. } | ControllerConfig::GpglUsb { .. } => 2,
+            _ => 1,
+        };
+        let by_keys = if self.advertise { 1 } else { 3 };
+        by_controller.max(by_keys)
+    }
+
+    /// This configuration with its `format` raised to [`Self::needed_format`], never lowered:
+    /// every writer of `connector.toml` applies it.
+    #[must_use]
+    pub fn with_needed_format(mut self) -> Self {
+        self.format = self.format.max(self.needed_format());
+        self
     }
 
     /// The listen address, when the configuration names a valid one.
@@ -310,9 +378,56 @@ fn check_port(port: &str) -> Result<(), ConfigError> {
     Ok(())
 }
 
+/// Checks the host of a `grbl-tcp` controller: 1 to [`MAX_HOST_BYTES`] bytes, no whitespace or
+/// control character, no `:port` suffix; a bare IPv6 literal is allowed, a zone id is not.
+pub(crate) fn check_host(host: &str) -> Result<(), ConfigError> {
+    let field = "controller.host";
+    if host.is_empty() {
+        return Err(fault(field, "is empty".to_owned()));
+    }
+    if host.len() > MAX_HOST_BYTES {
+        return Err(fault(
+            field,
+            format!("has more than {MAX_HOST_BYTES} bytes"),
+        ));
+    }
+    if host.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err(fault(
+            field,
+            "has a space or a control character".to_owned(),
+        ));
+    }
+    if host.contains('%') {
+        return Err(fault(field, "has a zone id".to_owned()));
+    }
+    let bare_ipv6 = host.parse::<core::net::Ipv6Addr>().is_ok();
+    if host.contains(':') && !bare_ipv6 {
+        return Err(fault(
+            field,
+            "is not a host name or address (the port is its own key)".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 impl ControllerConfig {
     fn validate(&self) -> Result<(), ConfigError> {
         match self {
+            Self::GrblTcp {
+                host,
+                port,
+                homing_timeout_s,
+                ..
+            } => {
+                check_host(host)?;
+                check_range("controller.port", *port, 1, 65_535)?;
+                check_range(
+                    "controller.homing_timeout_s",
+                    *homing_timeout_s,
+                    *HOMING_TIMEOUT_S.start(),
+                    *HOMING_TIMEOUT_S.end(),
+                )
+            }
             Self::GrblSerial {
                 port,
                 baud,
@@ -374,6 +489,15 @@ impl ControllerConfig {
             Self::GrblSerial { port, baud, .. } => {
                 format!("GRBL on {port}, {baud} baud, spindle (CNC)")
             }
+            Self::GrblTcp {
+                host,
+                port,
+                spindle: false,
+                ..
+            } => format!("GRBL on {}", network_address(host, *port)),
+            Self::GrblTcp { host, port, .. } => {
+                format!("GRBL on {}, spindle (CNC)", network_address(host, *port))
+            }
             Self::HpglSerial {
                 port,
                 baud,
@@ -398,11 +522,108 @@ mod tests {
             listen: None,
             require_home: false,
             log_level: LogLevel::Info,
+            advertise: true,
             controller: ControllerConfig::Fake {
                 lines_per_second: 20,
                 alarm_at_line: None,
             },
         }
+    }
+
+    fn tcp(host: &str, port: u32) -> ControllerConfig {
+        ControllerConfig::GrblTcp {
+            host: host.to_owned(),
+            port,
+            spindle: false,
+            homing_timeout_s: 120,
+        }
+    }
+
+    #[test]
+    fn c7_grbl_tcp_rules_name_the_key() {
+        let check = |controller| {
+            let mut c = fake();
+            c.controller = controller;
+            c.validate()
+        };
+        assert_eq!(check(tcp("192.168.1.50", 23)), Ok(()));
+        assert_eq!(check(tcp("ortur.local", 8080)), Ok(()));
+        assert_eq!(check(tcp("fe80::1", 23)), Ok(()));
+        for (controller, text) in [
+            (tcp("", 23), "controller.host: is empty"),
+            (
+                tcp("a b", 23),
+                "controller.host: has a space or a control character",
+            ),
+            (tcp("fe80::1%eth0", 23), "controller.host: has a zone id"),
+            (
+                tcp("host:23", 23),
+                "controller.host: is not a host name or address (the port is its own key)",
+            ),
+            (tcp("h", 0), "controller.port: 0 is not from 1 to 65,535"),
+            (
+                tcp("h", 65_536),
+                "controller.port: 65,536 is not from 1 to 65,535",
+            ),
+        ] {
+            assert_eq!(check(controller).unwrap_err().to_string(), text);
+        }
+        assert!(check(tcp(&"h".repeat(254), 23)).is_err());
+        // `baud` on grbl-tcp and `host` on grbl-serial are refused by name.
+        let a = r#"{"format":3,"name":"a","controller":{"kind":"grbl-tcp","host":"h","port":1,"baud":9600}}"#;
+        assert!(
+            serde_json::from_str::<ConnectorConfig>(a)
+                .unwrap_err()
+                .to_string()
+                .contains("baud")
+        );
+        let b = r#"{"format":3,"name":"a","controller":{"kind":"grbl-serial","port":"/dev/x","host":"h"}}"#;
+        assert!(
+            serde_json::from_str::<ConnectorConfig>(b)
+                .unwrap_err()
+                .to_string()
+                .contains("host")
+        );
+    }
+
+    #[test]
+    fn c21_advertise_is_written_only_when_off_and_needs_format_three() {
+        let mut c = fake();
+        assert!(c.advertise);
+        assert_eq!(c.needed_format(), 1);
+        assert!(!serde_json::to_string(&c).unwrap().contains("advertise"));
+        let text = r#"{"format":1,"name":"a","controller":{"kind":"fake"}}"#;
+        assert!(
+            serde_json::from_str::<ConnectorConfig>(text)
+                .unwrap()
+                .advertise
+        );
+        c.advertise = false;
+        assert!(
+            serde_json::to_string(&c)
+                .unwrap()
+                .contains(r#""advertise":false"#)
+        );
+        assert_eq!(c.needed_format(), 3);
+        assert_eq!(c.with_needed_format().format, 3);
+    }
+
+    #[test]
+    fn needed_format_is_the_lowest_that_holds_the_file_and_never_lowers() {
+        let mut c = fake();
+        assert_eq!(c.clone().with_needed_format().format, 1);
+        c.format = 2;
+        assert_eq!(c.clone().with_needed_format().format, 2);
+        c.controller = tcp("h", 23);
+        assert_eq!(c.needed_format(), 3);
+        assert_eq!(c.clone().with_needed_format().format, 3);
+        c.controller = ControllerConfig::GpglUsb { device: None };
+        c.format = 1;
+        assert_eq!(c.needed_format(), 2);
+        // A hand-written format 2 file with `grbl-tcp` is read, not refused (customer prefers a result).
+        c.format = 2;
+        c.controller = tcp("h", 23);
+        assert_eq!(c.validate(), Ok(()));
     }
 
     #[test]
@@ -482,10 +703,10 @@ mod tests {
         assert_eq!(usb_ids("0b4d:1137"), Some((0x0b4d, 0x1137)));
         assert_eq!(usb_ids("0b4d-1137"), None);
         let mut newer = config;
-        newer.format = 3;
+        newer.format = 4;
         assert_eq!(
             newer.validate().unwrap_err().to_string(),
-            "format: 3 was written by a newer version (this one reads 1 to 2)"
+            "format: 4 was written by a newer version (this one reads 1 to 3)"
         );
     }
 
