@@ -100,6 +100,7 @@ impl Document {
             index.extend(doc);
             let changes = doc
                 .export_json_updates_without_peer_compression(&since, &doc.oplog_vv())
+                .map_err(|_| HistoryError::Unreadable)?
                 .changes;
             index.touched_all(doc, &changes)
         };

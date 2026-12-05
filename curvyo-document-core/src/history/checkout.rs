@@ -143,7 +143,8 @@ impl<'a> Detached<'a> {
 
 impl Drop for Detached<'_> {
     fn drop(&mut self) {
-        self.doc.checkout_to_latest();
+        // A failing checkout leaves the doc detached but usable (loro 1.20); a drop cannot report it.
+        let _ = self.doc.try_checkout_to_latest();
     }
 }
 

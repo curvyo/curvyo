@@ -80,7 +80,9 @@ fn revive_many(doc: &LoroDoc, nodes: &[(TreeID, FractionalIndex)], message: &str
             counter,
         })
         .collect();
-    let mut schema = doc.export_json_updates_without_peer_compression(&vv, &vv);
+    let mut schema = doc
+        .export_json_updates_without_peer_compression(&vv, &vv)
+        .unwrap();
     schema.changes.push(JsonChange {
         id: loro::ID::new(peer, next),
         timestamp: 0,
@@ -347,7 +349,7 @@ fn a_checkout_across_the_revival_shows_the_node_deleted_and_the_next_edit_contin
     );
     doc.checkout(&revived_at).unwrap();
     assert!(alive(&doc, victim));
-    doc.checkout_to_latest();
+    doc.try_checkout_to_latest().unwrap();
     assert!(alive(&doc, victim));
 
     // The next local change starts right after the injected one, with a higher Lamport clock.

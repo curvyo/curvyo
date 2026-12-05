@@ -74,7 +74,9 @@ pub(crate) fn revive_nodes(
             counter: op_counter,
         })
         .collect();
-    let mut schema = doc.export_json_updates_without_peer_compression(&version, &version);
+    let mut schema = doc
+        .export_json_updates_without_peer_compression(&version, &version)
+        .map_err(|_| HistoryError::Unreadable)?;
     schema.changes.push(JsonChange {
         id: loro::ID::new(peer, counter),
         timestamp: 0,

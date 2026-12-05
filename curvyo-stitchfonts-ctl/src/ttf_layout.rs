@@ -6,9 +6,7 @@ use write_fonts::tables::cmap::Cmap;
 use write_fonts::tables::gpos::{
     Gpos, PairPos, PairSet, PairValueRecord, PositionLookup, ValueRecord,
 };
-use write_fonts::tables::gsub::{
-    Gsub, Ligature, LigatureSet, LigatureSubstFormat1, SubstitutionLookup,
-};
+use write_fonts::tables::gsub::{Gsub, Ligature, LigatureSet, LigatureSubst, SubstitutionLookup};
 use write_fonts::tables::layout::{
     CoverageTable, Feature, FeatureList, FeatureRecord, LangSys, Lookup, LookupFlag, LookupList,
     Script, ScriptList, ScriptRecord,
@@ -114,7 +112,7 @@ pub fn gsub(ligatures: &[(Vec<u16>, u16)]) -> Option<Gsub> {
         })
         .collect();
     let coverage: CoverageTable = firsts.iter().map(|&g| GlyphId16::new(g)).collect();
-    let subst = LigatureSubstFormat1::new(coverage, sets);
+    let subst = LigatureSubst::format_1(coverage, sets);
     let lookups = LookupList::new(vec![SubstitutionLookup::Ligature(Lookup::new(
         LookupFlag::empty(),
         vec![subst],
