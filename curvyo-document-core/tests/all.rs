@@ -173,6 +173,8 @@ mod acceptance_0139_tester;
 mod acceptance_0146_tester;
 #[path = "acceptance_0150_tester.rs"]
 mod acceptance_0150_tester;
+#[path = "acceptance_0172_tester.rs"]
+mod acceptance_0172_tester;
 #[path = "acceptance_corner_radii_tester.rs"]
 mod acceptance_corner_radii_tester;
 #[path = "acceptance_edit_polish_pr4_tester.rs"]
