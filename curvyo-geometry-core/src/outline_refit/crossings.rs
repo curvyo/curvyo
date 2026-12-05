@@ -1,4 +1,4 @@
-//! Which closed rings of a set cross one another or themselves: each ring is sampled the two ways
+//! Which rings of a set (closed, or open when told so) cross one another or themselves: each ring is sampled the two ways
 //! its consumers see it (flattened within 0.002 mm, and 40 points per segment), and the polylines'
 //! segments are compared through a grid of cells.
 
@@ -15,29 +15,37 @@ const FINE: Tolerance = Tolerance::from_mm(0.002);
 /// The points per segment of the second sampling, as a tool that samples by parameter takes them.
 const UNIFORM_STEPS: usize = 40;
 
-/// The nodes `(ring, node)` of the closed `rings` whose segment (to the next node) crosses a
-/// segment of a ring, its own included, in either sampling.
+/// The nodes `(ring, node)` of the `rings` whose segment (to the next node) crosses a segment of a
+/// ring, its own included, in either sampling. `closed[i]` says whether ring `i` returns to its
+/// first node; an open ring has no segment from its last node.
 #[must_use]
-pub(crate) fn crossing_nodes(rings: &[Vec<OffsetAnchor>]) -> BTreeSet<(usize, usize)> {
+pub(crate) fn crossing_nodes(
+    rings: &[Vec<OffsetAnchor>],
+    closed: &[bool],
+) -> BTreeSet<(usize, usize)> {
     let mut found = BTreeSet::new();
     for uniform in [false, true] {
-        let sampled: Vec<(Vec<Point>, Vec<usize>)> =
-            rings.iter().map(|ring| sample(ring, uniform)).collect();
+        let sampled: Vec<(Vec<Point>, Vec<usize>)> = rings
+            .iter()
+            .zip(closed)
+            .map(|(ring, &closed)| sample(ring, uniform, closed))
+            .collect();
         let polylines: Vec<Vec<Point>> = sampled.iter().map(|(p, _)| p.clone()).collect();
-        for (ring, segment) in crossing_segments(&polylines) {
+        for (ring, segment) in crossing_segments(&polylines, closed) {
             found.insert((ring, sampled[ring].1[segment]));
         }
     }
     found
 }
 
-/// The ring as a closed polyline (its first point not repeated) and, per polyline segment, the
-/// node it starts from.
-fn sample(ring: &[OffsetAnchor], uniform: bool) -> (Vec<Point>, Vec<usize>) {
+/// The ring as a polyline (a closed ring's first point not repeated, an open ring's last point
+/// ending it) and, per polyline point, the node it starts from.
+fn sample(ring: &[OffsetAnchor], uniform: bool, closed: bool) -> (Vec<Point>, Vec<usize>) {
     let n = ring.len();
     let mut points = Vec::new();
     let mut owners = Vec::new();
-    for (i, from) in ring.iter().enumerate() {
+    let segments = if closed { n } else { n.saturating_sub(1) };
+    for (i, from) in ring.iter().enumerate().take(segments) {
         let to = &ring[(i + 1) % n];
         let line = from.handle_out.x == 0.0
             && from.handle_out.y == 0.0
@@ -77,6 +85,10 @@ fn sample(ring: &[OffsetAnchor], uniform: bool) -> (Vec<Point>, Vec<usize>) {
         owners.extend(std::iter::repeat_n(i, piece.len()));
         points.extend(piece);
     }
+    if !closed && let Some(last) = ring.last() {
+        points.push(last.point);
+        owners.push(n - 1);
+    }
     (points, owners)
 }
 
@@ -86,17 +98,20 @@ const CELL: Length = Length::from_mm(0.5);
 /// At most this many cells per segment over the rings' box.
 const CELLS_PER_SEGMENT: f64 = 4.0;
 
-/// The segments `(ring, segment)` of the closed `rings` (first point not repeated, segment `i`
-/// from point `i` to the next) that properly cross another segment of a ring, its own included;
-/// touches and shared stretches are not crossings.
+/// The segments `(ring, segment)` of the `rings` (a closed ring's first point not repeated,
+/// segment `i` from point `i` to the next, a closed ring's last back to its first) that properly
+/// cross another segment of a ring, its own included; touches and shared stretches are not
+/// crossings.
 #[must_use]
-fn crossing_segments(rings: &[Vec<Point>]) -> BTreeSet<(usize, usize)> {
+fn crossing_segments(rings: &[Vec<Point>], closed: &[bool]) -> BTreeSet<(usize, usize)> {
     let segments: Vec<(usize, usize, Point, Point)> = rings
         .iter()
+        .zip(closed)
         .enumerate()
-        .flat_map(|(r, ring)| {
+        .flat_map(|(r, (ring, &closed))| {
             let n = ring.len();
-            (0..n).map(move |i| (r, i, ring[i], ring[(i + 1) % n]))
+            let count = if closed { n } else { n.saturating_sub(1) };
+            (0..count).map(move |i| (r, i, ring[i], ring[(i + 1) % n]))
         })
         .filter(|s| s.2 != s.3)
         .collect();
@@ -119,7 +134,7 @@ fn crossing_segments(rings: &[Vec<Point>]) -> BTreeSet<(usize, usize)> {
             for &j in &members[k + 1..] {
                 let (ri, si, a0, a1) = segments[i];
                 let (rj, sj, b0, b1) = segments[j];
-                if ri == rj && adjacent(si, sj, rings[ri].len()) {
+                if ri == rj && adjacent(si, sj, rings[ri].len(), closed[ri]) {
                     continue;
                 }
                 if properly_cross(a0, a1, b0, b1) {
@@ -163,9 +178,13 @@ fn span(a: f64, b: f64, cell: f64) -> (i64, i64) {
     (i, j)
 }
 
-/// Whether segments `i` and `j` of a ring of `n` share a point.
-const fn adjacent(i: usize, j: usize, n: usize) -> bool {
-    i == j || (i + 1) % n == j || (j + 1) % n == i
+/// Whether segments `i` and `j` of a ring of `n` points share a point.
+const fn adjacent(i: usize, j: usize, n: usize, closed: bool) -> bool {
+    if closed {
+        i == j || (i + 1) % n == j || (j + 1) % n == i
+    } else {
+        i == j || i + 1 == j || j + 1 == i
+    }
 }
 
 /// Whether the open segments `a0 a1` and `b0 b1` cross at one point inside both.
@@ -188,7 +207,7 @@ mod tests {
     fn a_bow_tie_crosses_itself_and_a_square_does_not() {
         let square = ring(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
         let bow = ring(&[(5.0, 0.0), (6.0, 1.0), (6.0, 0.0), (5.0, 1.0)]);
-        let rings: Vec<usize> = crossing_segments(&[square, bow])
+        let rings: Vec<usize> = crossing_segments(&[square, bow], &[true, true])
             .into_iter()
             .map(|(ring, _)| ring)
             .collect();
@@ -200,7 +219,7 @@ mod tests {
         let a = ring(&[(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)]);
         let b = ring(&[(1.0, 1.0), (3.0, 1.0), (3.0, 3.0), (1.0, 3.0)]);
         let c = ring(&[(2.0, 0.0), (4.0, 0.0), (4.0, -2.0), (2.0, -2.0)]);
-        assert_eq!(crossing_segments(&[a.clone(), b]).len(), 4);
-        assert!(crossing_segments(&[a, c]).is_empty());
+        assert_eq!(crossing_segments(&[a.clone(), b], &[true, true]).len(), 4);
+        assert!(crossing_segments(&[a, c], &[true, true]).is_empty());
     }
 }

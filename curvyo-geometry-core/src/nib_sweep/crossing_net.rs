@@ -16,7 +16,7 @@ use crate::outline_refit::crossings::crossing_nodes;
 pub(super) fn without_crossings(mut rebuilt: Rebuilt) -> Rebuilt {
     loop {
         let rings: Vec<Vec<OffsetAnchor>> = rebuilt.outlines.iter().map(|p| anchors(p)).collect();
-        let bad: Vec<usize> = crossing_nodes(&rings)
+        let bad: Vec<usize> = crossing_nodes(&rings, &vec![true; rings.len()])
             .into_iter()
             .map(|(ring, _)| ring)
             .filter(|&ring| rebuilt.mapped[ring])
