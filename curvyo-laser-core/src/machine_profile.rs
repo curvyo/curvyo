@@ -162,20 +162,32 @@ macro_rules! bounded_integer {
 
 bounded_integer!(
     /// The controller's maximum feed rate in mm/min.
-    FeedRate(u32), 1, 100_000, 6_000
+    FeedRate(u32),
+    1,
+    100_000,
+    6_000
 );
 bounded_integer!(
     /// The controller's maximum power value (GRBL's S-max).
-    PowerValue(u16), 1, 65_535, 1_000
+    PowerValue(u16),
+    1,
+    65_535,
+    1_000
 );
 bounded_integer!(
     /// The focus pulse's power in per mille of the max power: 1 to 50 (0.1 to 5 %), default 1 %
     /// (`specs/0118` 35 a, Frage 370 A).
-    PulsePermille(u16), 1, 50, 10
+    PulsePermille(u16),
+    1,
+    50,
+    10
 );
 bounded_integer!(
     /// The focus pulse's length in milliseconds: 50 to 2,000, default 300 (Frage 371 A).
-    PulseMs(u16), 50, 2_000, 300
+    PulseMs(u16),
+    50,
+    2_000,
+    300
 );
 
 /// The low-power pulse the Focus point mode fires on arrival (`specs/0118` 35 a, adrs P7).

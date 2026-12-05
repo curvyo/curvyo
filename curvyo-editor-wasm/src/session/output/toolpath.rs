@@ -240,8 +240,8 @@ fn look_of(job: &Job, origin: Point) -> (ToolpathLook, Vec<Ring>) {
         areas: Vec::new(),
     };
     let mut from = builder.point(job.home);
-    for index in 0..job.moves.len() {
-        let to = builder.point(job.moves[index].to);
+    for (index, step) in job.moves.iter().enumerate() {
+        let to = builder.point(step.to);
         builder.add(index, from, to);
         from = to;
     }
