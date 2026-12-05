@@ -222,14 +222,8 @@ mod tests {
         let out = Vec2::new(4.0, 6.0);
         let back = Vec2::new(-4.0, 8.0);
         // Alternating least squares and projection settles within a few percent of the arms.
-        assert!(
-            (fit.handle_out - out).hypot() < 0.1 * out.hypot(),
-            "{fit:?}"
-        );
-        assert!(
-            (fit.handle_in - back).hypot() < 0.1 * back.hypot(),
-            "{fit:?}"
-        );
+        assert!(length(fit.handle_out - out) < 0.1 * length(out), "{fit:?}");
+        assert!(length(fit.handle_in - back) < 0.1 * length(back), "{fit:?}");
         assert!(fit.area < 0.2, "{}", fit.area);
     }
 

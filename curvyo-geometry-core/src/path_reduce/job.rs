@@ -27,6 +27,19 @@ const MAX_STRETCH_SEGMENTS: usize = 6000;
 /// Units a cost evaluation spends beyond its samples.
 const EVALUATION_UNITS: usize = 8;
 
+/// The step the removal cost is rounded to for ordering, in mm²: far below any real difference of
+/// two stretches and far above the rounding noise two platforms' maths can disagree by, so costs
+/// equal up to that noise tie and the node index decides.
+const COST_STEP: f64 = 1e-9;
+
+fn quantize(area: f64) -> i64 {
+    // Saturating cast: a NaN or huge area sorts last.
+    #[allow(clippy::cast_possible_truncation)]
+    {
+        (area / COST_STEP).round() as i64
+    }
+}
+
 /// What to reduce with.
 #[derive(Debug, Clone, Copy)]
 pub struct ReductionOptions {
@@ -40,7 +53,8 @@ pub struct ReductionOptions {
 /// One heap entry; the smallest key pops first.
 struct Entry {
     class: u8,
-    cost: f64,
+    /// The cost in units of `COST_STEP`: the order must not follow the last bits of the area.
+    cost: i64,
     ring: u32,
     node: u32,
     generation: u32,
@@ -52,7 +66,7 @@ impl Entry {
     fn key(&self, other: &Self) -> Ordering {
         self.class
             .cmp(&other.class)
-            .then(self.cost.total_cmp(&other.cost))
+            .then(self.cost.cmp(&other.cost))
             .then(self.ring.cmp(&other.ring))
             .then(self.node.cmp(&other.node))
     }
@@ -376,7 +390,7 @@ impl ReductionJob {
         let ring = &self.rings[r];
         self.heap.push(Entry {
             class: self.class_of(r, node),
-            cost: fit.area,
+            cost: quantize(fit.area),
             ring: u32::try_from(r).unwrap_or(u32::MAX),
             node: u32::try_from(node).unwrap_or(u32::MAX),
             generation: ring.generation[node],
