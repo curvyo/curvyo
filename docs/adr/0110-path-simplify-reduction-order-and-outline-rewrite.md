@@ -183,6 +183,6 @@ Options considered (rejected in one line each):
   exact (straight) stretch says 0. The result at an amount is the maximum over its live spans.
 - Criterion 69 holds on the rounded rectangle and not as written on the other three fixtures; the
   numbers are in the specification (a subset of the old nodes against nodes placed anywhere).
-- The removal cost used for ordering is rounded to 1e-9 mm² and ties go to the lower node index, so
+- The removal cost used for ordering is rounded to 1e-9 mm² and ties go to the node index with its bits reversed (spreads removals over a symmetric ring), so
   costs that differ only in the last bits (symmetric shapes) cannot reorder removals between
   platforms; the stored deviation readout is not rounded.

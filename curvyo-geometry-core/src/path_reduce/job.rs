@@ -68,7 +68,7 @@ impl Entry {
             .cmp(&other.class)
             .then(self.cost.cmp(&other.cost))
             .then(self.ring.cmp(&other.ring))
-            .then(self.node.cmp(&other.node))
+            .then(self.node.reverse_bits().cmp(&other.node.reverse_bits()))
     }
 }
 
