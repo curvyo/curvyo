@@ -58,14 +58,8 @@ fn hold(session: &mut Session, at: Point, shift: bool) {
 fn anchor(session: &Session, n: u64) -> NewAnchorView {
     let document = unpack(9, &session.pack("0.1.0").unwrap()).unwrap();
     let path = document.object_ids()[0];
-    let a = document
-        .path(path)
-        .unwrap()
-        .anchors
-        .iter()
-        .find(|a| a.id == id(n))
-        .unwrap()
-        .clone();
+    let snapshot = document.path(path).unwrap();
+    let a = snapshot.anchors.iter().find(|a| a.id == id(n)).unwrap();
     NewAnchorView {
         point: a.point,
         handle_in: a.handle_in,

@@ -53,7 +53,7 @@ fn point_of(session: &Session, n: u64) -> Point {
         .object_ids()
         .into_iter()
         .filter_map(|object| document.path(object))
-        .flat_map(|path| path.all_anchors().cloned().collect::<Vec<_>>())
+        .flat_map(|path| path.all_anchors().copied().collect::<Vec<_>>())
         .find(|a| a.id == id(n))
         .unwrap()
         .point

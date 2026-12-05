@@ -211,7 +211,7 @@ mod tests {
             None,
         );
         assert!(matches!(outcome, NudgeOutcome::Moved { new_run: true, .. }));
-        let anchor = document.path(path).expect("exists").anchors[0].clone();
+        let anchor = document.path(path).expect("exists").anchors[0];
         assert_eq!(anchor.point, Point::new(6.0, 5.0));
         assert_eq!(
             (anchor.handle_in, anchor.handle_out),

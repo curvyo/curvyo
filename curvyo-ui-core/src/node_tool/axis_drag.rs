@@ -357,7 +357,7 @@ mod tests {
             (Vec2::new(25.0, 10.0), Vec2::new(-25.0, -10.0))
         );
         tool.pointer_up(&document, to, SHIFT);
-        let anchor = document.path(path).expect("exists").anchors[0].clone();
+        let anchor = document.path(path).expect("exists").anchors[0];
         assert_eq!(
             (anchor.handle_out, anchor.handle_in),
             (Vec2::new(25.0, 10.0), Vec2::new(-25.0, -10.0))

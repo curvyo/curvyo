@@ -473,26 +473,32 @@ impl Session {
             KeyAction::Flip(axis) => KeyOutcome::Flipped(axis, self.flip_selection(axis)),
             KeyAction::EnterGroup => self.enter_key(),
             KeyAction::Reorder(how) => self.reorder_selection(how),
-            KeyAction::NudgeNodes(arrow) => self.nudge_nodes_key(NudgeEvent {
-                arrow,
-                shift: input.shift,
-                repeat: input.repeat,
-                time_ms: input.time_ms,
-            }),
-            KeyAction::Nudge(arrow) => {
-                let event = NudgeEvent {
-                    arrow,
-                    shift: input.shift,
-                    repeat: input.repeat,
-                    time_ms: input.time_ms,
-                };
-                // One text on path moves along its carrier (`0080` criterion 21).
-                if self.nudge_text_path(event) {
-                    return KeyOutcome::Nudged { new_run: true };
-                }
-                self.nudge_selection(event)
-            }
+            KeyAction::NudgeNodes(arrow) => self.nudge_key(arrow, &input, true),
+            KeyAction::Nudge(arrow) => self.nudge_key(arrow, &input, false),
         }
+    }
+
+    /// An arrow key of the table: nodes in the Node tool, else the selected objects.
+    fn nudge_key(
+        &mut self,
+        arrow: curvyo_ui_core::Arrow,
+        input: &KeyInput<'_>,
+        nodes: bool,
+    ) -> KeyOutcome {
+        let event = NudgeEvent {
+            arrow,
+            shift: input.shift,
+            repeat: input.repeat,
+            time_ms: input.time_ms,
+        };
+        if nodes {
+            return self.nudge_nodes_key(event);
+        }
+        // One text on path moves along its carrier (`0080` criterion 21).
+        if self.nudge_text_path(event) {
+            return KeyOutcome::Nudged { new_run: true };
+        }
+        self.nudge_selection(event)
     }
 
     /// Cancels the drag in flight in the active tool, writing nothing: the
