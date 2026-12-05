@@ -514,6 +514,8 @@ mod multi_object_transform_gestures;
 mod node_axis_lock_0172;
 #[path = "node_nudge_0172.rs"]
 mod node_nudge_0172;
+#[path = "node_reverse_0172.rs"]
+mod node_reverse_0172;
 #[path = "object_history_session.rs"]
 mod object_history_session;
 #[path = "one_interaction_one_step.rs"]

@@ -44,6 +44,7 @@ mod clone_view;
 mod clones;
 mod close_path;
 mod cnc;
+mod reverse;
 #[cfg_attr(not(target_arch = "wasm32"), allow(unused_imports))]
 pub use cnc::view3d::{Frame3d, LineVertex};
 mod colour_pick;
@@ -416,6 +417,7 @@ pub use panel_tabs::{PanelTabsRecord, PanelView};
 pub use pen::PenJoinNotice;
 pub use project::APP_VERSION;
 pub use recognise::{RecogniseOutcome, RecognisedLine};
+pub use reverse::ReverseOutcome;
 pub use select::DoubleClickHint;
 pub use snapping::{SnappingSettingsRecord, SnappingToolbarRecord};
 pub use split::{BreakApartOutcome, SplitOutcome};
@@ -693,6 +695,8 @@ pub struct Session {
     history: history::HistoryState,
     /// The arrow-key nudges of the held press that last moved the selection (`nudge.rs`).
     nudge_run: Option<curvyo_ui_core::NudgeRun>,
+    /// The path direction view (`0172` criterion 20): session-only, off at start.
+    show_direction: bool,
     /// The groups the maker has entered, outermost first (`grouping.rs`). View state: not saved.
     context: Vec<NodeId>,
     /// The objects and units of the context, kept for as long as the document read they were made
@@ -897,6 +901,7 @@ impl Session {
             pen_cue: pen::PenCueState::default(),
             history: history::HistoryState::new(),
             nudge_run: None,
+            show_direction: false,
             context: Vec::new(),
             context_cache: context::ContextCache::default(),
             clip_boxes: std::cell::RefCell::default(),
@@ -1032,6 +1037,7 @@ impl Session {
             pen_cue: pen::PenCueState::default(),
             history: history::HistoryState::new(),
             nudge_run: None,
+            show_direction: false,
             context: Vec::new(),
             context_cache: context::ContextCache::default(),
             clip_boxes: std::cell::RefCell::default(),

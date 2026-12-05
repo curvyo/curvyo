@@ -23,6 +23,7 @@ mod context_dim;
 mod dash;
 mod dash_walk;
 mod decorations;
+mod direction_marks;
 mod document_area;
 mod fill;
 mod fixture_look;
@@ -79,6 +80,9 @@ pub use clone_marks::{CloneTrace, build_clone_marks, build_no_solution_outlines}
 pub use color::RgbaColor;
 pub use context_dim::{CONTEXT_DIM, dim_outside};
 pub use decorations::{DecorationInput, Hovered};
+pub use direction_marks::{
+    ARROW_CAP, DirectionMarks, DirectionOutline, build_direction_marks, direction_marks,
+};
 pub use document_area::{
     CheckerGrid, background_at, build_document_area, build_page_areas, build_page_areas_with_grids,
     checker_grid, checker_tone,
