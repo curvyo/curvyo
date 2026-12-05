@@ -3,6 +3,7 @@ import {
   Diamond,
   Merge,
   Navigation2,
+  BrushCleaning,
   Waypoints,
   Plus,
   Route,
@@ -26,6 +27,7 @@ import { CLONE_NODES_TEXT, GENERATED_NODES_TEXT } from "@/lib/cloneText";
 import { joinNoticeText, joinReasonLines, splitNoticeText } from "@/lib/nodeText";
 import { noticeMs } from "@/lib/pathText";
 import { SimplifyButton } from "@/components/SimplifyBar";
+import { RemoveSmallPathsButton } from "@/components/RemoveSmallPathsBar";
 import { reverseTooltipNote, skippedNoticeText, type SkippedCounts } from "@/lib/nodeEditText";
 import { closePathShown } from "@/lib/penText";
 
@@ -53,6 +55,8 @@ export interface NodeActions {
   reduce?: {
     simplifyEnabled: boolean;
     simplify: () => void;
+    smallPathsEnabled: boolean;
+    smallPaths: () => void;
   };
 }
 
@@ -428,6 +432,7 @@ export function ReduceGroup({ reduce, size }: { reduce: NonNullable<NodeActions[
       <div className="mx-1 h-5 w-px bg-border" aria-hidden />
       <div role="group" aria-label="Reduce" className="flex items-center gap-1">
         <SimplifyButton enabled={reduce.simplifyEnabled} onPress={reduce.simplify} size={size} />
+        <RemoveSmallPathsButton enabled={reduce.smallPathsEnabled} onPress={reduce.smallPaths} size={size} />
       </div>
     </>
   );
@@ -647,6 +652,18 @@ function NodeMenuItems({ state, actions }: { state: NodeToolbarState; actions: N
         >
           <Waypoints {...GLYPH} aria-hidden />
           Simplify…
+        </ContextMenu.Item>
+      ) : null}
+      {actions.reduce ? (
+        <ContextMenu.Item
+          aria-disabled={actions.reduce.smallPathsEnabled ? undefined : true}
+          onSelect={() => {
+            if (actions.reduce?.smallPathsEnabled) actions.reduce.smallPaths();
+          }}
+          className={`flex items-center gap-2 rounded-[5px] px-2 py-1.5 text-sm outline-none data-highlighted:bg-muted ${actions.reduce.smallPathsEnabled ? "" : "opacity-40"}`}
+        >
+          <BrushCleaning {...GLYPH} aria-hidden />
+          Remove small paths…
         </ContextMenu.Item>
       ) : null}
     </>

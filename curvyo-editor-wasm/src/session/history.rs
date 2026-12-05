@@ -321,7 +321,7 @@ impl Session {
         // An operation bar's preview takes Ctrl+Z and Ctrl+Shift+Z: it closes, nothing is written
         // and the history is not touched (`0172` criteria 59, 78).
         if self.path_preview_held() {
-            self.simplify = None;
+            self.path_preview_close();
             return KeyOutcome::Consumed;
         }
         let large =

@@ -148,6 +148,36 @@ pub struct SimplifyAppliedView {
     pub not_paths: u32,
 }
 
+/// What the Remove small paths bar shows.
+#[wasm_bindgen]
+#[derive(Debug, Clone, Copy)]
+pub struct SmallPathsStateView {
+    /// The bar is open.
+    pub open: bool,
+    /// The threshold in millimetres.
+    pub threshold_mm: f64,
+    /// Outlines the threshold removes.
+    pub removed: u32,
+    /// Outlines measured.
+    pub total: u32,
+    /// Objects left out because they or a holder are locked or hidden.
+    pub locked_or_hidden: u32,
+    /// Groups that go because no member is left.
+    pub groups_emptied: u32,
+}
+
+/// What a Remove small paths Apply did.
+#[wasm_bindgen]
+#[derive(Debug, Clone, Copy)]
+pub struct SmallPathsAppliedView {
+    /// One step was written.
+    pub applied: bool,
+    /// Objects left out because they or a holder are locked or hidden.
+    pub locked_or_hidden: u32,
+    /// Groups removed because no member was left.
+    pub groups_emptied: u32,
+}
+
 #[wasm_bindgen]
 impl WasmSession {
     /// `0172` criterion 34: opens the Simplify bar over the selected paths; `false` when there is
@@ -202,6 +232,51 @@ impl WasmSession {
             locked: saturating_u32(outcome.locked),
             hidden: saturating_u32(outcome.hidden),
             not_paths: saturating_u32(outcome.not_paths),
+        }
+    }
+
+    /// `0172` criterion 47: opens the Remove small paths bar over the selected objects; `false`
+    /// with an empty selection.
+    pub fn small_paths_open(&mut self) -> bool {
+        self.session.small_paths_open()
+    }
+
+    /// Whether the Remove small paths bar is open (it closes itself when the tool or selection
+    /// changes).
+    pub fn small_paths_is_open(&mut self) -> bool {
+        self.session.small_paths_is_open()
+    }
+
+    /// `0172` criterion 59: closes the bar, nothing is written.
+    pub fn small_paths_cancel(&mut self) {
+        self.session.small_paths_cancel();
+    }
+
+    /// `0172` criterion 48: the threshold in millimetres (clamped to 0.001 to 1000).
+    pub fn small_paths_set_threshold(&mut self, millimetres: f64) {
+        self.session.small_paths_set_threshold(millimetres);
+    }
+
+    /// What the bar shows now.
+    pub fn small_paths_state(&mut self) -> SmallPathsStateView {
+        let state = self.session.small_paths_state();
+        SmallPathsStateView {
+            open: state.open,
+            threshold_mm: state.threshold_mm,
+            removed: saturating_u32(state.removed),
+            total: saturating_u32(state.total),
+            locked_or_hidden: saturating_u32(state.locked_or_hidden),
+            groups_emptied: saturating_u32(state.groups_emptied),
+        }
+    }
+
+    /// `0172` criterion 55: writes the removal as one step and closes the bar.
+    pub fn small_paths_apply(&mut self) -> SmallPathsAppliedView {
+        let outcome = self.session.small_paths_apply();
+        SmallPathsAppliedView {
+            applied: outcome.applied,
+            locked_or_hidden: saturating_u32(outcome.locked_or_hidden),
+            groups_emptied: saturating_u32(outcome.groups_emptied),
         }
     }
 

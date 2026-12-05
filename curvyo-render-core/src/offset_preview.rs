@@ -98,6 +98,24 @@ pub fn build_node_reduction_preview(
     outlines: &[(Vec<PreviewAnchor>, bool)],
     view: ViewTransform,
 ) -> DrawList {
+    let mut list = build_hollow_outlines(outlines, view);
+    let side = PREVIEW_NODE_PX / view.scale();
+    for (outline, _) in outlines {
+        for &(point, _, _) in outline {
+            list.extend(crate::glyphs::square(point, side, theme::PREVIEW_NEW));
+        }
+    }
+    list
+}
+
+/// Every outline (closed or open, with its flag) as the hollow `--preview-new` line over a white
+/// casing, of constant screen width and without node marks: what Remove small paths shows over
+/// the dimmed originals (`0172` criterion 50). Every casing comes first, then every line.
+#[must_use]
+pub fn build_hollow_outlines(
+    outlines: &[(Vec<PreviewAnchor>, bool)],
+    view: ViewTransform,
+) -> DrawList {
     let width_mm = theme::LIVE_PREVIEW_STROKE_PX / view.scale();
     let tolerance_mm = theme::DISPLAY_TOLERANCE_PX / view.scale();
     let paths: Vec<Vec<NewAnchor>> = outlines
@@ -136,12 +154,6 @@ pub fn build_node_reduction_preview(
         };
         if let Some(path) = &all {
             list.extend(stroke::path_stroke_of(path, width, color, tolerance_mm));
-        }
-    }
-    let side = PREVIEW_NODE_PX / view.scale();
-    for (outline, _) in outlines {
-        for &(point, _, _) in outline {
-            list.extend(crate::glyphs::square(point, side, theme::PREVIEW_NEW));
         }
     }
     list

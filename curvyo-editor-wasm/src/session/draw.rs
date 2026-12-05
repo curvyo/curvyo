@@ -310,6 +310,10 @@ impl Session {
         if self.centre_lines_hides_marks() {
             self.centre_lines_artwork(artwork_objects.to_mut());
         }
+        // The Remove small paths preview dims the originals it removes (`0172` criterion 50).
+        if self.small_paths_dims() {
+            self.small_paths_artwork(artwork_objects.to_mut());
+        }
         // Guides in the marking style (`specs/0046-document-shapes` criterion 5).
         let guides = Arc::clone(&self.document_read().guides);
         // "View: Operations" draws the output page's own items by their operations' looks
@@ -412,6 +416,7 @@ impl Session {
         // The Find centre lines preview (`specs/0117-centre-lines` criterion 15b).
         self.centre_lines_draw_into(view, list);
         self.simplify_draw_into(view, list);
+        self.small_paths_draw_into(view, list);
         // The mask's regions and handles over the picture (`specs/0114-image-trace-mask`).
         list.extend(self.trace_mask_draw_list(view));
         // The Test grid tool's outline of the grid a press would place (`specs/0112` UX 3).

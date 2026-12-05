@@ -101,10 +101,12 @@ impl Session {
         input: &super::keys::KeyInput<'_>,
     ) -> Option<super::KeyOutcome> {
         self.simplify_validate();
-        self.simplify.as_ref()?;
+        if !self.path_preview_held() {
+            return None;
+        }
         match input.key {
             "Escape" => {
-                self.simplify = None;
+                self.path_preview_close();
                 Some(super::KeyOutcome::Consumed)
             }
             "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "Delete" | "Backspace" => {
@@ -117,7 +119,7 @@ impl Session {
     /// Opens the Simplify bar over the selected paths; `false` (nothing opens) with no path in
     /// the selection or outside the Node and Select tools.
     pub fn simplify_open(&mut self) -> bool {
-        self.simplify = None;
+        self.path_preview_close();
         if !matches!(self.tool, Tool::Node | Tool::Select) || self.centre_lines_is_open() {
             return false;
         }
@@ -151,7 +153,13 @@ impl Session {
 
     /// Whether any preview is held, without validating.
     pub(super) fn path_preview_held(&self) -> bool {
-        self.simplify.is_some()
+        self.simplify.is_some() || self.small_paths.is_some()
+    }
+
+    /// Drops whichever preview is held; nothing is written.
+    pub(super) fn path_preview_close(&mut self) {
+        self.simplify = None;
+        self.small_paths = None;
     }
 
     /// Drops the preview when the tool or the selection is no longer the one it was built for.
@@ -162,6 +170,13 @@ impl Session {
             .is_some_and(|p| p.tool != self.tool || p.selection != self.selection.ids());
         if stale {
             self.simplify = None;
+        }
+        if self
+            .small_paths
+            .as_ref()
+            .is_some_and(|p| !p.is_for(self.tool, self.selection.ids()))
+        {
+            self.small_paths = None;
         }
     }
 
