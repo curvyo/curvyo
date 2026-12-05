@@ -1,12 +1,13 @@
-import { Check, Waypoints, X } from "lucide-react";
+import { Check, TriangleAlert, Waypoints, X } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef } from "react";
 
 import { CentreField } from "@/components/CentreLinesButton";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
-import { GLYPH } from "@/components/ui/looks";
+import { GLYPH, ICON_STROKE, glyphButtonClass } from "@/components/ui/looks";
+import { useDebouncedStatus } from "@/hooks/useDebouncedStatus";
 import type { SimplifyApi } from "@/hooks/useSimplify";
-import { SIMPLIFY_FIELD, deviationReadout, nodesReadout, simplifyTooltipNote, unchangedReadout } from "@/lib/nodeEditText";
+import { SIMPLIFY_BUTTON_NAME, SIMPLIFY_FIELD, deviationReadout, nodesReadout, readoutIsWarning, simplifyTooltipNote, unchangedReadout } from "@/lib/nodeEditText";
 
 /** The Tolerance field: wide enough that "Tolerance" and "10.000 mm" never overlap (UX review). */
 const TOLERANCE_FIELD_WIDTH = 168;
@@ -19,7 +20,8 @@ export function OperationReadout({ parts }: { parts: readonly string[] }) {
   return (
     <span className="flex min-h-9 max-w-full min-w-[240px] flex-wrap items-center gap-x-3 text-xs text-[var(--toolbar-icon)] tabular-nums" aria-hidden>
       {parts.map((part) => (
-        <span key={part} className="whitespace-nowrap">
+        <span key={part} className="inline-flex items-center gap-1 whitespace-nowrap">
+          {readoutIsWarning(part) ? <TriangleAlert size={12} strokeWidth={ICON_STROKE} absoluteStrokeWidth aria-hidden /> : null}
           {part}
         </span>
       ))}
@@ -82,7 +84,7 @@ export function SimplifyBar({ api, onApplied, onReturnFocus }: { api: SimplifyAp
   };
   const unchanged = unchangedReadout(view.unchanged);
   const parts = view.working ? ["Working…"] : [nodesReadout(view.nodesBefore, view.nodesAfter), deviationReadout(view.maxDeviationMm), unchanged].filter((part) => part !== null);
-  const readout = parts.join(", ");
+  const readout = useDebouncedStatus(view.working ? "" : parts.join(", "));
   return (
     <div
       ref={barRef}
@@ -97,7 +99,7 @@ export function SimplifyBar({ api, onApplied, onReturnFocus }: { api: SimplifyAp
       <CentreField field={{ ...SIMPLIFY_FIELD }} value={view.toleranceMm} onValue={api.setTolerance} onReturnFocus={onReturnFocus} width={TOLERANCE_FIELD_WIDTH} />
       <OperationReadout parts={parts} />
       <p role="status" className="sr-only">
-        {view.working ? "" : readout}
+        {readout}
       </p>
       <div className="ml-auto flex h-9 items-center gap-1">
         <Button
@@ -123,20 +125,20 @@ export function SimplifyBar({ api, onApplied, onReturnFocus }: { api: SimplifyAp
 /** The Simplify button of the Reduce group (`0172` UX notes 4): `Waypoints`, dimmed with its reason
  * and still a Tab stop when no path is selected. */
 export function SimplifyButton({ enabled, onPress, size = "size-7" }: { enabled: boolean; onPress: () => void; size?: string }) {
-  const buttonClassName = `flex ${size} items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-40 aria-disabled:hover:bg-transparent`;
+  const buttonClassName = glyphButtonClass(size);
   return (
     <Tooltip
       side="bottom"
       content={
         <div className="max-w-[260px]">
-          <div className="font-semibold whitespace-nowrap">Simplify…</div>
+          <div className="font-semibold whitespace-nowrap">{SIMPLIFY_BUTTON_NAME}</div>
           <div style={{ color: "var(--panel-muted-fg)" }}>{simplifyTooltipNote(enabled)}</div>
         </div>
       }
     >
       <button
         type="button"
-        aria-label="Simplify"
+        aria-label={SIMPLIFY_BUTTON_NAME}
         aria-disabled={!enabled}
         onClick={(event) => {
           if (!enabled) {

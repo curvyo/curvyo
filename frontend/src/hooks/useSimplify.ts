@@ -3,6 +3,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { WasmSession } from "@/lib/editorSession";
 import { SIMPLIFY_DEFAULT_MM, simplifyNoticeText } from "@/lib/nodeEditText";
 
+/** The tolerance the next Simplify bar opens with: the last one used, kept for the session and
+ * not stored (`0172` ux-notes 6.1). */
+let rememberedToleranceMm = SIMPLIFY_DEFAULT_MM;
+
 /** What the Simplify bar shows (`0172` criteria 34 to 46). */
 export interface SimplifyView {
   open: boolean;
@@ -102,6 +106,7 @@ export function useSimplify(getSession: () => WasmSession | null, onChange: () =
     const session = getSession();
     if (!session) return false;
     const opened = session.simplify_open();
+    if (opened && rememberedToleranceMm !== SIMPLIFY_DEFAULT_MM) session.simplify_set_tolerance(rememberedToleranceMm);
     setView(read());
     if (opened) run();
     onChange();
@@ -111,6 +116,7 @@ export function useSimplify(getSession: () => WasmSession | null, onChange: () =
   const setTolerance = useCallback(
     (millimetres: number) => {
       if (debounce.current !== null) window.clearTimeout(debounce.current);
+      rememberedToleranceMm = millimetres;
       // The field shows the typed value at once; the job restarts 50 ms after the last change.
       setView((previous) => ({ ...previous, toleranceMm: millimetres, working: true }));
       debounce.current = window.setTimeout(() => {

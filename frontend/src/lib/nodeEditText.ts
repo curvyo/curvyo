@@ -38,8 +38,8 @@ export const SIMPLIFY_FIELD = {
   min: 0.001,
   max: 10,
   typedMax: 10,
-  step: 0.001,
-  bigStep: 0.01,
+  step: 0.01,
+  bigStep: 0.1,
   fineStep: 0.001,
   digits: 3,
   log: true,
@@ -90,9 +90,22 @@ export function simplifyChordAllowed(event: { key: string; ctrlKey: boolean; met
   return chord && !event.repeat && (context.tool === "node" || context.tool === "select") && !context.typing && !context.dragging && !context.chipOpen;
 }
 
+/** The accessible name and tooltip title of the Reduce buttons (ux-notes section 11). */
+export const SIMPLIFY_BUTTON_NAME = "Simplify… (Ctrl+L)";
+export const SMART_BUTTON_NAME = "Smart simplify…";
+export const SMALL_PATHS_BUTTON_NAME = "Remove small paths…";
+
+/** Whether a readout item is the corner warning, which carries a `TriangleAlert` glyph. */
+export function readoutIsWarning(part: string): boolean {
+  return part.endsWith("had to be removed.");
+}
+
+/** Milliseconds the screen-reader status waits after the last readout change (ux-notes 6.1). */
+export const STATUS_DELAY_MS = 500;
+
 /** The tooltip note of the Simplify button: the shortcut, or the reason when dimmed. */
 export function simplifyTooltipNote(enabled: boolean): string {
-  return enabled ? "Fewer nodes, same shape. Ctrl+L" : "Select a path.";
+  return enabled ? "Fewer nodes within a tolerance." : "Select a path.";
 }
 
 /** The Remove small paths field (`0172` criterion 48): millimetres, 0.001 to 1000, a log track. */
@@ -104,9 +117,9 @@ export const SMALL_PATHS_FIELD = {
   min: 0.001,
   max: 1000,
   typedMax: 1000,
-  step: 0.001,
-  bigStep: 0.01,
-  fineStep: 0.001,
+  step: 0.1,
+  bigStep: 1,
+  fineStep: 0.01,
   digits: 3,
   log: true,
 } as const;
@@ -137,7 +150,7 @@ export function smallPathsNoticeText(counts: { lockedOrHidden: number; groupsEmp
 
 /** The tooltip note of the Remove small paths button: what it does, or the reason when dimmed. */
 export function smallPathsTooltipNote(enabled: boolean): string {
-  return enabled ? "Removes paths whose box diagonal is under the limit." : "Select objects, or Select all (Ctrl+A) first.";
+  return enabled ? "Deletes selected paths smaller than a size." : "Select objects, or Select all (Ctrl+A) first.";
 }
 
 /** The Smart simplify Amount field (`0172` criterion 61): percent of the nodes to remove, a linear
@@ -186,7 +199,7 @@ export function smartNodesField(before: number, floor: number) {
     key: "nodes" as const,
     label: "Nodes",
     name: "Nodes to leave",
-    unit: "nodes",
+    unit: "",
     min,
     max: Math.max(before, min + 1),
     typedMax: Math.max(before, min + 1),
@@ -254,5 +267,5 @@ export function smartNoticeText(counts: SkippedCounts & { unchanged: number; cor
 
 /** The tooltip note of the Smart simplify button: what it does, or the reason when dimmed. */
 export function smartTooltipNote(enabled: boolean): string {
-  return enabled ? "Fewer nodes by an amount; the best ones stay." : "Select a path.";
+  return enabled ? "Removes a share of the nodes, corners kept." : "Select a path.";
 }

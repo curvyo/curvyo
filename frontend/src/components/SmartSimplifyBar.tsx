@@ -3,12 +3,13 @@ import { type KeyboardEvent, useEffect, useRef } from "react";
 
 import { CentreField } from "@/components/CentreLinesButton";
 import { Button } from "@/components/ui/button";
+import { useDebouncedStatus } from "@/hooks/useDebouncedStatus";
 import { OperationReadout } from "@/components/SimplifyBar";
 import { Tooltip } from "@/components/ui/tooltip";
-import { GLYPH } from "@/components/ui/looks";
+import { GLYPH, glyphButtonClass } from "@/components/ui/looks";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import type { SmartSimplifyApi } from "@/hooks/useSmartSimplify";
-import { SMART_AMOUNT_FIELD, SMART_ANGLE_FIELD, smartAmountMax, smartNodesField, smartReadoutParts, smartTooltipNote } from "@/lib/nodeEditText";
+import { SMART_BUTTON_NAME, SMART_AMOUNT_FIELD, SMART_ANGLE_FIELD, smartAmountMax, smartNodesField, smartReadoutParts, smartTooltipNote } from "@/lib/nodeEditText";
 
 /** The Corner angle field: 96 px (UX notes 6.3). */
 const ANGLE_FIELD_WIDTH = 96;
@@ -63,7 +64,7 @@ export function SmartSimplifyBar({ api, onApplied, onReturnFocus }: { api: Smart
     }
   };
   const parts = smartReadoutParts(view);
-  const readout = parts.join(", ");
+  const readout = useDebouncedStatus(view.working ? "" : parts.join(", "));
   const amountMax = smartAmountMax(view.nodesBefore, view.reachableNodes);
   const nodesField = smartNodesField(view.nodesBefore, Math.max(view.floorNodes, view.reachableNodes));
   return (
@@ -93,7 +94,7 @@ export function SmartSimplifyBar({ api, onApplied, onReturnFocus }: { api: Smart
       {view.keepCorners ? <CentreField field={{ ...SMART_ANGLE_FIELD }} value={view.cornerDegrees} onValue={(degrees) => api.setCorners(true, degrees)} onReturnFocus={onReturnFocus} width={ANGLE_FIELD_WIDTH} /> : null}
       <OperationReadout parts={parts} />
       <p role="status" className="sr-only">
-        {view.working ? "" : readout}
+        {readout}
       </p>
       <div className="ml-auto flex h-9 items-center gap-1">
         <Button
@@ -119,20 +120,20 @@ export function SmartSimplifyBar({ api, onApplied, onReturnFocus }: { api: Smart
 /** The Smart simplify button of the Reduce group (`0172` UX notes 4): `Gauge`, dimmed with its
  * reason and still a Tab stop when no path is selected. */
 export function SmartSimplifyButton({ enabled, onPress, size = "size-7" }: { enabled: boolean; onPress: () => void; size?: string }) {
-  const buttonClassName = `flex ${size} items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-40 aria-disabled:hover:bg-transparent`;
+  const buttonClassName = glyphButtonClass(size);
   return (
     <Tooltip
       side="bottom"
       content={
         <div className="max-w-[260px]">
-          <div className="font-semibold whitespace-nowrap">Smart simplify…</div>
+          <div className="font-semibold whitespace-nowrap">{SMART_BUTTON_NAME}</div>
           <div style={{ color: "var(--panel-muted-fg)" }}>{smartTooltipNote(enabled)}</div>
         </div>
       }
     >
       <button
         type="button"
-        aria-label="Smart simplify"
+        aria-label={SMART_BUTTON_NAME}
         aria-disabled={!enabled}
         onClick={(event) => {
           if (!enabled) {

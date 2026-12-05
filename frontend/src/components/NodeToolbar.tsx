@@ -15,7 +15,7 @@ import {
   Triangle,
   Minus as MakeLineIcon,
 } from "lucide-react";
-import { GLYPH, PRESSED } from "@/components/ui/looks";
+import { GLYPH, PRESSED, glyphButtonClass } from "@/components/ui/looks";
 import { ContextMenu } from "radix-ui";
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 
@@ -501,7 +501,7 @@ export function DirectionGroup({
               }
               reverse();
             }}
-            className={buttonClass}
+            className={glyphButtonClass(size)}
           >
             <ArrowRightLeft {...GLYPH} aria-hidden />
           </button>

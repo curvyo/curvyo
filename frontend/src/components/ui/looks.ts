@@ -28,6 +28,12 @@ export function buttonClass(variant: ButtonVariant, size: ButtonSize = "panel", 
   return `${BUTTON_BASE} ${BUTTON_LOOK[variant]} ${PADDING[size]} ${extra}`;
 }
 
+/** A glyph-only bar button that can be dimmed (`aria-disabled`): the 40 % dimming sits on the glyph, so
+ * the focus ring keeps full strength (ux-notes section 13). `size` is the Tailwind size class. */
+export function glyphButtonClass(size: string): string {
+  return `flex ${size} items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none not-aria-disabled:hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--toolbar-bg)] aria-disabled:cursor-default aria-disabled:[&>svg]:opacity-40`;
+}
+
 /** `plain`: bars' icon groups and list-row actions; `outlined`: panel header actions. */
 export type IconButtonLook = "plain" | "outlined";
 /** 24 in a list row, 28 in bars and panel headers, 40 in the rail. */

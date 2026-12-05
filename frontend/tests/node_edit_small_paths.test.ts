@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { centreFieldStep } from "../src/lib/centreLinesText.ts";
 import { SMALL_PATHS_DEFAULT_MM, SMALL_PATHS_FIELD, lockedOrHiddenReadout, smallPathsNoticeText, smallPathsReadout, smallPathsTooltipNote } from "../src/lib/nodeEditText.ts";
 
 test("the field opens at 0.5 mm and ranges from 0.001 to 1000 mm on a log track", () => {
@@ -33,5 +34,11 @@ test("a clean Apply has no notice; skipped items and a removed group are named",
 
 test("the tooltip gives the reason when dimmed", () => {
   assert.equal(smallPathsTooltipNote(false), "Select objects, or Select all (Ctrl+A) first.");
-  assert.match(smallPathsTooltipNote(true), /diagonal/);
+  assert.equal(smallPathsTooltipNote(true), "Deletes selected paths smaller than a size.");
+});
+
+test("the Smaller than field steps 0.1 mm, Shift 1, Ctrl 0.01 (ux-notes 6.4)", () => {
+  assert.equal(centreFieldStep(SMALL_PATHS_FIELD, 0.5, 1, "normal"), 0.6);
+  assert.equal(centreFieldStep(SMALL_PATHS_FIELD, 0.5, 1, "coarse"), 1.5);
+  assert.equal(centreFieldStep(SMALL_PATHS_FIELD, 0.5, 1, "fine"), 0.51);
 });
