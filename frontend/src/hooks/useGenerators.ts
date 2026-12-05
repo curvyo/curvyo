@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { EditorSession } from "@/hooks/useEditorSession";
+import { type ScanRunner, createScanRunner } from "@/lib/scanJobs";
+import type { ScanConditions } from "@/lib/qrChecks";
 import {
+  type GeneratedEntry,
   type GeneratedView,
   type GeneratorKindEntry,
   decodeGeneratedView,
   canvasNoticeLook,
   decodeKinds,
+  decodeCoordinates,
 } from "@/lib/generatedView";
 
 type GeneratorsEditor = Pick<EditorSession, "getSession" | "sync" | "syncRevision" | "showHistoryNotice">;
@@ -45,27 +49,65 @@ export function useGeneratorKinds(editor: GeneratorsEditor): GeneratorKindsApi {
   return { kinds, kind, toggleKind };
 }
 
+/** The decoder test of a QR code's Checks group (`specs/0170` slice 4). */
+export interface ScanApi {
+  /** A test runs in the worker (the button shows its Busy look). */
+  busy: boolean;
+  /** Run decoder test: a newer press, or a change of the code, replaces a running test. */
+  run: () => void;
+  /** The conditions the next test runs under (session state, never stored); 0 is off. */
+  setConditions: (conditions: ScanConditions) => void;
+}
+
+/** The Data and Layout groups of a QR series (`specs/0170` slice 5, UX notes section 16). */
+export interface SeriesApi {
+  /** A table is loading or reloading: the Data group is inert and says so (criterion 70). */
+  busy: boolean;
+  /** One setting of the series (`source`, `counter_start`, `columns`, `label_text`, ...), one step;
+   * the answer is `""` or the sentence of the refusal ("Unlink the clones of this code first"). */
+  setValue: (field: string, value: unknown) => string;
+  /** A table read from a picked file, or the file read before (`reload`); `""` or the sentence of a fault. */
+  loadTable: (file: File | null, reload: boolean) => Promise<string>;
+  /** Whether a file was picked in this session, so Reload can read it again without asking. */
+  hasFile: boolean;
+  /** The row the Batch preview's stepper shows. */
+  setRow: (row: number) => void;
+}
+
 /** The Generator block of the Style tab (`specs/0141` UX notes §3, §6, §11, §12). */
 export interface GeneratorBlockApi {
+  /** The Data and Layout groups of a QR series. */
+  series: SeriesApi;
+  /** The Checks group's decoder test. */
+  scan: ScanApi;
   /** The one selected generated object's rows, `null` for no block. */
   view: GeneratedView | null;
   /** The clamp notice of the last edit and the key of the edited row it sits under, an overlay
    * for three seconds. */
   notice: { key: string; text: string } | null;
   /** A number, switch or choice into a row; `"committed"`, `"unchanged"` or `"invalid:<code>"`. */
-  setValue: (key: string, value: number | boolean | string | [number, number, number]) => string;
+  setValue: (key: string, value: number | boolean | string | [number, number, number] | GeneratedEntry[]) => string;
+  /** Several values in one step; the first key is the field the maker edited and names the step
+   * (`0170` Q8). Returns like `setValue`. */
+  setValues: (pairs: [string, unknown][]) => string;
   /** A value stepped or typed into a row, drawn on the canvas without writing (UX notes §7). */
-  preview: (key: string, value: number | string | [number, number, number]) => void;
+  preview: (key: string, value: number | string | [number, number, number] | GeneratedEntry[]) => void;
   /** The eyedropper of the colour row `index` (`colourIndex`): starts, or ends when running. */
   beginColourPick: (index: number) => void;
   /** The hue, saturation and value of a packed colour, and the packed colour of those (Rust's rounding). */
   hsvOf: (rgb: number) => [number, number, number];
   rgbOf: (hue: number, saturation: number, value: number) => number;
+  /** The position a pasted text holds as two decimal texts, `null` when it is no pair
+   * (`0170` criterion 29): the core parses, the shell only asks. */
+  parseCoordinates: (text: string) => { latitude: string; longitude: string } | null;
+  /** A typed calendar date or time as the form writes it back (`2026-12-24`, `17:00`), `null` when it reads
+   * as neither (`0170` criterion 36): the core parses, the shell only asks. */
+  normaliseCalendar: (kind: "date" | "time", text: string) => string | null;
   /** Drops the preview of a stepped value (Escape, or the field left without a commit). */
   cancelPreview: () => void;
   /** The Symbology group's press: switches the selected code to this kind in one step. */
   switchKind: (kind: string) => void;
-  /** Convert to paths. */
+  /** Convert to paths of the selected generated object (not offered for a QR code, `0170`). */
   convert: () => void;
   /** Replace outline: arms the pick of a new outline (`0149`). */
   replaceOutline: () => void;
@@ -87,6 +129,99 @@ export function useGeneratorBlock(editor: GeneratorsEditor): GeneratorBlockApi {
   const [notice, setNotice] = useState<{ key: string; text: string } | null>(null);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  const runner = useRef<ScanRunner | null>(null);
+  const [scanBusy, setScanBusy] = useState(false);
+  const runs = useRef(0);
+  useEffect(() => () => runner.current?.cancel(), []);
+  const scan = useMemo<ScanApi>(
+    () => ({
+      busy: scanBusy,
+      run: () => {
+        const session = getSession();
+        const request = session?.code_scan_request_json() ?? "";
+        if (request === "") {
+          return;
+        }
+        runner.current ??= createScanRunner();
+        const mine = ++runs.current;
+        setScanBusy(true);
+        runner.current
+          .run(request)
+          .then((answer) => {
+            if (mine === runs.current) {
+              // The session keeps it only while it still describes the selected code.
+              getSession()?.set_code_scan_report(answer);
+              sync();
+            }
+          })
+          .catch(() => {})
+          .finally(() => {
+            if (mine === runs.current) {
+              setScanBusy(false);
+            }
+          });
+      },
+      setConditions: (conditions) => {
+        getSession()?.set_code_scan_conditions(JSON.stringify(conditions));
+        sync();
+      },
+    }),
+    [getSession, sync, scanBusy],
+  );
+
+  const [seriesBusy, setSeriesBusy] = useState(false);
+  // The file read for each code in this session (Reload reads it again, never another code's).
+  const pickedFiles = useRef(new Map<string, File>());
+  const subject = view?.series?.id ?? "";
+  const series = useMemo<SeriesApi>(
+    () => ({
+      busy: seriesBusy,
+      hasFile: pickedFiles.current.has(subject),
+      setValue: (field, value) => {
+        const session = getSession();
+        if (!session) {
+          return "";
+        }
+        const answer = JSON.parse(session.set_series_value(field, JSON.stringify(value))) as { error?: string };
+        sync();
+        return answer.error ?? "";
+      },
+      loadTable: async (file, reload) => {
+        const source = file ?? pickedFiles.current.get(subject) ?? null;
+        if (!source) {
+          return "";
+        }
+        setSeriesBusy(true);
+        try {
+          const bytes = new Uint8Array(await source.arrayBuffer());
+          // The group shows "Loading table..." before the synchronous pre-flight blocks the thread:
+          // two frames, so the busy state is painted first.
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const session = getSession();
+          if (!session) {
+            return "";
+          }
+          const answer = JSON.parse(session.load_series_table(source.name, bytes, reload)) as { error?: string };
+          if (answer.error === undefined) {
+            pickedFiles.current.set(subject, source);
+          }
+          sync();
+          return answer.error ?? "";
+        } catch {
+          // The file cannot be read again: the picker asks.
+          pickedFiles.current.delete(subject);
+          return "Choose the table again.";
+        } finally {
+          setSeriesBusy(false);
+        }
+      },
+      setRow: (row) => {
+        getSession()?.set_series_preview_row(row);
+        sync();
+      },
+    }),
+    [getSession, sync, seriesBusy, subject],
+  );
 
   useEffect(() => {
     void syncRevision;
@@ -98,7 +233,7 @@ export function useGeneratorBlock(editor: GeneratorsEditor): GeneratorBlockApi {
   }, [getSession, syncRevision, showHistoryNotice]);
 
   const setValue = useCallback(
-    (key: string, value: number | boolean | string | [number, number, number]): string => {
+    (key: string, value: number | boolean | string | [number, number, number] | GeneratedEntry[]): string => {
       const session = getSession();
       if (!session) {
         return "invalid:number";
@@ -122,8 +257,27 @@ export function useGeneratorBlock(editor: GeneratorsEditor): GeneratorBlockApi {
     },
     [getSession, sync],
   );
+  const setValues = useCallback(
+    (pairs: [string, unknown][]): string => {
+      const session = getSession();
+      if (!session) {
+        return "invalid:number";
+      }
+      const answer = JSON.parse(session.set_generated_values(JSON.stringify(pairs))) as {
+        written?: boolean;
+        error?: string;
+      };
+      sync();
+      if (answer.error !== undefined) {
+        return "invalid:number";
+      }
+      setNotice(null);
+      return answer.written ? "committed" : "unchanged";
+    },
+    [getSession, sync],
+  );
   const preview = useCallback(
-    (key: string, value: number | string | [number, number, number]) => {
+    (key: string, value: number | string | [number, number, number] | GeneratedEntry[]) => {
       const session = getSession();
       if (!session) {
         return;
@@ -132,6 +286,24 @@ export function useGeneratorBlock(editor: GeneratorsEditor): GeneratorBlockApi {
       sync();
     },
     [getSession, sync],
+  );
+  const parseCoordinates = useCallback(
+    (text: string) => {
+      const answer = getSession()?.parse_pasted_coordinates(text) ?? "null";
+      return decodeCoordinates(answer);
+    },
+    [getSession],
+  );
+  const normaliseCalendar = useCallback(
+    (kind: "date" | "time", text: string) => {
+      try {
+        const answer = JSON.parse(getSession()?.normalise_calendar_text(kind, text) ?? "null") as unknown;
+        return typeof answer === "string" ? answer : null;
+      } catch {
+        return null;
+      }
+    },
+    [getSession],
   );
   const cancelPreview = useCallback(() => {
     getSession()?.cancel_generated_preview();
@@ -146,8 +318,8 @@ export function useGeneratorBlock(editor: GeneratorsEditor): GeneratorBlockApi {
     [getSession, sync],
   );
   const convert = useCallback(() => {
-    getSession()?.convert_selected_generated();
     setNotice(null);
+    getSession()?.convert_selected_generated();
     sync();
   }, [getSession, sync]);
   const replaceOutline = useCallback(() => {
@@ -187,13 +359,18 @@ export function useGeneratorBlock(editor: GeneratorsEditor): GeneratorBlockApi {
     [getSession],
   );
   return {
+    series,
+    scan,
     view,
     notice,
     setValue,
+    setValues,
     preview,
     beginColourPick,
     hsvOf,
     rgbOf,
+    parseCoordinates,
+    normaliseCalendar,
     cancelPreview,
     switchKind,
     convert,

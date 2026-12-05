@@ -2,11 +2,66 @@
 // the decoder of the session's JSON and the small text rules of its fields. Pure functions, so the
 // tests load it without a bundler. The rules (clamps, derived values, notices) are Rust's.
 
-/** One option of a choice row. */
+import { type QrChecks, decodeChecks } from "./qrChecks.ts";
+import { type QrSeries, decodeSeries } from "./qrSeries.ts";
+
+/** One option of a choice row; a pick list shows `detail` muted at the right and lists the options
+ * of one `group` together under its caption (ADR 0108 decision 5). */
 export interface GeneratedOption {
   id: string;
   label: string;
+  detail?: string;
+  group?: string;
 }
+
+/** What a text field expects (`TextInput`): a keyboard and parsing hint, the value stays text. */
+export type TextInputHint = "plain" | "url" | "email" | "phone" | "decimal" | "date" | "time" | "secret";
+
+/** How serious the problem under a row is (`0170` criterion 11c). */
+export type ProblemTier = "error" | "warning" | "info";
+
+/** A button in a problem line that writes the fix ("Use https://"). */
+export interface ProblemFix {
+  label: string;
+  /** The text the field takes. */
+  value: string;
+  /** The row the fix writes to when it is not the row of the problem ("ec": Set to M). */
+  key?: string;
+}
+
+/** What the view of a QR code adds beside its rows (`curvyo-ui-core` `content_problems::ContentView`). */
+export interface QrContent {
+  readout: { bytes: number; capacity: number; level: string; version: number | null };
+  /** `use_url` or `url_changes` for Raw text that reads as a URL, `null` otherwise. */
+  suggestion: "use_url" | "url_changes" | null;
+  /** The content is a secret (a Wi-Fi, Payment or Crypto code): its preset starts without the content. */
+  sensitive: boolean;
+  /** The payload with its password hidden, `null` when there is nothing to hide. */
+  masked: string | null;
+  /** Import into the form, offered for a Raw text that is a vCard. */
+  import: { not_kept: string[]; values: [string, unknown][] } | null;
+  /** The provider of a typed Media link ("YouTube"), `null` when none is recognised. */
+  provider: string | null;
+  /** What Compact does to a typed JSON text, `null` when there is nothing to compact. */
+  compact: { text: string; saved: number } | null;
+}
+
+/** One entry of a repeated part (`ParamKind::Entries`) as the session sends and takes it: the kind
+ * under `type` and one text per field key (`{ type: "work", number: "+49 30 1" }`). */
+export interface GeneratedEntry {
+  type?: string;
+  [field: string]: string | undefined;
+}
+
+/** One text field of an entry of a repeated part. */
+export interface GeneratedEntryField {
+  key: string;
+  label: string;
+  input?: TextInputHint;
+}
+
+/** What a row's value can be: a number, a switch, an option id, a text or a list of entries. */
+export type RowValue = number | boolean | string | GeneratedEntry[];
 
 /** What a row holds, with its bounds (`curvyo-extension-core` `ParamKind`). */
 export type GeneratedKind =
@@ -16,7 +71,8 @@ export type GeneratedKind =
   | { kind: "switch" }
   | { kind: "choice"; options: GeneratedOption[] }
   | { kind: "path" }
-  | { kind: "text"; multiline: boolean }
+  | { kind: "text"; multiline: boolean; input?: TextInputHint }
+  | { kind: "entries"; kinds: GeneratedOption[]; fields: GeneratedEntryField[]; max: number }
   | { kind: "percent"; min: number; max: number }
   | { kind: "ratio"; min: number; max: number; step: number; decimals: number }
   | { kind: "font" }
@@ -43,14 +99,25 @@ export interface GeneratedRow {
   state: string | null;
   /** For an automatic row stored as 0: the value the generator used, `null` otherwise. */
   used: number | null;
+  /** For a text row the generator derives while it is empty (the formatted name of a card): the
+   * derived text, `null` otherwise. */
+  usedText: string | null;
   /** Why the stored value cannot be drawn ("Enter a text to encode."), a lasting line under the
    * field while the object keeps its last geometry (`specs/0144` criterion 13); `null` when none. */
   problem: string | null;
+  /** How serious the problem is, `null` without one. */
+  problemTier: ProblemTier | null;
+  /** The fix button of the problem line, `null` when there is none. */
+  problemFix: ProblemFix | null;
+  /** The row can be edited now; `false` while `editable_when` fails (the Encoded content of a typed code). */
+  editable: boolean;
+  /** The maker's content (`Param.content`). */
+  content: boolean;
   /** The schema default of the row, for the reset slot. */
-  defaultValue: number | boolean | string;
+  defaultValue: RowValue;
   /** A number for a length, count, angle, percent or ratio; a boolean for a switch; an option id
-   * for a choice; the text of a text row; the face name of a font row. */
-  value: number | boolean | string;
+   * for a choice; the text of a text row; the face name of a font row; the entries of a list. */
+  value: RowValue;
   /** A colour row's eyedropper target (`PaintTarget::GeneratedColour(n)`), `null` for any other row. */
   colourIndex: number | null;
 }
@@ -103,6 +170,12 @@ export interface GeneratedView {
   subject: string;
   /** The `colourIndex` of the row whose eyedropper is picking, `null` for none. */
   pickingColour: number | null;
+  /** The typed content of a QR code beyond its rows, `null` for any other kind. */
+  content: QrContent | null;
+  /** The Checks group of a QR code (`0170` slice 4), `null` for any other kind. */
+  checks: QrChecks | null;
+  /** The Data and Layout groups of a QR code (`0170` slice 5), `null` for any other kind. */
+  series: QrSeries | null;
 }
 
 /** The decoder of `generated_panel_json`: `null` for no block. */
@@ -120,12 +193,15 @@ export function decodeGeneratedView(text: string): GeneratedView | null {
     label?: unknown;
     known?: unknown;
     contrast_low?: unknown;
+    checks?: unknown;
+    series?: unknown;
     family?: GeneratedFamily | null;
     loading?: unknown;
     font_missing?: unknown;
     pending?: unknown;
     subject?: unknown;
     picking_colour?: unknown;
+    content?: QrContent | null;
     parts?: { key: string; name: string; detached?: boolean; operation?: string; can_detach?: boolean }[];
     rows?: {
       group: string;
@@ -135,12 +211,16 @@ export function decodeGeneratedView(text: string): GeneratedView | null {
         kind: GeneratedKind;
         track?: GeneratedTrack | null;
         default?: { value: unknown };
+        content?: boolean;
       };
       value: { value: unknown };
       used?: { value: unknown } | null;
       state?: string | null;
       limit?: { value: unknown } | null;
       problem?: string | null;
+      problem_tier?: unknown;
+      problem_fix?: ProblemFix | null;
+      editable?: unknown;
       colour_index?: unknown;
     }[];
   };
@@ -157,6 +237,9 @@ export function decodeGeneratedView(text: string): GeneratedView | null {
     pending: view.pending === true,
     subject: typeof view.subject === "string" ? view.subject : view.label,
     pickingColour: typeof view.picking_colour === "number" ? view.picking_colour : null,
+    content: view.content ?? null,
+    checks: decodeChecks(view.checks),
+    series: decodeSeries(view.series),
     parts: (view.parts ?? []).map((part) => ({
       key: part.key,
       name: part.name,
@@ -171,9 +254,17 @@ export function decodeGeneratedView(text: string): GeneratedView | null {
       kind: row.param.kind,
       track: row.param.track ?? null,
       used: typeof row.used?.value === "number" ? row.used.value : null,
+      usedText: typeof row.used?.value === "string" ? row.used.value : null,
       state: typeof row.state === "string" ? row.state : null,
       limit: typeof row.limit?.value === "number" ? row.limit.value : null,
       problem: typeof row.problem === "string" ? row.problem : null,
+      problemTier:
+        row.problem_tier === "error" || row.problem_tier === "warning" || row.problem_tier === "info"
+          ? row.problem_tier
+          : null,
+      problemFix: row.problem_fix ?? null,
+      editable: row.editable !== false,
+      content: row.param.content === true,
       defaultValue: fontName(row.param.default?.value ?? row.value.value, row.param.kind),
       value: fontName(row.value.value, row.param.kind),
       colourIndex: typeof row.colour_index === "number" ? row.colour_index : null,
@@ -201,9 +292,12 @@ export function parseColourText(text: string): [number, number, number] | null {
 }
 
 /** A font value (`null` or the stored face) as the name a row shows; any other value unchanged. */
-function fontName(value: unknown, kind: GeneratedKind): number | boolean | string {
+function fontName(value: unknown, kind: GeneratedKind): RowValue {
   if (kind.kind === "colour") {
     return colourHex(value);
+  }
+  if (kind.kind === "entries") {
+    return Array.isArray(value) ? (value as GeneratedEntry[]) : [];
   }
   if (kind.kind !== "font") {
     return value as number | boolean | string;
@@ -446,4 +540,16 @@ export function automaticWords(row: GeneratedRow): string {
 export function sliderEnd(row: GeneratedRow): number {
   const end = row.track?.to ?? (rowRange(row)?.max ?? 0);
   return row.limit === null ? end : Math.min(end, row.limit);
+}
+
+/** The decoder of `parse_pasted_coordinates`: the two decimal texts, `null` for no pair. */
+export function decodeCoordinates(text: string): { latitude: string; longitude: string } | null {
+  try {
+    const raw = JSON.parse(text) as { latitude?: unknown; longitude?: unknown } | null;
+    return raw && typeof raw.latitude === "string" && typeof raw.longitude === "string"
+      ? { latitude: raw.latitude, longitude: raw.longitude }
+      : null;
+  } catch {
+    return null;
+  }
 }
