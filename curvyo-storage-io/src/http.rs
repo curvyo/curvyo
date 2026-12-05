@@ -118,8 +118,11 @@ impl UreqTransport {
     fn agent(&self) -> &ureq::Agent {
         self.agent.get_or_init(|| {
             // `ureq` finds the `ring` provider this crate enables on `rustls`; a second install is
-            // refused and harmless.
-            let _ = rustls::crypto::ring::default_provider().install_default();
+            // refused and harmless. rustls 0.23.48 deprecated this provider (no post-quantum key
+            // exchange); this crate's downloads are public files checked by hash.
+            #[allow(deprecated)]
+            let provider = rustls::crypto::ring::default_provider();
+            let _ = provider.install_default();
             let roots: Vec<ureq::tls::Certificate<'static>> =
                 rustls_native_certs::load_native_certs()
                     .certs

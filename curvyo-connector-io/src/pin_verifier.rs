@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::crypto::{WebPkiSupportedAlgorithms, ring, verify_tls13_signature};
+use rustls::crypto::{WebPkiSupportedAlgorithms, verify_tls13_signature};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::server::ParsedCertificate;
 use rustls::{CertificateError, DigitallySignedStruct, SignatureScheme};
@@ -36,7 +36,7 @@ impl PinVerifier {
         Arc::new(Self {
             mode,
             seen: Mutex::new(None),
-            algorithms: ring::default_provider().signature_verification_algorithms,
+            algorithms: crate::server_tls::ring_provider().signature_verification_algorithms,
         })
     }
 
