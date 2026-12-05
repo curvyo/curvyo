@@ -22,6 +22,8 @@ export interface PresetRowView {
   applied: string | null;
   /** Whether the kind has a text value: Save and Update offer "Keep the content". */
   content: boolean;
+  /** Whether "Keep the content" starts on: off for a secret (a Wi-Fi code, `0170` criterion 11b). */
+  keepDefault: boolean;
   rows: PresetRowItem[];
   /** "No gear presets yet." */
   empty: string;
@@ -96,6 +98,8 @@ export function decodePresetRow(text: string): PresetRowView | null {
     label: value.label,
     applied: value.applied,
     content: value.content,
+    // A build that does not send it keeps the content, as before.
+    keepDefault: value.keep_default !== false,
     rows,
     empty: value.empty,
     listName: value.list_name,

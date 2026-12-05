@@ -1,8 +1,9 @@
 import { Check, ChevronDown, ChevronRight, Replace, Spline, TriangleAlert, Unlink } from "lucide-react";
 import { Tooltip } from "@/components/ui/tooltip";
-import { SMALL_GLYPH, SECTION_HEADING, PANEL_LABEL } from "@/components/ui/looks";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { SMALL_GLYPH, SECTION_HEADING } from "@/components/ui/looks";
+import { Fragment, useId, useLayoutEffect, useRef, useState } from "react";
 
+import { useDraftField } from "@/hooks/useDraftField";
 import { useHexEntry } from "@/hooks/useHexEntry";
 
 import { ColourBlock } from "@/components/panel/ColourBlock";
@@ -10,6 +11,12 @@ import { ColourPicker } from "@/components/panel/ColourPicker";
 import { ValueField } from "@/components/panel/ValueField";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
 import { GeneratorPresetRow } from "@/components/panel/GeneratorPresetRow";
+import { ChoiceRow } from "@/components/panel/GeneratorChoiceRow";
+import { NumberField } from "@/components/ui/number-field";
+import { QrChecksGroup } from "@/components/panel/QrChecksGroup";
+import { QrDataGroup, QrLayoutGroup, QrSizeForAll } from "@/components/panel/QrSeriesGroups";
+import { QrContentGroup } from "@/components/panel/QrContentGroup";
+import { isQrContent } from "@/lib/qrContentView";
 import type { GeneratorBlockApi } from "@/hooks/useGenerators";
 import type { GeneratorPresetsApi } from "@/hooks/useGeneratorPresets";
 import type { LibrarySyncApi } from "@/lib/devicesApi";
@@ -32,7 +39,6 @@ import { Button } from "@/components/ui/button";
 import { ToggleButton } from "@/components/ui/toggle-button";
 
 const MESSAGES = { number: "Enter a number" } as const;
-const WIDTH = 244;
 /** The group of the joint layout, collapsed until opened. */
 const ADVANCED = "Advanced";
 
@@ -128,60 +134,11 @@ function NumberRow({
   );
 }
 
-/** The rows whose choice strip carries its own visible name: two strips with the same cells
- * (Finder Outer and Inner, `specs/0144` UX notes §3). */
-const LABELLED_GROUPS = new Set(["Finder"]);
-
-function ChoiceRow({
-  row,
-  api,
-  onReturnFocus,
-}: {
-  row: GeneratedRow;
-  api: GeneratorBlockApi;
-  onReturnFocus: () => void;
-}) {
-  if (row.kind.kind !== "choice") {
-    return null;
-  }
-  const count = row.kind.options.length;
-  // Four long names wrap into two rows of two (Module shape); four short ones stay in a row
-  // (Error correction).
-  const wrap = count === 4 && row.kind.options.some((option) => option.label.length > 8);
-  const labelled = LABELLED_GROUPS.has(row.group);
-  const itemWidth = wrap ? Math.floor(WIDTH / 2) : Math.floor((labelled ? 176 : WIDTH) / count);
-  const options: ToggleOption<string>[] = row.kind.options.map((option) => ({
-    value: option.id,
-    label: option.label,
-    tooltip: "",
-    icon: <span className="text-sm">{option.label}</span>,
-  }));
-  const strip = (
-    <ToggleGroup
-      label={row.label}
-      options={options}
-      value={typeof row.value === "string" ? row.value : null}
-      onChange={(next) => api.setValue(row.key, next)}
-      itemWidth={itemWidth}
-      columns={wrap ? 2 : undefined}
-      onReturnFocus={onReturnFocus}
-    />
-  );
-  return labelled ? (
-    <div className="flex w-[244px] items-center gap-2">
-      <span className={PANEL_LABEL}>{row.label}</span>
-      {strip}
-    </div>
-  ) : (
-    strip
-  );
-}
-
 /**
  * The multi-line text field (`specs/0144` UX notes §4): the panel's Text field look, one line
  * high growing to five, Enter inserts a line break, Ctrl+Enter commits and returns to the canvas,
- * Tab and a press elsewhere commit, Escape restores. Every keystroke previews, so the code
- * follows the text; the reason content cannot be drawn is a lasting line under it.
+ * Tab, a press elsewhere and a pause in typing commit, Escape restores. The draft stays in the field
+ * whether or not the content can be drawn; the reason it cannot is a lasting line under it.
  */
 function TextRow({
   row,
@@ -193,18 +150,11 @@ function TextRow({
   onReturnFocus: () => void;
 }) {
   const stored = typeof row.value === "string" ? row.value : "";
-  const [draft, setDraft] = useState(stored);
-  const editing = useRef(false);
-  // The blur an Escape or a Ctrl+Enter causes must not commit a second time (or the typed text).
-  const skipBlur = useRef(false);
+  const { draft, type, finish, revert } = useDraftField(stored, (text) => {
+    api.setValue(row.key, text);
+  });
   const field = useRef<HTMLTextAreaElement>(null);
   const reason = useId();
-  // The stored text follows the document while the field is not being typed in (undo, selection).
-  useEffect(() => {
-    if (!editing.current) {
-      setDraft(stored);
-    }
-  }, [stored]);
   // One line high, growing with the text to five lines (108 px), then it scrolls.
   useLayoutEffect(() => {
     const element = field.current;
@@ -213,18 +163,6 @@ function TextRow({
       element.style.height = `${Math.min(108, Math.max(28, element.scrollHeight))}px`;
     }
   }, [draft]);
-  const commit = () => {
-    editing.current = false;
-    if (skipBlur.current) {
-      skipBlur.current = false;
-      return;
-    }
-    if (draft !== stored) {
-      api.setValue(row.key, draft);
-    } else {
-      api.cancelPreview();
-    }
-  };
   const invalid = row.problem !== null;
   return (
     <div className="flex w-[244px] flex-col gap-1">
@@ -243,26 +181,18 @@ function TextRow({
             event.currentTarget.select();
           }
         }}
-        onChange={(event) => {
-          editing.current = true;
-          setDraft(event.target.value);
-          api.preview(row.key, event.target.value);
-        }}
-        onBlur={commit}
+        onChange={(event) => type(event.target.value)}
+        onBlur={finish}
         onKeyDown={(event) => {
           // Every key typed here stays here: tool letters, Delete and undo never reach the canvas.
           event.stopPropagation();
           if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
             event.preventDefault();
-            commit();
-            skipBlur.current = true;
+            finish();
             onReturnFocus();
           } else if (event.key === "Escape") {
             event.preventDefault();
-            editing.current = false;
-            skipBlur.current = true;
-            setDraft(stored);
-            api.cancelPreview();
+            revert();
             event.currentTarget.blur();
           }
         }}
@@ -301,6 +231,8 @@ function SymbologyGroup({
   if (!family) {
     return null;
   }
+  // The Symbology is read-only while a series runs (`0170` criterion 61, UX notes 16.10).
+  const running = api.view?.series != null && api.view.series.source !== "none";
   const options: ToggleOption<string>[] = family.kinds.map((kind) => ({
     value: kind.id,
     label: kind.label,
@@ -315,6 +247,7 @@ function SymbologyGroup({
         options={options}
         value={family.current}
         onChange={api.switchKind}
+        disabled={running}
         // Seven kinds with Data Matrix: QR code and Data Matrix 120 px, the rest 80 px
         // (`specs/0144` UX notes §11.14); a family of six keeps two rows of three.
         itemWidth={family.kinds.length === 7 ? 40 : 80}
@@ -322,6 +255,7 @@ function SymbologyGroup({
         rows={family.kinds.length === 7 ? [2, 3, 2] : undefined}
         onReturnFocus={onReturnFocus}
       />
+      {running ? <p className="m-0 text-xs text-[var(--panel-muted-fg)]">Set Source to None first</p> : null}
     </section>
   );
 }
@@ -329,7 +263,7 @@ function SymbologyGroup({
 /**
  * The text field of a 1D code (`specs/0144` UX notes §11.6): one line, Enter and Ctrl+Enter commit
  * and return to the canvas, Tab and a press elsewhere commit, Escape restores, a paste is one line.
- * Every keystroke previews; the reason content cannot be drawn is a lasting line under it.
+ * A pause in typing commits too; the reason content cannot be drawn is a lasting line under it.
  */
 function LineRow({
   row,
@@ -341,27 +275,10 @@ function LineRow({
   onReturnFocus: () => void;
 }) {
   const stored = typeof row.value === "string" ? row.value : "";
-  const [draft, setDraft] = useState(stored);
-  const editing = useRef(false);
-  const skipBlur = useRef(false);
+  const { draft, type, finish, revert } = useDraftField(stored, (text) => {
+    api.setValue(row.key, text);
+  });
   const reason = useId();
-  useEffect(() => {
-    if (!editing.current) {
-      setDraft(stored);
-    }
-  }, [stored]);
-  const commit = () => {
-    editing.current = false;
-    if (skipBlur.current) {
-      skipBlur.current = false;
-      return;
-    }
-    if (draft !== stored) {
-      api.setValue(row.key, draft);
-    } else {
-      api.cancelPreview();
-    }
-  };
   const invalid = row.problem !== null;
   return (
     <div className="flex w-[244px] flex-col gap-1">
@@ -379,26 +296,19 @@ function LineRow({
           }
         }}
         onChange={(event) => {
-          editing.current = true;
           // A pasted line break is a space: the field is one line.
-          const next = event.target.value.replace(/\r?\n/g, " ");
-          setDraft(next);
-          api.preview(row.key, next);
+          type(event.target.value.replace(/\r?\n/g, " "));
         }}
-        onBlur={commit}
+        onBlur={finish}
         onKeyDown={(event) => {
           event.stopPropagation();
           if (event.key === "Enter") {
             event.preventDefault();
-            commit();
-            skipBlur.current = true;
+            finish();
             onReturnFocus();
           } else if (event.key === "Escape") {
             event.preventDefault();
-            editing.current = false;
-            skipBlur.current = true;
-            setDraft(stored);
-            api.cancelPreview();
+            revert();
             event.currentTarget.blur();
           }
         }}
@@ -595,7 +505,7 @@ function PartsGroup({ api, onReturnFocus }: { api: GeneratorBlockApi; onReturnFo
 /**
  * The Generator block of the Style tab (`specs/0141-parametric-generators` criteria 1 to 4, UX
  * notes §3): drawn only from the generator's schema, a heading per group and a field per row,
- * then Convert to paths. A row that does not apply is not in the tree. The rules (clamping, the
+ * then Convert to paths (not for a QR code). A row that does not apply is not in the tree. The rules (clamping, the
  * derived Pitch diameter, the notice texts) are Rust's.
  */
 export function GeneratorBlock({
@@ -627,6 +537,9 @@ export function GeneratorBlock({
       groups.push({ label: row.group, rows: [row] });
     }
   }
+  // A QR code's Content and More fields groups are one block (`specs/0170-qr-studio`): the Content
+  // group draws it and the More fields group draws nothing of its own.
+  const studio = view.content !== null && isQrContent(view.rows);
   return (
     <div
       role="group"
@@ -644,7 +557,17 @@ export function GeneratorBlock({
       <div className="flex flex-col gap-4" inert={view.loading}>
       {presets && view.known ? <GeneratorPresetRow key={presets.row?.kind ?? ""} api={presets} library={library} onReturnFocus={onReturnFocus} /> : null}
       <SymbologyGroup api={api} onReturnFocus={onReturnFocus} />
-      {groups.map((group) => (
+      {groups.filter((group) => !(studio && group.label === "More fields")).map((group) => (
+      <Fragment key={group.label}>
+      {studio && group.label === "Content" && view.content ? (
+        <QrContentGroup
+          key={group.label}
+          rows={view.rows}
+          content={view.content}
+          api={api}
+          onReturnFocus={onReturnFocus}
+        />
+      ) : (
         <section key={group.label} className="flex flex-col gap-2">
           {group.label === ADVANCED ? (
             <h3 className={SECTION_HEADING}>
@@ -695,12 +618,27 @@ export function GeneratorBlock({
                 <FontRow row={row} api={api} onOpenFonts={onOpenFonts} />
               ) : row.kind.kind === "colour" ? (
                 <ColourRow row={row} api={api} onReturnFocus={onReturnFocus} />
+              ) : !row.editable ? (
+                <NumberField
+                  label={row.label}
+                  unit={unitOfRow(row)}
+                  value={rowText(row)}
+                  readOnly
+                  aria-readonly="true"
+                  aria-label={`${row.label}, ${rowText(row)} ${unitWordsOf(row)}, read-only in a series`}
+                  title="Set Source to None to change it."
+                  width={244}
+                  largeUnit
+                  inputClassName="text-[var(--field-derived-fg)]"
+                  onChange={() => {}}
+                />
               ) : (
                 <NumberRow row={row} api={api} onReturnFocus={onReturnFocus} />
               )}
               {api.notice?.key === row.key ? <ClampNotice text={api.notice.text} /> : null}
             </div>
           ))}
+          {studio && group.label === ADVANCED && advancedOpen ? <QrDataGroup api={api} onReturnFocus={onReturnFocus} /> : null}
           {group.label === "Colours" && view.contrastLow ? (
             <p role="status" className="flex w-[244px] items-start gap-1 text-xs text-[var(--toolbar-icon)]">
               <TriangleAlert {...SMALL_GLYPH} className="mt-[2px] shrink-0" aria-hidden="true" />
@@ -708,22 +646,39 @@ export function GeneratorBlock({
             </p>
           ) : null}
         </section>
+      )}
+      {/* Layout follows Size; the Data group sits inside Advanced (`0170` slice 5, review of #574). */}
+      {group.label === "Size" && view.series ? (
+        <>
+          <QrSizeForAll api={api} onReturnFocus={onReturnFocus} />
+          <QrLayoutGroup api={api} onReturnFocus={onReturnFocus} />
+        </>
+      ) : null}
+      {/* The Checks group follows Colours, open (`0170` slice 4, UX notes 15.1). */}
+      {group.label === "Colours" && view.checks && !view.pending ? (
+        <QrChecksGroup checks={view.checks} scan={api.scan} onReturnFocus={onReturnFocus} />
+      ) : null}
+      </Fragment>
       ))}
-      {/* A pending object has nothing to convert, detach or replace (`0151` criterion 9). */}
+      {/* A pending object has nothing to convert, detach or replace (`0151` criterion 9). A QR code has
+          no Convert to paths here: the Object to path command of the Select bar converts it, a series
+          too (`0170`, review of #574). */}
       {view.pending ? null : (
         <>
           <PartsGroup api={api} onReturnFocus={onReturnFocus} />
-          <Button icon={Spline}
-            data-generator-convert
-            onClick={() => {
-              api.convert();
-              // The button leaves the tree with the block, by pointer or by key: focus goes to the
-              // canvas (UX notes §11).
-              onReturnFocus();
-            }} className="min-w-[244px]"
-          >
-            Convert to paths
-          </Button>
+          {studio ? null : (
+            <Button icon={Spline}
+              data-generator-convert
+              onClick={() => {
+                api.convert();
+                // The button leaves the tree with the block, by pointer or by key: focus goes to the
+                // canvas (UX notes §11).
+                onReturnFocus();
+              }} className="min-w-[244px]"
+            >
+              Convert to paths
+            </Button>
+          )}
         </>
       )}
       </div>

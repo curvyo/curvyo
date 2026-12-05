@@ -35,6 +35,10 @@ export function textRefusalText(result: { kind: string; count?: number; of?: num
   if (result.kind === "images") {
     return `Images can't be used with this command. ${NOTHING_CHANGED}`;
   }
+  // A QR series that cannot convert: the session's sentence is in `face` ("2 rows cannot be encoded: 17, 233.").
+  if (result.kind === "series_refused") {
+    return result.face || null;
+  }
   if (result.kind === "single_line_texts") {
     return singleLineRefusalText(count);
   }

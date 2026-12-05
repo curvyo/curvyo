@@ -38,7 +38,14 @@ export function GeneratorPresetRow({
   const [renameText, setRenameText] = useState("");
   const [renameError, setRenameError] = useState<string | null>(null);
   const [armed, setArmed] = useState<Armed>(null);
-  const [keepContent, setKeepContent] = useState(true);
+  const keepDefault = api.row?.keepDefault ?? true;
+  const [keepContent, setKeepContent] = useState(keepDefault);
+  // The default follows the code: a Wi-Fi code starts without its content (criterion 11b).
+  const [seenDefault, setSeenDefault] = useState(keepDefault);
+  if (seenDefault !== keepDefault) {
+    setSeenDefault(keepDefault);
+    setKeepContent(keepDefault);
+  }
   const listId = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
