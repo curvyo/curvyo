@@ -1,6 +1,8 @@
 import {
+  ArrowRightLeft,
   Diamond,
   Merge,
+  Navigation2,
   Plus,
   Route,
   Spline,
@@ -22,6 +24,7 @@ import { CENTRE_LINES_LABEL, focusCentreLinesBar } from "@/lib/centreLinesText";
 import { CLONE_NODES_TEXT, GENERATED_NODES_TEXT } from "@/lib/cloneText";
 import { joinNoticeText, joinReasonLines, splitNoticeText } from "@/lib/nodeText";
 import { noticeMs } from "@/lib/pathText";
+import { reverseTooltipNote, skippedNoticeText, type SkippedCounts } from "@/lib/nodeEditText";
 import { closePathShown } from "@/lib/penText";
 
 export interface NodeActions {
@@ -36,6 +39,14 @@ export interface NodeActions {
   /** Split (acceptance criteria 12-15). No keyboard shortcut. Returns the code of what was
    * split (`0055` criterion 6). */
   splitSelected: () => string;
+  /** The path direction view and Reverse direction (`0172` criteria 20, 28). */
+  direction: {
+    showing: boolean;
+    reverseEnabled: boolean;
+    toggle: () => void;
+    /** Reverses the selected paths; what was skipped, for the notice. */
+    reverse: () => SkippedCounts;
+  };
 }
 
 /**
@@ -212,6 +223,17 @@ export function NodeToolbar({
         }
         return moved;
       },
+      direction: {
+        ...plain.direction,
+        reverse: () => {
+          const counts = plain.direction.reverse();
+          const text = skippedNoticeText(counts);
+          if (text !== null) {
+            show("success", text, noticeMs(text));
+          }
+          return counts;
+        },
+      },
       splitSelected: () => {
         const code = plain.splitSelected();
         const text = splitNoticeText(code);
@@ -315,6 +337,7 @@ export function NodeToolbar({
         )}
       </div>
 
+      <DirectionGroup actions={actions} size={size} />
       {centreLines ? (
         <div role="group" aria-label="Centre lines" className="flex items-center">
           <div className="mx-1 h-5 w-px bg-border" aria-hidden />
@@ -388,6 +411,56 @@ function JoinButton({
 }
 
 /** The Node bar's tooltip: the button's name, then any further lines. */
+/** The Direction group (`0172` UX notes section 4): Show path direction (a toggle) and Reverse
+ * direction (a command, dimmed with its reason, still a Tab stop). */
+function DirectionGroup({ actions, size }: { actions: NodeActions; size: string }) {
+  const { showing, reverseEnabled, toggle, reverse } = actions.direction;
+  const buttonClass = `flex ${size} items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-40 aria-disabled:hover:bg-transparent`;
+  return (
+    <>
+      <div className="mx-1 h-5 w-px bg-border" aria-hidden />
+      <div role="group" aria-label="Direction" className="flex items-center gap-1">
+        <Tooltip side="bottom" content={<BarTip label="Show path direction" />}>
+          <button
+            type="button"
+            aria-label="Show path direction"
+            aria-pressed={showing}
+            onClick={toggle}
+            className={buttonClass}
+            style={showing ? { background: "var(--toolbar-icon-active-bg)" } : undefined}
+          >
+            <Navigation2 {...GLYPH} aria-hidden />
+          </button>
+        </Tooltip>
+        <Tooltip
+          side="bottom"
+          content={
+            <BarTip label="Reverse direction">
+              <div style={{ color: "var(--panel-muted-fg)" }}>{reverseTooltipNote(reverseEnabled)}</div>
+            </BarTip>
+          }
+        >
+          <button
+            type="button"
+            aria-label="Reverse direction"
+            aria-disabled={!reverseEnabled}
+            onClick={(event) => {
+              if (!reverseEnabled) {
+                event.preventDefault();
+                return;
+              }
+              reverse();
+            }}
+            className={buttonClass}
+          >
+            <ArrowRightLeft {...GLYPH} aria-hidden />
+          </button>
+        </Tooltip>
+      </div>
+    </>
+  );
+}
+
 function BarTip({ label, children }: { label: string; children?: ReactNode }) {
   return (
     <div className="max-w-[260px]">
@@ -527,6 +600,17 @@ function NodeMenuItems({ state, actions }: { state: NodeToolbarState; actions: N
           {action.label}
         </ContextMenu.Item>
       ))}
+      <ContextMenu.Separator className="my-1 h-px bg-border" />
+      <ContextMenu.Item
+        aria-disabled={actions.direction.reverseEnabled ? undefined : true}
+        onSelect={() => {
+          if (actions.direction.reverseEnabled) actions.direction.reverse();
+        }}
+        className={`flex items-center gap-2 rounded-[5px] px-2 py-1.5 text-sm outline-none data-highlighted:bg-muted ${actions.direction.reverseEnabled ? "" : "opacity-40"}`}
+      >
+        <ArrowRightLeft {...GLYPH} aria-hidden />
+        Reverse direction
+      </ContextMenu.Item>
     </>
   );
 }
