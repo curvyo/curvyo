@@ -12,6 +12,14 @@ it is accepted for good.
 ## The Style area of a selected clip group does not show the content's style (`0067`, UX re-check, 2026-11-30)
 
 With a clip group selected the Style area shows a solid black fill (a gradient content rectangle clipped by an unfilled ellipse) and, once the clip is a path, a Markers section the content does not have. A plain group of the same two objects shows the same, so this is the group behaviour of `0023`, not caused by clipping, but `0067` criterion 22a and ux-notes P9 ask the panel to reflect the content. **Resolution:** read the style of a clip group from its content (not the clip), a small story of its own.
+## Join and Split do not renumber the outline references of operation records (`0172` adrs N6, 2026-12-05)
+
+The `tabs.<key>` and `entry.<key>` registers of an operation (`0139` adrs L3) name a compound path's
+outline by its index. Join of two outlines of one path renumbers text carriers
+(`renumber_carried_outlines`, `path_topology.rs`) but not these references (Split to be checked), so after them an own tab or a set start point
+can name the wrong outline (or none: then it is ignored and kept). `0172` slice 3 adds a crate-private
+`renumber_outline_records` for Remove small paths. **Resolution:** Join and Split call it too (a
+`fix/` PR after `0172` slice 3 lands).
 
 ## Every editing step in a very large document pays for the whole-document read (`0158` slice 4, PR #87 and #118, found 2026-11-29)
 
