@@ -29,7 +29,7 @@ As a maker who engraves with a diode laser I want the head to move calmly and th
 | 2 | Rapid moves: Home and start written as G0, the controller's rapid rates shown when readable | 6 to 10 |
 | 3 | Optimise switch on the Engrave operation (default on): one scan order across objects when it is shorter | 11 to 15 |
 | 4 | Passes: everything engraved N times, each object N times or as the optimiser decides | 16 to 18 |
-| 5 | Jitter fixes chosen from slice 1's numbers and the findings below (criteria written after the data) | open |
+| 5 | Acceleration in the job: overscan length, time estimate, effective-feed note (Proposal); merge runs, common Y grid and serpentine order follow slice 1's report | 19 to 23 |
 
 ## Acceptance criteria
 
@@ -78,13 +78,34 @@ Measured facts (not yet explained by slice 1's tool):
 - 4,266 distinct Y values with irregular steps (0.1, 0.014, 0.02, 0.063 mm ...): the scan lines of the objects are not on one common grid.
 - The ideal time at constant feed is 606 s and ignores acceleration; on runs this short the machine never reaches 20000 mm/min.
 
-Likely causes to confirm in slice 1: a fixed 1.111 mm overscan on every short run; a reversal at every gap instead of continuing forward at S0; scan lines of different objects not on a common Y grid.
+Controller settings (customer's `$$`, read 2026-12-06, GrblHAL 1.1f, Ortur build). Derived from the settings, not yet from slice 1's report:
 
-Candidate fixes (criteria written after slice 1 confirms): merge runs on a line when the gap is short (continue forward at S0); overscan only at line ends; a common Y grid across the operation; serpentine order across objects.
+- Rapid rates `$110` = 20040 (X) and `$111` = 20040 (Y) mm/min. `$112` = 600 is the Z rate. The customer says the machine's maximum is 22000 mm/min.
+- Accelerations `$120` = 2000 (X), `$121` = 1800 (Y), `$122` = 200 (Z) mm/s². Y is 1800, not 2000; the profile default of 2000 applies only when nothing was read.
+
+Derived consequences (model: constant acceleration, rest at every reversal, no junction-deviation model):
+
+- Reaching full speed needs v²/(2a) of run-up. At F20000 (333 mm/s) and a = 2000 mm/s² that is 27.8 mm, so a rest-to-rest run must be longer than about 55.6 mm (v²/a) to reach the programmed feed.
+- Peak speed of a rest-to-rest run of length L is sqrt(a·L). For the 0.56 mm burn run that is about 2000 mm/min. The figure of about 2800 mm/min holds only if the head starts from rest and leaves the run at speed (sqrt(2aL)).
+- The fixed 1.111 mm overscan equals v²/(2a) at a = 50,000 mm/s², 25 times the machine's acceleration. With 2000 mm/s², a 1.111 mm lead-in reaches only sqrt(2·2000·1.111) = about 4000 mm/min at the start of the burn.
+- The median travel hop (1.2 mm, rest to rest) peaks at about 2900 mm/min. The 28,883 hops are limited by acceleration, so raising `$110`/`$111` (Frage 546 B) does not speed them up. A higher rapid rate only helps the long trips to home and to the start.
+- The job time estimate in `job_timeline.rs` ignores acceleration, so it is wrong for this job.
+
+Likely causes: a fixed 1.111 mm overscan (sized for 50,000 mm/s²) on every short run; a reversal at every gap instead of continuing forward at S0; scan lines of different objects not on a common Y grid (the last two still to confirm in slice 1's report).
+
+Candidate fixes: merge runs on a line when the gap is short (continue forward at S0); a common Y grid across the operation; serpentine order across objects. Their criteria follow slice 1's report. Criteria 19 to 23 cover the acceleration part only.
+
+Criteria 19 to 23 are Proposals (vetoable at the demo):
+
+19. Given a machine profile, then it has Acceleration X and Y in mm/s², default 2000 each, editable in the Machine block; a value read from `$120`/`$121` is shown read-only beside it (criterion 6, Frage 546 A). Editing it writes no `$` line (criterion 9).
+20. Given an Engrave hatch run at feed F, then its lead-in and its lead-out are each min(v²/(2·a_X), 10 mm), with v = F/60 and a_X the Acceleration X. A side where the next burn run on the same scan line continues in the same direction gets zero. Cut paths are unchanged. Test: at F20000 and a_X = 2000 each side is 10.00 mm; at F1000 it is 0.07 mm.
+21. Given a job time estimate, then each move is a trapezoid from rest to rest, except that a move continuing in the same direction joins the next move at the lower of their two feeds; a reversal, the job start and the job end are at rest. A move uses the lower of Acceleration X and Y when it moves in both axes, otherwise the acceleration of the axis it moves in. Rapid moves are capped at the rapid rate (criterion 8). Test: a 0.56 mm G1 at F20000, rest to rest, a = 2000 mm/s², takes 0.0335 s (tolerance 0.0005 s) against 0.0017 s at constant feed; a 100 mm G0 at 20040 mm/min, rest to rest, takes 0.466 s (tolerance 0.005 s).
+22. Given an Engrave operation whose median burn run, including its overscan, is shorter than v²/a (55.6 mm at F20000), then the operation shows a warning "effective feed about N mm/min", where N is the peak speed of the trapezoid over that run (criterion 21), rounded to 100 mm/min. It is a warning on the operation, not a tip. Test: a 0.56 mm burn run at F20000 with the 10 mm overscan on each side (run length 20.56 mm) gives N = 12200. With the cap, a burn starts at about 12000 mm/min, still 60 % of the programmed feed; the cap trades overscan length for burn speed.
+23. Criteria 13 and 18 ("byte-identical to today's") compare with the job as it was before slice 5. From slice 5 on, the Engrave output changes only through criterion 20.
 
 ## Out of scope
 
-- Acceleration planning, a "smoothing" or corner blending algorithm, S-curve moves: not before slice 1's numbers show they are the cause.
+- S-curve moves, corner blending, a junction-deviation model and any "smoothing" algorithm. The trapezoid estimate and the overscan length (criteria 19 to 23) are in scope, because the controller settings show that acceleration limits this job.
 - Changing the controller's `$` settings from Curvyo (read-only display only, Frage 546 A; writing is Frage 546 B and a change of 0127's scope).
 - Other machine families (plotter, embroidery, CNC), their travel stays as is.
 - Z or focus moves.
