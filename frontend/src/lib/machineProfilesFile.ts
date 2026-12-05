@@ -14,10 +14,12 @@ interface RecordText {
 type MachineWrite =
   | { kind: "write"; id: string; text: string }
   | { kind: "remove"; id: string }
-  | { kind: "choice"; text: string };
+  | { kind: "choice"; text: string }
+  | { kind: "hidden"; text: string };
 
 let records: RecordText[] = [];
 let choice: string | null = null;
+let hidden: string | null = null;
 let loading: Promise<void> | null = null;
 let onFailure: (() => void) | null = null;
 let onRecordNotice: ((text: string) => void) | null = null;
@@ -26,6 +28,7 @@ let writing = 0;
 async function readAll(): Promise<void> {
   records = await invoke<RecordText[]>("list_machine_profiles").catch(() => []);
   choice = await invoke<string | null>("read_machine_choice").catch(() => null);
+  hidden = await invoke<string | null>("read_machines_hidden").catch(() => null);
 }
 
 /** Reads the records and the last pick once; an unreadable folder means the built-in only. */
@@ -41,6 +44,10 @@ export function applyMachineProfiles(session: WasmSession): void {
   session.load_machine_profiles(JSON.stringify(records));
   if (choice !== null) {
     session.load_machine_choice(choice);
+  }
+  // The deleted built-ins join the library before the pages read it (ADR 0101).
+  if (hidden !== null) {
+    session.load_hidden_machines(hidden);
   }
 }
 
@@ -63,6 +70,9 @@ function perform(write: MachineWrite): Promise<unknown> {
     case "choice":
       choice = write.text;
       return invoke("write_machine_choice", { text: write.text });
+    case "hidden":
+      hidden = write.text;
+      return invoke("write_machines_hidden", { text: write.text });
   }
 }
 

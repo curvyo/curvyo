@@ -258,7 +258,7 @@ test("Browser pass 2: a long machine name ends in an ellipsis with the full name
     follow: null,
   };
   const html = await render("/src/components/workbench/MachinesTab.tsx", "MachinesTab", {
-    workbenches: { machines: { view } },
+    workbenches: { machines: { predefined: () => [], view } },
     onReturnFocus: noop,
   });
   assert.match(html, new RegExp(`<span class="w-full truncate[^"]*">${name}</span>`));

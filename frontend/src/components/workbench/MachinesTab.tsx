@@ -4,6 +4,8 @@ import {
   BookmarkPlus,
   ChevronDown,
   ChevronRight,
+  ChevronsDown,
+  ChevronsUp,
   Copy,
   Ellipsis,
   Plus,
@@ -15,7 +17,6 @@ import { InlinePickList } from "@/components/InlinePickList";
 import { LibrarySyncToggle } from "@/components/LibrarySyncToggle";
 import { EntryField } from "@/components/panel/EntryField";
 import { SettingsValueField } from "@/components/panel/SettingsNumberFields";
-import { Button } from "@/components/ui/button";
 import { fieldClass, GLYPH, iconButtonClass, SECTION_HEADING, SMALL_GLYPH } from "@/components/ui/looks";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -27,13 +28,16 @@ import { profileRowKey } from "@/lib/machineBlockKeys";
 import { librarySyncOn } from "@/lib/librarySyncView";
 import { setMachineWriteFailureHandler } from "@/lib/machineProfilesFile";
 import {
+  collapseAll,
   nameRequested,
+  readOpenRows,
   requestName,
   requestRow,
   requestedRow,
-  sectionFolded,
   takeNameRequest,
   takeRowRequest,
+  withRow,
+  writeOpenRows,
 } from "@/lib/machinesTabMemory";
 import type { CncStock, MachinePicker, MachineRow } from "@/lib/machinesView";
 import { glyphOf } from "@/workbenches/iconNames";
@@ -218,10 +222,14 @@ function StockBlock({
   );
 }
 
-/** One machine row with its actions and its body, always unfolded (customer 2026-11-29). */
+/** One machine row (`specs/0171` UX 2.1): a 28 px header with the chevron, the kind glyph, the
+ * name, the page-use dot and the row's buttons; the open row shows line 2 and the body. */
 function MachineRowView({
   row,
   process,
+  icon,
+  open,
+  onToggle,
   arm,
   onDuplicate,
   workbenches,
@@ -232,6 +240,10 @@ function MachineRowView({
   row: MachineRow;
   /** The process a page of this machine is added with. */
   process: string;
+  /** The kind glyph's icon name, from the family's list entry. */
+  icon: string | undefined;
+  open: boolean;
+  onToggle: (open: boolean) => void;
   /** The tab's one armed trash (`specs/0081`). */
   arm: DeleteArm;
   /** Duplicate (button, Ctrl+D): the copy opens its Name field. */
@@ -251,7 +263,7 @@ function MachineRowView({
     arm.press(armKey, `Press again to delete ${row.name}. Pages keep their copy.`, () =>
       workbenches.machines.remove(row.id) ? `${row.name} deleted.` : "",
     );
-  // "+ Machine" and Duplicate open the new row's Name field (UX unify 4.2, Proposal).
+  // Add machine and Duplicate open the new row's Name field (UX unify 4.2, Proposal).
   const [renaming, setRenaming] = useState(() => nameRequested(row.id));
   useEffect(() => {
     takeNameRequest(row.id);
@@ -260,9 +272,21 @@ function MachineRowView({
   useEffect(() => {
     if (takeRowRequest(row.id)) nameRef.current?.focus();
   }, [row.id]);
+  const bodyId = `machine-body-${row.id}`;
   return (
     <li {...{ [ARM_ZONE]: armKey }} className={`flex flex-col rounded-[5px] ${armed ? "bg-[var(--destructive-soft)]" : ""}`}>
-      <div className="flex min-h-10 items-center gap-1 px-1 pointer-coarse:min-h-12">
+      <div className="flex min-h-7 items-center gap-1 px-1 pointer-coarse:min-h-9">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          aria-label={`${row.name}, ${row.line2}`}
+          className="flex h-7 w-6 shrink-0 items-center justify-center rounded-[5px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:h-9"
+          onClick={() => onToggle(!open)}
+        >
+          {open ? <ChevronDown {...SMALL_GLYPH} aria-hidden /> : <ChevronRight {...SMALL_GLYPH} aria-hidden />}
+        </button>
+        {icon ? createElement(glyphOf(icon), { ...SMALL_GLYPH, className: "shrink-0 text-[var(--panel-muted-fg)]", "aria-hidden": true }) : null}
         {renaming ? (
           // The rename field takes the row's whole width; the row's buttons wait for it (UX
           // review 2026-12 P2 12).
@@ -270,7 +294,7 @@ function MachineRowView({
             label="Name"
             shown={row.name}
             mixed={false}
-            width={228}
+            width={180}
             align="left"
             autoFocus
             onSubmit={(text) => (workbenches.machines.rename(row.id, text) ? "committed" : "unchanged")}
@@ -285,29 +309,35 @@ function MachineRowView({
           <button
             ref={nameRef}
             type="button"
-            aria-label={`${row.name}, ${row.line2}`}
+            aria-label={`${row.name}, ${row.line2}${row.used ? ", used by this page" : ""}`}
+            // A single press does not toggle (UX MP6): a double-click renames.
             onDoubleClick={() => !row.builtin && setRenaming(true)}
             onKeyDown={(event) => {
-              // The `0026` §3 row keys: F2 renames, Ctrl+D duplicates, S syncs, Delete arms.
+              // The `0026` §3 row keys: F2 renames, Ctrl+D duplicates, S syncs, Delete arms; the
+              // tree's Right opens the row and Left closes it (UX MP6).
+              if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+                event.preventDefault();
+                onToggle(event.key === "ArrowRight");
+                return;
+              }
               const action = profileRowKey(event.key, event.ctrlKey || event.metaKey, 0, 1);
               if (action?.kind === "rename" && !row.builtin) setRenaming(true);
               else if (action?.kind === "duplicate") {
                 event.preventDefault();
                 onDuplicate();
               } else if (action?.kind === "sync") toggleSync();
-              else if (action?.kind === "delete" && !row.builtin) pressTrash();
+              else if (action?.kind === "delete") pressTrash();
             }}
-            className="flex min-w-0 flex-1 flex-col items-start text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)]"
+            className="flex h-7 min-w-0 flex-1 items-center text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:h-9"
           >
-            {/* `w-full`: a span in a column flex box sizes to its text, so only a bounded width
-                ends a long name in an ellipsis before the row's buttons. */}
+            {/* `w-full`: only a bounded width ends a long name in an ellipsis before the row's buttons. */}
             <span className="w-full truncate text-sm text-[var(--toolbar-icon)]">{row.name}</span>
-            <span className="w-full truncate text-[11px] text-[var(--panel-muted-fg)]">{row.line2}</span>
           </button>
           </Tooltip>
         )}
         {renaming ? null : (
         <>
+        {row.used ? <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-[var(--editor-accent)]" /> : null}
         <Tooltip content="Duplicate" side="bottom">
           <button type="button" aria-label={`Duplicate ${row.name}`} className={ICON} onClick={onDuplicate}>
             <Copy {...GLYPH} aria-hidden />
@@ -316,8 +346,7 @@ function MachineRowView({
         {library && !row.builtin ? (
           <LibrarySyncToggle name={row.name} on={syncOn} view={library.view} onToggle={toggleSync} slot="flex size-7" />
         ) : null}
-        {row.builtin ? null : (
-          <Tooltip content={armed ? "Press again to delete" : "Delete"} side="bottom">
+        <Tooltip content={armed ? "Press again to delete" : "Delete"} side="bottom">
           <button
             type="button"
             {...{ [ARM_TRASH]: armKey }}
@@ -331,30 +360,55 @@ function MachineRowView({
           >
             <Trash2 {...GLYPH} aria-hidden />
           </button>
-          </Tooltip>
-        )}
+        </Tooltip>
         </>
         )}
       </div>
-      <MachineBody
-        row={row}
-        workbenches={workbenches}
-        onReturnFocus={onReturnFocus}
-        follow={follow}
-        arm={arm}
-        onAddPage={() => {
-          if (workbenches.addPage(process, row.id)) onReturnFocus();
-        }}
-      />
+      {open ? (
+        <div id={bodyId} className="flex flex-col">
+          <div className="truncate px-2 text-xs text-[var(--panel-muted-fg)]">{row.line2}</div>
+          <MachineBody
+            row={row}
+            workbenches={workbenches}
+            onReturnFocus={onReturnFocus}
+            follow={follow}
+            arm={arm}
+            onAddPage={() => {
+              if (workbenches.addPage(process, row.id)) onReturnFocus();
+            }}
+          />
+        </div>
+      ) : null}
     </li>
   );
 }
 
+/** The top row's Add machine: the predefined machines grouped by kind, a Blank machine of each
+ * (`specs/0171` criterion 1, UX 1.3). */
+function AddMachine({ workbenches, onAdded }: { workbenches: WorkbenchesApi; onAdded: (id: string) => void }) {
+  const groups = workbenches.machines.predefined();
+  const rows = groups.flatMap((g) => {
+    const icon = workbenches.list?.kinds.find((k) => k.id === g.process)?.icon;
+    return [
+      { id: `heading:${g.family}`, name: g.word, detail: "", heading: true, icon: icon ? glyphOf(icon) : undefined },
+      ...g.rows,
+    ];
+  });
+  return (
+    <InlinePickList
+      label="Add machine"
+      icon={Plus}
+      className={fieldClass({ extra: "flex h-7 w-full items-center justify-start gap-1 px-2 text-sm pointer-coarse:min-h-9" })}
+      rows={rows}
+      onPick={(id) => onAdded(workbenches.machines.add(id))}
+    />
+  );
+}
+
 /**
- * The Machines tab (ADR 0098 decision 4, UX unify 4.2 to 4.5): one section per enabled family,
- * the active page's family first and unfolded, "+ Machine", rows with Add page, Duplicate,
- * rename and the armed trash, every body shown (customer 2026-11-29), and the inline offer to
- * update the pages.
+ * The Machines tab (ADR 0098 decision 4, `specs/0171` criteria 1 to 8): one flat list of every
+ * machine, the active page's family first, each row collapsible, Add machine with the predefined
+ * machines on top, Collapse all or Expand all beside it, and the inline offer to update the pages.
  */
 export function MachinesTab({
   workbenches,
@@ -367,12 +421,23 @@ export function MachinesTab({
   library?: LibrarySyncApi;
 }) {
   const view = workbenches.machines.view;
-  const [folded, setFolded] = useState<Record<string, boolean>>({});
-  // The "…" request unfolds its section (UX unify 4.4); read once, its row uses it up.
+  // The "…" request opens its row (UX 2.1); read once, its row uses it up.
   const [requested] = useState(requestedRow);
+  const [open, setOpen] = useState(() => {
+    const kept = readOpenRows();
+    return requested === null ? kept : withRow(kept, requested, true);
+  });
   const arm = useDeleteArm();
+  const rows = (view?.sections ?? []).flatMap((section) => section.rows.map((row) => ({ row, section })));
+  const ids = rows.map(({ row }) => row.id);
+  const keep = (next: Set<string>) => {
+    setOpen(next);
+    writeOpenRows(next, ids);
+  };
   const opened = (id: string) => {
-    if (id !== "") requestName(id);
+    if (id === "") return;
+    requestName(id);
+    keep(withRow(open, id, true));
   };
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -385,8 +450,10 @@ export function MachinesTab({
     return () => window.clearTimeout(timer);
   }, [failed]);
   if (!view) return null;
+  const all = collapseAll(ids, open);
+  const AllIcon = all.label === "Collapse all" ? ChevronsUp : ChevronsDown;
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-1">
       {failed ? (
         <p role="alert" className="text-xs text-[var(--field-invalid)]">
           {WRITE_FAILED}
@@ -397,57 +464,50 @@ export function MachinesTab({
           Pair a device to sync machine profiles.
         </p>
       ) : null}
-      {view.sections.map((section) => {
-        const isFolded = sectionFolded(folded[section.family], section.active, section.rows.map((r) => r.id), requested);
-        const icon = workbenches.list?.kinds.find((k) => k.id === section.process)?.icon;
-        return (
-          <section key={section.family} aria-label={`${section.word} machines`} className="flex flex-col gap-1">
-            <div className="flex items-center justify-between">
-              <button
-                type="button"
-                aria-expanded={!isFolded}
-                aria-label={`${section.word} machines, ${section.rows.length}`}
-                className={`flex h-7 items-center gap-1 rounded-[5px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] ${SECTION_HEADING}`}
-                onClick={() => setFolded({ ...folded, [section.family]: !isFolded })}
-              >
-                {isFolded ? <ChevronRight {...SMALL_GLYPH} aria-hidden /> : <ChevronDown {...SMALL_GLYPH} aria-hidden />}
-                {/* The family's kind chip glyph (ux-unify 4.2; UX review 2026-12 P3 25). */}
-                {icon ? createElement(glyphOf(icon), { ...SMALL_GLYPH, "aria-hidden": true }) : null}
-                {section.word} · {section.rows.length}
-              </button>
-              {isFolded ? null : (
-                <Button icon={Plus} size="bar" onClick={() => opened(workbenches.machines.add(section.family))}>
-                  Machine
-                </Button>
-              )}
-            </div>
-            {isFolded ? null : (
-              <>
-                {section.notices.map((notice) => (
-                  <p key={notice} role="status" className="rounded-[8px] p-2 text-xs text-[var(--toolbar-icon)]" style={{ background: "var(--toolbar-bg)" }}>
-                    {notice}
-                  </p>
-                ))}
-                <ul role="list" className="flex flex-col">
-                  {section.rows.map((row) => (
-                    <MachineRowView
-                      key={row.id}
-                      row={row}
-                      process={section.process}
-                      arm={arm}
-                      onDuplicate={() => opened(workbenches.machines.duplicate(row.id))}
-                      workbenches={workbenches}
-                      onReturnFocus={onReturnFocus}
-                      follow={view.follow && view.follow.id === row.id ? view.follow : null}
-                      library={library}
-                    />
-                  ))}
-                </ul>
-              </>
-            )}
-          </section>
-        );
-      })}
+      {view.sections.flatMap((section) => section.notices).map((notice) => (
+        <p key={notice} role="status" className="rounded-[8px] p-2 text-xs text-[var(--toolbar-icon)]" style={{ background: "var(--toolbar-bg)" }}>
+          {notice}
+        </p>
+      ))}
+      <div className="flex items-start gap-1">
+        <div className="min-w-0 flex-1">
+          <AddMachine workbenches={workbenches} onAdded={opened} />
+        </div>
+        {rows.length > 1 ? (
+          <Tooltip content={all.label} side="bottom">
+            <button
+              type="button"
+              aria-label={all.label}
+              className={ICON}
+              onClick={() => {
+                arm.disarm();
+                keep(all.next);
+              }}
+            >
+              <AllIcon {...GLYPH} aria-hidden />
+            </button>
+          </Tooltip>
+        ) : null}
+      </div>
+      {rows.length === 0 ? <p className="mt-6 text-sm text-[var(--panel-muted-fg)]">No machines.</p> : null}
+      <ul role="list" className="flex flex-col gap-1">
+        {rows.map(({ row, section }) => (
+          <MachineRowView
+            key={row.id}
+            row={row}
+            process={section.process}
+            icon={workbenches.list?.kinds.find((k) => k.id === section.process)?.icon}
+            open={open.has(row.id)}
+            onToggle={(next) => keep(withRow(open, row.id, next))}
+            arm={arm}
+            onDuplicate={() => opened(workbenches.machines.duplicate(row.id))}
+            workbenches={workbenches}
+            onReturnFocus={onReturnFocus}
+            follow={view.follow && view.follow.id === row.id ? view.follow : null}
+            library={library}
+          />
+        ))}
+      </ul>
       <div role="status" aria-atomic="true" className="sr-only">
         {arm.status}
       </div>

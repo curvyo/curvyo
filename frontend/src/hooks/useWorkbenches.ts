@@ -7,7 +7,7 @@ import { flushCncToolWrites } from "@/lib/cncToolsFile";
 import { flushMachineWrites } from "@/lib/machineProfilesFile";
 import { flushMaterialWrites } from "@/lib/materialsFile";
 import type { CncView } from "@/lib/cncView";
-import { decodeMachinesView, type MachinePicker, type MachinesView } from "@/lib/machinesView";
+import { decodeMachinesView, decodePredefined, type MachinePicker, type MachinesView } from "@/lib/machinesView";
 import { NO_WORKBENCHES, type WorkbenchList } from "@/workbenches/registry";
 
 /** The active laser page's values (`manufacturing_view_json`), `null` on another page. */
@@ -311,8 +311,11 @@ export function useWorkbenches(editor: EditorSession) {
           error?: string;
         },
       duplicate: (id: string) => run((session) => session.duplicate_machine(id, randomBytes(), Date.now())) ?? "",
-      /** "+ Machine" of a family section: a copy of its built-in, one step; the new id. */
-      add: (family: string) => run((session) => session.add_machine(family, randomBytes(), Date.now())) ?? "",
+      /** Add machine with the predefined machine `predefined`: its copy as an own machine, one
+       * step; the new id. */
+      add: (predefined: string) => run((session) => session.add_machine(predefined, randomBytes(), Date.now())) ?? "",
+      /** The predefined machines of Add machine, grouped by kind (`specs/0171` criterion 1). */
+      predefined: () => decodePredefined(getSession()?.predefined_machines_json() ?? "[]"),
       rename: (id: string, name: string) => run((session) => session.rename_machine(id, name, Date.now())) ?? false,
       /** The Connection group of laser machine `id`: a library write without a step; the notice. */
       setConnection: (id: string, address: string, port: string, baud: number) =>

@@ -11,7 +11,7 @@ use curvyo_document_core::{
     DocumentVersion, NodeId, ObjectSnapshot, OperationSnapshot, ViewTransform,
 };
 use curvyo_laser_core::operations::{ChainScope, Hidden, OperationList};
-use curvyo_render_core::{ChipItem, DrawList, Glyph, OperationLook, chips_list, restyled};
+use curvyo_render_core::{ChipItem, DrawList, Glyph, OperationLook, restyled};
 
 use super::family_effects::{Checked, family_members};
 use super::family_kinds::family_glyph;
@@ -162,7 +162,7 @@ fn item_states<E>(
 }
 
 /// The operations of `family` in list order.
-fn operations_of(family: &FamilyPage) -> &[OperationSnapshot] {
+pub(super) fn operations_of(family: &FamilyPage) -> &[OperationSnapshot] {
     match family {
         FamilyPage::Plotter(p) => &p.operations,
         FamilyPage::Embroidery(p) => &p.operations,
@@ -177,7 +177,7 @@ impl Session {
     pub(in crate::session) fn family_chips(
         &self,
         objects: &[ObjectSnapshot],
-    ) -> Option<Vec<ChipItem>> {
+    ) -> Option<(Vec<NodeId>, Vec<ChipItem>)> {
         let family = self.active_family()?;
         if !self.operations_view_on() {
             return None;
@@ -214,7 +214,7 @@ impl Session {
             symbols.insert(first[0], (running, muted));
         }
         let selected = self.selection.ids();
-        let mut chips: Vec<(bool, ChipItem)> = objects
+        let mut chips: Vec<(bool, NodeId, ChipItem)> = objects
             .iter()
             .filter_map(|object| {
                 let (running, muted) = symbols.get(&object.id())?;
@@ -238,13 +238,13 @@ impl Session {
                         // corner anchor, as on a laser page (`specs/0164` Frage 459 A).
                         handles: is_selected && selected.len() == 1,
                     };
-                    (is_selected, chip)
+                    (is_selected, object.id(), chip)
                 })
             })
             .collect();
         chips.reverse();
-        chips.sort_by_key(|(is_selected, _)| !is_selected);
-        Some(chips.into_iter().map(|(_, chip)| chip).collect())
+        chips.sort_by_key(|(is_selected, _, _)| !is_selected);
+        Some(chips.into_iter().map(|(_, id, chip)| (id, chip)).unzip())
     }
 
     /// The active family page's artwork as drawn and its overlay of effects and chips, `None`
@@ -269,7 +269,8 @@ impl Session {
         if !self.operations_view_on() {
             return None;
         }
-        let chips = self.family_chips(objects).unwrap_or_default();
+        let (owners, chips) = self.family_chips(objects).unwrap_or_default();
+        let owners: Vec<Option<NodeId>> = owners.into_iter().map(Some).collect();
         let dpr = self.device_pixel_ratio;
         let (states, effects) = match &family {
             FamilyPage::Cnc(page) => self.held_or_built(page.id, objects, view, |live, held| {
@@ -323,7 +324,7 @@ impl Session {
             .collect();
         let overlay = LookedOverlay {
             effects: Some(effects),
-            rest: chips_list(&chips, self.viewport.canvas_size(), view),
+            rest: self.pill_overlay(objects, &chips, &owners, view),
         };
         Some((artwork, overlay))
     }
@@ -437,6 +438,7 @@ mod tests {
         let objects = s.render_objects();
         s.family_chips(&objects)
             .unwrap()
+            .1
             .into_iter()
             .map(|c| c.glyphs)
             .collect()

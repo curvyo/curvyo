@@ -50,12 +50,22 @@ impl WasmSession {
             .unwrap_or_default()
     }
 
-    /// "+ Machine" of the family section `family`: a copy of its built-in, one step; the new id,
-    /// empty when refused.
-    pub fn add_machine(&mut self, family: &str, random: &[u8], now_ms: f64) -> String {
+    /// Add machine with the predefined machine `predefined` (a row of `predefined_machines_json`):
+    /// its copy as an own machine, one step; the new id, empty when refused.
+    pub fn add_machine(&mut self, predefined: &str, random: &[u8], now_ms: f64) -> String {
         self.session
-            .add_machine(family, sixteen(random), millis(now_ms))
+            .add_machine(predefined, sixteen(random), millis(now_ms))
             .unwrap_or_default()
+    }
+
+    /// The predefined machines of Add machine, grouped by kind, as JSON.
+    pub fn predefined_machines_json(&self) -> String {
+        self.session.predefined_machines_json()
+    }
+
+    /// Reads the text of `machines-hidden.json`: the deleted built-in machines (ADR 0101).
+    pub fn load_hidden_machines(&mut self, text: &str) {
+        self.session.load_hidden_machines(text);
     }
 
     /// The Connection group of laser machine `id`: a library write without a step; the notice,
@@ -97,7 +107,7 @@ impl WasmSession {
         self.session.rename_machine(id, name, millis(now_ms))
     }
 
-    /// Deletes machine `id`; pages keep their copy. Whether it was deleted.
+    /// Deletes machine `id`, a built-in too; pages keep their copy. Whether it was deleted.
     pub fn delete_machine(&mut self, id: &str) -> bool {
         self.session.delete_machine(id)
     }

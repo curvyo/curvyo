@@ -168,11 +168,11 @@ impl Session {
         view: ViewTransform,
         handles: &[curvyo_render_core::TransformHandleGlyph],
     ) {
-        let Some(active) = self.active_operations() else {
+        let Some(active) = self.pill_operations() else {
             self.operations.pill.clear_cells();
             return;
         };
-        let removable = super::pill_remove::removable(&active.operations);
+        let removable = super::pill_remove::removable(&active);
         let cells = pill_cells(items, canvas, view, handles);
         self.operations
             .pill
@@ -184,6 +184,30 @@ impl Session {
                     .any(|(glyph, _)| *glyph == cell.glyph)
                     .then_some((item, cell.glyph, cell.item, cell.rect))
             }));
+    }
+
+    /// The pills of `items` (`owners[i]` the object of `items[i]`, `None` for a grid's) for the
+    /// Operations view of any output page kind: placed clear of the selection's handles, their
+    /// removable cells kept for the pointer, the hovered or armed cell marked
+    /// (`specs/0171` criterion 13: the one pill path of every kind).
+    pub(super) fn pill_overlay(
+        &self,
+        objects: &[ObjectSnapshot],
+        items: &[ChipItem],
+        owners: &[Option<NodeId>],
+        view: ViewTransform,
+    ) -> DrawList {
+        // No pill lies over a transform handle of the selection or the group box
+        // (`specs/0164` S3).
+        let handles = if self.selection.ids().is_empty() {
+            Vec::new()
+        } else {
+            self.select_transform_decoration_input_in(objects).handles
+        };
+        let canvas = self.viewport.canvas_size();
+        self.keep_pill_cells(items, owners, canvas, view, &handles);
+        let marked = (0..items.len()).find_map(|pill| self.operations.pill.mark(pill));
+        chips_list_marked(items, canvas, view, &handles, marked)
     }
 
     /// The symbol chips of the looked items, the dimmed ones of the items outside an entered
@@ -224,17 +248,7 @@ impl Session {
                 owners.push(Some(id));
                 items.push(chip);
             }
-            // No pill lies over a transform handle of the selection or the group box
-            // (`specs/0164` S3).
-            let handles = if self.selection.ids().is_empty() {
-                Vec::new()
-            } else {
-                self.select_transform_decoration_input_in(objects).handles
-            };
-            let canvas = self.viewport.canvas_size();
-            self.keep_pill_cells(&items, &owners, canvas, view, &handles);
-            let marked = (0..items.len()).find_map(|pill| self.operations.pill.mark(pill));
-            overlay.extend(chips_list_marked(&items, canvas, view, &handles, marked));
+            overlay.extend(self.pill_overlay(objects, &items, &owners, view));
             if !outside_chips.is_empty() {
                 outside_chips.reverse();
                 let items: Vec<ChipItem> =

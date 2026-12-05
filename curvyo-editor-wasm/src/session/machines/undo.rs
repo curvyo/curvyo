@@ -7,7 +7,6 @@ use curvyo_laser_core::LibraryWrite;
 
 use super::super::Session;
 use super::super::library_journal::{RecordKind, RecordTexts};
-use super::Family;
 
 /// The History name of an edit of the field labelled `label`: "Edit max feed", "Edit Z travel".
 fn edit_name(label: &str) -> String {
@@ -141,20 +140,6 @@ impl Session {
         })
     }
 
-    /// "+ Machine" of the family section `family` (`laser`, `plotter`, `embroidery`, `cnc`): a
-    /// copy of the family's built-in, one step "Add machine". The new id.
-    pub fn add_machine(&mut self, family: &str, random: [u8; 16], now_ms: i64) -> Option<String> {
-        let builtin = match Family::of_key(family)? {
-            Family::Laser => curvyo_laser_core::GENERIC_LASER_ID,
-            Family::Plotter => curvyo_cutter_core::CRICUT_MAKER_3.id,
-            Family::Embroidery => curvyo_embroidery_core::W6_EU7.id,
-            Family::Cnc => curvyo_cnc_core::GENERIC_GRBL_ROUTER.id,
-        };
-        self.machine_step(MachineStep::Add, None, |this| {
-            this.duplicate_machine_record(builtin, random, now_ms)
-        })
-    }
-
     /// Renames the maker's machine `id` of any family (1 to 60 characters) in one step; an empty
     /// name changes nothing. Whether it changed.
     pub fn rename_machine(&mut self, id: &str, typed: &str, now_ms: i64) -> bool {
@@ -163,9 +148,13 @@ impl Session {
         })
     }
 
-    /// Deletes the maker's machine `id` of any family in one step; pages keep their copy and show
-    /// "Not in your machines" (ADR 0098 R2). Whether it was deleted.
+    /// Deletes the machine `id` of any family; pages keep their copy and show "Not in your
+    /// machines" (ADR 0098 R2). An own machine goes in one step; a built-in joins the hidden set
+    /// for good and is no step (ADR 0101 decision 1). Whether it was deleted.
     pub fn delete_machine(&mut self, id: &str) -> bool {
+        if self.hide_builtin_machine(id) {
+            return true;
+        }
         self.machine_step(MachineStep::Delete, None, |this| {
             this.delete_machine_record(id)
         })

@@ -110,7 +110,7 @@ fn add_and_duplicate_are_steps_whose_undo_removes_the_record() {
         let family = s.family_of_record(builtin).unwrap();
         let steps = s.undo_len();
         let added = s
-            .add_machine(super::family_key(family), [3; 16], 1)
+            .add_machine(&format!("blank-{}", super::family_key(family)), [3; 16], 1)
             .unwrap();
         assert_eq!(s.undo_len(), steps + 1, "{kind}");
         assert_eq!(

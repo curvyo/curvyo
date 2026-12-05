@@ -10,6 +10,8 @@ use tauri::{AppHandle, Manager};
 
 /// The records' folder in the data directory.
 const MACHINES_DIR: &str = "machines";
+/// The set of deleted built-in machines, beside `machines/` (ADR 0101 decision 2).
+const HIDDEN_FILE: &str = "machines-hidden.json";
 /// The last-pick file in the config directory.
 const CHOICE_FILE: &str = "machine-choice.json";
 
@@ -180,4 +182,34 @@ pub(crate) fn write_machine_choice(app: AppHandle, text: String) -> Result<(), S
     let path = choice_path(&app)?;
     curvyo_storage_io::ensure_parent_dir(&path).map_err(|e| e.to_string())?;
     curvyo_storage_io::write_atomic(&path, text.as_bytes()).map_err(|e| e.to_string())
+}
+
+/// The text of `machines-hidden.json`, the deleted built-in machines; `None` when there is none.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub(crate) fn read_machines_hidden(app: AppHandle) -> Result<Option<String>, String> {
+    let path = hidden_path(&app)?;
+    match curvyo_storage_io::read_optional(&path).map_err(|e| e.to_string())? {
+        Some(bytes) => String::from_utf8(bytes)
+            .map(Some)
+            .map_err(|_| "the file is not valid UTF-8 text".to_string()),
+        None => Ok(None),
+    }
+}
+
+/// Replaces `machines-hidden.json` with `text`, atomically.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub(crate) fn write_machines_hidden(app: AppHandle, text: String) -> Result<(), String> {
+    let path = hidden_path(&app)?;
+    curvyo_storage_io::ensure_parent_dir(&path).map_err(|e| e.to_string())?;
+    curvyo_storage_io::write_atomic(&path, text.as_bytes()).map_err(|e| e.to_string())
+}
+
+/// `machines-hidden.json` in the data directory, next to the `machines` folder, not in it.
+fn hidden_path(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join(HIDDEN_FILE))
+        .map_err(|error| format!("the data folder is not available ({error})"))
 }

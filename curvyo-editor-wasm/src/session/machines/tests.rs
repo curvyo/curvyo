@@ -117,7 +117,10 @@ fn rename_and_delete_work_on_every_family() {
         );
         assert!(s.delete_machine(&id), "{builtin}");
         assert!(s.family_of_record(&id).is_none(), "{builtin}");
-        assert!(!s.delete_machine(builtin), "a built-in stays");
+        // `specs/0171` criterion 2: a built-in is deleted for good, once.
+        assert!(s.delete_machine(builtin), "{builtin}");
+        assert!(s.family_of_record(builtin).is_none(), "{builtin}");
+        assert!(!s.delete_machine(builtin), "{builtin}: gone");
     }
 }
 

@@ -21,6 +21,7 @@ impl Session {
     pub(in crate::session) fn embroidery_profiles(&self) -> Vec<EmbroideryProfile> {
         let mut out: Vec<EmbroideryProfile> = BUILTINS
             .iter()
+            .filter(|b| !self.manufacturing.machine.hidden.contains(b.id))
             .map(curvyo_embroidery_core::Builtin::profile)
             .collect();
         out.extend(self.manufacturing.embroidery.profiles.iter().cloned());
@@ -28,7 +29,9 @@ impl Session {
     }
 
     pub(in crate::session) fn embroidery_profile(&self, id: &str) -> Option<EmbroideryProfile> {
-        builtin(id).or_else(|| self.manufacturing.embroidery.find(id).cloned())
+        builtin(id)
+            .filter(|_| !self.manufacturing.machine.hidden.contains(id))
+            .or_else(|| self.manufacturing.embroidery.find(id).cloned())
     }
 
     /// Add page with Embroidery (criterion 1): "Embroidery N" with the copy of `profile` (else

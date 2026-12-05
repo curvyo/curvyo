@@ -141,6 +141,8 @@ const EXTENSIONS_KEY = "curvyo.extensions";
  * pick of this browser (ADR 0038 §1, §6). */
 export const MACHINES_PREFIX = "curvyo.machines/";
 const MACHINE_CHOICE_KEY = "curvyo.machine-choice";
+/** The deleted built-in machines of this browser (ADR 0101 decision 2). */
+const MACHINES_HIDDEN_KEY = "curvyo.machines-hidden";
 /** The material records, one entry per material (`curvyo.materials/<id>`), their list order and
  * the remembered test grid values of this browser (ADR 0055 §1, §5, §6). */
 const MATERIALS_PREFIX = "curvyo.materials/";
@@ -359,6 +361,8 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
   remove_machine_profile: (args) => window.localStorage.removeItem(`${MACHINES_PREFIX}${String(args?.id)}`),
   read_machine_choice: () => readStored(MACHINE_CHOICE_KEY),
   write_machine_choice: (args) => window.localStorage.setItem(MACHINE_CHOICE_KEY, String(args?.text)),
+  read_machines_hidden: () => readStored(MACHINES_HIDDEN_KEY),
+  write_machines_hidden: (args) => window.localStorage.setItem(MACHINES_HIDDEN_KEY, String(args?.text)),
   list_generator_presets: () => listBrowserRecords(GENERATOR_PRESETS_PREFIX),
   // A quota failure throws, so the session's save is refused with the reason (ADR 0105 decision 9).
   write_generator_preset: (args) =>

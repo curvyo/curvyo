@@ -8,11 +8,11 @@ use curvyo_document_core::{
 
 use curvyo_laser_core::operations::OperationKind;
 use curvyo_laser_core::{
-    Connection, CopyRead, LibraryWrite, MachineProfile, MachineProfiles, OriginCorner, ProfileCopy,
-    clamp_address, clamp_baud, clamp_default_power, clamp_default_speed, clamp_name, clamp_port,
-    clamp_power, clamp_work_area, edit_max_feed, is_profile_id, is_valid_work_side,
-    machine_size_offer, new_profile_id, read_choice, read_copy, save_as_name, write_choice,
-    write_copy,
+    Connection, CopyRead, GENERIC_LASER_ID, LibraryWrite, MachineProfile, MachineProfiles,
+    OriginCorner, ProfileCopy, clamp_address, clamp_baud, clamp_default_power, clamp_default_speed,
+    clamp_name, clamp_port, clamp_power, clamp_work_area, edit_max_feed, is_profile_id,
+    is_valid_work_side, machine_size_offer, new_profile_id, read_choice, read_copy, save_as_name,
+    write_choice, write_copy,
 };
 use curvyo_laser_core::{FixtureKind, FixturePart, job_parts};
 
@@ -40,6 +40,8 @@ pub(in crate::session) fn saved_jobs(mut record: FixtureRecord) -> FixtureRecord
 enum HostWrite {
     /// A record write or removal.
     Library(LibraryWrite),
+    /// The new text of `machines-hidden.json` (ADR 0101).
+    Hidden(String),
     /// The new text of `machine-choice.json`.
     Choice(String),
 }
@@ -54,11 +56,20 @@ pub(in crate::session) struct MachineState {
     /// The machine last added with per other family's process, for this session (UX unify 3,
     /// U20); the laser's lives in `last_picked`.
     last_by_process: std::collections::BTreeMap<String, String>,
+    /// The built-in machines the maker deleted (ADR 0101): only ever grows.
+    pub(in crate::session) hidden: std::collections::BTreeSet<String>,
+    /// A newer Curvyo wrote the hidden file: it is read as empty and never written (ADR 0004 §9).
+    pub(in crate::session) hidden_newer: bool,
     /// The writes the host has not taken yet.
     outbox: Vec<HostWrite>,
 }
 
 impl MachineState {
+    /// Queues the new text of the hidden file for the host.
+    pub(in crate::session) fn push_hidden_write(&mut self, text: String) {
+        self.outbox.push(HostWrite::Hidden(text));
+    }
+
     /// Queues a record write for the host.
     pub(in crate::session) fn push_library_write(&mut self, write: LibraryWrite) {
         self.outbox.push(HostWrite::Library(write));
@@ -108,6 +119,11 @@ impl Session {
     /// record's sets without an undo step (`0113` criteria 44, 47; ADR 0059 §10).
     pub fn load_machine_profiles(&mut self, entries: &[(String, String)]) {
         self.manufacturing.machine.profiles = MachineProfiles::load(entries);
+        let hidden = self.manufacturing.machine.hidden.contains(GENERIC_LASER_ID);
+        self.manufacturing
+            .machine
+            .profiles
+            .set_builtin_hidden(hidden);
         self.library.loaded |= 2;
         // The cutter materials live in `materials/` and stay (`specs/0159` slice 5).
         let materials = std::mem::take(&mut self.manufacturing.plotter.materials);
@@ -169,6 +185,7 @@ impl Session {
                 HostWrite::Library(LibraryWrite::Remove { id }) => {
                     serde_json::json!({"kind": "remove", "id": id})
                 }
+                HostWrite::Hidden(text) => serde_json::json!({"kind": "hidden", "text": text}),
                 HostWrite::Choice(text) => serde_json::json!({"kind": "choice", "text": text}),
             });
         }
