@@ -47,6 +47,7 @@ mod cnc;
 mod path_preview;
 mod reverse;
 mod small_paths_preview;
+mod smart_preview;
 #[cfg_attr(not(target_arch = "wasm32"), allow(unused_imports))]
 pub use cnc::view3d::{Frame3d, LineVertex};
 mod colour_pick;
@@ -663,6 +664,8 @@ pub struct Session {
     simplify: Option<path_preview::PathPreview>,
     /// The open Remove small paths bar's preview (`0172`).
     small_paths: Option<small_paths_preview::SmallPreview>,
+    /// The open Smart simplify bar's preview (`0172`).
+    smart: Option<smart_preview::SmartPreview>,
     /// `window.devicePixelRatio` as of the last attach or resize, so the
     /// selection box can snap to whole device pixels
     /// (`edit-interaction-polish` criterion 65). Always positive and finite.
@@ -899,6 +902,7 @@ impl Session {
             centre: None,
             simplify: None,
             small_paths: None,
+            smart: None,
             device_pixel_ratio: 1.0,
             button_down: false,
             limit_notice: None,
@@ -1037,6 +1041,7 @@ impl Session {
             centre: None,
             simplify: None,
             small_paths: None,
+            smart: None,
             device_pixel_ratio: 1.0,
             button_down: false,
             limit_notice: None,

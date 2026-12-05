@@ -153,13 +153,14 @@ impl Session {
 
     /// Whether any preview is held, without validating.
     pub(super) fn path_preview_held(&self) -> bool {
-        self.simplify.is_some() || self.small_paths.is_some()
+        self.simplify.is_some() || self.small_paths.is_some() || self.smart.is_some()
     }
 
     /// Drops whichever preview is held; nothing is written.
     pub(super) fn path_preview_close(&mut self) {
         self.simplify = None;
         self.small_paths = None;
+        self.smart = None;
     }
 
     /// Drops the preview when the tool or the selection is no longer the one it was built for.
@@ -170,6 +171,13 @@ impl Session {
             .is_some_and(|p| p.tool != self.tool || p.selection != self.selection.ids());
         if stale {
             self.simplify = None;
+        }
+        if self
+            .smart
+            .as_ref()
+            .is_some_and(|p| !p.is_for(self.tool, self.selection.ids()))
+        {
+            self.smart = None;
         }
         if self
             .small_paths

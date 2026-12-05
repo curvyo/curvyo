@@ -129,6 +129,8 @@ mod node_direction_marks_0172_cpu_time;
 mod node_marquee_interactivity;
 #[path = "node_simplify_0172_cpu_time.rs"]
 mod node_simplify_0172_cpu_time;
+#[path = "node_smart_simplify_0172_cpu_time.rs"]
+mod node_smart_simplify_0172_cpu_time;
 #[path = "open_outlines_interactivity.rs"]
 mod open_outlines_interactivity;
 #[path = "operation_tools_budget.rs"]
