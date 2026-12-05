@@ -316,6 +316,7 @@ mod path_create;
 mod path_extend;
 mod path_model;
 mod path_reverse;
+mod path_rewrite;
 mod path_stretch;
 mod path_topology;
 mod path_transform;
@@ -509,6 +510,7 @@ pub use path_model::{
     PathSnapshot, SubpathRef, SubpathSnapshot,
 };
 pub use path_reverse::reversed_anchors;
+pub use path_rewrite::{OutlineRewrite, PathRewrite};
 pub use path_stretch::StretchEdit;
 pub use paths::resolve_handle_pair;
 pub use pattern_convert::{CONVERT_PATTERN_COMMIT_LABEL, PatternConversion};
