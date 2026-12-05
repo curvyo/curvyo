@@ -165,6 +165,7 @@ mod param_edit;
 mod param_entry;
 mod param_handles;
 mod paste_rank;
+mod path_reduce_plan;
 mod path_simplify_plan;
 mod pattern_cache;
 mod pattern_draw;
@@ -583,6 +584,7 @@ pub use param_handles::{
     param_handles, radius_gain, radius_travel,
 };
 pub use paste_rank::{PasteRank, paste_rank};
+pub use path_reduce_plan::{ReducePlan, amount_for_nodes, floor_nodes, removals_for};
 pub use path_simplify_plan::{SimplifyInput, SimplifyPlan};
 pub use pattern_cache::{PatternCache, PatternState};
 pub use pattern_fields::{PatternField, PatternFieldView};
