@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, House, Network } from "lucide-react";
+import { ChevronDown, ChevronRight, House, Network, RadioTower } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 
 import { InlinePickList } from "@/components/InlinePickList";
@@ -11,8 +11,11 @@ import {
   type LogLevel,
   advancedChanged,
   formatCount,
+  hostValid,
   parseCount,
+  parsePort,
   rangeText,
+  splitHostPaste,
 } from "@/lib/connectorLaunch";
 
 export const TEXT_BUTTON =
@@ -65,12 +68,76 @@ function NumberRow({ label, value, width, issue, min, max, unit, thousands, onVa
   );
 }
 
+const HOST_MESSAGES = { field: "Enter a host name or IP address", zone: "Zone ids are not supported" };
+
+/** The Host and Port rows of a network machine, where Baud rate stands for a serial port
+ * (`specs/0173` UX notes 2.2). A pasted `host:port` changes both in one commit (NW4). */
+function NetworkRows({ form, onForm, onRefused }: Pick<RowsProps, "form" | "onForm" | "onRefused">) {
+  return (
+    <div className="flex flex-col gap-1">
+      <EntryField
+        label="Network machine host"
+        prefix="Host"
+        shown={form.host}
+        mixed={false}
+        width={228}
+        align="left"
+        inputMode="text"
+        commitOnBlur
+        onSubmit={(text) => {
+          const split = splitHostPaste(text);
+          if ("error" in split) {
+            onRefused("hostInvalid", true);
+            return "invalid:zone";
+          }
+          if (split.host !== "" && !hostValid(split.host)) {
+            onRefused("hostInvalid", true);
+            return "invalid:field";
+          }
+          onRefused("hostInvalid", false);
+          const networkPort = split.port ?? form.networkPort;
+          if (split.host === form.host && networkPort === form.networkPort) return "unchanged";
+          onForm({ ...form, host: split.host, networkPort });
+          return "committed";
+        }}
+        onClose={() => onRefused("hostInvalid", false)}
+        messages={HOST_MESSAGES}
+        onReturnFocus={() => {}}
+      />
+      <EntryField
+        label="Network machine port"
+        prefix="Port"
+        shown={form.networkPort}
+        mixed={false}
+        width={112}
+        align="right"
+        inputMode="decimal"
+        commitOnBlur
+        onSubmit={(text) => {
+          const plain = text.trim();
+          if (plain !== "" && parsePort(plain) === null) {
+            onRefused("networkPort", true);
+            return "invalid:field";
+          }
+          onRefused("networkPort", false);
+          if (plain === form.networkPort) return "unchanged";
+          onForm({ ...form, networkPort: plain });
+          return "committed";
+        }}
+        onClose={() => onRefused("networkPort", false)}
+        messages={{ field: rangeText("networkPort") }}
+        onReturnFocus={() => {}}
+      />
+    </div>
+  );
+}
+
 interface RowsProps {
   form: Form;
   onForm: (next: Form) => void;
   onListenPort: (port: number) => void;
   onRefused: (issue: Issue, refused: boolean) => void;
-  /** The Serial port row of this form (a pick with Detect ports, or the browser's pair). */
+  /** The Controller row of this form (a pick with Detect ports, or the browser's pair). */
   serial: ReactNode;
 }
 
@@ -81,6 +148,7 @@ export function ProgramRows({ form, onForm, onListenPort, onRefused, serial }: R
   const regionId = useId();
   const changed = advancedChanged(form);
   const fake = form.controller === "fake";
+  const network = form.controller === "network";
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-start gap-1">
@@ -102,9 +170,20 @@ export function ProgramRows({ form, onForm, onListenPort, onRefused, serial }: R
           pressed={form.reachable}
           onPressedChange={(reachable) => onForm({ ...form, reachable })}
         />
+        {form.reachable ? (
+          <ToggleButton
+            look="icon"
+            icon={RadioTower}
+            label="Announce on the local network"
+            tooltip="Announce on the local network"
+            pressed={form.advertise}
+            onPressedChange={(advertise) => onForm({ ...form, advertise })}
+          />
+        ) : null}
       </div>
       {serial}
-      {fake ? null : (
+      {network ? <NetworkRows form={form} onForm={onForm} onRefused={onRefused} /> : null}
+      {fake || network ? null : (
         <NumberRow
           label="Baud rate"
           value={form.baud}

@@ -88,7 +88,9 @@ pub fn store(dir: &Path, config: &ConnectorConfig) -> Result<(), ConfigFileError
         source,
     };
     make_dir(dir).map_err(io)?;
-    write_private(&path, to_text(config).as_bytes()).map_err(io)?;
+    // The format is the lowest that holds the file's keys (`specs/0173` NT4), whoever writes it.
+    let text = to_text(&config.clone().with_needed_format());
+    write_private(&path, text.as_bytes()).map_err(io)?;
     sync_dir(dir).map_err(io)
 }
 

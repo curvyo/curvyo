@@ -41,6 +41,9 @@ rust-version = "1.90"
 license = "AGPL-3.0-or-later"
 
 [workspace.dependencies]
+# The connector's announcement through Avahi over D-Bus (`specs/0173`, ADR 0112): MIT, pinned
+# exactly (6.1.0 broke the API in a minor release), its own runtime, never the `tokio` feature.
+zbus = { version = "=6.6.0", default-features = false, features = ["default-rt", "proxy"] }
 thiserror = { version = "2", default-features = false, features = ["std"] }
 serde = { version = "1", default-features = false, features = ["derive", "std"] }
 serde_json = { version = "1", default-features = false, features = ["std"] }

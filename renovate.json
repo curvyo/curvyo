@@ -18,6 +18,11 @@
             "groupName": "rten and vectrace"
         },
         {
+            "description": "zbus is pinned exactly (a minor release broke the API, ADR 0112); its crates move together in their own PR.",
+            "matchPackageNames": ["zbus", "zbus_macros", "zbus_utils", "zruntime"],
+            "groupName": "zbus"
+        },
+        {
             "description": "write-fonts is pinned to the version that reads with skrifa's read-fonts (ADR 0100 decision 2): one PR for both; a bump re-cuts the stitch font converter's goldens.",
             "matchPackageNames": ["skrifa", "write-fonts"],
             "groupName": "fontations"

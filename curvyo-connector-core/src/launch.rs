@@ -8,10 +8,13 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::config::{
-    CONFIG_FORMAT, ConnectorConfig, ControllerConfig, DEFAULT_BAUD, DEFAULT_HOMING_TIMEOUT_S,
-    DEFAULT_LINES_PER_SECOND, HOMING_TIMEOUT_S, LogLevel, MAX_BAUD, MAX_LABEL,
+    ConnectorConfig, ControllerConfig, DEFAULT_BAUD, DEFAULT_HOMING_TIMEOUT_S,
+    DEFAULT_LINES_PER_SECOND, HOMING_TIMEOUT_S, LogLevel, MAX_BAUD, MAX_LABEL, check_host,
 };
 
+/// The format of a file the app writes fresh: 2, the keys of `0169`; `apply` raises it with
+/// `ConnectorConfig::with_needed_format` when a key of a later format is used (`specs/0173` NT4).
+const LAUNCH_FORMAT: u32 = 2;
 /// The port a connector listens on unless told otherwise (ADR 0035).
 pub const DEFAULT_LISTEN_PORT: u16 = 7447;
 /// The name a fresh `connector.toml` gets when the profile has none the rules allow.
@@ -34,8 +37,12 @@ pub const APPLIES_AT_NEXT_START: &str = "Applies at the next start";
 pub enum SettingsIssue {
     /// The listen port is not from 1 to 65535.
     ListenPort,
-    /// No serial port is chosen, or the path is empty.
+    /// No controller is chosen, or the serial port's path is empty.
     SerialPort,
+    /// The network machine's host is empty or not a host name or address.
+    NetworkHost,
+    /// The network machine's port is not from 1 to 65535.
+    NetworkPort,
     /// The baud rate is not from 1 to 4,000,000.
     Baud,
     /// The homing timeout is not from 10 to 3600 seconds.
@@ -48,7 +55,9 @@ impl SettingsIssue {
     pub fn start_cause(self) -> &'static str {
         match self {
             Self::ListenPort => "Listen port is invalid",
-            Self::SerialPort => "No serial port",
+            Self::SerialPort => "No controller",
+            Self::NetworkHost => "No host",
+            Self::NetworkPort => "Port is invalid",
             Self::Baud => "Baud rate is invalid",
             Self::HomingTimeout => "Homing timeout is invalid",
         }
@@ -58,20 +67,41 @@ impl SettingsIssue {
     #[must_use]
     pub fn range_text(self) -> &'static str {
         match self {
-            Self::ListenPort => "1 to 65535",
-            Self::SerialPort => "Choose a serial port",
+            Self::ListenPort | Self::NetworkPort => "1 to 65535",
+            Self::SerialPort => "Choose a controller",
+            Self::NetworkHost => "Enter a host name or IP address",
             Self::Baud => "1 to 4,000,000",
             Self::HomingTimeout => "10 to 3600 seconds",
         }
     }
 }
 
+/// A GRBL machine on the network, the `grbl-tcp` controller (`specs/0173` slice 1b).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NetworkMachine {
+    /// The machine's host name or address.
+    pub host: String,
+    /// Its TCP port; a number wide enough to carry a refused value to the check.
+    pub port: u32,
+}
+
+fn yes() -> bool {
+    true
+}
+
 /// What the form holds and the app writes: the keys it owns in `connector.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LocalSettings {
-    /// The serial port path; `None` is the fake controller.
+    /// The serial port path; `None` with no `network` is the fake controller.
     pub port: Option<String>,
+    /// A network machine; it wins over `port`.
+    #[serde(default)]
+    pub network: Option<NetworkMachine>,
+    /// Announce the connector on the local network; only `false` is written (`specs/0173`).
+    #[serde(default = "yes")]
+    pub advertise: bool,
     /// The baud rate of a serial port.
     pub baud: u32,
     /// The port to listen on; a number wide enough to carry a refused value to the check.
@@ -90,6 +120,8 @@ impl Default for LocalSettings {
     fn default() -> Self {
         Self {
             port: None,
+            network: None,
+            advertise: true,
             baud: DEFAULT_BAUD,
             listen_port: u32::from(DEFAULT_LISTEN_PORT),
             reachable: false,
@@ -106,6 +138,16 @@ impl LocalSettings {
     pub fn issue(&self) -> Option<SettingsIssue> {
         if !(1..=65_535).contains(&self.listen_port) {
             return Some(SettingsIssue::ListenPort);
+        }
+        if let Some(machine) = &self.network {
+            if check_host(&machine.host).is_err() {
+                return Some(SettingsIssue::NetworkHost);
+            }
+            if !(1..=65_535).contains(&machine.port) {
+                return Some(SettingsIssue::NetworkPort);
+            }
+            return (!HOMING_TIMEOUT_S.contains(&self.homing_timeout_s))
+                .then_some(SettingsIssue::HomingTimeout);
         }
         let Some(port) = &self.port else {
             return None;
@@ -128,12 +170,13 @@ impl LocalSettings {
     #[must_use]
     pub fn apply(&self, existing: Option<ConnectorConfig>, fresh_name: &str) -> ConnectorConfig {
         let mut config = existing.unwrap_or_else(|| ConnectorConfig {
-            format: CONFIG_FORMAT,
+            format: LAUNCH_FORMAT,
             name: file_name_for(fresh_name),
             owner: None,
             listen: None,
             require_home: false,
             log_level: LogLevel::Info,
+            advertise: true,
             controller: ControllerConfig::Fake {
                 lines_per_second: DEFAULT_LINES_PER_SECOND,
                 alarm_at_line: None,
@@ -147,21 +190,33 @@ impl LocalSettings {
         config.listen = Some(format!("{host}:{}", self.listen_port));
         config.require_home = self.require_home;
         config.log_level = self.log_level;
-        config.controller = match (&self.port, config.controller) {
-            (Some(port), previous) => ControllerConfig::GrblSerial {
-                port: port.clone(),
-                baud: self.baud,
-                // The launch settings do not name the spindle flag: a router's file keeps it.
-                spindle: matches!(previous, ControllerConfig::GrblSerial { spindle: true, .. }),
+        config.advertise = self.advertise;
+        // The launch settings do not name the spindle flag: a router's file keeps it.
+        let spindle = matches!(
+            config.controller,
+            ControllerConfig::GrblSerial { spindle: true, .. }
+                | ControllerConfig::GrblTcp { spindle: true, .. }
+        );
+        config.controller = match (&self.network, &self.port, config.controller) {
+            (Some(machine), _, _) => ControllerConfig::GrblTcp {
+                host: machine.host.clone(),
+                port: machine.port,
+                spindle,
                 homing_timeout_s: self.homing_timeout_s,
             },
-            (None, kept @ ControllerConfig::Fake { .. }) => kept,
-            (None, _) => ControllerConfig::Fake {
+            (None, Some(port), _) => ControllerConfig::GrblSerial {
+                port: port.clone(),
+                baud: self.baud,
+                spindle,
+                homing_timeout_s: self.homing_timeout_s,
+            },
+            (None, None, kept @ ControllerConfig::Fake { .. }) => kept,
+            (None, None, _) => ControllerConfig::Fake {
                 lines_per_second: DEFAULT_LINES_PER_SECOND,
                 alarm_at_line: None,
             },
         };
-        config
+        config.with_needed_format()
     }
 
     /// The settings a configuration holds. A file without `listen` listens on every interface
@@ -177,18 +232,33 @@ impl LocalSettings {
             listen_port,
             require_home: config.require_home,
             log_level: config.log_level,
+            advertise: config.advertise,
             ..Self::default()
         };
-        if let ControllerConfig::GrblSerial {
-            port,
-            baud,
-            homing_timeout_s,
-            ..
-        } = &config.controller
-        {
-            settings.port = Some(port.clone());
-            settings.baud = *baud;
-            settings.homing_timeout_s = *homing_timeout_s;
+        match &config.controller {
+            ControllerConfig::GrblSerial {
+                port,
+                baud,
+                homing_timeout_s,
+                ..
+            } => {
+                settings.port = Some(port.clone());
+                settings.baud = *baud;
+                settings.homing_timeout_s = *homing_timeout_s;
+            }
+            ControllerConfig::GrblTcp {
+                host,
+                port,
+                homing_timeout_s,
+                ..
+            } => {
+                settings.network = Some(NetworkMachine {
+                    host: host.clone(),
+                    port: *port,
+                });
+                settings.homing_timeout_s = *homing_timeout_s;
+            }
+            _ => {}
         }
         settings
     }
@@ -533,6 +603,84 @@ mod tests {
         assert_eq!(config.log_level, LogLevel::Debug);
         assert_eq!(LocalSettings::from_config(&config), s);
         assert_eq!(config.validate(), Ok(()));
+    }
+
+    fn network() -> LocalSettings {
+        LocalSettings {
+            network: Some(NetworkMachine {
+                host: "192.168.1.50".into(),
+                port: 23,
+            }),
+            ..LocalSettings::default()
+        }
+    }
+
+    #[test]
+    fn c29_a_network_machine_writes_grbl_tcp_in_format_3_and_reads_back() {
+        let config = network().apply(None, "Ortur");
+        assert_eq!(config.format, 3);
+        assert_eq!(
+            config.controller,
+            ControllerConfig::GrblTcp {
+                host: "192.168.1.50".into(),
+                port: 23,
+                spindle: false,
+                homing_timeout_s: 120
+            }
+        );
+        assert_eq!(LocalSettings::from_config(&config), network());
+        assert_eq!(config.validate(), Ok(()));
+    }
+
+    #[test]
+    fn c30_the_form_can_switch_a_hand_written_network_machine_back() {
+        let tcp = network().apply(None, "x");
+        let serial = serial().apply(Some(tcp.clone()), "x");
+        assert!(matches!(
+            serial.controller,
+            ControllerConfig::GrblSerial { .. }
+        ));
+        let fake = LocalSettings::default().apply(Some(tcp), "x");
+        assert!(matches!(fake.controller, ControllerConfig::Fake { .. }));
+        // Back to serial from a network machine: the file may say format 3 and stays valid.
+        assert_eq!(serial.validate(), Ok(()));
+    }
+
+    #[test]
+    fn c38_announcing_writes_a_key_only_when_off_and_raises_the_format() {
+        let on = serial().apply(None, "x");
+        assert!(on.advertise);
+        assert_eq!(on.format, 2);
+        let mut off = serial();
+        off.advertise = false;
+        let config = off.apply(None, "x");
+        assert!(!config.advertise);
+        assert_eq!(config.format, 3);
+        assert_eq!(LocalSettings::from_config(&config), off);
+    }
+
+    #[test]
+    fn c31_a_network_machine_names_the_setting_it_refuses() {
+        let mut s = network();
+        assert_eq!(s.issue(), None);
+        s.network.as_mut().unwrap().host = String::new();
+        assert_eq!(s.issue(), Some(SettingsIssue::NetworkHost));
+        s.network.as_mut().unwrap().host = "fe80::1%eth0".into();
+        assert_eq!(s.issue(), Some(SettingsIssue::NetworkHost));
+        for port in [0, 65_536] {
+            s = network();
+            s.network.as_mut().unwrap().port = port;
+            assert_eq!(s.issue(), Some(SettingsIssue::NetworkPort), "{port}");
+        }
+        // Baud rate belongs to a serial port only; the homing timeout counts for a network machine.
+        s = network();
+        s.baud = 0;
+        assert_eq!(s.issue(), None);
+        s.homing_timeout_s = 9;
+        assert_eq!(s.issue(), Some(SettingsIssue::HomingTimeout));
+        assert_eq!(SettingsIssue::SerialPort.start_cause(), "No controller");
+        assert_eq!(SettingsIssue::NetworkHost.start_cause(), "No host");
+        assert_eq!(SettingsIssue::NetworkPort.start_cause(), "Port is invalid");
     }
 
     #[test]

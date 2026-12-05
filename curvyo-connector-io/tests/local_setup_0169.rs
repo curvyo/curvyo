@@ -19,6 +19,7 @@ fn fake() -> ConnectorConfig {
         listen: Some("127.0.0.1:7447".into()),
         require_home: false,
         log_level: LogLevel::Info,
+        advertise: true,
         controller: ControllerConfig::Fake {
             lines_per_second: 20,
             alarm_at_line: None,

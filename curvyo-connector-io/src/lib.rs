@@ -9,10 +9,12 @@
 )]
 
 pub mod admin_log;
+pub mod avahi;
 pub mod client;
 pub mod clients;
 pub mod config_file;
 pub mod controller;
+pub mod controller_link;
 pub mod fake_controller;
 mod fake_jog;
 pub mod frames;
@@ -45,6 +47,7 @@ pub mod spki;
 pub mod state_dir;
 pub mod status_limit;
 mod supervisor;
+pub mod tcp_link;
 pub mod token;
 #[cfg(feature = "usb")]
 pub mod usb_link;

@@ -1,7 +1,19 @@
 import { ChevronDown, ChevronUp, type LucideIcon } from "lucide-react";
 import { SMALL_GLYPH } from "@/components/ui/looks";
-import { createElement, type ElementType, useId, useRef, useState } from "react";
+import {
+  createElement,
+  type ElementType,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Tooltip } from "@/components/ui/tooltip";
+import { focusAfterLoss } from "@/lib/pickFocus";
 import { groupRuns, isTypeAheadKey, nextByLetter, openingIndex } from "@/lib/qrContentView";
 
 /** One row of an inline pick list: a name and a muted detail at the right. A heading row
@@ -24,12 +36,29 @@ export interface PickRow {
 }
 
 
+/** What a symbol-button trigger needs to open and close the list (`specs/0173` UX notes 5.5). */
+export interface PickTrigger {
+  open: boolean;
+  /** The id of the list, for `aria-controls`. */
+  controls: string;
+  press: () => void;
+  /** Down moves into the list once it has rows. */
+  onKeyDown: (event: ReactKeyboardEvent) => void;
+  buttonRef: Ref<HTMLButtonElement>;
+}
+
 /**
  * A full-width button that opens an inline list (no popup) under it (`specs/0100` criteria 15
  * and 25, the "Place clone on" pattern of `0099`): Enter or Space opens with focus on the chosen
  * row, else the first; Up, Down, Home and End move; a letter jumps to the next row starting with
  * it; Enter, Space or a press chooses; Escape closes, changes nothing and returns focus to the
  * button; Tab leaves and closes.
+ *
+ * With `renderTrigger` a symbol button stands beside `lead` (a field) instead of the full-width
+ * button, and the list opens under both. `onClose` tells every way the list closes; with
+ * `closeOnOutside` a press or focus outside closes it as well. The rows may change while it is
+ * open: a focused row that leaves hands the focus to the next row, else the previous, else the
+ * button, and rows that arrive never take the focus (`specs/0173` UX notes 5.5).
  */
 export function InlinePickList({
   label,
@@ -39,7 +68,13 @@ export function InlinePickList({
   className,
   icon: Icon,
   onOpen,
+  onClose,
   emptyNote,
+  lead,
+  renderTrigger,
+  closeOnOutside = false,
+  listLabel,
+  dense = false,
   listClassName,
   name,
 }: {
@@ -53,8 +88,20 @@ export function InlinePickList({
   className: string;
   /** Called each time the list opens (the Serial port pick detects its ports afresh). */
   onOpen?: () => void;
+  /** Called each time the list closes, however it closes. */
+  onClose?: () => void;
   /** A muted line above the rows that no press chooses ("No ports found"). */
   emptyNote?: string;
+  /** The field the symbol-button trigger stands beside. */
+  lead?: ReactNode;
+  /** A symbol button in place of the full-width one. */
+  renderTrigger?: (trigger: PickTrigger) => ReactNode;
+  /** A press or focus outside the list and its button closes it. */
+  closeOnOutside?: boolean;
+  /** The list's accessible name when it differs from the label. */
+  listLabel?: string;
+  /** 28 px rows instead of 36. */
+  dense?: boolean;
   /** The class of the open list when it differs from the default (a 244 px list under a 72 px button). */
   listClassName?: string;
   /** The button's `data-pick-list` name, for a caller that finds it again (focus after a pick). */
@@ -68,12 +115,82 @@ export function InlinePickList({
   const grouped = rows.some((row) => row.group !== undefined && row.group !== "");
   const options = () =>
     Array.from(listRef.current?.querySelectorAll<HTMLElement>("[role=option]") ?? []);
-  const pick = (id: string) => {
+  /** Whether a node is the list or its button: the field beside the button is outside. */
+  const inside = (node: Node | null) =>
+    node !== null && ((button.current?.contains(node) ?? false) || (listRef.current?.contains(node) ?? false));
+  const close = () => {
     setOpen(false);
+    onClose?.();
+  };
+  const toggle = () => {
+    if (open) {
+      close();
+      return;
+    }
+    setOpen(true);
+    onOpen?.();
+    requestAnimationFrame(() =>
+      options()[openingIndex(rows.filter((row) => !row.heading).map((row) => row.selected === true))]?.focus(),
+    );
+  };
+  const pick = (id: string) => {
+    close();
     onPick(id);
   };
+  // The focused row, and the rows of the last render: a row that leaves hands the focus on.
+  const focusedId = useRef<string | null>(null);
+  const lastIds = useRef<string[]>([]);
+  useLayoutEffect(() => {
+    const ids = rows.filter((r) => !r.heading).map((r) => r.id);
+    const gone = focusedId.current;
+    if (open && gone !== null && !ids.includes(gone)) {
+      const active = document.activeElement;
+      if (active === document.body || (active !== null && listRef.current?.contains(active))) {
+        const next = focusAfterLoss(lastIds.current, ids, gone);
+        const target = next === null ? button.current : options().find((el) => el.dataset.id === next);
+        target?.focus();
+      }
+      focusedId.current = null;
+    }
+    lastIds.current = ids;
+  });
+  // An open list is an open search where the list asks for it: a press or focus outside closes.
+  useEffect(() => {
+    if (!open || !closeOnOutside) return undefined;
+    const outside = (event: Event) => {
+      if (!inside(event.target as Node)) close();
+    };
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+    // `close` only reads `onClose`, which the page passes afresh each render.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, closeOnOutside]);
+  const trigger = renderTrigger?.({
+    open,
+    controls: listId,
+    press: toggle,
+    buttonRef: button,
+    onKeyDown: (event) => {
+      if (event.key === "ArrowDown" && open && options().length > 0) {
+        event.preventDefault();
+        options()[0]?.focus();
+      }
+    },
+  });
   return (
-    <>
+    <div
+      className={renderTrigger ? "flex flex-col gap-1" : "contents"}
+      onBlur={(event) => {
+        const to = event.relatedTarget as Node | null;
+        if (closeOnOutside && open && to !== null && !inside(to)) close();
+      }}
+    >
+      {renderTrigger ? (
+        <div className="flex items-start gap-1">
+          {lead}
+          {trigger}
+        </div>
+      ) : (
       <button
         ref={button}
         type="button"
@@ -82,13 +199,7 @@ export function InlinePickList({
         data-pick-list={name}
         aria-expanded={open}
         aria-controls={listId}
-        onClick={() => {
-          setOpen(!open);
-          if (!open) {
-            onOpen?.();
-            requestAnimationFrame(() => options()[openingIndex(rows.filter((row) => !row.heading).map((row) => row.selected === true))]?.focus());
-          }
-        }}
+        onClick={toggle}
       >
         {Icon ? <Icon size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden /> : null}
         {label}
@@ -98,12 +209,13 @@ export function InlinePickList({
           <ChevronDown {...SMALL_GLYPH} aria-hidden />
         )}
       </button>
+      )}
       {open && (
         <div
           id={listId}
           ref={listRef}
           role="listbox"
-          aria-label={label}
+          aria-label={listLabel ?? label}
           className={listClassName ?? "max-h-[216px] overflow-y-auto rounded-[5px] p-1"}
           style={{ background: "var(--toolbar-bg)" }}
           onKeyDown={(e) => {
@@ -118,10 +230,10 @@ export function InlinePickList({
             } else if (e.key === "Escape") {
               e.preventDefault();
               e.stopPropagation();
-              setOpen(false);
+              close();
               button.current?.focus();
             } else if (e.key === "Tab") {
-              setOpen(false);
+              close();
             } else if (isTypeAheadKey(e.key, e.ctrlKey, e.altKey, e.metaKey)) {
               // First-letter type-ahead: the next row starting with it (UX notes of `0170` section 2).
               const names = all.map((option) => option.textContent ?? "");
@@ -133,7 +245,11 @@ export function InlinePickList({
             }
           }}
         >
-          {emptyNote ? <div className="px-2 py-1 text-xs text-[var(--panel-muted-fg)]">{emptyNote}</div> : null}
+          {emptyNote ? (
+            <div role="status" className="px-2 py-1 text-xs text-[var(--panel-muted-fg)]">
+              {emptyNote}
+            </div>
+          ) : null}
           {groupRuns(rows).map((run) => {
             const items = run.rows.map((row) => {
               if (row.heading) {
@@ -155,7 +271,11 @@ export function InlinePickList({
                     role="option"
                     aria-selected={row.selected === true}
                     tabIndex={-1}
-                    className={`flex ${grouped ? "min-h-7" : "min-h-9"} cursor-default items-center gap-2 rounded-[5px] px-2 text-xs hover:bg-[var(--editor-accent-hover)] focus-visible:outline-2 focus-visible:outline-[var(--editor-accent)] pointer-coarse:min-h-11 ${row.selected ? "bg-[var(--value-fill)] shadow-[inset_3px_0_0_var(--editor-accent)]" : ""}`}
+                    data-id={row.id}
+                    className={`flex ${dense || grouped ? "min-h-7" : "min-h-9"} cursor-default items-center gap-2 rounded-[5px] px-2 text-xs hover:bg-[var(--editor-accent-hover)] focus-visible:outline-2 focus-visible:outline-[var(--editor-accent)] pointer-coarse:min-h-11 ${row.selected ? "bg-[var(--value-fill)] shadow-[inset_3px_0_0_var(--editor-accent)]" : ""}`}
+                    onFocus={() => {
+                      focusedId.current = row.id;
+                    }}
                     onClick={() => pick(row.id)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
@@ -184,6 +304,6 @@ export function InlinePickList({
           })}
         </div>
       )}
-    </>
+    </div>
   );
 }

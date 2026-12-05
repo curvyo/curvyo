@@ -29,6 +29,12 @@ mod acceptance_0133_tester;
 mod acceptance_0134_tester;
 #[path = "acceptance_0142_tester.rs"]
 mod acceptance_0142_tester;
+#[path = "acceptance_0173_tester.rs"]
+mod acceptance_0173_tester;
+#[path = "avahi_0173.rs"]
+mod avahi_0173;
+#[path = "avahi_browse_0173.rs"]
+mod avahi_browse_0173;
 #[path = "end_to_end.rs"]
 mod end_to_end;
 #[path = "focus_hub.rs"]
@@ -79,6 +85,8 @@ mod grbl_safety;
 mod grbl_safety_review;
 #[path = "grbl_streaming.rs"]
 mod grbl_streaming;
+#[path = "grbl_tcp_0173.rs"]
+mod grbl_tcp_0173;
 #[path = "grbl_travel_0131.rs"]
 mod grbl_travel_0131;
 #[path = "grbl_virtual_cnc.rs"]

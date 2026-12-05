@@ -35,6 +35,7 @@ pub fn fake_config(lines_per_second: u32) -> ConnectorConfig {
         listen: None,
         require_home: false,
         log_level: curvyo_connector_core::LogLevel::Info,
+        advertise: true,
         controller: ControllerConfig::Fake {
             lines_per_second,
             alarm_at_line: None,

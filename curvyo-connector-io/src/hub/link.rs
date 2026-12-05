@@ -9,7 +9,8 @@ use curvyo_connector_core::{Event, LogLevel, StartRule, State};
 use curvyo_connector_core::ControllerConfig;
 
 use super::{
-    ControllerChoice, Exchange, Hub, HubMode, Inner, SerialSettings, UsbSettings, machine_for,
+    ControllerChoice, Exchange, Hub, HubMode, Inner, SerialSettings, TcpSettings, UsbSettings,
+    machine_for,
 };
 use crate::controller::Controller;
 use crate::fake_controller::FakeController;
@@ -109,6 +110,22 @@ impl Hub {
                     .with_spindle(serial.spindle),
             ),
         });
+    }
+
+    /// The TCP thread connected to the network machine: a fresh GRBL controller identifies, as
+    /// over a serial port, and reports no baud rate. A thread that a new configuration replaced
+    /// attaches nothing.
+    pub fn attach_tcp(&self, tcp: &TcpSettings, now: Instant) {
+        let mut inner = self.lock();
+        let name = tcp.link_name();
+        if inner.serial_port.as_deref() != Some(name.as_str()) {
+            return;
+        }
+        inner.controller = Some(Box::new(
+            GrblController::new(&name, 0, tcp.timing, self.at(now))
+                .with_spindle(tcp.spindle)
+                .on_network(),
+        ));
     }
 
     /// The USB thread claimed the cutter `device` (`vendor:product`): a GP-GL controller drives
@@ -214,6 +231,7 @@ impl Hub {
 pub(super) fn serial_port_of(choice: &ControllerChoice) -> Option<String> {
     match choice {
         ControllerChoice::Serial(serial) => Some(serial.port.clone()),
+        ControllerChoice::Tcp(tcp) => Some(tcp.link_name()),
         ControllerChoice::Usb(usb) => Some(usb.link_name()),
         _ => None,
     }

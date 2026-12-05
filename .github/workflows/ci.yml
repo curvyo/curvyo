@@ -305,12 +305,14 @@ jobs:
       # Linux at build time — `cargo clippy`/`cargo build` need it present
       # even though this job never packages a bundle. Not needed on
       # windows-latest/macos-latest, which use the OS's own native webview.
+      # `dbus` gives `dbus-daemon`, the private bus of the connector's advertiser tests
+      # (`specs/0173`, ADR 0112 decision 7).
       - name: Install Tauri's Linux system libraries
         if: matrix.os == 'ubuntu-latest'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev dbus
 
       - name: Install the pinned Rust toolchain
         run: rustup show

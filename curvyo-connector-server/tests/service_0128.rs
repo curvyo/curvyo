@@ -96,6 +96,7 @@ fn fake() -> ConnectorConfig {
         listen: None,
         require_home: false,
         log_level: curvyo_connector_core::LogLevel::Info,
+        advertise: true,
         controller: ControllerConfig::Fake {
             lines_per_second: 20,
             alarm_at_line: None,

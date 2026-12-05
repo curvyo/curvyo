@@ -1110,7 +1110,8 @@ const LONG_HOME: u64 = 20_000;
 
 /// The goldens protocol 1 re-cut (`specs/0159` criterion 94): jobs and controllers carry their
 /// dialect and mode, the close names protocol 1, `connector.toml` format 2 is valid.
-const PROTOCOL_ONE_RECUTS: [&str; 7] = [
+const PROTOCOL_ONE_RECUTS: [&str; 8] = [
+    "launch_0169/bad_serial_port.issue.txt",
     "config_failures.txt",
     "messages/submit_job.json",
     "messages/submit_job_frame.json",

@@ -8,6 +8,7 @@ use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
+use crate::controller_link::Endpoint;
 use crate::grbl::Timing;
 use crate::hub::{ControllerChoice, Hub, TICK};
 use crate::server::choice_of;
@@ -45,15 +46,22 @@ fn start(hub: &Arc<Hub>, choice: &ControllerChoice) -> Option<Running> {
         ControllerChoice::None => return None,
         ControllerChoice::Fake(_) => spawn_streamer(Arc::clone(hub), Arc::clone(&stop)),
         #[cfg(feature = "serial")]
-        ControllerChoice::Serial(serial) => {
-            crate::serial_link::spawn(serial.clone(), Arc::clone(hub), Arc::clone(&stop))
-        }
+        ControllerChoice::Serial(serial) => crate::controller_link::spawn(
+            Endpoint::Serial(serial.clone()),
+            Arc::clone(hub),
+            Arc::clone(&stop),
+        ),
         #[cfg(not(feature = "serial"))]
         ControllerChoice::Serial(serial) => {
             let detail = "This build has no serial ports".to_owned();
             hub.open_failed(&serial.port, detail, Instant::now());
             return None;
         }
+        ControllerChoice::Tcp(tcp) => crate::controller_link::spawn(
+            Endpoint::Tcp(tcp.clone()),
+            Arc::clone(hub),
+            Arc::clone(&stop),
+        ),
         #[cfg(feature = "usb")]
         ControllerChoice::Usb(usb) => {
             crate::usb_link::spawn(usb.clone(), Arc::clone(hub), Arc::clone(&stop))

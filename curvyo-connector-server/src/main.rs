@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
 use args::{Args, Command};
-use curvyo_connector_core::{LogLevel, PROTOCOL_VERSION};
+use curvyo_connector_core::{ControllerConfig, LogLevel, PROTOCOL_VERSION};
 use curvyo_connector_io::clients::Clients;
 use curvyo_connector_io::grbl::Timing;
 use curvyo_connector_io::hub::{ControllerChoice, ExitReason, FakeSettings, SerialSettings};
@@ -91,6 +91,16 @@ macro_rules! journal {
             println!($($arg)*);
         }
     };
+}
+
+/// The controller in the startup banner. A network machine is named without its host: the host
+/// shows only in the status line (`specs/0173` criterion 10, ADR 0112 NT4).
+fn banner_controller(controller: &ControllerConfig) -> String {
+    match controller {
+        ControllerConfig::GrblTcp { spindle: false, .. } => "GRBL over the network".to_owned(),
+        ControllerConfig::GrblTcp { .. } => "GRBL over the network, spindle (CNC)".to_owned(),
+        other => other.describe(),
+    }
 }
 
 fn print_listening(server: &RunningServer, log: LogLevel) {
@@ -170,7 +180,7 @@ fn start_service(args: &Args) -> Result<RunningServer> {
                 log,
                 LogLevel::Info,
                 "Controller: {}",
-                config.controller.describe()
+                banner_controller(&config.controller)
             );
             if let (Some(flag), Some(listen)) = (args.listen_flag, config.listen_addr())
                 && listen != flag

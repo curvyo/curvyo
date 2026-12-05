@@ -1,30 +1,14 @@
-//! The serial port of the GRBL controller (addendum C9): one thread opens it, retries while it
-//! is absent, reads and writes it and hands the bytes to the hub. The only module that touches a
-//! port.
+//! The serial port of a GRBL controller or an HPGL cutter (addendum C9): opens it, with the words
+//! for a port that would not open. The only module that touches a port; the loop that reads and
+//! writes it is `controller_link`.
 
-use std::io::{ErrorKind as IoKind, Read as _, Write as _};
+use std::io::ErrorKind as IoKind;
 use std::path::Path;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
 
 use serialport::{ErrorKind, SerialPort};
 
-use crate::grbl::controller::SAFETY;
-use crate::hub::{Hub, SerialSettings};
-
-/// How long a read waits for bytes: how often the thread turns.
-const READ_TIMEOUT: Duration = Duration::from_millis(10);
-
-/// The app's words and the terminal's line for a port that would not open (UX notes 4, 10).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OpenProblem {
-    /// For `Status.detail`.
-    pub detail: String,
-    /// For the terminal.
-    pub notice: String,
-}
+use crate::controller_link::{LinkStream, OpenProblem, READ_TIMEOUT};
+use crate::hub::SerialSettings;
 
 /// The words for an open error of `port`; `group` explains a permission problem.
 #[must_use]
@@ -108,126 +92,23 @@ pub fn flow_control_of(settings: &SerialSettings) -> serialport::FlowControl {
     }
 }
 
-fn open(settings: &SerialSettings) -> Result<Box<dyn SerialPort>, serialport::Error> {
+fn open_port(settings: &SerialSettings) -> Result<Box<dyn SerialPort>, serialport::Error> {
     serialport::new(&settings.port, settings.baud)
         .flow_control(flow_control_of(settings))
         .timeout(READ_TIMEOUT)
         .open()
 }
 
-struct Link {
-    settings: SerialSettings,
-    hub: Arc<Hub>,
-    port: Option<Box<dyn SerialPort>>,
-    next_try: Instant,
-    last_problem: Option<String>,
-    said_retry: bool,
-}
-
-impl Link {
-    fn try_open(&mut self, now: Instant) {
-        if now < self.next_try {
-            std::thread::sleep(READ_TIMEOUT.min(self.next_try - now));
-            return;
-        }
-        self.next_try = now + self.settings.timing.retry;
-        match open(&self.settings) {
-            Ok(port) => {
-                self.last_problem = None;
-                self.said_retry = false;
-                self.hub.attach_serial(&self.settings, now);
-                self.port = Some(port);
-            }
-            Err(e) => {
-                let group = (e.kind() == ErrorKind::Io(IoKind::PermissionDenied))
-                    .then(|| port_group(&self.settings.port))
-                    .flatten();
-                let problem = open_problem(&self.settings.port, &e, group);
-                self.hub
-                    .open_failed(&self.settings.port, problem.detail, now);
-                if self.last_problem.as_ref() != Some(&problem.notice) {
-                    self.hub.notice(problem.notice.clone());
-                    self.last_problem = Some(problem.notice);
-                }
-                if !self.said_retry {
-                    let secs = self.settings.timing.retry.as_secs_f64();
-                    self.hub.notice(format!(
-                        "Trying {} again every {secs} s",
-                        self.settings.port
-                    ));
-                    self.said_retry = true;
-                }
-            }
-        }
-    }
-
-    /// The port failed: the hub loses the controller, the safety bytes are tried once.
-    fn fail(&mut self, error: &std::io::Error, now: Instant) {
-        self.hub.lose(
-            &self.settings.port,
-            format!("Lost the controller: {error}"),
-            now,
-        );
-        if let Some(mut port) = self.port.take()
-            && self.settings.cutter.is_none()
-        {
-            // GRBL's reset; a cutter has none every model takes.
-            let _ = port.write_all(SAFETY);
-        }
-        self.next_try = now + self.settings.timing.retry;
-    }
-
-    fn turn(&mut self, buf: &mut [u8]) {
-        let Some(port) = self.port.as_mut() else {
-            self.try_open(Instant::now());
-            return;
-        };
-        let read = match port.read(buf) {
-            Ok(n) => n,
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    IoKind::TimedOut | IoKind::WouldBlock | IoKind::Interrupted
-                ) =>
-            {
-                0
-            }
-            Err(e) => return self.fail(&e, Instant::now()),
-        };
-        let now = Instant::now();
-        let exchange = self.hub.exchange(&buf[..read], now);
-        if !exchange.write.is_empty()
-            && let Err(e) = port.write_all(&exchange.write).and_then(|()| port.flush())
-        {
-            return self.fail(&e, now);
-        }
-        if exchange.close {
-            self.port = None;
-            self.next_try = now + self.settings.timing.retry;
-        }
-    }
-}
-
-/// Starts the thread that owns the port of `settings` until `shutdown` is set.
-#[must_use]
-pub fn spawn(settings: SerialSettings, hub: Arc<Hub>, shutdown: Arc<AtomicBool>) -> JoinHandle<()> {
-    std::thread::spawn(move || {
-        let mut link = Link {
-            settings,
-            hub,
-            port: None,
-            next_try: Instant::now(),
-            last_problem: None,
-            said_retry: false,
-        };
-        let mut buf = [0_u8; 1024];
-        while !shutdown.load(Ordering::Relaxed) {
-            link.turn(&mut buf);
-        }
-        if let Some(mut port) = link.port.take() {
-            let _ = port.flush();
-        }
-    })
+/// Opens the port of `settings`, with the words for a failure.
+pub(crate) fn open(settings: &SerialSettings) -> Result<Box<dyn LinkStream>, OpenProblem> {
+    open_port(settings)
+        .map(|port| Box::new(port) as Box<dyn LinkStream>)
+        .map_err(|e| {
+            let group = (e.kind() == ErrorKind::Io(IoKind::PermissionDenied))
+                .then(|| port_group(&settings.port))
+                .flatten();
+            open_problem(&settings.port, &e, group)
+        })
 }
 
 #[cfg(test)]

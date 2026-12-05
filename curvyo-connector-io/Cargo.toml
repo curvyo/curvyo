@@ -46,8 +46,15 @@ nusb = { version = "=0.2.9", optional = true }
 # `connector.toml` (`specs/0128`, addendum D8); already in the workspace.
 toml.workspace = true
 
+# The connector's mDNS announcement through Avahi (`specs/0173` slice 2, ADR 0112): Linux only,
+# `zbus` is MIT. Other targets compile the stub.
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { workspace = true, optional = true }
+
 [features]
 default = ["serial"]
+# The advertiser thread and `zbus` (Linux; a no-op elsewhere). `curvyo-connector-server` turns it on.
+mdns = ["dep:zbus"]
 # The USB thread of the GP-GL cutter and the `nusb` dependency (`specs/0159` adrs PL31).
 usb = ["dep:nusb"]
 # The serial port thread of the GRBL controller and the `serialport` dependency.
@@ -60,5 +67,10 @@ tempfile = "3"
 
 # `tests/cpu_time/` times the budget of `specs/0159` criterion 103 by the thread's CPU time, so a
 # busy CI runner does not fail it; already in the workspace.
+# The fake Avahi of the advertiser tests serves objects on a private bus (`service`), and the same
+# `zbus` (already locked) runs there.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { workspace = true, features = ["service"] }
+
 [target.'cfg(unix)'.dev-dependencies]
 rustix = { version = "1.1", features = ["time"] }

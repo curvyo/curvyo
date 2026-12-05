@@ -33,7 +33,10 @@ pub(super) const BUSY_WORDS: [&str; 3] = ["Door", "Check", "Sleep"];
 #[allow(clippy::struct_excessive_bools)] // independent GRBL flags, each read on its own
 pub struct GrblController {
     pub(super) port: String,
-    baud: u32,
+    baud: Option<u32>,
+    /// The link is a network socket: no baud rate, and the terminal's lines do not name its
+    /// address (`specs/0173` criterion 10).
+    network: bool,
     pub(super) timing: Timing,
     lines: Lines,
     identify: Option<Identify>,
@@ -112,6 +115,24 @@ impl GrblController {
         settings.laser_mode().map(|on| on || self.spindle)
     }
 
+    /// This controller's link is a TCP socket named `port` (`host:port`): the baud rate is not
+    /// reported and the terminal's lines say "the network machine".
+    #[must_use]
+    pub fn on_network(mut self) -> Self {
+        self.baud = None;
+        self.network = true;
+        self
+    }
+
+    /// Where the terminal's lines say the controller is.
+    fn place(&self) -> &str {
+        if self.network {
+            "the network machine"
+        } else {
+            &self.port
+        }
+    }
+
     /// A controller on `port` opened at `at`: the soft reset is the first byte (G17).
     #[must_use]
     pub fn new(port: &str, baud: u32, timing: Timing, at: Duration) -> Self {
@@ -119,7 +140,8 @@ impl GrblController {
         let identify = Identify::start(at, timing.identify, &mut out);
         Self {
             port: port.to_owned(),
-            baud,
+            baud: Some(baud),
+            network: false,
             timing,
             lines: Lines::default(),
             identify: Some(identify),
@@ -189,7 +211,7 @@ impl GrblController {
                 let (detail, notice) = match failure {
                     Failure::Unsupported => (
                         texts::OLD_GRBL.to_owned(),
-                        format!("{} (on {})", texts::OLD_GRBL, self.port),
+                        format!("{} (on {})", texts::OLD_GRBL, self.place()),
                     ),
                     Failure::NoAnswer { got } => {
                         let detail = texts::no_answer(&self.port);
@@ -221,13 +243,13 @@ impl GrblController {
                         curvyo_connector_core::JobMode::Laser
                     }),
                     port: Some(self.port.clone()),
-                    baud: Some(self.baud),
+                    baud: self.baud,
                     settings: Some(self.settings.to_wire()),
                 });
                 self.notices.push(format!(
                     "GRBL {} on {}: {}",
                     found.version,
-                    self.port,
+                    self.place(),
                     self.settings.summary()
                 ));
                 let mode = self.guarded_laser_mode(&self.settings);

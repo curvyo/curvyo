@@ -16,6 +16,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod connector;
+mod connector_discover;
 mod connector_frame;
 mod connector_jog;
 mod connector_link;
@@ -222,6 +223,9 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         connector::connector_list_command,
         connector::connector_watch,
         connector::connector_unwatch,
+        connector_discover::connector_discover_start,
+        connector_discover::connector_discover_read,
+        connector_discover::connector_discover_stop,
         connector_local::connector_local_ports,
         connector_local::connector_local_settings,
         connector_local::connector_local_status,
@@ -280,6 +284,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
         .manage(connector_local_run::LocalProcess::default())
+        .manage(connector_discover::Discovery::default())
         .manage(library::LibraryState::default())
         .manage(online::OnlineState::default())
         .manage(workspace_shared::ShareCache::default())

@@ -29,7 +29,7 @@ import {
   portRows,
   rangeText,
   seedForm,
-  serialLabel,
+  controllerValue,
   startButton,
   startCause,
   tomlBody,
@@ -45,7 +45,7 @@ const names = (suffix: string) =>
     .map((n) => n.slice(0, -suffix.length))
     .sort();
 const host = (name: string): HostSettings =>
-  JSON.parse(readFileSync(new URL(`${name}.settings.json`, FIXTURES), "utf8"));
+  ({ network: null, advertise: true, ...JSON.parse(readFileSync(new URL(`${name}.settings.json`, FIXTURES), "utf8")) });
 
 const serial: Form = { ...DEFAULT_FORM, controller: "serial", port: "/dev/ttyUSB0" };
 
@@ -101,7 +101,7 @@ test("criterion 5: the port rows keep an unplugged choice first and the fake con
   const detected = ["/dev/ttyUSB0", "/dev/ttyACM0"];
   assert.deepEqual(
     portRows(detected, DEFAULT_FORM).map((r) => r.name),
-    ["/dev/ttyUSB0", "/dev/ttyACM0", "Fake controller (no machine)"],
+    ["/dev/ttyUSB0", "/dev/ttyACM0", "Network machine", "Fake controller (no machine)"],
   );
   const gone = { ...serial, port: "/dev/ttyUSB9" };
   const rows = portRows(detected, gone);
@@ -109,13 +109,13 @@ test("criterion 5: the port rows keep an unplugged choice first and the fake con
   assert.equal(rows.at(-1)?.name, "Fake controller (no machine)");
   assert.deepEqual(
     portRows([], DEFAULT_FORM).map((r) => r.id),
-    ["fake"],
+    ["network", "fake"],
   );
   const picked = pickPort({ ...gone, baud: 9600, homingTimeout: 300 }, "port:/dev/ttyACM0");
   assert.deepEqual([picked.controller, picked.port, picked.baud, picked.homingTimeout], ["serial", "/dev/ttyACM0", 9600, 300]);
   assert.equal(pickPort(picked, "fake").controller, "fake");
-  assert.equal(serialLabel(DEFAULT_FORM), "none");
-  assert.equal(serialLabel({ ...serial, port: "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0" }).startsWith("…"), true);
+  assert.equal(controllerValue(DEFAULT_FORM), "none");
+  assert.equal(controllerValue({ ...serial, port: "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0" }).startsWith("…"), true);
 });
 
 test("criterion 28: the stored port seeds the form once, when it is detected", () => {

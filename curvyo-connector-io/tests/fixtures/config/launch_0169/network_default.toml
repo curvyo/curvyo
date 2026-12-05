@@ -1,0 +1,8 @@
+format = 3
+name = "Diode laser"
+listen = "127.0.0.1:7447"
+
+[controller]
+kind = "grbl-tcp"
+host = "192.168.1.50"
+port = 23

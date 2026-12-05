@@ -31,7 +31,7 @@ const POLL_MS = 2000;
 function readDraft(): Form | null {
   try {
     const text = window.localStorage.getItem(DRAFT_KEY);
-    return text === null ? null : (JSON.parse(text) as Form);
+    return text === null ? null : { ...DEFAULT_FORM, ...(JSON.parse(text) as Partial<Form>) };
   } catch {
     return null;
   }

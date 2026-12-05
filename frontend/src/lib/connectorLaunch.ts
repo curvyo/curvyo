@@ -10,6 +10,10 @@ export type LogLevel = "error" | "warn" | "info" | "debug";
 /** What the host stores and starts with (`LocalSettings` of the host). */
 export interface HostSettings {
   port: string | null;
+  /** A network machine (`grbl-tcp`); it wins over `port`. */
+  network: { host: string; port: number } | null;
+  /** Announce the connector on the local network. */
+  advertise: boolean;
   baud: number;
   listenPort: number;
   reachable: boolean;
@@ -18,16 +22,22 @@ export interface HostSettings {
   homingTimeoutS: number;
 }
 
-/** No pick yet, the fake controller, or a serial port. */
-export type Controller = "none" | "fake" | "serial";
+/** No pick yet, the fake controller, a serial port or a network machine (`specs/0173`). */
+export type Controller = "none" | "fake" | "serial" | "network";
 
 /** The rows of the group as the maker sees them. */
 export interface Form {
   controller: Controller;
   port: string;
+  /** The network machine's host, kept while another controller is chosen. */
+  host: string;
+  /** The network machine's port as typed; empty until the maker names it (NW3: no default). */
+  networkPort: string;
   baud: number;
   listenPort: number;
   reachable: boolean;
+  /** Announce on the local network; kept while Reachable is off and the switch is hidden. */
+  advertise: boolean;
   requireHome: boolean;
   logLevel: LogLevel;
   homingTimeout: number;
@@ -37,6 +47,7 @@ export const DEFAULT_LISTEN_PORT = 7447;
 export const DEFAULT_BAUD = 115_200;
 export const DEFAULT_HOMING_TIMEOUT = 120;
 export const FAKE_NAME = "Fake controller (no machine)";
+export const NETWORK_NAME = "Network machine";
 /** The one command the browser build shows. */
 export const COMMAND = "curvyo-connector-server";
 export const APPLIES_AT_NEXT_START = "Applies at the next start";
@@ -46,26 +57,45 @@ export const NO_PORTS = "No ports found";
 export const DEFAULT_FORM: Form = {
   controller: "none",
   port: "",
+  host: "",
+  networkPort: "",
   baud: DEFAULT_BAUD,
   listenPort: DEFAULT_LISTEN_PORT,
   reachable: false,
+  advertise: true,
   requireHome: false,
   logLevel: "info",
   homingTimeout: DEFAULT_HOMING_TIMEOUT,
 };
 
 /** A setting the connector would refuse, in the order the rows are shown. */
-export type Issue = "listenPort" | "serialPort" | "baud" | "homingTimeout";
+export type Issue =
+  | "listenPort"
+  | "serialPort"
+  | "networkHost"
+  | "hostInvalid"
+  | "noPort"
+  | "networkPort"
+  | "baud"
+  | "homingTimeout";
 
 const CAUSES: Record<Issue, string> = {
   listenPort: "Listen port is invalid",
-  serialPort: "No serial port",
+  serialPort: "No controller",
+  networkHost: "No host",
+  hostInvalid: "Host is invalid",
+  noPort: "No port",
+  networkPort: "Port is invalid",
   baud: "Baud rate is invalid",
   homingTimeout: "Homing timeout is invalid",
 };
 const RANGES: Record<Issue, string> = {
   listenPort: "1 to 65535",
-  serialPort: "Choose a serial port",
+  serialPort: "Choose a controller",
+  networkHost: "Enter a host name or IP address",
+  hostInvalid: "Enter a host name or IP address",
+  noPort: "Enter a port",
+  networkPort: "1 to 65535",
   baud: "1 to 4,000,000",
   homingTimeout: "10 to 3600 seconds",
 };
@@ -84,16 +114,60 @@ function inRange(value: number, low: number, high: number): boolean {
   return Number.isInteger(value) && value >= low && value <= high;
 }
 
+/** A host name or address the connector takes (core's `check_host`): 1 to 253 bytes, no space or
+ * control character, no zone id, a colon only in a bare IPv6 address. */
+export function hostValid(host: string): boolean {
+  if (host === "" || new TextEncoder().encode(host).length > 253) return false;
+  if (/[\s%]/.test(host) || Array.from(host).some(isControl)) return false;
+  if (!host.includes(":")) return true;
+  return /^[0-9a-fA-F:.]+$/.test(host) && host.split(":").length > 2;
+}
+
+/** A typed port, 1 to 65535; `null` when it is none. */
+export function parsePort(text: string): number | null {
+  const plain = text.trim();
+  if (!/^\d{1,5}$/.test(plain)) return null;
+  const port = Number(plain);
+  return inRange(port, 1, 65_535) ? port : null;
+}
+
 /** The first setting the connector would refuse; `null` when all are fine. With no controller
- * picked yet Start has no serial port to start with. */
+ * picked yet Start has none to start with. */
 export function issueOf(form: Form): Issue | null {
   if (!inRange(form.listenPort, 1, 65_535)) return "listenPort";
   if (form.controller === "none" || (form.controller === "serial" && form.port === "")) return "serialPort";
+  if (form.controller === "network") {
+    if (form.host === "") return "networkHost";
+    if (!hostValid(form.host)) return "hostInvalid";
+    if (form.networkPort.trim() === "") return "noPort";
+    if (parsePort(form.networkPort) === null) return "networkPort";
+    if (!inRange(form.homingTimeout, 10, 3600)) return "homingTimeout";
+  }
   if (form.controller === "serial") {
     if (!inRange(form.baud, 1, 4_000_000)) return "baud";
     if (!inRange(form.homingTimeout, 10, 3600)) return "homingTimeout";
   }
   return null;
+}
+
+/** What a typed Host becomes: a pasted `host:port`, `name:23` or `[v6]:23` splits into the
+ * address and its port (NW4); a bare IPv6 address stays whole; a zone id is refused. */
+export function splitHostPaste(text: string): { host: string; port?: string } | { error: string } {
+  const t = text.trim();
+  if (t.includes("%")) return { error: "Zone ids are not supported" };
+  const bracket = /^\[([^\]]+)\]:(\d+)$/.exec(t);
+  if (bracket) return { host: bracket[1], port: bracket[2] };
+  const bare = /^\[([^\]]+)\]$/.exec(t);
+  if (bare) return { host: bare[1] };
+  const plain = /^([^:\s]+):(\d+)$/.exec(t);
+  if (plain) return { host: plain[1], port: plain[2] };
+  return { host: t };
+}
+
+/** `host:port` as a pick row's detail; an IPv6 address is bracketed. */
+function networkDetail(form: Form): string {
+  if (form.host === "" || form.networkPort.trim() === "") return "";
+  return `${form.host.includes(":") ? `[${form.host}]` : form.host}:${form.networkPort.trim()}`;
 }
 
 /** A typed whole number ("115,200" and "115 200" read as 115200); `null` when it is not one. */
@@ -110,11 +184,14 @@ export function formatCount(value: number): string {
 /** The form for the settings the host read from the file; a fake controller shows no baud rate. */
 export function formOf(host: HostSettings): Form {
   return {
-    controller: host.port === null ? "fake" : "serial",
+    controller: host.network !== null ? "network" : host.port === null ? "fake" : "serial",
     port: host.port ?? "",
+    host: host.network?.host ?? "",
+    networkPort: host.network === null ? "" : String(host.network.port),
     baud: host.baud,
     listenPort: host.listenPort,
     reachable: host.reachable,
+    advertise: host.advertise,
     requireHome: host.requireHome,
     logLevel: host.logLevel,
     homingTimeout: host.homingTimeoutS,
@@ -125,7 +202,9 @@ export function formOf(host: HostSettings): Form {
 export function hostOf(form: Form): HostSettings | null {
   if (form.controller === "none") return null;
   return {
-    port: form.controller === "fake" ? null : form.port,
+    port: form.controller === "serial" ? form.port : null,
+    network: form.controller === "network" ? { host: form.host, port: parsePort(form.networkPort) ?? 0 } : null,
+    advertise: form.advertise,
     baud: form.baud,
     listenPort: form.listenPort,
     reachable: form.reachable,
@@ -138,15 +217,19 @@ export function hostOf(form: Form): HostSettings | null {
 /** The values a fake controller does not use are not compared. */
 function comparable(form: Form): string {
   const serial = form.controller === "serial";
+  const network = form.controller === "network";
   return JSON.stringify([
     form.controller,
     serial ? form.port : "",
     serial ? form.baud : 0,
+    network ? form.host : "",
+    network ? form.networkPort : "",
     form.listenPort,
     form.reachable,
+    form.advertise,
     form.requireHome,
     form.logLevel,
-    serial ? form.homingTimeout : 0,
+    serial || network ? form.homingTimeout : 0,
   ]);
 }
 
@@ -158,7 +241,7 @@ export function appliesAtNextStart(shown: Form, started: Form | null): boolean {
 /** The Advanced rows that differ from their defaults (the fold's dot, "Changed: ..."). */
 export function advancedChanged(form: Form): string[] {
   const changed: string[] = [];
-  if (form.controller === "serial" && form.homingTimeout !== DEFAULT_HOMING_TIMEOUT) changed.push("Homing timeout");
+  if ((form.controller === "serial" || form.controller === "network") && form.homingTimeout !== DEFAULT_HOMING_TIMEOUT) changed.push("Homing timeout");
   if (form.logLevel !== "info") changed.push("Log level");
   return changed;
 }
@@ -170,7 +253,7 @@ export const LOG_LEVELS: ReadonlyArray<{ id: LogLevel; name: string }> = [
   { id: "debug", name: "Debug" },
 ];
 
-// -- the Serial port pick ------------------------------------------------------------------
+// -- the Controller pick ------------------------------------------------------------------
 
 export interface Row {
   id: string;
@@ -178,14 +261,15 @@ export interface Row {
   detail: string;
 }
 
-/** The rows of the Serial port list: a chosen port that is not detected first with "Not found",
- * the detected ports, the fake controller last (UX notes section 7). */
+/** The rows of the Controller list: a chosen port that is not detected first with "Not found",
+ * the detected ports, the network machine, the fake controller last (UX notes sections 2.1, 7). */
 export function portRows(detected: readonly string[], form: Form): Row[] {
   const rows: Row[] = [];
   if (form.controller === "serial" && form.port !== "" && !detected.includes(form.port)) {
     rows.push({ id: `port:${form.port}`, name: form.port, detail: NOT_FOUND });
   }
   for (const path of detected) rows.push({ id: `port:${path}`, name: path, detail: "" });
+  rows.push({ id: "network", name: NETWORK_NAME, detail: networkDetail(form) });
   rows.push({ id: "fake", name: FAKE_NAME, detail: "" });
   return rows;
 }
@@ -193,13 +277,15 @@ export function portRows(detected: readonly string[], form: Form): Row[] {
 /** The form after a pick: a port brings the baud rate and homing timeout back with their values. */
 export function pickPort(form: Form, id: string): Form {
   if (id === "fake") return { ...form, controller: "fake" };
+  if (id === "network") return { ...form, controller: "network" };
   return { ...form, controller: "serial", port: id.replace(/^port:/, "") };
 }
 
 /** The value in the button's label; a long path is cut at its start. */
-export function serialLabel(form: Form, max = 22): string {
+export function controllerValue(form: Form, max = 22): string {
   if (form.controller === "none") return "none";
   if (form.controller === "fake") return FAKE_NAME;
+  if (form.controller === "network") return NETWORK_NAME;
   return form.port.length > max ? `…${form.port.slice(form.port.length - max + 1)}` : form.port;
 }
 
@@ -355,12 +441,17 @@ export function fileNameFor(profileName: string): string {
 export function tomlBody(form: Form, profileName: string): string | null {
   if (issueOf(form) !== null) return null;
   const host = form.reachable ? "0.0.0.0" : "127.0.0.1";
-  const lines = ["format = 2", `name = ${tomlString(fileNameFor(profileName))}`, `listen = "${host}:${form.listenPort}"`];
+  const format = form.controller === "network" || !form.advertise ? 3 : 2;
+  const lines = [`format = ${format}`, `name = ${tomlString(fileNameFor(profileName))}`, `listen = "${host}:${form.listenPort}"`];
   if (form.requireHome) lines.push("require_home = true");
   if (form.logLevel !== "info") lines.push(`log_level = "${form.logLevel}"`);
+  if (!form.advertise) lines.push("advertise = false");
   lines.push("", "[controller]");
   if (form.controller === "fake") {
     lines.push('kind = "fake"', "lines_per_second = 20");
+  } else if (form.controller === "network") {
+    lines.push('kind = "grbl-tcp"', `host = ${tomlString(form.host)}`, `port = ${parsePort(form.networkPort)}`);
+    if (form.homingTimeout !== DEFAULT_HOMING_TIMEOUT) lines.push(`homing_timeout_s = ${form.homingTimeout}`);
   } else {
     lines.push('kind = "grbl-serial"', `port = ${tomlString(form.port)}`, `baud = ${form.baud}`);
     if (form.homingTimeout !== DEFAULT_HOMING_TIMEOUT) lines.push(`homing_timeout_s = ${form.homingTimeout}`);

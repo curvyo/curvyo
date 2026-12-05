@@ -17,10 +17,11 @@ import {
   type Issue,
   NO_PORTS,
   FAKE_NAME,
+  NETWORK_NAME,
   programForm,
   pickPort,
   portRows,
-  serialLabel,
+  controllerValue,
   startButton,
   tomlPlace,
   tomlText,
@@ -128,7 +129,7 @@ function StartForm(props: Props) {
           <div className="flex items-start gap-1">
             <div className="w-[196px]">
               <InlinePickList
-                label={`Serial port: ${serialLabel(form)}`}
+                label={`Controller: ${controllerValue(form)}`}
                 className={`${TEXT_BUTTON} w-full justify-between`}
                 rows={portRows(model.ports, form)}
                 emptyNote={model.ports.length === 0 ? NO_PORTS : undefined}
@@ -152,7 +153,14 @@ function CopyForm({ profileName }: { profileName: string }) {
   const [form, setForm] = useState<Form>(DEFAULT_FORM);
   const [, setRefused] = useState<ReadonlySet<Issue>>(new Set());
   const text = tomlText(form, profileName, tomlPlace(PLATFORM, navigator.userAgent));
-  const controller = form.controller === "serial" ? "Serial port" : form.controller === "fake" ? FAKE_NAME : "none";
+  const controller =
+    form.controller === "serial"
+      ? "Serial port"
+      : form.controller === "network"
+        ? NETWORK_NAME
+        : form.controller === "fake"
+          ? FAKE_NAME
+          : "none";
   return (
     <>
       <div className="flex h-7 items-center">
@@ -177,9 +185,10 @@ function CopyForm({ profileName }: { profileName: string }) {
               className={`${TEXT_BUTTON} w-[228px] justify-between`}
               rows={[
                 { id: "serial", name: "Serial port", detail: "" },
+                { id: "network", name: NETWORK_NAME, detail: "" },
                 { id: "fake", name: FAKE_NAME, detail: "" },
               ]}
-              onPick={(id) => setForm({ ...form, controller: id === "fake" ? "fake" : "serial" })}
+              onPick={(id) => setForm({ ...form, controller: id === "fake" ? "fake" : id === "network" ? "network" : "serial" })}
             />
             {form.controller === "serial" ? (
               <EntryField

@@ -49,6 +49,10 @@ pub struct Timing {
     pub poll_slow: Duration,
     /// No answer to `$H` for this long is a lost controller (`specs/0142`).
     pub homing: Duration,
+    /// A TCP connect that does not answer is given up after this long (`specs/0173` criterion 6).
+    pub connect: Duration,
+    /// A TCP write that does not complete in this long counts as a lost link (adrs NT2).
+    pub write: Duration,
 }
 
 impl Default for Timing {
@@ -62,6 +66,8 @@ impl Default for Timing {
             poll_fast: Duration::from_millis(200),
             poll_slow: Duration::from_secs(1),
             homing: HOMING_CAP,
+            connect: Duration::from_secs(5),
+            write: Duration::from_secs(2),
         }
     }
 }

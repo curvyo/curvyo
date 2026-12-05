@@ -1,4 +1,4 @@
-{"format":3,"name":"a","controller":{"kind":"fake"}} -> format: 3 was written by a newer version (this one reads 1 to 2)
+{"format":4,"name":"a","controller":{"kind":"fake"}} -> format: 4 was written by a newer version (this one reads 1 to 3)
 {"format":2,"name":"a","controller":{"kind":"gpgl-usb","device":"x"}} -> controller.device: x is not vendor:product in hex (0b4d:1137)
 {"format":2,"name":"a","controller":{"kind":"hpgl-serial","port":"/dev/ttyUSB0","flow_control":"rts-cts"}} -> valid
 {"format":1,"name":"","controller":{"kind":"fake"}} -> name: is empty

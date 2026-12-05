@@ -1,0 +1,12 @@
+format = 3
+name = "Diode laser"
+listen = "0.0.0.0:9000"
+require_home = true
+log_level = "debug"
+advertise = false
+
+[controller]
+kind = "grbl-tcp"
+host = "2001:db8::5"
+port = 8080
+homing_timeout_s = 300

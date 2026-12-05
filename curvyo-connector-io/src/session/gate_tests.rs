@@ -176,6 +176,7 @@ fn a5_the_window_closes_by_the_injected_clock_and_nothing_reopens_it() {
         listen: None,
         require_home: false,
         log_level: curvyo_connector_core::LogLevel::Info,
+        advertise: true,
         controller: curvyo_connector_core::ControllerConfig::Fake {
             lines_per_second: 20,
             alarm_at_line: None,

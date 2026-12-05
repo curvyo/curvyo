@@ -17,7 +17,8 @@ workspace = true
 
 [dependencies]
 # `usb`: the GP-GL cutter on USB (`specs/0159` adrs PL31), on in every build of the connector.
-curvyo-connector-io = { path = "../curvyo-connector-io", version = "0.1.0", features = ["usb"] }
+# `mdns`: the announcement on the local network (`specs/0173`, Linux).
+curvyo-connector-io = { path = "../curvyo-connector-io", version = "0.1.0", features = ["usb", "mdns"] }
 curvyo-connector-core = { path = "../curvyo-connector-core", version = "0.1.0" }
 anyhow = "1"
 # The default state directory. MIT OR Apache-2.0; already locked through Tauri.

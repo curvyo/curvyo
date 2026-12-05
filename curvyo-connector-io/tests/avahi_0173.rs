@@ -1,0 +1,277 @@
+//! `specs/0173` slice 2, criteria 12 to 22 and 28: the connector announces itself through Avahi
+//! over D-Bus. A real `dbus-daemon` on a private socket carries a fake Avahi; no real Avahi runs.
+#![allow(clippy::unwrap_used, clippy::assert_is_empty)]
+
+mod common;
+
+#[cfg(all(feature = "mdns", target_os = "linux"))]
+mod on_linux {
+    use std::path::Path;
+    use std::time::{Duration, Instant};
+
+    use curvyo_connector_core::{ConnectorConfig, Message};
+    use curvyo_connector_io::avahi::Bus;
+    use curvyo_connector_io::config_file;
+    use curvyo_connector_io::server::{RunningServer, ServerTiming, ServiceConfig};
+
+    use super::common::dbus_bus::{FakeAvahi, PrivateBus};
+    use super::common::service::{deadline, fake_config, service_in};
+
+    fn config(name: &str, listen: Option<&str>, advertise: bool) -> ConnectorConfig {
+        let mut config = fake_config(20);
+        name.clone_into(&mut config.name);
+        config.listen = listen.map(str::to_owned);
+        config.advertise = advertise;
+        config
+    }
+
+    fn start(dir: &Path, bus: &PrivateBus) -> RunningServer {
+        start_on(dir, Bus::Address(bus.address.clone()))
+    }
+
+    fn start_on(dir: &Path, bus: Bus) -> RunningServer {
+        let service = ServiceConfig {
+            // Not loopback unless the configuration says so.
+            listen: "0.0.0.0:0".parse().unwrap(),
+            state_dir: dir.to_owned(),
+            host_name: "workshop-pi".into(),
+            timing: ServerTiming::default(),
+        };
+        RunningServer::start_service_on(&service, bus).unwrap()
+    }
+
+    fn lines_of(dir: &Path) -> Vec<String> {
+        std::fs::read_to_string(dir.join("admin.log"))
+            .unwrap_or_default()
+            .lines()
+            .filter(|l| l.contains("\tadvertise-unavailable\t"))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn wait_line(dir: &Path) -> Vec<String> {
+        let until = Instant::now() + Duration::from_secs(15);
+        loop {
+            let lines = lines_of(dir);
+            if !lines.is_empty() {
+                return lines;
+            }
+            assert!(Instant::now() < until, "no advertise-unavailable line");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn quiet() {
+        // A moment in which a wrong call or a retry would show; nothing waits on it.
+        std::thread::sleep(Duration::from_millis(1200));
+    }
+
+    #[test]
+    fn c12_c13_c14_one_service_with_exactly_three_txt_keys_freed_on_exit() {
+        let bus = PrivateBus::start();
+        let fake = FakeAvahi::start(&bus);
+        let dir = tempfile::tempdir().unwrap();
+        config_file::store(dir.path(), &config("workshop-laser", None, true)).unwrap();
+        let server = start(dir.path(), &bus);
+        let port = server.addr().port();
+        let calls = fake.wait_for("Commit");
+        let adds: Vec<_> = calls
+            .iter()
+            .filter(|c| c.starts_with("AddService"))
+            .collect();
+        assert_eq!(
+            adds,
+            [&format!(
+                "AddService workshop-laser|_curvyo-conn._tcp|{port}|txtvers=1,proto=1,name=workshop-laser"
+            )]
+        );
+        assert_eq!(calls.iter().filter(|c| *c == "Commit").count(), 1);
+        server.shutdown();
+        // Freed before shutdown returned.
+        assert_eq!(fake.calls().last().unwrap(), "Free");
+        assert!(lines_of(dir.path()).is_empty());
+    }
+
+    #[test]
+    fn c15_a_restart_with_a_new_name_replaces_the_entry() {
+        let bus = PrivateBus::start();
+        let fake = FakeAvahi::start(&bus);
+        let dir = tempfile::tempdir().unwrap();
+        config_file::store(dir.path(), &config("first", None, true)).unwrap();
+        let first = start(dir.path(), &bus);
+        fake.wait_for("Commit");
+        first.shutdown();
+        config_file::store(dir.path(), &config("second", None, true)).unwrap();
+        let server = start(dir.path(), &bus);
+        let calls = fake.wait_for("AddService second");
+        let kinds: Vec<&str> = calls
+            .iter()
+            .filter(|c| c.starts_with("AddService") || *c == "Free")
+            .map(|c| c.split('|').next().unwrap())
+            .collect();
+        assert_eq!(kinds, ["AddService first", "Free", "AddService second"]);
+        server.shutdown();
+    }
+
+    #[test]
+    fn c16_no_avahi_is_one_line_and_never_starts_the_daemon() {
+        let bus = PrivateBus::start();
+        let dir = tempfile::tempdir().unwrap();
+        config_file::store(dir.path(), &config("a", None, true)).unwrap();
+        let server = start(dir.path(), &bus);
+        let lines = wait_line(dir.path());
+        assert!(lines[0].ends_with("\tAvahi is not running"), "{lines:?}");
+        quiet();
+        assert_eq!(lines_of(dir.path()).len(), 1, "no retry loop");
+        assert!(
+            !bus.activated.exists(),
+            "the bus was not asked to start Avahi"
+        );
+        // It serves as without `advertise`.
+        assert!(std::net::TcpStream::connect(("127.0.0.1", server.addr().port())).is_ok());
+        server.shutdown();
+
+        // No bus at all.
+        let dir = tempfile::tempdir().unwrap();
+        config_file::store(dir.path(), &config("a", None, true)).unwrap();
+        let server = start_on(
+            dir.path(),
+            Bus::Address("unix:path=/nonexistent/bus".into()),
+        );
+        assert!(wait_line(dir.path())[0].contains("\tno D-Bus: "));
+        server.shutdown();
+    }
+
+    #[test]
+    fn c17_avahi_disappearing_is_one_line_and_the_connector_keeps_serving() {
+        let bus = PrivateBus::start();
+        let fake = FakeAvahi::start(&bus);
+        let dir = tempfile::tempdir().unwrap();
+        config_file::store(dir.path(), &config("a", None, true)).unwrap();
+        let server = start(dir.path(), &bus);
+        fake.wait_for("Commit");
+        fake.die();
+        let lines = wait_line(dir.path());
+        assert!(lines[0].ends_with("\tAvahi went away"), "{lines:?}");
+        quiet();
+        assert_eq!(lines_of(dir.path()).len(), 1);
+        assert!(std::net::TcpStream::connect(("127.0.0.1", server.addr().port())).is_ok());
+        server.shutdown();
+    }
+
+    #[test]
+    fn c18_advertise_false_registers_nothing() {
+        let bus = PrivateBus::start();
+        let fake = FakeAvahi::start(&bus);
+        let dir = tempfile::tempdir().unwrap();
+        config_file::store(dir.path(), &config("a", None, false)).unwrap();
+        let server = start(dir.path(), &bus);
+        quiet();
+        assert!(fake.calls().is_empty(), "{:?}", fake.calls());
+        assert!(lines_of(dir.path()).is_empty());
+        server.shutdown();
+    }
+
+    #[test]
+    fn c19_a_renamed_instance_keeps_the_connectors_own_name() {
+        let bus = PrivateBus::start();
+        let fake = FakeAvahi::start(&bus);
+        let dir = tempfile::tempdir().unwrap();
+        config_file::store(dir.path(), &config("workshop-laser", None, true)).unwrap();
+        let server = start(dir.path(), &bus);
+        fake.wait_for("Commit");
+        fake.group_state
+            .store(3, std::sync::atomic::Ordering::Relaxed);
+        fake.wait_for("GetAlternativeServiceName");
+        let calls = {
+            let until = Instant::now() + Duration::from_secs(15);
+            loop {
+                let calls = fake.calls();
+                if calls.iter().filter(|c| c.starts_with("AddService")).count() == 2 {
+                    break calls;
+                }
+                assert!(Instant::now() < until, "{calls:?}");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        let last = calls.iter().rfind(|c| c.starts_with("AddService")).unwrap();
+        let port = server.addr().port();
+        assert_eq!(
+            last,
+            &format!(
+                "AddService workshop-laser #2|_curvyo-conn._tcp|{port}|txtvers=1,proto=1,name=workshop-laser"
+            )
+        );
+        assert!(calls.contains(&"Reset".to_owned()));
+        server.shutdown();
+    }
+
+    #[test]
+    fn c20_maintenance_mode_does_not_advertise() {
+        let bus = PrivateBus::start();
+        let fake = FakeAvahi::start(&bus);
+        let dir = tempfile::tempdir().unwrap();
+        let server = start(dir.path(), &bus);
+        quiet();
+        assert!(fake.calls().is_empty());
+        assert!(lines_of(dir.path()).is_empty());
+        server.shutdown();
+    }
+
+    #[test]
+    fn c28_a_loopback_listen_does_not_advertise_and_says_so() {
+        let bus = PrivateBus::start();
+        let fake = FakeAvahi::start(&bus);
+        let dir = tempfile::tempdir().unwrap();
+        config_file::store(dir.path(), &config("a", Some("127.0.0.1:0"), true)).unwrap();
+        let server = start(dir.path(), &bus);
+        let lines = wait_line(dir.path());
+        assert!(
+            lines[0].ends_with("\tlistening on this computer only"),
+            "{lines:?}"
+        );
+        quiet();
+        assert!(fake.calls().is_empty());
+        server.shutdown();
+    }
+
+    #[test]
+    fn c21_advertise_is_shown_and_set_like_any_other_key() {
+        let s = service_in(tempfile::tempdir().unwrap(), Duration::from_secs(1800));
+        let mut connection = s.insecure();
+        let answer = s.apply(&mut connection, config("a", None, false));
+        assert!(
+            matches!(answer, Message::ConfigApplied { .. }),
+            "{answer:?}"
+        );
+        let text = s.file("connector.toml");
+        assert!(text.contains("advertise = false"), "{text}");
+        assert!(text.starts_with("format = 3\n"), "{text}");
+        let _ = deadline();
+    }
+}
+
+#[cfg(not(feature = "mdns"))]
+#[test]
+fn c22_without_mdns_the_key_is_accepted_and_one_line_says_so() {
+    use curvyo_connector_io::config_file;
+    use curvyo_connector_io::server::{RunningServer, ServerTiming, ServiceConfig};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = common::service::fake_config(20);
+    config.listen = Some("0.0.0.0:0".to_owned());
+    config_file::store(dir.path(), &config).unwrap();
+    let server = RunningServer::start_service(&ServiceConfig {
+        listen: "0.0.0.0:0".parse().unwrap(),
+        state_dir: dir.path().to_owned(),
+        host_name: "h".into(),
+        timing: ServerTiming::default(),
+    })
+    .unwrap();
+    server.shutdown();
+    let log = std::fs::read_to_string(dir.path().join("admin.log")).unwrap();
+    assert!(
+        log.contains("\tadvertise-unavailable\tconnector\t\tnot supported on this platform"),
+        "{log}"
+    );
+}
