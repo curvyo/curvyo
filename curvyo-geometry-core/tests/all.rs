@@ -45,6 +45,8 @@ mod acceptance_0121_tester;
 mod acceptance_0156;
 #[path = "acceptance_0158_slice1_tester.rs"]
 mod acceptance_0158_slice1_tester;
+#[path = "acceptance_0172_tester.rs"]
+mod acceptance_0172_tester;
 #[path = "boolean_degenerate.rs"]
 mod boolean_degenerate;
 #[path = "boolean_golden.rs"]
