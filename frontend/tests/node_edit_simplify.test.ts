@@ -4,12 +4,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { centreFieldText } from "../src/lib/centreLinesText.ts";
+import { centreFieldStep, centreFieldText } from "../src/lib/centreLinesText.ts";
 import {
   SIMPLIFY_FIELD,
   clampTolerance,
   deviationReadout,
   nodesReadout,
+  SIMPLIFY_BUTTON_NAME,
   simplifyChordAllowed,
   simplifyNoticeText,
   simplifyTooltipNote,
@@ -55,7 +56,8 @@ test("Ctrl+L opens Simplify once per press in the Node and Select tool only", ()
 });
 
 test("the tooltip names the shortcut, or the reason when dimmed", () => {
-  assert.match(simplifyTooltipNote(true), /Ctrl\+L/);
+  assert.equal(simplifyTooltipNote(true), "Fewer nodes within a tolerance.");
+  assert.equal(SIMPLIFY_BUTTON_NAME, "Simplify… (Ctrl+L)");
   assert.equal(simplifyTooltipNote(false), "Select a path.");
 });
 
@@ -63,4 +65,10 @@ test("the Tolerance field shows all three decimals of a stepped value", () => {
   assert.equal(centreFieldText(SIMPLIFY_FIELD, 0.101), "0.101");
   assert.equal(centreFieldText(SIMPLIFY_FIELD, 0.1), "0.100");
   assert.equal(centreFieldText(SIMPLIFY_FIELD, 10), "10.000");
+});
+
+test("the Tolerance field steps 0.01 mm, Shift 0.1, Ctrl 0.001 (ux-notes 6.2)", () => {
+  assert.equal(centreFieldStep(SIMPLIFY_FIELD, 0.1, 1, "normal"), 0.11);
+  assert.equal(centreFieldStep(SIMPLIFY_FIELD, 0.1, 1, "coarse"), 0.2);
+  assert.equal(centreFieldStep(SIMPLIFY_FIELD, 0.1, 1, "fine"), 0.101);
 });

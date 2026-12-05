@@ -12,6 +12,7 @@ import {
   SMART_DEFAULT_PERCENT,
   type SmartReadoutFacts,
   cornersRemovedReadout,
+  readoutIsWarning,
   smartAmountMax,
   smartNodesField,
   smartNoticeText,
@@ -100,5 +101,8 @@ test("a clean Apply has no notice; skipped items and removed corners are named",
 
 test("the tooltip gives the reason when dimmed", () => {
   assert.equal(smartTooltipNote(false), "Select a path.");
-  assert.match(smartTooltipNote(true), /fewer nodes/i);
+  assert.equal(smartTooltipNote(true), "Removes a share of the nodes, corners kept.");
+  assert.equal(smartNodesField(168, 3).unit, "");
+  assert.equal(readoutIsWarning("2 corners had to be removed."), true);
+  assert.equal(readoutIsWarning("Nodes 240 to 168"), false);
 });

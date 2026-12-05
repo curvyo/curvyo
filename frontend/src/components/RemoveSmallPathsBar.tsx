@@ -3,11 +3,12 @@ import { type KeyboardEvent, useEffect, useRef } from "react";
 
 import { CentreField } from "@/components/CentreLinesButton";
 import { Button } from "@/components/ui/button";
+import { useDebouncedStatus } from "@/hooks/useDebouncedStatus";
 import { OperationReadout } from "@/components/SimplifyBar";
 import { Tooltip } from "@/components/ui/tooltip";
-import { GLYPH } from "@/components/ui/looks";
+import { GLYPH, glyphButtonClass } from "@/components/ui/looks";
 import type { SmallPathsApi } from "@/hooks/useSmallPaths";
-import { SMALL_PATHS_FIELD, lockedOrHiddenReadout, smallPathsReadout, smallPathsTooltipNote } from "@/lib/nodeEditText";
+import { SMALL_PATHS_BUTTON_NAME, SMALL_PATHS_FIELD, lockedOrHiddenReadout, smallPathsReadout, smallPathsTooltipNote } from "@/lib/nodeEditText";
 
 /** The "Smaller than" field: wide enough that the label and "1000.000 mm" never overlap (UX
  * review). */
@@ -63,7 +64,7 @@ export function RemoveSmallPathsBar({ api, onApplied, onReturnFocus }: { api: Sm
     }
   };
   const parts = [smallPathsReadout(view.removed, view.total, view.thresholdMm), lockedOrHiddenReadout(view.lockedOrHidden)].filter((part) => part !== null);
-  const readout = parts.join(", ");
+  const readout = useDebouncedStatus(parts.join(", "));
   return (
     <div
       ref={barRef}
@@ -112,20 +113,20 @@ export function RemoveSmallPathsBar({ api, onApplied, onReturnFocus }: { api: Sm
 /** The Remove small paths button of the Reduce group (`0172` UX notes 4): `BrushCleaning`, dimmed
  * with its reason and still a Tab stop while nothing is selected. */
 export function RemoveSmallPathsButton({ enabled, onPress, size = "size-7" }: { enabled: boolean; onPress: () => void; size?: string }) {
-  const buttonClassName = `flex ${size} items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-40 aria-disabled:hover:bg-transparent`;
+  const buttonClassName = glyphButtonClass(size);
   return (
     <Tooltip
       side="bottom"
       content={
         <div className="max-w-[260px]">
-          <div className="font-semibold whitespace-nowrap">Remove small paths…</div>
+          <div className="font-semibold whitespace-nowrap">{SMALL_PATHS_BUTTON_NAME}</div>
           <div style={{ color: "var(--panel-muted-fg)" }}>{smallPathsTooltipNote(enabled)}</div>
         </div>
       }
     >
       <button
         type="button"
-        aria-label="Remove small paths"
+        aria-label={SMALL_PATHS_BUTTON_NAME}
         aria-disabled={!enabled}
         onClick={(event) => {
           if (!enabled) {

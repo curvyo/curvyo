@@ -127,7 +127,7 @@ export function CentreField({
         valueMax={field.typedMax}
         unitWords={unitWords}
         valueText={`${text}${unitWords ? ` ${unitWords}` : ""}`}
-        tipValue={`${text} ${field.unit}`}
+        tipValue={`${text} ${field.unit}`.trim()}
         defaultText=""
         messages={{}}
         onPreview={(p, grid) => set(centreFieldValueAt(field, p, grid))}
