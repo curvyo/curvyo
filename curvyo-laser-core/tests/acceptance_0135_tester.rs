@@ -38,8 +38,8 @@ fn map(v0: i64, v100: i64, s: u8) -> i64 {
 fn percentile(h: &Histogram, p_tenths: i64) -> i64 {
     let total: i64 = h.bins.iter().map(|&b| i64::from(b)).sum();
     let mut cum = 0;
-    for g in 0..256 {
-        cum += i64::from(h.bins[g]);
+    for (g, &bin) in h.bins.iter().enumerate() {
+        cum += i64::from(bin);
         if cum * 1000 >= p_tenths * total {
             return g as i64;
         }
@@ -55,9 +55,9 @@ fn otsu(h: &Histogram) -> i64 {
     let total: f64 = h.bins.iter().map(|&b| f64::from(b)).sum();
     let sum_all: f64 = (0..256).map(|g| g as f64 * f64::from(h.bins[g])).sum();
     let (mut best, mut best_t, mut w0, mut s0) = (-1.0, 0, 0.0, 0.0);
-    for t in 0..256 {
-        w0 += f64::from(h.bins[t]);
-        s0 += t as f64 * f64::from(h.bins[t]);
+    for (t, &bin) in h.bins.iter().enumerate() {
+        w0 += f64::from(bin);
+        s0 += t as f64 * f64::from(bin);
         let w1 = total - w0;
         if w0 == 0.0 || w1 == 0.0 {
             continue;

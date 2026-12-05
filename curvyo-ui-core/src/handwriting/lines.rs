@@ -317,12 +317,12 @@ fn split_chain(chain: Vec<usize>, g: &Grouping) -> Vec<Vec<usize>> {
         (level, cap_height(&up), median(&mut up).unwrap_or(0.0))
     };
     let mut levels = vec![stats(start)];
-    for g in start + 1..c.groups.len() {
+    for (g, group) in c.groups.iter().enumerate().skip(start + 1) {
         let (level, h, xh) = levels[levels.len() - 1];
-        let mut own: Vec<f64> = c.groups[g].1.iter().map(|&k| tops[k]).collect();
+        let mut own: Vec<f64> = group.1.iter().map(|&k| tops[k]).collect();
         let own_top = median(&mut own).unwrap_or(f64::NEG_INFINITY);
         if own.len() >= 2
-            && c.groups[g].0 - level >= LINE_SEPARATION * h
+            && group.0 - level >= LINE_SEPARATION * h
             && own_top > level - LOWER_TOP * xh
         {
             levels.push(stats(g));

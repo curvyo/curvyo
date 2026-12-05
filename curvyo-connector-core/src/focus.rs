@@ -62,11 +62,15 @@ macro_rules! bounded {
 
 bounded!(
     /// The pulse power in per mille of the controller's full power (`$30`): 1 to 50, so 0.1 to 5 %.
-    PulsePower, 1, 50
+    PulsePower,
+    1,
+    50
 );
 bounded!(
     /// The pulse length in milliseconds: 50 to 2,000.
-    PulseLength, 50, 2_000
+    PulseLength,
+    50,
+    2_000
 );
 
 impl PulseLength {
