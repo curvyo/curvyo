@@ -123,6 +123,8 @@ mod move_versus_edit_budget;
 mod multi_object_transform_budgets;
 #[path = "node_axis_lock_0172_cpu_time.rs"]
 mod node_axis_lock_0172_cpu_time;
+#[path = "node_direction_marks_0172_cpu_time.rs"]
+mod node_direction_marks_0172_cpu_time;
 #[path = "node_marquee_interactivity.rs"]
 mod node_marquee_interactivity;
 #[path = "open_outlines_interactivity.rs"]

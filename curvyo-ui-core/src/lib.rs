@@ -174,6 +174,7 @@ mod pen_entry;
 mod pen_entry_text;
 mod pen_sample;
 mod pen_target;
+mod reverse_plan;
 pub use evaluate_path::{
     EvaluatePathError, SPIRO_TOLERANCE, evaluate_bspline_nodes, evaluate_object, evaluate_path,
     evaluate_spiro_nodes, solve_spiro_nodes, spiro_shape_nodes, stretch,
@@ -629,6 +630,7 @@ pub use reference_point::{
     shorter_side_px, visible_marks,
 };
 pub use resize_direction::ResizeDirection;
+pub use reverse_plan::{ReversePlan, reverse_plan};
 pub use ruler::{
     RulerAxis, RulerDirection, RulerLabel, RulerLayout, RulerMajor, ruler_layout, ruler_layout_in,
 };

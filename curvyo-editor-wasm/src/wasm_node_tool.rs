@@ -92,6 +92,20 @@ impl From<SessionNodeToolbarState> for NodeToolbarState {
     }
 }
 
+/// What a Reverse direction press did.
+#[wasm_bindgen]
+#[derive(Debug, Clone, Copy)]
+pub struct ReverseResultView {
+    /// How many paths were reversed.
+    pub reversed: u32,
+    /// How many paths were skipped for being locked.
+    pub locked: u32,
+    /// How many paths were skipped for being hidden.
+    pub hidden: u32,
+    /// How many members were skipped for not being plain paths.
+    pub not_paths: u32,
+}
+
 #[wasm_bindgen]
 impl WasmSession {
     /// The node-kind conversion actions: `"corner"`, `"symmetric"` or
@@ -120,6 +134,44 @@ impl WasmSession {
     /// was joined), for the Join notice (`specs/0055-compound-path-node-editing` criterion 5 c).
     pub fn join_selected(&mut self) -> u32 {
         saturating_u32(self.session.join_selected().unwrap_or(0))
+    }
+
+    /// `0172` criterion 28: whether Reverse direction acts on the selection now.
+    #[must_use]
+    pub fn reverse_enabled(&self) -> bool {
+        self.session.reverse_enabled()
+    }
+
+    /// `0172` criteria 29 to 33: reverses the selected paths in one step and says what it
+    /// skipped (`locked`, `hidden`, `not_paths`) for the notice.
+    pub fn reverse_direction(&mut self) -> ReverseResultView {
+        let outcome = self.session.reverse_direction();
+        ReverseResultView {
+            reversed: saturating_u32(outcome.reversed),
+            locked: saturating_u32(outcome.locked),
+            hidden: saturating_u32(outcome.hidden),
+            not_paths: saturating_u32(outcome.not_paths),
+        }
+    }
+
+    /// `0172` criterion 20: whether the path direction view is on (session-only).
+    #[must_use]
+    pub fn show_direction(&self) -> bool {
+        self.session.show_direction()
+    }
+
+    /// `0172` criterion 20: switches the path direction view; nothing is written.
+    pub fn set_show_direction(&mut self, on: bool) {
+        self.session.set_show_direction(on);
+    }
+
+    /// `0172` criterion 23: `[x, y]` of the start ring within 16 px of the pointer (document
+    /// millimetres), or an empty list: the "Starts here" chip's anchor.
+    #[must_use]
+    pub fn direction_start_near(&self, x: f64, y: f64) -> Vec<f64> {
+        self.session
+            .direction_start_near(curvyo_document_core::Point::new(x, y))
+            .map_or_else(Vec::new, |p| vec![p.x, p.y])
     }
 
     /// Acceptance criteria 12-15: the "Split" toolbar/context-menu

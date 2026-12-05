@@ -357,6 +357,8 @@ impl Session {
         } else {
             Cow::Borrowed(&control_paths[..])
         };
+        // The path direction view (`0172`): under the handles and nodes, over the artwork.
+        list.extend(self.direction_marks_list(view, &control_paths, &decorated));
         list.extend(build_decorations(
             &decorated,
             view,
