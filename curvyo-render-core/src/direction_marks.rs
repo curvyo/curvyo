@@ -52,6 +52,7 @@ struct Flat {
     length_px: f64,
 }
 
+#[allow(clippy::many_single_char_names)] // the Bernstein weights a to d
 fn cubic(p0: Point, p1: Point, p2: Point, p3: Point, t: f64) -> Point {
     let u = 1.0 - t;
     let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
@@ -61,6 +62,7 @@ fn cubic(p0: Point, p1: Point, p2: Point, p3: Point, t: f64) -> Point {
     )
 }
 
+#[allow(clippy::cast_precision_loss)] // a step count of at most 64
 fn flatten(from: (Point, Vec2, Vec2), to: (Point, Vec2, Vec2), scale: f64) -> Flat {
     let c1 = from.0.translated(from.2);
     let c2 = to.0.translated(to.1);

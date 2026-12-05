@@ -98,6 +98,9 @@ impl Document {
     /// [`PathEditError::NoSuchAnchor`] for an outline number the path does not have;
     /// [`PathEditError::NeedsConversion`] for a Spiro or B-spline path;
     /// [`PathEditError::Shared`] for width points in a shared document.
+    ///
+    /// # Panics
+    /// Never: every move names two indices below the outline's length.
     pub fn reverse_outlines(&self, targets: &[(NodeId, Vec<u32>)]) -> Result<(), PathEditError> {
         for (path, outlines) in targets {
             let snapshot = self.path(*path).ok_or(PathEditError::NoSuchPath)?;
@@ -214,6 +217,12 @@ impl Document {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::float_cmp,
+    clippy::unwrap_used
+)]
 mod tests {
     use super::*;
     use crate::path_model::{AnchorId, AnchorKind, NewAnchor};
