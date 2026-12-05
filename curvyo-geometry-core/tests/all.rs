@@ -81,6 +81,8 @@ mod outline_refit;
 mod outline_touch_nesting;
 #[path = "path_simplify_0172.rs"]
 mod path_simplify_0172;
+#[path = "path_simplify_golden_0172.rs"]
+mod path_simplify_golden_0172;
 #[path = "pattern_pieces.rs"]
 mod pattern_pieces;
 #[path = "randomized_0145.rs"]

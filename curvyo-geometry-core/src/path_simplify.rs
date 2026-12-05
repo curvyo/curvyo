@@ -17,8 +17,9 @@ const MAX_SEGMENTS: usize = 1024;
 const MAX_CUTS: u32 = 3;
 /// The source is flattened to this fraction of the tolerance.
 const SOURCE_FLATTEN: f64 = 0.05;
-/// The fit is asked for this fraction of the tolerance (the rest is flattening error).
-const FIT_FRACTION: f64 = 0.8;
+/// The fit is asked for these fractions of the tolerance in turn (the rest is flattening error and
+/// the faceting of a polygon source).
+const FIT_FRACTIONS: [f64; 3] = [0.8, 0.45, 0.25];
 /// The fit is accepted within this fraction of the tolerance, both ways.
 const CHECK_FRACTION: f64 = 0.88;
 /// The fitted curves are flattened to this fraction of the tolerance for the check.
@@ -104,7 +105,11 @@ pub struct SimplifyJob {
     options: SimplifyOptions,
     chunks: Vec<Chunk>,
     fitted: Vec<Vec<SimplifiedNode>>,
+    /// Per outline, the index of its first run in `chunks` (one more entry ends the last).
+    runs: Vec<usize>,
     next: usize,
+    /// The outlines joined so far, in order.
+    joined: Vec<Simplified>,
     result: Option<Vec<Simplified>>,
 }
 
@@ -119,18 +124,23 @@ impl SimplifyJob {
             .map(|o| corner_flags(o, options.corner_degrees))
             .collect();
         let mut chunks = Vec::new();
-        if valid {
-            for (index, outline) in outlines.iter().enumerate() {
+        let mut runs = Vec::new();
+        for (index, outline) in outlines.iter().enumerate() {
+            runs.push(chunks.len());
+            if valid {
                 plan_chunks(index, outline, &corners[index], &mut chunks);
             }
         }
+        runs.push(chunks.len());
         Self {
             outlines,
             corners,
             options,
             chunks,
             fitted: Vec::new(),
+            runs,
             next: 0,
+            joined: Vec::new(),
             result: None,
         }
     }
@@ -154,8 +164,24 @@ impl SimplifyJob {
         if self.next < self.chunks.len() {
             return Progress::Working;
         }
+        // Joining the runs of an outline costs its nodes; the crossing check is one unit.
+        while self.joined.len() < self.outlines.len() {
+            let index = self.joined.len();
+            let cost = self.outlines[index].anchors.len();
+            if spent > 0 && spent.saturating_add(cost) > budget {
+                return Progress::Working;
+            }
+            let result = self.join_outline(index);
+            self.joined.push(result);
+            spent = spent.saturating_add(cost);
+        }
         if self.result.is_none() {
-            self.result = Some(self.join());
+            if spent > 0 && self.joined.iter().any(|r| *r != Simplified::Unchanged) {
+                return Progress::Working;
+            }
+            let mut results = std::mem::take(&mut self.joined);
+            self.guard_crossings(&mut results);
+            self.result = Some(results);
         }
         Progress::Done
     }
@@ -197,59 +223,50 @@ impl SimplifyJob {
         range.fit(chunk.from, chunk.to, 0, chunk.start, chunk.end)
     }
 
-    /// Joins the runs of each outline, applies the guards and measures the deviation.
-    fn join(&mut self) -> Vec<Simplified> {
-        let mut per_outline: Vec<Vec<SimplifiedNode>> = vec![Vec::new(); self.outlines.len()];
-        for (chunk, nodes) in self.chunks.iter().zip(&self.fitted) {
-            let joined = &mut per_outline[chunk.outline];
-            let mut nodes = nodes.clone();
-            if let (Some(previous), Some(first)) = (joined.last_mut(), nodes.first()) {
+    /// Joins the runs of one outline, applies the area guard and measures the deviation.
+    fn join_outline(&self, index: usize) -> Simplified {
+        let outline = &self.outlines[index];
+        let mut nodes: Vec<SimplifiedNode> = Vec::new();
+        for fitted in &self.fitted[self.runs[index]..self.runs[index + 1]] {
+            let mut run = fitted.clone();
+            if let (Some(previous), Some(first)) = (nodes.last_mut(), run.first()) {
                 previous.handle_out = first.handle_out;
-                nodes.remove(0);
+                run.remove(0);
             }
-            joined.extend(nodes);
+            nodes.extend(run);
+        }
+        if nodes.is_empty() {
+            return Simplified::Unchanged;
+        }
+        if outline.closed {
+            // The last node of the last run is the first node again.
+            if let Some(end) = nodes.pop()
+                && let Some(first) = nodes.first_mut()
+            {
+                first.handle_in = end.handle_in;
+            }
+        } else {
+            let source = &outline.anchors;
+            if let Some(first) = nodes.first_mut() {
+                first.handle_in = source[0].1;
+            }
+            if let Some(end) = nodes.last_mut() {
+                end.handle_out = source[source.len() - 1].2;
+            }
+        }
+        let minimum = if outline.closed { 3 } else { 2 };
+        if nodes.len() >= outline.anchors.len() || nodes.len() < minimum {
+            return Simplified::Unchanged;
         }
         let tol = self.options.tolerance.as_mm();
-        let mut results: Vec<Simplified> = Vec::new();
-        for (index, outline) in self.outlines.iter().enumerate() {
-            let mut nodes = std::mem::take(&mut per_outline[index]);
-            if nodes.is_empty() {
-                results.push(Simplified::Unchanged);
-                continue;
-            }
-            if outline.closed {
-                // The last node of the last run is the first node again.
-                if let Some(end) = nodes.pop()
-                    && let Some(first) = nodes.first_mut()
-                {
-                    first.handle_in = end.handle_in;
-                }
-            } else {
-                let source = &outline.anchors;
-                if let Some(first) = nodes.first_mut() {
-                    first.handle_in = source[0].1;
-                }
-                if let Some(end) = nodes.last_mut() {
-                    end.handle_out = source[source.len() - 1].2;
-                }
-            }
-            let minimum = if outline.closed { 3 } else { 2 };
-            if nodes.len() >= outline.anchors.len() || nodes.len() < minimum {
-                results.push(Simplified::Unchanged);
-                continue;
-            }
-            if outline.closed && !keeps_area(outline, &nodes, tol) {
-                results.push(Simplified::Unchanged);
-                continue;
-            }
-            let deviation_mm = deviation(outline, &nodes);
-            results.push(Simplified::Nodes {
-                nodes,
-                deviation_mm,
-            });
+        if outline.closed && !keeps_area(outline, &nodes, tol) {
+            return Simplified::Unchanged;
         }
-        self.guard_crossings(&mut results);
-        results
+        let deviation_mm = deviation(outline, &nodes);
+        Simplified::Nodes {
+            nodes,
+            deviation_mm,
+        }
     }
 
     /// Outlines whose result crosses where the old one did not go back to unchanged.
@@ -421,15 +438,19 @@ impl Range<'_> {
         let tol = self.job.options.tolerance.as_mm();
         let piece = &self.points[self.at[lo - self.chunk.from]..=self.at[hi - self.chunk.from]];
         let kurbo_dir = |v: Option<Vec2>| v.map(|v| kurbo::Vec2::new(v.x, v.y));
-        let path = fit_piece_between(piece, FIT_FRACTION * tol, kurbo_dir(start), kurbo_dir(end));
-        let flat = flatten_bez(&path, FIT_FLATTEN * tol);
         let limit = CHECK_FRACTION * tol;
-        if all_within(piece, &flat, limit) && all_within(&flat, piece, limit) {
-            let nodes = nodes_of(&path, lo, hi, self.job, self.chunk.outline);
-            if nodes.len() < hi - lo + 1 {
-                return nodes;
+        // A polygon source is faceted: the smooth fit bulges past its chords, so a miss is
+        // first answered with a tighter fit of the same run, then by cutting it.
+        for fraction in FIT_FRACTIONS {
+            let path = fit_piece_between(piece, fraction * tol, kurbo_dir(start), kurbo_dir(end));
+            let flat = flatten_bez(&path, FIT_FLATTEN * tol);
+            if all_within(piece, &flat, limit) && all_within(&flat, piece, limit) {
+                let nodes = nodes_of(&path, lo, hi, self.job, self.chunk.outline);
+                if nodes.len() < hi - lo + 1 {
+                    return nodes;
+                }
+                return self.original(lo, hi);
             }
-            return self.original(lo, hi);
         }
         if depth < MAX_CUTS && hi - lo >= 2 {
             let mid = usize::midpoint(lo, hi);
