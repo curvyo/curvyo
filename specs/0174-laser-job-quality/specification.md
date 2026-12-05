@@ -1,6 +1,6 @@
 # Laser job quality: a calm engrave, a Travel feed and one sweep across objects
 
-Status: Draft (slice 1 is Ready as soon as Frage 540 is answered; the fix slices wait for its numbers; Fragen 541 to 545 answered 2026-12-06, Frage 546 answered A+ 2026-12-07: read the controller's settings now, never write them; Fragen 547 and 548 open with defaults A, architect notes J1 to J12 in `adrs.md`)
+Status: Draft (slice 1 is Ready as soon as Frage 540 is answered; the fix slices wait for its numbers; Fragen 541 to 545 answered 2026-12-06, Frage 546 answered A+ 2026-12-07: read the controller's settings now, never write them; Fragen 547, 548 and 549 open with defaults A, architect notes J1 to J19 in `adrs.md`, UX notes LQ1 to LQ12 in `ux-notes.md`)
 Priority: Must
 Origin: Customer (2026-12-06, translated), after the first productive laser job in Curvyo (Ortur LM3 over GRBL; max feed 22000, standard 16000, current setting 20000 mm/min). He also has LightBurn habits. Everything marked **(Proposal)** is the product owner's.
 Depends on: `0029-laser-job-preview-and-output`, `0101-laser-operations`, `0139-laser-cut-path-options`, `0118-machine-control`.
@@ -26,7 +26,7 @@ As a maker who engraves with a diode laser I want the head to move calmly and th
 | Slice | Delivers | Criteria |
 |---|---|---|
 | 1 | A job analysis of a G-code file: numbers that show where the jitter comes from | 1 to 5 |
-| 2 | Read controller settings (Frage 546 A+) and rapid moves: the connector reads `$$`, the machine profile's Rapid and Acceleration fields are filled from it; Home and start written as G0 | 6 to 10 and 25 |
+| 2 | Read controller settings (Frage 546 A+) and rapid moves: the connector reads `$$`, the machine profile's Rapid and Acceleration fields are filled from it; Home and start written as G0 | 6 to 10, 25 and 26 to 30 |
 | 3 | Optimise switch on the Engrave operation (default on): one scan order across objects when it is shorter, measured against Optimise OFF; the overscan and the estimate with acceleration (ADR notes J2 to J3, J5 to J9) | 11 to 15, 19 to 21 and 24 |
 | 4 | Passes: everything engraved N times, each object N times or as the optimiser decides; Cut, Score, Cut-out and Image keep today's order | 16 to 18 |
 | 5 | Effective-feed warning (Proposal) and the byte-identity rule after the change; the merge, grid and order fixes are in slice 3 (ADR notes J12) | 22 and 23 |
@@ -48,7 +48,7 @@ Non-burning moves are G0 rapids, so there is no Travel feed field. GRBL moves G0
 6. Given a connector whose controller is a GRBL-family kind (GRBL, grblHAL), when the maker asks to read the settings and no job is running, then the connector sends `$$` and returns, where present, rapid rates `$110` to `$112`, accelerations `$120` to `$122`, max travel `$130` to `$132`, laser mode `$32` and max spindle `$30`; a value the controller does not report is absent, not zero. Test: the Ortur `$$` text above parses to exactly those rates and accelerations.
 7. Given a connector whose controller kind is not GRBL-family (HPGL, GP-GL, fake) or no connector, when the read is requested, then the answer is "not available" without an error dialog and the profile is unchanged. Given a job is running, then the request is refused with that reason and nothing is sent to the controller.
 8. The read is an additive, read-only request on the connector protocol (ADR 0127 or a new ADR, architect decides; the format of the protocol stays compatible) and writes no controller setting: the app sends no `$<n>=<v>` line, and the Machines tab has no edit control for a `$` setting.
-9. Given a successful read, when it completes, then the machine profile's Rapid fields (X, Y, Z in mm/min) and Acceleration fields (X, Y, Z in mm/s²) are filled and each shows its state, "read from the machine" or "entered by hand"; a Read from machine action sits next to them in the Machines tab. A hand-entered value stays editable, wins over a read one and is kept until the maker presses Read from machine again, which replaces it with the read value. Without a connector nothing changes.
+9. Given a successful read, when it completes, then the machine profile's Rapid fields (X and Y in mm/min) and Acceleration fields (X and Y in mm/s²) are filled (Z moves are out of scope, so there are no Z fields; a reported `$112` or `$122` is not stored) and each value is stored with its state, "read from the machine" or "entered by hand", and shows it; Rapid X/Y and Acceleration X/Y are machine profile fields (record format 9, ADR notes J17); a Read from machine action sits next to them in the Machines tab. A hand-entered value stays editable, wins over a read one and is kept until the maker presses Read from machine again, which replaces it with the read value. Without a connector nothing changes.
 10. Given a generated job, then every move to the start, between paths, to home and the return to origin at the end is written as G0 (no G1 for a non-burning move); burning moves keep their own F. The job time estimate and the preview timeline use the profile's Rapid fields (read or entered), otherwise the profile's max feed, and are labelled an estimate (criterion 21 for acceleration).
 
 ### Slice 3: Optimise across objects (Frage 542, customer 2026-12-06)
@@ -100,11 +100,19 @@ Criteria 19 to 23 are Proposals (vetoable at the demo):
 19. Given a machine profile, then it has Acceleration X and Y in mm/s², default 2000 each when nothing was read or entered; the value read from `$120`/`$121` or entered by hand is the one the job uses (criterion 9). Editing it writes no `$` line (criterion 8). For the Ortur read, X is 2000 and Y is 1800.
 20. Given an Engrave hatch run with Optimise ON at feed F, then the overscan at each end of a piece (a chain of joined spans, ADR notes J6) is min(v²/(2·a), 10 mm) along the row, with v = F/60 and a the directional Acceleration of the move (Frage 547 A; under C the cap is 5 mm). A gap inside a piece gets no overscan. With Optimise OFF the Overscanning % of today's formula stays. Cut paths are unchanged. Test: at F20000 and a_X = 2000 each end is 10.00 mm; at F1000 it is 0.07 mm.
 21. Given a job time estimate (Frage 548 A), then the estimate uses the planner model of ADR notes J2: each move's entry and exit speed follow from junction deviation 0.01 mm (GRBL's `$11`) in a backward and a forward pass; the job start and end are at rest, a Z move and an S change with laser mode off are stops, and each move is a trapezoid between its entry and exit speed. A move uses the lower of Acceleration X and Y when it moves in both axes, otherwise the acceleration of the axis it moves in. Rapid moves are capped at the rapid rate (criterion 10). Test: a 0.56 mm G1 at F20000, rest to rest, a = 2000 mm/s², takes 0.0335 s (tolerance 0.0005 s) against 0.0017 s at constant feed; a 100 mm G0 at 20040 mm/min, rest to rest, takes 0.466 s (tolerance 0.005 s).
-22. Given an Engrave operation whose median burn run, including its overscan, is shorter than v²/a (55.6 mm at F20000), then the operation shows a warning "effective feed about N mm/min", where N is the peak speed of the trapezoid over that run (criterion 21), rounded to 100 mm/min. It is a warning on the operation, not a tip. Test: a 0.56 mm burn run at F20000 with the 10 mm overscan on each side (run length 20.56 mm) gives N = 12200. With the cap, a burn starts at about 12000 mm/min, still 60 % of the programmed feed; the cap trades overscan length for burn speed.
+22. Given an Engrave operation whose median burn run, including its overscan, is shorter than v²/a (55.6 mm at F20000), then the operation shows a warning "effective feed about N mm/min", where N is the peak speed of the trapezoid over that run (criterion 21), rounded to 100 mm/min; the warning is hidden when the rounded N equals the Speed (UX notes LQ9). It is a warning on the operation, not a tip. Test: a 0.56 mm burn run at F20000 with the 10 mm overscan on each side (run length 20.56 mm) gives N = 12200. With the cap, a burn starts at about 12000 mm/min, still 60 % of the programmed feed; the cap trades overscan length for burn speed.
 23. Criteria 13 and 18 ("byte-identical to today's", Optimise OFF and Passes 1) compare with the job as it was before this feature. Optimise OFF keeps the Overscanning % formula (Frage 547 A), so its output changes only where criterion 16 requires (Passes N greater than 1); with Optimise ON the output changes through criteria 11, 12 and 20.
 
 24. (Proposal, benchmark against LightBurn; the customer: "LightBurn manages this even better with those settings, and I will not change the acceleration".) Given a synthetic patch sheet with the statistics of the customer's job (his file is not in the repo; the fixture is the patch sheet of ADR notes J11): two objects with hatch runs of 0.3 to 3 mm at line spacing 0.1 mm, their Y origins offset against the 0.1 mm grid (offsets such as 0.037 and 0.014 mm, as in his file), when the job is generated with Optimise OFF and with Optimise ON, then Optimise ON (a) has at least 80 percent fewer X reversals inside scan lines than OFF, (b) has at least 50 percent less estimated time (criterion 21) than OFF, (c) has no Y delta inside any scan line and no scan line off the common pitch, and (d) has no G0 move inside a scan line. The test prints the OFF and ON values of reversals, G0 moves, Y deltas, non-burning length, the non-burning/burning ratio and the estimated time. The ratio is printed, not asserted: one sweep crosses the gaps between objects. The architect's model for the customer's file gives 5.4 against 6 for the ratio and about 730 s against about 3,160 s for the time (ADR notes J2, J8). The thresholds in (a) and (b) are Proposals; slice 1's report on the real file may adjust them. The test runs with the Acceleration of the Ortur read (criterion 19) and with the default 2000.
 25. Given the Ortur settings read through criterion 6, then the estimate of criterion 10 and 21 uses `$110`=20040 as rapid rate and 2000/1800 mm/s² as accelerations, and for a machine whose `$$` reports other values it uses those; the same test runs with a second, different `$$` text (a GRBL 1.1 answer without `$112`, `$122` and without grblHAL extras).
+
+The Read request (architect notes J13 to J17; criteria 26 to 30 refine 6 to 8):
+
+26. Given the connector protocol, then the read is one additive request `ReadSettings` answered `SettingsRead` with the controller's settings, or an error with code `WrongState`, `NotAvailable` or `NotRead`; the protocol version stays 1 and every earlier golden file is byte-identical. Test: the wire round trip of each message and of an error per code.
+27. Given a connector older than the app, when the app sends `ReadSettings`, then the connector answers `UnknownType`, the connection stays open and the app shows "connector too old" next to Read from machine, without an error dialog; the profile is unchanged.
+28. Given a job or a motion (jog, frame, focus, pulse, home) is running, or GRBL's last status is not Idle or Alarm, when a read is requested, then it is refused with `WrongState` naming the reason, and nothing is written to the controller. Given Idle, Receiving, Ready, Done or Alarm, the read is taken.
+29. Given a read is in flight, when a second `ReadSettings` arrives, then it joins the first (no second `$$`) and gets the same answer; given the maker presses Read from machine again later, then a fresh `$$` is sent each time, never a cached answer.
+30. Given a `$$` that ends in `error:<n>`, has no `$<n>=` line, has no `ok` within 5 s, or ends in a reset, alarm or lost link, then the answer is `NotRead` with a sentence naming the cause, the earlier values are kept and the profile is unchanged.
 
 ## Out of scope
 
@@ -144,9 +152,19 @@ B: keep constant feed. Optimise then shows no time gain in the estimate even whe
 
 Recommendation: A. Default if unanswered: A.
 
+**Frage 549 (READ-SCOPE): What does Read from machine fill in the profile?**
+
+A: only Rapid X/Y and Acceleration X/Y (criterion 9). Laser mode `$32`, max power `$30` and the travel `$130` to `$132` are read and may be shown, but the profile keeps its own values.
+
+B: also laser mode `$32` and max power `$30`.
+
+C: B and the work area from the travel.
+
+Recommendation: A (those three already have their own meaning in the profile and the work area, and a wrong `$30` would change every power). Default if unanswered: A.
+
 ## UX notes
 
-(ux-engineer, before slice 2 is Ready: the Read from machine action, the read/hand-entered state on the Rapid and Acceleration fields in the Machines tab, the Optimise switch on the operation, the analysis report as a panel or only `curvyoctl analyse`.)
+See `ux-notes.md` (ux-engineer, 2026-12-07): the Motion group with Read from machine and the state of each value, the Optimise toggle, Overscanning greyed with Optimise ON, the effective-feed line, Passes, no analysis panel; Proposals LQ1 to LQ12 (vetoable at the demo), mismatches M1 to M6 reconciled in this spec (M1: criterion 9 without Z; M2: criterion 9 stores each value with its state; M6: criterion 22 hidden when N rounds to the Speed).
 
 ## Links
 
