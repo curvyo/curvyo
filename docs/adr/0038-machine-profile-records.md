@@ -15,6 +15,8 @@ exists. Spec: `specs/0026-machine-profile` criteria 2, 3, 4, 9, 10, 13, 14, 15.
 
 **Note ([ADR 0097](0097-cutting-plotter-embroidery-and-cnc-families.md), proposed 2026-11-27, `needs-customer` MF-REC-KIND):** §2/§3/§7: `kind` takes `cutter`, `embroidery` and `cnc` too; a new kind's first `format_version` is one above the directory's highest, then each kind counts on its own; a record of another known family is skipped silently instead of being damage; at its step G3 the envelope and the merge move to `curvyo-library-core`, the file format unchanged.
 
+**Note ([ADR 0101](0101-deletable-built-in-machines-as-a-synced-hidden-set.md), proposed 2026-12-05, `needs-customer`, spec `0171`):** §4: a built-in stays in code and is never written, but the maker can delete it. Its id then goes into the synced hidden set (`machines-hidden.json`), and it leaves the list on every device; §6: a `last_picked` that is hidden falls back to the family default.
+
 ## Context
 
 A machine profile describes one physical laser (bed, origin corner, limits, how to reach it) and

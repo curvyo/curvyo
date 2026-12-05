@@ -759,3 +759,190 @@ ux-engineer, 2026-12-01. The board look of `0102` and the Value fields are reuse
 - The Material toggle, the two-line bar, the map colours, the depth chip, the warnings and markers.
 - The 3D toggle and view, Reset view, camera and keys, leaving 3D.
 - The Stock switch and fields, the board and label, the checks.
+
+## 27. Slice 12: V-carve depth limit (criteria 132 to 135)
+
+ux-engineer, 2026-12-05. Value fields with their bars as 18.6 (Frage 438 A). No new token or glyph.
+
+### 27.1 Cutting length on the V-bit (criterion 132)
+
+- **Own V-bit, unfolded:**
+  - **Cutting length** (Value field 228, "mm", bar end 100) goes directly after Angle + Diameter, before Tip (19.4's row "V-bit tool").
+  - Each change is one step "Edit tool". Validation "Cutting length is 0.1 to 100 mm.".
+  - A new V-bit starts at its Diameter.
+- **Built-in V-bit:** the plain line "Cutting length 12.7 mm" (N56).
+- **Line 2 of a V-bit tool** stays as built. The cutting length shows where it is used: the V-carve's Max depth bar.
+
+### 27.2 Max depth and Go deeper than the bit (criteria 133, 134)
+
+- **Max depth:** the bar ends at the tool's **Cutting length**.
+  - Validation: "Max depth is 0.1 to 12.7 mm.".
+  - A typed value above the end is refused as `0111` 6.4 does: the text stays and nothing is written.
+- **Go deeper than the bit** (N55):
+  - a `PanelSwitch` row (28 px) directly **under** Max depth, its label the switch's name; off by default; one step "Edit settings";
+  - on, Max depth's bar ends at the Z travel and the chip reads "Max depth is 0.1 to 60 mm.";
+  - switched off with a value above the cutting length, the value is kept, and the warn check of criterion 133 stands until the maker lowers it. Nothing is rewritten.
+- **Warn checks** (Output group, at most 70 characters, operation name as the text button that unfolds its row):
+  - "V-carve 1: Max depth 20 mm is deeper than the bit cuts (12.7 mm)." (66)
+  - "V-carve 1 goes deeper than the bit cuts (12.7 mm)." (51), with the switch on.
+- **Line 3** stays "V 90° 12.7 mm, max 3 mm". With the switch on and the value above the cutting length it adds ", deeper than the bit" (N55).
+
+### 27.3 Decisions for veto (Proposal)
+
+- **N55** Go deeper than the bit is a switch under Max depth; line 3 says ", deeper than the bit" while it applies.
+- **N56** A built-in V-bit lists its Cutting length as a plain line.
+
+## 28. Slice 13: Clearing (criteria 136 to 146; Frage 520 A)
+
+ux-engineer, 2026-12-05. Clearing is a **pick in the Pocket's unfolded row**, not a new kind: the Select bar keeps one Pocket button and the pill keeps the Pocket glyph.
+
+### 28.1 Pocket's unfolded row (criteria 136 to 139)
+
+Top to bottom (Value fields 18.6; each change one step "Edit settings"):
+
+| Field | When | Look |
+|---|---|---|
+| Tool pick | always | as built |
+| Depth | always | as built, with its count line (28.4: "3 levels") |
+| **Offset** | always | slice 14, 29.1 |
+| **Clearing** | always | strip "Rings" \| "Adaptive" \| "Plunge" (`PresetStrip` one row, 228 x 28, `role="radiogroup"` "Clearing"; arrows move and choose) (N57) |
+| Step-over | Rings; Plunge with Finish on | as built |
+| **Engagement** | Adaptive | 228, "%", bar 5 to 50; "Engagement is 5 to 50 %." |
+| **Spacing** + **Pattern** | Plunge | Spacing 112, "%", bar 50 to 100; Pattern strip "Grid" \| "Staggered" 112; "Spacing is 50 to 100 %." |
+| **Finish** | Plunge | `PanelSwitch` 28 px, on by default |
+| **Leave** | always | 228, "mm", bar 0 to 1; "Leave is 0 to 1.0 mm." |
+| Direction strip | Rings, Adaptive; Plunge with Finish on | as built |
+| Feed + Plunge | always | as built (typed lines N5) |
+
+- A field that the current strategy does not use is **hidden and keeps its value** (N58). Switching back shows it as it was.
+- The strip's change is one step "Edit settings".
+
+### 28.2 Line 3 and the output line (criteria 136, 140)
+
+- **Line 3:**
+  - Rings: "Ø 3.175 mm, 3 mm deep, 3 levels, 40 %".
+  - Adaptive: "Ø 6 mm, 12 mm deep, Adaptive 15 %".
+  - Plunge: "Ø 6 mm, 12 mm deep, Plunge 90 %, finish" (", finish" while Finish is on).
+  - ", leave 0.3 mm" is added when Leave is not 0.
+- **Output group:** the plain line (not a check) "Pocket 1: Plunge, 214 holes, finish engagement at most 40 %" under the machine line while a Plunge pocket exists. It reads "%" and not "percent" (M28).
+
+### 28.3 Views (criterion 141)
+
+- **Operations view:** the pocket's band as built (N22). Plunge points are drawn as rings of the tool's diameter, 1 device px in the operation colour, the look of Drill's points.
+- **Toolpath view, height map and 3D:** as built for every operation. The readout names the strategy phase: "Pocket 1, plunge", "Pocket 1, finish".
+
+### 28.4 Depth's count line (N59)
+
+The built Depth line "3 passes" (N14) counts step-down levels. Slice 15 introduces **Passes** as tool passes. To keep one meaning per word, the Depth line becomes **"3 levels"** (line 3 the same). This changes built text (M29).
+
+### 28.5 Decisions for veto (Proposal)
+
+- **N57** Clearing is a three-cell strip in the Pocket's row, after Offset.
+- **N58** Fields of the strategy not chosen are hidden with their values kept.
+- **N59** The step-down count reads "levels", so that "passes" means tool passes only.
+
+## 29. Slice 14: Pocket offset (criteria 147 to 150)
+
+### 29.1 Offset field (criterion 147)
+
+- **Field:** Value field 228, "mm", in the Pocket's row after Depth.
+  - Range −50 to +50 mm. Validation "Offset is −50 to 50 mm.". Up and Down step 0.1 and pass through 0.
+  - The text uses a true minus ("−1.0 mm"); a typed "-" is accepted.
+- **Signed bar (N60):** the fill bar of `SettingsValueField` starts at the **centre** (0).
+  - It fills to the right for a positive value and to the left for a negative one, in the built fill colour.
+  - At 0 it is empty, with a 1 px tick at the centre in `--panel-muted-fg`, so the field reads as "signed" at a glance.
+  - A drag on the bar is one step, as built.
+  - This variant of the component is new (prop `signed`).
+- **Line 3** adds ", offset −1 mm" when not 0.
+
+### 29.2 Canvas and checks (criteria 147, 149)
+
+- **Operations and Toolpath views,** Offset not 0: the offset outline is drawn as a 1 device px solid line in the operation's colour beside the item's own outline (N61). The tool's band covers the offset area. Islands' outlines offset the opposite way, drawn the same.
+- **Warn check:** "Pocket 1: 1 item is gone at this offset." ("item" selects it).
+
+### 29.3 Decisions for veto (Proposal)
+
+- **N60** The signed fill bar grows from the centre.
+- **N61** The offset outline is a thin solid line in the operation colour.
+
+## 30. Slice 15: Pocket passes (criteria 151 to 158; Frage 521 A)
+
+ux-engineer, 2026-12-05. The pass list reuses the Sett list pattern (`0160` 26.7): 28 px rows, inline rename, armed trash, "+ Pass". **The Edge radius is derived from the tool and is never a field** (lead rule, 2026-12-05; M30).
+
+### 30.1 One pass and more (criterion 151)
+
+- **One pass (the default):** the Pocket's unfolded row is 28.1, unchanged. At its end, before Feed + Plunge, comes **+ Pass** (outline text button 228 x 28, `Plus`).
+  - The first press turns the row's own settings into pass 1 ("Rough"), adds a copy named "Floor", and opens the list.
+  - One step "Add pass".
+- **Two or more passes:**
+  - The operation's row keeps only **Depth** (the operation's), **Direction** and the heading **Passes** with the list.
+  - Every other field of 28.1 moves into the passes.
+  - Line 3 reads "3 passes, 2 tools, 10 mm deep".
+
+### 30.2 Pass list
+
+`role="list"` "Passes". Each pass is a 28 px row, with these parts from the left:
+- the chevron toggle (24 x 28, `aria-expanded`; the `0171` machine-row pattern);
+- the tool kind's glyph, 16 px;
+- the **name** (14 px, ellipsis; F2 or double-click renames in place, 1 to 40 characters, one step "Rename pass"; names default to "Rough", "Floor", "Edge" in order, then "Pass 4");
+- the detail, 12 px muted: "Flat 10 mm · −0.5 mm" (tool, offset when not 0) or "Ball 6 mm · R 3 mm" for an Edge radius pass;
+- the **armed trash** (Inline delete confirm, "Press again to delete pass Floor."; one step "Delete pass"). With one pass left the trash is not drawn, and the list goes back to the one-pass form of 30.1.
+
+Behaviour of the list:
+- **Order:** passes run top to bottom. Drag on the row or Alt+Up / Alt+Down reorders, one step "Move pass" (N64).
+- **Fold:**
+  - A new pass opens; Collapse all is not offered (a list is short).
+  - Open state is per session.
+- **+ Pass** sits under the list and copies the last pass.
+
+### 30.3 A pass, unfolded (criteria 151, 153)
+
+- **Kind strip:** "Clear" \| "Edge radius" (228 x 28, `role="radiogroup"` "Pass kind").
+- **Tool pick:**
+  - The page's tools; for Edge radius only ball end mills (criterion 158).
+  - A tool change from the pass before shows the built tool-change line in the play bar; nothing extra in the row.
+- **Clear:** Offset (29.1), Depth (bar ends at the operation's Depth), Clearing and its fields (28.1), Leave.
+- **Edge radius** (criterion 153 as amended by the customer):
+  - There is **no Radius field**. The row shows the read-only line "Edge radius R 3 mm, from the tool" (12 px muted), and the pass's Depth as the same R, shown and not editable.
+  - Changing the tool changes both at once. A larger radius needs a larger ball.
+  - The Tool pick lists ball end mills only, each with its radius as detail ("Ball 6 mm" / "R 3").
+  - **No Steps field** (N63, M30): a ball of radius r run along the wall at offset r, down to the floor, leaves the quarter round of radius r by its own shape. Nothing is left for Steps to step.
+- **Overrides** in every kind: Step-down, Feed, Plunge, with the typed lines "Tool 1200" and Reset to tool (N5, 20.3).
+- Each change is one step "Edit pass".
+
+### 30.4 Checks, readout and output (criteria 152 to 155)
+
+- **Warn checks** (at most 70 characters; the pass name is the text button that opens its row):
+  - "Pocket 1, Edge: needs a ball end mill." (the pass is skipped).
+  - "Pocket 1, Floor cuts into the 3 mm edge radius." (N65): an earlier pass has already cut square the corner the ball should round. When this fires depends on the architect's answer to M31.
+- **Output group:** "Pocket 1: 3 passes, 2 tools" (plain line).
+- **Readout:** "Pocket 1, Edge" in the Toolpath view, the height map and 3D, with each pass simulated with its own tool shape.
+- **Group by tool:** as built; the tool order rows count passes ("T2 Ball 6 mm · 1 pass, 1 operation").
+
+### 30.5 Decisions for veto (Proposal)
+
+- **N62** The pass list in the Sett list pattern, with a fold per pass.
+- **N63** The Edge radius and its Depth are read-only lines from the ball's radius. There is no Steps field.
+- **N64** Passes are reordered by drag or Alt+Up / Alt+Down.
+- **N65** A warn check when an earlier pass cuts into the edge radius.
+
+### 30.6 Mismatches for the product owner and the architect
+
+- **M28** (criterion 140): "finish engagement at most 40 percent" becomes "at most 40 %" (the units rule).
+- **M29** (built text): Depth's "3 passes" (N14) becomes "3 levels" (N59), because slice 15 gives "passes" another meaning.
+- **M30** (criteria 153, 156, as amended by the customer on 2026-12-05):
+  - The Radius field is gone; the radius comes from the tool, as N63 has it.
+  - **Steps** stays as a Value field (4 to 64) and as the stored key `steps`. With R = the ball's radius, the ring formula `R - sqrt(R^2 - z_k^2)` describes a fillet the ball's own shape already cuts at the wall offset r, so Steps has nothing to step.
+  - Proposal N63: drop Steps and its key too. The architect confirms the geometry.
+  - The warn text becomes "Pocket 1, Edge: needs a ball end mill." (the check-line form with the operation and pass names).
+- **M31** (criterion 153, its test example): Floor with the same flat mill at **Offset 0** cuts the wall-to-floor corner square before the Edge pass, and a ball cannot put material back.
+  - The open point is whether one Offset per pass, applied over the pass's whole depth, can express "walls to final size, corner kept for the fillet". The Edge pass's Depth is fixed at R, so it cuts only the bottom R of the wall.
+  - This is for the architect. The UX notes offer no numbers.
+  - N65's trigger depends on the answer.
+
+### 30.7 Implementer checklist (slices 12 to 15)
+
+- Cutting length field and plain line, the Max depth bar end, Go deeper than the bit, the two warn texts.
+- Clearing strip and the per-strategy fields with hidden values kept; line 3; the plunge output line; plunge point rings; "3 levels".
+- Signed Offset field (`signed` bar), the offset outline, the "gone" warn.
+- + Pass, the pass list (rows, fold, rename, trash, reorder), pass fields per kind, the read-only edge radius line, the checks and readouts.

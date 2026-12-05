@@ -296,6 +296,10 @@ families; `0160` and `0161` reference them and add only what is their own. Every
 - **Reading.** A key that is missing reads as its default, which covers older files. A value out of
   range or unknown also reads as the default, with a notice, and the stored value is not rewritten.
   New keys are always written on the operations whose kind has them.
+- **Amended 2026-12-05** ([`specs/0161-cnc-output/adrs.md`](../0161-cnc-output/adrs.md) CN56): one
+  bump per **final PR**, not per slice, covering every slice in that PR that adds a stored shape. No
+  build is released between slices of one PR. On the branch: 101 for `0161` C13 and C14 with `0160`
+  E17, and 102 for `0161` C15.
 
 **S2. A measured polyline in geometry-core** (P3, C4 and the laser).
 - **The move.** `curvyo-laser-core::cut_tabs::Measured` moves to a new
