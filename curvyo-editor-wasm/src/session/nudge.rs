@@ -1,8 +1,10 @@
 //! `Session`'s select all and arrow-key nudge: the two keys of `specs/0044-editing-quick-wins/`,
 //! as the session runs them once the key table of `keys.rs` has said yes.
 
+use curvyo_document_core::Point;
 use curvyo_ui_core::{
-    NudgeEvent, NudgeOutcome, NudgeRun, nudge_with_artwork, selection_centre_with_artwork,
+    NudgeEvent, NudgeOutcome, NudgeRun, node_positions, nudge_nodes, nudge_with_artwork,
+    selection_centre_with_artwork,
 };
 
 use super::Session;
@@ -34,6 +36,48 @@ impl Session {
     /// `translate_objects` commit, or nothing happens and the maker is told why.
     pub(super) fn nudge_selection(&mut self, event: NudgeEvent) -> KeyOutcome {
         self.recording_unguarded(|this| this.nudge_in_run(event))
+    }
+
+    /// One arrow-key event of the Node tool: the selected nodes move by the event's distance in
+    /// one `move_anchors` commit, a held key forming one step (`0172` criteria 10 to 13).
+    pub(super) fn nudge_nodes_key(&mut self, event: NudgeEvent) -> KeyOutcome {
+        self.recording_unguarded(|this| {
+            let paths = this.node_paths();
+            let nodes = this.node.selection().node_pairs().to_vec();
+            match nudge_nodes(
+                &this.document,
+                &paths,
+                &nodes,
+                event,
+                this.nudge_run.as_ref(),
+            ) {
+                NudgeOutcome::Moved { run, new_run } => {
+                    this.nudge_run = Some(run);
+                    KeyOutcome::Nudged { new_run }
+                }
+                NudgeOutcome::TooFar => KeyOutcome::Hint(KeyHint::TooFar),
+                NudgeOutcome::NothingToMove => KeyOutcome::Ignored,
+            }
+        })
+    }
+
+    /// The centre of the box around the selected nodes, where their nudge readout sits.
+    fn selected_nodes_centre(&self) -> Option<Point> {
+        let nodes = self.node.selection().node_pairs();
+        let points = node_positions(&self.node_paths(), nodes);
+        let (first, rest) = points.split_first()?;
+        let (low, high) = rest
+            .iter()
+            .fold((first.2, first.2), |(low, high), &(_, _, p)| {
+                (
+                    Point::new(low.x.min(p.x), low.y.min(p.y)),
+                    Point::new(high.x.max(p.x), high.y.max(p.y)),
+                )
+            });
+        Some(Point::new(
+            f64::midpoint(low.x, high.x),
+            f64::midpoint(low.y, high.y),
+        ))
     }
 
     fn nudge_in_run(&mut self, event: NudgeEvent) -> KeyOutcome {
@@ -72,10 +116,13 @@ impl Session {
     #[must_use]
     pub fn nudge_readout(&self) -> Option<LiveReadout> {
         let run = self.nudge_run.as_ref()?;
-        let anchor =
+        let anchor = if self.tool == super::Tool::Node {
+            self.selected_nodes_centre()?
+        } else {
             selection_centre_with_artwork(&self.objects(), self.selection.ids(), &|path| {
                 self.width_artwork(path)
-            })?;
+            })?
+        };
         Some(LiveReadout {
             text: move_readout_text(run.total(), false),
             anchor,

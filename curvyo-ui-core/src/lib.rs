@@ -146,6 +146,7 @@ mod mirror_text;
 mod modifiers;
 mod move_entry;
 mod node_marquee;
+mod node_nudge;
 mod node_tool;
 mod nudge;
 mod object_bounds;
@@ -536,6 +537,7 @@ pub use node_marquee::{
     NodeMarquee, anchors_in_box, editing_set_anchors, node_marquee_legend_text,
     nodes_selected_announcement,
 };
+pub use node_nudge::{NodeNudge, node_nudge, node_positions, nudge_nodes};
 pub use node_tool::{
     HitTolerances, JoinBlock, LiveNodeDrag, LiveNodeMove, NodeSplitOutcome, NodeTool,
     NodeToolbarState, PointerDownOutcome as NodePointerDownOutcome,
