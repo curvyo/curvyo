@@ -21,6 +21,10 @@ const SAMPLES_PER_SEGMENT: usize = 8;
 const SPAN_POINTS: (usize, usize) = (8, 64);
 /// The flattening of the readout, in millimetres.
 const MEASURE_MM: f64 = 0.001;
+/// The longest stretch one removal may merge, in source segments: a removal costs its stretch, so
+/// this keeps a step of the stepped job within a frame on a path of 100 000 nodes. The slider then
+/// stops where the stretches reach it, as at a crossing.
+const MAX_STRETCH_SEGMENTS: usize = 6000;
 /// Units a cost evaluation spends beyond its samples.
 const EVALUATION_UNITS: usize = 8;
 
@@ -361,6 +365,9 @@ impl ReductionJob {
             return 1;
         }
         let (p, q) = (ring.prev[node], ring.next[node]);
+        if ring.segments(p, q) > MAX_STRETCH_SEGMENTS {
+            return 1;
+        }
         let mut samples = std::mem::take(&mut self.scratch);
         self.gather(r, p, q, &mut samples);
         let ring = &self.rings[r];

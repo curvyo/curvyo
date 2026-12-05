@@ -219,12 +219,12 @@ macro_rules! fixture {
 
 // Criterion 69 holds as written on the rounded rectangle down to 30 % of its nodes. It does not
 // hold as written on the other three: the circle (Simplify reaches 8 and 4 nodes, where smart
-// loses 2.9 and 3.7 times), the jittered trace (up to 2.2 times at about 150 of 300 nodes) and
-// the heart (up to 1.8 times at 48 nodes). Simplify places new nodes anywhere, Smart keeps a
+// loses 1.7 and 1.9 times), the jittered trace (up to 2 times at about 150 of 300 nodes) and
+// the heart (up to 1.4 times at 48 nodes). Simplify places new nodes anywhere, Smart keeps a
 // subset of the old ones (the price of a slider that never reshuffles), and the nodes of a
 // 200-gon or a noisy trace sit on the facets' outer corners, so at equal count Simplify fits
 // better. The factors below pin the measured loss.
-fixture!(circle_200, "circle_200", 0, 4.0);
+fixture!(circle_200, "circle_200", 0, 2.0);
 fixture!(rounded_rect_120, "rounded_rect_120", 17, 1.0);
-fixture!(trace_s_300, "trace_s_300", 90, 2.2);
-fixture!(heart_80, "heart_80", 40, 1.85);
+fixture!(trace_s_300, "trace_s_300", 90, 2.1);
+fixture!(heart_80, "heart_80", 40, 1.45);
