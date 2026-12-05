@@ -39,6 +39,8 @@ export interface MachineRow {
   name: string;
   line2: string;
   builtin: boolean;
+  /** The machine the active page uses (the page-use marker). */
+  used: boolean;
   fields: MachineField[];
   /** A maker's laser's connection; `null` elsewhere. */
   connection: MachineConnection | null;
@@ -59,6 +61,29 @@ export interface MachineSection {
   rows: MachineRow[];
   active: boolean;
   notices: string[];
+}
+
+/** One kind's predefined machines in Add machine's pick (`specs/0171` criterion 1). */
+export interface PredefinedGroup {
+  family: string;
+  word: string;
+  process: string;
+  rows: { id: string; name: string; detail: string }[];
+}
+
+/** The pick's groups from the session's JSON; none when the text is not that. */
+export function decodePredefined(text: string): PredefinedGroup[] {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (g): g is PredefinedGroup =>
+      isObject(g) && typeof g.family === "string" && typeof g.word === "string" && typeof g.process === "string" && Array.isArray(g.rows),
+  );
 }
 
 /** The inline question after an edit (Frage 434 C). */
@@ -170,6 +195,7 @@ function asRow(value: unknown): MachineRow | null {
     name,
     line2,
     builtin,
+    used: value.used === true,
     fields: fields as MachineField[],
     connection: asConnection(value.connection),
     workAreas: asWorkAreas(value.work_areas),

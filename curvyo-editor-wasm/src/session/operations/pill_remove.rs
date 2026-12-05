@@ -11,6 +11,8 @@ use curvyo_document_core::{NodeId, Point};
 use curvyo_render_core::{CellMark, Glyph, MarkedCell};
 
 use super::super::{Session, Tool};
+use super::family_kinds::family_glyph;
+use super::family_look::operations_of;
 use super::look::operation_glyph;
 
 /// One symbol cell of one drawn pill.
@@ -67,18 +69,25 @@ impl PillRemove {
     }
 }
 
+/// The operations of the active output page of any kind with the symbol each is drawn with: the
+/// one family-neutral read the pill's cells and its × share (`specs/0171` criterion 13).
+pub(super) struct PillOps {
+    /// The page's operations in list order.
+    pub(super) operations: Vec<curvyo_document_core::OperationSnapshot>,
+    /// The pill symbol of each operation, `None` for a kind without one.
+    glyphs: Vec<Option<Glyph>>,
+}
+
 /// The symbols of each object that an operation holds by the object's own key, with the
 /// operations' positions: what a pill's × can remove. Grid rows and operations with Show off are
 /// left out (their symbols are not drawn or not the maker's to edit here).
-pub(super) fn removable(
-    operations: &[curvyo_document_core::OperationSnapshot],
-) -> HashMap<NodeId, Vec<(Glyph, usize)>> {
+pub(super) fn removable(ops: &PillOps) -> HashMap<NodeId, Vec<(Glyph, usize)>> {
     let mut map: HashMap<NodeId, Vec<(Glyph, usize)>> = HashMap::new();
-    for (at, op) in operations.iter().enumerate() {
+    for (at, op) in ops.operations.iter().enumerate() {
         if op.grid || !op.show {
             continue;
         }
-        let Some(glyph) = operation_glyph(op) else {
+        let Some(glyph) = ops.glyphs[at] else {
             continue;
         };
         for key in &op.members {
@@ -94,6 +103,24 @@ impl Session {
     /// Forgets the last frame's pill cells; a frame that draws pills keeps its own.
     pub(in crate::session) fn forget_pill_cells(&self) {
         self.operations.pill.clear_cells();
+    }
+
+    /// The operations of the active output page, a laser page's or a family page's.
+    pub(super) fn pill_operations(&self) -> Option<PillOps> {
+        if let Some(active) = self.active_operations() {
+            let glyphs = active.operations.iter().map(operation_glyph).collect();
+            return Some(PillOps {
+                operations: active.operations,
+                glyphs,
+            });
+        }
+        let family = self.active_family()?;
+        let operations = operations_of(&family).to_vec();
+        let glyphs = operations
+            .iter()
+            .map(|op| family_glyph(&family, op))
+            .collect();
+        Some(PillOps { operations, glyphs })
     }
 
     /// The removable cell under the document point `point`, read from the last frame.
@@ -177,10 +204,10 @@ impl Session {
     /// Removes `target`'s object from every operation of its symbol that holds it by its own key,
     /// one step "Remove from `<name>`" (the name of the first). Whether anything was written.
     fn remove_by_pill(&mut self, target: PillTarget) -> bool {
-        let Some(active) = self.active_operations() else {
+        let Some(active) = self.pill_operations() else {
             return false;
         };
-        let positions: Vec<usize> = removable(&active.operations)
+        let positions: Vec<usize> = removable(&active)
             .remove(&target.item)
             .unwrap_or_default()
             .into_iter()

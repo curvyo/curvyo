@@ -141,7 +141,7 @@ function machinesTabProps(profiles: typeof PROFILES, library: unknown) {
     connection: null,
   }));
   const view = { sections: [{ family: "laser", word: "Laser", active: true, notices: [], rows }], follow: null };
-  return { workbenches: { machines: { view, sizeApi: () => ({}) } }, onReturnFocus: noop, library };
+  return { workbenches: { machines: { predefined: () => [], view, sizeApi: () => ({}) } }, onReturnFocus: noop, library };
 }
 
 const GREYED = { view: null, switch: noop, firstSync: noop };

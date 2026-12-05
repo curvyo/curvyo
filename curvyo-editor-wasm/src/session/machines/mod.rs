@@ -6,6 +6,9 @@ mod block;
 mod connection;
 mod edit;
 mod fields;
+mod hidden;
+#[cfg(test)]
+mod hidden_tests;
 #[cfg(test)]
 mod tests;
 mod undo;
@@ -58,7 +61,7 @@ impl Family {
     }
 
     /// The kind word of its sections and chips.
-    const fn word(self) -> &'static str {
+    pub(in crate::session) const fn word(self) -> &'static str {
         match self {
             Self::Laser => "Laser",
             Self::Plotter => "Plotter",
@@ -133,8 +136,10 @@ pub struct MachineRowView {
     pub name: String,
     /// Line 2: "400 × 300 mm · GRBL".
     pub line2: String,
-    /// A built-in: Duplicate only, its body plain lines.
+    /// A built-in: no rename or sync, its body plain lines.
     pub builtin: bool,
+    /// The machine the active output page uses (the row's page-use marker).
+    pub used: bool,
     /// The body fields.
     pub fields: Vec<MachineFieldView>,
     /// The Connection group of a maker's laser (`0064`, UX unify 4.2) or of a maker's HPGL, GPGL
@@ -182,6 +187,26 @@ fn first_area_line(areas: &[curvyo_library_core::NamedArea]) -> String {
             number(a.area.height_mm())
         )
     })
+}
+
+/// Line 2 of a laser machine: "600 × 400 mm · GRBL".
+fn laser_line2(p: &curvyo_laser_core::MachineProfile) -> String {
+    format!(
+        "{} × {} mm · {}",
+        number(p.work_area.width.as_mm()),
+        number(p.work_area.height.as_mm()),
+        curvyo_laser_core::job::name(p.values.output_format)
+    )
+}
+
+/// Line 2 of a CNC machine.
+fn cnc_line2(p: &curvyo_cnc_core::CncProfile) -> String {
+    format!(
+        "{} × {} mm · {}",
+        number(p.values.work_area.width.as_mm()),
+        number(p.values.work_area.height.as_mm()),
+        p.values.output_format.label()
+    )
 }
 
 /// A laser machine's connection, a plain library write without a step.
@@ -257,7 +282,7 @@ pub struct MachinesView {
     pub follow: Option<FollowView>,
 }
 
-const fn family_key(family: Family) -> &'static str {
+pub(in crate::session) const fn family_key(family: Family) -> &'static str {
     match family {
         Family::Laser => "laser",
         Family::Plotter => "plotter",
@@ -283,6 +308,11 @@ impl Session {
         let first = self
             .active_output_page()
             .and_then(|active| Family::of_process(&active.process));
+        // The machine the active page's copy names, for the page-use marker.
+        let used = self
+            .active_output_page()
+            .zip(first)
+            .and_then(|(page, family)| edit::copy_id(family, &page));
         let mut families: Vec<Family> = Family::ALL
             .into_iter()
             .filter(|f| self.process_enabled(f.process()))
@@ -293,6 +323,11 @@ impl Session {
             .map(|family| {
                 let mut rows = self.machine_rows(family);
                 rows.sort_by_key(|r| (!r.builtin, r.name.to_lowercase()));
+                if Some(family) == first {
+                    for row in &mut rows {
+                        row.used = used.as_deref() == Some(row.id.as_str());
+                    }
+                }
                 MachineSectionView {
                     family: family_key(family),
                     process: family.process(),
@@ -333,13 +368,9 @@ impl Session {
                     MachineRowView {
                         id: p.id.clone(),
                         name: p.values.name.clone(),
-                        line2: format!(
-                            "{} × {} mm · {}",
-                            number(p.work_area.width.as_mm()),
-                            number(p.work_area.height.as_mm()),
-                            curvyo_laser_core::job::name(p.values.output_format)
-                        ),
+                        line2: laser_line2(p),
                         builtin,
+                        used: false,
                         fields: fields::laser_fields(p, builtin),
                         connection: (!builtin).then(|| ConnectionView {
                             connector_address: p.connection.connector_address.clone(),
@@ -365,6 +396,7 @@ impl Session {
                             p.values.output_format.label()
                         ),
                         builtin,
+                        used: false,
                         fields: fields::plotter_fields(&p.values, builtin),
                         connection: plotter_connection(p, builtin),
                         work_areas: Some(work_area_views(&p.values.work_areas)),
@@ -386,6 +418,7 @@ impl Session {
                             p.values.output_format.label()
                         ),
                         builtin,
+                        used: false,
                         fields: fields::embroidery_fields(&p.values, builtin),
                         connection: None,
                         work_areas: Some(work_area_views(&p.values.work_areas)),
@@ -401,13 +434,9 @@ impl Session {
                     MachineRowView {
                         id: p.id.clone(),
                         name: p.values.name.clone(),
-                        line2: format!(
-                            "{} × {} mm · {}",
-                            number(p.values.work_area.width.as_mm()),
-                            number(p.values.work_area.height.as_mm()),
-                            p.values.output_format.label()
-                        ),
+                        line2: cnc_line2(p),
                         builtin,
+                        used: false,
                         fields: fields::cnc_fields(&p.values, builtin),
                         connection: cnc_connection(p, builtin),
                         work_areas: None,

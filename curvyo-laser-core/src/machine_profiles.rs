@@ -14,6 +14,8 @@ pub const MAX_RECORDS: usize = 1_000;
 #[derive(Debug, Clone, PartialEq)]
 pub struct MachineProfiles {
     builtin: MachineProfile,
+    /// The maker deleted the built-in (ADR 0101): it is not listed and not found.
+    builtin_hidden: bool,
     user: Vec<MachineProfile>,
     damaged: usize,
     newer: usize,
@@ -27,6 +29,7 @@ impl Default for MachineProfiles {
     fn default() -> Self {
         Self {
             builtin: MachineProfile::generic_laser(),
+            builtin_hidden: false,
             user: Vec::new(),
             damaged: 0,
             newer: 0,
@@ -112,11 +115,22 @@ impl MachineProfiles {
         notices
     }
 
-    /// The profile `id`, the built-in included.
+    /// Hides or shows the built-in (ADR 0101): a hidden one is neither listed nor found.
+    pub const fn set_builtin_hidden(&mut self, hidden: bool) {
+        self.builtin_hidden = hidden;
+    }
+
+    /// Whether the built-in is hidden.
+    #[must_use]
+    pub const fn builtin_hidden(&self) -> bool {
+        self.builtin_hidden
+    }
+
+    /// The profile `id`, the built-in included unless it is hidden.
     #[must_use]
     pub fn find(&self, id: &str) -> Option<&MachineProfile> {
         if id == GENERIC_LASER_ID {
-            return Some(&self.builtin);
+            return (!self.builtin_hidden).then_some(&self.builtin);
         }
         self.user.iter().find(|profile| profile.id == id)
     }
@@ -137,7 +151,9 @@ impl MachineProfiles {
             .map(|profile| (profile.values.name.to_lowercase(), profile))
             .collect();
         user.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.id.cmp(&b.1.id)));
-        std::iter::once(&self.builtin)
+        (!self.builtin_hidden)
+            .then_some(&self.builtin)
+            .into_iter()
             .chain(user.into_iter().map(|(_, profile)| profile))
             .collect()
     }
@@ -145,7 +161,8 @@ impl MachineProfiles {
     /// Whether any profile, the built-in included, has the name `name`.
     #[must_use]
     pub fn name_taken(&self, name: &str) -> bool {
-        self.builtin.values.name == name || self.user.iter().any(|p| p.values.name == name)
+        (!self.builtin_hidden && self.builtin.values.name == name)
+            || self.user.iter().any(|p| p.values.name == name)
     }
 
     /// Adds or replaces the user profile `profile` (Save as profile; a copy's id from another
@@ -352,6 +369,22 @@ mod tests {
             vec!["2 profiles have an older format. They were left as they are.".to_owned()]
         );
         assert!(two.load_notices().iter().all(|n| n.len() <= 70));
+    }
+
+    #[test]
+    fn a_hidden_built_in_is_neither_listed_nor_found_nor_a_taken_name() {
+        let mut library = MachineProfiles::load(&[record(1, "K40")]);
+        library.set_builtin_hidden(true);
+        assert!(library.find(GENERIC_LASER_ID).is_none());
+        assert!(!library.name_taken("Generic laser"));
+        let names: Vec<&str> = library
+            .listed()
+            .iter()
+            .map(|p| p.values.name.as_str())
+            .collect();
+        assert_eq!(names, vec!["K40"]);
+        library.set_builtin_hidden(false);
+        assert!(library.find(GENERIC_LASER_ID).is_some());
     }
 
     #[test]

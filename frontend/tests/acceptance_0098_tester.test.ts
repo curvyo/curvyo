@@ -244,7 +244,7 @@ test("AC15: a maker's laser is edited in the Machines tab (rename, delete), Gene
       follow: null,
     };
     return render("/src/components/workbench/MachinesTab.tsx", "MachinesTab", {
-      workbenches: { machines: { view, sizeApi: () => ({}) } },
+      workbenches: { machines: { predefined: () => [], view, sizeApi: () => ({}) } },
       onReturnFocus: noop,
     });
   };
@@ -253,7 +253,8 @@ test("AC15: a maker's laser is edited in the Machines tab (rename, delete), Gene
   assert.match(html, /aria-label="Garage, "/);
   assert.match(html, /aria-label="Duplicate Generic laser"/);
   assert.match(html, /aria-label="Delete Garage"/);
-  assert.doesNotMatch(html, /aria-label="Delete Generic laser"/, "hidden, not disabled");
+  // `specs/0171` criterion 2: a built-in has its Delete too.
+  assert.match(html, /aria-label="Delete Generic laser"/);
 });
 
 // ---- criterion 18 a: the registry keyed by kind ------------------------------------------------

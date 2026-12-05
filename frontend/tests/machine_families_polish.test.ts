@@ -97,8 +97,12 @@ test("P1 2, P2 12: the Machines tab words a built-in's values and puts Add page 
     ],
     follow: null,
   };
+  // Rows are closed until opened (`specs/0171` criterion 6): the maker's open rows come from storage.
+  (globalThis as Record<string, unknown>).window = {
+    localStorage: { getItem: () => JSON.stringify(["c0", "c1"]), setItem: () => undefined },
+  };
   const html = await render("/src/components/workbench/MachinesTab.tsx", "MachinesTab", {
-    workbenches: { machines: { view, sizeApi: () => ({}) }, addPage: noop },
+    workbenches: { machines: { predefined: () => [], view, sizeApi: () => ({}) }, addPage: noop },
     onReturnFocus: noop,
   });
   assert.match(html, /Size<\/span><span[^>]*>600 × 400 mm/);

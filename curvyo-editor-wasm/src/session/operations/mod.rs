@@ -31,6 +31,8 @@ pub(in crate::session) mod path_marks;
 pub(in crate::session) mod path_options;
 #[cfg(test)]
 mod path_options_tests;
+#[cfg(test)]
+mod pill_kinds_tests;
 mod pill_remove;
 #[cfg(test)]
 mod pill_remove_tests;

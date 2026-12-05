@@ -16,10 +16,12 @@ use super::super::work_area::{WORK_AREA_FIELD, area_value};
 pub(in crate::session) const PICK_PROFILE_LABEL: &str = "pick_profile";
 
 impl Session {
-    /// Every plotter profile the pick lists: the built-ins, then the maker's (criterion 2).
+    /// Every plotter profile the pick lists: the built-ins not deleted (ADR 0101), then the maker's
+    /// (criterion 2).
     pub(in crate::session) fn plotter_profiles(&self) -> Vec<CutterProfile> {
         let mut out: Vec<CutterProfile> = BUILTINS
             .iter()
+            .filter(|b| !self.manufacturing.machine.hidden.contains(b.id))
             .map(curvyo_cutter_core::Builtin::profile)
             .collect();
         out.extend(self.manufacturing.plotter.profiles.iter().cloned());
@@ -27,7 +29,9 @@ impl Session {
     }
 
     pub(in crate::session) fn plotter_profile(&self, id: &str) -> Option<CutterProfile> {
-        builtin(id).or_else(|| self.manufacturing.plotter.find(id).cloned())
+        builtin(id)
+            .filter(|_| !self.manufacturing.machine.hidden.contains(id))
+            .or_else(|| self.manufacturing.plotter.find(id).cloned())
     }
 
     /// Add page with Plotter (criterion 1): "Plotter N" with the copy of `profile` (else the

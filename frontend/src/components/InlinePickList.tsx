@@ -1,13 +1,18 @@
 import { ChevronDown, ChevronUp, type LucideIcon } from "lucide-react";
 import { SMALL_GLYPH } from "@/components/ui/looks";
-import { useId, useRef, useState } from "react";
+import { createElement, type ElementType, useId, useRef, useState } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 
-/** One row of an inline pick list: a name and a muted detail at the right. */
+/** One row of an inline pick list: a name and a muted detail at the right; a heading row
+ * (`specs/0171` UX MP9) only names the group below it: no press, no focus, the arrows skip it. */
 export interface PickRow {
   id: string;
   name: string;
   detail: string;
+  /** A group heading, not a choice. */
+  heading?: boolean;
+  /** The heading's glyph. */
+  icon?: ElementType;
 }
 
 
@@ -103,7 +108,17 @@ export function InlinePickList({
           }}
         >
           {emptyNote ? <div className="px-2 py-1 text-xs text-[var(--panel-muted-fg)]">{emptyNote}</div> : null}
-          {rows.map((row) => (
+          {rows.map((row) =>
+            row.heading ? (
+              <div
+                key={row.id}
+                role="presentation"
+                className="flex h-6 items-center gap-1 px-2 text-xs font-semibold text-[var(--panel-muted-fg)]"
+              >
+                {row.icon ? createElement(row.icon, { ...SMALL_GLYPH, "aria-hidden": true }) : null}
+                {row.name}
+              </div>
+            ) : (
             <Tooltip key={row.id} side="bottom" content={row.name}>
               <div
                 role="option"
@@ -122,7 +137,8 @@ export function InlinePickList({
                 <span className="tabular-nums text-[var(--panel-muted-fg)]">{row.detail}</span>
               </div>
             </Tooltip>
-          ))}
+            ),
+          )}
         </div>
       )}
     </>

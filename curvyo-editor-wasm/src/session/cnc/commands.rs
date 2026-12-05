@@ -21,6 +21,7 @@ impl Session {
     pub(in crate::session) fn cnc_profiles(&self) -> Vec<CncProfile> {
         let mut out: Vec<CncProfile> = BUILTINS
             .iter()
+            .filter(|b| !self.manufacturing.machine.hidden.contains(b.id))
             .map(curvyo_cnc_core::Builtin::profile)
             .collect();
         out.extend(self.manufacturing.cnc.profiles.iter().cloned());
@@ -28,7 +29,9 @@ impl Session {
     }
 
     pub(in crate::session) fn cnc_profile(&self, id: &str) -> Option<CncProfile> {
-        builtin(id).or_else(|| self.manufacturing.cnc.find(id).cloned())
+        builtin(id)
+            .filter(|_| !self.manufacturing.machine.hidden.contains(id))
+            .or_else(|| self.manufacturing.cnc.find(id).cloned())
     }
 
     /// Add page with CNC (criterion 1): "CNC N" with the copy of `profile` (else the Generic GRBL
