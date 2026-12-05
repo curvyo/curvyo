@@ -40,6 +40,7 @@ mod interior;
 mod measured_polyline;
 mod medial_axis;
 mod nib_sweep;
+mod node_turn;
 mod offset;
 mod offset_finish;
 mod offset_pieces;
@@ -53,6 +54,7 @@ mod outline_touch;
 mod path_measure;
 mod path_nesting;
 mod path_order;
+mod path_simplify;
 mod pattern;
 mod point_fit;
 mod point_um;
@@ -96,6 +98,7 @@ pub use interior::{OutlineTriple, contains_point_in_outlines};
 pub use measured_polyline::MeasuredPolyline;
 pub use medial_axis::CentreLineError;
 pub use nib_sweep::{NIB_THICKNESS, NibSweepError, nib_sweep_outline};
+pub use node_turn::{DEFAULT_CORNER_DEGREES, is_corner, node_turn};
 pub use offset::{
     OffsetAnchor, OffsetError, OffsetJoin, OffsetOutlines, offset, offset_distance_is_zero,
 };
@@ -108,6 +111,10 @@ pub use path_measure::{PathMeasure, PathSample};
 pub use path_nesting::{NestPath, path_parents};
 pub use path_order::{
     OrderPath, OrderUnit, OrderedRun, PathEntry, nearest_order, order_paths, path_run, path_starts,
+};
+pub use path_simplify::{
+    Progress, Simplified, SimplifiedNode, SimplifyJob, SimplifyOptions, SimplifyOutline,
+    simplify_outlines,
 };
 pub use pattern::{
     PATTERN_MAX_PIECES, PATTERN_MAX_WORK, PATTERN_NOTE_PIECES, PatternError, PatternFrame,

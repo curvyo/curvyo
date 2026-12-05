@@ -77,14 +77,15 @@ pub fn refit_outlines(rings: &[Vec<OffsetAnchor>], tolerance: Tolerance) -> Vec<
                     .map_or_else(|| ring.clone(), |(a, _)| a.clone())
             })
             .collect();
-        let runs: BTreeSet<(usize, usize)> = crossings::crossing_nodes(&written)
-            .into_iter()
-            .filter_map(|(ring, node)| {
-                current[ring]
-                    .as_ref()
-                    .map(|(_, owners)| (ring, owners[node]))
-            })
-            .collect();
+        let runs: BTreeSet<(usize, usize)> =
+            crossings::crossing_nodes(&written, &vec![true; written.len()])
+                .into_iter()
+                .filter_map(|(ring, node)| {
+                    current[ring]
+                        .as_ref()
+                        .map(|(_, owners)| (ring, owners[node]))
+                })
+                .collect();
         // Per ring, its crossing runs are followed more closely; a ring none of whose crossing
         // runs can be (they keep their points) stays as it came.
         let mut stuck: BTreeSet<usize> = runs.iter().map(|&(ring, _)| ring).collect();
