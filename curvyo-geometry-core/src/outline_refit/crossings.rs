@@ -23,17 +23,28 @@ pub(crate) fn crossing_nodes(
     rings: &[Vec<OffsetAnchor>],
     closed: &[bool],
 ) -> BTreeSet<(usize, usize)> {
+    let mut found = crossing_nodes_pass(rings, closed, false);
+    found.extend(crossing_nodes_pass(rings, closed, true));
+    found
+}
+
+/// [`crossing_nodes`] for one of its two samplings (`uniform` or not), so a stepped job can spend
+/// them in separate calls.
+#[must_use]
+pub(crate) fn crossing_nodes_pass(
+    rings: &[Vec<OffsetAnchor>],
+    closed: &[bool],
+    uniform: bool,
+) -> BTreeSet<(usize, usize)> {
     let mut found = BTreeSet::new();
-    for uniform in [false, true] {
-        let sampled: Vec<(Vec<Point>, Vec<usize>)> = rings
-            .iter()
-            .zip(closed)
-            .map(|(ring, &closed)| sample(ring, uniform, closed))
-            .collect();
-        let polylines: Vec<Vec<Point>> = sampled.iter().map(|(p, _)| p.clone()).collect();
-        for (ring, segment) in crossing_segments(&polylines, closed) {
-            found.insert((ring, sampled[ring].1[segment]));
-        }
+    let sampled: Vec<(Vec<Point>, Vec<usize>)> = rings
+        .iter()
+        .zip(closed)
+        .map(|(ring, &closed)| sample(ring, uniform, closed))
+        .collect();
+    let polylines: Vec<Vec<Point>> = sampled.iter().map(|(p, _)| p.clone()).collect();
+    for (ring, segment) in crossing_segments(&polylines, closed) {
+        found.insert((ring, sampled[ring].1[segment]));
     }
     found
 }

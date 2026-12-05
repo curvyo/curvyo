@@ -96,7 +96,6 @@ fn a_hundred_thousand_nodes_step_in_frames_and_cancel_at_once() {
 }
 
 #[test]
-#[ignore = "open (0172 3a.6): the last step of one 100000-node outline (join, deviation, crossing guard) takes about 35 ms of thread CPU, over one frame"]
 fn the_last_step_of_a_hundred_thousand_nodes_stays_within_a_frame() {
     let mut session = session_with(100_000);
     assert!(session.simplify_open());
