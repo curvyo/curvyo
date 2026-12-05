@@ -18,6 +18,7 @@ mod align_labels;
 mod align_plan;
 mod anchor_id_minter;
 mod angle_snap;
+mod axis_lock;
 mod boolean;
 mod break_apart;
 mod clone_colours;
@@ -406,6 +407,7 @@ pub mod instance_warnings;
 pub mod path_box_marks;
 pub mod series;
 pub mod sketch_dimension_geometry;
+pub use axis_lock::Axis;
 pub use blob_merge::{BLOB_OVERLAP_MM2, BlobMerge, blob_merge, is_blob_shape};
 pub use clip::{
     ClipAvailability, ClipMask, NOT_A_CLIP_NOTICE, SetClipNote, clip_area_of, clip_availability,
@@ -641,10 +643,10 @@ pub use select_bar_arc::{
     CurveBarState, EllipseBarState, GreyReason, RandomizedBarState, RoundedBarState,
 };
 pub use select_tool::{
-    Axis, EntryKey, GestureKind, GestureShape, KeyEntryRefusal, LiveEdit, LiveGesture,
-    MoveEntryMode, MoveResolution, PressTarget, SelectDoubleClickOutcome, SelectPointerDownOutcome,
-    SelectTool, TransformHandleTolerances, classify_press, classify_press_with_artwork,
-    double_click, double_click_in, entry_anchor,
+    EntryKey, GestureKind, GestureShape, KeyEntryRefusal, LiveEdit, LiveGesture, MoveEntryMode,
+    MoveResolution, PressTarget, SelectDoubleClickOutcome, SelectPointerDownOutcome, SelectTool,
+    TransformHandleTolerances, classify_press, classify_press_with_artwork, double_click,
+    double_click_in, entry_anchor,
 };
 pub use selection::NodeSelection;
 pub use selection_kind::{object_kind_code, selection_kind_codes};
