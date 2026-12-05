@@ -342,6 +342,7 @@ mod shape_arc_codec;
 mod shape_codec;
 mod shape_radii;
 mod shapes;
+mod small_path_removal;
 mod smooth_handles;
 mod snapping;
 mod stroke_to_path_write;
@@ -542,6 +543,7 @@ pub use ring_random::Randomized;
 pub use ring_rounded::{Q_C, Rounded, effective_rounded, rounded_bounds};
 pub use seed::{Seed, splitmix64};
 pub use shapes::ShapeEditError;
+pub use small_path_removal::{SmallPathRemoval, SmallPathRemovalError};
 pub use smooth_handles::smooth_corner_handles;
 pub use snapping::{DocumentSnapping, GridSnapPoint};
 pub use stroke_to_path_write::{

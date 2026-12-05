@@ -176,6 +176,7 @@ mod pen_entry_text;
 mod pen_sample;
 mod pen_target;
 mod reverse_plan;
+mod small_paths;
 pub use evaluate_path::{
     EvaluatePathError, SPIRO_TOLERANCE, evaluate_bspline_nodes, evaluate_object, evaluate_path,
     evaluate_spiro_nodes, solve_spiro_nodes, spiro_shape_nodes, stretch,
@@ -678,6 +679,7 @@ pub use shape_rounded_edit::{
 pub use shape_tool_common::{CreateOutcome, CreatePreview};
 pub use skew_entry::SkewEntry;
 pub use skew_math::{SkewFrame, skew_angle, skew_factor, skew_frame};
+pub use small_paths::{SmallPathPlan, SmallPaths};
 pub use snapping::{
     AxisProbe, HeldSnap, MarkerLine, PAGE_FRACTIONS, SnapCurve, SnapExclusions, SnapMarker,
     SnapProbe, SnapResult, SnapSettings, SnapState, SnapTarget, SnapTargets, TargetAxis,

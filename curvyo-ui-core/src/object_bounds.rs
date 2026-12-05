@@ -19,7 +19,7 @@ use crate::hit_test::segment_pairs;
 /// The tight bounds of a closed or open chain of anchors given as
 /// `(point, handle_in, handle_out)`: the union of every segment's own
 /// extrema.
-fn anchors_bounds(anchors: &[(Point, Vec2, Vec2)], closed: bool) -> (Point, Point) {
+pub(crate) fn anchors_bounds(anchors: &[(Point, Vec2, Vec2)], closed: bool) -> (Point, Point) {
     let mut min = Point::new(f64::INFINITY, f64::INFINITY);
     let mut max = Point::new(f64::NEG_INFINITY, f64::NEG_INFINITY);
     for (i, j) in segment_pairs(anchors.len(), closed) {
