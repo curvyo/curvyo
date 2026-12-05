@@ -134,6 +134,14 @@ export interface NodeToolbarState {
   segmentSelected: boolean;
 }
 
+/** The Direction group's state: the view toggle and whether Reverse direction acts now. */
+export interface DirectionState {
+  showing: boolean;
+  reverseEnabled: boolean;
+}
+
+const EMPTY_DIRECTION: DirectionState = { showing: false, reverseEnabled: false };
+
 const EMPTY_TOOLBAR_STATE: NodeToolbarState = {
   canInsert: false,
   canDelete: false,
@@ -688,6 +696,11 @@ export interface EditorSession {
   containerRef: React.RefObject<HTMLDivElement | null>;
   tool: Tool;
   nodeToolbarState: NodeToolbarState;
+  /** The path direction view and Reverse direction (`0172`). */
+  direction: DirectionState;
+  setShowDirection: (on: boolean) => void;
+  /** Reverses the selected paths; what was skipped, for the notice. */
+  reverseDirection: () => { reversed: number; locked: number; hidden: number; notPaths: number };
   /** The polygon/star tool-options bar's current mode. */
   polyStarMode: PolyStarMode;
   /** The polygon/star tool-options bar's current point count. */
@@ -1106,6 +1119,7 @@ export function useEditorSession(
   const [nodeToolbarState, setNodeToolbarState] = useState<NodeToolbarState>(
     EMPTY_TOOLBAR_STATE,
   );
+  const [direction, setDirection] = useState<DirectionState>(EMPTY_DIRECTION);
   const [polyStarMode, setPolyStarModeState] = useState<PolyStarMode>("polygon");
   const [polyStarPointCount, setPolyStarPointCountState] = useState(6);
   const [polyStarRatio, setPolyStarRatioState] = useState(0.5);
@@ -1265,6 +1279,10 @@ export function useEditorSession(
     sketchWorkbenchRef.current = nextSketch.workbench === "sketch";
     setSketchView(nextSketch);
     setNodeToolbarState(readToolbarState(session.node_toolbar_state()));
+    setDirection((previous) => {
+      const next = { showing: session.show_direction(), reverseEnabled: session.reverse_enabled() };
+      return previous.showing === next.showing && previous.reverseEnabled === next.reverseEnabled ? previous : next;
+    });
     setPolyStarModeState(session.poly_star_mode() as PolyStarMode);
     setPolyStarPointCountState(session.poly_star_point_count());
     setPolyStarRatioState(session.poly_star_ratio());
@@ -2042,6 +2060,25 @@ export function useEditorSession(
     const moved = sessionRef.current?.join_selected() ?? 0;
     syncFromSession();
     return moved;
+  }, [syncFromSession]);
+
+  const setShowDirection = useCallback(
+    (on: boolean) => {
+      sessionRef.current?.set_show_direction(on);
+      syncFromSession();
+    },
+    [syncFromSession],
+  );
+
+  const reverseDirection = useCallback(() => {
+    const result = sessionRef.current?.reverse_direction();
+    syncFromSession();
+    return {
+      reversed: result?.reversed ?? 0,
+      locked: result?.locked ?? 0,
+      hidden: result?.hidden ?? 0,
+      notPaths: result?.not_paths ?? 0,
+    };
   }, [syncFromSession]);
 
   const splitSelected = useCallback((): string => {
@@ -3404,6 +3441,9 @@ export function useEditorSession(
     containerRef,
     tool,
     nodeToolbarState,
+    direction,
+    setShowDirection,
+    reverseDirection,
     polyStarMode,
     polyStarPointCount,
     polyStarRatio,

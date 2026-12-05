@@ -149,6 +149,12 @@ export function PenApp() {
         makeCurve: editor.makeCurve,
         joinSelected: editor.joinSelected,
         splitSelected: editor.splitSelected,
+        direction: {
+          showing: editor.direction.showing,
+          reverseEnabled: editor.direction.reverseEnabled,
+          toggle: () => editor.setShowDirection(!editor.direction.showing),
+          reverse: editor.reverseDirection,
+        },
       }}
       widthEdit={<WidthEditToggle editor={editor} inBar tall />}
     />
