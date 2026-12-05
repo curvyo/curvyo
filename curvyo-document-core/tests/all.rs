@@ -371,6 +371,8 @@ mod placed_pages;
 mod randomized_0145;
 #[path = "raster_engraving_format.rs"]
 mod raster_engraving_format;
+#[path = "remove_small_paths_0172.rs"]
+mod remove_small_paths_0172;
 #[path = "replace_with_path_at.rs"]
 mod replace_with_path_at;
 #[path = "replace_with_pieces.rs"]
