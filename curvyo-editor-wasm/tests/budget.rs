@@ -121,6 +121,8 @@ mod manufacturing_budget;
 mod move_versus_edit_budget;
 #[path = "multi_object_transform_budgets.rs"]
 mod multi_object_transform_budgets;
+#[path = "node_axis_lock_0172_cpu_time.rs"]
+mod node_axis_lock_0172_cpu_time;
 #[path = "node_marquee_interactivity.rs"]
 mod node_marquee_interactivity;
 #[path = "open_outlines_interactivity.rs"]

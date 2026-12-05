@@ -586,6 +586,7 @@ jobs:
           -p curvyo-geometry-core --test budget -- pattern_cpu_time:: --nocapture --test-threads=1
           -p curvyo-editor-wasm --test budget -- stroke_to_path_budget:: --nocapture
           -p curvyo-editor-wasm --test budget -- centre_lines_cpu_time:: --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- node_axis_lock_0172_cpu_time:: --nocapture --test-threads=1
           -p curvyo-editor-wasm --test budget -- weld_budget:: --nocapture
           -p curvyo-editor-wasm --test budget -- fuse_budget:: --nocapture
           -p curvyo-editor-wasm --test budget -- trace_mask_budget:: --nocapture
