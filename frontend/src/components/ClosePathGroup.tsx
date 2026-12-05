@@ -22,6 +22,9 @@ interface ClosePathGroupProps {
   onReturnFocus: () => void;
   tool: string;
   selectionCount: number;
+  /** A keyboard press ran the command: the bar moves focus when the group leaves the tree
+   * (`0172` criterion 18). */
+  onKeyboardPress?: () => void;
 }
 
 /**
@@ -38,11 +41,13 @@ export function ClosePathGroup({
   onReturnFocus,
   tool,
   selectionCount,
+  onKeyboardPress,
 }: ClosePathGroupProps) {
   const dimmed = closeDimmed(state);
   const { notice, show } = useActionNotice(tool, selectionCount, () => {});
   return (
     <>
+      <div className="mx-1 h-5 w-px bg-border" aria-hidden />
       <div className="relative flex items-center gap-1">
         <div role="group" aria-label="Close path" className="flex items-center gap-1">
           <span className="px-1 text-xs text-[var(--panel-muted-fg)]">Close path</span>
@@ -78,6 +83,8 @@ export function ClosePathGroup({
                   // `detail` is 0 for keyboard activation, 1 or more for a mouse click.
                   if (event.detail > 0) {
                     onReturnFocus();
+                  } else {
+                    onKeyboardPress?.();
                   }
                 }}
                 className={buttonClass("secondary", "bar")}

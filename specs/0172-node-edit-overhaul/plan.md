@@ -53,41 +53,41 @@ bindings), `curvyo-render-core` (`move_axes.rs` reuse only), `frontend` (`NodeTo
 `lib/penText.ts`, rail tooltip), docs.
 
 Tasks (all sequential):
-- [ ] 1.1 `[H]` Behaviour-preserving move of `lock_axis`, `Axis`, `AXIS_TIE_EPSILON_MM` to
+- [x] 1.1 `[H]` Behaviour-preserving move of `lock_axis`, `Axis`, `AXIS_TIE_EPSILON_MM` to
   `curvyo-ui-core/src/axis_lock.rs` (doc comment "The axis-locked displacement of every drag"); Select move and
   `segment_bend.rs` import it; `Axis` still exported. Test first: the existing `lock_axis` unit tests move with
   it and stay green unchanged. (N1; AC 1 premise, AC 8)
-- [ ] 1.2 `[H]` Move the Join rules out of `node_tool.rs` into `node_tool/join.rs` as the debt entry asks, so the
+- [x] 1.2 `[H]` Move the Join rules out of `node_tool.rs` into `node_tool/join.rs` as the debt entry asks, so the
   new code does not grow the oversize file; tests unchanged. Update `docs/technical-debt.md` row. (N1)
-- [ ] 1.3 `[O]` `node_tool/axis_drag.rs`: node-drag displacement = `lock_axis` of the move from the press point
+- [x] 1.3 `[O]` `node_tool/axis_drag.rs`: node-drag displacement = `lock_axis` of the move from the press point
   (axis re-chosen every move, tie keeps the previous axis, no latch); all selected nodes move by the locked d;
   handles keep offsets; snap correction added after the lock with the locked component zeroed
   (`MoveDrag::resolve` pattern). `live_drag(cursor, shift)` takes Shift only after the drag threshold
   (Shift at the press stays "add to selection"). Tests first (unit): 50,50 to 80,53 gives 80,50, then to 82,90
   gives 50,90 (AC 1); handles/other nodes unchanged (AC 2); Shift at press vs on move (AC 3); snap target 0.3 mm off
   the locked row ignored (AC 5); net displacement < 1e-9 writes nothing (AC 7). (AC 1, 2, 3, 5, 7)
-- [ ] 1.4 `[O]` Handle drag lock (Frage 528 A): lock the handle end's displacement, then `resolve_handle_pair`
+- [x] 1.4 `[O]` Handle drag lock (Frage 528 A): lock the handle end's displacement, then `resolve_handle_pair`
   unchanged. Test first: Symmetric node, out-handle (+10,+10) dragged with Shift to (+25,+12) gives out (+25,+10),
   in (-25,-10). (AC 4)
-- [ ] 1.5 `[S]` Session wiring: `Session` passes Shift (pointer move + window key events; WebKitGTK corrects at the
+- [x] 1.5 `[S]` Session wiring: `Session` passes Shift (pointer move + window key events; WebKitGTK corrects at the
   next move as `0031` AC 13); draw the Select tool's origin axes, Lock badge and "Δ x, y mm" readout for node and
   handle drags through `session/move_indicators.rs` / `render-core/move_axes.rs` (no copy); all cleared on release,
   Escape and Shift up; one commit (`move_anchors` / `set_handle`) on release, Escape writes nothing; marquee and
   bend unchanged. Session test `node_axis_lock_0172.rs`: badge/axes present while locked, gone after Shift up,
   Escape, release; single history step. (AC 6, 7, 8)
-- [ ] 1.6 `[O]` CPU-time test `cpu_time/node_axis_lock_0172.rs`: 5000-node path, 1 node selected, scripted locked
+- [x] 1.6 `[O]` CPU-time test `cpu_time/node_axis_lock_0172.rs`: 5000-node path, 1 node selected, scripted locked
   moves, thread CPU time per frame under 20 ms (50 fps). Written before any optimisation; fix only if red. (AC 9)
-- [ ] 1.7 `[S]` `ui-core/src/node_nudge.rs`: pure function returning the `move_anchors` moves or the "too far"
+- [x] 1.7 `[S]` `ui-core/src/node_nudge.rs`: pure function returning the `move_anchors` moves or the "too far"
   refusal, reading the `0044` distances (1 mm, 10 mm) and the 1e7 mm bound from `nudge.rs` (no copied constants);
   handles go with nodes; compound-path outline nodes work (AC 12). Tests first: right/down signs, Shift 10 mm,
   ±1e7 refusal gives no move, a selected segment or handle only gives nothing. (AC 10, 12, 13)
-- [ ] 1.8 `[S]` `key_table.rs`: `KeyState.nodes_selected`; `KeyAction::NudgeNodes(Arrow)` in the Node tool with the
+- [x] 1.8 `[S]` `key_table.rs`: `KeyState.nodes_selected`; `KeyAction::NudgeNodes(Arrow)` in the Node tool with the
   Select gate and modifier rule (Ctrl/Alt/Cmd not consumed); Node tool, no node selected: `Ignore`, objects do not
   move; Select/Offset branch untouched. Session `node_nudge` uses `NudgeRun` so a held key is one step, each
   auto-repeat moves again; the "Δ 3.0, 0.0 mm" readout and the "Too far from the document..." notice as the
   Select nudge. Unit tests in `key_table.rs` (gate truth table) and session test `node_nudge_0172.rs` (one step per
   held key, compound outline, no-node case, Select tool unchanged). (AC 10 to 15)
-- [ ] 1.9 `[S]` Close path: `closePathShown(state)` in `lib/penText.ts` (sum of the four counts > 0, per the N3
+- [x] 1.9 `[S]` Close path: `closePathShown(state)` in `lib/penText.ts` (sum of the four counts > 0, per the N3
   check above); `NodeToolbar.tsx` renders `ClosePathGroup` only when shown and puts it **last** in the bar, its
   leading divider part of the group; no `hidden`/placeholder. Focus rule (UX §3): a keyboard press
   (`event.detail === 0`) sets a flag, `NodeToolbar` focuses the last button of its context bar in a layout effect
@@ -96,7 +96,7 @@ Tasks (all sequential):
   `closeDimmed` true), 3-node open, closed plus open mix; render test (existing test helper) that the group is
   absent for a closed rectangle path, an ellipse primitive, a closed compound. Rust: unit test in
   `close_path.rs` that closed outlines never reach the counts (pins the N3 fact). (AC 16 to 19)
-- [ ] 1.10 `[S]` Docs: `docs/design-system.md` rows (UX §14 slice 1 items: Close path group moved last,
+- [x] 1.10 `[S]` Docs: `docs/design-system.md` rows (UX §14 slice 1 items: Close path group moved last,
   "Bend readout and badge" shared, Node rail tooltip, shortcut rows "Keep a node or handle drag on one axis" and
   "Nudge nodes"); spec criterion 1 wording (cite `lock_axis`) and criterion 32 are the PO's, not mine.
 

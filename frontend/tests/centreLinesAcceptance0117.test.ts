@@ -343,8 +343,9 @@ describe("centre lines entry points (tester, 0117 criterion 1)", () => {
     const groups = [...node.matchAll(/role="group" aria-label="Centre lines"/g)].map((m) => m.index ?? 0);
     assert.equal(groups.length, 2, "the group in the bar and in the clone-only state");
     const bar = groups[1];
-    assert.ok(node.lastIndexOf("<ClosePathGroup", bar) > 0 && node.lastIndexOf("<ClosePathGroup", bar) < bar, "after Close path");
+    // `0172` criterion 18 moved Close path to the end of the bar: Centre lines, Edit width, Close path.
     assert.ok(node.indexOf("{widthEdit}", bar) > bar, "before Edit width");
+    assert.ok(node.indexOf("<ClosePathGroup", node.indexOf("{widthEdit}", bar)) > 0, "Close path last");
     const item = node.lastIndexOf("{centreLines?.shown ?");
     const tail = node.slice(item, node.indexOf("</ContextMenu.Content>", item));
     assert.match(tail, /^[^]*?<ContextMenu\.Separator[^]*?<ContextMenu\.Item[^]*?CENTRE_LINES_LABEL/, "separator, then the item");
