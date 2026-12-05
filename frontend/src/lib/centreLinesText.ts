@@ -180,7 +180,9 @@ export function centreFieldStep(field: CentreFieldSpec, value: number, steps: nu
 /** How the field shows `value`: "20", "6.0", "0.30" without trailing noise ("6.25" typed). */
 export function centreFieldText(field: CentreFieldSpec, value: number): string {
   const shown = value.toFixed(field.digits);
-  const typed = value.toFixed(2);
+  // A typed value keeps up to the field's own decimals (at least two): a 3-decimal Tolerance of
+  // 0.101 mm shows "0.101", not "0.1".
+  const typed = value.toFixed(Math.max(2, field.digits));
   return Number(typed) !== Number(shown) ? String(Number(typed)) : shown.replace("-", "−");
 }
 

@@ -15,7 +15,7 @@ import {
   Triangle,
   Minus as MakeLineIcon,
 } from "lucide-react";
-import { GLYPH } from "@/components/ui/looks";
+import { GLYPH, PRESSED } from "@/components/ui/looks";
 import { ContextMenu } from "radix-ui";
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 
@@ -52,6 +52,8 @@ export interface NodeActions {
     toggle: () => void;
     /** Reverses the selected paths; what was skipped, for the notice. */
     reverse: () => SkippedCounts;
+    /** After a mouse press of the toggle the keyboard goes back to the canvas (toggle rule). */
+    onReturnFocus?: () => void;
   };
   /** The Reduce group (`0172` UX notes 4): Simplify opens its bar in place. */
   reduce?: {
@@ -426,14 +428,17 @@ function JoinButton({
   );
 }
 
-/** The Node bar's tooltip: the button's name, then any further lines. */
-/** The Direction group (`0172` UX notes section 4): Show path direction (a toggle) and Reverse
- * direction (a command, dimmed with its reason, still a Tab stop). */
-/** The Reduce group (`0172` UX notes 4): Simplify. Shared by the Node and the Select bar. */
-export function ReduceGroup({ reduce, size }: { reduce: NonNullable<NodeActions["reduce"]>; size: string }) {
+/** A group's own leading divider (`0172` UX notes 2.1), so a group not in the tree takes it along. */
+function GroupDivider({ color }: { color?: string }) {
+  return <div className={`mx-1 h-5 w-px ${color === undefined ? "bg-border" : ""}`} style={color === undefined ? undefined : { background: color }} aria-hidden />;
+}
+
+/** The Reduce group (`0172` UX notes 4): Simplify, Smart simplify and Remove small paths, shared
+ * by the Node and the Select bar. */
+export function ReduceGroup({ reduce, size, dividerColor }: { reduce: NonNullable<NodeActions["reduce"]>; size: string; dividerColor?: string }) {
   return (
     <>
-      <div className="mx-1 h-5 w-px bg-border" aria-hidden />
+      <GroupDivider color={dividerColor} />
       <div role="group" aria-label="Reduce" className="flex items-center gap-1">
         <SimplifyButton enabled={reduce.simplifyEnabled} onPress={reduce.simplify} size={size} />
         <SmartSimplifyButton enabled={reduce.smartEnabled} onPress={reduce.smart} size={size} />
@@ -443,27 +448,36 @@ export function ReduceGroup({ reduce, size }: { reduce: NonNullable<NodeActions[
   );
 }
 
+/** The Direction group (`0172` UX notes section 4): Show path direction (a toggle) and Reverse
+ * direction (a command, dimmed with its reason, still a Tab stop). */
 export function DirectionGroup({
   direction,
   size,
+  dividerColor,
 }: {
   direction: NodeActions["direction"];
   size: string;
+  /** The leading divider's colour where the host bar draws its own (the Select bar's 25 % icon
+   * colour); the Node bar's `bg-border` otherwise. */
+  dividerColor?: string;
 }) {
-  const { showing, reverseEnabled, toggle, reverse } = direction;
+  const { showing, reverseEnabled, toggle, reverse, onReturnFocus } = direction;
   const buttonClass = `flex ${size} items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-40 aria-disabled:hover:bg-transparent`;
   return (
     <>
-      <div className="mx-1 h-5 w-px bg-border" aria-hidden />
+      <GroupDivider color={dividerColor} />
       <div role="group" aria-label="Direction" className="flex items-center gap-1">
         <Tooltip side="bottom" content={<BarTip label="Show path direction" />}>
           <button
             type="button"
             aria-label="Show path direction"
             aria-pressed={showing}
-            onClick={toggle}
-            className={buttonClass}
-            style={showing ? { background: "var(--toolbar-icon-active-bg)" } : undefined}
+            onClick={(event) => {
+              toggle();
+              // `detail` is 0 for a key press: Space and Enter keep the focus here.
+              if (event.detail > 0) onReturnFocus?.();
+            }}
+            className={`${buttonClass} ${PRESSED} aria-pressed:hover:bg-[var(--toolbar-icon-active-bg)]`}
           >
             <Navigation2 {...GLYPH} aria-hidden />
           </button>
@@ -497,6 +511,7 @@ export function DirectionGroup({
   );
 }
 
+/** The Node bar's tooltip: the button's name, then any further lines. */
 function BarTip({ label, children }: { label: string; children?: ReactNode }) {
   return (
     <div className="max-w-[260px]">

@@ -1141,9 +1141,10 @@ function SelectDirection({
     },
   };
   return (
-    <div className="relative flex items-start">
-      <DirectionGroup direction={wrapped} size="size-7" />
-      {reduce ? <ReduceGroup reduce={reduce} size="size-7" /> : null}
+    // `py-1` like the other groups of the row: 28 px buttons 4 px below the row's top.
+    <div className="relative flex items-center py-1">
+      <DirectionGroup direction={wrapped} size="size-7" dividerColor={DIVIDER_STYLE.background} />
+      {reduce ? <ReduceGroup reduce={reduce} size="size-7" dividerColor={DIVIDER_STYLE.background} /> : null}
       <p role="status" className="sr-only">
         {notice?.text ?? ""}
       </p>

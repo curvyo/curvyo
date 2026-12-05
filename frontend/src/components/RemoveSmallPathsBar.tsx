@@ -3,10 +3,15 @@ import { type KeyboardEvent, useEffect, useRef } from "react";
 
 import { CentreField } from "@/components/CentreLinesButton";
 import { Button } from "@/components/ui/button";
+import { OperationReadout } from "@/components/SimplifyBar";
 import { Tooltip } from "@/components/ui/tooltip";
 import { GLYPH } from "@/components/ui/looks";
 import type { SmallPathsApi } from "@/hooks/useSmallPaths";
 import { SMALL_PATHS_FIELD, lockedOrHiddenReadout, smallPathsReadout, smallPathsTooltipNote } from "@/lib/nodeEditText";
+
+/** The "Smaller than" field: wide enough that the label and "1000.000 mm" never overlap (UX
+ * review). */
+const SMALLER_THAN_FIELD_WIDTH = 196;
 
 /**
  * The Remove small paths bar (`0172` UX notes 6, like the Simplify bar): it replaces the Node or
@@ -23,7 +28,7 @@ export function RemoveSmallPathsBar({ api, onApplied, onReturnFocus }: { api: Sm
   const barRef = useRef<HTMLDivElement>(null);
   // Opening puts the focus on the field (UX notes 6.1).
   useEffect(() => {
-    barRef.current?.querySelector<HTMLElement>("[role=slider]")?.focus();
+    barRef.current?.querySelector<HTMLElement>("[role=spinbutton]")?.focus();
   }, []);
   // Escape with the focus anywhere else cancels too.
   useEffect(() => {
@@ -38,7 +43,10 @@ export function RemoveSmallPathsBar({ api, onApplied, onReturnFocus }: { api: Sm
     window.addEventListener("keydown", onWindowKey);
     return () => window.removeEventListener("keydown", onWindowKey);
   }, [onReturnFocus]);
+  // Nothing under the limit: Apply is dimmed, its tooltip says why (UX notes 6.4).
+  const nothing = view.removed === 0;
   const apply = () => {
+    if (nothing) return;
     onApplied(api.apply());
     onReturnFocus();
   };
@@ -54,7 +62,8 @@ export function RemoveSmallPathsBar({ api, onApplied, onReturnFocus }: { api: Sm
       apply();
     }
   };
-  const readout = [smallPathsReadout(view.removed, view.total, view.thresholdMm), lockedOrHiddenReadout(view.lockedOrHidden)].filter((part) => part !== null).join(", ");
+  const parts = [smallPathsReadout(view.removed, view.total, view.thresholdMm), lockedOrHiddenReadout(view.lockedOrHidden)].filter((part) => part !== null);
+  const readout = parts.join(", ");
   return (
     <div
       ref={barRef}
@@ -66,10 +75,8 @@ export function RemoveSmallPathsBar({ api, onApplied, onReturnFocus }: { api: Sm
       style={{ background: "var(--toolbar-bg)", boxShadow: "var(--panel-elevation-shadow)" }}
       onKeyDown={onKeyDown}
     >
-      <CentreField field={{ ...SMALL_PATHS_FIELD }} value={view.thresholdMm} onValue={api.setThreshold} onReturnFocus={onReturnFocus} />
-      <span className="flex h-9 items-center text-xs tabular-nums" aria-hidden>
-        {readout}
-      </span>
+      <CentreField field={{ ...SMALL_PATHS_FIELD }} value={view.thresholdMm} onValue={api.setThreshold} onReturnFocus={onReturnFocus} width={SMALLER_THAN_FIELD_WIDTH} />
+      <OperationReadout parts={parts} />
       <p role="status" className="sr-only">
         {readout}
       </p>
@@ -84,8 +91,16 @@ export function RemoveSmallPathsBar({ api, onApplied, onReturnFocus }: { api: Sm
         >
           Cancel
         </Button>
-        <Tooltip side="bottom" content="Apply (Enter)">
-          <Button variant="primary" size="bar" icon={Check} onClick={apply}>
+        <Tooltip
+          side="bottom"
+          content={
+            <div className="max-w-[260px]">
+              <div>Apply (Enter)</div>
+              {nothing ? <div style={{ color: "var(--panel-muted-fg)" }}>{parts[0]}</div> : null}
+            </div>
+          }
+        >
+          <Button variant="primary" size="bar" icon={Check} aria-disabled={nothing || undefined} onClick={apply}>
             Apply
           </Button>
         </Tooltip>

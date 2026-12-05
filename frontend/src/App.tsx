@@ -339,6 +339,7 @@ function Editor() {
                 reverseEnabled: editor.direction.reverseEnabled,
                 toggle: () => editor.setShowDirection(!editor.direction.showing),
                 reverse: editor.reverseDirection,
+                onReturnFocus: () => editor.containerRef.current?.focus(),
               }}
               moveOnly={editor.getSession()?.selection_move_only() ?? false}
               scaleStrokeWidth={editor.scaleStrokeWidth}
@@ -508,6 +509,7 @@ function Editor() {
                   reverseEnabled: editor.direction.reverseEnabled,
                   toggle: () => editor.setShowDirection(!editor.direction.showing),
                   reverse: editor.reverseDirection,
+                  onReturnFocus: () => editor.containerRef.current?.focus(),
                 },
                 reduce: {
                   simplifyEnabled: editor.direction.reverseEnabled,
