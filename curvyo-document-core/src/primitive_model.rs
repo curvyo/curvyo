@@ -981,6 +981,7 @@ mod tests {
             width_points: Vec::new(),
             rotation: Angle::from_radians(-0.25),
             paint_runs: Vec::new(),
+            series_extent: None,
         });
         assert!((path.orientation().as_radians() + 0.25).abs() < 1e-12);
     }
@@ -1108,6 +1109,7 @@ mod tests {
             width_points: Vec::new(),
             rotation: Angle::from_radians(0.0),
             paint_runs: Vec::new(),
+            series_extent: None,
         };
         let moved = ObjectSnapshot::Path(path).translated(Vec2::new(1.0, 2.0));
         let ObjectSnapshot::Path(moved) = moved else {

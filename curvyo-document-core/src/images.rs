@@ -151,6 +151,7 @@ impl Document {
             })
             .collect();
         alive.extend(self.used_font_hashes());
+        alive.extend(self.used_table_hashes());
         self.assets.borrow_mut().retain(&alive);
     }
 }

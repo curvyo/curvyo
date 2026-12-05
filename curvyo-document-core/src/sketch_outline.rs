@@ -103,6 +103,7 @@ pub(crate) fn outline_scaled(
         width_points: Vec::new(),
         rotation: Angle::from_radians(placement.b.atan2(placement.a)),
         paint_runs: Vec::new(),
+        series_extent: None,
     }
     .mapped(placement))
 }

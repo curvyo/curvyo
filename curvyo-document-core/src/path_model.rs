@@ -375,6 +375,12 @@ pub struct PathSnapshot {
     /// clears it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub paint_runs: Vec<crate::PaintRun>,
+    /// The box a QR series covers in document space (ADR 0111 decision 10), set by the read pass of a
+    /// generated leaf whose `generated_series` register is on; `None` for every other path. Never
+    /// stored. What asks where the object is (bounds, selection, hit test) reads this instead of the
+    /// stored outline, which is the first valid row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series_extent: Option<crate::SeriesExtent>,
     /// This path's own cumulative rotation (`specs/0005-object-transform/
     /// adrs.md`: "used only to keep its selection box oriented on a later
     /// reselect... never consulted to render, hit-test, export or

@@ -1101,7 +1101,20 @@ impl DocumentVersion {
 /// that is not an id string. Residue (read as a plain group, stripped by the next write to that
 /// group): an id that is no live direct child, a group, image, dimension or registration mark as
 /// the clip, a clip on a layer. Goldens: `clip_group_v101.curvyo`, `clip_group_damaged_v101.curvyo`.
-pub const CURRENT_FORMAT_VERSION: u32 = 101;
+///
+/// Version 102 (`specs/0170-qr-studio` slice 5, ADR 0111; **the number is the next free one at merge**:
+/// 102 was next on `main` when this was rebased (0067 clipping took 101), other open PRs may take
+/// numbers, so renumber at rebase, here only): a generated QR code may hold the register `generated_series` (source, counter,
+/// table asset hash and name, date, size rule, layout, label, derived `rows` and `extent`), and the
+/// table bytes are an asset `assets/<sha256>.bin`. A build that stops at 101 would draw and cut one
+/// code of a series, a silent partial read (ADR 0004 §9), so it refuses this build's files by
+/// version, every file this build saves, with or without a series. A file of 101 or lower opens and
+/// exports unchanged and nothing is written on open. Damage (refused at open): not a map, an unknown
+/// `source`, a `table.asset` that is not 64 lower-case hex digits, `rows` not a `u32`, an `extent`
+/// that is not four finite numbers within ±1e7 with `x0 <= x1` and `y0 <= y1`. Goldens:
+/// `qr_series_v102.curvyo`, `qr_series_damaged_v102.curvyo`, `qr_series_missing_table_v102.curvyo` in
+/// `curvyo-document-core/tests/fixtures/`.
+pub const CURRENT_FORMAT_VERSION: u32 = 102;
 
 pub(crate) const ROOT_MAP: &str = "root";
 pub(crate) const KEY_FORMAT_VERSION: &str = "format_version";

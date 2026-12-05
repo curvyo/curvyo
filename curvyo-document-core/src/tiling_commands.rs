@@ -158,6 +158,7 @@ fn leaf_of(
                 width_points: Vec::new(),
                 rotation: crate::units::Angle::from_radians(0.0),
                 paint_runs: Vec::new(),
+                series_extent: None,
             })
         }
         ObjectSnapshot::Text(text) => LeafSource::Text {

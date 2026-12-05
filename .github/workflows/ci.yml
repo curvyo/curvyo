@@ -671,6 +671,10 @@ jobs:
           cargo test --target wasm32-unknown-unknown -p curvyo-geometry-core --test boolean_golden_wasm --test offset_golden --test weld_golden --test stroke_to_path_golden --test pattern_golden --test centre_lines_golden
           cargo test --release --target wasm32-unknown-unknown -p curvyo-geometry-core --test centre_lines_wasm_cpu -- --nocapture
           cargo test --target wasm32-unknown-unknown -p curvyo-ui-core --test tiling_golden
+          # specs/0170-qr-studio slice 4: the scan conditions' bitmaps are the same bytes in wasm.
+          cargo test --target wasm32-unknown-unknown -p curvyo-codes-core --test scan_golden
+          # specs/0170-qr-studio slice 5: the payloads, versions and extent of a series are the same bytes in wasm.
+          cargo test --target wasm32-unknown-unknown -p curvyo-codes-core --test batch_golden
           cargo test --target wasm32-unknown-unknown -p curvyo-image-core --test adjust_goldens
           cargo test --target wasm32-unknown-unknown -p curvyo-laser-core --test adjust_goldens
           # specs/0160-embroidery adrs.md EM9: the DST goldens (the port's tatami rows among them).

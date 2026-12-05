@@ -50,6 +50,7 @@ impl Document {
                     .for_each(&mut note);
             }
         }
+        self.series_label_fonts().into_iter().for_each(&mut note);
         fonts
     }
 
