@@ -65,6 +65,17 @@ impl DragSwap {
     /// The ghost: the outlines of the committed objects the drag moves, from `committed` (the
     /// document read). A copy leaves no ghost.
     pub(super) fn ghost(&self, committed: &[ObjectSnapshot], view: ViewTransform) -> DrawList {
+        self.ghost_shown(committed, view, |old| old)
+    }
+
+    /// [`DragSwap::ghost`] with the moved objects passed through `shown` before they are drawn
+    /// (a clip group's leaves by their visible part, `specs/0067-clipping` criterion 9).
+    pub(super) fn ghost_shown(
+        &self,
+        committed: &[ObjectSnapshot],
+        view: ViewTransform,
+        shown: impl FnOnce(Vec<ObjectSnapshot>) -> Vec<ObjectSnapshot>,
+    ) -> DrawList {
         if self.copy || self.moved.is_empty() {
             return DrawList::default();
         }
@@ -79,7 +90,7 @@ impl DragSwap {
             .filter(|object| moved.contains(&object.id()))
             .cloned()
             .collect();
-        curvyo_render_core::build_drag_ghost(&old, view)
+        curvyo_render_core::build_drag_ghost(&shown(old), view)
     }
 }
 

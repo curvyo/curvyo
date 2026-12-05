@@ -127,6 +127,7 @@ fn drawing(
                     ..DrawingRegisters::default()
                 },
                 layer: false,
+                clip: false,
                 children,
             }
         })

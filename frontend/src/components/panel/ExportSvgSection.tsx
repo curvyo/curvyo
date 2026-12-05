@@ -1,3 +1,4 @@
+import { EXPORT_CLIP_LINE } from "@/lib/clipText";
 import { useId, useState } from "react";
 
 import { Tooltip } from "@/components/ui/tooltip";
@@ -39,10 +40,14 @@ function pageStorage(): Storage | null {
 export function ExportSvgSection({
   project,
   onReturnFocus,
+  hasClips = false,
 }: {
   project: ProjectApi;
   /** After a mouse press the keyboard goes back to the canvas. */
   onReturnFocus: () => void;
+  /** The document holds a clip group: the tooltip adds its line (`specs/0067-clipping` UX notes
+   * 5.1, P16). */
+  hasClips?: boolean;
 }) {
   const [options, setOptions] = useState<SvgExportOptions>(() => loadSvgExportOptions(pageStorage()));
   const toggle = (name: keyof SvgExportOptions) => {
@@ -61,7 +66,19 @@ export function ExportSvgSection({
       <h3 id={headingId} className="mb-2 text-xs font-semibold text-[var(--toolbar-icon)]">
         SVG export
       </h3>
-      <Tooltip side="left" content="Export SVG">
+      <Tooltip
+        side="left"
+        content={
+          hasClips ? (
+            <span className="flex flex-col">
+              <span>Export SVG</span>
+              <span className="text-[var(--panel-muted-fg)]">{EXPORT_CLIP_LINE}</span>
+            </span>
+          ) : (
+            "Export SVG"
+          )
+        }
+      >
         <Button icon={FileOutput}
           data-export-svg
           onClick={(event) => project.exportSvg(options, event.detail > 0)} className="min-w-[118px]"

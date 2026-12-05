@@ -81,6 +81,14 @@ test("0165, found on the way: a placed page and linked clones are refused by the
   assert.ok(!bridgeRefusalOutlines({ kind: "placed_page", count: 0, of: 0 }));
 });
 
+test("0067 criterion 17: a clip group is refused with the groups hint and outlined", () => {
+  assert.equal(
+    bridgeRefusalText({ kind: "clip_groups", count: 1, of: 1 }),
+    "Bridge does not work on groups. Release the clip or Ungroup first. Nothing was changed.",
+  );
+  assert.ok(bridgeRefusalOutlines({ kind: "clip_groups", count: 1, of: 1 }));
+});
+
 test("the values are remembered and read back clamped; unreadable values are the defaults", () => {
   const storage = memory();
   assert.deepEqual(readBridgeSettings(storage), DEFAULT_BRIDGE_SETTINGS);

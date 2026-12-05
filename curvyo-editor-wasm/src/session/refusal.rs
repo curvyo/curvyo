@@ -55,6 +55,16 @@ impl Session {
         true
     }
 
+    /// [`Session::refuse_images`] for a command that refuses groups first (`specs/0067-clipping`
+    /// criterion 17: Boolean, Combine, Break apart, Split, Cut, Fracture, Flatten, Offset): a
+    /// selection that holds a clip group gets the group refusal, which names Release clip.
+    pub fn refuse_images_before_groups(&mut self) -> bool {
+        if self.selection_holds_clip_group() {
+            return false;
+        }
+        self.refuse_images()
+    }
+
     /// Removes the red outline of a refusal of any rail command, Boolean or Path (the host's
     /// timer ran out, or the next action).
     pub fn clear_boolean_refusal(&mut self) {
@@ -76,7 +86,25 @@ impl Session {
             .iter()
             .filter(|object| marks.offenders.contains(&object.id()))
             .take(MAX_OUTLINED)
-            .cloned()
+            .map(|object| self.refusal_shape(object))
             .collect()
+    }
+
+    /// `object` as its red outline is drawn: a text with no glyph to outline (an empty or
+    /// spaces-only string) as its selection box (`specs/0067-clipping` UX notes 2.4, P17).
+    fn refusal_shape(&self, object: &ObjectSnapshot) -> ObjectSnapshot {
+        let glyphless = matches!(object, ObjectSnapshot::Text(text)
+            if text.outline.as_ref().is_none_or(|o| o.glyphs.subpaths().all(|s| s.anchors.is_empty())));
+        if !glyphless {
+            return object.clone();
+        }
+        self.cached_oriented_bounds(object)
+            .and_then(|bounds| {
+                super::clips::pieces_path(
+                    object.id(),
+                    vec![(bounds.document_corners().to_vec(), true)],
+                )
+            })
+            .unwrap_or_else(|| object.clone())
     }
 }

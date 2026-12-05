@@ -98,6 +98,16 @@ impl Session {
             && !self.whole_test_grid_selected()
             // A marks object only moves (`specs/0121` UX notes §3.2).
             && !self.marks_selected()
+            // A clip group is no original (`specs/0067` criterion 16).
+            && !self.selection_holds_clip_group()
+    }
+
+    /// Whether a selected unit is a clip group.
+    pub(super) fn selection_holds_clip_group(&self) -> bool {
+        self.units()
+            .selected(self.selection.ids())
+            .iter()
+            .any(|unit| unit.is_group && self.document.is_clip_group(unit.id))
     }
 
     /// Linked clone (criteria 1 to 3, 5, 52): one clone above each selected object in one commit,

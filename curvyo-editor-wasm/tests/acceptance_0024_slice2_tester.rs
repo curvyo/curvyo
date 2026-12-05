@@ -1914,7 +1914,11 @@ fn c104_assets_and_one_history_step() {
         r#"<text x="10" y="280" style="font-size:5px;font-family:'Source Serif 4'">A caption</text></svg>"#,
     );
     let outcome = import(&mut s, file.as_bytes());
-    assert_eq!(outcome, "Imported(8)", "7 images and 1 text");
+    // `0067` slice 3 (criterion 43): `img_clip`'s clip path is one more object, its clip.
+    assert_eq!(
+        outcome, "Imported(9)",
+        "7 images, their one clip and 1 text"
+    );
     assert_eq!(s.history_len(), before + 1, "one step");
     assert!(s.history_rows_json(0, 1).contains("Import SVG"));
     let d = doc_of(&s);
@@ -1947,7 +1951,7 @@ fn c104_assets_and_one_history_step() {
         "redo brings it back"
     );
     // A second import of the same file adds no new asset.
-    assert_eq!(import(&mut s, file.as_bytes()), "Imported(8)");
+    assert_eq!(import(&mut s, file.as_bytes()), "Imported(9)");
     let all = images(&doc_of(&s))
         .into_iter()
         .map(|i| i.asset)
@@ -2214,7 +2218,7 @@ fn c109_deterministic_and_format_unchanged() {
     // Superseded by 0135 slice 1 (2026-11-19): image adjustments are 51; slice 2 52.
     assert_eq!(
         curvyo_document_core::CURRENT_FORMAT_VERSION,
-        100,
+        101,
         "SVG import adds no format change beyond document sketches (28, 29: 0066), page grids (30: 0090), dimensions (31: 0070), pattern fills (32: 0071), tilings (33: 0069), page frames (34: 0092), manufacturings (35: 0093), machine profiles (36: 0026), page kinds (37: 0098), clone origins (38: 0100), operation nodes (39: 0101), fixture slots (40: 0102), fixture jobs (41: 0103), editable curves (42: 0110), laser settings (43: 0028), laser operation tools (44: 0111), image trace masks (45: 0114), test grid objects (46: 0112) and fixture sets (47: 0113), laser output settings (48: 0029), gradient fills (49: 0124), raster engraving (50: 0123), image adjustments (51, 52, 53: 0135), generated objects (54: 0141), registration marks (55: 0121), rounded polygons and stars (56: 0145), the Came from record (58: 0137), rounded ellipses (57: 0145), operation default numbers (59: 0150), randomized polygons and stars (60: 0145), user origin (61: 0118), sketch instances (62: 0099), the focus pulse (63: 0118) sketch instance links (64: 0099) and part keys of generated objects (65: 0147, 66: 0146), tabs (67: 0139), path options (68: 0139) part paints (70: 0144) and Burns (71: 0166), plotter pages (72: 0159), embroidery pages (73: 0160), CNC pages (74: 0161), air per operation (75: ADR 0098)"
     );
 }

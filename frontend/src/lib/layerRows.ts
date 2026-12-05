@@ -60,8 +60,10 @@ export interface LayerRowData {
   label: string;
   /** The tooltip's second line. */
   stateLine: string;
-  /** A clone row's chain line for its tooltip (`0049`); empty otherwise. */
+  /** A clone row's chain line for its tooltip (`0049`), "Clip" on a clip row; empty otherwise. */
   chainLine?: string;
+  /** The clip of a clip group (`specs/0067-clipping` criterion 12). */
+  clip?: boolean;
   /** A trace group's outlines and nodes as Create paths wrote them (`0025` criteria 30, 68):
    * its tooltip repeats the success notice; null otherwise. */
   traced?: [number, number] | null;

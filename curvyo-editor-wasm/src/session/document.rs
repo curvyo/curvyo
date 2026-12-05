@@ -153,13 +153,17 @@ impl Session {
             let read = this.document_read();
             let mut bounds: Option<(curvyo_document_core::Point, curvyo_document_core::Point)> =
                 None;
+            let clips = this.clip_mask(&read, None);
             for object in read
                 .visible
                 .iter()
                 .filter(|object| !read.guides.contains(&object.id()))
             {
-                let Some((a, b)) = this.page_fit_bounds(object) else {
+                let Some(counted) = this.page_fit_counted(object, &clips) else {
                     return FitOutcome::Blocked;
+                };
+                let curvyo_ui_core::LeafBox::Box(a, b) = counted else {
+                    continue;
                 };
                 bounds = Some(bounds.map_or((a, b), |(lo, hi)| {
                     (

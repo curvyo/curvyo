@@ -1,3 +1,4 @@
+import { groupsHint } from "./clipText.ts";
 // The words of the Offset tool (`specs/0038-path-offset` criteria 12, 15, 24, 29, 32 and
 // `ux-rework.md`): the readout lines, the refusal sentences after a release or the chip's Enter. Pure, so they are tested without a session.
 
@@ -150,7 +151,7 @@ export function offsetRefusalText(outcome: OffsetOutcome): string | null {
     case "empty":
       return `Inset is empty: nothing is left at ${formatDistance(outcome.distanceMm)} mm. ${NOTHING_CHANGED}`;
     case "groups":
-      return `Offset does not work on groups. Ungroup first. ${NOTHING_CHANGED}`;
+      return `Offset does not work on groups. ${groupsHint()} ${NOTHING_CHANGED}`;
     case "extended_path":
     case "no_area":
     case "out_of_range":

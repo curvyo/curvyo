@@ -1,6 +1,6 @@
 # 0067 Clipping: UX notes
 
-ux-engineer, 2026-11-30. Written from `specification.md` (draft of 2026-11-30, criteria 1 to 44, slices 1 to 3; updated the same day for the customer's answers 517 A, 518 A, 519 A, 520 B, 521 B and the new criteria 3a to 3e and 21), `docs/design-system.md` ("Interaction conventions": no notice after a success, no operating tips, Select bar, Keyboard concept, Canvas notice slot, Action notice; rows "Select bar layout", "Flip buttons", "Guide (`0046`)", "Group toolbox", "Entered group", "Refusal outline", "Command glyphs", "Properties panel: Layers tab"), `docs/ui-elements.md` (§0 icon rule and states, §5 icon button, §13 bar, §15 tooltip, §16 notice) and the neighbours `0016` (UX notes §4 to §7), `0023` (criteria 8 to 28, UX notes), `0046` (marking style), `0050` (rows, names, flags), `0058`, `0124`.
+ux-engineer, 2026-11-30. Written from `specification.md` (draft of 2026-11-30, criteria 1 to 44, slices 1 to 3; updated the same day for the customer's answers 522 A, 523 A, 524 A, 525 B, 526 B and the new criteria 3a to 3e and 21), `docs/design-system.md` ("Interaction conventions": no notice after a success, no operating tips, Select bar, Keyboard concept, Canvas notice slot, Action notice; rows "Select bar layout", "Flip buttons", "Guide (`0046`)", "Group toolbox", "Entered group", "Refusal outline", "Command glyphs", "Properties panel: Layers tab"), `docs/ui-elements.md` (§0 icon rule and states, §5 icon button, §13 bar, §15 tooltip, §16 notice) and the neighbours `0016` (UX notes §4 to §7), `0023` (criteria 8 to 28, UX notes), `0046` (marking style), `0050` (rows, names, flags), `0058`, `0124`.
 
 Customer rules applied: no verbose hint or status labels on the surface (no counts, no "Done", no success notice); how a control works may be said in its tooltip; labels name a control or a state; every button has a symbol; dimmed, not hidden, only where a fixed block must not move. Items marked **(Proposal)** are the ux-engineer's and vetoable at the demo; section 8 lists them as P1 to P20. Nothing here needs a customer decision before slice 1 is built (section 9).
 
@@ -47,7 +47,7 @@ Accessible names "Set clip" and "Release clip". Tooltip (`ui-elements.md` §15, 
 |---|---|---|---|---|
 | Set clip | "Set clip (Ctrl+7)"; browser build "Set clip" | "The top object clips the others." | fewer than two objects selected: "Select two or more objects." | dimmed |
 | | | | top object neither a closed shape nor a text (open path, group, guide, clip group ...): "Needs a closed shape or a text on top." | enabled; a press refuses (2.4) |
-| | | | a text on top: "The text stays editable." (Frage 521 B) | enabled |
+| | | | a text on top: "The text stays editable." (Frage 526 B) | enabled |
 | | | | slice 1, content holds an image or a gradient fill: "Pictures and shades cannot be clipped yet." | enabled; a press refuses |
 | | | | otherwise: "Nothing is deleted." | enabled |
 | Release clip | "Release clip" | "Clip and content become separate objects." | no clip group selected: "Select a clip group." | dimmed |
@@ -92,7 +92,7 @@ Both refusals of the first two rows apply: the first that matches wins, in table
 ### 2.7 Objects panel (criteria 11, 12)
 
 - **Clip-group row:** a group row (chevron, eye, lock, opacity readout) with Set clip's glyph as its kind glyph. Default name **"Clip group <id>"**, the form of `0050` criterion 7 ("Group <id>"); a name the maker gives it is kept (rename by F2 as any row) and goes with the group at Release clip. Row name for assistive tech "Clip group 3f9a1c, clip group, ...". (Proposal P6.)
-- **Clip row:** always the **first row** under the group, whatever order the model stores (Frage 517), so the clip sits on top as in z-order. Kind glyph Lucide `CircleDashed` in `--guide` (the marking-style colour; shape, not colour, tells it apart: dashed against every solid kind glyph). Its own name stays ("Ellipse 3f9a1c"); the tooltip's muted line reads "Clip". Contrast of `--guide` on `--panel-bg` measured at build (3:1 needed for a glyph). (Proposal P7.)
+- **Clip row:** always the **first row** under the group, whatever order the model stores (Frage 522), so the clip sits on top as in z-order. Kind glyph Lucide `CircleDashed` in `--guide` (the marking-style colour; shape, not colour, tells it apart: dashed against every solid kind glyph). Its own name stays ("Ellipse 3f9a1c"); the tooltip's muted line reads "Clip". Contrast of `--guide` on `--panel-bg` measured at build (3:1 needed for a glyph). (Proposal P7.)
 - **Content rows:** unchanged, below the clip row.
 - **Eye on the clip row:** toggles the clip's own flag as any eye; the clip stays in force (criterion 12), so the outside canvas does not change; inside the entered group the marking-style line is not drawn. The eye's tooltip adds the muted line "The clip still applies." (an explanation, so in the tooltip). The group's eye hides everything; the group's Opacity applies to the visible region.
 - **Lock:** as any row (criterion 13).
@@ -141,7 +141,7 @@ Both refusals of the first two rows apply: the first that matches wins, in table
 - With a whole clip group selected (not entered) and the Node tool: as `0023` criterion 12, the nodes of every path leaf, the clip included; while the Node tool shows them, the canvas uses the entered look (clip as marking-style line, hidden content at 35 %), so a node outside the clip is never an invisible target. (Proposal P13.)
 - A primitive or a compound path as the clip behaves as it does elsewhere in the Node tool (no new pill text).
 
-### 3.4 A text as the clip (criteria 3, 3a to 3e; Frage 521 B)
+### 3.4 A text as the clip (criteria 3, 3a to 3e; Frage 526 B)
 
 - **Set clip with a text on top:** the text becomes the clip as it is, live; the result is the same clip group as with a shape (selected, no notice). The tooltip's note before the press reads "The text stays editable." (2.3). The letters' counters (O, A) are holes in the visible region, as a compound clip's holes.
 - **Objects panel:** the clip row keeps the clip glyph `CircleDashed` in `--guide` (2.7; the role wins over the kind) and the text row's name rule of `0074` (the first 24 characters). Its tooltip: line 1 the whole name, muted line 2 **"Clip · text. Object to path to edit its nodes."** (Proposal P18; the one place that says how to get nodes, a tooltip, not a label).
@@ -166,10 +166,10 @@ Both refusals of the first two rows apply: the first that matches wins, in table
 - Imported clip groups are selected with the rest of the import and look like any clip group (3.1). The clip group takes the name the importer gives the clipped element (its label or id, `0024` naming); the clip row takes the `clipPath` child's label or the default "<Kind> <id>". (Proposal P15.)
 - A `clip-path` whose `clipPath` child is a `<text>` still comes in unclipped (criterion 39); no message.
 
-### 5.1 SVG export writes a clip path (criterion 21, Frage 520 B; belongs to slice 1)
+### 5.1 SVG export writes a clip path (criterion 21, Frage 525 B; belongs to slice 1)
 
-- No dialog, no option, no switch, no notice after the export: the file holds the live clip as a `clipPath` (a text clip as its glyph outlines, criterion 3e).
-- **The one hint** about the downside goes into the **Export SVG… button's tooltip** (the File tab's only "info panel" for export), as a muted second line under "Export SVG": **"Some laser and cutter programs ignore clip paths."** Shown only while the document holds a clip group (Proposal P16: a line that is always there for a case that is not there is noise). Not on the surface, not in the Export options, not in the export notice. The laser job needs no hint: it always gets real geometry (criterion 18).
+- No dialog, no option, no switch, no notice after the export: the file holds the live clip of a picture as a `clipPath` (a text clip as its glyph outlines, criterion 3e); a shape, path or text is written as its clipped geometry (Frage 527 A, criterion 21).
+- **The one hint** about the downside goes into the **Export SVG… button's tooltip** (the File tab's only "info panel" for export), as a muted second line under "Export SVG": **"Some laser and cutter programs ignore clip paths."** Shown only while the document holds a clip group (since Frage 527 A it concerns clipped pictures only; the sentence is unchanged, Proposal) (Proposal P16: a line that is always there for a case that is not there is noise). Not on the surface, not in the Export options, not in the export notice. The laser job needs no hint: it always gets real geometry (criterion 18).
 
 ## 6. Accessibility
 
@@ -193,7 +193,7 @@ P1 Clip group in the Select bar after Guide, always present · P2 no rail card, 
 
 ## 9. Customer questions
 
-None. The customer answered 517 A, 518 A, 519 A, 520 B, 521 B on 2026-11-30; these notes follow them (text clip 3.4, export hint 5.1). 2.7's "first row whatever the stored order" holds under 517 A.
+None. The customer answered 522 A, 523 A, 524 A, 525 B, 526 B on 2026-11-30; these notes follow them (text clip 3.4, export hint 5.1). 2.7's "first row whatever the stored order" holds under 522 A.
 
 ## 10. Design-system rows to add at build
 

@@ -1,10 +1,11 @@
 # ADR 0109: Clip groups in the document and their outputs
 
-**Status:** §1 **Accepted by the customer 2026-11-30** (Frage 517 CLIP-KIND A; document model,
+**Status:** §1 **Accepted by the customer 2026-11-30** (Frage 522 CLIP-KIND A; document model,
 file format, `needs-customer` answered). §2 to §10 Proposed 2026-11-30 (architect), items marked
 **(Proposal)** vetoable at the demo; they follow the customer's answers of the same day to Fragen
-518 A (CLIP-OUTPUT), 519 A (CLIP-SVG, slice 3 in scope), 520 B (CLIP-EXPORT: `clipPath` for
-vectors too) and 521 B (CLIP-TEXT: a live text as the clip, slice 1). Amended 2026-11-30
+523 A (CLIP-OUTPUT), 524 A (CLIP-SVG, slice 3 in scope), 525 B (CLIP-EXPORT: `clipPath` for
+vectors too) and 526 B (CLIP-TEXT: a live text as the clip, slice 1). Amended 2026-12-05 to 527 A (CLIP-STROKE: the
+clip cuts paths, the stroke is drawn around the clipped geometry; §4 and §8). Amended 2026-11-30
 (architect, second pass): §2 one bump for the one PR of all three slices, §5 how the visible box
 is computed, cached and reached, §10 the box budgets. Asked by
 `specs/0067-clipping` (three slices). Builds on ADR 0002 §5 (the tree, sibling order is z-order),
@@ -30,7 +31,7 @@ register. There is one fill rule, nonzero (`0016` criterion 4, `0024` EVENODD A)
 outlines are never stored: the session lays the text out through `curvyo-text-core` and attaches
 the result to `TextSnapshot::outline` (ADR 0020 §1).
 
-Options for §1 (Frage 517):
+Options for §1 (Frage 522):
 
 - **A. A group whose `clip` register names its clip child (chosen by the customer).** Reuses the
   group node with every walk, write, copy and history path. The clip is identified by id, not by
@@ -49,10 +50,10 @@ quads), versus a mask texture per clip group (memory, resolution-bound edges).
 
 ## Decision
 
-1. **Stored shape (customer, Frage 517 A; format, protect this).** A clip group is a group
+1. **Stored shape (customer, Frage 522 A; format, protect this).** A clip group is a group
    (`group: true`) whose meta map also holds `clip: "<peer>:<counter>"`, the id of one of its
    direct children, the clip: a path, compound path, primitive, linked clone of one, or a text
-   object (Frage 521 B; a text on path and a text clone of `0080` included). The writers keep the
+   object (Frage 526 B; a text on path and a text clone of `0080` included). The writers keep the
    clip as the topmost child. No other register; the name "Clip group" is derived, not written.
    Damage, refused at open: `clip` on a node that is not a group, or a value that is not an id
    string. Tolerated merge residue, read as a plain group and stripped by the next write to that
@@ -89,15 +90,25 @@ quads), versus a mask texture per clip group (memory, resolution-bound edges).
    tiling instances are clipped as on their drawing page. A text clip that is not laid out yet
    clips everything away until it is; the session lays out every text clip before it builds a
    job, as it already does for text content; a missing face lays out in the `0074` fallback.
-4. **Canvas: GPU stencil.** `curvyo-render-core` emits, per clip group, the clip's fill
-   tessellation (lyon, nonzero; for a text the glyph compound path it already tessellates) as a
-   clip span around its content's artwork layers, with its nesting depth. `curvyo-editor-wasm`
-   draws the span into the stencil buffer (increment), draws the content (triangles, image quads,
-   gradient spans) with stencil test equal to the depth, then decrements. The depth format
-   changes from `Depth32Float` to `Depth24PlusStencil8` (core in WebGPU and WebGL2); with MSAA the
-   clip edge is anti-aliased (criterion 24). No kernel per frame or per keystroke; render-core
-   keeps its single dependency on document-core (ADR 0011 §3). Thumbnails and page pictures use
-   the same renderer.
+4. **Canvas: clipped geometry for vectors, GPU stencil for the rest (amended 2026-12-05, Frage
+   527 A).** A leaf with an outline (path, shape, clone, laid-out text) with a plain fill and a
+   uniform stroke is drawn as its visible geometry: the session replaces it, for the frame, by a
+   path of the pieces `curvyo-ui-core::clip_visible` already holds for the box (closed content cut
+   like Intersection, open paths trimmed; a live drag maps them by the affine fit) in the leaf's
+   own style, and `ClipPlan::unclip` takes it out of its clip spans. Its stroke is full width,
+   follows the cut and reaches half a stroke width outside the clip; nested clips give the doubly
+   clipped pieces. No kernel runs per frame: the pieces are the cached ones of §5. For the rest
+   (a picture, a gradient or pattern fill, a variable-width stroke, and the content of a clip group
+   that is entered, whose clip changes every frame of a Node drag) `curvyo-render-core` emits, per
+   clip group, the clip's fill tessellation (lyon, nonzero; for a text the glyph compound path it
+   already tessellates) as a clip span around its content's artwork layers, with its nesting depth.
+   `curvyo-editor-wasm` draws the span into the stencil buffer (increment), draws the content
+   (triangles, image quads, gradient spans) with stencil test equal to the depth, then decrements.
+   The depth format changes from `Depth32Float` to `Depth24PlusStencil8` (core in WebGPU and
+   WebGL2); with MSAA the clip edge is anti-aliased (criterion 24). No kernel per frame or per
+   keystroke; render-core keeps its single dependency on document-core (ADR 0011 §3). Thumbnails
+   and page pictures use the same renderer. The stencil cuts the pixels, strokes included, only
+   in those cases.
 5. **Hit-testing and box (`curvyo-ui-core`; box design amended 2026-11-30).** A content leaf is
    hit only where the point is also inside every clip of its chain (winding test on the flattened
    clip or glyph outlines, no kernel); the lasso tests each of its line samples the same way
@@ -148,7 +159,7 @@ quads), versus a mask texture per clip group (memory, resolution-bound edges).
    it is the Intersection of the content's region and the area (criterion 18's oracle), an empty
    result an empty list, not an error; an open content is trimmed by `i_overlay`'s string clip,
    already used by `weld`, into open pieces (criterion 19); a stroke-burn area (`0166`) and an
-   image frame rectangle (criterion 28, Frage 518 A) are closed contents. Results are polylines in
+   image frame rectangle (criterion 28, Frage 523 A) are closed contents. Results are polylines in
    the kernel's canonical form.
 7. **Laser job (`curvyo-laser-core`).** `LeafInput` gains the leaf's clip area in page mm (`None`
    when unclipped), computed by the session with §6; the job builder applies §6 per leaf in every
@@ -158,16 +169,22 @@ quads), versus a mask texture per clip group (memory, resolution-bound edges).
    area's spans on the same scan line (criterion 27). Rows left empty are dropped; row index `k`
    and column positions stay, so the Bayer phase and the diffusion inside are identical. The bed
    check reads the visible region's box (criterion 29). Every machine output keeps real geometry,
-   whatever the SVG export writes (Frage 520 B).
-8. **SVG export (Frage 520 B).** `curvyo-ui-core::svg_export` writes a clip group as one `<g>`
-   with the group's name and `clip-path="url(#clip-<peer>-<counter>)"`, its content inside as
-   ordinary elements, unclipped, in their places; and one `<clipPath id="clip-<peer>-<counter>">`
-   in `<defs>` with `clipPathUnits="userSpaceOnUse"` holding the clip's outline as one `<path>` in
-   absolute document mm, no style (criterion 21), `clip-rule` omitted (nonzero). A text clip is
-   written as its glyph outlines, never a `<text>` (criterion 3e). A nested clip group is a nested
-   `<g clip-path>`. `curvyo-svg-core`'s writer gains the `clipPath` element and the attribute;
-   pictures (slice 2) use the same form. The info panel's hint is the UX notes' concern.
-9. **SVG import (slice 3, Frage 519 A).** `curvyo-svg-core`'s reader resolves `clip-path` to the
+   whatever the SVG export writes (Frage 525 B).
+8. **SVG export (Frage 525 B, narrowed by Frage 527 A).** `curvyo-ui-core::svg_export` writes
+   content that has an outline (the same set as §4) as its clipped geometry: one `<path>` per leaf
+   in its own style from the visible pieces of the leaf inside every enclosing clip group, no
+   `clip-path`, so the stroke follows the cut. A leaf that needs the pixel clip (a picture, a
+   gradient or pattern fill, a variable-width stroke) keeps the form of slice 2: its group has the
+   group's name and `clip-path="url(#clip-<peer>-<counter>)"` with one `<clipPath
+   id="clip-<peer>-<counter>">` in `<defs>` with `clipPathUnits="userSpaceOnUse"` holding the
+   clip's outline as one `<path>` in absolute document mm, no style (criterion 21), `clip-rule`
+   omitted (nonzero). In a clip group that holds both, the geometry is written outside the
+   clipped runs, in z-order, so the `clip-path` never cuts it again. A text clip is written as
+   its glyph outlines, never a `<text>` (criterion 3e); a clipped text leaf is written as its
+   glyph outlines too. A nested clip group is a nested `<g clip-path>` when it holds a picture.
+   `curvyo-svg-core`'s writer gains the `clipPath` element and the attribute. The info panel's
+   hint is the UX notes' concern.
+9. **SVG import (slice 3, Frage 524 A).** `curvyo-svg-core`'s reader resolves `clip-path` to the
    clipPath's child outlines with every transform and `objectBoundingBox` applied exactly;
    `curvyo-ui-core`'s importer writes them as one compound path, each child rewound to positive and
    an even-odd `clip-rule` handled as EVENODD A (overlapping children give their union, curves
@@ -198,7 +215,13 @@ quads), versus a mask texture per clip group (memory, resolution-bound edges).
 - A text clip makes output depend on the faces present: a project opened where the face is
   missing cuts the fallback face's glyphs, as text content already does (`0074` criterion 29).
 - Laser and cutter programs that ignore `clipPath` (LightBurn, Cricut and others) cut the whole
-  content of an exported SVG (Frage 520 B, the customer's choice); Curvyo's own jobs are unaffected.
+  picture of an exported SVG (Frage 525 B); vectors are written as geometry since Frage 527 A, so
+  they are unaffected, as are Curvyo's own jobs. The file no longer holds the live clip of a vector;
+  the project does.
+- A vector in an entered clip group is still cut by the stencil (strokes included) while it is
+  entered, a view state; it is drawn as geometry again when the group is left.
+- Hit-testing and the box (§5) read the path, not the stroke: the half stroke width outside the
+  clip is drawn but does not hit, and the box is the geometry's, as for every object.
 - A clipped picture is dithered over its whole frame, so a small clip on a large picture costs the
   unclipped time; this is what keeps the dot grid identical.
 - Output geometry becomes polylines at 0.01 mm, as Intersection results already are.

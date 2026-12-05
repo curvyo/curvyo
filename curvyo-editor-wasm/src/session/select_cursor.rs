@@ -149,15 +149,18 @@ impl Session {
         if self.select.drag_in_flight() {
             return "default";
         }
+        let units = self.units();
+        let pickable = self.pickable_objects();
         match classify_press_with_artwork(
             objects,
-            &self.pickable_objects(),
+            &units.visible_at(&pickable, pointer),
             &self.selection,
             pointer,
             self.object_tolerance(),
             self.transform_handle_tolerances(),
             self.held,
             &|path| self.width_artwork(path),
+            units.clip_mask(),
         ) {
             PressTarget::InsideSelectedBox => "move",
             // The 8 px band around the outline of the sole selected object:

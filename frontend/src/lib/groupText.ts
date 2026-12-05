@@ -102,7 +102,11 @@ export interface CrumbRow {
   collapsedAt: number;
 }
 
-export function crumbRow(depth: number, names?: CrumbNames): CrumbRow {
+export function crumbRow(
+  depth: number,
+  names?: CrumbNames,
+  clipLevels: readonly boolean[] = [],
+): CrumbRow {
   const all: Crumb[] = [
     names
       ? { label: names.root, level: 0, current: depth === 0, name: names.root }
@@ -112,7 +116,12 @@ export function crumbRow(depth: number, names?: CrumbNames): CrumbRow {
     const label = names?.groups[level - 1];
     all.push(
       label === undefined
-        ? { label: "Group", level, current: level === depth }
+        ? {
+            // An entered clip group's crumb (`specs/0067-clipping` UX notes 3.2).
+            label: clipLevels[level - 1] ? "Clip group" : "Group",
+            level,
+            current: level === depth,
+          }
         : { label, level, current: level === depth, name: label },
     );
   }

@@ -585,7 +585,13 @@ export function PropertiesPanel({
                 version={appVersion()}
                 tooltipFor={(command) => fileCommandTooltip(command, PLATFORM)}
                 onReturnFocus={returnFocus}
-                exportSvg={<ExportSvgSection project={project} onReturnFocus={returnFocus} />}
+                exportSvg={
+                  <ExportSvgSection
+                    project={project}
+                    onReturnFocus={returnFocus}
+                    hasClips={editor.clip.documentHasClips}
+                  />
+                }
                 credits={<CreditsBlock getSession={getSession} revision={editor.syncRevision} />}
                 extensions={<ExtensionsGroup workbenches={workbenches} />}
                 diagnostics={<PenDisplaySection />}

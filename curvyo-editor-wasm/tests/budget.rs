@@ -45,6 +45,8 @@ mod boolean_interactivity;
 mod bring_content_in_budget;
 #[path = "centre_lines_cpu_time.rs"]
 mod centre_lines_cpu_time;
+#[path = "clip_cpu_time.rs"]
+mod clip_cpu_time;
 #[path = "clone_budget.rs"]
 mod clone_budget;
 #[path = "codes_cpu_time.rs"]

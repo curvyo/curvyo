@@ -1,7 +1,9 @@
 import type { FixtureKind } from "@/lib/fixturesView";
 import { FixtureGlyph } from "@/components/workbench/FixtureGlyphs";
+import { ClipGlyph } from "@/components/GroupGlyphs";
 import {
   Barcode,
+  CircleDashed,
   Box,
   Crosshair,
   ChevronDown,
@@ -152,6 +154,7 @@ function FlagButton({
   focused,
   onPress,
   onFocus,
+  note,
 }: {
   kind: "visible" | "locked";
   /** Its own flag shows the strong state: hidden or locked. */
@@ -162,6 +165,8 @@ function FlagButton({
   focused: boolean;
   onPress: () => void;
   onFocus: () => void;
+  /** A muted second tooltip line ("The clip still applies.", `specs/0067` UX notes 2.7). */
+  note?: string;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -179,7 +184,21 @@ function FlagButton({
       ? "text-[var(--panel-muted-fg)]"
       : "text-[var(--lane-line)]";
   return (
-    <Tooltip side="left" content={inherited !== "" && !on ? `${label} (${inherited})` : label}>
+    <Tooltip
+      side="left"
+      content={
+        note ? (
+          <span className="flex flex-col">
+            <span>{inherited !== "" && !on ? `${label} (${inherited})` : label}</span>
+            <span className="text-[var(--panel-muted-fg)]">{note}</span>
+          </span>
+        ) : inherited !== "" && !on ? (
+          `${label} (${inherited})`
+        ) : (
+          label
+        )
+      }
+    >
       <button
         ref={ref}
         type="button"
@@ -390,6 +409,13 @@ export function LayerRow({
             >
               {row.kind === "fixture" && row.fixture ? (
                 <FixtureGlyph kind={fixtureKindOf(row.fixture.kind)} />
+              ) : row.clip ? (
+                // The clip of a clip group: dashed, in the marking-style colour (`0067` P7).
+                <span style={{ color: "var(--guide)" }}>
+                  <CircleDashed size={16} strokeWidth={1.5} aria-hidden />
+                </span>
+              ) : row.kind === "clip-group" ? (
+                <ClipGlyph command="set" />
               ) : Kind ? (
                 <Kind size={16} strokeWidth={1.5} aria-hidden />
               ) : (
@@ -485,6 +511,7 @@ export function LayerRow({
           on={!row.visible}
           inherited={row.hiddenBy}
           label={row.visible ? "Hide" : "Show"}
+          note={row.clip ? "The clip still applies." : undefined}
           focused={tabbable && cell === "eye"}
           onPress={() => onFlag("visible")}
           onFocus={() => onFocusCell("eye")}

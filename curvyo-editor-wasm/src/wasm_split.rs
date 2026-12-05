@@ -140,7 +140,7 @@ impl From<BreakApartOutcome> for BreakApartResultView {
 impl WasmSession {
     /// Splits the selected compound paths into their unconnected parts, in one commit.
     pub fn apply_split(&mut self) -> SplitResultView {
-        if self.session.refuse_images() {
+        if self.session.refuse_images_before_groups() {
             return SplitResultView {
                 kind: "images".to_owned(),
                 ..SplitResultView::default()
@@ -151,7 +151,7 @@ impl WasmSession {
 
     /// Breaks the selected compound paths apart into one path per outline, in one commit.
     pub fn apply_break_apart(&mut self) -> BreakApartResultView {
-        if self.session.refuse_images() {
+        if self.session.refuse_images_before_groups() {
             return BreakApartResultView {
                 kind: "images".to_owned(),
                 ..BreakApartResultView::default()

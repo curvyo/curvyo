@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use curvyo_document_core::{AssetHash, Point, ViewTransform};
 use curvyo_render_core::{DrawList, ImageQuad};
 
-use crate::gpu_pipeline::DEPTH_FORMAT;
+use crate::gpu_pipeline::{DEPTH_FORMAT, stencil_inside};
 use crate::session::FrameImages;
 
 /// From this many screen pixels per image pixel the picture shows its pixel grid
@@ -417,7 +417,7 @@ fn create_image_pipeline(
             format: DEPTH_FORMAT,
             depth_write_enabled: Some(true),
             depth_compare: Some(wgpu::CompareFunction::Less),
-            stencil: wgpu::StencilState::default(),
+            stencil: stencil_inside(),
             bias: wgpu::DepthBiasState::default(),
         }),
         multisample: wgpu::MultisampleState {

@@ -134,7 +134,7 @@ impl WasmSession {
 
     /// Combines the selected objects into one compound path, in one commit.
     pub fn apply_combine(&mut self) -> CombineResultView {
-        if self.session.refuse_images() {
+        if self.session.refuse_images_before_groups() {
             return CombineResultView {
                 kind: "images".to_owned(),
                 ..CombineResultView::default()

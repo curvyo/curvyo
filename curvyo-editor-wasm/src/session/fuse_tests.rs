@@ -392,3 +392,23 @@ fn a_placed_page_is_refused_as_a_placed_page() {
         FuseOutcome::Refused(FuseSessionRefusal::PlacedPage)
     );
 }
+
+/// `specs/0067-clipping` criterion 17 (architect review R1): Bridge flattens the selection into
+/// its leaves, so a clip group's clip would be bridged as artwork; it is refused with the groups
+/// hint, the clip group outlined, nothing written.
+#[test]
+fn a_clip_group_is_refused_as_a_group() {
+    let (mut s, a, b) = laser_with_bars(310_011);
+    let group = s
+        .recording_unguarded(|this| this.document.set_clip(&[a, b]))
+        .unwrap();
+    s.selection.set(&s.document.leaves_of(group));
+    let steps = s.document.own_step_count();
+    assert_eq!(
+        s.apply_fuse(LETTERING),
+        FuseOutcome::Refused(FuseSessionRefusal::ClipGroups(vec![group]))
+    );
+    assert_eq!(s.document.own_step_count(), steps);
+    assert!(s.command_refusal.is_some(), "the clip group is outlined");
+    assert!(s.document.is_clip_group(group));
+}

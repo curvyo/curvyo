@@ -89,6 +89,7 @@ fn stroked_page(kind: OperationKind, burn: curvyo_laser_core::settings::Burn) ->
                     outlines: burn.stroke().then_some(loops),
                     damaged: false,
                 },
+                clip: None,
             }
         })
         .collect();
@@ -193,6 +194,7 @@ fn cut_page(operations: usize, power: f64) -> JobInput {
             cut: curvyo_laser_core::tabs::LeafTabs::default(),
             path: curvyo_laser_core::tabs::LeafPath::default(),
             stroke: curvyo_laser_core::job::LeafStroke::default(),
+            clip: None,
         });
     }
     page(blocks)
@@ -224,6 +226,7 @@ fn engrave_page(crosshatch: bool) -> JobInput {
             cut: curvyo_laser_core::tabs::LeafTabs::default(),
             path: curvyo_laser_core::tabs::LeafPath::default(),
             stroke: curvyo_laser_core::job::LeafStroke::default(),
+            clip: None,
         }],
     )])
 }

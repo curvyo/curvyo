@@ -155,19 +155,25 @@ impl Session {
     }
 
     /// Part `index`'s clip for the worker's settings (`"mask"`, as `trace_mask_json`): empty for
-    /// the whole image and for a part that adds nothing.
+    /// the whole image of a picture outside clip groups and for a part that adds nothing.
     #[must_use]
     pub fn trace_part_mask_json(&self, index: usize) -> String {
-        self.trace_part_clip_list()
-            .get(index)
-            .and_then(TracePartClip::region)
-            .map_or_else(String::new, |region| {
-                serde_json::json!({
-                    "outside": region.outside(),
-                    "region": region.to_numbers(),
-                })
-                .to_string()
+        let clip = self.trace_part_clip_list().get(index).cloned();
+        // A picture inside a clip group traces within its visible region (`specs/0067-clipping`
+        // criterion 33); a part that adds nothing stays empty.
+        let region = match &clip {
+            Some(TracePartClip::Nothing) | None => None,
+            Some(part) => self
+                .trace_within_clip(part.region())
+                .or_else(|| part.region().cloned()),
+        };
+        region.map_or_else(String::new, |region| {
+            serde_json::json!({
+                "outside": region.outside(),
+                "region": region.to_numbers(),
             })
+            .to_string()
+        })
     }
 
     /// The chips of the Parts row (criteria 18, 19, 27, 32).

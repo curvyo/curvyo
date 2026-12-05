@@ -173,9 +173,12 @@ impl Session {
         let objects = self.spiro_selection_objects(&self.objects());
         let reference = self.arrange_reference(action);
         let selected = self.press_units(reference);
-        let boxed = curvyo_ui_core::unit_boxes_with_artwork(&objects, &selected, &|path| {
-            self.width_artwork(path)
-        });
+        let boxed = curvyo_ui_core::unit_boxes_with_artwork(
+            &objects,
+            &selected,
+            &|path| self.width_artwork(path),
+            self.units().clip_mask(),
+        );
         if boxed.units.is_empty() {
             return Some(Vec::new());
         }
@@ -410,6 +413,7 @@ impl Session {
             handle_tolerances,
             modifiers,
             &|path| self.width_artwork(path),
+            self.units().clip_mask(),
         ) {
             let units = self.units();
             let unit = units.unit_of(id);

@@ -37,7 +37,12 @@ impl Session {
         }
         let units = self.units();
         let mut object = (*self.selection.ids().iter().find_map(|id| painted.get(id))?).clone();
-        if units.is_inert(object.id()) || self.edit_scope() == Scope::MoveOnly {
+        // A shape inside a clip group that is not entered shows no handles: they would lie over
+        // the hidden part (`specs/0067-clipping` UX notes 4); entered, the shape shows them.
+        if units.is_inert(object.id())
+            || self.edit_scope() == Scope::MoveOnly
+            || units.clip_mask().is_masked(object.id())
+        {
             return None;
         }
         if self.style.is_active() {

@@ -8,7 +8,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use curvyo_document_core::{
-    ClipError, Document, NodeId, ObjectSnapshot, Point, Vec2, outline_of_rotated,
+    AnchorId, Angle, ClipError, CurveKind, Document, FillPaint, NewAnchor, NodeId, ObjectSnapshot,
+    PathSnapshot, Point, Style, SubpathSnapshot, Vec2, outline_of_rotated,
 };
 use curvyo_geometry_core::{
     CLIP_TOLERANCE, ClipArea, Outline, OutlineTriple, clip_closed, clip_open,
@@ -129,6 +130,62 @@ pub(crate) fn visible_pieces_of(
     (pieces, count)
 }
 
+/// Whether a clip group clips `leaf` by geometry (criterion 8, ADR 0109 §4): the visible region
+/// of its outlines is what is filled and stroked, so the stroke runs along the cut and is not
+/// cut off. True for a path, shape, clone or laid-out text with a plain fill and a uniform stroke;
+/// a picture, a gradient or pattern fill and a variable-width stroke stay clipped by pixels.
+#[must_use]
+pub fn clip_follows_geometry(leaf: &ObjectSnapshot) -> bool {
+    let vector = match leaf {
+        ObjectSnapshot::Path(_) | ObjectSnapshot::Primitive(_) => true,
+        ObjectSnapshot::Clone(clone) => !clone.is_picture(),
+        ObjectSnapshot::Text(text) => text.outline.is_some(),
+        _ => false,
+    };
+    let fill = &leaf.style().fill;
+    vector
+        && !(fill.enabled && fill.paint != FillPaint::Colour)
+        && leaf
+            .drawn_path()
+            .is_none_or(|path| path.width_points.is_empty())
+}
+
+/// `outlines` (each with whether it is closed) as one path with the id `id` and the style
+/// `style`; `None` when there is none.
+#[must_use]
+pub fn pieces_path(
+    id: NodeId,
+    style: Style,
+    outlines: Vec<(Vec<Point>, bool)>,
+) -> Option<ObjectSnapshot> {
+    let mut serial = 0;
+    let mut subpaths = outlines
+        .into_iter()
+        .map(|(points, closed)| SubpathSnapshot {
+            closed,
+            anchors: points
+                .into_iter()
+                .map(|point| {
+                    serial += 1;
+                    NewAnchor::corner(AnchorId::new(0, serial), point)
+                })
+                .collect(),
+        });
+    let first = subpaths.next()?;
+    Some(ObjectSnapshot::Path(PathSnapshot {
+        id,
+        closed: first.closed,
+        style,
+        anchors: first.anchors,
+        extra_subpaths: subpaths.collect(),
+        curve_kind: CurveKind::Bezier,
+        spiro_transform: None,
+        width_points: Vec::new(),
+        rotation: Angle::from_radians(0.0),
+        paint_runs: Vec::new(),
+    }))
+}
+
 /// The box of `pieces`, `None` when there is none (an empty visible region, criterion 20).
 #[must_use]
 pub fn pieces_box(pieces: &[Vec<Point>]) -> Option<(Point, Point)> {
@@ -229,6 +286,18 @@ impl ClipMask {
             };
         }
         self.boxes.get(&leaf.id())?.visible_outlines(leaf)
+    }
+
+    /// The outlines of the visible part of the content leaf `leaf` as drawn now (a live drag
+    /// mapped), each with whether it is closed: what the canvas fills and strokes in place of the
+    /// leaf (criterion 8). `None` when it is not masked, counts by its own box or was changed
+    /// otherwise; empty for a clip or a leaf wholly hidden.
+    #[must_use]
+    pub fn shown_outlines(&self, leaf: &ObjectSnapshot) -> Option<Vec<(Vec<Point>, bool)>> {
+        if self.clips.contains(&leaf.id()) {
+            return self.visible_outlines(leaf);
+        }
+        self.boxes.get(&leaf.id())?.shown_outlines(leaf)
     }
 
     /// Whether nothing is masked.

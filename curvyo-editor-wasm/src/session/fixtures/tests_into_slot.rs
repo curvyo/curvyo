@@ -478,3 +478,38 @@ fn criterion_12_the_fixture_set_does_not_take_the_content() {
         "the set holds the same fixtures and slots"
     );
 }
+
+/// `specs/0067-clipping` ADR 0109 §1 (architect review R1): a clip group put into a slot is
+/// copied as a unit, so the copy is a clip group whose clip is the copy of the clip; nothing is
+/// flattened into drawn leaves.
+#[test]
+fn a_clip_group_put_into_a_slot_stays_a_clip_group() {
+    let mut library = Session::new(7);
+    library.resize_viewport(1200.0, 800.0);
+    let o = library.active_page().origin;
+    let content = draw_rect(
+        &mut library,
+        (o.x + 5.0, o.y + 5.0),
+        (o.x + 25.0, o.y + 35.0),
+    );
+    let clip = draw_rect(
+        &mut library,
+        (o.x + 15.0, o.y + 10.0),
+        (o.x + 35.0, o.y + 30.0),
+    );
+    library.selection.set(&[content, clip]);
+    library.sync_context();
+    assert_eq!(library.set_clip_selection().code(), "clipped");
+    let source = Session::open(8, &library.pack("t").unwrap()).unwrap();
+    let (mut s, _, slots) = laser_with_slots();
+    let before = s.document.clip_groups().len();
+    let done = s
+        .put_into_slot(&page_source(&source), slots[1], FitMode::Fit, false)
+        .unwrap();
+    assert_eq!(done.refused, None);
+    let groups = s.document.clip_groups();
+    assert_eq!(groups.len(), before + 1, "the copy is a clip group");
+    let (group, copied_clip) = *groups.last().unwrap();
+    assert_ne!(copied_clip, clip, "the register names the copy of the clip");
+    assert_eq!(s.document.leaves_of(group).len(), 2);
+}

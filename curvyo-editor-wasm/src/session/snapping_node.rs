@@ -15,6 +15,7 @@ impl Session {
         let boxes: HashSet<_> = moved.iter().map(|&(p, _, _)| p).collect();
         let read = self.document_read();
         let artwork = self.frozen_width_artwork();
+        let clips = self.clip_mask(&read, self.context_group());
         self.snapping.update_stored(self.document.snapping());
         self.snapping.begin_drag(
             &read,
@@ -26,12 +27,15 @@ impl Session {
                 anchor: None,
                 anchors: Some(&anchors),
             },
-            &|path| {
-                artwork
-                    .get(&path.id)
-                    .filter(|(source, _)| source == path)
-                    .map(|(_, result)| Arc::clone(result))
-            },
+            (
+                &|path| {
+                    artwork
+                        .get(&path.id)
+                        .filter(|(source, _)| source == path)
+                        .map(|(_, result)| Arc::clone(result))
+                },
+                &clips,
+            ),
         );
         self.snapping
             .set_nodes_only(self.node.snapping_handles_only());

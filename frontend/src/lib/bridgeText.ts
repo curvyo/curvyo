@@ -6,6 +6,7 @@
  */
 
 import { NOTHING_CHANGED, sharedRefusalText } from "./booleanText.ts";
+import { groupsHint } from "./clipText.ts";
 import { textRefusalOutlines, textRefusalText } from "./textText.ts";
 
 /** The button's accessible name and tooltip name line. */
@@ -99,6 +100,9 @@ export function bridgeRefusalText(result: BridgeResult): string | null {
       return `Placed pages can't be bridged. ${NOTHING_CHANGED}`;
     case "linked_clones":
       return `Linked clones can't be bridged. Use Unlink clone first. ${NOTHING_CHANGED}`;
+    // `specs/0067-clipping` criterion 17: Bridge reads leaves, so a clip would be bridged.
+    case "clip_groups":
+      return `${BRIDGE_NAME} does not work on groups. ${groupsHint(true)} ${NOTHING_CHANGED}`;
     case "nothing_to_join":
       return `Bridge: nothing to join. ${NOTHING_CHANGED}`;
     case "too_many_bridges":
@@ -115,6 +119,7 @@ export function bridgeRefusalOutlines(result: BridgeResult): boolean {
   return (
     result.kind === "extended_path" ||
     result.kind === "linked_clones" ||
+    result.kind === "clip_groups" ||
     result.kind === "no_area" ||
     result.kind === "out_of_range" ||
     textRefusalOutlines(result.kind)

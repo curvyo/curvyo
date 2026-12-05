@@ -31,6 +31,9 @@ pub enum FuseSessionRefusal {
     /// The selection holds linked clones of a group, text or image: the kernel reads no outline
     /// from them, as for Weld; Unlink clone gives their objects (`specs/0165`). The offenders.
     LinkedClones(Vec<NodeId>),
+    /// The selection holds clip groups, or a clip: Bridge reads leaves, so the clip would be
+    /// bridged as artwork (`specs/0067-clipping` criterion 17). The selected units to blame.
+    ClipGroups(Vec<NodeId>),
     /// The selection holds images.
     Images,
     /// The selection holds leaves off the active laser page, or a placement (criterion 4).
@@ -145,7 +148,8 @@ impl Session {
     }
 
     /// The refusal of a selection Bridge cannot read, named by its cause, the offenders outlined:
-    /// a placed page first, then linked clones of a group, text or image, then images
+    /// a placed page first, then clip groups (`specs/0067` criterion 17), then linked clones of a
+    /// group, text or image, then images
     /// (`specs/0165`, found on the way).
     fn fuse_kind_refusal(&mut self, leaves: &[NodeId]) -> Option<FuseSessionRefusal> {
         if self
@@ -156,6 +160,19 @@ impl Session {
         {
             return Some(FuseSessionRefusal::PlacedPage);
         }
+        let selection = self.boolean_selection();
+        let (clipped, marked): (Vec<NodeId>, Vec<Vec<NodeId>>) = self
+            .units()
+            .selected(selection.ids())
+            .into_iter()
+            .filter(|unit| self.document.holds_clip(unit.id))
+            .map(|unit| (unit.id, unit.leaves))
+            .unzip();
+        if !clipped.is_empty() {
+            let marked = marked.into_iter().flatten().collect();
+            self.command_refusal = Some(RefusalMarks::new(marked, &selection));
+            return Some(FuseSessionRefusal::ClipGroups(clipped));
+        }
         let clones: Vec<NodeId> = self
             .objects()
             .iter()
@@ -165,7 +182,6 @@ impl Session {
             .map(ObjectSnapshot::id)
             .collect();
         if !clones.is_empty() {
-            let selection = self.boolean_selection();
             self.command_refusal = Some(RefusalMarks::new(clones.clone(), &selection));
             return Some(FuseSessionRefusal::LinkedClones(clones));
         }

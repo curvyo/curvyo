@@ -29,6 +29,49 @@ fn clip_id(group: curvyo_document_core::NodeId) -> String {
     }
 }
 
+/// How a leaf inside clip groups is written.
+enum Clipped {
+    /// As its clipped geometry.
+    Geometry(ExportNode),
+    /// Nothing of it shows.
+    Hidden,
+    /// Whole, for the group's `clip-path` to cut.
+    Pixels,
+}
+
+/// `children` with each run of those that need the clip (`stencil`) in a group clipped by
+/// `clip`, the others left outside it.
+fn clip_runs(
+    children: Vec<ExportNode>,
+    stencil: &[bool],
+    clip: &curvyo_svg_core::ExportClip,
+) -> Vec<ExportNode> {
+    let mut out = Vec::new();
+    let mut run: Vec<ExportNode> = Vec::new();
+    let close = |run: &mut Vec<ExportNode>, out: &mut Vec<ExportNode>| {
+        if !run.is_empty() {
+            out.push(ExportNode::Group {
+                state: ExportState {
+                    clip: Some(clip.clone()),
+                    ..ExportState::default()
+                },
+                layer: false,
+                children: std::mem::take(run),
+            });
+        }
+    };
+    for (child, &needs) in children.into_iter().zip(stencil) {
+        if needs {
+            run.push(child);
+        } else {
+            close(&mut run, &mut out);
+            out.push(child);
+        }
+    }
+    close(&mut run, &mut out);
+    out
+}
+
 /// The state of one walk.
 pub(crate) struct Parts<'t, 'a> {
     tree: &'t Tree<'a>,
@@ -43,6 +86,11 @@ pub(crate) struct Parts<'t, 'a> {
     keys: HashSet<usize>,
     /// The leaves of the Guides layer, in document order.
     pub(crate) guides: Vec<ExportNode>,
+    /// The clip leaves of the clip groups the walk is inside, outermost first.
+    clip_stack: Vec<curvyo_document_core::NodeId>,
+    /// How many leaves inside a clip group are written whole, to be cut by its `clip-path`
+    /// (pictures, gradients, patterns); the others are written as their clipped geometry.
+    stenciled: usize,
     /// How many objects are written.
     pub(crate) objects: usize,
     /// Texts kept live for a missing face although outlines were asked for.
@@ -86,6 +134,8 @@ impl<'t, 'a> Parts<'t, 'a> {
             written,
             keys,
             guides: Vec::new(),
+            clip_stack: Vec::new(),
+            stenciled: 0,
             objects: 0,
             texts_kept_live: 0,
         }
@@ -102,23 +152,48 @@ impl<'t, 'a> Parts<'t, 'a> {
             // A clip group: its clip is the group's `clipPath`, never an object of the file
             // (`specs/0067-clipping` criteria 21, 3e).
             let clip = self.document.clip_of(node.id);
+            self.clip_stack.extend(clip);
             let mut inner = Vec::new();
+            // Per written child: whether it holds a leaf the `clip-path` has to cut.
+            let mut stencil = Vec::new();
             for &child in &self.tree.children[i] {
                 if Some(self.tree.nodes[child].id) != clip {
+                    let (written, before) = (inner.len(), self.stenciled);
                     self.node(child, &mut inner);
+                    if inner.len() > written {
+                        stencil.push(self.stenciled > before);
+                    }
                 }
+            }
+            if clip.is_some() {
+                self.clip_stack.pop();
             }
             let empty_in_model = self.tree.children[i].is_empty();
             if !inner.is_empty() || (empty_in_model && !self.filtered()) {
                 let mut state = state_of(node);
-                state.clip = clip.map(|clip| curvyo_svg_core::ExportClip {
+                let layer = matches!(node.kind, NodeKind::Layer);
+                let clip = clip.map(|clip| curvyo_svg_core::ExportClip {
                     id: clip_id(node.id),
                     path: self.clip_path(clip),
                 });
+                let children = match clip {
+                    // Content written as its clipped geometry is not cut by the `clip-path`
+                    // again (the stroke follows the cut, criterion 8): only the runs of
+                    // leaves that need it go into a clipped group of their own.
+                    Some(clip) if stencil.contains(&false) && stencil.contains(&true) => {
+                        inner = clip_runs(inner, &stencil, &clip);
+                        inner
+                    }
+                    Some(clip) if !stencil.contains(&false) => {
+                        state.clip = Some(clip);
+                        inner
+                    }
+                    _ => inner,
+                };
                 out.push(ExportNode::Group {
                     state,
-                    layer: matches!(node.kind, NodeKind::Layer),
-                    children: inner,
+                    layer,
+                    children,
                 });
             }
             return;
@@ -130,8 +205,19 @@ impl<'t, 'a> Parts<'t, 'a> {
         if self.keys.contains(&i) {
             state.key = Some(i);
         }
-        let Some(made) = self.leaf(i, state) else {
-            return;
+        let made = match self.clipped_leaf(i, &state) {
+            Clipped::Geometry(made) => made,
+            // Nothing of it shows inside its clips.
+            Clipped::Hidden => return,
+            Clipped::Pixels => {
+                let Some(made) = self.leaf(i, state) else {
+                    return;
+                };
+                if !self.clip_stack.is_empty() && !node.guide {
+                    self.stenciled += 1;
+                }
+                made
+            }
         };
         self.objects += 1;
         if node.guide {
@@ -139,6 +225,59 @@ impl<'t, 'a> Parts<'t, 'a> {
         } else {
             out.push(made);
         }
+    }
+
+    /// Leaf `i` inside clip groups as its clipped geometry in its own style (criterion 8, ADR 0109
+    /// §8): hidden when nothing of it shows, pixels when it is not clipped by geometry (no
+    /// clip group, a picture, a gradient, a clone written as `use`, a guide) and the group's
+    /// `clip-path` cuts it.
+    fn clipped_leaf(&self, i: usize, state: &ExportState) -> Clipped {
+        if self.clip_stack.is_empty() || self.keys.contains(&i) || self.tree.nodes[i].guide {
+            return Clipped::Pixels;
+        }
+        let Some(object) = self.tree.object(i) else {
+            return Clipped::Pixels;
+        };
+        if !crate::clip::clip_follows_geometry(object)
+            || (matches!(object, ObjectSnapshot::Clone(_))
+                && self.tree.as_use(i, &self.written).is_some())
+        {
+            return Clipped::Pixels;
+        }
+        let chain: Vec<&ObjectSnapshot> = self
+            .clip_stack
+            .iter()
+            .filter_map(|clip| {
+                self.tree
+                    .index
+                    .get(clip)
+                    .and_then(|&at| self.tree.object(at))
+            })
+            .collect();
+        if chain.len() != self.clip_stack.len() {
+            return Clipped::Pixels;
+        }
+        let (pieces, closed) =
+            crate::clip::visible_pieces_of(object, &crate::clip::clip_area_of(&chain));
+        let outlines: Vec<_> = pieces
+            .into_iter()
+            .enumerate()
+            .filter(|(_, piece)| !piece.is_empty())
+            .map(|(at, piece)| (piece, at < closed))
+            .collect();
+        let Some(path) = crate::clip::pieces_path(object.id(), object.style().clone(), outlines)
+        else {
+            return Clipped::Hidden;
+        };
+        let mut state = state.clone();
+        if let ObjectSnapshot::Clone(clone) = object
+            && !clone.chain.own_style
+            && let Some(&source) = self.tree.index.get(&clone.chain.style_source)
+        {
+            state.opacity = self.tree.nodes[source].registers.opacity.get();
+        }
+        self.shape(&path, state)
+            .map_or(Clipped::Hidden, Clipped::Geometry)
     }
 
     /// The outline of the clip leaf `clip` in the file's user units: its laid-out outlines (a

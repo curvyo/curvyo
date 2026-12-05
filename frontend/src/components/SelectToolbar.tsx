@@ -38,6 +38,11 @@ import { AlignBarGroup, DistributeBarGroup, GapBarGroup } from "@/components/Ali
 import { GridBarGroup } from "@/components/GridGroup";
 import { FlipGroup } from "@/components/FlipGroup";
 import { GuideButton } from "@/components/GuideButton";
+import { ClipGroup } from "@/components/ClipGroup";
+import type { ClipApi } from "@/hooks/useClip";
+import { IS_DESKTOP } from "@/lib/clipText";
+
+const IS_MAC = typeof navigator !== "undefined" && /mac/i.test(navigator.platform);
 import { TileGroup } from "@/components/TileGroup";
 import type { TileSlot } from "@/lib/tilingText";
 import { RatioSlider } from "@/components/RatioSlider";
@@ -152,6 +157,9 @@ export interface SelectToolbarProps {
   /** The Guide button (`specs/0046-document-shapes` criteria 9 and 10). */
   guideState: GuideState;
   onToggleGuide: () => void;
+  /** The Clip group (`specs/0067-clipping` criterion 1), directly after Guide; absent in tests
+   * that do not show it. */
+  clip?: ClipApi;
   /** The Align and Distribute groups (`specs/0061-align-and-distribute/`
    * criterion 1): shown while something is selected, the distribute group
    * from two. */
@@ -703,6 +711,7 @@ export function SelectToolbar({
   align,
   guideState,
   onToggleGuide,
+  clip,
   arcBar,
   operationKinds,
   onReturnFocus,
@@ -1056,6 +1065,14 @@ export function SelectToolbar({
               <div className="py-1">
                 <GuideButton state={guideState} onToggle={onToggleGuide} onReturnFocus={onReturnFocus} />
               </div>
+            ) : null}
+            {/* The Clip group directly after Guide, behind its divider, in every selection state
+             * (`specs/0067-clipping` UX notes 2.1, P1). */}
+            {edits && clip ? (
+              <>
+                <Divider />
+                <ClipGroup clip={clip} mac={IS_MAC} desktop={IS_DESKTOP} onReturnFocus={onReturnFocus} />
+              </>
             ) : null}
           </div>
         )}

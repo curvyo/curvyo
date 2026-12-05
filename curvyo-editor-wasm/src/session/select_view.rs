@@ -121,17 +121,18 @@ impl Session {
             .map(|bounds| (id, bounds.document_corners()))
     }
 
-    /// One box around the objects among `objects` whose ids `member` accepts.
+    /// One box around the objects among `objects` whose ids `member` accepts, a leaf of a clip
+    /// group that is not entered by its visible part (`specs/0067-clipping` criterion 9).
     fn merged_box_of(
         &self,
         objects: &[ObjectSnapshot],
         member: impl Fn(curvyo_document_core::NodeId) -> bool,
     ) -> Option<[curvyo_document_core::Point; 4]> {
+        let units = self.units();
         let corners: Vec<_> = objects
             .iter()
             .filter(|object| member(object.id()))
-            .filter_map(|object| self.cached_oriented_bounds(object))
-            .map(|bounds| bounds.document_corners())
+            .filter_map(|object| self.shown_corners(units.clip_mask(), object))
             .collect();
         merged_corners(&corners)
     }

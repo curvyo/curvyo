@@ -14,6 +14,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { flushSync } from "react-dom";
 
 import { type CanvasNotice, type HistoryNames, MAC, useHistory } from "@/hooks/useHistory";
+import { type ClipApi, useClip } from "@/hooks/useClip";
+import { IS_DESKTOP, isSetClipChord } from "@/lib/clipText";
 import { type ClonesApi, useClones } from "@/hooks/useClones";
 import { type CentreLinesApi, useCentreLines } from "@/hooks/useCentreLines";
 import { type StrokeToPathApi, useStrokeToPath } from "@/hooks/useStrokeToPath";
@@ -807,6 +809,8 @@ export interface EditorSession {
   /** Groups (`specs/0023-groups`): the Grouping card, the entered group's depth and its
    * announcements. */
   grouping: GroupingApi;
+  /** Clip groups (`specs/0067-clipping`): the Clip group of the Select bar. */
+  clip: ClipApi;
   /** The Offset tool (`specs/0038-path-offset`): its view, the entry chip's values and Enter,
    * and the notice after a release. */
   offset: OffsetApi;
@@ -1229,6 +1233,7 @@ export function useEditorSession(
    * site know which ones to refresh. */
   const refreshHistoryRef = useRef<() => void>(() => {});
   const refreshGroupingRef = useRef<() => boolean>(() => false);
+  const refreshClipRef = useRef<() => void>(() => {});
   const refreshClonesRef = useRef<() => void>(() => {});
   /** Find centre lines re-reads the session after every change (`specs/0117` UX notes §4). */
   const refreshCentreLinesRef = useRef<() => void>(() => {});
@@ -1242,6 +1247,7 @@ export function useEditorSession(
     }
     refreshHistoryRef.current();
     const contextAnnounced = refreshGroupingRef.current();
+    refreshClipRef.current();
     refreshClonesRef.current();
     refreshCentreLinesRef.current();
     setToolState(session.tool() as Tool);
@@ -1359,6 +1365,11 @@ export function useEditorSession(
     refreshHistoryRef.current = refreshHistory;
   }, [refreshHistory]);
   const grouping = useGrouping(getSession, syncFromSession, history.showNotice);
+  const clip = useClip(getSession, syncFromSession, history.showNotice);
+  const { refresh: refreshClip, apply: applyClip } = clip;
+  useEffect(() => {
+    refreshClipRef.current = refreshClip;
+  }, [refreshClip]);
   const offset = useOffset(getSession, syncFromSession, syncRevision, history.showNotice);
   const text = useText(getSession, syncFromSession, syncRevision, history.showNotice, containerRef);
   const { focusSinkNow } = text;
@@ -3127,6 +3138,18 @@ export function useEditorSession(
         event.preventDefault();
         return;
       }
+      // Ctrl+7 (Cmd+7): Set clip, desktop only, the Select tool's chord gated like Ctrl+G
+      // (`specs/0067-clipping` criterion 22d, UX notes 2.6).
+      if (IS_DESKTOP && sketchView.workbench === "vector" && isSetClipChord(event.nativeEvent, MAC)) {
+        const lit = session.clip_availability();
+        const acts = session.tool() === "select" && !event.repeat && lit.set_clip;
+        lit.free();
+        if (acts) {
+          event.preventDefault();
+          applyClip("set", true);
+        }
+        return;
+      }
       const outcome = session.key_down(
         event.key,
         event.shiftKey,
@@ -3191,6 +3214,7 @@ export function useEditorSession(
       syncFromSession();
     },
     [
+      applyClip,
       handleKeyOutcome,
       handleGroupingOutcome,
       history,
@@ -3426,6 +3450,7 @@ export function useEditorSession(
     keyHint,
     canvasNotice: history.notice,
     grouping,
+    clip,
     offset,
     text,
     clones,

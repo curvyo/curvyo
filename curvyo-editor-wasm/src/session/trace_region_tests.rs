@@ -485,3 +485,83 @@ fn c13_a_rotate_drag_turns_the_image_and_its_mask_with_it() {
     assert!(region.keeps(at(0.25, 0.5)));
     assert!(!region.keeps(at(0.75, 0.5)));
 }
+
+/// `specs/0067-clipping` criterion 33 (`adrs.md` K4): Trace of a picture inside a clip group
+/// traces its visible region only, the worker's mask being the clip area; Create paths writes
+/// what the clip shows.
+#[test]
+fn clip_c33_a_clipped_picture_traces_its_visible_region_only() {
+    let mut session = Session::new(1);
+    let image = import_images(&mut session, 1)[0];
+    let c = corners(&session, image);
+    let (min, max) = (
+        Point::new(c[0].x.min(c[2].x), c[0].y.min(c[2].y)),
+        Point::new(c[0].x.max(c[2].x), c[0].y.max(c[2].y)),
+    );
+    let half = f64::midpoint(min.x, max.x);
+    // The clip covers the picture's left half and a margin around it.
+    let clip = rect(
+        &session,
+        min.x - 1.0,
+        min.y - 1.0,
+        half - min.x + 1.0,
+        max.y - min.y + 2.0,
+    );
+    session.document.set_clip(&[image, clip]).unwrap();
+    session.selection.set(&[image]);
+    session.set_tool(Tool::Trace);
+    assert_eq!(session.trace_view().regions, 0, "no mask region of its own");
+    let json: serde_json::Value = serde_json::from_str(&session.trace_mask_json()).unwrap();
+    assert_eq!(json["outside"], false);
+    let region = crate::trace_glue::trace_mask_region(&format!("{{\"mask\":{json}}}")).unwrap();
+    let mid_y = f64::midpoint(min.y, max.y);
+    assert!(region.keeps(Point::new(f64::midpoint(min.x, half), mid_y)));
+    assert!(!region.keeps(Point::new(f64::midpoint(half, max.x), mid_y)));
+    // A black square over the middle of the picture traces as its left half.
+    let source = session.trace_source(image, false).unwrap();
+    let picture: Vec<u8> = (0..16 * 16)
+        .flat_map(|i| {
+            let (x, y) = (i % 16, i / 16);
+            let v = if (4..12).contains(&x) && (4..12).contains(&y) {
+                0
+            } else {
+                255
+            };
+            [v, v, v, 255]
+        })
+        .collect();
+    let map = Affine::from_array(source.map)
+        .compose(Affine::scale(
+            f64::from(source.width) / 16.0,
+            f64::from(source.height) / 16.0,
+        ))
+        .to_array();
+    let wire = run_trace_job(
+        &TraceJob {
+            raster: TraceRaster {
+                width: 16,
+                height: 16,
+                rgba: &picture,
+            },
+            map: TracePixelMap::new(map),
+            mode: TraceMode::Mono(&TraceParams {
+                specks: vectrace::Mm::from_mm(0.0),
+                ..TraceParams::with_threshold(128)
+            }),
+            lines: &[],
+            mask: Some(&region),
+            shapes: false,
+        },
+        &mut |_| {},
+    );
+    let read = read_trace_wire(&wire).unwrap();
+    assert_ne!(read.outlines.len(), 0);
+    for b in read.outlines.iter().map(kurbo::Shape::bounding_box) {
+        assert!(b.x1 <= half + 0.01, "the result lies in the visible region");
+    }
+    assert!(session.set_trace_result(image, &wire));
+    assert!(matches!(
+        session.create_traced_paths(),
+        TraceCreateOutcome::Created { images: 1, .. }
+    ));
+}

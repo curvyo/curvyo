@@ -127,6 +127,7 @@ fn page(pixels: &Arc<WorkingImage>, dither: Dither) -> JobInput {
                 cut: curvyo_laser_core::tabs::LeafTabs::default(),
                 path: curvyo_laser_core::tabs::LeafPath::default(),
                 stroke: curvyo_laser_core::job::LeafStroke::default(),
+                clip: None,
             }],
             cut_out: Vec::new(),
         }],

@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use curvyo_document_core::{Affine, AssetHash, NodeId, OperationSnapshot, Point, Vec2};
+use curvyo_document_core::{Affine, AssetHash, NodeId, OperationSnapshot};
 use curvyo_laser_core::GENERIC_LASER_ID;
 use curvyo_laser_core::job::{
     BlockInput, BlockSource, CutOutItem, GateFacts, JobInput, LeafGeometry, LeafInput, LeafOutline,
@@ -18,12 +18,12 @@ use curvyo_laser_core::settings::{OperationOptions, read_options, read_settings}
 
 use super::super::Session;
 use super::super::manufacturing::ActiveCopy;
-use super::super::object_cache::DocumentRead;
-use super::super::operations::index::{IndexedLeaf, LeafSource};
+use super::super::operations::index::IndexedLeaf;
 use super::leaf_burn::{
     BlockBurns, BurnFacts, LeafBurns, LeafObjects, cut_out_areas, cut_out_outlines_of,
 };
-use super::leaf_geometry::{leaf_geometry, part_geometry, polygon};
+use super::leaf_geometry::polygon;
+use super::page_leaves::{geometry_of, page_clip_area, page_maps};
 
 /// The job input of one laser page and the facts of its gate.
 #[derive(Debug, Clone, PartialEq)]
@@ -55,88 +55,6 @@ pub(in crate::session) fn select_id(leaf: &IndexedLeaf) -> Option<NodeId> {
     leaf.chain
         .first()
         .and_then(|key| key.first().map(|id| id.node()))
-}
-
-/// The page-mm maps of a laser page: the page's own (document to page) first, then each
-/// placement's in placement order.
-pub(in crate::session) fn page_maps(
-    session: &Session,
-    manufacturing: &curvyo_document_core::ManufacturingSnapshot,
-) -> Vec<Affine> {
-    let Some(page) = manufacturing.page.as_ref() else {
-        return Vec::new();
-    };
-    let pages = session.document.pages();
-    let mut maps = vec![Affine::translation(Vec2::new(
-        -page.origin.x,
-        -page.origin.y,
-    ))];
-    for placement in &manufacturing.placements {
-        maps.push(
-            pages
-                .iter()
-                .find(|p| p.id == placement.page)
-                .map_or(placement.matrix, |source| {
-                    curvyo_ui_core::placement_map(source, placement.matrix)
-                }),
-        );
-    }
-    maps
-}
-
-/// The geometry of `leaf` on its laser page.
-fn geometry_of(
-    session: &Session,
-    read: &DocumentRead,
-    manufacturing: &curvyo_document_core::ManufacturingSnapshot,
-    maps: &[Affine],
-    leaf: &IndexedLeaf,
-) -> Option<LeafGeometry> {
-    let own = *maps.first()?;
-    let placement_map = |placement: NodeId| {
-        let at = manufacturing
-            .placements
-            .iter()
-            .position(|p| p.id == placement)?;
-        maps.get(at + 1).copied()
-    };
-    match leaf.source {
-        LeafSource::Own(at) => leaf_geometry(read.leaves.get(at)?, own),
-        LeafSource::GeneratedParts { at, parts } => {
-            let id = read.leaves.get(at)?.id();
-            part_geometry(&session.document.generated(id)?, parts, own)
-        }
-        LeafSource::CloneMember { clone, member } => {
-            leaf_geometry(read.leaves.get(clone)?.picture()?.get(member)?, own)
-        }
-        LeafSource::NotDrawn => None,
-        LeafSource::PlacedMember { index, placement } => {
-            leaf_geometry(read.leaves.get(index)?, placement_map(placement)?)
-        }
-        LeafSource::PlacedCloneMember {
-            clone,
-            member,
-            placement,
-        } => leaf_geometry(
-            read.leaves.get(clone)?.picture()?.get(member)?,
-            placement_map(placement)?,
-        ),
-        LeafSource::PlacedFrame(placement) => {
-            let snapshot = manufacturing
-                .placements
-                .iter()
-                .find(|p| p.id == placement)?;
-            let source = session
-                .document
-                .pages()
-                .into_iter()
-                .find(|p| p.id == snapshot.page)?;
-            let (w, h) = (source.size.width.as_mm(), source.size.height.as_mm());
-            let corners = [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)]
-                .map(|(x, y)| snapshot.matrix.apply_point(Point::new(x, y)));
-            Some(LeafGeometry::Outlines(vec![polygon(&corners, true)]))
-        }
-    }
 }
 
 impl Session {
@@ -334,6 +252,76 @@ impl Session {
         }
     }
 
+    /// The geometry a leaf of `node` burns with in a block that is not a Cut-out: in an Image
+    /// block a picture with its pixels and held adjust (ADR 0077 §3, §4: the stored AI results
+    /// are held for the job; one that cannot be read skips the picture as unreadable), in any
+    /// other block its vector geometry.
+    fn block_geometry(&self, node: NodeId, shape: LeafGeometry, rasters: bool) -> LeafGeometry {
+        match shape {
+            LeafGeometry::Image {
+                frame,
+                asset,
+                mut adjust,
+                ..
+            } if rasters => {
+                if let Some((held, strength)) = self.held_adjust_strength()
+                    && held == node
+                {
+                    adjust.strength = strength;
+                }
+                let cache = self.adjust_pictures();
+                let pixels = self
+                    .job_pixels(&asset)
+                    .filter(|_| self.hold_stored_results(&cache, &adjust));
+                if let Some(pixels) = &pixels {
+                    adjust.stale_results = cache.stale_results(&asset, pixels, &adjust);
+                }
+                LeafGeometry::Image {
+                    pixels,
+                    frame,
+                    asset,
+                    adjust,
+                }
+            }
+            other if rasters => other,
+            other => vector_geometry(other),
+        }
+    }
+
+    /// The clip area of `leaf` on the page `burns` reads, `None` when it is not clipped or the
+    /// block is built without the page's objects.
+    fn leaf_clip_area(
+        &self,
+        burns: &LeafBurns<'_>,
+        leaf: &IndexedLeaf,
+    ) -> Option<Arc<curvyo_geometry_core::ClipArea>> {
+        let objects = burns.objects()?;
+        page_clip_area(
+            self,
+            objects.read,
+            objects.manufacturing,
+            objects.maps,
+            leaf,
+        )
+    }
+
+    /// A clipped leaf adds only its visible region to its Cut-out item (`specs/0067` criterion
+    /// 18): `areas` cut by the leaf's clip area, the empty ones dropped.
+    fn clip_cut_out_areas(
+        &self,
+        burns: &LeafBurns<'_>,
+        leaf: &IndexedLeaf,
+        areas: &mut Vec<Vec<LeafOutline>>,
+    ) {
+        let Some(area) = self.leaf_clip_area(burns, leaf) else {
+            return;
+        };
+        for outlines in areas.iter_mut() {
+            *outlines = curvyo_laser_core::job::clip_outlines(outlines, &area);
+        }
+        areas.retain(|outlines| !outlines.is_empty());
+    }
+
     /// The block of operation `op` holding the leaves at `rows`, ringed with the digit 0 (the
     /// caller sets the row's digit).
     pub(super) fn operation_block(
@@ -359,44 +347,15 @@ impl Session {
             let stacking = u32::try_from(at).unwrap_or(u32::MAX);
             let stroke = burns.stroke(self, leaves, statuses, at);
             if !cut_out {
-                let geometry = match shape {
-                    LeafGeometry::Image {
-                        frame,
-                        asset,
-                        mut adjust,
-                        ..
-                    } if rasters => {
-                        if let Some((held, strength)) = self.held_adjust_strength()
-                            && held == node
-                        {
-                            adjust.strength = strength;
-                        }
-                        // ADR 0077 §3, §4: the stored AI results are held for the job; one
-                        // that cannot be read skips the picture as unreadable.
-                        let cache = self.adjust_pictures();
-                        let pixels = self
-                            .job_pixels(&asset)
-                            .filter(|_| self.hold_stored_results(&cache, &adjust));
-                        if let Some(pixels) = &pixels {
-                            adjust.stale_results = cache.stale_results(&asset, pixels, &adjust);
-                        }
-                        LeafGeometry::Image {
-                            pixels,
-                            frame,
-                            asset,
-                            adjust,
-                        }
-                    }
-                    other if rasters => other,
-                    other => vector_geometry(other),
-                };
                 block.leaves.push(LeafInput {
                     node,
                     stacking,
-                    geometry,
+                    geometry: self.block_geometry(node, shape, rasters),
                     cut: curvyo_laser_core::tabs::LeafTabs::default(),
                     path: curvyo_laser_core::tabs::LeafPath::default(),
                     stroke,
+                    // A clipped leaf carries the area its clip groups leave (ADR 0109 §7).
+                    clip: self.leaf_clip_area(burns, &leaves[at]),
                 });
                 continue;
             }
@@ -407,7 +366,8 @@ impl Session {
             if stroke.damaged {
                 burns.facts.damaged_items.push(item);
             }
-            let areas = cut_out_areas(cut_out_outlines_of(shape), &stroke);
+            let mut areas = cut_out_areas(cut_out_outlines_of(shape), &stroke);
+            self.clip_cut_out_areas(burns, &leaves[at], &mut areas);
             add_cut_out(&mut block.cut_out, &mut items, (item, stacking), areas);
         }
         block

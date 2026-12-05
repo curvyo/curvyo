@@ -290,7 +290,7 @@ impl WasmSession {
     /// Enter in the Offset entry chip: writes the remembered values for the selection in one
     /// commit.
     pub fn apply_offset(&mut self) -> OffsetOutcomeJs {
-        if self.session.refuse_images() {
+        if self.session.refuse_images_before_groups() {
             return OffsetOutcomeJs {
                 kind: "images".to_owned(),
                 ..OffsetOutcomeJs::default()

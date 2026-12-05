@@ -148,9 +148,45 @@ pub(super) fn create_transform_resources(device: &wgpu::Device) -> TransformReso
     }
 }
 
-/// The depth attachment's format. 32-bit float keeps tens of thousands of
-/// layers apart ([`curvyo_render_core::DrawList::vertex_depths`]).
-pub(super) const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+/// The depth attachment's format: 24 bits keep a hundred thousand layers apart
+/// ([`curvyo_render_core::DrawList::vertex_depths`]) and the 8 stencil bits hold the nesting depth
+/// of clip groups (ADR 0109 §4; core in WebGPU and WebGL2).
+pub(super) const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth24PlusStencil8;
+
+/// The stencil rule of everything drawn inside clip groups: a pixel passes where the stencil
+/// equals the reference, the depth of the clip groups open at that point of the list (0 outside
+/// any). Nothing is written.
+pub(super) fn stencil_inside() -> wgpu::StencilState {
+    let face = wgpu::StencilFaceState {
+        compare: wgpu::CompareFunction::Equal,
+        fail_op: wgpu::StencilOperation::Keep,
+        depth_fail_op: wgpu::StencilOperation::Keep,
+        pass_op: wgpu::StencilOperation::Keep,
+    };
+    wgpu::StencilState {
+        front: face,
+        back: face,
+        read_mask: 0xff,
+        write_mask: 0,
+    }
+}
+
+/// The stencil rule of a clip's fill: where the stencil equals the reference, `op` (increment at a
+/// clip group's start, decrement at its end).
+fn stencil_clip(op: wgpu::StencilOperation) -> wgpu::StencilState {
+    let face = wgpu::StencilFaceState {
+        compare: wgpu::CompareFunction::Equal,
+        fail_op: wgpu::StencilOperation::Keep,
+        depth_fail_op: wgpu::StencilOperation::Keep,
+        pass_op: op,
+    };
+    wgpu::StencilState {
+        front: face,
+        back: face,
+        read_mask: 0xff,
+        write_mask: 0xff,
+    }
+}
 
 /// What a pipeline draws: how it treats depth and which fragment entry point
 /// colours its pixels.
@@ -167,19 +203,42 @@ pub(super) enum PipelineKind {
     /// Overlay (editor decorations): always passes, never writes, so
     /// translucent glyphs blend in list order as they always did.
     Overlay,
+    /// A clip group's start: its clip's fill adds one to the stencil where it is inside every
+    /// clip group open around it; no colour, no depth (ADR 0109 §4).
+    ClipAdd,
+    /// A clip group's end: the same fill takes the one off again.
+    ClipRemove,
 }
 
 impl PipelineKind {
     fn depth_rule(self) -> (bool, wgpu::CompareFunction) {
         match self {
             Self::Artwork | Self::Checker => (true, wgpu::CompareFunction::Less),
-            Self::Overlay => (false, wgpu::CompareFunction::Always),
+            Self::Overlay | Self::ClipAdd | Self::ClipRemove => {
+                (false, wgpu::CompareFunction::Always)
+            }
+        }
+    }
+
+    fn stencil(self) -> wgpu::StencilState {
+        match self {
+            Self::Artwork | Self::Checker => stencil_inside(),
+            Self::Overlay => wgpu::StencilState::default(),
+            Self::ClipAdd => stencil_clip(wgpu::StencilOperation::IncrementClamp),
+            Self::ClipRemove => stencil_clip(wgpu::StencilOperation::DecrementClamp),
+        }
+    }
+
+    const fn colour_writes(self) -> wgpu::ColorWrites {
+        match self {
+            Self::ClipAdd | Self::ClipRemove => wgpu::ColorWrites::empty(),
+            Self::Artwork | Self::Checker | Self::Overlay => wgpu::ColorWrites::ALL,
         }
     }
 
     const fn fragment_entry(self) -> &'static str {
         match self {
-            Self::Artwork | Self::Overlay => "fs_main",
+            Self::Artwork | Self::Overlay | Self::ClipAdd | Self::ClipRemove => "fs_main",
             Self::Checker => "fs_checker",
         }
     }
@@ -189,6 +248,8 @@ impl PipelineKind {
             Self::Artwork => "curvyo artwork pipeline",
             Self::Checker => "curvyo checkerboard pipeline",
             Self::Overlay => "curvyo overlay pipeline",
+            Self::ClipAdd => "curvyo clip start pipeline",
+            Self::ClipRemove => "curvyo clip end pipeline",
         }
     }
 }
@@ -272,7 +333,7 @@ pub(super) fn create_pipeline(
             targets: &[Some(wgpu::ColorTargetState {
                 format: surface_format,
                 blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                write_mask: wgpu::ColorWrites::ALL,
+                write_mask: kind.colour_writes(),
             })],
             compilation_options: wgpu::PipelineCompilationOptions::default(),
         }),
@@ -281,7 +342,7 @@ pub(super) fn create_pipeline(
             format: DEPTH_FORMAT,
             depth_write_enabled: Some(depth_write_enabled),
             depth_compare: Some(depth_compare),
-            stencil: wgpu::StencilState::default(),
+            stencil: kind.stencil(),
             bias: wgpu::DepthBiasState::default(),
         }),
         multisample: wgpu::MultisampleState {
