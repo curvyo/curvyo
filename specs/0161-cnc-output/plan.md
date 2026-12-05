@@ -1069,3 +1069,29 @@ Branch `story/machine-families-3`. `adrs.md` CN48, `ux-notes.md` 26.
 - `cargo nextest run -p curvyo-cnc-core stock c126 c128`, `-p curvyo-editor-wasm --lib
   stock_tests`, `--test all cnc_page_format_v100` (`CURVYO_WRITE_FIXTURES=1` for the goldens);
   release `cargo test -p curvyo-editor-wasm --release --test budget c131`.
+
+## Slice 12: V-carve depth limit (criteria 132 to 135; ADR CN49, CN50)
+
+### Tasks
+
+- [x] **132** `CuttingLength` (0.1 to 100 mm), `Tool.cutting_length` (V-bits only; new V-bit and the
+  built-in 12.7 mm; a stored V-bit without it reads its Diameter), the Tools tab field after
+  Diameter and the built-in's plain line; tool record format 2 for V-bit records only (CN50):
+  `tool_file.rs` writes 1 or 2, refuses the key in format 1, `newer.json` is now format 3.
+- [x] **133** `OperationSettings::depth_limit`: the field range of Max depth is the bit's cutting
+  length (or the Z travel with Go deeper); the default is the smaller of 3 mm and the length; a
+  stored value above it is kept and `deeper_than_bit_text` warns (never a read clamp).
+- [x] **134** `go_deeper` on the V-carve options (always written, off by default), the toggle under
+  Max depth, the warn text.
+- [x] **135** Guard: every cnc-core, editor-wasm and document-core test passes; the only golden that
+  moved is `tests/fixtures/tools/v_bit.json` (now format 2 with the key); `c48_c52` expected the
+  Z travel (60.0) as the limit and now 12.7.
+- [ ] CN49 splits (`tools.rs` 512 and `operation_options.rs` 620 lines before this slice) were not
+  done as a separate refactor commit: not asked for in this run, tools.rs is now about 560 lines
+  and `operation_options.rs` about 700; to be split by the refactorer before slice 13.
+
+### Validation
+
+`cargo nextest run --workspace -E 'package(curvyo-cnc-core) or package(curvyo-editor-wasm) or
+package(curvyo-document-core)'`, `npm test`, `tsc`. Not run: `build:wasm`, a browser look at the
+toggle and the field.
