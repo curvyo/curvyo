@@ -4,7 +4,6 @@ use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
 use curvyo_document_core::{Point, Tolerance, Vec2};
-use kurbo::{CubicBez, PathEl};
 
 use super::order::{OrderRing, ReductionOrder, Removal};
 use super::span_fit::{eval, span_fit};
@@ -534,24 +533,19 @@ impl ReductionJob {
                 .map(|pt| k_point(*pt))
                 .collect();
         let (a, b) = (ring.outline.anchors[p].0, ring.outline.anchors[q].0);
-        let cubic = CubicBez::new(
-            k_point(a),
-            kurbo::Point::new(a.x + h_out.x, a.y + h_out.y),
-            kurbo::Point::new(b.x + h_in.x, b.y + h_in.y),
-            k_point(b),
-        );
-        let mut fitted: Vec<kurbo::Point> = Vec::new();
-        kurbo::flatten(
-            [
-                PathEl::MoveTo(cubic.p0),
-                PathEl::CurveTo(cubic.p1, cubic.p2, cubic.p3),
+        // The kernel's own flattening, not `kurbo::flatten`: that one calls `powf`, which platform
+        // math libraries round differently, and the removal order must not depend on the platform.
+        let fitted: Vec<kurbo::Point> = flatten_outline(
+            &[
+                (a, Vec2::ZERO, Vec2::new(h_out.x, h_out.y)),
+                (b, Vec2::new(h_in.x, h_in.y), Vec2::ZERO),
             ],
-            MEASURE_MM,
-            |el| match el {
-                PathEl::MoveTo(pt) | PathEl::LineTo(pt) => fitted.push(pt),
-                _ => {}
-            },
-        );
+            false,
+            Tolerance::from_mm(MEASURE_MM),
+        )
+        .iter()
+        .map(|pt| k_point(*pt))
+        .collect();
         if source.len() < 2 || fitted.len() < 2 {
             return 0.0;
         }
