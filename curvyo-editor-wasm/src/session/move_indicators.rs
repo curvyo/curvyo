@@ -51,7 +51,10 @@ impl Session {
             // The lock badge of a segment bend (`0031` criterion 13).
             // The minus badge of a Ctrl node marquee (`0053` UX notes).
             return MoveIndicators {
-                lock: self.live_bend().and_then(|bend| bend.axis),
+                lock: self
+                    .live_bend()
+                    .and_then(|bend| bend.axis)
+                    .or_else(|| self.live_node_move().and_then(|live| live.axis)),
                 remove_badge: self.node_remove_badge(),
                 ..none
             };
@@ -156,6 +159,11 @@ impl Session {
             Axis::Y => LockedAxis::Vertical,
         };
         let centre = self.selection_centre(objects)?;
+        Some(self.axes_through(centre, locked))
+    }
+
+    /// The two full-viewport origin axes through `centre`, `locked` the one in force.
+    fn axes_through(&self, centre: Point, locked: LockedAxis) -> MoveAxes {
         let (width, height) = self.viewport.canvas_size();
         let (width, height) = if width > 0.0 && height > 0.0 {
             (width, height)
@@ -167,7 +175,7 @@ impl Session {
             view.screen_to_document(0.0, 0.0),
             view.screen_to_document(width, height),
         );
-        Some(MoveAxes {
+        MoveAxes {
             horizontal: (
                 Point::new(top_left.x, centre.y),
                 Point::new(bottom_right.x, centre.y),
@@ -178,6 +186,39 @@ impl Session {
             ),
             locked,
             device_pixel_ratio: self.device_pixel_ratio,
+        }
+    }
+
+    /// The node or handle drag in flight past the drag threshold, as the pointer now would
+    /// resolve it (`0172` criteria 1, 4, 6).
+    pub(super) fn live_node_move(&self) -> Option<curvyo_ui_core::LiveNodeMove> {
+        if self.tool != Tool::Node {
+            return None;
+        }
+        let pointer = self.pointer_position?;
+        self.node
+            .live_node_move(pointer, self.held.shift, self.node_snap_offset())
+    }
+
+    /// The origin axes of an axis-locked node or handle drag: through the dragged node (for a
+    /// handle, its end) at the press, spanning the viewport (`0172` criterion 6).
+    pub(super) fn node_move_axes(&self) -> Option<MoveAxes> {
+        let live = self.live_node_move()?;
+        let locked = match live.axis? {
+            Axis::X => LockedAxis::Horizontal,
+            Axis::Y => LockedAxis::Vertical,
+        };
+        Some(self.axes_through(live.origin, locked))
+    }
+
+    /// The readout of a node or handle drag past the drag threshold: the displacement from the
+    /// press after any lock, the locked axis reading 0.0 (`0172` criterion 6).
+    pub(super) fn node_move_readout(&self) -> Option<LiveReadout> {
+        let anchor = self.pointer_position?;
+        let live = self.live_node_move()?;
+        Some(LiveReadout {
+            text: move_readout_text(live.offset, false),
+            anchor,
         })
     }
 

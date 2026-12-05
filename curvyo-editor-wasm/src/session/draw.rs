@@ -364,7 +364,10 @@ impl Session {
         ));
         // The origin axes of an axis-locked move: above the artwork, below the
         // blue outline, the boxes and the handles (criterion 27).
-        if let Some(axes) = self.move_axes_in(&objects) {
+        if let Some(axes) = self
+            .move_axes_in(&objects)
+            .or_else(|| self.node_move_axes())
+        {
             list.extend(curvyo_render_core::build_move_axes(view, &axes));
         }
         // The ghost a Select drag leaves at the origin, where the blue outline of

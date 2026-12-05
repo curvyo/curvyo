@@ -11,10 +11,15 @@ use curvyo_document_core::{
 };
 use curvyo_geometry_core::{nearest_point_on_segment, subdivide_at_parameter};
 
+mod axis_drag;
 mod join;
 
+pub use axis_drag::LiveNodeMove;
 pub use join::JoinBlock;
 
+use axis_drag::{DragLock, NO_DISPLACEMENT_MM};
+
+use crate::axis_lock::Axis;
 use crate::hit_test::{Hit, hit_test};
 use crate::segment_bend::{BendResolution, SegmentBend};
 use crate::{AnchorIdMinter, Modifiers, NodeMarquee, NodeSelection, SelectionCombine};
@@ -145,6 +150,8 @@ enum Drag {
         starts: Vec<(NodeId, curvyo_document_core::AnchorId, Point)>,
         /// The anchor under the press, the grid probe (`specs/0090-grid` criterion 11).
         pressed: (NodeId, curvyo_document_core::AnchorId),
+        /// The drag threshold and the axis of a Shift lock (`0172` criteria 1, 3).
+        lock: DragLock,
     },
     /// Dragging one handle (acceptance criterion 9). `down_at` and
     /// `start_value` (the dragged slot's own value at press time) are
@@ -170,6 +177,10 @@ enum Drag {
         kind: AnchorKind,
         start_handle_in: Vec2,
         start_handle_out: Vec2,
+        /// The drag threshold and the axis of a Shift lock (`0172` criterion 4).
+        lock: DragLock,
+        /// Where the handle end was at the press (the origin axes pass through it).
+        end_at: Point,
     },
     /// Bending a segment: a press on it that has not left the drag threshold is only a click
     /// (`specs/0031-segment-drag-bending`).
@@ -340,7 +351,7 @@ impl NodeTool {
             tolerances.segment,
         ) {
             Some(Hit::Handle { path, anchor, slot }) => {
-                self.begin_handle_drag(paths, path, anchor, slot, point);
+                self.begin_handle_drag(paths, path, anchor, slot, point, tolerances.drag_threshold);
                 PointerDownOutcome::Handle
             }
             Some(Hit::Node { path, anchor }) => {
@@ -349,7 +360,7 @@ impl NodeTool {
                 } else if !self.selection.contains_node(anchor) {
                     self.selection.select_single_node(path, anchor);
                 }
-                self.begin_node_drag(paths, point, (path, anchor));
+                self.begin_node_drag(paths, point, (path, anchor), tolerances.drag_threshold);
                 PointerDownOutcome::Node
             }
             Some(Hit::Segment { path, start, end }) => {
@@ -390,6 +401,7 @@ impl NodeTool {
         paths: &[PathSnapshot],
         down_at: Point,
         pressed: (NodeId, curvyo_document_core::AnchorId),
+        threshold: Tolerance,
     ) {
         let starts = self
             .selection
@@ -407,6 +419,7 @@ impl NodeTool {
             down_at,
             starts,
             pressed,
+            lock: DragLock::new(down_at, threshold),
         };
     }
 
@@ -426,6 +439,7 @@ impl NodeTool {
         anchor: curvyo_document_core::AnchorId,
         slot: HandleSlot,
         down_at: Point,
+        threshold: Tolerance,
     ) {
         let found = paths
             .iter()
@@ -447,34 +461,36 @@ impl NodeTool {
             kind,
             start_handle_in,
             start_handle_out,
+            lock: DragLock::new(down_at, threshold),
+            end_at: found.map_or(down_at, |a| a.point.translated(start_value)),
         };
     }
 
     /// Acceptance criteria 8, 10's shared resolution: `starts` (each
     /// selected node's id and position at press time), moved by the
-    /// press→`release` displacement. The one place this formula lives —
-    /// both [`NodeTool::pointer_up`] (the commit) and
-    /// [`NodeTool::live_drag`] (the preview) call it, so they cannot
-    /// independently drift apart.
+    /// press→release `displacement` (axis-locked or not, `0172` criterion 1).
+    /// The one place this formula lives — both [`NodeTool::pointer_up`]
+    /// (the commit) and [`NodeTool::live_drag`] (the preview) call it, so
+    /// they cannot independently drift apart.
     fn resolve_node_positions(
-        down_at: Point,
         starts: &[(NodeId, curvyo_document_core::AnchorId, Point)],
-        release: Point,
+        displacement: Vec2,
     ) -> Vec<(NodeId, curvyo_document_core::AnchorId, Point)> {
-        let delta = down_at.vector_to(release);
         starts
             .iter()
-            .map(|&(path, id, p)| (path, id, p.translated(delta)))
+            .map(|&(path, id, p)| (path, id, p.translated(displacement)))
             .collect()
     }
 
     /// Acceptance criterion 9's shared resolution: `start_value` (the
-    /// handle's value at press time), moved by the press→`release`
-    /// displacement. The one place this formula lives — both
+    /// handle's value at press time), moved by the press→release
+    /// `displacement`. The one place this formula lives — both
     /// [`NodeTool::pointer_up`] and [`NodeTool::live_drag`] call it.
-    fn resolve_handle_value(down_at: Point, start_value: Vec2, release: Point) -> Vec2 {
-        let delta = down_at.vector_to(release);
-        Vec2::new(start_value.x + delta.x, start_value.y + delta.y)
+    fn resolve_handle_value(start_value: Vec2, displacement: Vec2) -> Vec2 {
+        Vec2::new(
+            start_value.x + displacement.x,
+            start_value.y + displacement.y,
+        )
     }
 
     /// What the node tool's drag in flight (if any) would commit if
@@ -484,21 +500,78 @@ impl NodeTool {
     /// calls (`resolve_node_positions`/`resolve_handle_value`, both
     /// private: this crate's own internal resolution, not part of its
     /// public surface), so the preview and the eventual commit can never
-    /// Raw moved anchor or handle positions for geometric snapping.
+    /// The displacement of the node or handle drag in flight with the raw pointer at `cursor`,
+    /// axis-locked when Shift is held past the drag threshold (`0172` criteria 1, 4), with
+    /// `snap_offset` added after the lock and its locked component dropped (criterion 5), and
+    /// the axis in force. `None` for every other gesture.
+    fn drag_displacement(
+        &self,
+        cursor: Point,
+        shift: bool,
+        snap_offset: Vec2,
+    ) -> Option<(Vec2, Option<Axis>)> {
+        match &self.drag {
+            Drag::Nodes { lock, .. } | Drag::Handle { lock, .. } => {
+                Some(lock.displacement(cursor, shift, snap_offset))
+            }
+            _ => None,
+        }
+    }
+
+    /// What the node or handle drag in flight would commit as a displacement: for the origin
+    /// axes, the Lock badge and the "Δ x, y mm" readout. `None` when no such drag runs or the
+    /// pointer has not left the drag threshold.
+    #[must_use]
+    pub fn live_node_move(
+        &self,
+        cursor: Point,
+        shift: bool,
+        snap_offset: Vec2,
+    ) -> Option<LiveNodeMove> {
+        let (lock, origin) = match &self.drag {
+            Drag::Nodes {
+                lock,
+                starts,
+                pressed,
+                ..
+            } => (
+                lock,
+                starts
+                    .iter()
+                    .find(|&&(path, anchor, _)| (path, anchor) == *pressed)
+                    .map_or(lock.down_at(), |&(_, _, start)| start),
+            ),
+            Drag::Handle { lock, end_at, .. } => (lock, *end_at),
+            _ => return None,
+        };
+        if !lock.armed_at(cursor) {
+            return None;
+        }
+        let (offset, axis) = lock.displacement(cursor, shift, snap_offset);
+        Some(LiveNodeMove {
+            origin,
+            offset,
+            axis,
+        })
+    }
+
+    /// Raw moved anchor or handle positions for geometric snapping; with `shift` the positions
+    /// of the axis-locked drag, so a target is measured where the node would be.
     #[must_use]
     pub fn snapping_points(
         &self,
         paths: &[PathSnapshot],
         cursor: Point,
+        shift: bool,
     ) -> Vec<(NodeId, curvyo_document_core::AnchorId, Point)> {
+        let Some((displacement, _)) = self.drag_displacement(cursor, shift, Vec2::ZERO) else {
+            return Vec::new();
+        };
         match &self.drag {
-            Drag::Nodes {
-                down_at, starts, ..
-            } => Self::resolve_node_positions(*down_at, starts, cursor),
+            Drag::Nodes { starts, .. } => Self::resolve_node_positions(starts, displacement),
             Drag::Handle {
                 path,
                 anchor,
-                down_at,
                 start_value,
                 ..
             } => paths
@@ -509,11 +582,8 @@ impl NodeTool {
                     vec![(
                         *path,
                         *anchor,
-                        a.point.translated(Self::resolve_handle_value(
-                            *down_at,
-                            *start_value,
-                            cursor,
-                        )),
+                        a.point
+                            .translated(Self::resolve_handle_value(*start_value, displacement)),
                     )]
                 })
                 .unwrap_or_default(),
@@ -562,19 +632,18 @@ impl NodeTool {
     /// (`specs/0090-grid` criterion 11). `None` for any other gesture, or when the press
     /// deselected that anchor (Shift), so it does not move.
     #[must_use]
-    pub fn snapping_pressed_point(&self, cursor: Point) -> Option<Point> {
+    pub fn snapping_pressed_point(&self, cursor: Point, shift: bool) -> Option<Point> {
         let Drag::Nodes {
-            down_at,
-            starts,
-            pressed,
+            starts, pressed, ..
         } = &self.drag
         else {
             return None;
         };
+        let (displacement, _) = self.drag_displacement(cursor, shift, Vec2::ZERO)?;
         starts
             .iter()
             .find(|&&(path, anchor, _)| (path, anchor) == *pressed)
-            .map(|&(_, _, start)| start.translated(down_at.vector_to(cursor)))
+            .map(|&(_, _, start)| start.translated(displacement))
     }
 
     /// Whether an anchor or handle gesture has left its exact press position.
@@ -595,25 +664,43 @@ impl NodeTool {
     /// disagree. `None` when no drag is in flight.
     #[must_use]
     pub fn live_drag(&self, cursor: Point, shift: bool) -> Option<LiveNodeDrag> {
+        self.live_drag_snapped(cursor, shift, Vec2::ZERO)
+    }
+
+    /// [`NodeTool::live_drag`] with the raw pointer and the snapping correction apart: with
+    /// Shift past the drag threshold a node or handle drag is limited to one axis first and the
+    /// correction is added after, its locked component dropped (`0172` criteria 1, 4, 5). A bend
+    /// reads `cursor` moved by the correction, as before.
+    #[must_use]
+    pub fn live_drag_snapped(
+        &self,
+        cursor: Point,
+        shift: bool,
+        snap_offset: Vec2,
+    ) -> Option<LiveNodeDrag> {
         match &self.drag {
             Drag::None | Drag::Marquee(_) => None,
-            Drag::Bend(bend) => bend.resolve(cursor, shift).map(LiveNodeDrag::Bend),
-            Drag::Nodes {
-                down_at, starts, ..
-            } => Some(LiveNodeDrag::Nodes {
-                positions: Self::resolve_node_positions(*down_at, starts, cursor),
-            }),
+            Drag::Bend(bend) => bend
+                .resolve(cursor.translated(snap_offset), shift)
+                .map(LiveNodeDrag::Bend),
+            Drag::Nodes { starts, .. } => {
+                let (displacement, _) = self.drag_displacement(cursor, shift, snap_offset)?;
+                Some(LiveNodeDrag::Nodes {
+                    positions: Self::resolve_node_positions(starts, displacement),
+                })
+            }
             Drag::Handle {
                 path,
                 anchor,
                 slot,
-                down_at,
                 start_value,
                 kind,
                 start_handle_in,
                 start_handle_out,
+                ..
             } => {
-                let value = Self::resolve_handle_value(*down_at, *start_value, cursor);
+                let (displacement, _) = self.drag_displacement(cursor, shift, snap_offset)?;
+                let value = Self::resolve_handle_value(*start_value, displacement);
                 // The exact same function `Document::set_handle` itself
                 // calls to commit — not a re-derivation of its mirror
                 // rule.
@@ -643,7 +730,8 @@ impl NodeTool {
         match &mut self.drag {
             Drag::Bend(bend) => bend.pointer_moved(point, shift),
             Drag::Marquee(marquee) => marquee.pointer_moved(paths, point, drag_threshold),
-            Drag::None | Drag::Nodes { .. } | Drag::Handle { .. } => {}
+            Drag::Nodes { lock, .. } | Drag::Handle { lock, .. } => lock.note(point, shift),
+            Drag::None => {}
         }
     }
 
@@ -670,6 +758,22 @@ impl NodeTool {
         point: Point,
         modifiers: Modifiers,
     ) -> PointerUpOutcome {
+        self.pointer_up_snapped(document, point, Vec2::ZERO, modifiers)
+    }
+
+    /// [`NodeTool::pointer_up`] with the raw release point and the snapping correction apart:
+    /// with Shift past the drag threshold a node or handle drag commits the axis-locked
+    /// displacement plus the correction of the free axis (`0172` criteria 1, 4, 5, 7). A
+    /// displacement under 1e-9 mm of a locked drag writes nothing.
+    pub fn pointer_up_snapped(
+        &mut self,
+        document: &Document,
+        raw: Point,
+        snap_offset: Vec2,
+        modifiers: Modifiers,
+    ) -> PointerUpOutcome {
+        let displacement = self.drag_displacement(raw, modifiers.shift, snap_offset);
+        let point = raw.translated(snap_offset);
         match std::mem::take(&mut self.drag) {
             Drag::None => PointerUpOutcome::NoOp,
             Drag::Marquee(marquee) => {
@@ -690,9 +794,8 @@ impl NodeTool {
                     PointerUpOutcome::NoOp
                 }
             }
-            Drag::Nodes {
-                down_at, starts, ..
-            } => {
+            Drag::Nodes { starts, .. } => {
+                let (displacement, axis) = displacement.unwrap_or((Vec2::ZERO, None));
                 // A press and release at the exact same point writes
                 // nothing (`specs/0002-path-node-editing/adrs.md`'s dated
                 // architect-review note): under ADR 0009 §3, `point` is
@@ -704,10 +807,12 @@ impl NodeTool {
                 // not a geometric `Tolerance` (CLAUDE.md §5): a pixel-
                 // jitter threshold against hand tremor is a separate
                 // ux-engineer decision, not part of this rule.
-                if point == down_at {
+                if displacement == Vec2::ZERO
+                    || (axis.is_some() && displacement.length() < NO_DISPLACEMENT_MM)
+                {
                     return PointerUpOutcome::NoOp;
                 }
-                let mut moves = Self::resolve_node_positions(down_at, &starts, point);
+                let mut moves = Self::resolve_node_positions(&starts, displacement);
                 for (path, _, position) in &mut moves {
                     if let Some(matrix) = document
                         .path(*path)
@@ -726,18 +831,23 @@ impl NodeTool {
                 path,
                 anchor,
                 slot,
-                down_at,
                 start_value,
                 kind: _,
                 start_handle_in: _,
                 start_handle_out: _,
+                lock: _,
+                down_at: _,
+                end_at: _,
             } => {
+                let (displacement, axis) = displacement.unwrap_or((Vec2::ZERO, None));
                 // Same zero-movement rule as the node-drag branch above,
                 // and for the same reason.
-                if point == down_at {
+                if displacement == Vec2::ZERO
+                    || (axis.is_some() && displacement.length() < NO_DISPLACEMENT_MM)
+                {
                     return PointerUpOutcome::NoOp;
                 }
-                let mut value = Self::resolve_handle_value(down_at, start_value, point);
+                let mut value = Self::resolve_handle_value(start_value, displacement);
                 if let Some(matrix) = document
                     .path(path)
                     .and_then(|snapshot| snapshot.spiro_transform)
@@ -1140,10 +1250,13 @@ mod tests {
         tool.pointer_up(&document, Point::new(20.0, 0.0), Modifiers::NONE);
         assert_eq!(tool.selection().nodes().len(), 2);
         let paths = vec![document.path(path).expect("exists")];
-        assert_eq!(tool.snapping_pressed_point(Point::new(1.0, 1.0)), None);
+        assert_eq!(
+            tool.snapping_pressed_point(Point::new(1.0, 1.0), false),
+            None
+        );
         tool.pointer_down(&paths, Point::new(19.0, 0.5), TOLERANCES, false);
         assert_eq!(
-            tool.snapping_pressed_point(Point::new(24.0, 3.5)),
+            tool.snapping_pressed_point(Point::new(24.0, 3.5), false),
             Some(Point::new(25.0, 3.0))
         );
     }

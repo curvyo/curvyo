@@ -510,6 +510,8 @@ mod mirror_negative_scale;
 mod multi_object_transform;
 #[path = "multi_object_transform_gestures.rs"]
 mod multi_object_transform_gestures;
+#[path = "node_axis_lock_0172.rs"]
+mod node_axis_lock_0172;
 #[path = "object_history_session.rs"]
 mod object_history_session;
 #[path = "one_interaction_one_step.rs"]

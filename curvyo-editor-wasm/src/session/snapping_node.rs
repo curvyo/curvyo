@@ -7,7 +7,7 @@ use std::sync::Arc;
 impl Session {
     pub(super) fn begin_node_snapping(&mut self, point: Point) {
         let paths = self.node_paths();
-        let moved = self.node.snapping_points(&paths, point);
+        let moved = self.node.snapping_points(&paths, point, false);
         if moved.is_empty() {
             return;
         }
@@ -48,7 +48,7 @@ impl Session {
         }
         let points: Vec<_> = self
             .node
-            .snapping_points(&self.node_paths(), point)
+            .snapping_points(&self.node_paths(), point, self.held.shift)
             .into_iter()
             .map(|(_, _, p)| p)
             .collect();
@@ -61,14 +61,15 @@ impl Session {
             points.clone()
         } else {
             self.node
-                .snapping_pressed_point(point)
+                .snapping_pressed_point(point, self.held.shift)
                 .into_iter()
                 .collect()
         };
         self.resolve_snapping_grid(&SnapProbe::points(&points), &dragged, None)
             .offset
     }
-    pub(super) fn snapped_node_pointer(&self, point: Point) -> Point {
-        point.translated(self.snap_result().map_or(Vec2::ZERO, |r| r.offset))
+    /// The snapping correction of the last pointer move, zero without one.
+    pub(super) fn node_snap_offset(&self) -> Vec2 {
+        self.snap_result().map_or(Vec2::ZERO, |r| r.offset)
     }
 }

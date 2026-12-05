@@ -537,8 +537,9 @@ pub use node_marquee::{
     nodes_selected_announcement,
 };
 pub use node_tool::{
-    HitTolerances, JoinBlock, LiveNodeDrag, NodeSplitOutcome, NodeTool, NodeToolbarState,
-    PointerDownOutcome as NodePointerDownOutcome, PointerUpOutcome as NodePointerUpOutcome,
+    HitTolerances, JoinBlock, LiveNodeDrag, LiveNodeMove, NodeSplitOutcome, NodeTool,
+    NodeToolbarState, PointerDownOutcome as NodePointerDownOutcome,
+    PointerUpOutcome as NodePointerUpOutcome,
 };
 pub use nudge::{
     Arrow, CONTINUATION_WINDOW_MS, NudgeEvent, NudgeOutcome, NudgeRun, nudge, nudge_with_artwork,
