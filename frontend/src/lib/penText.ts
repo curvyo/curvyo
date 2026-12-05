@@ -195,6 +195,13 @@ function skippedReasons(
   return reasons;
 }
 
+/** Whether the Close path group is in the tree: the editing set holds at least one open path or
+ * open outline of a compound path, whatever its node count (`0172` criteria 16, 17). The counts
+ * only ever hold open outlines (`close_path_set` drops closed ones), so their sum is the test. */
+export function closePathShown(state: ClosePathState): boolean {
+  return state.closable + state.skipped + (state.closableOutlines ?? 0) + (state.skippedOutlines ?? 0) > 0;
+}
+
 /** Whether the buttons are dimmed: no open path or open outline with 3 or more nodes
  * (`0055` criterion 7). */
 export function closeDimmed(state: ClosePathState): boolean {

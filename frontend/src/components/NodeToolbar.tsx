@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { GLYPH } from "@/components/ui/looks";
 import { ContextMenu } from "radix-ui";
-import { useMemo, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 
 import type { NodeToolbarState } from "@/hooks/useEditorSession";
 import { ClosePathGroup } from "@/components/ClosePathGroup";
@@ -22,6 +22,7 @@ import { CENTRE_LINES_LABEL, focusCentreLinesBar } from "@/lib/centreLinesText";
 import { CLONE_NODES_TEXT, GENERATED_NODES_TEXT } from "@/lib/cloneText";
 import { joinNoticeText, joinReasonLines, splitNoticeText } from "@/lib/nodeText";
 import { noticeMs } from "@/lib/pathText";
+import { closePathShown } from "@/lib/penText";
 
 export interface NodeActions {
   insertSelected: () => void;
@@ -186,6 +187,18 @@ export function NodeToolbar({
 }: NodeToolbarProps) {
   const size = pen ? "size-12" : "size-7";
   const { notice, show } = useActionNotice(tool, selectionCount, () => {});
+  const barRef = useRef<HTMLDivElement>(null);
+  const focusAfterClose = useRef(false);
+  const closeShown = closePath !== undefined && closePathShown(closePath.state);
+  // After a keyboard press closed the last open path the group leaves the tree; focus goes to
+  // the last control left in the bar, never to the document (`0172` criterion 18).
+  useLayoutEffect(() => {
+    if (!closeShown && focusAfterClose.current) {
+      focusAfterClose.current = false;
+      const buttons = barRef.current?.querySelectorAll("button");
+      buttons?.[buttons.length - 1]?.focus();
+    }
+  }, [closeShown]);
   // Join and Split say what they did to a compound path (`specs/0055-compound-path-node-
   // editing/` UX notes): the result stays one object, which looks the same as before.
   const actions = useMemo<NodeActions>(
@@ -237,6 +250,7 @@ export function NodeToolbar({
   }
   return (
     <div
+      ref={barRef}
       data-context-bar=""
       className="pointer-events-auto flex min-h-9 max-w-full min-w-0 flex-wrap items-center gap-x-1 gap-y-1 rounded-[8px] px-2 py-1"
       style={{
@@ -301,12 +315,6 @@ export function NodeToolbar({
         )}
       </div>
 
-      {closePath && (
-        <>
-          <div className="mx-1 h-5 w-px bg-border" aria-hidden />
-          <ClosePathGroup {...closePath} />
-        </>
-      )}
       {centreLines ? (
         <div role="group" aria-label="Centre lines" className="flex items-center">
           <div className="mx-1 h-5 w-px bg-border" aria-hidden />
@@ -314,6 +322,14 @@ export function NodeToolbar({
         </div>
       ) : null}
       {widthEdit}
+      {closePath && closeShown && (
+        <ClosePathGroup
+          {...closePath}
+          onKeyboardPress={() => {
+            focusAfterClose.current = true;
+          }}
+        />
+      )}
     </div>
   );
 }

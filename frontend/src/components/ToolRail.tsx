@@ -222,7 +222,8 @@ export function ToolRail({
               active={tool === "node"}
               label="Node tool"
               shortcut="N"
-              hint="Drag a segment to bend it. Shift: one axis"
+              hint="Drag a node to move it. Shift: one axis. Arrows: nudge"
+              keys="Drag a segment to bend it. Shift: one axis"
               icon={<MousePointer2 {...RAIL_GLYPH} />}
               onSelect={onSelect}
               onReturnFocus={onReturnFocus}

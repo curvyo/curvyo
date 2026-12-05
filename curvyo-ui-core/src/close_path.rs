@@ -292,4 +292,22 @@ mod tests {
             "skipped, and not for having fewer than three nodes"
         );
     }
+
+    /// `0172` criterion 16: closed outlines never reach the counts, so "no open path" is exactly
+    /// all four counts zero (the Node bar hides the Close path group on it).
+    #[test]
+    fn closed_outlines_never_reach_the_counts() {
+        let document = Document::new(1);
+        let square = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+        let closed = open(&document, 1, &square, true);
+        let mut objects = ObjectSelection::new();
+        objects.select_single(closed.id);
+        let target_set = close_path_set(
+            std::slice::from_ref(&closed),
+            &NodeSelection::new(),
+            &objects,
+        );
+        assert!(target_set.is_empty());
+        assert_eq!(closable_counts(&target_set), ClosableCounts::default());
+    }
 }
