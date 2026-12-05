@@ -70,7 +70,7 @@ function CentreSwitch({
  * 1440 px. */
 const OFFSET_WIDTH = 130;
 
-const UNIT_WORDS: Readonly<Record<string, string>> = { "%": "percent", mm: "millimetres" };
+const UNIT_WORDS: Readonly<Record<string, string>> = { "%": "percent", mm: "millimetres", "°": "degrees", nodes: "nodes" };
 
 /**
  * One slider of the Centre lines bar (UX notes §3.1): the app's `ValueField` as the Trace bar

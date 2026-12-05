@@ -40,6 +40,7 @@ import { TraceBar } from "@/components/TraceBar";
 import { TilingBar } from "@/components/TilingBar";
 import { SimplifyBar } from "@/components/SimplifyBar";
 import { RemoveSmallPathsBar } from "@/components/RemoveSmallPathsBar";
+import { SmartSimplifyBar } from "@/components/SmartSimplifyBar";
 import { CentreLinesBar, CentreLinesButton } from "@/components/CentreLinesButton";
 import { CENTRE_INFO_TAB } from "@/lib/centreLinesText";
 import { RecogniseBar } from "@/components/RecogniseBar";
@@ -330,9 +331,9 @@ function Editor() {
             <FixtureLockBar row={selectedLock.row} setName={selectedLock.setName} api={fixtures} onReturnFocus={() => editor.containerRef.current?.focus()} />
           ) : null}
           {cropBar.view ? <CropBar api={cropBar} onReturnFocus={() => editor.containerRef.current?.focus()} /> : null}
-          {editor.tool === "select" && !editor.simplify.view.open && !editor.smallPaths.view.open && !cropBar.view && !gridBar && !cutBar && !editor.recognise.open && !editor.tiling.open && !fixtures.view?.selected ? (
+          {editor.tool === "select" && !editor.simplify.view.open && !editor.smallPaths.view.open && !editor.smartSimplify.view.open && !cropBar.view && !gridBar && !cutBar && !editor.recognise.open && !editor.tiling.open && !fixtures.view?.selected ? (
             <SelectToolbar
-              reduce={{ simplifyEnabled: editor.direction.reverseEnabled, simplify: editor.simplify.open, smallPathsEnabled: editor.selectionCount > 0, smallPaths: editor.smallPaths.open }}
+              reduce={{ simplifyEnabled: editor.direction.reverseEnabled, simplify: editor.simplify.open, smallPathsEnabled: editor.selectionCount > 0, smallPaths: editor.smallPaths.open, smartEnabled: editor.direction.reverseEnabled, smart: editor.smartSimplify.open }}
               direction={{
                 showing: editor.direction.showing,
                 reverseEnabled: editor.direction.reverseEnabled,
@@ -464,6 +465,15 @@ function Editor() {
               onReturnFocus={() => editor.containerRef.current?.focus()}
             />
           ) : null}
+          {(editor.tool === "node" || editor.tool === "select") && editor.smartSimplify.view.open ? (
+            <SmartSimplifyBar
+              api={editor.smartSimplify}
+              onApplied={(text) => {
+                if (text !== null) editor.showHistoryNotice(text, 5000, "canvas", "status");
+              }}
+              onReturnFocus={() => editor.containerRef.current?.focus()}
+            />
+          ) : null}
           {(editor.tool === "node" || editor.tool === "select") && editor.smallPaths.view.open ? (
             <RemoveSmallPathsBar
               api={editor.smallPaths}
@@ -473,7 +483,7 @@ function Editor() {
               onReturnFocus={() => editor.containerRef.current?.focus()}
             />
           ) : null}
-          {editor.tool === "node" && !editor.centreLines.open && !editor.simplify.view.open && !editor.smallPaths.view.open ? (
+          {editor.tool === "node" && !editor.centreLines.open && !editor.simplify.view.open && !editor.smallPaths.view.open && !editor.smartSimplify.view.open ? (
             <NodeToolbar
               closePath={{
                 state: closePathState,
@@ -504,6 +514,8 @@ function Editor() {
                   simplify: editor.simplify.open,
                   smallPathsEnabled: editor.selectionCount > 0,
                   smallPaths: editor.smallPaths.open,
+                  smartEnabled: editor.direction.reverseEnabled,
+                  smart: editor.smartSimplify.open,
                 },
               }}
               centreLines={
