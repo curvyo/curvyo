@@ -27,7 +27,7 @@ As a maker I want the copy, paste and duplicate keys every drawing program has, 
 ### Slice 1: Copy, paste, duplicate
 
 1. First step of slice 1: a short list in the PR of what Ctrl+C, Ctrl+V and Ctrl+D do today per object kind (path, primitive, text, group, image, generator object, clone) and which of them are broken; no code is changed before this list exists.
-2. Given selected objects on the canvas, when Ctrl+C and then Ctrl+V are pressed, then copies appear at the original position (Frage 544 A), selected, in the stacking order of the originals directly above them, and the originals are no longer selected.
+2. Given selected objects on the canvas, when Ctrl+C and then Ctrl+V are pressed, then copies appear at the original position (Frage 544 A, answered), selected, in the stacking order of the originals directly above them, and the originals are no longer selected.
 3. Given selected objects, when Ctrl+D is pressed, then the same result as 2 without touching the clipboard.
 4. Copies get new ids, keep style, operation assignment and group structure; a pasted clone stays a clone of its source (`0063`).
 5. Paste into another page of the same document goes to the same position on that page; paste into another document keeps the position inside the page.
@@ -35,7 +35,7 @@ As a maker I want the copy, paste and duplicate keys every drawing program has, 
 7. One Paste or Duplicate is one undo step; Edit-menu entries Copy, Paste, Duplicate show the same keys; macOS uses Cmd.
 8. No key fires while a text field or the text tool's caret has focus.
 
-### Slice 2: The ghost (Frage 545, A)
+### Slice 2: The ghost (Frage 545 A, answered)
 
 9. Given the preference "Show the original while moving or scaling", when it is off (default), then moving or scaling an object shows only the moving object, no ghost at the old place.
 10. When it is on, then the ghost shows as today.
@@ -63,9 +63,9 @@ As a maker I want the copy, paste and duplicate keys every drawing program has, 
 
 ## Open questions
 
-**Frage 544 (COPY-PLACE): Where do pasted and duplicated objects land?** A: Ctrl+V pastes where the copy was and Ctrl+D duplicates in place, both selected afterwards (LightBurn habit, default); B: offset 5 mm.
+**Frage 544 (COPY-PLACE), answered A (customer 2026-12-06): Where do pasted and duplicated objects land?** A: Ctrl+V pastes where the copy was and Ctrl+D duplicates in place, both selected afterwards (LightBurn habit, default); B: offset 5 mm.
 
-**Frage 545 (GHOST-SWITCH): Where is the ghost switch?** A: a Preferences switch "Show the original while moving or scaling", off by default (default); B: a switch in the Select tool's bar.
+**Frage 545 (GHOST-SWITCH), answered A (customer 2026-12-06): Where is the ghost switch?** A: a Preferences switch "Show the original while moving or scaling", off by default (default); B: a switch in the Select tool's bar.
 
 ## UX notes
 
