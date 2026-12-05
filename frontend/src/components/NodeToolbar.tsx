@@ -337,7 +337,7 @@ export function NodeToolbar({
         )}
       </div>
 
-      <DirectionGroup actions={actions} size={size} />
+      <DirectionGroup direction={actions.direction} size={size} />
       {centreLines ? (
         <div role="group" aria-label="Centre lines" className="flex items-center">
           <div className="mx-1 h-5 w-px bg-border" aria-hidden />
@@ -413,8 +413,14 @@ function JoinButton({
 /** The Node bar's tooltip: the button's name, then any further lines. */
 /** The Direction group (`0172` UX notes section 4): Show path direction (a toggle) and Reverse
  * direction (a command, dimmed with its reason, still a Tab stop). */
-function DirectionGroup({ actions, size }: { actions: NodeActions; size: string }) {
-  const { showing, reverseEnabled, toggle, reverse } = actions.direction;
+export function DirectionGroup({
+  direction,
+  size,
+}: {
+  direction: NodeActions["direction"];
+  size: string;
+}) {
+  const { showing, reverseEnabled, toggle, reverse } = direction;
   const buttonClass = `flex ${size} items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-40 aria-disabled:hover:bg-transparent`;
   return (
     <>

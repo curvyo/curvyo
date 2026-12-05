@@ -168,6 +168,9 @@
     --field-border: color-mix(in srgb, var(--toolbar-icon) 60%, transparent);
     /* `0042`: the blue of a previewed version (alias of the accent, design-system "--preview-new"). */
     --preview-new: var(--editor-accent);
+    /* `0172`: the path direction view's arrows, start ring and end bar (alias of the accent; the
+       marks themselves are drawn by curvyo-render-core's direction_marks). */
+    --direction-mark: var(--editor-accent);
     /* docs/design-system.md, 2026-10-05: drop shadow on every floating
        chrome surface (the left tool panel, the per-selection contextual
        mini-toolbar) — what makes them read as "floating over" the

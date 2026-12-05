@@ -41,6 +41,10 @@ import { GuideButton } from "@/components/GuideButton";
 import { ClipGroup } from "@/components/ClipGroup";
 import type { ClipApi } from "@/hooks/useClip";
 import { IS_DESKTOP } from "@/lib/clipText";
+import { DirectionGroup, type NodeActions } from "@/components/NodeToolbar";
+import { useActionNotice } from "@/hooks/useActionNotice";
+import { noticeMs } from "@/lib/pathText";
+import { skippedNoticeText } from "@/lib/nodeEditText";
 
 const IS_MAC = typeof navigator !== "undefined" && /mac/i.test(navigator.platform);
 import { TileGroup } from "@/components/TileGroup";
@@ -160,6 +164,9 @@ export interface SelectToolbarProps {
   /** The Clip group (`specs/0067-clipping` criterion 1), directly after Guide; absent in tests
    * that do not show it. */
   clip?: ClipApi;
+  /** The path direction view and Reverse direction, shown while the selection holds a path
+   * (`0172` criteria 20, 28). */
+  direction?: NodeActions["direction"];
   /** The Align and Distribute groups (`specs/0061-align-and-distribute/`
    * criterion 1): shown while something is selected, the distribute group
    * from two. */
@@ -712,6 +719,7 @@ export function SelectToolbar({
   guideState,
   onToggleGuide,
   clip,
+  direction,
   arcBar,
   operationKinds,
   onReturnFocus,
@@ -1074,6 +1082,11 @@ export function SelectToolbar({
                 <ClipGroup clip={clip} mac={IS_MAC} desktop={IS_DESKTOP} onReturnFocus={onReturnFocus} />
               </>
             ) : null}
+            {/* The Direction group after Clip while the selection holds a path (`0172` UX
+             * notes section 4); its divider is part of the group. */}
+            {edits && direction && bar.kinds.includes("path") ? (
+              <SelectDirection direction={direction} selectionCount={align?.selectedCount ?? 0} />
+            ) : null}
           </div>
         )}
       </div>
@@ -1098,6 +1111,45 @@ export function SelectToolbar({
         />
       </TextRow2>
     ) : null}
+    </div>
+  );
+}
+
+/** The Select bar's Direction group with the notice of what Reverse skipped. */
+function SelectDirection({
+  direction,
+  selectionCount,
+}: {
+  direction: NodeActions["direction"];
+  selectionCount: number;
+}) {
+  const { notice, show } = useActionNotice("select", selectionCount, () => {});
+  const wrapped: NodeActions["direction"] = {
+    ...direction,
+    reverse: () => {
+      const counts = direction.reverse();
+      const text = skippedNoticeText(counts);
+      if (text !== null) {
+        show("success", text, noticeMs(text));
+      }
+      return counts;
+    },
+  };
+  return (
+    <div className="relative flex items-start">
+      <DirectionGroup direction={wrapped} size="size-7" />
+      <p role="status" className="sr-only">
+        {notice?.text ?? ""}
+      </p>
+      {notice && (
+        <p
+          aria-hidden
+          className="pointer-events-none absolute top-full right-0 z-30 mt-1 max-w-[360px] rounded-[8px] bg-[var(--toolbar-bg)] px-2 py-1 text-xs text-[var(--toolbar-icon)]"
+          style={{ boxShadow: "var(--panel-elevation-shadow)" }}
+        >
+          {notice.text}
+        </p>
+      )}
     </div>
   );
 }

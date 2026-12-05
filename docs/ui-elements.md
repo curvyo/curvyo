@@ -109,7 +109,8 @@ the font info view (a sample, not UI text).
 
   A feature-specific act keeps its own glyph from its UX notes. Chosen in 0164 where none existed
   **(Proposal)**: Fit to content `Scan`, Trace `Scan`, Analyse `ScanSearch`, Recognise text
-  `ScanText`, Bridge and Stroke to path `Spline`, Box from path `Box`, Remove rounding `Square`,
+  `ScanText`, Show path direction `Navigation2` (a toggle button, pressed state), Reverse direction
+  `ArrowRightLeft` (`0172`), Bridge and Stroke to path `Spline`, Box from path `Box`, Remove rounding `Square`,
   Linked clone `Link2`, Template `LayoutTemplate`, Quit `Power`, Pen probe `Activity`, Set file
   aside `Archive`, Spread colours `Palette`, Make editable `Pencil`, Select original(s) and
   Select clones `MousePointerClick`, AI run `Sparkles`, Automatic `WandSparkles`, Show sets
