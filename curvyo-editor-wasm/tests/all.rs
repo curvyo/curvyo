@@ -342,6 +342,8 @@ mod acceptance_0158_slice5_tester;
 mod acceptance_0158_slice5_timed_tester;
 #[path = "acceptance_0158_slice6_tester.rs"]
 mod acceptance_0158_slice6_tester;
+#[path = "acceptance_0172_tester.rs"]
+mod acceptance_0172_tester;
 #[path = "acceptance_advanced_selection_tester.rs"]
 mod acceptance_advanced_selection_tester;
 #[path = "acceptance_corner_radii_part2_tester.rs"]
