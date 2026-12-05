@@ -29,7 +29,7 @@ const MEASURE_MM: f64 = 0.001;
 /// Segments looked at behind and ahead of the best one when measuring a distance.
 const LOOK: usize = 32;
 /// A kept source node turning by more than this (degrees) is a corner of the result.
-const KEPT_CORNER_DEGREES: f64 = 0.1;
+pub(crate) const KEPT_CORNER_DEGREES: f64 = 0.1;
 
 /// One outline to simplify: its anchors in document space and whether it is closed.
 #[derive(Debug, Clone, PartialEq)]
@@ -578,7 +578,7 @@ fn anchors_of_outline(anchors: &[OutlineTriple]) -> Vec<OffsetAnchor> {
 }
 
 /// The unit tangent through node `k`: arriving and leaving directions averaged.
-fn through(outline: &SimplifyOutline, index: usize) -> Option<Vec2> {
+pub(crate) fn through(outline: &SimplifyOutline, index: usize) -> Option<Vec2> {
     let count = outline.anchors.len();
     let before = outline.anchors[(index + count - 1) % count].0;
     let node = outline.anchors[index];
@@ -594,7 +594,7 @@ fn through(outline: &SimplifyOutline, index: usize) -> Option<Vec2> {
     (length > 1e-12).then(|| Vec2::new(dx / length, dy / length))
 }
 
-fn corner_flags(outline: &SimplifyOutline, degrees: f64) -> Vec<bool> {
+pub(crate) fn corner_flags(outline: &SimplifyOutline, degrees: f64) -> Vec<bool> {
     let n = outline.anchors.len();
     (0..n)
         .map(|k| {
@@ -761,7 +761,7 @@ fn nodes_of(
         .collect()
 }
 
-fn flatten_bez(path: &BezPath, tolerance: f64) -> Vec<kurbo::Point> {
+pub(crate) fn flatten_bez(path: &BezPath, tolerance: f64) -> Vec<kurbo::Point> {
     let mut points: Vec<kurbo::Point> = Vec::new();
     kurbo::flatten(path.iter(), tolerance, |el| match el {
         PathEl::MoveTo(p) | PathEl::LineTo(p) => points.push(p),
@@ -785,7 +785,7 @@ fn distance_to_segment(p: kurbo::Point, a: kurbo::Point, b: kurbo::Point) -> f64
 /// upper bound of the true distance), the largest first. `hint` is where the walk starts and
 /// `worst` the largest distance so far; returns the walk's new hint and the new largest distance,
 /// so a long list can be scanned in pieces.
-fn scan_piece(
+pub(crate) fn scan_piece(
     points: &[kurbo::Point],
     poly: &[kurbo::Point],
     mut hint: usize,
