@@ -1,7 +1,9 @@
 //! The small constructors of parameter rows the codes' schemas share.
 
 use curvyo_document_core::Length;
-use curvyo_extension_core::{ChoiceOption, Curve, Param, ParamKind, ParamValue, ShownWhen, Track};
+use curvyo_extension_core::{
+    ChoiceOption, Curve, Param, ParamKind, ParamValue, ShownWhen, TextInput, Track,
+};
 
 pub(crate) fn row(
     key: &'static str,
@@ -18,6 +20,8 @@ pub(crate) fn row(
         shown_when: None,
         track: None,
         initial: None,
+        editable_when: None,
+        content: false,
     }
 }
 
@@ -81,5 +85,26 @@ pub(crate) fn shown(mut param: Param, condition: ShownWhen) -> Param {
 
 pub(crate) fn tracked(mut param: Param, from: f64, to: f64, curve: Curve) -> Param {
     param.track = Some(Track { from, to, curve });
+    param
+}
+
+/// A text row of the maker's content: out of a preset unless the maker keeps the content.
+pub(crate) fn text(
+    key: &'static str,
+    label: &'static str,
+    (multiline, input): (bool, TextInput),
+    default: &str,
+) -> Param {
+    content(row(
+        key,
+        label,
+        ParamKind::Text { multiline, input },
+        ParamValue::Text(default.to_owned()),
+    ))
+}
+
+/// Marks a row as the maker's content (ADR 0108 decision 5).
+pub(crate) fn content(mut param: Param) -> Param {
+    param.content = true;
     param
 }

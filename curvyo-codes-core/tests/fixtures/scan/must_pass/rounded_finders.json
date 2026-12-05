@@ -1,0 +1,12 @@
+{
+  "note": "rounded outer finders with circle centres (an outer circle finder does not exist: ADR 0091 section 7)",
+  "content": "https://example.com/scan-check",
+  "set": {
+    "finder_outer": "choice:rounded",
+    "finder_inner": "choice:circle"
+  },
+  "ink": "#000000",
+  "ground": null,
+  "conditions": {},
+  "decoder": "match"
+}

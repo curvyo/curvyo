@@ -1,0 +1,14 @@
+{
+  "note": "an inverted code in black on white is the negative the decoder cannot read",
+  "content": "https://example.com/scan-check",
+  "set": {
+    "inverted": "on:true"
+  },
+  "ink": "#000000",
+  "ground": null,
+  "conditions": {},
+  "decoder": "nothing",
+  "static": {
+    "inverted": "info"
+  }
+}

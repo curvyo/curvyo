@@ -1,0 +1,14 @@
+{
+  "note": "modules of 0.2 mm",
+  "content": "https://example.com/scan-check",
+  "set": {
+    "module_size": "mm:0.2"
+  },
+  "ink": "#000000",
+  "ground": null,
+  "conditions": {},
+  "decoder": "match",
+  "static": {
+    "module_size": "warning"
+  }
+}

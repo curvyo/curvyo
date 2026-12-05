@@ -1,0 +1,4 @@
+wifi_ssid="Sec"
+wifi_security="wpa"
+wifi_password="password1"
+wifi_hidden=true

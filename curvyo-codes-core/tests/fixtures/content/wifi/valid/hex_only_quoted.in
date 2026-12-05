@@ -1,0 +1,3 @@
+wifi_ssid="DEADBEEF"
+wifi_security="wpa"
+wifi_password="12345678"

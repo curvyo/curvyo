@@ -1,0 +1,14 @@
+{
+  "note": "a quiet zone of 2 modules",
+  "content": "https://example.com/scan-check",
+  "set": {
+    "quiet_zone": "count:2"
+  },
+  "ink": "#000000",
+  "ground": null,
+  "conditions": {},
+  "decoder": "any",
+  "static": {
+    "quiet_zone": "warning"
+  }
+}

@@ -11,6 +11,7 @@
 )]
 
 pub mod glyphs;
+pub mod vcard;
 
 use curvyo_codes_core::CODES;
 use curvyo_extension_core::{
@@ -109,6 +110,27 @@ pub fn ink_paths(generated: &Generated) -> Vec<ClosedPath> {
         .filter(|part| part.paint.is_none_or(|paint| paint.job))
         .flat_map(|part| part.paths.iter().cloned())
         .collect()
+}
+
+/// The stored record of `generated`, as the document keeps it (`kind`, the values, the parts as
+/// numbers with their keys and paints).
+pub fn record_of(generated: &Generated) -> curvyo_document_core::GeneratedRecord {
+    curvyo_document_core::GeneratedRecord {
+        kind: "curvyo.codes/qr".to_owned(),
+        seed: 0,
+        params: generated.params.clone(),
+        parts: generated
+            .parts
+            .iter()
+            .map(|part| part.paths.iter().map(ClosedPath::flat).collect())
+            .collect(),
+        part_keys: generated.parts.iter().map(|p| p.key.to_string()).collect(),
+        part_paints: generated
+            .parts
+            .iter()
+            .filter_map(|part| part.paint.map(|paint| (part.key.to_string(), paint)))
+            .collect(),
+    }
 }
 
 /// A subpath flattened to a polygon, the cubics cut into `steps` pieces.

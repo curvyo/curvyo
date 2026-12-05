@@ -1,0 +1,14 @@
+{
+  "note": "tilt 60, rotation 45, blur 6, noise 40",
+  "content": "https://example.com/scan-check",
+  "set": {},
+  "ink": "#000000",
+  "ground": null,
+  "conditions": {
+    "tilt": 60,
+    "rotation": 45,
+    "blur": 6,
+    "noise": 40
+  },
+  "decoder": "nothing"
+}

@@ -1,0 +1,11 @@
+{
+  "note": "blur of 10 pixels",
+  "content": "https://example.com/scan-check",
+  "set": {},
+  "ink": "#000000",
+  "ground": null,
+  "conditions": {
+    "blur": 10
+  },
+  "decoder": "nothing"
+}

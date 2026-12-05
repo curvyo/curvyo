@@ -1,0 +1,11 @@
+{
+  "note": "tilted by 20 degrees",
+  "content": "https://example.com/scan-check",
+  "set": {},
+  "ink": "#000000",
+  "ground": null,
+  "conditions": {
+    "tilt": 20
+  },
+  "decoder": "match"
+}

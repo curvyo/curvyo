@@ -1,0 +1,14 @@
+{
+  "note": "no quiet zone",
+  "content": "https://example.com/scan-check",
+  "set": {
+    "quiet_zone": "count:0"
+  },
+  "ink": "#000000",
+  "ground": null,
+  "conditions": {},
+  "decoder": "any",
+  "static": {
+    "quiet_zone": "failed"
+  }
+}

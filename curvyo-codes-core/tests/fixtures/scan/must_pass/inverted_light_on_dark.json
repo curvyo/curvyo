@@ -1,0 +1,14 @@
+{
+  "note": "an inverted code: white ink on a black ground reads as a normal code",
+  "content": "https://example.com/scan-check",
+  "set": {
+    "inverted": "on:true"
+  },
+  "ink": "#ffffff",
+  "ground": "#000000",
+  "conditions": {},
+  "decoder": "match",
+  "static": {
+    "inverted": "info"
+  }
+}

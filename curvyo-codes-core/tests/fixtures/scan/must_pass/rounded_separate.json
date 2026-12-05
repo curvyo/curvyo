@@ -1,0 +1,13 @@
+{
+  "note": "rounded modules at 85 percent fill",
+  "content": "https://example.com/scan-check",
+  "set": {
+    "module_shape": "choice:rounded",
+    "output": "choice:separate",
+    "module_fill": "pct:85"
+  },
+  "ink": "#000000",
+  "ground": null,
+  "conditions": {},
+  "decoder": "match"
+}

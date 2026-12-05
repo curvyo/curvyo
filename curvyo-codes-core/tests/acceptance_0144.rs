@@ -124,6 +124,7 @@ fn a_new_code_has_the_spec_defaults_and_no_symbology_field() {
         groups,
         [
             "Content",
+            "More fields",
             "Size",
             "Modules",
             "Finder",

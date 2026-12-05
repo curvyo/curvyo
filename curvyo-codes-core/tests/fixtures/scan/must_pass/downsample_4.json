@@ -1,0 +1,11 @@
+{
+  "note": "four pixels per module",
+  "content": "https://example.com/scan-check",
+  "set": {},
+  "ink": "#000000",
+  "ground": null,
+  "conditions": {
+    "downsample": 4
+  },
+  "decoder": "match"
+}

@@ -1,0 +1,3 @@
+wifi_ssid="a;b,c:d\"e\\f"
+wifi_security="wpa"
+wifi_password="p\\w;d,1:x\"yz"

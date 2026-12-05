@@ -1,0 +1,2 @@
+smart_home_mode="https"
+smart_home_address="https://x.example/hook?id=1&access_token=abc"

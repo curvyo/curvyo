@@ -1,0 +1,12 @@
+{
+  "note": "noise 16 and 30 percent contrast loss",
+  "content": "https://example.com/scan-check",
+  "set": {},
+  "ink": "#000000",
+  "ground": null,
+  "conditions": {
+    "noise": 16,
+    "contrast_loss": 30
+  },
+  "decoder": "match"
+}

@@ -1,0 +1,12 @@
+{
+  "note": "rotated by 45 degrees and blurred by 1 pixel",
+  "content": "https://example.com/scan-check",
+  "set": {},
+  "ink": "#000000",
+  "ground": null,
+  "conditions": {
+    "rotation": 45,
+    "blur": 1
+  },
+  "decoder": "match"
+}

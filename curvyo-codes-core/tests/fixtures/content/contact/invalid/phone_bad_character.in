@@ -1,0 +1,2 @@
+contact_family="Muster"
+contact_phones=[{"type": "work", "number": "123"}, {"type": "home", "number": "12x4"}]

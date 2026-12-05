@@ -19,6 +19,9 @@ const PCT: &str = "pct";
 const RATIO: &str = "ratio";
 const FONT: &str = "font";
 const RGB: &str = "rgb";
+const ENTRIES: &str = "entries";
+/// The reserved key of an entry's kind inside the stored list.
+const ENTRY_TYPE: &str = "type";
 /// The most bytes a stored text may hold (a QR code at version 40 takes 2,953); longer text is
 /// cut at a character boundary by [`Param::accept`].
 const MAX_TEXT_BYTES: usize = 8192;
@@ -48,6 +51,12 @@ pub struct Param {
     /// decision 2): a stored object without the key still reads `default`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub initial: Option<ParamValue>,
+    /// The row is read-only (with Copy) while this does not hold (the Encoded content of a QR
+    /// code, ADR 0108 decision 5); `None` = always editable.
+    pub editable_when: Option<ShownWhen>,
+    /// The maker's content: out of a preset unless the maker keeps the content (ADR 0105), never
+    /// quoted in a notice or a history label, a column target of a batch (ADR 0108 decision 5).
+    pub content: bool,
 }
 
 /// How a slider maps its position to a value.
@@ -171,6 +180,14 @@ impl ShownWhen {
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Serialize)]
 pub struct Degrees(pub f64);
 
+/// The most options a choice parameter may have (ADR 0108 decision 5); the shell draws more than
+/// [`STRIP_OPTIONS`], or any grouped list, as a pick list.
+pub const MAX_CHOICE_OPTIONS: usize = 24;
+/// The most options the shell draws as a strip of cells.
+pub const STRIP_OPTIONS: usize = 8;
+/// The most entries one `Entries` parameter may hold.
+pub const MAX_ENTRIES: usize = 16;
+
 /// One named option of a choice parameter.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct ChoiceOption {
@@ -178,6 +195,104 @@ pub struct ChoiceOption {
     pub id: &'static str,
     /// The visible name.
     pub label: &'static str,
+    /// A muted word at the right of the option in a pick list (the format: `tel:`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<&'static str>,
+    /// The caption of the group the option sits under in a pick list; options of one group are
+    /// listed together.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<&'static str>,
+}
+
+/// What a text field expects: a keyboard, mask and parsing hint for the shell (ADR 0108 decision
+/// 5). The stored value is text whatever the hint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextInput {
+    /// Any text.
+    Plain,
+    /// A web address.
+    Url,
+    /// An email address.
+    Email,
+    /// A phone number.
+    Phone,
+    /// A decimal number, right-aligned.
+    Decimal,
+    /// A date; the generator parses what is typed and writes the ISO text back.
+    Date,
+    /// A time of day, parsed the same way.
+    Time,
+    /// A masked text (a password) with a Show button.
+    Secret,
+}
+
+/// One text field of an entry of an [`ParamKind::Entries`] list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct EntryField {
+    /// The key inside an entry.
+    pub key: &'static str,
+    /// The field label.
+    pub label: &'static str,
+    /// The field's hint.
+    pub input: TextInput,
+}
+
+/// One item of an [`ParamKind::Entries`] list: an optional kind and its text fields. It serialises
+/// as it is stored, `{"type": "work", "number": "..."}`, so the shell reads and writes one shape.
+#[derive(Debug, Clone)]
+pub struct Entry {
+    /// The chosen kind id; `None` for a list without kinds.
+    pub kind: Option<String>,
+    /// The texts by field key, in the list's field order (an absent field is empty).
+    pub fields: Vec<(String, String)>,
+}
+
+/// Two entries are equal when they have the same kind and the same texts by key: stored keys come
+/// back in any order, so the order of the fields is not part of an entry.
+impl PartialEq for Entry {
+    fn eq(&self, other: &Self) -> bool {
+        let sorted = |entry: &Self| {
+            let mut fields = entry.fields.clone();
+            fields.sort();
+            fields
+        };
+        self.kind == other.kind && sorted(self) == sorted(other)
+    }
+}
+
+impl Eq for Entry {}
+
+impl Serialize for Entry {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map =
+            serializer.serialize_map(Some(self.fields.len() + usize::from(self.kind.is_some())))?;
+        if let Some(kind) = &self.kind {
+            map.serialize_entry(ENTRY_TYPE, kind)?;
+        }
+        for (key, text) in &self.fields {
+            map.serialize_entry(key, text)?;
+        }
+        map.end()
+    }
+}
+
+impl Entry {
+    /// The text of the field `key` (empty when absent).
+    #[must_use]
+    pub fn text(&self, key: &str) -> &str {
+        self.fields
+            .iter()
+            .find(|(name, _)| name == key)
+            .map_or("", |(_, text)| text.as_str())
+    }
+
+    /// Whether every field of the entry is empty.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.fields.iter().all(|(_, text)| text.is_empty())
+    }
 }
 
 /// The kind of a parameter. Only the kinds a story uses exist (ADR 0034 §4, ADR 0080 §2).
@@ -220,7 +335,7 @@ pub enum ParamKind {
     },
     /// An on or off value.
     Switch,
-    /// One of two to eight named options.
+    /// One of two to [`MAX_CHOICE_OPTIONS`] named options.
     Choice {
         /// The options, in order.
         options: &'static [ChoiceOption],
@@ -231,6 +346,18 @@ pub enum ParamKind {
     Text {
         /// Whether the field takes line breaks (Enter inserts one).
         multiline: bool,
+        /// What the field expects (ADR 0108 decision 5).
+        input: TextInput,
+    },
+    /// A repeated part (the phones of a card): up to `max` entries of one kind and the text
+    /// `fields` each (ADR 0108 decision 5). Add is view state; an empty entry is never stored.
+    Entries {
+        /// The kinds an entry may have (Mobile, Work); empty for a list without kinds.
+        kinds: &'static [ChoiceOption],
+        /// The text fields of one entry, in order.
+        fields: &'static [EntryField],
+        /// The most entries.
+        max: u8,
     },
     /// A whole percentage within `min..=max`, signed (ADR 0091 §3, ADR 0092 §2: Bar width adjust
     /// runs from -30 to +30).
@@ -284,6 +411,8 @@ pub enum ParamValue {
     Font(Option<FontRef>),
     /// A solid colour, as `{"rgb": [r, g, b]}`.
     Colour(Color),
+    /// A repeated part, as `{"entries": [{"type": "work", "number": "..."}]}`.
+    Entries(Vec<Entry>),
 }
 
 impl ParamValue {
@@ -313,6 +442,7 @@ impl ParamValue {
             Self::Ratio(ratio) => (RATIO, Value::from(*ratio)),
             Self::Font(face) => (FONT, face.as_ref().map_or(Value::Null, font_to_stored)),
             Self::Colour(Color { r, g, b }) => (RGB, Value::from(vec![*r, *g, *b])),
+            Self::Entries(entries) => (ENTRIES, entries_to_stored(entries)),
         };
         let mut map = Map::new();
         map.insert(key.to_owned(), value);
@@ -356,6 +486,7 @@ impl ParamValue {
                 };
                 Some(Self::Colour(Color { r, g, b }))
             }
+            ENTRIES => entries_from_stored(inner).map(Self::Entries),
             FONT => match inner {
                 Value::Null => Some(Self::Font(None)),
                 other => font_from_stored(other).map(|face| Self::Font(Some(face))),
@@ -462,6 +593,15 @@ impl ParamValue {
         }
     }
 
+    /// The entries this value holds, if it is a list.
+    #[must_use]
+    pub fn entries(&self) -> Option<&[Entry]> {
+        match self {
+            Self::Entries(entries) => Some(entries),
+            _ => None,
+        }
+    }
+
     /// The chosen option id this value holds, if it is a choice.
     #[must_use]
     pub fn choice(&self) -> Option<&str> {
@@ -469,6 +609,74 @@ impl ParamValue {
             Self::Choice(id) => Some(id),
             _ => None,
         }
+    }
+}
+
+/// The stored list: one object per entry, `type` first when the entry has a kind.
+fn entries_to_stored(entries: &[Entry]) -> Value {
+    Value::Array(
+        entries
+            .iter()
+            .map(|entry| {
+                let mut map = Map::new();
+                if let Some(kind) = &entry.kind {
+                    map.insert(ENTRY_TYPE.to_owned(), Value::from(kind.as_str()));
+                }
+                for (key, text) in &entry.fields {
+                    map.insert(key.clone(), Value::from(text.as_str()));
+                }
+                Value::Object(map)
+            })
+            .collect(),
+    )
+}
+
+/// The list a stored array holds; every text key is kept (the schema filters at `accept`).
+fn entries_from_stored(value: &Value) -> Option<Vec<Entry>> {
+    value
+        .as_array()?
+        .iter()
+        .map(|item| {
+            let map = item.as_object()?;
+            let mut entry = Entry {
+                kind: None,
+                fields: Vec::new(),
+            };
+            for (key, inner) in map {
+                let text = inner.as_str()?.to_owned();
+                if key == ENTRY_TYPE {
+                    entry.kind = Some(text);
+                } else {
+                    entry.fields.push((key.clone(), text));
+                }
+            }
+            Some(entry)
+        })
+        .collect()
+}
+
+/// The entry as the schema keeps it: its kind one of `kinds` (an unknown one reads as the first,
+/// none for a list without kinds), its fields exactly those of `fields` in order, each text cut.
+fn entry_accepted(entry: &Entry, kinds: &[ChoiceOption], fields: &[EntryField]) -> Entry {
+    let kind = kinds.first().map(|first| {
+        entry
+            .kind
+            .as_deref()
+            .filter(|id| kinds.iter().any(|option| option.id == *id))
+            .unwrap_or(first.id)
+            .to_owned()
+    });
+    Entry {
+        kind,
+        fields: fields
+            .iter()
+            .map(|field| {
+                (
+                    field.key.to_owned(),
+                    cut_text(entry.text(field.key).to_owned()),
+                )
+            })
+            .collect(),
     }
 }
 
@@ -585,7 +793,43 @@ impl Param {
             (ParamKind::Text { .. }, ParamValue::Text(text)) => {
                 Some(ParamValue::Text(cut_text(text)))
             }
+            (ParamKind::Entries { kinds, fields, max }, ParamValue::Entries(entries)) => {
+                Some(ParamValue::Entries(
+                    entries
+                        .iter()
+                        .map(|entry| entry_accepted(entry, kinds, fields))
+                        .filter(|entry| !entry.is_empty())
+                        .take(usize::from(max).min(MAX_ENTRIES))
+                        .collect(),
+                ))
+            }
             _ => None,
+        }
+    }
+
+    /// Whether the schema row itself is sound (ADR 0108 decision 5): a choice has 2 to
+    /// [`MAX_CHOICE_OPTIONS`] options with distinct ids, a list has 1 to [`MAX_ENTRIES`] entries at
+    /// most and distinct field keys. A test over every schema asserts it.
+    #[must_use]
+    pub fn is_well_formed(&self) -> bool {
+        let distinct = |ids: Vec<&str>| {
+            ids.iter()
+                .enumerate()
+                .all(|(at, id)| !ids[..at].contains(id))
+        };
+        match self.kind {
+            ParamKind::Choice { options } => {
+                (2..=MAX_CHOICE_OPTIONS).contains(&options.len())
+                    && distinct(options.iter().map(|option| option.id).collect())
+            }
+            ParamKind::Entries { kinds, fields, max } => {
+                (1..=MAX_ENTRIES).contains(&usize::from(max))
+                    && kinds.len() <= MAX_CHOICE_OPTIONS
+                    && !fields.is_empty()
+                    && distinct(fields.iter().map(|field| field.key).collect())
+                    && distinct(kinds.iter().map(|option| option.id).collect())
+            }
+            _ => true,
         }
     }
 
@@ -622,6 +866,8 @@ mod tests {
             shown_when: None,
             track: None,
             initial: None,
+            editable_when: None,
+            content: false,
         }
     }
 
@@ -637,6 +883,8 @@ mod tests {
                 shown_when: None,
                 track: None,
                 initial: None,
+                editable_when: None,
+                content: false,
             },
             Param {
                 key: "b",
@@ -647,6 +895,8 @@ mod tests {
                 shown_when: None,
                 track: None,
                 initial: None,
+                editable_when: None,
+                content: false,
             },
         ];
         let both = ShownWhen::AllOn { keys: &["a", "b"] };
@@ -667,6 +917,8 @@ mod tests {
             shown_when: None,
             track: None,
             initial: None,
+            editable_when: None,
+            content: false,
         };
         let schema = [switch("a", true), switch("b", false)];
         let (a, b) = (ShownWhen::On { key: "a" }, ShownWhen::On { key: "b" });
@@ -788,6 +1040,8 @@ mod tests {
             shown_when: None,
             track: None,
             initial: None,
+            editable_when: None,
+            content: false,
         };
         assert_eq!(
             count.accept(ParamValue::Count(3)),
@@ -810,10 +1064,14 @@ mod tests {
                     ChoiceOption {
                         id: "solid",
                         label: "Solid",
+                        detail: None,
+                        group: None,
                     },
                     ChoiceOption {
                         id: "spokes",
                         label: "Spokes",
+                        detail: None,
+                        group: None,
                     },
                 ],
             },
@@ -821,6 +1079,8 @@ mod tests {
             shown_when: None,
             track: None,
             initial: None,
+            editable_when: None,
+            content: false,
         };
         assert_eq!(choice.accept(ParamValue::Choice("lattice".into())), None);
         assert!(
@@ -838,11 +1098,16 @@ mod tests {
             key: "content",
             label: "Content",
             tooltip: "Content",
-            kind: ParamKind::Text { multiline: true },
+            kind: ParamKind::Text {
+                multiline: true,
+                input: TextInput::Plain,
+            },
             default: ParamValue::Text("a".into()),
             shown_when: None,
             track: None,
             initial: None,
+            editable_when: None,
+            content: false,
         };
         let percent = Param {
             key: "fill",
@@ -853,6 +1118,8 @@ mod tests {
             shown_when: None,
             track: None,
             initial: None,
+            editable_when: None,
+            content: false,
         };
         for value in [
             ParamValue::Text("two\nlines \u{e4}".into()),
@@ -966,6 +1233,8 @@ mod tests {
             shown_when: None,
             track: None,
             initial: None,
+            editable_when: None,
+            content: false,
         }
     }
 
@@ -997,5 +1266,270 @@ mod tests {
             ..square(1.0)
         };
         assert_eq!(outline().accept(ParamValue::Path(many)), None);
+    }
+}
+
+#[cfg(test)]
+mod contract_0170_tests {
+    use super::*;
+
+    const fn option(id: &'static str, group: Option<&'static str>) -> ChoiceOption {
+        ChoiceOption {
+            id,
+            label: id,
+            detail: Some("detail"),
+            group,
+        }
+    }
+
+    fn param(kind: ParamKind, default: ParamValue) -> Param {
+        Param {
+            key: "k",
+            label: "K",
+            tooltip: "K",
+            kind,
+            default,
+            shown_when: None,
+            track: None,
+            initial: None,
+            editable_when: None,
+            content: false,
+        }
+    }
+
+    fn options(count: usize) -> &'static [ChoiceOption] {
+        const IDS: [&str; 25] = [
+            "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q",
+            "r", "s", "t", "u", "v", "w", "x", "y",
+        ];
+        // Leaked only in this test, to get the `'static` the schema type needs.
+        Box::leak(
+            IDS[..count]
+                .iter()
+                .map(|id| option(id, Some("Group")))
+                .collect::<Vec<_>>()
+                .into_boxed_slice(),
+        )
+    }
+
+    #[test]
+    fn a_choice_takes_up_to_24_options_and_a_25th_is_not_well_formed() {
+        for count in [2, 8, 9, 24] {
+            let choice = param(
+                ParamKind::Choice {
+                    options: options(count),
+                },
+                ParamValue::Choice("a".into()),
+            );
+            assert!(choice.is_well_formed(), "{count} options");
+            assert_eq!(
+                choice.accept(ParamValue::Choice("b".into())),
+                Some(ParamValue::Choice("b".into()))
+            );
+        }
+        for count in [1, 25] {
+            let choice = param(
+                ParamKind::Choice {
+                    options: options(count),
+                },
+                ParamValue::Choice("a".into()),
+            );
+            assert!(!choice.is_well_formed(), "{count} options");
+        }
+    }
+
+    #[test]
+    fn detail_and_group_are_serialised_only_when_set() {
+        let json = serde_json::to_value(option("a", Some("Basics"))).unwrap();
+        assert_eq!(json["detail"], "detail");
+        assert_eq!(json["group"], "Basics");
+        let plain = ChoiceOption {
+            id: "a",
+            label: "A",
+            detail: None,
+            group: None,
+        };
+        let json = serde_json::to_value(plain).unwrap();
+        assert!(json.get("detail").is_none() && json.get("group").is_none());
+    }
+
+    #[test]
+    fn a_text_hint_is_not_stored_and_the_value_stays_text() {
+        let secret = param(
+            ParamKind::Text {
+                multiline: false,
+                input: TextInput::Secret,
+            },
+            ParamValue::Text(String::new()),
+        );
+        let value = ParamValue::Text("p4ss".into());
+        assert_eq!(value.to_stored(), serde_json::json!({"text": "p4ss"}));
+        assert_eq!(secret.accept(value.clone()), Some(value));
+        let json = serde_json::to_value(&secret).unwrap();
+        assert_eq!(json["kind"]["input"], "secret");
+    }
+
+    #[test]
+    fn a_row_is_editable_when_its_condition_holds() {
+        let schema = [param(ParamKind::Switch, ParamValue::Switch(true))];
+        let when = ShownWhen::On { key: "k" };
+        let mut stored = StoredParams::new();
+        assert!(when.holds(&schema, &stored));
+        stored.insert("k".into(), ParamValue::Switch(false).to_stored());
+        assert!(!when.holds(&schema, &stored));
+        let mut read_only = param(
+            ParamKind::Text {
+                multiline: true,
+                input: TextInput::Plain,
+            },
+            ParamValue::Text(String::new()),
+        );
+        read_only.editable_when = Some(when);
+        assert_eq!(serde_json::to_value(&read_only).unwrap()["content"], false);
+        assert!(serde_json::to_value(&read_only).unwrap()["editable_when"].is_object());
+    }
+
+    const PHONE_KINDS: &[ChoiceOption] = &[
+        ChoiceOption {
+            id: "mobile",
+            label: "Mobile",
+            detail: None,
+            group: None,
+        },
+        ChoiceOption {
+            id: "work",
+            label: "Work",
+            detail: None,
+            group: None,
+        },
+    ];
+    const PHONE_FIELDS: &[EntryField] = &[EntryField {
+        key: "number",
+        label: "Number",
+        input: TextInput::Phone,
+    }];
+
+    fn phones(max: u8) -> Param {
+        param(
+            ParamKind::Entries {
+                kinds: PHONE_KINDS,
+                fields: PHONE_FIELDS,
+                max,
+            },
+            ParamValue::Entries(Vec::new()),
+        )
+    }
+
+    fn entry(kind: &str, number: &str) -> Entry {
+        Entry {
+            kind: Some(kind.to_owned()),
+            fields: vec![("number".to_owned(), number.to_owned())],
+        }
+    }
+
+    #[test]
+    fn a_list_stored_in_another_key_order_still_reads_as_stored() {
+        const TWO: &[EntryField] = &[
+            EntryField {
+                key: "street",
+                label: "Street",
+                input: TextInput::Plain,
+            },
+            EntryField {
+                key: "city",
+                label: "City",
+                input: TextInput::Plain,
+            },
+        ];
+        let param = Param {
+            kind: ParamKind::Entries {
+                kinds: &[],
+                fields: TWO,
+                max: 4,
+            },
+            ..phones(4)
+        };
+        let mut stored = StoredParams::new();
+        stored.insert(
+            param.key.to_owned(),
+            serde_json::json!({"entries": [{"city": "Berlin", "street": "Weg 1"}]}),
+        );
+        let ParamValue::Entries(read) = param.read(&stored) else {
+            panic!("a list")
+        };
+        assert_eq!(
+            (read[0].text("street"), read[0].text("city")),
+            ("Weg 1", "Berlin")
+        );
+    }
+
+    #[test]
+    fn entries_are_stored_as_a_list_of_objects_with_a_reserved_type_key() {
+        let value = ParamValue::Entries(vec![entry("work", "+49 30 1")]);
+        assert_eq!(
+            value.to_stored(),
+            serde_json::json!({"entries": [{"type": "work", "number": "+49 30 1"}]})
+        );
+        assert_eq!(ParamValue::from_stored(&value.to_stored()), Some(value));
+        assert_eq!(
+            ParamValue::from_stored(&serde_json::json!({"entries": [1]})),
+            None
+        );
+    }
+
+    #[test]
+    fn accept_drops_empty_entries_caps_the_list_cuts_texts_and_reads_an_unknown_type_as_the_first()
+    {
+        let param = phones(3);
+        let asked = ParamValue::Entries(vec![
+            entry("work", ""),
+            entry("fax", "1"),
+            entry("work", &"\u{e4}".repeat(5000)),
+            entry("mobile", "3"),
+            entry("mobile", "4"),
+        ]);
+        let Some(ParamValue::Entries(kept)) = param.accept(asked) else {
+            panic!("a list is accepted");
+        };
+        assert_eq!(kept.len(), 3, "cap");
+        assert_eq!(
+            kept[0].kind.as_deref(),
+            Some("mobile"),
+            "unknown type is the first kind"
+        );
+        assert_eq!(kept[0].text("number"), "1");
+        assert!(kept[1].text("number").len() <= 8192);
+        assert_eq!(kept[2].text("number"), "3");
+        assert!(param.accept(ParamValue::Text("x".into())).is_none());
+    }
+
+    #[test]
+    fn a_stored_list_with_extra_keys_reads_back_with_the_schema_fields_only() {
+        let param = phones(8);
+        let mut stored = StoredParams::new();
+        stored.insert(
+            "k".into(),
+            serde_json::json!({"entries": [{"type": "work", "number": "1", "stray": "x"}]}),
+        );
+        assert_eq!(
+            param.read(&stored),
+            param.default,
+            "a record the schema would change is not read as is (the default)"
+        );
+        stored.insert(
+            "k".into(),
+            serde_json::json!({"entries": [{"type": "work", "number": "1"}]}),
+        );
+        assert_eq!(
+            param.read(&stored),
+            ParamValue::Entries(vec![entry("work", "1")])
+        );
+    }
+
+    #[test]
+    fn a_list_is_well_formed_within_its_cap() {
+        assert!(phones(8).is_well_formed());
+        assert!(!phones(0).is_well_formed());
+        assert!(!phones(17).is_well_formed());
     }
 }

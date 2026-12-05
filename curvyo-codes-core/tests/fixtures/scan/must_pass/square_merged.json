@@ -1,0 +1,9 @@
+{
+  "note": "the default code, square modules merged",
+  "content": "https://example.com/scan-check",
+  "set": {},
+  "ink": "#000000",
+  "ground": null,
+  "conditions": {},
+  "decoder": "match"
+}

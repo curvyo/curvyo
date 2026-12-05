@@ -26,5 +26,6 @@ pub use manifest::{
 };
 pub use notice::NoticeContext;
 pub use param::{
-    ChoiceOption, Curve, Degrees, Param, ParamKind, ParamValue, ShownWhen, StoredParams, Track,
+    ChoiceOption, Curve, Degrees, Entry, EntryField, MAX_CHOICE_OPTIONS, MAX_ENTRIES, Param,
+    ParamKind, ParamValue, STRIP_OPTIONS, ShownWhen, StoredParams, TextInput, Track,
 };

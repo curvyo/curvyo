@@ -1,0 +1,12 @@
+{
+  "note": "dots, separate",
+  "content": "https://example.com/scan-check",
+  "set": {
+    "module_shape": "choice:dot",
+    "output": "choice:separate"
+  },
+  "ink": "#000000",
+  "ground": null,
+  "conditions": {},
+  "decoder": "match"
+}

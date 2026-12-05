@@ -1,0 +1,3 @@
+wifi_ssid="Cafe Bar"
+wifi_security="sae"
+wifi_password="longpassword1"

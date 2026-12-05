@@ -1,7 +1,7 @@
 //! The only file that names the `qrcode` crate: a text and an error-correction level to a
 //! [`ModuleGrid`], or the reason it cannot be encoded.
 
-use qrcode::{Color, EcLevel as Level, QrCode};
+use qrcode::{Color, EcLevel as Level, QrCode, Version};
 
 use crate::grid::ModuleGrid;
 
@@ -103,6 +103,10 @@ pub fn encode(content: &str, level: EcLevel) -> Result<ModuleGrid, EncodeError> 
                 limit: level.capacity_bytes(),
             }
         })?;
+    Ok(grid_of(&code))
+}
+
+fn grid_of(code: &QrCode) -> ModuleGrid {
     let width = code.width();
     let dark: Vec<bool> = code
         .to_colors()
@@ -112,12 +116,48 @@ pub fn encode(content: &str, level: EcLevel) -> Result<ModuleGrid, EncodeError> 
     let function = (0..width * width)
         .map(|at| code.is_functional(at % width, at / width))
         .collect();
-    Ok(ModuleGrid::new(
-        width,
-        dark,
-        function,
-        code.max_allowed_errors(),
-    ))
+    ModuleGrid::new(width, dark, function, code.max_allowed_errors())
+}
+
+/// Encodes `content` at `level` in exactly `version` (1 to 40): a series draws every code at its
+/// largest version (ADR 0111 decision 9).
+///
+/// # Errors
+/// [`EncodeError::Empty`] for an empty text, [`EncodeError::TooLong`] when it does not fit `version`.
+pub fn encode_at(content: &str, level: EcLevel, version: u8) -> Result<ModuleGrid, EncodeError> {
+    if content.is_empty() {
+        return Err(EncodeError::Empty);
+    }
+    let code = QrCode::with_version(
+        content.as_bytes(),
+        Version::Normal(i16::from(version.clamp(1, 40))),
+        level.qr(),
+    )
+    .map_err(|_| EncodeError::TooLong {
+        bytes: content.len(),
+        limit: level.capacity_bytes(),
+    })?;
+    Ok(grid_of(&code))
+}
+
+/// The smallest version that holds `content` at `level`, without building the matrix.
+///
+/// # Errors
+/// As [`encode`].
+pub fn version_for(content: &str, level: EcLevel) -> Result<u8, EncodeError> {
+    if content.is_empty() {
+        return Err(EncodeError::Empty);
+    }
+    let bits = qrcode::bits::encode_auto(content.as_bytes(), level.qr()).map_err(|_| {
+        EncodeError::TooLong {
+            bytes: content.len(),
+            limit: level.capacity_bytes(),
+        }
+    })?;
+    match bits.version() {
+        Version::Normal(version) => Ok(u8::try_from(version).unwrap_or(40)),
+        Version::Micro(_) => Ok(1),
+    }
 }
 
 #[cfg(test)]
@@ -152,6 +192,22 @@ mod tests {
             Err(EncodeError::Empty),
             "empty is its own reason"
         );
+    }
+
+    #[test]
+    fn a_forced_version_and_the_minimal_one() {
+        assert_eq!(version_for("Hello", EcLevel::M), Ok(1));
+        assert_eq!(encode_at("Hello", EcLevel::M, 5).unwrap().version(), 5);
+        assert_eq!(
+            encode("Hello", EcLevel::M).unwrap(),
+            encode_at("Hello", EcLevel::M, 1).unwrap()
+        );
+        let long = "a".repeat(500);
+        let v = version_for(&long, EcLevel::M).unwrap();
+        assert_eq!(encode(&long, EcLevel::M).unwrap().version(), usize::from(v));
+        assert!(encode_at(&long, EcLevel::M, v - 1).is_err());
+        assert_eq!(version_for("", EcLevel::M), Err(EncodeError::Empty));
+        assert!(version_for(&"a".repeat(3000), EcLevel::L).is_err());
     }
 
     #[test]

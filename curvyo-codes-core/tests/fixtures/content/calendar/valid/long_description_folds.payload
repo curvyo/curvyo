@@ -1,0 +1,14 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Curvyo//QR studio//EN
+BEGIN:VEVENT
+UID:7c8cc9d8c427bca5@curvyo.invalid
+DTSTAMP:20260505T100000Z
+DTSTART:20260505T100000Z
+SUMMARY:Workshop
+DESCRIPTION:Bring a laptop\; wir üben Schleifen\, Kurven & Füllungen 👋
+ \nZweite Zeile\, mit Komma. Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsu
+ m Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum 
+URL:https://example.com/workshop
+END:VEVENT
+END:VCALENDAR

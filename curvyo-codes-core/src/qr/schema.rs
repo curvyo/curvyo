@@ -1,6 +1,8 @@
 //! The QR code's parameter groups (UX notes of `0144` §3; the keys are file format, ADR 0034 §5).
 
-use curvyo_extension_core::{ChoiceOption, Curve, ParamGroup, ParamKind, ParamValue, ShownWhen};
+use curvyo_extension_core::{
+    ChoiceOption, Curve, ParamGroup, ParamKind, ParamValue, ShownWhen, TextInput,
+};
 
 use crate::rows::{choice, length, percent, row, shown, switch, tracked};
 
@@ -15,32 +17,46 @@ const SHAPES: &[ChoiceOption] = &[
     ChoiceOption {
         id: "square",
         label: "Square",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "rounded",
         label: "Rounded square",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "dot",
         label: "Dot",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "diamond",
         label: "Diamond",
+        detail: None,
+        group: None,
     },
 ];
 const FINDERS: &[ChoiceOption] = &[
     ChoiceOption {
         id: "square",
         label: "Square",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "rounded",
         label: "Rounded",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "circle",
         label: "Circle",
+        detail: None,
+        group: None,
     },
 ];
 /// The outer ring has no Circle in slice 1: the independent decoder cannot read it (spec 0144 criterion 6).
@@ -48,46 +64,62 @@ const FINDERS_OUTER: &[ChoiceOption] = &[
     ChoiceOption {
         id: "square",
         label: "Square",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "rounded",
         label: "Rounded",
+        detail: None,
+        group: None,
     },
 ];
 const LEVELS: &[ChoiceOption] = &[
     ChoiceOption {
         id: "l",
         label: "L 7 %",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "m",
         label: "M 15 %",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "q",
         label: "Q 25 %",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "h",
         label: "H 30 %",
+        detail: None,
+        group: None,
     },
 ];
 const OUTPUTS: &[ChoiceOption] = &[
     ChoiceOption {
         id: "merged",
         label: "Merged",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "separate",
         label: "Separate",
+        detail: None,
+        group: None,
     },
 ];
 
 const LOGO_ON: ShownWhen = ShownWhen::On { key: "logo" };
 
 pub(crate) fn groups() -> Vec<ParamGroup> {
-    vec![
-        content(),
+    let mut groups = crate::content::schema::groups();
+    groups.extend([
         size(29.0),
         modules(),
         finder(),
@@ -98,7 +130,8 @@ pub(crate) fn groups() -> Vec<ParamGroup> {
         logo(),
         colours(true),
         advanced(4),
-    ]
+    ]);
+    groups
 }
 
 /// The Colours group: Inverted, the Finder colour (QR only) and the Background.
@@ -112,11 +145,11 @@ pub(crate) fn colours(finder: bool) -> ParamGroup {
 pub(crate) fn content() -> ParamGroup {
     ParamGroup {
         label: "Content",
-        params: vec![row(
+        params: vec![crate::rows::text(
             "content",
             "Content",
-            ParamKind::Text { multiline: true },
-            ParamValue::Text(DEFAULT_CONTENT.to_owned()),
+            (true, TextInput::Plain),
+            DEFAULT_CONTENT,
         )],
     }
 }
