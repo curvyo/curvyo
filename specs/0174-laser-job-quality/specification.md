@@ -1,6 +1,6 @@
 # Laser job quality: a calm engrave, a Travel feed and one sweep across objects
 
-Status: Draft (slice 1 is Ready as soon as Frage 540 is answered; the fix slices wait for its numbers)
+Status: Draft (slice 1 is Ready as soon as Frage 540 is answered; the fix slices wait for its numbers; Fragen 541 to 545 answered 2026-12-06, Frage 546 open at default A)
 Priority: Must
 Origin: Customer (2026-12-06, translated), after the first productive laser job in Curvyo (Ortur LM3 over GRBL; max feed 22000, standard 16000, current setting 20000 mm/min). He also has LightBurn habits. Everything marked **(Proposal)** is the product owner's.
 Depends on: `0029-laser-job-preview-and-output`, `0101-laser-operations`, `0139-laser-cut-path-options`, `0118-machine-control`.
@@ -26,10 +26,10 @@ As a maker who engraves with a diode laser I want the head to move calmly and th
 | Slice | Delivers | Criteria |
 |---|---|---|
 | 1 | A job analysis of a G-code file: numbers that show where the jitter comes from | 1 to 5 |
-| 2 | Travel feed per machine profile, used for every non-burning move | 6 to 10 |
-| 3 | Engrave across objects: one scan order for all hatch lines of an operation | 11 to 15 |
-| 4 | Passes: what the customer expects of a repeat, tested | 16 to 18 |
-| 5 | Jitter fixes chosen from slice 1's numbers (criteria written after the data) | open |
+| 2 | Rapid moves: Home and start written as G0, the controller's rapid rates shown when readable | 6 to 10 |
+| 3 | Optimise switch on the Engrave operation (default on): one scan order across objects when it is shorter | 11 to 15 |
+| 4 | Passes: everything engraved N times, each object N times or as the optimiser decides | 16 to 18 |
+| 5 | Jitter fixes chosen from slice 1's numbers and the findings below (criteria written after the data) | open |
 
 ## Acceptance criteria
 
@@ -41,32 +41,51 @@ As a maker who engraves with a diode laser I want the head to move calmly and th
 4. The report lists the feed words used (F values) with their counts and the extreme feeds, so a travel at 22000 next to a burn at 20000 is visible.
 5. The analysis is a documented command (`curvyo-ctl`, ADR 0071) that reads a file and prints the report as text; it runs on the customer's file from this job, and the numbers are put into this spec before slice 5 is written. It changes nothing in the document or the job.
 
-### Slice 2: Travel feed (Frage 541, A)
+### Slice 2: Rapid moves (Frage 541 B, customer 2026-12-06)
 
-6. Given a machine profile, then it has a Travel feed field in mm/min whose default is the profile's max feed, so a profile that never touches it behaves exactly as today.
-7. Given a Travel feed below the max feed, when a job is generated, then every non-burning move (to the start, between paths, to home, the return to origin at the end) is written at the Travel feed; burning moves keep their own feed.
-8. The job time estimate and the preview timeline use the Travel feed for those moves (`job_timeline.rs`), within 1 percent of the sum of length divided by feed.
-9. The Travel feed is capped by the max feed (a larger entry is limited, with the usual limit notice) and is at least 1 mm/min.
-10. The field is stored in the machine profile record with the format change the architect names; an older document reads as Travel feed = max feed.
+Non-burning moves are G0 rapids, so there is no Travel feed field. The job already writes G0 for hops; GRBL moves G0 at its own rapid rate (`$110`/`$111`, acceleration `$120`/`$121`), not at the job's F. If the trip to home or to the start is slow, those controller settings are low or the end `G0 X0 Y0` is the slow part; Curvyo cannot change that by a feed number.
 
-### Slice 3: Engrave across objects (Frage 542, A)
+6. Given a connected GRBL machine whose connector can read `$$`, when the Machine block is open, then it shows the controller's rapid rates `$110`/`$111`/`$112` and accelerations `$120`/`$121`/`$122` read-only; given no connector or no answer, then nothing is shown and no error appears.
+7. Given a generated job, then every move to the start, between paths, to home and the return to origin at the end is written as G0 (no G1 for a non-burning move); burning moves keep their own F.
+8. The job time estimate and the preview timeline use the controller's rapid rate when it was read, otherwise the profile's max feed, and are labelled an estimate.
+9. The app writes no controller setting (`$` lines) unless Frage 546 is answered B.
+10. Given Frage 546 A (default), then the Machine block has no edit control for any `$` setting.
 
-11. Given one Engrave operation holding several objects whose hatch lines lie on the same scan rows, when the job is generated, then the lines of all objects are emitted in one scan order (row by row across the operation, direction alternating when bidirectional), not object by object.
-12. Given the same, then the burnt result equals the object-by-object result: every point of every hatch line is covered exactly once, within 0.01 mm.
-13. Given a Cut operation, then nothing changes: inside paths still run before the closed path that contains them (`job_order.rs`).
-14. Given objects that do not share scan rows (far apart in Y), then the order may stay object by object when that is shorter; the rule is the shorter total travel of the two orders, ties to the one-sweep order.
-15. The job preview shows the new order, and the time estimate (criterion 8) is lower or equal for a fixture of an outer and an inner shape in one Engrave operation (tolerance 0).
+### Slice 3: Optimise across objects (Frage 542, customer 2026-12-06)
 
-### Slice 4: Passes (Frage 543, A)
+The customer wants optimisation as the default ("an easy way to beat LightBurn"): with two objects far apart in X it can be better to engrave them one after another, so the order is decided by length, not forced.
 
-16. Given an operation with Passes N greater than 1, when a job is generated, then the operation's burning paths appear N times in the job, identical to each other within 0.001 mm, in the order of pass 1 completely, then pass 2, and so on (A: whole operation per pass).
-17. Given Passes 1, then the job is byte-identical to today's.
-18. The UI field for Passes shows the number the job uses; the preview and the time estimate count all N passes.
+11. Given an Engrave operation, then it has an "Optimise" switch, ON by default; an older document reads as ON.
+12. Given Optimise ON and several objects whose hatch lines lie on the same scan rows, when the job is generated, then the lines of all objects are emitted in one scan order (row by row across the operation, direction alternating when bidirectional) whenever its total travel is shorter than object by object; otherwise object by object; ties go to the one-sweep order.
+13. Given Optimise OFF, then the job is object by object in the document order, byte-identical to today's.
+14. Given either setting, then every point of every hatch line is covered exactly once, within 0.01 mm, and a Cut operation is unchanged (inside paths before the closed path that contains them, `job_order.rs`).
+15. The preview shows the chosen order, and for a fixture of an outer and an inner shape in one Engrave operation the time estimate with Optimise ON is lower or equal to OFF (tolerance 0).
+
+### Slice 4: Passes (Frage 543, customer 2026-12-06)
+
+Passes is rarely needed for engraving, but when used everything is engraved N times: either each object N times, or, with Optimise ON, as the optimiser finds fastest (the same switch as Frage 542).
+
+16. Given Passes N greater than 1 and Optimise OFF, when a job is generated, then each object is engraved N times in a row before the next, identical within 0.001 mm.
+17. Given Passes N greater than 1 and Optimise ON, then every burning path appears exactly N times in total, in the order the optimiser finds shortest (pass by pass across objects or object by object).
+18. Given Passes 1, then the job is byte-identical to today's; the UI shows the number the job uses; the preview and the time estimate count all N passes.
+
+### Slice 5: Findings from the customer's job file (2026-12-06, Ortur LM3 `patches - Laser 1.gcode`, 116,026 lines, Engrave 1 + Cut 1, F20000, S800 burn, cut F1000 S1000)
+
+Measured facts (not yet explained by slice 1's tool):
+
+- 116,013 moves: 29,374 burn segments (23.7 m of burn, median length 0.557 mm, 40 % shorter than 0.5 mm), 28,883 G0 hops (75 m, median 1.2 mm), 57,756 S0 lead-in/lead-out G1 moves (64 m, every one exactly 1.111 mm: a fixed overscan). Non-burning distance is about 6 times the burning distance.
+- 36,636 reversals of the X direction within one scan line (burn run, lead-out, G0 back, lead-in of the next run).
+- 4,266 distinct Y values with irregular steps (0.1, 0.014, 0.02, 0.063 mm ...): the scan lines of the objects are not on one common grid.
+- The ideal time at constant feed is 606 s and ignores acceleration; on runs this short the machine never reaches 20000 mm/min.
+
+Likely causes to confirm in slice 1: a fixed 1.111 mm overscan on every short run; a reversal at every gap instead of continuing forward at S0; scan lines of different objects not on a common Y grid.
+
+Candidate fixes (criteria written after slice 1 confirms): merge runs on a line when the gap is short (continue forward at S0); overscan only at line ends; a common Y grid across the operation; serpentine order across objects.
 
 ## Out of scope
 
 - Acceleration planning, a "smoothing" or corner blending algorithm, S-curve moves: not before slice 1's numbers show they are the cause.
-- Changing the controller's `$$` settings from Curvyo (the app only reads them, Frage 540).
+- Changing the controller's `$` settings from Curvyo (read-only display only, Frage 546 A; writing is Frage 546 B and a change of 0127's scope).
 - Other machine families (plotter, embroidery, CNC), their travel stays as is.
 - Z or focus moves.
 
@@ -74,15 +93,17 @@ As a maker who engraves with a diode laser I want the head to move calmly and th
 
 **Frage 540 (LASER-JITTER-DATA): Send me the G-code export and your `$$` settings.** Only a request, no options: the exported G-code file of the job that jittered (and of the same job after any change you try) and the output of `$$` from the controller (acceleration `$120`/`$121`, max rates `$110`/`$111`, steps per mm `$100`/`$101`, junction deviation `$11`, laser mode `$32`). Without them slice 5 is a guess.
 
-**Frage 541 (LASER-TRAVEL): How are non-burning moves written?** A: an own Travel feed field per machine profile, written as G1 (recommended, default); B: G0 rapids at the controller's own rate (no number in Curvyo; the speed then depends on `$110`/`$111`, and the preview time becomes an estimate).
+**Frage 541 (LASER-TRAVEL), answered B (2026-12-06):** G0 rapids at the controller's own rate; no Travel feed field.
 
-**Frage 542 (LASER-ORDER): When are several objects engraved in one sweep?** A: automatic, Curvyo decides per operation: all hatch lines of the operation in one scan order across objects, inside-before-outside only for cuts (recommended, default); B: a switch "Across objects" on the operation.
+**Frage 542 (LASER-ORDER), answered (2026-12-06):** not automatic only: an "Optimise" switch on the Engrave operation, ON by default.
 
-**Frage 543 (LASER-REPEAT): What does Passes mean?** A: the operation's Passes repeats the whole operation N times (default); B: the repeat is per object (each object N times before the next). If unclear: what exactly did you do (field, value, what the job and the machine did)? Today's code already repeats the paths of an operation run (see above), so slice 4 first reproduces what you saw.
+**Frage 543 (LASER-REPEAT), answered (2026-12-06):** Passes is rarely needed for engraving; everything is engraved N times, each object N times or as the optimiser decides (same switch as 542).
+
+**Frage 546 (CONTROLLER-SETTINGS): Should the Machine block show and edit GRBL `$` settings?** A: later, only a read-only display first (`$$` through the connector) (recommended, default); B: read and write now, the maker edits rapid rates `$110/$111/$112` and accelerations `$120/$121/$122`. Spec 0127 listed writing GRBL settings as out of scope, so B changes accepted scope: customer decision.
 
 ## UX notes
 
-(ux-engineer, before slice 2 is Ready: the Travel feed field in the machine profile, the analysis report as a panel or only `curvyo-ctl`.)
+(ux-engineer, before slice 2 is Ready: the read-only rapid rates in the Machine block, the Optimise switch on the operation, the analysis report as a panel or only `curvyo-ctl`.)
 
 ## Links
 
