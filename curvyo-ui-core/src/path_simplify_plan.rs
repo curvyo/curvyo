@@ -102,6 +102,25 @@ impl SimplifyInput {
         input
     }
 
+    /// The outlines of each path as a range of `outlines` (the outlines of one path are
+    /// consecutive), in selection order.
+    #[must_use]
+    pub fn path_groups(&self) -> Vec<std::ops::Range<usize>> {
+        let mut groups: Vec<std::ops::Range<usize>> = Vec::new();
+        let mut last: Option<NodeId> = None;
+        for (index, target) in self.targets.iter().enumerate() {
+            if last == Some(target.path) {
+                if let Some(group) = groups.last_mut() {
+                    group.end = index + 1;
+                }
+            } else {
+                groups.push(index..index + 1);
+                last = Some(target.path);
+            }
+        }
+        groups
+    }
+
     /// Whether there is any outline to simplify.
     #[must_use]
     pub fn is_empty(&self) -> bool {
