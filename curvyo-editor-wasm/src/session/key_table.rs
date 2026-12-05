@@ -44,6 +44,9 @@ pub(super) struct KeyState {
     /// A corner drag of the Offset tool is in flight: Alt steps its corner style
     /// (`specs/0038-path-offset` criterion 13).
     pub(super) offset_dragging: bool,
+    /// The Node tool has at least one node selected (`0172` criterion 10); a selected segment or
+    /// handle alone does not count.
+    pub(super) nodes_selected: bool,
 }
 
 /// What the key table decided.
@@ -60,6 +63,8 @@ pub(super) enum KeyAction {
     ObjectHistory(Direction),
     SelectAll,
     Nudge(Arrow),
+    /// An arrow in the Node tool with nodes selected: they move (`0172` criteria 10 to 14).
+    NudgeNodes(Arrow),
     Group,
     Ungroup,
     EnterGroup,
@@ -244,12 +249,11 @@ pub(super) fn decide(input: &KeyInput<'_>, state: KeyState) -> KeyAction {
     let gate_open =
         !input.dom_blocked && !state.operation_in_flight && !state.pen_open && !state.entry_open;
     if let Some(arrow) = Arrow::from_key(input.key) {
-        let acts = gate_open
-            && !input.ctrl
-            && !input.alt
-            && selects(state)
-            && state.selected != Selected::None;
-        return if acts {
+        let plain = gate_open && !input.ctrl && !input.alt;
+        // In the Node tool the arrow edits nodes and never moves objects (`0172` criterion 14).
+        return if plain && state.tool == Tool::Node && state.nodes_selected {
+            KeyAction::NudgeNodes(arrow)
+        } else if plain && selects(state) && state.selected != Selected::None {
             KeyAction::Nudge(arrow)
         } else {
             KeyAction::Ignore

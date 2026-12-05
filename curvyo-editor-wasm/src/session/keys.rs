@@ -349,6 +349,7 @@ impl Session {
             selected: self.selected_for_keys(),
             offset_ready: self.offset_center().is_some(),
             offset_dragging: self.tool == Tool::Offset && self.offset_drag_in_flight(),
+            nodes_selected: !self.node.selection().node_pairs().is_empty(),
         }
     }
 
@@ -472,6 +473,12 @@ impl Session {
             KeyAction::Flip(axis) => KeyOutcome::Flipped(axis, self.flip_selection(axis)),
             KeyAction::EnterGroup => self.enter_key(),
             KeyAction::Reorder(how) => self.reorder_selection(how),
+            KeyAction::NudgeNodes(arrow) => self.nudge_nodes_key(NudgeEvent {
+                arrow,
+                shift: input.shift,
+                repeat: input.repeat,
+                time_ms: input.time_ms,
+            }),
             KeyAction::Nudge(arrow) => {
                 let event = NudgeEvent {
                     arrow,
@@ -861,6 +868,61 @@ mod tests {
             selected,
             offset_ready: false,
             offset_dragging: false,
+            nodes_selected: false,
+        }
+    }
+
+    /// `0172` criteria 10 and 14: an arrow in the Node tool nudges nodes only when nodes are
+    /// selected, with the Select gate and modifier rule; objects never move there.
+    #[test]
+    fn an_arrow_in_the_node_tool_nudges_nodes_only_with_nodes_selected() {
+        for nodes_selected in [false, true] {
+            for selected in SELECTIONS {
+                for (k, arrow) in ARROWS {
+                    for (shift, ctrl, alt) in [
+                        (false, false, false),
+                        (true, false, false),
+                        (false, true, false),
+                        (false, false, true),
+                    ] {
+                        let input = KeyInput {
+                            key: k,
+                            shift,
+                            ctrl,
+                            alt,
+                            repeat: true,
+                            ..KeyInput::default()
+                        };
+                        let st = KeyState {
+                            nodes_selected,
+                            ..state(Tool::Node, selected)
+                        };
+                        let expected = if nodes_selected && !ctrl && !alt {
+                            KeyAction::NudgeNodes(arrow)
+                        } else {
+                            KeyAction::Ignore
+                        };
+                        assert_eq!(decide(&input, st), expected, "{k} {shift} {ctrl} {alt}");
+                        // The gate: a drag, an open chip, an unfinished Pen path.
+                        for blocked in [
+                            KeyState {
+                                operation_in_flight: true,
+                                ..st
+                            },
+                            KeyState {
+                                entry_open: true,
+                                ..st
+                            },
+                            KeyState {
+                                pen_open: true,
+                                ..st
+                            },
+                        ] {
+                            assert_eq!(decide(&input, blocked), KeyAction::Ignore);
+                        }
+                    }
+                }
+            }
         }
     }
 
