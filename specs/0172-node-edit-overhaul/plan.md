@@ -3,7 +3,7 @@
 Written 2026-12-05 against `specification.md` (Ready for slices 1 to 4), `adrs.md` (N1 to N10), ADR 0110 and
 `ux-notes.md` (D1 to D8, section numbers `UX §`). Criteria are the spec's numbers (`AC n`). `R-EDIT-058` is
 the requirement for the whole feature; `R-EDIT-001/013/014/016/020` are touched by slices 1 and 2.
-Slice 5 is an outline only (Frage 531 decides after slice 4).
+Slice 5 (5a, 5b, 5c, optional 5d) is planned in full below (Frage 531 A answered 2026-12-06).
 
 **One checkout, one branch at a time.** Slices are strictly sequential: each branch starts from `origin/main`
 after the previous PR is merged (`git fetch origin && git switch -c story/<slug> origin/main`, then
@@ -314,13 +314,237 @@ Tasks:
 (say which in the PR); heap re-costing complexity for 100000 nodes (stepped job, test in 4.7); reachable maximum
 below 100 % must be visible in the bar. **Gate:** full gate + `cargo deny check` + wasm build of `geometry-core`.
 
-## Slice 5 (outline only, starts after Frage 531)
-5a typed X/Y fields and Tab/Shift+Tab (`move_anchors`, session selection; AC 81 to 84), 5b Divide into n, Ctrl+Delete
-shape keeping (`span_fit` from 4.1), Clean up with `rewrite_outlines` and a DXF/SVG duplicate-node golden in
-`tests/fixtures/node_edit/` (AC 85 to 89), 5c Corner radius bar with chamfer switch (AC 90 to 94). One PR each, Sonnet
-for wiring, Opus for geometry; a full plan is written after Frage 531 and the demo of slice 4.
+## Slice 5: The gaps (AC 81 to 99, Frage 531 A: 5a, 5b, 5c in this order)
+
+Written 2026-12-06 against `specification.md` (criteria 81 to 99, Interplay, Frage 550), `adrs.md` N11 to N22 and
+`ux-notes.md` 16 to 24 with D9 to D15 (`UX §` numbers). Three PRs, strictly in this order, each from `origin/main`
+after the previous merge (`git fetch origin && git switch -c <branch> origin/main`, `projectatlas scan`). The
+Frage 550 group (5d) is built only if the customer answers B or C; with A (the default) it is not started and
+nothing else changes. Only the tester and docs tasks may overlap with nothing; **all code tasks run one after
+the other in one checkout**, in the order given.
+
+**Facts checked on `main` (2026-12-06)** (crate folders are top level, not under `crates/`)
+- `curvyo-ui-core/src/node_tool.rs` is 2440 lines (debt entry in `docs/technical-debt.md`): slice 5 adds **no**
+  code to it; new logic goes into new modules (`node_position.rs`, `node_tab.rs`, `node_divide_plan.rs`,
+  `node_keep_shape_delete.rs`, `clean_up_plan.rs`, `corner_round_plan.rs`), only thin calls are added to it.
+- `selection.rs`: `NodeSelection` wraps `SelectionKind::{None, Nodes(Vec<(NodeId, AnchorId)>), Segment}`, no
+  `active` yet. `viewport.rs` is one file (with `viewport/tests.rs`); `reveal_pan` becomes `viewport/reveal.rs`.
+- `session/key_table.rs`: `KeyState.nodes_selected` and `KeyAction::NudgeNodes` exist (slice 1); `tab_action`
+  still acts in the Pen only; no `preview_open` fact, no `writes_document()`; Delete exists as `KeyAction::Delete`.
+- `session/path_preview.rs`: `path_preview_held()` ORs `simplify`, `small_paths`, `smart` (fields in
+  `session/mod.rs` lines ~666 to 905, 1043); `PathPreview` has `DEFAULT_SIMPLIFY_MM` 0.1 and `SIMPLIFY_RANGE_MM`
+  in mm; `SimplifyPlan.unchanged` is a bare count (no reason per outline yet).
+- `geometry-core/src/path_reduce/`: `span_fit::span_fit` is `pub`; `ReductionJob::deviation` (`job.rs:531`) is a
+  private method (N14 moves it to a free `stretch_deviation`). Goldens exist in `tests/fixtures/node_edit/`
+  (circle_200, heart_80, rounded_rect_120, trace_s_300: `.svg` plus `simplify_0.05`, `smart_30`, `smart_60`).
+- `document-core`: `path_rewrite.rs::rewrite_outlines`, `small_path_removal.rs` (`remove_small_paths`, private
+  `drop_outlines`, `renumber_outline_records`), `paths.rs::move_anchors`. `ui-core/src/small_paths.rs` holds the
+  walk and skip rules Clean up reuses; `display_unit_text.rs` holds `parse_length` and the formatters.
+- Frontend: `components/NodeToolbar.tsx`, `SimplifyBar.tsx`, `SmartSimplifyBar.tsx`, `RemoveSmallPathsBar.tsx`,
+  hooks `useSimplify.ts`, `useSmartSimplify.ts`, `useSmallPaths.ts`, strings in `lib/nodeEditText.ts`.
+- **Mismatch to settle in 5a.1:** UX §16 rounds inch to 4 decimals ("0.0039 in") but criterion 99 says "0.004 in".
+  Default: the criterion wins for the test text (3 significant decimals trimmed, i.e. `format` of the existing
+  display-unit helper); if the helper gives 0.0039, the test and the criterion's example are corrected by the
+  lead, not weakened by the implementer (stop and report).
+
+### 5a Position, Tab walk, display unit, findings (`story/node-position-tab`, AC 81 to 84, 95, 96, 98, 99)
+
+Demo: the Node bar has X and Y fields (type 20, Enter: node moves, one step; several nodes move by the same
+difference), Tab and Shift+Tab walk the nodes, Enter jumps into X; Simplify, Smart simplify and Remove small
+paths fields use inches or cm when the document does; Simplify says "N unchanged: the area would change"; bars
+reopen with the last value after Cancel.
+
+**Affected:** `curvyo-ui-core` (`node_position.rs`, `node_tab.rs`, `viewport/reveal.rs` new; `selection.rs`,
+`display_unit_text.rs`, `path_simplify_plan.rs`, `path_reduce_plan.rs`), `curvyo-editor-wasm` (`session/key_table.rs`,
+`session/path_preview.rs`, `session/bar_memory.rs` new, `session/node_position.rs` new, `session/smart_preview.rs`,
+`session/small_paths_preview.rs`, wasm bindings), `curvyo-geometry-core` (reason code on the simplify result only),
+`frontend` (`NodeToolbar.tsx`, the three bars and hooks, `nodeEditText.ts`, new `PositionGroup.tsx`,
+`useNodePosition.ts`).
+
+Tasks (sequential):
+- [ ] 5a.1 `[S]` **First task, AC 99.** Display unit in the three built bars: the session exports each length as
+  display text and range in the unit and takes typed text through `parse_length`; stored values stay mm. Test first
+  (`display_unit_text.rs` unit tests + `node_edit_simplify.test.ts`/`node_edit_small_paths.test.ts`): inches show
+  the Simplify default "0.004 in" (see the mismatch above), typing "0.01in" gives 0.254 mm, "1,5" and "2 cm"
+  parse, a value outside the range clamps and shows the limited tag; mm unchanged. (AC 99)
+- [ ] 5a.2 `[S]` `session/bar_memory.rs` ("The values the operation bars reopen with"): tolerance, Smart amount and
+  mode, Keep corners, Angle, Smaller than; written on every field change, read on open, kept after Apply **and**
+  Cancel, never saved in the file or Preferences (N19). Test first (`node_bar_memory_0172.rs`): Smart Amount 55 %
+  and Angle 20, Cancel, reopen shows 55 % and 20 with the same preview; a remembered Nodes count reopens clamped
+  to the reachable range; with several paths the bar reopens in percent. Divide into and Round corners values are
+  added by 5b.4 and 5c.5. (AC 96)
+- [ ] 5a.3 `[S]` Simplify reason per outline: `geometry-core` returns a reason code (`AreaGuard`, `Crossing`) per
+  unchanged outline; `SimplifyPlan` counts per reason; readout strings in `nodeEditText.ts` ("2 unchanged: the area
+  would change", "1 unchanged: it would cross itself", one path "Unchanged: ..."); Smart readout gets "Reaches N
+  nodes (crossing)" (UX 21.2). Test first: the `trace_s_300` fixture at 10 mm reports "Nodes 240 to 105" plus the
+  area-guard item; the node count never exceeds the readout; goldens of slice 3 and 4 unchanged. (AC 95)
+- [ ] 5a.4 `[S]` `key_table.rs`: `KeyState` gets `node_editing` and `preview_open`; new
+  `KeyAction::writes_document()` list (Delete, NudgeNodes, Nudge; 5b and `0175` add theirs) turned into `Consume`
+  while `preview_open`; the table's tests list every writing action. Test first: each writing key is consumed with
+  a preview held and acts without; Undo/Redo unchanged (N21). (AC 98 keys)
+- [ ] 5a.5 `[O]` `node_position.rs`: `shown(selection, document) -> (x, y)` centre of the world box of the selected
+  anchors (handles ignored), `moves_for(axis, typed_mm)` the `move_anchors` list with the world delta mapped back by
+  each path's inverse matrix; "equal to the shown text records nothing". Tests first: the numbers of AC 81 (12.5/40
+  to 20/40; (10,10)+(30,50) shows 20/30, X 25 gives (15,10) and (35,50)); rotated and grouped path moves along the
+  world axis; error at most 1e-9 mm; typed 1e7 + 1 refused for any node. (AC 81, 82)
+- [ ] 5a.6 `[S]` `NodeSelection::active` (N12): set by click and Tab, lowest stored index for a marquee, cleared when
+  it leaves the selection; Join keeps the ordered-pairs rule. Tests first in `selection.rs`; the Join tests stay
+  green unchanged. (AC 83 premise)
+- [ ] 5a.7 `[O]` `node_tab.rs` ("The node Tab and Shift+Tab select next") and `viewport/reveal.rs` (`reveal_pan`,
+  zero inside, smallest delta that lands 24 px inside, never a zoom). Tests first: stored order on a 20-node path,
+  wrap on closed, stop on open (reports "end"), never another path, nothing selected gives first of first and last
+  of last, marquee start at the lowest index; `reveal_pan` for each edge and a corner. (AC 83)
+- [ ] 5a.8 `[S]` Keys and session: `tab_action` Node branch (`StepNode(Direction)`, gates of N12), Enter in the Node
+  tool with nodes selected focuses X (`KeyAction::FocusPosition`), Tab consumed with a button held, during a drag,
+  and not under a bar (D11); session answers `Consumed`/`Ignored`; pan via `reveal_pan`; status text "Node 4 of 20".
+  Test first (`node_tab_0172.rs`, driven through the key table): the table of gates (chip open, text field, bar
+  open, Ctrl or Alt, repeat walks again, empty editing set leaves the canvas). (AC 83, 84, 98)
+- [ ] 5a.9 `[S]` Session X/Y state (`x`, `y` texts, `enabled`, `invalid`) and setter in `session/node_position.rs`,
+  one `move_anchors` commit "Move nodes", refusing under a preview (N21); wasm bindings. Test first
+  (`node_position_0172.rs`): one History step, same text records nothing, "12.5+3" refused with no write (D9), Undo
+  drops the typed text, a node paste or nudge refreshes the shown value. (AC 81, 82, 98)
+- [ ] 5a.10 `[S]` Frontend: `PositionGroup` (X and Y inputs, 100 x 28 px, not a `ValueField`), `useNodePosition`
+  (commit on Enter, Tab, outside press **before** the press acts; Escape restores and returns the focus), Node bar
+  group 3 of UX 17, canvas `aria-description`, rail tooltip line, polite status region, 18 px ring on the active
+  node while the walk is keyboard-driven (`curvyo-render-core`, reads `active`). Tests
+  `frontend/tests/node_edit_position.test.ts`: invalid look and messages, dimmed with no node, names by unit,
+  absent while a bar is open. (AC 82, 84, 98)
+- [ ] 5a.11 `[S]` Keyboard-only session test: Tab, Enter, type X, Tab, type Y, Enter over 20 nodes, check each
+  position (`node_keyboard_0172.rs`). (AC 84)
+- [ ] 5a.12 `[H]` Docs: `docs/design-system.md` rows listed in UX 24 for 5a, spec status rows, plan checkboxes.
+
+**Sequential:** 5a.1 first; 5a.2 and 5a.3 before 5a.10 (the same hooks); 5a.4 before 5a.8 and 5a.9; 5a.5 before
+5a.9; 5a.6 and 5a.7 before 5a.8. No parallel code tasks.
+**Risks:** `node_tool.rs` size (no growth); Tab is consumed only when it walks, otherwise the canvas must stay
+leavable (WCAG 2.1.2, test it); focus return after Enter; `format_cursor` and X/Y must agree with the rulers.
+**Gate:** full gate; CPU-time test unchanged (no new hot path); browser check by one agent (Tab, Enter, Escape).
+
+### 5b Insert nodes, Delete keep shape, Clean up (`story/node-divide-clean-up`, AC 85 to 89, 96 and 98 for the new controls)
+
+Demo: Divide into 3 and Insert nodes on a segment, Ctrl+Delete on an arc node keeps the arc, Clean up on an imported
+file with duplicate nodes ("Nothing to clean up." on a second press).
+
+**Affected:** `curvyo-geometry-core` (`segment_divide.rs`, `run_refit.rs`, `node_cleanup.rs` new; `path_reduce/` moves),
+`curvyo-document-core` (`path_clean_up.rs` new; `small_path_removal.rs` split), `curvyo-ui-core`
+(`node_divide_plan.rs`, `node_keep_shape_delete.rs`, `clean_up_plan.rs`), `curvyo-editor-wasm` (key table, session
+exports), `frontend`, `tests/fixtures/node_edit/`.
+
+- [ ] 5b.1 `[H]` Behaviour-preserving: `ReductionJob::deviation` becomes a free `pub(crate)
+  path_reduce::stretch_deviation`; `span_fit` made visible to `run_refit`. Test first: all `path_reduce_*_0172` tests
+  and the four goldens stay byte-identical. (N14 premise)
+- [ ] 5b.2 `[H]` Behaviour-preserving: `remove_small_paths` and `drop_outlines`/`renumber_outline_records` split into an
+  uncommitted half and the committing wrapper. Test first: `remove_small_paths_0172.rs` unchanged and green. (N15
+  premise)
+- [ ] 5b.3 `[O]` `segment_divide.rs`: parameters at equal arc length (`arclen`, `inv_arclen` at 1e-9 L), pieces by
+  `subsegment` of the original cubic, straight segments split linearly. Tests first: 90 mm line into 3 gives 30 and
+  60 mm within 1e-6; quarter circle into 4 gives four equal arcs within 1e-6 of the length, outline within 1e-6 mm;
+  n = 2 on a curve is t = 0.5, on a line the middle; kinds Corner on a line, Asymmetric on a curve. (AC 85)
+- [ ] 5b.4 `[S]` `node_divide_plan.rs` (selected segment or run of k nodes gives k-1 segments, ids minted, neighbours'
+  handles shortened, new nodes selected and old selection kept) and session `insert_nodes` (one `rewrite_outlines`
+  commit "Insert nodes"); Divide into value added to `bar_memory`. Test first: two segments with n = 3 add 4 nodes;
+  refuses under a preview. (AC 85, 96, 98)
+- [ ] 5b.5 `[O]` `run_refit.rs`: one cubic per joined run via `span_fit` and `stretch_deviation`, tangents from p's and
+  q's own handles (chord rule for a zero handle), returns handles and deviation. Tests first: apex of a 5-node arc
+  removed, outline within 0.05 mm; a square corner removed returns the true deviation; deterministic bytes over two
+  runs. (AC 86)
+- [ ] 5b.6 `[S]` `node_keep_shape_delete.rs` plan + `KeyAction::DeleteKeepShape` (Ctrl+Delete and Ctrl+Backspace,
+  Cmd+Backspace on macOS, once per press, never on repeat, Node tool only, before the Ctrl-ignore line, added to
+  `writes_document()`), one commit "Delete nodes, keep shape"; floors 2/3 refuse for the whole delete; notices
+  ("Shape changed by up to 0.31 mm.", refusals). Test first (`node_keep_shape_delete_0172.rs`): plain Delete unchanged
+  (Frage 532 A), a mixed selection deletes the others and reports "1 path kept its nodes.", a held key deletes once.
+  (AC 86, 98)
+- [ ] 5b.7 `[O]` `node_cleanup.rs`: runs measured to their first node (closed wrap included), zero-length segments (handles
+  within 0.001 mm too), stray single-node paths, open end never merged, merging stops at the floor; squared
+  distances only (N22). Tests first: chain of 5 points 0.0004 apart does not drift away; a looping curve with equal
+  anchors and long handles stays; kinds, open/closed and outline within 0.001 mm; property test: a second pass
+  changes nothing (seeded, no `HashMap` order). (AC 87, 88)
+- [ ] 5b.8 `[O]` `document-core/src/path_clean_up.rs`: `Document::clean_up_paths(&[PathRewrite], &SmallPathRemoval)`, both
+  checked before the first write, one commit `clean_up_paths`. Tests first: a compound path with a stray outline and
+  a duplicate node in one step; failed check writes nothing; Undo restores both. (AC 87)
+- [ ] 5b.9 `[S]` `clean_up_plan.rs` (walk and skip rules of `small_paths.rs`: compound members, group children, locked
+  and hidden counted) and session `clean_up` ("Clean up", "Nothing to clean up.", skipped notice only, no success
+  notice, no commit when empty). Test first: skip counts; second press makes no step. (AC 87, 88, 98)
+- [ ] 5b.10 `[S]` Fixtures and golden: a DXF and an SVG with duplicate nodes in `tests/fixtures/node_edit/`
+  (`duplicates.dxf`, `duplicates.svg`, `duplicates.clean_up.golden`), test
+  `curvyo-editor-wasm/tests/clean_up_golden_0172.rs`: after Clean up no consecutive pair (closed: last/first)
+  closer than 0.001 mm, result equals the golden (counts checked, not shown). (AC 89)
+- [ ] 5b.11 `[S]` Frontend: Insert node renamed Insert nodes (`aria-disabled`, muted "Divides into 3 parts."), Divide into
+  field (2 to 20, whole number, Up/Down), `SquareMinus` Delete keep shape, `CopyX` Clean up in Reduce (Node and Select
+  bar, shown when the selection holds a path at any depth), context-menu entries, Node tool tooltip "Delete node
+  (Delete)"; pen window unchanged. Tests `node_edit_divide_clean_up.test.ts`: field messages, dimmed reasons, absent
+  under a bar. (AC 85 to 87, 98)
+- [ ] 5b.12 `[H]` Docs rows (UX 24), spec rows, plan checkboxes.
+
+**Sequential:** 5b.1 and 5b.2 first (and each before the task that uses them: 5b.5 after 5b.1, 5b.8 after 5b.2); the
+rest in order; 5b.10 after 5b.9.
+**Risks:** `rewrite_outlines` refuses reordered kept ids (a divide keeps all old ids); Ctrl+Backspace may be taken by
+the browser outside a text field (browser check in Chrome and Firefox; Safari not available here, say so in the PR);
+D13 resolved by criterion 85 (n = 2 at t = 0.5 on a curve, accepted behaviour unchanged).
+**Gate:** full gate + wasm build of `geometry-core` and `document-core`; native/wasm determinism test for
+`segment_divide`, `run_refit`, `node_cleanup` (as 4.4, `*_wasm_0172.rs`).
+
+### 5c Round corners (`story/node-round-corners`, AC 90 to 94, 96, 98)
+
+Demo: select corners, open Round corners, see the live preview, "Radius limited to 5 mm at 4 corners" on a 10 mm
+square with r = 8, switch Chamfer, Apply, Undo.
+
+**Affected:** `curvyo-geometry-core` (`corner_round.rs` new, public), `curvyo-ui-core` (`corner_round_plan.rs`),
+`curvyo-editor-wasm` (`session/corner_preview.rs`, `path_preview.rs`, `bar_memory.rs`), `curvyo-render-core`
+(reuses the live preview drawing), `frontend` (`RoundCornersBar.tsx`, `useRoundCorners.ts`, `NodeToolbar.tsx`).
+
+- [ ] 5c.1 `[O]` `corner_round.rs`, straight neighbours: interior angle `180 - node_turn`, `d = r / tan(a/2)`, one cubic
+  up to 90 degrees sweep, two (three nodes) up to 150, `libm` only, limit `d <= L/2` with the radius reduced to
+  `L/2 tan(a/2)`. Tests first: arc within 0.0003 r of a circle at sweeps 30, 60, 90, 120, 150; 10 mm square with r = 8
+  gives r = 5 at each corner; 10 x 40 rectangle gives r = 5; fitting radius under 0.001 mm skipped and counted.
+  (AC 90, 91)
+- [ ] 5c.2 `[O]` Curved neighbours: trim at arc length d (`inv_arclen`, `subsegment`, outline unchanged), G1 blend whose
+  arms lie on the trimmed tangents, fallback to a third of the chord; two selected corners on one segment trimmed
+  from the original in one `subsegment(t1..t2)`. Tests first: tangent angle error at most 0.01 degrees at both trim
+  points; trimmed neighbours keep the old outline within 1e-9 mm; straight neighbours reproduce 5c.1. (AC 90)
+- [ ] 5c.3 `[O]` Chamfer and skips: straight line between T1 and T2, trim nodes Corner, arc nodes Asymmetric, skips
+  (not Corner, open end, deflection under 0.5 degrees, interior under 30 degrees) counted as "not corners". Tests
+  first: chamfer distance d is the setback along each neighbour; each skip reason; a skipped corner stays untouched;
+  native result equals the wasm result within 1e-9 mm (`corner_round_wasm_0172.rs`). (AC 92, 93)
+- [ ] 5c.4 `[S]` `corner_round_plan.rs`: selection walk, ids (the corner's id to the trim point on the leaving neighbour,
+  first node of a closed outline stays first, T1 and mid minted), width points keep their fractions, primitives
+  skipped and counted, `rewrite_outlines` commits "Round corners" or "Chamfer corners". Tests first: ids stable,
+  primitive in a mixed selection skipped and counted, compound members. (AC 90, 93, 94)
+- [ ] 5c.5 `[S]` `session/corner_preview.rs` as the fourth slot (`path_preview_held`, `path_preview_close`, Undo and
+  History-panel refusal, close on tool or selection change), synchronous, radius and Chamfer in `bar_memory`. Test
+  first (`node_round_corners_0172.rs`): Escape writes nothing, Apply is one step, Undo closes without writing, value
+  remembered after Cancel, Delete and nudge consumed under it. (AC 90, 93, 96, 98)
+- [ ] 5c.6 `[O]` CPU-time test `curvyo-editor-wasm/tests/cpu_time/node_round_corners_0172.rs`: preview of 200 selected
+  corners in 50 ms or less thread CPU time. (AC 90)
+- [ ] 5c.7 `[S]` Frontend `RoundCornersBar` (Radius `ValueField` log track, Chamfer `Octagon` toggle relabelling the field
+  "Distance", readout items of UX 20, Apply dimmed with "Nothing to round"), `Round corners…` opener `SquareRoundCorner`
+  in the Nodes group and the context menu, dimmed "Select a corner node.". Tests `node_edit_round_corners.test.ts`:
+  readout strings and plurals, chamfer relabel and accessible name, remembered value. (AC 90 to 93)
+- [ ] 5c.8 `[H]` Optional refactorer pass (only if asked): the four preview `Option`s into one enum (N19). Docs rows (UX
+  24), spec rows, plan checkboxes.
+
+**Sequential:** 5c.1 to 5c.3 geometry before 5c.4; 5c.5 before 5c.6 and 5c.7.
+**Risks:** the curved-neighbour "radius" is nominal (Proposal, vetoable at the demo); two corners on one segment;
+cubic accuracy claim only for straight neighbours; `node_tool.rs` size (opener only).
+**Gate:** full gate + wasm build of `geometry-core`.
+
+### 5d Smart simplify "Stop at deviation" (`story/node-smart-stop`, AC 97; **only if Frage 550 is answered B or C**)
+
+Default A: not started, no code, nothing in the plan is blocked by it. After B or C it runs after 5c (or earlier,
+it touches only Smart simplify). B changes accepted behaviour (the default 30 % can reach less), C does not.
+- [ ] 5d.1 `[O]` ADR 0110 amendment already written (N20); `reachable_within(limit)` on `ReductionOrder`, a cut on the finished
+  order (no rebuild on limit change), deviations and limit rounded to 1e-9 mm (N22). Tests first: the 4-node circle of
+  PR #588 with diagonal 75 mm stays at 4 nodes at 5 %, limit 0 reaches 3; slider stays nested across limit edits; the
+  cut index equal on native and wasm. (AC 97)
+- [ ] 5d.2 `[S]` `reduce_plan` reports which cut ended the range ("(deviation limit)" vs "(crossing)"), session field with Auto
+  or Off default (B or C), per-path 5 % default and typed value for all, remembered. Test first: readout strings.
+  (AC 97, 96)
+- [ ] 5d.3 `[S]` Frontend "Stop at" field (UX 21.1), reset by empty text or Ctrl+Backspace. B only: the four `smart_30`
+  and `smart_60` goldens are re-recorded **in this commit** and the PR names every changed anchor count; C leaves
+  them unchanged. Tests `node_edit_smart_simplify.test.ts`. (AC 97)
+**Risks:** B can break the AC 69 comparison on a fixture (record which). **Gate:** full gate, cross-target determinism
+test extended by the limit.
 
 ## Validation beyond the tester
-Goldens in `tests/fixtures/node_edit/` (slices 3, 4); native/wasm determinism test (4.4); CPU-time tests for AC 9, 24,
-45, 64, 75; browser check of Shift, arrows, Ctrl+L and the direction view by one agent driving one browser.
-No new crate, dependency or `format_version` change in slices 1 to 4 (N9, ADR 0110 decision 10).
+Goldens in `tests/fixtures/node_edit/` (slices 3, 4, 5b: duplicate-node DXF and SVG); native/wasm determinism tests (4.4, 5b, 5c, 5d: counting and selecting decisions of N22 at 1e-9 mm); CPU-time tests for AC 9, 24,
+45, 64, 75, 90 (200 corners in 50 ms); property test that a second Clean up changes nothing (AC 88); browser check of Shift, arrows, Ctrl+L and the direction view by one agent driving one browser.
+No new crate, dependency or `format_version` change in slices 1 to 5 (N9, ADR 0110 decision 10; `cargo deny` and a `Cargo.toml`/`Cargo.lock` diff check in the last task of each PR). Browser check (Tab, Enter, Ctrl+Backspace in Chrome and Firefox, Safari not available) by one agent driving one browser, after the tester, once per sub-slice that has keys (5a, 5b).

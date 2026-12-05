@@ -1,8 +1,10 @@
 # 0172 Node edit overhaul: UX notes
 
-ux-engineer, 2026-12-05. Revision 1, written against `specification.md` (Draft, criteria 1 to 80;
-slice 5 only where it touches the layout, section 13). Where a sentence here differs from a
-criterion, section 1 says so and why; the PO amends the criterion or tells the UX engineer.
+ux-engineer, 2026-12-05. Revision 1, written against `specification.md` (Draft, criteria 1 to 80).
+Revision 2 (2026-12-06): slice 5 (criteria 81 to 98, Interplay, Frage 550) in sections 16 to 24,
+written against the built slices 1 to 4 (PR #588); deviations D9 to D15 in section 1; the Tab row
+of section 10 replaced. Where a sentence here differs from a criterion, section 1 says so and why;
+the PO amends the criterion or tells the UX engineer.
 
 Read with: `docs/design-system.md` rows "Close path group", "Find centre lines", "Centre lines bar",
 "Modifier badge", "Move axis guide", "Live transform readout", "Bend readout and badge", "Action
@@ -30,6 +32,13 @@ is **(Proposal)**, vetoable at the demo.
 | D6 | 21 | one arrow per segment of 24 px or more | the same, plus: a run of short segments gets an arrow every 96 px, and a long segment whose midpoint is off screen gets its arrow at the middle of its visible part (section 5.2) | a zoomed-out trace (thousands of short segments) would otherwise show no direction at all; a zoomed-in long segment would show none either |
 | D7 | 20, 21 | the view in the Node tool | the toggle and the view also in the Select tool, next to Reverse in the Select bar (section 7) | Reverse in the Select bar without a way to see the direction is blind |
 | D8 | 16 | Close path hidden "in the Node tool or the Pen" | the Pen has no Close path group (it closes by a press on the first node, `0034`); only the Node bar changes | nothing to build in the Pen |
+| D9 | 82 | X and Y accept "unit-aware expressions ... `12.5+3`" | they accept what every length field accepts today, `parse_length` (`curvyo-ui-core/src/display_unit_text.rs`): a number with point or comma, a leading sign, U+2212, an optional `mm`, `cm` or `in` suffix ("2 cm", "0,5in"). "12.5+3" is **refused** | no field of the app evaluates arithmetic (`parse_entry_number` takes one number); an expression parser is new scope and would make X and Y the only fields that take it. The PO drops "12.5+3" from the criterion or opens a story for all fields |
+| D10 | 83, 84 | Tab and the X/Y fields together; no way named from the canvas to the fields | **Enter** in the Node tool with nodes selected and the canvas focused puts the focus in **X** with its text selected (section 18.4) | Tab is consumed on the canvas (criterion 83), so without Enter a keyboard-only maker cannot reach X and Y without leaving the tool (criterion 84 would fail); it is also the non-destructive way out of the canvas (WCAG 2.1.2) |
+| D11 | 83 | Tab gated by "no drag, no entry chip or text field" | also not a node walk while an **operation bar** is open: Tab then moves the focus as everywhere | a Tab-selected node is a selection change, which closes the bar without writing (criterion 77); the maker would lose the preview by pressing Tab |
+| D12 | 82, 98 | X, Y, Divide into, Insert nodes, Delete keep shape, Clean up **dimmed** while a preview bar is open | they are **not in the tree**: the operation bar replaces the Node bar (section 6.1, built in `App.tsx`); the context menu does not open while a bar is open; their keys are consumed with no effect (section 22) | nothing can be dimmed that is not shown; the rule's intent (no document change under a preview) holds |
+| D13 | 85 | a new button "Insert nodes" beside the existing "Insert node" | **one** button: the existing Insert node (`Plus`) becomes **Insert nodes** and uses Divide into; at 2 on a clicked segment it does what Insert node does today, except that the new node sits at the middle by arc length | two `Plus` buttons side by side cannot be told apart; the clicked-segment midpoint moves on curves only (on a straight segment it is the same point). The PO confirms it is not "changing accepted behaviour" (`0002`); if it is, Insert node keeps `t = 0.5` at n = 2 and only n > 2 uses arc length |
+| D14 | 87 | notice "Cleaned: 12 duplicate nodes, 2 stray points" after Clean up | **no notice after a clean Clean up** (D2); "Nothing to clean up." when nothing was found; a notice only for skipped items | customer rules 2026-10-31 and 2026-11-27 (no success notice, no counts of what came out). The press is never silent: either a History step "Clean up" (and the node count in the status bar falls) or the "Nothing to clean up." notice |
+| D15 | 93 | the field "then reads Chamfer distance" | the visible label inside the field is **Radius** or **Distance**; the accessible name is "Corner radius, millimetres" or "Chamfer distance, millimetres" | "Chamfer distance" does not fit inside a 150 px field with a value and a unit |
 
 ## 2. The Node bar
 
@@ -59,6 +68,7 @@ is **(Proposal)**, vetoable at the demo.
   (`flex-wrap`, unchanged; no row-2 expander: every control here is frequent). At 800 x 600 with the
   panel open the bar has three rows; at 1440 x 900 with the panel open, two (Close path on row 2);
   with the panel collapsed at 1440, one.
+- Slice 5 changes this order: section 17 (revision 2) is the order from 5a on.
 - **Pen window** (`pen` prop, 48 px buttons): adds group 3 only (Direction). The Reduce group and its
   bars are not offered there (no layout for the operation bars at 48 px; Proposal).
 
@@ -289,7 +299,7 @@ move. The far-away refusal is the existing canvas notice. Rail tooltip in sectio
 | Enter, Ctrl+Enter, Escape, Ctrl+Z | an operation bar | apply, apply, cancel, cancel | as the Centre lines bar |
 | Show path direction | none (Proposal) | | a letter would take a tool slot; "no letter shortcut until usage shows one is needed" (Scale stroke width precedent) |
 | Reverse direction, Smart simplify, Remove small paths | none (Proposal) | | Inkscape has no default key for Reverse; Shift+Ctrl+L is taken; Tab, Space or Enter on the button |
-| Tab | (slice 5a, not now) | | today Tab leaves the canvas in the Node tool; 5a's Tab-to-next-node needs its own focus decision when it is built |
+| Tab, Shift+Tab | Node tool, canvas focused, an editing set | next or previous node (slice 5a) | replaced by section 18 (revision 2): Tab no longer leaves the canvas while the Node tool has an editing set; Enter goes to the X field, Escape twice to the Select tool |
 
 Shortcut table rows to add are in section 14.
 
@@ -358,3 +368,303 @@ Plural rules as `penText.ts` (`1 path`, `2 paths`). Sentences are written once i
 
 None for the customer: the popup rule and the notice rule are the customer's already. D1 to D8 go
 to the PO as criterion amendments; D5 (Close path last) and the glyphs are vetoable at the demo.
+
+Revision 2: none new for the customer (Frage 550 is posed; section 21 covers A, B and C). D9 to D15
+go to the PO. D13 needs the PO's yes that a curve's midpoint by arc length is not a change of
+accepted behaviour; default if unanswered: the D13 fallback (`t = 0.5` at n = 2).
+
+## 16. Slice 5: rules carried over
+
+Revision 2 (2026-12-06). Everything in sections 2 to 13 holds for slice 5 unless a section below
+says otherwise: dimmed-not-hidden in the Node bar (`aria-disabled`, 40 % on the glyph, still a Tab
+stop, the reason as the tooltip's muted line: the Join pattern), shown-or-absent in the Select bar,
+no notice after a success, one accent, no new colour, no animation. Strings are written once in
+`lib/nodeEditText.ts`; Rust sends codes and counts. Every choice here not fixed by a criterion is
+**(Proposal)**, vetoable at the demo.
+
+Lengths in the new fields and readouts are in the **document's display unit** (criteria 81, 90):
+mm and cm 3 decimals, inch 4, trailing zeros trimmed, U+2212 for a minus in readouts; stored in mm.
+(The built Simplify, Smart simplify and Remove small paths fields show mm whatever the display unit;
+that is a finding for those bars, not a model for the new ones.)
+
+## 17. Node bar order from slice 5 on (replaces the table of 2.1)
+
+| # | Group (`role="group"` name) | Controls | Width | Sub-slice | Shown |
+|---|---|---|---|---|---|
+| 1 | Node kind | Make corner, Make symmetric, Make asymmetric (unchanged) | 84 px | | always |
+| 2 | **Nodes** (the group gets this name) | **Insert nodes** (was Insert node, D13), **Divide into** field, Delete node, **Delete, keep shape**, Make line, Make curve, **Round corners…**, Join, Split | about 360 px | 5b, 5c | always |
+| 3 | **Position** (new) | **X** field, **Y** field | 204 px | 5a | always |
+| 4 | Direction | Show path direction, Reverse direction (unchanged) | 60 px | | always |
+| 5 | Reduce | Simplify…, Smart simplify…, Remove small paths…, **Clean up** | 124 px | 5b | always |
+| 6 | Centre lines | unchanged | about 150 px | | as today |
+| 7 | (none) | Edit width (unchanged) | 96 px | | as today |
+| 8 | Close path | unchanged, **stays last** (D5) | 208 px | | open path only |
+
+- Why this order: node-level controls (kind, edit, position) left, path-level operations (direction,
+  reduce, centre lines, width, close) right. Insert sits next to the field that sets how many it
+  inserts; the two deletes sit together; Round corners sits with Make line and Make curve (the
+  controls that reshape at a node). Position is the first group a maker reads after the node acts,
+  as in Inkscape's node bar and Illustrator's Control panel (both put X and Y after the node acts).
+- Width about 1340 px with all groups, about 1130 without Close path: two rows at 1440 x 900 with
+  the panel open (the break falls after Position or after Reduce, whole groups), three at 1280, four
+  at 800 x 600. No row-2 expander (every control is frequent). Each new group draws its own leading
+  divider (2.1).
+- Each sub-slice adds only its controls: 5a group 3; 5b Divide into, Delete keep shape, Clean up and
+  the rename of Insert; 5c Round corners.
+- **Pen window** (48 px buttons): unchanged by slice 5 (no fields at 48 px; Insert nodes there
+  always divides into 2; Delete keep shape, Round corners and Clean up are not offered; Proposal).
+- **Context menu** (2.2): after Delete node add **Delete, keep shape**; after Make curve **Round
+  corners…**; after Remove small paths… **Clean up**. Same glyphs, same enabled rule, dimmed items
+  `aria-disabled` at 40 %. X, Y and Divide into are not in the menu.
+
+## 18. 5a: X and Y fields, Tab walk
+
+### 18.1 The fields
+
+| Property | Spec |
+|---|---|
+| Look | The "Bar number field" (design-system): 100 x 28 px each (the Move entry chip's X and Y width), 4 px apart, white ground, 14 px tabular text right-aligned, the label "X" or "Y" inside the left edge (12 px `--toolbar-icon`, as the placement chip), the display-unit symbol inside the right edge. An `input`, not a `ValueField`: no drag in the field, no wheel, no arrow stepping (the canvas arrows nudge by the same steps; Proposal) |
+| Value | One node: its anchor. Several (any paths of the editing set): the centre of the axis-aligned box of the selected **anchors** (handles never count). Document coordinates as the rulers and the Move entry chip's Absolute mode read them: origin top-left, Y down, after the object's and its groups' transforms (a node of a rotated path shows where it is drawn) |
+| Follows | Every frame the shown value changes: a node or handle drag, a bend, a nudge, Tab, Undo, Redo, a node paste (`0175`). Not while the field is being edited (its typed text stays until committed or restored) |
+| Commit | Enter, Tab or Shift+Tab out of the field, or a press anywhere else commits: every selected node moves by (typed minus exact current value) on that axis only, handles along, one `move_anchors` commit, one step ("Move nodes"). Text equal to the **shown** text records nothing (so a shown 12.5 for an exact 12.50004 does not snap the node). A press on the canvas commits **before** the press acts, to the nodes that were selected when typing began; if that selection changes any other way before the commit (Undo, a History click), the typed text is dropped |
+| Focus after | Enter: back to the canvas (the panel field rule), so Tab walks on at once. Tab: into Y (from X) or to the next bar control (from Y). Shift+Tab: the reverse. A press elsewhere: where it went |
+| Escape | Restores the shown value and returns the focus to the canvas; writes nothing; the node selection stays (the cascade's "restore a bar field" step) |
+| Parse | `parse_length` in the display unit: "20", "20,5", "−3", "2 cm", "0.5in". Anything else is refused (D9) |
+| Invalid | Refused text or a result beyond ±1e7 mm for **any** selected node: the 2 px `--field-invalid` look, `aria-invalid`, the 12 px message line under the field, focus stays, nothing written. Messages: "Enter a number" (no number), "Too far from the document." (the nudge refusal's words). Cleared on the next keystroke |
+| Dimmed | No node selected (a selected segment or handle alone counts as none): empty, `aria-disabled`, `readonly`, 40 %, still a Tab stop, tooltip muted line "Select a node." |
+| Name | `aria-label` "Node X, millimetres" / "Node Y, millimetres" (unit word by display unit: millimetres, centimetres, inches); with several nodes `aria-description` "Centre of 3 selected nodes" |
+| Tooltip | "X" (or "Y"); with several nodes the muted line "Centre of 3 nodes." (a state, not a tip); dimmed: "Select a node." |
+
+Tests the tester can run from the criterion: a node at (12.5, 40) shows "12.5" and "40"; X typed 20
+and Enter gives (20, 40) and one History step; nodes at (10, 10) and (30, 50) show 20 and 30; X typed
+25 moves both by +5; "12.5+3" shows the invalid look and writes nothing.
+
+### 18.2 Tab and Shift+Tab on the canvas
+
+- **When Tab walks.** Node tool, canvas focused, an editing set with at least one path, no drag, no
+  entry chip, no text field, **no operation bar** (D11). Then Tab and Shift+Tab are always consumed
+  (`preventDefault`), whether a node changes or not (at the end of an open path nothing changes).
+  With an empty editing set (nothing selected, or only primitives, clones, text) Tab is not handled
+  and leaves the canvas as in every other tool. During a drag (a button held) Tab is consumed and
+  does nothing, so the focus never leaves mid-drag (the Pen's rule, `0072` criterion 14).
+- **What it selects**: criterion 83 (next or previous in stored order of the path of the active node;
+  wraps on a closed path; stops on an open one; never jumps to another path; with no node selected
+  the first node of the first path, Shift+Tab the last of the last). The selection is replaced; the
+  X and Y fields follow in the same frame. Held Tab: every auto-repeat walks once more.
+- **Ctrl+Tab, Alt+Tab, Ctrl+Shift+Tab**: not handled (the browser and the window manager own them).
+- **Pan**: when the node lies outside the visible canvas (under the bar or the panel counts as
+  outside), the smallest pan that puts it 24 px inside; at once, no animation, never a zoom.
+
+### 18.3 Focus ring and the active node
+
+- The **canvas keeps the focus** during the walk; the DOM focus ring of the canvas is not redrawn per
+  Tab and nothing else in the DOM takes focus.
+- The **active node** carries the keyboard cue: its glyph is selected (filled, as any selected node)
+  and it also gets the 18 px hover ring (`--accent-hover`) while the walk is keyboard-driven, until
+  the pointer next moves over the canvas. This is the focus-visible equivalent inside the canvas
+  (WCAG 2.4.7); no new mark, no new colour.
+- Screen readers: a visually hidden polite `role="status"` of the canvas says "Node 4 of 20" per
+  walk step ("Node 20 of 20, end of path" when an open path stops the walk; "Node 1 of 20" after a
+  wrap). The position is not spoken; the X and Y fields hold it.
+
+### 18.4 Into the fields and out of the canvas (D10)
+
+- **Enter** in the Node tool, canvas focused, at least one node selected, no operation bar, no chip:
+  the focus goes to **X** with its text selected (the move chip's "type at once" habit). With no node
+  selected Enter is not handled (as today). With an operation bar open Enter keeps its bar meaning
+  (applies, 6.1).
+- The keyboard loop for criterion 84: Tab to a node, Enter, type X, Tab, type Y, Enter (back on the
+  canvas), Tab to the next node. Arrows nudge in between.
+- **Leaving the canvas** (no keyboard trap, WCAG 2.1.2): Enter, then Tab through the bar; or Escape
+  twice (clear the nodes, then the Select tool, where Tab leaves the canvas as before). The canvas's
+  `aria-description` in the Node tool says "Tab moves between nodes. Enter edits the position."
+  (screen readers only; nothing is drawn, no visible tip).
+- Rail tooltip of the Node tool (section 11), muted line becomes: "Arrows nudge 1 mm, Shift 10 mm.
+  Tab selects the next node. Ctrl+A selects all." (it names keys, as the line does today).
+
+## 19. 5b: Insert nodes, Delete keep shape, Clean up
+
+### 19.1 Divide into and Insert nodes
+
+| Control | Spec |
+|---|---|
+| Insert nodes | The existing `Plus` button, renamed (D13). Enabled with a clicked segment or with two or more selected nodes that are neighbours on a path (criterion 85's run rule). Dimmed reason "Select a segment, or two neighbouring nodes." (it moves from the native `disabled` to `aria-disabled`, the Join pattern). Tooltip "Insert nodes" / muted line "Divides into 3 parts." (the field's current value; a state) |
+| Divide into | Bar number field, 104 px, label "Divide into" inside the left edge (12 px), whole number right-aligned, no unit; default 2, 2 to 20; Up and Down step 1 (it is a count, not a position); Enter commits the field only and returns to the canvas (6.1 "Enter inside a field commits that field only"); Escape restores; refused text ("1", "21", "2.5", "x"): invalid look and the message "Enter a whole number from 2 to 20". `aria-label` "Divide into, parts". Not dimmed by the selection (it is a setting) but absent with the bar (D12). Remembered for the session (section 22) |
+| Result | No notice. The new nodes are selected, the old selection kept (criterion 85), so the X and Y fields show their joint centre |
+
+### 19.2 Delete, keep shape
+
+| Item | Spec |
+|---|---|
+| Button | After Delete node. Glyph `SquareMinus` (the square is the node glyph; `Trash2` stays plain Delete; Proposal). Name "Delete, keep shape"; tooltip "Delete, keep shape (Ctrl+Delete)"; dimmed reason "Select a node." The Delete node tooltip gains its key: "Delete node (Delete)" |
+| Keys | **Ctrl+Delete**, and **Ctrl+Backspace** (Cmd+Backspace on macOS, whose laptops have no forward Delete), gated as Delete (canvas focused, Node tool, no drag, chip, Pen path or operation bar), once per press, never on repeat (a held key must not eat a path) |
+| Deviation | When the fit misses 0.05 mm: Action notice (status, 5 s) "Shape changed by up to 0.31 mm." (display unit; two decimals in mm and cm, three in inch). Under the bar's buttons for a button press, in the canvas notice slot for the key |
+| Refusal | A path that would drop below 2 nodes (open) or 3 (closed) keeps its nodes; alone: notice "Not deleted: a path keeps at least 2 nodes." (or "a closed path keeps at least 3 nodes."); in a mixed selection the others go and the notice adds "1 path kept its nodes." |
+
+### 19.3 Clean up
+
+| Item | Spec |
+|---|---|
+| Button | Fourth in the Reduce group (Node and Select bar), glyph `CopyX` (duplicates removed; Proposal), name and tooltip "Clean up", muted line "Merges duplicate nodes, removes stray points."; dimmed with nothing selected: "Select a path." In the Select bar it is in the tree when the selection holds a plain or compound path at any depth (7). Immediate, no bar, no "…" |
+| After a press | One step "Clean up". **No notice when something was cleaned** (D14). "Nothing to clean up." (status, 3 s) when nothing matched; no step. Skipped items: "Skipped: 1 locked path, 2 hidden paths." (the existing `skippedNoticeText`). Node bar notice slot (4 px under the buttons) or the Select bar's |
+| Canvas | Nothing drawn (no preview: 0.001 mm cannot be seen). The node count in the status bar falls in the same frame |
+
+## 20. 5c: Round corners bar
+
+The fourth operation bar, all rules of 6.1 (in place, Apply and Cancel, Enter, Ctrl+Enter, Escape,
+closed without writing by a tool or selection change and by Undo or Redo, 50 ms preview, "Working…"
+past 150 ms, debounced status region).
+
+| Control | Spec |
+|---|---|
+| Opener | **Round corners…** in group 2 of the Node bar (17), glyph `SquareRoundCorner` (the Select bar's rectangle Radius already uses it for the same act), tooltip "Round corners…" / muted "Rounds or chamfers the selected corners."; enabled when a selected node is of kind Corner and not the end of an open path; dimmed reason "Select a corner node." Not in the Select bar (it acts on nodes) |
+| Bar | `role="toolbar"`, `aria-label` "Round corners" |
+| Radius | `ValueField` 150 px (as the other bars), label "Radius" inside, display unit, default 2 mm, 0.01 to 1000 mm, log track (`v = 0.01 · 10^(5p)`), arrows 0.1 mm, Shift 1, Ctrl 0.01; typed values outside clamp and show the "limited" tag. Name "Corner radius, millimetres" |
+| Chamfer | `ToggleButton look="bar"`, glyph `Octagon` (a square with cut corners), label "Chamfer", `aria-pressed`, off by default. Pressed: the field's label reads "Distance", its name "Chamfer distance, millimetres" (D15); the **number stays** (2 mm radius becomes a 2 mm setback; one field, one value; Proposal), the preview switches in the same frame |
+| Readout | Items in order: "Rounds 4 corners" (or "Chamfers 4 corners"); with a reduction a `TriangleAlert` item "Radius limited to 3.2 mm at 2 corners" ("Distance limited to …"; the smallest reduced value, the count); "1 corner too short"; "3 not corners" (criterion 92: straight passes, sharper than 30°, ends, Smooth and Symmetric); "2 shapes skipped (not paths)" (primitives, criterion 94). Nothing to round: the single item "Nothing to round", Apply dimmed with that line as its tooltip's muted line |
+| Preview | As 6.5 for Simplify: the committed outline stays black, the new outline is the Live preview outline (1.5 px `--preview-new`, white casing), the new nodes 4 px `--preview-new` squares; node glyphs, handles and direction marks of the editing set are not drawn while the bar is open. Skipped and limited corners get no mark of their own (the readout counts them; no clutter) |
+| After Apply | One step "Round corners" (or "Chamfer corners"). No notice for a clean Apply; a notice with what the readout warned of: "Radius limited to 3.2 mm at 2 corners. Skipped: 1 corner too short, 3 not corners." |
+
+## 21. Smart simplify: Stop at deviation (Frage 550), readouts that say why
+
+### 21.1 The field (only with Frage 550 B or C; with A it is not built)
+
+| Item | B (stop on by default) | C (field exists, off by default) |
+|---|---|---|
+| Place | After Angle (or after Keep corners when Angle is hidden), before the readout | same |
+| Look | `ValueField` 150 px, label "Stop at" inside, display unit; name "Stop at deviation, millimetres" | same |
+| Default text | "Auto" in `--field-derived-fg` (the derived look of the Nodes field) | "Off" in `--field-derived-fg` |
+| Tooltip muted line | "Auto: 5 % of each path's diagonal." With one path also the value: "Auto: 5 % of the diagonal, 3.79 mm." | "Off." |
+| Typed | A length (0.001 to 1000 mm) shows in the normal ink and applies to every selected path; 0 shows "Off" | same |
+| Back to the default | Empty text and Enter, or Ctrl+Backspace (Cmd) in the field (the panel field's reset key) | same |
+| Track | Log, 0.001 to 1000 mm, as Smaller than; a drag or the wheel from Auto starts at the Auto value of the first path | from Off starts at 0.1 mm |
+
+The Amount track ends at the reachable maximum (built), so a stop by the limit shortens it like the
+crossing guard.
+
+### 21.2 "Why it stopped" (criteria 95, 97)
+
+| Bar | Today (built) | From slice 5 |
+|---|---|---|
+| Simplify | "2 unchanged" | the reason per kind, each its own item: "2 unchanged: the area would change", "1 unchanged: it would cross itself" (criterion 41's two guards; Rust sends a reason code per outline). One path: "Unchanged: the area would change". The first item "Nodes 240 to 105" already names how many stay, so no second count (criterion 95 test: "Nodes 240 to 105" plus "N unchanged: the area would change") |
+| Smart simplify | "Reaches 40 nodes" | "Reaches 40 nodes (crossing)" or "Reaches 7 nodes (deviation limit)", whichever cut the order first; criterion 97 |
+
+No `TriangleAlert` on these: they explain a limit, they do not warn of damage (the glyph stays for
+"corners had to be removed" and "Radius limited"). The status region repeats them as today.
+
+## 22. Remembered values (criterion 96) and controls under a preview (criterion 98)
+
+**Remembered** for the running app, Apply and Cancel alike, never in the file or the Preferences,
+the defaults again after a restart; a remembered value looks like any value (no "changed" mark, no
+reset slot; typing over is the reset):
+
+| Bar or field | Kept |
+|---|---|
+| Simplify | Tolerance |
+| Smart simplify | Amount and its mode (percent, or Nodes when a count was typed), Keep corners, Angle, Stop at (typed value, Auto or Off). A remembered Nodes count reopens clamped to the reachable range; with several paths selected the bar reopens in percent with the percent that count meant |
+| Remove small paths | Smaller than |
+| Round corners | the value and Chamfer |
+| Node bar | Divide into |
+
+The bar reopens with that value **and its preview** (criterion 96 test). The session (Rust) keeps the
+values, because it opens the bars; the TypeScript defaults in `nodeEditText.ts` stay as the first
+values only (F3: the built bar reopens at the default).
+
+**Under a preview** (Simplify, Smart simplify, Remove small paths, Round corners open; D12):
+
+- The Node bar and the Select bar are not in the tree, so X, Y, Divide into, Insert nodes, Delete
+  keep shape, Clean up and Round corners cannot be reached; nothing is dimmed.
+- The context menu does not open (node presses do nothing, 6.1).
+- Keys consumed with no effect and no notice: Delete, Backspace, Ctrl+Delete, Ctrl+Backspace, Ctrl+V,
+  Ctrl+Shift+V, Ctrl+D (Interplay), as Ctrl+Z already is. Ctrl+C keeps working. Tab and Shift+Tab
+  move the focus (D11). Enter applies the bar (6.1). Arrows do not nudge (6.1).
+
+## 23. Keys, glyphs, strings
+
+### 23.1 Conflict check (shortcut table of `docs/design-system.md` and `0175`)
+
+| Key | Slice 5 meaning | Checked against | Result |
+|---|---|---|---|
+| Tab, Shift+Tab | node walk (Node tool, canvas, editing set) | Pen: Tab opens the entry chip (`0072`, Pen only); Text: Tab goes to the Text bar (Text only); entry chips and bar fields: Tab between fields (`dom_blocked` or chip open, gated off); rail: Tab between toolboxes (focus not on the canvas); `0175`: none | free in the Node tool (`key_table.rs` `tab_action` acts in the Pen only) |
+| Enter | focus to X (Node tool, nodes selected) | Select and Text: enter a group (`enter_acts`, those tools only); Pen: finish; Offset, Measure, creation tools: their own; operation bars: apply (bar open wins); `0175`: none | free in the Node tool |
+| Ctrl+Delete, Ctrl+Backspace (Cmd+Backspace) | delete, keep shape | Ctrl+Backspace resets a **focused** panel value field (field focus, gated off on the canvas); Delete and Backspace stay plain delete; `0175` claims no delete key and no Ctrl+X; Linux Ctrl+Alt+Delete is not involved (no Alt) | free on the canvas; **check in the browser build** that Chrome, Firefox and Safari do not act on Ctrl+Backspace or Cmd+Backspace outside a text field |
+| Escape | restore an edited X or Y and return to the canvas | the cascade's first step "restore a bar field" | unchanged meaning |
+| Up, Down in Divide into | step the count | arrows nudge only with the canvas focused (`dom_blocked`) | no clash |
+| Insert nodes, Clean up, Round corners, Chamfer, Stop at | no key (Proposal) | Inkscape's Insert key would be free, but no Mac has it and "no key until usage shows one is needed" | none |
+
+### 23.2 Glyphs (all in the installed `lucide-react`; none used for another act in the Node or Select bar)
+
+| Control | Glyph | Note |
+|---|---|---|
+| Insert nodes | `Plus` | unchanged ("Add" in ui-elements §0) |
+| Delete, keep shape | `SquareMinus` | `Trash2` stays plain Delete; `Eraser` is taken ("Discard, Wipe", the Pencil eraser) |
+| Round corners… | `SquareRoundCorner` | the same act as the Select bar's rectangle Radius |
+| Chamfer (toggle) | `Octagon` | |
+| Clean up | `CopyX` | `BrushCleaning` is Remove small paths; `Sparkles` and `WandSparkles` mean AI and Automatic |
+| X, Y, Divide into, Stop at | none | text labels inside the field |
+
+### 23.3 Strings (English, sentence case)
+
+| Where | Text |
+|---|---|
+| X, Y | labels "X", "Y"; names "Node X, millimetres", "Node Y, millimetres"; description "Centre of 3 selected nodes"; tooltip muted "Centre of 3 nodes."; dimmed "Select a node."; messages "Enter a number", "Too far from the document." |
+| Tab walk (screen reader) | "Node 4 of 20", "Node 20 of 20, end of path"; canvas description "Tab moves between nodes. Enter edits the position." |
+| Rail tooltip, Node tool | muted line "Arrows nudge 1 mm, Shift 10 mm. Tab selects the next node. Ctrl+A selects all." |
+| Insert nodes | name "Insert nodes"; muted "Divides into 3 parts."; dimmed "Select a segment, or two neighbouring nodes." |
+| Divide into | label "Divide into"; name "Divide into, parts"; message "Enter a whole number from 2 to 20" |
+| Delete node | tooltip "Delete node (Delete)" |
+| Delete, keep shape | name "Delete, keep shape"; tooltip "Delete, keep shape (Ctrl+Delete)" (macOS "Cmd+Backspace"); dimmed "Select a node."; notices "Shape changed by up to 0.31 mm.", "Not deleted: a path keeps at least 2 nodes.", "Not deleted: a closed path keeps at least 3 nodes.", "1 path kept its nodes." |
+| Clean up | name "Clean up"; muted "Merges duplicate nodes, removes stray points."; dimmed "Select a path."; notices "Nothing to clean up.", "Skipped: 1 locked path." |
+| Round corners | button "Round corners…"; muted "Rounds or chamfers the selected corners."; dimmed "Select a corner node."; bar "Round corners"; labels "Radius", "Distance", "Chamfer"; names "Corner radius, millimetres", "Chamfer distance, millimetres"; readouts "Rounds 4 corners", "Chamfers 4 corners", "Radius limited to 3.2 mm at 2 corners", "Distance limited to 3.2 mm at 2 corners", "1 corner too short", "3 not corners", "2 shapes skipped (not paths)", "Nothing to round"; History "Round corners", "Chamfer corners" |
+| Stop at | label "Stop at"; name "Stop at deviation, millimetres"; values "Auto", "Off"; muted "Auto: 5 % of each path's diagonal.", "Auto: 5 % of the diagonal, 3.79 mm.", "Off." |
+| Readouts (21.2) | "2 unchanged: the area would change", "1 unchanged: it would cross itself", "Unchanged: the area would change", "Reaches 40 nodes (crossing)", "Reaches 7 nodes (deviation limit)" |
+| History | "Move nodes" (X, Y), "Insert nodes", "Delete nodes", "Delete nodes, keep shape", "Clean up" |
+
+Plurals as `penText.ts` ("1 corner", "2 corners"; "1 path kept its nodes", "2 paths kept their
+nodes").
+
+### 23.4 States
+
+| State | Node bar | Select bar |
+|---|---|---|
+| Nothing selected | X, Y dimmed empty; Insert nodes, Delete keep shape, Round corners, Clean up dimmed with reasons; Divide into enabled | Clean up not in the tree |
+| Path selected, no node | X, Y dimmed; Clean up enabled; Insert nodes enabled only with a clicked segment | Clean up shown |
+| Only Smooth or Symmetric nodes, or only end nodes | Round corners dimmed "Select a corner node." | n/a |
+| Corner nodes that all fail the geometry (too sharp, straight pass) | Round corners enabled; its bar says "Nothing to round", Apply dimmed | n/a |
+| A clone-only or generated-only selection | unchanged text-only bar (no slice 5 controls) | unchanged |
+| An operation bar open | not in the tree (D12) | not in the tree |
+| Large documents | X and Y read the box of the selected anchors once per frame at most; Clean up and Insert nodes are one commit; Round corners previews 200 corners within 50 ms (criterion 90), "Working…" past 150 ms | same |
+
+### 23.5 Accessibility additions to section 13
+
+- Tab order of the bar is the order of section 17; inside Position: X, then Y.
+- The X, Y and Divide into fields: visible label inside the field and an `aria-label` that contains
+  it (WCAG 2.5.3), `aria-invalid` with the message line as `aria-describedby`, dimmed with
+  `aria-disabled` and `readonly`, never the `disabled` attribute (stays a Tab stop with its reason).
+- Hit targets: fields 28 px high, 36 px under `pointer: coarse`.
+- Live regions: the canvas walk status (18.3); the bars' existing debounced regions carry the new
+  readout items; notices through the Node bar's or the canvas notice slot's region as today.
+- No motion: the Tab pan is instant; the preview has no transition.
+
+## 24. For `docs/design-system.md` when 5a, 5b and 5c are Done (list only; not edited now)
+
+- **New rows (Spacing and sizing table):** "Node position fields" (18.1); "Node walk" (18.2, 18.3,
+  including the 18 px ring on the active node during a keyboard walk); "Divide into field" (19.1);
+  "Delete, keep shape" (19.2); "Clean up" (19.3); "Round corners bar" (20, citing "Operation bar");
+  "Stop at deviation field" (21.1, only if Frage 550 is B or C).
+- **Amended rows:** "Simplify bar" (the reasons of 21.2 replace "2 unchanged"); "Smart simplify bar"
+  ("Reaches … (crossing)" and "(deviation limit)", the Stop at field); "Operation bar" (values
+  remembered for the session, the controls under a preview of 22); the Node bar order row or "Close
+  path group" (the order of section 17, Close path still last); the Node tool rail tooltip.
+- **Shortcut table, new rows:** "Select the next or previous node: Tab, Shift+Tab (Node tool, canvas
+  focused, an editing set; consumed while it walks; not with an operation bar open)"; "Edit the
+  position of the selected nodes: Enter (Node tool, nodes selected) focuses X; Enter commits and
+  returns to the canvas; Escape restores"; "Delete nodes, keep shape: Ctrl+Delete or Ctrl+Backspace
+  (Cmd+Backspace)".
+- **Shortcut table, amended rows:** "Delete selected node(s)" (consumed without effect under a
+  preview); "Escape cascade" (the X and Y fields restore and return to the canvas); "Insert nodes,
+  Clean up, Round corners: none" added to the no-key row of section 14.
+- **ui-elements §0 "Common symbols", feature-specific line:** Delete keep shape `SquareMinus`, Round
+  corners `SquareRoundCorner`, Chamfer `Octagon`, Clean up `CopyX`.
+- **Interaction conventions, "Keyboard concept":** a canvas tool may keep Tab while it walks its own
+  items (the Node tool, like the Pen with a path in progress), provided Enter or Escape leaves it.
