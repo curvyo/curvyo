@@ -4,6 +4,7 @@ Status: Draft (needs a check of what exists first, criterion 1; ADR and UX notes
 Priority: Must
 Origin: Customer (2026-12-06, translated, LightBurn habits): Ctrl+C and Ctrl+V of objects and Ctrl+D duplicate do not work; moving and scaling shows a ghost "shadow" of the old place that often disturbs; in the Node tool Alt+lasso does not work; copy nodes and paste them.
 Depends on: `0087-image-clipboard-and-drop` (Done: Ctrl+V of a picture, Ctrl+C of an image object), `0172-node-edit-overhaul` (in main), `0067-clipping` (Done), `0020-undo-redo`, `0053-node-marquee-selection`.
+Interplay: with `0172` slice 5 (section "Interplay with 0175 and 0176" there): this spec owns Ctrl+C, Ctrl+V, Ctrl+Shift+V, Ctrl+D and Alt on a lasso; `0172` owns Tab, Shift+Tab, Delete, Ctrl+Delete and the Node bar controls; Ctrl+D in the Node tool duplicates objects, never nodes; paste, duplicate and delete are refused while a `0172` preview bar is open.
 
 ## User value
 

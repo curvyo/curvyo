@@ -1,6 +1,6 @@
 # Node edit overhaul: move with axis lock, nudge, path direction, simplify, remove small paths, and the gaps to the best node tool
 
-Status: Slices 1 to 4 Done (PR #588; built on `story/node-move-lock-nudge`); slice 4 was Ready on 2026-12-05 (`adrs.md`, ADR 0110 and `ux-notes.md` exist and agree with the criteria as amended; Fragen 528 to 533 have recorded defaults and none blocks). Slice 5 stays a Proposal (Frage 531, after the customer has tried slice 4). Amended criteria are marked **(Amended)**; numbering is unchanged.
+Status: Slices 1 to 4 Done (PR #588; built on `story/node-move-lock-nudge`); slice 4 was Ready on 2026-12-05 (`adrs.md`, ADR 0110 and `ux-notes.md` exist and agree with the criteria as amended; Fragen 528 to 533 have recorded defaults and none blocks). Slice 5 is Specified (2026-12-06: customer answered Frage 531 A, sub-slices 5a, 5b, 5c in this order; criteria 81 to 94 tightened; not yet through architect and UX notes, which the first sub-slice needs). Interplay with `0175` and `0176` and the findings from the PR #588 UX review are at the end of the criteria (Frage 550). Amended criteria are marked **(Amended)**; numbering is unchanged.
 Priority: Should
 Origin: Customer request 2026-12-05 (translated): "The Node tool is neglected and rough." Six asks: (1) move nodes with an axis lock like the Select tool; (2) automatic node reduction, a simple one and a smart one with an amount; (3) remove paths smaller than a size; (4) show Close path only when the path is open; (5) a switchable direction view and a reverse button; (6) "what else do we need to build the best node tool that exists?". The comparison table, the gap list and every number below are my proposals (Proposal) unless a criterion says "customer".
 Depends on: `0002-path-node-editing`, `0006-path-merge-split-and-node-types`, `0031-segment-drag-bending`, `0034-pen-path-extension` (Close path group), `0044-editing-quick-wins` (Select nudge), `0053-node-marquee-selection`, `0055-compound-path-node-editing`, `0010-edit-interaction-polish` (Shift lock), `0110-pen-modes-variable-stroke` (width profile), `0020-undo-redo`.
@@ -62,9 +62,10 @@ Sources: [Affinity Node tool](https://affinity.help/designer/en-US.lproj/pages/T
 | 2 | A switchable direction view (arrows, start marker) and a Reverse direction button | 20 to 33 | 5 |
 | 3 | Simplify (tolerance, live preview), Remove small paths (threshold, live preview) | 34 to 60 | 2a, 3 |
 | 4 | Smart simplify: amount as percent or node count, live preview, corners protected, deviation readout | 61 to 80 | 2b |
-| 5 | The gaps: 5a typed X/Y and Tab; 5b shape-keeping delete, divide a segment, clean up; 5c round a corner node | 81 to 94 | 6 |
+| 5 | The gaps (customer 2026-12-06, Frage 531 A): 5a typed X/Y and Tab; 5b divide a segment, shape-keeping delete, clean up; 5c round a corner node, chamfer | 81 to 94 | 6 |
+| findings | After the demo of PR #588: readout of the area guard, remembered bar values, optional deviation stop | 95 to 98 | - |
 
-Order is the customer's. Slices 1 to 4 are one PR each (or two when slice 3 grows); slice 5 sub-slices are one PR each. The customer can stop after any slice. Slice 5 starts only after the customer has seen slice 4 and chosen (Frage 531).
+Order is the customer's. Slices 1 to 4 are one PR each (or two when slice 3 grows); slice 5 sub-slices are one PR each. The customer can stop after any slice. Slice 5 order is the customer's (Frage 531 A, 2026-12-06): 5a, 5b, 5c. 5a needs ux-notes for the X/Y fields and the Tab focus decision (`ux-notes.md` row "Tab") before it is Ready.
 
 **Where it lives.** Node tool bar and the Select bar; the operations also appear in the Path menu where one exists (UX notes decide). No new tool, no new crate expected (the architect confirms: geometry in `curvyo-geometry-core`, the simplify command and the reverse command in `curvyo-document-core`, the drag in `curvyo-ui-core`).
 
@@ -188,32 +189,76 @@ Distances are in document millimetres unless a criterion says "px" (screen pixel
 79. Given a closed path whose nodes are all corners (a polygon of 12 corners, angles 30 degrees apart each, field 35), then none is a corner by the rule (angle below 35): the polygon smooths like any outline and the result is exact within the deviation shown; with field 25 all are protected and Amount reduces nothing beyond the floor, the notice says "All nodes are corners at 25 degrees."
 80. Given an approved slice, then the Frage 530 default A applies and no model file, download or network call exists (checked by `cargo deny` and a grep for new dependencies in the PR review guide).
 
-### Slice 5: The gaps (Proposal, the customer picks at Frage 531)
+### Slice 5: The gaps (Specified, customer 2026-12-06: Frage 531 answered A)
 
-The list of what we would build from the table, in priority order, each a sub-slice the customer can try. Everything in slice 5 is a Proposal until Frage 531 is answered.
+Built in this order, each sub-slice one PR the customer can try: 5a, then 5b, then 5c. The numbers in the criteria (0.05 mm, 0.001 mm, 2 mm, 24 px) stay product owner proposals the customer may veto at the demo; the scope is accepted. "The reference of several nodes" below always means anchors only, handles never count.
 
 **5a Numbers and keys** (Illustrator and Inkscape both have them; cheapest).
 
-81. Given one or more nodes selected, then the Node bar shows two number fields **X** and **Y** in the display unit: with one node its position; with several the centre of the bounding box of the nodes (Inkscape's rule, unverified, Proposal). Typing a value and Enter (or Tab out) moves the nodes by the difference as one `move_anchors` commit; handles go along. Test: node at (12.5, 40): X shows 12.5; typing 20 moves it to (20, 40) and one step is recorded.
-82. Given the fields, then they accept the unit-aware expressions the other fields accept (`0015`), reject non-numbers with the field's invalid look and no write, and keep their value on Escape.
-83. Given the Node tool and at least one node selected, then **Tab** selects the next node of the same path (in stored order, wrapping from last to first on a closed path and stopping on an open one) and **Shift+Tab** the previous; the previous selection is replaced; the canvas scrolls only if the node is off screen (never zooms). With no node selected Tab selects the first node of the first path. Tab inside a text field keeps its field meaning (the gate of `0044`).
-84. Given a keyboard-only maker, then Tab, arrows (criterion 10) and the X/Y fields together reach every node of a path without a pointer (the tester drives it by keys only).
+81. Given one or more nodes selected in the editing set (several paths allowed), then the Node bar shows two number fields **X** and **Y** in the display unit, rounded to 3 decimals for display, exact in the document. With one node the fields show its anchor position; with several they show the centre of the axis-aligned bounding box of the selected **anchors** (handles and the other nodes of the path are ignored). Typing a value and pressing Enter (or leaving the field by Tab or click) moves **all** selected nodes by the same difference (typed minus shown, per axis; the other axis is not touched), handles go along, as one `move_anchors` commit and one step. Entering the value that is already shown records nothing. Tests: node at (12.5, 40): X shows 12.5; typing 20 gives (20, 40), one step; nodes at (10, 10), (30, 50) show (20, 30); typing X 25 gives (15, 10) and (35, 50); position error at most 1e-9 mm.
+82. Given the fields, then they accept the unit-aware expressions the other fields accept (`0015`: "2 cm", "12.5+3"), reject non-numbers and values beyond +-1e7 mm with the field's invalid look and no write, keep their value on Escape, and are dimmed with nothing selected. While a preview bar (Simplify, Smart simplify, Remove small paths, Corner radius) is open they are dimmed too (criterion 98).
+83. Given the Node tool, the canvas focused, no drag, no entry chip or text field open and at least one node selected, then **Tab** selects the next node of the path that holds the **active node** (the node selected last; with a marquee, the one closest to the first node in stored order) and **Shift+Tab** the previous one; the previous selection is replaced. Order is the stored node order; on a closed path Tab wraps from the last node to the first, on an open path it stops (no change, key consumed) at the ends; it never jumps to another path of the editing set. With no node selected, Tab selects the first node of the first path of the editing set (document order) and Shift+Tab the last node of the last path. The canvas scrolls only if the node lies outside the visible canvas and then by the smallest pan that puts it 24 px inside; it never zooms. Tab inside any text field or bar keeps its field meaning (the gate of `0044`). Tab is consumed only when it selects a node (so with the Node tool but nothing editable it still leaves the canvas).
+84. Given a keyboard-only maker, then Tab, arrows (criterion 10) and the X/Y fields together reach and place every node of a path of 20 nodes without a pointer (the tester drives it by keys only and checks each node's position).
 
 **5b Insert, delete, clean up** (the three most asked of a node editor after the above).
 
-85. Given a segment selected (or both end nodes of one segment selected) and the new field **Divide into** (2 to 20, default 2) in the Node bar, then **Insert nodes** splits each selected segment at equal arc-length steps into n parts without changing the shape (within 1e-9 mm, de Casteljau), one commit; the new nodes are Corner on a straight segment and Asymmetric on a curve (tangent-continuous). Test: a straight 90 mm segment divided into 3 gives nodes at 30 and 60 mm; a curve's outline is unchanged within 1e-6 mm.
-86. Given nodes selected, then **Delete node** keeps today's behaviour (reconnect with the old handles, `0002` criterion 13) and **Ctrl+Delete** (also the bar's second button "Delete, keep shape") removes the nodes and refits the joined run so that the outline stays within 0.05 mm of the old one when possible (the same cubic fit as Simplify, `fit_piece`). Frage 532 asks whether plain Delete becomes shape-keeping. When the fit cannot reach 0.05 mm, the node is still removed with the best fit and the notice says "Shape changed by up to 0.31 mm".
-87. Given the new **Clean up** button (Select and Node bar), then for the selected paths it removes: consecutive nodes whose positions are within 0.001 mm of each other (the first is kept, the handles of the outer sides are kept), zero-length segments, and stray single-node paths (a selected path with one node or with all nodes within 0.001 mm of one another); the node of an open path's end is never removed to close a gap. One commit, a notice "Cleaned: 12 duplicate nodes, 2 stray points". With nothing to clean, "Nothing to clean up." and no commit.
-88. Given Clean up, then it never changes the outline by more than 0.001 mm, never changes node kinds except that a merged duplicate takes the kind of the survivor, and honours locked and hidden objects like the other commands (skipped and counted).
-89. Given an imported DXF or SVG whose paths have duplicate nodes (a fixture), then Clean up leaves no consecutive pair closer than 0.001 mm (golden test in `tests/fixtures/`).
+85. Given a segment selected (both end nodes of the segment selected; with a run of k selected nodes, its k-1 segments) and the new field **Divide into** (integer 2 to 20, default 2; other input is rejected like criterion 82) in the Node bar, then the button **Insert nodes** splits each selected segment at equal **arc-length** steps into n parts without changing the shape: the outline stays within 1e-9 mm (de Casteljau), the split positions are within 1e-6 of the segment length of the exact equal steps, one commit, one step. The new nodes are Corner on a straight segment and Asymmetric on a curve (tangent-continuous); the new nodes are selected afterwards, the old selection is kept. Tests: a straight 90 mm segment divided into 3 gives nodes at 30 and 60 mm (within 1e-6 mm); a quarter-circle curve divided into 4 has four arcs of equal length within 1e-6 of the length and an outline unchanged within 1e-6 mm; two selected segments with n = 3 add 4 nodes.
+86. Given nodes selected, then **Delete** keeps today's behaviour (reconnect with the old handles, `0002` criterion 13) and **Ctrl+Delete** (also the bar's second button "Delete, keep shape") removes the nodes and refits each joined run with the same cubic fit as Simplify (`fit_piece`) so that the outline stays within **0.05 mm** of the old one, measured at 64 samples per replaced segment. When the fit cannot reach 0.05 mm, the nodes are still removed with the best fit and the notice says "Shape changed by up to 0.31 mm" (the largest sampled deviation, two decimals). A path never drops below 2 nodes (open) or 3 (closed): a delete beyond that keeps today's behaviour for Delete and refuses for Ctrl+Delete. Frage 532 stays at default A (plain Delete unchanged). Test: remove the apex node of a 5-node arc, outline within 0.05 mm; remove a corner of a square (cannot fit) gives the notice with the true deviation.
+87. Given the new **Clean up** button (Select and Node bar; dimmed with nothing selected), then for the selected paths (compound members and group children included, locked and hidden skipped and counted) it removes: a run of consecutive nodes whose anchors all lie within **0.001 mm** of the first node of the run (distance to the kept node, so a chain never drifts; the first is kept, its incoming handle stays, the last node's outgoing handle replaces its outgoing handle); on a closed path the last and first node count as consecutive; zero-length segments (both anchors within 0.001 mm and both handles within 0.001 mm of their anchors; a looping curve with equal anchors but long handles stays); and stray single-node paths (a selected path with one node, or all nodes within 0.001 mm of one another). The end node of an open path is never removed to close a gap. One commit and one step, a notice "Cleaned: 12 duplicate nodes, 2 stray points". With nothing to clean, "Nothing to clean up." and no commit.
+88. Given Clean up, then it never moves the outline by more than 0.001 mm (flattened at 0.0005 mm), never changes node kinds except that a merged duplicate takes the kind of the survivor, never changes the open or closed state, and a second Clean up on the result changes nothing.
+89. Given an imported DXF and an SVG whose paths have duplicate nodes (fixtures in `tests/fixtures/`), then Clean up leaves no consecutive pair of anchors (closed paths: including last and first) closer than 0.001 mm, and the golden counts in the notice match (golden test).
 
 **5c Round a corner node** (laser and mill outlines need rounded corners; Illustrator and Affinity have it).
 
-90. Given one or more Corner nodes selected on paths (not primitives) whose two neighbouring segments are straight or curves, then the Node bar field **Corner radius** (an in-place bar like the Simplify bar) (display unit, default 2 mm, range 0.01 to 1000 mm, wheel) with a live preview rounds each selected corner: the corner node is replaced by two nodes on the neighbouring segments at the tangent distance of an arc of that radius and an arc (cubic approximation, within 0.001 mm of a true circle for angles up to 150 degrees); one commit on Apply; Escape cancels.
-91. Given a radius that does not fit (the tangent length exceeds half of the shorter neighbouring segment), then the radius is reduced for that corner to the largest that fits and the readout says "Radius limited to 3.2 mm at 2 corners"; no node crosses.
-92. Given a corner of angle 180 degrees (a straight pass), then it is skipped. Given a corner of an open path's end, it is skipped.
-93. Given the result, then it is a path whose new nodes are Asymmetric; a "chamfer" (two nodes joined by a straight line) is a switch "Chamfer" in the same bar. One step.
-94. Given a primitive (rectangle with its own corner radius, `0057`), then nothing changes: the primitive's own Rounded handle remains its way.
+90. Given one or more **Corner** nodes selected on paths (not primitives) whose neighbouring segments are straight or curves, then the Node bar field **Corner radius** (an in-place bar like the Simplify bar, with Apply and Cancel; display unit, default 2 mm, range 0.01 to 1000 mm, wheel) with a live preview rounds each selected corner: the corner node is replaced by two nodes on the neighbouring segments at the tangent distance d = r / tan(a / 2) from the corner (a the interior angle) and a cubic arc between them. For straight neighbours the arc is within 0.0003 times r of a true circle of radius r (one cubic up to a sweep of 90 degrees, two cubics, three nodes in all, above that up to 150 degrees; a sharper corner than 30 degrees is skipped, criterion 92). For a curved neighbour the trim points lie at arc-length d from the corner (the curve is cut by de Casteljau, its outline unchanged) and the blend is a cubic that is tangent at both trim points (angle error at most 0.01 degrees, "G1"); here the corner radius is the nominal radius, not a circle (Proposal, the architect confirms the construction). One commit on Apply; Escape cancels; the preview computes within 50 ms CPU time for 200 selected corners.
+91. Given a radius that does not fit (d exceeds **half** of the shorter neighbouring segment's length, so two neighbouring rounded corners never meet), then the radius is reduced for that corner to the largest that fits and the readout says "Radius limited to 3.2 mm at 2 corners" (the smallest reduced radius, the number of corners); no node crosses. A corner whose fitting radius is below 0.001 mm is skipped and counted ("1 corner too short"). Test: a 10 mm square with r = 8 gives r = 5 at every corner; a 10 x 40 rectangle with r = 8 gives r = 5.
+92. Given a corner of deflection below 0.5 degrees (a straight pass) or sharper than 30 degrees interior angle, an end node of an open path, a Smooth or Symmetric node, then it is skipped and counted in the readout ("3 not corners"); Apply with nothing to round is dimmed.
+93. Given the result, then its new nodes are Asymmetric and the neighbouring segments keep their kind; a switch **Chamfer** in the same bar replaces the arc by a straight line between the same two trim points (the field then reads "Chamfer distance" and its number is d itself, the setback along each neighbour, same limits as 91). One step.
+94. Given a primitive (rectangle with its own corner radius, `0057`), then nothing changes: the primitive's own Rounded handle remains its way; a mixed selection rounds the paths and counts the primitives skipped.
+
+## Interplay with `0175` and `0176` (product owner, 2026-12-06)
+
+Both specs are Draft on main. One owner per key and per surface; neither spec claims the other's.
+
+| Key or surface | Owner | The other spec |
+|---|---|---|
+| Tab, Shift+Tab (Node tool, canvas focused) | `0172` slice 5a (criterion 83) | `0175` uses neither |
+| Arrows, Shift+arrows (nudge nodes), Shift on a drag (axis lock), Ctrl+L (Simplify) | `0172` slices 1 and 3 | none |
+| Delete (as today), Ctrl+Delete (keep shape) | `0172` 5b (criterion 86) | `0175` claims no delete or cut key; Ctrl+X is not claimed by either |
+| Ctrl+C, Ctrl+V, Ctrl+Shift+V, Ctrl+D | `0175` slices 1 and 4 (objects and nodes, one clipboard) | `0172` claims none |
+| Alt on a lasso or marquee (subtract), Shift (add) | `0175` slice 3 (criterion 12) | `0172` uses Alt on no gesture (Alt-drag stays in Later 3) |
+| Node bar: Reverse, Show direction, Simplify, Smart simplify, Remove small paths, X, Y, Divide into, Insert nodes, Delete keep shape, Clean up, Corner radius, Chamfer | `0172` (all of them) | `0175` adds no Node bar control |
+| Edit menu entries Copy, Paste, Duplicate, and the Preferences switch "Show the original while moving or scaling" | `0175` | `0172` adds nothing to either |
+| CPU budget of a node drag, a move and a scale step | `0176` measures Select move and scale (criterion 1); `0172` criterion 64 owns the preview budgets of its bars | `0176` may add the Node tool drag in its findings, no `0172` change |
+
+Rules that follow, so that no two behaviours collide:
+
+- **Selection after a node paste** (`0175` criterion 15): the pasted nodes are selected, so the X/Y fields show their centre (criterion 81), Tab walks from the last pasted node within that subpath (criterion 83), and Clean up and Corner radius work on them like on any selected nodes.
+- **Ctrl+D in the Node tool** duplicates the selected objects as in the Select tool (`0175` criterion 3); it never duplicates nodes (node copy and paste does that). A line in `0175`'s Depends records it.
+- **No document change under a preview** (criterion 78): while a bar with a preview is open (Simplify, Smart simplify, Remove small paths, Corner radius), Ctrl+V, Ctrl+Shift+V, Ctrl+D, Delete, Ctrl+Delete, Insert nodes and Clean up are consumed with no effect, as Ctrl+Z is. Ctrl+C stays allowed (it changes nothing). This holds for `0175` slices 1 and 4 too; the tester of `0175` adds one test.
+- **The ghost** (`0175` slice 2) belongs to the Select tool's move, scale, rotate and skew. The Node tool's drag and the axis-lock badge of `0172` criteria 1 to 9 are not a ghost and are not switched by it.
+- **Alt on Linux** is unreliable (`0031` UX notes): nothing in `0172` depends on it; `0175` criterion 12 is the only Alt gesture in the Node tool.
+
+## Findings after the demo (PR #588, UX review, product owner 2026-12-06)
+
+The UX review of slices 1 to 4 (PR #588, not merged) raised three product questions. Each has a default; new criteria continue the numbering (95 onwards); nothing is renumbered.
+
+**F1. Smart simplify takes a 4-node circle to 3 nodes at 30 % (3.8 mm deviation).** This follows criterion 62 (n minus round(0.3 n) = 3, floor 3 for a closed path) and the readout shows the deviation, so the rule is met; but a result that destroys the shape by a visible amount at the default is a poor first impression. Default A: unchanged, the readout stays the guard. Frage 550 offers B.
+
+**F2. Simplify at its 10 mm maximum leaves 105 of 240 nodes on a trace.** This is the area guard of criterion 41 working (an outline that would change its area by more than the tolerance times its length keeps its nodes). Decided (no Frage, reversible): the guard stays; 95 makes it visible.
+
+**F3. Smart simplify Amount and Angle are not remembered after Cancel (Rust reopens at the default).** Decided: all values of the four bars are remembered for the session (96). Not stored in the file, not in Preferences.
+
+95. Given Simplify at any tolerance, when the area guard (criterion 41) leaves outlines unchanged or stops short, then the bar's readout says so with a number: "105 of 240 nodes kept: more would change the area" (or the existing "unchanged" wording extended by the reason); the node count never exceeds what the readout names. Test: the traced fixture of PR #588 at 10 mm gives the 105-of-240 readout.
+96. Given a Simplify tolerance, a Smart simplify Amount (percent or node count mode) and Angle field, a Remove small paths threshold or a Corner radius (and its Chamfer switch) set in a bar, then closing the bar with Apply **or** Cancel keeps that value and the mode, and the next opening of the same bar shows it, until the app is closed (a Reset button is not needed: the field is typed over). Test: open Smart simplify, set Amount 55 % and Angle 20, Cancel, reopen: 55 % and 20, with the same preview.
+97. (Only when Frage 550 is answered B.) Given Smart simplify, then the bar has the field **Stop at deviation** (display unit, default 5 % of the path's bounding-box diagonal, 0 = off). The removal order is cut where the next removal would exceed it, exactly like the crossing guard (criterion 65): the slider stops short and the readout says "Reaches 7 nodes (deviation limit)". Test: the 4-node circle of PR #588 (3.8 mm deviation at 3 nodes) stays at 4 nodes when its bounding-box diagonal is at most 76 mm, because 5 % of it is then below 3.8 mm; with the limit 0 it reaches 3 nodes as before.
+98. Given a preview bar open, then the X and Y fields, Divide into, Insert nodes, Delete keep shape and Clean up are dimmed (criterion 78's rule applied to the new controls).
+
+**Frage 550 (NODE-SMART-LIMIT): Should Smart simplify stop before it ruins the shape?** At the default 30 % it turned a 4-node circle into 3 nodes with a deviation of 3.8 mm.
+- A (default): no; the rule of criterion 62 stays and the readout shows the deviation.
+- B: a field "Stop at deviation" (default 5 % of the path's bounding-box diagonal, 0 = off) cuts the slider short like the crossing guard (criterion 97). The default 30 % can then reach less, on small shapes.
+- C: B with the limit off by default (the field exists, nothing changes until it is typed).
+Recommendation: B for shapes (the readout names why it stopped); the cost is that 30 % is not always reached. Default A until you try it.
 
 ## Later (not in this epic, recommended order, one line each)
 
@@ -247,7 +292,7 @@ The list of what we would build from the table, in priority order, each a sub-sl
 - A closed path keeps its first node when reversed.
 - The direction view and the arrow count, the start ring, the end bar.
 - The deterministic cost model of slice 4 and its monotone removal order.
-- Sub-slices 5a to 5c and the whole Later list.
+- The numbers of slice 5 (0.05 mm, 0.001 mm, 2 mm, 24 px, 30 degrees) and the whole Later list; the scope of 5a to 5c itself is accepted (Frage 531 A).
 
 ## Open questions
 
@@ -270,11 +315,11 @@ Recommendation: A. A second question inside: **compound paths** per outline (def
 - B: later, an optional local model that proposes corner positions; needs an ADR (licence, size, offline) and a new slice.
 Recommendation: A: the cost metric is explainable, reproducible and offline; a model has no measured gain here.
 
-**Frage 531 (NODE-SLICE5): Which of the gaps do you want after slice 4?**
+**Frage 531 (NODE-SLICE5), answered A (customer, 2026-12-06): Which of the gaps do you want after slice 4?**
 - A (default): 5a (typed X/Y, Tab), 5b (divide, shape-keeping delete, clean up), 5c (round corner), in this order.
 - B: only 5a and 5b.
 - C: you pick from the Later list.
-Default applies after the customer has tried slice 4.
+Answer: A, built in the order 5a, 5b, 5c.
 
 **Frage 532 (NODE-DELETE): Should plain Delete become shape-keeping?** It would change accepted behaviour (`0002` criterion 13).
 - A (default): no; Delete stays, Ctrl+Delete is the shape-keeping one (criterion 86).
