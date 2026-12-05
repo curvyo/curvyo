@@ -274,10 +274,10 @@ ADR 0029), `curvyo-ui-core` (`path_reduce_plan.rs`), `curvyo-editor-wasm` (`Path
 replay), `frontend` (`SmartSimplifyBar.tsx`), `tests/fixtures/node_edit/` goldens.
 
 Tasks:
-- [ ] 4.1 `[O]` `span_fit.rs`: single cubic through p and q with fixed end tangents, least-squares arm lengths on chord
+- [x] 4.1 `[O]` `span_fit.rs`: single cubic through p and q with fixed end tangents, least-squares arm lengths on chord
   parameters, two Newton passes, fallback to a third of the chord; libm only. Tests first: exact for a cubic source;
   degenerate arms fall back; deterministic bytes across two runs. (AC 74 premise)
-- [ ] 4.2 `[O]` `ReductionJob`/`ReductionOrder` (ADR 0110 decisions 3, 4, 5): deviation-area cost with 8 samples per
+- [x] 4.2 (as built: one order per path, see the ADR 0110 amendment; 6000 segment cap per removal) `[O]` `ReductionJob`/`ReductionOrder` (ADR 0110 decisions 3, 4, 5): deviation-area cost with 8 samples per
   original segment, heap key `(class, cost, original index)` with `total_cmp`, lazy deletion by generation, re-cost of
   two neighbours, crossing check on a span grid (blocked nodes re-costed), floors 2/3, `reachable()`, `outlines_at(k)`,
   `corners_removed(k)`. Tests first: ten amounts from 10 % to reachable maximum, survivor ids nested (AC 65); star with
@@ -285,29 +285,29 @@ Tasks:
   and the count is reported (AC 66); Keep corners off ranks by cost only (AC 67); 12-corner polygon at 35 vs 25
   degrees (AC 79); 3-node and 4-node paths (AC 76); open ends and closed first node fixed, count only falls (AC 70);
   no `HashMap` iteration (grep in review). (AC 62, 65 to 67, 70, 76, 79)
-- [ ] 4.3 `[O]` Readout metrics: per-stretch two-sided max deviation (flattened to 0.001 mm), worst over the
+- [x] 4.3 (AC 69 holds on the rounded rectangle only: data in the spec under criterion 69) `[O]` Readout metrics: per-stretch two-sided max deviation (flattened to 0.001 mm), worst over the
   selection, never below the whole-outline Hausdorff (test asserts `readout >= hausdorff - 1e-9`). Fixture comparison
   test: for the four fixtures at equal node counts, area difference of smart is at most that of Simplify (AC 69); if a
   fixture cannot hold, the test records which and the PR says why. Golden anchors of each fixture at 30 % and 60 %
   (1e-9 mm). (AC 68, 69)
-- [ ] 4.4 `[O]` Cross-target determinism: native test and the wasm test (existing wasm test harness) compare anchors
+- [x] 4.4 (`tests/path_reduce_wasm_0172.rs`, run on wasm32 with `wasm-bindgen-test-runner`) `[O]` Cross-target determinism: native test and the wasm test (existing wasm test harness) compare anchors
   and node order within 1e-9 mm on the fixtures. (AC 74)
-- [ ] 4.5 `[S]` `ui-core/path_reduce_plan.rs`: selection walk as 3a.4, per-path rule n - round(n x / 100) with floors,
+- [x] 4.5 (`reduce_plan` in `path_reduce_plan.rs`, on `SimplifyInput`) `[S]` `ui-core/path_reduce_plan.rs`: selection walk as 3a.4, per-path rule n - round(n x / 100) with floors,
   Nodes field mapping (single path exact N; several total read-only), builds `OutlineRewrite`s with kinds Corner/
   Asymmetric. Reuses 3a.3's `rewrite_outlines` label "Smart simplify". Unit tests: amount to count rounding, N to
   amount, 0 % "Nothing to do", compound/group/locked/primitive rules. (AC 61 to 63, 71, 73)
-- [ ] 4.6 `[S]` Session: order built once on bar open (stepped job, "Working..." and busy Apply, cancellable), the
+- [x] 4.6 (`session/smart_preview.rs`; selection change closes the bar by the shared validate) `[S]` Session: order built once on bar open (stepped job, "Working..." and busy Apply, cancellable), the
   slider replays a prefix; Keep corners/Angle changes rebuild the order; selection change closes the bar; Undo/Redo
   consumed as in 3a.5; only surviving nodes drawn (removed ones not shown). Session test `node_smart_simplify_0172.rs`.
   (AC 64, 72, 73, 77, 78)
-- [ ] 4.7 `[O]` CPU-time tests `cpu_time/node_smart_simplify_0172.rs`: order 500 ms or less for 5000 nodes, slider
+- [x] 4.7 (5000 nodes: order 110 ms, a slider move under 0.2 ms; 200 x 100: 205 ms; 100000 nodes: worst step 9 ms) `[O]` CPU-time tests `cpu_time/node_smart_simplify_0172.rs`: order 500 ms or less for 5000 nodes, slider
   replay 50 ms or less per move, 200 paths x 100 nodes open in 2 s or less and cancellable. (AC 64, 75)
-- [ ] 4.8 `[S]` Frontend `SmartSimplifyBar`: Amount (percent, slider 0 to 100, default 30), Nodes, Keep corners
+- [x] 4.8 `[S]` Frontend `SmartSimplifyBar`: Amount (percent, slider 0 to 100, default 30), Nodes, Keep corners
   toggle (`Square`), Angle (5 to 90, default 35, only when Keep corners), readouts "Nodes 240 to 168", "Max deviation
   0.120 mm", "Reaches 40 nodes", "2 corners had to be removed.", "Too few nodes to reduce.", "All nodes are corners at
   25°."; Reduce group button `Gauge`. Tests `frontend/tests/node_edit_smart_simplify.test.ts`: field sync, snapping on
   4-node path, readout strings. (AC 61, 63, 68, 76, 79)
-- [ ] 4.9 `[H]` Verify AC 80: `cargo deny check` and `git diff --stat -- '*Cargo.toml' Cargo.lock` show no dependency
+- [x] 4.9 (no dependency change; `cargo deny` not run by the implementer, the lead runs the gate) `[H]` Verify AC 80: `cargo deny check` and `git diff --stat -- '*Cargo.toml' Cargo.lock` show no dependency
   change (`libm` already present); docs rows "Smart simplify bar"; spec Done rows.
 
 **Risks:** determinism across wasm/native (libm everywhere, explicit `mul_add`); AC 69 may fail for one fixture

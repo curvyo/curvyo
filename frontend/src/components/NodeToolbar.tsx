@@ -4,6 +4,7 @@ import {
   Merge,
   Navigation2,
   BrushCleaning,
+  Gauge,
   Waypoints,
   Plus,
   Route,
@@ -28,6 +29,7 @@ import { joinNoticeText, joinReasonLines, splitNoticeText } from "@/lib/nodeText
 import { noticeMs } from "@/lib/pathText";
 import { SimplifyButton } from "@/components/SimplifyBar";
 import { RemoveSmallPathsButton } from "@/components/RemoveSmallPathsBar";
+import { SmartSimplifyButton } from "@/components/SmartSimplifyBar";
 import { reverseTooltipNote, skippedNoticeText, type SkippedCounts } from "@/lib/nodeEditText";
 import { closePathShown } from "@/lib/penText";
 
@@ -57,6 +59,8 @@ export interface NodeActions {
     simplify: () => void;
     smallPathsEnabled: boolean;
     smallPaths: () => void;
+    smartEnabled: boolean;
+    smart: () => void;
   };
 }
 
@@ -432,6 +436,7 @@ export function ReduceGroup({ reduce, size }: { reduce: NonNullable<NodeActions[
       <div className="mx-1 h-5 w-px bg-border" aria-hidden />
       <div role="group" aria-label="Reduce" className="flex items-center gap-1">
         <SimplifyButton enabled={reduce.simplifyEnabled} onPress={reduce.simplify} size={size} />
+        <SmartSimplifyButton enabled={reduce.smartEnabled} onPress={reduce.smart} size={size} />
         <RemoveSmallPathsButton enabled={reduce.smallPathsEnabled} onPress={reduce.smallPaths} size={size} />
       </div>
     </>
@@ -652,6 +657,18 @@ function NodeMenuItems({ state, actions }: { state: NodeToolbarState; actions: N
         >
           <Waypoints {...GLYPH} aria-hidden />
           Simplify…
+        </ContextMenu.Item>
+      ) : null}
+      {actions.reduce ? (
+        <ContextMenu.Item
+          aria-disabled={actions.reduce.smartEnabled ? undefined : true}
+          onSelect={() => {
+            if (actions.reduce?.smartEnabled) actions.reduce.smart();
+          }}
+          className={`flex items-center gap-2 rounded-[5px] px-2 py-1.5 text-sm outline-none data-highlighted:bg-muted ${actions.reduce.smartEnabled ? "" : "opacity-40"}`}
+        >
+          <Gauge {...GLYPH} aria-hidden />
+          Smart simplify…
         </ContextMenu.Item>
       ) : null}
       {actions.reduce ? (

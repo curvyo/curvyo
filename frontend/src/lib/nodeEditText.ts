@@ -139,3 +139,120 @@ export function smallPathsNoticeText(counts: { lockedOrHidden: number; groupsEmp
 export function smallPathsTooltipNote(enabled: boolean): string {
   return enabled ? "Removes paths whose box diagonal is under the limit." : "Select objects, or Select all (Ctrl+A) first.";
 }
+
+/** The Smart simplify Amount field (`0172` criterion 61): percent of the nodes to remove, a linear
+ * track from 0 to 100. */
+export const SMART_AMOUNT_FIELD = {
+  key: "amount",
+  label: "Amount",
+  name: "Amount, percent of the nodes to remove",
+  unit: "%",
+  min: 0,
+  max: 100,
+  typedMax: 100,
+  step: 1,
+  bigStep: 10,
+  fineStep: 0.1,
+  digits: 0,
+  log: false,
+} as const;
+
+/** The Smart simplify Corner angle field (criterion 61): degrees, 5 to 90. */
+export const SMART_ANGLE_FIELD = {
+  key: "angle",
+  label: "Angle",
+  name: "Corner angle, degrees",
+  unit: "°",
+  min: 5,
+  max: 90,
+  typedMax: 90,
+  step: 1,
+  bigStep: 10,
+  fineStep: 1,
+  digits: 0,
+  log: false,
+} as const;
+
+/** The amount a Smart simplify bar opens with, percent. */
+export const SMART_DEFAULT_PERCENT = 30;
+/** The corner angle a Smart simplify bar opens with, degrees. */
+export const SMART_DEFAULT_ANGLE = 35;
+
+/** The Nodes field of a path of `before` nodes that can go down to `floor`: whole nodes, the track
+ * from the fewest to all. */
+export function smartNodesField(before: number, floor: number) {
+  const min = Math.min(floor, before);
+  return {
+    key: "nodes" as const,
+    label: "Nodes",
+    name: "Nodes to leave",
+    unit: "nodes",
+    min,
+    max: Math.max(before, min + 1),
+    typedMax: Math.max(before, min + 1),
+    step: 1,
+    bigStep: 10,
+    fineStep: 1,
+    digits: 0,
+    log: false,
+  };
+}
+
+/** The highest amount the slider reaches, percent: 100 unless spans that would cross stop it short. */
+export function smartAmountMax(before: number, reachable: number): number {
+  if (before <= 0) return 100;
+  return Math.min(100, Math.max(0, ((before - reachable) / before) * 100));
+}
+
+/** The facts the Smart simplify readout is made of. */
+export interface SmartReadoutFacts {
+  working: boolean;
+  tooFew: boolean;
+  onlyCorners: boolean;
+  cornerDegrees: number;
+  nodesBefore: number;
+  nodesAfter: number;
+  maxDeviationMm: number;
+  reachableNodes: number;
+  floorNodes: number;
+  cornersRemoved: number;
+  unchanged: number;
+}
+
+/** "2 corners had to be removed."; `null` at zero. */
+export function cornersRemovedReadout(count: number): string | null {
+  return count > 0 ? `${plural(count, "corner", "corners")} had to be removed.` : null;
+}
+
+/** The readout parts of the Smart simplify bar, in order: "Nodes 240 to 168", "Max deviation 0.120 mm",
+ * "Reaches 40 nodes" when the slider stops short, the corner sentences and "2 unchanged". The single
+ * sentences "Working…", "Too few nodes to reduce." and "Nothing to do" stand alone. */
+export function smartReadoutParts(facts: SmartReadoutFacts): string[] {
+  if (facts.working) return ["Working…"];
+  if (facts.tooFew) return ["Too few nodes to reduce."];
+  const parts: string[] = [];
+  if (facts.nodesAfter === facts.nodesBefore) parts.push("Nothing to do");
+  else parts.push(nodesReadout(facts.nodesBefore, facts.nodesAfter), deviationReadout(facts.maxDeviationMm));
+  if (facts.reachableNodes > facts.floorNodes) parts.push(`Reaches ${facts.reachableNodes} nodes`);
+  const corners = cornersRemovedReadout(facts.cornersRemoved);
+  if (corners !== null) parts.push(corners);
+  if (facts.onlyCorners) parts.push(`All nodes are corners at ${facts.cornerDegrees}°.`);
+  const unchanged = unchangedReadout(facts.unchanged);
+  if (unchanged !== null && facts.nodesAfter !== facts.nodesBefore) parts.push(unchanged);
+  return parts;
+}
+
+/** The notice after Apply: skipped items and "2 corners had to be removed"; `null` for a clean Apply. */
+export function smartNoticeText(counts: SkippedCounts & { unchanged: number; cornersRemoved: number }): string | null {
+  const parts: string[] = [];
+  const corners = cornersRemovedReadout(counts.cornersRemoved);
+  if (corners !== null) parts.push(corners.replace(/\.$/, ""));
+  const rest = simplifyNoticeText(counts);
+  if (rest !== null) parts.push(rest);
+  return parts.length === 0 ? null : parts.join(", ");
+}
+
+/** The tooltip note of the Smart simplify button: what it does, or the reason when dimmed. */
+export function smartTooltipNote(enabled: boolean): string {
+  return enabled ? "Fewer nodes by an amount; the best ones stay." : "Select a path.";
+}
