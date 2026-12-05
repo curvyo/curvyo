@@ -1620,3 +1620,106 @@ an ADR or a customer answer. **No `format_version` bump:** a catalogue text is a
 - `curvyo-editor-wasm/src/device_group_fonts.rs` and the embroidery text sewing path (EM67);
 - `curvyo-app/src/online.rs` (Install);
 - root `Cargo.toml`, `Cargo.lock` and `deny.toml`.
+
+## Note 2026-12-05: slices 16 to 18, stitch fonts tidied, the Lettering operation, ">>" and "<<" (customer feedback 2026-12-05; Fragen 518 A, 519 A)
+
+Architect, 2026-12-05, for criteria 183 to 197. Customer answers relayed by the lead: Frage 518 A, and
+Frage 519 A "(all machine bars)" (see EM76). Everything is a **(Proposal)** unless it quotes a
+criterion, an ADR or a customer answer.
+
+**EM72. Slice 16: no crate, record or format change** (criteria 183 to 186).
+- **The specimen bug** (criterion 183). The plan reproduces it first.
+  - **Cause (c), an SVG that depends on a font:** the fix is in `curvyo-stitchfonts-ctl`'s
+    `specimen` (ADR 0100 decision 1), which must write outlines only, and the fixture catalogue's
+    goldens are regenerated (criterion 180).
+  - **Causes (a) and (b):** the fix is in the host fetch and the tile (`curvyo-app/src/online.rs`
+    and the frontend).
+- **Install all** (criteria 185 and 186) is a frontend loop over the existing per-font Install
+  command (`online.rs`, criterion 176). That command already fetches and hashes off the UI thread.
+  - **Cancel** takes effect between fonts. The font in flight finishes or is discarded whole,
+    never half kept.
+  - **Count and size** come from the index entries' sizes (criterion 174), so nothing is fetched
+    before the press.
+  - No new host command.
+
+**EM73. Slice 17: the Lettering operation** (criteria 187 to 194; Frage 518 A).
+- **Kind.** `OpKind::Lettering`, stored as `lettering`. It joins `operation.rs`'s exhaustive matches.
+- **Sewing.** `lettering.rs` (criterion 158's reading order and joins) stays the one path for
+  letters:
+  - **A stitch-font text** sews through `stitch_font_sew.rs` (criterion 163) unchanged.
+  - **An outline-font text** sews by EM74.
+  - **A single-line text** sews as Running.
+  - **A non-text member** is left out, with its check line.
+- **Trim** (`between_words`, `between_letters`, `never`) replaces Trim over inside a text:
+  - **Between words:** jumps inside a word, a trim at each word gap.
+  - **Between letters:** a trim at every join.
+  - **Never:** jumps only.
+  - The word gaps come from the text engine's cluster boundaries (white space), never from
+    distances.
+  - Trim after (criterion 111) still applies between items.
+- **Size is the text's own size, not an operation option** (finding 1). A scale on the operation
+  would sew the text at another size than the canvas draws, which breaks criteria 164 and 190's
+  "same builder". The Lettering row's Size field is therefore a view of the text's size in percent
+  of the font's design size. It is clamped to `font.json`'s range, and an edit is a text edit in
+  one undo step. The customer's "you give ... size" (518 A) is kept.
+- **The check line** "Not sewn yet: add Lettering" is a pure check over the page's operations. No
+  operation is ever created on read. Creating one on a Select bar press is the existing
+  kind-press path.
+- **Verify first** (criterion 190). The plan's first task states whether a catalogue font's stitch
+  zip pairs with its installed `.ttf` (EM67, ADR 0100 decision 2) or only fails to draw. The fix
+  goes where the cause is. The Operations view already draws stitches from the job builder
+  (criterion 24).
+
+**EM74. An outline font in Lettering: satin on narrow parts, fill on wide parts** (criterion 188).
+- **Split per glyph region G.** The wide part is `W = offset(offset(G, -w/2), +w/2)`, the part
+  where a disc of the Max width w fits. The narrow part is `G - W`. Both are computed with
+  geometry-core offsets and booleans at 0.01 mm.
+- **Sewing.** W sews as Tatami with the operation's fill defaults. The narrow part sews as satin
+  columns along its centre lines (`glyph_satin.rs`, criterion 159).
+- **w** is criterion 159's default, 8 mm, as a constant (finding 2). The "page's Max width" of
+  criterion 188 does not exist: Max width is a Satin column option.
+- **Module.** `lettering_outline.rs` in `curvyo-embroidery-core`, our own code (criterion 165).
+  The geometry is cached per glyph as criterion 169's centre lines are.
+
+**EM75. What E17 stores** (criterion 192).
+- **Stored.** `op_kind` `lettering` and `op_options` `{ trim }`, always written (S1). No
+  `size_percent` (EM73).
+- **Bump.** It shares the project bump of the PR it ships in: **101 on the branch** with `0161`
+  C13 and C14 (`specs/0161-cnc-output/adrs.md` CN56), else the next free number at its final PR.
+- **Older builds** refuse the file by its version.
+- **Golden.** `embroidery_page_v<N>.curvyo` gains a Lettering operation with a stitch-font text and
+  a TrueType text. Its damaged variant gains an unknown `trim`, which reads as Between words with
+  a notice.
+- **Guard.** With no Lettering operation every earlier golden is unchanged (criterion 193).
+- **Budget** (criterion 194). **Confirmed on one condition:** the plan probes 40 letters of the
+  fixture font and of a TrueType font (EM74's two offsets per glyph). Over 120 ms, the lead brings
+  the numbers to the architect.
+
+**EM76. Slice 18: no crate or format change** (criteria 195 to 197).
+- **What the lead relayed.** The customer answered "519 A (all machine bars)". In the spec, option
+  A means the embroidery bar only, and B means every bar. "All machine bars" is narrower than B:
+  laser, plotter, embroidery and CNC Select bars, but not the Text bar. **The PO settles the
+  wording (finding 3); the architecture is the same either way:**
+  - **One component.** The expander becomes one frontend component used by every bar it applies
+    to.
+  - **Preference keys.** Each bar keeps its own per-user key (`curvyo.stitch-kinds-row2` and its
+    siblings), not synced and not in the project.
+  - **Technical debt.** `docs/technical-debt.md` gets an entry only for bars that keep the old
+    second-row look.
+- No Rust change.
+
+**Central files.**
+- **E16:** `curvyo-stitchfonts-ctl/src/specimen.rs` (only if the cause is (c)), and
+  `curvyo-app/src/online.rs`.
+- **E17:** `curvyo-embroidery-core/src/{operation,lettering,lettering_outline,stitch_font_sew}.rs`,
+  `curvyo-embroidery-core/src/operation_settings/mod.rs`, and
+  `curvyo-editor-wasm/src/session/embroidery/` (the check line and the Size view).
+
+**Findings for the PO.**
+1. **Criteria 188 and 192:** Size is the text's own size, shown and edited on the Lettering row. It
+   is not a stored `size_percent`, so the canvas and the stitches never differ.
+2. **Criterion 188:** "the page's Max width" reads "8 mm, criterion 159's default". A Max width
+   field on Lettering is a later choice. "Criterion 165 and 166" in criterion 188 reads "EM74".
+3. **Criterion 197 and Frage 519:** the lead relays "A (all machine bars)", which matches neither
+   option as written. Proposed wording: the ">>" / "<<" expander on the Select bars of laser,
+   plotter, embroidery and CNC pages; other bars keep the second row, and that is the debt entry.

@@ -813,3 +813,285 @@ paths, and the hull is `O(n log n)`.
    displaced on the GPU from the map's cells". Read "the mesh build" tests as tests of the level
    choice and its 2-million-triangle bound, the changed tiles, and the vertex-to-cell index math
    (every vertex reads exactly one cell's height).
+
+## Note 2026-12-05: slices 12 to 15, cutting length, clearing, Pocket offset and passes (customer feedback 2026-12-05; Fragen 520 A, 521 A staged)
+
+Architect, 2026-12-05, for criteria 132 to 158. Frage 520 A: Adaptive and Plunge as a Clearing pick
+on Pocket. Frage 521 A, staged: slice 14 (Offset) now, slice 15 (passes) after the demo of slice 14.
+Lead, 2026-12-05: the Edge radius is the ball nose's own radius, never a free field. S1 of
+`specs/0159-cutting-plotter/adrs.md` holds unless amended below. Everything is a **(Proposal)**
+unless it quotes a criterion, an ADR or a customer answer.
+
+**CN49. Splits first** (`CLAUDE.md` §5). `tools.rs` has 512 lines and `operation_options.rs` 620,
+and both grow here. Before any slice 12 to 15 code, a `refactorer` commit with every golden
+byte-identical:
+- moves the tool's per-kind fields and limits out of `tools.rs` into `tool_kind.rs`;
+- moves the Pocket and V-carve option reads and edits out of `operation_options.rs` into
+  `pocket_options.rs` and `vcarve_options.rs`.
+
+**CN50. Cutting length** (C12, criteria 132 to 135).
+- **The field.** `Tool` gains `cutting_length: Option<CuttingLength>`. The newtype is in mm,
+  0.1 to 100. Only a V-bit has it: `Some`, starting at its Diameter. Other kinds hold `None`.
+  The built-in `builtin-v90-12-7` gets 12.7 mm.
+- **The tool record goes to format 2.** `tool_file.rs` refuses an unknown key as Damaged
+  (`TOOL_KEYS`). An older synced build would therefore list every edited V-bit as "Damaged tool",
+  not "Needs a newer Curvyo".
+  - Format 2 adds `cutting_length_mm`.
+  - It is written **only for a V-bit record**. Other kinds keep writing 1: the lowest version that
+    holds the content, as the library list does for fonts (ADR 0040 decision 11).
+  - A format 1 V-bit reads its cutting length as its Diameter.
+  - Finding 1.
+- **The project's tool copies** (`x.curvyo.cnc.tools`) are read leniently (`Tool::of_json` ignores
+  unknown keys), so they gain `cutting_length_mm` without a misread.
+- **`go_deeper`** on the V-carve options is ignored by an older build. That build's limit was the
+  Z travel already, so it misreads nothing. **C12 alone needs no project bump.** Its keys ride
+  the bump of the PR it ships in (CN56).
+- **The limit is a field range and a check, never a read clamp.**
+  - The V-carve reader keeps its Z travel bound (CN17), so a stored Max depth above the cutting
+    length is kept as stored (criterion 133).
+  - The Value field's range is 0.1 mm to the cutting length, or to the Z travel with Go deeper.
+  - The warn check of criteria 133 and 134 is a pure function in `checks.rs`.
+- **Cache.** Neither the cutting length nor Go deeper is in the effect cache key (CN20), because
+  neither changes a path.
+
+**CN51. Where clearing lives** (C13, criteria 136 to 146). The new module `curvyo-cnc-core/src/clearing/`
+is pure and builds for wasm32:
+- `mod.rs`: `Clearing { Rings, Adaptive, Plunge }`. It dispatches per item on the pocket area
+  (CN53) and returns `ItemLoops` plus plunge points.
+- `cleared_map.rs`: the material model (CN52).
+- `adaptive.rs` and `adaptive_links.rs`: the engagement walk and its links.
+- `plunge.rs` and `plunge_finish.rs`: the grid points and the finish.
+
+Rings stays `pocket.rs`, unchanged, so the Rings guard (criterion 136) holds by construction.
+`job.rs` emits the walk as feed moves at each step-down level and the holes as `G1 Z` plunges
+with the peck moves of `drill.rs`. `arc_fit` (CN34) then fits arcs.
+
+**CN52. The cleared-material model: a 2D bit raster, not the height map** (criteria 137, 139 and
+140).
+- **Shape.** `ClearedMap` is one bit per cell over the item's bounding box grown by the tool
+  radius.
+  - The cell is D / 100 (0.06 mm for a 6 mm tool), capped at 2^24 cells (2 MiB). Above the cap
+    the cell grows.
+  - The cell lengths are exact multiples of 0.001 mm, and every count is an integer, so wasm and
+    native agree bit for bit.
+- **API.** `cut_disc` and `cut_capsule` (a tool moved along a segment), `uncut_in_capsule` (a
+  count), and `uncut_within(p, r)`.
+- **Why not the height map** (the question of criterion 139). It is the simulation, which checks
+  the builder, so the builder must not depend on it.
+  - Its 0.25 mm cells cannot steer to 0.05 mm.
+  - It is fed from the virtual GRBL's segments in `curvyo-editor-wasm` (CN44).
+  - The tests of criteria 137 and 147 stay independent because the builder and the height map are
+    two models (finding 4).
+- **Rejected: exact `i_overlay` booleans per step.** The Adaptive walk takes about 40,000 steps
+  with about 10 trials each, far beyond the budget.
+- **Rejected: exact booleans for the Plunge finish only.** That is fast enough (one union of the
+  hole discs, then one subtraction per ring), but the engagement report of criterion 140 needs the
+  raster anyway, and one model is simpler than two.
+- **Tolerance.** The raster only decides where to cut. The cut geometry is always exact (offsets
+  at 0.01 mm, CN3). Where the raster is unsure, it errs toward cutting:
+  - a ring piece is kept where uncut cells lie within r plus one cell;
+  - the walk's stop test counts with the same margin.
+  So rounding can only add air cutting, never leave material.
+
+**CN53. Pocket area and Offset** (C14, criteria 147 to 150).
+- **The area.** The area is `offset(region, +Offset)` with round joins at 0.01 mm. It is the filled
+  region (CN11), so holes shrink when it grows.
+- **Then compensation.** Every clearing then works on that area exactly as before:
+  `offset(area, -r)`.
+- **Two offsets, not one of Offset minus r.** The order of criterion 147 (offset first, then the
+  tool) gives other corners than a single offset of Offset - r would, so the two are not fused.
+- **Offset 0** skips the first offset entirely, so the guard of criterion 148 is byte-identical.
+- **An area that vanishes** is the warn check "1 item is gone at this offset" in `checks.rs`.
+- **Cache.** Offset joins the cache key (CN20). The drawn offset outline of criterion 149 is the
+  area's boundary.
+
+**CN54. Adaptive** (criterion 137): an engagement-limited walk over `ClearedMap`. The idea is the
+one of FreeCAD's Adaptive2d; the code is our own, on our raster and offsets.
+- **Engagement.** It is the uncut area a step of length δ removes, divided by δ x D. On a straight
+  cut, that is the radial engagement ae / D. δ is D / 20.
+- **Entry.** A helix down in the largest free disc of the tool-centre region `offset(area, -(r +
+  Leave))`. The centre is the medial axis's widest point (geometry-core `carve_axis`). The helix
+  becomes arcs.
+- **Walk.**
+  - Each step picks its direction by bisection over at most ±δ / r of the previous direction, so
+    every curve has a radius of at least r (criterion 137's arcs).
+  - It aims at engagement equal to the target. A step that would exceed the target + 2 % is never
+    taken.
+  - The walk stops when no direction in range removes material or stays in the region.
+  - Directions come from `libm` `sin` and `cos`, the workspace dependency geometry-core already
+    uses. That is a new edge for cnc-core, not a new crate.
+- **Next start and links.**
+  - The next start is the uncut boundary point nearest the end, on the grid.
+  - The link is a feed move when its capsule is fully cleared on the map; otherwise it is a
+    retract and a rapid (criterion 137).
+- **Walls.** Each level ends with one contour on `offset(area, -(r + Leave))`, the first ring of
+  Rings. This is what makes the final shape equal Rings' within 0.05 mm. Floor Leave is the last
+  level at Depth - Leave.
+  - **Only the walk is turn-limited.** The ±δ / r limit applies to the walk, not to this contour,
+    which follows the region's sharp convex corners.
+  - **Corners.** The walk cannot reach those corners, so before the contour each corner's leftover
+    material is taken by short clean-up walks on the same engagement rule, started from the
+    cleared side.
+  - **Probe.** The plan's probe measures the contour's peak engagement at the corners of
+    criterion 137's pocket. Over the target + 5 %, the lead brings it to the architect.
+- **Levels.** The 2D walk is computed once per item and emitted at each step-down level, so depth
+  costs no extra build time.
+- **Rejected: offset rings with fillets and a trochoidal entry.** At the first slot, and wherever
+  offset pieces merge or split, engagement spikes to 100 %. Criterion 137 measures every point, so
+  only a material model can bound it.
+- **Rejected: porting Adaptive2d** (LGPL-2.1, on Clipper). That would bring a second offset engine
+  beside ADR 0003 §4 and NOTICE rows, while the walk itself is about 400 lines on our raster.
+
+**CN55. Plunge and its finish** (criteria 138 to 140).
+- **Grid.** The grid is anchored at the centre of the tool-centre region's bounding box, so a
+  symmetric pocket gets a symmetric grid. Staggered shifts every second row by half a step.
+- **Points.** A point is kept when it lies in `offset(area, -(r + Leave))`, within 0.01 mm.
+- **Order.** Nearest-next through `path_order`, with a retract to safe height between holes, as
+  Drill (CN16 and CN36: clamps on the page).
+- **Pecks** are `drill.rs`'s. They apply only when the tool has a Cutting length shorter than the
+  Depth: in slice 13 that means V-bits, and flat end mills have none yet (criterion 143).
+- **Finish.**
+  - The holes are cut into the `ClearedMap`. Then each Rings ring, from the outside in, keeps only
+    its pieces whose capsule meets uncut cells (CN52's margin), and each kept piece is cut into the
+    map before the next ring. So no ring crosses a cleared hole (criterion 139).
+  - The pieces are joined as CN15's links.
+  - The largest engagement met is reported for criterion 140's line.
+- **Spacing.** A changed Spacing rebuilds only the points and the finish. The area and the rings
+  are cached per item.
+
+**CN56. What C12 to C15 store, and the bumps** (criteria 135, 145, 150 and 156; amends S1).
+- **Pocket `op_options`.** They gain `clearing` (`rings`, `adaptive`, `plunge`),
+  `engagement_percent`, `spacing_percent`, `pattern` (`grid`, `staggered`), `leave_mm`, `finish`
+  and `offset_mm`.
+- **V-carve.** Its options gain `go_deeper`.
+- **Always written.** As S1 says, every key is written on every operation whose kind has it, with
+  its default value. Criteria 135, 150 and 156's "no record when off or at 0" become "written with
+  its default": one spelling per value (finding 2). A missing key reads as its default, and an
+  unknown value reads as the default with a notice (S1).
+- **One bump per final PR (amends S1's one bump per slice).** No build is released between slices
+  of one PR, so one number covers every slice in the PR that adds a stored shape that an older
+  build would misread:
+  - C13 and C14 (an older build reads `clearing: adaptive` as Rings and ignores `offset_mm`), and
+    `0160` E17 if it ships in the same PR, take **101 on the branch**;
+  - C15 ships after the demo of slice 14 (521 A staged) and takes the next free number at its own
+    PR (**102 on the branch** if 101 is merged);
+  - C12 takes no project bump of its own, and 0171 takes none (its ML1).
+  - All numbers are fixed at the final PR (Frage 431 A).
+- **Goldens.** `cnc_page_v<N>.curvyo` gains a Pocket of each clearing with an Offset, and later
+  one with three passes.
+
+**CN57. Passes** (C15, criteria 151 to 158).
+- **Stored.** Pass 1 is the operation's own options, unchanged, so a one-pass Pocket stays
+  byte-identical (criterion 151).
+  - `passes` is an atomic list of passes 2 to n, like `x.curvyo.cnc.tools`, and is written as `[]`
+    on a one-pass Pocket.
+  - Each entry holds every key of its kind: `name`, `tool`, `kind` (`clear` or `edge`),
+    `offset_mm`, `depth_mm`, `step_down_mm`, the clearing keys of CN56, `leave_mm` and the feed
+    overrides. There is no radius key and no `steps` key (criterion 156; the Steps field is gone,
+    criterion 153, UX M30).
+  - **An `edge` entry has no `depth_mm`.** Its Depth is R, derived from the tool as the radius is,
+    so swapping the ball needs no other edit (criterion 153). A stray `depth_mm` on an `edge`
+    entry is ignored on read.
+  - "Add pass" copies the last pass: a copy, not inheritance. So "only fields that differ" would
+    leave a pass's meaning to change silently when the operation changes (finding 2).
+- **No pass ids.** Rows are by index, and there is no reorder in the spec.
+- **Module.** `pocket_passes.rs` reads, edits and expands an operation into per-item pass runs.
+- **Runs per pass.** `tool_runs.rs` (CN26) now orders **(operation, pass, item)** runs, not
+  operations. A one-pass operation gives today's runs.
+- **Group by tool with order constraints** (criterion 152). A run is *ready* when every earlier
+  pass of the same operation on the same item has been emitted. Then:
+  1. take the first tool in the Tool order that has a ready run;
+  2. emit, in list order, every ready run of that tool, repeating until none is left;
+  3. go back to step 1.
+
+  Single-pass jobs are then exactly CN26's grouping. Example: Rough T1, Floor T2, Edge T1 on two
+  items gives Rough A, Rough B, Floor A, Floor B, Edge A, Edge B, with two changes; Edge never runs
+  before Floor (finding 3).
+- **Cache and views.** The cache key and band are per (item, pass): each pass's tool shape, Offset
+  and clearing. The readout names the pass, and the height map uses each pass's `ToolShape`
+  (CN44).
+
+**CN58. Edge radius: the ball's own radius** (criterion 153 as amended by the customer,
+2026-12-05).
+- **The round.** R is the ball's radius r_b, read from the pass's ball end mill (no Radius field).
+  A ball whose tip is on the floor with its centre r_b from the finished wall leaves exactly a
+  quarter round of r_b in the wall-to-floor corner.
+- **Path.** The pass's Depth is R (criterion 153), so the pass works in the corner band from
+  floor + R down to the floor.
+  - **Levels.** The pass's Step-down sets the levels, at equal heights, the last with the tip on
+    the floor; there is no Steps field (criterion 153, UX M30). Each level is one contour per item
+    on `offset(area, -r_b)`.
+  - **Why the centre never moves.** Every level keeps the tool centre at r_b from the wall. A
+    higher ball never reaches past the final round, because it is r_b wide and centred higher
+    than the last.
+  - **No scallop.** The last level alone forms the round exactly; the earlier levels only take
+    the band's material in smaller bites.
+  - **The formula.** Criterion 153's `R - sqrt(R^2 - z_k^2)` is the round's surface (where it
+    meets height z_k), not the tool path (finding 5).
+- **The corner is kept for it.** A fillet needs material left in the corner square, r_b wide and
+  r_b high. A flat pass at Offset 0 down to the floor clears that square, and no later pass can
+  put the material back. So an Edge radius pass **reserves its corner**:
+  - every earlier pass of the same Pocket cuts its levels deeper than floor + r_b on `area`
+    offset by an extra -r_b;
+  - a level at exactly floor + r_b is added where the step-downs do not land on it;
+  - the flat floor then meets the ball's touch line r_b from the wall without a step.
+  - **Rejected: a warn check only.** The maker would have to work out the offsets, against the
+    customer's "permit over refuse".
+- **Wrong tool.** A pass whose tool is not a ball end mill gets "Edge radius needs a ball end mill"
+  and is skipped (criterion 153).
+- **Test** (criterion 153's example). The height map's profile equals the quarter circle of 3 mm
+  within 0.05 mm, with a step scallop of 0, and the floor is flat within 0.02 mm. With an 8 mm
+  ball the round is 4 mm, and the reserved band follows the tool.
+
+**CN59. Budgets** (criteria 146 and 157, release, thread CPU time).
+- **Confirmed:**
+  - the Edge path, 300 ms (one offset per level);
+  - the Plunge re-build at a changed Spacing, 200 ms (CN55).
+- **Confirmed on one condition:**
+  - Adaptive, 800 ms (100 x 100 mm, 6 mm tool, 15 %; about 40,000 steps of about 10 trials over
+    about 500 cells);
+  - Plunge with its finish, 400 ms;
+  - the three-pass build, 1.5 s (dominated by Adaptive). With an Edge radius pass, an earlier
+    Adaptive pass runs two walks per item, above and below floor + r_b (CN58), and the probe
+    counts both.
+
+  The plan's first task probes these in release. If one exceeds 80 % of its budget, or the cap of
+  CN52 makes the cell larger than D / 50, the lead brings the numbers to the architect before the
+  walk is built.
+
+**Central files.**
+- **C12:** `curvyo-cnc-core/src/{tools,tool_kind,tool_file,tool_builtins,checks}.rs` and
+  `vcarve_options.rs`.
+- **C13:** `curvyo-cnc-core/src/clearing/` (all files), `job.rs` and `pocket_options.rs`.
+- **C14:** `curvyo-cnc-core/src/clearing/mod.rs` (the area) and `checks.rs`.
+- **C15:** `curvyo-cnc-core/src/{pocket_passes,tool_runs}.rs` and
+  `curvyo-editor-wasm/src/session/cnc/effect.rs`.
+
+**Findings for the PO.**
+1. **Criterion 132:** "no `format_version` change in the library file" cannot hold. The tool record
+   refuses unknown keys, so a V-bit record with `cutting_length_mm` goes to tool format 2 (V-bits
+   only). An older build then shows it as "Needs a newer Curvyo" instead of "Damaged tool".
+2. **Criteria 135, 150 and 156:** keys are always written with their default (S1), not left out at
+   their default. For passes, every key of a pass is written, because Add pass copies. The
+   exception is `depth_mm` on an Edge radius pass: it is left out, because the tool gives it
+   (criterion 153). Criterion 156's key list should say so.
+3. **Criterion 152:** Group by tool groups only *ready* runs (CN57). Rough T1, Floor T2, Edge T1
+   keeps two tool changes; no grouping can move Edge before Floor.
+4. **Criteria 137 and 147:** the height map's 0.25 mm cells (`BASE_CELL_MM`) cannot resolve
+   0.05 mm.
+   - **The fix.** A test-only constructor, `Grid::with_cell(width, height, cell)`, builds the map
+     with a 0.01 mm cell over the test pocket. The app keeps `for_area`.
+   - **Alternative.** The tests could compare the toolpath's swept area by exact offsets instead.
+   - **Default:** the fine grid. It checks through the same sweep the customer sees.
+5. **Criterion 153** (as amended):
+   - **The formula.** `R - sqrt(R^2 - z_k^2)` describes the round's surface, not the ring path.
+     The tool centre stays r_b from the wall on every level (CN58). Read as a centre offset, the
+     formula would put the ball's centre on the wall and gouge it by r_b.
+   - **The scallop** is 0 (no step scallop). Step-down only sets how many bites the band is taken in.
+   - **The corner.** The test's Floor pass at Offset 0 would clear the corner square. The Edge
+     radius pass therefore reserves its corner band from the earlier passes of its Pocket (CN58),
+     and the test stays as written.
+6. **Criterion 143:** Plunge pecks only when the tool has a Cutting length, which in this slice
+   means V-bits only.
+7. **Criterion 140:** "finish engagement at most 40 percent" is the measured maximum from the map,
+   which is at most the Step-over except where a hole's ridge meets a wall.

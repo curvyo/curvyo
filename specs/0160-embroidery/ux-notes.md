@@ -966,3 +966,189 @@ Keys: no new shortcut. Tile Enter opens the place; Install, Update and Show stit
 - Detail bar lines and buttons (28.3); the font's place (28.4); no Remove outside the Fonts tab.
 - The built-in Embroidery tag; the source word rule over the whole library (28.5, 28.6); Info's Source row, raw licence text and "Licence unknown" (28.5, 28.7).
 - Tests against the fixture catalogue: Install, hash mismatch, Update, "No longer in the catalogue", Offline.
+
+## 29. Slice 16: stitch fonts in the library, tidied (criteria 183 to 186)
+
+ux-engineer, 2026-12-05. These are small changes to section 28. The browser, the tab rows and the place keep their anatomy. There is no popup, hint label or success notice.
+
+### 29.1 Specimen, its fallback and the stitch preview (criteria 183, 184)
+
+- **Built state (2026-12-05).** `FontSpecimen.tsx` draws the skeleton bar until the specimen arrives, and keeps it for good when the fetch fails or the SVG cannot be read. A tile then looks as if it were still loading. The cause of the customer's empty tiles is the plan's first task (criterion 183, a to c).
+- **Three states** wherever a specimen is drawn (the tile, the detail bar's box and the place's specimen card):
+
+  | State | Look |
+  |---|---|
+  | Loading | The `--tile-skeleton` bar, as built |
+  | Drawn | The specimen, as built (28.2) |
+  | **No preview** | The fetch failed, the hash differs, or the SVG cannot be read. Shown in the same box with nothing moving: the font's name in the UI font, 14 px `--toolbar-icon`, centred, one line with an ellipsis, and under it "No preview" in 11 px `--panel-muted-fg` (E73). Under 96 px of tile size the name alone. Opening the place or Refresh fetches again |
+
+  This replaces 28.8's row "Specimen fails or its hash differs: the skeleton bar stays".
+- **Order in the tile:** the preview is the tile's top, above the name line, as built (criterion 184's "before the name" holds).
+- **Stitch preview PNG:**
+  - It stays in the font's place, reached by Show stitches, double-click or Enter (E68).
+  - The detail bar's 96 px box shows the specimen. The 1200 x 300 PNG is unreadable at 96 x 24 px (M20).
+
+### 29.2 Frage 515 items (open after PR #573)
+
+These are already specified. Build them as written:
+- **Source words** "catalogue" / "added": 28.6 (E71), shown where a name is shared. The tile's meta line already names the source "Curvyo stitch fonts".
+- **Credit, Sizes, Files rows**: 28.4 item 3.
+  - Built `FontPlace.tsx` draws only Licence, Author and a "Font" facts row.
+  - Add **Font licence**, **Credit**, **Glyphs**, **Sizes** ("75 to 150 %") and **Files** ("450 KB and 38 KB") in 28.4's order.
+  - The "Font" row goes; its facts are Glyphs and Files.
+- **"Licence was X"**: 28.3 line 4, "Update available · licence was MIT", only when the licence changed.
+
+### 29.3 Install all (criteria 185, 186)
+
+- **Place:** the Library tab, on the **"Curvyo stitch fonts" source row**, which is the catalogue's header in the Online section (E74).
+  - A `Download` 24 x 24 action sits between Refresh and Remove. The slot is 80 px, the size the Token action already uses. The ready source has no token action.
+  - It follows the source row's built action visibility.
+  - It is shown while at least two fonts that the tab's search shows are not installed.
+  - The browser gets no button: tiles and cards have none (`0152`). Its state chips change as fonts install.
+- **Tooltip and name:**
+  - Line 1 "Install all", line 2 (muted) "143 fonts, 38 MB": the not-installed fonts the tab's **search** shows, with their total size.
+  - Accessible name "Install all, 143 fonts, 38 megabytes".
+  - Tab: a Right-reachable action cell like Refresh. Ctrl+Enter on the source row presses it.
+- **Running:**
+  - The action becomes **Cancel** (`CircleStop`, name "Cancel install all") in the same cell, not a Tab stop of its own.
+  - The row's count cell reads "Installing 12 of 143" (12 px muted, tabular). The source name ellipsises first, and the tab's polite status region repeats the line at each font.
+  - Each font row shows its own built `LoaderCircle` and then "Installed", exactly as a single Install.
+  - A font installed by hand meanwhile is skipped.
+  - The tab, the browser and the canvas stay usable.
+- **Cancel:** the font being fetched is dropped, and nothing of it is kept. Fonts already installed stay. The count cell returns to the count, with no notice.
+- **End:**
+  - All installed: the count cell returns to the count, and nothing else shows.
+  - Some failed: one row under the source row, 28 px. It shows `CircleAlert` 14 px `--destructive` and "3 not installed: Abril, Bodoni, Cursive" in 12 px, cut with an ellipsis (the whole list in the tooltip and the accessible name), then **Retry** (outline text button 24 px), which retries only those.
+  - The row stays until Retry, Refresh or the next Install all. This failure line is the one notice allowed.
+
+### 29.4 Decisions for veto (Proposal)
+
+- **E73** A failed specimen shows the name in the UI font and "No preview", never an endless skeleton.
+- **E74** Install all is an action of the catalogue's source row in the Library tab. Its filter is the tab's search. The browser's Category facet does not apply.
+- **E75** While running, Cancel takes the action's place and the count cell carries the progress.
+
+### 29.5 Mismatches for the product owner
+
+- **M20** (criterion 184): "a tile's detail shows the stitch preview PNG under the specimen". The detail box is 96 x 96 (narrow 72) and the PNG is 4:1. Proposal: E68 stays, and the stitch preview is in the font's place.
+- **M21** (criterion 185): "the current tag and search filter". The Library tab, where the catalogue's header is, has a search but no tag filter. Proposal: E74, the tab's search only.
+
+## 30. Slice 17: Lettering operation (criteria 187 to 194; Frage 518 A)
+
+ux-engineer, 2026-12-05.
+- Lettering is a **stitch kind like the others**: a Select bar kind button, one row in the Output group whose settings are in its unfolded row, the pill symbol, and its stitches in the Operations and Toolpath views.
+- There is no separate options bar: no embroidery kind has one. The rule "operations are tools with an options bar" is about geometric operations; a stitch kind's options are its row.
+- There is no popup and no hint label.
+
+### 30.1 Glyph and button (criterion 187)
+
+- **Glyph** (E76, 16 grid, 1.5 px strokes as `OperationGlyphs.tsx`):
+  - a capital A from (2, 14) to (7, 2) to (12, 14), with its crossbar at y 10;
+  - a needle as one line from (10, 3) to (15, 15);
+  - its eye as a 1 x 2 px slot at (10.5, 4).
+- The same polyline goes into `operation_symbol.rs` for the pill.
+- **Button:** the last of the group's extra kinds (section 31), after Tartan. Name and tooltip "Lettering". The assistive description is "Assigns to Lettering 1" or "Creates Lettering 1" as every kind has. A press with non-text items selected assigns only the texts.
+
+### 30.2 Row and unfolded row (criterion 188)
+
+**Lines:**
+- Line 2: "Lettering · 2 texts".
+- Line 3: "Font's own stitches · trim between words" when every text is in an Ink/Stitch font. Otherwise "Fill and satin · trim between words", or "Running · trim between words" for single-line fonts only; "Mixed · …" when kinds mix.
+
+**Unfolded, top to bottom** (Value fields as section 20; each change one step "Edit settings"):
+
+| Field | Look and rule |
+|---|---|
+| Thread | The built thread pick of every embroidery kind |
+| **Size** | Value field 228, "%". Shown while the operation holds an Ink/Stitch text (E77); its value is kept otherwise. The bar ends at the font's range from `font.json` (with several fonts, their common range). Validation chip "Size is 75 to 150 %.". A typed value outside the range is clamped to the end, and the chip names the range |
+| **Max width** | 27.1's field, while the operation holds an outline-font text |
+| **Trim** | Strip "Between words" \| "Between letters" \| "Never", 228 |
+| Order block | The built block. Its **Trim after** strip is not drawn on a Lettering row: Trim replaces it (E78) |
+
+### 30.3 Texts not sewn and checks (criteria 187, 189, 191)
+
+All of these are lines of the Output group's checks, at most 70 characters, never blocks:
+- **A stitch-font text in no operation:** the warn check "2 texts are not sewn yet." followed by the outline text button **Add Lettering** (24 px). It creates one Lettering operation holding those texts, one step "Add Lettering" (E79). "Texts" is the text button that selects them. Nothing is created without a press. **Sew** and a Select bar kind press create it as criterion 189 says.
+- **A non-text item in Lettering:** "Lettering 1: 1 item is not a text; not sewn." ("item" is the text button that selects it).
+- **Missing characters:** "Lettering 1: 'ß' and 'Ä' are not in Abril." Each character is listed once; past 70 characters: "Lettering 1: 6 characters are not in Abril." with the list in the tooltip.
+- **A stitch-font text in another stitch kind:** line 3 "Font's own stitches" as built (E61). The new line "Sewn as the font's digitiser made it" is not added (M22).
+
+### 30.4 Stitch preview (criterion 190)
+
+- **Operations view:** the Lettering items draw their stitches as every stitch kind does (criterion 24 look: thread lines, travel muted, the selected item's direction marks), at every zoom (E80). The 60 px letter height is the test's zoom, not a draw threshold.
+- **While the Text tool edits the text,** the stitches redraw after each edit within criterion 194's budget. The old stitches stay until the new ones are ready, with no flicker and no empty frame.
+- **Toolpath view and stitch simulation:** play it as any operation. The readout names it ("Lettering 1").
+
+### 30.5 Decisions for veto (Proposal)
+
+- **E76** The Lettering glyph: an A with a needle.
+- **E77** Size is shown only while the operation holds an Ink/Stitch text.
+- **E78** Lettering's Trim replaces the Order block's Trim after on its row.
+- **E79** "2 texts are not sewn yet." with the button Add Lettering, in place of the instruction "Not sewn yet: add Lettering".
+- **E80** Stitches are drawn at every zoom.
+
+### 30.6 Mismatches for the product owner
+
+- **M22:**
+  - Criterion 189: "Not sewn yet: add Lettering" is an instruction in a text. Proposal: E79, a state plus a button.
+  - Criterion 189's quiet line "Sewn as the font's digitiser made it" repeats the built line 3 "Font's own stitches" (E61). Proposal: keep the built line.
+  - Criterion 187: "Not a text: not sewn" gets the check-line form "Lettering 1: 1 item is not a text; not sewn.".
+- **M23** (criterion 188): Trim overlaps the Order block's built "Trim after" (Automatic, Always, Never). Proposal: E78. The plan maps Between words and Between letters onto the trim builder, and Never onto Trim after = Never.
+
+## 31. Slice 18: the ">>" / "<<" expander (criteria 195 to 197; Frage 519)
+
+ux-engineer, 2026-12-05. These notes amend 20.2 and 26.2: row 2 of the Operation group goes. The design-system rule "Bar overflow" is rewritten for **kind groups** (the Operation group of the Select bar). It applies on every machine page's operation bar (Frage 519 A, widened by the customer, criterion 197). Today only the embroidery and plotter kind groups have rarer kinds (`family_view.rs` `second_row`). Laser and CNC have none, and take the same component when one appears. Bars of mixed controls keep their row 2: the Text row of the Select bar, the Text, Pencil, Pen and Trace bars (E83).
+
+### 31.1 Look and behaviour (criteria 195, 196)
+
+- **Closed:** row 1's kinds, then the expander as the group's last control:
+  - Lucide `ChevronsRight` (">>"), 28 x 28, 16 px at 1.5 px, no pressed fill;
+  - name and tooltip "More stitch kinds" (plotter: "More cut kinds");
+  - `aria-expanded="false"` and `aria-controls` the extra kinds' group.
+- **Open:**
+  - The extra kinds follow **in the same line where the button was**, as `role="group"` "More stitch kinds".
+  - After the last of them comes `ChevronsLeft` ("<<"), "Fewer stitch kinds", `aria-expanded="true"` (E81).
+  - The first extra kind takes the place of ">>", so the eye finds the new kinds where it pressed.
+- **Focus and Tab order:**
+  - A keyboard press moves the focus to the button in its new place (<< after opening, >> after closing). A mouse press returns the focus to the canvas, as built.
+  - Tab order closed: kinds, >>. Open: kinds, extras, <<.
+- Open and close are instant, with no animation. Closed, the extras are not in the DOM or the Tab order.
+- **Stored state:** `curvyo.stitch-kinds-row2` and the plotter's built key keep their names, so a maker's state carries over. They are not in the project and not an undo step.
+- **Extra kinds:**
+  - Embroidery, 12: Manual, Zigzag, E-stitch, Ripple, Pattern stitch, Guided, Meander, Circular, Gradient, Cross stitch, Tartan, Lettering.
+  - Plotter, 5: Wavy, Perforate, Deboss, Engrave line, Foil.
+
+### 31.2 Width and wrapping (criterion 195)
+
+- **Closed:** the embroidery group is 220 px, as built (six kinds and >>).
+- **Open:** 19 cells, 19 x 28 + 18 x 4 = **604 px**.
+- **At 800 px** the group fits in the first line after the switches (64 + 25 + 604 = 693 px). The groups after it (Flip, Guide and the rest) wrap to the next line by whole groups.
+- **At 324 px**, the narrowest bar:
+  - the open group wraps **inside itself** into 36 px lines of at most 9 cells (284 px). Lines start at the group's left edge;
+  - "<<" never stands alone on a line: it is kept with the last kind (E82);
+  - three lines: 9, 8 and 2 cells.
+- **No scroll rail.** A scrolling strip inside the bar hides kinds and breaks the bar's "wraps by whole groups" rule.
+- **Groups after it move** when it opens, and only then. This is the customer's "right beside it": the extras push what follows, and nothing opens in another place. It replaces, for this expander only, the bar rule "no row 1 control moves" (M25).
+- **Entered-group bar:** the same, with the group alone in the bar.
+- **Row 2 separator:** the 1 px separator and the kinds' row 2 are gone. The Text row 2 of the Select bar stays at the bottom of the pill as built.
+
+### 31.3 Decisions for veto (Proposal)
+
+- **E81** `ChevronsRight` / `ChevronsLeft` are the >> and << glyphs. "<<" sits after the last extra kind.
+- **E82** The open group wraps inside itself, "<<" stays with the last kind, and there is no scroll rail.
+- **E83** The inline expander is for kind groups (equal icon buttons). Bars of mixed controls keep row 2.
+
+### 31.4 Mismatches for the product owner
+
+- **M24** (criterion 195): the list of rarer kinds names 9. Built row 2 holds 11 (adding Pattern stitch, Cross stitch and Tartan, slice 13), and Lettering makes 12.
+- **M25** (criterion 196):
+  - "the other groups of the bar are not moved" cannot hold for kinds shown beside the button in a bar where Flip and the rest follow the Operation group. Proposal: they reflow by whole groups when it opens (31.2).
+  - The Tab order "row 1 controls, >>, the extra kinds" becomes "kinds, extras, <<", because the button moves after them.
+- **M26** (criterion 195): "the group scrolls inside its own rail" contradicts the bar's wrap rule. Proposal: E82, wrapping inside the group.
+- **M27** (criterion 197): the remaining difference (the Text, Pencil, Pen and Trace bars keep row 2) is stated as a rule by E83: kind groups get ">>", bars of mixed controls keep row 2. Proposal: no `docs/technical-debt.md` entry, because the two looks serve two kinds of content. Laser and CNC have no rarer kinds today, so only embroidery and plotter change.
+
+### 31.5 Implementer checklist (slices 16 to 18)
+
+- The specimen's No preview state in the tile, the detail box and the place. The place's rows Font licence, Credit, Glyphs, Sizes and Files. The source words and "licence was X" as 28.3 and 28.6.
+- Install all on the source row: tooltip, Cancel, progress in the count cell, the failure row with Retry, no notice on success.
+- Lettering: glyph in both glyph files, the kind button, the row's lines and fields, Trim replacing Trim after, the checks with Add Lettering, stitches in both views.
+- The >> / << expander in `OperationKindGroup` for embroidery and plotter: in-group wrap, the "<<" pair rule, focus, and removal of `OperationKindRow2` and its separator.

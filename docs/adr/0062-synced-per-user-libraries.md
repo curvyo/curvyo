@@ -17,6 +17,8 @@ vetoable at the demo.
 
 **Note ([ADR 0093](0093-material-test-picks-and-round-engrave-cells.md), proposed 2026-11-26, spec `0146`):** decision 5 unchanged: material picks ride the record text, newest `modified` wins, the loser is kept as a conflict copy. Decision 6 (as amended by `0116` P2): the material text cap follows the record limit to 640 KiB.
 
+**Note ([ADR 0101](0101-deletable-built-in-machines-as-a-synced-hidden-set.md), proposed 2026-12-05, `needs-customer`, spec `0171`):** decision 2: one more map, `hidden_machines`. Its keys are built-in ids (not UUIDs) and its values the register `true`. It only grows, merges by union and has no per-item toggle. The list format stays 2, so older builds never read the map.
+
 ## Context
 
 The maker's three libraries are per-user data on each computer: installed Curvyo fonts (file bytes
