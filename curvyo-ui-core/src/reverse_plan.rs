@@ -96,6 +96,7 @@ pub fn reverse_plan(
 }
 
 #[cfg(test)]
+#[allow(clippy::cast_precision_loss)]
 mod tests {
     use curvyo_document_core::{NewAnchor, Point};
 
@@ -130,7 +131,7 @@ mod tests {
             height: curvyo_document_core::Length::from_mm(5.0),
         });
         let plan = reverse_plan(&document, &[rect], &[]);
-        assert!(plan.targets.is_empty());
+        assert_eq!(plan.targets, vec![]);
         assert_eq!(plan.not_paths, 1);
     }
 

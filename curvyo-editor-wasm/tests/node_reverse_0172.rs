@@ -2,7 +2,12 @@
 //! criteria 20, 25, 27 to 29, 31, 33): one step for many paths, the disabled state, Ctrl+Z, and the
 //! view flag that is never written.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::float_cmp)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::float_cmp,
+    clippy::cast_possible_truncation
+)]
 
 use curvyo_document_core::{
     AnchorId, Document, Length, NewAnchor, NodeId, Point, RectBounds, pack, unpack,

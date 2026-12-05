@@ -532,6 +532,7 @@ pub enum Tool {
 }
 
 /// One open document's whole editing session.
+#[allow(clippy::struct_excessive_bools)] // one flag per independent view or mode switch
 pub struct Session {
     document: Document,
     /// The document's Loro peer id, the sender of what it shares (ADR 0031 decision 4).
