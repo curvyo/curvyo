@@ -156,3 +156,24 @@ fn c175_the_sets_view_has_a_card_for_the_font_catalogue_and_a_ready_card() {
     assert_eq!(words.line, "1 font");
     let _ = browser.query(&BrowseState::default());
 }
+
+/// The Frage 515 rows of a font's place (UX notes 28.4): the credit, the size range and the files
+/// kept come from the index entry; rows the entry has no value for stay empty.
+#[test]
+fn f515_the_place_rows_come_from_the_index_entry() {
+    let entry = catalogue().fonts[0].clone();
+    let mut browser = Browser::new(list_with(&HashMap::new(), false));
+    let answer = browser.query(&BrowseState::default());
+    let tile = browser.tile(answer.order[0]).unwrap();
+    assert_eq!(tile.glyphs, entry.glyphs);
+    assert_eq!(
+        tile.font_facts.sizes,
+        format!("{} to {} %", entry.scale_percent[0], entry.scale_percent[1])
+    );
+    assert_eq!(tile.font_facts.credit, entry.credit.unwrap_or_default());
+    assert!(
+        tile.font_facts.files.contains(" and "),
+        "{}",
+        tile.font_facts.files
+    );
+}

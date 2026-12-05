@@ -23,6 +23,11 @@ export interface FontPlaceOf {
   licenceUrl: string;
   author: string;
   facts: string;
+  fontLicence: string;
+  credit: string;
+  glyphs: number;
+  sizes: string;
+  files: string;
 }
 
 /** What lives for the session only (UX G7). */

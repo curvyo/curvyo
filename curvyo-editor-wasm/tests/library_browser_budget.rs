@@ -114,6 +114,7 @@ fn list() -> BrowseList {
                 author: String::new(),
                 install: String::new(),
                 glyphs: 0,
+                font_facts: curvyo_ui_core::library_browser::FontFacts::default(),
             }
         })
         .collect();
@@ -260,6 +261,7 @@ fn icon(name: &str) -> BrowseItem {
         author: String::new(),
         install: String::new(),
         glyphs: 0,
+        font_facts: curvyo_ui_core::library_browser::FontFacts::default(),
     }
 }
 

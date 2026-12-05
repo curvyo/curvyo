@@ -129,6 +129,7 @@ const FEED_KEYS = ["feed_mm_min", "plunge_mm_min", "rpm", "step_down_mm"] as con
 const TOOL_FIELDS: { label: string; unit: string; key: Exclude<keyof CncTool["numbers"], "kind">; kinds: readonly ToolKind[] }[] = [
   { label: "Angle", unit: "°", key: "angle_deg", kinds: ["v_bit"] },
   { label: "Diameter", unit: "mm", key: "diameter_mm", kinds: ["flat", "ball", "v_bit", "drill"] },
+  { label: "Cutting length", unit: "mm", key: "cutting_length_mm", kinds: ["v_bit"] },
   { label: "Tip", unit: "mm", key: "tip_mm", kinds: ["v_bit"] },
   { label: "Flutes", unit: "", key: "flutes", kinds: ["flat", "ball"] },
   { label: "Feed", unit: "mm/min", key: "feed_mm_min", kinds: ["flat", "ball", "v_bit"] },
@@ -300,6 +301,9 @@ export function CncToolsTab({ view, workbenches, library, onReturnFocus }: Famil
           <div className="flex flex-col gap-1 border-l-2 border-[var(--editor-accent)] pl-3">
             {/* A built-in's size is the row's second line already: its body starts at the feeds
                 (UX review 2026-12 R4). */}
+            {!own && kind === "v_bit" && typeof tool.numbers.cutting_length_mm === "number" ? (
+              <p className={MUTED}>Cutting length {tool.numbers.cutting_length_mm} mm</p>
+            ) : null}
             {own ? (
               <div className="flex flex-wrap gap-1">
                 {TOOL_FIELDS.filter((f) => f.kinds.includes(kind) && !(FEED_KEYS as readonly string[]).includes(f.key)).map((f) =>

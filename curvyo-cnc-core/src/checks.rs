@@ -146,6 +146,23 @@ pub fn uncut_middle_text(n: usize) -> String {
     }
 }
 
+/// The warn check of a V-carve `name` whose Max depth `depth` mm is deeper than its bit cuts
+/// (`limit` mm, the cutting length; criteria 133 and 134): with "Go deeper than the bit" on it
+/// says the exception stands, off it says the stored value is too deep for the bit.
+#[must_use]
+pub fn deeper_than_bit_text(name: &str, depth: f64, limit: f64, go_deeper: bool) -> String {
+    let mm = |v: f64| format!("{}", (v * 1000.0).round() / 1000.0);
+    if go_deeper {
+        format!("{name} goes deeper than the bit cuts ({} mm).", mm(limit))
+    } else {
+        format!(
+            "{name}: Max depth {} mm is deeper than the bit cuts ({} mm).",
+            mm(depth),
+            mm(limit)
+        )
+    }
+}
+
 /// The warn line of a Profile's `n` tool paths covered by their tabs (criterion 51, `0139`
 /// criterion 10): "1 path is covered by tabs and cuts nothing."
 #[must_use]
@@ -254,5 +271,26 @@ mod tests {
         }
         // Clockwise from the east the first half runs south, the second north: both bulge.
         assert_eq!(outside_work_area(&clockwise, area(55.0)), [0]);
+    }
+}
+
+#[cfg(test)]
+mod depth_tests {
+    use super::deeper_than_bit_text;
+
+    /// Criteria 133 and 134: the two words of the warn check, at most 70 characters.
+    #[test]
+    fn c133_the_deeper_than_bit_checks_read_as_the_spec_says() {
+        let stored = deeper_than_bit_text("V-carve 1", 20.0, 12.7, false);
+        assert_eq!(
+            stored,
+            "V-carve 1: Max depth 20 mm is deeper than the bit cuts (12.7 mm)."
+        );
+        let allowed = deeper_than_bit_text("V-carve 1", 20.0, 12.7, true);
+        assert_eq!(
+            allowed,
+            "V-carve 1 goes deeper than the bit cuts (12.7 mm)."
+        );
+        assert!(stored.len() <= 70 && allowed.len() <= 70);
     }
 }

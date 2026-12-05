@@ -103,6 +103,12 @@ mm_unit!(
 );
 
 mm_unit!(
+    /// A V-bit's cutting length in mm, 0.1 to 100: how deep its flute cuts (criterion 132).
+    CuttingLength,
+    0.1,
+    100.0
+);
+mm_unit!(
     /// The probe plate's thickness in mm, 0 to 50 (criterion 76).
     PlateMm,
     0.0,

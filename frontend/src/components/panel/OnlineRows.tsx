@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronRight,
   CircleAlert,
+  CircleStop,
   FileText,
   Globe,
   GitBranch,
@@ -19,10 +20,10 @@ import {
   RefreshCw,
   Search,
   TriangleAlert,
-  Type,
   WifiOff,
   X,
 } from "lucide-react";
+import { FontSpecimen } from "@/components/libraryBrowser/FontSpecimen";
 import { GLYPH } from "@/components/ui/looks";
 import { type KeyboardEvent, useEffect, useState } from "react";
 
@@ -99,6 +100,12 @@ export interface OnlineHandlers {
   installFont: (row: LibraryRow) => void;
   /** Refresh of a source row. */
   refresh: (row: LibraryRow) => void;
+  /** Install all of a stitch font source row (criterion 185). */
+  installAll: (row: LibraryRow) => void;
+  /** Cancel of a running Install all. */
+  cancelInstallAll: () => void;
+  /** The running Install all: its source and progress. */
+  installing: { source: string; done: number; total: number } | null;
   /** Change token or Add token of a source row: opens the token form. */
   token: (row: LibraryRow) => void;
   /** Remove of a source row (armed first). */
@@ -281,7 +288,9 @@ export function OnlineRowContent({ row, handlers: h }: { row: LibraryRow; handle
     return (
       <>
         <span className="library-chevron" aria-hidden="true" />
-        <Type {...GLYPH} aria-hidden="true" />
+        <span className="flex h-7 shrink-0 items-center justify-center overflow-hidden" style={{ width: 96 }}>
+          <FontSpecimen host={row.source} path={row.path.join("/")} name={row.name} width={96} height={24} />
+        </span>
         <span className="library-names">
           <span className="library-name">
             <span className="library-name-text">{row.name}</span>
@@ -398,9 +407,11 @@ export function OnlineSourceCells({ row, handlers: h }: { row: LibraryRow; handl
     return null;
   }
   const running = h.refreshing.has(row.source);
+  const installing = h.installing?.source === row.source ? h.installing : null;
+  const all = extra.install_all;
   return (
     <>
-      <span className="library-count">{extra.state}</span>
+      <span className="library-count">{installing ? `Installing ${Math.min(installing.done + 1, installing.total)} of ${installing.total}` : extra.state}</span>
       <Tooltip side="left" content="Refresh">
         <button
           type="button"
@@ -415,6 +426,37 @@ export function OnlineSourceCells({ row, handlers: h }: { row: LibraryRow; handl
           <RefreshCw {...GLYPH} className={running ? "motion-safe:animate-spin" : undefined} />
         </button>
       </Tooltip>
+      {installing ? (
+        <Tooltip side="left" content="Cancel install all">
+          <button
+            type="button"
+            className="library-action library-action-shown"
+            aria-label="Cancel install all"
+            tabIndex={-1}
+            onClick={(event) => {
+              event.stopPropagation();
+              h.cancelInstallAll();
+            }}
+          >
+            <CircleStop {...GLYPH} />
+          </button>
+        </Tooltip>
+      ) : all ? (
+        <Tooltip side="left" content={`Install all\n${all.label}`}>
+          <button
+            type="button"
+            className="library-action"
+            aria-label={`Install all, ${all.label.replace(", ", ", ")}`}
+            tabIndex={-1}
+            onClick={(event) => {
+              event.stopPropagation();
+              h.installAll(row);
+            }}
+          >
+            <Download {...GLYPH} />
+          </button>
+        </Tooltip>
+      ) : null}
       {extra.token.action ? (
         <Tooltip side="left" content={extra.token.action}>
           <button

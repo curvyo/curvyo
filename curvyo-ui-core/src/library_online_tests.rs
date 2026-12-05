@@ -1,4 +1,5 @@
 use super::*;
+use curvyo_library_core::FontCatalogueEntry;
 use curvyo_library_core::{SetListing, parse_collections, parse_search};
 
 fn fixture(name: &str) -> Vec<u8> {
@@ -648,4 +649,75 @@ fn c179_a_font_missing_from_the_index_keeps_a_row() {
     assert_eq!(gone.kind, RowKind::Font);
     assert_eq!(gone.line, "No longer in the catalogue");
     assert_eq!(gone.online.as_ref().unwrap().font_action, "installed");
+}
+
+fn three_font_rows(fonts: HashMap<String, FontInstall>, query: &str) -> Vec<LibraryRow> {
+    let mut catalogue = font_catalogue();
+    let first = catalogue.fonts[0].clone();
+    catalogue.fonts.clear();
+    for (id, name) in [("one", "Alpha"), ("two", "Beta"), ("three", "Gamma")] {
+        catalogue.fonts.push(FontCatalogueEntry {
+            path: format!("fonts/{id}"),
+            name: name.to_owned(),
+            ..first.clone()
+        });
+    }
+    let held = Held {
+        catalogue: Some(catalogue),
+        fonts,
+        ..Held::git()
+    };
+    let key = "s:online:https://example.org/cat/\u{1f}".to_owned();
+    let expanded = open(&key);
+    online_rows(&held.view(SourceKind::Git, None, &expanded, query, false))
+}
+
+fn install_all_of(rows: &[LibraryRow]) -> Option<InstallAll> {
+    rows.iter()
+        .find(|r| r.kind == RowKind::Source)
+        .and_then(|r| r.online.as_ref())
+        .and_then(|o| o.install_all.clone())
+}
+
+/// `specs/0160-embroidery` criterion 185: the source row offers Install all while at least two
+/// fonts the search shows are not installed, naming their count and total size, and lists them.
+#[test]
+fn c185_install_all_lists_the_fonts_not_installed_that_the_search_shows() {
+    let size = font_catalogue().fonts[0].ttf_size + font_catalogue().fonts[0].stitch_size;
+    let all = install_all_of(&three_font_rows(HashMap::new(), "")).unwrap();
+    assert_eq!(all.count, 3);
+    assert_eq!(all.size, size_text(size * 3));
+    assert_eq!(all.label, format!("3 fonts, {}", size_words(size * 3)));
+    let paths: Vec<&str> = all.items.iter().map(|i| i.path.as_str()).collect();
+    assert_eq!(paths, ["fonts/one", "fonts/two", "fonts/three"]);
+
+    // An installed font and an Update are not "not installed"; a failed Install still is.
+    let held = HashMap::from([
+        ("fonts/one".to_owned(), FontInstall::Installed),
+        ("fonts/two".to_owned(), FontInstall::Update),
+    ]);
+    assert_eq!(
+        install_all_of(&three_font_rows(held, "")),
+        None,
+        "one left is not enough"
+    );
+    let failed = HashMap::from([(
+        "fonts/one".to_owned(),
+        FontInstall::Failed {
+            failure: Failure::Mismatch,
+            update: false,
+        },
+    )]);
+    assert_eq!(
+        install_all_of(&three_font_rows(failed, "")).unwrap().count,
+        3
+    );
+
+    // The tab's search narrows it.
+    assert_eq!(
+        install_all_of(&three_font_rows(HashMap::new(), "Alpha")),
+        None
+    );
+    let two = install_all_of(&three_font_rows(HashMap::new(), "a")).unwrap();
+    assert!(two.count >= 2);
 }

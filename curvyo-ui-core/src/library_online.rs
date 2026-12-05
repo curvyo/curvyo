@@ -10,8 +10,8 @@ use curvyo_library_core::{
 };
 
 use crate::library_index::IndexedDocument;
-use crate::library_online_fonts::push_fonts;
 pub use crate::library_online_fonts::{FontInstall, failure_line as font_failure_line};
+use crate::library_online_fonts::{install_all, push_fonts};
 use crate::library_online_icons::push_iconify;
 use crate::library_online_templates::push_templates;
 pub use crate::library_online_text::*;
@@ -56,6 +56,28 @@ pub struct TokenMark {
     pub attention: bool,
 }
 
+/// The fonts Install all of a catalogue source row would install.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct InstallAll {
+    /// How many fonts.
+    pub count: usize,
+    /// Their total download size ("38.2 MB").
+    pub size: String,
+    /// The tooltip's second line and the spoken name's tail: "143 fonts, 38 megabytes".
+    pub label: String,
+    /// The fonts, in the index's order.
+    pub items: Vec<InstallItem>,
+}
+
+/// One font of Install all.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct InstallItem {
+    /// The font's catalogue path, `fonts/<id>`.
+    pub path: String,
+    /// The font's name.
+    pub name: String,
+}
+
 /// What an online row adds to a [`LibraryRow`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct OnlineExtra {
@@ -83,6 +105,8 @@ pub struct OnlineExtra {
     pub font_note: String,
     /// A stitch font row's action: `install`, `update`, `installed` or empty.
     pub font_action: String,
+    /// A catalogue source row's Install all (`specs/0160-embroidery` criterion 185).
+    pub install_all: Option<InstallAll>,
     /// Whether a template has a thumbnail to fetch.
     pub thumbnail: bool,
     /// Whether Load is offered.
@@ -274,6 +298,7 @@ fn push_source(rows: &mut Vec<LibraryRow>, source: &OnlineSourceView<'_>, view: 
             host,
             state,
             refresh: true,
+            install_all: install_all(source, view.query),
             token: TokenMark {
                 private: source.token,
                 action: match (user_git, source.token) {

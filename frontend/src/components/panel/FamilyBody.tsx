@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Activity, Anchor, Dices, Equal, FlipHorizontal2, Grid3x3, Layers, Minus, Plus, RotateCcw, RotateCw, Route, Rows3, Shapes, Square, SquareDashed, X } from "lucide-react";
+import { Activity, Anchor, ArrowDownToLine, Dices, Equal, FlipHorizontal2, Grid3x3, Layers, Minus, Plus, RotateCcw, RotateCw, Route, Rows3, Shapes, Square, SquareDashed, X } from "lucide-react";
 
 import { RowTrash } from "@/components/panel/FontTreeRows";
 import { MaterialPick } from "@/components/panel/MaterialPick";
@@ -1120,7 +1120,17 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
           />
         ) : null}
         {carve ? (
-          field(MAX_DEPTH, values)
+          <>
+            {field(MAX_DEPTH, values)}
+            {/* `0161` 27.2: the deliberate exception, directly under Max depth; off by default. */}
+            <ToggleButton
+              icon={ArrowDownToLine}
+              label="Go deeper than the bit"
+              pressed={values.go_deeper === true}
+              onPressedChange={(on) => onEdit("go_deeper", on ? "true" : "false")}
+              onReturnFocus={onReturnToRow}
+            />
+          </>
         ) : (
           <div className={ROW}>
             {field(DEPTH, values)}

@@ -32,6 +32,8 @@ export interface CncTool {
     /** A V-bit's angle and tip. */
     angle_deg?: number;
     tip_mm?: number;
+    /** A V-bit's cutting length (`0161` criterion 132). */
+    cutting_length_mm?: number;
     feed_mm_min?: number;
     plunge_mm_min: number;
     rpm: number;

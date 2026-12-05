@@ -47,7 +47,7 @@ import { TileGroup } from "@/components/TileGroup";
 import type { TileSlot } from "@/lib/tilingText";
 import { RatioSlider } from "@/components/RatioSlider";
 import { RATIO_SLIDER_NAMES } from "@/lib/sliderNames";
-import { OperationKindGroup, OperationKindRow2 } from "@/components/OperationKindGroup";
+import { OperationKindGroup } from "@/components/OperationKindGroup";
 import { enteredBarShown } from "@/lib/kindButtons";
 import type { KindButton } from "@/lib/operationsView";
 import type { SelectBarState } from "@/hooks/useEditorSession";
@@ -969,12 +969,11 @@ export function SelectToolbar({
     groups.push(<div key="width-edit">{widthEdit}</div>);
   }
   const kindButtons = operationKinds && enteredBarShown(operationKinds.buttons) ? operationKinds.buttons : null;
-  // `specs/0160` 20.2: the Operation group's own expander and row 2, above the text options.
+  // `specs/0160` 31: the Operation group's own ">>" / "<<" expander (criteria 195 to 197).
   const kindsRow2 =
     operationKinds?.row2 && kindButtons?.some((k) => k.secondRow)
       ? { ...operationKinds.row2, controls: kindsRow2Id }
       : undefined;
-  const kindsRow2Shown = kindsRow2?.open === true && kindButtons !== null && operationKinds !== undefined;
   // Inside an entered laser group the bar holds only the Operation group, and is absent with no
   // member selected (`ux-notes.md` 4.2, M3).
   if (operationKinds?.entered) {
@@ -998,7 +997,6 @@ export function SelectToolbar({
             }}
           />
         </div>
-        {kindsRow2Shown ? <OperationKindRow2 id={kindsRow2Id} kinds={kindButtons} onPress={operationKinds.onPress} /> : null}
       </div>
     );
   }
@@ -1083,9 +1081,6 @@ export function SelectToolbar({
         </BarGroup>
       ))}
     </div>
-    {kindsRow2Shown && kindButtons && operationKinds ? (
-      <OperationKindRow2 id={kindsRow2Id} kinds={kindButtons} onPress={operationKinds.onPress} />
-    ) : null}
     {textBar && textShown && textRow2?.open && onSetTextWritingMode && onSetTextOrientation ? (
       <TextRow2 id={row2Id} role="group">
         <TextRow2Groups

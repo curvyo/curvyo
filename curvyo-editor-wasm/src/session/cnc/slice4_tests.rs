@@ -107,7 +107,8 @@ fn c48_c52_v_carve_takes_v_bits_only_and_its_row_reads_the_bit_and_max_depth() {
     assert_eq!(s.edit_cnc_setting(profile, "tool", &ball), Ok(true));
     assert_eq!(
         s.edit_cnc_setting(carve, "max_depth_mm", "0"),
-        Err("Max depth is 0.1 to 60.0 mm.".to_owned())
+        // Criterion 133: the limit is the bit's cutting length now, not the Z travel.
+        Err("Max depth is 0.1 to 12.7 mm.".to_owned())
     );
     assert_eq!(s.edit_cnc_setting(carve, "max_depth_mm", "10"), Ok(true));
     assert_eq!(
@@ -228,6 +229,45 @@ fn c53_a_strip_wider_than_the_bit_reaches_warns_and_does_not_block() {
     assert!(c.uncut && (c.r_cap - 5.0).abs() < 1e-9);
     // The look: the region minus its middle, two rings of the band.
     assert!(checked.ops[0][0].effect.band.len() >= 2);
+}
+
+/// `specs/0161-cnc-output` criteria 132 to 134: a V-carve's Max depth stops at its bit's cutting
+/// length; "Go deeper than the bit" lifts it to the Z travel and the warn check says so; a tool
+/// change to a shorter bit keeps the stored value and warns.
+#[test]
+fn c133_max_depth_stops_at_the_cutting_length_and_go_deeper_lifts_it() {
+    let mut s = cnc();
+    let a = rect(&mut s, 20.0, 20.0, 100.0, 10.0);
+    let carve = press(&mut s, "v_carve", &[a]);
+    // The built-in V 90 degree 12.7 mm cuts 12.7 mm.
+    assert_eq!(row(&s, carve)["numbers"]["maxDepth"], 12.7);
+    let v = s.add_cnc_tool("v_bit", [7; 16]).unwrap();
+    assert_eq!(s.edit_cnc_tool(&v, "cutting_length_mm", "4"), Ok(true));
+    assert_eq!(s.edit_cnc_setting(carve, "tool", &v), Ok(true));
+    assert_eq!(row(&s, carve)["numbers"]["maxDepth"], 4.0);
+    assert_eq!(
+        s.edit_cnc_setting(carve, "max_depth_mm", "5"),
+        Err("Max depth is 0.1 to 4.0 mm.".to_owned())
+    );
+    assert_eq!(s.edit_cnc_setting(carve, "go_deeper", "on"), Ok(true));
+    assert_eq!(row(&s, carve)["numbers"]["go_deeper"], true);
+    assert_eq!(row(&s, carve)["numbers"]["maxDepth"], 60.0);
+    assert_eq!(s.edit_cnc_setting(carve, "max_depth_mm", "5"), Ok(true));
+    assert!(
+        texts(&s).contains(&"V-carve 1 goes deeper than the bit cuts (4 mm).".to_owned()),
+        "{:?}",
+        texts(&s)
+    );
+    // Off again with the value kept: the stored value is not rewritten, the check names it.
+    assert_eq!(s.edit_cnc_setting(carve, "go_deeper", "off"), Ok(true));
+    assert_eq!(row(&s, carve)["numbers"]["max_depth_mm"], 5.0);
+    assert!(
+        texts(&s)
+            .contains(&"V-carve 1: Max depth 5 mm is deeper than the bit cuts (4 mm).".to_owned()),
+        "{:?}",
+        texts(&s)
+    );
+    assert_eq!(view(&s)["exportAllowed"], true, "a warning, never a block");
 }
 
 fn undo_name(s: &mut Session) -> String {

@@ -51,6 +51,9 @@ pub struct OperationSettings {
     pub tab_height: TabHeight,
     /// Whether a Profile places no automatic tabs on inner shapes (`0139` criterion 3).
     pub tab_skip_inner: bool,
+    /// A V-carve's "Go deeper than the bit": its Max depth may pass the bit's cutting length, up
+    /// to the Z travel (criterion 134).
+    pub go_deeper: bool,
 }
 
 /// `mm`, at most `max_mm`, as a depth; else the smallest depth.
@@ -82,6 +85,11 @@ fn peck_fits(peck: f64, depth: Depth) -> bool {
     peck.abs() < 1e-9 || (0.1 - 1e-9..=depth.get() + 1e-9).contains(&peck)
 }
 
+/// A depth limit as the field messages say it: "12.7", "60.0".
+fn limit_text(mm: f64) -> String {
+    format!("{mm:.1}")
+}
+
 /// The first tool of `tools` that `kind` on `side` takes, else the first.
 #[must_use]
 pub fn first_tool_for(kind: OpKind, side: Side, tools: &[Tool]) -> Option<&Tool> {
@@ -98,14 +106,17 @@ impl OperationSettings {
     /// width and 1.5 mm height.
     #[must_use]
     pub fn new(kind: OpKind, tool: &Tool, max_depth_mm: f64) -> Self {
-        let depth = depth_at_most(
-            if kind == OpKind::Profile {
-                DEFAULT_DEPTH_MM
-            } else {
-                KIND_DEPTH_MM
-            },
-            max_depth_mm,
-        );
+        let wanted = if kind == OpKind::Profile {
+            DEFAULT_DEPTH_MM
+        } else {
+            KIND_DEPTH_MM
+        };
+        // A V-carve starts at the smaller of 3 mm and its bit's cutting length (criterion 133).
+        let wanted = match (kind, tool.cutting_depth()) {
+            (OpKind::VCarve, Some(cut)) => wanted.min(cut),
+            _ => wanted,
+        };
+        let depth = depth_at_most(wanted, max_depth_mm);
         Self {
             kind,
             side: Side::Outside,
@@ -122,7 +133,23 @@ impl OperationSettings {
             tab_width: TabWidth::new(DEFAULT_TAB_WIDTH_MM).unwrap_or_else(|| unreachable!()),
             tab_height: height_at_most(DEFAULT_TAB_HEIGHT_MM, depth),
             tab_skip_inner: false,
+            go_deeper: false,
         }
+    }
+
+    /// The deepest value the depth field takes: the Z travel (`max_depth_mm`), and for a V-carve
+    /// without "Go deeper than the bit" at most its V-bit's cutting length (criterion 133). The
+    /// limit is a field range, never a read clamp: a stored value above it is kept.
+    #[must_use]
+    pub fn depth_limit(&self, tools: &[Tool], max_depth_mm: f64) -> f64 {
+        if self.kind != OpKind::VCarve || self.go_deeper {
+            return max_depth_mm;
+        }
+        tools
+            .iter()
+            .find(|t| t.id == self.tool)
+            .and_then(Tool::cutting_depth)
+            .map_or(max_depth_mm, |cut| cut.min(max_depth_mm))
     }
 
     /// Whether these numbers take a tool of `kind` (criteria 35, 48).
@@ -187,6 +214,11 @@ impl OperationSettings {
         });
         out.peck = peck_at_most(DEFAULT_PECK_MM, out.depth);
         let tab_damage = out.read_tabs(options);
+        if kind == OpKind::VCarve {
+            take(options, "go_deeper", &mut |v| {
+                v.as_bool().map(|b| out.go_deeper = b).is_some()
+            });
+        }
         take(options, "step_over_pct", &mut |v| {
             v.as_f64()
                 .and_then(StepOverPct::new)
@@ -291,7 +323,9 @@ impl OperationSettings {
                 map.insert("tab_height_mm".into(), Value::from(self.tab_height.get()));
                 map.insert("tab_skip_inner".into(), Value::from(self.tab_skip_inner));
             }
-            OpKind::VCarve => {}
+            OpKind::VCarve => {
+                map.insert("go_deeper".into(), Value::from(self.go_deeper));
+            }
         }
         map.insert("tool".into(), Value::from(self.tool.as_str()));
         if self.has("direction") {
@@ -318,7 +352,7 @@ impl OperationSettings {
         match field {
             "tool" | "plunge_mm_min" => true,
             "depth_mm" => self.kind != OpKind::VCarve,
-            "max_depth_mm" => self.kind == OpKind::VCarve,
+            "max_depth_mm" | "go_deeper" => self.kind == OpKind::VCarve,
             "side" | "tab_count" | "tab_width_mm" | "tab_height_mm" | "tab_skip_inner" => {
                 self.kind == OpKind::Profile
             }
@@ -377,10 +411,12 @@ impl OperationSettings {
                 } else {
                     "Max depth"
                 };
+                // A V-carve stops at its bit's cutting length unless it may go deeper (criterion 133).
+                let limit = self.depth_limit(tools, max_depth_mm);
                 out.depth = number
-                    .filter(|d| *d <= max_depth_mm + 1e-9)
+                    .filter(|d| *d <= limit + 1e-9)
                     .and_then(Depth::new)
-                    .ok_or_else(|| format!("{name} is 0.1 to {max_depth_mm:.1} mm."))?;
+                    .ok_or_else(|| format!("{name} is 0.1 to {} mm.", limit_text(limit)))?;
                 out.peck = peck_at_most(out.peck.get(), out.depth);
                 out.tab_height = height_at_most(out.tab_height.get(), out.depth);
             }
@@ -401,6 +437,13 @@ impl OperationSettings {
                     .filter(|h| *h <= self.depth.get() + 1e-9)
                     .and_then(TabHeight::new)
                     .ok_or_else(|| format!("Height is 0.1 to {:.1} mm.", self.depth.get()))?;
+            }
+            "go_deeper" => {
+                out.go_deeper = match text.as_str() {
+                    "true" | "on" => true,
+                    "false" | "off" => false,
+                    _ => return Err(String::new()),
+                };
             }
             "tab_skip_inner" => {
                 out.tab_skip_inner = match text.as_str() {
@@ -616,5 +659,72 @@ mod tests {
         assert_eq!(s.peck_depths(), [2.0, 4.0, 5.0]);
         s.peck = Peck::new(0.0).unwrap();
         assert_eq!(s.peck_depths(), [5.0]);
+    }
+
+    /// Criteria 133 and 134: a V-carve's Max depth stops at its bit's cutting length unless
+    /// "Go deeper than the bit" is on; the default is the smaller of 3 mm and the length; a
+    /// stored value above the limit is kept as stored.
+    #[test]
+    fn c133_a_v_carve_stops_at_the_cutting_length_unless_it_may_go_deeper() {
+        let mut v = Tool::new_of(ToolKind::VBit, "v");
+        v.cutting_length = crate::units::CuttingLength::new(2.0);
+        let tools = [v.clone()];
+        let carve = OperationSettings::new(OpKind::VCarve, &v, 60.0);
+        assert_eq!(carve.depth.get(), 2.0, "the smaller of 3 mm and the length");
+        let long = Tool::new_of(ToolKind::VBit, "long");
+        assert_eq!(
+            OperationSettings::new(OpKind::VCarve, &long, 60.0)
+                .depth
+                .get(),
+            3.0
+        );
+        assert_eq!(carve.depth_limit(&tools, 60.0), 2.0);
+        assert_eq!(
+            carve.edit("max_depth_mm", "2.5", &tools, 60.0),
+            Err("Max depth is 0.1 to 2.0 mm.".to_owned())
+        );
+        assert_eq!(
+            carve
+                .edit("max_depth_mm", "1.5", &tools, 60.0)
+                .unwrap()
+                .depth
+                .get(),
+            1.5
+        );
+        let deeper = carve.edit("go_deeper", "on", &tools, 60.0).unwrap();
+        assert!(deeper.go_deeper);
+        assert_eq!(deeper.depth_limit(&tools, 60.0), 60.0);
+        assert_eq!(
+            deeper
+                .edit("max_depth_mm", "20", &tools, 60.0)
+                .unwrap()
+                .depth
+                .get(),
+            20.0
+        );
+        assert_eq!(
+            deeper.edit("max_depth_mm", "61", &tools, 60.0),
+            Err("Max depth is 0.1 to 60.0 mm.".to_owned())
+        );
+        // Written always for a V-carve, read back; other kinds have none.
+        assert_eq!(carve.options().get("go_deeper"), Some(&Value::Bool(false)));
+        let stored = deeper.edit("max_depth_mm", "20", &tools, 60.0).unwrap();
+        let (back, damaged) = OperationSettings::read(
+            OpKind::VCarve,
+            &stored.options(),
+            &stored.settings(),
+            &tools,
+            60.0,
+        );
+        assert_eq!((back.depth.get(), back.go_deeper, damaged), (20.0, true, 0));
+        // Switched off with a value above the limit, the value stays (the warn check names it).
+        let off = stored.edit("go_deeper", "off", &tools, 60.0).unwrap();
+        assert_eq!((off.depth.get(), off.go_deeper), (20.0, false));
+        let pocket = OperationSettings::new(OpKind::Pocket, &Tool::default_with_id("f"), 60.0);
+        assert!(pocket.options().get("go_deeper").is_none());
+        assert_eq!(
+            pocket.edit("go_deeper", "on", &[], 60.0),
+            Err(String::new())
+        );
     }
 }

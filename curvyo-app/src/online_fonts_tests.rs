@@ -284,6 +284,30 @@ fn c177_the_pictures_are_checked_and_fetched_once() {
     );
 }
 
+/// Criterion 183: a picture that failed (offline, a busy host) is asked again by the next tile
+/// or place; only a picture that came is held, so no tile stays without its specimen.
+#[test]
+fn c183_a_failed_picture_is_asked_again() {
+    let served = Served::fixture();
+    let (_, entry) = source();
+    let url = format!("{BASE}{PATH}/specimen.svg");
+    served.put(&url, b"not the specimen".to_vec());
+    let state = OnlineState::default();
+    state.fetch_list(&served, &entry);
+    assert!(
+        state
+            .font_picture(&served, &entry, PATH, FontFile::Specimen)
+            .is_none()
+    );
+    served.put(&url, expected(&format!("{PATH}/specimen.svg")));
+    assert!(
+        state
+            .font_picture(&served, &entry, PATH, FontFile::Specimen)
+            .is_some(),
+        "the failure was not kept"
+    );
+}
+
 /// The calling thread's CPU time (Linux: `schedstat`; elsewhere wall time, measured from the first
 /// call), so a busy runner does not fail the budget tests (`CLAUDE.md` §5).
 fn thread_cpu() -> std::time::Duration {

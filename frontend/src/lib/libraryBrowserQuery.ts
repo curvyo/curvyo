@@ -86,6 +86,10 @@ export interface TileWords {
   page_name: string;
   picture: boolean;
   colour: boolean | null;
+  /** A font's place rows (UX 28.4); each empty when the index states none. */
+  font_facts: { font_licence: string; credit: string; sizes: string; files: string };
+  /** A font's glyph count; 0 for none. */
+  glyphs: number;
 }
 
 /** One card's words. */

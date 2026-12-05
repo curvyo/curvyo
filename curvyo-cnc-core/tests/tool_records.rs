@@ -132,3 +132,41 @@ fn c67_a_damaged_and_a_newer_record_are_skipped_with_their_reason() {
         }
     );
 }
+
+/// Criterion 132, CN50: a V-bit record is format 2 with its cutting length, every other kind keeps
+/// format 1; a format 1 V-bit reads its cutting length as its Diameter, and format 1 refuses the
+/// key (so an older build lists an edited V-bit as "Needs a newer Curvyo", not "Damaged tool").
+#[test]
+fn c132_a_v_bit_record_is_format_2_and_the_others_stay_format_1() {
+    let file = record_file_name(IDS[2]);
+    let mut v = own(ToolKind::VBit, IDS[2]);
+    v.tool.cutting_length = curvyo_cnc_core::CuttingLength::new(8.0);
+    let text = write_tool_record(&v);
+    assert!(text.contains("\"format_version\": 2"), "{text}");
+    assert!(text.contains("\"cutting_length_mm\": 8"), "{text}");
+    assert_eq!(read_tool_record(&file, &text).as_ref(), Ok(&v));
+    for (kind, id) in [
+        (ToolKind::Flat, IDS[0]),
+        (ToolKind::Ball, IDS[1]),
+        (ToolKind::Drill, IDS[3]),
+    ] {
+        let text = write_tool_record(&own(kind, id));
+        assert!(text.contains("\"format_version\": 1"), "{kind:?}");
+        assert!(!text.contains("cutting_length_mm"), "{kind:?}");
+    }
+    // A format 1 V-bit (written before this slice) reads its length as its Diameter.
+    let old = text
+        .replace("\"format_version\": 2", "\"format_version\": 1")
+        .replace("    \"cutting_length_mm\": 8.0,\n", "");
+    let read = read_tool_record(&file, &old).unwrap();
+    assert_eq!(
+        read.tool.cutting_length.unwrap().get(),
+        read.tool.diameter.get()
+    );
+    // Format 1 does not hold the key.
+    let early = text.replace("\"format_version\": 2", "\"format_version\": 1");
+    assert!(matches!(
+        read_tool_record(&file, &early),
+        Err(ToolError::Damaged(_))
+    ));
+}

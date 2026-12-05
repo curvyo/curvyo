@@ -5,7 +5,9 @@
 use serde_json::{Value, json};
 
 use crate::tool_feeds::{FeedRow, MAX_FEED_ROWS, tool_name};
-use crate::units::{AngleDeg, FeedMmMin, Flutes, Rpm, StepDown, TipMm, ToolDiameter};
+use crate::units::{
+    AngleDeg, CuttingLength, FeedMmMin, Flutes, Rpm, StepDown, TipMm, ToolDiameter,
+};
 
 /// The register field of the tool list (`x.curvyo.cnc.tools`).
 pub const TOOLS_FIELD: &str = "tools";
@@ -91,6 +93,8 @@ pub struct Tool {
     pub angle: AngleDeg,
     /// A V-bit's tip diameter (0 on the other kinds, not stored).
     pub tip: TipMm,
+    /// A V-bit's cutting length, how deep it may cut (criterion 132); `None` on the other kinds.
+    pub cutting_length: Option<CuttingLength>,
     /// The name the maker gave it (criterion 62), `None` while it follows kind and diameter.
     pub named: Option<String>,
     /// The material rows of its Feeds table (criterion 63), at most 100.
@@ -114,6 +118,7 @@ impl Tool {
             step_down: StepDown::new(1.0).unwrap_or_else(|| unreachable!()),
             angle: AngleDeg::new(90.0).unwrap_or_else(|| unreachable!()),
             tip: TipMm::new(0.0).unwrap_or_else(|| unreachable!()),
+            cutting_length: None,
             named: None,
             feeds: Vec::new(),
         }
@@ -133,6 +138,7 @@ impl Tool {
             }
             ToolKind::VBit => {
                 tool.diameter = ToolDiameter::new(12.7).unwrap_or_else(|| unreachable!());
+                tool.cutting_length = CuttingLength::new(12.7);
             }
             ToolKind::Flat | ToolKind::Ball => {}
         }
@@ -170,6 +176,12 @@ impl Tool {
     #[must_use]
     pub fn radius_mm(&self) -> f64 {
         self.diameter.get() / 2.0
+    }
+
+    /// The depth a V-bit cuts to, its cutting length; `None` for the other kinds.
+    #[must_use]
+    pub fn cutting_depth(&self) -> Option<f64> {
+        self.cutting_length.map(CuttingLength::get)
     }
 
     /// The tool as stored: a drill writes no flutes, feed or step-down, a V-bit no flutes but
@@ -217,6 +229,7 @@ impl Tool {
                 "diameter_mm": self.diameter.get(),
                 "angle_deg": self.angle.get(),
                 "tip_mm": self.tip.get(),
+                "cutting_length_mm": self.cutting_depth().unwrap_or_else(|| self.diameter.get()),
                 "feed_mm_min": self.feed.get(),
                 "plunge_mm_min": self.plunge.get(),
                 "rpm": self.rpm.get(),
@@ -294,6 +307,13 @@ impl Tool {
                     .map(|v| tool.tip = v)
                     .is_some(),
         );
+        if v_bit {
+            // A V-bit stored without a cutting length reads it as its Diameter (criterion 132).
+            let stored = map.get("cutting_length_mm");
+            let read = stored.and_then(Value::as_f64).and_then(CuttingLength::new);
+            count(stored.is_none() || read.is_some());
+            tool.cutting_length = read.or_else(|| CuttingLength::new(tool.diameter.get()));
+        }
         if map.get("named").and_then(Value::as_bool) == Some(true) {
             let name = map.get("name").and_then(Value::as_str).map(tool_name);
             count(
@@ -330,7 +350,7 @@ impl Tool {
         let other_kind = match field {
             "flutes" => !self.kind.has_flutes(),
             "feed_mm_min" | "step_down_mm" => self.kind == ToolKind::Drill,
-            "angle_deg" | "tip_mm" => self.kind != ToolKind::VBit,
+            "angle_deg" | "tip_mm" | "cutting_length_mm" => self.kind != ToolKind::VBit,
             _ => false,
         };
         if other_kind {
@@ -367,6 +387,13 @@ impl Tool {
                 out.tip = number
                     .and_then(TipMm::new)
                     .ok_or("Tip is 0.00 to 1.00 mm.")?;
+            }
+            "cutting_length_mm" => {
+                out.cutting_length = Some(
+                    number
+                        .and_then(CuttingLength::new)
+                        .ok_or("Cutting length is 0.1 to 100 mm.")?,
+                );
             }
             _ => return Err(String::new()),
         }
@@ -476,6 +503,40 @@ mod tests {
         bad[1]["angle_deg"] = Value::from(0);
         let (tools, damaged) = read_tools(Some(&bad), max());
         assert_eq!((tools[1].angle.get(), damaged), (90, 1));
+    }
+
+    /// Criterion 132: a V-bit has a Cutting length, a new one at its Diameter, the built-in 12.7
+    /// mm; 0.1 to 100 mm; the other kinds have none; a stored V-bit without it reads its Diameter.
+    #[test]
+    fn c132_a_v_bit_has_a_cutting_length() {
+        let v = Tool::new_of(ToolKind::VBit, "v");
+        assert_eq!(v.cutting_depth(), Some(12.7));
+        let edited = v.edit("cutting_length_mm", "8", max()).unwrap();
+        assert_eq!(edited.cutting_depth(), Some(8.0));
+        assert_eq!(
+            v.edit("cutting_length_mm", "101", max()),
+            Err("Cutting length is 0.1 to 100 mm.".to_owned())
+        );
+        assert!(v.edit("cutting_length_mm", "0.05", max()).is_err());
+        let flat = Tool::new_of(ToolKind::Flat, "f");
+        assert_eq!(flat.cutting_depth(), None);
+        assert_eq!(
+            flat.edit("cutting_length_mm", "8", max()),
+            Err(String::new())
+        );
+        assert!(flat.to_json().get("cutting_length_mm").is_none());
+        assert_eq!(edited.to_json()["cutting_length_mm"], 8.0);
+        // A project copy without the key gains it at its Diameter, undamaged.
+        let mut stored = v.to_json();
+        stored["diameter_mm"] = Value::from(6.0);
+        stored.as_object_mut().unwrap().remove("cutting_length_mm");
+        let (tools, damaged) = read_tools(Some(&Value::Array(vec![stored])), max());
+        assert_eq!((tools[0].cutting_depth(), damaged), (Some(6.0), 0));
+        // A bad value is damage and reads as the Diameter.
+        let mut bad = edited.to_json();
+        bad["cutting_length_mm"] = Value::from(500.0);
+        let (tools, damaged) = read_tools(Some(&Value::Array(vec![bad])), max());
+        assert_eq!((tools[0].cutting_depth(), damaged), (Some(12.7), 1));
     }
 
     fn max() -> Rpm {

@@ -268,7 +268,9 @@ fn body(family: &FamilyPage, row: &Value, view: &Value) -> Option<FamilyBodyView
             let mut fields = fields;
             if let Some(map) = fields.as_object_mut() {
                 map.insert("passes".to_owned(), row["passes"].clone());
-                map.insert("maxDepth".to_owned(), Value::from(page.depth_limit_mm()));
+                // A V-carve's own limit (its bit's cutting length) is already in its numbers.
+                map.entry("maxDepth".to_owned())
+                    .or_insert_with(|| Value::from(page.depth_limit_mm()));
             }
             // The Tool pick lists the kinds the operation takes (`0161` criterion 35).
             FamilyBodyView::Cnc {
