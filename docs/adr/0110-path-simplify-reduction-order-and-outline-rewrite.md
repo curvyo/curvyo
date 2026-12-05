@@ -1,6 +1,6 @@
 # ADR 0110: Path simplify and smart reduction in `curvyo-geometry-core`, a nested removal order, and in-place outline rewrites in `curvyo-document-core`
 
-**Status:** Proposed 2026-12-05 (architect); number to be reserved on `main` (next free after 0108;
+**Status:** Accepted 2026-12-05 (architect, slice 3a built); number 0110 reserved (next free after 0108;
 0099 to 0104 stay the machine families'). Not `needs-customer`: no new crate, no new dependency, no
 `format_version` change, nothing leaves the machine, no learned model (Frage 530 default A). Spec
 `specs/0172-node-edit-overhaul` slices 3 and 4 (and the write of slice 2), written against its Draft
@@ -144,3 +144,19 @@ Options considered (rejected in one line each):
   for the Node tool); they share the piece fit and the crossing guard, not the corner rule.
   Merging them is possible once a story wants brushes refitted with a corner angle.
 - A worker can be added later without changing the core API.
+
+## Amendment 2026-12-05 (slice 3a as built)
+
+- A job unit is a **source segment**: `SimplifyJob::step(budget)` fits whole runs until about
+  `budget` segments are spent (at least one run), a run is at most 1024 segments; the result does
+  not depend on the budget. The final join (outline guards, deviation readout) runs in the last
+  step.
+- The fit is asked for 0.8 times the tolerance and accepted within 0.88 times, both ways (the
+  rest is the flattening error of source and fit), not 0.9 as written above.
+- The distances are measured by walking along the polyline (an upper bound of the true distance,
+  so a pass is sound and a miss only cuts the run again).
+- `rewrite_outlines` takes `PathRewrite { path, outlines: Vec<OutlineRewrite { outline, anchors }> }`
+  per changed outline and no width profile: width points keep their fractions and are not written,
+  so a shared document needs no refusal.
+- The crossing guard compares counts per ring against the old outlines (a ring that crossed
+  before may keep its crossings); `crossing_nodes` takes a `closed` flag per ring.
