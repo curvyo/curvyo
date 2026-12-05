@@ -186,3 +186,20 @@ Options considered (rejected in one line each):
 - The removal cost used for ordering is rounded to 1e-9 mm² and ties go to the node index with its bits reversed (spreads removals over a symmetric ring), so
   costs that differ only in the last bits (symmetric shapes) cannot reorder removals between
   platforms; the stored deviation readout is not rounded.
+
+## Amendment 2026-12-06 (slice 5, Proposed; the stop is built only if Frage 550 is answered B or C)
+
+- **Stop at deviation is a cut on the order, not a skip in the job.** `ReductionOrder` gains
+  `reachable_within(limit) -> usize`: the index of the first removal whose own `deviation_mm`
+  exceeds the limit (both rounded to 1e-9 mm, so the index is the same on desktop and wasm). Every
+  live span of a shorter prefix is one of those removals, so the result's deviation never exceeds
+  the limit; the slider's top is `min(len(), cut)`. Rejected: skipping over-limit removals inside
+  the job like crossings, because the order would depend on the limit, every field edit would
+  rebuild it, and survivor sets would not stay nested across limit edits.
+- The two-sided stretch deviation moves from `ReductionJob::deviation` to a crate-private
+  `path_reduce::stretch_deviation`, and `span_fit` becomes `pub(crate)`: the shape-keeping delete
+  of slice 5b reuses both (one cubic per joined run, one deviation measure), see
+  `specs/0172-node-edit-overhaul/adrs.md` N14.
+- Divide, Clean up, corner rounding and the shape-keeping delete write through `rewrite_outlines`
+  (Clean up through a new `clean_up_paths` that also drops stray outlines and paths in the same
+  commit); still no new crate, dependency or `format_version` change.
