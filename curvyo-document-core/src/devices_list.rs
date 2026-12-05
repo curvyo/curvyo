@@ -386,7 +386,11 @@ fn check_format(doc: &LoroDoc) -> Result<(), DevicesListError> {
 /// reads, whether or not that write wins the register.
 fn writes_newer_format(doc: &LoroDoc, before: &VersionVector) -> bool {
     let root = ContainerID::new_root(ROOT, ContainerType::Map);
-    doc.export_json_updates(before, &doc.oplog_vv())
+    // A range that cannot be read cannot be shown to stay within this build's format.
+    let Ok(updates) = doc.export_json_updates(before, &doc.oplog_vv()) else {
+        return true;
+    };
+    updates
         .changes
         .iter()
         .flat_map(|change| &change.ops)

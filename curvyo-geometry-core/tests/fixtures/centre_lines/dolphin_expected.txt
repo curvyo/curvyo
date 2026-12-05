@@ -1083,8 +1083,8 @@ inner centroid 67.6763 110.7895
 inner centroid 53.0762 192.7246
 inner centroid 63.2142 61.3846
 inner centroid 65.3912 64.9192
-inner centroid 63.8151 184.1478
-inner centroid 105.2245 149.1898
+inner centroid 63.8152 184.1478
+inner centroid 105.2245 149.1899
 inner centroid 116.7048 164.0399
 inner centroid 127.4120 146.4582
 inner centroid 132.1953 211.6228

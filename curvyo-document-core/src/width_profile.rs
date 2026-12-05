@@ -10,7 +10,11 @@ pub(crate) const HISTORY_MARK: &str = "extended_path_history";
 
 pub(crate) fn history_marker_written(doc: &loro::LoroDoc, since: &loro::VersionVector) -> bool {
     let root = loro::ContainerID::new_root(crate::document::ROOT_MAP, loro::ContainerType::Map);
-    doc.export_json_updates(since, &doc.oplog_vv())
+    // A range that cannot be read may hold the marker.
+    let Ok(updates) = doc.export_json_updates(since, &doc.oplog_vv()) else {
+        return true;
+    };
+    updates
         .changes.iter().flat_map(|change| &change.ops).any(|op| {
             op.container == root && matches!(&op.content, loro::JsonOpContent::Map(loro::JsonMapOp::Insert { key, .. }) if key == HISTORY_MARK)
         })

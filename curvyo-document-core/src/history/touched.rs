@@ -80,7 +80,11 @@ impl ContainerIndex {
         if end == self.indexed {
             return;
         }
-        let updates = doc.export_json_updates_without_peer_compression(&self.indexed, &end);
+        // An unreadable range stays unindexed (`indexed` is not advanced), so a later call retries it.
+        let Ok(updates) = doc.export_json_updates_without_peer_compression(&self.indexed, &end)
+        else {
+            return;
+        };
         for change in &updates.changes {
             for op in &change.ops {
                 self.note(&op.container, &op.content);

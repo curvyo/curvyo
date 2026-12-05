@@ -417,13 +417,15 @@ struct Merged {
 /// Whether every change `doc` holds beyond `before` was made knowing all of `before`.
 fn brought_changes_saw(doc: &LoroDoc, before: &VersionVector) -> bool {
     // Without peer compression, so the deps name real peers.
-    doc.export_json_updates_without_peer_compression(before, &doc.oplog_vv())
-        .changes
-        .iter()
-        .all(|change| {
-            doc.frontiers_to_vv(&Frontiers::from(change.deps.as_slice()))
-                .is_some_and(|known| known.includes_vv(before))
-        })
+    // A range that cannot be read cannot be shown to have seen `before`.
+    let Ok(updates) = doc.export_json_updates_without_peer_compression(before, &doc.oplog_vv())
+    else {
+        return false;
+    };
+    updates.changes.iter().all(|change| {
+        doc.frontiers_to_vv(&Frontiers::from(change.deps.as_slice()))
+            .is_some_and(|known| known.includes_vv(before))
+    })
 }
 
 /// The map's entries whose value is a plain map.
@@ -471,7 +473,11 @@ fn check_format(doc: &LoroDoc) -> Result<(), LibraryListError> {
 /// reads, whether or not that write wins the register.
 fn writes_newer_format(doc: &LoroDoc, before: &VersionVector) -> bool {
     let root = ContainerID::new_root(ROOT, ContainerType::Map);
-    doc.export_json_updates(before, &doc.oplog_vv())
+    // A range that cannot be read cannot be shown to stay within this build's format.
+    let Ok(updates) = doc.export_json_updates(before, &doc.oplog_vv()) else {
+        return true;
+    };
+    updates
         .changes
         .iter()
         .flat_map(|change| &change.ops)

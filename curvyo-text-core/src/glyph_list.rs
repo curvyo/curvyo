@@ -72,7 +72,7 @@ impl Face {
         match self.source() {
             // The shaper's own charmap: Mac Roman codes as Unicode, the symbol fallback.
             Source::OpenType { shaper, .. } => {
-                for (code, _) in shaper.charmap().iter_unicodes() {
+                for (code, _) in shaper.charmap().unicodes() {
                     candidates.add(code);
                 }
             }
