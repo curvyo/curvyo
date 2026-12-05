@@ -64,7 +64,7 @@ i_overlay = { version = "=9.0.1", default-features = false }
 # Pinned exactly (ADR 0020 §2): the text engine turns hostile font bytes into outlines that become
 # cuts, inside a wasm module that cannot catch a panic. An update is a reviewed PR that reruns the
 # text-core tests and the hostile-input property test. `harfrust` is MIT; `skrifa` MIT OR Apache-2.0.
-harfrust = { version = "=0.14.0", default-features = false, features = ["std"] }
+harfrust = { version = "=0.16.2", default-features = false, features = ["std"] }
 skrifa = { version = "=0.48.0", default-features = false, features = ["std"] }
 # The stitch font converter's TrueType writer (ADR 0100 decision 2): the version that depends on
 # skrifa's `read-fonts 0.45`, so it adds no other crate; bumped with `skrifa` in one PR.
