@@ -198,7 +198,11 @@ impl Document {
             stored.seed = folded;
         }
         generated_codec::write_generated(&meta, &stored, frame);
-        crate::style_codec::write_creation_style(&meta);
+        if record.kind.starts_with("curvyo.codes/") {
+            crate::style_codec::write_code_creation_style(&meta);
+        } else {
+            crate::style_codec::write_creation_style(&meta);
+        }
         self.commit_with_label_and(
             ADD_GENERATED_COMMIT_LABEL,
             &[(KEY_SUBJECT_KIND, record.kind.clone())],

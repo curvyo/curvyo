@@ -252,3 +252,19 @@ fn a_part_paints_register_of_the_wrong_shape_is_damage_and_a_good_one_reads_back
     let read = crate::generated_codec::read_record(&meta).unwrap();
     assert_eq!(read, painted());
 }
+
+#[test]
+fn a_new_code_is_filled_without_a_stroke_and_other_kinds_keep_the_stroke() {
+    let document = Document::new(1);
+    let code = document
+        .create_generated(&painted(), Affine::IDENTITY)
+        .unwrap();
+    let mut other = painted();
+    other.kind = "curvyo.box/plain".into();
+    let plain = document.create_generated(&other, Affine::IDENTITY).unwrap();
+    let tree = document.loro().get_tree(OBJECTS_TREE);
+    let style = |id| crate::style_codec::read_style(&tree.get_meta(tree_id_of(id)).unwrap());
+    let (code, plain) = (style(code), style(plain));
+    assert!(code.fill.enabled && !code.stroke.enabled);
+    assert!(!plain.fill.enabled && plain.stroke.enabled);
+}

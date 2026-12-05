@@ -341,6 +341,14 @@ pub(crate) fn write_creation_style(meta: &LoroMap) {
     write_color(meta, KEY_STROKE, default.stroke.color);
 }
 
+/// Writes what a brand-new code (QR, barcode) carries: the creation style with the fill on and
+/// the stroke off, since a code is solid modules, not outlines.
+pub(crate) fn write_code_creation_style(meta: &LoroMap) {
+    write_creation_style(meta);
+    write_bool(meta, KEY_FILL_ENABLED, true);
+    write_bool(meta, KEY_STROKE_ENABLED, false);
+}
+
 /// Writes every scalar key of `new` that differs from `old` and returns
 /// whether anything was written. A value equal to the stored one is never
 /// rewritten: an LWW rewrite of an unchanged value is a new operation that
