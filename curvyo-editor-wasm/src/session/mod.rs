@@ -46,6 +46,7 @@ mod close_path;
 mod cnc;
 mod path_preview;
 mod reverse;
+mod small_paths_preview;
 #[cfg_attr(not(target_arch = "wasm32"), allow(unused_imports))]
 pub use cnc::view3d::{Frame3d, LineVertex};
 mod colour_pick;
@@ -660,6 +661,8 @@ pub struct Session {
     centre: Option<centre_lines_bar::CentreBar>,
     /// The open Simplify bar's preview (`0172`).
     simplify: Option<path_preview::PathPreview>,
+    /// The open Remove small paths bar's preview (`0172`).
+    small_paths: Option<small_paths_preview::SmallPreview>,
     /// `window.devicePixelRatio` as of the last attach or resize, so the
     /// selection box can snap to whole device pixels
     /// (`edit-interaction-polish` criterion 65). Always positive and finite.
@@ -895,6 +898,7 @@ impl Session {
             artwork_memo: std::cell::RefCell::default(),
             centre: None,
             simplify: None,
+            small_paths: None,
             device_pixel_ratio: 1.0,
             button_down: false,
             limit_notice: None,
@@ -1032,6 +1036,7 @@ impl Session {
             artwork_memo: std::cell::RefCell::default(),
             centre: None,
             simplify: None,
+            small_paths: None,
             device_pixel_ratio: 1.0,
             button_down: false,
             limit_notice: None,
@@ -1147,7 +1152,7 @@ impl Session {
         // Another tool cancels an open Find centre lines bar (`0117` UX notes §4).
         if tool != self.tool {
             self.centre_lines_close();
-            self.simplify = None;
+            self.path_preview_close();
         }
         // A tool press leaves a CNC page's 3D view (`specs/0161` criterion 117, UX N50).
         self.leave_cnc_3d();

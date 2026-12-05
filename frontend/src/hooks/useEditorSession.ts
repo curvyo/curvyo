@@ -19,6 +19,7 @@ import { IS_DESKTOP, isSetClipChord } from "@/lib/clipText";
 import { type ClonesApi, useClones } from "@/hooks/useClones";
 import { type CentreLinesApi, useCentreLines } from "@/hooks/useCentreLines";
 import { type SimplifyApi, useSimplify } from "@/hooks/useSimplify";
+import { type SmallPathsApi, useSmallPaths } from "@/hooks/useSmallPaths";
 import { simplifyChordAllowed } from "@/lib/nodeEditText";
 import { type StrokeToPathApi, useStrokeToPath } from "@/hooks/useStrokeToPath";
 import { type RecogniseApi, useRecognise } from "@/hooks/useRecognise";
@@ -839,6 +840,8 @@ export interface EditorSession {
   centreLines: CentreLinesApi;
   /** The Simplify bar (`0172`). */
   simplify: SimplifyApi;
+  /** The Remove small paths bar (`0172`). */
+  smallPaths: SmallPathsApi;
   /** The Trace tool (`specs/0025-raster-trace`). */
   trace: TraceApi;
   /** Recognise text: the Select bar button, its bar and the run (`specs/0088-trace-recognition`). */
@@ -1256,6 +1259,7 @@ export function useEditorSession(
   /** Find centre lines re-reads the session after every change (`specs/0117` UX notes §4). */
   const refreshCentreLinesRef = useRef<() => void>(() => {});
   const refreshSimplifyRef = useRef<() => void>(() => {});
+  const refreshSmallPathsRef = useRef<() => void>(() => {});
   const refreshPlacementRef = useRef<() => void>(() => {});
   const refreshPenEntryRef = useRef<() => void>(() => {});
   const placementKeyDownRef = useRef<PlacementApi["keyDown"]>(() => {});
@@ -1270,6 +1274,7 @@ export function useEditorSession(
     refreshClonesRef.current();
     refreshCentreLinesRef.current();
     refreshSimplifyRef.current();
+    refreshSmallPathsRef.current();
     setToolState(session.tool() as Tool);
     const nextSketch = JSON.parse(session.sketch_view_json()) as SketchView;
     // A completed pick in the previous tool must not consume the first pick of
@@ -1426,6 +1431,10 @@ export function useEditorSession(
   useEffect(() => {
     refreshSimplifyRef.current = simplify.refresh;
   }, [simplify.refresh]);
+  const smallPaths = useSmallPaths(getSession, syncFromSession);
+  useEffect(() => {
+    refreshSmallPathsRef.current = smallPaths.refresh;
+  }, [smallPaths.refresh]);
   useEffect(() => {
     refreshCentreLinesRef.current = centreLines.refresh;
     clearCentreNoticeRef.current = centreLines.clearNotice;
@@ -3523,6 +3532,7 @@ export function useEditorSession(
     strokeToPath,
     centreLines,
     simplify,
+    smallPaths,
     recognise,
     tiling,
     trace,

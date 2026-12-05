@@ -119,7 +119,7 @@ export function fieldFeedback(text: string, field: { label: string; min: number;
 
 /** One value field of the Centre lines bar (UX notes §3.1). */
 export interface CentreFieldSpec {
-  key: "overlap" | "thickParts" | "optimise" | "offset" | "tolerance";
+  key: "overlap" | "thickParts" | "optimise" | "offset" | "tolerance" | "smaller";
   label: string;
   /** The accessible name. */
   name: string;

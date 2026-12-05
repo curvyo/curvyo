@@ -3203,3 +3203,12 @@ folders keep byte-identical output. A converter bump that changes the bytes (`zi
 nothing is capped (the customer's rule on sizes).
 **Resolution:** squash the `catalogue` history (a force-push on a branch Curvyo reads), only with the
 customer's approval. Trigger: the repository nears GitHub's recommended 1 GB.
+
+## Join and Split do not renumber the `tabs.` and `entry.` outline references (`0172`, 2026-12-05)
+
+Join, Split and Combine move outlines of compound paths; they renumber text carriers
+(`renumber_carried_outlines`) but not the outline references (`"<n>"`, `"<path>:<n>"`) in the `tabs.` and
+`entry.` records of the operations that target the path. Remove small paths (`remove_small_paths`) does
+renumber them (`renumber_outline_records` in `curvyo-document-core/src/small_path_removal.rs`).
+**Resolution:** let Join, Split and Combine call the same renumbering with their own mapping. Trigger: the
+first report of a tab or start point on the wrong outline after one of them.

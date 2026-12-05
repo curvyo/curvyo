@@ -238,24 +238,24 @@ Demo: Ctrl+A, Remove small paths, Smaller than 0.5 mm: specks drawn at 35 % with
 records).
 
 Tasks:
-- [ ] 3b.1 `[O]` `small_paths.rs`: world bbox by `kurbo` true extent after all transforms; diagonal measure;
+- [x] 3b.1 `[O]` `small_paths.rs`: world bbox by `kurbo` true extent after all transforms; diagonal measure;
   per outline of a compound path; groups by members (never removed for size, empty group removed); primitives by
   their drawing outline; skip text/images/code/generated/fixtures/guides/clones; locked/hidden skipped and counted
   (`0050` rules). Tests first: 0.3 and 0.4 mm squares and a 200 mm line at 0.5 mm: only the first goes; diagonal equal
   to the threshold within 1e-9 mm stays (strict); single-node path goes at any threshold; compound with all outlines
   small removes the object; one outline left stays compound. (AC 49 to 54, 56)
-- [ ] 3b.2 `[O]` `Document::remove_small_paths(&SmallPathRemoval)`: one commit, stack positions and groups restored
+- [x] 3b.2 `[O]` `Document::remove_small_paths(&SmallPathRemoval)`: one commit, stack positions and groups restored
   by one undo; renumber text carriers (`renumber_carried_outlines`) and the `tabs.`/`entry.` outline references
   (`renumber_outline_records`, references to dropped outlines removed). Tests first: undo restores exactly; carriers
   and tab/entry records of a compound after dropping outline 1 point at the right outlines. (AC 51, 55)
-- [ ] 3b.3 `[S]` Session: reuse `PathPreview` for the removal set, preview colours (35 % original + 1.5 px
+- [x] 3b.3 (own slot `small_paths` beside `simplify`, shared key/close helpers; no job, the plan is computed per threshold change) `[S]` Session: preview slot for the removal set, preview colours (35 % original + 1.5 px
   `--preview-new`), nothing on an empty selection (button dimmed "Select objects, or Select all (Ctrl+A) first."), selection
   after Apply = survivors, notices only for skipped/empty group. Session test `node_remove_small_0172.rs`. (AC 47, 50, 55, 59)
-- [ ] 3b.4 `[S]` Frontend `RemoveSmallPathsBar` (Smaller than, default 0.5 mm, range 0.001 to 1000, log track,
+- [x] 3b.4 `[S]` Frontend `RemoveSmallPathsBar` (Smaller than, default 0.5 mm, range 0.001 to 1000, log track,
   readout "Removes 14 of 212 paths", "3 locked or hidden skipped", "Nothing smaller than 0.500 mm"), Reduce group
   button (`BrushCleaning`) in Node and Select bar, history label. Tests `frontend/tests/node_edit_small_paths.test.ts`.
   (AC 47, 48, 60)
-- [ ] 3b.5 `[H]` Docs rows and debt entry; spec status for slice 3.
+- [x] 3b.5 `[H]` Docs rows and debt entry; spec status for slice 3.
 
 **Risks (slice 3):** (a) fit quality gate "both-ways within tolerance" can leave more nodes than the circle test expects:
 tune the cut rule, never the test. (b) `crossing_nodes` signature change touches `outline_refit`; its goldens must stay

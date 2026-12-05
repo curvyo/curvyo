@@ -514,6 +514,8 @@ mod multi_object_transform_gestures;
 mod node_axis_lock_0172;
 #[path = "node_nudge_0172.rs"]
 mod node_nudge_0172;
+#[path = "node_remove_small_0172.rs"]
+mod node_remove_small_0172;
 #[path = "node_reverse_0172.rs"]
 mod node_reverse_0172;
 #[path = "node_simplify_0172.rs"]

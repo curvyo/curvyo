@@ -94,3 +94,48 @@ export function simplifyChordAllowed(event: { key: string; ctrlKey: boolean; met
 export function simplifyTooltipNote(enabled: boolean): string {
   return enabled ? "Fewer nodes, same shape. Ctrl+L" : "Select a path.";
 }
+
+/** The Remove small paths field (`0172` criterion 48): millimetres, 0.001 to 1000, a log track. */
+export const SMALL_PATHS_FIELD = {
+  key: "smaller",
+  label: "Smaller than",
+  name: "Smaller than, millimetres",
+  unit: "mm",
+  min: 0.001,
+  max: 1000,
+  typedMax: 1000,
+  step: 0.001,
+  bigStep: 0.01,
+  fineStep: 0.001,
+  digits: 3,
+  log: true,
+} as const;
+
+/** The threshold a Remove small paths bar opens with, millimetres. */
+export const SMALL_PATHS_DEFAULT_MM = 0.5;
+
+/** "Removes 14 of 212 paths"; "Nothing smaller than 0.500 mm" when no path is under the limit. */
+export function smallPathsReadout(removed: number, total: number, thresholdMm: number): string {
+  if (removed === 0) return `Nothing smaller than ${thresholdMm.toFixed(3)} mm`;
+  return `Removes ${removed} of ${plural(total, "path", "paths")}`;
+}
+
+/** "3 locked or hidden skipped" for the readout; `null` at zero. */
+export function lockedOrHiddenReadout(count: number): string | null {
+  return count > 0 ? `${count} locked or hidden skipped` : null;
+}
+
+/** The notice after Apply: only skipped items or a side effect, "3 locked or hidden skipped, 1 empty
+ * group removed"; `null` for a clean Apply. */
+export function smallPathsNoticeText(counts: { lockedOrHidden: number; groupsEmptied: number }): string | null {
+  const parts: string[] = [];
+  const skipped = lockedOrHiddenReadout(counts.lockedOrHidden);
+  if (skipped !== null) parts.push(skipped);
+  if (counts.groupsEmptied > 0) parts.push(`${plural(counts.groupsEmptied, "empty group", "empty groups")} removed`);
+  return parts.length === 0 ? null : parts.join(", ");
+}
+
+/** The tooltip note of the Remove small paths button: what it does, or the reason when dimmed. */
+export function smallPathsTooltipNote(enabled: boolean): string {
+  return enabled ? "Removes paths whose box diagonal is under the limit." : "Select objects, or Select all (Ctrl+A) first.";
+}
