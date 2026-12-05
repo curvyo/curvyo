@@ -21,6 +21,30 @@ can name the wrong outline (or none: then it is ignored and kept). `0172` slice 
 `renumber_outline_records` for Remove small paths. **Resolution:** Join and Split call it too (a
 `fix/` PR after `0172` slice 3 lands).
 
+## The PCG32 generator exists twice, in ui-core and in codes-core (`0170` slice 4, ADR 0108 amendment A4, 2026-12-04)
+
+`curvyo-codes-core/src/scan/noise.rs` is a copy of `curvyo-ui-core/src/tiling/pcg32.rs` (M. E. O'Neill's
+`pcg32_oneseq`, `docs/guides/pcg32.md`): a `*-core` crate may not depend on ui-core, and the noise of the scan
+conditions needs the same bytes on every platform. Both copies are checked against
+`tests/fixtures/tiling/pcg32.json`, so they cannot drift unseen. **Resolution:** one `pcg32` module in a
+core crate both depend on (a small shared crate needs an ADR), when a third user appears.
+
+## A QR series of `0170` slice 5: what is not built yet (ADR 0111, 2026-12-04)
+
+Built: the register, the derived cells, the canvas, Export SVG and Convert to paths. Not built, each a gap
+in ADR 0111 decision 10 that a later slice closes: (1) **jobs of the four machine families, print and the
+page thumbnail** still read the stored code, which for a series is its first row; so a job of a document
+with a series is refused ("A QR series cannot go into a job yet: Convert the series to paths first"), never
+written partly. (2) **Streaming:** an export expands the whole series in one path, so it is capped at the
+Convert cap (32 MB of outline, with the message naming how many codes fit); ADR 0111 asks for one instance
+at a time. (3) **Per-row Background:** Convert to paths of a series drops a code's Background part (it never
+burns). (4) **A blocked row's cell** is left empty on the canvas instead of a dashed frame with its row
+number. (5) **The Column pick list** inside a template text field is not built: a `{column}` is typed
+(the Placeholders line names them). (6) A refusal of Create clone, Booleans, Combine and Stroke to path on a
+series is silent (the command does nothing); a generated code cannot have linked clones today (a clone converts
+it to a path first), so the refusal "Unlink the clones of this code first" is a guard. **Resolution:** a
+slice of its own that streams `series::row_record` into the output consumers.
+
 ## Every editing step in a very large document pays for the whole-document read (`0158` slice 4, PR #87 and #118, found 2026-11-29)
 
 In a document of 100 000 nodes every editing step costs about 335 ms in a release build, because the
