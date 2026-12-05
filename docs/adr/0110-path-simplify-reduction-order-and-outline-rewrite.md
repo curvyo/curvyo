@@ -160,3 +160,26 @@ Options considered (rejected in one line each):
   so a shared document needs no refusal.
 - The crossing guard compares counts per ring against the old outlines (a ring that crossed
   before may keep its crossings); `crossing_nodes` takes a `closed` flag per ring.
+
+## Amendment 2026-12-05 (slice 4 as built)
+
+- `path_reduce/` has `span_fit.rs` (the cubic through two nodes, least squares on chord-length
+  parameters, four Newton passes (two leave a strongly curved single cubic 5 times too far), a third of the chord when that fails; only `+ - * /` and `sqrt`),
+  `span_grid.rs` (the crossing grid), `job.rs` and `order.rs`. One job and one order per path (all
+  its outlines); the session builds the orders path after path.
+- The cost is the deviation area measured along the stretch (the original sample against the cubic
+  at the same chord-length parameter), 8 samples per source segment. Tangents of a smooth node
+  (turn below the corner angle) are the average of its arriving and leaving direction, those of a
+  corner or an open end are one-sided.
+- A removal is blocked when its cubic crosses more spans than the two spans it replaces did (a
+  path that crossed before keeps its crossings). A blocked node is re-costed when a neighbour
+  changes. With Keep corners on, the sequence ends when only blocked ordinary nodes are left: no
+  corner goes while an ordinary node exists, even a blocked one.
+- A removal that would merge more than 6000 source segments is not taken (its cost is its stretch):
+  that keeps one step of a 100 000 node path within a frame, and the slider of such a path stops
+  at about 17 nodes. Paths of 5000 nodes are not affected.
+- The readout deviation is measured per removal on the stretch flattened to 0.001 mm and
+  carries twice that flattening (0.002 mm) so it stays an upper bound of the true distance; an
+  exact (straight) stretch says 0. The result at an amount is the maximum over its live spans.
+- Criterion 69 holds on the rounded rectangle and not as written on the other three fixtures; the
+  numbers are in the specification (a subset of the old nodes against nodes placed anywhere).

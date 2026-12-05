@@ -86,7 +86,7 @@ fn flat_of(result: &Simplified, closed: bool) -> Vec<Point> {
         .iter()
         .map(|n| (n.point, n.handle_in, n.handle_out))
         .collect();
-    flatten_outline(&t, closed, Tolerance::from_mm(0.01))
+    flatten_outline(&t, closed, Tolerance::from_mm(0.001))
 }
 
 fn crossings(poly: &[Point], closed: bool) -> usize {
