@@ -77,7 +77,7 @@ const UNIT_WORDS: Readonly<Record<string, string>> = { "%": "percent", mm: "mill
  * uses it, 150 px, no reset slot, the signed bar on tracks that cross zero. A click or drag sets
  * the value, the arrows step it, a double-click, Enter or F2 opens the number entry.
  */
-function CentreField({
+export function CentreField({
   field,
   value,
   onValue,

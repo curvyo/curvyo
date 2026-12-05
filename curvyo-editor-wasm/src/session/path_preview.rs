@@ -26,6 +26,8 @@ pub(super) struct PathPreview {
     input: SimplifyInput,
     tolerance_mm: f64,
     job: Option<SimplifyJob>,
+    /// The finished job's result, waiting to become the plan.
+    results: Option<Vec<curvyo_geometry_core::Simplified>>,
     plan: Option<SimplifyPlan>,
     /// The new outlines to draw, with their closed flag.
     drawn: Vec<(Vec<PreviewAnchor>, bool)>,
@@ -85,6 +87,7 @@ impl PathPreview {
             },
         ));
         self.plan = None;
+        self.results = None;
         self.drawn.clear();
     }
 }
@@ -130,6 +133,7 @@ impl Session {
             input,
             tolerance_mm: DEFAULT_SIMPLIFY_MM,
             job: None,
+            results: None,
             plan: None,
             drawn: Vec::new(),
         };
@@ -183,20 +187,26 @@ impl Session {
         let Some(preview) = self.simplify.as_mut() else {
             return false;
         };
+        if preview.job.is_none() {
+            if let Some(results) = preview.results.take() {
+                let plan = preview.input.plan(&results, &mut self.minter);
+                preview.drawn.clone_from(&plan.drawn);
+                preview.plan = Some(plan);
+            }
+            return false;
+        }
         let Some(job) = preview.job.as_mut() else {
             return false;
         };
         if job.step(STEP_BUDGET_SEGMENTS) == Progress::Working {
             return true;
         }
-        if let Some(job) = preview.job.take()
-            && let Some(results) = job.finish()
-        {
-            let plan = preview.input.plan(&results, &mut self.minter);
-            preview.drawn.clone_from(&plan.drawn);
-            preview.plan = Some(plan);
+        // The result is turned into the plan in a call of its own: it mints an id per new node.
+        if let Some(job) = preview.job.take() {
+            preview.results = job.finish();
+            return true;
         }
-        false
+        true
     }
 
     /// What the bar shows now.
@@ -208,7 +218,7 @@ impl Session {
         let plan = preview.plan.clone().unwrap_or_default();
         SimplifyState {
             open: true,
-            working: preview.job.is_some(),
+            working: preview.job.is_some() || preview.results.is_some(),
             tolerance_mm: preview.tolerance_mm,
             nodes_before: plan.nodes_before,
             nodes_after: plan.nodes_after,
@@ -228,7 +238,7 @@ impl Session {
         let Some(preview) = self.simplify.as_ref() else {
             return SimplifyApplied::default();
         };
-        if preview.job.is_some() {
+        if preview.job.is_some() || preview.results.is_some() {
             return SimplifyApplied::default();
         }
         if preview.version != self.document.version() {

@@ -3,6 +3,7 @@ import {
   Diamond,
   Merge,
   Navigation2,
+  Waypoints,
   Plus,
   Route,
   Spline,
@@ -24,6 +25,7 @@ import { CENTRE_LINES_LABEL, focusCentreLinesBar } from "@/lib/centreLinesText";
 import { CLONE_NODES_TEXT, GENERATED_NODES_TEXT } from "@/lib/cloneText";
 import { joinNoticeText, joinReasonLines, splitNoticeText } from "@/lib/nodeText";
 import { noticeMs } from "@/lib/pathText";
+import { SimplifyButton } from "@/components/SimplifyBar";
 import { reverseTooltipNote, skippedNoticeText, type SkippedCounts } from "@/lib/nodeEditText";
 import { closePathShown } from "@/lib/penText";
 
@@ -46,6 +48,11 @@ export interface NodeActions {
     toggle: () => void;
     /** Reverses the selected paths; what was skipped, for the notice. */
     reverse: () => SkippedCounts;
+  };
+  /** The Reduce group (`0172` UX notes 4): Simplify opens its bar in place. */
+  reduce?: {
+    simplifyEnabled: boolean;
+    simplify: () => void;
   };
 }
 
@@ -338,6 +345,7 @@ export function NodeToolbar({
       </div>
 
       <DirectionGroup direction={actions.direction} size={size} />
+      {actions.reduce ? <ReduceGroup reduce={actions.reduce} size={size} /> : null}
       {centreLines ? (
         <div role="group" aria-label="Centre lines" className="flex items-center">
           <div className="mx-1 h-5 w-px bg-border" aria-hidden />
@@ -413,6 +421,18 @@ function JoinButton({
 /** The Node bar's tooltip: the button's name, then any further lines. */
 /** The Direction group (`0172` UX notes section 4): Show path direction (a toggle) and Reverse
  * direction (a command, dimmed with its reason, still a Tab stop). */
+/** The Reduce group (`0172` UX notes 4): Simplify. Shared by the Node and the Select bar. */
+export function ReduceGroup({ reduce, size }: { reduce: NonNullable<NodeActions["reduce"]>; size: string }) {
+  return (
+    <>
+      <div className="mx-1 h-5 w-px bg-border" aria-hidden />
+      <div role="group" aria-label="Reduce" className="flex items-center gap-1">
+        <SimplifyButton enabled={reduce.simplifyEnabled} onPress={reduce.simplify} size={size} />
+      </div>
+    </>
+  );
+}
+
 export function DirectionGroup({
   direction,
   size,
@@ -617,6 +637,18 @@ function NodeMenuItems({ state, actions }: { state: NodeToolbarState; actions: N
         <ArrowRightLeft {...GLYPH} aria-hidden />
         Reverse direction
       </ContextMenu.Item>
+      {actions.reduce ? (
+        <ContextMenu.Item
+          aria-disabled={actions.reduce.simplifyEnabled ? undefined : true}
+          onSelect={() => {
+            if (actions.reduce?.simplifyEnabled) actions.reduce.simplify();
+          }}
+          className={`flex items-center gap-2 rounded-[5px] px-2 py-1.5 text-sm outline-none data-highlighted:bg-muted ${actions.reduce.simplifyEnabled ? "" : "opacity-40"}`}
+        >
+          <Waypoints {...GLYPH} aria-hidden />
+          Simplify…
+        </ContextMenu.Item>
+      ) : null}
     </>
   );
 }

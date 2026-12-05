@@ -186,9 +186,9 @@ per-ring `closed` flag, `refit_outlines` passes `true`; `cubic_fit` items stay `
 `lib/nodeEditText.ts`), `tests/fixtures/node_edit/`.
 
 Tasks:
-- [ ] 3a.1 `[O]` `geometry-core/node_turn.rs`: turning angle of a node (zero handle takes the chord), `is_corner(angle)`.
+- [x] 3a.1 `[O]` `geometry-core/node_turn.rs`: turning angle of a node (zero handle takes the chord), `is_corner(angle)`.
   Tests first: right angle, straight pass, 34.9 vs 35 degrees, zero-length handle. (AC 38)
-- [ ] 3a.2 `[O]` `path_simplify.rs`: `SimplifyJob { new, step(units), finish }` and `simplify_outlines` (ADR 0110
+- [x] 3a.2 (as built: `step(budget)` counts source segments, fit fractions 0.8/0.45/0.25, see the ADR 0110 amendment) `[O]` `path_simplify.rs`: `SimplifyJob { new, step(units), finish }` and `simplify_outlines` (ADR 0110
   decision 2: cut at corners/ends/closed first node, `fit_piece_between` at 0.9 tol, two-way check, cut and refit up
   to three times else keep the original nodes, 2000-point run cap, crossing/turn/area guard reusing
   `crossing_nodes`). Source index per output node for kept ids. Tests first (unit): circle r=50 mm of 200 segments at
@@ -197,25 +197,25 @@ Tasks:
   path's first node unmoved; node count never rises, else `Unchanged` byte-identical; Hausdorff at most tolerance
   + 1e-6 mm measured on both flattened to 0.001 mm; step budget independence (result the same for budgets 1 and
   unlimited). (AC 36 to 41)
-- [ ] 3a.3 `[O]` `Document::rewrite_outlines(&[OutlineRewrite], label)` (ADR 0110 decision 7): check everything
+- [x] 3a.3 (`PathRewrite`/`OutlineRewrite`, no width profile field) `[O]` `Document::rewrite_outlines(&[OutlineRewrite], label)` (ADR 0110 decision 7): check everything
   before the first write, keep surviving ids, delete/insert, one commit, id/style/transform/name/stack place unchanged,
   refusals as `replace_stretch`, kinds Corner/Asymmetric. Tests first: ids of kept nodes stable, one undo step restores
   anchors and kinds exactly, refusal leaves the document untouched, width points keep fractions. (AC 40, 43)
-- [ ] 3a.4 `[S]` `ui-core/path_simplify_plan.rs`: selection walk (groups, compound outlines refit separately; skip and
+- [x] 3a.4 `[S]` `ui-core/path_simplify_plan.rs`: selection walk (groups, compound outlines refit separately; skip and
   count locked, hidden, primitives, clones, text, images, code, generated), mint ids, build `OutlineRewrite`s,
   counts "unchanged"/"skipped". Test first on a document with a group + compound + primitive + locked path. (AC 41, 42)
-- [ ] 3a.5 `[S]` Session `PathPreview` slot (N8): holds job, options, document version, rewrites, numbers; stepped
+- [x] 3a.5 (Ctrl+Z, Escape, arrows and Delete are handled in `path_preview_key`/`history_key`, not in `KeyState`) `[S]` Session `PathPreview` slot (N8): holds job, options, document version, rewrites, numbers; stepped
   export (about 8 ms CPU budget) called per animation frame; no document write until Apply; Apply commits one
   `rewrite_outlines` "Simplify" (rebuilds without writing if the version moved); dropped on Cancel/Escape/tool change/
   selection change/Undo/Redo; key table `preview_open` consumes Ctrl+Z/Ctrl+Shift+Z and the history panel refuses
   undo/redo; arrow keys and node/handle/segment presses do nothing while open. Node selection cleared on Apply.
   Session test `node_simplify_0172.rs`: no write before Apply, one step after, Cancel/Escape/undo write nothing,
   version change no-write rebuild, "unchanged" counts. (AC 43 to 45, 59, 60, 78 for this bar)
-- [ ] 3a.6 `[O]` CPU-time tests `cpu_time/node_simplify_0172.rs`: 5000 nodes Apply and each refresh 200 ms or less;
+- [x] 3a.6 (5000 nodes about 15 to 21 ms; 100000 nodes steps about 1 ms; see the report for the last step) `[O]` CPU-time tests `cpu_time/node_simplify_0172.rs`: 5000 nodes Apply and each refresh 200 ms or less;
   100000 nodes: every stepped call under one frame, cancel responsive; native and wasm paths. (AC 45)
-- [ ] 3a.7 `[S]` Render: old outline black, new outline as Live preview outline (1.5 px `--preview-new`, white casing
+- [x] 3a.7 `[S]` Render: old outline black, new outline as Live preview outline (1.5 px `--preview-new`, white casing
   over fill), 4 px node squares; editing-set nodes/handles/direction marks not drawn while the bar is open. (AC 46)
-- [ ] 3a.8 `[S]` Frontend: shared `OperationBar` shell (UX §6.1: replaces tool bar, focus rules, Enter/Ctrl+Enter/
+- [~] 3a.8 (built; the browser check of Ctrl+L in Chrome, Firefox and Safari is not done; the field is in mm, not the display unit) `[S]` Frontend: shared `OperationBar` shell (UX §6.1: replaces tool bar, focus rules, Enter/Ctrl+Enter/
   Escape, busy Apply, debounced `role="status"`), `SimplifyBar` (Tolerance value field, default 0.1 mm stored in mm,
   range 0.001 to 10, log track, readout "Nodes 240 to 38" / "Max deviation 0.070 mm" / "2 unchanged"), the Reduce group
   (Simplify… `Waypoints`) in Node and Select bar, context menu items, Ctrl+L chord at canvas scope with
@@ -223,9 +223,9 @@ Tasks:
   Tests first in `frontend/tests/node_edit_simplify.test.ts`: tolerance clamp and "limited" tag, readout formatting,
   notice sentence builder, Ctrl+L gate. **Browser check (Chrome, Firefox, Safari/Cmd+L) that Ctrl+L reaches the
   page**; where a browser keeps it, button and context menu remain (documented in the PR). (AC 34, 35, 44)
-- [ ] 3a.9 `[S]` Fixtures + golden: `tests/fixtures/node_edit/{circle_200,rounded_rect_120,trace_s_300,heart_80}.svg`
+- [x] 3a.9 (goldens `*.simplify_0.05.golden` next to the SVGs in `tests/fixtures/node_edit/`) `[S]` Fixtures + golden: `tests/fixtures/node_edit/{circle_200,rounded_rect_120,trace_s_300,heart_80}.svg`
   (reused by slice 4); a golden of `simplify_outlines` output for each at 0.05 mm (anchors, within 1e-9 mm). (AC 36, 58)
-- [ ] 3a.10 `[S]` Docs: ADR 0110 number/status, `docs/adr/index.md` (already modified in the working tree; merge, not
+- [x] 3a.10 `[S]` Docs: ADR 0110 number/status, `docs/adr/index.md` (already modified in the working tree; merge, not
   overwrite), design-system rows "Operation bar", "Simplify bar", shortcut "Simplify (Ctrl+L)", requirements row.
 
 ### 3b Remove small paths (`story/node-remove-small-paths`)

@@ -41,7 +41,7 @@ import { GuideButton } from "@/components/GuideButton";
 import { ClipGroup } from "@/components/ClipGroup";
 import type { ClipApi } from "@/hooks/useClip";
 import { IS_DESKTOP } from "@/lib/clipText";
-import { DirectionGroup, type NodeActions } from "@/components/NodeToolbar";
+import { DirectionGroup, type NodeActions, ReduceGroup } from "@/components/NodeToolbar";
 import { useActionNotice } from "@/hooks/useActionNotice";
 import { noticeMs } from "@/lib/pathText";
 import { skippedNoticeText } from "@/lib/nodeEditText";
@@ -167,6 +167,8 @@ export interface SelectToolbarProps {
   /** The path direction view and Reverse direction, shown while the selection holds a path
    * (`0172` criteria 20, 28). */
   direction?: NodeActions["direction"];
+  /** Simplify, shown with the Direction group (`0172`). */
+  reduce?: NodeActions["reduce"];
   /** The Align and Distribute groups (`specs/0061-align-and-distribute/`
    * criterion 1): shown while something is selected, the distribute group
    * from two. */
@@ -720,6 +722,7 @@ export function SelectToolbar({
   onToggleGuide,
   clip,
   direction,
+  reduce,
   arcBar,
   operationKinds,
   onReturnFocus,
@@ -1085,7 +1088,7 @@ export function SelectToolbar({
             {/* The Direction group after Clip while the selection holds a path (`0172` UX
              * notes section 4); its divider is part of the group. */}
             {edits && direction && bar.kinds.includes("path") ? (
-              <SelectDirection direction={direction} selectionCount={align?.selectedCount ?? 0} />
+              <SelectDirection direction={direction} reduce={reduce} selectionCount={align?.selectedCount ?? 0} />
             ) : null}
           </div>
         )}
@@ -1118,9 +1121,11 @@ export function SelectToolbar({
 /** The Select bar's Direction group with the notice of what Reverse skipped. */
 function SelectDirection({
   direction,
+  reduce,
   selectionCount,
 }: {
   direction: NodeActions["direction"];
+  reduce?: NodeActions["reduce"];
   selectionCount: number;
 }) {
   const { notice, show } = useActionNotice("select", selectionCount, () => {});
@@ -1138,6 +1143,7 @@ function SelectDirection({
   return (
     <div className="relative flex items-start">
       <DirectionGroup direction={wrapped} size="size-7" />
+      {reduce ? <ReduceGroup reduce={reduce} size="size-7" /> : null}
       <p role="status" className="sr-only">
         {notice?.text ?? ""}
       </p>

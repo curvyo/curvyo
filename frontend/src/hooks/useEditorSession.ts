@@ -18,6 +18,8 @@ import { type ClipApi, useClip } from "@/hooks/useClip";
 import { IS_DESKTOP, isSetClipChord } from "@/lib/clipText";
 import { type ClonesApi, useClones } from "@/hooks/useClones";
 import { type CentreLinesApi, useCentreLines } from "@/hooks/useCentreLines";
+import { type SimplifyApi, useSimplify } from "@/hooks/useSimplify";
+import { simplifyChordAllowed } from "@/lib/nodeEditText";
 import { type StrokeToPathApi, useStrokeToPath } from "@/hooks/useStrokeToPath";
 import { type RecogniseApi, useRecognise } from "@/hooks/useRecognise";
 import { type TilingApi, useTiling } from "@/hooks/useTiling";
@@ -835,6 +837,8 @@ export interface EditorSession {
   /** Stroke to path: the Select bar button and Ctrl+Alt+C (`specs/0085-stroke-to-path`). */
   strokeToPath: StrokeToPathApi;
   centreLines: CentreLinesApi;
+  /** The Simplify bar (`0172`). */
+  simplify: SimplifyApi;
   /** The Trace tool (`specs/0025-raster-trace`). */
   trace: TraceApi;
   /** Recognise text: the Select bar button, its bar and the run (`specs/0088-trace-recognition`). */
@@ -1251,6 +1255,7 @@ export function useEditorSession(
   const refreshClonesRef = useRef<() => void>(() => {});
   /** Find centre lines re-reads the session after every change (`specs/0117` UX notes §4). */
   const refreshCentreLinesRef = useRef<() => void>(() => {});
+  const refreshSimplifyRef = useRef<() => void>(() => {});
   const refreshPlacementRef = useRef<() => void>(() => {});
   const refreshPenEntryRef = useRef<() => void>(() => {});
   const placementKeyDownRef = useRef<PlacementApi["keyDown"]>(() => {});
@@ -1264,6 +1269,7 @@ export function useEditorSession(
     refreshClipRef.current();
     refreshClonesRef.current();
     refreshCentreLinesRef.current();
+    refreshSimplifyRef.current();
     setToolState(session.tool() as Tool);
     const nextSketch = JSON.parse(session.sketch_view_json()) as SketchView;
     // A completed pick in the previous tool must not consume the first pick of
@@ -1416,6 +1422,10 @@ export function useEditorSession(
   const clones = useClones(getSession, syncFromSession, history.showNotice, containerRef);
   const strokeToPath = useStrokeToPath(getSession, syncFromSession);
   const centreLines = useCentreLines(getSession, syncFromSession);
+  const simplify = useSimplify(getSession, syncFromSession);
+  useEffect(() => {
+    refreshSimplifyRef.current = simplify.refresh;
+  }, [simplify.refresh]);
   useEffect(() => {
     refreshCentreLinesRef.current = centreLines.refresh;
     clearCentreNoticeRef.current = centreLines.clearNotice;
@@ -3162,6 +3172,21 @@ export function useEditorSession(
         // A press-drag in progress continues as the follow state while the box is open (AC39).
         if (sketchPresentation.canvas().entry) { event.preventDefault(); session.sketch_open_entry(); sketchPresentation.setEntryOpen(true); return; }
       }
+      // Ctrl+L (Cmd+L): Simplify in the Node and Select tool, once per press (`0172` criterion 34).
+      // The page default (the browser's address bar) is prevented only where it acts.
+      if (
+        sketchView.workbench === "vector" &&
+        simplifyChordAllowed(event, {
+          tool: session.tool(),
+          typing: false,
+          dragging: panningRef.current,
+          chipOpen: false,
+        })
+      ) {
+        event.preventDefault();
+        simplify.open();
+        return;
+      }
       // Ctrl+Alt+C: Stroke to path with the button's rule; with a dimmed button it does nothing
       // and shows no notice (`specs/0085-stroke-to-path` criterion 3, UX notes "Keyboard").
       if (sketchView.workbench === "vector" && isStrokeToPathChord(event.nativeEvent) && !isSpaceHeld) {
@@ -3267,6 +3292,7 @@ export function useEditorSession(
       sketchView.workbench,
       sketchPresentation,
       showTransformNotice,
+      simplify.open,
     ],
   );
 
@@ -3496,6 +3522,7 @@ export function useEditorSession(
     clones,
     strokeToPath,
     centreLines,
+    simplify,
     recognise,
     tiling,
     trace,

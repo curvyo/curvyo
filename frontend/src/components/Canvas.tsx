@@ -288,6 +288,7 @@ export function Canvas({
             toggle: () => editor.setShowDirection(!editor.direction.showing),
             reverse: editor.reverseDirection,
           },
+          reduce: { simplifyEnabled: editor.direction.reverseEnabled, simplify: editor.simplify.open },
         }}
       >
         <canvas

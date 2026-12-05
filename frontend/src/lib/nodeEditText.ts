@@ -28,3 +28,69 @@ export function skippedNoticeText(counts: SkippedCounts): string | null {
 export function reverseTooltipNote(enabled: boolean): string {
   return enabled ? "Start and end swap; the shape stays." : "Select a path.";
 }
+
+/** The Simplify tolerance field (`0172` criterion 35): millimetres, 0.001 to 10, a log track. */
+export const SIMPLIFY_FIELD = {
+  key: "tolerance",
+  label: "Tolerance",
+  name: "Tolerance, millimetres",
+  unit: "mm",
+  min: 0.001,
+  max: 10,
+  typedMax: 10,
+  step: 0.001,
+  bigStep: 0.01,
+  fineStep: 0.001,
+  digits: 3,
+  log: true,
+} as const;
+
+/** The tolerance a Simplify bar opens with, millimetres. */
+export const SIMPLIFY_DEFAULT_MM = 0.1;
+
+/** A typed tolerance kept inside the range; `limited` when it had to be clamped (the field then
+ * shows "limited" for a moment). `null` for no number. */
+export function clampTolerance(text: string): { value: number; limited: boolean } | null {
+  const typed = Number(text.replace(",", ".").replace(/mm\s*$/i, "").trim());
+  if (text.trim() === "" || !Number.isFinite(typed)) return null;
+  const value = Math.min(SIMPLIFY_FIELD.max, Math.max(SIMPLIFY_FIELD.min, typed));
+  return { value, limited: value !== typed };
+}
+
+/** "Nodes 240 to 38". */
+export function nodesReadout(before: number, after: number): string {
+  return `Nodes ${before} to ${after}`;
+}
+
+/** "Max deviation 0.070 mm"; three decimals. */
+export function deviationReadout(mm: number): string {
+  return `Max deviation ${mm.toFixed(3)} mm`;
+}
+
+/** "2 unchanged" for the readout; `null` at zero. */
+export function unchangedReadout(unchanged: number): string | null {
+  return unchanged > 0 ? `${unchanged} unchanged` : null;
+}
+
+/** The notice after Apply: only skipped or unchanged items, "2 unchanged, 1 locked skipped"; `null`
+ * for a clean Apply (the numbers were in the bar). */
+export function simplifyNoticeText(counts: SkippedCounts & { unchanged: number }): string | null {
+  const parts: string[] = [];
+  if (counts.unchanged > 0) parts.push(`${counts.unchanged} unchanged`);
+  if (counts.locked > 0) parts.push(`${counts.locked} locked skipped`);
+  if (counts.hidden > 0) parts.push(`${counts.hidden} hidden skipped`);
+  if (counts.notPaths > 0) parts.push(`${counts.notPaths} not ${counts.notPaths === 1 ? "a path" : "paths"} skipped`);
+  return parts.length === 0 ? null : parts.join(", ");
+}
+
+/** Whether Ctrl+L (Cmd+L) opens Simplify: the Node or Select tool, once per press, no other
+ * modifier, never while typing in a field, a drag, or a chip. */
+export function simplifyChordAllowed(event: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; repeat: boolean }, context: { tool: string; typing: boolean; dragging: boolean; chipOpen: boolean }): boolean {
+  const chord = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "l";
+  return chord && !event.repeat && (context.tool === "node" || context.tool === "select") && !context.typing && !context.dragging && !context.chipOpen;
+}
+
+/** The tooltip note of the Simplify button: the shortcut, or the reason when dimmed. */
+export function simplifyTooltipNote(enabled: boolean): string {
+  return enabled ? "Fewer nodes, same shape. Ctrl+L" : "Select a path.";
+}
