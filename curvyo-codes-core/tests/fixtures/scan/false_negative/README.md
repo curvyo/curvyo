@@ -1,0 +1,1 @@
+# False negatives: a code that the decoder test fails and a real phone reads. One JSON file per case, the shape of `must_pass/`, with the recorded verdict of this decoder; each file is a regression test (`tests/scan_decode.rs`).

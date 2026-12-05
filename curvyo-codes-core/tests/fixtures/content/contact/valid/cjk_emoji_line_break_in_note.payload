@@ -1,0 +1,6 @@
+BEGIN:VCARD
+VERSION:3.0
+N:山田;太郎;;;
+FN:太郎 山田
+NOTE:こんにちは 👋\nZweite Zeile
+END:VCARD

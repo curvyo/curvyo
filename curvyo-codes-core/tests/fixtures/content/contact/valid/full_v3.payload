@@ -1,0 +1,23 @@
+BEGIN:VCARD
+VERSION:3.0
+N:Muster;Maria;Anna;Dr.;Jr.
+FN:Dr. Maria Anna Muster Jr.
+NICKNAME:Mia
+ORG:Curvyo GmbH;R&D
+TITLE:CTO
+ROLE:Engineer
+TEL;TYPE=CELL,PREF:+49 170 1234567
+TEL;TYPE=WORK:+49 30 123456
+TEL;TYPE=HOME:030 99887766
+EMAIL;TYPE=WORK,PREF:maria@example.com
+EMAIL;TYPE=HOME:m@example.org
+ADR;TYPE=WORK,PREF:;Building 5;Hauptstr. 1;Berlin;BE;10115;Germany
+ADR;TYPE=HOME:;;Nebenweg 2;Hamburg;;20095;Germany
+URL:https://example.com
+URL:https://example.org/a,b
+NOTE:Line one\nLine\; two\, ünï
+BDAY:1980-05-17
+PHOTO;VALUE=uri:https://example.com/p.jpg
+X-SOCIALPROFILE;TYPE=github:https://github.com/mariam
+X-SOCIALPROFILE;TYPE=mastodon:https://mastodon.social/@maria
+END:VCARD

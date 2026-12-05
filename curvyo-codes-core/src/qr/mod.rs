@@ -1,5 +1,6 @@
 //! The QR code generator: stored parameters in, closed outlines out (ADR 0091 §3, §4, §5).
 
+mod content_rules;
 mod encode;
 pub(crate) mod schema;
 
@@ -17,13 +18,13 @@ use crate::grid::ModuleGrid;
 use crate::style::{ModuleShape, Style, draft, ground, style_parts};
 use crate::values::Values;
 
-pub use encode::{EcLevel, EncodeError, encode};
+pub use encode::{EcLevel, EncodeError, encode, encode_at, version_for};
 pub(crate) use schema::groups;
 
 /// The key of the code's one part.
 pub(crate) const PART: &str = "code";
 
-fn schema() -> Vec<Param> {
+pub(crate) fn schema() -> Vec<Param> {
     groups()
         .into_iter()
         .flat_map(|group: ParamGroup| group.params)
@@ -34,9 +35,14 @@ fn schema() -> Vec<Param> {
 fn encoded(
     values: &mut Values<'_>,
     edit: Option<Edit<'_>>,
+    forced: Option<u8>,
 ) -> Result<(ModuleGrid, EcLevel), EncodeError> {
     let content = values.text("content");
     let asked = EcLevel::from_id(&values.choice("ec")).unwrap_or(EcLevel::M);
+    if let Some(version) = forced {
+        // A series draws every code at one version (ADR 0111 decision 9): never a lower level.
+        return encode_at(&content, asked, version).map(|grid| (grid, asked));
+    }
     let raise = matches!(edit, Some(Edit::Param("logo"))) && values.switch("logo");
     if raise && asked < EcLevel::H {
         // Turning the clear area on raises the level, to the highest the content fits, no notice.
@@ -89,9 +95,25 @@ const fn subject(level: EcLevel) -> &'static str {
 /// The result when the content cannot be drawn: no parts (the host keeps the last ones), the
 /// parameters as typed, and the reason as a warning (the content itself is never in it).
 fn refused(values: Values<'_>, error: EncodeError) -> Generated {
-    let level = EcLevel::from_id(&values.choice("ec")).unwrap_or(EcLevel::M);
+    let warning = encode_warning(&values, error);
     let (params, _) = values.finish();
-    let warning = match error {
+    Generated {
+        params,
+        parts: Vec::new(),
+        handles: Vec::new(),
+        clamps: Vec::new(),
+        automatic: Vec::new(),
+        states: Vec::new(),
+        limits: Vec::new(),
+        warnings: vec![warning],
+        marks: Marks::default(),
+    }
+}
+
+/// The warning of content the symbol cannot hold (never quoting the content).
+fn encode_warning(values: &Values<'_>, error: EncodeError) -> Warning {
+    let level = EcLevel::from_id(&values.choice("ec")).unwrap_or(EcLevel::M);
+    match error {
         EncodeError::Empty => Warning {
             id: "content_empty",
             pieces: Vec::new(),
@@ -108,17 +130,6 @@ fn refused(values: Values<'_>, error: EncodeError) -> Generated {
             param: Some("content"),
             subject: Some(subject(level)),
         },
-    };
-    Generated {
-        params,
-        parts: Vec::new(),
-        handles: Vec::new(),
-        clamps: Vec::new(),
-        automatic: Vec::new(),
-        states: Vec::new(),
-        limits: Vec::new(),
-        warnings: vec![warning],
-        marks: Marks::default(),
     }
 }
 
@@ -216,12 +227,55 @@ fn style_of(values: &Values<'_>, module: f64, quiet: u32, cleared: Vec<bool>) ->
 
 /// Generates the QR code `request` names.
 pub(crate) fn generate(request: &GenerateRequest<'_>) -> Generated {
+    generate_with(request, None)
+}
+
+/// The payload and the error-correction level the stored `params` give: what a row of a series
+/// carries once its placeholders are substituted (ADR 0111 decision 3).
+///
+/// # Errors
+/// The field problems that stop the payload.
+pub(crate) fn series_payload(
+    schema: &[Param],
+    params: &StoredParams,
+) -> Result<(String, EcLevel), Vec<crate::content::FieldProblem>> {
+    let params = content_rules::known_types_only(params);
+    let values = Values::read(schema, &params);
+    let level = EcLevel::from_id(&values.choice("ec")).unwrap_or(EcLevel::M);
+    content_rules::payload_of(&values).map(|text| (text, level))
+}
+
+/// [`generate`], with every symbol forced to `forced` (a series with Largest version).
+pub(crate) fn generate_with(request: &GenerateRequest<'_>, forced: Option<u8>) -> Generated {
     let schema = schema();
-    let mut values = Values::read(&schema, request.params);
-    let (grid, level) = match encoded(&mut values, request.edit) {
-        Ok(found) => found,
-        Err(error) => return refused(values, error),
+    let params = content_rules::known_types_only(request.params);
+    let mut values = Values::read(&schema, &params);
+    // The read-only Network row is the build's constant, never a stored value (architect review).
+    values.put(
+        "crypto_network",
+        &ParamValue::Text(crate::content::CRYPTO_NETWORK.to_owned()),
+    );
+    let before = values.text("content");
+    let mut notes = match content_rules::settle(&mut values, request.edit) {
+        Ok(notes) => notes,
+        // An invalid form keeps the last valid payload (the stored `content`) drawn, with the new
+        // styles and colours; each problem names its field (review of #574, criteria 9 and 10).
+        Err(content_rules::Refusal::Fields(problems)) => problems,
+        Err(content_rules::Refusal::Capacity(error)) => return refused(values, error),
     };
+    let (grid, level) = match encoded(&mut values, request.edit, forced) {
+        Ok(found) => found,
+        Err(error) => {
+            if !values.switch("content_raw") {
+                // A typed code keeps the last payload its symbol carries.
+                values.put("content", &ParamValue::Text(before));
+            }
+            return refused(values, error);
+        }
+    };
+    let automatic = content_rules::automatic(&values);
+    notes.extend(content_rules::large_code(&values, grid.version()));
+    notes.extend(content_rules::payment_level(&values, level));
     let quiet = values.count("quiet_zone");
     let module = resolve_size(&mut values, request.edit, grid.width(), quiet);
     let cleared = if values.switch("logo") {
@@ -261,10 +315,10 @@ pub(crate) fn generate(request: &GenerateRequest<'_>) -> Generated {
         parts,
         handles: Vec::new(),
         clamps,
-        automatic: Vec::new(),
+        automatic,
         states: Vec::new(),
         limits: Vec::new(),
-        warnings: Vec::new(),
+        warnings: notes.iter().map(content_rules::warning).collect(),
         marks: Marks::default(),
     }
 }

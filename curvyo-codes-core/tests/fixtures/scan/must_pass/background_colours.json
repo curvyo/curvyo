@@ -1,0 +1,15 @@
+{
+  "note": "navy modules on a pale yellow Background",
+  "content": "https://example.com/scan-check",
+  "set": {
+    "background": "on:true",
+    "background_colour": "rgb:#fff6c8"
+  },
+  "ink": "#10204a",
+  "ground": null,
+  "conditions": {},
+  "decoder": "match",
+  "static": {
+    "contrast": "passed"
+  }
+}

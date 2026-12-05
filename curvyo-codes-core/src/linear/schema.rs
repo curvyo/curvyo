@@ -148,11 +148,11 @@ pub(crate) fn groups(symbology: Symbology) -> Vec<ParamGroup> {
     vec![
         ParamGroup {
             label: "Content",
-            params: vec![row(
+            params: vec![crate::rows::text(
                 "content",
                 "Content",
-                ParamKind::Text { multiline: false },
-                ParamValue::Text(symbology.default_content().to_owned()),
+                (false, curvyo_extension_core::TextInput::Plain),
+                symbology.default_content(),
             )],
         },
         size_group(symbology),

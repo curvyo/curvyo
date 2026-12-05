@@ -1,0 +1,2 @@
+email_to="infobot@example.com"
+email_body="send current-issue\r\nsend index"

@@ -1,0 +1,3 @@
+wifi_ssid=""
+wifi_security="wpa"
+wifi_password="short"

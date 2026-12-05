@@ -1,0 +1,15 @@
+{
+  "note": "dots at 50 percent fill grown by 40 percent",
+  "content": "https://example.com/scan-check",
+  "set": {
+    "module_shape": "choice:dot",
+    "output": "choice:separate",
+    "module_fill": "pct:50"
+  },
+  "ink": "#000000",
+  "ground": null,
+  "conditions": {
+    "growth": 40
+  },
+  "decoder": "any"
+}

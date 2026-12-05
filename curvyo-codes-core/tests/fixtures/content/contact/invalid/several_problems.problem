@@ -1,0 +1,3 @@
+contact_given contact_empty
+contact_birthday contact_birthday_invalid
+contact_phones contact_phone_char 1

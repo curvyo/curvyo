@@ -1,0 +1,12 @@
+{
+  "note": "white ink on a white ground",
+  "content": "https://example.com/scan-check",
+  "set": {},
+  "ink": "#ffffff",
+  "ground": null,
+  "conditions": {},
+  "decoder": "nothing",
+  "static": {
+    "contrast": "failed"
+  }
+}

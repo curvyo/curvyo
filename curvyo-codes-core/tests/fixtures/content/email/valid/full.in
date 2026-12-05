@@ -1,0 +1,5 @@
+email_to="a@example.org, b@example.org"
+email_cc="c@example.org"
+email_bcc="d@example.org"
+email_subject="Grüße"
+email_body="Hallo\nWelt"

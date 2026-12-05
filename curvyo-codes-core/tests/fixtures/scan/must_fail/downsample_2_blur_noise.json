@@ -1,0 +1,13 @@
+{
+  "note": "two pixels per module with blur 3 and noise 40",
+  "content": "https://example.com/scan-check",
+  "set": {},
+  "ink": "#000000",
+  "ground": null,
+  "conditions": {
+    "downsample": 2,
+    "blur": 3,
+    "noise": 40
+  },
+  "decoder": "nothing"
+}

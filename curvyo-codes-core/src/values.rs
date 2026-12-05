@@ -68,7 +68,8 @@ impl<'a> Values<'a> {
         self.clamps.retain(|clamp| clamp.key != key);
     }
 
-    fn value(&self, key: &str) -> ParamValue {
+    /// The value of `key`: the stored one, else the schema default.
+    pub(crate) fn value(&self, key: &str) -> ParamValue {
         self.stored
             .get(key)
             .and_then(ParamValue::from_stored)

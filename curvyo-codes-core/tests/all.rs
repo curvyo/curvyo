@@ -9,6 +9,40 @@
 mod acceptance_0144;
 #[path = "acceptance_0144_slice2.rs"]
 mod acceptance_0144_slice2;
+#[path = "batch_counter.rs"]
+mod batch_counter;
+#[path = "batch_placeholders.rs"]
+mod batch_placeholders;
+#[path = "batch_series.rs"]
+mod batch_series;
+#[path = "batch_table.rs"]
+mod batch_table;
+#[path = "content_decoder.rs"]
+mod content_decoder;
+#[path = "content_generation.rs"]
+mod content_generation;
+#[path = "content_goldens.rs"]
+mod content_goldens;
+#[path = "content_location.rs"]
+mod content_location;
+#[path = "content_props.rs"]
+mod content_props;
+#[path = "content_pure.rs"]
+mod content_pure;
+#[path = "content_read.rs"]
+mod content_read;
+#[path = "content_slice2_generation.rs"]
+mod content_slice2_generation;
+#[path = "content_slice3.rs"]
+mod content_slice3;
+#[path = "content_slice3_generation.rs"]
+mod content_slice3_generation;
+#[path = "content_vcard.rs"]
+mod content_vcard;
+#[path = "content_vcard_read.rs"]
+mod content_vcard_read;
+#[path = "content_wifi.rs"]
+mod content_wifi;
 #[path = "datamatrix.rs"]
 mod datamatrix;
 #[path = "decoder.rs"]
@@ -21,6 +55,10 @@ mod linear_decoder;
 mod linear_golden;
 #[path = "paint.rs"]
 mod paint;
+#[path = "scan_conditions.rs"]
+mod scan_conditions;
+#[path = "scan_decode.rs"]
+mod scan_decode;
 
 /// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
 /// or as a `[[test]]` of `Cargo.toml`.

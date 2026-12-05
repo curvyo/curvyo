@@ -1006,11 +1006,16 @@ dependencies = [
  "curvyo-document-core",
  "curvyo-extension-core",
  "datamatrix",
+ "libm",
+ "proptest",
  "qrcode",
  "rqrr",
  "rxing",
+ "serde",
  "serde_json",
+ "sha2 0.10.9",
  "thiserror 2.0.21",
+ "wasm-bindgen-test",
 ]
 
 [[package]]
@@ -1140,6 +1145,7 @@ dependencies = [
  "bytemuck",
  "console_error_panic_hook",
  "curvyo-cnc-core",
+ "curvyo-codes-core",
  "curvyo-connector-core",
  "curvyo-connector-io",
  "curvyo-crypto-core",

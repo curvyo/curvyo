@@ -1,0 +1,6 @@
+product_mode="link"
+product_gtin="4006381333931"
+product_lot="ABC-123"
+product_serial="a/b9"
+product_expiry="31.12.2027"
+product_resolver="https://example.com/gs1/"

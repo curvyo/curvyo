@@ -12,6 +12,23 @@ autotests = false
 name = "all"
 path = "tests/all.rs"
 
+# The bitmaps of the scan conditions, compared byte for byte (hashes) natively and in Node on
+# `wasm32-unknown-unknown`, as the tiling goldens are (`tests/scan_golden.rs`).
+[[test]]
+name = "scan_golden"
+path = "tests/scan_golden.rs"
+
+# The determinism of a series, compared byte for byte natively and in Node on `wasm32-unknown-unknown`
+# (`tests/batch_golden.rs`).
+[[test]]
+name = "batch_golden"
+path = "tests/batch_golden.rs"
+
+# The files that measure time (thread CPU time), kept out of the pull-request gate.
+[[test]]
+name = "budget"
+path = "tests/budget.rs"
+
 [lints]
 workspace = true
 
@@ -19,6 +36,11 @@ workspace = true
 curvyo-extension-core = { path = "../curvyo-extension-core", version = "0.1.0" }
 curvyo-document-core = { path = "../curvyo-document-core", version = "0.1.0" }
 thiserror.workspace = true
+# Double SHA-256 of Base58Check (`content/bip21.rs`, ADR 0108 decision 1): MIT OR Apache-2.0, already in the
+# tree through document-core.
+sha2.workspace = true
+# The validity check of the JSON type (`content/links.rs`): MIT OR Apache-2.0, already in the tree.
+serde_json.workspace = true
 # The QR encoder (ADR 0091 §Options): MIT OR Apache-2.0, passively maintained, no dependencies
 # without default features, builds for wasm32-unknown-unknown; `max_allowed_errors` and
 # `is_functional` are public, which the clear-area budget needs.
@@ -27,12 +49,27 @@ qrcode = { version = "0.15", default-features = false }
 # optimizing encoder; brings `arrayvec` (MIT OR Apache-2.0) and `flagset` (Apache-2.0).
 datamatrix = { version = "0.3", default-features = false }
 
-[dev-dependencies]
-# The independent decoder of the criterion 4 test (ADR 0091 §7): (MIT OR Apache-2.0) AND ISC; its
-# own dependencies are `g2p` and `lru`. Test-only, never in the product.
-rqrr = { version = "0.11", default-features = false }
+# The decoder of the scan checks (ADR 0108 amendment A1, `specs/0170-qr-studio` slice 4):
+# (MIT OR Apache-2.0) AND ISC, pinned; its tree is `g2p` and `g2poly` (MIT/Apache-2.0), the build-host
+# proc-macro `g2gen` and `lru` (MIT); default features off drops `image`. It runs only when the maker
+# presses Run decoder test.
+rqrr = { version = "=0.11.0", default-features = false }
+# `sin`, `cos`, `tan` and `pow` of the scan pipeline's geometry and grey levels, so a test image is the same
+# bytes native and in wasm (`f64::sin` calls the platform's libm): MIT OR Apache-2.0, already in the tree.
+libm.workspace = true
+# The scan request and report cross to the worker as JSON: MIT OR Apache-2.0, already in the tree.
+serde.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 # The independent decoder of the 1D tests (ADR 0092 §1): Apache-2.0, a port of ZXing. Test-only, never in
 # the product (`cargo tree -e normal` shows none); only the one-dimensional readers are built. Its writers
 # are not used: their margins and their 2:1 Code 39 differ from the spec's module counts.
 rxing = { version = "0.9", default-features = false, features = ["encoding_rs", "decoders", "oned", "datamatrix"] }
-serde_json.workspace = true
+# Property tests of the content builders and readers (`specs/0170-qr-studio` slice 1); already in the
+# workspace (MIT OR Apache-2.0), test-only.
+proptest.workspace = true
+
+# The scan goldens are also compared in the wasm build, in Node, by `wasm-bindgen-test-runner`; the
+# version `curvyo-ui-core` already uses; MIT OR Apache-2.0.
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3"

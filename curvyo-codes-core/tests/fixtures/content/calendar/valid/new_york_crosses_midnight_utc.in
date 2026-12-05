@@ -1,0 +1,7 @@
+calendar_title="Late show"
+calendar_start_date="2026-01-15"
+calendar_start_time="20:00"
+calendar_end_time="22:30"
+calendar_zone="local"
+calendar_start_offset="-05:00"
+calendar_end_offset="-05:00"

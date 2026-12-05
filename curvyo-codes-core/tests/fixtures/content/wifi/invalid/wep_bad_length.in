@@ -1,0 +1,3 @@
+wifi_ssid="Net"
+wifi_security="wep"
+wifi_password="abcdef"

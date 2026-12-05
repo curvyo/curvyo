@@ -1,0 +1,12 @@
+{
+  "note": "a circle logo area at level H",
+  "content": "https://example.com/scan-check",
+  "set": {
+    "logo": "on:true",
+    "ec": "choice:h"
+  },
+  "ink": "#000000",
+  "ground": null,
+  "conditions": {},
+  "decoder": "match"
+}

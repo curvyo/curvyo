@@ -6,6 +6,19 @@ migration in that extension.
 
 ## Unreleased (`specs/0141-parametric-generators`, ADR 0080)
 
+- `specs/0170-qr-studio` slice 1, ADR 0108 decision 5 (additive): `ChoiceOption` gains `detail` and `group`
+  (a `Choice` takes 2 to `MAX_CHOICE_OPTIONS` = 24 options; the shell draws more than `STRIP_OPTIONS` = 8, or any
+  grouped list, as a pick list); `ParamKind::Text` gains `input: TextInput` (`Plain Url Email Phone Decimal Date
+  Time Secret`, a hint, the stored value is text); `ParamKind::Entries { kinds, fields, max }`,
+  `ParamValue::Entries(Vec<Entry>)`, `EntryField`, stored `{"entries": [{"type": "work", "number": "..."}]}`
+  (`accept` drops empty entries, caps at `max`, cuts each text at 8,192 bytes, reads an unknown `type` as the first
+  kind); `Param` gains `editable_when: Option<ShownWhen>` (read-only with Copy while it fails) and `content: bool`
+  (out of a preset without Keep the content, never in a notice or a history label). Source-breaking for code that
+  builds a `Param`, `ChoiceOption` or `ParamKind::Text` literal or matches `ParamKind` or `ParamValue`
+  exhaustively; no stored value changes.
+- `specs/0170-qr-studio` slice 2 (additive): `Entry` serialises as it is stored (`{"type": "work", "number": "..."}`,
+  so the panel view and a written value have one shape) and two entries are equal when kind and texts are equal
+  whatever the order of the stored keys (a list stored by a file reads back as itself).
 - `specs/0144-qr-and-barcodes` slice 4, ADR 0091 "Per-part paint": `Part` gains `paint: Option<PartPaint>`
   (`PartPaint { fill, job }` is a document-core type; part order is draw order). `ParamKind::Colour` and
   `ParamValue::Colour(Color)`, stored `{"rgb": [r, g, b]}`; `ShownWhen::Off { key }`. Source-breaking for

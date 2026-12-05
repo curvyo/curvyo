@@ -1,0 +1,14 @@
+{
+  "note": "modules of 0.1 mm: the raster does not depend on millimetres, the static check fails",
+  "content": "https://example.com/scan-check",
+  "set": {
+    "module_size": "mm:0.1"
+  },
+  "ink": "#000000",
+  "ground": null,
+  "conditions": {},
+  "decoder": "match",
+  "static": {
+    "module_size": "failed"
+  }
+}

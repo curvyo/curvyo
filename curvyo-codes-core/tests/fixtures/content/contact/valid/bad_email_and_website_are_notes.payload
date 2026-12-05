@@ -1,0 +1,7 @@
+BEGIN:VCARD
+VERSION:3.0
+N:Muster;;;;
+FN:Muster
+EMAIL;TYPE=WORK:not-an-email
+URL:example.com
+END:VCARD

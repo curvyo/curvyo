@@ -1,0 +1,5 @@
+payment_version="v1"
+payment_name="Jan de Vries"
+payment_iban="NL91ABNA0417164300"
+payment_bic="ABNANL2A"
+payment_amount="999999999.99"
