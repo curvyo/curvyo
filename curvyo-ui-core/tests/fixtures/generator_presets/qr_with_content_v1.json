@@ -15,11 +15,158 @@
         255
       ]
     },
+    "calendar_all_day": {
+      "on": false
+    },
+    "calendar_ambiguous": {
+      "on": false
+    },
+    "calendar_description": {
+      "text": ""
+    },
+    "calendar_end_date": {
+      "text": ""
+    },
+    "calendar_end_offset": {
+      "text": ""
+    },
+    "calendar_end_time": {
+      "text": ""
+    },
+    "calendar_fold": {
+      "choice": "ask"
+    },
+    "calendar_location": {
+      "text": ""
+    },
+    "calendar_start_date": {
+      "text": ""
+    },
+    "calendar_start_offset": {
+      "text": ""
+    },
+    "calendar_start_time": {
+      "text": ""
+    },
+    "calendar_title": {
+      "text": ""
+    },
+    "calendar_url": {
+      "text": ""
+    },
+    "calendar_zone": {
+      "choice": "local"
+    },
+    "calendar_zone_name": {
+      "text": ""
+    },
+    "contact_additional": {
+      "text": ""
+    },
+    "contact_addresses": {
+      "entries": []
+    },
+    "contact_birthday": {
+      "text": ""
+    },
+    "contact_department": {
+      "text": ""
+    },
+    "contact_emails": {
+      "entries": []
+    },
+    "contact_family": {
+      "text": ""
+    },
+    "contact_format": {
+      "choice": "v3"
+    },
+    "contact_formatted": {
+      "text": ""
+    },
+    "contact_given": {
+      "text": ""
+    },
+    "contact_nickname": {
+      "text": ""
+    },
+    "contact_note": {
+      "text": ""
+    },
+    "contact_organisation": {
+      "text": ""
+    },
+    "contact_phones": {
+      "entries": []
+    },
+    "contact_photo": {
+      "text": ""
+    },
+    "contact_prefix": {
+      "text": ""
+    },
+    "contact_role": {
+      "text": ""
+    },
+    "contact_social": {
+      "entries": []
+    },
+    "contact_suffix": {
+      "text": ""
+    },
+    "contact_title": {
+      "text": ""
+    },
+    "contact_websites": {
+      "entries": []
+    },
     "content": {
       "text": "ZQX-CODE-7731"
     },
+    "content_raw": {
+      "on": false
+    },
+    "content_type": {
+      "choice": "url"
+    },
+    "crypto_address": {
+      "text": ""
+    },
+    "crypto_amount": {
+      "text": ""
+    },
+    "crypto_label": {
+      "text": ""
+    },
+    "crypto_message": {
+      "text": ""
+    },
+    "crypto_network": {
+      "text": "Bitcoin (bitcoin:, BIP-21)"
+    },
     "ec": {
       "choice": "m"
+    },
+    "email_bcc": {
+      "text": ""
+    },
+    "email_body": {
+      "text": ""
+    },
+    "email_cc": {
+      "text": ""
+    },
+    "email_subject": {
+      "text": ""
+    },
+    "email_to": {
+      "text": ""
+    },
+    "file_label": {
+      "text": ""
+    },
+    "file_url": {
+      "text": ""
     },
     "finder_colour": {
       "rgb": [
@@ -40,6 +187,27 @@
     "inverted": {
       "on": false
     },
+    "json_text": {
+      "text": ""
+    },
+    "json_validate": {
+      "on": true
+    },
+    "location_label": {
+      "text": ""
+    },
+    "location_lat": {
+      "text": ""
+    },
+    "location_lon": {
+      "text": ""
+    },
+    "location_map": {
+      "choice": "osm"
+    },
+    "location_mode": {
+      "choice": "geo"
+    },
     "logo": {
       "on": false
     },
@@ -51,6 +219,9 @@
     },
     "logo_size": {
       "pct": 20
+    },
+    "media_url": {
+      "text": ""
     },
     "module_fill": {
       "pct": 100
@@ -64,14 +235,101 @@
     "output": {
       "choice": "merged"
     },
+    "payment_amount": {
+      "text": ""
+    },
+    "payment_bic": {
+      "text": ""
+    },
+    "payment_iban": {
+      "text": ""
+    },
+    "payment_info": {
+      "text": ""
+    },
+    "payment_name": {
+      "text": ""
+    },
+    "payment_purpose": {
+      "text": ""
+    },
+    "payment_remit": {
+      "text": ""
+    },
+    "payment_remit_kind": {
+      "choice": "reference"
+    },
+    "payment_version": {
+      "choice": "v2"
+    },
+    "phone_number": {
+      "text": ""
+    },
+    "product_expiry": {
+      "text": ""
+    },
+    "product_gtin": {
+      "text": ""
+    },
+    "product_lot": {
+      "text": ""
+    },
+    "product_mode": {
+      "choice": "page"
+    },
+    "product_resolver": {
+      "text": "https://id.gs1.org"
+    },
+    "product_serial": {
+      "text": ""
+    },
+    "product_url": {
+      "text": ""
+    },
     "quiet_zone": {
       "count": 4
     },
     "rounding": {
       "pct": 30
     },
+    "smart_home_address": {
+      "text": ""
+    },
+    "smart_home_mode": {
+      "choice": "https"
+    },
+    "sms_message": {
+      "text": ""
+    },
+    "sms_number": {
+      "text": ""
+    },
+    "social_platform": {
+      "choice": "instagram"
+    },
+    "social_profile": {
+      "text": ""
+    },
+    "text_text": {
+      "text": ""
+    },
+    "url_address": {
+      "text": "https://example.com"
+    },
     "width": {
       "mm": 29.0
+    },
+    "wifi_hidden": {
+      "on": false
+    },
+    "wifi_password": {
+      "text": ""
+    },
+    "wifi_security": {
+      "choice": "wpa"
+    },
+    "wifi_ssid": {
+      "text": ""
     }
   }
 }

@@ -49,10 +49,17 @@ impl Session {
         // The kind and the parameters only: the outline of a large code is never decoded here.
         let stored = self.document.generated_params(id)?;
         let found = instance::find_kind(&self.manufacturing.extensions, &stored.kind)?;
-        let param = found
+        let Some(param) = found
             .kind
             .params()
-            .find(|param| matches!(param.kind, ParamKind::Font))?;
+            .find(|param| matches!(param.kind, ParamKind::Font))
+        else {
+            // A QR series with a label is set in the label's face (`0170` criterion 69).
+            let series = self.document.generated(id)?.series?;
+            return curvyo_codes_core::batch::SeriesSettings::from_stored(&series)
+                .label
+                .map(|label| label.font);
+        };
         match param.read(&stored.params) {
             ParamValue::Font(font) => Some(font),
             _ => None,

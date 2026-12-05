@@ -533,6 +533,7 @@ mod split_tests {
                 part_paints: std::collections::BTreeMap::new(),
             },
             frame: Affine::IDENTITY,
+            series: None,
         }
     }
 

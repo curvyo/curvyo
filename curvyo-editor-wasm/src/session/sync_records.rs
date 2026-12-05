@@ -199,5 +199,6 @@ fn received_assets(document: &curvyo_document_core::Document) -> BTreeSet<AssetH
             _ => None,
         })
         .chain(document.used_font_hashes())
+        .chain(document.used_table_hashes())
         .collect()
 }

@@ -179,7 +179,7 @@ fn row<'a>(view: &'a Value, kind: &str) -> &'a Value {
 
 #[test]
 fn c116_the_v89_golden_reads_back_its_order_settings_and_records() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 101);
+    const { assert!(CURRENT_FORMAT_VERSION >= 95) };
     let bytes = read_or_write("embroidery_page_v89.curvyo", build_v89);
     assert_eq!(read_manifest(&bytes)["format_version"], 89);
     let (s, view) = opened(&bytes);

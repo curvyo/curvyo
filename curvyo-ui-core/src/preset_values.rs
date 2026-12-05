@@ -10,9 +10,10 @@ use curvyo_extension_core::{Param, ParamKind, ParamValue, StoredParams};
 
 use crate::instance_notice::shown;
 
-/// Whether the parameter is content: a text value (the QR text, the 1D data).
+/// Whether the parameter is the maker's content: the QR type, its fields and payload, the 1D data
+/// (`Param.content`, ADR 0108 decision 5).
 const fn is_content(param: &Param) -> bool {
-    matches!(param.kind, ParamKind::Text { .. })
+    param.content
 }
 
 /// Whether the parameter is an outline: it always comes from the selected source.
@@ -162,6 +163,26 @@ pub fn value_text(param: &Param, value: &ParamValue) -> String {
     }
 }
 
+/// The text a preset row shows for the content: the payload, but for a Wi-Fi payload only the
+/// network name, never the password, and for a payment or a Bitcoin link not the IBAN or the address
+/// (criterion 11b).
+fn content_text(param: &Param, value: &ParamValue) -> String {
+    use curvyo_codes_core::content::{Content, ContentType, read};
+    if let ParamValue::Text(payload) = value {
+        if let Some(Content::Wifi { ssid, .. }) = read(ContentType::Wifi, payload) {
+            return crate::share_text::cut_label(&ssid, 24);
+        }
+        // An IBAN and an address are secrets too: the line says what the code is, not what it holds.
+        if let Some(Content::Payment(transfer)) = read(ContentType::Payment, payload) {
+            return crate::share_text::cut_label(&transfer.name, 24);
+        }
+        if read(ContentType::Crypto, payload).is_some() {
+            return "Bitcoin link".to_owned();
+        }
+    }
+    value_text(param, value)
+}
+
 /// The list row's second line (UX notes P2.4): the content first when the preset holds one,
 /// then the values that differ from the new-object value in block order, at most three, " · "
 /// between, then "+ 2 more"; "Factory values" when none differs.
@@ -169,14 +190,16 @@ pub fn value_text(param: &Param, value: &ParamValue) -> String {
 pub fn summary_line(schema: &[Param], preset: &StoredParams) -> String {
     let factory = Param::defaults(schema);
     let mut parts = Vec::new();
-    for param in schema.iter().filter(|param| is_content(param)) {
-        if preset.contains_key(param.key) {
-            let text = value_text(param, &param.read(preset));
-            if !text.is_empty() {
-                parts.push(text);
-            }
-        }
-    }
+    // The content first: the payload (`content`) the preset holds, never the type, the Raw text
+    // switch or one field of a type (a QR code's fields are shown by their payload).
+    let content = schema
+        .iter()
+        .filter(|param| is_content(param) && matches!(param.kind, ParamKind::Text { .. }))
+        .filter(|param| preset.contains_key(param.key))
+        .find(|param| param.key == "content")
+        .map(|param| content_text(param, &param.read(preset)))
+        .filter(|text| !text.is_empty());
+    parts.extend(content);
     let differing: Vec<String> = schema
         .iter()
         .filter(|param| !is_outline(param) && !is_content(param))

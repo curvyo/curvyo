@@ -41,11 +41,31 @@ fn anchors_bounds(anchors: &[(Point, Vec2, Vec2)], closed: bool) -> (Point, Poin
     (min, max)
 }
 
+/// The axis-aligned box of the four corners of a series' extent.
+pub(crate) fn extent_bounds(corners: &[Point; 4]) -> (Point, Point) {
+    corners.iter().fold(
+        (
+            Point::new(f64::INFINITY, f64::INFINITY),
+            Point::new(f64::NEG_INFINITY, f64::NEG_INFINITY),
+        ),
+        |(min, max), p| {
+            (
+                Point::new(min.x.min(p.x), min.y.min(p.y)),
+                Point::new(max.x.max(p.x), max.y.max(p.y)),
+            )
+        },
+    )
+}
+
 /// The bounds of all of a path's outlines (criterion 34: a compound path's
 /// selection box is the box of every outline).
 ///
 /// `None` when the curve cannot be evaluated (a compound Spiro path).
 fn path_bounds(path: &PathSnapshot) -> Option<(Point, Point)> {
+    // A QR series is where its grid is: the box of all cells and labels (ADR 0111 decision 10).
+    if let Some(extent) = &path.series_extent {
+        return Some(extent_bounds(&extent.0));
+    }
     if !path.width_points.is_empty()
         && let Ok((fill, outline)) = crate::verified_variable_stroke_artwork(path)
     {

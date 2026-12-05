@@ -103,7 +103,7 @@ fn style_outcome_json(outcome: Option<StyleOutcome>) -> String {
     })
 }
 
-/// What Object to path did: `kind` is `"ignored"`, `"converted"`, `"missing_fonts"` (`count`
+/// What Object to path did: `kind` is `"ignored"`, `"converted"`, `"series_refused"` (`face` holds the sentence), `"missing_fonts"` (`count`
 /// texts; `face` names the face when there is one) or `"fonts_loading"`.
 #[wasm_bindgen]
 #[derive(Debug, Clone, Default)]
@@ -470,7 +470,15 @@ impl WasmSession {
             face,
         };
         match self.session.object_to_path() {
-            ObjectToPathOutcome::Ignored => view("ignored", 0, String::new()),
+            ObjectToPathOutcome::Ignored => {
+                // A QR series that cannot convert says why, under the button (`0170`).
+                let refusal = self.session.take_generated_refusal();
+                if refusal.is_empty() {
+                    view("ignored", 0, String::new())
+                } else {
+                    view("series_refused", 0, refusal)
+                }
+            }
             ObjectToPathOutcome::Converted => view("converted", 0, String::new()),
             ObjectToPathOutcome::Refused(refusal) => {
                 let face = match refusal.missing_faces.as_slice() {

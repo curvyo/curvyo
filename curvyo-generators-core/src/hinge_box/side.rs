@@ -13,18 +13,26 @@ pub(crate) const SIDES: &[ChoiceOption] = &[
     ChoiceOption {
         id: "back",
         label: "Back",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "left",
         label: "Left",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "right",
         label: "Right",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "front",
         label: "Front",
+        detail: None,
+        group: None,
     },
 ];
 

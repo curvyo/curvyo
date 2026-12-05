@@ -84,6 +84,22 @@ pub struct ValuePlan {
     pub refused: bool,
 }
 
+/// The fill the Finder colour starts as (UX notes of `0144` §3): the first stop of a gradient or
+/// the plain colour.
+fn finder_fill(document: &Document, id: NodeId) -> Option<curvyo_document_core::Color> {
+    match document.object(id) {
+        Some(ObjectSnapshot::Path(path)) => {
+            let fill = &path.style.fill;
+            Some(
+                fill.painted_gradient()
+                    .and_then(|gradient| gradient.stops.as_slice().first().map(|stop| stop.colour))
+                    .unwrap_or(fill.color),
+            )
+        }
+        _ => None,
+    }
+}
+
 /// What setting the parameter `key` of the generated object `id` to `value` would give, without
 /// writing: the generator clamps and derives, the outline is rebuilt. A live preview and
 /// [`change_value`] share it.
@@ -98,19 +114,64 @@ pub fn plan_value(
     value: &ParamValue,
 ) -> Result<ValuePlan, InstanceError> {
     let snapshot = document.generated(id).ok_or(InstanceError::NoSuchObject)?;
-    // The fill the Finder colour starts as (UX notes of `0144` §3).
-    let fill = match document.object(id) {
-        Some(ObjectSnapshot::Path(path)) => {
-            let fill = &path.style.fill;
-            Some(
-                fill.painted_gradient()
-                    .and_then(|gradient| gradient.stops.as_slice().first().map(|stop| stop.colour))
-                    .unwrap_or(fill.color),
-            )
-        }
-        _ => None,
-    };
+    if crate::series::is_series(&snapshot) {
+        return plan_series(document, settings, id, &[(key, value.clone())]);
+    }
+    let fill = finder_fill(document, id);
     plan_value_snapshot(settings, snapshot, fill, key, value)
+}
+
+/// [`ValuePlan`] of a series: the template edit run through the host's generate rule (ADR 0111
+/// decision 2), nothing written.
+fn plan_series(
+    document: &Document,
+    settings: &ExtensionSettings,
+    id: NodeId,
+    edits: &[(&str, ParamValue)],
+) -> Result<ValuePlan, InstanceError> {
+    let (snapshot, rebuilt) = crate::series::plan_template(document, settings, id, edits)
+        .map_err(|error| series_error(&error))?;
+    Ok(ValuePlan {
+        snapshot,
+        record: rebuilt.record,
+        notices: rebuilt.notices,
+        states: Vec::new(),
+        refused: rebuilt.refused,
+    })
+}
+
+fn series_error(error: &crate::series::SeriesError) -> InstanceError {
+    use crate::series::SeriesError;
+    match error {
+        SeriesError::NoSuchObject => InstanceError::NoSuchObject,
+        SeriesError::UnknownKind => InstanceError::UnknownKind,
+        SeriesError::WrongValue => InstanceError::WrongValue,
+        SeriesError::Clones | SeriesError::Table(_) | SeriesError::Refused => {
+            InstanceError::Refused
+        }
+    }
+}
+
+/// A template edit of a series written in one commit.
+fn change_series_template(
+    document: &Document,
+    settings: &ExtensionSettings,
+    id: NodeId,
+    edits: &[(&str, ParamValue)],
+) -> Result<Changed, InstanceError> {
+    let (rebuilt, written) = crate::series::change_template(
+        document,
+        settings,
+        id,
+        edits,
+        CHANGE_PARAMETER_COMMIT_LABEL,
+    )
+    .map_err(|error| series_error(&error))?;
+    Ok(Changed {
+        notices: rebuilt.notices,
+        written,
+        refused: rebuilt.refused,
+    })
 }
 
 /// [`plan_value`] for an object that is only a snapshot: the document is not read (the pending
@@ -126,31 +187,49 @@ pub fn plan_value_snapshot(
     key: &str,
     value: &ParamValue,
 ) -> Result<ValuePlan, InstanceError> {
+    plan_values_snapshot(settings, snapshot, fill, &[(key, value.clone())])
+}
+
+/// [`plan_value_snapshot`] for several parameters written together: the first key is the one the
+/// maker edited and the `Edit::Param` the generator sees (ADR 0108 Q8, `set_generated_values`).
+///
+/// # Errors
+/// [`InstanceError::UnknownKind`], or [`InstanceError::WrongValue`] for no edit, a key the schema
+/// lacks or a value of the wrong kind.
+pub fn plan_values_snapshot(
+    settings: &ExtensionSettings,
+    snapshot: GeneratedSnapshot,
+    fill: Option<curvyo_document_core::Color>,
+    edits: &[(&str, ParamValue)],
+) -> Result<ValuePlan, InstanceError> {
+    let (key, _) = edits.first().ok_or(InstanceError::WrongValue)?;
     let found = find_kind(settings, &snapshot.record.kind).ok_or(InstanceError::UnknownKind)?;
     let schema = found.kind.schema();
-    let param = schema
-        .iter()
-        .find(|param| param.key == key)
-        .ok_or(InstanceError::WrongValue)?;
-    if std::mem::discriminant(&param.default) != std::mem::discriminant(value) {
-        return Err(InstanceError::WrongValue);
-    }
     let mut params = snapshot.record.params.clone();
-    params.insert(key.to_owned(), value.to_stored());
-    // The Finder colour starts as the fill's colour (UX notes of `0144` §3): switching it on while
-    // its colour is still the schema's black writes the fill's colour in the same step.
-    if key == "finder_colour_on"
-        && matches!(value, ParamValue::Switch(true))
-        && params.get("finder_colour").is_none_or(|stored| {
-            ParamValue::from_stored(stored)
-                == Some(ParamValue::Colour(curvyo_document_core::Color::BLACK))
-        })
-        && let Some(colour) = fill
-    {
-        params.insert(
-            "finder_colour".to_owned(),
-            ParamValue::Colour(colour).to_stored(),
-        );
+    for (edited, value) in edits {
+        let param = schema
+            .iter()
+            .find(|param| param.key == *edited)
+            .ok_or(InstanceError::WrongValue)?;
+        if std::mem::discriminant(&param.default) != std::mem::discriminant(value) {
+            return Err(InstanceError::WrongValue);
+        }
+        params.insert((*edited).to_owned(), value.to_stored());
+        // The Finder colour starts as the fill's colour (UX notes of `0144` §3): switching it on
+        // while its colour is still the schema's black writes the fill's colour in the same step.
+        if *edited == "finder_colour_on"
+            && matches!(value, ParamValue::Switch(true))
+            && params.get("finder_colour").is_none_or(|stored| {
+                ParamValue::from_stored(stored)
+                    == Some(ParamValue::Colour(curvyo_document_core::Color::BLACK))
+            })
+            && let Some(colour) = fill
+        {
+            params.insert(
+                "finder_colour".to_owned(),
+                ParamValue::Colour(colour).to_stored(),
+            );
+        }
     }
     let generated = generate(
         &found,
@@ -195,6 +274,12 @@ pub fn change_value(
     key: &str,
     value: &ParamValue,
 ) -> Result<Changed, InstanceError> {
+    if document
+        .generated(id)
+        .is_some_and(|snapshot| crate::series::is_series(&snapshot))
+    {
+        return change_series_template(document, settings, id, &[(key, value.clone())]);
+    }
     let ValuePlan {
         snapshot,
         record,
@@ -228,6 +313,58 @@ pub fn change_value(
     })
 }
 
+/// Sets several parameters of the generated object `id` in one commit "Change parameter": the
+/// first key is the one the maker edited (the `Edit::Param` the generator sees and the subject of
+/// the history step), the others are written with it (a pasted coordinate pair, a calendar zone's
+/// offsets; ADR 0108 Q8).
+///
+/// # Errors
+/// As [`change_value`].
+pub fn change_several(
+    document: &Document,
+    settings: &ExtensionSettings,
+    id: NodeId,
+    edits: &[(&str, ParamValue)],
+) -> Result<Changed, InstanceError> {
+    let snapshot = document.generated(id).ok_or(InstanceError::NoSuchObject)?;
+    if crate::series::is_series(&snapshot) {
+        return change_series_template(document, settings, id, edits);
+    }
+    let fill = finder_fill(document, id);
+    let ValuePlan {
+        snapshot,
+        record,
+        notices,
+        refused,
+        ..
+    } = plan_values_snapshot(settings, snapshot, fill, edits)?;
+    if record == snapshot.record {
+        return Ok(Changed {
+            notices,
+            written: false,
+            refused,
+        });
+    }
+    let first = edits.first().map_or("", |(key, _)| *key);
+    document
+        .change_generated(
+            id,
+            &record,
+            snapshot.frame,
+            CHANGE_PARAMETER_COMMIT_LABEL,
+            &[
+                (KEY_SUBJECT_KIND, snapshot.record.kind.clone()),
+                (KEY_SUBJECT_PARAM, first.to_owned()),
+            ],
+        )
+        .map_err(|_| InstanceError::Refused)?;
+    Ok(Changed {
+        notices,
+        written: true,
+        refused,
+    })
+}
+
 /// Writes the whole set of stored values `params` to the generated object `id` in one commit,
 /// the frame untouched (a generator preset applied, `0151` criterion 21, ADR 0105 decision 9):
 /// the generation runs over the set; content the kind cannot draw keeps the last outline.
@@ -241,6 +378,21 @@ pub fn change_values(
     params: &curvyo_extension_core::StoredParams,
 ) -> Result<Changed, InstanceError> {
     let snapshot = document.generated(id).ok_or(InstanceError::NoSuchObject)?;
+    if crate::series::is_series(&snapshot) {
+        let (rebuilt, written) = crate::series::change_params(
+            document,
+            settings,
+            id,
+            params,
+            CHANGE_PARAMETER_COMMIT_LABEL,
+        )
+        .map_err(|error| series_error(&error))?;
+        return Ok(Changed {
+            notices: rebuilt.notices,
+            written,
+            refused: rebuilt.refused,
+        });
+    }
     let found = find_kind(settings, &snapshot.record.kind).ok_or(InstanceError::UnknownKind)?;
     let generated =
         generate(&found, params, snapshot.record.seed, None).ok_or(InstanceError::UnknownKind)?;

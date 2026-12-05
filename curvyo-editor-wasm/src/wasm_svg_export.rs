@@ -34,6 +34,7 @@ impl WasmSession {
             } => format!("svg:{objects}:{texts_kept_live}:{text}"),
             SvgExportResult::NothingSelected => "nothing-selected".to_owned(),
             SvgExportResult::UnsupportedExtendedPath => "unsupported-extended-path".to_owned(),
+            SvgExportResult::SeriesRefused(text) => format!("series-refused:{text}"),
         }
     }
 

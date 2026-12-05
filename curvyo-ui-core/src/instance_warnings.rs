@@ -213,11 +213,12 @@ impl Context {
     }
 }
 
-/// Whether the warning names a row and the generator drew nothing: the reason stays under that
-/// row as a lasting line (`0144` criterion 13), not as a notice.
+/// Whether the warning names a row and the generator drew nothing, or is a note of a typed content
+/// field (`0170`): the reason stays under that row as a lasting line (`0144` criterion 13), not as a
+/// notice.
 #[must_use]
 pub fn is_row_problem(warning: &Warning, drew_nothing: bool) -> bool {
-    drew_nothing && warning.param.is_some()
+    warning.param.is_some() && (drew_nothing || crate::content_problems::knows(warning.id))
 }
 
 fn count_of(value: Option<&curvyo_extension_core::ParamValue>) -> u32 {
@@ -300,6 +301,9 @@ pub fn sentences_in(warnings: &[Warning], context: Context) -> Vec<String> {
                 }
                 "tab_window" => windows(&group),
                 "content_empty" => "Enter a text to encode.".to_owned(),
+                id if crate::content_problems::knows(id) => {
+                    crate::content_problems::sentence(&group).unwrap_or_else(|| id.to_owned())
+                }
                 "content_too_long" => too_long(&group, context, "bytes"),
                 "too_many_characters" => too_long(&group, context, "characters"),
                 "wrong_length" => wrong_length(&group, context),

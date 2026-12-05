@@ -51,6 +51,8 @@ mod clip_cpu_time;
 mod clone_budget;
 #[path = "codes_cpu_time.rs"]
 mod codes_cpu_time;
+#[path = "codes_scan_cpu_time.rs"]
+mod codes_scan_cpu_time;
 #[path = "combine_interactivity.rs"]
 mod combine_interactivity;
 #[path = "compound_node_editing_budget.rs"]
@@ -155,6 +157,8 @@ mod scribble_cpu_time;
 mod segment_bend_budget;
 #[path = "segment_erase_cpu_time.rs"]
 mod segment_erase_cpu_time;
+#[path = "series_cpu_time.rs"]
+mod series_cpu_time;
 #[path = "shape_recognise_cpu_time.rs"]
 mod shape_recognise_cpu_time;
 #[path = "sketch_instances_cpu_time.rs"]

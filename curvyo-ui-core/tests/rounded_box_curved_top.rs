@@ -26,6 +26,7 @@ fn snapshot(top_shape: &str, extra: &[(&str, serde_json::Value)]) -> GeneratedSn
         id: NodeId::NONE,
         record,
         frame: Affine::new(1.0, 0.0, 0.0, 1.0, 0.0, 0.0),
+        series: None,
     }
 }
 
@@ -71,6 +72,7 @@ fn each_top_shape_shows_its_own_rows_and_the_path_box_keeps_all_of_its_own() {
         id: NodeId::NONE,
         record,
         frame: Affine::new(1.0, 0.0, 0.0, 1.0, 0.0, 0.0),
+        series: None,
     };
     let shown = rows(&path_box);
     for key in [
@@ -113,6 +115,7 @@ fn a_hinge_box_draws_its_badges_and_glue_hatch_and_never_a_warning_tone() {
         id: NodeId::NONE,
         record,
         frame: Affine::new(1.0, 0.0, 0.0, 1.0, 0.0, 0.0),
+        series: None,
     };
     assert!(draws_marks(&settings, &snapshot));
     let marks = marks_of(&settings, &snapshot).unwrap();

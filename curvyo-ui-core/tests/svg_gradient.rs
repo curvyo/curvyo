@@ -339,6 +339,7 @@ fn ac13_a_text_keeps_its_element_and_gets_the_fill() {
                     width_points: Vec::new(),
                     rotation: Angle::from_radians(0.0),
                     paint_runs: Vec::new(),
+                    series_extent: None,
                 };
                 glyphs.anchors = [(12.0, 30.0), (20.0, 20.0), (28.0, 30.0)]
                     .iter()

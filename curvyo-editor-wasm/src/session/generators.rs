@@ -45,6 +45,7 @@ struct Preview {
     refused: bool,
 }
 
+mod checks;
 mod code_fonts;
 mod handles;
 mod library_set;
@@ -54,6 +55,7 @@ mod pending;
 mod presets;
 mod refusal;
 mod resize_rules;
+mod series;
 mod source;
 
 pub(super) use presets::PresetState;
@@ -77,7 +79,7 @@ pub(super) struct GeneratorsState {
     /// The path box whose outline the next pick replaces (the Replace outline button).
     pub(super) replace: Option<NodeId>,
     /// The refusal of the last pick of an outline, for the canvas notice slot, taken once.
-    refusal: String,
+    pub(super) refusal: String,
     /// The drag knobs of the selected object and the drag in flight.
     knobs: handles::KnobState,
     /// The live preview in flight, if any.
@@ -106,6 +108,10 @@ pub(super) struct GeneratorsState {
     /// Whether the generator refuses the parameters last seen of an object (a pure function of
     /// them): a commit of this session fills it, so the frame after it generates nothing again.
     refusals: RefCell<HashMap<NodeId, (curvyo_extension_core::StoredParams, bool)>>,
+    /// The Checks group of the selected QR code: its conditions, last report and statements.
+    scan: RefCell<checks::ScanSession>,
+    /// The series of the selected QR code: view, encode cache, stepper (`0170` slice 5).
+    series: series::SeriesSession,
 }
 
 /// The render tone of an overlay tone.
@@ -428,6 +434,7 @@ impl Session {
             id: preview.id,
             record: preview.record.clone(),
             frame: preview.frame,
+            series: None,
         };
         curvyo_ui_core::instance_preview::outline_path(
             &snapshot,
@@ -444,6 +451,10 @@ impl Session {
         let ids = self.selected_generated();
         // The pending block has no Convert; the selection may be a real object (`0151` criterion 17).
         if ids.is_empty() || self.pending_subject().is_some() {
+            return false;
+        }
+        // A series converts through `convert_selected_series`, which says why it refuses.
+        if ids.iter().any(|id| self.series_view(*id).is_some()) {
             return false;
         }
         // "Convert gear to paths" for one kind, "Convert to paths" for a mix or an unknown kind.
@@ -510,6 +521,12 @@ impl Session {
         self.generators.notice_pending = self.unknown_generated_count() > 0;
     }
 
+    /// The sentence of the last refusal of a generator command (Object to path of a QR series with a
+    /// row that cannot be encoded), taken once; empty when there is none.
+    pub fn take_generated_refusal(&mut self) -> String {
+        std::mem::take(&mut self.generators.refusal)
+    }
+
     /// The status of an opened file with generator objects this build cannot rebuild, taken once
     /// (UX notes §12); empty when there is none or it was shown.
     pub fn take_generated_notice(&mut self) -> String {
@@ -544,11 +561,15 @@ impl Session {
         let Some(found) = self.document.generated_params(id) else {
             return;
         };
+        let read = curvyo_ui_core::series::read_params(
+            &found.params,
+            self.document.generated_series(id).as_ref(),
+        );
         if instance::can_refuse(&self.manufacturing.extensions, &found.kind)
             && instance::is_refused(
                 &self.manufacturing.extensions,
                 &found.kind,
-                &found.params,
+                &read,
                 found.seed,
             )
         {

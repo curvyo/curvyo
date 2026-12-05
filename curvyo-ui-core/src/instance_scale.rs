@@ -38,6 +38,10 @@ pub fn plan_resize(
 ) -> Result<ResizePlan, InstanceError> {
     let id = result.id();
     let snapshot = document.generated(id).ok_or(InstanceError::NoSuchObject)?;
+    // A series has no resize: Module size and Width are read-only (ADR 0111 decision 9).
+    if crate::series::is_series(&snapshot) {
+        return Err(InstanceError::Refused);
+    }
     let found = find_kind(settings, &snapshot.record.kind).ok_or(InstanceError::UnknownKind)?;
     let map = document
         .generated_map(id, result)

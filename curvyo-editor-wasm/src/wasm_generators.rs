@@ -60,6 +60,73 @@ impl WasmSession {
         self.session.set_generated_value(key, value)
     }
 
+    /// Several values into the block in one step, as JSON `[["key", value], ...]`: the first key
+    /// is the edited field and names the step (`0170`); answers like `set_generated_value`.
+    pub fn set_generated_values(&mut self, pairs: &str) -> String {
+        self.session.set_generated_values(pairs)
+    }
+
+    /// One edit of the series of the selected QR code (`source`, `counter_start`, `date`, `size`,
+    /// `columns`, `pitch_x`, `label_text`, ...; the value is JSON), one step "QR series: <field>"
+    /// (`0170` slice 5); answers `{written, notices}` or `{error}`.
+    pub fn set_series_value(&mut self, field: &str, value: &str) -> String {
+        self.session.set_series_value(field, value)
+    }
+
+    /// Loads or reloads the table the shell read from a file (`0170` criterion 63); answers like
+    /// `set_series_value`.
+    pub fn load_series_table(&mut self, name: &str, bytes: &[u8], reload: bool) -> String {
+        self.session.load_series_table(name, bytes, reload)
+    }
+
+    /// The row the Batch preview's stepper shows, by row number; `false` for a row that is not there.
+    pub fn set_series_preview_row(&mut self, number: u32) -> bool {
+        self.session.set_series_preview_row(number)
+    }
+
+    /// The conditions the next decoder test runs under, as JSON (a missing one is off), session
+    /// state of the selected QR code (`0170` criterion 53); `false` when none is selected.
+    pub fn set_code_scan_conditions(&mut self, text: &str) -> bool {
+        self.session.set_code_scan_conditions(text)
+    }
+
+    /// The decoder test of the selected QR code as JSON `{key, request}` for the scan worker;
+    /// empty when there is nothing to test (`0170` criterion 52).
+    #[must_use]
+    pub fn code_scan_request_json(&self) -> String {
+        self.session.code_scan_request_json()
+    }
+
+    /// The scan worker's answer `{key, report}`: kept while it still describes the selected code;
+    /// `false` when it was dropped. Never written to the document or the history.
+    pub fn set_code_scan_report(&mut self, text: &str) -> bool {
+        self.session.set_code_scan_report(text)
+    }
+
+    /// The position a pasted text holds, as JSON `{"latitude": "52.52", "longitude": "13.405"}`
+    /// (decimal degrees with a point), or `null` when the text is no pair (`0170` criterion 29). The
+    /// parsing is the core's; the shell only asks.
+    #[must_use]
+    pub fn parse_pasted_coordinates(&self, text: &str) -> String {
+        curvyo_ui_core::content_problems::pasted_coordinates(text).map_or_else(
+            || "null".to_owned(),
+            |(latitude, longitude)| {
+                serde_json::json!({"latitude": latitude, "longitude": longitude}).to_string()
+            },
+        )
+    }
+
+    /// A typed calendar date (`kind` `"date"`) or time (`"time"`) as the form writes it back, as a
+    /// JSON string, or `null` when it reads as neither (`0170` criterion 36): the shell asks before
+    /// it computes the zone's offsets. The parsing is the core's.
+    #[must_use]
+    pub fn normalise_calendar_text(&self, kind: &str, text: &str) -> String {
+        curvyo_ui_core::content_problems::normalised_calendar_text(kind, text).map_or_else(
+            || "null".to_owned(),
+            |text| serde_json::json!(text).to_string(),
+        )
+    }
+
     /// A value stepped into a row, shown without writing; the answer is JSON `{notices}` or
     /// `{error}`. The commit is `set_generated_value`.
     pub fn preview_generated_value(&mut self, key: &str, value: &str) -> String {

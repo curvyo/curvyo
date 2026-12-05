@@ -47,6 +47,7 @@ fn frame_path(page: &curvyo_document_core::Page) -> ObjectSnapshot {
         width_points: Vec::new(),
         rotation: curvyo_document_core::Angle::from_radians(0.0),
         paint_runs: Vec::new(),
+        series_extent: None,
     })
 }
 

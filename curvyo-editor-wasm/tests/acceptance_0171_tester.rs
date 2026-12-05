@@ -312,5 +312,6 @@ fn c5_add_page_of_cnc_with_an_empty_list_gets_the_generic_grbl_numbers_and_the_l
 
 #[test]
 fn c14_the_format_version_stays_at_100() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 100);
+    // 0171 adds no bump of its own: the version is at least the 100 it stood at (later PRs raise it).
+    const { assert!(CURRENT_FORMAT_VERSION >= 100) };
 }

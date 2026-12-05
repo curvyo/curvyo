@@ -25,6 +25,9 @@ pub enum SvgExportResult {
     NothingSelected,
     /// An editable curve or width profile cannot be exported accurately.
     UnsupportedExtendedPath,
+    /// A QR series cannot be exported: a row has an error, its extension is off or it is too large
+    /// (the sentence the maker reads, `0170` criterion 66).
+    SeriesRefused(String),
 }
 
 impl Session {
@@ -39,8 +42,13 @@ impl Session {
         let active = self.active_page();
         let active_page = pages.iter().position(|p| p.id == active.id).unwrap_or(0);
         let read = self.document_read();
-        let laid =
-            ObjectRead::from_objects(self.spiro_selection_objects(&read.clones.objects).into());
+        let objects = match self
+            .expand_series_for_output(self.spiro_selection_objects(&read.clones.objects))
+        {
+            Ok(objects) => objects,
+            Err(text) => return SvgExportResult::SeriesRefused(text),
+        };
+        let laid = ObjectRead::from_objects(objects.into());
         let substitute = self.fonts.fallback(FontKind::Outline).map(|(key, _)| key);
         let fonts = ImportFaces {
             faces: self.fonts.faces(),

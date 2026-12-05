@@ -22,6 +22,7 @@ pub fn outline_path(snapshot: &GeneratedSnapshot, style: Style) -> Option<PathSn
         width_points: Vec::new(),
         rotation: Angle::from_radians(snapshot.frame.b.atan2(snapshot.frame.a)),
         paint_runs: Vec::new(),
+        series_extent: None,
     })
 }
 
@@ -33,6 +34,7 @@ pub fn ghost_path(record: &GeneratedRecord, at: Point) -> Option<PathSnapshot> {
         id: NodeId::NONE,
         record: record.clone(),
         frame: Affine::new(1.0, 0.0, 0.0, 1.0, at.x, at.y),
+        series: None,
     };
     outline_path(&snapshot, Style::default())
 }

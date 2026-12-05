@@ -9,10 +9,14 @@ pub(crate) const WEB: &[ChoiceOption] = &[
     ChoiceOption {
         id: "solid",
         label: "Solid",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "spokes",
         label: "Spokes",
+        detail: None,
+        group: None,
     },
 ];
 

@@ -26,8 +26,11 @@ mod clone_marks;
 mod clone_panel;
 mod close_path;
 mod closing_join;
+pub mod code_checks;
 pub mod code_contrast;
 pub mod code_glyphs;
+pub mod code_scan_input;
+mod code_static_checks;
 mod colour_hsv;
 mod colour_pick;
 mod combine;
@@ -385,6 +388,7 @@ pub use document_presets_view::{
     PresetEntry, PresetGroupView, PresetsView, orientation_swap, preset_pick_size, presets_view,
 };
 pub use ellipse_tool::EllipseTool;
+pub mod content_problems;
 pub mod instance;
 pub mod instance_handles;
 mod instance_notice;
@@ -400,6 +404,7 @@ mod instance_value;
 mod instance_view;
 pub mod instance_warnings;
 pub mod path_box_marks;
+pub mod series;
 pub mod sketch_dimension_geometry;
 pub use blob_merge::{BLOB_OVERLAP_MM2, BlobMerge, blob_merge, is_blob_shape};
 pub use clip::{

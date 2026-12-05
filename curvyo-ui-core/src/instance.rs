@@ -171,7 +171,11 @@ pub(crate) fn generate(
 #[must_use]
 pub fn part_keys(settings: &ExtensionSettings, snapshot: &GeneratedSnapshot) -> Vec<String> {
     find_kind(settings, &snapshot.record.kind)
-        .and_then(|found| generate(&found, &snapshot.record.params, snapshot.record.seed, None))
+        .and_then(|found| {
+            let params =
+                crate::series::read_params(&snapshot.record.params, snapshot.series.as_ref());
+            generate(&found, &params, snapshot.record.seed, None)
+        })
         .map(|generated| generated.parts.iter().map(|p| p.key.to_string()).collect())
         .unwrap_or_default()
 }
@@ -182,7 +186,8 @@ pub fn warning_notices(settings: &ExtensionSettings, snapshot: &GeneratedSnapsho
     let Some(found) = find_kind(settings, &snapshot.record.kind) else {
         return Vec::new();
     };
-    generate(&found, &snapshot.record.params, snapshot.record.seed, None)
+    let params = crate::series::read_params(&snapshot.record.params, snapshot.series.as_ref());
+    generate(&found, &params, snapshot.record.seed, None)
         .map(|g| {
             crate::instance_warnings::sentences_in(
                 &g.warnings,
@@ -199,7 +204,8 @@ pub fn marks_of(
     snapshot: &GeneratedSnapshot,
 ) -> Option<curvyo_extension_core::Marks> {
     let found = find_kind(settings, &snapshot.record.kind)?;
-    generate(&found, &snapshot.record.params, snapshot.record.seed, None).map(|g| g.marks)
+    let params = crate::series::read_params(&snapshot.record.params, snapshot.series.as_ref());
+    generate(&found, &params, snapshot.record.seed, None).map(|g| g.marks)
 }
 
 /// Whether the selected generated object draws overlay marks: a path box always, a rounded box
@@ -344,8 +350,8 @@ pub fn place_with(
 pub use crate::instance_scale::{ResizePlan, apply_resize, is_resize, plan_resize, resize};
 pub use crate::instance_switch::{Switched, switch_kind, switch_record};
 pub use crate::instance_value::{
-    Changed, InstanceSource, ValuePlan, change_parameter, change_value, change_values, plan_value,
-    plan_value_snapshot,
+    Changed, InstanceSource, ValuePlan, change_parameter, change_several, change_value,
+    change_values, plan_value, plan_value_snapshot, plan_values_snapshot,
 };
 
 /// Converts the generated object `id` into plain paths in one commit (a gear becomes one path, a

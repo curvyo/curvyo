@@ -97,6 +97,7 @@ pub fn primitive_as_path(
         width_points: Vec::new(),
         rotation: ObjectSnapshot::Primitive(primitive.clone()).orientation(),
         paint_runs: Vec::new(),
+        series_extent: None,
     }
 }
 

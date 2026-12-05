@@ -12,14 +12,20 @@ const PATTERN: &[ChoiceOption] = &[
     ChoiceOption {
         id: "straight",
         label: "Straight",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "offset",
         label: "Offset",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "wave",
         label: "Wave",
+        detail: None,
+        group: None,
     },
 ];
 
@@ -27,10 +33,14 @@ const WALL_SLITS: &[ChoiceOption] = &[
     ChoiceOption {
         id: "corners",
         label: "Corners only",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "all",
         label: "All round",
+        detail: None,
+        group: None,
     },
 ];
 
@@ -39,10 +49,14 @@ const BEND_TABS: &[ChoiceOption] = &[
     ChoiceOption {
         id: "window",
         label: "Flat window",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "curve",
         label: "Curve",
+        detail: None,
+        group: None,
     },
 ];
 

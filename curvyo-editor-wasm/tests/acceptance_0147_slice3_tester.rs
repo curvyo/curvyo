@@ -228,8 +228,8 @@ fn criterion_8_pack_writes_format_70_and_a_newer_file_is_refused_with_format_too
     let bytes = s.pack("0.1.0").unwrap();
     assert_eq!(
         format_of(&bytes),
-        101,
-        "format_version 101 (65 added the part keys)"
+        u64::from(curvyo_document_core::CURRENT_FORMAT_VERSION),
+        "the current format_version (65 added the part keys)"
     );
     assert!(unpack(2, &bytes).is_ok());
 
@@ -237,17 +237,15 @@ fn criterion_8_pack_writes_format_70_and_a_newer_file_is_refused_with_format_too
     for (name, content) in &mut files {
         if name == "manifest.json" {
             let mut manifest: Value = serde_json::from_slice(content).unwrap();
-            manifest["format_version"] = serde_json::json!(102);
+            manifest["format_version"] =
+                serde_json::json!(curvyo_document_core::CURRENT_FORMAT_VERSION + 1);
             *content = serde_json::to_vec(&manifest).unwrap();
         }
     }
     assert!(
         matches!(
             Session::open(15_008, &zip_of(&files)),
-            Err(OpenError::FormatTooNew {
-                found: 102,
-                supported: 101
-            })
+            Err(OpenError::FormatTooNew { found, supported }) if found == curvyo_document_core::CURRENT_FORMAT_VERSION + 1 && supported == curvyo_document_core::CURRENT_FORMAT_VERSION
         ),
         "a file of 102 gets FormatTooNew"
     );
@@ -261,8 +259,8 @@ fn criterion_8_a_file_of_64_opens_unchanged_and_saves_back() {
     let s = Session::open(15_009, &bytes).expect("a file of 64 opens");
     assert_eq!(
         format_of(&s.pack("0.1.0").unwrap()),
-        101,
-        "saved as 75 by this build"
+        u64::from(curvyo_document_core::CURRENT_FORMAT_VERSION),
+        "saved as the current format by this build"
     );
 }
 
