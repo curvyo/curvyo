@@ -21,6 +21,8 @@ fn outline() -> Param {
         shown_when: None,
         track: None,
         initial: None,
+        editable_when: None,
+        content: false,
     }
 }
 

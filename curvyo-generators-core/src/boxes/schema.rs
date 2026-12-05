@@ -10,14 +10,20 @@ pub(crate) const LID: &[ChoiceOption] = &[
     ChoiceOption {
         id: "none",
         label: "None",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "flat",
         label: "Flat",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "fingers",
         label: "Fingers",
+        detail: None,
+        group: None,
     },
 ];
 

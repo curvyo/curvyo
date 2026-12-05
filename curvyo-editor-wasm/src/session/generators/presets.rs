@@ -160,6 +160,8 @@ impl Session {
             "label": label,
             "applied": applied,
             "content": has_content_param(&schema),
+            // Keep the content starts off for a secret (criterion 11b).
+            "keep_default": !curvyo_ui_core::content_problems::is_sensitive(&target.params),
             "rows": rows,
             "empty": format!("No {noun} presets yet."),
             "list_name": format!("{} presets", found.kind.label),

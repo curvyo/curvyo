@@ -85,5 +85,6 @@ fn pieces_path(object: &ObjectSnapshot, pieces: &[PatternPiece]) -> Option<PathS
         width_points: Vec::new(),
         rotation: curvyo_document_core::Angle::from_radians(0.0),
         paint_runs: Vec::new(),
+        series_extent: None,
     })
 }

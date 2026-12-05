@@ -55,6 +55,7 @@ fn svg(s: &Session) -> String {
         SvgExportResult::Written { text, .. } => text,
         SvgExportResult::NothingSelected => panic!("nothing"),
         SvgExportResult::UnsupportedExtendedPath => panic!("unexpected unsupported extended path"),
+        SvgExportResult::SeriesRefused(text) => panic!("unexpected series refusal: {text}"),
     }
 }
 

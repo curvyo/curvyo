@@ -87,6 +87,7 @@ impl Session {
             id: NodeId::NONE,
             record,
             frame: NO_FRAME,
+            series: None,
         })
     }
 
@@ -226,6 +227,41 @@ impl Session {
                 json!({"written": true, "notices": plan.notices}).to_string()
             }
             Err(error) => error,
+        }
+    }
+
+    /// Several values typed into the pending object's rows together (`set_generated_values`): the
+    /// first key is the edited one; nothing is written to the document and no step is recorded.
+    pub(in crate::session) fn set_pending_values(&mut self, kind: &str, items: &[Value]) -> String {
+        self.generators.preview = None;
+        let refuse = |text: &str| json!({"error": text}).to_string();
+        if self.pending_loading(kind) {
+            return refuse("loading");
+        }
+        let Ok(typed) = self.typed_pairs(kind, items) else {
+            return refuse("not a value");
+        };
+        let Some(snapshot) = self.pending_snapshot(kind) else {
+            return refuse("no generated object");
+        };
+        self.publish_code_glyphs(true);
+        let fill = curvyo_document_core::Style::default().fill.color;
+        let edits: Vec<(&str, ParamValue)> = typed
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.clone()))
+            .collect();
+        match instance::plan_values_snapshot(
+            &self.manufacturing.extensions,
+            snapshot,
+            Some(fill),
+            &edits,
+        ) {
+            Ok(plan) => {
+                self.remember_params(kind, &plan.record.params);
+                self.generators.pending = Some(plan.record);
+                json!({"written": true, "notices": plan.notices}).to_string()
+            }
+            Err(_) => refuse("refused"),
         }
     }
 

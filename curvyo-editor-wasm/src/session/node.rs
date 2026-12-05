@@ -339,6 +339,7 @@ impl Session {
                     width_points: Vec::new(),
                     rotation: path.rotation,
                     paint_runs: Vec::new(),
+                    series_extent: None,
                 })
             })
             .collect()

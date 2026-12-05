@@ -69,7 +69,12 @@ impl Session {
         {
             return *refused;
         }
-        let refused = instance::is_refused(&self.manufacturing.extensions, &kind, &params, seed);
+        // A series' stored code is read as the payload it holds, not as its template.
+        let read = curvyo_ui_core::series::read_params(
+            &params,
+            self.document.generated_series(id).as_ref(),
+        );
+        let refused = instance::is_refused(&self.manufacturing.extensions, &kind, &read, seed);
         refusals.insert(id, (params, refused));
         refused
     }

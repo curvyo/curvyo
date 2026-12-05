@@ -390,8 +390,16 @@ mod cnc_page_format_v100;
 mod cnc_page_format_v92;
 #[path = "codes_barcodes_session.rs"]
 mod codes_barcodes_session;
+#[path = "codes_checks_session.rs"]
+mod codes_checks_session;
+#[path = "codes_review_0170.rs"]
+mod codes_review_0170;
 #[path = "codes_session.rs"]
 mod codes_session;
+#[path = "codes_session_slice2.rs"]
+mod codes_session_slice2;
+#[path = "codes_session_slice3.rs"]
+mod codes_session_slice3;
 #[path = "colour_pick_session.rs"]
 mod colour_pick_session;
 #[path = "combine_break_apart.rs"]
@@ -572,6 +580,8 @@ mod rounded_ellipse_0145;
 mod segment_bend;
 #[path = "send_to_machine.rs"]
 mod send_to_machine;
+#[path = "series_session.rs"]
+mod series_session;
 #[path = "shape_creation_from_center.rs"]
 mod shape_creation_from_center;
 #[path = "sketch_instance_knobs_session.rs"]

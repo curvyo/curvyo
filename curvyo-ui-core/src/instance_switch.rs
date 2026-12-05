@@ -25,6 +25,11 @@ fn carried(from: &KindRef, target: &KindRef, old: &StoredParams) -> StoredParams
     let mut next = Param::defaults(&target.kind.schema());
     for param in target.kind.params().filter(|p| p.key != DERIVED) {
         let Some(before) = old_schema.iter().find(|p| p.key == param.key) else {
+            // A content parameter the source lacks starts at its default, not its new-object value:
+            // a code back from Data Matrix is Raw text with its bytes (ADR 0108 decision 3).
+            if param.content {
+                next.insert(param.key.to_owned(), param.default.to_stored());
+            }
             continue;
         };
         if std::mem::discriminant(&before.kind) != std::mem::discriminant(&param.kind) {
@@ -64,15 +69,26 @@ pub fn switch_kind(
     target: &str,
 ) -> Result<Switched, InstanceError> {
     let snapshot = document.generated(id).ok_or(InstanceError::NoSuchObject)?;
+    // The Symbology is read-only while a series runs ("Set Source to None first", ADR 0111 decision 2).
+    if crate::series::is_series(&snapshot) {
+        return Err(InstanceError::Refused);
+    }
     let (record, switched) = switch_record(settings, &snapshot.record, target)?;
     if switched.kind == snapshot.record.kind {
         return Ok(switched);
     }
+    // With Source None the register is dropped with the kind; Undo restores it.
+    let series = if snapshot.series.is_some() {
+        curvyo_document_core::SeriesChange::Remove
+    } else {
+        curvyo_document_core::SeriesChange::Keep
+    };
     document
-        .change_generated(
+        .change_generated_with_series(
             id,
             &record,
             snapshot.frame,
+            &series,
             CHANGE_PARAMETER_COMMIT_LABEL,
             &[(KEY_SUBJECT_KIND, switched.kind.clone())],
         )

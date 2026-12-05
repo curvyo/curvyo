@@ -290,6 +290,11 @@ pub const FREE_STEPS: &[&str] = &[
     "add_generated",
     "change_parameter",
     "convert_generated",
+    // `specs/0170-qr-studio` slice 5: the series steps are parameter edits and a convert, as above.
+    "change_series",
+    "load_series_table",
+    "reload_series_table",
+    "convert_series",
     "add_text",
     "create_dimension",
     // `specs/0121-print-and-cut`: marks are created, the measures live on the laser page.

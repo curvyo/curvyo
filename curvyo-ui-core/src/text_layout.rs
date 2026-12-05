@@ -241,6 +241,7 @@ pub(crate) fn glyph_path(
         width_points: Vec::new(),
         rotation,
         paint_runs: Vec::new(),
+        series_extent: None,
     }
 }
 

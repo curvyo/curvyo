@@ -33,6 +33,8 @@ pub(crate) fn length(
         shown_when: None,
         track: None,
         initial: None,
+        editable_when: None,
+        content: false,
     }
 }
 
@@ -57,6 +59,8 @@ pub(crate) fn count(
         shown_when: None,
         track: None,
         initial: None,
+        editable_when: None,
+        content: false,
     }
 }
 
@@ -81,6 +85,8 @@ pub(crate) fn angle(
         shown_when: None,
         track: None,
         initial: None,
+        editable_when: None,
+        content: false,
     }
 }
 
@@ -95,6 +101,8 @@ pub(crate) fn switch(key: &'static str, label: &'static str) -> Param {
         shown_when: None,
         track: None,
         initial: None,
+        editable_when: None,
+        content: false,
     }
 }
 
@@ -114,6 +122,8 @@ pub(crate) fn choice(
         shown_when: None,
         track: None,
         initial: None,
+        editable_when: None,
+        content: false,
     }
 }
 

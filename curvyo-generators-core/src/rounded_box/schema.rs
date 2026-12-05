@@ -12,10 +12,14 @@ pub(crate) const TOP_SHAPE: &[ChoiceOption] = &[
     ChoiceOption {
         id: "flat",
         label: "Flat",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "curved",
         label: "Curved",
+        detail: None,
+        group: None,
     },
 ];
 

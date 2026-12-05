@@ -31,6 +31,8 @@ impl Session {
         }
         let selected = self.selected_generated();
         let [id] = selected[..] else {
+            // The Checks group's results are dropped with the selection (`0170` criterion 59).
+            self.generators.scan.borrow_mut().reset();
             return "null".to_owned();
         };
         // The face the text is set in, for the drag preview that regenerates outside a write.
@@ -53,6 +55,27 @@ impl Session {
         value["parts"] = Value::Array(rows);
         self.hide_colour_rows_on_laser_pages(&mut value);
         self.annotate_colour_rows(&snapshot.record.kind, &mut value);
+        value["checks"] = self
+            .checks_json(id, &snapshot, &view)
+            .unwrap_or(Value::Null);
+        value["series"] = self.series_json(id, &snapshot);
+        // Module size and Width are read-only while a series runs: Width shows the largest symbol
+        // (ADR 0111 decision 9, UX notes 16.8), and Edit raw and Symbology are read-only too.
+        if self.series_view(id).is_some() {
+            let largest = value["series"]["size"]["width"].as_f64();
+            if let Some(rows) = value["rows"].as_array_mut() {
+                for row in rows {
+                    if matches!(row["param"]["key"].as_str(), Some("module_size" | "width")) {
+                        row["editable"] = Value::Bool(false);
+                    }
+                    if row["param"]["key"] == "width"
+                        && let Some(width) = largest
+                    {
+                        row["value"]["value"] = json!(width);
+                    }
+                }
+            }
+        }
         value["contrast_low"] = Value::Bool(self.code_contrast_is_low(id, &snapshot.record.kind));
         value["family"] = self.family_json(&snapshot.record.kind);
         // The face the text is set in is not loaded yet, or missing on this computer (ADR 0092 §3).
@@ -237,30 +260,7 @@ impl Session {
         else {
             return json!({"error": "not a value"}).to_string();
         };
-        // The two colours of a code keep their own step names (`0144` criterion 23).
-        let colour_step = match key {
-            "finder_colour_on" | "finder_colour" => Some("Change finder colour"),
-            "background" | "background_colour" => Some("Change background"),
-            _ => None,
-        };
-        let name = self.kind_label(&snapshot.record.kind).map(|label| {
-            if let Some(step) = colour_step {
-                return step.to_owned();
-            }
-            let field = found
-                .kind
-                .params()
-                .find(|p| p.key == key)
-                .map_or(key, |p| p.label);
-            // Reset of a thickness that follows the material (a stored 0) says so.
-            let follows =
-                key.ends_with("_thickness") && typed.length().is_some_and(|l| l.as_mm() == 0.0);
-            if follows {
-                format!("{label}: {field} follows thickness")
-            } else {
-                format!("{label}: {field}")
-            }
-        });
+        let name = self.generated_step_name(&snapshot.record, key, &typed);
         let outcome = self.recording_named_guarded(name, |this| {
             Some(instance::change_value(
                 &this.document,
@@ -270,6 +270,59 @@ impl Session {
                 &typed,
             ))
         });
+        self.generated_write_answer(id, outcome)
+    }
+
+    /// The history step name of writing `key` of the generated object whose record is `record`:
+    /// "QR code: Content type", never a value (`0170` S5).
+    fn generated_step_name(
+        &self,
+        record: &curvyo_document_core::GeneratedRecord,
+        key: &str,
+        typed: &curvyo_extension_core::ParamValue,
+    ) -> Option<String> {
+        let found = instance::find_kind(&self.manufacturing.extensions, &record.kind)?;
+        // The two colours of a code keep their own step names (`0144` criterion 23).
+        let colour_step = match key {
+            "finder_colour_on" | "finder_colour" => Some("Change finder colour"),
+            "background" | "background_colour" => Some("Change background"),
+            _ => None,
+        };
+        self.kind_label(&record.kind).map(|label| {
+            if let Some(step) = colour_step {
+                return step.to_owned();
+            }
+            let param = found.kind.params().find(|p| p.key == key);
+            let field = param.map_or(key, |p| p.label);
+            // A typed code's payload is "Encoded content"; Raw text keeps the name of its one field.
+            let raw_text = found
+                .kind
+                .params()
+                .find(|p| p.key == "content_raw")
+                .is_some_and(|p| p.read(&record.params).switch() == Some(true));
+            let field = if key == "content" && raw_text {
+                "Content"
+            } else {
+                field
+            };
+            // Reset of a thickness that follows the material (a stored 0) says so.
+            let follows =
+                key.ends_with("_thickness") && typed.length().is_some_and(|l| l.as_mm() == 0.0);
+            if follows {
+                format!("{label}: {field} follows thickness")
+            } else {
+                format!("{label}: {field}")
+            }
+        })
+    }
+
+    /// The answer of a write to a generated object, after the commit: remembers the values and
+    /// the refusal of the new record.
+    fn generated_write_answer(
+        &mut self,
+        id: NodeId,
+        outcome: Option<Result<instance::Changed, InstanceError>>,
+    ) -> String {
         match outcome {
             Some(Ok(changed)) => {
                 self.remember_generated(id);
@@ -287,6 +340,83 @@ impl Session {
             _ => json!({"error": "refused"}),
         }
         .to_string()
+    }
+
+    /// Several values into the block in one step (`[["latitude", ...], ["longitude", ...]]`): the
+    /// first key is the field the maker edited and names the step; the generator sees it as the
+    /// edit (ADR 0108 Q8). Answers like [`Session::set_generated_value`].
+    pub fn set_generated_values(&mut self, pairs: &str) -> String {
+        let Ok(Value::Array(items)) = serde_json::from_str::<Value>(pairs) else {
+            return json!({"error": "not a value"}).to_string();
+        };
+        if let Some(kind) = self.pending_subject() {
+            return self.set_pending_values(&kind, &items);
+        }
+        self.generators.preview = None;
+        let selected = self.selected_generated();
+        let [id] = selected[..] else {
+            return json!({"error": "no generated object"}).to_string();
+        };
+        if self.code_loading(id) {
+            return json!({"error": "loading"}).to_string();
+        }
+        let Some(snapshot) = self.document.generated(id) else {
+            return json!({"error": "no generated object"}).to_string();
+        };
+        let Ok(typed) = self.typed_pairs(&snapshot.record.kind, &items) else {
+            return json!({"error": "not a value"}).to_string();
+        };
+        let Some((first, first_value)) = typed.first() else {
+            return json!({"error": "not a value"}).to_string();
+        };
+        // A pasted position writes both fields in one step named for the pair (`0170` criterion 29).
+        let pair = ["location_lat", "location_lon"]
+            .iter()
+            .all(|key| typed.iter().any(|(k, _)| k == key));
+        let name = if pair {
+            self.kind_label(&snapshot.record.kind)
+                .map(|label| format!("{label}: Coordinates"))
+        } else {
+            self.generated_step_name(&snapshot.record, first, first_value)
+        };
+        let outcome = self.recording_named_guarded(name, |this| {
+            let edits: Vec<(&str, _)> = typed
+                .iter()
+                .map(|(key, value)| (key.as_str(), value.clone()))
+                .collect();
+            Some(instance::change_several(
+                &this.document,
+                &this.manufacturing.extensions,
+                id,
+                &edits,
+            ))
+        });
+        self.generated_write_answer(id, outcome)
+    }
+
+    /// The `[key, value]` pairs of a `set_generated_values` call as typed values of `kind`'s schema.
+    pub(super) fn typed_pairs(
+        &self,
+        kind: &str,
+        items: &[Value],
+    ) -> Result<Vec<(String, curvyo_extension_core::ParamValue)>, ()> {
+        let found = instance::find_kind(&self.manufacturing.extensions, kind).ok_or(())?;
+        items
+            .iter()
+            .map(|item| {
+                let [key, value] = item.as_array().map(Vec::as_slice).ok_or(())? else {
+                    return Err(());
+                };
+                let key = key.as_str().ok_or(())?;
+                let param = found
+                    .kind
+                    .params()
+                    .find(|param| param.key == key)
+                    .ok_or(())?;
+                let typed = instance::value_from_json(param, value).ok_or(())?;
+                Ok((key.to_owned(), typed))
+            })
+            .collect()
     }
 
     /// A value stepped into the row `key` of the block, shown without writing: the object is drawn
@@ -375,6 +505,7 @@ impl Session {
                 id: preview.id,
                 record: preview.record.clone(),
                 frame: preview.frame,
+                series: None,
             };
             if let Some(shown) =
                 curvyo_ui_core::instance_preview::outline_path(&snapshot, path.style.clone())

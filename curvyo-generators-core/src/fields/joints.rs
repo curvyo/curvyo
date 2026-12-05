@@ -13,10 +13,14 @@ pub(crate) const JOINT_PATTERN: &[ChoiceOption] = &[
     ChoiceOption {
         id: "even",
         label: "Even",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "centred",
         label: "Centred",
+        detail: None,
+        group: None,
     },
 ];
 

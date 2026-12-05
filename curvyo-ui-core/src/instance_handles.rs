@@ -50,8 +50,8 @@ pub fn knobs(settings: &ExtensionSettings, snapshot: &GeneratedSnapshot) -> Vec<
     let Some(found) = find_kind(settings, &snapshot.record.kind) else {
         return Vec::new();
     };
-    let Some(generated) = generate(&found, &snapshot.record.params, snapshot.record.seed, None)
-    else {
+    let read = crate::series::read_params(&snapshot.record.params, snapshot.series.as_ref());
+    let Some(generated) = generate(&found, &read, snapshot.record.seed, None) else {
         return Vec::new();
     };
     generated
@@ -111,6 +111,7 @@ mod tests {
             id: curvyo_document_core::NodeId::NONE,
             record,
             frame,
+            series: None,
         }
     }
 

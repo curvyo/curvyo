@@ -120,6 +120,7 @@ fn export(s: &Session) -> String {
         SvgExportResult::Written { text, .. } => text,
         SvgExportResult::NothingSelected => panic!("nothing selected"),
         SvgExportResult::UnsupportedExtendedPath => panic!("unexpected unsupported extended path"),
+        SvgExportResult::SeriesRefused(text) => panic!("unexpected series refusal: {text}"),
     }
 }
 

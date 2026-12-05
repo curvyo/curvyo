@@ -258,6 +258,12 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("link_parameters", "Link parameters"),
     ("unlink_parameters", "Unlink parameters"),
     ("convert_generated", "Convert to paths"),
+    // `specs/0170-qr-studio` slice 5 (ADR 0111 decision 15): the series steps carry the field they
+    // changed (`field`); the session names them "QR series: <field>", never a value.
+    ("change_series", "Change QR series"),
+    ("load_series_table", "Load QR series table"),
+    ("reload_series_table", "Reload QR series table"),
+    ("convert_series", "QR series: Convert to paths"),
     ("create_star", "Draw star"),
     // `specs/0074-text-objects` criteria 7 and 13.
     ("add_text", "Add text"),

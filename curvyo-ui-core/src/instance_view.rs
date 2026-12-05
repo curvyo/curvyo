@@ -25,8 +25,16 @@ pub struct RowView {
     /// The largest value a bound that depends on other values allows now, for the slider's end.
     pub limit: Option<ParamValue>,
     /// Why the stored value cannot be drawn ("Enter a text to encode."): a lasting line under the
-    /// field while the object keeps its last geometry (`0144` criterion 13).
+    /// field while the object keeps its last geometry (`0144` criterion 13), or a note about a
+    /// field that is drawn ("Not encrypted.").
     pub problem: Option<String>,
+    /// How serious the problem is; `None` without one.
+    pub problem_tier: Option<crate::content_problems::Tier>,
+    /// A button in the problem line that writes the fix ("Use https://").
+    pub problem_fix: Option<crate::content_problems::Fix>,
+    /// Whether the row can be edited now: `false` while `Param.editable_when` fails (the Encoded
+    /// content of a typed code is read-only with Copy).
+    pub editable: bool,
 }
 
 /// One part of a generated object the Parts group lists (ADR 0082 §10, `0147` UX notes §9).
@@ -122,29 +130,90 @@ pub struct InstanceView {
     pub rows: Vec<RowView>,
     /// The parts the Parts group lists, in layout order; empty for a kind that has none.
     pub parts: Vec<PartView>,
+    /// The typed content of a QR code beyond its rows: the scanner line, the byte readout and the
+    /// URL suggestion (`0170`); `None` for every other kind.
+    pub content: Option<crate::content_problems::ContentView>,
 }
 
-/// The row the generator names for its reason it drew nothing, with the sentence of that reason
-/// (the content never appears in it).
-fn row_problem(
+/// One problem under a row.
+struct RowProblem {
+    param: &'static str,
+    id: &'static str,
+    tier: crate::content_problems::Tier,
+    sentence: String,
+}
+
+/// The problems that belong under a row, one per row: the highest tier first, then the order the
+/// generator named them (the content never appears in a sentence).
+fn row_problems(
     generated: &curvyo_extension_core::Generated,
     label: &'static str,
-) -> Option<(&'static str, String)> {
+) -> Vec<RowProblem> {
     let drew_nothing = generated.parts.is_empty();
-    let warnings: Vec<_> = generated
+    let context = crate::instance_warnings::Context::of(generated, label);
+    let mut found: Vec<RowProblem> = Vec::new();
+    for warning in generated
         .warnings
         .iter()
         .filter(|warning| crate::instance_warnings::is_row_problem(warning, drew_nothing))
-        .cloned()
-        .collect();
-    let row = warnings.first()?.param?;
-    crate::instance_warnings::sentences_in(
-        &warnings,
-        crate::instance_warnings::Context::of(generated, label),
-    )
-    .into_iter()
-    .next()
-    .map(|sentence| (row, sentence))
+    {
+        let Some(param) = warning.param else { continue };
+        let tier = crate::content_problems::tier_of(warning.id);
+        if found
+            .iter()
+            .any(|known| known.param == param && known.tier >= tier)
+        {
+            continue;
+        }
+        let same: Vec<_> = generated
+            .warnings
+            .iter()
+            .filter(|other| other.id == warning.id && other.param == warning.param)
+            .cloned()
+            .collect();
+        let Some(sentence) = crate::instance_warnings::sentences_in(&same, context)
+            .into_iter()
+            .next()
+        else {
+            continue;
+        };
+        found.retain(|known| known.param != param);
+        found.push(RowProblem {
+            param,
+            id: warning.id,
+            tier,
+            sentence,
+        });
+    }
+    found
+}
+
+/// The parts the Parts group lists for the generation `generated` of the record `record`.
+fn parts_view(
+    generated: Option<&curvyo_extension_core::Generated>,
+    record: &curvyo_document_core::GeneratedRecord,
+) -> Vec<PartView> {
+    let kind = record.kind.as_str();
+    generated
+        .map(|generated| {
+            // A code lists its Finder alone (the Background never reaches a job); a box lists
+            // its named parts, and only when there are two or more.
+            let code = kind.starts_with(CODES_PREFIX);
+            let listed = generated
+                .parts
+                .iter()
+                .filter_map(|part| {
+                    Some(PartView {
+                        key: part.key.to_string(),
+                        name: part_name(kind, &record.params, &part.key)?,
+                    })
+                })
+                .collect::<Vec<_>>();
+            (code, listed)
+        })
+        .filter(|(code, listed)| !listed.is_empty() && (*code || listed.len() > 1))
+        .map(|(_, listed)| listed)
+        .unwrap_or_default()
 }
 
 /// The block of `snapshot`: its rows with their stored values, the hidden ones left out.
@@ -158,11 +227,13 @@ pub fn view(settings: &ExtensionSettings, snapshot: &GeneratedSnapshot) -> Insta
             known: false,
             rows: Vec::new(),
             parts: Vec::new(),
+            content: None,
         };
     };
     let schema = found.kind.schema();
     // The generator tells what it used for automatic rows, the words of shapes and the limits.
-    let generated = generate(&found, &snapshot.record.params, snapshot.record.seed, None);
+    let read = crate::series::read_params(&snapshot.record.params, snapshot.series.as_ref());
+    let generated = generate(&found, &read, snapshot.record.seed, None);
     let corners = generated.as_ref().map_or(0, |generated| {
         generated
             .marks
@@ -171,31 +242,11 @@ pub fn view(settings: &ExtensionSettings, snapshot: &GeneratedSnapshot) -> Insta
             .filter(|mark| matches!(mark, curvyo_extension_core::Mark::Corner { .. }))
             .count()
     });
-    let kind = snapshot.record.kind.as_str();
-    let parts = generated
+    let parts = parts_view(generated.as_ref(), &snapshot.record);
+    let problems = generated
         .as_ref()
-        .map(|generated| {
-            // A code lists its Finder alone (the Background never reaches a job); a box lists
-            // its named parts, and only when there are two or more.
-            let code = kind.starts_with(CODES_PREFIX);
-            let listed = generated
-                .parts
-                .iter()
-                .filter_map(|part| {
-                    Some(PartView {
-                        key: part.key.to_string(),
-                        name: part_name(kind, &snapshot.record.params, &part.key)?,
-                    })
-                })
-                .collect::<Vec<_>>();
-            (code, listed)
-        })
-        .filter(|(code, listed)| !listed.is_empty() && (*code || listed.len() > 1))
-        .map(|(_, listed)| listed)
+        .map(|generated| row_problems(generated, found.kind.label))
         .unwrap_or_default();
-    let problem = generated
-        .as_ref()
-        .and_then(|generated| row_problem(generated, found.kind.label));
     let (used, states, limits) = generated
         .map(|generated| (generated.automatic, generated.states, generated.limits))
         .unwrap_or_default();
@@ -235,18 +286,35 @@ pub fn view(settings: &ExtensionSettings, snapshot: &GeneratedSnapshot) -> Insta
                 .iter()
                 .find(|(key, _)| *key == param.key)
                 .map(|(_, value)| value.clone()),
-            problem: problem
-                .as_ref()
-                .filter(|(row, _)| *row == param.key)
-                .map(|(_, sentence)| sentence.clone()),
+            problem: problems
+                .iter()
+                .find(|problem| problem.param == param.key)
+                .map(|problem| problem.sentence.clone()),
+            problem_tier: problems
+                .iter()
+                .find(|problem| problem.param == param.key)
+                .map(|problem| problem.tier),
+            problem_fix: problems
+                .iter()
+                .find(|problem| problem.param == param.key)
+                .and_then(|problem| {
+                    let current = param.read(&snapshot.record.params);
+                    crate::content_problems::fix_for(problem.id, current.text().unwrap_or(""))
+                }),
+            editable: param
+                .editable_when
+                .is_none_or(|condition| condition.holds(&schema, &snapshot.record.params)),
         })
         .collect();
+    let content = (found.kind.id == curvyo_codes_core::QR)
+        .then(|| crate::content_problems::view(&snapshot.record.params));
     InstanceView {
         id,
         label: found.kind.label.to_owned(),
         known: true,
         rows,
         parts,
+        content,
     }
 }
 
@@ -279,6 +347,7 @@ pub fn value_from_number(param: &Param, number: f64) -> Option<ParamValue> {
         | ParamKind::Choice { .. }
         | ParamKind::Path
         | ParamKind::Text { .. }
+        | ParamKind::Entries { .. }
         | ParamKind::Font
         | ParamKind::Colour => None,
     }
@@ -291,6 +360,11 @@ pub fn value_from_json(param: &Param, value: &Value) -> Option<ParamValue> {
         (ParamKind::Switch, Value::Bool(on)) => Some(ParamValue::Switch(*on)),
         (ParamKind::Choice { .. }, Value::String(id)) => Some(ParamValue::Choice(id.clone())),
         (ParamKind::Text { .. }, Value::String(text)) => Some(ParamValue::Text(text.clone())),
+        // The list as the view carries it (`{ "entries": [...] }`) or as the bare array.
+        (ParamKind::Entries { .. }, Value::Array(_)) => {
+            ParamValue::from_stored(&serde_json::json!({ "entries": value }))
+        }
+        (ParamKind::Entries { .. }, Value::Object(_)) => ParamValue::from_stored(value),
         // `{ "r", "g", "b" }` as the view carries it, or `[r, g, b]`.
         (ParamKind::Colour, Value::Object(map)) => {
             let channel = |key: &str| map.get(key).cloned();

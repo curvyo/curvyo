@@ -65,6 +65,7 @@ pub fn resize_view(
         id,
         record: plan.record,
         frame: plan.frame,
+        series: None,
     };
     Some(ResizeView {
         preview: ObjectSnapshot::Path(outline_path(&regenerated, style)?),
@@ -123,6 +124,7 @@ fn free_view(
         id: result.id(),
         record: plan.record,
         frame: plan.frame,
+        series: None,
     };
     Some(ResizeView {
         preview: ObjectSnapshot::Path(outline_path(&regenerated, style)?),

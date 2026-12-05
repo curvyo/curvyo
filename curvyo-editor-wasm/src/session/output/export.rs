@@ -97,6 +97,10 @@ pub fn export_notice(name: &str, downloaded: bool, fixture_jobs_off: usize) -> (
     }
 }
 
+/// The refusal of a job while a QR series is in the document.
+pub(in crate::session) const SERIES_JOB_NOTICE: &str =
+    "A QR series cannot go into a job yet: Convert the series to paths first";
+
 /// A laser page's job as handed out: the page's job and what writing it records.
 pub(super) struct HandOut {
     pub(super) job: Arc<PageJob>,
@@ -107,6 +111,10 @@ impl Session {
     /// The active laser page's job and its effects, `None` on another page and while a block
     /// disables Export; the one place Export and Send check the gate (`0125` B3).
     pub(super) fn hand_out(&self) -> Option<HandOut> {
+        // A series' rows are not in the job input yet (`0170` slice 5 debt): never a silent partial job.
+        if self.series_in_document() {
+            return None;
+        }
         let job = self.laser_job()?;
         if !job.gate.export_allowed() {
             return None;
@@ -118,6 +126,12 @@ impl Session {
     /// The job file of the active laser page for the save dialog (criterion 27), `None` while a
     /// block disables Export or on another page. Nothing is written to the project.
     pub fn export_job(&mut self, project_file: &str) -> Option<ExportedJob> {
+        // The jobs of every machine family read the stored outline of a code; a QR series would give
+        // one code of its grid. Refused until its rows stream into the jobs (ADR 0111 decision 10, debt).
+        if self.series_in_document() {
+            self.transform_notice = Some(SERIES_JOB_NOTICE);
+            return None;
+        }
         // A CNC page writes its G-code and records nothing (`specs/0161` criterion 12).
         if let Some(cnc) = self.cnc_export() {
             let exports = &mut self.output.exports;

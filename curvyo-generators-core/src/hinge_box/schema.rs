@@ -14,14 +14,20 @@ pub(crate) const HINGE: &[ChoiceOption] = &[
     ChoiceOption {
         id: "pin",
         label: "Pin",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "band",
         label: "Band",
+        detail: None,
+        group: None,
     },
     ChoiceOption {
         id: "wall",
         label: "In wall",
+        detail: None,
+        group: None,
     },
 ];
 

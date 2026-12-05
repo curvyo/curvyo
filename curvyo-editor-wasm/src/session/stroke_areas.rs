@@ -176,6 +176,7 @@ impl super::Session {
             spiro_transform: None,
             width_points: Vec::new(),
             paint_runs: Vec::new(),
+            series_extent: None,
             rotation: Angle::from_radians(0.0),
         };
         Some(ObjectSnapshot::Path(path))

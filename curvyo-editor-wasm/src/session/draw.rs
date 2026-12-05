@@ -237,6 +237,12 @@ impl Session {
         if self.generated_preview_in_place() {
             self.apply_generated_preview(artwork_objects.to_mut());
         }
+        // A QR series is drawn as its cells in the viewport, in place of its stored code (`0170`).
+        if artwork_objects.iter().any(
+            |object| matches!(object, ObjectSnapshot::Path(path) if path.series_extent.is_some()),
+        ) {
+            self.apply_series_artwork(view, self.viewport.canvas_size(), artwork_objects.to_mut());
+        }
         // A Parameters field being stepped draws its clones as the sketch would solve them.
         if self.instance_preview_active() {
             self.apply_instance_preview(artwork_objects.to_mut());

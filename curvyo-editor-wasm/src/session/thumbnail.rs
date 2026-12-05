@@ -49,7 +49,7 @@ impl Session {
     pub fn page_frame_in(&self, page: &Page, view: ViewTransform) -> (DrawList, ViewTransform) {
         let page = page.clone();
         let read = self.document_read();
-        let objects: Vec<ObjectSnapshot> = read
+        let mut objects: Vec<ObjectSnapshot> = read
             .drawn
             .iter()
             .filter(|object| !read.guides.contains(&object.id()))
@@ -61,6 +61,12 @@ impl Session {
             view,
             self.device_pixel_ratio,
         );
+        // A QR series is drawn as its cells (the small ones as flat squares), not as its first code.
+        if objects.iter().any(
+            |object| matches!(object, ObjectSnapshot::Path(path) if path.series_extent.is_some()),
+        ) {
+            self.apply_series_artwork(view, (1e7, 1e7), &mut objects);
+        }
         list.extend(self.artwork_list(&objects, &HashSet::new(), view, None));
         (list, view)
     }

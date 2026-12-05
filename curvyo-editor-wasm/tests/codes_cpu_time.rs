@@ -189,3 +189,225 @@ fn a_144_by_144_data_matrix_edits_within_100_ms() {
         );
     }
 }
+
+// ---- `specs/0170-qr-studio` slice 1 (criterion S8, ADR 0108 decision 10) -----------------------------------
+
+/// A typed code: the QR is an Email whose Body has `bytes` mixed bytes, so the payload builder runs
+/// in every edit and the symbol has the version that follows.
+fn typed_session(bytes: usize) -> Session {
+    let mut s = session();
+    s.set_generator_kind(QR);
+    assert!(s.place_generated(200.0, 200.0));
+    set(&mut s, "content_type", "\"email\"");
+    set(&mut s, "email_to", "\"a@example.org\"");
+    set(
+        &mut s,
+        "email_body",
+        &serde_json::to_string(&text(bytes)).unwrap(),
+    );
+    let panel = s.generated_panel_json();
+    assert!(!panel.contains("Too long"), "{panel}");
+    s
+}
+
+#[test]
+fn a_typed_code_of_1000_bytes_regenerates_within_100_ms() {
+    let mut s = typed_session(1000);
+    let (_, took) = cpu_time_of(|| {
+        // The field edit builds the payload, encodes, styles and commits.
+        set(&mut s, "email_subject", "\"Subject\"");
+        s.draw_list()
+    });
+    check(
+        "typed code, 1000 bytes, a field edit",
+        took,
+        Duration::from_millis(100),
+    );
+    let (_, took) = cpu_time_of(|| {
+        set(&mut s, "module_size", "1.5");
+        s.draw_list()
+    });
+    check(
+        "typed code, 1000 bytes, a style edit",
+        took,
+        Duration::from_millis(100),
+    );
+}
+
+/// The least CPU time of five edits of the module size that change the size (each is a full
+/// regeneration, the canvas view included); the least leaves out a preempted run.
+fn least_of_five(s: &mut Session) -> Duration {
+    (0..5)
+        .map(|n| {
+            let size = format!("{}", 1.5 + f64::from(n) * 0.05);
+            cpu_time_of(|| {
+                set(s, "module_size", &size);
+                s.draw_list()
+            })
+            .1
+        })
+        .min()
+        .unwrap()
+}
+
+/// ADR 0108 decision 10 and plan 1.11: a typed code of version 40 Dot Separate, the worst case of
+/// ADR 0091 §10 (94 ms measured), edits within that 94 ms plus 1 ms. The same bytes as Raw text are
+/// measured beside it and printed: the typed path measured 1 to 3 ms over it on the build machine,
+/// which is the noise of two sessions timed one after the other, so no relative bound is asserted.
+#[test]
+fn a_typed_version_40_dot_code_edits_within_95_ms() {
+    let mut typed = typed_session(2280);
+    set(&mut typed, "module_shape", "\"dot\"");
+    let payload = {
+        let block: serde_json::Value = serde_json::from_str(&typed.generated_panel_json()).unwrap();
+        let row = block["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["param"]["key"] == "content")
+            .unwrap();
+        row["value"]["value"].as_str().unwrap().to_owned()
+    };
+    let mut raw = session();
+    raw.set_generator_kind(QR);
+    assert!(raw.place_generated(200.0, 200.0));
+    set(
+        &mut raw,
+        "content",
+        &serde_json::to_string(&payload).unwrap(),
+    );
+    set(&mut raw, "module_shape", "\"dot\"");
+    // Each is measured twice in turn, so a cold start or a drift costs neither side alone.
+    let (mut typed_took, mut raw_took) = (Duration::MAX, Duration::MAX);
+    for _ in 0..2 {
+        raw_took = raw_took.min(least_of_five(&mut raw));
+        typed_took = typed_took.min(least_of_five(&mut typed));
+    }
+    println!("typed {typed_took:?}, the same bytes as raw text {raw_took:?}");
+    check(
+        "typed QR version 40 Dot Separate",
+        typed_took,
+        Duration::from_millis(95),
+    );
+}
+
+#[test]
+fn a_typed_version_40_square_code_edits_within_95_ms() {
+    let mut s = typed_session(2280);
+    let (_, took) = cpu_time_of(|| {
+        set(&mut s, "module_size", "1.5");
+        s.draw_list()
+    });
+    check(
+        "typed QR version 40, a style edit",
+        took,
+        Duration::from_millis(95),
+    );
+    let (_, took) = cpu_time_of(|| {
+        set(&mut s, "email_subject", "\"Subject\"");
+        s.draw_list()
+    });
+    check(
+        "typed QR version 40, a field edit",
+        took,
+        Duration::from_millis(95),
+    );
+}
+
+/// Slice 2 (criterion 33): a full card of about 1,000 bytes (every part filled, a long note) edits
+/// within 100 ms of thread CPU time, in vCard 3.0 and 4.0.
+#[test]
+fn a_full_contact_card_of_1000_bytes_regenerates_within_100_ms() {
+    for version in ["\"v3\"", "\"v4\""] {
+        let mut s = session();
+        s.set_generator_kind(QR);
+        assert!(s.place_generated(200.0, 200.0));
+        set(&mut s, "content_type", "\"contact\"");
+        set(&mut s, "contact_format", version);
+        for (key, value) in [
+            ("contact_given", "\"Maria\""),
+            ("contact_family", "\"M\u{fc}ller\""),
+            ("contact_organisation", "\"Curvyo GmbH\""),
+            (
+                "contact_phones",
+                "[{\"type\":\"mobile\",\"number\":\"+49 170 1234567\"},{\"type\":\"work\",\"number\":\"+49 30 123456\"}]",
+            ),
+            (
+                "contact_emails",
+                "[{\"type\":\"work\",\"address\":\"maria@example.com\"}]",
+            ),
+            (
+                "contact_addresses",
+                "[{\"type\":\"work\",\"street\":\"Hauptstr. 1\",\"city\":\"Berlin\",\"postal\":\"10115\",\"country\":\"Germany\"}]",
+            ),
+            ("contact_websites", "[{\"url\":\"https://example.com\"}]"),
+            (
+                "contact_social",
+                "[{\"type\":\"github\",\"profile\":\"mariam\"}]",
+            ),
+        ] {
+            set(&mut s, key, value);
+        }
+        set(
+            &mut s,
+            "contact_note",
+            &serde_json::to_string(&text(700)).unwrap(),
+        );
+        let panel = s.generated_panel_json();
+        assert!(!panel.contains("Too long"), "{panel}");
+        let block: serde_json::Value = serde_json::from_str(&panel).unwrap();
+        let payload = block["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["param"]["key"] == "content")
+            .and_then(|row| row["value"]["value"].as_str().map(str::len))
+            .unwrap();
+        assert!(payload >= 1000, "the card is {payload} bytes");
+        let (_, took) = cpu_time_of(|| {
+            set(&mut s, "contact_title", "\"CTO\"");
+            s.draw_list()
+        });
+        check("full card, a field edit", took, Duration::from_millis(100));
+        let (_, took) = cpu_time_of(|| {
+            set(&mut s, "module_size", "1.5");
+            s.draw_list()
+        });
+        check("full card, a style edit", took, Duration::from_millis(100));
+    }
+}
+
+/// Slice 3 (criterion 49, S8): a calendar event of about 1,000 bytes (a long description) edits within
+/// 100 ms of thread CPU time.
+#[test]
+fn a_calendar_event_of_1000_bytes_regenerates_within_100_ms() {
+    let mut s = session();
+    s.set_generator_kind(QR);
+    assert!(s.place_generated(200.0, 200.0));
+    set(&mut s, "content_type", "\"calendar\"");
+    for (key, value) in [
+        ("calendar_title", "\"Open day\""),
+        ("calendar_start_date", "\"2026-09-12\""),
+        ("calendar_start_time", "\"10:00\""),
+        ("calendar_zone", "\"utc\""),
+    ] {
+        set(&mut s, key, value);
+    }
+    set(
+        &mut s,
+        "calendar_description",
+        &serde_json::to_string(&text(900)).unwrap(),
+    );
+    let panel = s.generated_panel_json();
+    assert!(!panel.contains("Too long"), "{panel}");
+    let (_, took) = cpu_time_of(|| {
+        set(&mut s, "calendar_location", "\"Berlin\"");
+        s.draw_list()
+    });
+    check("event, a field edit", took, Duration::from_millis(100));
+    let (_, took) = cpu_time_of(|| {
+        set(&mut s, "module_size", "1.5");
+        s.draw_list()
+    });
+    check("event, a style edit", took, Duration::from_millis(100));
+}

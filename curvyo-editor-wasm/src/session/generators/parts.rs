@@ -13,6 +13,9 @@ use super::super::Session;
 const TOO_MANY_PARTS_NOTICE: &str =
     "This object has too many parts to detach one. Nothing was changed.";
 
+/// The refusal of a command a series does not take (`0170` criterion 61, ADR 0111 decision 2).
+pub(in crate::session) const CONVERT_FIRST_NOTICE: &str = "Convert the series to paths first";
+
 /// The refusal when the box runs with no operation, so there is nothing to copy.
 const NO_OPERATION_NOTICE: &str = "Assign the box to an operation first. Nothing was changed.";
 
@@ -57,6 +60,11 @@ impl Session {
         let Some(id) = self.the_selected_box() else {
             return false;
         };
+        // A series' parts are its codes, derived on demand: nothing to detach (`0170` criterion 61).
+        if self.document.generated_series(id).is_some() && self.series_view(id).is_some() {
+            self.transform_notice = Some(CONVERT_FIRST_NOTICE);
+            return false;
+        }
         let Some(snapshot) = self.document.generated(id) else {
             return false;
         };

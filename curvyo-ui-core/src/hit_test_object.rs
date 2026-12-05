@@ -118,12 +118,31 @@ fn certainly_farther_than(object: &ObjectSnapshot, point: Point, margin: f64) ->
     }
 }
 
+/// Whether `point` is inside the convex quad `corners` (a series' extent, turned by its frame).
+fn in_quad(corners: &[Point; 4], point: Point) -> bool {
+    let sides: Vec<f64> = (0..4)
+        .map(|at| {
+            let (a, b) = (corners[at], corners[(at + 1) % 4]);
+            (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x)
+        })
+        .collect();
+    sides.iter().all(|cross| *cross >= -1e-12) || sides.iter().all(|cross| *cross <= 1e-12)
+}
+
+#[allow(clippy::too_many_lines)]
 pub(crate) fn distance_to_object_with_artwork(
     object: &ObjectSnapshot,
     point: Point,
     tolerance: Tolerance,
     artwork: &crate::VariableArtworkLookup<'_>,
 ) -> Option<f64> {
+    // A QR series is hit anywhere in its grid (the extent as a filled area, ADR 0111 decision 10).
+    if let Some(extent) = object
+        .drawn_path()
+        .and_then(|path| path.series_extent.as_ref())
+    {
+        return in_quad(&extent.0, point).then_some(0.0);
+    }
     if let Some(path) = object
         .drawn_path()
         .filter(|path| !path.width_points.is_empty())
@@ -316,6 +335,12 @@ pub(crate) fn fills_point_with_artwork(
         return picture
             .iter()
             .any(|leaf| fills_point_with_artwork(leaf, point, artwork));
+    }
+    if let Some(extent) = object
+        .drawn_path()
+        .and_then(|path| path.series_extent.as_ref())
+    {
+        return in_quad(&extent.0, point);
     }
     if let Some(path) = object
         .drawn_path()

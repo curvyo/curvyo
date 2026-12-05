@@ -48,7 +48,10 @@ impl Session {
     /// Whether a rail command may run now: the Select tool is active, no drag is in flight and no
     /// typed entry is open (the entry is not discarded).
     pub(super) fn rail_command_ready(&self) -> bool {
+        // Booleans, Combine, Stroke to path and Create clone act on the stored code, which for a QR
+        // series is its first row: they refuse until the series is converted (`0170` criterion 61).
         self.tool == Tool::Select
+            && !self.selection_has_series()
             && !self.select.drag_in_flight()
             && self.move_entry().is_none()
             && self.transform_entry().is_none()

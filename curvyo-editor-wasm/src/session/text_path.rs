@@ -34,7 +34,21 @@ impl Session {
                 .copied()
                 .filter(|id| !generated.contains(id))
                 .collect();
-            if !self.convert_selected_generated() {
+            // A QR series converts through its own step, which says why it refuses; the sentence
+            // reaches the maker as the generator notice (`0170`, review of #574: the panel has no
+            // Convert button, this command is the way).
+            let converted = if self.selected_is_series() {
+                match self.convert_series_step() {
+                    Ok(()) => true,
+                    Err(text) => {
+                        self.generators.refusal = text;
+                        false
+                    }
+                }
+            } else {
+                self.convert_selected_generated()
+            };
+            if !converted {
                 return ObjectToPathOutcome::Ignored;
             }
             if others.is_empty() {
