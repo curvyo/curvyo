@@ -118,6 +118,7 @@ impl PathSnapshot {
             spiro_transform: self.spiro_transform.clone(),
             width_points: Vec::new(),
             paint_runs: Vec::new(),
+            series_extent: None,
             rotation: self.rotation,
         }
     }
@@ -133,6 +134,7 @@ impl PathSnapshot {
         let Some(first) = kept.next() else {
             return Self {
                 paint_runs: Vec::new(),
+                series_extent: None,
                 ..self.clone()
             };
         };
@@ -147,6 +149,7 @@ impl PathSnapshot {
             anchors: first.anchors.to_vec(),
             extra_subpaths: rest,
             paint_runs: Vec::new(),
+            series_extent: None,
             ..self.clone()
         }
     }

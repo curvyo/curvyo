@@ -53,8 +53,12 @@ pub(crate) const KEY_GENERATED: &str = "generated";
 pub(crate) const KEY_FRAME: &str = "generated_frame";
 
 /// Every key a generated node carries besides the style; "Convert to paths" strips them.
-pub(crate) const ALL_GENERATED_KEYS: [&str; 3] =
-    [crate::shape_codec::KEY_SHAPE, KEY_GENERATED, KEY_FRAME];
+pub(crate) const ALL_GENERATED_KEYS: [&str; 4] = [
+    crate::shape_codec::KEY_SHAPE,
+    KEY_GENERATED,
+    KEY_FRAME,
+    crate::generated_series::KEY_SERIES,
+];
 
 /// The largest coordinate a stored outline may hold (±1e7 mm, the matrix limit).
 const COORDINATE_LIMIT: f64 = 1e7;
@@ -124,6 +128,8 @@ pub struct GeneratedSnapshot {
     pub record: GeneratedRecord,
     /// Frame-local to document placement: rotation, mirror and translation.
     pub frame: Affine,
+    /// The series register (ADR 0111), `None` for an ordinary code.
+    pub series: Option<crate::SeriesMap>,
 }
 
 impl GeneratedSnapshot {
@@ -164,7 +170,7 @@ fn insert(meta: &LoroMap, key: &str, value: impl Into<LoroValue>) {
     meta.insert(key, value).unwrap();
 }
 
-fn json_to_loro(value: &Value) -> LoroValue {
+pub(crate) fn json_to_loro(value: &Value) -> LoroValue {
     match value {
         Value::Null => LoroValue::Null,
         Value::Bool(flag) => LoroValue::Bool(*flag),
@@ -185,7 +191,7 @@ fn json_to_loro(value: &Value) -> LoroValue {
     }
 }
 
-fn loro_to_json(value: &LoroValue) -> Value {
+pub(crate) fn loro_to_json(value: &LoroValue) -> Value {
     match value {
         LoroValue::Bool(flag) => Value::Bool(*flag),
         LoroValue::I64(n) => Value::from(*n),
@@ -366,7 +372,7 @@ pub fn orthonormalised(frame: Affine) -> Affine {
     Affine::new(a, b, -sign * b, sign * a, frame.e, frame.f)
 }
 
-fn value_of(meta: &LoroMap, key: &str) -> Option<LoroValue> {
+pub(crate) fn value_of(meta: &LoroMap, key: &str) -> Option<LoroValue> {
     Some(meta.get(key)?.get_deep_value())
 }
 
@@ -498,12 +504,14 @@ pub(crate) fn read_snapshot(id: NodeId, meta: &LoroMap) -> Option<GeneratedSnaps
         id,
         record: read_record(meta)?,
         frame: read_frame(meta)?,
+        series: crate::generated_series::read_series(meta)?,
     })
 }
 
 /// Whether a generated node's registers can be read (open-file validation).
 pub(crate) fn validate_generated_node(meta: &LoroMap) -> bool {
     read_record(meta).is_some()
+        && crate::generated_series::read_series(meta).is_some()
         && read_frame(meta).is_some()
         && crate::style_validation::style_is_valid(meta)
 }
@@ -566,6 +574,7 @@ mod tests {
             id: NodeId::from_parts(1, 1),
             record: record(),
             frame: Affine::translation(Vec2::new(10.0, 0.0)),
+            series: None,
         };
         let path = outline(&snapshot, crate::style_model::Style::default());
         assert!(path.closed && path.extra_subpaths.is_empty());

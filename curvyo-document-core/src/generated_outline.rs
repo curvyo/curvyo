@@ -109,5 +109,41 @@ pub(crate) fn outline(
         width_points: Vec::new(),
         rotation: Angle::from_radians(snapshot.frame.b.atan2(snapshot.frame.a)),
         paint_runs,
+        series_extent: series_extent(snapshot),
     }
+}
+
+/// The box a series covers, its frame-local `extent` mapped by the frame (ADR 0111 decision 10).
+fn series_extent(snapshot: &GeneratedSnapshot) -> Option<crate::SeriesExtent> {
+    let series = snapshot.series.as_ref()?;
+    if series.get("source").and_then(serde_json::Value::as_str) == Some("none") {
+        return None;
+    }
+    let numbers: Vec<f64> = series
+        .get("extent")?
+        .as_array()?
+        .iter()
+        .filter_map(serde_json::Value::as_f64)
+        .collect();
+    let [x0, y0, x1, y1] = numbers[..] else {
+        return None;
+    };
+    Some(crate::SeriesExtent(
+        [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            .map(|(x, y)| snapshot.frame.apply_point(Point::new(x, y))),
+    ))
+}
+
+/// The outline a generated record reads as: every subpath of every part as one compound path, closed,
+/// `frame` applied, with the style and the paint runs of its parts. What a series draws and exports for
+/// each batch of cells it derives (ADR 0111 decision 10).
+///
+/// # Panics
+/// For a record without a subpath: a derived record always has one.
+#[must_use]
+pub fn generated_path(
+    snapshot: &GeneratedSnapshot,
+    style: crate::style_model::Style,
+) -> PathSnapshot {
+    outline(snapshot, style)
 }

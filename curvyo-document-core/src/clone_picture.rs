@@ -174,6 +174,7 @@ pub(crate) fn primitive_path(primitive: &PrimitiveSnapshot) -> PathSnapshot {
         width_points: Vec::new(),
         rotation: Angle::from_radians(0.0),
         paint_runs: Vec::new(),
+        series_extent: None,
     }
 }
 
@@ -351,6 +352,7 @@ fn picture_clone(
         width_points: Vec::new(),
         rotation: Angle::from_radians(0.0),
         paint_runs: Vec::new(),
+        series_extent: None,
     };
     Some(crate::clone_model::CloneSnapshot::new(
         clone.id,

@@ -336,6 +336,7 @@ mod tests {
             width_points: Vec::new(),
             rotation: turn,
             paint_runs: Vec::new(),
+            series_extent: None,
         };
         let frame = path.gradient_box().unwrap();
         let (w, h) = frame.size();

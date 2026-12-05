@@ -222,6 +222,7 @@ mod tests {
             width_points: Vec::new(),
             rotation: Angle::from_radians(0.0),
             paint_runs: Vec::new(),
+            series_extent: None,
         }
     }
 

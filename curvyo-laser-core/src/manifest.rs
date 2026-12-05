@@ -33,6 +33,8 @@ pub(crate) fn grid_params() -> Vec<Param> {
         shown_when: None,
         track: None,
         initial: None,
+        editable_when: None,
+        content: false,
     };
     vec![
         length("spacing", "Spacing", 0.5, 1000.0, 10.0),

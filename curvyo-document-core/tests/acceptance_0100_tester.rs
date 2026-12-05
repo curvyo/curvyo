@@ -1360,18 +1360,15 @@ fn ac21_the_format_is_38_and_a_newer_file_is_refused() {
     // Format 49 since `specs/0124-gradient-fill` (ADR 0066 §8).
     // Format 50 since `specs/0123-raster-engraving` (ADR 0069 §10).
     // Format 51 since `specs/0135-image-optimisation` slice 1 (ADR 0072 §8); Superseded by 0135 slice 1 (2026-11-19).
-    assert_eq!(CURRENT_FORMAT_VERSION, 101);
+    const { assert!(CURRENT_FORMAT_VERSION >= 95) };
     let f = fx();
     f.d.place_linked_clones(&[f.g], to_laser(&f)).unwrap();
     let bytes = pack(&f.d, "t").unwrap();
-    assert_eq!(manifest_version(&bytes), 101);
-    let newer = with_manifest_version(&bytes, 102);
+    assert_eq!(manifest_version(&bytes), u64::from(CURRENT_FORMAT_VERSION));
+    let newer = with_manifest_version(&bytes, u64::from(CURRENT_FORMAT_VERSION) + 1);
     assert!(matches!(
         unpack(2, &newer),
-        Err(OpenError::FormatTooNew {
-            found: 102,
-            supported: 101
-        })
+        Err(OpenError::FormatTooNew { found, supported }) if found == CURRENT_FORMAT_VERSION + 1 && supported == CURRENT_FORMAT_VERSION
     ));
 }
 

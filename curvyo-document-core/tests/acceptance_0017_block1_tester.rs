@@ -532,6 +532,8 @@ fn every_older_fixture_still_opens_with_the_styles_it_stored() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let bad = [
         "future_format_version.curvyo",
+        // The damaged series register of `0170` slice 5 (ADR 0109): refused as damaged.
+        "qr_series_damaged_v102.curvyo",
         "malformed_paths.curvyo",
         "not_a_project.txt",
         "truncated.curvyo",

@@ -43,7 +43,7 @@ pub enum GeneratedError {
 }
 
 /// Whether `record` follows every rule the reader enforces.
-fn record_is_valid(record: &GeneratedRecord) -> bool {
+pub(crate) fn record_is_valid(record: &GeneratedRecord) -> bool {
     let kind_ok = record
         .kind
         .split_once('/')
@@ -310,6 +310,24 @@ impl Document {
         id: NodeId,
         parts: &[Vec<(Vec<NewAnchor>, bool)>],
     ) -> Result<Option<NodeId>, GeneratedError> {
+        self.convert_generated_as(id, parts, CONVERT_GENERATED_COMMIT_LABEL)
+    }
+
+    /// [`Document::convert_generated`] under another commit label: a series converts under
+    /// `convert_series` (ADR 0111 decision 12). The parts of a series are its rows, so the record's
+    /// part keys and paints do not apply to them.
+    ///
+    /// # Errors
+    /// As [`Document::convert_generated`].
+    ///
+    /// # Panics
+    /// As [`Document::convert_generated`].
+    pub fn convert_generated_as(
+        &self,
+        id: NodeId,
+        parts: &[Vec<(Vec<NewAnchor>, bool)>],
+        label: &str,
+    ) -> Result<Option<NodeId>, GeneratedError> {
         if parts.is_empty()
             || parts
                 .iter()
@@ -339,11 +357,20 @@ impl Document {
             return Err(GeneratedError::AnchorIds);
         }
         let record = generated_codec::read_record(&meta);
+        let is_series = crate::generated_series::read_series(&meta)
+            .flatten()
+            .is_some_and(|series| {
+                series.get("source").and_then(serde_json::Value::as_str) != Some("none")
+            });
         let part_keys = record
             .as_ref()
+            .filter(|_| !is_series)
             .map(|record| record.part_keys.clone())
             .unwrap_or_default();
-        let paints = record.map(|record| record.part_paints).unwrap_or_default();
+        let paints = record
+            .filter(|_| !is_series)
+            .map(|record| record.part_paints)
+            .unwrap_or_default();
         let paint_of = |at: usize| {
             part_keys
                 .get(at)
@@ -406,7 +433,7 @@ impl Document {
         }
         // ADR 0082 §10 Lifecycle: `member.<node>#<part>` follows the part to its new path.
         crate::generated_parts::rewrite_part_keys(&tree, tree_id, &moved_keys);
-        self.commit_with_label(CONVERT_GENERATED_COMMIT_LABEL);
+        self.commit_with_label(label);
         Ok(ground)
     }
 }

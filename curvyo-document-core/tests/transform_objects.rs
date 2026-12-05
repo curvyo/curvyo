@@ -261,6 +261,7 @@ fn path_for(object: &ObjectSnapshot, first: u64, count: u64, rotation: Angle) ->
         width_points: Vec::new(),
         rotation,
         paint_runs: Vec::new(),
+        series_extent: None,
     })
 }
 

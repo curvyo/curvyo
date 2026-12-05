@@ -109,6 +109,9 @@ mod generated_commands;
 mod generated_damage_tests;
 mod generated_outline;
 mod generated_parts;
+mod generated_series;
+#[cfg(test)]
+mod generated_series_tests;
 mod print_and_cut_codec;
 mod print_and_cut_commands;
 pub use print_and_cut_codec::{
@@ -436,7 +439,13 @@ pub use generated_commands::{
     ADD_GENERATED_COMMIT_LABEL, CHANGE_PARAMETER_COMMIT_LABEL, CONVERT_GENERATED_COMMIT_LABEL,
     GeneratedError, KEY_SUBJECT_KIND, KEY_SUBJECT_PARAM,
 };
+pub use generated_outline::generated_path;
 pub use generated_parts::{ATTACH_PART_COMMIT_LABEL, DETACH_PART_COMMIT_LABEL, PartError};
+pub use generated_series::{
+    CHANGE_SERIES_COMMIT_LABEL, CONVERT_SERIES_COMMIT_LABEL, KEY_SUBJECT_FIELD,
+    LOAD_SERIES_TABLE_COMMIT_LABEL, RELOAD_SERIES_TABLE_COMMIT_LABEL, SeriesChange, SeriesExtent,
+    SeriesMap, series_is_valid, series_table_hash,
+};
 pub use group_tree::MAX_GROUP_DEPTH;
 pub use groups::{GROUP_COMMIT_LABEL, UNGROUP_COMMIT_LABEL};
 pub use guides::{GuideMarking, SET_GUIDE_COMMIT_LABEL};
