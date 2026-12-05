@@ -122,43 +122,43 @@ context menu), `frontend` (`NodeToolbar.tsx` Direction group, Select bar groups,
 `--direction-mark` token), docs.
 
 Tasks:
-- [ ] 2.1 `[O]` `Document::reverse_outlines(&[(NodeId, Vec<u32>)])`, one commit `reverse_paths` (N5). Tests first
+- [x] 2.1 `[O]` `Document::reverse_outlines(&[(NodeId, Vec<u32>)])`, one commit `reverse_paths` (N5). Tests first
   (unit, document-core): open A B C becomes C B A with kinds and handle swap staying on the same physical node
   (AC 29); closed square A B C D becomes A D C B, A first and in place (AC 30); reverse twice equals original within
   1e-12 mm, golden anchor round trip through undo (AC 33); compound: only outlines holding a selected node reverse
   when nodes are selected, all outlines otherwise, fill and relation unchanged under both fill rules (AC 31);
   shape identical within 1e-9 mm. (AC 29, 30, 31, 33)
-- [ ] 2.2 `[O]` Things that follow or stay (AC 32): width points `position` to `1 - position` (refused in a shared
+- [x] 2.2 `[O]` Things that follow or stay (AC 32): width points `position` to `1 - position` (refused in a shared
   document as `replace_stretch` refuses); own-tab `at` and closed-outline entry `start` become `WHOLE - x`, lists
   re-sorted, damaged register left; open outline entry `direction` kept as stored. Tests first: width stops 0.1/0.9
   swap to 0.9/0.1 keeping widths; closed path with tab at 12 of 100 mm has it at 88 mm and the same plane point
   within 1e-6 mm; markers/dashes/text-on-path need no write (assert unchanged records). (AC 32)
-- [ ] 2.3 `[S]` `ui-core/reverse_plan.rs`: walk the selection (groups at any depth), skip and count locked/hidden
+- [x] 2.3 `[S]` `ui-core/reverse_plan.rs`: walk the selection (groups at any depth), skip and count locked/hidden
   members, non-paths; returns the outline list for 2.1. Session command `reverse_direction` (Node and Select
   tools), notice codes only when something was skipped ("1 locked path skipped", Rust sends code and count).
   Session test `node_reverse_0172.rs`: atomic one step for many paths, primitives only gives no write and
   disabled state, Ctrl+Z. (AC 28, 29, 33)
-- [ ] 2.4 `[O]` `render-core/direction_marks.rs`, pure: arrow placement rules UX §5.2 (one per segment at least
+- [x] 2.4 `[O]` `render-core/direction_marks.rs`, pure: arrow placement rules UX §5.2 (one per segment at least
   24 px at its arc-length midpoint; runs of short segments every 96 px starting 48 px in, runs under 48 px none;
   long segment with off-screen midpoint gets its arrow at the middle of its visible part); 400-arrow cap nearest the
   viewport centre; 26 px start ring (2 px), 26 x 3 px end bar for open paths only; chevron 10 px; flatten by
   `lyon` to 0.25 px. Tests first: three 100 mm segments at 100 % give three arrows first to last; zoomed so
   midpoints are off screen gives one per visible part; 300 nodes of 0.5 mm give about one arrow per 96 px;
   compound has own ring per outline; cap keeps start marks. (AC 21, 22, 24, 26)
-- [ ] 2.5 `[S]` Session: `show_direction` flag (default false, not in the document, settings or sync, reset on
+- [x] 2.5 `[S]` Session: `show_direction` flag (default false, not in the document, settings or sync, reset on
   restart, N4); feeds the editing set (Node) or selected paths (Select) to `direction_marks`; follows live drag,
   bend and nudge in the same frame; independent of stroke markers (`0018`); hidden while an operation bar is open
   (slice 3). Draw order per UX §5.1. 600 ms "Starts here" chip within 16 px of a start ring (hint-chip surface,
   never during a drag). Session test `node_direction_view_0172.rs`: flag off at a fresh session, no history step,
   no document diff after toggling. (AC 20, 23, 25, 27)
-- [ ] 2.6 `[O]` CPU-time test `cpu_time/node_direction_marks_0172.rs`: 5000-node path pan frames under 20 ms
+- [x] 2.6 `[O]` CPU-time test `cpu_time/node_direction_marks_0172.rs`: 5000-node path pan frames under 20 ms
   thread CPU. (AC 24)
-- [ ] 2.7 `[S]` Frontend: Direction group (Show path direction `Navigation2`, `aria-pressed`; Reverse direction
+- [~] 2.7 (Node bar, menu and Pen window done; Select bar group and Starts here chip not built) `[S]` Frontend: Direction group (Show path direction `Navigation2`, `aria-pressed`; Reverse direction
   `ArrowRightLeft`, dimmed `aria-disabled` with "Select a path.") in the Node bar position 3 and the Select bar when
   the selection has a path; context menu entries (UX §2.2, no toggle in the menu); `lib/nodeEditText.ts` for notice
   sentences; `--direction-mark` token. Vitest-style tests `frontend/tests/node_edit_direction.test.ts`: enabled
   rules, text/plural helpers. The Pen window gets the Direction group only. (AC 20, 28)
-- [ ] 2.8 `[S]` Docs: design-system rows "Direction marks", "Starts here chip", token row; spec criterion 32 gets
+- [~] 2.8 (Direction marks row only) `[S]` Docs: design-system rows "Direction marks", "Starts here chip", token row; spec criterion 32 gets
   the tabs/entry sentence (PO). `docs/technical-debt.md`: no new entry in this slice.
 
 **Risks:** the entry/tab record registers (own_tabs/own_entries) have shared-document and damaged-register
