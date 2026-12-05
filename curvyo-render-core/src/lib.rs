@@ -113,8 +113,9 @@ pub use marquee_overlay::{MarqueeOverlay, build_marquee_overlay};
 pub use move_axes::{LockedAxis, MoveAxes, build_move_axes};
 pub use node_opacity::{drawn_leaves, drawn_leaves_with, fade_fill, faded};
 pub use offset_preview::{
-    OffsetCenterState, OffsetHandleState, PreviewAnchor, build_offset_center_handle,
-    build_offset_grown_box, build_offset_handles, build_offset_preview, build_preview_outline,
+    OffsetCenterState, OffsetHandleState, PreviewAnchor, build_node_reduction_preview,
+    build_offset_center_handle, build_offset_grown_box, build_offset_handles, build_offset_preview,
+    build_preview_outline,
 };
 pub use operation_hatch::{
     HATCH_LINES_PER_OBJECT, flatten, hatch_list, object_polygons, stroke_hatch_list,

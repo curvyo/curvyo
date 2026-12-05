@@ -318,6 +318,12 @@ impl Session {
     /// The key press of undo or redo that passed the gate: runs it, or asks the host for the
     /// long-operation state first when it would take long.
     pub(super) fn history_key(&mut self, direction: Direction) -> KeyOutcome {
+        // An operation bar's preview takes Ctrl+Z and Ctrl+Shift+Z: it closes, nothing is written
+        // and the history is not touched (`0172` criteria 59, 78).
+        if self.path_preview_held() {
+            self.simplify = None;
+            return KeyOutcome::Consumed;
+        }
         let large =
             self.history_needs_busy_state(direction) && self.target_step(direction).is_some();
         match (direction, large) {
@@ -367,7 +373,12 @@ impl Session {
         }
         // The gate of the keys (criterion 6) holds for every entry point: the History buttons come
         // here too. A document preview pauses editing (`0042` criterion 19).
-        if self.operation_in_flight() || self.select.has_entry() || self.document_preview_active() {
+        // An operation bar's preview refuses too: the history panel waits for it (`0172` criterion 78).
+        if self.operation_in_flight()
+            || self.select.has_entry()
+            || self.document_preview_active()
+            || self.path_preview_held()
+        {
             return HistoryResult {
                 notice: String::new(),
                 changed: false,
