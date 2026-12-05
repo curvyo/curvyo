@@ -416,6 +416,7 @@ impl Session {
         // The Find centre lines preview (`specs/0117-centre-lines` criterion 15b).
         self.centre_lines_draw_into(view, list);
         self.simplify_draw_into(view, list);
+        self.smart_draw_into(view, list);
         self.small_paths_draw_into(view, list);
         // The mask's regions and handles over the picture (`specs/0114-image-trace-mask`).
         list.extend(self.trace_mask_draw_list(view));

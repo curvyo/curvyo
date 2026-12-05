@@ -148,6 +148,67 @@ pub struct SimplifyAppliedView {
     pub not_paths: u32,
 }
 
+/// What the Smart simplify bar shows (`0172` criteria 61 to 79).
+#[wasm_bindgen]
+#[derive(Debug, Clone, Copy)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct SmartStateView {
+    /// The bar is open.
+    pub open: bool,
+    /// The order is still being built; Apply waits.
+    pub working: bool,
+    /// The amount in percent.
+    pub amount_percent: f64,
+    /// Keep corners is on.
+    pub keep_corners: bool,
+    /// The corner angle in degrees.
+    pub corner_degrees: f64,
+    /// Nodes before.
+    pub nodes_before: u32,
+    /// Nodes after.
+    pub nodes_after: u32,
+    /// The largest deviation of the result, millimetres.
+    pub max_deviation_mm: f64,
+    /// Nodes left at the highest reachable amount.
+    pub reachable_nodes: u32,
+    /// Nodes left if every path went down to its floor.
+    pub floor_nodes: u32,
+    /// Protected corners the amount removes.
+    pub corners_removed: u32,
+    /// Keep corners is on and every node that could go is a corner.
+    pub only_corners: bool,
+    /// One path is selected: the Nodes field takes input.
+    pub single_path: bool,
+    /// No path has a node to spare.
+    pub too_few: bool,
+    /// Paths that lose no node.
+    pub unchanged: u32,
+    /// Locked paths skipped.
+    pub locked: u32,
+    /// Hidden paths skipped.
+    pub hidden: u32,
+    /// Members that are not plain paths.
+    pub not_paths: u32,
+}
+
+/// What a Smart simplify Apply did.
+#[wasm_bindgen]
+#[derive(Debug, Clone, Copy)]
+pub struct SmartAppliedView {
+    /// One step was written.
+    pub applied: bool,
+    /// Protected corners that had to go.
+    pub corners_removed: u32,
+    /// Paths that lose no node.
+    pub unchanged: u32,
+    /// Locked paths skipped.
+    pub locked: u32,
+    /// Hidden paths skipped.
+    pub hidden: u32,
+    /// Members that are not plain paths.
+    pub not_paths: u32,
+}
+
 /// What the Remove small paths bar shows.
 #[wasm_bindgen]
 #[derive(Debug, Clone, Copy)]
@@ -228,6 +289,80 @@ impl WasmSession {
         let outcome = self.session.simplify_apply();
         SimplifyAppliedView {
             applied: outcome.applied,
+            unchanged: saturating_u32(outcome.unchanged),
+            locked: saturating_u32(outcome.locked),
+            hidden: saturating_u32(outcome.hidden),
+            not_paths: saturating_u32(outcome.not_paths),
+        }
+    }
+
+    /// `0172` criterion 61: opens the Smart simplify bar over the selected paths; `false` when
+    /// there is none.
+    pub fn smart_open(&mut self) -> bool {
+        self.session.smart_open()
+    }
+
+    /// Whether the Smart simplify bar is open (it closes itself when the tool or selection changes).
+    pub fn smart_is_open(&mut self) -> bool {
+        self.session.smart_is_open()
+    }
+
+    /// `0172` criterion 59: closes the bar, nothing is written.
+    pub fn smart_cancel(&mut self) {
+        self.session.smart_cancel();
+    }
+
+    /// `0172` criterion 61: the amount in percent.
+    pub fn smart_set_amount(&mut self, percent: f64) {
+        self.session.smart_set_amount(percent);
+    }
+
+    /// `0172` criterion 62: the node count to leave (one path).
+    pub fn smart_set_nodes(&mut self, nodes: u32) {
+        self.session.smart_set_nodes(nodes as usize);
+    }
+
+    /// `0172` criteria 66, 67, 79: Keep corners and the corner angle.
+    pub fn smart_set_corners(&mut self, keep: bool, degrees: f64) {
+        self.session.smart_set_corners(keep, degrees);
+    }
+
+    /// `0172` criterion 64: runs one budget of the order job; `true` while more is left.
+    pub fn smart_step(&mut self) -> bool {
+        self.session.smart_step()
+    }
+
+    /// What the bar shows now.
+    pub fn smart_state(&mut self) -> SmartStateView {
+        let state = self.session.smart_state();
+        SmartStateView {
+            open: state.open,
+            working: state.working,
+            amount_percent: state.amount_percent,
+            keep_corners: state.keep_corners,
+            corner_degrees: state.corner_degrees,
+            nodes_before: saturating_u32(state.nodes_before),
+            nodes_after: saturating_u32(state.nodes_after),
+            max_deviation_mm: state.max_deviation_mm,
+            reachable_nodes: saturating_u32(state.reachable_nodes),
+            floor_nodes: saturating_u32(state.floor_nodes),
+            corners_removed: saturating_u32(state.corners_removed),
+            only_corners: state.only_corners,
+            single_path: state.single_path,
+            too_few: state.too_few,
+            unchanged: saturating_u32(state.unchanged),
+            locked: saturating_u32(state.locked),
+            hidden: saturating_u32(state.hidden),
+            not_paths: saturating_u32(state.not_paths),
+        }
+    }
+
+    /// `0172` criterion 73: writes the previewed result as one step and closes the bar.
+    pub fn smart_apply(&mut self) -> SmartAppliedView {
+        let outcome = self.session.smart_apply();
+        SmartAppliedView {
+            applied: outcome.applied,
+            corners_removed: saturating_u32(outcome.corners_removed),
             unchanged: saturating_u32(outcome.unchanged),
             locked: saturating_u32(outcome.locked),
             hidden: saturating_u32(outcome.hidden),
