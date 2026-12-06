@@ -270,3 +270,108 @@ What is left:
 - The React change is covered by the store's test and the type check; its effect was not
   measured in a browser in this round. On the customer's machine: drag an object and compare
   `top -H -p $(pgrep -f WebKitWebProcess)` with the build before.
+
+## Text input (2026-12-06)
+
+Typing into a text (Text tool, a new text or an edited one) felt far behind the keys in the
+desktop app. The session was never the slow part: a typed character, the reads after it and its
+frame cost 0.2 to 4 ms of native CPU on up to 500 characters (criterion 3 of `0074` allows 50 ms;
+`text_budget.rs` measures 7 ms with LTO for a key and its frame on 500 characters). What stood
+between a key and its character was the host.
+
+How to measure:
+
+- `text_input_cpu_time::text_input_table` (ignored, release, the nightly budget binary; add
+  `CURVYO_PERF_FILE` for a row typed into a project): per typed character the sink's message,
+  the reads the host makes after it and the frame, in thread CPU time, for three faces (outline,
+  script, single-line), a new text, 250 and 500 characters on one line, 40 lines, a text on a
+  circle, 2 000 system faces listed and a large project. `text_input_long_run` types one case for
+  stack sampling.
+- `text_input_cpu_time::a_typed_character_stays_within_its_budget` (nightly): the budgets.
+- Headless Chromium (SwiftShader, 1600 x 1000), 30 characters typed through CDP
+  `Input.dispatchKeyEvent` 120 ms apart: the time the `beforeinput` handler and the render it
+  flushes block the page, the time from the key to the end of the frame after it, main-thread
+  time per key and a CPU profile (build with `vite build --minify false` to read React's part).
+
+Causes, biggest first:
+
+1. **Every key rendered the whole editor twice before its frame** (35 ms of main thread per key
+   in Chromium on an empty document, 55 ms on `patches.curvyo`): the sink's message called the
+   editor's full read of the session (`syncFromSession`), React rendered it at once, and the read
+   in `useText` set new objects for the bar, the Fonts tab and the sink, which rendered it again.
+   The canvas never needed either: it draws the session. A key now writes the sink's mirror
+   itself (`mirrorSink`, `lib/textSink.ts`: the string, the selection and the caret point, before
+   the next key, because WebKitGTK sends no Backspace to a field it believes empty) and asks for
+   the editor's read as a transition, which yields to the frame; the bar, the Fonts tab and the
+   missing-font tags keep their objects while nothing in them changed.
+2. **With nothing selected, every read of the editor read every object of the document**
+   (`sketch_instance_json`, the Parameters row of a sketch clone: 20 ms native in the generated
+   large project, 24 ms per key in Chromium on `patches.curvyo`; a new text in edit mode has an
+   empty selection, and so has every click on empty canvas). No clone, no row: it answers before
+   the read (`instance_sketch_view::view`).
+3. **Every key drew the font preview's tiles again, with the preview closed.** The preview's
+   sample follows the edited text's first line, and a new sample prepared the first tile of up to
+   96 listed families in the background (0.4 ms a tile for a short sample in Chromium, more for a
+   long one). "In the background" is `requestIdleCallback`, which WebKitGTK does not have: there
+   the tiles ran back to back on a 1 ms timer, again after every key. They are prepared once the
+   sample has rested for 300 ms, and a new sample drops the ones not drawn yet
+   (`useFontPreview`, `cancelPrerender`). An open preview follows the sample as before.
+4. **The Fonts tab's list was built as a JSON value per face after every command** (6 ms native
+   with 2 000 system faces, then parsed and set as a new object, which rendered the tab). It is
+   written row by row (`FaceRow`, 1 ms), and the host parses it only when the text changed.
+5. **The caret's blink timer drew ten frames a second in edit mode**: it tells the session the
+   phase every 100 ms through a call that counted as a change of the picture each time. Only a
+   flip of the phase is one now (`TrackedSession::set_text_caret_on_if_changed`): two frames a
+   second while the caret blinks, none while it is steady.
+
+Native, thread CPU time per typed character, 1600 x 1000 (ms, mean of 31 keys; message + host
+reads + frame; both columns built without LTO):
+
+| Case | Before | After |
+|---|---|---|
+| Source Sans 3, new text | 0.01 + 0.20 + 0.18 | 0.01 + 0.09 + 0.13 |
+| Source Sans 3, 250 characters on one line | 0.05 + 0.43 + 1.80 | 0.04 + 0.35 + 1.39 |
+| Source Sans 3, 500 characters on one line | 0.08 + 0.73 + 3.23 | 0.07 + 0.60 + 2.79 |
+| Source Sans 3, 40 lines, 1 000 characters | 0.30 + 1.59 + 5.29 | 0.26 + 1.32 + 4.54 |
+| Great Vibes (script), 250 characters | 0.05 + 0.85 + 3.18 | 0.04 + 0.74 + 2.97 |
+| Great Vibes, 40 lines, 1 000 characters | 0.32 + 3.07 + 10.66 | 0.28 + 2.62 + 9.21 |
+| EMS Readability (single-line), 250 characters | 0.02 + 0.30 + 1.14 | 0.01 + 0.22 + 1.01 |
+| EMS Readability, 40 lines, 1 000 characters | 0.07 + 0.84 + 2.70 | 0.06 + 0.73 + 2.57 |
+| Source Sans 3, 120 characters on a circle | 0.02 + 0.48 + 0.88 | 0.02 + 0.46 + 0.95 |
+| 250 characters, 2 000 system faces listed | 0.05 + 5.91 + 1.56 | 0.04 + 1.33 + 1.53 |
+| 250 characters, generated large project | 0.05 + 20.5 + 3.9 | 0.05 + 0.35 + 3.95 |
+| 250 characters, `patches.curvyo`, 2 000 system faces | 0.05 + 6.22 + 3.30 (without the read of cause 2) | 0.05 + 1.66 + 3.37 |
+
+Headless Chromium (the software rasteriser limits it to about 20 frames per second, so the time
+to the frame is mostly the wait for the next one, before and after):
+
+| Typed into | The key blocks the page, p50 / p95 ms | Key to the end of its frame, p50 / p95 ms | Main thread per key, ms |
+|---|---|---|---|
+| A new text, empty document | 40.0 / 54.1 -> 1.9 / 4.2 | 64.8 / 97.8 -> 23.3 / 75.9 | 46.6 -> 43.9 |
+| 250 characters on one line | 33.1 / 48.2 -> 2.4 / 3.8 | 70.9 / 82.9 -> 36.5 / 56.9 | 49.4 -> 36.0 |
+| 40 lines, 1 000 characters | 31.0 / 43.0 -> 5.8 / 8.4 | 75.4 / 96.0 -> 48.3 / 75.5 | 56.6 -> 53.6 |
+| 250 characters in `patches.curvyo` | 54.6 / 64.8 -> 2.4 / 5.5 | 97.4 / 119.1 -> 43.7 / 71.7 | 80.4 -> 46.6 |
+
+The browser lists no system fonts and its preview list holds the 8 included families only when
+the Fonts tab was shown, so causes 3 and 4 are small there (3 ms per key for the tiles, gone
+after); on a desktop they grow with the installed fonts.
+
+What is left:
+
+- **The editor still renders as a whole for every read of the session** (20 to 45 ms of main
+  thread per key in Chromium, three renders for a short text: the read, the bar's sample, the
+  preview's sample). It no longer stands before the frame, and a new key interrupts it, but it is
+  work per key. Rendering only the parts a read changed needs the editor's state taken apart
+  (`useEditorSession`), for every command, not for typing alone.
+- A frame tessellates the whole edited text again (1.4 ms for 250 characters, 9 ms for 1 000
+  characters of a script face), and the session lays the text out three to four times per key
+  (the message, the frame, the overlay, the caret point). Kept layers per line and one layout
+  per edit state would take most of it; it is within `0074`'s budget as it is.
+- Two reads of every sync cost 2 to 4 ms each in Chromium whatever was done
+  (`generator_kinds_json`, `workbenches_json`).
+- Off Chromium the background preparation of preview tiles still runs on a 1 ms timer
+  (`previewFaces.ts`), now only once a sample rests.
+- Not measured on WebKitGTK: the desktop app's own numbers. On the customer's machine: type into a
+  text with the Fonts tab open and compare `top -H -p $(pgrep -f WebKitWebProcess)` with the build
+  before.
+

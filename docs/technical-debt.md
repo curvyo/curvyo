@@ -3244,3 +3244,17 @@ Join, Split and Combine move outlines of compound paths; they renumber text carr
 renumber them (`renumber_outline_records` in `curvyo-document-core/src/small_path_removal.rs`).
 **Resolution:** let Join, Split and Combine call the same renumbering with their own mapping. Trigger: the
 first report of a tab or start point on the wrong outline after one of them.
+
+## A read of the session renders the whole editor, and a frame tessellates the whole edited text (2026-12-06)
+
+Every command ends in `syncFromSession`, which sets state in the editor's root hook, so React
+renders the whole editor (20 to 45 ms of main thread in Chromium). For a typed key it runs as a
+transition after the frame (`useText.afterInput`); every other command still waits for it. In
+the session a typed key tessellates the whole edited text again and lays it out three to four
+times (`docs/guides/editor-performance.md`, "Text input": 1.4 ms for 250 characters, 9 ms for
+1 000 characters of a script face).
+**Resolution:** take the editor's state apart so that a read renders only what changed (stores
+per panel, as `lib/valueStore.ts` does for the drag readout); keep an edited text's layers per
+line and its layout per edit state. Trigger: the next report of lag after a click or a key, or a
+text of more than 1 000 characters in real use.
+
