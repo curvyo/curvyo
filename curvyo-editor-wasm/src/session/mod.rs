@@ -68,8 +68,8 @@ mod distribute_tests;
 mod document;
 mod document_presets;
 mod drag_swap;
-mod duplicate;
 mod draw;
+mod duplicate;
 mod edit_context;
 #[cfg(test)]
 mod edit_context_tests;
