@@ -1114,7 +1114,14 @@ impl DocumentVersion {
 /// that is not four finite numbers within ±1e7 with `x0 <= x1` and `y0 <= y1`. Goldens:
 /// `qr_series_v102.curvyo`, `qr_series_damaged_v102.curvyo`, `qr_series_missing_table_v102.curvyo` in
 /// `curvyo-document-core/tests/fixtures/`.
-pub const CURRENT_FORMAT_VERSION: u32 = 102;
+///
+/// Version 103 (`specs/0174-laser-job-quality` slice 3, ADR notes J4; **the number is the next free
+/// one at merge**): an Engrave or Engrave + Outline operation's `op_options` may hold
+/// `optimise: false` (written only when Optimise is OFF; absent reads ON). A build that stops at 102
+/// reads the key as unknown, Damaged settings, and would burn nothing (ADR 0004 §9), so it refuses
+/// this build's files by version. A file of 102 or lower opens unchanged with Optimise ON on every
+/// Engrave and nothing is written on open.
+pub const CURRENT_FORMAT_VERSION: u32 = 103;
 
 /// How many decoded container values a document's Loro state keeps for reads (Loro's default is
 /// 2048). A project of 26 000 nodes has more containers than that, and a read of every object

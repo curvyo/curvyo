@@ -42,6 +42,7 @@ mod job_cut_checks;
 mod job_cut_ends;
 mod job_cut_lead;
 mod job_cut_path;
+mod job_effective_feed;
 mod job_effects;
 mod job_fingerprint;
 mod job_flatten;
@@ -71,6 +72,8 @@ mod job_raster_screen;
 mod job_raster_tone;
 mod job_raster_work;
 mod job_segments;
+mod job_sweep;
+mod job_sweep_order;
 mod job_timeline;
 mod job_write;
 mod job_write_frame;
@@ -201,6 +204,7 @@ pub mod job {
     pub use crate::job_build::{Built, build_frame_job, build_job, prepare_job};
     pub use crate::job_clip::{clip_outlines, clipped_input};
     pub use crate::job_cut_path::TabGap;
+    pub use crate::job_effective_feed::{effective_feed, effective_feed_text};
     pub use crate::job_effects::{ExportEffects, export_effects};
     pub use crate::job_frame::{FrameShape, outline as frame_outline};
     pub use crate::job_gate::{
@@ -216,6 +220,7 @@ pub mod job {
         BlockInput, BlockSource, CutOutItem, JobInput, LeafGeometry, LeafInput, LeafOutline,
         LeafStroke, MachineInput, PointUm, Ring, mm_of_um, um_of_mm,
     };
+    pub use crate::job_motion::Motion;
     pub use crate::job_moves::{
         Block, BuiltMoves, Frame, Job, Move, MoveKind, RUN_OUT_ACCELERATION,
     };

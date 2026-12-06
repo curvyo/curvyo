@@ -158,10 +158,8 @@ fn a_build_that_stops_at_95_refuses_the_file_by_its_version() {
             .as_u64()
             .unwrap()
     };
-    assert_eq!(
-        manifest_version(&golden()),
-        u64::from(CURRENT_FORMAT_VERSION)
-    );
+    // The golden was written at 102; later formats keep it readable.
+    assert_eq!(manifest_version(&golden()), 102);
     // Every file this build saves is newer than a build at 95, with or without a series.
     let plain = pack(&Document::new(1), "0.1.0").unwrap();
     assert_eq!(manifest_version(&plain), u64::from(CURRENT_FORMAT_VERSION));

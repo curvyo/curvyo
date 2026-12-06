@@ -12,17 +12,22 @@ use crate::job_fingerprint::plan_fingerprint;
 pub use crate::job_flatten::FLATTEN_MM;
 use crate::job_flatten::dedupe;
 use crate::job_input::{BlockInput, LeafOutline, PointUm};
+use crate::job_motion::Motion;
 use crate::job_numbers::BlockNumbers;
 use crate::job_order::{Unit, order_all};
 pub use crate::job_plan_cuts::{CutMark, CutStart};
 use crate::job_plan_cuts::{Cuts, cut_out_units};
 pub use crate::job_plan_leaf::cut_outlines;
-use crate::job_plan_leaf::leaf_units;
-use crate::job_raster_items::{RasterCaches, prepare_raster, raster_sweeps};
+use crate::job_plan_leaf::{Sinks, leaf_units};
+use crate::job_raster_items::{RasterCaches, RasterLeaf, prepare_raster, raster_sweeps};
 use crate::job_raster_rows::Sweep;
 use crate::job_raster_work::SweepCache;
+use crate::job_sweep::Area;
+use crate::job_sweep_order::{HatchRun, order_hatch};
+use crate::operation_burn::stroke_outline;
 use crate::operation_cut_out::cut_out_contours;
 use crate::operation_kind::OperationKind;
+use crate::operation_options::hatches;
 use crate::operation_settings::Role;
 
 /// One burn path of a plan.
@@ -34,6 +39,12 @@ pub struct PlannedPath {
     pub hatch: bool,
     /// The leaf (or Cut-out item) it belongs to.
     pub node: NodeId,
+    /// The head runs on from the previous path's end at the burn feed with the laser off: no
+    /// run-out before it, no run-in (`specs/0174` J6).
+    pub joined: bool,
+    /// The overscan at each end of its piece in µm (Optimise ON, J7); `None` is the Overscanning
+    /// percent of the block.
+    pub overscan_um: Option<i64>,
 }
 
 /// One sweep of a raster item in a plan.
@@ -48,13 +59,16 @@ pub struct PlannedSweep {
     pub sweep: Arc<Sweep>,
 }
 
-/// The paths one set of a block runs, once per pass.
+/// The paths one set of a block runs, once per pass (every pass in the plan for the Engrave
+/// kinds, `specs/0174` J10).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlannedRun {
     /// The set the paths run with.
     pub role: Role,
     /// The paths in run order.
     pub paths: Vec<PlannedPath>,
+    /// Whether `paths` already holds every pass, so the moves run them once.
+    pub passes_planned: bool,
     /// The raster items' sweeps, after the paths: items in stacking order, bottom first
     /// (`specs/0123` criterion 14).
     pub sweeps: Vec<PlannedSweep>,
@@ -84,10 +98,15 @@ pub struct Plan {
     pub leads_touch: Vec<NodeId>,
 }
 
-/// The plan of `block` with `numbers`, entered from `entry`.
+/// The plan of `block` with `numbers` on a machine of `motion`, entered from `entry`.
 #[must_use]
-pub fn plan_block(block: &BlockInput, numbers: &BlockNumbers, entry: PointUm) -> Plan {
-    plan_with(block, numbers, entry, &mut RasterCaches::default())
+pub fn plan_block(
+    block: &BlockInput,
+    numbers: &BlockNumbers,
+    entry: PointUm,
+    motion: &Motion,
+) -> Plan {
+    plan_with(block, numbers, entry, motion, &mut RasterCaches::default())
 }
 
 /// The plan of `block` with the grey pyramids and sweeps of `caches`.
@@ -95,32 +114,22 @@ fn plan_with(
     block: &BlockInput,
     numbers: &BlockNumbers,
     entry: PointUm,
+    motion: &Motion,
     caches: &mut RasterCaches,
 ) -> Plan {
-    let kind = numbers.kind;
-    let mut main = Vec::new();
-    let mut outline = Vec::new();
     let mut raster = Vec::new();
     let mut no_contour = Vec::new();
     let mut cuts = Cuts::of(block, numbers);
-    if kind == OperationKind::CutOut {
-        cut_out_units(block, &mut main, &mut no_contour, &mut cuts);
-    } else {
-        for leaf in &block.leaves {
-            leaf_units(
-                leaf,
-                numbers,
-                &mut main,
-                &mut outline,
-                &mut raster,
-                &mut cuts,
-            );
-        }
-    }
-    let bidirectional = numbers.options.bidirectional;
+    let Sinks {
+        main,
+        outline,
+        areas,
+        ..
+    } = sinks_of(block, numbers, &mut raster, &mut no_contour, &mut cuts);
     let mut head = entry;
     let mut runs = Vec::new();
-    let paths = ordered(main, &mut head, bidirectional, &mut cuts);
+    let mut paths = optimised_hatch(&areas, numbers, motion, &mut head);
+    paths.extend(set_paths(main, Role::Main, numbers, &mut head, &mut cuts));
     let sweeps: Vec<PlannedSweep> = raster_sweeps(&mut raster, numbers, caches)
         .into_iter()
         .map(|(node, stacking, sweep)| PlannedSweep {
@@ -132,21 +141,9 @@ fn plan_with(
     if let Some(last) = sweeps.last() {
         head = last.sweep.end;
     }
-    if !paths.is_empty() || !sweeps.is_empty() {
-        runs.push(PlannedRun {
-            role: Role::Main,
-            paths,
-            sweeps,
-        });
-    }
-    let paths = ordered(outline, &mut head, bidirectional, &mut cuts);
-    if !paths.is_empty() {
-        runs.push(PlannedRun {
-            role: Role::Outline,
-            paths,
-            sweeps: Vec::new(),
-        });
-    }
+    push_run(&mut runs, Role::Main, paths, sweeps, numbers);
+    let paths = set_paths(outline, Role::Outline, numbers, &mut head, &mut cuts);
+    push_run(&mut runs, Role::Outline, paths, Vec::new(), numbers);
     Plan {
         runs,
         exit: head,
@@ -158,6 +155,110 @@ fn plan_with(
         starts: cuts.starts,
         leads_touch: cuts.leads_touch,
     }
+}
+
+/// The units of every leaf (or Cut-out item) of `block`; with Optimise ON on an Engrave kind the
+/// hatch areas go into the sinks' `areas` (`specs/0174` J5).
+fn sinks_of<'a>(
+    block: &'a BlockInput,
+    numbers: &BlockNumbers,
+    raster: &mut Vec<RasterLeaf<'a>>,
+    no_contour: &mut Vec<NodeId>,
+    cuts: &mut Cuts,
+) -> Sinks {
+    let kind = numbers.kind;
+    let mut sinks = Sinks {
+        optimise: hatches(kind) && numbers.options.optimise,
+        ..Sinks::default()
+    };
+    if kind == OperationKind::CutOut {
+        cut_out_units(block, &mut sinks.main, no_contour, cuts);
+    } else {
+        for leaf in &block.leaves {
+            leaf_units(leaf, numbers, &mut sinks, raster, cuts);
+        }
+    }
+    sinks
+}
+
+/// The paths of the units of `list` run with the set of `role`, ordered from `head`; with every
+/// pass, object-major, for the Engrave kinds (`specs/0174` criterion 16).
+fn set_paths(
+    list: Units,
+    role: Role,
+    numbers: &BlockNumbers,
+    head: &mut PointUm,
+    cuts: &mut Cuts,
+) -> Vec<PlannedPath> {
+    let paths = ordered(list, head, numbers.options.bidirectional, cuts);
+    if hatches(numbers.kind) {
+        object_major(paths, u32::from(numbers.of(role).passes.get()))
+    } else {
+        paths
+    }
+}
+
+/// Adds the run of `role` to `runs` when it runs anything.
+fn push_run(
+    runs: &mut Vec<PlannedRun>,
+    role: Role,
+    paths: Vec<PlannedPath>,
+    sweeps: Vec<PlannedSweep>,
+    numbers: &BlockNumbers,
+) {
+    if !paths.is_empty() || !sweeps.is_empty() {
+        runs.push(PlannedRun {
+            role,
+            paths,
+            passes_planned: hatches(numbers.kind),
+            sweeps,
+        });
+    }
+}
+
+/// The hatch of an Engrave block with Optimise ON (`specs/0174` J5 to J8, J10): path areas, then
+/// stroke areas (Frage 467 B: never merged, Proposal), each group on its grid in the cheaper
+/// order with every pass; the line units after them run object-major.
+fn optimised_hatch(
+    areas: &[Area],
+    numbers: &BlockNumbers,
+    motion: &Motion,
+    head: &mut PointUm,
+) -> Vec<PlannedPath> {
+    if areas.is_empty() {
+        return Vec::new();
+    }
+    let main = numbers.of(Role::Main);
+    let run = HatchRun {
+        feed: main.feed,
+        interval_um: i64::from(numbers.interval.hundredths()) * 10,
+        angle_deg: numbers.options.scan_angle.degrees(),
+        crosshatch: numbers.options.crosshatch,
+        bidirectional: numbers.options.bidirectional,
+        passes: u32::from(main.passes.get()),
+    };
+    let (strokes, paths): (Vec<Area>, Vec<Area>) = areas
+        .iter()
+        .cloned()
+        .partition(|area| area.outline >= stroke_outline(0));
+    let mut out = order_hatch(&paths, &run, motion, head);
+    out.extend(order_hatch(&strokes, &run, motion, head));
+    out
+}
+
+/// `paths` with each object (consecutive paths of one node) run `passes` times in a row
+/// (`specs/0174` criterion 16); the same paths for one pass.
+fn object_major(paths: Vec<PlannedPath>, passes: u32) -> Vec<PlannedPath> {
+    if passes <= 1 {
+        return paths;
+    }
+    let mut out = Vec::with_capacity(paths.len() * passes as usize);
+    for object in paths.chunk_by(|a, b| a.node == b.node) {
+        for _ in 0..passes {
+            out.extend_from_slice(object);
+        }
+    }
+    out
 }
 
 /// The units of `list` ordered from `head` (ADR 0064 §5), `head` moved to where they end, their
@@ -212,6 +313,8 @@ fn ordered(
             points: path.points,
             hatch: path.hatch,
             node: nodes[path.unit],
+            joined: false,
+            overscan_um: None,
         })
         .collect()
 }
@@ -257,21 +360,22 @@ pub struct PlanCache {
 }
 
 impl PlanCache {
-    /// The plan of `block`, from the cache when its key matches.
+    /// The plan of `block` on a machine of `motion`, from the cache when its key matches.
     pub fn plan(
         &mut self,
         block: &BlockInput,
         numbers: &BlockNumbers,
         entry: PointUm,
+        motion: &Motion,
     ) -> Arc<Plan> {
-        let key = plan_fingerprint(block, numbers);
+        let key = plan_fingerprint(block, numbers, motion);
         if let Some((cached, at, plan)) = self.entries.get(&block.id)
             && *cached == key
             && *at == entry
         {
             return Arc::clone(plan);
         }
-        let plan = Arc::new(plan_with(block, numbers, entry, &mut self.raster));
+        let plan = Arc::new(plan_with(block, numbers, entry, motion, &mut self.raster));
         self.entries
             .insert(block.id, (key, entry, Arc::clone(&plan)));
         plan
@@ -280,8 +384,14 @@ impl PlanCache {
     /// Advances the raster sweeps the plan of `block` with `numbers` needs by about `dots` dots,
     /// `dots` lessened by the dots worked; whether its plan is cached or all of them are finished,
     /// so [`PlanCache::plan`] builds no dot.
-    pub fn prepare(&mut self, block: &BlockInput, numbers: &BlockNumbers, dots: &mut u64) -> bool {
-        let key = plan_fingerprint(block, numbers);
+    pub fn prepare(
+        &mut self,
+        block: &BlockInput,
+        numbers: &BlockNumbers,
+        motion: &Motion,
+        dots: &mut u64,
+    ) -> bool {
+        let key = plan_fingerprint(block, numbers, motion);
         if self
             .entries
             .get(&block.id)

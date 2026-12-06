@@ -9,9 +9,24 @@ use crate::job_order::{Unit, UnitShape};
 use crate::job_plan::{Units, index_u32};
 use crate::job_plan_cuts::{Cuts, leaf_damaged, unit_cut};
 use crate::job_raster_items::{RasterLeaf, frame_outline, raster_leaf};
+use crate::job_sweep::Area;
 use crate::operation_burn::{Burn, stroke_outline, takes_burn};
 use crate::operation_kind::OperationKind;
 use crate::operation_kind_run::{LeafShape, Lines, kind_run};
+
+/// Where the units of a block's leaves go.
+#[derive(Debug, Default)]
+pub(crate) struct Sinks {
+    /// The main run's units.
+    pub main: Units,
+    /// The outline run's units (Engrave + Outline).
+    pub outline: Units,
+    /// The hatch areas with Optimise ON (`specs/0174` J5), hatched by the block's sweep instead
+    /// of each into its own unit.
+    pub areas: Vec<Area>,
+    /// Whether hatch areas go into `areas`.
+    pub optimise: bool,
+}
 
 /// The units of one leaf: in an Image block an image or a gradient-filled leaf into `raster`
 /// and nothing else (`specs/0123` criteria 1 to 3, 48); in every other block its lines into
@@ -22,8 +37,7 @@ use crate::operation_kind_run::{LeafShape, Lines, kind_run};
 pub(crate) fn leaf_units<'a>(
     leaf: &'a LeafInput,
     numbers: &BlockNumbers,
-    main: &mut Units,
-    outline: &mut Units,
+    sinks: &mut Sinks,
     raster: &mut Vec<RasterLeaf<'a>>,
     cuts: &mut Cuts,
 ) {
@@ -62,14 +76,7 @@ pub(crate) fn leaf_units<'a>(
         return;
     }
     if burn.path() {
-        set_units(
-            leaf,
-            numbers,
-            shape,
-            &set[..outlines.len()],
-            (main, outline),
-            cuts,
-        );
+        set_units(leaf, numbers, shape, &set[..outlines.len()], sinks, cuts);
     }
     if !strokes.is_empty() {
         let shape = LeafShape::Outlines {
@@ -77,7 +84,7 @@ pub(crate) fn leaf_units<'a>(
             open: 0,
         };
         let from = if burn.path() { outlines.len() } else { 0 };
-        set_units(leaf, numbers, shape, &set[from..], (main, outline), cuts);
+        set_units(leaf, numbers, shape, &set[from..], sinks, cuts);
     }
 }
 
@@ -87,7 +94,7 @@ fn set_units(
     numbers: &BlockNumbers,
     shape: LeafShape,
     set: &[(u32, &LeafOutline)],
-    (main, outline): (&mut Units, &mut Units),
+    sinks: &mut Sinks,
     cuts: &Cuts,
 ) {
     let kind = numbers.kind;
@@ -103,16 +110,24 @@ fn set_units(
             continue;
         }
         let into = if to_outline {
-            &mut *outline
+            &mut sinks.outline
         } else {
-            &mut *main
+            &mut sinks.main
         };
         push_line(into, leaf, index, item, cuts);
     }
-    if run.area
-        && let Some(unit) = hatch_unit(set, numbers, leaf.stacking)
-    {
-        main.push((leaf.node, unit));
+    if !run.area {
+        return;
+    }
+    if sinks.optimise {
+        sinks.areas.push(Area {
+            node: leaf.node,
+            stacking: leaf.stacking,
+            outline: set.first().map_or(0, |&(index, _)| index),
+            rings: set.iter().filter_map(|(_, o)| flat(o)).collect(),
+        });
+    } else if let Some(unit) = hatch_unit(set, numbers, leaf.stacking) {
+        sinks.main.push((leaf.node, unit));
     }
 }
 

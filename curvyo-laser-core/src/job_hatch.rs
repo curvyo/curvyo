@@ -86,6 +86,31 @@ pub(crate) fn scan_lines(
     interval_um: i64,
     angle_deg: f64,
 ) -> Option<ScanLines> {
+    scan_lines_on(rings, interval_um, angle_deg, None)
+}
+
+/// The smallest and largest across-coordinate of `rings` at `angle_deg`, in µm (`None` without
+/// an edge that crosses a scan line).
+pub(crate) fn across_range(rings: &[Vec<PointUm>], angle_deg: f64) -> Option<(f64, f64)> {
+    let (dir, normal) = scan_frame(angle_deg);
+    scan_edges(rings, dir, normal)
+        .iter()
+        .fold(None, |range: Option<(f64, f64)>, edge| {
+            let (a, b) = (edge.s0.min(edge.s1), edge.s0.max(edge.s1));
+            Some(range.map_or((a, b), |(lo, hi)| (lo.min(a), hi.max(b))))
+        })
+}
+
+/// [`scan_lines`] on the grid whose line 0 lies at across-coordinate `anchor` (`specs/0174` J5:
+/// one grid for every area of a block, `k` counted from that line); `None` puts line 0 half an
+/// Interval inside this area's own box, as [`hatch`] does. Each line's position is
+/// `anchor + k × Interval`, the same bits in every area.
+pub(crate) fn scan_lines_on(
+    rings: &[Vec<PointUm>],
+    interval_um: i64,
+    angle_deg: f64,
+    anchor: Option<f64>,
+) -> Option<ScanLines> {
     if interval_um <= 0 {
         return None;
     }
@@ -101,23 +126,32 @@ pub(crate) fn scan_lines(
             (lo.min(edge.t0).min(edge.t1), hi.max(edge.t0).max(edge.t1))
         });
     let step = as_f64(interval_um);
-    let first = low + step / 2.0;
+    let grid = match anchor {
+        None => Grid {
+            base: low + step / 2.0,
+            k0: 0,
+        },
+        Some(base) => Grid {
+            base,
+            k0: index_at_or_after(base, low, step),
+        },
+    };
+    let first = grid.at(0, step);
     if first > high {
         return None;
     }
     let count = line_count(first, high, step);
     let mut crossings: Vec<Vec<(f64, i32)>> = vec![Vec::new(); count];
     for edge in &edges {
-        edge.cross(first, step, count, &mut crossings);
+        edge.cross(grid, step, count, &mut crossings);
     }
-    let lines = (0_i64..)
+    let lines = (0_usize..)
         .zip(crossings)
         .filter_map(|(k, mut list)| {
-            #[allow(clippy::cast_precision_loss)]
-            // exact: line counts are far below 2^53
-            let s = first + k as f64 * step;
+            let s = grid.at(k, step);
             list.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
             let spans = spans_of(&list);
+            let k = i64::try_from(grid.k0 + k).unwrap_or(i64::MAX);
             (!spans.is_empty()).then_some(ScanLine { k, s, spans })
         })
         .collect();
@@ -127,6 +161,23 @@ pub(crate) fn scan_lines(
         along,
         lines,
     })
+}
+
+/// The lines of one area: line `k` of the area is line `k0 + k` of the grid at `base`.
+#[derive(Debug, Clone, Copy)]
+struct Grid {
+    base: f64,
+    k0: usize,
+}
+
+impl Grid {
+    /// The across-coordinate of the area's line `k`.
+    fn at(self, k: usize, step: f64) -> f64 {
+        #[allow(clippy::cast_precision_loss)]
+        // exact: line counts are far below 2^53
+        let n = (self.k0 + k) as f64;
+        self.base + n * step
+    }
 }
 
 /// The edges of `rings` (each closed, at least three points) in the scan frame of `dir` and
@@ -165,16 +216,14 @@ struct Edge {
 }
 
 impl Edge {
-    /// Adds this edge's crossing with every line `first + k * step` it spans, by the half-open
-    /// rule (`min <= s < max`), with its winding (+1 when `s` rises).
-    fn cross(&self, first: f64, step: f64, count: usize, crossings: &mut [Vec<(f64, i32)>]) {
+    /// Adds this edge's crossing with every line of `grid` it spans, by the half-open rule
+    /// (`min <= s < max`), with its winding (+1 when `s` rises).
+    fn cross(&self, grid: Grid, step: f64, count: usize, crossings: &mut [Vec<(f64, i32)>]) {
         let (lo, hi) = (self.s0.min(self.s1), self.s0.max(self.s1));
-        let from = index_at_or_after(first, lo, step).saturating_sub(1);
+        let from = index_at_or_after(grid.at(0, step), lo, step).saturating_sub(1);
         let wind = if self.s1 > self.s0 { 1 } else { -1 };
         for (k, line) in crossings.iter_mut().enumerate().take(count).skip(from) {
-            #[allow(clippy::cast_precision_loss)]
-            // exact: line counts are far below 2^53
-            let s = first + k as f64 * step;
+            let s = grid.at(k, step);
             if s >= hi {
                 break;
             }
@@ -310,6 +359,33 @@ mod tests {
         assert_eq!(hatch(&[square(0, 0, 400)], 1_000, 0.0).len(), 0);
         assert_eq!(hatch(&[square(0, 0, 10_000)], 0, 0.0).len(), 0);
         assert_eq!(hatch(&[], 1_000, 0.0).len(), 0);
+    }
+
+    /// `specs/0174` J5: on a common anchor two areas offset against the Interval share each
+    /// line's position to the bit; without one each starts half an Interval inside its box.
+    #[test]
+    fn an_anchored_grid_puts_lines_of_offset_areas_on_one_row() {
+        let a = square(0, 0, 10_000);
+        let b = square(20_000, 637, 10_000);
+        let low = across_range(&[a.clone(), b.clone()], 0.0).unwrap().0;
+        let anchor = Some(low + 500.0);
+        let la = scan_lines_on(std::slice::from_ref(&a), 1_000, 0.0, anchor).unwrap();
+        let lb = scan_lines_on(std::slice::from_ref(&b), 1_000, 0.0, anchor).unwrap();
+        assert_eq!(la.lines[0].k, 0);
+        assert_eq!(
+            lb.lines[0].k, 1,
+            "line 0 at 500 lies outside b's box from 637"
+        );
+        let row = |l: &ScanLines, k: i64| l.lines.iter().find(|x| x.k == k).unwrap().s.to_bits();
+        for k in 1..10 {
+            assert_eq!(row(&la, k), row(&lb, k));
+        }
+        assert_eq!(
+            scan_lines_on(std::slice::from_ref(&a), 1_000, 0.0, None),
+            scan_lines(&[a], 1_000, 0.0)
+        );
+        let own = scan_lines(&[b], 1_000, 0.0).unwrap();
+        assert!((own.lines[0].s - 1_137.0).abs() < 1e-9);
     }
 
     #[test]

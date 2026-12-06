@@ -213,3 +213,61 @@ fn criterion_19_the_interval_is_typed_into_main_and_checked() {
         Some(0.25)
     );
 }
+
+/// `specs/0174` criteria 11 and 22: Optimise is a toggle of the Engrave kinds, ON by default and
+/// one step "Edit settings"; the Settings block warns of the effective feed of the median run.
+#[test]
+fn optimise_toggles_and_the_effective_feed_line_follows_the_plan() {
+    let mut f = super::tools_tests::fixture(false);
+    let manufacturing = f.s.active_manufacturing().unwrap().id;
+    let (a, b) = (f.a, f.b);
+    let engrave = f.s.recording_unguarded(|this| {
+        this.document
+            .add_operation(
+                manufacturing,
+                &curvyo_document_core::NewOperation {
+                    kind: "engrave",
+                    name: "Engrave 1",
+                    settings: None,
+                },
+                0,
+                &[vec![a], vec![b]],
+            )
+            .unwrap()
+    });
+    let _ = f.s.set_machine_max_feed(22_000.0);
+    f.s.edit_operation_setting(engrave, "main", "speed", 20_000.0)
+        .unwrap();
+    let hatch = |s: &crate::session::Session| {
+        row(s, "Engrave 1")
+            .settings
+            .unwrap()
+            .options
+            .unwrap()
+            .hatch
+            .unwrap()
+    };
+    assert_eq!(hatch(&f.s).optimise, Some(true));
+    // Two 10 mm squares 10 mm apart joined into one 30 mm piece with 10 mm on each side: 50 mm
+    // from rest to rest at 2000 mm/s² peaks at 18974 mm/min.
+    let line = |s: &crate::session::Session| row(s, "Engrave 1").settings.unwrap().effective_feed;
+    assert_eq!(
+        line(&f.s).as_deref(),
+        Some("Effective feed about 19000 mm/min.")
+    );
+    assert_eq!(
+        f.s.edit_operation_option(engrave, "optimise", 0.0),
+        Ok(true)
+    );
+    assert_eq!(undo_label(&mut f.s), "Edit settings");
+    assert_eq!(hatch(&f.s).optimise, Some(false));
+    assert_eq!(
+        op_named(&f.s, "Engrave 1").options.unwrap()["optimise"],
+        false
+    );
+    // OFF: each 10 mm span with today's 1.111 mm leads.
+    assert_eq!(
+        line(&f.s).as_deref(),
+        Some("Effective feed about 9400 mm/min.")
+    );
+}

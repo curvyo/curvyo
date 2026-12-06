@@ -20,7 +20,7 @@
   "pick": [],
   "rows": [
     {
-      "accessible_name": "Image 1, run 1, 56 s",
+      "accessible_name": "Image 1, run 1, 1 min 2 s",
       "burn": null,
       "group_in_part": null,
       "id": {
@@ -43,12 +43,13 @@
       "output": true,
       "run": {
         "digit": 1,
-        "time": "56 s"
+        "time": "1 min 2 s"
       },
       "section": "marking",
       "settings": {
         "differs": null,
         "disabled": [],
+        "effective_feed": null,
         "interval_mm": 0.1,
         "material": null,
         "max_speed_mm_min": 6000,
@@ -58,6 +59,7 @@
           "hatch": {
             "bidirectional": true,
             "crosshatch": null,
+            "optimise": null,
             "overscan_pct": 2,
             "scan_angle_deg": 0.0
           },

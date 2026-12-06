@@ -283,44 +283,28 @@ fn c37_head_at_half_time_lengths_equal_the_file_up_to_that_move() {
         head.elapsed_s,
         t.total_s()
     );
-    // Sum the file's moves by time up to half the total.
-    let max_feed = 6000.0;
-    let mut time = 0.0;
-    let (mut burn, mut travel) = (0.0, 0.0);
-    let half = t.total_s() / 2.0;
-    for s in &p.segs {
-        let feed = match s.kind {
-            Kind::Travel => max_feed,
-            _ => f64::from(s.f),
-        };
-        let dt = s.length_mm() / feed * 60.0;
-        if time + dt > half {
-            let part = (half - time) / dt * s.length_mm();
-            if s.kind == Kind::Burn {
-                burn += part
-            } else {
-                travel += part
-            }
-            break;
-        }
-        time += dt;
-        if s.kind == Kind::Burn {
-            burn += s.length_mm()
-        } else {
-            travel += s.length_mm()
-        }
-    }
+    // `specs/0174` criterion 21 (Frage 548 A) moved the estimate to the planner model, so the
+    // time of each move is no longer length over feed: the head's lengths lie between the file's
+    // moves before the move it is in and those including it.
+    let upto = |n: usize, burns: bool| -> f64 {
+        p.segs
+            .iter()
+            .take(n)
+            .filter(|s| (s.kind == Kind::Burn) == burns)
+            .map(tester_grbl_0029::Seg::length_mm)
+            .sum()
+    };
+    let done = head.done;
     assert!(
-        (head.burn_mm - burn).abs() < 0.01,
-        "burn {} vs {}",
-        head.burn_mm,
-        burn
+        upto(done, true) - 0.01 <= head.burn_mm && head.burn_mm <= upto(done + 1, true) + 0.01,
+        "burn {} not within the move {done}",
+        head.burn_mm
     );
     assert!(
-        (head.travel_mm - travel).abs() < 0.01,
-        "travel {} vs {}",
-        head.travel_mm,
-        travel
+        upto(done, false) - 0.01 <= head.travel_mm
+            && head.travel_mm <= upto(done + 1, false) + 0.01,
+        "travel {} not within the move {done}",
+        head.travel_mm
     );
 }
 
@@ -445,10 +429,29 @@ fn c10_estimate_is_burn_over_feed_times_passes_plus_travel_over_max_feed() {
         "two passes of 100 mm: {}",
         p.burn_mm()
     );
-    let expect = 200.0 / 600.0 * 60.0 + p.travel_mm() / 6000.0 * 60.0;
+    // `specs/0174` criterion 21 (Frage 548 A): the estimate follows the planner model with the
+    // profile's 2000 mm/s², so it lies between constant feed and every move from rest to rest.
+    let constant = 200.0 / 600.0 * 60.0 + p.travel_mm() / 6000.0 * 60.0;
+    let rest_to_rest: f64 = p
+        .segs
+        .iter()
+        .map(|s| {
+            let v = if s.kind == Kind::Travel {
+                100.0
+            } else {
+                f64::from(s.f) / 60.0
+            };
+            let l = s.length_mm();
+            if l >= v * v / 2000.0 {
+                l / v + v / 2000.0
+            } else {
+                2.0 * (l / 2000.0).sqrt()
+            }
+        })
+        .sum();
     assert!(
-        (t.total_s() - expect).abs() < 0.01,
-        "{} vs {expect}",
+        constant < t.total_s() && t.total_s() <= rest_to_rest + 1e-9,
+        "{} not within {constant} to {rest_to_rest}",
         t.total_s()
     );
 }

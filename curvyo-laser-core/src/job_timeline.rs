@@ -1,12 +1,14 @@
 //! The job's lengths, its time estimate and the head position at a time (ADR 0064 §10; criteria
-//! 10, 37): burn at the programmed feed, travel at the machine's Rapid (its max feed without
-//! one), no acceleration.
+//! 10, 37; `specs/0174` criterion 21): every XY move under the planner model of `job_motion.rs`,
+//! burn at the programmed feed, travel at the machine's Rapid (its max feed without one).
 
 use curvyo_document_core::Point;
 
 use crate::job_input::{PointUm, mm_of_um};
+use crate::job_motion::{Limits, Stroke, planned_times};
 use crate::job_moves::{Job, MoveKind};
 use crate::machine_profile::grouped;
+use crate::operation_settings::Role;
 
 /// The cumulative lengths and times of a job's moves.
 #[derive(Debug, Clone, PartialEq)]
@@ -40,48 +42,22 @@ impl Timeline {
     /// The timeline of `job`.
     #[must_use]
     pub fn of(job: &Job) -> Self {
-        let max_feed = f64::from(job.machine.max_feed.get());
-        let limits = crate::job_motion::Limits::of_profile(&job.machine);
         let mut line = Self {
             time_s: Vec::with_capacity(job.moves.len()),
             burn_mm: Vec::with_capacity(job.moves.len()),
             travel_mm: Vec::with_capacity(job.moves.len()),
             block_s: vec![0.0; job.blocks.len()],
         };
+        let seconds = move_seconds(job);
         let (mut time, mut burn, mut travel) = (0.0, 0.0, 0.0);
         let mut from = job.home;
-        let mut z = 0_i64;
-        for m in &job.moves {
+        for (m, seconds) in job.moves.iter().zip(seconds) {
             let length = from.distance_mm(m.to);
-            let block = job.blocks.get(m.block);
-            let feed = |role| block.map_or(max_feed, |b| f64::from(b.of(role).feed.get()));
-            let seconds = match m.kind {
-                // A sweep runs its short gaps at the burn feed too (ADR 0069 §4).
-                MoveKind::Burn { role, .. } | MoveKind::Sweep { role, .. } => {
-                    burn += length;
-                    length / feed(role) * 60.0
-                }
-                MoveKind::Travel => {
-                    travel += length;
-                    // At the profile's Rapid, else its max feed (`specs/0174` criterion 10).
-                    let (dx, dy) = (mm_of_um(m.to.x - from.x), mm_of_um(m.to.y - from.y));
-                    let speed = if job.machine.rapid_x.is_none() && job.machine.rapid_y.is_none() {
-                        max_feed
-                    } else {
-                        limits.rapid_along(dx, dy)
-                    };
-                    length / speed * 60.0
-                }
-                MoveKind::RunOut(role) => {
-                    travel += length;
-                    length / feed(role) * 60.0
-                }
-                MoveKind::Z(to) => {
-                    let dz = mm_of_um((to - z).abs());
-                    z = to;
-                    dz / feed(crate::operation_settings::Role::Main) * 60.0
-                }
-            };
+            match m.kind {
+                MoveKind::Burn { .. } | MoveKind::Sweep { .. } => burn += length,
+                MoveKind::Travel | MoveKind::RunOut(_) => travel += length,
+                MoveKind::Z(_) => {}
+            }
             time += seconds;
             if let Some(slot) = line.block_s.get_mut(m.block) {
                 *slot += seconds;
@@ -165,6 +141,55 @@ impl Timeline {
             travel_mm: travel,
         }
     }
+}
+
+/// The seconds of each move of `job`: the XY moves under the planner (a sweep runs at the burn
+/// feed, ADR 0069 §4), a Z move at the block's feed and a stop; with laser mode off every change
+/// between burning and not burning is a stop too (`specs/0174` J2).
+fn move_seconds(job: &Job) -> Vec<f64> {
+    let max_feed = job.machine.max_feed;
+    let limits = Limits::of_profile(&job.machine);
+    let mut z_seconds = vec![0.0; job.moves.len()];
+    let mut strokes = Vec::with_capacity(job.moves.len());
+    let mut from = job.home;
+    let mut z = 0_i64;
+    let mut stop = false;
+    let mut burning = None;
+    let per_axis = job.machine.rapid_x.is_some() || job.machine.rapid_y.is_some();
+    for (index, m) in job.moves.iter().enumerate() {
+        let block = job.blocks.get(m.block);
+        let feed = |role| block.map_or(max_feed, |b| b.of(role).feed);
+        let (rapid, feed, burns) = match m.kind {
+            MoveKind::Burn { role, .. } | MoveKind::Sweep { role, .. } => (false, feed(role), true),
+            // At the profile's Rapid per axis, else its max feed along the move (criterion 10).
+            MoveKind::Travel => (per_axis, max_feed, false),
+            MoveKind::RunOut(role) => (false, feed(role), false),
+            MoveKind::Z(to) => {
+                let dz = mm_of_um((to - z).abs());
+                z = to;
+                z_seconds[index] = dz / f64::from(feed(Role::Main).get()) * 60.0;
+                stop = true;
+                (false, feed(Role::Main), burning.unwrap_or(false))
+            }
+        };
+        if !job.machine.laser_mode && burning.is_some_and(|was| was != burns) {
+            stop = true;
+        }
+        burning = Some(burns);
+        strokes.push(Stroke {
+            from,
+            to: m.to,
+            rapid,
+            feed,
+            stop: std::mem::take(&mut stop),
+        });
+        from = m.to;
+    }
+    planned_times(&strokes, &limits)
+        .into_iter()
+        .zip(z_seconds)
+        .map(|(xy, z)| xy + z)
+        .collect()
 }
 
 fn lerp(a: PointUm, b: PointUm, t: f64) -> Point {

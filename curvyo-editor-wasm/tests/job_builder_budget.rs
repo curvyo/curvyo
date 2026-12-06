@@ -213,6 +213,7 @@ fn engrave_page(crosshatch: bool) -> JobInput {
         cut: curvyo_laser_core::settings::CutSettings::DEFAULT,
         path: curvyo_laser_core::settings::PathOptions::DEFAULT,
         burn: None,
+        optimise: true,
     };
     page(vec![block(
         ids[0],

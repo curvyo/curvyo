@@ -402,7 +402,8 @@ fn c21_a_solid_100_by_10_square_reads_its_time_and_lengths() {
         "{}",
         timeline.burn_mm()
     );
-    assert_eq!(estimate_text(timeline.total_s()), "About 1 min 40 s");
+    // 100 s at the feed and a ramp of v / a = 0.05 s per row (`specs/0174` criterion 21).
+    assert_eq!(estimate_text(timeline.total_s()), "About 1 min 45 s");
     assert!(lengths_text(timeline.burn_mm(), 9.9).starts_with("Burn 10.00 m"));
     let steps: f64 = built
         .job

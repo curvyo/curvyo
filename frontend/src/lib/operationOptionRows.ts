@@ -60,20 +60,29 @@ export const PATH_FIELDS = {
 
 /** A toggle of the lower part. */
 export interface OptionToggle {
-  option: "crosshatch" | "bidirectional" | "air";
+  option: "crosshatch" | "bidirectional" | "optimise" | "air";
   pressed: boolean;
 }
 
 /** One field of a row with its committed text. */
 export interface ShownField extends OptionField {
   shown: string;
+  /** Greyed in place with this cause, its value kept (Overscanning while Optimise is on,
+   * `specs/0174` LQ7). */
+  greyed?: string;
 }
 
 /** What the lower part draws for a row. */
 export interface LowerPart {
   toggles: OptionToggle[];
   fields: ShownField[];
+  /** The toggles have a row of their own and every field its own row below (the Engrave kinds,
+   * `specs/0174` LQ6); else the first field shares the toggles' row. */
+  togglesAlone: boolean;
 }
+
+/** The cause Overscanning is greyed with while Optimise is on (`specs/0174` LQ7). */
+export const OPTIMISE_IS_ON = "Optimise is on";
 
 /** A number as a field shows it: no trailing zeros, "" for none. */
 export function optionText(value: number | null): string {
@@ -82,6 +91,7 @@ export function optionText(value: number | null): string {
 
 /** The name and tooltip of a toggle (no caption, UX 6.3). */
 export function toggleNames(option: OptionToggle["option"]): string {
+  if (option === "optimise") return "Optimise";
   return option === "crosshatch" ? "Crosshatch" : option === "air" ? "Air assist" : "Bidirectional fill";
 }
 
@@ -100,15 +110,17 @@ export function lowerPart(kind: OperationKind, settings: OperationSettings): Low
     // Crosshatch is `null` on Image: it would do nothing there, so the toggle is absent.
     if (hatch.crosshatch !== null) toggles.push({ option: "crosshatch", pressed: hatch.crosshatch });
     toggles.push({ option: "bidirectional", pressed: hatch.bidirectional });
-    fields.push(
-      { ...OPTION_FIELDS[0], shown: optionText(hatch.scanAngleDeg) },
-      { ...OPTION_FIELDS[1], shown: optionText(hatch.overscanPct) },
-    );
+    // Optimise is `null` on Image (`specs/0174` LQ5).
+    if (hatch.optimise !== null) toggles.push({ option: "optimise", pressed: hatch.optimise });
+    const overscan: ShownField = { ...OPTION_FIELDS[1], shown: optionText(hatch.overscanPct) };
+    if (hatch.optimise === true) overscan.greyed = OPTIMISE_IS_ON;
+    fields.push({ ...OPTION_FIELDS[0], shown: optionText(hatch.scanAngleDeg) }, overscan);
   }
   // Air assist on every kind while the machine has it (ADR 0098 decision 6, Frage 435).
   if (options.air !== null) toggles.push({ option: "air", pressed: options.air });
   if (settings.zOffsetShown) fields.push({ ...OPTION_FIELDS[2], shown: optionText(options.zOffsetMm) });
-  return toggles.length === 0 && fields.length === 0 ? null : { toggles, fields };
+  const togglesAlone = kind === "engrave" || kind === "engrave_outline";
+  return toggles.length === 0 && fields.length === 0 ? null : { toggles, fields, togglesAlone };
 }
 
 /** The Up/Down step of a field on typed text (Shift: the big step); `null` for another key or

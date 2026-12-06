@@ -9,7 +9,7 @@ use curvyo_document_core::NodeId;
 use crate::job_anchor::Placement;
 use crate::job_input::{PointUm, Ring, um_of_mm};
 use crate::job_numbers::{BlockNumbers, RunNumbers};
-use crate::job_plan::Plan;
+use crate::job_plan::{Plan, PlannedPath};
 use crate::job_raster_rows::Sweep;
 use crate::machine_profile::{OriginCorner, ProfileValues};
 use crate::operation_kind::OperationKind;
@@ -44,7 +44,7 @@ pub enum MoveKind {
     },
     /// Laser off at the machine's maximum feed.
     Travel,
-    /// Laser off at the burn feed of `role`: the run-out of Overscanning.
+    /// Laser off at the burn feed of `role`: an overscan or a joined gap (`specs/0174` J6).
     RunOut(Role),
     /// Laser off to the height `z` µm (absolute), at the block's feed; X and Y stay.
     Z(i64),
@@ -301,37 +301,15 @@ impl Moves {
             let first_sweep = self.sweeps.len();
             self.sweeps
                 .extend(run.sweeps.iter().map(|s| Arc::clone(&s.sweep)));
-            for _ in 0..numbers.passes.get() {
-                for path in &run.paths {
-                    let Some(&first) = path.points.first() else {
-                        continue;
-                    };
-                    let (run_in, run_out_end) = if path.hatch && run_out > 0.0 {
-                        let last = path.points[path.points.len() - 1];
-                        (
-                            Some(self.extend(first, last, run_out)),
-                            Some(self.extend(last, first, run_out)),
-                        )
-                    } else {
-                        (None, None)
-                    };
-                    self.push(run_in.unwrap_or(first), MoveKind::Travel, index);
-                    if let Some(z) = z_pending.take() {
-                        self.push(self.head, MoveKind::Z(z), index);
-                    }
-                    if run_in.is_some() {
-                        self.push(first, MoveKind::RunOut(run.role), index);
-                    }
-                    for &point in &path.points[1..] {
-                        let kind = MoveKind::Burn {
-                            role: run.role,
-                            node: path.node,
-                        };
-                        self.push(point, kind, index);
-                    }
-                    if let Some(end) = run_out_end {
-                        self.push(end, MoveKind::RunOut(run.role), index);
-                    }
+            let passes = if run.passes_planned {
+                1
+            } else {
+                numbers.passes.get()
+            };
+            for _ in 0..passes {
+                for (at, path) in run.paths.iter().enumerate() {
+                    let joins_next = run.paths.get(at + 1).is_some_and(|next| next.joined);
+                    self.path(index, run.role, path, run_out, joins_next, &mut z_pending);
                 }
                 for (offset, planned) in run.sweeps.iter().enumerate() {
                     let sweep = u32::try_from(first_sweep + offset).unwrap_or(u32::MAX);
@@ -347,6 +325,50 @@ impl Moves {
         }
         if block.z.is_some() && z_pending.is_none() {
             self.push(self.head, MoveKind::Z(0), index);
+        }
+    }
+
+    /// The moves of one path of `role`: a joined one runs on from the head at the burn feed with
+    /// the laser off (`specs/0174` J6); every other one is travelled to, past its run-in for a
+    /// hatch span. A hatch span gets its run-out unless the next path joins it. The run-in and
+    /// run-out are the planned overscan, else `run_out` (the Overscanning percent).
+    fn path(
+        &mut self,
+        index: usize,
+        role: Role,
+        path: &PlannedPath,
+        run_out: f64,
+        joins_next: bool,
+        z_pending: &mut Option<i64>,
+    ) {
+        let Some(&first) = path.points.first() else {
+            return;
+        };
+        let last = path.points[path.points.len() - 1];
+        let lead = path.overscan_um.map_or(run_out, as_f64);
+        let leads = path.hatch && lead > 0.0;
+        if path.joined {
+            self.push(first, MoveKind::RunOut(role), index);
+        } else {
+            let run_in = leads.then(|| self.extend(first, last, lead));
+            self.push(run_in.unwrap_or(first), MoveKind::Travel, index);
+            if let Some(z) = z_pending.take() {
+                self.push(self.head, MoveKind::Z(z), index);
+            }
+            if run_in.is_some() {
+                self.push(first, MoveKind::RunOut(role), index);
+            }
+        }
+        for &point in &path.points[1..] {
+            let kind = MoveKind::Burn {
+                role,
+                node: path.node,
+            };
+            self.push(point, kind, index);
+        }
+        if leads && !joins_next {
+            let end = self.extend(last, first, lead);
+            self.push(end, MoveKind::RunOut(role), index);
         }
     }
 
@@ -419,7 +441,7 @@ fn room(at: f64, u: f64, size: f64) -> f64 {
 }
 
 /// The run-out length in µm: `overscan % × v² / (2 a)` with `v` the feed in mm/s.
-fn run_out_um(overscan_percent: u8, numbers: RunNumbers) -> f64 {
+pub(crate) fn run_out_um(overscan_percent: u8, numbers: RunNumbers) -> f64 {
     let v = f64::from(numbers.feed.get()) / 60.0;
     f64::from(overscan_percent) / 100.0 * v * v / (2.0 * RUN_OUT_ACCELERATION) * 1000.0
 }
@@ -449,48 +471,5 @@ fn round(value: f64) -> i64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_four_corners_map_the_page_into_the_bed() {
-        let p = PointUm::new(10_000, 20_000);
-        let frame = |corner| Frame {
-            corner,
-            width: 400_000,
-            height: 300_000,
-        };
-        assert_eq!(
-            frame(OriginCorner::BottomLeft).machine_point(p),
-            PointUm::new(10_000, 280_000)
-        );
-        assert_eq!(frame(OriginCorner::TopLeft).machine_point(p), p);
-        assert_eq!(
-            frame(OriginCorner::BottomRight).machine_point(p),
-            PointUm::new(390_000, 280_000)
-        );
-        assert_eq!(
-            frame(OriginCorner::TopRight).machine_point(p),
-            PointUm::new(390_000, 20_000)
-        );
-        for corner in OriginCorner::ALL {
-            assert_eq!(
-                frame(corner).machine_point(frame(corner).origin()),
-                PointUm::new(0, 0)
-            );
-        }
-    }
-
-    #[test]
-    fn the_run_out_is_the_distance_to_reach_the_feed() {
-        let numbers = RunNumbers {
-            power: crate::material::PowerPercent::from_tenths(500).unwrap(),
-            speed: crate::machine_profile::FeedRate::new(6_000).unwrap(),
-            feed: crate::machine_profile::FeedRate::new(6_000).unwrap(),
-            passes: crate::material::Passes::ONE,
-        };
-        // 100 mm/s: v² / 2a = 5 mm; at 50 % 2.5 mm.
-        assert!((run_out_um(50, numbers) - 2_500.0).abs() < 1e-9);
-        assert!(run_out_um(0, numbers).abs() < 1e-12);
-    }
-}
+#[path = "job_moves_tests.rs"]
+mod tests;

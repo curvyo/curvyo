@@ -1,18 +1,19 @@
-import { ArrowRightLeft, Hash, Wind } from "lucide-react";
+import { ArrowRightLeft, Hash, Waypoints, Wind } from "lucide-react";
 import { Toggle } from "radix-ui";
 
 import { EntryField } from "@/components/panel/EntryField";
 import { OperationBurnRow } from "@/components/panel/OperationBurnPart";
+import { NumberField } from "@/components/ui/number-field";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { OperationToolsApi } from "@/hooks/useOperationTools";
 import { lowerPart, optionStep, toggleNames, type OptionField, type OptionToggle } from "@/lib/operationOptionRows";
 import type { OperationRow } from "@/lib/operationsView";
 import { CHIP_IS_MESSAGE, outcomeOf, typedNumber } from "@/lib/settingsFieldText";
 
-const GLYPHS = { crosshatch: Hash, bidirectional: ArrowRightLeft, air: Wind } as const;
+const GLYPHS = { crosshatch: Hash, bidirectional: ArrowRightLeft, optimise: Waypoints, air: Wind } as const;
 
 interface OptionFieldViewProps {
-  field: OptionField & { shown: string };
+  field: OptionField & { shown: string; greyed?: string };
   row: OperationRow;
   tools: OperationToolsApi;
   onReturnFocus: () => void;
@@ -21,6 +22,7 @@ interface OptionFieldViewProps {
 /** One typed field of the unfolded row (Interval, Scan angle, Overscanning, Z offset): the value
  * goes to the session, which answers with the chip text (`ux-notes.md` 6.4, 10). */
 export function OptionFieldView({ field, row, tools, onReturnFocus }: OptionFieldViewProps) {
+  if (field.greyed !== undefined) return <GreyedField field={field} cause={field.greyed} />;
   return (
     <EntryField
       label={field.name}
@@ -37,6 +39,30 @@ export function OptionFieldView({ field, row, tools, onReturnFocus }: OptionFiel
       stepText={optionStep(field)}
       onReturnFocus={onReturnFocus}
     />
+  );
+}
+
+/** A field greyed in place at 40 % with its value kept, its Tab stop and a two-line tooltip of its
+ * name and cause (Overscanning while Optimise is on, `specs/0174` LQ7; the `0118` W62 look). */
+function GreyedField({ field, cause }: { field: OptionField & { shown: string }; cause: string }) {
+  return (
+    <Tooltip side="left" content={<><div>{field.label}</div><div className="text-muted-foreground">{cause}</div></>}>
+      <div className="w-fit opacity-40">
+        <NumberField
+          width={field.width}
+          label={field.label}
+          unit={field.unit}
+          unitPx={field.unit.length > 1 ? 32 : 20}
+          largeUnit
+          inputClassName="style-field"
+          readOnly
+          aria-disabled="true"
+          aria-label={field.name}
+          aria-description={cause}
+          value={field.shown}
+        />
+      </div>
+    </Tooltip>
   );
 }
 
@@ -59,16 +85,19 @@ function OptionToggleView({ toggle, row, tools }: { toggle: OptionToggle; row: O
 
 /**
  * The lower part of an unfolded row (`specs/0111-laser-operation-tools` `ux-notes.md` 6.3): under
- * a hairline, the Burns row on every kind but Image (`specs/0166`), then the Crosshatch and
- * Bidirectional fill toggles with Scan angle, Overscanning and Z offset for Engrave and Engrave +
- * Outline; Z offset alone for the other kinds. Z offset is
+ * a hairline, the Burns row on every kind but Image (`specs/0166`), then for Engrave and Engrave +
+ * Outline a row of the Crosshatch, Bidirectional fill and Optimise toggles, then Scan angle,
+ * Overscanning (greyed while Optimise is on) and Z offset each on its own row (`specs/0174` LQ5
+ * to LQ7); Z offset alone for the other kinds. Z offset is
  * absent, not disabled, without a motorised Z axis; with nothing to show the hairline goes too.
  */
 export function OperationOptionsPart({ row, tools, onReturnFocus }: { row: OperationRow; tools: OperationToolsApi; onReturnFocus: () => void }) {
   if (row.settings === null) return null;
-  const part = lowerPart(row.kind, row.settings) ?? (row.burn ? { toggles: [], fields: [] } : null);
+  const part = lowerPart(row.kind, row.settings) ?? (row.burn ? { toggles: [], fields: [], togglesAlone: false } : null);
   if (part === null) return null;
-  const first = part.toggles.length > 0 ? part.fields[0] : undefined;
+  // The Engrave kinds give the toggles a row of their own and each field its own row (`specs/0174`
+  // LQ6); Image keeps Scan angle beside its toggle.
+  const first = part.toggles.length > 0 && !part.togglesAlone ? part.fields[0] : undefined;
   const rest = first ? part.fields.slice(1) : part.fields;
   const view = (field: (typeof part.fields)[number]) => (
     <OptionFieldView key={field.key} field={field} row={row} tools={tools} onReturnFocus={onReturnFocus} />
@@ -90,7 +119,8 @@ export function OperationOptionsPart({ row, tools, onReturnFocus }: { row: Opera
           {first ? view(first) : null}
         </div>
       ) : null}
-      {rest.length > 0 ? <div className="flex flex-wrap gap-1">{rest.map(view)}</div> : null}
+      {rest.length > 0 && part.togglesAlone ? rest.map(view) : null}
+      {rest.length > 0 && !part.togglesAlone ? <div className="flex flex-wrap gap-1">{rest.map(view)}</div> : null}
     </div>
   );
 }

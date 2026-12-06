@@ -117,9 +117,9 @@ test("a row that runs carries its ring digit, time, numbers and accessible name;
   const engrave = decodeOperationsView(fixture("options_engrave"));
   assert.ok(engrave);
   const row = engrave.rows[0];
-  assert.deepEqual(row.run, { digit: 1, time: "27 s" });
+  assert.deepEqual(row.run, { digit: 1, time: "37 s" });
   assert.deepEqual(row.numbers, [{ text: "40 %, 3,000 mm/min, 1 ×, 0.25 mm", typed: [] }]);
-  assert.equal(row.accessibleName, "Engrave 1, run 1, 27 s");
+  assert.equal(row.accessibleName, "Engrave 1, run 1, 37 s");
   const mixed = decodeOperationsView(fixture("five_kinds_cuts_last"));
   assert.ok(mixed);
   const off = mixed.rows.find((r) => r.name === "Cut 2");
@@ -175,7 +175,7 @@ test("Interval, the hatch options and the Z offset capability decode (AC 19 to 2
   assert.equal(engrave.intervalMm, 0.25);
   assert.equal(engrave.zOffsetShown, true);
   assert.deepEqual(engrave.options, {
-    hatch: { crosshatch: true, bidirectional: false, scanAngleDeg: 15, overscanPct: 5 },
+    hatch: { crosshatch: true, bidirectional: false, scanAngleDeg: 15, overscanPct: 5, optimise: true },
     zOffsetMm: 1.5,
     // ADR 0098 decision 6: no Air assist toggle without the machine's air assist.
     air: null,

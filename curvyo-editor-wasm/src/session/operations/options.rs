@@ -23,6 +23,8 @@ enum OptionField {
     ZOffset,
     /// The Air assist toggle (ADR 0098 decision 6).
     Air,
+    /// The Optimise toggle of the Engrave kinds (`specs/0174` criterion 11).
+    Optimise,
     /// A number of the Image settings group (`specs/0123` criterion 11).
     Image(ImageField),
     /// The Invert toggle of the Image settings group.
@@ -46,6 +48,7 @@ impl OptionField {
             "overscan" => Self::Overscan,
             "z_offset" => Self::ZOffset,
             "air" => Self::Air,
+            "optimise" => Self::Optimise,
             "threshold" => Self::Image(ImageField::Threshold),
             "brightness" => Self::Image(ImageField::Brightness),
             "contrast" => Self::Image(ImageField::Contrast),
@@ -73,6 +76,7 @@ impl OptionField {
             Self::Overscan => Overscan::typed(value).map(OptionEdit::Overscan),
             Self::ZOffset => ZOffset::typed(value).map(OptionEdit::ZOffset),
             Self::Air => Ok(OptionEdit::Air(value != 0.0)),
+            Self::Optimise => Ok(OptionEdit::Optimise(value != 0.0)),
             Self::Image(field) => field.typed(value).map(OptionEdit::Image),
             Self::Invert => Ok(OptionEdit::Image(ImageEdit::Invert(value != 0.0))),
             Self::TabCount => TabCount::typed(value).map(|c| OptionEdit::Cut(CutEdit::TabCount(c))),

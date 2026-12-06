@@ -346,7 +346,12 @@ impl Session {
             numbers.interval =
                 Interval::from_hundredths(hundredths.min(i64::from(Interval::MAX_HUNDREDTHS)))
                     .unwrap_or(numbers.interval);
-            let plan = plans.plan(&raster, &numbers, PointUm::default());
+            let plan = plans.plan(
+                &raster,
+                &numbers,
+                PointUm::default(),
+                &curvyo_laser_core::job::Motion::of_profile(&input.machine.values),
+            );
             ids.push(raster.id);
             for planned in plan.runs.iter().flat_map(|run| &run.sweeps) {
                 let item = (planned.node, planned.stacking);

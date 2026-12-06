@@ -72,6 +72,8 @@ export interface OperationSettings {
   differs: string | null;
   /** "Speed 7000 is above this machine's 6000 mm/min." */
   overFeed: string | null;
+  /** "Effective feed about 12200 mm/min." on an Engrave kind (`specs/0174` criterion 22). */
+  effectiveFeed: string | null;
   sets: SetView[];
   /** The pick the link follows; Best while none is stored (`specs/0146` criterion 15). */
   pick: PickKind;
@@ -233,6 +235,8 @@ export interface HatchOptions {
   bidirectional: boolean;
   scanAngleDeg: number;
   overscanPct: number;
+  /** `null` on an Image operation: Optimise belongs to the Engrave kinds (`specs/0174`). */
+  optimise: boolean | null;
 }
 
 /** A material of the pick. */
@@ -332,7 +336,8 @@ function asHatch(value: unknown): HatchOptions | null | undefined {
     (value.crosshatch !== null && typeof value.crosshatch !== "boolean") ||
     typeof value.bidirectional !== "boolean" ||
     !finite(value.scan_angle_deg) ||
-    !whole(value.overscan_pct)
+    !whole(value.overscan_pct) ||
+    (value.optimise !== null && typeof value.optimise !== "boolean")
   ) {
     return undefined;
   }
@@ -341,6 +346,7 @@ function asHatch(value: unknown): HatchOptions | null | undefined {
     bidirectional: value.bidirectional,
     scanAngleDeg: value.scan_angle_deg,
     overscanPct: value.overscan_pct,
+    optimise: value.optimise,
   };
 }
 
@@ -462,6 +468,7 @@ export function decodeSettings(value: unknown): OperationSettings | null | undef
   const reason = nullable(value.reason, text);
   const differs = nullable(value.differs, text);
   const overFeed = nullable(value.over_feed, text);
+  const effectiveFeed = nullable(value.effective_feed, text);
   const link = value.material === null ? null : asLink(value.material);
   const intervalMm = nullable(value.interval_mm, finite);
   const options = asOptions(value.options);
@@ -479,6 +486,7 @@ export function decodeSettings(value: unknown): OperationSettings | null | undef
     reason === undefined ||
     differs === undefined ||
     overFeed === undefined ||
+    effectiveFeed === undefined ||
     (value.material !== null && link === null) ||
     typeof value.reset !== "boolean" ||
     !Array.isArray(value.sets) ||
@@ -504,6 +512,7 @@ export function decodeSettings(value: unknown): OperationSettings | null | undef
     reason,
     differs,
     overFeed,
+    effectiveFeed,
     sets,
     pick,
     picks,

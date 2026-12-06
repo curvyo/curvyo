@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use crate::job_anchor::{BurnBox, Placement, anchor, burn_box, shift};
 use crate::job_input::{BlockInput, JobInput, LeafGeometry, PointUm, um_of_mm};
+use crate::job_motion::Motion;
 use crate::job_moves::{Block, Frame, Job, build_moves, running_z_um};
 use crate::job_numbers::{
     BlockNumbers, NumbersContext, NumbersRead, block_numbers, frame_stand_in,
@@ -74,6 +75,7 @@ fn build_with(
     // Clipped leaves burn only inside their clip (ADR 0109 §7).
     let input = &*crate::job_clip::clipped_input(input);
     let values = &input.machine.values;
+    let motion = Motion::of_profile(values);
     let frame = frame_of(input);
     let context = numbers_context(input, materials);
     let mut built = empty_built(input, frame);
@@ -83,7 +85,7 @@ fn build_with(
         let run = block.has_items() && !matches!(read, NumbersRead::Damaged);
         let (job_block, plan) = match (run, numbers(block, &read)) {
             (true, Some(numbers)) => {
-                let plan = cache.plan(block, &numbers, entry);
+                let plan = cache.plan(block, &numbers, entry, &motion);
                 entry = plan.exit;
                 built.job.blocks.push(job_block_of(
                     block,
@@ -142,11 +144,12 @@ pub fn prepare_job(
 ) -> bool {
     let input = &*crate::job_clip::clipped_input(input);
     let context = numbers_context(input, materials);
+    let motion = Motion::of_profile(&input.machine.values);
     input.blocks.iter().all(|block| {
         let read = block_numbers(block, context);
         match read.numbers() {
             Some(numbers) if block.has_items() && !matches!(read, NumbersRead::Damaged) => {
-                cache.prepare(block, numbers, &mut dots)
+                cache.prepare(block, numbers, &motion, &mut dots)
             }
             _ => true,
         }
