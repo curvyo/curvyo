@@ -526,8 +526,7 @@ impl ReductionJob {
         }
     }
 
-    /// The largest two-sided distance between the source stretch `p..q` and its cubic, flattened to
-    /// 0.001 mm (an upper bound: the distances are found walking along the polylines).
+    /// The deviation of the stretch `p..q` replaced by the cubic with these handles.
     fn deviation(
         &self,
         r: usize,
@@ -541,37 +540,45 @@ impl ReductionJob {
         let triples: Vec<_> = (p..=p + ring.segments(p, q))
             .map(|k| ring.outline.anchors[k % n])
             .collect();
-        let source: Vec<kurbo::Point> =
-            flatten_outline(&triples, false, Tolerance::from_mm(MEASURE_MM))
-                .iter()
-                .map(|pt| k_point(*pt))
-                .collect();
-        let (a, b) = (ring.outline.anchors[p].0, ring.outline.anchors[q].0);
-        // The kernel's own flattening, not `kurbo::flatten`: that one calls `powf`, which platform
-        // math libraries round differently, and the removal order must not depend on the platform.
-        let fitted: Vec<kurbo::Point> = flatten_outline(
-            &[
-                (a, Vec2::ZERO, Vec2::new(h_out.x, h_out.y)),
-                (b, Vec2::new(h_in.x, h_in.y), Vec2::ZERO),
-            ],
-            false,
-            Tolerance::from_mm(MEASURE_MM),
+        stretch_deviation(
+            &triples,
+            Vec2::new(h_out.x, h_out.y),
+            Vec2::new(h_in.x, h_in.y),
         )
+    }
+}
+
+/// The largest two-sided distance between the source stretch `triples` (anchors with their
+/// handles, first to last) and the cubic from its first to its last anchor with the handles
+/// `h_out` and `h_in`, both flattened to 0.001 mm (an upper bound: the distances are found
+/// walking along the polylines).
+pub(crate) fn stretch_deviation(triples: &[(Point, Vec2, Vec2)], h_out: Vec2, h_in: Vec2) -> f64 {
+    let source: Vec<kurbo::Point> = flatten_outline(triples, false, Tolerance::from_mm(MEASURE_MM))
         .iter()
         .map(|pt| k_point(*pt))
         .collect();
-        if source.len() < 2 || fitted.len() < 2 {
-            return 0.0;
-        }
-        let (_, forward) = scan_piece(&source, &fitted, 0, 0.0);
-        let (_, both) = scan_piece(&fitted, &source, 0, forward);
-        // The polylines are within the flattening of their curves: add it, so the readout stays an
-        // upper bound of the true distance (and a straight, exact stretch says 0).
-        if both < 1e-9 {
-            0.0
-        } else {
-            both + 2.0 * MEASURE_MM
-        }
+    let (a, b) = (triples[0].0, triples[triples.len() - 1].0);
+    // The kernel's own flattening, not `kurbo::flatten`: that one calls `powf`, which platform
+    // math libraries round differently, and the removal order must not depend on the platform.
+    let fitted: Vec<kurbo::Point> = flatten_outline(
+        &[(a, Vec2::ZERO, h_out), (b, h_in, Vec2::ZERO)],
+        false,
+        Tolerance::from_mm(MEASURE_MM),
+    )
+    .iter()
+    .map(|pt| k_point(*pt))
+    .collect();
+    if source.len() < 2 || fitted.len() < 2 {
+        return 0.0;
+    }
+    let (_, forward) = scan_piece(&source, &fitted, 0, 0.0);
+    let (_, both) = scan_piece(&fitted, &source, 0, forward);
+    // The polylines are within the flattening of their curves: add it, so the readout stays an
+    // upper bound of the true distance (and a straight, exact stretch says 0).
+    if both < 1e-9 {
+        0.0
+    } else {
+        both + 2.0 * MEASURE_MM
     }
 }
 
