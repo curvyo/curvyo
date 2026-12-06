@@ -400,6 +400,8 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("remove_small_paths", "Remove small paths"),
     ("clean_up_paths", "Clean up"),
     ("insert_nodes", "Insert nodes"),
+    ("round_corners", "Round corners"),
+    ("chamfer_corners", "Chamfer corners"),
     ("delete_keep_shape", "Delete nodes, keep shape"),
     ("split_at_anchor", "Split path"),
     ("boolean_union", "Union"),
