@@ -103,7 +103,19 @@ export interface ControllerInfo {
   mode?: string | null;
   port?: string | null;
   baud?: number | null;
-  settings?: { laser_mode: boolean | null; s_max: number | null; travel: [number, number] | null } | null;
+  settings?: ControllerSettings | null;
+}
+
+/** What the controller reported of its settings (`$$`); an axis it did not report is absent. */
+export interface ControllerSettings {
+  laser_mode: boolean | null;
+  s_max: number | null;
+  travel: [number, number] | null;
+  /** `$110` to `$112` in mm/min (`specs/0174`). */
+  rapid?: { x?: number; y?: number; z?: number };
+  /** `$120` to `$122` in mm/s². */
+  acceleration?: { x?: number; y?: number; z?: number };
+  travel_z?: number;
 }
 
 /** Why the connector could not be used (`LinkError` of the host). */

@@ -51,9 +51,9 @@ fn as_format_8(old: &str) -> String {
         "  \"default_power_pct\": 10.0,\n  \"default_speed_mm_min\": 1000,\n"
     };
     let head = head
-        .replacen("\"format_version\": 5", "\"format_version\": 8", 1)
-        .replacen("\"format_version\": 6", "\"format_version\": 8", 1)
-        .replacen("\"format_version\": 7", "\"format_version\": 8", 1);
+        .replacen("\"format_version\": 5", "\"format_version\": 9", 1)
+        .replacen("\"format_version\": 6", "\"format_version\": 9", 1)
+        .replacen("\"format_version\": 7", "\"format_version\": 9", 1);
     format!("{head}{output}{pair}{FOCUS_KEYS}{tail}")
 }
 
@@ -103,7 +103,10 @@ fn format_8_with_the_focus_pulse_reads_and_writes_back_byte_for_byte() {
             length: PulseMs::new(500).unwrap(),
         }
     );
-    assert_eq!(write_record(&profile), text);
+    assert_eq!(
+        write_record(&profile),
+        text.replacen("\"format_version\": 8", "\"format_version\": 9", 1)
+    );
 }
 
 #[test]
@@ -324,11 +327,46 @@ fn another_family_is_skipped_silently_and_an_unknown_kind_is_newer() {
     let name = record_file_name(id);
     let cutter = laser
         .replacen("\"kind\": \"laser\"", "\"kind\": \"cutter\"", 1)
-        .replacen("\"format_version\": 7", "\"format_version\": 9", 1);
+        .replacen("\"format_version\": 7", "\"format_version\": 10", 1);
     assert_eq!(read_record(&name, &cutter), Err(RecordError::OtherFamily));
     let plasma = laser.replacen("\"kind\": \"laser\"", "\"kind\": \"plasma\"", 1);
     assert_eq!(read_record(&name, &plasma), Err(RecordError::Newer));
     let library = MachineProfiles::load(&[(name, cutter)]);
     assert_eq!(library.load_notices(), Vec::<String>::new());
     assert!(library.is_skipped(id) && library.find(id).is_none());
+}
+
+/// `specs/0174` J17: record format 9 holds Rapid and Acceleration with the fields a read set; it
+/// reads and writes back byte for byte; format 8 reads all of them absent; a motion key in an
+/// older record, or an unknown or repeated name in the list, is damage.
+#[test]
+fn format_9_with_the_motion_fields_reads_and_writes_back_byte_for_byte() {
+    use curvyo_laser_core::{Acceleration, FeedRate, ReadField};
+    let text = golden("format9_motion.json");
+    let profile = read("format9_motion.json").unwrap();
+    assert_eq!(profile.values.rapid_x, FeedRate::new(20040));
+    assert_eq!(profile.values.acceleration_y, Acceleration::new(1800));
+    assert!(profile.read_from_machine.contains(&ReadField::MaxPower));
+    assert!(!profile.read_from_machine.contains(&ReadField::WorkArea));
+    assert_eq!(write_record(&profile), text);
+    assert!(profile.entered_over_read.contains(&ReadField::WorkArea));
+    let eight = read("format8_focus_pulse.json").unwrap();
+    assert_eq!(eight.values.rapid_x, None);
+    assert_eq!(eight.values.acceleration_x, None);
+    assert!(eight.read_from_machine.is_empty());
+    let name = record_file_name(ID);
+    let as_8 = text.replacen("\"format_version\": 9", "\"format_version\": 8", 1);
+    assert_eq!(read_record(&name, &as_8), Err(RecordError::Damaged));
+    for bad in [
+        text.replacen("\"max_power\"", "\"speed\"", 1),
+        text.replacen("\"rapid_y\"", "\"rapid_x\"", 1),
+        text.replacen("\"rapid_x_mm_min\": 20040", "\"rapid_x_mm_min\": 0", 1),
+        text.replacen(
+            "\"acceleration_x_mm_s2\": 2000",
+            "\"acceleration_x_mm_s2\": 9",
+            1,
+        ),
+    ] {
+        assert_eq!(read_record(&name, &bad), Err(RecordError::Damaged));
+    }
 }

@@ -17,6 +17,21 @@ export interface MachineField {
   choices?: string[];
   /** A pick's rows: the value, its name and the muted detail (`0160` UX 24.1: "PES", "Brother"). */
   rows?: { id: string; name: string; detail: string }[];
+  /** `read` after a Read from machine, `entered` after a hand edit over a read value (LQ14 A). */
+  state?: "read" | "entered";
+}
+
+/** One value of the Motion group; `state` is read, entered, default or max_feed (empty on a built-in). */
+export interface MotionValue {
+  key: string;
+  value: string;
+  state: "read" | "entered" | "default" | "max_feed" | "";
+}
+
+/** The Motion group of a laser (`specs/0174` UX 1). */
+export interface MachineMotion {
+  rapid: [MotionValue, MotionValue];
+  acceleration: [MotionValue, MotionValue];
 }
 
 /** A laser machine's Connection group: a plain library write without a step. */
@@ -49,6 +64,8 @@ export interface MachineRow {
   /** A Design Space plotter's Tools field (`0159` criterion 45): switches, or plain lines on a
    * built-in; `null` elsewhere. */
   tools: MachineField[] | null;
+  /** A laser's Motion group; absent elsewhere. */
+  motion?: MachineMotion;
 }
 
 /** One family's section. */

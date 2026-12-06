@@ -37,6 +37,10 @@ A second computer:
   logout                             remove the connector from this computer
   whoami                             this computer's name, role and the key
 
+Offline:
+  analyse <file> [--accel <x>,<y>] [--rapid <mm/min>]
+                                     report on a G-code file
+
 Other:
   version                            this program's version and protocol
   --help                             this text; after a command, its own text
@@ -59,7 +63,16 @@ pub struct CommandHelp {
 }
 
 /// Every command's own help.
-pub const COMMANDS: [CommandHelp; 18] = [
+pub const COMMANDS: [CommandHelp; 19] = [
+    CommandHelp {
+        name: "analyse",
+        usage: "Usage: curvyoctl analyse <file> [--accel <x>,<y>] [--rapid <mm/min>]",
+        sentence: "Print the numbers of a GRBL G-code file: moves, scan lines, time estimate.",
+        options: &[
+            "--accel <x>,<y>   acceleration in mm/s2 (default 2000,2000)",
+            "--rapid <mm/min>  the rapid rate (default: the highest F in the file)",
+        ],
+    },
     CommandHelp {
         name: "identify",
         usage: "Usage: curvyoctl identify [<connector>]\n       curvyoctl identify --insecure <addr>",

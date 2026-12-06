@@ -53,6 +53,8 @@ mod acceptance_0150_tester;
 mod acceptance_0154_tester;
 #[path = "acceptance_0166_tester.rs"]
 mod acceptance_0166_tester;
+#[path = "acceptance_0174_tester.rs"]
+mod acceptance_0174_tester;
 #[path = "adjust_ai_job.rs"]
 mod adjust_ai_job;
 #[path = "adjust_job.rs"]

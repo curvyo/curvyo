@@ -10,6 +10,7 @@
 mod access;
 mod admin;
 mod assembly;
+mod axis_values;
 mod codec;
 mod config;
 mod count;
@@ -32,6 +33,7 @@ pub mod virtual_grbl;
 pub use access::{Mode, admit, refusal};
 pub use admin::{ClientEntry, ConnectorMode, LogName, Role, Secret};
 pub use assembly::{Job, JobShape, MAX_CHUNK_BYTES, MAX_JOB_BYTES};
+pub use axis_values::{Acceleration, AxisValues};
 pub use codec::{CodecError, MAX_FRAME_BYTES, decode, encode};
 pub use config::{
     CONFIG_FORMAT, ConfigError, ConnectorConfig, ControllerConfig, DEFAULT_BAUD,

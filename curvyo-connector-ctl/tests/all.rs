@@ -7,6 +7,10 @@
 
 #[path = "acceptance_0128_tester.rs"]
 mod acceptance_0128_tester;
+#[path = "acceptance_0174_tester.rs"]
+mod acceptance_0174_tester;
+#[path = "analyse_0174.rs"]
+mod analyse_0174;
 #[path = "ctl_owner_0128.rs"]
 mod ctl_owner_0128;
 #[path = "ctl_setup_0128.rs"]

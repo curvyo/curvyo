@@ -286,6 +286,7 @@ impl Controller for GpglController {
                 detail: "A cutter does not jog".to_owned(),
             }],
             ControllerCommand::Pulse { .. } => vec![Event::PulseSkipped],
+            ControllerCommand::ReadSettings => vec![Event::SettingsNotAvailable],
             ControllerCommand::StartAt { .. }
             | ControllerCommand::Frame { .. }
             | ControllerCommand::Unlock

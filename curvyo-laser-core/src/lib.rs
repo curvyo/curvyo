@@ -32,6 +32,9 @@ mod image_adjust_resolve;
 mod image_adjust_stored;
 mod image_dither;
 mod image_preset;
+mod job_analysis;
+mod job_analysis_lines;
+mod job_analysis_text;
 mod job_anchor;
 mod job_build;
 mod job_clip;
@@ -50,6 +53,7 @@ mod job_gate_rows;
 mod job_gate_text;
 mod job_hatch;
 mod job_input;
+mod job_motion;
 mod job_moves;
 mod job_numbers;
 mod job_order;
@@ -66,6 +70,7 @@ mod job_raster_sample;
 mod job_raster_screen;
 mod job_raster_tone;
 mod job_raster_work;
+mod job_segments;
 mod job_timeline;
 mod job_write;
 mod job_write_frame;
@@ -76,6 +81,7 @@ mod machine_profile_copy;
 mod machine_profile_file;
 mod machine_profile_fixtures;
 mod machine_profile_pulse;
+mod machine_profile_read;
 mod machine_profile_sets;
 mod machine_profiles;
 mod manifest;
@@ -172,6 +178,19 @@ pub mod print_and_cut {
     pub mod text {
         pub use crate::print_and_cut_words::*;
     }
+}
+
+/// The job analysis of `specs/0174-laser-job-quality` slice 1 (ADR notes J1, J2): a list of straight
+/// segments (a built job, or what a caller read from a file), the numbers of its scan lines and its time under the
+/// machine's acceleration. Diagnosis only; nothing here feeds the preview.
+pub mod analysis {
+    pub use crate::job_analysis::{
+        Analysis, BIN_EDGES_MM, NotRead, Segment, Tally, analyse, highest_feed,
+    };
+    pub use crate::job_analysis_lines::{ScanNumbers, ScanRow, TOLERANCE_UM};
+    pub use crate::job_analysis_text::report;
+    pub use crate::job_motion::{Limits, Stroke, constant_seconds, planned_seconds};
+    pub use crate::job_segments::segments_of_job;
 }
 
 /// The laser job of `specs/0029-laser-job-preview-and-output` (ADR 0064): the format-neutral
@@ -350,12 +369,12 @@ pub use grid_layout::{
 };
 pub use library_merge::{merge_machine_record, merge_material_record};
 pub use machine_profile::{
-    BaudRate, Connection, DefaultNumbers, FeedRate, FocusPulse, GENERIC_LASER_ID,
+    Acceleration, BaudRate, Connection, DefaultNumbers, FeedRate, FocusPulse, GENERIC_LASER_ID,
     GENERIC_LASER_NAME, Limited, MAX_CONNECTION_CHARS, MAX_NAME_CHARS, MAX_WORK_MM, MIN_WORK_MM,
     MachineProfile, OriginCorner, OutputFormat, PowerValue, ProfileValues, PulseMs, PulsePermille,
-    clamp_address, clamp_baud, clamp_default_power, clamp_default_speed, clamp_feed, clamp_name,
-    clamp_port, clamp_power, clamp_work_area, clamp_work_side, edit_max_feed, grouped,
-    is_valid_work_side, machine_size_offer, save_as_name,
+    clamp_acceleration, clamp_address, clamp_baud, clamp_default_power, clamp_default_speed,
+    clamp_feed, clamp_name, clamp_port, clamp_power, clamp_rapid, clamp_work_area, clamp_work_side,
+    edit_max_feed, grouped, is_valid_work_side, machine_size_offer, save_as_name,
 };
 pub use machine_profile_copy::{
     CopyRead, DAMAGED_NAME_NOTICE, ProfileCopy, align_due, differs, read_copy, sets_differ,
@@ -365,6 +384,7 @@ pub use machine_profile_file::{
     MAX_RECORD_BYTES, RecordError, read_choice, read_record, write_choice, write_record,
 };
 pub use machine_profile_pulse::{clamp_pulse_length, clamp_pulse_power};
+pub use machine_profile_read::{ReadField, ReadOutcome, ReadValues, take_read};
 pub use machine_profile_sets::{
     MAX_RECORD_FIXTURES, MAX_RECORD_JOBS, MAX_RECORD_SETS, MAX_RECORD_SLOTS, MAX_RECORD_TARGETS,
     read_fixture_sets, write_fixture_sets,

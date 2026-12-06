@@ -310,6 +310,8 @@ export function useWorkbenches(editor: EditorSession) {
           notice?: string;
           error?: string;
         },
+      /** Read from machine (`specs/0174`): the controller's numbers as JSON, one step. */
+      readFromMachine: (id: string, json: string) => run((session) => session.read_machine_of(id, json, Date.now())) ?? false,
       duplicate: (id: string) => run((session) => session.duplicate_machine(id, randomBytes(), Date.now())) ?? "",
       /** Add machine with the predefined machine `predefined`: its copy as an own machine, one
        * step; the new id. */

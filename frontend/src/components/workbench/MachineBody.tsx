@@ -12,6 +12,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { ConnectorGroup } from "@/components/workbench/ConnectorGroup";
 import { ConnectorProgram } from "@/components/workbench/ConnectorProgram";
 import { MachineSizeOffer } from "@/components/workbench/MachineSizeOffer";
+import { MotionGroup } from "@/components/workbench/MotionGroup";
 import { ARM_TRASH, ARM_ZONE, type DeleteArm } from "@/hooks/useDeleteArm";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
 import { areaLine, machineFieldLines, plainLines, plainValue } from "@/lib/machineFieldLines";
@@ -124,13 +125,16 @@ function FieldView({
   }
   if (field.kind === "switch") {
     return (
-      <ToggleButton
-        icon={SWITCH_GLYPHS[field.key] ?? ToggleRight}
-        label={field.label}
-        pressed={field.value === "on"}
-        onPressedChange={(on) => set(on ? "on" : "off")}
-        onReturnFocus={onReturnFocus}
-      />
+      <div className="flex flex-col gap-0.5">
+        <ToggleButton
+          icon={SWITCH_GLYPHS[field.key] ?? ToggleRight}
+          label={field.label}
+          pressed={field.value === "on"}
+          onPressedChange={(on) => set(on ? "on" : "off")}
+          onReturnFocus={onReturnFocus}
+        />
+        {field.state ? <p className="text-xs text-[var(--panel-muted-fg)]">{field.state === "read" ? "From machine" : "Entered by hand"}</p> : null}
+      </div>
     );
   }
   if (field.kind === "strip") {
@@ -174,6 +178,7 @@ function FieldView({
     <div className="flex flex-col gap-0.5">
       <EntryField
         label={field.unit ? `${field.label}, ${field.unit}` : field.label}
+        description={field.state ? (field.state === "read" ? "From machine" : "Entered by hand") : undefined}
         prefix={field.label}
         shown={field.value}
         mixed={false}
@@ -192,6 +197,7 @@ function FieldView({
         align={free ? "left" : "right"}
         inputMode={free ? "text" : "decimal"}
       />
+      {field.state ? <p className="text-xs text-[var(--panel-muted-fg)]">{field.state === "read" ? "From machine" : "Entered by hand"}</p> : null}
       {notice ? <p className="text-[11px] text-[var(--panel-muted-fg)]">{notice}</p> : null}
     </div>
   );
@@ -478,6 +484,7 @@ export function MachineBody({
           )}
         </section>
       ) : null}
+      {row.motion ? <MotionGroup row={row} workbenches={workbenches} onReturnFocus={onReturnFocus} /> : null}
       {follow ? <FollowBlock sentence={follow.sentence} workbenches={workbenches} /> : null}
       {row.connection ? (
         <ConnectionGroup

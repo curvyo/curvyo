@@ -144,7 +144,7 @@ fn c3_the_record_is_written_as_format_7_with_the_pair() {
     let text = write_record(&MachineProfile::generic_laser());
     let v: Value = serde_json::from_str(&text).unwrap();
     // Record format 8 since `0118` 2d (adrs P7); the pair stays.
-    assert_eq!(v["format_version"], 8);
+    assert_eq!(v["format_version"], 9);
     assert_eq!(v["default_power_pct"], json!(10.0));
     assert_eq!(v["default_speed_mm_min"], json!(1_000));
 }

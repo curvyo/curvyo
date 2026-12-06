@@ -4,9 +4,10 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::admin::{ClientEntry, ConnectorMode, LogName, Role, Secret};
+use crate::axis_values::{Acceleration, AxisValues};
 use crate::config::ConnectorConfig;
 use crate::focus::{Pulse, within_reach};
-use crate::jog::{JogAxis, JogDirection, JogStep, ZeroAxes};
+use crate::jog::{Feed, JogAxis, JogDirection, JogStep, ZeroAxes};
 use crate::millimetres::Millimetres;
 
 /// What a job is: the work itself or its outline traced with the laser off.
@@ -194,6 +195,16 @@ pub struct ControllerSettings {
     pub s_max: Option<u32>,
     /// The travel of X and Y (GRBL `$130`, `$131`).
     pub travel: Option<[Millimetres; 2]>,
+    /// The rapid rates in mm/min (GRBL `$110` to `$112`); left out when none was reported
+    /// (`specs/0174` J13).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rapid: Option<AxisValues<Feed>>,
+    /// The accelerations in mm/s² (GRBL `$120` to `$122`); left out when none was reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acceleration: Option<AxisValues<Acceleration>>,
+    /// The travel of Z (GRBL `$132`); left out when not reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub travel_z: Option<Millimetres>,
 }
 
 /// One job of the connector's job list (`specs/0132`).
@@ -262,11 +273,17 @@ pub enum ErrorCode {
     /// `require_home` is set and the controller has not been homed since it was identified; a
     /// job's `Start` and a restart from a line are refused (`specs/0169` 19).
     HomeRequired,
+    /// `ReadSettings` for a controller that has no `$` settings (HPGL, GP-GL, fake;
+    /// `specs/0174` J13).
+    NotAvailable,
+    /// The controller's `$$` could not be read: `error:<n>`, no setting line, no `ok` in time, or
+    /// a reset, alarm or lost link while it waited (`specs/0174` J13).
+    NotRead,
 }
 
 impl ErrorCode {
-    /// Every code, in the order of the golden file `errors/codes.json`.
-    pub const ALL: [ErrorCode; 15] = [
+    /// Every code, in the order of the golden files `errors/codes*.json`.
+    pub const ALL: [ErrorCode; 17] = [
         ErrorCode::UnsupportedProtocol,
         ErrorCode::Malformed,
         ErrorCode::UnknownType,
@@ -282,6 +299,8 @@ impl ErrorCode {
         ErrorCode::OwnerRequired,
         ErrorCode::UnknownName,
         ErrorCode::HomeRequired,
+        ErrorCode::NotAvailable,
+        ErrorCode::NotRead,
     ];
 }
 
@@ -312,6 +331,9 @@ pub enum Message {
     },
     /// Asks for a `Status`.
     GetStatus,
+    /// Asks the controller for its settings with a fresh `$$`; answered `SettingsRead` or an
+    /// `Error` (`specs/0174` J13). Reads only: no setting is ever written.
+    ReadSettings,
     /// Announces a job; `JobChunk`s follow.
     SubmitJob {
         /// The job.
@@ -527,6 +549,11 @@ pub enum Message {
     Paired {
         /// The token for later `Auth`.
         token: String,
+    },
+    /// Answer to `ReadSettings`, to the asking connection alone.
+    SettingsRead {
+        /// What the controller reported.
+        settings: ControllerSettings,
     },
     /// The job is assembled: `Ready`, or in the job list at `position`.
     JobAccepted {

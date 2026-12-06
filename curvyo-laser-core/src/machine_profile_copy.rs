@@ -10,8 +10,8 @@ use curvyo_extension_core::StoredParams;
 use serde_json::Value;
 
 use crate::machine_profile::{
-    DefaultNumbers, FeedRate, FocusPulse, GENERIC_LASER_ID, MachineProfile, OriginCorner,
-    OutputFormat, PowerValue, ProfileValues, PulseMs, PulsePermille, is_valid_name,
+    Acceleration, DefaultNumbers, FeedRate, FocusPulse, GENERIC_LASER_ID, MachineProfile,
+    OriginCorner, OutputFormat, PowerValue, ProfileValues, PulseMs, PulsePermille, is_valid_name,
 };
 use crate::material::PowerPercent;
 
@@ -29,6 +29,10 @@ const DEFAULT_SPEED: &str = "default_speed_mm_min";
 const FOCUS_PULSE: &str = "focus_pulse";
 const FOCUS_PULSE_POWER: &str = "focus_pulse_power_permille";
 const FOCUS_PULSE_LENGTH: &str = "focus_pulse_length_ms";
+const RAPID_X: &str = "rapid_x_mm_min";
+const RAPID_Y: &str = "rapid_y_mm_min";
+const ACCELERATION_X: &str = "acceleration_x_mm_s2";
+const ACCELERATION_Y: &str = "acceleration_y_mm_s2";
 
 /// The notice of a copy whose stored name was damaged (criterion 12).
 pub const DAMAGED_NAME_NOTICE: &str = "Name was damaged, showing Generic laser";
@@ -155,6 +159,12 @@ pub fn read_copy(stored: Option<&StoredParams>, legacy_name: Option<&str>) -> Co
         output_format: output_format.unwrap_or(defaults.output_format),
         defaults: pair,
         focus_pulse,
+        // Field by field: missing or unreadable is absent, the library's default (`specs/0174`
+        // J17); the page copy carries no "read" mark.
+        rapid_x: whole(stored.get(RAPID_X)).and_then(FeedRate::new),
+        rapid_y: whole(stored.get(RAPID_Y)).and_then(FeedRate::new),
+        acceleration_x: whole(stored.get(ACCELERATION_X)).and_then(Acceleration::new),
+        acceleration_y: whole(stored.get(ACCELERATION_Y)).and_then(Acceleration::new),
     };
     CopyRead {
         copy: ProfileCopy {
@@ -239,6 +249,18 @@ pub fn write_copy(copy: &ProfileCopy) -> StoredParams {
         FOCUS_PULSE_LENGTH.to_owned(),
         Value::from(pulse.length.get()),
     );
+    // Written only when set, so a page of a profile without them stores what it stored before.
+    let v = &copy.values;
+    for (key, value) in [
+        (RAPID_X, v.rapid_x.map(FeedRate::get)),
+        (RAPID_Y, v.rapid_y.map(FeedRate::get)),
+        (ACCELERATION_X, v.acceleration_x.map(Acceleration::get)),
+        (ACCELERATION_Y, v.acceleration_y.map(Acceleration::get)),
+    ] {
+        if let Some(value) = value {
+            map.insert(key.to_owned(), Value::from(value));
+        }
+    }
     map
 }
 

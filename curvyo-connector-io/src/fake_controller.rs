@@ -154,7 +154,8 @@ impl FakeController {
             ControllerCommand::Unlock
             | ControllerCommand::Frame { .. }
             | ControllerCommand::GoTo { .. }
-            | ControllerCommand::SetZero { .. } => {}
+            | ControllerCommand::SetZero { .. }
+            | ControllerCommand::ReadSettings => {}
             ControllerCommand::Pulse { length, .. } => {
                 self.pulse_until = Some(at + length.duration());
             }
@@ -284,6 +285,9 @@ impl Controller for FakeController {
         if let (ControllerCommand::Frame { .. }, Some(job)) = (command, job) {
             self.take_frame(job, at);
             return Vec::new();
+        }
+        if matches!(command, ControllerCommand::ReadSettings) {
+            return vec![Event::SettingsNotAvailable];
         }
         if let ControllerCommand::GoTo { target, feed } = command {
             return self.go_to(*target, *feed, at);

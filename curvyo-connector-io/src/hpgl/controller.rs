@@ -199,6 +199,7 @@ impl Controller for HpglController {
                 detail: "A cutter does not jog".to_owned(),
             }],
             ControllerCommand::Pulse { .. } => vec![Event::PulseSkipped],
+            ControllerCommand::ReadSettings => vec![Event::SettingsNotAvailable],
             // Refused before they reach a cutter (frames are G-code) or nothing to do.
             ControllerCommand::StartAt { .. }
             | ControllerCommand::Frame { .. }

@@ -11,6 +11,7 @@ mod interrupt;
 mod jog;
 mod list;
 mod restart;
+mod settings_read;
 mod store;
 mod zero;
 

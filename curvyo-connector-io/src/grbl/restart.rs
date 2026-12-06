@@ -114,7 +114,7 @@ impl GrblController {
         let Some(job) = job else {
             return;
         };
-        if self.stop.is_some() || self.recheck.is_some() {
+        if self.stop.is_some() || self.recheck.is_some() || self.read.is_some() {
             return;
         }
         let refusal = self
@@ -167,7 +167,7 @@ impl GrblController {
 
     /// Keeps the settings of a `$$` read after identify, and tells the job machine when the
     /// laser mode changed (G34: no job starts while it is off or unknown).
-    fn take_settings(&mut self, fresh: Settings) {
+    pub(super) fn take_settings(&mut self, fresh: Settings) {
         let (before, now) = (
             self.guarded_laser_mode(&self.settings),
             self.guarded_laser_mode(&fresh),

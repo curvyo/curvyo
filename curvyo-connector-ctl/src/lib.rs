@@ -4,11 +4,13 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod analyse;
 mod args;
 mod audit;
 mod connect;
 mod context;
 mod error;
+mod gcode_read;
 mod jobs;
 mod known;
 mod login;
@@ -56,6 +58,7 @@ fn dispatch(command: &Command, ctx: &mut Context) -> Result<(String, Option<CtlE
             "curvyoctl {}, protocol {PROTOCOL_VERSION}\n",
             env!("CARGO_PKG_VERSION")
         )),
+        Command::Analyse { file, accel, rapid } => done(analyse::analyse(file, *accel, *rapid)?),
         Command::Identify(target) => setup::identify(ctx, target)?,
         Command::Ports(target) => done(setup::ports(ctx, target)?),
         Command::ApplyConfig {

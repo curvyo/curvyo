@@ -195,6 +195,8 @@ impl MachineProfiles {
             work_area: source.work_area,
             connection: source.connection,
             fixture_sets: source.fixture_sets,
+            read_from_machine: source.read_from_machine,
+            entered_over_read: source.entered_over_read,
         };
         self.add(profile)
     }
@@ -221,8 +223,42 @@ impl MachineProfiles {
         modified: i64,
     ) -> Option<LibraryWrite> {
         let profile = self.user_mut(id)?;
+        // Another path than a hand edit or a read (Update profile from a page): a value that
+        // changed is no longer the one the machine reported.
+        let keep = |field: crate::ReadField| match field {
+            crate::ReadField::RapidX => values.rapid_x == profile.values.rapid_x,
+            crate::ReadField::RapidY => values.rapid_y == profile.values.rapid_y,
+            crate::ReadField::AccelerationX => {
+                values.acceleration_x == profile.values.acceleration_x
+            }
+            crate::ReadField::AccelerationY => {
+                values.acceleration_y == profile.values.acceleration_y
+            }
+            crate::ReadField::LaserMode => values.laser_mode == profile.values.laser_mode,
+            crate::ReadField::MaxPower => values.max_power == profile.values.max_power,
+            crate::ReadField::WorkArea => work_area == profile.work_area,
+        };
+        profile.read_from_machine.retain(|f| keep(*f));
+        profile.entered_over_read.retain(|f| keep(*f));
         profile.values = values;
         profile.work_area = work_area;
+        profile.modified = modified;
+        Some(write_of(profile))
+    }
+
+    /// Update from an edited record `next` (a hand edit or a read of the Machines tab): its
+    /// values, work area and read marks replace the stored ones; id and connection stay.
+    pub fn update_record(
+        &mut self,
+        id: &str,
+        next: MachineProfile,
+        modified: i64,
+    ) -> Option<LibraryWrite> {
+        let profile = self.user_mut(id)?;
+        profile.values = next.values;
+        profile.work_area = next.work_area;
+        profile.read_from_machine = next.read_from_machine;
+        profile.entered_over_read = next.entered_over_read;
         profile.modified = modified;
         Some(write_of(profile))
     }
@@ -320,7 +356,7 @@ mod tests {
         let (name, text) = record(4, "newer");
         entries.push((
             name,
-            text.replace("\"format_version\": 8", "\"format_version\": 9"),
+            text.replace("\"format_version\": 9", "\"format_version\": 10"),
         ));
         entries.push(("notes.txt".to_owned(), "{".to_owned()));
         let library = MachineProfiles::load(&entries);
@@ -343,7 +379,7 @@ mod tests {
     #[test]
     fn older_records_are_counted_left_as_they_are_and_their_ids_skipped() {
         let (first, text) = record(1, "K40");
-        let older = text.replace("\"format_version\": 8", "\"format_version\": 4");
+        let older = text.replace("\"format_version\": 9", "\"format_version\": 4");
         let one = MachineProfiles::load(&[(first.clone(), older.clone())]);
         assert_eq!(
             one.load_notices(),
@@ -361,7 +397,7 @@ mod tests {
             (first, older),
             (
                 second,
-                text.replace("\"format_version\": 8", "\"format_version\": 2"),
+                text.replace("\"format_version\": 9", "\"format_version\": 2"),
             ),
         ]);
         assert_eq!(

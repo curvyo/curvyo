@@ -91,6 +91,7 @@ impl FakeController {
                 | ControllerCommand::JogCancel
                 | ControllerCommand::GoTo { .. }
                 | ControllerCommand::Pulse { .. }
+                | ControllerCommand::ReadSettings
                 | ControllerCommand::SetZero { .. } => {}
             }
         }

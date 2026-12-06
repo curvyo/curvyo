@@ -1,0 +1,36 @@
+Curvyo job analysis
+Lines not read: 2 x G20 (first at line 30)
+Moves
+  all moves                       22 moves       18.325 mm
+  burning (laser on)               7 moves        7.000 mm
+  travel (laser off)              15 moves       11.325 mm
+    rapid moves                    5 moves        1.325 mm
+    feed moves, laser off         10 moves       10.000 mm
+  split of the path length: burning 38.2 %, travel 61.8 %
+  travel per burning length: 1.62
+  strokes (runs of one direction): 10
+Burning move length
+  below 0.05           1 moves   14.3 %
+  0.05 to 0.1          0 moves    0.0 %
+  0.1 to 0.5           1 moves   14.3 %
+  0.5 to 1             2 moves   28.6 %
+  1 to 5               3 moves   42.9 %
+  above 5              0 moves    0.0 %
+Feeds (feed moves)
+  F1000          10 moves, 4 burning
+  F20000          7 moves, 3 burning
+  lowest F1000, highest F20000
+Scan lines along X (position across: Y)
+  lines: 4
+  positions: 4 distinct, 4 within 0.005 mm
+  lines with a Y delta above 0.005 mm: 1, largest 0.012 mm
+  pitch: 0.100 mm (2 gaps agree), lines off the pitch: 2
+  X reversals inside lines: 0
+  line 1      Y      0.050 to      0.050, largest delta 0.000 mm
+  line 2      Y      0.150 to      0.150, largest delta 0.000 mm
+  line 3      Y      0.237 to      0.249, largest delta 0.012 mm
+  line 4      Y      0.337 to      0.337, largest delta 0.000 mm
+  program lines per second the feed asks for: median 19, 95th percentile 444
+Estimate with acceleration 2000, 2000 mm/s2 and rapid 20000, 20000 mm/min (X, Y)
+  at constant feed: 0.7 s (0 min 01 s)
+  with acceleration: 0.9 s (0 min 01 s)

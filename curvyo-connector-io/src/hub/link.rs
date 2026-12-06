@@ -71,6 +71,7 @@ impl Hub {
     }
 
     fn drop_controller(&self, inner: &mut Inner, now: Instant) {
+        Self::fail_read(inner);
         inner.controller = None;
         self.publish_info(inner);
         self.apply(inner, Event::ControllerLost, now, &mut Vec::new());
@@ -100,6 +101,7 @@ impl Hub {
         if inner.serial_port.as_deref() != Some(serial.port.as_str()) {
             return;
         }
+        Self::fail_read(&mut inner);
         inner.controller = Some(match serial.cutter {
             Some(flow) => Box::new(HpglController::new(&serial.port, serial.baud, flow)),
             None => Box::new(
@@ -116,6 +118,7 @@ impl Hub {
         if inner.serial_port.as_deref() != Some(usb.link_name().as_str()) {
             return;
         }
+        Self::fail_read(&mut inner);
         inner.controller = Some(Box::new(GpglController::new(device)));
     }
 
@@ -132,6 +135,7 @@ impl Hub {
                 .is_some_and(|info| info.dialect != curvyo_connector_core::Dialect::Gcode);
             if cutter {
                 // The job list names it (`specs/0159` criterion 100).
+                Self::fail_read(&mut inner);
                 inner.controller = None;
                 self.publish_info(&mut inner);
                 let detail = crate::gpgl::controller::DISCONNECTED.to_owned();
@@ -183,6 +187,7 @@ impl Hub {
         let require_home = matches!(&inner.mode, HubMode::Configured(c) if c.require_home);
         inner.machine = machine_for(choice, rule, require_home);
         inner.machine.restore(kept);
+        Self::fail_read(inner);
         inner.controller = fake_of(choice);
         inner.serial_port = serial_port_of(choice);
         inner.pending_write.clear();
@@ -200,6 +205,7 @@ impl Hub {
     #[cfg(test)]
     pub(crate) fn set_test_controller(&self, controller: Box<dyn crate::controller::Controller>) {
         let mut inner = self.lock();
+        Self::fail_read(&mut inner);
         inner.controller = Some(controller);
         inner.machine.handle(Event::ControllerConnected);
     }

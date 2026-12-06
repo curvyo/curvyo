@@ -107,8 +107,9 @@ impl ZeroAxes {
     }
 }
 
-/// A feed rate in millimetres per minute.
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+/// A feed rate in millimetres per minute; on the wire a plain JSON number.
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct Feed(pub f64);
 
 impl JogStep {

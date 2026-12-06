@@ -168,6 +168,14 @@ bounded_integer!(
     6_000
 );
 bounded_integer!(
+    /// An axis acceleration in mm/s² (GRBL's `$120` to `$122`): 10 to 50,000, default 2,000
+    /// (`specs/0174` J3).
+    Acceleration(u32),
+    10,
+    50_000,
+    2_000
+);
+bounded_integer!(
     /// The controller's maximum power value (GRBL's S-max).
     PowerValue(u16),
     1,
@@ -273,6 +281,41 @@ pub struct ProfileValues {
     pub defaults: DefaultNumbers,
     /// The Focus point mode's pulse (record format 8, `specs/0118` 35 a).
     pub focus_pulse: FocusPulse,
+    /// The rapid rate along X in mm/min, read from the machine or entered; `None`: the max feed
+    /// (record format 9, `specs/0174` J17).
+    pub rapid_x: Option<FeedRate>,
+    /// The rapid rate along Y; `None`: the max feed.
+    pub rapid_y: Option<FeedRate>,
+    /// The acceleration along X in mm/s², read or entered; `None`: 2,000.
+    pub acceleration_x: Option<Acceleration>,
+    /// The acceleration along Y; `None`: 2,000.
+    pub acceleration_y: Option<Acceleration>,
+}
+
+impl ProfileValues {
+    /// The rapid rate along X in mm/min: the field, else the max feed.
+    #[must_use]
+    pub fn rapid_x_or_max(&self) -> FeedRate {
+        self.rapid_x.unwrap_or(self.max_feed)
+    }
+
+    /// The rapid rate along Y in mm/min: the field, else the max feed.
+    #[must_use]
+    pub fn rapid_y_or_max(&self) -> FeedRate {
+        self.rapid_y.unwrap_or(self.max_feed)
+    }
+
+    /// The acceleration along X in mm/s²: the field, else the default.
+    #[must_use]
+    pub fn acceleration_x_or_default(&self) -> Acceleration {
+        self.acceleration_x.unwrap_or_default()
+    }
+
+    /// The acceleration along Y in mm/s²: the field, else the default.
+    #[must_use]
+    pub fn acceleration_y_or_default(&self) -> Acceleration {
+        self.acceleration_y.unwrap_or_default()
+    }
 }
 
 impl Default for ProfileValues {
@@ -288,6 +331,10 @@ impl Default for ProfileValues {
             output_format: OutputFormat::Grbl,
             defaults: DefaultNumbers::BUILT_IN,
             focus_pulse: FocusPulse::default(),
+            rapid_x: None,
+            rapid_y: None,
+            acceleration_x: None,
+            acceleration_y: None,
         }
     }
 }
@@ -308,6 +355,12 @@ pub struct MachineProfile {
     /// The named fixture sets (record format 5, ADR 0060): the sets a pick or a reset copies
     /// into the page, in order; empty for the built-in.
     pub fixture_sets: Vec<curvyo_document_core::FixtureSetRecord>,
+    /// The fields whose value the last Read from machine set and no hand edit has changed
+    /// (record format 9, `specs/0174` J17); the library's state, not the page copy's.
+    pub read_from_machine: std::collections::BTreeSet<crate::machine_profile_read::ReadField>,
+    /// The fields a hand edit overrode after a read, until the next read (LQ14 option A): the
+    /// body shows "Entered by hand" under them. A field never read is in neither set.
+    pub entered_over_read: std::collections::BTreeSet<crate::machine_profile_read::ReadField>,
 }
 
 impl MachineProfile {
@@ -321,6 +374,8 @@ impl MachineProfile {
             work_area: DocumentSize::from_mm(DEFAULT_WORK_MM.0, DEFAULT_WORK_MM.1),
             connection: Connection::default(),
             fixture_sets: Vec::new(),
+            read_from_machine: std::collections::BTreeSet::new(),
+            entered_over_read: std::collections::BTreeSet::new(),
         }
     }
 
@@ -397,6 +452,38 @@ pub fn clamp_feed(typed: f64) -> Option<Limited<FeedRate>> {
     )?;
     Some(Limited {
         value: FeedRate::new(limited.value)?,
+        notice: limited.notice,
+    })
+}
+
+/// A typed rapid rate, rounded and set into the max feed's range (`specs/0174`).
+#[must_use]
+pub fn clamp_rapid(typed: f64) -> Option<Limited<FeedRate>> {
+    let limited = limited_integer(
+        "Rapid",
+        " mm/min",
+        typed,
+        FeedRate::MIN.into(),
+        FeedRate::MAX.into(),
+    )?;
+    Some(Limited {
+        value: FeedRate::new(limited.value)?,
+        notice: limited.notice,
+    })
+}
+
+/// A typed acceleration, rounded and set into 10 to 50,000 mm/s² (`specs/0174` J3).
+#[must_use]
+pub fn clamp_acceleration(typed: f64) -> Option<Limited<Acceleration>> {
+    let limited = limited_integer(
+        "Acceleration",
+        " mm/s²",
+        typed,
+        Acceleration::MIN.into(),
+        Acceleration::MAX.into(),
+    )?;
+    Some(Limited {
+        value: Acceleration::new(limited.value)?,
         notice: limited.notice,
     })
 }

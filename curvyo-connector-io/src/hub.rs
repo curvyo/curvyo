@@ -8,6 +8,7 @@ mod motion;
 mod notices;
 mod owner;
 mod pairing;
+mod settings_read;
 mod setup;
 
 use std::collections::{HashSet, VecDeque};
@@ -34,6 +35,7 @@ use crate::spki::SpkiHash;
 
 use link::{fake_of, serial_port_of};
 use notices::Notices;
+pub use settings_read::ReadStart;
 pub use setup::{ExitReason, HubMode};
 
 /// Settings of the fake controller.
@@ -138,6 +140,8 @@ pub(crate) struct Inner {
     /// Counts the switches out of maintenance mode; a maintenance session closes when it moves.
     epoch: u64,
     sessions: Vec<SessionEntry>,
+    /// The connections that wait for the answer of the one `$$` in flight (`specs/0174` J14).
+    read_waiters: Vec<Sender<Message>>,
     /// Where a controller change goes: the supervisor of the controller thread.
     supervisor: Option<Sender<curvyo_connector_core::ControllerConfig>>,
     /// Who configured the connector, from which address (A7).
@@ -263,6 +267,7 @@ impl Hub {
                 mode: HubMode::Foreground,
                 epoch: 0,
                 sessions: Vec::new(),
+                read_waiters: Vec::new(),
                 supervisor: None,
                 configured_by: None,
                 window_told: false,
@@ -440,6 +445,16 @@ impl Hub {
         let at = self.at(now);
         let mut queue = VecDeque::from([event]);
         while let Some(event) = queue.pop_front() {
+            if matches!(
+                event,
+                Event::SettingsRead(_)
+                    | Event::SettingsNotRead(_)
+                    | Event::SettingsNotAvailable
+                    | Event::SettingsRefused(_)
+            ) {
+                Self::finish_read(inner, event);
+                continue;
+            }
             if let Event::LineAdded { line } = &event {
                 // The one line the connector adds to a job (`specs/0161` 99, adrs CN41).
                 let name = inner.job_name.clone();

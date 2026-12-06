@@ -67,6 +67,8 @@ struct Session {
     maintenance_epoch: Option<u64>,
     /// This connection started a held jog and has not released it: closing ends it (J4).
     holding: bool,
+    /// The answer of a `ReadSettings` this connection waits for.
+    read_wait: Option<Receiver<Message>>,
 }
 
 #[allow(clippy::result_large_err)] // the signature tungstenite's callback asks for
@@ -140,6 +142,7 @@ pub fn serve(
         close: None,
         maintenance_epoch: None,
         holding: false,
+        read_wait: None,
     };
     session
         .hub
@@ -271,6 +274,14 @@ impl Session {
     }
 
     fn flush_statuses(&mut self, socket: &mut Socket, now: Instant) -> bool {
+        if let Some(wait) = &self.read_wait
+            && let Ok(answer) = wait.try_recv()
+        {
+            self.read_wait = None;
+            if !send(socket, answer) {
+                return false;
+            }
+        }
         if let Some(updates) = &self.updates {
             while let Ok(message) = updates.try_recv() {
                 if matches!(message, Message::Welcome { .. } | Message::JobList { .. }) {
@@ -381,6 +392,13 @@ impl Session {
             | Message::JogStop
             | Message::SetZero { .. }
             | Message::GoToPoint { .. } => self.on_motion(socket, message, peer, now),
+            Message::ReadSettings => match self.hub.read_settings(now) {
+                crate::hub::ReadStart::Answer(answer) => send(socket, *answer),
+                crate::hub::ReadStart::Wait(receiver) => {
+                    self.read_wait = Some(receiver);
+                    true
+                }
+            },
             Message::Unlock => {
                 let status = self.hub.unlock(peer, now);
                 self.limiter.answered(now);
