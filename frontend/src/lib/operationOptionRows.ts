@@ -67,8 +67,8 @@ export interface OptionToggle {
 /** One field of a row with its committed text. */
 export interface ShownField extends OptionField {
   shown: string;
-  /** Greyed in place with this cause, its value kept (Overscanning while Optimise is on,
-   * `specs/0174` LQ7). */
+  /** Greyed in place with this cause, its value kept (Overscanning while Optimise is on in
+   * constant laser mode, `specs/0174` LQ7, Frage 556 B). */
   greyed?: string;
 }
 
@@ -81,7 +81,8 @@ export interface LowerPart {
   togglesAlone: boolean;
 }
 
-/** The cause Overscanning is greyed with while Optimise is on (`specs/0174` LQ7). */
+/** The cause Overscanning is greyed with while Optimise is on in constant laser mode (`specs/0174`
+ * LQ7, Frage 556 B). */
 export const OPTIMISE_IS_ON = "Optimise is on";
 
 /** A number as a field shows it: no trailing zeros, "" for none. */
@@ -113,7 +114,7 @@ export function lowerPart(kind: OperationKind, settings: OperationSettings): Low
     // Optimise is `null` on Image (`specs/0174` LQ5).
     if (hatch.optimise !== null) toggles.push({ option: "optimise", pressed: hatch.optimise });
     const overscan: ShownField = { ...OPTION_FIELDS[1], shown: optionText(hatch.overscanPct) };
-    if (hatch.optimise === true) overscan.greyed = OPTIMISE_IS_ON;
+    if (hatch.overscanGreyed) overscan.greyed = OPTIMISE_IS_ON;
     fields.push({ ...OPTION_FIELDS[0], shown: optionText(hatch.scanAngleDeg) }, overscan);
   }
   // Air assist on every kind while the machine has it (ADR 0098 decision 6, Frage 435).

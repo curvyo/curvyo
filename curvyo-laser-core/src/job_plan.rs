@@ -236,6 +236,7 @@ fn optimised_hatch(
         crosshatch: numbers.options.crosshatch,
         bidirectional: numbers.options.bidirectional,
         passes: u32::from(main.passes.get()),
+        overscan: numbers.options.overscan,
     };
     let (strokes, paths): (Vec<Area>, Vec<Area>) = areas
         .iter()

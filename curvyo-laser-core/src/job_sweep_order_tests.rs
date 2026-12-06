@@ -50,6 +50,7 @@ fn run(feed: u32, passes: u32) -> HatchRun {
         crosshatch: false,
         bidirectional: true,
         passes,
+        overscan: crate::operation_options::Overscan::DEFAULT,
     }
 }
 

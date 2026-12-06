@@ -17,7 +17,7 @@ use curvyo_laser_core::job::{
     Built, Job, JobInput, LeafOutline, MoveKind, PlanCache, Timeline, build_job,
 };
 use curvyo_laser_core::operations::OperationKind;
-use curvyo_laser_core::settings::OperationOptions;
+use curvyo_laser_core::settings::{OperationOptions, Overscan};
 use curvyo_laser_core::{Acceleration, FeedRate};
 use job_fixtures::{Page, leaf, own, own_engrave, rect, rect_reversed, settings};
 use serde_json::json;
@@ -67,6 +67,11 @@ fn machine(page: &mut Page, ortur: bool) {
 /// The patch sheet: two bar objects 5 mm apart in one Engrave at F20000, Interval 0.1 mm, their Y
 /// origins 0.037 and 0.014 mm off the 0.1 grid; with the bars' ranges and Y ranges.
 fn patch_sheet(optimise: bool, ortur: bool, passes: u8) -> (JobInput, Vec<Object>) {
+    sheet(options(optimise), ortur, passes)
+}
+
+/// The patch sheet with `options`.
+fn sheet(options: OperationOptions, ortur: bool, passes: u8) -> (JobInput, Vec<Object>) {
     let mut page = Page::new();
     machine(&mut page, ortur);
     let (a, ra) = bars(50.0, 50.037);
@@ -79,7 +84,7 @@ fn patch_sheet(optimise: bool, ortur: bool, passes: u8) -> (JobInput, Vec<Object
             Engrave,
             json!({"main": {"power_pct": 80, "speed_mm_min": 20000, "passes": passes, "interval_mm": 0.1}}),
         ),
-        options(optimise),
+        options,
         vec![leaf(a), leaf(b)],
     );
     let objects = vec![
@@ -231,10 +236,11 @@ fn the_patch_sheet_runs_in_one_calm_sweep_with_optimise_on() {
     }
 }
 
-/// Criterion 20: with Optimise ON at F20000 and 2000 mm/s² each piece's run-in and run-out is
-/// 10.00 mm; with OFF it stays today's 1.111 mm.
+/// Criterion 20 (Frage 556 B): with Optimise ON at F20000 and 2000 mm/s² each piece's run-in and
+/// run-out is 10.00 mm in constant mode (M3) and today's 1.111 mm in dynamic mode (M4), 2.222 mm
+/// at Overscanning 4 %; with OFF it stays 1.111 mm in both modes.
 #[test]
-fn the_overscan_is_ten_mm_at_the_piece_ends_with_optimise_on() {
+fn the_overscan_follows_the_laser_mode_with_optimise_on() {
     let lead_lengths = |job: &Job| {
         let mut at = job.home;
         let mut out = Vec::new();
@@ -247,27 +253,37 @@ fn the_overscan_is_ten_mm_at_the_piece_ends_with_optimise_on() {
         }
         out
     };
-    let (on, _) = patch_sheet(true, false, 1);
-    let leads = lead_lengths(&build(&on).job);
-    assert_ne!(leads.len(), 0);
-    assert!(
-        leads.iter().all(|&l| (l - 10.0).abs() <= 0.001),
-        "{leads:?}"
-    );
-    let (off, _) = patch_sheet(false, false, 1);
-    let leads = lead_lengths(&build(&off).job);
-    assert!(
-        leads.iter().all(|&l| (l - 1.111).abs() <= 0.001),
-        "{leads:?}"
-    );
+    let leads = |optimise: bool, laser_mode: bool, percent: u64| {
+        let options = OperationOptions {
+            overscan: Overscan::new(percent).unwrap(),
+            ..options(optimise)
+        };
+        let (mut input, _) = sheet(options, false, 1);
+        input.machine.values.laser_mode = laser_mode;
+        let leads = lead_lengths(&build(&input).job);
+        assert_ne!(leads.len(), 0);
+        leads
+    };
+    let all = |leads: Vec<f64>, mm: f64| {
+        assert!(
+            leads.iter().all(|&l| (l - mm).abs() <= 0.001),
+            "{mm}: {leads:?}"
+        );
+    };
+    all(leads(true, false, 2), 10.0);
+    all(leads(true, true, 2), 1.111);
+    all(leads(true, true, 4), 2.222);
+    all(leads(false, false, 2), 1.111);
+    all(leads(false, true, 2), 1.111);
 }
 
 /// The estimates of an outer shape with a hole and an inner shape inside it in one Engrave, with
 /// Optimise ON and OFF, at `speed`.
-fn outer_and_inner(speed: u32) -> (f64, f64) {
+fn outer_and_inner(speed: u32, laser_mode: bool) -> (f64, f64) {
     let time = |optimise: bool| {
         let mut page = Page::new();
         machine(&mut page, true);
+        page.values().laser_mode = laser_mode;
         page.operation(
             Engrave,
             "Engrave 1",
@@ -293,18 +309,54 @@ fn the_patch_sheet_takes_no_longer_with_optimise_on() {
     assert!(time(true) <= time(false));
 }
 
-/// Criterion 15 on its own fixture (an outer and an inner shape): with the run-up overscan of
-/// criterion 20 (10 mm at F20000) ON measures 141.5 s against OFF's 135.1 s, since these rows
-/// have no gap to join and OFF's 1.111 mm leads are shorter. Reported to the lead (criterion 15
-/// against criterion 20, Frage 547 A); run with `--ignored` to see the numbers.
+/// The estimates of a solid fill without gaps (an outer 100 x 100 mm and an inner 40 x 40 mm
+/// shape, Interval 0.1 mm, F20000) with Optimise ON and OFF.
+fn solid_fill(laser_mode: bool) -> (f64, f64) {
+    let time = |optimise: bool| {
+        let mut page = Page::new();
+        machine(&mut page, true);
+        page.values().laser_mode = laser_mode;
+        page.operation(
+            Engrave,
+            "Engrave 1",
+            own_engrave(Engrave, 50.0, 20_000, 0.1),
+            options(optimise),
+            vec![
+                leaf(vec![rect(0.0, 0.0, 100.0, 100.0)]),
+                leaf(vec![rect(30.0, 30.0, 40.0, 40.0)]),
+            ],
+        );
+        Timeline::of(&build(&page.input).job).total_s()
+    };
+    (time(true), time(false))
+}
+
+/// Criterion 15 (Frage 556 B) in dynamic mode (M4): an outer and an inner shape and a solid fill
+/// take no longer with Optimise ON (solid fill F20000: ON 592.0 s, OFF 592.0 s).
 #[test]
-#[ignore = "specs/0174 criterion 15 contradicts criterion 20 on this fixture: reported, not tuned"]
 fn an_outer_and_an_inner_shape_take_no_longer_with_optimise_on() {
+    assert_on_not_slower(true);
+}
+
+/// Criterion 15 in constant mode (M3): the 10 mm run-up of criterion 20 without joins makes ON
+/// slower on rows without a gap (F20000: ON 311.9 s, OFF 217.8 s; solid fill: ON 846.3 s, OFF
+/// 676.8 s). Reported to the lead (criterion 15 against criterion 20 in M3); run with `--ignored`.
+#[test]
+#[ignore = "specs/0174 criterion 15 in M3 contradicts criterion 20's run-up in M3: reported"]
+fn an_outer_and_an_inner_shape_take_no_longer_with_optimise_on_in_constant_mode() {
+    assert_on_not_slower(false);
+}
+
+fn assert_on_not_slower(laser_mode: bool) {
+    let mode = if laser_mode { "M4" } else { "M3" };
     for speed in [20_000, 6_000, 1_000] {
-        let (on, off) = outer_and_inner(speed);
-        println!("F{speed}: ON {on:.2} s, OFF {off:.2} s");
-        assert!(on <= off, "F{speed}: {on} > {off}");
+        let (on, off) = outer_and_inner(speed, laser_mode);
+        println!("{mode} F{speed}: ON {on:.2} s, OFF {off:.2} s");
+        assert!(on <= off, "{mode} F{speed}: {on} > {off}");
     }
+    let (on, off) = solid_fill(laser_mode);
+    println!("{mode} solid fill: ON {on:.2} s, OFF {off:.2} s");
+    assert!(on <= off, "{mode} solid fill: {on} > {off}");
 }
 
 /// Criteria 16 to 18: Passes 3 runs every burn three times. OFF: each object three times in a

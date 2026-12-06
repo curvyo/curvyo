@@ -104,6 +104,13 @@ impl Session {
             .is_some_and(|copy| copy.read.copy.values.air_assist)
     }
 
+    /// Whether the active laser page's machine runs in dynamic laser mode, M4 (its profile copy,
+    /// `specs/0174` criterion 20).
+    pub(in crate::session) fn active_laser_mode(&self) -> bool {
+        self.active_copy()
+            .is_some_and(|copy| copy.read.copy.values.laser_mode)
+    }
+
     /// The Motorised Z axis switch of the page's profile copy (`specs/0111` criterion 22): one
     /// step "Motorised Z axis on" or "off". Whether it changed.
     pub fn set_machine_motorised_z(&mut self, on: bool) -> bool {

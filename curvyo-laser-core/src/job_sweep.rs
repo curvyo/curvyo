@@ -1,14 +1,16 @@
 //! The rows and pieces of an Engrave block with Optimise ON on one grid (`specs/0174` J5 to J7):
 //! every area's spans on the block's common scan grid, swept row by row into pieces of joined
-//! spans with the run-up overscan at each piece's ends.
+//! spans with an overscan at each piece's ends.
 
 use curvyo_document_core::NodeId;
 
 use crate::job_hatch::{across_range, scan_lines_on};
 use crate::job_input::PointUm;
 use crate::job_motion::{Motion, acceleration_along, rest_to_rest_seconds};
+use crate::job_moves::percent_lead_um;
 use crate::job_plan::PlannedPath;
 use crate::machine_profile::FeedRate;
+use crate::operation_options::Overscan;
 
 /// The longest overscan with Optimise ON in mm (Frage 547 A).
 pub const OVERSCAN_CAP_MM: f64 = 10.0;
@@ -92,7 +94,8 @@ pub(crate) struct Rules {
     pub accel: f64,
     /// The rapid speed along the rows in mm/s.
     pub rapid: f64,
-    /// The overscan at each end of a piece in µm.
+    /// The overscan at each end of a piece in µm: the run-up in constant mode, the short lead of
+    /// Overscanning in dynamic mode (Frage 556 B).
     pub overscan_um: i64,
     /// Whether gaps may be joined (laser mode on).
     pub join: bool,
@@ -101,8 +104,14 @@ pub(crate) struct Rules {
 }
 
 impl Rules {
-    /// The rules of the rows at `angle_deg` burnt at `feed` on `motion`.
-    pub fn of(feed: FeedRate, motion: &Motion, angle_deg: f64, bidirectional: bool) -> Self {
+    /// The rules of the rows at `angle_deg` burnt at `feed` on `motion` with `overscan`.
+    pub fn of(
+        feed: FeedRate,
+        motion: &Motion,
+        angle_deg: f64,
+        bidirectional: bool,
+        overscan: Overscan,
+    ) -> Self {
         let (dir, _) = crate::job_hatch::scan_frame(angle_deg);
         let accel = acceleration_along(&motion.limits, dir.0, dir.1);
         let v = f64::from(feed.get()) / 60.0;
@@ -110,7 +119,11 @@ impl Rules {
             v,
             accel,
             rapid: motion.limits.rapid_along(dir.0, dir.1) / 60.0,
-            overscan_um: overscan_um(v, accel),
+            overscan_um: if motion.laser_mode {
+                round(percent_lead_um(overscan.percent(), feed))
+            } else {
+                overscan_um(v, accel)
+            },
             join: motion.laser_mode,
             bidirectional,
         }
@@ -140,7 +153,7 @@ impl Rules {
     }
 }
 
-/// The overscan with Optimise ON in µm: `min(v² / (2a), 10 mm)` (criterion 20).
+/// The overscan with Optimise ON in constant mode in µm: `min(v² / (2a), 10 mm)` (criterion 20).
 pub(crate) fn overscan_um(v_mm_s: f64, accel: f64) -> i64 {
     let mm = (v_mm_s * v_mm_s / (2.0 * accel)).min(OVERSCAN_CAP_MM);
     #[allow(clippy::cast_possible_truncation)]
@@ -264,58 +277,55 @@ mod tests {
         }
     }
 
-    /// Criterion 20: at F20000 and `a_X` 2000 each end is 10.00 mm, at F1000 0.07 mm.
+    fn rules(feed: u32, ax: u32, laser_mode: bool, angle_deg: f64) -> Rules {
+        let feed = FeedRate::new(u64::from(feed)).unwrap();
+        Rules::of(
+            feed,
+            &motion(ax, laser_mode),
+            angle_deg,
+            true,
+            Overscan::DEFAULT,
+        )
+    }
+
+    /// Criterion 20 in constant mode (M3): at F20000 and `a_X` 2000 each end is 10.00 mm, at
+    /// F1000 0.07 mm.
     #[test]
-    fn the_overscan_is_the_run_up_capped_at_ten_mm() {
-        let fast = Rules::of(
-            FeedRate::new(20_000).unwrap(),
-            &motion(2_000, true),
-            0.0,
-            true,
-        );
+    fn the_overscan_is_the_run_up_capped_at_ten_mm_in_constant_mode() {
+        let fast = rules(20_000, 2_000, false, 0.0);
         assert_eq!(fast.overscan_um, 10_000);
-        let slow = Rules::of(
-            FeedRate::new(1_000).unwrap(),
-            &motion(2_000, true),
-            0.0,
-            true,
-        );
+        let slow = rules(1_000, 2_000, false, 0.0);
         assert_eq!((slow.overscan_um + 5) / 10, 7, "{}", slow.overscan_um);
         // Along Y the Y acceleration counts.
-        let y = Rules::of(
-            FeedRate::new(1_000).unwrap(),
-            &motion(2_000, true),
-            90.0,
-            true,
-        );
+        let y = rules(1_000, 2_000, false, 90.0);
         assert!(y.overscan_um > slow.overscan_um);
+    }
+
+    /// Criterion 20 in dynamic mode (M4, Frage 556 B): the short lead of Overscanning, as with
+    /// Optimise OFF: 1.111 mm at F20000 and 2 %, proportional to the percent.
+    #[test]
+    fn the_overscan_is_the_short_lead_in_dynamic_mode() {
+        let feed = FeedRate::new(20_000).unwrap();
+        let of = |percent| {
+            let overscan = Overscan::new(percent).unwrap();
+            Rules::of(feed, &motion(2_000, true), 0.0, true, overscan).overscan_um
+        };
+        assert_eq!(of(2), 1_111);
+        assert_eq!(of(4), 2_222);
+        assert_eq!(of(0), 0);
+        assert_eq!(rules(20_000, 2_000, true, 90.0).overscan_um, 1_111);
     }
 
     /// J6: at the customer's numbers every short gap is joined; never an overlap, never with
     /// laser mode off; a slow burn next to a fast rapid splits a long gap.
     #[test]
     fn gaps_join_by_the_cost_rule() {
-        let fast = Rules::of(
-            FeedRate::new(20_000).unwrap(),
-            &motion(2_000, true),
-            0.0,
-            true,
-        );
+        let fast = rules(20_000, 2_000, true, 0.0);
         assert!(fast.joins(690.0) && fast.joins(5_000.0) && fast.joins(0.0));
         assert!(!fast.joins(-1.0));
-        let off = Rules::of(
-            FeedRate::new(20_000).unwrap(),
-            &motion(2_000, false),
-            0.0,
-            true,
-        );
+        let off = rules(20_000, 2_000, false, 0.0);
         assert!(!off.joins(690.0));
-        let slow = Rules::of(
-            FeedRate::new(1_000).unwrap(),
-            &motion(2_000, true),
-            0.0,
-            true,
-        );
+        let slow = rules(1_000, 2_000, true, 0.0);
         assert!(slow.joins(100.0));
         assert!(!slow.joins(20_000.0));
     }
@@ -333,12 +343,7 @@ mod tests {
         all.sort_by(|a, b| a.k.cmp(&b.k).then(a.t0.total_cmp(&b.t0)));
         let ys = |k: i64| -> Vec<i64> { all.iter().filter(|s| s.k == k).map(|s| s.a.y).collect() };
         assert_eq!(ys(5), vec![550, 550]);
-        let rules = Rules::of(
-            FeedRate::new(20_000).unwrap(),
-            &motion(2_000, true),
-            0.0,
-            true,
-        );
+        let rules = rules(20_000, 2_000, true, 0.0);
         let paths = sweep(&all, &areas, &rules, false, false);
         // Row 0 (y 50) runs along +X across both objects, the second joined; row 1 runs back.
         assert_eq!(paths[0].points[0], PointUm::new(0, 50));
@@ -346,7 +351,7 @@ mod tests {
         assert_eq!(paths[1].points[1], PointUm::new(8_000, 50));
         assert_eq!(paths[2].points[0], PointUm::new(8_000, 150));
         assert!(!paths[2].joined && paths[3].joined);
-        assert!(paths.iter().all(|p| p.overscan_um == Some(10_000)));
+        assert!(paths.iter().all(|p| p.overscan_um == Some(1_111)));
     }
 
     #[test]
@@ -357,12 +362,7 @@ mod tests {
         ];
         let mut all: Vec<GridSpan> = area_spans(&areas, 500, 0.0).concat();
         all.sort_by(|a, b| a.k.cmp(&b.k).then(a.t0.total_cmp(&b.t0)));
-        let rules = Rules::of(
-            FeedRate::new(20_000).unwrap(),
-            &motion(2_000, true),
-            0.0,
-            true,
-        );
+        let rules = rules(20_000, 2_000, true, 0.0);
         let paths = sweep(&all, &areas, &rules, false, false);
         assert!(paths.iter().all(|p| !p.joined));
     }

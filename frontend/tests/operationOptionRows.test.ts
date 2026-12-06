@@ -36,17 +36,19 @@ test("an Engrave row shows the hatch toggles and fields, Z offset only with the 
   assert.deepEqual(lowerPart("engrave_outline", hidden)?.toggles.length, 3);
 });
 
-test("Optimise ON greys Overscanning in place with its value; OFF leaves it typed (0174 LQ5 to LQ7)", () => {
+test("Optimise ON in constant laser mode greys Overscanning in place with its value; dynamic mode and OFF leave it typed (0174 LQ5 to LQ7, Frage 556 B)", () => {
   const { settings } = settingsOf("options_engrave");
   const hatch = settings.options?.hatch;
   assert.ok(hatch);
-  const overscan = (optimise: boolean) => {
-    const options = settings.options ? { ...settings.options, hatch: { ...hatch, optimise } } : null;
+  assert.equal(hatch.overscanGreyed, false, "the fixture's machine runs in dynamic mode");
+  const overscan = (optimise: boolean, overscanGreyed: boolean) => {
+    const options = settings.options ? { ...settings.options, hatch: { ...hatch, optimise, overscanGreyed } } : null;
     return lowerPart("engrave", { ...settings, options })?.fields.find((f) => f.key === "overscan");
   };
-  assert.equal(overscan(true)?.greyed, OPTIMISE_IS_ON);
-  assert.equal(overscan(true)?.shown, "5");
-  assert.equal(overscan(false)?.greyed, undefined);
+  assert.equal(overscan(true, true)?.greyed, OPTIMISE_IS_ON);
+  assert.equal(overscan(true, true)?.shown, "5");
+  assert.equal(overscan(true, false)?.greyed, undefined);
+  assert.equal(overscan(false, false)?.greyed, undefined);
   assert.equal(toggleNames("optimise"), "Optimise");
 });
 

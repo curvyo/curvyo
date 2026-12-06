@@ -207,6 +207,9 @@ pub struct HatchOptionsView {
     pub overscan_pct: u8,
     /// Optimise, Engrave kinds only (`specs/0174` criterion 11; `None` on Image).
     pub optimise: Option<bool>,
+    /// Whether Overscanning is greyed: Optimise is on and the machine runs in constant laser
+    /// mode, where the run-up replaces it (`specs/0174` criterion 20, Frage 556 B).
+    pub overscan_greyed: bool,
 }
 
 fn options_view(
@@ -215,6 +218,7 @@ fn options_view(
     facts: RasterFacts,
     placed: Option<String>,
     air_assist: bool,
+    laser_mode: bool,
 ) -> OptionsView {
     OptionsView {
         air: air_assist.then_some(options.air),
@@ -232,6 +236,7 @@ fn options_view(
             scan_angle_deg: options.scan_angle.degrees(),
             overscan_pct: options.overscan.percent(),
             optimise: hatches(kind).then_some(options.optimise),
+            overscan_greyed: hatches(kind) && options.optimise && !laser_mode,
         }),
         z_offset_mm: options.z_offset.mm(),
     }
@@ -383,6 +388,8 @@ pub(super) struct PageFacts {
     pub(super) motorised_z: bool,
     /// Whether the machine has air assist.
     pub(super) air_assist: bool,
+    /// Whether the machine runs in dynamic laser mode (M4).
+    pub(super) laser_mode: bool,
     /// What each Image operation's items need of its group, by operation.
     pub(super) raster: HashMap<NodeId, RasterFacts>,
     /// The placed line of each Cut or Cut-out whose paths get fewer tabs than Count
@@ -401,6 +408,7 @@ impl PageFacts {
             defaults: session.active_defaults(),
             motorised_z: session.active_motorised_z(),
             air_assist: session.active_air_assist(),
+            laser_mode: session.active_laser_mode(),
             raster: session.raster_facts(),
             placed: session.placed_lines(),
             effective: session.effective_feed_lines(),
@@ -525,6 +533,7 @@ pub(super) fn settings_view(
                 facts,
                 page.placed.get(&op.id).cloned(),
                 page.air_assist,
+                page.laser_mode,
             )
         }),
         z_offset_shown: page.motorised_z,

@@ -9,6 +9,7 @@ use crate::job_motion::{Motion, Stroke, planned_seconds};
 use crate::job_plan::PlannedPath;
 use crate::job_sweep::{Area, GridSpan, Rules, area_spans, beyond, sweep};
 use crate::machine_profile::FeedRate;
+use crate::operation_options::Overscan;
 
 /// What the hatch of one block runs with.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -25,6 +26,8 @@ pub(crate) struct HatchRun {
     pub bidirectional: bool,
     /// How many times every path runs.
     pub passes: u32,
+    /// The Overscanning (the lead in dynamic laser mode, Frage 556 B).
+    pub overscan: Overscan,
 }
 
 /// The four ways into a set: rows descending, base direction flipped.
@@ -70,7 +73,7 @@ fn sets_of(areas: &[Area], run: &HatchRun, motion: &Motion) -> Vec<Set> {
         .into_iter()
         .map(|angle| Set {
             spans: area_spans(areas, run.interval_um, angle),
-            rules: Rules::of(run.feed, motion, angle, run.bidirectional),
+            rules: Rules::of(run.feed, motion, angle, run.bidirectional, run.overscan),
         })
         .collect()
 }

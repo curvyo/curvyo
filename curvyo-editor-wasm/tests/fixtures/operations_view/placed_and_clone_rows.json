@@ -24,7 +24,7 @@
   "pick": [],
   "rows": [
     {
-      "accessible_name": "Engrave 1, run 1, 2 min 6 s",
+      "accessible_name": "Engrave 1, run 1, 2 min 5 s",
       "burn": null,
       "group_in_part": null,
       "id": {
@@ -47,7 +47,7 @@
       "output": true,
       "run": {
         "digit": 1,
-        "time": "2 min 6 s"
+        "time": "2 min 5 s"
       },
       "section": "marking",
       "settings": {
@@ -64,6 +64,7 @@
             "bidirectional": true,
             "crosshatch": false,
             "optimise": true,
+            "overscan_greyed": false,
             "overscan_pct": 2,
             "scan_angle_deg": 0.0
           },
