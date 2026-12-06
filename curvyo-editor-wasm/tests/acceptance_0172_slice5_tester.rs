@@ -879,7 +879,8 @@ fn ac91_limits_square_and_rectangle() {
     let done = s.corner_round_apply();
     assert!(done.applied);
     let p = path_n(&s, 0);
-    assert_eq!(p.anchors.len(), 8);
+    // Two trim points meeting at a side midpoint are one node: 4 nodes, no zero-length segment.
+    assert_eq!(p.anchors.len(), 4);
     // Trim points sit 5 mm from each corner: the midpoints of the sides.
     for a in &p.anchors {
         let mids = [(15.0, 10.0), (20.0, 15.0), (15.0, 20.0), (10.0, 15.0)];
