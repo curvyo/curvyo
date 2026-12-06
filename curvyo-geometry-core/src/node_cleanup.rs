@@ -8,12 +8,16 @@ use curvyo_document_core::{Point, Vec2};
 /// Anchors and handles this close (millimetres) are the same.
 pub const CLEAN_UP_MM: f64 = 0.001;
 
-/// One node that stays: its place in the old outline and the outgoing handle it now has (the
-/// outgoing handle of the last node of the run it absorbed). Its incoming handle stays.
+/// One node that stays: its place in the old outline and the handles it now has. The outgoing
+/// handle is the one of the last node of the run it absorbed; the incoming handle is its own,
+/// except where a run wraps over the start of a closed outline: the first node stays (the start
+/// point of a cut does not move) and takes the incoming handle of the run's first node.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct KeptNode {
     /// Index in the old outline.
     pub index: usize,
+    /// The incoming handle, relative to the node.
+    pub handle_in: Vec2,
     /// The outgoing handle, relative to the node.
     pub handle_out: Vec2,
 }
@@ -81,7 +85,9 @@ fn pass(nodes: &mut Vec<(usize, Triple)>, closed: bool) -> bool {
             merged_any = true;
             continue;
         }
-        let mut node = nodes[first];
+        // A run that wraps over the start of a closed outline stays as the first node.
+        let mut node = if first > last { nodes[0] } else { nodes[first] };
+        node.1.1 = nodes[first].1.1;
         node.1.2 = nodes[last].1.2;
         kept.push(node);
         first = k;
@@ -125,6 +131,7 @@ pub fn clean_outline(anchors: &[Triple], closed: bool) -> OutlineCleanup {
             .into_iter()
             .map(|(index, triple)| KeptNode {
                 index,
+                handle_in: triple.1,
                 handle_out: triple.2,
             })
             .collect(),
@@ -259,7 +266,7 @@ mod tests {
             let result: Vec<Triple> = match &first {
                 OutlineCleanup::Merged(list) => list
                     .iter()
-                    .map(|k| (nodes[k.index].0, nodes[k.index].1, k.handle_out))
+                    .map(|k| (nodes[k.index].0, k.handle_in, k.handle_out))
                     .collect(),
                 OutlineCleanup::Stray => continue,
                 OutlineCleanup::Unchanged => nodes.clone(),

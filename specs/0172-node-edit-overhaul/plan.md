@@ -452,18 +452,18 @@ exports), `frontend`, `tests/fixtures/node_edit/`.
   ("Shape changed by up to 0.31 mm.", refusals). Test first (`node_keep_shape_delete_0172.rs`): plain Delete unchanged
   (Frage 532 A), a mixed selection deletes the others and reports "1 path kept its nodes.", a held key deletes once.
   (AC 86, 98)
-- [ ] 5b.7 `[O]` `node_cleanup.rs`: runs measured to their first node (closed wrap included), zero-length segments (handles
+- [x] 5b.7 `[O]` `node_cleanup.rs`: runs measured to their first node (closed wrap included), zero-length segments (handles
   within 0.001 mm too), stray single-node paths, open end never merged, merging stops at the floor; squared
   distances only (N22). Tests first: chain of 5 points 0.0004 apart does not drift away; a looping curve with equal
   anchors and long handles stays; kinds, open/closed and outline within 0.001 mm; property test: a second pass
   changes nothing (seeded, no `HashMap` order). (AC 87, 88)
-- [ ] 5b.8 `[O]` `document-core/src/path_clean_up.rs`: `Document::clean_up_paths(&[PathRewrite], &SmallPathRemoval)`, both
+- [x] 5b.8 `[O]` `document-core/src/path_clean_up.rs`: `Document::clean_up_paths(&[PathRewrite], &SmallPathRemoval)`, both
   checked before the first write, one commit `clean_up_paths`. Tests first: a compound path with a stray outline and
   a duplicate node in one step; failed check writes nothing; Undo restores both. (AC 87)
-- [ ] 5b.9 `[S]` `clean_up_plan.rs` (walk and skip rules of `small_paths.rs`: compound members, group children, locked
+- [x] 5b.9 `[S]` `clean_up_plan.rs` (walk and skip rules of `small_paths.rs`: compound members, group children, locked
   and hidden counted) and session `clean_up` ("Clean up", "Nothing to clean up.", skipped notice only, no success
   notice, no commit when empty). Test first: skip counts; second press makes no step. (AC 87, 88, 98)
-- [ ] 5b.10 `[S]` Fixtures and golden: a DXF and an SVG with duplicate nodes in `tests/fixtures/node_edit/`
+- [x] 5b.10 (no DXF importer exists: SVG only, laid out as a converter leaves paths) `[S]` Fixtures and golden: a DXF and an SVG with duplicate nodes in `tests/fixtures/node_edit/`
   (`duplicates.dxf`, `duplicates.svg`, `duplicates.clean_up.golden`), test
   `curvyo-editor-wasm/tests/clean_up_golden_0172.rs`: after Clean up no consecutive pair (closed: last/first)
   closer than 0.001 mm, result equals the golden (counts checked, not shown). (AC 89)

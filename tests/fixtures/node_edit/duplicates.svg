@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200mm" height="120mm" viewBox="0 0 200 120">
+  <!-- Paths as a DXF or a trace converter leaves them: repeated nodes, a chain of near-equal
+       points, a closing node on top of the first, a zero-length curve, strays. -->
+  <path id="square-with-duplicates" d="M 10 10 L 50 10 L 50 10 L 50 40 L 10 40 L 10.0004 10 Z" fill="none" stroke="black"/>
+  <path id="chain-on-an-open-line" d="M 70 10 L 90 20 L 90.0003 20 L 90.0006 20 L 110 40 L 110 40" fill="none" stroke="black"/>
+  <path id="compound-with-a-stray" d="M 10 60 L 40 60 L 40 90 L 10 90 Z M 60 75 L 60.0002 75 Z" fill="none" stroke="black"/>
+  <path id="lone-point" d="M 80 100 L 80 100" fill="none" stroke="black"/>
+  <path id="curve-with-a-zero-length-segment" d="M 100 60 C 110 50 120 50 130 60 C 130 60 130 60 130 60 L 130 80" fill="none" stroke="black"/>
+  <path id="already-clean" d="M 150 10 L 190 10 L 190 40 Z" fill="none" stroke="black"/>
+</svg>
