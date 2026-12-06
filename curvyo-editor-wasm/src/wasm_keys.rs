@@ -38,7 +38,10 @@ impl WasmSession {
     /// `"deleted"`, `"pen"`, `"escape-entry"`, `"escape-drag"`,
     /// `"escape-state"`, `"escape-tool"`, `"escape-none"`,
     /// `"hint-select-first"`, `"hint-too-far"`, `"hint-finish-pen"`,
-    /// `"select-all"`, `"group"`, `"ungroup"` (read the notice with `take_grouping_result`),
+    /// `"copied-image"` (write the `0087` PNG), `"copied-marker"` (write the marker with
+    /// `writeText`), `"copy-refused"`, `"paste-armed"` (do not prevent the default: the `paste`
+    /// event follows), `"duplicated"` (read the notice with `take_clipboard_notice`),
+    /// `"hint-nothing-selected"`, `"select-all"`, `"group"`, `"ungroup"` (read the notice with `take_grouping_result`),
     /// `"enter-group"`, `"escape-group"` (left an entered group), `"nudge"` (an arrow key moved the selection), `"nudge-new"` (and opened a
     /// new run of held-key events), `"undo"`, `"redo"` (read the notice with
     /// `take_history_notice`), `"undo-busy"` or `"redo-busy"` (show the long-operation state, then

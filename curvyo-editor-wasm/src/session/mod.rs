@@ -39,6 +39,8 @@ mod box_refit_tests;
 mod clean_up;
 mod clipboard;
 mod clipboard_keys;
+#[cfg(test)]
+mod clipboard_keys_tests;
 mod clips;
 mod clone_drop;
 mod clone_overrides;
