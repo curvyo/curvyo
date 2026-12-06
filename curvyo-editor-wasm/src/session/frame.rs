@@ -47,6 +47,8 @@ impl Session {
             self.device_pixel_ratio,
             &grids,
         );
+        // Room for a frame like the last one: the list is not moved while it grows.
+        list.triangles.reserve(self.frame_vertices.get());
         // Output pages draw their placements under the drawing (ADR 0042 §4); their fixtures
         // are painted with the page grids above.
         list.extend(self.output_pages_frame());
@@ -67,6 +69,7 @@ impl Session {
         self.draw_into(&mut list);
         list.extend(self.output_pages_overlay());
         list.extend(self.fixture_overlay());
+        self.frame_vertices.set(list.triangles.len());
         list
     }
 

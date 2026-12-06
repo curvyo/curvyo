@@ -10,8 +10,8 @@ use proptest::prelude::*;
 use super::super::{Session, Tool};
 
 /// A session on a canvas of 800 x 600 CSS pixels at the default view, with artwork in and
-/// around the view: plain, dashed and arrow-marked strokes, a guide, a linked clone and a
-/// gradient fill, in a grid that reaches past every edge.
+/// around the view: plain, dashed and arrow-marked strokes, a guide, a linked clone, a clone of
+/// a group and a gradient fill, in a grid that reaches past every edge.
 fn session() -> Session {
     let mut session = Session::new(1);
     session.show_default_view();
@@ -55,6 +55,20 @@ fn session() -> Session {
         session.linked_clone().kind,
         super::super::clones::CloneKind::Done
     );
+    // A clone of a group: it draws the group's leaves.
+    session.selection.set(&[ids[18], ids[19]]);
+    let _ = session.group_selection();
+    assert_eq!(
+        session.linked_clone().kind,
+        super::super::clones::CloneKind::Done
+    );
+    assert!(
+        session
+            .render_objects()
+            .iter()
+            .any(|object| object.picture().is_some()),
+        "a clone of a group"
+    );
     session.selection.set(&[]);
     session
 }
@@ -76,23 +90,206 @@ fn path(session: &Session, points: &[(f64, f64)], closed: bool, n: u64) -> NodeI
     id
 }
 
-/// The frame as a session without a kept artwork builds it; the memo is left as it was.
+/// The frame as a session without a kept artwork, kept layers or a kept ghost builds it; all
+/// three are left as they were.
 fn fresh_frame(session: &Session) -> DrawList {
     let held = std::mem::take(&mut *session.artwork_memo.borrow_mut());
+    let layers = std::mem::take(&mut *session.artwork_cache.borrow_mut());
+    let ghost = session.drag_ghost.borrow_mut().take();
     let list = session.frame_draw_list();
     *session.artwork_memo.borrow_mut() = held;
+    *session.artwork_cache.borrow_mut() = layers;
+    *session.drag_ghost.borrow_mut() = ghost;
     list
 }
 
 /// The artwork as the uncached path builds it: the read culled by `in_view` and tessellated.
 fn uncached_artwork(session: &Session) -> DrawList {
     let guides = Arc::clone(&session.document_read().guides);
-    session.artwork_list(
-        &session.render_objects(),
-        &guides,
-        session.view(),
-        session.visible_rect(),
-    )
+    let read = session.render_objects();
+    let kept = super::super::view_cull::in_view(&read, &guides, session.visible_rect());
+    session.artwork_of(&kept, &guides, session.view(), false)
+}
+
+/// How many plain objects the frames tessellated so far.
+fn tessellated(session: &Session) -> u64 {
+    session.artwork_cache.borrow().misses()
+}
+
+/// Whether `point` is well inside the canvas of 800 x 600.
+fn on_canvas(session: &Session, point: Point) -> bool {
+    let (x, y) = session.view().document_to_screen(point);
+    (100.0..700.0).contains(&x) && (80.0..520.0).contains(&y)
+}
+
+/// The session zoomed in on a plain path, that path selected,
+/// and that path's id and a point on its
+/// second segment.
+fn with_a_plain_path_selected() -> (Session, NodeId, Point) {
+    let mut session = session();
+    let guides = Arc::clone(&session.document_read().guides);
+    let object = session
+        .render_objects()
+        .iter()
+        .find(|object| {
+            let stroke = &object.style().stroke;
+            matches!(object, curvyo_document_core::ObjectSnapshot::Path(_))
+                && stroke.dash.is_solid()
+                && stroke.markers == curvyo_document_core::Markers::default()
+                && (stroke.width.as_mm() - 0.5).abs() < 1e-9
+                && object.style().fill.painted_gradient().is_none()
+                && !guides.contains(&object.id())
+                && on_canvas(&session, curvyo_ui_core::object_bounds(object).0)
+        })
+        .unwrap()
+        .clone();
+    session.selection.set(&[object.id()]);
+    let path = session.document.path(object.id()).unwrap();
+    // A quarter along the second segment: on the stroke, away from the handles of the box.
+    let (a, b) = (path.anchors[1].point, path.anchors[2].point);
+    let centre = Point::new(a.x + (b.x - a.x) / 4.0, a.y + (b.y - a.y) / 4.0);
+    // Near enough that a press on the segment moves the path and grabs no handle.
+    let at = session.view().document_to_screen(centre);
+    session.wheel(0.0, -300.0, at.0, at.1, false, true);
+    (session, object.id(), centre)
+}
+
+/// A Select drag draws every frame as a session without kept layers does, tessellates the
+/// object it moves and nothing else, and the frame after the release likewise.
+#[test]
+fn a_select_drag_tessellates_only_the_object_it_moves() {
+    let (mut session, id, centre) = with_a_plain_path_selected();
+    let rest = session.frame_draw_list();
+    session.pointer_hover(centre, false, false);
+    session.pointer_down(centre, false);
+    let start = tessellated(&session);
+    let mut last = rest.clone();
+    for step in 1..=8 {
+        let to = Point::new(
+            centre.x + 2.5 * f64::from(step),
+            centre.y + 1.5 * f64::from(step),
+        );
+        session.pointer_hover(to, false, false);
+        let before = tessellated(&session);
+        let frame = session.frame_draw_list();
+        // The first moves may stay inside the dead zone of the press: nothing moves yet.
+        assert!(tessellated(&session) - before <= 1, "frame {step}");
+        assert_eq!(frame, fresh_frame(&session), "frame {step}");
+        last = frame;
+    }
+    assert_ne!(last, rest, "the drag moved the object");
+    assert!(
+        tessellated(&session) - start >= 4,
+        "the moved object is drawn where it is"
+    );
+    let steps = session.undo_len();
+    session.pointer_up(Point::new(centre.x + 20.0, centre.y + 12.0), false, false);
+    assert_eq!(session.undo_len(), steps + 1, "the release moved {id:?}");
+    let before = tessellated(&session);
+    let frame = session.frame_draw_list();
+    assert!(
+        tessellated(&session) - before <= 1,
+        "the commit drew everything again"
+    );
+    assert_eq!(frame, fresh_frame(&session));
+    session.undo();
+    assert_eq!(session.frame_draw_list(), fresh_frame(&session));
+}
+
+/// A Select drag zoomed in, where most objects are out of view: the cull by the read's boxes
+/// leaves out what a cull that measures every object leaves out.
+#[test]
+fn a_select_drag_zoomed_in_draws_as_a_fresh_build() {
+    let (mut session, _, centre) = with_a_plain_path_selected();
+    let at = session.view().document_to_screen(centre);
+    session.wheel(0.0, -500.0, at.0, at.1, false, true);
+    let _ = session.frame_draw_list();
+    session.pointer_hover(centre, false, false);
+    session.pointer_down(centre, false);
+    for step in 1..=4 {
+        let to = Point::new(
+            centre.x + 0.8 * f64::from(step),
+            centre.y - 0.6 * f64::from(step),
+        );
+        session.pointer_hover(to, false, false);
+        let frame = session.frame_draw_list();
+        assert_eq!(frame, fresh_frame(&session), "frame {step}");
+        let guides = Arc::clone(&session.document_read().guides);
+        // The read with one object far away: out of view from the second step on.
+        let mut live = session.render_objects().to_vec();
+        let curvyo_document_core::ObjectSnapshot::Path(path) = &mut live[3] else {
+            panic!("a path");
+        };
+        for anchor in &mut path.anchors {
+            anchor.point.x += 400.0 * f64::from(step - 1);
+        }
+        let visible = session.visible_rect().unwrap();
+        assert_eq!(
+            session.in_view_of_read(&live, &guides, visible).as_ref(),
+            super::super::view_cull::in_view(&live, &guides, Some(visible)).as_ref(),
+            "frame {step}"
+        );
+    }
+    session.escape();
+}
+
+/// The Node tool: a hover and a node drag draw as a session without kept layers does, and a
+/// frame tessellates at most the path being edited.
+#[test]
+fn the_node_tool_tessellates_at_most_the_path_it_edits() {
+    let (mut session, id, _) = with_a_plain_path_selected();
+    session.set_tool(Tool::Node);
+    let node = session.document.path(id).unwrap().anchors[1].point;
+    let _ = session.frame_draw_list();
+    for step in 1..=4 {
+        let at = Point::new(node.x + 6.0 * f64::from(step), node.y + 4.0);
+        session.pointer_hover(at, false, false);
+        let before = tessellated(&session);
+        let frame = session.frame_draw_list();
+        assert_eq!(
+            tessellated(&session),
+            before,
+            "a hover tessellated in frame {step}"
+        );
+        assert_eq!(frame, fresh_frame(&session), "hover {step}");
+    }
+    session.pointer_hover(node, false, false);
+    session.pointer_down(node, false);
+    let rest = session.frame_draw_list();
+    let mut last = rest.clone();
+    for step in 1..=8 {
+        let to = Point::new(
+            node.x + 1.5 * f64::from(step),
+            node.y - 2.0 * f64::from(step),
+        );
+        session.pointer_hover(to, false, false);
+        let before = tessellated(&session);
+        let frame = session.frame_draw_list();
+        assert!(tessellated(&session) - before <= 1, "drag {step}");
+        assert_eq!(frame, fresh_frame(&session), "drag {step}");
+        last = frame;
+    }
+    assert_ne!(last, rest, "the drag reshaped the path");
+    session.pointer_up(Point::new(node.x + 12.0, node.y - 16.0), false, false);
+    assert_ne!(session.document.path(id).unwrap().anchors[1].point, node);
+    assert_eq!(session.frame_draw_list(), fresh_frame(&session));
+}
+
+/// A hover that lights another object, and a selection change, tessellate nothing: only the
+/// decorations are new.
+#[test]
+fn a_hover_and_a_selection_change_tessellate_nothing() {
+    let (mut session, _, centre) = with_a_plain_path_selected();
+    let _ = session.frame_draw_list();
+    let before = tessellated(&session);
+    session.pointer_hover(centre, false, false);
+    let frame = session.frame_draw_list();
+    assert_eq!(frame, fresh_frame(&session));
+    let other = session.render_objects()[7].id();
+    session.selection.set(&[other]);
+    let frame = session.frame_draw_list();
+    assert_eq!(frame, fresh_frame(&session));
+    assert_eq!(tessellated(&session), before);
 }
 
 /// The artwork the session's own read path builds now (kept or built).

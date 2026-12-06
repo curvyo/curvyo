@@ -14,7 +14,7 @@ use curvyo_render_core::{
 use curvyo_document_core::{ObjectSnapshot, PathSnapshot, ViewTransform};
 
 use super::reference_view::{reference_box_list, reference_marks_list};
-use super::view_cull::{VisibleRect, in_view};
+use super::view_cull::VisibleRect;
 use super::{Session, Tool};
 
 impl Session {
@@ -96,15 +96,27 @@ impl Session {
             .retain_only(&objects.iter().map(ObjectSnapshot::id).collect());
         // Only what the canvas can show is tessellated (`specs/0126-performance-pass` phase 4);
         // the pattern entries above stay for the objects out of view.
-        self.artwork_of(&in_view(objects, guides, visible), guides, view)
+        // A picture of its own (no visible rectangle) leaves the frame's kept layers alone.
+        match visible {
+            Some(visible) => self.artwork_of(
+                &self.in_view_of_read(objects, guides, visible),
+                guides,
+                view,
+                true,
+            ),
+            None => self.artwork_of(objects, guides, view, false),
+        }
     }
 
-    /// The artwork of `objects`, every one of them tessellated.
+    /// The artwork of `objects`, every one of them drawn; `frame` says that it is the canvas
+    /// frame's, whose unchanged plain objects are not tessellated again
+    /// ([`curvyo_render_core::ArtworkCache`]).
     pub(super) fn artwork_of(
         &self,
         objects: &[ObjectSnapshot],
         guides: &std::collections::HashSet<curvyo_document_core::NodeId>,
         view: ViewTransform,
+        frame: bool,
     ) -> DrawList {
         // A pattern fill is drawn as its pieces under the shape's stroke (ADR 0029 §7).
         fn drawn<'o>(session: &Session, part: &'o [ObjectSnapshot]) -> Cow<'o, [ObjectSnapshot]> {
@@ -137,13 +149,25 @@ impl Session {
                 all.extend(marked);
                 std::borrow::Cow::Owned(all)
             };
-        curvyo_render_core::build_artwork_clipped(
-            &drawn(self, &objects),
-            &guides,
-            &|id| laser.contains(&id),
-            view,
-            &plan,
-        )
+        let drawn = drawn(self, &objects);
+        if frame {
+            curvyo_render_core::build_artwork_cached(
+                &drawn,
+                &guides,
+                &|id| laser.contains(&id),
+                view,
+                &plan,
+                &mut self.artwork_cache.borrow_mut(),
+            )
+        } else {
+            curvyo_render_core::build_artwork_clipped(
+                &drawn,
+                &guides,
+                &|id| laser.contains(&id),
+                view,
+                &plan,
+            )
+        }
     }
 
     /// Builds this frame's draw list from the document's current state,
@@ -418,10 +442,10 @@ impl Session {
                     })
                 })
                 .collect();
-            list.extend(swap.ghost_shown(&ghost_objects, view, |old| self.ghost_shown(old)));
+            list.extend(self.drag_ghost_list(&swap, &ghost_objects, view));
         } else {
             // A clip group leaves the ghost of its visible region (`0067` criterion 9).
-            list.extend(swap.ghost_shown(&objects, view, |old| self.ghost_shown(old)));
+            list.extend(self.drag_ghost_list(&swap, &objects, view));
         }
         list.extend(clone_previews);
         // The texts on a carrier the Node tool drags follow it in the same frame (`0080`
