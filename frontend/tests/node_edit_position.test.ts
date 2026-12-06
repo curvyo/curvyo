@@ -33,5 +33,5 @@ test("a refused text says why and a taken one says nothing", () => {
 
 test("the canvas and the rail tell the keys of the node walk", () => {
   assert.equal(NODE_CANVAS_DESCRIPTION, "Tab moves between nodes. Enter edits the position.");
-  assert.equal(NODE_KEYS_TOOLTIP, "Arrows nudge 1 mm, Shift 10 mm. Tab selects the next node. Ctrl+A selects all.");
+  assert.equal(NODE_KEYS_TOOLTIP, "Arrows nudge 1 mm, Shift 10 mm. Tab selects the next node. Ctrl+A selects all. Alt+drag: lasso.");
 });

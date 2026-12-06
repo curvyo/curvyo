@@ -28,7 +28,7 @@ import type { GroupingCommands } from "@/hooks/useGrouping";
 import { MAC } from "@/hooks/useHistory";
 import type { RailCommands } from "@/hooks/useRailCommands";
 import type { Tool } from "@/hooks/useEditorSession";
-import { NODE_KEYS_TOOLTIP, SELECT_KEYS_TOOLTIP } from "@/lib/nudgeText";
+import { SELECT_KEYS_TOOLTIP, nodeToolMutedLines } from "@/lib/nudgeText";
 import { TOOLTIP_CLASS } from "@/components/ui/tooltip";
 
 interface ToolRailProps {
@@ -74,8 +74,8 @@ interface ToolButtonProps {
   shortcut?: string;
   /** An optional second tooltip line (the modifiers of the tool). */
   hint?: string;
-  /** An optional muted last line (the keys that act on the tool's selection). */
-  keys?: string;
+  /** Optional muted last lines (the keys that act on the tool's selection). */
+  keys?: string | string[];
   icon: React.ReactNode;
   onSelect: (tool: Tool) => void;
   onReturnFocus: () => void;
@@ -131,7 +131,12 @@ function ToolButton({
         >
           <div>{shortcut ? `${label} (${shortcut})` : label}</div>
           {hint && <div>{hint}</div>}
-          {keys && <div className="text-muted-foreground">{keys}</div>}
+          {keys &&
+            [keys].flat().map((line) => (
+              <div key={line} className="text-muted-foreground">
+                {line}
+              </div>
+            ))}
         </Tooltip.Content>
       </Tooltip.Portal>
     </Tooltip.Root>
@@ -223,7 +228,7 @@ export function ToolRail({
               label="Node tool"
               shortcut="N"
               hint="Drag a node to move it, a segment to bend it. Shift: one axis"
-              keys={NODE_KEYS_TOOLTIP}
+              keys={nodeToolMutedLines(navigator.platform)}
               icon={<MousePointer2 {...RAIL_GLYPH} />}
               onSelect={onSelect}
               onReturnFocus={onReturnFocus}
