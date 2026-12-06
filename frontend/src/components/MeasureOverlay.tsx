@@ -3,6 +3,7 @@ import { Unlink } from "lucide-react";
 import { SMALL_GLYPH } from "@/components/ui/looks";
 import type { WasmSession } from "@/lib/editorSession";
 import { chipPlace, EMPTY_MEASURE_VIEW, readMeasureView, type MeasureChip, type MeasureLabel } from "@/lib/measureView";
+import { watchSession } from "@/lib/sessionWatch";
 
 /** The 2px `--dim-halo` around dimension text, as the Sketch dimensions draw it. */
 const HALO = "0 0 2px var(--dim-halo), 0 0 2px var(--dim-halo), 0 0 2px var(--dim-halo)";
@@ -16,18 +17,14 @@ const AT = (x: number, y: number): CSSProperties => ({ left: 0, top: 0, transfor
 export function MeasureOverlay({ getSession, measuring }: { getSession: () => WasmSession | null; measuring: boolean }) {
   const [view, setView] = useState(EMPTY_MEASURE_VIEW);
   useEffect(() => {
-    let frame = 0;
     let previous = "";
-    const tick = () => {
-      const next = getSession()?.measure_view_json() ?? "";
+    return watchSession(getSession, (session) => {
+      const next = session?.measure_view_json() ?? "";
       if (next !== previous) {
         previous = next;
         setView(readMeasureView(next));
       }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    });
   }, [getSession]);
   return <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden" data-measure-overlay="">
     {view.dimensions.map((label, index) => <DimensionText key={`${label.id}:${index}`} label={label} />)}

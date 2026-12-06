@@ -5,6 +5,7 @@ import { decodeFitCue, type FitCue } from "@/lib/fixtureRows";
 import { type FieldNotice, noticeMs } from "@/lib/fixtureSets";
 import { decodeFixturesText, type FixturesView } from "@/lib/fixturesView";
 import { type FixtureRun, type FixtureSetCommands, useFixtureSetCommands } from "@/hooks/useFixtureSets";
+import { watchSession } from "@/lib/sessionWatch";
 
 /** What the Fixtures block reads from the editor: the session and its re-read signal. */
 export interface FixturesEditor {
@@ -93,18 +94,14 @@ export function useFixtures(editor: FixturesEditor): FixturesApi {
   // it is read once per frame and a state change follows only a change of its text.
   const [cueText, setCueText] = useState("null");
   useEffect(() => {
-    let frame = 0;
     let previous = "null";
-    const tick = () => {
-      const next = getSession()?.fixture_fit_cue_json() ?? "null";
+    return watchSession(getSession, (session) => {
+      const next = session?.fixture_fit_cue_json() ?? "null";
       if (next !== previous) {
         previous = next;
         setCueText(next);
       }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    });
   }, [getSession]);
   const fitCue = useMemo(() => decodeFitCue(cueText), [cueText]);
 

@@ -309,7 +309,10 @@ mod tests {
         let mut tracked = drawn();
         let pause = tracked.handwriting_pause();
         assert!(tracked.set_handwriting_pause_if_changed(pause));
-        assert!(!tracked.needs_frame(), "the same pause every frame is no change");
+        assert!(
+            !tracked.needs_frame(),
+            "the same pause every frame is no change"
+        );
         assert!(tracked.set_handwriting_pause_if_changed(pause + 1.5));
         assert!(tracked.needs_frame(), "a new pause is one");
         assert!((tracked.handwriting_pause() - pause - 1.5).abs() < 1e-9);

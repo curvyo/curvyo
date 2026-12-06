@@ -68,3 +68,40 @@ at rest costs 19 to 26 ms and a drag frame 18 to 24 ms; they did not change.
 - Open: 0.45 s native (unpack 0.26 s, the rest validation), before the first frame.
 - Not slow: the 16 pictures are in the asset store only, no object draws them, so nothing is
   decoded or uploaded.
+
+## Idle CPU (2026-12-06)
+
+An editor with nothing happening must do (almost) nothing. Measured in headless Chromium
+(SwiftShader, 1600 x 1000, `patches.curvyo` open, 10 s at rest, CPU of all browser processes from
+`/proc`; the GPU process is the software rasteriser):
+
+| | Before | After |
+|---|---|---|
+| Frames submitted to the GPU | every frame (about 20 per s, limited by the rasteriser) | 0 |
+| All processes, ms of CPU per s | 3 758 (GPU process 3 606, renderer 148) | 166 (GPU process 20, renderer 145) |
+| Main thread JS, ms per s | 64 | 16 |
+
+Causes:
+
+1. **Two per-frame host calls took the session mutably** and so bumped the frame generation every
+   frame (`frame_gate.rs`): `set_handwriting_pause` (the pen feed, every frame) and
+   `take_handwriting_notice` (the handwriting frame hook), plus `recovery_changed` (the recovery
+   timer, every 250 ms). The frame loop therefore drew and submitted a full frame all the time, on
+   any document. `TrackedSession::set_handwriting_pause_if_changed`, `take_handwriting_notice_quiet`
+   and `recovery_changed_quiet` keep the generation still. Find such a call with the probe's change
+   sites: `take_change_sites()` on an idle session must be empty.
+2. **Thirteen overlays and hooks each ran their own `requestAnimationFrame` loop** that asked the
+   session for a JSON text every frame (pages, placed pages, labels, presence, crop bar, gradient,
+   fixture cue ...), which re-read the document's manufacturing records at 60 Hz. They now share
+   one loop (`lib/sessionWatch.ts`) that reads only when `frame_state`'s generation or the session
+   changed, or every frame while a sync link is up (presence arrives without a document change).
+
+What is left at rest: the render loop's `frame_state` call and the rulers' loop (cheap, every
+frame), two 50 ms timers (the sync clock and the workspace hand-outs, `useCollaboration`,
+`useWorkspaceSync`), a 250 ms recovery and workspace timer, a 1 s dirty read, and the browser's own
+60 Hz frame production while a `requestAnimationFrame` callback is pending (about 70 ms per s of
+main thread in Chromium).
+
+Measure it on a machine: `tools/perf/measure.py --desktop` (add `WEBKIT_DISABLE_DMABUF_RENDERER=1`
+where the driver needs it) and read the `idle-empty` scenario's frames and CPU columns, or open the
+file and watch `top -H -p $(pgrep curvyo-app)` for ten seconds.

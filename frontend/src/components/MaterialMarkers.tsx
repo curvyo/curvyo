@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { WasmSession } from "@/lib/editorSession";
 import { decodeMaterialMarkersText, type MaterialMarker } from "@/lib/outputView";
+import { watchSession } from "@/lib/sessionWatch";
 
 /**
  * The markers of a CNC height map's warnings (`specs/0161-cnc-output` criterion 110, UX 24.3):
@@ -15,18 +16,14 @@ import { decodeMaterialMarkersText, type MaterialMarker } from "@/lib/outputView
 export function MaterialMarkers({ getSession }: { getSession: () => WasmSession | null }) {
   const [markers, setMarkers] = useState<MaterialMarker[]>([]);
   useEffect(() => {
-    let frame = 0;
     let previous = "";
-    const tick = () => {
-      const text = getSession()?.cnc_material_markers_json() ?? "[]";
+    return watchSession(getSession, (session) => {
+      const text = session?.cnc_material_markers_json() ?? "[]";
       if (text !== previous) {
         previous = text;
         setMarkers(decodeMaterialMarkersText(text));
       }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    });
   }, [getSession]);
   return (
     <>

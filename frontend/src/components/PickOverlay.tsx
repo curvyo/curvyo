@@ -4,6 +4,7 @@ import { PickGlyph } from "@/components/panel/PickGlyph";
 import type { WasmSession } from "@/lib/editorSession";
 import { chipGlyphs, chipWidth, decodePickMarks, frameOffset } from "@/lib/pickOverlay";
 import { PICK_COLOUR } from "@/lib/picks";
+import { watchSession } from "@/lib/sessionWatch";
 
 /**
  * The picks of the selected test grid drawn over the canvas (`specs/0146` criterion 8, `ux-notes.md`
@@ -14,18 +15,14 @@ import { PICK_COLOUR } from "@/lib/picks";
 export function PickOverlay({ getSession }: { getSession: () => WasmSession | null }) {
   const [json, setJson] = useState("[]");
   useEffect(() => {
-    let frame = 0;
     let previous = "";
-    const tick = () => {
-      const next = getSession()?.pick_marks_json() ?? "[]";
+    return watchSession(getSession, (session) => {
+      const next = session?.pick_marks_json() ?? "[]";
       if (next !== previous) {
         previous = next;
         setJson(next);
       }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    });
   }, [getSession]);
   const marks = decodePickMarks(json);
   if (marks.length === 0) return null;

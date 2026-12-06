@@ -3,6 +3,7 @@ import { GLYPH } from "@/components/ui/looks";
 import { type ComponentType, useEffect, useState } from "react";
 
 import type { WasmSession } from "@/lib/editorSession";
+import { watchSession } from "@/lib/sessionWatch";
 
 /** One other participant's marks, in canvas CSS pixels (the session's `presence_marks_json`). */
 interface PeerMark {
@@ -48,15 +49,13 @@ export function PresenceOverlay({ getSession }: { getSession: () => WasmSession 
   const [marks, setMarks] = useState<PeerMark[]>([]);
   useEffect(() => {
     let last = "[]";
-    let frame = requestAnimationFrame(function read() {
-      frame = requestAnimationFrame(read);
-      const text = getSession()?.presence_marks_json() ?? "[]";
+    return watchSession(getSession, (session) => {
+      const text = session?.presence_marks_json() ?? "[]";
       if (text !== last) {
         last = text;
         setMarks(JSON.parse(text) as PeerMark[]);
       }
     });
-    return () => cancelAnimationFrame(frame);
   }, [getSession]);
   if (marks.length === 0) {
     return null;

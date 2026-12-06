@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import type { WasmSession } from "@/lib/editorSession";
 import { decodeUserOriginMarks, type UserOriginMarks as Marks } from "@/lib/outputView";
+import { watchSession } from "@/lib/sessionWatch";
 
 /**
  * The user origin on the laser canvas (`specs/0118` criterion 32, UX notes W46, W47): a 4 px square
@@ -12,18 +13,14 @@ import { decodeUserOriginMarks, type UserOriginMarks as Marks } from "@/lib/outp
 export function UserOriginMarks({ getSession }: { getSession: () => WasmSession | null }) {
   const [marks, setMarks] = useState<Marks>({ cross: null, box: null });
   useEffect(() => {
-    let frame = 0;
     let previous = "";
-    const tick = () => {
-      const text = getSession()?.user_origin_marks_json() ?? "";
+    return watchSession(getSession, (session) => {
+      const text = session?.user_origin_marks_json() ?? "";
       if (text !== previous) {
         previous = text;
         setMarks(decodeUserOriginMarks(text));
       }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    });
   }, [getSession]);
   if (marks.cross === null && marks.box === null) return null;
   return (
