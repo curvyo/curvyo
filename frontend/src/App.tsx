@@ -8,6 +8,7 @@ import { CanvasArea } from "@/components/CanvasArea";
 import { FontPreview } from "@/components/fontPreview/FontPreview";
 import { PenProbe } from "@/components/PenProbe";
 import { LibraryPreview } from "@/components/LibraryPreview";
+import { MILLIMETRES, barLengthOf } from "@/lib/barLength";
 import { useLibraryPane } from "@/lib/libraryStore";
 import { LibraryBrowser } from "@/components/libraryBrowser/LibraryBrowser";
 import { useLibraryBrowser } from "@/hooks/useLibraryBrowser";
@@ -119,6 +120,11 @@ function Editor() {
   const railCommands = useRailCommands(editor);
   const closePathState = useClosePathState(editor);
   const documentPanel = useDocumentPanel(editor);
+  // The lengths of the operation bars in the display unit (`0172` criterion 99).
+  const barLength = useMemo(() => {
+    const session = editor.getSession();
+    return session ? barLengthOf(session) : MILLIMETRES;
+  }, [editor.getSession, documentPanel.view.unit]);
   const panelOpen = usePanelOpen(editor.getSession);
   const setPanelOpen = panelOpen.setOpen;
   useEffect(() => {
@@ -460,6 +466,7 @@ function Editor() {
           {(editor.tool === "node" || editor.tool === "select") && editor.simplify.view.open ? (
             <SimplifyBar
               api={editor.simplify}
+              barLength={barLength}
               onApplied={(text) => {
                 if (text !== null) editor.showHistoryNotice(text, 5000, "canvas", "status");
               }}
@@ -469,6 +476,7 @@ function Editor() {
           {(editor.tool === "node" || editor.tool === "select") && editor.smartSimplify.view.open ? (
             <SmartSimplifyBar
               api={editor.smartSimplify}
+              barLength={barLength}
               onApplied={(text) => {
                 if (text !== null) editor.showHistoryNotice(text, 5000, "canvas", "status");
               }}
@@ -478,6 +486,7 @@ function Editor() {
           {(editor.tool === "node" || editor.tool === "select") && editor.smallPaths.view.open ? (
             <RemoveSmallPathsBar
               api={editor.smallPaths}
+              barLength={barLength}
               onApplied={(text) => {
                 if (text !== null) editor.showHistoryNotice(text, 5000, "canvas", "status");
               }}

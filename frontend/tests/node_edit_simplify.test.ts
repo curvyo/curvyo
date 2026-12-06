@@ -72,3 +72,23 @@ test("the Tolerance field steps 0.01 mm, Shift 0.1, Ctrl 0.001 (ux-notes 6.2)", 
   assert.equal(centreFieldStep(SIMPLIFY_FIELD, 0.1, 1, "coarse"), 0.2);
   assert.equal(centreFieldStep(SIMPLIFY_FIELD, 0.1, 1, "fine"), 0.101);
 });
+
+// Criterion 99: the bar lengths in the display unit (the number logic is Rust's, tested in
+// `curvyo-ui-core/src/bar_length.rs`; here the words that carry the unit).
+import { MILLIMETRES, nameInUnit, unitWord } from "../src/lib/barLength.ts";
+
+test("the bar length names the display unit and keeps millimetres unchanged", () => {
+  assert.equal(unitWord("in"), "inches");
+  assert.equal(unitWord("cm"), "centimetres");
+  assert.equal(nameInUnit("Tolerance, millimetres", "in"), "Tolerance, inches");
+  assert.equal(nameInUnit(SIMPLIFY_FIELD.name, "mm"), "Tolerance, millimetres");
+  assert.equal(MILLIMETRES.text(0.1), "0.1");
+  assert.deepEqual(MILLIMETRES.parse("0", 0.001, 10), { mm: 0.001, limited: true });
+  assert.equal(MILLIMETRES.parse("abc", 0.001, 10), null);
+});
+
+test("the readouts take the display unit's text", () => {
+  const inches = { symbol: "in", text: (mm: number) => (mm / 25.4).toFixed(4), parse: () => null };
+  assert.equal(deviationReadout(0.1, inches), "Max deviation 0.0039 in");
+  assert.equal(deviationReadout(0.07), "Max deviation 0.070 mm");
+});

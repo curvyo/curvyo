@@ -3,6 +3,8 @@
  * written once. Rust sends counts, the words are here (the `penText.ts` pattern).
  */
 
+import type { BarLength } from "@/lib/barLength";
+
 function plural(count: number, one: string, many: string): string {
   return count === 1 ? `1 ${one}` : `${count} ${many}`;
 }
@@ -63,8 +65,8 @@ export function nodesReadout(before: number, after: number): string {
 }
 
 /** "Max deviation 0.070 mm"; three decimals. */
-export function deviationReadout(mm: number): string {
-  return `Max deviation ${mm.toFixed(3)} mm`;
+export function deviationReadout(mm: number, length?: BarLength): string {
+  return `Max deviation ${length ? `${length.text(mm)} ${length.symbol}` : `${mm.toFixed(3)} mm`}`;
 }
 
 /** "2 unchanged" for the readout; `null` at zero. */
@@ -128,8 +130,8 @@ export const SMALL_PATHS_FIELD = {
 export const SMALL_PATHS_DEFAULT_MM = 0.5;
 
 /** "Removes 14 of 212 paths"; "Nothing smaller than 0.500 mm" when no path is under the limit. */
-export function smallPathsReadout(removed: number, total: number, thresholdMm: number): string {
-  if (removed === 0) return `Nothing smaller than ${thresholdMm.toFixed(3)} mm`;
+export function smallPathsReadout(removed: number, total: number, thresholdMm: number, length?: BarLength): string {
+  if (removed === 0) return `Nothing smaller than ${length ? `${length.text(thresholdMm)} ${length.symbol}` : `${thresholdMm.toFixed(3)} mm`}`;
   return `Removes ${removed} of ${plural(total, "path", "paths")}`;
 }
 
@@ -240,12 +242,12 @@ export function cornersRemovedReadout(count: number): string | null {
 /** The readout parts of the Smart simplify bar, in order: "Nodes 240 to 168", "Max deviation 0.120 mm",
  * "Reaches 40 nodes" when the slider stops short, the corner sentences and "2 unchanged". The single
  * sentences "Working…", "Too few nodes to reduce." and "Nothing to do" stand alone. */
-export function smartReadoutParts(facts: SmartReadoutFacts): string[] {
+export function smartReadoutParts(facts: SmartReadoutFacts, length?: BarLength): string[] {
   if (facts.working) return ["Working…"];
   if (facts.tooFew) return ["Too few nodes to reduce."];
   const parts: string[] = [];
   if (facts.nodesAfter === facts.nodesBefore) parts.push("Nothing to do");
-  else parts.push(nodesReadout(facts.nodesBefore, facts.nodesAfter), deviationReadout(facts.maxDeviationMm));
+  else parts.push(nodesReadout(facts.nodesBefore, facts.nodesAfter), deviationReadout(facts.maxDeviationMm, length));
   if (facts.reachableNodes > facts.floorNodes) parts.push(`Reaches ${facts.reachableNodes} nodes`);
   const corners = cornersRemovedReadout(facts.cornersRemoved);
   if (corners !== null) parts.push(corners);

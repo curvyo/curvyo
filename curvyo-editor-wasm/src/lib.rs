@@ -78,6 +78,8 @@ mod wasm_background_writer;
 #[cfg(target_arch = "wasm32")]
 mod wasm_backup;
 #[cfg(target_arch = "wasm32")]
+mod wasm_bar_length;
+#[cfg(target_arch = "wasm32")]
 mod wasm_boolean;
 #[cfg(target_arch = "wasm32")]
 mod wasm_centre_lines;

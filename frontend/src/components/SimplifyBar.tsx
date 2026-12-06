@@ -5,6 +5,7 @@ import { CentreField } from "@/components/CentreLinesButton";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { GLYPH, ICON_STROKE, glyphButtonClass } from "@/components/ui/looks";
+import type { BarLength } from "@/lib/barLength";
 import { useDebouncedStatus } from "@/hooks/useDebouncedStatus";
 import type { SimplifyApi } from "@/hooks/useSimplify";
 import { SIMPLIFY_BUTTON_NAME, SIMPLIFY_FIELD, deviationReadout, nodesReadout, readoutIsWarning, simplifyTooltipNote, unchangedReadout } from "@/lib/nodeEditText";
@@ -34,7 +35,7 @@ export function OperationReadout({ parts }: { parts: readonly string[] }) {
  * while open. The Tolerance field, the readout, and at the far right Cancel and Apply; Enter or
  * Ctrl+Enter applies, Escape cancels. The preview itself is the session's.
  */
-export function SimplifyBar({ api, onApplied, onReturnFocus }: { api: SimplifyApi; onApplied: (notice: string | null) => void; onReturnFocus: () => void }) {
+export function SimplifyBar({ api, barLength, onApplied, onReturnFocus }: { api: SimplifyApi; barLength: BarLength; onApplied: (notice: string | null) => void; onReturnFocus: () => void }) {
   const { view } = api;
   const latest = useRef(api);
   useEffect(() => {
@@ -83,7 +84,7 @@ export function SimplifyBar({ api, onApplied, onReturnFocus }: { api: SimplifyAp
     }
   };
   const unchanged = unchangedReadout(view.unchanged);
-  const parts = view.working ? ["Working…"] : [nodesReadout(view.nodesBefore, view.nodesAfter), deviationReadout(view.maxDeviationMm), unchanged].filter((part) => part !== null);
+  const parts = view.working ? ["Working…"] : [nodesReadout(view.nodesBefore, view.nodesAfter), deviationReadout(view.maxDeviationMm, barLength), unchanged].filter((part) => part !== null);
   const readout = useDebouncedStatus(view.working ? "" : parts.join(", "));
   return (
     <div
@@ -96,7 +97,7 @@ export function SimplifyBar({ api, onApplied, onReturnFocus }: { api: SimplifyAp
       style={{ background: "var(--toolbar-bg)", boxShadow: "var(--panel-elevation-shadow)" }}
       onKeyDown={onKeyDown}
     >
-      <CentreField field={{ ...SIMPLIFY_FIELD }} value={view.toleranceMm} onValue={api.setTolerance} onReturnFocus={onReturnFocus} width={TOLERANCE_FIELD_WIDTH} />
+      <CentreField field={{ ...SIMPLIFY_FIELD }} value={view.toleranceMm} barLength={barLength} onValue={api.setTolerance} onReturnFocus={onReturnFocus} width={TOLERANCE_FIELD_WIDTH} />
       <OperationReadout parts={parts} />
       <p role="status" className="sr-only">
         {readout}
