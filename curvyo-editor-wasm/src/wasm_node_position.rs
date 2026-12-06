@@ -39,4 +39,20 @@ impl WasmSession {
     pub fn node_position_set(&mut self, axis: &str, text: &str) -> String {
         self.session.node_position_set(axis, text)
     }
+
+    /// The Divide into value, 2 to 20.
+    #[must_use]
+    pub fn node_divide_parts(&self) -> usize {
+        self.session.node_divide_parts()
+    }
+
+    /// Types `text` into Divide into: `"ok"`, `"invalid:number"` or `"invalid:range"`.
+    pub fn node_divide_set(&mut self, text: &str) -> String {
+        self.session.node_divide_set(text)
+    }
+
+    /// Insert nodes: how many nodes were added (0: nothing happened).
+    pub fn node_insert_nodes(&mut self) -> usize {
+        self.session.node_insert_nodes()
+    }
 }

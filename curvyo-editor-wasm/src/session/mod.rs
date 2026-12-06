@@ -45,6 +45,7 @@ mod clone_view;
 mod clones;
 mod close_path;
 mod cnc;
+mod node_divide;
 mod path_preview;
 mod reverse;
 mod small_paths_preview;
