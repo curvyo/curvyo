@@ -419,6 +419,8 @@ pub const EDIT_STEPS: &[&str] = &[
     "remove_small_paths",
     "clean_up_paths",
     "insert_nodes",
+    "round_corners",
+    "chamfer_corners",
     "delete_keep_shape",
     "split_at_anchor",
     "boolean_union",

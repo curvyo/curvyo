@@ -138,6 +138,7 @@ pub mod slot_drop_text;
 mod uniform_map;
 pub use page_tree_rows::{FixtureTreeRow, PageTree, PlacedPageRow};
 mod clean_up_plan;
+mod corner_round_plan;
 mod layer_text;
 mod linked_clone;
 mod marquee;
@@ -428,6 +429,10 @@ pub use clip::{
     visible_pieces,
 };
 pub use clip_visible::{GroupVisible, LeafBox, VisibleMember};
+pub use corner_round_plan::{
+    CORNER_RADIUS_RANGE_MM, DEFAULT_CORNER_RADIUS_MM, RoundCornersPlan, corner_nodes_selected,
+    plan_round_corners,
+};
 pub use extensions::{
     ExtensionSettings, active_extension_settings, generate_object, manifest, manifests, notice,
     set_active_extension_settings,
