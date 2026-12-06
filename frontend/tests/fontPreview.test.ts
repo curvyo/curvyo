@@ -407,3 +407,25 @@ test("criterion 14: a tile's tag line room and its keys", () => {
   assert.equal(tileTagKey("F2", true), "enter-line");
   assert.equal(tileTagKey("Delete", false), null);
 });
+
+test("an empty queue drops the jobs not started, and a later queue runs again", async () => {
+  const idle: (() => void)[] = [];
+  const runner = createPrerenderer((run) => idle.push(run));
+  const ran: string[] = [];
+  const job = (name: string) => async () => {
+    ran.push(name);
+  };
+  runner.schedule([job("a"), job("b"), job("c")]);
+  idle.shift()?.();
+  runner.schedule([]);
+  assert.equal(runner.pending(), 0, "a typed key cancels what its sample made stale");
+  await Promise.resolve();
+  await Promise.resolve();
+  idle.shift()?.();
+  assert.deepEqual(ran, ["a"]);
+  assert.equal(idle.length, 0, "nothing left to wait for");
+  runner.schedule([job("y")]);
+  assert.equal(idle.length, 1);
+  idle.shift()?.();
+  assert.deepEqual(ran, ["a", "y"]);
+});

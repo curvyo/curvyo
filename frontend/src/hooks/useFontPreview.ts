@@ -2,7 +2,7 @@
 // decisions 4 and 5): open or closed (the page store), the sample with the rule that follows the
 // selected text, the size, the split or full choice and the dragged split, these and the typed
 // sample kept per user.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useRef, useState } from "react";
 
 import { useFontPreviewState } from "@/hooks/useFontPreviewState";
 import { type PreviewState, setPreviewOpen } from "@/lib/fontPreviewStore";
@@ -14,7 +14,8 @@ import {
   withRecent,
   writePreviewPrefs,
 } from "@/lib/fontPreviewState";
-import { prerenderTiles } from "@/lib/previewFaces";
+import { PREPARE_AFTER_MS } from "@/lib/fontPreviewPrerender";
+import { cancelPrerender, prerenderTiles } from "@/lib/previewFaces";
 
 export interface FontPreviewApi {
   store: PreviewState;
@@ -73,22 +74,34 @@ export function useFontPreview(source: SampleSource): FontPreviewApi {
     const next = followedSample(last.current, now);
     last.current = now;
     if (next !== null) {
-      setSample(next);
+      // As a transition: the line changes with every typed key, and the editor must not render
+      // between a key and its frame for a field that is seldom open.
+      startTransition(() => setSample(next));
     }
   }, [source.node, source.sample]);
 
   // The Fonts tab lists families: their first tiles are prepared in the background, so the
   // preview opens with them drawn (customer report 2026-10-23). The open grid prepares its own.
+  // The sample follows the edited text's line, so it changes with every typed key: the tiles are
+  // prepared once it rests, and the ones a newer sample made stale are dropped, or every key drew
+  // up to 96 tiles nobody sees (`docs/guides/editor-performance.md`, "Text input").
   const { open, listing } = store;
   useEffect(() => {
-    if (!open) {
+    if (open) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
       prerenderTiles(
         listing.families.map((entry) => entry.family.faces[0]),
         (face) => sample || face.family,
         null,
         () => {},
       );
-    }
+    }, PREPARE_AFTER_MS);
+    return () => {
+      window.clearTimeout(timer);
+      cancelPrerender();
+    };
   }, [open, listing, sample]);
 
   const typeSample = useCallback(

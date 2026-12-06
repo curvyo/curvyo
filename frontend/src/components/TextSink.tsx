@@ -5,7 +5,6 @@
 import { useEffect, useLayoutEffect } from "react";
 
 import type { TextApi } from "@/hooks/useText";
-import { clampSinkPoint } from "@/lib/pageScroll";
 
 interface TextSinkProps {
   text: TextApi;
@@ -15,38 +14,15 @@ interface TextSinkProps {
 }
 
 export function TextSink({ text, mounted }: TextSinkProps) {
-  const { sinkRef, sinkValue, sinkPoint, bar, editing } = text;
+  const { sinkRef, mirrorSink, bar, editing } = text;
 
-  // The value is set here only, never as `defaultValue`: React writes that prop again on every
-  // render, and WebKitGTK (the Linux desktop build) then puts the caret back at 0, so Backspace
-  // found nothing to delete.
+  // The value is written by `mirrorSink` only (after every message of the sink and every sync),
+  // never as `defaultValue`: React writes that prop again on every render, and WebKitGTK (the
+  // Linux desktop build) then puts the caret back at 0, so Backspace found nothing to delete.
+  // `editing` and `mounted`: a sink mounted after the value arrived takes it too.
   useLayoutEffect(() => {
-    const sink = sinkRef.current;
-    if (!sink || !sinkValue) {
-      return;
-    }
-    if (sink.value !== sinkValue.text) {
-      sink.value = sinkValue.text;
-    }
-    // Scalar positions to UTF-16 offsets.
-    const units = (scalars: number) =>
-      Array.from(sinkValue.text).slice(0, scalars).join("").length;
-    sink.setSelectionRange(units(sinkValue.start), units(sinkValue.end));
-    // `editing` and `mounted`: a sink mounted after the value arrived takes it too.
-  }, [sinkRef, sinkValue, editing, mounted]);
-
-  // The sink follows the caret but stays inside the canvas box: a focused field past the view made
-  // the webview scroll the whole app to reveal it (customer report 2026-10-24).
-  useLayoutEffect(() => {
-    const sink = sinkRef.current;
-    const box = sink?.offsetParent;
-    if (!sink || !(box instanceof HTMLElement)) {
-      return;
-    }
-    const point = clampSinkPoint(sinkPoint, box.clientWidth, box.clientHeight);
-    sink.style.left = `${point.x}px`;
-    sink.style.top = `${point.y}px`;
-  }, [sinkRef, sinkPoint, editing, mounted]);
+    mirrorSink();
+  }, [mirrorSink, editing, mounted]);
 
   const { onBeforeInput, ...handlers } = text.sinkHandlers;
   useEffect(() => {
