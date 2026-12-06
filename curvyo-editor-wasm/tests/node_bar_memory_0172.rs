@@ -15,7 +15,7 @@ fn wavy(document: &Document, base: u64, y: f64, count: u64) {
             )
         })
         .collect();
-    document.create_path(&anchors, false);
+    let _ = document.create_path(&anchors, false);
 }
 
 fn session(paths: u64) -> Session {

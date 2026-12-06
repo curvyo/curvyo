@@ -137,6 +137,7 @@ fn first_or_last(paths: &[PathSnapshot], forward: bool) -> TabStep {
 }
 
 #[cfg(test)]
+#[allow(clippy::cast_precision_loss, clippy::needless_range_loop)]
 mod tests {
     use curvyo_document_core::{Document, NewAnchor, Point};
 
@@ -196,8 +197,12 @@ mod tests {
         let document = Document::new(1);
         let (closed, cids) = make(&document, 100, 5, true);
         let last = (closed.id, cids[4]);
-        let (anchor, number, wrapped) =
-            selected(tab_step(&[closed.clone()], &[last], Some(last), true));
+        let (anchor, number, wrapped) = selected(tab_step(
+            std::slice::from_ref(&closed),
+            &[last],
+            Some(last),
+            true,
+        ));
         assert_eq!((anchor, number, wrapped), (cids[0], 1, true));
         let first = (closed.id, cids[0]);
         let (anchor, number, wrapped) = selected(tab_step(&[closed], &[first], Some(first), false));
@@ -206,7 +211,7 @@ mod tests {
         let (open, oids) = make(&document, 200, 5, false);
         let end = (open.id, oids[4]);
         assert_eq!(
-            tab_step(&[open.clone()], &[end], Some(end), true),
+            tab_step(std::slice::from_ref(&open), &[end], Some(end), true),
             TabStep::End { number: 5, of: 5 }
         );
         let start = (open.id, oids[0]);
@@ -243,7 +248,8 @@ mod tests {
         let document = Document::new(1);
         let (a, ids) = make(&document, 100, 10, false);
         let marquee = [(a.id, ids[7]), (a.id, ids[3]), (a.id, ids[5])];
-        let (anchor, number, _) = selected(tab_step(&[a.clone()], &marquee, None, true));
+        let (anchor, number, _) =
+            selected(tab_step(std::slice::from_ref(&a), &marquee, None, true));
         assert_eq!((anchor, number), (ids[4], 5));
         let (anchor, _, _) = selected(tab_step(&[a], &marquee, None, false));
         assert_eq!(anchor, ids[2]);

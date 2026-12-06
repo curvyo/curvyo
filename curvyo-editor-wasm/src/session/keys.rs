@@ -126,6 +126,12 @@ pub enum KeyOutcome {
     /// Enter started text edit mode (`specs/0074-text-objects` criterion 10): the host focuses
     /// the input sink.
     TextEditStarted,
+    /// Tab or Shift+Tab selected another node of the Node tool's editing set (`0172` criterion
+    /// 83); the pan, if any, is done.
+    NodeStepped,
+    /// Enter in the Node tool with nodes selected: the host puts the focus in the X field
+    /// (`0172` criterion 84).
+    FocusPosition,
     /// The key was taken from the page and did nothing (Tab during a Pen drag, `0072` criterion
     /// 14).
     Consumed,
@@ -144,6 +150,8 @@ impl KeyOutcome {
             Self::PenEntryOpened => "pen-entry",
             Self::TextEditStarted => "text-edit",
             Self::Consumed => "consumed",
+            Self::NodeStepped => "node-step",
+            Self::FocusPosition => "focus-position",
             Self::ToolChanged => "tool",
             Self::EntryOpened => "entry",
             Self::Deleted => "deleted",
@@ -351,6 +359,7 @@ impl Session {
             offset_dragging: self.tool == Tool::Offset && self.offset_drag_in_flight(),
             nodes_selected: !self.node.selection().node_pairs().is_empty(),
             preview_open: self.path_preview_held(),
+            node_editing: self.tool == Tool::Node && self.node_has_editable_nodes(),
         }
     }
 
@@ -479,6 +488,8 @@ impl Session {
             KeyAction::Reorder(how) => self.reorder_selection(how),
             KeyAction::NudgeNodes(arrow) => self.nudge_key(arrow, &input, true),
             KeyAction::Nudge(arrow) => self.nudge_key(arrow, &input, false),
+            KeyAction::StepNode { forward } => self.node_tab_walk(forward),
+            KeyAction::FocusPosition => KeyOutcome::FocusPosition,
         }
     }
 
@@ -880,6 +891,7 @@ mod tests {
             offset_dragging: false,
             nodes_selected: false,
             preview_open: false,
+            node_editing: false,
         }
     }
 
