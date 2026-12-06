@@ -32,3 +32,7 @@ frontend/public/fonts/**/*.txt -text
 *.onnx binary
 # The OCR alphabet is hashed byte for byte (ADR 0028 §5).
 frontend/public/models/**/*.txt -text
+
+# The ADR index is an add-only list of rows: when two branches add a row at the same place, keep
+# both instead of stopping with a conflict (scripts/check_docs.py fails if a row is missing).
+docs/adr/index.md merge=union

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Checks the documentation tree: unique spec and ADR numbers, every ADR file in the ADR index,
-and relative Markdown links that resolve. Run from the repository root; exits 1 on any finding."""
+"""Checks the documentation tree: unique spec and ADR ids (old 4-digit numbers and the 4-character
+random ids of `scripts/new_id.py`), unique Frage ids, every ADR file in the ADR index, and relative
+Markdown links that resolve. Run from the repository root; exits 1 on any finding."""
 
 import re
 import sys
@@ -10,6 +11,12 @@ from pathlib import Path
 ROOT = Path(".")
 # Numbers that were already used twice before this check existed (ADR 0013 was written twice).
 KNOWN_DUPLICATES = {("docs/adr", "0013")}
+# A spec folder or ADR file starts with a 4-character id: an old number (0001 to 0178) or a random
+# id from `scripts/new_id.py` (0-9 a-z without i, l, o, u; always at least one letter).
+ID = r"[0-9a-hjkmnp-tv-z]{4}"
+# A question is defined once, as `**Frage <id> (`; old questions have 3-digit numbers and are not
+# checked, new ones have a 4-character id with at least one letter.
+FRAGE_DEFINITION = re.compile(r"\*\*Frage (" + ID + r") \(")
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 FENCE = re.compile(r"^(```|~~~)")
 
@@ -30,10 +37,26 @@ def duplicate_numbers(directory: Path, pattern: str) -> list[str]:
 def adrs_missing_from_index() -> list[str]:
     index = (ROOT / "docs/adr/index.md").read_text(encoding="utf-8")
     problems = []
-    for adr in sorted((ROOT / "docs/adr").glob("[0-9][0-9][0-9][0-9]-*.md")):
+    for adr in sorted((ROOT / "docs/adr").glob("*.md")):
+        if not re.match(r"^" + ID + "-", adr.name):
+            continue
         if f"]({adr.name})" not in index:
             problems.append(f"docs/adr/index.md has no row linking {adr.name}")
     return problems
+
+
+def duplicate_frage_ids() -> list[str]:
+    seen = defaultdict(set)
+    for base in ("docs", "specs"):
+        for md in sorted((ROOT / base).rglob("*.md")):
+            for match in FRAGE_DEFINITION.finditer(md.read_text(encoding="utf-8")):
+                if not match.group(1).isdigit():
+                    seen[match.group(1)].add(str(md))
+    return [
+        f"Frage {frage_id} is defined in {', '.join(sorted(files))}"
+        for frage_id, files in seen.items()
+        if len(files) > 1
+    ]
 
 
 def broken_links() -> list[str]:
@@ -57,8 +80,9 @@ def broken_links() -> list[str]:
 
 def main() -> int:
     findings = (
-        duplicate_numbers(ROOT / "specs", r"^(\d{4})-")
-        + duplicate_numbers(ROOT / "docs/adr", r"^(\d{4})-")
+        duplicate_numbers(ROOT / "specs", r"^(" + ID + r")-")
+        + duplicate_numbers(ROOT / "docs/adr", r"^(" + ID + r")-")
+        + duplicate_frage_ids()
         + adrs_missing_from_index()
         + broken_links()
     )
