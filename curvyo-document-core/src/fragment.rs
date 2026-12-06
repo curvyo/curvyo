@@ -170,7 +170,7 @@ impl Document {
     }
 
     /// The nodes to take: `roots`, and an output page's manufacturing.
-    fn wanted_nodes(
+    pub(crate) fn wanted_nodes(
         &self,
         roots: &[NodeId],
         page: Option<&crate::pages::Page>,
@@ -198,7 +198,7 @@ impl Document {
     }
 
     /// A copy of this document that shares nothing with it.
-    fn private_copy(&self) -> Result<Self, FragmentError> {
+    pub(crate) fn private_copy(&self) -> Result<Self, FragmentError> {
         let bytes = self
             .export_loro_snapshot()
             .map_err(|_| FragmentError::Unreadable)?;
@@ -211,7 +211,7 @@ impl Document {
     /// Deletes every node that is neither under one of `keep` nor an ancestor of one, with the
     /// repair of each removal (ADR 0049, 0022), in one commit of this private copy. Layers stay.
     /// Returns how many linked clones became paths.
-    fn prune_to(&self, keep: &[TreeID]) -> usize {
+    pub(crate) fn prune_to(&self, keep: &[TreeID]) -> usize {
         let tree = self.loro().get_tree(OBJECTS_TREE);
         let keep: HashSet<TreeID> = keep.iter().copied().collect();
         let mut ancestors: HashSet<TreeID> = HashSet::new();
@@ -263,7 +263,7 @@ impl Document {
     /// Releases every text under `roots` whose carrier is not in this private copy any more from
     /// its path (every on-path key deleted, the straight placement kept, as `0080`'s Release), so
     /// no copy names a node of the source. Returns how many; committed in this copy.
-    fn release_orphan_texts(&self, roots: &[TreeID]) -> usize {
+    pub(crate) fn release_orphan_texts(&self, roots: &[TreeID]) -> usize {
         let tree = self.loro().get_tree(OBJECTS_TREE);
         let mut released = 0;
         for &root in roots {
@@ -293,7 +293,7 @@ impl Document {
     /// The roots after the prune, in paint order: each of `wanted` still alive, and each node the
     /// repair made in place of one (a clone of a group becomes a copy of the group), which is
     /// not in `before`.
-    fn live_roots(&self, wanted: &[TreeID], before: &HashSet<TreeID>) -> Vec<TreeID> {
+    pub(crate) fn live_roots(&self, wanted: &[TreeID], before: &HashSet<TreeID>) -> Vec<TreeID> {
         let tree = self.loro().get_tree(OBJECTS_TREE);
         let mut roots = Vec::new();
         walk(&tree, TreeParentId::Root, &mut |node| {
@@ -307,7 +307,7 @@ impl Document {
     }
 
     /// The assets the nodes under `roots` refer to by hash, read from this document's store.
-    fn assets_of(&self, roots: &[TreeID]) -> Vec<(AssetHash, Arc<[u8]>, bool)> {
+    pub(crate) fn assets_of(&self, roots: &[TreeID]) -> Vec<(AssetHash, Arc<[u8]>, bool)> {
         let tree = self.loro().get_tree(OBJECTS_TREE);
         let mut hashes: HashSet<AssetHash> = HashSet::new();
         for &root in roots {
@@ -350,7 +350,7 @@ fn is_under(tree: &LoroTree, node: TreeID, set: &HashSet<TreeID>) -> bool {
 }
 
 /// Every node of the tree.
-fn all_nodes(tree: &LoroTree) -> HashSet<TreeID> {
+pub(crate) fn all_nodes(tree: &LoroTree) -> HashSet<TreeID> {
     let mut nodes = HashSet::new();
     walk(tree, TreeParentId::Root, &mut |node| nodes.insert(node));
     nodes

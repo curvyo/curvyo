@@ -191,6 +191,8 @@ mod bring_content_in_format;
 mod came_from_format;
 #[path = "clean_up_paths_0172.rs"]
 mod clean_up_paths_0172;
+#[path = "clipboard_0175.rs"]
+mod clipboard_0175;
 #[path = "clone_commands.rs"]
 mod clone_commands;
 #[path = "clone_format.rs"]

@@ -28,11 +28,14 @@ pub use curve_kind::{CurveKind, CurveKindError};
 mod affine;
 mod assets;
 mod came_from;
+mod clipboard_paste;
+mod clipboard_take;
 mod copy_roots;
 mod credits;
 mod fragment;
 mod fragment_insert;
 mod fragment_placements;
+pub use clipboard_paste::{PASTE_COMMIT_LABEL, PasteReport, PasteTarget};
 pub use fragment::{Fragment, FragmentError};
 pub use fragment_insert::{
     FragmentReport, FragmentTarget, IMPORT_ELEMENTS_COMMIT_LABEL, IMPORT_ICON_COMMIT_LABEL,
