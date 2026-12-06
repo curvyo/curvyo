@@ -46,12 +46,12 @@ mod clone_view;
 mod clones;
 mod close_path;
 mod cnc;
+mod corner_preview;
 mod node_divide;
 mod node_keep_shape;
 mod path_preview;
 mod reverse;
 mod small_paths_preview;
-mod corner_preview;
 mod smart_preview;
 #[cfg_attr(not(target_arch = "wasm32"), allow(unused_imports))]
 pub use cnc::view3d::{Frame3d, LineVertex};
