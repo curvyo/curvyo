@@ -790,9 +790,11 @@ fn cursor_states_follow_the_gesture_locked_at_press() {
 }
 
 #[test]
-fn the_lasso_cursor_belongs_to_the_select_tool_only() {
+fn the_lasso_cursor_belongs_to_the_select_and_node_tools_only() {
+    // The Node tool arms a closed-area lasso with Alt since `0175` criterion 23 (Frage 557 A),
+    // so it shows the lasso cursor over empty canvas (`node_lasso_tests`).
     let mut s = session();
-    for tool in [Tool::Node, Tool::Pen, Tool::Rectangle, Tool::Ellipse] {
+    for tool in [Tool::Pen, Tool::Rectangle, Tool::Ellipse] {
         s.set_tool(tool);
         hold(&mut s, pt(450.0, 300.0), ALT);
         assert_ne!(s.cursor_hint(), "lasso", "{tool:?}");

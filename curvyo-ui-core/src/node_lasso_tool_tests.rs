@@ -19,8 +19,8 @@ fn pt(x: f64, y: f64) -> Point {
 
 /// Five nodes on a row at x = 0, 20, 40, 60, 80.
 fn row(document: &Document) -> (NodeId, Vec<PathSnapshot>) {
-    let anchors: Vec<NewAnchor> = (0..5)
-        .map(|i| NewAnchor::corner(AnchorId::new(1, i), pt(20.0 * i as f64, 0.0)))
+    let anchors: Vec<NewAnchor> = (0_u32..5)
+        .map(|i| NewAnchor::corner(AnchorId::new(1, u64::from(i)), pt(20.0 * f64::from(i), 0.0)))
         .collect();
     let id = document.create_path(&anchors, false);
     (id, vec![document.path(id).unwrap()])
@@ -147,7 +147,7 @@ fn escape_keeps_the_selection_and_a_short_lasso_is_a_click_on_nothing() {
     tool.select_nodes(vec![(path, AnchorId::new(1, 4))]);
     tool.pointer_down_with_alt(&paths, pt(10.0, -10.0), TOLERANCES, false, true);
     tool.pointer_moved(&paths, pt(50.0, 10.0), false, TOLERANCES.drag_threshold);
-    assert!(tool.lasso().is_some_and(|l| l.armed()));
+    assert!(tool.lasso().is_some_and(crate::NodeLasso::armed));
     assert!(tool.cancel_drag());
     assert!(tool.lasso().is_none());
     assert_eq!(

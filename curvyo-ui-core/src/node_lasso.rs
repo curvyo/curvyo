@@ -288,7 +288,7 @@ mod tests {
         let paths = vec![document.path(id).unwrap()];
         // The area holds the first handle and the middle of the segment, no anchor.
         let area = points(&[(8.0, -2.0), (20.0, -2.0), (20.0, 2.0), (8.0, 2.0)]);
-        assert!(anchors_in_lasso(&paths, &area, TOL).is_empty());
+        assert_eq!(anchors_in_lasso(&paths, &area, TOL), vec![]);
     }
 
     #[test]
@@ -312,10 +312,19 @@ mod tests {
     fn no_anchor_and_a_line_with_no_area_give_empty() {
         let document = Document::new(1);
         let paths = row(&document);
-        assert!(anchors_in_lasso(&[], &points(&[(0.0, 0.0), (1.0, 1.0)]), TOL).is_empty());
-        assert!(anchors_in_lasso(&paths, &points(&[(50.0, 50.0), (60.0, 60.0)]), TOL).is_empty());
-        assert!(anchors_in_lasso(&paths, &[], TOL).is_empty());
-        assert!(anchors_in_lasso(&paths, &points(&[(f64::NAN, 0.0), (1.0, 1.0)]), TOL).is_empty());
+        assert_eq!(
+            anchors_in_lasso(&[], &points(&[(0.0, 0.0), (1.0, 1.0)]), TOL),
+            vec![]
+        );
+        assert_eq!(
+            anchors_in_lasso(&paths, &points(&[(50.0, 50.0), (60.0, 60.0)]), TOL),
+            vec![]
+        );
+        assert_eq!(anchors_in_lasso(&paths, &[], TOL), vec![]);
+        assert_eq!(
+            anchors_in_lasso(&paths, &points(&[(f64::NAN, 0.0), (1.0, 1.0)]), TOL),
+            vec![]
+        );
     }
 
     #[test]

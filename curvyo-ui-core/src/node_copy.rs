@@ -137,10 +137,7 @@ fn take_outline(
     }
     // Runs of consecutive selected indices, in index order.
     let mut runs: Vec<Vec<usize>> = Vec::new();
-    for index in 0..count {
-        if !chosen[index] {
-            continue;
-        }
+    for (index, _) in chosen.iter().enumerate().filter(|&(_, &c)| c) {
         match runs.last_mut() {
             Some(run) if run.last() == Some(&(index - 1)) => run.push(index),
             _ => runs.push(vec![index]),
@@ -216,7 +213,7 @@ mod tests {
         let document = Document::new(1);
         let path = make(&document, 1, &SQUARE, false);
         // Selected in a different order than the path's.
-        let take = take_node_copy(&[path.clone()], &pick(&path, &[3, 1, 2]));
+        let take = take_node_copy(std::slice::from_ref(&path), &pick(&path, &[3, 1, 2]));
         assert_eq!(xs(&take), vec![(vec![10.0, 20.0, 30.0], false)]);
         assert_eq!(take.single_nodes, 0);
     }
@@ -225,11 +222,11 @@ mod tests {
     fn separate_runs_are_separate_subpaths_and_single_nodes_are_counted() {
         let document = Document::new(1);
         let path = make(&document, 1, &SQUARE, false);
-        let take = take_node_copy(&[path.clone()], &pick(&path, &[0, 1, 3]));
+        let take = take_node_copy(std::slice::from_ref(&path), &pick(&path, &[0, 1, 3]));
         assert_eq!(xs(&take), vec![(vec![0.0, 10.0], false)]);
         assert_eq!(take.single_nodes, 1);
-        let none = take_node_copy(&[path.clone()], &pick(&path, &[0, 2, 4]));
-        assert!(none.copy.subpaths.is_empty());
+        let none = take_node_copy(std::slice::from_ref(&path), &pick(&path, &[0, 2, 4]));
+        assert_eq!(none.copy.subpaths, vec![]);
         assert_eq!(none.single_nodes, 3);
     }
 
@@ -242,7 +239,7 @@ mod tests {
             &[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)],
             true,
         );
-        let take = take_node_copy(&[path.clone()], &pick(&path, &[0, 1, 2, 3]));
+        let take = take_node_copy(std::slice::from_ref(&path), &pick(&path, &[0, 1, 2, 3]));
         assert_eq!(take.copy.subpaths.len(), 1);
         assert!(take.copy.subpaths[0].1, "the closed flag is copied");
         assert_eq!(take.copy.node_count(), 4);
@@ -257,10 +254,10 @@ mod tests {
             &[(0.0, 0.0), (10.0, 0.0), (20.0, 0.0), (30.0, 0.0)],
             true,
         );
-        let take = take_node_copy(&[path.clone()], &pick(&path, &[0, 1, 3]));
+        let take = take_node_copy(std::slice::from_ref(&path), &pick(&path, &[0, 1, 3]));
         // Nodes 3, 0, 1 are neighbours over the closing segment, in path order from node 3.
         assert_eq!(xs(&take), vec![(vec![30.0, 0.0, 10.0], false)]);
-        let take = take_node_copy(&[path.clone()], &pick(&path, &[0, 1, 2]));
+        let take = take_node_copy(std::slice::from_ref(&path), &pick(&path, &[0, 1, 2]));
         assert_eq!(xs(&take), vec![(vec![0.0, 10.0, 20.0], false)]);
     }
 
@@ -287,7 +284,7 @@ mod tests {
             false,
         );
         let path = document.path(id).unwrap();
-        let take = take_node_copy(&[path.clone()], &pick(&path, &[0, 1]));
+        let take = take_node_copy(std::slice::from_ref(&path), &pick(&path, &[0, 1]));
         let nodes = &take.copy.subpaths[0].0;
         assert_eq!(nodes[0].handle_in, Vec2::ZERO);
         assert_eq!(nodes[0].handle_out, Vec2::new(5.0, -3.0));
@@ -321,7 +318,7 @@ mod tests {
             )
             .unwrap();
         let path = document.path(id).unwrap();
-        let take = take_node_copy(&[path.clone()], &pick(&path, &[0, 1, 2, 3, 4]));
+        let take = take_node_copy(std::slice::from_ref(&path), &pick(&path, &[0, 1, 2, 3, 4]));
         assert_eq!(
             xs(&take),
             vec![(vec![0.0, 10.0, 10.0], true), (vec![50.0, 60.0], false)]
@@ -332,7 +329,7 @@ mod tests {
     fn outlines_get_fresh_ids() {
         let document = Document::new(1);
         let path = make(&document, 1, &SQUARE, false);
-        let take = take_node_copy(&[path.clone()], &pick(&path, &[1, 2]));
+        let take = take_node_copy(std::slice::from_ref(&path), &pick(&path, &[1, 2]));
         let mut next = 100;
         let outlines = take.copy.outlines(|| {
             next += 1;
@@ -387,7 +384,7 @@ mod tests {
         let path = rounded_rectangle(&document);
         golden(
             "closed_rectangle",
-            &take_node_copy(&[path.clone()], &pick(&path, &[0, 1, 2, 3])),
+            &take_node_copy(std::slice::from_ref(&path), &pick(&path, &[0, 1, 2, 3])),
         );
     }
 
@@ -397,7 +394,7 @@ mod tests {
         let path = make(&document, 1, &SQUARE, false);
         golden(
             "open_run",
-            &take_node_copy(&[path.clone()], &pick(&path, &[1, 2, 3])),
+            &take_node_copy(std::slice::from_ref(&path), &pick(&path, &[1, 2, 3])),
         );
     }
 
@@ -430,7 +427,7 @@ mod tests {
         let path = document.path(id).unwrap();
         golden(
             "compound",
-            &take_node_copy(&[path.clone()], &pick(&path, &[0, 1, 2, 3, 4])),
+            &take_node_copy(std::slice::from_ref(&path), &pick(&path, &[0, 1, 2, 3, 4])),
         );
     }
 
@@ -460,7 +457,7 @@ mod tests {
         let path = document.path(id).unwrap();
         golden(
             "retracted_handle",
-            &take_node_copy(&[path.clone()], &pick(&path, &[0, 1, 2])),
+            &take_node_copy(std::slice::from_ref(&path), &pick(&path, &[0, 1, 2])),
         );
     }
 }

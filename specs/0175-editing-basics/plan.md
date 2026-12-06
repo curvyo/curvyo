@@ -325,6 +325,12 @@ Spiro-control view is not made: `node_paths` gives a Spiro path its control node
 CPU (debug, thread time): copy 3 ms, paste 90 ms for 5 000 nodes in one subpath and in 200 subpaths, against 1 200 ms debug
 and 100 ms release budgets.
 
+**Tester tests amended by the amended spec.** Two earlier tester tests asserted what criterion 23 (Frage 557 A) changed:
+`acceptance_0053_tester::ac5_ctrl_wins_over_shift_and_alt_after_the_press_has_no_effect_of_its_own` (Alt held at the press no
+longer draws the box; the Alt-after-the-press cases stay) and `acceptance_advanced_selection_tester::
+the_lasso_cursor_belongs_to_the_select_and_node_tools_only` (the Node tool shows the lasso cursor under Alt). The tester should
+review both.
+
 **Hand-over to the lead (4.9).** The four "Spec wording for the PO" items of `adrs.md` (1 the Select lasso is a touch line, so
 criterion 23 says "the gesture"; 2 text on path and clone resolution across pages and documents; 3 Spiro and B-spline nodes not
 copied, other targets get a new object; 4 the `0178` menu Paste uses the held copy only) plus items 5 and 6 (criteria 13 and 14,
