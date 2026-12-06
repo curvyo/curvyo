@@ -48,6 +48,7 @@ import { focusMode, useFocusMode } from "@/hooks/useFocusPoint";
 import { NODE_CANVAS_DESCRIPTION } from "@/lib/nodeEditText";
 import { isClick } from "@/lib/focusPoint";
 import { isContextMenuKey } from "@/lib/centreLinesText";
+import { operationBarOpen } from "@/lib/nodeEditText";
 import { type Rect, placeReadout } from "@/lib/readoutPlacement";
 
 /** The readout's constant screen-space offset from its anchor, up and to
@@ -263,7 +264,9 @@ export function Canvas({
           sketch.view.workbench === "sketch" ||
           (editor.tool !== "node" && editor.tool !== "select") ||
           editor.cursorHint === "eyedropper" ||
-          editor.cursorHint === "pick-carrier"
+          editor.cursorHint === "pick-carrier" ||
+          // No menu under a preview (`0172` criterion 98, UX notes D12).
+          operationBarOpen({ simplify: editor.simplify.view.open, smartSimplify: editor.smartSimplify.view.open, smallPaths: editor.smallPaths.view.open, roundCorners: editor.roundCorners.view.open })
         }
         select={{
           shown: editor.tool === "select",
