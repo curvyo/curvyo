@@ -311,6 +311,7 @@ mod part_key;
 pub use part_key::PartKey;
 mod part_paint;
 pub use part_paint::{PaintGroup, PaintRun, PartPaint};
+mod path_clean_up;
 mod path_codec;
 mod path_create;
 mod path_extend;
@@ -505,6 +506,7 @@ pub use node_read::{NodeKind, NodeRead};
 pub use node_registers::{MAX_NAME_CHARS, NodeRegisters, clean_name};
 pub use objects::{CopySource, ObjectEditError};
 pub use offset_write::{OffsetGeometry, OffsetWrite};
+pub use path_clean_up::CleanUpError;
 pub use path_extend::{PathEnd, PathGrowth};
 pub use path_model::{
     AnchorId, AnchorKind, AnchorSnapshot, Color, HandleSlot, NewAnchor, NodeId, PathEditError,
