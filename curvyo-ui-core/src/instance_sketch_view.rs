@@ -215,6 +215,11 @@ pub fn view(
     ids: &[NodeId],
     stepped: &[CloneSnapshot],
 ) -> Option<SketchInstanceView> {
+    // No clone, no row: asked after every command with nothing selected, when the read of
+    // every object below would cost a large project tens of milliseconds for nothing.
+    if ids.is_empty() {
+        return None;
+    }
     let committed = clones_of(document, ids, &[]);
     let first = committed.first()?;
     let root = first.chain.root;
