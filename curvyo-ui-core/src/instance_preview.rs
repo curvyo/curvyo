@@ -1,29 +1,16 @@
 //! A generated object's outline as a path snapshot, for a ghost or a live preview.
 
 use curvyo_document_core::{
-    Affine, Angle, CurveKind, GeneratedRecord, GeneratedSnapshot, NodeId, PathSnapshot, Point,
-    Style,
+    Affine, GeneratedRecord, GeneratedSnapshot, NodeId, PathSnapshot, Point, Style,
 };
 
-/// The outline of `snapshot` as one compound path in the style `style`, its id the object's own;
-/// `None` for a record without a subpath.
+/// The outline of `snapshot` as one compound path in the style `style`, its id the object's own,
+/// with the paint runs of its parts (a code's Background and Finder colour); `None` for a record
+/// without a subpath.
 #[must_use]
 pub fn outline_path(snapshot: &GeneratedSnapshot, style: Style) -> Option<PathSnapshot> {
-    let mut subpaths = snapshot.outlines().into_iter().flatten();
-    let first = subpaths.next()?;
-    Some(PathSnapshot {
-        id: snapshot.id,
-        closed: true,
-        style,
-        anchors: first.anchors,
-        extra_subpaths: subpaths.collect(),
-        curve_kind: CurveKind::default(),
-        spiro_transform: None,
-        width_points: Vec::new(),
-        rotation: Angle::from_radians(snapshot.frame.b.atan2(snapshot.frame.a)),
-        paint_runs: Vec::new(),
-        series_extent: None,
-    })
+    snapshot.outlines().into_iter().flatten().next()?;
+    Some(curvyo_document_core::generated_path(snapshot, style))
 }
 
 /// The outline `record` would have placed with its origin at `at`: what the Generators tool's ghost
@@ -36,7 +23,11 @@ pub fn ghost_path(record: &GeneratedRecord, at: Point) -> Option<PathSnapshot> {
         frame: Affine::new(1.0, 0.0, 0.0, 1.0, at.x, at.y),
         series: None,
     };
-    outline_path(&snapshot, Style::default())
+    // The ghost is an outline only: no part paints.
+    outline_path(&snapshot, Style::default()).map(|mut path| {
+        path.paint_runs.clear();
+        path
+    })
 }
 
 /// A kind's default ghost drawn as SVG path data, for a Library tile (`0151` slice 4 item 2).
@@ -177,5 +168,47 @@ mod tests {
                 |n| *n > -tile.width.max(tile.height) && *n < 2.0 * tile.width.max(tile.height)
             )
         );
+    }
+}
+
+#[cfg(test)]
+mod paint_tests {
+    use super::*;
+    use curvyo_document_core::{Color, PartPaint};
+
+    fn square() -> Vec<f64> {
+        vec![
+            0.0, 0.0, 0.0, 0.0, 4.0, 0.0, 4.0, 0.0, 4.0, 0.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 0.0,
+            4.0, 0.0, 4.0, 0.0, 4.0, 0.0, 0.0, 0.0, 0.0,
+        ]
+    }
+
+    fn painted() -> GeneratedRecord {
+        let paint = PartPaint {
+            fill: Color::WHITE,
+            job: false,
+        };
+        GeneratedRecord {
+            kind: "curvyo.codes/qr".into(),
+            seed: 1,
+            params: serde_json::Map::new(),
+            parts: vec![vec![square()], vec![square()]],
+            part_keys: vec!["background".into(), "code".into()],
+            part_paints: [("background".to_owned(), paint)].into(),
+        }
+    }
+
+    #[test]
+    fn a_preview_keeps_the_paint_of_its_parts_and_a_ghost_does_not() {
+        let snapshot = GeneratedSnapshot {
+            id: NodeId::NONE,
+            record: painted(),
+            frame: Affine::IDENTITY,
+            series: None,
+        };
+        let preview = outline_path(&snapshot, Style::default()).unwrap();
+        assert_eq!(preview.paint_runs.len(), 1);
+        let ghost = ghost_path(&painted(), Point::new(0.0, 0.0)).unwrap();
+        assert!(ghost.paint_runs.is_empty());
     }
 }
