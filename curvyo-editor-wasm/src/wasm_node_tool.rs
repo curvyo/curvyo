@@ -213,6 +213,50 @@ pub struct SmartAppliedView {
     pub not_paths: u32,
 }
 
+/// What the Round corners bar shows.
+#[wasm_bindgen]
+#[derive(Debug, Clone, Copy)]
+pub struct CornerRoundStateView {
+    /// The bar is open.
+    pub open: bool,
+    /// The radius, or with Chamfer the distance, in millimetres.
+    pub amount_mm: f64,
+    /// Chamfer is on.
+    pub chamfer: bool,
+    /// Corners the press replaces.
+    pub rounded: u32,
+    /// Corners whose value had to shrink.
+    pub limited: u32,
+    /// The smallest reduced value in millimetres.
+    pub smallest_limited_mm: f64,
+    /// Corners whose fitting value is below 0.001 mm.
+    pub too_short: u32,
+    /// Selected nodes that are no corner to round.
+    pub not_corners: u32,
+    /// Selected objects that are no plain path.
+    pub shapes_skipped: u32,
+}
+
+/// What a Round corners Apply did.
+#[wasm_bindgen]
+#[derive(Debug, Clone, Copy)]
+pub struct CornerRoundAppliedView {
+    /// One step was written.
+    pub applied: bool,
+    /// Corners replaced.
+    pub rounded: u32,
+    /// Corners whose value had to shrink.
+    pub limited: u32,
+    /// The smallest reduced value in millimetres.
+    pub smallest_limited_mm: f64,
+    /// Corners whose fitting value is below 0.001 mm.
+    pub too_short: u32,
+    /// Selected nodes that are no corner to round.
+    pub not_corners: u32,
+    /// Selected objects that are no plain path.
+    pub shapes_skipped: u32,
+}
+
 /// What the Remove small paths bar shows.
 #[wasm_bindgen]
 #[derive(Debug, Clone, Copy)]
@@ -373,6 +417,68 @@ impl WasmSession {
             locked: saturating_u32(outcome.locked),
             hidden: saturating_u32(outcome.hidden),
             not_paths: saturating_u32(outcome.not_paths),
+        }
+    }
+
+    /// `0172` criterion 90: opens the Round corners bar over the selected corner nodes; `false`
+    /// with no corner node selected.
+    pub fn corner_round_open(&mut self) -> bool {
+        self.session.corner_round_open()
+    }
+
+    /// Whether a corner node is selected (the opener is enabled).
+    #[must_use]
+    pub fn corner_round_available(&self) -> bool {
+        self.session.corner_round_available()
+    }
+
+    /// Whether the Round corners bar is open.
+    pub fn corner_round_is_open(&mut self) -> bool {
+        self.session.corner_round_is_open()
+    }
+
+    /// `0172` criterion 98: closes the bar, nothing is written.
+    pub fn corner_round_cancel(&mut self) {
+        self.session.corner_round_cancel();
+    }
+
+    /// The radius (or with Chamfer the distance) in millimetres, clamped to 0.01 to 1000.
+    pub fn corner_round_set_amount(&mut self, millimetres: f64) {
+        self.session.corner_round_set_amount(millimetres);
+    }
+
+    /// `0172` criterion 93: Chamfer on or off.
+    pub fn corner_round_set_chamfer(&mut self, chamfer: bool) {
+        self.session.corner_round_set_chamfer(chamfer);
+    }
+
+    /// What the bar shows now.
+    pub fn corner_round_state(&mut self) -> CornerRoundStateView {
+        let state = self.session.corner_round_state();
+        CornerRoundStateView {
+            open: state.open,
+            amount_mm: state.amount_mm,
+            chamfer: state.chamfer,
+            rounded: saturating_u32(state.rounded),
+            limited: saturating_u32(state.limited),
+            smallest_limited_mm: state.smallest_limited_mm,
+            too_short: saturating_u32(state.too_short),
+            not_corners: saturating_u32(state.not_corners),
+            shapes_skipped: saturating_u32(state.shapes_skipped),
+        }
+    }
+
+    /// Writes the rounding as one step and closes the bar.
+    pub fn corner_round_apply(&mut self) -> CornerRoundAppliedView {
+        let done = self.session.corner_round_apply();
+        CornerRoundAppliedView {
+            applied: done.applied,
+            rounded: saturating_u32(done.rounded),
+            limited: saturating_u32(done.limited),
+            smallest_limited_mm: done.smallest_limited_mm,
+            too_short: saturating_u32(done.too_short),
+            not_corners: saturating_u32(done.not_corners),
+            shapes_skipped: saturating_u32(done.shapes_skipped),
         }
     }
 
