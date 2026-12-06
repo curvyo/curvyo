@@ -5,6 +5,7 @@ import { createSketchPresentation, type SketchPresentation } from "@/lib/sketchP
 import { type DropBadgeKind, decodeDragAnswer } from "@/lib/dragAnswer";
 import { type SketchView } from "@/lib/sketchView";
 import { viewTool } from "@/lib/viewTool";
+import { keepLines } from "@/lib/keepLines";
 import { usePencilFeed } from "@/hooks/usePencilFeed";
 import { pressGoesToPencil } from "@/lib/pencilPress";
 
@@ -2875,7 +2876,9 @@ export function useEditorSession(
       }
       setCursorHint(session?.cursor_hint() ?? "default");
       setHandleHint(session?.handle_hint() ?? "");
-      setCornerHintLines(session?.corner_hint_lines() ?? []);
+      const cornerLines = session?.corner_hint_lines() ?? [];
+      // The same lines keep the held array: a new one would render the editor on every move.
+      setCornerHintLines((previous) => keepLines(previous, cornerLines));
       setMoveMarkHover(session?.move_mark_hover() ?? -1);
       if (session) {
         syncBadges(session);
