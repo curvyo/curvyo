@@ -41,7 +41,7 @@ fn a_square_limits_the_radius_to_half_the_side() {
     assert_eq!(result.stats.rounded, 4);
     assert_eq!(result.stats.limited, 4);
     assert!((result.stats.smallest_limited_mm - 5.0).abs() < 1e-9);
-    assert_eq!(result.nodes.len(), 8);
+    assert_eq!(result.nodes.len(), 4);
     // The first node stays first and carries the old id.
     assert_eq!(result.nodes[0].source, Some(0));
     assert!((result.nodes[0].point.x - 5.0).abs() < 1e-9);
@@ -302,4 +302,148 @@ fn the_result_is_repeatable() {
     let a = round_outline(&square(10.0, 10.0), true, &[true; 4], 8.0, false);
     let b = round_outline(&square(10.0, 10.0), true, &[true; 4], 8.0, false);
     assert_eq!(a, b);
+}
+
+fn flatten(nodes: &[RoundedNode]) -> Vec<Point> {
+    let mut points = Vec::new();
+    for k in 0..nodes.len() {
+        let (a, b) = (&nodes[k], &nodes[(k + 1) % nodes.len()]);
+        let cubic = cubic_between(a, b);
+        for step in 0..8 {
+            points.push(point_of(cubic.eval(f64::from(step) / 8.0)));
+        }
+    }
+    points
+}
+
+fn crosses_itself(points: &[Point]) -> bool {
+    let n = points.len();
+    let side = |a: Point, b: Point, c: Point| (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    for i in 0..n {
+        for j in i + 2..n {
+            if i == 0 && j == n - 1 {
+                continue;
+            }
+            let (a, b) = (points[i], points[(i + 1) % n]);
+            let (c, d) = (points[j], points[(j + 1) % n]);
+            let e = 1e-7;
+            if side(a, b, c) * side(a, b, d) < -e && side(c, d, a) * side(c, d, b) < -e {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// AC 91 to 93: a radius equal to the limit is allowed (a circle, trim points meeting at the side
+/// midpoints, no duplicate nodes); one above it is reduced and counted; nothing crosses.
+#[test]
+fn the_square_at_and_beyond_the_limit_is_a_circle_without_artefacts() {
+    for (radius, limited) in [(19.0, 0), (20.0, 0), (20.0001, 4), (25.0, 4), (1000.0, 4)] {
+        let result = round_outline(&square(40.0, 40.0), true, &[true; 4], radius, false);
+        assert_eq!(result.stats.rounded, 4, "r = {radius}");
+        assert_eq!(result.stats.limited, limited, "r = {radius}");
+        if radius >= 20.0 {
+            assert_eq!(result.nodes.len(), 4, "r = {radius}");
+            assert_eq!(result.nodes[0].source, Some(0));
+            for node in &result.nodes {
+                assert!(
+                    node.handle_in.x.hypot(node.handle_in.y) > 10.0,
+                    "r = {radius}"
+                );
+            }
+            for node in &flatten(&result.nodes) {
+                let from_centre = (node.x - 20.0).hypot(node.y - 20.0);
+                assert!(
+                    (from_centre - 20.0).abs() < 0.05,
+                    "r = {radius}: {from_centre}"
+                );
+            }
+        } else {
+            assert_eq!(result.nodes.len(), 8);
+        }
+        assert!(!crosses_itself(&flatten(&result.nodes)), "r = {radius}");
+    }
+}
+
+/// AC 91 to 93: the 40 x 20 hole of a compound path at r = 10 is a stadium.
+#[test]
+fn a_rectangle_at_half_its_short_side_does_not_cross() {
+    let result = round_outline(&square(40.0, 20.0), true, &[true; 4], 10.0, false);
+    assert_eq!((result.stats.rounded, result.stats.limited), (4, 0));
+    assert_eq!(result.nodes.len(), 6);
+    assert!(!crosses_itself(&flatten(&result.nodes)));
+}
+
+/// AC 91 to 93: over several rectangles and radii the outline never crosses itself and stays
+/// inside the original.
+#[test]
+fn rounded_rectangles_never_cross_and_stay_inside() {
+    let sizes = [
+        (40.0, 40.0),
+        (40.0, 20.0),
+        (10.0, 90.0),
+        (7.3, 7.3),
+        (100.0, 3.0),
+    ];
+    let radii = [0.5, 3.0, 3.65, 10.0, 19.999, 20.0, 20.0001, 45.0, 500.0];
+    for (w, h) in sizes {
+        for radius in radii {
+            for chamfer in [false, true] {
+                let result = round_outline(&square(w, h), true, &[true; 4], radius, chamfer);
+                let points = flatten(&result.nodes);
+                assert!(
+                    !crosses_itself(&points),
+                    "{w}x{h} r={radius} chamfer={chamfer}"
+                );
+                for p in &points {
+                    assert!(
+                        p.x > -1e-6 && p.x < w + 1e-6 && p.y > -1e-6 && p.y < h + 1e-6,
+                        "{w}x{h} r={radius}: {p:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// AC 91 to 93: a rounding that would cross is reduced (counted as limited) or skipped (counted).
+#[test]
+fn the_guard_reduces_or_skips_a_crossing_result() {
+    // A thin "bow tie" neighbour layout: a curved corner whose arc-length trims overlap.
+    let anchors: Vec<RoundAnchor> = vec![
+        (
+            p(0.0, 0.0),
+            Vec2::ZERO,
+            Vec2::new(30.0, 40.0),
+            AnchorKind::Corner,
+        ),
+        (
+            p(10.0, 0.0),
+            Vec2::new(-30.0, 40.0),
+            Vec2::ZERO,
+            AnchorKind::Corner,
+        ),
+        (p(10.0, 10.0), Vec2::ZERO, Vec2::ZERO, AnchorKind::Corner),
+        (p(0.0, 10.0), Vec2::ZERO, Vec2::ZERO, AnchorKind::Corner),
+    ];
+    for radius in [0.5, 2.0, 5.0, 50.0] {
+        let result = round_outline(&anchors, true, &[true; 4], radius, false);
+        if result.stats.rounded > 0 {
+            let points = flatten(&result.nodes);
+            let original_crosses = crosses_itself(&flatten(
+                &anchors
+                    .iter()
+                    .map(|a| RoundedNode {
+                        point: a.0,
+                        handle_in: a.1,
+                        handle_out: a.2,
+                        kind: a.3,
+                        source: None,
+                    })
+                    .collect::<Vec<_>>(),
+            ));
+            assert!(original_crosses || !crosses_itself(&points), "r = {radius}");
+        }
+    }
 }

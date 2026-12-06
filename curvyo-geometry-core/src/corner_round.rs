@@ -5,7 +5,7 @@
 //! agree (N22).
 
 use curvyo_document_core::{AnchorKind, Point, Vec2};
-use kurbo::{CubicBez, ParamCurve, ParamCurveArclen, Point as KurboPoint};
+use kurbo::{CubicBez, ParamCurve, ParamCurveArclen, ParamCurveDeriv, Point as KurboPoint};
 
 /// A corner whose fitting radius (or distance) is below this is skipped (millimetres).
 pub const MIN_FIT_MM: f64 = 0.001;
@@ -23,6 +23,15 @@ const NO_DIRECTION_MM: f64 = 1e-12;
 const ONE_CUBIC_DEGREES: f64 = 90.0;
 /// Tangents closer than this (degrees) do not converge: the blend falls back to the chord.
 const PARALLEL_DEGREES: f64 = 0.5;
+
+/// Samples per segment of the self-crossing guard.
+const GUARD_SAMPLES: usize = 8;
+/// Outlines with more sample points than this skip the self-crossing guard.
+const GUARD_MAX_POINTS: usize = 4000;
+/// Crossings whose cross products are below this are touches, not crossings.
+const GUARD_CROSS_EPS: f64 = 1e-7;
+/// How often the guard halves the amount before it skips the outline.
+const GUARD_HALVINGS: usize = 6;
 
 /// One node of an outline: point, incoming handle, outgoing handle (relative), kind.
 pub type RoundAnchor = (Point, Vec2, Vec2, AnchorKind);
@@ -168,11 +177,22 @@ struct Piece {
     into: Vec2,
     end: Point,
     straight: bool,
+    /// Set when both ends of the segment were trimmed to one point (two corners at exactly half
+    /// the segment): the direction of the segment there, since the piece has none of its own.
+    through: Option<Dir>,
 }
 
 impl Piece {
+    /// Whether the piece shrank to a single point.
+    fn is_point(&self) -> bool {
+        self.through.is_some()
+    }
+
     /// The direction the piece leaves its start.
     fn leaving(&self) -> Option<Dir> {
+        if self.through.is_some() {
+            return self.through;
+        }
         let chord = self.start.vector_to(self.end);
         unit(self.out.x, self.out.y)
             .or_else(|| {
@@ -183,6 +203,9 @@ impl Piece {
 
     /// The direction the piece arrives at its end.
     fn arriving(&self) -> Option<Dir> {
+        if self.through.is_some() {
+            return self.through;
+        }
         let chord = self.start.vector_to(self.end);
         unit(-self.into.x, -self.into.y)
             .or_else(|| unit(chord.x - self.out.x, chord.y - self.out.y).filter(|_| !self.straight))
@@ -198,6 +221,9 @@ struct Trim {
 }
 
 fn piece_of(segment: &Segment, trim: Trim) -> Piece {
+    if trim.start > 0.0 && trim.end > 0.0 && segment.length - trim.start - trim.end <= EPSILON {
+        return point_piece(segment, trim.start.min(segment.length));
+    }
     if segment.is_straight() {
         let chord = segment.start.vector_to(segment.end);
         let length = segment.length;
@@ -219,6 +245,7 @@ fn piece_of(segment: &Segment, trim: Trim) -> Piece {
             into: Vec2::ZERO,
             end,
             straight: true,
+            through: None,
         };
     }
     if trim.start <= 0.0 && trim.end <= 0.0 {
@@ -228,6 +255,7 @@ fn piece_of(segment: &Segment, trim: Trim) -> Piece {
             into: segment.into,
             end: segment.end,
             straight: false,
+            through: None,
         };
     }
     let cubic = segment.cubic();
@@ -261,6 +289,39 @@ fn piece_of(segment: &Segment, trim: Trim) -> Piece {
         into: end.vector_to(point_of(sub.p2)),
         end,
         straight: false,
+        through: None,
+    }
+}
+
+/// The piece of a segment whose two trims meet: one point `at` mm from its start.
+fn point_piece(segment: &Segment, at: f64) -> Piece {
+    let chord = segment.start.vector_to(segment.end);
+    let (point, through) = if segment.is_straight() {
+        let fraction = if segment.length > 0.0 {
+            at / segment.length
+        } else {
+            0.0
+        };
+        (
+            segment.start.translated(chord.scaled(fraction)),
+            unit(chord.x, chord.y),
+        )
+    } else {
+        let cubic = segment.cubic();
+        let t = cubic.inv_arclen(at, ARCLEN_MM).clamp(0.0, 1.0);
+        let slope = cubic.deriv().eval(t);
+        (
+            point_of(cubic.eval(t)),
+            unit(slope.x, slope.y).or_else(|| unit(chord.x, chord.y)),
+        )
+    };
+    Piece {
+        start: point,
+        out: Vec2::ZERO,
+        into: Vec2::ZERO,
+        end: point,
+        straight: segment.is_straight(),
+        through: Some(through.unwrap_or((1.0, 0.0))),
     }
 }
 
@@ -335,6 +396,123 @@ fn blend(p1: Point, u1: Dir, p2: Point, u2: Dir, two_cubics: bool) -> Blend {
 /// skipped. A closed outline needs three nodes.
 #[must_use]
 pub fn round_outline(
+    anchors: &[RoundAnchor],
+    closed: bool,
+    selected: &[bool],
+    amount_mm: f64,
+    chamfer: bool,
+) -> OutlineRounding {
+    let mut result = round_once(anchors, closed, selected, amount_mm, chamfer);
+    if result.stats.rounded == 0
+        || crosses_itself(&outline_polyline(
+            anchors.iter().map(|a| (a.0, a.1, a.2)),
+            closed,
+        ))
+    {
+        return result;
+    }
+    // The outline was simple, so the result must be: shrink the amount, else skip (counted).
+    let mut amount = amount_mm;
+    for _ in 0..GUARD_HALVINGS {
+        let polyline = outline_polyline(
+            result
+                .nodes
+                .iter()
+                .map(|n| (n.point, n.handle_in, n.handle_out)),
+            closed,
+        );
+        if !crosses_itself(&polyline) {
+            return result;
+        }
+        amount /= 2.0;
+        let stats = result.stats;
+        result = round_once(anchors, closed, selected, amount, chamfer);
+        if result.stats.rounded > 0 {
+            result.stats.limited = result.stats.rounded;
+            result.stats.smallest_limited_mm = if stats.limited > 0 {
+                amount.min(stats.smallest_limited_mm)
+            } else {
+                amount
+            };
+        }
+    }
+    let rounded = result.stats.rounded;
+    let mut skipped = round_once(
+        anchors,
+        closed,
+        &vec![false; anchors.len()],
+        amount_mm,
+        chamfer,
+    );
+    skipped.stats.too_short = rounded;
+    skipped
+}
+
+/// The outline as a polyline, every segment sampled at a fixed number of points.
+fn outline_polyline(
+    nodes: impl Iterator<Item = (Point, Vec2, Vec2)> + Clone,
+    closed: bool,
+) -> Vec<Point> {
+    let nodes: Vec<(Point, Vec2, Vec2)> = nodes.collect();
+    let count = nodes.len();
+    let segments = if closed {
+        count
+    } else {
+        count.saturating_sub(1)
+    };
+    let mut points = Vec::with_capacity(segments * GUARD_SAMPLES + 1);
+    for k in 0..segments {
+        let (a, b) = (&nodes[k], &nodes[(k + 1) % count]);
+        if a.2 == Vec2::ZERO && b.1 == Vec2::ZERO {
+            points.push(a.0);
+            continue;
+        }
+        let (p0, p1) = (a.0, a.0.translated(a.2));
+        let (p2, p3) = (b.0.translated(b.1), b.0);
+        for step in 0..GUARD_SAMPLES {
+            #[allow(clippy::cast_precision_loss)]
+            let t = step as f64 / GUARD_SAMPLES as f64;
+            let u = 1.0 - t;
+            let (w0, w1, w2, w3) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
+            points.push(Point::new(
+                w0 * p0.x + w1 * p1.x + w2 * p2.x + w3 * p3.x,
+                w0 * p0.y + w1 * p1.y + w2 * p2.y + w3 * p3.y,
+            ));
+        }
+    }
+    if !closed && let Some(last) = nodes.last() {
+        points.push(last.0);
+    }
+    points
+}
+
+/// Whether two polyline segments that do not touch properly cross. Outlines over
+/// `GUARD_MAX_POINTS` points are not checked.
+#[allow(clippy::many_single_char_names)]
+fn crosses_itself(points: &[Point]) -> bool {
+    let n = points.len();
+    if !(4..=GUARD_MAX_POINTS).contains(&n) {
+        return false;
+    }
+    let side = |a: Point, b: Point, c: Point| (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    for i in 0..n {
+        for j in i + 2..n {
+            if i == 0 && j == n - 1 {
+                continue;
+            }
+            let (a, b) = (points[i], points[(i + 1) % n]);
+            let (c, d) = (points[j], points[(j + 1) % n]);
+            if side(a, b, c) * side(a, b, d) < -GUARD_CROSS_EPS
+                && side(c, d, a) * side(c, d, b) < -GUARD_CROSS_EPS
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn round_once(
     anchors: &[RoundAnchor],
     closed: bool,
     selected: &[bool],
@@ -443,8 +621,79 @@ pub fn round_outline(
     }
 }
 
+/// The nodes that replace one corner.
+struct Replacement {
+    first: RoundedNode,
+    middle: Option<RoundedNode>,
+    second: RoundedNode,
+}
+
+/// The replacement of the corner at `index`, `None` when it has no two neighbours.
+fn replacement(
+    anchors: &[RoundAnchor],
+    closed: bool,
+    pieces: &[Piece],
+    index: usize,
+    chamfer: bool,
+) -> Option<Replacement> {
+    let count = anchors.len();
+    let segment_count = pieces.len();
+    let incoming =
+        (closed || index > 0).then(|| &pieces[(index + segment_count - 1) % segment_count]);
+    let outgoing = (closed || index + 1 < count).then(|| &pieces[index % segment_count]);
+    let (incoming, outgoing) = (incoming?, outgoing?);
+    let (p1, p2) = (incoming.end, outgoing.start);
+    let (u1, u2) = (
+        incoming.arriving().unwrap_or((1.0, 0.0)),
+        outgoing.leaving().unwrap_or((1.0, 0.0)),
+    );
+    let straight = incoming.straight && outgoing.straight;
+    let corner_kind = if chamfer {
+        AnchorKind::Corner
+    } else {
+        AnchorKind::Asymmetric
+    };
+    let (first_out, second_in, middle) = if chamfer {
+        (Vec2::ZERO, Vec2::ZERO, None)
+    } else {
+        let sweep = angle_degrees(u1, u2);
+        let arc = blend(
+            p1,
+            u1,
+            p2,
+            u2,
+            straight && sweep > ONE_CUBIC_DEGREES + EPSILON,
+        );
+        (arc.first_out, arc.second_in, arc.middle)
+    };
+    Some(Replacement {
+        first: RoundedNode {
+            point: p1,
+            handle_in: incoming.into,
+            handle_out: first_out,
+            kind: corner_kind,
+            source: None,
+        },
+        middle: middle.map(|(point, handle_in, handle_out)| RoundedNode {
+            point,
+            handle_in,
+            handle_out,
+            kind: AnchorKind::Asymmetric,
+            source: None,
+        }),
+        second: RoundedNode {
+            point: p2,
+            handle_in: second_in,
+            handle_out: outgoing.out,
+            kind: corner_kind,
+            source: Some(index),
+        },
+    })
+}
+
 /// The new outline: untouched nodes with the handles of their trimmed pieces, and each corner
-/// replaced by its trim points (the corner's id goes to the second one).
+/// replaced by its trim points (the corner's id goes to the second one). Where two corners trim
+/// one segment down to a point, their two trim points there are one node.
 fn emit(
     anchors: &[RoundAnchor],
     closed: bool,
@@ -454,88 +703,77 @@ fn emit(
 ) -> Vec<RoundedNode> {
     let count = anchors.len();
     let segment_count = pieces.len();
+    let mut replacements: Vec<Option<Replacement>> = (0..count)
+        .map(|k| {
+            corners
+                .iter()
+                .any(|c| c.index == k)
+                .then(|| replacement(anchors, closed, pieces, k, chamfer))
+                .flatten()
+        })
+        .collect();
+    // A corner whose leaving piece is a point and whose next node is a replaced corner takes over
+    // that corner's first trim point.
+    let mut merged = vec![false; count];
+    for k in 0..count {
+        let next = (k + 1) % count;
+        let Some(piece) = (closed || k + 1 < count).then(|| &pieces[k % segment_count]) else {
+            continue;
+        };
+        if !piece.is_point() || k == next {
+            continue;
+        }
+        let Some(handle_out) = replacements[next].as_ref().map(|r| r.first.handle_out) else {
+            continue;
+        };
+        if let Some(this) = replacements[k].as_mut() {
+            this.second.handle_out = handle_out;
+            merged[next] = true;
+        }
+    }
     let mut nodes: Vec<RoundedNode> = Vec::with_capacity(count + corners.len() * 2);
     let mut tail: Vec<RoundedNode> = Vec::new();
     for (index, anchor) in anchors.iter().enumerate() {
+        if let Some(Replacement {
+            first,
+            middle,
+            second,
+        }) = replacements[index].take()
+        {
+            let first = (!merged[index]).then_some(first);
+            if index == 0 {
+                // The first node of a closed outline stays first: its trim points go to the end.
+                nodes.push(second);
+                tail.extend(first);
+                tail.extend(middle);
+            } else {
+                nodes.extend(first);
+                nodes.extend(middle);
+                nodes.push(second);
+            }
+            continue;
+        }
+        if corners.iter().any(|c| c.index == index) {
+            continue;
+        }
         let incoming =
             (closed || index > 0).then(|| &pieces[(index + segment_count - 1) % segment_count]);
         let outgoing = (closed || index + 1 < count).then(|| &pieces[index % segment_count]);
         let handle_in = incoming.map_or(anchor.1, |p| p.into);
         let handle_out = outgoing.map_or(anchor.2, |p| p.out);
-        if !corners.iter().any(|c| c.index == index) {
-            let changed = handle_in != anchor.1 || handle_out != anchor.2;
-            let kind = if changed && anchor.3 == AnchorKind::Symmetric {
-                AnchorKind::Asymmetric
-            } else {
-                anchor.3
-            };
-            nodes.push(RoundedNode {
-                point: anchor.0,
-                handle_in,
-                handle_out,
-                kind,
-                source: Some(index),
-            });
-            continue;
-        }
-        let (Some(incoming), Some(outgoing)) = (incoming, outgoing) else {
-            continue;
-        };
-        let (p1, p2) = (incoming.end, outgoing.start);
-        let (u1, u2) = (
-            incoming.arriving().unwrap_or((1.0, 0.0)),
-            outgoing.leaving().unwrap_or((1.0, 0.0)),
-        );
-        let straight = incoming.straight && outgoing.straight;
-        let corner_kind = if chamfer {
-            AnchorKind::Corner
-        } else {
+        let changed = handle_in != anchor.1 || handle_out != anchor.2;
+        let kind = if changed && anchor.3 == AnchorKind::Symmetric {
             AnchorKind::Asymmetric
-        };
-        let (first_out, second_in, middle) = if chamfer {
-            (Vec2::ZERO, Vec2::ZERO, None)
         } else {
-            let sweep = angle_degrees(u1, u2);
-            let arc = blend(
-                p1,
-                u1,
-                p2,
-                u2,
-                straight && sweep > ONE_CUBIC_DEGREES + EPSILON,
-            );
-            (arc.first_out, arc.second_in, arc.middle)
+            anchor.3
         };
-        let first = RoundedNode {
-            point: p1,
-            handle_in: incoming.into,
-            handle_out: first_out,
-            kind: corner_kind,
-            source: None,
-        };
-        let mid = middle.map(|(point, handle_in, handle_out)| RoundedNode {
-            point,
+        nodes.push(RoundedNode {
+            point: anchor.0,
             handle_in,
             handle_out,
-            kind: AnchorKind::Asymmetric,
-            source: None,
-        });
-        let second = RoundedNode {
-            point: p2,
-            handle_in: second_in,
-            handle_out: outgoing.out,
-            kind: corner_kind,
+            kind,
             source: Some(index),
-        };
-        if index == 0 {
-            // The first node of a closed outline stays first: its trim points go to the end.
-            nodes.push(second);
-            tail.push(first);
-            tail.extend(mid);
-        } else {
-            nodes.push(first);
-            nodes.extend(mid);
-            nodes.push(second);
-        }
+        });
     }
     nodes.extend(tail);
     nodes
