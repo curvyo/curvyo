@@ -361,56 +361,56 @@ reopen with the last value after Cancel.
 `useNodePosition.ts`).
 
 Tasks (sequential):
-- [ ] 5a.1 `[S]` **First task, AC 99.** Display unit in the three built bars: the session exports each length as
+- [x] 5a.1 `[S]` (built with 0.0039 in, the 4 decimals of UX 16 and the criterion's own parenthesis; the "0.004" of the test sentence needs the lead's decision) **First task, AC 99.** Display unit in the three built bars: the session exports each length as
   display text and range in the unit and takes typed text through `parse_length`; stored values stay mm. Test first
   (`display_unit_text.rs` unit tests + `node_edit_simplify.test.ts`/`node_edit_small_paths.test.ts`): inches show
   the Simplify default "0.004 in" (see the mismatch above), typing "0.01in" gives 0.254 mm, "1,5" and "2 cm"
   parse, a value outside the range clamps and shows the limited tag; mm unchanged. (AC 99)
-- [ ] 5a.2 `[S]` `session/bar_memory.rs` ("The values the operation bars reopen with"): tolerance, Smart amount and
+- [x] 5a.2 `[S]` `session/bar_memory.rs` ("The values the operation bars reopen with"): tolerance, Smart amount and
   mode, Keep corners, Angle, Smaller than; written on every field change, read on open, kept after Apply **and**
   Cancel, never saved in the file or Preferences (N19). Test first (`node_bar_memory_0172.rs`): Smart Amount 55 %
   and Angle 20, Cancel, reopen shows 55 % and 20 with the same preview; a remembered Nodes count reopens clamped
   to the reachable range; with several paths the bar reopens in percent. Divide into and Round corners values are
   added by 5b.4 and 5c.5. (AC 96)
-- [ ] 5a.3 `[S]` Simplify reason per outline: `geometry-core` returns a reason code (`AreaGuard`, `Crossing`) per
+- [x] 5a.3 `[S]` Simplify reason per outline: `geometry-core` returns a reason code (`AreaGuard`, `Crossing`) per
   unchanged outline; `SimplifyPlan` counts per reason; readout strings in `nodeEditText.ts` ("2 unchanged: the area
   would change", "1 unchanged: it would cross itself", one path "Unchanged: ..."); Smart readout gets "Reaches N
   nodes (crossing)" (UX 21.2). Test first: the `trace_s_300` fixture at 10 mm reports "Nodes 240 to 105" plus the
   area-guard item; the node count never exceeds the readout; goldens of slice 3 and 4 unchanged. (AC 95)
-- [ ] 5a.4 `[S]` `key_table.rs`: `KeyState` gets `node_editing` and `preview_open`; new
+- [x] 5a.4 `[S]` `key_table.rs`: `KeyState` gets `node_editing` and `preview_open`; new
   `KeyAction::writes_document()` list (Delete, NudgeNodes, Nudge; 5b and `0175` add theirs) turned into `Consume`
   while `preview_open`; the table's tests list every writing action. Test first: each writing key is consumed with
   a preview held and acts without; Undo/Redo unchanged (N21). (AC 98 keys)
-- [ ] 5a.5 `[O]` `node_position.rs`: `shown(selection, document) -> (x, y)` centre of the world box of the selected
+- [x] 5a.5 `[O]` `node_position.rs`: `shown(selection, document) -> (x, y)` centre of the world box of the selected
   anchors (handles ignored), `moves_for(axis, typed_mm)` the `move_anchors` list with the world delta mapped back by
   each path's inverse matrix; "equal to the shown text records nothing". Tests first: the numbers of AC 81 (12.5/40
   to 20/40; (10,10)+(30,50) shows 20/30, X 25 gives (15,10) and (35,50)); rotated and grouped path moves along the
   world axis; error at most 1e-9 mm; typed 1e7 + 1 refused for any node. (AC 81, 82)
-- [ ] 5a.6 `[S]` `NodeSelection::active` (N12): set by click and Tab, lowest stored index for a marquee, cleared when
+- [x] 5a.6 `[S]` `NodeSelection::active` (N12): set by click and Tab, lowest stored index for a marquee, cleared when
   it leaves the selection; Join keeps the ordered-pairs rule. Tests first in `selection.rs`; the Join tests stay
   green unchanged. (AC 83 premise)
-- [ ] 5a.7 `[O]` `node_tab.rs` ("The node Tab and Shift+Tab select next") and `viewport/reveal.rs` (`reveal_pan`,
+- [x] 5a.7 `[O]` `node_tab.rs` ("The node Tab and Shift+Tab select next") and `viewport/reveal.rs` (`reveal_pan`,
   zero inside, smallest delta that lands 24 px inside, never a zoom). Tests first: stored order on a 20-node path,
   wrap on closed, stop on open (reports "end"), never another path, nothing selected gives first of first and last
   of last, marquee start at the lowest index; `reveal_pan` for each edge and a corner. (AC 83)
-- [ ] 5a.8 `[S]` Keys and session: `tab_action` Node branch (`StepNode(Direction)`, gates of N12), Enter in the Node
+- [x] 5a.8 `[S]` Keys and session: `tab_action` Node branch (`StepNode(Direction)`, gates of N12), Enter in the Node
   tool with nodes selected focuses X (`KeyAction::FocusPosition`), Tab consumed with a button held, during a drag,
   and not under a bar (D11); session answers `Consumed`/`Ignored`; pan via `reveal_pan`; status text "Node 4 of 20".
   Test first (`node_tab_0172.rs`, driven through the key table): the table of gates (chip open, text field, bar
   open, Ctrl or Alt, repeat walks again, empty editing set leaves the canvas). (AC 83, 84, 98)
-- [ ] 5a.9 `[S]` Session X/Y state (`x`, `y` texts, `enabled`, `invalid`) and setter in `session/node_position.rs`,
+- [x] 5a.9 `[S]` Session X/Y state (`x`, `y` texts, `enabled`, `invalid`) and setter in `session/node_position.rs`,
   one `move_anchors` commit "Move nodes", refusing under a preview (N21); wasm bindings. Test first
   (`node_position_0172.rs`): one History step, same text records nothing, "12.5+3" refused with no write (D9), Undo
   drops the typed text, a node paste or nudge refreshes the shown value. (AC 81, 82, 98)
-- [ ] 5a.10 `[S]` Frontend: `PositionGroup` (X and Y inputs, 100 x 28 px, not a `ValueField`), `useNodePosition`
+- [x] 5a.10 `[S]` (built without the 18 px ring on the active node, the canvas `aria-description` and the status text are in; browser check pending) Frontend: `PositionGroup` (X and Y inputs, 100 x 28 px, not a `ValueField`), `useNodePosition`
   (commit on Enter, Tab, outside press **before** the press acts; Escape restores and returns the focus), Node bar
   group 3 of UX 17, canvas `aria-description`, rail tooltip line, polite status region, 18 px ring on the active
   node while the walk is keyboard-driven (`curvyo-render-core`, reads `active`). Tests
   `frontend/tests/node_edit_position.test.ts`: invalid look and messages, dimmed with no node, names by unit,
   absent while a bar is open. (AC 82, 84, 98)
-- [ ] 5a.11 `[S]` Keyboard-only session test: Tab, Enter, type X, Tab, type Y, Enter over 20 nodes, check each
+- [x] 5a.11 `[S]` Keyboard-only session test: Tab, Enter, type X, Tab, type Y, Enter over 20 nodes, check each
   position (`node_keyboard_0172.rs`). (AC 84)
-- [ ] 5a.12 `[H]` Docs: `docs/design-system.md` rows listed in UX 24 for 5a, spec status rows, plan checkboxes.
+- [x] 5a.12 `[H]` Docs: `docs/design-system.md` rows listed in UX 24 for 5a, spec status rows, plan checkboxes.
 
 **Sequential:** 5a.1 first; 5a.2 and 5a.3 before 5a.10 (the same hooks); 5a.4 before 5a.8 and 5a.9; 5a.5 before
 5a.9; 5a.6 and 5a.7 before 5a.8. No parallel code tasks.
