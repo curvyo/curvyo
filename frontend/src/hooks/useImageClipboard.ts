@@ -2,24 +2,9 @@ import { useEffect, useRef } from "react";
 
 import type { EditorSession } from "@/hooks/useEditorSession";
 import type { ImportFile } from "@/hooks/useProject";
-import { isMac } from "@/lib/historyText";
-import {
-  type ClipboardFile,
-  copyFailureReason,
-  isCopyChord,
-  keepsClipboard,
-  pastedName,
-  pickPasted,
-  rememberCopy,
-} from "@/lib/imageClipboard";
-import { type TraceRunner, createTraceRunner } from "@/lib/traceJobs";
+import { type ClipboardFile, keepsClipboard, pastedName, pickPasted } from "@/lib/imageClipboard";
 import { resolveLocalFiles } from "@/platform/localFiles";
 import { clipboard_notice, paste_rank } from "@/wasm-bindings/curvyo_editor_wasm.js";
-
-const MAC = isMac(navigator.platform);
-
-/** After this long a copy shows "Copying..." (criterion 14). */
-const COPYING_AFTER_MS = 400;
 
 /** The files of a paste event: its file items, else its file list. */
 function clipboardFiles(data: DataTransfer | null): File[] {
@@ -39,14 +24,15 @@ function pageAllows(): boolean {
 }
 
 /**
- * Ctrl+V and Ctrl+C for images (`specs/0087-image-clipboard-and-drop` criteria 1 to 16, `adrs.md`
- * decisions 1 and 2). A paste is read from the page's `paste` event, which needs no permission:
- * the best image file goes through the import under the last pointer position over the canvas
- * (else the view centre). Ctrl+C writes the topmost selected image as PNG with
- * `navigator.clipboard.write`, the `ClipboardItem` made inside the key press and its PNG made in
- * the trace worker. A text field and the text editor keep both keys. On the desktop, a clipboard
- * without an image whose text names local files (a file manager's copy) pastes those files, read
- * by the host (criterion 6, lead decision 2026-10-29).
+ * Ctrl+V for pictures and for the held copy of objects (`specs/0087-image-clipboard-and-drop`
+ * criteria 1 to 16, `specs/0175-editing-basics` criterion 13, ADR 0113 decision 4). A paste is
+ * read from the page's `paste` event, which needs no permission: the session picks the source by
+ * the clipboard text and the best picture rank (the held copy when the text is its marker, else
+ * the best image file imported under the last pointer position, else "Nothing to paste.").
+ * Ctrl+C is the key path's (`useEditorSession`): it writes the marker or the `0087` PNG. A text
+ * field and the text editor keep both keys. On the desktop, a clipboard without an image whose
+ * text names local files (a file manager's copy) pastes those files, read by the host
+ * (criterion 6, lead decision 2026-10-29).
  */
 export function useImageClipboard(
   editor: EditorSession,
@@ -57,7 +43,6 @@ export function useImageClipboard(
   useEffect(() => {
     depsRef.current = { editor, pasteImage, pasteFiles };
   });
-  const runnerRef = useRef<TraceRunner | null>(null);
 
   useEffect(() => {
     const notice = (text: string, alert = false) =>
@@ -74,6 +59,12 @@ export function useImageClipboard(
       // Read now: the pointer may move while the files are read.
       const at = editor.lastCanvasPointer();
       const files = clipboardFiles(event.clipboardData);
+      let text = "";
+      try {
+        text = event.clipboardData?.getData("text/plain") ?? "";
+      } catch {
+        text = "";
+      }
       void Promise.all(
         files.map(
           async (file): Promise<ClipboardFile> => ({
@@ -84,7 +75,19 @@ export function useImageClipboard(
         ),
       ).then((read) => {
         const picked = pickPasted(read, (file) => paste_rank(file.bytes, file.type));
-        if (picked) {
+        const rank = picked ? paste_rank(picked.bytes, picked.type) : 0;
+        const now = depsRef.current.editor.getSession();
+        if (!now) {
+          return;
+        }
+        // The last copy wins: the marker of a copy of Curvyo's own, else a picture, else nothing.
+        const source = now.paste_source(text, rank);
+        if (source === "held") {
+          now.paste_held();
+          depsRef.current.editor.afterClipboardPaste();
+          return;
+        }
+        if (picked && source === "picture") {
           depsRef.current.pasteImage({ name: pastedName(picked.name), bytes: picked.bytes }, at);
           return;
         }
@@ -98,71 +101,9 @@ export function useImageClipboard(
       });
     };
 
-    const onKey = (event: KeyboardEvent) => {
-      const { editor } = depsRef.current;
-      const session = editor.getSession();
-      if (!session || !isCopyChord(event, MAC) || event.isComposing || !pageAllows()) {
-        return;
-      }
-      if (!session.clipboard_allowed(blocked())) {
-        return;
-      }
-      const copy = session.image_copy();
-      if (!copy) {
-        // No image selected: the key does nothing and the browser keeps its own copy.
-        return;
-      }
-      event.preventDefault();
-      const { width, height } = copy;
-      const rgba = copy.rgba;
-      rememberCopy(copy.fingerprint, copy.mask);
-      copy.free();
-      if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) {
-        notice(clipboard_notice("newer-browser", ""), true);
-        return;
-      }
-      runnerRef.current ??= createTraceRunner();
-      const png = runnerRef.current.png(rgba, width, height).then((bytes) => new Blob([bytes as BlobPart], { type: "image/png" }));
-      // The item is made inside the key press with a promise, as Safari requires.
-      let item: ClipboardItem;
-      try {
-        item = new ClipboardItem({ "image/png": png });
-      } catch (error) {
-        notice(clipboard_notice("failed", copyFailureReason(error)), true);
-        return;
-      }
-      let done = false;
-      let copyingShown = false;
-      const slow = window.setTimeout(() => {
-        if (!done) {
-          copyingShown = true;
-          notice(clipboard_notice("copying", ""));
-        }
-      }, COPYING_AFTER_MS);
-      navigator.clipboard
-        .write([item])
-        .then(
-          // No notice for a successful copy (customer rule of 2026-10-31); only the busy line goes.
-          () => {
-            if (copyingShown) {
-              depsRef.current.editor.showHistoryNotice("", 1);
-            }
-          },
-          (error: unknown) => notice(clipboard_notice("failed", copyFailureReason(error)), true),
-        )
-        .finally(() => {
-          done = true;
-          window.clearTimeout(slow);
-        });
-    };
-
     document.addEventListener("paste", onPaste);
-    window.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("paste", onPaste);
-      window.removeEventListener("keydown", onKey, true);
-      runnerRef.current?.dispose();
-      runnerRef.current = null;
     };
   }, []);
 }

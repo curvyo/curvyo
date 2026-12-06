@@ -84,6 +84,9 @@ import type { ClosePathResult } from "@/lib/penText";
 import { type LineCode, type SideCode, type TextPathEntry, parseTextPathEntry } from "@/lib/textPathText";
 import { readSelectionKinds } from "@/lib/selectBarGroups";
 import { handwriting, subscribeHandwriting } from "@/lib/handwriting";
+import { clipboardChord, newCopyMarker, writeCopyMarker } from "@/lib/clipboardCopy";
+import { NOTHING_SELECTED_HINT, REFUSAL_NOTICE_MS, STATUS_NOTICE_MS, parseClipboardNotice } from "@/lib/clipboardText";
+import { writeImageCopy } from "@/lib/imageCopyWrite";
 
 /** The canvas's backing-buffer size for a CSS size at the window's current
  * `devicePixelRatio` (`backingBufferFor`; the perf build's ablation can lower the ratio). */
@@ -691,6 +694,7 @@ export interface KeyHint {
 const KEY_HINT_TEXT: Record<string, string> = {
   "hint-select-first": "Select an object first",
   "hint-too-far": TOO_FAR_HINT,
+  "hint-nothing-selected": NOTHING_SELECTED_HINT,
 };
 
 /** How long a key hint stays. */
@@ -1028,6 +1032,8 @@ export interface EditorSession {
   /** The canvas container lost focus: clears the Shift/Ctrl reveal state. */
   onContainerBlur: (event: React.FocusEvent<HTMLDivElement>) => void;
   onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void;
+  /** After the page pasted the held copy (`0175`): shows its notice, re-reads the session. */
+  afterClipboardPaste: () => void;
   onKeyUp: (event: React.KeyboardEvent<HTMLDivElement>) => void;
   /** New and Close: swaps in a brand-new, empty session. Resolves once it is attached. */
   newProject: () => Promise<void>;
@@ -3234,6 +3240,37 @@ export function useEditorSession(
     [applyModifiers],
   );
 
+  /** Shows the notice a copy, paste or duplicate left and what the screen reader hears
+   * (`0175` UX notes sections 6 and 8). */
+  const showClipboardNotice = useCallback(
+    (session: WasmSession) => {
+      const clip = parseClipboardNotice(session.take_clipboard_notice());
+      if (!clip) {
+        return;
+      }
+      if (clip.text !== "") {
+        history.showNotice(
+          clip.text,
+          clip.kind === "refusal" ? REFUSAL_NOTICE_MS : STATUS_NOTICE_MS,
+          "canvas",
+          clip.kind === "refusal" ? "alert" : "status",
+        );
+      }
+      if (clip.announce !== "") {
+        announceText(clip.announce);
+      }
+    },
+    [history, announceText],
+  );
+  /** After the page's paste handler pasted the held copy: the notice, then the whole state. */
+  const afterClipboardPaste = useCallback(() => {
+    const session = sessionRef.current;
+    if (session) {
+      showClipboardNotice(session);
+      syncFromSession();
+    }
+  }, [showClipboardNotice, syncFromSession]);
+
   /** A key pressed on the canvas. Every rule (the gate of criterion 55, the
    * key table of criterion 54, the Escape cascade of criterion 42) is
    * `Session::key_down`'s: this forwards the key, the modifiers, the key
@@ -3243,6 +3280,12 @@ export function useEditorSession(
    * Keys typed into a control are that control's, not the canvas's. */
   const onKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
+      // Ctrl+D while the text editor has the caret does nothing, and the browser's bookmark dialog
+      // never opens over the typed text (`0175` UX note U5, criterion 40).
+      if (clipboardChord(event.nativeEvent, MAC) === "d" && sessionRef.current?.text_editing()) {
+        event.preventDefault();
+        return;
+      }
       if (isFormControl(event.target)) {
         return;
       }
@@ -3306,13 +3349,18 @@ export function useEditorSession(
         }
         return;
       }
+      // A copy of objects writes a marker made here to the system clipboard (`0175` criterion 13).
+      const chord = clipboardChord(event.nativeEvent, MAC);
+      if (chord === "c" && sketchView.workbench === "vector") {
+        session.set_copy_marker(newCopyMarker());
+      }
       const outcome = session.key_down(
         event.key,
         event.shiftKey,
         event.ctrlKey || event.metaKey,
         event.altKey,
         event.repeat,
-        event.nativeEvent.isComposing || isSpaceHeld,
+        event.nativeEvent.isComposing || isSpaceHeld || document.documentElement.hasAttribute("aria-busy"),
         MAC,
         event.timeStamp,
       );
@@ -3353,6 +3401,19 @@ export function useEditorSession(
       }
       handleCloneOutcome(outcome);
       handleFlipOutcome(outcome);
+      if (chord !== null && outcome !== "ignored") {
+        // Copy, paste and duplicate (`0175`): the system clipboard write, the notice, the reader.
+        const notify = (text: string, alert = false) =>
+          history.showNotice(text, alert ? REFUSAL_NOTICE_MS : STATUS_NOTICE_MS, "canvas", alert ? "alert" : "status");
+        if (outcome === "copied-marker") {
+          writeCopyMarker(session, navigator.clipboard?.writeText?.bind(navigator.clipboard), (text) =>
+            notify(text, true),
+          );
+        } else if (outcome === "copied-image") {
+          writeImageCopy(session, notify, () => history.showNotice("", 1));
+        }
+        showClipboardNotice(session);
+      }
       if (outcome === "focus-position") {
         nodePosition.requestFocus();
       }
@@ -3388,6 +3449,7 @@ export function useEditorSession(
       history,
       handleCloneOutcome,
       handleFlipOutcome,
+      showClipboardNotice,
       isSpaceHeld,
       syncFromSession,
       onNudge,
@@ -3707,6 +3769,7 @@ export function useEditorSession(
     onPointerLeave,
     onPointerCancel,
     onKeyDown,
+    afterClipboardPaste,
     onKeyUp,
     newProject,
     openProject,

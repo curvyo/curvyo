@@ -260,7 +260,7 @@ test("0087 in Chromium: paste event, nothing to paste, text field, Ctrl+C read b
       const t = await s.statusText();
       return t.includes("Nothing to paste") ? t : null;
     });
-    assert.ok(nothing.includes("Nothing to paste: the clipboard has no image."), nothing);
+    assert.ok(nothing.includes("Nothing to paste."), nothing);
     assert.equal(await pasted(), 1);
 
     // Criterion 3: a text field keeps its paste.
@@ -534,7 +534,7 @@ test("0087 local files in Chromium with a faked desktop host: file URIs and path
       const t = await s.statusText();
       return t.includes("Nothing to paste") ? t : null;
     });
-    assert.ok(nothing.includes("Nothing to paste: the clipboard has no image."), nothing);
+    assert.ok(nothing.includes("Nothing to paste."), nothing);
 
     // Criterion 21 on the desktop: a drop of a file manager's uri list, no File objects.
     await answer([{ kind: "bytes", name: "d.png", bytes }]);

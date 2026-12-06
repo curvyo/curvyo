@@ -52,7 +52,8 @@ const ESCAPE_NOTHING = "escape-none";
 /** Whether the canvas keeps the page default for a key outcome: Escape with nothing to cancel
  * stays unhandled, so it reaches the preview's window listener (criterion 5). */
 export function canvasLeavesKey(outcome: string): boolean {
-  return outcome === "ignored" || outcome === ESCAPE_NOTHING;
+  // `paste-armed`: Ctrl+V keeps its default so the page's `paste` event follows (`0175` E2).
+  return outcome === "ignored" || outcome === ESCAPE_NOTHING || outcome === "paste-armed";
 }
 
 /** Whether a key that bubbled to the window closes the open preview (criterion 5, customer
