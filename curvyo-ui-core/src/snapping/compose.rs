@@ -21,7 +21,7 @@ pub(super) fn compose(
     let mut best: Option<(f64, usize, Composition)> = None;
     for &(xi, yi) in &probe.points {
         let raw = Point::new(probe.x[xi].value, probe.y[yi].value);
-        for target in targets.index.points(raw, settings.capture + 1e-9) {
+        for target in targets.index().points(raw, settings.capture + 1e-9) {
             let entry = &targets.entries[target];
             let Some(curve) = entry.curve else { continue };
             if !entry.kind.is_enabled(settings) {

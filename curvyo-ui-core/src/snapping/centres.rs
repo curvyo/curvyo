@@ -80,7 +80,7 @@ impl SnapTargets {
                 .push(SnapTarget::point(centre, (lo, hi), TargetKind::Box));
         }
         if self.entries.len() > before {
-            self.index = super::index::Index::build(&self.entries);
+            self.entries_changed();
         }
     }
 }

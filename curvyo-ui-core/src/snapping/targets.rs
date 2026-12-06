@@ -4,10 +4,19 @@ use super::{
     SnapCurve, SnapSettings, SnapTarget, TargetAxis, TargetKind,
 };
 /// The flat target list, built once at the start of a drag (`adrs.md` decision 5).
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default)]
 pub struct SnapTargets {
     pub(super) entries: Vec<SnapTarget>,
-    pub(super) index: super::index::Index,
+    /// The spatial index of `entries`, built when a probe first reads it: a press that never
+    /// becomes a drag sorts nothing.
+    index: std::sync::OnceLock<super::index::Index>,
+}
+
+/// Two lists are equal when their entries are; the index follows from them.
+impl PartialEq for SnapTargets {
+    fn eq(&self, other: &Self) -> bool {
+        self.entries == other.entries
+    }
 }
 
 /// Which nodes and anchors a drag excludes from the target list.
@@ -44,9 +53,20 @@ impl SnapTargets {
     #[must_use]
     pub fn new(entries: Vec<SnapTarget>) -> Self {
         Self {
-            index: super::index::Index::build(&entries),
+            index: std::sync::OnceLock::new(),
             entries,
         }
+    }
+
+    /// The spatial index of the entries.
+    pub(super) fn index(&self) -> &super::index::Index {
+        self.index
+            .get_or_init(|| super::index::Index::build(&self.entries))
+    }
+
+    /// Forgets the index after the entries changed.
+    pub(super) fn entries_changed(&mut self) {
+        self.index = std::sync::OnceLock::new();
     }
 
     /// Every target, in document order per kind.
@@ -78,7 +98,7 @@ impl SnapTargets {
         settings: &SnapSettings,
         exclusions: SnapExclusions<'_>,
     ) -> Self {
-        Self::gather_with_artwork(
+        Self::new(Self::gather_entries(
             nodes,
             size,
             settings,
@@ -87,16 +107,17 @@ impl SnapTargets {
                 &crate::variable_artwork::synchronous_artwork,
                 &crate::clip::ClipMask::default(),
             ),
-        )
+        ))
     }
 
-    fn gather_with_artwork(
+    /// The entries [`SnapTargets::gather`] lists, in its order.
+    fn gather_entries(
         nodes: &[NodeRead],
         size: DocumentSize,
         settings: &SnapSettings,
         exclusions: SnapExclusions<'_>,
         (artwork, clips): (&crate::VariableArtworkLookup<'_>, &crate::clip::ClipMask),
-    ) -> Self {
+    ) -> Vec<SnapTarget> {
         let mut entries = Vec::new();
         let moving_boxes = super::collection::moving(nodes, exclusions.boxes);
         let mut moving_nodes = super::collection::moving(nodes, exclusions.nodes);
@@ -192,10 +213,7 @@ impl SnapTargets {
                 ));
             }
         }
-        Self {
-            index: super::index::Index::build(&entries),
-            entries,
-        }
+        entries
     }
 
     /// Builds targets from every visible spatial page frame in global coordinates.
@@ -227,7 +245,7 @@ impl SnapTargets {
         artwork: &crate::VariableArtworkLookup<'_>,
         clips: &crate::clip::ClipMask,
     ) -> Self {
-        let mut targets = Self::gather_with_artwork(
+        let mut entries = Self::gather_entries(
             nodes,
             DocumentSize::default(),
             &SnapSettings {
@@ -246,12 +264,12 @@ impl SnapTargets {
                     Point::new(page.origin.x + width, page.origin.y + height),
                 );
                 for fraction in PAGE_FRACTIONS {
-                    targets.entries.push(SnapTarget::vertical(
+                    entries.push(SnapTarget::vertical(
                         page.origin.x + width * fraction,
                         extent,
                         TargetKind::Page,
                     ));
-                    targets.entries.push(SnapTarget::horizontal(
+                    entries.push(SnapTarget::horizontal(
                         page.origin.y + height * fraction,
                         extent,
                         TargetKind::Page,
@@ -259,8 +277,7 @@ impl SnapTargets {
                 }
             }
         }
-        targets.index = super::index::Index::build(&targets.entries);
-        targets
+        Self::new(entries)
     }
 
     /// Adds the anchors of `path` as node targets, skipping `skip`: the Node tool's own path
@@ -278,7 +295,7 @@ impl SnapTargets {
             self.entries
                 .push(SnapTarget::point(point, (point, point), TargetKind::Node));
         }
-        self.index = super::index::Index::build(&self.entries);
+        self.entries_changed();
     }
 }
 

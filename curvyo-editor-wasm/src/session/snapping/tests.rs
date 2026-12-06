@@ -359,3 +359,88 @@ fn rotated_mirrored_aspect_resize_reaches_a_node_on_its_allowed_ray() {
         bounds
     );
 }
+
+/// Two rectangles, the first selected, snapping on.
+fn two_rects_first_selected() -> (Session, curvyo_document_core::NodeId) {
+    let mut s = Session::new(1);
+    let id = s.document.create_rect(RectBounds::from_corners(
+        Point::new(10.0, 10.0),
+        Point::new(30.0, 30.0),
+    ));
+    let _ = s.document.create_rect(RectBounds::from_corners(
+        Point::new(100.0, 10.0),
+        Point::new(120.0, 30.0),
+    ));
+    s.set_snapping(DocumentSnapping {
+        enabled: true,
+        ..DocumentSnapping::DEFAULT
+    });
+    s.set_tool(Tool::Select);
+    s.selection.set(&[id]);
+    (s, id)
+}
+
+/// The list the press gathered before it became lazy: every kind of target of the read, the
+/// selection left out.
+fn gathered_at_once(s: &Session, id: curvyo_document_core::NodeId) -> SnapTargets {
+    let read = s.document_read();
+    let artwork = s.frozen_width_artwork();
+    let clips = s.clip_mask(&read, s.context_group());
+    let excluded: HashSet<NodeId> = std::iter::once(id).collect();
+    let stored = SnapSettings::from_document(s.document.snapping(), 1.0 / s.view().scale());
+    SnapTargets::gather_pages_with_artwork(
+        &read.nodes,
+        &s.document.pages(),
+        &SnapSettings {
+            objects: true,
+            guides: true,
+            nodes: true,
+            page: true,
+            ..stored
+        },
+        SnapExclusions {
+            boxes: Some(&excluded),
+            nodes: Some(&excluded),
+            anchor: None,
+            anchors: None,
+        },
+        &|path| {
+            artwork
+                .get(&path.id)
+                .filter(|(held, _)| held == path)
+                .map(|(_, result)| Arc::clone(result))
+        },
+        &clips,
+    )
+}
+
+#[test]
+fn a_press_gathers_no_target_and_the_first_probe_gathers_the_list_of_the_press() {
+    let (mut s, id) = two_rects_first_selected();
+    let expected = gathered_at_once(&s, id);
+    assert!(expected.len() > 20, "boxes, nodes and page lines");
+    s.pointer_down(Point::new(20.0, 20.0), false);
+    let drag = s.snapping.drag.as_ref().expect("a drag");
+    assert!(drag.pending.is_some(), "the press gathered");
+    assert!(drag.targets.is_empty());
+    // The first move past the dead zone probes: the list is the one a press used to gather.
+    s.pointer_hover(Point::new(60.0, 20.0), false, false);
+    let drag = s.snapping.drag.as_ref().expect("a drag");
+    assert!(drag.pending.is_none());
+    assert_eq!(drag.targets, expected);
+    // Later probes keep it.
+    s.pointer_hover(Point::new(89.0, 20.0), false, false);
+    assert_eq!(s.snapping.drag.as_ref().unwrap().targets, expected);
+    let live = s.select_live_edit_in(&s.objects()).unwrap();
+    assert_eq!(curvyo_ui_core::object_bounds(&live.objects[0]).1.x, 100.0);
+    s.pointer_up(Point::new(89.0, 20.0), false, false);
+}
+
+#[test]
+fn a_click_ends_its_drag_without_gathering() {
+    let (mut s, _) = two_rects_first_selected();
+    s.pointer_down(Point::new(20.0, 20.0), false);
+    assert!(s.snapping.drag.as_ref().unwrap().pending.is_some());
+    s.pointer_up(Point::new(20.0, 20.0), false, false);
+    assert!(s.snapping.drag.is_none());
+}
