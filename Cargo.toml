@@ -72,7 +72,7 @@ skrifa = { version = "=0.50.0", default-features = false, features = ["std"] }
 # The stitch font converter's TrueType writer (ADR 0100 decision 2): the version that depends on
 # skrifa's `read-fonts 0.45`, so it adds no other crate; bumped with `skrifa` in one PR.
 write-fonts = { version = "=0.56.0", default-features = false, features = ["tables"] }
-sha2 = { version = "0.10", default-features = false }
+sha2 = { version = "0.11", default-features = false }
 # Bit-identical `sin`, `cos` and `pow` on every platform and in wasm (ADR 0029 §5, ADR 0068 §4;
 # `f64::sin` and `f64::powf` call the platform's libm). MIT OR Apache-2.0, rust-lang, pure Rust.
 libm = { version = "0.2.16", default-features = false }
