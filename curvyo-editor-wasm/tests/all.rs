@@ -7,6 +7,10 @@
 
 #[path = "acceptance_0171_tester.rs"]
 mod acceptance_0171_tester;
+#[path = "acceptance_0175_tester.rs"]
+mod acceptance_0175_tester;
+#[path = "acceptance_0175_tester_nodes.rs"]
+mod acceptance_0175_tester_nodes;
 #[path = "extension_points_guard.rs"]
 mod extension_points_guard;
 
