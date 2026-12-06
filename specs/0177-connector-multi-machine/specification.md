@@ -1,6 +1,6 @@
 # Connector with several machines on one computer
 
-Status: Draft (needs architect notes and UX notes before Ready; Fragen 554 and 555 open at their defaults)
+Status: Draft (needs architect notes and UX notes before Ready; Fragen 554 and 555 answered A by the customer, 2026-12-07)
 Priority: Should
 Origin: Customer (Frage 551 CONNECTOR-MULTI, answered A on 2026-12-06 after `docs/2026-12-06-production-gap-analysis.md`): one connector serves several machines, one pairing and one port per computer. Nothing is in the field, so no compatibility is kept beyond reading an old `connector.toml`.
 
@@ -54,7 +54,7 @@ Slice 1
 13. Given maintenance mode (ADR 0071), then it is set per machine; A in maintenance does not stop B.
 14. Given the state folder, then each machine's queue, log and state live under its own id folder; removing machine A deletes only that folder.
 15. Given a machine with a serial port that is already used by another machine of the same connector, then the connector refuses the file with an error naming both machines.
-16. Given pairing, then one pairing code, one key and one TLS identity serve all machines; pairing again does not duplicate per machine. A member sees and drives all machines (Frage 555 default A).
+16. Given pairing, then one pairing code, one key and one TLS identity serve all machines; pairing again does not duplicate per machine. A member sees and drives all machines (Frage 555 answered A); only the owner adds and removes machines.
 17. Given a protocol 1 client, then it is refused with "Update Curvyo" and no job runs.
 18. Given the app, when a machine profile is bound, then the binding is "connector + machine id"; a profile stores both, and two profiles may share one connector with different machine ids.
 19. Given a connector with two machines and the app connected, then the connector list in the Machines tab shows the connector once and its machines under it, each with its state pill.
@@ -77,13 +77,13 @@ Slice 3
 32. Given `curvyoctl --machine <name|id> status`, then it prints that machine; every command of `curvyoctl` takes `--machine`; a name matching two machines or none is refused naming the candidates.
 33. Given `curvyoctl status` on a connector with several machines and no `--machine`, then it prints all machines (criterion 22); other commands refuse with criterion 4's message.
 34. Given a connector with several machines, then it advertises one mDNS service (`_curvyo-conn._tcp`), not one per machine.
-35. Given Frage 554 default A, then the TXT record stays `name`, `proto` (now 2) and `txtvers`; no machine count, name, kind or port (the strict minimum of `0173` stays).
+35. Given Frage 554 answered A, then the TXT record stays `name`, `proto` (now 2) and `txtvers`; no machine count, name, kind or port (the strict minimum of `0173` stays).
 36. Given Find connectors, then a discovered connector with several machines shows once; after adding it, its machines come from the paired connection, not from discovery.
 37. Given `0173`'s Announce switch, then it applies to the connector, not to a machine.
 
 ## Out of scope
 
-- Per-machine pairing, per-machine roles or rights (Frage 555 default A: all machines for every paired role).
+- Per-machine pairing, per-machine roles or rights (Frage 555 answered A: all machines for every paired role).
 - One connector driving machines on several computers; a cluster or a remote connector manager.
 - The machines overview across several connectors (state, queue, time left on one page) and phone notices: the next story after this one (`docs/2026-12-06-production-gap-analysis.md`, point 2).
 - Running one job split across machines.
@@ -91,17 +91,17 @@ Slice 3
 - Any new controller kind (Frage 552 default D).
 - Keeping protocol 1 or formats 1 to 3 alive except reading the old file (criterion 2).
 
-## Open questions
+## Answered questions
 
-Frage 554 (CONNECTOR-MULTI-TXT): what the mDNS record says about machines
+Frage 554 (CONNECTOR-MULTI-TXT): what the mDNS record says about machines. Answered A by the customer, 2026-12-07.
 - A: nothing about machines (name, proto, txtvers only)
 - B: the machine count in TXT
-- Recommendation A: a count is harmless today, but any machine detail broadcast to the whole network is a leak we cannot take back, and the app gets the list after pairing anyway. Default if unanswered: A.
+- Reason for A: a count is harmless today, but any machine detail broadcast to the whole network is a leak we cannot take back, and the app gets the list after pairing anyway.
 
-Frage 555 (CONNECTOR-MULTI-RIGHTS): what a member may do
-- A: a member sees and drives all machines of the connector; owner adds and removes machines and pairs
+Frage 555 (CONNECTOR-MULTI-RIGHTS): what a member may do. Answered A by the customer, 2026-12-07.
+- A: a member sees and drives all machines of the connector; only the owner adds and removes machines and pairs
 - B: the owner grants a member individual machines
-- Recommendation A: per-machine rights double the pairing and role UI for a workshop of one to three people. Default if unanswered: A.
+- Reason for A: per-machine rights double the pairing and role UI for a workshop of one to three people.
 
 ## UX notes
 (filled in by ux-engineer before Ready; the connector part of the Machines tab, the machine row, the "Machine removed" profile state)
