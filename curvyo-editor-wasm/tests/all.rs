@@ -518,6 +518,8 @@ mod node_axis_lock_0172;
 mod node_bar_memory_0172;
 #[path = "node_nudge_0172.rs"]
 mod node_nudge_0172;
+#[path = "node_position_0172.rs"]
+mod node_position_0172;
 #[path = "node_remove_small_0172.rs"]
 mod node_remove_small_0172;
 #[path = "node_reverse_0172.rs"]
