@@ -9,7 +9,6 @@ mod order;
 pub(crate) mod span_fit;
 mod span_grid;
 
-#[allow(unused_imports)] // used by `run_refit` (0172 5b.5)
 pub(crate) use job::stretch_deviation;
 pub use job::{ReductionJob, ReductionOptions, reduce_order};
 pub use order::ReductionOrder;
