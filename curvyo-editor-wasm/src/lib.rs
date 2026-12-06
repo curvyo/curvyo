@@ -152,6 +152,8 @@ mod wasm_move_entry;
 #[cfg(target_arch = "wasm32")]
 mod wasm_navigation;
 #[cfg(target_arch = "wasm32")]
+mod wasm_node_position;
+#[cfg(target_arch = "wasm32")]
 mod wasm_node_tool;
 #[cfg(target_arch = "wasm32")]
 mod wasm_ocr_pool;

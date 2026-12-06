@@ -1,0 +1,40 @@
+//! The Node bar's X and Y fields over `wasm-bindgen` (`specs/0172-node-edit-overhaul` criteria 81,
+//! 82); strings and scalars only, every method a pass-through to `Session`.
+
+use wasm_bindgen::prelude::*;
+
+use crate::wasm_api::WasmSession;
+
+/// What the X and Y fields show.
+#[wasm_bindgen(getter_with_clone)]
+#[derive(Debug, Clone)]
+pub struct NodePositionView {
+    /// At least one node is selected.
+    pub enabled: bool,
+    /// The X text in the display unit.
+    pub x: String,
+    /// The Y text in the display unit.
+    pub y: String,
+    /// How many selected nodes the fields stand for.
+    pub count: u32,
+}
+
+#[wasm_bindgen]
+impl WasmSession {
+    /// The X and Y fields' state.
+    pub fn node_position_state(&self) -> NodePositionView {
+        let state = self.session.node_position_state();
+        NodePositionView {
+            enabled: state.enabled,
+            x: state.x,
+            y: state.y,
+            count: u32::try_from(state.count).unwrap_or(u32::MAX),
+        }
+    }
+
+    /// Types `text` into `axis` (`"x"` or `"y"`): `"committed"`, `"unchanged"`, `"invalid:number"`,
+    /// `"invalid:far"` or `"refused"`.
+    pub fn node_position_set(&mut self, axis: &str, text: &str) -> String {
+        self.session.node_position_set(axis, text)
+    }
+}
