@@ -281,17 +281,17 @@ read), `curvyo-editor-wasm` (`session/clipboard.rs`, `clipboard_keys.rs`, new `s
 `frontend` (`lib/clipboardText.ts`), `tests/fixtures/editing_basics/`, docs.
 
 Tasks (sequential):
-- [ ] 4.1 `[O]` `curvyo-ui-core/src/node_copy.rs`: `NodeCopy`, `CopiedNode`, runs per AC 30 to 32 (neighbours, closing segment, all
+- [x] 4.1 `[O]` `curvyo-ui-core/src/node_copy.rs`: `NodeCopy`, `CopiedNode`, runs per AC 30 to 32 (neighbours, closing segment, all
   nodes of a closed subpath give a closed subpath, all but one one open run, segments straight or cubic, handles as offsets so a
   retracted handle stays retracted), single nodes counted, Bézier only with the Spiro/B-spline/width-profile/primitive/clone/tiling
   skip counted for the notice. Tests first (unit) plus **goldens** `tests/fixtures/editing_basics/node_copy_*.json` (copy of a closed
   rectangle path, an open run, a compound with two subpaths, a path with a retracted handle). (AC 30, 31, 32)
-- [ ] 4.2 `[O]` `Document::add_outlines(path, outlines, label)` in `curvyo-document-core` (appended last so recorded outline numbers do
+- [x] 4.2 `[O]` `Document::add_outlines(path, outlines, label)` in `curvyo-document-core` (appended last so recorded outline numbers do
   not move; becomes compound if it was not), commit `paste_nodes`; as new object: `create_outlines` with the Pen's default style in
   `Document::batch` labelled `paste_nodes`. Tests first: 4-node path plus pasted run: 4 old nodes unchanged within 0.001 mm and
   outline order of existing operation records unchanged; undo is one step; a whole-path copy pasted as new object equals the source
   (same anchors, kinds, handles, closed flag, direction); new object has the Pen's fill, stroke and no operation. (AC 32, 33, 36)
-- [ ] 4.3 `[S]` Session Node-tool Copy and Paste (`session/node_paste.rs`): Ctrl+C with nodes selected copies nodes, else objects, else
+- [x] 4.3 `[S]` Session Node-tool Copy and Paste (`session/node_paste.rs`): Ctrl+C with nodes selected copies nodes, else objects, else
   "Nothing selected." and the clipboard stays; notices "2 single nodes were not copied.", "Select at least two connected nodes.",
   "Nodes of Spiro, B-spline and width paths were not copied."; target resolution (most recently selected node's path, else topmost
   selected path, per E6); paste into the object selects the pasted anchors (fresh minted ids); Ctrl+Shift+V and Ctrl+V outside the Node
@@ -299,19 +299,38 @@ Tasks (sequential):
   Ctrl+Shift+V acts as Ctrl+V; Ctrl+D duplicates objects, drops the node selection and edits the copies. Session test
   `node_clipboard_0175.rs`: copy nodes then copy an object, Ctrl+V pastes the object (AC 29); every AC 33 to 36 row; the Ctrl+D
   rows of AC 40 (object and nodes both selected). (AC 29, 33 to 36, 40)
-- [ ] 4.4 `[S]` Refusals and the 0172 interplay: "The path is locked." and hidden / read-only group refusals for node paste and Ctrl+Shift+V
+- [x] 4.4 `[S]` Refusals and the 0172 interplay: "The path is locked." and hidden / read-only group refusals for node paste and Ctrl+Shift+V
   into a locked or hidden layer; `path_preview_held()`: one test per key (V, Shift+V, D) with a Simplify bar open: document version
   unchanged, bar still open; Ctrl+C copies the currently selected nodes under the bar; X/Y fields, Tab walk, Delete keep shape, Clean
   up and Corner radius work on pasted nodes; undo removes the pasted nodes in one step and restores the node selection. Test
   `node_clipboard_interplay_0175.rs`. (AC 37, 38, 39)
-- [ ] 4.5 `[S]` Pen window: node copy through the bridge of 1.13 (only if 1.13 was built; the node copy is a plain value). (ADR 0113 decision 7)
-- [ ] 4.6 `[O]` CPU-time test `node_paste_0175_cpu_time.rs`: copy and paste of 5 000 nodes (one subpath, then 200 subpaths) under 100 ms
+- [ ] 4.5 (skipped: 1.13 was cut) `[S]` Pen window: node copy through the bridge of 1.13 (only if 1.13 was built; the node copy is a plain value). (ADR 0113 decision 7)
+- [x] 4.6 `[O]` CPU-time test `node_paste_0175_cpu_time.rs`: copy and paste of 5 000 nodes (one subpath, then 200 subpaths) under 100 ms
   each; copy-all of a 5 000-node path. Written first. (AC 32, 33)
-- [ ] 4.7 `[H]` Docs: `docs/design-system.md` (shortcut rows for node copy, "Paste as new object"), `0172` Interplay section pointer to this
+- [x] 4.7 `[H]` Docs: `docs/design-system.md` (shortcut rows for node copy, "Paste as new object"), `0172` Interplay section pointer to this
   plan, `docs/adr/0113` status stays Proposed until accepted, `docs/adr/index.md` row, `specs/README.md` status row, `docs/technical-debt.md` if a
   file crosses 500 lines. (E1)
-- [ ] 4.8 `[H]` `cargo deny` and a `Cargo.toml`/`Cargo.lock` diff check (no change expected), spec status lines, plan checkboxes.
-- [ ] 4.9 `[H]` Hand the lead the four "Spec wording for the PO" items of `adrs.md` plus the Frage 557 B and 1.13 notes.
+- [x] 4.8 `[H]` `cargo deny` and a `Cargo.toml`/`Cargo.lock` diff check (no change expected), spec status lines, plan checkboxes.
+- [x] 4.9 `[H]` Hand the lead the four "Spec wording for the PO" items of `adrs.md` plus the Frage 557 B and 1.13 notes.
+
+**Implementation notes (slice 4).** Deviations, none changes a criterion: task 4.5 is not built because the bridge of 1.13 was cut
+(the pen window has its own clipboard handle). The History names are `paste_nodes` ("Paste nodes", an edit step) and
+`paste_as_new_object` ("Paste as new object", a free step like `paste`), two labels as the UX notes' strings name them, not one
+`paste_nodes` label for both. `add_outlines` returns `PathEditError` (`NeedsConversion` for Spiro, B-spline and width paths,
+`NotExtendable` for no or repeated outlines). The session tests are in-crate `session/node_clipboard_tests.rs` (they read the
+private node selection), the 4.4 interplay tests (a Simplify bar open, X/Y fields, Tab, undo) are in the same file, and the
+goldens `tests/fixtures/editing_basics/node_copy_*.json` are rewritten with `CURVYO_UPDATE_GOLDEN=1`. The notice sentences are Rust
+constants in `curvyo-ui-core/src/clipboard_text.rs` (as slice 1), `lib/clipboardText.ts` is unchanged. A node copy of the
+Spiro-control view is not made: `node_paths` gives a Spiro path its control nodes and `take_node_copy` skips it by curve kind.
+CPU (debug, thread time): copy 3 ms, paste 90 ms for 5 000 nodes in one subpath and in 200 subpaths, against 1 200 ms debug
+and 100 ms release budgets.
+
+**Hand-over to the lead (4.9).** The four "Spec wording for the PO" items of `adrs.md` (1 the Select lasso is a touch line, so
+criterion 23 says "the gesture"; 2 text on path and clone resolution across pages and documents; 3 Spiro and B-spline nodes not
+copied, other targets get a new object; 4 the `0178` menu Paste uses the held copy only) plus items 5 and 6 (criteria 13 and 14,
+Frage 558 B) still need the PO to reword the spec. Frage 557 B (a Node bar "Lasso" toggle) is not built; one `[S]` task if the
+customer picks it after trying A. Task 1.13 (pen window bridge) and 4.5 are cut. No dependency, no `format_version` change; `cargo deny`
+is not run here (no `Cargo.toml` change).
 
 **Risks:** the node run algorithm on closed paths and compounds (the part most likely to be wrong, hence goldens); `add_outlines` must not
 touch `0172` outline numbers; one clipboard value, so a node copy after an object copy must really replace it.

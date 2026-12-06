@@ -2290,7 +2290,9 @@ their own module the next time a slice changes the Node tool (likely `0055`). Up
 `0055` brought it to about 967 production lines (Join and Split outcomes for the notices) without
 the split; it stays open. Update 2026-12-05 (`0172` slice 1): the Join rules moved to
 `node_tool/join.rs` (95 lines); `node_tool.rs` has about 1045 production lines and stays open (the drag
-kinds are the next split).
+kinds are the next split). Update 2026-12-06 (`0175` slice 3): the Alt lasso added `Drag::Lasso`, the
+Alt press variant and `NodeTool::lasso` (about 45 lines, the rest of the gesture is in `node_lasso.rs`
+and `lasso_line.rs`); the file stays open.
 
 ## Node marquee rings are drawn as one mesh per ring (`0053`, 2026-10-14)
 
