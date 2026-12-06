@@ -12,6 +12,7 @@ use curvyo_document_core::{
 
 use lyon::path::Path;
 
+use crate::artwork_cache::{ArtworkCache, plain};
 use crate::color::RgbaColor;
 use crate::dash::{self, DashBudget};
 use crate::fill;
@@ -104,6 +105,21 @@ pub fn build_artwork_clipped(
     view: ViewTransform,
     plan: &crate::clip_span::ClipPlan,
 ) -> DrawList {
+    build(objects, guides, grey, view, plan, None)
+}
+
+/// The artwork of `objects`, the plain ones through `cache` when there is one.
+pub(crate) fn build(
+    objects: &[ObjectSnapshot],
+    guides: &HashSet<NodeId>,
+    grey: &dyn Fn(NodeId) -> bool,
+    view: ViewTransform,
+    plan: &crate::clip_span::ClipPlan,
+    mut cache: Option<&mut ArtworkCache>,
+) -> DrawList {
+    if let Some(cache) = cache.as_deref_mut() {
+        cache.begin(view);
+    }
     let marking = (!guides.is_empty()).then(|| crate::guide_style::marking_style(view));
     let mut budgets = FrameBudgets {
         dashes: DashBudget::per_frame(),
@@ -122,9 +138,17 @@ pub fn build_artwork_clipped(
             draw_guide(&mut list, object, style, view, &mut budgets);
             continue;
         }
-        draw_one(&mut list, &mut shared, object, grey, view, &mut budgets);
+        match cache.as_deref_mut().filter(|_| plain(object)) {
+            Some(cache) => cache.draw(&mut list, object, |own| {
+                draw_one(own, &mut shared, object, grey, view, &mut budgets);
+            }),
+            None => draw_one(&mut list, &mut shared, object, grey, view, &mut budgets),
+        }
     }
     spans.close_to(&mut list, 0);
+    if let Some(cache) = cache {
+        cache.end();
+    }
     list
 }
 
