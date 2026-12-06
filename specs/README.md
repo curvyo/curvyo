@@ -19,7 +19,7 @@ assigned in the order the folders are created** and a row sits in the group of
 its state, so inside a group the numbers can be out of order (the order the
 lead starts the waiting ones is in "Proposed build order" below).
 
-The next free number is 0177; the next free Frage is 551 (the number history is in
+The next free number is 0177; the next free Frage is 554 (the number history is in
 "State of the list" below).
 
 Columns: **No.** = folder number. **MVP slice** = the label the same feature
@@ -250,6 +250,7 @@ prioritises them.
 
 The state lines as the product owner wrote them:
 
+State of this list: 2026-12-06 (production gap analysis, `docs/2026-12-06-production-gap-analysis.md`): Fragen 551 CONNECTOR-MULTI, 552 CONTROLLER-NEXT and 553 PRODUCTION-NEXT taken (defaults A, D, A); no new spec yet; next free number 0177, next free Frage 554.
 State of this list: 2026-12-06 (late): `0172` Frage 531 answered A (slice 5 Specified), interplay with `0175`/`0176` and findings F1 to F3 of the PR #588 UX review added, Frage 550 NODE-SMART-LIMIT taken and answered A by the customer 2026-12-06 (criterion 97 withdrawn, 5d dropped, no open Frage from 0172); next free Frage 551, number list unchanged (next free 0177).
 State of this list: 2026-12-07 (architect notes J1 to J19 and UX notes LQ1 to LQ12 reconciled in `0174`): Fragen 547 OVERSCAN-ON, 548 ESTIMATE-ACCEL and 549 READ-SCOPE taken (defaults A), 540 request extended; next free Frage 550; number list unchanged (next free 0177).
 State of this list: 2026-12-06: new Drafts from the customer's laser feedback: `0174` `laser-job-quality`, `0175` `editing-basics`, `0176` `performance-interaction`; Fragen 540 to 546 taken (541 B, 542, 543, 544 A, 545 A answered 2026-12-06; 546 CONTROLLER-SETTINGS answered A+ 2026-12-07; 540 LASER-JITTER-DATA, 541 LASER-TRAVEL, 542 LASER-ORDER, 543 LASER-REPEAT, 544 COPY-PLACE, 545 GHOST-SWITCH); `0173` and Fragen up to 539 belong to PR 586 (`0173-connector-network`); next free number 0177, next free Frage 547.
