@@ -1,6 +1,7 @@
 import { secondaryPressIgnored } from "@/lib/secondaryPress";
 import type { BridgeResult, BridgeSettings } from "@/lib/bridgeText";
 import { memoForImport } from "@/lib/imageClipboard";
+import { preventsLoneAlt } from "@/lib/loneAlt";
 import { createSketchPresentation, type SketchPresentation } from "@/lib/sketchPresentation";
 import { type DropBadgeKind, decodeDragAnswer } from "@/lib/dragAnswer";
 import { type SketchView } from "@/lib/sketchView";
@@ -3180,14 +3181,22 @@ export function useEditorSession(
     const onKey = (event: KeyboardEvent) => {
       // A lone Alt press or release would focus the menu bar in some browsers
       // and on Windows. With the pointer on the canvas, Select uses Alt for
-      // its selection gestures; Vector drawing inverts snapping and Sketch drawing cycles modes.
+      // its selection gestures and Node its lasso (`0175` criterion 26); Vector drawing inverts
+      // snapping and Sketch drawing cycles modes.
       // Only the Alt key itself is intercepted; text-entry chords stay native.
       if (
-        event.key === "Alt" && !event.ctrlKey && !event.metaKey && !event.getModifierState("AltGraph") &&
-        (!sketchWorkbenchRef.current || !isFormControl(event.target)) &&
-        lastPointerRef.current !== null &&
-        ["select", "pen", "rectangle", "ellipse", "polygon-star", "measure"].includes(
-          sessionRef.current?.tool() ?? "",
+        preventsLoneAlt(
+          {
+            key: event.key,
+            ctrlKey: event.ctrlKey,
+            metaKey: event.metaKey,
+            altGraph: event.getModifierState("AltGraph"),
+          },
+          {
+            pointerOnCanvas: lastPointerRef.current !== null,
+            tool: sessionRef.current?.tool() ?? "",
+            sketchFormControl: sketchWorkbenchRef.current && isFormControl(event.target),
+          },
         )
       ) {
         event.preventDefault();
