@@ -1,6 +1,6 @@
 # UX notes: laser job quality (controller settings, Optimise, overscan, estimate, Passes)
 
-ux-engineer, 2026-12-05. Written for criteria 9 to 11, 15 to 22 and 25, with Frage 547 and Frage 548 at their default A. ADR notes J1 to J12 (`adrs.md`) give the semantics.
+ux-engineer, 2026-12-05; sections 1, 2, 9 and 10 amended for Frage 549 C (customer answer 2026-12-07, built in 775efadc3). Written for criteria 9 to 11, 15 to 22 and 25, with Frage 547 and Frage 548 at their default A. ADR notes J1 to J19 (`adrs.md`) give the semantics.
 
 There is no new token or colour, and no popup, hint label, success notice or toast. The only new glyphs are Lucide `Waypoints` (Optimise) and `Cpu` (Read from machine). **(Proposal)** items carry the ids LQ1 to LQ12 and can be vetoed at the demo (section 9).
 
@@ -15,9 +15,28 @@ What is built, read on 2026-12-05:
 - **Connector.** It already reads `$$` when it identifies the controller (`curvyo-connector-io/src/grbl/identify.rs`, `0127`). Only Laser mode, Max power and Travel reach the app (`controllerRows`, `MachineSizeOffer`).
 - **Engrave row, lower part.** `frontend/src/lib/operationOptionRows.ts` and `OperationOptionsPart.tsx` draw row 1 as Crosshatch, Bidirectional fill, then Air assist when the machine has it, then Scan angle (164 px), all in a flex row that does not wrap. Row 2 is Overscanning; Z offset follows when the machine has a motorised Z axis.
   - The column is 228 px, so row 1 is full without Air assist. With it, the row is 260 px today.
+- **Read path (commit 775efadc3).** `MotionGroup.tsx` shows the Rapid and Acceleration pairs with state lines and the Read from machine button. `MachineBody.tsx` shows Width, Height, Max power and Laser mode with a "From machine" line when marked. `read_machine_of` takes all seven values in one step, and the follow block shows after it (tested in `connection.rs`). The gaps are M7 to M10 in section 10.
 - **Settings block.** Warning state lines (`TriangleAlert`, 12 px) already exist. The over-feed line "Speed 25000 is above this machine's 22000 mm/min." comes from `settings_view.rs` `over_feed_text`.
 
 ## 1. Machines tab: the Motion group (slice 2, criteria 9, 19, 25)
+
+### 1.0 The seven values and where they show (Frage 549 C, LQ13, LQ15)
+
+Read from machine fills seven values. Each is shown once, in one place; no value gets a second field.
+
+| # | Values | Record | Where it shows | State line, 12 px, under the field |
+|---|---|---|---|---|
+| 1 | Rapid X, Rapid Y | `$110`, `$111` (mm/min) | Motion group, Rapid pair | From machine / Entered by hand / Max feed |
+| 2 | Acceleration X, Acceleration Y | `$120`, `$121` (mm/s²) | Motion group, Acceleration pair | From machine / Entered by hand / Default |
+| 3 | Laser mode | `$32` | Laser mode switch in the body, after Default speed | From machine |
+| 4 | Max power | `$30` (S) | Max power field in the body, after Max feed | From machine |
+| 5 | Work area | `$130`, `$131` (mm) | Width and Height, the first two fields of the body | From machine, under each |
+
+- **Button.** Read from machine stays in the Motion heading, below the body's fields. It fills all seven. The Motion group shows four of them, so the body keeps the fields of the other three (LQ13). The sr-only sentence of 2.2 names all seven, so a screen reader user hears where each one goes.
+- **Work area.** Width and Height are one value, the pair `$130` and `$131`. Both are taken or neither, and they share one "From machine" mark. A hand edit of either clears the mark for both (LQ15).
+- **Bed.** The work area reaches the page's bed through the page's copy, as every profile value does. After a read the bed follows with Update pages (1.3, J3). This pass did not check the bed code.
+- **Use machine size.** The existing offer under Height stays. A value it writes is a hand edit and clears the mark like any other.
+- **Built-in machines** show the plain lines of 1.2 and no button, as today.
 
 ### 1.1 Place and layout (LQ1)
 
@@ -43,6 +62,7 @@ The Motion group sits in a maker's laser body after the fields (after Output) an
 ### 1.2 The state of each value (LQ3)
 
 Each of the four fields carries one 12 px `--panel-muted-fg` state line directly under it, left-aligned to its own 112 px column, so a pair has its two words side by side. This follows the material line of the operation fields ("Material 60"). It is a label that names a state, not a tip.
+The body's Laser mode, Max power, Width and Height carry the same 12 px line under the field, with the words "From machine" (and, per LQ14, "Entered by hand"); section 1.0.
 
 | State | Line | When |
 |---|---|---|
@@ -52,6 +72,7 @@ Each of the four fields carries one 12 px `--panel-muted-fg` state line directly
 | Default (Rapid) | "Max feed" | Nothing was read or entered. The field shows the profile's Max feed and follows it, because the estimate then uses Max feed (criterion 10) |
 
 - Any commit, including one that types the number the machine reported, makes the value "Entered by hand". It stays so until the next Read from machine, which replaces it whenever the controller reports that axis (criterion 9).
+- Body values (LQ14, option A, default): after a hand edit that overrides a read value, the line reads "Entered by hand". A value never read shows no line, as Width does today.
 - A value the controller does not report keeps its number and its state (criterion 6: absent, not zero). This covers a GRBL 1.1 answer without the grblHAL extras (criterion 25).
 - The state line is also the field's `aria-description`, for example "Acceleration Y, mm/s², 1800, From machine".
 - **Built-in rows** show plain lines "Rapid X", "Rapid Y", "Acceleration X" and "Acceleration Y" with their values (the Max feed value and 2000), no state words and no Read button. A built-in has no connection.
@@ -59,7 +80,7 @@ Each of the four fields carries one 12 px `--panel-muted-fg` state line directly
 ### 1.3 Steps and pages
 
 - Each commit is one undo step "Edit machine", with the library journal, as every Machines-tab field.
-- A Read from machine that changed at least one value is one step "Read from machine". An undo restores the values and states from before the read.
+- A Read from machine that changed at least one value is one step "Read from machine". It covers the seven values of 1.0. An undo restores all seven values and their marks from before the read. A read that reports only some values takes those; the others keep their number and mark (criterion 6, J17).
 - Pages that use the machine and now differ get the built follow block "2 pages use <name>. Update them too?" (Frage 434 C), unchanged. The job reads the page copy (J3), so a read reaches a page only through Update pages or a new page.
 
 ## 2. Read from machine (criteria 6 to 9)
@@ -80,14 +101,14 @@ Each of the four fields carries one 12 px `--panel-muted-fg` state line directly
 
 - **Press:** the button takes the Busy look (`LoaderCircle` in place of `Cpu`, `aria-busy`) and keeps its width. There is no time limit of its own; the connector's answer or its refusal ends it.
 - **Success:**
-  - The reported values replace the field numbers, and their lines read "From machine".
+  - The reported values replace the field numbers, and their lines read "From machine". This holds for the body's Laser mode, Max power, Width and Height as well (1.0).
   - Focus stays on the button.
-  - An sr-only polite status says "Read from machine: Rapid 20040, 20040 mm/min; Acceleration 2000, 1800 mm/s²." There is no visible notice and no toast.
+  - An sr-only polite status names every value the read set, in the order of 1.0: "Read from machine: Rapid 20040, 20040 mm/min; Acceleration 2000, 1800 mm/s²; laser mode on; max power 1000 S; work area 410 x 400 mm." A value the controller did not report is left out of the sentence, not written as zero (criterion 6). There is no visible notice and no toast.
   - The read never writes a `$` setting (criterion 8), and no field has a control for a `$` number.
 - **Refused or failed:** one alert line (`AlertLine`, `--field-invalid`, `CircleAlert`) under the Motion heading row, said once. It shows one of:
   - "Not read: a job is running." when the job started between the press and the send;
   - "Not read: no answer from the controller." on a timeout or a lost connection;
-  - "Not read: the controller reported no motion settings." when `$$` answered without `$110`, `$111`, `$120` or `$121`.
+  - "Not read: the controller reported no values this app uses." when `$$` answered without any of the seven (`$110`, `$111`, `$120`, `$121`, `$32`, `$30`, `$130`, `$131`), LQ16. A reply with some of them is a success.
 
   The line goes at the next press, an edit in the group, or a tab change. Nothing in the profile changes.
 
@@ -177,6 +198,10 @@ Why Scan angle leaves row 1: three toggles and Scan angle make 260 px in the 228
 - **LQ10** No analysis panel.
 - **LQ11** The read value and the entered value are not shown together. A hand value hides the read one until the next read.
 - **LQ12** No new rows in the Connector group's Controller block. The Motion group shows the values.
+- **LQ13** (Frage 549 C) The seven values show where they already are: Rapid and Acceleration in the Motion group, Laser mode, Max power, Width and Height in the body. Read from machine stays in the Motion heading and fills all seven (1.0).
+- **LQ14** Body values get "From machine" under the field, and "Entered by hand" after a hand edit that overrode a read value (option A, default). A value never read shows no line. Option B: every hand edit shows "Entered by hand", as on Rapid. A needs one more fact per field in the record (architect, J17). Recommendation A: B would put a line under every width a maker types, on every machine.
+- **LQ15** (Frage 549 C) Width and Height are one value, the work area, with one mark. A hand edit of either clears it for both.
+- **LQ16** (Frage 549 C) The 2.2 sentence names every value a read set. A partial read is a success. The failure line appears only when none of the seven comes back.
 
 ## 10. Mismatches for the product owner and the architect
 
@@ -188,10 +213,15 @@ Why Scan angle leaves row 1: three toggles and Scan angle make 260 px in the 228
 - **M4** (criterion 22): the line needs the planned job's median burn run in the Settings block view, but `settings_view.rs` has no plan today. That is an architect's wiring decision.
 - **M5** (built, `0111` 6.3): with Air assist, row 1 of the Engrave lower part is 260 px in a 228 px column and does not wrap today. LQ6 fixes it for the Engrave kinds.
 - **M6** (criterion 22): with the run shorter than v²/a, N is below F, but after rounding to 100 it can read as the Speed itself. LQ9 hides it then. Without LQ9 almost every high-feed Engrave carries the line; the criterion's test case (12200 at F20000) is unaffected.
+- **M7** (criterion 9, LQ14): the body's Laser mode, Max power, Width and Height show "From machine" only. After a hand edit they show no line (`MachineBody.tsx` `field.read`; `values.rs` `hand_field` only removes the mark). Criterion 9 asks for the entered state. Fix: LQ14 option A, with the architect adding the fact to the record (J17).
+- **M8** (criterion 9, 2.2): `readStatusText` in `frontend/src/lib/readFromMachine.ts` names only Rapid and Acceleration, and writes a stray comma before each unit ("Rapid 20040, 20040, mm/min"). Fix: the 2.2 sentence (LQ16).
+- **M9** (criteria 6, 25): `refusalText` in the same file fails a read only when `rapid` and `acceleration` are both missing. A reply with only `$32`, `$30` or `$130` counts as read, and M8's text then reads "Rapid , mm/min". Fix: LQ16.
+- **M10** (criterion 9, 1.2): the Motion state lines are plain `<p>` elements in `MotionGroup.tsx`, not the field's `aria-description`. Fix: pass the line as the description.
 
 ## 11. Implementer checklist
 
 - Machines tab: the Motion group (heading, Read from machine, two pairs, state lines), plain lines on built-ins, steps "Edit machine" and "Read from machine", the follow block after a read.
+- Frage 549 C: the seven values of 1.0 with their state lines (body Laser mode, Max power, Width and Height included, LQ14 A), the sr-only sentence and the failure condition of 2.2 (LQ16), one mark for the work area (LQ15); fixes for M7 to M10.
 - Read from machine: absent, enabled or greyed with the causes of 2.1, Busy look, sr-only success, failure alert lines.
 - Engrave lower part: toggles row with Optimise (`Waypoints`, default on, absent on Image), Scan angle on row 2, Overscanning greyed "Optimise is on".
 - Settings block: the effective-feed state line after over-feed, in the summary, limited to two lines.
