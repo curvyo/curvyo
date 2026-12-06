@@ -1,6 +1,6 @@
 # UX notes: laser job quality (controller settings, Optimise, overscan, estimate, Passes)
 
-ux-engineer, 2026-12-05; sections 1, 2, 9 and 10 amended for Frage 549 C (customer answer 2026-12-07, built in 775efadc3). Written for criteria 9 to 11, 15 to 22 and 25, with Frage 547 and Frage 548 at their default A. ADR notes J1 to J19 (`adrs.md`) give the semantics.
+ux-engineer, 2026-12-05; sections 1, 2, 9 and 10 amended for Frage 549 C (customer answer 2026-12-07, built in 775efadc3); section 4 and LQ7 amended for Frage 556 B (customer answer 2026-12-07, built in aeef2760c: Overscanning greyed only in constant laser mode). Written for criteria 9 to 11, 15 to 22 and 25, with Frage 547 and Frage 548 at their default A. ADR notes J1 to J19 (`adrs.md`) give the semantics.
 
 There is no new token or colour, and no popup, hint label, success notice or toast. The only new glyphs are Lucide `Waypoints` (Optimise) and `Cpu` (Read from machine). **(Proposal)** items carry the ids LQ1 to LQ12 and can be vetoed at the demo (section 9).
 
@@ -140,10 +140,12 @@ Why Scan angle leaves row 1: three toggles and Scan angle make 260 px in the 228
 ## 4. Overscanning with Optimise ON (Frage 547 A, criterion 20) (LQ7)
 
 - **Optimise OFF:** Overscanning (%) works as today.
-- **Optimise ON:** the field stays in its place, greyed at 40 % with its value kept, `aria-disabled`, Tab stop kept, and the two-line tooltip "Overscanning" / "Optimise is on". The cause is also its sr-only description.
+- **Optimise ON, constant laser mode (M3):** the field stays in its place, greyed at 40 % with its value kept, `aria-disabled`, Tab stop kept, and the two-line tooltip "Overscanning" / "Optimise is on". The cause is also its sr-only description. Here the run-up min(v²/(2a), 10 mm) replaces the percent.
   - This is the greyed-pulse precedent ("Laser mode is off" under the Laser mode switch, `0118` W62).
   - It is not hidden: a field that leaves right under the toggle just pressed would move Z offset and the next row under the pointer.
   - It is recorded as a "Hidden, not disabled" exception in `docs/design-system.md`.
+- **Optimise ON, dynamic laser mode (M4), Frage 556 B:** the field is not greyed and stays editable. The percent applies as the short lead, as with Optimise OFF, so no tooltip and no sr-only description are added there. The field shows the same state in both modes, the lead depends only on the mode.
+  - Built in `aeef2760c`: `overscan_greyed` in `curvyo-editor-wasm/src/session/operations/settings_view.rs` is `hatches(kind) && options.optimise && !laser_mode`.
 - **No length readout** for the automatic overscan (v²/(2a), at most 10 mm). The Toolpath view draws it in the lead look, and the joined gaps of J6 draw the same way.
 - **Under Frage 547 B or C:** under B the field is never greyed. Under C the notes stay as written.
 
@@ -192,7 +194,7 @@ Why Scan angle leaves row 1: three toggles and Scan angle make 260 px in the 228
 - **LQ4** Read from machine is greyed in place with its cause, and its success is only announced to screen readers.
 - **LQ5** Optimise is an icon toggle `Waypoints` in the Engrave lower part, ON by default.
 - **LQ6** On the two Engrave kinds the toggles get their own row, and Scan angle moves to row 2.
-- **LQ7** Overscanning is greyed "Optimise is on" rather than hidden.
+- **LQ7** Overscanning is greyed "Optimise is on" rather than hidden, with Optimise ON in constant laser mode (M3) only. In dynamic mode (M4) it stays editable (Frage 556 B).
 - **LQ8** "Effective feed about N mm/min." is a state line on the operation, not an Output check.
 - **LQ9** The effective-feed line is not shown when N rounds to the Speed or above.
 - **LQ10** No analysis panel.
@@ -223,6 +225,6 @@ Why Scan angle leaves row 1: three toggles and Scan angle make 260 px in the 228
 - Machines tab: the Motion group (heading, Read from machine, two pairs, state lines), plain lines on built-ins, steps "Edit machine" and "Read from machine", the follow block after a read.
 - Frage 549 C: the seven values of 1.0 with their state lines (body Laser mode, Max power, Width and Height included, LQ14 A), the sr-only sentence and the failure condition of 2.2 (LQ16), one mark for the work area (LQ15); fixes for M7 to M10.
 - Read from machine: absent, enabled or greyed with the causes of 2.1, Busy look, sr-only success, failure alert lines.
-- Engrave lower part: toggles row with Optimise (`Waypoints`, default on, absent on Image), Scan angle on row 2, Overscanning greyed "Optimise is on".
+- Engrave lower part: toggles row with Optimise (`Waypoints`, default on, absent on Image), Scan angle on row 2, Overscanning greyed "Optimise is on" with Optimise ON in constant laser mode only (M3; editable in M4, Frage 556 B).
 - Settings block: the effective-feed state line after over-feed, in the summary, limited to two lines.
 - No change to the Output total, the Passes field, the Output checks or the Controller block.
