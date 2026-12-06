@@ -62,7 +62,7 @@ serial = ["dep:serialport"]
 
 [dev-dependencies]
 # A fixed random source for the SPAKE2 known-answer test; already in the tree through `spake2`.
-rand_core = "0.6"
+rand_core = "0.10"
 tempfile = "3"
 
 # `tests/cpu_time/` times the budget of `specs/0159` criterion 103 by the thread's CPU time, so a
