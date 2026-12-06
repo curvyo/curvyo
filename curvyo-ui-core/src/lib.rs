@@ -242,6 +242,7 @@ mod reference_point;
 mod resize_direction;
 mod ruler;
 mod segment_bend;
+mod segment_box;
 mod select_bar;
 mod select_bar_arc;
 mod select_tool;

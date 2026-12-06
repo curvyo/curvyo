@@ -9,12 +9,10 @@
 //! rectangles in the decoration input, the same way `primitive-shapes`
 //! passes handle positions.
 
+use crate::hit_test::segment_pairs;
 use curvyo_document_core::{
     Document, ObjectSnapshot, PathSnapshot, Point, Vec2, outline_of_rotated, shape_frame_bounds,
 };
-use curvyo_geometry_core::segment_bounds;
-
-use crate::hit_test::segment_pairs;
 
 /// The tight bounds of a closed or open chain of anchors given as
 /// `(point, handle_in, handle_out)`: the union of every segment's own
@@ -22,15 +20,7 @@ use crate::hit_test::segment_pairs;
 pub(crate) fn anchors_bounds(anchors: &[(Point, Vec2, Vec2)], closed: bool) -> (Point, Point) {
     let mut min = Point::new(f64::INFINITY, f64::INFINITY);
     let mut max = Point::new(f64::NEG_INFINITY, f64::NEG_INFINITY);
-    for (i, j) in segment_pairs(anchors.len(), closed) {
-        let (start, _, handle_out) = anchors[i];
-        let (end, handle_in, _) = anchors[j];
-        let (seg_min, seg_max) = segment_bounds(start, handle_out, handle_in, end);
-        min.x = min.x.min(seg_min.x);
-        min.y = min.y.min(seg_min.y);
-        max.x = max.x.max(seg_max.x);
-        max.y = max.y.max(seg_max.y);
-    }
+    crate::segment_box::grow_by_segments(&[(anchors.to_vec(), closed)], &mut min, &mut max);
     if min.x.is_infinite() {
         // A degenerate single-anchor path (should not exist in practice —
         // every stored path has at least two anchors — but this avoids an
@@ -79,26 +69,38 @@ fn path_bounds(path: &PathSnapshot) -> Option<(Point, Point)> {
         }
         return Some((low, high));
     }
-    let evaluated = crate::evaluate_path(path).ok()?;
-    Some(
-        evaluated
-            .subpaths()
-            .map(|subpath| {
-                let anchors: Vec<_> = subpath
-                    .anchors
-                    .iter()
-                    .map(|a| (a.point, a.handle_in, a.handle_out))
-                    .collect();
-                anchors_bounds(&anchors, subpath.closed)
-            })
-            .reduce(|(min_a, max_a), (min_b, max_b)| {
-                (
-                    Point::new(min_a.x.min(min_b.x), min_a.y.min(min_b.y)),
-                    Point::new(max_a.x.max(max_b.x), max_a.y.max(max_b.y)),
-                )
-            })
-            .unwrap_or((Point::new(0.0, 0.0), Point::new(0.0, 0.0))),
-    )
+    // A Bézier path is its own evaluation: it is read where it is, not copied.
+    let evaluated = if path.curve_kind.is_bezier() {
+        std::borrow::Cow::Borrowed(path)
+    } else {
+        std::borrow::Cow::Owned(crate::evaluate_path(path).ok()?)
+    };
+    let chains: Vec<crate::segment_box::Chain> = evaluated
+        .subpaths()
+        .map(|subpath| {
+            let anchors = subpath
+                .anchors
+                .iter()
+                .map(|a| (a.point, a.handle_in, a.handle_out))
+                .collect();
+            (anchors, subpath.closed)
+        })
+        .collect();
+    if chains.is_empty() {
+        return Some((Point::new(0.0, 0.0), Point::new(0.0, 0.0)));
+    }
+    let mut min = Point::new(f64::INFINITY, f64::INFINITY);
+    let mut max = Point::new(f64::NEG_INFINITY, f64::NEG_INFINITY);
+    crate::segment_box::grow_by_segments(&chains, &mut min, &mut max);
+    // An outline without a segment counts by its one anchor, as `anchors_bounds` has it.
+    for (anchors, closed) in &chains {
+        if segment_pairs(anchors.len(), *closed).next().is_none() {
+            let only = anchors.first().map_or(Point::new(0.0, 0.0), |a| a.0);
+            min = Point::new(min.x.min(only.x), min.y.min(only.y));
+            max = Point::new(max.x.max(only.x), max.y.max(only.y));
+        }
+    }
+    Some((min, max))
 }
 
 /// The selection-box bounds of `object`, whichever kind it is (acceptance

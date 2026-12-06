@@ -17,8 +17,10 @@ impl Session {
     /// Whether a handle of the drawn selection box is under the pointer: it wins over a
     /// dimension's text and lines there (customer feedback on PR #243).
     pub(super) fn selection_handle_under_pointer(&self) -> bool {
-        let objects =
-            self.without_selected_dimensions(std::borrow::Cow::Owned(self.objects().to_vec()));
+        // The read itself unless a dimension is selected: no copy of every object per press, and
+        // the group box kept for the read is found.
+        let read = self.objects();
+        let objects = self.without_selected_dimensions(std::borrow::Cow::Borrowed(&read[..]));
         self.select_cursor_handle(&objects).is_some()
     }
 

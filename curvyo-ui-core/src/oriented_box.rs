@@ -25,9 +25,6 @@
 use curvyo_document_core::{
     Angle, ObjectSnapshot, PathSnapshot, Point, shape_center, shape_frame_bounds,
 };
-use curvyo_geometry_core::segment_bounds;
-
-use crate::hit_test::segment_pairs;
 
 /// A fixed reference point for de-rotating a path's baked anchors into
 /// its own local frame — any point works as long as the same one is used
@@ -201,35 +198,28 @@ fn path_oriented_bounds(path: &PathSnapshot) -> OrientedBox {
     let into_local = Angle::from_radians(-path.rotation.as_radians());
     let mut min = Point::new(f64::INFINITY, f64::INFINITY);
     let mut max = Point::new(f64::NEG_INFINITY, f64::NEG_INFINITY);
-    let mut first_point = None;
     // Every outline of a compound path takes part (criterion 34).
-    for subpath in path.subpaths() {
-        let derotated: Vec<(
-            Point,
-            curvyo_document_core::Vec2,
-            curvyo_document_core::Vec2,
-        )> = subpath
-            .anchors
-            .iter()
-            .map(|anchor| {
-                (
-                    anchor.point.rotated_around(pivot, into_local),
-                    anchor.handle_in.rotated(into_local),
-                    anchor.handle_out.rotated(into_local),
-                )
-            })
-            .collect();
-        first_point = first_point.or_else(|| derotated.first().map(|(p, _, _)| *p));
-        for (i, j) in segment_pairs(derotated.len(), subpath.closed) {
-            let (start, _, start_out) = derotated[i];
-            let (end, end_in, _) = derotated[j];
-            let (seg_min, seg_max) = segment_bounds(start, start_out, end_in, end);
-            min.x = min.x.min(seg_min.x);
-            min.y = min.y.min(seg_min.y);
-            max.x = max.x.max(seg_max.x);
-            max.y = max.y.max(seg_max.y);
-        }
-    }
+    let chains: Vec<crate::segment_box::Chain> = path
+        .subpaths()
+        .map(|subpath| {
+            let derotated = subpath
+                .anchors
+                .iter()
+                .map(|anchor| {
+                    (
+                        anchor.point.rotated_around(pivot, into_local),
+                        anchor.handle_in.rotated(into_local),
+                        anchor.handle_out.rotated(into_local),
+                    )
+                })
+                .collect();
+            (derotated, subpath.closed)
+        })
+        .collect();
+    let first_point = chains
+        .iter()
+        .find_map(|(derotated, _)| derotated.first().map(|(p, _, _)| *p));
+    crate::segment_box::grow_by_segments(&chains, &mut min, &mut max);
     if min.x.is_infinite() {
         // A degenerate single-anchor path — see `object_bounds::path_bounds`'s
         // own doc comment for why this is defensive, not expected.
