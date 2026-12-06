@@ -10,6 +10,8 @@ mod acceptance_0171_tester;
 
 #[path = "acceptance_0004.rs"]
 mod acceptance_0004;
+#[path = "acceptance_0004_edge_pan.rs"]
+mod acceptance_0004_edge_pan;
 #[path = "acceptance_0005.rs"]
 mod acceptance_0005;
 #[path = "acceptance_0005_final.rs"]
