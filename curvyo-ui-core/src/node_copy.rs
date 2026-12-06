@@ -12,6 +12,7 @@ use curvyo_document_core::{
     AnchorId, AnchorKind, AnchorSnapshot, NewAnchor, NodeId, PathSnapshot, Point, Vec2,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 /// One copied node: its anchor position in document millimetres, both handles as offsets (a
 /// retracted handle stays retracted) and its kind.
@@ -96,11 +97,12 @@ pub fn take_node_copy(paths: &[PathSnapshot], selected: &[(NodeId, AnchorId)]) -
         single_nodes: 0,
         unsupported: false,
     };
+    let chosen_pairs: HashSet<(NodeId, AnchorId)> = selected.iter().copied().collect();
     for path in paths {
         let flags = |anchors: &[AnchorSnapshot]| -> Vec<bool> {
             anchors
                 .iter()
-                .map(|a| selected.contains(&(path.id, a.id)))
+                .map(|a| chosen_pairs.contains(&(path.id, a.id)))
                 .collect()
         };
         if !path.curve_kind.is_bezier() || !path.width_points.is_empty() {
