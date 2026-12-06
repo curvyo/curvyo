@@ -8,8 +8,8 @@
 //! blocks with their lengths, the producer text "Curvyo", one colour block per thread with its
 //! RGB and name, and the needle points relative to the block's start; jumps are not written.
 
+use crate::formats::pes::pec_write::bounds;
 use crate::operation::ThreadColour;
-use crate::pec_write::bounds;
 use crate::stitch::{Stitch, TenthMm};
 use crate::stitch_steps::{Record, Step, records, steps_split};
 

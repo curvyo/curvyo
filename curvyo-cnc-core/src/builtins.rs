@@ -4,7 +4,8 @@
 use curvyo_document_core::{DocumentSize, Length};
 use curvyo_library_core::Connection;
 
-use crate::profile::{CncProfile, CncValues, OutputFormat};
+use crate::gcode::OutputFormat;
+use crate::profile::{CncProfile, CncValues};
 use crate::tool_change::ToolChange;
 use crate::units::{AccelMmS2, FeedMmMin, Rpm};
 

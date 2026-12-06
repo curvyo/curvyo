@@ -9,7 +9,7 @@ use curvyo_document_core::{
     member_key_text,
 };
 use curvyo_embroidery_core::{
-    EmbroideryRead, EmbroiderySettings, ImportFormat, OpKind, Order, ReadBlock, SewingOrder,
+    EmbroideryRead, EmbroiderySettings, OpKind, Order, OutputFormat, ReadBlock, SewingOrder,
     StitchPoint, ThreadColour, file_to_page, read,
 };
 use curvyo_ui_core::{import_layer_name, nothing_imported_notice};
@@ -206,7 +206,7 @@ impl Session {
     /// The notice of criterion 139 when the file gives no needle point.
     pub(in crate::session) fn plan_embroidery(
         &self,
-        format: ImportFormat,
+        format: OutputFormat,
         bytes: &[u8],
         file_name: &str,
         target: Point,
@@ -254,7 +254,7 @@ impl Session {
         bytes: &[u8],
         file_name: &str,
     ) -> Result<EmbroideryImportOutcome, String> {
-        let format = ImportFormat::of_file_name(file_name)
+        let format = OutputFormat::of_file_name(file_name)
             .ok_or_else(|| format!("{file_name} is no embroidery file."))?;
         if self.in_read_only_group() {
             return Ok(EmbroideryImportOutcome::Nothing(

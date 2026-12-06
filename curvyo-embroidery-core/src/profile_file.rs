@@ -8,7 +8,8 @@ use curvyo_library_core::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::profile::{EmbroideryProfile, EmbroideryValues, OutputFormat, StitchesPerMin};
+use crate::formats::OutputFormat;
+use crate::profile::{EmbroideryProfile, EmbroideryValues, StitchesPerMin};
 use crate::stitch::TenthMm;
 
 /// The record format this build writes: 12, the output formats VP3, XXX and U01 (criterion 132),
@@ -16,15 +17,6 @@ use crate::stitch::TenthMm;
 /// and PES (criterion 126). Format 10 (the named work areas, lead
 /// decision 2026-11-28) and 9 (the EU7 hoops) still read.
 pub const RECORD_FORMAT_VERSION: u64 = 12;
-/// The first record format that may name `format`: 9 for DST, 11 for JEF, EXP and PES, 12 for
-/// VP3, XXX and U01.
-const fn first_version_of(format: OutputFormat) -> u64 {
-    match format {
-        OutputFormat::Dst => OLDEST_FORMAT_VERSION,
-        OutputFormat::Jef | OutputFormat::Exp | OutputFormat::Pes => 11,
-        OutputFormat::Vp3 | OutputFormat::Xxx | OutputFormat::U01 => RECORD_FORMAT_VERSION,
-    }
-}
 /// The oldest record format this build reads: 9, the first embroidery record.
 const OLDEST_FORMAT_VERSION: u64 = 9;
 /// The largest record text that is read.
@@ -118,7 +110,7 @@ pub fn read_record(file_name: &str, text: &str) -> Result<EmbroideryProfile, Rec
     }
     .ok_or(RecordError::Damaged)?;
     let output_format = OutputFormat::parse(&json.output_format)
-        .filter(|f| version >= first_version_of(*f))
+        .filter(|f| version >= f.facts().first_record_version)
         .ok_or(RecordError::Damaged)?;
     let values = EmbroideryValues {
         name: json.name,

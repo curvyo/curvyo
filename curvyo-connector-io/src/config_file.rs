@@ -149,7 +149,8 @@ mod tests {
             ControllerConfig::GrblSerial { spindle: true, .. }
         ));
         assert!(to_text(&config).contains("spindle = true"));
-        let choice = crate::server::choice_of(&config.controller, crate::grbl::Timing::default());
+        let choice =
+            crate::controllers::controller_for(&config.controller, crate::grbl::Timing::default());
         assert!(matches!(
             choice,
             crate::hub::ControllerChoice::Serial(crate::hub::SerialSettings { spindle: true, .. })

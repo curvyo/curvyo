@@ -1,6 +1,7 @@
 //! Session tests of `specs/0159-cutting-plotter` slice 9: the Connection group, Send to machine
 //! with the page's dialect and mode, and Send greyed by the connector's kind (criteria 92, 95, 96).
 
+use curvyo_connector_core::Dialect;
 use curvyo_cutter_core::{
     Builtin, CRICUT_MAKER_3, CRICUT_MAKER_CUTCUTGO, GENERIC_HPGL_CUTTER, SILHOUETTE_CAMEO_4,
 };
@@ -8,7 +9,7 @@ use curvyo_document_core::{Point, RectBounds};
 use serde_json::Value;
 
 use super::super::Session;
-use super::super::output::{SendDialect, SendShape};
+use super::super::output::SendShape;
 
 const PLOTTER: &str = "curvyo.cutter";
 
@@ -69,11 +70,11 @@ fn c92_own_hpgl_gpgl_and_cutcutgo_machines_show_the_connection_group_others_none
 #[test]
 fn c96_send_carries_the_export_bytes_with_the_page_dialect_and_mode() {
     let hpgl = SendShape {
-        dialect: SendDialect::Hpgl,
+        dialect: Dialect::Hpgl,
         mode: None,
     };
     let gpgl = SendShape {
-        dialect: SendDialect::Gpgl,
+        dialect: Dialect::Gpgl,
         mode: None,
     };
     for (builtin, shape) in [

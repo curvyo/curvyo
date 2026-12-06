@@ -7,74 +7,11 @@
 //! EM44): one pure function from a file's bytes to its stitch list and threads per format, read
 //! as pyembroidery reads it, Y up from the file's origin.
 
-mod dst;
-mod exp;
-mod jef;
-mod pec;
-mod pes;
-mod u01;
-mod vp3;
-mod xxx;
+pub use crate::formats::dst::read::{DstRead, read_dst};
 
-pub use dst::{DstRead, read_dst};
-
+use crate::formats::OutputFormat;
 use crate::operation::ThreadColour;
 use crate::stitch::{Stitch, StitchKind, StitchPoint};
-
-/// A file format an embroidery file is imported from, recognised by its extension.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ImportFormat {
-    /// Tajima DST.
-    Dst,
-    /// Janome JEF.
-    Jef,
-    /// Melco EXP.
-    Exp,
-    /// Brother PES (with its PEC block).
-    Pes,
-    /// Pfaff VP3.
-    Vp3,
-    /// Singer XXX.
-    Xxx,
-    /// Barudan U01.
-    U01,
-}
-
-impl ImportFormat {
-    /// Every format, in the order of the picker's filter (criterion 134).
-    pub const ALL: [Self; 7] = [
-        Self::Dst,
-        Self::Jef,
-        Self::Exp,
-        Self::Pes,
-        Self::Vp3,
-        Self::Xxx,
-        Self::U01,
-    ];
-
-    /// The extension without its dot, lower case.
-    #[must_use]
-    pub const fn extension(self) -> &'static str {
-        match self {
-            Self::Dst => "dst",
-            Self::Jef => "jef",
-            Self::Exp => "exp",
-            Self::Pes => "pes",
-            Self::Vp3 => "vp3",
-            Self::Xxx => "xxx",
-            Self::U01 => "u01",
-        }
-    }
-
-    /// The format of a file named `file_name`, by its extension in any case; `None` for another.
-    #[must_use]
-    pub fn of_file_name(file_name: &str) -> Option<Self> {
-        let (_, extension) = file_name.rsplit_once('.')?;
-        Self::ALL
-            .into_iter()
-            .find(|f| f.extension().eq_ignore_ascii_case(extension))
-    }
-}
 
 /// One thread of a file: its colour and name where the format stores them.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -179,18 +116,13 @@ impl EmbroideryRead {
 }
 
 /// The file `bytes` read as `format`. A file that is not the format or is damaged gives what was
-/// read before the damage, possibly nothing.
+/// read before the damage, possibly nothing; so does a format without a reader.
 #[must_use]
-pub fn read(format: ImportFormat, bytes: &[u8]) -> EmbroideryRead {
-    match format {
-        ImportFormat::Dst => dst::read(bytes),
-        ImportFormat::Jef => jef::read(bytes),
-        ImportFormat::Exp => exp::read(bytes),
-        ImportFormat::Pes => pes::read(bytes),
-        ImportFormat::Vp3 => vp3::read(bytes),
-        ImportFormat::Xxx => xxx::read(bytes),
-        ImportFormat::U01 => u01::read(bytes),
-    }
+pub fn read(format: OutputFormat, bytes: &[u8]) -> EmbroideryRead {
+    format
+        .facts()
+        .read
+        .map_or_else(EmbroideryRead::default, |read| read(bytes))
 }
 
 /// A bounds-checked reader over a file's bytes: every read past the end gives `None`.
@@ -258,7 +190,7 @@ pub(crate) fn signed8(b: u8) -> i32 {
 /// Builds the absolute list from relative steps, Y up.
 #[derive(Debug, Default)]
 pub(crate) struct Pen {
-    at: (i32, i32),
+    pub(crate) at: (i32, i32),
     pub(crate) stitches: Vec<Stitch>,
 }
 
@@ -371,15 +303,15 @@ mod tests {
     #[test]
     fn the_extension_names_the_format_in_any_case() {
         assert_eq!(
-            ImportFormat::of_file_name("poster.DST"),
-            Some(ImportFormat::Dst)
+            OutputFormat::of_file_name("poster.DST"),
+            Some(OutputFormat::Dst)
         );
         assert_eq!(
-            ImportFormat::of_file_name("a.b.u01"),
-            Some(ImportFormat::U01)
+            OutputFormat::of_file_name("a.b.u01"),
+            Some(OutputFormat::U01)
         );
-        assert_eq!(ImportFormat::of_file_name("poster.svg"), None);
-        assert_eq!(ImportFormat::of_file_name("dst"), None);
+        assert_eq!(OutputFormat::of_file_name("poster.svg"), None);
+        assert_eq!(OutputFormat::of_file_name("dst"), None);
     }
 
     #[test]

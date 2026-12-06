@@ -8,9 +8,9 @@ use curvyo_library_core::Connection;
 use serde_json::{Map, Value};
 
 use crate::builtins::{DEFAULT_BUILTIN, builtin};
+use crate::gcode::OutputFormat;
 use crate::profile::{
-    CncProfile, CncValues, MAX_NAME_CHARS, MIN_SAFE_HEIGHT_MM, OutputFormat, WORK_AREA_MM,
-    Z_TRAVEL_MM,
+    CncProfile, CncValues, MAX_NAME_CHARS, MIN_SAFE_HEIGHT_MM, WORK_AREA_MM, Z_TRAVEL_MM,
 };
 use crate::tool_change::{MIN_PROBE_DISTANCE_MM, ToolChange};
 use crate::units::{AccelMmS2, FeedMmMin, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};

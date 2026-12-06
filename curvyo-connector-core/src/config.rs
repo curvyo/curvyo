@@ -411,6 +411,24 @@ pub(crate) fn check_host(host: &str) -> Result<(), ConfigError> {
 }
 
 impl ControllerConfig {
+    /// Every kind, as the `kind` key spells it (`connector.toml`, ADR 0071).
+    pub const KINDS: [&'static str; 5] =
+        ["grbl-serial", "grbl-tcp", "hpgl-serial", "gpgl-usb", "fake"];
+
+    /// This configuration's kind, as the `kind` key spells it: an exhaustive match, so a new
+    /// variant must name its place in [`Self::KINDS`].
+    #[must_use]
+    pub const fn kind(&self) -> &'static str {
+        let at = match self {
+            Self::GrblSerial { .. } => 0,
+            Self::GrblTcp { .. } => 1,
+            Self::HpglSerial { .. } => 2,
+            Self::GpglUsb { .. } => 3,
+            Self::Fake { .. } => 4,
+        };
+        Self::KINDS[at]
+    }
+
     fn validate(&self) -> Result<(), ConfigError> {
         match self {
             Self::GrblTcp {

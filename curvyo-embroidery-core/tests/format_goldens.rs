@@ -19,10 +19,10 @@
 
 use curvyo_document_core::{Point, Vec2};
 use curvyo_embroidery_core::{
-    DST_MAX_STITCH, EmbroideryRead, EmbroiderySettings, Extents, ImportFormat, ItemOutline, Mm,
-    OpKind, OutputFormat, PlanItem, PlanOperation, StitchKind, StitchPlan, StitchesPerMin,
-    TRIM_ABOVE, ThreadColour, block_names, block_threads, build_plan, extents, jef_colours,
-    pec_colours, read, summarise, write_job,
+    DST_MAX_STITCH, EmbroideryRead, EmbroiderySettings, Extents, ItemOutline, Mm, OpKind,
+    OutputFormat, PlanItem, PlanOperation, StitchKind, StitchPlan, StitchesPerMin, TRIM_ABOVE,
+    ThreadColour, block_names, block_threads, build_plan, extents, jef_colours, pec_colours, read,
+    summarise, write_job,
 };
 
 #[cfg(target_arch = "wasm32")]
@@ -183,7 +183,7 @@ fn names() -> Vec<String> {
 }
 
 /// The format, label and import format of a golden's name.
-fn format_of(name: &str) -> (OutputFormat, &str, ImportFormat) {
+fn format_of(name: &str) -> (OutputFormat, &str, OutputFormat) {
     let (stem, ext) = name.rsplit_once('.').unwrap();
     let label = stem.trim_start_matches("embroidery_");
     let output = match ext {
@@ -194,7 +194,7 @@ fn format_of(name: &str) -> (OutputFormat, &str, ImportFormat) {
         "u01" => OutputFormat::U01,
         _ => OutputFormat::Pes,
     };
-    (output, label, ImportFormat::of_file_name(name).unwrap())
+    (output, label, OutputFormat::of_file_name(name).unwrap())
 }
 
 /// A golden read by the product reader of its extension.

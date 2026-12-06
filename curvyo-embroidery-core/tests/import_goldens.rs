@@ -7,9 +7,9 @@
 
 use curvyo_document_core::{Point, Vec2};
 use curvyo_embroidery_core::{
-    DST_MAX_STITCH, EmbroiderySettings, ImportFormat, ItemOutline, ItemSewing, Mm, OpKind, Order,
-    OutputFormat, PlanItem, PlanOperation, SewingOrder, StitchKind, TRIM_ABOVE, TenthMm,
-    build_plan, file_to_page, read, write_job,
+    DST_MAX_STITCH, EmbroiderySettings, ItemOutline, ItemSewing, Mm, OpKind, Order, OutputFormat,
+    PlanItem, PlanOperation, SewingOrder, StitchKind, TRIM_ABOVE, TenthMm, build_plan,
+    file_to_page, read, write_job,
 };
 
 #[cfg(target_arch = "wasm32")]
@@ -185,18 +185,6 @@ const GOLDENS: &[(&str, &[u8])] = &[
     ),
 ];
 
-fn output_of(format: ImportFormat) -> OutputFormat {
-    match format {
-        ImportFormat::Dst => OutputFormat::Dst,
-        ImportFormat::Jef => OutputFormat::Jef,
-        ImportFormat::Exp => OutputFormat::Exp,
-        ImportFormat::Pes => OutputFormat::Pes,
-        ImportFormat::Vp3 => OutputFormat::Vp3,
-        ImportFormat::Xxx => OutputFormat::Xxx,
-        ImportFormat::U01 => OutputFormat::U01,
-    }
-}
-
 /// The Trim over a golden was sewn with (`dst_goldens.rs`).
 fn trim_over(name: &str) -> TenthMm {
     if name == "embroidery_trims.dst" {
@@ -208,7 +196,7 @@ fn trim_over(name: &str) -> TenthMm {
 
 /// `bytes` imported as criterion 136 makes it and written again in its own format.
 pub fn reexported(name: &str, bytes: &[u8]) -> Vec<u8> {
-    let format = ImportFormat::of_file_name(name).unwrap();
+    let format = OutputFormat::of_file_name(name).unwrap();
     let file = read(format, bytes);
     let mut stacking = 0;
     let mut names = Vec::new();
@@ -264,12 +252,12 @@ pub fn reexported(name: &str, bytes: &[u8]) -> Vec<u8> {
         .rsplit_once('.')
         .unwrap()
         .0;
-    write_job(output_of(format), label, &plan, &names).unwrap()
+    write_job(format, label, &plan, &names).unwrap()
 }
 
 /// The needle points and the colour changes of a stitch file, in order.
 fn needles_and_changes(name: &str, bytes: &[u8]) -> Vec<(i32, i32, bool)> {
-    let file = read(ImportFormat::of_file_name(name).unwrap(), bytes);
+    let file = read(OutputFormat::of_file_name(name).unwrap(), bytes);
     file.stitches
         .iter()
         .filter(|s| matches!(s.kind, StitchKind::Normal | StitchKind::ColourChange))
@@ -310,7 +298,7 @@ fn criterion_140_every_golden_reads_and_writes_back_byte_identical() {
 #[test]
 fn criterion_139_a_cut_file_reads_its_start_and_another_file_reads_nothing() {
     for &(name, golden) in GOLDENS {
-        let format = ImportFormat::of_file_name(name).unwrap();
+        let format = OutputFormat::of_file_name(name).unwrap();
         let whole = read(format, golden);
         assert!(!whole.truncated && !whole.is_empty(), "{name}");
         let count = |r: &curvyo_embroidery_core::EmbroideryRead| {
@@ -325,12 +313,12 @@ fn criterion_139_a_cut_file_reads_its_start_and_another_file_reads_nothing() {
         }
     }
     let svg = br#"<svg xmlns="http://www.w3.org/2000/svg"><rect width="4" height="4"/></svg>"#;
-    for format in ImportFormat::ALL {
+    for format in OutputFormat::ALL {
         assert!(read(format, &[]).is_empty(), "{format:?}");
         // EXP has no header: any bytes read as stitches, as pyembroidery reads them.
         let other = read(format, svg);
         assert!(
-            other.is_empty() || format == ImportFormat::Exp,
+            other.is_empty() || format == OutputFormat::Exp,
             "{format:?}"
         );
     }
@@ -404,7 +392,7 @@ const THIRD_PARTY: &[ThirdParty] = &[
 #[test]
 fn criterion_141_third_party_files_read_with_pyembroidery_s_counts_and_extents() {
     for &(name, bytes, counts, extents) in THIRD_PARTY {
-        let file = read(ImportFormat::of_file_name(name).unwrap(), bytes);
+        let file = read(OutputFormat::of_file_name(name).unwrap(), bytes);
         assert!(!file.truncated, "{name}");
         let count = |kind| file.stitches.iter().filter(|s| s.kind == kind).count();
         assert_eq!(

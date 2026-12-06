@@ -5,12 +5,12 @@
 //! The XXX reader (`specs/0160-embroidery` criteria 134, 138, `adrs.md` EM44): Y up as in the
 //! file, the colour table after the end record as RGB.
 
-use super::{Cursor, EmbroideryRead, Pen, ReadThread, signed8};
 use crate::operation::ThreadColour;
+use crate::read::{Cursor, EmbroideryRead, Pen, ReadThread, signed8};
 use crate::stitch::StitchKind;
 
 /// The XXX file `bytes`.
-pub(super) fn read(bytes: &[u8]) -> EmbroideryRead {
+pub(crate) fn read(bytes: &[u8]) -> EmbroideryRead {
     let colours = Cursor::new(bytes, 0x27).i16_le().unwrap_or(0);
     let mut pen = Pen::default();
     let mut f = Cursor::new(bytes, 0x100);

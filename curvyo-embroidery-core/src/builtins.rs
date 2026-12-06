@@ -5,9 +5,8 @@ use curvyo_document_core::DocumentSize;
 
 use curvyo_library_core::NamedArea;
 
-use crate::profile::{
-    DST_MAX_STITCH, EmbroideryProfile, EmbroideryValues, OutputFormat, StitchesPerMin,
-};
+use crate::formats::OutputFormat;
+use crate::profile::{DST_MAX_STITCH, EmbroideryProfile, EmbroideryValues, StitchesPerMin};
 
 /// One built-in profile: its id (not a UUID, as `generic-laser` is not) and its name; its values
 /// come from [`Builtin::profile`].

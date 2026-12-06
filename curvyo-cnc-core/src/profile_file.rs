@@ -9,7 +9,8 @@ use curvyo_library_core::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::profile::{CncProfile, CncValues, OutputFormat};
+use crate::gcode::OutputFormat;
+use crate::profile::{CncProfile, CncValues};
 use crate::tool_change::ToolChange;
 use crate::units::{AccelMmS2, FeedMmMin, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
 

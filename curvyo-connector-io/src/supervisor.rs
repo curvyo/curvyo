@@ -9,9 +9,9 @@ use std::thread::JoinHandle;
 use std::time::Instant;
 
 use crate::controller_link::Endpoint;
+use crate::controllers::controller_for;
 use crate::grbl::Timing;
 use crate::hub::{ControllerChoice, Hub, TICK};
-use crate::server::choice_of;
 
 /// Why a `gpgl-usb` controller does not start in a build without the `usb` feature (criterion 93).
 #[cfg_attr(feature = "usb", allow(dead_code))]
@@ -97,7 +97,7 @@ pub fn spawn(
                         old.end();
                     }
                     // The hub installed the new controller already; only its thread changes.
-                    current = start(&hub, &choice_of(&config, timing));
+                    current = start(&hub, &controller_for(&config, timing));
                 }
                 Err(RecvTimeoutError::Timeout) => hub.check_window(Instant::now(), &closes_at),
                 Err(RecvTimeoutError::Disconnected) => break,

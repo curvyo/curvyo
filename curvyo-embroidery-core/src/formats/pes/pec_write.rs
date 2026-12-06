@@ -7,8 +7,8 @@
 //! The PEC block of a PES file (`specs/0160-embroidery` criterion 122, `adrs.md` EM35): the
 //! 512-byte head with the label and the palette indices, the stitch block and the thumbnails.
 
+use crate::formats::pes::pec_thumbnail::{Bounds, thumbnails};
 use crate::operation::ThreadColour;
-use crate::pec_thumbnail::{Bounds, thumbnails};
 use crate::stitch::{Stitch, StitchKind, TenthMm};
 use crate::stitch_steps::{Step, steps};
 use crate::thread_charts::PEC_CHART;

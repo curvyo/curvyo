@@ -125,13 +125,13 @@ pub(in crate::session) fn tool_order_view(
         })
         .collect();
     let v = &page.copy.values;
-    // The stick-out line on GRBL only: the other controllers keep their own tool lengths
-    // (`ux-notes.md` 22.3, criterion 86).
-    let grbl = v.output_format == curvyo_cnc_core::OutputFormat::Grbl;
+    // The stick-out line on a manual tool change only (GRBL): the other controllers keep their
+    // own tool lengths (`ux-notes.md` 22.3, criterion 86).
+    let manual = v.output_format.manual_change();
     Some(ToolOrderView {
         group: page.group_by_tool,
         rows,
-        stick_out: if v.change.probe || !grbl {
+        stick_out: if v.change.probe || !manual {
             None
         } else {
             stick_out_text(job.job.changes())
@@ -169,9 +169,9 @@ pub(in crate::session) fn tool_line(
     let Some(t) = t.filter(|t| *t > SAME_TIME_S) else {
         return Some(format!("Load: T{} {}.", first.number, first.tool.name()));
     };
-    // "then probe" on GRBL only (`ux-notes.md` 22.3): the probe fields are GRBL's.
+    // "then probe" on a manual tool change only (`ux-notes.md` 22.3): the probe fields are GRBL's.
     let v = &page.copy.values;
-    let probe = v.change.probe && v.output_format == curvyo_cnc_core::OutputFormat::Grbl;
+    let probe = v.change.probe && v.output_format.manual_change();
     let at = change_times(job)
         .iter()
         .position(|start| (start - t).abs() <= SAME_TIME_S);

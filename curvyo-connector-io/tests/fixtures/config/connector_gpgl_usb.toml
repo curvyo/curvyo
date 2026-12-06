@@ -1,0 +1,6 @@
+format = 2
+name = "silhouette"
+
+[controller]
+kind = "gpgl-usb"
+device = "0b4d:1137"

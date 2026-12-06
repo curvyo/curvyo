@@ -1,16 +1,10 @@
 //! The job file of a stitch plan (`specs/0160-embroidery` criteria 14, 118, `adrs.md` EM35): one
 //! writer per output format behind one exhaustive match.
 
-use crate::dst_write::{DstError, write_dst};
-use crate::exp_write::write_exp;
-use crate::jef_write::write_jef;
+use crate::formats::dst::write::DstError;
+use crate::formats::{FileFormat, OutputFormat, WriteInput};
 use crate::operation::ThreadColour;
-use crate::pes_write::write_pes;
 use crate::plan::StitchPlan;
-use crate::profile::OutputFormat;
-use crate::u01_write::write_u01;
-use crate::vp3_write::write_vp3;
-use crate::xxx_write::write_xxx;
 
 /// The thread of each colour block of `plan`, in sewing order: a new one at each change of
 /// thread, as the plan writes a colour change there.
@@ -56,25 +50,67 @@ pub fn block_names(plan: &StitchPlan, names: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// Why a job file cannot be written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum JobError {
+    /// The format's writer refused the stitch list.
+    #[error(transparent)]
+    Write(#[from] DstError),
+    /// The format is read-only: its table row has no writer.
+    #[error("the {0} format has no writer")]
+    NoWriter(&'static str),
+}
+
 /// The `format` file of `plan` labelled `label` (the page name); `names` holds each plan
 /// operation's name, which VP3 writes as its threads' names.
 ///
 /// # Errors
-/// [`DstError::StepTooLong`] from the DST writer, which the step split never lets happen.
+/// [`JobError::Write`] with [`DstError::StepTooLong`] from the DST writer, which the step split
+/// never lets happen; [`JobError::NoWriter`] for a read-only format, which no format has today.
 pub fn write_job(
     format: OutputFormat,
     label: &str,
     plan: &StitchPlan,
     names: &[String],
-) -> Result<Vec<u8>, DstError> {
-    let stitches = &plan.stitches;
-    Ok(match format {
-        OutputFormat::Dst => write_dst(label, stitches)?,
-        OutputFormat::Jef => write_jef(stitches, &block_threads(plan)),
-        OutputFormat::Exp => write_exp(stitches),
-        OutputFormat::Pes => write_pes(label, stitches, &block_threads(plan)),
-        OutputFormat::Vp3 => write_vp3(stitches, &block_threads(plan), &block_names(plan, names)),
-        OutputFormat::Xxx => write_xxx(stitches, &block_threads(plan)),
-        OutputFormat::U01 => write_u01(stitches),
-    })
+) -> Result<Vec<u8>, JobError> {
+    write_with(format.facts(), label, plan, names)
+}
+
+/// [`write_job`] by a table row.
+fn write_with(
+    facts: &FileFormat,
+    label: &str,
+    plan: &StitchPlan,
+    names: &[String],
+) -> Result<Vec<u8>, JobError> {
+    let write = facts.write.ok_or(JobError::NoWriter(facts.key))?;
+    Ok(write(&WriteInput {
+        label,
+        stitches: &plan.stitches,
+        threads: &block_threads(plan),
+        names: &block_names(plan, names),
+    })?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::formats::OutputFormat;
+
+    #[test]
+    fn a_row_without_a_writer_is_a_named_error_and_every_format_has_one() {
+        let plan = StitchPlan::default();
+        let mut read_only = *OutputFormat::Dst.facts();
+        read_only.write = None;
+        assert_eq!(
+            write_with(&read_only, "x", &plan, &[]),
+            Err(JobError::NoWriter("dst"))
+        );
+        for format in OutputFormat::ALL {
+            assert!(!matches!(
+                write_job(format, "x", &plan, &[]),
+                Err(JobError::NoWriter(_))
+            ));
+        }
+    }
 }

@@ -7,8 +7,8 @@
 //! file and pyembroidery count Y down), each colour block's thread as RGB and name. VP3 has no
 //! jumps; a block's start is a move.
 
-use super::{Cursor, EmbroideryRead, Pen, ReadThread};
 use crate::operation::ThreadColour;
+use crate::read::{Cursor, EmbroideryRead, Pen, ReadThread};
 use crate::stitch::StitchKind;
 
 /// Skips a string of a `u16` length and that many bytes.
@@ -101,7 +101,7 @@ fn block(
 }
 
 /// The VP3 file `bytes`.
-pub(super) fn read(bytes: &[u8]) -> EmbroideryRead {
+pub(crate) fn read(bytes: &[u8]) -> EmbroideryRead {
     let mut f = Cursor::new(bytes, 6);
     let mut pen = Pen::default();
     let mut threads = Vec::new();

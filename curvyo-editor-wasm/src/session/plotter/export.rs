@@ -8,7 +8,9 @@ use curvyo_cutter_core::{
 };
 
 use super::super::Session;
-use super::super::output::{SendDialect, SendShape, SentJobFile};
+use curvyo_connector_core::Dialect;
+
+use super::super::output::{SendShape, SentJobFile};
 
 /// A plotter job file for the save dialog.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,11 +63,11 @@ impl Session {
 pub(in crate::session) const fn send_shape(format: OutputFormat) -> Option<SendShape> {
     match format {
         OutputFormat::Hpgl => Some(SendShape {
-            dialect: SendDialect::Hpgl,
+            dialect: Dialect::Hpgl,
             mode: None,
         }),
         OutputFormat::Gpgl => Some(SendShape {
-            dialect: SendDialect::Gpgl,
+            dialect: Dialect::Gpgl,
             mode: None,
         }),
         // A knife on a GRBL board: the connector's spindle mode (laser mode off).

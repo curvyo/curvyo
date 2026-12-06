@@ -1,16 +1,7 @@
 //! The command language and mode a sent job carries, and why Send is greyed when the page's
 //! connector drives another kind of machine (`specs/0159` criteria 94 to 96, `0161` criterion 101).
 
-/// The command language of a job or of a connector's controller (`Dialect` of the protocol).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SendDialect {
-    /// G-code (GRBL).
-    Gcode,
-    /// HPGL.
-    Hpgl,
-    /// GP-GL.
-    Gpgl,
-}
+use curvyo_connector_core::Dialect;
 
 /// What a G-code job drives (`JobMode` of the protocol).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,7 +16,7 @@ pub enum SendMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SendShape {
     /// The command language.
-    pub dialect: SendDialect,
+    pub dialect: Dialect,
     /// The mode of a G-code job; `None` for the cutter dialects.
     pub mode: Option<SendMode>,
 }
@@ -33,12 +24,12 @@ pub struct SendShape {
 impl SendShape {
     /// A laser page's job.
     pub const LASER: Self = Self {
-        dialect: SendDialect::Gcode,
+        dialect: Dialect::Gcode,
         mode: Some(SendMode::Laser),
     };
     /// A CNC or `CutcutGo` page's job.
     pub const SPINDLE: Self = Self {
-        dialect: SendDialect::Gcode,
+        dialect: Dialect::Gcode,
         mode: Some(SendMode::Spindle),
     };
 
@@ -46,12 +37,7 @@ impl SendShape {
     /// for none); `None` for an unknown or empty dialect.
     #[must_use]
     pub fn parse(dialect: &str, mode: &str) -> Option<Self> {
-        let dialect = match dialect {
-            "gcode" => SendDialect::Gcode,
-            "hpgl" => SendDialect::Hpgl,
-            "gpgl" => SendDialect::Gpgl,
-            _ => return None,
-        };
+        let dialect = Dialect::parse(dialect)?;
         let mode = match mode {
             "laser" => Some(SendMode::Laser),
             "spindle" => Some(SendMode::Spindle),
@@ -63,11 +49,7 @@ impl SendShape {
     /// The protocol's spelling of the dialect.
     #[must_use]
     pub const fn dialect_word(self) -> &'static str {
-        match self.dialect {
-            SendDialect::Gcode => "gcode",
-            SendDialect::Hpgl => "hpgl",
-            SendDialect::Gpgl => "gpgl",
-        }
+        self.dialect.word()
     }
 
     /// The protocol's spelling of the mode, `None` for none.
@@ -90,17 +72,15 @@ pub const fn shape_cause(job: SendShape, connector: Option<SendShape>) -> Option
         return None;
     };
     match (job.dialect, connector.dialect) {
-        (SendDialect::Gcode, SendDialect::Gcode) => match (job.mode, connector.mode) {
+        (Dialect::Gcode, Dialect::Gcode) => match (job.mode, connector.mode) {
             (Some(SendMode::Spindle), Some(SendMode::Laser)) => Some("This connector runs a laser"),
             (Some(SendMode::Laser), Some(SendMode::Spindle)) => {
                 Some("This connector runs a spindle")
             }
             _ => None,
         },
-        (SendDialect::Hpgl, SendDialect::Hpgl) | (SendDialect::Gpgl, SendDialect::Gpgl) => None,
-        (_, SendDialect::Gcode) => Some("This connector drives a GRBL machine"),
-        (_, SendDialect::Hpgl) => Some("This connector drives an HPGL cutter"),
-        (_, SendDialect::Gpgl) => Some("This connector drives a GPGL cutter"),
+        (Dialect::Hpgl, Dialect::Hpgl) | (Dialect::Gpgl, Dialect::Gpgl) => None,
+        (_, connector) => Some(connector.controller_cause()),
     }
 }
 
@@ -109,11 +89,11 @@ mod tests {
     use super::*;
 
     const HPGL: SendShape = SendShape {
-        dialect: SendDialect::Hpgl,
+        dialect: Dialect::Hpgl,
         mode: None,
     };
     const GPGL: SendShape = SendShape {
-        dialect: SendDialect::Gpgl,
+        dialect: Dialect::Gpgl,
         mode: None,
     };
 

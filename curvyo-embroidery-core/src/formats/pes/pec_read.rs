@@ -7,8 +7,8 @@
 //! colour bytes mapped to the PES header's threads or the PEC palette, and its stitches. Y points
 //! down in the file and is flipped to Y up; a trim-flagged move reads as a trim and a jump.
 
-use super::{Cursor, EmbroideryRead, Pen, ReadThread, chart_colour};
 use crate::operation::ThreadColour;
+use crate::read::{Cursor, EmbroideryRead, Pen, ReadThread, chart_colour};
 use crate::stitch::StitchKind;
 use crate::thread_charts::PEC_CHART;
 

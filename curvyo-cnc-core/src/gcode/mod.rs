@@ -5,6 +5,7 @@
 //! and one line rule for all of them.
 
 mod canned;
+mod dialects;
 mod frame;
 mod m6_change;
 mod manual_change;
@@ -14,13 +15,13 @@ mod text;
 use curvyo_document_core::Length;
 
 use crate::job_moves::{CncJob, MoveKind};
-use crate::profile::OutputFormat;
 use crate::tool_change::ToolChange;
 use crate::tool_runs::ToolRun;
 use crate::tools::{Tool, ToolKind};
 use crate::units::{FeedMmMin, Rpm};
 use crate::work::WorkPoint;
 
+pub use dialects::OutputFormat;
 pub use frame::{FRAME_FEED_MM_MIN, FrameHeader, FrameShape, frame_outline, write_frame};
 use rules::{ChangeStyle, DrillStyle, DwellUnit, Rules, rules};
 pub use text::{MAX_LINE, number, written};

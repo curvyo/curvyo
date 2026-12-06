@@ -1,8 +1,8 @@
-//! What each dialect writes differently (`specs/0161-cnc-output` criteria 85 to 87, `adrs.md`
-//! CN33): one exhaustive match over the output formats. The codes are each controller's own,
-//! from the documentation recorded in `plan.md` (slice 7).
+//! The types of what each dialect writes differently (`specs/0161-cnc-output` criteria 85 to
+//! 87, `adrs.md` CN33); the values are in each dialect's file. The codes are each controller's
+//! own, from the documentation recorded in `plan.md` (slice 7).
 
-use crate::profile::OutputFormat;
+use super::dialects::OutputFormat;
 
 /// How a tool change is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,50 +59,11 @@ pub(crate) struct Rules {
 
 /// The modal reset after the units line: no cutter compensation, no tool length offset, no
 /// canned cycle.
-const RESET: &str = "G40 G49 G80";
+pub(crate) const RESET: &str = "G40 G49 G80";
 /// The units, distance, plane and feed mode of every dialect.
-const UNITS: &str = "G21 G90 G17 G94";
+pub(crate) const UNITS: &str = "G21 G90 G17 G94";
 
 /// The rules of `format`.
 pub(crate) const fn rules(format: OutputFormat) -> Rules {
-    match format {
-        OutputFormat::Grbl => Rules {
-            preamble: &[UNITS],
-            change: ChangeStyle::ManualPause,
-            drill: DrillStyle::Plain,
-            dwell: DwellUnit::Seconds,
-            note: None,
-        },
-        OutputFormat::GrblHal => Rules {
-            preamble: &[UNITS, RESET],
-            change: ChangeStyle::M6(LengthOffset::None),
-            drill: DrillStyle::Canned,
-            dwell: DwellUnit::Seconds,
-            note: None,
-        },
-        // `G91.1`: Mach's arc centre mode is a setting; the file sets incremental I J
-        // (Proposal). `G64`: constant velocity.
-        OutputFormat::Mach3 => Rules {
-            preamble: &[UNITS, RESET, "G91.1", "G64"],
-            change: ChangeStyle::M6(LengthOffset::Numbered),
-            drill: DrillStyle::Canned,
-            dwell: DwellUnit::SecondsWithPoint,
-            note: Some("Dwell P in seconds: Mach3's default setting"),
-        },
-        OutputFormat::Mach4 => Rules {
-            preamble: &[UNITS, RESET, "G91.1", "G64"],
-            change: ChangeStyle::M6(LengthOffset::Numbered),
-            drill: DrillStyle::Canned,
-            dwell: DwellUnit::SecondsWithPoint,
-            note: None,
-        },
-        // Blending within the flattening tolerance.
-        OutputFormat::LinuxCnc => Rules {
-            preamble: &[UNITS, RESET, "G64 P0.01"],
-            change: ChangeStyle::M6(LengthOffset::Loaded),
-            drill: DrillStyle::Canned,
-            dwell: DwellUnit::Seconds,
-            note: None,
-        },
-    }
+    format.facts().rules
 }

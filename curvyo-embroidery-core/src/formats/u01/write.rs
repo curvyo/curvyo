@@ -7,7 +7,7 @@
 //! header with the extents and the count, then three bytes a record; a colour change is a needle
 //! set and no colours are written.
 
-use crate::pec_write::bounds;
+use crate::formats::pes::pec_write::bounds;
 use crate::stitch::{Stitch, TenthMm};
 use crate::stitch_steps::{Record, Step, records, steps};
 

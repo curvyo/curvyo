@@ -6,55 +6,55 @@ from **pyembroidery** (https://github.com/EmbroidePy/pyembroidery), pinned at co
 PES, VP3, XXX, U01, the readers). The stitch list is Y up from the work-area centre, so pyembroidery's Y flip moves to the
 formats that count Y down (PEC, PES).
 
-- `src/dst_write.rs`: `encode_step` and the trim sequence from `pyembroidery/DstWriter.py`
+- `src/formats/dst/write.rs`: `encode_step` and the trim sequence from `pyembroidery/DstWriter.py`
   (`encode_record`, `write`); changed: the stitch list is Y up, so the Y flip is left out, and a
   step past 121 tenths is an error instead of an exception.
-- `src/exp_write.rs`: `write_exp` from `pyembroidery/ExpWriter.py` (`write`); changed: Y up,
+- `src/formats/exp/write.rs`: `write_exp` from `pyembroidery/ExpWriter.py` (`write`); changed: Y up,
   unflipped.
-- `src/jef_write.rs`: `write_jef` from `pyembroidery/JefWriter.py` (`write`,
+- `src/formats/jef/write.rs`: `write_jef` from `pyembroidery/JefWriter.py` (`write`,
   `write_hoop_edge_distance`); changed: a fixed date, trims always written (its `trims` setting),
   the extents per side from the work-area centre, colours by CIELAB instead of its non-repeat
   palette.
-- `src/jef_hoops.rs`: the hoop table from `pyembroidery/JefWriter.py` (`HOOP_*`,
+- `src/formats/jef/hoops.rs`: the hoop table from `pyembroidery/JefWriter.py` (`HOOP_*`,
   `get_jef_hoop_size`); changed: the smallest hoop that holds the design.
-- `src/pec_write.rs`: `write_pec` from `pyembroidery/PecWriter.py` (`write_pec_header`,
+- `src/formats/pes/pec_write.rs`: `write_pec` from `pyembroidery/PecWriter.py` (`write_pec_header`,
   `write_pec_block`, `write_value`, `pec_encode`); changed: the label cut to 16 characters, the
   needle points' bounds, the trim code on the first jump after a trim only.
-- `src/pec_thumbnail.rs`: the icons from `pyembroidery/PecGraphics.py` (`blank`, `draw_scaled`,
+- `src/formats/pes/pec_thumbnail.rs`: the icons from `pyembroidery/PecGraphics.py` (`blank`, `draw_scaled`,
   `graphic_mark_bit`) and `pyembroidery/PecWriter.py` (`write_pec_graphics`).
-- `src/pes_write.rs`: `write_pes` from `pyembroidery/PesWriter.py` (`write_version_1`,
+- `src/formats/pes/write.rs`: `write_pes` from `pyembroidery/PesWriter.py` (`write_version_1`,
   `write_pes_blocks`, `write_pes_sewsegheader`, `get_as_segments_blocks`,
   `write_pes_embsewseg_segments`) and `pyembroidery/EmbPattern.py` (`get_as_command_blocks`).
-- `src/vp3_write.rs`: `write_vp3` from `pyembroidery/Vp3Writer.py` (`write`, `write_file`,
+- `src/formats/vp3/write.rs`: `write_vp3` from `pyembroidery/Vp3Writer.py` (`write`, `write_file`,
   `write_design_block`, `write_vp3_colorblock`, `vp3_write_thread`, `write_stitches_block`,
   `get_as_colorblocks`); changed: the producer text "Curvyo", the thread name the operation's
   name in printable ASCII, the needle points' bounds.
-- `src/xxx_write.rs`: `write_xxx` from `pyembroidery/XxxWriter.py` (`write`,
+- `src/formats/xxx/write.rs`: `write_xxx` from `pyembroidery/XxxWriter.py` (`write`,
   `write_xxx_header_b`, `write_xxx_stitches`, `write_xxx_colors`); changed: Y up, unflipped, the
   needle points' bounds.
-- `src/u01_write.rs`: `write_u01` from `pyembroidery/U01Writer.py` (`write`) and the needle
+- `src/formats/u01/write.rs`: `write_u01` from `pyembroidery/U01Writer.py` (`write`) and the needle
   numbering of `pyembroidery/EmbEncoder.py` (`build_thread_change_sequence`); changed: the needle
   points' bounds.
 - `src/thread_charts.rs`: the Janome and PEC thread charts from `pyembroidery/EmbThreadJef.py` and
   `pyembroidery/EmbThreadPec.py`.
-- `src/read/dst.rs`: `decode` and the record classes from `pyembroidery/DstReader.py`
+- `src/formats/dst/read.rs`: `decode` and the record classes from `pyembroidery/DstReader.py`
   (`decode_dx`, `decode_dy`, `dst_read_stitches`); changed: Y up, unflipped, a sequin mode record
   read as a jump and a sequin eject as a needle point.
 - `src/read/mod.rs`: `interpolate_trims` from `pyembroidery/EmbPattern.py`; changed: an inserted
   trim stands at the last needle point.
-- `src/read/jef.rs`: from `pyembroidery/JefReader.py` (`read`, `read_jef_stitches`); changed: three
+- `src/formats/jef/read.rs`: from `pyembroidery/JefReader.py` (`read`, `read_jef_stitches`); changed: three
   zero jumps read as a trim before its 3 mm trim interpolation, an index 0 sewn on as a colour
   change.
-- `src/read/exp.rs`: from `pyembroidery/ExpReader.py` (`read_exp_stitches`).
-- `src/read/pes.rs`: from `pyembroidery/PesReader.py` (`read`, `read_pes_header_version_*`,
+- `src/formats/exp/read.rs`: from `pyembroidery/ExpReader.py` (`read_exp_stitches`).
+- `src/formats/pes/read.rs`: from `pyembroidery/PesReader.py` (`read`, `read_pes_header_version_*`,
   `read_pes_thread`).
-- `src/read/pec.rs`: from `pyembroidery/PecReader.py` (`read_pec`, `map_pec_colors`,
+- `src/formats/pes/pec_read.rs`: from `pyembroidery/PecReader.py` (`read_pec`, `map_pec_colors`,
   `read_pec_stitches`) and `pyembroidery/EmbPattern.py` (`interpolate_duplicate_color_as_stop`);
   changed: a stop with a repeated thread sewn on.
-- `src/read/vp3.rs`: from `pyembroidery/Vp3Reader.py` (`read`, `vp3_read_colorblock`,
+- `src/formats/vp3/read.rs`: from `pyembroidery/Vp3Reader.py` (`read`, `vp3_read_colorblock`,
   `vp3_read_thread`); changed: a block's start rounded to whole tenths.
-- `src/read/xxx.rs`: from `pyembroidery/XxxReader.py` (`read`).
-- `src/read/u01.rs`: from `pyembroidery/U01Reader.py` (`read_u01_stitches`); changed: a needle set
+- `src/formats/xxx/read.rs`: from `pyembroidery/XxxReader.py` (`read`).
+- `src/formats/u01/read.rs`: from `pyembroidery/U01Reader.py` (`read_u01_stitches`); changed: a needle set
   or stop after the first needle point read as a colour change.
   Every reader counts Y up and checks every read: a damaged file gives what came before the
   damage.

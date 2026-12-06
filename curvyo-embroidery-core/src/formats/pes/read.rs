@@ -6,9 +6,9 @@
 //! The PES reader (`specs/0160-embroidery` criteria 134, 138, `adrs.md` EM44): the version's
 //! header for its threads (versions 5 to 10 list them), then the PEC block it points to.
 
-use super::pec::read_pec;
-use super::{Cursor, EmbroideryRead, Pen};
+use super::pec_read::read_pec;
 use crate::operation::ThreadColour;
+use crate::read::{Cursor, EmbroideryRead, Pen};
 
 /// The bytes skipped around a header's strings, per version (`read_pes_header_version_*`): after
 /// the metadata, before the first extra string, before the second (or `None`), and before the
@@ -66,7 +66,7 @@ fn header_threads(f: &mut Cursor<'_>, magic: &[u8]) -> Option<Vec<ThreadColour>>
 }
 
 /// The PES file `bytes`.
-pub(super) fn read(bytes: &[u8]) -> EmbroideryRead {
+pub(crate) fn read(bytes: &[u8]) -> EmbroideryRead {
     let mut f = Cursor::new(bytes, 0);
     let Some(magic) = f.take(8) else {
         return Pen::default().finish(Vec::new(), true);

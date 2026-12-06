@@ -15,6 +15,7 @@ pub mod clients;
 pub mod config_file;
 pub mod controller;
 pub mod controller_link;
+pub mod controllers;
 pub mod fake_controller;
 mod fake_jog;
 pub mod frames;

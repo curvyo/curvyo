@@ -3,7 +3,7 @@
 
 use curvyo_document_core::{AnchorId, NewAnchor, NodeId, Point};
 use curvyo_embroidery_core::{
-    ImportFormat, OpKind, Order, StitchKind, W6_EU7, file_to_page, read, read_dst,
+    OpKind, Order, OutputFormat, StitchKind, W6_EU7, file_to_page, read, read_dst,
 };
 
 use super::super::Session;
@@ -78,7 +78,7 @@ fn imported(s: &mut Session, bytes: &[u8], file: &str) -> (usize, usize) {
 fn criterion_135_136_a_dst_becomes_a_layer_of_groups_and_manual_operations_in_one_step() {
     let mut s = embroidery();
     let before = s.active_embroidery().unwrap().operations.len();
-    let file = read(ImportFormat::Dst, MVP_DST);
+    let file = read(OutputFormat::Dst, MVP_DST);
     let blocks = file.blocks();
     let (paths, groups) = imported(&mut s, MVP_DST, "poster.dst");
     assert_eq!(groups, 2);
@@ -210,7 +210,7 @@ fn criterion_142_the_summary_counts_the_imported_stitches() {
     let mut s = embroidery();
     imported(&mut s, MVP_DST, "poster.dst");
     let view: serde_json::Value = serde_json::from_str(&s.embroidery_view_json()).unwrap();
-    let file = read(ImportFormat::Dst, MVP_DST);
+    let file = read(OutputFormat::Dst, MVP_DST);
     let needles = file
         .stitches
         .iter()
@@ -453,7 +453,7 @@ const GOLDENS: &[(&str, &[u8])] = &[
 
 /// The needle points and colour changes of a stitch file, in order.
 fn needles_and_changes(name: &str, bytes: &[u8]) -> Vec<(i32, i32, bool)> {
-    read(ImportFormat::of_file_name(name).unwrap(), bytes)
+    read(OutputFormat::of_file_name(name).unwrap(), bytes)
         .stitches
         .iter()
         .filter(|s| matches!(s.kind, StitchKind::Normal | StitchKind::ColourChange))
@@ -521,7 +521,7 @@ fn criterion_134_the_import_batch_routes_an_embroidery_file_by_its_extension() {
     assert_eq!(page.operations.len(), before + 2);
     let layer = *s.document.children(None).last().unwrap();
     let first = children(&s, children(&s, layer)[0])[0];
-    let file = read(ImportFormat::Dst, MVP_DST);
+    let file = read(OutputFormat::Dst, MVP_DST);
     let at = file.blocks()[0].runs[0][0];
     let p = s.document.path(first).unwrap().anchors[0].point;
     let want = file_to_page(page.centre(), at);

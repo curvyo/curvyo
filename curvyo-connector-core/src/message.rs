@@ -32,6 +32,36 @@ pub enum Dialect {
 }
 
 impl Dialect {
+    /// Every dialect.
+    pub const ALL: [Self; 3] = [Self::Gcode, Self::Hpgl, Self::Gpgl];
+
+    /// The protocol's spelling of the dialect, as serde writes it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Gcode => "gcode",
+            Self::Hpgl => "hpgl",
+            Self::Gpgl => "gpgl",
+        }
+    }
+
+    /// The dialect a protocol spelling names; `None` for an unknown or empty one.
+    #[must_use]
+    pub fn parse(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|d| d.word() == word)
+    }
+
+    /// What a job of another dialect is told about a connector whose controller speaks this one
+    /// (`ux-notes.md` 25.3).
+    #[must_use]
+    pub const fn controller_cause(self) -> &'static str {
+        match self {
+            Self::Gcode => "This connector drives a GRBL machine",
+            Self::Hpgl => "This connector drives an HPGL cutter",
+            Self::Gpgl => "This connector drives a GPGL cutter",
+        }
+    }
+
     /// The byte that ends one command: LF, or ETX for GP-GL.
     #[must_use]
     pub const fn command_end(self) -> u8 {
