@@ -143,7 +143,7 @@ apart, Cut, Fracture, Flatten, Weld, Offset and Stroke to path refuse a selectio
 - Not enough memory to open this image.
 - An image in this project could not be read.
 - Images can't be used with this command. Nothing was changed.
-- Nothing to paste: the clipboard has no image.
+- Nothing to paste.
 - Pasting image...
 - Copying...
 - Could not copy the image: <short reason>.
