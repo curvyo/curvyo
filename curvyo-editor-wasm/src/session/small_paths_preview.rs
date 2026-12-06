@@ -87,7 +87,7 @@ impl Session {
             selection: self.selection.ids().to_vec(),
             version: self.document.version(),
             paths,
-            threshold_mm: DEFAULT_SMALL_MM,
+            threshold_mm: self.bar_memory.small_mm,
             plan: SmallPathPlan::default(),
             drawn: Vec::new(),
         };
@@ -114,6 +114,7 @@ impl Session {
             if millimetres.is_finite() {
                 preview.threshold_mm = millimetres;
                 preview.refresh(self);
+                self.bar_memory.small_mm = preview.threshold_mm;
             }
             self.small_paths = Some(preview);
         }

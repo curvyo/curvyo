@@ -32,6 +32,7 @@ mod arrange_grid_tests;
 mod artwork_memo;
 mod background;
 mod background_view;
+mod bar_memory;
 mod boolean;
 #[cfg(test)]
 mod box_refit_tests;
@@ -669,6 +670,8 @@ pub struct Session {
     small_paths: Option<small_paths_preview::SmallPreview>,
     /// The open Smart simplify bar's preview (`0172`).
     smart: Option<smart_preview::SmartPreview>,
+    /// The values the operation bars reopen with (`0172` criterion 96).
+    bar_memory: bar_memory::BarMemory,
     /// `window.devicePixelRatio` as of the last attach or resize, so the
     /// selection box can snap to whole device pixels
     /// (`edit-interaction-polish` criterion 65). Always positive and finite.
@@ -907,6 +910,7 @@ impl Session {
             simplify: None,
             small_paths: None,
             smart: None,
+            bar_memory: bar_memory::BarMemory::default(),
             device_pixel_ratio: 1.0,
             button_down: false,
             limit_notice: None,
@@ -1047,6 +1051,7 @@ impl Session {
             simplify: None,
             small_paths: None,
             smart: None,
+            bar_memory: bar_memory::BarMemory::default(),
             device_pixel_ratio: 1.0,
             button_down: false,
             limit_notice: None,
