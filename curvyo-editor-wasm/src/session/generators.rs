@@ -440,7 +440,9 @@ impl Session {
             &snapshot,
             curvyo_document_core::Style::default(),
         )
-        .map_or_else(DrawList::default, |path| {
+        .map_or_else(DrawList::default, |mut path| {
+            // A blue outline: no part paints.
+            path.paint_runs.clear();
             curvyo_render_core::build_live_edit_preview(&[ObjectSnapshot::Path(path)], view)
         })
     }
