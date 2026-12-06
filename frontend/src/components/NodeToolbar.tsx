@@ -250,6 +250,8 @@ export function NodeToolbar({
 }: NodeToolbarProps) {
   const size = pen ? "size-12" : "size-7";
   const { notice, show } = useActionNotice(tool, selectionCount, () => {});
+  // Clean up's notice has its own slot under the Reduce group, level with its button (UX 20, 22).
+  const { notice: reduceNotice, show: showReduce } = useActionNotice(tool, selectionCount, () => {});
   const barRef = useRef<HTMLDivElement>(null);
   const focusAfterClose = useRef(false);
   const closeShown = closePath !== undefined && closePathShown(closePath.state);
@@ -301,7 +303,7 @@ export function NodeToolbar({
             cleanUp: () => {
               const text = plain.reduce?.cleanUp?.() ?? null;
               if (text !== null) {
-                show("success", text, noticeMs(text));
+                showReduce("success", text, noticeMs(text));
               }
               return text;
             },
@@ -316,7 +318,7 @@ export function NodeToolbar({
         return code;
       },
     }),
-    [plain, show],
+    [plain, show, showReduce],
   );
   if (state.cloneOnly || state.generatedOnly) {
     // Text only, no controls (`0049-linked-clone` criterion 26).
@@ -423,7 +425,7 @@ export function NodeToolbar({
 
       {position && !pen ? <PositionGroup api={position.api} onReturnFocus={position.onReturnFocus} /> : null}
       <DirectionGroup direction={actions.direction} size={size} />
-      {actions.reduce ? <ReduceGroup reduce={actions.reduce} size={size} dimCleanUp={!pen} /> : null}
+      {actions.reduce ? <ReduceGroup reduce={actions.reduce} size={size} dimCleanUp={!pen} notice={reduceNotice?.text} /> : null}
       {centreLines ? (
         <div role="group" aria-label="Centre lines" className="flex items-center">
           <div className="mx-1 h-5 w-px bg-border" aria-hidden />
@@ -531,6 +533,7 @@ export function ReduceGroup({
   size,
   dividerColor,
   dimCleanUp = false,
+  notice,
 }: {
   reduce: NonNullable<NodeActions["reduce"]>;
   size: string;
@@ -538,15 +541,29 @@ export function ReduceGroup({
   /** The Node bar dims Clean up with its reason instead of leaving it out (`0172` UX notes 16,
    * 23.4); the Select bar shows it only when it applies. */
   dimCleanUp?: boolean;
+  /** A notice shown 4 px under the group, right-aligned with its last button. */
+  notice?: string;
 }) {
   return (
     <>
       <GroupDivider color={dividerColor} />
-      <div role="group" aria-label="Reduce" className="flex items-center gap-1">
+      <div role="group" aria-label="Reduce" className="relative flex items-center gap-1">
         <SimplifyButton enabled={reduce.simplifyEnabled} onPress={reduce.simplify} size={size} />
         <SmartSimplifyButton enabled={reduce.smartEnabled} onPress={reduce.smart} size={size} />
         <RemoveSmallPathsButton enabled={reduce.smallPathsEnabled} onPress={reduce.smallPaths} size={size} />
         {reduce.cleanUp && (reduce.cleanUpShown || dimCleanUp) ? <CleanUpButton enabled={reduce.cleanUpShown === true} onPress={reduce.cleanUp} size={size} /> : null}
+        <p role="status" className="sr-only">
+          {notice ?? ""}
+        </p>
+        {notice ? (
+          <p
+            aria-hidden
+            className="pointer-events-none absolute top-full right-0 z-30 mt-1 max-w-[360px] rounded-[8px] bg-[var(--toolbar-bg)] px-2 py-1 text-xs text-[var(--toolbar-icon)]"
+            style={{ boxShadow: "var(--panel-elevation-shadow)" }}
+          >
+            {notice}
+          </p>
+        ) : null}
       </div>
     </>
   );
