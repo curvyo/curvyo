@@ -129,6 +129,8 @@ mod node_axis_lock_0172_cpu_time;
 mod node_direction_marks_0172_cpu_time;
 #[path = "node_marquee_interactivity.rs"]
 mod node_marquee_interactivity;
+#[path = "node_round_corners_0172_cpu_time.rs"]
+mod node_round_corners_0172_cpu_time;
 #[path = "node_simplify_0172_cpu_time.rs"]
 mod node_simplify_0172_cpu_time;
 #[path = "node_smart_simplify_0172_cpu_time.rs"]
