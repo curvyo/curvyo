@@ -13,8 +13,8 @@ As a maker with a real project I want an object to follow the mouse while I move
 
 | Slice | Delivers | Criteria |
 |---|---|---|
-| 1 | A measurement: CPU time per pointer-move while moving and scaling, on the customer's project size | 1 to 4 |
-| 2 and on | Fixes chosen from slice 1 (criteria written after the numbers) | open |
+| 1 | A measurement: CPU time per pointer-move while moving and scaling, and per selection change of texts with other objects, on the customer's project size | 1 to 5 |
+| 2 and on | Fixes chosen from slice 1 (criteria written after the numbers); criterion 6 is the target for texts | 6, others open |
 
 ## Acceptance criteria
 
@@ -24,6 +24,11 @@ As a maker with a real project I want an object to follow the mouse while I move
 2. The result lists per step: median, p95 and maximum CPU time in milliseconds, split into the Rust part (hit-test, transform, document commit or preview) and the draw part (draw list, tessellation) where the harness can tell them apart.
 3. The same run is repeated with the move ghost on and off (`0175` slice 2), with selected objects 1, 10 and all, to show what scales with what.
 4. The numbers go into this spec's "Findings"; a budget is proposed from them (the target in `0126` is at most 16 ms of main-thread time per frame); fix slices are written only after that, and none blocks on a guess.
+
+### Slice 1, added case: selecting texts with other objects (customer 2026-12-07)
+
+5. Given a document of the size of Frage PERF-PROJECT with at least 20 text objects among the other objects, when the maker selects the texts together with other objects (rubber band, Shift+click, Select all) to group them, then the test measures thread CPU time of the selection change and of Group (Ctrl+G), in the same table as criteria 1 to 3, with 1, 10 and all texts selected. The customer sees a strong lag here; the table says whether the cost is the selection change, the selection box and handles (text boxes need shaping), or the Group commit.
+6. **Fix criterion (slice 2, numbers decide the cause):** given the case of criterion 5, then selecting 20 texts plus 100 other objects costs at most 16 ms of main-thread CPU per frame on the desktop build (the `0126` target), and Group costs at most 50 ms in total; a selection of texts that have not changed re-uses the shaped boxes (no re-shaping per selection change). Until the numbers exist this is the target, not a guess about the cause.
 
 ## Out of scope
 

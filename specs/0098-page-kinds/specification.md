@@ -49,6 +49,11 @@ As a maker I want to add a laser page the way I add any page, see on every page 
 21. Given a project with 20 pages of all three kinds and 1,000 objects, when the maker activates pages of alternating kinds 50 times, then each activation takes within 50 ms of thread CPU time in `curvyo-editor-wasm` (budget confirmed by the architect, adrs.md decision 1; test under `curvyo-editor-wasm/tests/cpu_time/`).
 22. Given the whole slice, then there is no network access, no G-code, no device I/O and no telemetry (`R-SYS-002`, `R-SYS-007`).
 
+### Bug 2026-12-07: working on another page must not move the view (customer test)
+
+23. Given the canvas, when a page becomes active **through canvas work** (a press on empty canvas inside its frame, criterion 8; a drop onto it, `0165` criterion 3), then it is activated **in place** and **the view does not move**: pan and zoom stay exactly as they were (tolerance 0), the object stays under the pointer, and only the active page, the tool rail and the tabs follow (criteria 8 and 9). A press on an object of another page selects that object and **keeps the active page** (`0106` criterion 2). The view never moves through canvas work, including dragging an object from or onto a page and Ctrl+Z. Seen three times in one session: the view jumped to the centre of that page while the object stayed. Test: with two pages far apart and the second out of centre, press on empty canvas inside the second page's frame and drag an object of the second page; compare the view matrix before and after, and after Ctrl+Z; then press an object of the second page and check that the active page did not change.
+24. Given an **explicit page pick** (a row of the page list, `Ctrl+Page Down` and `Ctrl+Page Up`, a page navigation command), then the view may move to that page (centre and fit as today); this is the only way the view follows a page change (Proposal: the customer said only that the jump "should not happen" while working on the canvas; vetoable at the demo).
+
 ## Changes to accepted specs
 
 This slice changes accepted criteria; the old text is superseded by the criterion named here.
