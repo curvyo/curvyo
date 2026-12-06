@@ -1,6 +1,6 @@
 # Laser job quality: a calm engrave, a Travel feed and one sweep across objects
 
-Status: Draft (slice 1 is Ready as soon as Frage 540 is answered; the fix slices wait for its numbers; Fragen 541 to 545 answered 2026-12-06, Frage 546 answered A+ 2026-12-07: read the controller's settings now, never write them; Fragen 547 and 548 answered A, Frage 549 answered C (customer, 2026-12-07: Read from machine also fills laser mode, max power and the work area), architect notes J1 to J19 in `adrs.md`, UX notes LQ1 to LQ12 in `ux-notes.md`)
+Status: Draft (slice 1 is Ready as soon as Frage 540 is answered; the fix slices wait for its numbers; Fragen 541 to 545 answered 2026-12-06, Frage 546 answered A+ 2026-12-07: read the controller's settings now, never write them; Fragen 547 and 548 answered A, Frage 549 answered C (customer, 2026-12-07: Read from machine also fills laser mode, max power and the work area), Frage 556 (OVERSCAN-DYNAMIC) open, architect notes J1 to J19 in `adrs.md`, UX notes LQ1 to LQ12 in `ux-notes.md`)
 Priority: Must
 Origin: Customer (2026-12-06, translated), after the first productive laser job in Curvyo (Ortur LM3 over GRBL; max feed 22000, standard 16000, current setting 20000 mm/min). He also has LightBurn habits. Everything marked **(Proposal)** is the product owner's.
 Depends on: `0029-laser-job-preview-and-output`, `0101-laser-operations`, `0139-laser-cut-path-options`, `0118-machine-control`.
@@ -99,7 +99,7 @@ Criteria 19 to 23 are Proposals (vetoable at the demo):
 
 19. Given a machine profile, then it has Acceleration X and Y in mm/s², default 2000 each when nothing was read or entered; the value read from `$120`/`$121` or entered by hand is the one the job uses (criterion 9). Editing it writes no `$` line (criterion 8). For the Ortur read, X is 2000 and Y is 1800.
 20. Given an Engrave hatch run with Optimise ON at feed F, then the overscan at each end of a piece (a chain of joined spans, ADR notes J6) is min(v²/(2·a), 10 mm) along the row, with v = F/60 and a the directional Acceleration of the move (Frage 547 A). A gap inside a piece gets no overscan. With Optimise OFF the Overscanning % of today's formula stays. Cut paths are unchanged. Test: at F20000 and a_X = 2000 each end is 10.00 mm; at F1000 it is 0.07 mm.
-21. Given a job time estimate (Frage 548 A), then the estimate uses the planner model of ADR notes J2: each move's entry and exit speed follow from junction deviation 0.01 mm (GRBL's `$11`) in a backward and a forward pass; the job start and end are at rest, a Z move and an S change with laser mode off are stops, and each move is a trapezoid between its entry and exit speed. A move uses the lower of Acceleration X and Y when it moves in both axes, otherwise the acceleration of the axis it moves in. Rapid moves are capped at the rapid rate (criterion 10). Test: a 0.56 mm G1 at F20000, rest to rest, a = 2000 mm/s², takes 0.0335 s (tolerance 0.0005 s) against 0.0017 s at constant feed; a 100 mm G0 at 20040 mm/min, rest to rest, takes 0.466 s (tolerance 0.005 s).
+21. Given a job time estimate (Frage 548 A), then the estimate uses the planner model of ADR notes J2: each move's entry and exit speed follow from junction deviation 0.01 mm (GRBL's `$11`) in a backward and a forward pass; the job start and end are at rest, a Z move and an S change with laser mode off are stops, and each move is a trapezoid between its entry and exit speed. A move's acceleration is the per-axis projection as GRBL plans it: for the unit direction u of the move, a = min(a_X/|u_X|, a_Y/|u_Y|) over the axes the move moves in, so an axis-aligned move uses the acceleration of its axis alone. Rapid moves are capped at the rapid rate (criterion 10). Test: a 0.56 mm G1 along X at F20000, rest to rest, a = 2000 mm/s², takes 0.0335 s (tolerance 0.0005 s) against 0.0017 s at constant feed; a 0.56 mm G1 at 45 degrees (u = (0.7071, 0.7071)) with Ax 2000 and Ay 1800 mm/s², rest to rest, has a = about 2546 mm/s² and takes 0.0297 s (tolerance 0.0005 s); a 100 mm G0 at 20040 mm/min, rest to rest, takes 0.466 s (tolerance 0.005 s).
 22. Given an Engrave operation whose median burn run, including its overscan, is shorter than v²/a (55.6 mm at F20000), then the operation shows a warning "effective feed about N mm/min", where N is the peak speed of the trapezoid over that run (criterion 21), rounded to 100 mm/min; the warning is hidden when the rounded N equals the Speed (UX notes LQ9). It is a warning on the operation, not a tip. Test: a 0.56 mm burn run at F20000 with the 10 mm overscan on each side (run length 20.56 mm) gives N = 12200. With the cap, a burn starts at about 12000 mm/min, still 60 % of the programmed feed; the cap trades overscan length for burn speed.
 23. Criteria 13 and 18 ("byte-identical to today's", Optimise OFF and Passes 1) compare with the job as it was before this feature. Optimise OFF keeps the Overscanning % formula (Frage 547 A), so its output changes only where criterion 16 requires (Passes N greater than 1); with Optimise ON the output changes through criteria 11, 12 and 20.
 
@@ -150,7 +150,7 @@ A: yes, the controller's way of braking and speeding up from the profile's Accel
 
 B: keep constant feed. Optimise then shows no time gain in the estimate even where the machine runs much faster; criterion 15 and the time check of criterion 24 would show no difference, and criteria 21 and 22 do not apply.
 
-Recommendation was A; the customer chose C.
+Recommendation was A; the customer answered A.
 
 **Frage 549 (READ-SCOPE), answered C (customer, 2026-12-07): What does Read from machine fill in the profile?** Answer C: Read from machine fills Rapid X/Y and Acceleration X/Y, laser mode `$32`, max power `$30` and the work area from `$130`/`$131`; each value is marked read from the machine; a hand edit wins until the next Read (criterion 9). The options below are kept as the record of the question.
 
@@ -161,6 +161,16 @@ B: also laser mode `$32` and max power `$30`.
 C: B and the work area from the travel.
 
 Recommendation: A (those three already have their own meaning in the profile and the work area, and a wrong `$30` would change every power). Default if unanswered: A.
+
+**Frage 556 (OVERSCAN-DYNAMIC), open: How long is the overscan at the ends of a joined run with Optimise ON on a machine in dynamic laser mode (M4)?**
+
+Context: Frage 547 A is built. With Optimise ON the overscan at each end of a joined run is min(v²/(2a), 10 mm) in every laser mode. Measured on a solid fill without gaps (outer 100 x 100 mm and inner 40 x 40 mm, line spacing 0.1 mm): Optimise OFF 590.7 s, Optimise ON 639.8 s, that is 8.3 % slower. Criterion 15 (Optimise ON never slower than OFF) is therefore not met under A on fills without gaps, and it stays pending this Frage. Criterion 20 is written for A.
+
+A: the overscan is v²/(2a) capped at 10 mm in every laser mode, as answered in 547 A.
+
+B: with M4 only the short lead as with Optimise OFF (the Overscanning % of today's formula); the 10 mm rule applies only in constant mode (M3).
+
+Recommendation: B (Proposal). Under B, criterion 20 is split by laser mode: M3 as in A, M4 as with Optimise OFF; criterion 15 is then checked again on M4 fills. The basis for B (that in M4 the laser power follows the speed, so the run-up needs no long lead) is to be confirmed by a burn test. Default if unanswered: A.
 
 ## UX notes
 

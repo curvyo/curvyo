@@ -38,6 +38,38 @@ effective feed) are not part of this plan yet. Frage 549 at default A.
 - [x] Timeline travel at Rapid, G0 for every non-burning move (10)
 - [x] app host command + editor-wasm export + Machines tab Motion group (9, 7, 27)
 
+## Slices 3 to 5 (implementer, 2026-12-07; branch `story/laser-optimise`)
+
+Fragen 542, 543, 547 A, 548 A. Affected: `curvyo-laser-core` (`operation_options.rs` key
+`optimise`; `job_hatch.rs` anchored grid; new `job_sweep.rs` rows, pieces, joins and overscan;
+new `job_sweep_order.rs` one sweep against object by object and Passes; `job_plan.rs`,
+`job_plan_leaf.rs`, `job_fingerprint.rs`, `job_moves.rs` joined gaps and planned overscan;
+`job_motion.rs` per-move times and `Motion`; `job_timeline.rs` on the planner model; new
+`job_effective_feed.rs`), `curvyo-document-core` (`format_version` 103), `curvyo-editor-wasm`
+(option edit, options view, effective-feed line), frontend (toggle row, greyed Overscanning).
+
+### Slice 3 (criteria 11 to 15, 19 to 21, 24)
+- [x] `optimise` key on the Engrave kinds, written only when OFF, absent reads ON (11)
+- [x] `format_version` 103 and a 102 document reading Optimise ON (11, J4)
+- [x] Timeline: per-move times from the J2 planner, Z and laser-mode-off S changes as stops (21)
+- [x] Common scan grid per block and hatch set, anchored scan lines (12, J5)
+- [x] Pieces: joins by the J6 cost rule, never across an overlap, none with laser mode off (12)
+- [x] Overscan `min(v²/2a, 10 mm)` at piece ends only, Overscanning % with OFF (20)
+- [x] One sweep against object by object, cheaper wins, tie to the sweep; lines after (12, 14)
+- [x] Moves: joined gaps as `RunOut`, planned overscan; plan key covers the new inputs (12, 15)
+- [x] Coverage, Cut unchanged, patch-sheet benchmark (14, 15, 24); outer and inner ON <= OFF
+      does not hold with criterion 20's overscan (reported, test ignored with the numbers)
+
+### Slice 4 (criteria 16 to 18)
+- [x] Passes in the plan for the Engrave kinds: OFF object-major, ON the sweep N times
+      (backwards every second pass when bidirectional); other kinds pass-major (16, 17)
+- [x] Passes 1 with OFF byte-identical to before (13, 18, 23)
+
+### Slice 5 (criteria 22, 23)
+- [x] Effective feed of the median stop-to-stop run, hidden when it rounds to the Speed (22)
+- [x] Settings block line and summary; Optimise toggle, Scan angle to row 2, Overscanning
+      greyed "Optimise is on" (11, 20, LQ5 to LQ9)
+
 ## Validation
 
 Per-crate `cargo nextest run --workspace -E 'package(<crate>)'`, clippy, then `npm run build:wasm`,
