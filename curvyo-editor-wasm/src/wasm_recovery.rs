@@ -32,7 +32,7 @@ pub struct WasmRecoveryDelta {
 impl WasmSession {
     /// Whether a step was committed since the last call.
     pub fn recovery_changed(&mut self) -> bool {
-        self.session.recovery_changed()
+        self.session.recovery_changed_quiet()
     }
 
     /// What the worker's replica is handed next.

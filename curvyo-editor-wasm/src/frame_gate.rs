@@ -159,6 +159,30 @@ impl TrackedSession {
         changed
     }
 
+    /// `Session::set_handwriting_pause` for the pen feed's every-frame call: a change of the
+    /// picture only when the pause is another one (as seconds, in the 0.5 s steps it keeps).
+    #[track_caller]
+    pub(crate) fn set_handwriting_pause_if_changed(&mut self, seconds: f64) -> bool {
+        let before = self.session.handwriting_pause();
+        let accepted = self.session.set_handwriting_pause(seconds);
+        if (self.session.handwriting_pause() - before).abs() > 1e-9 {
+            self.changed_at(Location::caller());
+        }
+        accepted
+    }
+
+    /// `Session::take_handwriting_notice` for the handwriting frame hook, no change of the
+    /// picture (a notice shows in the host's DOM, and what raised it was a change already).
+    pub(crate) fn take_handwriting_notice_quiet(&mut self) -> Option<(&'static str, bool)> {
+        self.session.take_handwriting_notice()
+    }
+
+    /// `Session::recovery_changed` for the recovery timer: it reads the document version and
+    /// remembers it, nothing on the canvas.
+    pub(crate) fn recovery_changed_quiet(&mut self) -> bool {
+        self.session.recovery_changed()
+    }
+
     /// Runs `step` of the sync link (its clock, its transport), which changes the canvas only
     /// through the document: a change only when the document moved on. Presence and the link's
     /// state are drawn by the host's DOM, not on the canvas.
@@ -240,6 +264,12 @@ mod tests {
         let _ = tracked.untracked_mut().take_history_notice();
         let _ = tracked.untracked_mut().take_key_update();
         let _ = tracked.untracked_mut().take_sync_notice();
+        // The page's pen feed, the handwriting frame hook and the recovery timer: every frame, or
+        // every 250 ms, of every document.
+        let pause = tracked.handwriting_pause();
+        let _ = tracked.set_handwriting_pause_if_changed(pause);
+        let _ = tracked.take_handwriting_notice_quiet();
+        let _ = tracked.recovery_changed_quiet();
         tracked.document_moves(|s| s.sync_tick(curvyo_sync_core::Millis(1_000)));
     }
 
@@ -272,6 +302,17 @@ mod tests {
         );
         tracked.frame_drawn();
         assert!(!tracked.needs_frame());
+    }
+
+    #[test]
+    fn a_new_handwriting_pause_is_a_change_and_the_same_pause_is_not() {
+        let mut tracked = drawn();
+        let pause = tracked.handwriting_pause();
+        assert!(tracked.set_handwriting_pause_if_changed(pause));
+        assert!(!tracked.needs_frame(), "the same pause every frame is no change");
+        assert!(tracked.set_handwriting_pause_if_changed(pause + 1.5));
+        assert!(tracked.needs_frame(), "a new pause is one");
+        assert!((tracked.handwriting_pause() - pause - 1.5).abs() < 1e-9);
     }
 
     #[test]

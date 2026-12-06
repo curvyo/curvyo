@@ -58,7 +58,7 @@ impl WasmSession {
 
     /// Sets the Pause in seconds (0 to 5 in 0.5 steps); false for not a number.
     pub fn set_handwriting_pause(&mut self, seconds: f64) -> bool {
-        self.session.set_handwriting_pause(seconds)
+        self.session.set_handwriting_pause_if_changed(seconds)
     }
 
     /// Converts the waiting ink now (Convert, Enter); whether a job started.
@@ -133,7 +133,7 @@ impl WasmSession {
     /// The notice to show, once: `{"text", "assertive"}` JSON, or `undefined`.
     pub fn take_handwriting_notice(&mut self) -> Option<String> {
         self.session
-            .take_handwriting_notice()
+            .take_handwriting_notice_quiet()
             .map(|(text, assertive)| {
                 serde_json::json!({ "text": text, "assertive": assertive }).to_string()
             })
