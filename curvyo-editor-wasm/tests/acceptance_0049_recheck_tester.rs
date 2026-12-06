@@ -84,6 +84,7 @@ fn open(d: &Document) -> Session {
     let mut s = Session::open(2, &pack(d, "0.1.0").unwrap()).unwrap();
     s.set_tool(Tool::Select);
     s.resize_viewport(1600.0, 1000.0);
+    s.set_show_drag_ghost(true); // `0175`: these tests draw the ghost, so the switch is on
     s
 }
 

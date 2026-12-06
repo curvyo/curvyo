@@ -23,6 +23,7 @@ fn session_of(document: &Document) -> Session {
     let mut session = Session::open(2, &pack(document, "0.1.0").unwrap()).unwrap();
     session.set_tool(Tool::Select);
     session.resize_viewport(1200.0, 800.0);
+    session.set_show_drag_ghost(true); // `0175`: these tests draw the ghost, so the switch is on
     session
 }
 

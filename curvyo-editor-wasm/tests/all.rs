@@ -434,6 +434,8 @@ mod document_formats_session;
 mod document_presets_session;
 #[path = "drag_answer_contract.rs"]
 mod drag_answer_contract;
+#[path = "drag_ghost_0175.rs"]
+mod drag_ghost_0175;
 #[path = "drag_preview_swap.rs"]
 mod drag_preview_swap;
 #[path = "draw_two_rectangles_tester.rs"]

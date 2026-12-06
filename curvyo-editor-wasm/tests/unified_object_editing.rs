@@ -47,6 +47,7 @@ fn open(document: &Document) -> Session {
     let bytes = pack(document, "0.1.0").unwrap();
     let mut session = Session::open(2, &bytes).unwrap();
     session.set_tool(Tool::Select);
+    session.set_show_drag_ghost(true); // `0175`: these tests draw the ghost, so the switch is on
     session
 }
 

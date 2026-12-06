@@ -194,6 +194,7 @@ fn open_in_session(d: &Document) -> Session {
     let bytes = pack(d, "0.1.0").unwrap();
     let mut s = Session::open(2, &bytes).unwrap();
     s.set_tool(Tool::Select);
+    s.set_show_drag_ghost(true); // `0175`: these tests draw the ghost, so the switch is on
     s
 }
 
