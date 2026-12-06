@@ -80,6 +80,15 @@ As a maker who adds an operation I want it to have a power and a speed from the 
 28. Given the whole story, then the profile copy and record are extended with the two defaults (`format_version` and the profile record version per the architect), the golden project file of `0028` criterion 28 and a new golden `operation_defaults_v<next free>.curvyo` (an operation with no `op_settings`, one with own numbers, one linked, one damaged, one of an unknown kind) pass, and an old-file test checks criterion 16 byte for byte.
 29. Given the whole story, then there is no network access, no device I/O and no telemetry.
 
+### Material for all operations (amendment, customer 2026-12-07)
+
+30. Given a laser page with operations, then the Operations tab has one **Material for all operations** pick at its head, in the same row style as the pick of an operation (an ordinary tool control: no panel section that pops open, no hint label). It lists the materials as an operation's pick does, with "Own numbers" last.
+31. Given the pick, when the maker chooses a material, then it is set on **every operation of the page that can take it**, each as in criterion 9 and 10 (numbers become the material's, typed overrides are cleared), in **one undo step** "Use material for all operations"; Ctrl+Z restores every operation's previous material and numbers.
+32. Given an operation whose kind has no set in the chosen material, then that operation is left as it is and the material is still set on the others; no notice appears for success, and the one operation that was left shows its existing disabled state (`0028` criterion 25), not a toast.
+33. Given operations that do not all have the same material (or some own numbers), then the pick shows **Mixed**; given they all have the same one, its name; given none, "Own numbers"; the pick shows nothing else.
+34. Given the pick and Frage 566 (MATERIAL-ALL-LATER), then the choice also becomes the page's **default material** (A, default) that every operation added later takes (`0150` criterion 4 then uses it instead of the machine defaults); "Own numbers" in the pick clears the default.
+35. Given Frage 566 B, existing operations only and no default; given C, no change to the existing operations and only the default for later ones.
+
 ## Out of scope
 
 - A default for passes, interval or the operation-only settings; they keep their rules (`0111`, `0123`).
@@ -115,6 +124,12 @@ Recommendation: A (a fixture job runs a once-engraved board outline; a default b
 - A: copied into the operation when it is created or filled on open; a later edit of the defaults changes no existing operation (criteria 8, 22).
 - B: live: an operation that never had a number typed or picked follows the profile defaults, and shows "Machine default" as a fourth state.
 Recommendation: A (what a maker sees in the row is what runs; B adds a state to `0028`'s three). Default if unanswered: A.
+
+**Frage 566 (MATERIAL-ALL-LATER): When the page-level material pick is used and operations already exist, what does it set?** (the customer's wording was ambiguous, "armed to set when operations already exist")
+- A: the existing operations take it, and it is also the default for operations added later.
+- B: the existing operations only; operations added later take the machine's defaults.
+- C: later operations only; the existing ones stay.
+Recommendation: A (one pick, no surprise). Default if unanswered: A.
 
 ## UX notes
 

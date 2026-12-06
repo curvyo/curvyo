@@ -222,6 +222,10 @@ Reconciled with `adrs.md` (spec issues 1 to 10) and `ux-notes.md` section 16 (is
 - UX 5: the item part is new on Score and the Engrave kinds ("What changes in the demo").
 - Slice plan: both slices in one PR; Status Ready for both.
 
+## Open question 2026-12-07 (customer test)
+
+**Frage 567 (LASER-VIEW-STROKE): Does the remark about the laser view still stand?** No options. The customer first said that "the laser view does not show the real stroke correctly" and then corrected himself that engraving a stroke already works. Which of these does he mean: the Operations view or Toolpath drawing the burn of a stroke differently from what the job does (thickness, caps, dashes), or nothing any more? What did he see (a screenshot of the object, its stroke width and the operation settings would settle it)? Default if unanswered: the remark is withdrawn, no work is planned.
+
 ## Links
 
 Requirements: R-MFG-LASER (laser operations), R-MFG-005. PR: none yet.
