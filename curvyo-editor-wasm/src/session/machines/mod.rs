@@ -125,6 +125,10 @@ pub struct MachineFieldView {
     /// The rows of a [`FieldKind::Pick`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rows: Option<Vec<PickRowView>>,
+    /// `read` after a Read from machine, `entered` after a hand edit over a read value, absent
+    /// for a value never read (`specs/0174` Frage 549 C, LQ14 A: laser mode, max power, size).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<&'static str>,
 }
 
 /// One machine row.
@@ -152,6 +156,10 @@ pub struct MachineRowView {
     /// lines on a built-in; absent elsewhere, an HPGL plotter included.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tools: Option<Vec<MachineFieldView>>,
+    /// The Motion group of a maker's laser (`specs/0174` UX 1): Rapid and Acceleration with the
+    /// state of each value; plain lines on a built-in, `None` elsewhere.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub motion: Option<fields::MotionView>,
 }
 
 /// One named work area of a machine row, edited through `set_machine_value` with the keys
@@ -379,6 +387,7 @@ impl Session {
                         }),
                         work_areas: None,
                         tools: None,
+                        motion: Some(fields::motion_view(p, builtin)),
                     }
                 })
                 .collect(),
@@ -401,6 +410,7 @@ impl Session {
                         connection: plotter_connection(p, builtin),
                         work_areas: Some(work_area_views(&p.values.work_areas)),
                         tools: fields::plotter_tools(&p.values, builtin),
+                        motion: None,
                     }
                 })
                 .collect(),
@@ -423,6 +433,7 @@ impl Session {
                         connection: None,
                         work_areas: Some(work_area_views(&p.values.work_areas)),
                         tools: None,
+                        motion: None,
                     }
                 })
                 .collect(),
@@ -441,6 +452,7 @@ impl Session {
                         connection: cnc_connection(p, builtin),
                         work_areas: None,
                         tools: None,
+                        motion: None,
                     }
                 })
                 .collect(),

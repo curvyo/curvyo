@@ -323,6 +323,7 @@ fn every_error_code_is_fixed_by_the_golden_file() {
     // together, in order, they are every code.
     let (old, rest) = ErrorCode::ALL.split_at(9);
     let (added, later) = rest.split_at(5);
+    let (later, newest) = later.split_at(1);
     assert_eq!(
         serde_json::to_string(old).unwrap(),
         fixture("errors/codes.json")
@@ -334,6 +335,10 @@ fn every_error_code_is_fixed_by_the_golden_file() {
     assert_eq!(
         serde_json::to_string(later).unwrap(),
         fixture("errors/codes_0169.json")
+    );
+    assert_eq!(
+        serde_json::to_string(newest).unwrap(),
+        fixture("errors/codes_0174.json")
     );
 }
 

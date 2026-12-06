@@ -154,6 +154,23 @@ pub fn millimetres(value: f64) -> String {
     }
 }
 
+/// A settings read that a reset ended (`specs/0174` J15).
+pub const READ_RESET: &str = "The controller was reset while its settings were read.";
+/// A settings read that an alarm ended.
+pub const READ_ALARM: &str = "The controller raised an alarm while its settings were read.";
+/// A settings read that the lost link ended.
+pub const READ_LOST: &str = "The controller was lost while its settings were read.";
+/// A settings read that got no `ok` in time.
+pub const READ_TIMEOUT: &str = "The controller did not finish its settings within 5 s.";
+/// A settings read whose `$$` listed no setting.
+pub const READ_EMPTY: &str = "The controller listed no settings.";
+
+/// A settings read that GRBL answered with `error:<n>`.
+#[must_use]
+pub fn read_error(code: u16) -> String {
+    format!("The controller answered error:{code} to $$.")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

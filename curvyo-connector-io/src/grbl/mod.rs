@@ -15,6 +15,7 @@ mod replies;
 pub mod reply;
 mod restart;
 pub mod settings;
+mod settings_read;
 pub mod stop;
 pub mod stream;
 pub mod texts;

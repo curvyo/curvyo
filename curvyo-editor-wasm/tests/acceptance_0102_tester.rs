@@ -895,7 +895,7 @@ fn ac28_save_as_profile_stores_the_set_and_writes_format_2() {
     // named sets since `0113` (ADR 0060 §1).
     // Record format 6 since `0029` (ADR 0065 §3), 7 since `0150`.
     // Record format 8 since `0118` 2d (adrs P7).
-    assert_eq!(record["format_version"], 8, "any write is format 8");
+    assert_eq!(record["format_version"], 9, "any write is format 9");
     let set = &record["fixture_sets"][0]["fixtures"];
     assert_eq!(set.as_array().unwrap().len(), 2);
     assert_eq!(record["id"], id);

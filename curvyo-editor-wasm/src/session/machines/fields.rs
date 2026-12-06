@@ -1,7 +1,8 @@
 //! The Machines tab's body fields per family (UX unify 4.3): what each record shows, in order,
 //! as plain lines for a built-in.
 
-use curvyo_laser_core::MachineProfile;
+use curvyo_laser_core::{MachineProfile, ReadField};
+use serde::Serialize;
 
 use super::{FieldKind, MachineFieldView};
 
@@ -22,6 +23,7 @@ fn field(
         greyed: None,
         choices: None,
         rows: None,
+        state: None,
     }
 }
 
@@ -93,6 +95,21 @@ pub(super) fn laser_fields(p: &MachineProfile, builtin: bool) -> Vec<MachineFiel
         ),
         field("laser_mode", "Laser mode", on(v.laser_mode), "", s, builtin),
     ];
+    for f in &mut out {
+        let read = match f.key {
+            "width" | "height" => ReadField::WorkArea,
+            "max_power" => ReadField::MaxPower,
+            "laser_mode" => ReadField::LaserMode,
+            _ => continue,
+        };
+        f.state = if p.read_from_machine.contains(&read) {
+            Some("read")
+        } else if p.entered_over_read.contains(&read) {
+            Some("entered")
+        } else {
+            None
+        };
+    }
     out.extend(pulse_fields(v, builtin));
     out.extend([
         field(
@@ -510,4 +527,80 @@ fn cnc_change_fields(c: &curvyo_cnc_core::ToolChange, builtin: bool) -> Vec<Mach
         ]);
     }
     out
+}
+
+/// One value of the Motion group with the state line under it (`specs/0174` UX 1.2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MotionValue {
+    /// The key `set_machine_value` takes (`rapid_x`, `acceleration_y`, ...).
+    pub key: &'static str,
+    /// The number as the field shows it.
+    pub value: String,
+    /// `read`, `entered`, `default` or `max_feed`; empty on a built-in.
+    pub state: &'static str,
+}
+
+/// The Motion group: Rapid X and Y in mm/min, Acceleration X and Y in mm/s².
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MotionView {
+    /// Rapid X, Rapid Y.
+    pub rapid: [MotionValue; 2],
+    /// Acceleration X, Acceleration Y.
+    pub acceleration: [MotionValue; 2],
+}
+
+/// The Motion group of a laser: each value is `read` (the last Read from machine set it),
+/// `entered` (a number was typed), or the default (`max_feed` for Rapid, 2000 for Acceleration).
+pub(super) fn motion_view(p: &MachineProfile, builtin: bool) -> MotionView {
+    let v = &p.values;
+    let state = |field: ReadField, set: bool, default: &'static str| -> &'static str {
+        if builtin {
+            ""
+        } else if p.read_from_machine.contains(&field) {
+            "read"
+        } else if set {
+            "entered"
+        } else {
+            default
+        }
+    };
+    let item = |key, value: u32, field, set, default| MotionValue {
+        key,
+        value: value.to_string(),
+        state: state(field, set, default),
+    };
+    MotionView {
+        rapid: [
+            item(
+                "rapid_x",
+                v.rapid_x_or_max().get(),
+                ReadField::RapidX,
+                v.rapid_x.is_some(),
+                "max_feed",
+            ),
+            item(
+                "rapid_y",
+                v.rapid_y_or_max().get(),
+                ReadField::RapidY,
+                v.rapid_y.is_some(),
+                "max_feed",
+            ),
+        ],
+        acceleration: [
+            item(
+                "acceleration_x",
+                v.acceleration_x_or_default().get(),
+                ReadField::AccelerationX,
+                v.acceleration_x.is_some(),
+                "default",
+            ),
+            item(
+                "acceleration_y",
+                v.acceleration_y_or_default().get(),
+                ReadField::AccelerationY,
+                v.acceleration_y.is_some(),
+                "default",
+            ),
+        ],
+    }
 }

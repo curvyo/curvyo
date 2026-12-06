@@ -27,6 +27,8 @@ mod focus_0118;
 mod frame_0118;
 #[path = "golden_0169.rs"]
 mod golden_0169;
+#[path = "golden_0174.rs"]
+mod golden_0174;
 #[path = "golden_admin_0128.rs"]
 mod golden_admin_0128;
 #[path = "golden_list_0132.rs"]

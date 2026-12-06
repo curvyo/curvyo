@@ -81,7 +81,7 @@ impl Session {
                     .manufacturing
                     .machine
                     .profiles
-                    .update(id, next.values, next.work_area, now_ms)
+                    .update_record(id, next, now_ms)
                     .ok_or_else(String::new)?;
                 self.manufacturing.machine.push_library_write(write);
                 notice

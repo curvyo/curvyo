@@ -1,5 +1,6 @@
 //! The job's lengths, its time estimate and the head position at a time (ADR 0064 §10; criteria
-//! 10, 37): burn at the programmed feed, travel at the machine's maximum feed, no acceleration.
+//! 10, 37): burn at the programmed feed, travel at the machine's Rapid (its max feed without
+//! one), no acceleration.
 
 use curvyo_document_core::Point;
 
@@ -40,6 +41,7 @@ impl Timeline {
     #[must_use]
     pub fn of(job: &Job) -> Self {
         let max_feed = f64::from(job.machine.max_feed.get());
+        let limits = crate::job_motion::Limits::of_profile(&job.machine);
         let mut line = Self {
             time_s: Vec::with_capacity(job.moves.len()),
             burn_mm: Vec::with_capacity(job.moves.len()),
@@ -61,7 +63,14 @@ impl Timeline {
                 }
                 MoveKind::Travel => {
                     travel += length;
-                    length / max_feed * 60.0
+                    // At the profile's Rapid, else its max feed (`specs/0174` criterion 10).
+                    let (dx, dy) = (mm_of_um(m.to.x - from.x), mm_of_um(m.to.y - from.y));
+                    let speed = if job.machine.rapid_x.is_none() && job.machine.rapid_y.is_none() {
+                        max_feed
+                    } else {
+                        limits.rapid_along(dx, dy)
+                    };
+                    length / speed * 60.0
                 }
                 MoveKind::RunOut(role) => {
                     travel += length;

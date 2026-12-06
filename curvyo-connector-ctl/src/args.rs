@@ -27,6 +27,15 @@ pub enum Command {
     Help(Option<&'static str>),
     /// `version`.
     Version,
+    /// `analyse`: an offline report on a G-code file (`specs/0174` criterion 5).
+    Analyse {
+        /// The G-code file.
+        file: PathBuf,
+        /// `--accel`: X and Y in mm/s².
+        accel: Option<(u32, u32)>,
+        /// `--rapid` in mm/min.
+        rapid: Option<u32>,
+    },
     /// `identify`.
     Identify(Target),
     /// `ports`.
@@ -86,6 +95,7 @@ pub enum Command {
 /// positionals.
 fn shape(command: &str) -> Option<(&'static [&'static str], &'static [&'static str], usize)> {
     Some(match command {
+        "analyse" => (&["--accel", "--rapid"], &[], 1),
         "identify" | "ports" => (&["--insecure"], &[], 1),
         "apply-config" => (&["--insecure", "-f", "--fingerprint"], &[], 1),
         "get-config" | "status" | "stop" | "unlock" | "clients" | "logout" | "whoami" => {
@@ -190,6 +200,24 @@ fn last(command: &'static str, line: &Line) -> Result<u32, CtlError> {
     }
 }
 
+/// `--accel <x>,<y>`: two whole numbers of mm/s², 10 to 50000.
+fn accel(text: &str) -> Result<(u32, u32), CtlError> {
+    let bad = || {
+        usage(
+            "analyse",
+            "--accel needs <x>,<y> in mm/s2, 10 to 50000 each",
+        )
+    };
+    let (x, y) = text.split_once(',').ok_or_else(bad)?;
+    let take = |v: &str| {
+        v.trim()
+            .parse::<u32>()
+            .ok()
+            .filter(|n| (10..=50_000).contains(n))
+    };
+    Ok((take(x).ok_or_else(bad)?, take(y).ok_or_else(bad)?))
+}
+
 /// Parses the words after the program name.
 ///
 /// # Errors
@@ -215,6 +243,24 @@ pub fn parse(words: &[String]) -> Result<Command, CtlError> {
     let line = split(command, rest)?;
     Ok(match command {
         "version" => Command::Version,
+        "analyse" => Command::Analyse {
+            file: line
+                .first()
+                .map(PathBuf::from)
+                .ok_or_else(|| usage(command, "analyse needs <file>"))?,
+            accel: line.value("--accel").map(|v| accel(&v)).transpose()?,
+            rapid: line
+                .value("--rapid")
+                .map(|v| {
+                    v.parse::<u32>()
+                        .ok()
+                        .filter(|n| (1..=100_000).contains(n))
+                        .ok_or_else(|| {
+                            usage("analyse", "--rapid needs a whole number from 1 to 100000")
+                        })
+                })
+                .transpose()?,
+        },
         "identify" => Command::Identify(target(&line)),
         "ports" => Command::Ports(target(&line)),
         "apply-config" => Command::ApplyConfig {

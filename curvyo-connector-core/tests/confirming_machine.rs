@@ -38,6 +38,7 @@ fn progress(line: u32, lines: u32, elapsed_ms: u64) -> Option<Progress> {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)] // one table of goldens
 fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() {
     let cases = [
         (
@@ -117,6 +118,9 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
                         laser_mode: Some(true),
                         s_max: Some(1000),
                         travel: Some([Millimetres(400.0), Millimetres(300.0)]),
+                        rapid: None,
+                        acceleration: None,
+                        travel_z: None,
                     }),
                 }),
                 mode: None,
@@ -148,6 +152,9 @@ fn g19_settings_write_null_for_a_value_the_controller_did_not_report() {
         laser_mode: None,
         s_max: Some(255),
         travel: None,
+        rapid: None,
+        acceleration: None,
+        travel_z: None,
     };
     assert_eq!(
         serde_json::to_string(&settings).unwrap(),

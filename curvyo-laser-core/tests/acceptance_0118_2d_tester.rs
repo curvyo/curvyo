@@ -93,8 +93,8 @@ fn a_format_8_record_with_the_focus_pulse_keys_reads_and_writes_back_unchanged()
     let profile = read(&text).unwrap();
     assert_eq!(
         write_record(&profile),
-        text,
-        "format 8 round trip, byte for byte"
+        text.replacen("\"format_version\": 8", "\"format_version\": 9", 1),
+        "a format 8 record is written back as format 9, otherwise byte for byte"
     );
 }
 

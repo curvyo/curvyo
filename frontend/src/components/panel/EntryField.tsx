@@ -6,6 +6,8 @@ import { ActionNotice } from "@/components/ui/notice";
 export interface EntryFieldProps {
   /** The accessible name ("Stroke width, millimetres"). */
   label: string;
+  /** The accessible description (a state line such as "From machine"); the invalid message wins. */
+  description?: string;
   /** The committed value as text ("0.25", "#2F6FEE", "50"); ignored when mixed. */
   shown: string;
   /** The edited objects differ: empty, with the placeholder "Mixed". */
@@ -105,6 +107,7 @@ export function EntryField({
   commitOnBlur = false,
   inputMode = "text",
   inputRef,
+  description,
   stepText,
   prefix,
   compact = false,
@@ -187,6 +190,7 @@ export function EntryField({
         aria-valuemin={range?.min}
         aria-valuemax={range?.max}
         aria-describedby={invalid ? messageId : undefined}
+        aria-description={invalid ? undefined : description}
         placeholder={mixed ? "Mixed" : placeholder}
         value={text}
         data-first-focus={firstFocus ? "" : undefined}

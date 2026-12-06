@@ -116,6 +116,7 @@ impl GrblController {
     pub(super) fn on_report(&mut self, report: &Report, at: Duration) {
         self.last_report = at;
         self.reports += 1;
+        self.state.clone_from(&report.state);
         self.update_position(report);
         self.update_word(report);
         if report.state == "Alarm" && !self.alarmed {
@@ -214,7 +215,10 @@ impl GrblController {
                 Owed::Home => self.on_home_answer(code),
                 Owed::Jog(_) => self.on_jog_answer(code, at),
                 Owed::Pulse { last, .. } => self.on_pulse_answer(code, last, at),
-                Owed::Settings => self.on_settings_answer(code, at),
+                Owed::Settings => {
+                    self.on_read_answer(code);
+                    self.on_settings_answer(code, at);
+                }
                 Owed::Line(_) => {}
             }
             return;
@@ -264,6 +268,7 @@ impl GrblController {
             return;
         }
         self.alarm_code = Some(code);
+        self.end_read(Err(texts::READ_ALARM.to_owned()));
         if code == RESET_WHILE_MOVING
             && self.stop.is_none()
             && let Some(stream) = self.stream.take()
@@ -300,6 +305,7 @@ impl GrblController {
     /// A banner: the stop's reset, the reset after an alarm, or a reset nobody here asked for.
     pub(super) fn on_banner(&mut self) {
         self.owed.clear();
+        self.end_read(Err(texts::READ_RESET.to_owned()));
         self.locked = false;
         if self.stop.is_some() {
             // The stop's reset, or any reset while a stop waits (even in its hold step): the

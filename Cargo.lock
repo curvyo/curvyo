@@ -1033,6 +1033,7 @@ dependencies = [
  "anyhow",
  "curvyo-connector-core",
  "curvyo-connector-io",
+ "curvyo-laser-core",
  "curvyo-storage-io",
  "dirs",
  "rustix",

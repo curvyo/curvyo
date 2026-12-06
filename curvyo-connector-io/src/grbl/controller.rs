@@ -92,6 +92,10 @@ pub struct GrblController {
     pub(super) recheck: Option<crate::grbl::restart::Recheck>,
     /// The machine drives a spindle: laser mode off is expected (`specs/0161` criterion 19).
     pub(super) spindle: bool,
+    /// The state word of the last status report ("Idle", "Run", ...).
+    pub(super) state: String,
+    /// A settings read the app asked for waits for its `$$` (`specs/0174` J15).
+    pub(super) read: Option<crate::grbl::settings_read::Read>,
 }
 
 impl GrblController {
@@ -155,6 +159,8 @@ impl GrblController {
             entering: None,
             recheck: None,
             spindle: false,
+            state: String::new(),
+            read: None,
         }
     }
 
@@ -172,6 +178,7 @@ impl GrblController {
         self.pulse = None;
         self.entering = None;
         self.recheck = None;
+        self.end_read(Err(texts::READ_LOST.to_owned()));
     }
 
     fn on_identify(&mut self, outcome: Outcome, at: Duration) {
@@ -260,6 +267,8 @@ impl GrblController {
             Reply::Setting(number, value) => {
                 if let Some(recheck) = self.recheck.as_mut() {
                     recheck.set(number, &value);
+                } else if let Some(read) = self.read.as_mut() {
+                    read.set(number, &value);
                 }
             }
             Reply::Message(text) if text.contains("to unlock") => self.locked = true,
@@ -302,6 +311,7 @@ impl GrblController {
             stream.hold = Hold::Running;
         }
         self.jog_time(at);
+        self.read_time(at);
         if self
             .last_poll
             .is_none_or(|last| at >= last + self.poll_period())
@@ -490,6 +500,7 @@ impl Controller for GrblController {
             ControllerCommand::SetZero { axes } => self.set_zero(*axes),
             ControllerCommand::GoTo { target, feed } => self.go_to(*target, feed.0, at),
             ControllerCommand::Pulse { power, length } => self.pulse(*power, *length),
+            ControllerCommand::ReadSettings => self.read_settings(at),
         }
         std::mem::take(&mut self.events)
     }

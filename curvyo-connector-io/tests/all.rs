@@ -67,6 +67,8 @@ mod grbl_pty_focus_exit;
 mod grbl_pty_homing_cap;
 #[path = "grbl_pty_pause_homing.rs"]
 mod grbl_pty_pause_homing;
+#[path = "grbl_read_settings_0174.rs"]
+mod grbl_read_settings_0174;
 #[path = "grbl_replies.rs"]
 mod grbl_replies;
 #[path = "grbl_restart.rs"]

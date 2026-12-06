@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use curvyo_connector_core::{ControllerSettings, Millimetres};
+use curvyo_connector_core::{
+    Acceleration, AxisValues, ControllerSettings, Feed, JogAxis, Millimetres,
+};
 
 use crate::grbl::texts::millimetres;
 
@@ -66,15 +68,39 @@ impl Settings {
             .map_or(0, |v| v.clamp(0.0, 255.0) as u8)
     }
 
-    /// The controller's maximum rate on `axis` in millimetres a minute, `$110` or `$111`.
+    /// The controller's maximum rate on `axis` in millimetres a minute, `$110` to `$112`; a value
+    /// that is not finite or not above 0 is no value.
     #[must_use]
-    pub fn max_rate(&self, axis: curvyo_connector_core::JogAxis) -> Option<f64> {
+    pub fn rapid(&self, axis: JogAxis) -> Option<f64> {
         let number = match axis {
-            curvyo_connector_core::JogAxis::X => 110,
-            curvyo_connector_core::JogAxis::Y => 111,
-            curvyo_connector_core::JogAxis::Z => 112,
+            JogAxis::X => 110,
+            JogAxis::Y => 111,
+            JogAxis::Z => 112,
         };
         self.number(number).filter(|v| v.is_finite() && *v > 0.0)
+    }
+
+    /// The jog's cap: the rapid rate of `axis` (the name before the read request existed).
+    #[must_use]
+    pub fn max_rate(&self, axis: JogAxis) -> Option<f64> {
+        self.rapid(axis)
+    }
+
+    /// The acceleration on `axis` in mm/s², `$120` to `$122`; not finite or not above 0 is none.
+    #[must_use]
+    pub fn acceleration(&self, axis: JogAxis) -> Option<f64> {
+        let number = match axis {
+            JogAxis::X => 120,
+            JogAxis::Y => 121,
+            JogAxis::Z => 122,
+        };
+        self.number(number).filter(|v| v.is_finite() && *v > 0.0)
+    }
+
+    /// The travel of Z, `$132`; not finite or not above 0 is none.
+    #[must_use]
+    pub fn travel_z(&self) -> Option<f64> {
+        self.number(132).filter(|v| v.is_finite() && *v > 0.0)
     }
 
     /// Whether status reports are in inches, `$13`.
@@ -100,7 +126,22 @@ impl Settings {
             laser_mode: self.laser_mode(),
             s_max: self.s_max(),
             travel: self.travel().map(|t| t.map(Millimetres)),
+            rapid: self.per_axis(Self::rapid, Feed),
+            acceleration: self.per_axis(Self::acceleration, Acceleration),
+            travel_z: self.travel_z().map(Millimetres),
         }
+    }
+
+    fn per_axis<T>(
+        &self,
+        read: fn(&Self, JogAxis) -> Option<f64>,
+        wrap: fn(f64) -> T,
+    ) -> Option<AxisValues<T>> {
+        AxisValues::of(
+            read(self, JogAxis::X).map(wrap),
+            read(self, JogAxis::Y).map(wrap),
+            read(self, JogAxis::Z).map(wrap),
+        )
     }
 
     /// The terminal's identify line after "GRBL 1.1h on /dev/ttyUSB0: " (UX notes section 10).

@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::Peer;
 use crate::focus::{PulseLength, PulsePower};
 use crate::jog::{Feed, JogAxis, JogDirection, TravelBox, ZeroAxes};
-use crate::message::Message;
+use crate::message::{ControllerSettings, Message};
 use crate::millimetres::Millimetres;
 
 /// Something that happened: a message from the app or an event from the controller side.
@@ -162,6 +162,15 @@ pub enum Event {
     },
     /// The controller wrote no pulse (laser mode off or unknown, `$30` unknown, or `S` below 1).
     PulseSkipped,
+    /// The controller's fresh `$$` was read (`specs/0174` J15); the hub answers the waiting
+    /// connections, the job machine changes nothing.
+    SettingsRead(ControllerSettings),
+    /// The `$$` could not be read, for the sentence's reason (`NotRead`).
+    SettingsNotRead(String),
+    /// The controller has no `$` settings (`NotAvailable`).
+    SettingsNotAvailable,
+    /// The controller refused the read at once, for the sentence's reason (`WrongState`).
+    SettingsRefused(String),
 }
 
 /// What the transport has to tell the controller.
@@ -245,6 +254,9 @@ pub enum ControllerCommand {
         /// The feed before the controller's own cap.
         feed: Feed,
     },
+    /// Send `$$` and report what the controller answers (`specs/0174` J15); the job machine
+    /// is not involved, so it never gives this command itself.
+    ReadSettings,
     /// Fire one low-power pulse where the head stands, the beam off again after `length`.
     Pulse {
         /// The power in per mille of the controller's full power.

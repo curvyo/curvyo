@@ -3,8 +3,8 @@
 
 use curvyo_document_core::{DocumentSize, Length};
 use curvyo_laser_core::{
-    MachineProfile, OriginCorner, clamp_default_power, clamp_default_speed, clamp_power,
-    clamp_work_area, edit_max_feed,
+    MachineProfile, OriginCorner, ReadField, ReadValues, clamp_default_power, clamp_default_speed,
+    clamp_power, clamp_work_area, edit_max_feed,
 };
 
 /// The typed number of `text`, thousands commas allowed.
@@ -108,9 +108,52 @@ pub(super) fn edit_laser(
             p.work_area = area.value;
             area.notice
         }
+        "rapid_x" | "rapid_y" => {
+            let limited = curvyo_laser_core::clamp_rapid(typed(text)?).ok_or_else(String::new)?;
+            *(if key == "rapid_x" {
+                &mut v.rapid_x
+            } else {
+                &mut v.rapid_y
+            }) = Some(limited.value);
+            limited.notice
+        }
+        "acceleration_x" | "acceleration_y" => {
+            let limited =
+                curvyo_laser_core::clamp_acceleration(typed(text)?).ok_or_else(String::new)?;
+            let slot = if key == "acceleration_x" {
+                &mut v.acceleration_x
+            } else {
+                &mut v.acceleration_y
+            };
+            *slot = Some(limited.value);
+            limited.notice
+        }
+        // Read from machine (`specs/0174`): the controller's numbers as JSON, taken by core.
+        "read_from_machine" => {
+            let read: ReadValues = serde_json::from_str(text).map_err(|_| String::new())?;
+            curvyo_laser_core::take_read(&mut p, &read);
+            return Ok((p, None));
+        }
         _ => return Err(String::new()),
     };
+    if let Some(field) = hand_field(key) {
+        p.entered_by_hand(field);
+    }
     Ok((p, notice))
+}
+
+/// The read field a hand edit of `key` makes entered by hand.
+fn hand_field(key: &str) -> Option<ReadField> {
+    Some(match key {
+        "rapid_x" => ReadField::RapidX,
+        "rapid_y" => ReadField::RapidY,
+        "acceleration_x" => ReadField::AccelerationX,
+        "acceleration_y" => ReadField::AccelerationY,
+        "laser_mode" => ReadField::LaserMode,
+        "max_power" => ReadField::MaxPower,
+        "width" | "height" | "work_area" => ReadField::WorkArea,
+        _ => return None,
+    })
 }
 
 /// The work areas `areas` with the edit `key` applied (lead decision 2026-11-28): `area_add`

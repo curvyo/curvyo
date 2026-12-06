@@ -470,6 +470,8 @@ impl Session {
             work_area: area.value,
             connection: Connection::default(),
             fixture_sets: Vec::new(),
+            read_from_machine: std::collections::BTreeSet::new(),
+            entered_over_read: std::collections::BTreeSet::new(),
         };
         if profile.is_builtin() || profiles.is_skipped(&profile.id) {
             return None;

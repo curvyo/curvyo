@@ -102,6 +102,13 @@ impl WasmSession {
             .use_machine_size_of(id, x_mm, y_mm, millis(now_ms))
     }
 
+    /// Read from machine on laser machine `id`: the controller's numbers as JSON
+    /// (`rapid_x`, `rapid_y`, `acceleration_x`, `acceleration_y`, `laser_mode`, `s_max`,
+    /// `travel`), one step. Whether it changed.
+    pub fn read_machine_of(&mut self, id: &str, read_json: &str, now_ms: f64) -> bool {
+        self.session.read_machine_of(id, read_json, millis(now_ms))
+    }
+
     /// Renames machine `id`. Whether it changed.
     pub fn rename_machine(&mut self, id: &str, name: &str, now_ms: f64) -> bool {
         self.session.rename_machine(id, name, millis(now_ms))

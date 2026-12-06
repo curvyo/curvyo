@@ -783,3 +783,43 @@ fn rework_c38_every_start_has_a_file_and_only_home_then_origin_homes() {
         assert_eq!(p.homes, start == Start::HomeThenOrigin);
     }
 }
+
+// ---- specs/0174 criterion 10: Rapid and G0 ---------------------------------------------------------
+
+/// The estimate's travel runs at the profile's Rapid (a read or entered number) instead of the max
+/// feed, and every travel move of the file is a G0.
+#[test]
+fn a_174_10_travel_runs_at_the_rapid_and_is_written_as_g0() {
+    let mut i = input(vec![block(
+        3,
+        "Cut 1",
+        OperationKind::Cut,
+        own(OperationKind::Cut, 50.0, 600, 1),
+        vec![leaf(10, vec![line(50.0, 150.0, 150.0, 150.0)])],
+    )]);
+    let before = Timeline::of(&build_job(&i, &[], &mut PlanCache::default()).job);
+    i.machine.values.rapid_x = curvyo_laser_core::FeedRate::new(3000);
+    i.machine.values.rapid_y = curvyo_laser_core::FeedRate::new(3000);
+    let built = build_job(&i, &[], &mut PlanCache::default());
+    let after = Timeline::of(&built.job);
+    let text = String::from_utf8(write(OutputFormat::Grbl, &built.job)).unwrap();
+    let p = read(text.as_bytes()).unwrap();
+    let travel_s = p.travel_mm() / 3000.0 * 60.0;
+    let burn_s = 100.0 / 600.0 * 60.0;
+    // Rapid is a limit per axis, so a diagonal move runs up to 1.41 times as fast.
+    let total = after.total_s();
+    assert!(
+        total <= burn_s + travel_s + 0.01 && total >= burn_s + travel_s / 1.5,
+        "{total}"
+    );
+    assert!(
+        after.total_s() > before.total_s(),
+        "slower rapid, longer job"
+    );
+    let g1_without_burn = text
+        .lines()
+        .filter(|l| l.starts_with("G1 ") && l.contains(" S0"))
+        .count();
+    assert_eq!(g1_without_burn, 0, "a Cut has no non-burning G1");
+    assert!(text.lines().any(|l| l.starts_with("G0 ")));
+}
