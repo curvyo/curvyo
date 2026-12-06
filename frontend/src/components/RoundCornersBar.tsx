@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { GLYPH, glyphButtonClass } from "@/components/ui/looks";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import { Tooltip } from "@/components/ui/tooltip";
+import { useApplyBarKey } from "@/hooks/useApplyBarKey";
 import { useDebouncedStatus } from "@/hooks/useDebouncedStatus";
 import type { RoundCornersApi } from "@/hooks/useRoundCorners";
 import type { BarLength } from "@/lib/barLength";
@@ -52,6 +53,7 @@ export function RoundCornersBar({ api, barLength, onApplied, onReturnFocus }: { 
     onApplied(api.apply(barLength));
     onReturnFocus();
   };
+  useApplyBarKey(apply);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
       event.preventDefault();

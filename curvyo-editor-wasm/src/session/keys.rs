@@ -135,6 +135,9 @@ pub enum KeyOutcome {
     /// Enter in the Node tool with nodes selected: the host puts the focus in the X field
     /// (`0172` criterion 84).
     FocusPosition,
+    /// Enter on the canvas while an operation bar (Simplify, Smart simplify, Remove small paths,
+    /// Round corners) is open: the host applies the bar, one step (`0172` UX notes 6.1).
+    ApplyBar,
     /// The key was taken from the page and did nothing (Tab during a Pen drag, `0072` criterion
     /// 14).
     Consumed,
@@ -153,6 +156,7 @@ impl KeyOutcome {
             Self::PenEntryOpened => "pen-entry",
             Self::TextEditStarted => "text-edit",
             Self::Consumed => "consumed",
+            Self::ApplyBar => "apply-bar",
             Self::NodeStepped => "node-step",
             Self::DeletedKeepShape => "deleted-keep-shape",
             Self::FocusPosition => "focus-position",

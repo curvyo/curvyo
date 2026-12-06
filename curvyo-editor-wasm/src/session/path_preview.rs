@@ -100,7 +100,7 @@ impl PathPreview {
 }
 
 impl Session {
-    /// The keys of an open operation bar: Escape closes it with nothing written, the arrows and
+    /// The keys of an open operation bar: Escape closes it with nothing written, Enter on the canvas asks the host to apply it, the arrows and
     /// Delete do nothing (`0172` criterion 78); Undo and Redo reach the history key (it closes
     /// the bar), the rest is the table's.
     pub(super) fn path_preview_key(
@@ -116,6 +116,8 @@ impl Session {
                 self.path_preview_close();
                 Some(super::KeyOutcome::Consumed)
             }
+            // Enter on the canvas applies; in a field or on a button the DOM keeps its own press.
+            "Enter" if !input.dom_blocked => Some(super::KeyOutcome::ApplyBar),
             "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "Delete" | "Backspace" => {
                 Some(super::KeyOutcome::Consumed)
             }
