@@ -1,5 +1,7 @@
 //! The equal arc-length split of one cubic segment (`specs/0172-node-edit-overhaul` criterion 85,
 //! ADR note N13).
+// Part counts are at most a few dozen, far below 2^52.
+#![allow(clippy::cast_precision_loss)]
 
 use curvyo_document_core::{AnchorKind, Point, Vec2};
 use kurbo::{CubicBez, ParamCurve, ParamCurveArclen, Point as KurboPoint};
