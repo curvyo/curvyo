@@ -70,6 +70,9 @@ pub(super) enum KeyAction {
     Nudge(Arrow),
     /// An arrow in the Node tool with nodes selected: they move (`0172` criteria 10 to 14).
     NudgeNodes(Arrow),
+    /// Ctrl+Delete or Ctrl+Backspace (Cmd+Backspace) in the Node tool with nodes selected: Delete,
+    /// keep shape (`0172` criterion 86).
+    DeleteKeepShape,
     /// Tab or Shift+Tab in the Node tool: select the next or previous node (`0172` criterion 83).
     StepNode {
         /// Tab goes forward, Shift+Tab back.
@@ -106,7 +109,10 @@ impl KeyAction {
     /// preview is open (`0172` criterion 98). Undo and Redo are not here: they close the preview
     /// in `history_key`. Later slices and `0175` add their writing actions to this list.
     pub(super) fn writes_document(self) -> bool {
-        matches!(self, Self::Delete | Self::NudgeNodes(_) | Self::Nudge(_))
+        matches!(
+            self,
+            Self::Delete | Self::DeleteKeepShape | Self::NudgeNodes(_) | Self::Nudge(_)
+        )
     }
 }
 
@@ -357,6 +363,21 @@ fn decide_unguarded(input: &KeyInput<'_>, state: KeyState) -> KeyAction {
     }
     if let Some(direction) = super::object_history::object_history_direction(input, letter) {
         return super::object_history::object_history_action(direction, input, state);
+    }
+    // Ctrl+Delete and Ctrl+Backspace (Cmd+Backspace on macOS) delete the nodes and keep the
+    // shape; it acts once per press and only in the Node tool with nodes selected.
+    if input.ctrl && matches!(input.key, "Delete" | "Backspace") {
+        let acts = gate_open
+            && !input.alt
+            && !input.shift
+            && !input.repeat
+            && state.tool == Tool::Node
+            && state.nodes_selected;
+        return if acts {
+            KeyAction::DeleteKeepShape
+        } else {
+            KeyAction::Ignore
+        };
     }
     if input.repeat || input.ctrl || input.alt || input.dom_blocked {
         return KeyAction::Ignore;

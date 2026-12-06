@@ -518,6 +518,8 @@ mod node_axis_lock_0172;
 mod node_bar_memory_0172;
 #[path = "node_divide_0172.rs"]
 mod node_divide_0172;
+#[path = "node_keep_shape_delete_0172.rs"]
+mod node_keep_shape_delete_0172;
 #[path = "node_keyboard_0172.rs"]
 mod node_keyboard_0172;
 #[path = "node_nudge_0172.rs"]

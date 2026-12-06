@@ -46,6 +46,7 @@ mod clones;
 mod close_path;
 mod cnc;
 mod node_divide;
+mod node_keep_shape;
 mod path_preview;
 mod reverse;
 mod small_paths_preview;
@@ -639,6 +640,8 @@ pub struct Session {
     /// A keyboard Tab walk drew the active node's ring; the next pointer move clears it
     /// (`0172` UX 18.3).
     node_walk_ring: bool,
+    /// What the last Delete, keep shape asks the host to say (`0172` UX 19.2).
+    node_delete_notice: String,
     /// The polite live region after a node marquee or Ctrl+A ("5 nodes selected."), valid
     /// while the node selection is the one it described (`0053` criterion 24).
     node_announcement: Option<node_marquee::NodeAnnouncement>,
@@ -903,6 +906,7 @@ impl Session {
             pointer_position: None,
             node_hover_on_nothing: false,
             node_walk_ring: false,
+            node_delete_notice: String::new(),
             node_announcement: None,
             node_announcement_seq: 0,
             held: Modifiers::NONE,
@@ -1045,6 +1049,7 @@ impl Session {
             pointer_position: None,
             node_hover_on_nothing: false,
             node_walk_ring: false,
+            node_delete_notice: String::new(),
             node_announcement: None,
             node_announcement_seq: 0,
             held: Modifiers::NONE,

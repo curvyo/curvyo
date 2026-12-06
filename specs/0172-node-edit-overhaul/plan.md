@@ -442,11 +442,11 @@ exports), `frontend`, `tests/fixtures/node_edit/`.
   handles shortened, new nodes selected and old selection kept) and session `insert_nodes` (one `rewrite_outlines`
   commit "Insert nodes"); Divide into value added to `bar_memory`. Test first: two segments with n = 3 add 4 nodes;
   refuses under a preview. (AC 85, 96, 98)
-- [ ] 5b.5 `[O]` `run_refit.rs`: one cubic per joined run via `span_fit` and `stretch_deviation`, tangents from p's and
+- [x] 5b.5 `[O]` `run_refit.rs`: one cubic per joined run via `span_fit` and `stretch_deviation`, tangents from p's and
   q's own handles (chord rule for a zero handle), returns handles and deviation. Tests first: apex of a 5-node arc
   removed, outline within 0.05 mm; a square corner removed returns the true deviation; deterministic bytes over two
   runs. (AC 86)
-- [ ] 5b.6 `[S]` `node_keep_shape_delete.rs` plan + `KeyAction::DeleteKeepShape` (Ctrl+Delete and Ctrl+Backspace,
+- [x] 5b.6 `[S]` `node_keep_shape_delete.rs` plan + `KeyAction::DeleteKeepShape` (Ctrl+Delete and Ctrl+Backspace,
   Cmd+Backspace on macOS, once per press, never on repeat, Node tool only, before the Ctrl-ignore line, added to
   `writes_document()`), one commit "Delete nodes, keep shape"; floors 2/3 refuse for the whole delete; notices
   ("Shape changed by up to 0.31 mm.", refusals). Test first (`node_keep_shape_delete_0172.rs`): plain Delete unchanged

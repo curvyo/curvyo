@@ -147,6 +147,7 @@ mod mirror_text;
 mod modifiers;
 mod move_entry;
 mod node_divide_plan;
+mod node_keep_shape_delete;
 mod node_marquee;
 mod node_nudge;
 mod node_position;
@@ -543,6 +544,7 @@ pub use mirror_text::{mirror_line, signed_size_text, zero_recovery_notice};
 pub use modifiers::Modifiers;
 pub use move_entry::MoveEntry;
 pub use node_divide_plan::{DIVIDE_PARTS_RANGE, DividePlan, divide_segment_count, plan_divide};
+pub use node_keep_shape_delete::{KEEP_SHAPE_NOTICE_MM, KeepShapeDelete, plan_keep_shape_delete};
 pub use node_marquee::{
     NodeMarquee, anchors_in_box, editing_set_anchors, node_marquee_legend_text,
     nodes_selected_announcement,
