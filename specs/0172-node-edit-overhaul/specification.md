@@ -225,7 +225,7 @@ Both specs are Draft on main. One owner per key and per surface; neither spec cl
 | Tab, Shift+Tab, Enter (Node tool, canvas focused; Enter focuses the X field) | `0172` slice 5a (criteria 83, 84) | `0175` uses none of them |
 | Arrows, Shift+arrows (nudge nodes; consumed with no effect while an operation bar is open), Shift on a drag (axis lock), Ctrl+L (Simplify) | `0172` slices 1 and 3 | none |
 | Delete (as today), Ctrl+Delete (keep shape) | `0172` 5b (criterion 86) | `0175` claims no delete or cut key; Ctrl+X is not claimed by either |
-| Ctrl+C, Ctrl+V, Ctrl+Shift+V, Ctrl+D | `0175` slices 1 and 4 (objects and nodes, one clipboard) | `0172` claims none |
+| Ctrl+C, Ctrl+V, Ctrl+Shift+V, Ctrl+D | `0175` slices 1 and 4 (objects and nodes, one clipboard; built on `story/editing-basics`, see `specs/0175-editing-basics/plan.md`; V, Shift+V and D are consumed under an open operation bar, Ctrl+C is not) | `0172` claims none |
 | Alt at the press arms a lasso in the Node tool, Shift adds, Ctrl removes (Frage 556) | `0175` slice 3 (criteria 23 to 28) | `0172` uses Alt on no gesture (Alt-drag stays in Later 3) |
 | Node bar: Reverse, Show direction, Simplify, Smart simplify, Remove small paths, X, Y, Divide into, Insert nodes, Delete keep shape, Clean up, Corner radius, Chamfer | `0172` (all of them) | `0175` adds no Node bar control |
 | Context menu entries Copy, Paste, Duplicate (`0178`, depends on `0175`), and the Preferences switch "Show the original while moving or scaling" (`0175`) | `0175`, `0178` | `0172` adds nothing to either |
