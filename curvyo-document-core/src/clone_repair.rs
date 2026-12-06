@@ -93,6 +93,19 @@ enum Fix {
     Copy(Box<crate::clone_model::CloneSnapshot>),
 }
 
+/// Whether a clone outside `gone` has its original in it.
+fn loses_original(
+    links: &crate::clone_transform::CloneLinks,
+    gone: &HashSet<NodeId>,
+    clones: &[NodeId],
+) -> bool {
+    clones.iter().any(|clone| {
+        links
+            .get(clone)
+            .is_some_and(|(origin, _)| !gone.contains(clone) && gone.contains(origin))
+    })
+}
+
 impl Document {
     /// Writes the kept outline on every text whose carrier is removed, then repairs, without
     /// committing, every live clone outside `removed` (nodes and everything
@@ -118,16 +131,23 @@ impl Document {
         }
         let mut fixes = Vec::new();
         let mut unlinked: Vec<TreeID> = Vec::new();
-        let all = self.read_objects();
-        for clone in self.object_ids() {
+        let clones = self.object_ids();
+        // Reading every object is the cost of a large project's undo: only a clone whose
+        // original is removed needs it.
+        let all = loses_original(&links, &gone, &clones).then(|| self.read_objects());
+        for clone in clones {
             let Some(&(origin, matrix)) = links.get(&clone) else {
                 continue;
             };
             if gone.contains(&clone) || !gone.contains(&origin) {
                 continue;
             }
+            // invariant: this clone is one of those `repaired` found, so the read was made.
+            let Some(all) = all.as_ref() else {
+                continue;
+            };
             let (node, composed, skipped_values) =
-                surviving_original(&links, &gone, &all, (origin, matrix));
+                surviving_original(&links, &gone, all, (origin, matrix));
             if !gone.contains(&node) && skipped_values {
                 // The removed clone gave this one values it would lose (`0099` A6).
                 if let Some(read) = self.read_clone(clone) {
