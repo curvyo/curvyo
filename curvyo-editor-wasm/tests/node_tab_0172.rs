@@ -30,6 +30,16 @@ fn press(session: &mut Session, key: &str, shift: bool) -> KeyOutcome {
     })
 }
 
+fn tab_with(ctrl: bool, alt: bool, dom_blocked: bool) -> KeyInput<'static> {
+    KeyInput {
+        key: "Tab",
+        ctrl,
+        alt,
+        dom_blocked,
+        ..KeyInput::default()
+    }
+}
+
 fn click(session: &mut Session, at: Point) {
     session.pointer_hover(at, false, false);
     session.pointer_down(at, false);
@@ -106,16 +116,7 @@ fn a_node_outside_the_canvas_is_panned_in_without_zoom() {
 fn the_gates_of_tab() {
     let mut session = path_of(5, false);
     click(&mut session, pt(20.0, 50.0));
-    let tab = |ctrl, alt, dom_blocked| session_key(ctrl, alt, dom_blocked);
-    fn session_key(ctrl: bool, alt: bool, dom_blocked: bool) -> KeyInput<'static> {
-        KeyInput {
-            key: "Tab",
-            ctrl,
-            alt,
-            dom_blocked,
-            ..KeyInput::default()
-        }
-    }
+    let tab = tab_with;
     assert_eq!(
         session.key_down(tab(true, false, false)),
         KeyOutcome::Ignored
