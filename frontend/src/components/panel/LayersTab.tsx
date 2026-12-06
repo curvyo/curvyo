@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Copy, Layers, LayersPlus, Link2, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, CopyPlus, Layers, LayersPlus, Link2, Trash2 } from "lucide-react";
 import { SMALL_GLYPH } from "@/components/ui/looks";
 import { Fragment, type ComponentType } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -9,6 +9,8 @@ import { useLayersList } from "@/hooks/useLayersList";
 import type { GridName } from "@/hooks/useStylePanel";
 import { usePreviewGesture } from "@/hooks/usePreviewGesture";
 import { CLONE_STATUS_MS } from "@/lib/cloneText";
+import { duplicateTooltip } from "@/lib/clipboardText";
+import { MAC } from "@/hooks/useHistory";
 import type { WasmSession } from "@/lib/editorSession";
 import {
   COARSE_ROW_HEIGHT_PX,
@@ -75,6 +77,7 @@ type ToolGlyph = ComponentType<{ size: number; strokeWidth: number; "aria-hidden
  * still focusable, a press does nothing) when it does not apply, never hidden. */
 function ToolbarButton({
   name,
+  tooltip,
   glyph: Glyph,
   applies,
   tabbable,
@@ -83,6 +86,8 @@ function ToolbarButton({
   onPress,
 }: {
   name: string;
+  /** The tooltip when it says more than the name ("Duplicate (Ctrl+D)"). */
+  tooltip?: string;
   glyph: ToolGlyph;
   applies: boolean;
   /** The toolbar's one Tab stop (roving focus). */
@@ -92,7 +97,7 @@ function ToolbarButton({
   onPress: () => void;
 }) {
   return (
-    <Tooltip side="left" content={name}>
+    <Tooltip side="left" content={tooltip ?? name}>
       <button
         ref={buttonRef}
         type="button"
@@ -624,14 +629,15 @@ export function LayersTab({
   // The toolbar is one Tab stop with roving focus; dimmed buttons stay in the order.
   const [toolFocus, setToolFocus] = useState(0);
   const toolRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const tools: { name: string; glyph: ToolGlyph; applies: boolean; press: () => void }[] = [
+  const tools: { name: string; tooltip?: string; glyph: ToolGlyph; applies: boolean; press: () => void }[] = [
     // Hidden on a laser page, whose tree has no layer to add (`specs/0106` UX notes §5).
     ...(view.laserTree
       ? []
       : [{ name: "New layer", glyph: LayersPlus, applies: toolbar.newLayer, press: newLayer }]),
     {
       name: "Duplicate",
-      glyph: Copy,
+      tooltip: duplicateTooltip(MAC),
+      glyph: CopyPlus,
       applies: toolbar.duplicate,
       press: () => reply(act((session) => session.duplicate_layer_target())),
     },
@@ -753,6 +759,7 @@ export function LayersTab({
             {index === tools.length - 1 ? <span className="flex-1" /> : null}
             <ToolbarButton
               name={tool.name}
+              tooltip={tool.tooltip}
               glyph={tool.glyph}
               applies={tool.applies}
               tabbable={index === toolFocus}

@@ -15,10 +15,22 @@ import { applyMachineProfiles, machineProfilesReady } from "@/lib/machineProfile
 import { applyMaterials, materialFilesReady } from "@/lib/materialsFile";
 import { applyFormats, formatsFileReady } from "@/lib/formatsFile";
 import init, {
+  WasmClipboard,
   WasmSession,
   file_command_tooltip,
   init_panic_hook,
 } from "@/wasm-bindings/curvyo_editor_wasm.js";
+
+/** The window's one clipboard of objects: every session this window opens shares it, so a copy
+ * survives a document switch (`specs/0175-editing-basics` criterion 7, ADR 0113). Made after the
+ * wasm module is loaded. */
+let windowClipboard: WasmClipboard | null = null;
+
+/** Puts `session` on the window's clipboard. */
+function shareWindowClipboard(session: WasmSession): void {
+  windowClipboard ??= new WasmClipboard();
+  session.use_clipboard(windowClipboard);
+}
 
 let ready: Promise<void> | null = null;
 let loaded = false;
@@ -76,6 +88,7 @@ export async function createSession(): Promise<WasmSession> {
   applyGeneratorPresets(session);
   applyCncTools(session);
   applyMaterials(session);
+  shareWindowClipboard(session);
   return session;
 }
 
@@ -106,6 +119,7 @@ export async function openSession(bytes: Uint8Array): Promise<WasmSession> {
   applyGeneratorPresets(session);
   applyCncTools(session);
   applyMaterials(session);
+  shareWindowClipboard(session);
   return session;
 }
 
@@ -127,6 +141,7 @@ export async function openRecoveredSession(bytes: Uint8Array): Promise<WasmSessi
   applyGeneratorPresets(session);
   applyCncTools(session);
   applyMaterials(session);
+  shareWindowClipboard(session);
   return session;
 }
 
@@ -149,6 +164,7 @@ export async function openFileSession(bytes: Uint8Array, fileName: string): Prom
   applyGeneratorPresets(session);
   applyCncTools(session);
   applyMaterials(session);
+  shareWindowClipboard(session);
   return session;
 }
 
