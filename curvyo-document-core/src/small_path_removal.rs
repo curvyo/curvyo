@@ -106,6 +106,18 @@ impl Document {
         &self,
         removal: &SmallPathRemoval,
     ) -> Result<(), SmallPathRemovalError> {
+        let paths = self.check_small_path_removal(removal)?;
+        self.batch("remove_small_paths", |d| {
+            d.apply_small_path_removal(removal, &paths)
+        })
+    }
+
+    /// Checks `removal` against the document without writing; the outlines to drop per path,
+    /// sorted and free of duplicates, for [`Document::apply_small_path_removal`].
+    pub(crate) fn check_small_path_removal(
+        &self,
+        removal: &SmallPathRemoval,
+    ) -> Result<Vec<(NodeId, Vec<usize>)>, SmallPathRemovalError> {
         let mut paths: Vec<(NodeId, Vec<usize>)> = Vec::new();
         let mut seen: HashSet<NodeId> = HashSet::new();
         for (path, outlines) in &removal.outlines {
@@ -129,16 +141,23 @@ impl Document {
         if removal.objects.iter().any(|&id| !self.contains_node(id)) {
             return Err(SmallPathRemovalError::NoSuchObject);
         }
-        self.batch("remove_small_paths", |d| {
-            if !removal.objects.is_empty() {
-                d.delete_objects(&removal.objects)
-                    .map_err(|_| SmallPathRemovalError::NoSuchObject)?;
-            }
-            for (path, doomed) in &paths {
-                d.drop_outlines(*path, doomed)?;
-            }
-            Ok(())
-        })
+        Ok(paths)
+    }
+
+    /// Writes a removal that [`Document::check_small_path_removal`] accepted, uncommitted.
+    pub(crate) fn apply_small_path_removal(
+        &self,
+        removal: &SmallPathRemoval,
+        paths: &[(NodeId, Vec<usize>)],
+    ) -> Result<(), SmallPathRemovalError> {
+        if !removal.objects.is_empty() {
+            self.delete_objects(&removal.objects)
+                .map_err(|_| SmallPathRemovalError::NoSuchObject)?;
+        }
+        for (path, doomed) in paths {
+            self.drop_outlines(*path, doomed)?;
+        }
+        Ok(())
     }
 
     /// Drops outlines of one path with everything that points at them, uncommitted.
