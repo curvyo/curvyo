@@ -596,6 +596,8 @@ mod plotter_page_format_v93;
 mod plotter_page_format_v95;
 #[path = "plotter_page_format_v98.rs"]
 mod plotter_page_format_v98;
+#[path = "pointer_move_once.rs"]
+mod pointer_move_once;
 #[path = "polygon_star_box_refit.rs"]
 mod polygon_star_box_refit;
 #[path = "print_and_cut_svg_export.rs"]

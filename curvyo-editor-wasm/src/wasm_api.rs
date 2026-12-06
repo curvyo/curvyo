@@ -270,8 +270,7 @@ impl WasmSession {
     /// progress.
     pub fn pointer_hover(&mut self, x: f64, y: f64, shift: bool, constrain: bool, alt: bool) {
         let point = self.session.screen_to_document(x, y);
-        self.session.modifiers_changed(shift, constrain, alt);
-        self.session.pointer_hover(point, shift, constrain);
+        self.session.pointer_move(point, shift, constrain, alt);
     }
 
     /// The pointer left the canvas entirely (a DOM `pointerleave`).
