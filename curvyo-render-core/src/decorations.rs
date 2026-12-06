@@ -61,6 +61,9 @@ pub struct DecorationInput {
     /// Nodes a node marquee in flight would select: each gets the pre-selection ring
     /// (`specs/0053-node-marquee-selection/` criterion 10, design-system row "Node marquee").
     pub ringed_nodes: Vec<(NodeId, curvyo_document_core::AnchorId)>,
+    /// The active node of a keyboard Tab walk: it gets the 18 px hover ring until the pointer
+    /// next moves (`0172` UX notes 18.3).
+    pub walk_ring: Option<(NodeId, curvyo_document_core::AnchorId)>,
 }
 
 type NodeKey = (NodeId, curvyo_document_core::AnchorId);
@@ -244,7 +247,9 @@ fn push_node(
         ));
     }
 
-    if input.hovered == Some(Hovered::Node(path, anchor.id)) {
+    if input.hovered == Some(Hovered::Node(path, anchor.id))
+        || input.walk_ring == Some((path, anchor.id))
+    {
         list.extend(glyphs::ring(
             anchor.point,
             sizes.hover_ring_diameter,
@@ -759,5 +764,40 @@ mod tests {
             ringed.triangle_count(),
             plain.triangle_count() + 2 * one_ring
         );
+    }
+
+    /// `0172` UX 18.3: the active node of a keyboard walk gets the hover ring, an unknown id none.
+    #[test]
+    fn the_walk_ring_draws_the_hover_ring_on_the_active_node() {
+        let (document, path, a, _b) = two_node_path();
+        let paths = vec![document.path(path).expect("exists")];
+        let plain = build(&paths, ViewTransform::identity(), &nodes_on());
+        let hovered = build(
+            &paths,
+            ViewTransform::identity(),
+            &DecorationInput {
+                hovered: Some(Hovered::Node(path, a)),
+                ..nodes_on()
+            },
+        );
+        let walked = build(
+            &paths,
+            ViewTransform::identity(),
+            &DecorationInput {
+                walk_ring: Some((path, a)),
+                ..nodes_on()
+            },
+        );
+        let missing = build(
+            &paths,
+            ViewTransform::identity(),
+            &DecorationInput {
+                walk_ring: Some((path, AnchorId::new(9, 9))),
+                ..nodes_on()
+            },
+        );
+        assert_eq!(walked.triangle_count(), hovered.triangle_count());
+        assert!(walked.triangle_count() > plain.triangle_count());
+        assert_eq!(missing.triangle_count(), plain.triangle_count());
     }
 }
