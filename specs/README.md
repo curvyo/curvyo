@@ -253,6 +253,7 @@ prioritises them.
 
 The state lines as the product owner wrote them:
 
+State of this list: 2026-12-07 (machine type extension points, ADR g7d3): Frage 559 OUTPUT-KEY-VERSION answered A by the customer (keep bumping `format_version` for each added output format); next free Frage 560; number list unchanged (next free 0178).
 State of this list: 2026-12-07: `0177` Fragen 554 (CONNECTOR-MULTI-TXT, A: nothing about machines in mDNS) and 555 (CONNECTOR-MULTI-RIGHTS, A: members see and drive all machines, only the owner adds and removes) answered by the customer, not defaults; Frage 556 OVERSCAN-DYNAMIC (`0174`, answered B by the customer 2026-12-07: with Optimise ON in M4 the short lead as with OFF, the 10 mm rule only in M3) taken; next free Frage 557; number list unchanged (next free 0178).
 State of this list: 2026-12-06 (later): `0177` `connector-multi-machine` specified (Draft); Fragen 551 CONNECTOR-MULTI (A), 552 CONTROLLER-NEXT (D, no further controller family for now) and 553 PRODUCTION-NEXT (A, then C, then B) answered by the customer; Fragen 554 and 555 taken; next free number 0178, next free Frage 556.
 State of this list: 2026-12-06 (production gap analysis, `docs/2026-12-06-production-gap-analysis.md`): Fragen 551 CONNECTOR-MULTI, 552 CONTROLLER-NEXT and 553 PRODUCTION-NEXT taken (defaults A, D, A); no new spec yet; next free number 0177, next free Frage 554.
