@@ -50,6 +50,8 @@ pub(super) struct KeyState {
     /// An operation bar's preview is held (`path_preview_held`): keys that write the document are
     /// consumed with no effect (`0172` criterion 98, ADR note N21).
     pub(super) preview_open: bool,
+    /// The Node tool's editing set has a path with a node: Tab walks (`0172` criterion 83).
+    pub(super) node_editing: bool,
 }
 
 /// What the key table decided.
@@ -68,6 +70,14 @@ pub(super) enum KeyAction {
     Nudge(Arrow),
     /// An arrow in the Node tool with nodes selected: they move (`0172` criteria 10 to 14).
     NudgeNodes(Arrow),
+    /// Tab or Shift+Tab in the Node tool: select the next or previous node (`0172` criterion 83).
+    StepNode {
+        /// Tab goes forward, Shift+Tab back.
+        forward: bool,
+    },
+    /// Enter in the Node tool with nodes selected: the focus goes to the X field (`0172`
+    /// criterion 84).
+    FocusPosition,
     Group,
     Ungroup,
     EnterGroup,
@@ -104,6 +114,9 @@ impl KeyAction {
 /// held or as a repeat, is consumed so focus stays on the canvas (`0072` criteria 12, 14).
 /// Elsewhere, and with Ctrl, Alt or Cmd, it is not handled.
 fn tab_action(input: &KeyInput<'_>, state: KeyState) -> KeyAction {
+    if state.tool == Tool::Node {
+        return node_tab_action(input, state);
+    }
     if state.tool != Tool::Pen || !state.pen_open || input.ctrl || input.alt || input.dom_blocked {
         return KeyAction::Ignore;
     }
@@ -111,6 +124,28 @@ fn tab_action(input: &KeyInput<'_>, state: KeyState) -> KeyAction {
         KeyAction::OpenPenEntry
     } else {
         KeyAction::Consume
+    }
+}
+
+/// Tab in the Node tool (`0172` criterion 83, ADR note N12): it walks the nodes of the editing set
+/// and is consumed while it does; a button held or a drag consumes it with no effect so the focus
+/// never leaves mid-drag. Ctrl, Alt, a text field, a chip, an operation bar or nothing to walk
+/// leave it to the page.
+fn node_tab_action(input: &KeyInput<'_>, state: KeyState) -> KeyAction {
+    if input.ctrl
+        || input.alt
+        || input.dom_blocked
+        || state.entry_open
+        || state.preview_open
+        || !state.node_editing
+    {
+        return KeyAction::Ignore;
+    }
+    if state.button_held || state.operation_in_flight {
+        return KeyAction::Consume;
+    }
+    KeyAction::StepNode {
+        forward: !input.shift,
     }
 }
 
@@ -157,7 +192,22 @@ fn reorder_action(input: &KeyInput<'_>, state: KeyState, gate_open: bool) -> Opt
 fn enter_action(input: &KeyInput<'_>, state: KeyState) -> KeyAction {
     // With the Pen entry chip open a stray Enter on the canvas does not finish the path (`0072`
     // criterion 19); the chip's own Enter places.
-    if state.tool == Tool::Pen && state.pen_entry_open {
+    if state.tool == Tool::Node {
+        let acts = state.nodes_selected
+            && !input.repeat
+            && !input.dom_blocked
+            && !input.ctrl
+            && !input.alt
+            && !input.shift
+            && !state.operation_in_flight
+            && !state.entry_open
+            && !state.preview_open;
+        if acts {
+            KeyAction::FocusPosition
+        } else {
+            KeyAction::Ignore
+        }
+    } else if state.tool == Tool::Pen && state.pen_entry_open {
         KeyAction::Ignore
     } else if state.tool == Tool::Pen && state.pen_open {
         KeyAction::FinishPen

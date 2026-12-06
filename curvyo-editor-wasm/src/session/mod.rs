@@ -128,6 +128,7 @@ mod move_indicators;
 mod navigation;
 mod node;
 mod node_marquee;
+mod node_tab_walk;
 mod nudge;
 mod object_cache;
 mod object_history;

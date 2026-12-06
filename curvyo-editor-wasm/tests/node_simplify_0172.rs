@@ -6,6 +6,7 @@
     clippy::unwrap_used,
     clippy::float_cmp,
     clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
     clippy::cast_precision_loss
 )]
 
@@ -182,7 +183,7 @@ fn a_kept_outline_is_counted_with_its_reason() {
     };
     let mut kept = 0;
     for _ in 0..10 {
-        let count = 20 + (rnd() * 200.0).floor() as u64;
+        let count = 20 + (rnd() * 200.0).floor().max(0.0) as u64;
         let amp = rnd() * 0.5;
         let lobes = 1.0 + (rnd() * 9.0).floor();
         let anchors: Vec<NewAnchor> = (0..count)
@@ -196,7 +197,7 @@ fn a_kept_outline_is_counted_with_its_reason() {
             })
             .collect();
         let document = Document::new(1);
-        document.create_path(&anchors, true);
+        let _ = document.create_path(&anchors, true);
         let mut session = Session::open(2, &pack(&document, "0.1.0").unwrap()).unwrap();
         session.resize_viewport(1200.0, 800.0);
         session.set_tool(Tool::Select);

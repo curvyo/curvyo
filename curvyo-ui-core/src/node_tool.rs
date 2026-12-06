@@ -282,6 +282,11 @@ impl NodeTool {
         self.selection.select_nodes(pairs);
     }
 
+    /// Selects exactly this node and makes it the active one (the node Tab walk).
+    pub fn select_single_node(&mut self, path: NodeId, anchor: curvyo_document_core::AnchorId) {
+        self.selection.select_single_node(path, anchor);
+    }
+
     /// Selects every anchor of `paths` in document order, replacing the selection and dropping
     /// a segment selection (`specs/0053-node-marquee-selection/` criterion 22; the order is
     /// [`crate::editing_set_anchors`]'s). With one path it is `primitive-shapes`' "object to

@@ -526,6 +526,8 @@ mod node_reverse_0172;
 mod node_simplify_0172;
 #[path = "node_smart_simplify_0172.rs"]
 mod node_smart_simplify_0172;
+#[path = "node_tab_0172.rs"]
+mod node_tab_0172;
 #[path = "object_history_session.rs"]
 mod object_history_session;
 #[path = "one_interaction_one_step.rs"]

@@ -103,10 +103,16 @@ impl Session {
     }
 
     fn announce_node_selection(&mut self) {
+        let text = nodes_selected_announcement(self.node.selection().node_pairs().len());
+        self.announce_node_text(text);
+    }
+
+    /// Says `text` in the polite live region while the node selection stays as it is now.
+    pub(super) fn announce_node_text(&mut self, text: String) {
         let selection = self.node.selection().clone();
         self.node_announcement_seq = self.node_announcement_seq.wrapping_add(1);
         self.node_announcement = Some(NodeAnnouncement {
-            text: nodes_selected_announcement(selection.node_pairs().len()),
+            text,
             seq: self.node_announcement_seq,
             selection,
         });
