@@ -40,6 +40,7 @@ mod interior;
 mod measured_polyline;
 mod medial_axis;
 mod nib_sweep;
+mod node_cleanup;
 mod node_turn;
 mod offset;
 mod offset_finish;
@@ -101,6 +102,7 @@ pub use interior::{OutlineTriple, contains_point_in_outlines};
 pub use measured_polyline::MeasuredPolyline;
 pub use medial_axis::CentreLineError;
 pub use nib_sweep::{NIB_THICKNESS, NibSweepError, nib_sweep_outline};
+pub use node_cleanup::{CLEAN_UP_MM, KeptNode, OutlineCleanup, clean_outline};
 pub use node_turn::{DEFAULT_CORNER_DEGREES, is_corner, node_turn};
 pub use offset::{
     OffsetAnchor, OffsetError, OffsetJoin, OffsetOutlines, offset, offset_distance_is_zero,
