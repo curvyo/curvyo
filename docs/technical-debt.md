@@ -1391,6 +1391,18 @@ per-frame path copies of non-Node tools and a per-version memo of the pages; the
 ms now. Still open here: the draw-list cache for a drag (the frame deep-copies and re-tessellates the
 read), an incremental read after a commit, undo of a very large step.
 
+**Update 2026-12-06 (pointer latency, same guide, "Pointer latency").** The cache for a drag is
+built, per object instead of per document version: `curvyo_render_core::ArtworkCache` keeps the
+layers of every plain object of the last frame, and a frame copies them for an object that did not
+change (a drag, the Node tool, a hover, a selection, a pan that brings objects in). A drag frame of
+`patches.curvyo` went from 15 to 30 ms to 1.6 to 9.6 ms, a Node tool frame from 17 to 26 ms to 3 to
+3.6 ms. Still open: the moved object itself is tessellated in every frame (shifting its kept
+vertices for a pure move is not bit-identical to a fresh tessellation), objects with dashes,
+markers or gradients and frames with clip groups are tessellated as before, the frame still
+deep-copies the read once when a live edit swaps objects, and the vertex buffer is built and
+uploaded whole in every frame (`gpu_vertex_upload.rs`; the `cache-vertices` perf variant shows the
+saving for a pan).
+
 **Update 2026-10-10 (`0031-segment-drag-bending` and `0034-pen-path-extension`).** The "cheap document
 version" the cache needs now exists: `Document::version()` (an opaque marker that changes exactly
 when something is committed or merged). The Pen's index of path ends uses it (`Session::with_end_index`
