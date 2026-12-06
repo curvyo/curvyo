@@ -16,6 +16,7 @@ import {
   Trash2,
   Triangle,
   Minus as MakeLineIcon,
+  SquareRoundCorner,
 } from "lucide-react";
 import { GLYPH, PRESSED, glyphButtonClass } from "@/components/ui/looks";
 import { ContextMenu } from "radix-ui";
@@ -33,6 +34,7 @@ import { joinNoticeText, joinReasonLines, splitNoticeText } from "@/lib/nodeText
 import { noticeMs } from "@/lib/pathText";
 import { SimplifyButton } from "@/components/SimplifyBar";
 import { RemoveSmallPathsButton } from "@/components/RemoveSmallPathsBar";
+import { RoundCornersButton } from "@/components/RoundCornersBar";
 import { SmartSimplifyButton } from "@/components/SmartSimplifyBar";
 import { DivideGroup } from "@/components/DivideGroup";
 import {
@@ -58,6 +60,9 @@ export interface NodeActions {
   /** Delete, keep shape (`0172` criterion 86); the text of its notice, `null` when none. */
   deleteKeepShape?: () => string | null;
   deleteSelected: () => void;
+  /** Round corners… (`0172` criterion 90): opens its bar; enabled while a corner node is selected;
+   * absent in the pen window. */
+  roundCorners?: { enabled: boolean; open: () => void };
   convertSelected: (kind: "corner" | "symmetric" | "asymmetric") => void;
   makeLine: () => void;
   makeCurve: () => void;
@@ -388,6 +393,9 @@ export function NodeToolbar({
               </Tooltip>
             )}
             {action.key === "insert" && actions.divide && !pen ? <DivideGroup divide={actions.divide} /> : null}
+            {action.key === "make-curve" && actions.roundCorners && !pen ? (
+              <RoundCornersButton enabled={actions.roundCorners.enabled} onPress={actions.roundCorners.open} size={size} />
+            ) : null}
             {action.key === "delete" && actions.deleteKeepShape && !pen ? (
               <NoteButton state={state} action={KEEP_SHAPE_ACTION} actions={actions} size={size} />
             ) : null}
@@ -758,6 +766,18 @@ function NodeMenuItems({ state, actions }: { state: NodeToolbarState; actions: N
         >
           <SquareMinus {...GLYPH} aria-hidden />
           Delete, keep shape
+        </ContextMenu.Item>
+      ) : null}
+      {actions.roundCorners ? (
+        <ContextMenu.Item
+          aria-disabled={actions.roundCorners.enabled ? undefined : true}
+          onSelect={() => {
+            if (actions.roundCorners?.enabled) actions.roundCorners.open();
+          }}
+          className={`flex items-center gap-2 rounded-[5px] px-2 py-1.5 text-sm outline-none data-highlighted:bg-muted ${actions.roundCorners.enabled ? "" : "opacity-40"}`}
+        >
+          <SquareRoundCorner {...GLYPH} aria-hidden />
+          Round corners…
         </ContextMenu.Item>
       ) : null}
       <ContextMenu.Separator className="my-1 h-px bg-border" />

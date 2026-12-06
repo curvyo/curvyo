@@ -491,35 +491,37 @@ square with r = 8, switch Chamfer, Apply, Undo.
 `curvyo-editor-wasm` (`session/corner_preview.rs`, `path_preview.rs`, `bar_memory.rs`), `curvyo-render-core`
 (reuses the live preview drawing), `frontend` (`RoundCornersBar.tsx`, `useRoundCorners.ts`, `NodeToolbar.tsx`).
 
-- [ ] 5c.1 `[O]` `corner_round.rs`, straight neighbours: interior angle `180 - node_turn`, `d = r / tan(a/2)`, one cubic
+- [x] 5c.1 `[O]` `corner_round.rs`, straight neighbours: interior angle `180 - node_turn`, `d = r / tan(a/2)`, one cubic
   up to 90 degrees sweep, two (three nodes) up to 150, `libm` only, limit `d <= L/2` with the radius reduced to
   `L/2 tan(a/2)`. Tests first: arc within 0.0003 r of a circle at sweeps 30, 60, 90, 120, 150; 10 mm square with r = 8
   gives r = 5 at each corner; 10 x 40 rectangle gives r = 5; fitting radius under 0.001 mm skipped and counted.
   (AC 90, 91)
-- [ ] 5c.2 `[O]` Curved neighbours: trim at arc length d (`inv_arclen`, `subsegment`, outline unchanged), G1 blend whose
+- [x] 5c.2 `[O]` Curved neighbours: trim at arc length d (`inv_arclen`, `subsegment`, outline unchanged), G1 blend whose
   arms lie on the trimmed tangents, fallback to a third of the chord; two selected corners on one segment trimmed
   from the original in one `subsegment(t1..t2)`. Tests first: tangent angle error at most 0.01 degrees at both trim
   points; trimmed neighbours keep the old outline within 1e-9 mm; straight neighbours reproduce 5c.1. (AC 90)
-- [ ] 5c.3 `[O]` Chamfer and skips: straight line between T1 and T2, trim nodes Corner, arc nodes Asymmetric, skips
+- [x] 5c.3 `[O]` Chamfer and skips: straight line between T1 and T2, trim nodes Corner, arc nodes Asymmetric, skips
   (not Corner, open end, deflection under 0.5 degrees, interior under 30 degrees) counted as "not corners". Tests
   first: chamfer distance d is the setback along each neighbour; each skip reason; a skipped corner stays untouched;
   native result equals the wasm result within 1e-9 mm (`corner_round_wasm_0172.rs`). (AC 92, 93)
-- [ ] 5c.4 `[S]` `corner_round_plan.rs`: selection walk, ids (the corner's id to the trim point on the leaving neighbour,
+- [x] 5c.4 `[S]` `corner_round_plan.rs`: selection walk, ids (the corner's id to the trim point on the leaving neighbour,
   first node of a closed outline stays first, T1 and mid minted), width points keep their fractions, primitives
   skipped and counted, `rewrite_outlines` commits "Round corners" or "Chamfer corners". Tests first: ids stable,
   primitive in a mixed selection skipped and counted, compound members. (AC 90, 93, 94)
-- [ ] 5c.5 `[S]` `session/corner_preview.rs` as the fourth slot (`path_preview_held`, `path_preview_close`, Undo and
+- [x] 5c.5 `[S]` `session/corner_preview.rs` as the fourth slot (`path_preview_held`, `path_preview_close`, Undo and
   History-panel refusal, close on tool or selection change), synchronous, radius and Chamfer in `bar_memory`. Test
   first (`node_round_corners_0172.rs`): Escape writes nothing, Apply is one step, Undo closes without writing, value
   remembered after Cancel, Delete and nudge consumed under it. (AC 90, 93, 96, 98)
-- [ ] 5c.6 `[O]` CPU-time test `curvyo-editor-wasm/tests/cpu_time/node_round_corners_0172.rs`: preview of 200 selected
+- [x] 5c.6 `[O]` CPU-time test `curvyo-editor-wasm/tests/node_round_corners_0172_cpu_time.rs` (the pattern of the other 0172 budgets, registered in `budget.rs`): preview of 200 selected
   corners in 50 ms or less thread CPU time. (AC 90)
-- [ ] 5c.7 `[S]` Frontend `RoundCornersBar` (Radius `ValueField` log track, Chamfer `Octagon` toggle relabelling the field
+- [x] 5c.7 `[S]` Frontend `RoundCornersBar` (Radius `ValueField` log track, Chamfer `Octagon` toggle relabelling the field
   "Distance", readout items of UX 20, Apply dimmed with "Nothing to round"), `Round corners…` opener `SquareRoundCorner`
   in the Nodes group and the context menu, dimmed "Select a corner node.". Tests `node_edit_round_corners.test.ts`:
   readout strings and plurals, chamfer relabel and accessible name, remembered value. (AC 90 to 93)
-- [ ] 5c.8 `[H]` Optional refactorer pass (only if asked): the four preview `Option`s into one enum (N19). Docs rows (UX
+- [x] 5c.8 `[H]` (docs rows and plan ticks done; the enum refactor was not asked for and is not built) Optional refactorer pass (only if asked): the four preview `Option`s into one enum (N19). Docs rows (UX
   24), spec rows, plan checkboxes.
+
+**Built 2026-12-06:** one function `round_outline` serves 5c.1 to 5c.3 (`corner_round.rs`, tests in `corner_round_tests.rs`); the native/wasm determinism test is `curvyo-geometry-core/tests/corner_round_wasm_0172.rs` with `tests/fixtures/node_edit/corner_round.golden` (run in Node on wasm32 too). The corner count "not corners" includes both ends of an open path and a closed outline under 3 nodes; the opener is enabled by `corner_round_available` (a selected Corner node, no open end); the node selection stays after Apply (the corner ids live on as the second trim points). A context menu is still offered while a bar is open (as for the other bars); not changed here.
 
 **Sequential:** 5c.1 to 5c.3 geometry before 5c.4; 5c.5 before 5c.6 and 5c.7.
 **Risks:** the curved-neighbour "radius" is nominal (Proposal, vetoable at the demo); two corners on one segment;

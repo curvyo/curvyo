@@ -282,6 +282,7 @@ export function Canvas({
           divide: editor.divide,
           deleteKeepShape: editor.deleteKeepShape,
           deleteSelected: editor.deleteSelected,
+          roundCorners: { enabled: editor.cornerRoundAvailable, open: editor.roundCorners.open },
           convertSelected: editor.convertSelected,
           makeLine: editor.makeLine,
           makeCurve: editor.makeCurve,
