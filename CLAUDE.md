@@ -14,7 +14,10 @@ embroidery machines and CNC mills. Keep this file short; details live in `docs/`
   3. What is still left to do ("nichts" if nothing).
   Details go into PR descriptions, specs and plans, not into chat.
 - **Questions** only when a decision is the customer's (§3). Format: own block
-  `Frage <n> (<KURZ-ID>): Titel`, options A/B/C, recommendation, default if unanswered.
+  `Frage <n> [<id>] (<KURZ-ID>): Titel`, options A/B/C, recommendation, default if unanswered.
+  `<n>` counts up per session (1, 2, 3 ...) and is only there so the customer can answer
+  ("2: A"); `<id>` is a random 4-character id from `scripts/new_id.py` and is the only name of
+  the question in the repo (`Frage <id>` in specs, ADRs, PRs), never a running number.
 
 ## 2. Roles
 
@@ -47,7 +50,9 @@ question with a safe default.
 
 ## 4. Workflow
 
-One folder per feature, `specs/<NNNN-slug>/` (convention: `specs/README.md`):
+One folder per feature, `specs/<id>-<slug>/`, `<id>` a random 4-character id from
+`scripts/new_id.py`, never the next number (old `NNNN` folders keep their number; convention:
+`specs/README.md`):
 `specification.md` (PO), `adrs.md` (architect), `ux-notes.md` (UX, if UI), `plan.md`
 (implementer, tasks name their criteria).
 
@@ -108,7 +113,8 @@ engine, sync, when the lead builds it itself)
 - `vectrace` (trace library, ADR 0048) is an external crate: https://github.com/curvyo/vectrace, a git
   dependency with a release `tag` in the workspace `Cargo.toml`, bumped by Renovate. Fixes go to that repo.
 - Crate suffixes `-core`, `-app`, `-io`, plus `-wasm` (ADR 0001), `-server` (ADR 0004) and `-ctl` (ADR 0071).
-  Layout: ADR 0011; ADR index `docs/adr/index.md`; ADR format and CI structure
+  Layout: ADR 0011; ADR index `docs/adr/index.md` (new ADR files are `docs/adr/<id>-<slug>.md`, `<id>` from
+  `scripts/new_id.py`); ADR format and CI structure
   `docs/guides/rust-workspace-blueprint.md`; requirements `docs/requirements.md`;
   UI rules `docs/design-system.md`; known debts `docs/technical-debt.md`.
 

@@ -147,15 +147,17 @@ opt-level = 3
 
 ## 2. Architecture Decision Records (ADRs)
 
-One global, numbered sequence — regardless of which crate/component an
-ADR is actually about. A **Scope** column (or physical location) tells you
+One global, flat list of ADRs — regardless of which crate/component an
+ADR is actually about. ADRs 0001 to 0113 are numbered in order; every newer ADR gets a random
+4-character id from `scripts/new_id.py` (file `docs/adr/<id>-<slug>.md`, heading `# ADR <id>:`),
+because two branches taking "the next number" at the same time conflicted again and again. A **Scope** column (or physical location) tells you
 whether a decision is workspace-wide or component-specific; the numbering
 itself stays flat so you never have to ask "which ADR-0003 do you mean".
 
 **Template** (every ADR, no exceptions):
 
 ```markdown
-# ADR NNNN: <short decision title>
+# ADR <number or id>: <short decision title>
 
 **Status:** Accepted | Proposed | Superseded by [ADR MMMM](...)
 
