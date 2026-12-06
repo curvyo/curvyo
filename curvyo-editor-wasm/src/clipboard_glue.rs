@@ -3,8 +3,8 @@
 //! kind. Host-independent, so ordinary `cargo test` covers it.
 
 use curvyo_ui_core::{
-    COPY_NEEDS_NEWER_BROWSER_NOTICE, COPYING_NOTICE, LINK_DROP_NOTICE, NOTHING_TO_PASTE_NOTICE,
-    PASTING_NOTICE, PasteRank, copy_failed_notice,
+    COPY_NEEDS_NEWER_BROWSER_NOTICE, COPY_NOTHING_ON_CLIPBOARD_NOTICE, COPYING_NOTICE,
+    LINK_DROP_NOTICE, NOTHING_TO_PASTE_NOTICE, PASTING_NOTICE, PasteRank, copy_failed_notice,
 };
 
 /// The PNG of `rgba` (`width` x `height`, straight alpha) for the clipboard (criteria 12 and 14).
@@ -41,6 +41,7 @@ pub fn paste_rank_code(bytes: &[u8], mime: &str) -> u8 {
 pub fn clipboard_notice(kind: &str, reason: &str) -> String {
     match kind {
         "nothing" => NOTHING_TO_PASTE_NOTICE.to_owned(),
+        "copy-failed" => COPY_NOTHING_ON_CLIPBOARD_NOTICE.to_owned(),
         "pasting" => PASTING_NOTICE.to_owned(),
         "copying" => COPYING_NOTICE.to_owned(),
         "failed" => copy_failed_notice(reason),
@@ -63,7 +64,14 @@ mod tests {
             "Could not copy the image: Write permission denied."
         );
         assert_eq!(clipboard_notice("other", ""), "");
-        for kind in ["nothing", "pasting", "copying", "newer-browser", "link"] {
+        for kind in [
+            "nothing",
+            "copy-failed",
+            "pasting",
+            "copying",
+            "newer-browser",
+            "link",
+        ] {
             assert!(!clipboard_notice(kind, "").is_empty(), "{kind}");
         }
     }

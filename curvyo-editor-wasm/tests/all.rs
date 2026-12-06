@@ -394,6 +394,8 @@ mod bring_content_in_export;
 mod centre_snap_0113;
 #[path = "clean_up_golden_0172.rs"]
 mod clean_up_golden_0172;
+#[path = "clipboard_0175.rs"]
+mod clipboard_0175;
 #[path = "cnc_page_format.rs"]
 mod cnc_page_format;
 #[path = "cnc_page_format_v100.rs"]

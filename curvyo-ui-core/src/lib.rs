@@ -186,6 +186,7 @@ mod pen_entry;
 mod pen_entry_text;
 mod pen_sample;
 mod pen_target;
+mod preferences;
 mod reverse_plan;
 mod small_paths;
 pub use evaluate_path::{
@@ -662,6 +663,7 @@ pub use placement_view::{
     placement_members_with_artwork,
 };
 pub use poly_star_tool::{PolyStarMode, PolyStarSettings, PolygonStarTool};
+pub use preferences::{PREFERENCES_FORMAT, Preferences};
 pub use preview_faces::{PREVIEW_FACE_BUDGET, PreviewFaces};
 pub use preview_sample::{MAX_SAMPLE_CHARS, sample_line};
 pub use rectangle_tool::RectangleTool;

@@ -48,10 +48,73 @@ impl WasmSession {
         })
     }
 
+    /// Puts this session on the window's clipboard: the page makes one [`WasmClipboard`] at
+    /// start and gives it to every session it opens, so a copy survives a document switch
+    /// (`specs/0175-editing-basics` criterion 7).
+    pub fn use_clipboard(&mut self, clipboard: &WasmClipboard) {
+        self.session.use_clipboard(clipboard.shared.clone());
+    }
+
+    /// The marker (`curvyo-copy:` and 16 hex digits) the next Ctrl+C of objects writes to the
+    /// system clipboard; the page makes it with `crypto.getRandomValues` and passes it before the
+    /// key (criterion 13).
+    pub fn set_copy_marker(&mut self, marker: &str) {
+        self.session.set_copy_marker(marker);
+    }
+
+    /// The marker of the copy the window holds, empty for none.
+    #[must_use]
+    pub fn clipboard_marker(&self) -> String {
+        self.session.clipboard_marker()
+    }
+
+    /// Forgets the held copy if it is still the one with `marker`: its system clipboard write was
+    /// rejected (ADR 0113 decision 4).
+    pub fn clipboard_forget(&mut self, marker: &str) {
+        self.session.clipboard_forget(marker);
+    }
+
+    /// The notice the last copy, paste or duplicate left, once, as JSON `{"kind","text",
+    /// "announce"}` (`kind` is `"status"`, `"hint"` or `"refusal"`); empty for none.
+    pub fn take_clipboard_notice(&mut self) -> String {
+        self.session.take_clipboard_notice()
+    }
+
+    /// Which source a paste takes: `"held"` (the clipboard text is the held copy's marker),
+    /// `"picture"` (a picture or files: the `0087` import) or `"nothing"`; `rank` is the best
+    /// `paste_rank` of the clipboard files (ADR 0113 decision 4).
+    #[must_use]
+    pub fn paste_source(&self, clip_text: &str, rank: u8) -> String {
+        self.session.paste_source(clip_text, rank)
+    }
+
+    /// Pastes the held copy at the active page, one step "Paste"; whether the document changed.
+    /// A refusal leaves its notice for `take_clipboard_notice`.
+    pub fn paste_held(&mut self) -> bool {
+        self.session.paste_held()
+    }
+
     /// The page's memo of the last Ctrl+C for the paste begun now (`specs/0114` criterion 14): a
     /// pasted picture that decodes to `fingerprint` gets `mask`.
     pub fn set_import_trace_mask(&mut self, fingerprint: &str, mask: &str) {
         self.session.set_import_trace_mask(fingerprint, mask);
+    }
+}
+
+/// The clipboard of one window, shared by every session it opens.
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct WasmClipboard {
+    shared: crate::SharedClipboard,
+}
+
+#[wasm_bindgen]
+impl WasmClipboard {
+    /// An empty clipboard.
+    #[wasm_bindgen(constructor)]
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
     }
 }
 
