@@ -4,6 +4,7 @@ import {
   Merge,
   Navigation2,
   BrushCleaning,
+  CopyX,
   Gauge,
   Waypoints,
   Plus,
@@ -11,13 +12,14 @@ import {
   Spline,
   Split,
   Square,
+  SquareMinus,
   Trash2,
   Triangle,
   Minus as MakeLineIcon,
 } from "lucide-react";
 import { GLYPH, PRESSED, glyphButtonClass } from "@/components/ui/looks";
 import { ContextMenu } from "radix-ui";
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 
 import type { NodeToolbarState } from "@/hooks/useEditorSession";
 import { ClosePathGroup } from "@/components/ClosePathGroup";
@@ -32,11 +34,29 @@ import { noticeMs } from "@/lib/pathText";
 import { SimplifyButton } from "@/components/SimplifyBar";
 import { RemoveSmallPathsButton } from "@/components/RemoveSmallPathsBar";
 import { SmartSimplifyButton } from "@/components/SmartSimplifyBar";
-import { reverseTooltipNote, skippedNoticeText, type SkippedCounts } from "@/lib/nodeEditText";
+import { DivideGroup } from "@/components/DivideGroup";
+import {
+  CLEAN_UP_NOTE,
+  KEEP_SHAPE_DIMMED_NOTE,
+  insertNodesNote,
+  isMac,
+  keepShapeKeyName,
+  reverseTooltipNote,
+  skippedNoticeText,
+  type SkippedCounts,
+} from "@/lib/nodeEditText";
 import { closePathShown } from "@/lib/penText";
 
 export interface NodeActions {
+  /** Insert node at the middle of the selected segment (the pen window's button). */
   insertSelected: () => void;
+  /** Insert nodes (`0172` criterion 85): divides the selected segments into Divide-into parts;
+   * absent in the pen window, which keeps Insert node. */
+  insertNodes?: () => void;
+  /** The Divide into field (`0172` criterion 85). */
+  divide?: { parts: number; commit: (text: string) => string };
+  /** Delete, keep shape (`0172` criterion 86); the text of its notice, `null` when none. */
+  deleteKeepShape?: () => string | null;
   deleteSelected: () => void;
   convertSelected: (kind: "corner" | "symmetric" | "asymmetric") => void;
   makeLine: () => void;
@@ -65,6 +85,10 @@ export interface NodeActions {
     smallPaths: () => void;
     smartEnabled: boolean;
     smart: () => void;
+    /** Clean up (`0172` criterion 87): shown while the selection holds a path; the text of its
+     * notice, `null` when none. */
+    cleanUpShown?: boolean;
+    cleanUp?: () => string | null;
   };
 }
 
@@ -138,7 +162,7 @@ const OTHER_ACTIONS: ActionDescriptor[] = [
     label: "Insert node",
     icon: <Plus {...GLYPH} />,
     enabled: (state) => state.canInsert,
-    run: (actions) => actions.insertSelected(),
+    run: (actions) => (actions.insertNodes ?? actions.insertSelected)(),
   },
   {
     key: "delete",
@@ -256,6 +280,27 @@ export function NodeToolbar({
           return counts;
         },
       },
+      deleteKeepShape: plain.deleteKeepShape
+        ? () => {
+            const text = plain.deleteKeepShape?.() ?? null;
+            if (text !== null) {
+              show(text.startsWith("Not deleted") ? "refusal" : "success", text, 5000);
+            }
+            return text;
+          }
+        : undefined,
+      reduce: plain.reduce
+        ? {
+            ...plain.reduce,
+            cleanUp: () => {
+              const text = plain.reduce?.cleanUp?.() ?? null;
+              if (text !== null) {
+                show("success", text, noticeMs(text));
+              }
+              return text;
+            },
+          }
+        : undefined,
       splitSelected: () => {
         const code = plain.splitSelected();
         const text = splitNoticeText(code);
@@ -325,23 +370,29 @@ export function NodeToolbar({
       <div className="mx-1 h-5 w-px bg-border" aria-hidden />
 
       <div className="relative flex items-center gap-1">
-        {OTHER_ACTIONS.filter((action) => !(pen && action.key === "delete")).map((action) =>
-          action.key === "join" ? (
-            <JoinButton key={action.key} state={state} action={action} actions={actions} size={size} />
-          ) : (
-          <Tooltip key={action.key} side="bottom" content={<BarTip label={action.label} />}>
-            <button
-              type="button"
-              aria-label={action.label}
-              disabled={!action.enabled(state)}
-              onClick={() => action.run(actions)}
-              className={`flex ${size} items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40`}
-            >
-              {action.icon}
-            </button>
-          </Tooltip>
-          ),
-        )}
+        {OTHER_ACTIONS.filter((action) => !(pen && action.key === "delete")).map((action) => (
+          <Fragment key={action.key}>
+            {action.key === "join" || (action.key === "insert" && actions.insertNodes && !pen) ? (
+              <NoteButton state={state} action={action} actions={actions} size={size} />
+            ) : (
+              <Tooltip side="bottom" content={<BarTip label={action.key === "delete" && !pen ? "Delete node (Delete)" : action.label} />}>
+                <button
+                  type="button"
+                  aria-label={action.label}
+                  disabled={!action.enabled(state)}
+                  onClick={() => action.run(actions)}
+                  className={`flex ${size} items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40`}
+                >
+                  {action.icon}
+                </button>
+              </Tooltip>
+            )}
+            {action.key === "insert" && actions.divide && !pen ? <DivideGroup divide={actions.divide} /> : null}
+            {action.key === "delete" && actions.deleteKeepShape && !pen ? (
+              <NoteButton state={state} action={KEEP_SHAPE_ACTION} actions={actions} size={size} />
+            ) : null}
+          </Fragment>
+        ))}
         {/* The live region is always in the tree, visually hidden, so its text change is
             announced; the visible notice is a text-only copy, 4 px under the buttons,
             right-aligned. */}
@@ -381,28 +432,51 @@ export function NodeToolbar({
   );
 }
 
+/** Delete, keep shape (`0172` UX 19.2): after Delete node; its keys are Ctrl+Delete and Ctrl+Backspace. */
+const KEEP_SHAPE_ACTION: ActionDescriptor = {
+  key: "delete-keep-shape",
+  label: "Delete, keep shape",
+  icon: <SquareMinus {...GLYPH} />,
+  enabled: (state) => state.canDelete,
+  run: (actions) => {
+    actions.deleteKeepShape?.();
+  },
+};
+
+/** The muted line of a button's tooltip: why it is dimmed (or what it will do). */
+function noteLines(action: ActionDescriptor, state: NodeToolbarState, actions: NodeActions): string[] | null {
+  const enabled = action.enabled(state);
+  if (action.key === "join") return enabled ? null : joinReasonLines(state);
+  if (action.key === "insert") return [insertNodesNote(enabled, actions.divide?.parts ?? 2)];
+  if (action.key === "delete-keep-shape") return enabled ? null : [KEEP_SHAPE_DIMMED_NOTE];
+  return null;
+}
+
 /**
- * Join keeps its tooltip while disabled (`specs/0053-node-marquee-selection/` UX notes): it is
- * dimmed with `aria-disabled` and stays focusable, and the tooltip's muted line says why.
+ * Join, Insert nodes and Delete, keep shape keep their tooltip while disabled
+ * (`specs/0053-node-marquee-selection/` UX notes): they are dimmed with `aria-disabled` and stay
+ * focusable, and the tooltip's muted line says why.
  */
-function JoinButton({
+function NoteButton({
   state,
   action,
   actions,
   size,
 }: {
   state: NodeToolbarState;
-  action: (typeof OTHER_ACTIONS)[number];
+  action: ActionDescriptor;
   actions: NodeActions;
   size: string;
 }) {
   const enabled = action.enabled(state);
-  const reason = enabled ? null : joinReasonLines(state);
+  const reason = noteLines(action, state, actions);
+  const label = action.key === "insert" ? "Insert nodes" : action.label;
+  const tip = action.key === "delete-keep-shape" ? `Delete, keep shape (${keepShapeKeyName(isMac())})` : label;
   return (
     <Tooltip
       side="bottom"
       content={
-        <BarTip label={action.label}>
+        <BarTip label={tip}>
           {reason?.map((line) => (
             <div key={line} style={{ color: "var(--panel-muted-fg)" }}>
               {line}
@@ -413,7 +487,7 @@ function JoinButton({
     >
       <button
         type="button"
-        aria-label={action.label}
+        aria-label={label}
         aria-disabled={!enabled}
         onClick={(event) => {
           if (!enabled) {
@@ -423,7 +497,7 @@ function JoinButton({
           action.run(actions);
         }}
         // The dimming is on the icon only, so the focus ring keeps its contrast on a disabled
-        // Join (UX review of 2026-10-14, finding 3).
+        // button (UX review of 2026-10-14, finding 3).
         className={`flex ${size} items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] ${
           enabled ? "hover:bg-[var(--editor-accent-hover)]" : ""
         }`}
@@ -449,8 +523,27 @@ export function ReduceGroup({ reduce, size, dividerColor }: { reduce: NonNullabl
         <SimplifyButton enabled={reduce.simplifyEnabled} onPress={reduce.simplify} size={size} />
         <SmartSimplifyButton enabled={reduce.smartEnabled} onPress={reduce.smart} size={size} />
         <RemoveSmallPathsButton enabled={reduce.smallPathsEnabled} onPress={reduce.smallPaths} size={size} />
+        {reduce.cleanUpShown && reduce.cleanUp ? <CleanUpButton onPress={reduce.cleanUp} size={size} /> : null}
       </div>
     </>
+  );
+}
+
+/** Clean up (`0172` UX 19.3): merges duplicate nodes and removes stray points. */
+function CleanUpButton({ onPress, size }: { onPress: () => void; size: string }) {
+  return (
+    <Tooltip
+      side="bottom"
+      content={
+        <BarTip label="Clean up">
+          <div style={{ color: "var(--panel-muted-fg)" }}>{CLEAN_UP_NOTE}</div>
+        </BarTip>
+      }
+    >
+      <button type="button" aria-label="Clean up" onClick={onPress} className={glyphButtonClass(size)}>
+        <CopyX {...GLYPH} aria-hidden />
+      </button>
+    </Tooltip>
   );
 }
 
@@ -654,9 +747,19 @@ function NodeMenuItems({ state, actions }: { state: NodeToolbarState; actions: N
           className="flex items-center gap-2 rounded-[5px] px-2 py-1.5 text-sm outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-muted"
         >
           {action.icon}
-          {action.label}
+          {action.key === "insert" && actions.insertNodes ? "Insert nodes" : action.label}
         </ContextMenu.Item>
       ))}
+      {actions.deleteKeepShape ? (
+        <ContextMenu.Item
+          disabled={!state.canDelete}
+          onSelect={() => actions.deleteKeepShape?.()}
+          className="flex items-center gap-2 rounded-[5px] px-2 py-1.5 text-sm outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-muted"
+        >
+          <SquareMinus {...GLYPH} aria-hidden />
+          Delete, keep shape
+        </ContextMenu.Item>
+      ) : null}
       <ContextMenu.Separator className="my-1 h-px bg-border" />
       <ContextMenu.Item
         aria-disabled={actions.direction.reverseEnabled ? undefined : true}
@@ -702,6 +805,15 @@ function NodeMenuItems({ state, actions }: { state: NodeToolbarState; actions: N
         >
           <BrushCleaning {...GLYPH} aria-hidden />
           Remove small paths…
+        </ContextMenu.Item>
+      ) : null}
+      {actions.reduce?.cleanUpShown && actions.reduce.cleanUp ? (
+        <ContextMenu.Item
+          onSelect={() => actions.reduce?.cleanUp?.()}
+          className="flex items-center gap-2 rounded-[5px] px-2 py-1.5 text-sm outline-none data-highlighted:bg-muted"
+        >
+          <CopyX {...GLYPH} aria-hidden />
+          Clean up
         </ContextMenu.Item>
       ) : null}
     </>

@@ -339,7 +339,7 @@ function Editor() {
           {cropBar.view ? <CropBar api={cropBar} onReturnFocus={() => editor.containerRef.current?.focus()} /> : null}
           {editor.tool === "select" && !editor.simplify.view.open && !editor.smallPaths.view.open && !editor.smartSimplify.view.open && !cropBar.view && !gridBar && !cutBar && !editor.recognise.open && !editor.tiling.open && !fixtures.view?.selected ? (
             <SelectToolbar
-              reduce={{ simplifyEnabled: editor.direction.reverseEnabled, simplify: editor.simplify.open, smallPathsEnabled: editor.selectionCount > 0, smallPaths: editor.smallPaths.open, smartEnabled: editor.direction.reverseEnabled, smart: editor.smartSimplify.open }}
+              reduce={{ simplifyEnabled: editor.direction.reverseEnabled, simplify: editor.simplify.open, smallPathsEnabled: editor.selectionCount > 0, smallPaths: editor.smallPaths.open, smartEnabled: editor.direction.reverseEnabled, smart: editor.smartSimplify.open, cleanUpShown: editor.cleanUp.shown, cleanUp: editor.cleanUp.press }}
               direction={{
                 showing: editor.direction.showing,
                 reverseEnabled: editor.direction.reverseEnabled,
@@ -508,6 +508,9 @@ function Editor() {
               selectionCount={editor.selectionCount}
               actions={{
                 insertSelected: editor.insertSelected,
+                insertNodes: editor.insertNodes,
+                divide: editor.divide,
+                deleteKeepShape: editor.deleteKeepShape,
                 deleteSelected: editor.deleteSelected,
                 convertSelected: editor.convertSelected,
                 makeLine: editor.makeLine,
@@ -528,6 +531,8 @@ function Editor() {
                   smallPaths: editor.smallPaths.open,
                   smartEnabled: editor.direction.reverseEnabled,
                   smart: editor.smartSimplify.open,
+                  cleanUpShown: editor.cleanUp.shown,
+                  cleanUp: editor.cleanUp.press,
                 },
               }}
               centreLines={

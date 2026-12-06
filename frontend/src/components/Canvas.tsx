@@ -278,6 +278,9 @@ export function Canvas({
         state={editor.nodeToolbarState}
         actions={{
           insertSelected: editor.insertSelected,
+          insertNodes: editor.insertNodes,
+          divide: editor.divide,
+          deleteKeepShape: editor.deleteKeepShape,
           deleteSelected: editor.deleteSelected,
           convertSelected: editor.convertSelected,
           makeLine: editor.makeLine,
@@ -290,7 +293,7 @@ export function Canvas({
             toggle: () => editor.setShowDirection(!editor.direction.showing),
             reverse: editor.reverseDirection,
           },
-          reduce: { simplifyEnabled: editor.direction.reverseEnabled, simplify: editor.simplify.open, smallPathsEnabled: editor.selectionCount > 0, smallPaths: editor.smallPaths.open, smartEnabled: editor.direction.reverseEnabled, smart: editor.smartSimplify.open },
+          reduce: { simplifyEnabled: editor.direction.reverseEnabled, simplify: editor.simplify.open, smallPathsEnabled: editor.selectionCount > 0, smallPaths: editor.smallPaths.open, smartEnabled: editor.direction.reverseEnabled, smart: editor.smartSimplify.open, cleanUpShown: editor.cleanUp.shown, cleanUp: editor.cleanUp.press },
         }}
       >
         <canvas
