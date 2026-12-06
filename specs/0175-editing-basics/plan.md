@@ -226,31 +226,42 @@ cancels; the rail tooltip says "Alt+drag: lasso."; a lone Alt press does not foc
 `frontend` (`hooks/useEditorSession.ts`, `lib/` tooltips, `NodeToolbar` untouched), docs.
 
 Tasks (sequential):
-- [ ] 3.1 `[H]` Behaviour-preserving: move the line recording of `select_tool/gesture.rs` `LassoDrag` (dead zone, point spacing,
+- [x] 3.1 `[H]` Behaviour-preserving: move the line recording of `select_tool/gesture.rs` `LassoDrag` (dead zone, point spacing,
   `line_to`) to `ui-core/src/lasso_line.rs` ("The freehand line a lasso records from its press"); the Select tool uses it. Test first:
   every existing Select lasso test (`0014`) and the sketch/trace lasso users stay green unchanged. (E9 premise; AC 28)
-- [ ] 3.2 `[O]` `node_lasso.rs` ("Which anchors of the editing set a closed lasso line encloses"): bounding-box prefilter, even-odd
+- [x] 3.2 `[O]` `node_lasso.rs` ("Which anchors of the editing set a closed lasso line encloses"): bounding-box prefilter, even-odd
   crossing count over the line closed back to the press, an anchor within 0.001 mm of the line counts inside, `+ - * /` only (E11).
   Tests first: triangle, concave L, self-crossing figure-eight hole, anchor on the line, handles and segments never in the result,
   compound path outlines, no anchor gives empty. (AC 23, 25)
-- [ ] 3.3 `[S]` `node_tool.rs`: `Drag::Lasso(NodeLasso)` and the Alt test only at a press on nothing; press on a node, handle or segment
+- [x] 3.3 `[S]` `node_tool.rs`: `Drag::Lasso(NodeLasso)` and the Alt test only at a press on nothing; press on a node, handle or segment
   ignores Alt; Alt pressed after the press does nothing; release combines through `SelectionCombine::from_modifiers` (Ctrl wins);
   below the 3 px threshold the release is a click on nothing; Escape restores the selection before the press. No other growth of the
   file. Tests first (unit, `node_tool` tests next to the marquee ones): five nodes with 1 to 3 selected, lasso around nodes 2 and 3:
   replace, Shift adds, Ctrl removes exactly them, Shift+Ctrl removes; Alt+Ctrl is a removing lasso; empty lasso leaves the selection
   (Remove, Add) or empties it (Replace); one gesture, one selection change; Alt on a node press is a normal press. (AC 23, 24, 25, 28)
-- [ ] 3.4 `[S]` Overlay and cursor: `MarqueeOverlay::Lasso` (red 1.5 px dash 4/3, closing segment, `--marquee-contain-fill` even-odd
+- [x] 3.4 `[S]` Overlay and cursor: `MarqueeOverlay::Lasso` (red 1.5 px dash 4/3, closing segment, `--marquee-contain-fill` even-odd
   fill, pre-selection rings, legend "<n> nodes · Replace/+Add/−Remove", minus badge) from `session/node_marquee.rs`; lasso cursor
   while Alt is held over empty canvas with no drag (as `select_cursor.rs`), not over a node, handle or segment; cursor stays after Alt
   is released mid-drag. Session test `node_lasso_0175.rs` against the draw list (items, legend text, cursor id, cleared on release and
   Escape). (AC 23, 25, 26)
-- [ ] 3.5 `[S]` Frontend: `"node"` joins the lone-Alt `preventDefault` tool list in `useEditorSession.ts`; the Node rail tooltip
+- [x] 3.5 `[S]` Frontend: `"node"` joins the lone-Alt `preventDefault` tool list in `useEditorSession.ts`; the Node rail tooltip
   line "... Ctrl+A selects all. Alt+drag: lasso." and, on Linux only, the third muted line (UX §5.4, 5.5). Test first
   (`editing_basics_alt.test.ts`): a lone Alt `keydown` with the pointer on the canvas in the Node tool is default-prevented, in no
   other unlisted tool; the Linux line shows only for a Linux platform string. (AC 26, 27)
-- [ ] 3.6 `[H]` Docs: `0053` Alt wording amended, `docs/design-system.md` rows (Node lasso, Node marquee, cursors, shortcut rows), `0172`
+- [x] 3.6 `[H]` Docs: `0053` Alt wording amended, `docs/design-system.md` rows (Node lasso, Node marquee, cursors, shortcut rows), `0172`
   Interplay left unchanged under A. Frage 557 B is **not built** (note for the lead: only if the customer picks B after trying A; then
   one more task `[S]` for the Node bar toggle and the `0172` Interplay amendment). (AC 27, 28)
+
+**Implementation notes (slice 3).** Deviations, none changes a criterion: `NodeLasso` takes its dead zone from
+`HitTolerances::drag_threshold` at the press and uses a fixed 0.001 mm line tolerance (no tolerance argument); `NodeTool` gets
+`pointer_down_with_alt` and `pointer_down` stays as the Alt-up form, so no caller changed. The tool tests are
+`curvyo-ui-core/src/node_lasso_tool_tests.rs` and the session tests `curvyo-editor-wasm/src/session/node_lasso_tests.rs`
+(in-crate, because they read private session state), not `tests/node_lasso_0175.rs`. The CPU test is
+`tests/node_lasso_0175_cpu_time.rs` in the `budget` binary (5 000 nodes, 200 pointer events, mean 14 ms in debug against a
+240 ms debug budget). The lone-Alt rule moved into `frontend/src/lib/loneAlt.ts` so it is testable. The Linux line uses the
+sentence of spec criterion 27 ("Your window manager may take Alt+drag; change it in its settings."); UX notes 5.5 words it
+differently, the spec wins. Frage 557 B is not built (only if the customer picks B after trying A: one `[S]` task for the Node bar
+toggle and the `0172` Interplay amendment).
 
 **Risks:** KDE, xfwm and older GNOME take Alt+drag before the webview, so the gesture cannot be demoed or tested there (tooltip only);
 the Select tool's lasso is a touch line (E9), so only the recording is shared; the pointer-up outside the window must still end the lasso.
