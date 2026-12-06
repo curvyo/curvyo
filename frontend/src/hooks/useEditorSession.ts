@@ -6,6 +6,7 @@ import { type DropBadgeKind, decodeDragAnswer } from "@/lib/dragAnswer";
 import { type SketchView } from "@/lib/sketchView";
 import { viewTool } from "@/lib/viewTool";
 import { keepLines } from "@/lib/keepLines";
+import { createValueStore, sameFields, type ValueStore } from "@/lib/valueStore";
 import { usePencilFeed } from "@/hooks/usePencilFeed";
 import { pressGoesToPencil } from "@/lib/pencilPress";
 
@@ -717,8 +718,9 @@ export interface EditorSession {
   /** The polygon/star tool-options bar's current ratio. */
   polyStarRatio: number;
   /** The live numeric readout for an in-progress create-drag, or `null`
-   * outside one (ux-engineer review item 2). */
-  liveReadout: LiveReadout | null;
+   * outside one (ux-engineer review item 2). A store, not state: it changes on every pointer
+   * move of a drag, and only the chip that subscribes renders then. */
+  liveReadout: ValueStore<LiveReadout | null>;
   /** The edit hint after a double-click on a primitive, or `null`. */
   editHint: EditHint | null;
   /** Closes the edit hint (3 s, a press, a key, the pointer leaving). */
@@ -1154,7 +1156,9 @@ export function useEditorSession(
   const [polyStarMode, setPolyStarModeState] = useState<PolyStarMode>("polygon");
   const [polyStarPointCount, setPolyStarPointCountState] = useState(6);
   const [polyStarRatio, setPolyStarRatioState] = useState(0.5);
-  const [liveReadout, setLiveReadout] = useState<LiveReadout | null>(null);
+  const [liveReadout] = useState(() => createValueStore<LiveReadout | null>(null, sameFields));
+  // The callbacks below reach the store through a ref, so none of them depends on it.
+  const liveReadoutRef = useRef(liveReadout);
   const [scaleStrokeWidth, setScaleStrokeWidthState] = useState(false);
   const [scaleCornerRadius, setScaleCornerRadiusState] = useState(false);
   const [linkCorners, setLinkCornersState] = useState(true);
@@ -1840,7 +1844,7 @@ export function useEditorSession(
         if (session.edge_pan_tick(edgeFrames)) {
           const last = lastPointerRef.current;
           if (last) onCursorMove(readDocumentPoint(session.screen_to_ruler(last.x, last.y)));
-          setLiveReadout(readSessionReadout(session));
+          liveReadoutRef.current.set(readSessionReadout(session));
         }
         // One `pen_samples` call per frame, before the frame is drawn (ADR 0095 decision 2).
         const flushed = pencilRef.current.flush(session);
@@ -2695,7 +2699,7 @@ export function useEditorSession(
       // The other button during an Offset drag cancels it (`0038` criterion 17).
       if (event.button !== 0 && session.cancel_offset_drag()) {
         event.preventDefault();
-        setLiveReadout(null);
+        liveReadoutRef.current.set(null);
         syncFromSession();
         return;
       }
@@ -2880,7 +2884,7 @@ export function useEditorSession(
         return;
       }
       const offsetReadout = session?.tool() === "offset" ? offsetLiveReadout(session, x, y) : null;
-      setLiveReadout(offsetReadout ?? readSessionReadout(session));
+      liveReadoutRef.current.set(offsetReadout ?? readSessionReadout(session));
       if (offsetReadout || session?.sketch_knob_dragging()) {
         // The handles and the preview follow an Offset drag live (`0038` criterion 15); the
         // Parameters fields follow a sketch clone's knob and its partners (`0099` criterion 33).
@@ -3049,7 +3053,7 @@ export function useEditorSession(
                 session.pointer_up(x, y, shift, ctrl, alt);
                 showOffsetOutcome();
                 showTransformNotice(session);
-                setLiveReadout(null);
+                liveReadoutRef.current.set(null);
                 setCursorHint(session.cursor_hint());
                 syncFromSession();
               } finally {
@@ -3074,7 +3078,7 @@ export function useEditorSession(
           setEditHint({ x, y, id: editHintCounter.current, lines: [joinNotice] });
         }
       }
-      setLiveReadout(null);
+      liveReadoutRef.current.set(null);
       setCursorHint(session.cursor_hint());
       syncFromSession();
       // A press in the Text tool starts edit mode: the keys typed right after the release must
@@ -3095,7 +3099,7 @@ export function useEditorSession(
     markPressRef.current = null;
     pencilRef.current.reset();
     sessionRef.current?.pointer_cancelled();
-    setLiveReadout(null);
+    liveReadoutRef.current.set(null);
     setCursorHint("default");
     syncFromSession();
   }, [syncFromSession]);
@@ -3122,7 +3126,7 @@ export function useEditorSession(
     // the pointer went elsewhere (a rail tool, the entry box) is a new first press (0066 AC33).
     lastPressRef.current = null;
     sessionRef.current?.pointer_leave();
-    setLiveReadout(null);
+    liveReadoutRef.current.set(null);
     setCursorHint("default");
     setHandleHint("");
     setMoveMarkHover(-1);
@@ -3151,7 +3155,7 @@ export function useEditorSession(
       // An Offset drag keeps its own readout through a modifier change (`0038` criteria 15, 19).
       const offsetReadout =
         session.tool() === "offset" ? offsetLiveReadout(session, last.x, last.y) : null;
-      setLiveReadout(offsetReadout ?? readSessionReadout(session));
+      liveReadoutRef.current.set(offsetReadout ?? readSessionReadout(session));
       setHandleHint("");
     }
     setCursorHint(session.cursor_hint());
@@ -3327,13 +3331,13 @@ export function useEditorSession(
         // now (`0038` criterion 13).
         const at = lastPointerRef.current;
         if (at) {
-          setLiveReadout(offsetLiveReadout(session, at.x, at.y));
+          liveReadoutRef.current.set(offsetLiveReadout(session, at.x, at.y));
         }
         syncFromSession();
         return;
       }
       if (handleKeyOutcome(outcome)) {
-        setLiveReadout(readSessionReadout(session));
+        liveReadoutRef.current.set(readSessionReadout(session));
         setCursorHint(session.cursor_hint());
         syncFromSession();
         return;
@@ -3373,7 +3377,7 @@ export function useEditorSession(
         keyHintCounter.current += 1;
         setKeyHint({ text: hint, id: keyHintCounter.current });
       }
-      setLiveReadout(readSessionReadout(session));
+      liveReadoutRef.current.set(readSessionReadout(session));
       setCursorHint(session.cursor_hint());
       syncFromSession();
     },
@@ -3434,11 +3438,11 @@ export function useEditorSession(
       // "r 12.0 mm max" at the knob for 1.5 s: a limit is never silent.
       const notice = readLiveReadout(session?.live_readout());
       if (outcome === "committed" && notice) {
-        setLiveReadout(notice);
+        liveReadoutRef.current.set(notice);
         window.clearTimeout(limitNoticeTimer.current);
         limitNoticeTimer.current = window.setTimeout(() => {
           sessionRef.current?.clear_limit_notice();
-          setLiveReadout(null);
+          liveReadoutRef.current.set(null);
         }, LIMIT_NOTICE_MS);
       }
       return outcome;

@@ -8,7 +8,7 @@ import { SketchAnnotations } from "@/components/sketch/SketchAnnotations";
 import { SketchEntryBox, SketchModeLabel } from "@/components/sketch/SketchCanvasChips";
 import { Link, Unlink } from "lucide-react";
 import { SMALL_GLYPH } from "@/components/ui/looks";
-import { type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { PageFrames } from "@/components/PageFrames";
 import { FixtureLabels } from "@/components/FixtureLabels";
@@ -36,7 +36,8 @@ import { TextPathEntryChip } from "@/components/TextPathEntryChip";
 import { TilingEntryChip } from "@/components/TilingEntryChip";
 import { SketchKnobEntryChip } from "@/components/SketchKnobEntryChip";
 import { TransformEntryChip } from "@/components/TransformEntryChip";
-import type { EditorSession } from "@/hooks/useEditorSession";
+import type { EditorSession, LiveReadout } from "@/hooks/useEditorSession";
+import type { ValueStore } from "@/lib/valueStore";
 import { ColourPickChip } from "@/components/ColourPickChip";
 import { PenHintChip } from "@/components/PenHintChip";
 import { useFileDrop } from "@/hooks/useFileDrop";
@@ -486,18 +487,7 @@ export function Canvas({
         viewKey={editor.zoomKey}
         containerRef={editor.containerRef}
       />
-      {editor.liveReadout && liveReadoutVisible(editor.liveReadout, overOperationRow) && (
-        <ReadoutChip
-          text={editor.liveReadout.text}
-          second={editor.liveReadout.second}
-          third={editor.liveReadout.third}
-          thirdInvalid={editor.liveReadout.thirdInvalid}
-          glyph={editor.liveReadout.glyph}
-          x={editor.liveReadout.x}
-          y={editor.liveReadout.y}
-          containerRef={editor.containerRef}
-        />
-      )}
+      <LiveReadoutLayer store={editor.liveReadout} hidden={overOperationRow} containerRef={editor.containerRef} />
       {overlay}
     </div>
   );
@@ -525,6 +515,33 @@ function sameRect(a: Rect | null, b: Rect | null): boolean {
     return a === b;
   }
   return a.left === b.left && a.top === b.top && a.right === b.right && a.bottom === b.bottom;
+}
+
+/** The live readout of a drag: it reads the store itself, so a pointer move that changes the
+ * numbers renders this chip and nothing else of the editor. */
+function LiveReadoutLayer({
+  store,
+  hidden,
+  containerRef,
+}: {
+  store: ValueStore<LiveReadout | null>;
+  hidden: boolean;
+  containerRef: ReadoutChipProps["containerRef"];
+}) {
+  const readout = useSyncExternalStore(store.subscribe, store.get);
+  if (!readout || !liveReadoutVisible(readout, hidden)) return null;
+  return (
+    <ReadoutChip
+      text={readout.text}
+      second={readout.second}
+      third={readout.third}
+      thirdInvalid={readout.thirdInvalid}
+      glyph={readout.glyph}
+      x={readout.x}
+      y={readout.y}
+      containerRef={containerRef}
+    />
+  );
 }
 
 interface ReadoutChipProps {
