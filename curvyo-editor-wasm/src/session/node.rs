@@ -296,6 +296,7 @@ impl Session {
         let mut state = self.node.toolbar_state(&self.document, &paths);
         state.clone_only = self.node_selection_is_clones();
         state.generated_only = self.selection_all_generated();
+        state.can_insert = curvyo_ui_core::divide_segment_count(&paths, self.node.selection()) > 0;
         state
     }
 

@@ -428,17 +428,17 @@ file with duplicate nodes ("Nothing to clean up." on a second press).
 (`node_divide_plan.rs`, `node_keep_shape_delete.rs`, `clean_up_plan.rs`), `curvyo-editor-wasm` (key table, session
 exports), `frontend`, `tests/fixtures/node_edit/`.
 
-- [ ] 5b.1 `[H]` Behaviour-preserving: `ReductionJob::deviation` becomes a free `pub(crate)
+- [x] 5b.1 `[H]` Behaviour-preserving: `ReductionJob::deviation` becomes a free `pub(crate)
   path_reduce::stretch_deviation`; `span_fit` made visible to `run_refit`. Test first: all `path_reduce_*_0172` tests
   and the four goldens stay byte-identical. (N14 premise)
-- [ ] 5b.2 `[H]` Behaviour-preserving: `remove_small_paths` and `drop_outlines`/`renumber_outline_records` split into an
+- [x] 5b.2 `[H]` Behaviour-preserving: `remove_small_paths` and `drop_outlines`/`renumber_outline_records` split into an
   uncommitted half and the committing wrapper. Test first: `remove_small_paths_0172.rs` unchanged and green. (N15
   premise)
-- [ ] 5b.3 `[O]` `segment_divide.rs`: parameters at equal arc length (`arclen`, `inv_arclen` at 1e-9 L), pieces by
+- [x] 5b.3 `[O]` `segment_divide.rs`: parameters at equal arc length (`arclen`, `inv_arclen` at 1e-9 L), pieces by
   `subsegment` of the original cubic, straight segments split linearly. Tests first: 90 mm line into 3 gives 30 and
   60 mm within 1e-6; quarter circle into 4 gives four equal arcs within 1e-6 of the length, outline within 1e-6 mm;
   n = 2 on a curve is t = 0.5, on a line the middle; kinds Corner on a line, Asymmetric on a curve. (AC 85)
-- [ ] 5b.4 `[S]` `node_divide_plan.rs` (selected segment or run of k nodes gives k-1 segments, ids minted, neighbours'
+- [x] 5b.4 `[S]` `node_divide_plan.rs` (selected segment or run of k nodes gives k-1 segments, ids minted, neighbours'
   handles shortened, new nodes selected and old selection kept) and session `insert_nodes` (one `rewrite_outlines`
   commit "Insert nodes"); Divide into value added to `bar_memory`. Test first: two segments with n = 3 add 4 nodes;
   refuses under a preview. (AC 85, 96, 98)

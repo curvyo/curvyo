@@ -146,6 +146,7 @@ mod mirror;
 mod mirror_text;
 mod modifiers;
 mod move_entry;
+mod node_divide_plan;
 mod node_marquee;
 mod node_nudge;
 mod node_position;
@@ -541,6 +542,7 @@ pub use marquee::{MarqueeMode, objects_in_marquee, units_in_marquee};
 pub use mirror_text::{mirror_line, signed_size_text, zero_recovery_notice};
 pub use modifiers::Modifiers;
 pub use move_entry::MoveEntry;
+pub use node_divide_plan::{DIVIDE_PARTS_RANGE, DividePlan, divide_segment_count, plan_divide};
 pub use node_marquee::{
     NodeMarquee, anchors_in_box, editing_set_anchors, node_marquee_legend_text,
     nodes_selected_announcement,
