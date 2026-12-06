@@ -201,6 +201,8 @@ mod sync_cpu_budget;
 mod test_grid_materials_budget;
 #[path = "text_budget.rs"]
 mod text_budget;
+#[path = "text_input_cpu_time.rs"]
+mod text_input_cpu_time;
 #[path = "tiling_budget.rs"]
 mod tiling_budget;
 #[path = "trace_mask_budget.rs"]

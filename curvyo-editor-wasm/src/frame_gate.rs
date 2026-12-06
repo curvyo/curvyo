@@ -171,6 +171,16 @@ impl TrackedSession {
         accepted
     }
 
+    /// `Session::set_text_caret_on` for the host's blink timer, which calls every 100 ms: a change
+    /// of the picture only when the phase is another one.
+    #[track_caller]
+    pub(crate) fn set_text_caret_on_if_changed(&mut self, on: bool) {
+        if self.session.text_caret_on() != on {
+            self.session.set_text_caret_on(on);
+            self.changed_at(Location::caller());
+        }
+    }
+
     /// `Session::take_handwriting_notice` for the handwriting frame hook, no change of the
     /// picture (a notice shows in the host's DOM, and what raised it was a change already).
     pub(crate) fn take_handwriting_notice_quiet(&mut self) -> Option<(&'static str, bool)> {
@@ -316,6 +326,21 @@ mod tests {
         assert!(tracked.set_handwriting_pause_if_changed(pause + 1.5));
         assert!(tracked.needs_frame(), "a new pause is one");
         assert!((tracked.handwriting_pause() - pause - 1.5).abs() < 1e-9);
+    }
+
+    /// The blink timer tells the phase ten times a second: only a flip draws a frame.
+    #[test]
+    fn the_same_caret_phase_is_no_change_and_a_flip_is_one() {
+        let mut tracked = drawn();
+        tracked.set_text_caret_on_if_changed(true);
+        assert!(!tracked.needs_frame(), "the caret was on already");
+        tracked.set_text_caret_on_if_changed(false);
+        assert!(tracked.needs_frame(), "the caret went off");
+        settle(&mut tracked);
+        tracked.set_text_caret_on_if_changed(false);
+        assert!(!tracked.needs_frame(), "still off");
+        tracked.set_text_caret_on_if_changed(true);
+        assert!(tracked.needs_frame(), "and on again");
     }
 
     #[test]

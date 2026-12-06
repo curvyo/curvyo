@@ -255,7 +255,7 @@ impl WasmSession {
 
     /// The caret's blink phase.
     pub fn set_text_caret_on(&mut self, on: bool) {
-        self.session.set_text_caret_on(on);
+        self.session.set_text_caret_on_if_changed(on);
     }
 
     /// The caret's canvas point in CSS px, `[x, y]`, or empty outside edit mode: where the sink

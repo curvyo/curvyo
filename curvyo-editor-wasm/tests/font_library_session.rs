@@ -166,3 +166,57 @@ fn ac25_texts_using_a_curvyo_family_are_counted() {
     assert_eq!(s.texts_using_family("Sans"), 1);
     assert_eq!(s.texts_using_family("Lobster"), 0);
 }
+
+/// The Fonts tab's JSON is written row by row (`docs/guides/editor-performance.md`, "Text
+/// input"): it is the text a JSON value of the same content gives, keys in the order of their
+/// names, and every listed face has its ten fields.
+#[test]
+fn the_fonts_tab_json_is_the_text_of_its_value() {
+    let mut s = session(&[(
+        "great.ttf",
+        "Great Vibes",
+        read("great-vibes/GreatVibes-Regular.ttf"),
+    )]);
+    s.set_font_list(
+        FontBlock::System,
+        vec![
+            (
+                "/usr/share/fonts/a \"quoted\".ttf".to_owned(),
+                "Système Ünï".to_owned(),
+                "Bold Italic".to_owned(),
+                3,
+            ),
+            (
+                "/usr/share/fonts/b.ttc".to_owned(),
+                "B".to_owned(),
+                "Regular".to_owned(),
+                0,
+            ),
+        ],
+        vec!["broken.ttf".to_owned()],
+    );
+    let text = s.fonts_tab_json();
+    let value: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(value.to_string(), text);
+    let faces = value["faces"].as_array().unwrap();
+    assert_eq!(faces.len(), 3);
+    for (index, face) in faces.iter().enumerate() {
+        assert_eq!(face.as_object().unwrap().len(), 10, "{face}");
+        assert_eq!(face["index"], index);
+    }
+    let system = &faces[1];
+    assert_eq!(system["block"], "system");
+    assert_eq!(system["family"], "Système Ünï");
+    assert_eq!(system["style"], "Bold Italic");
+    assert_eq!(system["id"], "/usr/share/fonts/a \"quoted\".ttf");
+    assert_eq!(system["faceIndex"], 3);
+    assert_eq!(system["loaded"], false);
+    assert_eq!(system["installed"], false);
+    assert_eq!(system["singleLine"], false);
+    assert_eq!(system["stitch"], false);
+    assert_eq!(faces[0]["block"], "curvyo");
+    assert_eq!(faces[0]["loaded"], true);
+    for key in ["current", "mixed", "next", "skipped", "systemRead"] {
+        assert!(value.get(key).is_some(), "{key}");
+    }
+}

@@ -47,6 +47,37 @@ pub enum TextSizeOutcome {
     Invalid,
 }
 
+/// The Fonts tab's JSON; the fields in the order of their names.
+#[derive(serde::Serialize)]
+struct FontsTab<'a> {
+    current: Option<serde_json::Value>,
+    faces: Vec<FaceRow<'a>>,
+    mixed: bool,
+    next: bool,
+    skipped: &'a [String],
+    #[serde(rename = "systemRead")]
+    system_read: bool,
+}
+
+/// One listed face of the Fonts tab's JSON; the fields in the order of their names, as a JSON
+/// object's keys are written.
+#[derive(serde::Serialize)]
+#[allow(clippy::struct_excessive_bools)] // The row's fields are the JSON's.
+struct FaceRow<'a> {
+    block: &'static str,
+    #[serde(rename = "faceIndex")]
+    face_index: u32,
+    family: &'a str,
+    id: &'a str,
+    index: usize,
+    installed: bool,
+    loaded: bool,
+    #[serde(rename = "singleLine")]
+    single_line: bool,
+    stitch: bool,
+    style: &'a str,
+}
+
 impl Session {
     /// Replaces the faces the host listed for `block` (the Curvyo folder with its unreadable
     /// files, the included fonts, the system fonts): `(host id, family, style, index)`, all
@@ -151,38 +182,38 @@ impl Session {
             curvyo_ui_core::FontBlock::System => "system",
             curvyo_ui_core::FontBlock::Document => "document",
         };
-        let faces: Vec<serde_json::Value> = self
+        // Rows written straight to the text: a desktop lists thousands of system faces, and
+        // this is read after every command (`docs/guides/editor-performance.md`, "Text input").
+        let faces: Vec<FaceRow<'_>> = self
             .fonts
             .faces()
             .iter()
             .enumerate()
             .filter(|(_, face)| !self.fonts.is_catalogue_zip(&face.host_id))
-            .map(|(index, face)| {
-                serde_json::json!({
-                    "index": index,
-                    "block": block(face.block),
-                    "family": face.family,
-                    "style": face.style,
-                    "id": face.host_id,
-                    "loaded": face.key.is_some(),
-                    "faceIndex": face.index,
-                    "singleLine": face.kind == curvyo_document_core::FontKind::SingleLine,
-                    "stitch": face.kind == curvyo_document_core::FontKind::Stitch
-                        || self.fonts.is_catalogue_outline(face),
-                    "installed": face.block == curvyo_ui_core::FontBlock::Document
-                        && self.fonts.is_installed(face),
-                })
+            .map(|(index, face)| FaceRow {
+                block: block(face.block),
+                face_index: face.index,
+                family: &face.family,
+                id: &face.host_id,
+                index,
+                installed: face.block == curvyo_ui_core::FontBlock::Document
+                    && self.fonts.is_installed(face),
+                loaded: face.key.is_some(),
+                single_line: face.kind == curvyo_document_core::FontKind::SingleLine,
+                stitch: face.kind == curvyo_document_core::FontKind::Stitch
+                    || self.fonts.is_catalogue_outline(face),
+                style: &face.style,
             })
             .collect();
-        serde_json::json!({
-            "faces": faces,
-            "skipped": self.fonts.skipped(),
-            "systemRead": self.fonts.system_read(),
-            "current": current,
-            "mixed": mixed,
-            "next": next,
+        serde_json::to_string(&FontsTab {
+            current,
+            faces,
+            mixed,
+            next,
+            skipped: self.fonts.skipped(),
+            system_read: self.fonts.system_read(),
         })
-        .to_string()
+        .unwrap_or_default()
     }
 
     /// How many texts of the open project use a face of the family `family` from the Curvyo

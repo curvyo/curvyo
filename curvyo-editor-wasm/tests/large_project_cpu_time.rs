@@ -64,6 +64,11 @@ fn project() -> Vec<u8> {
     project_with(false)
 }
 
+/// The generated project with filled outlines, for the budgets of other files.
+pub(super) fn project_filled() -> Vec<u8> {
+    project_with(true)
+}
+
 /// The generated project with its outlines filled or not (the customer's are: the fill of a
 /// traced outline is most of what its tessellation costs), packed as a file.
 fn project_with(filled: bool) -> Vec<u8> {
