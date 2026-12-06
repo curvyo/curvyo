@@ -16,22 +16,6 @@ impl Session {
         if self.tool != Tool::Select || self.context_group().is_some() {
             return None;
         }
-        if !matches!(
-            classify_press_with_artwork(
-                &self.objects(),
-                &self.pickable_objects(),
-                &self.selection,
-                point,
-                self.object_tolerance(),
-                self.transform_handle_tolerances(),
-                self.held,
-                &|path| self.width_artwork(path),
-                self.units().clip_mask(),
-            ),
-            PressTarget::Empty
-        ) {
-            return None;
-        }
         let tolerance = 6.0 / self.view().scale();
         let edge = |p: &Page| {
             let right = p.origin.x + p.size.width.as_mm();
@@ -46,11 +30,28 @@ impl Session {
                 || (horizontal && point.x > p.origin.x + tolerance && point.x < right - tolerance)
         };
         let active = self.active_page();
-        if edge(&active) {
-            Some(active)
+        let page = if edge(&active) {
+            active
         } else {
-            self.document.pages().into_iter().rev().find(edge)
-        }
+            self.document.pages().into_iter().rev().find(edge)?
+        };
+        // The edge band first: the hit test over every object runs only for a pointer in it,
+        // not on every pointer move (the cursor asks this each time).
+        matches!(
+            classify_press_with_artwork(
+                &self.objects(),
+                &self.pickable_objects(),
+                &self.selection,
+                point,
+                self.object_tolerance(),
+                self.transform_handle_tolerances(),
+                self.held,
+                &|path| self.width_artwork(path),
+                self.units().clip_mask(),
+            ),
+            PressTarget::Empty
+        )
+        .then_some(page)
     }
     pub(super) fn page_drag_start(&mut self, point: Point) -> bool {
         let Some(page) = self.page_edge_at(point) else {

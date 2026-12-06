@@ -126,6 +126,17 @@ impl Session {
         self.limit_notice = None;
     }
 
+    /// The host's pointer move: the modifiers of the event, then the hover at `point`. With the
+    /// modifiers the session already holds only the hover runs: [`Session::modifiers_changed`]
+    /// would test the old pointer position once more, over every object, for a result the hover
+    /// at `point` replaces at once.
+    pub fn pointer_move(&mut self, point: Point, shift: bool, ctrl: bool, alt: bool) {
+        if self.held != Modifiers::new(shift, ctrl).with_alt(alt) {
+            self.modifiers_changed(shift, ctrl, alt);
+        }
+        self.pointer_hover(point, shift, ctrl);
+    }
+
     /// The Shift, Ctrl and Alt modifiers changed with no pointer movement
     /// (`adrs.md`, "Shift state"): the host calls this from window-level key
     /// events, before every pointer event with that event's modifiers, and
