@@ -62,7 +62,8 @@ at rest costs 19 to 26 ms and a drag frame 18 to 24 ms; they did not change.
   to 0.26 s, most of it the same full read.
 - A drag frame tessellated everything in view again (15 to 24 ms on this file): fixed, see
   "Pointer latency" below.
-- The press of a drag builds the snapping index of every object (25 ms here).
+- The press of a drag built the snapping index of every object (25 ms here): fixed, see
+  "Pointer latency, round 2" below.
 - Open: 0.45 s native (unpack 0.26 s, the rest validation), before the first frame.
 - Not slow: the 16 pictures are in the asset store only, no object draws them, so nothing is
   decoded or uploaded.
@@ -174,15 +175,9 @@ Causes and fixes:
 
 What is left:
 
-- The object being moved is tessellated in every drag frame (5 to 9 ms for the 6 376-node
-  outline). A pure move could shift the kept vertices; that is no longer bit-identical to a fresh
-  tessellation, so it was not done.
-- A multi-selection measures its group box from the curves on every hit test: 9 ms of wasm per
-  pointer move with everything selected (`GroupSelection::from_objects_with_artwork`, twice per
-  move). Keeping the objects' outline bounds per read would remove it.
-- The press of a drag builds the snapping index of every object (25 to 37 ms, once per press).
-- A marquee and a drag set React state per move (the live readout, the selection): 15 to 25 ms of
-  renderer CPU per move in Chromium outside the canvas frame.
+- The object being moved was tessellated in every drag frame, a multi-selection measured its
+  group box from the curves on every hit test, the press of a drag built the snapping index of
+  every object, and a drag set React state per move: round 2, below.
 - Software GL (SwiftShader here, llvmpipe under Xvfb) spends 200 ms of CPU per frame in the GPU
   process on the 8x multisampled canvas, whatever the page does. 4x or no multisampling would be
   cheaper there and changes how edges look: a customer decision, not taken. On a real GPU it does
@@ -193,3 +188,85 @@ On the customer's machine (WebKitGTK, NVIDIA): `WEBKIT_DISABLE_DMABUF_RENDERER=1
 tools/perf/measure.py --desktop` for frame pacing and the per-phase times of drawn frames (`rAF
 p50`, `per drawn frame`), and by hand: open the file, drag an object, and compare `top -H -p
 $(pgrep -f WebKitWebProcess)` during the drag with the build before.
+
+## Pointer latency, round 2 (2026-12-06)
+
+What round 1 left, biggest first. Measured as before: `project_profile_cpu_time::pointer_following`
+with two more scenarios, `CURVYO_PERF_ONLY=press` (a press and the first move past the dead zone,
+again and again) and `hover-all` (a hover with everything selected), and `CURVYO_PERF_SEL=Heavy`,
+`CURVYO_PERF_ZOOM=out` to keep one selection and one zoom for stack sampling.
+
+Native, thread CPU time, 1600 x 1000 (ms; default zoom / zoomed out to see all; both columns built
+in one session without LTO from the same tree, the shipped build is faster in both):
+
+| | Before | After |
+|---|---|---|
+| Press on one small object (pointer down) | 25.0 / 26.3 | 0.9 / 1.8 |
+| Press on the biggest outline (6 376 nodes) | 28.8 / 29.3 | 9.0 / 8.9 |
+| Press with everything selected (109 objects) | 34.6 / 34.2 | 26.4 / 26.0 |
+| First move and frame of a drag: small object | 2.4 / 1.7 | 6.9 / 0.9 |
+| First move and frame of a drag: biggest outline | 8.6 / 9.0 | 11.5 / 13.2 |
+| First move and frame of a drag: everything selected | 3.9 / 4.3 | 2.9 / 3.0 |
+| Scale the biggest outline, frame | 5.9 / 9.2 | 4.0 / 8.0 |
+| Hover, biggest outline selected: move + frame | 1.8 + 3.3 / 1.4 + 2.8 | 0.9 + 1.2 / 0.8 + 1.3 |
+| Hover, everything selected: move + frame | 2.7 + 4.1 / 2.6 + 5.5 | 1.4 + 2.9 / 1.3 + 4.1 |
+
+Moving one small object (1.4 / 0.5), a marquee (0.3 / 0.4), a pan (0.6 / 0.5) and the Node tool
+(2.9 to 4.3) did not change. The frame of a move of the biggest outline (5.5 / 9.4) and of
+everything (3.2 / 3.6) was not measured again on a quiet machine after the shifted layers were
+taken out (see "What is left"); expect it near the before column. A press and the first move together went from 27 to 38 ms to 8 to 29
+ms, and a press that is released in place (a click) no longer pays for snapping at all.
+
+Causes and fixes:
+
+1. **The press built the snapping targets and sorted their index twice** (70 % of a press was
+   `Index::build`, called once for the objects and again after the page lines were added). The
+   index is built once, when a probe first reads it (`SnapTargets::index`), from the targets'
+   points side by side and by selection instead of a sort at every level (the same tree,
+   `snapping/index.rs` tests it against the sorted one). The session gathers the list at the
+   first probe, from the read, artwork and clips of the press (`SnappingDrag::gather`): the same
+   list, later, and never for a click.
+2. **Every box of a path solved every segment for its extrema**: the group box of a
+   multi-selection (three times per press, twice per hover), the oriented box of the moved
+   object (three times per drag frame), the boxes snapping gathers. A box takes the ends of all
+   segments first and solves only the segments whose control points do not lie well inside it
+   (`object_bounds::grow_by_segments`): the same box, a property test compares it with the union
+   over all segments. The press also copied every object once to look for a handle
+   (`selection_handle_under_pointer`); it reads the session's read, where the kept group box
+   (`GroupMemo`) is found.
+3. **A drag set React state in the editor's root hook on every move**: the live readout (the Δ
+   chip that follows the pointer). It lives in a store of its own (`lib/valueStore.ts`) that only
+   the chip subscribes to, so a move renders the chip, not the editor. Every other per-move setter
+   already keeps its value when nothing changed.
+
+What is left:
+
+- **The moved object is still tessellated in every drag frame.** Drawing it from the layers kept
+  before the press, shifted by the move's offset, was built and measured (no tessellation in a
+  move, another 0.5 to 1.5 ms off the frame of the biggest outline) and taken out again: `lyon`
+  works in `f32`, so a shifted vertex differs from a freshly tessellated one by the rounding of
+  its coordinate (up to 8e-6 mm at 100 mm), and the acceptance test of the copy preview
+  (`acceptance_edit_polish_pr4_tester::c33`) holds the preview to the result within 1e-6 mm.
+  Exact shifting needs the tessellation itself relative to the object, which changes every
+  drawn vertex: a decision, not taken.
+- A drag frame of the biggest outline has no single cause beyond that (stack samples): the
+  kept layers are copied into the artwork and the artwork into the frame's list (about a
+  quarter), the read is
+  deep-copied for the decorations (`live_objects_in`) and again where the cull leaves objects
+  out (`in_view_of_read`), the transform decoration is computed a second time for the clone
+  marks, and the clone previews are resolved per frame.
+- The press with everything selected is 26 ms: document reads and copies of the read, spread
+  over a dozen callers; the press on the biggest outline is the hit test (9 ms).
+- The first move of a drag gathers the snapping targets and builds their index (5 to 11 ms
+  together), once per drag.
+- **The vertex buffer is still built and uploaded whole in every frame** (`gpu_vertex_upload.rs`).
+  Not done: static and dynamic vertices in separate buffers need the frame's draw ranges (image
+  splits, clip spans, the gradient attribute buffer that runs parallel to the vertices) rebuilt
+  across two buffers in `wasm32`-only code that no native test reaches, and whether the upload
+  matters on WebKitGTK with software compositing is not measured. Measure it first:
+  `WEBKIT_DISABLE_DMABUF_RENDERER=1 python3 -I tools/perf/measure.py --desktop --gpu-variants
+  baseline,reuse-vertex-buffer,cache-vertices` (the `cache-vertices` variant skips the upload
+  when the vertices did not change, which is the saving a split could reach for the static part).
+- The React change is covered by the store's test and the type check; its effect was not
+  measured in a browser in this round. On the customer's machine: drag an object and compare
+  `top -H -p $(pgrep -f WebKitWebProcess)` with the build before.
