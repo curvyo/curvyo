@@ -63,7 +63,7 @@ Document millimetres, X to the right, Y down; zoom 100 % unless stated. "The edi
    | Shift | **Add**: the result is added |
    | Ctrl | **Remove**: the result is removed, strictly (never added) |
    | Shift and Ctrl | **Remove** (Ctrl wins, as `0014` criterion 13) |
-   | Alt, alone or with the above | No effect of its own (no lasso, no touch or contain mode: for a point the two are the same) |
+   | Alt, alone or with the above | **Amended by `0175` criterion 23:** Alt held at a press on nothing arms a closed-area lasso instead of the box (a press on a node, handle or segment ignores Alt). Alt has no touch or contain mode: for a point the two are the same |
 
 6. Given Replace, then the node selection is exactly the result, and an empty result leaves no node and no segment selected. A segment selection is dropped.
 7. Given Add, then nodes already selected stay selected and keep their place in the order, and nodes of the result that were not selected are appended (criterion 9). With a segment selected and a result that is not empty, the segment selection is replaced by the result. An empty result changes nothing.
@@ -103,7 +103,7 @@ Document millimetres, X to the right, Y down; zoom 100 % unless stated. "The edi
 
 ## Out of scope
 
-- A lasso or a touch path for nodes (the customer: not needed; Inkscape's Alt+drag). Alt stays without meaning in the Node tool.
+- A touch path for nodes (the customer: not needed; Inkscape's Alt+drag). **Amended by `0175` (Frage 557 A):** Alt+drag draws a closed-area lasso that selects the nodes inside it.
 - Selecting handles or segments with a box; selecting nodes of paths outside the editing set (adding a path to the editing set from inside the Node tool, `0006` "Out of scope").
 - Toggle semantics for a modifier (Illustrator's Shift+marquee); a touch or contain mode, or a colour by drag direction (Question 2).
 - Join of more than two end nodes (Inkscape pairs them by distance), Join with a new segment (`0006` "Out of scope"); Split at several nodes.

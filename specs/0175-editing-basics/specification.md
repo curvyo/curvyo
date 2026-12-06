@@ -91,6 +91,8 @@ Document millimetres, X to the right, Y down, zoom 100 % unless stated. "Same pl
 
 ### Slice 3: The lasso and Alt in the Node tool (Frage 557)
 
+Status: Built on `story/editing-basics` (criteria 23 to 28, PR pending; browser check on Chrome and Firefox open).
+
 The finding above replaces the wording "Alt+lasso subtracts (bug)". Frage 557 A is answered (customer 2026-12-06): Alt arms the lasso and reaches the page; there is no Node bar toggle.
 
 23. **Lasso.** Given the Node tool and a press on nothing (criterion 1 of `0053`) with **Alt held at the press**, then a lasso is drawn instead of the rectangle. **(Amended, UX U3, E9)** It is a **closed-area selection** (inside rule), styled like the node box selection (red, `0053` criterion 2), and only the gesture is shared with the Select tool (Alt at the press, the `lasso` cursor, the legend "<n> nodes · Replace", the combine keys); the Select tool's lasso is a touch line and stays unchanged. The line is closed back to the press by a straight segment; the result is every node of the editing set whose anchor lies inside the lasso (even-odd, anchors on the line count as inside within 0.001 mm); handles and segments are never in the result (`0053` criteria 3 and 4 apply). Alt pressed **after** the press does nothing (the shape is decided at the press, as in `0014`).
