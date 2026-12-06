@@ -437,10 +437,40 @@ fn criterion_22_effective_feed_warning_value_and_hidden_case() {
     assert!(text.contains("effective feed about 12200 mm/min"), "{text}");
 }
 
+/// The horizontal G0 moves of a job, classified by the burn objects around them: `(inside one
+/// object, from one object to another, at the job's start or end)`. A G0 is `Travel`; a G0 whose
+/// last burn and next burn are the same object lies between two runs of that object.
+fn rapid_handovers(job: &Job) -> (usize, usize, usize) {
+    let mut counts = (0, 0, 0);
+    let mut prev = job.home;
+    for (i, m) in job.moves.iter().enumerate() {
+        if matches!(m.kind, MoveKind::Travel) && prev.y == m.to.y && prev.x != m.to.x {
+            let before = job.moves[..i].iter().rev().find_map(|b| match b.kind {
+                MoveKind::Burn { node, .. } => Some(node),
+                _ => None,
+            });
+            let after = job.moves[i + 1..].iter().find_map(|a| match a.kind {
+                MoveKind::Burn { node, .. } => Some(node),
+                _ => None,
+            });
+            match (before, after) {
+                (Some(a), Some(b)) if a == b => counts.0 += 1,
+                (Some(_), Some(_)) => counts.1 += 1,
+                _ => counts.2 += 1,
+            }
+        }
+        prev = m.to;
+    }
+    counts
+}
+
 /// Criterion 24: the patch sheet with Optimise ON against OFF, with the default acceleration and
-/// with the Ortur read values.
+/// with the Ortur read values. Both cases always run; failures are collected and asserted at the
+/// end. (d) is the lead's Proposal (2026-12-07): no G0 between two runs of one object; a handover
+/// from one object to another is allowed, at most objects minus one per pass (one pass here).
 #[test]
 fn criterion_24_patch_sheet_benchmark_against_optimise_off() {
+    let mut failures: Vec<String> = Vec::new();
     for ortur in [false, true] {
         let job_off = patch_job(false, ortur);
         let job_on = patch_job(true, ortur);
@@ -452,10 +482,13 @@ fn criterion_24_patch_sheet_benchmark_against_optimise_off() {
             .iter()
             .filter(|s| s.rapid && s.from.y == s.to.y && s.from.x != s.to.x)
             .count();
+        let (inside, between, edge) = rapid_handovers(&job_on);
+        let objects = nodes_of(&job_on).len();
         eprintln!(
             "c24 ortur={ortur}: reversals OFF {} ON {}; time OFF {:.0} s ON {:.0} s; \
              non-burn/burn OFF {:.2} ON {:.2}; drifting OFF {} ON {}; off-pitch ON {}; \
-             horizontal G0 ON {horizontal_rapids}",
+             horizontal G0 ON {horizontal_rapids} (inside one object {inside}, between \
+             objects {between} of at most {}, at job ends {edge})",
             s_off.reversals,
             s_on.reversals,
             off.planned_s,
@@ -464,29 +497,112 @@ fn criterion_24_patch_sheet_benchmark_against_optimise_off() {
             ratio(&on),
             s_off.drifting_lines,
             s_on.drifting_lines,
-            s_on.off_pitch
+            s_on.off_pitch,
+            objects.saturating_sub(1)
         );
-        assert!(s_off.reversals > 0);
-        assert!(
-            (s_on.reversals as f64) <= 0.2 * s_off.reversals as f64,
-            "reversals OFF {} ON {}",
-            s_off.reversals,
-            s_on.reversals
-        );
-        assert!(on.planned_s <= 0.5 * off.planned_s, "time");
-        assert_eq!(s_on.drifting_lines, 0, "no Y delta inside a line");
-        assert_eq!(s_on.off_pitch, 0, "every line on the common pitch");
-        assert_eq!(s_on.pitch.map(|p| p.0), Some(100), "pitch 0.1 mm");
-        assert_eq!(horizontal_rapids, 0, "no G0 inside a scan line");
+        let case = format!("ortur={ortur}");
+        if s_off.reversals == 0 {
+            failures.push(format!("{case}: no reversals in OFF"));
+        }
+        if (s_on.reversals as f64) > 0.2 * s_off.reversals as f64 {
+            failures.push(format!(
+                "{case}: (a) reversals OFF {} ON {}",
+                s_off.reversals, s_on.reversals
+            ));
+        }
+        if on.planned_s > 0.5 * off.planned_s {
+            failures.push(format!(
+                "{case}: (b) time OFF {} s ON {} s",
+                off.planned_s, on.planned_s
+            ));
+        }
+        if s_on.drifting_lines != 0 {
+            failures.push(format!("{case}: (c) Y delta inside a line"));
+        }
+        if s_on.off_pitch != 0 {
+            failures.push(format!("{case}: (c) line off the common pitch"));
+        }
+        if s_on.pitch.map(|p| p.0) != Some(100) {
+            failures.push(format!("{case}: (c) pitch is not 0.1 mm"));
+        }
+        if inside != 0 {
+            failures.push(format!(
+                "{case}: (d) {inside} G0 between runs of one object"
+            ));
+        }
+        if between > objects.saturating_sub(1) {
+            failures.push(format!(
+                "{case}: (d) {between} object handovers, at most {}",
+                objects.saturating_sub(1)
+            ));
+        }
+        if inside + between + edge != horizontal_rapids {
+            failures.push(format!("{case}: G0 classification does not add up"));
+        }
     }
+    assert!(failures.is_empty(), "{failures:#?}");
 }
 
-/// Criterion 15 (checked independently, expected to fail per the lead's note): an outer and an
-/// inner shape in one Engrave operation, the estimate with Optimise ON against OFF.
+/// Criterion 20 (M3 side of Frage 556 B): with Optimise ON in constant mode every row of a solid
+/// square burns at full speed, so each run-up is at least min(v²/(2a), 10 mm) (v = 333 mm/s,
+/// a = 2000 mm/s², so 10 mm). The solid fill with its inner square is measured with both settings
+/// and printed, not asserted (the lead scopes criterion 15 to M4; M3 may be slower).
+#[test]
+fn m3_optimise_on_burns_only_at_full_speed_and_is_printed_slower_on_a_solid_fill() {
+    let fill = |optimise: bool, outlines: Vec<LeafGeometry>| {
+        let mut page = new_page();
+        page.values().laser_mode = false;
+        page.operation(
+            Engrave,
+            "Engrave 1",
+            engrave(1, 0.1),
+            hatch_options(optimise, 2),
+            outlines,
+        );
+        job_of(&page)
+    };
+    let square = fill(true, vec![leaf(vec![rect(0.0, 0.0, 100.0, 100.0)])]);
+    let v: f64 = 20000.0 / 60.0;
+    let run_up = ((v * v) / (2.0 * 2000.0)).min(10.0);
+    let leads: Vec<f64> = segments_of_job(&square)
+        .iter()
+        .filter(|s: &&Segment| !s.burning && !s.rapid && s.from.y == s.to.y && s.from.x != s.to.x)
+        .map(Segment::length_mm)
+        .collect();
+    assert!(leads.len() >= 2, "run-ups found");
+    for len in &leads {
+        assert!(
+            *len >= run_up - 0.01,
+            "M3 ON run-up {len} mm, at least {run_up} mm"
+        );
+    }
+    let off = measure(&fill(
+        false,
+        vec![leaf(vec![
+            rect(0.0, 0.0, 100.0, 100.0),
+            rect(30.0, 30.0, 40.0, 40.0),
+        ])],
+    ));
+    let on = measure(&fill(
+        true,
+        vec![leaf(vec![
+            rect(0.0, 0.0, 100.0, 100.0),
+            rect(30.0, 30.0, 40.0, 40.0),
+        ])],
+    ));
+    eprintln!(
+        "c15 M3 solid fill (not asserted): estimate OFF {:.1} s ON {:.1} s; run-up ON {run_up:.2} mm",
+        off.planned_s, on.planned_s
+    );
+}
+
+/// Criterion 15 (dynamic mode, M4; Frage 556 B): an outer and an inner shape in one Engrave
+/// operation, the estimate with Optimise ON against OFF.
 #[test]
 fn criterion_15_outer_and_inner_shape_on_is_not_slower_than_off() {
     let fixture = |optimise: bool| {
         let mut page = new_page();
+        page.values().laser_mode = true;
         page.operation(
             Engrave,
             "Engrave 1",
@@ -509,4 +625,37 @@ fn criterion_15_outer_and_inner_shape_on_is_not_slower_than_off() {
         on.all.mm - on.burning.mm
     );
     assert!(on.planned_s <= off.planned_s, "ON must not be slower");
+}
+
+/// Criterion 15 (M4): the solid fill without gaps, outer 100 x 100 mm with the inner 40 x 40 mm
+/// hole in one leaf, line spacing 0.1 mm; the estimate with Optimise ON never above OFF.
+#[test]
+fn criterion_15_solid_fill_in_m4_on_is_not_slower_than_off() {
+    let fill = |optimise: bool| {
+        let mut page = new_page();
+        page.values().laser_mode = true;
+        page.operation(
+            Engrave,
+            "Engrave 1",
+            engrave(1, 0.1),
+            hatch_options(optimise, 2),
+            vec![leaf(vec![
+                rect(0.0, 0.0, 100.0, 100.0),
+                rect(30.0, 30.0, 40.0, 40.0),
+            ])],
+        );
+        measure(&job_of(&page))
+    };
+    let off = fill(false);
+    let on = fill(true);
+    eprintln!(
+        "c15 M4 solid fill estimate OFF {:.1} s ON {:.1} s",
+        off.planned_s, on.planned_s
+    );
+    assert!(
+        on.planned_s <= off.planned_s,
+        "ON {} s, OFF {} s",
+        on.planned_s,
+        off.planned_s
+    );
 }
