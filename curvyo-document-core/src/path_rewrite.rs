@@ -48,6 +48,15 @@ impl Document {
         rewrites: &[PathRewrite],
         label: &'static str,
     ) -> Result<(), PathEditError> {
+        self.check_rewrites(rewrites)?;
+        self.write_rewrites(rewrites)?;
+        self.commit_with_label(label);
+        Ok(())
+    }
+
+    /// Checks `rewrites` against the document without writing (see
+    /// [`Document::rewrite_outlines`] for the errors).
+    pub(crate) fn check_rewrites(&self, rewrites: &[PathRewrite]) -> Result<(), PathEditError> {
         for rewrite in rewrites {
             let path = self.path(rewrite.path).ok_or(PathEditError::NoSuchPath)?;
             if !path.curve_kind.is_bezier() {
@@ -98,6 +107,11 @@ impl Document {
                 elsewhere.extend(old.anchors.iter().map(|a| a.id));
             }
         }
+        Ok(())
+    }
+
+    /// Writes rewrites that [`Document::check_rewrites`] accepted, uncommitted.
+    pub(crate) fn write_rewrites(&self, rewrites: &[PathRewrite]) -> Result<(), PathEditError> {
         for rewrite in rewrites {
             // invariant: the path was found and is a path above.
             #[allow(clippy::unwrap_used)]
@@ -130,7 +144,6 @@ impl Document {
                 }
             }
         }
-        self.commit_with_label(label);
         Ok(())
     }
 }
