@@ -12,6 +12,8 @@
 
 #![allow(clippy::unwrap_used, clippy::cast_precision_loss, missing_docs)]
 
+use std::fmt::Write as _;
+
 use curvyo_document_core::{AnchorKind, Point, Vec2};
 use curvyo_geometry_core::{RoundAnchor, round_outline};
 #[cfg(target_arch = "wasm32")]
@@ -63,13 +65,16 @@ fn render() -> String {
     ] {
         let result = round_outline(&anchors, true, &selected, amount, chamfer);
         let s = result.stats;
-        text.push_str(&format!(
-            "# {name} rounded {} limited {} smallest {:.9} short {} not {}\n",
+        writeln!(
+            text,
+            "# {name} rounded {} limited {} smallest {:.9} short {} not {}",
             s.rounded, s.limited, s.smallest_limited_mm, s.too_short, s.not_corners
-        ));
+        )
+        .unwrap();
         for n in &result.nodes {
-            text.push_str(&format!(
-                "{:?} {:.9} {:.9} {:.9} {:.9} {:.9} {:.9} {:?}\n",
+            writeln!(
+                text,
+                "{:?} {:.9} {:.9} {:.9} {:.9} {:.9} {:.9} {:?}",
                 n.source,
                 n.point.x,
                 n.point.y,
@@ -78,7 +83,8 @@ fn render() -> String {
                 n.handle_out.x,
                 n.handle_out.y,
                 n.kind
-            ));
+            )
+            .unwrap();
         }
     }
     text

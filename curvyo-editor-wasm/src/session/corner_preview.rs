@@ -217,11 +217,8 @@ impl Session {
         } else {
             "round_corners"
         };
-        outcome.applied = self.recording(|this| {
-            this.document
-                .rewrite_outlines(&plan.rewrites, name)
-                .is_ok()
-        });
+        outcome.applied =
+            self.recording(|this| this.document.rewrite_outlines(&plan.rewrites, name).is_ok());
         outcome
     }
 

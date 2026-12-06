@@ -31,7 +31,7 @@ fn session_with_corners() -> Session {
     let document = Document::new(1);
     let anchors: Vec<NewAnchor> = (0..202_u64)
         .map(|i| {
-            let x = ((i + 1) / 2) as f64 * 2.0;
+            let x = i.div_ceil(2) as f64 * 2.0;
             let y = if (i / 2) % 2 == 0 { 0.0 } else { 2.0 };
             NewAnchor::corner(AnchorId::new(1, i), Point::new(x, y))
         })
