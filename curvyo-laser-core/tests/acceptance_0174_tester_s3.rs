@@ -306,8 +306,10 @@ fn criterion_18_the_estimate_counts_all_passes() {
     );
 }
 
-/// Criterion 20: the overscan at each end of a joined run is min(v²/(2a), 10 mm) with Optimise ON
-/// (10.00 mm at F20000, 0.07 mm at F1000), and today's 1.111 mm with Optimise OFF at 2 %.
+/// Criterion 20: the overscan at each end of a joined run with Optimise ON is min(v²/(2a), 10 mm)
+/// in constant mode, M3 (10.00 mm at F20000, 0.07 mm at F1000), and today's short lead in dynamic
+/// mode, M4 (1.111 mm at F20000 and 2 %, proportional to the percent); today's 1.111 mm with
+/// Optimise OFF at 2 %.
 #[test]
 fn criterion_20_overscan_is_run_up_capped_at_ten_millimetres_with_optimise_on() {
     let lead_lengths = |job: &Job| -> Vec<f64> {
@@ -319,8 +321,9 @@ fn criterion_20_overscan_is_run_up_capped_at_ten_millimetres_with_optimise_on() 
             .map(Segment::length_mm)
             .collect()
     };
-    let job_at = |optimise: bool, feed: u32| {
+    let job_in = |optimise: bool, feed: u32, laser_mode: bool, percent: u64| {
         let mut page = new_page();
+        page.values().laser_mode = laser_mode;
         let settings = settings(
             Engrave,
             json!({"main": {"power_pct": 80.0, "speed_mm_min": feed, "passes": 1, "interval_mm": 0.1}}),
@@ -329,11 +332,12 @@ fn criterion_20_overscan_is_run_up_capped_at_ten_millimetres_with_optimise_on() 
             Engrave,
             "Engrave 1",
             settings,
-            hatch_options(optimise, 2),
+            hatch_options(optimise, percent),
             vec![leaf(vec![rect(0.0, 0.0, 50.0, 1.0)])],
         );
         job_of(&page)
     };
+    let job_at = |optimise: bool, feed: u32| job_in(optimise, feed, false, 2);
     let fast = lead_lengths(&job_at(true, 20000));
     assert!(fast.len() >= 2, "lead-in and lead-out found");
     for len in &fast {
@@ -348,6 +352,13 @@ fn criterion_20_overscan_is_run_up_capped_at_ten_millimetres_with_optimise_on() 
     assert_ne!(off.len(), 0);
     for len in &off {
         assert!((len - 1.111).abs() <= 0.01, "OFF overscan {len} mm");
+    }
+    for (percent, mm) in [(2, 1.111), (4, 2.222)] {
+        let dynamic = lead_lengths(&job_in(true, 20000, true, percent));
+        assert_ne!(dynamic.len(), 0);
+        for len in &dynamic {
+            assert!((len - mm).abs() <= 0.01, "M4 {percent} % overscan {len} mm");
+        }
     }
 }
 
@@ -401,12 +412,13 @@ fn criterion_21_estimate_uses_acceleration_for_the_two_examples() {
     );
 }
 
-/// Criterion 22: the median run of a 0.56 mm burn with 10 mm overscan each side reads 12200
-/// mm/min; a long run shows no warning.
+/// Criterion 22: the median run of a 0.56 mm burn with 10 mm overscan each side (constant mode,
+/// M3, criterion 20) reads 12200 mm/min; a long run shows no warning.
 #[test]
 fn criterion_22_effective_feed_warning_value_and_hidden_case() {
     let built_for = |width: f64| {
         let mut page = new_page();
+        page.values().laser_mode = false;
         page.operation(
             Engrave,
             "Engrave 1",
@@ -471,7 +483,6 @@ fn criterion_24_patch_sheet_benchmark_against_optimise_off() {
 
 /// Criterion 15 (checked independently, expected to fail per the lead's note): an outer and an
 /// inner shape in one Engrave operation, the estimate with Optimise ON against OFF.
-#[ignore = "Frage 556 OVERSCAN-DYNAMIC open: ON is slower than OFF on fills without gaps"]
 #[test]
 fn criterion_15_outer_and_inner_shape_on_is_not_slower_than_off() {
     let fixture = |optimise: bool| {

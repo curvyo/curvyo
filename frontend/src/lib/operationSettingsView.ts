@@ -237,6 +237,9 @@ export interface HatchOptions {
   overscanPct: number;
   /** `null` on an Image operation: Optimise belongs to the Engrave kinds (`specs/0174`). */
   optimise: boolean | null;
+  /** Overscanning is greyed: Optimise is on and the machine runs in constant laser mode
+   * (`specs/0174` criterion 20, Frage 556 B). */
+  overscanGreyed: boolean;
 }
 
 /** A material of the pick. */
@@ -337,7 +340,8 @@ function asHatch(value: unknown): HatchOptions | null | undefined {
     typeof value.bidirectional !== "boolean" ||
     !finite(value.scan_angle_deg) ||
     !whole(value.overscan_pct) ||
-    (value.optimise !== null && typeof value.optimise !== "boolean")
+    (value.optimise !== null && typeof value.optimise !== "boolean") ||
+    typeof value.overscan_greyed !== "boolean"
   ) {
     return undefined;
   }
@@ -347,6 +351,7 @@ function asHatch(value: unknown): HatchOptions | null | undefined {
     scanAngleDeg: value.scan_angle_deg,
     overscanPct: value.overscan_pct,
     optimise: value.optimise,
+    overscanGreyed: value.overscan_greyed,
   };
 }
 

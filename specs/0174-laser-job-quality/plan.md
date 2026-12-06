@@ -70,6 +70,15 @@ new `job_sweep_order.rs` one sweep against object by object and Passes; `job_pla
 - [x] Settings block line and summary; Optimise toggle, Scan angle to row 2, Overscanning
       greyed "Optimise is on" (11, 20, LQ5 to LQ9)
 
+### Frage 556 B (criteria 15, 20, 22; implementer, 2026-12-07)
+- [x] Optimise ON in dynamic laser mode (M4): the piece-end overscan is the Overscanning %
+      short lead as with OFF; `min(v²/2a, 10 mm)` only in constant mode (M3) (20)
+- [x] Overscanning greyed only with Optimise ON in M3 (`overscan_greyed` in the options view),
+      editable in M4 (20, LQ7)
+- [x] Effective feed with the M4 lead; the 10 mm case in M3 (22)
+- [x] Outer and inner shape and solid fill ON <= OFF in M4 (15); in M3 ON stays slower with
+      criterion 20's run-up (reported, own test ignored with the numbers)
+
 ## Validation
 
 Per-crate `cargo nextest run --workspace -E 'package(<crate>)'`, clippy, then `npm run build:wasm`,

@@ -43,7 +43,7 @@ export function OptionFieldView({ field, row, tools, onReturnFocus }: OptionFiel
 }
 
 /** A field greyed in place at 40 % with its value kept, its Tab stop and a two-line tooltip of its
- * name and cause (Overscanning while Optimise is on, `specs/0174` LQ7; the `0118` W62 look). */
+ * name and cause (Overscanning while Optimise is on in constant laser mode, `specs/0174` LQ7; the `0118` W62 look). */
 function GreyedField({ field, cause }: { field: OptionField & { shown: string }; cause: string }) {
   return (
     <Tooltip side="left" content={<><div>{field.label}</div><div className="text-muted-foreground">{cause}</div></>}>
@@ -87,7 +87,7 @@ function OptionToggleView({ toggle, row, tools }: { toggle: OptionToggle; row: O
  * The lower part of an unfolded row (`specs/0111-laser-operation-tools` `ux-notes.md` 6.3): under
  * a hairline, the Burns row on every kind but Image (`specs/0166`), then for Engrave and Engrave +
  * Outline a row of the Crosshatch, Bidirectional fill and Optimise toggles, then Scan angle,
- * Overscanning (greyed while Optimise is on) and Z offset each on its own row (`specs/0174` LQ5
+ * Overscanning (greyed while Optimise is on in constant laser mode) and Z offset each on its own row (`specs/0174` LQ5
  * to LQ7); Z offset alone for the other kinds. Z offset is
  * absent, not disabled, without a motorised Z axis; with nothing to show the hairline goes too.
  */

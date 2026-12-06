@@ -39,6 +39,7 @@
             "bidirectional": true,
             "crosshatch": false,
             "optimise": true,
+            "overscan_greyed": false,
             "overscan_pct": 2,
             "scan_angle_deg": 0.0
           },

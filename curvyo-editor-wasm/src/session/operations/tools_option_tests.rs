@@ -248,12 +248,30 @@ fn optimise_toggles_and_the_effective_feed_line_follows_the_plan() {
             .unwrap()
     };
     assert_eq!(hatch(&f.s).optimise, Some(true));
-    // Two 10 mm squares 10 mm apart joined into one 30 mm piece with 10 mm on each side: 50 mm
-    // from rest to rest at 2000 mm/s² peaks at 18974 mm/min.
+    // Dynamic mode (M4, the default, Frage 556 B): Overscanning applies and stays editable; the
+    // 30 mm piece with today's 1.111 mm on each side peaks at 15229 mm/min.
+    assert!(!hatch(&f.s).overscan_greyed);
     let line = |s: &crate::session::Session| row(s, "Engrave 1").settings.unwrap().effective_feed;
     assert_eq!(
         line(&f.s).as_deref(),
-        Some("Effective feed about 19000 mm/min.")
+        Some("Effective feed about 15200 mm/min.")
+    );
+    assert_eq!(
+        f.s.edit_operation_option(engrave, "overscan", 4.0),
+        Ok(true)
+    );
+    assert_eq!(hatch(&f.s).overscan_pct, 4);
+    assert_eq!(
+        f.s.edit_operation_option(engrave, "overscan", 2.0),
+        Ok(true)
+    );
+    // Constant mode (M3): Overscanning greyed; no gap is joined, so each 10 mm span runs with
+    // 10 mm on each side: 30 mm from rest to rest at 2000 mm/s² peaks at 14697 mm/min.
+    f.s.set_machine_laser_mode(false);
+    assert!(hatch(&f.s).overscan_greyed);
+    assert_eq!(
+        line(&f.s).as_deref(),
+        Some("Effective feed about 14700 mm/min.")
     );
     assert_eq!(
         f.s.edit_operation_option(engrave, "optimise", 0.0),
@@ -261,6 +279,7 @@ fn optimise_toggles_and_the_effective_feed_line_follows_the_plan() {
     );
     assert_eq!(undo_label(&mut f.s), "Edit settings");
     assert_eq!(hatch(&f.s).optimise, Some(false));
+    assert!(!hatch(&f.s).overscan_greyed);
     assert_eq!(
         op_named(&f.s, "Engrave 1").options.unwrap()["optimise"],
         false

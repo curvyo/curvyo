@@ -11,7 +11,7 @@ use crate::job_input::{PointUm, Ring, um_of_mm};
 use crate::job_numbers::{BlockNumbers, RunNumbers};
 use crate::job_plan::{Plan, PlannedPath};
 use crate::job_raster_rows::Sweep;
-use crate::machine_profile::{OriginCorner, ProfileValues};
+use crate::machine_profile::{FeedRate, OriginCorner, ProfileValues};
 use crate::operation_kind::OperationKind;
 use crate::operation_settings::Role;
 use crate::output_settings::Start;
@@ -440,9 +440,14 @@ fn room(at: f64, u: f64, size: f64) -> f64 {
     }
 }
 
-/// The run-out length in µm: `overscan % × v² / (2 a)` with `v` the feed in mm/s.
+/// The run-out length in µm of `numbers`: [`percent_lead_um`] at its feed.
 pub(crate) fn run_out_um(overscan_percent: u8, numbers: RunNumbers) -> f64 {
-    let v = f64::from(numbers.feed.get()) / 60.0;
+    percent_lead_um(overscan_percent, numbers.feed)
+}
+
+/// The short lead in µm of Overscanning: `overscan % × v² / (2 a)` with `v` the feed in mm/s.
+pub(crate) fn percent_lead_um(overscan_percent: u8, feed: FeedRate) -> f64 {
+    let v = f64::from(feed.get()) / 60.0;
     f64::from(overscan_percent) / 100.0 * v * v / (2.0 * RUN_OUT_ACCELERATION) * 1000.0
 }
 

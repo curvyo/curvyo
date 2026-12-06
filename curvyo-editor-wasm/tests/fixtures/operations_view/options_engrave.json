@@ -16,7 +16,7 @@
   "pick": [],
   "rows": [
     {
-      "accessible_name": "Engrave 1, run 1, 37 s",
+      "accessible_name": "Engrave 1, run 1, 34 s",
       "burn": {
         "defaults": [
           "path"
@@ -44,7 +44,7 @@
       "output": true,
       "run": {
         "digit": 1,
-        "time": "37 s"
+        "time": "34 s"
       },
       "section": "marking",
       "settings": {
@@ -61,6 +61,7 @@
             "bidirectional": false,
             "crosshatch": true,
             "optimise": true,
+            "overscan_greyed": false,
             "overscan_pct": 5,
             "scan_angle_deg": 15.0
           },
