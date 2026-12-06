@@ -4,9 +4,9 @@
 
 use curvyo_document_core::{AnchorId, NodeId, PathSnapshot, Style};
 use curvyo_ui_core::{
-    NODE_COPY_NEED_TWO_NOTICE, NODE_COPY_UNSUPPORTED_NOTICE, NodeCopy, PASTE_FAILED_NOTICE,
-    READ_ONLY_GROUP_PASTE_NOTICE, nodes_copied_announcement, nodes_pasted_announcement,
-    single_nodes_notice, take_node_copy, target_refusal_notice,
+    NEW_PATH_PASTED_ANNOUNCEMENT, NODE_COPY_NEED_TWO_NOTICE, NODE_COPY_UNSUPPORTED_NOTICE,
+    NodeCopy, PASTE_FAILED_NOTICE, READ_ONLY_GROUP_PASTE_NOTICE, nodes_copied_announcement,
+    nodes_pasted_announcement, single_nodes_notice, take_node_copy, target_refusal_notice,
 };
 
 use super::clipboard::NodesHeld;
@@ -173,7 +173,7 @@ impl Session {
             created
         });
         if created.is_ok() {
-            self.say("status", "", nodes_pasted_announcement(copy.node_count()));
+            self.say("status", "", NEW_PATH_PASTED_ANNOUNCEMENT.to_owned());
             true
         } else {
             self.say("refusal", PASTE_FAILED_NOTICE, "");
