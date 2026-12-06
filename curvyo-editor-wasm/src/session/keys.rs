@@ -126,6 +126,9 @@ pub enum KeyOutcome {
     /// Enter started text edit mode (`specs/0074-text-objects` criterion 10): the host focuses
     /// the input sink.
     TextEditStarted,
+    /// Ctrl+Delete or Ctrl+Backspace deleted the nodes keeping the shape (`0172` criterion 86);
+    /// the notice, if any, is in [`Session::take_node_delete_notice`].
+    DeletedKeepShape,
     /// Tab or Shift+Tab selected another node of the Node tool's editing set (`0172` criterion
     /// 83); the pan, if any, is done.
     NodeStepped,
@@ -151,6 +154,7 @@ impl KeyOutcome {
             Self::TextEditStarted => "text-edit",
             Self::Consumed => "consumed",
             Self::NodeStepped => "node-step",
+            Self::DeletedKeepShape => "deleted-keep-shape",
             Self::FocusPosition => "focus-position",
             Self::ToolChanged => "tool",
             Self::EntryOpened => "entry",
@@ -442,6 +446,10 @@ impl Session {
                 KeyOutcome::Consumed
             }
             KeyAction::OpenEntry(key) => self.open_entry_key(key),
+            KeyAction::DeleteKeepShape => {
+                self.node_delete_keep_shape();
+                KeyOutcome::DeletedKeepShape
+            }
             KeyAction::Delete => {
                 self.delete_selected();
                 KeyOutcome::Deleted

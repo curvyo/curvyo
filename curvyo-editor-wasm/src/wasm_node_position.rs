@@ -40,6 +40,16 @@ impl WasmSession {
         self.session.node_position_set(axis, text)
     }
 
+    /// Delete, keep shape (the bar's button); whether the document changed.
+    pub fn node_delete_keep_shape(&mut self) -> bool {
+        self.session.node_delete_keep_shape()
+    }
+
+    /// The notice of the last Delete, keep shape, once (see `Session::take_node_delete_notice`).
+    pub fn take_node_delete_notice(&mut self) -> String {
+        self.session.take_node_delete_notice()
+    }
+
     /// The Divide into value, 2 to 20.
     #[must_use]
     pub fn node_divide_parts(&self) -> usize {
