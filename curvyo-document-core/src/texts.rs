@@ -173,6 +173,33 @@ impl Document {
         layout: &TextLayoutValues,
         chars: &TextChars,
     ) -> Result<NodeId, TextEditError> {
+        self.create_text_styled(
+            string,
+            font,
+            size,
+            placement,
+            layout,
+            chars,
+            &Style::default(),
+        )
+    }
+
+    /// [`Document::create_text_with_chars`] with the paint `style` the text starts with (a text
+    /// made with the Text tool, `0074` criterion 34), in the same one commit.
+    ///
+    /// # Errors
+    /// As [`Document::create_text`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_text_styled(
+        &self,
+        string: &str,
+        font: &FontRef,
+        size: Length,
+        placement: Affine,
+        layout: &TextLayoutValues,
+        chars: &TextChars,
+        style: &Style,
+    ) -> Result<NodeId, TextEditError> {
         if string.is_empty() {
             return Err(TextEditError::Empty);
         }
@@ -192,7 +219,7 @@ impl Document {
             layout: layout.held(),
             chars: chars.clone(),
             placement,
-            style: Style::default(),
+            style: style.clone(),
             outline: None,
             on_path: None,
             source: None,

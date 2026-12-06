@@ -240,6 +240,7 @@ fn criterion_11_a_text() {
     s.set_tool(Tool::Select);
     s.selection.set(&[id]);
     s.set_stroke_paint(true);
+    s.set_fill_paint(false);
     s.set_style_text(StyleField::StrokeWidth, "0.5").unwrap();
     s.selection.set(&[]);
     assert_stroke_to_path_parity(s, id, true);

@@ -553,13 +553,14 @@ impl TextEdit {
         match self.target {
             EditTarget::New if string.is_empty() => Ok(Finished::Nothing),
             EditTarget::New => document
-                .create_text_with_chars(
+                .create_text_styled(
                     string,
                     &self.font,
                     self.size,
                     self.placement,
                     &self.layout,
                     &chars,
+                    &self.style,
                 )
                 .map(Finished::Created),
             EditTarget::Existing(_) if (string, &chars) == (&self.original.0, &self.original.1) => {

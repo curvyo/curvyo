@@ -196,6 +196,9 @@ fn ac26_out_of_range_refuses() {
 fn ac25_a_missing_face_refuses() {
     let mut session = with_text("Name");
     let id = texts(&session)[0].id;
+    // A new text has no stroke (`0074` criterion 34); the command works on a stroke.
+    select(&mut session, &[id]);
+    session.set_stroke_paint(true);
     let lost = curvyo_document_core::FontRef {
         family: "Lost Serif".to_owned(),
         style: "Bold".to_owned(),

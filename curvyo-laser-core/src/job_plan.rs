@@ -24,7 +24,6 @@ use crate::job_raster_rows::Sweep;
 use crate::job_raster_work::SweepCache;
 use crate::job_sweep::Area;
 use crate::job_sweep_order::{HatchRun, order_hatch};
-use crate::operation_burn::stroke_outline;
 use crate::operation_cut_out::cut_out_contours;
 use crate::operation_kind::OperationKind;
 use crate::operation_options::hatches;
@@ -216,9 +215,10 @@ fn push_run(
     }
 }
 
-/// The hatch of an Engrave block with Optimise ON (`specs/0174` J5 to J8, J10): path areas, then
-/// stroke areas (Frage 467 B: never merged, Proposal), each group on its grid in the cheaper
-/// order with every pass; the line units after them run object-major.
+/// The hatch of an Engrave block with Optimise ON (`specs/0174` J5 to J8, J10): the fill and the
+/// stroke areas of the block on one grid (they share the operation's settings), in the cheaper
+/// of one sweep and object by object with every pass; the line units after them run
+/// object-major.
 fn optimised_hatch(
     areas: &[Area],
     numbers: &BlockNumbers,
@@ -238,13 +238,7 @@ fn optimised_hatch(
         passes: u32::from(main.passes.get()),
         overscan: numbers.options.overscan,
     };
-    let (strokes, paths): (Vec<Area>, Vec<Area>) = areas
-        .iter()
-        .cloned()
-        .partition(|area| area.outline >= stroke_outline(0));
-    let mut out = order_hatch(&paths, &run, motion, head);
-    out.extend(order_hatch(&strokes, &run, motion, head));
-    out
+    order_hatch(areas, &run, motion, head)
 }
 
 /// `paths` with each object (consecutive paths of one node) run `passes` times in a row
@@ -449,3 +443,7 @@ impl PlanCache {
         self.entries.is_empty()
     }
 }
+
+#[cfg(test)]
+#[path = "job_plan_tests.rs"]
+mod tests;
