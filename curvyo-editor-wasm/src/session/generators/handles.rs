@@ -225,6 +225,7 @@ impl Session {
                 frame: plan.snapshot.frame,
                 overlay: true,
                 refused: false,
+                edit: None,
             });
             if let Some(drag) = self.generators.knobs.drag.as_mut() {
                 drag.asked = asked;
