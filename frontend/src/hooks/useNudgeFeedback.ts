@@ -24,6 +24,9 @@ export interface NudgeFeedback {
   onNudge: (session: NudgeSource, newRun: boolean) => void;
   /** Ctrl+A selected `count` objects. */
   onSelectAll: (count: number) => void;
+  /** Speaks `text` in the canvas's hidden region, in every tool (copy, paste and duplicate,
+   * `specs/0175-editing-basics` UX notes §8). */
+  announce: (text: string) => void;
   /** Escape was pressed: the readout goes at once, the step is still announced. */
   onEscape: () => void;
   /** An undo or redo started: the nudge step it takes back is over, its readout and
@@ -122,5 +125,5 @@ export function useNudgeFeedback(): NudgeFeedback {
     [],
   );
 
-  return { readout, announcement, onNudge, onSelectAll, onEscape, onHistory, onKeyUp };
+  return { readout, announcement, onNudge, onSelectAll, announce, onEscape, onHistory, onKeyUp };
 }
