@@ -44,11 +44,11 @@ fn text(s: &mut Session) -> String {
 #[test]
 fn locked_and_hidden_objects_are_skipped_and_counted() {
     let d = Document::new(1);
-    let (a, b, c) = (rect(&d, 0.0), rect(&d, 40.0), rect(&d, 80.0));
+    let (kept, locked, hidden) = (rect(&d, 0.0), rect(&d, 40.0), rect(&d, 80.0));
     let mut s = open(&d);
     assert_eq!(s.selected_object_count(), 3);
-    s.document.set_node_locked(&[b], true).unwrap();
-    s.document.set_node_visible(&[c], false).unwrap();
+    s.document.set_node_locked(&[locked], true).unwrap();
+    s.document.set_node_visible(&[hidden], false).unwrap();
     assert_eq!(chord(&mut s, "c"), KeyOutcome::CopiedMarker);
     assert_eq!(
         text(&mut s),
@@ -67,7 +67,7 @@ fn locked_and_hidden_objects_are_skipped_and_counted() {
     );
     let ids = s.document.object_ids();
     assert_eq!(ids.len(), 4);
-    assert!(ids.contains(&a));
+    assert!(ids.contains(&kept));
 }
 
 #[test]
