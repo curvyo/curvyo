@@ -137,6 +137,8 @@ function pickProject(kind: string): Promise<OpenPayload | null> {
 const FORMATS_KEY = "curvyo.document-formats";
 /** The browser keeps `extensions.toml` here (ADR 0034 §6). */
 const EXTENSIONS_KEY = "curvyo.extensions";
+/** The browser keeps `preferences.toml` here (`specs/0175-editing-basics` criterion 19). */
+const PREFERENCES_KEY = "curvyo.preferences";
 /** The machine profile records, one entry per profile (`curvyo.machines/<id>`), and the last
  * pick of this browser (ADR 0038 §1, §6). */
 export const MACHINES_PREFIX = "curvyo.machines/";
@@ -288,6 +290,8 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
   import_formats_file: () => pickTextFile(),
   read_extensions_file: () => readStored(EXTENSIONS_KEY),
   write_extensions_file: (args) => window.localStorage.setItem(EXTENSIONS_KEY, String(args?.text)),
+  read_preferences_file: () => readStored(PREFERENCES_KEY),
+  write_preferences_file: (args) => window.localStorage.setItem(PREFERENCES_KEY, String(args?.text)),
   // The connector row says "Needs the desktop app" in the browser and never calls these
   // (`specs/0064-machine-connector`, UX notes §9).
   // The recovery copies live in this browser's IndexedDB (`recoveryStore`'s browser store), never

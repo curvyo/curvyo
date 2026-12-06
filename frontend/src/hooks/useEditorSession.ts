@@ -87,6 +87,7 @@ import { handwriting, subscribeHandwriting } from "@/lib/handwriting";
 import { clipboardChord, newCopyMarker, writeCopyMarker } from "@/lib/clipboardCopy";
 import { NOTHING_SELECTED_HINT, REFUSAL_NOTICE_MS, STATUS_NOTICE_MS, parseClipboardNotice } from "@/lib/clipboardText";
 import { writeImageCopy } from "@/lib/imageCopyWrite";
+import { applyPreferences } from "@/lib/preferencesFile";
 
 /** The canvas's backing-buffer size for a CSS size at the window's current
  * `devicePixelRatio` (`backingBufferFor`; the perf build's ablation can lower the ratio). */
@@ -1669,6 +1670,9 @@ export function useEditorSession(
         // A shared workspace's link goes on with the next document (`specs/0095-workspace`), and
         // so does the pen window's link (`specs/0158-pen-display` slice 2a criterion 12).
         moveWorkspaceLink(sessionRef.current, session);
+        // Per-user preferences (`0175` criterion 19): a session made elsewhere (a synced workspace)
+        // gets them as well; the value follows the person, not the document.
+        applyPreferences(session);
         // The values last used per generator kind live in the editor's session; the next one
         // takes them over, as opaque JSON that is never stored (`specs/0151` criterion 12).
         const memory = sessionRef.current?.generator_memory_json();

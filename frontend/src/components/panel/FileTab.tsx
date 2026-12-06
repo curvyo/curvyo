@@ -36,6 +36,8 @@ interface FileTabProps {
   exportSvg?: ReactNode;
   /** The Credits block (`specs/0138` criterion 4), 12 px below the export options. */
   credits?: ReactNode;
+  /** The Preferences group (`specs/0175-editing-basics` UX notes §4), directly before Extensions. */
+  preferences?: ReactNode;
   /** The Extensions group (`specs/0093` UX notes §7), at the end of the tab. */
   extensions?: ReactNode;
   /** The Workspace section (`specs/0095-workspace` `ux-notes.md` section 1), appended below Export
@@ -66,6 +68,7 @@ export function FileTab({
   onReturnFocus,
   exportSvg,
   credits,
+  preferences,
   extensions,
   workspace,
   recovery,
@@ -107,6 +110,7 @@ export function FileTab({
           <CommandButton command="quit" label="Quit" icon={Power} {...buttonProps} />
         </>
       ) : null}
+      {preferences}
       {extensions}
       {diagnostics}
       <p className={`${desktop ? "mt-3" : "mt-4"} flex items-baseline justify-between text-xs text-[var(--panel-muted-fg)]`}>

@@ -22,6 +22,7 @@ import type { OperationToolsApi } from "@/hooks/useOperationTools";
 import type { FixturesApi } from "@/hooks/useFixtures";
 import type { OperationsApi } from "@/hooks/useOperations";
 import { ExtensionsGroup } from "@/components/panel/ExtensionsGroup";
+import { PreferencesGroup } from "@/components/panel/PreferencesGroup";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
 import { contributionOf } from "@/workbenches/registry";
 import { KindChip } from "@/components/KindChip";
@@ -593,6 +594,9 @@ export function PropertiesPanel({
                   />
                 }
                 credits={<CreditsBlock getSession={getSession} revision={editor.syncRevision} />}
+                preferences={
+                  <PreferencesGroup getSession={getSession} revision={editor.syncRevision} onReturnFocus={returnFocus} />
+                }
                 extensions={<ExtensionsGroup workbenches={workbenches} />}
                 diagnostics={<PenDisplaySection />}
                 workspace={
