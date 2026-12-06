@@ -19,10 +19,11 @@ import { IS_DESKTOP, isSetClipChord } from "@/lib/clipText";
 import { type ClonesApi, useClones } from "@/hooks/useClones";
 import { type CentreLinesApi, useCentreLines } from "@/hooks/useCentreLines";
 import { type NodePositionApi, useNodePosition } from "@/hooks/useNodePosition";
+import { useNodeBarState } from "@/hooks/useNodeBarState";
 import { type SimplifyApi, useSimplify } from "@/hooks/useSimplify";
 import { type SmallPathsApi, useSmallPaths } from "@/hooks/useSmallPaths";
 import { type SmartSimplifyApi, useSmartSimplify } from "@/hooks/useSmartSimplify";
-import { simplifyChordAllowed } from "@/lib/nodeEditText";
+import { cleanUpNoticeText, keepShapeNoticeText, simplifyChordAllowed } from "@/lib/nodeEditText";
 import { type StrokeToPathApi, useStrokeToPath } from "@/hooks/useStrokeToPath";
 import { type RecogniseApi, useRecognise } from "@/hooks/useRecognise";
 import { type TilingApi, useTiling } from "@/hooks/useTiling";
@@ -915,6 +916,16 @@ export interface EditorSession {
    * criterion 6), for the notice. */
   splitSelected: () => string;
   insertSelected: () => void;
+  /** Insert nodes (`0172` criterion 85): divides the selected segments into Divide-into parts. */
+  insertNodes: () => void;
+  /** The Divide into value and its setter (the session's answer: "ok", "invalid:number" or
+   * "invalid:range"). */
+  divide: { parts: number; commit: (text: string) => string };
+  /** Delete, keep shape (`0172` criterion 86): the text of its notice, `null` when none. */
+  deleteKeepShape: () => string | null;
+  /** Clean up (`0172` criterion 87): shown while the selection holds a path; the text of its
+   * notice, `null` when none. */
+  cleanUp: { shown: boolean; press: () => string | null };
   /** Acceptance criterion 6's "remove rounding" action. */
   removeCornerRounding: () => void;
   /** The Select tool's "Scale stroke width" switch
@@ -1437,6 +1448,7 @@ export function useEditorSession(
   const centreLines = useCentreLines(getSession, syncFromSession);
   const simplify = useSimplify(getSession, syncFromSession);
   const nodePosition = useNodePosition(getSession, syncFromSession, syncRevision);
+  const { divideParts, cleanUpShown } = useNodeBarState(getSession, syncRevision);
   useEffect(() => {
     refreshSimplifyRef.current = simplify.refresh;
   }, [simplify.refresh]);
@@ -2122,6 +2134,35 @@ export function useEditorSession(
   const insertSelected = useCallback(() => {
     sessionRef.current?.insert_selected();
     syncFromSession();
+  }, [syncFromSession]);
+
+  const insertNodes = useCallback(() => {
+    sessionRef.current?.node_insert_nodes();
+    syncFromSession();
+  }, [syncFromSession]);
+
+  const commitDivide = useCallback(
+    (text: string): string => {
+      const result = sessionRef.current?.node_divide_set(text) ?? "invalid:number";
+      syncFromSession();
+      return result;
+    },
+    [syncFromSession],
+  );
+
+  const deleteKeepShape = useCallback((): string | null => {
+    const session = sessionRef.current;
+    if (!session) return null;
+    session.node_delete_keep_shape();
+    const text = keepShapeNoticeText(session.take_node_delete_notice(), session.display_unit());
+    syncFromSession();
+    return text;
+  }, [syncFromSession]);
+
+  const pressCleanUp = useCallback((): string | null => {
+    const result = sessionRef.current?.clean_up() ?? "refused;locked:0;hidden:0";
+    syncFromSession();
+    return cleanUpNoticeText(result);
   }, [syncFromSession]);
 
   const removeCornerRounding = useCallback(() => {
@@ -3284,6 +3325,12 @@ export function useEditorSession(
       if (outcome === "focus-position") {
         nodePosition.requestFocus();
       }
+      if (outcome === "deleted-keep-shape") {
+        const text = keepShapeNoticeText(session.take_node_delete_notice(), session.display_unit());
+        if (text !== null) {
+          history.showNotice(text, 5000, "canvas", text.startsWith("Not deleted") ? "alert" : "status");
+        }
+      }
       if (outcome === "select-all") {
         onSelectAll(session.selection_count());
       } else if (outcome === "nudge" || outcome === "nudge-new") {
@@ -3580,6 +3627,10 @@ export function useEditorSession(
     joinSelected,
     splitSelected,
     insertSelected,
+    insertNodes,
+    divide: { parts: divideParts, commit: commitDivide },
+    deleteKeepShape,
+    cleanUp: { shown: cleanUpShown, press: pressCleanUp },
     removeCornerRounding,
     scaleStrokeWidth,
     setScaleStrokeWidth,

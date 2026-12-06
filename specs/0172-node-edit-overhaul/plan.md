@@ -472,7 +472,7 @@ exports), `frontend`, `tests/fixtures/node_edit/`.
   bar, shown when the selection holds a path at any depth), context-menu entries, Node tool tooltip "Delete node
   (Delete)"; pen window unchanged. Tests `node_edit_divide_clean_up.test.ts`: field messages, dimmed reasons, absent
   under a bar. (AC 85 to 87, 98)
-- [ ] 5b.12 `[H]` Docs rows (UX 24), spec rows, plan checkboxes.
+- [x] 5b.12 `[H]` Docs rows (UX 24), spec rows, plan checkboxes.
 
 **Sequential:** 5b.1 and 5b.2 first (and each before the task that uses them: 5b.5 after 5b.1, 5b.8 after 5b.2); the
 rest in order; 5b.10 after 5b.9.

@@ -1135,11 +1135,21 @@ function SelectDirection({
       return counts;
     },
   };
+  const wrappedReduce: NodeActions["reduce"] = reduce && {
+    ...reduce,
+    cleanUp: () => {
+      const text = reduce.cleanUp?.() ?? null;
+      if (text !== null) {
+        show("success", text, noticeMs(text));
+      }
+      return text;
+    },
+  };
   return (
     // `py-1` like the other groups of the row: 28 px buttons 4 px below the row's top.
     <div className="relative flex items-center py-1">
       <DirectionGroup direction={wrapped} size="size-7" dividerColor={DIVIDER_STYLE.background} />
-      {reduce ? <ReduceGroup reduce={reduce} size="size-7" dividerColor={DIVIDER_STYLE.background} /> : null}
+      {wrappedReduce ? <ReduceGroup reduce={wrappedReduce} size="size-7" dividerColor={DIVIDER_STYLE.background} /> : null}
       <p role="status" className="sr-only">
         {notice?.text ?? ""}
       </p>

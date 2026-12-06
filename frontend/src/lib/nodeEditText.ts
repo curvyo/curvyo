@@ -319,3 +319,83 @@ export function positionRefusalText(result: string): string | null {
 
 /** The canvas description in the Node tool (screen readers only, `0172` UX notes 18.4). */
 export const NODE_CANVAS_DESCRIPTION = "Tab moves between nodes. Enter edits the position.";
+
+/** The Divide into field (`0172` criterion 85): a whole number from 2 to 20. */
+export const DIVIDE_RANGE = { min: 2, max: 20 } as const;
+
+/** The messages under the Divide into field; `null` for the answer "ok" (`node_divide_set`). */
+export function divideRefusalText(result: string): string | null {
+  if (result === "invalid:number") return "Enter a whole number";
+  if (result === "invalid:range") return `Enter ${DIVIDE_RANGE.min} to ${DIVIDE_RANGE.max}`;
+  return null;
+}
+
+/** The muted tooltip line of Insert nodes: what a press does, or why it is dimmed. */
+export function insertNodesNote(enabled: boolean, parts: number): string {
+  return enabled ? `Divides into ${parts} parts.` : "Select a segment, or two or more neighbouring nodes.";
+}
+
+/** The key of Delete, keep shape in its tooltip. */
+export function keepShapeKeyName(mac: boolean): string {
+  return mac ? "Cmd+Backspace" : "Ctrl+Delete";
+}
+
+/** Whether the page runs on macOS (the one place the key of Delete, keep shape differs). */
+export function isMac(): boolean {
+  return typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
+}
+
+/** The tooltip line of Delete, keep shape when it is dimmed. */
+export const KEEP_SHAPE_DIMMED_NOTE = "Select a node.";
+
+const KEEP_SHAPE_UNITS: Record<string, { factor: number; digits: number; word: string }> = {
+  mm: { factor: 1, digits: 2, word: "mm" },
+  cm: { factor: 0.1, digits: 2, word: "cm" },
+  in: { factor: 1 / 25.4, digits: 3, word: "in" },
+};
+
+/**
+ * What Delete, keep shape tells (`0172` UX 19.2) from the session's codes joined by ";":
+ * "deviation:<mm>", "refused:open", "refused:closed", "kept:<n>". Distances are in the display
+ * unit. `null` when there is nothing to say.
+ */
+export function keepShapeNoticeText(codes: string, unit: string): string | null {
+  const parts: string[] = [];
+  for (const code of codes.split(";")) {
+    const [name, value] = code.split(":");
+    if (name === "deviation") {
+      const u = KEEP_SHAPE_UNITS[unit] ?? KEEP_SHAPE_UNITS.mm;
+      parts.push(`Shape changed by up to ${(Number(value) * u.factor).toFixed(u.digits)} ${u.word}.`);
+    } else if (name === "refused") {
+      parts.push(
+        value === "closed"
+          ? "Not deleted: a closed path keeps at least 3 nodes."
+          : "Not deleted: a path keeps at least 2 nodes.",
+      );
+    } else if (name === "kept") {
+      const count = Number(value);
+      parts.push(count === 1 ? "1 path kept its nodes." : `${count} paths kept their nodes.`);
+    }
+  }
+  return parts.length === 0 ? null : parts.join(" ");
+}
+
+/** The notice of an empty Clean up (`0172` criterion 87). */
+export const CLEAN_UP_NOTHING = "Nothing to clean up.";
+
+/** The tooltip of Clean up. */
+export const CLEAN_UP_NOTE = "Merges duplicate nodes and removes stray points.";
+
+/**
+ * What a Clean up press tells, from the session's "<changed|nothing|refused>;locked:<n>;hidden:<n>":
+ * no success notice and no counts of what came out, only "Nothing to clean up." and what was
+ * skipped. `null` when there is nothing to say.
+ */
+export function cleanUpNoticeText(result: string): string | null {
+  const [word, ...rest] = result.split(";");
+  if (word === "refused") return null;
+  const count = (name: string) => Number(rest.find((part) => part.startsWith(`${name}:`))?.split(":")[1] ?? 0);
+  const skipped = skippedNoticeText({ locked: count("locked"), hidden: count("hidden"), notPaths: 0 });
+  if (word === "nothing") return skipped === null ? CLEAN_UP_NOTHING : `${CLEAN_UP_NOTHING} ${skipped}`;
+  return skipped;
+}
