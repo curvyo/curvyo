@@ -25,6 +25,7 @@ pub(crate) const PEN_ALLOWED: &[&str] = &[
     "font_bytes",
     "read_formats_file",
     "read_extensions_file",
+    "read_preferences_file",
     "list_machine_profiles",
     "read_machine_choice",
     "list_materials",

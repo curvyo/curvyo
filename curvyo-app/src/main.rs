@@ -61,6 +61,7 @@ mod pen_input;
 #[path = "pen_input_none.rs"]
 mod pen_input;
 mod pen_window;
+mod preferences_file;
 #[cfg(target_os = "linux")]
 mod preview_fonts;
 #[cfg(target_os = "linux")]
@@ -166,6 +167,8 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         formats::export_formats_file,
         extensions_file::read_extensions_file,
         extensions_file::write_extensions_file,
+        preferences_file::read_preferences_file,
+        preferences_file::write_preferences_file,
         machine_profiles::list_machine_profiles,
         machine_profiles::write_machine_profile,
         machine_profiles::remove_machine_profile,
