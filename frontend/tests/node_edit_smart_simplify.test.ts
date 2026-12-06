@@ -106,3 +106,14 @@ test("the tooltip gives the reason when dimmed", () => {
   assert.equal(readoutIsWarning("2 corners had to be removed."), true);
   assert.equal(readoutIsWarning("Nodes 240 to 168"), false);
 });
+
+test("a square of corners shows only the more specific sentence, not the corner count too", () => {
+  const parts = smartReadoutParts({ ...FACTS, onlyCorners: true, cornerDegrees: 35, cornersRemoved: 1, nodesBefore: 4, nodesAfter: 4 });
+  assert.ok(parts.includes("All nodes are corners at 35°."));
+  assert.ok(!parts.some((part) => part.includes("had to be removed")));
+});
+
+test("corners that had to go are counted when not every node is a corner", () => {
+  const parts = smartReadoutParts({ ...FACTS, onlyCorners: false, cornersRemoved: 1 });
+  assert.ok(parts.includes("1 corner had to be removed."));
+});

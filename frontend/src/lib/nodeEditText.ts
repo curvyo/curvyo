@@ -267,9 +267,10 @@ export function smartReadoutParts(facts: SmartReadoutFacts, length?: BarLength):
   if (facts.nodesAfter === facts.nodesBefore) parts.push("Nothing to do");
   else parts.push(nodesReadout(facts.nodesBefore, facts.nodesAfter), deviationReadout(facts.maxDeviationMm, length));
   if (facts.reachableNodes > facts.floorNodes) parts.push(`Reaches ${facts.reachableNodes} nodes (crossing)`);
+  // "All nodes are corners" says why the corners had to go, so it replaces the count.
   const corners = cornersRemovedReadout(facts.cornersRemoved);
-  if (corners !== null) parts.push(corners);
   if (facts.onlyCorners) parts.push(`All nodes are corners at ${facts.cornerDegrees}°.`);
+  else if (corners !== null) parts.push(corners);
   const unchanged = unchangedReadout(facts.unchanged);
   if (unchanged !== null && facts.nodesAfter !== facts.nodesBefore) parts.push(unchanged);
   return parts;
