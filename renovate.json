@@ -23,6 +23,11 @@
             "groupName": "zbus"
         },
         {
+            "description": "rand_core stays on 0.6 while spake2 0.4 (the pairing PAKE, ADR 0035 section 4) takes its RNG traits from 0.6; the SPAKE2 known-answer test needs the same traits. Moves with spake2.",
+            "matchPackageNames": ["rand_core"],
+            "allowedVersions": "<0.7"
+        },
+        {
             "description": "write-fonts is pinned to the version that reads with skrifa's read-fonts (ADR 0100 decision 2): one PR for both; a bump re-cuts the stitch font converter's goldens.",
             "matchPackageNames": ["skrifa", "write-fonts"],
             "groupName": "fontations"
