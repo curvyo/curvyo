@@ -369,7 +369,6 @@ fn embroidery_output(
 /// `ux-notes.md` 22.1), and only the fields its dialect uses (22.2): Change height and the
 /// probe on GRBL, the Connector on GRBL and grblHAL. Absent fields keep their values.
 pub(super) fn cnc_fields(v: &curvyo_cnc_core::CncValues, builtin: bool) -> Vec<MachineFieldView> {
-    use curvyo_cnc_core::OutputFormat;
     let n = FieldKind::Number;
     let mut out = vec![
         field(
@@ -414,11 +413,11 @@ pub(super) fn cnc_fields(v: &curvyo_cnc_core::CncValues, builtin: bool) -> Vec<M
             builtin,
         ),
     ];
-    let grbl = v.output_format == OutputFormat::Grbl;
+    let manual = v.output_format.manual_change();
     out.extend(
         cnc_change_fields(&v.change, builtin)
             .into_iter()
-            .filter(|f| grbl || f.key == "spin_up_s"),
+            .filter(|f| manual || f.key == "spin_up_s"),
     );
     // Send's connector sits in the Connection group (`0161` criterion 100), not among the fields.
     out
@@ -452,11 +451,7 @@ fn cnc_output(format: curvyo_cnc_core::OutputFormat, builtin: bool) -> MachineFi
             .map(|f| super::PickRowView {
                 id: f.key(),
                 name: f.label(),
-                detail: match f {
-                    OutputFormat::Grbl | OutputFormat::GrblHal => ".nc",
-                    OutputFormat::Mach3 | OutputFormat::Mach4 => ".tap",
-                    OutputFormat::LinuxCnc => ".ngc",
-                },
+                detail: f.pick_detail(),
             })
             .collect(),
     );

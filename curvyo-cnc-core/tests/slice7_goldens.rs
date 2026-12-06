@@ -19,13 +19,13 @@ const K: f64 = 0.552_284_749_830_793_4;
 const H: f64 = 150.0;
 const TOL: f64 = 0.01;
 
-/// The four dialects of slice 7 with their golden names.
-const DIALECTS: [(OutputFormat, &str); 4] = [
-    (OutputFormat::GrblHal, "grblhal"),
-    (OutputFormat::Mach3, "mach3"),
-    (OutputFormat::Mach4, "mach4"),
-    (OutputFormat::LinuxCnc, "linuxcnc"),
-];
+/// The dialects of slice 7 with their golden names: every dialect but GRBL, which slice 6 covers.
+fn dialects() -> impl Iterator<Item = (OutputFormat, &'static str)> {
+    OutputFormat::ALL
+        .into_iter()
+        .filter(|f| *f != OutputFormat::Grbl)
+        .map(|f| (f, f.key()))
+}
 
 fn rect(x: f64, y: f64, w: f64, h: f64) -> ItemOutline {
     let p = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
@@ -194,7 +194,7 @@ fn fixture(name: &str) -> String {
 
 #[test]
 fn c84_c91_each_dialect_writes_its_three_goldens_byte_identical() {
-    for (format, key) in DIALECTS {
+    for (format, key) in dialects() {
         for (scenario, ops) in scenarios() {
             let (_, text) = write(&ops, format);
             assert!(
@@ -353,7 +353,7 @@ fn c86_a_tool_change_is_t_m6_with_the_offset_spindle_and_dwell() {
 
 #[test]
 fn c87_three_holes_are_one_g83_line_two_xy_lines_and_g80() {
-    for (format, _) in DIALECTS {
+    for (format, _) in dialects() {
         let (_, text) = write(&drill_peck(), format);
         let lines: Vec<&str> = text.lines().collect();
         let at = lines.iter().position(|l| l.starts_with("G98 G83")).unwrap();
@@ -494,7 +494,7 @@ fn job_path(job: &CncJob, drills: bool) -> Vec<[f64; 3]> {
 
 #[test]
 fn c91_the_reader_reads_every_dialects_goldens_as_the_jobs_moves() {
-    for (format, key) in DIALECTS {
+    for (format, key) in dialects() {
         for (scenario, ops) in scenarios() {
             let name = format!("cnc_{key}_{scenario}.{}", format.extension());
             let (job, _) = write(&ops, format);

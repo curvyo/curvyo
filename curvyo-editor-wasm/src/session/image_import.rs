@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use curvyo_embroidery_core::ImportFormat;
+use curvyo_embroidery_core::OutputFormat;
 
 use curvyo_document_core::{
     AssetError, DrawingNode, IMPORT_COMMIT_LABEL, IMPORT_IMAGE_COMMIT_LABEL,
@@ -175,7 +175,7 @@ impl Session {
     /// its extension, `specs/0160-embroidery` criterion 134) read and laid out, an image decoded,
     /// an SVG parsed, anything else remembered as refused. Files past the 20th are skipped.
     pub fn import_add(&mut self, bytes: &[u8], file_name: &str) {
-        if let Some(format) = ImportFormat::of_file_name(file_name) {
+        if let Some(format) = OutputFormat::of_file_name(file_name) {
             self.import_add_embroidery(format, bytes, file_name);
             return;
         }
@@ -220,7 +220,7 @@ impl Session {
 
     /// [`Session::import_add`] of an embroidery file: laid out on the embroidery page, or centred
     /// on the drop point or the view centre on another (`ux-notes.md` 25.1).
-    fn import_add_embroidery(&mut self, format: ImportFormat, bytes: &[u8], file_name: &str) {
+    fn import_add_embroidery(&mut self, format: OutputFormat, bytes: &[u8], file_name: &str) {
         let Some(batch) = self.import.as_ref() else {
             return;
         };

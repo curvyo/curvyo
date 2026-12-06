@@ -3,6 +3,7 @@
 
 use curvyo_document_core::DocumentSize;
 
+use crate::formats::OutputFormat;
 use crate::stitch::TenthMm;
 use curvyo_library_core::{MIN_SIDE_MM, NamedArea, areas_valid};
 
@@ -12,106 +13,6 @@ pub const MAX_NAME_CHARS: usize = 60;
 pub const DST_MAX_STITCH: TenthMm = TenthMm::new(121);
 /// The shortest maximum stitch a profile may name, 1 mm.
 pub const MIN_MAX_STITCH: TenthMm = TenthMm::new(10);
-
-/// What Export job file writes for a profile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum OutputFormat {
-    /// Tajima DST (criterion 14).
-    Dst,
-    /// Janome JEF (criterion 120).
-    Jef,
-    /// Melco EXP (criterion 121).
-    Exp,
-    /// Brother PES version 1 with its PEC block (criterion 122).
-    Pes,
-    /// Pfaff VP3 (criterion 129).
-    Vp3,
-    /// Singer XXX (criterion 130).
-    Xxx,
-    /// Barudan U01 (criterion 130).
-    U01,
-}
-
-impl OutputFormat {
-    /// Every format.
-    pub const ALL: [Self; 7] = [
-        Self::Dst,
-        Self::Jef,
-        Self::Exp,
-        Self::Pes,
-        Self::Vp3,
-        Self::Xxx,
-        Self::U01,
-    ];
-
-    /// The stored spelling.
-    #[must_use]
-    pub const fn key(self) -> &'static str {
-        match self {
-            Self::Dst => "dst",
-            Self::Jef => "jef",
-            Self::Exp => "exp",
-            Self::Pes => "pes",
-            Self::Vp3 => "vp3",
-            Self::Xxx => "xxx",
-            Self::U01 => "u01",
-        }
-    }
-
-    /// The format a stored spelling names.
-    #[must_use]
-    pub fn parse(key: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|format| format.key() == key)
-    }
-
-    /// The Output row's word ("DST").
-    #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Dst => "DST",
-            Self::Jef => "JEF",
-            Self::Exp => "EXP",
-            Self::Pes => "PES",
-            Self::Vp3 => "VP3",
-            Self::Xxx => "XXX",
-            Self::U01 => "U01",
-        }
-    }
-
-    /// The save dialog's file type (UX 7: "Tajima DST").
-    #[must_use]
-    pub const fn file_type(self) -> &'static str {
-        match self {
-            Self::Dst => "Tajima DST",
-            Self::Jef => "Janome JEF",
-            Self::Exp => "Melco EXP",
-            Self::Pes => "Brother PES",
-            Self::Vp3 => "Pfaff VP3",
-            Self::Xxx => "Singer XXX",
-            Self::U01 => "Barudan U01",
-        }
-    }
-
-    /// The file extension, without the dot.
-    #[must_use]
-    pub const fn extension(self) -> &'static str {
-        self.key()
-    }
-
-    /// The machine maker the Output pick names after the format (UX 24.1: "Janome").
-    #[must_use]
-    pub const fn maker(self) -> &'static str {
-        match self {
-            Self::Dst => "Tajima",
-            Self::Jef => "Janome",
-            Self::Exp => "Melco",
-            Self::Pes => "Brother",
-            Self::Vp3 => "Pfaff",
-            Self::Xxx => "Singer",
-            Self::U01 => "Barudan",
-        }
-    }
-}
 
 /// A machine speed in whole stitches per minute, 100 to 1 500 (UX 3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

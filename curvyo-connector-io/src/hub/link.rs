@@ -191,7 +191,7 @@ impl Hub {
     /// meets the old machine after the answer to `ApplyConfig`; then asks the supervisor to swap
     /// the controller's thread (only while no job is held, addendum D8).
     pub(super) fn install(&self, inner: &mut Inner, config: ControllerConfig) {
-        let choice = crate::server::choice_of(&config, crate::grbl::Timing::default());
+        let choice = crate::controllers::controller_for(&config, crate::grbl::Timing::default());
         self.rebuild(inner, &choice, StartRule::OwnerConfirms);
         if let Some(supervisor) = &inner.supervisor {
             let _ = supervisor.send(config);

@@ -6,11 +6,11 @@
 //! reads into its Y-down frame). A needle set or stop after the first needle point is a colour
 //! change (Proposal); one before it selects the first thread. Fast and slow change nothing here.
 
-use super::{EmbroideryRead, Pen};
+use crate::read::{EmbroideryRead, Pen};
 use crate::stitch::StitchKind;
 
 /// The U01 file `bytes`.
-pub(super) fn read(bytes: &[u8]) -> EmbroideryRead {
+pub(crate) fn read(bytes: &[u8]) -> EmbroideryRead {
     let mut pen = Pen::default();
     let mut sewn = false;
     let mut ended = false;

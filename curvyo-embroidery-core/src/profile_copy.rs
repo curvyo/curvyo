@@ -7,9 +7,10 @@ use curvyo_library_core::{areas_of, areas_value};
 use serde_json::{Map, Value};
 
 use crate::builtins::{DEFAULT_BUILTIN, builtin};
+use crate::formats::OutputFormat;
 use crate::profile::{
     DST_MAX_STITCH, EmbroideryProfile, EmbroideryValues, MAX_NAME_CHARS, MIN_MAX_STITCH,
-    OutputFormat, StitchesPerMin,
+    StitchesPerMin,
 };
 use crate::stitch::TenthMm;
 

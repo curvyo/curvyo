@@ -35,6 +35,8 @@ mod acceptance_0173_tester;
 mod avahi_0173;
 #[path = "avahi_browse_0173.rs"]
 mod avahi_browse_0173;
+#[path = "controller_kind_guard.rs"]
+mod controller_kind_guard;
 #[path = "end_to_end.rs"]
 mod end_to_end;
 #[path = "focus_hub.rs"]

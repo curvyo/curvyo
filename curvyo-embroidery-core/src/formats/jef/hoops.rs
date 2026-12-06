@@ -6,7 +6,7 @@
 //! Janome's hoops of a JEF header (`specs/0160-embroidery` criterion 120, `adrs.md` EM35): the
 //! code of the smallest hoop that holds a design centred in it.
 
-use crate::dst_write::Extents;
+use crate::formats::dst::write::Extents;
 
 /// A Janome hoop: its JEF code and its width and height in tenths.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

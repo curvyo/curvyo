@@ -6,8 +6,8 @@
 //! The Janome JEF writer (`specs/0160-embroidery` criteria 119, 120, `adrs.md` EM35): a 116-byte
 //! header with counts, hoop and extents, the thread chart indices, then two-byte stitches.
 
-use crate::dst_write::{Extents, extents};
-use crate::jef_hoops::hoop_of;
+use crate::formats::dst::write::{Extents, extents};
+use crate::formats::jef::hoops::hoop_of;
 use crate::operation::ThreadColour;
 use crate::stitch::{Stitch, TenthMm};
 use crate::stitch_steps::{Step, steps};

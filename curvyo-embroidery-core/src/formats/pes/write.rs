@@ -9,8 +9,8 @@
 //! as pyembroidery writes it by default (not truncated), one `CEmbOne` with its `CSewSeg`
 //! segments, then the PEC block.
 
+use crate::formats::pes::pec_write::{bounds, pec_colours, write_pec};
 use crate::operation::ThreadColour;
-use crate::pec_write::{bounds, pec_colours, write_pec};
 use crate::stitch::{Stitch, StitchKind};
 
 fn u16le(out: &mut Vec<u8>, v: u16) {

@@ -5,11 +5,11 @@
 //! The EXP reader (`specs/0160-embroidery` criterion 134, `adrs.md` EM44): Y up as in the file
 //! (pyembroidery flips it to its Y-down frame). EXP has no end record: the file ends it.
 
-use super::{Cursor, EmbroideryRead, Pen, signed8};
+use crate::read::{Cursor, EmbroideryRead, Pen, signed8};
 use crate::stitch::StitchKind;
 
 /// The EXP file `bytes`.
-pub(super) fn read(bytes: &[u8]) -> EmbroideryRead {
+pub(crate) fn read(bytes: &[u8]) -> EmbroideryRead {
     let mut pen = Pen::default();
     let mut f = Cursor::new(bytes, 0);
     let mut truncated = !bytes.len().is_multiple_of(2);

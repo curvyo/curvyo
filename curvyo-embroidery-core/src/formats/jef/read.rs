@@ -6,7 +6,9 @@
 //! file; the colour blocks' Janome chart indices as RGB; exactly three zero jumps read as a trim
 //! (Curvyo's and pyembroidery's `trims` sequence), then pyembroidery's trim interpolation at 3 mm.
 
-use super::{Cursor, EmbroideryRead, Pen, ReadThread, chart_colour, interpolate_trims, signed8};
+use crate::read::{
+    Cursor, EmbroideryRead, Pen, ReadThread, chart_colour, interpolate_trims, signed8,
+};
 use crate::stitch::StitchKind;
 use crate::thread_charts::JEF_CHART;
 
@@ -32,7 +34,7 @@ fn threads(bytes: &[u8]) -> Option<(usize, Vec<ReadThread>)> {
 }
 
 /// The JEF file `bytes`.
-pub(super) fn read(bytes: &[u8]) -> EmbroideryRead {
+pub(crate) fn read(bytes: &[u8]) -> EmbroideryRead {
     let Some((offset, threads)) = threads(bytes) else {
         return Pen::default().finish(Vec::new(), true);
     };

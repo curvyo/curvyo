@@ -1,0 +1,8 @@
+format = 2
+name = "vinyl-cutter"
+
+[controller]
+kind = "hpgl-serial"
+port = "/dev/ttyUSB0"
+baud = 9600
+flow_control = "xon-xoff"

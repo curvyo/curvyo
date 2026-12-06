@@ -7,6 +7,8 @@
 
 #[path = "acceptance_0171_tester.rs"]
 mod acceptance_0171_tester;
+#[path = "extension_points_guard.rs"]
+mod extension_points_guard;
 
 #[path = "acceptance_0004.rs"]
 mod acceptance_0004;

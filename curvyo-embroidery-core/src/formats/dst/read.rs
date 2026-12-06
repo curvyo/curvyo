@@ -7,8 +7,8 @@
 //! header's label, counts and extents and the records back as a stitch list, three jumps read as
 //! a trim as pyembroidery reads them.
 
-use super::{EmbroideryRead, Pen, interpolate_trims};
-use crate::dst_write::{DstError, END_BYTE, Extents, HEADER_BYTES, JUMP_BIT, STOP_BYTE};
+use crate::formats::dst::write::{DstError, END_BYTE, Extents, HEADER_BYTES, JUMP_BIT, STOP_BYTE};
+use crate::read::{EmbroideryRead, Pen, interpolate_trims};
 use crate::stitch::{Stitch, StitchKind};
 
 /// pyembroidery's sequin mode bits (`0b0100_0011`).
@@ -154,7 +154,7 @@ pub fn read_dst(bytes: &[u8]) -> Result<DstRead, DstError> {
 }
 
 /// The DST file `bytes` for an import: the records after the header, whatever the header says.
-pub(super) fn read(bytes: &[u8]) -> EmbroideryRead {
+pub(crate) fn read(bytes: &[u8]) -> EmbroideryRead {
     let Some(body) = bytes.get(HEADER_BYTES..) else {
         return EmbroideryRead {
             truncated: true,
@@ -172,7 +172,7 @@ pub(super) fn read(bytes: &[u8]) -> EmbroideryRead {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dst_write::{encode_step, write_dst};
+    use crate::formats::dst::write::{encode_step, write_dst};
     use crate::stitch::StitchPoint;
 
     #[test]

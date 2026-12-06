@@ -7,8 +7,8 @@
 //! The Singer XXX writer (`specs/0160-embroidery` criteria 128, 130, `adrs.md` EM35): a 256-byte
 //! header with counts and extents, the stitch records, then the colour table as RGB.
 
+use crate::formats::pes::pec_write::bounds;
 use crate::operation::ThreadColour;
-use crate::pec_write::bounds;
 use crate::stitch::{Stitch, TenthMm};
 use crate::stitch_steps::{Step, records, steps};
 

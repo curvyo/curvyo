@@ -47,8 +47,8 @@ pub use checks::{
 };
 pub use drill::{DrillPoint, LARGER_TOLERANCE_MM, PECK_CLEAR_MM, PECK_REENTRY_MM, drill_point};
 pub use gcode::{
-    FRAME_FEED_MM_MIN, FrameHeader, FrameShape, GcodeHeader, MAX_LINE, frame_outline, move_lines,
-    number, write_frame, write_gcode, written,
+    FRAME_FEED_MM_MIN, FrameHeader, FrameShape, GcodeHeader, MAX_LINE, OutputFormat, frame_outline,
+    move_lines, number, write_frame, write_gcode, written,
 };
 pub use job::{
     JobOperation, OperationLoops, build_job, build_job_flat, item_loops, job_from_loops,
@@ -61,7 +61,7 @@ pub use operation_options::{
     first_tool_for,
 };
 pub use pocket::{PocketRings, pocket_band, pocket_rings};
-pub use profile::{CncProfile, CncValues, JUNCTION_DEVIATION_MM, MAX_NAME_CHARS, OutputFormat};
+pub use profile::{CncProfile, CncValues, JUNCTION_DEVIATION_MM, MAX_NAME_CHARS};
 pub use profile_copy::{CncCopy, CopyRead, differs, read_copy, resize_anchor, write_copy};
 pub use profile_file::{
     MAX_RECORD_BYTES, RECORD_FORMAT_VERSION, ReadSets, RecordError, WriteSets, merge_cnc_record,
