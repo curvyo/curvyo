@@ -148,6 +148,7 @@ mod modifiers;
 mod move_entry;
 mod node_marquee;
 mod node_nudge;
+mod node_position;
 mod node_tool;
 mod nudge;
 mod object_bounds;
@@ -544,6 +545,10 @@ pub use node_marquee::{
     nodes_selected_announcement,
 };
 pub use node_nudge::{NodeNudge, node_nudge, node_positions, nudge_nodes};
+pub use node_position::{
+    Axis as NodeAxis, TypedPosition, shown as shown_node_position,
+    shown_texts as node_position_texts, type_position,
+};
 pub use node_tool::{
     HitTolerances, JoinBlock, LiveNodeDrag, LiveNodeMove, NodeSplitOutcome, NodeTool,
     NodeToolbarState, PointerDownOutcome as NodePointerDownOutcome,
