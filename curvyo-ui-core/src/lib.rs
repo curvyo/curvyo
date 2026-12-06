@@ -149,6 +149,7 @@ mod move_entry;
 mod node_marquee;
 mod node_nudge;
 mod node_position;
+mod node_tab;
 mod node_tool;
 mod nudge;
 mod object_bounds;
@@ -549,6 +550,7 @@ pub use node_position::{
     Axis as NodeAxis, TypedPosition, shown as shown_node_position,
     shown_texts as node_position_texts, type_position,
 };
+pub use node_tab::{TabStep, tab_step};
 pub use node_tool::{
     HitTolerances, JoinBlock, LiveNodeDrag, LiveNodeMove, NodeSplitOutcome, NodeTool,
     NodeToolbarState, PointerDownOutcome as NodePointerDownOutcome,
@@ -812,7 +814,10 @@ pub use uniform_map::map_uniform;
 pub use units::{SelectedUnit, Units};
 pub use value_scale::{FieldShown, Grid, ValueField, ValueScale};
 /// The Trace tool's settings schema (criterion 6), passed through for the host.
-pub use viewport::{DOCUMENT_INSET_PX, PX_PER_MM_AT_100, SavedView, ScreenPx, Viewport, Zoom};
+pub use viewport::{
+    DOCUMENT_INSET_PX, PX_PER_MM_AT_100, REVEAL_MARGIN_PX, SavedView, ScreenPx, Viewport, Zoom,
+    reveal_pan,
+};
 pub use weld_plan::{
     WELD_COMMIT_LABEL, WeldAvailability, WeldPlan, WeldRefusal, plan_weld, weld_availability,
 };

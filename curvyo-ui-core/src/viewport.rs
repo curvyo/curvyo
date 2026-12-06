@@ -468,5 +468,8 @@ impl Default for Viewport {
     }
 }
 
+mod reveal;
 #[cfg(test)]
 mod tests;
+
+pub use reveal::{REVEAL_MARGIN_PX, reveal_pan};
