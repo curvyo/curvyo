@@ -712,18 +712,17 @@ fn ac87_handle_rule_and_kind_rule() {
     assert_eq!(kept.kind, AnchorKind::Asymmetric);
 }
 
-/// 87 literal rule 1 (anchors only) with non-zero inner handles. The spec also says a looping curve
-/// with long handles stays; the two statements overlap, see the report.
+/// 87: a duplicate pair whose segment between them has real inner handles is a looping curve and
+/// stays (the spec merges only where the segment has no real handles).
 #[test]
-#[ignore = "spec 87 ambiguity: rule 1 (anchors only) vs the looping-curve exception"]
-fn ac87_literal_rule_one_ignores_inner_handles() {
-    let (d, id, n) = handle_rule_doc(true);
+fn ac87_duplicate_anchors_with_real_inner_handles_stay() {
+    let (d, id, _) = handle_rule_doc(true);
     let mut s = open(&d, Tool::Select);
     ctrl_a(&mut s);
-    assert!(s.clean_up().changed);
+    let out = s.clean_up();
+    assert!(out.nothing && !out.changed);
     let p = reread(&s).path(id).unwrap();
-    assert_eq!(p.anchors.len(), 3);
-    assert_eq!(p.anchors[1].handle_out, n[2].handle_out);
+    assert_eq!(p.anchors.len(), 4);
 }
 
 #[test]
