@@ -75,12 +75,14 @@ export interface StateLine {
   text: string;
 }
 
-/** The lines of states (b), (c) and "Differs", then the speed warning. */
+/** The lines of states (b), (c) and "Differs", then the speed warning, then the effective feed
+ * (`specs/0174` LQ8), which is the line dropped when two are shown already. */
 export function stateLines(settings: OperationSettings): StateLine[] {
   const lines: StateLine[] = [];
   if (settings.reason !== null) lines.push({ glyph: "not-found", text: settings.reason });
   if (settings.differs !== null) lines.push({ glyph: "differs", text: settings.differs });
   if (settings.overFeed !== null) lines.push({ glyph: "warning", text: settings.overFeed });
+  if (settings.effectiveFeed !== null && lines.length < 2) lines.push({ glyph: "warning", text: settings.effectiveFeed });
   return lines;
 }
 
@@ -93,7 +95,14 @@ export function blockSummary(settings: OperationSettings): string {
   const parts = [`Power ${powerPct} %`, `speed ${speedMmMin} mm/min`, `${passes} ${passes === 1 ? "pass" : "passes"}`];
   if (settings.material !== null) parts.push(`from ${settings.material.name}`);
   if (settings.differs !== null) parts.push("differs");
+  if (settings.effectiveFeed !== null) parts.push(effectiveFeedWords(settings.effectiveFeed));
   return parts.join(", ");
+}
+
+/** The effective-feed line as a part of the summary: "effective feed about 12200 mm/min". */
+function effectiveFeedWords(line: string): string {
+  const words = line.endsWith(".") ? line.slice(0, -1) : line;
+  return words.charAt(0).toLowerCase() + words.slice(1);
 }
 
 /** The polite status after Reset to material. */

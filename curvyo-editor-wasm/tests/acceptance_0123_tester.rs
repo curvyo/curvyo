@@ -1737,7 +1737,9 @@ fn c21_the_spec_example_reads_about_1_min_40_s_and_burn_10_m_travel_10_mm() {
     let total = out(&fx.s)["total"].clone();
     let g = gcode(&mut fx.s);
     assert!((g.burn_mm() - 10_000.0).abs() < 0.01, "{}", g.burn_mm());
-    assert_eq!(total["time"], "About 1 min 40 s", "{total}");
+    // Amended by `specs/0174` criterion 21 (Frage 548 A): 100 s at the feed and a ramp of
+    // v / a = 0.05 s per row at the profile's 2000 mm/s².
+    assert_eq!(total["time"], "About 1 min 45 s", "{total}");
     let lengths = total["lengths"].as_str().unwrap();
     assert!(lengths.starts_with("Burn 10.00 m · travel "), "{lengths}");
     // 99 steps of 0.1 mm = 9.9 mm, plus the way to the first row and home.

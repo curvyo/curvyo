@@ -117,7 +117,12 @@ impl Session {
                 .unwrap_or(numbers.interval);
         let mut held = self.output.raster.pane_plans.borrow_mut();
         let plans = held.get_or_insert_with(|| self.output.job.sharing_pyramids());
-        let plan = plans.plan(&raster, &numbers, PointUm::default());
+        let plan = plans.plan(
+            &raster,
+            &numbers,
+            PointUm::default(),
+            &curvyo_laser_core::job::Motion::of_profile(&input.machine.values),
+        );
         retain_preview_plans(plans, input, &[raster.id]);
         let mut stacking = 0;
         let sweeps = plan

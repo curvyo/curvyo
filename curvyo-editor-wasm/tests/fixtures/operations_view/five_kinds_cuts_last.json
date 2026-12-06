@@ -71,6 +71,7 @@
       "settings": {
         "differs": null,
         "disabled": [],
+        "effective_feed": null,
         "interval_mm": null,
         "material": null,
         "max_speed_mm_min": 6000,
@@ -109,7 +110,7 @@
       "unfolded": false
     },
     {
-      "accessible_name": "Engrave 1, run 2, 2 min 1 s",
+      "accessible_name": "Engrave 1, run 2, 2 min 4 s",
       "burn": null,
       "group_in_part": null,
       "id": {
@@ -132,12 +133,13 @@
       "output": true,
       "run": {
         "digit": 2,
-        "time": "2 min 1 s"
+        "time": "2 min 4 s"
       },
       "section": "marking",
       "settings": {
         "differs": null,
         "disabled": [],
+        "effective_feed": null,
         "interval_mm": 0.1,
         "material": null,
         "max_speed_mm_min": 6000,
@@ -147,6 +149,7 @@
           "hatch": {
             "bidirectional": true,
             "crosshatch": false,
+            "optimise": true,
             "overscan_pct": 2,
             "scan_angle_deg": 0.0
           },
@@ -181,7 +184,7 @@
       "unfolded": false
     },
     {
-      "accessible_name": "Engrave + Outline 1, run 3, 1 min 3 s",
+      "accessible_name": "Engrave + Outline 1, run 3, 1 min 5 s",
       "burn": null,
       "group_in_part": null,
       "id": {
@@ -208,12 +211,13 @@
       "output": true,
       "run": {
         "digit": 3,
-        "time": "1 min 3 s"
+        "time": "1 min 5 s"
       },
       "section": "marking",
       "settings": {
         "differs": null,
         "disabled": [],
+        "effective_feed": null,
         "interval_mm": 0.1,
         "material": null,
         "max_speed_mm_min": 6000,
@@ -223,6 +227,7 @@
           "hatch": {
             "bidirectional": true,
             "crosshatch": false,
+            "optimise": true,
             "overscan_pct": 2,
             "scan_angle_deg": 0.0
           },
@@ -296,6 +301,7 @@
       "settings": {
         "differs": null,
         "disabled": [],
+        "effective_feed": null,
         "interval_mm": null,
         "material": null,
         "max_speed_mm_min": 6000,
@@ -374,6 +380,7 @@
       "settings": {
         "differs": null,
         "disabled": [],
+        "effective_feed": null,
         "interval_mm": null,
         "material": null,
         "max_speed_mm_min": 6000,
@@ -449,6 +456,7 @@
       "settings": {
         "differs": null,
         "disabled": [],
+        "effective_feed": null,
         "interval_mm": null,
         "material": null,
         "max_speed_mm_min": 6000,

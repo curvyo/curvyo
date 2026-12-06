@@ -4,8 +4,11 @@
 use std::hash::{Hash, Hasher};
 
 use crate::job_input::{BlockInput, BlockSource, LeafGeometry, LeafOutline, PointUm};
+use crate::job_motion::Motion;
 use crate::job_numbers::BlockNumbers;
 use crate::job_raster_plan::RasterSettings;
+use crate::operation_options::hatches;
+use crate::operation_settings::Role;
 
 /// FNV-1a 64 as a [`Hasher`], so derived `Hash` impls (node ids) feed it.
 struct Fnv(u64);
@@ -26,11 +29,15 @@ impl Hasher for Fnv {
 /// The key of the plan of `block` with `numbers`: kind, interval, the hatch options, the Image
 /// settings, the cut path settings and path options and every leaf's tabs, own path options and entries
 /// (`specs/0139` adrs L10), every leaf's Burns and stroke loops (`specs/0166` B9), the Cut-out margin and every leaf's node, stacking order, coordinates, asset and
-/// gradient. Power, speed, passes, overscan
-/// and the Z offset do not change a plan and are left out.
+/// gradient. For the Engrave kinds also Optimise and the Passes of both sets (they are in the
+/// plan, `specs/0174` J9, J10), and with Optimise ON the feeds, the Overscanning and `motion`.
+/// Power and the Z offset never change a plan and are left out.
 #[must_use]
-pub fn plan_fingerprint(block: &BlockInput, numbers: &BlockNumbers) -> u64 {
+pub fn plan_fingerprint(block: &BlockInput, numbers: &BlockNumbers, motion: &Motion) -> u64 {
     let mut fnv = Fnv(0xcbf2_9ce4_8422_2325);
+    if hatches(numbers.kind) {
+        engrave_hash(numbers, motion, &mut fnv);
+    }
     numbers.kind.hash(&mut fnv);
     numbers.interval.hash(&mut fnv);
     numbers.picture_interval.hash(&mut fnv);
@@ -69,6 +76,31 @@ pub fn plan_fingerprint(block: &BlockInput, numbers: &BlockNumbers) -> u64 {
         }
     }
     fnv.finish()
+}
+
+/// What only the plan of an Engrave kind reads.
+fn engrave_hash(numbers: &BlockNumbers, motion: &Motion, fnv: &mut Fnv) {
+    let options = &numbers.options;
+    options.optimise.hash(fnv);
+    for role in [Role::Main, Role::Outline] {
+        numbers.of(role).passes.hash(fnv);
+        if options.optimise {
+            numbers.of(role).feed.get().hash(fnv);
+        }
+    }
+    if options.optimise {
+        options.overscan.hash(fnv);
+        let limits = &motion.limits;
+        for value in [
+            limits.accel_x.get(),
+            limits.accel_y.get(),
+            limits.rapid_x.get(),
+            limits.rapid_y.get(),
+        ] {
+            value.hash(fnv);
+        }
+        motion.laser_mode.hash(fnv);
+    }
 }
 
 /// The key of the sweeps of one raster item: its rings, its geometry (frame, asset and

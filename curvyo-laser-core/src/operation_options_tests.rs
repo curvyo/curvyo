@@ -249,3 +249,36 @@ fn air_is_on_unless_stored_off_and_runs_only_with_the_capability() {
         Err(OptionsDamage::WrongType)
     );
 }
+
+/// `specs/0174` criterion 11, J4: Optimise is ON by default and when the key is absent, written
+/// only when OFF, on the Engrave kinds only.
+#[test]
+fn optimise_reads_on_when_absent_and_is_written_only_when_off() {
+    for kind in [OperationKind::Engrave, OperationKind::EngraveOutline] {
+        let on = read_options(None, kind).unwrap();
+        assert!(on.optimise);
+        assert!(on.to_value(kind).get(KEY_OPTIMISE).is_none());
+        let off = on.with(kind, OptionEdit::Optimise(false)).unwrap();
+        assert_eq!(off.to_value(kind)[KEY_OPTIMISE], json!(false));
+        assert_eq!(read(&off.to_value(kind), kind), Ok(off));
+    }
+    for kind in [
+        OperationKind::Image,
+        OperationKind::Cut,
+        OperationKind::Score,
+        OperationKind::CutOut,
+    ] {
+        assert_eq!(
+            read(&json!({"optimise": false}), kind),
+            Err(OptionsDamage::KeyOnKind)
+        );
+        assert_eq!(
+            OperationOptions::default().with(kind, OptionEdit::Optimise(false)),
+            None
+        );
+    }
+    assert_eq!(
+        read(&json!({"optimise": 1}), OperationKind::Engrave),
+        Err(OptionsDamage::WrongType)
+    );
+}

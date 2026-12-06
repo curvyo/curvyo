@@ -155,7 +155,7 @@ fn passes_repeat_the_whole_operation_in_the_same_order() {
 }
 
 #[test]
-fn the_estimate_is_burn_over_feed_plus_travel_over_the_maximum_feed() {
+fn the_estimate_adds_the_ramps_to_burn_over_feed_and_travel_over_the_maximum_feed() {
     // Criterion 10's test: 100 mm Cut at 600 mm/min, 2 passes, 100 mm travel at 6,000 mm/min.
     let numbers = RunNumbers {
         power: PowerPercent::from_tenths(500).unwrap(),
@@ -211,14 +211,20 @@ fn the_estimate_is_burn_over_feed_plus_travel_over_the_maximum_feed() {
         sweeps: Vec::new(),
     };
     let timeline = Timeline::of(&job);
-    assert!((timeline.total_s() - 21.0).abs() < 1e-9);
+    // `specs/0174` criterion 21: every move here reverses, so each runs from rest to rest at
+    // 2000 mm/s²: L / v + v / a, 10.005 s per burn and 1.05 s for the travel.
+    assert!(
+        (timeline.total_s() - 21.06).abs() < 1e-9,
+        "{}",
+        timeline.total_s()
+    );
     assert_eq!(estimate_text(timeline.total_s()), "About 21 s");
     assert!((timeline.burn_mm() - 200.0).abs() < 1e-9);
     assert!((timeline.travel_mm() - 100.0).abs() < 1e-9);
     // Criterion 37: the slider maps time; at half the total time the head has burnt the first
-    // 100 mm and travelled 50 mm back (10.5 s: 10 s of burn, 0.5 s of travel).
+    // 100 mm and travelled 50 mm back (10.53 s: 10.005 s of burn, 0.525 s of travel).
     let head = timeline.head_at(&job, 0.5);
-    assert!((head.elapsed_s - 10.5).abs() < 1e-9);
+    assert!((head.elapsed_s - 10.53).abs() < 1e-9);
     assert!((head.burn_mm - 100.0).abs() < 0.01);
     assert!((head.travel_mm - 50.0).abs() < 0.01);
     assert!((head.at.x - 50.0).abs() < 0.01);
@@ -365,7 +371,12 @@ fn plan_block_is_entered_where_the_previous_block_left_the_head() {
     let numbers = *built.numbers[1].numbers().unwrap();
     assert_eq!(
         **built.plans[1].as_ref().unwrap(),
-        plan_block(&page.input.blocks[1], &numbers, score_exit)
+        plan_block(
+            &page.input.blocks[1],
+            &numbers,
+            score_exit,
+            &curvyo_laser_core::job::Motion::of_profile(&page.input.machine.values)
+        )
     );
     // The nearer square (beside the Score) runs first.
     let cut = built.plans[1].as_ref().unwrap();

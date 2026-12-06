@@ -24,7 +24,7 @@
   "pick": [],
   "rows": [
     {
-      "accessible_name": "Engrave 1, run 1, 2 min 4 s",
+      "accessible_name": "Engrave 1, run 1, 2 min 6 s",
       "burn": null,
       "group_in_part": null,
       "id": {
@@ -47,12 +47,13 @@
       "output": true,
       "run": {
         "digit": 1,
-        "time": "2 min 4 s"
+        "time": "2 min 6 s"
       },
       "section": "marking",
       "settings": {
         "differs": null,
         "disabled": [],
+        "effective_feed": null,
         "interval_mm": 0.1,
         "material": null,
         "max_speed_mm_min": 6000,
@@ -62,6 +63,7 @@
           "hatch": {
             "bidirectional": true,
             "crosshatch": false,
+            "optimise": true,
             "overscan_pct": 2,
             "scan_angle_deg": 0.0
           },
@@ -125,6 +127,7 @@
       "settings": {
         "differs": null,
         "disabled": [],
+        "effective_feed": null,
         "interval_mm": null,
         "material": null,
         "max_speed_mm_min": 6000,
@@ -192,6 +195,7 @@
       "settings": {
         "differs": null,
         "disabled": [],
+        "effective_feed": null,
         "interval_mm": null,
         "material": null,
         "max_speed_mm_min": 6000,

@@ -166,32 +166,98 @@ fn trapezoid(l: &Leg, vi: f64, vo: f64) -> f64 {
 /// The estimated seconds of `strokes` under `limits`: the job starts and ends at rest.
 #[must_use]
 pub fn planned_seconds(strokes: &[Stroke], limits: &Limits) -> f64 {
-    let legs: Vec<Leg> = strokes.iter().filter_map(|s| leg(s, limits)).collect();
-    let n = legs.len();
-    if n == 0 {
-        return 0.0;
+    planned_times(strokes, limits).iter().sum()
+}
+
+/// The estimated seconds of each of `strokes` under `limits` (0 for one of no length): the job
+/// starts and ends at rest.
+#[must_use]
+pub fn planned_times(strokes: &[Stroke], limits: &Limits) -> Vec<f64> {
+    let mut times = vec![0.0; strokes.len()];
+    let mut stop_pending = false;
+    let mut legs: Vec<(usize, Leg)> = Vec::with_capacity(strokes.len());
+    for (index, stroke) in strokes.iter().enumerate() {
+        stop_pending |= stroke.stop;
+        if let Some(mut leg) = leg(stroke, limits) {
+            leg.stop = std::mem::take(&mut stop_pending);
+            legs.push((index, leg));
+        }
     }
+    let n = legs.len();
     // exit[i]: the speed at the end of move i (junction cap, then the two passes).
     let mut exit: Vec<f64> = (0..n)
-        .map(|i| legs.get(i + 1).map_or(0.0, |next| junction(&legs[i], next)))
+        .map(|i| {
+            legs.get(i + 1)
+                .map_or(0.0, |next| junction(&legs[i].1, &next.1))
+        })
         .collect();
     for i in (0..n).rev() {
         // The speed at the start of i can be at most what braking over i allows from its exit.
-        let entry_cap = (exit[i] * exit[i] + 2.0 * legs[i].accel * legs[i].length_mm).sqrt();
+        let l = &legs[i].1;
+        let entry_cap = (exit[i] * exit[i] + 2.0 * l.accel * l.length_mm).sqrt();
         if i > 0 && exit[i - 1] > entry_cap {
             exit[i - 1] = entry_cap;
         }
     }
     let mut entry = 0.0_f64;
-    let mut total = 0.0;
-    for i in 0..n {
-        let reach = (entry * entry + 2.0 * legs[i].accel * legs[i].length_mm).sqrt();
+    for (i, (index, l)) in legs.iter().enumerate() {
+        let reach = (entry * entry + 2.0 * l.accel * l.length_mm).sqrt();
         let out = exit[i].min(reach);
-        exit[i] = out;
-        total += trapezoid(&legs[i], entry, out);
+        times[*index] = trapezoid(l, entry, out);
         entry = out;
     }
-    total
+    times
+}
+
+/// The seconds of a straight move of `length_mm` from rest to rest at a top speed of `top_mm_s`
+/// and acceleration `accel` mm/s² (the closed form of the planner for one stroke).
+#[must_use]
+pub fn rest_to_rest_seconds(length_mm: f64, top_mm_s: f64, accel: f64) -> f64 {
+    if length_mm <= 0.0 || top_mm_s <= 0.0 || accel <= 0.0 {
+        return 0.0;
+    }
+    let l = Leg {
+        length_mm,
+        ux: 1.0,
+        uy: 0.0,
+        nominal: top_mm_s,
+        accel,
+        stop: true,
+    };
+    trapezoid(&l, 0.0, 0.0)
+}
+
+/// The acceleration in mm/s² of a move along `dx`, `dy` (any unit): the lower of what each axis
+/// allows for its share of the move (`specs/0174` J2).
+#[must_use]
+pub fn acceleration_along(limits: &Limits, dx: f64, dy: f64) -> f64 {
+    let length = (dx * dx + dy * dy).sqrt();
+    if length <= 0.0 {
+        return f64::from(limits.accel_x.get().min(limits.accel_y.get()));
+    }
+    component(f64::from(limits.accel_x.get()), dx / length)
+        .min(component(f64::from(limits.accel_y.get()), dy / length))
+}
+
+/// What the planner of an Engrave block with Optimise ON reads of the machine (`specs/0174` J9):
+/// its limits and whether it runs in laser mode (with it off every S change stops the head).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Motion {
+    /// Rapid and acceleration per axis.
+    pub limits: Limits,
+    /// GRBL's laser mode (`$32`).
+    pub laser_mode: bool,
+}
+
+impl Motion {
+    /// The motion values of a profile (Rapid and Acceleration where set, else their defaults).
+    #[must_use]
+    pub fn of_profile(values: &crate::machine_profile::ProfileValues) -> Self {
+        Self {
+            limits: Limits::of_profile(values),
+            laser_mode: values.laser_mode,
+        }
+    }
 }
 
 /// The seconds of `strokes` at constant feed with no acceleration (rapids at their rate).
@@ -298,6 +364,23 @@ mod tests {
         let one = [stroke(0, 0, 10_000, 0, false, 6_000)];
         let t = planned_seconds(&back, &limits());
         assert!((t - 2.0 * planned_seconds(&one, &limits())).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_times_per_move_add_up_to_the_total_and_a_stop_is_kept_across_a_zero_move() {
+        let s = [
+            stroke(0, 0, 10_000, 0, false, 6_000),
+            stroke(10_000, 0, 10_000, 0, false, 6_000),
+            stroke(10_000, 0, 20_000, 0, false, 6_000),
+        ];
+        let times = planned_times(&s, &limits());
+        assert!(times[1].abs() < 1e-12);
+        assert!((times.iter().sum::<f64>() - planned_seconds(&s, &limits())).abs() < 1e-12);
+        let mut stopped = s;
+        stopped[1].stop = true;
+        let one = planned_seconds(&[stroke(0, 0, 10_000, 0, false, 6_000)], &limits());
+        assert!((planned_seconds(&stopped, &limits()) - 2.0 * one).abs() < 1e-9);
+        assert!((rest_to_rest_seconds(10.0, 100.0, 2_000.0) - one).abs() < 1e-9);
     }
 
     #[test]

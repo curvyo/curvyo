@@ -18,7 +18,7 @@ use serde::Serialize;
 use super::super::Session;
 use super::super::materials::{NumbersView, SetKindView};
 use super::image_view::{ImageSettingsView, RasterFacts, image_settings_view};
-use curvyo_laser_core::job::{LeafGeometry, burns_grey};
+use curvyo_laser_core::job::{LeafGeometry, burns_grey, effective_feed, effective_feed_text};
 
 /// The state of an operation's settings (criterion 26), shown by symbol and text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -135,6 +135,9 @@ pub struct SettingsView {
     pub differs: Option<String>,
     /// "Speed 7000 is above this machine's 6000 mm/min." (not damage).
     pub over_feed: Option<String>,
+    /// "Effective feed about 12200 mm/min." on an Engrave kind whose median run is too short to
+    /// reach the feed (`specs/0174` criterion 22, UX notes LQ8, LQ9); a warning, not damage.
+    pub effective_feed: Option<String>,
     /// The sets: main, and the outline for Engrave + Outline; empty for Damaged settings.
     pub sets: Vec<SetView>,
     /// Whether "Reset to material" shows (a typed number exists).
@@ -202,6 +205,8 @@ pub struct HatchOptionsView {
     pub scan_angle_deg: f64,
     /// Overscanning in percent.
     pub overscan_pct: u8,
+    /// Optimise, Engrave kinds only (`specs/0174` criterion 11; `None` on Image).
+    pub optimise: Option<bool>,
 }
 
 fn options_view(
@@ -226,6 +231,7 @@ fn options_view(
             bidirectional: options.bidirectional,
             scan_angle_deg: options.scan_angle.degrees(),
             overscan_pct: options.overscan.percent(),
+            optimise: hatches(kind).then_some(options.optimise),
         }),
         z_offset_mm: options.z_offset.mm(),
     }
@@ -382,6 +388,8 @@ pub(super) struct PageFacts {
     /// The placed line of each Cut or Cut-out whose paths get fewer tabs than Count
     /// (`specs/0139` criterion 2), by operation.
     pub(super) placed: HashMap<NodeId, String>,
+    /// The effective-feed line of each Engrave kind that has one (`specs/0174` criterion 22).
+    pub(super) effective: HashMap<NodeId, String>,
 }
 
 impl PageFacts {
@@ -395,11 +403,30 @@ impl PageFacts {
             air_assist: session.active_air_assist(),
             raster: session.raster_facts(),
             placed: session.placed_lines(),
+            effective: session.effective_feed_lines(),
         }
     }
 }
 
 impl Session {
+    /// The effective-feed line of each operation of the settled job whose plan has one
+    /// (`specs/0174` criterion 22).
+    fn effective_feed_lines(&self) -> HashMap<NodeId, String> {
+        let Some((job, _)) = self.settled_job() else {
+            return HashMap::new();
+        };
+        let built = &job.built;
+        job.input
+            .blocks
+            .iter()
+            .zip(built.plans.iter().zip(&built.numbers))
+            .filter_map(|(block, (plan, read))| {
+                let feed = effective_feed(plan.as_ref()?, read.numbers()?, &built.job.machine)?;
+                Some((block.id, effective_feed_text(feed)))
+            })
+            .collect()
+    }
+
     /// What each Image operation of the active laser page needs of its group: whether it holds a
     /// gradient-filled leaf, whether one of its items burns Grey (a picture with its own dither,
     /// ADR 0072 amendment A4).
@@ -472,6 +499,7 @@ pub(super) fn settings_view(
     });
     let sets = set_views(&state, kind, &overridden);
     let over_feed = over_feed_text(&state, page.max_feed);
+    let effective_feed = page.effective.get(&op.id).cloned();
     Some(SettingsView {
         state: state_view,
         material: link.map(|link| LinkView {
@@ -481,6 +509,7 @@ pub(super) fn settings_view(
         reason,
         differs: state.differs_text(),
         over_feed,
+        effective_feed,
         sets,
         reset: !overridden.is_empty(),
         pick: link.map_or(PickKind::Best, |link| link.pick).as_str(),

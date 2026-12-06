@@ -33,6 +33,7 @@
           "image": null,
           "z_offset_mm": 0.0
         },
+        "effective_feed": null,
         "over_feed": null,
         "reason": "Material has no Score set, using stored numbers",
         "reset": false,
@@ -94,6 +95,7 @@
           "image": null,
           "z_offset_mm": 0.0
         },
+        "effective_feed": null,
         "over_feed": null,
         "reason": "Material not found, using stored numbers",
         "reset": true,
@@ -157,6 +159,7 @@
           "image": null,
           "z_offset_mm": 0.0
         },
+        "effective_feed": null,
         "over_feed": null,
         "reason": "Material not found, using stored numbers",
         "reset": false,
@@ -218,6 +221,7 @@
           "image": null,
           "z_offset_mm": 0.0
         },
+        "effective_feed": null,
         "over_feed": null,
         "reason": "Material not found, using stored numbers",
         "reset": false,
@@ -279,6 +283,7 @@
           "image": null,
           "z_offset_mm": 0.0
         },
+        "effective_feed": null,
         "over_feed": null,
         "reason": "Material not found, using stored numbers",
         "reset": false,

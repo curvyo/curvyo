@@ -49,6 +49,7 @@
       "settings": {
         "differs": null,
         "disabled": [],
+        "effective_feed": null,
         "interval_mm": null,
         "material": null,
         "max_speed_mm_min": 6000,
@@ -127,6 +128,7 @@
       "settings": {
         "differs": null,
         "disabled": [],
+        "effective_feed": null,
         "interval_mm": null,
         "material": null,
         "max_speed_mm_min": 6000,

@@ -286,7 +286,8 @@ pub fn stored(read: &SettingsRead) -> &StoredSettings {
     }
 }
 
-/// Options: bidirectional, `angle` degrees, crosshatch, overscan %, Z offset mm.
+/// Options: bidirectional, `angle` degrees, crosshatch, overscan %, Z offset mm; Optimise OFF,
+/// so the goldens built from them keep proving today's output (`specs/0174` criteria 13, 23).
 pub fn options(
     bidirectional: bool,
     angle: f64,
@@ -305,6 +306,7 @@ pub fn options(
         cut: curvyo_laser_core::settings::CutSettings::DEFAULT,
         path: curvyo_laser_core::settings::PathOptions::DEFAULT,
         burn: None,
+        optimise: false,
     }
 }
 

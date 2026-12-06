@@ -38,12 +38,14 @@
           "hatch": {
             "bidirectional": true,
             "crosshatch": false,
+            "optimise": true,
             "overscan_pct": 2,
             "scan_angle_deg": 0.0
           },
           "image": null,
           "z_offset_mm": 0.0
         },
+        "effective_feed": null,
         "over_feed": null,
         "reason": null,
         "reset": false,
@@ -86,6 +88,7 @@
           "image": null,
           "z_offset_mm": 0.0
         },
+        "effective_feed": null,
         "over_feed": null,
         "reason": null,
         "reset": false,
@@ -112,6 +115,7 @@
           "image": null,
           "z_offset_mm": 0.0
         },
+        "effective_feed": null,
         "over_feed": null,
         "reason": null,
         "reset": false,

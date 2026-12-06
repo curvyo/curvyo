@@ -119,7 +119,8 @@ test("c20 c21: the lower part of an Engrave holds two toggles and the fields, of
   assert.ok(part);
   assert.deepEqual(
     part.toggles.map((t) => toggleNames(t.option)),
-    ["Crosshatch", "Bidirectional fill"],
+    // Amended by `specs/0174` LQ5: Optimise joins the Engrave toggles.
+    ["Crosshatch", "Bidirectional fill", "Optimise"],
   );
   assert.deepEqual(
     part.fields.map((f) => f.key),

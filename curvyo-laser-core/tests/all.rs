@@ -55,6 +55,8 @@ mod acceptance_0154_tester;
 mod acceptance_0166_tester;
 #[path = "acceptance_0174_tester.rs"]
 mod acceptance_0174_tester;
+#[path = "acceptance_0174_tester_s3.rs"]
+mod acceptance_0174_tester_s3;
 #[path = "adjust_ai_job.rs"]
 mod adjust_ai_job;
 #[path = "adjust_job.rs"]
@@ -83,6 +85,8 @@ mod job_builder;
 mod job_effects;
 #[path = "job_output_goldens.rs"]
 mod job_output_goldens;
+#[path = "laser_optimise_0174.rs"]
+mod laser_optimise_0174;
 #[path = "laser_output_goldens.rs"]
 mod laser_output_goldens;
 #[path = "machine_profile_records.rs"]

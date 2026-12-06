@@ -7,6 +7,7 @@ import { decodeOperationsView } from "../src/lib/operationsView.ts";
 import {
   INTERVAL_FIELD,
   lowerPart,
+  OPTIMISE_IS_ON,
   optionStep,
   optionText,
   OPTION_FIELDS,
@@ -26,12 +27,27 @@ test("an Engrave row shows the hatch toggles and fields, Z offset only with the 
   const { settings } = settingsOf("options_engrave");
   const part = lowerPart("engrave", settings);
   assert.ok(part);
-  assert.deepEqual(part.toggles.map((t) => [t.option, t.pressed]), [["crosshatch", true], ["bidirectional", false]]);
+  assert.deepEqual(part.toggles.map((t) => [t.option, t.pressed]), [["crosshatch", true], ["bidirectional", false], ["optimise", true]]);
   assert.deepEqual(part.fields.map((f) => f.key), ["scan_angle", "overscan", "z_offset"]);
   assert.deepEqual(part.fields.map((f) => f.shown), ["15", "5", "1.5"]);
+  assert.equal(part.togglesAlone, true);
   const hidden = { ...settings, zOffsetShown: false };
   assert.deepEqual(lowerPart("engrave", hidden)?.fields.map((f) => f.key), ["scan_angle", "overscan"]);
-  assert.deepEqual(lowerPart("engrave_outline", hidden)?.toggles.length, 2);
+  assert.deepEqual(lowerPart("engrave_outline", hidden)?.toggles.length, 3);
+});
+
+test("Optimise ON greys Overscanning in place with its value; OFF leaves it typed (0174 LQ5 to LQ7)", () => {
+  const { settings } = settingsOf("options_engrave");
+  const hatch = settings.options?.hatch;
+  assert.ok(hatch);
+  const overscan = (optimise: boolean) => {
+    const options = settings.options ? { ...settings.options, hatch: { ...hatch, optimise } } : null;
+    return lowerPart("engrave", { ...settings, options })?.fields.find((f) => f.key === "overscan");
+  };
+  assert.equal(overscan(true)?.greyed, OPTIMISE_IS_ON);
+  assert.equal(overscan(true)?.shown, "5");
+  assert.equal(overscan(false)?.greyed, undefined);
+  assert.equal(toggleNames("optimise"), "Optimise");
 });
 
 test("a Cut shows Z offset alone with the capability, and no lower part without it (AC 20, 21)", () => {

@@ -107,14 +107,14 @@
         "button": "2 items",
         "text": "Runs 1 operation, 2 items."
       },
-      "time": "About 26 s"
+      "time": "About 31 s"
     }
   },
   "play": null,
   "ring_labels": [],
   "rows": [
     {
-      "accessible_name": "Image 1, run 1, 23 s",
+      "accessible_name": "Image 1, run 1, 28 s",
       "name": "Image 1",
       "numbers": [
         {
@@ -124,7 +124,7 @@
       ],
       "run": {
         "digit": 1,
-        "time": "23 s"
+        "time": "28 s"
       }
     }
   ]

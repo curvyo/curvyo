@@ -82,21 +82,21 @@
     "toolpath_view": false,
     "total": {
       "fixtures": null,
-      "lengths": "Burn 960 mm · travel 614 mm",
+      "lengths": "Burn 960 mm · travel 803 mm",
       "runs": {
         "after": ".",
         "before": "Runs 2 operations, ",
         "button": "2 items",
         "text": "Runs 2 operations, 2 items."
       },
-      "time": "About 30 s"
+      "time": "About 35 s"
     }
   },
   "play": null,
   "ring_labels": [],
   "rows": [
     {
-      "accessible_name": "Engrave 1, run 1, 11 s",
+      "accessible_name": "Engrave 1, run 1, 15 s",
       "name": "Engrave 1",
       "numbers": [
         {
@@ -106,7 +106,7 @@
       ],
       "run": {
         "digit": 1,
-        "time": "11 s"
+        "time": "15 s"
       }
     },
     {

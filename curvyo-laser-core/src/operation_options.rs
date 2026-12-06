@@ -187,6 +187,8 @@ impl ZOffset {
 }
 
 /// The settings that belong to an operation and never to a material (`specs/0111` "Words").
+// Each bool is one stored toggle of its own key (Crosshatch, Bidirectional, Air, Optimise).
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct OperationOptions {
     /// Hatch a second time at the scan angle plus 90 degrees (Engrave and Engrave + Outline
@@ -212,6 +214,10 @@ pub struct OperationOptions {
     /// What the operation burns of an item with a stroke (`specs/0166`, `adrs.md` B2); `None` is
     /// unset, so each item uses its built-in default.
     pub burn: Option<Burn>,
+    /// One scan order across the operation's objects on one grid, joined runs and the run-up
+    /// overscan (Engrave kinds only, `specs/0174` J4 to J8). On by default, and an absent key
+    /// reads as on.
+    pub optimise: bool,
 }
 
 impl Default for OperationOptions {
@@ -227,6 +233,7 @@ impl Default for OperationOptions {
             cut: CutSettings::DEFAULT,
             path: PathOptions::DEFAULT,
             burn: None,
+            optimise: true,
         }
     }
 }
@@ -272,6 +279,8 @@ pub enum OptionEdit {
     Path(PathEdit),
     /// Burns set, or unset with `None` (`specs/0166` criterion 4).
     Burn(Option<Burn>),
+    /// Optimise on or off (Engrave kinds only, `specs/0174` criterion 11).
+    Optimise(bool),
 }
 
 const KEY_CROSSHATCH: &str = "crosshatch";
@@ -281,6 +290,7 @@ const KEY_OVERSCAN: &str = "overscan_pct";
 const KEY_Z_OFFSET: &str = "z_offset_mm";
 const KEY_BURN: &str = "burn";
 const KEY_AIR: &str = "air";
+const KEY_OPTIMISE: &str = "optimise";
 const SCAN_KEYS: [&str; 3] = [KEY_BIDIRECTIONAL, KEY_SCAN_ANGLE, KEY_OVERSCAN];
 
 /// Whether operations of `kind` hatch areas, so Crosshatch applies: the Engrave kinds.
@@ -298,7 +308,7 @@ pub const fn scans(kind: OperationKind) -> bool {
 
 /// Whether `key` is valid on an operation of `kind`; `true` for a key no kind owns.
 fn key_on_kind(key: &str, kind: OperationKind) -> bool {
-    if key == KEY_CROSSHATCH {
+    if key == KEY_CROSSHATCH || key == KEY_OPTIMISE {
         hatches(kind)
     } else if SCAN_KEYS.contains(&key) {
         scans(kind)
@@ -367,6 +377,7 @@ pub fn read_options(
                 options.burn = Some(Burn::parse(text).ok_or(OptionsDamage::BadValue)?);
             }
             KEY_AIR => options.air = flag(value)?,
+            KEY_OPTIMISE => options.optimise = flag(value)?,
             _ => return Err(OptionsDamage::UnknownKey),
         }
     }
@@ -408,6 +419,11 @@ impl OperationOptions {
         if !self.air {
             map.insert(KEY_AIR.to_owned(), json!(false));
         }
+        // Off only, so a document that never turns it off stores the same map as before
+        // `specs/0174` (absent reads as on, J4).
+        if !self.optimise && hatches(kind) {
+            map.insert(KEY_OPTIMISE.to_owned(), json!(false));
+        }
         Value::Object(map)
     }
 
@@ -420,6 +436,7 @@ impl OperationOptions {
             OptionEdit::ZOffset(z) => next.z_offset = z,
             OptionEdit::Air(on) => next.air = on,
             OptionEdit::Crosshatch(on) if hatches(kind) => next.crosshatch = on,
+            OptionEdit::Optimise(on) if hatches(kind) => next.optimise = on,
             OptionEdit::Bidirectional(on) if scans(kind) => next.bidirectional = on,
             OptionEdit::ScanAngle(angle) if scans(kind) => next.scan_angle = angle,
             OptionEdit::Overscan(overscan) if scans(kind) => next.overscan = overscan,
