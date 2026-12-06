@@ -213,3 +213,11 @@ there, reports `Paused` once GRBL stands Idle, takes Jog, Zero and Home, and on 
 `Added line: <line>`. A spindle connector checks frames with its own word list (`M5`, `G0 Z` at
 or above the first, `G1` with `X`, `Y`, `F` and an optional `S0`). Every earlier golden stays
 byte-identical.
+
+## Amendment 2026-12-07: reading the controller's settings (spec `0174`, slice 2)
+
+Protocol 1, additive: the app sends `ReadSettings`; the connector answers that connection with
+`SettingsRead { settings }` after a fresh `$$`, or `Error` `WrongState`, `NotAvailable` (new) or
+`NotRead` (new). `ControllerSettings` gains `rapid`, `acceleration` (per axis) and `travel_z`, each
+left out when not reported; every earlier golden stays byte-identical. The connector never writes a
+`$` setting. Details: `specs/0174-laser-job-quality/adrs.md` J13 to J15.

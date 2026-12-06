@@ -2299,3 +2299,13 @@ chords (table above, page chords since `0051`) — they're bound at canvas-focus
 same convention Inkscape/Illustrator/Affinity use, not native menu items.
 The style-panel shortcut is a third category: app-global (works regardless
 of canvas focus), since the panel it targets isn't canvas content.
+
+## Read from machine (`0174`, 2026-12-07)
+
+The Motion group of a maker's laser in the Machines tab has Read from machine at its heading's right
+(`Cpu`, bar text button, `LoaderCircle` while it runs). **Exception of "Hidden, not disabled"** (the
+Connector group exception): it is greyed in place (`aria-disabled`, 40 %, Tab stop and tooltip kept)
+with the cause as the tooltip's second line and as its description: "Not paired", "Connection lost",
+"No controller found", "Not available for this controller", "A job is running". It is absent for a
+built-in, a machine without a Connector address and in the browser build. The state line under each
+value reads "From machine", "Entered by hand", "Default" or (Rapid) "Max feed".
