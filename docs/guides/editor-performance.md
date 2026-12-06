@@ -60,10 +60,8 @@ at rest costs 19 to 26 ms and a drag frame 18 to 24 ms; they did not change.
   read for the objects the command names is the next step (no format change).
 - Undo of a step that writes 26 000 nodes costs 0.65 s (`restore_step`); undo of a small step 0.15
   to 0.26 s, most of it the same full read.
-- A drag frame deep-copies the read once (`Cow::to_mut` when a live edit swaps objects), re-measures
-  every cull box and tessellates everything in view again: 15 to 24 ms on this file, as much as a
-  frame at rest. A per-run cache of the untouched objects' tessellation (the "Canvas performance"
-  entry of `docs/technical-debt.md`) is the fix.
+- A drag frame tessellated everything in view again (15 to 24 ms on this file): fixed, see
+  "Pointer latency" below.
 - The press of a drag builds the snapping index of every object (25 ms here).
 - Open: 0.45 s native (unpack 0.26 s, the rest validation), before the first frame.
 - Not slow: the 16 pictures are in the asset store only, no object draws them, so nothing is
@@ -105,3 +103,93 @@ main thread in Chromium).
 Measure it on a machine: `tools/perf/measure.py --desktop` (add `WEBKIT_DISABLE_DMABUF_RENDERER=1`
 where the driver needs it) and read the `idle-empty` scenario's frames and CPU columns, or open the
 file and watch `top -H -p $(pgrep curvyo-app)` for ten seconds.
+
+## Pointer latency (2026-12-06)
+
+Everything that follows the pointer (hover, move, scale, node editing, marquee, pan) trailed it on
+`patches.curvyo`. Nothing delays input on purpose: a pointer move goes into the session at once
+(no timer, no debounce, no easing) and the next animation frame draws it. The lag was work done
+again on every move and every frame.
+
+How to measure:
+
+- `project_profile_cpu_time::pointer_following` (ignored, release, `CURVYO_PERF_FILE`): per
+  pointer move and frame, native thread CPU time, for hover, move, scale, marquee, pan and the Node
+  tool, at the default zoom and zoomed out. `CURVYO_PERF_ONLY=move` runs one scenario,
+  `CURVYO_PERF_STEPS=600` makes it long enough for stack sampling.
+- Headless Chromium (SwiftShader, 1600 x 1000) with the file open and real input through CDP
+  `Input.dispatchMouseEvent`, each move awaited: moves and frames per second, main-thread time per
+  animation frame, the time from a `pointermove` to the end of the frame that drew it, CPU of the
+  renderer and GPU process from `/proc`, and a CPU profile per scenario (the wasm keeps its names).
+- `large_project_cpu_time::what_follows_the_pointer_draws_only_what_changed` (nightly budget
+  binary): the same shape generated, with budgets.
+
+Native, thread CPU time per frame, 1600 x 1000 (ms; default zoom / zoomed out to see all; both
+columns built without LTO, the shipped build is faster in both):
+
+| Frame | Before | After |
+|---|---|---|
+| Hover, nothing selected | 1.2 / 0.9 | 0.3 / 0.4 |
+| Move one small object | 14.7 | 1.6 |
+| Move the biggest outline (6 376 nodes) | 21.4 / 30.0 | 5.8 / 9.6 |
+| Scale the biggest outline | 21.6 / 30.2 | 6.0 / 9.5 |
+| Pan (middle button) | 8.9 / 3.6 | 0.6 / 0.6 |
+| Node tool, hover or node drag | 17 / 26 | 3.0 / 3.6 |
+| Marquee | 0.6 / 1.2 | 0.3 / 0.4 |
+
+Headless Chromium (software GL, so the GPU process, not the page, limits it to 14 to 20 frames per
+second in every row, before and after):
+
+| Scenario | Main thread per frame, p50 / p95 ms | Move to end of its frame, p50 / p95 ms | Renderer CPU, ms per s |
+|---|---|---|---|
+| Hover | 3.1 / 20.0 -> 3.0 / 7.0 | 9.1 / 26.2 -> 7.5 / 11.5 | 460 -> 200 |
+| Move the object under the pointer | 26.7 / 36.2 -> 6.7 / 10.5 | 29.4 / 40.5 -> 8.0 / 12.1 | 661 -> 380 |
+| Hover, everything selected | 7.0 / 23.3 -> 6.9 / 9.4 | 26.6 / 42.6 -> 17.2 / 23.6 | 671 -> 348 |
+| Marquee | 2.8 / 5.0 -> 3.0 / 4.1 | 5.3 / 8.3 -> 3.6 / 5.1 | 368 -> 337 |
+| Pan | 3.3 / 5.8 -> 3.3 / 5.0 | 4.0 / 5.7 -> 3.9 / 6.0 | 126 -> 117 |
+
+Causes and fixes:
+
+1. **Every frame of a drag, of the Node tool and of a changed hover or selection tessellated
+   every object in view** (60 % of a drag frame was `lyon`'s fill tessellator). The frame's
+   artwork now keeps each plain object's layers (`curvyo_render_core::ArtworkCache`,
+   `build_artwork_cached`): an object equal to the one drawn in the frame before, at the same
+   scale, is copied, not tessellated. Dashes, markers and gradients (frame budgets and the stop
+   table), images and frames with clip groups are built as before. The frame after a
+   release tessellates no object at rest, and the moved one only where the commit changed it.
+2. **A drag frame measured every object's cull box again** (11 %): an object that is still the
+   read's is tested by the box measured once per read (`CullBoxes::shows`).
+3. **The drag ghost was tessellated in every frame** (7 to 15 %), though it outlines the committed
+   objects: kept while the drag goes on (`Session::drag_ghost_list`).
+4. **Every pointer move ran the hit test over all objects four times**: the host's
+   `pointer_hover` first refreshed the hover at the old position (`modifiers_changed`), then
+   hovered at the new one, and `cursor_hint` ran it once for the page edge and once for the
+   cursor. `Session::pointer_move` skips the refresh when the modifiers did not change, and the
+   page edge test looks at the edge band before it asks for the hit test: two runs are left.
+5. **Every pointer move rendered the whole editor in React** (8 to 10 ms of main thread per move
+   in Chromium): the corner hint lines were set as a new array each time. `keepLines` keeps the
+   held array while the lines are the same.
+6. The frame's list grew by reallocation while it was built: it starts with room for a frame
+   like the last one.
+
+What is left:
+
+- The object being moved is tessellated in every drag frame (5 to 9 ms for the 6 376-node
+  outline). A pure move could shift the kept vertices; that is no longer bit-identical to a fresh
+  tessellation, so it was not done.
+- A multi-selection measures its group box from the curves on every hit test: 9 ms of wasm per
+  pointer move with everything selected (`GroupSelection::from_objects_with_artwork`, twice per
+  move). Keeping the objects' outline bounds per read would remove it.
+- The press of a drag builds the snapping index of every object (25 to 37 ms, once per press).
+- A marquee and a drag set React state per move (the live readout, the selection): 15 to 25 ms of
+  renderer CPU per move in Chromium outside the canvas frame.
+- Software GL (SwiftShader here, llvmpipe under Xvfb) spends 200 ms of CPU per frame in the GPU
+  process on the 8x multisampled canvas, whatever the page does. 4x or no multisampling would be
+  cheaper there and changes how edges look: a customer decision, not taken. On a real GPU it does
+  not matter; with `WEBKIT_DISABLE_DMABUF_RENDERER=1` the cost per frame follows the canvas's
+  pixels (window size times `devicePixelRatio`), not the samples.
+
+On the customer's machine (WebKitGTK, NVIDIA): `WEBKIT_DISABLE_DMABUF_RENDERER=1 python3 -I
+tools/perf/measure.py --desktop` for frame pacing and the per-phase times of drawn frames (`rAF
+p50`, `per drawn frame`), and by hand: open the file, drag an object, and compare `top -H -p
+$(pgrep -f WebKitWebProcess)` during the drag with the build before.
