@@ -58,10 +58,10 @@ round) and see the last one paste; copy an image object and paste it: it lands c
 `hooks/useEditorSession.ts`, `lib/imageClipboard.ts`, new `lib/clipboardText.ts`, `components/panel/LayersTab.tsx`), docs.
 
 Tasks (sequential):
-- [ ] 1.1 `[H]` Behaviour-preserving: `duplicate_layer_target`'s body becomes `Session::duplicate_roots(targets: &[NodeId])`
+- [x] 1.1 `[H]` Behaviour-preserving: `duplicate_layer_target`'s body becomes `Session::duplicate_roots(targets: &[NodeId])`
   (new `session/duplicate.rs`); the button calls it with `panel_targets()`. Test first: the existing `0050` duplicate tests (layers
   toolbar, `duplicate_objects` unit tests) stay green unchanged. (E4 premise; AC 4)
-- [ ] 1.2 `[O]` `Document::duplicate_roots` helper stays in the session; per-kind in-place proof: session test
+- [x] 1.2 `[O]` `Document::duplicate_roots` helper stays in the session; per-kind in-place proof: session test
   `duplicate_kinds_0175.rs`, one test per kind (path, primitive, text, group, image with asset shared, generator object, clip group,
   linked clone alone and with its source, text on path with its carrier not copied lands 5 mm along). Written first; these are expected
   green already (`duplicate_objects` exists), so any red is a finding for the lead, not a rewrite. Each checks the 0.001 mm corners rule,

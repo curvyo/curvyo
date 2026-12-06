@@ -436,6 +436,8 @@ mod drag_answer_contract;
 mod drag_preview_swap;
 #[path = "draw_two_rectangles_tester.rs"]
 mod draw_two_rectangles_tester;
+#[path = "duplicate_kinds_0175.rs"]
+mod duplicate_kinds_0175;
 #[path = "edit_polish_escape_keys.rs"]
 mod edit_polish_escape_keys;
 #[path = "edit_polish_move_copy_lock.rs"]
