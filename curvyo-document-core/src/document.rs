@@ -1116,6 +1116,19 @@ impl DocumentVersion {
 /// `curvyo-document-core/tests/fixtures/`.
 pub const CURRENT_FORMAT_VERSION: u32 = 102;
 
+/// How many decoded container values a document's Loro state keeps for reads (Loro's default is
+/// 2048). A project of 26 000 nodes has more containers than that, and a read of every object
+/// after each commit then decodes the lazily loaded snapshot again each time (about 100 ms
+/// instead of about 15 ms, `docs/guides/editor-performance.md`). Memory: a decoded anchor is
+/// some hundred bytes.
+const DECODED_VALUE_CACHE_LIMIT: usize = 1 << 20;
+
+/// The settings of the Loro document behind every [`Document`], before any edit or import.
+fn configure_loro(loro: &LoroDoc) {
+    crate::text_chars::configure(loro);
+    loro.set_decoded_value_cache_limit(DECODED_VALUE_CACHE_LIMIT);
+}
+
 pub(crate) const ROOT_MAP: &str = "root";
 pub(crate) const KEY_FORMAT_VERSION: &str = "format_version";
 pub(crate) const KEY_WIDTH_MM: &str = "size_width_mm";
@@ -1242,7 +1255,7 @@ impl Document {
         // recorded operations yet cannot fail.
         #[allow(clippy::unwrap_used)]
         loro.set_peer_id(peer_id).unwrap();
-        crate::text_chars::configure(&loro);
+        configure_loro(&loro);
         let root = loro.get_map(ROOT_MAP);
         // invariant: inserting known-valid keys into a freshly created,
         // attached root map cannot fail.
@@ -1313,7 +1326,7 @@ impl Document {
         // recorded operations yet cannot fail.
         #[allow(clippy::unwrap_used)]
         loro.set_peer_id(peer_id).unwrap();
-        crate::text_chars::configure(&loro);
+        configure_loro(&loro);
         let status = loro.import(bytes).map_err(|_| OpenError::Damaged)?;
         // Changes that continue a history this replica lacks leave no document to open.
         if status.pending.is_some() {
@@ -1957,6 +1970,23 @@ mod tests {
         let snapshot = original.export_loro_snapshot().expect("export");
         let reopened = Document::from_loro_snapshot(2, &snapshot).expect("import");
         assert_eq!(original.size(), reopened.size());
+    }
+
+    /// A project with more containers than Loro's default cache holds is read again and again
+    /// (every commit, every undo): the cache must hold it, for a new document and an opened one.
+    #[test]
+    fn the_loro_value_cache_holds_a_large_project() {
+        let original = Document::new(1);
+        assert_eq!(
+            original.loro.decoded_value_cache_limit(),
+            DECODED_VALUE_CACHE_LIMIT
+        );
+        let snapshot = original.export_loro_snapshot().expect("export");
+        let reopened = Document::from_loro_snapshot(2, &snapshot).expect("import");
+        assert_eq!(
+            reopened.loro.decoded_value_cache_limit(),
+            DECODED_VALUE_CACHE_LIMIT
+        );
     }
 
     #[test]
