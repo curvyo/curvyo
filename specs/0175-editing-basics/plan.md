@@ -184,25 +184,31 @@ see the outline; reload and the choice is still there; Linked clone drop and Lay
 `PreferencesGroup.tsx`, `hooks/useEditorSession.ts`), docs.
 
 Tasks (sequential):
-- [ ] 2.1 `[O]` `curvyo-ui-core/src/preferences.rs` ("The per-user preferences file `preferences.toml`"): format 1, `show_drag_ghost`
+- [x] 2.1 `[O]` `curvyo-ui-core/src/preferences.rs` ("The per-user preferences file `preferences.toml`"): format 1, `show_drag_ghost`
   (absent or damaged: false), unknown keys kept on write. Tests first: golden `tests/fixtures/preferences_v1.toml` written and read
   back byte for byte, unreadable text gives defaults, an unknown key survives a write. (AC 19, E8)
-- [ ] 2.2 `[S]` `curvyo-app/src/preferences_file.rs` like `extensions_file.rs` (app config dir, atomic write); `platform/host.ts` gets
+- [x] 2.2 `[S]` `curvyo-app/src/preferences_file.rs` like `extensions_file.rs` (app config dir, atomic write); `platform/host.ts` gets
   the browser side (`localStorage` key `curvyo.preferences` in try/catch, default on any failure). Tests: Rust round trip in a temp dir
   (ordinary `cargo test`), `frontend/tests/editing_basics_preferences.test.ts` with a throwing `localStorage`. (AC 19)
-- [ ] 2.3 `[O]` `Session::show_drag_ghost` (false at construction) with `set_show_drag_ghost`; in `draw.rs` the ghost block (Spiro branch
+- [x] 2.3 `[O]` `Session::show_drag_ghost` (false at construction) with `set_show_drag_ghost`; in `draw.rs` the ghost block (Spiro branch
   and the plain `swap.ghost_shown`, lines 404 to 424) is skipped as a whole when off, so no `build_drag_ghost` call and no clone of
   the committed objects. Tests first (session, `drag_ghost_0175.rs`): count `--drag-ghost` coloured items in the frame list: 0 with the
   switch off, at least 1 per dragged object on (path, rectangle, group, clip group, text on path, clone follower: none) (AC 16, 17, 21);
   a drag of the other ghost kinds is unchanged (AC 18); a move by (10, 5) mm gives byte-identical documents on and off (AC 20); the
   flag flipped mid-drag shows at the next frame (AC 19); the existing ghost tests pass unchanged. A counter test for AC 22 (the
   ghost build function is not called off). (AC 16 to 22)
-- [ ] 2.4 `[S]` Frontend: `PreferencesGroup.tsx` in `FileTab.tsx` directly before Extensions (UX §4: `ToggleButton look="panel"`, glyph
+- [x] 2.4 `[S]` Frontend: `PreferencesGroup.tsx` in `FileTab.tsx` directly before Extensions (UX §4: `ToggleButton look="panel"`, glyph
   `Ghost`, label "Show original while moving", tooltip with the muted line, `aria-pressed`, `aria-description`); the hook loads the
   preference and calls `set_show_drag_ghost` on every opened session and every change; no history, no dirty mark, no notice. Render
   test (pressed state, label equals accessible name, toggle writes the store). `docs/design-system.md` rows (Preferences group,
   Extensions group wording, "Blue new, black old"), `docs/ui-elements.md` `Ghost` line. (AC 15, 19)
-- [ ] 2.5 `[H]` Pen window reads the preference when it opens (Proposal, E8); status rows. (E8)
+- [x] 2.5 `[H]` Pen window reads the preference when it opens (Proposal, E8); status rows. (E8)
+
+**Implementation notes (slice 2).** The 18 existing ghost tests (`acceptance_unified_editing`, `drag_preview_swap` and others) draw the
+ghost, so their `open` helpers call `set_show_drag_ghost(true)` (the switch on, criterion 17); no assertion changed. `Session` holds
+`curvyo_ui_core::Preferences` (parse and write, unknown keys kept); the page store is `lib/preferencesStore.ts` (testable without the
+host). The pen window reads the file through the same `createSession` path when it opens, so 2.5 needed no code of its own. The
+muted second line of the tooltip (UX notes section 4) is plain text after the sentence.
 
 **Risks:** the ghost is also used by clip groups (`ghost_shown`) and text on path (`text_path_live`); the on/off tests cover each kind;
 the browser `localStorage` can be empty or throw; the pen window must not get a stale value.

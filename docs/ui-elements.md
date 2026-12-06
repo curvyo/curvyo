@@ -114,7 +114,7 @@ the font info view (a sample, not UI text).
   `ArrowRightLeft` (`0172`), Bridge and Stroke to path `Spline`, Box from path `Box`, Remove rounding `Square`,
   Linked clone `Link2`, Template `LayoutTemplate`, Quit `Power`, Pen probe `Activity`, Set file
   aside `Archive`, Spread colours `Palette`, Make editable `Pencil`, Select original(s) and
-  Select clones `MousePointerClick`, AI run `Sparkles`, Automatic `WandSparkles`, Show sets
+  Select clones `MousePointerClick`, Show original while moving `Ghost` (`0175`), AI run `Sparkles`, Automatic `WandSparkles`, Show sets
   `Layers`, Host your own library `BookOpen`.
 
 ### States
