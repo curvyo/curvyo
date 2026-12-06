@@ -4,6 +4,7 @@ import { type KeyboardEvent, useEffect, useRef } from "react";
 import { CentreField } from "@/components/CentreLinesButton";
 import { Button } from "@/components/ui/button";
 import type { BarLength } from "@/lib/barLength";
+import { useApplyBarKey } from "@/hooks/useApplyBarKey";
 import { useDebouncedStatus } from "@/hooks/useDebouncedStatus";
 import { OperationReadout } from "@/components/SimplifyBar";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -52,6 +53,7 @@ export function RemoveSmallPathsBar({ api, barLength, onApplied, onReturnFocus }
     onApplied(api.apply());
     onReturnFocus();
   };
+  useApplyBarKey(apply);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
       event.preventDefault();

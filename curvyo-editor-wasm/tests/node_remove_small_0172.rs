@@ -158,3 +158,24 @@ fn one_bar_at_a_time() {
     assert!(session.small_paths_open());
     assert!(!session.simplify_is_open());
 }
+
+/// UX 6.1: Enter on the canvas asks the host to apply the open bar; in a field the key is the
+/// DOM's; nothing is written by the key itself.
+#[test]
+fn enter_on_the_canvas_asks_for_apply_and_in_a_field_is_ignored() {
+    let mut session = opened();
+    assert!(session.small_paths_open());
+    let steps = session.undo_len();
+    let in_field = KeyInput {
+        key: "Enter",
+        dom_blocked: true,
+        ..KeyInput::default()
+    };
+    assert_eq!(session.key_down(in_field), KeyOutcome::Ignored);
+    assert_eq!(key(&mut session, "Enter", false), KeyOutcome::ApplyBar);
+    assert_eq!(KeyOutcome::ApplyBar.code(), "apply-bar");
+    assert_eq!(session.undo_len(), steps);
+    assert!(session.small_paths_is_open());
+    assert!(session.small_paths_apply().applied);
+    assert_eq!(session.undo_len(), steps + 1);
+}

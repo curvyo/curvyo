@@ -20,6 +20,7 @@ import { type ClonesApi, useClones } from "@/hooks/useClones";
 import { type CentreLinesApi, useCentreLines } from "@/hooks/useCentreLines";
 import { type NodePositionApi, useNodePosition } from "@/hooks/useNodePosition";
 import { useNodeBarState } from "@/hooks/useNodeBarState";
+import { requestBarApply } from "@/hooks/useApplyBarKey";
 import { type SimplifyApi, useSimplify } from "@/hooks/useSimplify";
 import { type RoundCornersApi, useRoundCorners } from "@/hooks/useRoundCorners";
 import { type SmallPathsApi, useSmallPaths } from "@/hooks/useSmallPaths";
@@ -3335,6 +3336,9 @@ export function useEditorSession(
       handleFlipOutcome(outcome);
       if (outcome === "focus-position") {
         nodePosition.requestFocus();
+      }
+      if (outcome === "apply-bar") {
+        requestBarApply();
       }
       if (outcome === "deleted-keep-shape") {
         const text = keepShapeNoticeText(session.take_node_delete_notice(), session.display_unit());

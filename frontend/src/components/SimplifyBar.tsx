@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { GLYPH, ICON_STROKE, glyphButtonClass } from "@/components/ui/looks";
 import type { BarLength } from "@/lib/barLength";
+import { useApplyBarKey } from "@/hooks/useApplyBarKey";
 import { useDebouncedStatus } from "@/hooks/useDebouncedStatus";
 import type { SimplifyApi } from "@/hooks/useSimplify";
 import { SIMPLIFY_BUTTON_NAME, SIMPLIFY_FIELD, deviationReadout, nodesReadout, readoutIsWarning, simplifyTooltipNote, unchangedReasonReadouts } from "@/lib/nodeEditText";
@@ -64,6 +65,7 @@ export function SimplifyBar({ api, barLength, onApplied, onReturnFocus }: { api:
     onApplied(api.apply());
     onReturnFocus();
   };
+  useApplyBarKey(apply);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
       event.preventDefault();
