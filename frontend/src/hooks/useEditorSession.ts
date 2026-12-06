@@ -1230,6 +1230,7 @@ export function useEditorSession(
   const {
     onNudge,
     onSelectAll,
+    announce: announceOnCanvas,
     onEscape,
     onHistory: onNudgeHistory,
     onKeyUp: onNudgeKeyUp,
@@ -3269,11 +3270,13 @@ export function useEditorSession(
           clip.kind === "refusal" ? "alert" : "status",
         );
       }
+      // The canvas's region, not the Select bar's: the Node tool and the drawing tools have no
+      // Flip group to speak in.
       if (clip.announce !== "") {
-        announceText(clip.announce);
+        announceOnCanvas(clip.announce);
       }
     },
-    [history, announceText],
+    [history, announceOnCanvas],
   );
   /** After the page's paste handler pasted the held copy: the notice, then the whole state. */
   const afterClipboardPaste = useCallback(() => {
