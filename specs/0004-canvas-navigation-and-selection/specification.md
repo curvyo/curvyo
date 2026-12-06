@@ -182,6 +182,20 @@ memory for, not a reinvention.
     tool shows no shape handles and no path nodes, only the bounding box),
     then the object moves to follow the drag 1:1, live, and the move
     completes as a single operation when the mouse button is released.
+20a. **(Proposal, customer request 2026-12-06)** Given a Select drag that moves
+    objects (a move, or a resize, rotate or skew handle drag) is in flight,
+    when the pointer is within 24 px of a canvas edge or outside the canvas,
+    then on every frame the view pans towards that edge, by a speed that grows
+    linearly with the pointer's depth into the band: 0 at the band's inner
+    edge, about 20 px per 60 Hz frame at 24 px outside the canvas and beyond
+    (per axis, so corners pan both). The pointer rests at the edge and the view
+    keeps scrolling (it is driven by the frame, not by pointer events); the
+    dragged objects keep following the pointer in document space, snapping
+    keeps working, the drag is still one undo step and Esc still cancels it.
+    The pan stops when the pointer returns inside the band or the drag ends,
+    and no frame is drawn or work done when no such drag is in flight. A
+    marquee or lasso does not pan (`0014`, out of scope). The constants live in
+    `curvyo-ui-core/src/edge_pan.rs`.
 21. Given the Select tool is active with one or more objects selected, when
     the maker presses Delete or Backspace, then the selected object(s) are
     removed from the document - identically for a path, a rectangle, an

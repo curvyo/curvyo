@@ -36,6 +36,13 @@ impl WasmSession {
         self.session.end_pan();
     }
 
+    /// One frame of the edge pan of a Select object drag
+    /// (`specs/0004-canvas-navigation-and-selection` criterion 20a): `frames` is the time since
+    /// the last call in 60 Hz frames. True when the view moved.
+    pub fn edge_pan_tick(&mut self, frames: f64) -> bool {
+        self.session.edge_pan_tick(frames)
+    }
+
     /// Whether a drag-pan gesture is currently in flight — the host's
     /// grab/grabbing cursor convention (`docs/design-system.md`'s "Pan
     /// cursor").

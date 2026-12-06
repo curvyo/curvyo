@@ -45,6 +45,7 @@ pub mod devices_text;
 mod display_unit_text;
 mod document_fit;
 mod document_presets_view;
+mod edge_pan;
 mod ellipse_tool;
 mod stitch_font_check;
 mod variable_artwork;
@@ -432,6 +433,10 @@ pub use clip_visible::{GroupVisible, LeafBox, VisibleMember};
 pub use corner_round_plan::{
     CORNER_RADIUS_RANGE_MM, DEFAULT_CORNER_RADIUS_MM, RoundCornersPlan, corner_nodes_selected,
     plan_round_corners,
+};
+/// The Trace tool's settings schema (criterion 6), passed through for the host.
+pub use edge_pan::{
+    EDGE_PAN_BAND_PX, EDGE_PAN_MAX_FRAMES, EDGE_PAN_MAX_PX_PER_FRAME, edge_pan_delta,
 };
 pub use extensions::{
     ExtensionSettings, active_extension_settings, generate_object, manifest, manifests, notice,
@@ -824,7 +829,6 @@ pub use undo_stack::{SelectionSnapshot, Target as UndoTarget, UndoStack};
 pub use uniform_map::map_uniform;
 pub use units::{SelectedUnit, Units};
 pub use value_scale::{FieldShown, Grid, ValueField, ValueScale};
-/// The Trace tool's settings schema (criterion 6), passed through for the host.
 pub use viewport::{
     DOCUMENT_INSET_PX, PX_PER_MM_AT_100, REVEAL_MARGIN_PX, SavedView, ScreenPx, Viewport, Zoom,
     reveal_pan,

@@ -11,9 +11,9 @@
 //! `session/mod.rs` itself defines.
 
 use curvyo_document_core::{Point, ViewTransform};
-use curvyo_ui_core::Viewport;
+use curvyo_ui_core::{Viewport, edge_pan_delta};
 
-use super::Session;
+use super::{Session, Tool};
 
 /// How many wheel-delta pixels correspond to one "doubling" of zoom
 /// (Ctrl+scroll, acceptance criterion 6) — not itself pinned by any
@@ -169,6 +169,32 @@ impl Session {
         self.viewport.continue_drag_pan(screen_x, screen_y);
         self.refresh_colour_pick_hover(screen_x, screen_y);
         self.refresh_trace_pick_hover(screen_x, screen_y);
+    }
+
+    /// One frame of the edge pan of an object drag (`specs/0004-canvas-navigation-and-selection`
+    /// criterion 20a): while a Select move, resize, rotate or skew drag holds the pointer in or
+    /// past the canvas edge band, pans the view towards the edge by
+    /// [`curvyo_ui_core::edge_pan_delta`] and feeds the unmoved pointer, now over other document
+    /// ground, to the drag again, so the objects follow. `frames` is the elapsed time in 60 Hz
+    /// frames, measured by the host. Returns whether the view moved; false, and no work, when
+    /// no such drag is in flight.
+    pub fn edge_pan_tick(&mut self, frames: f64) -> bool {
+        if self.tool != Tool::Select || !self.button_down || !self.select.drag_in_flight() {
+            return false;
+        }
+        let Some(pointer) = self.pointer_position else {
+            return false;
+        };
+        let screen = self.viewport.view().document_to_screen(pointer);
+        let (dx, dy) = edge_pan_delta(screen, self.viewport.canvas_size(), frames);
+        if dx.abs() < f64::EPSILON && dy.abs() < f64::EPSILON {
+            return false;
+        }
+        self.viewport.pan_by_screen_delta(dx, dy);
+        let point = self.viewport.screen_to_document(screen.0, screen.1);
+        let (shift, ctrl) = (self.held.shift, self.held.ctrl);
+        self.pointer_hover(point, shift, ctrl);
+        true
     }
 
     /// Ends the drag-pan gesture, if one is in flight.
