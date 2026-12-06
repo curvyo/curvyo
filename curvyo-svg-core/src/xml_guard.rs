@@ -89,6 +89,8 @@ impl CheckedXml<'_> {
         let options = ParsingOptions {
             allow_dtd: true,
             nodes_limit: self.max_nodes,
+            // No external entity is ever read: the reader gets no file, URL or network access.
+            entity_resolver: None,
         };
         Document::parse_with_options(&self.text, options).map_err(|error| {
             let pos = error.pos();
