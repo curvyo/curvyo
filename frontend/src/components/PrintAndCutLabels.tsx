@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import type { WasmSession } from "@/lib/editorSession";
 import { type PrintAndCutLabel, readPrintAndCutLabels } from "@/lib/printAndCutView";
+import { watchSession } from "@/lib/sessionWatch";
 
 /** The 2px `--dim-halo` around the tags, as the dimension text has it. */
 const HALO = "0 0 2px var(--dim-halo), 0 0 2px var(--dim-halo), 0 0 2px var(--dim-halo)";
@@ -29,18 +30,14 @@ function look(label: PrintAndCutLabel): { transform: string; color: string; size
 export function PrintAndCutLabels({ getSession }: { getSession: () => WasmSession | null }) {
   const [json, setJson] = useState("[]");
   useEffect(() => {
-    let frame = 0;
     let previous = "";
-    const tick = () => {
-      const next = getSession()?.print_and_cut_labels_json() ?? "[]";
+    return watchSession(getSession, (session) => {
+      const next = session?.print_and_cut_labels_json() ?? "[]";
       if (next !== previous) {
         previous = next;
         setJson(next);
       }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    });
   }, [getSession]);
   const labels = readPrintAndCutLabels(json);
   if (labels.length === 0) return null;

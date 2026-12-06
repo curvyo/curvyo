@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { type CropBarView, decodeCropBarText } from "@/lib/cropBar";
 import type { WasmSession } from "@/lib/editorSession";
+import { watchSession } from "@/lib/sessionWatch";
 
 interface EditorHandle {
   getSession: () => WasmSession | null;
@@ -28,18 +29,14 @@ export function useCropBar(editor: EditorHandle): CropBarApi {
   const { getSession, sync } = editor;
   const [view, setView] = useState<CropBarView | null>(null);
   useEffect(() => {
-    let frame = 0;
     let previous = "";
-    const tick = () => {
-      const text = getSession()?.crop_bar_json() ?? "null";
+    return watchSession(getSession, (session) => {
+      const text = session?.crop_bar_json() ?? "null";
       if (text !== previous) {
         previous = text;
         setView(decodeCropBarText(text));
       }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    });
   }, [getSession]);
 
   const setRect = useCallback(

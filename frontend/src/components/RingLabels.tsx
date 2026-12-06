@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { FixtureRing } from "@/components/panel/FixtureOutputPart";
 import type { WasmSession } from "@/lib/editorSession";
 import { decodeRingLabelsText, type RingLabel } from "@/lib/outputView";
+import { watchSession } from "@/lib/sessionWatch";
 
 /**
  * The ring labels of the Toolpath view (`specs/0029-laser-job-preview-and-output` UX notes 4): the
@@ -13,18 +14,14 @@ import { decodeRingLabelsText, type RingLabel } from "@/lib/outputView";
 export function RingLabels({ getSession }: { getSession: () => WasmSession | null }) {
   const [rings, setRings] = useState<RingLabel[]>([]);
   useEffect(() => {
-    let frame = 0;
     let previous = "";
-    const tick = () => {
-      const text = getSession()?.toolpath_ring_labels_json() ?? "[]";
+    return watchSession(getSession, (session) => {
+      const text = session?.toolpath_ring_labels_json() ?? "[]";
       if (text !== previous) {
         previous = text;
         setRings(decodeRingLabelsText(text));
       }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    });
   }, [getSession]);
   return (
     <>

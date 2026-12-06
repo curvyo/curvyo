@@ -3,6 +3,7 @@ import { SMALL_GLYPH } from "@/components/ui/looks";
 import { useEffect, useState } from "react";
 
 import type { WasmSession } from "@/lib/editorSession";
+import { watchSession } from "@/lib/sessionWatch";
 
 /** One text over the canvas as the session places it (canvas CSS px). */
 interface FixtureLabel {
@@ -76,18 +77,14 @@ function placement(label: FixtureLabel): { transform: string; color: string } {
 export function FixtureLabels({ getSession }: { getSession: () => WasmSession | null }) {
   const [json, setJson] = useState("[]");
   useEffect(() => {
-    let frame = 0;
     let previous = "";
-    const tick = () => {
-      const next = getSession()?.fixture_labels_json() ?? "[]";
+    return watchSession(getSession, (session) => {
+      const next = session?.fixture_labels_json() ?? "[]";
       if (next !== previous) {
         previous = next;
         setJson(next);
       }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    });
   }, [getSession]);
   const labels = readFixtureLabels(json);
   if (labels.length === 0) return null;

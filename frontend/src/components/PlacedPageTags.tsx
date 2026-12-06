@@ -2,6 +2,7 @@ import { Frame } from "lucide-react";
 import { SMALL_GLYPH } from "@/components/ui/looks";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WasmSession } from "@/lib/editorSession";
+import { watchSession } from "@/lib/sessionWatch";
 
 /** One placed page's name tag as the session places it (canvas CSS px). */
 interface PlacedTag {
@@ -55,18 +56,14 @@ const LABEL_GAP = 4;
 export function PlacedPageTags({ getSession }: { getSession: () => WasmSession | null }) {
   const [json, setJson] = useState("[]");
   useEffect(() => {
-    let frame = 0;
     let previous = "";
-    const tick = () => {
-      const next = getSession()?.placed_pages_json() ?? "[]";
+    return watchSession(getSession, (session) => {
+      const next = session?.placed_pages_json() ?? "[]";
       if (next !== previous) {
         previous = next;
         setJson(next);
       }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    });
   }, [getSession]);
   const root = useRef<HTMLDivElement>(null);
   const [shifts, setShifts] = useState<Record<string, TagShift>>({});

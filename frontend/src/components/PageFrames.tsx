@@ -12,6 +12,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { GLYPH, ICON_PX } from "@/components/ui/looks";
 import { KindChip } from "@/components/KindChip";
 import { pagesTick, perfPagesCommitted, perfPagesTick, perfRender, perfStart } from "@/lib/perfProbe";
+import { watchSession } from "@/lib/sessionWatch";
 /** Screen-sized page chrome above the un-clipped drawing. Geometry comes from Rust. */
 export function PageFrames({
   getSession,
@@ -33,13 +34,12 @@ export function PageFrames({
   const [threeD, setThreeD] = useState(false);
   useLayoutEffect(() => perfPagesCommitted(), [json]);
   useEffect(() => {
-    let frame = 0;
     let previous = "";
-    const tick = () => {
+    return watchSession(getSession, (session) => {
       const probeStart = perfStart();
       perfPagesTick(true);
-      setThreeD(getSession()?.cnc_3d_on() ?? false);
-      const next = getSession()?.pages_json() ?? "[]";
+      setThreeD(session?.cnc_3d_on() ?? false);
+      const next = session?.pages_json() ?? "[]";
       const changed = next !== previous;
       if (changed) {
         previous = next;
@@ -47,10 +47,7 @@ export function PageFrames({
       }
       perfPagesTick(false);
       pagesTick(probeStart, changed);
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    });
   }, [getSession]);
   const pages = readPages(json);
   const [root, bars] = useBarBox();

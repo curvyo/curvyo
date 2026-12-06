@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePreviewGesture, type GestureEnds, type PreviewGesture } from "@/hooks/usePreviewGesture";
 import type { HsvTriple, TextOutcome } from "@/hooks/useStylePanel";
 import type { WasmSession } from "@/lib/editorSession";
+import { watchSession } from "@/lib/sessionWatch";
 import {
   decodeGradientHandles,
   decodeGradientView,
@@ -77,10 +78,9 @@ export function useGradient(editor: EditorHandle): GradientApi {
 
   const [handles, setHandles] = useState<GradientHandles | null>(null);
   useEffect(() => {
-    let frame = 0;
     let previous = "";
-    const tick = () => {
-      const text = getSession()?.gradient_handles_json() ?? "";
+    return watchSession(getSession, (session) => {
+      const text = session?.gradient_handles_json() ?? "";
       if (text !== previous) {
         previous = text;
         const next = decodeText(text, decodeGradientHandles);
@@ -88,10 +88,7 @@ export function useGradient(editor: EditorHandle): GradientApi {
         // A press, drag or Escape on the canvas changed the gradient: the block follows.
         setLocal((n) => n + 1);
       }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    });
   }, [getSession]);
 
   const done = useCallback(() => {
