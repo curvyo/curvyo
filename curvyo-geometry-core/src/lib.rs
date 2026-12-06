@@ -25,6 +25,7 @@ mod carve_axis;
 mod centre_line;
 mod clip_region;
 mod convex_hull;
+mod corner_round;
 mod cubic_fit;
 mod curve_chords;
 mod curve_contacts;
@@ -91,6 +92,9 @@ pub use centre_line::{
 };
 pub use clip_region::{CLIP_TOLERANCE, ClipArea, ClipRegionError, clip_closed, clip_open};
 pub use convex_hull::convex_hull;
+pub use corner_round::{
+    MIN_FIT_MM, OutlineRounding, RoundAnchor, RoundedNode, RoundingStats, round_outline,
+};
 pub use curve_cuts_of::cut_parameters_of;
 pub use curve_intersections::{CutParameter, cut_parameters};
 pub use curvyo_document_core::Tolerance;

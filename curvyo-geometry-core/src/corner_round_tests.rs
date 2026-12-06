@@ -1,0 +1,305 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::cast_precision_loss,
+    clippy::many_single_char_names
+)]
+
+use kurbo::{CubicBez, ParamCurve, ParamCurveArclen};
+
+use super::*;
+
+fn p(x: f64, y: f64) -> Point {
+    Point::new(x, y)
+}
+
+fn corner(x: f64, y: f64) -> RoundAnchor {
+    (p(x, y), Vec2::ZERO, Vec2::ZERO, AnchorKind::Corner)
+}
+
+fn square(side_x: f64, side_y: f64) -> Vec<RoundAnchor> {
+    vec![
+        corner(0.0, 0.0),
+        corner(side_x, 0.0),
+        corner(side_x, side_y),
+        corner(0.0, side_y),
+    ]
+}
+
+fn cubic_between(a: &RoundedNode, b: &RoundedNode) -> CubicBez {
+    CubicBez::new(
+        kurbo_point(a.point),
+        kurbo_point(a.point.translated(a.handle_out)),
+        kurbo_point(b.point.translated(b.handle_in)),
+        kurbo_point(b.point),
+    )
+}
+
+/// AC 91: a 10 mm square with r = 8 gives r = 5 at every corner.
+#[test]
+fn a_square_limits_the_radius_to_half_the_side() {
+    let result = round_outline(&square(10.0, 10.0), true, &[true; 4], 8.0, false);
+    assert_eq!(result.stats.rounded, 4);
+    assert_eq!(result.stats.limited, 4);
+    assert!((result.stats.smallest_limited_mm - 5.0).abs() < 1e-9);
+    assert_eq!(result.nodes.len(), 8);
+    // The first node stays first and carries the old id.
+    assert_eq!(result.nodes[0].source, Some(0));
+    assert!((result.nodes[0].point.x - 5.0).abs() < 1e-9);
+    assert!(result.nodes[0].point.y.abs() < 1e-9);
+}
+
+/// AC 91: a 10 x 40 rectangle with r = 8 gives r = 5.
+#[test]
+fn a_thin_rectangle_limits_to_half_the_short_side() {
+    let result = round_outline(&square(40.0, 10.0), true, &[true; 4], 8.0, false);
+    assert_eq!(result.stats.limited, 4);
+    assert!((result.stats.smallest_limited_mm - 5.0).abs() < 1e-9);
+}
+
+/// AC 91: a fitting radius under 0.001 mm is skipped and counted.
+#[test]
+fn a_tiny_fit_is_skipped_and_counted() {
+    let result = round_outline(&square(0.001, 0.001), true, &[true; 4], 1.0, false);
+    assert_eq!(result.stats.rounded, 0);
+    assert_eq!(result.stats.too_short, 4);
+    assert_eq!(result.stats.limited, 0);
+    assert_eq!(result.nodes.len(), 4);
+}
+
+/// AC 90: the arc of straight neighbours is within 0.0003 r of a circle at sweeps 30 to 150.
+#[test]
+fn the_arc_is_a_circle_within_three_ten_thousandths() {
+    for interior in [150.0_f64, 120.0, 90.0, 60.0, 30.0] {
+        let r = 3.0;
+        let a = interior.to_radians();
+        let anchors = vec![
+            corner(100.0 * a.cos(), 100.0 * a.sin()),
+            corner(0.0, 0.0),
+            corner(100.0, 0.0),
+        ];
+        let result = round_outline(&anchors, false, &[false, true, false], r, false);
+        assert_eq!(result.stats.rounded, 1, "interior {interior}");
+        // The centre sits on the bisector at r / sin(a / 2).
+        let half = a / 2.0;
+        let centre = (r / half.sin() * half.cos(), r / half.sin() * half.sin());
+        let d = r / half.tan();
+        let nodes = &result.nodes;
+        assert!(
+            (nodes[1].point.x - d).abs() < 1e-9 || (nodes[1].point.x - d * a.cos()).abs() < 1e-9
+        );
+        let mut worst: f64 = 0.0;
+        for pair in nodes[1..nodes.len() - 1].windows(2) {
+            let cubic = cubic_between(&pair[0], &pair[1]);
+            for i in 0..=40 {
+                let q = cubic.eval(f64::from(i) / 40.0);
+                let off = ((q.x - centre.0).hypot(q.y - centre.1) - r).abs() / r;
+                worst = worst.max(off);
+            }
+        }
+        assert!(worst < 0.0003, "interior {interior}: {worst}");
+        // 120 degrees sweep and up: two cubics, three nodes.
+        let arc_nodes = nodes.len() - 2;
+        assert_eq!(
+            arc_nodes,
+            if interior < 90.0 { 3 } else { 2 },
+            "interior {interior}"
+        );
+    }
+}
+
+/// AC 93: a chamfer is a straight line between the trim points, Corner nodes, setback d.
+#[test]
+fn a_chamfer_cuts_the_corner_at_distance_d() {
+    let result = round_outline(
+        &square(40.0, 40.0),
+        true,
+        &[false, true, false, false],
+        6.0,
+        true,
+    );
+    assert_eq!(result.stats.rounded, 1);
+    let nodes = &result.nodes;
+    assert_eq!(nodes.len(), 5);
+    let (first, second) = (&nodes[1], &nodes[2]);
+    assert!((first.point.x - 34.0).abs() < 1e-9 && first.point.y.abs() < 1e-9);
+    assert!((second.point.x - 40.0).abs() < 1e-9 && (second.point.y - 6.0).abs() < 1e-9);
+    assert_eq!(first.kind, AnchorKind::Corner);
+    assert_eq!(second.kind, AnchorKind::Corner);
+    assert_eq!(first.handle_out, Vec2::ZERO);
+    assert_eq!(second.handle_in, Vec2::ZERO);
+    assert_eq!(second.source, Some(1));
+    assert_eq!(first.source, None);
+}
+
+/// AC 93: the arc's nodes are Asymmetric and the neighbours keep straight handles.
+#[test]
+fn arc_nodes_are_asymmetric_and_neighbours_stay_straight() {
+    let result = round_outline(
+        &square(40.0, 40.0),
+        true,
+        &[false, true, false, false],
+        6.0,
+        false,
+    );
+    assert_eq!(result.nodes[1].kind, AnchorKind::Asymmetric);
+    assert_eq!(result.nodes[2].kind, AnchorKind::Asymmetric);
+    assert_eq!(result.nodes[0].handle_out, Vec2::ZERO);
+    assert_eq!(result.nodes[3].handle_in, Vec2::ZERO);
+}
+
+/// AC 92: each skip reason is counted and the node stays as it was.
+#[test]
+fn skips_are_counted_and_untouched() {
+    // An open path: the ends; the middle node turns 90 degrees but is Symmetric.
+    let mut anchors = vec![corner(0.0, 0.0), corner(10.0, 0.0), corner(10.0, 10.0)];
+    anchors[1].3 = AnchorKind::Symmetric;
+    let result = round_outline(&anchors, false, &[true, true, true], 1.0, false);
+    assert_eq!(result.stats.not_corners, 3);
+    assert_eq!(result.stats.rounded, 0);
+    assert_eq!(result.nodes[1].kind, AnchorKind::Symmetric);
+    // A straight pass.
+    let straight = vec![corner(0.0, 0.0), corner(10.0, 0.0), corner(20.0, 0.0)];
+    let result = round_outline(&straight, false, &[false, true, false], 1.0, false);
+    assert_eq!(result.stats.not_corners, 1);
+    // 0.4 degrees of deflection is a straight pass, 0.6 degrees is a corner.
+    let bend = |deg: f64| {
+        let a = deg.to_radians();
+        vec![
+            corner(0.0, 0.0),
+            corner(10.0, 0.0),
+            corner(10.0 + 10.0 * a.cos(), 10.0 * a.sin()),
+        ]
+    };
+    let result = round_outline(&bend(0.4), false, &[false, true, false], 1.0, false);
+    assert_eq!(result.stats.not_corners, 1);
+    let result = round_outline(&bend(0.6), false, &[false, true, false], 1.0, false);
+    assert_eq!(result.stats.rounded, 1);
+    // Interior 20 degrees is sharper than 30.
+    let a = 20.0_f64.to_radians();
+    let sharp = vec![
+        corner(10.0 * a.cos(), 10.0 * a.sin()),
+        corner(0.0, 0.0),
+        corner(10.0, 0.0),
+    ];
+    let result = round_outline(&sharp, false, &[false, true, false], 0.5, false);
+    assert_eq!(result.stats.not_corners, 1);
+    assert_eq!(result.nodes.len(), 3);
+}
+
+/// AC 90: a curved neighbour is cut at arc length d with the outline unchanged, and the blend's
+/// arms lie on the trimmed tangents (G1).
+#[test]
+fn a_curved_neighbour_is_trimmed_at_arc_length_d() {
+    let k = 0.552_284_749_830_793_4 * 50.0;
+    // A quarter circle from (50, 0) to (0, 50), then a straight line away at a right angle.
+    let anchors: Vec<RoundAnchor> = vec![
+        (
+            p(50.0, 0.0),
+            Vec2::ZERO,
+            Vec2::new(0.0, k),
+            AnchorKind::Corner,
+        ),
+        (
+            p(0.0, 50.0),
+            Vec2::new(k, 0.0),
+            Vec2::ZERO,
+            AnchorKind::Corner,
+        ),
+        corner(0.0, 100.0),
+    ];
+    let original = CubicBez::new(
+        kurbo_point(anchors[0].0),
+        kurbo_point(anchors[0].0.translated(anchors[0].2)),
+        kurbo_point(anchors[1].0.translated(anchors[1].1)),
+        kurbo_point(anchors[1].0),
+    );
+    // The corner at (0, 50): the arc arrives going left, the line leaves going up (turn 90).
+    let result = round_outline(&anchors, false, &[false, true, false], 4.0, false);
+    assert_eq!(result.stats.rounded, 1);
+    let nodes = &result.nodes;
+    assert_eq!(nodes.len(), 4);
+    let trimmed = cubic_between(&nodes[0], &nodes[1]);
+    let cut = 4.0 / (45.0_f64.to_radians()).tan();
+    let total = original.arclen(1e-9);
+    let t = original.inv_arclen(total - cut, 1e-9);
+    // The trimmed piece is a part of the original: same points.
+    for i in 0..=10 {
+        let s = f64::from(i) / 10.0;
+        let a = trimmed.eval(s);
+        let b = original.eval(t * s);
+        assert!((a.x - b.x).hypot(a.y - b.y) < 1e-7, "{s}");
+    }
+    // G1: the blend's first handle is parallel to the trimmed piece's arrival tangent.
+    let into = nodes[1].handle_in;
+    let out = nodes[1].handle_out;
+    let cross = into.x * out.y - into.y * out.x;
+    let norms = (into.x.hypot(into.y)) * (out.x.hypot(out.y));
+    assert!((cross / norms).abs() < 1e-9, "{cross}");
+    assert!(into.x * out.x + into.y * out.y < 0.0 || nodes[1].kind == AnchorKind::Asymmetric);
+}
+
+/// Two corners on one curved segment are trimmed from the original in one cut.
+#[test]
+fn two_corners_on_one_curve_cut_the_original_once() {
+    let anchors: Vec<RoundAnchor> = vec![
+        corner(0.0, 20.0),
+        (
+            p(0.0, 0.0),
+            Vec2::ZERO,
+            Vec2::new(10.0, -5.0),
+            AnchorKind::Corner,
+        ),
+        (
+            p(40.0, 0.0),
+            Vec2::new(-10.0, -5.0),
+            Vec2::ZERO,
+            AnchorKind::Corner,
+        ),
+        corner(40.0, 20.0),
+    ];
+    let original = CubicBez::new(
+        kurbo_point(anchors[1].0),
+        kurbo_point(anchors[1].0.translated(anchors[1].2)),
+        kurbo_point(anchors[2].0.translated(anchors[2].1)),
+        kurbo_point(anchors[2].0),
+    );
+    let result = round_outline(&anchors, false, &[false, true, true, false], 2.0, true);
+    assert_eq!(result.stats.rounded, 2);
+    let nodes = &result.nodes;
+    assert_eq!(nodes.len(), 6);
+    let middle = cubic_between(&nodes[2], &nodes[3]);
+    let total = original.arclen(1e-9);
+    let from = original.inv_arclen(2.0, 1e-12);
+    let to = original.inv_arclen(total - 2.0, 1e-12);
+    let expected = original.subsegment(from..to);
+    for i in 0..=10 {
+        let s = f64::from(i) / 10.0;
+        let (a, b) = (middle.eval(s), expected.eval(s));
+        assert!((a.x - b.x).hypot(a.y - b.y) < 1e-7, "{s}");
+    }
+}
+
+/// A closed outline's first node stays first when it is rounded, and ids stay in order.
+#[test]
+fn the_first_node_of_a_closed_outline_stays_first() {
+    let result = round_outline(
+        &square(20.0, 20.0),
+        true,
+        &[true, false, false, false],
+        3.0,
+        false,
+    );
+    let sources: Vec<Option<usize>> = result.nodes.iter().map(|n| n.source).collect();
+    assert_eq!(sources[0], Some(0));
+    let kept: Vec<usize> = sources.iter().flatten().copied().collect();
+    assert_eq!(kept, vec![0, 1, 2, 3]);
+    assert_eq!(result.nodes.len(), 5);
+}
+
+/// The same input gives the same output (no order depends on a near tie).
+#[test]
+fn the_result_is_repeatable() {
+    let a = round_outline(&square(10.0, 10.0), true, &[true; 4], 8.0, false);
+    let b = round_outline(&square(10.0, 10.0), true, &[true; 4], 8.0, false);
+    assert_eq!(a, b);
+}
