@@ -99,6 +99,7 @@ fn clean_path(path: &curvyo_document_core::PathSnapshot, plan: &mut CleanUpPlan)
                 let anchors: Vec<NewAnchor> = kept
                     .iter()
                     .map(|node| NewAnchor {
+                        handle_in: node.handle_in,
                         handle_out: node.handle_out,
                         ..outline.anchors[node.index]
                     })

@@ -384,6 +384,8 @@ mod boolean_command;
 mod bring_content_in_export;
 #[path = "centre_snap_0113.rs"]
 mod centre_snap_0113;
+#[path = "clean_up_golden_0172.rs"]
+mod clean_up_golden_0172;
 #[path = "cnc_page_format.rs"]
 mod cnc_page_format;
 #[path = "cnc_page_format_v100.rs"]
