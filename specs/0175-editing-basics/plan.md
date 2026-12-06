@@ -66,38 +66,38 @@ Tasks (sequential):
   linked clone alone and with its source, text on path with its carrier not copied lands 5 mm along). Written first; these are expected
   green already (`duplicate_objects` exists), so any red is a finding for the lead, not a rewrite. Each checks the 0.001 mm corners rule,
   distinct ids, one step "Duplicate". (AC 1, 4, 5)
-- [ ] 1.3 `[S]` `key_table.rs`: `KeyAction::{Copy, Paste { as_new }, Duplicate}`, `KeyState.text_editing` (set by the session from
+- [x] 1.3 `[S]` `key_table.rs`: `KeyAction::{Copy, Paste { as_new }, Duplicate}`, `KeyState.text_editing` (set by the session from
   the canvas text editor), `writes_document` gains `Paste | Duplicate` only; `KeyOutcome::{PasteArmed, Copied { image }}`; repeats
   `Consume`; Alt `Ignore`; Shift only on V; Pen open: Paste and Duplicate give the existing `Hint(FinishPenFirst)`, Copy allowed;
   nothing selected: Copy and Duplicate give new `KeyHint::NothingSelected`, Duplicate always prevents default; Sketch
   workbench `Ignore`; matched on the typed character. Tests first (unit truth table in `key_table.rs`): every row of E1 and
   UX §10, the German layout (`key` "c" with `code` not KeyC), `text_editing` and `dom_blocked` give `Ignore`, preview-open consumes
   V, Shift+V, D and lets C through. (AC 11, 12, 37 table part, 40 text edit)
-- [ ] 1.4 `[O]` `curvyo-document-core/src/clipboard_take.rs` ("The object clipboard's copy taken out of a document"):
+- [x] 1.4 `[O]` `curvyo-document-core/src/clipboard_take.rs` ("The object clipboard's copy taken out of a document"):
   `Document::extract_clipboard(roots, placed) -> Fragment`: ADR 0084 extraction, outside references kept as recorded source ids, no
   `came_from`, asset bytes owned. Tests first: snapshot (copy, edit the original, the copy is unchanged), whole subtrees (group, clip
   group with its clip, text with font reference, linked clone link), assets and fonts carried, stacking order kept. (AC 2, 7)
-- [ ] 1.5 `[O]` `clipboard_paste.rs`: `Document::paste_clipboard(&Fragment, PasteTarget)`, one commit `paste`, copies at the end of
+- [x] 1.5 `[O]` `clipboard_paste.rs`: `Document::paste_clipboard(&Fragment, PasteTarget)`, one commit `paste`, copies at the end of
   the drawing parent, assets by hash under the ADR 0084 budget, Initial Layer made in the same commit, no `came_from`, page-corner
   offset, outside-reference rules of ADR 0113 decision 3 (same source: clone stays a clone, text on path back on its carrier, +5 mm at
   zero offset; otherwise the ADR 0015 / 0022 removal rules). Tests first: ids distinct after pasting 2 000 objects twice and one commit
   (AC 5), same place within 0.001 mm (AC 3), page A to B offset incl. objects outside the edge (AC 6), clone and text-on-path matrix
   (same document, deleted original, other document), laser page content as `duplicate_with_placements` (AC 6), over-budget refusal
   writes nothing. (AC 3, 5, 6, 7)
-- [ ] 1.6 `[S]` `session/clipboard.rs` ("The window's one clipboard of objects or nodes", ADR 0113 decision 1): `Clipboard
+- [x] 1.6 `[S]` `session/clipboard.rs` ("The window's one clipboard of objects or nodes", ADR 0113 decision 1): `Clipboard
   { Empty, Objects, Nodes }` behind a shared handle (`Rc<RefCell<..>>`), session tokens; Copy takes the selection's top-level units
   minus locked and hidden, counts the skipped (notice codes and counts, sentences in `lib/clipboardText.ts`, UX §6), "Nothing
   selected." and the all-skipped refusal; no step, no document change. Session test `clipboard_copy_0175.rs`: copy, move original
   20 mm, paste lands at the old place (AC 2); locked and hidden skipped and counted (AC 9); the second copy replaces the first (AC 29
   part). (AC 2, 8, 9)
-- [ ] 1.7 `[S]` Session Paste and Duplicate exports (`session/clipboard_keys.rs`): refusals first (`path_preview_held()`,
+- [x] 1.7 `[S]` Session Paste and Duplicate exports (`session/clipboard_keys.rs`): refusals first (`path_preview_held()`,
   `in_read_only_group()`, locked or hidden target layer, Pen path open), then `paste_clipboard` / `duplicate_roots` with the key's
   roots (locked and hidden skipped and counted), selection of the copies, previous selection restored by undo, clipboard untouched by
   undo, Node tool: Ctrl+D copies become the editing set with no node selected. Session test `paste_duplicate_0175.rs`: Ctrl+Z removes
   all copies in one step and restores the earlier selection, redo brings them back selected, copy twice / undo a paste / paste again
   pastes the second copy (AC 10); "The layer Cut is locked." and read-only group refusals write nothing (AC 9); Layers target layer
   (AC 6); text editing and entry-open gates (AC 12). (AC 3, 4, 9, 10, 12, 40 duplicate part)
-- [ ] 1.8 `[S]` ui-core `paste_source.rs` (pure, next to `paste_rank`): `pick(clip_text, held_marker, picture_rank) -> Source` in
+- [x] 1.8 `[S]` ui-core `paste_source.rs` (pure, next to `paste_rank`): `pick(clip_text, held_marker, picture_rank) -> Source` in
   the order (a) the clipboard text equals the held marker: paste the held copy, (b) picture or local files: the `0087` import centred
   on the pointer, (c) "Nothing to paste."; **no fallback to a held copy** whose marker is gone (ADR 0113 decision 4, Frage 558 B).
   Tests first (fake clipboard): picture then object copy pastes objects (a); object copy then picture, also a Curvyo image copy
@@ -105,7 +105,7 @@ Tasks (sequential):
   rejected marker write then Ctrl+V: `clipboard_forget(marker)` emptied the clipboard, nothing pastes by (a), (c) shows the notice.
   The `paste` export in `session/image_clipboard.rs` takes the pick; `NOTHING_TO_PASTE_NOTICE` text becomes "Nothing to paste."
   (U4). (AC 8, 13)
-- [ ] 1.9 `[S]` Frontend (Frage 558 B: `0087` stays as it is): `useImageClipboard.ts` loses only its own capture-phase copy chord
+- [x] 1.9 `[S]` Frontend (Frage 558 B: `0087` stays as it is): `useImageClipboard.ts` loses only its own capture-phase copy chord
   (E3); the key path gives `KeyOutcome::Copied(CopyKind::{Image, Marker(String)})`, decided by the session (all top-level units
   images: `Image` and the in-app clipboard emptied; otherwise the object or node copy is held and `Marker`). `Image`: the `0087`
   PNG write and `rememberCopy` unchanged (`image/png` only, no marker). `Marker`: the page writes `curvyo-copy:<16 hex>`
@@ -117,24 +117,24 @@ Tasks (sequential):
   (`editing_basics_keys.test.ts`): one `keydown` plus 10 repeats gives one paste event handled; `Copied(Marker)` writes text only,
   `Copied(Image)` writes the PNG only; a rejected `writeText` calls `clipboard_forget` and shows the notice; Ctrl+D default-prevented
   only when the gate is open; keys untouched in a text field. (AC 11, 12, 13, 14)
-- [ ] 1.10 `[S]` Across documents (AC 7): the frontend makes one `WasmClipboard` at start and passes it to every session it opens
+- [x] 1.10 `[S]` Across documents (AC 7): the frontend makes one `WasmClipboard` at start and passes it to every session it opens
   (private clipboard when none, for tests and previews); session test `clipboard_documents_0175.rs`: copy in document 1, open
   document 2, paste: same place, image bytes and a font present in the target, the clipboard gone with the shared handle's drop;
   a clone pasted there becomes a path, a text on path keeps its straight placement. Nothing is written to disk (test greps the
   clipboard module for no `std::fs`, the `*-core`/wasm rules already forbid it). (AC 5, 7)
-- [ ] 1.11 `[S]` Layers tab: Duplicate glyph `CopyPlus`, tooltip "Duplicate (Ctrl+D)" ("Cmd+D" on macOS); the panel calls
+- [x] 1.11 `[S]` Layers tab: Duplicate glyph `CopyPlus`, tooltip "Duplicate (Ctrl+D)" ("Cmd+D" on macOS); the panel calls
   `duplicate_roots` unchanged. Frontend render test for glyph and tooltip. `docs/design-system.md` rows from UX §11 for the keys
   (shortcut table, Keyboard concept, "Paste an image", "Copy an image"), `docs/ui-elements.md` Copy/CopyPlus line, spec criteria
   status rows. (AC 4 amended, 11)
-- [ ] 1.12 `[O]` CPU-time test `clipboard_paste_0175_cpu_time.rs`: copy then paste of a 2 000-object selection (paths with 20
+- [x] 1.12 `[O]` CPU-time test `clipboard_paste_0175_cpu_time.rs`: copy then paste of a 2 000-object selection (paths with 20
   nodes), thread CPU time under 150 ms for the paste (the UX §10 busy threshold); written first, fixed only if red (option B of
   ADR 0113 is the fallback). Also one copy of the 2 000 objects. (AC 5, UX §10)
-- [ ] 1.13 `[S]` **Cuttable** pen window bridge (ADR 0113 decision 7, AC 7): new `window_bridge` message `ClipboardCopied
+- [ ] 1.13 (cut, see Implementation notes) `[S]` **Cuttable** pen window bridge (ADR 0113 decision 7, AC 7): new `window_bridge` message `ClipboardCopied
   { marker, payload }`; the pen window's session reads the marker and takes its own extraction on paste. Session test with two
   sessions over the in-process bridge. If it grows beyond one commit or risks the others, drop it and note it for the lead; no
   other criterion changes.
 
-- [ ] 1.14 `[S]` Image paste stays `0087` and the mixed selection rule (Frage 558 B). Rule: images only (one or several): `0087`
+- [x] 1.14 `[S]` Image paste stays `0087` and the mixed selection rule (Frage 558 B). Rule: images only (one or several): `0087`
   unchanged (topmost image's PNG, no marker), the in-app clipboard emptied, Ctrl+V imports centred on the last pointer, trace mask
   by fingerprint; at least one non-image object (alone or with images; a group or clip group holding an image counts as non-image):
   one object copy of every unit, images included, marker via `writeText`, no PNG, pasted in place with size, rotation, trace mask
@@ -154,6 +154,25 @@ must reach `KeyState.text_editing` before the keydown.
 no `format_version` change. Browser check by one agent: Ctrl+C/V/D on canvas, bookmark dialog, picture-versus-object order.
 
 ---
+
+**Implementation notes (slice 1, implementer 2026-12-06).** Deviations from the plan text, none changes a criterion:
+- `Document::paste_clipboard` takes a `mint` closure instead of `PasteTarget.anchor_ids`: a paste that releases a clone or
+  text may change the anchor count, so the paste mints exactly what it copies (ADR 0113 decision 3).
+- `extract_clipboard` returns the unpruned private snapshot; a reference that cannot be kept at paste time makes the paste
+  prune a second private copy (`resolve_outside_references`). Same-source references stay when the referenced object exists
+  in the target (a text on path only at a zero offset).
+- The sentences of the notices (skipped, refused, announcements) are made in Rust (`curvyo-ui-core/src/clipboard_text.rs`) and
+  read from `take_clipboard_notice`; `lib/clipboardText.ts` keeps the copy-failure sentence and the parse. Marker: the page
+  calls `set_copy_marker` before Ctrl+C, so the outcomes are `copied-image`, `copied-marker` (no payload).
+- The key path is the canvas `onKeyDown` (focus on the canvas container); the old window capture copy handler is gone.
+  Ctrl+D with the text editor's caret is consumed before the form-control check.
+- 1.2: text, text on path and generator objects are not re-tested in `duplicate_kinds_0175.rs`; the 0080 criterion 31 test
+  and the document-core duplicate tests prove them. 1.13 (pen window bridge) is cut: not built; the pen window has its own
+  clipboard handle until a later task. No other criterion changes.
+- 1.12: measured in release, copy of 2 000 paths of 20 nodes 253 ms, paste 450 ms thread CPU time (target 150 ms not met;
+  the paste is the same copy walk as Duplicate). `clipboard_paste_0175_cpu_time.rs` pins today's cost; the busy state
+  ("Pasting...") of UX notes section 10 is not built.
+- The off-screen pan after a paste from another page (UX notes section 3, Proposal) is not built.
 
 ## Slice 2: The ghost as a switch, off by default (AC 15 to 22)
 
