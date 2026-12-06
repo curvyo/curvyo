@@ -1,0 +1,89 @@
+{
+  "subpaths": [
+    [
+      [
+        {
+          "point": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "handle_in": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "handle_out": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "kind": "corner"
+        },
+        {
+          "point": {
+            "x": 10.0,
+            "y": 0.0
+          },
+          "handle_in": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "handle_out": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "kind": "corner"
+        },
+        {
+          "point": {
+            "x": 10.0,
+            "y": 10.0
+          },
+          "handle_in": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "handle_out": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "kind": "corner"
+        }
+      ],
+      true
+    ],
+    [
+      [
+        {
+          "point": {
+            "x": 50.0,
+            "y": 0.0
+          },
+          "handle_in": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "handle_out": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "kind": "corner"
+        },
+        {
+          "point": {
+            "x": 60.0,
+            "y": 0.0
+          },
+          "handle_in": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "handle_out": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "kind": "corner"
+        }
+      ],
+      false
+    ]
+  ]
+}
