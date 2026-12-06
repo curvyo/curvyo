@@ -404,6 +404,8 @@ mod cnc_page_format_v92;
 mod codes_barcodes_session;
 #[path = "codes_checks_session.rs"]
 mod codes_checks_session;
+#[path = "codes_colour_rows.rs"]
+mod codes_colour_rows;
 #[path = "codes_review_0170.rs"]
 mod codes_review_0170;
 #[path = "codes_session.rs"]

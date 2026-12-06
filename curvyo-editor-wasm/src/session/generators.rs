@@ -43,6 +43,9 @@ struct Preview {
     overlay: bool,
     /// The generator answered no parts: the preview draws the last valid outline.
     refused: bool,
+    /// The row value it shows, as `(key, JSON text)`, which
+    /// [`Session::commit_generated_preview`] writes; `None` for a handle drag.
+    edit: Option<(String, String)>,
 }
 
 mod checks;

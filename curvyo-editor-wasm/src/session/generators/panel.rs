@@ -420,8 +420,9 @@ impl Session {
     }
 
     /// A value stepped into the row `key` of the block, shown without writing: the object is drawn
-    /// as the generator would rebuild it (UX notes §7). The key-up commits through
-    /// [`Session::set_generated_value`]; [`Session::cancel_generated_preview`] drops it. Answers
+    /// as the generator would rebuild it (UX notes §7). The end of the gesture commits through
+    /// [`Session::commit_generated_preview`] (or [`Session::set_generated_value`]);
+    /// [`Session::cancel_generated_preview`] drops it. Answers
     /// JSON `{"notices": [...]}` or `{"error": "..."}`.
     pub fn preview_generated_value(&mut self, key: &str, value: &str) -> String {
         if let Some(kind) = self.pending_subject() {
@@ -468,10 +469,26 @@ impl Session {
                     frame: plan.snapshot.frame,
                     overlay: false,
                     refused: plan.refused,
+                    edit: Some((key.to_owned(), value.to_owned())),
                 });
                 json!({"notices": plan.notices}).to_string()
             }
             Err(_) => json!({"error": "refused"}).to_string(),
+        }
+    }
+
+    /// Writes the value the preview in flight shows, as [`Session::set_generated_value`] does: the
+    /// end of a colour drag or of a held arrow key (`0144` slice 4). The answer is the same JSON;
+    /// with no value preview in flight it is `{"written": false, "notices": []}`.
+    pub fn commit_generated_preview(&mut self) -> String {
+        match self
+            .generators
+            .preview
+            .take()
+            .and_then(|preview| preview.edit)
+        {
+            Some((key, value)) => self.set_generated_value(&key, &value),
+            None => json!({"written": false, "notices": []}).to_string(),
         }
     }
 

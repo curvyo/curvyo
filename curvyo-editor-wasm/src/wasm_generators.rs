@@ -128,9 +128,15 @@ impl WasmSession {
     }
 
     /// A value stepped into a row, shown without writing; the answer is JSON `{notices}` or
-    /// `{error}`. The commit is `set_generated_value`.
+    /// `{error}`. The commit is `commit_generated_preview` or `set_generated_value`.
     pub fn preview_generated_value(&mut self, key: &str, value: &str) -> String {
         self.session.preview_generated_value(key, value)
+    }
+
+    /// Writes the value the preview in flight shows (the end of a colour drag); answers like
+    /// `set_generated_value`.
+    pub fn commit_generated_preview(&mut self) -> String {
+        self.session.commit_generated_preview()
     }
 
     /// Drops the preview of a stepped value.

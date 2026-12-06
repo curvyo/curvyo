@@ -280,6 +280,7 @@ impl Session {
                     frame: NO_FRAME,
                     overlay: false,
                     refused: plan.refused,
+                    edit: Some((key.to_owned(), value.to_owned())),
                 });
                 json!({"notices": plan.notices}).to_string()
             }

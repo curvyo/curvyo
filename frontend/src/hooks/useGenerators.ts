@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { EditorSession } from "@/hooks/useEditorSession";
+import { type GestureEnds, usePreviewGesture } from "@/hooks/usePreviewGesture";
 import { type ScanRunner, createScanRunner } from "@/lib/scanJobs";
 import type { ScanConditions } from "@/lib/qrChecks";
 import {
@@ -17,6 +18,12 @@ type GeneratorsEditor = Pick<EditorSession, "getSession" | "sync" | "syncRevisio
 
 /** How long a clamp notice stays (UX notes §6). */
 const NOTICE_MS = 3000;
+
+/** A colour row's drag: the release writes the value the session previews, Escape drops it. */
+const GENERATED_ENDS: GestureEnds = {
+  commit: (session) => session.commit_generated_preview(),
+  cancel: (session) => session.cancel_generated_preview(),
+};
 
 /** The Generators bar: the kinds and the chosen one (`specs/0141` UX notes §1). */
 export interface GeneratorKindsApi {
@@ -92,6 +99,11 @@ export interface GeneratorBlockApi {
   setValues: (pairs: [string, unknown][]) => string;
   /** A value stepped or typed into a row, drawn on the canvas without writing (UX notes §7). */
   preview: (key: string, value: number | string | [number, number, number] | GeneratedEntry[]) => void;
+  /** A tick of a colour row's picker: shown on the next frame; the gesture's release, the key-up
+   * of its arrow key or a window blur writes it once, Escape drops it (`usePreviewGesture`). */
+  previewColour: (key: string, rgb: [number, number, number]) => void;
+  /** The release of a click on a colour row's picker: the colour it showed is written now. */
+  settleColour: () => void;
   /** The eyedropper of the colour row `index` (`colourIndex`): starts, or ends when running. */
   beginColourPick: (index: number) => void;
   /** The hue, saturation and value of a packed colour, and the packed colour of those (Rust's rounding). */
@@ -305,6 +317,15 @@ export function useGeneratorBlock(editor: GeneratorsEditor): GeneratorBlockApi {
     },
     [getSession],
   );
+  const colourGesture = usePreviewGesture(getSession, sync, GENERATED_ENDS);
+  const queueColour = colourGesture.queue;
+  const previewColour = useCallback(
+    (key: string, rgb: [number, number, number]) => {
+      const text = JSON.stringify(rgb);
+      queueColour((session) => session.preview_generated_value(key, text));
+    },
+    [queueColour],
+  );
   const cancelPreview = useCallback(() => {
     getSession()?.cancel_generated_preview();
     sync();
@@ -366,6 +387,8 @@ export function useGeneratorBlock(editor: GeneratorsEditor): GeneratorBlockApi {
     setValue,
     setValues,
     preview,
+    previewColour,
+    settleColour: colourGesture.settle,
     beginColourPick,
     hsvOf,
     rgbOf,

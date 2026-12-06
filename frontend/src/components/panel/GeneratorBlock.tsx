@@ -385,7 +385,8 @@ function FontRow({
 
 /** A colour row (`specs/0144` UX notes §3, `0151` slice 4 item 3): the Fill's own colour controls,
  * the swatch, the eyedropper and the hex field, with the picker under them (hue bar and
- * saturation/value area). A tick of the picker is shown on the canvas and written once on release. */
+ * saturation/value area). A tick of the picker is shown on the canvas and written once when the
+ * gesture ends: the release of a click or a drag, or the key-up of an arrow key. */
 function ColourRow({
   row,
   api,
@@ -400,8 +401,6 @@ function ColourRow({
   const packed = Number.isNaN(rgb) ? 0 : rgb;
   const hexField = useRef<HTMLInputElement>(null);
   const hexEntry = useHexEntry(hexField, onReturnFocus);
-  // The colour of the last picker tick, written when the gesture ends.
-  const pending = useRef<[number, number, number] | null>(null);
   // "Finder colour" and "Background": the eyedropper's name drops the word the label ends with.
   const name = row.label.replace(/ colou?r$/i, "");
   return (
@@ -430,15 +429,9 @@ function ColourRow({
         rgbOf={api.rgbOf}
         onPreview={(hue, saturation, value) => {
           const colour = api.rgbOf(hue, saturation, value);
-          const triple: [number, number, number] = [(colour >> 16) & 255, (colour >> 8) & 255, colour & 255];
-          pending.current = triple;
-          api.preview(row.key, triple);
+          api.previewColour(row.key, [(colour >> 16) & 255, (colour >> 8) & 255, colour & 255]);
         }}
-        onSettle={() => {
-          const triple = pending.current;
-          pending.current = null;
-          if (triple !== null) api.setValue(row.key, triple);
-        }}
+        onSettle={api.settleColour}
         onOpenEntry={hexEntry.open}
       />
     </div>
