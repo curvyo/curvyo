@@ -503,6 +503,7 @@ function Editor() {
                 selectionCount: editor.selectionCount,
               }}
               state={editor.nodeToolbarState}
+              position={{ api: editor.nodePosition, onReturnFocus: () => editor.containerRef.current?.focus() }}
               tool={editor.tool}
               selectionCount={editor.selectionCount}
               actions={{

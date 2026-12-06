@@ -6,14 +6,16 @@ use wasm_bindgen::prelude::*;
 use crate::wasm_api::WasmSession;
 
 /// What the X and Y fields show.
-#[wasm_bindgen(getter_with_clone)]
+#[wasm_bindgen]
 #[derive(Debug, Clone)]
 pub struct NodePositionView {
     /// At least one node is selected.
     pub enabled: bool,
     /// The X text in the display unit.
+    #[wasm_bindgen(getter_with_clone)]
     pub x: String,
     /// The Y text in the display unit.
+    #[wasm_bindgen(getter_with_clone)]
     pub y: String,
     /// How many selected nodes the fields stand for.
     pub count: u32,

@@ -28,7 +28,7 @@ import type { GroupingCommands } from "@/hooks/useGrouping";
 import { MAC } from "@/hooks/useHistory";
 import type { RailCommands } from "@/hooks/useRailCommands";
 import type { Tool } from "@/hooks/useEditorSession";
-import { SELECT_KEYS_TOOLTIP } from "@/lib/nudgeText";
+import { NODE_KEYS_TOOLTIP, SELECT_KEYS_TOOLTIP } from "@/lib/nudgeText";
 import { TOOLTIP_CLASS } from "@/components/ui/tooltip";
 
 interface ToolRailProps {
@@ -222,8 +222,8 @@ export function ToolRail({
               active={tool === "node"}
               label="Node tool"
               shortcut="N"
-              hint="Drag a node to move it. Shift: one axis. Arrows: nudge"
-              keys="Drag a segment to bend it. Shift: one axis"
+              hint="Drag a node to move it, a segment to bend it. Shift: one axis"
+              keys={NODE_KEYS_TOOLTIP}
               icon={<MousePointer2 {...RAIL_GLYPH} />}
               onSelect={onSelect}
               onReturnFocus={onReturnFocus}

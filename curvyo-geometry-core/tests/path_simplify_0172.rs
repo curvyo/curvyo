@@ -215,7 +215,8 @@ fn a_wavy_open_path_stays_within_the_tolerance_and_keeps_its_ends() {
 #[allow(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
-    clippy::cast_precision_loss
+    clippy::cast_precision_loss,
+    clippy::unwrap_used
 )]
 fn an_unchanged_outline_names_its_reason() {
     let run = |outline: SimplifyOutline, tol: f64| {

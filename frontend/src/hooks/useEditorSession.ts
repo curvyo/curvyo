@@ -18,6 +18,7 @@ import { type ClipApi, useClip } from "@/hooks/useClip";
 import { IS_DESKTOP, isSetClipChord } from "@/lib/clipText";
 import { type ClonesApi, useClones } from "@/hooks/useClones";
 import { type CentreLinesApi, useCentreLines } from "@/hooks/useCentreLines";
+import { type NodePositionApi, useNodePosition } from "@/hooks/useNodePosition";
 import { type SimplifyApi, useSimplify } from "@/hooks/useSimplify";
 import { type SmallPathsApi, useSmallPaths } from "@/hooks/useSmallPaths";
 import { type SmartSimplifyApi, useSmartSimplify } from "@/hooks/useSmartSimplify";
@@ -841,6 +842,8 @@ export interface EditorSession {
   centreLines: CentreLinesApi;
   /** The Simplify bar (`0172`). */
   simplify: SimplifyApi;
+  /** The X and Y fields of the Node bar (`0172` criteria 81, 84). */
+  nodePosition: NodePositionApi;
   /** The Remove small paths bar (`0172`). */
   smallPaths: SmallPathsApi;
   /** The Smart simplify bar (`0172`). */
@@ -1433,6 +1436,7 @@ export function useEditorSession(
   const strokeToPath = useStrokeToPath(getSession, syncFromSession);
   const centreLines = useCentreLines(getSession, syncFromSession);
   const simplify = useSimplify(getSession, syncFromSession);
+  const nodePosition = useNodePosition(getSession, syncFromSession, syncRevision);
   useEffect(() => {
     refreshSimplifyRef.current = simplify.refresh;
   }, [simplify.refresh]);
@@ -3277,6 +3281,9 @@ export function useEditorSession(
       }
       handleCloneOutcome(outcome);
       handleFlipOutcome(outcome);
+      if (outcome === "focus-position") {
+        nodePosition.requestFocus();
+      }
       if (outcome === "select-all") {
         onSelectAll(session.selection_count());
       } else if (outcome === "nudge" || outcome === "nudge-new") {
@@ -3311,6 +3318,7 @@ export function useEditorSession(
       sketchPresentation,
       showTransformNotice,
       simplify.open,
+      nodePosition.requestFocus,
     ],
   );
 
@@ -3541,6 +3549,7 @@ export function useEditorSession(
     strokeToPath,
     centreLines,
     simplify,
+    nodePosition,
     smallPaths,
     smartSimplify,
     recognise,

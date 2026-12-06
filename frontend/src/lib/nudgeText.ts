@@ -10,6 +10,9 @@ export const NUDGE_RUN_END_MS = 600;
 /** The muted line under the Select tool's tooltip (criterion 14). */
 export const SELECT_KEYS_TOOLTIP = "Arrows nudge 1 mm, Shift 10 mm. Ctrl+A selects all.";
 
+/** The muted line under the Node tool's tooltip (`0172` UX notes 18.4). */
+export const NODE_KEYS_TOOLTIP = "Arrows nudge 1 mm, Shift 10 mm. Tab selects the next node. Ctrl+A selects all.";
+
 /** The key hint of a nudge past the coordinate limit (criterion 10). */
 export const TOO_FAR_HINT = "Too far from the document. Nothing was changed.";
 
