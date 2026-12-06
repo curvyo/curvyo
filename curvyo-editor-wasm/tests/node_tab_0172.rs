@@ -170,5 +170,6 @@ fn enter_focuses_the_position_only_with_a_node_selected() {
         KeyOutcome::FocusPosition
     );
     assert!(session.simplify_open());
-    assert_eq!(press(&mut session, "Enter", false), KeyOutcome::Ignored);
+    // An open operation bar takes Enter on the canvas as Apply (UX notes 6.1).
+    assert_eq!(press(&mut session, "Enter", false), KeyOutcome::ApplyBar);
 }
