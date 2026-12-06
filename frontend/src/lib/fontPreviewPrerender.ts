@@ -6,6 +6,10 @@
  * system library of 2,000 files. */
 export const PRERENDER_MAX = 96;
 
+/** With the preview closed, the families are prepared once their sample has rested this long:
+ * the sample follows the edited text, which changes with every typed key. */
+export const PREPARE_AFTER_MS = 300;
+
 /** The listed families' indices to prepare, in order: those in view (`first` to `last`), then
  * those after them, then those before, at most `limit`; none for an empty list. */
 export function prerenderOrder(count: number, first: number, last: number, limit = PRERENDER_MAX): number[] {

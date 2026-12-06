@@ -124,6 +124,11 @@ export function prerenderTiles(
   );
 }
 
+/** Drops the families not prepared yet: their sample or their list is no longer the one to draw. */
+export function cancelPrerender(): void {
+  prerenderer.schedule([]);
+}
+
 /** Drawn tiles by face and sample, the least recently asked for dropped first. */
 const drawn = new Map<string, TileDrawing | null>();
 const MAX_DRAWN = 600;

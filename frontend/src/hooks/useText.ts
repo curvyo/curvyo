@@ -2,7 +2,7 @@
 // host lists and hands in (once per face per session), the hidden textarea that is the input sink
 // of edit mode, the Text bar's values and the Fonts tab's data. The session holds the string,
 // caret and selection and draws them; nothing here edits text.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useRef, useState } from "react";
 
 import { setDocumentFontReader } from "@/lib/fontFaceLoader";
 
@@ -27,6 +27,8 @@ import {
   styleNotice,
 } from "@/lib/styleText";
 import type { NudgeReadout } from "@/hooks/useNudgeFeedback";
+import { clampSinkPoint } from "@/lib/pageScroll";
+import { samePoints, writeSinkValue, type SinkValue } from "@/lib/textSink";
 import { NUDGE_READOUT_MS } from "@/lib/nudgeText";
 import { type AlignCode, kernKey, parseAlign } from "@/lib/textLayoutText";
 import { parseLayerNotice } from "@/lib/layerRows";
@@ -319,10 +321,9 @@ export interface TextApi {
   fonts: FontsTabData;
   /** The "Font missing" tags, canvas CSS px (criterion 29). */
   missingMarks: { x: number; y: number }[];
-  /** Where the sink sits: the caret's canvas point, so the IME window opens there. */
-  sinkPoint: { x: number; y: number } | null;
-  /** What the sink mirrors for screen readers and IMEs. */
-  sinkValue: { text: string; start: number; end: number } | null;
+  /** Writes the session's string, selection and caret point to the sink now: what it mirrors
+   * for screen readers and IMEs, at the caret, so the IME window opens there. */
+  mirrorSink: () => void;
   sinkRef: React.RefObject<HTMLTextAreaElement | null>;
   sinkHandlers: {
     onKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void;
@@ -397,9 +398,7 @@ export function useText(
   const [pathAnnouncement, setPathAnnouncement] = useState<{ text: string; seq: number }>({ text: "", seq: 0 });
   const [fonts, setFonts] = useState<FontsTabData>(EMPTY_FONTS);
   const [missingMarks, setMissingMarks] = useState<{ x: number; y: number }[]>([]);
-  const [sinkPoint, setSinkPoint] = useState<{ x: number; y: number } | null>(null);
   const [pickBadge, setPickBadge] = useState<{ x: number; y: number } | null>(null);
-  const [sinkValue, setSinkValue] = useState<TextApi["sinkValue"]>(null);
   const [listsRevision, setListsRevision] = useState(0);
   const [objectToPathNotice, setObjectToPathNotice] = useState<string | null>(null);
   const [glyphSubject, setGlyphSubject] = useState<GlyphSubject | null>(null);
@@ -410,6 +409,38 @@ export function useText(
   const composingRef = useRef(false);
   const sessionSeenRef = useRef<WasmSession | null>(null);
   const lastToolRef = useRef<string | null>(null);
+  /** The Fonts tab's JSON as last read and what it parsed to: an unchanged list keeps its object. */
+  const tabRef = useRef<{ raw: string; tab: FontsTabData }>({ raw: "", tab: EMPTY_FONTS });
+  /** The sync under way was asked for by a message of the sink: its reads set state as a
+   * transition too, so no render stands between a key and its frame. */
+  const deferredRef = useRef(false);
+
+  const mirrorSink = useCallback(() => {
+    const session = getSessionRef.current();
+    const sink = sinkRef.current;
+    if (!session || !sink) {
+      return;
+    }
+    if (!composingRef.current) {
+      const value = JSON.parse(session.text_sink_json()) as SinkValue | null;
+      if (value) {
+        writeSinkValue(sink, value);
+      }
+    }
+    // The sink follows the caret but stays inside the canvas box: a focused field past the view
+    // made the webview scroll the whole app to reveal it (customer report 2026-10-24).
+    const box = sink.offsetParent;
+    if (box instanceof HTMLElement) {
+      const caret = session.text_caret_point();
+      const point = clampSinkPoint(
+        caret.length === 2 ? { x: caret[0], y: caret[1] } : null,
+        box.clientWidth,
+        box.clientHeight,
+      );
+      sink.style.left = `${point.x}px`;
+      sink.style.top = `${point.y}px`;
+    }
+  }, []);
 
   // The included fonts are listed at once (both targets); a list that arrives syncs again.
   useEffect(() => {
@@ -465,104 +496,117 @@ export function useText(
         .catch(() => {})
         .finally(() => loading.delete(id));
     }
-    const raw = session.text_bar();
-    let tab: FontsTabData = EMPTY_FONTS;
-    try {
-      tab = JSON.parse(session.fonts_tab_json()) as FontsTabData;
-    } catch {
-      tab = EMPTY_FONTS;
+    // A sync a typed key asked for sets what it reads as a transition (`afterInput`).
+    const deferred = deferredRef.current;
+    deferredRef.current = false;
+    const read = () => {
+      const raw = session.text_bar();
+      const rawTab = session.fonts_tab_json();
+      if (rawTab !== tabRef.current.raw) {
+        let parsed: FontsTabData = EMPTY_FONTS;
+        try {
+          parsed = JSON.parse(rawTab) as FontsTabData;
+        } catch {
+          parsed = EMPTY_FONTS;
+        }
+        tabRef.current = { raw: rawTab, tab: parsed };
+      }
+      const tab = tabRef.current.tab;
+      const nextBar: TextBarState = {
+        shown: raw.shown,
+        font: raw.font,
+        missing: raw.missing,
+        faces: raw.faces,
+        missingFaces: raw.missing_faces,
+        substitute: tab.current?.substitute ?? EMPTY_BAR.substitute,
+        sizeMm: Number.isFinite(raw.size_mm) ? raw.size_mm : null,
+        desktop: isTauri,
+        sampleNode: raw.sample_node,
+        sample: raw.sample,
+        style: parseStyle(raw.style_json),
+        align: parseAlign(raw.align),
+        writingMode: parseWritingMode(raw.writing_mode),
+        orientation: parseOrientation(raw.orientation),
+        path: parseTextPath(session.text_path_view_json()),
+      };
+      // An unchanged bar keeps its object, so a sync that changed nothing here renders nothing.
+      setBar((before) => (JSON.stringify(before) === JSON.stringify(nextBar) ? before : nextBar));
+      raw.free();
+      // "Put on path", spoken once by the polite region (`0080` UX notes §2).
+      const said = session.take_text_path_announcement();
+      if (said) {
+        setPathAnnouncement({ text: said, seq: Date.now() });
+      }
+      setFonts(tab);
+      const subject = JSON.parse(session.glyph_subject()) as {
+        family: string;
+        style: string;
+        missing: boolean;
+        index: number | null;
+      } | null;
+      const guessed = session.recognise_guessed_chars();
+      setGlyphSubject((before) => {
+        const next: GlyphSubject | null = subject
+          ? {
+              name: `${subject.family} ${subject.style}`,
+              family: subject.family,
+              missing: subject.missing,
+              face: subject.index === null ? null : (tab.faces[subject.index] ?? null),
+              guessed,
+            }
+          : null;
+        const same =
+          before !== null &&
+          next !== null &&
+          before.name === next.name &&
+          before.missing === next.missing &&
+          before.guessed === next.guessed &&
+          before.face?.id === next.face?.id &&
+          before.face?.faceIndex === next.face?.faceIndex;
+        return same ? before : next;
+      });
+      const marks = session.missing_font_marks();
+      const points: { x: number; y: number }[] = [];
+      for (let i = 0; i + 1 < marks.length; i += 2) {
+        points.push({ x: marks[i], y: marks[i + 1] });
+      }
+      setMissingMarks((before) => (samePoints(before, points) ? before : points));
+      const nowEditing = session.text_editing();
+      setEditing(nowEditing);
+      // In edit mode a press on the canvas leaves focus on the sink, not on the canvas.
+      if (nowEditing && document.activeElement === containerRef.current) {
+        window.requestAnimationFrame(() => sinkRef.current?.focus({ preventScroll: true }));
+      }
+      if (!nowEditing && document.activeElement === sinkRef.current) {
+        containerRef.current?.focus();
+      }
+      mirrorSink();
+      // The folder is listed when the Text tool is entered and when the Fonts tab is shown, never
+      // on a sync: a list that arrives syncs again (criteria 19, 20).
+      const tool = session.tool();
+      if (listsOnToolChange(lastToolRef.current, tool)) {
+        void listHostFonts();
+      }
+      lastToolRef.current = tool;
+      if (session.take_text_write_failed()) {
+        showNotice(TEXT_WRITE_FAILED_NOTICE, 8000, "canvas", "alert");
+      }
+      // "Put text on 3 paths." in the canvas notice slot (`0080` criterion 37).
+      const pathNotice = session.take_text_path_notice();
+      if (pathNotice) {
+        showNotice(pathNotice, undefined, "canvas", "status");
+      }
+      const badge = session.text_path_pick_badge();
+      setPickBadge((previous) => {
+        const next = badge.length === 2 ? { x: badge[0], y: badge[1] } : null;
+        return previous?.x === next?.x && previous?.y === next?.y ? previous : next;
+      });
+    };
+    if (deferred) {
+      startTransition(read);
+    } else {
+      read();
     }
-    setBar({
-      shown: raw.shown,
-      font: raw.font,
-      missing: raw.missing,
-      faces: raw.faces,
-      missingFaces: raw.missing_faces,
-      substitute: tab.current?.substitute ?? EMPTY_BAR.substitute,
-      sizeMm: Number.isFinite(raw.size_mm) ? raw.size_mm : null,
-      desktop: isTauri,
-      sampleNode: raw.sample_node,
-      sample: raw.sample,
-      style: parseStyle(raw.style_json),
-      align: parseAlign(raw.align),
-      writingMode: parseWritingMode(raw.writing_mode),
-      orientation: parseOrientation(raw.orientation),
-      path: parseTextPath(session.text_path_view_json()),
-    });
-    raw.free();
-    // "Put on path", spoken once by the polite region (`0080` UX notes §2).
-    const said = session.take_text_path_announcement();
-    if (said) {
-      setPathAnnouncement({ text: said, seq: Date.now() });
-    }
-    setFonts(tab);
-    const subject = JSON.parse(session.glyph_subject()) as {
-      family: string;
-      style: string;
-      missing: boolean;
-      index: number | null;
-    } | null;
-    const guessed = session.recognise_guessed_chars();
-    setGlyphSubject((before) => {
-      const next: GlyphSubject | null = subject
-        ? {
-            name: `${subject.family} ${subject.style}`,
-            family: subject.family,
-            missing: subject.missing,
-            face: subject.index === null ? null : (tab.faces[subject.index] ?? null),
-            guessed,
-          }
-        : null;
-      const same =
-        before !== null &&
-        next !== null &&
-        before.name === next.name &&
-        before.missing === next.missing &&
-        before.guessed === next.guessed &&
-        before.face?.id === next.face?.id &&
-        before.face?.faceIndex === next.face?.faceIndex;
-      return same ? before : next;
-    });
-    const marks = session.missing_font_marks();
-    const points: { x: number; y: number }[] = [];
-    for (let i = 0; i + 1 < marks.length; i += 2) {
-      points.push({ x: marks[i], y: marks[i + 1] });
-    }
-    setMissingMarks(points);
-    const nowEditing = session.text_editing();
-    setEditing(nowEditing);
-    // In edit mode a press on the canvas leaves focus on the sink, not on the canvas.
-    if (nowEditing && document.activeElement === containerRef.current) {
-      window.requestAnimationFrame(() => sinkRef.current?.focus({ preventScroll: true }));
-    }
-    if (!nowEditing && document.activeElement === sinkRef.current) {
-      containerRef.current?.focus();
-    }
-    const caret = session.text_caret_point();
-    setSinkPoint(caret.length === 2 ? { x: caret[0], y: caret[1] } : null);
-    if (!composingRef.current) {
-      setSinkValue(JSON.parse(session.text_sink_json()) as TextApi["sinkValue"]);
-    }
-    // The folder is listed when the Text tool is entered and when the Fonts tab is shown, never
-    // on a sync: a list that arrives syncs again (criteria 19, 20).
-    const tool = session.tool();
-    if (listsOnToolChange(lastToolRef.current, tool)) {
-      void listHostFonts();
-    }
-    lastToolRef.current = tool;
-    if (session.take_text_write_failed()) {
-      showNotice(TEXT_WRITE_FAILED_NOTICE, 8000, "canvas", "alert");
-    }
-    // "Put text on 3 paths." in the canvas notice slot (`0080` criterion 37).
-    const pathNotice = session.take_text_path_notice();
-    if (pathNotice) {
-      showNotice(pathNotice, undefined, "canvas", "status");
-    }
-    const badge = session.text_path_pick_badge();
-    setPickBadge((previous) => {
-      const next = badge.length === 2 ? { x: badge[0], y: badge[1] } : null;
-      return previous?.x === next?.x && previous?.y === next?.y ? previous : next;
-    });
   }, [
     syncRevision,
     listsRevision,
@@ -571,6 +615,7 @@ export function useText(
     listHostFonts,
     containerRef,
     showNotice,
+    mirrorSink,
   ]);
 
   // A list that arrives later goes to the live session.
@@ -618,16 +663,29 @@ export function useText(
     }
   }, [getSession]);
 
-  /** After a message: the limit notice, the redraw and the sink's mirror. */
+  /** After a message: the limit notice, the sink's mirror and the editor's read of the session.
+   * The canvas draws the session in its next frame whatever React does, and the sink is written
+   * here, before the next key (WebKitGTK sends no Backspace to a field it believes empty); the
+   * rest of the editor reads the session as a transition, which yields to that frame instead of
+   * rendering the whole editor between the key and its character
+   * (`docs/guides/editor-performance.md`, "Text input"). */
   const afterInput = useCallback(
-    (session: WasmSession, limited = false) => {
+    (session: WasmSession, limited = false, startsEdit = false) => {
       lastKeyRef.current = performance.now();
       if (limited || session.take_text_limit_notice()) {
         showNotice(TEXT_LIMIT_NOTICE, 3000, "canvas");
       }
-      syncFromSession();
+      if (startsEdit) {
+        // A message that can start edit mode mounts the sink, which is focused in the next
+        // frame: the editor reads the session at once.
+        syncFromSession();
+        return;
+      }
+      mirrorSink();
+      deferredRef.current = true;
+      startTransition(syncFromSession);
     },
-    [showNotice, syncFromSession],
+    [showNotice, syncFromSession, mirrorSink],
   );
 
   const returnToCanvas = useCallback(() => {
@@ -981,7 +1039,7 @@ export function useText(
         return;
       }
       const outcome = JSON.parse(session.insert_from_glyph_table(character)) as { editing: boolean; limited: boolean };
-      afterInput(session, outcome.limited);
+      afterInput(session, outcome.limited, true);
       if (!keepFocus && outcome.editing) {
         focusSinkIfEditing();
       }
@@ -999,8 +1057,7 @@ export function useText(
     bar,
     fonts,
     missingMarks,
-    sinkPoint,
-    sinkValue,
+    mirrorSink,
     sinkRef,
     sinkHandlers: {
       onKeyDown,
