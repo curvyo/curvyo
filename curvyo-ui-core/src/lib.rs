@@ -141,6 +141,7 @@ pub use page_tree_rows::{FixtureTreeRow, PageTree, PlacedPageRow};
 mod clean_up_plan;
 mod clipboard_text;
 mod corner_round_plan;
+mod lasso_line;
 mod layer_text;
 mod linked_clone;
 mod marquee;

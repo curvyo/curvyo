@@ -10,6 +10,7 @@ use curvyo_document_core::{ObjectSnapshot, Point, Tolerance};
 use super::cycle::ClickCycle;
 use super::{SelectDrag, SelectTool};
 use crate::hit_test_object::hit_test_objects_along_with_artwork;
+use crate::lasso_line::LassoLine;
 use crate::marquee::{MarqueeMode, units_in_marquee_with_artwork};
 use crate::modifiers::Modifiers;
 use crate::object_selection::{ObjectSelection, SelectionCombine};
@@ -18,10 +19,6 @@ use crate::transform_drag::DragOrigin;
 /// The slack of the marquee's box comparisons, millimetres: an edge exactly
 /// on the rectangle counts as inside, and rounding does not decide it.
 const BOX_TOLERANCE: Tolerance = Tolerance::from_mm(1e-6);
-
-/// How many points the lasso keeps per dead-zone width: a new point is
-/// stored when it is a third of the dead zone (1 px) from the last one.
-const LASSO_POINTS_PER_DEAD_ZONE: f64 = 3.0;
 
 /// A marquee in flight: armed by a press on empty canvas with Alt up.
 #[derive(Debug, Clone)]
@@ -32,45 +29,17 @@ pub(super) struct MarqueeDrag {
 /// A lasso in flight: armed by a press with Alt down, anywhere.
 #[derive(Debug, Clone)]
 pub(super) struct LassoDrag {
-    pub(super) origin: DragOrigin,
+    pub(super) line: LassoLine,
     /// The hit tolerance at the press, used by the release.
     tolerance: Tolerance,
-    /// The line so far, in document space, from the press point; points are
-    /// added once the drag has left the dead zone.
-    points: Vec<Point>,
 }
 
 impl LassoDrag {
     pub(super) fn new(origin: DragOrigin, tolerance: Tolerance) -> Self {
         Self {
-            origin,
+            line: LassoLine::new(origin),
             tolerance,
-            points: vec![origin.down_at],
         }
-    }
-
-    /// Records the pointer: stored once past the dead zone and far enough
-    /// from the last stored point.
-    fn note(&mut self, point: Point) {
-        self.origin.note(point);
-        if !self.origin.is_active_at(point) {
-            return;
-        }
-        let spacing = self.origin.dead_zone_mm() / LASSO_POINTS_PER_DEAD_ZONE;
-        let far_enough = self
-            .points
-            .last()
-            .is_none_or(|last| last.vector_to(point).length() > spacing);
-        if far_enough {
-            self.points.push(point);
-        }
-    }
-
-    /// The line with the pointer at `pointer` as its live end.
-    fn line_to(&self, pointer: Point) -> Vec<Point> {
-        let mut line = self.points.clone();
-        line.push(pointer);
-        line
     }
 }
 
@@ -117,7 +86,7 @@ impl SelectTool {
     pub(super) fn gesture_pointer_moved(&mut self, point: Point) {
         match &mut self.drag {
             SelectDrag::Marquee(drag) => drag.origin.note(point),
-            SelectDrag::Lasso(drag) => drag.note(point),
+            SelectDrag::Lasso(drag) => drag.line.note(point),
             SelectDrag::None
             | SelectDrag::Moving(_)
             | SelectDrag::Transforming(_)
@@ -169,10 +138,12 @@ impl SelectTool {
                 },
                 combine,
             }),
-            SelectDrag::Lasso(drag) if drag.origin.is_active_at(pointer) => Some(LiveGesture {
-                shape: GestureShape::Line(drag.line_to(pointer)),
-                combine,
-            }),
+            SelectDrag::Lasso(drag) if drag.line.origin.is_active_at(pointer) => {
+                Some(LiveGesture {
+                    shape: GestureShape::Line(drag.line.line_to(pointer)),
+                    combine,
+                })
+            }
             _ => None,
         }
     }
@@ -231,8 +202,8 @@ impl SelectTool {
         artwork: &crate::VariableArtworkLookup<'_>,
     ) {
         let tolerance = drag.tolerance;
-        if !drag.origin.is_active_at(point) {
-            let at = drag.origin.down_at;
+        if !drag.line.origin.is_active_at(point) {
+            let at = drag.line.origin.down_at;
             let mut cycle = match self.cycle.take() {
                 Some(cycle) if cycle.continues_at(at, tolerance) => cycle,
                 _ => ClickCycle::fresh(at),
@@ -249,7 +220,7 @@ impl SelectTool {
         let pickable = self.hit_objects(objects);
         let found = self.units.widen(&hit_test_objects_along_with_artwork(
             pickable,
-            &drag.line_to(point),
+            &drag.line.line_to(point),
             tolerance,
             (artwork, self.units.clip_mask()),
         ));
