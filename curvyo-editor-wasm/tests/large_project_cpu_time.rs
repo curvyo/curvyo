@@ -316,9 +316,32 @@ fn what_follows_the_pointer_draws_only_what_changed() {
     let _ = frame(&mut session);
     let grab = Point::new(20.0, 12.0);
     session.pointer_move(grab, false, false, false);
-    session.pointer_down(grab, false);
-    // The first moves leave the dead zone of the press.
-    let _ = moves(&mut session, grab, (0.5, 0.5));
+    // `held` holds `over`: the press has a list of its own until the end.
+    let mut press_over = Vec::new();
+    // A press and a release in place, a click on the selection: no snapping target is gathered
+    // ("Pointer latency, round 2"; the press cost 25 to 37 ms on the customer's project).
+    let ((), click) = cpu_time_of(|| {
+        session.pointer_down(grab, false);
+        session.pointer_up(grab, false, false);
+    });
+    report(
+        &mut press_over,
+        "a click on the selected outline",
+        click,
+        budget(16),
+    );
+    assert_eq!(session.selected_object_count(), 1);
+    let ((), press) = cpu_time_of(|| session.pointer_down(grab, false));
+    report(&mut press_over, "the press of a drag", press, budget(10));
+    // The first moves leave the dead zone of the press; the first of them gathers the
+    // snapping targets of the other outlines.
+    let first = moves(&mut session, grab, (0.5, 0.5));
+    report(
+        &mut press_over,
+        "the first moves of a drag (the worst move and frame)",
+        first.0,
+        budget(30),
+    );
     let drag = moves(&mut session, Point::new(24.0, 16.0), (1.5, 1.0));
     held("a drag frame of one outline", drag, budget(12));
     let steps = session.undo_len();
@@ -336,5 +359,6 @@ fn what_follows_the_pointer_draws_only_what_changed() {
     let _ = frame(&mut session);
     let node = moves(&mut session, Point::new(60.0, 60.0), (3.0, 2.0));
     report(&mut over, "a Node tool hover frame", node.0, budget(16));
+    over.extend(press_over);
     assert!(over.is_empty(), "{over:#?}");
 }

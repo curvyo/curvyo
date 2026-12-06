@@ -259,6 +259,10 @@ fn pointer_following() {
         .unwrap_or(40);
     let only = std::env::var("CURVYO_PERF_ONLY").unwrap_or_default();
     let run = |name: &str| only.is_empty() || only == name;
+    // `CURVYO_PERF_SEL=Heavy` keeps one selection, `CURVYO_PERF_ZOOM=out` (or `in`) one zoom.
+    let only_sel = std::env::var("CURVYO_PERF_SEL").unwrap_or_default();
+    let with_sel = |sel: Sel| only_sel.is_empty() || only_sel == format!("{sel:?}");
+    let only_zoom = std::env::var("CURVYO_PERF_ZOOM").unwrap_or_default();
     let line = |name: &str, zoom_out: bool, r: (f64, f64, usize)| {
         println!(
             "{name} zoom_out={zoom_out}: move {:.2} ms | frame {:.2} ms | {} tri",
@@ -279,6 +283,9 @@ fn pointer_following() {
     let node = heavy.anchors[0].point;
     println!("heaviest path: {} nodes", heavy.anchors.len());
     for zoom_out in [false, true] {
+        if !only_zoom.is_empty() && (only_zoom == "out") != zoom_out {
+            continue;
+        }
         let k = opened(&bytes, zoom_out).view().scale();
         let px = 1.0 / k;
         if run("hover") {
@@ -302,8 +309,51 @@ fn pointer_following() {
                 follow(&mut s, from, (9.0 * px, 5.0 * px), steps),
             );
         }
+        if run("hover-all") {
+            let mut s = opened(&bytes, zoom_out);
+            select(&mut s, Sel::All, &leaves);
+            let _ = frame(&mut s);
+            let from = s.screen_to_document(300.0, 300.0);
+            line(
+                "hover, everything selected",
+                zoom_out,
+                follow(&mut s, from, (9.0 * px, 5.0 * px), steps),
+            );
+        }
+        // A press and a release in place (a click on the selection), again and again.
         for sel in [Sel::Small, Sel::Heavy, Sel::All] {
-            if !run("move") {
+            if !run("press") || !with_sel(sel) {
+                continue;
+            }
+            let mut s = opened(&bytes, zoom_out);
+            let (lo, hi) = select(&mut s, sel, &leaves);
+            let _ = frame(&mut s);
+            let centre = pt((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
+            s.pointer_hover(centre, false, false);
+            let (mut downs, mut firsts) = (Duration::ZERO, Duration::ZERO);
+            for _ in 0..steps {
+                let ((), down) = cpu_time_of(|| s.pointer_down(centre, false));
+                // The first move past the dead zone, where the drag starts to snap.
+                let to = pt(centre.x + 8.0 * px, centre.y + 6.0 * px);
+                let ((), first) = cpu_time_of(|| {
+                    s.pointer_hover(to, false, false);
+                    let _ = frame(&mut s);
+                });
+                s.escape();
+                s.pointer_up(to, false, false);
+                s.pointer_hover(centre, false, false);
+                let _ = frame(&mut s);
+                downs += down;
+                firsts += first;
+            }
+            println!(
+                "press {sel:?} zoom_out={zoom_out}: down {:.2} ms | first move and frame {:.2} ms",
+                ms(downs / steps),
+                ms(firsts / steps)
+            );
+        }
+        for sel in [Sel::Small, Sel::Heavy, Sel::All] {
+            if !run("move") || !with_sel(sel) {
                 continue;
             }
             let mut s = opened(&bytes, zoom_out);

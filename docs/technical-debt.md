@@ -1403,6 +1403,18 @@ deep-copies the read once when a live edit swaps objects, and the vertex buffer 
 uploaded whole in every frame (`gpu_vertex_upload.rs`; the `cache-vertices` perf variant shows the
 saving for a pan).
 
+**Update 2026-12-06 (pointer latency, round 2, same guide).** The snapping targets of a drag are gathered
+at its first probe and their index is built once (a press went from 25 to 35 ms to 1 to 26 ms on
+`patches.curvyo`); the box of a path solves only the segments that can widen it; the live readout
+no longer renders the editor on every move. Still open: the moved object is tessellated in every
+drag frame (shifting its kept vertices was built and taken out: it differs from a fresh
+tessellation by `f32` rounding, more than the 1e-6 mm an acceptance test allows the preview); a
+drag frame still copies the kept layers twice and the read once or twice
+(4 to 5 ms for the 6 376-node outline); the press with everything selected is 26 ms of document
+reads and copies; the vertex buffer is built and uploaded whole in every frame (static and dynamic
+buffers need the draw ranges rebuilt in `wasm32`-only code, to be measured with the
+`cache-vertices` variant on WebKitGTK first).
+
 **Update 2026-10-10 (`0031-segment-drag-bending` and `0034-pen-path-extension`).** The "cheap document
 version" the cache needs now exists: `Document::version()` (an opaque marker that changes exactly
 when something is committed or merged). The Pen's index of path ends uses it (`Session::with_end_index`
