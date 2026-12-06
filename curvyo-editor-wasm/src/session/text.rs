@@ -189,11 +189,12 @@ impl Session {
             return;
         };
         self.selection.clear();
+        let style = new_text_style(&font);
         let mut edit = TextEdit::new_text(
             font,
             self.next_text_size(),
             Affine::translation(Vec2::new(point.x, point.y)),
-            curvyo_document_core::Style::default(),
+            style,
         );
         edit.layout.align = self.text.next_align;
         edit.layout.writing_mode = self.text.next_writing_mode;
@@ -233,12 +234,14 @@ impl Session {
                 let kept = (!edit.string().is_empty())
                     .then(|| {
                         self.document
-                            .create_text(
+                            .create_text_styled(
                                 edit.string(),
                                 &edit.font,
                                 edit.size,
                                 edit.placement,
                                 &edit.layout,
+                                &curvyo_document_core::TextChars::default(),
+                                &edit.style,
                             )
                             .ok()
                     })
@@ -638,4 +641,15 @@ pub(super) fn edit_id(edit: &TextEdit) -> Option<NodeId> {
         curvyo_ui_core::EditTarget::Existing(id) => Some(id),
         curvyo_ui_core::EditTarget::New => None,
     }
+}
+
+/// The paint of a text made with the Text tool: filled black, no stroke (`specs/0074` criterion
+/// 34). Nothing remembers a last-used paint for new objects, so this is the only rule. A
+/// single-line face is drawn by its stroke (`0076` criterion 9), so its fill stays off
+/// (Proposal: a filled open stroke is no text).
+pub(super) fn new_text_style(font: &curvyo_document_core::FontRef) -> curvyo_document_core::Style {
+    let mut style = curvyo_document_core::Style::default();
+    style.fill.enabled = !font.kind.is_single_line();
+    style.stroke.enabled = false;
+    style
 }

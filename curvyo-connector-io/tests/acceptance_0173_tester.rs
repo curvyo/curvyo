@@ -209,6 +209,10 @@ impl Connector {
         let child = Command::new(SERVER_PATH)
             .arg("--state-dir")
             .arg(state)
+            // A free port for configs without a `listen` (maintenance mode, no connector.toml):
+            // the default 7447 may be taken by another run. A connector.toml `listen` still wins.
+            .arg("--listen")
+            .arg("0.0.0.0:0")
             .env("DBUS_SYSTEM_BUS_ADDRESS", bus)
             .stdin(Stdio::piped())
             .stdout(file)

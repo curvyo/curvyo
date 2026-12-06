@@ -20,7 +20,9 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use curvyo_document_core::{Document, NodeId, ObjectSnapshot, Point, Timestamp, unpack};
+use curvyo_document_core::{
+    Document, FontKind, NodeId, ObjectSnapshot, Opacity, Point, Timestamp, unpack,
+};
 use curvyo_editor_wasm::{
     BooleanOutcome, EscapeStep, KeyInput, ObjectToPathOutcome, Session, StackOutcome, Tool,
 };
@@ -315,23 +317,12 @@ fn ac11_ac14_text_bar_and_first_use_default() {
     assert!(s.select_bar_state().object_to_path);
 }
 
-/// Criterion 14: a new text gets the fill and stroke a new rectangle gets; the Style tab shows
-/// no stroke markers for it.
+/// Criterion 14: the Style tab shows no stroke markers for a new text. (Its fill and stroke are
+/// criterion 34's since 2026-12-07, at the customer's request: no longer the rectangle's.)
 #[test]
-fn ac14_new_text_style_is_the_rectangle_default_and_no_markers() {
+fn ac14_new_text_shows_no_markers() {
     let mut s = fresh();
-    rectangle(&mut s, pt(50.0, 50.0), pt(70.0, 70.0));
     add_text(&mut s, pt(10.0, 20.0), "Hi");
-    let d = doc_of(&s);
-    let rect_style = d
-        .object_ids()
-        .into_iter()
-        .find_map(|id| match d.object(id) {
-            Some(ObjectSnapshot::Primitive(p)) => Some(p.style.clone()),
-            _ => None,
-        })
-        .unwrap();
-    assert_eq!(texts(&d)[0].style, rect_style);
     s.escape();
     assert_eq!(selected(&s).len(), 1);
     assert!(!s.style_panel_view().markers_shown, "no markers for a text");
@@ -833,5 +824,90 @@ fn ac09_history_undo_in_edit_mode_takes_the_session_back() {
     assert!(
         strings[0].contains('X') && strings[0].contains("Base"),
         "{strings:?}"
+    );
+}
+
+/// Criterion 34 (changed at the customer's request, 2026-12-07): a new text made with the Text
+/// tool is filled opaque black with no stroke, and every text made after it is the same.
+#[test]
+fn ac34_a_new_text_is_filled_black_with_no_stroke() {
+    let mut s = fresh();
+    add_text(&mut s, pt(10.0, 20.0), "Hi");
+    add_text(&mut s, pt(10.0, 60.0), "Yo");
+    let d = doc_of(&s);
+    let all = texts(&d);
+    assert_eq!(all.len(), 2);
+    for text in &all {
+        let style = &text.style;
+        assert!(style.fill.enabled, "the fill is on");
+        assert_eq!(
+            (style.fill.color.r, style.fill.color.g, style.fill.color.b),
+            (0, 0, 0),
+            "the fill is black"
+        );
+        assert_eq!(style.fill.opacity, Opacity::new(1.0).unwrap(), "opaque");
+        assert!(!style.stroke.enabled, "no stroke");
+    }
+    assert_eq!(all[0].style, all[1].style);
+}
+
+/// Criterion 34, gap: an existing text keeps its style when a new text is made with the Text tool.
+/// The first text's paint is changed (fill off, stroke on), then a second text is made; the first
+/// text is read back unchanged, and the new text takes the default black fill.
+#[test]
+fn ac34_an_existing_text_keeps_its_style_when_a_new_text_is_made() {
+    let mut s = fresh();
+    add_text(&mut s, pt(10.0, 20.0), "Hi");
+    assert_eq!(selected(&s).len(), 1, "the new text is selected");
+    s.set_fill_paint(false);
+    s.set_stroke_paint(true);
+    let before = texts(&doc_of(&s));
+    assert_eq!(before.len(), 1);
+    assert!(!before[0].style.fill.enabled && before[0].style.stroke.enabled);
+    add_text(&mut s, pt(10.0, 60.0), "Yo");
+    let after = texts(&doc_of(&s));
+    assert_eq!(after.len(), 2);
+    assert!(
+        after.iter().any(|t| t.style == before[0].style),
+        "the existing text keeps its style"
+    );
+    let new = after
+        .iter()
+        .find(|t| t.style != before[0].style)
+        .expect("the new text is there");
+    assert!(
+        new.style.fill.enabled && !new.style.stroke.enabled,
+        "the new text is filled, no stroke"
+    );
+}
+
+/// Criterion 34 Proposal, gap: a new text made with a single-line face (Hershey Sans 1-stroke) keeps
+/// fill off and its stroke on, as `0076` draws it.
+#[test]
+fn ac34_a_single_line_text_keeps_fill_off_and_stroke_on() {
+    const FACE: &str = "hershey-sans-1/HersheySans1.svg";
+    let mut s = Session::new(21);
+    s.set_clock(clock);
+    s.resize_viewport(1200.0, 800.0);
+    s.set_font_list_with_kinds(
+        FontBlock::Included,
+        vec![(
+            FACE.to_owned(),
+            "Hershey Sans 1-stroke".to_owned(),
+            "Regular".to_owned(),
+            0,
+            FontKind::SingleLine,
+        )],
+        Vec::new(),
+    );
+    s.pick_font_face(FACE, 0);
+    load(&mut s);
+    add_text(&mut s, pt(10.0, 20.0), "Hi");
+    let all = texts(&doc_of(&s));
+    assert_eq!(all.len(), 1);
+    assert!(!all[0].style.fill.enabled, "a single-line text has no fill");
+    assert!(
+        all[0].style.stroke.enabled,
+        "a single-line text has its stroke on"
     );
 }

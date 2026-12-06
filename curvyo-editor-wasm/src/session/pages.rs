@@ -198,7 +198,8 @@ impl Session {
         }
         let id = page.id.clone();
         self.button_down = false;
-        self.activate_page(&id)
+        // Canvas work never moves the view; only a pick in the page list or a page command does.
+        self.activate_page_in_place(&id)
     }
     /// The page context of a vector press at `point`: a sketch frame is no page of a drawing
     /// object pressed over it (`specs/0099` criterion 2); a press there that hits nothing already
@@ -495,6 +496,10 @@ impl Session {
 #[cfg(test)]
 #[path = "page_width_tests.rs"]
 mod width_tests;
+
+#[cfg(test)]
+#[path = "canvas_page_view_tests.rs"]
+mod canvas_view_tests;
 
 #[cfg(test)]
 mod memo_tests {

@@ -250,6 +250,8 @@ mod acceptance_0095_tester;
 mod acceptance_0096_tester;
 #[path = "acceptance_0098_tester.rs"]
 mod acceptance_0098_tester;
+#[path = "acceptance_0098_view_tester.rs"]
+mod acceptance_0098_view_tester;
 #[path = "acceptance_0099_tester.rs"]
 mod acceptance_0099_tester;
 #[path = "acceptance_0100_tester.rs"]

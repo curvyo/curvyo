@@ -427,7 +427,15 @@ impl Session {
             this.document.batch(HANDWRITING_LABEL, |doc| {
                 doc.delete_objects(gone).ok()?;
                 let id = doc
-                    .create_text(&text.string, &text.font, text.size, text.placement, &layout)
+                    .create_text_styled(
+                        &text.string,
+                        &text.font,
+                        text.size,
+                        text.placement,
+                        &layout,
+                        &curvyo_document_core::TextChars::default(),
+                        &super::text::new_text_style(&text.font),
+                    )
                     .ok()?;
                 for (operation, _) in &memberships {
                     doc.set_operation_members(*operation, &[vec![id]], true)
