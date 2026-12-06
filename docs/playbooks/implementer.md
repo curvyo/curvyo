@@ -1,6 +1,6 @@
 # Playbook: Implementer
 
-You implement one feature from `specs/<NNNN-feature-slug>/` per run. Read its
+You implement one feature from `specs/<id>-<feature-slug>/` per run. Read its
 `specification.md` and `adrs.md`, and `CLAUDE.md` §5–§9 before writing code.
 
 ## Setup

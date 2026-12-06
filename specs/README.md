@@ -19,8 +19,9 @@ assigned in the order the folders are created** and a row sits in the group of
 its state, so inside a group the numbers can be out of order (the order the
 lead starts the waiting ones is in "Proposed build order" below).
 
-The next free number is 0179; the next free Frage is 559 (the number history is in
-"State of the list" below).
+New features and new customer questions get a random 4-character id from
+`scripts/new_id.py`, not the next number ("Numbering" below); the old numbers keep their place.
+The history of the list is in "State of the list" below (frozen) and in `git log`.
 
 Columns: **No.** = folder number. **MVP slice** = the label the same feature
 had in the old MVP sequence (slices 1 to 16), `-` for features that came from
@@ -516,20 +517,31 @@ is then corrected in the same PR.
 
 ## Numbering
 
-`NNNN` is a 4-digit, zero-padded number, the same style `docs/adr/NNNN-slug.md`
-uses for ADRs. The number is the folder's position in the feature list above,
-assigned when the folder is created: take the next free number (or the reserved
-number of a placeholder row) and add the row to the list in the same PR.
+**Old folders** `NNNN-slug` (0001 to 0178) keep their 4-digit number for good. Nobody renumbers.
 
-On 2026-10-09 the customer had every folder renumbered into one consecutive
-sequence (built features in merge order, then the planned ones). Before that,
-only the MVP slices had numbers. That renumbering was a one-time decision by
-the customer; no one renumbers on their own. Folders keep their number after
-it is assigned, even if the list is later regrouped. A slug may change while its spec has no branch and no PR: `0036-split-at-crossings` became `0036-cut-at-crossings` on 2026-10-10 when the customer renamed the command; the number stayed.
+**New folders** are `<id>-<slug>`, where `<id>` is a random 4-character id printed by
+`scripts/new_id.py` (alphabet 0-9 a-z without i, l, o, u; always at least one letter, so an id never
+looks like an old number). Two branches that work in parallel no longer fight over "the next
+number": the ids differ, and the list has no "next free" line. `scripts/check_docs.py` (CI)
+fails on an id used twice; in the very rare clash, one branch runs `scripts/new_id.py` again and
+renames its folder and links.
 
-Branches, PR titles and prose refer to a feature by its slug alone
-(`story/<slug>`), with no number. Paths and links use the full
-`NNNN-slug`.
+**ADRs** follow the same rule: `docs/adr/0001` to `0113` keep their numbers, new ones are
+`docs/adr/<id>-<slug>.md` (`ADR <id>`), with one row in `docs/adr/index.md` (that file merges
+row by row, `.gitattributes`).
+
+**Customer questions** are named by an id too: `Frage <id> (<KURZ-ID>)`. In a conversation each
+question also carries a number that counts up within the session (`Frage 2 [k7m2] ...`), so the
+customer can answer "2: A"; the repo only ever records the id. Old questions keep their 3-digit
+numbers.
+
+**Feature list.** The order in the list is by group and status (the tables above), not by
+number, so a new row goes to the end of its table. No "State of the list" line is added any
+more; the commit history and the PR say what changed.
+
+Branches, PR titles and prose refer to a feature by its slug alone (`story/<slug>`), with no
+number or id. Paths and links use the full `<id>-<slug>`. A slug may change while its spec has no
+branch and no PR; a spec's id never changes.
 
 ## Keeping the list current
 
