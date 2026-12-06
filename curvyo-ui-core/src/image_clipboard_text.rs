@@ -2,8 +2,9 @@
 //! 5, 14, 15 and 21; UX notes §2 to §4). The user page `docs/importing-images.md` quotes the same strings
 //! (criterion 18).
 
-/// A paste with no image on the clipboard (criterion 5).
-pub const NOTHING_TO_PASTE_NOTICE: &str = "Nothing to paste: the clipboard has no image.";
+/// A paste with nothing the clipboard can give: no copy of Curvyo's, no image (`0087` criterion 5,
+/// reworded by `specs/0175-editing-basics` UX note U4: the clipboard holds objects too).
+pub const NOTHING_TO_PASTE_NOTICE: &str = "Nothing to paste.";
 /// The busy line of a large paste (UX notes §2).
 pub const PASTING_NOTICE: &str = "Pasting image...";
 /// A copy that has not finished after 400 ms (criterion 14).
@@ -40,7 +41,7 @@ mod tests {
 
     #[test]
     fn the_notices_have_the_spec_lengths() {
-        assert_eq!(NOTHING_TO_PASTE_NOTICE.chars().count(), 45);
+        assert_eq!(NOTHING_TO_PASTE_NOTICE, "Nothing to paste.");
     }
 
     #[test]

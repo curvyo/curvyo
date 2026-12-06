@@ -295,6 +295,8 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("clear_char_rotation", "Clear per-character rotation"),
     ("translate_objects", "Move"),
     ("duplicate_objects", "Duplicate"),
+    // `specs/0175-editing-basics` criterion 3.
+    ("paste", "Paste"),
     // `specs/0137-document-library` criteria 4 and 5.
     ("import_page", "Import page"),
     ("import_elements", "Import elements"),

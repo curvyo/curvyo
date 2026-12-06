@@ -8,12 +8,16 @@ use super::layers::ActiveLayer;
 
 impl Session {
     /// Copies `roots` in place (zero offset), each copy directly above its original, in one
-    /// step (`duplicate_objects`), and selects the copies; a target layer copied through the
-    /// Layers tab becomes the active layer instead. Returns the copies.
+    /// step (`duplicate_objects`), and selects the copies; with `layer_target` (a layer copied
+    /// through the Layers tab) the copy becomes the active layer instead. Returns the copies.
     ///
     /// # Errors
     /// `Err(())` when the document refused: nothing was written.
-    pub(super) fn duplicate_roots(&mut self, roots: &[NodeId]) -> Result<Vec<NodeId>, ()> {
+    pub(super) fn duplicate_roots(
+        &mut self,
+        roots: &[NodeId],
+        layer_target: bool,
+    ) -> Result<Vec<NodeId>, ()> {
         let sources: Vec<CopySource> = roots
             .iter()
             .map(|&id| CopySource {
@@ -26,7 +30,7 @@ impl Session {
         let Ok(copies) = self.document.duplicate_objects(&sources, Vec2::ZERO) else {
             return Err(());
         };
-        if self.panel.target_layer && self.active_layer().is_some() {
+        if layer_target && self.active_layer().is_some() {
             self.layers.active = ActiveLayer::Chosen(copies.first().copied());
         } else {
             let leaves: Vec<NodeId> = copies

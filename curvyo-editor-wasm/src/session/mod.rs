@@ -37,6 +37,8 @@ mod boolean;
 #[cfg(test)]
 mod box_refit_tests;
 mod clean_up;
+mod clipboard;
+mod clipboard_keys;
 mod clips;
 mod clone_drop;
 mod clone_overrides;
@@ -53,6 +55,7 @@ mod path_preview;
 mod reverse;
 mod small_paths_preview;
 mod smart_preview;
+pub use clipboard::SharedClipboard;
 #[cfg_attr(not(target_arch = "wasm32"), allow(unused_imports))]
 pub use cnc::view3d::{Frame3d, LineVertex};
 mod colour_pick;
@@ -714,6 +717,9 @@ pub struct Session {
     /// The notice of the last resize or typed size that set an axis to 0.01 mm instead of
     /// 0 (`specs/0056-mirror-and-negative-scale/` criterion 15), until the host takes it.
     transform_notice: Option<&'static str>,
+    /// The window's shared clipboard of objects and this session's link to it
+    /// (`specs/0175-editing-basics`, ADR 0113).
+    clip: clipboard::ClipboardLink,
     /// The announcement of the last resize that mirrored ("Resized. Mirrored left to
     /// right."), until the host takes it (`specs/0056-mirror-and-negative-scale/`).
     transform_announcement: Option<String>,
@@ -943,6 +949,7 @@ impl Session {
             limit_notice: None,
             command_refusal: None,
             transform_notice: None,
+            clip: clipboard::ClipboardLink::private(),
             transform_announcement: None,
             key_object: None,
             page_cue: false,
@@ -1090,6 +1097,7 @@ impl Session {
             limit_notice: None,
             command_refusal: None,
             transform_notice: None,
+            clip: clipboard::ClipboardLink::private(),
             transform_announcement: None,
             key_object: None,
             page_cue: false,

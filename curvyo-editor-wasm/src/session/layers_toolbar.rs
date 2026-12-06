@@ -80,7 +80,10 @@ impl Session {
             if targets.is_empty() {
                 return PanelReply::Quiet;
             }
-            if this.duplicate_roots(&targets).is_err() {
+            if this
+                .duplicate_roots(&targets, this.panel.target_layer)
+                .is_err()
+            {
                 return duplicate_refused();
             }
             PanelReply::Quiet

@@ -51,6 +51,8 @@ pub enum KeyHint {
     /// An arrow key would move the selection beyond the document's coordinate
     /// limit: "Too far from the document. Nothing was changed."
     TooFar,
+    /// Ctrl+C or Ctrl+D with nothing selected: "Nothing selected." (`0175` criteria 8, 29).
+    NothingSelected,
 }
 
 /// What `Session::key_down` did.
@@ -141,6 +143,20 @@ pub enum KeyOutcome {
     /// The key was taken from the page and did nothing (Tab during a Pen drag, `0072` criterion
     /// 14).
     Consumed,
+    /// Ctrl+C copied images only: the host writes the `0087` PNG (`0175` criterion 14, ADR 0113
+    /// decision 4).
+    CopiedImage,
+    /// Ctrl+C copied objects or nodes: the host writes the marker the session was given with
+    /// `set_copy_marker` to the system clipboard (`0175` criteria 2, 13, 29).
+    CopiedMarker,
+    /// Ctrl+C found nothing it may copy: the notice is in [`Session::take_clipboard_notice`].
+    CopyRefused,
+    /// Ctrl+V or Ctrl+Shift+V passed the gate: the page's default is **not** prevented, so the
+    /// `paste` event follows and the host calls the session's paste (`0175` ADR note E2).
+    PasteArmed,
+    /// Ctrl+D duplicated objects, or refused; the notice, if any, is in
+    /// [`Session::take_clipboard_notice`].
+    Duplicated,
 }
 
 impl KeyOutcome {
@@ -182,6 +198,12 @@ impl KeyOutcome {
             Self::UndoBusy => "undo-busy",
             Self::RedoBusy => "redo-busy",
             Self::Hint(KeyHint::TooFar) => "hint-too-far",
+            Self::Hint(KeyHint::NothingSelected) => "hint-nothing-selected",
+            Self::CopiedImage => "copied-image",
+            Self::CopiedMarker => "copied-marker",
+            Self::CopyRefused => "copy-refused",
+            Self::PasteArmed => "paste-armed",
+            Self::Duplicated => "duplicated",
             Self::SelectedAll => "select-all",
             Self::Group => "group",
             Self::Ungroup => "ungroup",
@@ -368,6 +390,7 @@ impl Session {
             nodes_selected: !self.node.selection().node_pairs().is_empty(),
             preview_open: self.path_preview_held(),
             node_editing: self.tool == Tool::Node && self.node_has_editable_nodes(),
+            text_editing: self.text_editing(),
         }
     }
 
@@ -502,6 +525,9 @@ impl Session {
             KeyAction::Nudge(arrow) => self.nudge_key(arrow, &input, false),
             KeyAction::StepNode { forward } => self.node_tab_walk(forward),
             KeyAction::FocusPosition => KeyOutcome::FocusPosition,
+            KeyAction::Copy => self.copy_key(),
+            KeyAction::Paste { as_new } => self.paste_key(as_new),
+            KeyAction::Duplicate => self.duplicate_key(),
         }
     }
 
@@ -839,6 +865,8 @@ fn read_only_key(action: KeyAction) -> bool {
             | KeyAction::History(_)
             | KeyAction::SelectAll
             | KeyAction::EnterGroup
+            | KeyAction::Copy
+            | KeyAction::Paste { .. }
             | KeyAction::SetTool(Tool::Select)
     )
 }
@@ -904,6 +932,7 @@ mod tests {
             nodes_selected: false,
             preview_open: false,
             node_editing: false,
+            text_editing: false,
         }
     }
 

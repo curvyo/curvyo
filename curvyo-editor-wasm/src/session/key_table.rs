@@ -52,6 +52,9 @@ pub(super) struct KeyState {
     pub(super) preview_open: bool,
     /// The Node tool's editing set has a path with a node: Tab walks (`0172` criterion 83).
     pub(super) node_editing: bool,
+    /// The canvas text editor has the caret: Ctrl+C and Ctrl+V are the text's, Ctrl+D is consumed
+    /// (`0175` criterion 40, UX notes U5).
+    pub(super) text_editing: bool,
 }
 
 /// What the key table decided.
@@ -102,18 +105,69 @@ pub(super) enum KeyAction {
     MeasureAlt,
     /// Enter in the Measure tool: places the selection's dimension (`0070` criterion 5).
     MeasureEnter,
+    /// Ctrl+C: copies the selected objects, or the selected nodes in the Node tool (`0175`
+    /// criteria 2, 14, 29).
+    Copy,
+    /// Ctrl+V, or Ctrl+Shift+V with `as_new`: pastes the held copy (`0175` criteria 3, 34).
+    Paste {
+        /// Ctrl+Shift+V: held nodes become a new object.
+        as_new: bool,
+    },
+    /// Ctrl+D: duplicates the selected objects in place (`0175` criterion 4).
+    Duplicate,
 }
 
 impl KeyAction {
     /// Whether the action writes the document: consumed with no effect while an operation bar's
     /// preview is open (`0172` criterion 98). Undo and Redo are not here: they close the preview
-    /// in `history_key`. Later slices and `0175` add their writing actions to this list.
+    /// in `history_key`. Copy is not here: it changes nothing (`0175` criterion 37).
     pub(super) fn writes_document(self) -> bool {
         matches!(
             self,
-            Self::Delete | Self::DeleteKeepShape | Self::NudgeNodes(_) | Self::Nudge(_)
+            Self::Delete
+                | Self::DeleteKeepShape
+                | Self::NudgeNodes(_)
+                | Self::Nudge(_)
+                | Self::Paste { .. }
+                | Self::Duplicate
         )
     }
+}
+
+/// Ctrl+C, Ctrl+V, Ctrl+Shift+V and Ctrl+D (`0175` criteria 11, 12, 37, 40, ADR note E1), matched
+/// on the typed character so a German layout works. `None` for every other key. Alt, Shift (but
+/// on V), a text field, a typed entry or a drag in flight leave the key to the page; a held key
+/// is consumed with no effect so one press acts once; the Pen with an unfinished path allows
+/// Copy and refuses Paste and Duplicate with the Pen hint; the canvas text editor keeps C and V
+/// and consumes D so the browser's bookmark dialog never opens over the text.
+fn clipboard_action(input: &KeyInput<'_>, state: KeyState) -> Option<KeyAction> {
+    if !input.ctrl {
+        return None;
+    }
+    let letter = ["c", "v", "d"]
+        .into_iter()
+        .find(|l| input.key.eq_ignore_ascii_case(l))?;
+    let shift_ok = letter == "v";
+    if input.alt || (input.shift && !shift_ok) {
+        return Some(KeyAction::Ignore);
+    }
+    if letter == "d" && state.text_editing && !state.entry_open {
+        return Some(KeyAction::Consume);
+    }
+    if input.dom_blocked || state.text_editing || state.entry_open || state.operation_in_flight {
+        return Some(KeyAction::Ignore);
+    }
+    if input.repeat {
+        return Some(KeyAction::Consume);
+    }
+    Some(match letter {
+        "c" => KeyAction::Copy,
+        _ if state.pen_open => KeyAction::Hint(KeyHint::FinishPenFirst),
+        "v" => KeyAction::Paste {
+            as_new: input.shift,
+        },
+        _ => KeyAction::Duplicate,
+    })
 }
 
 /// What Tab does: in the Pen with a path in progress it opens the entry chip or, with a button
@@ -324,6 +378,9 @@ fn decide_unguarded(input: &KeyInput<'_>, state: KeyState) -> KeyAction {
     // The two keys of `specs/0044-editing-quick-wins/`: they pass the same gate as the letters
     // (no text field, drag, entry chip or unfinished Pen path), and are decided before the line
     // below, which would ignore every key with Ctrl.
+    if let Some(action) = clipboard_action(input, state) {
+        return action;
+    }
     let gate_open =
         !input.dom_blocked && !state.operation_in_flight && !state.pen_open && !state.entry_open;
     if let Some(arrow) = Arrow::from_key(input.key) {
@@ -460,4 +517,195 @@ enum Binding {
     /// A flip in the Select tool with a selection, else a hint (Select) or nothing.
     Flip(FlipAxis),
     Delete,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state(tool: Tool) -> KeyState {
+        KeyState {
+            tool,
+            operation_in_flight: false,
+            pen_open: false,
+            pen_entry_ready: false,
+            pen_entry_open: false,
+            button_held: false,
+            entry_open: false,
+            selected: Selected::One,
+            offset_ready: false,
+            offset_dragging: false,
+            nodes_selected: false,
+            preview_open: false,
+            node_editing: false,
+            text_editing: false,
+        }
+    }
+
+    fn chord(key: &str) -> KeyInput<'_> {
+        KeyInput {
+            key,
+            ctrl: true,
+            ..KeyInput::default()
+        }
+    }
+
+    /// `0175` criterion 11: C, V, Shift+V and D act with Ctrl in every drawing tool, matched on the
+    /// typed character (a German layout reports the same `key`), either case.
+    #[test]
+    fn the_three_chords_act_in_every_tool() {
+        for tool in [
+            Tool::Select,
+            Tool::Node,
+            Tool::Pen,
+            Tool::Rectangle,
+            Tool::Text,
+        ] {
+            let st = state(tool);
+            for (key, want) in [
+                ("c", KeyAction::Copy),
+                ("C", KeyAction::Copy),
+                ("v", KeyAction::Paste { as_new: false }),
+                ("d", KeyAction::Duplicate),
+                ("D", KeyAction::Duplicate),
+            ] {
+                assert_eq!(decide(&chord(key), st), want, "{tool:?} {key}");
+            }
+            let shift_v = KeyInput {
+                shift: true,
+                ..chord("V")
+            };
+            assert_eq!(decide(&shift_v, st), KeyAction::Paste { as_new: true });
+        }
+    }
+
+    /// Criterion 11: Alt, or Shift on C and D, leave the key to the page (Shift+Ctrl+C stays the
+    /// browser inspector); no Ctrl is no chord.
+    #[test]
+    fn alt_and_shift_leave_the_key_alone() {
+        let st = state(Tool::Select);
+        for key in ["c", "v", "d"] {
+            let alt = KeyInput {
+                alt: true,
+                ..chord(key)
+            };
+            assert_eq!(decide(&alt, st), KeyAction::Ignore, "alt {key}");
+        }
+        for key in ["c", "d"] {
+            let shift = KeyInput {
+                shift: true,
+                ..chord(key)
+            };
+            assert_eq!(decide(&shift, st), KeyAction::Ignore, "shift {key}");
+        }
+    }
+
+    /// Criterion 11: a held key acts once, the repeats are consumed with no effect.
+    #[test]
+    fn a_repeat_is_consumed() {
+        for key in ["c", "v", "d"] {
+            let held = KeyInput {
+                repeat: true,
+                ..chord(key)
+            };
+            assert_eq!(
+                decide(&held, state(Tool::Select)),
+                KeyAction::Consume,
+                "{key}"
+            );
+        }
+    }
+
+    /// Criterion 12: a text field, an open entry, a drag and the canvas text editor's caret
+    /// leave C and V to the page; Ctrl+D is consumed with the caret so the bookmark dialog never
+    /// opens (U5), and left alone with a field focused (a list row keeps it).
+    #[test]
+    fn typing_and_drags_keep_the_keys() {
+        let blocked = [
+            KeyState {
+                operation_in_flight: true,
+                ..state(Tool::Select)
+            },
+            KeyState {
+                entry_open: true,
+                ..state(Tool::Select)
+            },
+        ];
+        for st in blocked {
+            for key in ["c", "v", "d"] {
+                assert_eq!(decide(&chord(key), st), KeyAction::Ignore, "{key}");
+            }
+        }
+        for key in ["c", "v", "d"] {
+            let dom = KeyInput {
+                dom_blocked: true,
+                ..chord(key)
+            };
+            assert_eq!(
+                decide(&dom, state(Tool::Select)),
+                KeyAction::Ignore,
+                "{key}"
+            );
+        }
+        let editing = KeyState {
+            text_editing: true,
+            ..state(Tool::Text)
+        };
+        assert_eq!(decide(&chord("c"), editing), KeyAction::Ignore);
+        assert_eq!(decide(&chord("v"), editing), KeyAction::Ignore);
+        assert_eq!(decide(&chord("d"), editing), KeyAction::Consume);
+    }
+
+    /// Criterion 12: with an unfinished Pen path Copy is allowed and Paste and Duplicate say
+    /// "Finish the path" instead.
+    #[test]
+    fn an_unfinished_pen_path_allows_only_copy() {
+        let st = KeyState {
+            pen_open: true,
+            ..state(Tool::Pen)
+        };
+        assert_eq!(decide(&chord("c"), st), KeyAction::Copy);
+        assert_eq!(
+            decide(&chord("v"), st),
+            KeyAction::Hint(KeyHint::FinishPenFirst)
+        );
+        assert_eq!(
+            decide(&chord("d"), st),
+            KeyAction::Hint(KeyHint::FinishPenFirst)
+        );
+    }
+
+    /// Criterion 37: an open operation bar consumes Paste, Shift+Paste and Duplicate with no
+    /// effect and lets Copy through (it changes nothing).
+    #[test]
+    fn an_open_bar_consumes_the_writing_chords_only() {
+        let st = KeyState {
+            preview_open: true,
+            ..state(Tool::Node)
+        };
+        assert_eq!(decide(&chord("c"), st), KeyAction::Copy);
+        assert_eq!(decide(&chord("v"), st), KeyAction::Consume);
+        assert_eq!(decide(&chord("d"), st), KeyAction::Consume);
+        let shift_v = KeyInput {
+            shift: true,
+            ..chord("v")
+        };
+        assert_eq!(decide(&shift_v, st), KeyAction::Consume);
+        assert!(KeyAction::Paste { as_new: false }.writes_document());
+        assert!(KeyAction::Duplicate.writes_document());
+        assert!(!KeyAction::Copy.writes_document());
+    }
+
+    /// The letters V and D without Ctrl stay what they were: V flips in the Select tool.
+    #[test]
+    fn the_plain_letters_keep_their_meaning() {
+        let plain = KeyInput {
+            key: "v",
+            ..KeyInput::default()
+        };
+        assert_eq!(
+            decide(&plain, state(Tool::Select)),
+            KeyAction::Flip(FlipAxis::Vertical)
+        );
+    }
 }
