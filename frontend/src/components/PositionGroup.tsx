@@ -1,15 +1,16 @@
 import { useEffect, useId, useRef, useState } from "react";
 
+import { NumberField } from "@/components/ui/number-field";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { NodePositionApi } from "@/hooks/useNodePosition";
 import { unitWord } from "@/lib/barLength";
 import { POSITION_DIMMED_NOTE, positionCentreNote, positionDescription, positionFieldName, positionRefusalText } from "@/lib/nodeEditText";
 
 /**
- * One of the X and Y fields (`0172` UX notes 18.1): an `input`, not a `ValueField`, 100 x 28 px,
- * the label inside the left edge and the unit inside the right. It shows the session's text until
- * the maker types; Enter, Tab or a press elsewhere commits (before that press acts), Escape
- * restores and returns the focus to the canvas.
+ * One of the X and Y fields (`0172` UX notes 18.1): the shared `NumberField`, not a `ValueField`,
+ * 126 x 28 px, the label inside the left edge and the unit inside the right. It shows the
+ * session's text until the maker types; Enter, Tab or a press elsewhere commits (before that press
+ * acts), Escape restores and returns the focus to the canvas.
  */
 function PositionField({
   axis,
@@ -81,21 +82,20 @@ function PositionField({
           </div>
         }
       >
-        <label className={`relative flex h-7 w-[100px] items-center rounded-[5px] bg-white ring-1 ${message ? "ring-2 ring-[var(--field-invalid)]" : "ring-[var(--field-border)]"} ${view.enabled ? "" : "opacity-40"}`}>
-          <span aria-hidden className="pointer-events-none absolute left-2 text-xs text-[var(--toolbar-icon)]">
-            {axis.toUpperCase()}
-          </span>
-          <input
-            ref={ref}
-            type="text"
-            inputMode="decimal"
-            autoComplete="off"
-            spellCheck={false}
+        {/* 126 px, the placement chip's W and H: 72 px of text hold "−1234.567" beside the
+            label and a two-letter unit (100 px clipped "101.837" under "mm"). */}
+        <span className="block">
+          <NumberField
+            width={126}
+            label={axis.toUpperCase()}
+            unit={view.unit}
+            invalid={message !== null}
+            dimmed={!view.enabled}
+            inputRef={ref}
             data-node-position={axis}
             aria-label={name}
             aria-description={positionDescription(view.count)}
             aria-disabled={!view.enabled || undefined}
-            aria-invalid={message !== null || undefined}
             aria-describedby={message ? messageId : undefined}
             readOnly={!view.enabled}
             value={text}
@@ -123,12 +123,8 @@ function PositionField({
                 event.preventDefault();
               }
             }}
-            className="h-full w-full bg-transparent pr-7 pl-6 text-right text-sm tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)]"
           />
-          <span aria-hidden className="pointer-events-none absolute right-2 text-xs text-[var(--toolbar-icon)]">
-            {view.unit}
-          </span>
-        </label>
+        </span>
       </Tooltip>
       {message ? (
         <p id={messageId} className="absolute top-full left-0 z-30 mt-0.5 text-xs whitespace-nowrap text-[var(--field-invalid)]">
@@ -142,9 +138,14 @@ function PositionField({
 /** The Position group of the Node bar (`0172` UX notes 17, group 3): X and Y, 4 px apart. */
 export function PositionGroup({ api, onReturnFocus }: { api: NodePositionApi; onReturnFocus: () => void }) {
   const xRef = useRef<HTMLInputElement>(null);
-  // Enter on the canvas puts the focus in X with its text selected.
+  // Enter on the canvas puts the focus in X with its text selected. Only a request made while the
+  // group is shown counts: the Node bar mounts again after every operation bar and tool change,
+  // and an old request must not pull the focus off the canvas then.
+  const seenSeq = useRef(api.focusSeq);
   useEffect(() => {
-    if (api.focusSeq > 0) xRef.current?.focus();
+    if (api.focusSeq === seenSeq.current) return;
+    seenSeq.current = api.focusSeq;
+    xRef.current?.focus();
   }, [api.focusSeq]);
   return (
     <div role="group" aria-label="Position" className="flex items-center gap-1">

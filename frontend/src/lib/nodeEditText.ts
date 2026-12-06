@@ -325,8 +325,8 @@ export const DIVIDE_RANGE = { min: 2, max: 20 } as const;
 
 /** The messages under the Divide into field; `null` for the answer "ok" (`node_divide_set`). */
 export function divideRefusalText(result: string): string | null {
-  if (result === "invalid:number") return "Enter a whole number";
-  if (result === "invalid:range") return `Enter ${DIVIDE_RANGE.min} to ${DIVIDE_RANGE.max}`;
+  // One message for both refusals (`0172` UX notes 19.1): it names what is accepted.
+  if (result === "invalid:number" || result === "invalid:range") return `Enter a whole number from ${DIVIDE_RANGE.min} to ${DIVIDE_RANGE.max}`;
   return null;
 }
 
@@ -385,6 +385,9 @@ export const CLEAN_UP_NOTHING = "Nothing to clean up.";
 
 /** The tooltip of Clean up. */
 export const CLEAN_UP_NOTE = "Merges duplicate nodes and removes stray points.";
+
+/** The tooltip of a dimmed Clean up in the Node bar (`0172` UX notes 19.3). */
+export const CLEAN_UP_DIMMED_NOTE = "Select a path.";
 
 /**
  * What a Clean up press tells, from the session's "<changed|nothing|refused>;locked:<n>;hidden:<n>":

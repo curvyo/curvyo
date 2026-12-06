@@ -283,7 +283,13 @@ export function Canvas({
           insertSelected: editor.insertSelected,
           insertNodes: editor.insertNodes,
           divide: editor.divide,
-          deleteKeepShape: editor.deleteKeepShape,
+          // The menu has no notice slot of its own: what Delete, keep shape and Clean up have to
+          // say goes to the canvas slot, as for their keys (`0172` UX notes 19.2, 19.3).
+          deleteKeepShape: () => {
+            const text = editor.deleteKeepShape();
+            if (text !== null) editor.showHistoryNotice(text, 5000, "canvas", text.startsWith("Not deleted") ? "alert" : "status");
+            return text;
+          },
           deleteSelected: editor.deleteSelected,
           roundCorners: { enabled: editor.cornerRoundAvailable, open: editor.roundCorners.open },
           convertSelected: editor.convertSelected,
@@ -297,7 +303,11 @@ export function Canvas({
             toggle: () => editor.setShowDirection(!editor.direction.showing),
             reverse: editor.reverseDirection,
           },
-          reduce: { simplifyEnabled: editor.direction.reverseEnabled, simplify: editor.simplify.open, smallPathsEnabled: editor.selectionCount > 0, smallPaths: editor.smallPaths.open, smartEnabled: editor.direction.reverseEnabled, smart: editor.smartSimplify.open, cleanUpShown: editor.cleanUp.shown, cleanUp: editor.cleanUp.press },
+          reduce: { simplifyEnabled: editor.direction.reverseEnabled, simplify: editor.simplify.open, smallPathsEnabled: editor.selectionCount > 0, smallPaths: editor.smallPaths.open, smartEnabled: editor.direction.reverseEnabled, smart: editor.smartSimplify.open, cleanUpShown: editor.cleanUp.shown, cleanUp: () => {
+            const text = editor.cleanUp.press();
+            if (text !== null) editor.showHistoryNotice(text, 3000, "canvas", "status");
+            return text;
+          } },
         }}
       >
         <canvas
