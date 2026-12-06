@@ -61,6 +61,12 @@ fn picture(seed: u32) -> Vec<u8> {
 
 /// The generated project, packed as a file.
 fn project() -> Vec<u8> {
+    project_with(false)
+}
+
+/// The generated project with its outlines filled or not (the customer's are: the fill of a
+/// traced outline is most of what its tessellation costs), packed as a file.
+fn project_with(filled: bool) -> Vec<u8> {
     let document = Document::new(1);
     for outline in 0..OUTLINES {
         let centre = Point::new(
@@ -89,7 +95,12 @@ fn project() -> Vec<u8> {
                 }
             })
             .collect();
-        let _ = document.create_path(&anchors, true);
+        let id = document.create_path(&anchors, true);
+        if filled {
+            document
+                .edit_style(&[id], &curvyo_document_core::StyleEdit::FillEnabled(true))
+                .unwrap();
+        }
     }
     for rect in 0..RECTS {
         let _ = document.create_rect(RectBounds {
@@ -243,5 +254,87 @@ fn nudging_one_traced_outline_of_a_large_project_stays_within_budget() {
         frame(&mut session),
         budget(60),
     );
+    assert!(over.is_empty(), "{over:#?}");
+}
+
+/// What follows the pointer in the same project (`docs/guides/editor-performance.md`, "Pointer
+/// latency"): a hover, a move drag of one traced outline and the Node tool over it draw their
+/// frames without tessellating the outlines that did not change. Each is held to an absolute
+/// budget (the worst pointer move and its frame), and the median frame alone to half of a frame
+/// that tessellates everything (the first frame at a new zoom), which is what each of these
+/// frames cost and more before the layers were kept.
+#[test]
+fn what_follows_the_pointer_draws_only_what_changed() {
+    let mut over = Vec::new();
+    let bytes = project_with(true);
+    let mut session = opened(&bytes);
+    let _ = frame(&mut session);
+    // The first frame at another zoom tessellates every object in view.
+    session.wheel(0.0, 100.0, 800.0, 500.0, false, true);
+    let everything = frame(&mut session);
+    println!("a frame that tessellates everything: {everything:?}");
+    let half = everything / 2;
+    // `took` is (the worst pointer move and frame together, the median frame alone).
+    let mut held = |name: &str, took: (Duration, Duration), limit: Duration| {
+        println!("{name}, the median frame alone: {:?}", took.1);
+        report(&mut over, name, took.0, limit);
+        if took.1 > half {
+            over.push(format!(
+                "the frame of {name} took {:?}, over half of the {everything:?} of a full frame",
+                took.1
+            ));
+        }
+    };
+    let moves = |session: &mut Session, from: Point, step: (f64, f64)| {
+        let mut worst = Duration::ZERO;
+        let mut frames = Vec::new();
+        for n in 1..=9 {
+            let to = Point::new(
+                from.x + step.0 * f64::from(n),
+                from.y + step.1 * f64::from(n),
+            );
+            let ((), moved) = cpu_time_of(|| session.pointer_move(to, false, false, false));
+            let drawn = frame(session);
+            worst = worst.max(moved + drawn);
+            frames.push(drawn);
+        }
+        frames.sort();
+        (worst, frames[frames.len() / 2])
+    };
+
+    // A hover across the outlines, nothing selected: the hover box changes, the artwork does not.
+    let hover = moves(&mut session, Point::new(5.0, 20.0), (9.0, 4.0));
+    held("a hover frame (pointer move and frame)", hover, budget(12));
+
+    // A marquee round the first outline, then a drag from inside its box.
+    let (from, to) = (Point::new(1.0, 1.0), Point::new(39.0, 39.0));
+    session.pointer_move(from, false, false, false);
+    session.pointer_down(from, false);
+    session.pointer_move(to, false, false, false);
+    session.pointer_up(to, false, false);
+    assert_eq!(session.selected_object_count(), 1);
+    let _ = frame(&mut session);
+    let grab = Point::new(20.0, 12.0);
+    session.pointer_move(grab, false, false, false);
+    session.pointer_down(grab, false);
+    // The first moves leave the dead zone of the press.
+    let _ = moves(&mut session, grab, (0.5, 0.5));
+    let drag = moves(&mut session, Point::new(24.0, 16.0), (1.5, 1.0));
+    held("a drag frame of one outline", drag, budget(12));
+    let steps = session.undo_len();
+    session.pointer_up(Point::new(36.0, 24.0), false, false);
+    assert_eq!(session.undo_len(), steps + 1, "the drag moved the outline");
+    let after = frame(&mut session);
+    held(
+        "the first frame after the release",
+        (after, after),
+        budget(12),
+    );
+
+    // The Node tool on the same outline: its 1 900 nodes are drawn, the other outlines are kept.
+    session.set_tool(Tool::Node);
+    let _ = frame(&mut session);
+    let node = moves(&mut session, Point::new(60.0, 60.0), (3.0, 2.0));
+    report(&mut over, "a Node tool hover frame", node.0, budget(16));
     assert!(over.is_empty(), "{over:#?}");
 }

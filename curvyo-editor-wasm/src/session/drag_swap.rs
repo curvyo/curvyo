@@ -65,19 +65,16 @@ impl DragSwap {
     /// The ghost: the outlines of the committed objects the drag moves, from `committed` (the
     /// document read). A copy leaves no ghost.
     pub(super) fn ghost(&self, committed: &[ObjectSnapshot], view: ViewTransform) -> DrawList {
-        self.ghost_shown(committed, view, |old| old)
+        self.ghost_objects(committed)
+            .map(|old| curvyo_render_core::build_drag_ghost(&old, view))
+            .unwrap_or_default()
     }
 
-    /// [`DragSwap::ghost`] with the moved objects passed through `shown` before they are drawn
-    /// (a clip group's leaves by their visible part, `specs/0067-clipping` criterion 9).
-    pub(super) fn ghost_shown(
-        &self,
-        committed: &[ObjectSnapshot],
-        view: ViewTransform,
-        shown: impl FnOnce(Vec<ObjectSnapshot>) -> Vec<ObjectSnapshot>,
-    ) -> DrawList {
+    /// The committed objects the ghost outlines, from `committed` (the document read); `None`
+    /// for a copy, which leaves no ghost, and without a drag.
+    fn ghost_objects(&self, committed: &[ObjectSnapshot]) -> Option<Vec<ObjectSnapshot>> {
         if self.copy || self.moved.is_empty() {
-            return DrawList::default();
+            return None;
         }
         let moved: std::collections::HashSet<NodeId> = self
             .moved
@@ -85,16 +82,47 @@ impl DragSwap {
             .map(ObjectSnapshot::id)
             .filter(|id| !self.unghosted.contains(id))
             .collect();
-        let old: Vec<ObjectSnapshot> = committed
-            .iter()
-            .filter(|object| moved.contains(&object.id()))
-            .cloned()
-            .collect();
-        curvyo_render_core::build_drag_ghost(&shown(old), view)
+        Some(
+            committed
+                .iter()
+                .filter(|object| moved.contains(&object.id()))
+                .cloned()
+                .collect(),
+        )
     }
 }
 
+/// The ghost of the last drag frame: the objects it outlines, the view's scale and the list.
+pub(super) type GhostMemo = Option<(Vec<ObjectSnapshot>, u64, DrawList)>;
+
 impl Session {
+    /// The ghost of `swap` over `committed`, a clip group's leaves by their visible part
+    /// (`specs/0067-clipping` criterion 9). The outlines read the committed objects and the
+    /// view's scale alone, so the list of the frame before is drawn again while a drag goes on.
+    pub(super) fn drag_ghost_list(
+        &self,
+        swap: &DragSwap,
+        committed: &[ObjectSnapshot],
+        view: ViewTransform,
+    ) -> DrawList {
+        let mut memo = self.drag_ghost.borrow_mut();
+        let Some(old) = swap.ghost_objects(committed) else {
+            *memo = None;
+            return DrawList::default();
+        };
+        let old = self.ghost_shown(old);
+        let scale = view.scale().to_bits();
+        if let Some((held, held_scale, list)) = memo.as_ref()
+            && *held_scale == scale
+            && *held == old
+        {
+            return list.clone();
+        }
+        let list = curvyo_render_core::build_drag_ghost(&old, view);
+        *memo = Some((old, scale, list.clone()));
+        list
+    }
+
     /// This frame's [`DragSwap`]: the Select tool's live edit (`live`) with the clones and the
     /// texts on path that follow it (`0049` criterion 11, `0080` criterion 24), or a text on path
     /// dragged along its carrier.

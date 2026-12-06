@@ -227,3 +227,170 @@ fn interactions() {
         }
     }
 }
+
+/// `steps` pointer moves from `from` by `step` each, a frame after each: the average CPU time
+/// of the move and of the frame, and the last frame's triangles.
+fn follow(s: &mut Session, from: Point, step: (f64, f64), steps: u32) -> (f64, f64, usize) {
+    let (mut moves, mut frames, mut tris) = (Duration::ZERO, Duration::ZERO, 0);
+    for i in 1..=steps {
+        let to = pt(
+            from.x + step.0 * f64::from(i),
+            from.y + step.1 * f64::from(i),
+        );
+        let ((), t) = cpu_time_of(|| s.pointer_hover(to, false, false));
+        let (f, tr, _) = frame(s);
+        moves += t;
+        frames += f;
+        tris = tr;
+    }
+    (ms(moves / steps), ms(frames / steps), tris)
+}
+
+/// Everything that follows the pointer, per pointer move and frame: hover, drag, marquee, pan,
+/// the Node tool's hover and node drag (`docs/guides/editor-performance.md`, "Pointer latency").
+#[test]
+#[ignore = "needs CURVYO_PERF_FILE"]
+fn pointer_following() {
+    let bytes = load();
+    let leaves = leaf_bounds(&bytes);
+    let steps: u32 = std::env::var("CURVYO_PERF_STEPS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(40);
+    let only = std::env::var("CURVYO_PERF_ONLY").unwrap_or_default();
+    let run = |name: &str| only.is_empty() || only == name;
+    let line = |name: &str, zoom_out: bool, r: (f64, f64, usize)| {
+        println!(
+            "{name} zoom_out={zoom_out}: move {:.2} ms | frame {:.2} ms | {} tri",
+            r.0, r.1, r.2
+        );
+    };
+    // The outline with the most nodes and one of its nodes.
+    let doc = unpack(98, &bytes).unwrap();
+    let heavy = doc
+        .object_ids()
+        .into_iter()
+        .filter_map(|id| match doc.object(id).unwrap() {
+            curvyo_document_core::ObjectSnapshot::Path(path) => Some(path),
+            _ => None,
+        })
+        .max_by_key(|path| path.anchors.len())
+        .unwrap();
+    let node = heavy.anchors[0].point;
+    println!("heaviest path: {} nodes", heavy.anchors.len());
+    for zoom_out in [false, true] {
+        let k = opened(&bytes, zoom_out).view().scale();
+        let px = 1.0 / k;
+        if run("hover") {
+            let mut s = opened(&bytes, zoom_out);
+            let _ = frame(&mut s);
+            let from = s.screen_to_document(300.0, 300.0);
+            line(
+                "hover, nothing selected",
+                zoom_out,
+                follow(&mut s, from, (9.0 * px, 5.0 * px), steps),
+            );
+        }
+        if run("hover-selected") {
+            let mut s = opened(&bytes, zoom_out);
+            select(&mut s, Sel::Heavy, &leaves);
+            let _ = frame(&mut s);
+            let from = s.screen_to_document(300.0, 300.0);
+            line(
+                "hover, heavy selected",
+                zoom_out,
+                follow(&mut s, from, (9.0 * px, 5.0 * px), steps),
+            );
+        }
+        for sel in [Sel::Small, Sel::Heavy, Sel::All] {
+            if !run("move") {
+                continue;
+            }
+            let mut s = opened(&bytes, zoom_out);
+            let (lo, hi) = select(&mut s, sel, &leaves);
+            let _ = frame(&mut s);
+            let centre = pt((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
+            s.pointer_hover(centre, false, false);
+            let ((), down) = cpu_time_of(|| s.pointer_down(centre, false));
+            let r = follow(&mut s, centre, (3.0 * px, 2.0 * px), steps);
+            println!("  down {:.1} ms, cursor {}", ms(down), s.cursor_hint());
+            line(&format!("move {sel:?}"), zoom_out, r);
+            let end = pt(
+                centre.x + 3.0 * px * f64::from(steps),
+                centre.y + 2.0 * px * f64::from(steps),
+            );
+            let ((), up) = cpu_time_of(|| s.pointer_up(end, false, false));
+            println!("  up {:.1} ms, undo_len {}", ms(up), s.undo_len());
+        }
+        if run("scale") {
+            let mut s = opened(&bytes, zoom_out);
+            let (_, hi) = select(&mut s, Sel::Heavy, &leaves);
+            let _ = frame(&mut s);
+            s.pointer_hover(hi, false, false);
+            s.pointer_down(hi, false);
+            line(
+                "scale Heavy",
+                zoom_out,
+                follow(&mut s, hi, (3.0 * px, 2.0 * px), steps),
+            );
+            s.escape();
+        }
+        if run("marquee") {
+            let mut s = opened(&bytes, zoom_out);
+            let _ = frame(&mut s);
+            let from = s.screen_to_document(5.0, 5.0);
+            s.pointer_hover(from, false, false);
+            s.pointer_down(from, false);
+            line(
+                "marquee",
+                zoom_out,
+                follow(&mut s, from, (20.0 * px, 12.0 * px), steps),
+            );
+            s.escape();
+        }
+        if run("pan") {
+            let mut s = opened(&bytes, zoom_out);
+            let _ = frame(&mut s);
+            s.begin_pan(800.0, 500.0);
+            let (mut moves, mut frames, mut tris) = (Duration::ZERO, Duration::ZERO, 0);
+            for i in 1..=steps {
+                let ((), t) = cpu_time_of(|| {
+                    s.pan_to(800.0 + 4.0 * f64::from(i), 500.0 + 2.0 * f64::from(i));
+                });
+                let (f, tr, _) = frame(&mut s);
+                moves += t;
+                frames += f;
+                tris = tr;
+            }
+            s.end_pan();
+            line(
+                "pan",
+                zoom_out,
+                (ms(moves / steps), ms(frames / steps), tris),
+            );
+        }
+        if run("node") {
+            let mut s = opened(&bytes, zoom_out);
+            select(&mut s, Sel::Heavy, &leaves);
+            s.set_tool(Tool::Node);
+            let _ = frame(&mut s);
+            let from = pt(node.x + 30.0 * px, node.y + 30.0 * px);
+            line(
+                "node tool hover",
+                zoom_out,
+                follow(&mut s, from, (3.0 * px, 2.0 * px), steps),
+            );
+            s.pointer_hover(node, false, false);
+            let ((), down) = cpu_time_of(|| s.pointer_down(node, false));
+            let r = follow(&mut s, node, (2.0 * px, 1.0 * px), steps);
+            println!("  down {:.1} ms", ms(down));
+            line("node drag", zoom_out, r);
+            let end = pt(
+                node.x + 2.0 * px * f64::from(steps),
+                node.y + px * f64::from(steps),
+            );
+            let ((), up) = cpu_time_of(|| s.pointer_up(end, false, false));
+            println!("  up {:.1} ms, undo_len {}", ms(up), s.undo_len());
+        }
+    }
+}

@@ -2,7 +2,6 @@
 //! misses the visible rectangle is left out of the frame's tessellation
 //! (`specs/0126-performance-pass` phase 4).
 
-use std::borrow::Cow;
 use std::collections::HashSet;
 
 use curvyo_document_core::{NodeId, ObjectSnapshot, Point};
@@ -121,14 +120,17 @@ impl Session {
 }
 
 /// `objects` without those `visible` cannot show; guides are always kept (their marking style
-/// is drawn in screen pixels). Borrowed when nothing is left out.
+/// is drawn in screen pixels). Borrowed when nothing is left out. The rule the frame's culls
+/// ([`CullBoxes::kept`], [`CullBoxes::shows`]) are tested against.
 // One hasher is used (`CLAUDE.md` §5: no generic parameter for a single type).
 #[allow(clippy::implicit_hasher)]
+#[cfg(test)]
 pub(super) fn in_view<'o>(
     objects: &'o [ObjectSnapshot],
     guides: &HashSet<NodeId>,
     visible: Option<VisibleRect>,
-) -> Cow<'o, [ObjectSnapshot]> {
+) -> std::borrow::Cow<'o, [ObjectSnapshot]> {
+    use std::borrow::Cow;
     let Some(visible) = visible else {
         return Cow::Borrowed(objects);
     };
@@ -144,6 +146,8 @@ pub(super) fn in_view<'o>(
 #[derive(Debug)]
 pub(super) struct CullBoxes {
     boxes: Vec<CullBox>,
+    /// Where each object of the read is, by id.
+    index: std::collections::HashMap<NodeId, usize>,
     /// Whether any object paints a pattern (its pieces depend on more than the read).
     patterned: bool,
 }
@@ -153,7 +157,27 @@ impl CullBoxes {
     pub(super) fn of(objects: &[ObjectSnapshot]) -> Self {
         Self {
             boxes: objects.iter().map(cull_box).collect(),
+            index: objects
+                .iter()
+                .enumerate()
+                .map(|(index, object)| (object.id(), index))
+                .collect(),
             patterned: curvyo_ui_core::PatternCache::any_pattern(objects),
+        }
+    }
+
+    /// Whether `object` may draw a pixel inside `visible`: by its box of these boxes when it is
+    /// the object of that id in `read` (the read the boxes were measured over), else by a box
+    /// measured now.
+    pub(super) fn shows(
+        &self,
+        read: &[ObjectSnapshot],
+        object: &ObjectSnapshot,
+        visible: VisibleRect,
+    ) -> bool {
+        match self.index.get(&object.id()) {
+            Some(&at) if read.get(at) == Some(object) => visible.shows(self.boxes[at]),
+            _ => visible.may_show(object),
         }
     }
 

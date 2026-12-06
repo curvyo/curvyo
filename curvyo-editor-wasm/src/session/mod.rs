@@ -673,6 +673,13 @@ pub struct Session {
     group_memo: std::cell::RefCell<group_view::GroupMemo>,
     /// The cull boxes and the artwork of the session's read between frames (`artwork_memo.rs`).
     artwork_memo: std::cell::RefCell<artwork_memo::ArtworkMemo>,
+    /// The layers of the plain objects of the last canvas frame: an object unchanged since is
+    /// not tessellated again, whatever else the frame draws anew (a drag, a hover, a selection).
+    artwork_cache: std::cell::RefCell<curvyo_render_core::ArtworkCache>,
+    /// The ghost of the last drag frame (`drag_swap.rs`).
+    drag_ghost: std::cell::RefCell<drag_swap::GhostMemo>,
+    /// The vertices of the last canvas frame: the next frame's list starts with room for them.
+    frame_vertices: std::cell::Cell<usize>,
     /// The open Find centre lines bar with its preview (`centre_lines.rs`).
     centre: Option<centre_lines_bar::CentreBar>,
     /// The open Simplify bar's preview (`0172`).
@@ -921,6 +928,9 @@ impl Session {
             cut_out_unions: std::cell::RefCell::default(),
             group_memo: std::cell::RefCell::default(),
             artwork_memo: std::cell::RefCell::default(),
+            artwork_cache: std::cell::RefCell::default(),
+            drag_ghost: std::cell::RefCell::default(),
+            frame_vertices: std::cell::Cell::default(),
             centre: None,
             simplify: None,
             small_paths: None,
@@ -1065,6 +1075,9 @@ impl Session {
             cut_out_unions: std::cell::RefCell::default(),
             group_memo: std::cell::RefCell::default(),
             artwork_memo: std::cell::RefCell::default(),
+            artwork_cache: std::cell::RefCell::default(),
+            drag_ghost: std::cell::RefCell::default(),
+            frame_vertices: std::cell::Cell::default(),
             centre: None,
             simplify: None,
             small_paths: None,

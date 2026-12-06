@@ -97,7 +97,7 @@ impl Session {
         } else {
             Cow::Owned(kept.iter().map(|&index| read[index].clone()).collect())
         };
-        let list = self.artwork_of(&objects, guides, view);
+        let list = self.artwork_of(&objects, guides, view, true);
         let mut memo = self.artwork_memo.borrow_mut();
         let repeated = memo
             .last
@@ -106,6 +106,27 @@ impl Session {
         memo.held = repeated.then(|| (key.clone(), kept.clone(), list.clone()));
         memo.last = Some((key, kept));
         list
+    }
+
+    /// `objects` (a frame's artwork: the session's read with a drag's, a preview's or a look's
+    /// objects in place of some) without those `visible` cannot show, as
+    /// [`super::view_cull::in_view`] leaves them out; an object that is still the read's is tested by the box measured once for the
+    /// read.
+    pub(super) fn in_view_of_read<'o>(
+        &self,
+        objects: &'o [ObjectSnapshot],
+        guides: &HashSet<NodeId>,
+        visible: VisibleRect,
+    ) -> Cow<'o, [ObjectSnapshot]> {
+        let read = self.render_objects();
+        let boxes = self.cull_boxes(&read);
+        let keep = |object: &ObjectSnapshot| {
+            guides.contains(&object.id()) || boxes.shows(&read, object, visible)
+        };
+        if objects.iter().all(keep) {
+            return Cow::Borrowed(objects);
+        }
+        Cow::Owned(objects.iter().filter(|o| keep(o)).cloned().collect())
     }
 
     /// The cull boxes of `read`, measured once per read.
