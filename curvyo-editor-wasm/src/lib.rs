@@ -258,9 +258,9 @@ pub use session::{
     DocumentSide, DoubleClickHint, DropPlace, EscapeStep, FAR_PREVIEW_ROWS, FitOutcome, FormTexts,
     FormatEdit, GoToOutcome, GroupingKind, GroupingResult, HistoryResult, HistoryRowPress, KeyHint,
     KeyInput, KeyOutcome, MoveIndicators, ObjectWipeOutcome, PanelReply, PanelTabsRecord,
-    PanelView, PenJoinNotice, ReverseOutcome, RowFlag, RowPress, Session, SizeOutcome,
-    SnappingSettingsRecord, SnappingToolbarRecord, SplitOutcome, StackOutcome, Tool, WipeOutcome,
-    WipeState,
+    PanelView, PenJoinNotice, ReverseOutcome, RowFlag, RowPress, Session, SharedClipboard,
+    SizeOutcome, SnappingSettingsRecord, SnappingToolbarRecord, SplitOutcome, StackOutcome, Tool,
+    WipeOutcome, WipeState,
 };
 pub use session::{
     AddTarget, ApplyCandidate, FitCue, FixtureJobsView, FixtureKindView, FixtureLabel, FixtureRow,

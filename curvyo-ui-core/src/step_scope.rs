@@ -263,6 +263,8 @@ pub const FREE_STEPS: &[&str] = &[
     // `specs/0137-document-library`: an import adds new objects (and a page) only.
     "import_page",
     "import_elements",
+    // `specs/0175-editing-basics`: a paste creates objects, as an import does.
+    "paste",
     // `specs/0154-library-into-slots` (ADR 0088 decision 5): a copy put into a slot, a fill, and
     // the replace that removes a slot's content first.
     "put_into_slot",

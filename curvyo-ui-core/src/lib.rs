@@ -139,6 +139,7 @@ pub mod slot_drop_text;
 mod uniform_map;
 pub use page_tree_rows::{FixtureTreeRow, PageTree, PlacedPageRow};
 mod clean_up_plan;
+mod clipboard_text;
 mod corner_round_plan;
 mod layer_text;
 mod linked_clone;
@@ -173,6 +174,7 @@ mod param_edit;
 mod param_entry;
 mod param_handles;
 mod paste_rank;
+mod paste_source;
 mod path_reduce_plan;
 mod path_simplify_plan;
 mod pattern_cache;
@@ -431,6 +433,12 @@ pub use clip::{
     visible_pieces,
 };
 pub use clip_visible::{GroupVisible, LeafBox, VisibleMember};
+pub use clipboard_text::{
+    CLIPBOARD_NOTHING_SELECTED_NOTICE, COPY_NOTHING_ON_CLIPBOARD_NOTICE, PASTE_FAILED_NOTICE,
+    PASTE_TOO_BIG_NOTICE, READ_ONLY_GROUP_PASTE_NOTICE, SkippedBy, all_skipped_notice,
+    clipboard_skipped_notice, copied_announcement, duplicated_announcement, pasted_announcement,
+    target_refusal_notice,
+};
 pub use corner_round_plan::{
     CORNER_RADIUS_RANGE_MM, DEFAULT_CORNER_RADIUS_MM, RoundCornersPlan, corner_nodes_selected,
     plan_round_corners,
@@ -610,6 +618,7 @@ pub use param_handles::{
     param_handles, radius_gain, radius_travel,
 };
 pub use paste_rank::{PasteRank, paste_rank};
+pub use paste_source::{COPY_MARKER_PREFIX, PasteSource, is_copy_marker, pick_paste_source};
 pub use path_reduce_plan::{ReducePlan, amount_for_nodes, floor_nodes, removals_for};
 pub use path_simplify_plan::{SimplifyInput, SimplifyPlan};
 pub use pattern_cache::{PatternCache, PatternState};
