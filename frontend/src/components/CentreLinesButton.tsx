@@ -27,6 +27,7 @@ import {
   centrePreviewCounts,
   focusCentreLinesBar,
 } from "@/lib/centreLinesText";
+import { type BarLength, nameInUnit, unitWord } from "@/lib/barLength";
 import { HELP_RATIO } from "@/lib/sliderNames";
 import { Button } from "@/components/ui/button";
 import { buttonClass, GLYPH } from "@/components/ui/looks";
@@ -83,18 +84,22 @@ export function CentreField({
   onValue,
   onReturnFocus,
   width = FIELD_WIDTH,
+  barLength,
 }: {
   width?: number;
+  /** A length in millimetres shown and typed in the display unit (`0172` criterion 99). */
+  barLength?: BarLength;
   field: CentreFieldSpec;
   value: number;
   onValue: (value: number) => void;
   onReturnFocus: () => void;
 }) {
   const pressing = useRef<{ start: number } | null>(null);
-  const text = centreFieldText(field, value);
+  const text = barLength ? barLength.text(value) : centreFieldText(field, value);
+  const unitSymbol = barLength ? barLength.symbol : field.unit;
   const position = centreFieldPosition(field, value);
   const zero = field.min < 0 && field.max > 0 ? centreFieldPosition(field, 0) : null;
-  const unitWords = UNIT_WORDS[field.unit] ?? "";
+  const unitWords = barLength ? unitWord(barLength.symbol) : (UNIT_WORDS[field.unit] ?? "");
   const set = (next: number) => {
     if (next !== value) {
       onValue(next);
@@ -111,7 +116,7 @@ export function CentreField({
     >
       <ValueField
         label={field.label}
-        name={field.name}
+        name={barLength ? nameInUnit(field.name, barLength.symbol) : field.name}
         text={text}
         bar={zero === null ? position : Math.max(position, zero)}
         barFrom={zero === null ? 0 : Math.min(position, zero)}
@@ -121,13 +126,13 @@ export function CentreField({
         noResetSlot
         width={width}
         help={HELP_RATIO}
-        unit={field.unit}
+        unit={unitSymbol}
         valueNow={value}
         valueMin={field.min}
         valueMax={field.typedMax}
         unitWords={unitWords}
         valueText={`${text}${unitWords ? ` ${unitWords}` : ""}`}
-        tipValue={`${text} ${field.unit}`.trim()}
+        tipValue={`${text} ${unitSymbol}`.trim()}
         defaultText=""
         messages={{}}
         onPreview={(p, grid) => set(centreFieldValueAt(field, p, grid))}
@@ -137,7 +142,7 @@ export function CentreField({
         onStep={(steps, grid) => set(centreFieldStep(field, value, steps, grid))}
         onReset={() => undefined}
         onSubmit={(typed) => {
-          const next = centreFieldParse(field, typed);
+          const next = barLength ? (barLength.parse(typed, field.min, field.typedMax)?.mm ?? null) : centreFieldParse(field, typed);
           if (next === null) {
             return "invalid:number";
           }

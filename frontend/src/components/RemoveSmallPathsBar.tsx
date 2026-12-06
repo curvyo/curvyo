@@ -3,6 +3,7 @@ import { type KeyboardEvent, useEffect, useRef } from "react";
 
 import { CentreField } from "@/components/CentreLinesButton";
 import { Button } from "@/components/ui/button";
+import type { BarLength } from "@/lib/barLength";
 import { useDebouncedStatus } from "@/hooks/useDebouncedStatus";
 import { OperationReadout } from "@/components/SimplifyBar";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -20,7 +21,7 @@ const SMALLER_THAN_FIELD_WIDTH = 196;
  * the far right Cancel and Apply; Enter or Ctrl+Enter applies, Escape cancels. The preview itself
  * is the session's.
  */
-export function RemoveSmallPathsBar({ api, onApplied, onReturnFocus }: { api: SmallPathsApi; onApplied: (notice: string | null) => void; onReturnFocus: () => void }) {
+export function RemoveSmallPathsBar({ api, barLength, onApplied, onReturnFocus }: { api: SmallPathsApi; barLength: BarLength; onApplied: (notice: string | null) => void; onReturnFocus: () => void }) {
   const { view } = api;
   const latest = useRef(api);
   useEffect(() => {
@@ -63,7 +64,7 @@ export function RemoveSmallPathsBar({ api, onApplied, onReturnFocus }: { api: Sm
       apply();
     }
   };
-  const parts = [smallPathsReadout(view.removed, view.total, view.thresholdMm), lockedOrHiddenReadout(view.lockedOrHidden)].filter((part) => part !== null);
+  const parts = [smallPathsReadout(view.removed, view.total, view.thresholdMm, barLength), lockedOrHiddenReadout(view.lockedOrHidden)].filter((part) => part !== null);
   const readout = useDebouncedStatus(parts.join(", "));
   return (
     <div
@@ -76,7 +77,7 @@ export function RemoveSmallPathsBar({ api, onApplied, onReturnFocus }: { api: Sm
       style={{ background: "var(--toolbar-bg)", boxShadow: "var(--panel-elevation-shadow)" }}
       onKeyDown={onKeyDown}
     >
-      <CentreField field={{ ...SMALL_PATHS_FIELD }} value={view.thresholdMm} onValue={api.setThreshold} onReturnFocus={onReturnFocus} width={SMALLER_THAN_FIELD_WIDTH} />
+      <CentreField field={{ ...SMALL_PATHS_FIELD }} value={view.thresholdMm} barLength={barLength} onValue={api.setThreshold} onReturnFocus={onReturnFocus} width={SMALLER_THAN_FIELD_WIDTH} />
       <OperationReadout parts={parts} />
       <p role="status" className="sr-only">
         {readout}

@@ -19,6 +19,7 @@ mod align_plan;
 mod anchor_id_minter;
 mod angle_snap;
 mod axis_lock;
+mod bar_length;
 mod boolean;
 mod break_apart;
 mod clone_colours;
@@ -347,6 +348,7 @@ pub use align_plan::{
 };
 pub use anchor_id_minter::AnchorIdMinter;
 pub use angle_snap::{MAX_SKEW_SNAP_DEG, snap_angle, snap_skew_angle};
+pub use bar_length::{BarLength, format_bar_length, parse_bar_length};
 pub use boolean::{
     BooleanAvailability, BooleanOp, BooleanPlan, BooleanRefusal, boolean_availability, plan_boolean,
 };

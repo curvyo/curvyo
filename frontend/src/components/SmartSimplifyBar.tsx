@@ -3,6 +3,7 @@ import { type KeyboardEvent, useEffect, useRef } from "react";
 
 import { CentreField } from "@/components/CentreLinesButton";
 import { Button } from "@/components/ui/button";
+import type { BarLength } from "@/lib/barLength";
 import { useDebouncedStatus } from "@/hooks/useDebouncedStatus";
 import { OperationReadout } from "@/components/SimplifyBar";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -20,7 +21,7 @@ const ANGLE_FIELD_WIDTH = 96;
  * with its Angle, the readout, and at the far right Cancel and Apply; Enter or Ctrl+Enter applies,
  * Escape cancels. The preview itself is the session's.
  */
-export function SmartSimplifyBar({ api, onApplied, onReturnFocus }: { api: SmartSimplifyApi; onApplied: (notice: string | null) => void; onReturnFocus: () => void }) {
+export function SmartSimplifyBar({ api, barLength, onApplied, onReturnFocus }: { api: SmartSimplifyApi; barLength: BarLength; onApplied: (notice: string | null) => void; onReturnFocus: () => void }) {
   const { view } = api;
   const latest = useRef(api);
   useEffect(() => {
@@ -63,7 +64,7 @@ export function SmartSimplifyBar({ api, onApplied, onReturnFocus }: { api: Smart
       apply();
     }
   };
-  const parts = smartReadoutParts(view);
+  const parts = smartReadoutParts(view, barLength);
   const readout = useDebouncedStatus(view.working ? "" : parts.join(", "));
   const amountMax = smartAmountMax(view.nodesBefore, view.reachableNodes);
   const nodesField = smartNodesField(view.nodesBefore, Math.max(view.floorNodes, view.reachableNodes));
