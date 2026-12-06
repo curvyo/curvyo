@@ -187,7 +187,7 @@ Options considered (rejected in one line each):
   costs that differ only in the last bits (symmetric shapes) cannot reorder removals between
   platforms; the stored deviation readout is not rounded.
 
-## Amendment 2026-12-06 (slice 5, Proposed; the stop is built only if Frage 550 is answered B or C)
+## Amendment 2026-12-06 (slice 5; **not built: Frage 550 answered A by the customer on 2026-12-06, the stop is dropped**; kept for the record)
 
 - **Stop at deviation is a cut on the order, not a skip in the job.** `ReductionOrder` gains
   `reachable_within(limit) -> usize`: the index of the first removal whose own `deviation_mm`

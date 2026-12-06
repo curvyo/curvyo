@@ -369,7 +369,7 @@ Plural rules as `penText.ts` (`1 path`, `2 paths`). Sentences are written once i
 None for the customer: the popup rule and the notice rule are the customer's already. D1 to D8 go
 to the PO as criterion amendments; D5 (Close path last) and the glyphs are vetoable at the demo.
 
-Revision 2: none new for the customer (Frage 550 is posed; section 21 covers A, B and C). D9 to D15
+Revision 2: none new for the customer (Frage 550 answered A on 2026-12-06; the Stop at field of 21.1 is not built). D9 to D15
 go to the PO. D13 needs the PO's yes that a curve's midpoint by arc length is not a change of
 accepted behaviour; default if unanswered: the D13 fallback (`t = 0.5` at n = 2).
 
@@ -525,9 +525,11 @@ past 150 ms, debounced status region).
 | Preview | As 6.5 for Simplify: the committed outline stays black, the new outline is the Live preview outline (1.5 px `--preview-new`, white casing), the new nodes 4 px `--preview-new` squares; node glyphs, handles and direction marks of the editing set are not drawn while the bar is open. Skipped and limited corners get no mark of their own (the readout counts them; no clutter) |
 | After Apply | One step "Round corners" (or "Chamfer corners"). No notice for a clean Apply; a notice with what the readout warned of: "Radius limited to 3.2 mm at 2 corners. Skipped: 1 corner too short, 3 not corners." |
 
-## 21. Smart simplify: Stop at deviation (Frage 550), readouts that say why
+## 21. Smart simplify: Stop at deviation (not built), readouts that say why
 
-### 21.1 The field (only with Frage 550 B or C; with A it is not built)
+### 21.1 The field: **Not built (Frage 550 answered A, customer 2026-12-06)**
+
+Kept for the record only; criterion 97 is withdrawn. Do not build.
 
 | Item | B (stop on by default) | C (field exists, off by default) |
 |---|---|---|
@@ -542,12 +544,12 @@ past 150 ms, debounced status region).
 The Amount track ends at the reachable maximum (built), so a stop by the limit shortens it like the
 crossing guard.
 
-### 21.2 "Why it stopped" (criteria 95, 97)
+### 21.2 "Why it stopped" (criterion 95; the "(deviation limit)" reason is not built)
 
 | Bar | Today (built) | From slice 5 |
 |---|---|---|
 | Simplify | "2 unchanged" | the reason per kind, each its own item: "2 unchanged: the area would change", "1 unchanged: it would cross itself" (criterion 41's two guards; Rust sends a reason code per outline). One path: "Unchanged: the area would change". The first item "Nodes 240 to 105" already names how many stay, so no second count (criterion 95 test: "Nodes 240 to 105" plus "N unchanged: the area would change") |
-| Smart simplify | "Reaches 40 nodes" | "Reaches 40 nodes (crossing)" or "Reaches 7 nodes (deviation limit)", whichever cut the order first; criterion 97 |
+| Smart simplify | "Reaches 40 nodes" | "Reaches 40 nodes (crossing)"; the "(deviation limit)" form is not built (Frage 550 A) |
 
 No `TriangleAlert` on these: they explain a limit, they do not warn of damage (the glyph stays for
 "corners had to be removed" and "Radius limited"). The status region repeats them as today.
@@ -616,7 +618,7 @@ values only (F3: the built bar reopens at the default).
 | Delete, keep shape | name "Delete, keep shape"; tooltip "Delete, keep shape (Ctrl+Delete)" (macOS "Cmd+Backspace"); dimmed "Select a node."; notices "Shape changed by up to 0.31 mm.", "Not deleted: a path keeps at least 2 nodes.", "Not deleted: a closed path keeps at least 3 nodes.", "1 path kept its nodes." |
 | Clean up | name "Clean up"; muted "Merges duplicate nodes, removes stray points."; dimmed "Select a path."; notices "Nothing to clean up.", "Skipped: 1 locked path." |
 | Round corners | button "Round corners…"; muted "Rounds or chamfers the selected corners."; dimmed "Select a corner node."; bar "Round corners"; labels "Radius", "Distance", "Chamfer"; names "Corner radius, millimetres", "Chamfer distance, millimetres"; readouts "Rounds 4 corners", "Chamfers 4 corners", "Radius limited to 3.2 mm at 2 corners", "Distance limited to 3.2 mm at 2 corners", "1 corner too short", "3 not corners", "2 shapes skipped (not paths)", "Nothing to round"; History "Round corners", "Chamfer corners" |
-| Stop at | label "Stop at"; name "Stop at deviation, millimetres"; values "Auto", "Off"; muted "Auto: 5 % of each path's diagonal.", "Auto: 5 % of the diagonal, 3.79 mm.", "Off." |
+| Stop at (not built, Frage 550 A) | label "Stop at"; name "Stop at deviation, millimetres"; values "Auto", "Off"; muted "Auto: 5 % of each path's diagonal.", "Auto: 5 % of the diagonal, 3.79 mm.", "Off." |
 | Readouts (21.2) | "2 unchanged: the area would change", "1 unchanged: it would cross itself", "Unchanged: the area would change", "Reaches 40 nodes (crossing)", "Reaches 7 nodes (deviation limit)" |
 | History | "Move nodes" (X, Y), "Insert nodes", "Delete nodes", "Delete nodes, keep shape", "Clean up" |
 
@@ -651,7 +653,7 @@ nodes").
 - **New rows (Spacing and sizing table):** "Node position fields" (18.1); "Node walk" (18.2, 18.3,
   including the 18 px ring on the active node during a keyboard walk); "Divide into field" (19.1);
   "Delete, keep shape" (19.2); "Clean up" (19.3); "Round corners bar" (20, citing "Operation bar");
-  "Stop at deviation field" (21.1, only if Frage 550 is B or C).
+  ("Stop at deviation field": not built, Frage 550 A.)
 - **Amended rows:** "Simplify bar" (the reasons of 21.2 replace "2 unchanged"); "Smart simplify bar"
   ("Reaches … (crossing)" and "(deviation limit)", the Stop at field); "Operation bar" (values
   remembered for the session, the controls under a preview of 22); the Node bar order row or "Close
