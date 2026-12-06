@@ -1,5 +1,5 @@
 import { Ghost } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { SECTION_HEADING } from "@/components/ui/looks";
 import { ToggleButton } from "@/components/ui/toggle-button";
@@ -26,10 +26,17 @@ export function PreferencesGroup({
   revision: number;
   onReturnFocus: () => void;
 }) {
-  const on = useMemo(() => {
+  const kept = useMemo(() => {
     void revision;
     return getSession()?.show_drag_ghost() ?? false;
   }, [getSession, revision]);
+  // The press shows at once: a toggle changes no document, so `revision` does not move with it.
+  const [on, setOn] = useState(kept);
+  const [seen, setSeen] = useState(kept);
+  if (seen !== kept) {
+    setSeen(kept);
+    setOn(kept);
+  }
   return (
     <section aria-label="Preferences" className="mt-4 flex flex-col gap-1">
       <h3 className={SECTION_HEADING}>Preferences</h3>
@@ -37,7 +44,7 @@ export function PreferencesGroup({
         icon={Ghost}
         look="panel"
         label="Show original while moving"
-        tooltip={`Show original while moving. ${DESCRIPTION}`}
+        tooltip={`Show original while moving\n${DESCRIPTION}`}
         pressed={on}
         extra={{ "aria-description": DESCRIPTION }}
         onReturnFocus={onReturnFocus}
@@ -47,6 +54,7 @@ export function PreferencesGroup({
             return;
           }
           session.set_show_drag_ghost(next);
+          setOn(next);
           storePreferences(session.preferences_text());
         }}
       />
