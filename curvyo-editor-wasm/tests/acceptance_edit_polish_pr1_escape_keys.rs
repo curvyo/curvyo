@@ -1205,6 +1205,12 @@ fn ac55_modifiers_repeat_and_dom_blocked_gate_every_key_in_every_state() {
                     },
                 ),
             ] {
+                // Ctrl+Delete and Ctrl+Backspace delete nodes keeping the shape in the Node tool with
+                // nodes selected (`0172` criterion 86): the one gated key a modifier now acts on.
+                if *name == "node sel" && label == "ctrl/cmd" && (k == "Delete" || k == "Backspace")
+                {
+                    continue;
+                }
                 let mut s = make();
                 let before = bundle(&s);
                 let o = s.key_down(input);
