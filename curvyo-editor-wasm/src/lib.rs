@@ -176,6 +176,8 @@ mod wasm_pencil_shape;
 #[cfg(target_arch = "wasm32")]
 mod wasm_plotter;
 #[cfg(target_arch = "wasm32")]
+mod wasm_preferences;
+#[cfg(target_arch = "wasm32")]
 mod wasm_print_and_cut;
 #[cfg(target_arch = "wasm32")]
 mod wasm_properties_panel;

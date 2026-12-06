@@ -433,24 +433,28 @@ impl Session {
         // The ghost a Select drag leaves at the origin, where the blue outline of
         // `specs/0009-unified-object-editing` criterion 10 was until 2026-10-27: over the
         // artwork, under the boxes and handles.
-        if objects.iter().any(|object| {
-            object
-                .drawn_path()
-                .is_some_and(|path| path.curve_kind == curvyo_document_core::CurveKind::Spiro)
-        }) {
-            let ghost_objects: Vec<_> = self
-                .spiro_selection_objects(&objects)
-                .into_iter()
-                .filter(|object| {
-                    !object.drawn_path().is_some_and(|path| {
-                        path.curve_kind == curvyo_document_core::CurveKind::Spiro
+        // Off by default (`0175` criterion 15): the whole block is skipped, so no ghost is built and
+        // the committed objects are not cloned for it (criterion 22).
+        if self.preferences.show_drag_ghost {
+            if objects.iter().any(|object| {
+                object
+                    .drawn_path()
+                    .is_some_and(|path| path.curve_kind == curvyo_document_core::CurveKind::Spiro)
+            }) {
+                let ghost_objects: Vec<_> = self
+                    .spiro_selection_objects(&objects)
+                    .into_iter()
+                    .filter(|object| {
+                        !object.drawn_path().is_some_and(|path| {
+                            path.curve_kind == curvyo_document_core::CurveKind::Spiro
+                        })
                     })
-                })
-                .collect();
-            list.extend(self.drag_ghost_list(&swap, &ghost_objects, view));
-        } else {
-            // A clip group leaves the ghost of its visible region (`0067` criterion 9).
-            list.extend(self.drag_ghost_list(&swap, &objects, view));
+                    .collect();
+                list.extend(self.drag_ghost_list(&swap, &ghost_objects, view));
+            } else {
+                // A clip group leaves the ghost of its visible region (`0067` criterion 9).
+                list.extend(self.drag_ghost_list(&swap, &objects, view));
+            }
         }
         list.extend(clone_previews);
         // The texts on a carrier the Node tool drags follow it in the same frame (`0080`

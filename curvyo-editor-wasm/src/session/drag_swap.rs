@@ -118,6 +118,7 @@ impl Session {
         {
             return list.clone();
         }
+        self.ghost_builds.set(self.ghost_builds.get() + 1);
         let list = curvyo_render_core::build_drag_ghost(&old, view);
         *memo = Some((old, scale, list.clone()));
         list

@@ -121,6 +121,7 @@ mod layers_toolbar;
 mod library_import;
 #[cfg(test)]
 mod param_copy_tests;
+mod preferences;
 // Used by the wasm32 build's library surface only.
 #[allow(unused_imports)]
 pub use library_import::ImportOptions;
@@ -684,6 +685,12 @@ pub struct Session {
     artwork_cache: std::cell::RefCell<curvyo_render_core::ArtworkCache>,
     /// The ghost of the last drag frame (`drag_swap.rs`).
     drag_ghost: std::cell::RefCell<drag_swap::GhostMemo>,
+    /// How many times a frame built the Select drag's ghost (a test reads it: with the switch off
+    /// the count stays 0, `0175` criterion 22).
+    ghost_builds: std::cell::Cell<u64>,
+    /// The per-user preferences (`preferences.toml`): loaded by the page, never in the document
+    /// (`0175` criteria 15, 19).
+    preferences: curvyo_ui_core::Preferences,
     /// The vertices of the last canvas frame: the next frame's list starts with room for them.
     frame_vertices: std::cell::Cell<usize>,
     /// The open Find centre lines bar with its preview (`centre_lines.rs`).
@@ -939,6 +946,8 @@ impl Session {
             artwork_memo: std::cell::RefCell::default(),
             artwork_cache: std::cell::RefCell::default(),
             drag_ghost: std::cell::RefCell::default(),
+            ghost_builds: std::cell::Cell::new(0),
+            preferences: curvyo_ui_core::Preferences::default(),
             frame_vertices: std::cell::Cell::default(),
             centre: None,
             simplify: None,
@@ -1087,6 +1096,8 @@ impl Session {
             artwork_memo: std::cell::RefCell::default(),
             artwork_cache: std::cell::RefCell::default(),
             drag_ghost: std::cell::RefCell::default(),
+            ghost_builds: std::cell::Cell::new(0),
+            preferences: curvyo_ui_core::Preferences::default(),
             frame_vertices: std::cell::Cell::default(),
             centre: None,
             simplify: None,

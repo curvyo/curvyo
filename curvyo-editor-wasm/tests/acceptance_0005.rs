@@ -65,6 +65,7 @@ fn open_in_session(document: &Document) -> Session {
     let bytes = pack(document, "0.1.0").expect("pack");
     let mut session = Session::open(2, &bytes).expect("open");
     session.set_tool(Tool::Select);
+    session.set_show_drag_ghost(true); // `0175`: these tests draw the ghost, so the switch is on
     session
 }
 

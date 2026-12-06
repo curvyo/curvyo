@@ -311,6 +311,8 @@ fn c21_the_nudge() {
 #[test]
 fn c24_the_text_follows_a_carrier_drag() {
     let (mut session, t, c) = badge();
+    // The count below includes the drag ghost, which is off by default (`0175`).
+    session.set_show_drag_ghost(true);
     session.selection.set(&[t, c]);
     session.text_path_press();
     session.selection.select_single(c);
