@@ -575,6 +575,9 @@ pub struct Session {
     /// committed once on release, never in the document (`background.rs`).
     background_preview: Option<curvyo_document_core::DocumentBackground>,
     page_view: curvyo_ui_core::PageViewState,
+    /// The document's pages as of one version, so the frame's many questions about the active
+    /// page read the document once (`pages.rs`).
+    pages_memo: std::cell::RefCell<Option<(DocumentVersion, Vec<curvyo_document_core::Page>)>>,
     page_drag: Option<page_drag::PageDrag>,
     /// The page row dragged onto the canvas (`specs/0099` criterion 8): view state.
     row_drag: Option<row_drag::RowDrag>,
@@ -874,6 +877,7 @@ impl Session {
             colour_pick: colour_pick::ColourPick::default(),
             background_preview: None,
             page_view: curvyo_ui_core::PageViewState::default(),
+            pages_memo: std::cell::RefCell::default(),
             page_drag: None,
             row_drag: None,
             clone_drops: clone_drop::CloneDropState::default(),
@@ -1013,6 +1017,7 @@ impl Session {
             colour_pick: colour_pick::ColourPick::default(),
             background_preview: None,
             page_view: curvyo_ui_core::PageViewState::default(),
+            pages_memo: std::cell::RefCell::default(),
             page_drag: None,
             row_drag: None,
             clone_drops: clone_drop::CloneDropState::default(),

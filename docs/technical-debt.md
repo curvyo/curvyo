@@ -1383,6 +1383,14 @@ is below the 25 ms line the architect set (readiness check, section 5), so the
 draw-list cache stays deferred for now; PR 2 adds fills and dashes, which are
 tessellated every frame, and measures again.
 
+**Measured 2026-12-06 (customer project `patches.curvyo`, 26 500 nodes; `docs/guides/editor-performance.md`).**
+Moving and scaling cost 100 to 280 ms at the release and 0.5 s per undo, not in the drag frames
+(12 to 24 ms, the same as a frame at rest): Loro's value cache of 2 048 containers made every
+whole-document read after a commit decode the snapshot again. Fixed with the cache limit, the
+per-frame path copies of non-Node tools and a per-version memo of the pages; the commit is 22 to 80
+ms now. Still open here: the draw-list cache for a drag (the frame deep-copies and re-tessellates the
+read), an incremental read after a commit, undo of a very large step.
+
 **Update 2026-10-10 (`0031-segment-drag-bending` and `0034-pen-path-extension`).** The "cheap document
 version" the cache needs now exists: `Document::version()` (an opaque marker that changes exactly
 when something is committed or merged). The Pen's index of path ends uses it (`Session::with_end_index`

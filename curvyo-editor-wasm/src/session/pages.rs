@@ -8,11 +8,27 @@ use curvyo_ui_core::{PageMembership, Reach};
 /// How far a press may travel, in screen px, and still be a click that activates a page.
 const CLICK_SLOP_PX: f64 = 4.0;
 impl Session {
+    /// The document's pages, read once per document version: a frame asks for the active page
+    /// a dozen times, and each read of the pages walks the root map and the tree
+    /// (`docs/guides/editor-performance.md`).
+    pub(super) fn pages_now(&self) -> Vec<Page> {
+        let version = self.document.version();
+        let mut memo = self.pages_memo.borrow_mut();
+        if let Some((at, pages)) = memo.as_ref()
+            && *at == version
+        {
+            return pages.clone();
+        }
+        let pages = self.document.pages();
+        *memo = Some((version, pages.clone()));
+        pages
+    }
+
     /// The current active frame, resolved after undo, merge or deletion.
     #[must_use]
     #[allow(clippy::missing_panics_doc)] // Document::pages always exposes a frame.
     pub fn active_page(&self) -> Page {
-        let pages = self.document.pages();
+        let pages = self.pages_now();
         // invariant: the document exposes at least one frame.
         #[allow(clippy::unwrap_used)]
         self.page_view.active(&pages).unwrap().clone()
@@ -479,3 +495,23 @@ impl Session {
 #[cfg(test)]
 #[path = "page_width_tests.rs"]
 mod width_tests;
+
+#[cfg(test)]
+mod memo_tests {
+    use super::*;
+
+    /// The pages read once per document version follow every commit, undo and redo.
+    #[test]
+    fn the_pages_memo_follows_the_document() {
+        let mut session = Session::new(1);
+        assert_eq!(session.pages_now().len(), 1);
+        let second = session.add_page();
+        assert_eq!(session.pages_now().len(), 2, "a commit is seen");
+        assert_eq!(session.pages_now(), session.document.pages());
+        session.undo();
+        assert_eq!(session.pages_now().len(), 1, "an undo is seen");
+        session.redo();
+        assert!(session.pages_now().iter().any(|page| page.id == second));
+        assert_eq!(session.pages_now(), session.document.pages());
+    }
+}

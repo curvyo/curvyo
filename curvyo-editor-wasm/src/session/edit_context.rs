@@ -83,7 +83,7 @@ impl Session {
 
     /// The pages with their context kinds and the one membership read with the placed pages.
     pub(super) fn context_read(&self) -> (ContextPages, PageMembership) {
-        let pages = self.document.pages();
+        let pages = self.pages_now();
         let membership = PageMembership::of(&self.document, &pages).with_placements(
             self.document
                 .placed_pages()
