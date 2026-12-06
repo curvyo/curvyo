@@ -50,6 +50,26 @@ impl WasmSession {
         self.session.take_node_delete_notice()
     }
 
+    /// Whether the Clean up button is shown (see `Session::clean_up_available`).
+    #[must_use]
+    pub fn clean_up_available(&self) -> bool {
+        self.session.clean_up_available()
+    }
+
+    /// Clean up: `"changed"`, `"nothing"` or `"refused"`, then `;locked:<n>;hidden:<n>` for the
+    /// skipped objects.
+    pub fn clean_up(&mut self) -> String {
+        let outcome = self.session.clean_up();
+        let word = if outcome.changed {
+            "changed"
+        } else if outcome.nothing {
+            "nothing"
+        } else {
+            "refused"
+        };
+        format!("{word};locked:{};hidden:{}", outcome.locked, outcome.hidden)
+    }
+
     /// The Divide into value, 2 to 20.
     #[must_use]
     pub fn node_divide_parts(&self) -> usize {

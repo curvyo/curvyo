@@ -137,6 +137,7 @@ mod page_tree_rows;
 pub mod slot_drop_text;
 mod uniform_map;
 pub use page_tree_rows::{FixtureTreeRow, PageTree, PlacedPageRow};
+mod clean_up_plan;
 mod layer_text;
 mod linked_clone;
 mod marquee;
@@ -420,6 +421,7 @@ pub mod series;
 pub mod sketch_dimension_geometry;
 pub use axis_lock::Axis;
 pub use blob_merge::{BLOB_OVERLAP_MM2, BlobMerge, blob_merge, is_blob_shape};
+pub use clean_up_plan::{CleanUpPlan, clean_up_applies, plan_clean_up};
 pub use clip::{
     ClipAvailability, ClipMask, NOT_A_CLIP_NOTICE, SetClipNote, clip_area_of, clip_availability,
     clip_follows_geometry, clip_groups_refusal_notice, clip_outlines, pieces_box, pieces_path,
