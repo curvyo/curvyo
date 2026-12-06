@@ -33,6 +33,10 @@ name = "offset_golden"
 path = "tests/offset_golden.rs"
 
 [[test]]
+name = "corner_round_wasm_0172"
+path = "tests/corner_round_wasm_0172.rs"
+
+[[test]]
 name = "path_reduce_wasm_0172"
 path = "tests/path_reduce_wasm_0172.rs"
 

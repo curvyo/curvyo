@@ -5,7 +5,7 @@ use super::path_preview::DEFAULT_SIMPLIFY_MM;
 use super::small_paths_preview::DEFAULT_SMALL_MM;
 use super::smart_preview::DEFAULT_SMART_PERCENT;
 use curvyo_geometry_core::DEFAULT_CORNER_DEGREES;
-use curvyo_ui_core::DIVIDE_PARTS_RANGE;
+use curvyo_ui_core::{DEFAULT_CORNER_RADIUS_MM, DIVIDE_PARTS_RANGE};
 
 /// The last values of the bars for the running app.
 #[derive(Debug, Clone, PartialEq)]
@@ -24,6 +24,10 @@ pub(super) struct BarMemory {
     pub small_mm: f64,
     /// Insert nodes: the Divide into value, 2 to 20.
     pub divide_parts: usize,
+    /// Round corners: the radius (the distance with Chamfer), millimetres.
+    pub corner_mm: f64,
+    /// Round corners: the Chamfer switch.
+    pub corner_chamfer: bool,
 }
 
 impl Default for BarMemory {
@@ -36,6 +40,8 @@ impl Default for BarMemory {
             smart_corner_degrees: DEFAULT_CORNER_DEGREES,
             small_mm: DEFAULT_SMALL_MM,
             divide_parts: DIVIDE_PARTS_RANGE.0,
+            corner_mm: DEFAULT_CORNER_RADIUS_MM,
+            corner_chamfer: false,
         }
     }
 }

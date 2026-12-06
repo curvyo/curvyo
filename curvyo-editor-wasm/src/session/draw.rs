@@ -441,6 +441,7 @@ impl Session {
         self.simplify_draw_into(view, list);
         self.smart_draw_into(view, list);
         self.small_paths_draw_into(view, list);
+        self.corner_round_draw_into(view, list);
         // The mask's regions and handles over the picture (`specs/0114-image-trace-mask`).
         list.extend(self.trace_mask_draw_list(view));
         // The Test grid tool's outline of the grid a press would place (`specs/0112` UX 3).

@@ -51,6 +51,7 @@ mod node_keep_shape;
 mod path_preview;
 mod reverse;
 mod small_paths_preview;
+mod corner_preview;
 mod smart_preview;
 #[cfg_attr(not(target_arch = "wasm32"), allow(unused_imports))]
 pub use cnc::view3d::{Frame3d, LineVertex};
@@ -680,6 +681,8 @@ pub struct Session {
     small_paths: Option<small_paths_preview::SmallPreview>,
     /// The open Smart simplify bar's preview (`0172`).
     smart: Option<smart_preview::SmartPreview>,
+    /// The open Round corners bar's preview (`0172`).
+    corner_round: Option<corner_preview::CornerPreview>,
     /// The values the operation bars reopen with (`0172` criterion 96).
     bar_memory: bar_memory::BarMemory,
     /// `window.devicePixelRatio` as of the last attach or resize, so the
@@ -922,6 +925,7 @@ impl Session {
             simplify: None,
             small_paths: None,
             smart: None,
+            corner_round: None,
             bar_memory: bar_memory::BarMemory::default(),
             device_pixel_ratio: 1.0,
             button_down: false,
@@ -1065,6 +1069,7 @@ impl Session {
             simplify: None,
             small_paths: None,
             smart: None,
+            corner_round: None,
             bar_memory: bar_memory::BarMemory::default(),
             device_pixel_ratio: 1.0,
             button_down: false,
