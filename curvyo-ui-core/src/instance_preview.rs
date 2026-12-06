@@ -209,6 +209,6 @@ mod paint_tests {
         let preview = outline_path(&snapshot, Style::default()).unwrap();
         assert_eq!(preview.paint_runs.len(), 1);
         let ghost = ghost_path(&painted(), Point::new(0.0, 0.0)).unwrap();
-        assert!(ghost.paint_runs.is_empty());
+        assert_eq!(ghost.paint_runs.len(), 0);
     }
 }
