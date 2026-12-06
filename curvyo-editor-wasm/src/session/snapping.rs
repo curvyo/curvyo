@@ -10,15 +10,17 @@ use std::collections::HashSet;
 use curvyo_document_core::{AnchorId, DocumentSnapping, DocumentVersion, NodeId, Page, Point};
 use curvyo_ui_core::{SnapExclusions, SnapProbe, SnapResult, SnapSettings, SnapState, SnapTargets};
 
-use super::object_cache::DocumentRead;
-
-/// The gathered targets and the resolved settings of a drag in flight.
+/// The targets and the resolved settings of a drag in flight.
 #[derive(Debug, Clone)]
 pub struct SnappingDrag {
     /// The settings resolved with the current zoom.
     settings: SnapSettings,
-    /// The flat list built once at the press, kept for the drag's whole life.
+    /// The flat list of the press, kept for the drag's whole life; empty while `pending`.
     targets: SnapTargets,
+    /// What the first probe gathers the list from: a press that is released where it went down
+    /// (a click) gathers nothing (`docs/guides/editor-performance.md`, "Pointer latency, round
+    /// 2").
+    pending: Option<Box<Pending>>,
     /// The pages read at the press (and after a version change), for grid snapping: no
     /// document read per frame (`specs/0090-grid` criterion 15).
     pages: Vec<Page>,
@@ -37,38 +39,25 @@ pub struct SnappingDrag {
 }
 
 impl SnappingDrag {
-    /// Builds the target list from `read` and `pages` with the given settings,
-    /// excluding `excluded` nodes and anchors.
+    /// A drag whose target list is gathered from `source` and `pages` with the given settings,
+    /// excluding `exclusions` nodes and anchors, when the first probe asks for it.
     pub fn new(
-        read: &DocumentRead,
+        source: SnapSource,
         pages: &[Page],
         settings: SnapSettings,
         exclusions: SnapExclusions<'_>,
-        (artwork, clips): (
-            &curvyo_ui_core::VariableArtworkLookup<'_>,
-            &curvyo_ui_core::ClipMask,
-        ),
     ) -> Self {
-        let all = SnapSettings {
-            objects: true,
-            guides: true,
-            nodes: true,
-            page: true,
-            ..settings
-        };
-        let targets = SnapTargets::gather_pages_with_artwork(
-            &read.nodes,
-            pages,
-            &all,
-            exclusions,
-            artwork,
-            clips,
-        );
         let mut anchors = exclusions.anchors.cloned().unwrap_or_default();
         anchors.extend(exclusions.anchor);
         Self {
             settings,
-            targets,
+            targets: SnapTargets::empty(),
+            pending: Some(Box::new(Pending {
+                source,
+                settings,
+                anchor: exclusions.anchor,
+                anchors_given: exclusions.anchors.is_some(),
+            })),
             pages: pages.to_vec(),
             grid_nodes: Vec::new(),
             state: SnapState::default(),
@@ -119,22 +108,18 @@ impl SnappingState {
         self.drag.is_some()
     }
 
-    /// Begins a drag with the current zoom (`mm_per_px = 1 / view.scale()`),
-    /// gathering targets from `read` and `pages`, excluding `exclusions`, a clip group of
-    /// `boxes.1` by its visible region (`specs/0067-clipping` criterion 9).
+    /// Begins a drag with the current zoom (`mm_per_px = 1 / view.scale()`): its targets are
+    /// those of `source` and `pages`, excluding `exclusions`, a clip group of the source's clips
+    /// by its visible region (`specs/0067-clipping` criterion 9).
     pub fn begin_drag(
         &mut self,
-        read: &DocumentRead,
+        source: SnapSource,
         pages: &[Page],
         mm_per_px: f64,
         exclusions: SnapExclusions<'_>,
-        boxes: (
-            &curvyo_ui_core::VariableArtworkLookup<'_>,
-            &curvyo_ui_core::ClipMask,
-        ),
     ) {
         let settings = SnapSettings::from_document(self.stored, mm_per_px);
-        self.drag = Some(SnappingDrag::new(read, pages, settings, exclusions, boxes));
+        self.drag = Some(SnappingDrag::new(source, pages, settings, exclusions));
     }
 
     /// The last resolved result, for drawing the marker.
@@ -157,7 +142,10 @@ impl SnappingState {
     pub(super) fn set_fixture_targets(&mut self, extra: Vec<curvyo_ui_core::SnapTarget>) {
         if let Some(drag) = &mut self.drag {
             drag.fixture_targets = extra;
-            drag.targets = with_fixtures(&drag.targets, &drag.fixture_targets);
+            // A list not gathered yet takes them when it is.
+            if drag.pending.is_none() {
+                drag.targets = with_fixtures(&drag.targets, &drag.fixture_targets);
+            }
         }
     }
 
@@ -167,7 +155,10 @@ impl SnappingState {
     }
 }
 
+mod gather;
 mod records;
+use gather::Pending;
+pub use gather::SnapSource;
 pub use records::{SnappingSettingsRecord, SnappingToolbarRecord};
 
 /// `targets` without any fixture target, then `fixtures`.
@@ -205,19 +196,14 @@ impl super::Session {
         let clips = self.clip_mask(&read, self.context_group());
         self.snapping.update_stored(self.document.snapping());
         self.snapping.begin_drag(
-            &read,
+            SnapSource {
+                read: Arc::clone(&read),
+                artwork,
+                clips,
+            },
             &pages,
             mm_per_px,
             exclusions,
-            (
-                &|path| {
-                    artwork
-                        .get(&path.id)
-                        .filter(|(source, _)| source == path)
-                        .map(|(_, result)| Arc::clone(result))
-                },
-                &clips,
-            ),
         );
         if let Some(drag) = &mut self.snapping.drag {
             drag.grid_nodes = curvyo_ui_core::grid_snap_nodes(&read.nodes, &excluded_boxes);
@@ -263,19 +249,14 @@ impl super::Session {
         let clips = self.clip_mask(&read, self.context_group());
         self.snapping.update_stored(self.document.snapping());
         self.snapping.begin_drag(
-            &read,
+            SnapSource {
+                read: Arc::clone(&read),
+                artwork,
+                clips,
+            },
             &pages,
             mm_per_px,
             exclusions,
-            (
-                &|path| {
-                    artwork
-                        .get(&path.id)
-                        .filter(|(source, _)| source == path)
-                        .map(|(_, result)| Arc::clone(result))
-                },
-                &clips,
-            ),
         );
         self.snapping.version = Some(self.document.version());
     }
@@ -317,6 +298,8 @@ impl super::Session {
             let artwork = self.frozen_width_artwork();
             let clips = self.clip_mask(&read, self.context_group());
             if let Some(drag) = &mut self.snapping.drag {
+                // The list of the press, if it was never gathered, is not needed any more.
+                drag.pending = None;
                 let all = SnapSettings {
                     objects: true,
                     guides: true,
@@ -364,6 +347,7 @@ impl super::Session {
         }
         let scale = self.view().scale();
         if let Some(drag) = &mut self.snapping.drag {
+            drag.gather();
             let grid = curvyo_ui_core::GridSnapInput {
                 pages: &drag.pages,
                 points: grid_points,

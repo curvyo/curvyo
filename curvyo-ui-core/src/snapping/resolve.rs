@@ -148,7 +148,7 @@ fn resolve_axis(
     for (probe, feature) in probes.iter().enumerate() {
         for &(coordinate, target) in
             targets
-                .index
+                .index()
                 .lines(axis, feature.value, settings.capture + EPS_MM)
         {
             let kind = targets.entries[target].kind;
@@ -219,7 +219,7 @@ fn resolve_point(
     for &(xi, yi) in &probe.points {
         if let (Some(x), Some(y)) = (probe.x.get(xi), probe.y.get(yi)) {
             let raw = Point::new(x.value, y.value);
-            for target in targets.index.points(raw, settings.capture + EPS_MM) {
+            for target in targets.index().points(raw, settings.capture + EPS_MM) {
                 let t = &targets.entries[target];
                 if t.curve.is_some() != curves || !t.kind.is_enabled(settings) {
                     continue;

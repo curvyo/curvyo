@@ -30,14 +30,14 @@ pub fn resolve_along(
         })
     });
     let choice = held.or_else(|| {
-        let mut ids = targets.index.points(point, settings.capture + EPS);
+        let mut ids = targets.index().points(point, settings.capture + EPS);
         for (axis, value) in [
             (TargetAxis::Vertical, point.x),
             (TargetAxis::Horizontal, point.y),
         ] {
             ids.extend(
                 targets
-                    .index
+                    .index()
                     .lines(axis, value, settings.capture + EPS)
                     .iter()
                     .map(|&(_, id)| id),

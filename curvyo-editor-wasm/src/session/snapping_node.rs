@@ -3,7 +3,6 @@ use super::Session;
 use curvyo_document_core::{Point, Vec2};
 use curvyo_ui_core::{SnapExclusions, SnapProbe};
 use std::collections::HashSet;
-use std::sync::Arc;
 impl Session {
     pub(super) fn begin_node_snapping(&mut self, point: Point) {
         let paths = self.node_paths();
@@ -18,7 +17,11 @@ impl Session {
         let clips = self.clip_mask(&read, self.context_group());
         self.snapping.update_stored(self.document.snapping());
         self.snapping.begin_drag(
-            &read,
+            super::snapping::SnapSource {
+                read,
+                artwork,
+                clips,
+            },
             &self.document.pages(),
             1.0 / self.view().scale(),
             SnapExclusions {
@@ -27,15 +30,6 @@ impl Session {
                 anchor: None,
                 anchors: Some(&anchors),
             },
-            (
-                &|path| {
-                    artwork
-                        .get(&path.id)
-                        .filter(|(source, _)| source == path)
-                        .map(|(_, result)| Arc::clone(result))
-                },
-                &clips,
-            ),
         );
         self.snapping
             .set_nodes_only(self.node.snapping_handles_only());

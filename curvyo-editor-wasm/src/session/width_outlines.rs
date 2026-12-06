@@ -8,6 +8,9 @@ use std::sync::Arc;
 /// A path's fill without its stroke, and the filled outline of its variable stroke.
 pub(super) type Artwork = (PathSnapshot, Option<PathSnapshot>);
 
+/// The artwork of the paths of one read, each with the snapshot it was made for.
+pub(super) type FrozenArtwork = HashMap<NodeId, (PathSnapshot, Arc<Artwork>)>;
+
 /// How many results each path id keeps, least recently used first out: a drag shows the moved
 /// path while the original is still asked for (snapping, the ghost), and every linked clone of a
 /// group draws the group's leaves under their own ids, so a few clones of one group keep theirs
@@ -118,7 +121,7 @@ impl super::Session {
     }
 
     /// The artwork of every variable stroke in the document read, by path id.
-    pub(super) fn frozen_width_artwork(&self) -> HashMap<NodeId, (PathSnapshot, Arc<Artwork>)> {
+    pub(super) fn frozen_width_artwork(&self) -> FrozenArtwork {
         let read = self.document_read();
         read.clones
             .objects
