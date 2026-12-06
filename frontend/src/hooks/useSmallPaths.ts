@@ -13,9 +13,6 @@ export interface SmallPathsView {
   groupsEmptied: number;
 }
 
-/** The threshold the next bar opens with: the last one used, kept for the session and not stored. */
-let rememberedThresholdMm = SMALL_PATHS_DEFAULT_MM;
-
 const CLOSED: SmallPathsView = { open: false, thresholdMm: SMALL_PATHS_DEFAULT_MM, removed: 0, total: 0, lockedOrHidden: 0, groupsEmptied: 0 };
 
 export interface SmallPathsApi {
@@ -62,7 +59,6 @@ export function useSmallPaths(getSession: () => WasmSession | null, onChange: ()
     const session = getSession();
     if (!session) return false;
     const opened = session.small_paths_open();
-    if (opened && rememberedThresholdMm !== SMALL_PATHS_DEFAULT_MM) session.small_paths_set_threshold(rememberedThresholdMm);
     setView(read());
     onChange();
     return opened;
@@ -70,7 +66,6 @@ export function useSmallPaths(getSession: () => WasmSession | null, onChange: ()
 
   const setThreshold = useCallback(
     (millimetres: number) => {
-      rememberedThresholdMm = millimetres;
       getSession()?.small_paths_set_threshold(millimetres);
       setView(read());
       onChange();

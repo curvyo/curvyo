@@ -133,7 +133,7 @@ impl Session {
             selection: self.selection.ids().to_vec(),
             version: self.document.version(),
             input,
-            tolerance_mm: DEFAULT_SIMPLIFY_MM,
+            tolerance_mm: self.bar_memory.simplify_mm,
             job: None,
             results: None,
             plan: None,
@@ -201,6 +201,7 @@ impl Session {
         {
             preview.tolerance_mm = millimetres;
             preview.restart();
+            self.bar_memory.simplify_mm = preview.tolerance_mm;
         }
     }
 

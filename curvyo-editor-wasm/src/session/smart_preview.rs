@@ -6,8 +6,7 @@ use std::ops::Range;
 
 use curvyo_document_core::{DocumentVersion, NodeId, ViewTransform};
 use curvyo_geometry_core::{
-    DEFAULT_CORNER_DEGREES, Progress, ReductionJob, ReductionOptions, ReductionOrder,
-    SimplifyOutline,
+    Progress, ReductionJob, ReductionOptions, ReductionOrder, SimplifyOutline,
 };
 use curvyo_render_core::{DrawList, PreviewAnchor};
 use curvyo_ui_core::{ReducePlan, SimplifyInput, amount_for_nodes, floor_nodes, removals_for};
@@ -167,15 +166,27 @@ impl Session {
             return false;
         }
         let groups = input.path_groups();
+        let memory = self.bar_memory.clone();
+        // A remembered node count applies to one path only; with several the percent it meant.
+        let percent = match (memory.smart_nodes, groups.as_slice()) {
+            (Some(nodes), [group]) => {
+                let total: usize = input.outlines[group.clone()]
+                    .iter()
+                    .map(|o| o.anchors.len())
+                    .sum();
+                amount_for_nodes(total, nodes.min(total))
+            }
+            _ => memory.smart_percent,
+        };
         let preview = SmartPreview {
             tool: self.tool,
             selection: self.selection.ids().to_vec(),
             version: self.document.version(),
             input,
             groups,
-            keep_corners: true,
-            corner_degrees: DEFAULT_CORNER_DEGREES,
-            percent: DEFAULT_SMART_PERCENT,
+            keep_corners: memory.smart_keep_corners,
+            corner_degrees: memory.smart_corner_degrees,
+            percent,
             orders: Vec::new(),
             job: None,
             plan: None,
@@ -205,6 +216,8 @@ impl Session {
                 if !preview.building() {
                     preview.replay(self);
                 }
+                self.bar_memory.smart_percent = preview.percent;
+                self.bar_memory.smart_nodes = None;
             }
             self.smart = Some(preview);
         }
@@ -220,6 +233,8 @@ impl Session {
                 if !preview.building() {
                     preview.replay(self);
                 }
+                self.bar_memory.smart_percent = preview.percent;
+                self.bar_memory.smart_nodes = Some(nodes.min(total));
             }
             self.smart = Some(preview);
         }
@@ -234,6 +249,8 @@ impl Session {
             preview.keep_corners = keep;
             preview.corner_degrees = degrees.clamp(SMART_CORNER_RANGE.0, SMART_CORNER_RANGE.1);
             preview.restart();
+            self.bar_memory.smart_keep_corners = keep;
+            self.bar_memory.smart_corner_degrees = preview.corner_degrees;
         }
     }
 
