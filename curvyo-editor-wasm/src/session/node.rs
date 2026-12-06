@@ -416,6 +416,11 @@ impl Session {
             hovered,
             handle_nodes,
             ringed_nodes,
+            walk_ring: if self.node_walk_ring {
+                selection.active()
+            } else {
+                None
+            },
         }
     }
 }

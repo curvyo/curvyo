@@ -635,6 +635,9 @@ pub struct Session {
     /// there would start a node marquee (`specs/0053-node-marquee-selection/` UX notes: the
     /// minus badge with Ctrl held).
     node_hover_on_nothing: bool,
+    /// A keyboard Tab walk drew the active node's ring; the next pointer move clears it
+    /// (`0172` UX 18.3).
+    node_walk_ring: bool,
     /// The polite live region after a node marquee or Ctrl+A ("5 nodes selected."), valid
     /// while the node selection is the one it described (`0053` criterion 24).
     node_announcement: Option<node_marquee::NodeAnnouncement>,
@@ -898,6 +901,7 @@ impl Session {
             clock: std::cell::Cell::new((0, 0)),
             pointer_position: None,
             node_hover_on_nothing: false,
+            node_walk_ring: false,
             node_announcement: None,
             node_announcement_seq: 0,
             held: Modifiers::NONE,
@@ -1039,6 +1043,7 @@ impl Session {
             clock: std::cell::Cell::new((0, 0)),
             pointer_position: None,
             node_hover_on_nothing: false,
+            node_walk_ring: false,
             node_announcement: None,
             node_announcement_seq: 0,
             held: Modifiers::NONE,
@@ -1457,6 +1462,7 @@ impl Session {
             return;
         };
         self.pointer_position = Some(point);
+        self.node_walk_ring = false;
         if !self.button_down {
             self.pill_hover(Some(point));
         }

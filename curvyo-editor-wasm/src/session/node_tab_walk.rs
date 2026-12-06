@@ -36,6 +36,7 @@ impl Session {
                 ..
             } => {
                 self.node.select_single_node(path, anchor);
+                self.node_walk_ring = true;
                 if let Some(point) = node_positions(&paths, &[(path, anchor)])
                     .first()
                     .map(|n| n.2)
@@ -51,5 +52,47 @@ impl Session {
                 KeyOutcome::NodeStepped
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use curvyo_document_core::{AnchorId, Document, NewAnchor, Point, pack};
+
+    use super::super::keys::KeyInput;
+    use super::super::{Session, Tool};
+
+    /// `0172` UX 18.3: a Tab step rings the active node until the pointer next moves.
+    #[test]
+    fn a_tab_step_rings_the_active_node_until_the_pointer_moves() {
+        let document = Document::new(1);
+        let anchors: Vec<NewAnchor> = (0..3)
+            .map(|k| {
+                NewAnchor::corner(
+                    AnchorId::new(1, k + 1),
+                    Point::new(20.0 * f64::from(u32::try_from(k + 1).unwrap()), 50.0),
+                )
+            })
+            .collect();
+        let path = document.create_path(&anchors, false);
+        let mut session = Session::open(2, &pack(&document, "0.1.0").unwrap()).unwrap();
+        session.resize_viewport(1200.0, 800.0);
+        session.set_tool(Tool::Node);
+        let first = Point::new(20.0, 50.0);
+        session.pointer_hover(first, false, false);
+        session.pointer_down(first, false);
+        session.pointer_up(first, false, false);
+        assert_eq!(session.decoration_input().walk_ring, None);
+        let tab = KeyInput {
+            key: "Tab",
+            ..KeyInput::default()
+        };
+        session.key_down(tab);
+        assert_eq!(
+            session.decoration_input().walk_ring,
+            Some((path, AnchorId::new(1, 2)))
+        );
+        session.pointer_hover(Point::new(500.0, 500.0), false, false);
+        assert_eq!(session.decoration_input().walk_ring, None);
     }
 }

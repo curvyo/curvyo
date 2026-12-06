@@ -402,7 +402,7 @@ Tasks (sequential):
   one `move_anchors` commit "Move nodes", refusing under a preview (N21); wasm bindings. Test first
   (`node_position_0172.rs`): one History step, same text records nothing, "12.5+3" refused with no write (D9), Undo
   drops the typed text, a node paste or nudge refreshes the shown value. (AC 81, 82, 98)
-- [x] 5a.10 `[S]` (built without the 18 px ring on the active node, the canvas `aria-description` and the status text are in; browser check pending) Frontend: `PositionGroup` (X and Y inputs, 100 x 28 px, not a `ValueField`), `useNodePosition`
+- [x] 5a.10 `[S]` (the 18 px ring was added after 5a, in `decorations.rs` `walk_ring`; the canvas `aria-description` and the status text are in; browser check pending) Frontend: `PositionGroup` (X and Y inputs, 100 x 28 px, not a `ValueField`), `useNodePosition`
   (commit on Enter, Tab, outside press **before** the press acts; Escape restores and returns the focus), Node bar
   group 3 of UX 17, canvas `aria-description`, rail tooltip line, polite status region, 18 px ring on the active
   node while the walk is keyboard-driven (`curvyo-render-core`, reads `active`). Tests
