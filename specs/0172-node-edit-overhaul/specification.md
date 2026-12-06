@@ -243,7 +243,7 @@ Rules that follow, so that no two behaviours collide:
 
 The UX review of slices 1 to 4 (PR #588, not merged) raised three product questions. Each has a default; new criteria continue the numbering (95 onwards); nothing is renumbered.
 
-**F1. Smart simplify takes a 4-node circle to 3 nodes at 30 % (3.8 mm deviation).** This follows criterion 62 (n minus round(0.3 n) = 3, floor 3 for a closed path) and the readout shows the deviation, so the rule is met; but a result that destroys the shape by a visible amount at the default is a poor first impression. Default A: unchanged, the readout stays the guard. Frage 550 offers B.
+**F1. Smart simplify takes a 4-node circle to 3 nodes at 30 % (3.8 mm deviation).** This follows criterion 62 (n minus round(0.3 n) = 3, floor 3 for a closed path) and the readout shows the deviation, so the rule is met; but a result that destroys the shape by a visible amount at the default is a poor first impression. **Resolved by Frage 550 answered A (customer, 2026-12-06):** unchanged, the readout shows the deviation; the slider is the strength control and the result is best effort with the least deviation, no hard stop.
 
 **F2. Simplify at its 10 mm maximum leaves 105 of 240 nodes on a trace.** This is the area guard of criterion 41 working (an outline that would change its area by more than the tolerance times its length keeps its nodes). Decided (no Frage, reversible): the guard stays; 95 makes it visible.
 
@@ -251,15 +251,14 @@ The UX review of slices 1 to 4 (PR #588, not merged) raised three product questi
 
 95. Given Simplify at any tolerance, when the area guard (criterion 41) leaves outlines unchanged or stops short, then the bar's readout says so with a number: "105 of 240 nodes kept: more would change the area" (or the existing "unchanged" wording extended by the reason); the node count never exceeds what the readout names. Test: the traced fixture of PR #588 at 10 mm gives the 105-of-240 readout.
 96. Given a Simplify tolerance, a Smart simplify Amount (percent or node count mode) and Angle field, a Remove small paths threshold or a Corner radius (and its Chamfer switch) set in a bar, then closing the bar with Apply **or** Cancel keeps that value and the mode, and the next opening of the same bar shows it, until the app is closed (a Reset button is not needed: the field is typed over). Test: open Smart simplify, set Amount 55 % and Angle 20, Cancel, reopen: 55 % and 20, with the same preview.
-97. (Only when Frage 550 is answered B.) Given Smart simplify, then the bar has the field **Stop at deviation** (display unit, default 5 % of the path's bounding-box diagonal, 0 = off). The removal order is cut where the next removal would exceed it, exactly like the crossing guard (criterion 65): the slider stops short and the readout says "Reaches 7 nodes (deviation limit)". Test: the 4-node circle of PR #588 (3.8 mm deviation at 3 nodes) stays at 4 nodes when its bounding-box diagonal is at most 76 mm, because 5 % of it is then below 3.8 mm; with the limit 0 it reaches 3 nodes as before.
+97. **Withdrawn, not built (Frage 550 answered A, customer 2026-12-06).** The field "Stop at deviation" is dropped; the number stays so the others keep theirs. The "why it stopped" readout of criterion 95 and Smart simplify's "Reaches n nodes (crossing)" (criterion 65) remain.
 98. Given an operation bar open, then the X and Y fields, Divide into, Insert nodes, Delete keep shape and Clean up are **absent** (the bar replaces the Node bar, not dimmed controls), the canvas context menu does not open, and their keys are consumed with no effect (criterion 78's rule applied to the new controls).
 99. (First task of 5a.) Given the Simplify, Smart simplify and Remove small paths fields, which show mm today whatever the display unit, then they use the **display unit** like X and Y (typed text parsed by `parse_length`, stored values in mm unchanged, ranges and defaults converted: 0.1 mm shows as "0.1 mm" or "0.0039 in (the field shows 4 decimals in inches)"). Test: with inches, Simplify default shows 0.004 in and typing 0.01in gives 0.254 mm.
 
-**Frage 550 (NODE-SMART-LIMIT): Should Smart simplify stop before it ruins the shape?** At the default 30 % it turned a 4-node circle into 3 nodes with a deviation of 3.8 mm.
-- A (default): no; the rule of criterion 62 stays and the readout shows the deviation.
-- B: a field "Stop at deviation" (default 5 % of the path's bounding-box diagonal, 0 = off) cuts the slider short like the crossing guard (criterion 97). The default 30 % can then reach less, on small shapes.
-- C: B with the limit off by default (the field exists, nothing changes until it is typed).
-Recommendation: B for shapes (the readout names why it stopped); the cost is that 30 % is not always reached. Default A until you try it.
+**Frage 550 (NODE-SMART-LIMIT), answered A (customer, 2026-12-06): Should Smart simplify stop before it ruins the shape?** At the default 30 % it turned a 4-node circle into 3 nodes with a deviation of 3.8 mm.
+- A (chosen): no; the rule of criterion 62 stays and the readout shows the deviation.
+- B, C: a field "Stop at deviation" (criterion 97): not chosen, withdrawn.
+Customer's words (translated): "A. There should be a slider for how strongly to optimise, and then best effort with as little deviation as possible. Do not stop hard." The Amount slider is that control; nothing cuts it short except the crossing guard (criterion 65).
 
 ## Later (not in this epic, recommended order, one line each)
 

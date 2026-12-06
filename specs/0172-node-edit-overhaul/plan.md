@@ -3,7 +3,7 @@
 Written 2026-12-05 against `specification.md` (Ready for slices 1 to 4), `adrs.md` (N1 to N10), ADR 0110 and
 `ux-notes.md` (D1 to D8, section numbers `UX §`). Criteria are the spec's numbers (`AC n`). `R-EDIT-058` is
 the requirement for the whole feature; `R-EDIT-001/013/014/016/020` are touched by slices 1 and 2.
-Slice 5 (5a, 5b, 5c, optional 5d) is planned in full below (Frage 531 A answered 2026-12-06).
+Slice 5 (5a, 5b, 5c) is planned in full below (Frage 531 A answered 2026-12-06).
 
 **One checkout, one branch at a time.** Slices are strictly sequential: each branch starts from `origin/main`
 after the previous PR is merged (`git fetch origin && git switch -c story/<slug> origin/main`, then
@@ -319,8 +319,7 @@ below 100 % must be visible in the bar. **Gate:** full gate + `cargo deny check`
 Written 2026-12-06 against `specification.md` (criteria 81 to 99, Interplay, Frage 550), `adrs.md` N11 to N22 and
 `ux-notes.md` 16 to 24 with D9 to D15 (`UX §` numbers). Three PRs, strictly in this order, each from `origin/main`
 after the previous merge (`git fetch origin && git switch -c <branch> origin/main`, `projectatlas scan`). The
-Frage 550 group (5d) is built only if the customer answers B or C; with A (the default) it is not started and
-nothing else changes. Only the tester and docs tasks may overlap with nothing; **all code tasks run one after
+Slice 5d (Stop at deviation) was dropped by the customer's answer A to Frage 550 (2026-12-06). Only the tester and docs tasks may overlap with nothing; **all code tasks run one after
 the other in one checkout**, in the order given.
 
 **Facts checked on `main` (2026-12-06)** (crate folders are top level, not under `crates/`)
@@ -527,24 +526,9 @@ square with r = 8, switch Chamfer, Apply, Undo.
 cubic accuracy claim only for straight neighbours; `node_tool.rs` size (opener only).
 **Gate:** full gate + wasm build of `geometry-core`.
 
-### 5d Smart simplify "Stop at deviation" (`story/node-smart-stop`, AC 97; **only if Frage 550 is answered B or C**)
-
-Default A: not started, no code, nothing in the plan is blocked by it. After B or C it runs after 5c (or earlier,
-it touches only Smart simplify). B changes accepted behaviour (the default 30 % can reach less), C does not.
-- [ ] 5d.1 `[O]` ADR 0110 amendment already written (N20); `reachable_within(limit)` on `ReductionOrder`, a cut on the finished
-  order (no rebuild on limit change), deviations and limit rounded to 1e-9 mm (N22). Tests first: the 4-node circle of
-  PR #588 with diagonal 75 mm stays at 4 nodes at 5 %, limit 0 reaches 3; slider stays nested across limit edits; the
-  cut index equal on native and wasm. (AC 97)
-- [ ] 5d.2 `[S]` `reduce_plan` reports which cut ended the range ("(deviation limit)" vs "(crossing)"), session field with Auto
-  or Off default (B or C), per-path 5 % default and typed value for all, remembered. Test first: readout strings.
-  (AC 97, 96)
-- [ ] 5d.3 `[S]` Frontend "Stop at" field (UX 21.1), reset by empty text or Ctrl+Backspace. B only: the four `smart_30`
-  and `smart_60` goldens are re-recorded **in this commit** and the PR names every changed anchor count; C leaves
-  them unchanged. Tests `node_edit_smart_simplify.test.ts`. (AC 97)
-**Risks:** B can break the AC 69 comparison on a fixture (record which). **Gate:** full gate, cross-target determinism
-test extended by the limit.
+Note: 5d (Smart simplify "Stop at deviation", AC 97) was dropped by the customer's answer A to Frage 550 on 2026-12-06; nothing is built for it.
 
 ## Validation beyond the tester
-Goldens in `tests/fixtures/node_edit/` (slices 3, 4, 5b: duplicate-node DXF and SVG); native/wasm determinism tests (4.4, 5b, 5c, 5d: counting and selecting decisions of N22 at 1e-9 mm); CPU-time tests for AC 9, 24,
+Goldens in `tests/fixtures/node_edit/` (slices 3, 4, 5b: duplicate-node DXF and SVG); native/wasm determinism tests (4.4, 5b, 5c: counting and selecting decisions of N22 at 1e-9 mm); CPU-time tests for AC 9, 24,
 45, 64, 75, 90 (200 corners in 50 ms); property test that a second Clean up changes nothing (AC 88); browser check of Shift, arrows, Ctrl+L and the direction view by one agent driving one browser.
 No new crate, dependency or `format_version` change in slices 1 to 5 (N9, ADR 0110 decision 10; `cargo deny` and a `Cargo.toml`/`Cargo.lock` diff check in the last task of each PR). Browser check (Tab, Enter, Ctrl+Backspace in Chrome and Firefox, Safari not available) by one agent driving one browser, after the tester, once per sub-slice that has keys (5a, 5b).

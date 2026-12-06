@@ -204,7 +204,7 @@ deviation stop is an amendment to ADR 0110 (2026-12-06). No new code goes into `
 
 **Smart stop, interplay, determinism**
 
-- **N20 Frage 550 B: Stop at deviation.** ADR 0110 amendment 2026-12-06: a cut on the finished
+- **N20 Frage 550 B: Stop at deviation. Not built (Frage 550 answered A, customer 2026-12-06); kept for the record.** ADR 0110 amendment 2026-12-06: a cut on the finished
   `ReductionOrder`, not a skip in the job: `reachable_within(limit) = index of the first removal
   whose own deviation exceeds the limit`. Every live span at a shorter prefix is one of those
   removals, so the shown deviation never exceeds the limit; the order is not rebuilt when the
