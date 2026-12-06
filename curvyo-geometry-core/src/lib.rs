@@ -62,6 +62,7 @@ mod point_um;
 mod profile_splice;
 mod region_contact;
 mod segment;
+mod segment_divide;
 mod spiro;
 mod spiro_approx;
 mod spiro_solver;
@@ -129,6 +130,7 @@ pub use segment::{
     BentHandles, Subdivision, bend_segment_handles, nearest_point_on_segment, segment_bounds,
     subdivide_at_parameter,
 };
+pub use segment_divide::{DividedNode, DividedSegment, divide_segment};
 pub use spiro::{
     SpiroControl, SpiroCubic, SpiroError, SpiroShape, evaluate_spiro, solve_spiro, spiro_cubics,
 };
