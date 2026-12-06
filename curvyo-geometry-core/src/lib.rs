@@ -61,6 +61,7 @@ mod point_fit;
 mod point_um;
 mod profile_splice;
 mod region_contact;
+mod run_refit;
 mod segment;
 mod segment_divide;
 mod spiro;
@@ -126,6 +127,7 @@ pub use pattern::{
 pub use point_fit::{FitError, PointPair, SimilarityFit, fit_similarity};
 pub use point_um::{PointUm, mm_of_um, um_of_mm};
 pub use profile_splice::{BLEND_MM, KEPT_MM, OldWidths, SpliceSpan, profile_splice};
+pub use run_refit::{RunRefit, refit_run};
 pub use segment::{
     BentHandles, Subdivision, bend_segment_handles, nearest_point_on_segment, segment_bounds,
     subdivide_at_parameter,
