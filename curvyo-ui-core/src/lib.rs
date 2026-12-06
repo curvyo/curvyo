@@ -446,8 +446,8 @@ pub use clipboard_text::{
     target_refusal_notice,
 };
 pub use clipboard_text::{
-    NODE_COPY_NEED_TWO_NOTICE, NODE_COPY_UNSUPPORTED_NOTICE, nodes_copied_announcement,
-    nodes_pasted_announcement, single_nodes_notice,
+    NEW_PATH_PASTED_ANNOUNCEMENT, NODE_COPY_NEED_TWO_NOTICE, NODE_COPY_UNSUPPORTED_NOTICE,
+    nodes_copied_announcement, nodes_pasted_announcement, single_nodes_notice,
 };
 pub use corner_round_plan::{
     CORNER_RADIUS_RANGE_MM, DEFAULT_CORNER_RADIUS_MM, RoundCornersPlan, corner_nodes_selected,

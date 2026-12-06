@@ -118,11 +118,14 @@ pub fn nodes_copied_announcement(count: usize) -> String {
     format!("Copied {}.", nodes(count))
 }
 
-/// What the screen reader hears after nodes were pasted into an object or as a new object.
+/// What the screen reader hears after nodes were pasted into an object.
 #[must_use]
 pub fn nodes_pasted_announcement(count: usize) -> String {
     format!("Pasted {}.", nodes(count))
 }
+
+/// What the screen reader hears after nodes were pasted as a new object (UX notes 8).
+pub const NEW_PATH_PASTED_ANNOUNCEMENT: &str = "Pasted a new path.";
 
 /// What the screen reader hears after a copy (UX notes section 8).
 #[must_use]
@@ -204,6 +207,7 @@ mod tests {
         );
         assert_eq!(nodes_copied_announcement(1), "Copied 1 node.");
         assert_eq!(nodes_pasted_announcement(5), "Pasted 5 nodes.");
+        assert_eq!(NEW_PATH_PASTED_ANNOUNCEMENT, "Pasted a new path.");
     }
 
     #[test]
