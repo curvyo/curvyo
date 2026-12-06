@@ -153,6 +153,24 @@ impl DrawList {
         self.close_layer();
     }
 
+    /// Appends the artwork layers of `other`, a list of layers of triangles alone (no overlay,
+    /// image, gradient or clip mark), as [`DrawList::extend`] would; `other` is kept. Only the
+    /// artwork builder calls this, before any overlay exists.
+    pub(crate) fn extend_artwork_layers(&mut self, other: &Self) {
+        debug_assert!(
+            other.overlay_start() == other.triangles.len()
+                && other.checker_end == 0
+                && other.images.is_empty()
+                && other.gradients.is_empty()
+                && other.clip_marks.is_empty(),
+            "layers of triangles alone"
+        );
+        let base = self.triangles.len();
+        self.triangles.extend_from_slice(&other.triangles);
+        self.layers
+            .extend(other.layers.iter().map(|end| end + base));
+    }
+
     /// Appends `layer`'s triangles mapped by `m`, every vertex in `color`, as a new artwork layer:
     /// the shared tessellation of a linked clone's root (`crate::shared_outline`).
     pub(crate) fn extend_artwork_mapped(

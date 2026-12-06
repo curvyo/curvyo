@@ -14,6 +14,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod artwork;
+mod artwork_cache;
 mod carrier_line;
 mod centre_line_preview;
 mod clip_span;
@@ -73,6 +74,7 @@ mod width_handles;
 pub use artwork::{
     build_artwork, build_artwork_clipped, build_artwork_greyed, build_artwork_with_guides,
 };
+pub use artwork_cache::{ArtworkCache, build_artwork_cached};
 pub use carrier_line::{build_carrier_hover, build_carrier_lines, build_carrier_picked};
 pub use centre_line_preview::build_centre_line_preview;
 pub use clip_span::{ClipMark, ClipPlan};
