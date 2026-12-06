@@ -226,18 +226,18 @@ Both specs are Draft on main. One owner per key and per surface; neither spec cl
 | Arrows, Shift+arrows (nudge nodes; consumed with no effect while an operation bar is open), Shift on a drag (axis lock), Ctrl+L (Simplify) | `0172` slices 1 and 3 | none |
 | Delete (as today), Ctrl+Delete (keep shape) | `0172` 5b (criterion 86) | `0175` claims no delete or cut key; Ctrl+X is not claimed by either |
 | Ctrl+C, Ctrl+V, Ctrl+Shift+V, Ctrl+D | `0175` slices 1 and 4 (objects and nodes, one clipboard) | `0172` claims none |
-| Alt on a lasso or marquee (subtract), Shift (add) | `0175` slice 3 (criterion 12) | `0172` uses Alt on no gesture (Alt-drag stays in Later 3) |
+| Alt at the press arms a lasso in the Node tool, Shift adds, Ctrl removes (Frage 556) | `0175` slice 3 (criteria 23 to 28) | `0172` uses Alt on no gesture (Alt-drag stays in Later 3) |
 | Node bar: Reverse, Show direction, Simplify, Smart simplify, Remove small paths, X, Y, Divide into, Insert nodes, Delete keep shape, Clean up, Corner radius, Chamfer | `0172` (all of them) | `0175` adds no Node bar control |
-| Edit menu entries Copy, Paste, Duplicate, and the Preferences switch "Show the original while moving or scaling" | `0175` | `0172` adds nothing to either |
+| Context menu entries Copy, Paste, Duplicate (`0178`, depends on `0175`), and the Preferences switch "Show the original while moving or scaling" (`0175`) | `0175`, `0178` | `0172` adds nothing to either |
 | CPU budget of a node drag, a move and a scale step | `0176` measures Select move and scale (criterion 1); `0172` criterion 64 owns the preview budgets of its bars | `0176` may add the Node tool drag in its findings, no `0172` change |
 
 Rules that follow, so that no two behaviours collide:
 
-- **Selection after a node paste** (`0175` criterion 15): the pasted nodes are selected, so the X/Y fields show their centre (criterion 81), Tab walks from the last pasted node within that subpath (criterion 83), and Clean up and Corner radius work on them like on any selected nodes.
-- **Ctrl+D in the Node tool** duplicates the selected objects as in the Select tool (`0175` criterion 3); it never duplicates nodes (node copy and paste does that). A line in `0175`'s Depends records it.
-- **No document change under a preview** (criterion 78): while an operation bar is open (Simplify, Smart simplify, Remove small paths, Corner radius), Ctrl+V, Ctrl+Shift+V, Ctrl+D, Delete, Ctrl+Delete, arrow nudges, Insert nodes and Clean up are consumed with no effect, as Ctrl+Z is; Tab and Shift+Tab do not walk nodes (the focus moves as everywhere, D11); the bar replaces the Node bar, so the Node bar controls are absent, not dimmed, and the canvas context menu stays closed (D12). Ctrl+C stays allowed (it changes nothing). This holds for `0175` slices 1 and 4 too; the tester of `0175` adds one test.
+- **Selection after a node paste** (`0175` criterion 33): the pasted nodes are selected, so the X/Y fields show their centre (criterion 81), Tab walks from the last pasted node within that subpath (criterion 83), and Clean up and Corner radius work on them like on any selected nodes.
+- **Ctrl+D in the Node tool** duplicates the selected objects as in the Select tool (`0175` criteria 4 and 40); it never duplicates nodes (node copy and paste does that). A line in `0175`'s Depends records it.
+- **No document change under a preview** (criterion 78): while an operation bar is open (Simplify, Smart simplify, Remove small paths, Corner radius), Ctrl+V, Ctrl+Shift+V, Ctrl+D, Delete, Ctrl+Delete, arrow nudges, Insert nodes and Clean up are consumed with no effect, as Ctrl+Z is; Tab and Shift+Tab do not walk nodes (the focus moves as everywhere, D11); the bar replaces the Node bar, so the Node bar controls are absent, not dimmed, and the canvas context menu stays closed (D12). Ctrl+C stays allowed (it changes nothing). This holds for `0175` slices 1 and 4 too (`0175` criterion 37); the tester of `0175` adds one test per key.
 - **The ghost** (`0175` slice 2) belongs to the Select tool's move, scale, rotate and skew. The Node tool's drag and the axis-lock badge of `0172` criteria 1 to 9 are not a ghost and are not switched by it.
-- **Alt on Linux** is unreliable (`0031` UX notes): nothing in `0172` depends on it; `0175` criterion 12 is the only Alt gesture in the Node tool.
+- **Alt on Linux** is unreliable (`0031` UX notes): nothing in `0172` depends on it; `0175` criteria 23 to 28 are the only Alt gesture in the Node tool.
 
 ## Findings after the demo (PR #588, UX review, product owner 2026-12-06)
 
