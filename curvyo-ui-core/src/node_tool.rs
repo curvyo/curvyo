@@ -22,7 +22,7 @@ use axis_drag::{DragLock, NO_DISPLACEMENT_MM};
 use crate::axis_lock::Axis;
 use crate::hit_test::{Hit, hit_test};
 use crate::segment_bend::{BendResolution, SegmentBend};
-use crate::{AnchorIdMinter, Modifiers, NodeMarquee, NodeSelection, SelectionCombine};
+use crate::{AnchorIdMinter, Modifiers, NodeLasso, NodeMarquee, NodeSelection, SelectionCombine};
 
 /// The three hit-test tolerances the node tool needs — 8px node, 16px
 /// handle, 4px segment per `docs/design-system.md` (the handle radius
@@ -188,6 +188,9 @@ enum Drag {
     /// A press on nothing: a click until it leaves the drag threshold, then a node marquee
     /// (`specs/0053-node-marquee-selection/` criteria 1, 12).
     Marquee(NodeMarquee),
+    /// A press on nothing with Alt held at the press: a click until it leaves the drag
+    /// threshold, then a lasso (`specs/0175-editing-basics/` criterion 23).
+    Lasso(NodeLasso),
 }
 
 /// What [`NodeTool::live_drag`] resolves a drag in flight to — mirrors
@@ -347,6 +350,20 @@ impl NodeTool {
         tolerances: HitTolerances,
         shift: bool,
     ) -> PointerDownOutcome {
+        self.pointer_down_with_alt(paths, point, tolerances, shift, false)
+    }
+
+    /// [`NodeTool::pointer_down`] with the Alt key as it was at the press: on nothing it arms a
+    /// lasso instead of the marquee (`specs/0175-editing-basics/` criterion 23); on a node,
+    /// handle or segment it has no effect (criterion 28).
+    pub fn pointer_down_with_alt(
+        &mut self,
+        paths: &[PathSnapshot],
+        point: Point,
+        tolerances: HitTolerances,
+        shift: bool,
+        alt: bool,
+    ) -> PointerDownOutcome {
         match hit_test(
             paths,
             &self.selection,
@@ -387,7 +404,11 @@ impl NodeTool {
                 PointerDownOutcome::Segment
             }
             None => {
-                self.drag = Drag::Marquee(NodeMarquee::new(point));
+                self.drag = if alt {
+                    Drag::Lasso(NodeLasso::new(point, tolerances.drag_threshold))
+                } else {
+                    Drag::Marquee(NodeMarquee::new(point))
+                };
                 PointerDownOutcome::Missed
             }
         }
@@ -684,7 +705,7 @@ impl NodeTool {
         snap_offset: Vec2,
     ) -> Option<LiveNodeDrag> {
         match &self.drag {
-            Drag::None | Drag::Marquee(_) => None,
+            Drag::None | Drag::Marquee(_) | Drag::Lasso(_) => None,
             Drag::Bend(bend) => bend
                 .resolve(cursor.translated(snap_offset), shift)
                 .map(LiveNodeDrag::Bend),
@@ -735,6 +756,7 @@ impl NodeTool {
         match &mut self.drag {
             Drag::Bend(bend) => bend.pointer_moved(point, shift),
             Drag::Marquee(marquee) => marquee.pointer_moved(paths, point, drag_threshold),
+            Drag::Lasso(lasso) => lasso.pointer_moved(paths, point),
             Drag::Nodes { lock, .. } | Drag::Handle { lock, .. } => lock.note(point, shift),
             Drag::None => {}
         }
@@ -746,6 +768,15 @@ impl NodeTool {
     pub const fn marquee(&self) -> Option<&NodeMarquee> {
         match &self.drag {
             Drag::Marquee(marquee) => Some(marquee),
+            _ => None,
+        }
+    }
+
+    /// The node lasso in flight, armed or not (`specs/0175-editing-basics/` criteria 23, 25).
+    #[must_use]
+    pub const fn lasso(&self) -> Option<&NodeLasso> {
+        match &self.drag {
+            Drag::Lasso(lasso) => Some(lasso),
             _ => None,
         }
     }
@@ -785,6 +816,17 @@ impl NodeTool {
                 if marquee.armed() {
                     let combine = SelectionCombine::from_modifiers(modifiers.shift, modifiers.ctrl);
                     self.selection.apply(combine, marquee.inside());
+                    return PointerUpOutcome::NodesSelected;
+                }
+                if !modifiers.shift && !modifiers.ctrl {
+                    self.selection.clear();
+                }
+                PointerUpOutcome::NoOp
+            }
+            Drag::Lasso(lasso) => {
+                if lasso.armed() {
+                    let combine = SelectionCombine::from_modifiers(modifiers.shift, modifiers.ctrl);
+                    self.selection.apply(combine, lasso.inside());
                     return PointerUpOutcome::NodesSelected;
                 }
                 if !modifiers.shift && !modifiers.ctrl {
