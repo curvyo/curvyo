@@ -21,6 +21,8 @@ import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 
 import type { NodeToolbarState } from "@/hooks/useEditorSession";
 import { ClosePathGroup } from "@/components/ClosePathGroup";
+import { PositionGroup } from "@/components/PositionGroup";
+import type { NodePositionApi } from "@/hooks/useNodePosition";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useActionNotice } from "@/hooks/useActionNotice";
 import { CENTRE_LINES_LABEL, focusCentreLinesBar } from "@/lib/centreLinesText";
@@ -192,6 +194,8 @@ interface NodeToolbarProps {
   /** The pen window's subset (`specs/0158-pen-display` UX 10.3): 48 px buttons, no Delete node
    * (the rail's Delete does it). */
   pen?: boolean;
+  /** The X and Y fields (`0172` criterion 81); not in the pen window's bar. */
+  position?: { api: NodePositionApi; onReturnFocus: () => void };
 }
 
 /**
@@ -212,6 +216,7 @@ export function NodeToolbar({
   centreLines,
   widthEdit,
   pen = false,
+  position,
 }: NodeToolbarProps) {
   const size = pen ? "size-12" : "size-7";
   const { notice, show } = useActionNotice(tool, selectionCount, () => {});
@@ -354,6 +359,7 @@ export function NodeToolbar({
         )}
       </div>
 
+      {position && !pen ? <PositionGroup api={position.api} onReturnFocus={position.onReturnFocus} /> : null}
       <DirectionGroup direction={actions.direction} size={size} />
       {actions.reduce ? <ReduceGroup reduce={actions.reduce} size={size} /> : null}
       {centreLines ? (

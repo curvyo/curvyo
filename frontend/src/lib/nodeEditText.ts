@@ -289,3 +289,33 @@ export function smartNoticeText(counts: SkippedCounts & { unchanged: number; cor
 export function smartTooltipNote(enabled: boolean): string {
   return enabled ? "Removes a share of the nodes, corners kept." : "Select a path.";
 }
+
+/** The X and Y fields of the Node bar (`0172` UX notes 18.1, 23.3). */
+export const POSITION_NUMBER_MESSAGE = "Enter a number";
+export const POSITION_FAR_MESSAGE = "Too far from the document.";
+export const POSITION_DIMMED_NOTE = "Select a node.";
+
+/** The accessible name of the X or Y field: "Node X, millimetres". */
+export function positionFieldName(axis: "x" | "y", unitWord: string): string {
+  return `Node ${axis.toUpperCase()}, ${unitWord}`;
+}
+
+/** The tooltip's muted line for several nodes: "Centre of 3 nodes."; `null` for one or none. */
+export function positionCentreNote(count: number): string | null {
+  return count > 1 ? `Centre of ${count} nodes.` : null;
+}
+
+/** `aria-description` with several nodes: "Centre of 3 selected nodes". */
+export function positionDescription(count: number): string | undefined {
+  return count > 1 ? `Centre of ${count} selected nodes` : undefined;
+}
+
+/** The message under a refused X or Y text; `null` for an answer that is no refusal. */
+export function positionRefusalText(result: string): string | null {
+  if (result === "invalid:number") return POSITION_NUMBER_MESSAGE;
+  if (result === "invalid:far") return POSITION_FAR_MESSAGE;
+  return null;
+}
+
+/** The canvas description in the Node tool (screen readers only, `0172` UX notes 18.4). */
+export const NODE_CANVAS_DESCRIPTION = "Tab moves between nodes. Enter edits the position.";

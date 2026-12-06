@@ -45,6 +45,7 @@ import { usePenCue } from "@/hooks/usePenCue";
 import type { DroppedFiles } from "@/hooks/useProject";
 import { cursorForHint } from "@/lib/cursors";
 import { focusMode, useFocusMode } from "@/hooks/useFocusPoint";
+import { NODE_CANVAS_DESCRIPTION } from "@/lib/nodeEditText";
 import { isClick } from "@/lib/focusPoint";
 import { isContextMenuKey } from "@/lib/centreLinesText";
 import { type Rect, placeReadout } from "@/lib/readoutPlacement";
@@ -152,6 +153,7 @@ export function Canvas({
       ref={editor.containerRef}
       {...drop.handlers}
       tabIndex={0}
+      aria-description={editor.tool === "node" ? NODE_CANVAS_DESCRIPTION : undefined}
       onKeyDown={(event) => {
         // Escape ends the Focus point mode before the selection clears (W64), one step per press.
         if (event.key === "Escape" && focusMode.get()) {
