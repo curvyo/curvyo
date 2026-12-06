@@ -21,7 +21,7 @@ pub(crate) fn fingerprint(graph: &Sketch) -> Result<String, String> {
     let mut hash = Sha256::new();
     hash.update(b"curvyo-sketch-intent-v1\0");
     hash.update(bytes);
-    Ok(format!("{:x}", hash.finalize()))
+    Ok(crate::container_share::hex(hash.finalize().as_slice()))
 }
 
 pub(crate) fn atomic<T: DeserializeOwned>(map: &LoroMap, key: &str) -> Result<T, String> {
