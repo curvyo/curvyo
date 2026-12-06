@@ -69,7 +69,7 @@ test("the slider stops at the reachable maximum", () => {
 
 test("the readout names nodes, deviation and the reachable maximum", () => {
   assert.deepEqual(smartReadoutParts(FACTS), ["Nodes 240 to 168", "Max deviation 0.120 mm"]);
-  assert.deepEqual(smartReadoutParts({ ...FACTS, floorNodes: 3 }), ["Nodes 240 to 168", "Max deviation 0.120 mm", "Reaches 40 nodes"]);
+  assert.deepEqual(smartReadoutParts({ ...FACTS, floorNodes: 3 }), ["Nodes 240 to 168", "Max deviation 0.120 mm", "Reaches 40 nodes (crossing)"]);
   assert.deepEqual(smartReadoutParts({ ...FACTS, cornersRemoved: 2, nodesAfter: 3, reachableNodes: 3, floorNodes: 3 }), ["Nodes 240 to 3", "Max deviation 0.120 mm", "2 corners had to be removed."]);
   assert.deepEqual(smartReadoutParts({ ...FACTS, unchanged: 2 }), ["Nodes 240 to 168", "Max deviation 0.120 mm", "2 unchanged"]);
 });

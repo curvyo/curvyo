@@ -4,7 +4,7 @@
 use curvyo_document_core::{
     AnchorId, AnchorKind, Document, NewAnchor, NodeId, OutlineRewrite, PathRewrite,
 };
-use curvyo_geometry_core::{OutlineTriple, Simplified, SimplifyOutline};
+use curvyo_geometry_core::{OutlineTriple, Simplified, SimplifyOutline, UnchangedReason};
 
 use crate::anchor_id_minter::AnchorIdMinter;
 use crate::reverse_plan::inert;
@@ -46,6 +46,10 @@ pub struct SimplifyPlan {
     pub max_deviation_mm: f64,
     /// Paths that lose no node.
     pub unchanged: usize,
+    /// Of those, paths kept because the area would change (criterion 95).
+    pub unchanged_area: usize,
+    /// Of those, paths kept because the result would cross itself (criterion 95).
+    pub unchanged_crossing: usize,
     /// The new outlines (changed ones only) as nodes with relative handles, and whether each is
     /// closed, for the preview.
     pub drawn: Vec<(Vec<OutlineTriple>, bool)>,
@@ -130,10 +134,29 @@ impl SimplifyInput {
     /// The rewrites for the geometry `results` (one per outline), minting ids for new nodes.
     #[must_use]
     pub fn plan(&self, results: &[Simplified], minter: &mut AnchorIdMinter) -> SimplifyPlan {
+        self.plan_with_reasons(results, &[], minter)
+    }
+
+    /// [`plan`](Self::plan) with the geometry's reason per outline, so the plan can count why
+    /// paths stayed (criterion 95); a missing reason is "nothing to remove".
+    #[must_use]
+    pub fn plan_with_reasons(
+        &self,
+        results: &[Simplified],
+        reasons: &[UnchangedReason],
+        minter: &mut AnchorIdMinter,
+    ) -> SimplifyPlan {
         let mut plan = SimplifyPlan::default();
+        let mut kept: Vec<(NodeId, UnchangedReason)> = Vec::new();
         let mut changed_paths: Vec<NodeId> = Vec::new();
         let mut paths: Vec<NodeId> = Vec::new();
-        for ((target, outline), result) in self.targets.iter().zip(&self.outlines).zip(results) {
+        for (index, ((target, outline), result)) in self
+            .targets
+            .iter()
+            .zip(&self.outlines)
+            .zip(results)
+            .enumerate()
+        {
             if !paths.contains(&target.path) {
                 paths.push(target.path);
             }
@@ -144,6 +167,11 @@ impl SimplifyInput {
             } = result
             else {
                 plan.nodes_after += outline.anchors.len();
+                let reason = reasons
+                    .get(index)
+                    .copied()
+                    .unwrap_or(UnchangedReason::NothingToRemove);
+                kept.push((target.path, reason));
                 continue;
             };
             plan.nodes_after += nodes.len();
@@ -187,6 +215,19 @@ impl SimplifyInput {
             }
         }
         plan.unchanged = paths.len() - changed_paths.len();
+        // A path that stayed says why: the area guard first, then the crossing guard.
+        for path in paths.iter().filter(|p| !changed_paths.contains(p)) {
+            let of_path = kept.iter().filter(|(p, _)| p == path).map(|(_, r)| *r);
+            let reason = of_path
+                .clone()
+                .find(|r| *r == UnchangedReason::AreaGuard)
+                .or_else(|| of_path.clone().find(|r| *r == UnchangedReason::Crossing));
+            match reason {
+                Some(UnchangedReason::AreaGuard) => plan.unchanged_area += 1,
+                Some(_) => plan.unchanged_crossing += 1,
+                None => {}
+            }
+        }
         plan
     }
 }
@@ -249,6 +290,29 @@ mod tests {
         assert_eq!(document.own_steps().len(), before + 1);
         assert!(document.path(a).unwrap().anchors.len() < 200);
         assert_eq!(document.path(locked).unwrap().anchors.len(), 200);
+    }
+
+    /// Criterion 95: paths that stay are counted by the reason the geometry gave.
+    #[test]
+    fn unchanged_paths_are_counted_by_reason() {
+        let document = Document::new(1);
+        let (a, b, c) = (
+            wavy(&document, 1000, false),
+            wavy(&document, 2000, false),
+            wavy(&document, 3000, false),
+        );
+        let input = SimplifyInput::collect(&document, &[a, b, c], &[]);
+        let results = vec![Simplified::Unchanged; 3];
+        let reasons = [
+            UnchangedReason::AreaGuard,
+            UnchangedReason::Crossing,
+            UnchangedReason::NothingToRemove,
+        ];
+        let plan = input.plan_with_reasons(&results, &reasons, &mut AnchorIdMinter::new(9));
+        assert_eq!(
+            (plan.unchanged, plan.unchanged_area, plan.unchanged_crossing),
+            (3, 1, 1)
+        );
     }
 
     #[test]

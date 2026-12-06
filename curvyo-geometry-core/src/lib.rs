@@ -116,7 +116,7 @@ pub use path_order::{
 pub use path_reduce::{ReductionJob, ReductionOptions, ReductionOrder, reduce_order};
 pub use path_simplify::{
     Progress, Simplified, SimplifiedNode, SimplifyJob, SimplifyOptions, SimplifyOutline,
-    simplify_outlines,
+    UnchangedReason, simplify_outlines,
 };
 pub use pattern::{
     PATTERN_MAX_PIECES, PATTERN_MAX_WORK, PATTERN_NOTE_PIECES, PatternError, PatternFrame,

@@ -124,6 +124,10 @@ pub struct SimplifyStateView {
     pub max_deviation_mm: f64,
     /// Paths that lose no node.
     pub unchanged: u32,
+    /// Of those, kept because the area would change.
+    pub unchanged_area: u32,
+    /// Of those, kept because the result would cross itself.
+    pub unchanged_crossing: u32,
     /// Locked paths skipped.
     pub locked: u32,
     /// Hidden paths skipped.
@@ -278,6 +282,8 @@ impl WasmSession {
             nodes_after: saturating_u32(state.nodes_after),
             max_deviation_mm: state.max_deviation_mm,
             unchanged: saturating_u32(state.unchanged),
+            unchanged_area: saturating_u32(state.unchanged_area),
+            unchanged_crossing: saturating_u32(state.unchanged_crossing),
             locked: saturating_u32(state.locked),
             hidden: saturating_u32(state.hidden),
             not_paths: saturating_u32(state.not_paths),

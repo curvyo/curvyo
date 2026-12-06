@@ -15,6 +15,7 @@ import {
   simplifyNoticeText,
   simplifyTooltipNote,
   unchangedReadout,
+  unchangedReasonReadouts,
 } from "../src/lib/nodeEditText.ts";
 
 const chord = { key: "l", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, repeat: false };
@@ -91,4 +92,12 @@ test("the readouts take the display unit's text", () => {
   const inches = { symbol: "in", text: (mm: number) => (mm / 25.4).toFixed(4), parse: () => null };
   assert.equal(deviationReadout(0.1, inches), "Max deviation 0.0039 in");
   assert.equal(deviationReadout(0.07), "Max deviation 0.070 mm");
+});
+
+test("a kept path says why (criterion 95)", () => {
+  const some = { unchanged: 3, area: 2, crossing: 1, nothingChanged: false };
+  assert.deepEqual(unchangedReasonReadouts(some), ["2 unchanged: the area would change", "1 unchanged: it would cross itself"]);
+  assert.deepEqual(unchangedReasonReadouts({ unchanged: 1, area: 1, crossing: 0, nothingChanged: true }), ["Unchanged: the area would change"]);
+  assert.deepEqual(unchangedReasonReadouts({ unchanged: 2, area: 0, crossing: 0, nothingChanged: false }), ["2 unchanged"]);
+  assert.deepEqual(unchangedReasonReadouts({ unchanged: 0, area: 0, crossing: 0, nothingChanged: false }), []);
 });

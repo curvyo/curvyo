@@ -74,6 +74,24 @@ export function unchangedReadout(unchanged: number): string | null {
   return unchanged > 0 ? `${unchanged} unchanged` : null;
 }
 
+/** The Simplify readout items for paths that stayed, each reason its own item (criterion 95):
+ * "2 unchanged: the area would change", "1 unchanged: it would cross itself", the rest "3 unchanged".
+ * With one path that did not change at all it reads "Unchanged: the area would change". */
+export function unchangedReasonReadouts(counts: { unchanged: number; area: number; crossing: number; nothingChanged: boolean }): string[] {
+  const other = counts.unchanged - counts.area - counts.crossing;
+  const only = counts.unchanged === 1 && counts.nothingChanged;
+  const items: string[] = [];
+  const item = (count: number, reason: string | null) => {
+    if (count <= 0) return;
+    const lead = only ? "Unchanged" : `${count} unchanged`;
+    items.push(reason === null ? lead : `${lead}: ${reason}`);
+  };
+  item(counts.area, "the area would change");
+  item(counts.crossing, "it would cross itself");
+  item(other, null);
+  return items;
+}
+
 /** The notice after Apply: only skipped or unchanged items, "2 unchanged, 1 locked skipped"; `null`
  * for a clean Apply (the numbers were in the bar). */
 export function simplifyNoticeText(counts: SkippedCounts & { unchanged: number }): string | null {
@@ -248,7 +266,7 @@ export function smartReadoutParts(facts: SmartReadoutFacts, length?: BarLength):
   const parts: string[] = [];
   if (facts.nodesAfter === facts.nodesBefore) parts.push("Nothing to do");
   else parts.push(nodesReadout(facts.nodesBefore, facts.nodesAfter), deviationReadout(facts.maxDeviationMm, length));
-  if (facts.reachableNodes > facts.floorNodes) parts.push(`Reaches ${facts.reachableNodes} nodes`);
+  if (facts.reachableNodes > facts.floorNodes) parts.push(`Reaches ${facts.reachableNodes} nodes (crossing)`);
   const corners = cornersRemovedReadout(facts.cornersRemoved);
   if (corners !== null) parts.push(corners);
   if (facts.onlyCorners) parts.push(`All nodes are corners at ${facts.cornerDegrees}°.`);
