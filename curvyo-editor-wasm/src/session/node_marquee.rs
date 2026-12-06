@@ -5,8 +5,8 @@
 use curvyo_document_core::{AnchorId, NodeId, PathSnapshot, Point};
 use curvyo_render_core::MarqueeOverlay;
 use curvyo_ui_core::{
-    Modifiers, NodePointerUpOutcome, NodeSelection, SelectionCombine, hit_test, hit_test_object,
-    node_marquee_legend_text, nodes_selected_announcement,
+    Modifiers, NodeLasso, NodeMarquee, NodePointerUpOutcome, NodeSelection, SelectionCombine,
+    hit_test, hit_test_object, node_marquee_legend_text, nodes_selected_announcement,
 };
 
 use super::keys::KeyOutcome;
@@ -152,8 +152,8 @@ impl Session {
     pub(super) fn node_ringed_nodes(&self) -> Vec<(NodeId, AnchorId)> {
         self.node
             .marquee()
-            .map(|marquee| marquee.inside())
-            .or_else(|| self.node.lasso().map(|lasso| lasso.inside()))
+            .map(NodeMarquee::inside)
+            .or_else(|| self.node.lasso().map(NodeLasso::inside))
             .map(<[_]>::to_vec)
             .unwrap_or_default()
     }

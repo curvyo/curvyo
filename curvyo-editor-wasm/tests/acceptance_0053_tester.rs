@@ -365,30 +365,31 @@ fn ac8_ctrl_leaves_a_segment_selection_and_empty_remove_changes_nothing() {
 }
 
 #[test]
-fn ac5_ctrl_wins_over_shift_and_alt_has_no_effect_of_its_own() {
+fn ac5_ctrl_wins_over_shift_and_alt_after_the_press_has_no_effect_of_its_own() {
     let mut s = base();
     preselect_two_in_p1(&mut s);
     marquee(&mut s, (150., 50.), (250., 150.), SHIFT_CTRL);
     assert_eq!(selected_ids(&mut s), ids(&[(1, 0)]), "Shift+Ctrl removes");
 
-    for (m, expect) in [
-        (ALT, ids(&[(3, 0), (3, 1), (3, 2), (3, 3)])),
-        (
-            (true, false, true),
-            ids(&[(1, 0), (1, 1), (3, 0), (3, 1), (3, 2), (3, 3)]),
-        ),
-        (ALT_CTRL, ids(&[(1, 0)])),
-    ] {
-        let mut s = base();
-        preselect_two_in_p1(&mut s);
-        let b = if m == ALT_CTRL {
-            ((150., 50.), (250., 150.))
-        } else {
-            ((80., 280.), (220., 420.))
-        };
-        marquee(&mut s, b.0, b.1, m);
-        assert_eq!(selected_ids(&mut s), expect, "{m:?}");
-    }
+    // Since `0175` criterion 23 (Frage 557 A) Alt held at the press arms the closed-area lasso
+    // (`node_lasso_tests` in the session): the box rows of the old Alt cases no longer apply.
+    // Alt that comes only after the press has no effect of its own: the box still replaces.
+    let mut s = base();
+    preselect_two_in_p1(&mut s);
+    drag(&mut s, pt(80., 280.), pt(220., 420.), NONE, ALT);
+    assert_eq!(
+        selected_ids(&mut s),
+        ids(&[(3, 0), (3, 1), (3, 2), (3, 3)]),
+        "Alt after the press: the box"
+    );
+    let mut s = base();
+    preselect_two_in_p1(&mut s);
+    drag(&mut s, pt(150., 50.), pt(250., 150.), NONE, ALT_CTRL);
+    assert_eq!(
+        selected_ids(&mut s),
+        ids(&[(1, 0)]),
+        "Alt after the press, Ctrl removes"
+    );
 }
 
 #[test]

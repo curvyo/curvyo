@@ -38,8 +38,8 @@ fn node_session(d: &Document, path: NodeId) -> Session {
 fn key(s: &mut Session, key: &str, ctrl: bool, shift: bool) -> KeyOutcome {
     s.key_down(KeyInput {
         key,
-        ctrl,
         shift,
+        ctrl,
         ..KeyInput::default()
     })
 }
@@ -186,8 +186,13 @@ fn nothing_selected_and_single_nodes_leave_the_clipboard_alone() {
 #[test]
 fn a_run_and_a_single_node_copy_the_run_and_count_the_single() {
     let d = Document::new(1);
-    let anchors: Vec<NewAnchor> = (0..5)
-        .map(|i| NewAnchor::corner(AnchorId::new(1, i), pt(100.0 * i as f64, 0.0)))
+    let anchors: Vec<NewAnchor> = (0_u32..5)
+        .map(|i| {
+            NewAnchor::corner(
+                AnchorId::new(1, u64::from(i)),
+                pt(100.0 * f64::from(i), 0.0),
+            )
+        })
         .collect();
     let path = d.create_path(&anchors, false);
     let mut s = node_session(&d, path);
@@ -355,7 +360,7 @@ fn ctrl_d_in_the_node_tool_duplicates_the_object_and_drops_the_node_selection() 
         "the object, never nodes"
     );
     assert_eq!(snapshot(&s, path).anchors.len(), 4);
-    assert!(s.node.selection().node_pairs().is_empty());
+    assert_eq!(s.node.selection().node_pairs(), &[]);
     assert_ne!(s.selection.ids()[0], path, "the copy is selected");
 }
 

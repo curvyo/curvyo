@@ -13,8 +13,13 @@ fn pt(x: f64, y: f64) -> Point {
 /// Five nodes on a row at x = 0, 100, 200, 300, 400, far enough apart for the hit radius.
 fn session_with_row() -> (Session, NodeId) {
     let mut session = Session::new(1);
-    let anchors: Vec<NewAnchor> = (0..5)
-        .map(|i| NewAnchor::corner(AnchorId::new(1, i), pt(100.0 * i as f64, 0.0)))
+    let anchors: Vec<NewAnchor> = (0_u32..5)
+        .map(|i| {
+            NewAnchor::corner(
+                AnchorId::new(1, u64::from(i)),
+                pt(100.0 * f64::from(i), 0.0),
+            )
+        })
         .collect();
     let path = session.document.create_path(&anchors, false);
     session.set_tool(Tool::Node);

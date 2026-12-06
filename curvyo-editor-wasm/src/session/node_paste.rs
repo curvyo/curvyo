@@ -172,15 +172,12 @@ impl Session {
             }
             created
         });
-        match created {
-            Ok(_) => {
-                self.say("status", "", nodes_pasted_announcement(copy.node_count()));
-                true
-            }
-            Err(_) => {
-                self.say("refusal", PASTE_FAILED_NOTICE, "");
-                false
-            }
+        if created.is_ok() {
+            self.say("status", "", nodes_pasted_announcement(copy.node_count()));
+            true
+        } else {
+            self.say("refusal", PASTE_FAILED_NOTICE, "");
+            false
         }
     }
 }
