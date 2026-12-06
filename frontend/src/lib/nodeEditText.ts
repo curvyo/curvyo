@@ -480,3 +480,9 @@ export function cornerRoundNoticeText(counts: CornerRoundCounts, chamfer: boolea
   if (skipped.length > 0) sentences.push(`Skipped: ${skipped.join(", ")}.`);
   return sentences.length === 0 ? null : sentences.join(" ");
 }
+
+/** Whether an operation bar (Simplify, Smart simplify, Remove small paths, Round corners) is open
+ * (`specs/0172-node-edit-overhaul` criterion 98, UX notes D12): the canvas context menu stays closed. */
+export function operationBarOpen(bars: { simplify: boolean; smartSimplify: boolean; smallPaths: boolean; roundCorners: boolean }): boolean {
+  return bars.simplify || bars.smartSimplify || bars.smallPaths || bars.roundCorners;
+}

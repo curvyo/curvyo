@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { centreFieldStep } from "../src/lib/centreLinesText.ts";
-import { CORNER_ROUND_DEFAULT_MM, cornerLimitedReadout, cornerRoundField, cornerRoundNoticeText, cornerRoundReadoutParts, readoutIsWarning, roundCornersTooltipNote } from "../src/lib/nodeEditText.ts";
+import { CORNER_ROUND_DEFAULT_MM, operationBarOpen, cornerLimitedReadout, cornerRoundField, cornerRoundNoticeText, cornerRoundReadoutParts, readoutIsWarning, roundCornersTooltipNote } from "../src/lib/nodeEditText.ts";
 
 const counts = { rounded: 0, limited: 0, smallestLimitedMm: 0, tooShort: 0, notCorners: 0, shapesSkipped: 0 };
 
@@ -70,4 +70,12 @@ test("a clean Apply has no notice; a limit and skipped items are named", () => {
 test("the opener says why it is dimmed", () => {
   assert.equal(roundCornersTooltipNote(false), "Select a corner node.");
   assert.equal(roundCornersTooltipNote(true), "Rounds or chamfers the selected corners.");
+});
+
+test("the canvas context menu is gated off while any operation bar is open (criterion 98, D12)", () => {
+  const none = { simplify: false, smartSimplify: false, smallPaths: false, roundCorners: false };
+  assert.equal(operationBarOpen(none), false);
+  for (const bar of ["simplify", "smartSimplify", "smallPaths", "roundCorners"] as const) {
+    assert.equal(operationBarOpen({ ...none, [bar]: true }), true, bar);
+  }
 });
