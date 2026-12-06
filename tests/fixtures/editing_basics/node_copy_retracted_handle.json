@@ -1,0 +1,54 @@
+{
+  "subpaths": [
+    [
+      [
+        {
+          "point": {
+            "x": 100.0,
+            "y": 50.0
+          },
+          "handle_in": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "handle_out": {
+            "x": 5.0,
+            "y": -3.0
+          },
+          "kind": "corner"
+        },
+        {
+          "point": {
+            "x": 120.0,
+            "y": 50.0
+          },
+          "handle_in": {
+            "x": -5.0,
+            "y": 3.0
+          },
+          "handle_out": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "kind": "symmetric"
+        },
+        {
+          "point": {
+            "x": 140.0,
+            "y": 60.0
+          },
+          "handle_in": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "handle_out": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "kind": "corner"
+        }
+      ],
+      false
+    ]
+  ]
+}
