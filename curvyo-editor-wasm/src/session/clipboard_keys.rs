@@ -15,7 +15,7 @@ use super::keys::{KeyHint, KeyOutcome};
 use super::{Session, Tool};
 
 /// The sentence of a Pen with an unfinished path (`0050` criterion 53).
-const FINISH_PEN: &str = "Finish the path (Enter) or cancel it (Esc) first.";
+pub(super) const FINISH_PEN: &str = "Finish the path (Enter) or cancel it (Esc) first.";
 
 /// The selection split into what a key may act on and what it skips.
 struct Units {
@@ -60,7 +60,12 @@ impl Session {
         })
     }
 
-    fn say(&mut self, kind: &'static str, text: impl Into<String>, announce: impl Into<String>) {
+    pub(super) fn say(
+        &mut self,
+        kind: &'static str,
+        text: impl Into<String>,
+        announce: impl Into<String>,
+    ) {
         self.clip.notice = Some(ClipboardNotice {
             kind,
             text: text.into(),
@@ -69,7 +74,7 @@ impl Session {
     }
 
     /// Whether `id` or a node holding it is locked or hidden.
-    fn inert(&self, id: NodeId) -> (bool, bool) {
+    pub(super) fn inert(&self, id: NodeId) -> (bool, bool) {
         let (mut locked, mut hidden) = (false, false);
         let mut current = Some(id);
         for _ in 0..64 {
@@ -116,9 +121,23 @@ impl Session {
         None
     }
 
+    /// The marker of the copy being made: the page's, else one the session makes.
+    pub(super) fn next_copy_marker(&mut self) -> String {
+        self.clip.made += 1;
+        self.clip.copy_marker.take().unwrap_or_else(|| {
+            format!(
+                "curvyo-copy:{:016x}",
+                (self.clip.token << 32) | self.clip.made
+            )
+        })
+    }
+
     /// Ctrl+C: the selection's top-level units (locked and hidden left out and counted) are held
     /// as a snapshot; images alone are the `0087` picture copy (criterion 14).
     pub(super) fn copy_key(&mut self) -> KeyOutcome {
+        if self.copies_nodes() {
+            return self.copy_nodes_key();
+        }
         let units = self.selected_usable();
         if let Some(outcome) = self.nothing_to_do(&units, SkippedBy::Copy) {
             return outcome;
@@ -137,13 +156,7 @@ impl Session {
             self.say("refusal", "Could not copy. Nothing was copied.", "");
             return KeyOutcome::CopyRefused;
         };
-        self.clip.made += 1;
-        let marker = self.clip.copy_marker.take().unwrap_or_else(|| {
-            format!(
-                "curvyo-copy:{:016x}",
-                (self.clip.token << 32) | self.clip.made
-            )
-        });
+        let marker = self.next_copy_marker();
         self.clip.shared.set(ObjectCopy {
             fragment,
             source_token: self.clip.token,
@@ -191,8 +204,11 @@ impl Session {
     /// selected. Returns whether the document changed; a refusal writes nothing and leaves its
     /// notice for [`Session::take_clipboard_notice`].
     pub fn paste_held(&mut self) -> bool {
-        let _as_new = self.clip.armed.take();
+        let as_new = self.clip.armed.take().unwrap_or(false);
         let shared = self.clip.shared.clone();
+        if let Some((copy, _)) = shared.nodes() {
+            return self.paste_nodes(&copy, as_new);
+        }
         shared
             .with_objects(|copy| self.paste_copy(copy))
             .unwrap_or(false)
@@ -261,7 +277,7 @@ impl Session {
 
     /// "The layer Cut is locked. Nothing was pasted." when the layer new objects go into is
     /// locked or hidden (criterion 9).
-    fn target_layer_refusal(&self) -> Option<String> {
+    pub(super) fn target_layer_refusal(&self) -> Option<String> {
         let layer = self.draw_parent(None)?;
         let registers = self.document.node_registers(layer)?;
         let state = if registers.locked {

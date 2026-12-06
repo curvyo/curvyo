@@ -51,6 +51,8 @@ mod clones;
 mod close_path;
 mod cnc;
 mod corner_preview;
+#[cfg(test)]
+mod node_clipboard_tests;
 mod node_divide;
 mod node_keep_shape;
 #[cfg(test)]
@@ -141,6 +143,7 @@ mod move_indicators;
 mod navigation;
 mod node;
 mod node_marquee;
+mod node_paste;
 mod node_position;
 mod node_tab_walk;
 mod nudge;

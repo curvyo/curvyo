@@ -14,6 +14,12 @@ pub const PASTE_FAILED_NOTICE: &str = "Could not paste. Nothing was changed.";
 pub const PASTE_TOO_BIG_NOTICE: &str =
     "The pictures and fonts would take the project over its limit. Nothing was pasted.";
 
+/// A node copy with no run of two neighbouring selected nodes (criterion 31).
+pub const NODE_COPY_NEED_TWO_NOTICE: &str = "Select at least two connected nodes.";
+/// A node copy that left out nodes of Spiro, B-spline or width-profile paths (criterion 30).
+pub const NODE_COPY_UNSUPPORTED_NOTICE: &str =
+    "Nodes of Spiro, B-spline and width paths were not copied.";
+
 /// What a copy or a duplicate does, for the sentences about what it skipped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SkippedBy {
@@ -88,6 +94,36 @@ pub fn target_refusal_notice(kind: &str, name: &str, state: &str) -> String {
     }
 }
 
+/// `"2 single nodes were not copied."` (criterion 31); `None` when none was left out.
+#[must_use]
+pub fn single_nodes_notice(count: usize) -> Option<String> {
+    match count {
+        0 => None,
+        1 => Some("1 single node was not copied.".to_owned()),
+        n => Some(format!("{n} single nodes were not copied.")),
+    }
+}
+
+fn nodes(count: usize) -> String {
+    if count == 1 {
+        "1 node".to_owned()
+    } else {
+        format!("{count} nodes")
+    }
+}
+
+/// What the screen reader hears after a node copy.
+#[must_use]
+pub fn nodes_copied_announcement(count: usize) -> String {
+    format!("Copied {}.", nodes(count))
+}
+
+/// What the screen reader hears after nodes were pasted into an object or as a new object.
+#[must_use]
+pub fn nodes_pasted_announcement(count: usize) -> String {
+    format!("Pasted {}.", nodes(count))
+}
+
 /// What the screen reader hears after a copy (UX notes section 8).
 #[must_use]
 pub fn copied_announcement(count: usize) -> String {
@@ -153,6 +189,21 @@ mod tests {
             target_refusal_notice("path", "", "hidden"),
             "The path is hidden. Nothing was pasted."
         );
+    }
+
+    #[test]
+    fn single_nodes_are_counted_in_the_ux_sentences() {
+        assert_eq!(single_nodes_notice(0), None);
+        assert_eq!(
+            single_nodes_notice(1).unwrap(),
+            "1 single node was not copied."
+        );
+        assert_eq!(
+            single_nodes_notice(2).unwrap(),
+            "2 single nodes were not copied."
+        );
+        assert_eq!(nodes_copied_announcement(1), "Copied 1 node.");
+        assert_eq!(nodes_pasted_announcement(5), "Pasted 5 nodes.");
     }
 
     #[test]

@@ -285,6 +285,11 @@ impl NodeTool {
         self.selection.select_nodes(pairs);
     }
 
+    /// Makes `pair` the active node (where Tab goes on from) when it is selected.
+    pub fn set_active_node(&mut self, pair: (NodeId, curvyo_document_core::AnchorId)) {
+        self.selection.set_active(pair);
+    }
+
     /// Selects exactly this node and makes it the active one (the node Tab walk).
     pub fn select_single_node(&mut self, path: NodeId, anchor: curvyo_document_core::AnchorId) {
         self.selection.select_single_node(path, anchor);
