@@ -14,6 +14,7 @@ import { applyCncTools, cncToolsReady } from "@/lib/cncToolsFile";
 import { applyMachineProfiles, machineProfilesReady } from "@/lib/machineProfilesFile";
 import { applyMaterials, materialFilesReady } from "@/lib/materialsFile";
 import { applyFormats, formatsFileReady } from "@/lib/formatsFile";
+import { applyPreferences, preferencesFileReady } from "@/lib/preferencesFile";
 import init, {
   WasmClipboard,
   WasmSession,
@@ -81,6 +82,7 @@ export async function createSession(): Promise<WasmSession> {
   await generatorPresetsReady();
   await cncToolsReady();
   await materialFilesReady();
+  await preferencesFileReady();
   const session = new WasmSession(mintPeerId());
   applyFormats(session);
   applyExtensions(session);
@@ -88,6 +90,7 @@ export async function createSession(): Promise<WasmSession> {
   applyGeneratorPresets(session);
   applyCncTools(session);
   applyMaterials(session);
+  applyPreferences(session);
   shareWindowClipboard(session);
   return session;
 }
@@ -112,6 +115,7 @@ export async function openSession(bytes: Uint8Array): Promise<WasmSession> {
   await generatorPresetsReady();
   await cncToolsReady();
   await materialFilesReady();
+  await preferencesFileReady();
   const session = WasmSession.open(mintPeerId(), bytes);
   applyFormats(session);
   applyExtensions(session);
@@ -119,6 +123,7 @@ export async function openSession(bytes: Uint8Array): Promise<WasmSession> {
   applyGeneratorPresets(session);
   applyCncTools(session);
   applyMaterials(session);
+  applyPreferences(session);
   shareWindowClipboard(session);
   return session;
 }
@@ -134,6 +139,7 @@ export async function openRecoveredSession(bytes: Uint8Array): Promise<WasmSessi
   await generatorPresetsReady();
   await cncToolsReady();
   await materialFilesReady();
+  await preferencesFileReady();
   const session = WasmSession.open_recovered(mintPeerId(), bytes);
   applyFormats(session);
   applyExtensions(session);
@@ -141,6 +147,7 @@ export async function openRecoveredSession(bytes: Uint8Array): Promise<WasmSessi
   applyGeneratorPresets(session);
   applyCncTools(session);
   applyMaterials(session);
+  applyPreferences(session);
   shareWindowClipboard(session);
   return session;
 }
@@ -157,6 +164,7 @@ export async function openFileSession(bytes: Uint8Array, fileName: string): Prom
   await generatorPresetsReady();
   await cncToolsReady();
   await materialFilesReady();
+  await preferencesFileReady();
   const session = WasmSession.open_file(mintPeerId(), bytes, fileName);
   applyFormats(session);
   applyExtensions(session);
@@ -164,6 +172,7 @@ export async function openFileSession(bytes: Uint8Array, fileName: string): Prom
   applyGeneratorPresets(session);
   applyCncTools(session);
   applyMaterials(session);
+  applyPreferences(session);
   shareWindowClipboard(session);
   return session;
 }
