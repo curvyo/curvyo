@@ -79,6 +79,17 @@ pub enum Simplified {
     },
 }
 
+/// Why an outline stayed as it is (`0172` criterion 95).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnchangedReason {
+    /// It could not lose a node (too few nodes, or every node is protected).
+    NothingToRemove,
+    /// The simplified shape would have moved the area too far.
+    AreaGuard,
+    /// The simplified shape would have crossed itself.
+    Crossing,
+}
+
 /// Whether a job has more to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Progress {
@@ -115,6 +126,8 @@ pub struct SimplifyJob {
     /// The crossing guard, in stages.
     guard: Option<Guard>,
     result: Option<Vec<Simplified>>,
+    /// Why each outline would stay, by outline; read only for the unchanged ones.
+    reasons: Vec<UnchangedReason>,
 }
 
 /// The stages after an outline's runs are joined: the area guard of a closed outline, the two
@@ -179,6 +192,7 @@ impl SimplifyJob {
             .iter()
             .map(|o| corner_flags(o, options.corner_degrees))
             .collect();
+        let outline_count = outlines.len();
         let mut chunks = Vec::new();
         let mut runs = Vec::new();
         for (index, outline) in outlines.iter().enumerate() {
@@ -200,6 +214,7 @@ impl SimplifyJob {
             tail: None,
             guard: None,
             result: None,
+            reasons: vec![UnchangedReason::NothingToRemove; outline_count],
         }
     }
 
@@ -279,6 +294,13 @@ impl SimplifyJob {
     #[must_use]
     pub fn finish(self) -> Option<Vec<Simplified>> {
         self.result
+    }
+
+    /// The result and, per outline, why it stayed as it is (meaningful for `Unchanged` ones).
+    #[must_use]
+    pub fn finish_with_reasons(self) -> Option<(Vec<Simplified>, Vec<UnchangedReason>)> {
+        let reasons = self.reasons;
+        self.result.map(|result| (result, reasons))
     }
 
     /// The tangent through node `k` of outline `o`: the arriving and leaving directions averaged.
@@ -363,6 +385,7 @@ impl SimplifyJob {
                 if keeps_area(outline, &tail.nodes, tol) {
                     tail.stage = TailStage::OldPolyline;
                 } else {
+                    self.reasons[tail.index] = UnchangedReason::AreaGuard;
                     self.joined.push(Simplified::Unchanged);
                     return;
                 }
@@ -476,6 +499,7 @@ impl SimplifyJob {
                 for (i, result) in self.joined.iter_mut().enumerate() {
                     if *result != Simplified::Unchanged && after[i] > before[i] {
                         *result = Simplified::Unchanged;
+                        self.reasons[i] = UnchangedReason::Crossing;
                         changed = true;
                     }
                 }

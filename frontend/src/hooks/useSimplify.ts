@@ -12,6 +12,8 @@ export interface SimplifyView {
   nodesAfter: number;
   maxDeviationMm: number;
   unchanged: number;
+  unchangedArea: number;
+  unchangedCrossing: number;
 }
 
 const CLOSED: SimplifyView = {
@@ -22,6 +24,8 @@ const CLOSED: SimplifyView = {
   nodesAfter: 0,
   maxDeviationMm: 0,
   unchanged: 0,
+  unchangedArea: 0,
+  unchangedCrossing: 0,
 };
 
 export interface SimplifyApi {
@@ -38,7 +42,7 @@ export interface SimplifyApi {
 }
 
 function same(a: SimplifyView, b: SimplifyView): boolean {
-  return a.open === b.open && a.working === b.working && a.toleranceMm === b.toleranceMm && a.nodesBefore === b.nodesBefore && a.nodesAfter === b.nodesAfter && a.maxDeviationMm === b.maxDeviationMm && a.unchanged === b.unchanged;
+  return a.open === b.open && a.working === b.working && a.toleranceMm === b.toleranceMm && a.nodesBefore === b.nodesBefore && a.nodesAfter === b.nodesAfter && a.maxDeviationMm === b.maxDeviationMm && a.unchanged === b.unchanged && a.unchangedArea === b.unchangedArea && a.unchangedCrossing === b.unchangedCrossing;
 }
 
 /**
@@ -62,6 +66,8 @@ export function useSimplify(getSession: () => WasmSession | null, onChange: () =
       nodesAfter: state.nodes_after,
       maxDeviationMm: state.max_deviation_mm,
       unchanged: state.unchanged,
+      unchangedArea: state.unchanged_area,
+      unchangedCrossing: state.unchanged_crossing,
     };
     state.free();
     return next;

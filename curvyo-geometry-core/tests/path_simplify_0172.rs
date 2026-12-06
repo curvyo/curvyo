@@ -3,7 +3,7 @@
 use curvyo_document_core::{Point, Tolerance, Vec2};
 use curvyo_geometry_core::{
     OutlineTriple, Progress, Simplified, SimplifiedNode, SimplifyJob, SimplifyOptions,
-    SimplifyOutline, flatten_outline, simplify_outlines,
+    SimplifyOutline, UnchangedReason, flatten_outline, simplify_outlines,
 };
 
 fn corner(x: f64, y: f64) -> OutlineTriple {
@@ -208,4 +208,55 @@ fn a_wavy_open_path_stays_within_the_tolerance_and_keeps_its_ends() {
     assert!(hausdorff(&old, &triples(new), false) <= 0.05 + 1e-6);
     assert_eq!(new[0].point, old[0].0);
     assert_eq!(new[new.len() - 1].point, old[399].0);
+}
+
+/// Criterion 95: an outline that stays says why (the area guard, or nothing to remove).
+#[test]
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss
+)]
+fn an_unchanged_outline_names_its_reason() {
+    let run = |outline: SimplifyOutline, tol: f64| {
+        let mut job = SimplifyJob::new(vec![outline], options(tol));
+        while job.step(1000) == Progress::Working {}
+        job.finish_with_reasons().unwrap()
+    };
+    let square = vec![
+        corner(0.0, 0.0),
+        corner(10.0, 0.0),
+        corner(10.0, 10.0),
+        corner(0.0, 10.0),
+    ];
+    let (result, reasons) = run(closed(square), 0.05);
+    assert_eq!(result[0], Simplified::Unchanged);
+    assert_eq!(reasons[0], UnchangedReason::NothingToRemove);
+    // A wobbly closed outline that Simplify would turn into a self-crossing one: the crossing
+    // guard (criterion 41) keeps it, and says so. The shapes are a fixed pseudo-random family.
+    let mut seed: u64 = 172;
+    let mut rnd = move || {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        f64::from(u32::try_from(seed >> 33).unwrap()) / 2_147_483_648.0
+    };
+    let mut crossing = 0;
+    for _ in 0..10 {
+        let count = 20 + (rnd() * 200.0).floor() as usize;
+        let amp = rnd() * 0.5;
+        let lobes = 1.0 + (rnd() * 9.0).floor();
+        let anchors: Vec<OutlineTriple> = (0..count)
+            .map(|i| {
+                let t = std::f64::consts::TAU * i as f64 / count as f64;
+                let r = 30.0 * (1.0 + amp * (lobes * t).sin()) + rnd() * 0.3;
+                corner(r * t.cos(), r * t.sin())
+            })
+            .collect();
+        let (result, reasons) = run(closed(anchors), 0.5);
+        if result[0] == Simplified::Unchanged && reasons[0] == UnchangedReason::Crossing {
+            crossing += 1;
+        }
+    }
+    assert!(crossing >= 1, "the family holds a crossing case");
 }

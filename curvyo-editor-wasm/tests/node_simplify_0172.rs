@@ -167,3 +167,50 @@ fn a_version_change_rebuilds_without_a_write() {
     assert!(session.simplify_state().open);
     assert_eq!(session.undo_len(), steps + 1);
 }
+
+/// Criterion 95: a closed outline the crossing guard keeps is counted with its reason, and the
+/// node count never exceeds what the readout names.
+#[test]
+fn a_kept_outline_is_counted_with_its_reason() {
+    // Case 7 of the pseudo-random lobed family used by the geometry test: 149 nodes, 5 lobes.
+    let mut seed: u64 = 172;
+    let mut rnd = move || {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        f64::from(u32::try_from(seed >> 33).unwrap()) / 2_147_483_648.0
+    };
+    let mut kept = 0;
+    for _ in 0..10 {
+        let count = 20 + (rnd() * 200.0).floor() as u64;
+        let amp = rnd() * 0.5;
+        let lobes = 1.0 + (rnd() * 9.0).floor();
+        let anchors: Vec<NewAnchor> = (0..count)
+            .map(|i| {
+                let t = std::f64::consts::TAU * i as f64 / count as f64;
+                let r = 30.0 * (1.0 + amp * (lobes * t).sin()) + rnd() * 0.3;
+                NewAnchor::corner(
+                    AnchorId::new(1, 1000 + i),
+                    Point::new(100.0 + r * t.cos(), 100.0 + r * t.sin()),
+                )
+            })
+            .collect();
+        let document = Document::new(1);
+        document.create_path(&anchors, true);
+        let mut session = Session::open(2, &pack(&document, "0.1.0").unwrap()).unwrap();
+        session.resize_viewport(1200.0, 800.0);
+        session.set_tool(Tool::Select);
+        key(&mut session, "a", true, false);
+        assert!(session.simplify_open());
+        session.simplify_set_tolerance(0.5);
+        run_job(&mut session);
+        let state = session.simplify_state();
+        assert!(state.nodes_after <= state.nodes_before);
+        assert!(state.unchanged_area + state.unchanged_crossing <= state.unchanged);
+        if state.unchanged_crossing == 1 {
+            assert_eq!(state.nodes_after, state.nodes_before);
+            kept += 1;
+        }
+    }
+    assert!(kept >= 1);
+}

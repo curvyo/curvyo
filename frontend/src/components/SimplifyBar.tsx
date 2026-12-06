@@ -8,7 +8,7 @@ import { GLYPH, ICON_STROKE, glyphButtonClass } from "@/components/ui/looks";
 import type { BarLength } from "@/lib/barLength";
 import { useDebouncedStatus } from "@/hooks/useDebouncedStatus";
 import type { SimplifyApi } from "@/hooks/useSimplify";
-import { SIMPLIFY_BUTTON_NAME, SIMPLIFY_FIELD, deviationReadout, nodesReadout, readoutIsWarning, simplifyTooltipNote, unchangedReadout } from "@/lib/nodeEditText";
+import { SIMPLIFY_BUTTON_NAME, SIMPLIFY_FIELD, deviationReadout, nodesReadout, readoutIsWarning, simplifyTooltipNote, unchangedReasonReadouts } from "@/lib/nodeEditText";
 
 /** The Tolerance field: wide enough that "Tolerance" and "10.000 mm" never overlap (UX review). */
 const TOLERANCE_FIELD_WIDTH = 168;
@@ -83,8 +83,7 @@ export function SimplifyBar({ api, barLength, onApplied, onReturnFocus }: { api:
       if (!typing && !event.repeat) apply();
     }
   };
-  const unchanged = unchangedReadout(view.unchanged);
-  const parts = view.working ? ["Working…"] : [nodesReadout(view.nodesBefore, view.nodesAfter), deviationReadout(view.maxDeviationMm, barLength), unchanged].filter((part) => part !== null);
+  const parts = view.working ? ["Working…"] : [nodesReadout(view.nodesBefore, view.nodesAfter), deviationReadout(view.maxDeviationMm, barLength), ...unchangedReasonReadouts({ unchanged: view.unchanged, area: view.unchangedArea, crossing: view.unchangedCrossing, nothingChanged: view.nodesAfter === view.nodesBefore })];
   const readout = useDebouncedStatus(view.working ? "" : parts.join(", "));
   return (
     <div

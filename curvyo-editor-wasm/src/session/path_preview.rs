@@ -27,7 +27,10 @@ pub(super) struct PathPreview {
     tolerance_mm: f64,
     job: Option<SimplifyJob>,
     /// The finished job's result, waiting to become the plan.
-    results: Option<Vec<curvyo_geometry_core::Simplified>>,
+    results: Option<(
+        Vec<curvyo_geometry_core::Simplified>,
+        Vec<curvyo_geometry_core::UnchangedReason>,
+    )>,
     plan: Option<SimplifyPlan>,
     /// The new outlines to draw, with their closed flag.
     drawn: Vec<(Vec<PreviewAnchor>, bool)>,
@@ -50,6 +53,10 @@ pub struct SimplifyState {
     pub max_deviation_mm: f64,
     /// Paths that lose no node.
     pub unchanged: usize,
+    /// Of those, kept because the area would change.
+    pub unchanged_area: usize,
+    /// Of those, kept because the result would cross itself.
+    pub unchanged_crossing: usize,
     /// Locked paths skipped.
     pub locked: usize,
     /// Hidden paths skipped.
@@ -212,8 +219,10 @@ impl Session {
             return false;
         };
         if preview.job.is_none() {
-            if let Some(results) = preview.results.take() {
-                let plan = preview.input.plan(&results, &mut self.minter);
+            if let Some((results, reasons)) = preview.results.take() {
+                let plan = preview
+                    .input
+                    .plan_with_reasons(&results, &reasons, &mut self.minter);
                 preview.drawn.clone_from(&plan.drawn);
                 preview.plan = Some(plan);
             }
@@ -227,7 +236,7 @@ impl Session {
         }
         // The result is turned into the plan in a call of its own: it mints an id per new node.
         if let Some(job) = preview.job.take() {
-            preview.results = job.finish();
+            preview.results = job.finish_with_reasons();
             return true;
         }
         true
@@ -248,6 +257,8 @@ impl Session {
             nodes_after: plan.nodes_after,
             max_deviation_mm: plan.max_deviation_mm,
             unchanged: plan.unchanged,
+            unchanged_area: plan.unchanged_area,
+            unchanged_crossing: plan.unchanged_crossing,
             locked: preview.input.locked,
             hidden: preview.input.hidden,
             not_paths: preview.input.not_paths,
