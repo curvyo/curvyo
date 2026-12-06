@@ -534,6 +534,8 @@ mod node_position_0172;
 mod node_remove_small_0172;
 #[path = "node_reverse_0172.rs"]
 mod node_reverse_0172;
+#[path = "node_round_corners_0172.rs"]
+mod node_round_corners_0172;
 #[path = "node_simplify_0172.rs"]
 mod node_simplify_0172;
 #[path = "node_smart_simplify_0172.rs"]
