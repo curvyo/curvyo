@@ -75,17 +75,17 @@ Recommendation A. It is the base of point 2 above.
 
 ## Questions
 
-Frage 551 (CONNECTOR-MULTI): several machines on one computer
+Frage 551 (CONNECTOR-MULTI): several machines on one computer (answered A by the customer, 2026-12-06; specified in `specs/0177-connector-multi-machine/`)
 - A: one connector serves several machines (protocol 2, one pairing per computer)
 - B: one managed connector instance per machine
 - Recommendation A. Default if unanswered: A, specified and designed first, built after `0174`.
 
-Frage 552 (CONTROLLER-NEXT): the next controller family after GRBL
+Frage 552 (CONTROLLER-NEXT): the next controller family after GRBL (answered D by the customer, 2026-12-06: no further controller family for now)
 - A: Ruida (CO2 lasers)  B: galvo and fibre  C: Marlin and Smoothieware  D: none for now
 - Recommendation D until a machine is at hand to test; golden files and a virtual controller
   alone are not enough for a first laser dialect. Default D.
 
-Frage 553 (PRODUCTION-NEXT): what follows `0174` in manufacturing
+Frage 553 (PRODUCTION-NEXT): what follows `0174` in manufacturing (answered by the customer, 2026-12-06: A, then C, then B; workshop first, then repeat production, then settings that learn)
 - A: the workshop (multi-machine connector, overview, job history, phone notice)
 - B: settings that learn (kerf and focus tests, automatic use)
 - C: repeat production (part count, counters, reload pause)
