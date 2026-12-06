@@ -56,7 +56,11 @@ fn render() -> String {
     let anchors = outline();
     let selected = [true; 8];
     let mut text = String::new();
-    for (name, amount, chamfer) in [("round", 2.3, false), ("big", 40.0, false), ("chamfer", 3.1, true)] {
+    for (name, amount, chamfer) in [
+        ("round", 2.3, false),
+        ("big", 40.0, false),
+        ("chamfer", 3.1, true),
+    ] {
         let result = round_outline(&anchors, true, &selected, amount, chamfer);
         let s = result.stats;
         text.push_str(&format!(

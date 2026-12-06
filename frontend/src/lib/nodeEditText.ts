@@ -117,7 +117,7 @@ export const SMALL_PATHS_BUTTON_NAME = "Remove small paths…";
 
 /** Whether a readout item is the corner warning, which carries a `TriangleAlert` glyph. */
 export function readoutIsWarning(part: string): boolean {
-  return part.endsWith("had to be removed.");
+  return part.endsWith("had to be removed.") || /^(Radius|Distance) limited to /.test(part);
 }
 
 /** Milliseconds the screen-reader status waits after the last readout change (ux-notes 6.1). */
@@ -398,4 +398,85 @@ export function cleanUpNoticeText(result: string): string | null {
   const skipped = skippedNoticeText({ locked: count("locked"), hidden: count("hidden"), notPaths: 0 });
   if (word === "nothing") return skipped === null ? CLEAN_UP_NOTHING : `${CLEAN_UP_NOTHING} ${skipped}`;
   return skipped;
+}
+
+/** The Round corners opener (`0172` UX 20). */
+export const ROUND_CORNERS_BUTTON_NAME = "Round corners…";
+
+/** The tooltip note of the opener: what it does, or the reason when dimmed. */
+export function roundCornersTooltipNote(enabled: boolean): string {
+  return enabled ? "Rounds or chamfers the selected corners." : "Select a corner node.";
+}
+
+/** The Round corners value field (`0172` criterion 90, UX 20, D15): the label inside is Radius, or
+ * Distance with Chamfer on; the accessible name says which. One number, one log track. */
+export function cornerRoundField(chamfer: boolean) {
+  return {
+    key: "cornerRadius",
+    label: chamfer ? "Distance" : "Radius",
+    name: chamfer ? "Chamfer distance, millimetres" : "Corner radius, millimetres",
+    unit: "mm",
+    min: 0.01,
+    max: 1000,
+    typedMax: 1000,
+    step: 0.1,
+    bigStep: 1,
+    fineStep: 0.01,
+    digits: 2,
+    log: true,
+  } as const;
+}
+
+/** The radius a bar opens with, millimetres. */
+export const CORNER_ROUND_DEFAULT_MM = 2;
+
+/** What the Round corners bar counts. */
+export interface CornerRoundCounts {
+  rounded: number;
+  limited: number;
+  smallestLimitedMm: number;
+  tooShort: number;
+  notCorners: number;
+  shapesSkipped: number;
+}
+
+function cornerLength(mm: number, length?: BarLength): string {
+  return length ? `${length.text(mm)} ${length.symbol}` : `${Number(mm.toFixed(2))} mm`;
+}
+
+/** "Radius limited to 3.2 mm at 2 corners" ("Distance limited to ..." with Chamfer); `null` when no
+ * corner had to shrink. */
+export function cornerLimitedReadout(counts: CornerRoundCounts, chamfer: boolean, length?: BarLength): string | null {
+  if (counts.limited === 0) return null;
+  return `${chamfer ? "Distance" : "Radius"} limited to ${cornerLength(counts.smallestLimitedMm, length)} at ${plural(counts.limited, "corner", "corners")}`;
+}
+
+/** The skipped items: "1 corner too short", "3 not corners", "2 shapes skipped (not paths)". */
+function cornerSkippedItems(counts: CornerRoundCounts): string[] {
+  const items: string[] = [];
+  if (counts.tooShort > 0) items.push(`${plural(counts.tooShort, "corner", "corners")} too short`);
+  if (counts.notCorners > 0) items.push(`${counts.notCorners} not ${counts.notCorners === 1 ? "corner" : "corners"}`);
+  if (counts.shapesSkipped > 0) items.push(`${plural(counts.shapesSkipped, "shape", "shapes")} skipped (not ${counts.shapesSkipped === 1 ? "a path" : "paths"})`);
+  return items;
+}
+
+/** The readout items in order (UX 20): "Rounds 4 corners", the limit warning, then the skipped
+ * items; nothing to round is the single item "Nothing to round". */
+export function cornerRoundReadoutParts(counts: CornerRoundCounts, chamfer: boolean, length?: BarLength): string[] {
+  if (counts.rounded === 0) return ["Nothing to round"];
+  const parts = [`${chamfer ? "Chamfers" : "Rounds"} ${plural(counts.rounded, "corner", "corners")}`];
+  const limited = cornerLimitedReadout(counts, chamfer, length);
+  if (limited !== null) parts.push(limited);
+  return [...parts, ...cornerSkippedItems(counts)];
+}
+
+/** The notice after Apply: what the readout warned of, "Radius limited to 3.2 mm at 2 corners.
+ * Skipped: 1 corner too short, 3 not corners."; `null` for a clean Apply. */
+export function cornerRoundNoticeText(counts: CornerRoundCounts, chamfer: boolean, length?: BarLength): string | null {
+  const sentences: string[] = [];
+  const limited = cornerLimitedReadout(counts, chamfer, length);
+  if (limited !== null) sentences.push(`${limited}.`);
+  const skipped = cornerSkippedItems(counts);
+  if (skipped.length > 0) sentences.push(`Skipped: ${skipped.join(", ")}.`);
+  return sentences.length === 0 ? null : sentences.join(" ");
 }

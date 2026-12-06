@@ -21,6 +21,7 @@ import { type CentreLinesApi, useCentreLines } from "@/hooks/useCentreLines";
 import { type NodePositionApi, useNodePosition } from "@/hooks/useNodePosition";
 import { useNodeBarState } from "@/hooks/useNodeBarState";
 import { type SimplifyApi, useSimplify } from "@/hooks/useSimplify";
+import { type RoundCornersApi, useRoundCorners } from "@/hooks/useRoundCorners";
 import { type SmallPathsApi, useSmallPaths } from "@/hooks/useSmallPaths";
 import { type SmartSimplifyApi, useSmartSimplify } from "@/hooks/useSmartSimplify";
 import { cleanUpNoticeText, keepShapeNoticeText, simplifyChordAllowed } from "@/lib/nodeEditText";
@@ -847,6 +848,10 @@ export interface EditorSession {
   nodePosition: NodePositionApi;
   /** The Remove small paths bar (`0172`). */
   smallPaths: SmallPathsApi;
+  /** Round corners (`0172` criteria 90 to 94). */
+  roundCorners: RoundCornersApi;
+  /** A corner node is selected: the Round corners opener is enabled. */
+  cornerRoundAvailable: boolean;
   /** The Smart simplify bar (`0172`). */
   smartSimplify: SmartSimplifyApi;
   /** The Trace tool (`specs/0025-raster-trace`). */
@@ -1277,6 +1282,7 @@ export function useEditorSession(
   const refreshCentreLinesRef = useRef<() => void>(() => {});
   const refreshSimplifyRef = useRef<() => void>(() => {});
   const refreshSmallPathsRef = useRef<() => void>(() => {});
+  const refreshRoundCornersRef = useRef<() => void>(() => {});
   const refreshSmartRef = useRef<() => void>(() => {});
   const refreshPlacementRef = useRef<() => void>(() => {});
   const refreshPenEntryRef = useRef<() => void>(() => {});
@@ -1293,6 +1299,7 @@ export function useEditorSession(
     refreshCentreLinesRef.current();
     refreshSimplifyRef.current();
     refreshSmallPathsRef.current();
+    refreshRoundCornersRef.current();
     refreshSmartRef.current();
     setToolState(session.tool() as Tool);
     const nextSketch = JSON.parse(session.sketch_view_json()) as SketchView;
@@ -1448,7 +1455,7 @@ export function useEditorSession(
   const centreLines = useCentreLines(getSession, syncFromSession);
   const simplify = useSimplify(getSession, syncFromSession);
   const nodePosition = useNodePosition(getSession, syncFromSession, syncRevision);
-  const { divideParts, cleanUpShown } = useNodeBarState(getSession, syncRevision);
+  const { divideParts, cleanUpShown, cornerRoundAvailable } = useNodeBarState(getSession, syncRevision);
   useEffect(() => {
     refreshSimplifyRef.current = simplify.refresh;
   }, [simplify.refresh]);
@@ -1456,6 +1463,10 @@ export function useEditorSession(
   useEffect(() => {
     refreshSmallPathsRef.current = smallPaths.refresh;
   }, [smallPaths.refresh]);
+  const roundCorners = useRoundCorners(getSession, syncFromSession);
+  useEffect(() => {
+    refreshRoundCornersRef.current = roundCorners.refresh;
+  }, [roundCorners.refresh]);
   const smartSimplify = useSmartSimplify(getSession, syncFromSession);
   useEffect(() => {
     refreshSmartRef.current = smartSimplify.refresh;
@@ -3598,6 +3609,8 @@ export function useEditorSession(
     simplify,
     nodePosition,
     smallPaths,
+    roundCorners,
+    cornerRoundAvailable,
     smartSimplify,
     recognise,
     tiling,
