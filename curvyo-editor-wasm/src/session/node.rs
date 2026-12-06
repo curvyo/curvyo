@@ -405,11 +405,7 @@ impl Session {
             .collect();
         // The nodes a marquee in flight would select get the pre-selection ring (`0053`
         // criterion 10); the hover state is empty during any drag.
-        let ringed_nodes = self
-            .node
-            .marquee()
-            .map(|marquee| marquee.inside().to_vec())
-            .unwrap_or_default();
+        let ringed_nodes = self.node_ringed_nodes();
         DecorationInput {
             show_nodes: true,
             selected_nodes,

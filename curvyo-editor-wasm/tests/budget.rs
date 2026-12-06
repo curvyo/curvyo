@@ -129,6 +129,8 @@ mod multi_object_transform_budgets;
 mod node_axis_lock_0172_cpu_time;
 #[path = "node_direction_marks_0172_cpu_time.rs"]
 mod node_direction_marks_0172_cpu_time;
+#[path = "node_lasso_0175_cpu_time.rs"]
+mod node_lasso_0175_cpu_time;
 #[path = "node_marquee_interactivity.rs"]
 mod node_marquee_interactivity;
 #[path = "node_round_corners_0172_cpu_time.rs"]
