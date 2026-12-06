@@ -1406,14 +1406,18 @@ saving for a pan).
 **Update 2026-12-06 (pointer latency, round 2, same guide).** The snapping targets of a drag are gathered
 at its first probe and their index is built once (a press went from 25 to 35 ms to 1 to 26 ms on
 `patches.curvyo`); the box of a path solves only the segments that can widen it; the live readout
-no longer renders the editor on every move. Still open: the moved object is tessellated in every
-drag frame (shifting its kept vertices was built and taken out: it differs from a fresh
-tessellation by `f32` rounding, more than the 1e-6 mm an acceptance test allows the preview); a
+no longer renders the editor on every move. Still open: a
 drag frame still copies the kept layers twice and the read once or twice
 (4 to 5 ms for the 6 376-node outline); the press with everything selected is 26 ms of document
 reads and copies; the vertex buffer is built and uploaded whole in every frame (static and dynamic
 buffers need the draw ranges rebuilt in `wasm32`-only code, to be measured with the
 `cache-vertices` variant on WebKitGTK first).
+
+**Update 2026-12-06 (pointer latency, round 3, same guide).** Resolved: the moved object is no longer
+tessellated in a move frame (Frage 540 A, kept vertices shifted by the offset, preview within 1e-4 mm
+of the result); the frame of a move of the biggest outline went from 5.5 / 9.4 ms to 3.7 / 4.1 ms,
+everything from 3.2 / 3.6 to 1.8 / 2.1. Scale, rotate, copy and objects with dashes, markers,
+gradients or clip groups tessellate as before.
 
 **Update 2026-10-10 (`0031-segment-drag-bending` and `0034-pen-path-extension`).** The "cheap document
 version" the cache needs now exists: `Document::version()` (an opaque marker that changes exactly

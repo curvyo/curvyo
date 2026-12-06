@@ -154,15 +154,43 @@ fn with_a_plain_path_selected() -> (Session, NodeId, Point) {
     (session, object.id(), centre)
 }
 
-/// A Select drag draws every frame as a session without kept layers does, tessellates the
-/// object it moves and nothing else, and the frame after the release likewise.
+/// How many objects the frames drew from kept layers shifted by a move so far.
+fn shifted(session: &Session) -> u64 {
+    session.artwork_cache.borrow().shifted()
+}
+
+/// Asserts that `frame`, with layers shifted by a move, is `fresh` within the rounding of the
+/// tessellator's `f32` coordinates: the same layers, images, colours and vertex count, every
+/// position within a hundredth of a micrometre per millimetre of coordinate.
+fn assert_alike(frame: &DrawList, fresh: &DrawList, name: &str) {
+    assert_eq!(frame.layers(), fresh.layers(), "{name}: layers");
+    assert_eq!(frame.images, fresh.images, "{name}: images");
+    assert_eq!(frame.triangles.len(), fresh.triangles.len(), "{name}");
+    for (index, (a, b)) in frame.triangles.iter().zip(&fresh.triangles).enumerate() {
+        assert_eq!(a.color, b.color, "{name}: colour of vertex {index}");
+        let tolerance = 1e-5 * (1.0 + b.position.x.abs().max(b.position.y.abs()));
+        assert!(
+            (a.position.x - b.position.x).abs() <= tolerance
+                && (a.position.y - b.position.y).abs() <= tolerance,
+            "{name}: vertex {index} is at {:?}, a fresh build has it at {:?}",
+            a.position,
+            b.position
+        );
+    }
+}
+
+/// A move with the Select tool tessellates nothing: the object it moves is drawn from the
+/// layers kept before the press, shifted, and every frame is the frame a session without kept
+/// layers builds, within the tessellator's rounding. The frame after the release tessellates
+/// what the move moved once and is that session's frame bit for bit.
 #[test]
-fn a_select_drag_tessellates_only_the_object_it_moves() {
+fn a_select_move_tessellates_nothing() {
     let (mut session, id, centre) = with_a_plain_path_selected();
     let rest = session.frame_draw_list();
     session.pointer_hover(centre, false, false);
     session.pointer_down(centre, false);
     let start = tessellated(&session);
+    let moved = shifted(&session);
     let mut last = rest.clone();
     for step in 1..=8 {
         let to = Point::new(
@@ -170,25 +198,29 @@ fn a_select_drag_tessellates_only_the_object_it_moves() {
             centre.y + 1.5 * f64::from(step),
         );
         session.pointer_hover(to, false, false);
-        let before = tessellated(&session);
         let frame = session.frame_draw_list();
-        // The first moves may stay inside the dead zone of the press: nothing moves yet.
-        assert!(tessellated(&session) - before <= 1, "frame {step}");
-        assert_eq!(frame, fresh_frame(&session), "frame {step}");
+        assert_alike(&frame, &fresh_frame(&session), &format!("frame {step}"));
         last = frame;
     }
     assert_ne!(last, rest, "the drag moved the object");
+    assert_eq!(
+        tessellated(&session),
+        start,
+        "a frame of the move tessellated"
+    );
+    // The first moves may stay inside the dead zone of the press: nothing moves yet.
     assert!(
-        tessellated(&session) - start >= 4,
-        "the moved object is drawn where it is"
+        shifted(&session) - moved >= 4,
+        "the moved object is drawn from its kept layers"
     );
     let steps = session.undo_len();
     session.pointer_up(Point::new(centre.x + 20.0, centre.y + 12.0), false, false);
     assert_eq!(session.undo_len(), steps + 1, "the release moved {id:?}");
     let before = tessellated(&session);
     let frame = session.frame_draw_list();
+    // The moved path and the linked clone that follows it, each as itself where it now is.
     assert!(
-        tessellated(&session) - before <= 1,
+        tessellated(&session) - before <= 2,
         "the commit drew everything again"
     );
     assert_eq!(frame, fresh_frame(&session));
@@ -213,7 +245,7 @@ fn a_select_drag_zoomed_in_draws_as_a_fresh_build() {
         );
         session.pointer_hover(to, false, false);
         let frame = session.frame_draw_list();
-        assert_eq!(frame, fresh_frame(&session), "frame {step}");
+        assert_alike(&frame, &fresh_frame(&session), &format!("frame {step}"));
         let guides = Arc::clone(&session.document_read().guides);
         // The read with one object far away: out of view from the second step on.
         let mut live = session.render_objects().to_vec();

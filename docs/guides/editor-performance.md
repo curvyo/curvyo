@@ -213,8 +213,7 @@ in one session without LTO from the same tree, the shipped build is faster in bo
 
 Moving one small object (1.4 / 0.5), a marquee (0.3 / 0.4), a pan (0.6 / 0.5) and the Node tool
 (2.9 to 4.3) did not change. The frame of a move of the biggest outline (5.5 / 9.4) and of
-everything (3.2 / 3.6) was not measured again on a quiet machine after the shifted layers were
-taken out (see "What is left"); expect it near the before column. A press and the first move together went from 27 to 38 ms to 8 to 29
+everything (3.2 / 3.6) are measured again in round 3 below. A press and the first move together went from 27 to 38 ms to 8 to 29
 ms, and a press that is released in place (a click) no longer pays for snapping at all.
 
 Causes and fixes:
@@ -241,14 +240,6 @@ Causes and fixes:
 
 What is left:
 
-- **The moved object is still tessellated in every drag frame.** Drawing it from the layers kept
-  before the press, shifted by the move's offset, was built and measured (no tessellation in a
-  move, another 0.5 to 1.5 ms off the frame of the biggest outline) and taken out again: `lyon`
-  works in `f32`, so a shifted vertex differs from a freshly tessellated one by the rounding of
-  its coordinate (up to 8e-6 mm at 100 mm), and the acceptance test of the copy preview
-  (`acceptance_edit_polish_pr4_tester::c33`) holds the preview to the result within 1e-6 mm.
-  Exact shifting needs the tessellation itself relative to the object, which changes every
-  drawn vertex: a decision, not taken.
 - A drag frame of the biggest outline has no single cause beyond that (stack samples): the
   kept layers are copied into the artwork and the artwork into the frame's list (about a
   quarter), the read is
@@ -375,3 +366,29 @@ What is left:
   text with the Fonts tab open and compare `top -H -p $(pgrep -f WebKitWebProcess)` with the build
   before.
 
+## Pointer latency, round 3: a move shifts, it does not tessellate (2026-12-06)
+
+Customer decision (Frage 540 A): the frame of a Select-tool move draws each moved object from the
+layers kept before the press, every vertex shifted by the drag offset
+(`ArtworkCache::set_move`, `extend_artwork_layers_moved`; the offset comes from
+`LiveEdit::offset`, set only when the edit is a pure translation). Scale, rotate, skew and
+resize are not translations and tessellate as before; so do objects the cache never keeps
+(dashes, markers, gradients, images, clip groups). A copy drag (Alt) draws the original from its
+kept layers and the copy from the same layers shifted. The price: `lyon` works in `f32`, so a
+shifted vertex differs from a fresh tessellation by up to about 8e-6 mm at 100 mm; the acceptance
+test of the copy preview (`c33`) now holds the preview to the result within 1e-4 mm (was 1e-6).
+The frame after the release tessellates the moved objects once and is a fresh build exactly.
+
+Native release, thread CPU time, `patches.curvyo`, frame of a move (ms; default zoom / zoomed
+out), measured with `project_profile_cpu_time` (`CURVYO_PERF_ONLY=move`):
+
+| | Before | After |
+|---|---|---|
+| Biggest outline (6 376 nodes) | 5.5 / 9.4 | 3.7 / 4.1 |
+| Everything selected (109 objects) | 3.2 / 3.6 | 1.8 / 2.1 |
+| One small object | 1.4 / 0.5 | 1.2 / 0.4 |
+
+Tests: `a_select_move_tessellates_nothing` (`artwork_memo_tests.rs`) counts the tessellations of
+a whole move (none) and compares every frame with a fresh build within the `f32` rounding and the
+frame after the release exactly; `artwork_cache_tests.rs` covers the shift, the copy and the cases
+that must not shift.

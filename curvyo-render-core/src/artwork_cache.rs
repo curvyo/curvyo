@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use curvyo_document_core::{NodeId, ObjectSnapshot, PathSnapshot, Style, ViewTransform};
+use curvyo_document_core::{NodeId, ObjectSnapshot, PathSnapshot, Style, Vec2, ViewTransform};
 
 use crate::glyphs::DrawList;
 use crate::gradient_fill::placed_gradient;
@@ -21,7 +21,10 @@ struct Kept {
 /// The layers of the plain objects of the last artwork build, by object id. An entry is used only
 /// for an object equal to the one it was tessellated from, at the same view scale (the
 /// tessellation reads the scale, never the origin), so a build with the cache gives the list a
-/// build without it gives.
+/// build without it gives. While a move is in flight ([`ArtworkCache::set_move`]) an object that is
+/// a kept one moved by the move's offset is drawn from the kept layers shifted by it: the same
+/// triangles as a fresh tessellation within the `f32` rounding of `lyon`'s coordinates, as a
+/// linked clone draws its root's (`crate::shared_outline`).
 #[derive(Debug, Default)]
 pub struct ArtworkCache {
     scale: u64,
@@ -33,6 +36,10 @@ pub struct ArtworkCache {
     hits: u64,
     /// How many plain objects were tessellated, since the cache was made.
     misses: u64,
+    /// The offset of the move in flight.
+    offset: Option<Vec2>,
+    /// How many objects were drawn from kept layers shifted by a move, since the cache was made.
+    shifted: u64,
 }
 
 impl ArtworkCache {
@@ -46,6 +53,20 @@ impl ArtworkCache {
     #[must_use]
     pub const fn misses(&self) -> u64 {
         self.misses
+    }
+
+    /// How many objects were drawn from kept layers shifted by a move so far.
+    #[must_use]
+    pub const fn shifted(&self) -> u64 {
+        self.shifted
+    }
+
+    /// Says what the builds that follow may draw shifted: with `Some(offset)` (a move drag's
+    /// preview) an object equal to a kept one translated by `offset`
+    /// ([`ObjectSnapshot::translated`]) takes that one's layers moved by it, with `None`
+    /// nothing does.
+    pub const fn set_move(&mut self, offset: Option<Vec2>) {
+        self.offset = offset;
     }
 
     /// Opens a build at `view`: another scale drops every entry.
@@ -72,6 +93,18 @@ impl ArtworkCache {
             kept.build = build;
             self.hits += 1;
             list.extend_artwork_layers(&kept.layers);
+            return;
+        }
+        // The object as it was before the move stays kept while the move goes on, so every
+        // frame of the move shifts the one tessellation made before it began.
+        if let Some(offset) = self.offset
+            && let Some(base) = kept
+                .iter_mut()
+                .find(|kept| kept.object.translated(offset) == *object)
+        {
+            base.build = build;
+            self.shifted += 1;
+            list.extend_artwork_layers_moved(&base.layers, offset);
             return;
         }
         let mut layers = DrawList::default();

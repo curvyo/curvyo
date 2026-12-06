@@ -155,11 +155,16 @@ fn press(s: &mut Session, key: &str) -> KeyOutcome {
     })
 }
 
+/// Frage 540 (customer, 2026-12-06): a move frame shifts the kept vertices instead of
+/// tessellating again; `lyon` works in `f32`, so they differ from a fresh tessellation by up to
+/// about 8e-6 mm, and the preview is held to the result within 1e-4 mm (was 1e-6 mm).
+const PREVIEW_TOLERANCE_MM: f64 = 1e-4;
+
 fn has(frame: &DrawList, v: &Vertex) -> bool {
     frame.triangles.iter().any(|w| {
         w.color == v.color
-            && (w.position.x - v.position.x).abs() < 1e-6
-            && (w.position.y - v.position.y).abs() < 1e-6
+            && (w.position.x - v.position.x).abs() < PREVIEW_TOLERANCE_MM
+            && (w.position.y - v.position.y).abs() < PREVIEW_TOLERANCE_MM
     })
 }
 
