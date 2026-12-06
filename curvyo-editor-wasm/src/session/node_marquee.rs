@@ -2,7 +2,7 @@
 //! (`specs/0053-node-marquee-selection/`): the release, the box, the legend, the cursor and the
 //! announcement, read from the marquee the Node tool holds.
 
-use curvyo_document_core::{PathSnapshot, Point};
+use curvyo_document_core::{AnchorId, NodeId, PathSnapshot, Point};
 use curvyo_render_core::MarqueeOverlay;
 use curvyo_ui_core::{
     Modifiers, NodePointerUpOutcome, NodeSelection, SelectionCombine, hit_test, hit_test_object,
@@ -32,7 +32,9 @@ impl Session {
         let threshold = self.hit_tolerances().drag_threshold;
         self.node
             .pointer_moved(&paths, point, modifiers.shift, threshold);
-        if self.node.marquee().is_some_and(|marquee| !marquee.armed()) {
+        if self.node.marquee().is_some_and(|marquee| !marquee.armed())
+            || self.node.lasso().is_some_and(|lasso| !lasso.armed())
+        {
             self.node_click_on_nothing(point, modifiers);
         }
         let correction = self.resolve_node_snapping(point);
@@ -145,10 +147,25 @@ impl Session {
         self.live_node_announcement().map_or(0, |a| a.seq)
     }
 
-    /// The box of an armed node marquee, always in the contain colour (criterion 2).
+    /// The nodes the area in flight, box or lasso, would select: they get the pre-selection ring
+    /// (`0053` criterion 10; `0175` criterion 23).
+    pub(super) fn node_ringed_nodes(&self) -> Vec<(NodeId, AnchorId)> {
+        self.node
+            .marquee()
+            .map(|marquee| marquee.inside())
+            .or_else(|| self.node.lasso().map(|lasso| lasso.inside()))
+            .map(<[_]>::to_vec)
+            .unwrap_or_default()
+    }
+
+    /// The box of an armed node marquee, always in the contain colour (criterion 2), or the
+    /// closed area of an armed lasso (`0175` criterion 23).
     pub(super) fn node_marquee_overlay(&self) -> Option<MarqueeOverlay> {
         if self.tool != Tool::Node {
             return None;
+        }
+        if let Some(lasso) = self.node.lasso().filter(|l| l.armed()) {
+            return Some(MarqueeOverlay::NodeLasso(lasso.line()));
         }
         let marquee = self.node.marquee().filter(|m| m.armed())?;
         let (from, to) = marquee.corners();
@@ -166,9 +183,13 @@ impl Session {
         if self.tool != Tool::Node {
             return None;
         }
-        let marquee = self.node.marquee().filter(|m| m.armed())?;
+        let count = match (self.node.marquee(), self.node.lasso()) {
+            (Some(marquee), _) if marquee.armed() => marquee.inside().len(),
+            (_, Some(lasso)) if lasso.armed() => lasso.inside().len(),
+            _ => return None,
+        };
         Some((
-            marquee.inside().len(),
+            count,
             SelectionCombine::from_modifiers(self.held.shift, self.held.ctrl),
         ))
     }
@@ -182,9 +203,21 @@ impl Session {
         })
     }
 
-    /// The crosshair from the press on nothing to the release (UX notes).
+    /// The crosshair from the press on nothing to the release (UX notes); the lasso cursor from
+    /// an Alt press on nothing to the release, also after Alt is let go, and while Alt is held
+    /// over nothing with no drag (`0175` criteria 23, 26).
     pub(super) fn node_marquee_cursor(&self) -> Option<&'static str> {
-        self.node.marquee().map(|_| "crosshair")
+        if self.node.lasso().is_some() {
+            return Some("lasso");
+        }
+        if self.node.marquee().is_some() {
+            return Some("crosshair");
+        }
+        (self.held.alt
+            && !self.node.drag_in_flight()
+            && !self.button_down
+            && self.node_hover_on_nothing)
+            .then_some("lasso")
     }
 
     /// The minus badge: Ctrl held during a node marquee, or with no button down where a press
@@ -192,6 +225,7 @@ impl Session {
     pub(super) fn node_remove_badge(&self) -> bool {
         self.held.ctrl
             && (self.node.marquee().is_some()
+                || self.node.lasso().is_some()
                 || (!self.node.drag_in_flight() && !self.button_down && self.node_hover_on_nothing))
     }
 }

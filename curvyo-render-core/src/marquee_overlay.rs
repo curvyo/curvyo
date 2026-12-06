@@ -28,6 +28,10 @@ pub enum MarqueeOverlay {
     },
     /// The lasso's freehand line, in document space.
     Lasso(Vec<Point>),
+    /// The Node tool's lasso (`specs/0175-editing-basics/` criterion 23): the freehand line
+    /// closed back to its first point, dashed in the contain colour, its even-odd interior
+    /// filled at 12 %: the area that selects.
+    NodeLasso(Vec<Point>),
 }
 
 /// The overlay as a draw list, to be drawn above everything else.
@@ -48,7 +52,8 @@ pub fn build_marquee_overlay(
             *contain,
             effective_ratio(device_pixel_ratio),
         ),
-        MarqueeOverlay::Lasso(points) => lasso_line(view, points),
+        MarqueeOverlay::Lasso(points) => lasso_line(view, points, theme::MARQUEE_TOUCH),
+        MarqueeOverlay::NodeLasso(points) => node_lasso(view, points),
     }
 }
 
@@ -115,15 +120,28 @@ fn fill_quad(corners: [Point; 4], color: RgbaColor) -> DrawList {
     list
 }
 
+/// The Node tool's lasso: the even-odd interior as a 12 % fill, then the dashed line with its
+/// closing segment back to the first point.
+fn node_lasso(view: ViewTransform, points: &[Point]) -> DrawList {
+    let color = theme::MARQUEE_CONTAIN;
+    let mut list = crate::fill::fill_rings(
+        std::slice::from_ref(&points.to_vec()),
+        color.with_alpha(theme::MARQUEE_FILL_ALPHA),
+    );
+    let mut closed = points.to_vec();
+    closed.extend(points.first().copied());
+    list.extend(lasso_line(view, &closed, color));
+    list
+}
+
 /// The polyline as dashes of 4 px with 3 px between, starting with a dash at
 /// the first point, the pattern running on across the vertices. A dash that
 /// bends at a vertex is drawn as its straight pieces joined by a round dot.
-fn lasso_line(view: ViewTransform, points: &[Point]) -> DrawList {
+fn lasso_line(view: ViewTransform, points: &[Point], color: RgbaColor) -> DrawList {
     let mut list = DrawList::default();
     let scale = view.scale();
     let width = theme::MARQUEE_STROKE_PX / scale;
     let (dash, gap) = (theme::LASSO_DASH_PX / scale, theme::LASSO_GAP_PX / scale);
-    let color = theme::MARQUEE_TOUCH;
     let on_screen_px: f64 = points
         .windows(2)
         .map(|pair| pair[0].vector_to(pair[1]).length() * scale)
@@ -199,6 +217,40 @@ mod tests {
             }
         }
         seen
+    }
+
+    /// The Node lasso: an even-odd fill at 12 % of the contain colour under a dashed line in the
+    /// contain colour that closes back to the first point.
+    #[test]
+    fn the_node_lasso_is_a_red_fill_under_a_closed_dashed_line() {
+        let square = vec![
+            Point::new(0.0, 0.0),
+            Point::new(60.0, 0.0),
+            Point::new(60.0, 60.0),
+            Point::new(0.0, 60.0),
+        ];
+        let list = build_marquee_overlay(
+            ViewTransform::identity(),
+            &MarqueeOverlay::NodeLasso(square.clone()),
+            1.0,
+        );
+        assert_eq!(
+            colors(&list),
+            vec![
+                theme::MARQUEE_CONTAIN.with_alpha(theme::MARQUEE_FILL_ALPHA),
+                theme::MARQUEE_CONTAIN
+            ]
+        );
+        // The line reaches the closing side: dashes run along the left edge back to (0, 0).
+        let open = build_marquee_overlay(
+            ViewTransform::identity(),
+            &MarqueeOverlay::Lasso(square),
+            1.0,
+        );
+        assert!(
+            list.triangle_count() > open.triangle_count(),
+            "fill and closing segment add triangles"
+        );
     }
 
     /// The box is a fill plus four border lines: 2 + 4 * 2 triangles, the fill

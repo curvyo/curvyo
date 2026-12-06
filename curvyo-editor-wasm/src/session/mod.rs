@@ -53,6 +53,8 @@ mod cnc;
 mod corner_preview;
 mod node_divide;
 mod node_keep_shape;
+#[cfg(test)]
+mod node_lasso_tests;
 mod path_preview;
 mod reverse;
 mod small_paths_preview;
@@ -1468,7 +1470,8 @@ impl Session {
                 let paths = self.node_paths();
                 let tolerances = self.hit_tolerances();
                 self.node_announcement = None;
-                self.node.pointer_down(&paths, point, tolerances, shift);
+                self.node
+                    .pointer_down_with_alt(&paths, point, tolerances, shift, self.held.alt);
                 self.capture_node_spiro_sources(&paths, point);
                 self.begin_node_snapping(point);
             }
