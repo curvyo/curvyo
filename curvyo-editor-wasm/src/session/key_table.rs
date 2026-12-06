@@ -47,6 +47,9 @@ pub(super) struct KeyState {
     /// The Node tool has at least one node selected (`0172` criterion 10); a selected segment or
     /// handle alone does not count.
     pub(super) nodes_selected: bool,
+    /// An operation bar's preview is held (`path_preview_held`): keys that write the document are
+    /// consumed with no effect (`0172` criterion 98, ADR note N21).
+    pub(super) preview_open: bool,
 }
 
 /// What the key table decided.
@@ -86,6 +89,15 @@ pub(super) enum KeyAction {
     MeasureAlt,
     /// Enter in the Measure tool: places the selection's dimension (`0070` criterion 5).
     MeasureEnter,
+}
+
+impl KeyAction {
+    /// Whether the action writes the document: consumed with no effect while an operation bar's
+    /// preview is open (`0172` criterion 98). Undo and Redo are not here: they close the preview
+    /// in `history_key`. Later slices and `0175` add their writing actions to this list.
+    pub(super) fn writes_document(self) -> bool {
+        matches!(self, Self::Delete | Self::NudgeNodes(_) | Self::Nudge(_))
+    }
 }
 
 /// What Tab does: in the Pen with a path in progress it opens the entry chip or, with a button
@@ -219,6 +231,16 @@ fn group_action(input: &KeyInput<'_>, state: KeyState, gate_open: bool) -> Optio
 /// The key table and its gate (criteria 54, 55, 60, 61) as a pure function:
 /// the one place that says what a key does in which state.
 pub(super) fn decide(input: &KeyInput<'_>, state: KeyState) -> KeyAction {
+    let action = decide_unguarded(input, state);
+    if state.preview_open && action.writes_document() {
+        KeyAction::Consume
+    } else {
+        action
+    }
+}
+
+/// [`decide`] before the preview rule.
+fn decide_unguarded(input: &KeyInput<'_>, state: KeyState) -> KeyAction {
     match input.key {
         // Never gated by the list of criterion 55; a held Escape acts once.
         "Escape" => {
