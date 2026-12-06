@@ -48,6 +48,10 @@ use curvyo_document_core::{AnchorId, NodeId};
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct NodeSelection {
     kind: SelectionKind,
+    /// The node selected last, where Tab goes on from (`specs/0172-node-edit-overhaul` N12). It
+    /// is its own field because Join's "first selected" rule owns the order of the pairs; it
+    /// counts only while it is still one of them.
+    active: Option<(NodeId, AnchorId)>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -83,6 +87,20 @@ impl NodeSelection {
                     .all(|(path, _)| path == first_path)
                     .then_some(*first_path)
             }
+        }
+    }
+
+    /// The active node: the one a click or Tab selected last, or, after a marquee, the selected
+    /// node with the lowest stored index. `None` when it left the selection or none was set.
+    #[must_use]
+    pub fn active(&self) -> Option<(NodeId, AnchorId)> {
+        self.active.filter(|pair| self.node_pairs().contains(pair))
+    }
+
+    /// Makes `pair` the active node when it is selected; otherwise nothing changes.
+    pub fn set_active(&mut self, pair: (NodeId, AnchorId)) {
+        if self.node_pairs().contains(&pair) {
+            self.active = Some(pair);
         }
     }
 
@@ -165,12 +183,14 @@ impl NodeSelection {
     /// selection present, `specification.md`'s node-tool actions notes).
     pub fn clear(&mut self) {
         self.kind = SelectionKind::None;
+        self.active = None;
     }
 
     /// Acceptance criterion 7: selects exactly one node, replacing
     /// whatever was selected before (including on a different path).
     pub fn select_single_node(&mut self, path: NodeId, anchor: AnchorId) {
         self.kind = SelectionKind::Nodes(vec![(path, anchor)]);
+        self.active = Some((path, anchor));
     }
 
     /// Acceptance criterion 10, extended by `specs/0006-.../
@@ -190,6 +210,7 @@ impl NodeSelection {
             pairs.remove(position);
         } else {
             pairs.push((path, anchor));
+            self.active = Some((path, anchor));
         }
         if pairs.is_empty() {
             self.clear();
@@ -202,6 +223,7 @@ impl NodeSelection {
     /// selection.
     pub fn select_segment(&mut self, path: NodeId, start: AnchorId, end: AnchorId) {
         self.kind = SelectionKind::Segment(path, start, end);
+        self.active = None;
     }
 
     /// Replaces the current selection with exactly these `(path,
@@ -239,6 +261,7 @@ impl NodeSelection {
             SelectionCombine::Replace => {
                 self.clear();
                 self.append_new(Vec::new(), result);
+                self.active_from_marquee(result);
             }
             SelectionCombine::Add => {
                 if result.is_empty() {
@@ -249,6 +272,7 @@ impl NodeSelection {
                     SelectionKind::None | SelectionKind::Segment(..) => Vec::new(),
                 };
                 self.append_new(current, result);
+                self.active_from_marquee(result);
             }
             SelectionCombine::Remove => {
                 let SelectionKind::Nodes(pairs) = &mut self.kind else {
@@ -260,6 +284,14 @@ impl NodeSelection {
                     self.clear();
                 }
             }
+        }
+    }
+
+    /// A marquee's active node: its selected node with the lowest stored index, which is the
+    /// first of `result` (document order).
+    fn active_from_marquee(&mut self, result: &[(NodeId, AnchorId)]) {
+        if let Some(&first) = result.first() {
+            self.set_active(first);
         }
     }
 
@@ -302,6 +334,41 @@ mod tests {
 
     fn one_path() -> NodeId {
         two_distinct_paths().0
+    }
+
+    /// Criterion 83 premise (N12): a click sets the active node, a toggle makes the added node
+    /// active, a node that leaves the selection is no longer active, and a marquee takes its
+    /// first node in document order. The ordered pairs (Join's rule) are not touched.
+    #[test]
+    fn the_active_node_follows_clicks_toggles_and_marquees() {
+        let path = one_path();
+        let (a, b, c) = (
+            AnchorId::new(1, 1),
+            AnchorId::new(1, 2),
+            AnchorId::new(1, 3),
+        );
+        let mut selection = NodeSelection::new();
+        assert_eq!(selection.active(), None);
+        selection.select_single_node(path, b);
+        assert_eq!(selection.active(), Some((path, b)));
+        selection.toggle_node(path, a);
+        assert_eq!(selection.active(), Some((path, a)));
+        assert_eq!(selection.node_pairs(), &[(path, b), (path, a)]);
+        selection.toggle_node(path, a);
+        assert_eq!(selection.active(), None, "left the selection");
+        selection.apply(
+            SelectionCombine::Replace,
+            &[(path, a), (path, b), (path, c)],
+        );
+        assert_eq!(selection.active(), Some((path, a)));
+        selection.apply(SelectionCombine::Remove, &[(path, a)]);
+        assert_eq!(selection.active(), None);
+        selection.set_active((path, c));
+        assert_eq!(selection.active(), Some((path, c)));
+        selection.set_active((path, AnchorId::new(1, 99)));
+        assert_eq!(selection.active(), Some((path, c)), "not selected: ignored");
+        selection.clear();
+        assert_eq!(selection.active(), None);
     }
 
     #[test]
