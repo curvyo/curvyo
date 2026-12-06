@@ -1824,11 +1824,23 @@ export function useEditorSession(
     let seenSession: WasmSession | null = null;
     let seenGeneration = -1;
     startPerfScenarios(canvas ?? null, () => sessionRef.current, fitCanvas);
+    let lastEdgePanMs = performance.now();
     let frame = requestAnimationFrame(function renderLoop() {
       const probeStart = perfStart();
       const session = sessionRef.current;
       let state: Float64Array | null = null;
       if (session) {
+        // An object drag at the canvas edge pans the view along (`0004` criterion 20a). Driven by
+        // the frame, not by pointer events, so a pointer resting at the edge keeps scrolling; the
+        // session does no work unless such a drag is in flight.
+        const nowMs = performance.now();
+        const edgeFrames = (nowMs - lastEdgePanMs) / (1000 / 60);
+        lastEdgePanMs = nowMs;
+        if (session.edge_pan_tick(edgeFrames)) {
+          const last = lastPointerRef.current;
+          if (last) onCursorMove(readDocumentPoint(session.screen_to_ruler(last.x, last.y)));
+          setLiveReadout(readSessionReadout(session));
+        }
         // One `pen_samples` call per frame, before the frame is drawn (ADR 0095 decision 2).
         const flushed = pencilRef.current.flush(session);
         if (flushed) afterPencilFlushRef.current(session, flushed.ended);
