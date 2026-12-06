@@ -230,6 +230,11 @@ impl Session {
             render
         };
         let live = self.select_live_edit_in(&objects);
+        // A move draws what it moves from the layers kept before it began, shifted
+        // (`docs/guides/editor-performance.md`, "Pointer latency, round 2").
+        self.artwork_cache
+            .borrow_mut()
+            .set_move(live.as_ref().and_then(|live| live.offset));
         // A Select drag draws what it moves as itself at the pointer (customer 2026-10-27).
         // Only the Node tool reads these copies (its drag, its clones and followers); every other
         // tool would deep-copy every path of the document for nothing, in every frame.

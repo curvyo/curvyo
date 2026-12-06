@@ -35,6 +35,10 @@ pub struct LiveEdit {
     /// Shift down, `specs/0073-parameter-handle-clone`): the selection boxes and handles stay on
     /// the originals while the copy travels alone (criterion 33).
     pub copy: bool,
+    /// The one offset every object is moved by, when the edit is a move: each of `objects` is
+    /// then the committed object under [`ObjectSnapshot::translated`] by it (a dimension held
+    /// in place apart), so a renderer may shift what it drew of the committed object.
+    pub offset: Option<Vec2>,
 }
 
 impl SelectTool {
@@ -68,9 +72,11 @@ impl SelectTool {
         snap_offset: Vec2,
     ) -> Option<LiveEdit> {
         let mut copy = false;
+        let mut offset = None;
         let mut resolved: Vec<ObjectSnapshot> =
             if let Some(live) = self.live_move_snapped(pointer, shift, ctrl, snap_offset) {
                 copy = live.copy;
+                offset = Some(live.offset);
                 let selected: HashSet<NodeId> = selection.ids().iter().copied().collect();
                 objects
                     .iter()
@@ -128,6 +134,7 @@ impl SelectTool {
         changed.then_some(LiveEdit {
             objects: resolved,
             copy,
+            offset,
         })
     }
 

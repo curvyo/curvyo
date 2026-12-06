@@ -195,3 +195,123 @@ fn two_objects_of_one_id_are_both_kept() {
         "both were drawn from their kept layers"
     );
 }
+
+/// `objects` with the first curve moved by `offset`, as a move drag previews it.
+fn dragged(objects: &[ObjectSnapshot], offset: Vec2) -> Vec<ObjectSnapshot> {
+    let mut objects = objects.to_vec();
+    objects[0] = objects[0].translated(offset);
+    objects
+}
+
+/// Asserts that `shifted` is `fresh` within the rounding of the tessellator's `f32` coordinates:
+/// the same layers, colours and vertex count, every position within a hundredth of a
+/// micrometre per millimetre of coordinate.
+fn assert_same_within_rounding(shifted: &DrawList, fresh: &DrawList, frame: &str) {
+    assert_eq!(shifted.layers(), fresh.layers(), "{frame}: layers");
+    assert_eq!(shifted.triangles.len(), fresh.triangles.len(), "{frame}");
+    for (index, (a, b)) in shifted.triangles.iter().zip(&fresh.triangles).enumerate() {
+        assert_eq!(a.color, b.color, "{frame}: colour of vertex {index}");
+        let tolerance = 1e-5 * (1.0 + b.position.x.abs().max(b.position.y.abs()));
+        assert!(
+            (a.position.x - b.position.x).abs() <= tolerance
+                && (a.position.y - b.position.y).abs() <= tolerance,
+            "{frame}: vertex {index} is at {:?}, a fresh build has it at {:?}",
+            a.position,
+            b.position
+        );
+    }
+}
+
+#[test]
+fn a_move_shifts_the_kept_layers_and_tessellates_nothing() {
+    let rest = objects();
+    let mut cache = ArtworkCache::default();
+    let _ = cached(&rest, 4.0, &mut cache);
+    let tessellated = cache.misses();
+    for (frame, offset) in [
+        Vec2::new(1.5, 0.0),
+        Vec2::new(3.1, -7.3),
+        Vec2::new(-250.123_456_7, 99.000_01),
+        Vec2::new(0.1, 0.2),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        cache.set_move(Some(offset));
+        let now = dragged(&rest, offset);
+        let list = cached(&now, 4.0, &mut cache);
+        assert_same_within_rounding(
+            &list,
+            &build_artwork(&now, view(4.0)),
+            &format!("frame {frame}"),
+        );
+    }
+    assert_eq!(
+        cache.misses(),
+        tessellated,
+        "no frame of the move tessellates"
+    );
+    assert_eq!(cache.shifted(), 4);
+    // The release: the object where the move left it is tessellated once, as itself.
+    cache.set_move(None);
+    let end = dragged(&rest, Vec2::new(0.1, 0.2));
+    assert_eq!(
+        cached(&end, 4.0, &mut cache),
+        build_artwork(&end, view(4.0))
+    );
+    assert_eq!(cache.misses(), tessellated + 1);
+}
+
+#[test]
+fn a_copy_in_flight_is_drawn_above_its_original_from_the_same_layers() {
+    let rest = objects();
+    let mut cache = ArtworkCache::default();
+    let _ = cached(&rest, 4.0, &mut cache);
+    let tessellated = cache.misses();
+    let offset = Vec2::new(12.0, 5.0);
+    let mut with_copy = rest.clone();
+    with_copy.insert(1, rest[0].translated(offset));
+    cache.set_move(Some(offset));
+    for frame in 0..2 {
+        let list = cached(&with_copy, 4.0, &mut cache);
+        assert_same_within_rounding(
+            &list,
+            &build_artwork(&with_copy, view(4.0)),
+            &format!("frame {frame}"),
+        );
+    }
+    assert_eq!(cache.misses(), tessellated);
+}
+
+#[test]
+fn only_a_kept_object_moved_by_the_offset_is_shifted() {
+    let rest = objects();
+    let mut cache = ArtworkCache::default();
+    let _ = cached(&rest, 4.0, &mut cache);
+    let tessellated = cache.misses();
+    cache.set_move(Some(Vec2::new(2.0, 0.0)));
+    // Moved by another amount than the move says, and a changed shape: both tessellated.
+    let other = dragged(&rest, Vec2::new(2.0, 1e-9));
+    assert_eq!(
+        cached(&other, 4.0, &mut cache),
+        build_artwork(&other, view(4.0))
+    );
+    let mut reshaped = dragged(&rest, Vec2::new(2.0, 0.0));
+    let ObjectSnapshot::Path(path) = &mut reshaped[0] else {
+        panic!("a path");
+    };
+    path.anchors[3].point.y += 0.5;
+    assert_eq!(
+        cached(&reshaped, 4.0, &mut cache),
+        build_artwork(&reshaped, view(4.0))
+    );
+    assert_eq!(cache.misses(), tessellated + 2);
+    assert_eq!(cache.shifted(), 0);
+    // A move that began at another scale has nothing kept to shift.
+    let moved = dragged(&rest, Vec2::new(2.0, 0.0));
+    assert_eq!(
+        cached(&moved, 9.0, &mut cache),
+        build_artwork(&moved, view(9.0))
+    );
+    assert_eq!(cache.shifted(), 0);
+}

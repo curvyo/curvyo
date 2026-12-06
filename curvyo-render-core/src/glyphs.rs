@@ -171,6 +171,19 @@ impl DrawList {
             .extend(other.layers.iter().map(|end| end + base));
     }
 
+    /// [`DrawList::extend_artwork_layers`] with every vertex moved by `offset`.
+    pub(crate) fn extend_artwork_layers_moved(
+        &mut self,
+        other: &Self,
+        offset: curvyo_document_core::Vec2,
+    ) {
+        let base = self.triangles.len();
+        self.extend_artwork_layers(other);
+        for vertex in &mut self.triangles[base..] {
+            vertex.position = vertex.position.translated(offset);
+        }
+    }
+
     /// Appends `layer`'s triangles mapped by `m`, every vertex in `color`, as a new artwork layer:
     /// the shared tessellation of a linked clone's root (`crate::shared_outline`).
     pub(crate) fn extend_artwork_mapped(
