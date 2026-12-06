@@ -18,8 +18,7 @@ use crate::dash::{self, DashBudget};
 use crate::fill;
 use crate::glyphs::DrawList;
 use crate::gradient_fill::{StopRanges, placed_gradient};
-use crate::marker_place::marker_placements;
-use crate::markers::{MarkerBudget, marker_triangles};
+use crate::markers::{MarkerBudget, marker_vertices};
 use crate::shape_preview::outline_to_anchors;
 use crate::shared_outline::SharedOutlines;
 use crate::stroke::{self, OutlineRef, StrokeParams};
@@ -490,32 +489,4 @@ fn draw_stroke(
         ));
     }
     list.extend_artwork(layer);
-}
-
-/// The triangles of every marker of an object's outlines, in the stroke's
-/// colour. Placement reads the undashed outline, so dashes, caps and joins
-/// never move or hide a marker (criterion 12).
-fn marker_vertices(
-    outlines: &[OutlineRef<'_>],
-    stroke_style: &Stroke,
-    params: &StrokeParams,
-    budget: &mut MarkerBudget,
-) -> Vec<crate::glyphs::Vertex> {
-    let mut vertices = Vec::new();
-    for outline in outlines {
-        let mut placements = marker_placements(
-            outline.anchors,
-            outline.closed,
-            stroke_style.markers,
-            params.tolerance_mm,
-        );
-        placements.truncate(budget.take(placements.len()));
-        vertices.extend(marker_triangles(
-            &placements,
-            params.width_mm,
-            params.color,
-            params.tolerance_mm,
-        ));
-    }
-    vertices
 }
