@@ -4,14 +4,13 @@
 //! layer and Delete layer are in `layers_edit.rs`. Each action is one step and passes the Pen gate
 //! of `layers_panel.rs`.
 
-use curvyo_document_core::{CopySource, NodeId, Vec2};
+use curvyo_document_core::NodeId;
 use curvyo_ui_core::{
     DUPLICATE_FAILED_NOTICE, Reorder, move_refusal_text, reorder_plans, unchanged_text,
 };
 use serde_json::{Value, json};
 
 use super::Session;
-use super::layers::ActiveLayer;
 use super::layers_panel::PanelReply;
 
 impl Session {
@@ -81,26 +80,8 @@ impl Session {
             if targets.is_empty() {
                 return PanelReply::Quiet;
             }
-            let sources: Vec<CopySource> = targets
-                .iter()
-                .map(|&id| CopySource {
-                    id,
-                    anchor_ids: (0..this.document.anchor_count(id))
-                        .map(|_| this.minter.mint())
-                        .collect(),
-                })
-                .collect();
-            let Ok(copies) = this.document.duplicate_objects(&sources, Vec2::ZERO) else {
+            if this.duplicate_roots(&targets).is_err() {
                 return duplicate_refused();
-            };
-            if this.panel.target_layer && this.active_layer().is_some() {
-                this.layers.active = ActiveLayer::Chosen(copies.first().copied());
-            } else {
-                let leaves: Vec<NodeId> = copies
-                    .iter()
-                    .flat_map(|&copy| this.document.leaves_of(copy))
-                    .collect();
-                this.selection.set(&leaves);
             }
             PanelReply::Quiet
         })
