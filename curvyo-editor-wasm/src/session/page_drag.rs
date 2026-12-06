@@ -106,7 +106,7 @@ impl Session {
         true
     }
     pub(super) fn shown_pages(&self) -> Vec<Page> {
-        let mut pages = self.document.pages();
+        let mut pages = self.pages_now();
         if let Some(drag) = &self.page_drag
             && let Some(page) = pages.iter_mut().find(|p| p.id == drag.page.id)
         {

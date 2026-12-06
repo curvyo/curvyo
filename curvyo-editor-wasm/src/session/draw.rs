@@ -207,7 +207,13 @@ impl Session {
         };
         let live = self.select_live_edit_in(&objects);
         // A Select drag draws what it moves as itself at the pointer (customer 2026-10-27).
-        let paths = self.live_node_drag_paths_in(&objects);
+        // Only the Node tool reads these copies (its drag, its clones and followers); every other
+        // tool would deep-copy every path of the document for nothing, in every frame.
+        let paths = if self.tool == Tool::Node {
+            self.live_node_drag_paths_in(&objects)
+        } else {
+            Vec::new()
+        };
         // A Node drag: the linked clones behind it in blue, and whether the link marks stay
         // away (`0049`).
         let (swap, clone_previews, previewing) =
@@ -353,7 +359,24 @@ impl Session {
         list.extend(self.generated_no_solution_overlay(&artwork_objects, view));
         list.extend(self.path_box_marks_list(view));
         // The Node tool draws the nodes and handles of its editing set only (customer 2026-10-26).
-        let control_paths: Vec<_> = paths.iter().map(super::node::control_view).collect();
+        // The Select tool reads them for the direction marks of the selected paths only; nothing
+        // else reads them outside the Node tool (the nodes are drawn by that tool alone).
+        let control_paths: Vec<_> = if self.tool == Tool::Node {
+            paths.iter().map(super::node::control_view).collect()
+        } else if self.show_direction && self.tool == Tool::Select {
+            let selected = self.transform_selection_ids();
+            objects
+                .iter()
+                .filter_map(|object| match object {
+                    ObjectSnapshot::Path(path) if selected.contains(&path.id) => {
+                        Some(super::node::control_view(path))
+                    }
+                    _ => None,
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         let decorated = if self.centre_lines_hides_marks() || self.path_preview_held() {
             Cow::Owned(Vec::new())
         } else if self.tool == Tool::Node {

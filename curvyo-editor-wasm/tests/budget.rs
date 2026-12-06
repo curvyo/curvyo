@@ -107,6 +107,8 @@ mod image_copy_budget;
 mod into_slot_budget;
 #[path = "job_builder_budget.rs"]
 mod job_builder_budget;
+#[path = "large_project_cpu_time.rs"]
+mod large_project_cpu_time;
 #[path = "layers_budget.rs"]
 mod layers_budget;
 #[path = "library_browser_budget.rs"]
@@ -153,6 +155,8 @@ mod placement_frame_budget;
 mod plotter_send_budget;
 #[path = "plotter_weeding_budget.rs"]
 mod plotter_weeding_budget;
+#[path = "project_profile_cpu_time.rs"]
+mod project_profile_cpu_time;
 #[path = "raster_budget.rs"]
 mod raster_budget;
 #[path = "raster_session_budget.rs"]
