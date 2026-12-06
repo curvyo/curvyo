@@ -5,14 +5,15 @@
 //! are appended to the stroke's own layer, so a pixel where a marker and its
 //! stroke overlap is written once and a translucent stroke does not darken.
 
-use curvyo_document_core::{MarkerShape, Point, Vec2};
+use curvyo_document_core::{MarkerShape, Point, Stroke, Vec2};
 use lyon::math::point;
 use lyon::path::Path;
 
 use crate::color::RgbaColor;
 use crate::fill;
 use crate::glyphs::{DrawList, Vertex};
-use crate::marker_place::MarkerPlacement;
+use crate::marker_place::{MarkerPlacement, marker_placements};
+use crate::stroke::{OutlineRef, StrokeParams};
 
 /// The most markers one frame draws across all objects; past it further
 /// markers are skipped, never the stroke.
@@ -87,4 +88,32 @@ pub(crate) fn marker_triangles(
         }
     }
     triangles
+}
+
+/// The triangles of every marker of an object's outlines, in the stroke's
+/// colour. Placement reads the undashed outline, so dashes, caps and joins
+/// never move or hide a marker (criterion 12).
+pub(crate) fn marker_vertices(
+    outlines: &[OutlineRef<'_>],
+    stroke_style: &Stroke,
+    params: &StrokeParams,
+    budget: &mut MarkerBudget,
+) -> Vec<Vertex> {
+    let mut vertices = Vec::new();
+    for outline in outlines {
+        let mut placements = marker_placements(
+            outline.anchors,
+            outline.closed,
+            stroke_style.markers,
+            params.tolerance_mm,
+        );
+        placements.truncate(budget.take(placements.len()));
+        vertices.extend(marker_triangles(
+            &placements,
+            params.width_mm,
+            params.color,
+            params.tolerance_mm,
+        ));
+    }
+    vertices
 }
