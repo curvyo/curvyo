@@ -190,9 +190,7 @@ fn a_group_is_duplicated_with_its_children_and_nesting() {
     let (copies, after, steps) = duplicate_selected(&mut s);
     assert_eq!(steps, 1);
     assert_eq!(copies.len(), 2, "both children are copied");
-    let parent = after
-        .parent_group(copies[0])
-        .expect("the copies are grouped");
+    let parent = after.parent_group(copies[0]).unwrap();
     assert_eq!(after.parent_group(copies[1]), Some(parent));
     assert_ne!(Some(parent), after.parent_group(a).or(Some(group)));
     assert!(same_place(box_of(&after, parent), want));
@@ -247,9 +245,7 @@ fn a_clip_group_is_duplicated_with_its_clip_and_content() {
     let (copies, after, steps) = duplicate_selected(&mut s);
     assert_eq!(steps, 1);
     assert_eq!(copies.len(), 2, "the clipped content and the clip");
-    let parent = after
-        .parent_group(copies[0])
-        .expect("the copies are grouped");
+    let parent = after.parent_group(copies[0]).unwrap();
     assert!(after.is_clip_group(parent), "the copy is a clip group");
     assert!(same_place(box_of(&after, parent), want));
 }

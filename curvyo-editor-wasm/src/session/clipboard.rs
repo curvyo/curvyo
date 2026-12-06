@@ -23,7 +23,7 @@ pub struct ObjectCopy {
 /// What the window's clipboard holds. A copy replaces the whole value: the last copy wins.
 enum Clipboard {
     Empty,
-    Objects(ObjectCopy),
+    Objects(Box<ObjectCopy>),
 }
 
 struct Shared {
@@ -76,7 +76,7 @@ impl SharedClipboard {
     }
 
     pub(super) fn set(&self, copy: ObjectCopy) {
-        self.lock().value = Clipboard::Objects(copy);
+        self.lock().value = Clipboard::Objects(Box::new(copy));
     }
 
     /// Runs `read` on the held copy, `None` when the clipboard is empty. The lock is held while

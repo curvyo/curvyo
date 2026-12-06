@@ -15,24 +15,24 @@ fn pt(x: f64, y: f64) -> Point {
     Point::new(x, y)
 }
 
-fn rect(d: &Document, x: f64, y: f64, w: f64, h: f64) -> NodeId {
-    d.create_rect(RectBounds {
-        origin: pt(x, y),
-        width: Length::from_mm(w),
-        height: Length::from_mm(h),
+fn rect(doc: &Document, left: f64, top: f64, width: f64, height: f64) -> NodeId {
+    doc.create_rect(RectBounds {
+        origin: pt(left, top),
+        width: Length::from_mm(width),
+        height: Length::from_mm(height),
     })
 }
 
 fn open(d: &Document) -> Session {
-    let mut s = Session::open(2, &pack(d, "t").unwrap()).unwrap();
-    s.resize_viewport(1600.0, 1000.0);
-    s.set_tool(Tool::Select);
-    s.key_down(KeyInput {
+    let mut session = Session::open(2, &pack(d, "t").unwrap()).unwrap();
+    session.resize_viewport(1600.0, 1000.0);
+    session.set_tool(Tool::Select);
+    session.key_down(KeyInput {
         key: "a",
         ctrl: true,
         ..KeyInput::default()
     });
-    s
+    session
 }
 
 /// Whether `frame` holds the ghost of the objects the session had before the drag: every vertex
