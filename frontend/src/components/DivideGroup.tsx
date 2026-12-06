@@ -1,14 +1,15 @@
 import { useId, useRef, useState } from "react";
 
+import { NumberField } from "@/components/ui/number-field";
 import { Tooltip } from "@/components/ui/tooltip";
 import { DIVIDE_RANGE, divideRefusalText } from "@/lib/nodeEditText";
 
 /**
  * The Divide into field of the Node bar (`0172` UX notes 19.1): a whole number from 2 to 20, Up
- * and Down step it, Enter or leaving the field commits, a rejected text keeps the field open
- * with its message and the old value in force.
+ * and Down step it, Enter commits and returns to the canvas, leaving the field commits, a rejected
+ * text keeps the field open with its message and the old value in force.
  */
-export function DivideGroup({ divide }: { divide: { parts: number; commit: (text: string) => string } }) {
+export function DivideGroup({ divide, onReturnFocus }: { divide: { parts: number; commit: (text: string) => string }; onReturnFocus?: () => void }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const messageId = useId();
@@ -39,47 +40,45 @@ export function DivideGroup({ divide }: { divide: { parts: number; commit: (text
           </div>
         }
       >
-        <input
-          ref={ref}
-          type="text"
-          inputMode="numeric"
-          autoComplete="off"
-          spellCheck={false}
-          aria-label="Divide into"
-          aria-invalid={message !== null || undefined}
-          aria-describedby={message ? messageId : undefined}
-          value={text}
-          onFocus={(event) => event.currentTarget.select()}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            setMessage(null);
-          }}
-          onBlur={() => {
-            if (draft !== null && !commit(draft)) {
-              setDraft(null);
+        <span className="block">
+          <NumberField
+            width={104}
+            label="Divide into"
+            invalid={message !== null}
+            inputRef={ref}
+            inputMode="numeric"
+            aria-label="Divide into, parts"
+            aria-describedby={message ? messageId : undefined}
+            value={text}
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={(event) => {
+              setDraft(event.target.value);
               setMessage(null);
-            }
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              event.stopPropagation();
-              if (draft !== null) commit(draft);
-            } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-              event.preventDefault();
-              event.stopPropagation();
-              step(event.key === "ArrowUp" ? 1 : -1);
-            } else if (event.key === "Escape") {
-              event.preventDefault();
-              event.stopPropagation();
-              setDraft(null);
-              setMessage(null);
-            }
-          }}
-          className={`h-7 w-12 rounded-[5px] bg-white px-2 text-right text-sm tabular-nums ring-1 outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] ${
-            message ? "ring-2 ring-[var(--field-invalid)]" : "ring-[var(--field-border)]"
-          }`}
-        />
+            }}
+            onBlur={() => {
+              if (draft !== null && !commit(draft)) {
+                setDraft(null);
+                setMessage(null);
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                event.stopPropagation();
+                if (draft === null || commit(draft)) onReturnFocus?.();
+              } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+                event.preventDefault();
+                event.stopPropagation();
+                step(event.key === "ArrowUp" ? 1 : -1);
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                setDraft(null);
+                setMessage(null);
+              }
+            }}
+          />
+        </span>
       </Tooltip>
       {message ? (
         <p id={messageId} className="absolute top-full left-0 z-30 mt-0.5 text-xs whitespace-nowrap text-[var(--field-invalid)]">

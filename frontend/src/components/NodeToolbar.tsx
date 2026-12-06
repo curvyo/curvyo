@@ -38,6 +38,7 @@ import { RoundCornersButton } from "@/components/RoundCornersBar";
 import { SmartSimplifyButton } from "@/components/SmartSimplifyBar";
 import { DivideGroup } from "@/components/DivideGroup";
 import {
+  CLEAN_UP_DIMMED_NOTE,
   CLEAN_UP_NOTE,
   KEEP_SHAPE_DIMMED_NOTE,
   insertNodesNote,
@@ -374,7 +375,9 @@ export function NodeToolbar({
 
       <div className="mx-1 h-5 w-px bg-border" aria-hidden />
 
-      <div className="relative flex items-center gap-1">
+      {/* The Nodes group (`0172` UX notes 17, group 2); about 360 px, so a bar narrower than that
+          (800 x 600 with the panel open) wraps it inside instead of clipping Join and Split. */}
+      <div role="group" aria-label="Nodes" className="relative flex max-w-full flex-wrap items-center gap-1">
         {OTHER_ACTIONS.filter((action) => !(pen && action.key === "delete")).map((action) => (
           <Fragment key={action.key}>
             {action.key === "join" || (action.key === "insert" && actions.insertNodes && !pen) ? (
@@ -392,7 +395,7 @@ export function NodeToolbar({
                 </button>
               </Tooltip>
             )}
-            {action.key === "insert" && actions.divide && !pen ? <DivideGroup divide={actions.divide} /> : null}
+            {action.key === "insert" && actions.divide && !pen ? <DivideGroup divide={actions.divide} onReturnFocus={position?.onReturnFocus} /> : null}
             {action.key === "make-curve" && actions.roundCorners && !pen ? (
               <RoundCornersButton enabled={actions.roundCorners.enabled} onPress={actions.roundCorners.open} size={size} />
             ) : null}
@@ -420,7 +423,7 @@ export function NodeToolbar({
 
       {position && !pen ? <PositionGroup api={position.api} onReturnFocus={position.onReturnFocus} /> : null}
       <DirectionGroup direction={actions.direction} size={size} />
-      {actions.reduce ? <ReduceGroup reduce={actions.reduce} size={size} /> : null}
+      {actions.reduce ? <ReduceGroup reduce={actions.reduce} size={size} dimCleanUp={!pen} /> : null}
       {centreLines ? (
         <div role="group" aria-label="Centre lines" className="flex items-center">
           <div className="mx-1 h-5 w-px bg-border" aria-hidden />
@@ -523,7 +526,19 @@ function GroupDivider({ color }: { color?: string }) {
 
 /** The Reduce group (`0172` UX notes 4): Simplify, Smart simplify and Remove small paths, shared
  * by the Node and the Select bar. */
-export function ReduceGroup({ reduce, size, dividerColor }: { reduce: NonNullable<NodeActions["reduce"]>; size: string; dividerColor?: string }) {
+export function ReduceGroup({
+  reduce,
+  size,
+  dividerColor,
+  dimCleanUp = false,
+}: {
+  reduce: NonNullable<NodeActions["reduce"]>;
+  size: string;
+  dividerColor?: string;
+  /** The Node bar dims Clean up with its reason instead of leaving it out (`0172` UX notes 16,
+   * 23.4); the Select bar shows it only when it applies. */
+  dimCleanUp?: boolean;
+}) {
   return (
     <>
       <GroupDivider color={dividerColor} />
@@ -531,24 +546,30 @@ export function ReduceGroup({ reduce, size, dividerColor }: { reduce: NonNullabl
         <SimplifyButton enabled={reduce.simplifyEnabled} onPress={reduce.simplify} size={size} />
         <SmartSimplifyButton enabled={reduce.smartEnabled} onPress={reduce.smart} size={size} />
         <RemoveSmallPathsButton enabled={reduce.smallPathsEnabled} onPress={reduce.smallPaths} size={size} />
-        {reduce.cleanUpShown && reduce.cleanUp ? <CleanUpButton onPress={reduce.cleanUp} size={size} /> : null}
+        {reduce.cleanUp && (reduce.cleanUpShown || dimCleanUp) ? <CleanUpButton enabled={reduce.cleanUpShown === true} onPress={reduce.cleanUp} size={size} /> : null}
       </div>
     </>
   );
 }
 
 /** Clean up (`0172` UX 19.3): merges duplicate nodes and removes stray points. */
-function CleanUpButton({ onPress, size }: { onPress: () => void; size: string }) {
+function CleanUpButton({ enabled, onPress, size }: { enabled: boolean; onPress: () => void; size: string }) {
   return (
     <Tooltip
       side="bottom"
       content={
         <BarTip label="Clean up">
-          <div style={{ color: "var(--panel-muted-fg)" }}>{CLEAN_UP_NOTE}</div>
+          <div style={{ color: "var(--panel-muted-fg)" }}>{enabled ? CLEAN_UP_NOTE : CLEAN_UP_DIMMED_NOTE}</div>
         </BarTip>
       }
     >
-      <button type="button" aria-label="Clean up" onClick={onPress} className={glyphButtonClass(size)}>
+      <button
+        type="button"
+        aria-label="Clean up"
+        aria-disabled={!enabled || undefined}
+        onClick={enabled ? onPress : undefined}
+        className={glyphButtonClass(size)}
+      >
         <CopyX {...GLYPH} aria-hidden />
       </button>
     </Tooltip>
@@ -748,38 +769,40 @@ function NodeMenuItems({ state, actions }: { state: NodeToolbarState; actions: N
       ))}
       <ContextMenu.Separator className="my-1 h-px bg-border" />
       {OTHER_ACTIONS.map((action) => (
-        <ContextMenu.Item
-          key={action.key}
-          disabled={!action.enabled(state)}
-          onSelect={() => action.run(actions)}
-          className="flex items-center gap-2 rounded-[5px] px-2 py-1.5 text-sm outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-muted"
-        >
-          {action.icon}
-          {action.key === "insert" && actions.insertNodes ? "Insert nodes" : action.label}
-        </ContextMenu.Item>
+        <Fragment key={action.key}>
+          <ContextMenu.Item
+            disabled={!action.enabled(state)}
+            onSelect={() => action.run(actions)}
+            className="flex items-center gap-2 rounded-[5px] px-2 py-1.5 text-sm outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-muted"
+          >
+            {action.icon}
+            {action.key === "insert" && actions.insertNodes ? "Insert nodes" : action.label}
+          </ContextMenu.Item>
+          {/* After Delete node and after Make curve, as in the bar (`0172` UX notes 17). */}
+          {action.key === "delete" && actions.deleteKeepShape ? (
+            <ContextMenu.Item
+              disabled={!state.canDelete}
+              onSelect={() => actions.deleteKeepShape?.()}
+              className="flex items-center gap-2 rounded-[5px] px-2 py-1.5 text-sm outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-muted"
+            >
+              <SquareMinus {...GLYPH} aria-hidden />
+              Delete, keep shape
+            </ContextMenu.Item>
+          ) : null}
+          {action.key === "make-curve" && actions.roundCorners ? (
+            <ContextMenu.Item
+              aria-disabled={actions.roundCorners.enabled ? undefined : true}
+              onSelect={() => {
+                if (actions.roundCorners?.enabled) actions.roundCorners.open();
+              }}
+              className={`flex items-center gap-2 rounded-[5px] px-2 py-1.5 text-sm outline-none data-highlighted:bg-muted ${actions.roundCorners.enabled ? "" : "opacity-40"}`}
+            >
+              <SquareRoundCorner {...GLYPH} aria-hidden />
+              Round corners…
+            </ContextMenu.Item>
+          ) : null}
+        </Fragment>
       ))}
-      {actions.deleteKeepShape ? (
-        <ContextMenu.Item
-          disabled={!state.canDelete}
-          onSelect={() => actions.deleteKeepShape?.()}
-          className="flex items-center gap-2 rounded-[5px] px-2 py-1.5 text-sm outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-muted"
-        >
-          <SquareMinus {...GLYPH} aria-hidden />
-          Delete, keep shape
-        </ContextMenu.Item>
-      ) : null}
-      {actions.roundCorners ? (
-        <ContextMenu.Item
-          aria-disabled={actions.roundCorners.enabled ? undefined : true}
-          onSelect={() => {
-            if (actions.roundCorners?.enabled) actions.roundCorners.open();
-          }}
-          className={`flex items-center gap-2 rounded-[5px] px-2 py-1.5 text-sm outline-none data-highlighted:bg-muted ${actions.roundCorners.enabled ? "" : "opacity-40"}`}
-        >
-          <SquareRoundCorner {...GLYPH} aria-hidden />
-          Round corners…
-        </ContextMenu.Item>
-      ) : null}
       <ContextMenu.Separator className="my-1 h-px bg-border" />
       <ContextMenu.Item
         aria-disabled={actions.direction.reverseEnabled ? undefined : true}
@@ -827,10 +850,13 @@ function NodeMenuItems({ state, actions }: { state: NodeToolbarState; actions: N
           Remove small paths…
         </ContextMenu.Item>
       ) : null}
-      {actions.reduce?.cleanUpShown && actions.reduce.cleanUp ? (
+      {actions.reduce?.cleanUp ? (
         <ContextMenu.Item
-          onSelect={() => actions.reduce?.cleanUp?.()}
-          className="flex items-center gap-2 rounded-[5px] px-2 py-1.5 text-sm outline-none data-highlighted:bg-muted"
+          aria-disabled={actions.reduce.cleanUpShown ? undefined : true}
+          onSelect={() => {
+            if (actions.reduce?.cleanUpShown) actions.reduce.cleanUp?.();
+          }}
+          className={`flex items-center gap-2 rounded-[5px] px-2 py-1.5 text-sm outline-none data-highlighted:bg-muted ${actions.reduce.cleanUpShown ? "" : "opacity-40"}`}
         >
           <CopyX {...GLYPH} aria-hidden />
           Clean up

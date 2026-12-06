@@ -16,8 +16,8 @@ import {
 
 test("the Divide into field takes 2 to 20 and says why it refuses", () => {
   assert.deepEqual(DIVIDE_RANGE, { min: 2, max: 20 });
-  assert.equal(divideRefusalText("invalid:number"), "Enter a whole number");
-  assert.equal(divideRefusalText("invalid:range"), "Enter 2 to 20");
+  assert.equal(divideRefusalText("invalid:number"), "Enter a whole number from 2 to 20");
+  assert.equal(divideRefusalText("invalid:range"), "Enter a whole number from 2 to 20");
   assert.equal(divideRefusalText("ok"), null);
 });
 
