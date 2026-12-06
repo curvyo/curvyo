@@ -350,6 +350,7 @@ impl Session {
             offset_ready: self.offset_center().is_some(),
             offset_dragging: self.tool == Tool::Offset && self.offset_drag_in_flight(),
             nodes_selected: !self.node.selection().node_pairs().is_empty(),
+            preview_open: self.path_preview_held(),
         }
     }
 
@@ -878,6 +879,7 @@ mod tests {
             offset_ready: false,
             offset_dragging: false,
             nodes_selected: false,
+            preview_open: false,
         }
     }
 
@@ -933,6 +935,46 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// `0172` criterion 98: every document-writing key (Delete, Backspace, the nudges) is consumed
+    /// with no effect while an operation bar's preview is open, and acts without one.
+    #[test]
+    fn writing_keys_are_consumed_while_a_preview_is_open() {
+        let cases = [
+            (Tool::Node, true, "Delete"),
+            (Tool::Node, true, "Backspace"),
+            (Tool::Node, true, "ArrowLeft"),
+            (Tool::Select, true, "ArrowUp"),
+            (Tool::Select, true, "Delete"),
+        ];
+        for (tool, nodes_selected, k) in cases {
+            let base = KeyState {
+                nodes_selected,
+                ..state(tool, Selected::One)
+            };
+            let input = key(k);
+            let free = decide(&input, base);
+            assert!(
+                free.writes_document(),
+                "{k} acts without a preview: {free:?}"
+            );
+            let held = KeyState {
+                preview_open: true,
+                ..base
+            };
+            assert_eq!(decide(&input, held), KeyAction::Consume, "{k}");
+        }
+        // Keys that do not write are not touched by a preview.
+        let held = KeyState {
+            preview_open: true,
+            ..state(Tool::Node, Selected::One)
+        };
+        assert_eq!(decide(&key("Escape"), held), KeyAction::Escape);
+        assert_eq!(
+            decide(&key("a"), held),
+            decide(&key("a"), state(Tool::Node, Selected::One))
+        );
     }
 
     fn key(key: &str) -> KeyInput<'_> {
