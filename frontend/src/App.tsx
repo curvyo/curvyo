@@ -18,6 +18,7 @@ import { useFontPreview } from "@/hooks/useFontPreview";
 import { CanvasNotice } from "@/components/CanvasNotice";
 import { SlotReplaceNotice } from "@/components/SlotReplaceNotice";
 import { ErrorDialog } from "@/components/ErrorDialog";
+import { returnBarFocus, trackBarOpener } from "@/lib/barOpener";
 import { NodeToolbar } from "@/components/NodeToolbar";
 import { PenModeBar } from "@/components/PenModeBar";
 import { PencilBar } from "@/components/PencilBar";
@@ -180,6 +181,7 @@ function Editor() {
   usePaneExclusion(preview.store.open, beforeAfter.open, preview.close, beforeAfter.close);
   // The library browser (`specs/0152`): the fourth kind of the one side pane.
   const libraryBrowser = useLibraryBrowser();
+  useEffect(() => trackBarOpener(), []);
   useEffect(() => registerPaneCloser("before-after", beforeAfter.close), [beforeAfter.close]);
   useEffect(() => {
     if (beforeAfter.open) {
@@ -471,7 +473,7 @@ function Editor() {
               onApplied={(text) => {
                 if (text !== null) editor.showHistoryNotice(text, 5000, "canvas", "status");
               }}
-              onReturnFocus={() => editor.containerRef.current?.focus()}
+              onReturnFocus={() => returnBarFocus(editor.containerRef.current)}
             />
           ) : null}
           {(editor.tool === "node" || editor.tool === "select") && editor.smartSimplify.view.open ? (
@@ -481,7 +483,7 @@ function Editor() {
               onApplied={(text) => {
                 if (text !== null) editor.showHistoryNotice(text, 5000, "canvas", "status");
               }}
-              onReturnFocus={() => editor.containerRef.current?.focus()}
+              onReturnFocus={() => returnBarFocus(editor.containerRef.current)}
             />
           ) : null}
           {(editor.tool === "node" || editor.tool === "select") && editor.smallPaths.view.open ? (
@@ -491,7 +493,7 @@ function Editor() {
               onApplied={(text) => {
                 if (text !== null) editor.showHistoryNotice(text, 5000, "canvas", "status");
               }}
-              onReturnFocus={() => editor.containerRef.current?.focus()}
+              onReturnFocus={() => returnBarFocus(editor.containerRef.current)}
             />
           ) : null}
           {editor.tool === "node" && editor.roundCorners.view.open ? (
@@ -501,7 +503,7 @@ function Editor() {
               onApplied={(text) => {
                 if (text !== null) editor.showHistoryNotice(text, 5000, "canvas", "status");
               }}
-              onReturnFocus={() => editor.containerRef.current?.focus()}
+              onReturnFocus={() => returnBarFocus(editor.containerRef.current)}
             />
           ) : null}
           {editor.tool === "node" && !editor.centreLines.open && !editor.simplify.view.open && !editor.smallPaths.view.open && !editor.smartSimplify.view.open && !editor.roundCorners.view.open ? (
