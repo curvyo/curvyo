@@ -27,14 +27,22 @@ function manualFrames() {
 }
 
 /** A session whose state the test sets: generation, flags, and how often the state was asked. */
-function fakeSession(): StateSource & { generation: number; flags: number; asked: number } {
+function fakeSession(): StateSource & {
+  generation: number;
+  flags: number;
+  asked: number;
+  view: [number, number, number];
+  submitted: number;
+} {
   const session = {
     generation: 0,
     flags: 0,
     asked: 0,
+    view: [0, 0, 1] as [number, number, number],
+    submitted: 0,
     frame_state() {
       session.asked += 1;
-      return [session.generation, 0, 0, 0, 1, session.flags, 0];
+      return [session.generation, 0, ...session.view, session.flags, session.submitted];
     },
   };
   return session;
@@ -55,6 +63,26 @@ test("a read runs on the first frame, then only when the generation changes", ()
   assert.equal(reads, 2, "a change is read once");
   frames.step();
   assert.equal(reads, 2);
+});
+
+test("a pan, a zoom or a resize without a document change reads again, an unchanged view does not", () => {
+  const frames = manualFrames();
+  const { watch } = createSessionWatch(frames);
+  const session = fakeSession();
+  let reads = 0;
+  watch(() => session, () => (reads += 1));
+  frames.step();
+  session.view = [-40, 25, 1];
+  frames.step();
+  assert.equal(reads, 2, "a pan moves the overlays that map document to screen");
+  session.view = [-40, 25, 2];
+  frames.step();
+  assert.equal(reads, 3, "a zoom does too");
+  session.submitted += 1;
+  frames.step();
+  assert.equal(reads, 4, "a canvas resize submits a frame without a document change");
+  for (let i = 0; i < 5; i += 1) frames.step();
+  assert.equal(reads, 4, "an unchanged view reads nothing");
 });
 
 test("every watcher shares one state call per frame", () => {
