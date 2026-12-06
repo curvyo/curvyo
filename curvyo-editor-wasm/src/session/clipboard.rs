@@ -5,6 +5,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use curvyo_document_core::{Fragment, Point};
+use curvyo_ui_core::NodeCopy;
 
 /// One copy of objects: the private snapshot, where it came from and its marker.
 pub struct ObjectCopy {
@@ -20,10 +21,19 @@ pub struct ObjectCopy {
     pub(super) count: usize,
 }
 
+/// One copy of nodes (ADR 0113 decision 5): the pure value and its marker.
+pub struct NodesHeld {
+    /// The runs, with positions in document millimetres.
+    pub(super) copy: NodeCopy,
+    /// The text the copy wrote to the system clipboard.
+    pub(super) marker: String,
+}
+
 /// What the window's clipboard holds. A copy replaces the whole value: the last copy wins.
 enum Clipboard {
     Empty,
     Objects(Box<ObjectCopy>),
+    Nodes(Box<NodesHeld>),
 }
 
 struct Shared {
@@ -59,6 +69,7 @@ impl SharedClipboard {
         match &self.lock().value {
             Clipboard::Empty => None,
             Clipboard::Objects(copy) => Some(copy.marker.clone()),
+            Clipboard::Nodes(held) => Some(held.marker.clone()),
         }
     }
 
@@ -79,11 +90,23 @@ impl SharedClipboard {
         self.lock().value = Clipboard::Objects(Box::new(copy));
     }
 
-    /// Runs `read` on the held copy, `None` when the clipboard is empty. The lock is held while
+    pub(super) fn set_nodes(&self, held: NodesHeld) {
+        self.lock().value = Clipboard::Nodes(Box::new(held));
+    }
+
+    /// The held node copy, `None` when the clipboard holds none (empty or objects).
+    pub(super) fn nodes(&self) -> Option<(NodeCopy, String)> {
+        match &self.lock().value {
+            Clipboard::Nodes(held) => Some((held.copy.clone(), held.marker.clone())),
+            Clipboard::Empty | Clipboard::Objects(_) => None,
+        }
+    }
+
+    /// Runs `read` on the held copy of objects, `None` when the clipboard holds none. The lock is held while
     /// it runs: `read` must not use this clipboard.
     pub(super) fn with_objects<R>(&self, read: impl FnOnce(&ObjectCopy) -> R) -> Option<R> {
         match &self.lock().value {
-            Clipboard::Empty => None,
+            Clipboard::Empty | Clipboard::Nodes(_) => None,
             Clipboard::Objects(copy) => Some(read(copy)),
         }
     }

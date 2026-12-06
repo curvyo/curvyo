@@ -297,6 +297,9 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("duplicate_objects", "Duplicate"),
     // `specs/0175-editing-basics` criterion 3.
     ("paste", "Paste"),
+    // `specs/0175-editing-basics` criteria 33 and 34.
+    ("paste_nodes", "Paste nodes"),
+    ("paste_as_new_object", "Paste as new object"),
     // `specs/0137-document-library` criteria 4 and 5.
     ("import_page", "Import page"),
     ("import_elements", "Import elements"),

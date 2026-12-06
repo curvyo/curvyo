@@ -265,6 +265,8 @@ pub const FREE_STEPS: &[&str] = &[
     "import_elements",
     // `specs/0175-editing-basics`: a paste creates objects, as an import does.
     "paste",
+    // `specs/0175-editing-basics`: nodes pasted as a new object create one, as a paste does.
+    "paste_as_new_object",
     // `specs/0154-library-into-slots` (ADR 0088 decision 5): a copy put into a slot, a fill, and
     // the replace that removes a slot's content first.
     "put_into_slot",
@@ -329,6 +331,8 @@ pub const FREE_STEPS: &[&str] = &[
 /// The edit commands of criterion 9 that have a label today. Any label in none of the three lists
 /// is an edit as well (Proposal: unknown future commands default to guarded).
 pub const EDIT_STEPS: &[&str] = &[
+    // `specs/0175-editing-basics` criterion 33: nodes pasted into an existing path.
+    "paste_nodes",
     // `specs/0073-parameter-handle-clone`: a parameter handle drag or entry written to a copy.
     "copy_with_corner_radius",
     "copy_with_inner_ratio",
