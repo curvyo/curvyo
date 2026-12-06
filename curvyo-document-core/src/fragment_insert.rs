@@ -278,7 +278,7 @@ impl Document {
     }
 
     /// Refuses a fragment whose new pictures and fonts would pass the project limit.
-    fn check_budget(&self, fragment: &Fragment) -> Result<(), ImportError> {
+    pub(crate) fn check_budget(&self, fragment: &Fragment) -> Result<(), ImportError> {
         let store = self.assets.borrow();
         let files: Vec<_> = fragment
             .assets
@@ -324,7 +324,8 @@ impl Document {
         let origin = crate::pages::add_page_origin(&pages, source.size);
         let offset = Vec2::new(origin.x - source.origin.x, origin.y - source.origin.y);
         let places = page_places(&from, &tree, &fragment.roots, manufacturing);
-        let copies = self.copy_fragment_nodes(fragment, &places, offset, came_from, anchor_ids);
+        let copies =
+            self.copy_fragment_nodes(fragment, &places, offset, Some(came_from), anchor_ids);
         let copy_of = |id: TreeID| copies.iter().find(|(s, _)| *s == id).map(|(_, c)| *c);
         let page = self.imported_page(source, origin, manufacturing.and_then(copy_of));
         self.write_imported_page(fragment, source, &pages, &page, &copies, came_from);
@@ -432,7 +433,7 @@ impl Document {
         came_from: &CameFrom,
         anchor_ids: &[AnchorId],
     ) -> Vec<NodeId> {
-        let made = self.copy_fragment_nodes(fragment, places, offset, came_from, anchor_ids);
+        let made = self.copy_fragment_nodes(fragment, places, offset, Some(came_from), anchor_ids);
         fragment
             .roots
             .iter()
@@ -443,12 +444,12 @@ impl Document {
 
     /// The copy itself, uncommitted: the nodes, their references, their order, the record on
     /// each root and the assets. Returns `(source, copy)` of every copied node.
-    fn copy_fragment_nodes(
+    pub(crate) fn copy_fragment_nodes(
         &self,
         fragment: &Fragment,
         places: &[TreeParentId],
         offset: Vec2,
-        came_from: &CameFrom,
+        came_from: Option<&CameFrom>,
         anchor_ids: &[AnchorId],
     ) -> Vec<(TreeID, TreeID)> {
         let from = fragment.source.loro().get_tree(OBJECTS_TREE);
@@ -484,7 +485,9 @@ impl Document {
             &HashMap::new(),
         );
         for (source, copy) in fragment.roots.iter().zip(&copied.roots) {
-            let Some(copy) = copy else { continue };
+            let (Some(copy), Some(came_from)) = (copy, came_from) else {
+                continue;
+            };
             let item = from
                 .get_meta(*source)
                 .ok()
