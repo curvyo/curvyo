@@ -65,7 +65,7 @@ impl Session {
         self.text.caret_hidden = !on;
     }
 
-    pub(super) const fn text_caret_on(&self) -> bool {
+    pub(crate) const fn text_caret_on(&self) -> bool {
         !self.text.caret_hidden
     }
 
