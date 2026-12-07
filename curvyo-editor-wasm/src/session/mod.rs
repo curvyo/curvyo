@@ -114,6 +114,7 @@ mod image_clipboard_tests;
 mod image_import;
 #[cfg(test)]
 mod image_import_tests;
+mod import_commit;
 mod key_table;
 mod keys;
 mod layers;
@@ -124,6 +125,9 @@ mod layers_panel_tests;
 #[cfg(test)]
 mod layers_tests;
 mod layers_toolbar;
+mod lbrn2_import;
+#[cfg(test)]
+mod lbrn2_import_tests;
 mod library_import;
 #[cfg(test)]
 mod param_copy_tests;

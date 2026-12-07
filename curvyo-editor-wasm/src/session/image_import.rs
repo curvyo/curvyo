@@ -1,18 +1,15 @@
 //! The Import button's session side (`specs/0058-bitmap-import` criteria 1 to 5, 13 to 15, 26;
 //! `specs/0024-svg-import-export` UX notes, "Import button in the tool rail"): files are added
 //! one by one (each read and decoded at once, so the host can show progress between them), each
-//! routed by its content to the SVG import or the image import, and the batch is committed as
-//! one step and selected.
+//! routed by its content to the SVG import or the image import (an embroidery file and a
+//! `LightBurn` project by their extension), and the batch is committed as one step and selected
+//! (`super::import_commit`).
 
 use std::sync::Arc;
 
 use curvyo_embroidery_core::OutputFormat;
 
-use curvyo_document_core::{
-    AssetError, DrawingNode, IMPORT_COMMIT_LABEL, IMPORT_IMAGE_COMMIT_LABEL,
-    IMPORT_IMAGES_COMMIT_LABEL, IMPORT_SVG_COMMIT_LABEL, ImageInsertError, NodeId,
-    PASTE_IMAGE_COMMIT_LABEL, Point,
-};
+use curvyo_document_core::{AssetError, ImageInsertError, Point};
 use curvyo_ui_core::SvgDrawing;
 use curvyo_ui_core::{
     FileKind, ImageTarget, PlannedImage, SvgImport, SvgPlacement, UNSUPPORTED_FILE_NOTICE,
@@ -20,18 +17,21 @@ use curvyo_ui_core::{
     project_full_reason, read_svg_drawing, skipped_notice,
 };
 
-use super::embroidery::import::{EmbroideryPlan, IMPORT_EMBROIDERY_COMMIT_LABEL};
-use super::layers::ActiveLayer;
-use super::{Session, Tool};
+use super::Session;
+use super::embroidery::import::EmbroideryPlan;
+use super::lbrn2_import::{Lbrn2Plan, is_lbrn2_name};
 
 /// The most files one import takes (criterion 5).
 pub const MAX_IMPORT_FILES: usize = 20;
 
 /// One file read for the import.
-enum Planned {
+pub(super) enum Planned {
     Image(PlannedImage),
     /// An embroidery file read and laid out (`specs/0160-embroidery` criteria 134 to 139).
     Embroidery(Box<EmbroideryPlan>),
+    /// A `LightBurn` project read, converted once the faces of its texts are loaded
+    /// (`specs/0179-lbrn2-import`).
+    Lbrn2(Box<Lbrn2Plan>),
     Svg {
         layer_name: String,
         /// The drawing read, converted once the faces of its texts are loaded.
@@ -92,6 +92,9 @@ pub(super) struct ImportBatch {
     planned: Vec<(String, Planned)>,
     /// The file name and reason of each file that cannot be imported, in order.
     failed: Vec<(String, String)>,
+    /// The error dialog's sentence of each `LightBurn` project refused (`specs/0179` criteria 1,
+    /// 13): not a notice, a dialog.
+    refused: Vec<String>,
     /// How many files were offered, the skipped ones included.
     chosen: usize,
     /// The page's memo of the last Ctrl+C (`specs/0114` criterion 14, ADR 0061 §8): the copied
@@ -111,6 +114,12 @@ pub struct ImportOutcome {
     /// The faces of an SVG's texts are loading: nothing changed, call again
     /// (`specs/0024-svg-import-export` criterion 106).
     pub waiting: bool,
+    /// The error dialog's sentence of a `LightBurn` project that gives no project; empty for
+    /// none (`specs/0179` `ux-notes.md` section 2).
+    pub error: String,
+    /// The report of a `LightBurn` import with something to act on, lines separated by `\n`;
+    /// empty after a clean import (`ux-notes.md` section 3).
+    pub report: String,
 }
 
 impl Session {
@@ -175,6 +184,10 @@ impl Session {
     /// its extension, `specs/0160-embroidery` criterion 134) read and laid out, an image decoded,
     /// an SVG parsed, anything else remembered as refused. Files past the 20th are skipped.
     pub fn import_add(&mut self, bytes: &[u8], file_name: &str) {
+        if is_lbrn2_name(file_name) {
+            self.import_add_lbrn2(bytes, file_name);
+            return;
+        }
         if let Some(format) = OutputFormat::of_file_name(file_name) {
             self.import_add_embroidery(format, bytes, file_name);
             return;
@@ -218,6 +231,38 @@ impl Session {
         }
     }
 
+    /// [`Session::import_add`] of a `LightBurn` project (`specs/0179` criterion 1): read now, a
+    /// refusal kept for the error dialog.
+    fn import_add_lbrn2(&mut self, bytes: &[u8], file_name: &str) {
+        let Some(batch) = self.import.as_ref() else {
+            return;
+        };
+        if batch.planned.len() + batch.failed.len() + batch.refused.len() >= MAX_IMPORT_FILES {
+            if let Some(batch) = self.import.as_mut() {
+                batch.chosen += 1;
+            }
+            return;
+        }
+        let read = curvyo_laser_core::lbrn2::read_lbrn2(bytes);
+        let plan = read
+            .as_ref()
+            .ok()
+            .map(|project| self.plan_lbrn2(project.clone(), file_name));
+        let Some(batch) = self.import.as_mut() else {
+            return;
+        };
+        batch.chosen += 1;
+        match (plan, read) {
+            (Some(plan), _) => batch
+                .planned
+                .push((file_name.to_owned(), Planned::Lbrn2(Box::new(plan)))),
+            (None, Err(error)) => batch
+                .refused
+                .push(curvyo_ui_core::lbrn2_refusal_text(file_name, &error)),
+            (None, Ok(_)) => {}
+        }
+    }
+
     /// [`Session::import_add`] of an embroidery file: laid out on the embroidery page, or centred
     /// on the drop point or the view centre on another (`ux-notes.md` 25.1).
     fn import_add_embroidery(&mut self, format: OutputFormat, bytes: &[u8], file_name: &str) {
@@ -254,6 +299,8 @@ impl Session {
                 notice: String::new(),
                 alert: false,
                 waiting: false,
+                error: String::new(),
+                report: String::new(),
             };
         };
         if self.in_read_only_group() {
@@ -262,10 +309,13 @@ impl Session {
                 notice: READ_ONLY_IMPORT_NOTICE.to_owned(),
                 alert: true,
                 waiting: false,
+                error: String::new(),
+                report: String::new(),
             };
         }
         let ready = batch.planned.iter().all(|(_, planned)| match planned {
             Planned::Svg { drawing, .. } => self.svg_faces_ready(drawing),
+            Planned::Lbrn2(plan) => self.lbrn2_faces_ready(&plan.project),
             Planned::Image(_) | Planned::Embroidery(_) => true,
         });
         if !ready && !force {
@@ -275,6 +325,8 @@ impl Session {
                 notice: String::new(),
                 alert: false,
                 waiting: true,
+                error: String::new(),
+                report: String::new(),
             };
         }
         self.convert_planned(&mut batch);
@@ -283,7 +335,7 @@ impl Session {
             .iter()
             .filter_map(|(_, planned)| match planned {
                 Planned::Image(image) => Some(image.image.clone()),
-                Planned::Svg { .. } | Planned::Embroidery(_) => None,
+                Planned::Svg { .. } | Planned::Embroidery(_) | Planned::Lbrn2(_) => None,
             })
             .collect();
         if let Err(ImageInsertError::Assets(AssetError::ProjectFull { adds })) =
@@ -295,16 +347,23 @@ impl Session {
                     batch.failed.push((name.clone(), reason.clone()));
                     false
                 }
-                Planned::Svg { .. } | Planned::Embroidery(_) => true,
+                Planned::Svg { .. } | Planned::Embroidery(_) | Planned::Lbrn2(_) => true,
             });
         }
         let ids = self.commit_import(&batch.planned, batch.origin, batch.paste_mask.as_ref());
         let notice = batch_notice(&batch, ids.len());
+        let report = if ids.is_empty() {
+            Vec::new()
+        } else {
+            lbrn2_report(&batch.planned)
+        };
         ImportOutcome {
             imported: ids.len(),
             alert: !batch.failed.is_empty(),
             notice,
             waiting: false,
+            error: batch.refused.first().cloned().unwrap_or_default(),
+            report: report.join("\n"),
         }
     }
 
@@ -313,6 +372,12 @@ impl Session {
     fn convert_planned(&mut self, batch: &mut ImportBatch) {
         let mut failed = Vec::new();
         for (name, planned) in &mut batch.planned {
+            if let Planned::Lbrn2(plan) = planned {
+                self.convert_lbrn2(plan);
+                if plan.import.as_ref().is_none_or(|i| i.leaves == 0) {
+                    failed.push((name.clone(), curvyo_ui_core::nothing_imported_notice(name)));
+                }
+            }
             if let Planned::Svg {
                 drawing,
                 centre,
@@ -329,119 +394,10 @@ impl Session {
         }
         batch.planned.retain(|(_, planned)| match planned {
             Planned::Svg { import, .. } => import.as_ref().is_some_and(|i| i.leaves > 0),
+            Planned::Lbrn2(plan) => plan.import.as_ref().is_some_and(|i| i.leaves > 0),
             Planned::Image(_) | Planned::Embroidery(_) => true,
         });
         batch.failed.extend(failed);
-    }
-
-    /// Writes the planned files in one step and selects them; a pasted picture that decodes to the
-    /// copied one gets its trace mask in that step (`paste_mask`). Returns the new top-level ids.
-    fn commit_import(
-        &mut self,
-        planned: &[(String, Planned)],
-        origin: ImportOrigin,
-        paste_mask: Option<&(String, curvyo_document_core::TraceMask)>,
-    ) -> Vec<NodeId> {
-        if planned.is_empty() {
-            return Vec::new();
-        }
-        let image_count = planned
-            .iter()
-            .filter(|(_, p)| matches!(p, Planned::Image(_)))
-            .count();
-        let label = commit_label(planned, origin);
-        let anchor_ids: Vec<Vec<_>> = planned
-            .iter()
-            .map(|(_, p)| match p {
-                Planned::Svg {
-                    import: Some(import),
-                    ..
-                } => (0..DrawingNode::anchor_count(&import.nodes))
-                    .map(|_| self.minter.mint())
-                    .collect(),
-                Planned::Embroidery(plan) => (0..DrawingNode::anchor_count(&plan.nodes))
-                    .map(|_| self.minter.mint())
-                    .collect(),
-                _ => Vec::new(),
-            })
-            .collect();
-        // The Trace tool stays for images only: it traces what came in
-        // (`specs/0087-image-clipboard-and-drop` criterion 9).
-        let keep_trace = self.tool == Tool::Trace && image_count == planned.len();
-        if self.tool != Tool::Select && !keep_trace {
-            self.set_tool(Tool::Select);
-        }
-        self.select.cancel_entry();
-        for (_, p) in planned {
-            match p {
-                Planned::Image(image) => self.images.insert(
-                    curvyo_document_core::AssetHash::of(&image.image.bytes),
-                    image.working.clone(),
-                ),
-                Planned::Svg {
-                    import: Some(import),
-                    ..
-                } => self.cache_pictures(import),
-                Planned::Svg { import: None, .. } | Planned::Embroidery(_) => {}
-            }
-        }
-        let (ids, layer) = self.recording_unguarded(|this| {
-            let written = this.document.batch(label, |document| {
-                let mut ids = Vec::new();
-                let mut layer = None;
-                for ((_, p), anchors) in planned.iter().zip(&anchor_ids) {
-                    match p {
-                        Planned::Image(image) => {
-                            let written = document.write_images(std::slice::from_ref(&image.image));
-                            let same = paste_mask.filter(|(fingerprint, _)| {
-                                planned.len() == 1
-                                    && *fingerprint
-                                        == super::image_clipboard::picture_fingerprint(
-                                            image.working.width,
-                                            image.working.height,
-                                            &image.working.pixels,
-                                        )
-                            });
-                            if let (Some((_, mask)), [id]) = (same, written.as_slice()) {
-                                // A mask that does not fit is left out; the picture comes in.
-                                let _ = document.write_trace_mask(*id, mask);
-                            }
-                            ids.extend(written);
-                        }
-                        Planned::Svg {
-                            layer_name,
-                            import: Some(import),
-                            ..
-                        } => {
-                            if let Ok((new_layer, children)) = document.insert_drawing(
-                                layer_name,
-                                &import.nodes,
-                                anchors,
-                                &import.assets,
-                            ) {
-                                ids.extend(children);
-                                layer = Some(new_layer);
-                            }
-                        }
-                        Planned::Svg { import: None, .. } => {}
-                        Planned::Embroidery(plan) => {
-                            if let Some((new_layer, groups)) = plan.write(document, anchors) {
-                                ids.extend(groups);
-                                layer = Some(new_layer);
-                            }
-                        }
-                    }
-                }
-                (ids, layer)
-            });
-            this.selection.set(&written.0);
-            written
-        });
-        if layer.is_some() {
-            self.layers.active = ActiveLayer::Chosen(layer);
-        }
-        self.drop_inert_selection();
-        ids
     }
 
     /// The centre of the visible canvas in document millimetres, or the page's centre when the
@@ -459,22 +415,17 @@ impl Session {
     }
 }
 
-/// The commit label of an import of `planned` from `origin`: one kind names its step ("Paste
-/// image", "Import image", "Import images", "Import SVG", "Import embroidery"), a mix "Import".
-fn commit_label(planned: &[(String, Planned)], origin: ImportOrigin) -> &'static str {
-    let count = |f: fn(&Planned) -> bool| planned.iter().filter(|(_, p)| f(p)).count();
-    let images = count(|p| matches!(p, Planned::Image(_)));
-    let embroidery = count(|p| matches!(p, Planned::Embroidery(_)));
-    match (images, planned.len() - images - embroidery, embroidery) {
-        (1, 0, 0) if matches!(origin, ImportOrigin::Paste | ImportOrigin::PastedFiles) => {
-            PASTE_IMAGE_COMMIT_LABEL
-        }
-        (1, 0, 0) => IMPORT_IMAGE_COMMIT_LABEL,
-        (_, 0, 0) => IMPORT_IMAGES_COMMIT_LABEL,
-        (0, 1, 0) => IMPORT_SVG_COMMIT_LABEL,
-        (0, 0, 1) => IMPORT_EMBROIDERY_COMMIT_LABEL,
-        _ => IMPORT_COMMIT_LABEL,
-    }
+/// The report lines of the `LightBurn` projects of an import (`specs/0179` `ux-notes.md`
+/// section 3).
+fn lbrn2_report(planned: &[(String, Planned)]) -> Vec<String> {
+    planned
+        .iter()
+        .filter_map(|(_, p)| match p {
+            Planned::Lbrn2(plan) => plan.import.as_ref().map(|i| i.report.clone()),
+            _ => None,
+        })
+        .flatten()
+        .collect()
 }
 
 /// The one notice of a finished import (criteria 5, 10, 18, 24, 26; UX notes "Notices").
