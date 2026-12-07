@@ -405,22 +405,27 @@ Ctrl+A, and Ctrl+G through `key_down`; then the group is dragged 5 mm and releas
 `frame_draw_list` + `frame_images`; frame 1, 2 and "after Group" are over a frame at rest,
 "frame" is the first frame after the selection, whole.
 
-After the fix (decoded paths kept across commits, below):
+After the fixes (decoded paths kept across commits; one read of the selection per release, both
+below):
 
 | Selection (ms) | Selection change | Box and handles, 1st frame over rest | 2nd frame over rest | Panels (`select_bar_state`, `style_scope`) | Ctrl+G | Frame after Group | 1st frame, whole | Drop of a drag |
 |---|---|---|---|---|---|---|---|---|
-| 100 outlines, no text | 4.2 | 0.6 | 0.8 | 0.2 | 3.9 | 2.4 | 3.6 | 63.7 |
-| 1 text + 100 outlines | 2.0 | 1.8 | 0.6 | 0.2 | 3.8 | 1.7 | 4.7 | 63.7 |
-| 10 texts + 100 outlines | 2.3 | 2.0 | 1.0 | 0.2 | 3.8 | 1.9 | 4.6 | 65.6 |
-| 24 texts + 100 outlines | 2.7 | 2.4 | 1.4 | 0.2 | 3.8 | 2.4 | 5.2 | 64.3 |
-| Ctrl+A (24 texts + 476 outlines) | 0.9 | 5.1 | 3.4 | 0.3 | 5.0 | 3.3 | 7.8 | 324.2 |
+| 100 outlines, no text | 4.2 | 1.6 | 0.9 | 0.2 | 3.8 | 1.2 | 4.7 | 51.6 |
+| 1 text + 100 outlines | 2.0 | 0.8 | 0.8 | 0.2 | 3.8 | 1.1 | 4.9 | 49.9 |
+| 10 texts + 100 outlines | 2.1 | 0.6 | 0.4 | 0.2 | 3.8 | 0.9 | 4.8 | 50.1 |
+| 24 texts + 100 outlines | 2.8 | 0.6 | 0.6 | 0.2 | 3.9 | 1.0 | 5.2 | 51.0 |
+| Ctrl+A (24 texts + 476 outlines) | 0.9 | 4.3 | 3.2 | 0.3 | 4.6 | 3.1 | 7.3 | 226.4 |
 
-Before the fix (same run, the cache switched off): Ctrl+G 38.2 to 39.4 ms in every row, the drop
-89.3 to 91.2 ms (124 objects) and 294.2 ms (500); selection and frames as above.
+| Commit (ms) | Before the cache | Cache, first version | Now |
+|---|---|---|---|
+| Group, 124 objects | 38.8 | 3.8 | 3.9 |
+| Drop of a drag, 124 objects | 89.3 | 64.3 | 51.0 |
+| Drop of a drag, all 500 | 294.2 | 324 to 348 | 226.4 |
 
 The budgets of criterion 6 are asserted: the selection of 24 texts and 100 outlines plus its first
-frame at most 16 ms (7.9), Group at most 50 ms in every row, and Group of the 124 objects at most
-10 ms (3.8, `GROUP_BUDGET_MS`).
+frame at most 16 ms (8.0), Group at most 50 ms in every row, Group of the 124 objects at most
+10 ms (3.9, `GROUP_BUDGET_MS`), and the drop of all 500 no slower than the 294 ms before the
+cache (`DROP_ALL_BUDGET_MS`).
 
 Cause. The selection change was never where the lag was: 1 to 4 ms for any number of texts, and a
 selection of texts does not re-shape them (the shaped outline sits in the read, which a selection
@@ -445,9 +450,30 @@ walk, the clone resolution, the text layout and the derived lists still run per 
 (`path_read_cache_tests.rs`; `object_cache::tests::the_read_after_each_commit_equals_a_fresh_read`
 after Group, a move, Ungroup, a text edit, a text size, Undo and Redo).
 
-Open: the drop of a drag still costs 64 ms for 124 objects (89 before). The drop of all 500
-objects got slower, 294 ms before and 324 to 348 ms after in two runs: a move of everything
-places each of the 52 000 written anchor maps at its node (`get_path_to_container`) and copies
-every decoded path into the cache. A bound (decode everything when more containers were written
-than paths are kept) would remove that; it is not built. The rest of the drop is not measured;
-the move's write of every anchor is the first suspect.
+A commit that writes most of the document (a move of everything) is placed container by container
+no more: placing one written container at its node costs about what decoding one anchor map
+costs (0.8 and 0.9 µs, timed with a probe), so when a commit wrote more than half the containers
+the kept paths were decoded from, every path is decoded afresh (`path_read_cache.rs:127`). The
+first version of the cache placed all 50 004 containers of a move of everything (39 ms) and then
+decoded every path anyway (44 ms), which made that drop slower than before.
+
+Where the drop of a drag goes (wall-clock probes in one release run, removed again; 124 objects /
+all 500, before this second fix):
+
+| Step | 124 | 500 |
+|---|---|---|
+| Release checks (`Session::select_release_checks`, `session/select.rs:347`): the transformed objects decoded with `Document::object` once each for stale sources, Spiro and width profile | 21.2 (7.1 + 7.0 + 6.6) | 111 (37 + 39 + 35) |
+| The move's write (`commit_move`, `curvyo-ui-core/src/transform_commit.rs:99` -> `Document::translate_objects`, `curvyo-document-core/src/objects.rs:174`) | 25.5 | 137 to 139 |
+| The read after the commit (closing `sync_context`, `session/history.rs:131`): placing the written containers, decoding the moved paths, laying out texts, the derived lists | 16.3 (5.6 + 9 + 1.7) | 86 (39 + 44 + 3) |
+| First frame after the drop | 8.5 | 15.6 |
+
+Fixed: the release reads the transformed objects once and the three checks share it
+(`Session::transform_selection_objects`, `session/width_outlines.rs`), which removes two of the
+three decodes (about 14 ms for 124 objects, 74 ms for 500).
+
+Open, not contained: the move's write is now the largest part (about 25 ms for 124 objects, 137 ms
+for 500). A move rewrites every anchor of every moved path in Loro, about 2.4 µs per anchor;
+writing a transform per object instead of every anchor would change the document model and the
+format, and is a question for the architect, not built here. The one remaining read of the
+selection at the release (about 7 ms / 37 ms) could also go: the stale-source check needs the
+document as it is now, and the session's read is pinned during the drag.
