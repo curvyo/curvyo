@@ -560,6 +560,18 @@ pub enum Tool {
     /// The Pencil (`specs/0158-pen-display` slice 1): key `P`, draws from pen samples
     /// ([`Session::pen_samples`]), never from `pointer_*`.
     Pencil,
+    /// The QR code tool (`specs/nnm2-qr-code-tool`): key `Q`; the Generators tool's placing with
+    /// the code family armed on entry, a press places a code, a drag draws its box.
+    QrCode,
+}
+
+impl Tool {
+    /// Whether the tool places generated objects: the Generators tool and the QR code tool share
+    /// one placing, one pending object and one ghost.
+    #[must_use]
+    pub(crate) fn is_generator(self) -> bool {
+        matches!(self, Self::Generators | Self::QrCode)
+    }
 }
 
 /// One open document's whole editing session.
@@ -1228,13 +1240,15 @@ impl Session {
     /// no acceptance criterion exercises switching tools mid-drag, so
     /// the same conservative stance applies.
     pub fn set_tool(&mut self, tool: Tool) {
-        if tool != Tool::Generators {
+        let before = self.tool;
+        if !tool.is_generator() {
             self.generators.replace = None;
             self.end_pending();
         }
         // Entering the Generators tool arms nothing (`0151` slice 1); no last choice is kept.
         if tool == Tool::Generators && self.tool != Tool::Generators {
             self.generators.kind.clear();
+            self.end_pending();
         }
         // Another tool cancels an open Find centre lines bar (`0117` UX notes §4).
         if tool != self.tool {
@@ -1314,6 +1328,15 @@ impl Session {
             }
             this.tool = tool;
         });
+        // Leaving the QR code tool releases its code.
+        if before == Tool::QrCode && tool != Tool::QrCode {
+            self.generators.kind.clear();
+        }
+        // Entering the QR code tool arms the code the session used last, the QR code at first
+        // (`specs/nnm2-qr-code-tool` criterion 3).
+        if tool == Tool::QrCode && before != Tool::QrCode {
+            self.arm_code_family();
+        }
     }
 
     /// The paths the Node and Pen tools work on: those of the entered group, or of the whole
@@ -1501,7 +1524,7 @@ impl Session {
             Tool::Text => self.text_pointer_down(point, shift),
             Tool::Trace => self.trace_pointer_down(point, shift),
             Tool::TestGrid => self.test_grid_pointer_down(point),
-            Tool::Generators => self.generators_pointer_down(point, shift),
+            Tool::Generators | Tool::QrCode => self.generators_pointer_down(point, shift),
             // The Pencil draws from pen samples only (ADR 0095 decision 2).
             Tool::Pencil => {}
         }
@@ -1606,7 +1629,7 @@ impl Session {
                 self.trace_mask_drag_move(point);
             }
             Tool::TestGrid => self.test_grid_hover(Some(point)),
-            Tool::Generators => self.generators_hover(Some(point)),
+            Tool::Generators | Tool::QrCode => self.generators_hover(Some(point)),
             Tool::Pencil => {}
         }
     }
@@ -1729,7 +1752,7 @@ impl Session {
                     this.trace_mask_release(point, shift, constrain);
                 }
                 Tool::TestGrid | Tool::Pencil => {}
-                Tool::Generators => this.generators_pointer_up(point),
+                Tool::Generators | Tool::QrCode => this.generators_pointer_up(point, shift),
             }
         });
     }
@@ -1822,6 +1845,7 @@ impl Session {
                 | Tool::Measure
                 | Tool::TestGrid
                 | Tool::Generators
+                | Tool::QrCode
                 | Tool::Pencil => {}
             }
             DoubleClickHint::None

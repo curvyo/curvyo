@@ -626,6 +626,8 @@ mod polygon_star_box_refit;
 mod print_and_cut_svg_export;
 #[path = "project_dirty_0051.rs"]
 mod project_dirty_0051;
+#[path = "qr_code_tool_session.rs"]
+mod qr_code_tool_session;
 #[path = "randomized_0145.rs"]
 mod randomized_0145;
 #[path = "rectangle_corner_radii.rs"]

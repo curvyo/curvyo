@@ -72,18 +72,9 @@ fn row_value(panel: &Value, key: &str) -> Value {
 }
 
 #[test]
-fn the_code_segment_is_one_family_entry_that_places_the_last_symbology() {
+fn the_qr_code_tool_arms_the_last_symbology_and_the_generators_bar_has_no_code_segment() {
     let mut s = session();
     let kinds: Value = serde_json::from_str(&s.generator_kinds_json()).unwrap();
-    let codes: Vec<&Value> = kinds
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|k| k["segment"] == "Code")
-        .collect();
-    assert_eq!(codes.len(), 1, "one segment for the family");
-    assert_eq!(codes[0]["id"], QR);
-    assert_eq!(codes[0]["icon"], "QrCode");
     assert_eq!(
         kinds
             .as_array()
@@ -91,16 +82,12 @@ fn the_code_segment_is_one_family_entry_that_places_the_last_symbology() {
             .iter()
             .map(|k| k["segment"].as_str().unwrap())
             .collect::<Vec<_>>(),
-        [
-            "Box",
-            "Box from path",
-            "Code",
-            "Gear",
-            "Hinge box",
-            "Rounded box"
-        ]
+        ["Box", "Box from path", "Gear", "Hinge box", "Rounded box"]
     );
-    // Pressing it, then switching a placed code to EAN-13, makes the segment place EAN-13.
+    // The QR code tool lists the family in manifest order and places the last symbology used.
+    let family: Value = serde_json::from_str(&s.qr_code_kinds_json()).unwrap();
+    assert_eq!(family[0]["id"], QR);
+    assert_eq!(family.as_array().unwrap().len(), 7);
     s.set_generator_kind(QR);
     assert!(s.place_generated(100.0, 100.0));
     assert!(
@@ -112,29 +99,25 @@ fn the_code_segment_is_one_family_entry_that_places_the_last_symbology() {
         s.switch_generated_kind(EAN13),
         "the included sans is loaded"
     );
-    let kinds: Value = serde_json::from_str(&s.generator_kinds_json()).unwrap();
-    let entry = kinds
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|k| k["segment"] == "Code")
-        .unwrap();
-    assert_eq!(entry["id"], EAN13);
-    assert_eq!(entry["icon"], "Barcode");
+    s.set_tool(Tool::QrCode);
+    assert_eq!(s.generator_kind(), EAN13);
 }
 
 #[test]
 fn a_kind_with_text_waits_for_the_included_sans_and_writes_nothing_meanwhile() {
     let mut s = session();
     s.set_generator_kind(EAN13);
-    let kinds: Value = serde_json::from_str(&s.generator_kinds_json()).unwrap();
-    let entry = kinds
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|k| k["segment"] == "Code")
-        .unwrap();
-    assert_eq!(entry["loading"], true);
+    let loading = |s: &Session| -> Value {
+        let kinds: Value = serde_json::from_str(&s.qr_code_kinds_json()).unwrap();
+        kinds
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|k| k["id"] == EAN13)
+            .unwrap()["loading"]
+            .clone()
+    };
+    assert_eq!(loading(&s), true);
     assert!(!s.place_generated(100.0, 100.0), "nothing is written");
     assert_eq!(s.selected_object_count(), 0);
     assert!(
@@ -143,16 +126,7 @@ fn a_kind_with_text_waits_for_the_included_sans_and_writes_nothing_meanwhile() {
     );
     load(&mut s);
     assert!(s.place_generated(100.0, 100.0));
-    let kinds: Value = serde_json::from_str(&s.generator_kinds_json()).unwrap();
-    assert_eq!(
-        kinds
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|k| k["segment"] == "Code")
-            .unwrap()["loading"],
-        false
-    );
+    assert_eq!(loading(&s), false);
 }
 
 #[test]
