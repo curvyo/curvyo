@@ -1,0 +1,265 @@
+{
+  "nodes": [
+    {
+      "Text": {
+        "registers": {
+          "locked": false,
+          "name": null,
+          "opacity": 1.0,
+          "visible": true
+        },
+        "text": {
+          "font": {
+            "face_hash": "7776ddb9f3eb58683e59f28d558d8896b768c2d0c80799fb3f1c56c54dfd98c9",
+            "face_index": 0,
+            "family": "Source Sans 3",
+            "style": "Bold"
+          },
+          "layout": {
+            "align": "centre",
+            "letter_spacing": 0.0,
+            "line_spacing": null,
+            "rotation": 0.0,
+            "word_spacing": 0.0
+          },
+          "placement": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            50.0,
+            50.0
+          ],
+          "size": 10.0,
+          "string": "Hello\nWorld",
+          "style": {
+            "fill": {
+              "color": {
+                "b": 0,
+                "g": 0,
+                "r": 0
+              },
+              "enabled": false,
+              "opacity": 1.0
+            },
+            "stroke": {
+              "cap": "butt",
+              "color": {
+                "b": 0,
+                "g": 0,
+                "r": 0
+              },
+              "dash": [],
+              "enabled": true,
+              "join": "miter",
+              "markers": {
+                "end": "none",
+                "mid": "none",
+                "mid_count": 1,
+                "mid_place": "spaced",
+                "start": "none"
+              },
+              "opacity": 1.0,
+              "width": 0.25
+            }
+          }
+        }
+      }
+    },
+    {
+      "Path": {
+        "outlines": [
+          {
+            "anchors": [
+              {
+                "handle_in": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "handle_out": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "kind": "corner",
+                "point": {
+                  "x": 100.0,
+                  "y": 150.0
+                }
+              },
+              {
+                "handle_in": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "handle_out": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "kind": "corner",
+                "point": {
+                  "x": 102.0,
+                  "y": 150.0
+                }
+              },
+              {
+                "handle_in": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "handle_out": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "kind": "corner",
+                "point": {
+                  "x": 102.0,
+                  "y": 142.0
+                }
+              },
+              {
+                "handle_in": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "handle_out": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "kind": "corner",
+                "point": {
+                  "x": 100.0,
+                  "y": 142.0
+                }
+              }
+            ],
+            "closed": true
+          }
+        ],
+        "registers": {
+          "locked": false,
+          "name": null,
+          "opacity": 1.0,
+          "visible": true
+        },
+        "style": {
+          "fill": {
+            "color": {
+              "b": 0,
+              "g": 0,
+              "r": 0
+            },
+            "enabled": false,
+            "opacity": 1.0
+          },
+          "stroke": {
+            "cap": "butt",
+            "color": {
+              "b": 0,
+              "g": 0,
+              "r": 0
+            },
+            "dash": [],
+            "enabled": true,
+            "join": "miter",
+            "markers": {
+              "end": "none",
+              "mid": "none",
+              "mid_count": 1,
+              "mid_place": "spaced",
+              "start": "none"
+            },
+            "opacity": 1.0,
+            "width": 0.25
+          }
+        }
+      }
+    },
+    {
+      "Text": {
+        "registers": {
+          "locked": false,
+          "name": null,
+          "opacity": 1.0,
+          "visible": true
+        },
+        "text": {
+          "font": {
+            "face_hash": "08df266400933d3178d081a45f94a08814c3e55b4b7dd2e0ff69cb1329f13ab6",
+            "face_index": 0,
+            "family": "Source Sans 3",
+            "style": "Regular"
+          },
+          "placement": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            200.0,
+            180.0
+          ],
+          "size": 5.0,
+          "string": "Tag",
+          "style": {
+            "fill": {
+              "color": {
+                "b": 0,
+                "g": 0,
+                "r": 0
+              },
+              "enabled": false,
+              "opacity": 1.0
+            },
+            "stroke": {
+              "cap": "butt",
+              "color": {
+                "b": 0,
+                "g": 0,
+                "r": 0
+              },
+              "dash": [],
+              "enabled": true,
+              "join": "miter",
+              "markers": {
+                "end": "none",
+                "mid": "none",
+                "mid_count": 1,
+                "mid_place": "spaced",
+                "start": "none"
+              },
+              "opacity": 1.0,
+              "width": 0.25
+            }
+          }
+        }
+      }
+    }
+  ],
+  "operations": [
+    {
+      "kind": "cut",
+      "leaves": [
+        0,
+        1,
+        2
+      ],
+      "name": "C00",
+      "output": true,
+      "settings": {
+        "main": {
+          "passes": 1,
+          "power_pct": 20.0,
+          "speed_mm_min": 6000
+        }
+      }
+    }
+  ],
+  "page": [
+    300.0,
+    200.0
+  ],
+  "report": [
+    "Font Unknown Rounded not found, text kept as paths.",
+    "Font Missing Sans not found, used Source Sans 3.",
+    "Work area differs: file 300 x 200 mm, machine 400 x 300 mm."
+  ]
+}

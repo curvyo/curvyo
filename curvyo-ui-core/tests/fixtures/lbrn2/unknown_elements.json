@@ -1,0 +1,101 @@
+{
+  "nodes": [
+    {
+      "Group": {
+        "children": [
+          {
+            "Primitive": {
+              "registers": {
+                "locked": false,
+                "name": null,
+                "opacity": 1.0,
+                "visible": true
+              },
+              "rotation": 0.0,
+              "shape": {
+                "Rect": {
+                  "bounds": {
+                    "height": 10.0,
+                    "origin": {
+                      "x": 15.0,
+                      "y": 10.0
+                    },
+                    "width": 10.0
+                  },
+                  "corner_radii": {
+                    "bl": 0.0,
+                    "br": 0.0,
+                    "tl": 0.0,
+                    "tr": 0.0
+                  }
+                }
+              },
+              "style": {
+                "fill": {
+                  "color": {
+                    "b": 0,
+                    "g": 0,
+                    "r": 0
+                  },
+                  "enabled": false,
+                  "opacity": 1.0
+                },
+                "stroke": {
+                  "cap": "butt",
+                  "color": {
+                    "b": 0,
+                    "g": 0,
+                    "r": 0
+                  },
+                  "dash": [],
+                  "enabled": true,
+                  "join": "miter",
+                  "markers": {
+                    "end": "none",
+                    "mid": "none",
+                    "mid_count": 1,
+                    "mid_place": "spaced",
+                    "start": "none"
+                  },
+                  "opacity": 1.0,
+                  "width": 0.25
+                }
+              }
+            }
+          }
+        ],
+        "layer": false,
+        "registers": {
+          "locked": false,
+          "name": null,
+          "opacity": 1.0,
+          "visible": true
+        }
+      }
+    }
+  ],
+  "operations": [
+    {
+      "kind": "cut",
+      "leaves": [
+        0
+      ],
+      "name": "C00",
+      "output": true,
+      "settings": {
+        "main": {
+          "passes": 1,
+          "power_pct": 20.0,
+          "speed_mm_min": 6000
+        }
+      }
+    }
+  ],
+  "page": [
+    35.0,
+    35.0
+  ],
+  "report": [
+    "Skipped: 1 tab set, 1 array, 1 barcode, 2 images, 2 unknown elements."
+  ]
+}

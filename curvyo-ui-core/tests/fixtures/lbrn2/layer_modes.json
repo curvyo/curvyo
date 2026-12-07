@@ -1,0 +1,241 @@
+{
+  "nodes": [
+    {
+      "Primitive": {
+        "registers": {
+          "locked": false,
+          "name": null,
+          "opacity": 1.0,
+          "visible": true
+        },
+        "rotation": 0.0,
+        "shape": {
+          "Rect": {
+            "bounds": {
+              "height": 10.0,
+              "origin": {
+                "x": 15.0,
+                "y": 10.0
+              },
+              "width": 10.0
+            },
+            "corner_radii": {
+              "bl": 0.0,
+              "br": 0.0,
+              "tl": 0.0,
+              "tr": 0.0
+            }
+          }
+        },
+        "style": {
+          "fill": {
+            "color": {
+              "b": 0,
+              "g": 224,
+              "r": 0
+            },
+            "enabled": false,
+            "opacity": 1.0
+          },
+          "stroke": {
+            "cap": "butt",
+            "color": {
+              "b": 0,
+              "g": 224,
+              "r": 0
+            },
+            "dash": [],
+            "enabled": true,
+            "join": "miter",
+            "markers": {
+              "end": "none",
+              "mid": "none",
+              "mid_count": 1,
+              "mid_place": "spaced",
+              "start": "none"
+            },
+            "opacity": 1.0,
+            "width": 0.25
+          }
+        }
+      }
+    },
+    {
+      "Primitive": {
+        "registers": {
+          "locked": false,
+          "name": null,
+          "opacity": 1.0,
+          "visible": true
+        },
+        "rotation": 0.0,
+        "shape": {
+          "Rect": {
+            "bounds": {
+              "height": 10.0,
+              "origin": {
+                "x": 35.0,
+                "y": 10.0
+              },
+              "width": 10.0
+            },
+            "corner_radii": {
+              "bl": 0.0,
+              "br": 0.0,
+              "tl": 0.0,
+              "tr": 0.0
+            }
+          }
+        },
+        "style": {
+          "fill": {
+            "color": {
+              "b": 0,
+              "g": 208,
+              "r": 208
+            },
+            "enabled": true,
+            "opacity": 1.0
+          },
+          "stroke": {
+            "cap": "butt",
+            "color": {
+              "b": 0,
+              "g": 208,
+              "r": 208
+            },
+            "dash": [],
+            "enabled": true,
+            "join": "miter",
+            "markers": {
+              "end": "none",
+              "mid": "none",
+              "mid_count": 1,
+              "mid_place": "spaced",
+              "start": "none"
+            },
+            "opacity": 1.0,
+            "width": 0.25
+          }
+        }
+      }
+    },
+    {
+      "Primitive": {
+        "registers": {
+          "locked": false,
+          "name": null,
+          "opacity": 1.0,
+          "visible": true
+        },
+        "rotation": 0.0,
+        "shape": {
+          "Rect": {
+            "bounds": {
+              "height": 10.0,
+              "origin": {
+                "x": 55.0,
+                "y": 10.0
+              },
+              "width": 10.0
+            },
+            "corner_radii": {
+              "bl": 0.0,
+              "br": 0.0,
+              "tl": 0.0,
+              "tr": 0.0
+            }
+          }
+        },
+        "style": {
+          "fill": {
+            "color": {
+              "b": 0,
+              "g": 128,
+              "r": 255
+            },
+            "enabled": false,
+            "opacity": 1.0
+          },
+          "stroke": {
+            "cap": "butt",
+            "color": {
+              "b": 0,
+              "g": 128,
+              "r": 255
+            },
+            "dash": [],
+            "enabled": true,
+            "join": "miter",
+            "markers": {
+              "end": "none",
+              "mid": "none",
+              "mid_count": 1,
+              "mid_place": "spaced",
+              "start": "none"
+            },
+            "opacity": 1.0,
+            "width": 0.25
+          }
+        }
+      }
+    }
+  ],
+  "operations": [
+    {
+      "kind": "score",
+      "leaves": [
+        0
+      ],
+      "name": "Score lines",
+      "output": true,
+      "settings": {
+        "main": {
+          "passes": 1,
+          "power_pct": 15.0,
+          "speed_mm_min": 3000
+        }
+      }
+    },
+    {
+      "kind": "engrave",
+      "leaves": [
+        1
+      ],
+      "name": "C04",
+      "output": false,
+      "settings": {
+        "main": {
+          "interval_mm": 0.05,
+          "passes": 3,
+          "power_pct": 40.0,
+          "speed_mm_min": 1200
+        }
+      }
+    },
+    {
+      "kind": "cut",
+      "leaves": [
+        2
+      ],
+      "name": "C05",
+      "output": true,
+      "settings": {
+        "main": {
+          "passes": 20,
+          "power_pct": 100.0,
+          "speed_mm_min": 6000
+        }
+      }
+    }
+  ],
+  "page": [
+    75.0,
+    35.0
+  ],
+  "report": [
+    "Offset Fill read as Fill: C04.",
+    "Min power dropped on 1 layer.",
+    "Speed or power limited to the machine on 1 layer."
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "nodes": [
+    {
+      "Primitive": {
+        "registers": {
+          "locked": false,
+          "name": null,
+          "opacity": 1.0,
+          "visible": true
+        },
+        "rotation": -0.5235987755982987,
+        "shape": {
+          "Ellipse": {
+            "arc": null,
+            "curve": 1.0,
+            "frame": {
+              "center": {
+                "x": 100.0,
+                "y": 200.0
+              },
+              "rx": 15.000000000000007,
+              "ry": 10.000000000000004
+            },
+            "rounded": 0.0
+          }
+        },
+        "style": {
+          "fill": {
+            "color": {
+              "b": 255,
+              "g": 0,
+              "r": 0
+            },
+            "enabled": false,
+            "opacity": 1.0
+          },
+          "stroke": {
+            "cap": "butt",
+            "color": {
+              "b": 255,
+              "g": 0,
+              "r": 0
+            },
+            "dash": [],
+            "enabled": true,
+            "join": "miter",
+            "markers": {
+              "end": "none",
+              "mid": "none",
+              "mid_count": 1,
+              "mid_place": "spaced",
+              "start": "none"
+            },
+            "opacity": 1.0,
+            "width": 0.25
+          }
+        }
+      }
+    }
+  ],
+  "operations": [
+    {
+      "kind": "cut",
+      "leaves": [
+        0
+      ],
+      "name": "C01",
+      "output": true,
+      "settings": {
+        "main": {
+          "passes": 1,
+          "power_pct": 20.0,
+          "speed_mm_min": 6000
+        }
+      }
+    }
+  ],
+  "page": [
+    400.0,
+    300.0
+  ],
+  "report": []
+}
