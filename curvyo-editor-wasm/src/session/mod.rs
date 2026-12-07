@@ -59,6 +59,8 @@ mod node_keep_shape;
 mod node_lasso_tests;
 mod path_preview;
 mod reverse;
+#[cfg(test)]
+mod select_lasso_tests;
 mod small_paths_preview;
 mod smart_preview;
 pub use clipboard::SharedClipboard;
@@ -738,6 +740,8 @@ pub struct Session {
     /// The announcement of the last resize that mirrored ("Resized. Mirrored left to
     /// right."), until the host takes it (`specs/0056-mirror-and-negative-scale/`).
     transform_announcement: Option<String>,
+    /// The sentence a Select lasso release says, taken once by the host (`s4h2` criterion 6).
+    lasso_announcement: Option<String>,
     /// The key object of the align and distribute commands (`specs/0061-align-and-
     /// distribute/` criterion 5): the selected unit a Ctrl-click marked, as its unit
     /// id. View state — never in the document, never undoable; forgotten when its unit
@@ -968,6 +972,7 @@ impl Session {
             transform_notice: None,
             clip: clipboard::ClipboardLink::private(),
             transform_announcement: None,
+            lasso_announcement: None,
             key_object: None,
             page_cue: false,
             pen_cue: pen::PenCueState::default(),
@@ -1118,6 +1123,7 @@ impl Session {
             transform_notice: None,
             clip: clipboard::ClipboardLink::private(),
             transform_announcement: None,
+            lasso_announcement: None,
             key_object: None,
             page_cue: false,
             pen_cue: pen::PenCueState::default(),

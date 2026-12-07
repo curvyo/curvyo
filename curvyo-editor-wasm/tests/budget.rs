@@ -131,6 +131,8 @@ mod node_axis_lock_0172_cpu_time;
 mod node_direction_marks_0172_cpu_time;
 #[path = "node_lasso_0175_cpu_time.rs"]
 mod node_lasso_0175_cpu_time;
+#[path = "select_lasso_area_cpu_time.rs"]
+mod select_lasso_area_cpu_time;
 #[path = "node_marquee_interactivity.rs"]
 mod node_marquee_interactivity;
 #[path = "node_paste_0175_cpu_time.rs"]

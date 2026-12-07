@@ -98,12 +98,29 @@ fn nodes_text(count: usize) -> String {
 /// "0 nodes · −Remove" (U+2212, the Select legend's convention).
 #[must_use]
 pub fn node_marquee_legend_text(count: usize, combine: crate::SelectionCombine) -> String {
+    legend_text(&nodes_text(count), combine)
+}
+
+/// The legend of a Select lasso in flight (`specs/s4h2-select-lasso-area/` criterion 4):
+/// "5 objects · Replace", "1 object · +Add", "0 objects · −Remove"; the same shape as the node
+/// legend.
+#[must_use]
+pub fn objects_lasso_legend_text(count: usize, combine: crate::SelectionCombine) -> String {
+    let counted = if count == 1 {
+        "1 object".to_string()
+    } else {
+        format!("{count} objects")
+    };
+    legend_text(&counted, combine)
+}
+
+fn legend_text(counted: &str, combine: crate::SelectionCombine) -> String {
     let combine = match combine {
         crate::SelectionCombine::Replace => "Replace",
         crate::SelectionCombine::Add => "+Add",
         crate::SelectionCombine::Remove => "\u{2212}Remove",
     };
-    format!("{} \u{b7} {combine}", nodes_text(count))
+    format!("{counted} \u{b7} {combine}")
 }
 
 /// The polite announcement after a node marquee or Ctrl+A (criterion 24): "5 nodes selected.",
@@ -224,6 +241,18 @@ mod tests {
         assert_eq!(
             node_marquee_legend_text(0, SelectionCombine::Remove),
             "0 nodes \u{b7} \u{2212}Remove"
+        );
+        assert_eq!(
+            objects_lasso_legend_text(5, SelectionCombine::Replace),
+            "5 objects \u{b7} Replace"
+        );
+        assert_eq!(
+            objects_lasso_legend_text(1, SelectionCombine::Add),
+            "1 object \u{b7} +Add"
+        );
+        assert_eq!(
+            objects_lasso_legend_text(0, SelectionCombine::Remove),
+            "0 objects \u{b7} \u{2212}Remove"
         );
         assert_eq!(nodes_selected_announcement(5), "5 nodes selected.");
         assert_eq!(nodes_selected_announcement(1), "1 node selected.");

@@ -581,7 +581,7 @@ pub use node_keep_shape_delete::{KEEP_SHAPE_NOTICE_MM, KeepShapeDelete, plan_kee
 pub use node_lasso::{NodeLasso, anchors_in_lasso};
 pub use node_marquee::{
     NodeMarquee, anchors_in_box, editing_set_anchors, node_marquee_legend_text,
-    nodes_selected_announcement,
+    nodes_selected_announcement, objects_lasso_legend_text,
 };
 pub use node_nudge::{NodeNudge, node_nudge, node_positions, nudge_nodes};
 pub use node_position::{

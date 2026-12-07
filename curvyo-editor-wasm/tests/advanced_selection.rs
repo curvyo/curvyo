@@ -215,18 +215,18 @@ fn the_legend_follows_the_modifiers_live() {
     assert!(s.live_readout().is_none(), "gone after the release");
 }
 
-/// The lasso's legend says "line".
+/// The lasso's legend counts objects (s4h2, Superseded: it said "Touch (line)").
 #[test]
-fn the_lasso_legend_says_line() {
+fn the_lasso_legend_counts_objects() {
     let mut s = session();
     hold(&mut s, pt(100.0, 100.0), false, false, true);
     s.pointer_down(pt(100.0, 100.0), false);
     hold(&mut s, pt(130.0, 120.0), true, false, true);
-    assert_eq!(s.live_readout().unwrap().text, "Touch (line) \u{b7} +Add");
+    assert_eq!(s.live_readout().unwrap().text, "1 object \u{b7} +Add");
     hold(&mut s, pt(130.0, 120.0), false, true, true);
     assert_eq!(
         s.live_readout().unwrap().text,
-        "Touch (line) \u{b7} \u{2212}Remove"
+        "1 object \u{b7} \u{2212}Remove"
     );
     s.pointer_up(pt(130.0, 120.0), false, true);
 }
