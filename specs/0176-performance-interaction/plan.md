@@ -15,6 +15,10 @@
       an open transaction equals the read of a copy that never read (criterion 6).
 - [x] Nightly budgets: Group at most 50 ms and at most 10 ms for 124 objects, the selection of
       24 texts and 100 outlines with its first frame at most 16 ms (criterion 6).
+- [x] A commit that wrote more than half the kept containers decodes afresh: the drop of all 500
+      no slower than before the cache (criterion 6).
+- [x] Split the drop of a drag; the release reads the selection once instead of three times
+      (criterion 6). The move's write of every anchor stays open (document model).
 - [x] `docs/guides/editor-performance.md` and the spec's findings (criteria 5 and 6).
 
 ## Validation
