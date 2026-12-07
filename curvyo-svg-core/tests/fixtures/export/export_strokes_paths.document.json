@@ -1,5 +1,5 @@
 {
-  "format_version": 103,
+  "format_version": 104,
   "size": {
     "width": 210.0,
     "height": 297.0
@@ -76,7 +76,8 @@
                 "end": "none",
                 "mid_place": "spaced",
                 "mid_count": 1
-              }
+              },
+              "dash_fit": false
             },
             "fill": {
               "enabled": false,
@@ -128,7 +129,7 @@
           "shape": "rect",
           "id": {
             "peer": "32",
-            "counter": 28
+            "counter": 29
           },
           "bounds": {
             "origin": {

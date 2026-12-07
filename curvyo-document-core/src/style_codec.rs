@@ -11,6 +11,7 @@
 //!   stroke         : [r, g, b]                     absent = black
 //!   stroke_opacity : f64 in [0, 1]                 absent = 1
 //!   stroke_dash    : [f64 ...] multiples of width  absent = [] (solid)
+//!   stroke_dash_fit: false (only false is written) absent or any other value = on
 //!   stroke_join    : "miter" | "round" | "bevel"   absent = "miter"
 //!   stroke_cap     : "butt" | "round" | "square"   absent = "butt"
 //!   stroke_marker_start     : "none" | "arrow" | "dot"  absent = "none"
@@ -46,6 +47,7 @@ pub(crate) const KEY_STROKE_WIDTH: &str = "stroke_width";
 pub(crate) const KEY_STROKE: &str = "stroke";
 pub(crate) const KEY_STROKE_OPACITY: &str = "stroke_opacity";
 pub(crate) const KEY_STROKE_DASH: &str = "stroke_dash";
+pub(crate) const KEY_STROKE_DASH_FIT: &str = "stroke_dash_fit";
 pub(crate) const KEY_STROKE_JOIN: &str = "stroke_join";
 pub(crate) const KEY_STROKE_CAP: &str = "stroke_cap";
 pub(crate) const KEY_MARKER_START: &str = "stroke_marker_start";
@@ -79,6 +81,7 @@ pub(crate) const ALL_STYLE_KEYS: &[&str] = &[
     KEY_STROKE,
     KEY_STROKE_OPACITY,
     KEY_STROKE_DASH,
+    KEY_STROKE_DASH_FIT,
     KEY_STROKE_JOIN,
     KEY_STROKE_CAP,
     KEY_MARKER_START,
@@ -222,6 +225,7 @@ pub(crate) fn read_style(meta: &LoroMap) -> Style {
             join: read_join(meta),
             cap: read_cap(meta),
             markers: read_markers(meta),
+            dash_fit: read_bool(meta, KEY_STROKE_DASH_FIT, true),
         },
         fill: Fill {
             enabled: read_bool(meta, KEY_FILL_ENABLED, default.fill.enabled)
@@ -381,6 +385,10 @@ pub(crate) fn write_changes(meta: &LoroMap, old: &Style, new: &Style) -> bool {
         write_dash(meta, &ns.dash);
         wrote = true;
     }
+    if os.dash_fit != ns.dash_fit {
+        write_dash_fit(meta, ns.dash_fit);
+        wrote = true;
+    }
     if os.join != ns.join {
         write_text(meta, KEY_STROKE_JOIN, join_text(ns.join));
         wrote = true;
@@ -424,6 +432,18 @@ fn write_fill_changes(meta: &LoroMap, of: &Fill, nf: &Fill) -> bool {
         (nf.paint, nf.pattern.as_deref()),
     );
     wrote
+}
+
+/// The fit switch: OFF is stored as `false`, ON by removing the key, so a file never holds `true`
+/// (`specs/0180-dash-corners` `adrs.md` decision 4).
+fn write_dash_fit(meta: &LoroMap, on: bool) {
+    if on {
+        // invariant: deleting a key of an attached map cannot fail.
+        #[allow(clippy::unwrap_used)]
+        meta.delete(KEY_STROKE_DASH_FIT).unwrap();
+    } else {
+        write_bool(meta, KEY_STROKE_DASH_FIT, false);
+    }
 }
 
 fn write_dash(meta: &LoroMap, dash: &DashPattern) {
