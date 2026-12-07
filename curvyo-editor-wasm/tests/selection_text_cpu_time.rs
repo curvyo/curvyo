@@ -2,8 +2,10 @@
 //! (`specs/0176-performance-interaction` criterion 5): a generated document of the default size of
 //! Frage PERF-PROJECT (500 objects, about 50 000 nodes, 24 of them texts), the selection made
 //! through the entry points of the UI (rubber band, Shift+rubber band, Ctrl+A, Ctrl+G). The test
-//! prints the table of `docs/guides/editor-performance.md` ("Selecting texts and grouping them") and asserts only
-//! what the document is, not a budget (criterion 6 comes with the fix). Release build:
+//! prints the table of `docs/guides/editor-performance.md` ("Selecting texts and grouping them") and asserts
+//! the budgets of criterion 6: the frame after a selection of 24 texts and 100 outlines at most
+//! 16 ms, Group at most 50 ms and, with the read kept across the commit, at most 10 ms for the
+//! 124 objects. Release build:
 //!
 //! ```text
 //! cargo nextest run --release --profile nightly --workspace --no-capture \
@@ -38,6 +40,9 @@ const OTHERS_SELECTED: usize = 100;
 const OTHERS: usize = 476;
 const NODES_PER_PATH: u64 = 105;
 const RUNS: usize = 5;
+/// Group of the 24 texts and 100 outlines: what the read kept across the commit reaches, with
+/// headroom (`docs/guides/editor-performance.md`).
+const GROUP_BUDGET_MS: f64 = 10.0;
 
 static NOW: AtomicU64 = AtomicU64::new(1_990_000_000);
 
@@ -230,6 +235,10 @@ struct Run {
     group: f64,
     /// The first frame after Group.
     group_frame: f64,
+    /// The first frame after the selection change, whole.
+    frame: f64,
+    /// The release of a drag of the selection by 5 mm (the move's commit).
+    drop: f64,
 }
 
 #[derive(Clone, Copy)]
@@ -264,13 +273,36 @@ fn run(bytes: &[u8], case: Case) -> Run {
         }
     };
     assert_eq!(s.selected_object_count(), expected);
-    out.first_frame = ms(frame(&mut s).saturating_sub(rest));
+    let first = frame(&mut s);
+    out.frame = ms(first);
+    out.first_frame = ms(first.saturating_sub(rest));
     out.second_frame = ms(frame(&mut s).saturating_sub(rest));
     out.panels = ms(panels(&s));
     out.group = ms(cpu_time_of(|| key(&mut s, "g", true)).1);
     assert_eq!(s.selected_object_count(), expected, "the group's leaves");
     out.group_frame = ms(frame(&mut s).saturating_sub(rest));
+    out.drop = ms(drag_drop(&mut s));
+    assert_eq!(
+        s.selected_object_count(),
+        expected,
+        "the drag keeps the selection"
+    );
     out
+}
+
+/// A drag of the selection by its first outline's right-most node, 5 mm to the right in 5 steps;
+/// the release, which commits the move, is measured.
+fn drag_drop(s: &mut Session) -> Duration {
+    let (from, to) = (pt(107.0, 4.0), pt(112.0, 4.0));
+    let before = s.undo_len();
+    s.pointer_hover(from, false, false);
+    s.pointer_down(from, false);
+    for step in 1..=5 {
+        s.pointer_hover(pt(107.0 + f64::from(step), 4.0), false, false);
+    }
+    let drop = cpu_time_of(|| s.pointer_up(to, false, false)).1;
+    assert_eq!(s.undo_len(), before + 1, "the drag moved the selection");
+    drop
 }
 
 fn median(mut v: Vec<f64>) -> f64 {
@@ -288,13 +320,15 @@ fn the_cost_of_selecting_texts_and_grouping_them() {
     assert_eq!(objects, TEXTS + OTHERS, "500 objects");
     println!(
         "document: {objects} objects ({TEXTS} texts), {} nodes, {RUNS} runs per row, median, \
-         thread CPU ms (first frame = over a frame at rest)",
+         thread CPU ms (frame 1, 2 and G over a frame at rest; frame = the first \
+         frame after the selection, whole; drop = release of a 5 mm drag of the group)",
         OTHERS as u64 * NODES_PER_PATH
     );
     println!(
-        "{:<36} {:>8} {:>8} {:>8} {:>8} {:>8} {:>8}",
-        "selection", "change", "frame 1", "frame 2", "panels", "Ctrl+G", "frame"
+        "{:<36} {:>8} {:>8} {:>8} {:>8} {:>8} {:>8} {:>8} {:>8}",
+        "selection", "change", "frame 1", "frame 2", "panels", "Ctrl+G", "frame", "frame", "drop"
     );
+    let mut budget = None;
     let cases = [
         ("100 outlines, no text", Case::Texts(0)),
         ("1 text + 100 outlines", Case::Texts(1)),
@@ -306,15 +340,36 @@ fn the_cost_of_selecting_texts_and_grouping_them() {
         let runs: Vec<Run> = (0..RUNS).map(|_| run(&bytes, case)).collect();
         let m = |f: fn(&Run) -> f64| median(runs.iter().map(f).collect());
         println!(
-            "{name:<36} {:>8.1} {:>8.1} {:>8.1} {:>8.1} {:>8.1} {:>8.1}",
+            "{name:<36} {:>8.1} {:>8.1} {:>8.1} {:>8.1} {:>8.1} {:>8.1} {:>8.1} {:>8.1}",
             m(|r| r.change),
             m(|r| r.first_frame),
             m(|r| r.second_frame),
             m(|r| r.panels),
             m(|r| r.group),
             m(|r| r.group_frame),
+            m(|r| r.frame),
+            m(|r| r.drop),
         );
+        // A debug build checks no time (`.config/nextest.toml`); the release run of the
+        // performance job does.
+        assert!(
+            cfg!(debug_assertions) || m(|r| r.group) <= 50.0,
+            "{name}: Group costs at most 50 ms (criterion 6)"
+        );
+        if matches!(case, Case::Texts(TEXTS)) {
+            budget = Some((m(|r| r.change + r.frame), m(|r| r.group)));
+        }
     }
+    let (selection, group) = budget.unwrap();
+    assert!(
+        cfg!(debug_assertions) || selection <= 16.0,
+        "the selection of 24 texts and 100 outlines and its first frame cost {selection:.1} ms, \
+         at most 16 (criterion 6)"
+    );
+    assert!(
+        cfg!(debug_assertions) || group <= GROUP_BUDGET_MS,
+        "Group of 124 objects costs {group:.1} ms, at most {GROUP_BUDGET_MS} (criterion 6)"
+    );
 
     // Where the Ctrl+G time goes: the same group written to a bare document (no session), and the
     // session's availability check, for 24 texts + 100 outlines.
