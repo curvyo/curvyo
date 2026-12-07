@@ -270,6 +270,7 @@ impl Session {
             Tool::Measure => self.dimension_drag_in_flight(),
             Tool::Trace => self.trace.mask.drag.is_some(),
             Tool::Pencil => self.pencil_in_contact(),
+            Tool::QrCode => self.generators.drag.is_some(),
             Tool::Pen | Tool::Text | Tool::TestGrid | Tool::Generators => false,
         };
         // A drag of a panel value field is a drag too (`specs/0020-undo-redo` criterion 6a).
@@ -597,6 +598,8 @@ impl Session {
             Tool::Pencil => self.pencil_escape() || self.handwriting_release(),
             Tool::Text if self.pencil_feeds() => self.pencil_escape() || self.handwriting_release(),
             Tool::Pen | Tool::Text | Tool::Trace | Tool::TestGrid | Tool::Generators => false,
+            // The box of the QR code tool being drawn: Escape drops it and places nothing.
+            Tool::QrCode => self.cancel_code_drag(),
         }
     }
 
@@ -747,7 +750,9 @@ impl Session {
             | Tool::Measure
             | Tool::Trace
             | Tool::TestGrid
-            | Tool::Pencil => false,
+            | Tool::Pencil
+            // The QR code tool keeps its code armed: Escape leaves the tool (UX notes 1).
+            | Tool::QrCode => false,
             // An armed generator is released first, a second Escape leaves the tool; Replace
             // outline goes back at once (`0151` slice 1).
             Tool::Generators => self.generators.replace.is_none() && self.disarm_generator(),
@@ -847,7 +852,9 @@ impl Session {
                 | Tool::Measure
                 | Tool::Trace
                 | Tool::Pencil
-                | Tool::TestGrid | Tool::Generators => {}
+                | Tool::TestGrid
+                | Tool::Generators
+                | Tool::QrCode => {}
             }
         });
     }

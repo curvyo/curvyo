@@ -23,7 +23,7 @@ fn panel(session: &Session) -> Value {
 }
 
 #[test]
-fn the_bar_offers_box_box_from_path_gear_qr_code_and_rounded_box_and_a_press_places_the_chosen_one_selected()
+fn the_bar_offers_box_box_from_path_gear_and_rounded_box_and_a_press_places_the_chosen_one_selected()
  {
     let mut s = session();
     let kinds: Value = serde_json::from_str(&s.generator_kinds_json()).unwrap();
@@ -38,8 +38,6 @@ fn the_bar_offers_box_box_from_path_gear_qr_code_and_rounded_box_and_a_press_pla
         [
             "curvyo.generators/box",
             "curvyo.generators/path-box",
-            // The Code segment (one for the whole family, slice 2) sorts before Gear.
-            "curvyo.codes/qr",
             "curvyo.generators/gear",
             "curvyo.generators/hinge-box",
             "curvyo.generators/rounded-box"
@@ -140,8 +138,13 @@ fn the_bar_offers_no_kind_while_the_generators_extension_is_off() {
     let rest: Value = serde_json::from_str(&s.generator_kinds_json()).unwrap();
     assert_eq!(
         rest.as_array().unwrap().len(),
-        1,
-        "the QR code of the codes extension stays"
+        0,
+        "the codes of the codes extension are the QR code tool's, not a segment"
+    );
+    assert_ne!(
+        s.qr_code_kinds_json(),
+        "[]",
+        "the QR code tool stays while the codes are on"
     );
     assert_eq!(
         s.generator_kind(),
@@ -150,13 +153,14 @@ fn the_bar_offers_no_kind_while_the_generators_extension_is_off() {
     );
     s.set_extension_enabled("curvyo.codes", false);
     assert_eq!(
-        s.generator_kinds_json(),
+        s.qr_code_kinds_json(),
         "[]",
-        "the rail button hides on this"
+        "the QR code tool's button hides on this"
     );
     s.set_extension_enabled("curvyo.generators", true);
     s.set_extension_enabled("curvyo.codes", true);
     assert_ne!(s.generator_kinds_json(), "[]");
+    assert_ne!(s.qr_code_kinds_json(), "[]");
 }
 
 fn newest_name(session: &mut Session) -> String {

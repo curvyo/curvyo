@@ -113,7 +113,8 @@ impl Session {
             | Tool::Text
             | Tool::TestGrid
             | Tool::Pencil
-            | Tool::Generators => true,
+            | Tool::Generators
+            | Tool::QrCode => true,
             Tool::Select | Tool::Node | Tool::Offset | Tool::Trace | Tool::Measure => false,
         };
         if !starts_object || self.context_group().is_some() {

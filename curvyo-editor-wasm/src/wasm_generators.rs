@@ -8,10 +8,22 @@ use crate::wasm_api::WasmSession;
 
 #[wasm_bindgen]
 impl WasmSession {
-    /// The kinds the Generators bar offers, as JSON `[{id, label, icon}]`.
+    /// The kinds the Generators bar offers, as JSON `[{id, label, segment, source, icon, loading}]`.
     #[must_use]
     pub fn generator_kinds_json(&self) -> String {
         self.session.generator_kinds_json()
+    }
+
+    /// The symbologies of the QR code tool's bar, as JSON `[{id, label, loading}]`; empty when the
+    /// code kinds are switched off.
+    #[must_use]
+    pub fn qr_code_kinds_json(&self) -> String {
+        self.session.qr_code_kinds_json()
+    }
+
+    /// The QR code tool's bar choice: arms the symbology; `false` for another kind.
+    pub fn set_qr_code_kind(&mut self, kind: &str) -> bool {
+        self.session.set_qr_code_kind(kind)
     }
 
     /// The kind the tool places (`<extension>/<kind>`).

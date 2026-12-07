@@ -11,17 +11,17 @@ use curvyo_ui_core::instance::{self, InstanceError};
 use serde_json::{Value, json};
 
 use super::Preview;
-use crate::session::{Session, Tool};
+use crate::session::Session;
 
 /// The frame of a pending object: it has no place yet.
-const NO_FRAME: Affine = Affine::new(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
+pub(super) const NO_FRAME: Affine = Affine::new(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
 
 impl Session {
     /// The kind whose block the panel shows as the pending object: a segment is armed in the
     /// Generators tool, no Replace outline pick is open, and the selection is still the one held
     /// when it was armed (or empty), so another selection shows its own properties (criterion 17).
     pub(in crate::session) fn pending_subject(&self) -> Option<String> {
-        if self.tool != Tool::Generators || self.generators.replace.is_some() {
+        if !self.tool.is_generator() || self.generators.replace.is_some() {
             return None;
         }
         let kind = self.generator_kind();
@@ -312,7 +312,7 @@ impl Session {
         self.plan_pending_typed(kind, key, &typed)
     }
 
-    fn plan_pending_typed(
+    pub(in crate::session) fn plan_pending_typed(
         &self,
         kind: &str,
         key: &str,
@@ -403,7 +403,7 @@ impl Session {
         view: curvyo_document_core::ViewTransform,
     ) -> DrawList {
         let kind = self.generator_kind();
-        if kind.is_empty() || self.tool != Tool::Generators || self.generators.ghost_hidden {
+        if kind.is_empty() || !self.tool.is_generator() || self.generators.ghost_hidden {
             return DrawList::default();
         }
         let params = match self
@@ -435,8 +435,11 @@ impl Session {
         let Some((_, _, record)) = memo.as_ref() else {
             return DrawList::default();
         };
-        let Some(path) = curvyo_ui_core::instance_preview::ghost_path(record, self.ghost_point())
-        else {
+        let Some(path) = curvyo_ui_core::instance_preview::ghost_path(
+            record,
+            self.code_drag_centre()
+                .unwrap_or_else(|| self.ghost_point()),
+        ) else {
             return DrawList::default();
         };
         curvyo_render_core::build_drag_ghost(

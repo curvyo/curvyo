@@ -49,6 +49,7 @@ struct Preview {
 }
 
 mod checks;
+mod code_drag;
 mod code_fonts;
 mod handles;
 mod library_set;
@@ -115,6 +116,8 @@ pub(super) struct GeneratorsState {
     scan: RefCell<checks::ScanSession>,
     /// The series of the selected QR code: view, encode cache, stepper (`0170` slice 5).
     series: series::SeriesSession,
+    /// The press of the QR code tool and the box its drag shows (`code_drag.rs`).
+    pub(in crate::session) drag: Option<code_drag::CodeDrag>,
 }
 
 /// The render tone of an overlay tone.
@@ -130,51 +133,80 @@ fn tone(tone: curvyo_ui_core::path_box_marks::Tone) -> curvyo_render_core::MarkT
 }
 
 impl Session {
-    /// The kinds the Generators bar offers, as JSON `[{id, label, icon}]` in registry order; a
-    /// family is one entry that places the last kind of it the session used (ADR 0092 §2), and
-    /// `loading` says its placed kind waits for the included sans.
+    /// The kinds the Generators bar offers, as JSON `[{id, label, segment, source, icon, loading}]`
+    /// in registry order: every kind that is not of the code family, which the QR code tool places
+    /// (`specs/nnm2-qr-code-tool` criterion 5).
     #[must_use]
     pub fn generator_kinds_json(&self) -> String {
-        let mut seen: Vec<&'static str> = Vec::new();
         let kinds: Vec<Value> = instance::enabled_kinds(&self.manufacturing.extensions)
             .iter()
-            .filter(|found| {
-                found.kind.family.is_none_or(|family| {
-                    let first = !seen.contains(&family.id);
-                    seen.push(family.id);
-                    first
-                })
-            })
+            .filter(|found| found.kind.family.is_none())
             .map(|found| {
                 let stored = format!("{}/{}", found.manifest.id, found.kind.id);
-                // A family entry places the last kind of the family the session used.
-                let placed = found
-                    .kind
-                    .family
-                    .filter(|_| !self.generators.family_kind.is_empty())
-                    .and_then(|_| {
-                        instance::find_kind(
-                            &self.manufacturing.extensions,
-                            &self.generators.family_kind,
-                        )
-                    })
-                    .unwrap_or_else(|| found.clone());
-                let placed_id = format!("{}/{}", placed.manifest.id, placed.kind.id);
                 json!({
-                    "id": placed_id,
-                    "label": placed.kind.label,
-                    // What the segment shows: the command of a kind built from an outline, the
-                    // family's segment ("Code").
+                    "id": stored,
+                    "label": found.kind.label,
+                    // What the segment shows: the command of a kind built from an outline.
                     "segment": found.kind.segment(),
                     "source": found.kind.source.is_some(),
-                    "icon": placed.kind.icon,
-                    "family": found.kind.family.map(|family| family.id),
-                    "loading": self.included_sans_loading(&stored)
-                        || self.included_sans_loading(&placed_id),
+                    "icon": found.kind.icon,
+                    "loading": self.included_sans_loading(&stored),
                 })
             })
             .collect();
         Value::Array(kinds).to_string()
+    }
+
+    /// The symbologies of the QR code tool's bar, as JSON `[{id, label, loading}]` in manifest
+    /// order (the Symbology group's order); empty when the code kinds are switched off.
+    #[must_use]
+    pub fn qr_code_kinds_json(&self) -> String {
+        let kinds: Vec<Value> = self
+            .code_family_kinds()
+            .into_iter()
+            .map(|(id, label)| {
+                let loading = self.included_sans_loading(&id);
+                json!({"id": id, "label": label, "loading": loading})
+            })
+            .collect();
+        Value::Array(kinds).to_string()
+    }
+
+    /// The enabled kinds of the code family, `(<extension>/<kind>, label)`.
+    fn code_family_kinds(&self) -> Vec<(String, &'static str)> {
+        instance::enabled_kinds(&self.manufacturing.extensions)
+            .iter()
+            .filter(|found| found.kind.family.is_some())
+            .map(|found| {
+                (
+                    format!("{}/{}", found.manifest.id, found.kind.id),
+                    found.kind.label,
+                )
+            })
+            .collect()
+    }
+
+    /// Arms the code of the QR code tool: the kind of the family the session placed or switched to
+    /// last, else the first of the family (the QR code).
+    pub(in crate::session) fn arm_code_family(&mut self) {
+        let kinds = self.code_family_kinds();
+        let last = kinds
+            .iter()
+            .find(|(id, _)| *id == self.generators.family_kind);
+        if let Some((id, _)) = last.or_else(|| kinds.first()) {
+            let id = id.clone();
+            self.set_generator_kind(&id);
+        }
+    }
+
+    /// Picks `kind` in the QR code tool's bar: arms it; an unknown kind or a kind of another
+    /// family is ignored. `false` when nothing changed.
+    pub fn set_qr_code_kind(&mut self, kind: &str) -> bool {
+        if self.tool != Tool::QrCode || !self.code_family_kinds().iter().any(|(id, _)| id == kind) {
+            return false;
+        }
+        self.set_generator_kind(kind);
+        true
     }
 
     /// The kind the tool has armed (`<extension>/<kind>`), empty while none is: entering the tool
@@ -226,6 +258,9 @@ impl Session {
     /// The pointer over the canvas with the tool active.
     pub(in crate::session) fn generators_hover(&mut self, point: Option<Point>) {
         self.generators.hover = point;
+        if let Some(point) = point.filter(|_| self.button_down) {
+            self.code_drag_move(point);
+        }
         if point.is_some() {
             self.generators.rest = point;
             self.generators.ghost_hidden = false;
@@ -233,11 +268,14 @@ impl Session {
     }
 
     /// A release of the tool at `point`: places the chosen kind there.
-    pub(in crate::session) fn generators_pointer_up(&mut self, point: Point) {
+    pub(in crate::session) fn generators_pointer_up(&mut self, point: Point, shift: bool) {
         if !std::mem::take(&mut self.generators.pressed) {
+            self.generators.drag = None;
             return;
         }
-        let _ = self.place_generated_at(point);
+        // With the QR code tool a drag has drawn a box: the code lands in it.
+        let at = self.code_drag_release(point, shift);
+        let _ = self.place_generated_at(at);
     }
 
     /// Places the armed kind with its centre at `(x, y)` in document millimetres, selected, in
@@ -349,6 +387,7 @@ impl Session {
     pub(in crate::session) fn generators_pointer_down(&mut self, point: Point, shift: bool) {
         if !self.generator_kind().is_empty() || self.generators.replace.is_some() {
             self.generators.pressed = true;
+            self.begin_code_drag(point);
             return;
         }
         let pickable = self.pickable_objects();
@@ -554,7 +593,7 @@ impl Session {
     pub(in crate::session) fn generators_draw_list(&self, view: ViewTransform) -> DrawList {
         // No ghost for a kind built from an outline: the box lands beside the outline, not under
         // the pointer (`0149` UX notes §2).
-        if self.source_kind().is_some() || self.button_down {
+        if self.source_kind().is_some() || (self.button_down && self.code_drag_centre().is_none()) {
             return DrawList::default();
         }
         self.pending_ghost(view)

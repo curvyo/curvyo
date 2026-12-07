@@ -276,7 +276,7 @@ fn enter_action(input: &KeyInput<'_>, state: KeyState) -> KeyAction {
     } else if offset_enter_acts(input, state) {
         KeyAction::OpenOffsetChip
     } else if placement_enter_acts(input, state) {
-        if state.tool == Tool::Generators {
+        if state.tool.is_generator() {
             KeyAction::PlaceGenerated
         } else {
             KeyAction::StartPlacement
@@ -308,7 +308,7 @@ fn offset_enter_acts(input: &KeyInput<'_>, state: KeyState) -> bool {
 fn placement_enter_acts(input: &KeyInput<'_>, state: KeyState) -> bool {
     matches!(
         state.tool,
-        Tool::Rectangle | Tool::Ellipse | Tool::PolygonStar | Tool::Generators
+        Tool::Rectangle | Tool::Ellipse | Tool::PolygonStar | Tool::Generators | Tool::QrCode
     ) && !input.repeat
         && !input.dom_blocked
         && !input.ctrl
@@ -450,6 +450,8 @@ fn letter_action(input: &KeyInput<'_>, state: KeyState, letter: Option<char>) ->
         (Some('e'), _) => Binding::Tool(Tool::Ellipse),
         (Some('o'), _) => Binding::Tool(Tool::Offset),
         (Some('t'), _) => Binding::Tool(Tool::Text),
+        // The QR code tool (`specs/nnm2-qr-code-tool` criterion 1).
+        (Some('q'), _) => Binding::Tool(Tool::QrCode),
         // The Pencil (`specs/0158-pen-display` slice 1, UX notes §1): a tool letter in every state.
         (Some('p'), _) => Binding::Tool(Tool::Pencil),
         // The Trace tool (`specs/0025-raster-trace` criterion 1); Ctrl+I stays Import.
