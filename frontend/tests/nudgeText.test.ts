@@ -19,7 +19,11 @@ test("an empty selection announces nothing", () => {
 });
 
 test("the tooltip line names both keys and both distances", () => {
-  assert.equal(SELECT_KEYS_TOOLTIP, "Arrows nudge 1 mm, Shift 10 mm. Ctrl+A selects all.");
+  // s4h2 (Amended: the Select tool's line names its lasso).
+  assert.equal(
+    SELECT_KEYS_TOOLTIP,
+    "Arrows nudge 1 mm, Shift 10 mm. Ctrl+A selects all. Alt+drag: lasso.",
+  );
 });
 
 test("the readout outlives the run window", () => {

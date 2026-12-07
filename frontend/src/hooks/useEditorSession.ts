@@ -3077,6 +3077,11 @@ export function useEditorSession(
         }
         const joinSeq = session.pen_join_notice_seq();
         session.pointer_up(x, y, shift, ctrl, alt);
+        // What a Select lasso did, in the canvas's polite region (`s4h2` criterion 6).
+        const lassoSaid = session.take_lasso_announcement();
+        if (lassoSaid !== "") {
+          announceOnCanvas(lassoSaid);
+        }
         showOffsetOutcome();
         showTransformNotice(session);
         // A Pen join that moved outlines into the survivor says so at the joined node, in the
@@ -3104,6 +3109,7 @@ export function useEditorSession(
       showOffsetOutcome,
       showTransformNotice,
       focusSinkNow,
+      announceOnCanvas,
     ],
   );
 
