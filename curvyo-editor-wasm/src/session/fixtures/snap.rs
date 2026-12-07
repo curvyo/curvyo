@@ -47,8 +47,10 @@ fn grid_lines(fixture: &PlacedFixture, page: &Page, out: &mut Vec<SnapTarget>) {
         return;
     };
     let grid = layout(*spec, page.size);
-    let (x0, y0) = (page.origin.x, page.origin.y);
-    let (x1, y1) = (x0 + page.size.width.as_mm(), y0 + page.size.height.as_mm());
+    // The lines run inside the grid's inset (`specs/fr9h` criterion 10), the snap with them.
+    let area = grid.area;
+    let (x0, y0) = (page.origin.x + area.left, page.origin.y + area.top);
+    let (x1, y1) = (x0 + area.width, y0 + area.height);
     for line in grid.minor.iter().chain(&grid.major) {
         if (line.start.x - line.end.x).abs() < 1e-9 {
             let x = x0 + line.start.x;

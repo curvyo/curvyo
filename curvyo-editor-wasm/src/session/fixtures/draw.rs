@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use curvyo_document_core::{DocumentSize, DocumentVersion, Page, Point, ViewTransform};
-use curvyo_laser_core::{GridLayout, GridSpec, Slot, TapeEdge, layout};
+use curvyo_laser_core::{GridArea, GridLayout, GridSpec, Slot, TapeEdge, layout};
 use curvyo_render_core::{
     BoardLook, DrawList, FixtureLook, GridLook, PinLook, ScrewLook, SlotLook, StopLook, TapeLook,
     TickLook, TransformDecorationInput,
@@ -76,14 +76,30 @@ fn rect(o: Point, (x0, y0): (f64, f64), (x1, y1): (f64, f64)) -> [Point; 4] {
     [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| Point::new(o.x + x, o.y + y))
 }
 
-/// The band and inner edge of the tape on `edge` of a `w` by `h` work area at `o`.
-pub(super) fn band(edge: TapeEdge, o: Point, w: f64, h: f64) -> ([Point; 4], (Point, Point)) {
+/// The band and inner edge of the tape on `edge` of the grid's `area` (the work area inset by its
+/// padding, `specs/fr9h` criterion 10) on the page at `o`: the band's outer edge lies on the
+/// inset line.
+pub(super) fn band(edge: TapeEdge, o: Point, area: GridArea) -> ([Point; 4], (Point, Point)) {
     let b = BAND_MM;
+    let (x0, y0) = (area.left, area.top);
+    let (x1, y1) = (area.left + area.width, area.top + area.height);
     let (corners, inner) = match edge {
-        TapeEdge::Bottom => (rect(o, (0.0, h - b), (w, h)), ((0.0, h - b), (w, h - b))),
-        TapeEdge::Top => (rect(o, (0.0, 0.0), (w, b)), ((0.0, b), (w, b))),
-        TapeEdge::Left => (rect(o, (0.0, 0.0), (b, h)), ((b, 0.0), (b, h))),
-        TapeEdge::Right => (rect(o, (w - b, 0.0), (w, h)), ((w - b, 0.0), (w - b, h))),
+        TapeEdge::Bottom => (
+            rect(o, (x0, y1 - b), (x1, y1)),
+            ((x0, y1 - b), (x1, y1 - b)),
+        ),
+        TapeEdge::Top => (
+            rect(o, (x0, y0), (x1, y0 + b)),
+            ((x0, y0 + b), (x1, y0 + b)),
+        ),
+        TapeEdge::Left => (
+            rect(o, (x0, y0), (x0 + b, y1)),
+            ((x0 + b, y0), (x0 + b, y1)),
+        ),
+        TapeEdge::Right => (
+            rect(o, (x1 - b, y0), (x1, y1)),
+            ((x1 - b, y0), (x1 - b, y1)),
+        ),
     };
     let at = |(x, y): (f64, f64)| Point::new(o.x + x, o.y + y);
     (corners, (at(inner.0), at(inner.1)))
@@ -160,12 +176,11 @@ impl Session {
                 .collect()
         };
         let short_ticks = 5.0 * device >= FADE_PX.0;
-        let (w, h) = (area.width.as_mm(), area.height.as_mm());
         let tapes = grid
             .tapes
             .iter()
             .map(|tape| {
-                let (band, inner_edge) = band(tape.edge, origin, w, h);
+                let (band, inner_edge) = band(tape.edge, origin, grid.area);
                 let ticks = tape
                     .ticks
                     .iter()

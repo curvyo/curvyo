@@ -28,6 +28,11 @@ export interface GridValues {
   tapes: TapesValues;
   originXMm: number;
   originYMm: number;
+  /** The inset from each bed edge in mm (`specs/fr9h` criterion 9). */
+  paddingTopMm: number;
+  paddingRightMm: number;
+  paddingBottomMm: number;
+  paddingLeftMm: number;
 }
 
 /** One slot's row (criteria 19, 20). */
@@ -206,7 +211,11 @@ function asGrid(value: unknown): GridValues | null | undefined {
     tapes === null ||
     !isNumber(value.spacing_mm) ||
     !isNumber(value.origin_x_mm) ||
-    !isNumber(value.origin_y_mm)
+    !isNumber(value.origin_y_mm) ||
+    !isNumber(value.padding_top_mm) ||
+    !isNumber(value.padding_right_mm) ||
+    !isNumber(value.padding_bottom_mm) ||
+    !isNumber(value.padding_left_mm)
   ) {
     return undefined;
   }
@@ -216,6 +225,10 @@ function asGrid(value: unknown): GridValues | null | undefined {
     tapes,
     originXMm: value.origin_x_mm,
     originYMm: value.origin_y_mm,
+    paddingTopMm: value.padding_top_mm,
+    paddingRightMm: value.padding_right_mm,
+    paddingBottomMm: value.padding_bottom_mm,
+    paddingLeftMm: value.padding_left_mm,
   };
 }
 

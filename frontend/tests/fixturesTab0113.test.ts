@@ -94,3 +94,12 @@ test("no new colour: the tab uses the design tokens only", () => {
     assert.doesNotMatch(code(file), /#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/, file);
   }
 });
+
+test("the grid's four Padding fields sit in a folded second line and commit their own keys (`specs/fr9h` criterion 9)", () => {
+  const text = source("components/workbench/FixtureBody.tsx");
+  for (const key of ["padding_top_mm", "padding_right_mm", "padding_bottom_mm", "padding_left_mm"]) {
+    assert.match(text, new RegExp(key), key);
+  }
+  assert.match(text, /aria-expanded=\{open\}/, "a disclosure, not four more rows");
+  assert.match(text, /useState\(\(\) => sides\.some\(\(\[, , mm\]\) => mm !== 0\)\)/, "open only while a side is not 0");
+});

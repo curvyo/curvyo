@@ -4,7 +4,8 @@
 use curvyo_document_core::{FixtureParams, Length};
 use curvyo_laser_core::{
     FixtureKind, MAJOR_EVERY_RANGE, MmRange, grid_spacing_range, origin_offset_range,
-    screw_head_range, screw_thread_range, slot_size_range, stop_leg_range, stop_thickness_range,
+    padding_range, screw_head_range, screw_thread_range, slot_size_range, stop_leg_range,
+    stop_thickness_range,
 };
 use serde_json::Value;
 
@@ -33,6 +34,28 @@ pub(super) fn fixture_field(kind: FixtureKind, key: &str) -> Option<LengthField>
         (FixtureKind::EngravedGrid, "origin_y" | "origin_y_mm") => {
             field("origin_y_mm", "Origin Y", origin_offset_range())
         }
+        (FixtureKind::EngravedGrid, "padding_top_mm") => {
+            field("padding_top_mm", "Padding top", padding_range())
+        }
+        (FixtureKind::EngravedGrid, "padding_right_mm") => {
+            field("padding_right_mm", "Padding right", padding_range())
+        }
+        (FixtureKind::EngravedGrid, "padding_bottom_mm") => {
+            field("padding_bottom_mm", "Padding bottom", padding_range())
+        }
+        (FixtureKind::EngravedGrid, "padding_left_mm") => {
+            field("padding_left_mm", "Padding left", padding_range())
+        }
+        _ => None,
+    }
+}
+
+/// The bed extent in mm along the axis a padding key `key` insets (width for left and right,
+/// height for top and bottom), whose limit is half of it; `None` for any other key.
+pub(super) fn padding_extent(key: &str, size: curvyo_document_core::DocumentSize) -> Option<f64> {
+    match key {
+        "padding_left_mm" | "padding_right_mm" => Some(size.width.as_mm()),
+        "padding_top_mm" | "padding_bottom_mm" => Some(size.height.as_mm()),
         _ => None,
     }
 }
@@ -124,6 +147,18 @@ pub(super) fn with_number(params: &FixtureParams, key: &str, value: f64) -> Fixt
     let mut out = params.clone();
     out.insert(key.to_owned(), Value::from(value));
     out
+}
+
+/// `params` with the padding `key` set to `value`; 0 removes the key, so a grid without padding
+/// stores none (`specs/fr9h` criterion 11).
+pub(super) fn with_padding(params: &FixtureParams, key: &str, value: f64) -> FixtureParams {
+    if value == 0.0 {
+        let mut out = params.clone();
+        out.remove(key);
+        out
+    } else {
+        with_number(params, key, value)
+    }
 }
 
 /// The parameters of a new fixture of `kind` (criterion 2, Proposal sizes; the grid at its

@@ -16,6 +16,10 @@
         "major_every": 4,
         "origin_x_mm": 2.0,
         "origin_y_mm": 0.0,
+        "padding_bottom_mm": 0.0,
+        "padding_left_mm": 0.0,
+        "padding_right_mm": 0.0,
+        "padding_top_mm": 0.0,
         "spacing_mm": 5.0,
         "tapes": {
           "bottom": true,

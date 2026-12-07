@@ -76,6 +76,11 @@ test("two sets: one on the page and unfolded with its fixtures, one off with its
   );
   const [grid, holder] = view.sets[0].fixtures;
   assert.equal(grid.grid?.spacingMm, 10);
+  assert.deepEqual(
+    [grid.grid?.paddingTopMm, grid.grid?.paddingRightMm, grid.grid?.paddingBottomMm, grid.grid?.paddingLeftMm],
+    [0, 0, 0, 0],
+    "the four paddings default to 0 (`specs/fr9h` criterion 9)",
+  );
   assert.deepEqual([grid.locked, grid.lockedBySet], [false, false], "a set fixture has its own Lock (criterion 32)");
   assert.equal(holder.active, false);
   assert.equal(holder.onBed, false);

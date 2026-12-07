@@ -133,6 +133,20 @@ pub fn origin_offset_range() -> MmRange {
     MmRange::new(-10_000.0, 10_000.0, 0.0)
 }
 
+/// The grid's padding on one side as stored: 0 to 10,000 mm, 0 by default
+/// (`specs/fr9h-bed-ruler-label-clipping` criterion 9). The field accepts at most half the bed's
+/// extent on that axis ([`padding_limit`]); a stored value above that reads as that half.
+#[must_use]
+pub fn padding_range() -> MmRange {
+    MmRange::new(0.0, 10_000.0, 0.0)
+}
+
+/// The most a grid's padding on one axis may be: half the bed's extent on that axis.
+#[must_use]
+pub fn padding_limit(extent_mm: f64) -> MmRange {
+    MmRange::new(0.0, (extent_mm / 2.0).max(0.0), 0.0)
+}
+
 /// The number of lines between two major lines: 2 to 20, 5 by default (criterion 15).
 pub const MAJOR_EVERY_RANGE: (u32, u32, u32) = (2, 20, 5);
 

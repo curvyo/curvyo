@@ -39,7 +39,7 @@ export interface FixturesApi extends FixtureSetCommands {
   remove: (id: string) => boolean;
   setActive: (id: string, on: boolean) => boolean;
   setVisible: (id: string, on: boolean) => boolean;
-  /** A length field of the grid in mm: `spacing_mm`, `origin_x_mm`, `origin_y_mm`. */
+  /** A length field of the grid in mm: `spacing_mm`, `origin_x_mm`, `origin_y_mm`, `padding_top_mm`, `padding_right_mm`, `padding_bottom_mm`, `padding_left_mm`. */
   setLength: (id: string, key: string, mm: number) => boolean;
   setMajorEvery: (id: string, count: number) => boolean;
   /** A grid tape switch: `bottom`, `left`, `top` or `right`. */

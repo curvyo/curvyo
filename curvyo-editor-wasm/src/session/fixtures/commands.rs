@@ -10,7 +10,9 @@ use serde_json::Value;
 
 use super::super::Session;
 use super::edit::FixtureEdit;
-use super::params::{accept_major_every, fixture_field, new_params, with_number};
+use super::params::{
+    accept_major_every, fixture_field, new_params, padding_extent, with_number, with_padding,
+};
 use super::placed::{PageFixtures, PlacedFixture};
 
 /// The kind an add button or the `0093` manifest names: `grid` or `engraved_grid`, `holder`,
@@ -137,19 +139,35 @@ impl Session {
     /// nearest limit with a notice. `false` for a key the kind does not have (holder, clamp, stop
     /// and screw have no block field: their handles size them), or a value already stored.
     pub fn set_fixture_length(&mut self, id: NodeId, key: &str, value: Length) -> bool {
-        let Some((_, fixture)) = self.editable(id) else {
+        let Some((fixtures, fixture)) = self.editable(id) else {
             return false;
         };
-        let Some(field) = fixture_field(fixture.kind, key) else {
+        let Some(mut field) = fixture_field(fixture.kind, key) else {
             return false;
         };
+        // A padding is at most half the bed on its axis (`specs/fr9h` criterion 9).
+        let extent = padding_extent(field.key, fixtures.page.size);
+        if let Some(extent) = extent {
+            field.range = curvyo_laser_core::padding_limit(extent);
+        }
         let (kept, notice) = field.accept(value);
         self.fixtures.notice = notice;
-        let params = with_number(&self.stored_params(id), field.key, kept);
-        let label = if field.key == "spacing_mm" {
-            curvyo_document_core::SET_GRID_SPACING_COMMIT_LABEL
+        let stored = self.stored_params(id);
+        let (params, label) = if extent.is_some() {
+            (
+                with_padding(&stored, field.key, kept),
+                curvyo_document_core::SET_GRID_PADDING_COMMIT_LABEL,
+            )
+        } else if field.key == "spacing_mm" {
+            (
+                with_number(&stored, field.key, kept),
+                curvyo_document_core::SET_GRID_SPACING_COMMIT_LABEL,
+            )
         } else {
-            curvyo_document_core::SET_GRID_ORIGIN_COMMIT_LABEL
+            (
+                with_number(&stored, field.key, kept),
+                curvyo_document_core::SET_GRID_ORIGIN_COMMIT_LABEL,
+            )
         };
         self.write_fixture_params(id, &params, label)
     }
