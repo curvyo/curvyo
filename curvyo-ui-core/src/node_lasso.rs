@@ -9,6 +9,7 @@
 use curvyo_document_core::{AnchorId, NodeId, PathSnapshot, Point, Tolerance};
 
 use crate::lasso_line::LassoLine;
+use crate::lasso_polygon::{crosses_odd, line_bounds, on_line};
 use crate::node_marquee::editing_set_anchors;
 use crate::transform_drag::DragOrigin;
 
@@ -93,73 +94,6 @@ pub fn anchors_in_lasso(
         })
         .map(|(path, anchor)| (path, anchor.id))
         .collect()
-}
-
-/// The bounding box of the line grown by the tolerance: the prefilter of every anchor.
-struct Bounds {
-    min: Point,
-    max: Point,
-}
-
-impl Bounds {
-    fn contains(&self, p: Point) -> bool {
-        p.x >= self.min.x && p.x <= self.max.x && p.y >= self.min.y && p.y <= self.max.y
-    }
-}
-
-fn line_bounds(line: &[Point], tolerance: Tolerance) -> Option<Bounds> {
-    let first = line.first()?;
-    if line.iter().any(|p| !(p.x.is_finite() && p.y.is_finite())) {
-        return None;
-    }
-    let grow = tolerance.as_mm().max(0.0);
-    let (mut min, mut max) = (*first, *first);
-    for p in line {
-        min = Point::new(min.x.min(p.x), min.y.min(p.y));
-        max = Point::new(max.x.max(p.x), max.y.max(p.y));
-    }
-    Some(Bounds {
-        min: Point::new(min.x - grow, min.y - grow),
-        max: Point::new(max.x + grow, max.y + grow),
-    })
-}
-
-/// The edges of the closed line: each point to the next, the last back to the first.
-fn edges(line: &[Point]) -> impl Iterator<Item = (Point, Point)> + '_ {
-    let count = line.len();
-    (0..count).map(move |i| (line[i], line[(i + 1) % count]))
-}
-
-/// Even-odd: a ray to the right of `p` crosses an odd number of edges.
-fn crosses_odd(line: &[Point], p: Point) -> bool {
-    let mut inside = false;
-    for (a, b) in edges(line) {
-        if (a.y > p.y) != (b.y > p.y) {
-            let x = a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y);
-            if p.x < x {
-                inside = !inside;
-            }
-        }
-    }
-    inside
-}
-
-/// Whether `p` lies within `tolerance` of an edge of the closed line, compared as squares.
-fn on_line(line: &[Point], p: Point, tolerance: Tolerance) -> bool {
-    let limit = tolerance.as_mm() * tolerance.as_mm();
-    edges(line).any(|(a, b)| distance_squared_to_edge(a, b, p) <= limit)
-}
-
-fn distance_squared_to_edge(a: Point, b: Point, p: Point) -> f64 {
-    let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let length_squared = dx * dx + dy * dy;
-    let t = if length_squared > 0.0 {
-        (((p.x - a.x) * dx + (p.y - a.y) * dy) / length_squared).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    let (cx, cy) = (a.x + t * dx - p.x, a.y + t * dy - p.y);
-    cx * cx + cy * cy
 }
 
 #[cfg(test)]
