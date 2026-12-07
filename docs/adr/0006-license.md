@@ -86,6 +86,11 @@ option retained (§3), that is an acceptable, conventional risk.
    owner, so dual-licensing or relicensing later remains possible without
    chasing signatures. If outside contributors appear, a DCO or CLA is required
    *before* the first external PR is merged; after that the option is gone.
+   **Decision 2026-12-07 (Frage 7k2q, B): DCO 1.1.** Every commit is signed off
+   (`git commit -s`), the repository owner's included. Consequence: contributors
+   keep the copyright of their contributions under the AGPL, so a later
+   relicensing needs their consent; only code written before the first external
+   contribution stays freely relicensable.
 4. **Plugins are covered by this license; no linking exception is granted.** A
    plugin compiled against the ADR 0005 interface is treated as a derivative
    work and must be AGPL-compatible. This matches "there will be no paid
