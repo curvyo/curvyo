@@ -215,8 +215,12 @@ impl Session {
         let mut change = super::super::materials::LibraryChange::default();
         let old_material = grid.recipe.material.as_ref().map(|m| m.id.clone());
         self.follow_test_record(&mut change, &recipe, old_material.as_deref())?;
-        let group = self.commit_library_change(label, change, |d| prepared.apply(d))?;
-        self.select_grid(group);
+        self.commit_library_change_selecting(
+            label,
+            change,
+            |d| prepared.apply(d),
+            |this, group| this.select_grid(*group),
+        )?;
         self.remember_test_grid(&recipe.test);
         if renews {
             self.test_grid.status = Some(format!("New test id {id}."));

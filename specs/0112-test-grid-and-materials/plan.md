@@ -509,3 +509,24 @@ Tests first in every task. Each module's doc comment one sentence without "and".
 9. Delete the test (armed trash): the photo goes; a new grid never gets that id (session test).
 10. Save, reopen: grids, rows, tests, best cell, note and photo as before. Open a format-43 project
     with an old grid (Part F dropped): the old row opens as an ordinary operation.
+
+## Revision 2026-12-07: the Test grid block in the Style tab (criteria 34 to 40)
+
+Branch `story/test-grid-style` (Frage `vfh0` A). Frontend only plus session tests: the session's
+`test_grid_view` already follows the selection with any tool, and `select_bar_kinds` already gives
+a grid no kind buttons, so there is no Rust, document or format change (criterion 40).
+Where `ux-notes.md` section 17 and the criteria differ, the notes win.
+
+- [ ] R1. Session pins (`curvyo-editor-wasm/tests/test_grid_block_session.rs`): view with the Select
+  tool after a place; no view for a mixed selection; a commit with the Select tool is one "Edit
+  test grid" step, undo and redo restore the values. Criteria 34, 37, 39.
+- [ ] R2. `MaterialPick` takes an optional "New material" first row (Plus) in place of "Own
+  numbers"; new `components/panel/TestGridBlock.tsx` (head, Kind, Material, d to g rows, fit line)
+  over `lib/testGridBar.ts`. Criteria 35, 36, 37.
+- [ ] R3. `PropertiesPanel` shows the block first in the Style tab for one selected grid
+  (`view.group !== null`); `App.tsx`: `gridBar` is the Test grid tool only, the `!gridBar` guards
+  then let the lock bar and the Select bar show; the Select-tool route into `TestGridBar` is gone.
+  Criteria 34, 38, 39, 40.
+- [ ] R4. Source pins in `frontend/tests/testGridBlock.test.ts` (node runner): the block's rows and
+  names, `gridBar` tool-only, no `select` route, block first in the Style tab. Criteria 34 to 40.
+- [ ] R5. Full gate of `CLAUDE.md` §7.
