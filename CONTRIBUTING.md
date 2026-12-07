@@ -36,7 +36,8 @@ and [`docs/guides/git-workflow.md`](docs/guides/git-workflow.md).
    `thiserror` in libraries, golden-file tests for file formats).
 5. Commits follow Conventional Commits with the crate as scope, for example
    `fix(curvyo-svg-core): keep the stroke of clipped paths`. One pull request has 1 to
-   5 self-contained commits.
+   5 self-contained commits. **Sign off every commit** (`git commit -s`), see
+   "Developer Certificate of Origin" below.
 6. Run the full gate once before you push:
 
    ```text
@@ -60,6 +61,14 @@ and [`docs/guides/git-workflow.md`](docs/guides/git-workflow.md).
 A new dependency must have a permissive licence and pass `cargo deny`; justify it in
 the pull request. A new crate, a change of the document format or a new platform or
 framework needs an ADR first ([`docs/adr/index.md`](docs/adr/index.md)).
+
+## Developer Certificate of Origin
+
+Every commit carries a `Signed-off-by: Your Name <you@example.com>` line (`git commit -s`).
+It states that you wrote the change or have the right to submit it under the project
+licence, as in the [Developer Certificate of Origin 1.1](https://developercertificate.org/).
+You keep the copyright of your contribution; it is licensed to everyone under the project
+licence. Commits made before 2026-12-07 are not signed off.
 
 ## Licence
 
