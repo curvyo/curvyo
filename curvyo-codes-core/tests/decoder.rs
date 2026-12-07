@@ -183,6 +183,34 @@ fn the_largest_clear_area_at_each_level_reads_back_at_versions_3_5_and_10() {
 }
 
 #[test]
+fn the_centre_alignment_pattern_is_cleared_and_the_code_still_reads_at_versions_7_to_13() {
+    for version in 7..=13 {
+        let content = content_for(version, EcLevel::H);
+        let asked = params(&[
+            ("content", text(&content)),
+            ("ec", choice("h")),
+            ("logo", ParamValue::Switch(true)),
+            ("logo_shape", choice("circle")),
+            ("logo_size", ParamValue::Percent(29)),
+        ]);
+        let generated = generate_from(&asked, Some(Edit::Param("logo_size")));
+        let image = raster(
+            paths(&generated),
+            1.0,
+            17 + 4 * version,
+            4,
+            PER_MODULE,
+            false,
+        );
+        assert_eq!(
+            decode(image).as_deref(),
+            Some(content.as_str()),
+            "version {version}"
+        );
+    }
+}
+
+#[test]
 fn the_default_clear_area_reads_back_from_version_1_to_10() {
     for version in 1..=10 {
         for level in EcLevel::ALL {

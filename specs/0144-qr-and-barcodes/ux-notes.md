@@ -512,6 +512,8 @@ Readings and open points (the lead numbers them; options, recommendation, defaul
    centre. Criterion 8 keeps function patterns, so it stays inside the clear area and shows through or
    around the logo. Either accept it, or offset the clear area (no longer centred) for those versions.
    Default: accept, centred.
+   **Vetoed by the customer 2026-12-07:** the centre pattern is knocked out like any other module when
+   its whole 5 x 5 block lies inside the area (otherwise it stays); other alignment patterns stay.
 6. **Logo size reference** (product owner): percent of the symbol width without the quiet zone (section
    3); the spec says "of the code width".
 7. **Output below 100 % fill** (product owner): as criterion 7, Separate and the row hidden (default,
