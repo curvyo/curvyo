@@ -5,7 +5,8 @@
 //! prints the table of `docs/guides/editor-performance.md` ("Selecting texts and grouping them") and asserts
 //! the budgets of criterion 6: the frame after a selection of 24 texts and 100 outlines at most
 //! 16 ms, Group at most 50 ms and, with the read kept across the commit, at most 10 ms for the
-//! 124 objects. Release build:
+//! 124 objects; and the release of a drag of all 500 at most the 294 ms it cost before. Release
+//! build:
 //!
 //! ```text
 //! cargo nextest run --release --profile nightly --workspace --no-capture \
@@ -43,6 +44,9 @@ const RUNS: usize = 5;
 /// Group of the 24 texts and 100 outlines: what the read kept across the commit reaches, with
 /// headroom (`docs/guides/editor-performance.md`).
 const GROUP_BUDGET_MS: f64 = 10.0;
+/// The release of a drag of all 500 objects: what it cost before the decoded paths were kept
+/// across commits (`docs/guides/editor-performance.md`); the cache must not make a move slower.
+const DROP_ALL_BUDGET_MS: f64 = 294.0;
 
 static NOW: AtomicU64 = AtomicU64::new(1_990_000_000);
 
@@ -329,6 +333,7 @@ fn the_cost_of_selecting_texts_and_grouping_them() {
         "selection", "change", "frame 1", "frame 2", "panels", "Ctrl+G", "frame", "frame", "drop"
     );
     let mut budget = None;
+    let mut drop_all = f64::INFINITY;
     let cases = [
         ("100 outlines, no text", Case::Texts(0)),
         ("1 text + 100 outlines", Case::Texts(1)),
@@ -359,7 +364,15 @@ fn the_cost_of_selecting_texts_and_grouping_them() {
         if matches!(case, Case::Texts(TEXTS)) {
             budget = Some((m(|r| r.change + r.frame), m(|r| r.group)));
         }
+        if matches!(case, Case::SelectAll) {
+            drop_all = m(|r| r.drop);
+        }
     }
+    assert!(
+        cfg!(debug_assertions) || drop_all <= DROP_ALL_BUDGET_MS,
+        "the drop of all 500 objects costs {drop_all:.1} ms, at most {DROP_ALL_BUDGET_MS}: no \
+         slower than before the decoded paths were kept"
+    );
     let (selection, group) = budget.unwrap();
     assert!(
         cfg!(debug_assertions) || selection <= 16.0,
