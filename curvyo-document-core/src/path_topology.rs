@@ -13,10 +13,11 @@
 use crate::document::{Document, OBJECTS_TREE};
 use crate::junction::merged_junction;
 use crate::path_codec::{
-    KEY_HANDLE_IN, KEY_HANDLE_OUT, KEY_POINT, anchor_map_at, insert_anchor_at, write_closed,
-    write_kind, write_point, write_vec2,
+    KEY_HANDLE_IN, KEY_HANDLE_OUT, anchor_map_at, insert_anchor_at, write_closed, write_kind,
+    write_vec2,
 };
 use crate::path_model::{AnchorId, AnchorKind, NewAnchor, NodeId, PathEditError, PathSnapshot};
+use crate::path_placement::write_point;
 use crate::path_reverse::reversed_anchors;
 use crate::subpath_codec::{append_outlines, insert_outline, remove_outlines};
 use crate::units::Vec2;
@@ -217,8 +218,9 @@ impl Document {
         let first = &outline_anchors[0];
         let last = &outline_anchors[len - 1];
         let merged = merged_junction(first, false, last, true);
+        let placement = self.placement_of(node.path)?;
         let map = anchor_map_at(&anchors, 0);
-        write_point(&map, KEY_POINT, merged.point);
+        write_point(&map, placement.to_local(merged.point));
         write_vec2(&map, KEY_HANDLE_IN, merged.handle_in);
         write_kind(&map, merged.kind);
         // invariant: `len` was just read from this same (just-resolved)
@@ -268,14 +270,16 @@ impl Document {
 
         let (a_meta, _) = self.path_parts(a.path)?;
         let (_, a_anchors) = self.outline_parts(a.path, a_anchor.id)?;
+        // `b`'s anchors join `a`'s path, so they are written in `a`'s frame.
+        let placement = crate::path_placement::PathPlacement::of(&a_meta);
         let a_map = anchor_map_at(&a_anchors, a.index);
-        write_point(&a_map, KEY_POINT, merged.point);
+        write_point(&a_map, placement.to_local(merged.point));
         write_kind(&a_map, merged.kind);
         write_vec2(&a_map, KEY_HANDLE_IN, merged.handle_in);
         write_vec2(&a_map, KEY_HANDLE_OUT, merged.handle_out);
         let at = if a_is_last { a.index + 1 } else { 0 };
         for (offset, anchor) in rest.iter().enumerate() {
-            insert_anchor_at(&a_anchors, at + offset, anchor);
+            insert_anchor_at(&a_anchors, at + offset, anchor, placement);
         }
 
         if a.path == b.path {
@@ -548,7 +552,8 @@ impl Document {
         let last_map = anchor_map_at(&anchors, len - 1);
         write_vec2(&last_map, KEY_HANDLE_OUT, Vec2::ZERO);
         write_kind(&last_map, AnchorKind::Corner);
-        insert_anchor_at(&anchors, 0, &Self::split_copy(node, new_id));
+        let placement = self.placement_of(node.path)?;
+        insert_anchor_at(&anchors, 0, &Self::split_copy(node, new_id), placement);
 
         write_closed(&outline, false);
         self.commit_with_label("split_at_anchor");

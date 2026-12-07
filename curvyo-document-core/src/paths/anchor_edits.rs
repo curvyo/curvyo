@@ -7,8 +7,8 @@ use loro::{LoroMap, LoroMovableList};
 
 use crate::document::{Document, OBJECTS_TREE};
 use crate::path_codec::{
-    KEY_HANDLE_IN, KEY_HANDLE_OUT, KEY_POINT, anchor_map_at, neighbour_tangent, read_closed,
-    read_kind, read_point, read_vec2, write_kind, write_vec2,
+    KEY_HANDLE_IN, KEY_HANDLE_OUT, anchor_map_at, neighbour_tangent, read_closed, read_kind,
+    read_vec2, write_kind, write_vec2,
 };
 use crate::path_model::{AnchorId, AnchorKind, NodeId, PathEditError};
 use crate::smooth_handles::smooth_corner_handles;
@@ -254,14 +254,14 @@ fn convert_one(list: &LoroMovableList, closed: bool, index: usize, kind: AnchorK
     }
     match kind {
         AnchorKind::Symmetric => {
-            let point = read_point(&map, KEY_POINT);
+            let point = crate::path_placement::read_point(&map);
             let tangent = neighbour_tangent(list, closed, index, point)
                 .normalized_to(DEFAULT_HANDLE_LENGTH_MM);
             write_vec2(&map, KEY_HANDLE_OUT, tangent);
             write_vec2(&map, KEY_HANDLE_IN, tangent.negated());
         }
         AnchorKind::Asymmetric if current == AnchorKind::Corner => {
-            let point = read_point(&map, KEY_POINT);
+            let point = crate::path_placement::read_point(&map);
             let handle_in = read_vec2(&map, KEY_HANDLE_IN);
             let handle_out = read_vec2(&map, KEY_HANDLE_OUT);
             let tangent = neighbour_tangent(list, closed, index, point);

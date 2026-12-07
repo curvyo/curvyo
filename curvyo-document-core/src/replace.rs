@@ -439,8 +439,13 @@ pub(crate) fn write_path_node(
     let (first, rest) = outlines.split_first().unwrap();
     path_codec::write_path_style(&meta, first.1, style);
     let anchor_list = insert_anchors_container(&meta);
+    // A fresh node has no placement.
     for anchor in &first.0 {
-        push_anchor(&anchor_list, anchor);
+        push_anchor(
+            &anchor_list,
+            anchor,
+            crate::path_placement::PathPlacement::IDENTITY,
+        );
     }
     append_outlines(&meta, rest);
 }

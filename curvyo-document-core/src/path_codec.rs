@@ -28,9 +28,10 @@
 use loro::{Container, LoroDoc, LoroMap, LoroMovableList, LoroTree, LoroValue, ValueOrContainer};
 
 use crate::path_model::{AnchorId, AnchorKind, AnchorSnapshot, NewAnchor, NodeId, PathSnapshot};
+use crate::path_placement::{LocalPoint, PathPlacement, read_point, write_point};
 use crate::shape_codec::ShapeTag;
 use crate::style_model::Style;
-use crate::units::{Point, Vec2};
+use crate::units::Vec2;
 use crate::{style_codec, style_validation};
 
 pub(crate) const KEY_CLOSED: &str = "closed";
@@ -203,7 +204,7 @@ pub(crate) fn neighbour_tangent(
     anchors: &LoroMovableList,
     closed: bool,
     index: usize,
-    point: Point,
+    point: LocalPoint,
 ) -> Vec2 {
     let len = anchors.len();
     let prev_index = if index > 0 {
@@ -220,8 +221,8 @@ pub(crate) fn neighbour_tangent(
     } else {
         None
     };
-    let prev_point = prev_index.map(|i| read_point(&anchor_map_at(anchors, i), KEY_POINT));
-    let next_point = next_index.map(|i| read_point(&anchor_map_at(anchors, i), KEY_POINT));
+    let prev_point = prev_index.map(|i| read_point(&anchor_map_at(anchors, i)));
+    let next_point = next_index.map(|i| read_point(&anchor_map_at(anchors, i)));
     match (prev_point, next_point) {
         (Some(prev), Some(next)) => prev.vector_to(next),
         (Some(prev), None) => prev.vector_to(point),
@@ -257,23 +258,13 @@ pub(crate) fn as_f64(value: &LoroValue) -> Option<f64> {
     }
 }
 
-pub(crate) fn read_point(map: &LoroMap, key: &str) -> Point {
-    read_xy(map, key).map_or(Point::new(0.0, 0.0), |(x, y)| Point::new(x, y))
-}
-
 pub(crate) fn read_vec2(map: &LoroMap, key: &str) -> Vec2 {
     read_xy(map, key).map_or(Vec2::ZERO, |(x, y)| Vec2::new(x, y))
 }
 
-pub(crate) fn write_point(map: &LoroMap, key: &str, point: Point) {
+pub(crate) fn write_vec2(map: &LoroMap, key: &str, v: Vec2) {
     // invariant: inserting a plain value under a known key on an attached
     // map cannot fail.
-    #[allow(clippy::unwrap_used)]
-    map.insert(key, vec![point.x, point.y]).unwrap();
-}
-
-pub(crate) fn write_vec2(map: &LoroMap, key: &str, v: Vec2) {
-    // invariant: see `write_point`.
     #[allow(clippy::unwrap_used)]
     map.insert(key, vec![v.x, v.y]).unwrap();
 }
@@ -296,7 +287,7 @@ pub(crate) fn read_kind(map: &LoroMap) -> AnchorKind {
 }
 
 pub(crate) fn write_kind(map: &LoroMap, kind: AnchorKind) {
-    // invariant: see `write_point`.
+    // invariant: see `write_vec2`.
     #[allow(clippy::unwrap_used)]
     map.insert(KEY_KIND, kind_to_str(kind)).unwrap();
 }
@@ -332,7 +323,7 @@ pub(crate) fn read_rotation(meta: &LoroMap) -> crate::units::Angle {
 /// Writes an object's `rotation` register, normalized to `(-π, π]`
 /// (`specs/0005-object-transform/adrs.md`: "written normalized").
 pub(crate) fn write_rotation(meta: &LoroMap, angle: crate::units::Angle) {
-    // invariant: see `write_point`.
+    // invariant: see `write_vec2`.
     #[allow(clippy::unwrap_used)]
     meta.insert(KEY_ROTATION, angle.normalized().as_radians())
         .unwrap();
@@ -357,26 +348,28 @@ pub(crate) fn rotation_is_valid(meta: &LoroMap) -> bool {
 /// which `write_path_style` — called only at creation time, by
 /// `create_path`/`create_path_uncommitted` — covers.
 pub(crate) fn write_closed(meta: &LoroMap, closed: bool) {
-    // invariant: see `write_point`.
+    // invariant: see `write_vec2`.
     #[allow(clippy::unwrap_used)]
     meta.insert(KEY_CLOSED, closed).unwrap();
 }
 
-pub(crate) fn read_anchor_snapshot(map: &LoroMap) -> AnchorSnapshot {
+/// One anchor as the snapshot shows it: its `point` converted to the page by `placement`.
+pub(crate) fn read_anchor_snapshot(map: &LoroMap, placement: PathPlacement) -> AnchorSnapshot {
     AnchorSnapshot {
         // invariant: `write_anchor_fields` always sets `id` before this
         // map is ever reachable from `path()`, and `validate_path_tree`
         // confirms it for a document read back from bytes.
         #[allow(clippy::unwrap_used)]
         id: read_anchor_id(map).unwrap(),
-        point: read_point(map, KEY_POINT),
+        point: placement.to_page(read_point(map)),
         handle_in: read_vec2(map, KEY_HANDLE_IN),
         handle_out: read_vec2(map, KEY_HANDLE_OUT),
         kind: read_kind(map),
     }
 }
 
-pub(crate) fn write_anchor_fields(map: &LoroMap, anchor: &NewAnchor) {
+/// Writes every field of `anchor`, its `point` in the local frame of `placement`.
+pub(crate) fn write_anchor_fields(map: &LoroMap, anchor: &NewAnchor, placement: PathPlacement) {
     // invariant: inserting plain values under known keys on an attached
     // map cannot fail.
     #[allow(clippy::unwrap_used)]
@@ -384,46 +377,37 @@ pub(crate) fn write_anchor_fields(map: &LoroMap, anchor: &NewAnchor) {
         map.insert(KEY_ID, anchor_id_to_value(anchor.id)).unwrap();
         map.insert(KEY_KIND, kind_to_str(anchor.kind)).unwrap();
     }
-    write_point(map, KEY_POINT, anchor.point);
+    write_point(map, placement.to_local(anchor.point));
     write_vec2(map, KEY_HANDLE_IN, anchor.handle_in);
     write_vec2(map, KEY_HANDLE_OUT, anchor.handle_out);
 }
 
-pub(crate) fn push_anchor(list: &LoroMovableList, anchor: &NewAnchor) {
+pub(crate) fn push_anchor(list: &LoroMovableList, anchor: &NewAnchor, placement: PathPlacement) {
     // invariant: push_container onto a freshly obtained, attached movable
     // list cannot fail.
     #[allow(clippy::unwrap_used)]
     let map = list.push_container(LoroMap::new()).unwrap();
-    write_anchor_fields(&map, anchor);
+    write_anchor_fields(&map, anchor, placement);
 }
 
-pub(crate) fn insert_anchor_at(list: &LoroMovableList, index: usize, anchor: &NewAnchor) {
+pub(crate) fn insert_anchor_at(
+    list: &LoroMovableList,
+    index: usize,
+    anchor: &NewAnchor,
+    placement: PathPlacement,
+) {
     // invariant: `index` is always `after_index + 1` for an `after` index
     // `anchor_index` just confirmed is in `0..=len()`, so it is always a
     // valid insertion point.
     #[allow(clippy::unwrap_used)]
     let map = list.insert_container(index, LoroMap::new()).unwrap();
-    write_anchor_fields(&map, anchor);
+    write_anchor_fields(&map, anchor, placement);
 }
 
+/// A path as its snapshot shows it: a Bézier or B-spline path in page coordinates (ADR s5nn
+/// Decision 2), a Spiro path with local controls and its placement.
 pub(crate) fn read_path_snapshot(id: NodeId, meta: &LoroMap) -> Option<PathSnapshot> {
-    let anchors_list = anchors_container(meta);
-    let anchors = (0..anchors_list.len())
-        .map(|index| read_anchor_snapshot(&anchor_map_at(&anchors_list, index)))
-        .collect();
-    Some(PathSnapshot {
-        id,
-        closed: read_closed(meta),
-        style: style_codec::read_style(meta),
-        anchors,
-        extra_subpaths: crate::subpath_codec::read_extra_subpaths(meta),
-        rotation: read_rotation(meta),
-        curve_kind: crate::curve_kind::read(meta)?,
-        spiro_transform: crate::spiro_transform::read(meta)?.map(Box::new),
-        width_points: crate::width_profile::read(meta, read_closed(meta))?,
-        paint_runs: Vec::new(),
-        series_extent: None,
-    })
+    crate::path_decode::path_from_outlines(id, meta, &crate::path_decode::read_local_outlines(meta))
 }
 
 /// Validates that every path node in the `paths` tree matches the shape
@@ -518,7 +502,7 @@ pub(crate) fn validate_path_node(meta: &LoroMap) -> bool {
         return false;
     };
     crate::curve_kind::read(meta).is_some()
-        && crate::spiro_transform::read(meta).is_some()
+        && crate::path_placement::read(meta).is_some()
         && crate::width_profile::read(meta, read_closed(meta)).is_some()
         && rotation_is_valid(meta)
         && crate::subpath_codec::validate_extra_subpaths(meta)

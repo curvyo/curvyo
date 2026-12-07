@@ -477,3 +477,44 @@ writing a transform per object instead of every anchor would change the document
 format, and is a question for the architect, not built here. The one remaining read of the
 selection at the release (about 7 ms / 37 ms) could also go: the stale-source check needs the
 document as it is now, and the session's read is pinned during the drag.
+
+## Moving with one placement per path (2026-12-07, `0176` slice 3, ADR s5nn)
+
+Built. A move of a Bézier or B-spline path composes one translation into its placement register
+instead of rewriting every anchor (`curvyo-document-core/src/path_move.rs`, format 105); the read
+cache keeps the decoded outlines, which are local, when a commit wrote only a path's meta map, and
+places them again (`path_decode.rs`, `path_read_cache.rs`); `Document::object` returns a plain path
+from the last read while the document is at its version, so the release's stale-source check no
+longer decodes the selection. While a document is shared a move still writes every anchor (Frage
+3arh, default B), and costs what it cost before.
+
+`move_placement_cpu_time::the_cost_of_releasing_a_move_and_undoing_it`
+(`curvyo-editor-wasm/tests/move_placement_cpu_time.rs`, nightly `budget` binary, release, thread
+CPU time, median of 5 runs, 1600 x 1000): 500 closed outlines of 100 nodes (50 000 nodes), selected
+by Ctrl+A, by a rubber band over four rows plus 24 Shift+clicks (124), or by a click (1), dragged
+5 mm by a node of the first outline; the release, then Undo and Redo, are measured.
+
+| Selection (ms) | Drop before | Drop now | Undo before | Undo now | Redo before | Redo now | Budget (drop / undo / redo) |
+|---|---|---|---|---|---|---|---|
+| 500 objects | 229.7 | 10.0 | 890.8 | 275.6 | 917.5 | 212.2 | 50 / 400 / 320 |
+| 124 objects | 63.9 | 4.8 | 253.9 | 110.4 | 204.2 | 52.6 | 15 / 170 / 85 |
+| 1 object | 4.0 | 3.7 | 63.4 | 61.4 | 2.7 | 2.6 | 6 / 95 / 6 |
+
+After the placement write alone (before the read cache kept the outlines) the drop of all 500 was
+82.0 ms, 22.2 ms for 124. In `selection_text_cpu_time` the drop of the group of all 500 objects
+went from 235.5 to 10.3 ms (`DROP_ALL_BUDGET_MS` 294 -> 50, criterion 14).
+
+Not reached, by cause:
+
+- Drop of 1 object, 3.7 ms against the spec's 2 ms: the move itself is one register; the rest is
+  the read after every commit (the walk of 500 nodes, the clone resolution, the derived lists,
+  about 3 ms, see "Selecting texts and grouping them") and the first frame's hit structures. It
+  does not grow with the selection.
+- Undo and redo of the move of 500 objects, 276 and 212 ms against 50 (not probed further; the
+  cause is read from the code): the history engine checks the document out to the step's versions
+  (`history/checkout.rs`, a whole-document checkout; the undo of one object's move costs 61 ms)
+  and reads every touched node whole at both versions
+  (`history/restore_plan.rs`, `node_value::read_map`), anchors included, so it stays
+  O(anchors) in reads although it writes one register per path. Reaching 50 ms needs an undo that
+  restores registers without a checkout: a change of the history engine (ADR 0014), not of this
+  slice.

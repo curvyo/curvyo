@@ -208,16 +208,19 @@ impl Document {
         }
         let (meta, _) = self.path_parts(source.id)?;
         let list = crate::path_codec::insert_anchors_container(&meta);
+        // A Spiro source converts with its placement baked in (identity here); a B-spline source
+        // keeps its translation and writes its local frame (ADR s5nn Decision 4).
+        let placement = crate::path_placement::PathPlacement::of(&meta);
         for anchor in anchors {
-            crate::path_codec::push_anchor(&list, anchor);
+            crate::path_codec::push_anchor(&list, anchor, placement);
         }
         // invariant: deleting a key on the attached path metadata succeeds.
         #[allow(clippy::unwrap_used)]
         meta.delete(KEY).unwrap();
-        if expected == CurveKind::Spiro && meta.get(crate::spiro_transform::KEY).is_some() {
+        if expected == CurveKind::Spiro && meta.get(crate::path_placement::KEY).is_some() {
             // invariant: deleting a present key on an attached map succeeds.
             #[allow(clippy::unwrap_used)]
-            meta.delete(crate::spiro_transform::KEY).unwrap();
+            meta.delete(crate::path_placement::KEY).unwrap();
         }
         self.commit_with_label("convert_curve_to_bezier");
         Ok(())

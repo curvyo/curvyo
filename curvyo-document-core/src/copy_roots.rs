@@ -9,6 +9,7 @@ use crate::clone_copy::{Copying, Place};
 use crate::clone_transform::CloneLinks;
 use crate::objects::copy_subtree;
 use crate::path_model::{AnchorId, NodeId};
+use crate::path_move::MoveWrite;
 use crate::units::Vec2;
 
 /// One top-level source of a copy.
@@ -49,7 +50,7 @@ pub(crate) struct Copied {
 pub(crate) fn copy_roots(
     (from, into): (&LoroTree, &LoroTree),
     roots: &[RootCopy<'_>],
-    (offset, version): (Vec2, Option<&loro::Frontiers>),
+    (offset, write, version): (Vec2, MoveWrite, Option<&loro::Frontiers>),
     links: &CloneLinks,
 ) -> Copied {
     // `mov_after` needs the fractional-index feature on for this tree.
@@ -73,7 +74,7 @@ pub(crate) fn copy_roots(
             root.source,
             parent_of(root),
             &mut anchor_ids,
-            (offset, version),
+            (offset, write, version),
             (links, &mut copying),
         );
         if matches!(root.place, RootPlace::AfterSource) {
@@ -99,7 +100,7 @@ pub(crate) fn copy_roots(
             source,
             parent,
             &mut [].iter(),
-            (offset, version),
+            (offset, write, version),
             (links, &mut copying),
         );
         match place {

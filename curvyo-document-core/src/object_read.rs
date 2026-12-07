@@ -10,7 +10,7 @@ use crate::clone_model::CloneSnapshot;
 use crate::clone_picture::Structure;
 use crate::clone_read::{ObjectRead, RawLeaf, RawOverrides, resolve_in_with, resolve_with};
 use crate::document::{Document, OBJECTS_TREE};
-use crate::path_codec::{leaf_exists, read_path_snapshot};
+use crate::path_codec::leaf_exists;
 use crate::path_model::NodeId;
 use crate::primitive_model::ObjectSnapshot;
 use crate::shape_codec::{read_primitive_snapshot, read_shape_tag};
@@ -119,7 +119,7 @@ pub(crate) fn raw_leaf_kept(
     let meta = tree.get_meta(leaf).ok()?;
     let id = NodeId::from_parts(leaf.peer, leaf.counter);
     Some(raw_from_meta_with(id, &meta, |meta| {
-        paths.path(leaf, meta, |meta| read_path_counted(id, meta))
+        paths.path((leaf, id), meta, read_outlines_counted)
     }))
 }
 
@@ -141,9 +141,14 @@ fn raw_from_meta(id: NodeId, meta: &LoroMap) -> RawLeaf {
 
 /// A plain path's data decoded from its meta map, counted in test builds.
 fn read_path_counted(id: NodeId, meta: &LoroMap) -> Option<crate::path_model::PathSnapshot> {
+    crate::path_decode::path_from_outlines(id, meta, &read_outlines_counted(meta))
+}
+
+/// A plain path's outlines decoded from its meta map, counted in test builds.
+fn read_outlines_counted(meta: &LoroMap) -> crate::path_decode::LocalOutlines {
     #[cfg(test)]
     PATH_READS.with(|count| count.set(count.get() + 1));
-    read_path_snapshot(id, meta)
+    crate::path_decode::read_local_outlines(meta)
 }
 
 /// The leaf stored in `meta`; a plain path's data comes from `path`.

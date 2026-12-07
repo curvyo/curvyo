@@ -178,10 +178,12 @@ fn project_with_a_linkless_clone() -> Vec<u8> {
         let c = a.linked_clone(&[o], &[]).unwrap()[0];
         let b = unpack(2, &pack(&a, "t").unwrap()).unwrap();
         let start = a.version();
-        for _ in 0..pad / 12 {
+        // A move writes one placement since format 105 (ADR s5nn), where it wrote the three
+        // anchors before: three moves per pad keep the merge order keys this search walks.
+        for _ in 0..(pad / 12) * 3 {
             a.translate_objects(&[o], Vec2::new(1.0, 0.0)).unwrap();
         }
-        for _ in 0..pad % 12 {
+        for _ in 0..(pad % 12) * 3 {
             b.translate_objects(&[o], Vec2::new(0.0, 1.0)).unwrap();
         }
         for (d, peer) in [(&a, 7), (&b, 8)] {

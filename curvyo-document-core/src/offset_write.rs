@@ -341,8 +341,11 @@ pub(crate) fn write_outlines(meta: &loro::LoroMap, outlines: &PieceOutlines) {
     #[allow(clippy::unwrap_used)]
     meta.insert(path_codec::KEY_CLOSED, first.1).unwrap();
     let anchors = insert_anchors_container(meta);
+    // An offset in place keeps the path's placement and writes its local frame (ADR s5nn
+    // Decision 4).
+    let placement = crate::path_placement::PathPlacement::of(meta);
     for anchor in &first.0 {
-        push_anchor(&anchors, anchor);
+        push_anchor(&anchors, anchor, placement);
     }
     replace_extra_subpaths(meta, rest);
 }

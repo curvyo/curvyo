@@ -195,6 +195,8 @@ impl Document {
         if self.split_placements(&ids).0.is_empty() {
             return None;
         }
+        // The root format is raised before the batch's first write (ADR s5nn Decision 6).
+        self.prepare_placement_move_of(&self.split_placements(&ids).1, offset);
         Some(self.batch("duplicate_objects", |d| {
             let (copies, rest) = d.duplicate_placement_sources(sources, offset)?;
             let others = if rest.is_empty() {
@@ -226,6 +228,14 @@ impl Document {
         let ids: Vec<NodeId> = results.iter().map(ObjectSnapshot::id).collect();
         if self.split_placements(&ids).0.is_empty() {
             return None;
+        }
+        // The root format is raised before the batch's first write (ADR s5nn Decision 6).
+        if self.move_write() == crate::path_move::MoveWrite::Placement
+            && results.iter().any(|result| {
+                matches!(result, ObjectSnapshot::Path(path) if path.curve_kind != crate::CurveKind::Spiro)
+            })
+        {
+            self.ensure_current_format();
         }
         Some(self.batch("transform_objects", |d| {
             let rest = d.transform_placement_results(results, "transform_objects")?;

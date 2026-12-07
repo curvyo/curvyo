@@ -147,6 +147,23 @@ fn opacity_of(d: &Document, id: NodeId) -> f64 {
         .get()
 }
 
+/// Moves the paths `ids` by `offset` as the build that wrote the golden did before format 105
+/// (ADR s5nn): every anchor point in one commit, so the file's operation ids line up with this
+/// document's. A move of this build writes one placement per path instead.
+fn move_like_the_golden(d: &Document, ids: &[NodeId], offset: Vec2) {
+    let moves: Vec<_> = ids
+        .iter()
+        .flat_map(|&id| {
+            d.path(id)
+                .unwrap()
+                .all_anchors()
+                .map(|a| (id, a.id, a.point.translated(offset)))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    d.move_anchors(&moves).unwrap();
+}
+
 /// What the golden holds, by role.
 struct Golden {
     document: Document,
@@ -172,7 +189,7 @@ fn golden() -> Golden {
         StyleEdit::FillOpacity(Opacity::new(0.4).unwrap()),
     ] {
         d.edit_style(&[root], &edit).unwrap();
-        d.translate_objects(&[root], Vec2::new(1.0, 0.0)).unwrap();
+        move_like_the_golden(&d, &[root], Vec2::new(1.0, 0.0));
     }
     d.set_node_opacity(&[root], Opacity::new(0.8).unwrap())
         .unwrap();

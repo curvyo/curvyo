@@ -14,6 +14,7 @@ use crate::fragment::Fragment;
 use crate::page_kind::PageKind;
 use crate::pages::Page;
 use crate::path_model::{AnchorId, NodeId};
+use crate::path_move::MoveWrite;
 use crate::units::Vec2;
 
 /// The label of the step that imports a page.
@@ -473,9 +474,15 @@ impl Document {
         let copied = copy_roots(
             (&from, &tree),
             &roots,
-            (offset, None),
+            (offset, MoveWrite::Anchors, None),
             &fragment.source.clone_links(),
         );
+        // A copy from another document starts without a placement, as an import does.
+        for (_, copy) in &copied.made {
+            if let Ok(meta) = tree.get_meta(*copy) {
+                crate::path_move::bake_fresh_copy(&meta);
+            }
+        }
         order_roots(&tree, places, &copied.roots);
         self.relink_copies(
             &fragment.source,

@@ -201,7 +201,7 @@ impl Document {
             if self.extended_edits_blocked() {
                 return Err(CloneError::ExtendedShared);
             }
-            self.ensure_spiro_format();
+            self.ensure_current_format();
         }
         // Clones that follow an unlinked clone read it before it changes, and keep following it.
         for (meta, path, opacity) in &planned {

@@ -113,10 +113,11 @@ impl Document {
         // invariant: the anchor was found in the snapshot `check_stretch` read.
         #[allow(clippy::unwrap_used)]
         let list = anchor_positions(&meta).at(edit.after).unwrap().list;
+        let placement = crate::path_placement::PathPlacement::of(&meta);
         for new in &edit.replace {
             if let (Some(old), Ok(index)) = (plan.path.anchor(new.id), anchor_index(&list, new.id))
             {
-                write_changed(&anchor_map_at(&list, index), old, new);
+                write_changed(&anchor_map_at(&list, index), old, new, placement);
             }
         }
         let mut doomed: Vec<usize> = plan
@@ -134,7 +135,7 @@ impl Document {
         #[allow(clippy::unwrap_used)]
         let at = anchor_index(&list, edit.after).unwrap() + 1;
         for (offset, anchor) in edit.added.iter().enumerate() {
-            insert_anchor_at(&list, at + offset, anchor);
+            insert_anchor_at(&list, at + offset, anchor, placement);
         }
         if let Some(points) = &edit.profile {
             crate::width_profile::replace_points(self, &meta, points);

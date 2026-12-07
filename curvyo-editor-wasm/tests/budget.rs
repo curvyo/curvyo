@@ -123,6 +123,8 @@ mod library_fonts_cpu_budget;
 mod machine_profile_budget;
 #[path = "manufacturing_budget.rs"]
 mod manufacturing_budget;
+#[path = "move_placement_cpu_time.rs"]
+mod move_placement_cpu_time;
 #[path = "move_versus_edit_budget.rs"]
 mod move_versus_edit_budget;
 #[path = "multi_object_transform_budgets.rs"]

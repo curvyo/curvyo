@@ -473,6 +473,11 @@ fn a_nonzero_offset_changes_geometry_only() {
             b.remove("clone_of").is_some(),
             "the copy records its origin"
         );
+        // A path's copy records its displacement in its placement since format 105 (ADR s5nn):
+        // that is its geometry, like the anchors.
+        if !a.contains_key("spiro_transform") {
+            b.remove("spiro_transform");
+        }
         let mut ka: Vec<_> = a.keys().collect();
         let mut kb: Vec<_> = b.keys().collect();
         ka.sort();

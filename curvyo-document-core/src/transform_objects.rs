@@ -8,10 +8,10 @@ use loro::TreeID;
 use crate::document::{Document, OBJECTS_TREE};
 use crate::objects::ObjectEditError;
 use crate::path_codec::{
-    self, KEY_HANDLE_IN, KEY_HANDLE_OUT, KEY_POINT, anchor_map_at, leaf_exists, read_point,
-    read_vec2, write_point, write_vec2,
+    self, KEY_HANDLE_IN, KEY_HANDLE_OUT, anchor_map_at, leaf_exists, read_vec2, write_vec2,
 };
 use crate::path_model::{AnchorSnapshot, NewAnchor, PathSnapshot};
+use crate::path_placement::{PathPlacement, read_point, write_point};
 use crate::primitive_model::{ObjectSnapshot, Shape};
 use crate::shape_codec;
 use crate::shape_radii::checked;
@@ -166,7 +166,23 @@ impl Document {
         if results.iter().any(
             |object| matches!(object, ObjectSnapshot::Path(path) if path.spiro_transform.is_some()),
         ) {
-            self.ensure_spiro_format();
+            self.ensure_current_format();
+        }
+        // A result that only moves a Bézier or B-spline path, as Align and Distribute write, is
+        // recorded in its placement like any other move (ADR s5nn Decision 3, **(Proposal)**).
+        let moves: Vec<Option<crate::units::Vec2>> = planned
+            .iter()
+            .map(|plan| match plan {
+                Planned::Path { meta, anchors, .. }
+                    if self.move_write() == crate::path_move::MoveWrite::Placement =>
+                {
+                    crate::path_move::pure_translation(meta, anchors)
+                }
+                _ => None,
+            })
+            .collect();
+        if moves.iter().any(Option::is_some) {
+            self.ensure_current_format();
         }
         let staying = self.staying_dimensions(
             &results
@@ -174,7 +190,7 @@ impl Document {
                 .map(ObjectSnapshot::id)
                 .collect::<std::collections::HashSet<_>>(),
         );
-        for plan in &planned {
+        for (plan, moved) in planned.iter().zip(&moves) {
             if let Planned::Dimension { result, .. } = plan
                 && staying.contains(&result.id())
             {
@@ -236,13 +252,20 @@ impl Document {
                     anchors,
                     result,
                 } => {
-                    write_anchors(anchors);
+                    match moved {
+                        Some(offset) => crate::path_move::translate_path(
+                            meta,
+                            *offset,
+                            crate::path_move::MoveWrite::Placement,
+                        ),
+                        None => write_anchors(anchors, PathPlacement::of(meta)),
+                    }
                     if let ObjectSnapshot::Path(path) = result
                         && path.curve_kind == crate::CurveKind::Spiro
                         && let Some(matrix) = path.spiro_transform.as_deref().copied()
-                        && crate::spiro_transform::read(meta) != Some(Some(matrix))
+                        && crate::path_placement::read(meta) != Some(Some(matrix))
                     {
-                        crate::spiro_transform::write(meta, matrix);
+                        crate::path_placement::write(meta, matrix);
                     }
                     (meta, result)
                 }
@@ -675,12 +698,17 @@ fn write_primitive(meta: &loro::LoroMap, current: &Shape, result: &ObjectSnapsho
     }
 }
 
-/// Writes every anchor point and handle vector that differs.
-fn write_anchors(anchors: &[(loro::LoroMovableList, usize, &AnchorSnapshot)]) {
+/// Writes every anchor point and handle vector that differs, points compared in the local frame
+/// of `placement`.
+fn write_anchors(
+    anchors: &[(loro::LoroMovableList, usize, &AnchorSnapshot)],
+    placement: PathPlacement,
+) {
     for (list, index, anchor) in anchors {
         let map = anchor_map_at(list, *index);
-        if read_point(&map, KEY_POINT) != anchor.point {
-            write_point(&map, KEY_POINT, anchor.point);
+        let point = placement.to_local(anchor.point);
+        if read_point(&map) != point {
+            write_point(&map, point);
         }
         if read_vec2(&map, KEY_HANDLE_IN) != anchor.handle_in {
             write_vec2(&map, KEY_HANDLE_IN, anchor.handle_in);

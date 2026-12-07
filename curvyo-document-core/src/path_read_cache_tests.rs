@@ -101,8 +101,8 @@ fn a_read_inside_an_open_transaction_commits_nothing_and_keeps_nothing() {
     assert_fresh(&d, "the transaction's commit");
 }
 
-/// A write to a path's own meta map and to an anchor map below it are both placed at the path's
-/// node; the tree's own operations are not placed at any node.
+/// A write to a path's own meta map is placed as its meta map, one to an anchor map below it at
+/// the path's node; the tree's own operations are not placed at any node.
 #[test]
 fn a_written_container_is_placed_at_its_node() {
     let d = Document::new(1);
@@ -114,12 +114,14 @@ fn a_written_container_is_placed_at_its_node() {
     let Some(ValueOrContainer::Container(anchor)) = anchors.get(0) else {
         panic!("an anchor map")
     };
-    for container in [meta.id(), anchor.id()] {
-        assert!(
-            matches!(owner_of(d.loro(), &tree.id(), &container), Some(Owner::Node(n)) if n == node),
-            "{container:?}"
-        );
-    }
+    assert!(matches!(
+        owner_of(d.loro(), &tree.id(), &meta.id()),
+        Some(Owner::Meta(n)) if n == node
+    ));
+    assert!(matches!(
+        owner_of(d.loro(), &tree.id(), &anchor.id()),
+        Some(Owner::Node(n)) if n == node
+    ));
     let root = d.loro().get_map(crate::document::ROOT_MAP);
     assert!(matches!(
         owner_of(d.loro(), &tree.id(), &root.id()),
@@ -147,7 +149,16 @@ fn a_read_decodes_only_the_paths_a_commit_wrote() {
     let group = d.group_objects(&ids[..4]).unwrap();
     assert_eq!(decoded(&d), 0, "Group");
     d.translate_objects(&[ids[4]], Vec2::new(1.0, 0.0)).unwrap();
-    assert_eq!(decoded(&d), 1, "a move of one path");
+    assert_eq!(
+        decoded(&d),
+        0,
+        "a move writes only the placement (ADR s5nn Decision 8)"
+    );
+    assert_fresh(&d, "a move of one path");
+    let node = d.path(ids[4]).unwrap().anchors[0];
+    d.move_anchors(&[(ids[4], node.id, Point::new(9.0, 9.0))])
+        .unwrap();
+    assert_eq!(decoded(&d), 1, "a node drag of one path");
     d.ungroup(&[group]).unwrap();
     assert_eq!(decoded(&d), 0, "Ungroup");
     d.undo_step(last_step(&d)).unwrap();
@@ -155,8 +166,8 @@ fn a_read_decodes_only_the_paths_a_commit_wrote() {
     assert_fresh(&d, "the undo of Ungroup");
 }
 
-/// A commit that wrote more than half the containers the kept paths were decoded from (here 3
-/// of 5 paths moved) decodes every path afresh instead of placing each written container, and
+/// A commit that wrote more than half the containers the kept paths were decoded from (here every
+/// node of 3 of 5 paths) decodes every path afresh instead of placing each written container, and
 /// the read still equals a fresh one.
 #[test]
 fn a_commit_that_wrote_most_containers_decodes_every_path() {
@@ -165,16 +176,78 @@ fn a_commit_that_wrote_most_containers_decodes_every_path() {
         .map(|n| ring(&d, u64::from(n) * 10, f64::from(n) * 5.0))
         .collect();
     assert_eq!(decoded(&d), 5);
-    d.translate_objects(&ids[..3], Vec2::new(1.0, 0.0)).unwrap();
-    assert_eq!(decoded(&d), 5, "every path, not the 3 moved");
-    assert_fresh(&d, "a move of most paths");
+    // Every anchor of 3 paths: a move writes one placement since format 105 (ADR s5nn).
+    let moves: Vec<_> = ids[..3]
+        .iter()
+        .flat_map(|&id| {
+            d.path(id)
+                .unwrap()
+                .all_anchors()
+                .map(|a| (id, a.id, a.point.translated(Vec2::new(1.0, 0.0))))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    d.move_anchors(&moves).unwrap();
+    assert_eq!(decoded(&d), 5, "every path, not the 3 edited");
+    assert_fresh(&d, "a node drag over most paths");
     d.translate_objects(&ids, Vec2::new(0.0, 2.0)).unwrap();
-    assert_eq!(decoded(&d), 5);
+    assert_eq!(decoded(&d), 0, "a move keeps every decoded outline");
     assert_fresh(&d, "a move of every path");
-    d.translate_objects(&ids[..1], Vec2::new(1.0, 0.0)).unwrap();
+    let node = d.path(ids[0]).unwrap().anchors[0];
+    d.move_anchors(&[(ids[0], node.id, Point::new(9.0, 9.0))])
+        .unwrap();
     assert_eq!(
         decoded(&d),
         1,
         "after the fallback the paths are kept again"
     );
+}
+
+/// `Document::object` reads a path the last read decoded without decoding it again, and never
+/// a kept one after a commit that the cache has not seen yet.
+#[test]
+fn object_takes_the_kept_path_only_at_its_version() {
+    let d = Document::new(1);
+    let id = ring(&d, 0, 0.0);
+    let _ = d.read_nodes();
+    let fresh_object = || {
+        let tree = d.loro().get_tree(OBJECTS_TREE);
+        crate::shapes::object_in(&tree, id)
+    };
+    assert_eq!(d.object(id), fresh_object(), "at the read's version");
+    d.translate_objects(&[id], Vec2::new(3.0, 0.0)).unwrap();
+    assert_eq!(d.object(id), fresh_object(), "after a commit not read yet");
+    let _ = d.read_nodes();
+    assert_eq!(d.object(id), fresh_object(), "after the next read");
+}
+
+/// A write of the meta map alone that removes a path's further outlines decodes it afresh: the
+/// kept outlines were decoded from the list that went.
+#[test]
+fn removing_the_further_outlines_alone_decodes_the_path_afresh() {
+    let d = Document::new(1);
+    let a = ring(&d, 0, 0.0);
+    let b = ring(&d, 10, 5.0);
+    let outline = |id: NodeId| {
+        let path = d.path(id).unwrap();
+        let anchors: Vec<NewAnchor> = path
+            .anchors
+            .iter()
+            .map(|n| NewAnchor::corner(n.id, n.point))
+            .collect();
+        (anchors, true)
+    };
+    let compound = d
+        .replace_with_path(&[a, b], a, &[outline(a), outline(b)], "combine_paths")
+        .unwrap();
+    let _ = d.read_nodes();
+    let meta = d
+        .loro()
+        .get_tree(OBJECTS_TREE)
+        .get_meta(crate::paths::tree_id_of(compound))
+        .unwrap();
+    meta.delete(crate::subpath_codec::KEY_EXTRA_SUBPATHS)
+        .unwrap();
+    d.loro().commit();
+    assert_fresh(&d, "the further outlines removed");
 }

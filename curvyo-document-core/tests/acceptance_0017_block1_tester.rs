@@ -570,6 +570,7 @@ fn every_older_fixture_still_opens_with_the_styles_it_stored() {
         "generated_part_keys_damaged_v65.curvyo",
         "generated_part_paint_damaged_v70.curvyo",
         "clip_group_damaged_v101.curvyo",
+        "path_placement_damaged_v105.curvyo",
         "sketch_checkpoint_invalid_v28.curvyo",
         "sketch_record_invalid_v28.curvyo",
         "sketch_page_claim_invalid_v28.curvyo",
