@@ -113,6 +113,7 @@ export type Tool =
   | "measure"
   | "test-grid"
   | "generators"
+  | "qr-code"
   | "pencil";
 
 /** The polygon/star tool-options bar's mode toggle (acceptance criteria

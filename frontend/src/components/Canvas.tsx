@@ -242,6 +242,8 @@ export function Canvas({
                   editor.tool === "polygon-star" ||
                   editor.tool === "measure" ||
                   editor.tool === "test-grid" ||
+                  // The QR code tool always has a code armed.
+                  editor.tool === "qr-code" ||
                   // The crosshair only while a generator is armed (`0151` slice 1).
                   (editor.tool === "generators" && (editor.getSession()?.generator_kind() ?? "") !== "") ||
                   editor.tool === "pencil"

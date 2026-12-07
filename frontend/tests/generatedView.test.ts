@@ -411,12 +411,11 @@ test("a font row shows the face name, the included sans for none", () => {
   assert.equal(decoded.fontMissing, true);
 });
 
-test("the Code segment is one entry that carries its family and its loading state", () => {
+test("a kind entry carries its segment and its loading state", () => {
   const kinds = decodeKinds(
-    JSON.stringify([{ id: "curvyo.codes/ean-13", label: "EAN-13", segment: "Code", source: false, icon: "Barcode", family: "code", loading: true }]),
+    JSON.stringify([{ id: "curvyo.generators/box", label: "Box", segment: "Box", source: false, icon: "Box", loading: true }]),
   );
-  assert.equal(kinds[0].segment, "Code");
-  assert.equal(kinds[0].family, "code");
+  assert.equal(kinds[0].segment, "Box");
   assert.equal(kinds[0].loading, true);
 });
 

@@ -13,11 +13,6 @@ const MAKES: Record<string, string> = {
   "curvyo.generators/path-box": "a box built on a closed outline you pick",
 };
 
-/** What the Code family's segment makes. */
-const FAMILY_MAKES: Record<string, string> = {
-  code: "a QR code, barcode or Data Matrix",
-};
-
 /** The noun of a kind's label inside a sentence ("Rounded box" is "rounded box", "QR code" and
  * "EAN-13" stay as written; the rule of `curvyo-ui-core`'s `instance_notice::noun`). */
 export function nounOf(label: string): string {
@@ -49,7 +44,7 @@ export function hintLine(kinds: readonly GeneratorKindEntry[], armed: string): s
 /** The tooltip of a segment (criterion 6): its name, what it makes in one line, and "Loading
  * font…" while the kind waits for the included sans. No built-in segment has a shortcut. */
 export function segmentTooltip(kind: GeneratorKindEntry): string {
-  const makes = (kind.family ? FAMILY_MAKES[kind.family] : undefined) ?? MAKES[kind.id];
+  const makes = MAKES[kind.id];
   const text = makes ? `${kind.segment}: ${makes}` : kind.segment;
   return kind.loading ? `${text} (Loading font…)` : text;
 }

@@ -22,14 +22,12 @@ const KINDS = [
   entry("curvyo.generators/gear", "Gear"),
   entry("curvyo.generators/rounded-box", "Rounded box"),
   entry("curvyo.generators/path-box", "Path box", { segment: "Box from path", source: true }),
-  entry("curvyo.codes/qr", "QR code", { segment: "Code", family: "code" }),
 ];
 
 test("the hint line names what the next click does, and is empty while nothing is armed", () => {
   assert.equal(hintLine(KINDS, ""), "");
   assert.equal(hintLine(KINDS, "curvyo.generators/box"), "Click the canvas to place a box.");
   assert.equal(hintLine(KINDS, "curvyo.generators/rounded-box"), "Click the canvas to place a rounded box.");
-  assert.equal(hintLine(KINDS, "curvyo.codes/qr"), "Click the canvas to place a QR code.");
   assert.equal(hintLine(KINDS, "curvyo.generators/path-box"), "Click an outline to build a path box from it.");
   assert.equal(hintLine(KINDS, "curvyo.future/unknown"), "");
 });
@@ -44,7 +42,6 @@ test("nouns keep names and acronyms, lower-case plain words", () => {
 test("every segment has a tooltip with its name and what it makes", () => {
   assert.equal(segmentTooltip(KINDS[0]!), "Box: a laser box with finger joints");
   assert.equal(segmentTooltip(KINDS[3]!), "Box from path: a box built on a closed outline you pick");
-  assert.equal(segmentTooltip(KINDS[4]!), "Code: a QR code, barcode or Data Matrix");
   assert.equal(segmentTooltip(entry("x/y", "Spring")), "Spring");
   assert.equal(segmentTooltip(entry("x/y", "Spring", { loading: true })), "Spring (Loading font…)");
   for (const kind of KINDS) {
