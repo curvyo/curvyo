@@ -1,0 +1,291 @@
+{
+  "nodes": [
+    {
+      "Path": {
+        "outlines": [
+          {
+            "anchors": [
+              {
+                "handle_in": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "handle_out": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "kind": "corner",
+                "point": {
+                  "x": 90.0,
+                  "y": 90.0
+                }
+              },
+              {
+                "handle_in": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "handle_out": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "kind": "corner",
+                "point": {
+                  "x": 60.0,
+                  "y": 90.0
+                }
+              },
+              {
+                "handle_in": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "handle_out": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "kind": "corner",
+                "point": {
+                  "x": 90.0,
+                  "y": 50.0
+                }
+              }
+            ],
+            "closed": true
+          }
+        ],
+        "registers": {
+          "locked": false,
+          "name": null,
+          "opacity": 1.0,
+          "visible": true
+        },
+        "style": {
+          "fill": {
+            "color": {
+              "b": 0,
+              "g": 0,
+              "r": 0
+            },
+            "enabled": false,
+            "opacity": 1.0
+          },
+          "stroke": {
+            "cap": "butt",
+            "color": {
+              "b": 0,
+              "g": 0,
+              "r": 0
+            },
+            "dash": [],
+            "enabled": true,
+            "join": "miter",
+            "markers": {
+              "end": "none",
+              "mid": "none",
+              "mid_count": 1,
+              "mid_place": "spaced",
+              "start": "none"
+            },
+            "opacity": 1.0,
+            "width": 0.25
+          }
+        }
+      }
+    },
+    {
+      "Primitive": {
+        "registers": {
+          "locked": false,
+          "name": null,
+          "opacity": 1.0,
+          "visible": true
+        },
+        "rotation": -1.5707963267948966,
+        "shape": {
+          "Rect": {
+            "bounds": {
+              "height": 10.0,
+              "origin": {
+                "x": 140.0,
+                "y": 45.0
+              },
+              "width": 20.0
+            },
+            "corner_radii": {
+              "bl": 0.0,
+              "br": 0.0,
+              "tl": 0.0,
+              "tr": 0.0
+            }
+          }
+        },
+        "style": {
+          "fill": {
+            "color": {
+              "b": 0,
+              "g": 0,
+              "r": 0
+            },
+            "enabled": false,
+            "opacity": 1.0
+          },
+          "stroke": {
+            "cap": "butt",
+            "color": {
+              "b": 0,
+              "g": 0,
+              "r": 0
+            },
+            "dash": [],
+            "enabled": true,
+            "join": "miter",
+            "markers": {
+              "end": "none",
+              "mid": "none",
+              "mid_count": 1,
+              "mid_place": "spaced",
+              "start": "none"
+            },
+            "opacity": 1.0,
+            "width": 0.25
+          }
+        }
+      }
+    },
+    {
+      "Path": {
+        "outlines": [
+          {
+            "anchors": [
+              {
+                "handle_in": {
+                  "x": -1.3807118745769884,
+                  "y": 2.7614237491539697
+                },
+                "handle_out": {
+                  "x": 1.3807118745769884,
+                  "y": -2.761423749153966
+                },
+                "kind": "symmetric",
+                "point": {
+                  "x": 110.0,
+                  "y": 30.0
+                }
+              },
+              {
+                "handle_in": {
+                  "x": 5.522847498307939,
+                  "y": 0.0
+                },
+                "handle_out": {
+                  "x": -5.522847498307939,
+                  "y": 0.0
+                },
+                "kind": "symmetric",
+                "point": {
+                  "x": 102.5,
+                  "y": 25.0
+                }
+              },
+              {
+                "handle_in": {
+                  "x": 1.3807118745769884,
+                  "y": -2.761423749153966
+                },
+                "handle_out": {
+                  "x": -1.3807118745769884,
+                  "y": 2.7614237491539697
+                },
+                "kind": "symmetric",
+                "point": {
+                  "x": 90.0,
+                  "y": 30.0
+                }
+              },
+              {
+                "handle_in": {
+                  "x": -5.522847498307939,
+                  "y": 0.0
+                },
+                "handle_out": {
+                  "x": 5.522847498307939,
+                  "y": 0.0
+                },
+                "kind": "symmetric",
+                "point": {
+                  "x": 97.5,
+                  "y": 35.0
+                }
+              }
+            ],
+            "closed": true
+          }
+        ],
+        "registers": {
+          "locked": false,
+          "name": null,
+          "opacity": 1.0,
+          "visible": true
+        },
+        "style": {
+          "fill": {
+            "color": {
+              "b": 0,
+              "g": 0,
+              "r": 0
+            },
+            "enabled": false,
+            "opacity": 1.0
+          },
+          "stroke": {
+            "cap": "butt",
+            "color": {
+              "b": 0,
+              "g": 0,
+              "r": 0
+            },
+            "dash": [],
+            "enabled": true,
+            "join": "miter",
+            "markers": {
+              "end": "none",
+              "mid": "none",
+              "mid_count": 1,
+              "mid_place": "spaced",
+              "start": "none"
+            },
+            "opacity": 1.0,
+            "width": 0.25
+          }
+        }
+      }
+    }
+  ],
+  "operations": [
+    {
+      "kind": "cut",
+      "leaves": [
+        0,
+        1,
+        2
+      ],
+      "name": "C00",
+      "output": true,
+      "settings": {
+        "main": {
+          "passes": 1,
+          "power_pct": 20.0,
+          "speed_mm_min": 6000
+        }
+      }
+    }
+  ],
+  "page": [
+    200.0,
+    100.0
+  ],
+  "report": [
+    "Work area differs: file 200 x 100 mm, machine 400 x 300 mm."
+  ]
+}

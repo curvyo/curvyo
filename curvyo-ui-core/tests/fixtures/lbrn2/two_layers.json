@@ -1,0 +1,159 @@
+{
+  "nodes": [
+    {
+      "Primitive": {
+        "registers": {
+          "locked": false,
+          "name": null,
+          "opacity": 1.0,
+          "visible": true
+        },
+        "rotation": 0.0,
+        "shape": {
+          "Ellipse": {
+            "arc": null,
+            "curve": 1.0,
+            "frame": {
+              "center": {
+                "x": 100.0,
+                "y": 200.0
+              },
+              "rx": 20.0,
+              "ry": 20.0
+            },
+            "rounded": 0.0
+          }
+        },
+        "style": {
+          "fill": {
+            "color": {
+              "b": 255,
+              "g": 0,
+              "r": 0
+            },
+            "enabled": true,
+            "opacity": 1.0
+          },
+          "stroke": {
+            "cap": "butt",
+            "color": {
+              "b": 255,
+              "g": 0,
+              "r": 0
+            },
+            "dash": [],
+            "enabled": true,
+            "join": "miter",
+            "markers": {
+              "end": "none",
+              "mid": "none",
+              "mid_count": 1,
+              "mid_place": "spaced",
+              "start": "none"
+            },
+            "opacity": 1.0,
+            "width": 0.25
+          }
+        }
+      }
+    },
+    {
+      "Primitive": {
+        "registers": {
+          "locked": false,
+          "name": null,
+          "opacity": 1.0,
+          "visible": true
+        },
+        "rotation": 0.0,
+        "shape": {
+          "Rect": {
+            "bounds": {
+              "height": 60.0,
+              "origin": {
+                "x": 60.0,
+                "y": 170.0
+              },
+              "width": 80.0
+            },
+            "corner_radii": {
+              "bl": 0.0,
+              "br": 0.0,
+              "tl": 0.0,
+              "tr": 0.0
+            }
+          }
+        },
+        "style": {
+          "fill": {
+            "color": {
+              "b": 0,
+              "g": 0,
+              "r": 0
+            },
+            "enabled": false,
+            "opacity": 1.0
+          },
+          "stroke": {
+            "cap": "butt",
+            "color": {
+              "b": 0,
+              "g": 0,
+              "r": 0
+            },
+            "dash": [],
+            "enabled": true,
+            "join": "miter",
+            "markers": {
+              "end": "none",
+              "mid": "none",
+              "mid_count": 1,
+              "mid_place": "spaced",
+              "start": "none"
+            },
+            "opacity": 1.0,
+            "width": 0.25
+          }
+        }
+      }
+    }
+  ],
+  "operations": [
+    {
+      "kind": "cut",
+      "leaves": [
+        1
+      ],
+      "name": "C00",
+      "output": true,
+      "settings": {
+        "main": {
+          "passes": 2,
+          "power_pct": 80.0,
+          "speed_mm_min": 1200
+        }
+      }
+    },
+    {
+      "kind": "engrave",
+      "leaves": [
+        0
+      ],
+      "name": "C01",
+      "output": true,
+      "settings": {
+        "main": {
+          "interval_mm": 0.1,
+          "passes": 1,
+          "power_pct": 30.0,
+          "speed_mm_min": 3000
+        }
+      }
+    }
+  ],
+  "page": [
+    400.0,
+    300.0
+  ],
+  "report": []
+}
