@@ -35,6 +35,9 @@ curvyo-library-core = { path = "../curvyo-library-core", version = "0.1.0" }
 curvyo-image-core = { path = "../curvyo-image-core", version = "0.1.0" }
 # `pow` for the 256 entries of the gamma table (ADR 0068 §4): the same bits on every target.
 libm.workspace = true
+# The LightBurn `.lbrn2` reader (`specs/0179` adrs decision 2): pure, MIT OR Apache-2.0, already
+# in the wasm build through `curvyo-svg-core`; `positions` gives a fault its line (criterion 13).
+roxmltree = { workspace = true, features = ["positions"] }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

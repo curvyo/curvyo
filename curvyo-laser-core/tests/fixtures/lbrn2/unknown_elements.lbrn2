@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-written in the public structure of the format (specs/0179 criterion 24).
+     A group holding a rectangle with tabs, an element the reader does not know, a barcode, two
+     bitmaps, a virtual array and a shape of an unknown type. -->
+<LightBurnProject AppVersion="1.0.00" FormatVersion="1">
+    <Thumbnail Source="not read"/>
+    <Shape Type="Group">
+        <XForm>1 0 0 1 0 0</XForm>
+        <Children>
+            <Shape Type="Rect" CutIndex="0" W="10" H="10">
+                <XForm>1 0 0 1 20 20</XForm>
+                <Tabs Count="4"/>
+            </Shape>
+            <Sparkle Strength="9"/>
+            <Shape Type="Barcode" CutIndex="0">
+                <XForm>1 0 0 1 0 0</XForm>
+            </Shape>
+            <Shape Type="Bitmap" CutIndex="0" W="10" H="10" Data="iVBORw0KGgo=">
+                <XForm>1 0 0 1 0 0</XForm>
+            </Shape>
+        </Children>
+    </Shape>
+    <Shape Type="Bitmap" CutIndex="0" W="10" H="10" Data="iVBORw0KGgo=">
+        <XForm>1 0 0 1 0 0</XForm>
+    </Shape>
+    <Shape Type="VirtualArray" CutIndex="0">
+        <XForm>1 0 0 1 0 0</XForm>
+    </Shape>
+    <Shape Type="Hologram" CutIndex="0">
+        <XForm>1 0 0 1 0 0</XForm>
+    </Shape>
+</LightBurnProject>

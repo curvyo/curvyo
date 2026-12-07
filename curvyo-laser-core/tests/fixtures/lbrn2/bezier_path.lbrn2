@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-written in the public structure of the format (specs/0179 criterion 24).
+     Two contours: a closed one of two lines and a cubic, an open polyline of two lines. -->
+<LightBurnProject AppVersion="1.0.00" FormatVersion="1">
+    <WorkArea W="200" H="100"/>
+    <Shape Type="Path" CutIndex="0">
+        <XForm>1 0 0 1 10 10</XForm>
+        <VertList>V0 0V20 0c0x30c0y10V20 20c1x10c1y30V50 0V60 10V70 0</VertList>
+        <PrimList>L0 1B1 2L2 0L3 4L4 5</PrimList>
+    </Shape>
+</LightBurnProject>
