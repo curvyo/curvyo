@@ -89,6 +89,7 @@ import { clipboardChord, newCopyMarker, writeCopyMarker } from "@/lib/clipboardC
 import { NOTHING_SELECTED_HINT, REFUSAL_NOTICE_MS, STATUS_NOTICE_MS, parseClipboardNotice } from "@/lib/clipboardText";
 import { writeImageCopy } from "@/lib/imageCopyWrite";
 import { applyPreferences } from "@/lib/preferencesFile";
+import { isLbrn2Name, setImportReport } from "@/lib/importReport";
 
 /** The canvas's backing-buffer size for a CSS size at the window's current
  * `devicePixelRatio` (`backingBufferFor`; the perf build's ablation can lower the ratio). */
@@ -121,6 +122,13 @@ export type PolyStarMode = "polygon" | "star";
 /** How bytes came into an import: they pick the History name and the name of a file that has
  * none (`specs/0087-image-clipboard-and-drop` `adrs.md` decision 3). */
 export type ImportOrigin = "picker" | "drop" | "paste" | "paste-files";
+
+/** What an import did: `error` is the dialog sentence of a refused LightBurn project, `report`
+ * the persistent lines after one (`specs/0179-lbrn2-import`). */
+export type ImportFinishResult = { imported: number; notice: string; alert: boolean; error: string; report: string };
+
+/** What Open did; `imported` when a LightBurn project went into the current document. */
+export type OpenFileResult = { svg: boolean; notice: string; imported: boolean; error: string; report: string };
 
 /** A plain-JS copy of the Rust `NodeToolbarState` — read out of the
  * wasm-bindgen struct instance once, immediately, so the instance itself
@@ -1053,7 +1061,9 @@ export interface EditorSession {
    * bytes give, an SVG drawing or a project. Resolves with whether it was an SVG (an untitled,
    * dirty project) and the notice to show (empty for none).
    * @throws the error dialog's sentence; the open project is untouched. */
-  openFile: (bytes: Uint8Array, fileName: string) => Promise<{ svg: boolean; notice: string }>;
+  /** `imported`: a LightBurn project went into the current document (`specs/0179`), with the
+   * refusal sentence `error` and the `report`. */
+  openFile: (bytes: Uint8Array, fileName: string) => Promise<OpenFileResult>;
   /** The Import button (`specs/0058-bitmap-import` criteria 1 to 5) and Ctrl+V
    * (`specs/0087-image-clipboard-and-drop`): starts an import from `origin` centred on `at`
    * (canvas CSS pixels: the drop point, the pointer of a paste) or, with `null`, on the view
@@ -1069,7 +1079,7 @@ export interface EditorSession {
   importAddTooLarge: (fileName: string, bytes: number) => void;
   /** Commits the import as one step and selects what came in, once the faces of an SVG's texts
    * are loaded. */
-  importFinish: () => Promise<{ imported: number; notice: string; alert: boolean }>;
+  importFinish: () => Promise<ImportFinishResult>;
   /** Save / Save as: packs the live session's document into `.curvyo` container bytes for the
    * host to write, recording the application version. Call `markSaved` once they are written.
    * @throws a plain `Error` if there is no live session yet, or the
@@ -1384,6 +1394,8 @@ export function useEditorSession(
   const clearCentreNoticeRef = useRef<() => void>(() => {});
   const onHistoryStarted = useCallback(() => {
     clearCentreNoticeRef.current();
+    // An undo or redo closes the report of a LightBurn import (`specs/0179` ux-notes L2).
+    setImportReport(null);
     onNudgeHistory();
   }, [onNudgeHistory]);
   const history = useHistory(getSession, syncFromSession, containerRef, onHistoryStarted);
@@ -1992,24 +2004,6 @@ export function useEditorSession(
     [attachSession],
   );
 
-  const openFile = useCallback(
-    async (bytes: Uint8Array, fileName: string) => {
-      // Phase 1 matches the texts' faces against the full listing: a face in the Curvyo folder or
-      // among the system fonts is found on the first Open after start too.
-      await fontListingReady();
-      const session = await openFileSession(bytes, fileName);
-      sendFontLists(session);
-      await attachSession(session);
-      // An SVG with texts waits for their faces: the text hook loads what the session asks for
-      // on every sync (`specs/0024-svg-import-export` criterion 106).
-      await untilFacesLoaded((force) => session.continue_open_svg(force), syncFromSession);
-      const result = { svg: session.opened_svg(), notice: session.take_open_notice() };
-      syncFromSession();
-      return result;
-    },
-    [attachSession, syncFromSession],
-  );
-
   const importBegin = useCallback((origin: ImportOrigin, at: { x: number; y: number } | null) => {
     sessionRef.current?.import_begin(origin, at !== null, at?.x ?? 0, at?.y ?? 0);
     // A paste of the last copied picture carries its trace mask (`specs/0114` criterion 14).
@@ -2034,13 +2028,19 @@ export function useEditorSession(
     await fontListingReady();
     const session = sessionRef.current;
     if (!session) {
-      return { imported: 0, notice: "", alert: false };
+      return { imported: 0, notice: "", alert: false, error: "", report: "" };
     }
     sendFontLists(session);
-    let result = { imported: 0, notice: "", alert: false };
+    let result: ImportFinishResult = { imported: 0, notice: "", alert: false, error: "", report: "" };
     await untilFacesLoaded((force) => {
       const outcome = session.import_finish(force);
-      result = { imported: outcome.imported, notice: outcome.notice, alert: outcome.alert };
+      result = {
+        imported: outcome.imported,
+        notice: outcome.notice,
+        alert: outcome.alert,
+        error: outcome.error,
+        report: outcome.report,
+      };
       const waiting = outcome.waiting;
       outcome.free();
       return waiting;
@@ -2048,6 +2048,32 @@ export function useEditorSession(
     syncFromSession();
     return result;
   }, [syncFromSession]);
+
+  const openFile = useCallback(
+    async (bytes: Uint8Array, fileName: string): Promise<OpenFileResult> => {
+      // A LightBurn project lands in the current document as a new laser page (`specs/0179`
+      // Frage 561 A): the import of the current session, not a new one.
+      if (isLbrn2Name(fileName)) {
+        importBegin("picker", null);
+        importAdd(bytes, fileName);
+        const outcome = await importFinish();
+        return { svg: false, notice: "", imported: true, error: outcome.error, report: outcome.report };
+      }
+      // Phase 1 matches the texts' faces against the full listing: a face in the Curvyo folder or
+      // among the system fonts is found on the first Open after start too.
+      await fontListingReady();
+      const session = await openFileSession(bytes, fileName);
+      sendFontLists(session);
+      await attachSession(session);
+      // An SVG with texts waits for their faces: the text hook loads what the session asks for
+      // on every sync (`specs/0024-svg-import-export` criterion 106).
+      await untilFacesLoaded((force) => session.continue_open_svg(force), syncFromSession);
+      const result = { svg: session.opened_svg(), notice: session.take_open_notice(), imported: false, error: "", report: "" };
+      syncFromSession();
+      return result;
+    },
+    [attachSession, syncFromSession, importBegin, importAdd, importFinish],
+  );
 
   const packProject = useCallback((): Uint8Array => {
     const session = sessionRef.current;

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { DocumentPanelApi } from "@/hooks/useDocumentPanel";
-import type { EditorSession, ImportOrigin } from "@/hooks/useEditorSession";
+import type { EditorSession, ImportOrigin, OpenFileResult } from "@/hooks/useEditorSession";
+import { setImportReport } from "@/lib/importReport";
 import type { PanelOpenApi } from "@/hooks/usePanelOpen";
 import type { OpenBytesPayload, OpenErrorPayload, OpenPayload, SaveOutcome } from "@/lib/projectState";
 import {
@@ -349,13 +350,24 @@ export function useProject(deps: ProjectDeps): ProjectApi {
     async (path: string, bytes: number[]) => {
       const { editor, onOpenError } = depsRef.current;
       const name = baseName(path);
-      let opened: { svg: boolean; notice: string };
+      let opened: OpenFileResult;
+      // The next Open closes the report of a LightBurn import (`specs/0179` ux-notes L2).
+      setImportReport(null);
       try {
         opened = await whileBusy(editor, bytes.length, svg_busy_notice(true, name), () =>
           editor.openFile(new Uint8Array(bytes), name),
         );
       } catch (error) {
         onOpenError(String(error), OPEN_FILE_TITLE);
+        return;
+      }
+      if (opened.imported) {
+        // A LightBurn project went into the open document: its path and title stay
+        // (`specs/0179-lbrn2-import` Frage 561 A); a refusal is the Open dialog's.
+        if (opened.error !== "") {
+          onOpenError(opened.error, OPEN_FILE_TITLE);
+        }
+        setImportReport(opened.report);
         return;
       }
       const openedNotice = withGradientNotice(editor.getSession(), opened.notice);
@@ -504,8 +516,10 @@ export function useProject(deps: ProjectDeps): ProjectApi {
       if (!busy.enter()) {
         return;
       }
-      const { editor } = depsRef.current;
+      const { editor, onOpenError } = depsRef.current;
       const button = () => document.querySelector<HTMLElement>("[data-import-button]");
+      // The next Import or drop closes the report of a LightBurn import (`specs/0179` L2).
+      setImportReport(null);
       const root = document.documentElement;
       try {
         let files: ImportFile[];
@@ -557,6 +571,11 @@ export function useProject(deps: ProjectDeps): ProjectApi {
         } else {
           editor.showHistoryNotice("", 1);
         }
+        // A refused LightBurn project is the Open dialog's; its report stays until OK (`specs/0179`).
+        if (outcome.error !== "") {
+          onOpenError(outcome.error, OPEN_FILE_TITLE);
+        }
+        setImportReport(outcome.report);
         if (outcome.imported > 0) {
           // The new objects are selected: arrows, S and Delete act on them at once.
           editor.containerRef.current?.focus();

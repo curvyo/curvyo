@@ -385,7 +385,9 @@ fn g_c_the_browser_import_filter_matches_the_readers() {
     let text = read(&root().join("frontend/src/platform/host.ts"));
     let start = text.find("const IMPORT_ACCEPT").expect("IMPORT_ACCEPT");
     let literal = &text[start..start + text[start..].find(';').expect("end of IMPORT_ACCEPT")];
-    let images = ["svg", "png", "jpg", "jpeg", "webp"];
+    // Drawings, images and `LightBurn` projects (`specs/0179`) are read outside the embroidery
+    // readers this guard matches.
+    let images = ["svg", "png", "jpg", "jpeg", "webp", "lbrn2"];
     let mut listed: Vec<String> = literal
         .split(['"', ','])
         .filter_map(|word| word.trim().strip_prefix('.'))

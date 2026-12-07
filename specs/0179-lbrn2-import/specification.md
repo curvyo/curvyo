@@ -1,6 +1,6 @@
 # LightBurn import: open `.lbrn2` project files as a laser page with its operations
 
-Status: Draft (slice 1 waits for Frage 560, sample files; defaults exist for the rest)
+Status: Slices 1 and 2 Done (PR #629), built against the public structure (Frage 560, sample files, still open); slice 3 (bitmaps) Draft
 Priority: Should
 Origin: Customer (2026-12-07, translated, after testing): import LightBurn `.lbrn2` project files.
 
@@ -104,5 +104,5 @@ None needed beyond the rules of the product: no panel, no hint labels, no succes
 
 ## Links
 
-Requirements: R-IO (import), R-MFG-002 (roles become operations)  PR: none yet
+Requirements: R-IO (import), R-MFG-002 (roles become operations)  PR: #629
 Related: `0024` svg-import-export, `0074` text-objects, `0101` laser-operations, `0123` raster-engraving, `0150` operation-always-has-numbers

@@ -57,15 +57,16 @@ function download(bytes: number[], fileName: string): SaveOutcome {
 /** What the browser's picker offers per dialog kind (`specs/0024-svg-import-export` criterion 1):
  * Open… projects and SVG drawings, Template projects. */
 const PICKER_ACCEPT: Record<string, string> = {
-  open: ".curvyo,.svg,image/svg+xml",
+  open: ".curvyo,.svg,image/svg+xml,.lbrn2",
   project: ".curvyo",
 };
 
 /** What the Import button's picker offers (`specs/0058-bitmap-import` criterion 1): drawings and
- * images, and embroidery files (`specs/0160-embroidery` criterion 134). */
+ * images, embroidery files (`specs/0160-embroidery` criterion 134) and LightBurn projects
+ * (`specs/0179-lbrn2-import` criterion 1). */
 const IMPORT_ACCEPT =
   ".svg,.png,.jpg,.jpeg,.webp,image/svg+xml,image/png,image/jpeg,image/webp," +
-  ".dst,.jef,.exp,.pes,.vp3,.xxx,.u01";
+  ".dst,.jef,.exp,.pes,.vp3,.xxx,.u01,.lbrn2";
 
 /** Browser Import: every picked file's name and bytes in the picker's order, none when the
  * picker was cancelled; a file that cannot be read is its read error. */
