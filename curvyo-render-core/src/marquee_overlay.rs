@@ -28,11 +28,18 @@ pub enum MarqueeOverlay {
     },
     /// The lasso's freehand line, in document space.
     Lasso(Vec<Point>),
-    /// The closed lasso area of the Node tool (`specs/0175-editing-basics/` criterion 23) and of
-    /// the Select tool (`specs/s4h2-select-lasso-area/` criterion 2): the freehand line closed
-    /// back to its first point, dashed in the contain colour, its even-odd interior filled at
-    /// 12 %: the area that selects.
-    AreaLasso(Vec<Point>),
+    /// The closed lasso area of the Node tool (`specs/0175-editing-basics/` criterion 23, red) and
+    /// of the Select tool (`specs/s4h2-select-lasso-area/` criterion 2, green): the whole drawn
+    /// `line` closed back to its first point, dashed, over the `envelope` filled once at 12 %.
+    AreaLasso {
+        /// The freehand line ending at the pointer.
+        line: Vec<Point>,
+        /// The rings of the line's outer envelope (disjoint interiors; holes of overlapping
+        /// loops are inside them), already computed by the caller.
+        envelope: Vec<Vec<Point>>,
+        /// Contain colour (red, the Node lasso), else touch colour (green, the Select lasso).
+        contain: bool,
+    },
 }
 
 /// The overlay as a draw list, to be drawn above everything else.
@@ -54,7 +61,11 @@ pub fn build_marquee_overlay(
             effective_ratio(device_pixel_ratio),
         ),
         MarqueeOverlay::Lasso(points) => lasso_line(view, points, theme::MARQUEE_TOUCH),
-        MarqueeOverlay::AreaLasso(points) => area_lasso(view, points),
+        MarqueeOverlay::AreaLasso {
+            line,
+            envelope,
+            contain,
+        } => area_lasso(view, line, envelope, *contain),
     }
 }
 
@@ -121,16 +132,22 @@ fn fill_quad(corners: [Point; 4], color: RgbaColor) -> DrawList {
     list
 }
 
-/// The closed lasso area: the even-odd interior as a 12 % fill, then the dashed line with its
-/// closing segment back to the first point.
-fn area_lasso(view: ViewTransform, points: &[Point]) -> DrawList {
-    let color = theme::MARQUEE_CONTAIN;
-    let mut list = crate::fill::fill_rings(
-        std::slice::from_ref(&points.to_vec()),
-        color.with_alpha(theme::MARQUEE_FILL_ALPHA),
-    );
-    let mut closed = points.to_vec();
-    closed.extend(points.first().copied());
+/// The closed lasso area: the envelope as a 12 % fill (its rings do not overlap, so every point
+/// is painted once), then the dashed line with its closing segment back to the first point.
+fn area_lasso(
+    view: ViewTransform,
+    line: &[Point],
+    envelope: &[Vec<Point>],
+    contain: bool,
+) -> DrawList {
+    let color = if contain {
+        theme::MARQUEE_CONTAIN
+    } else {
+        theme::MARQUEE_TOUCH
+    };
+    let mut list = crate::fill::fill_rings(envelope, color.with_alpha(theme::MARQUEE_FILL_ALPHA));
+    let mut closed = line.to_vec();
+    closed.extend(line.first().copied());
     list.extend(lasso_line(view, &closed, color));
     list
 }
@@ -220,19 +237,30 @@ mod tests {
         seen
     }
 
-    /// The Node lasso: an even-odd fill at 12 % of the contain colour under a dashed line in the
-    /// contain colour that closes back to the first point.
+    fn square(side: f64) -> Vec<Point> {
+        vec![
+            Point::new(0.0, 0.0),
+            Point::new(side, 0.0),
+            Point::new(side, side),
+            Point::new(0.0, side),
+        ]
+    }
+
+    fn lasso(line: Vec<Point>, envelope: Vec<Vec<Point>>, contain: bool) -> MarqueeOverlay {
+        MarqueeOverlay::AreaLasso {
+            line,
+            envelope,
+            contain,
+        }
+    }
+
+    /// The Node lasso: a fill at 12 % of the contain colour under a dashed line in the contain
+    /// colour that closes back to the first point.
     #[test]
     fn the_node_lasso_is_a_red_fill_under_a_closed_dashed_line() {
-        let square = vec![
-            Point::new(0.0, 0.0),
-            Point::new(60.0, 0.0),
-            Point::new(60.0, 60.0),
-            Point::new(0.0, 60.0),
-        ];
         let list = build_marquee_overlay(
             ViewTransform::identity(),
-            &MarqueeOverlay::AreaLasso(square.clone()),
+            &lasso(square(60.0), vec![square(60.0)], true),
             1.0,
         );
         assert_eq!(
@@ -245,13 +273,70 @@ mod tests {
         // The line reaches the closing side: dashes run along the left edge back to (0, 0).
         let open = build_marquee_overlay(
             ViewTransform::identity(),
-            &MarqueeOverlay::Lasso(square),
+            &MarqueeOverlay::Lasso(square(60.0)),
             1.0,
         );
         assert!(
             list.triangle_count() > open.triangle_count(),
             "fill and closing segment add triangles"
         );
+    }
+
+    /// `s4h2` criterion 2 (amended 2026-12-07): the Select lasso is green, nothing red.
+    #[test]
+    fn the_select_lasso_is_a_green_fill_under_a_green_dashed_line() {
+        let list = build_marquee_overlay(
+            ViewTransform::identity(),
+            &lasso(square(60.0), vec![square(60.0)], false),
+            1.0,
+        );
+        assert_eq!(
+            colors(&list),
+            vec![
+                theme::MARQUEE_TOUCH.with_alpha(theme::MARQUEE_FILL_ALPHA),
+                theme::MARQUEE_TOUCH
+            ]
+        );
+    }
+
+    fn fill_area(list: &DrawList, alpha_color: RgbaColor) -> f64 {
+        list.triangles
+            .chunks(3)
+            .filter(|t| t.iter().all(|v| v.color == alpha_color))
+            .map(|t| {
+                let (a, b, c) = (t[0].position, t[1].position, t[2].position);
+                ((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)).abs() / 2.0
+            })
+            .sum()
+    }
+
+    /// `s4h2` criterion 2 (amended): the fill is the whole envelope, painted once. A line that
+    /// loops three times over the same ground fills the area of its envelope rings, not twice
+    /// or three times, and not minus an even-odd gap.
+    #[test]
+    fn the_fill_covers_the_envelope_once_whatever_the_line_does() {
+        let fill = theme::MARQUEE_TOUCH.with_alpha(theme::MARQUEE_FILL_ALPHA);
+        // Two touching rings: 10 x 10 and 20 x 20 beside it.
+        let left = square(10.0);
+        let right: Vec<Point> = square(20.0)
+            .into_iter()
+            .map(|p| Point::new(p.x + 10.0, p.y))
+            .collect();
+        let line = vec![
+            Point::new(0.0, 0.0),
+            Point::new(30.0, 0.0),
+            Point::new(30.0, 20.0),
+            Point::new(0.0, 10.0),
+            Point::new(0.0, 0.0),
+            Point::new(30.0, 0.0),
+        ];
+        let list = build_marquee_overlay(
+            ViewTransform::identity(),
+            &lasso(line, vec![left, right], false),
+            1.0,
+        );
+        let area = fill_area(&list, fill);
+        assert!((area - (100.0 + 400.0)).abs() < 1e-6, "filled {area}");
     }
 
     /// The box is a fill plus four border lines: 2 + 4 * 2 triangles, the fill

@@ -7,6 +7,7 @@
 //! a closed area, not a touch line.
 
 use curvyo_document_core::{NodeId, ObjectSnapshot, Point, Tolerance};
+use curvyo_geometry_core::LassoEnvelope;
 
 use super::cycle::ClickCycle;
 use super::lasso_area::LassoArea;
@@ -27,18 +28,26 @@ pub(super) struct MarqueeDrag {
     pub(super) origin: DragOrigin,
 }
 
+/// What the lasso selects at one pointer position: its outer envelope and the units in it.
+#[derive(Debug, Clone)]
+struct LassoResult {
+    envelope: LassoEnvelope,
+    inside: Vec<NodeId>,
+}
+
 /// A lasso in flight: armed by a press with Alt down, anywhere. The candidates are read once at
-/// the press; the units the closed area selects are computed once per pointer event.
+/// the press. The result for a pointer position (envelope and selected units) is computed the
+/// first time something reads it and kept until the pointer moves, so the overlay, the rings,
+/// the legend and the release share one computation and events no frame reads cost nothing.
 #[derive(Debug, Clone)]
 pub(super) struct LassoDrag {
     pub(super) line: LassoLine,
     /// The hit tolerance at the press, used by the Alt-click.
     tolerance: Tolerance,
     area: std::sync::Arc<LassoArea>,
-    /// The pointer position `inside` was computed for.
-    refreshed_at: Option<Point>,
-    /// The units the area selects at `refreshed_at`; empty before the dead zone is left.
-    inside: Vec<NodeId>,
+    /// The pointer position the result is for; `None` before the dead zone is left.
+    at: Option<Point>,
+    result: std::cell::OnceCell<LassoResult>,
 }
 
 impl LassoDrag {
@@ -47,19 +56,29 @@ impl LassoDrag {
             line: LassoLine::new(origin),
             tolerance,
             area: std::sync::Arc::new(area),
-            refreshed_at: None,
-            inside: Vec::new(),
+            at: None,
+            result: std::cell::OnceCell::new(),
         }
     }
 
-    /// Records the pointer and, once the drag has left the dead zone, refreshes the units the
-    /// area selects.
+    /// Records the pointer; once the drag has left the dead zone the result is for this point.
     fn pointer_moved(&mut self, point: Point) {
         self.line.note(point);
-        if self.line.origin.is_active_at(point) && self.refreshed_at != Some(point) {
-            self.inside = self.area.units_in(&self.line.line_to(point));
-            self.refreshed_at = Some(point);
+        if self.line.origin.is_active_at(point) && self.at != Some(point) {
+            self.at = Some(point);
+            self.result = std::cell::OnceCell::new();
         }
+    }
+
+    /// The result at the last pointer position; `None` before the dead zone is left.
+    fn result(&self) -> Option<&LassoResult> {
+        let at = self.at?;
+        Some(self.result.get_or_init(|| {
+            let line = self.line.line_to(at);
+            let envelope = LassoEnvelope::of(&line);
+            let inside = self.area.units_in(&line, &envelope);
+            LassoResult { envelope, inside }
+        }))
     }
 }
 
@@ -214,8 +233,18 @@ impl SelectTool {
     #[must_use]
     pub fn lasso_inside(&self) -> &[NodeId] {
         match &self.drag {
-            SelectDrag::Lasso(drag) => &drag.inside,
+            SelectDrag::Lasso(drag) => drag.result().map_or(&[], |r| &r.inside),
             _ => &[],
+        }
+    }
+
+    /// The outer envelope of the lasso in flight at the pointer's last position (the overlay's
+    /// fill), `None` while no lasso runs or it has not left the dead zone.
+    #[must_use]
+    pub fn lasso_envelope(&self) -> Option<&LassoEnvelope> {
+        match &self.drag {
+            SelectDrag::Lasso(drag) => drag.result().map(|r| &r.envelope),
+            _ => None,
         }
     }
 
@@ -251,7 +280,9 @@ impl SelectTool {
         self.cycle = None;
         drag.pointer_moved(point);
         let found: Vec<NodeId> = drag
-            .inside
+            .result()
+            .map(|r| r.inside.as_slice())
+            .unwrap_or_default()
             .iter()
             .flat_map(|&unit| self.units.leaves_of_unit(unit))
             .collect();
