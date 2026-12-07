@@ -120,6 +120,11 @@ export function pickValue(rows: readonly { settings: OperationSettings | null }[
   return { text: first ?? "Own numbers", mixed: false };
 }
 
+/** The value of the "Material for all operations" pick (`specs/0150` criterion 33). */
+export function allPickValue(all: { name: string | null; mixed: boolean }): { text: string; mixed: boolean } {
+  return all.mixed ? { text: "Mixed", mixed: true } : { text: all.name ?? "Own numbers", mixed: false };
+}
+
 /** The head: the operation's name, or "3 operations". */
 export function blockHead(names: readonly string[]): string {
   return names.length === 1 ? (names[0] ?? "") : `${names.length} operations`;

@@ -21,6 +21,11 @@ export interface OperationSettingsApi {
   skip: string | null;
   /** Picks material `materialId` for `ids`; an empty id is "Own numbers". Whether anything was written. */
   pick: (ids: OperationId[], materialId: string) => boolean;
+  /**
+   * Picks material `materialId` (`""`: Own numbers) for every operation of the page and makes it the
+   * page's default, one step (`specs/0150` criteria 31, 34). It never sets `skip`: no notice.
+   */
+  pickAll: (materialId: string) => boolean;
   /** Makes `ids` follow the `pick` of their materials (one step "Use pick"); whether anything was written. */
   usePick: (ids: OperationId[], pick: PickKind) => boolean;
   /** Types `value` into `field` of the `role` set of `id`; the chip text, empty when taken. */
@@ -49,6 +54,16 @@ export function useOperationSettings(editor: OperationSettingsEditor): Operation
       const changed = session.pick_operation_material(JSON.stringify(ids.map(operationIdText)), materialId);
       // The notice is only a skip when several operations were picked for.
       setSkip(ids.length > 1 ? (session.operations_notice() ?? null) : null);
+      sync();
+      return changed;
+    },
+    [getSession, sync],
+  );
+  const pickAll = useCallback(
+    (materialId: string) => {
+      const session = getSession();
+      if (!session) return false;
+      const changed = session.pick_all_material(materialId);
       sync();
       return changed;
     },
@@ -86,5 +101,5 @@ export function useOperationSettings(editor: OperationSettingsEditor): Operation
     [getSession, sync],
   );
 
-  return { skip, pick, usePick, edit, reset };
+  return { skip, pick, pickAll, usePick, edit, reset };
 }
