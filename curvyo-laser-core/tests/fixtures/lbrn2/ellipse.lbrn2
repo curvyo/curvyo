@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-written in the public structure of the format (specs/0179 criterion 24). -->
+<LightBurnProject AppVersion="1.0.00" FormatVersion="1">
+    <WorkArea W="400" H="300"/>
+    <Shape Type="Ellipse" CutIndex="1" Rx="15" Ry="10">
+        <XForm>0.866025403784439 0.5 -0.5 0.866025403784439 100 100</XForm>
+    </Shape>
+</LightBurnProject>

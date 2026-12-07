@@ -205,6 +205,9 @@ fn ac15_the_extension_crates_have_no_io_network_or_gcode() {
                     // ADR 0097 §3: the record envelope, merge and connection shared by the families.
                     "curvyo-library-core",
                     "libm",
+                    // `specs/0179-lbrn2-import` adrs decision 2: the pure XML parser of the
+                    // `LightBurn` reader, no I/O.
+                    "roxmltree",
                     "serde",
                     "serde_json",
                     "thiserror"

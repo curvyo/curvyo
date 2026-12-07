@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-written in the public structure of the format (specs/0179 criterion 24). -->
+<LightBurnProject AppVersion="1.0.00" FormatVersion="1" MaterialHeight="0" MirrorX="False" MirrorY="False">
+    <WorkArea W="400" H="300"/>
+    <CutSetting type="Cut">
+        <index Value="0"/>
+        <name Value="C00"/>
+        <maxPower Value="60"/>
+        <speed Value="10"/>
+        <numPasses Value="1"/>
+    </CutSetting>
+    <Shape Type="Rect" CutIndex="0" W="40" H="20" Cr="3">
+        <XForm>1 0 0 1 50 30</XForm>
+    </Shape>
+</LightBurnProject>
