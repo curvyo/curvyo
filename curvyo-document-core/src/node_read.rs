@@ -5,14 +5,15 @@
 //! The walk carries the ancestors' values down, so the pass is O(n) and no consumer walks the
 //! tree. Hidden leaves are read too: what to leave out is the consumer's decision, by flag.
 
-use loro::{LoroTree, TreeID};
+use loro::{ContainerTrait, LoroTree, TreeID};
 
 use crate::clone_read::{RawLeaf, resolve_in_with};
 use crate::document::{Document, OBJECTS_TREE};
 use crate::group_tree::{children_of, is_group_node, is_layer_node, node_id};
 use crate::node_registers::{NodeRegisters, read_registers};
-use crate::object_read::raw_leaf;
+use crate::object_read::raw_leaf_kept;
 use crate::path_model::NodeId;
+use crate::path_read_cache::PathReads;
 use crate::primitive_model::ObjectSnapshot;
 use crate::style_model::Opacity;
 
@@ -104,6 +105,32 @@ impl Inherited {
         hidden_by: None,
         locked_by: None,
     };
+
+    /// What the container `node` with its own `registers` hands down to its children.
+    fn down(self, node: NodeId, registers: &NodeRegisters) -> Self {
+        Self {
+            parent: Some(node),
+            depth: self.depth + 1,
+            opacity: self.opacity * registers.opacity.get(),
+            hidden_by: if registers.visible {
+                self.hidden_by
+            } else {
+                Some(node)
+            },
+            locked_by: if registers.locked {
+                Some(node)
+            } else {
+                self.locked_by
+            },
+        }
+    }
+}
+
+/// What the walk of [`Document::read_nodes`] collects before the clones are resolved.
+struct Walk {
+    walked: Vec<Walked>,
+    raws: Vec<RawLeaf>,
+    structure: crate::clone_picture::Structure,
 }
 
 /// The own registers of every leaf that a linked clone reads from another leaf of its chain: the
@@ -184,77 +211,13 @@ impl Document {
     #[must_use]
     pub fn read_nodes(&self) -> Vec<NodeRead> {
         let tree = self.loro().get_tree(OBJECTS_TREE);
-        let mut walked: Vec<Walked> = Vec::new();
-        let mut raws: Vec<RawLeaf> = Vec::new();
-        let mut structure = crate::clone_picture::Structure::default();
-        let mut stack: Vec<(TreeID, Inherited)> = children_of(&tree, None)
-            .into_iter()
-            .rev()
-            .map(|id| (id, Inherited::TOP))
-            .collect();
-        while let Some((id, from)) = stack.pop() {
-            let node = node_id(id);
-            let registers = tree
-                .get_meta(id)
-                .map(|meta| read_registers(&meta))
-                .unwrap_or_default();
-            let container = if is_layer_node(&tree, id) {
-                Some(NodeKind::Layer)
-            } else if is_group_node(&tree, id) {
-                Some(NodeKind::Group)
-            } else {
-                None
-            };
-            if let Some(kind) = &container {
-                structure.container(node, from.parent, &registers, *kind == NodeKind::Layer);
-                let opacity = from.opacity * registers.opacity.get();
-                let down = Inherited {
-                    parent: Some(node),
-                    depth: from.depth + 1,
-                    opacity,
-                    hidden_by: if registers.visible {
-                        from.hidden_by
-                    } else {
-                        Some(node)
-                    },
-                    locked_by: if registers.locked {
-                        Some(node)
-                    } else {
-                        from.locked_by
-                    },
-                };
-                stack.extend(
-                    children_of(&tree, Some(id))
-                        .into_iter()
-                        .rev()
-                        .map(|child| (child, down)),
-                );
-            }
-            let leaf = if container.is_none() {
-                self.sketch(node)
-                    .map(|sketch| RawLeaf::Sketch(Box::new(sketch)))
-                    .or_else(|| raw_leaf(&tree, id))
-                    .map(|raw| {
-                        raws.push(raw);
-                        structure.leaf(from.parent, &registers);
-                        raws.len() - 1
-                    })
-            } else {
-                None
-            };
-            let clip = container
-                .as_ref()
-                .and_then(|_| crate::clip_group::clip_child(&tree, id))
-                .map(crate::group_tree::node_id);
-            walked.push(Walked {
-                node,
-                from,
-                registers,
-                container,
-                leaf,
-                clip,
-            });
-        }
+        let mut paths = self.path_reads.begin(self.loro(), &tree.id());
+        let Walk {
+            walked,
+            raws,
+            structure,
+        } = self.walk_nodes(&tree, &mut paths);
+        self.path_reads.finish(self.loro(), paths);
         // One resolution of every clone, in the stacking order of the walk (`specs/0049-linked-
         // clone/adrs.md` decision 3 as amended: result i belongs to leaf i).
         let own = OwnLeafRegisters {
@@ -276,6 +239,71 @@ impl Document {
             .into_iter()
             .filter_map(|w| w.read(&mut leaves, &own))
             .collect()
+    }
+
+    /// The pre-order walk of [`Document::read_nodes`]: every node with what it inherits, and the
+    /// leaves as stored, a plain path's data reused from `paths` when no commit since wrote it.
+    fn walk_nodes(&self, tree: &LoroTree, paths: &mut PathReads) -> Walk {
+        let mut walk = Walk {
+            walked: Vec::new(),
+            raws: Vec::new(),
+            structure: crate::clone_picture::Structure::default(),
+        };
+        let mut stack: Vec<(TreeID, Inherited)> = children_of(tree, None)
+            .into_iter()
+            .rev()
+            .map(|id| (id, Inherited::TOP))
+            .collect();
+        while let Some((id, from)) = stack.pop() {
+            let node = node_id(id);
+            let registers = tree
+                .get_meta(id)
+                .map(|meta| read_registers(&meta))
+                .unwrap_or_default();
+            let container = if is_layer_node(tree, id) {
+                Some(NodeKind::Layer)
+            } else if is_group_node(tree, id) {
+                Some(NodeKind::Group)
+            } else {
+                None
+            };
+            if let Some(kind) = &container {
+                walk.structure
+                    .container(node, from.parent, &registers, *kind == NodeKind::Layer);
+                let down = from.down(node, &registers);
+                stack.extend(
+                    children_of(tree, Some(id))
+                        .into_iter()
+                        .rev()
+                        .map(|child| (child, down)),
+                );
+            }
+            let leaf = if container.is_none() {
+                self.sketch(node)
+                    .map(|sketch| RawLeaf::Sketch(Box::new(sketch)))
+                    .or_else(|| raw_leaf_kept(tree, id, paths))
+                    .map(|raw| {
+                        walk.raws.push(raw);
+                        walk.structure.leaf(from.parent, &registers);
+                        walk.raws.len() - 1
+                    })
+            } else {
+                None
+            };
+            let clip = container
+                .as_ref()
+                .and_then(|_| crate::clip_group::clip_child(tree, id))
+                .map(crate::group_tree::node_id);
+            walk.walked.push(Walked {
+                node,
+                from,
+                registers,
+                container,
+                leaf,
+                clip,
+            });
+        }
+        walk
     }
 
     /// The own registers of `id`, or `None` when it does not exist.
