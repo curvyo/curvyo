@@ -347,6 +347,42 @@ No visible notice after placing, editing, picking, judging, adding or cropping (
 - Test detail: back, head with trash, state and axes lines, judge table with one tap and the set line, note at 500, photo from file or camera with crop at 600px, "Photo not found", "Place on <page>" and "Select on page".
 - Steps of section 11; texts of section 10 at 70 characters at most; no success notice; no popup in the panel; no new colour; windowed list; focus never to `body`.
 
+## 17. Revision 2026-12-07: the Test grid block in the Style tab (criteria 34 to 40, Frage vfh0 A)
+
+Supersedes: 3.2 last bullet, G3, section 12 "Locked" and "Mixed" (bar part), section 16 "Bar" (Select-tool part). Kept: G4 (no kind buttons for a grid). Everything below is (Proposal) unless a criterion says it.
+
+- **Select bar (34, 39).** `App.tsx`: `gridBar` is `testGrid.view !== null && editor.tool === "test-grid"`; the `!gridBar` guards on `FixtureLockBar` and `SelectToolbar` then let the lock bar and the Select bar show for a selected grid. The Operation group stays absent (`select_bar_kinds` returns `None` for a grid, G4 kept, M12).
+- **Test grid tool (38).** Its bar is unchanged (section 4). A press places and switches to Select (`0165` criterion 4), so after a place the maker sees the Select bar and the block, never the tool bar on the new grid (M13).
+- **Where.** `PropertiesPanel.tsx`, Style tab, in the slot of `GeneratorBlock` (first, above `StyleSection`); shown for exactly one selected grid with any tool, else not in the tree (39). New `components/panel/TestGridBlock.tsx` (the `0028` file of that name is gone); it takes App's one `useTestGridTool` instance as a prop, so the bar and the block show the same fields.
+- **Layout.** `role="group"` named "Test grid <id>" (`barName`), column 244px, rows 4px apart, 16px between the groups a to g (the `GeneratorBlock` rhythm). No captions except the axis headings. Nothing folds.
+
+| # | Row | Component | Size |
+|---|---|---|---|
+| a | Head: `TestGridGlyph` 16, "Test grid" 13px semibold; the id at the right, mono semibold 13px, tracking 0.08em, tooltip "Test id", static text | the `OperationSettingsBlock` head row | 24px high |
+| b | Kind: Cut, Score, Engrave, Image, `OperationGlyph` 16 plus word | `ToggleGroup` "Kind", `columns={2}` (the `ChoiceRow` four-long-names rule) | 2 x 122, 2 rows |
+| c | Material | `MaterialPick` (inline list, no popup), label "Material", value the name or "None" muted; first row `Plus` "New material" in place of "Own numbers", calls the bar's `onNewMaterial` (M14) | 244 |
+| d1 | Power, Passes (those on no axis) | `EntryField`, prefix word and unit inside, as `LaserSets.tsx` and `BarField` | 120 + 4 + 120 |
+| d2 | Speed | `EntryField`, `smallSuffix`, gutter 52 | 244 |
+| d3 | Interval, then Crosshatch (Engrave) | `EntryField`; the 28 x 28 `Hash` toggle of `OptionToggleView` (`OperationOptionsPart.tsx`), name and tooltip "Crosshatch" | 120 + 4 + 28 |
+| e1 | Picture (Image): Ramp, Selected picture | `ToggleGroup` "Picture" | 2 x 122 |
+| e2 | Dither (Image with Ramp): the six modes | `PresetStrip` "Dither", `fixedRows` after the third mode (two rows of three), "Floyd" with the full name as tooltip (the `DitherModeStrip` words) | 244 |
+| f | Cell size | `EntryField` "Cell size", "mm" | 120 |
+| g | "Columns", then "Rows": heading in `SECTION_HEADING`; Parameter; Min, Max; Count | heading `h3`; `ToggleGroup` "Columns parameter" (3 x 81, or four as 2 x 122); `EntryField` | 120 + 4 + 120; Count 120 under Min |
+
+- **Conditional rows.** A shared value whose parameter is on an axis leaves its slot; a d-row with no field left is not in the tree (Crosshatch alone stays in d3). Cut and Score: no d3, no e. Engrave: d3. Image: e1; e2 only with Ramp; the axis switches offer Strength as the bar does. The axis swap (G6) moves a parameter between d and g in the same render.
+- **Fields (37).** Plain fields, no bar: Power, Speed and Passes would need the kept invalid text, which `SettingsValueField` cannot show. Enter or leaving commits, Escape reverts (the bar's `revertKept` rule), Up and Down step with `PARAM_STEP` / `CELL_STEP` / `axisStep` (Shift ten times), text from `fieldText`. Each commit, Kind and Parameter press is one step "Edit test grid"; a material pick "Use material". Enter returns the keyboard to the canvas, Tab moves on (the `EntryField` rule).
+- **Invalid value and fit (36).** The cause (`causeOf`) is the `EntryField` message chip under the field, `messageFromLeft` in the left column; the typed text stays, `aria-invalid`, nothing clamped. `view.fit` is a lasting line at the foot of the block, under Rows: `TriangleAlert` 12px and the text 12px, `role="alert"` until corrected (section 10), the "Low contrast, may not scan" look of `GeneratorBlock`. `tool.pressNotice` (a refused press) stays with the tool bar.
+- **Mixed (39).** Two grids, or a grid with other objects: no block; the Select bar as for a group (kind buttons absent while a grid is in the selection).
+- **Locked.** A grid on a locked layer selected through the Layers rule: the block edits it, as the bar did.
+- **Delete with the block:** the Select-tool route into `TestGridBar`, the `!gridBar` terms; nothing in `lib/testGridBar.ts` (the block reuses it).
+
+**Mismatches for the product owner:**
+- **M12** Criterion 34 "the same as for any selected object": the kind buttons stay hidden for a grid (G4, `kind_press.rs`); the rows are generated from the grid.
+- **M13** Criterion 38 "with the Test grid tool still active, the bar edits it live": since `0165` criterion 4 a place ends in Select, so after a place the block edits the new grid and the tool bar is gone. Recommendation: reword 38 to "the tool bar holds the values of the next grid".
+- **M14** Criterion 36 "the dropdown of criterion 6": a menu popup is allowed in a bar, not in the panel; the block uses the inline `MaterialPick` with "New material" first.
+- **M15** Selected picture is offered only when a picture is selected or the grid holds one; selecting a picture with the grid is a mixed selection (no block). In the block the segment shows only for a grid that holds a picture; a new picture is chosen with the Test grid tool.
+- Design system at acceptance: row "Test grid tool and bar (`0112`)" becomes tool-only; add row "Test grid block (`0112` revision 2026-12-07)".
+
 ## Links
 
 Spec: `specs/0112-test-grid-and-materials/specification.md`. Drafts: `docs/design-drafts/2026-11-laser-redesign/` screens 02 to 05, README P4 to P8, P12, P13. Built notes: `specs/0028-material-test-library/ux-notes.md` (section 15 here), `specs/0101-laser-operations/ux-notes.md`. Before: `specs/0111-laser-operation-tools/ux-notes.md`. Next: `specs/0113-fixture-sets-and-pins/ux-notes.md`.
