@@ -410,6 +410,7 @@ impl Session {
             select_bar_kinds,
             entered_group: None,
             pick: Vec::new(),
+            all_material: None,
             tabs_tool,
             tab_chip: self.current_tab_chip(),
             tabs_back,

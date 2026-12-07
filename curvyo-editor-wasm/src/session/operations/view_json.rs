@@ -45,6 +45,9 @@ pub struct OperationsView {
     /// The materials of this machine the Material pick lists (`specs/0028` criterion 25), in the
     /// order of the Materials section; damaged and newer records are not listed.
     pub pick: Vec<PickView>,
+    /// The pick "Material for all operations" at the head of the tab (`specs/0150` criteria 30,
+    /// 33); `None` on a family page.
+    pub all_material: Option<super::all_material::AllMaterialView>,
     /// The Tabs toggle of the Select bar (`specs/0139` UX 4.2): `None` while it is hidden, else
     /// whether it is on.
     pub tabs_tool: Option<bool>,
@@ -406,6 +409,7 @@ impl Session {
                 && !self.toolpath_view_pressed(manufacturing.id),
             select_bar_kinds: self.select_bar_kinds(&active),
             entered_group: self.entered_group_view(),
+            all_material: self.all_material_view(&pick),
             pick,
             tabs_tool: self.tabs_view().0,
             tabs_back: None,
