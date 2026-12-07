@@ -57,6 +57,8 @@ mod node_divide;
 mod node_keep_shape;
 #[cfg(test)]
 mod node_lasso_tests;
+#[cfg(test)]
+mod page_drop_tests;
 mod path_preview;
 mod reverse;
 #[cfg(test)]

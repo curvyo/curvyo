@@ -6,6 +6,10 @@ use curvyo_document_core::{FIRST_PAGE_ID, ObjectSnapshot, Point};
 use super::{DropBadge, Session};
 use crate::session::sketch_use::tests::{centre_of, page, setup};
 
+fn page_exists(s: &Session, id: &str) -> bool {
+    s.document.pages().iter().any(|p| p.id == id)
+}
+
 fn centre(s: &Session, id: &str) -> Point {
     let p = page(s, id);
     Point::new(
@@ -38,7 +42,11 @@ fn a_drop_on_a_drawing_page_places_one_selected_clone_under_the_pointer() {
     );
     assert!(s.row_drag_drop());
     assert_eq!(s.undo_len(), steps + 1);
-    assert_eq!(s.active_page().id, FIRST_PAGE_ID);
+    assert_eq!(
+        s.active_page().id,
+        sketch_page,
+        "the drop keeps the active page"
+    );
     let clone = s.selection.ids()[0];
     let Some(ObjectSnapshot::Clone(c)) = s.document.object(clone) else {
         panic!("not a clone");
@@ -132,7 +140,12 @@ fn criterion_13_a_drawing_page_row_dropped_on_a_laser_page_places_it_in_one_step
     assert_eq!(answer.target.as_deref(), Some(laser.as_str()));
     assert!(s.row_drag_drop());
     assert_eq!(s.undo_len(), steps + 1);
-    assert_eq!(s.active_page().id, laser);
+    assert_eq!(
+        s.active_page().id,
+        FIRST_PAGE_ID,
+        "the drop keeps the active page"
+    );
+    assert!(page_exists(&s, &laser));
     let placed = s.selected_placement().unwrap();
     let frame = s.placed_frame(placed).unwrap();
     let mid = Point::new(

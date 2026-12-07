@@ -19,10 +19,6 @@ impl WasmSession {
     pub fn activate_page(&mut self, id: &str) -> bool {
         self.session.activate_page(id)
     }
-    /// Activates an existing page without moving the view: a drop onto it (`specs/0165`).
-    pub fn activate_page_in_place(&mut self, id: &str) -> bool {
-        self.session.activate_page_in_place(id)
-    }
     /// Adds a page and returns its stable identity.
     pub fn add_page(&mut self) -> String {
         self.session.add_page()

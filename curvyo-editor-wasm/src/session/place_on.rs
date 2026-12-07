@@ -45,8 +45,8 @@ impl Session {
 
     /// Places linked clones of the selection (guides and dimensions left out) on laser page
     /// `laser` at the place the selection has relative to its page's top-left, moved inside the
-    /// laser page where it would not fit; one step "Place on page", the laser page activated
-    /// and the clones selected. `false` when nothing is placed.
+    /// laser page where it would not fit; one step "Place on page", the clones selected and the
+    /// active page and the view unchanged (`specs/rdah-page-drop-keeps-active` criterion 4). `false` when nothing is placed.
     pub fn place_on(&mut self, laser: &str) -> bool {
         let pages = self.document.pages();
         let Some(target) = pages.iter().find(|p| p.id == laser).cloned() else {
@@ -96,7 +96,6 @@ impl Session {
         let Some(clones) = placed else {
             return false;
         };
-        self.activate_page(laser);
         self.node.clear_selection();
         self.selection.set(&clones);
         true
@@ -145,13 +144,19 @@ mod tests {
         let steps = s.undo_len();
         assert!(s.place_on(&laser));
         assert_eq!(s.undo_len(), steps + 1);
-        assert_eq!(s.active_page().id, laser);
+        assert_eq!(s.active_page().id, FIRST_PAGE_ID);
+        assert!(s.document.pages().iter().any(|p| p.id == laser));
         let clone = s.selection.ids()[0];
         let Some(ObjectSnapshot::Clone(c)) = s.document.object(clone) else {
             panic!("a clone")
         };
         assert!(c.chain.own_placement);
-        let page = s.active_page();
+        let page = s
+            .document
+            .pages()
+            .into_iter()
+            .find(|p| p.id == laser)
+            .unwrap();
         let (min, _) = curvyo_ui_core::object_bounds(&ObjectSnapshot::Clone(c));
         assert!((min.x - page.origin.x - 10.0).abs() < 1e-6);
         assert!((min.y - page.origin.y - 10.0).abs() < 1e-6);

@@ -42,7 +42,7 @@ fn drag_to(s: &mut Session, to: Point, alt: bool, ctrl: bool) -> Option<DropBadg
 
 #[test]
 fn criterion_1_a_drop_on_a_laser_page_places_linked_clones_and_writes_no_original() {
-    let (mut s, originals, laser, centre) = setup(100_001);
+    let (mut s, originals, _, centre) = setup(100_001);
     let before: Vec<ObjectSnapshot> = originals
         .iter()
         .map(|&id| s.document.object(id).unwrap())
@@ -74,7 +74,11 @@ fn criterion_1_a_drop_on_a_laser_page_places_linked_clones_and_writes_no_origina
         assert_eq!(c.chain.origin, *original);
         assert!(c.chain.own_placement);
     }
-    assert_eq!(s.active_page().id, laser);
+    assert_eq!(
+        s.active_page().id,
+        FIRST_PAGE_ID,
+        "the drop keeps the active page (`rdah-page-drop-keeps-active` criterion 2)"
+    );
     // Undo removes the clones and keeps the originals.
     s.undo();
     assert_eq!(s.objects().len(), 2);
@@ -82,7 +86,7 @@ fn criterion_1_a_drop_on_a_laser_page_places_linked_clones_and_writes_no_origina
 
 #[test]
 fn criterion_2_and_3_alt_moves_the_objects_themselves() {
-    let (mut s, originals, laser, centre) = setup(100_002);
+    let (mut s, originals, _, centre) = setup(100_002);
     assert_eq!(drag_to(&mut s, centre, true, false), Some(DropBadge::Move));
     s.pointer_up(centre, false, false);
     assert_eq!(s.objects().len(), 2, "no clone, no copy");
@@ -90,7 +94,7 @@ fn criterion_2_and_3_alt_moves_the_objects_themselves() {
         s.document.object(originals[0]),
         Some(ObjectSnapshot::Primitive(_))
     ));
-    assert_eq!(s.active_page().id, laser);
+    assert_eq!(s.active_page().id, FIRST_PAGE_ID);
 }
 
 #[test]
@@ -148,7 +152,7 @@ fn a_drop_on_a_laser_page_keeps_the_view() {
         let view = s.view();
         drag_to(&mut s, at, alt, false);
         s.pointer_up(at, false, false);
-        assert_eq!(s.active_page().id, laser, "alt {alt}");
+        assert_eq!(s.active_page().id, FIRST_PAGE_ID, "alt {alt}");
         assert_eq!(s.view(), view, "the view stays (alt {alt})");
     }
 }

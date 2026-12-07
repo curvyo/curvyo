@@ -25,7 +25,7 @@ pub(super) struct SlotDropState {
     /// The target slots of the active laser page, then those of the other laser pages.
     targets: Vec<SlotTarget>,
     filled: Vec<bool>,
-    /// The page of each target: `None` for the active page, else the page a release activates.
+    /// The page of each target: `None` for the active page, else the page a release lands on.
     pages: Vec<Option<String>>,
     unit: Option<UnitBox>,
     /// The unit's content outlines once its source is read (UX notes V2).
@@ -50,8 +50,9 @@ pub struct SlotDropCue {
     pub badge: Option<String>,
     /// The polite status words, said once per change (UX notes 3.1).
     pub status: Option<String>,
-    /// The laser page a release activates first, when the slot lies on another laser page
-    /// (criterion 9, Proposal 2026-11-26): the release then puts into the slot in one step.
+    /// The laser page a release lands on, when the slot lies on another laser page (criterion 9,
+    /// Proposal 2026-11-26): the release puts into the slot in one step and the active page stays
+    /// (`specs/rdah-page-drop-keeps-active`).
     pub page: Option<String>,
 }
 
@@ -72,6 +73,7 @@ impl Session {
     /// Reads the targets of a library drag at its start (UX notes 3.1); `unit` is the dragged
     /// unit's box when it is known.
     pub fn begin_slot_drop(&mut self, unit: Option<UnitBox>) {
+        self.fixtures.landing_page = None;
         let mut targets = self.slot_targets();
         let mut filled: Vec<bool> = self
             .slot_contents(&targets)

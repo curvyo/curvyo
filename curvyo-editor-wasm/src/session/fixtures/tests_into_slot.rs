@@ -26,7 +26,7 @@ pub(super) fn record() -> CameFrom {
 }
 
 /// A read-only library source whose first page is 60 x 40 mm with two rectangles on it.
-pub(super) fn source() -> Session {
+pub(in crate::session) fn source() -> Session {
     let mut s = Session::new(5);
     s.resize_viewport(1200.0, 800.0);
     s.document
@@ -44,7 +44,7 @@ pub(super) fn source() -> Session {
 }
 
 /// A laser page with one holder (320 x 240 at 10, 10) and slots: 30 x 30, 60 x 40, circle 25.
-pub(super) fn laser_with_slots() -> (Session, NodeId, [NodeId; 3]) {
+pub(in crate::session) fn laser_with_slots() -> (Session, NodeId, [NodeId; 3]) {
     let mut s = laser();
     let holder = add_fixture(&mut s, "holder").unwrap();
     chip(&mut s, holder, 's', &["320", "240"]);
@@ -63,7 +63,7 @@ pub(super) fn laser_with_slots() -> (Session, NodeId, [NodeId; 3]) {
     (s, holder, [ids[0], ids[1], ids[2]])
 }
 
-pub(super) fn page_source(source: &Session) -> SlotSource<'_> {
+pub(in crate::session) fn page_source(source: &Session) -> SlotSource<'_> {
     SlotSource {
         source,
         roots: &[],
@@ -321,7 +321,8 @@ fn the_list_shows_size_outcome_and_the_selected_slot() {
 }
 
 #[test]
-fn a_slot_of_another_laser_page_names_it_and_the_release_activates_and_puts_in_one_step() {
+fn a_slot_of_another_laser_page_names_it_and_the_release_puts_there_without_activating_in_one_step()
+{
     let (mut s, holder, slots) = laser_with_slots();
     let first = s.active_page().id;
     let over = slot_centre(&s, holder, 50.0);
@@ -336,12 +337,17 @@ fn a_slot_of_another_laser_page_names_it_and_the_release_activates_and_puts_in_o
     assert_eq!(cue.badge.as_deref(), Some("Into Slot 1 · 50\u{a0}%"));
     assert_eq!(cue.page.as_deref(), Some(first.as_str()));
     s.end_slot_drop();
-    // The release (the frontend): activate that page, then the put.
+    // The release (the frontend): name that page, then the put lands there; the page that was
+    // active stays so (`specs/rdah-page-drop-keeps-active` criterion 5).
     let steps = s.document.own_steps().len();
-    assert!(s.activate_page(&first));
+    let active = s.active_page().id;
+    s.set_slot_landing_page(Some(&first));
     let source = source();
-    s.put_into_slot(&page_source(&source), slots[0], FitMode::Fit, false)
-        .unwrap();
+    s.landing_on_slot_page(|s| {
+        s.put_into_slot(&page_source(&source), slots[0], FitMode::Fit, false)
+    })
+    .unwrap();
+    assert_eq!(s.active_page().id, active);
     assert_eq!(s.document.own_steps().len(), steps + 1, "one undo step");
     assert_eq!(last_label(&s), "put_into_slot");
 }

@@ -294,8 +294,8 @@ fn place_clone_on_centres_the_clone_activates_the_page_and_is_one_undo_step() {
     );
     assert!(s.place_sketch_clone_on(&second));
     assert_eq!(s.undo_len(), steps + 1);
-    assert_eq!(s.active_page().id, second);
-    assert_eq!(s.workbench(), Workbench::Vector);
+    assert_eq!(s.active_page().id, sketch_page, "the active page stays");
+    assert_eq!(s.workbench(), Workbench::Sketch);
     let clone = s.selection.ids()[0];
     assert!(near(centre_of(&s, clone), page_centre(&page(&s, &second))));
     let ObjectSnapshot::Clone(snapshot) = s.document.object(clone).unwrap() else {

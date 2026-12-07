@@ -45,7 +45,7 @@ mod tests_fit;
 #[cfg(test)]
 mod tests_handles;
 #[cfg(test)]
-mod tests_into_slot;
+pub(in crate::session) mod tests_into_slot;
 #[cfg(test)]
 mod tests_into_slot_place;
 #[cfg(test)]
@@ -107,6 +107,9 @@ pub(in crate::session) struct FixtureState {
     fit: fit::FitState,
     /// The targets and the cue of a library drag (`specs/0154` criterion 1).
     slot_drop: Option<into_slot_drag::SlotDropState>,
+    /// The laser page whose slot the release of a library drag aims at, while it is not the
+    /// active page; taken by the put that follows (`specs/rdah-page-drop-keeps-active`).
+    landing_page: Option<String>,
     /// The filled target slots for the document and page they were computed for (UX notes V16).
     filled_cache: into_slot::FilledCache,
     /// The grid's layout for the parameters it was built from (criterion 35 d).

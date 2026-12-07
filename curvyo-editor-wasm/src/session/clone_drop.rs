@@ -256,9 +256,8 @@ impl Session {
 
     /// The release of the move at `point` (`shift`, `ctrl` and the held Alt are the release's
     /// flags): a Linked clone drop places the clones in one step and returns `true`; a Move or
-    /// Copy drop over a laser page (and a plain move) is left to the Select tool, the page is
-    /// activated afterwards by the caller through [`Session::clone_drop_target`]. `false` when
-    /// the release is not a Linked clone drop.
+    /// Copy drop over a laser page (and a plain move) is left to the Select tool; none of them
+    /// activates the page. `false` when the release is not a Linked clone drop.
     pub(super) fn clone_drop_release(&mut self, point: Point, snap_offset: Vec2) -> bool {
         self.clone_drop_update(point);
         let Some(drop) = self.clone_drops.drop.clone() else {
@@ -297,11 +296,8 @@ impl Session {
         self.document.set_draw_parent(self.draw_parent(None));
         match self.document.place_linked_clones(&drop.originals, offset) {
             Ok(clones) => {
-                // The drop lands under the pointer: the page switches, the view stays (`specs/0165`
-                // criterion 3).
-                if let Some(page) = &drop.target {
-                    self.activate_page_in_place(page);
-                }
+                // The drop lands under the pointer: the active page and the view stay
+                // (`specs/rdah-page-drop-keeps-active` criterion 2).
                 self.node.clear_selection();
                 self.selection.set(&clones);
                 self.hovered_object = None;
@@ -317,14 +313,6 @@ impl Session {
             Err(_) => {}
         }
         true
-    }
-
-    /// The laser page a Move or Copy drop over it activates, read before the release.
-    pub(super) fn clone_drop_target(&self) -> Option<String> {
-        let drop = self.clone_drops.drop.as_ref()?;
-        matches!(drop.mode(), DropMode::Move | DropMode::Copy)
-            .then(|| drop.target.clone())
-            .flatten()
     }
 
     /// The ghost of a Linked clone drop: the selection's outlines at the pointer in the "Drag

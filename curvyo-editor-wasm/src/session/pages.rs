@@ -64,8 +64,8 @@ impl Session {
     }
 
     /// Activates the page `id` without moving the view: the switch of a double-click or Enter
-    /// on an out-of-context object (`specs/0106` criteria 13 to 16, UX notes §4) and of a drop
-    /// onto a page (`specs/0165` criterion 3).
+    /// on an out-of-context object (`specs/0106` criteria 13 to 16, UX notes §4). A drop onto a
+    /// page never calls it (`specs/rdah-page-drop-keeps-active`).
     pub fn activate_page_in_place(&mut self, id: &str) -> bool {
         self.switch_active_page(id).is_some()
     }

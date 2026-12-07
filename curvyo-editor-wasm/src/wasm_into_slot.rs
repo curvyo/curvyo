@@ -146,6 +146,13 @@ impl WasmSession {
         self.session.set_slot_drop_source(&from);
     }
 
+    /// Names the laser page whose slot the release of a library drag aims at, when it is not the
+    /// active page; the put that follows lands there without activating it (`specs/rdah`).
+    #[allow(clippy::needless_pass_by_value)]
+    pub fn set_slot_landing_page(&mut self, page: Option<String>) {
+        self.session.set_slot_landing_page(page.as_deref());
+    }
+
     /// Ends the slot cue of a library drag.
     pub fn end_slot_drop(&mut self) {
         self.session.end_slot_drop();
@@ -170,9 +177,6 @@ impl WasmSession {
         let Ok(record) = serde_json::from_str::<CameFromWire>(came_from) else {
             return error("the record is not readable");
         };
-        let Some(slot) = self.session.fixture_part_named(slot) else {
-            return error("the slot is gone");
-        };
         let record = record.into_record();
         let roots = ids_of(roots);
         let from = SlotSource {
@@ -181,13 +185,16 @@ impl WasmSession {
             page: page.as_deref(),
             came_from: &record,
         };
-        let done = if place {
-            self.session
-                .place_library_page_into_slot(&from, slot, mode(real_size), replace)
-        } else {
-            self.session
-                .put_into_slot(&from, slot, mode(real_size), replace)
-        };
+        let done = self.session.landing_on_slot_page(|session| {
+            let Some(slot) = session.fixture_part_named(slot) else {
+                return Err("the slot is gone".to_owned());
+            };
+            if place {
+                session.place_library_page_into_slot(&from, slot, mode(real_size), replace)
+            } else {
+                session.put_into_slot(&from, slot, mode(real_size), replace)
+            }
+        });
         match done {
             Ok(done) => serde_json::to_string(&done).unwrap_or_default(),
             Err(text) => error(&text),
@@ -203,13 +210,13 @@ impl WasmSession {
         real_size: bool,
         replace: bool,
     ) -> String {
-        let Some(slot) = self.session.fixture_part_named(slot) else {
-            return error("the slot is gone");
-        };
-        match self
-            .session
-            .place_page_into_slot(page, slot, mode(real_size), replace)
-        {
+        let done = self.session.landing_on_slot_page(|session| {
+            let Some(slot) = session.fixture_part_named(slot) else {
+                return Err("the slot is gone".to_owned());
+            };
+            session.place_page_into_slot(page, slot, mode(real_size), replace)
+        });
+        match done {
             Ok(done) => serde_json::to_string(&done).unwrap_or_default(),
             Err(text) => error(&text),
         }
@@ -230,9 +237,6 @@ impl WasmSession {
         let Ok(record) = serde_json::from_str::<CameFromWire>(came_from) else {
             return error("the record is not readable");
         };
-        let Some(holder) = self.session.fixture_part_named(holder) else {
-            return error("the holder is gone");
-        };
         let record = record.into_record();
         let roots = ids_of(roots);
         let from = SlotSource {
@@ -241,10 +245,13 @@ impl WasmSession {
             page: page.as_deref(),
             came_from: &record,
         };
-        match self
-            .session
-            .fill_empty_slots(&from, holder, mode(real_size))
-        {
+        let done = self.session.landing_on_slot_page(|session| {
+            let Some(holder) = session.fixture_part_named(holder) else {
+                return Err("the holder is gone".to_owned());
+            };
+            session.fill_empty_slots(&from, holder, mode(real_size))
+        });
+        match done {
             Ok(done) => serde_json::to_string(&done).unwrap_or_default(),
             Err(text) => error(&text),
         }

@@ -161,11 +161,11 @@ export function watchCanvasDrag(
     const last = slot && rect ? cueAt(slot, { x: event.clientX - rect.left, y: event.clientY - rect.top }, event.altKey, event.shiftKey) : null;
     if (slot && last && !slot.multiPage()) {
       if (last.kind !== "refused") {
-        // A slot of another laser page: the release activates that page and puts into the slot
-        // (criterion 9, Proposal 2026-11-26); the activation is no step, the put is one, and the
-        // view stays as for every drop (`specs/0165` criterion 3).
+        // A slot of another laser page: the put that follows lands on that page without making
+        // it active, so the active page and the view stay as for every drop (`specs/rdah-page-drop-keeps-active`
+        // criterion 5; `specs/0154` criterion 9).
         if (last.page) {
-          slot.getSession()?.activate_page_in_place(last.page);
+          slot.getSession()?.set_slot_landing_page(last.page);
         }
         slot.onSlot(last, event.altKey, event.ctrlKey || event.metaKey);
       }

@@ -277,7 +277,7 @@ impl Session {
         let Some(sketch) = *sketch else {
             return false;
         };
-        self.place_sketch_clone(sketch, centre.vector_to(at), drag.answer.target.as_deref())
+        self.place_sketch_clone(sketch, centre.vector_to(at))
     }
 
     /// Ends the row drag of a drawing page over a slot of the active laser page, with Ctrl, as a
@@ -417,9 +417,8 @@ impl Session {
         let Some(id) = placed else {
             return false;
         };
-        // A drop lands under the pointer, Place page on the active page: the view stays
-        // (`specs/0165` criterion 3).
-        self.activate_page_in_place(laser);
+        // A drop lands under the pointer: the active page and the view stay
+        // (`specs/rdah-page-drop-keeps-active` criterion 3).
         self.node.clear_selection();
         self.selection.set(&[id]);
         true
@@ -439,15 +438,10 @@ impl Session {
         self.place_page_at(source, &laser.id, centre, false)
     }
 
-    /// Places a linked clone of `sketch` moved by `translation` as one step, activates `target`
-    /// (the pasteboard keeps the active page) and selects the clone. A place past the clone
-    /// limit is a refused drop: nothing changes.
-    pub(super) fn place_sketch_clone(
-        &mut self,
-        sketch: NodeId,
-        translation: Vec2,
-        target: Option<&str>,
-    ) -> bool {
+    /// Places a linked clone of `sketch` moved by `translation` as one step and selects the
+    /// clone; the active page stays. A place past the clone limit is a refused drop: nothing
+    /// changes.
+    pub(super) fn place_sketch_clone(&mut self, sketch: NodeId, translation: Vec2) -> bool {
         if !Affine::translation(translation).is_within_limit() {
             return false;
         }
@@ -461,10 +455,6 @@ impl Session {
         let Some(clone) = placed else {
             return false;
         };
-        // The drop lands under the pointer: the view stays (`specs/0165` criterion 3).
-        if let Some(page) = target {
-            self.activate_page_in_place(page);
-        }
         self.node.clear_selection();
         self.selection.set(&[clone]);
         true
