@@ -227,6 +227,10 @@ impl Document {
     /// primitive node... reading goes through an object-level snapshot").
     #[must_use]
     pub fn object(&self, id: NodeId) -> Option<ObjectSnapshot> {
+        // A plain path the last read decoded, at the same version: no second decode.
+        if let Some(path) = self.path_reads.current(self.loro(), tree_id_of(id)) {
+            return path.map(ObjectSnapshot::Path);
+        }
         if let Some(sketch) = self.sketch(id) {
             return Some(ObjectSnapshot::Sketch(Box::new(sketch)));
         }

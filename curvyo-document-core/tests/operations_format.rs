@@ -87,7 +87,7 @@ fn golden_document() -> Document {
     ));
     d.translate_objects(&[own], to(&first)).unwrap();
     let b = d.create_path(&[c(4, 80.0, 0.0), c(5, 90.0, 5.0)], false);
-    d.translate_objects(&[a, b], to(&first)).unwrap();
+    move_like_the_golden(&d, &[a, b], to(&first));
     let group = d.group_objects(&[a, b]).unwrap();
     let clone = d.place_linked_clones(&[source], to(&first)).unwrap()[0];
     let placement = d
@@ -125,6 +125,23 @@ fn golden_document() -> Document {
     add(&d, mfg2, "cut", "Cut 1", &[vec![own2]]);
     d.set_cuts_last(mfg2, true, &[]).unwrap();
     d
+}
+
+/// Moves the paths `ids` by `offset` as the build that wrote the golden did before format 105
+/// (ADR s5nn): every anchor point in one commit, so the file's operation ids line up with this
+/// document's. A move of this build writes one placement per path instead.
+fn move_like_the_golden(d: &Document, ids: &[NodeId], offset: Vec2) {
+    let moves: Vec<_> = ids
+        .iter()
+        .flat_map(|&id| {
+            d.path(id)
+                .unwrap()
+                .all_anchors()
+                .map(|a| (id, a.id, a.point.translated(offset)))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    d.move_anchors(&moves).unwrap();
 }
 
 /// One operation of a kind this build does not know, holding one member, beside a Cut.

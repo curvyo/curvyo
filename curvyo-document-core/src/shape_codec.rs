@@ -452,8 +452,9 @@ pub(crate) fn write_converted_path_fields(meta: &LoroMap, anchors: &[NewAnchor],
     #[allow(clippy::unwrap_used)]
     meta.insert(path_codec::KEY_CLOSED, closed).unwrap();
     let list = path_codec::insert_anchors_container(meta);
+    let placement = crate::path_placement::PathPlacement::of(meta);
     for anchor in anchors {
-        path_codec::push_anchor(&list, anchor);
+        path_codec::push_anchor(&list, anchor, placement);
     }
 }
 

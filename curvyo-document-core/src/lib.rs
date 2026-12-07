@@ -22,7 +22,9 @@ mod width_profile;
 pub use width_profile::{PathWidthPoints, WidthPoint, WidthPointError};
 
 mod curve_kind;
-mod spiro_transform;
+mod path_decode;
+mod path_move;
+mod path_placement;
 pub use curve_kind::{CurveKind, CurveKindError};
 
 mod affine;
@@ -117,6 +119,8 @@ mod generated_parts;
 mod generated_series;
 #[cfg(test)]
 mod generated_series_tests;
+#[cfg(test)]
+mod path_placement_format_tests;
 mod print_and_cut_codec;
 mod print_and_cut_commands;
 pub use print_and_cut_codec::{

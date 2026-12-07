@@ -26,6 +26,7 @@ use crate::path_codec::{
     read_anchor_snapshot, read_closed, validate_anchor, write_closed,
 };
 use crate::path_model::{AnchorId, NewAnchor, SubpathSnapshot};
+use crate::path_placement::PathPlacement;
 
 /// The key of the optional list of further outlines.
 pub(crate) const KEY_EXTRA_SUBPATHS: &str = "extra_subpaths";
@@ -180,13 +181,15 @@ pub(crate) fn remove_outlines(meta: &LoroMap, doomed: &[usize]) {
     if doomed[0] == 0 {
         let promoted = subpath_map_at(&extra, 0);
         let anchors = subpath_anchors(&promoted);
+        // The outline stays in the same path: its anchors are copied in the local frame as stored.
+        let local = PathPlacement::IDENTITY;
         let snapshots: Vec<NewAnchor> = (0..anchors.len())
-            .map(|k| read_anchor_snapshot(&anchor_map_at(&anchors, k)))
+            .map(|k| read_anchor_snapshot(&anchor_map_at(&anchors, k), local))
             .collect();
         let closed = read_closed(&promoted);
         let first = crate::path_codec::insert_anchors_container(meta);
         for anchor in &snapshots {
-            push_anchor(&first, anchor);
+            push_anchor(&first, anchor, local);
         }
         write_closed(meta, closed);
         // invariant: index 0 was just read from this list.
@@ -212,7 +215,7 @@ pub(crate) fn insert_outline(meta: &LoroMap, outline: usize, anchors: &[NewAncho
     // invariant: see above; inserting a container into an attached list cannot fail otherwise.
     #[allow(clippy::unwrap_used)]
     let map = list.insert_container(outline - 1, LoroMap::new()).unwrap();
-    write_outline(&map, anchors, closed);
+    write_outline(&map, anchors, closed, PathPlacement::of(meta));
 }
 
 /// Appends outlines after every outline of a path, creating `extra_subpaths` when the path has
@@ -222,12 +225,13 @@ pub(crate) fn append_outlines(meta: &LoroMap, outlines: &[(Vec<NewAnchor>, bool)
     if outlines.is_empty() {
         return;
     }
+    let placement = PathPlacement::of(meta);
     let list = extra_list_or_new(meta);
     for (anchors, closed) in outlines {
         // invariant: pushing a container onto an attached list cannot fail.
         #[allow(clippy::unwrap_used)]
         let map = list.push_container(LoroMap::new()).unwrap();
-        write_outline(&map, anchors, *closed);
+        write_outline(&map, anchors, *closed, placement);
     }
 }
 
@@ -242,8 +246,9 @@ fn extra_list_or_new(meta: &LoroMap) -> LoroMovableList {
     })
 }
 
-/// Writes `closed` and a fresh `anchors` list into a just created outline map.
-fn write_outline(map: &LoroMap, anchors: &[NewAnchor], closed: bool) {
+/// Writes `closed` and a fresh `anchors` list into a just created outline map, the points in the
+/// local frame of the path's `placement`.
+fn write_outline(map: &LoroMap, anchors: &[NewAnchor], closed: bool, placement: PathPlacement) {
     write_closed(map, closed);
     // invariant: inserting a container under a fresh key of an attached map cannot fail.
     #[allow(clippy::unwrap_used)]
@@ -251,7 +256,7 @@ fn write_outline(map: &LoroMap, anchors: &[NewAnchor], closed: bool) {
         .insert_container(KEY_ANCHORS, LoroMovableList::new())
         .unwrap();
     for anchor in anchors {
-        push_anchor(&list, anchor);
+        push_anchor(&list, anchor, placement);
     }
 }
 
@@ -274,8 +279,12 @@ pub(crate) fn replace_extra_subpaths(meta: &LoroMap, outlines: &[(Vec<NewAnchor>
     append_outlines(meta, outlines);
 }
 
-/// The further outlines as a read model; empty for an ordinary path.
-pub(crate) fn read_extra_subpaths(meta: &LoroMap) -> Vec<SubpathSnapshot> {
+/// The further outlines as a read model, their points converted by the path's `placement`; empty
+/// for an ordinary path.
+pub(crate) fn read_extra_subpaths(
+    meta: &LoroMap,
+    placement: PathPlacement,
+) -> Vec<SubpathSnapshot> {
     let Some(extra) = extra_list(meta) else {
         return Vec::new();
     };
@@ -286,7 +295,7 @@ pub(crate) fn read_extra_subpaths(meta: &LoroMap) -> Vec<SubpathSnapshot> {
             SubpathSnapshot {
                 closed: read_closed(&map),
                 anchors: (0..anchors.len())
-                    .map(|k| read_anchor_snapshot(&anchor_map_at(&anchors, k)))
+                    .map(|k| read_anchor_snapshot(&anchor_map_at(&anchors, k), placement))
                     .collect(),
             }
         })

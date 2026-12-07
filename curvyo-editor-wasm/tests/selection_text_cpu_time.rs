@@ -5,7 +5,7 @@
 //! prints the table of `docs/guides/editor-performance.md` ("Selecting texts and grouping them") and asserts
 //! the budgets of criterion 6: the frame after a selection of 24 texts and 100 outlines at most
 //! 16 ms, Group at most 50 ms and, with the read kept across the commit, at most 10 ms for the
-//! 124 objects; and the release of a drag of all 500 at most the 294 ms it cost before. Release
+//! 124 objects; and the release of a drag of all 500 at most 50 ms (criteria 8 and 14). Release
 //! build:
 //!
 //! ```text
@@ -44,9 +44,9 @@ const RUNS: usize = 5;
 /// Group of the 24 texts and 100 outlines: what the read kept across the commit reaches, with
 /// headroom (`docs/guides/editor-performance.md`).
 const GROUP_BUDGET_MS: f64 = 10.0;
-/// The release of a drag of all 500 objects: what it cost before the decoded paths were kept
-/// across commits (`docs/guides/editor-performance.md`); the cache must not make a move slower.
-const DROP_ALL_BUDGET_MS: f64 = 294.0;
+/// The release of a drag of all 500 objects: criterion 8, tightened from 294 ms by criterion 14
+/// once a move writes one placement per path (ADR s5nn; about 10 ms measured).
+const DROP_ALL_BUDGET_MS: f64 = 50.0;
 
 static NOW: AtomicU64 = AtomicU64::new(1_990_000_000);
 
@@ -370,8 +370,8 @@ fn the_cost_of_selecting_texts_and_grouping_them() {
     }
     assert!(
         cfg!(debug_assertions) || drop_all <= DROP_ALL_BUDGET_MS,
-        "the drop of all 500 objects costs {drop_all:.1} ms, at most {DROP_ALL_BUDGET_MS}: no \
-         slower than before the decoded paths were kept"
+        "the drop of all 500 objects costs {drop_all:.1} ms, at most {DROP_ALL_BUDGET_MS} \
+         (criteria 8 and 14)"
     );
     let (selection, group) = budget.unwrap();
     assert!(

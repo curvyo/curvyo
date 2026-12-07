@@ -1129,7 +1129,18 @@ impl DocumentVersion {
 /// the maker saw fitted (ADR 0004 §9), so it refuses this build's files by version. A file of 103
 /// or lower opens with every dashed stroke fitted, and nothing is written on open. A damaged value
 /// reads ON and is never refused. Golden: `dash_fit_v104.curvyo`.
-pub const CURRENT_FORMAT_VERSION: u32 = 104;
+///
+/// Version 105 (`specs/0176-performance-interaction` slice 3, ADR s5nn; **the number is the next
+/// free one at merge**): a Bézier or B-spline path may hold the placement register
+/// `spiro_transform` (ADR 0053's key), a pure translation from its local anchors to the
+/// document, which a move composes instead of rewriting every anchor. A build that stops at 104
+/// reads the key as damage on such a path, so it refuses this build's files by version, and the
+/// first placement write raises the root version before the edit (sync). A file of 104 or lower
+/// opens unchanged (no key is the identity) and nothing is written on open. Damage (refused at
+/// open): not six finite numbers within ±1e7, not invertible, or a linear part on a Bézier or
+/// B-spline path that is not the identity within 1e-12. Goldens: `path_placement_v105.curvyo`,
+/// `path_placement_damaged_v105.curvyo`.
+pub const CURRENT_FORMAT_VERSION: u32 = 105;
 
 /// How many decoded container values a document's Loro state keeps for reads (Loro's default is
 /// 2048). A project of 26 000 nodes has more containers than that, and a read of every object

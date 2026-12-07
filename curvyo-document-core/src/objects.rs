@@ -15,10 +15,12 @@ use crate::clone_copy::{Copying, Place};
 use crate::document::{Document, OBJECTS_TREE};
 use crate::history::{KEY_CLONE_OF, KEY_HISTORY_FLOOR, encode_clone_of};
 use crate::path_codec::{
-    self, KEY_HANDLE_IN, KEY_HANDLE_OUT, KEY_ID, KEY_POINT, anchor_map_at, leaf_exists,
-    node_exists, write_point, write_vec2,
+    self, KEY_HANDLE_IN, KEY_HANDLE_OUT, KEY_ID, anchor_map_at, leaf_exists, node_exists,
+    write_vec2,
 };
 use crate::path_model::{AnchorId, NodeId};
+use crate::path_move::MoveWrite;
+use crate::path_placement::{PathPlacement, write_point};
 use crate::primitive_model::{ObjectSnapshot, translate_shape};
 use crate::shape_codec;
 use crate::subpath_codec::{all_anchor_lists, anchor_positions, total_anchor_count};
@@ -178,6 +180,7 @@ impl Document {
             return self.translate_objects_holding(ids, offset, false);
         }
         let t = crate::affine::Affine::translation(offset);
+        self.prepare_placement_move_of(&rest, offset);
         self.batch("translate_objects", |d| {
             let moves: Vec<_> = placed.iter().map(|&id| (id, t)).collect();
             d.move_placements(&moves, "translate_objects")?;
@@ -233,7 +236,7 @@ impl Document {
                 || !offset.x.is_finite()
                 || !offset.y.is_finite()
                 || spiro_metas.iter().any(|meta| {
-                    crate::spiro_transform::read(meta).is_none_or(|placement| {
+                    crate::path_placement::read(meta).is_none_or(|placement| {
                         let transformed =
                             transform.compose(placement.unwrap_or(crate::Affine::IDENTITY));
                         transformed.inverse_representable().is_none()
@@ -243,9 +246,11 @@ impl Document {
                 return Err(ObjectEditError::NonFiniteGeometry);
             }
             if offset != Vec2::ZERO {
-                self.ensure_spiro_format();
+                self.ensure_current_format();
             }
         }
+        let write = self.move_write();
+        self.prepare_placement_move(&metas, offset);
         let staying = self.staying_dimensions(&ids.iter().copied().collect::<HashSet<NodeId>>());
         for (meta, id) in metas.iter().zip(&ids) {
             match clones.get(id) {
@@ -253,7 +258,7 @@ impl Document {
                     crate::clone_write::write_matrix(meta, origin, matrix);
                 }
                 None if staying.contains(id) => {}
-                None => translate_meta(meta, offset),
+                None => translate_meta(meta, offset, write),
             }
         }
         self.write_hold(&tree, hold);
@@ -433,7 +438,7 @@ impl Document {
                     .any(|id| {
                         tree.get_meta(id).is_ok_and(|meta| {
                             crate::curve_kind::read(&meta) == Some(crate::CurveKind::Spiro)
-                                && crate::spiro_transform::read(&meta).is_none_or(|placement| {
+                                && crate::path_placement::read(&meta).is_none_or(|placement| {
                                     crate::Affine::translation(offset)
                                         .compose(placement.unwrap_or(crate::Affine::IDENTITY))
                                         .inverse_representable()
@@ -475,8 +480,17 @@ impl Document {
         let copies_spiro = self.validate_spiro_copies(&tree, &sources, offset)?;
         let sketch_claims = self.prepare_sketch_copies(&sources, target_page)?;
         if copies_spiro && offset != Vec2::ZERO {
-            self.ensure_spiro_format();
+            self.ensure_current_format();
         }
+        let copied_leaves: Vec<loro::LoroMap> = sources
+            .iter()
+            .flat_map(|source| {
+                let id = tree_id_of(source.id);
+                std::iter::once(id).chain(crate::group_tree::leaves_under(&tree, Some(id)))
+            })
+            .filter_map(|id| tree.get_meta(id).ok())
+            .collect();
+        self.prepare_placement_move(&copied_leaves, offset);
 
         // The version the copies are made from: the lineage of `specs/0041-object-history` reads
         // the source's steps in its causal past.
@@ -492,7 +506,7 @@ impl Document {
         let copied = crate::copy_roots::copy_roots(
             (&tree, &tree),
             &roots,
-            (offset, Some(&version)),
+            (offset, self.move_write(), Some(&version)),
             &self.clone_links(),
         );
         let (created, made) = (copied.roots, copied.made);
@@ -632,6 +646,7 @@ impl Document {
             }
             (ObjectSnapshot::Path(path), None) => {
                 let positions = anchor_positions(&meta);
+                let placement = PathPlacement::of(&meta);
                 let resolved: Vec<_> = path
                     .all_anchors()
                     .map(|a| {
@@ -643,7 +658,7 @@ impl Document {
                     .collect::<Result<_, _>>()?;
                 for (list, index, anchor) in resolved {
                     let map = anchor_map_at(&list, index);
-                    write_point(&map, KEY_POINT, anchor.point);
+                    write_point(&map, placement.to_local(anchor.point));
                     write_vec2(&map, KEY_HANDLE_IN, anchor.handle_in);
                     write_vec2(&map, KEY_HANDLE_OUT, anchor.handle_out);
                 }
@@ -771,7 +786,7 @@ pub(crate) fn copy_subtree(
     source: TreeID,
     parent: loro::TreeParentId,
     anchor_ids: &mut std::slice::Iter<'_, AnchorId>,
-    (offset, version): (Vec2, Option<&loro::Frontiers>),
+    (offset, write, version): (Vec2, MoveWrite, Option<&loro::Frontiers>),
     (links, copying): (&crate::clone_transform::CloneLinks, &mut Copying),
 ) -> TreeID {
     // invariant: creating a node under the root or under a node this call just created cannot
@@ -802,7 +817,7 @@ pub(crate) fn copy_subtree(
                 child,
                 loro::TreeParentId::Node(new_tree_id),
                 anchor_ids,
-                (offset, version),
+                (offset, write, version),
                 (links, copying),
             );
         }
@@ -826,7 +841,7 @@ pub(crate) fn copy_subtree(
                 child,
                 loro::TreeParentId::Node(new_tree_id),
                 anchor_ids,
-                (offset, version),
+                (offset, write, version),
                 (links, copying),
             );
         }
@@ -849,7 +864,7 @@ pub(crate) fn copy_subtree(
         )
         .unwrap();
     }
-    translate_meta(&meta, offset);
+    translate_meta(&meta, offset, write);
     new_tree_id
 }
 
@@ -937,23 +952,26 @@ pub(crate) fn renumber_anchors(meta: &loro::LoroMap, anchor_ids: &[AnchorId]) {
 ///
 /// A linked clone is not moved here: its matrix depends on the whole set that moves, which
 /// [`crate::clone_transform::clone_matrices_after`] decides.
-pub(crate) fn translate_meta(meta: &loro::LoroMap, offset: Vec2) {
+///
+/// A Bézier or B-spline path records the move in its placement, or in every anchor for
+/// [`MoveWrite::Anchors`] (ADR s5nn Decisions 3 and 7).
+pub(crate) fn translate_meta(meta: &loro::LoroMap, offset: Vec2, write: MoveWrite) {
     match shape_codec::leaf_kind(meta) {
         shape_codec::LeafKind::Primitive(tag) => translate_primitive_meta(meta, &tag, offset),
         shape_codec::LeafKind::Path
             if crate::curve_kind::read(meta) == Some(crate::CurveKind::Spiro) =>
         {
             if offset != Vec2::ZERO
-                && let Some(placement) = crate::spiro_transform::read(meta)
+                && let Some(placement) = crate::path_placement::read(meta)
             {
-                crate::spiro_transform::write(
+                crate::path_placement::write(
                     meta,
                     crate::Affine::translation(offset)
                         .compose(placement.unwrap_or(crate::Affine::IDENTITY)),
                 );
             }
         }
-        shape_codec::LeafKind::Path => translate_path_meta(meta, offset),
+        shape_codec::LeafKind::Path => crate::path_move::translate_path(meta, offset, write),
         shape_codec::LeafKind::Sketch => {
             crate::sketch_codec::map_placement(meta, crate::Affine::translation(offset));
         }
@@ -968,18 +986,6 @@ pub(crate) fn translate_meta(meta: &loro::LoroMap, offset: Vec2) {
         }
         shape_codec::LeafKind::RegistrationMark => {
             crate::registration_mark_codec::translate_mark_meta(meta, offset);
-        }
-    }
-}
-
-/// Shifts every one of a path's anchor `point`s, in every outline, by
-/// `offset`, leaving handles (relative to their own anchor) untouched.
-fn translate_path_meta(meta: &loro::LoroMap, offset: Vec2) {
-    for anchors in all_anchor_lists(meta) {
-        for index in 0..anchors.len() {
-            let map = path_codec::anchor_map_at(&anchors, index);
-            let point = path_codec::read_point(&map, KEY_POINT);
-            path_codec::write_point(&map, KEY_POINT, point.translated(offset));
         }
     }
 }

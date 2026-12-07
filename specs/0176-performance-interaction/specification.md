@@ -1,6 +1,6 @@
 # Interaction performance: moving and scaling without lag
 
-Status: Slice 1 Done and Group and the release of a move fixed (PR #628); slice 3 (one transform per object on a move) accepted by the customer 2026-12-07 (Frage gpsz A), waits for an ADR by the architect
+Status: Slice 1 Done and Group and the release of a move fixed (PR #628); slice 3 built (ADR s5nn Accepted via Frage gpsz A; Frage 3arh open, default B built; format 105), criteria 7, 8, 11 to 14 and the 124-object drop of 9 met, the 1-object drop of 9 and the undo and redo of 10 not met (Findings below); PR by the lead
 Priority: Should
 Origin: Customer (2026-12-06, translated): moving and scaling lag.
 Related: `0126-performance-pass` (Done: idle CPU, a draw only when something changed, pan and zoom, selection cost, harness `tools/perf/`).
@@ -46,6 +46,8 @@ Findings for criteria 5 and 6 (2026-12-07): `docs/guides/editor-performance.md`,
 12. Given a project saved before the change, then it opens unchanged with identity transforms, silently, and a project saved after it records the transforms under the new `format_version` assigned at the final PR (never guessed in the spec); the golden `.curvyo` of the architect's list gains one moved object; an older Curvyo build reads a newer file as the project rules say ("Newer version", ADR 0009 rules for sync).
 13. Given two collaborators who move the same object, then the per-field last-writer-wins of ADR 0009 applies to the transform field; a test merges two moves and ends in one of them, not a blend of anchors (the architect states the rule in the ADR).
 14. Given the nightly budget tests of the findings above (Group at most 10 ms, selection frame at most 16 ms, the all-500 drop at most 294 ms), then the last of them is tightened to criterion 8 in the same PR.
+
+Findings for slice 3 (2026-12-07): `docs/guides/editor-performance.md`, "Moving with one placement per path" (thread CPU time, release, 500 outlines of 100 nodes). Drop of a drag: 500 objects 229.7 -> 10.0 ms, 124 objects 63.9 -> 4.8 ms, 1 object 4.0 -> 3.7 ms (the read after every commit, about 3 ms, stays). Undo: 890.8 -> 275.6, 253.9 -> 110.4, 63.4 -> 61.4 ms; redo: 917.5 -> 212.2, 204.2 -> 52.6, 2.7 -> 2.6 ms. The undo and redo of criterion 10 (50 ms) are not met: the history engine checks the document out to the step's versions and reads every touched node whole (ADR 0014), which this slice does not change. The nightly test asserts the drops at 50 and 15 ms (criteria 8 and 9) and the other cases at their measured cost with headroom (1-object drop 6 ms, undo 400 / 170 / 95 ms, redo 320 / 85 / 6 ms); the all-500 drop of `selection_text_cpu_time` is tightened from 294 to 50 ms (criterion 14). The preview step of criterion 9 is unchanged by this slice and not re-measured here. Align and Distribute write their moves through `transform_objects`, which records a pure translation of a path as a placement (Proposal). The undo of a move under a peer's concurrent node edit now takes that node along with the path (ADR s5nn Decision 5).
 
 ## Out of scope
 

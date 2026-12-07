@@ -118,6 +118,7 @@ impl Document {
             let snapshot = self.path(rewrite.path).unwrap();
             let (meta, _) = self.path_parts(rewrite.path)?;
             let lists = all_anchor_lists(&meta);
+            let placement = crate::path_placement::PathPlacement::of(&meta);
             let outlines: Vec<_> = snapshot.subpaths().collect();
             for edit in &rewrite.outlines {
                 let list = &lists[edit.outline as usize];
@@ -126,7 +127,7 @@ impl Document {
                     edit.anchors.iter().map(|a| (a.id, a)).collect();
                 for (index, anchor) in old.anchors.iter().enumerate() {
                     if let Some(new) = wanted.get(&anchor.id) {
-                        write_changed(&anchor_map_at(list, index), anchor, new);
+                        write_changed(&anchor_map_at(list, index), anchor, new, placement);
                     }
                 }
                 for (index, anchor) in old.anchors.iter().enumerate().rev() {
@@ -139,7 +140,7 @@ impl Document {
                 let kept: HashSet<AnchorId> = old.anchors.iter().map(|a| a.id).collect();
                 for (position, anchor) in edit.anchors.iter().enumerate() {
                     if !kept.contains(&anchor.id) {
-                        insert_anchor_at(list, position, anchor);
+                        insert_anchor_at(list, position, anchor, placement);
                     }
                 }
             }

@@ -1,8 +1,10 @@
 # ADR s5nn: A move writes one placement per path
 
-**Status:** Proposed 2026-12-07 (architect); needs-customer (document model, sync). The direction
-is accepted: Frage gpsz A (customer, 2026-12-07; `specs/0176-performance-interaction` slice 3).
-Open: Frage 3arh (SHARED-MOVE), what a move writes in a shared document. Default if unanswered: B.
+**Status:** Accepted by the customer 2026-12-07 via Frage gpsz (answer A); Frage 3arh (SHARED-MOVE)
+open, its default B built (a move in a shared document writes the anchors). Built on branch
+`story/placement-and-cnc-materials`, format 105; Align and Distribute reach the placement through
+`transform_objects` (a pure translation is detected there, Proposal); the undo and redo budgets
+are not met (`docs/guides/editor-performance.md`, "Moving with one placement per path").
 
 Relation to earlier ADRs:
 

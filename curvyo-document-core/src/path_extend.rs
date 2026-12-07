@@ -10,10 +10,11 @@ use std::collections::HashSet;
 
 use crate::document::{Document, OBJECTS_TREE};
 use crate::path_codec::{
-    KEY_HANDLE_IN, KEY_HANDLE_OUT, KEY_POINT, anchor_index, anchor_map_at, insert_anchor_at,
-    read_vec2, write_closed, write_kind, write_point, write_vec2,
+    KEY_HANDLE_IN, KEY_HANDLE_OUT, anchor_index, anchor_map_at, insert_anchor_at, read_vec2,
+    write_closed, write_kind, write_vec2,
 };
 use crate::path_model::{AnchorId, AnchorSnapshot, NewAnchor, NodeId, PathEditError, PathSnapshot};
+use crate::path_placement::{PathPlacement, write_point};
 use crate::path_reverse::reversed_anchors;
 use crate::subpath_codec::{anchor_positions, append_outlines};
 
@@ -218,11 +219,13 @@ impl Document {
         #[allow(clippy::unwrap_used)]
         let outline = anchor_positions(&meta).at(growth.at).unwrap();
         let anchors = outline.list;
+        // An absorbed path's anchors join this path, so everything is written in its frame.
+        let placement = PathPlacement::of(&meta);
         for new in &growth.replace {
             if let Some(old) = plan.survivor.anchor(new.id)
                 && let Ok(index) = anchor_index(&anchors, new.id)
             {
-                write_changed(&anchor_map_at(&anchors, index), old, new);
+                write_changed(&anchor_map_at(&anchors, index), old, new, placement);
             }
         }
         let mut doomed: Vec<usize> = growth
@@ -241,12 +244,12 @@ impl Document {
             PathEnd::Last => {
                 let at = anchors.len();
                 for (offset, anchor) in growth.added.iter().chain(absorbed).enumerate() {
-                    insert_anchor_at(&anchors, at + offset, anchor);
+                    insert_anchor_at(&anchors, at + offset, anchor, placement);
                 }
             }
             PathEnd::First => {
                 for (offset, anchor) in absorbed.iter().chain(&growth.added).enumerate() {
-                    insert_anchor_at(&anchors, offset, anchor);
+                    insert_anchor_at(&anchors, offset, anchor, placement);
                 }
             }
         }
@@ -348,10 +351,16 @@ fn resolved(anchor: &AnchorSnapshot, replace: &[AnchorSnapshot]) -> NewAnchor {
 }
 
 /// Writes the fields of `new` that differ from `old`: a redundant write would win against a
-/// collaborator's concurrent edit of the same register.
-pub(crate) fn write_changed(map: &loro::LoroMap, old: &AnchorSnapshot, new: &AnchorSnapshot) {
+/// collaborator's concurrent edit of the same register. `old` and `new` are snapshot (page)
+/// points; the point is written in the local frame of `placement`.
+pub(crate) fn write_changed(
+    map: &loro::LoroMap,
+    old: &AnchorSnapshot,
+    new: &AnchorSnapshot,
+    placement: PathPlacement,
+) {
     if old.point != new.point {
-        write_point(map, KEY_POINT, new.point);
+        write_point(map, placement.to_local(new.point));
     }
     if old.handle_in != new.handle_in || read_vec2(map, KEY_HANDLE_IN) != new.handle_in {
         write_vec2(map, KEY_HANDLE_IN, new.handle_in);

@@ -306,9 +306,11 @@ fn chained_undo_and_redo_on_one_compound_path_keep_a_peers_edit_of_another_node(
     a.undo_step(step_move).unwrap();
     sync(&a, &b);
     assert_eq!(point_of(&a, 21), (0.0, 0.0), "my nodes are back");
+    // The peer's edit was written in the path's local frame under the move's placement (ADR s5nn
+    // Decision 5): it is kept, and the undone move takes the whole path back, that node too.
     assert_eq!(
         point_of(&a, 22),
-        (77.0, 77.0),
+        (72.0, 77.0),
         "the peer's node keeps the peer's value"
     );
     assert_eq!(json(&a), json(&b));

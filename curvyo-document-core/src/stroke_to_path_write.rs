@@ -150,9 +150,9 @@ fn write_one(
             // invariant: deleting existing keys from attached metadata cannot fail.
             #[allow(clippy::unwrap_used)]
             meta.delete(crate::curve_kind::KEY).unwrap();
-            if meta.get(crate::spiro_transform::KEY).is_some() {
+            if meta.get(crate::path_placement::KEY).is_some() {
                 #[allow(clippy::unwrap_used)]
-                meta.delete(crate::spiro_transform::KEY).unwrap();
+                meta.delete(crate::path_placement::KEY).unwrap();
             }
         }
         change_geometry(&meta, &OffsetGeometry::Path(outline.clone()));

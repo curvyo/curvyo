@@ -536,6 +536,8 @@ mod marker_panel_session;
 mod merged_slices_interplay;
 #[path = "mirror_negative_scale.rs"]
 mod mirror_negative_scale;
+#[path = "move_placement_export.rs"]
+mod move_placement_export;
 #[path = "multi_object_transform.rs"]
 mod multi_object_transform;
 #[path = "multi_object_transform_gestures.rs"]

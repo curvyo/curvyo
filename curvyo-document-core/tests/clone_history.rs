@@ -293,10 +293,12 @@ fn concurrent_unlinks(pad_a: u64, pad_b: u64) -> (Document, Document, NodeId) {
     let c = link(&a, o);
     let b = peers(&a);
     let start = a.version();
-    for _ in 0..pad_a {
+    // A move of the square writes one placement since format 105 (ADR s5nn), where it wrote its
+    // four anchors before: four moves per pad keep the merge order keys this test walks.
+    for _ in 0..pad_a * 4 {
         a.translate_objects(&[o], Vec2::new(1.0, 0.0)).unwrap();
     }
-    for _ in 0..pad_b {
+    for _ in 0..pad_b * 4 {
         b.translate_objects(&[o], Vec2::new(0.0, 1.0)).unwrap();
     }
     let unlink = |d: &Document, peer: u64| {

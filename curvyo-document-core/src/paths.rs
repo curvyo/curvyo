@@ -15,13 +15,14 @@ use loro::{LoroMap, LoroMovableList, TreeID, TreeParentId};
 
 use crate::document::{Document, OBJECTS_TREE};
 use crate::path_codec::{
-    self, KEY_HANDLE_IN, KEY_HANDLE_OUT, KEY_POINT, adjacent_segment_indices, anchor_index,
-    anchor_map_at, anchors_container, insert_anchor_at, insert_anchors_container, leaf_exists,
-    push_anchor, read_closed, read_kind, read_point, read_vec2, write_point, write_vec2,
+    self, KEY_HANDLE_IN, KEY_HANDLE_OUT, adjacent_segment_indices, anchor_index, anchor_map_at,
+    anchors_container, insert_anchor_at, insert_anchors_container, leaf_exists, push_anchor,
+    read_closed, read_kind, read_vec2, write_vec2,
 };
 use crate::path_model::{
     AnchorId, AnchorKind, HandleSlot, NewAnchor, NodeId, PathEditError, PathSnapshot,
 };
+use crate::path_placement::{LocalPoint, PathPlacement, read_point, write_point};
 use crate::style_model::Style;
 use crate::subpath_codec::{AnchorPositions, anchor_positions};
 use crate::units::{Length, Point, Vec2};
@@ -198,23 +199,24 @@ impl Document {
         }
         // One position map per path, so a drag of thousands of nodes stays linear and finds each
         // node in whichever outline holds it (`specs/0055-compound-path-node-editing` criterion 3).
-        let mut positions: std::collections::HashMap<NodeId, AnchorPositions> =
+        let mut positions: std::collections::HashMap<NodeId, (AnchorPositions, PathPlacement)> =
             std::collections::HashMap::new();
-        let resolved: Vec<(LoroMovableList, usize, Point)> = moves
+        let resolved: Vec<(LoroMovableList, usize, LocalPoint)> = moves
             .iter()
             .map(|&(path, anchor_id, point)| {
-                let of_path = match positions.entry(path) {
+                let (of_path, placement) = match positions.entry(path) {
                     std::collections::hash_map::Entry::Occupied(held) => held.into_mut(),
                     std::collections::hash_map::Entry::Vacant(slot) => {
-                        slot.insert(anchor_positions(&self.path_parts(path)?.0))
+                        let meta = self.path_parts(path)?.0;
+                        slot.insert((anchor_positions(&meta), PathPlacement::of(&meta)))
                     }
                 };
                 let (list, index) = of_path.get(anchor_id).ok_or(PathEditError::NoSuchAnchor)?;
-                Ok((list, index, point))
+                Ok((list, index, placement.to_local(point)))
             })
             .collect::<Result<_, PathEditError>>()?;
         for (anchors, index, point) in &resolved {
-            write_point(&anchor_map_at(anchors, *index), KEY_POINT, *point);
+            write_point(&anchor_map_at(anchors, *index), *point);
         }
         self.commit_with_label("move_anchors");
         Ok(())
@@ -278,16 +280,23 @@ impl Document {
             _ => crate::clone_hold::HoldPlan::default(),
         };
         let positions = crate::subpath_codec::anchor_positions(&meta);
+        let placement = PathPlacement::of(&meta);
         let resolved: Vec<_> = anchors
             .iter()
             .map(|&(id, point, handle_in, handle_out)| {
                 let (list, index) = positions.get(id).ok_or(PathEditError::NoSuchAnchor)?;
-                Ok((list, index, point, handle_in, handle_out))
+                Ok((
+                    list,
+                    index,
+                    placement.to_local(point),
+                    handle_in,
+                    handle_out,
+                ))
             })
             .collect::<Result<_, PathEditError>>()?;
         for (list, index, point, handle_in, handle_out) in resolved {
             let map = anchor_map_at(&list, index);
-            write_point(&map, KEY_POINT, point);
+            write_point(&map, point);
             write_vec2(&map, KEY_HANDLE_IN, handle_in);
             write_vec2(&map, KEY_HANDLE_OUT, handle_out);
         }
@@ -412,7 +421,8 @@ impl Document {
             write_vec2(&anchor_map_at(&anchors, next_index), KEY_HANDLE_IN, next_in);
         }
 
-        insert_anchor_at(&anchors, after_index + 1, &new_anchor);
+        let placement = PathPlacement::of(&self.path_parts(path)?.0);
+        insert_anchor_at(&anchors, after_index + 1, &new_anchor, placement);
         self.commit_with_label("insert_anchor");
         Ok(())
     }
@@ -468,7 +478,7 @@ impl Document {
         let (start_index, end_index) = adjacent_segment_indices(&anchors, closed, start, end)?;
         let start_map = anchor_map_at(&anchors, start_index);
         let end_map = anchor_map_at(&anchors, end_index);
-        let chord = read_point(&start_map, KEY_POINT).vector_to(read_point(&end_map, KEY_POINT));
+        let chord = read_point(&start_map).vector_to(read_point(&end_map));
         write_vec2(
             &start_map,
             KEY_HANDLE_OUT,
@@ -523,8 +533,9 @@ impl Document {
             path_codec::write_rotation(&meta, rotation);
         }
         let anchor_list = insert_anchors_container(&meta);
+        // A new path has no placement.
         for anchor in anchors {
-            push_anchor(&anchor_list, anchor);
+            push_anchor(&anchor_list, anchor, PathPlacement::IDENTITY);
         }
         NodeId::from_parts(tree_id.peer, tree_id.counter)
     }

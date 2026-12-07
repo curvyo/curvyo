@@ -55,12 +55,13 @@ pub(crate) fn unlink_meta(meta: &LoroMap, path: &PathSnapshot, opacity: f64) {
     path_codec::write_path_style(meta, path.closed, &path.style);
     crate::curve_kind::write(meta, path.curve_kind);
     if let Some(matrix) = path.spiro_transform.as_deref() {
-        crate::spiro_transform::write(meta, *matrix);
+        crate::path_placement::write(meta, *matrix);
     }
     crate::width_profile::write(meta, &path.width_points);
     let list = path_codec::insert_anchors_container(meta);
+    let placement = crate::path_placement::PathPlacement::of(meta);
     for anchor in &path.anchors {
-        path_codec::push_anchor(&list, anchor);
+        path_codec::push_anchor(&list, anchor, placement);
     }
     let extras: Vec<(Vec<NewAnchor>, bool)> = path
         .extra_subpaths
