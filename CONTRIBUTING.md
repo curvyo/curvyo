@@ -67,6 +67,8 @@ framework needs an ADR first ([`docs/adr/index.md`](docs/adr/index.md)).
 Every commit carries a `Signed-off-by: Your Name <you@example.com>` line (`git commit -s`).
 It states that you wrote the change or have the right to submit it under the project
 licence, as in the [Developer Certificate of Origin 1.1](https://developercertificate.org/).
+The `dco` check of every pull request fails when a commit has no sign-off with the author's
+e-mail; fix it with `git rebase --signoff origin/main` and `git push --force-with-lease`.
 You keep the copyright of your contribution; it is licensed to everyone under the project
 licence. Commits made before 2026-12-07 are not signed off.
 
