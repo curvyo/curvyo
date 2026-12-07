@@ -1,4 +1,4 @@
-import { Barcode, Box, Cog, Grid3x3, PackageOpen, QrCode, Spline, SquareRoundCorner } from "lucide-react";
+import { Box, Cog, PackageOpen, Spline, SquareRoundCorner } from "lucide-react";
 import { GLYPH } from "@/components/ui/looks";
 import type { ReactNode } from "react";
 
@@ -7,12 +7,9 @@ import type { GeneratorKindsApi } from "@/hooks/useGenerators";
 import { escapeAction, focusTarget, hintLine, segmentTooltip, tabStopOf } from "@/lib/generatorsBarWords";
 
 const GLYPHS: Record<string, ReactNode> = {
-  Barcode: <Barcode {...GLYPH} aria-hidden />,
   Box: <Box {...GLYPH} aria-hidden />,
   Cog: <Cog {...GLYPH} aria-hidden />,
-  Grid3x3: <Grid3x3 {...GLYPH} aria-hidden />,
   PackageOpen: <PackageOpen {...GLYPH} aria-hidden />,
-  QrCode: <QrCode {...GLYPH} aria-hidden />,
   Spline: <Spline {...GLYPH} aria-hidden />,
   SquareRoundCorner: <SquareRoundCorner {...GLYPH} aria-hidden />,
 };
