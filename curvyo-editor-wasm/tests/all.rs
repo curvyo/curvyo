@@ -666,6 +666,8 @@ mod style_panel_session;
 mod svg_export_golden;
 #[path = "svg_export_property.rs"]
 mod svg_export_property;
+#[path = "test_grid_block_session.rs"]
+mod test_grid_block_session;
 #[path = "test_grid_materials_view_contract.rs"]
 mod test_grid_materials_view_contract;
 #[path = "tiling_session.rs"]
