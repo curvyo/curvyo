@@ -393,43 +393,61 @@ a whole move (none) and compares every frame with a fresh build within the `f32`
 frame after the release exactly; `artwork_cache_tests.rs` covers the shift, the copy and the cases
 that must not shift.
 
-## Selecting texts and grouping them (2026-12-07, `0176` criterion 5)
+## Selecting texts and grouping them (2026-12-07, `0176` criteria 5 and 6)
 
-Measured, not fixed. `selection_text_cpu_time::the_cost_of_selecting_texts_and_grouping_them`
+Measured, then fixed. `selection_text_cpu_time::the_cost_of_selecting_texts_and_grouping_them`
 (`curvyo-editor-wasm/tests/selection_text_cpu_time.rs`, nightly `budget` binary, release, thread
 CPU time, median of 5 runs, 1600 x 1000) builds the default size of Frage PERF-PROJECT: 500
 objects, 49 980 nodes, of which 24 are texts (8 mm, "Label nn") and 476 closed outlines of 105
 nodes. The selection goes through the entries of the UI: a rubber band for the texts, then a
 Shift+rubber band that adds 100 outlines (so the step measured has the texts already selected),
-Ctrl+A, and Ctrl+G through `key_down`. Frame = `frame_draw_list` + `frame_images`.
+Ctrl+A, and Ctrl+G through `key_down`; then the group is dragged 5 mm and released. Frame =
+`frame_draw_list` + `frame_images`; frame 1, 2 and "after Group" are over a frame at rest,
+"frame" is the first frame after the selection, whole.
 
-| Selection (ms) | Selection change | Box and handles, 1st frame over rest | 2nd frame over rest | Panels (`select_bar_state`, `style_scope`) | Ctrl+G | Frame after Group |
-|---|---|---|---|---|---|---|
-| 100 outlines, no text | 4.0 | 0.4 | 1.7 | 0.2 | 36.7 | 2.3 |
-| 1 text + 100 outlines | 1.9 | 0.6 | 1.0 | 0.2 | 36.9 | 2.3 |
-| 10 texts + 100 outlines | 2.2 | 0.9 | 1.0 | 0.2 | 36.5 | 1.9 |
-| 24 texts + 100 outlines | 2.6 | 1.2 | 1.4 | 0.2 | 37.2 | 2.3 |
-| Ctrl+A (24 texts + 476 outlines) | 0.8 | 3.4 | 3.1 | 0.3 | 37.6 | 4.1 |
+After the fix (decoded paths kept across commits, below):
 
-Split of Ctrl+G (24 texts + 100 outlines): `Document::group_objects` on a bare document 0.7 ms,
-`grouping_availability` 0.0 ms, the same Ctrl+G in a document without its 24 texts 36.3 ms.
-Inside `recording_unguarded`, timed with a temporary probe: the selection snapshot, the group
-write, the undo record and the first `sync_context` are 0.7 ms together; the closing
-`sync_context` is 35.7 ms.
+| Selection (ms) | Selection change | Box and handles, 1st frame over rest | 2nd frame over rest | Panels (`select_bar_state`, `style_scope`) | Ctrl+G | Frame after Group | 1st frame, whole | Drop of a drag |
+|---|---|---|---|---|---|---|---|---|
+| 100 outlines, no text | 4.2 | 0.6 | 0.8 | 0.2 | 3.9 | 2.4 | 3.6 | 63.7 |
+| 1 text + 100 outlines | 2.0 | 1.8 | 0.6 | 0.2 | 3.8 | 1.7 | 4.7 | 63.7 |
+| 10 texts + 100 outlines | 2.3 | 2.0 | 1.0 | 0.2 | 3.8 | 1.9 | 4.6 | 65.6 |
+| 24 texts + 100 outlines | 2.7 | 2.4 | 1.4 | 0.2 | 3.8 | 2.4 | 5.2 | 64.3 |
+| Ctrl+A (24 texts + 476 outlines) | 0.9 | 5.1 | 3.4 | 0.3 | 5.0 | 3.3 | 7.8 | 324.2 |
 
-Cause. The selection change is not where the lag is: 1 to 4 ms for any number of texts, and the
-box and handles cost 0.4 to 1.2 ms in the first frame (3.4 ms for all 500 objects), so a selection
-of texts does not re-shape them (the shaped outline sits in the read, which a selection does not
-invalidate). Group dominates, and the texts are not why: the cost is 36 ms with or without them
-and does not grow with the number of grouped objects (101 or 500). It is the whole-document read
-that the first reader after the commit pays: `Session::recording_unguarded`
-(`session/history.rs:130`) ends with `sync_context` (`session/context.rs:269`), whose
-`drop_inert_selection` (`session/layers.rs:87`) calls `units()`, which needs the document read at
-the new version, so `ObjectCache::read` (`session/object_cache.rs:219`) builds `DocumentRead::of`
-(`session/object_cache.rs:76`: `read_nodes` of all 50 000 nodes, a `fonts.lay_out` of every text,
-the leaf, visible and drawn lists) once per commit. The same read is what every other commit of
-the document pays on its first reader; Group only makes it visible because the command runs
-nothing else that costs. Fix directions for criterion 6 (not built): keep the read across a
-commit that only moves nodes between parents (`keeping_read`/`keep_across` exist for commits
-that change no node), or read only the touched nodes after a commit; lay out the texts once per
-text change instead of once per read.
+Before the fix (same run, the cache switched off): Ctrl+G 38.2 to 39.4 ms in every row, the drop
+89.3 to 91.2 ms (124 objects) and 294.2 ms (500); selection and frames as above.
+
+The budgets of criterion 6 are asserted: the selection of 24 texts and 100 outlines plus its first
+frame at most 16 ms (7.9), Group at most 50 ms in every row, and Group of the 124 objects at most
+10 ms (3.8, `GROUP_BUDGET_MS`).
+
+Cause. The selection change was never where the lag was: 1 to 4 ms for any number of texts, and a
+selection of texts does not re-shape them (the shaped outline sits in the read, which a selection
+does not invalidate). Group cost 37 ms whatever the selection, texts or not: the whole-document
+read that the first reader after every commit pays. `Session::recording_unguarded`
+(`session/history.rs`) ends with `sync_context` (`session/context.rs`), whose
+`drop_inert_selection` (`session/layers.rs`) calls `units()`, which needs the read at the new
+version, so `ObjectCache::read` (`session/object_cache.rs`) builds `DocumentRead::of`. Of its
+36 ms, 34 ms were `Document::read_nodes` decoding the anchors of every path out of Loro (each
+anchor is its own map); laying out the 24 texts was 0.6 ms, so a text-layout cache would not have
+helped.
+
+Fix. `Document::read_nodes` keeps the decoded data of every plain path from one read to the next
+(`curvyo-document-core/src/path_read_cache.rs`) and decodes again only the paths whose containers
+an operation between the two versions wrote (`find_id_spans_between`,
+`get_changed_containers_in`, each container placed at its node by its path from the root). The
+tree's own operations (Group, Ungroup, reorder, delete) write no path's data, so Group decodes
+nothing; a move decodes the paths it moved. A version that went back (a checkout), a container
+that cannot be placed, or a read inside an open transaction decodes everything, as before. The
+walk, the clone resolution, the text layout and the derived lists still run per read (about
+3 ms here). Tests compare each read with the read of a copy that never read
+(`path_read_cache_tests.rs`; `object_cache::tests::the_read_after_each_commit_equals_a_fresh_read`
+after Group, a move, Ungroup, a text edit, a text size, Undo and Redo).
+
+Open: the drop of a drag still costs 64 ms for 124 objects (89 before). The drop of all 500
+objects got slower, 294 ms before and 324 to 348 ms after in two runs: a move of everything
+places each of the 52 000 written anchor maps at its node (`get_path_to_container`) and copies
+every decoded path into the cache. A bound (decode everything when more containers were written
+than paths are kept) would remove that; it is not built. The rest of the drop is not measured;
+the move's write of every anchor is the first suspect.
