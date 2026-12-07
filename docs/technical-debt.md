@@ -817,6 +817,10 @@ A change to dashes or markers must be made in both places. The safeguard is the 
 **Resolution:** move the walk into one crate both depend on (an ADR 0011 edge), with the kernel's
 exact arc length as the reference.
 
+**Update 2026-12-07 (`specs/0180-dash-corners`):** the edge exists now. A fitted dash (the default)
+comes from one function, `curvyo-geometry-core` `dash_fit.rs`, on the canvas and in the job; only
+the unfitted walk (the switch OFF) and the markers still exist twice.
+
 ## SVG round-trip is lossy
 
 **Export (slice 4, 2026-11-01).** The export writes every kind of the model; a round trip through

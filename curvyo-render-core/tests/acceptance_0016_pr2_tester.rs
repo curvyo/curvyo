@@ -253,6 +253,9 @@ fn dashed(d: &Document, id: NodeId) {
         &StyleEdit::StrokeDash(DashPattern::new(vec![3.0, 2.0]).unwrap()),
     )
     .unwrap();
+    // `0180` criterion 11: these tests pin the unfitted walk, which the fit leaves alone when OFF.
+    d.edit_style(&[id], &StyleEdit::StrokeDashFit(false))
+        .unwrap();
 }
 
 #[test]
@@ -439,6 +442,9 @@ fn large_compound_gap_pattern(n: usize) -> impl Fn(usize) -> (bool, bool) {
         &StyleEdit::StrokeDash(DashPattern::new(vec![1.0, 1.0]).unwrap()),
     )
     .unwrap();
+    // `0180` criterion 11: these tests pin the unfitted walk, which the fit leaves alone when OFF.
+    d.edit_style(&[id], &StyleEdit::StrokeDashFit(false))
+        .unwrap();
     let list = artwork(&d);
     // Along the top edge of a square, dash 0..0.5 mm, gap 0.5..1.0 mm: (dashed, solid).
     move |i: usize| {

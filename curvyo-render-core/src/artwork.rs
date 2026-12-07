@@ -459,17 +459,29 @@ fn draw_stroke(
         .filter_map(|outline| stroke::build_path(outline.anchors, outline.closed))
         .collect();
     // The dash limits are the object's: either every outline is dashed or the
-    // whole object is solid.
-    let mut parts = dash::dashed_object(
-        &solid,
-        &stroke_style.dash,
-        stroke_style.cap,
-        document_width_mm,
-        view.scale(),
-        tolerance_mm,
-        &mut budgets.dashes,
-    )
-    .unwrap_or(solid);
+    // whole object is solid. With the fit (`specs/0180-dash-corners`) the dashes
+    // come from the geometry kernel, as Stroke to path and the laser job take them.
+    let dashed = if stroke_style.dash_fit {
+        crate::dash_fitted::fitted_dashed_object(
+            outlines,
+            &stroke_style.dash,
+            stroke_style.cap,
+            document_width_mm,
+            view.scale(),
+            &mut budgets.dashes,
+        )
+    } else {
+        dash::dashed_object(
+            &solid,
+            &stroke_style.dash,
+            stroke_style.cap,
+            document_width_mm,
+            view.scale(),
+            tolerance_mm,
+            &mut budgets.dashes,
+        )
+    };
+    let mut parts = dashed.unwrap_or(solid);
     let combined = match parts.len() {
         0 => return,
         1 => parts.remove(0),
