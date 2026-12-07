@@ -16,6 +16,7 @@ import { paneLayoutSize } from "@/lib/libraryBrowserLayout";
 import { claimPane, registerPaneCloser, releasePane } from "@/lib/sidePaneStore";
 import { useFontPreview } from "@/hooks/useFontPreview";
 import { CanvasNotice } from "@/components/CanvasNotice";
+import { ImportReportNotice } from "@/components/ImportReportNotice";
 import { SlotReplaceNotice } from "@/components/SlotReplaceNotice";
 import { ErrorDialog } from "@/components/ErrorDialog";
 import { returnBarFocus, trackBarOpener } from "@/lib/barOpener";
@@ -613,6 +614,7 @@ function Editor() {
           laserGroup={operations.view?.enteredGroup ?? null}
           persistent={
             <>
+              <ImportReportNotice />
               <HistoryPreviewLine getSession={editor.getSession} />
               <SlotReplaceNotice />
             </>
