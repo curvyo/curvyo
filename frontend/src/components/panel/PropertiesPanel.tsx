@@ -54,6 +54,8 @@ import { GridSection } from "@/components/panel/GridSection";
 import { SnappingSection } from "@/components/panel/SnappingSection";
 import { CloneBlock } from "@/components/panel/CloneBlock";
 import { GeneratorBlock } from "@/components/panel/GeneratorBlock";
+import { TestGridBlock } from "@/components/panel/TestGridBlock";
+import type { TestGridToolApi } from "@/hooks/useTestGridTool";
 import { StyleSection } from "@/components/panel/StyleSection";
 import { useGeneratorBlock } from "@/hooks/useGenerators";
 import { useGeneratorPresets } from "@/hooks/useGeneratorPresets";
@@ -136,6 +138,10 @@ interface PropertiesPanelProps {
   materials: MaterialsApi;
   /** The Output tab of the active laser page (`specs/0029-laser-job-preview-and-output`). */
   output: OutputApi;
+  /** The Test grid tool's API: the bar's fields and the Test grid block read and write through it. */
+  testGrid: TestGridToolApi;
+  /** "New material" of the Test grid block: the Materials tab opens on its form. */
+  onNewMaterial: (grid: string) => void;
 }
 
 /**
@@ -178,6 +184,8 @@ export function PropertiesPanel({
   operationTools,
   materials,
   output,
+  testGrid,
+  onNewMaterial,
 }: PropertiesPanelProps) {
   const { open, setOpen } = panelOpen;
   /** The "Fixture jobs" check: each press expands that section and focuses its pick (`specs/0029` P15). */
@@ -703,6 +711,11 @@ export function PropertiesPanel({
                 </div>
               ) : (
                 <>
+                  {/* The Test grid block of one selected grid: first, as the Generator block is
+                      (`specs/0112` revision 2026-12-07, UX notes 17); none for a mixed selection. */}
+                  {testGrid.view !== null && testGrid.view.group !== null ? (
+                    <TestGridBlock tool={testGrid} view={testGrid.view} onNewMaterial={onNewMaterial} onReturnFocus={returnFocus} />
+                  ) : null}
                   {/* The Generator block of a selected generated object: first, above the Style
                       sections (`specs/0141` UX notes §3). */}
                   <GeneratorBlock
