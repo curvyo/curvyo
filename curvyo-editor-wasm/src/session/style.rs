@@ -35,6 +35,7 @@ impl Session {
             | Tool::Trace
             | Tool::TestGrid
             | Tool::Generators
+            | Tool::QrCode
             | Tool::Pencil
             | Tool::Measure => StyleTool::Other,
         }
