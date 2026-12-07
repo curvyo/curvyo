@@ -20,6 +20,12 @@ pub struct ImportOutcomeView {
     pub alert: bool,
     /// The faces of an SVG's texts are loading: nothing changed, call `import_finish` again.
     pub waiting: bool,
+    /// The error dialog's sentence of a refused `LightBurn` project; empty for none.
+    #[wasm_bindgen(getter_with_clone)]
+    pub error: String,
+    /// The report of a `LightBurn` import, lines separated by `\n`; empty for none.
+    #[wasm_bindgen(getter_with_clone)]
+    pub report: String,
 }
 
 impl From<ImportOutcome> for ImportOutcomeView {
@@ -29,6 +35,8 @@ impl From<ImportOutcome> for ImportOutcomeView {
             notice: outcome.notice,
             alert: outcome.alert,
             waiting: outcome.waiting,
+            error: outcome.error,
+            report: outcome.report,
         }
     }
 }

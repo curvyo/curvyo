@@ -510,6 +510,7 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("import_svg", "Import SVG"),
     // `specs/0160-embroidery` criterion 135.
     ("import_embroidery", "Import embroidery"),
+    ("import_lbrn2", "Import LightBurn file"),
     ("import_image", "Import image"),
     ("import_images", "Import images"),
     ("import", "Import"),

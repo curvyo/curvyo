@@ -319,6 +319,7 @@ pub const FREE_STEPS: &[&str] = &[
     "set_page_grid",
     "import_svg",
     "import_embroidery",
+    "import_lbrn2",
     "import_image",
     "import_images",
     "import",
