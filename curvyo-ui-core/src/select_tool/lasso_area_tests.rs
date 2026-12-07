@@ -81,7 +81,12 @@ fn a_background_is_not_selected_but_the_circle_the_loop_crosses_is() {
     let crossing = polygon(&[(105.0, 95.0), (125.0, 95.0), (125.0, 125.0), (105.0, 125.0)]);
     assert_eq!(flat(&document, &around), vec![small]);
     assert_eq!(flat(&document, &crossing), vec![small]);
-    let nothing = polygon(&[(200.0, 200.0), (230.0, 200.0), (230.0, 230.0), (200.0, 230.0)]);
+    let nothing = polygon(&[
+        (200.0, 200.0),
+        (230.0, 200.0),
+        (230.0, 230.0),
+        (200.0, 230.0),
+    ]);
     assert_eq!(flat(&document, &nothing), vec![]);
 }
 
@@ -129,7 +134,11 @@ fn a_figure_eight_takes_both_loops_and_a_hole_takes_nothing() {
     ]);
     // The inner square is a hole of the even-odd area (point (5, 5) is inside both turns), and
     // the object lies inside it: no crossing, even-odd outside.
-    assert_eq!(flat(&hole, &ring), Vec::<NodeId>::new(), "{in_hole:?} is in the hole");
+    assert_eq!(
+        flat(&hole, &ring),
+        Vec::<NodeId>::new(),
+        "{in_hole:?} is in the hole"
+    );
 }
 
 #[test]
@@ -253,7 +262,10 @@ fn a_clip_group_counts_by_the_clip_outline_and_the_visible_part_only() {
 fn fewer_than_three_points_only_cross() {
     let document = Document::new(1);
     let only = rect(&document, 0.0, 0.0, 20.0, 20.0);
-    assert_eq!(flat(&document, &[pt(-5.0, 10.0), pt(25.0, 10.0)]), vec![only]);
+    assert_eq!(
+        flat(&document, &[pt(-5.0, 10.0), pt(25.0, 10.0)]),
+        vec![only]
+    );
     assert_eq!(flat(&document, &[pt(30.0, 10.0), pt(40.0, 10.0)]), vec![]);
     assert_eq!(flat(&document, &[]), vec![]);
 }

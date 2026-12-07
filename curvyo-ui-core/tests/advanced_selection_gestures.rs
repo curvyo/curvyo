@@ -326,7 +326,7 @@ fn the_lasso_line_is_live_and_changes_nothing_until_release() {
     rig.moved(pt(120.0, 110.0), ALT);
     let live = rig.tool.live_gesture(pt(120.0, 110.0), ALT).unwrap();
     match live.shape {
-        GestureShape::Line(points) => {
+        GestureShape::Area(points) => {
             assert_eq!(points.first(), Some(&pt(100.0, 100.0)));
             assert_eq!(points.last(), Some(&pt(120.0, 110.0)));
         }
