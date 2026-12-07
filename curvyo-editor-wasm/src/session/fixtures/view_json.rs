@@ -190,6 +190,14 @@ pub struct GridValues {
     pub origin_x_mm: f64,
     /// The origin offset Y in mm.
     pub origin_y_mm: f64,
+    /// The padding from the top edge in mm (`specs/fr9h` criterion 9).
+    pub padding_top_mm: f64,
+    /// The padding from the right edge in mm.
+    pub padding_right_mm: f64,
+    /// The padding from the bottom edge in mm.
+    pub padding_bottom_mm: f64,
+    /// The padding from the left edge in mm.
+    pub padding_left_mm: f64,
 }
 
 /// The four tape switches.
@@ -268,6 +276,10 @@ fn row(fixture: &PlacedFixture) -> FixtureRow {
                 },
                 origin_x_mm: spec.origin_x.as_mm(),
                 origin_y_mm: spec.origin_y.as_mm(),
+                padding_top_mm: spec.padding.top.as_mm(),
+                padding_right_mm: spec.padding.right.as_mm(),
+                padding_bottom_mm: spec.padding.bottom.as_mm(),
+                padding_left_mm: spec.padding.left.as_mm(),
             });
         }
         Shape::Board { width, height } => {

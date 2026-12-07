@@ -213,6 +213,7 @@ fn spec_600x400(major: u32, tapes: TapeEdges) -> GridSpec {
         corner: curvyo_document_core::OriginCorner::BottomLeft,
         origin_x: mm(0.0),
         origin_y: mm(0.0),
+        padding: curvyo_laser_core::GridPadding::none(),
     }
 }
 

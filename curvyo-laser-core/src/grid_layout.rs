@@ -73,6 +73,71 @@ impl TapeEdges {
     }
 }
 
+/// How far the grid keeps in from each bed edge, in mm (`specs/fr9h-bed-ruler-label-clipping`
+/// criteria 9 to 12): inside this inset the grid draws no line and no tape; the page frame stays
+/// the bed. Zero on every side by default, so every existing grid looks the same.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GridPadding {
+    /// From the top edge.
+    pub top: Length,
+    /// From the right edge.
+    pub right: Length,
+    /// From the bottom edge.
+    pub bottom: Length,
+    /// From the left edge.
+    pub left: Length,
+}
+
+impl GridPadding {
+    /// No padding on any side.
+    #[must_use]
+    pub const fn none() -> Self {
+        Self {
+            top: Length::from_mm(0.0),
+            right: Length::from_mm(0.0),
+            bottom: Length::from_mm(0.0),
+            left: Length::from_mm(0.0),
+        }
+    }
+}
+
+impl Default for GridPadding {
+    fn default() -> Self {
+        Self::none()
+    }
+}
+
+/// The rectangle the grid occupies in page mm: the work area inset by the padding.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct GridArea {
+    /// The inset's left edge.
+    pub left: f64,
+    /// The inset's top edge.
+    pub top: f64,
+    /// The inset's width.
+    pub width: f64,
+    /// The inset's height.
+    pub height: f64,
+}
+
+impl GridArea {
+    /// The work area `size` inset by `padding`; each side is read as at most half the extent, so
+    /// the two sides of an axis never cross.
+    #[must_use]
+    pub fn of(size: DocumentSize, padding: GridPadding) -> Self {
+        let inset = |mm: Length, extent: f64| mm.as_mm().clamp(0.0, extent / 2.0);
+        let (width, height) = (size.width.as_mm(), size.height.as_mm());
+        let (left, right) = (inset(padding.left, width), inset(padding.right, width));
+        let (top, bottom) = (inset(padding.top, height), inset(padding.bottom, height));
+        Self {
+            left,
+            top,
+            width: width - left - right,
+            height: height - top - bottom,
+        }
+    }
+}
+
 /// The parameters of an engraved grid that the layout needs.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GridSpec {
@@ -88,6 +153,8 @@ pub struct GridSpec {
     pub origin_x: Length,
     /// The grid's origin offset from the corner, along Y.
     pub origin_y: Length,
+    /// The inset from each bed edge; the origin corner and the tapes count from the inset.
+    pub padding: GridPadding,
 }
 
 /// A tick of a tape: a short or long mark from the edge into the work area.
@@ -130,6 +197,28 @@ pub struct GridLayout {
     pub major: Vec<LineSegment>,
     /// The tapes that are on.
     pub tapes: Vec<Tape>,
+    /// The rectangle the lines and tapes lie in: the work area inset by the padding.
+    pub area: GridArea,
+}
+
+impl GridLayout {
+    /// Moves every point by (`dx`, `dy`) mm.
+    fn shift(&mut self, dx: f64, dy: f64) {
+        let by = |p: &mut Point| *p = Point::new(p.x + dx, p.y + dy);
+        for line in self.minor.iter_mut().chain(self.major.iter_mut()) {
+            by(&mut line.start);
+            by(&mut line.end);
+        }
+        for tape in &mut self.tapes {
+            for tick in &mut tape.ticks {
+                by(&mut tick.start);
+                by(&mut tick.end);
+            }
+            for number in &mut tape.numbers {
+                by(&mut number.at);
+            }
+        }
+    }
 }
 
 /// One axis of the work area, counted from the origin corner: `far` when the corner lies at the
@@ -171,10 +260,14 @@ impl Axis {
 pub fn layout(spec: GridSpec, work_area: DocumentSize) -> GridLayout {
     let spacing = spec.spacing.as_mm().max(MIN_SPACING_MM);
     let major = i64::from(spec.major_every.max(1));
-    let (width, height) = (work_area.width.as_mm(), work_area.height.as_mm());
+    let area = GridArea::of(work_area, spec.padding);
+    let (width, height) = (area.width, area.height);
     let x = axis(spec.corner, true, width, spec.origin_x);
     let y = axis(spec.corner, false, height, spec.origin_y);
-    let mut out = GridLayout::default();
+    let mut out = GridLayout {
+        area,
+        ..GridLayout::default()
+    };
     for k in x.indices(spacing) {
         let at = x.page(x.distance(k, spacing));
         let line = LineSegment {
@@ -200,6 +293,10 @@ pub fn layout(spec: GridSpec, work_area: DocumentSize) -> GridLayout {
         if spec.tapes.has(edge) {
             out.tapes.push(tape(edge, x, y, width, height));
         }
+    }
+    // Everything above was laid out from the inset's own corner; the padding moves it into place.
+    if area.left != 0.0 || area.top != 0.0 {
+        out.shift(area.left, area.top);
     }
     out
 }
@@ -273,22 +370,20 @@ fn edge_point(edge: TapeEdge, along: f64, inward: f64, width: f64, height: f64) 
 pub struct Lattice {
     origin: Point,
     spacing: f64,
-    width: f64,
-    height: f64,
+    area: GridArea,
 }
 
 impl Lattice {
     /// The lattice of `spec` over `work_area`, in page coordinates.
     #[must_use]
     pub fn new(spec: GridSpec, work_area: DocumentSize) -> Self {
-        let (width, height) = (work_area.width.as_mm(), work_area.height.as_mm());
-        let x = axis(spec.corner, true, width, spec.origin_x);
-        let y = axis(spec.corner, false, height, spec.origin_y);
+        let area = GridArea::of(work_area, spec.padding);
+        let x = axis(spec.corner, true, area.width, spec.origin_x);
+        let y = axis(spec.corner, false, area.height, spec.origin_y);
         Self {
-            origin: Point::new(x.page(x.origin), y.page(y.origin)),
+            origin: Point::new(area.left + x.page(x.origin), area.top + y.page(y.origin)),
             spacing: spec.spacing.as_mm().max(MIN_SPACING_MM),
-            width,
-            height,
+            area,
         }
     }
 
@@ -297,8 +392,18 @@ impl Lattice {
     #[must_use]
     pub fn nearest(&self, p: Point) -> Point {
         Point::new(
-            snap_axis(p.x, self.origin.x, self.spacing, self.width),
-            snap_axis(p.y, self.origin.y, self.spacing, self.height),
+            snap_axis(
+                p.x - self.area.left,
+                self.origin.x - self.area.left,
+                self.spacing,
+                self.area.width,
+            ) + self.area.left,
+            snap_axis(
+                p.y - self.area.top,
+                self.origin.y - self.area.top,
+                self.spacing,
+                self.area.height,
+            ) + self.area.top,
         )
     }
 }
@@ -333,6 +438,7 @@ mod tests {
             tapes: TapeEdges::all(),
             corner,
             origin_x: Length::from_mm(0.0),
+            padding: GridPadding::none(),
             origin_y: Length::from_mm(0.0),
         }
     }
@@ -437,6 +543,108 @@ mod tests {
         assert_eq!(
             lattice.nearest(Point::new(-4.0, 60.0)),
             Point::new(0.0, 50.0)
+        );
+    }
+
+    /// A 100 x 80 bed with padding top 10, right 5, bottom 20, left 15 and a 10 mm grid.
+    fn padded(corner: OriginCorner) -> GridSpec {
+        let mut grid = spec(10.0, 5, corner);
+        grid.padding = GridPadding {
+            top: Length::from_mm(10.0),
+            right: Length::from_mm(5.0),
+            bottom: Length::from_mm(20.0),
+            left: Length::from_mm(15.0),
+        };
+        grid
+    }
+
+    /// `specs/fr9h-bed-ruler-label-clipping` criterion 10: lines and tapes lie inside the inset,
+    /// the origin counts from the inset corner, the band's outer edge is the inset line.
+    #[test]
+    fn padding_keeps_the_lines_and_the_tapes_inside_the_inset_from_its_own_corner() {
+        let lay = layout(padded(OriginCorner::BottomLeft), area(100.0, 80.0));
+        assert_eq!(
+            lay.area,
+            GridArea {
+                left: 15.0,
+                top: 10.0,
+                width: 80.0,
+                height: 50.0
+            }
+        );
+        let all: Vec<LineSegment> = lay.minor.iter().chain(&lay.major).copied().collect();
+        let mut xs = vertical(&all);
+        xs.sort_by(f64::total_cmp);
+        // Vertical lines every 10 mm from the left inset: 15, 25, ..., 95.
+        assert_eq!(xs.first(), Some(&15.0));
+        assert_eq!(xs.last(), Some(&95.0));
+        assert_eq!(xs.len(), 9);
+        for line in all.iter().filter(|l| (l.start.x - l.end.x).abs() < 1e-9) {
+            assert_eq!((line.start.y, line.end.y), (10.0, 60.0), "inside the inset");
+        }
+        // The origin is the bottom left corner of the inset: horizontal lines at 60, 50, ..., 10.
+        let mut ys: Vec<f64> = all
+            .iter()
+            .filter(|l| (l.start.y - l.end.y).abs() < 1e-9)
+            .map(|l| l.start.y)
+            .collect();
+        ys.sort_by(f64::total_cmp);
+        assert_eq!(ys, [10.0, 20.0, 30.0, 40.0, 50.0, 60.0]);
+        let tape = |edge| lay.tapes.iter().find(|t| t.edge == edge).unwrap();
+        // The top tape's ticks start on the inset line (y 10), the bottom tape's on y 60.
+        assert!(tape(TapeEdge::Top).ticks.iter().all(|t| t.start.y == 10.0));
+        assert!(
+            tape(TapeEdge::Bottom)
+                .ticks
+                .iter()
+                .all(|t| t.start.y == 60.0)
+        );
+        assert!(tape(TapeEdge::Left).ticks.iter().all(|t| t.start.x == 15.0));
+        assert!(
+            tape(TapeEdge::Right)
+                .ticks
+                .iter()
+                .all(|t| t.start.x == 95.0)
+        );
+        // The number 0 of the bottom tape stands at the inset's corner, not the bed's.
+        let first = tape(TapeEdge::Bottom)
+            .numbers
+            .iter()
+            .find(|n| n.mm == 0)
+            .unwrap();
+        assert_eq!(first.at.x, 15.0);
+    }
+
+    #[test]
+    fn a_padding_beyond_half_the_bed_reads_as_half_and_the_lattice_snaps_inside_the_inset() {
+        let mut grid = padded(OriginCorner::TopLeft);
+        grid.padding.left = Length::from_mm(900.0);
+        let lay = layout(grid, area(100.0, 80.0));
+        assert_eq!(lay.area.left, 50.0);
+        assert!(lay.area.width >= 0.0);
+        let lattice = Lattice::new(padded(OriginCorner::TopLeft), area(100.0, 80.0));
+        // Origin at the inset's top left (15, 10); a point on the bed edge snaps inside.
+        assert_eq!(
+            lattice.nearest(Point::new(0.0, 0.0)),
+            Point::new(15.0, 10.0)
+        );
+        assert_eq!(
+            lattice.nearest(Point::new(32.0, 24.0)),
+            Point::new(35.0, 20.0)
+        );
+    }
+
+    #[test]
+    fn no_padding_gives_the_layout_of_before() {
+        let lay = layout(spec(10.0, 5, OriginCorner::BottomLeft), area(100.0, 80.0));
+        assert_eq!(
+            lay.area,
+            GridArea {
+                left: 0.0,
+                top: 0.0,
+                width: 100.0,
+                height: 80.0
+            }
         );
     }
 }

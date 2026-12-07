@@ -26,6 +26,8 @@ mod jobs;
 mod keys;
 mod labels;
 mod lock;
+#[cfg(test)]
+mod padding_tests;
 mod params;
 mod placed;
 mod placement;
@@ -36,6 +38,7 @@ mod sets;
 mod shape;
 mod slots;
 mod snap;
+mod tape_box;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

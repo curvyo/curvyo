@@ -59,8 +59,9 @@ impl WasmSession {
             .is_some_and(|id| self.session.set_fixture_visible(id, visible))
     }
 
-    /// A length field of the grid `id` in mm: `spacing_mm`, `origin_x_mm`, `origin_y_mm`
-    /// (criterion 15). Holder, clamp, stop and screw are sized on the canvas.
+    /// A length field of the grid `id` in mm: `spacing_mm`, `origin_x_mm`, `origin_y_mm` or one of
+    /// the four paddings `padding_top_mm`, `padding_right_mm`, `padding_bottom_mm`,
+    /// `padding_left_mm` (criterion 15; `0` padding removes its key). Holder, clamp, stop and screw are sized on the canvas.
     pub fn set_fixture_length(&mut self, id: &str, key: &str, mm: f64) -> bool {
         self.part(id).is_some_and(|id| {
             self.session

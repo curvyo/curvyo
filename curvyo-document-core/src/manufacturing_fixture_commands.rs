@@ -51,6 +51,8 @@ pub const SET_GRID_MAJOR_COMMIT_LABEL: &str = "set_grid_major";
 pub const SET_TAPE_EDGE_COMMIT_LABEL: &str = "set_tape_edge";
 /// The label of the grid's Origin X or Y field.
 pub const SET_GRID_ORIGIN_COMMIT_LABEL: &str = "set_grid_origin";
+/// The label of one of the grid's four Padding fields.
+pub const SET_GRID_PADDING_COMMIT_LABEL: &str = "set_grid_padding";
 /// The label of a fixture's move.
 pub const MOVE_FIXTURE_COMMIT_LABEL: &str = "move_fixture";
 /// The label of a fixture's turn.

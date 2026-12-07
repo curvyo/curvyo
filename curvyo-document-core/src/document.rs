@@ -1154,7 +1154,17 @@ impl DocumentVersion {
 /// reads 25, an unknown flute form reads Straight, a spindle minimum above the maximum reads 0,
 /// each with a notice; nothing is rewritten on read. Goldens (in `curvyo-editor-wasm`):
 /// `cnc_page_v106.curvyo`, `cnc_page_damaged_v106.curvyo`.
-pub const CURRENT_FORMAT_VERSION: u32 = 106;
+///
+/// Version 107 (`specs/fr9h-bed-ruler-label-clipping` slice 2, criteria 9 to 12; **the number is
+/// the next free one at merge**): an engraved-grid fixture's params may hold `padding_top_mm`,
+/// `padding_right_mm`, `padding_bottom_mm` and `padding_left_mm`, each a number of 0 to 10,000
+/// (written only when non-zero; absent reads 0). Opaque here and read by the laser extension
+/// (`grid_spec`). A build that stops at 106 ignores the keys and would draw, snap to and number
+/// the grid over the whole bed, so this build's files are refused there by version; a file of 106
+/// or lower opens with all four 0 and nothing is written on open. A damaged value reads 0 with a
+/// notice; a value above half the bed's extent reads as that half. Golden (in
+/// `curvyo-editor-wasm`): `fixtures_grid_padding_v107.curvyo`.
+pub const CURRENT_FORMAT_VERSION: u32 = 107;
 
 /// How many decoded container values a document's Loro state keeps for reads (Loro's default is
 /// 2048). A project of 26 000 nodes has more containers than that, and a read of every object

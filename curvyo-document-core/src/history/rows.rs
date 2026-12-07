@@ -170,6 +170,7 @@ const DOCUMENT_LEVEL_LABELS: &[&str] = &[
     "set_grid_major",
     "set_tape_edge",
     "set_grid_origin",
+    "set_grid_padding",
     "rename_slot",
     "set_slot_shape",
     "set_slot_position",

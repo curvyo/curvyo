@@ -196,12 +196,11 @@ impl Session {
         let page = &fixtures.page;
         let grid = self.fixtures.grid_cache.layout(spec, page.size);
         if part == FixturePart::GridTapes {
-            let (w, h) = (page.size.width.as_mm(), page.size.height.as_mm());
             return PartGeometry {
                 outlines: grid
                     .tapes
                     .iter()
-                    .map(|tape| band(tape.edge, page.origin, w, h).0.to_vec())
+                    .map(|tape| band(tape.edge, page.origin, grid.area).0.to_vec())
                     .collect(),
                 closed: true,
             };

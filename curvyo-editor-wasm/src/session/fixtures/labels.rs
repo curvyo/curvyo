@@ -2,7 +2,7 @@
 //! §5.1, §5.2; `specs/0113-fixture-sets-and-pins` criterion 32): tape numbers, names, the tag of
 //! the selected fixture and the lock badge, at screen coordinates in CSS px.
 
-use curvyo_document_core::{Page, Point, Vec2};
+use curvyo_document_core::{Page, Point};
 use curvyo_laser_core::{GridSpec, TapeEdge};
 use serde::Serialize;
 
@@ -10,6 +10,7 @@ use super::super::Session;
 use super::draw::slot_label_fits;
 use super::placed::PlacedFixture;
 use super::shape::Shape;
+use super::tape_box::{Mapping, fitting_numbers};
 
 /// A text over the canvas the host places in the DOM: a tape number, a fixture's or a slot's
 /// name, or the tag of the selected fixture, at screen coordinates in CSS px.
@@ -132,25 +133,27 @@ impl Session {
         out
     }
 
-    /// The tape numbers of the grid `spec` on `page` at every `step` mm, each on its edge.
+    /// The tape numbers of the grid `spec` on `page` at every `step` mm, each on its edge, left
+    /// out when their text box does not fit the frame and the bands (`specs/fr9h` criteria 1 to
+    /// 4). A label's position is the top left corner of its box.
     fn tape_labels(&self, spec: GridSpec, page: &Page, step: i64) -> Vec<FixtureLabel> {
         let view = self.view();
-        let to_document = Vec2::new(page.origin.x, page.origin.y);
         let grid = self.fixtures.grid_cache.layout(spec, page.size);
-        let mut out = Vec::new();
-        for tape in &grid.tapes {
-            for number in tape.numbers.iter().filter(|n| n.mm.rem_euclid(step) == 0) {
-                let (x, y) = view.document_to_screen(number.at.translated(to_document));
-                out.push(FixtureLabel {
-                    kind: "tape",
-                    text: number.mm.to_string(),
-                    x,
-                    y,
-                    edge: Some(edge_name(tape.edge)),
-                });
-            }
-        }
-        out
+        let at = Mapping {
+            scale: view.scale(),
+            left: view.document_to_screen(page.origin).0,
+            top: view.document_to_screen(page.origin).1,
+        };
+        fitting_numbers(&grid, at, step)
+            .into_iter()
+            .map(|n| FixtureLabel {
+                kind: "tape",
+                text: n.text,
+                x: n.boxed.left,
+                y: n.boxed.top,
+                edge: Some(edge_name(n.edge)),
+            })
+            .collect()
     }
 
     /// The lock badge of the locked job fixture `fixture`, outside its box's upper left corner.
@@ -182,6 +185,8 @@ fn tag(fixture: &PlacedFixture, x: f64, y: f64) -> FixtureLabel {
 
 #[cfg(test)]
 mod tests {
+    use super::super::add_fixture;
+    use super::super::tests::laser;
     use super::number_step;
 
     #[test]
@@ -191,5 +196,23 @@ mod tests {
         assert_eq!(number_step(0.3), 200);
         assert_eq!(number_step(0.1), 500);
         assert_eq!(number_step(0.05), 1000);
+    }
+
+    /// Criterion 1 at session level: the number at the far end of the bottom tape is not in the
+    /// label data of a laser page, the one at the origin is, and the label is the box's corner.
+    #[test]
+    fn the_session_leaves_out_the_number_that_sticks_out_of_the_frame() {
+        let mut s = laser();
+        add_fixture(&mut s, "grid").unwrap();
+        s.clear_fixture_selection();
+        let width = s.active_page().size.width.as_mm();
+        let bottom: Vec<String> = s
+            .fixture_labels()
+            .into_iter()
+            .filter(|l| l.kind == "tape" && l.edge == Some("bottom"))
+            .map(|l| l.text)
+            .collect();
+        assert!(bottom.contains(&"0".to_owned()));
+        assert!(!bottom.contains(&format!("{width}")), "{bottom:?}");
     }
 }

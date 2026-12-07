@@ -1,8 +1,8 @@
 # Bed ruler labels stay inside the frame: tape numbers that would stick out are left out
 
-Status: Slice 1 built (PR #639); slice 2 Draft
+Status: Slices 1 and 2 Done (PR #639). Frage 9xq3 answered A (customer, 2026-12-08).
 Priority: Should
-Origin: Customer (2026-12-07, with a screenshot of a laser page with its bed grid, translated: "on the laser with grid the last numbers stick out. That should not happen. Just leave them out. The grid may also need padding, adjustable separately for all sides."). Slice 2 (padding) is only a "possibly" of the customer and waits for Frage 9xq3. Related: `0102` criterion 17 (the tapes, Done, PR #313), `0015` criterion 7 (the same rule for the canvas rulers), `0090` (origin corner).
+Origin: Customer (2026-12-07, with a screenshot of a laser page with its bed grid, translated: "on the laser with grid the last numbers stick out. That should not happen. Just leave them out. The grid may also need padding, adjustable separately for all sides."). Slice 2 (padding) was a "possibly" of the customer; Frage 9xq3 was answered A on 2026-12-08, so it is built. Related: `0102` criterion 17 (the tapes, Done, PR #313), `0015` criterion 7 (the same rule for the canvas rulers), `0090` (origin corner).
 
 ## User value
 
@@ -25,13 +25,13 @@ As a maker who lays out parts on my laser's bed grid I want the numbers on the b
 7. Given a tape switched off, then it has neither ticks nor numbers, as before.
 8. Test: in `curvyo-editor-wasm` (session test of `fixture_labels`, label layout as data, no pixels): for each of the four origin corners, the 16 on/off combinations of the tapes, zooms of 5 %, 25 %, 100 % and 800 % and bed sizes 400 x 300, 600 x 400 and 20 x 20 mm, no returned tape label has a box outside the frame or inside another tape's band; plus the example of criterion 5 and the 12 numbers of criterion 6 as exact lists. Pure text-box arithmetic (a function over anchor, edge and text width) in `curvyo-laser-core` or the session, tested without a canvas. The frontend only draws what the data lists (no clipping logic in TypeScript).
 
-## Slice 2: grid padding per side (Customer said "possibly"; not Ready until Frage 9xq3 is answered)
+## Slice 2: grid padding per side (Customer said "possibly"; Frage 9xq3 answered A, 2026-12-08; Done)
 
-**One-line meaning (Proposal, to confirm):** the padding of a grid is a distance from each bed edge (top, right, bottom, left, in mm, default 0) inside which the engraved grid draws nothing: its lines and its tapes start inside the inset, and the page frame stays the bed.
+**One-line meaning (confirmed by Frage 9xq3 A):** the padding of a grid is a distance from each bed edge (top, right, bottom, left, in mm, default 0) inside which the engraved grid draws nothing: its lines and its tapes start inside the inset, and the page frame stays the bed.
 
-9. Given the grid row in the Fixtures block (`0102` criterion 15), then it has four fields **Padding** top, right, bottom, left, each 0 to half the bed size in mm (default 0, so every existing file looks the same); a value outside the range is set to the nearest limit with a notice (the `0026` pattern); each change is one undo step labelled "Set grid padding".
+9. Given the grid row in the Fixtures block (`0102` criterion 15), then it has four fields **Padding** top, right, bottom, left, each 0 to half the bed's extent on that axis in mm (default 0, so every existing file looks the same); a value outside the range is set to the nearest limit with a notice that names the range ("Padding top is 0 to 150 mm. Set to 150 mm.", the `0026` pattern); each change is one undo step labelled "Set grid padding". **(Proposal, lead)** In the Fixtures block the four fields are in a folded second line of the grid row (a "Padding" disclosure, open only while a side is not 0), because four more fields do not fit the row; no hint text.
 10. Given a padding, then the grid lines and the tape bands run inside the frame inset by the four values (the bands' outer edge lies on the inset line; a tape on an edge with padding is drawn at the inset, not on the frame), the grid origin counts from the inset corner as before plus Origin X and Y, and the label rule of slice 1 is evaluated against the inset frame as well.
-11. Given a saved file, then the four values are stored with the grid fixture (additive, `format_version` change decided by the architect, golden file `fixtures_grid_padding_v<next free at merge>.curvyo`); a file without them opens with all four 0 and writes nothing on open.
+11. Given a saved file, then the four values are stored with the grid fixture (**(Proposal, lead)** additive keys `padding_top_mm`, `padding_right_mm`, `padding_bottom_mm`, `padding_left_mm` in the grid fixture's params, written only while non-zero, `format_version` 107 as the next free number at merge, golden `fixtures_grid_padding_v107.curvyo`); a file without them opens with all four 0 and writes nothing on open.
 12. Given the padding, then it is not the machine profile's, not a new page kind and not an output limit: it changes only what the engraved grid draws and snaps to (`0102` snapping), never where a job may place or cut.
 
 ## Out of scope
@@ -45,6 +45,7 @@ As a maker who lays out parts on my laser's bed grid I want the numbers on the b
 | Spec | Criterion | Was | Now |
 |---|---|---|---|
 | `0102` | 17 | numbers 0, 50, ..., 600 on a 600 mm tape (13) | only numbers that fit inside the frame and outside other bands (12 in the example); ticks unchanged |
+| `0102` | 15 | the grid row: Spacing, Major every, Tapes on, Origin X, Origin Y | plus four Padding fields in a folded second line (slice 2; default 0, so no existing grid changes) |
 
 ## Open customer questions
 
@@ -55,7 +56,8 @@ Checked first: the machine profile (`0026`) and the laser page (`0093`, `0098`, 
 - C: not now; slice 1 only. (Reusing an existing setting is not possible: none exists.)
 Recommendation: A (matches "the grid may need padding", smallest change, adjustable per grid, existing files unchanged).
 Default if unanswered: C; slice 1 is built and slice 2 stays Draft. Slice 1 does not wait for this answer.
+Answer: **A** (customer, 2026-12-08).
 
 ## Links
 
-Requirements: R-MFG-007. Parent: `specs/0102-laser-fixtures/`. Depends on: `0102`, `0090`. PR: -
+Requirements: R-MFG-007. Parent: `specs/0102-laser-fixtures/`. Depends on: `0102`, `0090`. PR: #639

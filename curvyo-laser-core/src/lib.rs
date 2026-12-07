@@ -358,9 +358,9 @@ pub use fixture_grid::{
 };
 pub use fixture_kind::{
     FixtureKind, KIND_PREFIX, MAJOR_EVERY_RANGE, MmRange, ScrewPart, SlotShape, StopPart,
-    board_side_range, grid_spacing_range, origin_offset_range, pin_diameter_range, screw_diameters,
-    screw_head_range, screw_thread_range, slot_size_range, stop_leg_range, stop_legs,
-    stop_thickness_range,
+    board_side_range, grid_spacing_range, origin_offset_range, padding_limit, padding_range,
+    pin_diameter_range, screw_diameters, screw_head_range, screw_thread_range, slot_size_range,
+    stop_leg_range, stop_legs, stop_thickness_range,
 };
 pub use fixture_marks::{Circle, Line, MarkLines, centre_marks};
 pub use fixture_part::{FixturePart, job_parts};
@@ -372,7 +372,8 @@ pub use fixture_stored::{
     screw_spec, translation_part,
 };
 pub use grid_layout::{
-    GridLayout, GridSpec, Lattice, Number, Tape, TapeEdge, TapeEdges, Tick, layout,
+    GridArea, GridLayout, GridPadding, GridSpec, Lattice, Number, TAPE_BAND_MM, Tape, TapeEdge,
+    TapeEdges, Tick, layout,
 };
 pub use library_merge::{merge_machine_record, merge_material_record};
 pub use machine_profile::{

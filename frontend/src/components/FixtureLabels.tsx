@@ -41,22 +41,12 @@ function readFixtureLabels(text: string): FixtureLabel[] {
   }
 }
 
-/** Where the text sits against its anchor: tape numbers lie on the inner side of their band. */
+/** Where the text sits against its anchor; a tape number is placed by the session itself. */
 function placement(label: FixtureLabel): { transform: string; color: string } {
   if (label.kind === "tape") {
     const color = "var(--ruler-label)";
-    switch (label.edge) {
-      case "bottom":
-        return { transform: "translate(2px, calc(-100% - 1px))", color };
-      case "top":
-        return { transform: "translate(2px, 1px)", color };
-      case "left":
-        return { transform: "translate(2px, -50%)", color };
-      case "right":
-        return { transform: "translate(calc(-100% - 2px), -50%)", color };
-      default:
-        return { transform: "translate(-50%, -50%)", color };
-    }
+    // The session sends the top left corner of the number's box (`fixtures/tape_box.rs`).
+    return { transform: "none", color };
   }
   const color = "var(--toolbar-icon)";
   // The selected fixture's tag stands above its box's corner (`ux-notes.md` section 6.3).

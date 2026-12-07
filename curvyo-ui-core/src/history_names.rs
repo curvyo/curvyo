@@ -43,6 +43,7 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("set_grid_major", "Set grid major"),
     ("set_tape_edge", "Set tape edge"),
     ("set_grid_origin", "Set grid origin"),
+    ("set_grid_padding", "Set grid padding"),
     ("rename_slot", "Rename slot"),
     ("set_slot_shape", "Set slot shape"),
     ("set_slot_position", "Set slot position"),

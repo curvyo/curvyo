@@ -709,10 +709,11 @@ fn ac17_only_the_bottom_tape_gives_its_numbers_every_50_mm() {
         .filter(|l| l.y > 0.0)
         .map(|l| l.text.clone())
         .collect();
-    // The generic laser is 400 mm wide: 0, 50, ..., 400 mm.
+    // The generic laser is 400 mm wide: 0, 50, ..., 350 mm; the 400 would stick out of the
+    // frame and is left out (`specs/fr9h-bed-ruler-label-clipping` criterion 6).
     assert_eq!(
         bottom,
-        ["0", "50", "100", "150", "200", "250", "300", "350", "400"]
+        ["0", "50", "100", "150", "200", "250", "300", "350"]
     );
 }
 
@@ -1217,6 +1218,7 @@ mod budgets {
             corner: curvyo_document_core::OriginCorner::BottomLeft,
             origin_x: Length::from_mm(0.0),
             origin_y: Length::from_mm(0.0),
+            padding: curvyo_laser_core::GridPadding::none(),
         };
         let (g, cost) =
             cpu_time::cpu_time_of(|| layout(spec, DocumentSize::from_mm(1000.0, 1000.0)));

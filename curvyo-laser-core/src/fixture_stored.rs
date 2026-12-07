@@ -9,11 +9,11 @@ use serde_json::Value;
 use crate::fixture_grid::{GridCounts, MAX_GRID_COUNT, mark_range, spacing_range};
 use crate::fixture_kind::{
     FixtureKind, MAJOR_EVERY_RANGE, MmRange, SlotShape, board_side_range, grid_spacing_range,
-    origin_offset_range, pin_diameter_range, screw_head_range, screw_thread_range, slot_size_range,
-    stop_leg_range, stop_thickness_range,
+    origin_offset_range, padding_range, pin_diameter_range, screw_head_range, screw_thread_range,
+    slot_size_range, stop_leg_range, stop_thickness_range,
 };
 use crate::fixture_slot::Slot;
-use crate::grid_layout::{GridSpec, TapeEdges};
+use crate::grid_layout::{GridPadding, GridSpec, TapeEdges};
 
 /// The stored text of a rectangle slot's shape.
 pub const SLOT_RECT: &str = "rect";
@@ -200,6 +200,17 @@ pub fn grid_spec(params: &StoredParams, corner: OriginCorner) -> (GridSpec, usiz
         },
     };
     let (tapes, tape_damage) = read_tapes(params.get("tapes"));
+    let mut side = |key: &str| {
+        let (value, damage) = length(params, key, padding_range());
+        damaged += damage;
+        value
+    };
+    let padding = GridPadding {
+        top: side("padding_top_mm"),
+        right: side("padding_right_mm"),
+        bottom: side("padding_bottom_mm"),
+        left: side("padding_left_mm"),
+    };
     let spec = GridSpec {
         spacing,
         major_every,
@@ -207,6 +218,7 @@ pub fn grid_spec(params: &StoredParams, corner: OriginCorner) -> (GridSpec, usiz
         corner,
         origin_x,
         origin_y,
+        padding,
     };
     (spec, damaged + tape_damage)
 }
@@ -415,5 +427,21 @@ mod tests {
         ] {
             assert_eq!(read_slot(&stored(broken.clone())), None, "{broken}");
         }
+    }
+
+    /// `specs/fr9h-bed-ruler-label-clipping` criterion 11: absent padding reads 0 without damage,
+    /// a stored one reads as it is, and a value that is not a number in range reads 0 and counts.
+    #[test]
+    fn a_grids_padding_reads_zero_when_absent_and_counts_a_damaged_value() {
+        let (spec, damaged) = grid_spec(&stored(serde_json::json!({})), OriginCorner::BottomLeft);
+        assert_eq!((spec.padding, damaged), (GridPadding::none(), 0));
+        let params = stored(serde_json::json!({
+            "padding_top_mm": 12.5, "padding_left_mm": "wide", "padding_right_mm": -4.0
+        }));
+        let (spec, damaged) = grid_spec(&params, OriginCorner::BottomLeft);
+        assert_eq!(spec.padding.top, Length::from_mm(12.5));
+        assert_eq!(spec.padding.left, Length::from_mm(0.0));
+        assert_eq!(spec.padding.right, Length::from_mm(0.0));
+        assert_eq!(damaged, 2);
     }
 }

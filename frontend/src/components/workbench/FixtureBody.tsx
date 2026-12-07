@@ -1,4 +1,5 @@
-import { Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 
 import { SlotGlyph } from "@/components/workbench/FixtureGlyphs";
 import { NumberField, TextField } from "@/components/workbench/FixtureFields";
@@ -10,7 +11,7 @@ import { MAX_SLOTS, slotCountText } from "@/lib/fixtureRows";
 import { fixtureArmStatus, removedStatus } from "@/lib/fixtureSets";
 import type { FixtureRow, SlotRow } from "@/lib/fixturesView";
 import { Button } from "@/components/ui/button";
-import { SEGMENT_ITEM, SEGMENT_STRIP, GLYPH } from "@/components/ui/looks";
+import { SEGMENT_ITEM, SEGMENT_STRIP, GLYPH, SMALL_GLYPH } from "@/components/ui/looks";
 import { Tooltip } from "@/components/ui/tooltip";
 
 /**
@@ -38,6 +39,34 @@ export function FixtureBody({
   if (row.kind === "holder") return <HolderFields row={row} selectedSlot={selectedSlot} api={api} arm={arm} locked={locked} />;
   if (row.kind === "pin" || row.kind === "screw") return <PinScrewBody row={row} api={api} readOnly={readOnly} />;
   return null;
+}
+
+/** The grid's four Padding fields in the row's expandable second line (`specs/fr9h` criterion 9):
+ * folded unless a side is not 0, so a grid without padding shows one line more only. */
+function PaddingFields({ row, grid, api, locked }: { row: FixtureRow; grid: NonNullable<FixtureRow["grid"]>; api: FixturesApi; locked: boolean }) {
+  const sides: Array<[string, string, number]> = [
+    ["Padding top", "padding_top_mm", grid.paddingTopMm],
+    ["Padding right", "padding_right_mm", grid.paddingRightMm],
+    ["Padding bottom", "padding_bottom_mm", grid.paddingBottomMm],
+    ["Padding left", "padding_left_mm", grid.paddingLeftMm],
+  ];
+  const [open, setOpen] = useState(() => sides.some(([, , mm]) => mm !== 0));
+  return (
+    <div className="flex flex-col gap-1.5">
+      <button
+        type="button"
+        aria-expanded={open}
+        className="flex h-7 items-center gap-1 text-[11px] font-semibold text-[var(--panel-muted-fg)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:min-h-9"
+        onClick={() => setOpen(!open)}
+      >
+        {open ? <ChevronDown {...SMALL_GLYPH} aria-hidden /> : <ChevronRight {...SMALL_GLYPH} aria-hidden />}
+        Padding
+      </button>
+      {open
+        ? sides.map(([label, key, mm]) => <NumberField key={key} fill readOnly={locked} label={label} unit="mm" value={mm} onCommit={(value) => api.setLength(row.id, key, value)} />)
+        : null}
+    </div>
+  );
 }
 
 function GridFields({ row, grid, api, locked }: { row: FixtureRow; grid: NonNullable<FixtureRow["grid"]>; api: FixturesApi; locked: boolean }) {
@@ -76,6 +105,7 @@ function GridFields({ row, grid, api, locked }: { row: FixtureRow; grid: NonNull
       )}
       <NumberField fill readOnly={locked} label="Origin X" unit="mm" value={grid.originXMm} onCommit={(mm) => api.setLength(row.id, "origin_x_mm", mm)} />
       <NumberField fill readOnly={locked} label="Origin Y" unit="mm" value={grid.originYMm} onCommit={(mm) => api.setLength(row.id, "origin_y_mm", mm)} />
+      <PaddingFields row={row} grid={grid} api={api} locked={locked} />
     </div>
   );
 }

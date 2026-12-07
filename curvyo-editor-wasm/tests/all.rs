@@ -488,6 +488,8 @@ mod fixture_jobs_gaps_0103;
 mod fixture_jobs_view_contract;
 #[path = "fixture_sets_view_contract.rs"]
 mod fixture_sets_view_contract;
+#[path = "fixtures_grid_padding_v107.rs"]
+mod fixtures_grid_padding_v107;
 #[path = "fixtures_view_contract.rs"]
 mod fixtures_view_contract;
 #[path = "font_library_session.rs"]
