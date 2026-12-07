@@ -277,7 +277,15 @@ function Editor() {
   // The Generators tool's bar (`specs/0141-parametric-generators`).
   const generatorKinds = useGeneratorKinds(editor);
   const boxFromPath = useBoxFromPath(editor);
-  const gridBar = testGrid.view !== null && (editor.tool === "test-grid" || (editor.tool === "select" && testGrid.view.group !== null));
+  // The grid's bar is the Test grid tool's alone; a selected grid shows the Select bar and the
+  // Style tab's Test grid block (`specs/0112` revision 2026-12-07, criterion 34).
+  const gridBar = testGrid.view !== null && editor.tool === "test-grid";
+  // "New material" of the bar and of the block: the Materials tab opens on its form.
+  const openMaterialForm = (grid: string) => {
+    materials.openForm(grid);
+    panelOpen.setOpen(true);
+    documentPanel.pressTab("materials");
+  };
   // The Test cut bar of a selected test cut on an HPGL plotter page (`specs/0159` UX 21.3).
   const testCutView = useMemo<TestCutView | null>(() => {
     void syncRevision;
@@ -446,11 +454,7 @@ function Editor() {
             <TestGridBar
               tool={testGrid}
               view={testGrid.view}
-              onNewMaterial={(grid) => {
-                materials.openForm(grid);
-                panelOpen.setOpen(true);
-                documentPanel.pressTab("materials");
-              }}
+              onNewMaterial={openMaterialForm}
               onReturnFocus={() => editor.containerRef.current?.focus()}
             />
           ) : null}
@@ -821,6 +825,8 @@ function Editor() {
           operationTools={operationTools}
           materials={materials}
           output={output}
+          testGrid={testGrid}
+          onNewMaterial={openMaterialForm}
         />
       </div>
       <PenProbe />
