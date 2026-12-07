@@ -76,6 +76,88 @@ const CORNERS = [
 /** Update pages ignores presses for its first 400 ms (UX unify 4.5). */
 const FOLLOW_GUARD_MS = 400;
 
+/** A field greyed in place at 40 % with its cause, its value kept (`specs/0118` W62). */
+function GreyedFieldLine({ field, greyed }: { field: MachineField; greyed: string }) {
+  return (
+    <Tooltip side="left" content={<><div>{field.label}</div><div className="text-muted-foreground">{greyed}</div></>}>
+      <div aria-disabled="true" aria-description={greyed} className={`${PLAIN_LINE} opacity-40`}>
+        <span className="truncate text-[var(--panel-muted-fg)]">{field.label}</span>
+        <span className="shrink-0 tabular-nums text-[var(--toolbar-icon)]">
+          {plainValue(field.value)}
+          {field.unit && field.kind !== "switch" ? ` ${field.unit}` : ""}
+        </span>
+      </div>
+    </Tooltip>
+  );
+}
+
+/** A read-only value ("Output HPGL") is a 12 px plain line, as the lines beside it (UX review
+ * 2026-12 R4). */
+function TextFieldLine({ field }: { field: MachineField }) {
+  return (
+    <div className={PLAIN_LINE}>
+      <span className="truncate text-[var(--panel-muted-fg)]">{field.label}</span>
+      <span className="shrink-0 tabular-nums text-[var(--toolbar-icon)]">
+        {plainValue(field.value)}
+        {field.unit && field.value ? ` ${field.unit}` : ""}
+      </span>
+    </div>
+  );
+}
+
+/** A switch of the machine, with where its value came from. */
+function SwitchField({ field, set, onReturnFocus }: { field: MachineField; set: (text: string) => unknown; onReturnFocus: () => void }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <ToggleButton
+        icon={SWITCH_GLYPHS[field.key] ?? ToggleRight}
+        label={field.label}
+        pressed={field.value === "on"}
+        onPressedChange={(on) => set(on ? "on" : "off")}
+        onReturnFocus={onReturnFocus}
+      />
+      {field.state ? <p className="text-xs text-[var(--panel-muted-fg)]">{field.state === "read" ? "From machine" : "Entered by hand"}</p> : null}
+    </div>
+  );
+}
+
+/** A field that is picked, not typed: a Carriages strip (`0159` UX 22.1, C36), an Output format
+ * pick (`0160` UX 24.1, `0161` UX 22.1) or the Origin corner. */
+function ChoiceField({ field, set, onReturnFocus }: { field: MachineField; set: (text: string) => unknown; onReturnFocus: () => void }) {
+  if (field.kind === "strip") {
+    return (
+      <PresetStrip
+        label={field.label}
+        cells={(field.choices ?? []).map((c) => ({ id: c, label: c, tooltip: `${field.label} ${c}`, content: c }))}
+        value={field.value}
+        onPress={(id) => set(id)}
+        onReturnFocus={onReturnFocus}
+        width="w-[228px]"
+      />
+    );
+  }
+  if (field.kind === "pick") {
+    const rows = field.rows ?? [];
+    return (
+      <InlinePickList
+        label={`${field.label}: ${rows.find((r) => r.id === field.value)?.name ?? field.value}`}
+        ariaLabel={`${field.label} format`}
+        className={PICK}
+        rows={rows}
+        onPick={(id) => set(id)}
+      />
+    );
+  }
+  return (
+    <InlinePickList
+      label={`Origin: ${CORNERS.find((c) => c.id === field.value)?.name ?? field.value}`}
+      className={PICK}
+      rows={CORNERS.filter((c) => field.choices?.includes(c.id) ?? true).map((c) => ({ id: c.id, name: c.name, detail: "" }))}
+      onPick={(id) => set(id)}
+    />
+  );
+}
+
 /** One body field: the laser's white field (112 in a pair, else 228), a switch, the corner
  * pick, or a plain line. */
 function FieldView({
@@ -99,83 +181,11 @@ function FieldView({
     setNotice(result.notice ?? null);
     return result.error;
   };
-  if (field.greyed !== undefined) {
-    // Greyed in place at 40 % with its cause, its value kept (`specs/0118` W62).
-    return (
-      <Tooltip side="left" content={<><div>{field.label}</div><div className="text-muted-foreground">{field.greyed}</div></>}>
-        <div aria-disabled="true" aria-description={field.greyed} className={`${PLAIN_LINE} opacity-40`}>
-          <span className="truncate text-[var(--panel-muted-fg)]">{field.label}</span>
-          <span className="shrink-0 tabular-nums text-[var(--toolbar-icon)]">
-            {plainValue(field.value)}
-            {field.unit && field.kind !== "switch" ? ` ${field.unit}` : ""}
-          </span>
-        </div>
-      </Tooltip>
-    );
-  }
-  if (field.kind === "text") {
-    // A read-only value ("Output HPGL") is a 12 px plain line, as the lines beside it (UX review
-    // 2026-12 R4).
-    return (
-      <div className={PLAIN_LINE}>
-        <span className="truncate text-[var(--panel-muted-fg)]">{field.label}</span>
-        <span className="shrink-0 tabular-nums text-[var(--toolbar-icon)]">
-          {plainValue(field.value)}
-          {field.unit && field.value ? ` ${field.unit}` : ""}
-        </span>
-      </div>
-    );
-  }
-  if (field.kind === "switch") {
-    return (
-      <div className="flex flex-col gap-0.5">
-        <ToggleButton
-          icon={SWITCH_GLYPHS[field.key] ?? ToggleRight}
-          label={field.label}
-          pressed={field.value === "on"}
-          onPressedChange={(on) => set(on ? "on" : "off")}
-          onReturnFocus={onReturnFocus}
-        />
-        {field.state ? <p className="text-xs text-[var(--panel-muted-fg)]">{field.state === "read" ? "From machine" : "Entered by hand"}</p> : null}
-      </div>
-    );
-  }
-  if (field.kind === "strip") {
-    // `0159` UX 22.1 (C36): a GPGL machine's Carriages, the Blade strip look.
-    return (
-      <PresetStrip
-        label={field.label}
-        cells={(field.choices ?? []).map((c) => ({ id: c, label: c, tooltip: `${field.label} ${c}`, content: c }))}
-        value={field.value}
-        onPress={(id) => set(id)}
-        onReturnFocus={onReturnFocus}
-        width="w-[228px]"
-      />
-    );
-  }
-  if (field.kind === "pick") {
-    // `0160` UX 24.1 and `0161` UX 22.1: an embroidery or CNC machine's Output format, the Origin
-    // pick's look.
-    const rows = field.rows ?? [];
-    return (
-      <InlinePickList
-        label={`${field.label}: ${rows.find((r) => r.id === field.value)?.name ?? field.value}`}
-        ariaLabel={`${field.label} format`}
-        className={PICK}
-        rows={rows}
-        onPick={(id) => set(id)}
-      />
-    );
-  }
-  if (field.kind === "corner") {
-    return (
-      <InlinePickList
-        label={`Origin: ${CORNERS.find((c) => c.id === field.value)?.name ?? field.value}`}
-        className={PICK}
-        rows={CORNERS.filter((c) => field.choices?.includes(c.id) ?? true).map((c) => ({ id: c.id, name: c.name, detail: "" }))}
-        onPick={(id) => set(id)}
-      />
-    );
+  if (field.greyed !== undefined) return <GreyedFieldLine field={field} greyed={field.greyed} />;
+  if (field.kind === "text") return <TextFieldLine field={field} />;
+  if (field.kind === "switch") return <SwitchField field={field} set={set} onReturnFocus={onReturnFocus} />;
+  if (field.kind === "strip" || field.kind === "pick" || field.kind === "corner") {
+    return <ChoiceField field={field} set={set} onReturnFocus={onReturnFocus} />;
   }
   return (
     <div className="flex flex-col gap-0.5">

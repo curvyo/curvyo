@@ -48,13 +48,13 @@ pub enum SpliceSpan<'a> {
         /// Where it ends.
         to: Length,
     },
-    /// A new stretch of `length` with the stroke's widths as `(mm from its start, multiplier)`,
+    /// A new stretch of `length` with the stroke's widths as `(arc from its start, multiplier)`,
     /// `None` for a stroke without pressure.
     New {
         /// Its arc length.
         length: Length,
         /// The stroke's own profile points.
-        widths: Option<&'a [(f64, f64)]>,
+        widths: Option<&'a [(Length, f64)]>,
     },
 }
 
@@ -91,36 +91,63 @@ pub fn profile_splice(
                 if to < from {
                     to += old_length;
                 }
-                let inner: Vec<(f64, f64)> = old_points(old, from, to);
-                let mut kept = vec![(from, old_at(from))];
-                kept.extend(inner);
-                kept.push((to, old_at(to)));
-                let width = old.stroke_width.as_mm();
-                let kept = resampled(&kept, &old_at, width);
+                let kept = kept_points(old, &old_at, from, to);
                 out.extend(kept.into_iter().map(|(s, m)| (offset + s - from, m)));
                 offset += to - from;
             }
             SpliceSpan::New { length, widths } => {
                 let length = length.as_mm();
                 let (before, after) = (k > 0, k + 1 < spans.len() || closed);
-                for &(at, m) in widths.unwrap_or(&[]) {
-                    let clear_start = !before || at > BLEND_MM;
-                    let clear_end = !after || at < length - BLEND_MM;
-                    if clear_start && clear_end && (0.0..=length).contains(&at) {
-                        out.push((offset + at, m));
-                    }
-                }
+                out.extend(
+                    new_points(widths.unwrap_or(&[]), length, (before, after))
+                        .into_iter()
+                        .map(|(at, m)| (offset + at, m)),
+                );
                 offset += length;
             }
         }
     }
-    if offset <= 0.0 {
+    normalised(out, offset, closed)
+}
+
+/// The points of a kept stretch `from..to` (mm on the old path): its ends at the old width, the
+/// old points between and the cut intervals re-sampled.
+fn kept_points(
+    old: &OldWidths<'_>,
+    old_at: &impl Fn(f64) -> f64,
+    from: f64,
+    to: f64,
+) -> Vec<(f64, f64)> {
+    let mut kept = vec![(from, old_at(from))];
+    kept.extend(old_points(old, from, to));
+    kept.push((to, old_at(to)));
+    resampled(&kept, old_at, old.stroke_width.as_mm())
+}
+
+/// The stroke's own points of a new stretch of `length` mm, without those within [`BLEND_MM`] of
+/// a junction (`joined` tells whether a kept stretch lies before and after it).
+fn new_points(widths: &[(Length, f64)], length: f64, joined: (bool, bool)) -> Vec<(f64, f64)> {
+    widths
+        .iter()
+        .map(|&(at, m)| (at.as_mm(), m))
+        .filter(|&(at, _)| {
+            let clear_start = !joined.0 || at > BLEND_MM;
+            let clear_end = !joined.1 || at < length - BLEND_MM;
+            clear_start && clear_end && (0.0..=length).contains(&at)
+        })
+        .collect()
+}
+
+/// `out` (mm of arc) on the normalised arc length of a result of `total` mm, sorted and free of
+/// doubled positions; empty for a result without length.
+fn normalised(out: Vec<(f64, f64)>, total: f64, closed: bool) -> Vec<(f64, f64)> {
+    if total <= 0.0 {
         return Vec::new();
     }
     let mut points: Vec<(f64, f64)> = out
         .into_iter()
         .map(|(s, m)| {
-            let at = s / offset;
+            let at = s / total;
             (
                 if closed {
                     at.rem_euclid(1.0)

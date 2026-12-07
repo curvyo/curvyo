@@ -44,6 +44,53 @@ pub(in crate::session) enum JobBuild {
     Export,
 }
 
+/// The operations of a job with their list index, and the leaves they run with their bounds.
+type Collected = (Vec<(usize, JobOperation)>, Vec<(NodeId, (Point, Point))>);
+
+/// The leaves of a plotter page with their geometry, to turn an operation's members into items.
+struct LeafItems<'a> {
+    page: &'a PlotterPage,
+    source: JobBuild,
+    leaves: &'a [super::super::operations::index::IndexedLeaf],
+    geometry: &'a [Option<LeafGeometry>],
+    designs: &'a [u32],
+}
+
+impl LeafItems<'_> {
+    /// The job items of `members` (indices into the leaves) that have outlines. With `seen` (the
+    /// operation runs), every leaf's node and bounds are noted there once, for the cut-area check.
+    fn of(
+        &self,
+        members: &[usize],
+        mut seen: Option<&mut Vec<(NodeId, (Point, Point))>>,
+    ) -> Vec<JobItem> {
+        let mut job_items = Vec::new();
+        for &stacking in members {
+            let leaf = &self.leaves[stacking];
+            let Some(outlines) = self.geometry[stacking].as_ref().map(outlines_of) else {
+                continue;
+            };
+            if outlines.is_empty() {
+                continue;
+            }
+            if let (Some(node), Some(bounds), Some(items)) = (
+                super::super::output::select_id(leaf),
+                bounds_of(&outlines),
+                seen.as_deref_mut(),
+            ) && !items.iter().any(|(n, _)| *n == node)
+            {
+                items.push((node, bounds));
+            }
+            job_items.push(JobItem {
+                outlines: in_file_frame(self.page, self.source, outlines),
+                stacking: u32::try_from(stacking).unwrap_or(u32::MAX),
+                design: self.designs[stacking],
+            });
+        }
+        job_items
+    }
+}
+
 impl Session {
     /// The job of `page`: its operations in list order, each with the leaves it holds by the
     /// nearest rule (`adrs.md` OV2), both Cut and Draw following the leaf's own outlines (PL8).
@@ -92,52 +139,61 @@ impl Session {
                 built.missing.push((list, tool));
             }
             let runs = op.output && missing.is_none();
-            let mut job_items = Vec::new();
-            for &stacking in members {
-                let leaf = &leaves[stacking];
-                let Some(outlines) = geometry[stacking].as_ref().map(outlines_of) else {
-                    continue;
-                };
-                if outlines.is_empty() {
-                    continue;
-                }
-                if let (Some(node), Some(bounds)) =
-                    (super::super::output::select_id(leaf), bounds_of(&outlines))
-                    && runs
-                    && !items.iter().any(|(n, _)| *n == node)
-                {
-                    items.push((node, bounds));
-                }
-                job_items.push(JobItem {
-                    outlines: in_file_frame(page, source, outlines),
-                    stacking: u32::try_from(stacking).unwrap_or(u32::MAX),
-                    design: designs[stacking],
-                });
+            let job_items = LeafItems {
+                page,
+                source,
+                leaves: &leaves,
+                geometry: &geometry,
+                designs: &designs,
             }
+            .of(members, runs.then_some(&mut items));
             built.counts[list] = job_items.len();
             // Output off, or the machine lacks the tool: Export writes nothing for it and is not
             // blocked by it (criterion 50).
             if !runs {
                 continue;
             }
-            let (settings, bad) = self.plotter_run_settings(page, kind, op);
-            let (options, bad_options) = PlotterPage::options_of(kind, op);
-            built.damaged += bad + bad_options;
-            let material = self.job_material(page, kind, op);
-            // The knife numbers run on HPGL only; Design Space does its own (criteria 34, 40).
-            let options = options.for_output(page.copy.values.output_format.sets_numbers());
-            operations.push((
-                list,
-                JobOperation {
-                    name: op.name.clone(),
-                    kind,
-                    settings,
-                    options,
-                    items: job_items,
-                    material,
-                },
-            ));
+            let (operation, bad) = self.run_operation(page, kind, op, job_items);
+            built.damaged += bad;
+            operations.push((list, operation));
         }
+        self.settle_job(page, source, built, (operations, items), test_cuts)
+    }
+
+    /// The job operation of `op` running `items`, and how many of its stored values were damaged.
+    fn run_operation(
+        &self,
+        page: &PlotterPage,
+        kind: OpKind,
+        op: &curvyo_document_core::OperationSnapshot,
+        items: Vec<JobItem>,
+    ) -> (JobOperation, usize) {
+        let (settings, bad) = self.plotter_run_settings(page, kind, op);
+        let (options, bad_options) = PlotterPage::options_of(kind, op);
+        let material = self.job_material(page, kind, op);
+        // The knife numbers run on HPGL only; Design Space does its own (criteria 34, 40).
+        let options = options.for_output(page.copy.values.output_format.sets_numbers());
+        let operation = JobOperation {
+            name: op.name.clone(),
+            kind,
+            settings,
+            options,
+            items,
+            material,
+        };
+        (operation, bad + bad_options)
+    }
+
+    /// `built` with the leaves outside the cut area, the list index of each operation and the job
+    /// itself filled in from the `operations` and `items` collected.
+    fn settle_job(
+        &self,
+        page: &PlotterPage,
+        source: JobBuild,
+        mut built: PlotterJob,
+        (operations, items): Collected,
+        test_cuts: bool,
+    ) -> PlotterJob {
         let area = page.cut_area();
         let bounds: Vec<(Point, Point)> = items.iter().map(|(_, b)| *b).collect();
         built.outside = outside_cut_area(&bounds, area)

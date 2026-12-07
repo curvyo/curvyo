@@ -46,7 +46,10 @@ fn compound(document: &Document) -> NodeId {
 type Register = serde_json::Map<String, serde_json::Value>;
 
 fn map(value: serde_json::Value) -> Register {
-    value.as_object().unwrap().clone()
+    let serde_json::Value::Object(map) = value else {
+        panic!("not a map");
+    };
+    map
 }
 
 /// An operation on `path` carrying `tabs` and `entry` registers.

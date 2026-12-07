@@ -12,6 +12,7 @@ it is accepted for good.
 ## The Style area of a selected clip group does not show the content's style (`0067`, UX re-check, 2026-11-30)
 
 With a clip group selected the Style area shows a solid black fill (a gradient content rectangle clipped by an unfilled ellipse) and, once the clip is a path, a Markers section the content does not have. A plain group of the same two objects shows the same, so this is the group behaviour of `0023`, not caused by clipping, but `0067` criterion 22a and ux-notes P9 ask the panel to reflect the content. **Resolution:** read the style of a clip group from its content (not the clip), a small story of its own.
+
 ## The PCG32 generator exists twice, in ui-core and in codes-core (`0170` slice 4, ADR 0108 amendment A4, 2026-12-04)
 
 `curvyo-codes-core/src/scan/noise.rs` is a copy of `curvyo-ui-core/src/tiling/pcg32.rs` (M. E. O'Neill's
@@ -56,20 +57,12 @@ hand stroke is not a trace), but the maths is the same. **Resolution:** a public
 (circle and ellipse fit of a point list), taken in `stroke_shapes` when `vectrace` next gets a release
 (a fix goes to that repo, CLAUDE.md §6).
 
-## Slice 3 review should-fixes of `0158` (architect review of PR #528, 2026-11-29)
+## `ChunkView::samples` returns the width as bare `Option<f64>` (`0158` slice 3 review, 2026-11-29)
 
-Merged without the architect's review; verdict APPROVE with should-fix items, nothing must-fix:
-- §5 size: `Document::replace_stretch` (76 lines), `plan_growth` (72), `profile_splice` (76) and
-  `LiveFit::finish` (68) are over about 60 lines: split the checks from the writes.
-  `curvyo-geometry-core::stroke_fit/live.rs` has 501 lines: move `ChunkView` and the seam logic out.
-- §5 units: `SpliceSpan::New.widths` carries millimetres as bare `f64` in `(f64, f64)` and
-  `ChunkView::samples` returns the width as `Option<f64>`: use `Length`.
-- §5 doc: the module doc of `stroke_fit/runs.rs` names three things joined by "and": one sentence.
-- `LiveFit::extend(all, widths_from)` indexes `all` by earlier indices and panics on a shorter list:
-  add `# Panics` or a guard.
-
-**Resolution:** a refactor commit (behaviour-preserving, tests as the net) on the slice 4 and 5 branch
-or the next `chore/` PR, whichever comes first; not a blocker for slice 4.
+`curvyo-geometry-core::ChunkView::samples` returns `(Point, Option<f64>)` with the width in millimetres
+(CLAUDE.md §5 units). The type runs on into `curvyo-render-core` (`build_pencil_chunk`, `pencil_preview.rs`)
+and `curvyo-editor-wasm` (`pencil.rs`, `pencil_brush.rs`). **Resolution:** `Option<Length>` through all of
+them, one refactor commit.
 
 ## No native-versus-wasm golden of stroke burns (`0166`, `adrs.md` B12, 2026-11-28)
 
@@ -84,19 +77,16 @@ write a different byte than the native golden, the exposure the Cut-out margin a
 
 Not caused by the machine families; listed so they stay visible: `0101` 29 b (16 to 27 ms of 16),
 `0126` phase 4 frame_phase "all selected" (205 to 218 ms of 32; 44 to 48 ms of 12), `0087` 14 image
-copy (61 to 68 ms of 50), `0167` 12 and 40 (a stale `panel.contains("hinge_angle")` check, not a
-time overrun), `0144` 17 QR v40 (92 to 105 ms of 100, flaky). **Resolution:** a perf/tester pass
+copy (61 to 68 ms of 50), `0144` 17 QR v40 (92 to 105 ms of 100, flaky). **Resolution:** a perf/tester pass
 per story owner; the nightly budget job shows them.
 
-## A wall-time scaling test fails under parallel load (`0016` PR 2 tester, 2026-11-30)
+## Two very slow `0158` tests hit the timeout under a parallel gate (2026-11-30)
 
-`curvyo-document-core/tests/acceptance_0016_pr2_tester.rs::rotate_commit_cost_grows_roughly_linearly_with_the_number_of_outlines`
-compares wall times of two runs; under a parallel gate it reported "4x the outlines took 10.5x as long" and
-passed alone (0.17 s). CLAUDE.md §5 wants thread CPU time. **Resolution:** measure with the thread-CPU helper
-of `curvyo-editor-wasm/tests/cpu_time/` (or move it there); a tester pass.
-Same pattern, 2026-11-30: `curvyo-editor-wasm::acceptance_0158_slice3_tester::c10_far_part_of_the_preview_is_frozen_live_fit_batches_of_eight`
-takes 25.8 s alone and hits nextest's 90 s timeout under a parallel gate; give it a nightly profile or a smaller input.
-Also `acceptance_0158_slice5_timed_tester::s04_answer_does_not_depend_on_how_the_samples_are_batched` (27 s alone, timed out at 90 s under a parallel gate, 2026-12-01). Both now get 180 s in `.config/nextest.toml`; the input size stays a tester task.
+`curvyo-editor-wasm::acceptance_0158_slice3_tester::c10_far_part_of_the_preview_is_frozen_live_fit_batches_of_eight`
+takes 25.8 s alone and `acceptance_0158_slice5_timed_tester::s04_answer_does_not_depend_on_how_the_samples_are_batched`
+27 s; both hit nextest's 90 s timeout under a parallel gate and now get 180 s in `.config/nextest.toml`.
+**Resolution:** a nightly profile or a smaller input; a tester task. (The `0016` rotate scaling test
+measures thread CPU time already.)
 
 ## Every editor-wasm acceptance test links its own large binary (machine families, 2026-11-29)
 
@@ -115,8 +105,8 @@ tokens and components now. What remains:
 
 - The browser scripts in `frontend/tests/browser/*.cjs` `fill()` the laser Power/Speed fields as text boxes,
   which are Value fields now (Frage 438 A); they are not part of the gate.
-- Several view functions (`plotter_view`, `plotter_job`, `embroidery_view`, `FamilyBodyView`,
-  `MachineRowView`, `FieldView`) are over ~60 lines.
+- `FamilyBodyView` (`panel/FamilyBody.tsx`, about 660 lines of closures over one `body`) is far over ~60
+  lines; the view functions of the Rust side, `MachineRowView` and `FieldView` are split.
 - P3 28: the empty "Marking" lane heading stays, because `listGroups` keeps both sections with their drop slot
   (`ux-notes.md` 4.1); leaving it out on family pages is a UX decision.
 - P3 30: the Fixture jobs header shows the count muted at the right, but its accessible name and `0103`
@@ -127,17 +117,6 @@ tokens and components now. What remains:
   stay 11 px muted list captions, not the 12 px `SECTION_HEADING`.
 
 **Resolution:** a UX decision on 28, 30 and 33, then a refactorer pass for the long functions.
-
-## The per-user record envelope and merge rule live in `curvyo-laser-core` (`0151` slice 3, ADR 0105, 2026-11-28)
-
-Generator presets are not laser data, yet their record reuses `record_envelope::open` and
-`library_merge::decide` from `curvyo-laser-core` (made public for it), because `curvyo-ui-core` already
-depends on laser-core and a move would widen the story PR. **Resolution:** move the envelope, `RecordMerge`
-and the newest-`modified` rule to `curvyo-document-core` beside `library_list` (a behaviour-preserving move,
-re-exported from laser-core). Trigger: a further non-laser record kind, or a refactorer pass.
-**Update 2026-11-29 (machine families, ADR 0097):** the envelope, kind dispatch and merge now live in
-`curvyo-library-core`; generator presets call it there (`curvyo-ui-core/src/preset_record.rs`). Remove this
-entry once the reviewer confirms nothing in laser-core is left of it.
 
 ## A code's glyph funnel does not fail closed (`0144` slice 2, ADR 0092 review, 2026-11-27)
 
@@ -1018,19 +997,6 @@ between a major tick and the start of its label, because the tester's
 `rulerDrawEdges` test pins the TypeScript constant. **Resolution:** return the
 label start positions from `RulerView` instead of tick positions and delete
 the TypeScript copy together with that test's import.
-
-## `panel_content` needs the active tool when 0017 is built (Done)
-
-**Done (0043, 2026-10-10):** superseded by `panel_body(active, pen_unfinished, scope)` in
-`curvyo-ui-core/src/panel_content.rs` and the tab rule in `panel_tabs.rs`. The text below is the
-original entry.
-
-`curvyo-ui-core::panel_content` decides Document, Style or Empty from the
-object selection and the Pen's unfinished path only. `0017-style-panel-rework`
-criterion 1 (the Pen or Node tool with a selection gives an empty panel) needs
-the tool or the style scope as a third input. **Resolution:** 0017 extends
-`panel_content`, the one place for this; no second decision is made in
-TypeScript.
 
 ## A rotated whole ellipse still converts on a group stretch (offered follow-up)
 

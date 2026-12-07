@@ -346,7 +346,7 @@ fn a_band_hinge_box_of_400_slits_and_the_default_pin_box_edit_within_the_budget(
     let (_, took) = cpu_time_of(|| {
         set(&mut s, "thickness", "3.2");
         let panel = s.generated_panel_json();
-        assert!(panel.contains("hinge_angle"));
+        assert!(panel.contains("inner_width"));
         s.draw_list()
     });
     check("hinge box, Pin, defaults, edit and panel read", took);
@@ -363,7 +363,7 @@ fn the_default_in_wall_hinge_box_edits_within_the_budget() {
     let (_, took) = cpu_time_of(|| {
         set(&mut s, "thickness", "3.2");
         let panel = s.generated_panel_json();
-        assert!(panel.contains("hinge_angle"));
+        assert!(panel.contains("inner_width"));
         s.draw_list()
     });
     check("hinge box, In wall, defaults, edit and panel read", took);

@@ -11,24 +11,20 @@
 use curvyo_document_core::{Length, Point as DocPoint, Vec2 as DocVec};
 use kurbo::{BezPath, Point, Vec2};
 
+use super::chunks::Chunk;
+pub use super::chunks::ChunkView;
 use super::consolidate::{Joined, consolidated};
 use super::runs::{Ends, corner_reach, corners, ladder_fit};
+pub use super::seams::SEAM_SPACING_MM;
+use super::seams::{CORNER_SNAP_MM, FINAL_FLOOR_MM, Seam, seam_at};
 use super::{COINCIDENT_MM, FittedStroke, MIN_ACCURACY_MM, MIN_WIDTH_BOUND_MM, StrokeSample};
 use crate::centre_line::{fit_profile_pinned, fit_profile_within};
 use crate::cubic_fit::anchors_of;
 use crate::medial_axis::AxisSample;
-use crate::{OutlineTriple, PathMeasure, WidthProfile};
+use crate::{OutlineTriple, WidthProfile};
 
-/// The arc length between two seams, in millimetres (Proposal).
-pub const SEAM_SPACING_MM: f64 = 6.0;
-/// How far before and after a seam its tangent chord reaches, in millimetres.
-const SEAM_TANGENT_MM: f64 = 1.0;
-/// A corner this close to a seam (mm of arc) takes its place.
-const CORNER_SNAP_MM: f64 = 1.0;
 /// How many corner reaches back a chunk looks for corners.
 const CORNER_WINDOW: f64 = 4.0;
-/// The least run past a seam before it is final, in millimetres.
-const FINAL_FLOOR_MM: f64 = 1.0;
 
 /// Where a continuing stroke starts: the end node it continues and, for a smooth join, the
 /// direction it must leave that node in (`specs/0158-pen-display` criteria 14, 15).
@@ -38,58 +34,6 @@ pub struct StartPin {
     pub point: DocPoint,
     /// The forced first direction, `None` for a free one.
     pub tangent: Option<DocVec>,
-}
-
-/// A seam: the tip it sits on and its tangent, `None` at a corner or a free end.
-#[derive(Debug, Clone, Copy)]
-struct Seam {
-    index: usize,
-    tangent: Option<Vec2>,
-}
-
-/// One fitted chunk: its tips, its curve and the preview widths along it.
-#[derive(Debug, Clone)]
-struct Chunk {
-    from: usize,
-    to: usize,
-    path: BezPath,
-    /// Per segment: whether its end is a corner of the chunk's runs.
-    corner_after: Vec<bool>,
-    anchors: Vec<OutlineTriple>,
-    profile: Option<(WidthProfile, f64)>,
-    stale: bool,
-}
-
-/// One chunk of the preview: its anchors and its widths (`None` without a width tolerance).
-#[derive(Debug, Clone, Copy)]
-pub struct ChunkView<'a> {
-    /// The anchors as `(point, handle_in, handle_out)`.
-    pub anchors: &'a [OutlineTriple],
-    profile: Option<&'a (WidthProfile, f64)>,
-}
-
-impl ChunkView<'_> {
-    /// Points along the chunk every `step` of arc (both ends included) with the width there.
-    #[must_use]
-    pub fn samples(&self, step: Length) -> Vec<(DocPoint, Option<f64>)> {
-        let measure = PathMeasure::new(self.anchors, false);
-        let total = measure.length().as_mm();
-        let step = step.as_mm().max(1e-3);
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let count = ((total / step).ceil() as usize).max(1);
-        (0..=count)
-            .map(|k| {
-                #[allow(clippy::cast_precision_loss)]
-                let s = total * k as f64 / count as f64;
-                let point = measure.at(Length::from_mm(s)).point;
-                let width = self.profile.map(|(profile, base)| {
-                    let at = if total > 0.0 { s / total } else { 0.0 };
-                    profile.sample(at).unwrap_or(1.0) * base
-                });
-                (point, width)
-            })
-            .collect()
-    }
 }
 
 /// The live fit of one stroke.
@@ -155,6 +99,9 @@ impl LiveFit {
 
     /// Takes the caller's whole tip list: the tips past the ones seen are new, and the widths of
     /// those from `widths_from` on may have changed.
+    ///
+    /// # Panics
+    /// If `all` is shorter than the tip list of an earlier call: the list only grows.
     pub fn extend(&mut self, all: &[StrokeSample], widths_from: usize) {
         if widths_from < self.seen {
             for k in (0..self.tips.len()).rev() {
@@ -233,20 +180,32 @@ impl LiveFit {
     /// tip's width. `None` for fewer than two distinct points.
     #[must_use]
     pub fn finish(&self, catch_up: Option<StrokeSample>) -> Option<FittedStroke> {
-        let mut tips = self.tips.clone();
-        let mut widths = self.widths.clone();
-        let catch = catch_up.and_then(|c| {
-            let p = Point::new(c.point.x, c.point.y);
-            let apart = tips
-                .last()
-                .is_some_and(|&l| (p - l).hypot() >= COINCIDENT_MM);
-            (p.x.is_finite() && p.y.is_finite() && apart).then_some((p, c.width.as_mm()))
-        });
+        let catch = self.accepted_catch_up(catch_up);
         let open = self.open.clone().or_else(|| self.open_chunk());
-        let mut pieces: Vec<Joined> = self
-            .chunks
+        let mut pieces = self.joined_chunks(open.as_ref());
+        let (tips, widths) = self.with_catch_up(catch, &mut pieces);
+        if tips.len() < 2 || pieces.is_empty() {
+            return None;
+        }
+        self.fitted(&pieces, &tips, &widths)
+    }
+
+    /// The catch-up sample and its width when it is finite and apart from the last tip.
+    fn accepted_catch_up(&self, catch_up: Option<StrokeSample>) -> Option<(Point, f64)> {
+        let c = catch_up?;
+        let p = Point::new(c.point.x, c.point.y);
+        let apart = self
+            .tips
+            .last()
+            .is_some_and(|&l| (p - l).hypot() >= COINCIDENT_MM);
+        (p.x.is_finite() && p.y.is_finite() && apart).then_some((p, c.width.as_mm()))
+    }
+
+    /// The final chunks and `open` as pieces to consolidate; a seam that is smooth joins smoothly.
+    fn joined_chunks(&self, open: Option<&Chunk>) -> Vec<Joined> {
+        self.chunks
             .iter()
-            .chain(open.as_ref())
+            .chain(open)
             .zip(
                 self.seams
                     .iter()
@@ -265,7 +224,17 @@ impl LiveFit {
                     joins,
                 }
             })
-            .collect();
+            .collect()
+    }
+
+    /// All tips and widths, with the `catch` point as one more tip and a straight piece to it.
+    fn with_catch_up(
+        &self,
+        catch: Option<(Point, f64)>,
+        pieces: &mut Vec<Joined>,
+    ) -> (Vec<Point>, Vec<f64>) {
+        let mut tips = self.tips.clone();
+        let mut widths = self.widths.clone();
         if let Some((point, width)) = catch {
             let last = tips.len() - 1;
             let mut line = BezPath::new();
@@ -279,10 +248,12 @@ impl LiveFit {
                 joins: vec![false],
             });
         }
-        if tips.len() < 2 || pieces.is_empty() {
-            return None;
-        }
-        let path = consolidated(&pieces, &tips, self.accuracy);
+        (tips, widths)
+    }
+
+    /// Consolidates `pieces` and fits the width profile over all `tips`.
+    fn fitted(&self, pieces: &[Joined], tips: &[Point], widths: &[f64]) -> Option<FittedStroke> {
+        let path = consolidated(pieces, tips, self.accuracy);
         let anchors = anchors_of(&path, false);
         if anchors.len() < 2 {
             return None;
@@ -290,7 +261,7 @@ impl LiveFit {
         let base = widths.iter().copied().fold(0.0_f64, f64::max);
         let profile = match self.width_tolerance {
             Some(bound) if base > 0.0 => {
-                let axis = axis_of(&tips, &widths);
+                let axis = axis_of(tips, widths);
                 fit_profile_within(&anchors, &axis, base, (bound / 2.0).max(MIN_WIDTH_BOUND_MM))
             }
             _ => None,
@@ -345,53 +316,11 @@ impl LiveFit {
             if self.arc[end] < self.arc[candidate] + reach {
                 return;
             }
-            let seam = self.seam_at(candidate, last.index);
+            let seam = seam_at(&self.tips, &self.arc, self.accuracy, candidate, last.index);
             let chunk = self.fit_chunk(last, seam);
             self.chunks.push(chunk);
             self.seams.push(seam);
             self.pending = None;
-        }
-    }
-
-    /// The seam for the candidate tip `j`: a corner within 1 mm of arc takes its place, else
-    /// `j` with the chord of the tips 1 mm before and after it as its tangent.
-    fn seam_at(&self, j: usize, last: usize) -> Seam {
-        let end = self.tips.len() - 1;
-        let reach = corner_reach(self.accuracy);
-        let mut low = j;
-        while low > last && self.arc[low] > self.arc[j] - CORNER_SNAP_MM - reach {
-            low -= 1;
-        }
-        let corner = corners(&self.tips[low..=end], self.accuracy)
-            .into_iter()
-            .map(|c| c + low)
-            .filter(|&c| c > last && c < end)
-            .filter(|&c| (self.arc[c] - self.arc[j]).abs() <= CORNER_SNAP_MM)
-            .min_by(|&a, &b| {
-                let (da, db) = (
-                    (self.arc[a] - self.arc[j]).abs(),
-                    (self.arc[b] - self.arc[j]).abs(),
-                );
-                da.total_cmp(&db).then(a.cmp(&b))
-            });
-        if let Some(index) = corner {
-            return Seam {
-                index,
-                tangent: None,
-            };
-        }
-        let mut before = j;
-        while before > 0 && self.arc[before] > self.arc[j] - SEAM_TANGENT_MM {
-            before -= 1;
-        }
-        let mut after = j;
-        while after < end && self.arc[after] < self.arc[j] + SEAM_TANGENT_MM {
-            after += 1;
-        }
-        let chord = self.tips[after] - self.tips[before];
-        Seam {
-            index: j,
-            tangent: (chord.hypot() > COINCIDENT_MM).then_some(chord),
         }
     }
 

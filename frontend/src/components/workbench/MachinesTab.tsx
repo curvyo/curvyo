@@ -222,6 +222,109 @@ function StockBlock({
   );
 }
 
+/** The page-use dot and the Duplicate, sync and Delete buttons of a machine row. */
+function RowButtons({
+  row,
+  library,
+  armed,
+  armKey,
+  syncOn,
+  onDuplicate,
+  onToggleSync,
+  onTrash,
+}: {
+  row: MachineRow;
+  library?: LibrarySyncApi;
+  armed: boolean;
+  armKey: string;
+  syncOn: boolean;
+  onDuplicate: () => void;
+  onToggleSync: () => void;
+  onTrash: () => void;
+}) {
+  return (
+    <>
+        {row.used ? <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-[var(--editor-accent)]" /> : null}
+        <Tooltip content="Duplicate" side="bottom">
+          <button type="button" aria-label={`Duplicate ${row.name}`} className={ICON} onClick={onDuplicate}>
+            <Copy {...GLYPH} aria-hidden />
+          </button>
+        </Tooltip>
+        {library && !row.builtin ? (
+          <LibrarySyncToggle name={row.name} on={syncOn} view={library.view} onToggle={onToggleSync} slot="flex size-7" />
+        ) : null}
+        <Tooltip content={armed ? "Press again to delete" : "Delete"} side="bottom">
+          <button
+            type="button"
+            {...{ [ARM_TRASH]: armKey }}
+            aria-label={armed ? `Press again to delete ${row.name}. Pages keep their copy.` : `Delete ${row.name}`}
+            className={
+              armed
+                ? "flex size-7 shrink-0 items-center justify-center rounded-[5px] bg-[var(--destructive)] text-white outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:size-9"
+                : ICON
+            }
+            onClick={onTrash}
+          >
+            <Trash2 {...GLYPH} aria-hidden />
+          </button>
+        </Tooltip>
+    </>
+  );
+}
+
+/** A machine row's name button: a single press does not toggle (UX MP6), a double-click renames,
+ * and the `0026` §3 row keys act on the row. */
+function RowName({
+  row,
+  nameRef,
+  onToggle,
+  onRename,
+  onDuplicate,
+  onToggleSync,
+  onTrash,
+}: {
+  row: MachineRow;
+  nameRef: React.RefObject<HTMLButtonElement | null>;
+  onToggle: (open: boolean) => void;
+  onRename: () => void;
+  onDuplicate: () => void;
+  onToggleSync: () => void;
+  onTrash: () => void;
+}) {
+  return (
+          // The full name as the shared tooltip: a long one ends in an ellipsis (`0164` F54).
+          <Tooltip content={row.name} side="bottom">
+          <button
+            ref={nameRef}
+            type="button"
+            aria-label={`${row.name}, ${row.line2}${row.used ? ", used by this page" : ""}`}
+            // A single press does not toggle (UX MP6): a double-click renames.
+            onDoubleClick={() => !row.builtin && onRename()}
+            onKeyDown={(event) => {
+              // The `0026` §3 row keys: F2 renames, Ctrl+D duplicates, S syncs, Delete arms; the
+              // tree's Right opens the row and Left closes it (UX MP6).
+              if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+                event.preventDefault();
+                onToggle(event.key === "ArrowRight");
+                return;
+              }
+              const action = profileRowKey(event.key, event.ctrlKey || event.metaKey, 0, 1);
+              if (action?.kind === "rename" && !row.builtin) onRename();
+              else if (action?.kind === "duplicate") {
+                event.preventDefault();
+                onDuplicate();
+              } else if (action?.kind === "sync") onToggleSync();
+              else if (action?.kind === "delete") onTrash();
+            }}
+            className="flex h-7 min-w-0 flex-1 items-center text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:h-9"
+          >
+            {/* `w-full`: only a bounded width ends a long name in an ellipsis before the row's buttons. */}
+            <span className="w-full truncate text-sm text-[var(--toolbar-icon)]">{row.name}</span>
+          </button>
+          </Tooltip>
+  );
+}
+
 /** One machine row (`specs/0171` UX 2.1): a 28 px header with the chevron, the kind glyph, the
  * name, the page-use dot and the row's buttons; the open row shows line 2 and the body. */
 function MachineRowView({
@@ -304,64 +407,27 @@ function MachineRowView({
             commitOnBlur
           />
         ) : (
-          // The full name as the shared tooltip: a long one ends in an ellipsis (`0164` F54).
-          <Tooltip content={row.name} side="bottom">
-          <button
-            ref={nameRef}
-            type="button"
-            aria-label={`${row.name}, ${row.line2}${row.used ? ", used by this page" : ""}`}
-            // A single press does not toggle (UX MP6): a double-click renames.
-            onDoubleClick={() => !row.builtin && setRenaming(true)}
-            onKeyDown={(event) => {
-              // The `0026` §3 row keys: F2 renames, Ctrl+D duplicates, S syncs, Delete arms; the
-              // tree's Right opens the row and Left closes it (UX MP6).
-              if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-                event.preventDefault();
-                onToggle(event.key === "ArrowRight");
-                return;
-              }
-              const action = profileRowKey(event.key, event.ctrlKey || event.metaKey, 0, 1);
-              if (action?.kind === "rename" && !row.builtin) setRenaming(true);
-              else if (action?.kind === "duplicate") {
-                event.preventDefault();
-                onDuplicate();
-              } else if (action?.kind === "sync") toggleSync();
-              else if (action?.kind === "delete") pressTrash();
-            }}
-            className="flex h-7 min-w-0 flex-1 items-center text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:h-9"
-          >
-            {/* `w-full`: only a bounded width ends a long name in an ellipsis before the row's buttons. */}
-            <span className="w-full truncate text-sm text-[var(--toolbar-icon)]">{row.name}</span>
-          </button>
-          </Tooltip>
+          <RowName
+            row={row}
+            nameRef={nameRef}
+            onToggle={onToggle}
+            onRename={() => setRenaming(true)}
+            onDuplicate={onDuplicate}
+            onToggleSync={toggleSync}
+            onTrash={pressTrash}
+          />
         )}
         {renaming ? null : (
-        <>
-        {row.used ? <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-[var(--editor-accent)]" /> : null}
-        <Tooltip content="Duplicate" side="bottom">
-          <button type="button" aria-label={`Duplicate ${row.name}`} className={ICON} onClick={onDuplicate}>
-            <Copy {...GLYPH} aria-hidden />
-          </button>
-        </Tooltip>
-        {library && !row.builtin ? (
-          <LibrarySyncToggle name={row.name} on={syncOn} view={library.view} onToggle={toggleSync} slot="flex size-7" />
-        ) : null}
-        <Tooltip content={armed ? "Press again to delete" : "Delete"} side="bottom">
-          <button
-            type="button"
-            {...{ [ARM_TRASH]: armKey }}
-            aria-label={armed ? `Press again to delete ${row.name}. Pages keep their copy.` : `Delete ${row.name}`}
-            className={
-              armed
-                ? "flex size-7 shrink-0 items-center justify-center rounded-[5px] bg-[var(--destructive)] text-white outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:size-9"
-                : ICON
-            }
-            onClick={pressTrash}
-          >
-            <Trash2 {...GLYPH} aria-hidden />
-          </button>
-        </Tooltip>
-        </>
+        <RowButtons
+          row={row}
+          library={library}
+          armed={armed}
+          armKey={armKey}
+          syncOn={syncOn}
+          onDuplicate={onDuplicate}
+          onToggleSync={toggleSync}
+          onTrash={pressTrash}
+        />
         )}
       </div>
       {open ? (
