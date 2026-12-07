@@ -4,7 +4,8 @@ ux-engineer, 2026-12-06. Revision 1, written against `specification.md` (Draft, 
 Fragen 557 and 558 at their default A). Revision 1b (same day): Frage 558 answered **B**; images
 follow the final criteria 13 and 14 and `adrs.md` E3 (section 2.1). Revision 1a (same day): the customer left the right-click
 menu out of this story ("Only shortcuts. Split it out, it is polish."); the menu notes moved to
-`specs/0178-canvas-context-menu/ux-notes.md`, which depends on this story.
+`specs/0178-canvas-context-menu/ux-notes.md`, which depends on this story. Revision 1c (2026-12-07,
+`s4h2` amendment): the Node lasso's fill is the envelope (section 5.2, U3); it stays red.
 
 Read with: `docs/design-system.md` conventions "No notice after a success", "Canvas notice slot",
 "No operating tips by default", "Keyboard concept", "Marquee and lasso cursors", "Modifier keys
@@ -30,7 +31,7 @@ U1, U6 and U8 (the menu's entries, the Duplicate glyph, the menu's Paste) moved 
 |---|---|---|---|---|
 | U0 | 11 | "Edit menu entries Copy, Paste, Duplicate show the same keys; Paste is greyed with nothing held" | **dropped**: no Edit menu and no other menu; the keys are the only route (section 2) | `0051` removed the menu bar; the customer left the right-click menu out of this story (2026-12-06, now `0178`) |
 | U2 | 15 | the row "names itself so (checked, unchecked, `aria-checked`)" | a panel **toggle button** with `aria-pressed`, visible label "Show original while moving" (section 4) | switches were replaced by toggle buttons (`docs/ui-elements.md` §6, customer I12); the full sentence (about 290 px at 14 px) does not fit the 216 px label room of a 244 px panel toggle |
-| U3 | 23 | the lasso "exactly as in the Select tool (`0014`: a free line closed by the straight line ...)" | the Select tool's lasso is an **open touch line** (`0014` criteria 16 to 20, green, selects what the line touches). The Node tool gets an **area lasso**: closed, even-odd inside, red like the node marquee (section 5). Superseded: the Select tool's lasso is a closed area since `s4h2` (`specs/s4h2-select-lasso-area/ux-notes.md`) | a node is a point: a line rarely touches it, an area contains it. Same arming (Alt at the press), same cursor, same legend, same combine keys, so the hand does the same thing in both tools |
+| U3 | 23 | the lasso "exactly as in the Select tool (`0014`: a free line closed by the straight line ...)" | the Select tool's lasso is an **open touch line** (`0014` criteria 16 to 20, green, selects what the line touches). The Node tool gets an **area lasso**: closed, even-odd inside, red like the node marquee (section 5). Superseded: the Select tool's lasso is a closed area since `s4h2` (`specs/s4h2-select-lasso-area/ux-notes.md`), green; amended 2026-12-07: the inside is the envelope, not even-odd (criterion 23) | a node is a point: a line rarely touches it, an area contains it. Same arming (Alt at the press), same cursor, same legend, same combine keys, so the hand does the same thing in both tools |
 | U4 | 8 | the `0087` notice "nothing to paste" | text becomes **"Nothing to paste."** (the `0087` text "Nothing to paste: the clipboard has no image." is wrong once objects can be held) | the clipboard now holds objects and nodes too |
 | U5 | 11, 40 | Ctrl+D "consumed so the bookmark dialog never opens"; in text edit Ctrl+D "belongs to the text" | in text edit mode the text editor **consumes Ctrl+D with no effect** (`preventDefault`); Ctrl+C and Ctrl+V keep their text meaning | the text editor has no Ctrl+D; unhandled, the browser opens its bookmark dialog over the text being typed |
 | U7 | 27 (A) | the tooltip sentence "Alt: lasso. Your window manager may take Alt+drag; change it in its settings." | split: the Node tool's rail tooltip names "Alt+drag: lasso." on every platform; the window-manager sentence is a third line on **Linux only** (section 5.5) | the tooltip is 260 px wide; the sentence is useless on Windows and macOS |
@@ -126,9 +127,9 @@ needed the group becomes its own tab (a customer question then).
 
 | Part | Look |
 |---|---|
-| Line | the drawn path, 1.5 px screen-space, dashed 4 on / 3 off (row "Lasso line dash pattern"), in **`--marquee-contain`** (the node marquee's red; a point is inside or not, so there is no touch mode) |
+| Line | the whole drawn path, every loop of it (amended 2026-12-07, Proposal), 1.5 px screen-space, dashed 4 on / 3 off (row "Lasso line dash pattern"), in **`--marquee-contain`** (the node marquee's red; a point is inside or not, so there is no touch mode; the Select lasso is green since the amendment of `s4h2`, this one stays red) |
 | Closing side | the straight line from the pointer back to the press point, the same line look, so the shape always reads closed |
-| Fill | the even-odd interior in `--marquee-contain-fill` (12 %), as the node marquee box; it shows exactly the area that selects (a self-crossing lasso shows its holes) |
+| Fill | the **envelope** in `--marquee-contain-fill` (12 %), as the node marquee box (amended 2026-12-07, was the even-odd interior): every region the closed path separates from the outside, holes of overlapping, spiralling or self-crossing loops included, filled once with no gap and no double-alpha overlap; it shows exactly the area that selects |
 | Pre-selection rings | on every node of the editing set inside the area, the node marquee's 18 px ring (`--hover-box`, 65 %, white casing), live per frame (`0053` row "Node marquee") |
 | Legend | the modifier-state legend by the pointer: "5 nodes · Replace", "5 nodes · +Add", "5 nodes · −Remove" ("1 node", "0 nodes"), placement rules of the row (flips at the Node bar) |
 | Cursor | the lasso cursor from the press to the release, also if Alt is let go mid-drag (the shape was decided at the press) |
