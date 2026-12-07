@@ -638,8 +638,8 @@ fn ac8_a_row_drag_onto_a_drawing_page_places_a_selected_clone_with_its_centre_un
     assert_eq!(*ids(&d).last().unwrap(), c, "on top");
     assert_eq!(
         f.s.active_page().id,
-        f.second.id,
-        "the page under the pointer is active"
+        "first",
+        "the active page stays (`rdah-page-drop-keeps-active`)"
     );
     assert_eq!(f.s.workbench(), Workbench::Vector);
     assert_eq!(selected(&mut f.s), vec![c], "the clone is selected");
@@ -659,7 +659,7 @@ fn ac8_a_row_drag_onto_a_laser_page_places_the_clone_there_and_activates_it() {
     let at = centre(&f.laser);
     let objects_before = ids(&doc(&f.s));
     assert!(place_by_drag(&mut f.s, &f.sketch_page.id.clone(), at));
-    assert_eq!(f.s.active_page().id, f.laser.id);
+    assert_eq!(f.s.active_page().id, "first", "the active page stays");
     let d = doc(&f.s);
     let c = *ids(&d)
         .iter()
@@ -845,7 +845,11 @@ fn ac11_place_clone_on_puts_the_clone_at_the_page_centre_and_activates_that_page
         assert!(f.s.place_sketch_clone_on(&target.id));
         assert_eq!(f.s.undo_len(), steps + 1);
         assert_eq!(last_step_name(&mut f.s), "Place sketch clone");
-        assert_eq!(f.s.active_page().id, target.id);
+        assert_eq!(
+            f.s.active_page().id,
+            f.sketch_page.id,
+            "the active page stays"
+        );
         let d = doc(&f.s);
         let c = *ids(&d)
             .iter()
@@ -1042,6 +1046,8 @@ fn ac13_unlink_turns_one_clone_into_paths_and_leaves_the_sketch_and_other_clones
     let before = outline_of(&d, unlinked);
     let kept_before = outline_of(&d, kept);
     let graph = d.sketch(f.sketch).unwrap().graph;
+    // The drop kept the sketch page active; the maker picks the page of the clone to unlink it.
+    f.s.activate_page(&f.second.id);
     f.s.unlink_clones();
     let d = doc(&f.s);
     let o = d.object(unlinked).unwrap();

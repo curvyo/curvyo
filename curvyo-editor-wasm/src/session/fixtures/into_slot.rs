@@ -71,6 +71,29 @@ impl UnitBox {
 }
 
 impl Session {
+    /// Names the laser page whose slot the next put of a library drag aims at (the release over
+    /// a slot of another page); `None` clears it.
+    pub fn set_slot_landing_page(&mut self, page: Option<&str>) {
+        self.fixtures.landing_page = page.map(str::to_owned);
+    }
+
+    /// Runs `put` the way a drop onto a slot of another laser page lands: that page is read in
+    /// place for the put and the page the maker was on is the active page again afterwards, so
+    /// the drop never changes the active page or the view
+    /// (`specs/rdah-page-drop-keeps-active` criterion 5). Without a landing page `put` just runs.
+    pub fn landing_on_slot_page<R>(&mut self, put: impl FnOnce(&mut Self) -> R) -> R {
+        let Some(page) = self.fixtures.landing_page.take() else {
+            return put(self);
+        };
+        let back = self.active_page().id;
+        if page == back || !self.activate_page_in_place(&page) {
+            return put(self);
+        }
+        let done = put(self);
+        self.activate_page_in_place(&back);
+        done
+    }
+
     /// The slots of the Active holders of the active laser page, holders in listing order (sets,
     /// then job fixtures), slots in creation order; damaged slots are not read (`0102`
     /// criterion 33). Empty when the active page is no laser page.
@@ -80,7 +103,7 @@ impl Session {
     }
 
     /// The target slots of the other laser pages, with their page's id: a drop over one
-    /// activates that page (criterion 9, Proposal).
+    /// lands there without activating that page (criterion 9, `specs/rdah-page-drop-keeps-active`).
     pub(super) fn other_page_targets(&self) -> Vec<(String, SlotTarget)> {
         let active = self.active_page().id;
         self.available_page_fixtures()

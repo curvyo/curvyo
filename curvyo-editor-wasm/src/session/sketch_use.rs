@@ -109,8 +109,8 @@ impl Session {
     }
 
     /// Place clone on (criterion 11): a linked clone of the active sketch page's sketch with its
-    /// box centre at the centre of drawing or laser page `page`, one step; the page becomes active
-    /// and the clone selected.
+    /// box centre at the centre of drawing or laser page `page`, one step; the clone is selected and
+    /// the active page stays (`specs/rdah-page-drop-keeps-active` criterion 4).
     pub fn place_sketch_clone_on(&mut self, page: &str) -> bool {
         let Some(sketch) = self
             .active_page_sketch()
@@ -135,7 +135,7 @@ impl Session {
             target.origin.x + target.size.width.as_mm() / 2.0,
             target.origin.y + target.size.height.as_mm() / 2.0,
         );
-        self.place_sketch_clone(sketch, centre.vector_to(goal), Some(page))
+        self.place_sketch_clone(sketch, centre.vector_to(goal))
     }
 
     /// Select clones in the Sketches tab (criterion 12): the clones of the active sketch on the

@@ -1,6 +1,6 @@
 # Page drop keeps the active page: dropping an object on another page never activates it
 
-Status: Ready
+Status: Done (PR pending)
 Priority: Should
 Origin: Customer (2026-12-07, Frage jnhh PAGE-DROP-ACTIVE, answer B, translated: dropping an object on another page must never make that page active; the active page stays). Related: `0059`, `0098` criterion 23, `0106` criterion 2, `0165` criterion 3, `0061`.
 

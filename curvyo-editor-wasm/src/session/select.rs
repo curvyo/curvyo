@@ -445,7 +445,6 @@ impl Session {
             return;
         }
         self.end_fixture_fit();
-        let target = self.clone_drop_target();
         // Ctrl with Alt over a laser page is a copy (criterion 4).
         let alt = self.held.alt && self.clone_drop_mode() != super::DropMode::Copy;
         self.clone_drop_cancel();
@@ -472,10 +471,6 @@ impl Session {
         }
         self.select_drag_sources.clear();
         self.end_snapping_drag();
-        // The drop lands under the pointer: the view stays (`specs/0165` criterion 3).
-        if let Some(page) = target {
-            self.activate_page_in_place(&page);
-        }
         // A release that set an axis to 0.01 mm says so (`0056` criterion 15).
         if let Some(notice) = curvyo_ui_core::zero_recovery_notice(recovery) {
             self.transform_notice = Some(notice);

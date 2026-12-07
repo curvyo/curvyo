@@ -246,7 +246,7 @@ fn ac1_four_objects_dragged_onto_a_laser_page_become_four_clones_in_one_step() {
     let mut want: Vec<NodeId> = made.iter().map(|c| c.resolved.id).collect();
     want.sort_by_key(|n| n.full_id());
     assert_eq!(sel, want, "the clones are the selection");
-    assert_eq!(f.s.active_page().id, f.laser.id, "the laser page is active");
+    assert_eq!(f.s.active_page().id, "first", "the active page stays");
     // Undo removes every clone and clears the selection.
     key(&mut f.s, "z", true);
     let d = doc(&f.s);
@@ -574,7 +574,7 @@ fn ac13_a_drawing_page_row_dropped_on_a_laser_page_places_it_centred_under_the_p
         (placed[0].matrix.determinant() - 1.0).abs() < TOL && placed[0].matrix.b.abs() < TOL,
         "scale 1, rotation 0"
     );
-    assert_eq!(f.s.active_page().id, f.laser.id);
+    assert_eq!(f.s.active_page().id, "first", "the active page stays");
     assert_eq!(selected_placements(&f.s), vec![placed[0].id.full_id()]);
     for &id in &f.rects {
         assert!(d.object(id).is_some());
@@ -948,7 +948,7 @@ fn ac25_place_on_keeps_the_place_relative_to_the_page_and_is_one_step() {
     assert_eq!(f.s.undo_len(), 1);
     let name = last_step_name(&mut f.s);
     assert!(name.starts_with("Place on"), "{name}");
-    assert_eq!(f.s.active_page().id, f.laser.id);
+    assert_eq!(f.s.active_page().id, "first", "the active page stays");
     let d = doc(&f.s);
     let made = clones(&d);
     assert_eq!(made.len(), 1);
