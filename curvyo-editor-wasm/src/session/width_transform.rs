@@ -35,11 +35,19 @@ impl Session {
     /// Whether an object the Select tool transforms draws a stroke with width points, itself or
     /// as a leaf of a clone of a group.
     pub(super) fn selection_has_width_profile(&self) -> bool {
-        self.transform_selection_ids().iter().any(|id| {
-            self.document
-                .object(*id)
-                .is_some_and(|object| !curvyo_ui_core::profiled_paths(&object).is_empty())
-        })
+        Self::has_width_profile(&self.transform_selection_objects())
+    }
+
+    /// As [`Session::selection_has_width_profile`], read from `now`, the transformed objects as
+    /// the document holds them.
+    pub(super) fn has_width_profile(
+        now: &std::collections::HashMap<
+            curvyo_document_core::NodeId,
+            curvyo_document_core::ObjectSnapshot,
+        >,
+    ) -> bool {
+        now.values()
+            .any(|object| !curvyo_ui_core::profiled_paths(object).is_empty())
     }
 
     /// Whether the Select drag in flight, released at the last pointer position, resizes the two

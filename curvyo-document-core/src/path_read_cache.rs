@@ -114,19 +114,46 @@ fn unchanged_since(
     if !spans.retreat.is_empty() {
         return None;
     }
+    let mut written = Vec::new();
     for (peer, span) in &spans.forward {
         let len = usize::try_from(span.end - span.start).ok()?;
-        for container in doc.get_changed_containers_in(ID::new(*peer, span.start), len) {
-            // The tree's own operations move, create and delete nodes: no node's data.
-            if container == *objects {
-                continue;
-            }
-            if let Owner::Node(node) = owner_of(doc, objects, &container)? {
-                paths.remove(&node);
-            }
+        written.extend(doc.get_changed_containers_in(ID::new(*peer, span.start), len));
+    }
+    // Placing a written container at its node costs about what decoding one anchor map costs
+    // (0.8 and 0.9 µs, `docs/guides/editor-performance.md`, "Selecting texts and grouping
+    // them"), and each placed anchor of a changed path is then decoded as well. So when the
+    // commit wrote more than half of the containers the kept paths were decoded from, placing
+    // them costs more than decoding every path afresh, which is what is done then.
+    if written.len() * 2 > containers_of(&paths) {
+        return None;
+    }
+    for container in written {
+        // The tree's own operations move, create and delete nodes: no node's data.
+        if container == *objects {
+            continue;
+        }
+        if let Owner::Node(node) = owner_of(doc, objects, &container)? {
+            paths.remove(&node);
         }
     }
     Some(paths)
+}
+
+/// How many containers the kept paths were decoded from: each path's meta map and anchor maps.
+fn containers_of(paths: &HashMap<TreeID, Option<PathSnapshot>>) -> usize {
+    paths
+        .values()
+        .map(|path| {
+            1 + path.as_ref().map_or(0, |path| {
+                path.anchors.len()
+                    + path
+                        .extra_subpaths
+                        .iter()
+                        .map(|sub| sub.anchors.len())
+                        .sum::<usize>()
+            })
+        })
+        .sum()
 }
 
 /// Where a written container lies.

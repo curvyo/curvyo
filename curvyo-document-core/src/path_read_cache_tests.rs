@@ -154,3 +154,27 @@ fn a_read_decodes_only_the_paths_a_commit_wrote() {
     assert_eq!(decoded(&d), 0, "the undo of Ungroup");
     assert_fresh(&d, "the undo of Ungroup");
 }
+
+/// A commit that wrote more than half the containers the kept paths were decoded from (here 3
+/// of 5 paths moved) decodes every path afresh instead of placing each written container, and
+/// the read still equals a fresh one.
+#[test]
+fn a_commit_that_wrote_most_containers_decodes_every_path() {
+    let d = Document::new(1);
+    let ids: Vec<NodeId> = (0..5u32)
+        .map(|n| ring(&d, u64::from(n) * 10, f64::from(n) * 5.0))
+        .collect();
+    assert_eq!(decoded(&d), 5);
+    d.translate_objects(&ids[..3], Vec2::new(1.0, 0.0)).unwrap();
+    assert_eq!(decoded(&d), 5, "every path, not the 3 moved");
+    assert_fresh(&d, "a move of most paths");
+    d.translate_objects(&ids, Vec2::new(0.0, 2.0)).unwrap();
+    assert_eq!(decoded(&d), 5);
+    assert_fresh(&d, "a move of every path");
+    d.translate_objects(&ids[..1], Vec2::new(1.0, 0.0)).unwrap();
+    assert_eq!(
+        decoded(&d),
+        1,
+        "after the fallback the paths are kept again"
+    );
+}
