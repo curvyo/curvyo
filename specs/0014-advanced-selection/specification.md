@@ -334,6 +334,8 @@ behavior for drags that were already Alt-held at press).
 
 ### Lasso (freehand touch-line) select
 
+> **Superseded by `s4h2-select-lasso-area` (Frage n412 A, 2026-12-07)** for the touch rule: the lasso is a closed area that selects what its outline crosses or what lies entirely inside; criteria 16 and 20 are (Amended), criterion 18 is superseded, criteria 17 and 19 stay. The text below is the record of the old touch line.
+
 Grounded in Inkscape's own Touch Selector gesture, checked against
 Inkscape's behaviour: holding Alt and dragging already works as a modifier
 on the Selector tool itself in Inkscape (not only as Inkscape's separate `W`
@@ -355,7 +357,7 @@ exactly. No remaining deviation to call out; **Ctrl+Alt** now means
 *remove* for the lasso, a genuinely new capability Inkscape's own Touch
 Selector has no equivalent of.
 
-16. Given the Select tool is active, when the maker holds Alt already at
+16. **(Amended by `s4h2`: the drawn line becomes the closed lasso.)** Given the Select tool is active, when the maker holds Alt already at
     the press that starts a drag, and the pointer then moves more than
     criterion 8's 3px threshold from the press point while Alt stays held,
     then a freehand line is drawn live as visual feedback following the
@@ -372,7 +374,7 @@ Selector has no equivalent of.
     press always means "draw a touch-line," even on top of an object; the
     existing plain-press move-drag (`canvas-navigation-and-selection`
     criterion 20) only ever starts from a press with no Alt held.
-18. Given the maker releases the mouse button at the end of an Alt-drag
+18. **(Superseded by `s4h2`: crossing or entirely inside, 0.001 mm.)** Given the maker releases the mouse button at the end of an Alt-drag
     (criteria 16-17), then every object whose outline comes within criterion
     1's 8px tolerance of any point along the drawn line is selected at that
     moment, replacing the current selection — the same outline-proximity
@@ -390,7 +392,7 @@ Selector has no equivalent of.
     16) and Shift's/Ctrl's combine roles apply. If both Shift and Ctrl are
     held, Ctrl takes precedence, matching the marquee's own resolution of
     that combination.
-20. Given an Alt-drag's line never comes within tolerance of any object
+20. **(Amended by `s4h2`: "selects nothing by its rule".)** Given an Alt-drag's line never comes within tolerance of any object
     (e.g. drawn entirely through empty canvas, or entirely through a
     primitive's interior, filled or not, without crossing its outline), then
     nothing is selected on release, and the effect on the prior selection
@@ -489,6 +491,8 @@ currently-active layer rather than blending with any selected object's own
 box it happens to overlap.
 
 ### Lasso line styling
+
+**(Superseded by `s4h2`: red dashed closed line, fill, rings, legend `<n> objects · Replace`.)**
 
 Same color family as the marquee border — specifically always
 `--marquee-touch` (green), never red: the lasso's selection rule is
