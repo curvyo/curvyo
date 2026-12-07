@@ -36,7 +36,15 @@ impl Session {
                 to,
                 contain: mode == MarqueeMode::Contain,
             },
-            GestureShape::Area(points) => MarqueeOverlay::AreaLasso(points),
+            GestureShape::Area(line) => MarqueeOverlay::AreaLasso {
+                line,
+                envelope: self
+                    .select
+                    .lasso_envelope()
+                    .map(|envelope| envelope.rings().to_vec())
+                    .unwrap_or_default(),
+                contain: false,
+            },
         })
     }
 

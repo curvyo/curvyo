@@ -165,7 +165,11 @@ impl Session {
             return None;
         }
         if let Some(lasso) = self.node.lasso().filter(|l| l.armed()) {
-            return Some(MarqueeOverlay::AreaLasso(lasso.line()));
+            return Some(MarqueeOverlay::AreaLasso {
+                line: lasso.line(),
+                envelope: lasso.envelope().rings().to_vec(),
+                contain: true,
+            });
         }
         let marquee = self.node.marquee().filter(|m| m.armed())?;
         let (from, to) = marquee.corners();

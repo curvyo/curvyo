@@ -65,10 +65,14 @@ fn the_lasso_shows_area_rings_legend_and_badge_while_it_runs() {
     ]);
     let steps = session.document.own_step_count();
     loop_around_one_and_two(&mut session, false, true);
-    assert!(matches!(
-        session.node_marquee_overlay(),
-        Some(MarqueeOverlay::AreaLasso(ref line)) if line.len() >= 4
-    ));
+    assert!(
+        matches!(
+            session.node_marquee_overlay(),
+            Some(MarqueeOverlay::AreaLasso { ref line, ref envelope, contain: true })
+                if line.len() >= 4 && !envelope.is_empty()
+        ),
+        "the Node lasso stays red (contain)"
+    );
     assert_eq!(session.decoration_input().ringed_nodes.len(), 2);
     assert_eq!(
         session.live_readout().map(|r| r.text),
@@ -122,5 +126,48 @@ fn a_plain_lasso_replaces_and_alt_on_a_node_is_a_normal_press() {
         session.node.selection().node_pairs(),
         &[(path, AnchorId::new(1, 4))],
         "a node press selects the node, Alt has no effect"
+    );
+}
+
+/// `0175` criteria 23 and 25 (amended 2026-12-07, customer photo; was even-odd): the node in a
+/// hole made by three overlapping loops is inside, the lasso stays red, a node beyond the last
+/// loop is not.
+#[test]
+fn a_node_in_the_hole_of_overlapping_loops_is_taken_and_the_lasso_stays_red() {
+    let mut session = Session::new(1);
+    // Three loops from radius 20 to 80 round the origin, starting at the top (0, 20); the
+    // loops cross the negative x axis at about -30, -50 and -70.
+    let spiral: Vec<Point> = (0..=600)
+        .map(|i| {
+            let t = f64::from(i) / 600.0;
+            let a = std::f64::consts::FRAC_PI_2 + 3.0 * std::f64::consts::TAU * t;
+            let r = 20.0 + 60.0 * t;
+            pt(r * a.cos(), r * a.sin())
+        })
+        .collect();
+    let path = session.document.create_path(
+        &[
+            NewAnchor::corner(AnchorId::new(1, 0), pt(0.0, 0.0)),
+            NewAnchor::corner(AnchorId::new(1, 1), pt(-60.0, 0.0)),
+            NewAnchor::corner(AnchorId::new(1, 2), pt(160.0, 0.0)),
+        ],
+        false,
+    );
+    session.set_tool(Tool::Node);
+    session.modifiers_changed(false, false, true);
+    session.pointer_hover(spiral[0], false, false);
+    session.pointer_down(spiral[0], false);
+    for &p in &spiral[1..] {
+        session.pointer_hover(p, false, false);
+    }
+    assert!(matches!(
+        session.node_marquee_overlay(),
+        Some(MarqueeOverlay::AreaLasso { contain: true, .. })
+    ));
+    session.pointer_up(*spiral.last().unwrap(), false, false);
+    assert_eq!(
+        session.node.selection().node_pairs(),
+        &[(path, AnchorId::new(1, 0)), (path, AnchorId::new(1, 1))],
+        "the centre and the gap between two loops, not the node beyond the last loop"
     );
 }

@@ -1,6 +1,9 @@
 //! The Select lasso's refresh of `specs/s4h2-select-lasso-area` criterion 19 on 2 000 objects of
 //! 20 nodes and a lasso of 500 points, in thread CPU time, never wall time: one pointer event
-//! must stay under 8 ms. Debug builds get twelve times the budget.
+//! must stay under 8 ms, the envelope of the line included (`adrs.md` L8; the result is computed
+//! the first time a frame reads it, so each event is followed by the read a frame does), and the
+//! envelope of a 5 000-point three-loop spiral alone under 4 ms (criteria 19 and 24). Debug
+//! builds get twelve times the budget.
 
 #![allow(clippy::unwrap_used, missing_docs, clippy::cast_precision_loss)]
 
@@ -11,8 +14,10 @@ use std::time::Duration;
 use cpu_time::CpuInstant;
 use curvyo_document_core::{AnchorId, Document, NewAnchor, Point, pack};
 use curvyo_editor_wasm::{Session, Tool};
+use curvyo_geometry_core::LassoEnvelope;
 
 const REFRESH_BUDGET: Duration = Duration::from_millis(8);
+const ENVELOPE_BUDGET: Duration = Duration::from_millis(4);
 const EVENTS: u32 = 500;
 
 fn scaled(budget: Duration) -> Duration {
@@ -65,6 +70,8 @@ fn a_lasso_refresh_over_two_thousand_objects_stays_under_the_budget() {
         let at = Point::new(500.0 + 480.0 * angle.cos(), 400.0 + 390.0 * angle.sin());
         let started = CpuInstant::now();
         session.pointer_hover(at, false, false);
+        // What a frame reads: the legend takes the units, the overlay the envelope.
+        assert!(session.live_readout().is_some());
         let took = started.elapsed();
         total += took;
         worst = worst.max(took);
@@ -79,4 +86,53 @@ fn a_lasso_refresh_over_two_thousand_objects_stays_under_the_budget() {
         total / EVENTS
     );
     session.pointer_up(Point::new(500.0, 400.0), false, false);
+}
+
+/// Three loops round one centre, ending near the press, `points` points.
+fn spiral(points: usize) -> Vec<Point> {
+    (0..points)
+        .map(|i| {
+            let t = i as f64 / points as f64;
+            let a = 3.0 * std::f64::consts::TAU * t;
+            let r = 100.0 + 300.0 * t;
+            Point::new(500.0 + r * a.cos(), 400.0 + r * a.sin())
+        })
+        .collect()
+}
+
+#[test]
+fn the_envelope_of_a_five_thousand_point_spiral_stays_under_the_budget() {
+    let line = spiral(5000);
+    let runs = 20_u32;
+    let mut inside = 0;
+    let ((), took) = cpu_time::cpu_time_of(|| {
+        for _ in 0..runs {
+            let envelope = LassoEnvelope::of(&line);
+            inside += usize::from(envelope.contains(Point::new(500.0, 400.0)));
+        }
+    });
+    println!("envelope of 5000 points: mean {:?}", took / runs);
+    assert_eq!(inside, runs as usize, "the centre is in the envelope");
+    assert!(
+        took / runs <= scaled(ENVELOPE_BUDGET),
+        "mean {:?}",
+        took / runs
+    );
+}
+
+#[test]
+fn the_envelope_of_a_five_hundred_point_spiral_is_a_fraction_of_the_event_budget() {
+    let line = spiral(500);
+    let runs = 50_u32;
+    let ((), took) = cpu_time::cpu_time_of(|| {
+        for _ in 0..runs {
+            let _ = LassoEnvelope::of(&line);
+        }
+    });
+    println!("envelope of 500 points: mean {:?}", took / runs);
+    assert!(
+        took / runs <= scaled(REFRESH_BUDGET),
+        "mean {:?}",
+        took / runs
+    );
 }
