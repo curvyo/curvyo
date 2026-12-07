@@ -1,0 +1,30 @@
+case spiral_three_turns
+ring -30000,-30000 -30000,60000 60000,60000 60000,-20000 2000,-20000 3000,-30000
+probe 20,20 inside
+probe 45,20 inside
+probe 55,20 inside
+probe -15,20 inside
+probe -25,20 inside
+probe 100,100 outside
+probe 3,-25 outside
+case donut_path
+ring -30000,-30000 -20000,-19500 -30000,-29000 -30000,30000 30000,30000 30000,-30000
+probe 0,0 inside
+probe 20,0 inside
+probe 40,0 outside
+probe -30,0 inside
+case figure_eight
+ring 0,0 0,10000 5000,5000
+ring 5000,5000 10000,10000 10000,0
+probe 2,5 inside
+probe 8,5 inside
+probe 5,5 inside
+probe 5,9 outside
+probe 5,1 outside
+probe 11,5 outside
+case far_end
+ring 0,0 0,40000 60000,40000
+probe 5,30 inside
+probe 30,19 outside
+probe 30,21 inside
+probe 40,5 outside
