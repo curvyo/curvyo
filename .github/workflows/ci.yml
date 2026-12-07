@@ -672,7 +672,7 @@ jobs:
         env:
           CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER: wasm-bindgen-test-runner
         run: |
-          cargo test --target wasm32-unknown-unknown -p curvyo-geometry-core --test boolean_golden_wasm --test offset_golden --test weld_golden --test stroke_to_path_golden --test pattern_golden --test centre_lines_golden
+          cargo test --target wasm32-unknown-unknown -p curvyo-geometry-core --test boolean_golden_wasm --test offset_golden --test weld_golden --test stroke_to_path_golden --test pattern_golden --test centre_lines_golden --test lasso_envelope_golden
           cargo test --release --target wasm32-unknown-unknown -p curvyo-geometry-core --test centre_lines_wasm_cpu -- --nocapture
           cargo test --target wasm32-unknown-unknown -p curvyo-ui-core --test tiling_golden
           # specs/0170-qr-studio slice 4: the scan conditions' bitmaps are the same bytes in wasm.

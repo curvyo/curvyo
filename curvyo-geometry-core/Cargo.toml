@@ -21,6 +21,10 @@ name = "boolean_golden_wasm"
 path = "tests/boolean_golden_wasm.rs"
 
 [[test]]
+name = "lasso_envelope_golden"
+path = "tests/lasso_envelope_golden.rs"
+
+[[test]]
 name = "centre_lines_golden"
 path = "tests/centre_lines_golden.rs"
 
