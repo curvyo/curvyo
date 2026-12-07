@@ -388,6 +388,14 @@ Recommendation A (your wish: "ideally all in one operation"; the passes keep the
 - Frage 437 (FAMILY-OPVIEW) A (customer, 2026-11-29; short id given by the product owner): the Operations view of every family page shows the operation's effect on the items (slice 2 of `0159`, `0160`, `0161`).
 - MF-REC-KIND: default A (technical, architect): the record key stays `kind` (`kind = "cutter"`, `"embroidery"`, `"cnc"`), no `family` key ([ADR 0097](../../docs/adr/0097-cutting-plotter-embroidery-and-cnc-families.md)).
 
+## Amendment 2026-12-08 (hhhm, CNC materials rebuilt to the customer's range model)
+
+Details and criteria: `specs/hhhm-cnc-materials/specification.md` (criteria 6 to 10). Everything marked **(Proposal)** there.
+
+- **Tool (criteria 4, 35, 48):** every tool kind gains **Flutes** 1 to 8 (V-bit and Drill too; existing tools read 2), **Flute form** (Straight, Spiral upcut, Spiral downcut; existing tools read Straight; none on a Drill) and **Centre cutting** (yes or no; existing tools read yes). A flat end mill without a centre cut that enters by straight plunge raises a warn check, never a block; this closes criterion 143's "no check is made".
+- **Machine profile (criterion 61):** gains a **Spindle minimum** (rpm, `$31`) beside the maximum; stored profiles and the built-in Generic GRBL router read 0, so no existing job changes; nothing is hard-coded to a machine.
+- **Criterion 63 and 64 unchanged:** the tool's own material rows and the Material pick keep their place; a CNC material (calculated numbers) comes after them in the order of sources.
+
 ## UX notes
 
 See [`ux-notes.md`](ux-notes.md) (mismatches M28 to M31 of slices 12 to 15 applied 2026-12-05; mismatches M1 to M5 applied above as Proposals; M6 in `adrs.md`; M8 to M12 of slices 3 and 4 applied 2026-11-29; M13 and M14 of slice 5 and M15 to M18 of slices 6 and 7 applied 2026-11-30; M19 to M21 of slices 8 to 10 applied 2026-12-01).

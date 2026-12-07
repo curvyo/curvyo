@@ -1,6 +1,6 @@
 # CNC controllers: the G-code of the mill in the dialect of the controller it runs on
 
-Status: Draft (Fragen 56dm, dgrk, 58ma, fw2m have defaults; none blocks slice 1)
+Status: Draft (Frage fw2m answered A, 2026-12-07; Fragen 56dm, dgrk, 58ma have defaults; none blocks slice 1)
 Priority: Should
 Origin: Customer (2026-12-07, translated: "here is a list of CNC controllers I would like to support", with the "GCode Flavor" list of another CNC program: GRBL, GRBL M3, grblHAL, GRBL-STM, Smoothie, LinuxCNC, UCCNC, Duet / RRF, Masso, Generic, Mach 3/4). Everything marked **(Proposal)** is the product owner's and vetoable at the demo. Builds on `0161` slice 7 (criteria 84 to 94, Frage 425 A) and `docs/guides/adding-a-machine-type.md` recipe A. Requirement: R-MFG-CNC-011 (extends R-MFG-CNC-005).
 
@@ -94,15 +94,20 @@ Order is a Proposal (Frage fw2m): cheap and certain first, the controllers with 
 28. Given Frage 56dm answered B or C, then Generic has the editable header and footer lines of that Frage; with the default A it has none and this criterion does not exist.
 29. Given a project with a Generic profile, then the key `generic` is stored under the next format bump, goldens and damaged variant as criterion 14.
 
+## Hardware status (customer 2026-12-07, Frage fw2m A)
+
+30. Given the Output format pick of a CNC profile, then **every** controller row shows the status **"Untested on hardware"** (small text under the name, text not colour only; verified against golden files and, for the GRBL family, the virtual GRBL of `0161`, never against a real machine), and the same words appear beside the format in the save dialog's type line of Export job file and in the golden's header comment ("verified by golden files only"). The status is data per dialect in the one dialect table (`hardware_tested: bool`, false for all eleven); the pick shows the words while it is false. No (i), tip or warning on top (no hint labels by default); the words are the status, not a hint.
+31. Given someone later tests a controller on real hardware (a file read back or a job run), then that one table flag is set to true in a PR that names the controller, machine and date, the row's status disappears for it, and nothing else changes; until then no test, doc or UI text says "supported" or "verified" for a controller without the qualifier "by golden files". Test: the dialect table test fails when a dialect has the flag true without a note naming its source of proof.
+
 ## Tests
 
 - Golden files in `curvyo-cnc-core/tests/fixtures/` per new controller: `cnc_<dialect>_two_parts`, `cnc_<dialect>_drill_peck`, `cnc_<dialect>_tool_change` (as `0161` criterion 91); GRBL M3 and GRBL-STM run through the virtual GRBL too.
 - One word-list test and one table test over all dialects (criteria 7, 15, 25, 27).
-- No hardware test (the customer has no machine, and owns none of the new controllers as far as known); each golden's header names the documentation it follows.
+- No hardware test (the customer owns no controller, answer A of Frage fw2m, 2026-12-07; every controller is **dry**, criterion 30); each golden's header names the documentation it follows.
 
 ## What changes accepted behaviour
 
-- The Output format pick gains rows by slice; the existing five keep their files (slice 2 may re-cut Mach and LinuxCNC where the documentation says so, listed in the PR).
+- The Output format pick gains rows by slice, each with the status "Untested on hardware" (criterion 30; also on the five built entries, a text only, no behaviour change); the existing five keep their files (slice 2 may re-cut Mach and LinuxCNC where the documentation says so, listed in the PR).
 - Nothing else; the editable templates and tool-change switches of the screenshot are not part of this story (Frage 56dm).
 
 ## Out of scope
@@ -134,7 +139,7 @@ Frage 3 [58ma] (CNC-GRBL-M3): What "GRBL M3" means
 - C: something else (describe: for example "M3 with a fixed S, spindle controlled by the controller").
 Recommendation B if the other program only needs it for lasers (`M3` constant power versus `M4`), A if you want your list shown complete. Default if unanswered: A (cheap, harmless, can be merged later). Does not block slice 1.
 
-Frage 4 [fw2m] (CNC-CONTROLLER-ORDER): Which controllers do you own or will you test, and the order of the slices
+Frage 4 [fw2m] (CNC-CONTROLLER-ORDER): Which controllers do you own or will you test, and the order of the slices. **Answered A (customer, 2026-12-07):** the proposed order stays; the customer owns no controller, so every controller is "dry" (criterion 30).
 - A: the order of this spec (GRBL family, UCCNC and Masso, Smoothie and Duet / RRF, Generic); goldens and the table are the only proof.
 - B: you name the controller you own; its dialect goes first and its golden is checked against a real file from your machine (sample file as input).
 - C: another order (name it).
