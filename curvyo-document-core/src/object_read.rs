@@ -110,6 +110,19 @@ pub(crate) fn raw_leaf(tree: &LoroTree, leaf: TreeID) -> Option<RawLeaf> {
     Some(raw_from_meta(id, &meta))
 }
 
+/// As [`raw_leaf`], a plain path's data taken from `paths` when a read before kept it.
+pub(crate) fn raw_leaf_kept(
+    tree: &LoroTree,
+    leaf: TreeID,
+    paths: &mut crate::path_read_cache::PathReads,
+) -> Option<RawLeaf> {
+    let meta = tree.get_meta(leaf).ok()?;
+    let id = NodeId::from_parts(leaf.peer, leaf.counter);
+    Some(raw_from_meta_with(id, &meta, |meta| {
+        paths.path(leaf, meta, |meta| read_path_counted(id, meta))
+    }))
+}
+
 #[cfg(test)]
 thread_local! {
     /// How many path outlines this thread has read through [`raw_leaf`] (review F2).
@@ -123,6 +136,22 @@ pub(crate) fn path_reads() -> usize {
 }
 
 fn raw_from_meta(id: NodeId, meta: &LoroMap) -> RawLeaf {
+    raw_from_meta_with(id, meta, |meta| read_path_counted(id, meta))
+}
+
+/// A plain path's data decoded from its meta map, counted in test builds.
+fn read_path_counted(id: NodeId, meta: &LoroMap) -> Option<crate::path_model::PathSnapshot> {
+    #[cfg(test)]
+    PATH_READS.with(|count| count.set(count.get() + 1));
+    read_path_snapshot(id, meta)
+}
+
+/// The leaf stored in `meta`; a plain path's data comes from `path`.
+fn raw_from_meta_with(
+    id: NodeId,
+    meta: &LoroMap,
+    path: impl FnOnce(&LoroMap) -> Option<crate::path_model::PathSnapshot>,
+) -> RawLeaf {
     if is_clone_meta(meta) {
         return read_clone_link(meta).map_or(RawLeaf::BrokenClone(id), |link| {
             let overrides = crate::clone_codec::read_overrides(meta);
@@ -195,9 +224,7 @@ fn raw_from_meta(id: NodeId, meta: &LoroMap) -> RawLeaf {
     if let Some(tag) = read_shape_tag(meta) {
         return RawLeaf::Primitive(read_primitive_snapshot(id, meta, &tag));
     }
-    #[cfg(test)]
-    PATH_READS.with(|count| count.set(count.get() + 1));
-    read_path_snapshot(id, meta).map_or(RawLeaf::Unreadable(id), RawLeaf::Path)
+    path(meta).map_or(RawLeaf::Unreadable(id), RawLeaf::Path)
 }
 
 /// The clone `id` resolved by collecting the leaves of its own chain and handing them to the one

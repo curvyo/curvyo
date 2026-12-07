@@ -378,6 +378,107 @@ mod tests {
         let _ = cache.read(&document, false, &TextFonts::default());
     }
 
+    /// The read the session holds equals the read of a copy of its document that has never been
+    /// read, so nothing it reuses across a commit is stale (`specs/0176-performance-interaction`
+    /// criterion 6).
+    #[track_caller]
+    fn assert_fresh(session: &super::super::Session, after: &str) {
+        let read = session.document_read();
+        let copy = curvyo_document_core::unpack(
+            77,
+            &curvyo_document_core::pack(&session.document, "0.1.0").unwrap(),
+        )
+        .unwrap();
+        let fresh = DocumentRead::of(&copy, &session.fonts);
+        assert_eq!(
+            format!("{:?}", read.nodes),
+            format!("{:?}", fresh.nodes),
+            "the nodes after {after}"
+        );
+        assert_eq!(
+            format!(
+                "{:?}",
+                (&read.leaves, &read.visible, &read.drawn, &read.clips)
+            ),
+            format!(
+                "{:?}",
+                (&fresh.leaves, &fresh.visible, &fresh.drawn, &fresh.clips)
+            ),
+            "the leaves after {after}"
+        );
+        assert_eq!(
+            (&read.inert, &read.guides),
+            (&fresh.inert, &fresh.guides),
+            "the flags after {after}"
+        );
+    }
+
+    /// Group, Ungroup, a move, a text edit, Undo and Redo through the session's own commands,
+    /// each followed by the read the next frame uses.
+    #[test]
+    fn the_read_after_each_commit_equals_a_fresh_read() {
+        use super::super::keys::KeyInput;
+        use super::super::text_tests::{type_text, with_text};
+        let key = |session: &mut super::super::Session, key: &str, ctrl: bool, shift: bool| {
+            let _ = session.key_down(KeyInput {
+                key,
+                shift,
+                ctrl,
+                ..KeyInput::default()
+            });
+        };
+        let mut session = with_text("Label");
+        session.set_tool(super::super::Tool::Select);
+        for n in 0..4 {
+            add_path(&session.document, 1000 + 10 * n);
+        }
+        assert_fresh(&session, "the drawing");
+        key(&mut session, "a", true, false);
+        key(&mut session, "g", true, false);
+        assert_eq!(
+            session
+                .document
+                .read_nodes()
+                .iter()
+                .filter(|n| n.is_container())
+                .count(),
+            1
+        );
+        assert_fresh(&session, "Group");
+        key(&mut session, "ArrowRight", false, false);
+        assert_fresh(&session, "a move");
+        key(&mut session, "g", true, true);
+        assert_fresh(&session, "Ungroup");
+        session.escape();
+        key(&mut session, "a", true, false);
+        let text = session
+            .objects()
+            .iter()
+            .find(|o| matches!(o, ObjectSnapshot::Text(_)))
+            .map(ObjectSnapshot::id)
+            .unwrap();
+        session.selection.set(&[text]);
+        key(&mut session, "Enter", false, false);
+        assert!(session.text_editing());
+        type_text(&mut session, "s");
+        session.escape();
+        assert!(
+            session
+                .objects()
+                .iter()
+                .any(|o| matches!(o, ObjectSnapshot::Text(t) if t.string == "Labels"))
+        );
+        assert_fresh(&session, "a text edit");
+        let _ = session.set_text_size(12.0);
+        assert_fresh(&session, "a text size");
+        let _ = session.undo();
+        assert_fresh(&session, "Undo");
+        let _ = session.undo();
+        assert_fresh(&session, "a second Undo");
+        let _ = session.redo();
+        assert_fresh(&session, "Redo");
+    }
+
     #[test]
     fn a_session_can_move_to_another_thread() {
         fn assert_send<T: Send>() {}
