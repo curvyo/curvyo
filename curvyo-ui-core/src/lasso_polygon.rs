@@ -1,5 +1,6 @@
-//! The predicates of a closed lasso polygon: even-odd containment, nearness to an edge and
-//! whether a chord touches the polygon, shared by the Node lasso and the Select lasso area.
+//! The touch predicates of a closed lasso polygon: nearness to an edge and whether a chord
+//! touches the polygon, shared by the Node lasso and the Select lasso area (what lies inside is
+//! the envelope of `curvyo-geometry-core`).
 //!
 //! The polygon is a list of points closed back to the first by a straight edge. Only `+ - * /`
 //! and comparisons are used (no square root, no trigonometry), so native and wasm builds agree
@@ -40,20 +41,6 @@ pub(crate) fn line_bounds(line: &[Point], tolerance: Tolerance) -> Option<Bounds
 pub(crate) fn edges(line: &[Point]) -> impl Iterator<Item = (Point, Point)> + '_ {
     let count = line.len();
     (0..count).map(move |i| (line[i], line[(i + 1) % count]))
-}
-
-/// Even-odd: a ray to the right of `p` crosses an odd number of edges.
-pub(crate) fn crosses_odd(line: &[Point], p: Point) -> bool {
-    let mut inside = false;
-    for (a, b) in edges(line) {
-        if (a.y > p.y) != (b.y > p.y) {
-            let x = a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y);
-            if p.x < x {
-                inside = !inside;
-            }
-        }
-    }
-    inside
 }
 
 /// Whether `p` lies within `tolerance` of an edge of the closed line, compared as squares.

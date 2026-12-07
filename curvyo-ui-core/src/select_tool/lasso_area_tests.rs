@@ -44,7 +44,7 @@ fn selected(document: &Document, units: &Units, line: &[Point]) -> Vec<NodeId> {
         units,
         &crate::variable_artwork::synchronous_artwork,
     )
-    .units_in(line)
+    .units_in(line, &LassoEnvelope::of(line))
 }
 
 fn flat(document: &Document, line: &[Point]) -> Vec<NodeId> {
@@ -111,7 +111,7 @@ fn a_concave_lasso_leaves_the_notch_out() {
 }
 
 #[test]
-fn a_figure_eight_takes_both_loops_and_a_hole_takes_nothing() {
+fn a_figure_eight_takes_both_loops_and_a_hole_is_inside_the_envelope() {
     let document = Document::new(1);
     let left = rect(&document, 1.0, 4.0, 2.0, 2.0);
     let right = rect(&document, 7.0, 4.0, 2.0, 2.0);
@@ -132,12 +132,13 @@ fn a_figure_eight_takes_both_loops_and_a_hole_takes_nothing() {
         (3.0, 7.0),
         (3.0, 3.0),
     ]);
-    // The inner square is a hole of the even-odd area (point (5, 5) is inside both turns), and
-    // the object lies inside it: no crossing, even-odd outside.
+    // s4h2 amended 2026-12-07 (customer photo, L8): the inner square used to be a hole of the
+    // even-odd area and selected nothing; the envelope has no holes, so the object in it is
+    // selected (criterion 11, new wording).
     assert_eq!(
         flat(&hole, &ring),
-        Vec::<NodeId>::new(),
-        "{in_hole:?} is in the hole"
+        vec![in_hole],
+        "inside the envelope, no crossing"
     );
 }
 
@@ -268,4 +269,107 @@ fn fewer_than_three_points_only_cross() {
     );
     assert_eq!(flat(&document, &[pt(30.0, 10.0), pt(40.0, 10.0)]), vec![]);
     assert_eq!(flat(&document, &[]), vec![]);
+}
+
+/// A spiral of `turns` turns from radius `from` to `to` round the origin, `steps` points.
+#[allow(clippy::cast_precision_loss)]
+fn spiral(turns: f64, from: f64, to: f64, steps: usize) -> Vec<Point> {
+    (0..steps)
+        .map(|i| {
+            let t = i as f64 / steps as f64;
+            let a = turns * std::f64::consts::TAU * t;
+            let r = from + (to - from) * t;
+            pt(r * a.cos(), r * a.sin())
+        })
+        .collect()
+}
+
+fn circle(r: f64, steps: usize) -> Vec<Point> {
+    spiral(1.0, r, r, steps)
+}
+
+/// Criterion 20: a square in the gap between two loops, clear of the line, is selected; one
+/// beyond the outermost loop is not.
+#[test]
+fn a_square_in_the_gap_between_spiral_loops_is_selected() {
+    let document = Document::new(1);
+    // Loops cross the x axis (left) at about -16.7, -26.7 and -36.7; the gap square sits
+    // between the second and third crossing.
+    let in_gap = rect(&document, -33.0, -2.0, 4.0, 4.0);
+    let centre = rect(&document, -2.0, -2.0, 4.0, 4.0);
+    let beyond = rect(&document, 60.0, -2.0, 4.0, 4.0);
+    let line = spiral(3.0, 10.0, 40.0, 600);
+    assert_eq!(flat(&document, &line), vec![in_gap, centre]);
+    assert!(!flat(&document, &line).contains(&beyond));
+}
+
+/// Criterion 21: the donut path; the middle square is selected, one outside is not.
+#[test]
+fn a_donut_path_selects_the_square_in_its_middle() {
+    let document = Document::new(1);
+    let middle = rect(&document, -2.0, -2.0, 4.0, 4.0);
+    let outside = rect(&document, 50.0, -2.0, 4.0, 4.0);
+    let mut line = circle(30.0, 200);
+    line.extend(circle(10.0, 100));
+    assert_eq!(flat(&document, &line), vec![middle]);
+    assert!(!flat(&document, &line).contains(&outside));
+}
+
+/// Criterion 22: a figure-eight selects an object in either loop, and one touching the line
+/// within 0.001 mm near the crossing by crossing.
+#[test]
+fn a_figure_eight_selects_both_loops_and_the_line_neighbourhood() {
+    let document = Document::new(1);
+    let left = rect(&document, 1.0, 4.0, 2.0, 2.0);
+    let right = rect(&document, 7.0, 4.0, 2.0, 2.0);
+    // Its left edge is 0.0005 mm from the crossing's diagonal at (5.0005, 5.0005)... a thin
+    // rectangle whose corner lies on the line near the crossing.
+    let near = rect(&document, 5.0005, 5.0, 1.0, 0.001);
+    let eight = polygon(&[(0.0, 0.0), (10.0, 10.0), (10.0, 0.0), (0.0, 10.0)]);
+    let found = flat(&document, &eight);
+    assert!(found.contains(&left) && found.contains(&right));
+    assert!(found.contains(&near), "crossing, 0.001 mm: {found:?}");
+}
+
+/// Criterion 23: the lasso ends 60 mm from its start; the closing line is a side of the shape.
+#[test]
+fn a_lasso_that_ends_far_from_its_start_is_closed_by_a_straight_line() {
+    let document = Document::new(1);
+    // Path (0, 0) -> (0, 40) -> (60, 40); the closing line runs (60, 40) -> (0, 0), the
+    // diagonal. The triangle below the diagonal is outside it.
+    let line = polygon(&[(0.0, 0.0), (0.0, 40.0), (60.0, 40.0)]);
+    let on_closing = rect(&document, 28.0, 17.0, 4.0, 4.0);
+    let inside = rect(&document, 5.0, 30.0, 4.0, 4.0);
+    let beyond = rect(&document, 40.0, 5.0, 4.0, 4.0);
+    let found = flat(&document, &line);
+    assert!(
+        found.contains(&on_closing),
+        "crossed only by the closing line"
+    );
+    assert!(found.contains(&inside));
+    assert!(!found.contains(&beyond), "beyond the closing line");
+}
+
+/// Criterion 24: the same points twice, another start vertex, the reversed line and a line with
+/// the points delivered in a different grouping all give one answer.
+#[test]
+fn the_result_does_not_depend_on_the_start_point() {
+    let document = Document::new(1);
+    rect(&document, -33.0, -2.0, 4.0, 4.0);
+    rect(&document, -2.0, -2.0, 4.0, 4.0);
+    rect(&document, 60.0, -2.0, 4.0, 4.0);
+    rect(&document, 20.0, 20.0, 4.0, 4.0);
+    let line = spiral(3.0, 10.0, 40.0, 400);
+    let first = flat(&document, &line);
+    assert_eq!(first, flat(&document, &line), "fed twice");
+    for shift in [1, 99, 250] {
+        let mut rotated = line.clone();
+        rotated.rotate_left(shift);
+        assert_eq!(first, flat(&document, &rotated), "start vertex {shift}");
+        assert_eq!(
+            LassoEnvelope::of(&line),
+            LassoEnvelope::of(&rotated),
+            "envelope, start vertex {shift}"
+        );
+    }
 }

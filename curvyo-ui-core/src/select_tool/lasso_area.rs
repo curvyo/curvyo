@@ -2,15 +2,16 @@
 //! criteria 7 to 14, 19).
 //!
 //! A unit (a leaf, or a group as one object) is selected when the lasso's closed outline touches
-//! one of its outlines (within [`LINE_TOLERANCE`]) or the unit lies entirely inside the area
-//! (even-odd). A container the loop lies inside without crossing is never selected, because its
-//! outline points are outside the loop. Outlines are flattened once when the gesture starts; one
+//! ANY of its outlines (within [`LINE_TOLERANCE`]) or EVERY one of its outlines lies inside the
+//! closed envelope of the lasso (`LassoEnvelope`: holes of overlapping or self-crossing loops
+//! are inside, adrs L8). A container the loop lies inside without crossing is never selected,
+//! because its outline points are outside the envelope. Outlines are flattened once when the gesture starts; one
 //! pointer event then costs a box test per unit and exact tests only where boxes overlap.
 
 use curvyo_document_core::{NodeId, ObjectSnapshot, Point, Tolerance, Vec2};
-use curvyo_geometry_core::{OutlineTriple, flatten_outline};
+use curvyo_geometry_core::{LassoEnvelope, OutlineTriple, flatten_outline};
 
-use crate::lasso_polygon::{chords_touch, crosses_odd, edges, line_bounds};
+use crate::lasso_polygon::{chords_touch, edges, line_bounds};
 use crate::units::Units;
 
 /// How far from the lasso line an outline may lie and still count as crossing it (criterion 12).
@@ -99,8 +100,9 @@ impl LassoArea {
     }
 
     /// The units the closed `line` selects, in the order of [`LassoArea::build`] (criteria 7 to
-    /// 12). Fewer than three points enclose no area: only crossing counts then.
-    pub(crate) fn units_in(&self, line: &[Point]) -> Vec<NodeId> {
+    /// 12, 20 to 24); `envelope` is the envelope of that same `line`. Fewer than three points
+    /// enclose no area: only crossing counts then.
+    pub(crate) fn units_in(&self, line: &[Point], envelope: &LassoEnvelope) -> Vec<NodeId> {
         let Some(bounds) = line_bounds(line, LINE_TOLERANCE) else {
             return Vec::new();
         };
@@ -140,11 +142,10 @@ impl LassoArea {
                     })
                     .collect();
                 unit_touches(unit, &near)
-                    || (line.len() >= 3
-                        && unit
-                            .outlines
-                            .iter()
-                            .all(|o| o.points.first().is_some_and(|&p| crosses_odd(line, p))))
+                    || unit
+                        .outlines
+                        .iter()
+                        .all(|o| o.points.first().is_some_and(|&p| envelope.contains(p)))
             })
             .map(|unit| unit.id)
             .collect()
