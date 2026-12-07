@@ -233,7 +233,7 @@ export function PropertiesPanel({
   useEffect(() => {
     const pending = generators.view?.pending === true;
     const placedWhileArmed =
-      wasPending.current && !pending && generators.view !== null && editor.tool === "generators";
+      wasPending.current && !pending && generators.view !== null && (editor.tool === "generators" || editor.tool === "qr-code");
     if ((pending && !wasPending.current) || placedWhileArmed) {
       setOpen(true);
       pressTab("style");
@@ -241,7 +241,7 @@ export function PropertiesPanel({
     wasPending.current = pending;
   }, [editor.tool, generators.view, pressTab, setOpen]);
   useEffect(() => {
-    if (placedFrom.current === "generators" && editor.tool === "select") {
+    if ((placedFrom.current === "generators" || placedFrom.current === "qr-code") && editor.tool === "select") {
       placedPending.current = true;
     }
     placedFrom.current = editor.tool;

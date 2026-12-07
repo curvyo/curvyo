@@ -1,6 +1,6 @@
 # QR code tool: the code family out of Generators, into a tool of its own in the toolbar
 
-Status: Draft (Frage q6ax has a default; none blocks)
+Status: Done (PR #631); Frage q6ax applied by default A
 Priority: Should
 Origin: Customer (2026-12-07, translated, after testing): "I want to take QR codes out of Generators and make them their own tool in the toolbar." Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 Related: `0144` `qr-and-barcodes` and `0170` `qr-studio` (the object and its settings, unchanged), `0141` and `0151` (the Generators tool, revised), `0112` revision 2026-12-07 (grid settings in the Style tab, the same model).
@@ -44,4 +44,4 @@ Recommendation A. Default A if unanswered (the amount of work differs little; B 
 Requirements: R-EDIT-056
 Revises: `0141` criterion 1 and `0151` slice 1 (the Generators bar loses the Code segment), `0144` criterion 5 (the Code segment becomes the QR code tool)
 Depends on: `0144`, `0170`, `0141`, `0151`; shares the Style-tab model with `0112` revision 2026-12-07
-PR: not yet
+PR: #631
