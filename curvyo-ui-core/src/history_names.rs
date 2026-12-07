@@ -105,6 +105,8 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("add_test_grid", "Add test grid"),
     ("edit_test_grid", "Edit test grid"),
     ("use_material", "Use material"),
+    ("use_material_all", "Use material for all operations"),
+    ("use_own_numbers_all", "Use own numbers for all operations"),
     ("use_pick", "Use pick"),
     ("use_own_numbers", "Use own numbers"),
     ("edit_operation_settings", "Edit settings"),
@@ -662,6 +664,14 @@ mod tests {
             (dc::EDIT_TEST_GRID_COMMIT_LABEL, "Edit test grid"),
             (dc::USE_MATERIAL_COMMIT_LABEL, "Use material"),
             (dc::USE_OWN_NUMBERS_COMMIT_LABEL, "Use own numbers"),
+            (
+                dc::USE_MATERIAL_ALL_COMMIT_LABEL,
+                "Use material for all operations",
+            ),
+            (
+                dc::USE_OWN_NUMBERS_ALL_COMMIT_LABEL,
+                "Use own numbers for all operations",
+            ),
             (dc::EDIT_OPERATION_SETTINGS_COMMIT_LABEL, "Edit settings"),
             (dc::RESET_TO_MATERIAL_COMMIT_LABEL, "Reset to material"),
             (dc::EDIT_MATERIAL_COMMIT_LABEL, "Edit material"),

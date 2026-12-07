@@ -41,7 +41,7 @@ impl Session {
 }
 
 /// A drawing with two rectangles, and a laser page made active.
-fn laser_with_two() -> (Session, NodeId, NodeId) {
+pub(super) fn laser_with_two() -> (Session, NodeId, NodeId) {
     let mut s = Session::new(300_001);
     let a = draw_rect(&mut s, (10.0, 10.0), (30.0, 30.0));
     let b = draw_rect(&mut s, (40.0, 10.0), (60.0, 30.0));
@@ -50,7 +50,7 @@ fn laser_with_two() -> (Session, NodeId, NodeId) {
     (s, a, b)
 }
 
-fn ops(s: &Session) -> Vec<OperationSnapshot> {
+pub(super) fn ops(s: &Session) -> Vec<OperationSnapshot> {
     let manufacturing = s.active_manufacturing().unwrap();
     s.document.operations(manufacturing.id).unwrap()
 }
@@ -68,7 +68,7 @@ fn guide(s: &mut Session, id: NodeId) {
     s.recording_unguarded(|this| this.document.set_guide(&[id], true).unwrap());
 }
 
-fn undo_label(s: &mut Session) -> String {
+pub(super) fn undo_label(s: &mut Session) -> String {
     s.history_target_name(Direction::Undo).unwrap_or_default()
 }
 

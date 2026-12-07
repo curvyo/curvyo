@@ -49,6 +49,18 @@ decisions 1 to 8. `format_version` 59 is the next free number on `origin/main` (
 - [x] 8. Docs: spec status, `specs/README.md` row in "In progress, Ready", design-system row
   already amended; full gate, `cargo deny`, `scripts/check_docs.py` (AC 28, 29).
 
+- [x] 9. document-core: `Document::use_material_for_all` (the writes and the register
+  `x.curvyo.laser.default_material` in one commit), labels `use_material_all` and
+  `use_own_numbers_all`; ui-core names and manufacturing scope; tests first (AC 31, 34).
+- [x] 10. laser-core: `read_default_material` (`output_settings.rs`), a non-string reads as none;
+  tests first (AC 34).
+- [x] 11. editor-wasm: `material_writes` / `own_number_writes` split from the pick, `use_material_on_all`,
+  `pick_all_material` binding, `OperationsView.all_material` (value, checked id, disabled
+  materials), new operations take the default (`kind_press.rs`); session tests (AC 30 to 34).
+- [x] 12. frontend: `MaterialPick` optional `label`, first child of `OperationsSection` on a laser
+  page, `pickAll` in `useOperationSettings` (never sets `skip`), decoder and vitest (AC 30, 33; W13
+  to W16).
+
 ## Validation
 
 - Golden project file `curvyo-document-core/tests/fixtures/operation_defaults_v59.curvyo` (the

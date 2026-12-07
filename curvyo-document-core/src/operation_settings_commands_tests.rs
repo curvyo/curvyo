@@ -329,3 +329,75 @@ fn a_grid_row_takes_no_options() {
         Err(OperationError::GridRow)
     );
 }
+
+const BIRCH: &str = "0b3c7f1e-8f0e-4c4a-9a51-2f6c1c1e9d10";
+
+fn default_register(d: &Document, m: NodeId) -> Option<Value> {
+    d.manufacturing(m)
+        .unwrap()
+        .process_values
+        .get("x.curvyo.laser.default_material")
+        .cloned()
+}
+
+/// `specs/0150` criteria 31 and 34: the settings of every operation and the page's default
+/// material are written in one step, and one undo returns them together; the same writes again
+/// make no step; "Own numbers" clears the register under its own label; the register survives a
+/// save and open.
+#[test]
+fn criteria_31_34_material_for_all_is_one_step_with_the_default() {
+    let d = Document::new(1);
+    let m = laser(&d);
+    let (a, b) = (op(&d, m, "cut"), op(&d, m, "engrave"));
+    let writes = [
+        SettingsWrite {
+            operation: a,
+            value: Some(own(60.0)),
+        },
+        SettingsWrite {
+            operation: b,
+            value: Some(own(20.5)),
+        },
+    ];
+    let steps = d.own_step_count();
+    assert_eq!(d.use_material_for_all(m, Some(BIRCH), &writes), Ok(true));
+    assert_eq!(d.own_step_count(), steps + 1, "one step");
+    assert_eq!(
+        d.own_steps().last().unwrap().label,
+        USE_MATERIAL_ALL_COMMIT_LABEL
+    );
+    assert_eq!(default_register(&d, m), Some(json!(BIRCH)));
+    assert_eq!(settings_of(&d, m, b), Some(Value::Object(own(20.5))));
+    assert_eq!(d.use_material_for_all(m, Some(BIRCH), &writes), Ok(false));
+    assert_eq!(d.own_step_count(), steps + 1, "nothing differs: no step");
+
+    let reopened = unpack(2, &pack(&d, "default").unwrap()).unwrap();
+    assert_eq!(default_register(&reopened, m), Some(json!(BIRCH)));
+
+    let last = d.own_steps().last().unwrap().step;
+    d.undo_step(last).unwrap();
+    assert_eq!(default_register(&d, m), None, "undo returns the default");
+    assert_eq!(settings_of(&d, m, a), None, "and every operation");
+    assert_eq!(settings_of(&d, m, b), None);
+
+    assert_eq!(d.use_material_for_all(m, Some(BIRCH), &writes), Ok(true));
+    let own_all = [SettingsWrite {
+        operation: a,
+        value: Some(own(10.0)),
+    }];
+    assert_eq!(d.use_material_for_all(m, None, &own_all), Ok(true));
+    assert_eq!(
+        d.own_steps().last().unwrap().label,
+        USE_OWN_NUMBERS_ALL_COMMIT_LABEL
+    );
+    assert_eq!(default_register(&d, m), None, "Own numbers clears it");
+}
+
+/// `specs/0150` criterion 34: with no operation the pick still sets the default.
+#[test]
+fn criterion_34_the_default_is_set_without_any_operation() {
+    let d = Document::new(1);
+    let m = laser(&d);
+    assert_eq!(d.use_material_for_all(m, Some(BIRCH), &[]), Ok(true));
+    assert_eq!(default_register(&d, m), Some(json!(BIRCH)));
+}

@@ -65,7 +65,7 @@ fn readable_origin(value: Option<&ValueOrContainer>) -> bool {
 
 impl Document {
     /// The meta map of the manufacturing `id` and the key `x.<process>.<field>` of its register.
-    fn output_register(
+    pub(crate) fn output_register(
         &self,
         id: NodeId,
         field: &str,

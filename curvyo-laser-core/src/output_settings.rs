@@ -87,6 +87,8 @@ pub fn register_key(field: &str) -> String {
 
 /// The register holding the fixture jobs' material id.
 pub const FIXTURE_MATERIAL_FIELD: &str = "fixture_material";
+/// The register holding the page's default material id (`specs/0150` criterion 34).
+pub const DEFAULT_MATERIAL_FIELD: &str = "default_material";
 /// The register holding Start.
 pub const START_FIELD: &str = "start";
 /// The register holding the user origin (`specs/0118` O1).
@@ -111,6 +113,21 @@ fn user_origin_of(value: &Value) -> Option<PointUm> {
 #[must_use]
 pub fn read_output_settings(manufacturing: &ManufacturingSnapshot) -> OutputSettings {
     read_values(&manufacturing.process_values)
+}
+
+/// The page's default material id (`specs/0150` criterion 34, `adrs.md` decision 9): the id the
+/// register holds, `None` when it is absent or not an id. It is no damage and is never rewritten.
+#[must_use]
+pub fn read_default_material(manufacturing: &ManufacturingSnapshot) -> Option<String> {
+    default_material_of(&manufacturing.process_values)
+}
+
+fn default_material_of(values: &Map<String, Value>) -> Option<String> {
+    values
+        .get(&register_key(DEFAULT_MATERIAL_FIELD))?
+        .as_str()
+        .filter(|id| is_record_id(id))
+        .map(str::to_owned)
 }
 
 fn read_values(values: &Map<String, Value>) -> OutputSettings {
@@ -227,6 +244,23 @@ mod tests {
         assert_eq!(settings.fixture_material, None, "a damaged pick is no pick");
         assert!(!settings.start_damaged);
         assert_eq!(settings.damaged, 1);
+    }
+
+    #[test]
+    fn the_default_material_is_a_string_id_and_anything_else_reads_as_none() {
+        let read_default = |value: Option<Value>| {
+            let mut values = Map::new();
+            if let Some(value) = value {
+                values.insert(register_key(DEFAULT_MATERIAL_FIELD), value);
+            }
+            default_material_of(&values)
+        };
+        assert_eq!(read_default(None), None);
+        assert_eq!(read_default(Some(json!(ID))).as_deref(), Some(ID));
+        for value in [json!(7), json!(true), json!(["x"]), json!("not an id")] {
+            assert_eq!(read_default(Some(value.clone())), None, "{value}");
+        }
+        assert_eq!(read(&[(DEFAULT_MATERIAL_FIELD, json!(7))]).damaged, 0);
     }
 
     #[test]

@@ -1,4 +1,10 @@
 {
+  "all_material": {
+    "disabled": [],
+    "id": null,
+    "mixed": false,
+    "name": null
+  },
   "cuts_last": false,
   "entered_group": null,
   "items": {
