@@ -141,6 +141,7 @@ impl Stroke {
             cap: LineCap::Round,
             dash: DashPattern::default(),
             markers: Markers::default(),
+            dash_fit: false,
         };
         let result = crate::variable_stroke_outline(
             Outline::new(&self.anchors, self.closed),

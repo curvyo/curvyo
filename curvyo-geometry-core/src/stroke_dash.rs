@@ -14,7 +14,7 @@ const ARCLEN_ACCURACY_MM: f64 = 1e-6;
 
 /// One "on" part of a dashed outline.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum DashPiece {
+pub enum DashPiece {
     /// A dash: the outline's segments between two arc lengths.
     Dash(Vec<PathSeg>),
     /// A zero-length dash: a dot at a point, heading in the outline's direction there.
@@ -26,10 +26,11 @@ pub(crate) enum DashPiece {
     },
 }
 
-/// The outline `segments` measured: each segment's length.
+/// The outline `segments` measured: each segment's length and where it starts.
 pub(crate) struct Measured<'a> {
     segments: &'a [PathSeg],
     lengths: Vec<f64>,
+    starts: Vec<f64>,
     total: f64,
 }
 
@@ -39,10 +40,16 @@ impl<'a> Measured<'a> {
             .iter()
             .map(|segment| segment.arclen(ARCLEN_ACCURACY_MM))
             .collect();
-        let total = lengths.iter().sum();
+        let mut starts = Vec::with_capacity(lengths.len());
+        let mut total = 0.0;
+        for &length in &lengths {
+            starts.push(total);
+            total += length;
+        }
         Self {
             segments,
             lengths,
+            starts,
             total,
         }
     }
@@ -50,6 +57,16 @@ impl<'a> Measured<'a> {
     /// The whole length.
     pub(crate) const fn total(&self) -> f64 {
         self.total
+    }
+
+    /// The segments.
+    pub(crate) const fn segments(&self) -> &'a [PathSeg] {
+        self.segments
+    }
+
+    /// Each segment's length.
+    pub(crate) fn lengths(&self) -> &[f64] {
+        &self.lengths
     }
 
     /// The segment and parameter at arc length `s` (clamped to the outline).
@@ -90,11 +107,16 @@ impl<'a> Measured<'a> {
         (segment.eval(t), ahead)
     }
 
-    /// The segments between the arc lengths `a` and `b`, cut at both.
-    fn between(&self, a: f64, b: f64) -> Vec<PathSeg> {
+    /// The segments between the arc lengths `a` and `b`, cut at both. The search starts at the
+    /// last segment that starts at or before `a`, so a walk of many dashes stays linear.
+    pub(crate) fn between(&self, a: f64, b: f64) -> Vec<PathSeg> {
         let mut out = Vec::new();
-        let mut start = 0.0;
-        for (index, &length) in self.lengths.iter().enumerate() {
+        let first = self.starts.partition_point(|&start| start <= a).saturating_sub(1);
+        for (index, &length) in self.lengths.iter().enumerate().skip(first) {
+            let start = self.starts[index];
+            if start >= b {
+                break;
+            }
             let end = start + length;
             if length > 0.0 && end > a && start < b {
                 let segment = &self.segments[index];
@@ -116,7 +138,6 @@ impl<'a> Measured<'a> {
                     });
                 }
             }
-            start = end;
         }
         out
     }
@@ -201,8 +222,13 @@ pub(crate) fn dash_pieces(
     cap: Cap,
 ) -> Option<Vec<DashPiece>> {
     let spans = dash_spans(pattern, width, cap, measured.total())?;
+    Some(pieces_of(measured, &spans))
+}
+
+/// The pieces of the `spans` (start and end arc lengths, equal for a dot) on `measured`.
+pub(crate) fn pieces_of(measured: &Measured<'_>, spans: &[(f64, f64)]) -> Vec<DashPiece> {
     let mut pieces = Vec::new();
-    for (start, end) in spans {
+    for &(start, end) in spans {
         if end > start {
             let dash = measured.between(start, end);
             if !dash.is_empty() {
@@ -215,7 +241,7 @@ pub(crate) fn dash_pieces(
             }
         }
     }
-    Some(pieces)
+    pieces
 }
 
 /// The "on" spans of `pattern` at `width` millimetres along an outline of `length`, as start and

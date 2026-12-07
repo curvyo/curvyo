@@ -135,6 +135,7 @@ pub fn brush_outlines(
                 cap: LineCap::Round,
                 dash: DashPattern::default(),
                 markers: Markers::default(),
+                dash_fit: false,
             };
             match fitted.profile.as_ref() {
                 Some(profile) => {

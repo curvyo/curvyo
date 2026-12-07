@@ -68,6 +68,7 @@ fn painted_area(path: &CentrePath) -> f64 {
         cap: curvyo_document_core::LineCap::Round,
         dash: curvyo_document_core::DashPattern::default(),
         markers: curvyo_document_core::Markers::default(),
+        dash_fit: false,
     };
     let outline = crate::variable_stroke_outline(
         crate::Outline::new(&path.anchors, path.closed),
@@ -860,6 +861,7 @@ fn criterion_12_a_thick_part_stays_filled_with_its_own_nodes() {
         cap: curvyo_document_core::LineCap::Round,
         dash: curvyo_document_core::DashPattern::default(),
         markers: curvyo_document_core::Markers::default(),
+        dash_fit: false,
     };
     let painted = crate::variable_stroke_outline(
         crate::Outline::new(&stroke.anchors, stroke.closed),

@@ -276,6 +276,7 @@ fn criterion_20_the_painted_dolphin_matches_its_area() {
             },
             dash: DashPattern::default(),
             markers: Markers::default(),
+            dash_fit: false,
         };
         let outline = variable_stroke_outline(
             Outline::new(&path.anchors, path.closed),

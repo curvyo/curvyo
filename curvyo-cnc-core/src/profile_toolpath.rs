@@ -209,6 +209,7 @@ pub fn band_rings(outlines: &[ItemOutline], side: Side, radius_mm: f64) -> Vec<V
             cap: LineCap::Round,
             dash: DashPattern::default(),
             markers: Markers::default(),
+            dash_fit: false,
         };
         return stroke_outline(&views, &shape, Tolerance::from_mm(edge + 0.002)).map_or_else(
             |_| Vec::new(),
@@ -281,6 +282,7 @@ pub fn band_of_pieces(pieces: &[(Vec<Point>, bool)], width: f64) -> Vec<Vec<Poin
         cap: LineCap::Round,
         dash: DashPattern::default(),
         markers: Markers::default(),
+        dash_fit: false,
     };
     stroke_outline(&views, &shape, Tolerance::from_mm(edge + 0.002)).map_or_else(
         |_| Vec::new(),

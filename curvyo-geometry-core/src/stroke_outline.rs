@@ -17,6 +17,7 @@ use crate::offset_finish::canonical;
 use crate::offset_pieces::{RawStyle, segments_between};
 use crate::offset_polyline::without_flattening_noise;
 use crate::offset_rebuild::{Crossings, FillRule, rebuild};
+use crate::dash_fit::{fitted_pieces, fitted_spans};
 use crate::stroke_dash::{DashPiece, Measured, dash_pieces, object_is_dashed};
 use crate::stroke_loops::{Cap, closed_loops, dot_loop, open_loop};
 use crate::stroke_markers::marker_loops;
@@ -35,6 +36,8 @@ pub struct StrokeShape {
     /// The markers, drawn on every outline as the canvas draws them; the caller passes none
     /// where the canvas draws none (primitives, compound paths).
     pub markers: Markers,
+    /// The dash pattern is fitted to each outline's corners (`specs/0180-dash-corners`).
+    pub dash_fit: bool,
 }
 
 /// Why no stroke outline was made.
@@ -91,10 +94,10 @@ pub fn stroke_outline(
         .iter()
         .map(|outline| Measured::new(&outline.segments))
         .collect();
-    let dashed = object_is_dashed(&measured, &stroke.dash, width, cap);
+    let pieces = object_dashes(&prepared, &measured, stroke, cap);
     let mut loops: Vec<Vec<PathSeg>> = Vec::new();
-    for (outline, measured) in prepared.iter().zip(&measured) {
-        outline_loops(outline, measured, stroke, style, cap, dashed, &mut loops);
+    for (outline, pieces) in prepared.iter().zip(pieces) {
+        outline_loops(outline, pieces, stroke, style, cap, &mut loops);
     }
     if loops.is_empty() {
         return Err(StrokeOutlineError::Empty);
@@ -153,15 +156,46 @@ impl Prepared {
     }
 }
 
-/// The raw loops of one outline (`measured` its lengths): the stroke (solid, or dashed when
-/// `dashed`) and the markers.
+/// The dashes of each outline (`None`: solid). The dash limit is the object's: past it every
+/// outline is solid, as on the canvas. With the fit (`specs/0180-dash-corners`) the dashes are
+/// fitted to each outline's corners, otherwise laid from its first node.
+fn object_dashes(
+    prepared: &[Prepared],
+    measured: &[Measured<'_>],
+    stroke: &StrokeShape,
+    cap: Cap,
+) -> Vec<Option<Vec<DashPiece>>> {
+    let width = stroke.width.as_mm();
+    if !stroke.dash_fit {
+        let dashed = object_is_dashed(measured, &stroke.dash, width, cap);
+        return measured
+            .iter()
+            .map(|m| dashed.then(|| dash_pieces(m, &stroke.dash, width, cap)).flatten())
+            .collect();
+    }
+    let spans: Vec<Option<Vec<(f64, f64)>>> = prepared
+        .iter()
+        .zip(measured)
+        .map(|(outline, m)| fitted_spans(m, outline.closed, &stroke.dash, width, stroke.cap))
+        .collect();
+    let count: usize = spans.iter().flatten().map(Vec::len).sum();
+    if count > DashPattern::MAX_DASHES_PER_OBJECT {
+        return vec![None; prepared.len()];
+    }
+    spans
+        .into_iter()
+        .zip(prepared.iter().zip(measured))
+        .map(|(spans, (outline, m))| spans.map(|spans| fitted_pieces(m, outline.closed, &spans)))
+        .collect()
+}
+
+/// The raw loops of one outline: the stroke (solid, or the dash `pieces`) and the markers.
 fn outline_loops(
     outline: &Prepared,
-    measured: &Measured<'_>,
+    pieces: Option<Vec<DashPiece>>,
     stroke: &StrokeShape,
     style: RawStyle,
     cap: Cap,
-    dashed: bool,
     loops: &mut Vec<Vec<PathSeg>>,
 ) {
     let Prepared {
@@ -171,11 +205,6 @@ fn outline_loops(
     } = outline;
     let width = stroke.width.as_mm();
     let half = width / 2.0;
-    let pieces = if dashed {
-        dash_pieces(measured, &stroke.dash, width, cap)
-    } else {
-        None
-    };
     match pieces {
         None if *closed => loops.extend(closed_loops(segments, half, style)),
         None => loops.push(open_loop(segments, half, style, cap)),

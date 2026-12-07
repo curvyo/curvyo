@@ -3283,6 +3283,8 @@ fn c146_strokes_as_paths() {
     let mut dashed = hairline();
     dashed.stroke.width = Length::from_mm(1.0);
     dashed.stroke.dash = DashPattern::new(vec![5.0, 5.0]).unwrap();
+    // `0180` criterion 11: the unfitted dashes these counts were written for (fit OFF).
+    dashed.stroke.dash_fit = false;
     dashed.stroke.color = Color { r: 0, g: 0, b: 255 };
     dashed.stroke.opacity = Opacity::new(0.5).unwrap();
     let mut both = filled(255, 0, 0);
