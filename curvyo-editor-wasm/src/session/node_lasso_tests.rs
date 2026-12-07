@@ -67,7 +67,7 @@ fn the_lasso_shows_area_rings_legend_and_badge_while_it_runs() {
     loop_around_one_and_two(&mut session, false, true);
     assert!(matches!(
         session.node_marquee_overlay(),
-        Some(MarqueeOverlay::NodeLasso(ref line)) if line.len() >= 4
+        Some(MarqueeOverlay::AreaLasso(ref line)) if line.len() >= 4
     ));
     assert_eq!(session.decoration_input().ringed_nodes.len(), 2);
     assert_eq!(

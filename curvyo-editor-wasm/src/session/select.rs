@@ -440,6 +440,12 @@ impl Session {
         // Ctrl with Alt over a laser page is a copy (criterion 4).
         let alt = self.held.alt && self.clone_drop_mode() != super::DropMode::Copy;
         self.clone_drop_cancel();
+        let lasso_before = self
+            .select
+            .gesture_kind()
+            .filter(|kind| *kind == curvyo_ui_core::GestureKind::Lasso)
+            .filter(|_| self.select.live_gesture(point, self.held).is_some())
+            .map(|_| self.selected_unit_ids());
         let recovery = self.select.pointer_up_snapped_with_artwork(
             &self.document,
             &objects,
@@ -450,6 +456,11 @@ impl Session {
             snap_offset,
             &super::width_outlines::memo_lookup(&self.width_outlines),
         );
+        if let Some(before) = lasso_before {
+            let combine = curvyo_ui_core::SelectionCombine::from_modifiers(shift, ctrl);
+            self.lasso_announcement =
+                super::select_gesture::lasso_sentence(combine, &before, &self.selected_unit_ids());
+        }
         self.select_drag_sources.clear();
         self.end_snapping_drag();
         // The drop lands under the pointer: the view stays (`specs/0165` criterion 3).

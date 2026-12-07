@@ -172,6 +172,16 @@ impl Session {
                 history_hovered.push((hovered, shown));
             }
         }
+        // The objects a Select lasso in flight would select: the hover box on each, selected or
+        // not (`specs/s4h2-select-lasso-area/` criterion 3).
+        if self.tool == Tool::Select {
+            for &unit in self.select.lasso_inside() {
+                let leaves = self.units().leaves_of_unit(unit);
+                if let Some(shown) = self.merged_box_of(objects, |id| leaves.contains(&id)) {
+                    history_hovered.push((unit, shown));
+                }
+            }
+        }
         if self.tool == Tool::Offset {
             // Selected objects the Offset tool ignores (open paths) stay drawn as selected
             // (`specs/0038-path-offset/ux-rework.md` section 8).

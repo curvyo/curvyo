@@ -623,10 +623,13 @@ fn ac14_16_the_lasso_legend_is_touch_line() {
         s.pointer_down(from, m.0);
         let to = pt(700.0, 350.0);
         hold(&mut s, to, m);
-        assert_eq!(
-            legend(&s).unwrap_or_default(),
-            expected_legend(true, true, m),
-            "{m:?}"
+        // s4h2 (Superseded: "Touch (line)"): the lasso legend is "<n> objects · <combine>".
+        let text = legend(&s).unwrap_or_default();
+        let combine = expected_legend(true, false, m);
+        let combine = combine.split_once(DOT).unwrap().1;
+        assert!(
+            text.ends_with(&format!("{DOT}{combine}")) && text.contains(" object"),
+            "{m:?}: {text}"
         );
         s.pointer_up(to, m.0, m.1);
     }
@@ -714,7 +717,7 @@ fn ac9_the_box_has_a_translucent_fill_and_an_opaque_border() {
 }
 
 #[test]
-fn ac16_the_lasso_line_is_always_green_and_dashed() {
+fn ac16_the_lasso_line_is_always_red_and_dashed() {
     let mut s = session();
     let from = pt(450.0, 300.0);
     hold(&mut s, from, ALT);
@@ -726,16 +729,17 @@ fn ac16_the_lasso_line_is_always_green_and_dashed() {
             ALT,
         );
     }
-    let g = count_colour(&s, GREEN, None);
+    // s4h2 (Superseded: green): the lasso is the red area of the Node tool's lasso.
+    let g = count_colour(&s, RED, None);
     assert!(g > 0);
-    assert_eq!(count_colour(&s, RED, None), 0);
+    assert_eq!(count_colour(&s, GREEN, None), 0);
     // Dashed: more than one separate piece. A 250 mm line drawn solid is a
     // few triangles per point; the dashed one has many pieces.
     let list = s.draw_list();
     let green_tris = list
         .triangles
         .chunks(3)
-        .filter(|t| (t[0].color.r, t[0].color.g, t[0].color.b) == GREEN)
+        .filter(|t| (t[0].color.r, t[0].color.g, t[0].color.b) == RED && t[0].color.a == 255)
         .count();
     let line_len_px = 40.0 * (5.0f64.hypot(2.0)) * k(&s);
     assert!(
@@ -744,8 +748,8 @@ fn ac16_the_lasso_line_is_always_green_and_dashed() {
     );
     // Alt released mid-lasso: still the lasso.
     hold(&mut s, pt(700.0, 400.0), NONE);
-    assert!(count_colour(&s, GREEN, None) > 0 && count_colour(&s, RED, None) == 0);
-    assert!(legend(&s).unwrap().starts_with("Touch (line)"));
+    assert!(count_colour(&s, RED, None) > 0 && count_colour(&s, GREEN, None) == 0);
+    assert!(legend(&s).unwrap().contains(" object"));
 }
 
 #[test]

@@ -28,10 +28,11 @@ pub enum MarqueeOverlay {
     },
     /// The lasso's freehand line, in document space.
     Lasso(Vec<Point>),
-    /// The Node tool's lasso (`specs/0175-editing-basics/` criterion 23): the freehand line
-    /// closed back to its first point, dashed in the contain colour, its even-odd interior
-    /// filled at 12 %: the area that selects.
-    NodeLasso(Vec<Point>),
+    /// The closed lasso area of the Node tool (`specs/0175-editing-basics/` criterion 23) and of
+    /// the Select tool (`specs/s4h2-select-lasso-area/` criterion 2): the freehand line closed
+    /// back to its first point, dashed in the contain colour, its even-odd interior filled at
+    /// 12 %: the area that selects.
+    AreaLasso(Vec<Point>),
 }
 
 /// The overlay as a draw list, to be drawn above everything else.
@@ -53,7 +54,7 @@ pub fn build_marquee_overlay(
             effective_ratio(device_pixel_ratio),
         ),
         MarqueeOverlay::Lasso(points) => lasso_line(view, points, theme::MARQUEE_TOUCH),
-        MarqueeOverlay::NodeLasso(points) => node_lasso(view, points),
+        MarqueeOverlay::AreaLasso(points) => area_lasso(view, points),
     }
 }
 
@@ -120,9 +121,9 @@ fn fill_quad(corners: [Point; 4], color: RgbaColor) -> DrawList {
     list
 }
 
-/// The Node tool's lasso: the even-odd interior as a 12 % fill, then the dashed line with its
+/// The closed lasso area: the even-odd interior as a 12 % fill, then the dashed line with its
 /// closing segment back to the first point.
-fn node_lasso(view: ViewTransform, points: &[Point]) -> DrawList {
+fn area_lasso(view: ViewTransform, points: &[Point]) -> DrawList {
     let color = theme::MARQUEE_CONTAIN;
     let mut list = crate::fill::fill_rings(
         std::slice::from_ref(&points.to_vec()),
@@ -231,7 +232,7 @@ mod tests {
         ];
         let list = build_marquee_overlay(
             ViewTransform::identity(),
-            &MarqueeOverlay::NodeLasso(square.clone()),
+            &MarqueeOverlay::AreaLasso(square.clone()),
             1.0,
         );
         assert_eq!(

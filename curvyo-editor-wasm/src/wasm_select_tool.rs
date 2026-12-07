@@ -144,6 +144,13 @@ impl WasmSession {
         self.session.selection_announcement()
     }
 
+    /// The sentence a Select lasso release says ("Selected 5 objects.", "Selection cleared.",
+    /// "Removed 3 objects from the selection."), once; empty when there is none
+    /// (`specs/s4h2-select-lasso-area/` criterion 6).
+    pub fn take_lasso_announcement(&mut self) -> String {
+        self.session.take_lasso_announcement()
+    }
+
     /// Changes with every node announcement, so the host speaks the same sentence again
     /// (`specs/0053-node-marquee-selection/` criterion 24); 0 otherwise.
     #[must_use]
