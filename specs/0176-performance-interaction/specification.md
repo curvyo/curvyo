@@ -1,6 +1,6 @@
 # Interaction performance: moving and scaling without lag
 
-Status: Draft (slice 1 is a measurement and needs the customer's project size, Frage in this spec)
+Status: Slice 1 Done and Group and the release of a move fixed (PR #628); open: a move writes every anchor (a document-model question)
 Priority: Should
 Origin: Customer (2026-12-06, translated): moving and scaling lag.
 Related: `0126-performance-pass` (Done: idle CPU, a draw only when something changed, pan and zoom, selection cost, harness `tools/perf/`).
@@ -29,7 +29,7 @@ As a maker with a real project I want an object to follow the mouse while I move
 
 5. Given a document of the size of Frage PERF-PROJECT with at least 20 text objects among the other objects, when the maker selects the texts together with other objects (rubber band, Shift+click, Select all) to group them, then the test measures thread CPU time of the selection change and of Group (Ctrl+G), in the same table as criteria 1 to 3, with 1, 10 and all texts selected. The customer sees a strong lag here; the table says whether the cost is the selection change, the selection box and handles (text boxes need shaping), or the Group commit.
 
-Findings for criteria 5 and 6 (2026-12-07): `docs/guides/editor-performance.md`, "Selecting texts and grouping them". Selecting texts costs 1 to 4 ms; Group cost 37 ms whatever the selection (the whole-document read after the commit, 34 ms of it decoding every path) and costs 3.8 ms since a read decodes only the paths a commit wrote; the selection of 24 texts and 100 others with its first frame costs 7.9 ms. The nightly test asserts Group at most 10 ms and the selection frame at most 16 ms.
+Findings for criteria 5 and 6 (2026-12-07): `docs/guides/editor-performance.md`, "Selecting texts and grouping them". Selecting texts costs 1 to 4 ms; Group cost 37 ms whatever the selection (the whole-document read after the commit, 34 ms of it decoding every path) and costs 3.8 ms since a read decodes only the paths a commit wrote; the selection of 24 texts and 100 others with its first frame costs 8.0 ms. The drop of a move costs 51 ms for 124 objects (89 before) and 226 ms for all 500 (294 before); its largest part is now the move's write of every anchor, a document-model question. The nightly test asserts Group at most 10 ms, the selection frame at most 16 ms and the all-500 drop at most 294 ms.
 
 6. **Fix criterion (slice 2, numbers decide the cause):** given the case of criterion 5, then selecting 20 texts plus 100 other objects costs at most 16 ms of main-thread CPU per frame on the desktop build (the `0126` target), and Group costs at most 50 ms in total; a selection of texts that have not changed re-uses the shaped boxes (no re-shaping per selection change). Until the numbers exist this is the target, not a guess about the cause.
 
@@ -49,4 +49,4 @@ None (no UI change).
 
 ## Links
 
-Requirements: R-EDIT-012  PR: none yet
+Requirements: R-EDIT-012  PR: #628
