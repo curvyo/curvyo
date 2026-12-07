@@ -9,6 +9,7 @@ import {
   Star,
   Type,
   PencilLine,
+  QrCode,
 } from "lucide-react";
 import { RAIL_GLYPH } from "@/components/ui/looks";
 import { Tooltip } from "radix-ui";
@@ -62,6 +63,9 @@ interface ToolRailProps {
   /** At least one generator kind is on (`specs/0141` UX notes §1); with none, the Generators
    * button is not drawn. */
   generatorsAvailable?: boolean;
+  /** At least one code kind is on (`specs/nnm2-qr-code-tool` criterion 1); with none, the QR code
+   * tool's button is not drawn. */
+  qrCodeAvailable?: boolean;
 }
 
 /** The muted last tooltip line of the creation tools (`specs/0052-click-to-create-shapes/`
@@ -191,6 +195,7 @@ export function ToolRail({
   testGridAvailable = false,
   testCutAvailable = false,
   generatorsAvailable = false,
+  qrCodeAvailable = false,
 }: ToolRailProps) {
   // The one state that changes a letter: the Select tool with a selection.
   const letterActsOnSelection = tool === "select" && selectionCount > 0;
@@ -360,6 +365,19 @@ export function ToolRail({
                 label="Generators"
                 name="Generators"
                 icon={<Blocks {...RAIL_GLYPH} />}
+                onSelect={onSelect}
+                onReturnFocus={onReturnFocus}
+              />
+            ) : null}
+            {/* The QR code tool (`specs/nnm2-qr-code-tool` criterion 1, UX notes §1): the last
+                button of the More tools card; Q is a tool letter in every state. */}
+            {qrCodeAvailable ? (
+              <ToolButton
+                tool="qr-code"
+                active={tool === "qr-code"}
+                label="QR code tool"
+                shortcut="Q"
+                icon={<QrCode {...RAIL_GLYPH} />}
                 onSelect={onSelect}
                 onReturnFocus={onReturnFocus}
               />

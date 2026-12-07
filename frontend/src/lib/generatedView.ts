@@ -318,8 +318,6 @@ export interface GeneratorKindEntry {
   source: boolean;
   /** The Lucide glyph name. */
   icon: string;
-  /** The family the entry stands for ("code"), `null` for a kind that stands alone. */
-  family?: string | null;
   /** The kind it places waits for the included sans (ADR 0092 §3.4). */
   loading?: boolean;
 }

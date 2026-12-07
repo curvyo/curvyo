@@ -34,6 +34,8 @@ import { CropBar } from "@/components/CropBar";
 import { CropOverlay } from "@/components/CropOverlay";
 import { WidthEditToggle } from "@/components/WidthEditToggle";
 import { GeneratorsBar } from "@/components/GeneratorsBar";
+import { QrCodeBar } from "@/components/QrCodeBar";
+import { useQrCodeTool } from "@/hooks/useQrCodeTool";
 import { ShapeToolbar } from "@/components/ShapeToolbar";
 import { useBoxFromPath, useGeneratorKinds } from "@/hooks/useGenerators";
 import { TextBar } from "@/components/TextBar";
@@ -276,6 +278,8 @@ function Editor() {
   const testGrid = useTestGridTool(editor, editor.tool === "test-grid", editor.containerRef);
   // The Generators tool's bar (`specs/0141-parametric-generators`).
   const generatorKinds = useGeneratorKinds(editor);
+  // The QR code tool: the code family's bar (`specs/nnm2-qr-code-tool`).
+  const qrCodeTool = useQrCodeTool(editor);
   const boxFromPath = useBoxFromPath(editor);
   // The grid's bar is the Test grid tool's alone; a selected grid shows the Select bar and the
   // Style tab's Test grid block (`specs/0112` revision 2026-12-07, criterion 34).
@@ -339,6 +343,9 @@ function Editor() {
         >
           {editor.tool === "generators" ? (
             <GeneratorsBar api={generatorKinds} onReturnFocus={() => editor.containerRef.current?.focus()} />
+          ) : null}
+          {editor.tool === "qr-code" ? (
+            <QrCodeBar api={qrCodeTool} onReturnFocus={() => editor.containerRef.current?.focus()} />
           ) : null}
           {editor.tool === "select" && editor.recognise.open ? (
             <RecogniseBar recognise={editor.recognise} onReturnFocus={() => editor.containerRef.current?.focus()} />
