@@ -71,6 +71,8 @@ pub enum StyleEdit {
     StrokeOpacity(Opacity),
     /// The dash pattern, as multiples of the width.
     StrokeDash(DashPattern),
+    /// The dash pattern fitted to the corners (`specs/0180-dash-corners`), or laid from the start.
+    StrokeDashFit(bool),
     /// The join style.
     StrokeJoin(LineJoin),
     /// The cap style.
@@ -169,6 +171,7 @@ impl StyleEdit {
                 stroke.enabled = true;
             }
             Self::StrokeDash(dash) => stroke.dash = dash.clone(),
+            Self::StrokeDashFit(on) => stroke.dash_fit = *on,
             Self::StrokeJoin(join) => stroke.join = *join,
             Self::StrokeCap(cap) => stroke.cap = *cap,
             Self::FillEnabled(on) => style.fill.enabled = *on,

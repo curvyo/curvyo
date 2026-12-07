@@ -189,6 +189,22 @@ pub struct Stroke {
     /// (`specs/0018-stroke-markers`). A primitive never holds any.
     #[serde(default)]
     pub markers: Markers,
+    /// The dash pattern is fitted to the path's corners and length (`specs/0180-dash-corners`):
+    /// on by default, and for every stroke of an older file.
+    /// Serialised only when off, as the file stores it.
+    #[serde(default = "dash_fit_on", skip_serializing_if = "is_on")]
+    pub dash_fit: bool,
+}
+
+/// The serde default of [`Stroke::dash_fit`].
+const fn dash_fit_on() -> bool {
+    true
+}
+
+/// Whether [`Stroke::dash_fit`] is at its default (serde's `skip_serializing_if` passes a reference).
+#[allow(clippy::trivially_copy_pass_by_ref)]
+const fn is_on(on: &bool) -> bool {
+    *on
 }
 
 /// The shape of one marker slot.
@@ -293,6 +309,7 @@ impl Default for Stroke {
             join: LineJoin::Miter,
             cap: LineCap::Butt,
             markers: Markers::default(),
+            dash_fit: true,
         }
     }
 }

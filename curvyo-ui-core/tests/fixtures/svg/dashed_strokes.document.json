@@ -81,6 +81,7 @@
                     1.0,
                     1.0
                   ],
+                  "dash_fit": false,
                   "enabled": true,
                   "join": "miter",
                   "markers": {
@@ -164,6 +165,7 @@
                     1.0,
                     1.0
                   ],
+                  "dash_fit": false,
                   "enabled": true,
                   "join": "miter",
                   "markers": {
@@ -246,6 +248,7 @@
                     1.0,
                     1.0
                   ],
+                  "dash_fit": false,
                   "enabled": true,
                   "join": "miter",
                   "markers": {

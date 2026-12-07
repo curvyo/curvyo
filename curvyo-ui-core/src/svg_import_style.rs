@@ -54,6 +54,9 @@ pub(crate) fn model_style(style: &LeafStyle) -> Style {
                 Cap::Square => LineCap::Square,
             }),
             markers: defaults.markers,
+            // A foreign `stroke-dasharray` keeps the file's look: the plain pattern
+            // (`specs/0180-dash-corners` criterion 16); a solid stroke keeps the default.
+            dash_fit: style.dash.is_empty(),
         },
     }
 }

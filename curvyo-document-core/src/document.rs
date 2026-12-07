@@ -1121,7 +1121,15 @@ impl DocumentVersion {
 /// reads the key as unknown, Damaged settings, and would burn nothing (ADR 0004 §9), so it refuses
 /// this build's files by version. A file of 102 or lower opens unchanged with Optimise ON on every
 /// Engrave and nothing is written on open.
-pub const CURRENT_FORMAT_VERSION: u32 = 103;
+///
+/// Version 104 (`specs/0180-dash-corners` criterion 18, `adrs.md` decision 5; **the number is the
+/// next free one at merge**): an object's style may hold `stroke_dash_fit: false` (written only when
+/// the maker turns the fit OFF; absent, or any other value, reads ON). A build that stops at 103
+/// reads no fit at all and would draw, export as paths and burn the unfitted pattern of a stroke
+/// the maker saw fitted (ADR 0004 §9), so it refuses this build's files by version. A file of 103
+/// or lower opens with every dashed stroke fitted, and nothing is written on open. A damaged value
+/// reads ON and is never refused. Golden: `dash_fit_v104.curvyo`.
+pub const CURRENT_FORMAT_VERSION: u32 = 104;
 
 /// How many decoded container values a document's Loro state keeps for reads (Loro's default is
 /// 2048). A project of 26 000 nodes has more containers than that, and a read of every object
