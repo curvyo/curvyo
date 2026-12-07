@@ -51,6 +51,7 @@ fn marker(fitted: &FittedStroke) -> Vec<Vec<OffsetAnchor>> {
         cap: LineCap::Round,
         dash: DashPattern::default(),
         markers: Markers::default(),
+        dash_fit: false,
     };
     variable_stroke_outline(
         Outline::new(&fitted.anchors, false),

@@ -68,7 +68,7 @@ pub(crate) fn segments_between(anchors: &[(Point, Vec2, Vec2)], closed: bool) ->
         let (p1, p2) = (p0 + out, p3 + hin);
         let chord = p3 - p0;
         let span = chord.hypot().max((p1 - p0).hypot()).max((p2 - p3).hypot());
-        if span <= COINCIDENT_MM {
+        if span <= COINCIDENT_MM || retraces(p0, p1, p2, p3) {
             continue;
         }
         let flat = (p1 - p0).cross(chord).abs() <= TANGENT_SINE * span * span
@@ -80,6 +80,16 @@ pub(crate) fn segments_between(anchors: &[(Point, Vec2, Vec2)], closed: bool) ->
         }
     }
     segments
+}
+
+/// Whether the cubic `p0 p1 p2 p3` starts and ends on one point with every control point on one
+/// line: it runs out and back along itself and bounds nothing. A closing segment onto a repeated
+/// first node that kept a handle is such a spike (`specs/0180-dash-corners` criterion 5); it is
+/// left out like a segment of no length.
+fn retraces(p0: Point, p1: Point, p2: Point, p3: Point) -> bool {
+    let reach = (p1 - p0).hypot().max((p2 - p0).hypot());
+    (p3 - p0).hypot() <= COINCIDENT_MM
+        && (p1 - p0).cross(p2 - p0).abs() <= TANGENT_SINE * reach * reach
 }
 
 /// The unit direction in which `segment` starts.

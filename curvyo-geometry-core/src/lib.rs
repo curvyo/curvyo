@@ -33,6 +33,8 @@ mod curve_cuts_of;
 mod curve_intersections;
 mod curve_pairs;
 mod curve_settle;
+mod dash_fit;
+mod dash_sections;
 mod direction;
 mod flatten;
 mod fracture;
@@ -99,6 +101,7 @@ pub use corner_round::{
 pub use curve_cuts_of::cut_parameters_of;
 pub use curve_intersections::{CutParameter, cut_parameters};
 pub use curvyo_document_core::Tolerance;
+pub use dash_fit::{DashSpan, fitted_dash_pieces, fitted_dash_spans};
 pub use direction::direction_of_degrees;
 pub use flatten::flatten_outline;
 pub use fracture::{Fracture, fracture_cells};
@@ -149,6 +152,7 @@ pub use stroke_fit::{
     CORNER_DEGREES, ChunkView, FittedStroke, LiveFit, MIN_ACCURACY_MM, SEAM_SPACING_MM, StartPin,
     StrokeSample, fit_stroke,
 };
+pub use stroke_dash::DashPiece;
 pub use stroke_outline::{StrokeOutlineError, StrokeShape, stroke_outline};
 pub use stroke_shapes::{
     DrawnShape, StrokeBox, minimum_area_box, recognise_stroke, recognise_timed_stroke,

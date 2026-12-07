@@ -362,6 +362,7 @@ pub(super) fn painted_rings(path: &super::CentrePath) -> Vec<Vec<OutlineTriple>>
         },
         dash: DashPattern::default(),
         markers: Markers::default(),
+        dash_fit: false,
     };
     crate::variable_stroke_outline(
         Outline::new(&path.anchors, path.closed),
