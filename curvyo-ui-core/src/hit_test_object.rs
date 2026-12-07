@@ -408,7 +408,7 @@ fn gradient_paints_at(object: &ObjectSnapshot, point: Point) -> bool {
     })
 }
 
-fn needs_curve_evaluation(object: &ObjectSnapshot) -> bool {
+pub(crate) fn needs_curve_evaluation(object: &ObjectSnapshot) -> bool {
     matches!(object, ObjectSnapshot::Path(_) | ObjectSnapshot::Clone(_))
         && object
             .drawn_path()

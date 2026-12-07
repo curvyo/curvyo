@@ -36,6 +36,7 @@ mod gesture;
 mod group_drag;
 mod group_entry;
 mod group_handles;
+mod lasso_area;
 mod handles;
 mod move_drag;
 mod param_copy;
