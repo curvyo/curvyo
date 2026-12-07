@@ -26,7 +26,11 @@ const OPEN_FILTER_NAME: &str = "Curvyo projects and SVG drawings";
 const SVG_EXTENSION: &str = "svg";
 /// The filter of the Import button (`specs/0058-bitmap-import` criterion 1).
 const IMPORT_FILTER_NAME: &str = "Drawings and images";
-const IMPORT_EXTENSIONS: [&str; 5] = ["svg", "png", "jpg", "jpeg", "webp"];
+const IMPORT_EXTENSIONS: [&str; 6] = ["svg", "png", "jpg", "jpeg", "webp", LBRN2_EXTENSION];
+/// The `LightBurn` filter of Open… and the Import button (`specs/0179-lbrn2-import` criterion 1,
+/// `ux-notes.md` section 1).
+const LBRN2_FILTER_NAME: &str = "LightBurn projects";
+const LBRN2_EXTENSION: &str = "lbrn2";
 /// The second filter of the Import button (`specs/0160-embroidery` criterion 134).
 const EMBROIDERY_FILTER_NAME: &str = "Embroidery files";
 const EMBROIDERY_EXTENSIONS: [&str; 7] = ["dst", "jef", "exp", "pes", "vp3", "xxx", "u01"];
@@ -182,6 +186,7 @@ pub(crate) async fn pick_project(app: AppHandle, kind: Option<String>) -> Option
             app.dialog()
                 .file()
                 .add_filter(OPEN_FILTER_NAME, &[PROJECT_EXTENSION, SVG_EXTENSION])
+                .add_filter(LBRN2_FILTER_NAME, &[LBRN2_EXTENSION])
                 .add_filter("All files", &["*"]),
         ),
         _ => project_dialog(&app),
@@ -212,6 +217,7 @@ fn pick_import_paths(app: &AppHandle) -> Vec<PathBuf> {
         &[
             (IMPORT_FILTER_NAME, &IMPORT_EXTENSIONS),
             (EMBROIDERY_FILTER_NAME, &EMBROIDERY_EXTENSIONS),
+            (LBRN2_FILTER_NAME, &[LBRN2_EXTENSION]),
             ("All files", &["*"]),
         ],
     )
@@ -227,6 +233,7 @@ fn pick_import_paths(app: &AppHandle) -> Vec<PathBuf> {
             .file()
             .add_filter(IMPORT_FILTER_NAME, &IMPORT_EXTENSIONS)
             .add_filter(EMBROIDERY_FILTER_NAME, &EMBROIDERY_EXTENSIONS)
+            .add_filter(LBRN2_FILTER_NAME, &[LBRN2_EXTENSION])
             .add_filter("All files", &["*"]),
     )
     .blocking_pick_files()
