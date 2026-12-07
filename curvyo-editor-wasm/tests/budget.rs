@@ -177,6 +177,8 @@ mod scribble_cpu_time;
 mod segment_bend_budget;
 #[path = "segment_erase_cpu_time.rs"]
 mod segment_erase_cpu_time;
+#[path = "selection_text_cpu_time.rs"]
+mod selection_text_cpu_time;
 #[path = "series_cpu_time.rs"]
 mod series_cpu_time;
 #[path = "shape_recognise_cpu_time.rs"]
