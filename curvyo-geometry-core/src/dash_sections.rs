@@ -111,7 +111,10 @@ mod tests {
             line((0.0, 0.0), (10.0, 0.0)),
             line((10.0, 0.0), (20.0, 0.0)),
         ];
-        assert!(corner_points(&straight, &lengths(&straight), false).is_empty());
+        assert_eq!(
+            corner_points(&straight, &lengths(&straight), false),
+            [0.0_f64; 0]
+        );
     }
 
     #[test]

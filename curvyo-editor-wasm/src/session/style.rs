@@ -311,6 +311,12 @@ impl Session {
         Ok(self.apply_style_edit(&StyleEdit::StrokeDash(pattern)))
     }
 
+    /// The Fit dashes to corners switch (`specs/0180-dash-corners` criteria 1 and 14): one commit
+    /// to the strokes of the scope that have a pattern.
+    pub fn set_stroke_dash_fit(&mut self, on: bool) {
+        self.apply_style_edit(&StyleEdit::StrokeDashFit(on));
+    }
+
     /// The Join toggle group: one commit.
     pub fn set_stroke_join(&mut self, join: LineJoin) {
         self.apply_style_edit(&StyleEdit::StrokeJoin(join));

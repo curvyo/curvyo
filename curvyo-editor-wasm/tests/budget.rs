@@ -63,6 +63,8 @@ mod compound_node_editing_budget;
 mod compound_path_interactivity;
 #[path = "cut_interactivity.rs"]
 mod cut_interactivity;
+#[path = "dash_fit_drag_budget.rs"]
+mod dash_fit_drag_budget;
 #[path = "dimension_frame_budget.rs"]
 mod dimension_frame_budget;
 #[path = "draw_list_cache_budget.rs"]

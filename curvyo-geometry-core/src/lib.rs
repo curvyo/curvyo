@@ -146,11 +146,11 @@ pub use spiro::{
     SpiroControl, SpiroCubic, SpiroError, SpiroShape, evaluate_spiro, solve_spiro, spiro_cubics,
 };
 pub use stack_regions::StackError;
+pub use stroke_dash::DashPiece;
 pub use stroke_fit::{
     CORNER_DEGREES, ChunkView, FittedStroke, LiveFit, MIN_ACCURACY_MM, SEAM_SPACING_MM, StartPin,
     StrokeSample, fit_stroke,
 };
-pub use stroke_dash::DashPiece;
 pub use stroke_outline::{StrokeOutlineError, StrokeShape, stroke_outline};
 pub use stroke_shapes::{
     DrawnShape, StrokeBox, minimum_area_box, recognise_stroke, recognise_timed_stroke,

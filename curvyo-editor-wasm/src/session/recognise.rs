@@ -473,6 +473,7 @@ pub(super) fn style_edits(style: &curvyo_document_core::Style) -> Vec<StyleEdit>
         StyleEdit::StrokeJoin(style.stroke.join),
         StyleEdit::StrokeCap(style.stroke.cap),
         StyleEdit::StrokeDash(style.stroke.dash.clone()),
+        StyleEdit::StrokeDashFit(style.stroke.dash_fit),
         StyleEdit::StrokeEnabled(style.stroke.enabled),
     ]
 }

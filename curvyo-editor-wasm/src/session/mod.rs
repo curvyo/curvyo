@@ -261,6 +261,8 @@ mod centre_lines_tests;
 #[cfg(test)]
 mod confirmation_tests;
 #[cfg(test)]
+mod dash_fit_tests;
+#[cfg(test)]
 mod device_budget_tests;
 mod device_facts;
 mod device_sync;

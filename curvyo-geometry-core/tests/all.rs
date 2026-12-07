@@ -27,8 +27,6 @@ mod acceptance_0068_tester;
 mod acceptance_0071_bits_tester;
 #[path = "acceptance_0071_tester.rs"]
 mod acceptance_0071_tester;
-#[path = "dash_fit_0180.rs"]
-mod dash_fit_0180;
 #[path = "acceptance_0085_tester.rs"]
 mod acceptance_0085_tester;
 #[path = "acceptance_0110_tester.rs"]
@@ -65,6 +63,8 @@ mod centre_lines_properties;
 mod centre_lines_stages;
 #[path = "curve_intersections.rs"]
 mod curve_intersections;
+#[path = "dash_fit_0180.rs"]
+mod dash_fit_0180;
 #[path = "fracture_flatten.rs"]
 mod fracture_flatten;
 #[path = "fuse_golden.rs"]

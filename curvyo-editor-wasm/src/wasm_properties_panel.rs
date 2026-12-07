@@ -123,6 +123,11 @@ impl WasmSession {
         }
     }
 
+    /// The Fit dashes to corners switch: one commit to the dashed strokes of the scope.
+    pub fn set_stroke_dash_fit(&mut self, on: bool) {
+        self.session.set_stroke_dash_fit(on);
+    }
+
     /// The Join group: `"miter"`, `"round"` or `"bevel"`.
     pub fn set_stroke_join(&mut self, name: &str) {
         if let Some(join) = join_from_name(name) {
