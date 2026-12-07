@@ -1180,6 +1180,9 @@ pub struct Document {
     >,
     /// The solves of sketch instances, keyed by content (`specs/0099-sketch-pages` A4).
     pub(crate) instance_solves: crate::InstanceSolves,
+    /// The decoded paths of the last read of the nodes (`specs/0176-performance-interaction`
+    /// criterion 6).
+    pub(crate) path_reads: crate::path_read_cache::PathReadCache,
     pub(crate) loro: LoroDoc,
     /// The commit path's session state (`crate::history`).
     pub(crate) commit_state: crate::history::CommitState,
@@ -1304,6 +1307,7 @@ impl Document {
             writable_cache: std::cell::RefCell::default(),
             sketch_cache: std::cell::RefCell::default(),
             instance_solves: crate::InstanceSolves::default(),
+            path_reads: crate::path_read_cache::PathReadCache::default(),
             assets: std::cell::RefCell::default(),
             share: std::cell::RefCell::default(),
             legacy_share: std::cell::Cell::default(),
@@ -1377,6 +1381,7 @@ impl Document {
             writable_cache: std::cell::RefCell::default(),
             sketch_cache: std::cell::RefCell::default(),
             instance_solves: crate::InstanceSolves::default(),
+            path_reads: crate::path_read_cache::PathReadCache::default(),
             assets: std::cell::RefCell::default(),
             share: std::cell::RefCell::default(),
             legacy_share: std::cell::Cell::default(),
