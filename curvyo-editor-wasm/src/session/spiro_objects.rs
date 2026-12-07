@@ -175,12 +175,18 @@ impl super::Session {
             .collect()
     }
 
-    pub(super) fn selection_contains_spiro(&self) -> bool {
-        self.transform_selection_ids().iter().any(|id| {
-            self.document
-                .object(*id)
-                .and_then(|object| object.drawn_path().map(|path| path.curve_kind))
-                .is_some_and(|kind| kind == CurveKind::Spiro)
+    /// Whether an object the Select tool transforms is a Spiro path, read from `now`, the
+    /// transformed objects as the document holds them ([`Session::transform_selection_objects`]).
+    pub(super) fn selection_contains_spiro(
+        now: &std::collections::HashMap<
+            curvyo_document_core::NodeId,
+            curvyo_document_core::ObjectSnapshot,
+        >,
+    ) -> bool {
+        now.values().any(|object| {
+            object
+                .drawn_path()
+                .is_some_and(|path| path.curve_kind == CurveKind::Spiro)
         })
     }
 }
