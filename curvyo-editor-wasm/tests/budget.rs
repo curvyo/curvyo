@@ -179,6 +179,8 @@ mod segment_bend_budget;
 mod segment_erase_cpu_time;
 #[path = "select_lasso_area_cpu_time.rs"]
 mod select_lasso_area_cpu_time;
+#[path = "selection_text_cpu_time.rs"]
+mod selection_text_cpu_time;
 #[path = "series_cpu_time.rs"]
 mod series_cpu_time;
 #[path = "shape_recognise_cpu_time.rs"]

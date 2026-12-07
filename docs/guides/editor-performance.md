@@ -392,3 +392,44 @@ Tests: `a_select_move_tessellates_nothing` (`artwork_memo_tests.rs`) counts the 
 a whole move (none) and compares every frame with a fresh build within the `f32` rounding and the
 frame after the release exactly; `artwork_cache_tests.rs` covers the shift, the copy and the cases
 that must not shift.
+
+## Selecting texts and grouping them (2026-12-07, `0176` criterion 5)
+
+Measured, not fixed. `selection_text_cpu_time::the_cost_of_selecting_texts_and_grouping_them`
+(`curvyo-editor-wasm/tests/selection_text_cpu_time.rs`, nightly `budget` binary, release, thread
+CPU time, median of 5 runs, 1600 x 1000) builds the default size of Frage PERF-PROJECT: 500
+objects, 49 980 nodes, of which 24 are texts (8 mm, "Label nn") and 476 closed outlines of 105
+nodes. The selection goes through the entries of the UI: a rubber band for the texts, then a
+Shift+rubber band that adds 100 outlines (so the step measured has the texts already selected),
+Ctrl+A, and Ctrl+G through `key_down`. Frame = `frame_draw_list` + `frame_images`.
+
+| Selection (ms) | Selection change | Box and handles, 1st frame over rest | 2nd frame over rest | Panels (`select_bar_state`, `style_scope`) | Ctrl+G | Frame after Group |
+|---|---|---|---|---|---|---|
+| 100 outlines, no text | 4.0 | 0.4 | 1.7 | 0.2 | 36.7 | 2.3 |
+| 1 text + 100 outlines | 1.9 | 0.6 | 1.0 | 0.2 | 36.9 | 2.3 |
+| 10 texts + 100 outlines | 2.2 | 0.9 | 1.0 | 0.2 | 36.5 | 1.9 |
+| 24 texts + 100 outlines | 2.6 | 1.2 | 1.4 | 0.2 | 37.2 | 2.3 |
+| Ctrl+A (24 texts + 476 outlines) | 0.8 | 3.4 | 3.1 | 0.3 | 37.6 | 4.1 |
+
+Split of Ctrl+G (24 texts + 100 outlines): `Document::group_objects` on a bare document 0.7 ms,
+`grouping_availability` 0.0 ms, the same Ctrl+G in a document without its 24 texts 36.3 ms.
+Inside `recording_unguarded`, timed with a temporary probe: the selection snapshot, the group
+write, the undo record and the first `sync_context` are 0.7 ms together; the closing
+`sync_context` is 35.7 ms.
+
+Cause. The selection change is not where the lag is: 1 to 4 ms for any number of texts, and the
+box and handles cost 0.4 to 1.2 ms in the first frame (3.4 ms for all 500 objects), so a selection
+of texts does not re-shape them (the shaped outline sits in the read, which a selection does not
+invalidate). Group dominates, and the texts are not why: the cost is 36 ms with or without them
+and does not grow with the number of grouped objects (101 or 500). It is the whole-document read
+that the first reader after the commit pays: `Session::recording_unguarded`
+(`session/history.rs:130`) ends with `sync_context` (`session/context.rs:269`), whose
+`drop_inert_selection` (`session/layers.rs:87`) calls `units()`, which needs the document read at
+the new version, so `ObjectCache::read` (`session/object_cache.rs:219`) builds `DocumentRead::of`
+(`session/object_cache.rs:76`: `read_nodes` of all 50 000 nodes, a `fonts.lay_out` of every text,
+the leaf, visible and drawn lists) once per commit. The same read is what every other commit of
+the document pays on its first reader; Group only makes it visible because the command runs
+nothing else that costs. Fix directions for criterion 6 (not built): keep the read across a
+commit that only moves nodes between parents (`keeping_read`/`keep_across` exist for commits
+that change no node), or read only the touched nodes after a commit; lay out the texts once per
+text change instead of once per read.

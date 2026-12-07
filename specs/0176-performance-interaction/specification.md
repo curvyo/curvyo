@@ -28,6 +28,9 @@ As a maker with a real project I want an object to follow the mouse while I move
 ### Slice 1, added case: selecting texts with other objects (customer 2026-12-07)
 
 5. Given a document of the size of Frage PERF-PROJECT with at least 20 text objects among the other objects, when the maker selects the texts together with other objects (rubber band, Shift+click, Select all) to group them, then the test measures thread CPU time of the selection change and of Group (Ctrl+G), in the same table as criteria 1 to 3, with 1, 10 and all texts selected. The customer sees a strong lag here; the table says whether the cost is the selection change, the selection box and handles (text boxes need shaping), or the Group commit.
+
+Findings for criterion 5 (2026-12-07): `docs/guides/editor-performance.md`, "Selecting texts and grouping them". Selecting texts costs 1 to 4 ms; Group costs 37 ms whatever the selection (the whole-document read after the commit).
+
 6. **Fix criterion (slice 2, numbers decide the cause):** given the case of criterion 5, then selecting 20 texts plus 100 other objects costs at most 16 ms of main-thread CPU per frame on the desktop build (the `0126` target), and Group costs at most 50 ms in total; a selection of texts that have not changed re-uses the shaped boxes (no re-shaping per selection change). Until the numbers exist this is the target, not a guess about the cause.
 
 ## Out of scope
