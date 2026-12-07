@@ -13,6 +13,12 @@ use crate::path_model::NodeId;
 
 /// The label of a material pick (criteria 25, 27).
 pub const USE_MATERIAL_COMMIT_LABEL: &str = "use_material";
+/// The label of a material pick over all operations of a page (`specs/0150` criterion 31).
+pub const USE_MATERIAL_ALL_COMMIT_LABEL: &str = "use_material_all";
+/// The label of "Own numbers" over all operations of a page (`specs/0150` criterion 34).
+pub const USE_OWN_NUMBERS_ALL_COMMIT_LABEL: &str = "use_own_numbers_all";
+/// The page register that holds the default material id (`specs/0150` adrs.md decision 9).
+const DEFAULT_MATERIAL_FIELD: &str = "default_material";
 /// The label of a pick pick: the operation follows another pick of its material
 /// (`specs/0146` criterion 13).
 pub const USE_PICK_COMMIT_LABEL: &str = "use_pick";
@@ -243,6 +249,49 @@ impl Document {
             return Ok(false);
         }
         self.commit_with_label(step.label());
+        Ok(true)
+    }
+
+    /// The pick "Material for all operations" (`specs/0150` criteria 31, 34; `adrs.md` decision
+    /// 11): the settings `writes` and the page register `x.<process>.default_material` of the
+    /// laser page `manufacturing` (`None` deletes it) in one history step, so one undo returns
+    /// both. The step is "Use material for all operations" with a default, "Use own numbers for
+    /// all operations" without. `Ok(false)` and nothing written when nothing differs.
+    ///
+    /// # Errors
+    /// [`OperationError::NoSuchManufacturing`]; as [`Document::write_operation_settings`]. Nothing
+    /// is written then.
+    pub fn use_material_for_all(
+        &self,
+        manufacturing: NodeId,
+        default: Option<&str>,
+        writes: &[SettingsWrite],
+    ) -> Result<bool, OperationError> {
+        let metas = self.settings_targets(writes)?;
+        let (page, key) = self.output_register(manufacturing, DEFAULT_MATERIAL_FIELD)?;
+        let stored = match page.get(&key) {
+            Some(ValueOrContainer::Value(value)) => Some(value),
+            Some(ValueOrContainer::Container(_)) => Some(LoroValue::Null),
+            None => None,
+        };
+        let wanted = default.map(LoroValue::from);
+        let mut changed = Self::write_settings(&metas, writes);
+        if stored != wanted {
+            match wanted {
+                Some(value) => page.insert(&key, value),
+                None => page.delete(&key),
+            }
+            .map_err(|_| OperationError::NoSuchManufacturing)?;
+            changed = true;
+        }
+        if !changed {
+            return Ok(false);
+        }
+        self.commit_with_label(if default.is_some() {
+            USE_MATERIAL_ALL_COMMIT_LABEL
+        } else {
+            USE_OWN_NUMBERS_ALL_COMMIT_LABEL
+        });
         Ok(true)
     }
 

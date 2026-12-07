@@ -156,6 +156,8 @@ pub const FREE_STEPS: &[&str] = &[
     "add_test_grid",
     "edit_test_grid",
     "use_material",
+    "use_material_all",
+    "use_own_numbers_all",
     "use_pick",
     "use_own_numbers",
     "edit_operation_settings",

@@ -3,6 +3,7 @@
 //! material, Own numbers, Edit settings and Reset to material, each one step.
 
 use curvyo_document_core::{NodeId, OperationSnapshot, SettingsStep, SettingsWrite};
+use curvyo_laser_core::library::Material;
 use curvyo_laser_core::operations::OperationKind;
 use curvyo_laser_core::settings::{
     Field, Passes, PickKind, PowerPercent, Role, SettingsDamage, SettingsRead, SettingsState,
@@ -95,7 +96,7 @@ pub(in crate::session) fn operation_read(
     read_settings(op.settings.as_ref(), kind, defaults)
 }
 
-fn plain(stored: &StoredSettings) -> Option<serde_json::Map<String, serde_json::Value>> {
+pub(super) fn plain(stored: &StoredSettings) -> Option<serde_json::Map<String, serde_json::Value>> {
     match stored.to_value() {
         serde_json::Value::Object(map) => Some(map),
         _ => None,
@@ -146,22 +147,31 @@ impl Session {
         let Some(found) = self.materials.library().find(material).cloned() else {
             return false;
         };
+        let (writes, skipped) = self.material_writes(ids, &found);
+        self.operations.notice = skip_notice(&skipped, &found.name);
+        self.write_settings_step(SettingsStep::UseMaterial, &writes)
+    }
+
+    /// The writes of Use material for `ids`: per operation exactly [`use_material`], and the
+    /// operations (name, missing kind) whose kind has no set in `found`.
+    pub(super) fn material_writes(
+        &self,
+        ids: &[NodeId],
+        found: &Material,
+    ) -> (Vec<SettingsWrite>, Vec<(String, &'static str)>) {
         let profile = self.active_profile_id().unwrap_or_default();
         let mut writes = Vec::new();
-        let mut skipped: Vec<(String, &'static str)> = Vec::new();
+        let mut skipped = Vec::new();
         for target in ids.iter().filter_map(|&id| self.settings_target(id)) {
-            match use_material(&found, &profile, target.kind, &target.read) {
-                Ok(stored) => {
-                    writes.push(SettingsWrite {
-                        operation: target.id,
-                        value: plain(&stored),
-                    });
-                }
+            match use_material(found, &profile, target.kind, &target.read) {
+                Ok(stored) => writes.push(SettingsWrite {
+                    operation: target.id,
+                    value: plain(&stored),
+                }),
                 Err(kind) => skipped.push((target.name, kind.label())),
             }
         }
-        self.operations.notice = skip_notice(&skipped, &found.name);
-        self.write_settings_step(SettingsStep::UseMaterial, &writes)
+        (writes, skipped)
     }
 
     /// The pick pick (`specs/0146` criteria 13, 14, 15): each operation of `ids` that points to a
@@ -207,8 +217,14 @@ impl Session {
     /// numbers". Whether anything was written.
     pub fn use_own_numbers_on(&mut self, ids: &[NodeId]) -> bool {
         self.operations.notice = None;
-        let writes: Vec<SettingsWrite> = ids
-            .iter()
+        let writes = self.own_number_writes(ids);
+        self.write_settings_step(SettingsStep::UseOwnNumbers, &writes)
+    }
+
+    /// The writes of Own numbers for `ids`: the operations that point to a material or hold typed
+    /// numbers, as [`use_own_numbers`] makes them.
+    pub(super) fn own_number_writes(&self, ids: &[NodeId]) -> Vec<SettingsWrite> {
+        ids.iter()
             .filter_map(|&id| self.settings_target(id))
             .filter_map(|target| {
                 let stored = use_own_numbers(&target.read, &target.state, target.kind)?;
@@ -217,8 +233,7 @@ impl Session {
                     value: plain(&stored),
                 })
             })
-            .collect();
-        self.write_settings_step(SettingsStep::UseOwnNumbers, &writes)
+            .collect()
     }
 
     /// Types `value` into the `field` of the `role` set (`main`, `outline`) of operation `id`
@@ -278,14 +293,24 @@ impl Session {
         if writes.is_empty() {
             return false;
         }
+        self.write_operations(writes, |document| {
+            document
+                .write_operation_settings(step, writes)
+                .unwrap_or(false)
+        })
+    }
+
+    /// Runs `commit`, which writes `writes` to the document in one step, and renews the Lasered
+    /// grids of the operations written. Whether it wrote.
+    pub(super) fn write_operations(
+        &mut self,
+        writes: &[SettingsWrite],
+        commit: impl FnOnce(&curvyo_document_core::Document) -> bool,
+    ) -> bool {
         self.recording_unguarded(|this| {
             // An operation is no node of the drawing: the drawing read is kept across the
             // settings write; a grid renewed below writes nodes and drops it.
-            let done = this.keeping_read(|this| {
-                this.document
-                    .write_operation_settings(step, writes)
-                    .unwrap_or(false)
-            });
+            let done = this.keeping_read(|this| commit(&this.document));
             // A settings or material edit of a Lasered grid's row gives the grid a new id
             // (`specs/0112` criterion 11).
             if done {

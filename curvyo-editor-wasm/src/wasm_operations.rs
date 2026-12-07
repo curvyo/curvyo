@@ -259,6 +259,14 @@ impl WasmSession {
         }
     }
 
+    /// The pick "Material for all operations" (`specs/0150` criteria 30 to 34): `material` empty
+    /// means "Own numbers". It is set on every operation that can take it and becomes the
+    /// page's default, in one step. Whether anything was written; no notice is set.
+    pub fn pick_all_material(&mut self, material: &str) -> bool {
+        self.session
+            .use_material_on_all((!material.is_empty()).then_some(material))
+    }
+
     /// The pick pick for the operations `ids` (`specs/0146` criterion 13): each follows the pick
     /// `pick` (`best`, `second_best`, `fastest`, `deepest`) of its linked material. Whether
     /// anything was written; the skip notice comes with [`WasmSession::operations_notice`].

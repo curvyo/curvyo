@@ -4,6 +4,9 @@
 //! switch Show, Output and Cuts last. What runs is decided by `curvyo-laser-core`; the document
 //! writes each command as one step.
 
+mod all_material;
+#[cfg(test)]
+mod all_material_tests;
 mod assign;
 pub(in crate::session) mod burns;
 mod commands;

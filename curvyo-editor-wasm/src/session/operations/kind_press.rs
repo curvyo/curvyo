@@ -7,7 +7,6 @@ use curvyo_document_core::{NewOperation, NodeId};
 use curvyo_laser_core::operations::{
     KindRead, OperationKind, OperationList, insert_index, last_of_kind, next_operation_name,
 };
-use curvyo_laser_core::settings::StoredSettings;
 use curvyo_ui_core::Scope;
 use serde::Serialize;
 
@@ -81,12 +80,7 @@ impl Session {
             let name =
                 next_operation_name(kind, active.operations.iter().map(|op| op.name.as_str()));
             let index = insert_index(&active.kinds(), kind.section(), active.cuts_last);
-            let numbers = match StoredSettings::own(kind, self.active_defaults().settings(), None)
-                .to_value()
-            {
-                serde_json::Value::Object(map) => Some(map),
-                _ => None,
-            };
+            let numbers = self.new_operation_settings(kind);
             let new = NewOperation {
                 kind: kind.as_str(),
                 name: &name,

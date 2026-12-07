@@ -245,8 +245,9 @@ pub mod job {
     pub use crate::job_write_frame::FRAME_FEED;
     pub use crate::job_write_grbl::{coordinate, s_value};
     pub use crate::output_settings::{
-        FIXTURE_MATERIAL_FIELD, OutputSettings, START_FIELD, Start, USER_ORIGIN_FIELD,
-        USER_ORIGIN_LIMIT_UM, read_output_settings, register_key,
+        DEFAULT_MATERIAL_FIELD, FIXTURE_MATERIAL_FIELD, OutputSettings, START_FIELD, Start,
+        USER_ORIGIN_FIELD, USER_ORIGIN_LIMIT_UM, read_default_material, read_output_settings,
+        register_key,
     };
 }
 

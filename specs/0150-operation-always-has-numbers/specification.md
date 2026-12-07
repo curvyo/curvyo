@@ -140,4 +140,4 @@ Recommendation: A (one pick, no surprise). Default if unanswered: A.
 Requirements: R-MFG-001 (the default numbers live in the machine profile), R-MFG-002 (operations), R-MFG-LASER-001 (output with power and speed), R-MAT-001 (material numbers), R-MFG-010 (an unknown kind is kept untouched, criterion 18) (checked by the architect 2026-11-24: R-MFG-005 is Show and Output, not numbers, and is dropped)
 Specs: `0026` machine profile, `0028` material library, `0029` job preview and output, `0101` laser operations, `0103` fixture jobs, `0111` operation tools, `0118` machine control (PR #460), `0123` raster engraving
 ADRs: 0033 (§3 never rewritten on read), 0038 (profile record), 0039 (profile copy), 0054 (`op_settings`), 0056, 0058, 0064 (gate); feature notes `adrs.md`
-PR: none yet
+PR: #468; criteria 30 to 34 (Material for all operations): #626
