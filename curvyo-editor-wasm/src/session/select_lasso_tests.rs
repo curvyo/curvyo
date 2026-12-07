@@ -81,7 +81,7 @@ fn the_release_combines_and_says_what_happened_once() {
     assert_eq!(session.take_lasso_announcement(), "");
     loop_around_two_and_three(&mut session, false, true);
     release(&mut session, false, true);
-    assert!(session.selection.ids().is_empty());
+    assert_eq!(session.selection.ids(), &[] as &[NodeId]);
     assert_eq!(
         session.take_lasso_announcement(),
         "Removed 2 objects from the selection."
@@ -111,7 +111,7 @@ fn a_plain_lasso_around_nothing_clears_and_says_so() {
         session.pointer_hover(to, false, false);
     }
     session.pointer_up(pt(1100.0, 1100.0), false, false);
-    assert!(session.selection.ids().is_empty());
+    assert_eq!(session.selection.ids(), &[] as &[NodeId]);
     assert_eq!(session.take_lasso_announcement(), "Selection cleared.");
 }
 
