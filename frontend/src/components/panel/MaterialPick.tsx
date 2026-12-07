@@ -26,6 +26,10 @@ interface MaterialPickProps {
   disabledFor: (id: string) => string | null;
   /** The pick: a material id, or `""` for Own numbers. */
   onPick: (id: string) => void;
+  /** The visible label of the source row; "Material" when absent. */
+  label?: string;
+  /** The accessible name of the source row and the list; "Material of <subject>" when absent. */
+  name?: string;
 }
 
 /** The kind symbols of a material, Cut red and the others ink (`OperationGlyph`). */
@@ -46,7 +50,7 @@ function KindSymbols({ kinds }: { kinds: PickMaterial["kinds"] }) {
  * with "No Score set" in place of its symbols. Above 8 materials a Filter field heads the list.
  */
 export function MaterialPick(props: MaterialPickProps) {
-  const { subject, value, mixed, currentId, entries, disabledFor, onPick } = props;
+  const { subject, value, mixed, currentId, entries, disabledFor, onPick, label = "Material", name = `Material of ${subject}` } = props;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [stop, setStop] = useState(0);
@@ -116,14 +120,14 @@ export function MaterialPick(props: MaterialPickProps) {
       <button
         ref={sourceRef}
         type="button"
-        aria-label={`Material of ${subject}`}
+        aria-label={name}
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         onClick={() => (open ? close(false) : setOpen(true))}
         className="flex h-7 w-full max-w-[244px] items-center gap-1 rounded-[5px] text-left hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)]"
       >
         <Chevron size={12} aria-hidden className="shrink-0" />
-        <span className="text-xs text-[var(--panel-muted-fg)]">Material</span>
+        <span className="text-xs text-[var(--panel-muted-fg)]">{label}</span>
         <span
           className={`min-w-0 flex-1 truncate text-right text-sm ${mixed ? "text-[var(--field-placeholder)]" : "text-[var(--toolbar-icon)]"}`}
         >
@@ -150,7 +154,7 @@ export function MaterialPick(props: MaterialPickProps) {
               className={fieldClass({ extra: "mb-1 px-1.5" })}
             />
           ) : null}
-          <div ref={listRef} role="radiogroup" aria-label={`Material of ${subject}`} className="flex flex-col">
+          <div ref={listRef} role="radiogroup" aria-label={name} className="flex flex-col">
             <div aria-hidden style={{ height: range.before }} />
             {choices.slice(range.first, range.last).map((choice, offset) => {
               const at = range.first + offset;

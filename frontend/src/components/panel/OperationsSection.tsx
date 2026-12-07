@@ -5,6 +5,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { DropBadgePill } from "@/components/DropBadgePill";
 import { OperationRowView, type RowActions } from "@/components/panel/OperationRow";
 import { OperationBody } from "@/components/panel/OperationBody";
+import { MaterialPick } from "@/components/panel/MaterialPick";
+import { allPickValue } from "@/lib/operationSettingsRows";
 import { OperationSettingsBlock } from "@/components/panel/OperationSettingsBlock";
 import type { OperationsApi } from "@/hooks/useOperations";
 import { useDeleteArm } from "@/hooks/useDeleteArm";
@@ -407,6 +409,19 @@ export function OperationsSection({ api, selectionCount, onReturnFocus, fixtureJ
 
   return (
     <section ref={addRef} aria-label="Operations" className="flex flex-col gap-2">
+      {view.allMaterial === null ? null : (
+        <MaterialPick
+          label="Material for all"
+          name="Material for all operations"
+          subject="all operations"
+          value={allPickValue(view.allMaterial).text}
+          mixed={view.allMaterial.mixed}
+          currentId={view.allMaterial.id}
+          entries={view.pick}
+          disabledFor={(id) => (view.allMaterial?.disabled.find((entry) => entry.id === id)?.reason ?? null)}
+          onPick={(id) => settings.pickAll(id)}
+        />
+      )}
       {view.cutsLast === null ? null : (
         <ToggleButton icon={ArrowDownToLine}
           label="Cuts last"
