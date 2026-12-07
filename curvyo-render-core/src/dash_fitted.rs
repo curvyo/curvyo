@@ -33,7 +33,8 @@ pub(crate) fn fitted_dashed_object(
         && width_mm > 0.0
         && width_mm <= crate::artwork::MAX_DISPLAY_STROKE_WIDTH_MM
         && !pattern.as_slice().is_empty();
-    if !usable || !(walked * width_mm * scale >= MIN_DASH_PERIOD_PX) {
+    let period_px = walked * width_mm * scale;
+    if !usable || period_px.is_nan() || period_px < MIN_DASH_PERIOD_PX {
         return None;
     }
     let width = Length::from_mm(width_mm);
@@ -45,7 +46,8 @@ pub(crate) fn fitted_dashed_object(
             .iter()
             .map(|a| (a.point, a.handle_in, a.handle_out))
             .collect();
-        let fitted = fitted_dash_pieces(Outline::new(&triples, outline.closed), pattern, width, cap);
+        let fitted =
+            fitted_dash_pieces(Outline::new(&triples, outline.closed), pattern, width, cap);
         match fitted {
             Some(pieces) => {
                 drawn += pieces.len();
@@ -112,7 +114,7 @@ mod tests {
     fn dash_ends(path: &Path) -> Vec<(Point, Point, Point, Point)> {
         let q = |v: lyon::math::Point| Point::new(f64::from(v.x), f64::from(v.y));
         let mut dashes: Vec<Vec<Point>> = Vec::new();
-        for event in path.iter() {
+        for event in path {
             match event {
                 Event::Begin { at } => dashes.push(vec![q(at)]),
                 Event::Line { to, .. } => dashes.last_mut().unwrap().push(q(to)),
@@ -129,7 +131,11 @@ mod tests {
     /// stroke outline, `0166`) dash the same outline at the same places, within 0.01 mm.
     #[test]
     fn the_canvas_dashes_end_where_the_jobs_stroke_outline_ends() {
-        let anchors = [corner(1, 0.0, 0.0), corner(2, 47.0, 0.0), corner(3, 47.0, 23.0)];
+        let anchors = [
+            corner(1, 0.0, 0.0),
+            corner(2, 47.0, 0.0),
+            corner(3, 47.0, 23.0),
+        ];
         let pattern = DashPattern::new(vec![6.0, 4.0]).unwrap();
         let canvas = fitted_dashed_object(
             &[OutlineRef {
@@ -164,7 +170,11 @@ mod tests {
         let rings: Vec<Vec<OutlineTriple>> = job
             .outlines()
             .iter()
-            .map(|ring| ring.iter().map(|a| (a.point, a.handle_in, a.handle_out)).collect())
+            .map(|ring| {
+                ring.iter()
+                    .map(|a| (a.point, a.handle_in, a.handle_out))
+                    .collect()
+            })
             .collect();
         let region: Vec<Outline<'_>> = rings.iter().map(|r| Outline::new(r, true)).collect();
         assert_eq!(rings.len(), ends.len(), "one burnt piece per canvas dash");

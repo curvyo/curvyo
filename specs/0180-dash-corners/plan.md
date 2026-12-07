@@ -24,16 +24,16 @@ Slice 2 (criteria 15 to 17, SVG export) is not in this plan.
 
 ## Tasks
 
-1. [ ] Format: `Stroke::dash_fit`, codec, `StyleEdit::StrokeDashFit`, version 104, golden
+1. [x] Format: `Stroke::dash_fit`, codec, `StyleEdit::StrokeDashFit`, version 104, golden
    `dash_fit_v104.curvyo` (criterion 18; criterion 1 "older document reads ON").
-2. [ ] Geometry tests first, then `dash_sections.rs` and `dash_fit.rs` (criteria 2 to 9).
-3. [ ] `StrokeShape::dash_fit` in `stroke_outline` and the variable stroke (criteria 10, 12).
-4. [ ] Canvas: `render-core` ON path through `fitted_dash_pieces`; OFF untouched (criteria 11, 12).
-5. [ ] Criterion 12 test: canvas sub-path ends against the job's stroke outline (same outline).
-6. [ ] Panel state, scope, setter, view (criteria 1, 14).
-7. [ ] Criterion 13: CPU-time test of a node drag on a 1,000-node dashed path.
-8. [ ] Frontend row and mixed toggle (criteria 1, 14).
-9. [ ] Full gate.
+2. [x] Geometry tests first, then `dash_sections.rs` and `dash_fit.rs` (criteria 2 to 9).
+3. [x] `StrokeShape::dash_fit` in `stroke_outline` and the variable stroke (criteria 10, 12).
+4. [x] Canvas: `render-core` ON path through `fitted_dash_pieces`; OFF untouched (criteria 11, 12).
+5. [x] Criterion 12 test: canvas sub-path ends against the job's stroke outline (same outline).
+6. [x] Panel state, scope, setter, view (criteria 1, 14).
+7. [x] Criterion 13: CPU-time test of a node drag on a 1,000-node dashed path.
+8. [x] Frontend row and mixed toggle (criteria 1, 14).
+9. [x] Full gate.
 
 ## Readings (Proposal, open points for the demo)
 
@@ -51,6 +51,9 @@ Slice 2 (criteria 15 to 17, SVG export) is not in this plan.
   0.75, only with an open end) the unfitted pattern from the section start, cut at its end.
 - A closed outline whose fitted dashes cover it whole draws solid.
 - Undo label: the existing style step (ADR decision 7), not the UX notes' own labels.
+- Screen marks (guides, operation looks) keep their plain dash rhythm (fit OFF in code).
+- A foreign SVG `stroke-dasharray` imports with the fit OFF (criterion 16, pulled forward from
+  slice 2 because the default is ON); Export as paths writes the fitted dashes (criterion 15).
 
 ## Validation
 
@@ -58,5 +61,6 @@ Slice 2 (criteria 15 to 17, SVG export) is not in this plan.
   `CLAUDE.md` §7 once at the end.
 - Criteria 2 to 9 in `curvyo-geometry-core/tests/dash_fit_0180.rs`; 10 in the same file through
   `variable_stroke_outline`; 11 by the existing dash goldens (kept on OFF); 12 in
-  `curvyo-render-core`; 13 in `curvyo-editor-wasm/tests/`; 1 and 14 in `curvyo-editor-wasm`
-  session tests; 18 in `curvyo-document-core/tests/`.
+  `curvyo-render-core` (`dash_fitted.rs`); 1 and 14 in `curvyo-editor-wasm`
+  session tests (`session/dash_fit_tests.rs`); 13 in the nightly `budget` binary
+  (`dash_fit_drag_budget.rs`); 18 in `curvyo-document-core/src/dash_fit_format_tests.rs`.

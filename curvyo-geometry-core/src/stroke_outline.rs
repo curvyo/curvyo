@@ -12,12 +12,12 @@ use kurbo::{PathSeg, Point as KPoint, Vec2 as KVec};
 
 use crate::boolean::Outline;
 use crate::boolean_grid::{GRID_MM, MAX_COORDINATE_MM};
+use crate::dash_fit::{fitted_pieces, fitted_spans};
 use crate::offset::{OffsetAnchor, OffsetJoin, OffsetOutlines};
 use crate::offset_finish::canonical;
 use crate::offset_pieces::{RawStyle, segments_between};
 use crate::offset_polyline::without_flattening_noise;
 use crate::offset_rebuild::{Crossings, FillRule, rebuild};
-use crate::dash_fit::{fitted_pieces, fitted_spans};
 use crate::stroke_dash::{DashPiece, Measured, dash_pieces, object_is_dashed};
 use crate::stroke_loops::{Cap, closed_loops, dot_loop, open_loop};
 use crate::stroke_markers::marker_loops;
@@ -170,7 +170,11 @@ fn object_dashes(
         let dashed = object_is_dashed(measured, &stroke.dash, width, cap);
         return measured
             .iter()
-            .map(|m| dashed.then(|| dash_pieces(m, &stroke.dash, width, cap)).flatten())
+            .map(|m| {
+                dashed
+                    .then(|| dash_pieces(m, &stroke.dash, width, cap))
+                    .flatten()
+            })
             .collect();
     }
     let spans: Vec<Option<Vec<(f64, f64)>>> = prepared

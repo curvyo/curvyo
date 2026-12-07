@@ -101,6 +101,8 @@ pub use page_grid::{GridMode, GridScale, OriginCorner, PageGrid, PageGridError};
 pub use page_kind::PageKind;
 pub use page_moves::PageContents;
 pub use pages::{ADD_SKETCH_PAGE_COMMIT_LABEL, FIRST_PAGE_ID, Page, PageError};
+#[cfg(test)]
+mod dash_fit_format_tests;
 mod dimension_codec;
 mod dimension_commands;
 mod dimension_keep;
@@ -115,8 +117,6 @@ mod generated_parts;
 mod generated_series;
 #[cfg(test)]
 mod generated_series_tests;
-#[cfg(test)]
-mod dash_fit_format_tests;
 mod print_and_cut_codec;
 mod print_and_cut_commands;
 pub use print_and_cut_codec::{

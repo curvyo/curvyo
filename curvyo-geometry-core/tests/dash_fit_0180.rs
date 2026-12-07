@@ -1,7 +1,12 @@
 //! The dash pattern fitted to an outline's corners (`specs/0180-dash-corners` criteria 2 to 10):
 //! pure functions of the outline and the pattern, checked on their arc-length spans.
 
-#![allow(clippy::unwrap_used, clippy::float_cmp)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::float_cmp,
+    clippy::cast_precision_loss
+)]
 
 use curvyo_document_core::{
     CornerRadii, DashPattern, Length, LineCap, LineJoin, Markers, Point, RectBounds, Tolerance,
@@ -185,7 +190,11 @@ fn criterion_4_a_smooth_start_is_no_corner_and_a_circle_ends_in_a_gap() {
 /// The exact length of the outline through `anchors`.
 fn outline_length(anchors: &[Triple], closed: bool) -> f64 {
     use kurbo::ParamCurveArclen;
-    let count = if closed { anchors.len() } else { anchors.len() - 1 };
+    let count = if closed {
+        anchors.len()
+    } else {
+        anchors.len() - 1
+    };
     (0..count)
         .map(|i| {
             let (p0, _, out) = anchors[i];
@@ -322,7 +331,10 @@ fn criterion_7_the_corners_of_a_rounded_rectangle_look_the_same() {
         .expect("a dash on the corner");
     // Half a dash on either side, each in its own section's factor.
     let half = 3.0 * 0.75..=3.0 * MAX_STRETCH;
-    assert!(half.contains(&-centred.0) && half.contains(&centred.1), "{centred:?}");
+    assert!(
+        half.contains(&-centred.0) && half.contains(&centred.1),
+        "{centred:?}"
+    );
     assert_spans(&mirrored(around(corners[1])), &first, INTERVAL);
     assert_spans(&around(corners[2]), &first, INTERVAL);
     assert_spans(&mirrored(around(corners[3])), &first, INTERVAL);
@@ -336,7 +348,9 @@ fn criterion_7_the_corners_of_a_rounded_rectangle_look_the_same() {
     .unwrap();
     let start = kurbo_point(anchors[0].0);
     let ends_at_start = pieces.iter().any(|piece| match piece {
-        DashPiece::Dash(chain) => kurbo::ParamCurve::end(chain.last().unwrap()).distance(start) < EXACT,
+        DashPiece::Dash(chain) => {
+            kurbo::ParamCurve::end(chain.last().unwrap()).distance(start) < EXACT
+        }
         DashPiece::Dot { .. } => false,
     });
     let starts_at_start = pieces.iter().any(|piece| match piece {

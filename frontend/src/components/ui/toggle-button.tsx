@@ -16,7 +16,8 @@ interface ToggleButtonProps {
   shortLabel?: string;
   /** A Lucide icon, or a component of the same props (a kind glyph, `0159` 20.5). */
   icon: LucideIcon | ComponentType<{ size?: number; strokeWidth?: number; absoluteStrokeWidth?: boolean; "aria-hidden"?: boolean }>;
-  pressed: boolean;
+  /** `"mixed"`: the selected objects differ; a press turns it on (the tick box's tri-state). */
+  pressed: boolean | "mixed";
   onPressedChange: (pressed: boolean) => void;
   /** Full-width panel row (Frage 452 A), labelled bar button, or icon-only. */
   look?: ToggleLook;
@@ -32,6 +33,9 @@ interface ToggleButtonProps {
   extra?: Record<string, string>;
   className?: string;
 }
+
+/** The mixed look (the Italic button of `StyleGroup`): the pressed ground at 35 %. */
+const MIXED = "aria-[pressed=mixed]:bg-[color-mix(in_srgb,var(--toolbar-icon-active-bg)_35%,transparent)]";
 
 /**
  * An on/off setting (`docs/ui-elements.md` §6, replaces the sliding switch): a button that stays
@@ -57,10 +61,14 @@ export function ToggleButton({
   const dimmed = extra?.["aria-disabled"] === "true";
   const tooltipSide = useControlTooltipSide();
   const visible = look === "icon" ? "" : (shortLabel ?? label);
+  const mixed = pressed === "mixed";
   const button = (
     <Toggle.Root
       {...extra}
-      pressed={pressed}
+      pressed={pressed === true}
+      // Radix sets `aria-pressed` from `pressed`; only a mixed state overrides it (an explicit
+      // `undefined` would remove the attribute).
+      {...(mixed ? { "aria-pressed": "mixed" as const } : {})}
       aria-label={name ?? (visible === label ? undefined : label)}
       data-control={control}
       data-armed={armed ? "" : undefined}
@@ -75,7 +83,7 @@ export function ToggleButton({
           onReturnFocus?.();
         }
       }}
-      className={toggleClass(look, armed, className)}
+      className={toggleClass(look, armed, mixed ? `${MIXED} ${className}` : className)}
     >
       <Icon size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
       {visible === "" ? null : <span className="truncate">{visible}</span>}
