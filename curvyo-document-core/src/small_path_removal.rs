@@ -51,16 +51,17 @@ fn with_outline(reference: &str, outline: u32) -> String {
 }
 
 /// The register `value` (own tabs or entries, a plain map by outline reference) of the leaf
-/// whose membership key text is `leaf_key` after the outlines `doomed` of that leaf are gone:
-/// references to a dropped outline are removed, later ones move down. `target_is_leaf` tells
-/// whether the record belongs to the leaf itself (references `"<n>"`) or to a group or clone
-/// holding it (references `"<below>:<n>"` whose last `below` node is the leaf). `None` when
-/// nothing changes or the register is not a plain map.
+/// whose membership key text is `leaf_key` after its outlines moved: `renumber` maps an old
+/// outline number to its new one, or to `None` when the outline is gone (its reference is
+/// removed). When two references end on one number the one that did not move stays.
+/// `target_is_leaf` tells whether the record belongs to the leaf itself (references `"<n>"`) or
+/// to a group or clone holding it (references `"<below>:<n>"` whose last `below` node is the
+/// leaf). `None` when nothing changes or the register is not a plain map.
 fn renumbered_register(
     value: &serde_json::Value,
     leaf_key: &str,
     target_is_leaf: bool,
-    doomed: &[u32],
+    renumber: &dyn Fn(u32) -> Option<u32>,
 ) -> Option<serde_json::Value> {
     let map = value.as_object()?;
     let mut next = serde_json::Map::new();
@@ -76,15 +77,28 @@ fn renumbered_register(
             next.insert(reference.clone(), entry.clone());
             continue;
         };
-        if doomed.contains(&outline) {
+        let Some(moved) = renumber(outline) else {
             continue;
+        };
+        let key = with_outline(reference, moved);
+        if moved == outline || !next.contains_key(&key) {
+            next.insert(key, entry.clone());
         }
-        let before = doomed.iter().filter(|&&gone| gone < outline).count();
-        let moved = outline - u32::try_from(before).unwrap_or(0);
-        next.insert(with_outline(reference, moved), entry.clone());
     }
     let next = serde_json::Value::Object(next);
     (&next != value).then_some(next)
+}
+
+/// The renumbering of dropping the outlines `doomed`: a dropped one has no new number, later
+/// ones move down by the dropped ones before them.
+pub(crate) fn after_dropping(doomed: &[u32]) -> impl Fn(u32) -> Option<u32> + '_ {
+    move |old| {
+        if doomed.contains(&old) {
+            return None;
+        }
+        let before = doomed.iter().filter(|&&gone| gone < old).count();
+        Some(old - u32::try_from(before).unwrap_or(0))
+    }
 }
 
 impl Document {
@@ -176,13 +190,17 @@ impl Document {
             .iter()
             .map(|&n| u32::try_from(n).unwrap_or(u32::MAX))
             .collect();
-        self.renumber_outline_records(path, &numbers);
+        self.renumber_outline_records(path, &after_dropping(&numbers));
         Ok(())
     }
 
     /// Moves the outline references of the `tabs.` and `entry.` records that name `path` after
-    /// the outlines `doomed` are gone, uncommitted.
-    fn renumber_outline_records(&self, path: NodeId, doomed: &[u32]) {
+    /// its outlines were renumbered (`renumber`, see `renumbered_register`), uncommitted.
+    pub(crate) fn renumber_outline_records(
+        &self,
+        path: NodeId,
+        renumber: &dyn Fn(u32) -> Option<u32>,
+    ) {
         let tree = self.loro().get_tree(OBJECTS_TREE);
         let leaf = tree_id_of(path);
         let leaf_key = member_key_text(&[path]);
@@ -201,7 +219,7 @@ impl Document {
                 continue;
             };
             let target_is_leaf = target.as_slice() == [leaf];
-            if let Some(next) = renumbered_register(&value, &leaf_key, target_is_leaf, doomed) {
+            if let Some(next) = renumbered_register(&value, &leaf_key, target_is_leaf, renumber) {
                 writes.push((meta, key, next));
             }
         }
@@ -224,28 +242,37 @@ mod tests {
     #[test]
     fn references_follow_their_outline() {
         let tabs = json!({"0": [1], "1": [2], "2": [3], "3": [4], "s1": [9]});
-        let next = renumbered_register(&tabs, "k", true, &[1]).unwrap();
+        let next = renumbered_register(&tabs, "k", true, &after_dropping(&[1])).unwrap();
         assert_eq!(next, json!({"0": [1], "1": [3], "2": [4], "s1": [9]}));
-        let next = renumbered_register(&tabs, "k", true, &[0, 2]).unwrap();
+        let next = renumbered_register(&tabs, "k", true, &after_dropping(&[0, 2])).unwrap();
         assert_eq!(next, json!({"0": [2], "1": [4], "s1": [9]}));
-        assert_eq!(renumbered_register(&tabs, "k", true, &[7]), None);
+        assert_eq!(
+            renumbered_register(&tabs, "k", true, &after_dropping(&[7])),
+            None
+        );
     }
 
     /// A group's record names the leaf by its last `below` node: only that leaf's references move.
     #[test]
     fn a_group_target_moves_only_the_references_of_its_leaf() {
         let entry = json!({"a/k:0": {"x": 0}, "a/k:2": {"x": 2}, "a/other:2": {"x": 5}, "1": {}});
-        let next = renumbered_register(&entry, "k", false, &[0]).unwrap();
+        let next = renumbered_register(&entry, "k", false, &after_dropping(&[0])).unwrap();
         assert_eq!(
             next,
             json!({"a/k:1": {"x": 2}, "a/other:2": {"x": 5}, "1": {}})
         );
         // a record of the leaf itself does not read a group's references
-        assert_eq!(renumbered_register(&entry, "k", true, &[5]), None);
+        assert_eq!(
+            renumbered_register(&entry, "k", true, &after_dropping(&[5])),
+            None
+        );
     }
 
     #[test]
     fn a_damaged_register_is_kept() {
-        assert_eq!(renumbered_register(&json!([1, 2]), "k", true, &[0]), None);
+        assert_eq!(
+            renumbered_register(&json!([1, 2]), "k", true, &after_dropping(&[0])),
+            None
+        );
     }
 }

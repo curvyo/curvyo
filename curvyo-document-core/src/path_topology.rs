@@ -282,14 +282,16 @@ impl Document {
             remove_outlines(&a_meta, &[b.outline]);
             // A text on `b`'s outline now sits on the joined one; one on a later outline stays.
             let (joined, gone) = (to_u32(a.outline), to_u32(b.outline));
+            let renumber = |old: u32| {
+                let old = if old == gone { joined } else { old };
+                if old > gone { old - 1 } else { old }
+            };
             crate::text_carrier::renumber_carried_outlines(
                 &self.loro().get_tree(OBJECTS_TREE),
                 a.path,
-                &|old| {
-                    let old = if old == gone { joined } else { old };
-                    if old > gone { old - 1 } else { old }
-                },
+                &renumber,
             );
+            self.renumber_outline_records(a.path, &|old| Some(renumber(old)));
         } else {
             let others: Vec<(Vec<NewAnchor>, bool)> = b
                 .snapshot
@@ -501,17 +503,19 @@ impl Document {
         insert_outline(&meta, node.outline + 1, &second, false);
         // A text on a later outline stays on it.
         let inserted = to_u32(node.outline + 1);
+        let renumber = |old: u32| {
+            if old >= inserted {
+                old.saturating_add(1)
+            } else {
+                old
+            }
+        };
         crate::text_carrier::renumber_carried_outlines(
             &self.loro().get_tree(OBJECTS_TREE),
             node.path,
-            &|old| {
-                if old >= inserted {
-                    old.saturating_add(1)
-                } else {
-                    old
-                }
-            },
+            &renumber,
         );
+        self.renumber_outline_records(node.path, &|old| Some(renumber(old)));
         self.commit_with_label("split_at_anchor");
         Ok(((node.path, node.anchor().id), (node.path, new_id)))
     }

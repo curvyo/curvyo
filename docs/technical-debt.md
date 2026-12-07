@@ -12,15 +12,6 @@ it is accepted for good.
 ## The Style area of a selected clip group does not show the content's style (`0067`, UX re-check, 2026-11-30)
 
 With a clip group selected the Style area shows a solid black fill (a gradient content rectangle clipped by an unfilled ellipse) and, once the clip is a path, a Markers section the content does not have. A plain group of the same two objects shows the same, so this is the group behaviour of `0023`, not caused by clipping, but `0067` criterion 22a and ux-notes P9 ask the panel to reflect the content. **Resolution:** read the style of a clip group from its content (not the clip), a small story of its own.
-## Join and Split do not renumber the outline references of operation records (`0172` adrs N6, 2026-12-05)
-
-The `tabs.<key>` and `entry.<key>` registers of an operation (`0139` adrs L3) name a compound path's
-outline by its index. Join of two outlines of one path renumbers text carriers
-(`renumber_carried_outlines`, `path_topology.rs`) but not these references (Split to be checked), so after them an own tab or a set start point
-can name the wrong outline (or none: then it is ignored and kept). `0172` slice 3 adds a crate-private
-`renumber_outline_records` for Remove small paths. **Resolution:** Join and Split call it too (a
-`fix/` PR after `0172` slice 3 lands).
-
 ## The PCG32 generator exists twice, in ui-core and in codes-core (`0170` slice 4, ADR 0108 amendment A4, 2026-12-04)
 
 `curvyo-codes-core/src/scan/noise.rs` is a copy of `curvyo-ui-core/src/tiling/pcg32.rs` (M. E. O'Neill's
@@ -3245,15 +3236,6 @@ folders keep byte-identical output. A converter bump that changes the bytes (`zi
 nothing is capped (the customer's rule on sizes).
 **Resolution:** squash the `catalogue` history (a force-push on a branch Curvyo reads), only with the
 customer's approval. Trigger: the repository nears GitHub's recommended 1 GB.
-
-## Join and Split do not renumber the `tabs.` and `entry.` outline references (`0172`, 2026-12-05)
-
-Join, Split and Combine move outlines of compound paths; they renumber text carriers
-(`renumber_carried_outlines`) but not the outline references (`"<n>"`, `"<path>:<n>"`) in the `tabs.` and
-`entry.` records of the operations that target the path. Remove small paths (`remove_small_paths`) does
-renumber them (`renumber_outline_records` in `curvyo-document-core/src/small_path_removal.rs`).
-**Resolution:** let Join, Split and Combine call the same renumbering with their own mapping. Trigger: the
-first report of a tab or start point on the wrong outline after one of them.
 
 ## A read of the session renders the whole editor, and a frame tessellates the whole edited text (2026-12-06)
 

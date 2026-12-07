@@ -173,6 +173,14 @@ impl Document {
                     let before = doomed.iter().filter(|&&gone| gone < old as usize).count();
                     old - u32::try_from(before).unwrap_or(old)
                 });
+                let gone: Vec<u32> = doomed
+                    .iter()
+                    .map(|&n| u32::try_from(n).unwrap_or(u32::MAX))
+                    .collect();
+                self.renumber_outline_records(
+                    path,
+                    &crate::small_path_removal::after_dropping(&gone),
+                );
             }
         }
         if !removed.is_empty() {
