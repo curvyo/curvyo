@@ -74,6 +74,11 @@ fn style(doc: &Document, id: NodeId, edits: &[StyleEdit]) {
     for e in edits {
         doc.edit_style(&[id], e).unwrap();
     }
+    // `0180` criterion 11: these tests pin the unfitted walk, which the fit leaves alone when OFF.
+    if edits.iter().any(|e| matches!(e, StyleEdit::StrokeDash(_))) {
+        doc.edit_style(&[id], &StyleEdit::StrokeDashFit(false))
+            .unwrap();
+    }
 }
 
 fn fill_solid(doc: &Document, id: NodeId, color: Color, opacity: f64) {

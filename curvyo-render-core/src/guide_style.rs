@@ -28,6 +28,8 @@ pub(crate) fn marking_style(view: ViewTransform) -> Style {
         theme::GUIDE_MARK_GAP_PX / theme::GUIDE_LINE_PX,
     ])
     .unwrap_or_else(|_| DashPattern::solid());
+    // A screen mark keeps its plain 2 px rhythm; the fit of `0180` is for the drawing.
+    style.stroke.dash_fit = false;
     style
 }
 
