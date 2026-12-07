@@ -86,6 +86,15 @@ Distances are in millimetres unless a criterion names the display unit. Test val
 38. Given any of the above, then the size is stored in the project file as it has been since `0001-project-file-foundation` (width and height in mm). Part C adds one stored value, the display unit (absent or unknown reads as mm). There is no `format_version` bump: an earlier build opens a file with a display unit, shows mm (a correct view of the same document), and keeps the stored unit when it saves. If Part C is not accepted, no new stored value exists. Changing the unit is one commit, whose label names the operation (stored as `set_display_unit`), and moves nothing.
 39. Given a resize or a fit followed by Save, Close and Open, then the size and all object positions are the same as before closing.
 
+### Part D: the selection on the rulers (addendum 2026-12-07, customer wish)
+
+40. Given one or more objects are selected, then each ruler shades the selection's extent: the top ruler from the smallest to the largest x, the left ruler from the smallest to the largest y of the selection's tight outline bounds (no stroke width, the box the typed move uses).
+41. Given several objects are selected, then the extent is the joint axis-aligned box over all of them; a group counts by its members, a leaf of a clip group that is not entered by its visible part.
+42. Given nothing is selected, then the rulers show no selection mark.
+43. Given a move, resize or rotate is in flight, then the shaded extent follows the preview in the same frame, and after the release shows the committed box; a pan or zoom moves it with the ticks.
+44. Given the extent, then it is a translucent accent band over the full ruler depth plus a 1 px accent tick, half the ruler deep, at each end (`--ruler-selection`, `--ruler-selection-edge`, `docs/design-system.md`). The pointer marker stays on top; labels and ticks stay readable. A zero-width extent is one device pixel wide.
+45. Given the extent reaches past the visible ruler, then the band is cut at the ruler's end and the cut end has no edge tick; an extent wholly off the ruler shows nothing. The strips are axis-aligned and measure document space, so a page's origin corner changes the labels, never the band's place.
+
 ## Out of scope
 
 - **Several pages or documents in one project.** Dropped by the customer on 2026-10-05. Revisit as its own spec only if the customer asks.

@@ -18,6 +18,8 @@ const COLOURS: RulerColours = {
   label: "label",
   edge: "edge",
   pointer: "pointer",
+  selection: "selection",
+  selectionEdge: "selectionEdge",
 };
 
 interface Rect {
@@ -107,6 +109,30 @@ test("the pointer marker is one device pixel across the full thickness, below th
   const withoutPointer = recorder();
   drawRuler(withoutPointer.ctx, DATA, strip(), COLOURS);
   assert.equal(withoutPointer.rects.some((r) => r.colour === "pointer"), false);
+});
+
+test("the selection is a tinted band over the full thickness with a half-depth tick at each end", () => {
+  const { ctx, rects } = recorder();
+  const selection = { start: 40, end: 120, startEdge: true, endEdge: true };
+  drawRuler(ctx, DATA, strip({ selection }), COLOURS);
+  const band = rects.find((r) => r.colour === "selection");
+  assert.deepEqual([band?.x, band?.w, band?.y, band?.h], [40, 80, 0, 24]);
+  const ticks = rects.filter((r) => r.colour === "selectionEdge").map((r) => [r.x, r.w, r.y, r.h]);
+  assert.deepEqual(ticks, [[40, 1, 12, 12], [120, 1, 12, 12]]);
+  // Below the pointer and the labels, above the ticks.
+  assert.ok(rects.findIndex((r) => r.colour === "selection") > rects.findIndex((r) => r.colour === "tick"));
+});
+
+test("a clamped end has no edge tick, a zero-width span stays one device pixel, none draws nothing", () => {
+  const clamped = recorder();
+  drawRuler(clamped.ctx, DATA, strip({ selection: { start: 0, end: 50, startEdge: false, endEdge: true } }), COLOURS);
+  assert.equal(clamped.rects.filter((r) => r.colour === "selectionEdge").length, 1);
+  const point = recorder();
+  drawRuler(point.ctx, DATA, strip({ selection: { start: 70, end: 70, startEdge: true, endEdge: true } }), COLOURS);
+  assert.equal(point.rects.find((r) => r.colour === "selection")?.w, 1);
+  const none = recorder();
+  drawRuler(none.ctx, DATA, strip(), COLOURS);
+  assert.equal(none.rects.some((r) => r.colour === "selection" || r.colour === "selectionEdge"), false);
 });
 
 test("labels start 4 px after their tick, 3 px from the top", () => {

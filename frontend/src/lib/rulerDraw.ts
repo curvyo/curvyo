@@ -4,6 +4,8 @@
 // number and label comes from Rust; this file only turns positions into
 // device-pixel rectangles and text.
 
+import type { SelectionSpan } from "./rulerSelection.ts";
+
 /** The few Canvas2D members the drawing uses, so a test can record them. */
 export interface RulerContext {
   fillStyle: CanvasRenderingContext2D["fillStyle"];
@@ -35,6 +37,10 @@ export interface RulerColours {
   label: string;
   edge: string;
   pointer: string;
+  /** The band over the selection's extent, translucent. */
+  selection: string;
+  /** The tick at each end of the band. */
+  selectionEdge: string;
 }
 
 export interface RulerStrip {
@@ -47,11 +53,17 @@ export interface RulerStrip {
   /** The pointer's position along the strip, CSS px, or `null` when it is
    * outside the canvas. */
   pointer: number | null;
+  /** The selection's span along the strip, CSS px (`rulerSelection.ts`), if any. */
+  selection?: SelectionSpan | null;
 }
 
 /** The rulers' thickness and the corner's size, px (`docs/design-system.md`,
  * "Viewport and rulers"). Also the grid track size in `App.tsx`. */
 export const RULER_THICKNESS_PX = 24;
+
+/** The depth of the tick at each end of the selection band, CSS px: half the strip, so it
+ * reads apart from the pointer's full-depth marker. */
+export const SELECTION_TICK_DEPTH = 12;
 
 /** The depth of a minor tick, CSS px (design system: 8 px). */
 export const MINOR_TICK_DEPTH = 8;
@@ -85,6 +97,7 @@ export function drawRuler(
   colours: RulerColours,
 ): void {
   drawRulerBase(ctx, data, strip, colours);
+  drawRulerSelection(ctx, strip, colours);
   drawRulerPointer(ctx, strip, colours);
   drawRulerForeground(ctx, data, strip, colours);
 }
@@ -134,6 +147,20 @@ export function drawRulerBase(ctx: RulerContext, data: RulerData, strip: RulerSt
     bar(tickAt(data.majors[i], span), span, thickness, colours.tick);
   }
 
+}
+
+/** The selection's extent: a tinted band over the ticks and a short tick at each end whose
+ * real edge is on the strip, below the pointer (`specs/0015` criteria 40 to 45). */
+export function drawRulerSelection(ctx: RulerContext, strip: RulerStrip, colours: RulerColours) {
+  const span = strip.selection;
+  if (!span) return;
+  const { bar, tickAt, dpr, thickness, hair } = rulerGeometry(ctx, strip);
+  const start = Math.round(span.start * dpr);
+  const end = Math.max(start + hair, Math.round(span.end * dpr));
+  bar(start, end - start, thickness, colours.selection);
+  const depth = devicePixels(SELECTION_TICK_DEPTH, dpr);
+  if (span.startEdge) bar(tickAt(span.start, hair), hair, depth, colours.selectionEdge);
+  if (span.endEdge) bar(tickAt(span.end, hair), hair, depth, colours.selectionEdge);
 }
 
 /** Moving pointer, below labels and the canvas-facing edge. */

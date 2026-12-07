@@ -1,4 +1,4 @@
-import { drawRulerBase, drawRulerForeground, drawRulerPointer, type RulerColours, type RulerData, type RulerStrip } from "./rulerDraw";
+import { drawRulerBase, drawRulerForeground, drawRulerPointer, drawRulerSelection, type RulerColours, type RulerData, type RulerStrip } from "./rulerDraw";
 
 /** Static ruler pixels surround a separately painted moving cursor. */
 export function createRulerRaster(strip: HTMLCanvasElement, colours: RulerColours) {
@@ -19,6 +19,7 @@ export function createRulerRaster(strip: HTMLCanvasElement, colours: RulerColour
       const ctx = strip.getContext("2d");
       if (!ctx || !background.width || !background.height) return;
       ctx.drawImage(background, 0, 0);
+      drawRulerSelection(ctx, geometry, colours);
       drawRulerPointer(ctx, geometry, colours);
       ctx.drawImage(foreground, 0, 0);
     },

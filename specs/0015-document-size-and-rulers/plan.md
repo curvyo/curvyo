@@ -100,6 +100,13 @@ PR 3 (panel, later): `ui-core` `panel_content`, `Viewport::pan_by_document_offse
   `session/document.rs` and read them in `syncFromSession`, deleting
   `useSessionStatus`'s loop (debt entry); status bar units and decimals; save, close and open round trip
   (AC 21, 34, 36, 39).
+- [x] 18. Part D (criteria 40 to 45), branch `feat/ruler-selection-bounds`: `Session::selection_extent`
+  (`curvyo-editor-wasm/src/session/selection_extent.rs`, tests first) and the `selection_extent`
+  getter in `wasm_ruler.rs`; `frontend/src/lib/rulerSelection.ts` (pure min/max to strip px with
+  clamp, `frontend/tests/rulerSelection.test.ts`); `drawRulerSelection` in `rulerDraw.ts`, painted
+  in `rulerRaster.paint` between the static layer and the pointer; `Rulers.tsx` reads the extent
+  per frame (one call while nothing is selected) and repaints without rebuilding the ticks;
+  tokens in `index.css`, row in `docs/design-system.md`.
 
 ## Validation
 

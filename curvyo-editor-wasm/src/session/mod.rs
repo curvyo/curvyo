@@ -238,6 +238,7 @@ mod select_cursor;
 mod select_gesture;
 mod select_readout;
 mod select_view;
+mod selection_extent;
 mod shapes;
 mod sketch;
 #[cfg(test)]
