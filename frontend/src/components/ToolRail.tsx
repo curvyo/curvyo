@@ -28,7 +28,7 @@ import type { GroupingCommands } from "@/hooks/useGrouping";
 import { MAC } from "@/hooks/useHistory";
 import type { RailCommands } from "@/hooks/useRailCommands";
 import type { Tool } from "@/hooks/useEditorSession";
-import { SELECT_KEYS_TOOLTIP, nodeToolMutedLines } from "@/lib/nudgeText";
+import { nodeToolMutedLines, selectToolMutedLines } from "@/lib/nudgeText";
 import { TOOLTIP_CLASS } from "@/components/ui/tooltip";
 
 interface ToolRailProps {
@@ -208,7 +208,7 @@ export function ToolRail({
               label="Select tool"
               shortcut="S or Esc"
               hint="Drag a box. Shift: add. Ctrl: remove. Alt: invert, lasso, cycle"
-              keys={SELECT_KEYS_TOOLTIP}
+              keys={selectToolMutedLines(navigator.platform)}
               icon={<SelectIcon {...RAIL_GLYPH} />}
               onSelect={onSelect}
               onReturnFocus={onReturnFocus}

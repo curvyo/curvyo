@@ -4,7 +4,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { NODE_KEYS_TOOLTIP, NODE_LASSO_LINUX_LINE, nodeToolMutedLines } from "../src/lib/nudgeText.ts";
+import {
+  LASSO_LINUX_LINE,
+  NODE_KEYS_TOOLTIP,
+  SELECT_KEYS_TOOLTIP,
+  nodeToolMutedLines,
+  selectToolMutedLines,
+} from "../src/lib/nudgeText.ts";
 import { LONE_ALT_TOOLS, preventsLoneAlt } from "../src/lib/loneAlt.ts";
 
 const alt = { key: "Alt", ctrlKey: false, metaKey: false, altGraph: false };
@@ -27,11 +33,14 @@ test("a tool outside the list, a pointer off the canvas, AltGr, Ctrl and other k
 
 test("the Node tool's tooltip names the lasso everywhere and the window manager on Linux only", () => {
   assert.match(NODE_KEYS_TOOLTIP, /Alt\+drag: lasso\.$/);
-  assert.deepEqual(nodeToolMutedLines("Linux x86_64"), [NODE_KEYS_TOOLTIP, NODE_LASSO_LINUX_LINE]);
+  assert.deepEqual(nodeToolMutedLines("Linux x86_64"), [NODE_KEYS_TOOLTIP, LASSO_LINUX_LINE]);
   assert.deepEqual(nodeToolMutedLines("Win32"), [NODE_KEYS_TOOLTIP]);
   assert.deepEqual(nodeToolMutedLines("MacIntel"), [NODE_KEYS_TOOLTIP]);
+  // s4h2: the Select tool shares the sentence and the platform rule.
+  assert.deepEqual(selectToolMutedLines("Linux x86_64"), [SELECT_KEYS_TOOLTIP, LASSO_LINUX_LINE]);
+  assert.deepEqual(selectToolMutedLines("Win32"), [SELECT_KEYS_TOOLTIP]);
   assert.equal(
-    NODE_LASSO_LINUX_LINE,
+    LASSO_LINUX_LINE,
     "Your window manager may take Alt+drag; change it in its settings.",
   );
 });
