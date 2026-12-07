@@ -318,12 +318,19 @@ impl Session {
         }
     }
 
-    fn cancel_stale_select_sources(&mut self) -> bool {
-        if self
-            .select_drag_sources
-            .iter()
-            .any(|source| self.document.object(source.id()).as_ref() != Some(source))
-        {
+    fn cancel_stale_select_sources(
+        &mut self,
+        now: &std::collections::HashMap<
+            curvyo_document_core::NodeId,
+            curvyo_document_core::ObjectSnapshot,
+        >,
+    ) -> bool {
+        if self.select_drag_sources.iter().any(|source| {
+            now.get(&source.id()).map_or_else(
+                || self.document.object(source.id()).as_ref() != Some(source),
+                |current| current != source,
+            )
+        }) {
             self.select_drag_sources.clear();
             self.select.escape();
             self.end_snapping_drag();
@@ -341,7 +348,9 @@ impl Session {
         &mut self,
         objects: &[curvyo_document_core::ObjectSnapshot],
     ) -> Option<()> {
-        if self.cancel_stale_select_sources() {
+        // The transformed objects are read from the document once for the three checks below.
+        let now = self.transform_selection_objects();
+        if self.cancel_stale_select_sources(&now) {
             return None;
         }
         if self.select.stale_spiro_drag(&self.document) {
@@ -352,7 +361,7 @@ impl Session {
             return None;
         }
         // A Spiro without a curve may be clicked, but a transform of it is refused.
-        if self.selection_contains_spiro()
+        if Self::selection_contains_spiro(&now)
             && let Some(live) = self.select_live_edit_in(objects)
             && self
                 .spiro_selection_objects(&live.objects)
@@ -368,7 +377,7 @@ impl Session {
             self.transform_notice = Some(super::spiro_cache::SPIRO_UNSOLVED_NOTICE);
             return None;
         }
-        if self.selection_has_width_profile() && self.select_drag_deforms() {
+        if Self::has_width_profile(&now) && self.select_drag_deforms() {
             self.select.escape();
             self.select_drag_sources.clear();
             self.end_snapping_drag();
