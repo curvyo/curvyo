@@ -25,6 +25,8 @@ const C: RulerColours = {
   label: "label",
   edge: "edge",
   pointer: "pointer",
+  selection: "selection",
+  selectionEdge: "selectionEdge",
 };
 
 type Op =

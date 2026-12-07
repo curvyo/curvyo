@@ -98,6 +98,8 @@
     --ruler-label: var(--toolbar-icon);
     --ruler-edge: #B4B4B8;
     --ruler-pointer: var(--editor-accent);
+    --ruler-selection: color-mix(in srgb, var(--editor-accent) 22%, transparent);
+    --ruler-selection-edge: var(--editor-accent);
 
     /* path-node-editing (docs/design-system.md). Named --editor-* rather
        than the design doc's literal --accent/--accent-hover: this

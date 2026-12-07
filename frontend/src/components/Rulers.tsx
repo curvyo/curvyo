@@ -2,6 +2,7 @@ import { createRulerRaster } from "@/lib/rulerRaster";
 import { useEffect, useRef } from "react";
 import { perfSpan, perfStart } from "@/lib/perfProbe";
 import { rulerBand } from "@/lib/rulerBand";
+import { selectionSpan } from "@/lib/rulerSelection";
 
 import type { EditorSession } from "@/hooks/useEditorSession";
 import {
@@ -10,6 +11,8 @@ import {
   LABEL_SIZE,
   labelFont,
 } from "@/lib/rulerDraw";
+
+const NO_EXTENT: number[] = [];
 
 interface RulersProps {
   editor: EditorSession;
@@ -28,6 +31,8 @@ function readColours(): RulerColours {
     label: token("--ruler-label"),
     edge: token("--ruler-edge"),
     pointer: token("--ruler-pointer"),
+    selection: token("--ruler-selection"),
+    selectionEdge: token("--ruler-selection-edge"),
   };
 }
 
@@ -63,6 +68,8 @@ interface Painted {
   verticalThickness: number;
   pointerX: number | null;
   pointerY: number | null;
+  /** The selection's extent in document mm, `[minX, minY, maxX, maxY]`, empty for none. */
+  extent: number[];
 }
 
 function samePainted(a: Painted | null, b: Painted): boolean {
@@ -79,7 +86,9 @@ function samePainted(a: Painted | null, b: Painted): boolean {
     a.horizontalThickness === b.horizontalThickness &&
     a.verticalThickness === b.verticalThickness &&
     a.pointerX === b.pointerX &&
-    a.pointerY === b.pointerY
+    a.pointerY === b.pointerY &&
+    a.extent.length === b.extent.length &&
+    a.extent.every((value, i) => value === b.extent[i])
   );
 }
 
@@ -169,13 +178,17 @@ export function Rulers({ editor, unit }: RulersProps) {
 
     const paint = (isHorizontal: boolean, rebuild: boolean) => {
       const session = getSession();
-      if (!session) return;
+      if (!session || !painted) return;
+      const length = isHorizontal ? sizes.width : sizes.height;
       const geometry = {
         horizontal: isHorizontal,
         length: isHorizontal ? sizes.width : sizes.height,
         thickness: isHorizontal ? sizes.horizontalThickness : sizes.verticalThickness,
         devicePixelRatio: window.devicePixelRatio || 1,
         pointer: isHorizontal ? pointer.x : pointer.y,
+        selection: selectionSpan(
+          painted.extent, isHorizontal,
+          isHorizontal ? painted.originX : painted.originY, painted.scale, length),
       };
       const raster = isHorizontal ? horizontalRaster : verticalRaster;
       if (rebuild) {
@@ -225,12 +238,14 @@ export function Rulers({ editor, unit }: RulersProps) {
         ...sizes,
         pointerX: pointer.x,
         pointerY: pointer.y,
+        // Read per frame so a move or resize in flight is followed; nothing selected costs one call.
+        extent: session.selection_count() > 0 ? Array.from(session.selection_extent()) : NO_EXTENT,
       };
       if (samePainted(painted, now)) {
         return;
       }
       const rebuild = painted === null || !samePainted(
-        { ...painted, pointerX: now.pointerX, pointerY: now.pointerY }, now);
+        { ...painted, pointerX: now.pointerX, pointerY: now.pointerY, extent: now.extent }, now);
       painted = now;
       paint(true, rebuild);
       paint(false, rebuild);

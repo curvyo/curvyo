@@ -110,4 +110,14 @@ impl WasmSession {
     pub fn view_origin_y(&self) -> f64 {
         self.session.screen_to_document(0.0, 0.0).y
     }
+
+    /// The box around the selected objects in document millimetres as
+    /// `[min_x, min_y, max_x, max_y]`, empty for no selection: the rulers
+    /// shade this extent and follow a move or resize in flight.
+    #[must_use]
+    pub fn selection_extent(&self) -> Vec<f64> {
+        self.session
+            .selection_extent()
+            .map_or_else(Vec::new, |(min, max)| vec![min.x, min.y, max.x, max.y])
+    }
 }
