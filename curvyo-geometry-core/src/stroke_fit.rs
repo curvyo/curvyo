@@ -8,9 +8,11 @@
 //! where one cubic fits ([`consolidate`]). A corner is a turn of more than [`CORNER_DEGREES`]
 //! between the chords to the samples `reach` before and after.
 
+mod chunks;
 mod consolidate;
 mod live;
 mod runs;
+mod seams;
 
 use curvyo_document_core::{Length, Point as DocPoint};
 

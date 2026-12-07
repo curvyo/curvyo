@@ -1,6 +1,5 @@
-//! The corner-free runs of a drawn stroke and their verified fits (ADR 0095 decision 5, moved out
-//! of `stroke_fit` by amendment S11): corners, the accuracy ladder per run and the measure of a
-//! fit against its points.
+//! Fits each corner-free run of a drawn stroke within its accuracy (ADR 0095 decision 5, moved out
+//! of `stroke_fit` by amendment S11).
 
 use kurbo::{BezPath, ParamCurveNearest, PathSeg, Point, Vec2};
 

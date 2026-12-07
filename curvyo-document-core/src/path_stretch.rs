@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use crate::document::Document;
 use crate::path_codec::{anchor_index, anchor_map_at, insert_anchor_at};
 use crate::path_extend::write_changed;
-use crate::path_model::{AnchorId, AnchorSnapshot, NewAnchor, NodeId, PathEditError};
+use crate::path_model::{AnchorId, AnchorSnapshot, NewAnchor, NodeId, PathEditError, PathSnapshot};
 use crate::subpath_codec::anchor_positions;
 
 /// What [`Document::replace_stretch`] does, resolved by the caller.
@@ -51,6 +51,14 @@ impl Document {
     /// # Panics
     /// Never: the writes name only nodes found in the snapshot read at the start.
     pub fn replace_stretch(&self, edit: &StretchEdit) -> Result<(), PathEditError> {
+        let plan = self.check_stretch(edit)?;
+        self.write_stretch(edit, &plan)?;
+        self.commit_with_label("replace_stretch");
+        Ok(())
+    }
+
+    /// Resolves and checks `edit` without writing anything.
+    fn check_stretch(&self, edit: &StretchEdit) -> Result<StretchPlan, PathEditError> {
         let path = self.path(edit.path).ok_or(PathEditError::NoSuchPath)?;
         if path.is_compound() {
             return Err(PathEditError::NotExtendable);
@@ -96,16 +104,23 @@ impl Document {
         if let Some(points) = &edit.profile {
             crate::width_profile::check_replacement(self, points, path.closed)?;
         }
+        Ok(StretchPlan { path, gone })
+    }
+
+    /// Writes a checked stretch edit: no commit.
+    fn write_stretch(&self, edit: &StretchEdit, plan: &StretchPlan) -> Result<(), PathEditError> {
         let (meta, _) = self.path_parts(edit.path)?;
-        // invariant: the anchor was found in the snapshot just read.
+        // invariant: the anchor was found in the snapshot `check_stretch` read.
         #[allow(clippy::unwrap_used)]
         let list = anchor_positions(&meta).at(edit.after).unwrap().list;
         for new in &edit.replace {
-            if let (Some(old), Ok(index)) = (path.anchor(new.id), anchor_index(&list, new.id)) {
+            if let (Some(old), Ok(index)) = (plan.path.anchor(new.id), anchor_index(&list, new.id))
+            {
                 write_changed(&anchor_map_at(&list, index), old, new);
             }
         }
-        let mut doomed: Vec<usize> = gone
+        let mut doomed: Vec<usize> = plan
+            .gone
             .iter()
             .filter_map(|&id| anchor_index(&list, id).ok())
             .collect();
@@ -124,9 +139,14 @@ impl Document {
         if let Some(points) = &edit.profile {
             crate::width_profile::replace_points(self, &meta, points);
         }
-        self.commit_with_label("replace_stretch");
         Ok(())
     }
+}
+
+/// A stretch edit that passed every check: the path as read and the nodes that go.
+struct StretchPlan {
+    path: PathSnapshot,
+    gone: HashSet<AnchorId>,
 }
 
 #[cfg(test)]

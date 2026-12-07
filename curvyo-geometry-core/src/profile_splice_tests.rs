@@ -68,7 +68,12 @@ fn kept_equal(
 #[test]
 fn criterion_16_a_continue_keeps_the_old_part_and_blends_into_the_stroke() {
     let base = wavy();
-    let stroke = [(0.0, 2.0), (10.0, 2.2), (30.0, 2.4), (50.0, 2.0)];
+    let stroke = [
+        (mm(0.0), 2.0),
+        (mm(10.0), 2.2),
+        (mm(30.0), 2.4),
+        (mm(50.0), 2.0),
+    ];
     let spans = [
         SpliceSpan::Kept {
             from: mm(0.0),
@@ -157,7 +162,7 @@ fn criterion_28_an_erased_piece_keeps_its_widths() {
 #[test]
 fn criterion_18_a_closed_result_is_periodic_with_a_point_at_zero() {
     let base = profile(&[(0.0, 1.0), (0.25, 1.6), (0.5, 0.6), (0.75, 1.3)], true);
-    let stroke = [(0.0, 1.0), (8.0, 2.0), (16.0, 1.0)];
+    let stroke = [(mm(0.0), 1.0), (mm(8.0), 2.0), (mm(16.0), 1.0)];
     let spans = [
         SpliceSpan::Kept {
             from: mm(80.0),
@@ -190,7 +195,7 @@ fn criterion_18_a_closed_result_is_periodic_with_a_point_at_zero() {
 
 #[test]
 fn a_uniform_path_with_a_pressure_stroke_keeps_multiplier_one() {
-    let stroke = [(0.0, 0.4), (20.0, 0.9), (40.0, 0.4)];
+    let stroke = [(mm(0.0), 0.4), (mm(20.0), 0.9), (mm(40.0), 0.4)];
     let spans = [
         SpliceSpan::Kept {
             from: mm(0.0),

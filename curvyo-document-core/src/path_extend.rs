@@ -161,49 +161,14 @@ impl Document {
             crate::width_profile::check_replacement(self, points, close)?;
         }
         let (outline, grown) = open_outline_at(&survivor, growth.end, growth.at)?;
-        let absorbed_snapshot = match growth.absorb {
-            Some((other, end, at)) => {
-                if other == growth.path {
-                    return Err(PathEditError::NotExtendable);
-                }
-                let snapshot = self.path(other).ok_or(PathEditError::NoSuchPath)?;
-                if !snapshot.curve_kind.is_bezier() || !snapshot.width_points.is_empty() {
-                    return Err(PathEditError::NeedsConversion);
-                }
-                let outline = outline_number(&snapshot, end, at)?;
-                Some((other, end, snapshot, outline))
-            }
-            None => None,
-        };
+        let absorbed_snapshot = self.resolve_absorbed(growth)?;
         check_ids(
             growth,
             &survivor,
             absorbed_snapshot.as_ref().map(|(_, _, s, _)| s),
         )?;
         let absorbed = absorbed_snapshot.map(|(other, end, snapshot, number)| {
-            let mut outlines = snapshot.subpaths().enumerate();
-            let mut anchors = Vec::new();
-            let mut others = Vec::new();
-            for (index, outline) in &mut outlines {
-                if index == number {
-                    anchors = outline
-                        .anchors
-                        .iter()
-                        .filter(|anchor| !growth.drop.contains(&anchor.id))
-                        .map(|anchor| resolved(anchor, &growth.replace))
-                        .collect();
-                } else {
-                    others.push((outline.anchors.to_vec(), outline.closed));
-                }
-            }
-            if end == growth.end {
-                anchors = reversed_anchors(&anchors);
-            }
-            Absorbed {
-                path: other,
-                anchors,
-                others,
-            }
+            absorbed_of(growth, other, end, &snapshot, number)
         });
         let kept = grown
             .iter()
@@ -220,6 +185,26 @@ impl Document {
             absorbed,
             close,
         })
+    }
+
+    /// The other path of `growth.absorb` with its end, its snapshot and the number of the outline
+    /// that joins; `None` without `absorb`.
+    fn resolve_absorbed(
+        &self,
+        growth: &PathGrowth,
+    ) -> Result<Option<(NodeId, PathEnd, PathSnapshot, usize)>, PathEditError> {
+        let Some((other, end, at)) = growth.absorb else {
+            return Ok(None);
+        };
+        if other == growth.path {
+            return Err(PathEditError::NotExtendable);
+        }
+        let snapshot = self.path(other).ok_or(PathEditError::NoSuchPath)?;
+        if !snapshot.curve_kind.is_bezier() || !snapshot.width_points.is_empty() {
+            return Err(PathEditError::NeedsConversion);
+        }
+        let outline = outline_number(&snapshot, end, at)?;
+        Ok(Some((other, end, snapshot, outline)))
     }
 
     /// Writes a checked plan: no commit.
@@ -282,6 +267,40 @@ impl Document {
         if let Some(points) = &growth.profile {
             crate::width_profile::replace_points(self, &meta, points);
         }
+    }
+}
+
+/// What a connect takes from `snapshot`, the path `other` whose outline `number` joins at `end`:
+/// the joined outline's anchors without the dropped ones, replaced where asked and reversed when
+/// both ends are the same, and the other outlines.
+fn absorbed_of(
+    growth: &PathGrowth,
+    other: NodeId,
+    end: PathEnd,
+    snapshot: &PathSnapshot,
+    number: usize,
+) -> Absorbed {
+    let mut anchors = Vec::new();
+    let mut others = Vec::new();
+    for (index, outline) in snapshot.subpaths().enumerate() {
+        if index == number {
+            anchors = outline
+                .anchors
+                .iter()
+                .filter(|anchor| !growth.drop.contains(&anchor.id))
+                .map(|anchor| resolved(anchor, &growth.replace))
+                .collect();
+        } else {
+            others.push((outline.anchors.to_vec(), outline.closed));
+        }
+    }
+    if end == growth.end {
+        anchors = reversed_anchors(&anchors);
+    }
+    Absorbed {
+        path: other,
+        anchors,
+        others,
     }
 }
 

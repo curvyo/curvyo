@@ -3,6 +3,7 @@
 use kurbo::{BezPath, ParamCurve, ParamCurveNearest};
 
 use super::*;
+use crate::PathMeasure;
 use crate::stroke_fit::fit_stroke;
 use crate::stroke_fit::tests::s_curve;
 

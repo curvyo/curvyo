@@ -59,10 +59,10 @@ pub(super) fn spliced(
     let new_length = (total - kept).max(0.0);
     let base = path.style.stroke.width.as_mm();
     let stroke = stroke_widths(fitted, new_length, base, profiled);
-    let reversed: Vec<(f64, f64)> = stroke
+    let reversed: Vec<(Length, f64)> = stroke
         .iter()
         .rev()
-        .map(|&(at, m)| (new_length - at, m))
+        .map(|&(at, m)| (Length::from_mm(new_length - at.as_mm()), m))
         .collect();
     let spans: Vec<SpliceSpan<'_>> = parts
         .iter()
@@ -99,9 +99,14 @@ fn span_of(path: &PathSnapshot, from: f64, to: f64) -> f64 {
     }
 }
 
-/// The stroke's profile points as `(mm along the new stretch, multiplier of the target's stroke
+/// The stroke's profile points as `(arc along the new stretch, multiplier of the target's stroke
 /// width)`, stretched onto `length`; a stroke without widths has none.
-fn stroke_widths(fitted: &FittedStroke, length: f64, base: f64, profiled: bool) -> Vec<(f64, f64)> {
+fn stroke_widths(
+    fitted: &FittedStroke,
+    length: f64,
+    base: f64,
+    profiled: bool,
+) -> Vec<(Length, f64)> {
     let Some(profile) = fitted.profile.as_ref().filter(|_| profiled && base > 0.0) else {
         return Vec::new();
     };
@@ -113,6 +118,11 @@ fn stroke_widths(fitted: &FittedStroke, length: f64, base: f64, profiled: bool) 
     let scale = fitted.width.as_mm() / base;
     profile
         .positions()
-        .map(|at| (at * length, profile.sample(at).unwrap_or(1.0) * scale))
+        .map(|at| {
+            (
+                Length::from_mm(at * length),
+                profile.sample(at).unwrap_or(1.0) * scale,
+            )
+        })
         .collect()
 }

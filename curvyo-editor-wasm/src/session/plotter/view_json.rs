@@ -136,16 +136,9 @@ impl Session {
         Value::Array(rows).to_string()
     }
 
-    /// The view as a value, `None` on another page.
-    pub(in crate::session) fn plotter_view(&self) -> Option<Value> {
-        let page = self.active_plotter()?;
-        let built = self.plotter_job(&page, super::job::JobBuild::Cached);
-        let values = &page.copy.values;
-        let format = values.output_format;
-        let hidden_numbers = format.sets_numbers();
-        let area = page.cut_area();
-        let profiles: Vec<Value> = self
-            .plotter_profiles()
+    /// The machine profiles of the Machine list: id, name and whether it is a built-in.
+    fn plotter_profile_choices(&self) -> Vec<Value> {
+        self.plotter_profiles()
             .iter()
             .map(|p| {
                 json!({
@@ -154,7 +147,27 @@ impl Session {
                     "builtin": BUILTINS.iter().any(|b| b.id == p.id),
                 })
             })
-            .collect();
+            .collect()
+    }
+
+    /// Send on an own HPGL, GPGL or `CutcutGo` machine with an address, greyed with the connector's
+    /// kind when it drives another machine (criteria 92, 95, 96); `ready` when the job can go.
+    fn send_json(&self, ready: bool) -> Option<Value> {
+        self.plotter_connector().map(|(id, address, shape)| {
+            let cause = self.send_shape_cause(shape);
+            json!({"profileId": id, "address": address, "enabled": ready && cause.is_none(), "cause": cause})
+        })
+    }
+
+    /// The view as a value, `None` on another page.
+    pub(in crate::session) fn plotter_view(&self) -> Option<Value> {
+        let page = self.active_plotter()?;
+        let built = self.plotter_job(&page, super::job::JobBuild::Cached);
+        let values = &page.copy.values;
+        let format = values.output_format;
+        let hidden_numbers = format.sets_numbers();
+        let area = page.cut_area();
+        let profiles = self.plotter_profile_choices();
         let operations = self.plotter_rows(&page, &built, hidden_numbers);
         let changes = tool_changes(&page, &built);
         let lengths = built.job.lengths_mm();
@@ -166,11 +179,7 @@ impl Session {
             .count();
         let checks = checks(&page, &built);
         let blocked = checks.iter().any(|c| c["severity"] == "block");
-        let total = json!({
-            "time": (!hidden_numbers && !built.job.is_empty()).then(|| about(built.job.seconds())),
-            "runs": format!("Runs {} {}, {}.", runs, if runs == 1 { "operation" } else { "operations" }, items(running)),
-            "lengths": lengths_line(lengths.cut, lengths.draw, lengths.travel, changes),
-        });
+        let total = total_json(&built, runs, running, (hidden_numbers, changes), lengths);
         Some(json!({
             "id": page.id.full_id(),
             "page": page.page.id,
@@ -188,17 +197,7 @@ impl Session {
             "profiles": profiles,
             "operations": operations,
             // Criterion 46: a kind whose tool the machine lacks is absent.
-            "kinds": OpKind::ALL.iter().filter(|&&kind| kind_offered(kind, values)).map(|&kind| {
-                let last = page.operations.iter().rev().find(|op| PlotterPage::kind_of(op) == Some(kind));
-                json!({
-                    "kind": kind.key(),
-                    "label": kind.label(),
-                    "description": last.map_or_else(
-                        || format!("Creates {}", page.next_name(kind)),
-                        |op| format!("Assigns to {}", op.name),
-                    ),
-                })
-            }).collect::<Vec<_>>(),
+            "kinds": kinds_json(&page),
             "checks": checks,
             "total": total,
             "play": play_readout(&built, axis(&page), self.manufacturing.plotter.play),
@@ -209,15 +208,51 @@ impl Session {
             "toolpath": self.toolpath_view_pressed(page.id),
             // Criteria 92, 95, 96: Send on an own HPGL, GPGL or CutcutGo machine with an address,
             // greyed with the connector's kind when it drives another machine.
-            "send": self.plotter_connector().map(|(id, address, shape)| {
-                let cause = self.send_shape_cause(shape);
-                json!({"profileId": id, "address": address, "enabled": !blocked && !built.job.is_empty() && cause.is_none(), "cause": cause})
-            }),
+            "send": self.send_json(!blocked && !built.job.is_empty()),
             // Criterion 17: damaged values read as their defaults, with a notice.
             "notice": (page.copy_damaged + built.damaged > 0)
                 .then_some("Some stored values could not be read and show their defaults."),
         }))
     }
+}
+
+/// The Total block: the time, how many operations run and the lengths line.
+fn total_json(
+    built: &PlotterJob,
+    runs: usize,
+    running: usize,
+    (hidden_numbers, changes): (bool, usize),
+    lengths: curvyo_cutter_core::Lengths,
+) -> Value {
+    json!({
+        "time": (!hidden_numbers && !built.job.is_empty()).then(|| about(built.job.seconds())),
+        "runs": format!("Runs {} {}, {}.", runs, if runs == 1 { "operation" } else { "operations" }, items(running)),
+        "lengths": lengths_line(lengths.cut, lengths.draw, lengths.travel, changes),
+    })
+}
+
+/// The kinds the Add menu offers, each with what it would do (criterion 46: a kind whose tool the
+/// machine lacks is absent).
+fn kinds_json(page: &PlotterPage) -> Vec<Value> {
+    OpKind::ALL
+        .iter()
+        .filter(|&&kind| kind_offered(kind, &page.copy.values))
+        .map(|&kind| {
+            let last = page
+                .operations
+                .iter()
+                .rev()
+                .find(|op| PlotterPage::kind_of(op) == Some(kind));
+            json!({
+                "kind": kind.key(),
+                "label": kind.label(),
+                "description": last.map_or_else(
+                    || format!("Creates {}", page.next_name(kind)),
+                    |op| format!("Assigns to {}", op.name),
+                ),
+            })
+        })
+        .collect()
 }
 
 /// How many tool changes the job of `page` has (criteria 51, 69): Design Space and two-carriage

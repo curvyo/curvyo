@@ -113,14 +113,9 @@ impl Session {
         Value::Array(rows).to_string()
     }
 
-    /// The view as a value, `None` on another page.
-    pub(in crate::session) fn embroidery_view(&self) -> Option<Value> {
-        let page = self.active_embroidery()?;
-        let job = self.embroidery_job(&page, super::job::PlanBuild::Cached);
-        let values = &page.copy.values;
-        let format = values.output_format;
-        let profiles: Vec<Value> = self
-            .embroidery_profiles()
+    /// The machine profiles of the Machine list: id, name and whether it is a built-in.
+    fn embroidery_profile_choices(&self) -> Vec<Value> {
+        self.embroidery_profiles()
             .iter()
             .map(|p| {
                 json!({
@@ -129,16 +124,12 @@ impl Session {
                     "builtin": BUILTINS.iter().any(|b| b.id == p.id),
                 })
             })
-            .collect();
-        let checks = checks(&page, &job);
-        let blocked = checks.iter().any(|c| c["severity"] == "block");
-        let total = total(&page, &job);
-        let position = self
-            .manufacturing
-            .embroidery
-            .play
-            .unwrap_or(job.plan.stitches.len());
-        let mut operations = rows(&page, &job, values.speed.get());
+            .collect()
+    }
+
+    /// The Operations rows of `page`, with the item parts of the rows a selected item runs in.
+    fn operation_rows(&self, page: &EmbroideryPage, job: &EmbroideryJob) -> Vec<Value> {
+        let mut operations = rows(page, job, page.copy.values.speed.get());
         // `ux-notes.md` 21.7: a Circular row's item part, while a selected item runs in it.
         for (row, op) in operations.iter_mut().zip(&page.operations) {
             if row["kind"] == "circular" {
@@ -150,6 +141,25 @@ impl Session {
                 self.pattern_row(kind, op, row);
             }
         }
+        operations
+    }
+
+    /// The view as a value, `None` on another page.
+    pub(in crate::session) fn embroidery_view(&self) -> Option<Value> {
+        let page = self.active_embroidery()?;
+        let job = self.embroidery_job(&page, super::job::PlanBuild::Cached);
+        let values = &page.copy.values;
+        let format = values.output_format;
+        let profiles = self.embroidery_profile_choices();
+        let checks = checks(&page, &job);
+        let blocked = checks.iter().any(|c| c["severity"] == "block");
+        let total = total(&page, &job);
+        let position = self
+            .manufacturing
+            .embroidery
+            .play
+            .unwrap_or(job.plan.stitches.len());
+        let operations = self.operation_rows(&page, &job);
         Some(json!({
             "id": page.id.full_id(),
             "page": page.page.id,
@@ -166,17 +176,7 @@ impl Session {
             "profiles": profiles,
             "fabric": self.page_fabric_view(&page),
             "operations": operations,
-            "kinds": OpKind::ALL.iter().map(|&kind| {
-                let last = page.operations.iter().rev().find(|op| EmbroideryPage::kind_of(op) == Some(kind));
-                json!({
-                    "kind": kind.key(),
-                    "label": kind.label(),
-                    "description": last.map_or_else(
-                        || format!("Creates {}", page.next_name(kind)),
-                        |op| format!("Assigns to {}", op.name),
-                    ),
-                })
-            }).collect::<Vec<_>>(),
+            "kinds": kinds_json(&page),
             "checks": checks,
             "total": total,
             "machineLine": format!("{} · {}", values.name, format.label()),
@@ -534,6 +534,28 @@ fn checks(page: &EmbroideryPage, job: &EmbroideryJob) -> Vec<Value> {
         }
     }
     out
+}
+
+/// The kinds the Add menu offers, each with what it would do.
+fn kinds_json(page: &EmbroideryPage) -> Vec<Value> {
+    OpKind::ALL
+        .iter()
+        .map(|&kind| {
+            let last = page
+                .operations
+                .iter()
+                .rev()
+                .find(|op| EmbroideryPage::kind_of(op) == Some(kind));
+            json!({
+                "kind": kind.key(),
+                "label": kind.label(),
+                "description": last.map_or_else(
+                    || format!("Creates {}", page.next_name(kind)),
+                    |op| format!("Assigns to {}", op.name),
+                ),
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]
