@@ -74,6 +74,18 @@ impl WidthOutlines {
 
 impl super::Session {
     /// The ids of the selection's objects and of the leaves of its units.
+    /// The objects of [`Session::transform_selection_ids`] as the document holds them, each read
+    /// once: a release checks them three times (`specs/0176-performance-interaction`
+    /// criterion 6). An id the document no longer has is left out.
+    pub(super) fn transform_selection_objects(
+        &self,
+    ) -> std::collections::HashMap<NodeId, curvyo_document_core::ObjectSnapshot> {
+        self.transform_selection_ids()
+            .into_iter()
+            .filter_map(|id| Some((id, self.document.object(id)?)))
+            .collect()
+    }
+
     pub(super) fn transform_selection_ids(&self) -> HashSet<NodeId> {
         let mut ids: HashSet<_> = self.selection.ids().iter().copied().collect();
         ids.extend(
