@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-written in the public structure of the format (specs/0179 criterion 24).
+     A Line layer named "Score lines", an Offset Fill layer with its output off and a lowest
+     power, and a Line layer faster and stronger than any machine takes. -->
+<LightBurnProject AppVersion="1.0.00" FormatVersion="1">
+    <CutSetting type="Cut">
+        <index Value="3"/>
+        <name Value="Score lines"/>
+        <maxPower Value="15"/>
+        <speed Value="50"/>
+        <numPasses Value="1"/>
+    </CutSetting>
+    <CutSetting type="Offset Fill">
+        <index Value="4"/>
+        <minPower Value="10"/>
+        <maxPower Value="40"/>
+        <speed Value="20"/>
+        <numPasses Value="3"/>
+        <interval Value="0.05"/>
+        <angle Value="135"/>
+        <output Value="0"/>
+    </CutSetting>
+    <CutSetting type="Cut">
+        <index Value="5"/>
+        <maxPower Value="150"/>
+        <speed Value="5000"/>
+        <numPasses Value="50"/>
+    </CutSetting>
+    <Shape Type="Rect" CutIndex="3" W="10" H="10">
+        <XForm>1 0 0 1 20 20</XForm>
+    </Shape>
+    <Shape Type="Rect" CutIndex="4" W="10" H="10">
+        <XForm>1 0 0 1 40 20</XForm>
+    </Shape>
+    <Shape Type="Rect" CutIndex="5" W="10" H="10">
+        <XForm>1 0 0 1 60 20</XForm>
+    </Shape>
+</LightBurnProject>

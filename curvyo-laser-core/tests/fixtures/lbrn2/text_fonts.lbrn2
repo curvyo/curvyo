@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-written in the public structure of the format (specs/0179 criterion 24).
+     A text in an included family (two lines, centred, bold), a text in an unknown family with the
+     glyph outline kept as its backup path, and one in an unknown family without one. -->
+<LightBurnProject AppVersion="1.0.00" FormatVersion="1">
+    <WorkArea W="300" H="200"/>
+    <Shape Type="Text" CutIndex="0" Font="Source Sans 3,-1,100,5,75,0,0,0,0,0" H="10" Str="Hello&#10;World" HAlign="1">
+        <XForm>1 0 0 1 50 150</XForm>
+    </Shape>
+    <Shape Type="Text" CutIndex="0" Font="Unknown Rounded,-1,100,5,50,0,0,0,0,0" H="8" Str="I">
+        <XForm>1 0 0 1 100 50</XForm>
+        <BackupPath>
+            <VertList>V0 0V2 0V2 8V0 8</VertList>
+            <PrimList>LineClosed</PrimList>
+        </BackupPath>
+    </Shape>
+    <Shape Type="Text" CutIndex="0" Font="Missing Sans,-1,100,5,50,0,0,0,0,0" H="5" Str="Tag">
+        <XForm>1 0 0 1 200 20</XForm>
+    </Shape>
+</LightBurnProject>

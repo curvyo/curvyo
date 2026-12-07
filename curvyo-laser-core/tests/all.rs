@@ -91,6 +91,8 @@ mod job_output_goldens;
 mod laser_optimise_0174;
 #[path = "laser_output_goldens.rs"]
 mod laser_output_goldens;
+#[path = "lbrn2_read.rs"]
+mod lbrn2_read;
 #[path = "machine_profile_records.rs"]
 mod machine_profile_records;
 #[path = "machine_size_offer_0131.rs"]
