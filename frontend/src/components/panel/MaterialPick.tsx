@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import { OperationGlyph } from "@/components/panel/OperationGlyphs";
@@ -30,6 +30,9 @@ interface MaterialPickProps {
   label?: string;
   /** The accessible name of the source row and the list; "Material of <subject>" when absent. */
   name?: string;
+  /** The first row is "New material" (Plus) in place of "Own numbers": a press calls this and the
+   * grid keeps its pick (the Test grid block, `specs/0112` UX notes 17 row c). */
+  onNew?: () => void;
 }
 
 /** The kind symbols of a material, Cut red and the others ink (`OperationGlyph`). */
@@ -50,7 +53,7 @@ function KindSymbols({ kinds }: { kinds: PickMaterial["kinds"] }) {
  * with "No Score set" in place of its symbols. Above 8 materials a Filter field heads the list.
  */
 export function MaterialPick(props: MaterialPickProps) {
-  const { subject, value, mixed, currentId, entries, disabledFor, onPick, label = "Material", name = `Material of ${subject}` } = props;
+  const { subject, value, mixed, currentId, entries, disabledFor, onPick, onNew, label = "Material", name = `Material of ${subject}` } = props;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [stop, setStop] = useState(0);
@@ -96,7 +99,8 @@ export function MaterialPick(props: MaterialPickProps) {
   };
   const pick = (id: string) => {
     if (disabledFor(id) !== null) return;
-    onPick(id);
+    if (id === "" && onNew) onNew();
+    else onPick(id);
     close(true);
   };
   const onListKey = (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -159,7 +163,7 @@ export function MaterialPick(props: MaterialPickProps) {
             {choices.slice(range.first, range.last).map((choice, offset) => {
               const at = range.first + offset;
               const entry = choice.id === "" ? null : filtered[at - 1];
-              const checked = choice.id === (currentId ?? "") && !mixed;
+              const checked = choice.id === (currentId ?? "") && !mixed && !(choice.id === "" && onNew);
               const reason = disabledFor(choice.id);
               return (
                 <Tooltip key={choice.id || "own"} side="left" content={reason ?? undefined}>
@@ -170,7 +174,7 @@ export function MaterialPick(props: MaterialPickProps) {
                     aria-checked={checked}
                     aria-disabled={reason !== null ? true : undefined}
                     aria-label={
-                      entry ? `${entry.name}, ${thicknessText(entry.thicknessMm)}, ${reason ?? kindsText(entry.kinds)}` : "Own numbers"
+                      entry ? `${entry.name}, ${thicknessText(entry.thicknessMm)}, ${reason ?? kindsText(entry.kinds)}` : onNew ? "New material" : "Own numbers"
                     }
                     tabIndex={at === stop ? 0 : -1}
                     onFocus={() => setStop(at)}
@@ -181,7 +185,8 @@ export function MaterialPick(props: MaterialPickProps) {
                     {checked ? (
                       <span aria-hidden className="absolute left-0 top-0 h-full w-[3px] rounded-full bg-[var(--accent)]" />
                     ) : null}
-                    <span className="min-w-0 flex-1 truncate">{entry ? entry.name : "Own numbers"}</span>
+                    {!entry && onNew ? <Plus size={12} aria-hidden className="shrink-0" /> : null}
+                    <span className="min-w-0 flex-1 truncate">{entry ? entry.name : onNew ? "New material" : "Own numbers"}</span>
                     {entry ? (
                       <>
                         <span className="text-xs tabular-nums text-[var(--panel-muted-fg)]">{thicknessText(entry.thicknessMm)}</span>

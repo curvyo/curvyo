@@ -142,11 +142,16 @@ interface BarFieldProps {
   view: TestGridBarView;
   tool: TestGridToolApi;
   onReturnFocus: () => void;
+  /** The wrapper's look: the bar's 36 px row by default, none in the Style tab's block. */
+  className?: string;
+  /** The message chip hangs from the field's left edge (the block's left column). */
+  messageFromLeft?: boolean;
 }
 
 /** One plain field with its word and unit inside (no slider): Enter or leaving commits, Escape
- * reverts, Up and Down step (Shift: ten times). */
-function BarField({ name, prefix, unit, fieldKey, value, width, step, view, tool, onReturnFocus }: BarFieldProps) {
+ * reverts, Up and Down step (Shift: ten times). Also the field of the Style tab's Test grid
+ * block (`TestGridBlock`). */
+export function BarField({ name, prefix, unit, fieldKey, value, width, step, view, tool, onReturnFocus, className = "flex h-9 items-center", messageFromLeft = false }: BarFieldProps) {
   // Escape reverts: a value the grid did not take is kept by the session (criterion 5), so
   // Escape on it re-commits the grid's own value, which drops the kept text and makes no step.
   const revertKept = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -155,7 +160,7 @@ function BarField({ name, prefix, unit, fieldKey, value, width, step, view, tool
     }
   };
   return (
-    <div className="flex h-9 items-center" onKeyDownCapture={revertKept}>
+    <div className={className} onKeyDownCapture={revertKept}>
       <EntryField
         label={name}
         prefix={prefix}
@@ -172,6 +177,7 @@ function BarField({ name, prefix, unit, fieldKey, value, width, step, view, tool
         }
         onSubmit={(text) => outcomeOf(tool.setField(fieldKey, text))}
         messages={CHIP_IS_MESSAGE}
+        messageFromLeft={messageFromLeft}
         onReturnFocus={onReturnFocus}
       />
     </div>

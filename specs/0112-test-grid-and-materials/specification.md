@@ -1,6 +1,6 @@
 # Test grid and materials: a Test grid tool that resolves into ordinary operations, a Materials tab with one material shared by all lasers, tests judged and kept by id
 
-Status: Done (PR #353); revision 2026-12-07 (Draft, not built): the grid settings move to the Style tab and the Select bar returns (criteria 34 to 40); revision 2026-11-19 (Draft, not built): the Test grid button is hidden, not dimmed, off laser pages (criterion 1, Revision); revision 2026-11-20 (Draft, not built): more picks than Best and round Engrave cells, see `0146` `material-test-picks`
+Status: Done (PR #353); revision 2026-12-07 Done (PR #630): the grid settings move to the Style tab and the Select bar returns (criteria 34 to 40); revision 2026-11-19 (Draft, not built): the Test grid button is hidden, not dimmed, off laser pages (criterion 1, Revision); revision 2026-11-20 (Draft, not built): more picks than Best and round Engrave cells, see `0146` `material-test-picks`
 Priority: Must
 Origin: Customer (laser redesign after the demo of PR #333, answers to Fragen 192 to 211, 2026-11-12; decisions in `docs/design-drafts/2026-11-laser-redesign/README.md`). Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 
