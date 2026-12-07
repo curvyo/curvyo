@@ -54,6 +54,12 @@ fn polyline(document: &Document, points: &[(f64, f64)], closed: bool) -> NodeId 
 
 fn edit(document: &Document, id: NodeId, edit: StyleEdit) {
     document.edit_style(&[id], &edit).unwrap();
+    // `0180` criterion 11: these tests pin the unfitted walk, which the fit leaves alone when OFF.
+    if matches!(edit, StyleEdit::StrokeDash(_)) {
+        document
+            .edit_style(&[id], &StyleEdit::StrokeDashFit(false))
+            .unwrap();
+    }
 }
 
 fn fill_solid(document: &Document, id: NodeId, color: Color) {

@@ -47,6 +47,8 @@ pub fn look_style(look: OperationLook, view: ViewTransform) -> Style {
         color: ink(colour),
         dash: DashPattern::new(dash.to_vec()).unwrap_or_else(|_| DashPattern::solid()),
         cap,
+        // A screen look keeps its plain rhythm; the fit of `0180` is for the drawing.
+        dash_fit: false,
         ..Stroke::default()
     };
     let none_stroke = Stroke {

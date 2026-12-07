@@ -22,6 +22,7 @@ mod clone_marks;
 mod color;
 mod context_dim;
 mod dash;
+mod dash_fitted;
 mod dash_walk;
 mod decorations;
 mod direction_marks;

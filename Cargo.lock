@@ -1345,6 +1345,8 @@ name = "curvyo-render-core"
 version = "0.1.0"
 dependencies = [
  "curvyo-document-core",
+ "curvyo-geometry-core",
+ "kurbo",
  "lyon",
 ]
 

@@ -35,6 +35,16 @@ impl DashBudget {
             remaining: MAX_DASHES_PER_FRAME,
         }
     }
+
+    /// The dashes left.
+    pub(crate) const fn remaining(&self) -> usize {
+        self.remaining
+    }
+
+    /// Takes `drawn` dashes from what is left.
+    pub(crate) const fn spend(&mut self, drawn: usize) {
+        self.remaining = self.remaining.saturating_sub(drawn);
+    }
 }
 
 /// The coarsest tolerance the dash walk measures arc length at, millimetres: at the display
