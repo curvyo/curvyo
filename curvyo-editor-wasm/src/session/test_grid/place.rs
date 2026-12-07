@@ -93,8 +93,12 @@ impl Session {
         if lasered.is_none() {
             self.follow_test_record(&mut change, recipe, None)?;
         }
-        let group = self.commit_library_change(label, change, |d| prepared.apply(d))?;
-        self.select_grid(group);
+        let group = self.commit_library_change_selecting(
+            label,
+            change,
+            |d| prepared.apply(d),
+            |this, group| this.select_grid(*group),
+        )?;
         self.show_operations_for_new_grid();
         Ok(group)
     }

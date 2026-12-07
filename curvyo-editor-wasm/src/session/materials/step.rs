@@ -160,8 +160,24 @@ impl Session {
     pub(in crate::session) fn commit_library_change<R>(
         &mut self,
         label: &str,
+        change: LibraryChange,
+        document: impl FnOnce(&Document) -> Result<R, String>,
+    ) -> Result<R, String> {
+        self.commit_library_change_selecting(label, change, document, |_, _| {})
+    }
+
+    /// As [`Self::commit_library_change`], with `select` run on the result inside the step, so
+    /// the selection it sets is the step's "after" selection and a redo restores it (the grid
+    /// block of the Style tab must stay after a redo, `specs/0112` criterion 37).
+    ///
+    /// # Errors
+    /// The refusal's text, or "Nothing changed.".
+    pub(in crate::session) fn commit_library_change_selecting<R>(
+        &mut self,
+        label: &str,
         mut change: LibraryChange,
         document: impl FnOnce(&Document) -> Result<R, String>,
+        select: impl FnOnce(&mut Self, &R),
     ) -> Result<R, String> {
         for record in &mut change.records {
             record.after = self.materials.library.text(&record.id).map(str::to_owned);
@@ -180,14 +196,18 @@ impl Session {
         }
         let steps = self.undo_len();
         let result = self.recording_unguarded(|this| {
-            this.document.batch(label, |d| {
+            let out = this.document.batch(label, |d| {
                 let out = document(d)?;
                 if let Some((id, modified)) = &marker {
                     d.commit_material_edit(MaterialStep::EditMaterial, id, *modified, &refreshed)
                         .map_err(|_| "Nothing changed.".to_owned())?;
                 }
                 Ok(out)
-            })
+            });
+            if let Ok(out) = &out {
+                select(this, out);
+            }
+            out
         });
         let done = result.is_ok() && self.undo_len() > steps;
         if !done {
