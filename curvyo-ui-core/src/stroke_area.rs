@@ -70,6 +70,7 @@ pub fn stroke_area(
         } else {
             curvyo_document_core::Markers::default()
         },
+        dash_fit: stroke.dash_fit,
     };
     let borrowed: Vec<Outline<'_>> = outlines
         .iter()

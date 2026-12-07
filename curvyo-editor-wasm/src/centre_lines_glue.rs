@@ -146,6 +146,7 @@ fn painted(path: &CentrePath) -> Vec<Vec<Point>> {
         join: LineJoin::Round,
         dash: Stroke::default().dash,
         markers: Stroke::default().markers,
+        dash_fit: false,
     };
     variable_stroke_outline(
         Outline::new(&path.anchors, path.closed),

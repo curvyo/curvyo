@@ -49,6 +49,7 @@ fn stroke(width: f64, join: LineJoin, cap: LineCap) -> StrokeShape {
         cap,
         dash: DashPattern::solid(),
         markers: Markers::default(),
+        dash_fit: false,
     }
 }
 

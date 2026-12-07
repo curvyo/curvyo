@@ -28,6 +28,7 @@ fn style(width: f64, cap: LineCap, join: LineJoin) -> StrokeShape {
         cap,
         dash: DashPattern::default(),
         markers: Markers::default(),
+        dash_fit: false,
     }
 }
 

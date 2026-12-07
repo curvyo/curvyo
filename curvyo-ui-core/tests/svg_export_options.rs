@@ -332,6 +332,8 @@ fn ac146_strokes_as_paths_splits_fill_and_stroke() {
     let mut dashed = Style::default();
     dashed.stroke.width = Length::from_mm(1.0);
     dashed.stroke.dash = DashPattern::new(vec![5.0, 5.0]).unwrap();
+    // `0180` criterion 11: the unfitted dashes these counts were written for (fit OFF).
+    dashed.stroke.dash_fit = false;
     let mut filled = Style::default();
     filled.fill.enabled = true;
     let nodes = vec![layer(

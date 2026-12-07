@@ -95,6 +95,7 @@ pub fn variable_stroke_artwork_with_tolerance(
         join: stroke.join,
         dash: stroke.dash.clone(),
         markers: stroke.markers,
+        dash_fit: stroke.dash_fit,
     };
     let outlines = match variable_stroke_outline(
         Outline::new(&triples, center.closed),

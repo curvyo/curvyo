@@ -27,6 +27,8 @@ mod acceptance_0068_tester;
 mod acceptance_0071_bits_tester;
 #[path = "acceptance_0071_tester.rs"]
 mod acceptance_0071_tester;
+#[path = "dash_fit_0180.rs"]
+mod dash_fit_0180;
 #[path = "acceptance_0085_tester.rs"]
 mod acceptance_0085_tester;
 #[path = "acceptance_0110_tester.rs"]

@@ -70,6 +70,7 @@ fn cheapest(anchors: &[Triple], join: LineJoin) -> Duration {
         cap: LineCap::Round,
         dash: DashPattern::default(),
         markers: Markers::default(),
+        dash_fit: false,
     };
     let profile = eight_points();
     (0..5)

@@ -119,6 +119,7 @@ fn noisy_piece(rng: &mut Rng, start: Point, width: f64) -> Option<Rings> {
         cap: LineCap::Round,
         dash: DashPattern::default(),
         markers: Markers::default(),
+        dash_fit: false,
     };
     let profile = WidthProfile::new(Vec::new(), false)?;
     let out = variable_stroke_outline(
