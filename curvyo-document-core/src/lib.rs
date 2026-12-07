@@ -321,6 +321,7 @@ mod path_codec;
 mod path_create;
 mod path_extend;
 mod path_model;
+mod path_read_cache;
 mod path_reverse;
 mod path_rewrite;
 mod path_stretch;
