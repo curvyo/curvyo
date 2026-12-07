@@ -115,6 +115,8 @@ mod generated_parts;
 mod generated_series;
 #[cfg(test)]
 mod generated_series_tests;
+#[cfg(test)]
+mod dash_fit_format_tests;
 mod print_and_cut_codec;
 mod print_and_cut_commands;
 pub use print_and_cut_codec::{
