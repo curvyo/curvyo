@@ -111,6 +111,8 @@ mod image_placement;
 pub mod key_backup_text;
 mod layer_move;
 mod layer_rows;
+mod lbrn2_import;
+mod lbrn2_text;
 pub mod library_browser;
 mod library_browser_cards;
 mod library_browser_fonts;
@@ -567,6 +569,10 @@ pub use layer_text::{
     moved_announcement, nothing_to_select_notice, objects_count_text, opacity_caption,
     row_accessible_name, row_refusal, row_state_line,
 };
+pub use lbrn2_import::{
+    Lbrn2Import, Lbrn2Machine, Lbrn2Operation, lbrn2_import, lbrn2_refusal_text, shift_nodes,
+};
+pub use lbrn2_text::lbrn2_faces_needed;
 pub use linked_clone::{
     LinkedClonePlan, MAX_REFUSAL_OUTLINES, linked_clone_shown, plan_linked_clone,
 };

@@ -1,0 +1,171 @@
+{
+  "nodes": [
+    {
+      "Path": {
+        "outlines": [
+          {
+            "anchors": [
+              {
+                "handle_in": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "handle_out": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "kind": "corner",
+                "point": {
+                  "x": 10.0,
+                  "y": 90.0
+                }
+              },
+              {
+                "handle_in": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "handle_out": {
+                  "x": 10.0,
+                  "y": -10.0
+                },
+                "kind": "corner",
+                "point": {
+                  "x": 30.0,
+                  "y": 90.0
+                }
+              },
+              {
+                "handle_in": {
+                  "x": -10.0,
+                  "y": -10.0
+                },
+                "handle_out": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "kind": "corner",
+                "point": {
+                  "x": 30.0,
+                  "y": 70.0
+                }
+              }
+            ],
+            "closed": true
+          },
+          {
+            "anchors": [
+              {
+                "handle_in": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "handle_out": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "kind": "corner",
+                "point": {
+                  "x": 60.0,
+                  "y": 90.0
+                }
+              },
+              {
+                "handle_in": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "handle_out": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "kind": "corner",
+                "point": {
+                  "x": 70.0,
+                  "y": 80.0
+                }
+              },
+              {
+                "handle_in": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "handle_out": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "kind": "corner",
+                "point": {
+                  "x": 80.0,
+                  "y": 90.0
+                }
+              }
+            ],
+            "closed": false
+          }
+        ],
+        "registers": {
+          "locked": false,
+          "name": null,
+          "opacity": 1.0,
+          "visible": true
+        },
+        "style": {
+          "fill": {
+            "color": {
+              "b": 0,
+              "g": 0,
+              "r": 0
+            },
+            "enabled": false,
+            "opacity": 1.0
+          },
+          "stroke": {
+            "cap": "butt",
+            "color": {
+              "b": 0,
+              "g": 0,
+              "r": 0
+            },
+            "dash": [],
+            "enabled": true,
+            "join": "miter",
+            "markers": {
+              "end": "none",
+              "mid": "none",
+              "mid_count": 1,
+              "mid_place": "spaced",
+              "start": "none"
+            },
+            "opacity": 1.0,
+            "width": 0.25
+          }
+        }
+      }
+    }
+  ],
+  "operations": [
+    {
+      "kind": "cut",
+      "leaves": [
+        0
+      ],
+      "name": "C00",
+      "output": true,
+      "settings": {
+        "main": {
+          "passes": 1,
+          "power_pct": 20.0,
+          "speed_mm_min": 6000
+        }
+      }
+    }
+  ],
+  "page": [
+    200.0,
+    100.0
+  ],
+  "report": [
+    "Work area differs: file 200 x 100 mm, machine 400 x 300 mm."
+  ]
+}

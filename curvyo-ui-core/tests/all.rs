@@ -207,6 +207,8 @@ mod hinge_box_view;
 mod history_names_guard;
 #[path = "image_import_texts.rs"]
 mod image_import_texts;
+#[path = "lbrn2_import.rs"]
+mod lbrn2_import;
 #[path = "library_came_from_svg.rs"]
 mod library_came_from_svg;
 #[path = "library_keywords_0153.rs"]

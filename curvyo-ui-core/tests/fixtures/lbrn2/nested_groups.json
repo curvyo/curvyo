@@ -1,0 +1,265 @@
+{
+  "nodes": [
+    {
+      "Group": {
+        "children": [
+          {
+            "Group": {
+              "children": [
+                {
+                  "Primitive": {
+                    "registers": {
+                      "locked": false,
+                      "name": null,
+                      "opacity": 1.0,
+                      "visible": true
+                    },
+                    "rotation": -1.5707963267948966,
+                    "shape": {
+                      "Rect": {
+                        "bounds": {
+                          "height": 8.0,
+                          "origin": {
+                            "x": 94.0,
+                            "y": 126.0
+                          },
+                          "width": 12.0
+                        },
+                        "corner_radii": {
+                          "bl": 0.0,
+                          "br": 0.0,
+                          "tl": 0.0,
+                          "tr": 0.0
+                        }
+                      }
+                    },
+                    "style": {
+                      "fill": {
+                        "color": {
+                          "b": 0,
+                          "g": 0,
+                          "r": 0
+                        },
+                        "enabled": false,
+                        "opacity": 1.0
+                      },
+                      "stroke": {
+                        "cap": "butt",
+                        "color": {
+                          "b": 0,
+                          "g": 0,
+                          "r": 0
+                        },
+                        "dash": [],
+                        "enabled": true,
+                        "join": "miter",
+                        "markers": {
+                          "end": "none",
+                          "mid": "none",
+                          "mid_count": 1,
+                          "mid_place": "spaced",
+                          "start": "none"
+                        },
+                        "opacity": 1.0,
+                        "width": 0.25
+                      }
+                    }
+                  }
+                },
+                {
+                  "Primitive": {
+                    "registers": {
+                      "locked": false,
+                      "name": null,
+                      "opacity": 1.0,
+                      "visible": true
+                    },
+                    "rotation": -1.5707963267948966,
+                    "shape": {
+                      "Ellipse": {
+                        "arc": null,
+                        "curve": 1.0,
+                        "frame": {
+                          "center": {
+                            "x": 100.0,
+                            "y": 150.0
+                          },
+                          "rx": 4.0,
+                          "ry": 4.0
+                        },
+                        "rounded": 0.0
+                      }
+                    },
+                    "style": {
+                      "fill": {
+                        "color": {
+                          "b": 255,
+                          "g": 0,
+                          "r": 0
+                        },
+                        "enabled": false,
+                        "opacity": 1.0
+                      },
+                      "stroke": {
+                        "cap": "butt",
+                        "color": {
+                          "b": 255,
+                          "g": 0,
+                          "r": 0
+                        },
+                        "dash": [],
+                        "enabled": true,
+                        "join": "miter",
+                        "markers": {
+                          "end": "none",
+                          "mid": "none",
+                          "mid_count": 1,
+                          "mid_place": "spaced",
+                          "start": "none"
+                        },
+                        "opacity": 1.0,
+                        "width": 0.25
+                      }
+                    }
+                  }
+                }
+              ],
+              "layer": false,
+              "registers": {
+                "locked": false,
+                "name": null,
+                "opacity": 1.0,
+                "visible": true
+              }
+            }
+          }
+        ],
+        "layer": false,
+        "registers": {
+          "locked": false,
+          "name": null,
+          "opacity": 1.0,
+          "visible": true
+        }
+      }
+    },
+    {
+      "Path": {
+        "outlines": [
+          {
+            "anchors": [
+              {
+                "handle_in": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "handle_out": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "kind": "corner",
+                "point": {
+                  "x": 5.0,
+                  "y": 195.0
+                }
+              },
+              {
+                "handle_in": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "handle_out": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "kind": "corner",
+                "point": {
+                  "x": 15.0,
+                  "y": 195.0
+                }
+              }
+            ],
+            "closed": false
+          }
+        ],
+        "registers": {
+          "locked": false,
+          "name": null,
+          "opacity": 1.0,
+          "visible": true
+        },
+        "style": {
+          "fill": {
+            "color": {
+              "b": 0,
+              "g": 0,
+              "r": 0
+            },
+            "enabled": false,
+            "opacity": 1.0
+          },
+          "stroke": {
+            "cap": "butt",
+            "color": {
+              "b": 0,
+              "g": 0,
+              "r": 0
+            },
+            "dash": [],
+            "enabled": true,
+            "join": "miter",
+            "markers": {
+              "end": "none",
+              "mid": "none",
+              "mid_count": 1,
+              "mid_place": "spaced",
+              "start": "none"
+            },
+            "opacity": 1.0,
+            "width": 0.25
+          }
+        }
+      }
+    }
+  ],
+  "operations": [
+    {
+      "kind": "cut",
+      "leaves": [
+        0,
+        2
+      ],
+      "name": "C00",
+      "output": true,
+      "settings": {
+        "main": {
+          "passes": 1,
+          "power_pct": 20.0,
+          "speed_mm_min": 6000
+        }
+      }
+    },
+    {
+      "kind": "cut",
+      "leaves": [
+        1
+      ],
+      "name": "C01",
+      "output": true,
+      "settings": {
+        "main": {
+          "passes": 1,
+          "power_pct": 20.0,
+          "speed_mm_min": 6000
+        }
+      }
+    }
+  ],
+  "page": [
+    300.0,
+    200.0
+  ],
+  "report": [
+    "Work area differs: file 300 x 200 mm, machine 400 x 300 mm."
+  ]
+}
