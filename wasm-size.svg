@@ -52,15 +52,15 @@
 <line class="grid" x1="56" y1="40.0" x2="624" y2="40.0"/>
 <text class="muted" x="48" y="44.0" text-anchor="end">40</text>
 <text class="muted" x="56.0" y="270" text-anchor="middle">10-20</text>
-<text class="muted" x="127.2" y="270" text-anchor="middle">10-31</text>
-<text class="muted" x="198.4" y="270" text-anchor="middle">11-06</text>
-<text class="muted" x="269.6" y="270" text-anchor="middle">11-11</text>
-<text class="muted" x="340.8" y="270" text-anchor="middle">11-18</text>
-<text class="muted" x="412.0" y="270" text-anchor="middle">11-23</text>
-<text class="muted" x="483.2" y="270" text-anchor="middle">11-26</text>
-<text class="muted" x="554.4" y="270" text-anchor="middle">11-30</text>
+<text class="muted" x="128.6" y="270" text-anchor="middle">10-31</text>
+<text class="muted" x="201.2" y="270" text-anchor="middle">11-06</text>
+<text class="muted" x="273.7" y="270" text-anchor="middle">11-11</text>
+<text class="muted" x="346.3" y="270" text-anchor="middle">11-19</text>
+<text class="muted" x="418.9" y="270" text-anchor="middle">11-23</text>
+<text class="muted" x="491.5" y="270" text-anchor="middle">11-26</text>
+<text class="muted" x="564.0" y="270" text-anchor="middle">12-01</text>
 <text class="muted" x="624.0" y="270" text-anchor="middle">12-07</text>
-<polyline class="raw line" points="56.0,199.6 57.6,188.0 59.2,187.5 60.7,187.0 62.3,187.4 63.9,186.8 65.5,186.8 67.1,186.8 68.7,186.8 70.2,186.5 71.8,186.5 73.4,186.3 75.0,186.3 76.6,185.9 78.2,185.9 79.7,185.9 81.3,185.7 82.9,185.4 84.5,185.4 86.1,184.4 87.6,184.4 89.2,184.4 90.8,180.9 92.4,180.9 94.0,180.0 95.6,179.9 97.1,179.9 98.7,179.4 100.3,179.4 101.9,179.2 103.5,179.2 105.0,179.2 106.6,179.0 108.2,179.0 109.8,179.0 111.4,179.0 113.0,179.0 114.5,178.6 116.1,178.1 117.7,178.0 119.3,177.4 120.9,177.4 122.5,177.4 124.0,176.5 125.6,176.5 127.2,176.3 128.8,176.3 130.4,175.1 131.9,161.4 133.5,161.4 135.1,161.4 136.7,161.3 138.3,161.3 139.9,161.0 141.4,160.6 143.0,160.5 144.6,159.6 146.2,159.0 147.8,159.0 149.3,140.7 150.9,140.7 152.5,139.4 154.1,138.3 155.7,138.2 157.3,138.1 158.8,134.4 160.4,133.4 162.0,133.4 163.6,133.4 165.2,133.2 166.8,133.2 168.3,133.2 169.9,133.2 171.5,133.2 173.1,129.9 174.7,129.1 176.2,129.1 177.8,129.1 179.4,128.9 181.0,128.9 182.6,128.6 184.2,126.5 185.7,126.5 187.3,126.5 188.9,126.5 190.5,126.5 192.1,126.5 193.6,126.4 195.2,126.4 196.8,126.4 198.4,126.4 200.0,126.1 201.6,126.1 203.1,126.1 204.7,126.1 206.3,125.9 207.9,124.7 209.5,124.7 211.1,124.7 212.6,124.7 214.2,124.7 215.8,124.7 217.4,125.0 219.0,124.0 220.5,124.0 222.1,124.2 223.7,123.8 225.3,123.8 226.9,123.8 228.5,124.0 230.0,124.0 231.6,124.0 233.2,124.0 234.8,124.0 236.4,123.1 237.9,123.1 239.5,123.1 241.1,123.1 242.7,123.1 244.3,123.1 245.9,122.9 247.4,122.9 249.0,122.9 250.6,121.8 252.2,121.8 253.8,121.8 255.4,121.8 256.9,121.8 258.5,121.8 260.1,121.8 261.7,121.8 263.3,121.8 264.8,121.8 266.4,121.8 268.0,121.8 269.6,121.8 271.2,121.0 272.8,121.0 274.3,121.0 275.9,119.2 277.5,117.1 279.1,117.1 280.7,117.1 282.3,117.1 283.8,117.1 285.4,116.8 287.0,116.8 288.6,116.2 290.2,116.3 291.7,114.6 293.3,114.6 294.9,114.6 296.5,114.4 298.1,114.4 299.7,114.4 301.2,114.4 302.8,114.4 304.4,114.4 306.0,114.4 307.6,114.4 309.1,113.3 310.7,113.3 312.3,113.3 313.9,113.3 315.5,113.2 317.1,110.4 318.6,109.2 320.2,109.2 321.8,109.2 323.4,109.2 325.0,109.2 326.6,109.2 328.1,109.1 329.7,109.1 331.3,109.1 332.9,109.1 334.5,109.1 336.0,109.0 337.6,108.9 339.2,108.0 340.8,108.0 342.4,108.0 344.0,108.0 345.5,107.9 347.1,107.9 348.7,107.9 350.3,107.9 351.9,107.9 353.4,107.9 355.0,107.9 356.6,107.9 358.2,107.9 359.8,107.9 361.4,107.9 362.9,107.9 364.5,107.9 366.1,107.9 367.7,107.9 369.3,107.9 370.9,107.0 372.4,107.0 374.0,107.0 375.6,107.0 377.2,107.0 378.8,106.9 380.3,106.9 381.9,106.6 383.5,106.5 385.1,106.5 386.7,106.5 388.3,106.5 389.8,106.5 391.4,106.5 393.0,105.0 394.6,105.0 396.2,104.0 397.7,104.0 399.3,104.0 400.9,103.6 402.5,103.6 404.1,103.6 405.7,103.6 407.2,103.6 408.8,102.6 410.4,102.6 412.0,102.6 413.6,102.6 415.2,102.6 416.7,102.1 418.3,102.1 419.9,102.1 421.5,101.0 423.1,101.0 424.6,101.0 426.2,100.3 427.8,100.3 429.4,100.3 431.0,100.3 432.6,100.3 434.1,100.3 435.7,100.1 437.3,99.6 438.9,99.6 440.5,99.6 442.1,97.9 443.6,97.9 445.2,97.9 446.8,97.9 448.4,97.8 450.0,97.3 451.5,97.0 453.1,97.0 454.7,96.9 456.3,96.8 457.9,96.5 459.5,96.5 461.0,96.5 462.6,96.5 464.2,95.5 465.8,93.8 467.4,93.8 468.9,93.8 470.5,93.8 472.1,93.7 473.7,93.7 475.3,93.6 476.9,93.4 478.4,93.0 480.0,92.6 481.6,92.6 483.2,92.6 484.8,92.5 486.4,92.5 487.9,91.6 489.5,91.6 491.1,90.4 492.7,90.4 494.3,90.4 495.8,90.4 497.4,90.4 499.0,90.4 500.6,89.5 502.2,89.5 503.8,89.2 505.3,89.2 506.9,88.3 508.5,87.8 510.1,87.7 511.7,86.5 513.2,86.5 514.8,86.1 516.4,86.1 518.0,86.1 519.6,86.1 521.2,86.1 522.7,86.1 524.3,86.1 525.9,85.9 527.5,85.9 529.1,85.2 530.7,84.1 532.2,84.1 533.8,84.1 535.4,84.1 537.0,83.9 538.6,80.3 540.1,80.1 541.7,80.1 543.3,80.1 544.9,80.1 546.5,80.1 548.1,78.4 549.6,78.4 551.2,78.4 552.8,78.4 554.4,78.4 556.0,78.3 557.5,78.3 559.1,78.3 560.7,78.3 562.3,78.3 563.9,78.3 565.5,78.3 567.0,67.6 568.6,67.6 570.2,67.6 571.8,67.6 573.4,67.6 575.0,67.6 576.5,67.6 578.1,67.6 579.7,62.2 581.3,62.2 582.9,62.2 584.4,62.2 586.0,62.2 587.6,61.2 589.2,61.2 590.8,61.0 592.4,56.6 593.9,49.3 595.5,49.3 597.1,48.3 598.7,48.2 600.3,48.2 601.8,48.2 603.4,47.9 605.0,47.9 606.6,47.9 608.2,47.5 609.8,47.5 611.3,47.2 612.9,47.1 614.5,47.1 616.1,47.1 617.7,47.0 619.3,47.0 620.8,47.0 622.4,47.0 624.0,47.0"/>
+<polyline class="raw line" points="56.0,199.6 57.6,188.0 59.2,187.5 60.7,187.0 62.3,187.4 63.9,186.8 65.5,186.8 67.0,186.8 68.6,186.8 70.2,186.5 71.8,186.5 73.4,186.3 74.9,186.3 76.5,185.9 78.1,185.9 79.7,185.9 81.2,185.7 82.8,185.4 84.4,185.4 86.0,184.4 87.6,184.4 89.1,184.4 90.7,180.9 92.3,180.9 93.9,180.0 95.4,179.9 97.0,179.9 98.6,179.4 100.2,179.4 101.8,179.2 103.3,179.2 104.9,179.2 106.5,179.0 108.1,179.0 109.6,179.0 111.2,179.0 112.8,179.0 114.4,178.6 116.0,178.1 117.5,178.0 119.1,177.4 120.7,177.4 122.3,177.4 123.8,176.5 125.4,176.5 127.0,176.3 128.6,176.3 130.2,175.1 131.7,161.4 133.3,161.4 134.9,161.4 136.5,161.3 138.0,161.3 139.6,161.0 141.2,160.6 142.8,160.5 144.4,159.6 145.9,159.0 147.5,159.0 149.1,140.7 150.7,140.7 152.2,139.4 153.8,138.3 155.4,138.2 157.0,138.1 158.6,134.4 160.1,133.4 161.7,133.4 163.3,133.4 164.9,133.2 166.4,133.2 168.0,133.2 169.6,133.2 171.2,133.2 172.8,129.9 174.3,129.1 175.9,129.1 177.5,129.1 179.1,128.9 180.6,128.9 182.2,128.6 183.8,126.5 185.4,126.5 187.0,126.5 188.5,126.5 190.1,126.5 191.7,126.5 193.3,126.4 194.8,126.4 196.4,126.4 198.0,126.4 199.6,126.1 201.2,126.1 202.7,126.1 204.3,126.1 205.9,125.9 207.5,124.7 209.0,124.7 210.6,124.7 212.2,124.7 213.8,124.7 215.4,124.7 216.9,125.0 218.5,124.0 220.1,124.0 221.7,124.2 223.2,123.8 224.8,123.8 226.4,123.8 228.0,124.0 229.6,124.0 231.1,124.0 232.7,124.0 234.3,124.0 235.9,123.1 237.4,123.1 239.0,123.1 240.6,123.1 242.2,123.1 243.8,123.1 245.3,122.9 246.9,122.9 248.5,122.9 250.1,121.8 251.6,121.8 253.2,121.8 254.8,121.8 256.4,121.8 258.0,121.8 259.5,121.8 261.1,121.8 262.7,121.8 264.3,121.8 265.8,121.8 267.4,121.8 269.0,121.8 270.6,121.0 272.2,121.0 273.7,121.0 275.3,119.2 276.9,117.1 278.5,117.1 280.0,117.1 281.6,117.1 283.2,117.1 284.8,116.8 286.4,116.8 287.9,116.2 289.5,116.3 291.1,114.6 292.7,114.6 294.2,114.6 295.8,114.4 297.4,114.4 299.0,114.4 300.6,114.4 302.1,114.4 303.7,114.4 305.3,114.4 306.9,114.4 308.4,113.3 310.0,113.3 311.6,113.3 313.2,113.3 314.8,113.2 316.3,110.4 317.9,109.2 319.5,109.2 321.1,109.2 322.6,109.2 324.2,109.2 325.8,109.2 327.4,109.1 329.0,109.1 330.5,109.1 332.1,109.1 333.7,109.1 335.3,109.0 336.8,108.9 338.4,108.0 340.0,108.0 341.6,108.0 343.2,108.0 344.7,107.9 346.3,107.9 347.9,107.9 349.5,107.9 351.0,107.9 352.6,107.9 354.2,107.9 355.8,107.9 357.4,107.9 358.9,107.9 360.5,107.9 362.1,107.9 363.7,107.9 365.2,107.9 366.8,107.9 368.4,107.9 370.0,107.0 371.6,107.0 373.1,107.0 374.7,107.0 376.3,107.0 377.9,106.9 379.4,106.9 381.0,106.6 382.6,106.5 384.2,106.5 385.8,106.5 387.3,106.5 388.9,106.5 390.5,106.5 392.1,105.0 393.6,105.0 395.2,104.0 396.8,104.0 398.4,104.0 400.0,103.6 401.5,103.6 403.1,103.6 404.7,103.6 406.3,103.6 407.8,102.6 409.4,102.6 411.0,102.6 412.6,102.6 414.2,102.6 415.7,102.1 417.3,102.1 418.9,102.1 420.5,101.0 422.0,101.0 423.6,101.0 425.2,100.3 426.8,100.3 428.4,100.3 429.9,100.3 431.5,100.3 433.1,100.3 434.7,100.1 436.2,99.6 437.8,99.6 439.4,99.6 441.0,97.9 442.6,97.9 444.1,97.9 445.7,97.9 447.3,97.8 448.9,97.3 450.4,97.0 452.0,97.0 453.6,96.9 455.2,96.8 456.8,96.5 458.3,96.5 459.9,96.5 461.5,96.5 463.1,95.5 464.6,93.8 466.2,93.8 467.8,93.8 469.4,93.8 471.0,93.7 472.5,93.7 474.1,93.6 475.7,93.4 477.3,93.0 478.8,92.6 480.4,92.6 482.0,92.6 483.6,92.5 485.2,92.5 486.7,91.6 488.3,91.6 489.9,90.4 491.5,90.4 493.0,90.4 494.6,90.4 496.2,90.4 497.8,90.4 499.4,89.5 500.9,89.5 502.5,89.2 504.1,89.2 505.7,88.3 507.2,87.8 508.8,87.7 510.4,86.5 512.0,86.5 513.6,86.1 515.1,86.1 516.7,86.1 518.3,86.1 519.9,86.1 521.4,86.1 523.0,86.1 524.6,85.9 526.2,85.9 527.8,85.2 529.3,84.1 530.9,84.1 532.5,84.1 534.1,84.1 535.6,83.9 537.2,80.3 538.8,80.1 540.4,80.1 542.0,80.1 543.5,80.1 545.1,80.1 546.7,78.4 548.3,78.4 549.8,78.4 551.4,78.4 553.0,78.4 554.6,78.3 556.2,78.3 557.7,78.3 559.3,78.3 560.9,78.3 562.5,78.3 564.0,78.3 565.6,67.6 567.2,67.6 568.8,67.6 570.4,67.6 571.9,67.6 573.5,67.6 575.1,67.6 576.7,67.6 578.2,62.2 579.8,62.2 581.4,62.2 583.0,62.2 584.6,62.2 586.1,61.2 587.7,61.2 589.3,61.0 590.9,56.6 592.4,49.3 594.0,49.3 595.6,48.3 597.2,48.2 598.8,48.2 600.3,48.2 601.9,47.9 603.5,47.9 605.1,47.9 606.6,47.5 608.2,47.5 609.8,47.2 611.4,47.1 613.0,47.1 614.5,47.1 616.1,47.0 617.7,47.0 619.3,47.0 620.8,47.0 622.4,47.0 624.0,46.4"/>
 <circle class="raw" cx="56.0" cy="199.6" r="4"><title>2026-10-20 4ece1b1 (main): raw 10,373,991 bytes</title></circle>
 <circle class="raw" cx="57.6" cy="188.0" r="4"><title>2026-10-24 3ff03cf (main): raw 12,670,295 bytes</title></circle>
 <circle class="raw hollow" cx="59.2" cy="187.5" r="4"><title>2026-10-24 5cb7a0a (story/text-kerning): raw 12,763,446 bytes</title></circle>
@@ -68,361 +68,362 @@
 <circle class="raw" cx="62.3" cy="187.4" r="4"><title>2026-10-24 29a258c (main): raw 12,788,467 bytes</title></circle>
 <circle class="raw" cx="63.9" cy="186.8" r="4"><title>2026-10-25 63aa7d1 (main): raw 12,897,126 bytes</title></circle>
 <circle class="raw" cx="65.5" cy="186.8" r="4"><title>2026-10-25 d3204ba (main): raw 12,898,630 bytes</title></circle>
-<circle class="raw" cx="67.1" cy="186.8" r="4"><title>2026-10-25 cd9a835 (main): raw 12,898,630 bytes</title></circle>
-<circle class="raw" cx="68.7" cy="186.8" r="4"><title>2026-10-25 6be85ac (main): raw 12,898,630 bytes</title></circle>
+<circle class="raw" cx="67.0" cy="186.8" r="4"><title>2026-10-25 cd9a835 (main): raw 12,898,630 bytes</title></circle>
+<circle class="raw" cx="68.6" cy="186.8" r="4"><title>2026-10-25 6be85ac (main): raw 12,898,630 bytes</title></circle>
 <circle class="raw" cx="70.2" cy="186.5" r="4"><title>2026-10-25 d979b24 (main): raw 12,962,974 bytes</title></circle>
 <circle class="raw" cx="71.8" cy="186.5" r="4"><title>2026-10-25 7046e12 (main): raw 12,962,974 bytes</title></circle>
 <circle class="raw" cx="73.4" cy="186.3" r="4"><title>2026-10-26 6374518 (main): raw 12,992,697 bytes</title></circle>
-<circle class="raw" cx="75.0" cy="186.3" r="4"><title>2026-10-26 a1ccf09 (main): raw 12,992,697 bytes</title></circle>
-<circle class="raw" cx="76.6" cy="185.9" r="4"><title>2026-10-26 ee0f2ab (main): raw 13,079,364 bytes</title></circle>
-<circle class="raw" cx="78.2" cy="185.9" r="4"><title>2026-10-26 8f2e4f3 (main): raw 13,079,364 bytes</title></circle>
+<circle class="raw" cx="74.9" cy="186.3" r="4"><title>2026-10-26 a1ccf09 (main): raw 12,992,697 bytes</title></circle>
+<circle class="raw" cx="76.5" cy="185.9" r="4"><title>2026-10-26 ee0f2ab (main): raw 13,079,364 bytes</title></circle>
+<circle class="raw" cx="78.1" cy="185.9" r="4"><title>2026-10-26 8f2e4f3 (main): raw 13,079,364 bytes</title></circle>
 <circle class="raw" cx="79.7" cy="185.9" r="4"><title>2026-10-26 99eb1c7 (main): raw 13,079,364 bytes</title></circle>
-<circle class="raw" cx="81.3" cy="185.7" r="4"><title>2026-10-26 cf0865c (main): raw 13,122,224 bytes</title></circle>
-<circle class="raw" cx="82.9" cy="185.4" r="4"><title>2026-10-26 4219c87 (main): raw 13,173,378 bytes</title></circle>
-<circle class="raw" cx="84.5" cy="185.4" r="4"><title>2026-10-26 8b3628b (main): raw 13,178,183 bytes</title></circle>
-<circle class="raw" cx="86.1" cy="184.4" r="4"><title>2026-10-26 d5e3a0b (main): raw 13,378,939 bytes</title></circle>
+<circle class="raw" cx="81.2" cy="185.7" r="4"><title>2026-10-26 cf0865c (main): raw 13,122,224 bytes</title></circle>
+<circle class="raw" cx="82.8" cy="185.4" r="4"><title>2026-10-26 4219c87 (main): raw 13,173,378 bytes</title></circle>
+<circle class="raw" cx="84.4" cy="185.4" r="4"><title>2026-10-26 8b3628b (main): raw 13,178,183 bytes</title></circle>
+<circle class="raw" cx="86.0" cy="184.4" r="4"><title>2026-10-26 d5e3a0b (main): raw 13,378,939 bytes</title></circle>
 <circle class="raw" cx="87.6" cy="184.4" r="4"><title>2026-10-27 53dd79d (main): raw 13,378,939 bytes</title></circle>
-<circle class="raw" cx="89.2" cy="184.4" r="4"><title>2026-10-27 b30718b (main): raw 13,380,269 bytes</title></circle>
-<circle class="raw" cx="90.8" cy="180.9" r="4"><title>2026-10-27 e3f48e4 (main): raw 14,059,581 bytes</title></circle>
-<circle class="raw" cx="92.4" cy="180.9" r="4"><title>2026-10-27 41ee911 (main): raw 14,064,244 bytes</title></circle>
-<circle class="raw" cx="94.0" cy="180.0" r="4"><title>2026-10-27 704eaab (main): raw 14,240,936 bytes</title></circle>
-<circle class="raw" cx="95.6" cy="179.9" r="4"><title>2026-10-27 ed98d6e (main): raw 14,265,958 bytes</title></circle>
-<circle class="raw" cx="97.1" cy="179.9" r="4"><title>2026-10-27 fd6baf5 (main): raw 14,265,958 bytes</title></circle>
-<circle class="raw" cx="98.7" cy="179.4" r="4"><title>2026-10-28 7068fc8 (main): raw 14,366,647 bytes</title></circle>
-<circle class="raw" cx="100.3" cy="179.4" r="4"><title>2026-10-28 da69bef (main): raw 14,366,647 bytes</title></circle>
-<circle class="raw" cx="101.9" cy="179.2" r="4"><title>2026-10-28 8494275 (main): raw 14,396,832 bytes</title></circle>
-<circle class="raw" cx="103.5" cy="179.2" r="4"><title>2026-10-29 5801a69 (main): raw 14,411,532 bytes</title></circle>
-<circle class="raw" cx="105.0" cy="179.2" r="4"><title>2026-10-29 439ccf3 (main): raw 14,411,546 bytes</title></circle>
-<circle class="raw" cx="106.6" cy="179.0" r="4"><title>2026-10-29 a8fa241 (main): raw 14,450,779 bytes</title></circle>
-<circle class="raw" cx="108.2" cy="179.0" r="4"><title>2026-10-29 3d883bb (main): raw 14,450,779 bytes</title></circle>
-<circle class="raw" cx="109.8" cy="179.0" r="4"><title>2026-10-29 faeb6f0 (main): raw 14,450,779 bytes</title></circle>
-<circle class="raw" cx="111.4" cy="179.0" r="4"><title>2026-10-29 d6df9c7 (main): raw 14,450,779 bytes</title></circle>
-<circle class="raw" cx="113.0" cy="179.0" r="4"><title>2026-10-29 db776a0 (main): raw 14,450,779 bytes</title></circle>
-<circle class="raw" cx="114.5" cy="178.6" r="4"><title>2026-10-30 6e3f913 (main): raw 14,529,447 bytes</title></circle>
-<circle class="raw" cx="116.1" cy="178.1" r="4"><title>2026-10-30 4cb8df3 (main): raw 14,614,406 bytes</title></circle>
-<circle class="raw" cx="117.7" cy="178.0" r="4"><title>2026-10-30 8043943 (main): raw 14,645,104 bytes</title></circle>
-<circle class="raw" cx="119.3" cy="177.4" r="4"><title>2026-10-30 3b58ab4 (main): raw 14,750,177 bytes</title></circle>
-<circle class="raw" cx="120.9" cy="177.4" r="4"><title>2026-10-30 abf845f (main): raw 14,755,669 bytes</title></circle>
-<circle class="raw" cx="122.5" cy="177.4" r="4"><title>2026-10-31 54c74cc (main): raw 14,755,669 bytes</title></circle>
-<circle class="raw" cx="124.0" cy="176.5" r="4"><title>2026-10-31 59595a9 (main): raw 14,927,427 bytes</title></circle>
-<circle class="raw" cx="125.6" cy="176.5" r="4"><title>2026-10-31 d8b79e6 (main): raw 14,927,427 bytes</title></circle>
-<circle class="raw" cx="127.2" cy="176.3" r="4"><title>2026-10-31 5ddddab (main): raw 14,980,819 bytes</title></circle>
-<circle class="raw" cx="128.8" cy="176.3" r="4"><title>2026-10-31 31abead (main): raw 14,980,819 bytes</title></circle>
-<circle class="raw" cx="130.4" cy="175.1" r="4"><title>2026-10-31 cfb204d (main): raw 15,217,217 bytes</title></circle>
-<circle class="raw" cx="131.9" cy="161.4" r="4"><title>2026-10-31 974867d (main): raw 17,917,155 bytes</title></circle>
-<circle class="raw" cx="133.5" cy="161.4" r="4"><title>2026-11-01 6497bb8 (main): raw 17,917,155 bytes</title></circle>
-<circle class="raw" cx="135.1" cy="161.4" r="4"><title>2026-11-01 b7b45fa (main): raw 17,917,155 bytes</title></circle>
-<circle class="raw" cx="136.7" cy="161.3" r="4"><title>2026-11-01 75d5493 (main): raw 17,951,378 bytes</title></circle>
-<circle class="raw" cx="138.3" cy="161.3" r="4"><title>2026-11-01 0e42d62 (main): raw 17,950,084 bytes</title></circle>
-<circle class="raw" cx="139.9" cy="161.0" r="4"><title>2026-11-01 c52d775 (main): raw 18,012,858 bytes</title></circle>
-<circle class="raw" cx="141.4" cy="160.6" r="4"><title>2026-11-01 2f12de8 (main): raw 18,082,658 bytes</title></circle>
-<circle class="raw" cx="143.0" cy="160.5" r="4"><title>2026-11-01 b218736 (main): raw 18,102,554 bytes</title></circle>
-<circle class="raw" cx="144.6" cy="159.6" r="4"><title>2026-11-01 d4ae045 (main): raw 18,275,146 bytes</title></circle>
-<circle class="raw" cx="146.2" cy="159.0" r="4"><title>2026-11-02 8a84e70 (main): raw 18,409,073 bytes</title></circle>
-<circle class="raw" cx="147.8" cy="159.0" r="4"><title>2026-11-02 595d18b (main): raw 18,409,073 bytes</title></circle>
-<circle class="raw" cx="149.3" cy="140.7" r="4"><title>2026-11-02 e77fb42 (main): raw 22,019,127 bytes</title></circle>
-<circle class="raw" cx="150.9" cy="140.7" r="4"><title>2026-11-02 105b981 (main): raw 22,019,127 bytes</title></circle>
-<circle class="raw" cx="152.5" cy="139.4" r="4"><title>2026-11-02 94f55ce (main): raw 22,269,412 bytes</title></circle>
-<circle class="raw" cx="154.1" cy="138.3" r="4"><title>2026-11-03 4ea207b (main): raw 22,493,785 bytes</title></circle>
-<circle class="raw" cx="155.7" cy="138.2" r="4"><title>2026-11-03 49716eb (main): raw 22,517,559 bytes</title></circle>
-<circle class="raw" cx="157.3" cy="138.1" r="4"><title>2026-11-03 f60a197 (main): raw 22,526,828 bytes</title></circle>
-<circle class="raw" cx="158.8" cy="134.4" r="4"><title>2026-11-03 850eca9 (main): raw 23,260,734 bytes</title></circle>
-<circle class="raw" cx="160.4" cy="133.4" r="4"><title>2026-11-03 70ca3c4 (main): raw 23,468,635 bytes</title></circle>
-<circle class="raw" cx="162.0" cy="133.4" r="4"><title>2026-11-03 903ba36 (main): raw 23,468,635 bytes</title></circle>
-<circle class="raw" cx="163.6" cy="133.4" r="4"><title>2026-11-03 bfff3f7 (main): raw 23,468,635 bytes</title></circle>
-<circle class="raw" cx="165.2" cy="133.2" r="4"><title>2026-11-03 ab5ee2d (main): raw 23,506,946 bytes</title></circle>
-<circle class="raw" cx="166.8" cy="133.2" r="4"><title>2026-11-04 e3c7f19 (main): raw 23,506,946 bytes</title></circle>
-<circle class="raw" cx="168.3" cy="133.2" r="4"><title>2026-11-04 9decd61 (main): raw 23,506,946 bytes</title></circle>
-<circle class="raw" cx="169.9" cy="133.2" r="4"><title>2026-11-04 5c9be54 (main): raw 23,506,946 bytes</title></circle>
-<circle class="raw" cx="171.5" cy="133.2" r="4"><title>2026-11-04 5009778 (main): raw 23,506,946 bytes</title></circle>
-<circle class="raw" cx="173.1" cy="129.9" r="4"><title>2026-11-04 caabb49 (main): raw 24,156,425 bytes</title></circle>
-<circle class="raw" cx="174.7" cy="129.1" r="4"><title>2026-11-04 d32a78b (main): raw 24,314,974 bytes</title></circle>
-<circle class="raw" cx="176.2" cy="129.1" r="4"><title>2026-11-04 9a4001a (main): raw 24,314,974 bytes</title></circle>
-<circle class="raw" cx="177.8" cy="129.1" r="4"><title>2026-11-04 72c5d27 (main): raw 24,314,974 bytes</title></circle>
-<circle class="raw" cx="179.4" cy="128.9" r="4"><title>2026-11-04 d1275c7 (main): raw 24,353,366 bytes</title></circle>
-<circle class="raw" cx="181.0" cy="128.9" r="4"><title>2026-11-04 ed68b00 (main): raw 24,353,366 bytes</title></circle>
-<circle class="raw" cx="182.6" cy="128.6" r="4"><title>2026-11-05 8dd8116 (main): raw 24,412,273 bytes</title></circle>
-<circle class="raw" cx="184.2" cy="126.5" r="4"><title>2026-11-05 cfe399a (main): raw 24,832,464 bytes</title></circle>
-<circle class="raw" cx="185.7" cy="126.5" r="4"><title>2026-11-05 8c68850 (main): raw 24,832,464 bytes</title></circle>
-<circle class="raw" cx="187.3" cy="126.5" r="4"><title>2026-11-05 b1b9d35 (main): raw 24,833,787 bytes</title></circle>
-<circle class="raw" cx="188.9" cy="126.5" r="4"><title>2026-11-05 94b5ceb (main): raw 24,838,608 bytes</title></circle>
-<circle class="raw" cx="190.5" cy="126.5" r="4"><title>2026-11-05 edf7e24 (main): raw 24,838,608 bytes</title></circle>
-<circle class="raw" cx="192.1" cy="126.5" r="4"><title>2026-11-05 21bc909 (main): raw 24,838,608 bytes</title></circle>
-<circle class="raw" cx="193.6" cy="126.4" r="4"><title>2026-11-05 9bb96c3 (main): raw 24,841,184 bytes</title></circle>
-<circle class="raw" cx="195.2" cy="126.4" r="4"><title>2026-11-05 dfd760f (main): raw 24,852,100 bytes</title></circle>
-<circle class="raw" cx="196.8" cy="126.4" r="4"><title>2026-11-06 fb2bc9b (main): raw 24,852,082 bytes</title></circle>
-<circle class="raw" cx="198.4" cy="126.4" r="4"><title>2026-11-06 a4ee1e5 (main): raw 24,852,082 bytes</title></circle>
-<circle class="raw" cx="200.0" cy="126.1" r="4"><title>2026-11-06 d27ad61 (main): raw 24,908,041 bytes</title></circle>
-<circle class="raw" cx="201.6" cy="126.1" r="4"><title>2026-11-06 bedbec0 (main): raw 24,908,041 bytes</title></circle>
-<circle class="raw" cx="203.1" cy="126.1" r="4"><title>2026-11-06 b0a0215 (main): raw 24,908,041 bytes</title></circle>
-<circle class="raw" cx="204.7" cy="126.1" r="4"><title>2026-11-06 5b3fb21 (main): raw 24,908,041 bytes</title></circle>
-<circle class="raw" cx="206.3" cy="125.9" r="4"><title>2026-11-06 a3b6eea (main): raw 24,942,856 bytes</title></circle>
-<circle class="raw" cx="207.9" cy="124.7" r="4"><title>2026-11-06 2f58d8d (main): raw 25,194,765 bytes</title></circle>
-<circle class="raw" cx="209.5" cy="124.7" r="4"><title>2026-11-06 b5a1cc4 (main): raw 25,194,765 bytes</title></circle>
-<circle class="raw" cx="211.1" cy="124.7" r="4"><title>2026-11-07 9ca3ebb (main): raw 25,194,765 bytes</title></circle>
-<circle class="raw" cx="212.6" cy="124.7" r="4"><title>2026-11-09 88560aa (main): raw 25,194,765 bytes</title></circle>
-<circle class="raw" cx="214.2" cy="124.7" r="4"><title>2026-11-09 23bc6c9 (main): raw 25,194,765 bytes</title></circle>
-<circle class="raw" cx="215.8" cy="124.7" r="4"><title>2026-11-09 6d06a75 (main): raw 25,194,765 bytes</title></circle>
-<circle class="raw" cx="217.4" cy="125.0" r="4"><title>2026-11-09 c48e3e1 (main): raw 25,121,949 bytes</title></circle>
-<circle class="raw" cx="219.0" cy="124.0" r="4"><title>2026-11-09 5903835 (main): raw 25,315,711 bytes</title></circle>
-<circle class="raw" cx="220.5" cy="124.0" r="4"><title>2026-11-09 98e10c8 (main): raw 25,315,711 bytes</title></circle>
-<circle class="raw" cx="222.1" cy="124.2" r="4"><title>2026-11-09 dabd827 (main): raw 25,287,717 bytes</title></circle>
-<circle class="raw" cx="223.7" cy="123.8" r="4"><title>2026-11-09 225228c (main): raw 25,367,278 bytes</title></circle>
-<circle class="raw" cx="225.3" cy="123.8" r="4"><title>2026-11-09 edc0281 (main): raw 25,367,278 bytes</title></circle>
-<circle class="raw" cx="226.9" cy="123.8" r="4"><title>2026-11-09 7b4d70d (main): raw 25,367,278 bytes</title></circle>
-<circle class="raw" cx="228.5" cy="124.0" r="4"><title>2026-11-09 fcc5223 (main): raw 25,318,229 bytes</title></circle>
-<circle class="raw" cx="230.0" cy="124.0" r="4"><title>2026-11-09 0ca5709 (main): raw 25,318,229 bytes</title></circle>
-<circle class="raw" cx="231.6" cy="124.0" r="4"><title>2026-11-10 168b27c (main): raw 25,316,564 bytes</title></circle>
-<circle class="raw" cx="233.2" cy="124.0" r="4"><title>2026-11-10 1dae910 (main): raw 25,332,600 bytes</title></circle>
-<circle class="raw" cx="234.8" cy="124.0" r="4"><title>2026-11-10 c37e4fc (main): raw 25,333,311 bytes</title></circle>
-<circle class="raw" cx="236.4" cy="123.1" r="4"><title>2026-11-10 ab64cdb (main): raw 25,498,254 bytes</title></circle>
-<circle class="raw" cx="237.9" cy="123.1" r="4"><title>2026-11-10 4e21245 (main): raw 25,498,254 bytes</title></circle>
-<circle class="raw" cx="239.5" cy="123.1" r="4"><title>2026-11-10 8087e11 (main): raw 25,498,254 bytes</title></circle>
-<circle class="raw" cx="241.1" cy="123.1" r="4"><title>2026-11-10 2acafb5 (main): raw 25,498,254 bytes</title></circle>
-<circle class="raw" cx="242.7" cy="123.1" r="4"><title>2026-11-10 8a9990e (main): raw 25,498,254 bytes</title></circle>
-<circle class="raw" cx="244.3" cy="123.1" r="4"><title>2026-11-10 3d935bd (main): raw 25,494,660 bytes</title></circle>
-<circle class="raw" cx="245.9" cy="122.9" r="4"><title>2026-11-10 09c68aa (main): raw 25,532,084 bytes</title></circle>
-<circle class="raw" cx="247.4" cy="122.9" r="4"><title>2026-11-11 aa3bdb2 (main): raw 25,532,084 bytes</title></circle>
-<circle class="raw" cx="249.0" cy="122.9" r="4"><title>2026-11-11 c56eb0e (main): raw 25,532,084 bytes</title></circle>
-<circle class="raw" cx="250.6" cy="121.8" r="4"><title>2026-11-11 8c1dceb (main): raw 25,765,154 bytes</title></circle>
-<circle class="raw" cx="252.2" cy="121.8" r="4"><title>2026-11-11 dc89020 (main): raw 25,765,154 bytes</title></circle>
-<circle class="raw" cx="253.8" cy="121.8" r="4"><title>2026-11-11 583dc76 (main): raw 25,765,154 bytes</title></circle>
-<circle class="raw" cx="255.4" cy="121.8" r="4"><title>2026-11-11 fa2ab40 (main): raw 25,763,956 bytes</title></circle>
-<circle class="raw" cx="256.9" cy="121.8" r="4"><title>2026-11-11 42935b2 (main): raw 25,763,956 bytes</title></circle>
-<circle class="raw" cx="258.5" cy="121.8" r="4"><title>2026-11-11 79c9687 (main): raw 25,763,956 bytes</title></circle>
-<circle class="raw" cx="260.1" cy="121.8" r="4"><title>2026-11-11 6ba61fb (main): raw 25,763,956 bytes</title></circle>
-<circle class="raw" cx="261.7" cy="121.8" r="4"><title>2026-11-11 e44a7bf (main): raw 25,763,956 bytes</title></circle>
-<circle class="raw" cx="263.3" cy="121.8" r="4"><title>2026-11-11 75971b3 (main): raw 25,763,956 bytes</title></circle>
-<circle class="raw" cx="264.8" cy="121.8" r="4"><title>2026-11-11 e73884a (main): raw 25,763,956 bytes</title></circle>
-<circle class="raw" cx="266.4" cy="121.8" r="4"><title>2026-11-11 3ff38b1 (main): raw 25,763,956 bytes</title></circle>
-<circle class="raw" cx="268.0" cy="121.8" r="4"><title>2026-11-11 dd31db0 (main): raw 25,763,956 bytes</title></circle>
-<circle class="raw" cx="269.6" cy="121.8" r="4"><title>2026-11-11 127a2d4 (main): raw 25,766,502 bytes</title></circle>
-<circle class="raw" cx="271.2" cy="121.0" r="4"><title>2026-11-11 02c4b1e (main): raw 25,909,220 bytes</title></circle>
-<circle class="raw" cx="272.8" cy="121.0" r="4"><title>2026-11-11 54f241c (main): raw 25,909,220 bytes</title></circle>
-<circle class="raw" cx="274.3" cy="121.0" r="4"><title>2026-11-11 c523363 (main): raw 25,909,220 bytes</title></circle>
-<circle class="raw" cx="275.9" cy="119.2" r="4"><title>2026-11-11 7adfd78 (main): raw 26,267,267 bytes</title></circle>
-<circle class="raw" cx="277.5" cy="117.1" r="4"><title>2026-11-12 0995779 (main): raw 26,693,802 bytes</title></circle>
-<circle class="raw" cx="279.1" cy="117.1" r="4"><title>2026-11-12 df059b9 (main): raw 26,693,802 bytes</title></circle>
-<circle class="raw" cx="280.7" cy="117.1" r="4"><title>2026-11-12 38b12b6 (main): raw 26,693,802 bytes</title></circle>
-<circle class="raw" cx="282.3" cy="117.1" r="4"><title>2026-11-12 cf02604 (main): raw 26,696,892 bytes</title></circle>
-<circle class="raw" cx="283.8" cy="117.1" r="4"><title>2026-11-12 7ab2fee (main): raw 26,689,102 bytes</title></circle>
-<circle class="raw" cx="285.4" cy="116.8" r="4"><title>2026-11-12 c0a7235 (main): raw 26,746,422 bytes</title></circle>
-<circle class="raw" cx="287.0" cy="116.8" r="4"><title>2026-11-12 4180767 (main): raw 26,746,422 bytes</title></circle>
-<circle class="raw" cx="288.6" cy="116.2" r="4"><title>2026-11-13 482ec37 (main): raw 26,862,580 bytes</title></circle>
-<circle class="raw" cx="290.2" cy="116.3" r="4"><title>2026-11-13 f782d79 (main): raw 26,841,434 bytes</title></circle>
-<circle class="raw" cx="291.7" cy="114.6" r="4"><title>2026-11-13 dfc6f87 (main): raw 27,177,648 bytes</title></circle>
-<circle class="raw" cx="293.3" cy="114.6" r="4"><title>2026-11-13 8dc2acb (main): raw 27,177,648 bytes</title></circle>
-<circle class="raw" cx="294.9" cy="114.6" r="4"><title>2026-11-13 c2bb524 (main): raw 27,177,648 bytes</title></circle>
-<circle class="raw" cx="296.5" cy="114.4" r="4"><title>2026-11-13 e213da8 (main): raw 27,221,470 bytes</title></circle>
-<circle class="raw" cx="298.1" cy="114.4" r="4"><title>2026-11-13 ac1f011 (main): raw 27,221,445 bytes</title></circle>
-<circle class="raw" cx="299.7" cy="114.4" r="4"><title>2026-11-14 b36e11a (main): raw 27,221,445 bytes</title></circle>
-<circle class="raw" cx="301.2" cy="114.4" r="4"><title>2026-11-14 bfcebee (main): raw 27,221,408 bytes</title></circle>
-<circle class="raw" cx="302.8" cy="114.4" r="4"><title>2026-11-15 a1506a1 (main): raw 27,221,408 bytes</title></circle>
-<circle class="raw" cx="304.4" cy="114.4" r="4"><title>2026-11-15 b0b8a2f (main): raw 27,221,408 bytes</title></circle>
-<circle class="raw" cx="306.0" cy="114.4" r="4"><title>2026-11-15 db7aa11 (main): raw 27,221,408 bytes</title></circle>
-<circle class="raw" cx="307.6" cy="114.4" r="4"><title>2026-11-15 f96657e (main): raw 27,221,408 bytes</title></circle>
-<circle class="raw" cx="309.1" cy="113.3" r="4"><title>2026-11-16 1b1e0da (main): raw 27,445,628 bytes</title></circle>
-<circle class="raw" cx="310.7" cy="113.3" r="4"><title>2026-11-16 79b481e (main): raw 27,445,628 bytes</title></circle>
-<circle class="raw" cx="312.3" cy="113.3" r="4"><title>2026-11-16 80beb8b (main): raw 27,445,628 bytes</title></circle>
-<circle class="raw" cx="313.9" cy="113.3" r="4"><title>2026-11-16 fb39e97 (main): raw 27,445,628 bytes</title></circle>
-<circle class="raw" cx="315.5" cy="113.2" r="4"><title>2026-11-17 3c223e8 (main): raw 27,461,124 bytes</title></circle>
-<circle class="raw" cx="317.1" cy="110.4" r="4"><title>2026-11-17 3587a70 (main): raw 28,014,187 bytes</title></circle>
-<circle class="raw" cx="318.6" cy="109.2" r="4"><title>2026-11-17 0b6e894 (main): raw 28,243,827 bytes</title></circle>
-<circle class="raw" cx="320.2" cy="109.2" r="4"><title>2026-11-17 0a07d48 (main): raw 28,243,827 bytes</title></circle>
-<circle class="raw" cx="321.8" cy="109.2" r="4"><title>2026-11-18 cd5a26b (main): raw 28,243,827 bytes</title></circle>
-<circle class="raw" cx="323.4" cy="109.2" r="4"><title>2026-11-18 f360ac2 (main): raw 28,243,827 bytes</title></circle>
-<circle class="raw" cx="325.0" cy="109.2" r="4"><title>2026-11-18 cf07970 (main): raw 28,260,884 bytes</title></circle>
-<circle class="raw" cx="326.6" cy="109.2" r="4"><title>2026-11-18 4e2aa97 (main): raw 28,260,884 bytes</title></circle>
-<circle class="raw" cx="328.1" cy="109.1" r="4"><title>2026-11-18 a85e8de (main): raw 28,268,719 bytes</title></circle>
-<circle class="raw" cx="329.7" cy="109.1" r="4"><title>2026-11-18 1a57c50 (main): raw 28,268,719 bytes</title></circle>
-<circle class="raw" cx="331.3" cy="109.1" r="4"><title>2026-11-18 7026b8e (main): raw 28,268,719 bytes</title></circle>
-<circle class="raw" cx="332.9" cy="109.1" r="4"><title>2026-11-18 91a7ab4 (main): raw 28,268,719 bytes</title></circle>
-<circle class="raw" cx="334.5" cy="109.1" r="4"><title>2026-11-18 ae96988 (main): raw 28,268,915 bytes</title></circle>
-<circle class="raw" cx="336.0" cy="109.0" r="4"><title>2026-11-18 cca91b7 (main): raw 28,300,568 bytes</title></circle>
-<circle class="raw" cx="337.6" cy="108.9" r="4"><title>2026-11-18 03e2600 (main): raw 28,301,897 bytes</title></circle>
-<circle class="raw" cx="339.2" cy="108.0" r="4"><title>2026-11-18 7ccab26 (main): raw 28,493,233 bytes</title></circle>
-<circle class="raw" cx="340.8" cy="108.0" r="4"><title>2026-11-18 41f608d (main): raw 28,493,233 bytes</title></circle>
-<circle class="raw" cx="342.4" cy="108.0" r="4"><title>2026-11-18 636c22a (main): raw 28,493,233 bytes</title></circle>
-<circle class="raw" cx="344.0" cy="108.0" r="4"><title>2026-11-18 dabef9f (main): raw 28,495,071 bytes</title></circle>
-<circle class="raw" cx="345.5" cy="107.9" r="4"><title>2026-11-19 4948006 (main): raw 28,500,833 bytes</title></circle>
-<circle class="raw" cx="347.1" cy="107.9" r="4"><title>2026-11-19 54a48f1 (main): raw 28,500,833 bytes</title></circle>
-<circle class="raw" cx="348.7" cy="107.9" r="4"><title>2026-11-19 217ab6e (main): raw 28,500,833 bytes</title></circle>
-<circle class="raw" cx="350.3" cy="107.9" r="4"><title>2026-11-19 5258676 (main): raw 28,500,833 bytes</title></circle>
-<circle class="raw" cx="351.9" cy="107.9" r="4"><title>2026-11-19 14b8e42 (main): raw 28,504,758 bytes</title></circle>
-<circle class="raw" cx="353.4" cy="107.9" r="4"><title>2026-11-19 38e35e0 (main): raw 28,504,758 bytes</title></circle>
-<circle class="raw" cx="355.0" cy="107.9" r="4"><title>2026-11-19 761ba7c (main): raw 28,504,758 bytes</title></circle>
-<circle class="raw" cx="356.6" cy="107.9" r="4"><title>2026-11-19 cb88dc3 (main): raw 28,504,758 bytes</title></circle>
-<circle class="raw" cx="358.2" cy="107.9" r="4"><title>2026-11-19 cd4a8fe (main): raw 28,504,758 bytes</title></circle>
-<circle class="raw" cx="359.8" cy="107.9" r="4"><title>2026-11-19 289b98b (main): raw 28,505,989 bytes</title></circle>
-<circle class="raw" cx="361.4" cy="107.9" r="4"><title>2026-11-19 7c289c5 (main): raw 28,505,989 bytes</title></circle>
-<circle class="raw" cx="362.9" cy="107.9" r="4"><title>2026-11-19 56f870e (main): raw 28,505,989 bytes</title></circle>
-<circle class="raw" cx="364.5" cy="107.9" r="4"><title>2026-11-19 88ce077 (main): raw 28,505,989 bytes</title></circle>
-<circle class="raw" cx="366.1" cy="107.9" r="4"><title>2026-11-19 070d71d (main): raw 28,505,961 bytes</title></circle>
-<circle class="raw" cx="367.7" cy="107.9" r="4"><title>2026-11-19 82adfcd (main): raw 28,505,961 bytes</title></circle>
-<circle class="raw" cx="369.3" cy="107.9" r="4"><title>2026-11-19 e3c6997 (main): raw 28,508,254 bytes</title></circle>
-<circle class="raw" cx="370.9" cy="107.0" r="4"><title>2026-11-19 d5f32a8 (main): raw 28,693,372 bytes</title></circle>
-<circle class="raw" cx="372.4" cy="107.0" r="4"><title>2026-11-19 42b02c1 (main): raw 28,693,372 bytes</title></circle>
-<circle class="raw" cx="374.0" cy="107.0" r="4"><title>2026-11-19 0f3ebd5 (main): raw 28,693,372 bytes</title></circle>
-<circle class="raw" cx="375.6" cy="107.0" r="4"><title>2026-11-19 9593d90 (main): raw 28,693,372 bytes</title></circle>
-<circle class="raw" cx="377.2" cy="107.0" r="4"><title>2026-11-19 9634014 (main): raw 28,693,372 bytes</title></circle>
-<circle class="raw" cx="378.8" cy="106.9" r="4"><title>2026-11-20 e672ded (main): raw 28,703,110 bytes</title></circle>
-<circle class="raw" cx="380.3" cy="106.9" r="4"><title>2026-11-20 585c87b (main): raw 28,703,110 bytes</title></circle>
-<circle class="raw" cx="381.9" cy="106.6" r="4"><title>2026-11-20 7bea084 (main): raw 28,776,008 bytes</title></circle>
-<circle class="raw" cx="383.5" cy="106.5" r="4"><title>2026-11-20 bfaeae2 (main): raw 28,777,804 bytes</title></circle>
-<circle class="raw" cx="385.1" cy="106.5" r="4"><title>2026-11-20 3e288c1 (main): raw 28,777,804 bytes</title></circle>
-<circle class="raw" cx="386.7" cy="106.5" r="4"><title>2026-11-20 35b77cd (main): raw 28,777,804 bytes</title></circle>
-<circle class="raw" cx="388.3" cy="106.5" r="4"><title>2026-11-20 673c445 (main): raw 28,778,429 bytes</title></circle>
-<circle class="raw" cx="389.8" cy="106.5" r="4"><title>2026-11-20 fb646b2 (main): raw 28,778,429 bytes</title></circle>
-<circle class="raw" cx="391.4" cy="106.5" r="4"><title>2026-11-20 3365fdb (main): raw 28,778,429 bytes</title></circle>
-<circle class="raw" cx="393.0" cy="105.0" r="4"><title>2026-11-20 8f2c61d (main): raw 29,092,612 bytes</title></circle>
-<circle class="raw" cx="394.6" cy="105.0" r="4"><title>2026-11-20 6ce419a (main): raw 29,092,612 bytes</title></circle>
-<circle class="raw" cx="396.2" cy="104.0" r="4"><title>2026-11-20 ee7ac51 (main): raw 29,276,789 bytes</title></circle>
-<circle class="raw" cx="397.7" cy="104.0" r="4"><title>2026-11-20 cf50e9f (main): raw 29,276,789 bytes</title></circle>
-<circle class="raw" cx="399.3" cy="104.0" r="4"><title>2026-11-20 4ab7f6e (main): raw 29,276,789 bytes</title></circle>
-<circle class="raw" cx="400.9" cy="103.6" r="4"><title>2026-11-21 3c93eae (main): raw 29,365,844 bytes</title></circle>
-<circle class="raw" cx="402.5" cy="103.6" r="4"><title>2026-11-21 6303dc1 (main): raw 29,365,844 bytes</title></circle>
-<circle class="raw" cx="404.1" cy="103.6" r="4"><title>2026-11-21 b0dd9ef (main): raw 29,365,844 bytes</title></circle>
-<circle class="raw" cx="405.7" cy="103.6" r="4"><title>2026-11-21 66e83e6 (main): raw 29,368,729 bytes</title></circle>
-<circle class="raw" cx="407.2" cy="103.6" r="4"><title>2026-11-23 af70b30 (main): raw 29,368,729 bytes</title></circle>
-<circle class="raw" cx="408.8" cy="102.6" r="4"><title>2026-11-23 15c6336 (main): raw 29,552,036 bytes</title></circle>
-<circle class="raw" cx="410.4" cy="102.6" r="4"><title>2026-11-23 1cd4f59 (main): raw 29,552,036 bytes</title></circle>
-<circle class="raw" cx="412.0" cy="102.6" r="4"><title>2026-11-23 930d099 (main): raw 29,552,103 bytes</title></circle>
-<circle class="raw" cx="413.6" cy="102.6" r="4"><title>2026-11-23 b260112 (main): raw 29,552,103 bytes</title></circle>
-<circle class="raw" cx="415.2" cy="102.6" r="4"><title>2026-11-23 858187f (main): raw 29,552,103 bytes</title></circle>
-<circle class="raw" cx="416.7" cy="102.1" r="4"><title>2026-11-23 086b80d (main): raw 29,655,258 bytes</title></circle>
-<circle class="raw" cx="418.3" cy="102.1" r="4"><title>2026-11-23 df896f4 (main): raw 29,655,258 bytes</title></circle>
-<circle class="raw" cx="419.9" cy="102.1" r="4"><title>2026-11-23 ba669e0 (main): raw 29,655,258 bytes</title></circle>
-<circle class="raw" cx="421.5" cy="101.0" r="4"><title>2026-11-23 6992e32 (main): raw 29,872,988 bytes</title></circle>
-<circle class="raw" cx="423.1" cy="101.0" r="4"><title>2026-11-23 1f574e5 (main): raw 29,872,988 bytes</title></circle>
-<circle class="raw" cx="424.6" cy="101.0" r="4"><title>2026-11-23 ff72c40 (main): raw 29,872,988 bytes</title></circle>
-<circle class="raw" cx="426.2" cy="100.3" r="4"><title>2026-11-24 4fdf384 (main): raw 30,003,242 bytes</title></circle>
-<circle class="raw" cx="427.8" cy="100.3" r="4"><title>2026-11-24 fc51778 (main): raw 30,003,242 bytes</title></circle>
-<circle class="raw" cx="429.4" cy="100.3" r="4"><title>2026-11-24 52961b1 (main): raw 30,003,242 bytes</title></circle>
-<circle class="raw" cx="431.0" cy="100.3" r="4"><title>2026-11-24 88e8056 (main): raw 30,021,843 bytes</title></circle>
-<circle class="raw" cx="432.6" cy="100.3" r="4"><title>2026-11-24 4f4dc85 (main): raw 30,021,843 bytes</title></circle>
-<circle class="raw" cx="434.1" cy="100.3" r="4"><title>2026-11-24 7d0e6a2 (main): raw 30,021,843 bytes</title></circle>
-<circle class="raw" cx="435.7" cy="100.1" r="4"><title>2026-11-24 96f3a67 (main): raw 30,051,800 bytes</title></circle>
-<circle class="raw" cx="437.3" cy="99.6" r="4"><title>2026-11-24 e08cae5 (main): raw 30,144,187 bytes</title></circle>
-<circle class="raw" cx="438.9" cy="99.6" r="4"><title>2026-11-24 f93a000 (main): raw 30,144,187 bytes</title></circle>
-<circle class="raw" cx="440.5" cy="99.6" r="4"><title>2026-11-24 8830632 (main): raw 30,153,987 bytes</title></circle>
-<circle class="raw" cx="442.1" cy="97.9" r="4"><title>2026-11-24 a1cd6e9 (main): raw 30,489,881 bytes</title></circle>
-<circle class="raw" cx="443.6" cy="97.9" r="4"><title>2026-11-24 522cb0e (main): raw 30,489,881 bytes</title></circle>
-<circle class="raw" cx="445.2" cy="97.9" r="4"><title>2026-11-24 9d11ad6 (main): raw 30,489,881 bytes</title></circle>
-<circle class="raw" cx="446.8" cy="97.9" r="4"><title>2026-11-24 adc686e (main): raw 30,489,881 bytes</title></circle>
-<circle class="raw" cx="448.4" cy="97.8" r="4"><title>2026-11-25 0aa0da3 (main): raw 30,498,454 bytes</title></circle>
-<circle class="raw" cx="450.0" cy="97.3" r="4"><title>2026-11-25 9a9b68c (main): raw 30,604,421 bytes</title></circle>
-<circle class="raw" cx="451.5" cy="97.0" r="4"><title>2026-11-25 73e751b (main): raw 30,662,816 bytes</title></circle>
-<circle class="raw" cx="453.1" cy="97.0" r="4"><title>2026-11-25 64b51ba (main): raw 30,662,816 bytes</title></circle>
-<circle class="raw" cx="454.7" cy="96.9" r="4"><title>2026-11-25 598a0b2 (main): raw 30,676,720 bytes</title></circle>
-<circle class="raw" cx="456.3" cy="96.8" r="4"><title>2026-11-25 5bb82ea (main): raw 30,705,486 bytes</title></circle>
-<circle class="raw" cx="457.9" cy="96.5" r="4"><title>2026-11-25 38612c8 (main): raw 30,773,909 bytes</title></circle>
-<circle class="raw" cx="459.5" cy="96.5" r="4"><title>2026-11-25 473836f (main): raw 30,773,909 bytes</title></circle>
-<circle class="raw" cx="461.0" cy="96.5" r="4"><title>2026-11-25 24abbe2 (main): raw 30,773,909 bytes</title></circle>
-<circle class="raw" cx="462.6" cy="96.5" r="4"><title>2026-11-25 2d41e94 (main): raw 30,773,909 bytes</title></circle>
-<circle class="raw" cx="464.2" cy="95.5" r="4"><title>2026-11-25 5d3a140 (main): raw 30,961,108 bytes</title></circle>
-<circle class="raw" cx="465.8" cy="93.8" r="4"><title>2026-11-25 02fedc5 (main): raw 31,296,548 bytes</title></circle>
-<circle class="raw" cx="467.4" cy="93.8" r="4"><title>2026-11-25 f06fd29 (main): raw 31,296,548 bytes</title></circle>
-<circle class="raw" cx="468.9" cy="93.8" r="4"><title>2026-11-25 0f52276 (main): raw 31,296,548 bytes</title></circle>
-<circle class="raw" cx="470.5" cy="93.8" r="4"><title>2026-11-25 7a1ceeb (main): raw 31,296,548 bytes</title></circle>
-<circle class="raw" cx="472.1" cy="93.7" r="4"><title>2026-11-25 f5799d0 (main): raw 31,324,378 bytes</title></circle>
-<circle class="raw" cx="473.7" cy="93.7" r="4"><title>2026-11-25 2acdf8d (main): raw 31,324,378 bytes</title></circle>
-<circle class="raw" cx="475.3" cy="93.6" r="4"><title>2026-11-26 3fe709e (main): raw 31,342,346 bytes</title></circle>
-<circle class="raw" cx="476.9" cy="93.4" r="4"><title>2026-11-26 42615dc (main): raw 31,381,122 bytes</title></circle>
-<circle class="raw" cx="478.4" cy="93.0" r="4"><title>2026-11-26 c7a85d6 (main): raw 31,449,842 bytes</title></circle>
-<circle class="raw" cx="480.0" cy="92.6" r="4"><title>2026-11-26 3e607cd (main): raw 31,532,273 bytes</title></circle>
-<circle class="raw" cx="481.6" cy="92.6" r="4"><title>2026-11-26 86913d1 (main): raw 31,536,167 bytes</title></circle>
-<circle class="raw" cx="483.2" cy="92.6" r="4"><title>2026-11-26 70719da (main): raw 31,536,167 bytes</title></circle>
-<circle class="raw" cx="484.8" cy="92.5" r="4"><title>2026-11-26 1192062 (main): raw 31,554,092 bytes</title></circle>
-<circle class="raw" cx="486.4" cy="92.5" r="4"><title>2026-11-26 d1a73cd (main): raw 31,560,563 bytes</title></circle>
-<circle class="raw" cx="487.9" cy="91.6" r="4"><title>2026-11-26 9e1320f (main): raw 31,724,498 bytes</title></circle>
-<circle class="raw" cx="489.5" cy="91.6" r="4"><title>2026-11-26 6a95763 (main): raw 31,724,498 bytes</title></circle>
-<circle class="raw" cx="491.1" cy="90.4" r="4"><title>2026-11-26 fd5c552 (main): raw 31,963,037 bytes</title></circle>
-<circle class="raw" cx="492.7" cy="90.4" r="4"><title>2026-11-26 2a25268 (main): raw 31,966,574 bytes</title></circle>
-<circle class="raw" cx="494.3" cy="90.4" r="4"><title>2026-11-26 223f165 (main): raw 31,966,574 bytes</title></circle>
-<circle class="raw" cx="495.8" cy="90.4" r="4"><title>2026-11-27 bb261ce (main): raw 31,966,574 bytes</title></circle>
-<circle class="raw" cx="497.4" cy="90.4" r="4"><title>2026-11-27 31c8e87 (main): raw 31,966,574 bytes</title></circle>
-<circle class="raw" cx="499.0" cy="90.4" r="4"><title>2026-11-27 b07eb49 (main): raw 31,966,574 bytes</title></circle>
-<circle class="raw" cx="500.6" cy="89.5" r="4"><title>2026-11-27 e0a47fa (main): raw 32,147,670 bytes</title></circle>
-<circle class="raw" cx="502.2" cy="89.5" r="4"><title>2026-11-27 ff363fe (main): raw 32,147,670 bytes</title></circle>
-<circle class="raw" cx="503.8" cy="89.2" r="4"><title>2026-11-27 f5f5896 (main): raw 32,214,680 bytes</title></circle>
-<circle class="raw" cx="505.3" cy="89.2" r="4"><title>2026-11-27 2fac3b7 (main): raw 32,214,670 bytes</title></circle>
-<circle class="raw" cx="506.9" cy="88.3" r="4"><title>2026-11-27 101c47e (main): raw 32,395,502 bytes</title></circle>
-<circle class="raw" cx="508.5" cy="87.8" r="4"><title>2026-11-27 e0629fd (main): raw 32,479,516 bytes</title></circle>
-<circle class="raw" cx="510.1" cy="87.7" r="4"><title>2026-11-27 e26524d (main): raw 32,511,455 bytes</title></circle>
-<circle class="raw" cx="511.7" cy="86.5" r="4"><title>2026-11-27 f439d61 (main): raw 32,739,443 bytes</title></circle>
-<circle class="raw" cx="513.2" cy="86.5" r="4"><title>2026-11-27 31a856d (main): raw 32,739,443 bytes</title></circle>
-<circle class="raw" cx="514.8" cy="86.1" r="4"><title>2026-11-28 483b20d (main): raw 32,814,478 bytes</title></circle>
-<circle class="raw" cx="516.4" cy="86.1" r="4"><title>2026-11-28 91e2b56 (main): raw 32,819,431 bytes</title></circle>
-<circle class="raw" cx="518.0" cy="86.1" r="4"><title>2026-11-28 5639ed5 (main): raw 32,819,786 bytes</title></circle>
-<circle class="raw" cx="519.6" cy="86.1" r="4"><title>2026-11-28 9d0b5d2 (main): raw 32,819,786 bytes</title></circle>
-<circle class="raw" cx="521.2" cy="86.1" r="4"><title>2026-11-28 4e962c6 (main): raw 32,819,786 bytes</title></circle>
-<circle class="raw" cx="522.7" cy="86.1" r="4"><title>2026-11-28 4ec24f7 (main): raw 32,819,786 bytes</title></circle>
-<circle class="raw" cx="524.3" cy="86.1" r="4"><title>2026-11-28 70df5b9 (main): raw 32,819,786 bytes</title></circle>
-<circle class="raw" cx="525.9" cy="85.9" r="4"><title>2026-11-28 811b100 (main): raw 32,857,287 bytes</title></circle>
-<circle class="raw" cx="527.5" cy="85.9" r="4"><title>2026-11-28 5587c0a (main): raw 32,871,803 bytes</title></circle>
-<circle class="raw" cx="529.1" cy="85.2" r="4"><title>2026-11-29 cc70dcb (main): raw 32,999,151 bytes</title></circle>
-<circle class="raw" cx="530.7" cy="84.1" r="4"><title>2026-11-29 b323e1c (main): raw 33,212,995 bytes</title></circle>
-<circle class="raw" cx="532.2" cy="84.1" r="4"><title>2026-11-29 ce39e2c (main): raw 33,212,995 bytes</title></circle>
-<circle class="raw" cx="533.8" cy="84.1" r="4"><title>2026-11-29 370a1d9 (main): raw 33,212,995 bytes</title></circle>
-<circle class="raw" cx="535.4" cy="84.1" r="4"><title>2026-11-29 5d5f775 (main): raw 33,223,332 bytes</title></circle>
-<circle class="raw" cx="537.0" cy="83.9" r="4"><title>2026-11-29 bfe1961 (main): raw 33,249,915 bytes</title></circle>
-<circle class="raw" cx="538.6" cy="80.3" r="4"><title>2026-11-29 187bb38 (main): raw 33,966,336 bytes</title></circle>
-<circle class="raw" cx="540.1" cy="80.1" r="4"><title>2026-11-29 11fbeb7 (main): raw 33,999,685 bytes</title></circle>
-<circle class="raw" cx="541.7" cy="80.1" r="4"><title>2026-11-29 6f4eafe (main): raw 33,999,685 bytes</title></circle>
-<circle class="raw" cx="543.3" cy="80.1" r="4"><title>2026-11-29 bc7aaf6 (main): raw 33,999,685 bytes</title></circle>
-<circle class="raw" cx="544.9" cy="80.1" r="4"><title>2026-11-29 991d416 (main): raw 34,005,751 bytes</title></circle>
-<circle class="raw" cx="546.5" cy="80.1" r="4"><title>2026-11-29 bd4fdf5 (main): raw 34,005,649 bytes</title></circle>
-<circle class="raw" cx="548.1" cy="78.4" r="4"><title>2026-11-30 0317b30 (main): raw 34,341,115 bytes</title></circle>
-<circle class="raw" cx="549.6" cy="78.4" r="4"><title>2026-11-30 b17d6ab (main): raw 34,341,115 bytes</title></circle>
-<circle class="raw" cx="551.2" cy="78.4" r="4"><title>2026-11-30 21a5643 (main): raw 34,349,690 bytes</title></circle>
-<circle class="raw" cx="552.8" cy="78.4" r="4"><title>2026-11-30 d89cc34 (main): raw 34,349,690 bytes</title></circle>
-<circle class="raw" cx="554.4" cy="78.4" r="4"><title>2026-11-30 9209c5d (main): raw 34,351,685 bytes</title></circle>
-<circle class="raw" cx="556.0" cy="78.3" r="4"><title>2026-11-30 2b6d44e (main): raw 34,373,366 bytes</title></circle>
-<circle class="raw" cx="557.5" cy="78.3" r="4"><title>2026-11-30 a735883 (main): raw 34,373,366 bytes</title></circle>
-<circle class="raw" cx="559.1" cy="78.3" r="4"><title>2026-11-30 3284aaf (main): raw 34,373,366 bytes</title></circle>
-<circle class="raw" cx="560.7" cy="78.3" r="4"><title>2026-12-01 fb5d179 (main): raw 34,373,366 bytes</title></circle>
-<circle class="raw" cx="562.3" cy="78.3" r="4"><title>2026-12-01 be9bc0a (main): raw 34,373,366 bytes</title></circle>
-<circle class="raw" cx="563.9" cy="78.3" r="4"><title>2026-12-01 2f1faf3 (main): raw 34,373,366 bytes</title></circle>
-<circle class="raw" cx="565.5" cy="78.3" r="4"><title>2026-12-01 525a8e4 (main): raw 34,373,366 bytes</title></circle>
-<circle class="raw" cx="567.0" cy="67.6" r="4"><title>2026-12-01 8a40120 (main): raw 36,491,454 bytes</title></circle>
-<circle class="raw" cx="568.6" cy="67.6" r="4"><title>2026-12-01 d10dee9 (main): raw 36,491,454 bytes</title></circle>
-<circle class="raw" cx="570.2" cy="67.6" r="4"><title>2026-12-03 44e9ebf (main): raw 36,491,454 bytes</title></circle>
-<circle class="raw" cx="571.8" cy="67.6" r="4"><title>2026-12-04 a36c89e (main): raw 36,491,454 bytes</title></circle>
-<circle class="raw" cx="573.4" cy="67.6" r="4"><title>2026-12-04 afb4500 (main): raw 36,491,454 bytes</title></circle>
-<circle class="raw" cx="575.0" cy="67.6" r="4"><title>2026-12-05 5e22791 (main): raw 36,491,454 bytes</title></circle>
-<circle class="raw" cx="576.5" cy="67.6" r="4"><title>2026-12-05 af399e6 (main): raw 36,491,454 bytes</title></circle>
-<circle class="raw" cx="578.1" cy="67.6" r="4"><title>2026-12-05 e6a973a (main): raw 36,491,713 bytes</title></circle>
-<circle class="raw" cx="579.7" cy="62.2" r="4"><title>2026-12-05 410d9d5 (main): raw 37,553,876 bytes</title></circle>
-<circle class="raw" cx="581.3" cy="62.2" r="4"><title>2026-12-05 eebc1af (main): raw 37,553,876 bytes</title></circle>
-<circle class="raw" cx="582.9" cy="62.2" r="4"><title>2026-12-05 2a28eb2 (main): raw 37,555,678 bytes</title></circle>
-<circle class="raw" cx="584.4" cy="62.2" r="4"><title>2026-12-05 a985343 (main): raw 37,555,678 bytes</title></circle>
-<circle class="raw" cx="586.0" cy="62.2" r="4"><title>2026-12-05 c0eae64 (main): raw 37,555,678 bytes</title></circle>
-<circle class="raw" cx="587.6" cy="61.2" r="4"><title>2026-12-05 56e7c90 (main): raw 37,748,343 bytes</title></circle>
-<circle class="raw" cx="589.2" cy="61.2" r="4"><title>2026-12-05 07cba20 (main): raw 37,748,343 bytes</title></circle>
-<circle class="raw" cx="590.8" cy="61.0" r="4"><title>2026-12-05 f2f6918 (main): raw 37,792,452 bytes</title></circle>
-<circle class="raw" cx="592.4" cy="56.6" r="4"><title>2026-12-05 4633e8c (main): raw 38,667,532 bytes</title></circle>
-<circle class="raw" cx="593.9" cy="49.3" r="4"><title>2026-12-05 2a53fad (main): raw 40,103,873 bytes</title></circle>
-<circle class="raw" cx="595.5" cy="49.3" r="4"><title>2026-12-05 01e54bf (main): raw 40,103,873 bytes</title></circle>
-<circle class="raw" cx="597.1" cy="48.3" r="4"><title>2026-12-05 2dadcca (main): raw 40,300,341 bytes</title></circle>
-<circle class="raw" cx="598.7" cy="48.2" r="4"><title>2026-12-05 f840d75 (main): raw 40,317,044 bytes</title></circle>
-<circle class="raw" cx="600.3" cy="48.2" r="4"><title>2026-12-06 9379a8a (main): raw 40,317,044 bytes</title></circle>
-<circle class="raw" cx="601.8" cy="48.2" r="4"><title>2026-12-06 454c29c (main): raw 40,319,093 bytes</title></circle>
-<circle class="raw" cx="603.4" cy="47.9" r="4"><title>2026-12-06 a39d3e9 (main): raw 40,371,947 bytes</title></circle>
-<circle class="raw" cx="605.0" cy="47.9" r="4"><title>2026-12-06 f616811 (main): raw 40,371,947 bytes</title></circle>
-<circle class="raw" cx="606.6" cy="47.9" r="4"><title>2026-12-06 2c43ab5 (main): raw 40,372,373 bytes</title></circle>
-<circle class="raw" cx="608.2" cy="47.5" r="4"><title>2026-12-06 ab053dc (main): raw 40,467,418 bytes</title></circle>
-<circle class="raw" cx="609.8" cy="47.5" r="4"><title>2026-12-06 e7a5b82 (main): raw 40,467,418 bytes</title></circle>
-<circle class="raw" cx="611.3" cy="47.2" r="4"><title>2026-12-06 67d6268 (main): raw 40,513,831 bytes</title></circle>
-<circle class="raw" cx="612.9" cy="47.1" r="4"><title>2026-12-06 dd653e5 (main): raw 40,547,936 bytes</title></circle>
-<circle class="raw" cx="614.5" cy="47.1" r="4"><title>2026-12-06 001da97 (main): raw 40,547,936 bytes</title></circle>
-<circle class="raw" cx="616.1" cy="47.1" r="4"><title>2026-12-06 9cf7a2a (main): raw 40,547,936 bytes</title></circle>
-<circle class="raw" cx="617.7" cy="47.0" r="4"><title>2026-12-06 7463fbc (main): raw 40,558,554 bytes</title></circle>
-<circle class="raw" cx="619.3" cy="47.0" r="4"><title>2026-12-06 4e3889c (main): raw 40,564,620 bytes</title></circle>
-<circle class="raw" cx="620.8" cy="47.0" r="4"><title>2026-12-06 cc80695 (main): raw 40,562,460 bytes</title></circle>
-<circle class="raw" cx="622.4" cy="47.0" r="4"><title>2026-12-07 c0e9fbe (main): raw 40,562,431 bytes</title></circle>
-<circle class="raw" cx="624.0" cy="47.0" r="4"><title>2026-12-07 eeacd17 (main): raw 40,565,188 bytes</title></circle>
-<text class="ink" x="634.0" y="51.0">raw 38.69</text>
-<polyline class="gz line" points="56.0,234.8 57.6,230.8 59.2,230.6 60.7,230.4 62.3,230.6 63.9,230.4 65.5,230.4 67.1,230.4 68.7,230.4 70.2,230.3 71.8,230.3 73.4,230.2 75.0,230.2 76.6,230.1 78.2,230.1 79.7,230.1 81.3,230.0 82.9,229.9 84.5,229.9 86.1,229.5 87.6,229.5 89.2,229.5 90.8,228.4 92.4,228.4 94.0,228.1 95.6,228.0 97.1,228.0 98.7,227.8 100.3,227.8 101.9,227.8 103.5,227.8 105.0,227.8 106.6,227.7 108.2,227.7 109.8,227.7 111.4,227.7 113.0,227.7 114.5,227.6 116.1,227.5 117.7,227.4 119.3,227.2 120.9,227.2 122.5,227.2 124.0,226.9 125.6,226.9 127.2,226.8 128.8,226.8 130.4,226.4 131.9,222.7 133.5,222.7 135.1,222.7 136.7,222.7 138.3,222.7 139.9,222.6 141.4,222.5 143.0,222.4 144.6,222.1 146.2,221.8 147.8,221.8 149.3,216.9 150.9,216.9 152.5,216.5 154.1,216.1 155.7,216.0 157.3,216.0 158.8,215.0 160.4,214.7 162.0,214.7 163.6,214.7 165.2,214.6 166.8,214.6 168.3,214.6 169.9,214.6 171.5,214.6 173.1,213.7 174.7,213.5 176.2,213.5 177.8,213.5 179.4,213.4 181.0,213.4 182.6,213.3 184.2,212.7 185.7,212.7 187.3,212.7 188.9,212.7 190.5,212.7 192.1,212.7 193.6,212.7 195.2,212.6 196.8,212.6 198.4,212.6 200.0,212.5 201.6,212.5 203.1,212.5 204.7,212.5 206.3,212.5 207.9,212.1 209.5,212.1 211.1,212.1 212.6,212.1 214.2,212.1 215.8,212.1 217.4,212.2 219.0,211.9 220.5,211.9 222.1,212.0 223.7,211.8 225.3,211.8 226.9,211.8 228.5,211.9 230.0,211.9 231.6,211.9 233.2,211.9 234.8,211.9 236.4,211.6 237.9,211.6 239.5,211.6 241.1,211.6 242.7,211.6 244.3,211.6 245.9,211.5 247.4,211.5 249.0,211.5 250.6,211.1 252.2,211.1 253.8,211.1 255.4,211.1 256.9,211.1 258.5,211.1 260.1,211.1 261.7,211.1 263.3,211.1 264.8,211.1 266.4,211.1 268.0,211.1 269.6,211.1 271.2,210.8 272.8,210.8 274.3,210.8 275.9,210.2 277.5,209.4 279.1,209.4 280.7,209.4 282.3,209.4 283.8,209.4 285.4,209.3 287.0,209.3 288.6,209.1 290.2,209.1 291.7,208.5 293.3,208.5 294.9,208.5 296.5,208.4 298.1,208.4 299.7,208.4 301.2,208.4 302.8,208.4 304.4,208.4 306.0,208.4 307.6,208.4 309.1,208.0 310.7,208.0 312.3,208.0 313.9,208.0 315.5,208.0 317.1,207.0 318.6,206.6 320.2,206.6 321.8,206.6 323.4,206.6 325.0,206.6 326.6,206.6 328.1,206.6 329.7,206.6 331.3,206.6 332.9,206.6 334.5,206.6 336.0,206.5 337.6,206.5 339.2,206.1 340.8,206.1 342.4,206.1 344.0,206.1 345.5,206.1 347.1,206.1 348.7,206.1 350.3,206.1 351.9,206.1 353.4,206.1 355.0,206.1 356.6,206.1 358.2,206.1 359.8,206.1 361.4,206.1 362.9,206.1 364.5,206.1 366.1,206.1 367.7,206.1 369.3,206.1 370.9,205.8 372.4,205.8 374.0,205.8 375.6,205.8 377.2,205.8 378.8,205.8 380.3,205.8 381.9,205.7 383.5,205.7 385.1,205.7 386.7,205.7 388.3,205.7 389.8,205.7 391.4,205.7 393.0,205.1 394.6,205.1 396.2,204.8 397.7,204.8 399.3,204.8 400.9,204.7 402.5,204.7 404.1,204.7 405.7,204.7 407.2,204.7 408.8,204.4 410.4,204.4 412.0,204.4 413.6,204.4 415.2,204.4 416.7,204.2 418.3,204.2 419.9,204.2 421.5,203.9 423.1,203.9 424.6,203.9 426.2,203.6 427.8,203.6 429.4,203.6 431.0,203.6 432.6,203.6 434.1,203.6 435.7,203.5 437.3,203.4 438.9,203.4 440.5,203.4 442.1,202.8 443.6,202.8 445.2,202.8 446.8,202.8 448.4,202.8 450.0,202.6 451.5,202.5 453.1,202.5 454.7,202.5 456.3,202.4 457.9,202.3 459.5,202.3 461.0,202.3 462.6,202.3 464.2,202.0 465.8,201.5 467.4,201.5 468.9,201.5 470.5,201.5 472.1,201.4 473.7,201.4 475.3,201.4 476.9,201.3 478.4,201.2 480.0,201.0 481.6,201.0 483.2,201.0 484.8,201.0 486.4,200.9 487.9,200.7 489.5,200.7 491.1,200.2 492.7,200.1 494.3,200.1 495.8,200.1 497.4,200.1 499.0,200.1 500.6,199.9 502.2,199.9 503.8,199.8 505.3,199.8 506.9,199.5 508.5,199.4 510.1,199.3 511.7,198.9 513.2,198.9 514.8,198.8 516.4,198.8 518.0,198.8 519.6,198.8 521.2,198.8 522.7,198.8 524.3,198.8 525.9,198.7 527.5,198.7 529.1,198.5 530.7,198.2 532.2,198.2 533.8,198.2 535.4,198.1 537.0,198.0 538.6,196.8 540.1,196.7 541.7,196.7 543.3,196.7 544.9,196.7 546.5,196.7 548.1,196.1 549.6,196.1 551.2,196.1 552.8,196.1 554.4,196.1 556.0,196.1 557.5,196.1 559.1,196.1 560.7,196.1 562.3,196.1 563.9,196.1 565.5,196.1 567.0,192.6 568.6,192.6 570.2,192.6 571.8,192.6 573.4,192.6 575.0,192.6 576.5,192.6 578.1,192.6 579.7,191.3 581.3,191.3 582.9,191.2 584.4,191.2 586.0,191.2 587.6,190.9 589.2,190.9 590.8,190.8 592.4,189.2 593.9,186.5 595.5,186.5 597.1,186.2 598.7,186.1 600.3,186.1 601.8,186.1 603.4,186.0 605.0,186.0 606.6,186.0 608.2,185.9 609.8,185.9 611.3,185.8 612.9,185.8 614.5,185.8 616.1,185.8 617.7,185.7 619.3,185.7 620.8,185.7 622.4,185.7 624.0,185.7"/>
+<circle class="raw" cx="89.1" cy="184.4" r="4"><title>2026-10-27 b30718b (main): raw 13,380,269 bytes</title></circle>
+<circle class="raw" cx="90.7" cy="180.9" r="4"><title>2026-10-27 e3f48e4 (main): raw 14,059,581 bytes</title></circle>
+<circle class="raw" cx="92.3" cy="180.9" r="4"><title>2026-10-27 41ee911 (main): raw 14,064,244 bytes</title></circle>
+<circle class="raw" cx="93.9" cy="180.0" r="4"><title>2026-10-27 704eaab (main): raw 14,240,936 bytes</title></circle>
+<circle class="raw" cx="95.4" cy="179.9" r="4"><title>2026-10-27 ed98d6e (main): raw 14,265,958 bytes</title></circle>
+<circle class="raw" cx="97.0" cy="179.9" r="4"><title>2026-10-27 fd6baf5 (main): raw 14,265,958 bytes</title></circle>
+<circle class="raw" cx="98.6" cy="179.4" r="4"><title>2026-10-28 7068fc8 (main): raw 14,366,647 bytes</title></circle>
+<circle class="raw" cx="100.2" cy="179.4" r="4"><title>2026-10-28 da69bef (main): raw 14,366,647 bytes</title></circle>
+<circle class="raw" cx="101.8" cy="179.2" r="4"><title>2026-10-28 8494275 (main): raw 14,396,832 bytes</title></circle>
+<circle class="raw" cx="103.3" cy="179.2" r="4"><title>2026-10-29 5801a69 (main): raw 14,411,532 bytes</title></circle>
+<circle class="raw" cx="104.9" cy="179.2" r="4"><title>2026-10-29 439ccf3 (main): raw 14,411,546 bytes</title></circle>
+<circle class="raw" cx="106.5" cy="179.0" r="4"><title>2026-10-29 a8fa241 (main): raw 14,450,779 bytes</title></circle>
+<circle class="raw" cx="108.1" cy="179.0" r="4"><title>2026-10-29 3d883bb (main): raw 14,450,779 bytes</title></circle>
+<circle class="raw" cx="109.6" cy="179.0" r="4"><title>2026-10-29 faeb6f0 (main): raw 14,450,779 bytes</title></circle>
+<circle class="raw" cx="111.2" cy="179.0" r="4"><title>2026-10-29 d6df9c7 (main): raw 14,450,779 bytes</title></circle>
+<circle class="raw" cx="112.8" cy="179.0" r="4"><title>2026-10-29 db776a0 (main): raw 14,450,779 bytes</title></circle>
+<circle class="raw" cx="114.4" cy="178.6" r="4"><title>2026-10-30 6e3f913 (main): raw 14,529,447 bytes</title></circle>
+<circle class="raw" cx="116.0" cy="178.1" r="4"><title>2026-10-30 4cb8df3 (main): raw 14,614,406 bytes</title></circle>
+<circle class="raw" cx="117.5" cy="178.0" r="4"><title>2026-10-30 8043943 (main): raw 14,645,104 bytes</title></circle>
+<circle class="raw" cx="119.1" cy="177.4" r="4"><title>2026-10-30 3b58ab4 (main): raw 14,750,177 bytes</title></circle>
+<circle class="raw" cx="120.7" cy="177.4" r="4"><title>2026-10-30 abf845f (main): raw 14,755,669 bytes</title></circle>
+<circle class="raw" cx="122.3" cy="177.4" r="4"><title>2026-10-31 54c74cc (main): raw 14,755,669 bytes</title></circle>
+<circle class="raw" cx="123.8" cy="176.5" r="4"><title>2026-10-31 59595a9 (main): raw 14,927,427 bytes</title></circle>
+<circle class="raw" cx="125.4" cy="176.5" r="4"><title>2026-10-31 d8b79e6 (main): raw 14,927,427 bytes</title></circle>
+<circle class="raw" cx="127.0" cy="176.3" r="4"><title>2026-10-31 5ddddab (main): raw 14,980,819 bytes</title></circle>
+<circle class="raw" cx="128.6" cy="176.3" r="4"><title>2026-10-31 31abead (main): raw 14,980,819 bytes</title></circle>
+<circle class="raw" cx="130.2" cy="175.1" r="4"><title>2026-10-31 cfb204d (main): raw 15,217,217 bytes</title></circle>
+<circle class="raw" cx="131.7" cy="161.4" r="4"><title>2026-10-31 974867d (main): raw 17,917,155 bytes</title></circle>
+<circle class="raw" cx="133.3" cy="161.4" r="4"><title>2026-11-01 6497bb8 (main): raw 17,917,155 bytes</title></circle>
+<circle class="raw" cx="134.9" cy="161.4" r="4"><title>2026-11-01 b7b45fa (main): raw 17,917,155 bytes</title></circle>
+<circle class="raw" cx="136.5" cy="161.3" r="4"><title>2026-11-01 75d5493 (main): raw 17,951,378 bytes</title></circle>
+<circle class="raw" cx="138.0" cy="161.3" r="4"><title>2026-11-01 0e42d62 (main): raw 17,950,084 bytes</title></circle>
+<circle class="raw" cx="139.6" cy="161.0" r="4"><title>2026-11-01 c52d775 (main): raw 18,012,858 bytes</title></circle>
+<circle class="raw" cx="141.2" cy="160.6" r="4"><title>2026-11-01 2f12de8 (main): raw 18,082,658 bytes</title></circle>
+<circle class="raw" cx="142.8" cy="160.5" r="4"><title>2026-11-01 b218736 (main): raw 18,102,554 bytes</title></circle>
+<circle class="raw" cx="144.4" cy="159.6" r="4"><title>2026-11-01 d4ae045 (main): raw 18,275,146 bytes</title></circle>
+<circle class="raw" cx="145.9" cy="159.0" r="4"><title>2026-11-02 8a84e70 (main): raw 18,409,073 bytes</title></circle>
+<circle class="raw" cx="147.5" cy="159.0" r="4"><title>2026-11-02 595d18b (main): raw 18,409,073 bytes</title></circle>
+<circle class="raw" cx="149.1" cy="140.7" r="4"><title>2026-11-02 e77fb42 (main): raw 22,019,127 bytes</title></circle>
+<circle class="raw" cx="150.7" cy="140.7" r="4"><title>2026-11-02 105b981 (main): raw 22,019,127 bytes</title></circle>
+<circle class="raw" cx="152.2" cy="139.4" r="4"><title>2026-11-02 94f55ce (main): raw 22,269,412 bytes</title></circle>
+<circle class="raw" cx="153.8" cy="138.3" r="4"><title>2026-11-03 4ea207b (main): raw 22,493,785 bytes</title></circle>
+<circle class="raw" cx="155.4" cy="138.2" r="4"><title>2026-11-03 49716eb (main): raw 22,517,559 bytes</title></circle>
+<circle class="raw" cx="157.0" cy="138.1" r="4"><title>2026-11-03 f60a197 (main): raw 22,526,828 bytes</title></circle>
+<circle class="raw" cx="158.6" cy="134.4" r="4"><title>2026-11-03 850eca9 (main): raw 23,260,734 bytes</title></circle>
+<circle class="raw" cx="160.1" cy="133.4" r="4"><title>2026-11-03 70ca3c4 (main): raw 23,468,635 bytes</title></circle>
+<circle class="raw" cx="161.7" cy="133.4" r="4"><title>2026-11-03 903ba36 (main): raw 23,468,635 bytes</title></circle>
+<circle class="raw" cx="163.3" cy="133.4" r="4"><title>2026-11-03 bfff3f7 (main): raw 23,468,635 bytes</title></circle>
+<circle class="raw" cx="164.9" cy="133.2" r="4"><title>2026-11-03 ab5ee2d (main): raw 23,506,946 bytes</title></circle>
+<circle class="raw" cx="166.4" cy="133.2" r="4"><title>2026-11-04 e3c7f19 (main): raw 23,506,946 bytes</title></circle>
+<circle class="raw" cx="168.0" cy="133.2" r="4"><title>2026-11-04 9decd61 (main): raw 23,506,946 bytes</title></circle>
+<circle class="raw" cx="169.6" cy="133.2" r="4"><title>2026-11-04 5c9be54 (main): raw 23,506,946 bytes</title></circle>
+<circle class="raw" cx="171.2" cy="133.2" r="4"><title>2026-11-04 5009778 (main): raw 23,506,946 bytes</title></circle>
+<circle class="raw" cx="172.8" cy="129.9" r="4"><title>2026-11-04 caabb49 (main): raw 24,156,425 bytes</title></circle>
+<circle class="raw" cx="174.3" cy="129.1" r="4"><title>2026-11-04 d32a78b (main): raw 24,314,974 bytes</title></circle>
+<circle class="raw" cx="175.9" cy="129.1" r="4"><title>2026-11-04 9a4001a (main): raw 24,314,974 bytes</title></circle>
+<circle class="raw" cx="177.5" cy="129.1" r="4"><title>2026-11-04 72c5d27 (main): raw 24,314,974 bytes</title></circle>
+<circle class="raw" cx="179.1" cy="128.9" r="4"><title>2026-11-04 d1275c7 (main): raw 24,353,366 bytes</title></circle>
+<circle class="raw" cx="180.6" cy="128.9" r="4"><title>2026-11-04 ed68b00 (main): raw 24,353,366 bytes</title></circle>
+<circle class="raw" cx="182.2" cy="128.6" r="4"><title>2026-11-05 8dd8116 (main): raw 24,412,273 bytes</title></circle>
+<circle class="raw" cx="183.8" cy="126.5" r="4"><title>2026-11-05 cfe399a (main): raw 24,832,464 bytes</title></circle>
+<circle class="raw" cx="185.4" cy="126.5" r="4"><title>2026-11-05 8c68850 (main): raw 24,832,464 bytes</title></circle>
+<circle class="raw" cx="187.0" cy="126.5" r="4"><title>2026-11-05 b1b9d35 (main): raw 24,833,787 bytes</title></circle>
+<circle class="raw" cx="188.5" cy="126.5" r="4"><title>2026-11-05 94b5ceb (main): raw 24,838,608 bytes</title></circle>
+<circle class="raw" cx="190.1" cy="126.5" r="4"><title>2026-11-05 edf7e24 (main): raw 24,838,608 bytes</title></circle>
+<circle class="raw" cx="191.7" cy="126.5" r="4"><title>2026-11-05 21bc909 (main): raw 24,838,608 bytes</title></circle>
+<circle class="raw" cx="193.3" cy="126.4" r="4"><title>2026-11-05 9bb96c3 (main): raw 24,841,184 bytes</title></circle>
+<circle class="raw" cx="194.8" cy="126.4" r="4"><title>2026-11-05 dfd760f (main): raw 24,852,100 bytes</title></circle>
+<circle class="raw" cx="196.4" cy="126.4" r="4"><title>2026-11-06 fb2bc9b (main): raw 24,852,082 bytes</title></circle>
+<circle class="raw" cx="198.0" cy="126.4" r="4"><title>2026-11-06 a4ee1e5 (main): raw 24,852,082 bytes</title></circle>
+<circle class="raw" cx="199.6" cy="126.1" r="4"><title>2026-11-06 d27ad61 (main): raw 24,908,041 bytes</title></circle>
+<circle class="raw" cx="201.2" cy="126.1" r="4"><title>2026-11-06 bedbec0 (main): raw 24,908,041 bytes</title></circle>
+<circle class="raw" cx="202.7" cy="126.1" r="4"><title>2026-11-06 b0a0215 (main): raw 24,908,041 bytes</title></circle>
+<circle class="raw" cx="204.3" cy="126.1" r="4"><title>2026-11-06 5b3fb21 (main): raw 24,908,041 bytes</title></circle>
+<circle class="raw" cx="205.9" cy="125.9" r="4"><title>2026-11-06 a3b6eea (main): raw 24,942,856 bytes</title></circle>
+<circle class="raw" cx="207.5" cy="124.7" r="4"><title>2026-11-06 2f58d8d (main): raw 25,194,765 bytes</title></circle>
+<circle class="raw" cx="209.0" cy="124.7" r="4"><title>2026-11-06 b5a1cc4 (main): raw 25,194,765 bytes</title></circle>
+<circle class="raw" cx="210.6" cy="124.7" r="4"><title>2026-11-07 9ca3ebb (main): raw 25,194,765 bytes</title></circle>
+<circle class="raw" cx="212.2" cy="124.7" r="4"><title>2026-11-09 88560aa (main): raw 25,194,765 bytes</title></circle>
+<circle class="raw" cx="213.8" cy="124.7" r="4"><title>2026-11-09 23bc6c9 (main): raw 25,194,765 bytes</title></circle>
+<circle class="raw" cx="215.4" cy="124.7" r="4"><title>2026-11-09 6d06a75 (main): raw 25,194,765 bytes</title></circle>
+<circle class="raw" cx="216.9" cy="125.0" r="4"><title>2026-11-09 c48e3e1 (main): raw 25,121,949 bytes</title></circle>
+<circle class="raw" cx="218.5" cy="124.0" r="4"><title>2026-11-09 5903835 (main): raw 25,315,711 bytes</title></circle>
+<circle class="raw" cx="220.1" cy="124.0" r="4"><title>2026-11-09 98e10c8 (main): raw 25,315,711 bytes</title></circle>
+<circle class="raw" cx="221.7" cy="124.2" r="4"><title>2026-11-09 dabd827 (main): raw 25,287,717 bytes</title></circle>
+<circle class="raw" cx="223.2" cy="123.8" r="4"><title>2026-11-09 225228c (main): raw 25,367,278 bytes</title></circle>
+<circle class="raw" cx="224.8" cy="123.8" r="4"><title>2026-11-09 edc0281 (main): raw 25,367,278 bytes</title></circle>
+<circle class="raw" cx="226.4" cy="123.8" r="4"><title>2026-11-09 7b4d70d (main): raw 25,367,278 bytes</title></circle>
+<circle class="raw" cx="228.0" cy="124.0" r="4"><title>2026-11-09 fcc5223 (main): raw 25,318,229 bytes</title></circle>
+<circle class="raw" cx="229.6" cy="124.0" r="4"><title>2026-11-09 0ca5709 (main): raw 25,318,229 bytes</title></circle>
+<circle class="raw" cx="231.1" cy="124.0" r="4"><title>2026-11-10 168b27c (main): raw 25,316,564 bytes</title></circle>
+<circle class="raw" cx="232.7" cy="124.0" r="4"><title>2026-11-10 1dae910 (main): raw 25,332,600 bytes</title></circle>
+<circle class="raw" cx="234.3" cy="124.0" r="4"><title>2026-11-10 c37e4fc (main): raw 25,333,311 bytes</title></circle>
+<circle class="raw" cx="235.9" cy="123.1" r="4"><title>2026-11-10 ab64cdb (main): raw 25,498,254 bytes</title></circle>
+<circle class="raw" cx="237.4" cy="123.1" r="4"><title>2026-11-10 4e21245 (main): raw 25,498,254 bytes</title></circle>
+<circle class="raw" cx="239.0" cy="123.1" r="4"><title>2026-11-10 8087e11 (main): raw 25,498,254 bytes</title></circle>
+<circle class="raw" cx="240.6" cy="123.1" r="4"><title>2026-11-10 2acafb5 (main): raw 25,498,254 bytes</title></circle>
+<circle class="raw" cx="242.2" cy="123.1" r="4"><title>2026-11-10 8a9990e (main): raw 25,498,254 bytes</title></circle>
+<circle class="raw" cx="243.8" cy="123.1" r="4"><title>2026-11-10 3d935bd (main): raw 25,494,660 bytes</title></circle>
+<circle class="raw" cx="245.3" cy="122.9" r="4"><title>2026-11-10 09c68aa (main): raw 25,532,084 bytes</title></circle>
+<circle class="raw" cx="246.9" cy="122.9" r="4"><title>2026-11-11 aa3bdb2 (main): raw 25,532,084 bytes</title></circle>
+<circle class="raw" cx="248.5" cy="122.9" r="4"><title>2026-11-11 c56eb0e (main): raw 25,532,084 bytes</title></circle>
+<circle class="raw" cx="250.1" cy="121.8" r="4"><title>2026-11-11 8c1dceb (main): raw 25,765,154 bytes</title></circle>
+<circle class="raw" cx="251.6" cy="121.8" r="4"><title>2026-11-11 dc89020 (main): raw 25,765,154 bytes</title></circle>
+<circle class="raw" cx="253.2" cy="121.8" r="4"><title>2026-11-11 583dc76 (main): raw 25,765,154 bytes</title></circle>
+<circle class="raw" cx="254.8" cy="121.8" r="4"><title>2026-11-11 fa2ab40 (main): raw 25,763,956 bytes</title></circle>
+<circle class="raw" cx="256.4" cy="121.8" r="4"><title>2026-11-11 42935b2 (main): raw 25,763,956 bytes</title></circle>
+<circle class="raw" cx="258.0" cy="121.8" r="4"><title>2026-11-11 79c9687 (main): raw 25,763,956 bytes</title></circle>
+<circle class="raw" cx="259.5" cy="121.8" r="4"><title>2026-11-11 6ba61fb (main): raw 25,763,956 bytes</title></circle>
+<circle class="raw" cx="261.1" cy="121.8" r="4"><title>2026-11-11 e44a7bf (main): raw 25,763,956 bytes</title></circle>
+<circle class="raw" cx="262.7" cy="121.8" r="4"><title>2026-11-11 75971b3 (main): raw 25,763,956 bytes</title></circle>
+<circle class="raw" cx="264.3" cy="121.8" r="4"><title>2026-11-11 e73884a (main): raw 25,763,956 bytes</title></circle>
+<circle class="raw" cx="265.8" cy="121.8" r="4"><title>2026-11-11 3ff38b1 (main): raw 25,763,956 bytes</title></circle>
+<circle class="raw" cx="267.4" cy="121.8" r="4"><title>2026-11-11 dd31db0 (main): raw 25,763,956 bytes</title></circle>
+<circle class="raw" cx="269.0" cy="121.8" r="4"><title>2026-11-11 127a2d4 (main): raw 25,766,502 bytes</title></circle>
+<circle class="raw" cx="270.6" cy="121.0" r="4"><title>2026-11-11 02c4b1e (main): raw 25,909,220 bytes</title></circle>
+<circle class="raw" cx="272.2" cy="121.0" r="4"><title>2026-11-11 54f241c (main): raw 25,909,220 bytes</title></circle>
+<circle class="raw" cx="273.7" cy="121.0" r="4"><title>2026-11-11 c523363 (main): raw 25,909,220 bytes</title></circle>
+<circle class="raw" cx="275.3" cy="119.2" r="4"><title>2026-11-11 7adfd78 (main): raw 26,267,267 bytes</title></circle>
+<circle class="raw" cx="276.9" cy="117.1" r="4"><title>2026-11-12 0995779 (main): raw 26,693,802 bytes</title></circle>
+<circle class="raw" cx="278.5" cy="117.1" r="4"><title>2026-11-12 df059b9 (main): raw 26,693,802 bytes</title></circle>
+<circle class="raw" cx="280.0" cy="117.1" r="4"><title>2026-11-12 38b12b6 (main): raw 26,693,802 bytes</title></circle>
+<circle class="raw" cx="281.6" cy="117.1" r="4"><title>2026-11-12 cf02604 (main): raw 26,696,892 bytes</title></circle>
+<circle class="raw" cx="283.2" cy="117.1" r="4"><title>2026-11-12 7ab2fee (main): raw 26,689,102 bytes</title></circle>
+<circle class="raw" cx="284.8" cy="116.8" r="4"><title>2026-11-12 c0a7235 (main): raw 26,746,422 bytes</title></circle>
+<circle class="raw" cx="286.4" cy="116.8" r="4"><title>2026-11-12 4180767 (main): raw 26,746,422 bytes</title></circle>
+<circle class="raw" cx="287.9" cy="116.2" r="4"><title>2026-11-13 482ec37 (main): raw 26,862,580 bytes</title></circle>
+<circle class="raw" cx="289.5" cy="116.3" r="4"><title>2026-11-13 f782d79 (main): raw 26,841,434 bytes</title></circle>
+<circle class="raw" cx="291.1" cy="114.6" r="4"><title>2026-11-13 dfc6f87 (main): raw 27,177,648 bytes</title></circle>
+<circle class="raw" cx="292.7" cy="114.6" r="4"><title>2026-11-13 8dc2acb (main): raw 27,177,648 bytes</title></circle>
+<circle class="raw" cx="294.2" cy="114.6" r="4"><title>2026-11-13 c2bb524 (main): raw 27,177,648 bytes</title></circle>
+<circle class="raw" cx="295.8" cy="114.4" r="4"><title>2026-11-13 e213da8 (main): raw 27,221,470 bytes</title></circle>
+<circle class="raw" cx="297.4" cy="114.4" r="4"><title>2026-11-13 ac1f011 (main): raw 27,221,445 bytes</title></circle>
+<circle class="raw" cx="299.0" cy="114.4" r="4"><title>2026-11-14 b36e11a (main): raw 27,221,445 bytes</title></circle>
+<circle class="raw" cx="300.6" cy="114.4" r="4"><title>2026-11-14 bfcebee (main): raw 27,221,408 bytes</title></circle>
+<circle class="raw" cx="302.1" cy="114.4" r="4"><title>2026-11-15 a1506a1 (main): raw 27,221,408 bytes</title></circle>
+<circle class="raw" cx="303.7" cy="114.4" r="4"><title>2026-11-15 b0b8a2f (main): raw 27,221,408 bytes</title></circle>
+<circle class="raw" cx="305.3" cy="114.4" r="4"><title>2026-11-15 db7aa11 (main): raw 27,221,408 bytes</title></circle>
+<circle class="raw" cx="306.9" cy="114.4" r="4"><title>2026-11-15 f96657e (main): raw 27,221,408 bytes</title></circle>
+<circle class="raw" cx="308.4" cy="113.3" r="4"><title>2026-11-16 1b1e0da (main): raw 27,445,628 bytes</title></circle>
+<circle class="raw" cx="310.0" cy="113.3" r="4"><title>2026-11-16 79b481e (main): raw 27,445,628 bytes</title></circle>
+<circle class="raw" cx="311.6" cy="113.3" r="4"><title>2026-11-16 80beb8b (main): raw 27,445,628 bytes</title></circle>
+<circle class="raw" cx="313.2" cy="113.3" r="4"><title>2026-11-16 fb39e97 (main): raw 27,445,628 bytes</title></circle>
+<circle class="raw" cx="314.8" cy="113.2" r="4"><title>2026-11-17 3c223e8 (main): raw 27,461,124 bytes</title></circle>
+<circle class="raw" cx="316.3" cy="110.4" r="4"><title>2026-11-17 3587a70 (main): raw 28,014,187 bytes</title></circle>
+<circle class="raw" cx="317.9" cy="109.2" r="4"><title>2026-11-17 0b6e894 (main): raw 28,243,827 bytes</title></circle>
+<circle class="raw" cx="319.5" cy="109.2" r="4"><title>2026-11-17 0a07d48 (main): raw 28,243,827 bytes</title></circle>
+<circle class="raw" cx="321.1" cy="109.2" r="4"><title>2026-11-18 cd5a26b (main): raw 28,243,827 bytes</title></circle>
+<circle class="raw" cx="322.6" cy="109.2" r="4"><title>2026-11-18 f360ac2 (main): raw 28,243,827 bytes</title></circle>
+<circle class="raw" cx="324.2" cy="109.2" r="4"><title>2026-11-18 cf07970 (main): raw 28,260,884 bytes</title></circle>
+<circle class="raw" cx="325.8" cy="109.2" r="4"><title>2026-11-18 4e2aa97 (main): raw 28,260,884 bytes</title></circle>
+<circle class="raw" cx="327.4" cy="109.1" r="4"><title>2026-11-18 a85e8de (main): raw 28,268,719 bytes</title></circle>
+<circle class="raw" cx="329.0" cy="109.1" r="4"><title>2026-11-18 1a57c50 (main): raw 28,268,719 bytes</title></circle>
+<circle class="raw" cx="330.5" cy="109.1" r="4"><title>2026-11-18 7026b8e (main): raw 28,268,719 bytes</title></circle>
+<circle class="raw" cx="332.1" cy="109.1" r="4"><title>2026-11-18 91a7ab4 (main): raw 28,268,719 bytes</title></circle>
+<circle class="raw" cx="333.7" cy="109.1" r="4"><title>2026-11-18 ae96988 (main): raw 28,268,915 bytes</title></circle>
+<circle class="raw" cx="335.3" cy="109.0" r="4"><title>2026-11-18 cca91b7 (main): raw 28,300,568 bytes</title></circle>
+<circle class="raw" cx="336.8" cy="108.9" r="4"><title>2026-11-18 03e2600 (main): raw 28,301,897 bytes</title></circle>
+<circle class="raw" cx="338.4" cy="108.0" r="4"><title>2026-11-18 7ccab26 (main): raw 28,493,233 bytes</title></circle>
+<circle class="raw" cx="340.0" cy="108.0" r="4"><title>2026-11-18 41f608d (main): raw 28,493,233 bytes</title></circle>
+<circle class="raw" cx="341.6" cy="108.0" r="4"><title>2026-11-18 636c22a (main): raw 28,493,233 bytes</title></circle>
+<circle class="raw" cx="343.2" cy="108.0" r="4"><title>2026-11-18 dabef9f (main): raw 28,495,071 bytes</title></circle>
+<circle class="raw" cx="344.7" cy="107.9" r="4"><title>2026-11-19 4948006 (main): raw 28,500,833 bytes</title></circle>
+<circle class="raw" cx="346.3" cy="107.9" r="4"><title>2026-11-19 54a48f1 (main): raw 28,500,833 bytes</title></circle>
+<circle class="raw" cx="347.9" cy="107.9" r="4"><title>2026-11-19 217ab6e (main): raw 28,500,833 bytes</title></circle>
+<circle class="raw" cx="349.5" cy="107.9" r="4"><title>2026-11-19 5258676 (main): raw 28,500,833 bytes</title></circle>
+<circle class="raw" cx="351.0" cy="107.9" r="4"><title>2026-11-19 14b8e42 (main): raw 28,504,758 bytes</title></circle>
+<circle class="raw" cx="352.6" cy="107.9" r="4"><title>2026-11-19 38e35e0 (main): raw 28,504,758 bytes</title></circle>
+<circle class="raw" cx="354.2" cy="107.9" r="4"><title>2026-11-19 761ba7c (main): raw 28,504,758 bytes</title></circle>
+<circle class="raw" cx="355.8" cy="107.9" r="4"><title>2026-11-19 cb88dc3 (main): raw 28,504,758 bytes</title></circle>
+<circle class="raw" cx="357.4" cy="107.9" r="4"><title>2026-11-19 cd4a8fe (main): raw 28,504,758 bytes</title></circle>
+<circle class="raw" cx="358.9" cy="107.9" r="4"><title>2026-11-19 289b98b (main): raw 28,505,989 bytes</title></circle>
+<circle class="raw" cx="360.5" cy="107.9" r="4"><title>2026-11-19 7c289c5 (main): raw 28,505,989 bytes</title></circle>
+<circle class="raw" cx="362.1" cy="107.9" r="4"><title>2026-11-19 56f870e (main): raw 28,505,989 bytes</title></circle>
+<circle class="raw" cx="363.7" cy="107.9" r="4"><title>2026-11-19 88ce077 (main): raw 28,505,989 bytes</title></circle>
+<circle class="raw" cx="365.2" cy="107.9" r="4"><title>2026-11-19 070d71d (main): raw 28,505,961 bytes</title></circle>
+<circle class="raw" cx="366.8" cy="107.9" r="4"><title>2026-11-19 82adfcd (main): raw 28,505,961 bytes</title></circle>
+<circle class="raw" cx="368.4" cy="107.9" r="4"><title>2026-11-19 e3c6997 (main): raw 28,508,254 bytes</title></circle>
+<circle class="raw" cx="370.0" cy="107.0" r="4"><title>2026-11-19 d5f32a8 (main): raw 28,693,372 bytes</title></circle>
+<circle class="raw" cx="371.6" cy="107.0" r="4"><title>2026-11-19 42b02c1 (main): raw 28,693,372 bytes</title></circle>
+<circle class="raw" cx="373.1" cy="107.0" r="4"><title>2026-11-19 0f3ebd5 (main): raw 28,693,372 bytes</title></circle>
+<circle class="raw" cx="374.7" cy="107.0" r="4"><title>2026-11-19 9593d90 (main): raw 28,693,372 bytes</title></circle>
+<circle class="raw" cx="376.3" cy="107.0" r="4"><title>2026-11-19 9634014 (main): raw 28,693,372 bytes</title></circle>
+<circle class="raw" cx="377.9" cy="106.9" r="4"><title>2026-11-20 e672ded (main): raw 28,703,110 bytes</title></circle>
+<circle class="raw" cx="379.4" cy="106.9" r="4"><title>2026-11-20 585c87b (main): raw 28,703,110 bytes</title></circle>
+<circle class="raw" cx="381.0" cy="106.6" r="4"><title>2026-11-20 7bea084 (main): raw 28,776,008 bytes</title></circle>
+<circle class="raw" cx="382.6" cy="106.5" r="4"><title>2026-11-20 bfaeae2 (main): raw 28,777,804 bytes</title></circle>
+<circle class="raw" cx="384.2" cy="106.5" r="4"><title>2026-11-20 3e288c1 (main): raw 28,777,804 bytes</title></circle>
+<circle class="raw" cx="385.8" cy="106.5" r="4"><title>2026-11-20 35b77cd (main): raw 28,777,804 bytes</title></circle>
+<circle class="raw" cx="387.3" cy="106.5" r="4"><title>2026-11-20 673c445 (main): raw 28,778,429 bytes</title></circle>
+<circle class="raw" cx="388.9" cy="106.5" r="4"><title>2026-11-20 fb646b2 (main): raw 28,778,429 bytes</title></circle>
+<circle class="raw" cx="390.5" cy="106.5" r="4"><title>2026-11-20 3365fdb (main): raw 28,778,429 bytes</title></circle>
+<circle class="raw" cx="392.1" cy="105.0" r="4"><title>2026-11-20 8f2c61d (main): raw 29,092,612 bytes</title></circle>
+<circle class="raw" cx="393.6" cy="105.0" r="4"><title>2026-11-20 6ce419a (main): raw 29,092,612 bytes</title></circle>
+<circle class="raw" cx="395.2" cy="104.0" r="4"><title>2026-11-20 ee7ac51 (main): raw 29,276,789 bytes</title></circle>
+<circle class="raw" cx="396.8" cy="104.0" r="4"><title>2026-11-20 cf50e9f (main): raw 29,276,789 bytes</title></circle>
+<circle class="raw" cx="398.4" cy="104.0" r="4"><title>2026-11-20 4ab7f6e (main): raw 29,276,789 bytes</title></circle>
+<circle class="raw" cx="400.0" cy="103.6" r="4"><title>2026-11-21 3c93eae (main): raw 29,365,844 bytes</title></circle>
+<circle class="raw" cx="401.5" cy="103.6" r="4"><title>2026-11-21 6303dc1 (main): raw 29,365,844 bytes</title></circle>
+<circle class="raw" cx="403.1" cy="103.6" r="4"><title>2026-11-21 b0dd9ef (main): raw 29,365,844 bytes</title></circle>
+<circle class="raw" cx="404.7" cy="103.6" r="4"><title>2026-11-21 66e83e6 (main): raw 29,368,729 bytes</title></circle>
+<circle class="raw" cx="406.3" cy="103.6" r="4"><title>2026-11-23 af70b30 (main): raw 29,368,729 bytes</title></circle>
+<circle class="raw" cx="407.8" cy="102.6" r="4"><title>2026-11-23 15c6336 (main): raw 29,552,036 bytes</title></circle>
+<circle class="raw" cx="409.4" cy="102.6" r="4"><title>2026-11-23 1cd4f59 (main): raw 29,552,036 bytes</title></circle>
+<circle class="raw" cx="411.0" cy="102.6" r="4"><title>2026-11-23 930d099 (main): raw 29,552,103 bytes</title></circle>
+<circle class="raw" cx="412.6" cy="102.6" r="4"><title>2026-11-23 b260112 (main): raw 29,552,103 bytes</title></circle>
+<circle class="raw" cx="414.2" cy="102.6" r="4"><title>2026-11-23 858187f (main): raw 29,552,103 bytes</title></circle>
+<circle class="raw" cx="415.7" cy="102.1" r="4"><title>2026-11-23 086b80d (main): raw 29,655,258 bytes</title></circle>
+<circle class="raw" cx="417.3" cy="102.1" r="4"><title>2026-11-23 df896f4 (main): raw 29,655,258 bytes</title></circle>
+<circle class="raw" cx="418.9" cy="102.1" r="4"><title>2026-11-23 ba669e0 (main): raw 29,655,258 bytes</title></circle>
+<circle class="raw" cx="420.5" cy="101.0" r="4"><title>2026-11-23 6992e32 (main): raw 29,872,988 bytes</title></circle>
+<circle class="raw" cx="422.0" cy="101.0" r="4"><title>2026-11-23 1f574e5 (main): raw 29,872,988 bytes</title></circle>
+<circle class="raw" cx="423.6" cy="101.0" r="4"><title>2026-11-23 ff72c40 (main): raw 29,872,988 bytes</title></circle>
+<circle class="raw" cx="425.2" cy="100.3" r="4"><title>2026-11-24 4fdf384 (main): raw 30,003,242 bytes</title></circle>
+<circle class="raw" cx="426.8" cy="100.3" r="4"><title>2026-11-24 fc51778 (main): raw 30,003,242 bytes</title></circle>
+<circle class="raw" cx="428.4" cy="100.3" r="4"><title>2026-11-24 52961b1 (main): raw 30,003,242 bytes</title></circle>
+<circle class="raw" cx="429.9" cy="100.3" r="4"><title>2026-11-24 88e8056 (main): raw 30,021,843 bytes</title></circle>
+<circle class="raw" cx="431.5" cy="100.3" r="4"><title>2026-11-24 4f4dc85 (main): raw 30,021,843 bytes</title></circle>
+<circle class="raw" cx="433.1" cy="100.3" r="4"><title>2026-11-24 7d0e6a2 (main): raw 30,021,843 bytes</title></circle>
+<circle class="raw" cx="434.7" cy="100.1" r="4"><title>2026-11-24 96f3a67 (main): raw 30,051,800 bytes</title></circle>
+<circle class="raw" cx="436.2" cy="99.6" r="4"><title>2026-11-24 e08cae5 (main): raw 30,144,187 bytes</title></circle>
+<circle class="raw" cx="437.8" cy="99.6" r="4"><title>2026-11-24 f93a000 (main): raw 30,144,187 bytes</title></circle>
+<circle class="raw" cx="439.4" cy="99.6" r="4"><title>2026-11-24 8830632 (main): raw 30,153,987 bytes</title></circle>
+<circle class="raw" cx="441.0" cy="97.9" r="4"><title>2026-11-24 a1cd6e9 (main): raw 30,489,881 bytes</title></circle>
+<circle class="raw" cx="442.6" cy="97.9" r="4"><title>2026-11-24 522cb0e (main): raw 30,489,881 bytes</title></circle>
+<circle class="raw" cx="444.1" cy="97.9" r="4"><title>2026-11-24 9d11ad6 (main): raw 30,489,881 bytes</title></circle>
+<circle class="raw" cx="445.7" cy="97.9" r="4"><title>2026-11-24 adc686e (main): raw 30,489,881 bytes</title></circle>
+<circle class="raw" cx="447.3" cy="97.8" r="4"><title>2026-11-25 0aa0da3 (main): raw 30,498,454 bytes</title></circle>
+<circle class="raw" cx="448.9" cy="97.3" r="4"><title>2026-11-25 9a9b68c (main): raw 30,604,421 bytes</title></circle>
+<circle class="raw" cx="450.4" cy="97.0" r="4"><title>2026-11-25 73e751b (main): raw 30,662,816 bytes</title></circle>
+<circle class="raw" cx="452.0" cy="97.0" r="4"><title>2026-11-25 64b51ba (main): raw 30,662,816 bytes</title></circle>
+<circle class="raw" cx="453.6" cy="96.9" r="4"><title>2026-11-25 598a0b2 (main): raw 30,676,720 bytes</title></circle>
+<circle class="raw" cx="455.2" cy="96.8" r="4"><title>2026-11-25 5bb82ea (main): raw 30,705,486 bytes</title></circle>
+<circle class="raw" cx="456.8" cy="96.5" r="4"><title>2026-11-25 38612c8 (main): raw 30,773,909 bytes</title></circle>
+<circle class="raw" cx="458.3" cy="96.5" r="4"><title>2026-11-25 473836f (main): raw 30,773,909 bytes</title></circle>
+<circle class="raw" cx="459.9" cy="96.5" r="4"><title>2026-11-25 24abbe2 (main): raw 30,773,909 bytes</title></circle>
+<circle class="raw" cx="461.5" cy="96.5" r="4"><title>2026-11-25 2d41e94 (main): raw 30,773,909 bytes</title></circle>
+<circle class="raw" cx="463.1" cy="95.5" r="4"><title>2026-11-25 5d3a140 (main): raw 30,961,108 bytes</title></circle>
+<circle class="raw" cx="464.6" cy="93.8" r="4"><title>2026-11-25 02fedc5 (main): raw 31,296,548 bytes</title></circle>
+<circle class="raw" cx="466.2" cy="93.8" r="4"><title>2026-11-25 f06fd29 (main): raw 31,296,548 bytes</title></circle>
+<circle class="raw" cx="467.8" cy="93.8" r="4"><title>2026-11-25 0f52276 (main): raw 31,296,548 bytes</title></circle>
+<circle class="raw" cx="469.4" cy="93.8" r="4"><title>2026-11-25 7a1ceeb (main): raw 31,296,548 bytes</title></circle>
+<circle class="raw" cx="471.0" cy="93.7" r="4"><title>2026-11-25 f5799d0 (main): raw 31,324,378 bytes</title></circle>
+<circle class="raw" cx="472.5" cy="93.7" r="4"><title>2026-11-25 2acdf8d (main): raw 31,324,378 bytes</title></circle>
+<circle class="raw" cx="474.1" cy="93.6" r="4"><title>2026-11-26 3fe709e (main): raw 31,342,346 bytes</title></circle>
+<circle class="raw" cx="475.7" cy="93.4" r="4"><title>2026-11-26 42615dc (main): raw 31,381,122 bytes</title></circle>
+<circle class="raw" cx="477.3" cy="93.0" r="4"><title>2026-11-26 c7a85d6 (main): raw 31,449,842 bytes</title></circle>
+<circle class="raw" cx="478.8" cy="92.6" r="4"><title>2026-11-26 3e607cd (main): raw 31,532,273 bytes</title></circle>
+<circle class="raw" cx="480.4" cy="92.6" r="4"><title>2026-11-26 86913d1 (main): raw 31,536,167 bytes</title></circle>
+<circle class="raw" cx="482.0" cy="92.6" r="4"><title>2026-11-26 70719da (main): raw 31,536,167 bytes</title></circle>
+<circle class="raw" cx="483.6" cy="92.5" r="4"><title>2026-11-26 1192062 (main): raw 31,554,092 bytes</title></circle>
+<circle class="raw" cx="485.2" cy="92.5" r="4"><title>2026-11-26 d1a73cd (main): raw 31,560,563 bytes</title></circle>
+<circle class="raw" cx="486.7" cy="91.6" r="4"><title>2026-11-26 9e1320f (main): raw 31,724,498 bytes</title></circle>
+<circle class="raw" cx="488.3" cy="91.6" r="4"><title>2026-11-26 6a95763 (main): raw 31,724,498 bytes</title></circle>
+<circle class="raw" cx="489.9" cy="90.4" r="4"><title>2026-11-26 fd5c552 (main): raw 31,963,037 bytes</title></circle>
+<circle class="raw" cx="491.5" cy="90.4" r="4"><title>2026-11-26 2a25268 (main): raw 31,966,574 bytes</title></circle>
+<circle class="raw" cx="493.0" cy="90.4" r="4"><title>2026-11-26 223f165 (main): raw 31,966,574 bytes</title></circle>
+<circle class="raw" cx="494.6" cy="90.4" r="4"><title>2026-11-27 bb261ce (main): raw 31,966,574 bytes</title></circle>
+<circle class="raw" cx="496.2" cy="90.4" r="4"><title>2026-11-27 31c8e87 (main): raw 31,966,574 bytes</title></circle>
+<circle class="raw" cx="497.8" cy="90.4" r="4"><title>2026-11-27 b07eb49 (main): raw 31,966,574 bytes</title></circle>
+<circle class="raw" cx="499.4" cy="89.5" r="4"><title>2026-11-27 e0a47fa (main): raw 32,147,670 bytes</title></circle>
+<circle class="raw" cx="500.9" cy="89.5" r="4"><title>2026-11-27 ff363fe (main): raw 32,147,670 bytes</title></circle>
+<circle class="raw" cx="502.5" cy="89.2" r="4"><title>2026-11-27 f5f5896 (main): raw 32,214,680 bytes</title></circle>
+<circle class="raw" cx="504.1" cy="89.2" r="4"><title>2026-11-27 2fac3b7 (main): raw 32,214,670 bytes</title></circle>
+<circle class="raw" cx="505.7" cy="88.3" r="4"><title>2026-11-27 101c47e (main): raw 32,395,502 bytes</title></circle>
+<circle class="raw" cx="507.2" cy="87.8" r="4"><title>2026-11-27 e0629fd (main): raw 32,479,516 bytes</title></circle>
+<circle class="raw" cx="508.8" cy="87.7" r="4"><title>2026-11-27 e26524d (main): raw 32,511,455 bytes</title></circle>
+<circle class="raw" cx="510.4" cy="86.5" r="4"><title>2026-11-27 f439d61 (main): raw 32,739,443 bytes</title></circle>
+<circle class="raw" cx="512.0" cy="86.5" r="4"><title>2026-11-27 31a856d (main): raw 32,739,443 bytes</title></circle>
+<circle class="raw" cx="513.6" cy="86.1" r="4"><title>2026-11-28 483b20d (main): raw 32,814,478 bytes</title></circle>
+<circle class="raw" cx="515.1" cy="86.1" r="4"><title>2026-11-28 91e2b56 (main): raw 32,819,431 bytes</title></circle>
+<circle class="raw" cx="516.7" cy="86.1" r="4"><title>2026-11-28 5639ed5 (main): raw 32,819,786 bytes</title></circle>
+<circle class="raw" cx="518.3" cy="86.1" r="4"><title>2026-11-28 9d0b5d2 (main): raw 32,819,786 bytes</title></circle>
+<circle class="raw" cx="519.9" cy="86.1" r="4"><title>2026-11-28 4e962c6 (main): raw 32,819,786 bytes</title></circle>
+<circle class="raw" cx="521.4" cy="86.1" r="4"><title>2026-11-28 4ec24f7 (main): raw 32,819,786 bytes</title></circle>
+<circle class="raw" cx="523.0" cy="86.1" r="4"><title>2026-11-28 70df5b9 (main): raw 32,819,786 bytes</title></circle>
+<circle class="raw" cx="524.6" cy="85.9" r="4"><title>2026-11-28 811b100 (main): raw 32,857,287 bytes</title></circle>
+<circle class="raw" cx="526.2" cy="85.9" r="4"><title>2026-11-28 5587c0a (main): raw 32,871,803 bytes</title></circle>
+<circle class="raw" cx="527.8" cy="85.2" r="4"><title>2026-11-29 cc70dcb (main): raw 32,999,151 bytes</title></circle>
+<circle class="raw" cx="529.3" cy="84.1" r="4"><title>2026-11-29 b323e1c (main): raw 33,212,995 bytes</title></circle>
+<circle class="raw" cx="530.9" cy="84.1" r="4"><title>2026-11-29 ce39e2c (main): raw 33,212,995 bytes</title></circle>
+<circle class="raw" cx="532.5" cy="84.1" r="4"><title>2026-11-29 370a1d9 (main): raw 33,212,995 bytes</title></circle>
+<circle class="raw" cx="534.1" cy="84.1" r="4"><title>2026-11-29 5d5f775 (main): raw 33,223,332 bytes</title></circle>
+<circle class="raw" cx="535.6" cy="83.9" r="4"><title>2026-11-29 bfe1961 (main): raw 33,249,915 bytes</title></circle>
+<circle class="raw" cx="537.2" cy="80.3" r="4"><title>2026-11-29 187bb38 (main): raw 33,966,336 bytes</title></circle>
+<circle class="raw" cx="538.8" cy="80.1" r="4"><title>2026-11-29 11fbeb7 (main): raw 33,999,685 bytes</title></circle>
+<circle class="raw" cx="540.4" cy="80.1" r="4"><title>2026-11-29 6f4eafe (main): raw 33,999,685 bytes</title></circle>
+<circle class="raw" cx="542.0" cy="80.1" r="4"><title>2026-11-29 bc7aaf6 (main): raw 33,999,685 bytes</title></circle>
+<circle class="raw" cx="543.5" cy="80.1" r="4"><title>2026-11-29 991d416 (main): raw 34,005,751 bytes</title></circle>
+<circle class="raw" cx="545.1" cy="80.1" r="4"><title>2026-11-29 bd4fdf5 (main): raw 34,005,649 bytes</title></circle>
+<circle class="raw" cx="546.7" cy="78.4" r="4"><title>2026-11-30 0317b30 (main): raw 34,341,115 bytes</title></circle>
+<circle class="raw" cx="548.3" cy="78.4" r="4"><title>2026-11-30 b17d6ab (main): raw 34,341,115 bytes</title></circle>
+<circle class="raw" cx="549.8" cy="78.4" r="4"><title>2026-11-30 21a5643 (main): raw 34,349,690 bytes</title></circle>
+<circle class="raw" cx="551.4" cy="78.4" r="4"><title>2026-11-30 d89cc34 (main): raw 34,349,690 bytes</title></circle>
+<circle class="raw" cx="553.0" cy="78.4" r="4"><title>2026-11-30 9209c5d (main): raw 34,351,685 bytes</title></circle>
+<circle class="raw" cx="554.6" cy="78.3" r="4"><title>2026-11-30 2b6d44e (main): raw 34,373,366 bytes</title></circle>
+<circle class="raw" cx="556.2" cy="78.3" r="4"><title>2026-11-30 a735883 (main): raw 34,373,366 bytes</title></circle>
+<circle class="raw" cx="557.7" cy="78.3" r="4"><title>2026-11-30 3284aaf (main): raw 34,373,366 bytes</title></circle>
+<circle class="raw" cx="559.3" cy="78.3" r="4"><title>2026-12-01 fb5d179 (main): raw 34,373,366 bytes</title></circle>
+<circle class="raw" cx="560.9" cy="78.3" r="4"><title>2026-12-01 be9bc0a (main): raw 34,373,366 bytes</title></circle>
+<circle class="raw" cx="562.5" cy="78.3" r="4"><title>2026-12-01 2f1faf3 (main): raw 34,373,366 bytes</title></circle>
+<circle class="raw" cx="564.0" cy="78.3" r="4"><title>2026-12-01 525a8e4 (main): raw 34,373,366 bytes</title></circle>
+<circle class="raw" cx="565.6" cy="67.6" r="4"><title>2026-12-01 8a40120 (main): raw 36,491,454 bytes</title></circle>
+<circle class="raw" cx="567.2" cy="67.6" r="4"><title>2026-12-01 d10dee9 (main): raw 36,491,454 bytes</title></circle>
+<circle class="raw" cx="568.8" cy="67.6" r="4"><title>2026-12-03 44e9ebf (main): raw 36,491,454 bytes</title></circle>
+<circle class="raw" cx="570.4" cy="67.6" r="4"><title>2026-12-04 a36c89e (main): raw 36,491,454 bytes</title></circle>
+<circle class="raw" cx="571.9" cy="67.6" r="4"><title>2026-12-04 afb4500 (main): raw 36,491,454 bytes</title></circle>
+<circle class="raw" cx="573.5" cy="67.6" r="4"><title>2026-12-05 5e22791 (main): raw 36,491,454 bytes</title></circle>
+<circle class="raw" cx="575.1" cy="67.6" r="4"><title>2026-12-05 af399e6 (main): raw 36,491,454 bytes</title></circle>
+<circle class="raw" cx="576.7" cy="67.6" r="4"><title>2026-12-05 e6a973a (main): raw 36,491,713 bytes</title></circle>
+<circle class="raw" cx="578.2" cy="62.2" r="4"><title>2026-12-05 410d9d5 (main): raw 37,553,876 bytes</title></circle>
+<circle class="raw" cx="579.8" cy="62.2" r="4"><title>2026-12-05 eebc1af (main): raw 37,553,876 bytes</title></circle>
+<circle class="raw" cx="581.4" cy="62.2" r="4"><title>2026-12-05 2a28eb2 (main): raw 37,555,678 bytes</title></circle>
+<circle class="raw" cx="583.0" cy="62.2" r="4"><title>2026-12-05 a985343 (main): raw 37,555,678 bytes</title></circle>
+<circle class="raw" cx="584.6" cy="62.2" r="4"><title>2026-12-05 c0eae64 (main): raw 37,555,678 bytes</title></circle>
+<circle class="raw" cx="586.1" cy="61.2" r="4"><title>2026-12-05 56e7c90 (main): raw 37,748,343 bytes</title></circle>
+<circle class="raw" cx="587.7" cy="61.2" r="4"><title>2026-12-05 07cba20 (main): raw 37,748,343 bytes</title></circle>
+<circle class="raw" cx="589.3" cy="61.0" r="4"><title>2026-12-05 f2f6918 (main): raw 37,792,452 bytes</title></circle>
+<circle class="raw" cx="590.9" cy="56.6" r="4"><title>2026-12-05 4633e8c (main): raw 38,667,532 bytes</title></circle>
+<circle class="raw" cx="592.4" cy="49.3" r="4"><title>2026-12-05 2a53fad (main): raw 40,103,873 bytes</title></circle>
+<circle class="raw" cx="594.0" cy="49.3" r="4"><title>2026-12-05 01e54bf (main): raw 40,103,873 bytes</title></circle>
+<circle class="raw" cx="595.6" cy="48.3" r="4"><title>2026-12-05 2dadcca (main): raw 40,300,341 bytes</title></circle>
+<circle class="raw" cx="597.2" cy="48.2" r="4"><title>2026-12-05 f840d75 (main): raw 40,317,044 bytes</title></circle>
+<circle class="raw" cx="598.8" cy="48.2" r="4"><title>2026-12-06 9379a8a (main): raw 40,317,044 bytes</title></circle>
+<circle class="raw" cx="600.3" cy="48.2" r="4"><title>2026-12-06 454c29c (main): raw 40,319,093 bytes</title></circle>
+<circle class="raw" cx="601.9" cy="47.9" r="4"><title>2026-12-06 a39d3e9 (main): raw 40,371,947 bytes</title></circle>
+<circle class="raw" cx="603.5" cy="47.9" r="4"><title>2026-12-06 f616811 (main): raw 40,371,947 bytes</title></circle>
+<circle class="raw" cx="605.1" cy="47.9" r="4"><title>2026-12-06 2c43ab5 (main): raw 40,372,373 bytes</title></circle>
+<circle class="raw" cx="606.6" cy="47.5" r="4"><title>2026-12-06 ab053dc (main): raw 40,467,418 bytes</title></circle>
+<circle class="raw" cx="608.2" cy="47.5" r="4"><title>2026-12-06 e7a5b82 (main): raw 40,467,418 bytes</title></circle>
+<circle class="raw" cx="609.8" cy="47.2" r="4"><title>2026-12-06 67d6268 (main): raw 40,513,831 bytes</title></circle>
+<circle class="raw" cx="611.4" cy="47.1" r="4"><title>2026-12-06 dd653e5 (main): raw 40,547,936 bytes</title></circle>
+<circle class="raw" cx="613.0" cy="47.1" r="4"><title>2026-12-06 001da97 (main): raw 40,547,936 bytes</title></circle>
+<circle class="raw" cx="614.5" cy="47.1" r="4"><title>2026-12-06 9cf7a2a (main): raw 40,547,936 bytes</title></circle>
+<circle class="raw" cx="616.1" cy="47.0" r="4"><title>2026-12-06 7463fbc (main): raw 40,558,554 bytes</title></circle>
+<circle class="raw" cx="617.7" cy="47.0" r="4"><title>2026-12-06 4e3889c (main): raw 40,564,620 bytes</title></circle>
+<circle class="raw" cx="619.3" cy="47.0" r="4"><title>2026-12-06 cc80695 (main): raw 40,562,460 bytes</title></circle>
+<circle class="raw" cx="620.8" cy="47.0" r="4"><title>2026-12-07 c0e9fbe (main): raw 40,562,431 bytes</title></circle>
+<circle class="raw" cx="622.4" cy="47.0" r="4"><title>2026-12-07 eeacd17 (main): raw 40,565,188 bytes</title></circle>
+<circle class="raw" cx="624.0" cy="46.4" r="4"><title>2026-12-07 7aca5c0 (main): raw 40,676,580 bytes</title></circle>
+<text class="ink" x="634.0" y="50.4">raw 38.79</text>
+<polyline class="gz line" points="56.0,234.8 57.6,230.8 59.2,230.6 60.7,230.4 62.3,230.6 63.9,230.4 65.5,230.4 67.0,230.4 68.6,230.4 70.2,230.3 71.8,230.3 73.4,230.2 74.9,230.2 76.5,230.1 78.1,230.1 79.7,230.1 81.2,230.0 82.8,229.9 84.4,229.9 86.0,229.5 87.6,229.5 89.1,229.5 90.7,228.4 92.3,228.4 93.9,228.1 95.4,228.0 97.0,228.0 98.6,227.8 100.2,227.8 101.8,227.8 103.3,227.8 104.9,227.8 106.5,227.7 108.1,227.7 109.6,227.7 111.2,227.7 112.8,227.7 114.4,227.6 116.0,227.5 117.5,227.4 119.1,227.2 120.7,227.2 122.3,227.2 123.8,226.9 125.4,226.9 127.0,226.8 128.6,226.8 130.2,226.4 131.7,222.7 133.3,222.7 134.9,222.7 136.5,222.7 138.0,222.7 139.6,222.6 141.2,222.5 142.8,222.4 144.4,222.1 145.9,221.8 147.5,221.8 149.1,216.9 150.7,216.9 152.2,216.5 153.8,216.1 155.4,216.0 157.0,216.0 158.6,215.0 160.1,214.7 161.7,214.7 163.3,214.7 164.9,214.6 166.4,214.6 168.0,214.6 169.6,214.6 171.2,214.6 172.8,213.7 174.3,213.5 175.9,213.5 177.5,213.5 179.1,213.4 180.6,213.4 182.2,213.3 183.8,212.7 185.4,212.7 187.0,212.7 188.5,212.7 190.1,212.7 191.7,212.7 193.3,212.7 194.8,212.6 196.4,212.6 198.0,212.6 199.6,212.5 201.2,212.5 202.7,212.5 204.3,212.5 205.9,212.5 207.5,212.1 209.0,212.1 210.6,212.1 212.2,212.1 213.8,212.1 215.4,212.1 216.9,212.2 218.5,211.9 220.1,211.9 221.7,212.0 223.2,211.8 224.8,211.8 226.4,211.8 228.0,211.9 229.6,211.9 231.1,211.9 232.7,211.9 234.3,211.9 235.9,211.6 237.4,211.6 239.0,211.6 240.6,211.6 242.2,211.6 243.8,211.6 245.3,211.5 246.9,211.5 248.5,211.5 250.1,211.1 251.6,211.1 253.2,211.1 254.8,211.1 256.4,211.1 258.0,211.1 259.5,211.1 261.1,211.1 262.7,211.1 264.3,211.1 265.8,211.1 267.4,211.1 269.0,211.1 270.6,210.8 272.2,210.8 273.7,210.8 275.3,210.2 276.9,209.4 278.5,209.4 280.0,209.4 281.6,209.4 283.2,209.4 284.8,209.3 286.4,209.3 287.9,209.1 289.5,209.1 291.1,208.5 292.7,208.5 294.2,208.5 295.8,208.4 297.4,208.4 299.0,208.4 300.6,208.4 302.1,208.4 303.7,208.4 305.3,208.4 306.9,208.4 308.4,208.0 310.0,208.0 311.6,208.0 313.2,208.0 314.8,208.0 316.3,207.0 317.9,206.6 319.5,206.6 321.1,206.6 322.6,206.6 324.2,206.6 325.8,206.6 327.4,206.6 329.0,206.6 330.5,206.6 332.1,206.6 333.7,206.6 335.3,206.5 336.8,206.5 338.4,206.1 340.0,206.1 341.6,206.1 343.2,206.1 344.7,206.1 346.3,206.1 347.9,206.1 349.5,206.1 351.0,206.1 352.6,206.1 354.2,206.1 355.8,206.1 357.4,206.1 358.9,206.1 360.5,206.1 362.1,206.1 363.7,206.1 365.2,206.1 366.8,206.1 368.4,206.1 370.0,205.8 371.6,205.8 373.1,205.8 374.7,205.8 376.3,205.8 377.9,205.8 379.4,205.8 381.0,205.7 382.6,205.7 384.2,205.7 385.8,205.7 387.3,205.7 388.9,205.7 390.5,205.7 392.1,205.1 393.6,205.1 395.2,204.8 396.8,204.8 398.4,204.8 400.0,204.7 401.5,204.7 403.1,204.7 404.7,204.7 406.3,204.7 407.8,204.4 409.4,204.4 411.0,204.4 412.6,204.4 414.2,204.4 415.7,204.2 417.3,204.2 418.9,204.2 420.5,203.9 422.0,203.9 423.6,203.9 425.2,203.6 426.8,203.6 428.4,203.6 429.9,203.6 431.5,203.6 433.1,203.6 434.7,203.5 436.2,203.4 437.8,203.4 439.4,203.4 441.0,202.8 442.6,202.8 444.1,202.8 445.7,202.8 447.3,202.8 448.9,202.6 450.4,202.5 452.0,202.5 453.6,202.5 455.2,202.4 456.8,202.3 458.3,202.3 459.9,202.3 461.5,202.3 463.1,202.0 464.6,201.5 466.2,201.5 467.8,201.5 469.4,201.5 471.0,201.4 472.5,201.4 474.1,201.4 475.7,201.3 477.3,201.2 478.8,201.0 480.4,201.0 482.0,201.0 483.6,201.0 485.2,200.9 486.7,200.7 488.3,200.7 489.9,200.2 491.5,200.1 493.0,200.1 494.6,200.1 496.2,200.1 497.8,200.1 499.4,199.9 500.9,199.9 502.5,199.8 504.1,199.8 505.7,199.5 507.2,199.4 508.8,199.3 510.4,198.9 512.0,198.9 513.6,198.8 515.1,198.8 516.7,198.8 518.3,198.8 519.9,198.8 521.4,198.8 523.0,198.8 524.6,198.7 526.2,198.7 527.8,198.5 529.3,198.2 530.9,198.2 532.5,198.2 534.1,198.1 535.6,198.0 537.2,196.8 538.8,196.7 540.4,196.7 542.0,196.7 543.5,196.7 545.1,196.7 546.7,196.1 548.3,196.1 549.8,196.1 551.4,196.1 553.0,196.1 554.6,196.1 556.2,196.1 557.7,196.1 559.3,196.1 560.9,196.1 562.5,196.1 564.0,196.1 565.6,192.6 567.2,192.6 568.8,192.6 570.4,192.6 571.9,192.6 573.5,192.6 575.1,192.6 576.7,192.6 578.2,191.3 579.8,191.3 581.4,191.2 583.0,191.2 584.6,191.2 586.1,190.9 587.7,190.9 589.3,190.8 590.9,189.2 592.4,186.5 594.0,186.5 595.6,186.2 597.2,186.1 598.8,186.1 600.3,186.1 601.9,186.0 603.5,186.0 605.1,186.0 606.6,185.9 608.2,185.9 609.8,185.8 611.4,185.8 613.0,185.8 614.5,185.8 616.1,185.7 617.7,185.7 619.3,185.7 620.8,185.7 622.4,185.7 624.0,185.5"/>
 <circle class="gz" cx="56.0" cy="234.8" r="4"><title>2026-10-20 4ece1b1 (main): gzip -9 3,405,489 bytes</title></circle>
 <circle class="gz" cx="57.6" cy="230.8" r="4"><title>2026-10-24 3ff03cf (main): gzip -9 4,202,645 bytes</title></circle>
 <circle class="gz hollow" cx="59.2" cy="230.6" r="4"><title>2026-10-24 5cb7a0a (story/text-kerning): gzip -9 4,227,451 bytes</title></circle>
@@ -430,358 +431,359 @@
 <circle class="gz" cx="62.3" cy="230.6" r="4"><title>2026-10-24 29a258c (main): gzip -9 4,232,978 bytes</title></circle>
 <circle class="gz" cx="63.9" cy="230.4" r="4"><title>2026-10-25 63aa7d1 (main): gzip -9 4,275,845 bytes</title></circle>
 <circle class="gz" cx="65.5" cy="230.4" r="4"><title>2026-10-25 d3204ba (main): gzip -9 4,275,705 bytes</title></circle>
-<circle class="gz" cx="67.1" cy="230.4" r="4"><title>2026-10-25 cd9a835 (main): gzip -9 4,275,705 bytes</title></circle>
-<circle class="gz" cx="68.7" cy="230.4" r="4"><title>2026-10-25 6be85ac (main): gzip -9 4,275,705 bytes</title></circle>
+<circle class="gz" cx="67.0" cy="230.4" r="4"><title>2026-10-25 cd9a835 (main): gzip -9 4,275,705 bytes</title></circle>
+<circle class="gz" cx="68.6" cy="230.4" r="4"><title>2026-10-25 6be85ac (main): gzip -9 4,275,705 bytes</title></circle>
 <circle class="gz" cx="70.2" cy="230.3" r="4"><title>2026-10-25 d979b24 (main): gzip -9 4,295,831 bytes</title></circle>
 <circle class="gz" cx="71.8" cy="230.3" r="4"><title>2026-10-25 7046e12 (main): gzip -9 4,295,831 bytes</title></circle>
 <circle class="gz" cx="73.4" cy="230.2" r="4"><title>2026-10-26 6374518 (main): gzip -9 4,308,490 bytes</title></circle>
-<circle class="gz" cx="75.0" cy="230.2" r="4"><title>2026-10-26 a1ccf09 (main): gzip -9 4,308,490 bytes</title></circle>
-<circle class="gz" cx="76.6" cy="230.1" r="4"><title>2026-10-26 ee0f2ab (main): gzip -9 4,328,804 bytes</title></circle>
-<circle class="gz" cx="78.2" cy="230.1" r="4"><title>2026-10-26 8f2e4f3 (main): gzip -9 4,328,804 bytes</title></circle>
+<circle class="gz" cx="74.9" cy="230.2" r="4"><title>2026-10-26 a1ccf09 (main): gzip -9 4,308,490 bytes</title></circle>
+<circle class="gz" cx="76.5" cy="230.1" r="4"><title>2026-10-26 ee0f2ab (main): gzip -9 4,328,804 bytes</title></circle>
+<circle class="gz" cx="78.1" cy="230.1" r="4"><title>2026-10-26 8f2e4f3 (main): gzip -9 4,328,804 bytes</title></circle>
 <circle class="gz" cx="79.7" cy="230.1" r="4"><title>2026-10-26 99eb1c7 (main): gzip -9 4,328,804 bytes</title></circle>
-<circle class="gz" cx="81.3" cy="230.0" r="4"><title>2026-10-26 cf0865c (main): gzip -9 4,343,306 bytes</title></circle>
-<circle class="gz" cx="82.9" cy="229.9" r="4"><title>2026-10-26 4219c87 (main): gzip -9 4,363,343 bytes</title></circle>
-<circle class="gz" cx="84.5" cy="229.9" r="4"><title>2026-10-26 8b3628b (main): gzip -9 4,366,095 bytes</title></circle>
-<circle class="gz" cx="86.1" cy="229.5" r="4"><title>2026-10-26 d5e3a0b (main): gzip -9 4,442,173 bytes</title></circle>
+<circle class="gz" cx="81.2" cy="230.0" r="4"><title>2026-10-26 cf0865c (main): gzip -9 4,343,306 bytes</title></circle>
+<circle class="gz" cx="82.8" cy="229.9" r="4"><title>2026-10-26 4219c87 (main): gzip -9 4,363,343 bytes</title></circle>
+<circle class="gz" cx="84.4" cy="229.9" r="4"><title>2026-10-26 8b3628b (main): gzip -9 4,366,095 bytes</title></circle>
+<circle class="gz" cx="86.0" cy="229.5" r="4"><title>2026-10-26 d5e3a0b (main): gzip -9 4,442,173 bytes</title></circle>
 <circle class="gz" cx="87.6" cy="229.5" r="4"><title>2026-10-27 53dd79d (main): gzip -9 4,442,173 bytes</title></circle>
-<circle class="gz" cx="89.2" cy="229.5" r="4"><title>2026-10-27 b30718b (main): gzip -9 4,443,005 bytes</title></circle>
-<circle class="gz" cx="90.8" cy="228.4" r="4"><title>2026-10-27 e3f48e4 (main): gzip -9 4,672,553 bytes</title></circle>
-<circle class="gz" cx="92.4" cy="228.4" r="4"><title>2026-10-27 41ee911 (main): gzip -9 4,674,174 bytes</title></circle>
-<circle class="gz" cx="94.0" cy="228.1" r="4"><title>2026-10-27 704eaab (main): gzip -9 4,735,673 bytes</title></circle>
-<circle class="gz" cx="95.6" cy="228.0" r="4"><title>2026-10-27 ed98d6e (main): gzip -9 4,745,475 bytes</title></circle>
-<circle class="gz" cx="97.1" cy="228.0" r="4"><title>2026-10-27 fd6baf5 (main): gzip -9 4,745,475 bytes</title></circle>
-<circle class="gz" cx="98.7" cy="227.8" r="4"><title>2026-10-28 7068fc8 (main): gzip -9 4,783,587 bytes</title></circle>
-<circle class="gz" cx="100.3" cy="227.8" r="4"><title>2026-10-28 da69bef (main): gzip -9 4,783,587 bytes</title></circle>
-<circle class="gz" cx="101.9" cy="227.8" r="4"><title>2026-10-28 8494275 (main): gzip -9 4,794,704 bytes</title></circle>
-<circle class="gz" cx="103.5" cy="227.8" r="4"><title>2026-10-29 5801a69 (main): gzip -9 4,797,193 bytes</title></circle>
-<circle class="gz" cx="105.0" cy="227.8" r="4"><title>2026-10-29 439ccf3 (main): gzip -9 4,797,027 bytes</title></circle>
-<circle class="gz" cx="106.6" cy="227.7" r="4"><title>2026-10-29 a8fa241 (main): gzip -9 4,799,148 bytes</title></circle>
-<circle class="gz" cx="108.2" cy="227.7" r="4"><title>2026-10-29 3d883bb (main): gzip -9 4,799,148 bytes</title></circle>
-<circle class="gz" cx="109.8" cy="227.7" r="4"><title>2026-10-29 faeb6f0 (main): gzip -9 4,799,148 bytes</title></circle>
-<circle class="gz" cx="111.4" cy="227.7" r="4"><title>2026-10-29 d6df9c7 (main): gzip -9 4,799,148 bytes</title></circle>
-<circle class="gz" cx="113.0" cy="227.7" r="4"><title>2026-10-29 db776a0 (main): gzip -9 4,799,148 bytes</title></circle>
-<circle class="gz" cx="114.5" cy="227.6" r="4"><title>2026-10-30 6e3f913 (main): gzip -9 4,827,992 bytes</title></circle>
-<circle class="gz" cx="116.1" cy="227.5" r="4"><title>2026-10-30 4cb8df3 (main): gzip -9 4,856,290 bytes</title></circle>
-<circle class="gz" cx="117.7" cy="227.4" r="4"><title>2026-10-30 8043943 (main): gzip -9 4,868,842 bytes</title></circle>
-<circle class="gz" cx="119.3" cy="227.2" r="4"><title>2026-10-30 3b58ab4 (main): gzip -9 4,904,685 bytes</title></circle>
-<circle class="gz" cx="120.9" cy="227.2" r="4"><title>2026-10-30 abf845f (main): gzip -9 4,906,498 bytes</title></circle>
-<circle class="gz" cx="122.5" cy="227.2" r="4"><title>2026-10-31 54c74cc (main): gzip -9 4,906,498 bytes</title></circle>
-<circle class="gz" cx="124.0" cy="226.9" r="4"><title>2026-10-31 59595a9 (main): gzip -9 4,962,984 bytes</title></circle>
-<circle class="gz" cx="125.6" cy="226.9" r="4"><title>2026-10-31 d8b79e6 (main): gzip -9 4,962,984 bytes</title></circle>
-<circle class="gz" cx="127.2" cy="226.8" r="4"><title>2026-10-31 5ddddab (main): gzip -9 4,982,197 bytes</title></circle>
-<circle class="gz" cx="128.8" cy="226.8" r="4"><title>2026-10-31 31abead (main): gzip -9 4,982,197 bytes</title></circle>
-<circle class="gz" cx="130.4" cy="226.4" r="4"><title>2026-10-31 cfb204d (main): gzip -9 5,057,735 bytes</title></circle>
-<circle class="gz" cx="131.9" cy="222.7" r="4"><title>2026-10-31 974867d (main): gzip -9 5,789,917 bytes</title></circle>
-<circle class="gz" cx="133.5" cy="222.7" r="4"><title>2026-11-01 6497bb8 (main): gzip -9 5,789,917 bytes</title></circle>
-<circle class="gz" cx="135.1" cy="222.7" r="4"><title>2026-11-01 b7b45fa (main): gzip -9 5,789,917 bytes</title></circle>
-<circle class="gz" cx="136.7" cy="222.7" r="4"><title>2026-11-01 75d5493 (main): gzip -9 5,799,770 bytes</title></circle>
-<circle class="gz" cx="138.3" cy="222.7" r="4"><title>2026-11-01 0e42d62 (main): gzip -9 5,799,870 bytes</title></circle>
-<circle class="gz" cx="139.9" cy="222.6" r="4"><title>2026-11-01 c52d775 (main): gzip -9 5,822,601 bytes</title></circle>
-<circle class="gz" cx="141.4" cy="222.5" r="4"><title>2026-11-01 2f12de8 (main): gzip -9 5,845,024 bytes</title></circle>
-<circle class="gz" cx="143.0" cy="222.4" r="4"><title>2026-11-01 b218736 (main): gzip -9 5,853,359 bytes</title></circle>
-<circle class="gz" cx="144.6" cy="222.1" r="4"><title>2026-11-01 d4ae045 (main): gzip -9 5,917,273 bytes</title></circle>
-<circle class="gz" cx="146.2" cy="221.8" r="4"><title>2026-11-02 8a84e70 (main): gzip -9 5,966,834 bytes</title></circle>
-<circle class="gz" cx="147.8" cy="221.8" r="4"><title>2026-11-02 595d18b (main): gzip -9 5,966,834 bytes</title></circle>
-<circle class="gz" cx="149.3" cy="216.9" r="4"><title>2026-11-02 e77fb42 (main): gzip -9 6,945,656 bytes</title></circle>
-<circle class="gz" cx="150.9" cy="216.9" r="4"><title>2026-11-02 105b981 (main): gzip -9 6,945,656 bytes</title></circle>
-<circle class="gz" cx="152.5" cy="216.5" r="4"><title>2026-11-02 94f55ce (main): gzip -9 7,033,132 bytes</title></circle>
-<circle class="gz" cx="154.1" cy="216.1" r="4"><title>2026-11-03 4ea207b (main): gzip -9 7,103,450 bytes</title></circle>
-<circle class="gz" cx="155.7" cy="216.0" r="4"><title>2026-11-03 49716eb (main): gzip -9 7,112,645 bytes</title></circle>
-<circle class="gz" cx="157.3" cy="216.0" r="4"><title>2026-11-03 f60a197 (main): gzip -9 7,117,190 bytes</title></circle>
-<circle class="gz" cx="158.8" cy="215.0" r="4"><title>2026-11-03 850eca9 (main): gzip -9 7,321,673 bytes</title></circle>
-<circle class="gz" cx="160.4" cy="214.7" r="4"><title>2026-11-03 70ca3c4 (main): gzip -9 7,380,911 bytes</title></circle>
-<circle class="gz" cx="162.0" cy="214.7" r="4"><title>2026-11-03 903ba36 (main): gzip -9 7,380,911 bytes</title></circle>
-<circle class="gz" cx="163.6" cy="214.7" r="4"><title>2026-11-03 bfff3f7 (main): gzip -9 7,380,911 bytes</title></circle>
-<circle class="gz" cx="165.2" cy="214.6" r="4"><title>2026-11-03 ab5ee2d (main): gzip -9 7,396,551 bytes</title></circle>
-<circle class="gz" cx="166.8" cy="214.6" r="4"><title>2026-11-04 e3c7f19 (main): gzip -9 7,396,551 bytes</title></circle>
-<circle class="gz" cx="168.3" cy="214.6" r="4"><title>2026-11-04 9decd61 (main): gzip -9 7,396,551 bytes</title></circle>
-<circle class="gz" cx="169.9" cy="214.6" r="4"><title>2026-11-04 5c9be54 (main): gzip -9 7,396,551 bytes</title></circle>
-<circle class="gz" cx="171.5" cy="214.6" r="4"><title>2026-11-04 5009778 (main): gzip -9 7,396,551 bytes</title></circle>
-<circle class="gz" cx="173.1" cy="213.7" r="4"><title>2026-11-04 caabb49 (main): gzip -9 7,585,532 bytes</title></circle>
-<circle class="gz" cx="174.7" cy="213.5" r="4"><title>2026-11-04 d32a78b (main): gzip -9 7,624,743 bytes</title></circle>
-<circle class="gz" cx="176.2" cy="213.5" r="4"><title>2026-11-04 9a4001a (main): gzip -9 7,624,743 bytes</title></circle>
-<circle class="gz" cx="177.8" cy="213.5" r="4"><title>2026-11-04 72c5d27 (main): gzip -9 7,624,743 bytes</title></circle>
-<circle class="gz" cx="179.4" cy="213.4" r="4"><title>2026-11-04 d1275c7 (main): gzip -9 7,640,072 bytes</title></circle>
-<circle class="gz" cx="181.0" cy="213.4" r="4"><title>2026-11-04 ed68b00 (main): gzip -9 7,640,072 bytes</title></circle>
-<circle class="gz" cx="182.6" cy="213.3" r="4"><title>2026-11-05 8dd8116 (main): gzip -9 7,658,725 bytes</title></circle>
-<circle class="gz" cx="184.2" cy="212.7" r="4"><title>2026-11-05 cfe399a (main): gzip -9 7,777,558 bytes</title></circle>
-<circle class="gz" cx="185.7" cy="212.7" r="4"><title>2026-11-05 8c68850 (main): gzip -9 7,777,558 bytes</title></circle>
-<circle class="gz" cx="187.3" cy="212.7" r="4"><title>2026-11-05 b1b9d35 (main): gzip -9 7,779,627 bytes</title></circle>
-<circle class="gz" cx="188.9" cy="212.7" r="4"><title>2026-11-05 94b5ceb (main): gzip -9 7,780,962 bytes</title></circle>
-<circle class="gz" cx="190.5" cy="212.7" r="4"><title>2026-11-05 edf7e24 (main): gzip -9 7,780,962 bytes</title></circle>
-<circle class="gz" cx="192.1" cy="212.7" r="4"><title>2026-11-05 21bc909 (main): gzip -9 7,780,962 bytes</title></circle>
-<circle class="gz" cx="193.6" cy="212.7" r="4"><title>2026-11-05 9bb96c3 (main): gzip -9 7,782,347 bytes</title></circle>
-<circle class="gz" cx="195.2" cy="212.6" r="4"><title>2026-11-05 dfd760f (main): gzip -9 7,787,348 bytes</title></circle>
-<circle class="gz" cx="196.8" cy="212.6" r="4"><title>2026-11-06 fb2bc9b (main): gzip -9 7,786,941 bytes</title></circle>
-<circle class="gz" cx="198.4" cy="212.6" r="4"><title>2026-11-06 a4ee1e5 (main): gzip -9 7,786,941 bytes</title></circle>
-<circle class="gz" cx="200.0" cy="212.5" r="4"><title>2026-11-06 d27ad61 (main): gzip -9 7,808,767 bytes</title></circle>
-<circle class="gz" cx="201.6" cy="212.5" r="4"><title>2026-11-06 bedbec0 (main): gzip -9 7,808,767 bytes</title></circle>
-<circle class="gz" cx="203.1" cy="212.5" r="4"><title>2026-11-06 b0a0215 (main): gzip -9 7,808,767 bytes</title></circle>
-<circle class="gz" cx="204.7" cy="212.5" r="4"><title>2026-11-06 5b3fb21 (main): gzip -9 7,808,767 bytes</title></circle>
-<circle class="gz" cx="206.3" cy="212.5" r="4"><title>2026-11-06 a3b6eea (main): gzip -9 7,823,375 bytes</title></circle>
-<circle class="gz" cx="207.9" cy="212.1" r="4"><title>2026-11-06 2f58d8d (main): gzip -9 7,890,346 bytes</title></circle>
-<circle class="gz" cx="209.5" cy="212.1" r="4"><title>2026-11-06 b5a1cc4 (main): gzip -9 7,890,346 bytes</title></circle>
-<circle class="gz" cx="211.1" cy="212.1" r="4"><title>2026-11-07 9ca3ebb (main): gzip -9 7,890,346 bytes</title></circle>
-<circle class="gz" cx="212.6" cy="212.1" r="4"><title>2026-11-09 88560aa (main): gzip -9 7,890,346 bytes</title></circle>
-<circle class="gz" cx="214.2" cy="212.1" r="4"><title>2026-11-09 23bc6c9 (main): gzip -9 7,890,346 bytes</title></circle>
-<circle class="gz" cx="215.8" cy="212.1" r="4"><title>2026-11-09 6d06a75 (main): gzip -9 7,890,346 bytes</title></circle>
-<circle class="gz" cx="217.4" cy="212.2" r="4"><title>2026-11-09 c48e3e1 (main): gzip -9 7,874,679 bytes</title></circle>
-<circle class="gz" cx="219.0" cy="211.9" r="4"><title>2026-11-09 5903835 (main): gzip -9 7,932,885 bytes</title></circle>
-<circle class="gz" cx="220.5" cy="211.9" r="4"><title>2026-11-09 98e10c8 (main): gzip -9 7,932,885 bytes</title></circle>
-<circle class="gz" cx="222.1" cy="212.0" r="4"><title>2026-11-09 dabd827 (main): gzip -9 7,923,289 bytes</title></circle>
-<circle class="gz" cx="223.7" cy="211.8" r="4"><title>2026-11-09 225228c (main): gzip -9 7,951,314 bytes</title></circle>
-<circle class="gz" cx="225.3" cy="211.8" r="4"><title>2026-11-09 edc0281 (main): gzip -9 7,951,314 bytes</title></circle>
-<circle class="gz" cx="226.9" cy="211.8" r="4"><title>2026-11-09 7b4d70d (main): gzip -9 7,951,314 bytes</title></circle>
-<circle class="gz" cx="228.5" cy="211.9" r="4"><title>2026-11-09 fcc5223 (main): gzip -9 7,933,734 bytes</title></circle>
-<circle class="gz" cx="230.0" cy="211.9" r="4"><title>2026-11-09 0ca5709 (main): gzip -9 7,933,734 bytes</title></circle>
-<circle class="gz" cx="231.6" cy="211.9" r="4"><title>2026-11-10 168b27c (main): gzip -9 7,933,611 bytes</title></circle>
-<circle class="gz" cx="233.2" cy="211.9" r="4"><title>2026-11-10 1dae910 (main): gzip -9 7,939,068 bytes</title></circle>
-<circle class="gz" cx="234.8" cy="211.9" r="4"><title>2026-11-10 c37e4fc (main): gzip -9 7,939,050 bytes</title></circle>
-<circle class="gz" cx="236.4" cy="211.6" r="4"><title>2026-11-10 ab64cdb (main): gzip -9 7,993,651 bytes</title></circle>
-<circle class="gz" cx="237.9" cy="211.6" r="4"><title>2026-11-10 4e21245 (main): gzip -9 7,993,651 bytes</title></circle>
-<circle class="gz" cx="239.5" cy="211.6" r="4"><title>2026-11-10 8087e11 (main): gzip -9 7,993,651 bytes</title></circle>
-<circle class="gz" cx="241.1" cy="211.6" r="4"><title>2026-11-10 2acafb5 (main): gzip -9 7,993,651 bytes</title></circle>
-<circle class="gz" cx="242.7" cy="211.6" r="4"><title>2026-11-10 8a9990e (main): gzip -9 7,993,651 bytes</title></circle>
-<circle class="gz" cx="244.3" cy="211.6" r="4"><title>2026-11-10 3d935bd (main): gzip -9 7,993,144 bytes</title></circle>
-<circle class="gz" cx="245.9" cy="211.5" r="4"><title>2026-11-10 09c68aa (main): gzip -9 8,005,798 bytes</title></circle>
-<circle class="gz" cx="247.4" cy="211.5" r="4"><title>2026-11-11 aa3bdb2 (main): gzip -9 8,005,798 bytes</title></circle>
-<circle class="gz" cx="249.0" cy="211.5" r="4"><title>2026-11-11 c56eb0e (main): gzip -9 8,005,798 bytes</title></circle>
-<circle class="gz" cx="250.6" cy="211.1" r="4"><title>2026-11-11 8c1dceb (main): gzip -9 8,099,587 bytes</title></circle>
-<circle class="gz" cx="252.2" cy="211.1" r="4"><title>2026-11-11 dc89020 (main): gzip -9 8,099,587 bytes</title></circle>
-<circle class="gz" cx="253.8" cy="211.1" r="4"><title>2026-11-11 583dc76 (main): gzip -9 8,099,587 bytes</title></circle>
-<circle class="gz" cx="255.4" cy="211.1" r="4"><title>2026-11-11 fa2ab40 (main): gzip -9 8,099,142 bytes</title></circle>
-<circle class="gz" cx="256.9" cy="211.1" r="4"><title>2026-11-11 42935b2 (main): gzip -9 8,099,142 bytes</title></circle>
-<circle class="gz" cx="258.5" cy="211.1" r="4"><title>2026-11-11 79c9687 (main): gzip -9 8,099,142 bytes</title></circle>
-<circle class="gz" cx="260.1" cy="211.1" r="4"><title>2026-11-11 6ba61fb (main): gzip -9 8,099,142 bytes</title></circle>
-<circle class="gz" cx="261.7" cy="211.1" r="4"><title>2026-11-11 e44a7bf (main): gzip -9 8,099,142 bytes</title></circle>
-<circle class="gz" cx="263.3" cy="211.1" r="4"><title>2026-11-11 75971b3 (main): gzip -9 8,099,142 bytes</title></circle>
-<circle class="gz" cx="264.8" cy="211.1" r="4"><title>2026-11-11 e73884a (main): gzip -9 8,099,142 bytes</title></circle>
-<circle class="gz" cx="266.4" cy="211.1" r="4"><title>2026-11-11 3ff38b1 (main): gzip -9 8,099,142 bytes</title></circle>
-<circle class="gz" cx="268.0" cy="211.1" r="4"><title>2026-11-11 dd31db0 (main): gzip -9 8,099,142 bytes</title></circle>
-<circle class="gz" cx="269.6" cy="211.1" r="4"><title>2026-11-11 127a2d4 (main): gzip -9 8,098,324 bytes</title></circle>
-<circle class="gz" cx="271.2" cy="210.8" r="4"><title>2026-11-11 02c4b1e (main): gzip -9 8,147,901 bytes</title></circle>
-<circle class="gz" cx="272.8" cy="210.8" r="4"><title>2026-11-11 54f241c (main): gzip -9 8,147,901 bytes</title></circle>
-<circle class="gz" cx="274.3" cy="210.8" r="4"><title>2026-11-11 c523363 (main): gzip -9 8,147,901 bytes</title></circle>
-<circle class="gz" cx="275.9" cy="210.2" r="4"><title>2026-11-11 7adfd78 (main): gzip -9 8,277,536 bytes</title></circle>
-<circle class="gz" cx="277.5" cy="209.4" r="4"><title>2026-11-12 0995779 (main): gzip -9 8,426,019 bytes</title></circle>
-<circle class="gz" cx="279.1" cy="209.4" r="4"><title>2026-11-12 df059b9 (main): gzip -9 8,426,019 bytes</title></circle>
-<circle class="gz" cx="280.7" cy="209.4" r="4"><title>2026-11-12 38b12b6 (main): gzip -9 8,426,019 bytes</title></circle>
-<circle class="gz" cx="282.3" cy="209.4" r="4"><title>2026-11-12 cf02604 (main): gzip -9 8,428,245 bytes</title></circle>
-<circle class="gz" cx="283.8" cy="209.4" r="4"><title>2026-11-12 7ab2fee (main): gzip -9 8,428,517 bytes</title></circle>
-<circle class="gz" cx="285.4" cy="209.3" r="4"><title>2026-11-12 c0a7235 (main): gzip -9 8,449,440 bytes</title></circle>
-<circle class="gz" cx="287.0" cy="209.3" r="4"><title>2026-11-12 4180767 (main): gzip -9 8,449,440 bytes</title></circle>
-<circle class="gz" cx="288.6" cy="209.1" r="4"><title>2026-11-13 482ec37 (main): gzip -9 8,494,320 bytes</title></circle>
-<circle class="gz" cx="290.2" cy="209.1" r="4"><title>2026-11-13 f782d79 (main): gzip -9 8,486,326 bytes</title></circle>
-<circle class="gz" cx="291.7" cy="208.5" r="4"><title>2026-11-13 dfc6f87 (main): gzip -9 8,604,229 bytes</title></circle>
-<circle class="gz" cx="293.3" cy="208.5" r="4"><title>2026-11-13 8dc2acb (main): gzip -9 8,604,229 bytes</title></circle>
-<circle class="gz" cx="294.9" cy="208.5" r="4"><title>2026-11-13 c2bb524 (main): gzip -9 8,604,229 bytes</title></circle>
-<circle class="gz" cx="296.5" cy="208.4" r="4"><title>2026-11-13 e213da8 (main): gzip -9 8,616,586 bytes</title></circle>
-<circle class="gz" cx="298.1" cy="208.4" r="4"><title>2026-11-13 ac1f011 (main): gzip -9 8,617,013 bytes</title></circle>
-<circle class="gz" cx="299.7" cy="208.4" r="4"><title>2026-11-14 b36e11a (main): gzip -9 8,617,013 bytes</title></circle>
-<circle class="gz" cx="301.2" cy="208.4" r="4"><title>2026-11-14 bfcebee (main): gzip -9 8,617,238 bytes</title></circle>
-<circle class="gz" cx="302.8" cy="208.4" r="4"><title>2026-11-15 a1506a1 (main): gzip -9 8,617,238 bytes</title></circle>
-<circle class="gz" cx="304.4" cy="208.4" r="4"><title>2026-11-15 b0b8a2f (main): gzip -9 8,617,238 bytes</title></circle>
-<circle class="gz" cx="306.0" cy="208.4" r="4"><title>2026-11-15 db7aa11 (main): gzip -9 8,617,238 bytes</title></circle>
-<circle class="gz" cx="307.6" cy="208.4" r="4"><title>2026-11-15 f96657e (main): gzip -9 8,617,238 bytes</title></circle>
-<circle class="gz" cx="309.1" cy="208.0" r="4"><title>2026-11-16 1b1e0da (main): gzip -9 8,697,690 bytes</title></circle>
-<circle class="gz" cx="310.7" cy="208.0" r="4"><title>2026-11-16 79b481e (main): gzip -9 8,697,690 bytes</title></circle>
-<circle class="gz" cx="312.3" cy="208.0" r="4"><title>2026-11-16 80beb8b (main): gzip -9 8,697,690 bytes</title></circle>
-<circle class="gz" cx="313.9" cy="208.0" r="4"><title>2026-11-16 fb39e97 (main): gzip -9 8,697,690 bytes</title></circle>
-<circle class="gz" cx="315.5" cy="208.0" r="4"><title>2026-11-17 3c223e8 (main): gzip -9 8,709,117 bytes</title></circle>
-<circle class="gz" cx="317.1" cy="207.0" r="4"><title>2026-11-17 3587a70 (main): gzip -9 8,904,229 bytes</title></circle>
-<circle class="gz" cx="318.6" cy="206.6" r="4"><title>2026-11-17 0b6e894 (main): gzip -9 8,982,072 bytes</title></circle>
-<circle class="gz" cx="320.2" cy="206.6" r="4"><title>2026-11-17 0a07d48 (main): gzip -9 8,982,072 bytes</title></circle>
-<circle class="gz" cx="321.8" cy="206.6" r="4"><title>2026-11-18 cd5a26b (main): gzip -9 8,982,072 bytes</title></circle>
-<circle class="gz" cx="323.4" cy="206.6" r="4"><title>2026-11-18 f360ac2 (main): gzip -9 8,982,072 bytes</title></circle>
-<circle class="gz" cx="325.0" cy="206.6" r="4"><title>2026-11-18 cf07970 (main): gzip -9 8,988,975 bytes</title></circle>
-<circle class="gz" cx="326.6" cy="206.6" r="4"><title>2026-11-18 4e2aa97 (main): gzip -9 8,988,975 bytes</title></circle>
-<circle class="gz" cx="328.1" cy="206.6" r="4"><title>2026-11-18 a85e8de (main): gzip -9 8,989,907 bytes</title></circle>
-<circle class="gz" cx="329.7" cy="206.6" r="4"><title>2026-11-18 1a57c50 (main): gzip -9 8,989,907 bytes</title></circle>
-<circle class="gz" cx="331.3" cy="206.6" r="4"><title>2026-11-18 7026b8e (main): gzip -9 8,989,907 bytes</title></circle>
-<circle class="gz" cx="332.9" cy="206.6" r="4"><title>2026-11-18 91a7ab4 (main): gzip -9 8,989,907 bytes</title></circle>
-<circle class="gz" cx="334.5" cy="206.6" r="4"><title>2026-11-18 ae96988 (main): gzip -9 8,990,326 bytes</title></circle>
-<circle class="gz" cx="336.0" cy="206.5" r="4"><title>2026-11-18 cca91b7 (main): gzip -9 8,999,553 bytes</title></circle>
-<circle class="gz" cx="337.6" cy="206.5" r="4"><title>2026-11-18 03e2600 (main): gzip -9 9,000,411 bytes</title></circle>
-<circle class="gz" cx="339.2" cy="206.1" r="4"><title>2026-11-18 7ccab26 (main): gzip -9 9,073,300 bytes</title></circle>
-<circle class="gz" cx="340.8" cy="206.1" r="4"><title>2026-11-18 41f608d (main): gzip -9 9,073,300 bytes</title></circle>
-<circle class="gz" cx="342.4" cy="206.1" r="4"><title>2026-11-18 636c22a (main): gzip -9 9,073,300 bytes</title></circle>
-<circle class="gz" cx="344.0" cy="206.1" r="4"><title>2026-11-18 dabef9f (main): gzip -9 9,074,782 bytes</title></circle>
-<circle class="gz" cx="345.5" cy="206.1" r="4"><title>2026-11-19 4948006 (main): gzip -9 9,077,187 bytes</title></circle>
-<circle class="gz" cx="347.1" cy="206.1" r="4"><title>2026-11-19 54a48f1 (main): gzip -9 9,077,187 bytes</title></circle>
-<circle class="gz" cx="348.7" cy="206.1" r="4"><title>2026-11-19 217ab6e (main): gzip -9 9,077,187 bytes</title></circle>
-<circle class="gz" cx="350.3" cy="206.1" r="4"><title>2026-11-19 5258676 (main): gzip -9 9,077,187 bytes</title></circle>
-<circle class="gz" cx="351.9" cy="206.1" r="4"><title>2026-11-19 14b8e42 (main): gzip -9 9,078,127 bytes</title></circle>
-<circle class="gz" cx="353.4" cy="206.1" r="4"><title>2026-11-19 38e35e0 (main): gzip -9 9,078,127 bytes</title></circle>
-<circle class="gz" cx="355.0" cy="206.1" r="4"><title>2026-11-19 761ba7c (main): gzip -9 9,078,127 bytes</title></circle>
-<circle class="gz" cx="356.6" cy="206.1" r="4"><title>2026-11-19 cb88dc3 (main): gzip -9 9,078,127 bytes</title></circle>
-<circle class="gz" cx="358.2" cy="206.1" r="4"><title>2026-11-19 cd4a8fe (main): gzip -9 9,078,127 bytes</title></circle>
-<circle class="gz" cx="359.8" cy="206.1" r="4"><title>2026-11-19 289b98b (main): gzip -9 9,079,017 bytes</title></circle>
-<circle class="gz" cx="361.4" cy="206.1" r="4"><title>2026-11-19 7c289c5 (main): gzip -9 9,079,017 bytes</title></circle>
-<circle class="gz" cx="362.9" cy="206.1" r="4"><title>2026-11-19 56f870e (main): gzip -9 9,079,017 bytes</title></circle>
-<circle class="gz" cx="364.5" cy="206.1" r="4"><title>2026-11-19 88ce077 (main): gzip -9 9,079,017 bytes</title></circle>
-<circle class="gz" cx="366.1" cy="206.1" r="4"><title>2026-11-19 070d71d (main): gzip -9 9,078,867 bytes</title></circle>
-<circle class="gz" cx="367.7" cy="206.1" r="4"><title>2026-11-19 82adfcd (main): gzip -9 9,078,867 bytes</title></circle>
-<circle class="gz" cx="369.3" cy="206.1" r="4"><title>2026-11-19 e3c6997 (main): gzip -9 9,080,167 bytes</title></circle>
-<circle class="gz" cx="370.9" cy="205.8" r="4"><title>2026-11-19 d5f32a8 (main): gzip -9 9,140,286 bytes</title></circle>
-<circle class="gz" cx="372.4" cy="205.8" r="4"><title>2026-11-19 42b02c1 (main): gzip -9 9,140,286 bytes</title></circle>
-<circle class="gz" cx="374.0" cy="205.8" r="4"><title>2026-11-19 0f3ebd5 (main): gzip -9 9,140,286 bytes</title></circle>
-<circle class="gz" cx="375.6" cy="205.8" r="4"><title>2026-11-19 9593d90 (main): gzip -9 9,140,286 bytes</title></circle>
-<circle class="gz" cx="377.2" cy="205.8" r="4"><title>2026-11-19 9634014 (main): gzip -9 9,140,286 bytes</title></circle>
-<circle class="gz" cx="378.8" cy="205.8" r="4"><title>2026-11-20 e672ded (main): gzip -9 9,142,723 bytes</title></circle>
-<circle class="gz" cx="380.3" cy="205.8" r="4"><title>2026-11-20 585c87b (main): gzip -9 9,142,723 bytes</title></circle>
-<circle class="gz" cx="381.9" cy="205.7" r="4"><title>2026-11-20 7bea084 (main): gzip -9 9,167,736 bytes</title></circle>
-<circle class="gz" cx="383.5" cy="205.7" r="4"><title>2026-11-20 bfaeae2 (main): gzip -9 9,168,415 bytes</title></circle>
-<circle class="gz" cx="385.1" cy="205.7" r="4"><title>2026-11-20 3e288c1 (main): gzip -9 9,168,415 bytes</title></circle>
-<circle class="gz" cx="386.7" cy="205.7" r="4"><title>2026-11-20 35b77cd (main): gzip -9 9,168,415 bytes</title></circle>
-<circle class="gz" cx="388.3" cy="205.7" r="4"><title>2026-11-20 673c445 (main): gzip -9 9,167,688 bytes</title></circle>
-<circle class="gz" cx="389.8" cy="205.7" r="4"><title>2026-11-20 fb646b2 (main): gzip -9 9,167,688 bytes</title></circle>
-<circle class="gz" cx="391.4" cy="205.7" r="4"><title>2026-11-20 3365fdb (main): gzip -9 9,167,688 bytes</title></circle>
-<circle class="gz" cx="393.0" cy="205.1" r="4"><title>2026-11-20 8f2c61d (main): gzip -9 9,275,787 bytes</title></circle>
-<circle class="gz" cx="394.6" cy="205.1" r="4"><title>2026-11-20 6ce419a (main): gzip -9 9,275,787 bytes</title></circle>
-<circle class="gz" cx="396.2" cy="204.8" r="4"><title>2026-11-20 ee7ac51 (main): gzip -9 9,333,075 bytes</title></circle>
-<circle class="gz" cx="397.7" cy="204.8" r="4"><title>2026-11-20 cf50e9f (main): gzip -9 9,333,075 bytes</title></circle>
-<circle class="gz" cx="399.3" cy="204.8" r="4"><title>2026-11-20 4ab7f6e (main): gzip -9 9,333,075 bytes</title></circle>
-<circle class="gz" cx="400.9" cy="204.7" r="4"><title>2026-11-21 3c93eae (main): gzip -9 9,367,574 bytes</title></circle>
-<circle class="gz" cx="402.5" cy="204.7" r="4"><title>2026-11-21 6303dc1 (main): gzip -9 9,367,574 bytes</title></circle>
-<circle class="gz" cx="404.1" cy="204.7" r="4"><title>2026-11-21 b0dd9ef (main): gzip -9 9,367,574 bytes</title></circle>
-<circle class="gz" cx="405.7" cy="204.7" r="4"><title>2026-11-21 66e83e6 (main): gzip -9 9,367,316 bytes</title></circle>
-<circle class="gz" cx="407.2" cy="204.7" r="4"><title>2026-11-23 af70b30 (main): gzip -9 9,367,316 bytes</title></circle>
-<circle class="gz" cx="408.8" cy="204.4" r="4"><title>2026-11-23 15c6336 (main): gzip -9 9,426,785 bytes</title></circle>
-<circle class="gz" cx="410.4" cy="204.4" r="4"><title>2026-11-23 1cd4f59 (main): gzip -9 9,426,785 bytes</title></circle>
-<circle class="gz" cx="412.0" cy="204.4" r="4"><title>2026-11-23 930d099 (main): gzip -9 9,426,969 bytes</title></circle>
-<circle class="gz" cx="413.6" cy="204.4" r="4"><title>2026-11-23 b260112 (main): gzip -9 9,426,969 bytes</title></circle>
-<circle class="gz" cx="415.2" cy="204.4" r="4"><title>2026-11-23 858187f (main): gzip -9 9,426,969 bytes</title></circle>
-<circle class="gz" cx="416.7" cy="204.2" r="4"><title>2026-11-23 086b80d (main): gzip -9 9,456,169 bytes</title></circle>
-<circle class="gz" cx="418.3" cy="204.2" r="4"><title>2026-11-23 df896f4 (main): gzip -9 9,456,169 bytes</title></circle>
-<circle class="gz" cx="419.9" cy="204.2" r="4"><title>2026-11-23 ba669e0 (main): gzip -9 9,456,169 bytes</title></circle>
-<circle class="gz" cx="421.5" cy="203.9" r="4"><title>2026-11-23 6992e32 (main): gzip -9 9,525,316 bytes</title></circle>
-<circle class="gz" cx="423.1" cy="203.9" r="4"><title>2026-11-23 1f574e5 (main): gzip -9 9,525,316 bytes</title></circle>
-<circle class="gz" cx="424.6" cy="203.9" r="4"><title>2026-11-23 ff72c40 (main): gzip -9 9,525,316 bytes</title></circle>
-<circle class="gz" cx="426.2" cy="203.6" r="4"><title>2026-11-24 4fdf384 (main): gzip -9 9,571,539 bytes</title></circle>
-<circle class="gz" cx="427.8" cy="203.6" r="4"><title>2026-11-24 fc51778 (main): gzip -9 9,571,539 bytes</title></circle>
-<circle class="gz" cx="429.4" cy="203.6" r="4"><title>2026-11-24 52961b1 (main): gzip -9 9,571,539 bytes</title></circle>
-<circle class="gz" cx="431.0" cy="203.6" r="4"><title>2026-11-24 88e8056 (main): gzip -9 9,577,876 bytes</title></circle>
-<circle class="gz" cx="432.6" cy="203.6" r="4"><title>2026-11-24 4f4dc85 (main): gzip -9 9,577,876 bytes</title></circle>
-<circle class="gz" cx="434.1" cy="203.6" r="4"><title>2026-11-24 7d0e6a2 (main): gzip -9 9,577,876 bytes</title></circle>
-<circle class="gz" cx="435.7" cy="203.5" r="4"><title>2026-11-24 96f3a67 (main): gzip -9 9,588,058 bytes</title></circle>
-<circle class="gz" cx="437.3" cy="203.4" r="4"><title>2026-11-24 e08cae5 (main): gzip -9 9,617,451 bytes</title></circle>
-<circle class="gz" cx="438.9" cy="203.4" r="4"><title>2026-11-24 f93a000 (main): gzip -9 9,617,451 bytes</title></circle>
-<circle class="gz" cx="440.5" cy="203.4" r="4"><title>2026-11-24 8830632 (main): gzip -9 9,619,749 bytes</title></circle>
-<circle class="gz" cx="442.1" cy="202.8" r="4"><title>2026-11-24 a1cd6e9 (main): gzip -9 9,729,872 bytes</title></circle>
-<circle class="gz" cx="443.6" cy="202.8" r="4"><title>2026-11-24 522cb0e (main): gzip -9 9,729,872 bytes</title></circle>
-<circle class="gz" cx="445.2" cy="202.8" r="4"><title>2026-11-24 9d11ad6 (main): gzip -9 9,729,872 bytes</title></circle>
-<circle class="gz" cx="446.8" cy="202.8" r="4"><title>2026-11-24 adc686e (main): gzip -9 9,729,872 bytes</title></circle>
-<circle class="gz" cx="448.4" cy="202.8" r="4"><title>2026-11-25 0aa0da3 (main): gzip -9 9,732,888 bytes</title></circle>
-<circle class="gz" cx="450.0" cy="202.6" r="4"><title>2026-11-25 9a9b68c (main): gzip -9 9,775,063 bytes</title></circle>
-<circle class="gz" cx="451.5" cy="202.5" r="4"><title>2026-11-25 73e751b (main): gzip -9 9,788,089 bytes</title></circle>
-<circle class="gz" cx="453.1" cy="202.5" r="4"><title>2026-11-25 64b51ba (main): gzip -9 9,788,089 bytes</title></circle>
-<circle class="gz" cx="454.7" cy="202.5" r="4"><title>2026-11-25 598a0b2 (main): gzip -9 9,795,414 bytes</title></circle>
-<circle class="gz" cx="456.3" cy="202.4" r="4"><title>2026-11-25 5bb82ea (main): gzip -9 9,804,589 bytes</title></circle>
-<circle class="gz" cx="457.9" cy="202.3" r="4"><title>2026-11-25 38612c8 (main): gzip -9 9,829,807 bytes</title></circle>
-<circle class="gz" cx="459.5" cy="202.3" r="4"><title>2026-11-25 473836f (main): gzip -9 9,829,807 bytes</title></circle>
-<circle class="gz" cx="461.0" cy="202.3" r="4"><title>2026-11-25 24abbe2 (main): gzip -9 9,829,807 bytes</title></circle>
-<circle class="gz" cx="462.6" cy="202.3" r="4"><title>2026-11-25 2d41e94 (main): gzip -9 9,829,807 bytes</title></circle>
-<circle class="gz" cx="464.2" cy="202.0" r="4"><title>2026-11-25 5d3a140 (main): gzip -9 9,891,074 bytes</title></circle>
-<circle class="gz" cx="465.8" cy="201.5" r="4"><title>2026-11-25 02fedc5 (main): gzip -9 9,998,035 bytes</title></circle>
-<circle class="gz" cx="467.4" cy="201.5" r="4"><title>2026-11-25 f06fd29 (main): gzip -9 9,998,035 bytes</title></circle>
-<circle class="gz" cx="468.9" cy="201.5" r="4"><title>2026-11-25 0f52276 (main): gzip -9 9,998,035 bytes</title></circle>
-<circle class="gz" cx="470.5" cy="201.5" r="4"><title>2026-11-25 7a1ceeb (main): gzip -9 9,998,035 bytes</title></circle>
-<circle class="gz" cx="472.1" cy="201.4" r="4"><title>2026-11-25 f5799d0 (main): gzip -9 10,008,920 bytes</title></circle>
-<circle class="gz" cx="473.7" cy="201.4" r="4"><title>2026-11-25 2acdf8d (main): gzip -9 10,008,920 bytes</title></circle>
-<circle class="gz" cx="475.3" cy="201.4" r="4"><title>2026-11-26 3fe709e (main): gzip -9 10,015,524 bytes</title></circle>
-<circle class="gz" cx="476.9" cy="201.3" r="4"><title>2026-11-26 42615dc (main): gzip -9 10,029,639 bytes</title></circle>
-<circle class="gz" cx="478.4" cy="201.2" r="4"><title>2026-11-26 c7a85d6 (main): gzip -9 10,058,981 bytes</title></circle>
-<circle class="gz" cx="480.0" cy="201.0" r="4"><title>2026-11-26 3e607cd (main): gzip -9 10,091,133 bytes</title></circle>
-<circle class="gz" cx="481.6" cy="201.0" r="4"><title>2026-11-26 86913d1 (main): gzip -9 10,091,996 bytes</title></circle>
-<circle class="gz" cx="483.2" cy="201.0" r="4"><title>2026-11-26 70719da (main): gzip -9 10,091,996 bytes</title></circle>
-<circle class="gz" cx="484.8" cy="201.0" r="4"><title>2026-11-26 1192062 (main): gzip -9 10,098,791 bytes</title></circle>
-<circle class="gz" cx="486.4" cy="200.9" r="4"><title>2026-11-26 d1a73cd (main): gzip -9 10,103,189 bytes</title></circle>
-<circle class="gz" cx="487.9" cy="200.7" r="4"><title>2026-11-26 9e1320f (main): gzip -9 10,153,579 bytes</title></circle>
-<circle class="gz" cx="489.5" cy="200.7" r="4"><title>2026-11-26 6a95763 (main): gzip -9 10,153,579 bytes</title></circle>
-<circle class="gz" cx="491.1" cy="200.2" r="4"><title>2026-11-26 fd5c552 (main): gzip -9 10,256,817 bytes</title></circle>
-<circle class="gz" cx="492.7" cy="200.1" r="4"><title>2026-11-26 2a25268 (main): gzip -9 10,258,934 bytes</title></circle>
-<circle class="gz" cx="494.3" cy="200.1" r="4"><title>2026-11-26 223f165 (main): gzip -9 10,258,934 bytes</title></circle>
-<circle class="gz" cx="495.8" cy="200.1" r="4"><title>2026-11-27 bb261ce (main): gzip -9 10,258,934 bytes</title></circle>
-<circle class="gz" cx="497.4" cy="200.1" r="4"><title>2026-11-27 31c8e87 (main): gzip -9 10,258,934 bytes</title></circle>
-<circle class="gz" cx="499.0" cy="200.1" r="4"><title>2026-11-27 b07eb49 (main): gzip -9 10,259,012 bytes</title></circle>
-<circle class="gz" cx="500.6" cy="199.9" r="4"><title>2026-11-27 e0a47fa (main): gzip -9 10,302,251 bytes</title></circle>
-<circle class="gz" cx="502.2" cy="199.9" r="4"><title>2026-11-27 ff363fe (main): gzip -9 10,302,251 bytes</title></circle>
-<circle class="gz" cx="503.8" cy="199.8" r="4"><title>2026-11-27 f5f5896 (main): gzip -9 10,321,903 bytes</title></circle>
-<circle class="gz" cx="505.3" cy="199.8" r="4"><title>2026-11-27 2fac3b7 (main): gzip -9 10,321,943 bytes</title></circle>
-<circle class="gz" cx="506.9" cy="199.5" r="4"><title>2026-11-27 101c47e (main): gzip -9 10,385,023 bytes</title></circle>
-<circle class="gz" cx="508.5" cy="199.4" r="4"><title>2026-11-27 e0629fd (main): gzip -9 10,412,775 bytes</title></circle>
-<circle class="gz" cx="510.1" cy="199.3" r="4"><title>2026-11-27 e26524d (main): gzip -9 10,425,269 bytes</title></circle>
-<circle class="gz" cx="511.7" cy="198.9" r="4"><title>2026-11-27 f439d61 (main): gzip -9 10,503,198 bytes</title></circle>
-<circle class="gz" cx="513.2" cy="198.9" r="4"><title>2026-11-27 31a856d (main): gzip -9 10,503,198 bytes</title></circle>
-<circle class="gz" cx="514.8" cy="198.8" r="4"><title>2026-11-28 483b20d (main): gzip -9 10,524,078 bytes</title></circle>
-<circle class="gz" cx="516.4" cy="198.8" r="4"><title>2026-11-28 91e2b56 (main): gzip -9 10,524,898 bytes</title></circle>
-<circle class="gz" cx="518.0" cy="198.8" r="4"><title>2026-11-28 5639ed5 (main): gzip -9 10,525,335 bytes</title></circle>
-<circle class="gz" cx="519.6" cy="198.8" r="4"><title>2026-11-28 9d0b5d2 (main): gzip -9 10,525,335 bytes</title></circle>
-<circle class="gz" cx="521.2" cy="198.8" r="4"><title>2026-11-28 4e962c6 (main): gzip -9 10,525,335 bytes</title></circle>
-<circle class="gz" cx="522.7" cy="198.8" r="4"><title>2026-11-28 4ec24f7 (main): gzip -9 10,525,335 bytes</title></circle>
-<circle class="gz" cx="524.3" cy="198.8" r="4"><title>2026-11-28 70df5b9 (main): gzip -9 10,525,335 bytes</title></circle>
-<circle class="gz" cx="525.9" cy="198.7" r="4"><title>2026-11-28 811b100 (main): gzip -9 10,535,397 bytes</title></circle>
-<circle class="gz" cx="527.5" cy="198.7" r="4"><title>2026-11-28 5587c0a (main): gzip -9 10,539,908 bytes</title></circle>
-<circle class="gz" cx="529.1" cy="198.5" r="4"><title>2026-11-29 cc70dcb (main): gzip -9 10,578,410 bytes</title></circle>
-<circle class="gz" cx="530.7" cy="198.2" r="4"><title>2026-11-29 b323e1c (main): gzip -9 10,652,762 bytes</title></circle>
-<circle class="gz" cx="532.2" cy="198.2" r="4"><title>2026-11-29 ce39e2c (main): gzip -9 10,652,762 bytes</title></circle>
-<circle class="gz" cx="533.8" cy="198.2" r="4"><title>2026-11-29 370a1d9 (main): gzip -9 10,652,762 bytes</title></circle>
-<circle class="gz" cx="535.4" cy="198.1" r="4"><title>2026-11-29 5d5f775 (main): gzip -9 10,656,578 bytes</title></circle>
-<circle class="gz" cx="537.0" cy="198.0" r="4"><title>2026-11-29 bfe1961 (main): gzip -9 10,685,727 bytes</title></circle>
-<circle class="gz" cx="538.6" cy="196.8" r="4"><title>2026-11-29 187bb38 (main): gzip -9 10,920,860 bytes</title></circle>
-<circle class="gz" cx="540.1" cy="196.7" r="4"><title>2026-11-29 11fbeb7 (main): gzip -9 10,932,360 bytes</title></circle>
-<circle class="gz" cx="541.7" cy="196.7" r="4"><title>2026-11-29 6f4eafe (main): gzip -9 10,932,360 bytes</title></circle>
-<circle class="gz" cx="543.3" cy="196.7" r="4"><title>2026-11-29 bc7aaf6 (main): gzip -9 10,932,360 bytes</title></circle>
-<circle class="gz" cx="544.9" cy="196.7" r="4"><title>2026-11-29 991d416 (main): gzip -9 10,935,259 bytes</title></circle>
-<circle class="gz" cx="546.5" cy="196.7" r="4"><title>2026-11-29 bd4fdf5 (main): gzip -9 10,935,275 bytes</title></circle>
-<circle class="gz" cx="548.1" cy="196.1" r="4"><title>2026-11-30 0317b30 (main): gzip -9 11,053,360 bytes</title></circle>
-<circle class="gz" cx="549.6" cy="196.1" r="4"><title>2026-11-30 b17d6ab (main): gzip -9 11,053,360 bytes</title></circle>
-<circle class="gz" cx="551.2" cy="196.1" r="4"><title>2026-11-30 21a5643 (main): gzip -9 11,057,592 bytes</title></circle>
-<circle class="gz" cx="552.8" cy="196.1" r="4"><title>2026-11-30 d89cc34 (main): gzip -9 11,057,592 bytes</title></circle>
-<circle class="gz" cx="554.4" cy="196.1" r="4"><title>2026-11-30 9209c5d (main): gzip -9 11,056,868 bytes</title></circle>
-<circle class="gz" cx="556.0" cy="196.1" r="4"><title>2026-11-30 2b6d44e (main): gzip -9 11,060,689 bytes</title></circle>
-<circle class="gz" cx="557.5" cy="196.1" r="4"><title>2026-11-30 a735883 (main): gzip -9 11,060,689 bytes</title></circle>
-<circle class="gz" cx="559.1" cy="196.1" r="4"><title>2026-11-30 3284aaf (main): gzip -9 11,060,689 bytes</title></circle>
-<circle class="gz" cx="560.7" cy="196.1" r="4"><title>2026-12-01 fb5d179 (main): gzip -9 11,060,689 bytes</title></circle>
-<circle class="gz" cx="562.3" cy="196.1" r="4"><title>2026-12-01 be9bc0a (main): gzip -9 11,060,689 bytes</title></circle>
-<circle class="gz" cx="563.9" cy="196.1" r="4"><title>2026-12-01 2f1faf3 (main): gzip -9 11,060,689 bytes</title></circle>
-<circle class="gz" cx="565.5" cy="196.1" r="4"><title>2026-12-01 525a8e4 (main): gzip -9 11,060,689 bytes</title></circle>
-<circle class="gz" cx="567.0" cy="192.6" r="4"><title>2026-12-01 8a40120 (main): gzip -9 11,757,572 bytes</title></circle>
-<circle class="gz" cx="568.6" cy="192.6" r="4"><title>2026-12-01 d10dee9 (main): gzip -9 11,757,572 bytes</title></circle>
-<circle class="gz" cx="570.2" cy="192.6" r="4"><title>2026-12-03 44e9ebf (main): gzip -9 11,757,572 bytes</title></circle>
-<circle class="gz" cx="571.8" cy="192.6" r="4"><title>2026-12-04 a36c89e (main): gzip -9 11,757,572 bytes</title></circle>
-<circle class="gz" cx="573.4" cy="192.6" r="4"><title>2026-12-04 afb4500 (main): gzip -9 11,757,572 bytes</title></circle>
-<circle class="gz" cx="575.0" cy="192.6" r="4"><title>2026-12-05 5e22791 (main): gzip -9 11,757,572 bytes</title></circle>
-<circle class="gz" cx="576.5" cy="192.6" r="4"><title>2026-12-05 af399e6 (main): gzip -9 11,757,572 bytes</title></circle>
-<circle class="gz" cx="578.1" cy="192.6" r="4"><title>2026-12-05 e6a973a (main): gzip -9 11,757,978 bytes</title></circle>
-<circle class="gz" cx="579.7" cy="191.3" r="4"><title>2026-12-05 410d9d5 (main): gzip -9 12,018,806 bytes</title></circle>
-<circle class="gz" cx="581.3" cy="191.3" r="4"><title>2026-12-05 eebc1af (main): gzip -9 12,018,806 bytes</title></circle>
-<circle class="gz" cx="582.9" cy="191.2" r="4"><title>2026-12-05 2a28eb2 (main): gzip -9 12,023,216 bytes</title></circle>
-<circle class="gz" cx="584.4" cy="191.2" r="4"><title>2026-12-05 a985343 (main): gzip -9 12,023,216 bytes</title></circle>
-<circle class="gz" cx="586.0" cy="191.2" r="4"><title>2026-12-05 c0eae64 (main): gzip -9 12,023,216 bytes</title></circle>
-<circle class="gz" cx="587.6" cy="190.9" r="4"><title>2026-12-05 56e7c90 (main): gzip -9 12,092,224 bytes</title></circle>
-<circle class="gz" cx="589.2" cy="190.9" r="4"><title>2026-12-05 07cba20 (main): gzip -9 12,092,224 bytes</title></circle>
-<circle class="gz" cx="590.8" cy="190.8" r="4"><title>2026-12-05 f2f6918 (main): gzip -9 12,103,088 bytes</title></circle>
-<circle class="gz" cx="592.4" cy="189.2" r="4"><title>2026-12-05 4633e8c (main): gzip -9 12,430,145 bytes</title></circle>
-<circle class="gz" cx="593.9" cy="186.5" r="4"><title>2026-12-05 2a53fad (main): gzip -9 12,951,230 bytes</title></circle>
-<circle class="gz" cx="595.5" cy="186.5" r="4"><title>2026-12-05 01e54bf (main): gzip -9 12,951,230 bytes</title></circle>
-<circle class="gz" cx="597.1" cy="186.2" r="4"><title>2026-12-05 2dadcca (main): gzip -9 13,027,968 bytes</title></circle>
-<circle class="gz" cx="598.7" cy="186.1" r="4"><title>2026-12-05 f840d75 (main): gzip -9 13,032,838 bytes</title></circle>
-<circle class="gz" cx="600.3" cy="186.1" r="4"><title>2026-12-06 9379a8a (main): gzip -9 13,032,838 bytes</title></circle>
-<circle class="gz" cx="601.8" cy="186.1" r="4"><title>2026-12-06 454c29c (main): gzip -9 13,033,429 bytes</title></circle>
-<circle class="gz" cx="603.4" cy="186.0" r="4"><title>2026-12-06 a39d3e9 (main): gzip -9 13,048,775 bytes</title></circle>
-<circle class="gz" cx="605.0" cy="186.0" r="4"><title>2026-12-06 f616811 (main): gzip -9 13,048,775 bytes</title></circle>
-<circle class="gz" cx="606.6" cy="186.0" r="4"><title>2026-12-06 2c43ab5 (main): gzip -9 13,048,330 bytes</title></circle>
-<circle class="gz" cx="608.2" cy="185.9" r="4"><title>2026-12-06 ab053dc (main): gzip -9 13,082,527 bytes</title></circle>
-<circle class="gz" cx="609.8" cy="185.9" r="4"><title>2026-12-06 e7a5b82 (main): gzip -9 13,082,527 bytes</title></circle>
-<circle class="gz" cx="611.3" cy="185.8" r="4"><title>2026-12-06 67d6268 (main): gzip -9 13,102,038 bytes</title></circle>
-<circle class="gz" cx="612.9" cy="185.8" r="4"><title>2026-12-06 dd653e5 (main): gzip -9 13,103,633 bytes</title></circle>
-<circle class="gz" cx="614.5" cy="185.8" r="4"><title>2026-12-06 001da97 (main): gzip -9 13,103,633 bytes</title></circle>
-<circle class="gz" cx="616.1" cy="185.8" r="4"><title>2026-12-06 9cf7a2a (main): gzip -9 13,103,633 bytes</title></circle>
-<circle class="gz" cx="617.7" cy="185.7" r="4"><title>2026-12-06 7463fbc (main): gzip -9 13,112,477 bytes</title></circle>
-<circle class="gz" cx="619.3" cy="185.7" r="4"><title>2026-12-06 4e3889c (main): gzip -9 13,115,727 bytes</title></circle>
-<circle class="gz" cx="620.8" cy="185.7" r="4"><title>2026-12-06 cc80695 (main): gzip -9 13,117,380 bytes</title></circle>
-<circle class="gz" cx="622.4" cy="185.7" r="4"><title>2026-12-07 c0e9fbe (main): gzip -9 13,115,441 bytes</title></circle>
-<circle class="gz" cx="624.0" cy="185.7" r="4"><title>2026-12-07 eeacd17 (main): gzip -9 13,115,725 bytes</title></circle>
-<text class="ink" x="634.0" y="189.7">gzip -9 12.51</text>
+<circle class="gz" cx="89.1" cy="229.5" r="4"><title>2026-10-27 b30718b (main): gzip -9 4,443,005 bytes</title></circle>
+<circle class="gz" cx="90.7" cy="228.4" r="4"><title>2026-10-27 e3f48e4 (main): gzip -9 4,672,553 bytes</title></circle>
+<circle class="gz" cx="92.3" cy="228.4" r="4"><title>2026-10-27 41ee911 (main): gzip -9 4,674,174 bytes</title></circle>
+<circle class="gz" cx="93.9" cy="228.1" r="4"><title>2026-10-27 704eaab (main): gzip -9 4,735,673 bytes</title></circle>
+<circle class="gz" cx="95.4" cy="228.0" r="4"><title>2026-10-27 ed98d6e (main): gzip -9 4,745,475 bytes</title></circle>
+<circle class="gz" cx="97.0" cy="228.0" r="4"><title>2026-10-27 fd6baf5 (main): gzip -9 4,745,475 bytes</title></circle>
+<circle class="gz" cx="98.6" cy="227.8" r="4"><title>2026-10-28 7068fc8 (main): gzip -9 4,783,587 bytes</title></circle>
+<circle class="gz" cx="100.2" cy="227.8" r="4"><title>2026-10-28 da69bef (main): gzip -9 4,783,587 bytes</title></circle>
+<circle class="gz" cx="101.8" cy="227.8" r="4"><title>2026-10-28 8494275 (main): gzip -9 4,794,704 bytes</title></circle>
+<circle class="gz" cx="103.3" cy="227.8" r="4"><title>2026-10-29 5801a69 (main): gzip -9 4,797,193 bytes</title></circle>
+<circle class="gz" cx="104.9" cy="227.8" r="4"><title>2026-10-29 439ccf3 (main): gzip -9 4,797,027 bytes</title></circle>
+<circle class="gz" cx="106.5" cy="227.7" r="4"><title>2026-10-29 a8fa241 (main): gzip -9 4,799,148 bytes</title></circle>
+<circle class="gz" cx="108.1" cy="227.7" r="4"><title>2026-10-29 3d883bb (main): gzip -9 4,799,148 bytes</title></circle>
+<circle class="gz" cx="109.6" cy="227.7" r="4"><title>2026-10-29 faeb6f0 (main): gzip -9 4,799,148 bytes</title></circle>
+<circle class="gz" cx="111.2" cy="227.7" r="4"><title>2026-10-29 d6df9c7 (main): gzip -9 4,799,148 bytes</title></circle>
+<circle class="gz" cx="112.8" cy="227.7" r="4"><title>2026-10-29 db776a0 (main): gzip -9 4,799,148 bytes</title></circle>
+<circle class="gz" cx="114.4" cy="227.6" r="4"><title>2026-10-30 6e3f913 (main): gzip -9 4,827,992 bytes</title></circle>
+<circle class="gz" cx="116.0" cy="227.5" r="4"><title>2026-10-30 4cb8df3 (main): gzip -9 4,856,290 bytes</title></circle>
+<circle class="gz" cx="117.5" cy="227.4" r="4"><title>2026-10-30 8043943 (main): gzip -9 4,868,842 bytes</title></circle>
+<circle class="gz" cx="119.1" cy="227.2" r="4"><title>2026-10-30 3b58ab4 (main): gzip -9 4,904,685 bytes</title></circle>
+<circle class="gz" cx="120.7" cy="227.2" r="4"><title>2026-10-30 abf845f (main): gzip -9 4,906,498 bytes</title></circle>
+<circle class="gz" cx="122.3" cy="227.2" r="4"><title>2026-10-31 54c74cc (main): gzip -9 4,906,498 bytes</title></circle>
+<circle class="gz" cx="123.8" cy="226.9" r="4"><title>2026-10-31 59595a9 (main): gzip -9 4,962,984 bytes</title></circle>
+<circle class="gz" cx="125.4" cy="226.9" r="4"><title>2026-10-31 d8b79e6 (main): gzip -9 4,962,984 bytes</title></circle>
+<circle class="gz" cx="127.0" cy="226.8" r="4"><title>2026-10-31 5ddddab (main): gzip -9 4,982,197 bytes</title></circle>
+<circle class="gz" cx="128.6" cy="226.8" r="4"><title>2026-10-31 31abead (main): gzip -9 4,982,197 bytes</title></circle>
+<circle class="gz" cx="130.2" cy="226.4" r="4"><title>2026-10-31 cfb204d (main): gzip -9 5,057,735 bytes</title></circle>
+<circle class="gz" cx="131.7" cy="222.7" r="4"><title>2026-10-31 974867d (main): gzip -9 5,789,917 bytes</title></circle>
+<circle class="gz" cx="133.3" cy="222.7" r="4"><title>2026-11-01 6497bb8 (main): gzip -9 5,789,917 bytes</title></circle>
+<circle class="gz" cx="134.9" cy="222.7" r="4"><title>2026-11-01 b7b45fa (main): gzip -9 5,789,917 bytes</title></circle>
+<circle class="gz" cx="136.5" cy="222.7" r="4"><title>2026-11-01 75d5493 (main): gzip -9 5,799,770 bytes</title></circle>
+<circle class="gz" cx="138.0" cy="222.7" r="4"><title>2026-11-01 0e42d62 (main): gzip -9 5,799,870 bytes</title></circle>
+<circle class="gz" cx="139.6" cy="222.6" r="4"><title>2026-11-01 c52d775 (main): gzip -9 5,822,601 bytes</title></circle>
+<circle class="gz" cx="141.2" cy="222.5" r="4"><title>2026-11-01 2f12de8 (main): gzip -9 5,845,024 bytes</title></circle>
+<circle class="gz" cx="142.8" cy="222.4" r="4"><title>2026-11-01 b218736 (main): gzip -9 5,853,359 bytes</title></circle>
+<circle class="gz" cx="144.4" cy="222.1" r="4"><title>2026-11-01 d4ae045 (main): gzip -9 5,917,273 bytes</title></circle>
+<circle class="gz" cx="145.9" cy="221.8" r="4"><title>2026-11-02 8a84e70 (main): gzip -9 5,966,834 bytes</title></circle>
+<circle class="gz" cx="147.5" cy="221.8" r="4"><title>2026-11-02 595d18b (main): gzip -9 5,966,834 bytes</title></circle>
+<circle class="gz" cx="149.1" cy="216.9" r="4"><title>2026-11-02 e77fb42 (main): gzip -9 6,945,656 bytes</title></circle>
+<circle class="gz" cx="150.7" cy="216.9" r="4"><title>2026-11-02 105b981 (main): gzip -9 6,945,656 bytes</title></circle>
+<circle class="gz" cx="152.2" cy="216.5" r="4"><title>2026-11-02 94f55ce (main): gzip -9 7,033,132 bytes</title></circle>
+<circle class="gz" cx="153.8" cy="216.1" r="4"><title>2026-11-03 4ea207b (main): gzip -9 7,103,450 bytes</title></circle>
+<circle class="gz" cx="155.4" cy="216.0" r="4"><title>2026-11-03 49716eb (main): gzip -9 7,112,645 bytes</title></circle>
+<circle class="gz" cx="157.0" cy="216.0" r="4"><title>2026-11-03 f60a197 (main): gzip -9 7,117,190 bytes</title></circle>
+<circle class="gz" cx="158.6" cy="215.0" r="4"><title>2026-11-03 850eca9 (main): gzip -9 7,321,673 bytes</title></circle>
+<circle class="gz" cx="160.1" cy="214.7" r="4"><title>2026-11-03 70ca3c4 (main): gzip -9 7,380,911 bytes</title></circle>
+<circle class="gz" cx="161.7" cy="214.7" r="4"><title>2026-11-03 903ba36 (main): gzip -9 7,380,911 bytes</title></circle>
+<circle class="gz" cx="163.3" cy="214.7" r="4"><title>2026-11-03 bfff3f7 (main): gzip -9 7,380,911 bytes</title></circle>
+<circle class="gz" cx="164.9" cy="214.6" r="4"><title>2026-11-03 ab5ee2d (main): gzip -9 7,396,551 bytes</title></circle>
+<circle class="gz" cx="166.4" cy="214.6" r="4"><title>2026-11-04 e3c7f19 (main): gzip -9 7,396,551 bytes</title></circle>
+<circle class="gz" cx="168.0" cy="214.6" r="4"><title>2026-11-04 9decd61 (main): gzip -9 7,396,551 bytes</title></circle>
+<circle class="gz" cx="169.6" cy="214.6" r="4"><title>2026-11-04 5c9be54 (main): gzip -9 7,396,551 bytes</title></circle>
+<circle class="gz" cx="171.2" cy="214.6" r="4"><title>2026-11-04 5009778 (main): gzip -9 7,396,551 bytes</title></circle>
+<circle class="gz" cx="172.8" cy="213.7" r="4"><title>2026-11-04 caabb49 (main): gzip -9 7,585,532 bytes</title></circle>
+<circle class="gz" cx="174.3" cy="213.5" r="4"><title>2026-11-04 d32a78b (main): gzip -9 7,624,743 bytes</title></circle>
+<circle class="gz" cx="175.9" cy="213.5" r="4"><title>2026-11-04 9a4001a (main): gzip -9 7,624,743 bytes</title></circle>
+<circle class="gz" cx="177.5" cy="213.5" r="4"><title>2026-11-04 72c5d27 (main): gzip -9 7,624,743 bytes</title></circle>
+<circle class="gz" cx="179.1" cy="213.4" r="4"><title>2026-11-04 d1275c7 (main): gzip -9 7,640,072 bytes</title></circle>
+<circle class="gz" cx="180.6" cy="213.4" r="4"><title>2026-11-04 ed68b00 (main): gzip -9 7,640,072 bytes</title></circle>
+<circle class="gz" cx="182.2" cy="213.3" r="4"><title>2026-11-05 8dd8116 (main): gzip -9 7,658,725 bytes</title></circle>
+<circle class="gz" cx="183.8" cy="212.7" r="4"><title>2026-11-05 cfe399a (main): gzip -9 7,777,558 bytes</title></circle>
+<circle class="gz" cx="185.4" cy="212.7" r="4"><title>2026-11-05 8c68850 (main): gzip -9 7,777,558 bytes</title></circle>
+<circle class="gz" cx="187.0" cy="212.7" r="4"><title>2026-11-05 b1b9d35 (main): gzip -9 7,779,627 bytes</title></circle>
+<circle class="gz" cx="188.5" cy="212.7" r="4"><title>2026-11-05 94b5ceb (main): gzip -9 7,780,962 bytes</title></circle>
+<circle class="gz" cx="190.1" cy="212.7" r="4"><title>2026-11-05 edf7e24 (main): gzip -9 7,780,962 bytes</title></circle>
+<circle class="gz" cx="191.7" cy="212.7" r="4"><title>2026-11-05 21bc909 (main): gzip -9 7,780,962 bytes</title></circle>
+<circle class="gz" cx="193.3" cy="212.7" r="4"><title>2026-11-05 9bb96c3 (main): gzip -9 7,782,347 bytes</title></circle>
+<circle class="gz" cx="194.8" cy="212.6" r="4"><title>2026-11-05 dfd760f (main): gzip -9 7,787,348 bytes</title></circle>
+<circle class="gz" cx="196.4" cy="212.6" r="4"><title>2026-11-06 fb2bc9b (main): gzip -9 7,786,941 bytes</title></circle>
+<circle class="gz" cx="198.0" cy="212.6" r="4"><title>2026-11-06 a4ee1e5 (main): gzip -9 7,786,941 bytes</title></circle>
+<circle class="gz" cx="199.6" cy="212.5" r="4"><title>2026-11-06 d27ad61 (main): gzip -9 7,808,767 bytes</title></circle>
+<circle class="gz" cx="201.2" cy="212.5" r="4"><title>2026-11-06 bedbec0 (main): gzip -9 7,808,767 bytes</title></circle>
+<circle class="gz" cx="202.7" cy="212.5" r="4"><title>2026-11-06 b0a0215 (main): gzip -9 7,808,767 bytes</title></circle>
+<circle class="gz" cx="204.3" cy="212.5" r="4"><title>2026-11-06 5b3fb21 (main): gzip -9 7,808,767 bytes</title></circle>
+<circle class="gz" cx="205.9" cy="212.5" r="4"><title>2026-11-06 a3b6eea (main): gzip -9 7,823,375 bytes</title></circle>
+<circle class="gz" cx="207.5" cy="212.1" r="4"><title>2026-11-06 2f58d8d (main): gzip -9 7,890,346 bytes</title></circle>
+<circle class="gz" cx="209.0" cy="212.1" r="4"><title>2026-11-06 b5a1cc4 (main): gzip -9 7,890,346 bytes</title></circle>
+<circle class="gz" cx="210.6" cy="212.1" r="4"><title>2026-11-07 9ca3ebb (main): gzip -9 7,890,346 bytes</title></circle>
+<circle class="gz" cx="212.2" cy="212.1" r="4"><title>2026-11-09 88560aa (main): gzip -9 7,890,346 bytes</title></circle>
+<circle class="gz" cx="213.8" cy="212.1" r="4"><title>2026-11-09 23bc6c9 (main): gzip -9 7,890,346 bytes</title></circle>
+<circle class="gz" cx="215.4" cy="212.1" r="4"><title>2026-11-09 6d06a75 (main): gzip -9 7,890,346 bytes</title></circle>
+<circle class="gz" cx="216.9" cy="212.2" r="4"><title>2026-11-09 c48e3e1 (main): gzip -9 7,874,679 bytes</title></circle>
+<circle class="gz" cx="218.5" cy="211.9" r="4"><title>2026-11-09 5903835 (main): gzip -9 7,932,885 bytes</title></circle>
+<circle class="gz" cx="220.1" cy="211.9" r="4"><title>2026-11-09 98e10c8 (main): gzip -9 7,932,885 bytes</title></circle>
+<circle class="gz" cx="221.7" cy="212.0" r="4"><title>2026-11-09 dabd827 (main): gzip -9 7,923,289 bytes</title></circle>
+<circle class="gz" cx="223.2" cy="211.8" r="4"><title>2026-11-09 225228c (main): gzip -9 7,951,314 bytes</title></circle>
+<circle class="gz" cx="224.8" cy="211.8" r="4"><title>2026-11-09 edc0281 (main): gzip -9 7,951,314 bytes</title></circle>
+<circle class="gz" cx="226.4" cy="211.8" r="4"><title>2026-11-09 7b4d70d (main): gzip -9 7,951,314 bytes</title></circle>
+<circle class="gz" cx="228.0" cy="211.9" r="4"><title>2026-11-09 fcc5223 (main): gzip -9 7,933,734 bytes</title></circle>
+<circle class="gz" cx="229.6" cy="211.9" r="4"><title>2026-11-09 0ca5709 (main): gzip -9 7,933,734 bytes</title></circle>
+<circle class="gz" cx="231.1" cy="211.9" r="4"><title>2026-11-10 168b27c (main): gzip -9 7,933,611 bytes</title></circle>
+<circle class="gz" cx="232.7" cy="211.9" r="4"><title>2026-11-10 1dae910 (main): gzip -9 7,939,068 bytes</title></circle>
+<circle class="gz" cx="234.3" cy="211.9" r="4"><title>2026-11-10 c37e4fc (main): gzip -9 7,939,050 bytes</title></circle>
+<circle class="gz" cx="235.9" cy="211.6" r="4"><title>2026-11-10 ab64cdb (main): gzip -9 7,993,651 bytes</title></circle>
+<circle class="gz" cx="237.4" cy="211.6" r="4"><title>2026-11-10 4e21245 (main): gzip -9 7,993,651 bytes</title></circle>
+<circle class="gz" cx="239.0" cy="211.6" r="4"><title>2026-11-10 8087e11 (main): gzip -9 7,993,651 bytes</title></circle>
+<circle class="gz" cx="240.6" cy="211.6" r="4"><title>2026-11-10 2acafb5 (main): gzip -9 7,993,651 bytes</title></circle>
+<circle class="gz" cx="242.2" cy="211.6" r="4"><title>2026-11-10 8a9990e (main): gzip -9 7,993,651 bytes</title></circle>
+<circle class="gz" cx="243.8" cy="211.6" r="4"><title>2026-11-10 3d935bd (main): gzip -9 7,993,144 bytes</title></circle>
+<circle class="gz" cx="245.3" cy="211.5" r="4"><title>2026-11-10 09c68aa (main): gzip -9 8,005,798 bytes</title></circle>
+<circle class="gz" cx="246.9" cy="211.5" r="4"><title>2026-11-11 aa3bdb2 (main): gzip -9 8,005,798 bytes</title></circle>
+<circle class="gz" cx="248.5" cy="211.5" r="4"><title>2026-11-11 c56eb0e (main): gzip -9 8,005,798 bytes</title></circle>
+<circle class="gz" cx="250.1" cy="211.1" r="4"><title>2026-11-11 8c1dceb (main): gzip -9 8,099,587 bytes</title></circle>
+<circle class="gz" cx="251.6" cy="211.1" r="4"><title>2026-11-11 dc89020 (main): gzip -9 8,099,587 bytes</title></circle>
+<circle class="gz" cx="253.2" cy="211.1" r="4"><title>2026-11-11 583dc76 (main): gzip -9 8,099,587 bytes</title></circle>
+<circle class="gz" cx="254.8" cy="211.1" r="4"><title>2026-11-11 fa2ab40 (main): gzip -9 8,099,142 bytes</title></circle>
+<circle class="gz" cx="256.4" cy="211.1" r="4"><title>2026-11-11 42935b2 (main): gzip -9 8,099,142 bytes</title></circle>
+<circle class="gz" cx="258.0" cy="211.1" r="4"><title>2026-11-11 79c9687 (main): gzip -9 8,099,142 bytes</title></circle>
+<circle class="gz" cx="259.5" cy="211.1" r="4"><title>2026-11-11 6ba61fb (main): gzip -9 8,099,142 bytes</title></circle>
+<circle class="gz" cx="261.1" cy="211.1" r="4"><title>2026-11-11 e44a7bf (main): gzip -9 8,099,142 bytes</title></circle>
+<circle class="gz" cx="262.7" cy="211.1" r="4"><title>2026-11-11 75971b3 (main): gzip -9 8,099,142 bytes</title></circle>
+<circle class="gz" cx="264.3" cy="211.1" r="4"><title>2026-11-11 e73884a (main): gzip -9 8,099,142 bytes</title></circle>
+<circle class="gz" cx="265.8" cy="211.1" r="4"><title>2026-11-11 3ff38b1 (main): gzip -9 8,099,142 bytes</title></circle>
+<circle class="gz" cx="267.4" cy="211.1" r="4"><title>2026-11-11 dd31db0 (main): gzip -9 8,099,142 bytes</title></circle>
+<circle class="gz" cx="269.0" cy="211.1" r="4"><title>2026-11-11 127a2d4 (main): gzip -9 8,098,324 bytes</title></circle>
+<circle class="gz" cx="270.6" cy="210.8" r="4"><title>2026-11-11 02c4b1e (main): gzip -9 8,147,901 bytes</title></circle>
+<circle class="gz" cx="272.2" cy="210.8" r="4"><title>2026-11-11 54f241c (main): gzip -9 8,147,901 bytes</title></circle>
+<circle class="gz" cx="273.7" cy="210.8" r="4"><title>2026-11-11 c523363 (main): gzip -9 8,147,901 bytes</title></circle>
+<circle class="gz" cx="275.3" cy="210.2" r="4"><title>2026-11-11 7adfd78 (main): gzip -9 8,277,536 bytes</title></circle>
+<circle class="gz" cx="276.9" cy="209.4" r="4"><title>2026-11-12 0995779 (main): gzip -9 8,426,019 bytes</title></circle>
+<circle class="gz" cx="278.5" cy="209.4" r="4"><title>2026-11-12 df059b9 (main): gzip -9 8,426,019 bytes</title></circle>
+<circle class="gz" cx="280.0" cy="209.4" r="4"><title>2026-11-12 38b12b6 (main): gzip -9 8,426,019 bytes</title></circle>
+<circle class="gz" cx="281.6" cy="209.4" r="4"><title>2026-11-12 cf02604 (main): gzip -9 8,428,245 bytes</title></circle>
+<circle class="gz" cx="283.2" cy="209.4" r="4"><title>2026-11-12 7ab2fee (main): gzip -9 8,428,517 bytes</title></circle>
+<circle class="gz" cx="284.8" cy="209.3" r="4"><title>2026-11-12 c0a7235 (main): gzip -9 8,449,440 bytes</title></circle>
+<circle class="gz" cx="286.4" cy="209.3" r="4"><title>2026-11-12 4180767 (main): gzip -9 8,449,440 bytes</title></circle>
+<circle class="gz" cx="287.9" cy="209.1" r="4"><title>2026-11-13 482ec37 (main): gzip -9 8,494,320 bytes</title></circle>
+<circle class="gz" cx="289.5" cy="209.1" r="4"><title>2026-11-13 f782d79 (main): gzip -9 8,486,326 bytes</title></circle>
+<circle class="gz" cx="291.1" cy="208.5" r="4"><title>2026-11-13 dfc6f87 (main): gzip -9 8,604,229 bytes</title></circle>
+<circle class="gz" cx="292.7" cy="208.5" r="4"><title>2026-11-13 8dc2acb (main): gzip -9 8,604,229 bytes</title></circle>
+<circle class="gz" cx="294.2" cy="208.5" r="4"><title>2026-11-13 c2bb524 (main): gzip -9 8,604,229 bytes</title></circle>
+<circle class="gz" cx="295.8" cy="208.4" r="4"><title>2026-11-13 e213da8 (main): gzip -9 8,616,586 bytes</title></circle>
+<circle class="gz" cx="297.4" cy="208.4" r="4"><title>2026-11-13 ac1f011 (main): gzip -9 8,617,013 bytes</title></circle>
+<circle class="gz" cx="299.0" cy="208.4" r="4"><title>2026-11-14 b36e11a (main): gzip -9 8,617,013 bytes</title></circle>
+<circle class="gz" cx="300.6" cy="208.4" r="4"><title>2026-11-14 bfcebee (main): gzip -9 8,617,238 bytes</title></circle>
+<circle class="gz" cx="302.1" cy="208.4" r="4"><title>2026-11-15 a1506a1 (main): gzip -9 8,617,238 bytes</title></circle>
+<circle class="gz" cx="303.7" cy="208.4" r="4"><title>2026-11-15 b0b8a2f (main): gzip -9 8,617,238 bytes</title></circle>
+<circle class="gz" cx="305.3" cy="208.4" r="4"><title>2026-11-15 db7aa11 (main): gzip -9 8,617,238 bytes</title></circle>
+<circle class="gz" cx="306.9" cy="208.4" r="4"><title>2026-11-15 f96657e (main): gzip -9 8,617,238 bytes</title></circle>
+<circle class="gz" cx="308.4" cy="208.0" r="4"><title>2026-11-16 1b1e0da (main): gzip -9 8,697,690 bytes</title></circle>
+<circle class="gz" cx="310.0" cy="208.0" r="4"><title>2026-11-16 79b481e (main): gzip -9 8,697,690 bytes</title></circle>
+<circle class="gz" cx="311.6" cy="208.0" r="4"><title>2026-11-16 80beb8b (main): gzip -9 8,697,690 bytes</title></circle>
+<circle class="gz" cx="313.2" cy="208.0" r="4"><title>2026-11-16 fb39e97 (main): gzip -9 8,697,690 bytes</title></circle>
+<circle class="gz" cx="314.8" cy="208.0" r="4"><title>2026-11-17 3c223e8 (main): gzip -9 8,709,117 bytes</title></circle>
+<circle class="gz" cx="316.3" cy="207.0" r="4"><title>2026-11-17 3587a70 (main): gzip -9 8,904,229 bytes</title></circle>
+<circle class="gz" cx="317.9" cy="206.6" r="4"><title>2026-11-17 0b6e894 (main): gzip -9 8,982,072 bytes</title></circle>
+<circle class="gz" cx="319.5" cy="206.6" r="4"><title>2026-11-17 0a07d48 (main): gzip -9 8,982,072 bytes</title></circle>
+<circle class="gz" cx="321.1" cy="206.6" r="4"><title>2026-11-18 cd5a26b (main): gzip -9 8,982,072 bytes</title></circle>
+<circle class="gz" cx="322.6" cy="206.6" r="4"><title>2026-11-18 f360ac2 (main): gzip -9 8,982,072 bytes</title></circle>
+<circle class="gz" cx="324.2" cy="206.6" r="4"><title>2026-11-18 cf07970 (main): gzip -9 8,988,975 bytes</title></circle>
+<circle class="gz" cx="325.8" cy="206.6" r="4"><title>2026-11-18 4e2aa97 (main): gzip -9 8,988,975 bytes</title></circle>
+<circle class="gz" cx="327.4" cy="206.6" r="4"><title>2026-11-18 a85e8de (main): gzip -9 8,989,907 bytes</title></circle>
+<circle class="gz" cx="329.0" cy="206.6" r="4"><title>2026-11-18 1a57c50 (main): gzip -9 8,989,907 bytes</title></circle>
+<circle class="gz" cx="330.5" cy="206.6" r="4"><title>2026-11-18 7026b8e (main): gzip -9 8,989,907 bytes</title></circle>
+<circle class="gz" cx="332.1" cy="206.6" r="4"><title>2026-11-18 91a7ab4 (main): gzip -9 8,989,907 bytes</title></circle>
+<circle class="gz" cx="333.7" cy="206.6" r="4"><title>2026-11-18 ae96988 (main): gzip -9 8,990,326 bytes</title></circle>
+<circle class="gz" cx="335.3" cy="206.5" r="4"><title>2026-11-18 cca91b7 (main): gzip -9 8,999,553 bytes</title></circle>
+<circle class="gz" cx="336.8" cy="206.5" r="4"><title>2026-11-18 03e2600 (main): gzip -9 9,000,411 bytes</title></circle>
+<circle class="gz" cx="338.4" cy="206.1" r="4"><title>2026-11-18 7ccab26 (main): gzip -9 9,073,300 bytes</title></circle>
+<circle class="gz" cx="340.0" cy="206.1" r="4"><title>2026-11-18 41f608d (main): gzip -9 9,073,300 bytes</title></circle>
+<circle class="gz" cx="341.6" cy="206.1" r="4"><title>2026-11-18 636c22a (main): gzip -9 9,073,300 bytes</title></circle>
+<circle class="gz" cx="343.2" cy="206.1" r="4"><title>2026-11-18 dabef9f (main): gzip -9 9,074,782 bytes</title></circle>
+<circle class="gz" cx="344.7" cy="206.1" r="4"><title>2026-11-19 4948006 (main): gzip -9 9,077,187 bytes</title></circle>
+<circle class="gz" cx="346.3" cy="206.1" r="4"><title>2026-11-19 54a48f1 (main): gzip -9 9,077,187 bytes</title></circle>
+<circle class="gz" cx="347.9" cy="206.1" r="4"><title>2026-11-19 217ab6e (main): gzip -9 9,077,187 bytes</title></circle>
+<circle class="gz" cx="349.5" cy="206.1" r="4"><title>2026-11-19 5258676 (main): gzip -9 9,077,187 bytes</title></circle>
+<circle class="gz" cx="351.0" cy="206.1" r="4"><title>2026-11-19 14b8e42 (main): gzip -9 9,078,127 bytes</title></circle>
+<circle class="gz" cx="352.6" cy="206.1" r="4"><title>2026-11-19 38e35e0 (main): gzip -9 9,078,127 bytes</title></circle>
+<circle class="gz" cx="354.2" cy="206.1" r="4"><title>2026-11-19 761ba7c (main): gzip -9 9,078,127 bytes</title></circle>
+<circle class="gz" cx="355.8" cy="206.1" r="4"><title>2026-11-19 cb88dc3 (main): gzip -9 9,078,127 bytes</title></circle>
+<circle class="gz" cx="357.4" cy="206.1" r="4"><title>2026-11-19 cd4a8fe (main): gzip -9 9,078,127 bytes</title></circle>
+<circle class="gz" cx="358.9" cy="206.1" r="4"><title>2026-11-19 289b98b (main): gzip -9 9,079,017 bytes</title></circle>
+<circle class="gz" cx="360.5" cy="206.1" r="4"><title>2026-11-19 7c289c5 (main): gzip -9 9,079,017 bytes</title></circle>
+<circle class="gz" cx="362.1" cy="206.1" r="4"><title>2026-11-19 56f870e (main): gzip -9 9,079,017 bytes</title></circle>
+<circle class="gz" cx="363.7" cy="206.1" r="4"><title>2026-11-19 88ce077 (main): gzip -9 9,079,017 bytes</title></circle>
+<circle class="gz" cx="365.2" cy="206.1" r="4"><title>2026-11-19 070d71d (main): gzip -9 9,078,867 bytes</title></circle>
+<circle class="gz" cx="366.8" cy="206.1" r="4"><title>2026-11-19 82adfcd (main): gzip -9 9,078,867 bytes</title></circle>
+<circle class="gz" cx="368.4" cy="206.1" r="4"><title>2026-11-19 e3c6997 (main): gzip -9 9,080,167 bytes</title></circle>
+<circle class="gz" cx="370.0" cy="205.8" r="4"><title>2026-11-19 d5f32a8 (main): gzip -9 9,140,286 bytes</title></circle>
+<circle class="gz" cx="371.6" cy="205.8" r="4"><title>2026-11-19 42b02c1 (main): gzip -9 9,140,286 bytes</title></circle>
+<circle class="gz" cx="373.1" cy="205.8" r="4"><title>2026-11-19 0f3ebd5 (main): gzip -9 9,140,286 bytes</title></circle>
+<circle class="gz" cx="374.7" cy="205.8" r="4"><title>2026-11-19 9593d90 (main): gzip -9 9,140,286 bytes</title></circle>
+<circle class="gz" cx="376.3" cy="205.8" r="4"><title>2026-11-19 9634014 (main): gzip -9 9,140,286 bytes</title></circle>
+<circle class="gz" cx="377.9" cy="205.8" r="4"><title>2026-11-20 e672ded (main): gzip -9 9,142,723 bytes</title></circle>
+<circle class="gz" cx="379.4" cy="205.8" r="4"><title>2026-11-20 585c87b (main): gzip -9 9,142,723 bytes</title></circle>
+<circle class="gz" cx="381.0" cy="205.7" r="4"><title>2026-11-20 7bea084 (main): gzip -9 9,167,736 bytes</title></circle>
+<circle class="gz" cx="382.6" cy="205.7" r="4"><title>2026-11-20 bfaeae2 (main): gzip -9 9,168,415 bytes</title></circle>
+<circle class="gz" cx="384.2" cy="205.7" r="4"><title>2026-11-20 3e288c1 (main): gzip -9 9,168,415 bytes</title></circle>
+<circle class="gz" cx="385.8" cy="205.7" r="4"><title>2026-11-20 35b77cd (main): gzip -9 9,168,415 bytes</title></circle>
+<circle class="gz" cx="387.3" cy="205.7" r="4"><title>2026-11-20 673c445 (main): gzip -9 9,167,688 bytes</title></circle>
+<circle class="gz" cx="388.9" cy="205.7" r="4"><title>2026-11-20 fb646b2 (main): gzip -9 9,167,688 bytes</title></circle>
+<circle class="gz" cx="390.5" cy="205.7" r="4"><title>2026-11-20 3365fdb (main): gzip -9 9,167,688 bytes</title></circle>
+<circle class="gz" cx="392.1" cy="205.1" r="4"><title>2026-11-20 8f2c61d (main): gzip -9 9,275,787 bytes</title></circle>
+<circle class="gz" cx="393.6" cy="205.1" r="4"><title>2026-11-20 6ce419a (main): gzip -9 9,275,787 bytes</title></circle>
+<circle class="gz" cx="395.2" cy="204.8" r="4"><title>2026-11-20 ee7ac51 (main): gzip -9 9,333,075 bytes</title></circle>
+<circle class="gz" cx="396.8" cy="204.8" r="4"><title>2026-11-20 cf50e9f (main): gzip -9 9,333,075 bytes</title></circle>
+<circle class="gz" cx="398.4" cy="204.8" r="4"><title>2026-11-20 4ab7f6e (main): gzip -9 9,333,075 bytes</title></circle>
+<circle class="gz" cx="400.0" cy="204.7" r="4"><title>2026-11-21 3c93eae (main): gzip -9 9,367,574 bytes</title></circle>
+<circle class="gz" cx="401.5" cy="204.7" r="4"><title>2026-11-21 6303dc1 (main): gzip -9 9,367,574 bytes</title></circle>
+<circle class="gz" cx="403.1" cy="204.7" r="4"><title>2026-11-21 b0dd9ef (main): gzip -9 9,367,574 bytes</title></circle>
+<circle class="gz" cx="404.7" cy="204.7" r="4"><title>2026-11-21 66e83e6 (main): gzip -9 9,367,316 bytes</title></circle>
+<circle class="gz" cx="406.3" cy="204.7" r="4"><title>2026-11-23 af70b30 (main): gzip -9 9,367,316 bytes</title></circle>
+<circle class="gz" cx="407.8" cy="204.4" r="4"><title>2026-11-23 15c6336 (main): gzip -9 9,426,785 bytes</title></circle>
+<circle class="gz" cx="409.4" cy="204.4" r="4"><title>2026-11-23 1cd4f59 (main): gzip -9 9,426,785 bytes</title></circle>
+<circle class="gz" cx="411.0" cy="204.4" r="4"><title>2026-11-23 930d099 (main): gzip -9 9,426,969 bytes</title></circle>
+<circle class="gz" cx="412.6" cy="204.4" r="4"><title>2026-11-23 b260112 (main): gzip -9 9,426,969 bytes</title></circle>
+<circle class="gz" cx="414.2" cy="204.4" r="4"><title>2026-11-23 858187f (main): gzip -9 9,426,969 bytes</title></circle>
+<circle class="gz" cx="415.7" cy="204.2" r="4"><title>2026-11-23 086b80d (main): gzip -9 9,456,169 bytes</title></circle>
+<circle class="gz" cx="417.3" cy="204.2" r="4"><title>2026-11-23 df896f4 (main): gzip -9 9,456,169 bytes</title></circle>
+<circle class="gz" cx="418.9" cy="204.2" r="4"><title>2026-11-23 ba669e0 (main): gzip -9 9,456,169 bytes</title></circle>
+<circle class="gz" cx="420.5" cy="203.9" r="4"><title>2026-11-23 6992e32 (main): gzip -9 9,525,316 bytes</title></circle>
+<circle class="gz" cx="422.0" cy="203.9" r="4"><title>2026-11-23 1f574e5 (main): gzip -9 9,525,316 bytes</title></circle>
+<circle class="gz" cx="423.6" cy="203.9" r="4"><title>2026-11-23 ff72c40 (main): gzip -9 9,525,316 bytes</title></circle>
+<circle class="gz" cx="425.2" cy="203.6" r="4"><title>2026-11-24 4fdf384 (main): gzip -9 9,571,539 bytes</title></circle>
+<circle class="gz" cx="426.8" cy="203.6" r="4"><title>2026-11-24 fc51778 (main): gzip -9 9,571,539 bytes</title></circle>
+<circle class="gz" cx="428.4" cy="203.6" r="4"><title>2026-11-24 52961b1 (main): gzip -9 9,571,539 bytes</title></circle>
+<circle class="gz" cx="429.9" cy="203.6" r="4"><title>2026-11-24 88e8056 (main): gzip -9 9,577,876 bytes</title></circle>
+<circle class="gz" cx="431.5" cy="203.6" r="4"><title>2026-11-24 4f4dc85 (main): gzip -9 9,577,876 bytes</title></circle>
+<circle class="gz" cx="433.1" cy="203.6" r="4"><title>2026-11-24 7d0e6a2 (main): gzip -9 9,577,876 bytes</title></circle>
+<circle class="gz" cx="434.7" cy="203.5" r="4"><title>2026-11-24 96f3a67 (main): gzip -9 9,588,058 bytes</title></circle>
+<circle class="gz" cx="436.2" cy="203.4" r="4"><title>2026-11-24 e08cae5 (main): gzip -9 9,617,451 bytes</title></circle>
+<circle class="gz" cx="437.8" cy="203.4" r="4"><title>2026-11-24 f93a000 (main): gzip -9 9,617,451 bytes</title></circle>
+<circle class="gz" cx="439.4" cy="203.4" r="4"><title>2026-11-24 8830632 (main): gzip -9 9,619,749 bytes</title></circle>
+<circle class="gz" cx="441.0" cy="202.8" r="4"><title>2026-11-24 a1cd6e9 (main): gzip -9 9,729,872 bytes</title></circle>
+<circle class="gz" cx="442.6" cy="202.8" r="4"><title>2026-11-24 522cb0e (main): gzip -9 9,729,872 bytes</title></circle>
+<circle class="gz" cx="444.1" cy="202.8" r="4"><title>2026-11-24 9d11ad6 (main): gzip -9 9,729,872 bytes</title></circle>
+<circle class="gz" cx="445.7" cy="202.8" r="4"><title>2026-11-24 adc686e (main): gzip -9 9,729,872 bytes</title></circle>
+<circle class="gz" cx="447.3" cy="202.8" r="4"><title>2026-11-25 0aa0da3 (main): gzip -9 9,732,888 bytes</title></circle>
+<circle class="gz" cx="448.9" cy="202.6" r="4"><title>2026-11-25 9a9b68c (main): gzip -9 9,775,063 bytes</title></circle>
+<circle class="gz" cx="450.4" cy="202.5" r="4"><title>2026-11-25 73e751b (main): gzip -9 9,788,089 bytes</title></circle>
+<circle class="gz" cx="452.0" cy="202.5" r="4"><title>2026-11-25 64b51ba (main): gzip -9 9,788,089 bytes</title></circle>
+<circle class="gz" cx="453.6" cy="202.5" r="4"><title>2026-11-25 598a0b2 (main): gzip -9 9,795,414 bytes</title></circle>
+<circle class="gz" cx="455.2" cy="202.4" r="4"><title>2026-11-25 5bb82ea (main): gzip -9 9,804,589 bytes</title></circle>
+<circle class="gz" cx="456.8" cy="202.3" r="4"><title>2026-11-25 38612c8 (main): gzip -9 9,829,807 bytes</title></circle>
+<circle class="gz" cx="458.3" cy="202.3" r="4"><title>2026-11-25 473836f (main): gzip -9 9,829,807 bytes</title></circle>
+<circle class="gz" cx="459.9" cy="202.3" r="4"><title>2026-11-25 24abbe2 (main): gzip -9 9,829,807 bytes</title></circle>
+<circle class="gz" cx="461.5" cy="202.3" r="4"><title>2026-11-25 2d41e94 (main): gzip -9 9,829,807 bytes</title></circle>
+<circle class="gz" cx="463.1" cy="202.0" r="4"><title>2026-11-25 5d3a140 (main): gzip -9 9,891,074 bytes</title></circle>
+<circle class="gz" cx="464.6" cy="201.5" r="4"><title>2026-11-25 02fedc5 (main): gzip -9 9,998,035 bytes</title></circle>
+<circle class="gz" cx="466.2" cy="201.5" r="4"><title>2026-11-25 f06fd29 (main): gzip -9 9,998,035 bytes</title></circle>
+<circle class="gz" cx="467.8" cy="201.5" r="4"><title>2026-11-25 0f52276 (main): gzip -9 9,998,035 bytes</title></circle>
+<circle class="gz" cx="469.4" cy="201.5" r="4"><title>2026-11-25 7a1ceeb (main): gzip -9 9,998,035 bytes</title></circle>
+<circle class="gz" cx="471.0" cy="201.4" r="4"><title>2026-11-25 f5799d0 (main): gzip -9 10,008,920 bytes</title></circle>
+<circle class="gz" cx="472.5" cy="201.4" r="4"><title>2026-11-25 2acdf8d (main): gzip -9 10,008,920 bytes</title></circle>
+<circle class="gz" cx="474.1" cy="201.4" r="4"><title>2026-11-26 3fe709e (main): gzip -9 10,015,524 bytes</title></circle>
+<circle class="gz" cx="475.7" cy="201.3" r="4"><title>2026-11-26 42615dc (main): gzip -9 10,029,639 bytes</title></circle>
+<circle class="gz" cx="477.3" cy="201.2" r="4"><title>2026-11-26 c7a85d6 (main): gzip -9 10,058,981 bytes</title></circle>
+<circle class="gz" cx="478.8" cy="201.0" r="4"><title>2026-11-26 3e607cd (main): gzip -9 10,091,133 bytes</title></circle>
+<circle class="gz" cx="480.4" cy="201.0" r="4"><title>2026-11-26 86913d1 (main): gzip -9 10,091,996 bytes</title></circle>
+<circle class="gz" cx="482.0" cy="201.0" r="4"><title>2026-11-26 70719da (main): gzip -9 10,091,996 bytes</title></circle>
+<circle class="gz" cx="483.6" cy="201.0" r="4"><title>2026-11-26 1192062 (main): gzip -9 10,098,791 bytes</title></circle>
+<circle class="gz" cx="485.2" cy="200.9" r="4"><title>2026-11-26 d1a73cd (main): gzip -9 10,103,189 bytes</title></circle>
+<circle class="gz" cx="486.7" cy="200.7" r="4"><title>2026-11-26 9e1320f (main): gzip -9 10,153,579 bytes</title></circle>
+<circle class="gz" cx="488.3" cy="200.7" r="4"><title>2026-11-26 6a95763 (main): gzip -9 10,153,579 bytes</title></circle>
+<circle class="gz" cx="489.9" cy="200.2" r="4"><title>2026-11-26 fd5c552 (main): gzip -9 10,256,817 bytes</title></circle>
+<circle class="gz" cx="491.5" cy="200.1" r="4"><title>2026-11-26 2a25268 (main): gzip -9 10,258,934 bytes</title></circle>
+<circle class="gz" cx="493.0" cy="200.1" r="4"><title>2026-11-26 223f165 (main): gzip -9 10,258,934 bytes</title></circle>
+<circle class="gz" cx="494.6" cy="200.1" r="4"><title>2026-11-27 bb261ce (main): gzip -9 10,258,934 bytes</title></circle>
+<circle class="gz" cx="496.2" cy="200.1" r="4"><title>2026-11-27 31c8e87 (main): gzip -9 10,258,934 bytes</title></circle>
+<circle class="gz" cx="497.8" cy="200.1" r="4"><title>2026-11-27 b07eb49 (main): gzip -9 10,259,012 bytes</title></circle>
+<circle class="gz" cx="499.4" cy="199.9" r="4"><title>2026-11-27 e0a47fa (main): gzip -9 10,302,251 bytes</title></circle>
+<circle class="gz" cx="500.9" cy="199.9" r="4"><title>2026-11-27 ff363fe (main): gzip -9 10,302,251 bytes</title></circle>
+<circle class="gz" cx="502.5" cy="199.8" r="4"><title>2026-11-27 f5f5896 (main): gzip -9 10,321,903 bytes</title></circle>
+<circle class="gz" cx="504.1" cy="199.8" r="4"><title>2026-11-27 2fac3b7 (main): gzip -9 10,321,943 bytes</title></circle>
+<circle class="gz" cx="505.7" cy="199.5" r="4"><title>2026-11-27 101c47e (main): gzip -9 10,385,023 bytes</title></circle>
+<circle class="gz" cx="507.2" cy="199.4" r="4"><title>2026-11-27 e0629fd (main): gzip -9 10,412,775 bytes</title></circle>
+<circle class="gz" cx="508.8" cy="199.3" r="4"><title>2026-11-27 e26524d (main): gzip -9 10,425,269 bytes</title></circle>
+<circle class="gz" cx="510.4" cy="198.9" r="4"><title>2026-11-27 f439d61 (main): gzip -9 10,503,198 bytes</title></circle>
+<circle class="gz" cx="512.0" cy="198.9" r="4"><title>2026-11-27 31a856d (main): gzip -9 10,503,198 bytes</title></circle>
+<circle class="gz" cx="513.6" cy="198.8" r="4"><title>2026-11-28 483b20d (main): gzip -9 10,524,078 bytes</title></circle>
+<circle class="gz" cx="515.1" cy="198.8" r="4"><title>2026-11-28 91e2b56 (main): gzip -9 10,524,898 bytes</title></circle>
+<circle class="gz" cx="516.7" cy="198.8" r="4"><title>2026-11-28 5639ed5 (main): gzip -9 10,525,335 bytes</title></circle>
+<circle class="gz" cx="518.3" cy="198.8" r="4"><title>2026-11-28 9d0b5d2 (main): gzip -9 10,525,335 bytes</title></circle>
+<circle class="gz" cx="519.9" cy="198.8" r="4"><title>2026-11-28 4e962c6 (main): gzip -9 10,525,335 bytes</title></circle>
+<circle class="gz" cx="521.4" cy="198.8" r="4"><title>2026-11-28 4ec24f7 (main): gzip -9 10,525,335 bytes</title></circle>
+<circle class="gz" cx="523.0" cy="198.8" r="4"><title>2026-11-28 70df5b9 (main): gzip -9 10,525,335 bytes</title></circle>
+<circle class="gz" cx="524.6" cy="198.7" r="4"><title>2026-11-28 811b100 (main): gzip -9 10,535,397 bytes</title></circle>
+<circle class="gz" cx="526.2" cy="198.7" r="4"><title>2026-11-28 5587c0a (main): gzip -9 10,539,908 bytes</title></circle>
+<circle class="gz" cx="527.8" cy="198.5" r="4"><title>2026-11-29 cc70dcb (main): gzip -9 10,578,410 bytes</title></circle>
+<circle class="gz" cx="529.3" cy="198.2" r="4"><title>2026-11-29 b323e1c (main): gzip -9 10,652,762 bytes</title></circle>
+<circle class="gz" cx="530.9" cy="198.2" r="4"><title>2026-11-29 ce39e2c (main): gzip -9 10,652,762 bytes</title></circle>
+<circle class="gz" cx="532.5" cy="198.2" r="4"><title>2026-11-29 370a1d9 (main): gzip -9 10,652,762 bytes</title></circle>
+<circle class="gz" cx="534.1" cy="198.1" r="4"><title>2026-11-29 5d5f775 (main): gzip -9 10,656,578 bytes</title></circle>
+<circle class="gz" cx="535.6" cy="198.0" r="4"><title>2026-11-29 bfe1961 (main): gzip -9 10,685,727 bytes</title></circle>
+<circle class="gz" cx="537.2" cy="196.8" r="4"><title>2026-11-29 187bb38 (main): gzip -9 10,920,860 bytes</title></circle>
+<circle class="gz" cx="538.8" cy="196.7" r="4"><title>2026-11-29 11fbeb7 (main): gzip -9 10,932,360 bytes</title></circle>
+<circle class="gz" cx="540.4" cy="196.7" r="4"><title>2026-11-29 6f4eafe (main): gzip -9 10,932,360 bytes</title></circle>
+<circle class="gz" cx="542.0" cy="196.7" r="4"><title>2026-11-29 bc7aaf6 (main): gzip -9 10,932,360 bytes</title></circle>
+<circle class="gz" cx="543.5" cy="196.7" r="4"><title>2026-11-29 991d416 (main): gzip -9 10,935,259 bytes</title></circle>
+<circle class="gz" cx="545.1" cy="196.7" r="4"><title>2026-11-29 bd4fdf5 (main): gzip -9 10,935,275 bytes</title></circle>
+<circle class="gz" cx="546.7" cy="196.1" r="4"><title>2026-11-30 0317b30 (main): gzip -9 11,053,360 bytes</title></circle>
+<circle class="gz" cx="548.3" cy="196.1" r="4"><title>2026-11-30 b17d6ab (main): gzip -9 11,053,360 bytes</title></circle>
+<circle class="gz" cx="549.8" cy="196.1" r="4"><title>2026-11-30 21a5643 (main): gzip -9 11,057,592 bytes</title></circle>
+<circle class="gz" cx="551.4" cy="196.1" r="4"><title>2026-11-30 d89cc34 (main): gzip -9 11,057,592 bytes</title></circle>
+<circle class="gz" cx="553.0" cy="196.1" r="4"><title>2026-11-30 9209c5d (main): gzip -9 11,056,868 bytes</title></circle>
+<circle class="gz" cx="554.6" cy="196.1" r="4"><title>2026-11-30 2b6d44e (main): gzip -9 11,060,689 bytes</title></circle>
+<circle class="gz" cx="556.2" cy="196.1" r="4"><title>2026-11-30 a735883 (main): gzip -9 11,060,689 bytes</title></circle>
+<circle class="gz" cx="557.7" cy="196.1" r="4"><title>2026-11-30 3284aaf (main): gzip -9 11,060,689 bytes</title></circle>
+<circle class="gz" cx="559.3" cy="196.1" r="4"><title>2026-12-01 fb5d179 (main): gzip -9 11,060,689 bytes</title></circle>
+<circle class="gz" cx="560.9" cy="196.1" r="4"><title>2026-12-01 be9bc0a (main): gzip -9 11,060,689 bytes</title></circle>
+<circle class="gz" cx="562.5" cy="196.1" r="4"><title>2026-12-01 2f1faf3 (main): gzip -9 11,060,689 bytes</title></circle>
+<circle class="gz" cx="564.0" cy="196.1" r="4"><title>2026-12-01 525a8e4 (main): gzip -9 11,060,689 bytes</title></circle>
+<circle class="gz" cx="565.6" cy="192.6" r="4"><title>2026-12-01 8a40120 (main): gzip -9 11,757,572 bytes</title></circle>
+<circle class="gz" cx="567.2" cy="192.6" r="4"><title>2026-12-01 d10dee9 (main): gzip -9 11,757,572 bytes</title></circle>
+<circle class="gz" cx="568.8" cy="192.6" r="4"><title>2026-12-03 44e9ebf (main): gzip -9 11,757,572 bytes</title></circle>
+<circle class="gz" cx="570.4" cy="192.6" r="4"><title>2026-12-04 a36c89e (main): gzip -9 11,757,572 bytes</title></circle>
+<circle class="gz" cx="571.9" cy="192.6" r="4"><title>2026-12-04 afb4500 (main): gzip -9 11,757,572 bytes</title></circle>
+<circle class="gz" cx="573.5" cy="192.6" r="4"><title>2026-12-05 5e22791 (main): gzip -9 11,757,572 bytes</title></circle>
+<circle class="gz" cx="575.1" cy="192.6" r="4"><title>2026-12-05 af399e6 (main): gzip -9 11,757,572 bytes</title></circle>
+<circle class="gz" cx="576.7" cy="192.6" r="4"><title>2026-12-05 e6a973a (main): gzip -9 11,757,978 bytes</title></circle>
+<circle class="gz" cx="578.2" cy="191.3" r="4"><title>2026-12-05 410d9d5 (main): gzip -9 12,018,806 bytes</title></circle>
+<circle class="gz" cx="579.8" cy="191.3" r="4"><title>2026-12-05 eebc1af (main): gzip -9 12,018,806 bytes</title></circle>
+<circle class="gz" cx="581.4" cy="191.2" r="4"><title>2026-12-05 2a28eb2 (main): gzip -9 12,023,216 bytes</title></circle>
+<circle class="gz" cx="583.0" cy="191.2" r="4"><title>2026-12-05 a985343 (main): gzip -9 12,023,216 bytes</title></circle>
+<circle class="gz" cx="584.6" cy="191.2" r="4"><title>2026-12-05 c0eae64 (main): gzip -9 12,023,216 bytes</title></circle>
+<circle class="gz" cx="586.1" cy="190.9" r="4"><title>2026-12-05 56e7c90 (main): gzip -9 12,092,224 bytes</title></circle>
+<circle class="gz" cx="587.7" cy="190.9" r="4"><title>2026-12-05 07cba20 (main): gzip -9 12,092,224 bytes</title></circle>
+<circle class="gz" cx="589.3" cy="190.8" r="4"><title>2026-12-05 f2f6918 (main): gzip -9 12,103,088 bytes</title></circle>
+<circle class="gz" cx="590.9" cy="189.2" r="4"><title>2026-12-05 4633e8c (main): gzip -9 12,430,145 bytes</title></circle>
+<circle class="gz" cx="592.4" cy="186.5" r="4"><title>2026-12-05 2a53fad (main): gzip -9 12,951,230 bytes</title></circle>
+<circle class="gz" cx="594.0" cy="186.5" r="4"><title>2026-12-05 01e54bf (main): gzip -9 12,951,230 bytes</title></circle>
+<circle class="gz" cx="595.6" cy="186.2" r="4"><title>2026-12-05 2dadcca (main): gzip -9 13,027,968 bytes</title></circle>
+<circle class="gz" cx="597.2" cy="186.1" r="4"><title>2026-12-05 f840d75 (main): gzip -9 13,032,838 bytes</title></circle>
+<circle class="gz" cx="598.8" cy="186.1" r="4"><title>2026-12-06 9379a8a (main): gzip -9 13,032,838 bytes</title></circle>
+<circle class="gz" cx="600.3" cy="186.1" r="4"><title>2026-12-06 454c29c (main): gzip -9 13,033,429 bytes</title></circle>
+<circle class="gz" cx="601.9" cy="186.0" r="4"><title>2026-12-06 a39d3e9 (main): gzip -9 13,048,775 bytes</title></circle>
+<circle class="gz" cx="603.5" cy="186.0" r="4"><title>2026-12-06 f616811 (main): gzip -9 13,048,775 bytes</title></circle>
+<circle class="gz" cx="605.1" cy="186.0" r="4"><title>2026-12-06 2c43ab5 (main): gzip -9 13,048,330 bytes</title></circle>
+<circle class="gz" cx="606.6" cy="185.9" r="4"><title>2026-12-06 ab053dc (main): gzip -9 13,082,527 bytes</title></circle>
+<circle class="gz" cx="608.2" cy="185.9" r="4"><title>2026-12-06 e7a5b82 (main): gzip -9 13,082,527 bytes</title></circle>
+<circle class="gz" cx="609.8" cy="185.8" r="4"><title>2026-12-06 67d6268 (main): gzip -9 13,102,038 bytes</title></circle>
+<circle class="gz" cx="611.4" cy="185.8" r="4"><title>2026-12-06 dd653e5 (main): gzip -9 13,103,633 bytes</title></circle>
+<circle class="gz" cx="613.0" cy="185.8" r="4"><title>2026-12-06 001da97 (main): gzip -9 13,103,633 bytes</title></circle>
+<circle class="gz" cx="614.5" cy="185.8" r="4"><title>2026-12-06 9cf7a2a (main): gzip -9 13,103,633 bytes</title></circle>
+<circle class="gz" cx="616.1" cy="185.7" r="4"><title>2026-12-06 7463fbc (main): gzip -9 13,112,477 bytes</title></circle>
+<circle class="gz" cx="617.7" cy="185.7" r="4"><title>2026-12-06 4e3889c (main): gzip -9 13,115,727 bytes</title></circle>
+<circle class="gz" cx="619.3" cy="185.7" r="4"><title>2026-12-06 cc80695 (main): gzip -9 13,117,380 bytes</title></circle>
+<circle class="gz" cx="620.8" cy="185.7" r="4"><title>2026-12-07 c0e9fbe (main): gzip -9 13,115,441 bytes</title></circle>
+<circle class="gz" cx="622.4" cy="185.7" r="4"><title>2026-12-07 eeacd17 (main): gzip -9 13,115,725 bytes</title></circle>
+<circle class="gz" cx="624.0" cy="185.5" r="4"><title>2026-12-07 7aca5c0 (main): gzip -9 13,152,505 bytes</title></circle>
+<text class="ink" x="634.0" y="189.5">gzip -9 12.54</text>
 </svg>
