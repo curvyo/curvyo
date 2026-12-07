@@ -554,7 +554,7 @@ fn ac9_to_14_the_full_modifier_table_for_a_marquee_drag() {
                 } => {
                     assert_eq!(live_mode, mode, "live mode {m:?} right={rightward}");
                 }
-                GestureShape::Line(_) => panic!("a box expected"),
+                GestureShape::Area(_) => panic!("a box expected"),
             }
             rig.release(to, m);
             let result: Vec<NodeId> = (0..4)
@@ -602,7 +602,7 @@ fn ac11_alt_pressed_mid_drag_inverts_and_released_reverts() {
     let mode =
         |rig: &Rig, m: Modifiers| match rig.tool.live_gesture(pt(25.0, 15.0), m).unwrap().shape {
             GestureShape::Box { mode, .. } => mode,
-            GestureShape::Line(_) => panic!("a box"),
+            GestureShape::Area(_) => panic!("a box"),
         };
     assert_eq!(mode(&rig, NONE), MarqueeMode::Contain);
     assert_eq!(
@@ -638,7 +638,7 @@ fn ac11_a_direction_reversal_flips_the_mode_live() {
     rig.moved(pt(30.0, 5.0), NONE);
     let mode_at = |rig: &Rig, p: Point| match rig.tool.live_gesture(p, NONE).unwrap().shape {
         GestureShape::Box { mode, .. } => mode,
-        GestureShape::Line(_) => panic!("a box"),
+        GestureShape::Area(_) => panic!("a box"),
     };
     assert_eq!(mode_at(&rig, pt(30.0, 5.0)), MarqueeMode::Contain);
     assert_eq!(mode_at(&rig, pt(0.0, 5.0)), MarqueeMode::Touch);
@@ -836,7 +836,7 @@ fn ac16_alt_press_arms_a_lasso_anywhere_and_changes_nothing_until_release() {
     );
     let live = rig.tool.live_gesture(pt(-10.0, 5.0), ALT).expect("a line");
     match live.shape {
-        GestureShape::Line(points) => assert!(points.len() >= 2),
+        GestureShape::Area(points) => assert!(points.len() >= 2),
         GestureShape::Box { .. } => panic!("a lasso is a line"),
     }
     rig.release(pt(-10.0, 5.0), ALT);
@@ -894,13 +894,14 @@ fn ac18_a_line_selects_every_outline_it_comes_within_tolerance_of() {
     let (mut rig, [a, b, c, d]) = scene();
     rig.drag(pt(-10.0, 5.0), pt(60.0, 5.0), ALT, ALT);
     assert_eq!(rig.sel(), sorted(vec![a, b, c]));
-    // Passing 1.9 mm below the tops of A, B, C: touches; 2.1: nothing.
+    // s4h2 (Superseded: the 8 px proximity of AC 18 is the area rule's 0.001 mm now): passing
+    // 0.0005 mm above the tops of A, B, C touches; 0.005 mm does not.
     let (mut rig, [a, b, c, _]) = scene();
-    rig.drag(pt(-10.0, -1.9), pt(60.0, -1.9), ALT, ALT);
+    rig.drag(pt(-10.0, -0.0005), pt(60.0, -0.0005), ALT, ALT);
     assert_eq!(rig.sel(), sorted(vec![a, b, c]));
     let (mut rig, ..) = scene();
     rig.select(&[d]);
-    rig.drag(pt(-10.0, -2.1), pt(60.0, -2.1), ALT, ALT);
+    rig.drag(pt(-10.0, -0.005), pt(60.0, -0.005), ALT, ALT);
     assert!(
         rig.selection.is_empty(),
         "AC 20: plain Alt-drag touching nothing clears"
@@ -995,7 +996,7 @@ fn ac16_releasing_alt_mid_lasso_does_not_turn_it_into_a_box() {
         .tool
         .live_gesture(pt(25.0, 5.0), NONE)
         .expect("still a gesture");
-    assert!(matches!(live.shape, GestureShape::Line(_)), "still a lasso");
+    assert!(matches!(live.shape, GestureShape::Area(_)), "still a lasso");
     rig.moved(pt(60.0, 5.0), NONE);
     rig.release(pt(60.0, 5.0), NONE);
     assert_eq!(rig.sel(), sorted(vec![a, b, c]));

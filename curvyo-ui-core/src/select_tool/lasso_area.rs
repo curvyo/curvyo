@@ -235,12 +235,7 @@ fn own_flat_outlines(
     if flat.is_empty() {
         let (min, max) = crate::object_bounds::object_outline_bounds(leaf);
         return Some(vec![Flat {
-            points: vec![
-                min,
-                Point::new(max.x, min.y),
-                max,
-                Point::new(min.x, max.y),
-            ],
+            points: vec![min, Point::new(max.x, min.y), max, Point::new(min.x, max.y)],
             closed: true,
         }]);
     }

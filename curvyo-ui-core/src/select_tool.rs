@@ -36,8 +36,8 @@ mod gesture;
 mod group_drag;
 mod group_entry;
 mod group_handles;
-mod lasso_area;
 mod handles;
+mod lasso_area;
 mod move_drag;
 mod param_copy;
 mod press;
@@ -415,7 +415,13 @@ impl SelectTool {
             }
             // The cycle survives: a release without movement continues it.
             PressTarget::Lasso => {
-                self.drag = SelectDrag::Lasso(LassoDrag::new(origin, tolerance));
+                let area = lasso_area::LassoArea::build(
+                    self.hit_objects(objects),
+                    objects,
+                    &self.units,
+                    artwork,
+                );
+                self.drag = SelectDrag::Lasso(LassoDrag::new(origin, tolerance, area));
                 SelectPointerDownOutcome::Lasso
             }
         }
@@ -674,7 +680,7 @@ impl SelectTool {
                 self.finish_marquee(&drag, objects, selection, point, modifiers, artwork);
             }
             SelectDrag::Lasso(drag) => {
-                self.finish_lasso(&drag, objects, selection, point, modifiers, artwork);
+                self.finish_lasso(drag, objects, selection, point, modifiers, artwork);
             }
         }
         ZeroRecovery::default()

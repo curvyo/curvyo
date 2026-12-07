@@ -198,8 +198,10 @@ fn a_marquee_sees_a_group_as_one_object_with_the_box_of_all_its_leaves() {
 
 #[test]
 fn a_lasso_that_touches_one_member_chooses_the_group() {
+    // s4h2: the lasso is a closed area and selects by crossing an outline, not by coming within
+    // 8 px; the line now crosses the left edge (x = 40) of the third square.
     let (mut rig, ids, _) = Rig::new(true);
-    rig.press(pt(41.0, 5.0), ALT);
+    rig.press(pt(35.0, 5.0), ALT);
     rig.tool
         .pointer_moved(pt(44.0, 5.0), ALT, &mut rig.selection);
     rig.tool

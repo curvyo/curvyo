@@ -74,12 +74,6 @@ pub(crate) fn distance_squared_to_edge(a: Point, b: Point, p: Point) -> f64 {
     cx * cx + cy * cy
 }
 
-/// Whether the chord `p` to `q` touches the closed `line`: it crosses an edge, or comes within
-/// `tolerance` of one (compared as squares).
-pub(crate) fn chord_touches_line(line: &[Point], p: Point, q: Point, tolerance: Tolerance) -> bool {
-    edges(line).any(|(a, b)| chords_touch(a, b, p, q, tolerance))
-}
-
 /// Whether the segments `a`-`b` and `p`-`q` share a point or come within `tolerance`.
 pub(crate) fn chords_touch(a: Point, b: Point, p: Point, q: Point, tolerance: Tolerance) -> bool {
     let side = |o: Point, u: Point, v: Point| (u.x - o.x) * (v.y - o.y) - (u.y - o.y) * (v.x - o.x);
@@ -109,42 +103,17 @@ mod tests {
 
     #[test]
     fn a_chord_through_an_edge_touches_and_one_apart_does_not() {
-        let square = [pt(0.0, 0.0), pt(10.0, 0.0), pt(10.0, 10.0), pt(0.0, 10.0)];
-        assert!(chord_touches_line(
-            &square,
-            pt(5.0, -5.0),
-            pt(5.0, 5.0),
-            TOL
-        ));
-        assert!(!chord_touches_line(
-            &square,
-            pt(3.0, 3.0),
-            pt(7.0, 7.0),
-            TOL
-        ));
-        assert!(!chord_touches_line(
-            &square,
-            pt(20.0, 0.0),
-            pt(30.0, 0.0),
-            TOL
-        ));
+        let (a, b) = (pt(0.0, 0.0), pt(10.0, 0.0));
+        assert!(chords_touch(a, b, pt(5.0, -5.0), pt(5.0, 5.0), TOL));
+        assert!(!chords_touch(a, b, pt(3.0, 3.0), pt(7.0, 7.0), TOL));
+        assert!(!chords_touch(a, b, pt(20.0, 0.0), pt(30.0, 0.0), TOL));
     }
 
     #[test]
     fn a_chord_end_within_the_tolerance_of_an_edge_touches() {
-        let square = [pt(0.0, 0.0), pt(10.0, 0.0), pt(10.0, 10.0), pt(0.0, 10.0)];
-        assert!(chord_touches_line(
-            &square,
-            pt(5.0, 5.0),
-            pt(5.0, -0.0005),
-            TOL
-        ));
-        assert!(!chord_touches_line(
-            &square,
-            pt(5.0, 5.0),
-            pt(5.0, 0.005),
-            TOL
-        ));
+        let (a, b) = (pt(0.0, 0.0), pt(10.0, 0.0));
+        assert!(chords_touch(a, b, pt(5.0, 5.0), pt(5.0, -0.0005), TOL));
+        assert!(!chords_touch(a, b, pt(5.0, 5.0), pt(5.0, 0.005), TOL));
         // Parallel and 0.0005 apart, overlapping in x.
         assert!(chords_touch(
             pt(0.0, 0.0),

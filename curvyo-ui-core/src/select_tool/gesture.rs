@@ -3,13 +3,14 @@
 //! 8 to 15) and the lasso a press with Alt held arms (criteria 16 to 20). The
 //! kind is chosen once, at the press, and is the variant of `SelectDrag`, so
 //! there is no transition between the two. Both resolve on release with the
-//! modifiers of that moment.
+//! modifiers of that moment. Since `specs/s4h2-select-lasso-area/` the lasso is
+//! a closed area, not a touch line.
 
-use curvyo_document_core::{ObjectSnapshot, Point, Tolerance};
+use curvyo_document_core::{NodeId, ObjectSnapshot, Point, Tolerance};
 
 use super::cycle::ClickCycle;
+use super::lasso_area::LassoArea;
 use super::{SelectDrag, SelectTool};
-use crate::hit_test_object::hit_test_objects_along_with_artwork;
 use crate::lasso_line::LassoLine;
 use crate::marquee::{MarqueeMode, units_in_marquee_with_artwork};
 use crate::modifiers::Modifiers;
@@ -26,19 +27,38 @@ pub(super) struct MarqueeDrag {
     pub(super) origin: DragOrigin,
 }
 
-/// A lasso in flight: armed by a press with Alt down, anywhere.
+/// A lasso in flight: armed by a press with Alt down, anywhere. The candidates are read once at
+/// the press; the units the closed area selects are computed once per pointer event.
 #[derive(Debug, Clone)]
 pub(super) struct LassoDrag {
     pub(super) line: LassoLine,
-    /// The hit tolerance at the press, used by the release.
+    /// The hit tolerance at the press, used by the Alt-click.
     tolerance: Tolerance,
+    area: std::sync::Arc<LassoArea>,
+    /// The pointer position `inside` was computed for.
+    refreshed_at: Option<Point>,
+    /// The units the area selects at `refreshed_at`; empty before the dead zone is left.
+    inside: Vec<NodeId>,
 }
 
 impl LassoDrag {
-    pub(super) fn new(origin: DragOrigin, tolerance: Tolerance) -> Self {
+    pub(super) fn new(origin: DragOrigin, tolerance: Tolerance, area: LassoArea) -> Self {
         Self {
             line: LassoLine::new(origin),
             tolerance,
+            area: std::sync::Arc::new(area),
+            refreshed_at: None,
+            inside: Vec::new(),
+        }
+    }
+
+    /// Records the pointer and, once the drag has left the dead zone, refreshes the units the
+    /// area selects.
+    fn pointer_moved(&mut self, point: Point) {
+        self.line.note(point);
+        if self.line.origin.is_active_at(point) && self.refreshed_at != Some(point) {
+            self.inside = self.area.units_in(&self.line.line_to(point));
+            self.refreshed_at = Some(point);
         }
     }
 }
@@ -56,8 +76,9 @@ pub enum GestureShape {
         /// What the box selects right now (direction, inverted by Alt).
         mode: MarqueeMode,
     },
-    /// The lasso's freehand line, ending at the pointer.
-    Line(Vec<Point>),
+    /// The lasso's closed area: the freehand line ending at the pointer, closed back to the
+    /// press by a straight segment.
+    Area(Vec<Point>),
 }
 
 /// A gesture past its dead zone, as it would resolve with the modifiers of
@@ -77,7 +98,7 @@ pub struct LiveGesture {
 pub enum GestureKind {
     /// A marquee box.
     Marquee,
-    /// A freehand touch line.
+    /// A closed lasso area.
     Lasso,
 }
 
@@ -86,7 +107,7 @@ impl SelectTool {
     pub(super) fn gesture_pointer_moved(&mut self, point: Point) {
         match &mut self.drag {
             SelectDrag::Marquee(drag) => drag.origin.note(point),
-            SelectDrag::Lasso(drag) => drag.line.note(point),
+            SelectDrag::Lasso(drag) => drag.pointer_moved(point),
             SelectDrag::None
             | SelectDrag::Moving(_)
             | SelectDrag::Transforming(_)
@@ -140,7 +161,7 @@ impl SelectTool {
             }),
             SelectDrag::Lasso(drag) if drag.line.origin.is_active_at(pointer) => {
                 Some(LiveGesture {
-                    shape: GestureShape::Line(drag.line.line_to(pointer)),
+                    shape: GestureShape::Area(drag.line.line_to(pointer)),
                     combine,
                 })
             }
@@ -187,14 +208,25 @@ impl SelectTool {
         selection.apply(combine, &found);
     }
 
+    /// The units the lasso in flight selects right now (a leaf, or a group as one object), in
+    /// z-order; empty while no lasso runs or it has not left the dead zone. Read by the rings
+    /// and the legend.
+    #[must_use]
+    pub fn lasso_inside(&self) -> &[NodeId] {
+        match &self.drag {
+            SelectDrag::Lasso(drag) => &drag.inside,
+            _ => &[],
+        }
+    }
+
     /// The release of a lasso at `point`. Inside the dead zone it is an
     /// Alt-click: one step of the candidate cycle (criteria 4 to 7), which
     /// replaces the selection with that candidate. Past it, every object the
-    /// line came within tolerance of is combined with the selection by the
-    /// modifiers of this moment (criteria 18 to 20).
+    /// closed area crosses or encloses (`specs/s4h2-select-lasso-area/`) is combined with the
+    /// selection by the modifiers of this moment (`0014` criteria 19 and 20).
     pub(super) fn finish_lasso(
         &mut self,
-        drag: &LassoDrag,
+        mut drag: LassoDrag,
         objects: &[ObjectSnapshot],
         selection: &mut ObjectSelection,
         point: Point,
@@ -217,13 +249,12 @@ impl SelectTool {
             return;
         }
         self.cycle = None;
-        let pickable = self.hit_objects(objects);
-        let found = self.units.widen(&hit_test_objects_along_with_artwork(
-            pickable,
-            &drag.line.line_to(point),
-            tolerance,
-            (artwork, self.units.clip_mask()),
-        ));
+        drag.pointer_moved(point);
+        let found: Vec<NodeId> = drag
+            .inside
+            .iter()
+            .flat_map(|&unit| self.units.leaves_of_unit(unit))
+            .collect();
         selection.retain_existing(objects);
         selection.apply(
             SelectionCombine::from_modifiers(modifiers.shift, modifiers.ctrl),

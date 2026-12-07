@@ -247,6 +247,8 @@ mod rectangle_corner_radii;
 mod rounded_0145;
 #[path = "rounded_box_curved_top.rs"]
 mod rounded_box_curved_top;
+#[path = "select_lasso_area.rs"]
+mod select_lasso_area;
 #[path = "series_layout_0170.rs"]
 mod series_layout_0170;
 #[path = "series_output_0170.rs"]
