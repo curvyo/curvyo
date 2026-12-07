@@ -192,6 +192,8 @@ ADRs in `docs/adr/`. Workflow and rules: [`CLAUDE.md`](CLAUDE.md).
 
 ## Contributing and licence
 
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for how to help; we especially need people with a CNC mill.
+
 Branches are `story/<slug>`, `fix/<slug>` or `chore/<slug>`. Commits follow
 Conventional Commits. `main` changes only through pull requests that pass CI
 ([`CLAUDE.md`](CLAUDE.md) §9). The repository is in English.
