@@ -115,3 +115,25 @@ ux-engineer, 2026-11-24. Covers `specification.md` (criteria 1 to 29, Draft) wit
 ## 11. Design system
 
 `docs/design-system.md`, row "Machine block (profile picker)": field order amended with Default power and Default speed and the linked-limit notice (W1, W4). No new row: the fields and the notice reuse the existing number-field and Action-notice patterns.
+
+## 12. Material for all operations (criteria 30 to 34, amendment 2026-12-07)
+
+ux-engineer, 2026-12-07. Checked against `components/panel/OperationsSection.tsx`, `MaterialPick.tsx`, `OperationSettingsBlock.tsx`, `lib/operationSettingsRows.ts` (`pickValue`), `hooks/useOperationSettings.ts`. No hint label, no notice, no section that opens on its own.
+
+- **Place (W13):** the first child of `OperationsSection`'s `<section>`, above the Cuts last toggle, on a laser page only (the family rows of plotter, embroidery and CNC pages keep their own picks). Shown also while the page has no operation (Proposal): the row never appears or vanishes under the maker, and criterion 34's default can be set before the first operation.
+- **Control:** the built `MaterialPick`, unchanged look: 28px source row (`max-w-[244px]`), 12px chevron, 12px muted label, 14px value right-aligned and truncated; opened, the inline radiogroup under it (Filter above 8 materials, windowed list as built). It pushes Cuts last and the list down while open; nothing else moves.
+- **Label (W14):** visible "Material for all" (the 244px row keeps about 130px for the value); accessible name "Material for all operations". `MaterialPick` gets one optional `label` prop (default "Material") and the accessible name is passed in; no other change to the component.
+- **Value (criterion 33), from the page's operations with settings (damaged, unknown-kind and test-grid rows not counted, fixture jobs never):**
+
+| State | Value | Look | Radio checked |
+|---|---|---|---|
+| all linked to one material | its name | `--toolbar-icon` | that material |
+| none linked | "Own numbers" | `--toolbar-icon` | Own numbers |
+| anything else | "Mixed" | `--field-placeholder` (built `mixed`) | none |
+| no operation yet | the page's default material, else "Own numbers" | `--toolbar-icon` | that one |
+
+- **List:** as an operation's pick, "Own numbers" **first** as built (`0028` 8.2); criterion 30's "last" is a slip and the PO corrects it (consistency wins). A material is `aria-disabled` only when no operation of the page can take it, with "No <kind> set" in place of the symbols when the page's operations are all one kind, else "No matching set" (Proposal). A material some operations cannot take stays enabled with its kind symbols.
+- **Pick:** one step "Use material for all operations" (Own numbers: "Own numbers for all operations", Proposal). Picking the shown material again re-applies it (clears overrides, as `0028` c25). The list closes, focus returns to the source row, which now reads the new value; an operation that was left keeps its row as it was and the pick then reads "Mixed" (criterion 32). **No notice**, also not the skip notice of `0028` c27: the call must not set `useOperationSettings.skip`.
+- **Keyboard:** first Tab stop of the tab, then Cuts last, then the list. Enter or Space opens; focus lands on the current choice (on Filter above 8); Up and Down move, Enter or Space picks, Escape closes and returns to the source row. Ctrl+Z restores every operation and the default in one step. No new shortcut.
+- **Unchanged:** the pick inside an unfolded row and the several-rows block under the list.
+- **W13** Shown on every laser page, also empty. **W14** Visible label "Material for all". **W15** The value reads the operations only; the default shows only while there is no operation. **W16** A material only some operations can take stays enabled; no skip notice.

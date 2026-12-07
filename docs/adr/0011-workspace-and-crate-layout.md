@@ -225,6 +225,12 @@ for the cost of one `lib.rs`: doing it now is a speculative crate
    > extension-core, document-core, qrcode, thiserror`; dev-dependency `rqrr`), in the wasm32 list;
    > `ui-core → codes-core`.
 
+   > **Note 2026-12-07 (architect, spec `0180-dash-corners` `adrs.md` decision 1):** new edge
+   > `render-core → geometry-core`. The canvas draws fitted dashes with the one function the job,
+   > Stroke to path and booleans use (`curvyo-geometry-core` `dash_fit.rs`), so canvas and output
+   > cannot drift. Both are pure and wasm32; geometry-core depends only on document-core, so there
+   > is no cycle; `render-core` and `ui-core` still do not depend on each other.
+
    **No `*-core` crate depends on `*-io`, on `*-app`, on `vecmanf-editor-wasm`
    or on the frontend, ever.** This is the `CLAUDE.md` §6 rule, and the crate
    graph is what enforces it.
