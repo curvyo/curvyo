@@ -29,7 +29,10 @@ fn session_with_2000_objects() -> Session {
     let mut next = 1_u64;
     for row in 0..40 {
         for column in 0..50 {
-            let (cx, cy) = (f64::from(column) * 20.0 + 10.0, f64::from(row) * 20.0 + 10.0);
+            let (cx, cy) = (
+                f64::from(column) * 20.0 + 10.0,
+                f64::from(row) * 20.0 + 10.0,
+            );
             let anchors: Vec<NewAnchor> = (0..20)
                 .map(|i| {
                     next += 1;
