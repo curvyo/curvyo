@@ -327,7 +327,7 @@ function asLink(value: unknown): MaterialLink | null {
   return { id: value.id, name: value.name };
 }
 
-function asDisabled(value: unknown): DisabledPick | null {
+export function asDisabled(value: unknown): DisabledPick | null {
   if (!isObject(value) || !text(value.id) || !text(value.reason)) return null;
   return { id: value.id, reason: value.reason };
 }

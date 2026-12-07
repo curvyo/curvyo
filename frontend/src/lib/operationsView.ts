@@ -8,9 +8,11 @@
 
 import { asNumbersLines, type NumbersLine } from "./numbersLine.ts";
 import {
+  asDisabled,
   asPathOptions,
   decodePick,
   decodeSettings,
+  type DisabledPick,
   type OperationSettings,
   type PathOptionValues,
   type PickMaterial,
@@ -272,6 +274,16 @@ export interface EnteredGroup {
   groups: string[];
 }
 
+/** What the pick "Material for all operations" shows: one material, Mixed, or Own numbers. */
+export interface AllMaterial {
+  /** The one material (the page's default while no operation exists); `null` for Own numbers and Mixed. */
+  id: string | null;
+  name: string | null;
+  mixed: boolean;
+  /** The materials no operation of the page can take, with the words that replace the symbols. */
+  disabled: DisabledPick[];
+}
+
 /** The whole Operations tab of the active laser page. */
 export interface OperationsView {
   /** The Cuts last switch; `null` where the family has none (embroidery, CNC). */
@@ -285,6 +297,8 @@ export interface OperationsView {
   enteredGroup: EnteredGroup | null;
   /** The materials of this machine the Material pick lists. */
   pick: PickMaterial[];
+  /** The pick "Material for all operations" (`specs/0150` criteria 30, 33); `null` on a family page. */
+  allMaterial: AllMaterial | null;
   /** The Tabs toggle of the Select bar (`specs/0139` UX 4.2): `null` while hidden, else on. */
   tabsTool: boolean | null;
   /** The width chip of the current tab handle; `null` without one. */
@@ -476,6 +490,22 @@ function asEnteredGroup(value: unknown): EnteredGroup | null | undefined {
   return { page: value.page, groups: value.groups as string[] };
 }
 
+/** The "Material for all operations" part of the view; `null` when absent, `undefined` when wrong. */
+function asAllMaterial(value: unknown): AllMaterial | null | undefined {
+  if (value === null || value === undefined) return null;
+  if (!isObject(value) || typeof value.mixed !== "boolean" || !Array.isArray(value.disabled)) return undefined;
+  const id = value.id === null ? null : typeof value.id === "string" ? value.id : undefined;
+  const name = value.name === null ? null : typeof value.name === "string" ? value.name : undefined;
+  if (id === undefined || name === undefined) return undefined;
+  const disabled: DisabledPick[] = [];
+  for (const raw of value.disabled) {
+    const entry = asDisabled(raw);
+    if (entry === null) return undefined;
+    disabled.push(entry);
+  }
+  return { id, name, mixed: value.mixed, disabled };
+}
+
 /**
  * The view in `value` (already parsed JSON), or `null`: `null` itself (a page that is not an
  * active laser page with its extension on), or any value that is not the view.
@@ -491,6 +521,7 @@ export function decodeOperationsView(value: unknown): OperationsView | null {
     rows.push(row);
   }
   const pick = decodePick(value.pick);
+  const allMaterial = asAllMaterial(value.all_material);
   const selectBarKinds = asKindButtons(value.select_bar_kinds);
   const enteredGroup = asEnteredGroup(value.entered_group);
   const tabChip = asTabChip(value.tab_chip);
@@ -500,6 +531,7 @@ export function decodeOperationsView(value: unknown): OperationsView | null {
     tabChip === undefined ||
     (tabsTool !== null && typeof tabsTool !== "boolean") ||
     pick === null ||
+    allMaterial === undefined ||
     typeof value.operations_view !== "boolean" ||
     selectBarKinds === undefined ||
     enteredGroup === undefined
@@ -513,6 +545,7 @@ export function decodeOperationsView(value: unknown): OperationsView | null {
     selectBarKinds,
     enteredGroup,
     pick,
+    allMaterial,
     tabsTool: tabsTool as boolean | null,
     tabChip,
     tabsBack,
