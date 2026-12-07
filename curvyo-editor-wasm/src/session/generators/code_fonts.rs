@@ -11,7 +11,7 @@ use curvyo_text_core::FaceKey;
 use curvyo_ui_core::code_glyphs::{GlyphRegistry, glyph_table, set_active_glyphs};
 use curvyo_ui_core::instance;
 
-use crate::session::{Session, Tool};
+use crate::session::Session;
 
 impl Session {
     /// The face a `Font` value is set in: the named face, or the included sans for `None` and for
@@ -76,7 +76,7 @@ impl Session {
             .collect();
         fonts.extend(self.generators.extra_font.clone().map(Some));
         fonts.extend(self.pending_font_ref().map(Some));
-        if !force && fonts.is_empty() && self.tool != Tool::Generators {
+        if !force && fonts.is_empty() && !self.tool.is_generator() {
             return;
         }
         let default = self.code_face(None).and_then(|key| self.code_table(key));

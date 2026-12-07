@@ -46,6 +46,7 @@ impl Session {
             | Tool::Trace
             | Tool::TestGrid
             | Tool::Generators
+            | Tool::QrCode
             | Tool::Pencil
             | Tool::Measure => {}
         }
@@ -117,6 +118,7 @@ impl Session {
             | Tool::Trace
             | Tool::TestGrid
             | Tool::Generators
+            | Tool::QrCode
             | Tool::Pencil
             | Tool::Measure => {}
         }
@@ -155,6 +157,7 @@ impl Session {
             | Tool::Trace
             | Tool::TestGrid
             | Tool::Generators
+            | Tool::QrCode
             | Tool::Pencil
             | Tool::Measure => CreateOutcome::NoOp,
         };
@@ -180,6 +183,7 @@ impl Session {
             | Tool::Trace
             | Tool::TestGrid
             | Tool::Generators
+            | Tool::QrCode
             | Tool::Pencil
             | Tool::Measure => false,
         };
@@ -244,6 +248,7 @@ impl Session {
             | Tool::Trace
             | Tool::TestGrid
             | Tool::Generators
+            | Tool::QrCode
             | Tool::Pencil
             | Tool::Measure => None,
         }
@@ -282,6 +287,9 @@ impl Session {
                 .node_marquee_readout()
                 .or_else(|| self.bend_readout())
                 .or_else(|| self.node_move_readout());
+        }
+        if self.tool == Tool::QrCode {
+            return self.code_drag_readout();
         }
         if self.tool == Tool::Trace {
             return self.trace_mask_readout();
