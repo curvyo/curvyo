@@ -56,7 +56,7 @@ interface CloneTagsProps {
  */
 export function CloneTags({ tags }: CloneTagsProps) {
   const [root, bars] = useBarBox();
-  // Below the bar and the page label that may sit under it (`pageLabelTop`), so a chip never covers it.
+  // Below the bar and a page label that may sit under it, so a chip never covers it.
   const top = (bars?.bottom ?? 0) + PAGE_LABEL_GAP + PAGE_LABEL_HEIGHT + PAGE_LABEL_GAP;
   if (tags.length === 0) {
     return null;

@@ -2,7 +2,7 @@ import { ListTree, Route } from "lucide-react";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { useBarBox } from "@/hooks/useBarBox";
 import type { WasmSession } from "@/lib/editorSession";
-import { OPERATIONS_VIEW_NAME, TOOLPATH_VIEW_NAME, operationsToggle, pageLabelTop, readPages, toolpathToggle } from "@/lib/pages";
+import { OPERATIONS_VIEW_NAME, TOOLPATH_VIEW_NAME, PAGE_LABEL_TOP, operationsToggle, readPages, toolpathToggle } from "@/lib/pages";
 import { PlayBar } from "@/components/PlayBar";
 import { MaterialMarkers } from "@/components/MaterialMarkers";
 import { RingLabels } from "@/components/RingLabels";
@@ -50,7 +50,7 @@ export function PageFrames({
     });
   }, [getSession]);
   const pages = readPages(json);
-  const [root, bars] = useBarBox();
+  const [root] = useBarBox();
   // The play bar and the rings belong to the active page while its Toolpath view is pressed.
   const route = pages.find((page) => page.active && page.toolpathView === true);
   return (
@@ -90,13 +90,13 @@ export function PageFrames({
             />
           )}
           {/* The label is never wider than its frame: the name truncates first, the word goes
-              below 96 px, the whole label below 24 px (`specs/0098` UX notes §5). It is never under a
-              bar: below the bars where they cover its place (0164 F50). */}
+              below 96 px, the whole label below 24 px (`specs/0098` UX notes §5). It always sits
+              above its frame and moves with the page. */}
           {page.screenWidth >= 24 && (
             <span
               data-page-label=""
               className="absolute left-0 flex h-4 max-w-full items-center gap-1.5 whitespace-nowrap text-xs"
-              style={{ color: "var(--toolbar-icon)", top: threeD ? 0 : pageLabelTop(page, bars) }}
+              style={{ color: "var(--toolbar-icon)", top: threeD ? 0 : PAGE_LABEL_TOP }}
             >
               <span aria-hidden className={`min-w-0 truncate ${page.active || page.home ? "font-semibold" : ""}`}>
                 {page.name}
