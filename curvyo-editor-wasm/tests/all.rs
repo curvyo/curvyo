@@ -11,6 +11,8 @@ mod acceptance_0171_tester;
 mod acceptance_0175_tester;
 #[path = "acceptance_0175_tester_nodes.rs"]
 mod acceptance_0175_tester_nodes;
+#[path = "acceptance_s4h2_envelope.rs"]
+mod acceptance_s4h2_envelope;
 #[path = "acceptance_s4h2_tester.rs"]
 mod acceptance_s4h2_tester;
 #[path = "extension_points_guard.rs"]

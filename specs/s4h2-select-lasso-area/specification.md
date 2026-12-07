@@ -1,6 +1,6 @@
 # Select lasso as a closed area: the Node tool's lasso look and an area rule
 
-Status: In progress (PR #619 open; branch `story/select-lasso-area`; amended 2026-12-07 after the customer's test, criteria 2 to 5, 11 and 20 to 24)
+Status: Done (PR #619; branch `story/select-lasso-area`; amended 2026-12-07 after the customer's test, criteria 2 to 5, 11 and 20 to 24 built)
 Priority: Should
 Origin: Customer (2026-12-07, **Frage n412 (SELECT-LASSO) A, answered**; see "Decision").
 Depends on: `0014` (Alt at the press, modifiers, legend), `0175` slice 3 (the Node tool lasso: `curvyo-ui-core/src/node_lasso.rs`, `lasso_line.rs`, `MarqueeOverlay::NodeLasso`), `0023` groups, `0050` hidden and locked, `0067` clipping.

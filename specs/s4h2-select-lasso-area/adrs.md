@@ -79,7 +79,9 @@ change** (a lasso writes nothing but the selection).
   *Definition*: the envelope of the line closed back to the press is the closed set of points
   every path to infinity must cross the line to leave; holes from overlapping, spiralling or
   self-crossing loops are inside. *Computation*, once per pointer event in
-  `NodeLasso::pointer_moved` and `LassoDrag` (the line ends at the pointer, so every event
+  `NodeLasso::pointer_moved` and, for the Select lasso, once per pointer position on the first read
+  (`LassoDrag` caches the result until the pointer moves; implementer's choice, the 20 000-event
+  guard test of `0014` would otherwise spend one overlay per event nobody draws) (the line ends at the pointer, so every event
   changes it): snap the closed line to the kernel's 0.001 mm grid (`boolean_grid::snap_polygon`);
   frame `F` = the line's grid bounds grown by 1 mm; one overlay `F − line` with
   `FillRule::NonZero`, `IntOverlayOptions::ogc()` (`Overlay::new_custom`, `Solver::default()`);

@@ -225,7 +225,7 @@ fn acceptance_s4h2_tester_c10_c_shaped_lasso_leaves_the_notch_out() {
 }
 
 #[test]
-fn acceptance_s4h2_tester_c11_figure_eight_and_even_odd_hole() {
+fn acceptance_s4h2_tester_c11_figure_eight_and_envelope_hole() {
     let d = Document::new(1);
     let left = rect(&d, 2., 18.5, 3., 3.);
     let right = rect(&d, 35., 18.5, 3., 3.);
@@ -237,7 +237,9 @@ fn acceptance_s4h2_tester_c11_figure_eight_and_even_odd_hole() {
         ids_of(&[left, right]),
         "either loop; the top gap is outside"
     );
-    // A pentagram: its middle pentagon is a hole; a tip is inside.
+    // A pentagram: its middle pentagon is a hole of the even-odd area, and a tip is inside.
+    // s4h2 amended 2026-12-07 (customer photo, criterion 11 new wording): the envelope has no
+    // holes, so the middle pentagon is inside too; this assertion used to expect the tip only.
     let d = Document::new(1);
     let middle = rect(&d, 49., 49., 2., 2.);
     let tip = rect(&d, 49.5, 25.5, 1., 1.);
@@ -249,7 +251,11 @@ fn acceptance_s4h2_tester_c11_figure_eight_and_even_odd_hole() {
         })
         .collect();
     lasso(&mut s, &star);
-    assert_eq!(sel(&s), ids_of(&[tip]), "hole {middle:?} not selected");
+    assert_eq!(
+        sel(&s),
+        ids_of(&[middle, tip]),
+        "the hole of the pentagram is inside the envelope"
+    );
 }
 
 // ---- criterion 12: tolerance, zoom independent ------------------------------------------------------------

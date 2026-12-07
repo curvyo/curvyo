@@ -42,13 +42,17 @@ fn release(session: &mut Session, shift: bool, ctrl: bool) {
 }
 
 #[test]
-fn the_lasso_is_the_red_area_with_rings_and_an_object_legend() {
+fn the_lasso_is_the_green_area_with_rings_and_an_object_legend() {
     let (mut session, _) = session_with_five();
     loop_around_two_and_three(&mut session, false, false);
-    assert!(matches!(
-        session.marquee_overlay(),
-        Some(MarqueeOverlay::AreaLasso(ref line)) if line.len() >= 4
-    ));
+    assert!(
+        matches!(
+            session.marquee_overlay(),
+            Some(MarqueeOverlay::AreaLasso { ref line, ref envelope, contain: false })
+                if line.len() >= 4 && !envelope.is_empty()
+        ),
+        "s4h2 amended 2026-12-07: green (touch colour), envelope filled"
+    );
     assert_eq!(session.select_decoration_input().history_hovered.len(), 2);
     assert_eq!(
         session.live_readout().map(|r| r.text),
@@ -127,4 +131,52 @@ fn escape_restores_the_selection_and_the_overlay_goes_at_once() {
     release(&mut session, false, false);
     assert_eq!(session.selection.ids(), &ids[..1]);
     assert_eq!(session.take_lasso_announcement(), "");
+}
+
+/// `s4h2` criterion 2 (amended 2026-12-07): the fill is the whole envelope, painted once. A point
+/// in the gap between two loops of a spiral lies in exactly one fill triangle (no gap, and no
+/// darker patch where loops overlap), and the line itself still shows every loop.
+#[test]
+fn the_spiral_fill_has_no_gap_and_no_double_patch() {
+    let (mut session, _) = session_with_five();
+    session.modifiers_changed(false, false, true);
+    let spiral: Vec<Point> = (0..=600)
+        .map(|i| {
+            let t = f64::from(i) / 600.0;
+            let a = 3.0 * std::f64::consts::TAU * t;
+            let r = 10.0 + 30.0 * t;
+            pt(1000.0 + r * a.cos(), 500.0 + r * a.sin())
+        })
+        .collect();
+    session.pointer_hover(spiral[0], false, false);
+    session.pointer_down(spiral[0], false);
+    for &p in &spiral[1..] {
+        session.pointer_hover(p, false, false);
+    }
+    let overlay = session.marquee_overlay().unwrap();
+    let list = curvyo_render_core::build_marquee_overlay(
+        curvyo_document_core::ViewTransform::identity(),
+        &overlay,
+        1.0,
+    );
+    // The fill is drawn first, the dashed line after it in the other colour.
+    let fill = list.triangles[0].color;
+    assert_ne!(fill, list.triangles.last().unwrap().color);
+    let covering = |at: Point| -> usize {
+        list.triangles
+            .chunks(3)
+            .filter(|t| t.iter().all(|v| v.color == fill))
+            .filter(|t| {
+                let side =
+                    |a: Point, b: Point| (b.x - a.x) * (at.y - a.y) - (b.y - a.y) * (at.x - a.x);
+                let (a, b, c) = (t[0].position, t[1].position, t[2].position);
+                let signs = [side(a, b), side(b, c), side(c, a)];
+                signs.iter().all(|s| *s >= 0.0) || signs.iter().all(|s| *s <= 0.0)
+            })
+            .count()
+    };
+    // The centre (inner hole), the gap between the second and third loop, and a point beyond.
+    assert_eq!(covering(pt(1001.3, 500.7)), 1, "centre");
+    assert_eq!(covering(pt(970.3, 500.7)), 1, "gap between two loops");
+    assert_eq!(covering(pt(1100.0, 500.0)), 0, "outside the envelope");
 }

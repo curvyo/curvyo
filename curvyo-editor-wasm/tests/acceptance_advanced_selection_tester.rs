@@ -717,7 +717,7 @@ fn ac9_the_box_has_a_translucent_fill_and_an_opaque_border() {
 }
 
 #[test]
-fn ac16_the_lasso_line_is_always_red_and_dashed() {
+fn ac16_the_lasso_line_is_always_green_and_dashed() {
     let mut s = session();
     let from = pt(450.0, 300.0);
     hold(&mut s, from, ALT);
@@ -729,26 +729,27 @@ fn ac16_the_lasso_line_is_always_red_and_dashed() {
             ALT,
         );
     }
-    // s4h2 (Superseded: green): the lasso is the red area of the Node tool's lasso.
-    let g = count_colour(&s, RED, None);
+    // s4h2 amended 2026-12-07: first built red (Superseded: green), the customer wants the Select
+    // lasso green again (`--marquee-touch`); the Node tool's lasso is the red one.
+    let g = count_colour(&s, GREEN, None);
     assert!(g > 0);
-    assert_eq!(count_colour(&s, GREEN, None), 0);
+    assert_eq!(count_colour(&s, RED, None), 0);
     // Dashed: more than one separate piece. A 250 mm line drawn solid is a
     // few triangles per point; the dashed one has many pieces.
     let list = s.draw_list();
-    let green_tris = list
+    let dash_tris = list
         .triangles
         .chunks(3)
-        .filter(|t| (t[0].color.r, t[0].color.g, t[0].color.b) == RED && t[0].color.a == 255)
+        .filter(|t| (t[0].color.r, t[0].color.g, t[0].color.b) == GREEN && t[0].color.a == 255)
         .count();
     let line_len_px = 40.0 * (5.0f64.hypot(2.0)) * k(&s);
     assert!(
-        green_tris as f64 > line_len_px / 7.0,
-        "at least one dash (2 triangles) per 7 px: {green_tris} triangles over {line_len_px} px"
+        dash_tris as f64 > line_len_px / 7.0,
+        "at least one dash (2 triangles) per 7 px: {dash_tris} triangles over {line_len_px} px"
     );
     // Alt released mid-lasso: still the lasso.
     hold(&mut s, pt(700.0, 400.0), NONE);
-    assert!(count_colour(&s, RED, None) > 0 && count_colour(&s, GREEN, None) == 0);
+    assert!(count_colour(&s, GREEN, None) > 0 && count_colour(&s, RED, None) == 0);
     assert!(legend(&s).unwrap().contains(" object"));
 }
 
