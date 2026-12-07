@@ -164,6 +164,10 @@ Clear-area measurement in §5.
    symbol, below the spec's 4/9/15/20 %; a flat percentage fails at versions 1 to 3 at every level,
    the codeword rule holds at every version with a 30 % margin for engraving blur. Criterion 8's
    decoder test stays the guard.
+   **Note 2026-12-07 (customer veto):** the alignment pattern in the very centre is no longer kept: when
+   its whole 5 x 5 block lies inside the area it is knocked out too (`clear_area::cleared`); it holds no
+   codeword, so the budget (`clear_area::count`) still counts only data and error-correction modules.
+   All other function patterns stay as above.
 6. **Colours in slice 1 need no contract change.** A generated leaf already carries the path style
    keys (ADR 0080 §4), so Fill as a colour or a `0124` gradient over the code's box works as on a
    path, and so do strokes and laser operations. The contrast chip (criterion 9) compares the
