@@ -71,6 +71,10 @@ pub struct StylePanelView {
     /// The dash list as the text line shows it; empty for solid and mixed.
     #[cfg_attr(target_arch = "wasm32", wasm_bindgen(getter_with_clone))]
     pub stroke_dash_text: String,
+    /// The Fit dashes to corners switch (`specs/0180-dash-corners`): `"on"`, `"off"`,
+    /// `"mixed"`, or empty while no edited stroke has a pattern (the row is not shown).
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen(getter_with_clone))]
+    pub stroke_dash_fit: String,
     /// `"miter"`, `"round"`, `"bevel"` or `"mixed"`.
     #[cfg_attr(target_arch = "wasm32", wasm_bindgen(getter_with_clone))]
     pub stroke_join: String,
@@ -207,6 +211,29 @@ fn hex(value: BarValue<Rgba>) -> (bool, String) {
     }
 }
 
+/// The pressed dash preset, the pattern line and the Fit dashes to corners word (empty while no
+/// edited stroke has a pattern, `specs/0180-dash-corners`).
+fn dash_words(state: &StylePanelState) -> (String, String, String) {
+    let (dash, text) = match &state.stroke.dash {
+        DashShown::Uniform { preset, text } => (
+            match preset {
+                Some(DashChoice::Solid) => "solid",
+                Some(DashChoice::Dash) => "dash",
+                Some(DashChoice::Dot) => "dot",
+                Some(DashChoice::DashDot) => "dash-dot",
+                None => "none",
+            }
+            .to_string(),
+            text.clone(),
+        ),
+        DashShown::Mixed => ("mixed".to_string(), String::new()),
+    };
+    let fit = state.stroke.dash_fit.map_or_else(String::new, |fit| {
+        word(fit, |on| if on { "on" } else { "off" })
+    });
+    (dash, text, fit)
+}
+
 impl StylePanelView {
     /// The record for `state`, tagged with the key of the edited objects.
     #[must_use]
@@ -226,20 +253,7 @@ impl StylePanelView {
             BarValue::Uniform(width) => (false, width.as_mm()),
             BarValue::Mixed => (true, 0.0),
         };
-        let (stroke_dash, stroke_dash_text) = match &state.stroke.dash {
-            DashShown::Uniform { preset, text } => (
-                match preset {
-                    Some(DashChoice::Solid) => "solid",
-                    Some(DashChoice::Dash) => "dash",
-                    Some(DashChoice::Dot) => "dot",
-                    Some(DashChoice::DashDot) => "dash-dot",
-                    None => "none",
-                }
-                .to_string(),
-                text.clone(),
-            ),
-            DashShown::Mixed => ("mixed".to_string(), String::new()),
-        };
+        let (stroke_dash, stroke_dash_text, stroke_dash_fit) = dash_words(state);
         let mut view = Self {
             subject: state.subject.clone(),
             scope_key,
@@ -263,6 +277,7 @@ impl StylePanelView {
             stroke_opacity_resettable: stroke_opacity_shown.resettable,
             stroke_dash,
             stroke_dash_text,
+            stroke_dash_fit,
             stroke_join: word(state.stroke.join, |join| match join {
                 LineJoin::Miter => "miter",
                 LineJoin::Round => "round",
@@ -380,6 +395,7 @@ impl StylePanelView {
             stroke_opacity_resettable: false,
             stroke_dash: "solid".to_string(),
             stroke_dash_text: String::new(),
+            stroke_dash_fit: String::new(),
             stroke_join: "miter".to_string(),
             stroke_cap: "butt".to_string(),
             fill_paint: "off".to_string(),

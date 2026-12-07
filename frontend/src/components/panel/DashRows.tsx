@@ -1,6 +1,9 @@
+import { SquareDashed } from "lucide-react";
+
 import { EntryField } from "@/components/panel/EntryField";
 import { StyleRow } from "@/components/panel/StyleRow";
 import { DASH_OPTIONS } from "@/components/panel/styleOptions";
+import { ToggleButton } from "@/components/ui/toggle-button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { DashName, StylePanelApi } from "@/hooks/useStylePanel";
@@ -21,6 +24,8 @@ interface DashRowsProps {
  * The Dash and Dashes rows (`specs/0017-style-panel-rework` criteria 28 to
  * 33): four preset buttons in one group and a text line that shows the same
  * stored list as numbers. A list that equals no preset presses no button.
+ * Under them, while a selected stroke has a pattern, Fit dashes to corners
+ * (`specs/0180-dash-corners` criteria 1 and 14, UX notes D1): on, off or mixed.
  */
 export function DashRows({ panel, onReturnFocus }: DashRowsProps) {
   const { view } = panel;
@@ -58,6 +63,15 @@ export function DashRows({ panel, onReturnFocus }: DashRowsProps) {
           </div>
         </Tooltip>
       </StyleRow>
+      {view.strokeDashFit === "" ? null : (
+        <ToggleButton
+          label="Fit dashes to corners"
+          icon={SquareDashed}
+          pressed={view.strokeDashFit === "mixed" ? "mixed" : view.strokeDashFit === "on"}
+          onPressedChange={panel.setStrokeDashFit}
+          onReturnFocus={onReturnFocus}
+        />
+      )}
     </>
   );
 }

@@ -54,6 +54,14 @@ impl StyleScope {
                 })
                 .map(ObjectSnapshot::id)
                 .collect()
+        } else if matches!(edit, StyleEdit::StrokeDashFit(_)) {
+            // Only a stroke with a pattern takes the fit; a Solid one keeps no value, so a dash
+            // it gets later starts fitted (`specs/0180-dash-corners` UX notes D3).
+            objects_with_ids(objects, &self.ids)
+                .into_iter()
+                .filter(|object| !object.style().stroke.dash.as_slice().is_empty())
+                .map(ObjectSnapshot::id)
+                .collect()
         } else if edit.is_fill_edit() {
             objects_with_ids(objects, &self.ids)
                 .into_iter()

@@ -90,6 +90,9 @@ export interface StyleView {
   strokeDash: DashName | "none" | "mixed";
   /** The numbers of the pattern line, one space apart. */
   strokeDashText: string;
+  /** Fit dashes to corners (`specs/0180-dash-corners`): empty while no edited stroke has a
+   * pattern (the row is not shown). */
+  strokeDashFit: "on" | "off" | "mixed" | "";
   strokeJoin: JoinName | "mixed";
   strokeCap: CapName | "mixed";
   fillPaint: "on" | "off" | "mixed";
@@ -156,6 +159,7 @@ const DISABLED_VIEW: StyleView = {
   strokeOpacityResettable: false,
   strokeDash: "solid",
   strokeDashText: "",
+  strokeDashFit: "",
   strokeJoin: "miter",
   strokeCap: "butt",
   fillPaint: "off",
@@ -225,6 +229,7 @@ function readView(session: WasmSession | null): StyleView {
     strokeOpacityResettable: raw.stroke_opacity_resettable,
     strokeDash: raw.stroke_dash as StyleView["strokeDash"],
     strokeDashText: raw.stroke_dash_text,
+    strokeDashFit: raw.stroke_dash_fit as StyleView["strokeDashFit"],
     strokeJoin: raw.stroke_join as StyleView["strokeJoin"],
     strokeCap: raw.stroke_cap as StyleView["strokeCap"],
     fillPaint: raw.fill_paint as StyleView["fillPaint"],
@@ -396,6 +401,8 @@ export interface StylePanelApi {
   setStrokeDash: (name: DashName) => void;
   /** Enter or Tab in the pattern line. */
   setStrokeDashText: (text: string) => TextOutcome;
+  /** Fit dashes to corners: one commit to the dashed strokes of the selection. */
+  setStrokeDashFit: (on: boolean) => void;
   /** The eyedropper button: starts picking for a paint, or ends it when that
    * paint is already being picked. */
   beginPick: (target: "stroke" | "fill" | `stop-${number}`) => void;
@@ -564,6 +571,7 @@ export function useStylePanel(editor: EditorHandle): StylePanelApi {
     setFillPaint: (on) => run((s) => s.set_fill_paint(on)),
     setStrokeDash: (name) => run((s) => s.set_stroke_dash(name)),
     setStrokeDashText: (text) => act((s) => s.set_stroke_dash_text(text), "unchanged"),
+    setStrokeDashFit: (on) => run((s) => s.set_stroke_dash_fit(on)),
     beginPick: (target) => run((s) => s.begin_colour_pick(target)),
     endPick: () => run((s) => s.end_colour_pick()),
     setMarkerShape: (slot, shape) => run((s) => s.set_marker_shape(slot, shape)),

@@ -118,6 +118,9 @@ pub struct StrokePanel {
     pub width: BarValue<Length>,
     /// The dash pattern.
     pub dash: DashShown,
+    /// The Fit dashes to corners switch (`specs/0180-dash-corners` criteria 1 and 14), over the
+    /// strokes with a pattern only; `None` while none has one (the row is not shown).
+    pub dash_fit: Option<BarValue<bool>>,
     /// The join.
     pub join: BarValue<LineJoin>,
     /// The cap.
@@ -284,6 +287,7 @@ pub fn style_panel_state(
                 (a.as_mm() - b.as_mm()).abs() <= WIDTH_EQUAL_EPSILON_MM
             }),
             dash: dash_of(&styles),
+            dash_fit: dash_fit_of(&styles),
             join: shared(&column(&styles, |s| s.stroke.join)),
             cap: shared(&column(&styles, |s| s.stroke.cap)),
             markers: markers_panel(shown, scope, held.iter().any(|s| s.stroke.enabled)),
@@ -352,6 +356,15 @@ fn column_of<T, U>(items: &[T], pick: impl Fn(&T) -> U) -> Vec<U> {
 
 fn column<T>(styles: &[&Style], pick: impl Fn(&Style) -> T) -> Vec<T> {
     styles.iter().map(|style| pick(style)).collect()
+}
+
+fn dash_fit_of(styles: &[&Style]) -> Option<BarValue<bool>> {
+    let fits: Vec<bool> = styles
+        .iter()
+        .filter(|s| !s.stroke.dash.as_slice().is_empty())
+        .map(|s| s.stroke.dash_fit)
+        .collect();
+    (!fits.is_empty()).then(|| shared(&fits))
 }
 
 fn dash_of(styles: &[&Style]) -> DashShown {

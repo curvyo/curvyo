@@ -12,9 +12,9 @@ use kurbo::{BezPath, CubicBez, Line, PathEl, PathSeg, Point, Vec2};
 use crate::boolean_grid::{
     MAX_COORDINATE_MM, Paths64, canonical_millimetres, double_area, normalize, run, snap_polygon,
 };
+use crate::dash_fit::fitted_spans;
 use crate::offset::{OffsetAnchor, OffsetOutlines};
 use crate::offset_pieces::segments_between;
-use crate::dash_fit::fitted_spans;
 use crate::stroke_dash::{Measured, dash_spans, object_is_dashed};
 use crate::stroke_loops::Cap;
 use crate::stroke_markers::marker_loops;
@@ -311,7 +311,13 @@ impl Sampled<'_> {
 /// `specs/0180-dash-corners`: the fit runs on the path's length); a span to the end stays at the end.
 fn on_sampled(spans: &[(f64, f64)], exact: f64, sampled: f64) -> Vec<(f64, f64)> {
     let scale = sampled / exact;
-    let at = |s: f64| if s >= exact - SEAM_MM { sampled } else { s * scale };
+    let at = |s: f64| {
+        if s >= exact - SEAM_MM {
+            sampled
+        } else {
+            s * scale
+        }
+    };
     spans.iter().map(|&(a, b)| (at(a), at(b))).collect()
 }
 

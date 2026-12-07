@@ -212,7 +212,7 @@ pub(crate) fn fitted_spans(
         .map(|s| s.length / (MIN_STRETCH * pattern.period) + 1.0)
         .sum::<f64>()
         * count_f64(pattern.per_period());
-    if !(estimate <= count_f64(DashPattern::MAX_DASHES_PER_OBJECT)) {
+    if estimate.is_nan() || estimate > count_f64(DashPattern::MAX_DASHES_PER_OBJECT) {
         return None;
     }
     let mut walked = Vec::new();

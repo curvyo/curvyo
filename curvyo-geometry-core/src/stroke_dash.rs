@@ -111,7 +111,10 @@ impl<'a> Measured<'a> {
     /// last segment that starts at or before `a`, so a walk of many dashes stays linear.
     pub(crate) fn between(&self, a: f64, b: f64) -> Vec<PathSeg> {
         let mut out = Vec::new();
-        let first = self.starts.partition_point(|&start| start <= a).saturating_sub(1);
+        let first = self
+            .starts
+            .partition_point(|&start| start <= a)
+            .saturating_sub(1);
         for (index, &length) in self.lengths.iter().enumerate().skip(first) {
             let start = self.starts[index];
             if start >= b {
