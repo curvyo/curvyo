@@ -1,6 +1,6 @@
 # CNC controllers: the G-code of the mill in the dialect of the controller it runs on
 
-Status: Draft (Frage fw2m answered A, 2026-12-07; Fragen 56dm, dgrk, 58ma have defaults; none blocks slice 1)
+Status: Ready, all four slices built together in one PR (customer 2026-12-08; Fragen 56dm, dgrk, 58ma at their defaults A) (Frage fw2m answered A, 2026-12-07; Fragen 56dm, dgrk, 58ma have defaults; none blocks slice 1)
 Priority: Should
 Origin: Customer (2026-12-07, translated: "here is a list of CNC controllers I would like to support", with the "GCode Flavor" list of another CNC program: GRBL, GRBL M3, grblHAL, GRBL-STM, Smoothie, LinuxCNC, UCCNC, Duet / RRF, Masso, Generic, Mach 3/4). Everything marked **(Proposal)** is the product owner's and vetoable at the demo. Builds on `0161` slice 7 (criteria 84 to 94, Frage 425 A) and `docs/guides/adding-a-machine-type.md` recipe A. Requirement: R-MFG-CNC-011 (extends R-MFG-CNC-005).
 
@@ -42,7 +42,7 @@ Other differences the writer may need, **Proposals** and all criteria below only
 
 ## Slices
 
-Each is one PR the customer can try end to end (pick the controller, export, open the file; goldens are the proof, there is no hardware).
+Built together in one PR (customer 2026-12-08); each slice is still tried end to end (pick the controller, export, open the file; goldens are the proof, there is no hardware).
 
 - **Slice 1: the GRBL family** (criteria 1 to 9; Fragen 56dm and 58ma): the picks **GRBL M3** and **GRBL-STM** next to GRBL and grblHAL; Send to machine and controls for them as for GRBL. Smallest; proves the "one descriptor file" recipe for this list.
 - **Slice 2: the file-only Mach family** (criteria 10 to 15): **UCCNC** and **Masso** (Mach and LinuxCNC style, export only); the three built Mach and LinuxCNC entries are checked against the table above and corrected where a documented word differs (goldens re-cut once).
@@ -58,7 +58,7 @@ Order is a Proposal (Frage fw2m): cheap and certain first, the controllers with 
 1. Given a CNC profile in the Machines tab, then its **Output format** pick offers **GRBL, GRBL M3, grblHAL, GRBL-STM, Mach3, Mach4, LinuxCNC** in this order (the list grows by slice, criteria 10, 16, 26), each row with its extension as detail; the built Generic GRBL router stays GRBL; one undo step "Edit machine".
 2. Given **GRBL M3** (meaning per Frage 58ma, default A: GRBL with the spindle always started as `M3 S<rpm>`, which is what the built GRBL already writes for a mill), then its file differs from GRBL's in nothing the Frage names; the golden `cnc_grblm3_two_parts.nc` pins it. If Frage 58ma is answered otherwise, this criterion is rewritten.
 3. Given **GRBL-STM**, then its file equals GRBL's byte for byte (STM32 ports of GRBL 1.1 take the same G-code; verify against the port's documentation), its extension is `.nc`, and the table test names it as GRBL's twin.
-4. Given a profile with GRBL M3 or GRBL-STM, then the tool change is GRBL's manual pause with the stick-out line and the probe fields (`manual_change` true), **Send to machine** and the machine controls are offered, and the virtual GRBL runs their goldens like GRBL's (criterion 92 of `0161`; untested on hardware, no text says so).
+4. Given a profile with GRBL M3 or GRBL-STM, then the tool change is GRBL's manual pause with the stick-out line and the probe fields (`manual_change` true), **Send to machine** and the machine controls are offered, and the virtual GRBL runs their goldens like GRBL's (criterion 92 of `0161`; the status of criterion 30 is the only text about it).
 5. Given a project with a profile of a new key, then it stores `output_format` `grblm3` or `grblstm` under a `format_version` bump and the CNC profile record format bump (as criterion 93 of `0161`; numbers set by the architect); the golden `cnc_page_v<N>.curvyo` gains one; its damaged variant reads an unknown key as GRBL with a notice, and a build before skips the record as newer.
 6. Given the old projects with GRBL, grblHAL, Mach3, Mach4 or LinuxCNC, then they open and export byte for byte as before (the existing goldens stay unchanged in this slice).
 7. Given the dialect table, then one test lists, per dialect, every G, M and word it may write, so a word outside the dialect's documented list fails (as criterion 85 of `0161`), and one test per dialect checks its extension and `can_send` against the table of this spec.
@@ -77,7 +77,7 @@ Order is a Proposal (Frage fw2m): cheap and certain first, the controllers with 
 ### Slice 3: Smoothie and Duet / RRF
 
 16. Given the Output format pick, then it offers **Smoothie** and **Duet / RRF**; their rows show `.gcode` and `.g`.
-17. Given Smoothie or Duet / RRF, then every `G4` is written with `P` in **milliseconds** (a 3 s spin-up is `G4 P3000`); Mach's decimal-point rule is unchanged. A test reads the dwell of a tool change and of a drill and fails on seconds.
+17. Given Smoothie or Duet / RRF, then every `G4` is written with `P` in **milliseconds** (a 3 s spin-up is `G4 P3000`); Mach's decimal-point rule is unchanged. A test reads the dwell of a tool change and fails on seconds (no drill writes a dwell).
 18. Given Smoothie or Duet / RRF, then comments are written in the style the table gives (`;` to the end of the line; `( )` where the controller also takes them), with the same character cleaning and 79-character limit as criterion 13 of `0161` (a `;` or `(` inside a tool name is cleaned as today).
 19. Given these two, then there is **no `M6`**: a tool change is a manual pause (`M0` where documented, else `M1`/a comment and a stop; the exact word is fixed when the manual is read and recorded in the golden), with the stick-out line and the probe fields of GRBL only if the controller's own probe word is the same (`G38.2`, verify; else the probe fields are absent).
 20. Given these two, then the program ends with the code of the table (not `M30` where the table says so), and a Drill is plain moves where no canned cycle is documented.
@@ -96,14 +96,14 @@ Order is a Proposal (Frage fw2m): cheap and certain first, the controllers with 
 
 ## Hardware status (customer 2026-12-07, Frage fw2m A)
 
-30. Given the Output format pick of a CNC profile, then **every** controller row shows the status **"Untested on hardware"** (small text under the name, text not colour only; verified against golden files and, for the GRBL family, the virtual GRBL of `0161`, never against a real machine), and the same words appear beside the format in the save dialog's type line of Export job file and in the golden's header comment ("verified by golden files only"). The status is data per dialect in the one dialect table (`hardware_tested: bool`, false for all eleven); the pick shows the words while it is false. No (i), tip or warning on top (no hint labels by default); the words are the status, not a hint.
+30. Given the Output format pick of a CNC profile, then **every** controller row shows the status **"Untested on hardware"** (small text under the name, text not colour only; verified against golden files and, for the GRBL family, the virtual GRBL of `0161`, never against a real machine), and the same words appear beside the format in the save dialog's type line of Export job file; the G-code file itself carries no status line (it would change every existing export and break criteria 3, 6 and 31; `adrs.md` CC6), and `plan.md` records the documentation each golden follows. The status is data per dialect in the one dialect table (`hardware_tested: bool`, false for all twelve); the pick shows the words while it is false. No (i), tip or warning on top (no hint labels by default); the words are the status, not a hint.
 31. Given someone later tests a controller on real hardware (a file read back or a job run), then that one table flag is set to true in a PR that names the controller, machine and date, the row's status disappears for it, and nothing else changes; until then no test, doc or UI text says "supported" or "verified" for a controller without the qualifier "by golden files". Test: the dialect table test fails when a dialect has the flag true without a note naming its source of proof.
 
 ## Tests
 
 - Golden files in `curvyo-cnc-core/tests/fixtures/` per new controller: `cnc_<dialect>_two_parts`, `cnc_<dialect>_drill_peck`, `cnc_<dialect>_tool_change` (as `0161` criterion 91); GRBL M3 and GRBL-STM run through the virtual GRBL too.
 - One word-list test and one table test over all dialects (criteria 7, 15, 25, 27).
-- No hardware test (the customer owns no controller, answer A of Frage fw2m, 2026-12-07; every controller is **dry**, criterion 30); each golden's header names the documentation it follows.
+- No hardware test (the customer owns no controller, answer A of Frage fw2m, 2026-12-07; every controller is **dry**, criterion 30); `plan.md` names the documentation each golden follows.
 
 ## What changes accepted behaviour
 
@@ -147,7 +147,7 @@ Recommendation B if you own any of them (a real file from that controller beats 
 
 ## UX notes
 
-(filled in by ux-engineer before Ready: the Output format pick grows from five to eleven rows; UX 22.1 says the inline list holds more than three rows; whether eleven rows still fit the inline list or need a scroll is the UX engineer's to say.)
+(filled in by ux-engineer before Ready: the Output format pick grows from five to twelve rows; UX 22.1 says the inline list holds more than three rows; whether twelve rows still fit the inline list or need a scroll is the UX engineer's to say.)
 
 ## Links
 
