@@ -93,6 +93,9 @@ fn key(s: &mut Session, k: &str, ctrl: bool, shift: bool, alt: bool, repeat: boo
 }
 
 fn chord(s: &mut Session, k: &str) -> KeyOutcome {
+    // These criteria describe the place with no pointer over the canvas; with one, Ctrl+V and
+    // Ctrl+D centre on it (addendum 2026-12-08, `clipboard_keys_tests.rs`).
+    s.pointer_leave();
     key(s, k, true, false, false, false)
 }
 

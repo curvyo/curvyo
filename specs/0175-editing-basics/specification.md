@@ -150,3 +150,21 @@ Done: `ux-notes.md` (U2 to U7 in its section 1 are applied above as the Amended 
 
 Requirements: R-EDIT-012, R-EDIT-058  PR: none yet
 Related: `0178-canvas-context-menu` (the menu route to these actions), `0176-performance-interaction` (criterion 22 only), `0172-node-edit-overhaul` Interplay section, `0087-image-clipboard-and-drop`, `0050-layers-and-objects-panel` criteria 55 and 57
+
+## Addendum 2026-12-08: Paste and Duplicate land at the pointer
+
+Customer request: "Ctrl+V and Ctrl+D place the new objects at the mouse pointer position, with their centre
+(centre of the joint bounding box) at the pointer." This replaces the answer of Frage 544 A (same place) for
+the two keys when a pointer position is known; criteria 3, 4 and 6 hold when it is not.
+
+A1. Given the pointer was last over the canvas, when Ctrl+V pastes objects, then the centre of the copies'
+joint bounding box lies at the pointer (document mm, within 0.001 mm); selected, one step "Paste".
+A2. Same for Ctrl+D: the copies' joint box is centred at the pointer, originals stay, one step "Duplicate".
+A3. Given the pointer has never been over the canvas or has left it, then both keys behave as before
+(same place / same offset from the page corner, zero offset). *(Proposal)*
+A4. Ctrl+Shift+V of objects stays "paste in place" (Proposal: it was the same as Ctrl+V; now it is the way
+to the old place). Pasting nodes and the Layers tab's Duplicate button are unchanged. *(Proposal)*
+A5. Text on path that goes back on its carrier is placed by the same rule as any object when moved; the
+5 mm shift of criterion 5 applies only to the zero-offset case.
+
+Tests: `curvyo-editor-wasm/src/session/clipboard_keys_tests.rs`.

@@ -81,7 +81,11 @@ impl Session {
                 return PanelReply::Quiet;
             }
             if this
-                .duplicate_roots(&targets, this.panel.target_layer)
+                .duplicate_roots(
+                    &targets,
+                    this.panel.target_layer,
+                    curvyo_document_core::Vec2::ZERO,
+                )
                 .is_err()
             {
                 return duplicate_refused();

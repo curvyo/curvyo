@@ -2,7 +2,7 @@
 //! 12, ADR 0113 decisions 2 to 4): what a copy takes, what a paste writes and which refusals
 //! come first. The key table decides whether a key acts; this file carries it out.
 
-use curvyo_document_core::{ImportError, NodeId, ObjectSnapshot, PasteTarget};
+use curvyo_document_core::{ImportError, NodeId, ObjectSnapshot, PasteTarget, Point, Vec2};
 use curvyo_ui_core::{
     DUPLICATE_FAILED_NOTICE, PASTE_FAILED_NOTICE, PASTE_TOO_BIG_NOTICE, PasteRank, PasteSource,
     READ_ONLY_GROUP_PASTE_NOTICE, SkippedBy, all_skipped_notice, clipboard_skipped_notice,
@@ -12,6 +12,7 @@ use curvyo_ui_core::{
 
 use super::clipboard::{ClipboardLink, ClipboardNotice, ObjectCopy, SharedClipboard};
 use super::keys::{KeyHint, KeyOutcome};
+use super::library_import::joint_box;
 use super::{Session, Tool};
 
 /// The sentence of a Pen with an unfinished path (`0050` criterion 53).
@@ -210,12 +211,24 @@ impl Session {
             return self.paste_nodes(&copy, as_new);
         }
         shared
-            .with_objects(|copy| self.paste_copy(copy))
+            .with_objects(|copy| self.paste_copy(copy, as_new))
             .unwrap_or(false)
     }
 
-    /// The refusals of a paste, then the paste of `copy`.
-    fn paste_copy(&mut self, copy: &ObjectCopy) -> bool {
+    /// The offset that puts the centre of `(low, high)` at the last known pointer position over
+    /// the canvas (`specs/0175-editing-basics` addendum 2026-12-08, criterion A1); `None` when the
+    /// pointer is not over the canvas.
+    fn offset_to_pointer(&self, (low, high): (Point, Point)) -> Option<Vec2> {
+        let pointer = self.pointer_position?;
+        Some(Vec2::new(
+            pointer.x - f64::midpoint(low.x, high.x),
+            pointer.y - f64::midpoint(low.y, high.y),
+        ))
+    }
+
+    /// The refusals of a paste, then the paste of `copy`; `in_place` (Ctrl+Shift+V) keeps the
+    /// copied place, otherwise the copies are centred on the pointer.
+    fn paste_copy(&mut self, copy: &ObjectCopy, in_place: bool) -> bool {
         if self.path_preview_held() {
             return false;
         }
@@ -233,10 +246,16 @@ impl Session {
         }
         let page = self.active_page();
         let corner = page.origin;
-        let offset = curvyo_document_core::Vec2::new(
+        let page_offset = Vec2::new(
             corner.x - copy.source_corner.x,
             corner.y - copy.source_corner.y,
         );
+        let offset = if in_place {
+            page_offset
+        } else {
+            let source_box = joint_box(copy.fragment.source(), &copy.fragment.roots());
+            self.offset_to_pointer(source_box).unwrap_or(page_offset)
+        };
         let target = PasteTarget {
             page: &page.id,
             offset,
@@ -298,7 +317,11 @@ impl Session {
         if let Some(outcome) = self.nothing_to_do(&units, SkippedBy::Duplicate) {
             return outcome;
         }
-        let result = self.recording_unguarded(|this| this.duplicate_roots(&units.usable, false));
+        let offset = self
+            .offset_to_pointer(joint_box(&self.document, &units.usable))
+            .unwrap_or(Vec2::ZERO);
+        let result =
+            self.recording_unguarded(|this| this.duplicate_roots(&units.usable, false, offset));
         match result {
             Ok(_) => {
                 if self.tool == Tool::Node {

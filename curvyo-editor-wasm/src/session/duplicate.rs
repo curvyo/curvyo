@@ -7,7 +7,7 @@ use super::Session;
 use super::layers::ActiveLayer;
 
 impl Session {
-    /// Copies `roots` in place (zero offset), each copy directly above its original, in one
+    /// Copies `roots` shifted by `offset` (zero: in place), each copy directly above its original, in one
     /// step (`duplicate_objects`), and selects the copies; with `layer_target` (a layer copied
     /// through the Layers tab) the copy becomes the active layer instead. Returns the copies.
     ///
@@ -17,6 +17,7 @@ impl Session {
         &mut self,
         roots: &[NodeId],
         layer_target: bool,
+        offset: Vec2,
     ) -> Result<Vec<NodeId>, ()> {
         let sources: Vec<CopySource> = roots
             .iter()
@@ -27,7 +28,7 @@ impl Session {
                     .collect(),
             })
             .collect();
-        let Ok(copies) = self.document.duplicate_objects(&sources, Vec2::ZERO) else {
+        let Ok(copies) = self.document.duplicate_objects(&sources, offset) else {
             return Err(());
         };
         if layer_target && self.active_layer().is_some() {
