@@ -31,7 +31,7 @@ Full convention in `specs/README.md`. Shape:
 ```text
 # <feature title>
 
-Status: Draft | Ready | In progress | Done
+Status: Draft | Ready | In progress | Done (the only place a status lives; first words per `specs/README.md`)
 Priority: Must | Should | Could
 Origin: Customer | Proposal
 

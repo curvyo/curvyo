@@ -52,7 +52,8 @@ question with a safe default.
 
 One folder per feature, `specs/<id>-<slug>/`, `<id>` a random 4-character id from
 `scripts/new_id.py`, never the next number (old `NNNN` folders keep their number; convention:
-`specs/README.md`):
+`specs/README.md`). A spec's status is only the `Status:` line in its own `specification.md`
+(Draft, Ready, In progress, Done; there is no feature list):
 `specification.md` (PO), `adrs.md` (architect), `ux-notes.md` (UX, if UI), `plan.md`
 (implementer, tasks name their criteria).
 
@@ -61,7 +62,7 @@ One folder per feature, `specs/<id>-<slug>/`, `<id>` a random 4-character id fro
 3. **Verify**: tester writes acceptance tests from the spec before reading the code, runs the
    full gate; UX review for UI; architect review for crates, public APIs, dependencies, format.
 4. **PR**: one PR per slice, opened only when the customer can try it end to end. Invisible
-   work (model, kernel, plumbing) is commits on the same branch, never its own PR. Spec gets 
+   work (model, kernel, plumbing) is commits on the same branch, never its own PR. Spec gets
    `Status: Done (PR #n)` in the same PR
 5. **Done**: customer accepts; rebase-merge;
 
