@@ -129,3 +129,45 @@ test("a cancelled press is nothing", () => {
   assert.equal(gesture.up({ x: 20, y: 12 }, 0).kind, "none");
   assert.equal(gesture.move({ x: 90, y: 12 }).kind, "none");
 });
+
+test("a reset press (lost capture, blur) clears the earlier click, so the next click starts over", () => {
+  const gesture = new SliderGesture();
+  gesture.down({ x: 20, y: 12 }, false, thumb, 0);
+  gesture.up({ x: 20, y: 12 }, 10);
+  gesture.down({ x: 20, y: 12 }, false, thumb, 100);
+  gesture.reset();
+  assert.equal(gesture.pressed, false);
+  gesture.down({ x: 20, y: 12 }, false, thumb, 200);
+  assert.equal(gesture.up({ x: 20, y: 12 }, 210).kind, "click");
+  gesture.down({ x: 20, y: 12 }, false, thumb, 300);
+  assert.equal(gesture.up({ x: 20, y: 12 }, 310).kind, "double-click");
+});
+
+test("a press whose release was lost is replaced by the next press", () => {
+  const gesture = new SliderGesture();
+  gesture.down({ x: 20, y: 12 }, false, thumb, 0);
+  assert.equal(gesture.pressed, true);
+  gesture.down({ x: 20, y: 12 }, false, thumb, 1000);
+  assert.equal(gesture.up({ x: 20, y: 12 }, 1010).kind, "click");
+  gesture.down({ x: 20, y: 12 }, false, thumb, 1200);
+  assert.equal(gesture.up({ x: 20, y: 12 }, 1210).kind, "double-click");
+  assert.equal(gesture.pressed, false);
+});
+
+test("the double-click interval runs press to press, not release to release", () => {
+  const gesture = new SliderGesture();
+  // First click held 300 ms, second press 450 ms after the first: native double-click, though
+  // the releases are 650 ms apart.
+  gesture.down({ x: 20, y: 12 }, false, thumb, 0);
+  gesture.up({ x: 20, y: 12 }, 300);
+  gesture.down({ x: 20, y: 12 }, false, thumb, DOUBLE_CLICK_MS - 50);
+  assert.equal(
+    gesture.up({ x: 20, y: 12 }, DOUBLE_CLICK_MS + 200).kind,
+    "double-click",
+  );
+  const slow = new SliderGesture();
+  slow.down({ x: 20, y: 12 }, false, thumb, 0);
+  slow.up({ x: 20, y: 12 }, 10);
+  slow.down({ x: 20, y: 12 }, false, thumb, DOUBLE_CLICK_MS + 1);
+  assert.equal(slow.up({ x: 20, y: 12 }, DOUBLE_CLICK_MS + 20).kind, "click");
+});
