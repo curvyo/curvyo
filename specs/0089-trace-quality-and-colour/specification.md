@@ -1,7 +1,7 @@
 # Trace quality and colour: intended geometry, colour selection, multicolour, automatic analysis
 
-Status: Done (slices A and D #223, C #226, E #227, M #230, F #232; the simple Trace bar #236); slices G and H are Later
-Priority: Must (slices A, D, C, E); Should (slices M, F); Could (Later: G, H)
+Status: Done (slices A and D #223, C #226, E #227, M #230, F #232; the simple Trace bar #236); slice G is dropped and slice H is obsolete (customer 2026-12-08, see "Later")
+Priority: Must (slices A, D, C, E); Should (slices M, F); Could (G and H dropped 2026-12-08)
 Origin: Customer, 2026-10-29: he handed over a German proposal document from another chat ("Tracing weiterentwickeln", dated 2026-10-28; the document calls itself a proposal for review, not an order for all stages) with the words "after that we continue with tracing; we now simply bring it to a very, very cool level." The direction, target material, priorities and work packages below are the document's. Slicing, numbers and everything marked **Proposal** are the product owner's and vetoable.
 Depends on: `0025-raster-trace` (slices 1 to 3; the Trace tool, bar, presets, harness, ADR 0023). Feeds: `0088-trace-recognition` (text first, glyph matching; shapes later).
 
@@ -44,7 +44,7 @@ Each slice except A is one PR the customer can try end to end on his own images 
 | E | Integration: Mask view, bar order, migration, docs | The whole single-colour tool as one |
 | M | Multicolour, adjacent shapes with shared boundaries | Single colour / Multicolour, palette |
 | F | Automatic analysis (heuristic, no ML) | Profile line, "Analyse again" |
-| Later | G: sub-pixel, lighting correction, regional; H: centerline, shape objects, OCR (`0088`) | - |
+| Dropped | G: sub-pixel, lighting correction, regional (dropped 2026-12-08); H: centerline, shape objects, OCR (obsolete 2026-12-08) | - |
 
 Order decided (Frage 80 A): A, D, C, E, M, F; centerline stays in H after multicolour (Frage 81 A); C and D are independent; M needs C and D; F comes after the manual methods are good. A trial in D or C may end with "no advantage"; the PR then says so and the slice ships what helped.
 
@@ -154,8 +154,10 @@ Proposal of the lead, from the slice A baseline (`plan.md` "Baseline results", `
 
 ## Later
 
-- **G:** sub-pixel contours (0025 Later, option D of Frage 63), lighting correction, regional processing, edge-preserving denoise compared with the median.
-- **H:** centerline tracing (open single strokes for plotting and line engraving; own quality criteria: one stroke per line, junctions, no doubled lines; the `centerline` crate does not build for wasm32, `docs/technical-debt.md`); shape objects (`0088` part B, `0024` slice 3); text (`0088` part A, glyph matching). Recognition does not create duplicate areas.
+Nothing is planned any more (customer decision 2026-12-08):
+
+- **G (dropped):** sub-pixel contours, lighting correction, regional processing, edge-preserving denoise. Not wanted.
+- **H (obsolete):** centerline tracing is not built as a Trace mode: turning paths into centerlines is done once, universally, by a path tool, so there are not two ways to the same goal. Shape objects and text are built in `0088`. The previous text is in git history.
 
 ## Questions for the customer
 
