@@ -67,7 +67,7 @@ As a maker I want to bind several parts into one group, move, scale and rotate i
 
 ### Interplay with the operations of other specs
 
-28. Given Boolean operations (`0016`), Combine, Break apart, Split, Cut, Fracture, Flatten and Offset (`0035`, `0048`, `0036`, `0037`, `0038`) and a selection that contains a group, then the command is refused with "<Operation> does not work on groups. Ungroup first. Nothing was changed." (the refusal style of `0016` criterion 15). A later spec may let them look through groups; this one does not.
+28. Given Boolean operations (`0016`), Combine, Break apart, Split, Cut, Fracture, Flatten and Offset (`0035`, `0048`, `0036`, `0037`, `0038`) and a selection that contains a group, then the command is refused with "<Operation> does not work on groups. Ungroup first. Nothing was changed." (the refusal style of `0016` criterion 15). A later spec may let them look through groups; this one does not. *Amended 2026-12-08: the five Boolean operations now read a group as its leaves (`0016` addendum "Booleans on groups"); the rest still refuse.*
 29. Given Object to path with a group selected, then it is not offered (Question 5).
 30. Given the Pen's continue and connect targets (`0034-pen-path-extension`), then only open paths that are children of the context are targets.
 

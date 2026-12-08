@@ -38,7 +38,7 @@ use curvyo_editor_wasm::{
     BooleanOutcome, BreakApartOutcome, CombineOutcome, EscapeStep, GroupingKind, KeyInput,
     KeyOutcome, Session, Tool,
 };
-use curvyo_ui_core::{BooleanOp, BooleanRefusal, BreakApartRefusal, CombineRefusal, StyleField};
+use curvyo_ui_core::{BooleanOp, BreakApartRefusal, CombineRefusal, StyleField};
 
 // ---------------------------------------------------------------------
 // Helpers
@@ -1656,28 +1656,16 @@ fn ac26_differing_values_show_mixed_and_a_typed_value_unifies_them() {
 // Criteria 28 to 30: other operations
 // ---------------------------------------------------------------------
 
+// Amended 2026-12-08 at the customer's request: the Boolean operations read a group as its leaves
+// (`specs/0016-boolean-operations` addendum), so they are no longer refused here.
 #[test]
-fn ac28_boolean_combine_and_break_apart_refuse_a_selection_with_a_group() {
+fn ac28_combine_and_break_apart_refuse_a_selection_with_a_group() {
     let (d, ids) = squares(3);
-    let g = grouped(&d, &[ids[0], ids[1]]);
+    let _ = grouped(&d, &[ids[0], ids[1]]);
     let mut s = open(&d);
     click(&mut s, top(0));
     shift_click(&mut s, top(2));
     let before = (json(&s), s.undo_len());
-    for op in [
-        BooleanOp::Union,
-        BooleanOp::Difference,
-        BooleanOp::Intersection,
-        BooleanOp::Exclusion,
-    ] {
-        match s.apply_boolean(op) {
-            BooleanOutcome::Refused(BooleanRefusal::Groups { offenders }) => {
-                assert!(!offenders.is_empty());
-                assert!(offenders.iter().all(|o| *o == g || ids[..2].contains(o)));
-            }
-            other => panic!("{op:?}: {other:?}"),
-        }
-    }
     match s.apply_combine() {
         CombineOutcome::Refused(CombineRefusal::Groups { offenders }) => {
             assert!(!offenders.is_empty());

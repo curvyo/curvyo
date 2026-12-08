@@ -66,6 +66,8 @@ mod smart_preview;
 pub use clipboard::SharedClipboard;
 #[cfg_attr(not(target_arch = "wasm32"), allow(unused_imports))]
 pub use cnc::view3d::{Frame3d, LineVertex};
+#[cfg(test)]
+mod boolean_groups_tests;
 mod colour_pick;
 #[cfg(test)]
 mod colour_pick_tests;

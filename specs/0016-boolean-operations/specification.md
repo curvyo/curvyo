@@ -352,6 +352,29 @@ Customer rule of 2026-10-09: **one PR per slice**, built as milestones (commits 
 
 All of 2 and 3 are in PR 73. The hover preview (the old PR 4) is not a milestone of this slice: it is a later entry (see "Proposals"). `0015-document-size-and-rulers` takes no `format_version` number, so the order of the two merges does not matter for the format; the one that merges second rebases over shared files (`Cargo.lock`, `docs/design-system.md`, `docs/technical-debt.md`, the editor sessions and the frontend). At merge: `Status: Done` and the PR link here, "Done" in the `specs/README.md` row.
 
+## Addendum 2026-12-08: Booleans on groups
+
+Customer request: "Difference works on groups too, subtract everywhere", widened to every Boolean
+operation. This replaces the refusal of `0023-groups` criterion 28 for the five operations (Combine,
+Cut, Split, Break apart and Stack operations such as Fracture still refuse groups).
+
+A1. Given a selection that holds groups (nested ones included), then a group is read as all of its
+leaves; the operation does not refuse it.
+A2. Union, Intersection and Exclusion take the leaves as ordinary operands: one result, in the place
+and with the style of the bottom-most leaf, as for plain objects; emptied groups go away. *(Proposal)*
+A3. Difference with two or more selected units (objects or groups) cuts the bottom-most unit: each of
+its leaves becomes what is left of it after subtracting the union of the leaves of every other
+unit ("subtract everywhere"). A leaf with nothing left is removed; the result stays in the
+leaf's place, so a cut group keeps its structure. The other units are consumed. *(Proposal)*
+A4. Reverse difference is the mirror: the top-most unit is cut leaf by leaf. *(Proposal)*
+A5. A single selected group with Difference or Reverse difference has its leaves as the units: the
+bottom-most (top-most) leaf is cut by the rest. *(Proposal)*
+A6. Every one of these is one undo step; when nothing is left of every cut leaf the operation is
+refused as "empty" and changes nothing.
+
+Tests: `curvyo-ui-core/src/boolean_groups.rs` (plan), `curvyo-editor-wasm/src/session/boolean_groups_tests.rs`
+(each operation on a group operand, nested group, undo in one step).
+
 ## Links
 
 Requirements: R-EDIT-003, R-EDIT-004 (Object to path), R-SYS-003 (same result on every OS).

@@ -3,7 +3,6 @@
 //! refusals of the operations that do not look through groups, and undo.
 
 use curvyo_document_core::{Length, NodeId, ObjectSnapshot, Point, RectBounds};
-use curvyo_ui_core::BooleanOp;
 
 use super::grouping::GroupingKind;
 use super::{EscapeStep, KeyOutcome, Session, Tool};
@@ -351,26 +350,22 @@ fn the_context_falls_back_when_the_entered_group_goes_away() {
     assert_eq!(session.context_depth(), 0);
 }
 
-/// Criterion 28: the operations that do not look through groups refuse them.
+/// Criterion 28 (amended 2026-12-08): the booleans read a group as its leaves, so they no longer
+/// refuse it; Combine still does.
 #[test]
-fn the_boolean_operations_refuse_a_selected_group() {
+fn combine_refuses_a_selected_group() {
     let (mut session, ids, _) = with_group();
     click(&mut session, pt(45.0, 0.0));
     session.selection.add(ids[0]);
-    let outcome = session.apply_boolean(BooleanOp::Union);
     assert!(matches!(
-        outcome,
-        crate::BooleanOutcome::Refused(curvyo_ui_core::BooleanRefusal::Groups { .. })
+        session.apply_combine(),
+        crate::CombineOutcome::Refused(curvyo_ui_core::CombineRefusal::Groups { .. })
     ));
     assert_eq!(
         session.document.object_ids().len(),
         4,
         "nothing was changed"
     );
-    assert!(matches!(
-        session.apply_combine(),
-        crate::CombineOutcome::Refused(curvyo_ui_core::CombineRefusal::Groups { .. })
-    ));
 }
 
 /// Criterion 29: Object to path is not offered for a group.
