@@ -5,6 +5,8 @@
 
 mod arcs;
 mod commands;
+#[cfg(test)]
+mod cutter_tests;
 mod draw;
 pub(in crate::session) mod effect;
 mod export;
@@ -13,6 +15,16 @@ pub(in crate::session) mod held_view;
 pub(in crate::session) mod job;
 mod map_tiles;
 pub(in crate::session) mod material;
+mod material_commands;
+mod material_library;
+pub(in crate::session) mod material_page;
+#[cfg(test)]
+mod material_starter_tests;
+#[cfg(test)]
+mod material_sync_tests;
+#[cfg(test)]
+mod material_tests;
+mod material_view;
 pub(in crate::session) mod operations;
 pub(in crate::session) mod plan;
 #[cfg(test)]
@@ -29,6 +41,8 @@ mod slice7_tests;
 mod slice8_tests;
 #[cfg(test)]
 mod slice9_tests;
+#[cfg(test)]
+mod slider_tests;
 pub(in crate::session) mod stock;
 #[cfg(test)]
 mod stock_tests;
@@ -45,10 +59,13 @@ pub(in crate::session) mod tool_page;
 pub(in crate::session) mod view3d;
 mod view_json;
 
+pub(in crate::session) use material_library::CncMaterialLibrary;
 pub(in crate::session) use tool_library::ToolLibrary;
 pub(in crate::session) use view_json::duration;
 
-use curvyo_cnc_core::{CncCopy, CncProfile, OpKind, PROCESS_ID, RecordError, Tool, read_copy};
+use curvyo_cnc_core::{
+    CncCopy, CncMaterial, CncProfile, OpKind, PROCESS_ID, RecordError, Tool, ToolNumbers, read_copy,
+};
 use curvyo_document_core::{
     FixtureSetRecord, ManufacturingSnapshot, NodeId, OperationSnapshot, Page,
 };
@@ -93,6 +110,8 @@ pub(in crate::session) struct CncState {
     pub(in crate::session) next_send: u32,
     /// The maker's tool library (`tools/`, criterion 61).
     pub(in crate::session) tools: ToolLibrary,
+    /// The maker's CNC materials (`materials/`, kind `cnc`, `specs/hhhm-cnc-materials`).
+    pub(in crate::session) materials: CncMaterialLibrary,
     /// The text of the last job this session sent, for the Paused line (criterion 79).
     pub(in crate::session) sent: Option<String>,
     /// The Material toggles and the height map (slice 9).
@@ -191,6 +210,17 @@ pub(in crate::session) struct CncPage {
     pub(in crate::session) copies: Vec<Tool>,
     /// The page's Material, `None` for Default (criterion 64).
     pub(in crate::session) material: Option<String>,
+    /// The CNC material the page stores a copy of (`x.curvyo.cnc.material_copy`).
+    pub(in crate::session) material_copy: Option<Box<CncMaterial>>,
+    /// The CNC material the page runs on: the library's record of the copy's id (live), else
+    /// the copy; set where the tools are resolved.
+    pub(in crate::session) cnc_material: Option<Box<CncMaterial>>,
+    /// Whether the library holds the record of the page's copy (else "Not in your library").
+    pub(in crate::session) material_in_library: bool,
+    /// The page's safe-range position (`x.curvyo.cnc.safe_range`, criterion 12).
+    pub(in crate::session) safe_range: curvyo_cnc_core::SafeRange,
+    /// Each of `tools` with where its numbers came from, set where the tools are resolved.
+    pub(in crate::session) numbers: Vec<ToolNumbers>,
     /// The page's stock, `None` while Stock is off (criterion 124).
     pub(in crate::session) stock: Option<curvyo_cnc_core::Stock>,
     /// Group by tool (criterion 73).
@@ -226,6 +256,12 @@ impl CncPage {
             .find(|t| t.id == id)
             .unwrap_or(&self.tools[0])
     }
+
+    /// The tool `id` with where its numbers came from, else the first's.
+    pub(in crate::session) fn numbers_of(&self, id: &str) -> &ToolNumbers {
+        let at = self.tools.iter().position(|t| t.id == id).unwrap_or(0);
+        &self.numbers[at]
+    }
 }
 
 /// The CNC page of `manufacturing`, `None` for another process or one without its page.
@@ -239,17 +275,41 @@ pub(in crate::session) fn cnc_page(manufacturing: &ManufacturingSnapshot) -> Opt
     let (group_by_tool, group_damaged) = tool_order::page_group(manufacturing);
     let (order, order_damaged) = tool_order::page_tool_order(manufacturing);
     let (stock, stock_damaged) = stock::page_stock(manufacturing, &read.copy);
+    let (material_copy, copy_damaged) = material_page::stored_material_copy(manufacturing);
+    let (safe_range, safe_damaged) = material_page::stored_safe_range(manufacturing);
+    let tools = tool_page::page_tools(&ToolLibrary::default(), &copies);
+    let limits = curvyo_cnc_core::MachineLimits::of(&read.copy.values, false);
+    let default = curvyo_cnc_core::PageMaterial {
+        name: None,
+        material: None,
+        safe_range,
+    };
+    let numbers = tools
+        .iter()
+        .map(|t| curvyo_cnc_core::numbers_for(t, &default, &limits))
+        .collect();
     Some(CncPage {
         id: manufacturing.id,
         page,
         stock,
-        damaged: read.damaged + tools_damaged + group_damaged + order_damaged + stock_damaged,
+        damaged: read.damaged
+            + tools_damaged
+            + group_damaged
+            + order_damaged
+            + stock_damaged
+            + copy_damaged
+            + safe_damaged,
         group_by_tool,
         tool_order: order,
         copy: read.copy,
-        tools: tool_page::page_tools(&ToolLibrary::default(), &copies),
+        tools,
         copies,
         material: tool_page::page_material(manufacturing),
+        material_copy,
+        cnc_material: None,
+        material_in_library: false,
+        safe_range,
+        numbers,
         operations: Vec::new(),
     })
 }

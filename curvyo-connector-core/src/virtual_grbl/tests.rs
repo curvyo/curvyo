@@ -16,10 +16,12 @@ const SLICE_4: [&str; 3] = [
     include_str!("../../../curvyo-cnc-core/tests/fixtures/cnc_grbl_vcarve_rect.nc"),
     include_str!("../../../curvyo-cnc-core/tests/fixtures/cnc_grbl_vcarve_ring.nc"),
 ];
-/// `specs/0161` criterion 68: the page on "MDF".
-const SLICE_5: [&str; 1] = [include_str!(
-    "../../../curvyo-cnc-core/tests/fixtures/cnc_grbl_material_feeds.nc"
-)];
+/// `specs/0161` criterion 68: the page on "MDF"; `specs/hhhm-cnc-materials` criterion 21: a page
+/// on a CNC material, its numbers derived.
+const SLICE_5: [&str; 2] = [
+    include_str!("../../../curvyo-cnc-core/tests/fixtures/cnc_grbl_material_feeds.nc"),
+    include_str!("../../../curvyo-cnc-core/tests/fixtures/cnc_grbl_material_derived.nc"),
+];
 
 pub(super) fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()

@@ -222,10 +222,28 @@ fn write(
     w.line(&format!("M3 S{}", rpm.get()));
     let safe = header.safe.as_mm();
     let mut changes = job.runs.iter().skip(1).peekable();
+    // The speed the spindle runs at and the operation the last move belonged to (`adrs.md` MR7).
+    let mut running = rpm;
+    let mut last_operation = None;
     let mut i = 0;
     let (mut counted, mut line_count) = (0, 0);
     while i < job.moves.len() {
-        if let Some(run) = changes.next_if(|r| r.first_move == i) {
+        let new_operation = last_operation != Some(job.moves[i].operation);
+        last_operation = Some(job.moves[i].operation);
+        let due = changes.next_if(|r| r.first_move == i);
+        if let Some(run) = due {
+            running = run.tool.rpm;
+        } else if new_operation
+            && let Some(&speed) = job.speeds.get(job.moves[i].operation)
+            && speed != running
+        {
+            // Two operations of one tool at different speeds: `M3 S` while the spindle runs. No
+            // dwell: the file of one tool stays the same whatever the change fields say
+            // (`specs/0161-cnc-output` criterion 81).
+            running = speed;
+            w.line(&format!("M3 S{}", speed.get()));
+        }
+        if let Some(run) = due {
             match rules.change {
                 ChangeStyle::ManualPause => manual_change::write(&mut w, header.change, run, safe),
                 ChangeStyle::M6(offset) => {

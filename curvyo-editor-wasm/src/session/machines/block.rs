@@ -64,6 +64,10 @@ impl Session {
                 .map_or(Value::Null, |page| self.page_fabric_view(&page)),
             // `specs/0161` criterion 64: the CNC page's Material under the profile row.
             "cncMaterial": self.cnc_material_pick().unwrap_or(Value::Null),
+            // `specs/hhhm-cnc-materials` criteria 4, 9: the pick's CNC materials with their ids.
+            "cncMaterials": self.cnc_material_options().unwrap_or(Value::Null),
+            // `specs/hhhm-cnc-materials` criterion 12: the Safe range under a picked CNC material.
+            "cncSafeRange": self.cnc_safe_range_view().unwrap_or(Value::Null),
             // `specs/0161` criterion 124: the Stock switch and its fields after the Material pick.
             "cncStock": self.cnc_stock_view().unwrap_or(Value::Null),
         }))

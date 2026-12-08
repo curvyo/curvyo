@@ -418,7 +418,10 @@ impl Session {
         let fabrics = &self.manufacturing.embroidery.fabrics;
         let cutter = &self.manufacturing.plotter.materials;
         let Some(order) = reorder_family(laser.order(), &rows, id, index, |other| {
-            laser.on_file(other) || fabrics.on_file(other) || cutter.on_file(other)
+            laser.on_file(other)
+                || fabrics.on_file(other)
+                || cutter.on_file(other)
+                || self.manufacturing.cnc.materials.on_file(other)
         }) else {
             return false;
         };

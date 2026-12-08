@@ -11,6 +11,10 @@ mod acceptance_0161_tester;
 mod grbl_goldens;
 #[path = "height_map_0161.rs"]
 mod height_map_0161;
+#[path = "material_goldens.rs"]
+mod material_goldens;
+#[path = "material_records.rs"]
+mod material_records;
 #[path = "slice3_goldens.rs"]
 mod slice3_goldens;
 #[path = "slice4_goldens.rs"]

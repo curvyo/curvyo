@@ -490,7 +490,13 @@ impl Session {
             Direction::Undo => this.document.undo_step(step),
             Direction::Redo => this.document.redo_step(step),
         };
-        if self.library_journal.kind_of(step) == Some(super::library_journal::RecordKind::CncTool) {
+        if matches!(
+            self.library_journal.kind_of(step),
+            Some(
+                super::library_journal::RecordKind::CncTool
+                    | super::library_journal::RecordKind::CncMaterial
+            )
+        ) {
             self.keeping_read(apply)
         } else {
             apply(self)

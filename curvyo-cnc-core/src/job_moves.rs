@@ -96,6 +96,9 @@ pub struct CncJob {
     pub runs: Vec<ToolRun>,
     /// Per operation of the input, a Drill's cycle; `None` for the other kinds.
     pub drills: Vec<Option<DrillCycle>>,
+    /// Per operation of the input, the spindle speed it runs at (`specs/hhhm-cnc-materials`
+    /// `adrs.md` MR7): the writer sets it with `M3 S` where it differs from the speed running.
+    pub speeds: Vec<crate::units::Rpm>,
 }
 
 impl CncJob {

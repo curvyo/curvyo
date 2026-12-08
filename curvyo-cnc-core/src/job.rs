@@ -314,6 +314,7 @@ fn emit_job(
         report.loops = loops;
         head = end;
         job.reports.push(report);
+        job.speeds.push(op.tool.rpm);
         job.drills
             .push((s.kind == OpKind::Drill).then_some(DrillCycle {
                 depth: s.depth,

@@ -229,12 +229,13 @@ impl Session {
         let before: Vec<String> = self.materials.library.order().to_vec();
         let fabrics = &self.manufacturing.embroidery.fabrics;
         let cutter = &self.manufacturing.plotter.materials;
+        let cnc = &self.manufacturing.cnc.materials;
         let Some(text) = self
             .materials
             .library
             .get_mut()
             .move_row(id, index, |other| {
-                fabrics.on_file(other) || cutter.on_file(other)
+                fabrics.on_file(other) || cutter.on_file(other) || cnc.on_file(other)
             })
         else {
             return false;

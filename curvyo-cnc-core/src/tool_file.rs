@@ -13,9 +13,13 @@ use crate::tool_feeds::MAX_FEED_ROWS;
 use crate::tools::Tool;
 use crate::units::Rpm;
 
-/// The newest tool record format this build reads: 2, which adds a V-bit's `cutting_length_mm`
-/// (criterion 132, CN50). Format 1 was the first of the `tools/` directory (CN22).
-pub const TOOL_FORMAT_VERSION: u64 = 2;
+/// The newest tool record format this build reads: 3, which adds `flute_form`, a flat end mill's
+/// `centre_cutting` and the `flutes` of a V-bit and a drill (`specs/hhhm-cnc-materials`
+/// criteria 6, 7, `adrs.md` MR9); 2 added a V-bit's `cutting_length_mm` (criterion 132, CN50).
+/// Format 1 was the first of the `tools/` directory (CN22).
+pub const TOOL_FORMAT_VERSION: u64 = 3;
+/// The first format with a V-bit's cutting length.
+const CUTTING_LENGTH_FORMAT: u64 = 2;
 /// The format of every record but a V-bit's: the lowest version that holds the content.
 const BASE_FORMAT_VERSION: u64 = 1;
 /// The largest tool record text that is read: 64 KiB (criterion 67).
@@ -23,7 +27,7 @@ pub const MAX_TOOL_BYTES: usize = 64 * 1024;
 /// The directory of the tool records in the app data directory (Frage 433 A).
 pub const TOOLS_DIR: &str = "tools";
 /// The keys a stored tool may hold.
-const TOOL_KEYS: [&str; 13] = [
+const TOOL_KEYS: [&str; 15] = [
     "kind",
     "diameter_mm",
     "flutes",
@@ -37,7 +41,18 @@ const TOOL_KEYS: [&str; 13] = [
     "name",
     "named",
     "feeds",
+    "flute_form",
+    "centre_cutting",
 ];
+
+/// Whether a stored tool holds a key only format 3 has: `flute_form`, `centre_cutting`, or the
+/// `flutes` of a V-bit or a drill.
+fn holds_format_3_key(tool: &Map<String, Value>) -> bool {
+    let kind = tool.get("kind").and_then(Value::as_str);
+    tool.contains_key("flute_form")
+        || tool.contains_key("centre_cutting")
+        || (tool.contains_key("flutes") && matches!(kind, Some("v_bit" | "drill")))
+}
 
 /// One tool of the maker's library: the record's id, its last change and the tool.
 #[derive(Debug, Clone, PartialEq)]
@@ -76,7 +91,7 @@ fn damaged(reason: &str) -> ToolError {
 /// The tool the record file `file_name` holds.
 ///
 /// # Errors
-/// [`ToolError::Newer`] above format 2 or for a `kind` this build does not know;
+/// [`ToolError::Newer`] above format 3 or for a `kind` this build does not know;
 /// [`ToolError::Damaged`] with one reason for a text over 64 KiB, another family's kind, an
 /// unknown key, a value of the wrong type or out of its range (spindle 1 to 100,000 rpm), a name
 /// over 40 characters, over 100 Feeds rows or an id that differs from the file name. Nothing is
@@ -101,8 +116,10 @@ pub fn read_tool_record(file_name: &str, text: &str) -> Result<LibraryTool, Tool
     if record_id(file_name) != Some(json.id.as_str()) {
         return Err(damaged("The id differs from the file name."));
     }
-    // Format 1 has no cutting length: a build that reads only format 1 refuses the key as unknown.
-    let late_key = version == BASE_FORMAT_VERSION && json.tool.contains_key("cutting_length_mm");
+    // A key of a later format in an earlier record is damage, as a build that reads only the
+    // earlier format refuses the key as unknown.
+    let late_key = (version < CUTTING_LENGTH_FORMAT && json.tool.contains_key("cutting_length_mm"))
+        || (version < 3 && holds_format_3_key(&json.tool));
     if late_key || json.tool.keys().any(|k| !TOOL_KEYS.contains(&k.as_str())) {
         return Err(damaged("A value is missing, unknown or of the wrong type."));
     }
@@ -139,9 +156,12 @@ pub fn write_tool_record(tool: &LibraryTool) -> String {
         _ => Map::new(),
     };
     entry.remove("id");
-    // Only a V-bit carries the new key, so only its record needs format 2 (CN50).
-    let format_version = if entry.contains_key("cutting_length_mm") {
+    // The lowest format that holds the content (CN50): 3 for a record with a key of format 3,
+    // 2 for a V-bit's cutting length, else 1; every earlier record is written as it was.
+    let format_version = if holds_format_3_key(&entry) {
         TOOL_FORMAT_VERSION
+    } else if entry.contains_key("cutting_length_mm") {
+        CUTTING_LENGTH_FORMAT
     } else {
         BASE_FORMAT_VERSION
     };

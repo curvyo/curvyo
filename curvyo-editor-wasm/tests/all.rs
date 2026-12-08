@@ -410,6 +410,8 @@ mod clipboard_0175;
 mod cnc_page_format;
 #[path = "cnc_page_format_v100.rs"]
 mod cnc_page_format_v100;
+#[path = "cnc_page_format_v106.rs"]
+mod cnc_page_format_v106;
 #[path = "cnc_page_format_v92.rs"]
 mod cnc_page_format_v92;
 #[path = "codes_barcodes_session.rs"]

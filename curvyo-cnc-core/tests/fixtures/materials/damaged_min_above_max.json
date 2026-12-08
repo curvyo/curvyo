@@ -1,0 +1,16 @@
+{
+  "format_version": 8,
+  "id": "7a1c2e3f-4b5d-4e6f-8a9b-0c1d2e3f4a5b",
+  "kind": "cnc",
+  "modified": 1765000000000,
+  "name": "Test MDF",
+  "cutting_m_min": [
+    600,
+    500
+  ],
+  "fz_mm": [
+    0.05,
+    0.6
+  ],
+  "note": "best with a vacuum"
+}

@@ -161,13 +161,14 @@ impl Session {
             let mut both = settings.clone();
             both.feed = None;
             both.plunge = None;
+            both.rpm = None;
             both
         } else {
             settings.edit(field, text, &active.tools, max_depth)?
         };
         let (options, feeds) = (edited.options(), edited.settings());
         // An operation is no node of the drawing: the drawing read is kept (criterion 32 (c)).
-        Ok(self.recording_unguarded(|this| {
+        let write = |this: &mut Self| {
             this.keeping_read(|this| {
                 this.document.batch("edit_operation_settings", |d| {
                     let a = d.write_operation_options(id, &options).unwrap_or(false);
@@ -181,6 +182,13 @@ impl Session {
                     a || b
                 })
             })
-        }))
+        };
+        // The operation's own Safe range, and its Reset, are the step "Safe range" like the page's
+        // (`specs/hhhm-cnc-materials` criterion 12).
+        Ok(if field == "safe_range_pct" {
+            self.recording_named("Safe range".to_owned(), write)
+        } else {
+            self.recording_unguarded(write)
+        })
     }
 }

@@ -37,6 +37,9 @@ pub(in crate::session) enum RecordKind {
     CutterMaterial,
     /// A CNC tool record a Tools tab edit changed (`specs/0161` criterion 61).
     CncTool,
+    /// A CNC material record a Materials group edit changed (`specs/hhhm-cnc-materials`
+    /// criterion 8).
+    CncMaterial,
 }
 
 /// One record a step changed: its texts around the step (`None`: absent).
@@ -197,7 +200,8 @@ impl Session {
                 | RecordKind::MachineEdit
                 | RecordKind::Fabric
                 | RecordKind::CutterMaterial
-                | RecordKind::CncTool => {
+                | RecordKind::CncTool
+                | RecordKind::CncMaterial => {
                     format!("Only the project was {done}; {name} is too old.")
                 }
                 RecordKind::Machine => {
@@ -219,6 +223,9 @@ impl Session {
                 self.revert_cutter_records(direction, &name, &mut records)
             }
             RecordKind::CncTool => self.revert_cnc_tool_records(direction, &name, &mut records),
+            RecordKind::CncMaterial => {
+                self.revert_cnc_material_records(direction, &name, &mut records)
+            }
         };
         if let Some(entry) = self
             .library_journal

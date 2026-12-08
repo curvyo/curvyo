@@ -349,3 +349,18 @@ customer's thin-slice-first change requires.
     CN46, CN47).
 - **Decision 9:** the readers move from the tests into `curvyo-embroidery-core/src/read/`
   (`specs/0160-embroidery/adrs.md` EM44).
+
+## Note 2026-12-08 (architect, CNC materials, `specs/hhhm-cnc-materials/adrs.md` MR1 to MR13)
+
+- **Decision 4 extended:** `materials/` holds a fourth kind, `cnc`, at its own first format 8 (one
+  above the fabric's 7); the laser, cutter and fabric readers skip it as another family's record.
+- **Decision 5 amended:** a CNC material is one flat record: a cutting-speed range, a
+  feed-per-tooth range and a note, the same for every cutter and machine. The app calculates a
+  tool's spindle speed, feed, plunge and depth per pass from it for the cutter's diameter and
+  flutes, the machine profile's spindle range and feed limit, and the safe-range position; the
+  tool's own material rows stay and win for that tool.
+- **Decision 6:** the page registers `x.curvyo.cnc.material_copy` and `x.curvyo.cnc.safe_range`
+  and the new cutter, spindle-minimum and operation keys raise the project format (106 on this
+  branch, the next free number at merge).
+- **Starters:** nine read-only materials compiled into `curvyo-cnc-core` with fixed `builtin-*`
+  ids, never written or synced; their values are the customer's table book of 2026-12-08.

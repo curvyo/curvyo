@@ -164,7 +164,7 @@ impl PanelTab {
             Self::Operations => "Operations",
             Self::Materials => "Materials",
             Self::Fixtures => "Fixtures",
-            Self::Tools => "Tools",
+            Self::Tools => "Tools and materials",
             Self::Fabrics => "Fabrics",
             Self::Machines => "Machines",
         }
@@ -191,7 +191,7 @@ impl PanelTab {
             (Self::Operations, _) => "Operations",
             (Self::Materials, _) => "Materials",
             (Self::Fixtures, _) => "Fixtures",
-            (Self::Tools, _) => "Tools",
+            (Self::Tools, _) => "Tools and materials",
             (Self::Fabrics, _) => "Fabrics",
             (Self::Machines, _) => "Machines",
         }

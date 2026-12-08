@@ -84,6 +84,9 @@ const FAMILY: Readonly<Record<string, SettingsTrack>> = {
   weeding_gap_mm: { min: 0.5, max: 10, step: 0.01, dragStep: 0.1, decimals: 2 },
   // (Proposal) The bar ends at 5,000 mm/min; up to 50,000 is typed.
   feed_mm_min: { ...whole(1, 5000, 10), typedMax: 50_000 },
+  // `specs/hhhm-cnc-materials` UX 8: the spindle's bar runs to the machine's maximum, a typed speed to 100,000.
+  rpm: { min: 0, max: 24_000, step: 100, dragStep: 100, decimals: 0, typedMax: 100_000 },
+  safe_range_pct: { min: 0, max: 100, step: 5, dragStep: 5, decimals: 0 },
   plunge_mm_min: { ...whole(1, 5000, 10), typedMax: 50_000 },
 };
 
@@ -143,12 +146,13 @@ function patternTrack(key: string): SettingsTrack | undefined {
  * speed and Z travel and a Drill's Depth (the end of its Peck bar). */
 export function familyTrack(
   key: string,
-  limits: { maxSpeed?: unknown; maxDepth?: unknown; depth_mm?: unknown },
+  limits: { maxSpeed?: unknown; maxDepth?: unknown; depth_mm?: unknown; spindleMax?: unknown },
   kind = "",
 ): SettingsTrack {
   const base = FAMILY_OF_KIND[kind]?.[key] ?? FAMILY[key] ?? patternTrack(key) ?? whole(0, 100);
   const ends: Record<string, unknown> = {
     speed: limits.maxSpeed,
+    rpm: limits.spindleMax,
     depth_mm: limits.maxDepth,
     max_depth_mm: limits.maxDepth,
     peck_mm: limits.depth_mm,

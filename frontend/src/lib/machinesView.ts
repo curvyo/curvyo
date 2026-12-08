@@ -133,6 +133,14 @@ export interface MachinePicker {
   fabric?: FabricPick | null;
   /** The Material pick of a CNC page (`specs/0161` criterion 64); absent or `null` elsewhere. */
   cncMaterial?: { value: string; names: string[] } | null;
+  /** The CNC materials of that pick, each with its id (`specs/hhhm-cnc-materials` criterion 4). */
+  cncMaterials?: {
+    valueKey: string;
+    options: { name: string; materialId: string; key: string }[];
+    missing: { id: string; name: string } | null;
+  } | null;
+  /** The page's Safe range while its Material is a CNC material (`specs/hhhm-cnc-materials` criterion 12). */
+  cncSafeRange?: { value: number; line: string; window: string | null } | null;
   /** The Stock switch of a CNC page and its fields while on (`specs/0161` criterion 124). */
   cncStock?: CncStock | null;
 }

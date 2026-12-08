@@ -244,6 +244,19 @@ export function useWorkbenches(editor: EditorSession) {
       setFeed: (id: string, index: number, field: string, text: string) =>
         run((session) => session.edit_cnc_tool_feed(id, index, field, text)) ?? "",
       removeFeed: (id: string, index: number) => run((session) => session.remove_cnc_tool_feed(id, index)) ?? false,
+      /** "New material" of the Materials group (`specs/hhhm-cnc-materials`): the new id. */
+      addMaterial: () => run((session) => session.add_cnc_material(randomBytes())) ?? "",
+      /** F2 or a double-click on an own material: empty, or the name message. */
+      renameMaterial: (id: string, name: string) => run((session) => session.rename_cnc_material(id, name)) ?? "",
+      /** A field of an own material (`cutting_min`, `cutting_max`, `fz_min`, `fz_max`, `note`, or a whole
+       * range as `cutting` or `fz` with "min:max"): empty, or the range text. */
+      setMaterial: (id: string, field: string, text: string) => run((session) => session.edit_cnc_material(id, field, text)) ?? "",
+      /** Duplicate (Ctrl+D): the new own material's id. */
+      duplicateMaterial: (id: string) => run((session) => session.duplicate_cnc_material(id, randomBytes())) ?? "",
+      /** The armed trash's second press: pages keep their copy. */
+      removeMaterial: (id: string) => run((session) => session.remove_cnc_material(id)) ?? false,
+      /** Save to library of a page's copy. */
+      saveMaterial: (id: string) => run((session) => session.save_cnc_material_to_library(id)) ?? false,
     },
     /** The Machine group of any output page (ADR 0098 decision 4): pick, reset and save. */
     output: {
@@ -255,7 +268,9 @@ export function useWorkbenches(editor: EditorSession) {
       /** The embroidery page's Fabric pick (`specs/0160` criterion 97): an id, `""` for No fabric. */
       useFabric: (id: string) => run((session) => session.use_fabric(id)) ?? false,
       /** The CNC page's Material ("Default" or a Feeds row's name), one step. */
-      useCncMaterial: (name: string) => run((session) => session.set_cnc_material(name)) ?? false,
+      useCncMaterial: (name: string, id = "") => run((session) => session.use_cnc_material(name, id)) ?? false,
+      /** The CNC page's Safe range in whole percent (`specs/hhhm-cnc-materials` criterion 12), one step. */
+      setCncSafeRange: (percent: number) => run((session) => session.set_cnc_safe_range(percent)) ?? false,
       /** The CNC page's Stock switch (`specs/0161` criterion 124), one step "Stock". */
       setCncStock: (on: boolean) => run((session) => session.set_cnc_stock(on)) ?? false,
       /** A stock field (criterion 124), one step "Edit stock": the field message, empty when taken. */

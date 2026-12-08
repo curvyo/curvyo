@@ -18,6 +18,7 @@ import { LibrarySyncToggle } from "@/components/LibrarySyncToggle";
 import { EntryField } from "@/components/panel/EntryField";
 import { SettingsValueField } from "@/components/panel/SettingsNumberFields";
 import { fieldClass, GLYPH, iconButtonClass, SECTION_HEADING, SMALL_GLYPH } from "@/components/ui/looks";
+import { CncSafeRange } from "@/components/panel/CncSafeRange";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { MachineBody } from "@/components/workbench/MachineBody";
@@ -122,14 +123,47 @@ export function MachineGroup({
         />
       ) : null}
       {picker.cncMaterial ? (
-        // `specs/0161` `ux-notes.md` 20.3: the page's Material under the profile row, one step.
-        <InlinePickList
-          label={`Material: ${picker.cncMaterial.value}`}
-          className={PICK}
-          rows={["Default", ...picker.cncMaterial.names].map((name) => ({ id: name, name, detail: "" }))}
-          onPick={(id) => {
-            if (workbenches.output.useCncMaterial(id)) onReturnFocus();
+        // `specs/0161` `ux-notes.md` 20.3: the page's Material under the profile row, one step. The CNC
+        // materials come with their id, so two of one name both pick (`specs/hhhm-cnc-materials` 4).
+        <>
+          <InlinePickList
+            label={`Material: ${picker.cncMaterial.value}`}
+            className={PICK}
+            rows={cncMaterialRows(picker)}
+            onPick={(key) => {
+              const row = cncMaterialRows(picker).find((r) => r.id === key);
+              if (row && workbenches.output.useCncMaterial(row.pick, row.materialId)) onReturnFocus();
+            }}
+          />
+          {picker.cncMaterials?.missing ? (
+            <div className="flex items-center justify-between gap-2 text-xs text-[var(--panel-muted-fg)]">
+              <span>Not in your library</span>
+              <Tooltip content="Save to library" side="bottom">
+                <button
+                  type="button"
+                  aria-label="Save to library"
+                  className={ICON}
+                  onClick={() => {
+                    if (picker.cncMaterials?.missing) workbenches.cnc.saveMaterial(picker.cncMaterials.missing.id);
+                  }}
+                >
+                  <BookmarkPlus {...GLYPH} aria-hidden />
+                </button>
+              </Tooltip>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+      {picker.cncSafeRange ? (
+        <CncSafeRange
+          value={picker.cncSafeRange.value}
+          line={picker.cncSafeRange.line}
+          window={picker.cncSafeRange.window}
+          onSet={(percent) => {
+            workbenches.output.setCncSafeRange(percent);
+            return "";
           }}
+          onReturnFocus={onReturnFocus}
         />
       ) : null}
       {picker.cncStock ? <StockBlock stock={picker.cncStock} workbenches={workbenches} onReturnFocus={onReturnFocus} /> : null}
@@ -469,6 +503,14 @@ function AddMachine({ workbenches, onAdded }: { workbenches: WorkbenchesApi; onA
       onPick={(id) => onAdded(workbenches.machines.add(id))}
     />
   );
+}
+
+/** The rows of the Material pick (`specs/hhhm-cnc-materials` criterion 4): Default, the CNC materials
+ * with their id, the tool-row names; `id` is the row's key, `pick` the name a pick sends. */
+function cncMaterialRows(picker: MachinePicker): { id: string; name: string; detail: string; pick: string; materialId: string }[] {
+  const materials = picker.cncMaterials?.options ?? [];
+  const rows = materials.map((o) => ({ id: o.key, name: o.name, detail: "", pick: o.name, materialId: o.materialId }));
+  return [{ id: "Default", name: "Default", detail: "", pick: "Default", materialId: "" }, ...rows];
 }
 
 /**

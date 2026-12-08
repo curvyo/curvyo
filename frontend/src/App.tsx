@@ -49,6 +49,7 @@ import { RoundCornersBar } from "@/components/RoundCornersBar";
 import { SmartSimplifyBar } from "@/components/SmartSimplifyBar";
 import { CentreLinesBar, CentreLinesButton } from "@/components/CentreLinesButton";
 import { CENTRE_INFO_TAB } from "@/lib/centreLinesText";
+import { CNC_INFO_TAB } from "@/lib/cncMaterialsText";
 import { RecogniseBar } from "@/components/RecogniseBar";
 import { useTraceInfo } from "@/hooks/useTraceInfo";
 import { focusCurrentFont } from "@/lib/textText";
@@ -138,6 +139,8 @@ function Editor() {
   const traceInfo = useTraceInfo(panelOpen, sketch.view.workbench === "vector" && editor.tool === "trace");
   // About centre lines is in the strip only while the Centre lines bar is open (`0117` UX §3.2).
   const centreInfo = useTraceInfo(panelOpen, sketch.view.workbench === "vector" && editor.tool === "node" && editor.centreLines.open, CENTRE_INFO_TAB);
+  // About CNC materials is in the strip only while a CNC page is active (`specs/hhhm-cnc-materials` 6.2).
+  const cncInfo = useTraceInfo(panelOpen, workbenches.view?.cnc != null, CNC_INFO_TAB);
   const [openError, setOpenError] = useState<{ message: string; title: string } | null>(null);
   const [saveErrorMessage, setSaveErrorMessage] = useState<string | null>(
     null,
@@ -818,7 +821,7 @@ function Editor() {
           document={documentPanel}
           panelOpen={panelOpen}
           project={project}
-          traceInfo={centreInfo.available ? centreInfo : traceInfo}
+          traceInfo={cncInfo.available ? cncInfo : centreInfo.available ? centreInfo : traceInfo}
           collab={collab}
           workspace={workspace}
           workspaceSync={workspaceSync}

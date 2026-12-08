@@ -12,6 +12,7 @@
 mod arc_fit;
 mod builtins;
 mod checks;
+mod cutter_checks;
 mod drill;
 mod gcode;
 pub mod height_map;
@@ -19,6 +20,11 @@ mod job;
 mod job_moves;
 mod job_passes;
 mod manifest;
+mod material;
+mod material_calc;
+mod material_feeds;
+mod material_file;
+mod material_starters;
 mod operation;
 mod operation_options;
 mod pocket;
@@ -32,6 +38,7 @@ mod tool_builtins;
 mod tool_change;
 mod tool_feeds;
 mod tool_file;
+mod tool_kind;
 mod tool_runs;
 mod tools;
 mod units;
@@ -45,6 +52,7 @@ pub use checks::{
     larger_holes_text, outside_page, outside_stock, outside_stock_text, outside_work_area,
     uncut_middle_text,
 };
+pub use cutter_checks::{centre_cut_line, flute_form_line, grouped, spindle_range_line};
 pub use drill::{DrillPoint, LARGER_TOLERANCE_MM, PECK_CLEAR_MM, PECK_REENTRY_MM, drill_point};
 pub use gcode::{
     FRAME_FEED_MM_MIN, FrameHeader, FrameShape, GcodeHeader, MAX_LINE, OutputFormat, frame_outline,
@@ -55,6 +63,17 @@ pub use job::{
 };
 pub use job_moves::{ArcTo, CncJob, DrillCycle, Move, MoveKind, OperationReport};
 pub use manifest::{ADD_PAGE_COMMIT_LABEL, PROCESS_ID, WORD, manifest};
+pub use material::{CncMaterial, MATERIAL_COPY_FIELD, MAX_NOTE_CHARS, SAFE_RANGE_FIELD};
+pub use material_calc::{
+    Calculated, FZ_BAND_HIGH_PER_MILLE, FZ_BAND_LOW_PER_MILLE, FzWindow, MachineLimits, PLUNGE_PCT,
+    Reason, calculate, default_step_down, fz_nm_text, fz_text, fz_window, reason_text, vc_text,
+};
+pub use material_feeds::{NumberSource, PageMaterial, ToolNumbers, numbers_for, operation_numbers};
+pub use material_file::{
+    MATERIAL_FORMAT_VERSION, MAX_MATERIAL_BYTES, MaterialError, is_cnc_material_record,
+    merge_cnc_material_record, read_cnc_material_record, write_cnc_material_record,
+};
+pub use material_starters::{STARTER_IDS, STARTER_SOURCE, is_starter, starter, starters};
 pub use operation::{Direction, OpKind, PROFILE_KIND, Side};
 pub use operation_options::{
     DEFAULT_DEPTH_MM, DEFAULT_PECK_MM, DEFAULT_STEP_OVER_PCT, KIND_DEPTH_MM, OperationSettings,
@@ -93,11 +112,13 @@ pub use tool_runs::{
     GROUP_BY_TOOL_FIELD, TOOL_ORDER_FIELD, ToolRun, run_order, tool_order, tool_runs,
 };
 pub use tools::{
-    DEFAULT_TOOL_ID, MATERIAL_FIELD, TOOLS_FIELD, Tool, ToolKind, read_tools, write_tools,
+    DEFAULT_TOOL_ID, FluteForm, MATERIAL_FIELD, TOOLS_FIELD, Tool, ToolKind, read_tools,
+    write_tools,
 };
 pub use units::{
-    AccelMmS2, AngleDeg, CuttingLength, Depth, FeedMmMin, Flutes, Peck, PlateMm, ProbeFeedMmMin,
-    Rpm, SpinUpS, StepDown, StepOverPct, TabCount, TabHeight, TabWidth, TipMm, ToolDiameter,
+    AccelMmS2, AngleDeg, CuttingLength, CuttingSpeed, Depth, FeedMmMin, FeedPerTooth, Flutes, Peck,
+    PlateMm, ProbeFeedMmMin, Rpm, SafeRange, Span, SpinUpS, StepDown, StepOverPct, TabCount,
+    TabHeight, TabWidth, TipMm, ToolDiameter,
 };
 pub use vcarve::{CarvePath, CarvePoint, VCarve, capped_radius, vcarve};
 pub use work::{WorkPoint, page_to_work, work_to_page};

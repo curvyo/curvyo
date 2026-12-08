@@ -18,7 +18,7 @@ use curvyo_connector_core::virtual_grbl::VirtualGrbl;
 use curvyo_connector_core::{JobResult, State};
 use curvyo_connector_io::grbl::prepare::prepare;
 
-const GOLDENS: [&str; 14] = [
+const GOLDENS: [&str; 15] = [
     include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grbl_profile_outside.nc"),
     include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grbl_profile_inside.nc"),
     include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grbl_two_parts.nc"),
@@ -33,6 +33,7 @@ const GOLDENS: [&str; 14] = [
     include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grbl_tool_change_probe.nc"),
     include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grbl_tool_order.nc"),
     include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grbl_arcs.nc"),
+    include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grbl_material_derived.nc"),
 ];
 
 #[test]

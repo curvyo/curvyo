@@ -397,6 +397,14 @@ pub(super) fn cnc_fields(v: &curvyo_cnc_core::CncValues, builtin: bool) -> Vec<M
             builtin,
         ),
         field(
+            "spindle_min_rpm",
+            "Spindle min",
+            v.spindle_min.get().to_string(),
+            "rpm",
+            n,
+            builtin,
+        ),
+        field(
             "spindle_max_rpm",
             "Spindle max",
             v.spindle_max.get().to_string(),

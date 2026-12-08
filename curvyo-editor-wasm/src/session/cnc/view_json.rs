@@ -3,8 +3,8 @@
 //! Send.
 
 use curvyo_cnc_core::{
-    BUILTINS, OpKind, Side, Tool, ToolKind, covered_paths_text, larger_holes_text, number,
-    uncut_middle_text,
+    BUILTINS, FluteForm, OpKind, Side, Tool, ToolKind, covered_paths_text, larger_holes_text,
+    number, uncut_middle_text,
 };
 use serde_json::{Value, json};
 
@@ -35,7 +35,7 @@ pub(in crate::session) fn duration(seconds: f64) -> String {
 }
 
 /// `n` with a comma every three digits.
-fn grouped(n: u32) -> String {
+pub(super) fn grouped(n: u32) -> String {
     let digits = n.to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
@@ -47,26 +47,48 @@ fn grouped(n: u32) -> String {
     out
 }
 
+/// The flute words of a tool's folded line (`specs/hhhm-cnc-materials` UX 5): "2 flutes, upcut,
+/// no centre cut"; a V-bit and a drill name their flutes only when they are not 2.
+fn flute_words(t: &Tool) -> Option<String> {
+    let mut words = Vec::new();
+    if matches!(t.kind, ToolKind::Flat | ToolKind::Ball) || t.flutes.get() != 2 {
+        let n = t.flutes.get();
+        words.push(format!("{n} flute{}", if n == 1 { "" } else { "s" }));
+    }
+    match t.flute_form {
+        FluteForm::Straight => {}
+        FluteForm::SpiralUp => words.push("upcut".to_owned()),
+        FluteForm::SpiralDown => words.push("downcut".to_owned()),
+    }
+    if t.kind == ToolKind::Flat && !t.centre_cutting {
+        words.push("no centre cut".to_owned());
+    }
+    (!words.is_empty()).then(|| words.join(", "))
+}
+
 pub(super) fn tool_line(t: &Tool) -> String {
+    let flutes = flute_words(t);
     if t.kind == ToolKind::VBit {
+        let head = format!("{}°", t.angle.get());
+        let head = flutes.map_or(head.clone(), |f| format!("{head} · {f}"));
         return format!(
-            "{}° · tip {} mm · {} mm/min · {} rpm",
-            t.angle.get(),
+            "{head} · tip {} mm · {} mm/min · {} rpm",
             number(t.tip.get()),
             number(t.feed.get()),
             grouped(t.rpm.get())
         );
     }
     if t.kind == ToolKind::Drill {
+        let head = flutes.map_or_else(String::new, |f| format!("{f} · "));
         return format!(
-            "{} mm/min plunge · {} rpm",
+            "{head}{} mm/min plunge · {} rpm",
             number(t.plunge.get()),
             grouped(t.rpm.get())
         );
     }
     format!(
-        "{} flutes · {} mm/min · {} rpm · {} mm down",
-        t.flutes.get(),
+        "{} · {} mm/min · {} rpm · {} mm down",
+        flutes.unwrap_or_default(),
         number(t.feed.get()),
         grouped(t.rpm.get()),
         number(t.step_down.get())
@@ -215,6 +237,7 @@ impl Session {
             },
             "profiles": profiles,
             "tools": tools,
+            "materials": self.cnc_material_rows(&page),
             "operations": rows(&page, &job),
             "kinds": kinds(&page),
             "checks": checks,
@@ -367,7 +390,8 @@ fn rows(page: &CncPage, job: &CncJobView) -> Vec<Value> {
         .map(|(index, op)| {
             let kind = CncPage::kind_of(op);
             let (s, _) = page.settings_of(op);
-            let tool = page.tool(&s.tool);
+            let op_numbers = page.operation_numbers(&s);
+            let tool = &op_numbers.tool;
             let count = job.counts.get(index).copied().unwrap_or(0);
             let plan_op = job.list_index.iter().position(|&l| l == index);
             let seconds = plan_op.map_or(0.0, |op| job.operation_seconds(op));
@@ -389,6 +413,8 @@ fn rows(page: &CncPage, job: &CncJobView) -> Vec<Value> {
                 "toolPlunge": tool.plunge.get(),
             });
             if let Some(map) = numbers.as_object_mut() {
+                // Criteria 5, 6, 30: where each number comes from.
+                map.extend(super::material_view::operation_sources(page, &s));
                 let mut put = |key: &str, value: Value| {
                     map.insert(key.to_owned(), value);
                 };
@@ -604,8 +630,8 @@ fn checks(page: &CncPage, job: &CncJobView) -> Vec<Value> {
     report_checks(page, job, &mut out);
     deeper_checks(page, &mut out);
     // Criterion 64 and CN22: the page's Material and the spindle speed, warnings only.
-    for text in page.tool_checks() {
-        out.push(json!({"severity": "warn", "text": text, "items": [], "operation": null}));
+    for (text, operation) in page.numbers_checks() {
+        out.push(json!({"severity": "warn", "text": text, "items": [], "operation": operation}));
     }
     if job.is_empty() {
         out.push(block(

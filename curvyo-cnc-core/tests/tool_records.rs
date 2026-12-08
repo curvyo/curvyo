@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::missing_panics_doc, missing_docs)]
 
 use curvyo_cnc_core::{
-    FeedMmMin, FeedRow, LibraryTool, Rpm, Tool, ToolError, ToolKind, merge_tool_record,
+    FeedMmMin, FeedRow, FluteForm, LibraryTool, Rpm, Tool, ToolError, ToolKind, merge_tool_record,
     read_tool_record, write_tool_record,
 };
 use curvyo_library_core::{MergeReason, RecordMerge, record_file_name};
@@ -167,6 +167,66 @@ fn c132_a_v_bit_record_is_format_2_and_the_others_stay_format_1() {
     let early = text.replace("\"format_version\": 2", "\"format_version\": 1");
     assert!(matches!(
         read_tool_record(&file, &early),
+        Err(ToolError::Damaged(_))
+    ));
+}
+
+/// `specs/hhhm-cnc-materials` criteria 6, 7 (MR9): a tool with a flute form, no centre cut or the
+/// flutes of a V-bit is format 3, and every record without them keeps the format it had.
+#[test]
+fn c6_c7_flute_form_centre_cutting_and_flutes_are_format_3_and_read_byte_for_byte() {
+    let mut downcut = own(ToolKind::Flat, IDS[0]);
+    downcut.tool.flute_form = FluteForm::SpiralDown;
+    downcut.tool.centre_cutting = false;
+    golden("flat_downcut_no_centre.json", &downcut);
+    let mut one = own(ToolKind::VBit, IDS[2]);
+    one.tool.flutes = curvyo_cnc_core::Flutes::new(1).unwrap();
+    golden("v_bit_one_flute.json", &one);
+    assert!(fixture("flat_downcut_no_centre.json").contains("\"format_version\": 3"));
+    // A V-bit and a drill with 2 flutes and a Straight form write as before.
+    for (kind, id) in [(ToolKind::VBit, IDS[2]), (ToolKind::Drill, IDS[3])] {
+        let text = write_tool_record(&own(kind, id));
+        assert!(
+            !text.contains("flutes") && !text.contains("flute_form"),
+            "{kind:?}"
+        );
+    }
+    // A drill with 3 flutes keeps them, and a ball end mill a form.
+    let mut drill = own(ToolKind::Drill, IDS[3]);
+    drill.tool.flutes = curvyo_cnc_core::Flutes::new(3).unwrap();
+    let text = write_tool_record(&drill);
+    assert!(text.contains("\"format_version\": 3") && text.contains("\"flutes\": 3"));
+    assert_eq!(
+        read_tool_record(&record_file_name(IDS[3]), &text).as_ref(),
+        Ok(&drill)
+    );
+    // The new keys in a record of format 1 or 2, an unknown form, a form on a drill and a
+    // centre-cut key on a ball end mill are each damage.
+    let file = record_file_name(IDS[0]);
+    let text = fixture("flat_downcut_no_centre.json");
+    for early in ["1", "2"] {
+        let old = text.replace(
+            "\"format_version\": 3",
+            &format!("\"format_version\": {early}"),
+        );
+        assert!(
+            matches!(read_tool_record(&file, &old), Err(ToolError::Damaged(_))),
+            "{early}"
+        );
+    }
+    let bad = fixture("damaged_flute_form.json");
+    assert!(matches!(
+        read_tool_record(&file, &bad),
+        Err(ToolError::Damaged(_))
+    ));
+    let ball = text.replace("\"kind\": \"flat\"", "\"kind\": \"ball\"");
+    assert!(matches!(
+        read_tool_record(&file, &ball),
+        Err(ToolError::Damaged(_))
+    ));
+    let drill = text.replace("\"kind\": \"flat\"", "\"kind\": \"drill\"");
+    assert!(matches!(
+        read_tool_record(&file, &drill),
         Err(ToolError::Damaged(_))
     ));
 }
