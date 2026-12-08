@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the documentation tree: unique spec and ADR ids (old 4-digit numbers and the 4-character
-random ids of `scripts/new_id.py`), unique Frage ids, every ADR file in the ADR index, and relative
-Markdown links that resolve. Run from the repository root; exits 1 on any finding."""
+random ids of `scripts/new_id.py`), unique Frage ids, every ADR file in the ADR index, and the first
+words of every `Status:` line in `specs/*/specification.md`, relative Markdown links that resolve. Run from the repository root; exits 1 on any finding."""
 
 import re
 import sys
@@ -17,6 +17,10 @@ ID = r"[0-9a-hjkmnp-tv-z]{4}"
 # A question is defined once, as `**Frage <id> (`; old questions have 3-digit numbers and are not
 # checked, new ones have a 4-character id with at least one letter.
 FRAGE_DEFINITION = re.compile(r"\*\*Frage (" + ID + r") \(")
+# The first words of a `Status:` line (see "Status values" in specs/README.md).
+STATUS = re.compile(r"^\**(Draft|Ready|In progress|Done|Slices? \d|Part [A-Z]|Stage \d)\b")
+# Specs whose Status line predates the allowed forms; their meaning is the owner's to restate.
+LEGACY_STATUS = {"0064", "0118", "0144", "0151", "0169", "0170"}
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 FENCE = re.compile(r"^(```|~~~)")
 
@@ -32,6 +36,22 @@ def duplicate_numbers(directory: Path, pattern: str) -> list[str]:
         for n, names in seen.items()
         if len(names) > 1 and (str(directory), n) not in KNOWN_DUPLICATES
     ]
+
+
+def bad_status_lines() -> list[str]:
+    problems = []
+    for spec in sorted((ROOT / "specs").glob("*/specification.md")):
+        if spec.parent.name.split("-", 1)[0] in LEGACY_STATUS:
+            continue
+        line = next(
+            (l for l in spec.read_text(encoding="utf-8").splitlines() if l.startswith("Status:")),
+            None,
+        )
+        if line is None:
+            problems.append(f"{spec}: no `Status:` line")
+        elif not STATUS.match(line.removeprefix("Status:").strip()):
+            problems.append(f"{spec}: Status must start with Draft, Ready, In progress, Done, Slice n, Part A or Stage n")
+    return problems
 
 
 def adrs_missing_from_index() -> list[str]:
@@ -82,6 +102,7 @@ def main() -> int:
     findings = (
         duplicate_numbers(ROOT / "specs", r"^(" + ID + r")-")
         + duplicate_numbers(ROOT / "docs/adr", r"^(" + ID + r")-")
+        + bad_status_lines()
         + duplicate_frage_ids()
         + adrs_missing_from_index()
         + broken_links()
