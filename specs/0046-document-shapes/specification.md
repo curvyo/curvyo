@@ -1,6 +1,6 @@
 # Document template and guide paths: mark outlines as guides, load a template from a file
 
-Status: Stage 1 Done (PR #150, merged 2026-10-19): mark paths as guides, load outlines from another Curvyo document. Stage 2 (load from an SVG file) is wanted by the customer (2026-12-08) and not built; its prerequisite, the SVG import of `0024`, is merged (#205).
+Status: Stage 1 Done (PR #150, merged 2026-10-19): mark paths as guides, load outlines from another Curvyo document; Stage 2 Ready (customer 2026-12-08): load outlines from an SVG file through the same Template button; its prerequisite, the SVG import of `0024`, is merged (#205) and `adrs.md` carries the stage 2 decisions; not built.
 Priority: Should
 Origin: Customer (request of 2026-10-10: templates that are not square, key rings, labels, hoops). Redesigned by the customer's answers of 2026-10-17: no shaped page; a template is a set of outlines placed in the document and shown in a marking colour; the same thing serves as guide lines. The folder keeps its number and slug (`document-shapes`); the earlier design (ellipse and rounded-rectangle area, shape in formats) is dropped.
 
@@ -23,7 +23,7 @@ As a maker who cuts key rings, coasters, labels and discs, or embroiders inside 
 | Stage | Delivers | Needs first | State |
 |---|---|---|---|
 | 1 | The Select-bar command, the marking style, guides out of output, loading from another Curvyo document (File tab button **Template**), file format version | `0050` (layers), `0049` (clones), `0051` (File tab); all built | **Ready** |
-| 2 | Loading from an **SVG** file through the same button | Stage 1 and the importer of `0024-svg-import-export` (Draft; an API that returns the file's drawing and its frame is agreed in `0024`'s plan) | Not Ready: waits for `0024` Ready |
+| 2 | Loading from an **SVG** file through the same button | Stage 1 and the importer of `0024-svg-import-export` (Done; `curvyo_svg_core::read_svg` returns the drawing) | **Ready** (customer 2026-12-08) |
 
 DXF is not planned (customer, 2026-10-17: SVG first, DXF waits; no requirement exists). Criteria carry "(stage 2)" when they are not stage 1. Numbers of criteria that fell away stay as "Removed" placeholders.
 
@@ -130,6 +130,7 @@ Revised for the new design on 2026-10-17 against `docs/design-system.md` ("Selec
 - **Guide button.** In the Select bar, after the Flip group, one 28 × 28 px icon button, Lucide `SquareDashed` 16 px, 1.5 px stroke, `currentColor` (`--toolbar-icon`), `rounded-md`, hover as the Flip buttons. Always present; disabled (greyed) only when the selection holds nothing that can be a guide. Pressed (`aria-pressed`, `--editor-accent` ground as other toggles) when every markable node of the selection is a guide. Tooltip "Guide" (Radix, after 400 ms), accessible name "Guide". No label, no caption, no tip. It does not move: the Select bar keeps its two-row layout.
 - **Marking style on the canvas.** `--guide` stroke, one device pixel, dashes 2 / 2 device-aligned as the transform guide; no fill; no casing; selection overlay, handles and node glyphs as for any node. Hover and selected looks are the normal ones, drawn on top. The colour and the dash are the same everywhere a guide shows (canvas, history preview).
 - **Panel.** The Document section and the Style tab are not touched. The Layers tab (`0050`) shows a guide as an ordinary row; no new glyph, no new column. Style shows the guide's own fill and stroke as stored.
+- **Template button, stage 2.** No visible change: the same button and the same OS file dialog; its filter lists projects and SVG drawings first, then all files (as Open; the page decides by the content). The notice after a load stays "Template loaded." for both sources. A refused file shows the plain message of criterion 22 in the same notice slot.
 - **Template button.** In the File tab, an outline text button like New and Open… (28 px high, 118 px where it pairs, otherwise full width in its own row after Close), label "Template", tooltip "Template". It opens the OS file dialog and nothing else. After the load the canvas notice slot (3 s, `role="status"`) reads "Template loaded." and the new guides are selected.
 - **No inline form, no dialog, no preview.** The result is the preview; Undo is the way back.
 - **Design system.** The implementer adds a row "Guide (`0046`)" to `docs/design-system.md` (the token `--guide`, the button, the dash) in the PR; the earlier rows for the shape glyphs and the shape formats are removed with this spec.

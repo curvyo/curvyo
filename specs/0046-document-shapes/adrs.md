@@ -49,3 +49,8 @@ trait, no generic, no new dependency.
 7. **Superseded:** the first version of this feature (shape registers, `contains_in_shape`,
    shape in formats, `0045` decision 9's "0046 hook") is not built. `0045` formats stay
    rectangles; its schema numbers 3 and 2 are not taken.
+
+## Stage 2 notes (2026-12-08, product owner; the architect confirms in review)
+
+6. **SVG source.** `0024` is Done: the loader takes the `SvgDrawing` from `curvyo_svg_core::read_svg` and its frame, then the same `copy_nodes_as_guides` path as decision 4; no second parser. Source and platform split as stage 1: the platform crate reads the bytes, the core copies nodes.
+7. **File dialog.** `pick_project` in `curvyo-app/src/project.rs` gives every kind except `"open"` the projects-only dialog (`project_dialog`). The Template button must get the filter of Open (projects and SVG, then all files); the page decides by the content what the file is. This is the only platform change.
