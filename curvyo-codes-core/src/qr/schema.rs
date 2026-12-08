@@ -208,7 +208,10 @@ fn logo() -> ParamGroup {
         label: "Logo",
         params: vec![
             switch("logo", "Clear area"),
-            shown(choice("logo_shape", "Shape", FINDERS, "circle"), LOGO_ON),
+            shown(
+                percent("logo_rounding", "Corner rounding", (0, 100), 100),
+                LOGO_ON,
+            ),
             shown(percent("logo_size", "Size", (5, 35), 20), LOGO_ON),
             shown(
                 row(

@@ -3,42 +3,12 @@
 
 use crate::grid::ModuleGrid;
 
-/// The outline of the cleared area.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LogoShape {
-    /// A square.
-    Square,
-    /// A square with corners of a quarter of its side.
-    Rounded,
-    /// A circle.
-    Circle,
-}
-
-impl LogoShape {
-    /// The stored option id.
-    #[must_use]
-    pub const fn id(self) -> &'static str {
-        match self {
-            Self::Square => "square",
-            Self::Rounded => "rounded",
-            Self::Circle => "circle",
-        }
-    }
-
-    /// The shape a stored option id names.
-    #[must_use]
-    pub fn from_id(id: &str) -> Option<Self> {
-        [Self::Square, Self::Rounded, Self::Circle]
-            .into_iter()
-            .find(|shape| shape.id() == id)
-    }
-}
-
 /// The clear area a maker asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClearArea {
-    /// The shape.
-    pub shape: LogoShape,
+    /// The corner rounding in percent (0 to 100): the corner radius as a share of half the side;
+    /// 0 is a square, 100 a circle.
+    pub rounding: u32,
     /// The size in percent of the symbol width (without the quiet zone).
     pub size: u32,
     /// The margin around the shape, in modules.
@@ -61,28 +31,21 @@ pub fn budget(grid: &ModuleGrid) -> usize {
     most
 }
 
-/// Whether the module at `(x, y)` lies inside the area: its centre inside the shape grown by the
+/// Whether the module at `(x, y)` lies inside the area: its centre inside the rounded square grown by the
 /// margin, measured from the middle of the symbol, so the area is symmetric.
 fn inside(width: usize, area: ClearArea, x: usize, y: usize) -> bool {
     #[allow(clippy::cast_precision_loss)]
     let (w, x, y) = (width as f64, x as f64, y as f64);
     let (dx, dy) = ((x + 0.5 - w / 2.0).abs(), (y + 0.5 - w / 2.0).abs());
     let side = f64::from(area.size) / 100.0 * w;
-    let margin = f64::from(area.margin);
-    let half = side / 2.0 + margin;
+    let half = side / 2.0 + f64::from(area.margin);
+    let radius = f64::from(area.rounding.min(100)) / 100.0 * half;
     let eps = 1e-9;
-    match area.shape {
-        LogoShape::Square => dx <= half + eps && dy <= half + eps,
-        LogoShape::Circle => dx * dx + dy * dy <= half * half + eps,
-        LogoShape::Rounded => {
-            let radius = side / 4.0 + margin;
-            let (qx, qy) = (
-                (dx - (half - radius)).max(0.0),
-                (dy - (half - radius)).max(0.0),
-            );
-            dx <= half + eps && dy <= half + eps && qx * qx + qy * qy <= radius * radius + eps
-        }
-    }
+    let (qx, qy) = (
+        (dx - (half - radius)).max(0.0),
+        (dy - (half - radius)).max(0.0),
+    );
+    dx <= half + eps && dy <= half + eps && qx * qx + qy * qy <= radius * radius + eps
 }
 
 /// The top-left module of the 5 x 5 alignment pattern in the very middle of the symbol, when
@@ -183,9 +146,9 @@ mod tests {
     use super::*;
     use crate::qr::{EcLevel, encode};
 
-    fn area(shape: LogoShape, size: u32, margin: u32) -> ClearArea {
+    fn area(rounding: u32, size: u32, margin: u32) -> ClearArea {
         ClearArea {
-            shape,
+            rounding,
             size,
             margin,
         }
@@ -198,7 +161,7 @@ mod tests {
             EcLevel::H,
         )
         .unwrap();
-        for shape in [LogoShape::Square, LogoShape::Rounded, LogoShape::Circle] {
+        for shape in [0, 50, 100] {
             let cleared = cleared(&grid, area(shape, 20, 1));
             let n = grid.width();
             assert!(cleared.iter().any(|&c| c));
@@ -209,7 +172,7 @@ mod tests {
                     assert!(!(at && grid.is_function(x, y)) || centre);
                     // cleared modules are symmetric where both mirror images are non-function
                     if !grid.is_function(n - 1 - x, y) {
-                        assert_eq!(at, cleared[y * n + n - 1 - x], "{shape:?} {x} {y}");
+                        assert_eq!(at, cleared[y * n + n - 1 - x], "{shape} {x} {y}");
                     }
                 }
             }
@@ -219,12 +182,12 @@ mod tests {
     #[test]
     fn a_bigger_request_is_limited_to_the_budget() {
         let grid = encode("Hello", EcLevel::M).unwrap();
-        let asked = area(LogoShape::Circle, 35, 2);
+        let asked = area(100, 35, 2);
         let limited = limited(&grid, asked).expect("35 % at version 1 is over budget");
         assert!(limited.size < 35 || limited.margin < 2);
         assert!(count(&grid, limited) <= budget(&grid));
         assert_eq!(super::limited(&grid, limited), None, "a limited area stays");
-        let small = area(LogoShape::Circle, 5, 0);
+        let small = area(100, 5, 0);
         assert_eq!(super::limited(&grid, small), None);
     }
 
@@ -260,22 +223,22 @@ mod tests {
     fn the_centre_alignment_pattern_is_cleared_when_its_block_fits() {
         let grid = big();
         assert!(grid.version() >= 7);
-        for shape in [LogoShape::Square, LogoShape::Rounded, LogoShape::Circle] {
-            assert_eq!(block_cleared(&grid, area(shape, 29, 0)), 25, "{shape:?}");
+        for shape in [0, 50, 100] {
+            assert_eq!(block_cleared(&grid, area(shape, 29, 0)), 25, "{shape}");
         }
     }
 
     #[test]
     fn the_centre_alignment_pattern_stays_when_its_block_does_not_fit() {
         let grid = big();
-        assert_eq!(block_cleared(&grid, area(LogoShape::Circle, 5, 0)), 0);
-        assert_eq!(block_cleared(&grid, area(LogoShape::Square, 5, 0)), 0);
+        assert_eq!(block_cleared(&grid, area(100, 5, 0)), 0);
+        assert_eq!(block_cleared(&grid, area(0, 5, 0)), 0);
     }
 
     #[test]
     fn the_centre_pattern_costs_no_budget_and_other_function_modules_stay() {
         let grid = big();
-        let asked = area(LogoShape::Circle, 29, 0);
+        let asked = area(100, 29, 0);
         let cleared = cleared(&grid, asked);
         let width = grid.width();
         let (ox, oy) = centre_alignment(&grid).unwrap();
@@ -299,11 +262,104 @@ mod tests {
             let grid = encode(text, EcLevel::H).unwrap();
             assert!(grid.version() < 7);
             assert!(centre_alignment(&grid).is_none());
-            let all = cleared(&grid, area(LogoShape::Square, 40, 0));
+            let all = cleared(&grid, area(0, 40, 0));
             assert!(
                 (0..all.len())
                     .all(|at| !all[at] || !grid.is_function(at % grid.width(), at / grid.width()))
             );
+        }
+    }
+
+    #[test]
+    fn rounding_zero_clears_the_whole_square_block() {
+        let grid = encode(
+            "https://example.com/a/longer/path/to/fill/version/five",
+            EcLevel::H,
+        )
+        .unwrap();
+        let n = grid.width();
+        let square = cleared(&grid, area(0, 20, 1));
+        let cells: Vec<(usize, usize)> = (0..n * n)
+            .filter(|&at| square[at])
+            .map(|at| (at % n, at / n))
+            .collect();
+        let (x0, x1) = (
+            cells.iter().map(|c| c.0).min().unwrap(),
+            cells.iter().map(|c| c.0).max().unwrap(),
+        );
+        let (y0, y1) = (
+            cells.iter().map(|c| c.1).min().unwrap(),
+            cells.iter().map(|c| c.1).max().unwrap(),
+        );
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                assert!(
+                    square[y * n + x] || grid.is_function(x, y),
+                    "module {x},{y} missing in the block"
+                );
+            }
+        }
+    }
+
+    #[test]
+    #[allow(clippy::cast_precision_loss)]
+    fn rounding_one_hundred_is_the_old_circle() {
+        let grid = encode(&long_text(12), EcLevel::H).unwrap();
+        let w = grid.width();
+        for (size, margin) in [(10, 0), (20, 1), (35, 2)] {
+            let asked = area(100, size, margin);
+            let (half, wf) = (
+                f64::from(size) / 200.0 * w as f64 + f64::from(margin),
+                w as f64,
+            );
+            let old: usize = (0..w * w)
+                .filter(|&at| {
+                    let (dx, dy) = (
+                        ((at % w) as f64 + 0.5 - wf / 2.0).abs(),
+                        ((at / w) as f64 + 0.5 - wf / 2.0).abs(),
+                    );
+                    !grid.is_function(at % w, at / w) && dx * dx + dy * dy <= half * half + 1e-9
+                })
+                .count();
+            assert_eq!(count(&grid, asked), old, "size {size} margin {margin}");
+        }
+    }
+
+    #[test]
+    fn the_cleared_set_only_shrinks_as_rounding_rises() {
+        for text in ["Hello", &long_text(12), &long_text(40)] {
+            let grid = encode(text, EcLevel::H).unwrap();
+            for (size, margin) in [(15, 0), (25, 2)] {
+                let mut before = cleared(&grid, area(0, size, margin));
+                for rounding in 1..=100 {
+                    let now = cleared(&grid, area(rounding, size, margin));
+                    assert!(
+                        now.iter().zip(&before).all(|(n, b)| !n || *b),
+                        "rounding {rounding} gained a module"
+                    );
+                    before = now;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_lower_rounding_can_raise_the_count_over_the_budget_and_is_limited() {
+        let grid = encode("Hello", EcLevel::M).unwrap();
+        let budget = budget(&grid);
+        let round = area(100, 30, 0);
+        let square = area(0, 30, 0);
+        assert!(count(&grid, square) > count(&grid, round));
+        let fitted = limited(&grid, round).unwrap_or(round);
+        assert!(count(&grid, fitted) <= budget);
+        let squared = ClearArea {
+            rounding: 0,
+            ..fitted
+        };
+        if count(&grid, squared) > budget {
+            let again = limited(&grid, squared).expect("limited");
+            assert!(again.size < squared.size);
+            assert!(count(&grid, again) <= budget);
         }
     }
 }

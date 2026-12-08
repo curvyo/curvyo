@@ -148,12 +148,12 @@ fn the_largest_clear_area_at_each_level_reads_back_at_versions_3_5_and_10() {
     for version in [3, 5, 10] {
         for level in EcLevel::ALL {
             let content = content_for(version, level);
-            for shape in ["square", "rounded", "circle"] {
+            for rounding in [0, 50, 100] {
                 let asked = params(&[
                     ("content", text(&content)),
                     ("ec", choice(level.id())),
                     ("logo", ParamValue::Switch(true)),
-                    ("logo_shape", choice(shape)),
+                    ("logo_rounding", ParamValue::Percent(rounding)),
                     ("logo_size", ParamValue::Percent(35)),
                     ("logo_margin", ParamValue::Count(2)),
                 ]);
@@ -174,7 +174,7 @@ fn the_largest_clear_area_at_each_level_reads_back_at_versions_3_5_and_10() {
                 assert_eq!(
                     decode(image).as_deref(),
                     Some(content.as_str()),
-                    "version {version} at {level:?}, {shape}, size {:?}",
+                    "version {version} at {level:?}, rounding {rounding}, size {:?}",
                     generated.params["logo_size"]
                 );
             }
@@ -190,7 +190,6 @@ fn the_centre_alignment_pattern_is_cleared_and_the_code_still_reads_at_versions_
             ("content", text(&content)),
             ("ec", choice("h")),
             ("logo", ParamValue::Switch(true)),
-            ("logo_shape", choice("circle")),
             ("logo_size", ParamValue::Percent(29)),
         ]);
         let generated = generate_from(&asked, Some(Edit::Param("logo_size")));
