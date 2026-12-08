@@ -25,6 +25,8 @@ mod slice5_goldens;
 mod slice6_goldens;
 #[path = "slice7_goldens.rs"]
 mod slice7_goldens;
+#[path = "t049_goldens.rs"]
+mod t049_goldens;
 #[path = "tool_records.rs"]
 mod tool_records;
 

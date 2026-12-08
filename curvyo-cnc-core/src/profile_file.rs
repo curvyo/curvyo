@@ -14,11 +14,13 @@ use crate::profile::{CncProfile, CncValues};
 use crate::tool_change::ToolChange;
 use crate::units::{AccelMmS2, FeedMmMin, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
 
-/// The record format this build writes: 13, with the spindle minimum
-/// (`specs/hhhm-cnc-materials` criterion 10, `adrs.md` MR9; 12 added the dialects' output formats,
+/// The record format this build writes: 14, with the seven controllers' output formats
+/// (`specs/t049-cnc-controllers` criteria 5, 14, 24, 29, `adrs.md` CC4; always written as 12 and 13
+/// were, `parse` accepts every known key whatever the version; 13 added the spindle minimum,
+/// `specs/hhhm-cnc-materials` criterion 10, `adrs.md` MR9; 12 added the dialects' output formats,
 /// `specs/0161-cnc-output` criterion 93, `adrs.md` CN38; 11 added the tool change and probe
 /// values, 10 the fixture sets; ADR 0097 §4: a family's version moves on its own).
-pub const RECORD_FORMAT_VERSION: u64 = 13;
+pub const RECORD_FORMAT_VERSION: u64 = 14;
 /// The first record format with the spindle minimum.
 const SPINDLE_MIN_FORMAT: u64 = 13;
 /// The first record format with the tool change and probe values (criterion 82).
@@ -166,7 +168,7 @@ fn values_of(json: RecordJson, version: u64) -> Option<(String, i64, CncValues)>
 ///
 /// # Errors
 /// [`RecordError::OtherFamily`] for a record of another known family; [`RecordError::Newer`] for
-/// a `format_version` above 13 or an unknown `kind`; [`RecordError::Damaged`] for a text over
+/// a `format_version` above 14 or an unknown `kind`; [`RecordError::Damaged`] for a text over
 /// 256 KiB, a format below 9, a JSON or type error, a missing or unknown key (`fixture_sets` in a
 /// format 9 record), an unknown spelling, a value out of its range, an id that differs from the
 /// file name, invalid values or damaged fixture sets (as a laser record's), a change key below
@@ -335,7 +337,7 @@ mod tests {
         let mut profile = user();
         profile.fixture_sets = sets();
         let text = write_text(&profile);
-        assert!(text.contains("\"format_version\": 13"), "{text}");
+        assert!(text.contains("\"format_version\": 14"), "{text}");
         let read = read_text(&record_file_name(ID), &text).unwrap();
         assert_eq!(read.fixture_sets, profile.fixture_sets);
         assert_eq!(write_text(&read), text);
@@ -409,11 +411,11 @@ mod tests {
     }
 
     #[test]
-    fn a_record_writes_format_13_of_kind_cnc_and_reads_back() {
+    fn a_record_writes_format_14_of_kind_cnc_and_reads_back() {
         let mut profile = user();
         profile.values.output_format = OutputFormat::LinuxCnc;
         let text = write_text(&profile);
-        assert!(text.contains("\"format_version\": 13"), "{text}");
+        assert!(text.contains("\"format_version\": 14"), "{text}");
         assert!(text.contains("\"output_format\": \"linuxcnc\""), "{text}");
         assert!(text.contains("\"kind\": \"cnc\""));
         let read = read_text(&record_file_name(ID), &text).unwrap();
@@ -432,7 +434,7 @@ mod tests {
         assert!(text.contains("\"spindle_min_rpm\": 2000"), "{text}");
         let name = record_file_name(ID);
         assert_eq!(read_text(&name, &text).unwrap(), profile);
-        let twelve = text.replace("\"format_version\": 13", "\"format_version\": 12");
+        let twelve = text.replace("\"format_version\": 14", "\"format_version\": 12");
         assert_eq!(
             read_text(&name, &twelve),
             Err(RecordError::Damaged),
@@ -465,7 +467,7 @@ mod tests {
         assert_eq!(read_text(&name, &cutter), Err(RecordError::OtherFamily));
         let damaged = write_text(&user()).replace("\"grbl\"", "\"fanuc\"");
         assert_eq!(read_text(&name, &damaged), Err(RecordError::Damaged));
-        let newer = write_text(&user()).replace("\"format_version\": 13", "\"format_version\": 14");
+        let newer = write_text(&user()).replace("\"format_version\": 14", "\"format_version\": 15");
         assert_eq!(read_text(&name, &newer), Err(RecordError::Newer));
     }
 

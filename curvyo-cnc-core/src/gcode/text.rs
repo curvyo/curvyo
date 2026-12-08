@@ -3,6 +3,8 @@
 
 use std::fmt::Write as _;
 
+use super::rules::CommentStyle;
+
 /// The longest line written (the connector's check, `0127`).
 pub const MAX_LINE: usize = 79;
 
@@ -55,7 +57,7 @@ pub fn written(value: f64) -> f64 {
 
 /// A comment line of `text`: every character GRBL would act on (`(`, `)`, `?`, `!`, `~`, `%`,
 /// `;`) or that is not plain ASCII becomes `_`, cut to fit [`MAX_LINE`] (CN27).
-pub(super) fn comment(text: &str) -> String {
+pub(super) fn comment(style: CommentStyle, text: &str) -> String {
     let clean: String = text
         .chars()
         .map(|c| match c {
@@ -65,7 +67,10 @@ pub(super) fn comment(text: &str) -> String {
         })
         .take(MAX_LINE - 2)
         .collect();
-    format!("({clean})")
+    match style {
+        CommentStyle::Parens => format!("({clean})"),
+        CommentStyle::Semicolon => format!(";{clean}"),
+    }
 }
 
 #[cfg(test)]
@@ -88,8 +93,22 @@ mod tests {
 
     #[test]
     fn comments_lose_what_grbl_would_act_on() {
-        let line = comment(&format!("Page (a)? ~!% {}", "x".repeat(100)));
+        let line = comment(
+            CommentStyle::Parens,
+            &format!("Page (a)? ~!% {}", "x".repeat(100)),
+        );
         assert!(line.len() <= MAX_LINE);
         assert!(line.starts_with("(Page _a__ ___ x"));
+    }
+
+    #[test]
+    fn c18_a_semicolon_comment_is_cleaned_and_cut_like_a_parenthesis_one() {
+        let line = comment(
+            CommentStyle::Semicolon,
+            &format!("T1: a;b (c) {}", "x".repeat(100)),
+        );
+        assert!(line.len() <= MAX_LINE);
+        assert!(line.starts_with(";T1: a_b _c_ x"));
+        assert!(!line[1..].contains([';', '(', ')']));
     }
 }

@@ -8,6 +8,7 @@ use std::fmt::Write as _;
 use curvyo_document_core::{Length, Point};
 use curvyo_geometry_core::convex_hull;
 
+use super::rules::CommentStyle;
 use super::text::{comment, number};
 use crate::job_moves::{CncJob, Move, MoveKind};
 use crate::units::FeedMmMin;
@@ -128,9 +129,16 @@ pub fn write_frame(job: &CncJob, shape: FrameShape, header: &FrameHeader) -> Opt
     let _ = writeln!(
         text,
         "{}",
-        comment(&format!("Curvyo CNC frame: {}", header.page))
+        comment(
+            CommentStyle::Parens,
+            &format!("Curvyo CNC frame: {}", header.page)
+        )
     );
-    let _ = writeln!(text, "{}", comment(&format!("Shape: {shape_name}")));
+    let _ = writeln!(
+        text,
+        "{}",
+        comment(CommentStyle::Parens, &format!("Shape: {shape_name}"))
+    );
     text.push_str("G21 G90 G17\nM5\n");
     let _ = writeln!(text, "G0 Z{}", number(header.safe.as_mm()));
     for p in ring.iter().chain(ring.first()) {

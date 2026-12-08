@@ -1164,7 +1164,16 @@ impl DocumentVersion {
 /// or lower opens with all four 0 and nothing is written on open. A damaged value reads 0 with a
 /// notice; a value above half the bed's extent reads as that half. Golden (in
 /// `curvyo-editor-wasm`): `fixtures_grid_padding_v107.curvyo`.
-pub const CURRENT_FORMAT_VERSION: u32 = 107;
+///
+/// Version 108 (`specs/t049-cnc-controllers`, criteria 5, 14, 24, 29, `adrs.md` CC4; **the number
+/// is the next free one at merge**): a CNC machine profile's `output_format` may also be `grblm3`,
+/// `grblstm`, `uccnc`, `masso`, `smoothie`, `duet` or `generic`. The keys are opaque here and read
+/// by the CNC extension (`OutputFormat::parse`); the profile record format is 14. A build that
+/// stops at 107 would read such a profile as GRBL and write the wrong dialect, so this build's
+/// files are refused there by version; a file of 107 or lower opens and exports byte for byte as
+/// before. An unknown key reads as GRBL with a notice, and nothing is rewritten on read. Goldens
+/// (in `curvyo-editor-wasm`): `cnc_page_v108.curvyo`, `cnc_page_damaged_v108.curvyo`.
+pub const CURRENT_FORMAT_VERSION: u32 = 108;
 
 /// How many decoded container values a document's Loro state keeps for reads (Loro's default is
 /// 2048). A project of 26 000 nodes has more containers than that, and a read of every object

@@ -18,7 +18,7 @@ use curvyo_connector_core::virtual_grbl::VirtualGrbl;
 use curvyo_connector_core::{JobResult, State};
 use curvyo_connector_io::grbl::prepare::prepare;
 
-const GOLDENS: [&str; 15] = [
+const GOLDENS: [&str; 21] = [
     include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grbl_profile_outside.nc"),
     include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grbl_profile_inside.nc"),
     include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grbl_two_parts.nc"),
@@ -34,7 +34,17 @@ const GOLDENS: [&str; 15] = [
     include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grbl_tool_order.nc"),
     include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grbl_arcs.nc"),
     include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grbl_material_derived.nc"),
+    include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grblm3_two_parts.nc"),
+    include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grblm3_drill_peck.nc"),
+    include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grblm3_tool_change.nc"),
+    include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grblstm_two_parts.nc"),
+    include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grblstm_drill_peck.nc"),
+    include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grblstm_tool_change.nc"),
 ];
+
+/// The goldens of `GRBL M3` and `GRBL-STM` at the end of [`GOLDENS`]: each twin's two parts, drill
+/// and tool change (`specs/t049-cnc-controllers` criterion 4).
+const TWINS: std::ops::Range<usize> = 15..21;
 
 #[test]
 fn c13_every_golden_line_passes_the_connector_s_line_check() {
@@ -177,4 +187,54 @@ fn p87_the_cutcutgo_goldens_complete_on_the_virtual_grbl_through_the_connector()
         assert!(g.faults.is_empty(), "{:?}", g.faults);
         assert!(g.lines.iter().any(|l| l == "T1"), "the job's lines arrived");
     }
+}
+
+/// `specs/t049-cnc-controllers` criterion 4: a golden of GRBL M3 or GRBL-STM runs to completion
+/// on the virtual GRBL like GRBL's; a tool change holds at its `M0` and resumes.
+fn twin_completes(index: usize) {
+    let golden = GOLDENS[index];
+    let pauses = golden.lines().filter(|l| *l == "M0").count();
+    let (end, grbl) = run_job_with(true, golden, None, |c| {
+        for _ in 0..pauses {
+            wait_state(c, State::Paused);
+            c.send(&curvyo_connector_core::Message::Resume).unwrap();
+        }
+        let deadline = Instant::now() + 6 * WAIT;
+        loop {
+            let message = c.recv_message(deadline).unwrap();
+            if let curvyo_connector_core::Message::Status { state, .. } = message
+                && matches!(state, State::Done { .. })
+            {
+                return state;
+            }
+        }
+    });
+    assert_eq!(
+        end,
+        State::Done {
+            result: JobResult::Completed
+        }
+    );
+    let g = grbl.lock().unwrap();
+    assert!(g.faults.is_empty(), "{:?}", g.faults);
+}
+
+#[test]
+fn t049_c4_grbl_m3_two_parts_completes_on_the_virtual_grbl() {
+    twin_completes(TWINS.start);
+}
+
+#[test]
+fn t049_c4_grbl_m3_tool_change_pauses_once_and_completes_on_the_virtual_grbl() {
+    twin_completes(TWINS.start + 2);
+}
+
+#[test]
+fn t049_c4_grbl_stm_two_parts_completes_on_the_virtual_grbl() {
+    twin_completes(TWINS.start + 3);
+}
+
+#[test]
+fn t049_c4_grbl_stm_tool_change_pauses_once_and_completes_on_the_virtual_grbl() {
+    twin_completes(TWINS.start + 5);
 }

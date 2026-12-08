@@ -27,7 +27,7 @@ pub struct ExportedJob {
     /// The default file name ("Untitled - Laser 1.gcode").
     pub name: String,
     /// The save dialog's file type ("GRBL G-code").
-    pub file_type: &'static str,
+    pub file_type: String,
     /// The extension without its dot.
     pub extension: &'static str,
     /// The token [`Session::export_job_done`] takes after a successful write.
@@ -155,7 +155,7 @@ impl Session {
             return Some(ExportedJob {
                 name: job_file_name(project_file, &embroidery.page, embroidery.extension),
                 bytes: embroidery.bytes,
-                file_type: embroidery.file_type,
+                file_type: embroidery.file_type.to_owned(),
                 extension: embroidery.extension,
                 token,
             });
@@ -169,7 +169,7 @@ impl Session {
             return Some(ExportedJob {
                 bytes: plotter.text.into_bytes(),
                 name: job_file_name(project_file, &plotter.page, plotter.extension),
-                file_type: plotter.file_type,
+                file_type: plotter.file_type.to_owned(),
                 extension: plotter.extension,
                 token,
             });
@@ -183,7 +183,7 @@ impl Session {
         Some(ExportedJob {
             bytes: write(format, &job.built.job),
             name: job_file_name(project_file, &job.input.name, extension(format)),
-            file_type: file_type(format),
+            file_type: file_type(format).to_owned(),
             extension: extension(format),
             token,
         })

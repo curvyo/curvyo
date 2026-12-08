@@ -412,6 +412,8 @@ mod cnc_page_format;
 mod cnc_page_format_v100;
 #[path = "cnc_page_format_v106.rs"]
 mod cnc_page_format_v106;
+#[path = "cnc_page_format_v108.rs"]
+mod cnc_page_format_v108;
 #[path = "cnc_page_format_v92.rs"]
 mod cnc_page_format_v92;
 #[path = "codes_barcodes_session.rs"]

@@ -69,7 +69,7 @@ pub(super) fn own_page() -> (Session, String) {
 }
 
 #[test]
-fn c84_the_output_pick_offers_five_dialects_after_the_work_area() {
+fn c84_the_output_pick_offers_twelve_dialects_with_a_status_after_the_work_area() {
     let (s, id) = own_page();
     let (keys, output) = fields(&s, &id);
     assert_eq!(&keys[..3], ["width", "height", "output"]);
@@ -86,16 +86,28 @@ fn c84_the_output_pick_offers_five_dialects_after_the_work_area() {
         .collect();
     let want = [
         ("GRBL", ".nc"),
+        ("GRBL M3", ".nc"),
         ("grblHAL", ".nc"),
+        ("GRBL-STM", ".nc"),
         ("Mach3", ".tap"),
         ("Mach4", ".tap"),
         ("LinuxCNC", ".ngc"),
+        ("UCCNC", ".nc"),
+        ("Masso", ".nc"),
+        ("Smoothie", ".gcode"),
+        ("Duet / RRF", ".g"),
+        ("Generic", ".nc"),
     ];
     let want: Vec<(String, String)> = want
         .iter()
         .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
         .collect();
     assert_eq!(rows, want);
+    // Criterion 30: every row says it is untested; the chosen row (GRBL) is marked, no other.
+    for row in output["rows"].as_array().unwrap() {
+        assert_eq!(row["status"], "Untested on hardware");
+        assert_eq!(row["selected"] == true, row["id"] == "grbl", "{row}");
+    }
     let (_, builtin) = fields(&s, curvyo_cnc_core::GENERIC_GRBL_ROUTER.id);
     assert_eq!(builtin["kind"], "text");
     assert_eq!(builtin["value"], "GRBL");

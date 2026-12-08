@@ -52,7 +52,7 @@ pub struct Read {
     pub changes: Vec<(u32, Option<String>)>,
     /// The canned cycles' holes.
     pub holes: Vec<Hole>,
-    /// Every `G4` `P` as written.
+    /// Every `G4` as written: its `P` or `S` word with the letter (`P3`, `P3000`, `S3`).
     pub dwells: Vec<String>,
     /// Every code word written (`G83`, `M6`, `T`, `Q`, ...): letter and number for G and M, the
     /// letter for the others.
@@ -69,9 +69,10 @@ struct Canned {
     initial: f64,
 }
 
-/// The words of `line` before its comment: each letter with its number as written.
+/// The words of `line` before its comment (`(` or `;`, whichever starts first): each letter
+/// with its number as written.
 fn words_of(line: &str) -> Vec<(char, String)> {
-    let code = line.split('(').next().unwrap_or("");
+    let code = line.split(['(', ';']).next().unwrap_or("");
     let mut words = Vec::new();
     let mut chars = code.chars().filter(|c| !c.is_whitespace()).peekable();
     while let Some(letter) = chars.next() {
@@ -162,8 +163,8 @@ pub fn read(text: &str) -> Read {
         }
         match non_modal.as_deref() {
             Some("4") => {
-                let p = words.iter().find(|(l, _)| *l == 'P').unwrap();
-                out.dwells.push(p.1.clone());
+                let p = words.iter().find(|(l, _)| matches!(l, 'P' | 'S')).unwrap();
+                out.dwells.push(format!("{}{}", p.0, p.1));
                 continue;
             }
             Some("10") => {
