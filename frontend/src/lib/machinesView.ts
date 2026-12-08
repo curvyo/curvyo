@@ -16,7 +16,7 @@ export interface MachineField {
   /** The corners an Origin field offers when not all four (a plotter's two); a strip's cells. */
   choices?: string[];
   /** A pick's rows: the value, its name and the muted detail (`0160` UX 24.1: "PES", "Brother"). */
-  rows?: { id: string; name: string; detail: string }[];
+  rows?: { id: string; name: string; detail: string; status?: string; selected?: boolean }[];
   /** `read` after a Read from machine, `entered` after a hand edit over a read value (LQ14 A). */
   state?: "read" | "entered";
 }
@@ -175,10 +175,18 @@ function asField(value: unknown): MachineField | null {
   if (typeof value.greyed === "string") field.greyed = value.greyed;
   if (Array.isArray(value.choices)) field.choices = value.choices.filter((c): c is string => typeof c === "string");
   if (Array.isArray(value.rows)) {
-    field.rows = value.rows.filter(
-      (r): r is { id: string; name: string; detail: string } =>
-        isObject(r) && typeof r.id === "string" && typeof r.name === "string" && typeof r.detail === "string",
-    );
+    field.rows = value.rows
+      .filter(
+        (r): r is { id: string; name: string; detail: string; status?: unknown; selected?: unknown } =>
+          isObject(r) && typeof r.id === "string" && typeof r.name === "string" && typeof r.detail === "string",
+      )
+      .map((r) => ({
+        id: r.id,
+        name: r.name,
+        detail: r.detail,
+        ...(typeof r.status === "string" ? { status: r.status } : {}),
+        ...(r.selected === true ? { selected: true } : {}),
+      }));
   }
   return field;
 }
