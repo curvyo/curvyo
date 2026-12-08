@@ -4,6 +4,8 @@
 
 use curvyo_cnc_core::{GcodeHeader, OutputFormat, write_gcode};
 
+use crate::session::machines::UNTESTED_ON_HARDWARE;
+
 use super::super::Session;
 use super::super::output::{SendShape, SentJobFile};
 
@@ -15,7 +17,7 @@ pub struct CncExport {
     /// The page's name, for the file name.
     pub page: String,
     /// The save dialog's file type ("GRBL G-code").
-    pub file_type: &'static str,
+    pub file_type: String,
     /// The extension without its dot ("nc").
     pub extension: &'static str,
 }
@@ -46,7 +48,7 @@ impl Session {
         Some(CncExport {
             bytes: write_gcode(&job.job, &header, format, rpm).into_bytes(),
             page: page.page.name.clone(),
-            file_type: format.file_type(),
+            file_type: file_type_line(format),
             extension: format.extension(),
         })
     }
@@ -134,6 +136,17 @@ impl Session {
         self.active_cnc()?;
         paused_line(self.manufacturing.cnc.sent.as_deref()?, answered)
     }
+}
+
+/// The save dialog's type line: the dialect's file type and, while no real test is on record,
+/// ", untested on hardware" (`specs/t049-cnc-controllers` criterion 30, UX 4).
+fn file_type_line(format: OutputFormat) -> String {
+    let mut line = format.file_type().to_owned();
+    if !format.hardware_tested() {
+        line.push_str(", ");
+        line.push_str(&UNTESTED_ON_HARDWARE.to_lowercase());
+    }
+    line
 }
 
 #[cfg(test)]

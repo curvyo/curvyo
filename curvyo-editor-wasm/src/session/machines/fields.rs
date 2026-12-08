@@ -359,6 +359,8 @@ fn embroidery_output(
                 id: f.key(),
                 name: f.label(),
                 detail: f.maker(),
+                status: None,
+                selected: *f == format,
             })
             .collect(),
     );
@@ -421,11 +423,17 @@ pub(super) fn cnc_fields(v: &curvyo_cnc_core::CncValues, builtin: bool) -> Vec<M
             builtin,
         ),
     ];
-    let manual = v.output_format.manual_change();
+    // Change height on a manual change, the probe and its fields where the controller reads
+    // GRBL's probe words (`specs/t049-cnc-controllers` ux-notes 5, criterion 19).
+    let (manual, probe) = (v.output_format.manual_change(), v.output_format.probe());
     out.extend(
         cnc_change_fields(&v.change, builtin)
             .into_iter()
-            .filter(|f| manual || f.key == "spin_up_s"),
+            .filter(|f| match f.key {
+                "spin_up_s" => true,
+                "change_height_mm" => manual,
+                _ => probe,
+            }),
     );
     // Send's connector sits in the Connection group (`0161` criterion 100), not among the fields.
     out
@@ -460,6 +468,8 @@ fn cnc_output(format: curvyo_cnc_core::OutputFormat, builtin: bool) -> MachineFi
                 id: f.key(),
                 name: f.label(),
                 detail: f.pick_detail(),
+                status: (!f.hardware_tested()).then_some(super::UNTESTED_ON_HARDWARE),
+                selected: *f == format,
             })
             .collect(),
     );

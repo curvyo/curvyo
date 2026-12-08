@@ -46,6 +46,8 @@ mod slider_tests;
 pub(in crate::session) mod stock;
 #[cfg(test)]
 mod stock_tests;
+#[cfg(test)]
+mod t049_tests;
 pub(in crate::session) mod tabs;
 #[cfg(test)]
 mod tests;

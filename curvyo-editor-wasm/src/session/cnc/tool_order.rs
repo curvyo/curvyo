@@ -125,9 +125,10 @@ pub(in crate::session) fn tool_order_view(
         })
         .collect();
     let v = &page.copy.values;
-    // The stick-out line on a manual tool change only (GRBL): the other controllers keep their
-    // own tool lengths (`ux-notes.md` 22.3, criterion 86).
-    let manual = v.output_format.manual_change();
+    // The stick-out line where the probe fields are (a manual change with GRBL's probe words): the
+    // other controllers keep their own tool lengths (`ux-notes.md` 22.3, criterion 86;
+    // t049 ux-notes M4 default).
+    let manual = v.output_format.probe();
     Some(ToolOrderView {
         group: page.group_by_tool,
         rows,
@@ -171,7 +172,7 @@ pub(in crate::session) fn tool_line(
     };
     // "then probe" on a manual tool change only (`ux-notes.md` 22.3): the probe fields are GRBL's.
     let v = &page.copy.values;
-    let probe = v.change.probe && v.output_format.manual_change();
+    let probe = v.change.probe && v.output_format.probe();
     let at = change_times(job)
         .iter()
         .position(|start| (start - t).abs() <= SAME_TIME_S);

@@ -232,10 +232,17 @@ fn g_no_wildcard_over_a_format_enum() {
 fn dialect_index(d: Dialect) -> usize {
     match d {
         Dialect::Grbl => 0,
-        Dialect::GrblHal => 1,
-        Dialect::Mach3 => 2,
-        Dialect::Mach4 => 3,
-        Dialect::LinuxCnc => 4,
+        Dialect::GrblM3 => 1,
+        Dialect::GrblHal => 2,
+        Dialect::GrblStm => 3,
+        Dialect::Mach3 => 4,
+        Dialect::Mach4 => 5,
+        Dialect::LinuxCnc => 6,
+        Dialect::Uccnc => 7,
+        Dialect::Masso => 8,
+        Dialect::Smoothie => 9,
+        Dialect::Duet => 10,
+        Dialect::Generic => 11,
     }
 }
 
@@ -249,7 +256,7 @@ fn g_a_every_dialect_is_listed_once_and_round_trips() {
         let again = Dialect::ALL.iter().filter(|o| o.key() == d.key()).count();
         assert_eq!(again, 1, "the key of {d:?} is not unique");
     }
-    assert_eq!(Dialect::ALL.len(), dialect_index(Dialect::LinuxCnc) + 1);
+    assert_eq!(Dialect::ALL.len(), dialect_index(Dialect::Generic) + 1);
 }
 
 #[test]

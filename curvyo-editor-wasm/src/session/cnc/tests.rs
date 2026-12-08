@@ -147,7 +147,7 @@ fn criterion_22_a_cnc_machine_holds_fixture_sets_like_the_laser() {
     assert_eq!(record.fixture_sets.len(), 1);
     assert_eq!(record.fixture_sets[0].name, "Spoilboard");
     let text = write_record(&record);
-    assert!(text.contains("\"format_version\": 13") && text.contains("Spoilboard"));
+    assert!(text.contains("\"format_version\": 14") && text.contains("Spoilboard"));
     // Undo of the rename takes the record back, redo forward again.
     let name = |s: &Session| {
         s.manufacturing.cnc.find(&id).unwrap().fixture_sets[0]

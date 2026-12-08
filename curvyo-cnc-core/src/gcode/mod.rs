@@ -1,10 +1,11 @@
 //! The G-code of a CNC job in every dialect (`specs/0161-cnc-output` criteria 12 to 14, 75, 76
 //! and 84 to 88, `adrs.md` CN4, CN27, CN33): a comment header, the dialect's preamble, the
 //! spindle on, the moves as `G0`, `G1`, `G2` and `G3` with only the changed axes, each tool
-//! change and each Drill as the dialect's rules say, the spindle off and `M30`. One move loop
+//! change and each Drill as the dialect's rules say, the spindle off and the dialect's end. One move loop
 //! and one line rule for all of them.
 
 mod canned;
+mod chords;
 mod dialects;
 mod frame;
 mod m6_change;
@@ -23,7 +24,7 @@ use crate::work::WorkPoint;
 
 pub use dialects::OutputFormat;
 pub use frame::{FRAME_FEED_MM_MIN, FrameHeader, FrameShape, frame_outline, write_frame};
-use rules::{ChangeStyle, DrillStyle, DwellUnit, Rules, rules};
+use rules::{ArcWords, ChangeStyle, DrillStyle, DwellUnit, Rules, rules};
 pub use text::{MAX_LINE, number, written};
 
 /// What the header names.
@@ -56,7 +57,7 @@ fn tool_text(tool: &Tool) -> String {
     }
 }
 
-fn header_lines(h: &GcodeHeader<'_>, runs: &[ToolRun], note: Option<&str>, out: &mut String) {
+fn header_lines(h: &GcodeHeader<'_>, runs: &[ToolRun], rules: &Rules, out: &mut String) {
     let mut lines = vec![format!("Curvyo CNC job: {}", h.page)];
     if runs.len() > 1 {
         // One line per tool in run order (CN27).
@@ -71,11 +72,19 @@ fn header_lines(h: &GcodeHeader<'_>, runs: &[ToolRun], note: Option<&str>, out: 
         lines.push(format!("Tool: {}", tool_text(h.tool)));
     }
     lines.push("Work zero: front left corner of the page, Z 0 on top of the material".to_owned());
-    lines.extend(note.map(str::to_owned));
+    lines.extend(rules.note.map(str::to_owned));
     for line in lines {
-        out.push_str(&text::comment(&line));
+        out.push_str(&text::comment(rules.comment, &line));
         out.push('\n');
     }
+}
+
+/// `value` as a whole number: half away from zero, never negative.
+fn whole(value: f64) -> String {
+    // invariant: dwells are small non-negative numbers of seconds
+    #[allow(clippy::cast_possible_truncation)]
+    let n = value.round().max(0.0) as i64;
+    n.to_string()
 }
 
 /// The text written so far and what the controller holds: the last X, Y and Z and feed written
@@ -160,11 +169,17 @@ impl Writer {
 
     /// `G4` for `seconds` in the dialect's unit.
     fn dwell(&mut self, seconds: f64) {
-        let mut p = number(seconds);
-        if self.rules.dwell == DwellUnit::SecondsWithPoint && !p.contains('.') {
-            p.push_str(".0");
-        }
-        self.line(&format!("G4 P{p}"));
+        let line = match self.rules.dwell {
+            DwellUnit::Seconds => format!("G4 P{}", number(seconds)),
+            DwellUnit::SecondsWithPoint => {
+                let p = number(seconds);
+                let point = if p.contains('.') { "" } else { ".0" };
+                format!("G4 P{p}{point}")
+            }
+            DwellUnit::Milliseconds => format!("G4 P{}", whole(seconds * 1000.0)),
+            DwellUnit::SecondsWord => format!("G4 S{}", whole(seconds.ceil())),
+        };
+        self.line(&line);
     }
 }
 
@@ -211,7 +226,7 @@ fn write(
         feed: None,
         rules,
     };
-    header_lines(header, &job.runs, rules.note, &mut w.out);
+    header_lines(header, &job.runs, &rules, &mut w.out);
     for line in rules.preamble {
         w.line(line);
     }
@@ -245,7 +260,9 @@ fn write(
         }
         if let Some(run) = due {
             match rules.change {
-                ChangeStyle::ManualPause => manual_change::write(&mut w, header.change, run, safe),
+                ChangeStyle::ManualPause { .. } => {
+                    manual_change::write(&mut w, header.change, run, safe);
+                }
                 ChangeStyle::M6(offset) => {
                     m6_change::write(&mut w, header.change, run, safe, offset);
                 }
@@ -258,7 +275,10 @@ fn write(
         } else {
             let feed = m.feed.map(FeedMmMin::get);
             if let Some(arc) = m.arc {
-                w.arc(m.to, arc.centre, arc.clockwise, feed);
+                match rules.arcs {
+                    ArcWords::Arcs => w.arc(m.to, arc.centre, arc.clockwise, feed),
+                    ArcWords::Chords => w.chords(m.to, arc.centre, arc.clockwise, feed),
+                }
             } else {
                 let to = [Some(m.to.x()), Some(m.to.y()), Some(m.to.z())];
                 w.motion(m.kind == MoveKind::Rapid, to, feed);
@@ -273,6 +293,8 @@ fn write(
     }
     w.line("M5");
     w.line(&format!("G0 Z{}", number(safe)));
-    w.line("M30");
+    for line in rules.end {
+        w.line(line);
+    }
     w.out
 }

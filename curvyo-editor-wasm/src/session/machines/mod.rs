@@ -101,7 +101,18 @@ pub struct PickRowView {
     pub name: &'static str,
     /// The detail at the right ("Brother").
     pub detail: &'static str,
+    /// The line under the name while the controller is untested (`specs/t049-cnc-controllers`
+    /// criterion 30, UX 3); absent for a row without a status.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<&'static str>,
+    /// The chosen row: the list opens on it (UX CC3).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub selected: bool,
 }
+
+/// The status of a controller no real machine has run (`specs/t049-cnc-controllers` criterion 30):
+/// the one word the pick rows and the save dialog's type line show while its flag is false.
+pub const UNTESTED_ON_HARDWARE: &str = "Untested on hardware";
 
 /// One field of a machine's body, in the order of UX unify 4.3.
 #[derive(Debug, Clone, PartialEq, Serialize)]

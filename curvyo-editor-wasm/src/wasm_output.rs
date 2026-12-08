@@ -231,7 +231,7 @@ impl WasmSession {
         Some(WasmJobFile {
             bytes: job.bytes,
             name: job.name,
-            file_type: job.file_type.to_owned(),
+            file_type: job.file_type.clone(),
             extension: job.extension.to_owned(),
             token: job.token,
         })

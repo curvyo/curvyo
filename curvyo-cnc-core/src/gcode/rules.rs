@@ -7,8 +7,15 @@ use super::dialects::OutputFormat;
 /// How a tool change is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ChangeStyle {
-    /// GRBL's manual change: a pause with its comment (criterion 75).
-    ManualPause,
+    /// A manual change: a pause with its comment (criterion 75). `stop` is the controller's pause
+    /// word; `probe` whether its probe words (`G38.2`, `G10 L20`) are the same as GRBL's, else
+    /// the probe steps and their clip pauses are left out whatever the profile stores.
+    ManualPause {
+        /// The word that pauses the job.
+        stop: &'static str,
+        /// Whether the controller reads GRBL's probe words.
+        probe: bool,
+    },
     /// `T<n> M6` and then the tool length offset (criterion 86).
     M6(LengthOffset),
 }
@@ -40,6 +47,28 @@ pub(crate) enum DwellUnit {
     Seconds,
     /// Seconds with a decimal point: Mach reads a `P` without one as milliseconds.
     SecondsWithPoint,
+    /// Whole milliseconds in `P` (Duet, Masso, UCCNC).
+    Milliseconds,
+    /// `S` in whole seconds, rounded up: Smoothie reads `P` as seconds or milliseconds by its mode.
+    SecondsWord,
+}
+
+/// How a comment line is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CommentStyle {
+    /// `(text)`.
+    Parens,
+    /// `;text` to the end of the line.
+    Semicolon,
+}
+
+/// How an arc move is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ArcWords {
+    /// `G2` and `G3` with incremental `I J`.
+    Arcs,
+    /// `G1` lines along the arc within the toolpath's flattening tolerance.
+    Chords,
 }
 
 /// One dialect's rules.
@@ -55,6 +84,12 @@ pub(crate) struct Rules {
     pub dwell: DwellUnit,
     /// A header line the dialect adds.
     pub note: Option<&'static str>,
+    /// The comment style.
+    pub comment: CommentStyle,
+    /// The lines after `G0 Z<safe>`, the program's end (empty: the file's end ends it).
+    pub end: &'static [&'static str],
+    /// How arcs are written.
+    pub arcs: ArcWords,
 }
 
 /// The modal reset after the units line: no cutter compensation, no tool length offset, no

@@ -1,13 +1,20 @@
 //! The registry of G-code dialects: the stored id, its list and the one table of each dialect's
 //! facts (ADR g7d3, `docs/guides/adding-a-machine-type.md` recipe A).
 
+mod duet;
+mod generic;
 mod grbl;
 mod grblhal;
+mod grblm3;
+mod grblstm;
 mod linuxcnc;
 mod mach3;
 mod mach4;
+mod masso;
+mod smoothie;
+mod uccnc;
 
-use super::rules::Rules;
+use super::rules::{ChangeStyle, Rules};
 
 /// What one dialect is, in data: its stored key, its words, its file and its rules. Every
 /// capability a caller needs is a field here, never a comparison with a dialect.
@@ -30,6 +37,9 @@ pub(crate) struct Dialect {
     /// Whether the controller has no `M6` of its own, so Curvyo writes the tool change as a
     /// pause and offers the stick-out line and the probe (criteria 75, 76, `ux-notes.md` 22.3).
     pub manual_change: bool,
+    /// The proof of a real test: `None` is "Untested on hardware" (criteria 30, 31); `Some` names
+    /// the controller, machine, date and PR of the test.
+    pub hardware: Option<&'static str>,
     /// What the dialect writes differently (criteria 85 to 87).
     pub rules: Rules,
 }
@@ -39,34 +49,62 @@ pub(crate) struct Dialect {
 pub enum OutputFormat {
     /// GRBL 1.1 G-code (criterion 12).
     Grbl,
+    /// GRBL with the spindle always `M3` (Frage 58ma A).
+    GrblM3,
     /// grblHAL G-code (criterion 84).
     GrblHal,
+    /// GRBL on STM32 boards.
+    GrblStm,
     /// Mach3 G-code.
     Mach3,
     /// Mach4 G-code.
     Mach4,
     /// `LinuxCNC` G-code.
     LinuxCnc,
+    /// UCCNC G-code.
+    Uccnc,
+    /// Masso G-code.
+    Masso,
+    /// Smoothie G-code.
+    Smoothie,
+    /// Duet / `RepRapFirmware` in CNC mode.
+    Duet,
+    /// Plain G-code any controller reads.
+    Generic,
 }
 
 impl OutputFormat {
     /// Every format, in the Output pick's order.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 12] = [
         Self::Grbl,
+        Self::GrblM3,
         Self::GrblHal,
+        Self::GrblStm,
         Self::Mach3,
         Self::Mach4,
         Self::LinuxCnc,
+        Self::Uccnc,
+        Self::Masso,
+        Self::Smoothie,
+        Self::Duet,
+        Self::Generic,
     ];
 
     /// The dialect's facts: the one exhaustive match over the formats.
     pub(crate) const fn facts(self) -> &'static Dialect {
         match self {
             Self::Grbl => &grbl::FACTS,
+            Self::GrblM3 => &grblm3::FACTS,
             Self::GrblHal => &grblhal::FACTS,
+            Self::GrblStm => &grblstm::FACTS,
             Self::Mach3 => &mach3::FACTS,
             Self::Mach4 => &mach4::FACTS,
             Self::LinuxCnc => &linuxcnc::FACTS,
+            Self::Uccnc => &uccnc::FACTS,
+            Self::Masso => &masso::FACTS,
+            Self::Smoothie => &smoothie::FACTS,
+            Self::Duet => &duet::FACTS,
+            Self::Generic => &generic::FACTS,
         }
     }
 
@@ -119,41 +157,24 @@ impl OutputFormat {
     pub const fn manual_change(self) -> bool {
         self.facts().manual_change
     }
+
+    /// Whether the manual change offers the probe: the controller reads GRBL's probe words
+    /// (criterion 19). The stick-out line and the probe fields follow it.
+    #[must_use]
+    pub const fn probe(self) -> bool {
+        matches!(
+            self.facts().rules.change,
+            ChangeStyle::ManualPause { probe: true, .. }
+        )
+    }
+
+    /// Whether a real test of the controller is on record (criterion 31); false shows "Untested
+    /// on hardware".
+    #[must_use]
+    pub const fn hardware_tested(self) -> bool {
+        self.facts().hardware.is_some()
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::super::rules::ChangeStyle;
-    use super::*;
-
-    #[test]
-    fn c84_c92_five_dialects_with_their_extensions_and_send_for_grbl_and_grblhal() {
-        let keys: Vec<&str> = OutputFormat::ALL.iter().map(|f| f.key()).collect();
-        assert_eq!(keys, ["grbl", "grblhal", "mach3", "mach4", "linuxcnc"]);
-        let ext: Vec<&str> = OutputFormat::ALL.iter().map(|f| f.extension()).collect();
-        assert_eq!(ext, ["nc", "nc", "tap", "tap", "ngc"]);
-        let send: Vec<bool> = OutputFormat::ALL.iter().map(|f| f.can_send()).collect();
-        assert_eq!(send, [true, true, false, false, false]);
-        for f in OutputFormat::ALL {
-            assert_eq!(OutputFormat::parse(f.key()), Some(f));
-        }
-        assert!(OutputFormat::parse("fanuc").is_none());
-    }
-
-    #[test]
-    fn the_manual_change_flag_is_the_manual_pause_style_and_the_pick_detail_the_dotted_extension() {
-        let manual: Vec<bool> = OutputFormat::ALL
-            .iter()
-            .map(|f| f.manual_change())
-            .collect();
-        assert_eq!(manual, [true, false, false, false, false]);
-        for f in OutputFormat::ALL {
-            assert_eq!(
-                f.manual_change(),
-                f.facts().rules.change == ChangeStyle::ManualPause,
-                "{f:?}"
-            );
-            assert_eq!(f.pick_detail(), format!(".{}", f.extension()), "{f:?}");
-        }
-    }
-}
+mod tests;
