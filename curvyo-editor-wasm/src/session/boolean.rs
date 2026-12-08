@@ -4,7 +4,7 @@
 
 use curvyo_ui_core::{
     BooleanAvailability, BooleanOp, BooleanRefusal, ObjectSelection, boolean_availability,
-    plan_boolean,
+    plan_boolean, plan_difference_on_units,
 };
 
 use super::refusal::RefusalMarks;
@@ -76,13 +76,13 @@ impl Session {
             this.end_colour_pick();
             let objects = this.objects();
             let selection = this.boolean_selection();
-            // The operation does not look through groups (`0023` criterion 28).
-            let in_groups = this.selected_group_leaves();
-            if !in_groups.is_empty() {
-                this.command_refusal = Some(RefusalMarks::new(in_groups.clone(), &selection));
-                return BooleanOutcome::Refused(BooleanRefusal::Groups {
-                    offenders: in_groups,
-                });
+            // A group is read as its leaves. Difference and Reverse difference cut the
+            // bottom-most (top-most) unit leaf by leaf; the other operations take the leaves
+            // as ordinary operands (`specs/0016-boolean-operations`, addendum "Booleans on groups").
+            if matches!(op, BooleanOp::Difference | BooleanOp::ReverseDifference)
+                && !this.selected_group_leaves().is_empty()
+            {
+                return this.apply_boolean_cut_units(op, &objects, &selection);
             }
             let plan = match plan_boolean(&objects, &selection, op, &mut this.minter) {
                 Ok(plan) => plan,
@@ -124,5 +124,76 @@ impl Session {
                 removed_open: plan.removed_open,
             }
         })
+    }
+}
+
+impl Session {
+    /// Difference or Reverse difference with a group in the selection: each leaf of the cut unit
+    /// is replaced in place by what is left of it, everything it was cut by is removed. One undo
+    /// step, the selection is the surviving results.
+    fn apply_boolean_cut_units(
+        &mut self,
+        op: BooleanOp,
+        objects: &[curvyo_document_core::ObjectSnapshot],
+        selection: &ObjectSelection,
+    ) -> BooleanOutcome {
+        let units: Vec<Vec<curvyo_document_core::NodeId>> = self
+            .units()
+            .selected(selection.ids())
+            .into_iter()
+            .map(|unit| unit.leaves)
+            .collect();
+        let all_leaves: Vec<_> = units.iter().flatten().copied().collect();
+        let mut leaf_selection = ObjectSelection::new();
+        leaf_selection.set(&all_leaves);
+        let plan = match plan_difference_on_units(objects, op, &units, &mut self.minter) {
+            Ok(plan) => plan,
+            Err(refusal) => {
+                self.command_refusal = match &refusal {
+                    BooleanRefusal::ExtendedPath { offenders, .. }
+                    | BooleanRefusal::NoArea { offenders, .. }
+                    | BooleanRefusal::OutOfRange { offenders, .. }
+                    | BooleanRefusal::Groups { offenders }
+                    | BooleanRefusal::Texts(curvyo_ui_core::TextRefusal { offenders, .. }) => {
+                        Some(RefusalMarks::new(offenders.clone(), &leaf_selection))
+                    }
+                    BooleanRefusal::NeedsTwo | BooleanRefusal::Empty => None,
+                };
+                return BooleanOutcome::Refused(refusal);
+            }
+        };
+        // One commit for every replacement and the removal: one undo step.
+        let written = self.document.batch(op.commit_label(), |document| {
+            let mut results = Vec::new();
+            let mut gone = plan.subtrahend.clone();
+            for (leaf, outlines) in &plan.minuend {
+                match outlines {
+                    Some(outlines) => results.push(document.replace_with_path(
+                        &[*leaf],
+                        *leaf,
+                        outlines,
+                        op.commit_label(),
+                    )?),
+                    None => gone.push(*leaf),
+                }
+            }
+            document.delete_objects(&gone)?;
+            Ok::<_, curvyo_document_core::ObjectEditError>(results)
+        });
+        let Ok(results) = written else {
+            // invariant: the plan was made from the objects just read, so the write cannot fail.
+            debug_assert!(false, "a planned boolean operation could not be written");
+            return BooleanOutcome::Ignored;
+        };
+        self.command_refusal = None;
+        self.node.clear_selection();
+        self.selection.set(&results);
+        self.hovered_object = None;
+        BooleanOutcome::Applied {
+            operands: all_leaves.len(),
+            compound: plan.compound,
+            closed_open: 0,
+            removed_open: 0,
+        }
     }
 }

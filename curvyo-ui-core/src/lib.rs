@@ -21,6 +21,7 @@ mod angle_snap;
 mod axis_lock;
 mod bar_length;
 mod boolean;
+mod boolean_groups;
 mod break_apart;
 mod clone_colours;
 mod clone_gesture;
@@ -371,6 +372,7 @@ pub use bar_length::{BarLength, format_bar_length, parse_bar_length};
 pub use boolean::{
     BooleanAvailability, BooleanOp, BooleanPlan, BooleanRefusal, boolean_availability, plan_boolean,
 };
+pub use boolean_groups::{UnitDifferencePlan, plan_difference_on_units};
 pub use break_apart::{
     BREAK_APART_COMMIT_LABEL, BreakApartPlan, BreakApartRefusal, plan_break_apart,
 };
