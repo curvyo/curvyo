@@ -1,6 +1,6 @@
 # UI consistency
 
-Status: Done (PR #529); slices S1 to S7 in one PR (customer, 2026-11-27). Frage 461 (LASER-BAR-FOLD) answered A.
+Status: Slices 1 to 7 Done (PR #529); slices S1 to S7 in one PR (customer, 2026-11-27). Frage 461 (LASER-BAR-FOLD) answered A. More is to be done (customer 2026-12-08): the groups the plan marks "not built in this pass" (4.6, 5.5, 6.5, 7.4) are still open.
 Priority: Should
 Origin: Customer (2026-11-27)
 

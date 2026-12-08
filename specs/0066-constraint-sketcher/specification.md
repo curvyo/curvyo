@@ -1,6 +1,6 @@
 # Constraint sketcher: construct geometry from constraints, dimensions and formulas
 
-Status: Done (PR #228, #237, #241; revision 5 merged 2026-11-01); revision 6 (2026-11-19, AC53 to AC63: count parameters, Repeat, Mirror axis) Draft (Fragen 275 and 276 decided A; not Ready: architect addendum and UX notes for the new tools missing)
+Status: Part A Done (revisions 1 to 5: (PR #228, #237, #241; revision 5 merged 2026-11-01); revision 6 (2026-11-19, AC53 to AC63: count parameters, Repeat, Mirror axis) Draft (Fragen 275 and 276 decided A; not Ready: architect addendum and UX notes for the new tools missing); not finished (customer 2026-12-08): revision 6 is still to be built
 Priority: Should
 Origin: Customer (2026-10-17; expanded and accepted 2026-10-30).
 
