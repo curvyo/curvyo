@@ -1,6 +1,6 @@
 # Print and cut: registration marks on a printed sheet tell the laser where the sheet lies, so the cut lands on the print
 
-Status: Slice 1 Done (PR #457; Ready 2026-11-23; ADR 0081 Accepted with PR #457; Fragen 328 to 333 at their defaults A)
+Status: Slice 1 Done (PR #457; Ready 2026-11-23; ADR 0081 Accepted with PR #457; Fragen 328 to 333 at their defaults A); the customer 2026-12-08: something is still missing in slice 1 and it has never been tested by the customer; slices 2 and 3 are Later
 Priority: Could
 Origin: Customer request of 2026-11-17 ("Print then cut: place registration marks on the page yourself, print, and have the laser or cutter find them, with the camera of `0120`, to align the cut to the printed sheet"). The slice split, the mark shape, the fit and every number are the product owner's **(Proposal)**, vetoable at the demo.
 
