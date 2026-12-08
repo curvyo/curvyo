@@ -179,3 +179,48 @@ fn a_single_group_difference_cuts_its_bottom_leaf_by_the_rest() {
     assert_eq!(steps, 1);
     assert_eq!(count(&session), 1);
 }
+
+/// A group of two disjoint squares intersected with a bar across both: two pieces, not nothing.
+#[test]
+fn a_group_of_disjoint_shapes_intersected_with_a_bar_gives_two_pieces() {
+    let document = Document::new(1);
+    let a = rect(&document, 0.0, 0.0, 10.0);
+    let b = rect(&document, 30.0, 0.0, 10.0);
+    document.group_objects(&[a, b]).unwrap();
+    let bar = document.create_rect(RectBounds {
+        origin: Point::new(-5.0, 2.0),
+        width: Length::from_mm(60.0),
+        height: Length::from_mm(4.0),
+    });
+    let mut session = open(&document);
+    select(&mut session, &[a, b, bar]);
+    let (outcome, steps) = run(&mut session, BooleanOp::Intersection);
+    assert!(
+        matches!(outcome, BooleanOutcome::Applied { compound: true, .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(steps, 1);
+    assert_eq!(count(&session), 1);
+    session.undo();
+    assert_eq!(count(&session), 3);
+}
+
+/// Group against group: the union of each side is intersected.
+#[test]
+fn a_group_intersected_with_a_group_uses_the_union_of_each() {
+    let document = Document::new(1);
+    let a = rect(&document, 0.0, 0.0, 10.0);
+    let b = rect(&document, 30.0, 0.0, 10.0);
+    document.group_objects(&[a, b]).unwrap();
+    let c = rect(&document, 5.0, 5.0, 10.0);
+    let d = rect(&document, 35.0, 5.0, 10.0);
+    document.group_objects(&[c, d]).unwrap();
+    let mut session = open(&document);
+    select(&mut session, &[a, b, c, d]);
+    let (outcome, steps) = run(&mut session, BooleanOp::Intersection);
+    assert!(
+        matches!(outcome, BooleanOutcome::Applied { compound: true, .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(steps, 1);
+}

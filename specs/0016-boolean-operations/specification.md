@@ -360,8 +360,14 @@ Cut, Split, Break apart and Stack operations such as Fracture still refuse group
 
 A1. Given a selection that holds groups (nested ones included), then a group is read as all of its
 leaves; the operation does not refuse it.
-A2. Union, Intersection and Exclusion take the leaves as ordinary operands: one result, in the place
-and with the style of the bottom-most leaf, as for plain objects; emptied groups go away. *(Proposal)*
+A2. Union takes the leaves as ordinary operands: one result, in the place and with the style of the
+bottom-most leaf, as for plain objects; emptied groups go away. *(Proposal)*
+A2b. *(Corrected 2026-12-08, customer: "da bekomme ich nur eine Nullmenge raus")* Intersection and
+Exclusion take a group as **one unit, the union of its leaves**, never its leaves as separate
+operands (disjoint leaves would intersect to nothing). Path with group: path against the union of the
+group's leaves; group with group: union against union. The result is one object in the place and
+with the style of the bottom-most leaf; emptied groups go away. A single selected group alone falls
+back to its leaves as the units. *(Proposal)*
 A3. Difference with two or more selected units (objects or groups) cuts the bottom-most unit: each of
 its leaves becomes what is left of it after subtracting the union of the leaves of every other
 unit ("subtract everywhere"). A leaf with nothing left is removed; the result stays in the
@@ -373,7 +379,8 @@ A6. Every one of these is one undo step; when nothing is left of every cut leaf 
 refused as "empty" and changes nothing.
 
 Tests: `curvyo-ui-core/src/boolean_groups.rs` (plan), `curvyo-editor-wasm/src/session/boolean_groups_tests.rs`
-(each operation on a group operand, nested group, undo in one step).
+(each operation on a group operand, nested group, undo in one step; a group of two disjoint shapes
+intersected with a bar across both gives two pieces; group with group).
 
 ## Links
 

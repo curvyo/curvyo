@@ -313,6 +313,24 @@ pub fn plan_boolean(
     op: BooleanOp,
     minter: &mut AnchorIdMinter,
 ) -> Result<BooleanPlan, BooleanRefusal> {
+    plan_boolean_grouped(objects, selection, op, &[], minter)
+}
+
+/// [`plan_boolean`] where each of `groups` (the leaves of one selected group) is **one operand**:
+/// the union of its leaves. Used by Intersection and Exclusion, where a group of disjoint shapes
+/// must not intersect to nothing (`specs/0016-boolean-operations`, addendum "Booleans on
+/// groups"). The result is made from, and placed like, the bottom-most leaf. With one group and
+/// nothing else, its leaves are the operands.
+///
+/// # Errors
+/// As [`plan_boolean`].
+pub fn plan_boolean_grouped(
+    objects: &[ObjectSnapshot],
+    selection: &ObjectSelection,
+    op: BooleanOp,
+    groups: &[Vec<NodeId>],
+    minter: &mut AnchorIdMinter,
+) -> Result<BooleanPlan, BooleanRefusal> {
     if let Some(refusal) = crate::text_convert::area_refusal(objects, selection.ids()) {
         return Err(BooleanRefusal::Texts(refusal));
     }
@@ -336,9 +354,20 @@ pub fn plan_boolean(
     if boolean_availability(objects, selection) == BooleanAvailability::NeedsTwo {
         return Err(BooleanRefusal::NeedsTwo);
     }
-    let (order, kernel_op, base) = kernel_order(op, &operands);
-    let owned: Vec<Vec<(Vec<OutlineTriple>, bool)>> =
-        order.iter().map(|object| outlines_of(object)).collect();
+    let units = operand_units(&operands, groups);
+    let reps: Vec<&ObjectSnapshot> = units.iter().map(|unit| unit[0]).collect();
+    let (order, kernel_op, base) = kernel_order(op, &reps);
+    let mut unit_outlines = Vec::with_capacity(units.len());
+    for unit in &units {
+        unit_outlines.push(unit_region(unit, of)?);
+    }
+    let owned: Vec<Vec<(Vec<OutlineTriple>, bool)>> = order
+        .iter()
+        .map(|rep| {
+            let at = reps.iter().position(|r| r.id() == rep.id()).unwrap_or(0);
+            unit_outlines[at].clone()
+        })
+        .collect();
     let borrowed: Vec<Vec<Outline<'_>>> = owned
         .iter()
         .map(|outlines| {
@@ -350,13 +379,15 @@ pub fn plan_boolean(
         .collect();
     let slices: Vec<&[Outline<'_>]> = borrowed.iter().map(Vec::as_slice).collect();
     let result = run_kernel(kernel_op, &slices, BOOLEAN_TOLERANCE)
-        .map_err(|error| refusal_of(error, &order, of))?;
+        .map_err(|error| expand_unit_offenders(refusal_of(error, &order, of), &units))?;
     let outlines: Vec<(Vec<NewAnchor>, bool)> = result
         .into_outlines()
         .into_iter()
         .map(|points| (corner_anchors(&points, minter), true))
         .collect();
-    let (closed_open, removed_open) = open_counts(&owned);
+    let leaf_outlines: Vec<Vec<(Vec<OutlineTriple>, bool)>> =
+        operands.iter().map(|object| outlines_of(object)).collect();
+    let (closed_open, removed_open) = open_counts(&leaf_outlines);
     Ok(BooleanPlan {
         operands: operands.iter().map(|object| object.id()).collect(),
         base: base.id(),
@@ -365,6 +396,104 @@ pub fn plan_boolean(
         closed_open,
         removed_open,
     })
+}
+
+/// The operands as units, bottom-most first: a group's members sit together at the place of its
+/// lowest member. One group and nothing else falls apart into its leaves.
+fn operand_units<'a>(
+    operands: &[&'a ObjectSnapshot],
+    groups: &[Vec<NodeId>],
+) -> Vec<Vec<&'a ObjectSnapshot>> {
+    let mut units: Vec<Vec<&ObjectSnapshot>> = Vec::new();
+    let mut placed: HashSet<usize> = HashSet::new();
+    for object in operands {
+        let group = groups.iter().position(|g| g.contains(&object.id()));
+        match group {
+            Some(g) if placed.insert(g) => units.push(
+                operands
+                    .iter()
+                    .copied()
+                    .filter(|o| groups[g].contains(&o.id()))
+                    .collect(),
+            ),
+            Some(_) => {}
+            None => units.push(vec![object]),
+        }
+    }
+    if units.len() < 2 {
+        return operands.iter().map(|object| vec![*object]).collect();
+    }
+    units
+}
+
+/// The outlines of one unit: a lone object's own, a group's merged into the union of its leaves.
+fn unit_region(
+    unit: &[&ObjectSnapshot],
+    of: usize,
+) -> Result<Vec<(Vec<OutlineTriple>, bool)>, BooleanRefusal> {
+    if unit.len() == 1 {
+        return Ok(outlines_of(unit[0]));
+    }
+    let owned: Vec<Vec<(Vec<OutlineTriple>, bool)>> =
+        unit.iter().map(|object| outlines_of(object)).collect();
+    let borrowed: Vec<Vec<Outline<'_>>> = owned
+        .iter()
+        .map(|outlines| {
+            outlines
+                .iter()
+                .map(|(anchors, closed)| Outline::new(anchors, *closed))
+                .collect()
+        })
+        .collect();
+    let slices: Vec<&[Outline<'_>]> = borrowed.iter().map(Vec::as_slice).collect();
+    let merged = run_kernel(KernelOp::Union, &slices, BOOLEAN_TOLERANCE)
+        .map_err(|error| refusal_of(error, unit, of))?;
+    Ok(merged
+        .into_outlines()
+        .into_iter()
+        .map(|points| {
+            let anchors = points
+                .into_iter()
+                .map(|point| {
+                    (
+                        point,
+                        curvyo_document_core::Vec2::ZERO,
+                        curvyo_document_core::Vec2::ZERO,
+                    )
+                })
+                .collect();
+            (anchors, true)
+        })
+        .collect())
+}
+
+/// A refusal that names a unit's representative names all the unit's leaves.
+fn expand_unit_offenders(
+    refusal: BooleanRefusal,
+    units: &[Vec<&ObjectSnapshot>],
+) -> BooleanRefusal {
+    let expand = |offenders: Vec<NodeId>| -> Vec<NodeId> {
+        offenders
+            .into_iter()
+            .flat_map(|id| {
+                units
+                    .iter()
+                    .find(|unit| unit[0].id() == id)
+                    .map_or_else(|| vec![id], |unit| unit.iter().map(|o| o.id()).collect())
+            })
+            .collect()
+    };
+    match refusal {
+        BooleanRefusal::NoArea { offenders, of } => BooleanRefusal::NoArea {
+            offenders: expand(offenders),
+            of,
+        },
+        BooleanRefusal::OutOfRange { offenders, of } => BooleanRefusal::OutOfRange {
+            offenders: expand(offenders),
+            of,
+        },
+        other => other,
+    }
 }
 
 /// How many open outlines of two or more nodes enclose an area once closed by their straight
