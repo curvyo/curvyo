@@ -214,4 +214,85 @@ mod tests {
             Err(BooleanRefusal::Empty)
         );
     }
+
+    // Intersection and Exclusion read a group as ONE unit, the union of its leaves.
+
+    fn grouped(
+        document: &Document,
+        op: BooleanOp,
+        ids: &[NodeId],
+        groups: &[Vec<NodeId>],
+    ) -> Result<crate::boolean::BooleanPlan, BooleanRefusal> {
+        let mut selection = ObjectSelection::new();
+        selection.set(ids);
+        crate::boolean::plan_boolean_grouped(
+            &objects(document),
+            &selection,
+            op,
+            groups,
+            &mut AnchorIdMinter::new(9),
+        )
+    }
+
+    #[test]
+    fn a_group_of_disjoint_shapes_intersected_with_a_bar_gives_two_pieces() {
+        let document = Document::new(1);
+        let a = rect(&document, 0.0, 0.0, 10.0);
+        let b = rect(&document, 30.0, 0.0, 10.0);
+        let bar = document.create_rect(RectBounds {
+            origin: Point::new(-5.0, 2.0),
+            width: Length::from_mm(60.0),
+            height: Length::from_mm(4.0),
+        });
+        let plan = grouped(
+            &document,
+            BooleanOp::Intersection,
+            &[a, b, bar],
+            &[vec![a, b]],
+        )
+        .unwrap();
+        assert_eq!(plan.outlines.len(), 2, "one piece per leaf of the group");
+        assert_eq!(plan.operands.len(), 3);
+    }
+
+    #[test]
+    fn leaves_as_separate_operands_would_intersect_to_nothing() {
+        let document = Document::new(1);
+        let a = rect(&document, 0.0, 0.0, 10.0);
+        let b = rect(&document, 30.0, 0.0, 10.0);
+        let bar = rect(&document, -5.0, 2.0, 60.0);
+        assert_eq!(
+            grouped(&document, BooleanOp::Intersection, &[a, b, bar], &[]).unwrap_err(),
+            BooleanRefusal::Empty
+        );
+    }
+
+    #[test]
+    fn group_intersected_with_group_uses_both_unions() {
+        let document = Document::new(1);
+        let a = rect(&document, 0.0, 0.0, 10.0);
+        let b = rect(&document, 30.0, 0.0, 10.0);
+        let c = rect(&document, 5.0, 5.0, 10.0);
+        let d = rect(&document, 35.0, 5.0, 10.0);
+        let plan = grouped(
+            &document,
+            BooleanOp::Intersection,
+            &[a, b, c, d],
+            &[vec![a, b], vec![c, d]],
+        )
+        .unwrap();
+        assert_eq!(plan.outlines.len(), 2, "5 x 5 overlap at each end");
+    }
+
+    #[test]
+    fn exclusion_takes_the_group_as_one_unit() {
+        let document = Document::new(1);
+        let a = rect(&document, 0.0, 0.0, 10.0);
+        let b = rect(&document, 5.0, 0.0, 10.0);
+        let c = rect(&document, 5.0, 0.0, 10.0);
+        // a and b overlap inside the group: that overlap is covered once by the unit, so c
+        // (which equals b) leaves only a's left strip.
+        let plan = grouped(&document, BooleanOp::Exclusion, &[a, b, c], &[vec![a, b]]).unwrap();
+        assert_eq!(plan.outlines.len(), 1);
+    }
 }

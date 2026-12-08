@@ -370,7 +370,8 @@ pub use anchor_id_minter::AnchorIdMinter;
 pub use angle_snap::{MAX_SKEW_SNAP_DEG, snap_angle, snap_skew_angle};
 pub use bar_length::{BarLength, format_bar_length, parse_bar_length};
 pub use boolean::{
-    BooleanAvailability, BooleanOp, BooleanPlan, BooleanRefusal, boolean_availability, plan_boolean,
+    BooleanAvailability, BooleanOp, BooleanPlan, BooleanRefusal, boolean_availability,
+    plan_boolean, plan_boolean_grouped,
 };
 pub use boolean_groups::{UnitDifferencePlan, plan_difference_on_units};
 pub use break_apart::{

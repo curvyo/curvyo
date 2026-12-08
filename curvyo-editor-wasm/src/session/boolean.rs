@@ -4,7 +4,7 @@
 
 use curvyo_ui_core::{
     BooleanAvailability, BooleanOp, BooleanRefusal, ObjectSelection, boolean_availability,
-    plan_boolean, plan_difference_on_units,
+    plan_boolean, plan_boolean_grouped, plan_difference_on_units,
 };
 
 use super::refusal::RefusalMarks;
@@ -84,22 +84,36 @@ impl Session {
             {
                 return this.apply_boolean_cut_units(op, &objects, &selection);
             }
-            let plan = match plan_boolean(&objects, &selection, op, &mut this.minter) {
-                Ok(plan) => plan,
-                Err(refusal) => {
-                    this.command_refusal = match &refusal {
-                        BooleanRefusal::ExtendedPath { offenders, .. }
-                        | BooleanRefusal::NoArea { offenders, .. }
-                        | BooleanRefusal::OutOfRange { offenders, .. }
-                        | BooleanRefusal::Groups { offenders }
-                        | BooleanRefusal::Texts(curvyo_ui_core::TextRefusal {
-                            offenders, ..
-                        }) => Some(RefusalMarks::new(offenders.clone(), &selection)),
-                        BooleanRefusal::NeedsTwo | BooleanRefusal::Empty => None,
-                    };
-                    return BooleanOutcome::Refused(refusal);
-                }
-            };
+            // Intersection and Exclusion take a group as ONE operand, the union of its leaves.
+            let groups: Vec<Vec<curvyo_document_core::NodeId>> =
+                if matches!(op, BooleanOp::Intersection | BooleanOp::Exclusion) {
+                    this.units()
+                        .selected(selection.ids())
+                        .into_iter()
+                        .filter(|unit| unit.is_group)
+                        .map(|unit| unit.leaves)
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+            let plan =
+                match plan_boolean_grouped(&objects, &selection, op, &groups, &mut this.minter) {
+                    Ok(plan) => plan,
+                    Err(refusal) => {
+                        this.command_refusal = match &refusal {
+                            BooleanRefusal::ExtendedPath { offenders, .. }
+                            | BooleanRefusal::NoArea { offenders, .. }
+                            | BooleanRefusal::OutOfRange { offenders, .. }
+                            | BooleanRefusal::Groups { offenders }
+                            | BooleanRefusal::Texts(curvyo_ui_core::TextRefusal {
+                                offenders,
+                                ..
+                            }) => Some(RefusalMarks::new(offenders.clone(), &selection)),
+                            BooleanRefusal::NeedsTwo | BooleanRefusal::Empty => None,
+                        };
+                        return BooleanOutcome::Refused(refusal);
+                    }
+                };
             let replaced = this.document.replace_with_path(
                 &plan.operands,
                 plan.base,
