@@ -236,6 +236,12 @@ holds for every later section of the panel, not only Style.
     paint. A paint with opacity 0 counts as painted (`0007` criterion 23). The
     selected objects themselves can be picked. Editor overlays (selection box,
     handles, guides) are never picked.
+    Addendum (fix `colour-pick-images`): an image object is picked at the pixel it shows under
+    the point (nearest pixel, with its alpha times the image's opacity; placement, flips,
+    rotation and crop applied), and a gradient fill gives the shade it shows at the point
+    (interpolated between its stops along its linear or radial geometry, with the stop alpha).
+    Both rank by z-order like any object; a fully transparent pixel or shade lets the object
+    below, then the background, show through.
 25. Given picking is active, when the maker clicks a point where no object is
     painted, then nothing is written and picking stays active.
 26. Given picking is active, when the maker presses Escape, changes the tool,

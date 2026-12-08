@@ -4,10 +4,13 @@
 //! its alpha, of the topmost object whose painted stroke or painted fill is under
 //! the point, else the document background where the point is on the document.
 
+use std::sync::Arc;
+
 use curvyo_document_core::{
-    BackgroundPaint, Color, DocumentBackground, DocumentSize, ObjectSnapshot, Opacity, Point,
-    Tolerance,
+    BackgroundPaint, Color, DocumentBackground, DocumentSize, ImageSnapshot, ObjectSnapshot,
+    Opacity, PlacedGradient, Point, Tolerance, visible_rect,
 };
+use curvyo_image_core::WorkingImage;
 
 use crate::hit_test_object::{distance_to_object_with_artwork, fills_point_with_artwork};
 
@@ -75,6 +78,19 @@ impl PaintTarget {
     }
 }
 
+/// The pixels an image object shows, handed in by the caller that holds the decoded pictures.
+#[derive(Debug, Clone)]
+pub struct ImagePixels {
+    /// The decoded picture.
+    pub picture: Arc<WorkingImage>,
+    /// Whether `picture` is the image's drawn look, which is already cropped to the visible part
+    /// of the frame; otherwise it is the whole imported picture.
+    pub is_look: bool,
+}
+
+/// The decoded pixels of an image object, or `None` when they are not at hand.
+pub type ImagePixelLookup<'a> = dyn Fn(&ImageSnapshot) -> Option<ImagePixels> + 'a;
+
 /// A colour picked from the drawing.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PickedColour {
@@ -112,10 +128,13 @@ pub fn pick_colour(
         size,
         background,
         &crate::variable_artwork::synchronous_artwork,
+        &|_| None,
     )
 }
 
-/// Picks a colour using already-computed variable-stroke artwork.
+/// Picks a colour using already-computed variable-stroke artwork and the decoded pixels of the
+/// images (`images`): an image is picked at its displayed pixel, topmost first like any object;
+/// a fully transparent pixel lets the object below show through.
 #[must_use]
 pub fn pick_colour_with_artwork(
     objects: &[ObjectSnapshot],
@@ -124,8 +143,12 @@ pub fn pick_colour_with_artwork(
     size: DocumentSize,
     background: DocumentBackground,
     artwork: &crate::VariableArtworkLookup<'_>,
+    images: &ImagePixelLookup<'_>,
 ) -> Option<PickedColour> {
     let from_objects = objects.iter().rev().find_map(|object| {
+        if let ObjectSnapshot::Image(image) = object {
+            return image_colour(image, point, images);
+        }
         let style = object.style();
         if style.stroke.enabled
             && distance_to_object_with_artwork(object, point, tolerance, artwork).is_some()
@@ -136,7 +159,17 @@ pub fn pick_colour_with_artwork(
                 paint: PaintTarget::Stroke,
             });
         }
-        fills_point_with_artwork(object, point, artwork).then_some(PickedColour {
+        if !fills_point_with_artwork(object, point, artwork) {
+            return None;
+        }
+        // A gradient fill shows the shade at the point, not the stored solid colour; where the
+        // shade is fully transparent the object below shows through.
+        if let Some(gradient) = style.fill.painted_gradient()
+            && let Some(frame) = object.gradient_box()
+        {
+            return gradient_colour(&PlacedGradient::new(gradient, &frame), point);
+        }
+        Some(PickedColour {
             color: style.fill.color,
             opacity: style.fill.opacity,
             paint: PaintTarget::Fill,
@@ -150,6 +183,80 @@ pub fn pick_colour_with_artwork(
                 paint: PaintTarget::Background,
             },
         )
+    })
+}
+
+/// The colour a placed gradient shows at `point`, un-premultiplied, with its alpha; `None` where
+/// the shade is fully transparent.
+fn gradient_colour(placed: &PlacedGradient, point: Point) -> Option<PickedColour> {
+    let shade = placed.colour_at(point);
+    if shade.a == 0 {
+        return None;
+    }
+    let straight = |channel: u8| {
+        let value = (u32::from(channel) * 255 + u32::from(shade.a) / 2) / u32::from(shade.a);
+        u8::try_from(value.min(255)).unwrap_or(u8::MAX)
+    };
+    Some(PickedColour {
+        color: Color {
+            r: straight(shade.r),
+            g: straight(shade.g),
+            b: straight(shade.b),
+        },
+        opacity: Opacity::new(f64::from(shade.a) / 255.0).ok()?,
+        paint: PaintTarget::Fill,
+    })
+}
+
+/// The displayed colour of `image` at `point`: the nearest pixel of the frame as drawn (placement
+/// with flips and rotation, crop), its alpha times the image's own opacity. `None` outside the
+/// frame, without pixels, or on a fully transparent pixel.
+fn image_colour(
+    image: &ImageSnapshot,
+    point: Point,
+    images: &ImagePixelLookup<'_>,
+) -> Option<PickedColour> {
+    let ImagePixels { picture, is_look } = images(image)?;
+    let unit = image.placement.inverse()?.apply_point(point);
+    let visible = visible_rect(&image.adjustments.steps);
+    let inside = |value: f64, from: f64, extent: f64| {
+        (from..=from + extent).contains(&value) && extent > 0.0
+    };
+    if !inside(unit.x, visible.left, visible.width) || !inside(unit.y, visible.top, visible.height)
+    {
+        return None;
+    }
+    // Where the point falls in the pixel grid: a look is the visible part only.
+    let (tx, ty) = if is_look {
+        (
+            (unit.x - visible.left) / visible.width,
+            (unit.y - visible.top) / visible.height,
+        )
+    } else {
+        (unit.x, unit.y)
+    };
+    let pixel_at = |t: f64, size: u32| {
+        // The value is clamped to the grid, so the cast cannot truncate or wrap.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let index = (t * f64::from(size))
+            .floor()
+            .clamp(0.0, f64::from(size) - 1.0) as u32;
+        index
+    };
+    let [red, green, blue, alpha_byte] =
+        picture.pixel(pixel_at(tx, picture.width), pixel_at(ty, picture.height))?;
+    if alpha_byte == 0 {
+        return None;
+    }
+    let alpha = f64::from(alpha_byte) / 255.0 * image.shown_opacity.get();
+    Some(PickedColour {
+        color: Color {
+            r: red,
+            g: green,
+            b: blue,
+        },
+        opacity: Opacity::new(alpha.clamp(0.0, 1.0)).ok()?,
+        paint: PaintTarget::Fill,
     })
 }
 
@@ -410,6 +517,227 @@ mod tests {
                 "{edge:?}"
             );
         }
+    }
+
+    // --- images: the displayed pixel under the point ---
+
+    use curvyo_document_core::{Affine, AssetHash};
+
+    /// 2x2: red, green / blue, transparent.
+    fn picture() -> Arc<WorkingImage> {
+        Arc::new(WorkingImage {
+            width: 2,
+            height: 2,
+            pixels: vec![
+                255, 0, 0, 255, 0, 255, 0, 128, //
+                0, 0, 255, 255, 9, 9, 9, 0,
+            ],
+            original_size: (2, 2),
+            truncated: false,
+            animated: false,
+        })
+    }
+
+    fn image_at(placement: Affine) -> ObjectSnapshot {
+        // Any node id will do: the picker never reads it.
+        ObjectSnapshot::Image(ImageSnapshot::new(
+            Document::new(9).create_rect(RectBounds {
+                origin: Point::new(0.0, 0.0),
+                width: Length::from_mm(1.0),
+                height: Length::from_mm(1.0),
+            }),
+            AssetHash::of(b"tiny"),
+            placement,
+        ))
+    }
+
+    fn pick_image(objects: &[ObjectSnapshot], x: f64, y: f64) -> Option<PickedColour> {
+        let lookup = |_: &ImageSnapshot| {
+            Some(ImagePixels {
+                picture: picture(),
+                is_look: false,
+            })
+        };
+        pick_colour_with_artwork(
+            objects,
+            Point::new(x, y),
+            tol(),
+            PAGE,
+            NO_BACKGROUND,
+            &crate::variable_artwork::synchronous_artwork,
+            &lookup,
+        )
+    }
+
+    #[test]
+    fn an_image_gives_the_pixel_under_the_point_with_its_alpha() {
+        // 20 x 20 mm frame at (10, 10): each pixel is 10 x 10 mm.
+        let all = [image_at(Affine::new(20.0, 0.0, 0.0, 20.0, 10.0, 10.0))];
+        let red_px = pick_image(&all, 15.0, 15.0).unwrap();
+        assert_eq!((red_px.color, red_px.opacity.get()), (red(), 1.0));
+        let green_px = pick_image(&all, 25.0, 15.0).unwrap();
+        assert_eq!(green_px.color, Color { r: 0, g: 255, b: 0 });
+        assert!((green_px.opacity.get() - 128.0 / 255.0).abs() < 1e-9);
+        assert_eq!(pick_image(&all, 15.0, 25.0).unwrap().color, blue());
+        assert_eq!(pick_image(&all, 5.0, 5.0), None, "outside the frame");
+    }
+
+    #[test]
+    fn a_rotated_and_flipped_frame_maps_the_point_back_to_its_pixel() {
+        // Mirrored left to right (a < 0) and turned a quarter: unit (u, v) -> (-20v + 30, -20u + 30)...
+        // x = 30 - 20 v, y = 10 + 20 u: the picture's top-left (red) is at (30, 10).
+        let all = [image_at(Affine::new(0.0, 20.0, -20.0, 0.0, 30.0, 10.0))];
+        assert_eq!(pick_image(&all, 25.0, 15.0).unwrap().color, red());
+        // u = 0.75, v = 0.25 is the green pixel.
+        assert_eq!(
+            pick_image(&all, 25.0, 25.0).unwrap().color,
+            Color { r: 0, g: 255, b: 0 }
+        );
+        // v = 0.75, u = 0.25: blue.
+        assert_eq!(pick_image(&all, 15.0, 15.0).unwrap().color, blue());
+    }
+
+    #[test]
+    fn a_transparent_pixel_lets_the_object_below_show_through() {
+        let document = Document::new(1);
+        let below = square(&document, 0.0, 40.0);
+        style(
+            &document,
+            below,
+            &[StyleEdit::FillEnabled(true), StyleEdit::FillColor(red())],
+        );
+        let mut all = objects(&document);
+        all.push(image_at(Affine::new(20.0, 0.0, 0.0, 20.0, 10.0, 10.0)));
+        // The bottom-right pixel is transparent: the red square shows.
+        assert_eq!(pick_image(&all, 25.0, 25.0).unwrap().color, red());
+        // The blue pixel above the square wins.
+        assert_eq!(pick_image(&all, 15.0, 25.0).unwrap().color, blue());
+    }
+
+    #[test]
+    fn a_vector_object_above_the_image_wins() {
+        let document = Document::new(1);
+        let above = square(&document, 10.0, 10.0);
+        style(
+            &document,
+            above,
+            &[StyleEdit::FillEnabled(true), StyleEdit::FillColor(red())],
+        );
+        let mut all = vec![image_at(Affine::new(20.0, 0.0, 0.0, 20.0, 10.0, 10.0))];
+        all.extend(objects(&document));
+        // Inside the square, over the blue pixel: the square's fill.
+        assert_eq!(pick_image(&all, 15.0, 15.0).unwrap().color, red());
+        assert_eq!(pick_image(&all, 15.0, 25.0).unwrap().color, blue());
+    }
+
+    #[test]
+    fn an_image_without_pixels_is_not_picked() {
+        let all = [image_at(Affine::new(20.0, 0.0, 0.0, 20.0, 10.0, 10.0))];
+        assert_eq!(pick(&all, Point::new(15.0, 15.0)), None);
+    }
+
+    // --- gradient fills: the shade at the point ---
+
+    use curvyo_document_core::{
+        BoxPoint, FillPaint, GradientFill, GradientGeometry, GradientKind, GradientStops,
+    };
+
+    fn gradient_square(document: &Document, x: f64, stops: [(Color, u8); 2]) -> NodeId {
+        gradient_square_with(document, x, stops, GradientGeometry::DEFAULT_LINEAR)
+    }
+
+    fn gradient_square_with(
+        document: &Document,
+        x: f64,
+        stops: [(Color, u8); 2],
+        geometry: GradientGeometry,
+    ) -> NodeId {
+        let id = square(document, x, 20.0);
+        let fill = GradientFill {
+            geometry,
+            stops: GradientStops::two(stops[0], stops[1]),
+        };
+        style(
+            document,
+            id,
+            &[
+                StyleEdit::FillEnabled(true),
+                StyleEdit::FillPaint(FillPaint::Gradient),
+                StyleEdit::GradientGeometry(fill.geometry),
+                StyleEdit::GradientStops(fill.stops),
+            ],
+        );
+        id
+    }
+
+    #[test]
+    fn a_linear_gradient_gives_the_shade_at_the_point() {
+        let document = Document::new(1);
+        let _ = gradient_square(&document, 0.0, [(red(), 255), (blue(), 255)]);
+        let all = objects(&document);
+        let start = pick(&all, Point::new(2.0, 10.0)).unwrap();
+        assert_eq!(start.paint, PaintTarget::Fill);
+        let middle = pick(&all, Point::new(10.0, 10.0)).unwrap();
+        assert!(middle.color.r > 100 && middle.color.b > 100 && middle.color.g == 0);
+        let end = pick(&all, Point::new(18.0, 10.0)).unwrap();
+        assert!(end.color.b > end.color.r, "{end:?} vs {start:?}");
+        assert!(start.color.r > start.color.b);
+        assert_eq!(middle.opacity.get(), 1.0);
+    }
+
+    #[test]
+    fn a_gradient_keeps_its_stop_alpha_and_a_clear_shade_falls_through() {
+        let document = Document::new(1);
+        let below = square(&document, 0.0, 20.0);
+        style(
+            &document,
+            below,
+            &[StyleEdit::FillEnabled(true), StyleEdit::FillColor(blue())],
+        );
+        // Opaque red at the left edge to fully clear at the middle, clear beyond (pad).
+        let geometry = GradientGeometry::Linear {
+            start: BoxPoint::new(0.0, 0.5).unwrap(),
+            end: BoxPoint::new(0.5, 0.5).unwrap(),
+        };
+        let _ = gradient_square_with(&document, 0.0, [(red(), 255), (red(), 0)], geometry);
+        let all = objects(&document);
+        let left = pick(&all, Point::new(2.0, 10.0)).unwrap();
+        assert_eq!(left.color, red());
+        assert!(left.opacity.get() > 0.7);
+        let half = pick(&all, Point::new(5.0, 10.0)).unwrap();
+        assert!(half.opacity.get() > 0.3 && half.opacity.get() < 0.7);
+        assert_eq!(half.color, red(), "straight colour, not premultiplied");
+        let right = pick(&all, Point::new(15.0, 10.0)).unwrap();
+        assert_eq!(right.color, blue(), "clear end: the square below shows");
+    }
+
+    #[test]
+    fn a_vector_above_a_gradient_wins_and_a_radial_runs_from_the_centre() {
+        let document = Document::new(1);
+        let id = gradient_square(&document, 0.0, [(red(), 255), (blue(), 255)]);
+        document
+            .edit_style(&[id], &StyleEdit::GradientKind(GradientKind::Radial))
+            .unwrap();
+        let all = objects(&document);
+        let centre = pick(&all, Point::new(10.0, 10.0)).unwrap();
+        assert_eq!(centre.color, red());
+        let near_edge = pick(&all, Point::new(17.0, 10.0)).unwrap();
+        assert!(near_edge.color.b > centre.color.b);
+        let top = square(&document, 0.0, 20.0);
+        style(
+            &document,
+            top,
+            &[
+                StyleEdit::FillEnabled(true),
+                StyleEdit::FillColor(Color { r: 0, g: 255, b: 0 }),
+            ],
+        );
+        assert_eq!(
+            pick(&objects(&document), Point::new(10.0, 10.0))
+                .unwrap()
+                .color,
+            Color { r: 0, g: 255, b: 0 }
+        );
     }
 
     #[test]

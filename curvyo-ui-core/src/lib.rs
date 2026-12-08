@@ -392,7 +392,9 @@ pub use close_path::{
 };
 pub use closing_join::{JoinType, resolve_closing_node};
 pub use colour_hsv::{Hsv, hsv_to_rgb, rgb_to_hsv};
-pub use colour_pick::{PaintTarget, PickedColour, pick_colour, pick_colour_with_artwork};
+pub use colour_pick::{
+    ImagePixelLookup, ImagePixels, PaintTarget, PickedColour, pick_colour, pick_colour_with_artwork,
+};
 pub use combine::{
     COMBINE_COMMIT_LABEL, CombinePlan, CombineRefusal, PathAvailability, path_availability,
     plan_combine,

@@ -6,8 +6,8 @@
 //! the press. Pan and zoom are navigation and keep working. The state is
 //! ephemeral: a tool change, Escape, a right press or the host ends it.
 
-use curvyo_document_core::{BackgroundPaint, DocumentBackground, Point, StyleEdit};
-use curvyo_ui_core::{PaintTarget, PickedColour, hex_text, pick_colour_with_artwork};
+use curvyo_document_core::{BackgroundPaint, DocumentBackground, ImageSnapshot, Point, StyleEdit};
+use curvyo_ui_core::{ImagePixels, PaintTarget, PickedColour, hex_text, pick_colour_with_artwork};
 
 use super::Session;
 
@@ -138,6 +138,7 @@ impl Session {
                 ..self.document.background()
             },
             &|path| self.width_artwork(path),
+            &|image| self.image_pixels_for_pick(image),
         )
         .or_else(|| {
             let bg = self.document.background();
@@ -152,6 +153,22 @@ impl Session {
                 paint: PaintTarget::Background,
             })
         })
+    }
+
+    /// The pixels `image` shows, for the eyedropper: its adjusted look when the canvas shows one,
+    /// else the imported picture; `None` while neither is decoded (nothing is decoded here).
+    fn image_pixels_for_pick(&self, image: &ImageSnapshot) -> Option<ImagePixels> {
+        if let Some(look) = self.shown_look_picture(image.id) {
+            return Some(ImagePixels {
+                picture: look,
+                is_look: true,
+            });
+        }
+        self.decoded_working_image(&image.asset)
+            .map(|picture| ImagePixels {
+                picture,
+                is_look: false,
+            })
     }
 
     /// The pointer moved while picking: remembers what a click would take.
