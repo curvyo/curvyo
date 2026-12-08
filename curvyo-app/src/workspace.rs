@@ -363,7 +363,9 @@ pub(crate) fn read_workspace_document(
 pub(crate) fn confirm_workspace_document_opened(app: AppHandle, path: Vec<String>) {
     let state = app.state::<AppState>();
     if let Some(root) = state.workspace() {
-        state.confirm_workspace_opened(join(&root, &path));
+        let file = join(&root, &path);
+        crate::recent_documents::record(&app, &file);
+        state.confirm_workspace_opened(file);
     }
     refresh_window_title(&app);
 }

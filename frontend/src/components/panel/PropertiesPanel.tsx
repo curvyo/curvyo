@@ -46,6 +46,8 @@ import { CreditsBlock } from "@/components/panel/CreditsBlock";
 import { PenDisplaySection } from "@/components/PenProbe";
 import { ExportSvgSection } from "@/components/panel/ExportSvgSection";
 import { FileTab } from "@/components/panel/FileTab";
+import { RecentDocuments } from "@/components/panel/RecentDocuments";
+import { useRecentDocuments } from "@/hooks/useRecentDocuments";
 import { WorkspaceSection } from "@/components/panel/WorkspaceSection";
 import { HistoryTab } from "@/components/panel/HistoryTab";
 import { LayersTab } from "@/components/panel/LayersTab";
@@ -215,6 +217,7 @@ export function PropertiesPanel({
     },
   };
   const makeWorkspace = useMakeWorkspace(project, workspace);
+  const recentDocuments = useRecentDocuments(`${doc.view.content === "file"}|${project.info.path ?? ""}`);
   const panelId = useId();
   const asideRef = useRef<HTMLElement>(null);
   /** A shortcut asked for the first control: it is focused once the chosen
@@ -620,6 +623,7 @@ export function PropertiesPanel({
                 version={appVersion()}
                 tooltipFor={(command) => fileCommandTooltip(command, PLATFORM)}
                 onReturnFocus={returnFocus}
+                recent={isTauri ? <RecentDocuments recent={recentDocuments} onReturnFocus={returnFocus} /> : undefined}
                 exportSvg={
                   <ExportSvgSection
                     project={project}

@@ -252,6 +252,7 @@ fn pick_import_paths(app: &AppHandle) -> Vec<PathBuf> {
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
 pub(crate) fn confirm_project_opened(app: AppHandle, path: String) {
+    crate::recent_documents::record(&app, Path::new(&path));
     app.state::<AppState>().confirm_opened(PathBuf::from(path));
     refresh_window_title(&app);
 }
@@ -332,6 +333,7 @@ pub(crate) async fn save_project_bytes(
         .file_name()
         .unwrap_or_else(|| DEFAULT_FILE_NAME.to_string());
     drop(project);
+    crate::recent_documents::record(&app, &path);
     refresh_window_title(&app);
     SaveOutcome::Saved {
         file_name,

@@ -39,6 +39,8 @@ mod key_file_golden;
 mod library_0116;
 #[path = "open_writes_nothing.rs"]
 mod open_writes_nothing;
+#[path = "recent_documents_39n4.rs"]
+mod recent_documents_39n4;
 #[path = "workspace_0095.rs"]
 mod workspace_0095;
 #[path = "workspace_around_file_0105.rs"]

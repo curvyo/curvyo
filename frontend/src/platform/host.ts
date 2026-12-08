@@ -474,6 +474,11 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
   make_workspace_for_file: () => {
     throw new Error("the browser makes no workspaces");
   },
+  // Recent documents need a file path: the browser build keeps none (`specs/39n4`).
+  recent_documents: () => [],
+  remove_recent_document: () => [],
+  clear_recent_documents: () => undefined,
+  open_recent_document: () => notInTheBrowser("open_recent_document"),
   recent_workspaces: ws("recent_workspaces"),
   remove_recent_workspace: ws("remove_recent_workspace"),
   pick_workspace: ws("pick_workspace"),
