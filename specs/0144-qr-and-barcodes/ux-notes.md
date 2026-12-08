@@ -64,7 +64,7 @@ its own group because Module size and Width belong neither to the content nor to
 | | Inner | labelled choice row, the same three | always |
 | Error correction | (the heading is the label) | choice strip **L 7 % / M 15 % / Q 25 % / H 30 %**, four 61px cells, default M | always |
 | Logo | Clear area | switch, off | always |
-| | Shape | choice strip **Square / Rounded / Circle**, 80, 80, 84px; default Circle | Clear area on |
+| | Corner rounding | percent, 0 to 100, step 1, default 100 %; the same Value field with a "%" unit as the module Rounding row (**revised 2026-12-08**, was the Shape strip Square / Rounded / Circle, criterion 31) | Clear area on |
 | | Size | percent of the symbol width (without the quiet zone), default 20 % | Clear area on |
 | | Margin | count, modules, default 1 | Clear area on |
 | Colours | Inverted | switch, off | always |
@@ -581,3 +581,12 @@ Readings and open points (the lead numbers them; default = as written in section
 **To go into `docs/design-system.md` when slice 2 is Done:** the Code segment (one per family, glyph
 following the placed symbology), the Symbology strip, the one-line Content field, the Font row (labelled
 outline button with the face name), the 1D edge-handle rule and its readouts, the check digit status.
+
+## 14. Corner rounding of the clear area (2026-12-08, criteria 31 to 36, Proposal)
+
+- The Logo group row **Shape** (3-way strip) is gone; the row **Corner rounding** replaces it in the same place, between
+  Clear area and Size: a percent Value field with a "%" unit, the look of the Modules group's Rounding row, 0 to 100,
+  step 1, default 100 %. No strip, no slider (a Value field also drags, as every percent row). Hint: "0 % square, 100 % circle".
+- The canvas outline of section 6 draws the rounded square at the current rounding while the code is selected.
+- Clamps: only Size and Margin clamp (the budget grows when rounding rises, so a rounding change never raises a clamp
+  text for itself; a lower rounding clears more and can: the knock-on sentence of section 6, "Logo size set to ..%").
