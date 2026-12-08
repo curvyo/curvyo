@@ -77,6 +77,10 @@ impl From<BooleanOutcome> for BooleanResultView {
         };
         match outcome {
             BooleanOutcome::Ignored => view("ignored", 0, 0),
+            BooleanOutcome::Previewed { operands, compound } => Self {
+                compound,
+                ..view("previewed", operands, operands)
+            },
             BooleanOutcome::Applied {
                 operands,
                 compound,
@@ -134,6 +138,28 @@ impl WasmSession {
             });
         }
         Ok(self.session.apply_boolean(op).into())
+    }
+
+    /// Shows what `op` would make as a hollow outline and writes nothing (Shift+click on the
+    /// button); `reverse` (Ctrl+Shift) reads the stacking order the other way round. The result
+    /// is `"previewed"` or a refusal, as for `apply_boolean`.
+    ///
+    /// # Errors
+    /// A `JsValue` if `op` is none of the operation codes.
+    pub fn preview_boolean(
+        &mut self,
+        op: &str,
+        reverse: bool,
+    ) -> Result<BooleanResultView, JsValue> {
+        let op = BooleanOp::from_code(op)
+            .ok_or_else(|| JsValue::from_str(&format!("unknown boolean operation: {op}")))?;
+        if self.session.refuse_images_before_groups() {
+            return Ok(BooleanResultView {
+                kind: "images".to_owned(),
+                ..BooleanResultView::default()
+            });
+        }
+        Ok(self.session.preview_boolean(op, reverse).into())
     }
 
     /// Removes the red outline of a refusal (its notice ran out, or the next action).

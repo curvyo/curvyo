@@ -128,6 +128,8 @@ impl Session {
     /// commands, commands that are not about the selection and the input dispatchers call it
     /// directly; every other command calls [`Session::recording`].
     pub(super) fn recording_unguarded<R>(&mut self, body: impl FnOnce(&mut Self) -> R) -> R {
+        // Any write, press or key ends a Boolean preview (`0016` addendum "Preview").
+        self.boolean_preview = None;
         self.sync_context();
         // The write below reads the per-user extension settings (a resize of a generated object).
         curvyo_ui_core::set_active_extension_settings(&self.manufacturing.extensions);
