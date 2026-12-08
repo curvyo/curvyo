@@ -123,10 +123,19 @@ export function EntryField({
   const skipSelect = useRef(initialText !== undefined);
   const stepped = useRef(false);
 
+  // Focus stolen right after the entry opened (the canvas takes it back after the press that
+  // opened it, a re-render elsewhere) must not close it: refocus once in the first moments.
+  const settling = useRef(autoFocus);
   useEffect(() => {
-    if (autoFocus) {
-      input.current?.focus();
+    if (!autoFocus) {
+      return;
     }
+    settling.current = true;
+    input.current?.focus();
+    const timer = window.setTimeout(() => {
+      settling.current = false;
+    }, 150);
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -210,6 +219,11 @@ export function EntryField({
           setInvalid(null);
         }}
         onBlur={() => {
+          if (settling.current) {
+            settling.current = false;
+            input.current?.focus();
+            return;
+          }
           if (!(commitOnBlur && touched.current)) {
             restore();
             onClose?.();
@@ -244,6 +258,7 @@ export function EntryField({
             setInvalid(null);
           } else if (event.key === "Enter") {
             event.preventDefault();
+            settling.current = false;
             if (submit(event.currentTarget)) {
               event.currentTarget.blur();
               if (onEnter) onEnter();
@@ -256,6 +271,7 @@ export function EntryField({
             }
           } else if (event.key === "Escape") {
             event.preventDefault();
+            settling.current = false;
             restore();
             event.currentTarget.blur();
             onReturnFocus();

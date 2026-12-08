@@ -64,6 +64,14 @@ export function useSliderPointer(
     stopEscape.current?.();
     stopEscape.current = null;
   };
+  const cancelPress = () => {
+    const wasPressed = gesture.current.pressed;
+    endPress();
+    gesture.current.reset();
+    if (wasPressed) {
+      latest.current.onPointerCancel?.();
+    }
+  };
   // A slider that goes away in the middle of a press leaves no listener behind.
   useEffect(() => endPress, []);
 
@@ -100,13 +108,23 @@ export function useSliderPointer(
         gesture.current.cancel();
         latest.current.onEscape?.();
       };
+      // A press the system ends without a release (focus left the window, the capture was
+      // taken away) must not leave the listeners, `data-value-drag` or the press behind.
+      const element = event.currentTarget;
+      const onInterrupt = () => cancelPress();
       window.addEventListener("keydown", onEscape, true);
-      stopEscape.current = () =>
+      window.addEventListener("blur", onInterrupt);
+      element.addEventListener("lostpointercapture", onInterrupt);
+      stopEscape.current = () => {
         window.removeEventListener("keydown", onEscape, true);
+        window.removeEventListener("blur", onInterrupt);
+        element.removeEventListener("lostpointercapture", onInterrupt);
+      };
       gesture.current.down(
         local(event),
         event.pointerType !== "mouse",
         latest.current.thumb(),
+        event.timeStamp,
       );
     },
     onPointerMove: (event) => {
