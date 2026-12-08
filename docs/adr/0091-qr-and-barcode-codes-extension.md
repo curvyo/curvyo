@@ -168,6 +168,12 @@ Clear-area measurement in §5.
    its whole 5 x 5 block lies inside the area it is knocked out too (`clear_area::cleared`); it holds no
    codeword, so the budget (`clear_area::count`) still counts only data and error-correction modules.
    All other function patterns stay as above.
+   **Note 2026-12-08 (customer request, Proposal):** the Shape choice (Square, Rounded, Circle) is replaced by
+   one stored percent `logo_rounding` (0 to 100, default 100): a square of side Size x symbol width with corner
+   radius = rounding x half the side, so 0 is the square, 100 the circle of today. The modules cleared at a
+   higher rounding are a subset of those at a lower one; the budget and the clamp use the stored rounding.
+   Old ids read as square 0, rounded 50 (a quarter of the side), circle 100 where trivial. The text above is
+   kept as it was decided. Details: `specs/0144-qr-and-barcodes/specification.md`, criteria 31 to 36.
 6. **Colours in slice 1 need no contract change.** A generated leaf already carries the path style
    keys (ADR 0080 §4), so Fill as a colour or a `0124` gradient over the code's box works as on a
    path, and so do strokes and laser operations. The contrast chip (criterion 9) compares the
