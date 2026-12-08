@@ -293,6 +293,12 @@ impl crate::session::Session {
         true
     }
 
+    /// The look the canvas shows for image `id`, if one is shown.
+    pub(in crate::session) fn shown_look_picture(&self, id: NodeId) -> Option<Arc<WorkingImage>> {
+        let name = self.image_adjust.look.shown.borrow().get(&id).cloned()?;
+        self.look_picture(&name)
+    }
+
     /// The made look named `asset`, for the frame's textures.
     pub(in crate::session) fn look_picture(&self, asset: &AssetHash) -> Option<Arc<WorkingImage>> {
         self.image_adjust.look.names.borrow().get(asset).cloned()
