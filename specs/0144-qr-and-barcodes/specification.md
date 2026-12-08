@@ -112,7 +112,7 @@ Origin: Customer (2026-12-08, translated): "the free area is round; I want it sq
 33. Given Corner rounding 100 %, then the cleared set is identical to today's Circle at the same version, Size and Margin (golden `qr_v3_rounded_logo_circle_h.svg` stays unchanged within 0.001 mm; it was written with Circle).
 34. Given Corner rounding raised in steps of 1 % from 0 to 100 % at a fixed version, Size and Margin, then the set of cleared modules never gains a module: each set is a subset of the one before (monotone), and so the count never rises; the count at 0 % is the largest, which the budget of criterion 8 limits first (the stored Size is the limited value, as today, evaluated at the stored rounding). The decoder test of criterion 8 also reads the content back at 0 %, 50 % and 100 % for versions 3, 5 and 10 at the largest allowed area.
 35. Given a file or stored code with the old Shape choice and no Corner rounding, then it reads as Square = 0 %, Rounded = 50 %, Circle = 100 % (the old Rounded had corners of a quarter of the side, which is 50 % of the half side); a stored Corner rounding wins; nothing is written on open. Old-file compatibility is low priority (Curvyo is not deployed), so this mapping is dropped without a veto if it costs more than a few lines. No `format_version` change (the parameters are opaque to the document model).
-36. Given the clear area outline on the canvas (UX notes §6), then it draws the same rounded square as the cleared area.
+36. (Dropped 2026-12-08: no clear-area outline exists on the canvas, so there is nothing to round; the area is visible as the gap in the code itself.)
 
 ## Crate candidates (for the architect; none decided, all licences to be checked with `cargo deny`)
 
