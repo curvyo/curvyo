@@ -138,13 +138,23 @@ function ChoiceField({ field, set, onReturnFocus }: { field: MachineField; set: 
   }
   if (field.kind === "pick") {
     const rows = field.rows ?? [];
+    const shown = rows.find((r) => r.id === field.value)?.name ?? field.value;
     return (
       <InlinePickList
-        label={`${field.label}: ${rows.find((r) => r.id === field.value)?.name ?? field.value}`}
-        ariaLabel={`${field.label} format`}
+        label={`${field.label}: ${shown}`}
+        ariaLabel={`${field.label} format: ${shown}`}
+        listLabel={`${field.label} format`}
+        name={field.label}
         className={PICK}
         rows={rows}
-        onPick={(id) => set(id)}
+        onPick={(id) => {
+          set(id);
+          // The pick can remove the Connection group or the probe fields below it: the focus goes
+          // back to the button (`specs/t049` UX 5, CC8).
+          requestAnimationFrame(() =>
+            document.querySelector<HTMLElement>(`[data-pick-list="${field.label}"]`)?.focus(),
+          );
+        }}
       />
     );
   }

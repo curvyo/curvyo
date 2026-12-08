@@ -33,6 +33,9 @@ export interface PickRow {
   icon?: ElementType;
   /** The row is the chosen one: `aria-selected`, the selected look, and the list opens on it. */
   selected?: boolean;
+  /** A second line under the name (11 px muted), such as "Untested on hardware" (`specs/t049`
+   * UX 3); the row's accessible name is then "name, detail, status". */
+  status?: string;
 }
 
 
@@ -272,6 +275,7 @@ export function InlinePickList({
                     aria-selected={row.selected === true}
                     tabIndex={-1}
                     data-id={row.id}
+                    aria-label={row.status === undefined ? undefined : `${row.name}, ${row.detail}, ${row.status}`}
                     className={`flex ${dense || grouped ? "min-h-7" : "min-h-9"} cursor-default items-center gap-2 rounded-[5px] px-2 text-xs hover:bg-[var(--editor-accent-hover)] focus-visible:outline-2 focus-visible:outline-[var(--editor-accent)] pointer-coarse:min-h-11 ${row.selected ? "bg-[var(--value-fill)] shadow-[inset_3px_0_0_var(--editor-accent)]" : ""}`}
                     onFocus={() => {
                       focusedId.current = row.id;
@@ -285,8 +289,15 @@ export function InlinePickList({
                     }}
                   >
                     {Symbol ? <Symbol size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden className="shrink-0" /> : null}
-                    <span className="min-w-0 flex-1 truncate">{row.name}</span>
-                    <span className="tabular-nums text-[var(--panel-muted-fg)]">{row.detail}</span>
+                    {row.status === undefined ? (
+                      <span className="min-w-0 flex-1 truncate">{row.name}</span>
+                    ) : (
+                      <span className="flex min-w-0 flex-1 flex-col py-0.5">
+                        <span className="truncate">{row.name}</span>
+                        <span className="truncate text-[11px] text-[var(--panel-muted-fg)]">{row.status}</span>
+                      </span>
+                    )}
+                    <span className="shrink-0 tabular-nums text-[var(--panel-muted-fg)]">{row.detail}</span>
                   </div>
                 </Tooltip>
               );
