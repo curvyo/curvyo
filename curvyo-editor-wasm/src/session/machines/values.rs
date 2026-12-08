@@ -346,6 +346,48 @@ fn edit_cutcutgo(
     matches!(key, "tool_up_z" | "tool_down_z" | "z_feed" | "left_margin").then(read)
 }
 
+/// `rpm` with thousands commas: 24000 as "24,000".
+fn grouped_rpm(rpm: curvyo_cnc_core::Rpm) -> String {
+    curvyo_cnc_core::grouped(rpm.get())
+}
+
+/// The values `v` with the spindle minimum and maximum set from the typed texts that are given
+/// (`specs/hhhm-cnc-materials` criterion 10): the minimum 0 to 100,000, the maximum 1 to 100,000,
+/// the minimum at most the maximum (equal is accepted). Nothing is clamped.
+fn spindle_range(
+    mut v: curvyo_cnc_core::CncValues,
+    min: Option<&str>,
+    max: Option<&str>,
+) -> Result<curvyo_cnc_core::CncValues, String> {
+    use curvyo_cnc_core::Rpm;
+    let min = min
+        .map(|t| {
+            whole(t)
+                .ok()
+                .and_then(Rpm::new)
+                .ok_or("Spindle min is 0 to 100,000 rpm.".to_owned())
+        })
+        .transpose()?;
+    let max = max
+        .map(|t| {
+            whole(t)
+                .ok()
+                .and_then(Rpm::new)
+                .filter(|r| r.get() >= 1)
+                .ok_or("Spindle max is 1 to 100,000 rpm.".to_owned())
+        })
+        .transpose()?;
+    let (min, max) = (min.unwrap_or(v.spindle_min), max.unwrap_or(v.spindle_max));
+    if min > max {
+        return Err(format!(
+            "Spindle min is at most max ({} rpm).",
+            grouped_rpm(max)
+        ));
+    }
+    (v.spindle_min, v.spindle_max) = (min, max);
+    Ok(v)
+}
+
 /// The CNC values `v` with `key` set from `text`.
 pub(super) fn edit_cnc(
     mut v: curvyo_cnc_core::CncValues,
@@ -356,6 +398,11 @@ pub(super) fn edit_cnc(
     if key == "output" {
         v.output_format = curvyo_cnc_core::OutputFormat::parse(text).ok_or_else(String::new)?;
         return Ok(v);
+    }
+    // The pair commit of the range editor (`specs/hhhm-cnc-materials` UX 3.1.3, 6): "min:max".
+    if key == "spindle_range_rpm" {
+        let (min, max) = text.split_once(':').ok_or("Enter two numbers.")?;
+        return spindle_range(v, Some(min), Some(max));
     }
     let n = if matches!(key, "connector" | "probe") {
         0.0
@@ -386,10 +433,8 @@ pub(super) fn edit_cnc(
             }
             v.change = v.change.clamped(v.safe_height, v.z_travel);
         }
-        "spindle_max_rpm" => {
-            v.spindle_max = curvyo_cnc_core::Rpm::new(whole(text)?)
-                .ok_or("Spindle max is 0 to 100,000 rpm.")?;
-        }
+        "spindle_min_rpm" => v = spindle_range(v, Some(text), None)?,
+        "spindle_max_rpm" => v = spindle_range(v, None, Some(text))?,
         "connector" => {
             let address = text.trim();
             let limit = curvyo_laser_core::MAX_CONNECTION_CHARS;

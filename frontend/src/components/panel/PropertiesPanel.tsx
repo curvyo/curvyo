@@ -78,6 +78,9 @@ import type { DevicesApi } from "@/hooks/useDevices";
 import { syncedHeader } from "@/lib/devicesApi";
 import type { TraceInfoApi } from "@/hooks/useTraceInfo";
 import { CentreInfoPage } from "@/components/panel/CentreInfoPage";
+import { CncInfoPage } from "@/components/panel/CncInfo";
+import { CncInfoContext, cncInfoHasOrigin, forgetCncInfo, rememberCncInfo } from "@/lib/cncInfoRequest";
+import { CNC_INFO_TAB, CNC_INFO_TITLE } from "@/lib/cncMaterialsText";
 import { CENTRE_INFO_TAB, CENTRE_INFO_TITLE } from "@/lib/centreLinesText";
 import { useBackgroundPanel } from "@/hooks/useBackgroundPanel";
 import { useFormats } from "@/hooks/useFormats";
@@ -407,7 +410,8 @@ export function PropertiesPanel({
   const activeLabel = doc.view.tabs.find((tab) => tab.name === doc.view.activeTab)?.label ?? "";
   // The About Trace tab is the frontend's, appended last so no other tab moves (UX notes 21.1).
   // The About tab of the open bar: About Trace, or About centre lines in the Node tool.
-  const aboutTitle = traceInfo.tab === CENTRE_INFO_TAB ? CENTRE_INFO_TITLE : TRACE_INFO_TITLE;
+  const aboutTitle =
+    traceInfo.tab === CNC_INFO_TAB ? CNC_INFO_TITLE : traceInfo.tab === CENTRE_INFO_TAB ? CENTRE_INFO_TITLE : TRACE_INFO_TITLE;
   const tabs = traceInfo.available
     ? [...doc.view.tabs, { name: traceInfo.tab, label: aboutTitle, tooltip: aboutTitle, enabled: true }]
     : doc.view.tabs;
@@ -416,9 +420,13 @@ export function PropertiesPanel({
   /** A press on a tab (or Enter, Space on a focused one) shows the body with that tab. */
   const activate = (name: string) => {
     if (name === traceInfo.tab) {
+      // Opened from the strip, not by an (i): Escape returns to the canvas (UX 6.1).
+      if (traceInfo.tab === CNC_INFO_TAB && !traceInfo.active) forgetCncInfo();
       traceInfo.choose();
       return;
     }
+    // Another strip tab was chosen: the (i) press is forgotten (Escape keeps it for the way back).
+    forgetCncInfo();
     traceInfo.dismiss();
     setOpen(true);
     doc.pressTab(name);
@@ -428,9 +436,15 @@ export function PropertiesPanel({
     materials.unfold(id);
     activate("materials");
   };
+  /** An (i) press (`specs/hhhm-cnc-materials` UX 6.1): the About CNC materials page at `entry`. */
+  const openCncInfo = (entry: string, origin: string) => {
+    rememberCncInfo(entry, origin);
+    traceInfo.choose();
+  };
   return (
     // The shared buttons' tooltips open left in the panel, over the canvas (`docs/ui-elements.md`
     // §15).
+    <CncInfoContext.Provider value={openCncInfo}>
     <PanelTooltipScope>
     <div className="flex h-full shrink-0 flex-col">
     <LibraryOpenSource
@@ -553,7 +567,19 @@ export function PropertiesPanel({
         {aboutActive ? (
           <div className="flex min-h-0 flex-1 flex-col px-3 pb-3">
             <TabsContent value={traceInfo.tab} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
-              {traceInfo.tab === CENTRE_INFO_TAB ? <CentreInfoPage onReturnFocus={returnFocus} /> : <TraceInfoPage onReturnFocus={returnFocus} />}
+              {traceInfo.tab === CNC_INFO_TAB ? (
+                <CncInfoPage
+                  onEscape={() => {
+                    // Opened by an (i): back to its tab and field; from the strip: the canvas.
+                    if (cncInfoHasOrigin()) traceInfo.dismiss();
+                    else returnFocus();
+                  }}
+                />
+              ) : traceInfo.tab === CENTRE_INFO_TAB ? (
+                <CentreInfoPage onReturnFocus={returnFocus} />
+              ) : (
+                <TraceInfoPage onReturnFocus={returnFocus} />
+              )}
             </TabsContent>
           </div>
         ) : (
@@ -897,6 +923,7 @@ export function PropertiesPanel({
     </Tabs>
     </div>
     </PanelTooltipScope>
+    </CncInfoContext.Provider>
   );
 }
 

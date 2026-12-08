@@ -39,7 +39,8 @@ impl Builtin {
                 output_format: OutputFormat::Grbl,
                 work_area: DocumentSize::from_mm(300.0, 300.0),
                 z_travel: Length::from_mm(60.0),
-                // invariant: 12 000 is below 100 000
+                // invariant: 0 and 12 000 are below 100 000
+                spindle_min: Rpm::new(0).unwrap_or_else(|| unreachable!()),
                 spindle_max: Rpm::new(12_000).unwrap_or_else(|| unreachable!()),
                 max_rate: [rate; 3],
                 acceleration: [accel; 3],
@@ -88,7 +89,7 @@ mod tests {
         assert_eq!(v.output_format, OutputFormat::Grbl);
         assert_eq!(v.work_area, DocumentSize::from_mm(300.0, 300.0));
         assert_eq!(v.z_travel.as_mm(), 60.0);
-        assert_eq!(v.spindle_max.get(), 12_000);
+        assert_eq!((v.spindle_min.get(), v.spindle_max.get()), (0, 12_000));
         assert!(v.max_rate.iter().all(|r| r.get() == 500.0));
         assert!(v.acceleration.iter().all(|a| a.get() == 10.0));
         assert_eq!(v.safe_height.as_mm(), 5.0);

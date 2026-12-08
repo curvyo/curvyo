@@ -26,6 +26,8 @@ impl Session {
         self.refresh_material_numbers_for_save();
         self.refresh_fabric_links();
         self.refresh_cnc_tool_copies();
+        // The stored CNC material copies follow the library (`specs/hhhm-cnc-materials` criterion 9).
+        self.refresh_cnc_material_copies();
         let version = self.document.version();
         // A document of a shared workspace keeps its workspace and id (`specs/0095-workspace`
         // criterion 15); the records applied so far are in the file once it is written.

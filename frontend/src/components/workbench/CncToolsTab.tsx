@@ -1,11 +1,15 @@
 import { type KeyboardEvent, useState } from "react";
-import { BookmarkPlus, Copy, Plus, Trash2 } from "lucide-react";
+import { BookmarkPlus, CircleDot, Copy, Plus, Trash2 } from "lucide-react";
 
 import { LibrarySyncToggle } from "@/components/LibrarySyncToggle";
 import { EntryField } from "@/components/panel/EntryField";
 import { Button } from "@/components/ui/button";
+import { CncInfoButton } from "@/components/panel/CncInfo";
+import { PresetStrip } from "@/components/panel/PresetStrip";
+import { ToggleButton } from "@/components/ui/toggle-button";
 import { GLYPH, iconButtonClass, SECTION_HEADING } from "@/components/ui/looks";
-import { RenameField as RenameInput } from "@/components/ui/rename-field";
+import { armText, CncToolGlyph, ICON, KINDS, MUTED, RenameField, type ToolKind } from "@/components/workbench/cncTabParts";
+import { CncMaterialsGroup } from "@/components/workbench/CncMaterialsGroup";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { ManufacturingView, WorkbenchesApi } from "@/hooks/useWorkbenches";
 import type { CncFeedRow, CncTool } from "@/lib/cncView";
@@ -13,39 +17,6 @@ import type { LibrarySyncApi } from "@/lib/devicesApi";
 import { librarySyncOn } from "@/lib/librarySyncView";
 import { plainFeeds } from "@/lib/plainFeeds";
 import { unitGutter } from "@/lib/unitGutter";
-
-/** The tool kinds of the add bar, in its order, with their words (`0161` 18.5). */
-const KINDS = [
-  { kind: "flat", word: "Flat end mill", add: "Add flat end mill" },
-  { kind: "ball", word: "Ball end mill", add: "Add ball end mill" },
-  { kind: "v_bit", word: "V-bit", add: "Add V-bit" },
-  { kind: "drill", word: "Drill", add: "Add drill" },
-] as const;
-
-export type ToolKind = (typeof KINDS)[number]["kind"];
-
-/** The body outline of each kind's glyph: square, round, pointed or drill end (`0161` 18.5, 19.4). */
-const BODIES: Record<ToolKind, string> = {
-  flat: "5.25,6 10.75,6 10.75,15 5.25,15",
-  ball: "5.25,6 10.75,6 10.75,12.5 8,15 5.25,12.5",
-  v_bit: "5.25,6 10.75,6 8,15",
-  drill: "5.25,6 10.75,6 10.75,13 8,15 5.25,13",
-};
-
-/** A tool's glyph (`0161` 18.5, N25): the shank and the body of its kind, 16 grid, ink. */
-export function CncToolGlyph({ kind, size = 16 }: { kind: ToolKind; size?: number }) {
-  const body = BODIES[kind];
-  const flutes = kind === "v_bit" ? [] : kind === "flat" ? ["5.25,9 10.75,7", "5.25,13 10.75,11"] : ["5.25,9 10.75,7", "5.25,12 10.75,10"];
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" aria-hidden className="shrink-0">
-      <polygon points="6.25,1 9.75,1 9.75,6 6.25,6" />
-      <polygon points={body} />
-      {flutes.map((f) => (
-        <polyline key={f} points={f} strokeWidth={1} />
-      ))}
-    </svg>
-  );
-}
 
 /** The add bar (`0161` 18.5, N24): one 28 px glyph button per kind, one Tab stop, arrows move. */
 function ToolAddBar({ onAdd }: { onAdd: (kind: ToolKind) => void }) {
@@ -123,6 +94,19 @@ function field(
   );
 }
 
+/** The cells of the Flute form strip (`specs/hhhm-cnc-materials` UX 5): the short word, the full name as the tooltip. */
+const FLUTE_FORMS = [
+  { id: "straight", label: "Straight", tooltip: "Straight", content: "Straight" },
+  { id: "upcut", label: "Spiral upcut", tooltip: "Spiral upcut", content: "Upcut" },
+  { id: "downcut", label: "Spiral downcut", tooltip: "Spiral downcut", content: "Downcut" },
+];
+
+/** "2 flutes", "1 flute". */
+const flutesWord = (n: number) => `${n} ${n === 1 ? "flute" : "flutes"}`;
+
+/** The flute form's word on a built-in tool's plain line. */
+const formWord = (form: string | undefined) => (form === "upcut" ? "Spiral upcut" : form === "downcut" ? "Spiral downcut" : "Straight");
+
 /** Each field with the kinds that have it (`0161` 18.5, 19.4). */
 const FEED_KEYS = ["feed_mm_min", "plunge_mm_min", "rpm", "step_down_mm"] as const;
 
@@ -131,56 +115,12 @@ const TOOL_FIELDS: { label: string; unit: string; key: Exclude<keyof CncTool["nu
   { label: "Diameter", unit: "mm", key: "diameter_mm", kinds: ["flat", "ball", "v_bit", "drill"] },
   { label: "Cutting length", unit: "mm", key: "cutting_length_mm", kinds: ["v_bit"] },
   { label: "Tip", unit: "mm", key: "tip_mm", kinds: ["v_bit"] },
-  { label: "Flutes", unit: "", key: "flutes", kinds: ["flat", "ball"] },
+  { label: "Flutes", unit: "", key: "flutes", kinds: ["flat", "ball", "v_bit", "drill"] },
   { label: "Feed", unit: "mm/min", key: "feed_mm_min", kinds: ["flat", "ball", "v_bit"] },
   { label: "Plunge", unit: "mm/min", key: "plunge_mm_min", kinds: ["flat", "ball", "v_bit", "drill"] },
   { label: "Spindle", unit: "rpm", key: "rpm", kinds: ["flat", "ball", "v_bit", "drill"] },
   { label: "Step-down", unit: "mm", key: "step_down_mm", kinds: ["flat", "ball", "v_bit"] },
 ];
-
-/** The armed text, its name cut so it keeps 70 characters (`ux-notes.md` 20.1). */
-function armText(name: string): string {
-  const head = "Press again to delete ";
-  const tail = ". Pages keep their copy.";
-  const room = 70 - head.length - tail.length;
-  return `${head}${name.length > room ? `${name.slice(0, room - 1)}…` : name}${tail}`;
-}
-
-const ICON = iconButtonClass("plain", 24);
-const MUTED = "text-[11px] text-[var(--panel-muted-fg)]";
-
-/** A name typed in place, the shared rename field: Enter or leaving commits, Escape cancels
- * (`ux-notes.md` 20.1). `height` is the row's minus 4 px. */
-function RenameField({
-  name,
-  label,
-  height,
-  onDone,
-}: {
-  name: string;
-  label: string;
-  height: 20 | 24;
-  onDone: (text: string | null) => void;
-}) {
-  const [text, setText] = useState(name);
-  return (
-    <RenameInput
-      autoFocus
-      height={height}
-      aria-label={label}
-      maxLength={40}
-      value={text}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() => onDone(text)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") onDone(text);
-        if (e.key === "Escape") onDone(null);
-        e.stopPropagation();
-      }}
-      className="flex-1"
-    />
-  );
-}
 
 /**
  * The Tools tab of a CNC page (`0161` criteria 61 to 65, `ux-notes.md` 20): the maker's library,
@@ -307,10 +247,36 @@ export function CncToolsTab({ view, workbenches, library, onReturnFocus }: Famil
             {own ? (
               <div className="flex flex-wrap gap-1">
                 {TOOL_FIELDS.filter((f) => f.kinds.includes(kind) && !(FEED_KEYS as readonly string[]).includes(f.key)).map((f) =>
-                  field(f.key, f.label, f.unit, String(tool.numbers[f.key] ?? ""), 228, (text) => api.setTool(tool.id, f.key, text), onReturnFocus, added === tool.id && f.key === "diameter_mm"),
+                  // A V-bit and a drill store their flutes only when they are not 2 (criterion 6).
+                  field(f.key, f.label, f.unit, String(tool.numbers[f.key] ?? (f.key === "flutes" ? 2 : "")), 228, (text) => api.setTool(tool.id, f.key, text), onReturnFocus, added === tool.id && f.key === "diameter_mm"),
                 )}
+                {kind === "drill" ? null : (
+                  <div className="flex items-start gap-1">
+                    <PresetStrip
+                      label="Flute form"
+                      cells={FLUTE_FORMS}
+                      value={tool.numbers.flute_form ?? "straight"}
+                      onPress={(id) => api.setTool(tool.id, "flute_form", id)}
+                      onReturnFocus={onReturnFocus}
+                      width="w-[196px]"
+                    />
+                    <CncInfoButton entry="flute form" origin={`tool:${tool.id}:flute form`} />
+                  </div>
+                )}
+                {kind === "flat" ? (
+                  <ToggleButton
+                    icon={CircleDot}
+                    label="Centre cutting"
+                    pressed={tool.numbers.centre_cutting !== false}
+                    onPressedChange={(on) => api.setTool(tool.id, "centre_cutting", on ? "true" : "false")}
+                    onReturnFocus={onReturnFocus}
+                  />
+                ) : null}
               </div>
-            ) : null}
+            ) : (
+              <p className={MUTED}>{`${flutesWord(tool.numbers.flutes ?? 2)} · ${formWord(tool.numbers.flute_form)}${kind === "flat" ? " · Centre cutting" : ""}`}</p>
+            )}
+            {tool.result ? <p className={`${MUTED} whitespace-normal tabular-nums`}>{tool.result}</p> : null}
             <div className="flex flex-col gap-1">
               {/* One heading for the default feeds (UX review 2026-12 P3 32). */}
               <h4 className={`flex h-6 items-center ${SECTION_HEADING}`}>Feeds · Default</h4>
@@ -405,7 +371,7 @@ export function CncToolsTab({ view, workbenches, library, onReturnFocus }: Famil
     );
   };
   return (
-    <section aria-label="Tools" className="flex flex-col gap-2">
+    <section aria-label="Tools and materials" className="flex flex-col gap-3">
       {/* The panel header names the tab: no second "Tools" heading (UX review 2026-12 P3 26). */}
       <div className="flex items-center justify-end">
         <ToolAddBar
@@ -434,6 +400,7 @@ export function CncToolsTab({ view, workbenches, library, onReturnFocus }: Famil
           <span className={MUTED}>{tool.line2}</span>
         </div>
       ))}
+      <CncMaterialsGroup view={view} workbenches={workbenches} library={library} onReturnFocus={onReturnFocus} />
     </section>
   );
 }

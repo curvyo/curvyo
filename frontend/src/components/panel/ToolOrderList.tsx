@@ -1,7 +1,7 @@
 import { Group } from "lucide-react";
 import { type DragEvent, type KeyboardEvent, useRef, useState } from "react";
 
-import { CncToolGlyph, type ToolKind } from "@/components/workbench/CncToolsTab";
+import { CncToolGlyph, type ToolKind } from "@/components/workbench/cncTabParts";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import type { ToolOrder } from "@/lib/outputView";
 

@@ -486,7 +486,7 @@ cache keeps the decoded outlines, which are local, when a commit wrote only a pa
 places them again (`path_decode.rs`, `path_read_cache.rs`); `Document::object` returns a plain path
 from the last read while the document is at its version, so the release's stale-source check no
 longer decodes the selection. While a document is shared a move still writes every anchor (Frage
-3arh, default B), and costs what it cost before.
+3arh answered B, 2026-12-08), and costs what it cost before.
 
 `move_placement_cpu_time::the_cost_of_releasing_a_move_and_undoing_it`
 (`curvyo-editor-wasm/tests/move_placement_cpu_time.rs`, nightly `budget` binary, release, thread

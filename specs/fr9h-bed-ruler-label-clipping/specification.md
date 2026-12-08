@@ -1,6 +1,6 @@
 # Bed ruler labels stay inside the frame: tape numbers that would stick out are left out
 
-Status: Draft
+Status: Slice 1 built (PR #639); slice 2 Draft
 Priority: Should
 Origin: Customer (2026-12-07, with a screenshot of a laser page with its bed grid, translated: "on the laser with grid the last numbers stick out. That should not happen. Just leave them out. The grid may also need padding, adjustable separately for all sides."). Slice 2 (padding) is only a "possibly" of the customer and waits for Frage 9xq3. Related: `0102` criterion 17 (the tapes, Done, PR #313), `0015` criterion 7 (the same rule for the canvas rulers), `0090` (origin corner).
 

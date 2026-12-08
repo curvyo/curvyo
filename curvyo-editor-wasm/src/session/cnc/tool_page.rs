@@ -4,7 +4,7 @@
 
 use curvyo_cnc_core::{
     DEFAULT_TOOL_ID, MATERIAL_FIELD, PROCESS_ID, TOOLS_FIELD, Tool, builtin_tool, builtin_tools,
-    no_feeds_text, read_tools, write_tools,
+    read_tools, write_tools,
 };
 use curvyo_document_core::{ManufacturingSnapshot, NodeId};
 use serde_json::Value;
@@ -79,35 +79,33 @@ impl CncPage {
         }
         ids
     }
+}
 
-    /// The warn checks of the page's Material (criterion 64): one line per used tool without a
-    /// row of it, and one per used tool whose spindle speed is over the machine's maximum
-    /// (CN22, finding 2; Proposal).
-    pub(in crate::session) fn tool_checks(&self) -> Vec<String> {
-        let mut out = Vec::new();
-        let max = self.copy.values.spindle_max;
-        for id in self.used_tool_ids() {
-            let tool = self.tool(&id);
-            if let Some(material) = &self.material
-                && tool.for_material(Some(material)).1
-            {
-                out.push(no_feeds_text(&tool.name(), material));
-            }
-            if tool.rpm > max {
-                out.push(format!(
-                    "{} runs at {} rpm, over the machine's {} rpm.",
-                    tool.name(),
-                    tool.rpm.get(),
-                    max.get()
-                ));
-            }
-        }
-        out
-    }
+/// "= 24,000 rpm, 2,943 mm/min on MDF / HDF at 25 %": what the page's CNC material gives `tool`
+/// (`specs/hhhm-cnc-materials` criterion 5, UX 5); `None` while the tool's own row or the Default
+/// numbers apply.
+fn material_result(tool: &Tool, page: &CncPage) -> Option<String> {
+    let material = page.cnc_material.as_ref()?;
+    let numbers = page.numbers_of(&tool.id);
+    (numbers.source == curvyo_cnc_core::NumberSource::Material).then(|| {
+        format!(
+            "= {} rpm, {} mm/min on {} at {} %",
+            super::view_json::grouped(numbers.tool.rpm.get()),
+            super::view_json::grouped(super::material_view::whole(
+                if tool.kind == curvyo_cnc_core::ToolKind::Drill {
+                    numbers.tool.plunge
+                } else {
+                    numbers.tool.feed
+                }
+            )),
+            material.name,
+            page.safe_range.get()
+        )
+    })
 }
 
 /// One Tools tab row (`ux-notes.md` 20.1): `section` is `builtin`, `own` or `project`.
-fn tool_row(tool: &Tool, section: &str) -> Value {
+fn tool_row(tool: &Tool, section: &str, page: &CncPage) -> Value {
     let feeds: Vec<Value> = tool.feeds.iter().map(|r| r.to_json(tool.kind)).collect();
     serde_json::json!({
         "id": tool.id,
@@ -116,6 +114,7 @@ fn tool_row(tool: &Tool, section: &str) -> Value {
         "numbers": tool.to_json(),
         "section": section,
         "feeds": feeds,
+        "result": material_result(tool, page),
     })
 }
 
@@ -126,17 +125,17 @@ impl Session {
         let library = &self.manufacturing.cnc.tools;
         let mut rows: Vec<Value> = builtin_tools()
             .iter()
-            .map(|t| tool_row(t, "builtin"))
+            .map(|t| tool_row(t, "builtin", page))
             .collect();
         rows.extend(
             library
                 .sorted()
                 .into_iter()
-                .map(|t| tool_row(&t.tool, "own")),
+                .map(|t| tool_row(&t.tool, "own", page)),
         );
         for copy in &page.copies {
             if library.find(&copy.id).is_none() && !curvyo_cnc_core::is_builtin_tool(&copy.id) {
-                rows.push(tool_row(copy, "project"));
+                rows.push(tool_row(copy, "project", page));
             }
         }
         rows.extend(library.skipped.iter().map(|s| {
@@ -164,16 +163,6 @@ impl Session {
             "value": page.material.as_deref().unwrap_or(curvyo_cnc_core::DEFAULT_MATERIAL),
             "names": names,
         }))
-    }
-
-    /// Sets `page`'s tools to the ones its operations run with (criteria 64, 65): the library,
-    /// the stored copies and the built-ins, each with its row of the page's Material.
-    pub(in crate::session) fn resolve_cnc_tools(&self, page: &mut CncPage) {
-        let material = page.material.as_deref();
-        page.tools = page_tools(&self.manufacturing.cnc.tools, &page.copies)
-            .into_iter()
-            .map(|t| t.for_material(material).0)
-            .collect();
     }
 
     /// The stored copies of every CNC page follow the library (`adrs.md` CN24, L5): a copy the

@@ -21,6 +21,7 @@ const OUTPUT_FORMAT: &str = "output_format";
 const WIDTH: &str = "work_width_mm";
 const HEIGHT: &str = "work_height_mm";
 const Z_TRAVEL: &str = "z_travel_mm";
+const SPINDLE_MIN: &str = "spindle_min_rpm";
 const SPINDLE_MAX: &str = "spindle_max_rpm";
 const MAX_RATE: &str = "max_rate_mm_min";
 const ACCELERATION: &str = "acceleration_mm_s2";
@@ -97,6 +98,28 @@ fn triple<T>(value: &Value, make: fn(f64) -> Option<T>) -> Option<[T; 3]> {
     Some([out.next()??, out.next()??, out.next()??])
 }
 
+/// Reads the spindle range of a copy into `v`: the maximum, then the minimum, which reads 0 when it
+/// is absent or above the maximum (`specs/hhhm-cnc-materials` criterion 20); how many values were
+/// damaged.
+fn read_spindle(stored: &Map<String, Value>, v: &mut CncValues) -> usize {
+    let mut damaged = 0;
+    if let Some(value) = stored.get(SPINDLE_MAX) {
+        match value.as_u64().and_then(Rpm::new) {
+            Some(max) => v.spindle_max = max,
+            None => damaged += 1,
+        }
+    }
+    v.spindle_min = Rpm::new(0).unwrap_or(v.spindle_max);
+    if let Some(value) = stored.get(SPINDLE_MIN) {
+        let max = v.spindle_max;
+        match value.as_u64().and_then(Rpm::new).filter(|r| *r <= max) {
+            Some(min) => v.spindle_min = min,
+            None => damaged += 1,
+        }
+    }
+    damaged
+}
+
 /// The copy `stored` holds; no copy reads as the default built-in. A damaged value reads as the
 /// built-in's (the copy's own built-in when its id names one), counted.
 #[must_use]
@@ -110,7 +133,7 @@ pub fn read_copy(stored: Option<&Map<String, Value>>) -> CopyRead {
     };
     let id = stored.get(ID).and_then(Value::as_str).map(str::to_owned);
     let mut v = id.as_deref().and_then(builtin).unwrap_or(default).values;
-    let mut damaged = 0;
+    let mut damaged = read_spindle(stored, &mut v);
     let mut take = |key: &str, ok: &mut dyn FnMut(&Value) -> bool| {
         if let Some(value) = stored.get(key)
             && !ok(value)
@@ -140,12 +163,6 @@ pub fn read_copy(stored: Option<&Map<String, Value>>) -> CopyRead {
     v.work_area = DocumentSize::from_mm(width.as_mm(), height.as_mm());
     take(Z_TRAVEL, &mut |x| {
         mm_in(x, Z_TRAVEL_MM).map(|l| v.z_travel = l).is_some()
-    });
-    take(SPINDLE_MAX, &mut |x| {
-        x.as_u64()
-            .and_then(Rpm::new)
-            .map(|r| v.spindle_max = r)
-            .is_some()
     });
     take(MAX_RATE, &mut |x| {
         triple(x, FeedMmMin::new).map(|r| v.max_rate = r).is_some()
@@ -211,6 +228,7 @@ pub fn write_copy(copy: &CncCopy) -> Map<String, Value> {
     map.insert(WIDTH.to_owned(), Value::from(v.work_area.width.as_mm()));
     map.insert(HEIGHT.to_owned(), Value::from(v.work_area.height.as_mm()));
     map.insert(Z_TRAVEL.to_owned(), Value::from(v.z_travel.as_mm()));
+    map.insert(SPINDLE_MIN.to_owned(), Value::from(v.spindle_min.get()));
     map.insert(SPINDLE_MAX.to_owned(), Value::from(v.spindle_max.get()));
     map.insert(
         MAX_RATE.to_owned(),
@@ -279,5 +297,27 @@ mod tests {
         assert_eq!(read.copy.values.change.plate.get(), 10.0);
         assert_eq!(read.copy.values.safe_height.as_mm(), 5.0);
         assert_eq!(read.copy.values.max_rate[0].get(), 500.0);
+    }
+
+    /// `specs/hhhm-cnc-materials` criterion 20: a copy without a spindle minimum reads 0, one above
+    /// the maximum reads 0 and is counted.
+    #[test]
+    fn a_missing_spindle_minimum_reads_0_and_one_above_the_maximum_reads_0_counted() {
+        let mut copy = CncCopy::of(&GENERIC_GRBL_ROUTER.profile());
+        copy.values.spindle_min = Rpm::new(2_000).unwrap();
+        let mut stored = write_copy(&copy);
+        assert_eq!(
+            read_copy(Some(&stored)),
+            CopyRead {
+                copy: copy.clone(),
+                damaged: 0
+            }
+        );
+        stored.insert(SPINDLE_MIN.to_owned(), Value::from(12_001));
+        let read = read_copy(Some(&stored));
+        assert_eq!((read.copy.values.spindle_min.get(), read.damaged), (0, 1));
+        stored.remove(SPINDLE_MIN);
+        let read = read_copy(Some(&stored));
+        assert_eq!((read.copy.values.spindle_min.get(), read.damaged), (0, 0));
     }
 }

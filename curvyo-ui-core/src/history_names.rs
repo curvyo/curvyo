@@ -176,6 +176,8 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("remove_tool", "Remove tool"),
     // `specs/0161-cnc-output` slice 5: the page's Material and Save to library.
     ("use_cnc_material", "Use material"),
+    // `specs/hhhm-cnc-materials` criterion 12: the page's Safe range position.
+    ("cnc_safe_range", "Safe range"),
     // `specs/0161-cnc-output` slice 11: the page's stock.
     ("cnc_stock", "Stock"),
     ("edit_cnc_stock", "Edit stock"),

@@ -50,6 +50,7 @@ impl Session {
             .map(str::to_owned)
             .or_else(|| self.manufacturing.embroidery.fabrics.text(id))
             .or_else(|| self.manufacturing.plotter.materials.text(id))
+            .or_else(|| self.manufacturing.cnc.materials.text(id))
     }
 
     /// The name of the material record `id` of any family, for its notice.
@@ -64,6 +65,10 @@ impl Session {
             })
             .or_else(|| {
                 let material = self.manufacturing.plotter.materials.find(id)?;
+                Some(material.name.clone())
+            })
+            .or_else(|| {
+                let material = self.manufacturing.cnc.materials.find(id)?;
                 Some(material.name.clone())
             })
     }
@@ -83,6 +88,13 @@ impl Session {
                 curvyo_cutter_core::read_material_record(&record_file_name(id), text)
             {
                 self.manufacturing.plotter.materials.put(material);
+            }
+        } else if curvyo_cnc_core::is_cnc_material_record(text) {
+            if let Ok(material) =
+                curvyo_cnc_core::read_cnc_material_record(&record_file_name(id), text)
+            {
+                self.manufacturing.cnc.materials.put(material);
+                self.refresh_cnc_material_copies();
             }
         } else {
             self.materials.library_mut().restore(id, Some(text));
@@ -112,6 +124,9 @@ impl Session {
             }
             LibraryKind::Material if curvyo_cutter_core::is_cutter_material_record(text) => {
                 curvyo_cutter_core::merge_cutter_material_record(id, text, local)
+            }
+            LibraryKind::Material if curvyo_cnc_core::is_cnc_material_record(text) => {
+                curvyo_cnc_core::merge_cnc_material_record(id, text, local)
             }
             LibraryKind::Material => merge_material_record(id, text, local),
             LibraryKind::GeneratorPreset => merge_preset_record(id, text, local),
@@ -179,6 +194,19 @@ impl Session {
                         material.name = name.chars().take(60).collect();
                         (
                             curvyo_cutter_core::write_material_record(&material),
+                            Some(name),
+                        )
+                    }
+                    Err(_) => (loser.to_owned(), None),
+                }
+            }
+            LibraryKind::Material if curvyo_cnc_core::is_cnc_material_record(loser) => {
+                match curvyo_cnc_core::read_cnc_material_record(&file, loser) {
+                    Ok(mut material) => {
+                        let name = texts::conflict_copy_name(&material.name);
+                        material.name = name.chars().take(40).collect();
+                        (
+                            curvyo_cnc_core::write_cnc_material_record(&material),
                             Some(name),
                         )
                     }

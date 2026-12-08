@@ -1,0 +1,16 @@
+{
+  "format_version": 3,
+  "id": "1a1c2e3f-4b5d-4e6f-8a9b-0c1d2e3f4a5b",
+  "kind": "cnc",
+  "modified": 1764500000000,
+  "tool": {
+    "diameter_mm": 3.175,
+    "feed_mm_min": 800.0,
+    "flute_form": "helical",
+    "flutes": 2,
+    "kind": "flat",
+    "plunge_mm_min": 300.0,
+    "rpm": 12000,
+    "step_down_mm": 1.0
+  }
+}

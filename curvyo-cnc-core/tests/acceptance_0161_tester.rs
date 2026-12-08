@@ -138,7 +138,7 @@ fn remove_key(value: &mut Value, key: &str) {
 #[test]
 fn c132_newer_format_than_this_build_is_refused() {
     let mut json = parse(&write_tool_record(&record(vbit_with(12.7))));
-    json["format_version"] = Value::from(3);
+    json["format_version"] = Value::from(4);
     let err = read_tool_record(&record_file_name(ID), &json.to_string()).unwrap_err();
     assert!(matches!(err, ToolError::Newer));
 }

@@ -144,6 +144,10 @@ impl Session {
                 curvyo_cutter_core::write_material_record(material),
             ));
         }
+        // And the CNC materials (`specs/hhhm-cnc-materials` criterion 11).
+        for (id, text) in self.manufacturing.cnc.materials.texts() {
+            items.push((LibraryKind::Material, id, text));
+        }
         // And the CNC tools in their own map (`0161` criterion 67, CN23).
         for (id, text) in self.manufacturing.cnc.tools.texts() {
             items.push((LibraryKind::Tool, id, text));
@@ -482,7 +486,7 @@ impl Session {
 
     /// A deleted synced item (criterion 11): the local record goes with its photos and retired
     /// test ids, through the existing host write paths.
-    fn library_removed(&mut self, kind: LibraryKind, id: &str) {
+    pub(in crate::session) fn library_removed(&mut self, kind: LibraryKind, id: &str) {
         let name = self.library_arrival_name(kind, id);
         let gone = match kind {
             LibraryKind::Machine => {
@@ -517,7 +521,8 @@ impl Session {
             }
             LibraryKind::Material
                 if self.manufacturing.embroidery.fabrics.remove(id)
-                    || self.manufacturing.plotter.materials.remove(id) =>
+                    || self.manufacturing.plotter.materials.remove(id)
+                    || self.manufacturing.cnc.materials.remove(id) =>
             {
                 self.materials
                     .queue(MaterialWrite::Remove { id: id.to_owned() });

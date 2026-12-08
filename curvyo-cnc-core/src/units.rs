@@ -255,6 +255,140 @@ impl Flutes {
     }
 }
 
+/// A cutting speed in whole metres per minute, 1 to 2 000 (CM2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CuttingSpeed(u16);
+
+impl CuttingSpeed {
+    /// The smallest value.
+    pub const MIN: u16 = 1;
+    /// The largest value.
+    pub const MAX: u16 = 2_000;
+
+    /// `n` when it is 1 to 2 000.
+    #[must_use]
+    pub fn new(n: u64) -> Option<Self> {
+        u16::try_from(n)
+            .ok()
+            .filter(|n| (Self::MIN..=Self::MAX).contains(n))
+            .map(Self)
+    }
+
+    /// The value.
+    #[must_use]
+    pub const fn get(self) -> u16 {
+        self.0
+    }
+}
+
+/// A feed per tooth in whole micrometres per tooth and turn, 1 to 2 000 (0.001 to 2 mm,
+/// `specs/hhhm-cnc-materials` criterion 1, `adrs.md` MR2); also called chip load.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct FeedPerTooth(u16);
+
+impl FeedPerTooth {
+    /// The smallest value in micrometres.
+    pub const MIN: u16 = 1;
+    /// The largest value in micrometres.
+    pub const MAX: u16 = 2_000;
+
+    /// `mm` when it is a whole number of micrometres (three decimals, within 1e-6 um of one)
+    /// from 0.001 to 2.
+    #[must_use]
+    pub fn from_mm(mm: f64) -> Option<Self> {
+        let um = mm * 1_000.0;
+        let whole = um.round();
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        // invariant: checked to lie within 1 to 2 000 first
+        ((um - whole).abs() < 1e-6
+            && (f64::from(Self::MIN)..=f64::from(Self::MAX)).contains(&whole))
+        .then_some(Self(whole as u16))
+    }
+
+    /// `um` when it lies within 1 to 2 000.
+    #[must_use]
+    pub fn from_um(um: u64) -> Option<Self> {
+        u16::try_from(um)
+            .ok()
+            .filter(|n| (Self::MIN..=Self::MAX).contains(n))
+            .map(Self)
+    }
+
+    /// The value in micrometres.
+    #[must_use]
+    pub const fn um(self) -> u16 {
+        self.0
+    }
+
+    /// The value in nanometres.
+    #[must_use]
+    pub const fn nm(self) -> i64 {
+        self.0 as i64 * 1_000
+    }
+
+    /// The value in mm.
+    #[must_use]
+    pub fn mm(self) -> f64 {
+        f64::from(self.0) / 1_000.0
+    }
+}
+
+/// A validated pair `min <= max` of one unit: the range a material holds (criterion 1). Two
+/// concrete uses, `Span<CuttingSpeed>` and `Span<FeedPerTooth>`, justify the generic.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Span<T> {
+    min: T,
+    max: T,
+}
+
+impl<T: Copy + PartialOrd> Span<T> {
+    /// The pair when `min` is at most `max`.
+    #[must_use]
+    pub fn new(min: T, max: T) -> Option<Self> {
+        (min <= max).then_some(Self { min, max })
+    }
+
+    /// The lower end.
+    #[must_use]
+    pub const fn min(&self) -> T {
+        self.min
+    }
+
+    /// The upper end.
+    #[must_use]
+    pub const fn max(&self) -> T {
+        self.max
+    }
+}
+
+/// The safe-range position: a whole percent from 0 to 100 (criterion 12). The slider moves in steps
+/// of 5; a typed whole percent is kept as typed (UX D4, M7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SafeRange(u8);
+
+impl SafeRange {
+    /// A page's position until it is moved: 25 % (Frage 16j2 A).
+    pub const DEFAULT: Self = Self(25);
+
+    /// `n` when it is 0 to 100.
+    #[must_use]
+    pub fn new(n: u64) -> Option<Self> {
+        u8::try_from(n).ok().filter(|n| *n <= 100).map(Self)
+    }
+
+    /// The position in percent.
+    #[must_use]
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+}
+
+impl Default for SafeRange {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

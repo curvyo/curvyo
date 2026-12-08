@@ -1140,7 +1140,21 @@ impl DocumentVersion {
 /// open): not six finite numbers within ±1e7, not invertible, or a linear part on a Bézier or
 /// B-spline path that is not the identity within 1e-12. Goldens: `path_placement_v105.curvyo`,
 /// `path_placement_damaged_v105.curvyo`.
-pub const CURRENT_FORMAT_VERSION: u32 = 105;
+///
+/// Version 106 (`specs/hhhm-cnc-materials` criteria 12, 20, `adrs.md` MR11, MR12; **the number is
+/// the next free one at merge**): a CNC page's process registers `x.curvyo.cnc.material_copy`
+/// `{ id, name, modified, cutting_m_min, fz_mm, note }` (a copy of the CNC material its Material
+/// pick names; absent: no CNC material) and `x.curvyo.cnc.safe_range` (a whole percent, absent
+/// reads 25), the operation settings `rpm` and `safe_range_pct`, the tool copies' `flutes` of a
+/// V-bit and a drill, `flute_form` and `centre_cutting`, and the profile copy's `spindle_min_rpm`.
+/// Opaque here and read by the CNC extension. A build that stops at 105 ignores the keys and would
+/// write other S, F and pass depths, so this build's files are refused there by version; a file
+/// of 105 or lower opens and exports unchanged. Damage (read by the extension): a copy without an
+/// id, a name or valid ranges is ignored, a safe range that is no whole percent from 0 to 100
+/// reads 25, an unknown flute form reads Straight, a spindle minimum above the maximum reads 0,
+/// each with a notice; nothing is rewritten on read. Goldens (in `curvyo-editor-wasm`):
+/// `cnc_page_v106.curvyo`, `cnc_page_damaged_v106.curvyo`.
+pub const CURRENT_FORMAT_VERSION: u32 = 106;
 
 /// How many decoded container values a document's Loro state keeps for reads (Loro's default is
 /// 2048). A project of 26 000 nodes has more containers than that, and a read of every object

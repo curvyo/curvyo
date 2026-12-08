@@ -267,7 +267,8 @@ impl Session {
                         .iter()
                         .filter(|t| matches!(t, OwnMillTabs::Damaged))
                         .count();
-                let tool = page.tool(&settings.tool).clone();
+                // Its numbers at its own safe-range position, a typed spindle speed over them.
+                let tool = page.operation_numbers(&settings).tool;
                 operations.push(JobOperation {
                     settings,
                     tool,
@@ -420,12 +421,14 @@ impl Session {
 }
 
 /// Whether operation numbers `next` move the same paths as `held`: equal but for the feeds,
-/// the spindle speed, the tool's name and its material rows (a row's step-down reaches the job
+/// the spindle speed, the safe-range position, the tool's name and its material rows (a row's step-down reaches the job
 /// through the tool's own).
 fn same_numbers(held: &JobOperationNumbers, next: &JobOperationNumbers) -> bool {
     let (mut settings, mut tool) = next.clone();
     settings.feed = held.0.feed;
     settings.plunge = held.0.plunge;
+    settings.rpm = held.0.rpm;
+    settings.safe_range = held.0.safe_range;
     tool.feed = held.1.feed;
     tool.plunge = held.1.plunge;
     tool.rpm = held.1.rpm;
@@ -489,6 +492,7 @@ fn refed(job: &CncJob, operations: &[JobOperation]) -> CncJob {
         reports: job.reports.clone(),
         runs,
         drills: job.drills.clone(),
+        speeds: operations.iter().map(|op| op.tool.rpm).collect(),
     }
 }
 

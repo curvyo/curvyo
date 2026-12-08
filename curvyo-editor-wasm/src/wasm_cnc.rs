@@ -102,6 +102,52 @@ impl WasmSession {
         self.session.set_cnc_material(name)
     }
 
+    /// The CNC page's Material pick: `name` of the CNC material `id` (empty for a tool row's
+    /// name or Default), one step "Use material"; whether it changed.
+    pub fn use_cnc_material(&mut self, name: &str, id: &str) -> bool {
+        self.session.use_cnc_material(name, id)
+    }
+
+    /// The CNC page's Safe range in whole percent, one step "Safe range"; whether it changed.
+    pub fn set_cnc_safe_range(&mut self, percent: u32) -> bool {
+        self.session.set_cnc_safe_range(percent)
+    }
+
+    /// "New material" of the Materials group; the new id, empty when nothing changed.
+    pub fn add_cnc_material(&mut self, random: &[u8]) -> String {
+        self.session
+            .add_cnc_material(sixteen(random))
+            .unwrap_or_default()
+    }
+
+    /// F2 on own material `id`; the message, empty when it read.
+    pub fn rename_cnc_material(&mut self, id: &str, name: &str) -> String {
+        message(self.session.rename_cnc_material(id, name))
+    }
+
+    /// A field of own material `id` (`cutting_min`, `cutting_max`, `fz_min`, `fz_max`, `note`, or
+    /// a whole range as `cutting` or `fz` with "min:max"); the range text, empty when it read.
+    pub fn edit_cnc_material(&mut self, id: &str, field: &str, text: &str) -> String {
+        message(self.session.edit_cnc_material(id, field, text))
+    }
+
+    /// Duplicate (Ctrl+D) of a listed material; the new id, empty when nothing changed.
+    pub fn duplicate_cnc_material(&mut self, id: &str, random: &[u8]) -> String {
+        self.session
+            .duplicate_cnc_material(id, sixteen(random))
+            .unwrap_or_default()
+    }
+
+    /// The armed trash of own material `id`; whether it was deleted.
+    pub fn remove_cnc_material(&mut self, id: &str) -> bool {
+        self.session.remove_cnc_material(id)
+    }
+
+    /// Save to library of the page's copy `id`; whether it was added.
+    pub fn save_cnc_material_to_library(&mut self, id: &str) -> bool {
+        self.session.save_cnc_material_to_library(id)
+    }
+
     /// The Stock switch of the active CNC page (`specs/0161-cnc-output` criterion 124), one
     /// step "Stock". Whether it changed.
     pub fn set_cnc_stock(&mut self, on: bool) -> bool {

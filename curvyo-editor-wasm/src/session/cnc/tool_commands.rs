@@ -4,8 +4,8 @@
 //! (`0028` criterion 32).
 
 use curvyo_cnc_core::{
-    DEFAULT_MATERIAL, FeedRow, LibraryTool, MATERIAL_FIELD, MAX_FEED_ROWS, Rpm, Tool, ToolKind,
-    builtin_tool, read_tool_record, tool_name,
+    FeedRow, LibraryTool, MAX_FEED_ROWS, Rpm, Tool, ToolKind, builtin_tool, read_tool_record,
+    tool_name,
 };
 use curvyo_document_core::{Direction, MachineStep, NodeId};
 use curvyo_laser_core::new_record_id;
@@ -24,8 +24,6 @@ const RENAME_TOOL: &str = "Rename tool";
 const DUPLICATE_TOOL: &str = "Duplicate tool";
 const DELETE_TOOL: &str = "Delete tool";
 const SAVE_TO_LIBRARY: &str = "Save to library";
-const USE_MATERIAL: &str = "Use material";
-const USE_MATERIAL_LABEL: &str = "use_cnc_material";
 const SAVE_TO_LIBRARY_LABEL: &str = "save_tool_to_library";
 
 /// The page writes of Save to library of a tool that is no record: the page, its operations'
@@ -314,31 +312,10 @@ impl Session {
         Some(new)
     }
 
-    /// The page's Material pick (criterion 64): `name` (empty or "Default" for Default), one step
-    /// "Use material". Whether it changed.
+    /// The page's Material pick of a tool row name (criterion 64): `name` (empty or "Default" for
+    /// Default), one step "Use material". Whether it changed.
     pub fn set_cnc_material(&mut self, name: &str) -> bool {
-        let Some(page) = self.active_cnc() else {
-            return false;
-        };
-        let name = name.trim();
-        let value = (!name.is_empty() && !name.eq_ignore_ascii_case(DEFAULT_MATERIAL))
-            .then(|| Value::from(name));
-        if value.as_ref().and_then(Value::as_str) == page.material.as_deref() {
-            return false;
-        }
-        // A register write touches no node: the drawing is not read again (criterion 70 (b)).
-        self.recording_named(USE_MATERIAL.to_owned(), |this| {
-            this.keeping_read(|this| {
-                this.document
-                    .set_process_register(
-                        page.id,
-                        MATERIAL_FIELD,
-                        value.as_ref(),
-                        USE_MATERIAL_LABEL,
-                    )
-                    .unwrap_or(false)
-            })
-        })
+        self.use_cnc_material(name, "")
     }
 
     /// The tool records of an undone or redone Tools-tab step written back, each when it still

@@ -48,7 +48,7 @@ const fn output_label(tab: PanelTab) -> &'static str {
     match tab {
         PanelTab::Materials => "Materials",
         PanelTab::Fixtures => "Fixtures",
-        PanelTab::Tools => "Tools",
+        PanelTab::Tools => "Tools and materials",
         PanelTab::Fabrics => "Fabrics",
         PanelTab::Machines => "Machines",
         _ => "Operations",

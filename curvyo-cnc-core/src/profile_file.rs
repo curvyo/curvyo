@@ -14,10 +14,13 @@ use crate::profile::{CncProfile, CncValues};
 use crate::tool_change::ToolChange;
 use crate::units::{AccelMmS2, FeedMmMin, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
 
-/// The record format this build writes: 12, with the dialects' output formats
-/// (`specs/0161-cnc-output` criterion 93, `adrs.md` CN38; 11 added the tool change and probe
+/// The record format this build writes: 13, with the spindle minimum
+/// (`specs/hhhm-cnc-materials` criterion 10, `adrs.md` MR9; 12 added the dialects' output formats,
+/// `specs/0161-cnc-output` criterion 93, `adrs.md` CN38; 11 added the tool change and probe
 /// values, 10 the fixture sets; ADR 0097 §4: a family's version moves on its own).
-pub const RECORD_FORMAT_VERSION: u64 = 12;
+pub const RECORD_FORMAT_VERSION: u64 = 13;
+/// The first record format with the spindle minimum.
+const SPINDLE_MIN_FORMAT: u64 = 13;
 /// The first record format with the tool change and probe values (criterion 82).
 const CHANGE_FORMAT: u64 = 11;
 
@@ -59,6 +62,9 @@ struct RecordJson {
     output_format: String,
     work_area_mm: AreaJson,
     z_travel_mm: f64,
+    /// From format 13 on; in an earlier record it is an unknown key and the minimum reads 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    spindle_min_rpm: Option<u64>,
     spindle_max_rpm: u64,
     max_rate_mm_min: [f64; 3],
     acceleration_mm_s2: [f64; 3],
@@ -127,6 +133,11 @@ struct ConnectionJson {
 
 fn values_of(json: RecordJson, version: u64) -> Option<(String, i64, CncValues)> {
     let change = json.change(version)?;
+    let spindle_min = match (version >= SPINDLE_MIN_FORMAT, json.spindle_min_rpm) {
+        (true, Some(rpm)) => Rpm::new(rpm)?,
+        (false, None) => Rpm::new(0)?,
+        _ => return None,
+    };
     let rates = json.max_rate_mm_min.map(FeedMmMin::new);
     let accels = json.acceleration_mm_s2.map(AccelMmS2::new);
     let values = CncValues {
@@ -134,6 +145,7 @@ fn values_of(json: RecordJson, version: u64) -> Option<(String, i64, CncValues)>
         output_format: OutputFormat::parse(&json.output_format)?,
         work_area: DocumentSize::from_mm(json.work_area_mm.width, json.work_area_mm.height),
         z_travel: Length::from_mm(json.z_travel_mm),
+        spindle_min,
         spindle_max: Rpm::new(json.spindle_max_rpm)?,
         max_rate: [rates[0]?, rates[1]?, rates[2]?],
         acceleration: [accels[0]?, accels[1]?, accels[2]?],
@@ -154,11 +166,12 @@ fn values_of(json: RecordJson, version: u64) -> Option<(String, i64, CncValues)>
 ///
 /// # Errors
 /// [`RecordError::OtherFamily`] for a record of another known family; [`RecordError::Newer`] for
-/// a `format_version` above 12 or an unknown `kind`; [`RecordError::Damaged`] for a text over
+/// a `format_version` above 13 or an unknown `kind`; [`RecordError::Damaged`] for a text over
 /// 256 KiB, a format below 9, a JSON or type error, a missing or unknown key (`fixture_sets` in a
 /// format 9 record), an unknown spelling, a value out of its range, an id that differs from the
 /// file name, invalid values or damaged fixture sets (as a laser record's), a change key below
-/// format 11 or a missing one from it. A format 9 record holds no sets; a record below 11 reads
+/// format 11 or a missing one from it, a spindle minimum below format 13, a missing one from it or
+/// one above the maximum. A format 9 record holds no sets; a record below 11 reads
 /// as Probe off, Spin-up 3 s and Change height 30 mm held to the Z travel. `read_sets` reads the sets. Nothing is written.
 pub fn read_record(
     file_name: &str,
@@ -212,6 +225,7 @@ pub fn write_record(profile: &CncProfile, write_sets: WriteSets) -> String {
             height: v.work_area.height.as_mm(),
         },
         z_travel_mm: v.z_travel.as_mm(),
+        spindle_min_rpm: Some(u64::from(v.spindle_min.get())),
         spindle_max_rpm: u64::from(v.spindle_max.get()),
         max_rate_mm_min: v.max_rate.map(FeedMmMin::get),
         acceleration_mm_s2: v.acceleration.map(AccelMmS2::get),
@@ -321,7 +335,7 @@ mod tests {
         let mut profile = user();
         profile.fixture_sets = sets();
         let text = write_text(&profile);
-        assert!(text.contains("\"format_version\": 12"), "{text}");
+        assert!(text.contains("\"format_version\": 13"), "{text}");
         let read = read_text(&record_file_name(ID), &text).unwrap();
         assert_eq!(read.fixture_sets, profile.fixture_sets);
         assert_eq!(write_text(&read), text);
@@ -330,6 +344,7 @@ mod tests {
         nine["format_version"] = 9.into();
         let fields = nine.as_object_mut().unwrap();
         let _ = fields.remove("fixture_sets");
+        let _ = fields.remove("spindle_min_rpm");
         for key in CHANGE_KEYS {
             let _ = fields.remove(key);
         }
@@ -375,6 +390,7 @@ mod tests {
             "a change key below format 11"
         );
         let fields = ten.as_object_mut().unwrap();
+        let _ = fields.remove("spindle_min_rpm");
         for key in CHANGE_KEYS {
             let _ = fields.remove(key);
         }
@@ -393,16 +409,53 @@ mod tests {
     }
 
     #[test]
-    fn a_record_writes_format_12_of_kind_cnc_and_reads_back() {
+    fn a_record_writes_format_13_of_kind_cnc_and_reads_back() {
         let mut profile = user();
         profile.values.output_format = OutputFormat::LinuxCnc;
         let text = write_text(&profile);
-        assert!(text.contains("\"format_version\": 12"), "{text}");
+        assert!(text.contains("\"format_version\": 13"), "{text}");
         assert!(text.contains("\"output_format\": \"linuxcnc\""), "{text}");
         assert!(text.contains("\"kind\": \"cnc\""));
         let read = read_text(&record_file_name(ID), &text).unwrap();
         assert_eq!(read, profile);
         assert_eq!(write_text(&read), text);
+    }
+
+    /// `specs/hhhm-cnc-materials` criterion 10: format 13 holds the spindle minimum; an earlier
+    /// record reads 0 and refuses the key; a minimum above the maximum is damage; equal is fine.
+    #[test]
+    fn c10_format_13_holds_the_spindle_minimum_and_earlier_records_read_0() {
+        let mut profile = user();
+        profile.values.spindle_min = Rpm::new(2_000).unwrap();
+        profile.values.spindle_max = Rpm::new(24_000).unwrap();
+        let text = write_text(&profile);
+        assert!(text.contains("\"spindle_min_rpm\": 2000"), "{text}");
+        let name = record_file_name(ID);
+        assert_eq!(read_text(&name, &text).unwrap(), profile);
+        let twelve = text.replace("\"format_version\": 13", "\"format_version\": 12");
+        assert_eq!(
+            read_text(&name, &twelve),
+            Err(RecordError::Damaged),
+            "the key below 13"
+        );
+        let without = twelve.replace("  \"spindle_min_rpm\": 2000,\n", "");
+        assert_eq!(
+            read_text(&name, &without).unwrap().values.spindle_min.get(),
+            0
+        );
+        let missing = text.replace("  \"spindle_min_rpm\": 2000,\n", "");
+        assert_eq!(
+            read_text(&name, &missing),
+            Err(RecordError::Damaged),
+            "required from 13"
+        );
+        let above = text.replace("\"spindle_min_rpm\": 2000", "\"spindle_min_rpm\": 24001");
+        assert_eq!(read_text(&name, &above), Err(RecordError::Damaged));
+        let equal = text.replace("\"spindle_min_rpm\": 2000", "\"spindle_min_rpm\": 24000");
+        assert_eq!(
+            read_text(&name, &equal).unwrap().values.spindle_min.get(),
+            24_000
+        );
     }
 
     #[test]
@@ -412,7 +465,7 @@ mod tests {
         assert_eq!(read_text(&name, &cutter), Err(RecordError::OtherFamily));
         let damaged = write_text(&user()).replace("\"grbl\"", "\"fanuc\"");
         assert_eq!(read_text(&name, &damaged), Err(RecordError::Damaged));
-        let newer = write_text(&user()).replace("\"format_version\": 12", "\"format_version\": 13");
+        let newer = write_text(&user()).replace("\"format_version\": 13", "\"format_version\": 14");
         assert_eq!(read_text(&name, &newer), Err(RecordError::Newer));
     }
 

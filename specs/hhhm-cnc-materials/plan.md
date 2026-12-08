@@ -1,54 +1,52 @@
-> **Superseded 2026-12-08:** the plan built the rejected model (PR #639, unmerged). The implementer writes a new plan from `specification.md`, starting with the section "Changes to what was built".
+# Plan for CNC materials (rebuild to the customer's range model)
 
-# Plan for CNC materials (slices 1 and 1b)
+Status: built (PR #639), four fixup commits. Builds the model of `specification.md` (criteria 1 to 24) on top of PR #639's branch,
+deleting the rejected per-tool-kind model (`adrs.md` MR1) in the same commits. Four commits, each a
+`fixup!` of `feat(curvyo-cnc-core): CNC materials with derived feed and spindle speed, format 106`
+(`adrs.md` slice plan). Answers of 2026-12-08 (customer): Frage ak9h A (1.5 % / 3 % of d), 16j2 A
+(slider 25 % per page, per-operation override), 0twa A (depth per pass 50 % of d, V-carve full depth).
 
-Status: slices 1, 1b and 3 built (commits 1 to 5 of `adrs.md`); slice 2 is not built. Slice 3 shipped
-after Frage 3s83 A (customer, 2026-12-08): the starter values are marked estimates, not published-table values.
-
-## Decisions made while building (all **(Proposal)**, vetoable at the demo)
-
-- **Empty rows (deviation from CM1):** every number of a row may be absent, so "Add Ball end mill
-  row" can add an empty row without shipping a built-in number. A row missing a number the kind
-  needs is not used (Default runs, its own warn line); an unknown key or an out-of-range value is
-  Damaged.
-- **Pick carries the id (HM5 with CM5):** `set_cnc_material(name, id)`; two own materials of one
-  name are both listed and the pick can name either; a tool-row-only name has no id.
-- **No starter dependency in slices 1 and 1b (slice 3 then added them, see task 5):** no `builtin-*` branch, no starter order or look, no
-  starter page in the project golden, and the Cutting speed entry does not mention starters.
-- **CM6 (finding 5):** feed and plunge lines only for numbers whose Source is Material.
-- **Name order, no windowing (UX 1, 2):** own materials list by name (the list has no creation time), and the group is not windowed (a folded row is one button; 200 rows are measured on the session side only).
-- **The format bump is 106** (CM9), fixed at the final PR as the next free number at merge.
-
-## Affected crates/modules
-- `curvyo-cnc-core`: `units.rs` (ChipLoad, CuttingSpeed, PlungePct, DepthPct), `material.rs`,
-  `material_feeds.rs`, `material_checks.rs`, `material_file.rs`, fixtures `materials/`.
-- `curvyo-document-core`: `CURRENT_FORMAT_VERSION` 106.
-- `curvyo-editor-wasm`: `session/cnc/material_library.rs`, `material_view.rs`, `tool_page.rs`,
-  sync/list/journal arms (`library_sync*.rs`, `materials/`, `history.rs`, `library_journal.rs`),
-  `wasm_cnc.rs`.
-- `frontend`: `CncMaterialsGroup.tsx`, operation numbers, `cncMaterialsText.ts`, info tab;
-  `docs/cnc-materials.md`.
+## Affected crates
+`curvyo-cnc-core` (units, material, material_calc, material_feeds, material_file, material_starters,
+cutter_checks, tool_kind, tools, tool_file, profile*, operation_options, job, gcode), `curvyo-editor-wasm`
+(`session/cnc/material_*`, `tool_page`, `job`, `machines`, `wasm_cnc`), `curvyo-document-core`
+(`document.rs` version-106 paragraph), `curvyo-ui-core` and `curvyo-document-core` history names
+(step "Safe range"), `frontend` (Materials group, slider, operation numbers, About page), `docs`.
 
 ## Tasks
-- [x] 1. Units, material model with range messages, derivation, order and Source, limit checks
-      (fulfils AC 1, 2, 3, 5, 7, 14, 15, 26, 27, 28, 29, 31). Commit 1.
-- [x] 2. Record format 8 of kind `cnc` in `materials/`, merge, goldens, ADR 0097 note (AC 11).
-      Commit 2.
-- [x] 3. Library in the session, journal and sync arms, page register `material_copy`, resolution
-      in `resolve_cnc_tools`, output group lines, Source in the operation view, format 106 with
-      `cnc_page_v106` and `cnc_grbl_material_derived.nc`, budgets (AC 4 to 10, 12, 13, 16, 24, 25).
-      Commit 3.
-- [x] 4. Materials group, pick, Source lines, (i) buttons, About CNC materials page and
-      `docs/cnc-materials.md` with its string test, spec status, design-system rows (AC 6, 12, 13,
-      30, 32, 33). Commit 4.
+Commit 1, cutter fields and spindle minimum (criteria 6 to 10)
+- [x] 1.1 `tool_kind.rs` (`ToolKind`, `FluteForm`), flutes on every kind, flute form, centre cutting;
+      tool record format 3 with goldens `flat_downcut_no_centre.json`, `v_bit_one_flute.json`,
+      `damaged_flute_form.json`; `has_flutes` and `V_BIT_FLUTES` deleted (criteria 6, 7).
+- [x] 1.2 `cutter_checks.rs`: centre-cut, flute-form and spindle-range lines; the page's output group
+      (criteria 8, 9; 13 for the typed and Tool numbers).
+- [x] 1.3 Profile spindle minimum: record format 13, profile copy key, built-in 0, editor fields and
+      the pair commit `spindle_range_rpm` (criterion 10).
+- [x] 1.4 Tool line 2 words in the session view (UX 5); spec Fragen answered, criteria 8 and 10 amended.
 
-- [x] 5. `material_starters.rs` (five starters, fixed `builtin-*` ids, never written), golden
-      `cnc_starters.json`, the test that every starter on every built-in tool stays within 12,000 rpm
-      and 500 mm/min; the group and the pick list them first ("Starting point: test on scrap", Duplicate
-      only; an own record of the same name beats a starter in the pick); the About intro sentence,
-      `docs/cnc-materials.md`, technical debt row (AC 22, 23). Commit 6 on the branch.
+Commit 2, range materials and the calculation (criteria 1 to 3, 11, 13 to 17, 22)
+- [x] 2.1 `units.rs`: `FeedPerTooth`, `Span`, `SafeRange`; `pct_unit!`, `PlungePct`, `DepthPct` deleted (MR2).
+- [x] 2.2 `material_calc.rs` test-first: window, pick, n, v_f, plunge, actual values, reasons, default
+      step-down (MR3, MR4, MR5; criteria 11, 13 to 15, 17, 18, 22).
+- [x] 2.3 `material.rs` (ranges and note, `edit`, copy body), `material_file.rs` (format 8 body, five damaged
+      fixtures), `material_starters.rs` (nine starters, `cnc_starters.json`) (criteria 1 to 3).
+- [x] 2.4 `material_feeds.rs` order of sources and `ToolNumbers` (criterion 16); `material_checks.rs` and the old
+      fixtures deleted; editor `material_*.rs`, `wasm_cnc.rs` and the minimum frontend type changes.
+
+Commit 3, slider, per-operation numbers, S changes, format 106 (criteria 12, 16, 18 to 20, 23, 24)
+- [x] 3.1 `OperationSettings` `safe_range` and `rpm`, `operation_numbers`, V-carve one pass (criteria 12, 16, 19).
+- [x] 3.2 `CncJob.speeds` and the mid-run `M3 S` in every dialect (MR7); no dwell after it, so criterion 81's one-tool file stays the same whatever the change fields say.
+- [x] 3.3 Page register `safe_range`, `set_cnc_safe_range` (step "Safe range"), copy refresh (criteria 12, 20).
+- [x] 3.4 Version-106 paragraph in `document.rs`, goldens `cnc_page_v106.curvyo`, `cnc_page_damaged_v106.curvyo`,
+      `cnc_grbl_material_derived.nc`, CPU budgets (criteria 20, 23, 24).
+
+Commit 4, frontend and docs (criteria 4, 5, 21)
+- [x] 4.1 Materials group, range editor, Note, result line, starters (criteria 3 to 5).
+- [x] 4.2 Cutter fields in the tool row, spindle min and max side by side in the machine body (no pair commit yet), page slider, operation row (criteria 6 to 16).
+- [x] 4.3 About CNC materials page, `cncMaterialsText.ts`, `docs/cnc-materials.md` and the strings test (criterion 21).
+- [x] 4.4 Docs: ADR 0097 note, technical-debt row deleted, R-MFG-CNC-010, design-system rows, spec status; MR1 `rg` check.
 
 ## Validation
-Unit tests per formula and edge in core; record goldens in `tests/fixtures/materials/`; session
-tests through the wasm session; the job golden runs on the virtual GRBL; `cargo nextest` per
-package during work, the full gate once at the end. Not tried in a browser by the implementer.
+Core: unit tests per formula and edge, record goldens in `tests/fixtures/`, one test per criterion row of the
+worked examples. Session tests through the wasm session. The job golden runs on the virtual GRBL. During work
+`cargo nextest run --workspace -E 'package(<crate>)'`; the full gate once at the end. Not tried in a browser.

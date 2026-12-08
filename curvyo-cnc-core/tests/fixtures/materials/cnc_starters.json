@@ -1,0 +1,119 @@
+[
+  {
+    "cutting_m_min": [
+      300,
+      500
+    ],
+    "fz_mm": [
+      0.025,
+      0.1
+    ],
+    "id": "builtin-softwood",
+    "name": "Softwood",
+    "note": ""
+  },
+  {
+    "cutting_m_min": [
+      200,
+      450
+    ],
+    "fz_mm": [
+      0.02,
+      0.09
+    ],
+    "id": "builtin-hardwood",
+    "name": "Hardwood",
+    "note": ""
+  },
+  {
+    "cutting_m_min": [
+      250,
+      500
+    ],
+    "fz_mm": [
+      0.05,
+      0.6
+    ],
+    "id": "builtin-mdf",
+    "name": "MDF / HDF",
+    "note": ""
+  },
+  {
+    "cutting_m_min": [
+      250,
+      500
+    ],
+    "fz_mm": [
+      0.05,
+      0.3
+    ],
+    "id": "builtin-plywood",
+    "name": "Plywood / chipboard",
+    "note": ""
+  },
+  {
+    "cutting_m_min": [
+      200,
+      500
+    ],
+    "fz_mm": [
+      0.03,
+      0.1
+    ],
+    "id": "builtin-acrylic",
+    "name": "Acrylic",
+    "note": "best with a single-flute cutter and compressed air or minimum-quantity lubrication"
+  },
+  {
+    "cutting_m_min": [
+      120,
+      250
+    ],
+    "fz_mm": [
+      0.02,
+      0.06
+    ],
+    "id": "builtin-brass",
+    "name": "Brass",
+    "note": ""
+  },
+  {
+    "cutting_m_min": [
+      80,
+      180
+    ],
+    "fz_mm": [
+      0.015,
+      0.04
+    ],
+    "id": "builtin-copper",
+    "name": "Copper",
+    "note": "1 or 2 flutes and minimum-quantity lubrication"
+  },
+  {
+    "cutting_m_min": [
+      50,
+      120
+    ],
+    "fz_mm": [
+      0.01,
+      0.05
+    ],
+    "id": "builtin-steel",
+    "name": "Steel (various)",
+    "note": "rough values; fine tuning is the user's business"
+  },
+  {
+    "cutting_m_min": [
+      40,
+      80
+    ],
+    "fz_mm": [
+      0.01,
+      0.03
+    ],
+    "id": "builtin-stainless",
+    "name": "Stainless steel",
+    "note": "feed as constant as possible: cut, do not rub; needs the user's judgement"
+  }
+]

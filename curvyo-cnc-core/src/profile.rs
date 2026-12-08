@@ -31,6 +31,8 @@ pub struct CncValues {
     pub work_area: DocumentSize,
     /// How far Z can travel.
     pub z_travel: Length,
+    /// The lowest spindle speed (`$31`): 0 never limits (`specs/hhhm-cnc-materials` criterion 10).
+    pub spindle_min: Rpm,
     /// The highest spindle speed (`$30`).
     pub spindle_max: Rpm,
     /// The maximum rate of X, Y and Z (`$110` to `$112`): G0 runs at it, feeds are clamped to it.
@@ -46,8 +48,8 @@ pub struct CncValues {
 }
 
 impl CncValues {
-    /// Whether the values hold together: a name of 1 to 60 characters, a work area of 10 to
-    /// 5 000 mm a side, a Z travel of 1 to 1 000 mm, a safe height from 0.5 mm to the Z travel,
+    /// Whether the values hold together: a name of 1 to 60 characters, a spindle minimum at most
+    /// its maximum, a work area of 10 to 5 000 mm a side, a Z travel of 1 to 1 000 mm, a safe height from 0.5 mm to the Z travel,
     /// change values within their ranges and a valid connection.
     #[must_use]
     pub fn is_valid(&self) -> bool {
@@ -55,6 +57,7 @@ impl CncValues {
         let side = |l: Length| (WORK_AREA_MM.0..=WORK_AREA_MM.1).contains(&l.as_mm());
         let z = self.z_travel.as_mm();
         (1..=MAX_NAME_CHARS).contains(&chars)
+            && self.spindle_min <= self.spindle_max
             && side(self.work_area.width)
             && side(self.work_area.height)
             && (Z_TRAVEL_MM.0..=Z_TRAVEL_MM.1).contains(&z)

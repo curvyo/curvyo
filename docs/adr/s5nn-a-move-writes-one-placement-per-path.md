@@ -1,7 +1,8 @@
 # ADR s5nn: A move writes one placement per path
 
 **Status:** Accepted by the customer 2026-12-07 via Frage gpsz (answer A); Frage 3arh (SHARED-MOVE)
-open, its default B built (a move in a shared document writes the anchors). Built on branch
+answered B by the customer 2026-12-08 (a move in a shared document writes the anchors, as built); Frage 4v4r
+(UNDO-MOVE) answered A the same day (undoing a move takes along nodes edited after it; accepted). Built on branch
 `story/placement-and-cnc-materials`, format 105; Align and Distribute reach the placement through
 `transform_objects` (a pure translation is detected there, Proposal); the undo and redo budgets
 are not met (`docs/guides/editor-performance.md`, "Moving with one placement per path").
@@ -184,7 +185,7 @@ reuses it instead of adding a second transform:
 7. **Shared documents (Frage 3arh, SHARED-MOVE).**
    - A (recommended): a move writes the placement in shared documents too. Peers on builds 42 to
      104 stop receiving updates until they update.
-   - B (default): while `extended_edits_blocked()`, a move writes local anchors as today. It still
+   - B (**answered, customer 2026-12-08**): while `extended_edits_blocked()`, a move writes local anchors as today. It still
      works under an existing placement. Sharing gets no merge gain until a peer-capability
      protocol exists.
 8. **Read cache.**

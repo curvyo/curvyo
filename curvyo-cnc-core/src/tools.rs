@@ -5,6 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::tool_feeds::{FeedRow, MAX_FEED_ROWS, tool_name};
+pub use crate::tool_kind::{FluteForm, ToolKind};
 use crate::units::{
     AngleDeg, CuttingLength, FeedMmMin, Flutes, Rpm, StepDown, TipMm, ToolDiameter,
 };
@@ -17,59 +18,6 @@ pub const MATERIAL_FIELD: &str = "material";
 /// The id of the tool a page without a stored list reads.
 pub const DEFAULT_TOOL_ID: &str = "default";
 
-/// What a tool is (criterion 35): set when it is added, not changed later (Proposal).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum ToolKind {
-    /// A flat end mill: every slice 1 tool, and a stored tool without a kind.
-    #[default]
-    Flat,
-    /// A drill: diameter, plunge feed and spindle speed; no flutes, feed or step-down.
-    Drill,
-    /// A ball end mill: as a flat end mill (criterion 48).
-    Ball,
-    /// A V-bit: an angle and a tip besides a flat end mill's numbers, no flutes (criterion 48).
-    VBit,
-}
-
-impl ToolKind {
-    /// Every kind, in the Tools tab's add bar order.
-    pub const ALL: [Self; 4] = [Self::Flat, Self::Ball, Self::VBit, Self::Drill];
-
-    /// The stored spelling.
-    #[must_use]
-    pub const fn key(self) -> &'static str {
-        match self {
-            Self::Flat => "flat",
-            Self::Drill => "drill",
-            Self::Ball => "ball",
-            Self::VBit => "v_bit",
-        }
-    }
-
-    /// The word that starts a tool's name ("Flat", "Drill", "Ball", "V").
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::Flat => "Flat",
-            Self::Drill => "Drill",
-            Self::Ball => "Ball",
-            Self::VBit => "V",
-        }
-    }
-
-    /// Whether a tool of this kind has flutes.
-    #[must_use]
-    pub const fn has_flutes(self) -> bool {
-        matches!(self, Self::Flat | Self::Ball)
-    }
-
-    /// The kind a stored spelling names.
-    #[must_use]
-    pub fn parse(key: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|k| k.key() == key)
-    }
-}
-
 /// One end mill or drill.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tool {
@@ -79,8 +27,13 @@ pub struct Tool {
     pub kind: ToolKind,
     /// Its diameter.
     pub diameter: ToolDiameter,
-    /// Its flutes.
+    /// Its flutes, on every kind (`specs/hhhm-cnc-materials` criterion 6).
     pub flutes: Flutes,
+    /// How its flutes run (criterion 7); a drill's is Straight and not stored.
+    pub flute_form: FluteForm,
+    /// Whether it can plunge straight down (criterion 7): `false` only on a flat end mill; a
+    /// ball end mill, a V-bit and a drill cut at the centre by their shape.
+    pub centre_cutting: bool,
     /// The cutting feed.
     pub feed: FeedMmMin,
     /// The plunge feed.
@@ -112,6 +65,8 @@ impl Tool {
             kind: ToolKind::Flat,
             diameter: ToolDiameter::new(3.175).unwrap_or_else(|| unreachable!()),
             flutes: Flutes::new(2).unwrap_or_else(|| unreachable!()),
+            flute_form: FluteForm::Straight,
+            centre_cutting: true,
             feed: FeedMmMin::new(800.0).unwrap_or_else(|| unreachable!()),
             plunge: FeedMmMin::new(300.0).unwrap_or_else(|| unreachable!()),
             rpm: Rpm::new(12_000).unwrap_or_else(|| unreachable!()),
@@ -203,9 +158,12 @@ impl Tool {
         value
     }
 
-    /// The kind's numbers as stored, with the id.
+    /// The kind's numbers as stored, with the id. A flat or ball end mill always writes its
+    /// flutes; the other kinds, the flute form and a flat's missing centre cut only when they
+    /// differ from what a stored tool without the key reads (`specs/hhhm-cnc-materials`
+    /// criterion 7, `adrs.md` MR9), so every earlier record stays as it was.
     fn numbers_json(&self) -> Value {
-        match self.kind {
+        let mut value = match self.kind {
             ToolKind::Flat | ToolKind::Ball => json!({
                 "id": self.id,
                 "kind": self.kind.key(),
@@ -235,7 +193,51 @@ impl Tool {
                 "rpm": self.rpm.get(),
                 "step_down_mm": self.step_down.get(),
             }),
+        };
+        if let Some(map) = value.as_object_mut() {
+            if matches!(self.kind, ToolKind::VBit | ToolKind::Drill)
+                && self.flutes != default_flutes()
+            {
+                map.insert("flutes".into(), Value::from(self.flutes.get()));
+            }
+            if self.kind != ToolKind::Drill && self.flute_form != FluteForm::Straight {
+                map.insert("flute_form".into(), Value::from(self.flute_form.key()));
+            }
+            if self.kind == ToolKind::Flat && !self.centre_cutting {
+                map.insert("centre_cutting".into(), Value::Bool(false));
+            }
         }
+        value
+    }
+
+    /// Reads the flutes, the flute form and the centre cut of a stored tool of `kind` (criteria 6,
+    /// 7): a flat and a ball end mill always store the flutes, a V-bit and a drill only when they
+    /// are not 2, a missing key reads as the default, an unknown spelling or a key on a kind that
+    /// cannot hold it is damage and reads as the default; how many values were damaged.
+    fn read_cutter(&mut self, map: &serde_json::Map<String, Value>, kind: ToolKind) -> usize {
+        let mut damaged = 0;
+        let flutes = map.get("flutes");
+        let required = matches!(kind, ToolKind::Flat | ToolKind::Ball);
+        match flutes {
+            None => damaged += usize::from(required),
+            Some(v) => match v.as_u64().and_then(Flutes::new) {
+                Some(n) => self.flutes = n,
+                None => damaged += 1,
+            },
+        }
+        if let Some(form) = map.get("flute_form") {
+            match form.as_str().and_then(FluteForm::parse) {
+                Some(f) if kind != ToolKind::Drill => self.flute_form = f,
+                _ => damaged += 1,
+            }
+        }
+        if let Some(centre) = map.get("centre_cutting") {
+            match centre.as_bool() {
+                Some(c) if kind == ToolKind::Flat => self.centre_cutting = c,
+                _ => damaged += 1,
+            }
+        }
+        damaged
     }
 
     /// The tool `value` holds with how many values were damaged (each reads as the default's;
@@ -264,13 +266,9 @@ impl Tool {
                 .map(|v| tool.diameter = v)
                 .is_some(),
         );
-        count(
-            !kind.has_flutes()
-                || u("flutes")
-                    .and_then(Flutes::new)
-                    .map(|v| tool.flutes = v)
-                    .is_some(),
-        );
+        for _ in 0..tool.read_cutter(map, kind) {
+            count(false);
+        }
         count(
             drill
                 || f("feed_mm_min")
@@ -334,9 +332,10 @@ impl Tool {
     }
 
     /// The tool with `field` (`diameter_mm`, `flutes`, `feed_mm_min`, `plunge_mm_min`, `rpm`,
-    /// `step_down_mm`, a V-bit's `angle_deg` and `tip_mm`; a drill has no `flutes`,
-    /// `feed_mm_min` or `step_down_mm`, a V-bit no `flutes`) set to the typed `text`; the spindle
-    /// speed is at most `spindle_max`.
+    /// `step_down_mm`, a V-bit's `angle_deg` and `tip_mm`, `flute_form` as `straight`, `upcut`
+    /// or `downcut`, a flat end mill's `centre_cutting` as `true` or `false`; a drill has no
+    /// `feed_mm_min`, `step_down_mm` or `flute_form`) set to the typed `text`; the spindle speed
+    /// is at most `spindle_max`.
     ///
     /// # Errors
     /// The field message for a value that does not read or is out of its range; an empty
@@ -348,8 +347,8 @@ impl Tool {
         let mut out = self.clone();
         let feed = |name: &str| format!("{name} is 1 to 50,000 mm/min.");
         let other_kind = match field {
-            "flutes" => !self.kind.has_flutes(),
-            "feed_mm_min" | "step_down_mm" => self.kind == ToolKind::Drill,
+            "feed_mm_min" | "step_down_mm" | "flute_form" => self.kind == ToolKind::Drill,
+            "centre_cutting" => self.kind != ToolKind::Flat,
             "angle_deg" | "tip_mm" | "cutting_length_mm" => self.kind != ToolKind::VBit,
             _ => false,
         };
@@ -363,6 +362,14 @@ impl Tool {
                     .ok_or("Diameter is 0.1 to 25.0 mm.")?;
             }
             "flutes" => out.flutes = whole.and_then(Flutes::new).ok_or("Flutes is 1 to 8.")?,
+            "flute_form" => out.flute_form = FluteForm::parse(&text).ok_or_else(String::new)?,
+            "centre_cutting" => {
+                out.centre_cutting = match text.as_str() {
+                    "true" | "on" => true,
+                    "false" | "off" => false,
+                    _ => return Err(String::new()),
+                };
+            }
             "feed_mm_min" => out.feed = number.and_then(FeedMmMin::new).ok_or(feed("Feed"))?,
             "plunge_mm_min" => {
                 out.plunge = number.and_then(FeedMmMin::new).ok_or(feed("Plunge"))?;
@@ -399,6 +406,12 @@ impl Tool {
         }
         Ok(out)
     }
+}
+
+/// The flutes a tool has when none is stored: 2.
+fn default_flutes() -> Flutes {
+    // invariant: 2 lies within 1 to 8
+    Flutes::new(2).unwrap_or_else(|| unreachable!())
 }
 
 fn grouped(rpm: Rpm) -> String {
@@ -489,7 +502,7 @@ mod tests {
             v.edit("tip_mm", "1.5", max()),
             Err("Tip is 0.00 to 1.00 mm.".to_owned())
         );
-        assert_eq!(v.edit("flutes", "2", max()), Err(String::new()));
+        assert_eq!(v.edit("flutes", "1", max()).unwrap().flutes.get(), 1);
         assert_eq!(ball.edit("angle_deg", "60", max()), Err(String::new()));
         // A V-bit cuts 2 d tan(A / 2) + Tip up to its diameter, a ball its chord.
         assert!((v.cut_width_at(2.0) - 4.0).abs() < 1e-9);
@@ -554,6 +567,66 @@ mod tests {
         let (tools, damaged) = read_tools(Some(&stored), max());
         assert_eq!((tools[0].diameter.get(), damaged), (3.175, 1));
         assert_eq!(read_tools(Some(&write_tools(&tools)), max()), (tools, 0));
+    }
+
+    /// Criteria 6 and 7: every kind has flutes; Flute form on Flat, Ball and V-bit, Centre
+    /// cutting on a Flat only; a stored tool without the keys reads the defaults.
+    #[test]
+    fn c6_c7_flutes_form_and_centre_cutting_per_kind() {
+        for kind in ToolKind::ALL {
+            let tool = Tool::new_of(kind, "t");
+            assert_eq!(
+                (tool.flutes.get(), tool.flute_form, tool.centre_cutting),
+                (2, FluteForm::Straight, true)
+            );
+            assert_eq!(
+                tool.edit("flutes", "1", max()).unwrap().flutes.get(),
+                1,
+                "{kind:?}"
+            );
+            assert_eq!(
+                tool.edit("flutes", "9", max()),
+                Err("Flutes is 1 to 8.".to_owned())
+            );
+            let form = tool.edit("flute_form", "downcut", max());
+            assert_eq!(form.is_ok(), kind != ToolKind::Drill, "{kind:?}");
+            let centre = tool.edit("centre_cutting", "false", max());
+            assert_eq!(centre.is_ok(), kind == ToolKind::Flat, "{kind:?}");
+        }
+        let flat = Tool::new_of(ToolKind::Flat, "t");
+        assert_eq!(
+            flat.edit("flute_form", "helical", max()),
+            Err(String::new())
+        );
+        let mut edited = flat.edit("flute_form", "upcut", max()).unwrap();
+        edited.centre_cutting = false;
+        let stored = edited.to_json();
+        assert_eq!(
+            (
+                stored["flute_form"].as_str(),
+                stored["centre_cutting"].as_bool()
+            ),
+            (Some("upcut"), Some(false))
+        );
+        let (read, damaged) = read_tools(Some(&Value::Array(vec![stored])), max());
+        assert_eq!((read[0].clone(), damaged), (edited, 0));
+        // A V-bit and a drill store their flutes only when they are not 2.
+        let mut v = Tool::new_of(ToolKind::VBit, "v");
+        assert!(v.to_json().get("flutes").is_none());
+        v.flutes = Flutes::new(1).unwrap();
+        let (read, damaged) = read_tools(Some(&Value::Array(vec![v.to_json()])), max());
+        assert_eq!((read[0].flutes.get(), damaged), (1, 0));
+        // Damage: an unknown form, a form on a drill, a centre-cut key on a ball end mill.
+        let mut bad = flat.to_json();
+        bad["flute_form"] = Value::from("helical");
+        assert_eq!(read_tools(Some(&Value::Array(vec![bad])), max()).1, 1);
+        let mut drill = Tool::new_of(ToolKind::Drill, "d").to_json();
+        drill["flute_form"] = Value::from("upcut");
+        assert_eq!(read_tools(Some(&Value::Array(vec![drill])), max()).1, 1);
+        let mut ball = Tool::new_of(ToolKind::Ball, "b").to_json();
+        ball["centre_cutting"] = Value::Bool(false);
+        let (read, damaged) = read_tools(Some(&Value::Array(vec![ball])), max());
+        assert_eq!((read[0].centre_cutting, damaged), (true, 1));
     }
 
     #[test]

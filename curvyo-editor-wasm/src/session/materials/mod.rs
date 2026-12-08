@@ -225,6 +225,8 @@ impl Session {
         // And the cutter materials (`specs/0159` criterion 63).
         self.manufacturing.plotter.materials =
             super::plotter::materials::CutterMaterialLibrary::load(files);
+        // And the CNC materials (`specs/hhhm-cnc-materials` criterion 11).
+        self.manufacturing.cnc.materials = super::cnc::CncMaterialLibrary::load(files);
     }
 
     /// Reads the records as the JSON array `[{"name", "text"}]`; a text that is not such an array

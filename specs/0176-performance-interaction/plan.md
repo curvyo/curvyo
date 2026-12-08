@@ -29,7 +29,7 @@ the timing test with `--release --profile nightly --test budget`; the full gate 
 # Plan: 0176 slice 3, one placement per path on a move (criteria 7 to 14)
 
 Built as ADR `docs/adr/s5nn-a-move-writes-one-placement-per-path.md` decides; Frage gpsz A
-(customer, 2026-12-07); Frage 3arh open, its default B built (a shared document moves anchors).
+(customer, 2026-12-07); Frage 3arh answered B (customer, 2026-12-08: a shared document moves anchors) and Frage 4v4r answered A (undoing a move takes along nodes edited after it).
 
 ## Affected crates and modules
 

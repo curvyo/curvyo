@@ -9,6 +9,9 @@ import { PresetStrip } from "@/components/panel/PresetStrip";
 import { SettingsValueField } from "@/components/panel/SettingsNumberFields";
 import { type ColourConverters, ThreadPick } from "@/components/panel/ThreadPick";
 import { ToolPick } from "@/components/panel/ToolPick";
+import { CncInfoButton } from "@/components/panel/CncInfo";
+import { operationOrigin } from "@/lib/cncInfoRequest";
+import { CncReasonLines, CncResultLines, CncStepDown } from "@/components/panel/CncOperationNumbers";
 import { Button } from "@/components/ui/button";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import { GLYPH, SMALL_ICON_PX } from "@/components/ui/looks";
@@ -40,7 +43,7 @@ interface NumberField {
   unit: string;
   /** The unit spelled out for `aria-valuetext`. */
   unitWords: string;
-  width: 112 | 228;
+  width: 112 | 196 | 228;
 }
 
 const PRESSURE: NumberField = { key: "pressure", label: "Pressure", unit: "%", unitWords: "percent", width: 112 };
@@ -369,6 +372,9 @@ const PER_MIN = "millimetres per minute";
 const DEPTH: NumberField = { key: "depth_mm", label: "Depth", unit: "mm", unitWords: MM, width: 112 };
 const FEED: NumberField = { key: "feed_mm_min", label: "Feed", unit: "mm/min", unitWords: PER_MIN, width: 228 };
 const PLUNGE: NumberField = { key: "plunge_mm_min", label: "Plunge", unit: "mm/min", unitWords: PER_MIN, width: 228 };
+// `specs/hhhm-cnc-materials` UX 8: the typed Spindle speed and the operation's own Safe range (its (i) beside it).
+const SPINDLE: NumberField = { key: "rpm", label: "Spindle speed", unit: "rpm", unitWords: "revolutions per minute", width: 228 };
+const SAFE_RANGE: NumberField = { key: "safe_range_pct", label: "Safe range", unit: "%", unitWords: "percent", width: 196 };
 // `0161` 18.6: a Pocket's Step-over, a Drill's Peck beside its Depth.
 const STEP_OVER: NumberField = { key: "step_over_pct", label: "Step-over", unit: "%", unitWords: "percent", width: 228 };
 const PECK: NumberField = { key: "peck_mm", label: "Peck", unit: "mm", unitWords: MM, width: 112 };
@@ -529,7 +535,7 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
       <p className={MUTED}>{value ? "Fabric: on" : "Fabric: off"}</p>
     ) : null;
   };
-  const field = (f: NumberField, values: Record<string, unknown>) => (
+  const field = (f: NumberField, values: Record<string, unknown>, sourceLine?: string | null) => (
     <SettingsValueField
       key={f.key}
       label={f.prefix ?? f.label}
@@ -539,7 +545,7 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
       unit={f.unit}
       unitWords={f.unitWords}
       width={f.width}
-      line={fabricLine(f.key)}
+      line={sourceLine ?? fabricLine(f.key)}
       onCommit={commit(f)}
       onReturnFocus={onReturnToRow}
     />
@@ -1092,7 +1098,14 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
           {typeof values.tabsPlaced === "string" ? <p className={PLACED}>{values.tabsPlaced}</p> : null}
         </div>
       ) : null;
-    const typed = values.feedTyped === true || values.plungeTyped === true;
+    const typed = values.feedTyped === true || values.plungeTyped === true || values.rpmTyped === true;
+    // The Safe range is steady on every CNC row while a CNC material is picked (UX 8.1).
+    const safeRange = values.safeRangeShown === true;
+    const safeRangeLine = typeof values.safeRangeLine === "string" ? values.safeRangeLine : null;
+    const rpmLine = typeof values.rpmLine === "string" ? values.rpmLine : null;
+    // `specs/hhhm-cnc-materials` 5, 6: the Source line under a number; absent on an older session.
+    const feedLine = typeof values.feedLine === "string" ? values.feedLine : null;
+    const plungeLine = typeof values.plungeLine === "string" ? values.plungeLine : null;
     const direction = (
       <PresetStrip
         label="Direction"
@@ -1140,14 +1153,43 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
         )}
         {body.kind === "pocket" ? field(STEP_OVER, values) : null}
         {drill || carve ? null : direction}
-        {drill ? null : field(FEED, values)}
-        {!drill && values.feedTyped === true ? <p className={MUTED}>Tool {text(values.toolFeed)}</p> : null}
-        {field(PLUNGE, values)}
-        {values.plungeTyped === true ? <p className={MUTED}>Tool {text(values.toolPlunge)}</p> : null}
+        {safeRange ? (
+          <div className="flex flex-col">
+            <div className="flex items-start gap-1">
+              {field(SAFE_RANGE, values, safeRangeLine)}
+              <CncInfoButton entry="safe range" origin={operationOrigin(rowKey, "safe range")} />
+            </div>
+            <CncResultLines values={values} />
+          </div>
+        ) : null}
+        {rpmLine === null ? null : (
+          <div className="flex flex-col">
+            {field(SPINDLE, values, rpmLine)}
+            <CncReasonLines lines={values.rpmReasons} />
+          </div>
+        )}
+        {drill ? null : (
+          <div className="flex flex-col">
+            {field(FEED, values, feedLine)}
+            <CncReasonLines lines={values.feedReasons} />
+          </div>
+        )}
+        {!drill && feedLine === null && values.feedTyped === true ? <p className={MUTED}>Tool {text(values.toolFeed)}</p> : null}
+        <div className="flex flex-col">
+          {field(PLUNGE, values, plungeLine)}
+          <CncReasonLines lines={values.plungeReasons} />
+        </div>
+        {plungeLine === null && values.plungeTyped === true ? <p className={MUTED}>Tool {text(values.toolPlunge)}</p> : null}
+        <CncStepDown values={values} drill={drill} />
         {tabs}
         {typed ? (
           <Button icon={RotateCcw} className="w-fit" onClick={() => onEdit("reset_to_tool", "")}>
-            Reset to tool
+            {typeof values.resetLabel === "string" ? values.resetLabel : "Reset to tool"}
+          </Button>
+        ) : null}
+        {values.safeRangeOwn === true ? (
+          <Button icon={RotateCcw} className="w-fit" onClick={() => onEdit("safe_range_pct", "")}>
+            Reset to page
           </Button>
         ) : null}
       </>
