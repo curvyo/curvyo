@@ -138,6 +138,8 @@ cd frontend && npm run build:wasm && npx tsc -b --noEmit && npm test && npx oxli
 
 - Never push to `main`, never force-push shared branches.
 - Branches `story/<slug>`, `fix/<slug>`, `chore/<slug>`; Conventional Commits, scope = crate, signed off (`git commit -s`, DCO, ADR 0006).
+- **Every commit is signed off** (DCO, checked in CI): `git commit -s`, and `git rebase --signoff` / `git cherry-pick -s`
+  when commits are rebuilt or moved; the line is `Signed-off-by: <git user.name> <git user.email>`. Subagents too.
 - 1-5 self-contained commits per PR; rebase-merge (`docs/guides/git-workflow.md`).
 - **Every PR description ends with an "Origin" line**: `Origin: <hostname> · <branch> · <date>` (`hostname`; in a
   cloud session its session id), so parallel sessions on the same repo can be told apart. Commits stay as they are.
