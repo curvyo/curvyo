@@ -34,6 +34,9 @@ interface FileTabProps {
   /** Export SVG… and its switches (`specs/0024-svg-import-export` criterion 147), its own section
    * below the button block; the panel passes `ExportSvgSection`. */
   exportSvg?: ReactNode;
+  /** The Recent documents section (`specs/39n4-recent-documents`), directly below the buttons;
+   * the desktop build only. */
+  recent?: ReactNode;
   /** The Credits block (`specs/0138` criterion 4), 12 px below the export options. */
   credits?: ReactNode;
   /** The Preferences group (`specs/0175-editing-basics` UX notes §4), directly before Extensions. */
@@ -66,6 +69,7 @@ export function FileTab({
   version,
   tooltipFor,
   onReturnFocus,
+  recent,
   exportSvg,
   credits,
   preferences,
@@ -97,6 +101,7 @@ export function FileTab({
           <Buttons {...buttonProps} />
         )}
       </div>
+      {recent}
       {exportSvg}
       {credits}
       {workspace}

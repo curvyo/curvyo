@@ -70,6 +70,7 @@ mod project;
 #[cfg(target_os = "linux")]
 mod raster;
 mod raw_ipc;
+mod recent_documents;
 mod recovery;
 mod state;
 mod stitch_fonts;
@@ -253,6 +254,10 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         workspace::open_recent_workspace,
         workspace::recent_workspaces,
         workspace::remove_recent_workspace,
+        recent_documents::recent_documents,
+        recent_documents::remove_recent_document,
+        recent_documents::clear_recent_documents,
+        recent_documents::open_recent_document,
         workspace::close_workspace,
         workspace::scan_open_workspace,
         workspace::apply_workspace_op,

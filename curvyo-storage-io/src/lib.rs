@@ -24,6 +24,7 @@ mod http;
 mod library_folders;
 mod library_sources;
 mod online_fetch;
+mod recent_documents;
 mod recent_workspaces;
 mod recovery_copies;
 mod room_keys;
@@ -73,6 +74,10 @@ pub use library_sources::{
 pub use online_fetch::{
     FontFile, fetch_catalogue, fetch_collection, fetch_collections, fetch_font_file, fetch_icons,
     fetch_search, fetch_template, fetch_thumbnail,
+};
+pub use recent_documents::{
+    MAX_RECENT_DOCUMENTS, RECENT_DOCUMENTS_FILE, RECENT_DOCUMENTS_FORMAT, RecentDocument,
+    RecentDocuments, RecentDocumentsError,
 };
 pub use recent_workspaces::{
     MAX_RECENT_WORKSPACES, RECENT_WORKSPACES_FILE, RECENT_WORKSPACES_FORMAT, RecentWorkspace,
