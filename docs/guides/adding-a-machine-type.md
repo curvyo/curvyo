@@ -89,7 +89,7 @@ written by `CURVYO_BLESS=1`, not code. The guard of section 4 fails until they e
 
 | Axis | Registry file (target) | Descriptor | Writer signature |
 |---|---|---|---|
-| A | `curvyo-cnc-core/src/gcode/dialects/mod.rs`, one file per dialect beside it | `Dialect { key, label, file_type, extension, pick_detail, can_send, manual_change, rules: Rules }`. `pick_detail` is the dotted `".ngc"`, because `PickRowView.detail` is `&'static str`; a table test checks it equals `.` plus `extension` | unchanged: `write_gcode` reads `rules` |
+| A | `curvyo-cnc-core/src/gcode/dialects/mod.rs`, one file per dialect beside it | `Dialect { key, label, file_type, extension, pick_detail, can_send, manual_change, hardware: Option<&str>, rules: Rules }` (`hardware: None` is "Untested on hardware", `Some(proof)` names controller, machine, date and PR of a real test; `probe()` is derived from `rules.change`). `pick_detail` is the dotted `".ngc"`, because `PickRowView.detail` is `&'static str`; a table test checks it equals `.` plus `extension` | unchanged: `write_gcode` reads `rules` |
 | B | `curvyo-laser-core/src/job_write.rs` (already the one entry point) | none now (one member; §5). The second format introduces `LaserFormat { key, name, extension, file_type, write, write_frame, send }` | `fn(&Job) -> Vec<u8>` and `fn(&Job, FrameShape) -> Option<Vec<u8>>` |
 | C | `curvyo-embroidery-core/src/formats/mod.rs`, one file (or folder) per format with its writer and reader | `FileFormat { key, label, file_type, maker, first_record_version, write: Option<fn(&WriteInput) -> Result<Vec<u8>, DstError>>, read: Option<fn(&[u8]) -> EmbroideryRead> }`. `ImportFormat` becomes `FileFormat` filtered by `read.is_some()` | `WriteInput { label, stitches, threads, names }` |
 | D | `curvyo-cutter-core/src/formats/mod.rs`, one file per language | `CutterFormat { key, label, extension, media_type, file_type: fn(&CutterValues) -> &'static str, sets_numbers, writes_pressure, has_clamps, has_materials, scores, weeding_cut_row, set_text, send: Option<(&'static str, &'static str)>, write }` | `fn(&CutterJob, &WriteContext) -> String`, `WriteContext { size, values, page_name }`; the dispatch moves from `editor-wasm/plotter/export.rs` into the core |
@@ -133,19 +133,25 @@ the feature spec.
 ### A. A CNC G-code dialect (FluidNC, say)
 
 1. Create `curvyo-cnc-core/src/gcode/dialects/fluidnc.rs` with
-   `pub(crate) const FACTS: Dialect = Dialect { key: "fluidnc", label: "FluidNC", file_type: "FluidNC G-code", extension: "nc", pick_detail: ".nc", can_send: true, manual_change: …, rules: Rules { … } }`.
+   `pub(crate) const FACTS: Dialect = Dialect { key: "fluidnc", label: "FluidNC", file_type: "FluidNC G-code", extension: "nc", pick_detail: ".nc", can_send: true, manual_change: …, hardware: None, rules: Rules { … } }`.
    Cite the controller documentation in the module doc.
 2. In `gcode/dialects/mod.rs`, add the variant `FluidNc`, the `ALL` entry, `mod fluidnc;` and the
    arm `Self::FluidNc => &fluidnc::FACTS`.
 3. `CURVYO_BLESS=1 cargo nextest run --workspace -E 'package(curvyo-cnc-core)'` writes
    `cnc_fluidnc_{drill_peck,tool_change,two_parts}.nc`. The golden test iterates `ALL`. The test
-   edits the compiler asks for (measured by a dry run with a throwaway dialect): the dialect's
-   arm in `slice7_goldens.rs` `documented()` (the codes its documentation lists; test data, not
-   a production const, §5), its arm in `dialect_index` of
-   `curvyo-editor-wasm/tests/extension_points_guard.rs`, and the two unit tests in
-   `dialects/mod.rs` that pin today's list of five (criteria 84, 92; they fail until the list
-   there is extended). The Output pick, save dialog, file filter, Send availability and the
+   edits the compiler asks for (measured on `t049-cnc-controllers`, seven dialects): the
+   dialect's arm in `tests/t049_goldens.rs` `documented()` and `canned()` (the codes its
+   documentation lists; test data, not a production const, §5), its arm in `dialect_index` of
+   `curvyo-editor-wasm/tests/extension_points_guard.rs`, and the table tests in
+   `dialects/tests.rs` that pin the list (keys, extensions, `can_send`, probe; they fail until
+   the list there is extended). The Output pick, save dialog, file filter, Send availability and the
    manual tool change flag follow from the descriptor.
+   **A twin** (a controller that writes another's words under its own name, GRBL M3 and GRBL-STM
+   of `t049`) is one file with `rules: super::grbl::FACTS.rules`, plus the four registry lines,
+   its three goldens (data) and the test arms above: two production files for two twins, and the
+   table test asserts the rules are equal. A controller with words the rule table lacks (Smoothie,
+   Duet, Masso, UCCNC, Generic in `t049`) adds the field or variant to `rules.rs`, which the one
+   writer reads; the writer never compares a dialect.
 4. Stays manual: the project `format_version` bump for the new stored key (Frage 559 was answered A on 2026-12-07: the bump stays, see section 6), and the docs.
 
 ### B. A second laser output format (Marlin, say)

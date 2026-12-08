@@ -1,6 +1,6 @@
 # CNC controllers: the G-code of the mill in the dialect of the controller it runs on
 
-Status: Ready, all four slices built together in one PR (customer 2026-12-08; Fragen 56dm, dgrk, 58ma at their defaults A) (Frage fw2m answered A, 2026-12-07; Fragen 56dm, dgrk, 58ma have defaults; none blocks slice 1)
+Status: Done (PR #648), all four slices built together in one PR (customer 2026-12-08; Frage fw2m answered A; Fragen 56dm, dgrk, 58ma at their defaults A); every controller untested on hardware
 Priority: Should
 Origin: Customer (2026-12-07, translated: "here is a list of CNC controllers I would like to support", with the "GCode Flavor" list of another CNC program: GRBL, GRBL M3, grblHAL, GRBL-STM, Smoothie, LinuxCNC, UCCNC, Duet / RRF, Masso, Generic, Mach 3/4). Everything marked **(Proposal)** is the product owner's and vetoable at the demo. Builds on `0161` slice 7 (criteria 84 to 94, Frage 425 A) and `docs/guides/adding-a-machine-type.md` recipe A. Requirement: R-MFG-CNC-011 (extends R-MFG-CNC-005).
 
@@ -94,6 +94,17 @@ Order is a Proposal (Frage fw2m): cheap and certain first, the controllers with 
 28. Given Frage 56dm answered B or C, then Generic has the editable header and footer lines of that Frage; with the default A it has none and this criterion does not exist.
 29. Given a project with a Generic profile, then the key `generic` is stored under the next format bump, goldens and damaged variant as criterion 14.
 
+## Documentation overrides (2026-12-08)
+
+Where a controller's documentation contradicts the "(verify)" table or a criterion above, the documentation wins; sources per controller are in `plan.md`. These replace the words of criteria 11, 17, 19 and 20 for the named controller:
+
+- **Smoothie:** the dwell is `G4 S<whole seconds, rounded up>` (its `P` is seconds or milliseconds by build mode), comments are `;`, the tool change pause is `M600` (`M0` is not implemented), there is no end line (`M30` deletes a file); probe fields stay (`G38.2`).
+- **Duet / RRF:** `G4 P` in milliseconds, comments are `;` only, the pause is `M226` (`M0` and `M2` stop the job), there is no end line (`M30` deletes a file), no probe fields, the stick-out line follows the probe fields.
+- **Masso:** `G4 P` in milliseconds, `T<n> M6` without `G43` (the controller applies the length itself), preamble `G40 G80`.
+- **UCCNC:** `G4 P` in milliseconds (its default), with a header note naming the controller setting "Measure dwell in seconds".
+- **Criterion 12:** LinuxCNC was read against its documentation with no difference; the Mach3 and Mach4 manuals could not be read, so their goldens are unchanged and nothing was re-cut.
+- **Criterion 9** holds for GRBL M3 and GRBL-STM; the other five needed the new rule fields of `adrs.md` CC1 in the writer.
+
 ## Hardware status (customer 2026-12-07, Frage fw2m A)
 
 30. Given the Output format pick of a CNC profile, then **every** controller row shows the status **"Untested on hardware"** (small text under the name, text not colour only; verified against golden files and, for the GRBL family, the virtual GRBL of `0161`, never against a real machine), and the same words appear beside the format in the save dialog's type line of Export job file; the G-code file itself carries no status line (it would change every existing export and break criteria 3, 6 and 31; `adrs.md` CC6), and `plan.md` records the documentation each golden follows. The status is data per dialect in the one dialect table (`hardware_tested: bool`, false for all twelve); the pick shows the words while it is false. No (i), tip or warning on top (no hint labels by default); the words are the status, not a hint.
@@ -153,4 +164,4 @@ Recommendation B if you own any of them (a real file from that controller beats 
 
 Requirements: R-MFG-CNC-005, R-MFG-CNC-011.
 Specs: `0161-cnc-output` (slice 7, criteria 84 to 94), `0026-machine-profile`, `0125-send-to-machine`, `0127-connector-grbl-serial`, `0173-connector-network`, `docs/guides/adding-a-machine-type.md`.
-PR: -
+PR: #648
