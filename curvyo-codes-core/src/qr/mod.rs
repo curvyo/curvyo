@@ -12,7 +12,7 @@ use curvyo_extension_core::{
     StoredParams, Warning,
 };
 
-use crate::clear_area::{self, ClearArea, LogoShape};
+use crate::clear_area::{self, ClearArea};
 use crate::finder::FinderShape;
 use crate::grid::ModuleGrid;
 use crate::style::{ModuleShape, Style, draft, ground, style_parts};
@@ -189,7 +189,7 @@ pub(crate) fn resolve_size(
 /// size or margin is written back and reported.
 fn clear_area_of(values: &mut Values<'_>, grid: &ModuleGrid, level: EcLevel) -> Vec<bool> {
     let asked = ClearArea {
-        shape: LogoShape::from_id(&values.choice("logo_shape")).unwrap_or(LogoShape::Circle),
+        rounding: values.percent("logo_rounding").unsigned_abs(),
         size: values.percent("logo_size").unsigned_abs(),
         margin: values.count("logo_margin"),
     };

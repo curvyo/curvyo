@@ -296,7 +296,7 @@ fn the_stored_clear_area_never_exceeds_the_budget_of_its_version_and_level() {
                 ("logo_margin", ParamValue::Count(2)),
             ]);
             let area = clear_area::ClearArea {
-                shape: clear_area::LogoShape::Circle,
+                rounding: 100,
                 size: u32::try_from(generated.params["logo_size"]["pct"].as_u64().unwrap())
                     .unwrap(),
                 margin: u32::try_from(generated.params["logo_margin"]["count"].as_u64().unwrap())
@@ -544,5 +544,39 @@ fn a_stored_circular_outer_finder_reads_as_the_default() {
     assert_eq!(
         paths(&generated),
         paths(&generate(&[("content", text("Hello"))]))
+    );
+}
+
+// Criterion 35
+
+#[test]
+fn an_old_shape_choice_reads_as_a_corner_rounding_and_a_stored_rounding_wins() {
+    let svg = |extra: &[(&str, ParamValue)]| {
+        let mut asked = vec![
+            ("content", text("https://example.com/qr")),
+            ("ec", choice("h")),
+            ("logo", ParamValue::Switch(true)),
+        ];
+        asked.extend_from_slice(extra);
+        let mut stored = params(&asked);
+        if !extra.iter().any(|(key, _)| *key == "logo_rounding") {
+            // an old file has no Corner rounding at all
+            stored.remove("logo_rounding");
+        }
+        format!("{:?}", paths(&generate_from(&stored, None)))
+    };
+    for (shape, rounding) in [("square", 0), ("rounded", 50), ("circle", 100)] {
+        assert_eq!(
+            svg(&[("logo_shape", choice(shape))]),
+            svg(&[("logo_rounding", ParamValue::Percent(rounding))]),
+            "{shape}"
+        );
+    }
+    assert_eq!(
+        svg(&[
+            ("logo_shape", choice("square")),
+            ("logo_rounding", ParamValue::Percent(100))
+        ]),
+        svg(&[("logo_rounding", ParamValue::Percent(100))])
     );
 }

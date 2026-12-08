@@ -5,7 +5,7 @@
 
 use curvyo_extension_core::StoredParams;
 
-use crate::clear_area::{self, ClearArea, LogoShape};
+use crate::clear_area::{self, ClearArea};
 use crate::qr::{EcLevel, encode, schema as qr_schema};
 use crate::style::ModuleShape;
 use crate::values::Values;
@@ -98,7 +98,7 @@ impl SymbolFacts {
         let level = EcLevel::from_id(&values.choice("ec")).unwrap_or(EcLevel::M);
         let grid = encode(&values.text("content"), level).ok()?;
         let area = ClearArea {
-            shape: LogoShape::from_id(&values.choice("logo_shape")).unwrap_or(LogoShape::Circle),
+            rounding: values.percent("logo_rounding").unsigned_abs(),
             size: values.percent("logo_size").unsigned_abs(),
             margin: values.count("logo_margin"),
         };

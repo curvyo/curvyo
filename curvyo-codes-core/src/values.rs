@@ -11,6 +11,18 @@ pub(crate) struct Values<'a> {
     clamps: Vec<Clamp>,
 }
 
+/// The Corner rounding an old clear area with the Shape choice reads as (criterion 35):
+/// square 0 %, rounded 50 %, circle 100 %.
+fn old_logo_rounding(params: &StoredParams) -> Option<serde_json::Value> {
+    let percent = match params.get("logo_shape")?.get("choice")?.as_str()? {
+        "square" => 0,
+        "rounded" => 50,
+        "circle" => 100,
+        _ => return None,
+    };
+    Some(ParamValue::Percent(percent).to_stored())
+}
+
 impl<'a> Values<'a> {
     pub(crate) fn read(schema: &'a [Param], params: &StoredParams) -> Self {
         let mut values = Self {
@@ -18,9 +30,11 @@ impl<'a> Values<'a> {
             stored: StoredParams::new(),
             clamps: Vec::new(),
         };
+        let old_shape = old_logo_rounding(params);
         for param in schema {
             let typed = params
                 .get(param.key)
+                .or_else(|| old_shape.as_ref().filter(|_| param.key == "logo_rounding"))
                 .and_then(ParamValue::from_stored)
                 .and_then(|asked| {
                     param

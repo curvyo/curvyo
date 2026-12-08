@@ -43,8 +43,8 @@
     "logo_margin": {
       "count": 1
     },
-    "logo_shape": {
-      "choice": "circle"
+    "logo_rounding": {
+      "pct": 100
     },
     "logo_size": {
       "pct": 20
