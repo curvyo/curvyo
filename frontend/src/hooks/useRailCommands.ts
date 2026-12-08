@@ -49,6 +49,9 @@ export interface BooleanCommands {
   busy: boolean;
   /** Runs `command` on the selection. Does nothing while dimmed or busy. */
   apply: (command: BooleanCardCommand) => void;
+  /** Shows what `op` would make on the canvas and writes nothing (Shift+click); `reverse`
+   * (Ctrl+Shift) reads the stacking order the other way round. */
+  preview: (op: BooleanOp, reverse: boolean) => void;
 }
 
 /** What the Path card shows and does (`specs/0035-combine-and-break-apart/`). */
@@ -140,6 +143,7 @@ const NO_PATH_AVAILABILITY: PathAvailabilityState = {
 export function useRailCommands(editor: EditorSession): RailCommands {
   const { getSession, syncRevision, tool, selectionCount, applyBoolean, applyStack, applyWeld } =
     editor;
+  const { previewBoolean } = editor;
   const { applyFuse } = editor;
   const { applyCombine, applySplit, applyBreakApart, applyCut } = editor;
   const [busy, setBusy] = useState(false);
@@ -283,6 +287,18 @@ export function useRailCommands(editor: EditorSession): RailCommands {
     [applyBoolean, applyFuse, applyStack, applyWeld, runBusy, showRefusal],
   );
 
+  const preview = useCallback(
+    (op: BooleanOp, reverse: boolean) => {
+      if (busyRef.current || booleanRef.current.needsTwo) {
+        return;
+      }
+      const result = previewBoolean(op, reverse);
+      outlinedRef.current = refusalOutlinesObjects(result);
+      showRefusal(refusalText(op, result));
+    },
+    [previewBoolean, showRefusal],
+  );
+
   const applyPath = useCallback(
     (command: PathCommand) => {
       if (busyRef.current || commandDimmed(command, pathRef.current)) {
@@ -315,7 +331,7 @@ export function useRailCommands(editor: EditorSession): RailCommands {
   );
 
   return {
-    booleans: { availability: booleanAvailability, weldAvailability, bridgeAvailability, busy, apply },
+    booleans: { availability: booleanAvailability, weldAvailability, bridgeAvailability, busy, apply, preview },
     path: { availability: pathAvailability, busy, apply: applyPath },
     notice,
   };

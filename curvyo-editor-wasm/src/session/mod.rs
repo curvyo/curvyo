@@ -70,6 +70,8 @@ pub use clipboard::SharedClipboard;
 pub use cnc::view3d::{Frame3d, LineVertex};
 #[cfg(test)]
 mod boolean_groups_tests;
+#[cfg(test)]
+mod boolean_preview_tests;
 mod colour_pick;
 #[cfg(test)]
 mod colour_pick_tests;
@@ -755,6 +757,8 @@ pub struct Session {
     /// The objects a refused rail command is drawn around (red, hollow, never stored), and
     /// the selection it was refused for: the outline ends with the selection or the tool.
     command_refusal: Option<refusal::RefusalMarks>,
+    /// The hollow outline a Shift+click on a Boolean button shows instead of applying it.
+    boolean_preview: Option<boolean::BooleanPreview>,
     /// The notice of the last resize or typed size that set an axis to 0.01 mm instead of
     /// 0 (`specs/0056-mirror-and-negative-scale/` criterion 15), until the host takes it.
     transform_notice: Option<&'static str>,
@@ -993,6 +997,7 @@ impl Session {
             button_down: false,
             limit_notice: None,
             command_refusal: None,
+            boolean_preview: None,
             transform_notice: None,
             clip: clipboard::ClipboardLink::private(),
             transform_announcement: None,
@@ -1144,6 +1149,7 @@ impl Session {
             button_down: false,
             limit_notice: None,
             command_refusal: None,
+            boolean_preview: None,
             transform_notice: None,
             clip: clipboard::ClipboardLink::private(),
             transform_announcement: None,

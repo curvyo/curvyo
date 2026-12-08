@@ -2,6 +2,13 @@ import { Tooltip } from "radix-ui";
 import { forwardRef, useRef, useState } from "react";
 import { TOOLTIP_CLASS } from "@/components/ui/tooltip";
 
+/** The modifier keys of an activation. */
+export interface ActivationKeys {
+  shiftKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+}
+
 interface CommandButtonProps {
   /** The command's name; also its accessible name and the first tooltip line. */
   name: string;
@@ -21,8 +28,9 @@ interface CommandButtonProps {
   pressed: boolean;
   onFocus: () => void;
   onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => void;
-  /** An activation of the enabled button; `byMouse` tells a click from a key. */
-  onActivate: (byMouse: boolean) => void;
+  /** An activation of the enabled button; `byMouse` tells a click from a key, `keys` are the
+   * modifiers held (a key press on the focused button carries them too). */
+  onActivate: (byMouse: boolean, keys: ActivationKeys) => void;
 }
 
 /**
@@ -91,7 +99,11 @@ export const CommandButton = forwardRef<HTMLButtonElement, CommandButtonProps>(
                 return;
               }
               // `detail` is 0 for keyboard activation, 1 or more for a mouse click.
-              onActivate(event.detail > 0);
+              onActivate(event.detail > 0, {
+                shiftKey: event.shiftKey,
+                ctrlKey: event.ctrlKey,
+                metaKey: event.metaKey,
+              });
             }}
             data-pressed={pressed ? "true" : undefined}
             className={`flex size-10 items-center justify-center rounded-[5px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--toolbar-bg)] data-[pressed=true]:bg-[var(--editor-accent-hover)] ${

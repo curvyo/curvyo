@@ -71,6 +71,27 @@ const EMPTY_TEXTS: Record<BooleanOp, string> = {
   reverse_difference: "Reverse difference is empty: the top object is covered completely.",
 };
 
+/** What a click on a Boolean button does, by its modifiers: Shift previews the result on the
+ * canvas, Ctrl (Cmd) with Shift previews it with the stacking order reversed, anything else
+ * applies. A key press on the focused button carries the same modifiers. */
+export type ClickMode = { kind: "apply" } | { kind: "preview"; reverse: boolean };
+
+export function clickMode(keys: {
+  shiftKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+}): ClickMode {
+  if (!keys.shiftKey) {
+    return { kind: "apply" };
+  }
+  return { kind: "preview", reverse: keys.ctrlKey || keys.metaKey };
+}
+
+/** The tooltip lines that name the modifiers of the five operations. */
+export function previewModifierNote(): string {
+  return "Shift+click shows a preview.\nCtrl+Shift+click previews with the stacking order reversed.";
+}
+
 export const NOTHING_CHANGED = "Nothing was changed.";
 
 /** The operation's name; also its accessible name. */

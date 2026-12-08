@@ -2,9 +2,11 @@
 //! (`Document::replace_with_path`) and the red outline of the objects a refusal names
 //! (`specs/0016-boolean-operations`).
 
+use curvyo_document_core::{NewAnchor, ViewTransform};
+use curvyo_render_core::DrawList;
 use curvyo_ui_core::{
-    BooleanAvailability, BooleanOp, BooleanRefusal, ObjectSelection, boolean_availability,
-    plan_boolean, plan_boolean_grouped, plan_difference_on_units,
+    BooleanAvailability, BooleanOp, BooleanRefusal, ObjectSelection, UnitDifferencePlan,
+    boolean_availability, plan_boolean_grouped, plan_difference_on_units,
 };
 
 use super::refusal::RefusalMarks;
@@ -27,6 +29,13 @@ pub enum BooleanOutcome {
         closed_open: usize,
         /// How many open outlines enclosed no area and were removed.
         removed_open: usize,
+    },
+    /// A preview was set (`specs/0016-boolean-operations` addendum "Preview"): nothing was written.
+    Previewed {
+        /// How many objects take part.
+        operands: usize,
+        /// Whether the result would be a compound path.
+        compound: bool,
     },
     /// Refused; nothing was changed. The offending objects, if any, are outlined until the
     /// selection or the tool changes or the host clears them.
@@ -64,6 +73,53 @@ impl Session {
         boolean_availability(&self.objects(), &self.boolean_selection())
     }
 
+    /// Plans `op` on the selected objects, or records the refusal (outlining its offenders).
+    fn plan_boolean_command(&mut self, op: BooleanOp) -> Result<PlannedBoolean, BooleanRefusal> {
+        let objects = self.objects();
+        let selection = self.boolean_selection();
+        // A group is read as its leaves. Difference and Reverse difference cut the
+        // bottom-most (top-most) unit leaf by leaf; Intersection and Exclusion take a group as one
+        // unit, the union of its leaves; Union takes the leaves as ordinary operands
+        // (`specs/0016-boolean-operations`, addendum "Booleans on groups").
+        if matches!(op, BooleanOp::Difference | BooleanOp::ReverseDifference)
+            && !self.selected_group_leaves().is_empty()
+        {
+            return self.plan_cut_units(op, &objects, &selection);
+        }
+        let groups: Vec<Vec<curvyo_document_core::NodeId>> =
+            if matches!(op, BooleanOp::Intersection | BooleanOp::Exclusion) {
+                self.units()
+                    .selected(selection.ids())
+                    .into_iter()
+                    .filter(|unit| unit.is_group)
+                    .map(|unit| unit.leaves)
+                    .collect()
+            } else {
+                Vec::new()
+            };
+        match plan_boolean_grouped(&objects, &selection, op, &groups, &mut self.minter) {
+            Ok(plan) => Ok(PlannedBoolean::Whole(plan)),
+            Err(refusal) => {
+                self.mark_refusal(&refusal, &selection);
+                Err(refusal)
+            }
+        }
+    }
+
+    /// Outlines the objects a refusal names.
+    fn mark_refusal(&mut self, refusal: &BooleanRefusal, selection: &ObjectSelection) {
+        self.command_refusal = match refusal {
+            BooleanRefusal::ExtendedPath { offenders, .. }
+            | BooleanRefusal::NoArea { offenders, .. }
+            | BooleanRefusal::OutOfRange { offenders, .. }
+            | BooleanRefusal::Groups { offenders }
+            | BooleanRefusal::Texts(curvyo_ui_core::TextRefusal { offenders, .. }) => {
+                Some(RefusalMarks::new(offenders.clone(), selection))
+            }
+            BooleanRefusal::NeedsTwo | BooleanRefusal::Empty => None,
+        };
+    }
+
     /// Runs `op` on the selected objects: plans it, then replaces the operands by the result in
     /// one commit labelled `boolean_<op>`, and selects the result alone. The tool stays Select.
     /// A refusal changes nothing (no commit, same selection) and outlines its offenders.
@@ -74,83 +130,141 @@ impl Session {
             }
             this.flush_select_bar_preview();
             this.end_colour_pick();
-            let objects = this.objects();
-            let selection = this.boolean_selection();
-            // A group is read as its leaves. Difference and Reverse difference cut the
-            // bottom-most (top-most) unit leaf by leaf; the other operations take the leaves
-            // as ordinary operands (`specs/0016-boolean-operations`, addendum "Booleans on groups").
-            if matches!(op, BooleanOp::Difference | BooleanOp::ReverseDifference)
-                && !this.selected_group_leaves().is_empty()
-            {
-                return this.apply_boolean_cut_units(op, &objects, &selection);
-            }
-            // Intersection and Exclusion take a group as ONE operand, the union of its leaves.
-            let groups: Vec<Vec<curvyo_document_core::NodeId>> =
-                if matches!(op, BooleanOp::Intersection | BooleanOp::Exclusion) {
-                    this.units()
-                        .selected(selection.ids())
-                        .into_iter()
-                        .filter(|unit| unit.is_group)
-                        .map(|unit| unit.leaves)
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-            let plan =
-                match plan_boolean_grouped(&objects, &selection, op, &groups, &mut this.minter) {
-                    Ok(plan) => plan,
-                    Err(refusal) => {
-                        this.command_refusal = match &refusal {
-                            BooleanRefusal::ExtendedPath { offenders, .. }
-                            | BooleanRefusal::NoArea { offenders, .. }
-                            | BooleanRefusal::OutOfRange { offenders, .. }
-                            | BooleanRefusal::Groups { offenders }
-                            | BooleanRefusal::Texts(curvyo_ui_core::TextRefusal {
-                                offenders,
-                                ..
-                            }) => Some(RefusalMarks::new(offenders.clone(), &selection)),
-                            BooleanRefusal::NeedsTwo | BooleanRefusal::Empty => None,
-                        };
-                        return BooleanOutcome::Refused(refusal);
-                    }
-                };
-            let replaced = this.document.replace_with_path(
-                &plan.operands,
-                plan.base,
-                &plan.outlines,
-                op.commit_label(),
-            );
-            let Ok(result) = replaced else {
-                // invariant: the plan was made from the objects just read, with a base among the
-                // operands, at least one outline and fresh anchor ids, so the write cannot fail.
-                debug_assert!(false, "a planned boolean operation could not be written");
-                return BooleanOutcome::Ignored;
-            };
-            this.command_refusal = None;
-            // The operands are gone, and so are the nodes a Node-tool selection held.
-            this.node.clear_selection();
-            this.selection.select_single(result);
-            this.hovered_object = None;
-            BooleanOutcome::Applied {
-                operands: plan.operands.len(),
-                compound: plan.compound,
-                closed_open: plan.closed_open,
-                removed_open: plan.removed_open,
+            match this.plan_boolean_command(op) {
+                Ok(PlannedBoolean::Cut(plan, all_leaves)) => {
+                    this.write_cut_units(op, &plan, &all_leaves)
+                }
+                Ok(PlannedBoolean::Whole(plan)) => this.write_whole(op, &plan),
+                Err(refusal) => BooleanOutcome::Refused(refusal),
             }
         })
+    }
+
+    /// Shows what `op` would make as a hollow outline on the canvas and writes nothing
+    /// (`specs/0016-boolean-operations` addendum "Preview"). With `reverse` the stacking order of
+    /// the operands is read the other way round: Difference shows what Reverse difference
+    /// makes and the other way round; the other operations show the same outline.
+    /// The outline stays until Escape, a pointer press on the canvas, any write, a change of the
+    /// selection or the tool, or a new preview.
+    pub fn preview_boolean(&mut self, op: BooleanOp, reverse: bool) -> BooleanOutcome {
+        self.boolean_preview = None;
+        if !self.rail_command_ready() {
+            return BooleanOutcome::Ignored;
+        }
+        self.end_colour_pick();
+        let op = if reverse { mirrored(op) } else { op };
+        let planned = match self.plan_boolean_command(op) {
+            Ok(planned) => planned,
+            Err(refusal) => return BooleanOutcome::Refused(refusal),
+        };
+        let (operands, compound, outlines): (usize, bool, Vec<Vec<NewAnchor>>) = match &planned {
+            PlannedBoolean::Whole(plan) => (
+                plan.operands.len(),
+                plan.compound,
+                plan.outlines.iter().map(|(a, _)| a.clone()).collect(),
+            ),
+            PlannedBoolean::Cut(plan, leaves) => (
+                leaves.len(),
+                plan.compound,
+                plan.minuend
+                    .iter()
+                    .filter_map(|(_, outlines)| outlines.as_ref())
+                    .flatten()
+                    .map(|(a, _)| a.clone())
+                    .collect(),
+            ),
+        };
+        self.command_refusal = None;
+        self.boolean_preview = Some(BooleanPreview {
+            selection: self.selection.ids().to_vec(),
+            outlines: outlines
+                .iter()
+                .map(|anchors| (anchors.iter().map(|a| a.point).collect(), true))
+                .collect(),
+        });
+        BooleanOutcome::Previewed { operands, compound }
+    }
+
+    /// The hollow outline of the preview set by [`Session::preview_boolean`], while its selection
+    /// and the Select tool are unchanged.
+    pub(super) fn boolean_preview_list(&self, view: ViewTransform) -> DrawList {
+        let Some(preview) = &self.boolean_preview else {
+            return DrawList::default();
+        };
+        if self.tool != Tool::Select || self.selection.ids() != preview.selection.as_slice() {
+            return DrawList::default();
+        }
+        let Some(&id) = preview.selection.first() else {
+            return DrawList::default();
+        };
+        super::clips::pieces_path(id, preview.outlines.clone())
+            .map_or_else(DrawList::default, |path| {
+                curvyo_render_core::build_live_edit_preview(&[path], view)
+            })
+    }
+
+    /// Drops the preview (Escape, a press on the canvas); whether there was one.
+    pub(super) fn end_boolean_preview(&mut self) -> bool {
+        self.boolean_preview.take().is_some()
+    }
+
+    fn write_whole(&mut self, op: BooleanOp, plan: &curvyo_ui_core::BooleanPlan) -> BooleanOutcome {
+        let replaced = self.document.replace_with_path(
+            &plan.operands,
+            plan.base,
+            &plan.outlines,
+            op.commit_label(),
+        );
+        let Ok(result) = replaced else {
+            // invariant: the plan was made from the objects just read, with a base among the
+            // operands, at least one outline and fresh anchor ids, so the write cannot fail.
+            debug_assert!(false, "a planned boolean operation could not be written");
+            return BooleanOutcome::Ignored;
+        };
+        self.command_refusal = None;
+        // The operands are gone, and so are the nodes a Node-tool selection held.
+        self.node.clear_selection();
+        self.selection.select_single(result);
+        self.hovered_object = None;
+        BooleanOutcome::Applied {
+            operands: plan.operands.len(),
+            compound: plan.compound,
+            closed_open: plan.closed_open,
+            removed_open: plan.removed_open,
+        }
+    }
+}
+
+/// What a command plans: one replacement of all operands, or a cut leaf by leaf.
+enum PlannedBoolean {
+    Whole(curvyo_ui_core::BooleanPlan),
+    Cut(UnitDifferencePlan, Vec<curvyo_document_core::NodeId>),
+}
+
+/// The preview a Shift+click leaves: the selection it was made for and the outlines it draws.
+pub(super) struct BooleanPreview {
+    pub(super) selection: Vec<curvyo_document_core::NodeId>,
+    pub(super) outlines: Vec<(Vec<curvyo_document_core::Point>, bool)>,
+}
+
+/// The operation with the stacking order read the other way round.
+fn mirrored(op: BooleanOp) -> BooleanOp {
+    match op {
+        BooleanOp::Difference => BooleanOp::ReverseDifference,
+        BooleanOp::ReverseDifference => BooleanOp::Difference,
+        other => other,
     }
 }
 
 impl Session {
-    /// Difference or Reverse difference with a group in the selection: each leaf of the cut unit
-    /// is replaced in place by what is left of it, everything it was cut by is removed. One undo
-    /// step, the selection is the surviving results.
-    fn apply_boolean_cut_units(
+    /// Plans Difference or Reverse difference with a group in the selection: each leaf of the cut
+    /// unit becomes what is left of it, everything it was cut by goes.
+    fn plan_cut_units(
         &mut self,
         op: BooleanOp,
         objects: &[curvyo_document_core::ObjectSnapshot],
         selection: &ObjectSelection,
-    ) -> BooleanOutcome {
+    ) -> Result<PlannedBoolean, BooleanRefusal> {
         let units: Vec<Vec<curvyo_document_core::NodeId>> = self
             .units()
             .selected(selection.ids())
@@ -160,22 +274,23 @@ impl Session {
         let all_leaves: Vec<_> = units.iter().flatten().copied().collect();
         let mut leaf_selection = ObjectSelection::new();
         leaf_selection.set(&all_leaves);
-        let plan = match plan_difference_on_units(objects, op, &units, &mut self.minter) {
-            Ok(plan) => plan,
+        match plan_difference_on_units(objects, op, &units, &mut self.minter) {
+            Ok(plan) => Ok(PlannedBoolean::Cut(plan, all_leaves)),
             Err(refusal) => {
-                self.command_refusal = match &refusal {
-                    BooleanRefusal::ExtendedPath { offenders, .. }
-                    | BooleanRefusal::NoArea { offenders, .. }
-                    | BooleanRefusal::OutOfRange { offenders, .. }
-                    | BooleanRefusal::Groups { offenders }
-                    | BooleanRefusal::Texts(curvyo_ui_core::TextRefusal { offenders, .. }) => {
-                        Some(RefusalMarks::new(offenders.clone(), &leaf_selection))
-                    }
-                    BooleanRefusal::NeedsTwo | BooleanRefusal::Empty => None,
-                };
-                return BooleanOutcome::Refused(refusal);
+                self.mark_refusal(&refusal, &leaf_selection);
+                Err(refusal)
             }
-        };
+        }
+    }
+
+    /// Writes a planned cut: each cut leaf is replaced in place by what is left of it,
+    /// everything it was cut by is removed. One undo step, the selection is the surviving results.
+    fn write_cut_units(
+        &mut self,
+        op: BooleanOp,
+        plan: &UnitDifferencePlan,
+        all_leaves: &[curvyo_document_core::NodeId],
+    ) -> BooleanOutcome {
         // One commit for every replacement and the removal: one undo step.
         let written = self.document.batch(op.commit_label(), |document| {
             let mut results = Vec::new();

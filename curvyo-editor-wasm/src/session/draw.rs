@@ -382,6 +382,7 @@ impl Session {
         list.extend(self.width_handle_overlay());
         // The blue half of a segment bend, over the artwork and under the nodes and handles.
         list.extend(self.bend_preview_list(view, &objects));
+        list.extend(self.boolean_preview_list(view));
         list.extend(self.generators_preview_overlay(view));
         list.extend(self.instance_preview_overlay(view));
         list.extend(Self::no_solution_overlay(&artwork_objects, view));

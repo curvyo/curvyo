@@ -8,7 +8,13 @@ import {
   RAIL_CARD_STYLE,
 } from "@/components/railCard";
 import type { BooleanCommands as BooleanCommandsState } from "@/hooks/useRailCommands";
-import { operationName, operationRule, tooltipNote } from "@/lib/booleanText";
+import {
+  clickMode,
+  operationName,
+  operationRule,
+  previewModifierNote,
+  tooltipNote,
+} from "@/lib/booleanText";
 import { BRIDGE_NAME, BRIDGE_RULE, bridgeTooltipNote } from "@/lib/bridgeText";
 import {
   type BooleanCardCommand,
@@ -71,7 +77,7 @@ function targetIndex(key: string, index: number, count: number): number | null {
  * decides nothing. Its notice is drawn by the rail (`BooleanNotice`).
  */
 export function BooleanCommands({ commands, selectTool, onReturnFocus }: BooleanCommandsProps) {
-  const { availability, weldAvailability, bridgeAvailability, busy, apply } = commands;
+  const { availability, weldAvailability, bridgeAvailability, busy, apply, preview } = commands;
   const list = booleanCardCommands(bridgeAvailability !== "absent");
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const [stop, setStop] = useState(0);
@@ -99,7 +105,9 @@ export function BooleanCommands({ commands, selectTool, onReturnFocus }: Boolean
               ? bridgeTooltipNote(bridgeAvailability, selectTool)
               : op === "weld"
                 ? weldTooltipNote(weldAvailability, selectTool)
-                : tooltipNote(availability, selectTool)
+                : isStackCommand(op)
+                  ? tooltipNote(availability, selectTool)
+                  : `${tooltipNote(availability, selectTool)}\n${previewModifierNote()}`
           }
           glyph={<BooleanGlyph op={op} />}
           dimmed={
@@ -120,8 +128,13 @@ export function BooleanCommands({ commands, selectTool, onReturnFocus }: Boolean
               buttons.current[target]?.focus();
             }
           }}
-          onActivate={(byMouse) => {
+          onActivate={(byMouse, keys) => {
             if (busy) {
+              return;
+            }
+            const mode = clickMode(keys);
+            if (mode.kind === "preview" && !isStackCommand(op) && op !== "bridge" && op !== "weld") {
+              preview(op, mode.reverse);
               return;
             }
             setPressed(op);

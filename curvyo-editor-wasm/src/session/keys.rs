@@ -723,6 +723,10 @@ impl Session {
         if self.button_down {
             return EscapeStep::Nothing;
         }
+        // A Boolean preview goes first and keeps the selection (`0016` addendum "Preview").
+        if self.end_boolean_preview() {
+            return EscapeStep::ClearedState;
+        }
         // The key object of the align and distribute commands is cleared
         // first and keeps the selection (`specs/0061-align-and-distribute/`
         // criterion 5).

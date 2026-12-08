@@ -382,6 +382,28 @@ Tests: `curvyo-ui-core/src/boolean_groups.rs` (plan), `curvyo-editor-wasm/src/se
 (each operation on a group operand, nested group, undo in one step; a group of two disjoint shapes
 intersected with a bar across both gives two pieces; group with group).
 
+## Addendum 2026-12-08: Preview with Shift+click
+
+Customer request: "When I shift-click one of the Boolean operations, I see a preview of the operation;
+with ctrl+shift the layer order is reversed." Interpretation, all *(Proposal)*, vetoable at the demo:
+
+P1. Given two or more selected objects, when a Boolean button is clicked (or Enter or Space is pressed
+on it) with Shift held, then nothing is written to the document; the result is drawn on the canvas as a
+hollow blue outline, in the look of the other live previews (`build_live_edit_preview`).
+P2. The preview is planned by the code the plain click applies (`plan_boolean_grouped`,
+`plan_difference_on_units`), so the outline is the result of the click.
+P3. It ends with Escape (the selection stays), a pointer press on the canvas, any document write (a plain
+click on the button applies the operation), a change of the selection or the tool, or the next preview.
+P4. With Ctrl (Cmd) and Shift the stacking order is read the other way round: Difference previews what
+Reverse difference makes and the other way round. For Union, Intersection and Exclusion the outline is the
+same; only an applied result would take its style from the other end, and a preview applies nothing.
+P5. A refusal shows the same notice and red outline as the plain click and sets no preview.
+P6. The tooltip of the five buttons gets two lines: "Shift+click shows a preview." and
+"Ctrl+Shift+click previews with the stacking order reversed." The keyboard route is the same chord on the
+focused button (Shift+Enter, Ctrl+Shift+Enter).
+
+Tests: `curvyo-editor-wasm/src/session/boolean_preview_tests.rs`, `frontend/tests/booleanPreviewModifiers.test.ts`.
+
 ## Links
 
 Requirements: R-EDIT-003, R-EDIT-004 (Object to path), R-SYS-003 (same result on every OS).

@@ -1016,6 +1016,8 @@ export interface EditorSession {
   /** A boolean operation on the selection, in one commit (`0016-boolean-operations`);
    * `"ignored"` when no session is live or the Select tool is not active. */
   applyBoolean: (op: BooleanOp) => BooleanResult;
+  /** Shift+click on a Boolean button: the result as a hollow outline, nothing written. */
+  previewBoolean: (op: BooleanOp, reverse: boolean) => BooleanResult;
   /** Combine on the selection, in one commit (`0035-combine-and-break-apart`). */
   applyCombine: () => CombineResult;
   /** Split on the selection, in one commit (`0048-split-compound-path`). */
@@ -2369,6 +2371,35 @@ export function useEditorSession(
   const applyBoolean = useCallback(
     (op: BooleanOp): BooleanResult => {
       const raw = sessionRef.current?.apply_boolean(op);
+      syncFromSession();
+      if (!raw) {
+        return {
+          kind: "ignored",
+          count: 0,
+          of: 0,
+          compound: false,
+          closedOpen: 0,
+          removedOpen: 0,
+        };
+      }
+      const result = {
+        kind: raw.kind,
+        count: raw.count,
+        of: raw.of,
+        compound: raw.compound,
+        closedOpen: raw.closed_open,
+        removedOpen: raw.removed_open,
+        face: refusedFace(raw.kind),
+      };
+      raw.free();
+      return result;
+    },
+    [syncFromSession, refusedFace],
+  );
+
+  const previewBoolean = useCallback(
+    (op: BooleanOp, reverse: boolean): BooleanResult => {
+      const raw = sessionRef.current?.preview_boolean(op, reverse);
       syncFromSession();
       if (!raw) {
         return {
@@ -3804,6 +3835,7 @@ export function useEditorSession(
     setPolyStarRatio,
     convertSelectedToPaths,
     applyBoolean,
+    previewBoolean,
     applyCombine,
     applySplit,
     applyBreakApart,
