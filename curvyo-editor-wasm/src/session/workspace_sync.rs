@@ -14,8 +14,8 @@ use curvyo_document_core::{
     DocumentVersion, WorkspaceList, WorkspaceRoomRecord, WorkspaceShareRecord,
 };
 use curvyo_sync_core::{
-    ClientSession, InviteKind, InviteLink, Millis, RecordKind, RoomId, SessionConfig, SessionError,
-    SessionStart, encode_inner_record,
+    ClientSession, InviteKind, InviteLink, InviteLinkError, Millis, RecordKind, RoomId,
+    SessionConfig, SessionError, SessionStart, encode_inner_record,
 };
 use curvyo_ui_core::share_text::JoinRefusal;
 
@@ -76,7 +76,10 @@ impl Session {
         seeds: &SyncSeeds,
         now: Millis,
     ) -> Result<(), JoinRefusal> {
-        let link = InviteLink::parse(link).map_err(|_| JoinRefusal::Invalid)?;
+        let link = InviteLink::parse(link).map_err(|error| match error {
+            InviteLinkError::NotEncrypted => JoinRefusal::NotEncrypted,
+            _ => JoinRefusal::Invalid,
+        })?;
         if link.kind != InviteKind::Workspace {
             return Err(JoinRefusal::Invalid);
         }

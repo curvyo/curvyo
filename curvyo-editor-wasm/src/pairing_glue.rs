@@ -124,7 +124,7 @@ impl PairingGlue {
 
     fn new(machine: Machine, server: &str, now: Millis) -> Self {
         let mut actions = VecDeque::new();
-        actions.push_back(TransportAction::Connect(server.to_owned()));
+        actions.extend(TransportAction::connect(server));
         Self {
             machine,
             server: server.to_owned(),
@@ -417,7 +417,7 @@ mod tests {
 
     use super::*;
 
-    const SERVER: &str = "ws://192.168.1.20:8787";
+    const SERVER: &str = "ws://127.0.0.1:8787";
 
     fn identity(n: u8) -> [u8; 64] {
         [n; 64]
@@ -560,7 +560,7 @@ mod tests {
         c.disconnected(now);
         assert_eq!(
             json(&c)["text"],
-            "Cannot reach the server at 192.168.1.20:8787."
+            "Cannot reach the server at 127.0.0.1:8787."
         );
     }
 

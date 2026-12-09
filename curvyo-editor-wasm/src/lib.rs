@@ -41,6 +41,8 @@ mod session;
 mod trace_analysis_glue;
 mod trace_fit_glue;
 mod trace_glue;
+#[cfg(test)]
+mod transport_rule_tests;
 mod workspace_glue;
 mod workspace_share_builder;
 mod workspace_tree_glue;

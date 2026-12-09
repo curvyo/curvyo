@@ -385,6 +385,8 @@ mod trace_text_tests;
 mod trace_text_turned_tests;
 mod trace_text_write;
 mod transform_entry;
+#[cfg(test)]
+mod transport_rule_entries_tests;
 mod weld;
 #[cfg(test)]
 mod weld_tests;

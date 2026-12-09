@@ -11,7 +11,7 @@ use super::{
     send_frame, send_message, words,
 };
 use crate::frame::{ClientFrame, PairCloseReason, RelayFrame};
-use crate::server_address::normalize_server_address;
+use crate::server_address::{check_encrypted, normalize_server_address};
 
 /// Where the joiner stands.
 enum Stage {
@@ -59,6 +59,7 @@ impl PairJoiner {
         entropy: [u8; 32],
     ) -> Result<Self, PairingError> {
         let server = normalize_server_address(server).ok_or(PairingError::ServerAddress)?;
+        check_encrypted(&server)?;
         check_label(label)?;
         let code = PairCode::parse(code)?;
         Ok(Self {

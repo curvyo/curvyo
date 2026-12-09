@@ -26,7 +26,7 @@ use curvyo_laser_core::settings::Thickness;
 use curvyo_laser_core::{MachineProfile, record_file_name, write_record as write_machine};
 use curvyo_sync_core::{ConnectionId, Millis, Relay, RelayOutput};
 
-const SERVER: &str = "ws://relay";
+const SERVER: &str = "ws://127.0.0.1:8787";
 const ROOM: [u8; 16] = [0x6e; 16];
 const MIB: usize = 1024 * 1024;
 const BUDGET: Duration = Duration::from_secs(2);

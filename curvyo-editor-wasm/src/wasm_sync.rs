@@ -211,11 +211,23 @@ impl WasmSession {
     }
 }
 
-/// A typed server address normalised (`ws://host:port`), empty when it is not one.
+/// A typed server address normalised (`wss://host:port`, or `ws://host:port` for a loopback host
+/// and for a typed plain address, which `check_server_address` refuses), empty when it is not one.
 #[wasm_bindgen]
 #[must_use]
 pub fn normalize_server_address(text: &str) -> String {
     curvyo_sync_core::normalize_server_address(text).unwrap_or_default()
+}
+
+/// The refusal text of a plain address that is not loopback (R-SYS-014), empty for an address
+/// that may be dialled. The frontend calls it on input and in front of every socket.
+#[wasm_bindgen]
+#[must_use]
+pub fn check_server_address(text: &str) -> String {
+    curvyo_sync_core::check_encrypted(text)
+        .err()
+        .map(|refusal| refusal.to_string())
+        .unwrap_or_default()
 }
 
 /// The address as sentences show it.

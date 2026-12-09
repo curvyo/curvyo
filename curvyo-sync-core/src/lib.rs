@@ -59,7 +59,9 @@ pub use relay::{
     PAIR_SLOTS_PER_SERVER, PairSlots, Relay, RelayOutput, RestoreError, RoomLog, StoreOp,
     StoredBackup, StoredRecord, StoredRoom,
 };
-pub use server_address::normalize_server_address;
+pub use server_address::{
+    NOT_ENCRYPTED_TEXT, PlainAddress, check_encrypted, is_loopback_host, normalize_server_address,
+};
 pub use time::Millis;
 pub use workspace_stream::{
     InnerHeader, PART_BYTES, PART_PADDING, SNAPSHOT_STREAM_VERSION, SnapshotAssembler, StreamEntry,

@@ -4,7 +4,7 @@ use curvyo_sync_core::{ConnectionId, Relay, RelayOutput, SessionEvent};
 use super::*;
 use crate::session::hex;
 
-const SERVER: &str = "ws://relay";
+const SERVER: &str = "ws://127.0.0.1:8787";
 const ROOM: [u8; 16] = [0x6e; 16];
 
 fn seeds(n: u8) -> SyncSeeds {

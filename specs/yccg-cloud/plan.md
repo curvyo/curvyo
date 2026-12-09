@@ -236,7 +236,7 @@ Commit 1: docs and guards (X2 by the lead, then):
 
 Commit 2: the rule in core, its entry points, the fixtures
 
-- [ ] R1 `curvyo-sync-core::server_address`: `check_encrypted(address: &str) -> Result<(), PlainAddress>`
+- [x] R1 `curvyo-sync-core::server_address`: `check_encrypted(address: &str) -> Result<(), PlainAddress>`
       and `is_loopback_host(host: &str) -> bool`, pure and textual (ADR 7xv5 decision 2: host
       lower-cased, brackets removed, loopback when `IpAddr::is_loopback()` holds or the host is exactly
       `localhost`; no lookup). The scheme decides: `wss` and `https` pass, `ws` and `http` need a
@@ -250,7 +250,7 @@ Commit 2: the rule in core, its entry points, the fixtures
       `[::1]:8787`, userinfo, a trailing dot, an IPv6 zone, an empty host, a bare host); the old
       `normalize` tests rewritten (`192.168.1.20:8787` becomes `wss://`). `is_loopback_host` is the one
       function the server (R7, and B1.2's issuer rule) and the connector (D2d) reuse. Criteria 125, 127.
-- [ ] R2 Every place an address enters, in core and glue. `curvyo-editor-wasm` exports
+- [x] R2 Every place an address enters, in core and glue. `curvyo-editor-wasm` exports
       `check_server_address` and `normalize_server_address`; the check runs before any byte or lookup at:
       invite link parsing (`invite_link.rs`: refused with the text and "Ask for a new invite."), pairing
       start (`pairing_glue.rs`), share and background-sync start, key backup and recovery restore (the
@@ -260,7 +260,7 @@ Commit 2: the rule in core, its entry points, the fixtures
       rewritten on load; it is marked "needs a new address" (derived, no format change). Tests first: for
       each entry a counting transport that sees no call and an injected resolver that fails the test when
       asked (the "no DNS" proof), and the refusal text. Criteria 125, 126, 128 (invite link, restore).
-- [ ] R3 Plain-address fixtures (named task). Tests that name a non-loopback `ws://` address today
+- [x] R3 Plain-address fixtures (named task). Tests that name a non-loopback `ws://` address today
       (grep of 2026-12-09, about 40 files; the implementer re-runs it) are sorted into three:
       (a) **stored-format goldens keep their plain address and become the migration fixtures**, never
       edited: `curvyo-storage-io/tests/fixtures/group_v1.json`,

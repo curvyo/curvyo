@@ -22,7 +22,7 @@ const BOX: &str = "curvyo.generators/box";
 const GEAR: &str = "curvyo.generators/gear";
 const QR: &str = "curvyo.codes/qr";
 const MARKER: &str = "ZQX-CODE-7731";
-const SERVER: &str = "ws://relay";
+const SERVER: &str = "ws://127.0.0.1:8787";
 const ROOM: [u8; 16] = [0x6f; 16];
 const NOW: u64 = 1_765_000_000_000;
 

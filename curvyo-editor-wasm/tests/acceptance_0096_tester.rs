@@ -11,7 +11,7 @@ use curvyo_crypto_core::{Identity, IdentityKeys};
 use curvyo_editor_wasm::{DeviceGroupGlue, SyncSeeds, TransportAction};
 use curvyo_sync_core::{ConnectionId, Millis, Relay, RelayOutput};
 
-const SERVER: &str = "ws://relay";
+const SERVER: &str = "ws://127.0.0.1:8787";
 const ROOM: [u8; 16] = [0x6e; 16];
 const W: [u8; 16] = [0x77; 16];
 

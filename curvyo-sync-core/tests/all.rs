@@ -19,6 +19,8 @@ mod acceptance_0105_tester;
 mod acceptance_0116_fonts_tester;
 #[path = "acceptance_0116_tester.rs"]
 mod acceptance_0116_tester;
+#[path = "acceptance_yccg_a0_tester.rs"]
+mod acceptance_yccg_a0_tester;
 #[path = "backups.rs"]
 mod backups;
 #[path = "devices_reconcile.rs"]

@@ -96,11 +96,36 @@ pub enum RemoteDeleteCase {
     Selected,
 }
 
-/// A normalised address as sentences show it: `192.168.1.20:8787` for `ws://`, the whole
-/// address for `wss://`.
+/// A normalised address as sentences show it, such that whatever is shown and typed back gives
+/// the same address (`ux-notes.md` 2.1): `wss://cloud.lan:443` is `cloud.lan`, `wss://cloud.lan:8443`
+/// is `cloud.lan:8443`, a loopback `ws://localhost:8787` is `localhost:8787`, and any other
+/// `ws://` address (stored before the transport rule, never dialled) is shown in full.
 #[must_use]
 pub fn server_shown(address: &str) -> &str {
-    address.strip_prefix("ws://").unwrap_or(address)
+    if let Some(rest) = address.strip_prefix("wss://") {
+        return rest.strip_suffix(":443").unwrap_or(rest);
+    }
+    match address.strip_prefix("ws://") {
+        Some(rest) if is_loopback_authority(rest) => rest,
+        _ => address,
+    }
+}
+
+/// Whether the host of `host:port` is loopback: the same rule as
+/// `curvyo_sync_core::is_loopback_host` (`localhost`, `127.0.0.0/8`, `::1`), which this crate does
+/// not depend on; a test of `curvyo-editor-wasm` keeps the two equal.
+fn is_loopback_authority(authority: &str) -> bool {
+    let host = if let Some(bracketed) = authority.strip_prefix('[') {
+        bracketed.split(']').next().unwrap_or_default()
+    } else {
+        authority.split(':').next().unwrap_or_default()
+    };
+    let host = host.to_ascii_lowercase();
+    host == "localhost"
+        || host == "::1"
+        || host
+            .parse::<std::net::Ipv4Addr>()
+            .is_ok_and(|ip| ip.is_loopback())
 }
 
 /// The connection of a shared document, as the pill and the Share tab name it (UX notes §6).
@@ -237,6 +262,7 @@ pub fn join_refusal_text(reason: JoinRefusal, server: &str) -> String {
         JoinRefusal::Used => "This link was already used.".to_owned(),
         JoinRefusal::Expired => "This link has expired. Ask for a new one.".to_owned(),
         JoinRefusal::Invalid => "This link is not valid.".to_owned(),
+        JoinRefusal::NotEncrypted => crate::address_text::invite_refusal(),
         JoinRefusal::Unreachable => {
             format!("Cannot reach the server at {}.", server_shown(server))
         }
@@ -254,6 +280,8 @@ pub enum JoinRefusal {
     Invalid,
     /// The server did not answer.
     Unreachable,
+    /// The link names a plain address that is not on this computer (T1 and T3).
+    NotEncrypted,
 }
 
 #[cfg(test)]
@@ -303,12 +331,18 @@ mod tests {
     }
 
     #[test]
-    fn server_addresses_are_shown_without_ws() {
-        assert_eq!(server_shown("ws://192.168.1.20:8787"), "192.168.1.20:8787");
-        assert_eq!(
-            server_shown("wss://sync.example.org:443"),
-            "wss://sync.example.org:443"
-        );
+    fn server_addresses_are_shown_so_that_they_read_back_the_same() {
+        for (stored, shown) in [
+            ("wss://cloud.lan:443", "cloud.lan"),
+            ("wss://cloud.lan:8443", "cloud.lan:8443"),
+            ("ws://localhost:8787", "localhost:8787"),
+            ("ws://127.0.0.1:8787", "127.0.0.1:8787"),
+            ("ws://[::1]:8787", "[::1]:8787"),
+            ("ws://192.168.1.20:8787", "ws://192.168.1.20:8787"),
+            ("ws://localhost.:8787", "ws://localhost.:8787"),
+        ] {
+            assert_eq!(server_shown(stored), shown, "{stored}");
+        }
     }
 
     #[test]
@@ -327,7 +361,7 @@ mod tests {
             "Collaboration, 2 people, connected"
         );
         assert_eq!(
-            ConnectionState::NotConnected.tab_line("ws://192.168.1.20:8080"),
+            ConnectionState::NotConnected.tab_line("wss://192.168.1.20:8080"),
             "Not connected to 192.168.1.20:8080."
         );
     }

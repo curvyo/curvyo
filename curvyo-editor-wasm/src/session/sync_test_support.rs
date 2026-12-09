@@ -14,7 +14,7 @@ use super::sync::{SyncSeeds, TransportAction};
 pub(super) const STEP_MS: u64 = 10;
 pub(super) const START_MS: u64 = 1_800_000_000_000;
 pub(super) const ROOM: [u8; 16] = [0x5a; 16];
-pub(super) const SERVER: &str = "ws://relay.test:8787";
+pub(super) const SERVER: &str = "ws://127.0.0.1:8787";
 
 pub(super) fn seeds(device: u8, salt: u8) -> SyncSeeds {
     let mut identity = [0; 64];

@@ -13,7 +13,7 @@ use curvyo_sync_core::{
 use super::DeviceGroupGlue;
 use crate::session::{Session, SyncSeeds, TransportAction};
 
-pub(super) const SERVER: &str = "ws://relay";
+pub(super) const SERVER: &str = "ws://127.0.0.1:8787";
 pub(super) const ROOM: [u8; 16] = [0x6e; 16];
 const P1: &str = "6f1c2a4e-9b3d-4c1a-8e2f-0a1b2c3d4e5f";
 const M1: &str = "5d4e3f2a-1b0c-4a9d-8e7f-2c3b4a596875";
