@@ -1,4 +1,4 @@
-//! Criterion 126 (R-SYS-014, ADR 7xv5), the session's side: for every way a synced workspace's
+//! Criterion 126 (R-SYS-015, ADR 7xv5), the session's side: for every way a synced workspace's
 //! link can start, a plain non-loopback address (typed, in an invite link, or stored in a
 //! marker) yields no connect action, so the page opens no socket and no name is looked up. Each
 //! test is driven through the same `Session` entry the app's wasm binding calls and names its

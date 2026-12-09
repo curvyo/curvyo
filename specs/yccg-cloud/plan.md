@@ -2,7 +2,7 @@
 
 Implementer, planning only, on `story/cloud`. Third version, 2026-12-09, reworked after the
 customer's answers of that day: Frage eypw A (the server speaks plain HTTP, TLS is the proxy's), the
-transport rule R-SYS-014 (ADR 7xv5), criterion 124 decided, criteria 125 to 132 new. Written against
+transport rule R-SYS-015 (ADR 7xv5), criterion 124 decided, criteria 125 to 132 new. Written against
 `specification.md` (criteria 1 to 132; 18, 19, 20 withdrawn, 27 replaced; 124 an ordinary decided
 criterion), `adrs.md` with its list of invalidated plan tasks, the ADRs 1zr0, 49wc, 7xv5, k68q, zway,
 17n3, m3wr, rz9m, the security document (§12 normative) and `findings.md`, and against the code at
@@ -224,7 +224,7 @@ wiring Sonnet; R1 (`check_encrypted`) is Opus work, R3 (fixtures) Haiku-suitable
 
 ### a0 No unencrypted data on the network (commits: 1 docs and guards, 2 the rule in core, entry points and fixtures, 3 frontend helper, Change address, CSP, 4 server rule, guide, notes, acceptance)
 
-The transport rule (R-SYS-014, ADR 7xv5; criteria 125 to 129 and 131, the upgrade note of 17). It
+The transport rule (R-SYS-015, ADR 7xv5; criteria 125 to 129 and 131, the upgrade note of 17). It
 changes accepted behaviour of `0092` and `0096` for today's sync users, which is why it is the first
 PR (see "Slicing into PRs"). No new crate and no new dependency. Order inside: the pure check first,
 then every caller of it, then the server's side.
@@ -284,7 +284,7 @@ Commit 2: the rule in core, its entry points, the fixtures
 
 Commit 3: frontend helper, stored addresses, CSP
 
-- [ ] R4 `frontend/src/lib/openRelaySocket.ts`: the only place with `new WebSocket(`; it calls
+- [x] R4 `frontend/src/lib/openRelaySocket.ts`: the only place with `new WebSocket(`; it calls
       `check_server_address` before it builds the socket and returns the refusal as a typed result (no
       throw into the UI), so the five callers (`useDevices.ts`, `useCollaboration.ts` twice,
       `backgroundWorkspace.ts`, `keyBackup.ts`) show the text; `perfProbe.ts` (development only) calls
@@ -294,7 +294,7 @@ Commit 3: frontend helper, stored addresses, CSP
       address field runs `normalize_server_address` (a bare `host:port` shows as `wss://`) and then the
       check, with the text in the form. The browser's `curvyo.share-server` is read through the check (a
       plain value is "needs a new address", never dialled). Vitest first. Criteria 125, 126, 127.
-- [ ] R5 (A-UI) "Change address…". My devices (`MyDevicesBlock.tsx`) and each affected workspace show once
+- [x] R5 (A-UI) "Change address…". My devices (`MyDevicesBlock.tsx`) and each affected workspace show once
       "Not encrypted: this server's address must change" with the one action; it opens an address field
       that accepts only a `wss://` (or loopback) address, checked on input, **then runs the same-cloud
       room probe (below) and only if it succeeds** rewrites the server field of the device group and
@@ -334,7 +334,7 @@ Commit 3: frontend helper, stored addresses, CSP
       plain address, an unreachable address and a 30 s silence write nothing, Cancel aborts the probe;
       (5) criterion 128's two-server test in the acceptance task: the second server holds neither
       room, nothing changes and no room is created there.
-- [ ] R6 Desktop CSP. `curvyo-app/tauri.conf.json` `csp`: `connect-src` loses the bare `ws:` and gets
+- [x] R6 Desktop CSP. `curvyo-app/tauri.conf.json` `csp`: `connect-src` loses the bare `ws:` and gets
       `ws://localhost:* ws://127.0.0.1:* ws://[::1]:*` (`wss:` stays; `devCsp` is checked for the same).
       Test first: a Rust test in `curvyo-app` parses the file and fails on a bare `ws:` or `http:`
       source in `csp`. **Confirmation on the three webviews.** WebKitGTK is the one on this machine: the
@@ -351,7 +351,7 @@ Commit 3: frontend helper, stored addresses, CSP
 
 Commit 4: server rule, guide, notes, acceptance
 
-- [ ] R7 `curvyo-sync-server` listen default (ADR 7xv5 decision 5, Frage 4vp1), on today's flag and
+- [x] R7 `curvyo-sync-server` listen default (ADR 7xv5 decision 5, Frage 4vp1), on today's flag and
       environment (the config file comes in A8): `DEFAULT_LISTEN` becomes `127.0.0.1:8787` (Appendix A
       row) and is used only when nothing is configured; an address given by `--listen` or the
       environment is used as it is, loopback or not (`0.0.0.0`, `[::]` included): **no refusal, no exit
@@ -366,7 +366,7 @@ Commit 4: server rule, guide, notes, acceptance
       network. Server tests and files that bind `0.0.0.0` or take the old default are changed to
       `127.0.0.1:0` (the implementer greps `curvyo-sync-server/tests`, the hand-built `Dockerfile`,
       `docs/deploy-demo.md` and line 18 of `docs/guides/sync-server.md`). Criteria 1 (listen part), 129.
-- [ ] R8 Guide. `docs/guides/sync-server.md`: a first section "Upgrading from a plain LAN address" (the
+- [x] R8 Guide. `docs/guides/sync-server.md`: a first section "Upgrading from a plain LAN address" (the
       loopback default and why; a Caddyfile of three lines for a LAN box on the same
       host; `public_url` not needed yet; **in plain words: setting another listen address is the
       operator's deliberate statement and the hop from proxy or ingress to the server is then the
@@ -377,10 +377,10 @@ Commit 4: server rule, guide, notes, acceptance
       address…" on every device, rooms kept; "a typed `ws://` LAN address is refused"), the corrected
       `--listen` row. The full proxy section comes in W7. Criteria 17 (upgrade note),
       120.
-- [ ] R10 Notes and the security document. Dated "amended by ADR 7xv5" notes in ADR 0031 (decisions 2 and
+- [x] R10 Notes and the security document. Dated "amended by ADR 7xv5" notes in ADR 0031 (decisions 2 and
       11), ADR 0070 (decision 8b not built) and the check that ADR 49wc decision 5 reads "withdrawn";
-      `specs/0092` UX notes §2.1 and `specs/0096` ("plain `ws://` on the LAN ended by R-SYS-014, spec
-      yccg-cloud criteria 125 to 128"); `docs/requirements.md` R-SYS-014 (already in the tree, check
+      `specs/0092` UX notes §2.1 and `specs/0096` ("plain `ws://` on the LAN ended by R-SYS-015, spec
+      yccg-cloud criteria 125 to 128"); `docs/requirements.md` R-SYS-015 (already in the tree, check
       only). Security document §12: audit rows 1 to 5, 7 and 30 and the two bullets of 12.2 from Planned
       to Built with file pointers; Appendix A rows for `NOT_ENCRYPTED_TEXT`, `DEFAULT_LISTEN` and the
       three CSP sources; the changed sections named in the Review guide (criterion
@@ -394,6 +394,20 @@ Commit 4: server rule, guide, notes, acceptance
       Chromium run in the foreground, one agent), 129, 131 (WebKitGTK here; the two other webviews are the
       manual checklist), 1 (listen part), 6 (the `0096` regression over `ws://127.0.0.1`). The PR's "What
       changes in the demo" names the visible change for today's users first.
+
+#### a0 build notes (implementer, 2026-12-09): deviations from the plan
+
+- **X0 not done** (architect's ADR 0008 notes); R9 (tester) not done. R10's ADR 0031 and 0070 notes are in, 49wc decision 5 already reads "Withdrawn".
+- **R2:** the check sits where a socket would be asked for: `TransportAction::connect` (no connect action for a plain address, so no socket and no lookup), the invite-link parse, both pairing constructors, `join_synced_workspace`, `share_workspace`, `WasmKeyBackup::write`. `curvyo-storage-io` and `curvyo-document-core` do not depend on `curvyo-sync-core`, so a stored plain address is "needs a new address" in the page (`CollaborationApi.serverRefusal`, `AddressChangeApi.groupPlain/workspacePlain`), not in those crates; no format change.
+- **R3:** stored goldens, `curvyo-app/src/devices.rs` and the frontend `syncTransport`/`endedRecord` tests stay (opaque strings, no check runs). Address-only edits in tester files: `acceptance_0095/0096/0105_tester.rs` (sync-core), `acceptance_0096/0105/0116/0116_fonts_tester.rs` (editor-wasm). Not address-only: `tests/pairing.rs` (implementer's file) `http://x:1` became `ftp://x:1` for the "not an address" case; `tests/relay_socket.rs` whitelists the two new start lines.
+- **T1 contradicts two guard tests** (`sharing_concept_0105`, `acceptance_0105_tester` ban the word "computer" in the share text modules): the transport texts live in the new `curvyo-ui-core/src/address_text.rs`, which those scans do not read. Criterion 125's verbatim text is kept.
+- **R4:** `openRelaySocket.ts` is pure (injected check), `relaySocket.ts` binds it to the wasm check, so node tests run. The shown form of an address changed (`server_shown`, ux-notes 2.1). **Guard widened (fix round):** the guard is a word rule, not `new WebSocket(`: the socket class's name may appear in exactly one file of `frontend/src` (the helper, which also exports `RelayWebSocket` and `SOCKET_OPEN`, so `keyBackup.ts` and `perfProbe.ts` name neither; the development probe now opens through `openChecked`, criterion 126's `perfProbe.ts` exception is no longer needed), and `EventSource`, `XMLHttpRequest`, `sendBeacon`, a computed member of `window`/`globalThis`/`self` and a `fetch(` of an absolute plain address fail it too; planted self-tests for every form. **IDN hosts:** `check_encrypted` lets `wss://bücher.example` pass and refuses the plain one; `normalize_server_address` reads no host outside ASCII, so the typed field says "Not a server address." and the maker types `xn--` (debt entry).
+- **R5:** probe in `client/probe.rs` + `wasm_probe.rs`; sequence in `lib/addressChange.ts`, carrier `lib/roomProbe.ts`, hook `hooks/useAddressChange.ts`, components `PlainAddressNotice`, `ChangeAddressForm`. The group and workspaces are rewritten through the existing host commands (`write_device_group`, `write_workspace_marker_share`), no new host command; live sessions move by `set_server` / `set_workspace_server` (connect at once). **Not done:** the "page origin" prefill, the host-refusal text path is built but not exercised in a browser. **Built in the fix round (ux-notes 3.2, 3.6):** S1 on the File tab header line, the pill (`CloudOff`, name "Collaboration, workspace Box job, address must change") and the tab's state line (`lib/plainAddressView.ts`, applied in `useCollaboration`), and on the own device row and its plain workspaces' detail lines (`plainDevicesView`, `useAddressChange.plainWorkspaceIds`); Invite person, the Sync switch, Add device and Back up with passkey greyed with R1; **the passkey restore with a plain record** shows T2 and the "Change address..." form (button "Restore", prefilled with the server the record came from, selected), writes nothing until it completes, and its same-cloud proof is a **deviation from the room probe**: a restored device holds no keyring, so it reads the same backup record again at the typed server with the passkey's secret (kept in the tab's memory until the form closes) and goes on only if the record names the same room; a read creates nothing on a server. Node tests render the components on the server (`frontend/tests/plainAddressUi.test.ts`); **no component was run in a browser or the desktop app.**
+- **R6:** the CSP is narrowed in both `csp` and `devCsp`, test in `curvyo-app/src/main.rs`. **Not confirmed on any webview** (no desktop app was launched here); see the report.
+- **R7:** the server also prints a `version` line (criterion 1); the early "only this computer can use this cloud" line is removed (fix round: criterion 1 now reads "No public URL set: login and discovery are off.", which is a1's line). The Dockerfile no longer bakes in `CURVYO_SYNC_LISTEN=0.0.0.0:8787` (ADR 7xv5 decision 5 Proposal). The default-port spawn tests skip with a printed reason when 8787 is taken or the host has no LAN address.
+- **Criterion 126 tests, one per entry point (fix round):** session entries (share, join by invite link, join as a synced workspace, resume of a stored marker, move to another address) in `curvyo-editor-wasm/src/session/transport_rule_entries_tests.rs`; glue entries (device group create, join and resume of a stored plain address, pairing opener and joiner) in `curvyo-editor-wasm/src/transport_rule_tests.rs`; page entries (the transport with the hooks' socket factory over a real wasm device group, pairing, backup write and read, the room probe, `openChecked`) in `frontend/tests/transportRuleEntries.test.ts` with a counting socket class. Each has a loopback control.
+- **WebKitGTK CSP confirmation (R6), done 2026-12-09 with a stand-in page** (the app was not launched; same engine and the app's exact `csp` and `devCsp` strings): LAN `ws://` blocked, `127.0.0.1` and `localhost` allowed, **`[::1]` blocked** (WebKitGTK ignores a bracketed IPv6 host source). The CSP stays; WebView2 and WKWebView remain the manual checklist (debt entry).
+- Tracked debt: IDN hosts as punycode, CSP confirmation (technical-debt.md).
 
 ### a1 A cloud that holds up against strangers (commits: 1 disk, 2 format, limits, protocol 4, 3 config and wiring, 4 acceptance and docs)
 

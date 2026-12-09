@@ -5,7 +5,7 @@ Workspace-wide: it binds every crate and the frontend, not only `specs/yccg-clou
 customer's decision; nothing in this ADR is open for the customer any more (`needs-customer`
 cleared 2026-12-09). **Frage 4vp1** (CLOUD-PROXY-HOP), **Frage xznn** (CONNECTOR-GRBL-TCP-PLAIN) and
 the discovery announcements (exception X2) were answered or confirmed on 2026-12-09, see decisions
-5 to 8. Requirement: R-SYS-014. Normative text with the audit of every network
+5 to 8. Requirement: R-SYS-015. Normative text with the audit of every network
 path: [security document §12](../security/cloud-cryptography-and-data.md#12-transport-encryption-rule-normative).
 Amends, by notes on acceptance: [ADR 49wc](49wc-cloud-plain-http-behind-a-proxy-and-discovery.md)
 decisions 1, 2, 5, 6 and 10; [ADR 0031](0031-sync-engine-relay-protocol-and-transport.md)
@@ -86,6 +86,15 @@ TLS cannot be fixed by us (Frage xznn, decided: documented exception, decision 7
    ids and keys are not bound to the address; only a pairing in progress and a channel's Noise
    prologue are, and neither outlives the change). An invite link with a plain address is refused with the text above and "Ask for a
    new invite." A restore with a plain address asks for the `wss://` address before it connects.
+   A device being restored holds no keyring yet, so the room probe below cannot run for it. Its
+   proof is a second read of the passkey's backup record at the typed server: the restore goes on
+   only if that server returns a record this passkey opens and the record names the same room id.
+   This is weaker than the probe: it shows that the server holds this passkey's backup record for
+   that room, not that it holds the room's keyring or still lists the device (tester finding,
+   2026-12-09). It is accepted because a read creates nothing on the server, a joiner never sends a
+   genesis, and a forged record does not open; a server without the record, or with a record naming
+   another room, changes nothing on the device (`acceptance_yccg_a0_probe_tester.rs`
+   `c128_restore_*`).
    The app does not find the new address by itself: reading `/.well-known` over `http://<LAN
    address>` would be the forbidden plain request. The operator's side is the server's (decision 5)
    plus a TLS proxy and `public_url`; the guide's upgrade note lists both sides.
@@ -209,7 +218,7 @@ TLS cannot be fixed by us (Frage xznn, decided: documented exception, decision 7
      or to a link-local address. The connector sees only an address: it cannot check that a link
      is "directly attached" or that nobody else is on it.
    - **Chosen (customer, 2026-12-09, a variant of A):** the plaintext link stays a documented
-     exception (X4) to R-SYS-014 and the connector keeps connecting exactly as today: **no
+     exception (X4) to R-SYS-015 and the connector keeps connecting exactly as today: **no
      `plain_network` key, no config format 4, no confirm step, no start refusal; existing setups
      keep working unchanged.** What is added is documentation only: a clearly visible warning in
      the `README.md` and in the connector guides (and the guide that documents `grbl-tcp`) saying

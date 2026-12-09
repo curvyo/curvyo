@@ -1,4 +1,4 @@
-// Criterion 126 (R-SYS-014, ADR 7xv5), the page's side: for every entry point a plain non-loopback
+// Criterion 126 (R-SYS-015, ADR 7xv5), the page's side: for every entry point a plain non-loopback
 // address (stored or supplied) yields no connect action and no socket. Each test is driven through
 // the entry the app uses (the wasm binding the hook calls, the `SyncTransport` with the socket
 // factory the hooks pass, `openChecked`, `runExchange`, `runRoomProbe`) with the real wasm module

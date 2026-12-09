@@ -105,7 +105,7 @@ Ortur Laser Master 3 over Wi-Fi). Read this before you use it:
 - The connector connects to such a controller **without complaint**. The link between the
   connector and the controller is **unencrypted** (job text, status and settings in clear). This is
   a documented exception to Curvyo's rule that nothing leaves the computer unencrypted
-  (R-SYS-014); the firmware speaks no TLS and we cannot change that.
+  (R-SYS-015); the firmware speaks no TLS and we cannot change that.
 - Recommended setup: put the controller on its **own isolated network**, for example a Raspberry
   Pi as the access point for the machine, running the connector, reachable for your apps over the
   LAN through the connector's TLS. Other setups work too; then the laser is only as safe as the

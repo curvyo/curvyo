@@ -611,7 +611,7 @@ Code and ADR text that disagree, as found on 2026-12-08. The code is what §2 to
 ## 12. Transport encryption rule (normative)
 
 Added 2026-12-09 from the customer's rule and [ADR 7xv5](../adr/7xv5-no-unencrypted-data-on-the-network.md);
-requirement R-SYS-014. The audit (12.4) was read from the code at `05b3f8b92` plus the working tree
+requirement R-SYS-015. The audit (12.4) was read from the code at `05b3f8b92` plus the working tree
 of `story/cloud` on 2026-12-09; Planned rows are paths an ADR of the epic decides and no code has.
 
 ### 12.1 The rule
@@ -628,11 +628,35 @@ exceptions are exactly X1 to X5 (12.3); a new one needs an ADR and the customer.
   `is_loopback()` (`127.0.0.0/8` in four decimal parts, `::1`) or equals `localhost`. Nothing else
   (`0.0.0.0`, `::`, `*.localhost`, `::ffff:127.0.0.1`, `127.1`, own LAN address or name,
   link-local). Decided textually, without a name lookup.
-- **Clients**: `curvyo-sync-core::server_address::check_encrypted` (Planned) before any byte, on
-  input and at every socket open (ADR 7xv5 decision 3); refusal text "Not encrypted: Curvyo uses
-  ws:// and http:// only on this computer (localhost). Use the server's wss:// address." A stored
-  plain address is migrated by hand (ADR 7xv5 decision 4).
-- **Migration of a stored plain address** (ADR 7xv5 decision 4): nothing is rewritten, and nothing
+- **Clients**: `curvyo-sync-core::server_address::check_encrypted`
+  (Built in a0, `curvyo-sync-core/src/server_address.rs:102`; `is_loopback_host` at `:31`) before any
+  byte, on input and at every socket open (ADR 7xv5 decision 3); refusal text "Not encrypted: Curvyo
+  uses ws:// and http:// only on this computer (localhost). Use the server's wss:// address." (the
+  constant `NOT_ENCRYPTED_TEXT`, Appendix A). The page opens relay sockets only through
+  `frontend/src/lib/openRelaySocket.ts:28` (the one `new WebSocket(`, and the only file of
+  `frontend/src` that may name the socket class: every other file spells the type and the open state
+  through the helper's `RelayWebSocket` and `SOCKET_OPEN`; the development probe goes through it
+  too). The guard test `frontend/tests/noDirectWebSocket.test.ts` fails on the class name in any
+  other file in any spelling (`window.`, `globalThis.`, `self.`, `["..."]`, an alias,
+  `Reflect.construct(`, a type annotation), on `EventSource`, `XMLHttpRequest`, `sendBeacon`, on a
+  computed member of the global object and on a `fetch(` of an absolute plain address, each with a
+  planted self-test; it is a fence on the source, and the checks above and the CSP below are the
+  fences at run time. In the wasm glue a connect action exists only for an address the rule passes
+  (`curvyo-editor-wasm/src/session/sync.rs:43`; one test per entry point, criterion 126:
+  `curvyo-editor-wasm/src/session/transport_rule_entries_tests.rs`, `src/transport_rule_tests.rs`,
+  `frontend/tests/transportRuleEntries.test.ts`).
+  `normalize_server_address` reads a bare `host:port` as `wss://` and a loopback host as `ws://`
+  (`server_address.rs:120`). A host outside ASCII (`wss://bücher.example`) passes the check when the
+  scheme is encrypted and is refused when it is plain, but the typed field reads only the `xn--`
+  form ("Not a server address." otherwise; `docs/technical-debt.md`). A stored plain address is
+  never dialled and is migrated by "Change address..." (below); a passkey restore whose record names
+  a plain address waits for the encrypted address in the same form (`useKeyBackup.ts`
+  `plainRestore`), proves the typed server holds the same backup record, and writes nothing until
+  then.
+- **Migration of a stored plain address** (Built in a0: `curvyo-sync-core/src/client/probe.rs:53`
+  `RoomProbe`, carried by `frontend/src/lib/roomProbe.ts`, sequenced by
+  `frontend/src/lib/addressChange.ts`, applied by `frontend/src/hooks/useAddressChange.ts`; ADR 7xv5
+  decision 4): nothing is rewritten, and nothing
   is sent to the old plain address, until a **room probe** on the typed `wss://` address has proved
   it is the same cloud. The probe is the handshake of a current member and no more: `Hello` for the
   device group's room (else a workspace room whose keyring the device stores), the `Proof` with the
@@ -650,8 +674,10 @@ exceptions are exactly X1 to X5 (12.3); a new one needs an ADR and the customer.
 - **Server**: `listen` and `metrics.listen` default to `127.0.0.1` when nothing is configured; an
   address the operator sets explicitly (flag, environment variable or config file), loopback or not,
   is used as it is: no refusal, no exit code, no extra setting, no warning at start (customer,
-  2026-12-09, Frage 4vp1; ADR 7xv5 decision 5). Past a non-loopback address the rule is the
-  operator's responsibility (X5).
+  2026-12-09, Frage 4vp1; ADR 7xv5 decision 5). Built in a0 for `listen`
+  (`curvyo-sync-server/src/config.rs:10` `DEFAULT_LISTEN`, no refusal path exists); `metrics.listen`
+  follows the same rule when it is built. Past a non-loopback address the rule is the operator's
+  responsibility (X5).
 
 ### 12.3 Exceptions, one by one
 
@@ -716,13 +742,13 @@ network or not Curvyo's traffic).
 
 | # | Path | Crate and file | Peer | Transport today | Verdict | Action |
 |---|---|---|---|---|---|---|
-| 1 | Relay socket, desktop app | `frontend/src/hooks/useDevices.ts`, `useCollaboration.ts`, `lib/backgroundWorkspace.ts`; address form `curvyo-sync-core/src/server_address.rs` | relay, cloud | `ws://` or `wss://` as stored; a bare `host:port` is read as `ws://` | violates for `ws://` to a LAN address | `check_encrypted`, `openRelaySocket`, bare address = `wss://`, migration after the same-cloud room probe (ADR 7xv5 decisions 3, 4) |
-| 2 | Relay socket, browser | same files | relay, cloud | `wss://` from an https page (the browser's rule); `ws://` to any host from an `http://localhost` page | violates for `ws://` to a LAN address | as 1 |
-| 3 | Device pairing (CPace) | `curvyo-sync-core/src/pairing/`, `curvyo-crypto-core/src/pair_channel.rs`, over the relay socket | relay, other device | the relay socket of 1 (messages sealed by K10) | as 1 | as 1 |
-| 4 | Passkey backup, recovery restore | `frontend/src/lib/keyBackup.ts` | relay | its own relay socket | as 1 | as 1; a restored plain address asks for the `wss://` one |
-| 5 | Invite links | `curvyo-sync-core/src/invite_link.rs` | (carries an address) | may name `ws://<LAN>` | violates when used | refused with "Ask for a new invite" |
+| 1 | Relay socket, desktop app | `frontend/src/hooks/useDevices.ts`, `useCollaboration.ts`, `lib/backgroundWorkspace.ts`; address form `curvyo-sync-core/src/server_address.rs` | relay, cloud | `wss://`, or `ws://` to loopback only; a bare `host:port` is read as `wss://` | **complies (Built, a0)**: a stored plain address is never dialled | `server_address.rs:102` `check_encrypted`; `lib/openRelaySocket.ts:28`; migration after the same-cloud room probe (`client/probe.rs:53`, ADR 7xv5 decisions 3, 4) |
+| 2 | Relay socket, browser | same files | relay, cloud | `wss://` from an https page (the browser's rule); `ws://` to loopback only | **complies (Built, a0)** | as 1 |
+| 3 | Device pairing (CPace) | `curvyo-sync-core/src/pairing/`, `curvyo-crypto-core/src/pair_channel.rs`, over the relay socket | relay, other device | the relay socket of 1 (messages sealed by K10) | **complies (Built, a0)**: `PairOpener::new` and `PairJoiner::new` refuse before any frame (`pairing/opener.rs:68`, `pairing/joiner.rs:62`) | as 1 |
+| 4 | Passkey backup, recovery restore | `frontend/src/lib/keyBackup.ts` | relay | its own relay socket | **complies (Built, a0)**: `lib/keyBackup.ts` `runExchange` opens through the rule; a plain address is never written into a record (`curvyo-editor-wasm/src/wasm_backup.rs`); a record that names a plain address makes the restore ask for the `wss://` address in "Change address..." (`hooks/useKeyBackup.ts`), the proof being a read of the same backup record at the typed server (it holds no keyring yet, so the room probe cannot apply; a read creates nothing) | `frontend/tests/plainAddressUi.test.ts`, `lib/plainRestore.ts` |
+| 5 | Invite links | `curvyo-sync-core/src/invite_link.rs` | (carries an address) | may name `ws://<LAN>` | **complies (Built, a0)**: refused on parse with "Ask for a new invite." (`invite_link.rs:91`) | none |
 | 6 | Cloud web app, `/.well-known`, `/api` | Planned `curvyo-sync-server` `web`, `api` (ADR 1zr0) | browser, app | Planned: `https://` at the proxy, `http://` only on loopback | complies as decided | the app reads `/.well-known` only over https or loopback |
-| 7 | Relay and HTTP listener | `curvyo-sync-server/src/config.rs` `DEFAULT_LISTEN` `"0.0.0.0:8787"` | anyone | plain HTTP and WebSocket on every interface | violates | default `127.0.0.1:8787`; an address the operator sets on purpose is used, the hop is then X5 (ADR 7xv5 decision 5) |
+| 7 | Relay and HTTP listener | `curvyo-sync-server/src/config.rs` `DEFAULT_LISTEN` | anyone | plain HTTP and WebSocket on `127.0.0.1:8787` by default (`config.rs:10`) | **complies (Built, a0)**; an address the operator sets on purpose is used, the hop is then X5 | none (ADR 7xv5 decision 5) |
 | 8 | Proxy or ingress to server | operator's proxy (ADR 49wc decision 6) | proxy | plain HTTP | complies on loopback (X1); beyond a non-loopback bind the hop's encryption is outside Curvyo's control and the operator's responsibility (X5) | none in code; guide states it; sketch 12.5 |
 | 9 | Metrics | Planned `metrics.listen` (ADR rz9m decision 5) | Prometheus | plain HTTP | as 7 | same rule; scrape through the sidecar or the mesh |
 | 10 | `/healthz`, `healthcheck` | `curvyo-sync-server/src/health.rs`; Planned subcommand | image, kubelet | plain HTTP | complies on loopback (X1) | exec probes only |
@@ -745,12 +771,21 @@ network or not Curvyo's traffic).
 | 27 | OpenID provider calls | Planned `curvyo-sync-server` `oidc` on `ureq` 3 (ADR k68q decision 8) | provider | https, OS roots; `http` issuer only on loopback | complies | none |
 | 28 | OpenID redirect to the desktop app | Planned app host listener (ADR k68q decision 5) | system browser | `http://127.0.0.1:<port>/` | exception X1 | none |
 | 29 | Tauri dev server | `curvyo-app/tauri.conf.json` `devUrl`; `frontend/vite.config.ts` (no `server.host`) | webview | `http://localhost:1420`, development only | exception X1 | guide: never `--host` |
-| 30 | Performance probe | `frontend/src/lib/perfProbe.ts` (`VITE_CURVYO_PERF`) | local probe | `ws://127.0.0.1` by convention, not checked | X1 once checked | calls `check_encrypted` |
+| 30 | Performance probe | `frontend/src/lib/perfProbe.ts` (`VITE_CURVYO_PERF`) | local probe | `ws://127.0.0.1` by convention, checked | **X1 (Built, a0)**: `lib/perfProbe.ts` opens its socket through `openChecked`, so the rule runs | none |
 | 31 | Name resolution, TLS server name | operating system | resolver, any TLS peer | clear (the OS's choice) | exception X3 (Proposal) | none |
 | 32 | Links opened in the system browser | `tauri-plugin-opener` in `curvyo-app` | any | the browser's own traffic, the maker's act | out of scope | none |
 
-Desktop webview CSP (`curvyo-app/tauri.conf.json`): `connect-src` allows `ws:` and `wss:` to any
-host today; ADR 7xv5 decision 3 narrows `ws:` to the three loopback hosts (Proposal).
+Desktop webview CSP (`curvyo-app/tauri.conf.json`, Built in a0): `connect-src` allows `wss:` and
+plain `ws:` only to `ws://localhost:*`, `ws://127.0.0.1:*` and `ws://[::1]:*` (Appendix A,
+`curvyo-app/src/main.rs` `LOOPBACK_SOURCES`; the test
+`the_content_security_policy_allows_plain_sockets_to_loopback_only` fails on a bare `ws:`). A second
+fence behind the page's one socket helper; confirmed on WebKitGTK only (see the a0 notes of
+`specs/yccg-cloud/plan.md` for the other two webviews). On WebKitGTK the `ws://[::1]:*` source is
+ignored, so a socket to the literal `[::1]` is blocked there; `localhost` and `127.0.0.1` connect.
+Both policies also name `http://ipc.localhost`: this is Tauri's in-process IPC alias, answered
+inside the application and never sent to a network interface. It is listed here because its
+spelling is `*.localhost`, which the loopback definition of ADR 7xv5 decision 2 does not accept for
+a server address; no server address check ever sees it.
 
 ### 12.5 Kubernetes with a TLS sidecar (the loopback layout of Frage 4vp1): the sketch the tested files follow
 
@@ -950,3 +985,6 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `frontend/src/lib/deviceKeyStore.ts` | `KEY_RECORD_FORMAT_VERSION` | `1` |
 | `frontend/src/lib/deviceKeyStore.ts` | `DATABASE` | `"curvyo-keys"` |
 | `frontend/src/lib/deviceKeyStore.ts` | `WRAP_KEY` | `"aes-gcm-256"` |
+| `curvyo-sync-core/src/server_address.rs` | `NOT_ENCRYPTED_TEXT` | `"Not encrypted: Curvyo uses ws:// and http:// only on this computer (localhost). Use the server's wss:// address."` |
+| `curvyo-sync-server/src/config.rs` | `DEFAULT_LISTEN` | `"127.0.0.1:8787"` |
+| `curvyo-app/src/main.rs` | `LOOPBACK_SOURCES` | `["ws://localhost:*", "ws://127.0.0.1:*", "ws://[::1]:*"]` |

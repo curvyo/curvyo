@@ -99,6 +99,9 @@ so a concurrent move plus resize would merge to an origin from one and a size fr
 2. **Transport: WebSocket in the frontend** (option A), one connection per open shared document,
    binary messages, one frame per message. The relay socket module of 0011 §2 in `storage-io` is
    not built. Desktop and browser share the path; the browser additionally needs `wss://`.
+   *Amended by [ADR 7xv5](7xv5-no-unencrypted-data-on-the-network.md), 2026-12-09 (built in a0):
+   no client opens plain `ws://` to a host that is not loopback, on the desktop either; every
+   socket is opened through one helper that runs `check_encrypted` first.*
 3. **Document API: the existing seam, plus two small additions.** Sync calls
    `export_updates(since)` and `import_updates(bytes)` unchanged; `DocumentVersion` gains a public
    text encoding (the ADR 0014 §7 frontier encoding); `Document` gains `insert_asset(bytes)` that
@@ -237,7 +240,7 @@ so a concurrent move plus resize would merge to an origin from one and a size fr
 11. **Server** (COOP-HOST: a VM on the maker's LAN first, Kubernetes later). `curvyo-sync-server`,
     one binary: `axum` with WebSockets on `tokio`.
     - *Configuration* by flag or environment, flag wins, hand-parsed: `--listen` /
-      `CURVYO_SYNC_LISTEN` (default `0.0.0.0:8787`), `--data` / `CURVYO_SYNC_DATA` (default
+      `CURVYO_SYNC_LISTEN` (default `127.0.0.1:8787`; was `0.0.0.0:8787` until ADR 7xv5, 2026-12-09, built in a0: an address the operator sets is used as it is), `--data` / `CURVYO_SYNC_DATA` (default
       `/data`). Nothing else; no config file.
     - *Storage*: everything under the one data directory (a PVC later), one subdirectory per room
       (hex room id): `keyring.log`, an append-only `log` (seq, kind, length, envelope; `fsync` per

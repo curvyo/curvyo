@@ -1,5 +1,5 @@
 //! The rule for a relay server address: its normal form, and "no unencrypted data on the network"
-//! (R-SYS-014, ADR 7xv5): plain `ws://` and `http://` only to loopback, decided by the text alone.
+//! (R-SYS-015, ADR 7xv5): plain `ws://` and `http://` only to loopback, decided by the text alone.
 //!
 //! Both devices of a pairing bind the same normal form into the `CPace` channel identifier
 //! (ADR 0040 decision 4), and every connection uses it.

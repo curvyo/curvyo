@@ -147,7 +147,7 @@ export function runExchange(address: string, backup: WasmKeyBackup): Promise<Bac
       resolve(outcome);
     };
     const timer = window.setTimeout(end, EXCHANGE_MS);
-    // The address passes the transport rule before a socket exists (R-SYS-014).
+    // The address passes the transport rule before a socket exists (R-SYS-015).
     const opened = openChecked(address);
     if (!opened.ok) {
       end();

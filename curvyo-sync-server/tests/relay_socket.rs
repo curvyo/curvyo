@@ -130,6 +130,7 @@ fn assert_lifecycle_log_only(log: &Captured, listening: &str) {
         let message = line.strip_prefix("curvyo-sync-server: ").unwrap();
         assert!(
             message == listening
+                || message.starts_with("version ")
                 || message.starts_with("startup scan done: ")
                 || message == "shutting down"
                 || message == "stopped",

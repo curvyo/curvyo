@@ -99,7 +99,7 @@ pub enum PairingError {
     /// The server address is not one (`normalize_server_address`).
     #[error("not a server address")]
     ServerAddress,
-    /// The address names a plain `ws://` or `http://` host that is not loopback (R-SYS-014):
+    /// The address names a plain `ws://` or `http://` host that is not loopback (R-SYS-015):
     /// refused before any byte.
     #[error(transparent)]
     NotEncrypted(#[from] PlainAddress),

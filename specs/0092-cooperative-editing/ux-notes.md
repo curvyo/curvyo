@@ -46,7 +46,13 @@ Two rows, each a 12px label above a 28px text field (the `EntryField` behaviour:
 Escape restores, invalid gets `--field-invalid`, message line, `aria-invalid`).
 
 - **Server** (the self-hosted demo setting, criterion 1 and ADR 0004 §13): placeholder "Server address",
-  accepts `host:port`, `ws://host:port`, `wss://host:port` and stores the normalised form. Per OS user,
+  accepts `host:port`, `ws://host:port`, `wss://host:port` and stores the normalised form.
+  *Amended 2026-12-09 by ADR 7xv5 (spec `yccg-cloud` criteria 125 to 128, built in a0): a bare
+  `host:port` or `host` now means `wss://` (port 443 without one), a pasted `https://` is read as
+  `wss://`, and plain `ws://` or `http://` is accepted only to `localhost`, `127.0.0.1` and `::1`;
+  any other plain address is refused with "Not encrypted: Curvyo uses ws:// and http:// only on this
+  computer (localhost). Use the server's wss:// address." The shown form changed with it
+  (`yccg-cloud` `ux-notes.md` 2.1).* Per OS user,
   application setting, never in the project file. While not shared it is editable; while shared it shows
   as a read-only line (a shared document's room is on one server). Refusal: "Not a server address."
   A status line under the field (12px, `role="status"`, polite, changes only on a result): "Reaching..." /

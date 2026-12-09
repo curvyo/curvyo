@@ -20,7 +20,7 @@ export function relaySocketFor(address: string): SocketLike {
   return opened.socket as unknown as SocketLike;
 }
 
-/** The refusal text for `address` (empty when it may be dialled): the rule of R-SYS-014. */
+/** The refusal text for `address` (empty when it may be dialled): the rule of R-SYS-015. */
 export function addressRefusal(address: string): string {
   return check_server_address(address);
 }

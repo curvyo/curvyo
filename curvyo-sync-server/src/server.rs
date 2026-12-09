@@ -87,6 +87,7 @@ impl Server {
         tokio::spawn(tick(state.hub.clone(), stop_rx.clone()));
         let serve = tokio::spawn(serve(listener, state, stop_rx));
         log.line(&format!("listening on {addr}"));
+        log.line(concat!("version ", env!("CARGO_PKG_VERSION")));
 
         let (store, relay, backups) = match scan(config.data.clone()).await {
             Ok(found) => found,

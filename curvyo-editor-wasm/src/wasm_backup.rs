@@ -44,7 +44,7 @@ impl WasmKeyBackup {
         nonce: &[u8],
     ) -> Option<WasmKeyBackup> {
         let identity: [u8; 64] = identity.try_into().ok()?;
-        // A plain address is never written into a record (R-SYS-014).
+        // A plain address is never written into a record (R-SYS-015).
         curvyo_sync_core::check_encrypted(server).ok()?;
         let content = BackupContent {
             identity: IdentityKeys::from_entropy(&identity).to_entropy(),

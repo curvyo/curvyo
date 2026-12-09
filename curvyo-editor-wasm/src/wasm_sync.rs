@@ -225,7 +225,7 @@ pub fn normalize_server_address(text: &str) -> String {
     curvyo_sync_core::normalize_server_address(text).unwrap_or_default()
 }
 
-/// The refusal text of a plain address that is not loopback (R-SYS-014), empty for an address
+/// The refusal text of a plain address that is not loopback (R-SYS-015), empty for an address
 /// that may be dialled. The frontend calls it on input and in front of every socket.
 #[wasm_bindgen]
 #[must_use]

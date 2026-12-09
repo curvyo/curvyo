@@ -16,7 +16,7 @@ decision 7) and exception X2 (discovery in clear, confirmed, decision 8).
   full TLS programme with an EST client later, a later story). 49wc is no longer `needs-customer`.
 - **New rule: no unencrypted data on the network, internet or local** (transport encryption, not
   only sealed content). New workspace-wide [ADR 7xv5](../../docs/adr/7xv5-no-unencrypted-data-on-the-network.md),
-  requirement R-SYS-014, normative §12 of the security document with the audit of every network
+  requirement R-SYS-015, normative §12 of the security document with the audit of every network
   path. It withdraws 49wc decision 5 (plain `ws://` on the LAN), makes the server listen on
   loopback, and holds ADR 0070 decision 8b (built-in relay) out of this epic. Opened Fragen 4vp1
   and xznn.

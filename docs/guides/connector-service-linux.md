@@ -77,7 +77,7 @@ Wi-Fi, `specs/0173-connector-network`) is reached over plain TCP. **Warning:**
 - The connector connects to it **without complaint**: no key, no confirmation, no warning at
   start. The link between the connector and the controller is **unencrypted**; an observer on that
   network reads the whole job text, the status and the `$$` settings, and an active attacker there
-  can also command the machine. This is exception X4 of rule R-SYS-014
+  can also command the machine. This is exception X4 of rule R-SYS-015
   ([security document §12.3](../security/cloud-cryptography-and-data.md#12-transport-encryption-rule-normative)),
   decided by the customer on 2026-12-09.
 - Recommended setup: put the controller on its **own isolated network**, for example a Raspberry

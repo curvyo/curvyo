@@ -510,7 +510,7 @@ fn either_side_can_cancel() {
     assert_eq!(failed(world.opener_events()), Some(PairFailure::Cancelled));
 }
 
-/// A plain address that is not loopback is refused before any byte (R-SYS-014): both sides.
+/// A plain address that is not loopback is refused before any byte (R-SYS-015): both sides.
 #[test]
 fn a_plain_address_elsewhere_is_refused_on_both_sides() {
     for plain in [
