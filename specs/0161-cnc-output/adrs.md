@@ -122,6 +122,7 @@ existing draw list:
 
 The play slider of `0029` is reused. The 2.5D height map and the 3D view are slices 9 and 10 (Frage 426 C;
 the height map goes in cnc-core, ADR 0097 §8).
+- *Amended by `bn46-cnc-flat-and-round-operations`:* `MoveKind::Ramp` is drawn as a sloped stroke.
 
 **Superseded 2026-11-28 (customer revision): no "outside the stock" check; one tool per job, too narrow and outside the work area remain (criterion 10)** **CN8. Checks** (criteria 4, 7 and 10): one tool per job, too narrow, outside the stock and
 outside the work area. They are pure functions in cnc-core and feed the output gate as on the
@@ -577,6 +578,7 @@ redraws the rings with no geometry.
   in both directions (finding 3). A second, permanent test compares every golden's job with and
   without `fit_arcs` within 0.01 mm. A later slice that re-cuts these toolpaths deletes
   `flattened/` in its PR.
+- *Amended by `bn46-cnc-flat-and-round-operations`:* the fit is unchanged; a builder may emit arcs itself, and Bore's helix moves change Z (FR5).
 
 **CN35. The virtual GRBL runs arcs** (criterion 89). `virtual_grbl/arc.rs` (new) is GRBL 1.1's
 `mc_arc`:
@@ -600,6 +602,7 @@ redraws the rings with no geometry.
 code with no connector dependency. It reads `G0` to `G3`, `G90` and `G91`, and `G81` and `G83` with
 `G98`, `G99`, `R`, `Q` and `G80`. It records `T M6` and `G43`, and interpolates arcs within
 0.002 mm.
+- *Amended by `bn46-cnc-flat-and-round-operations`:* the reader interpolates Z along arcs.
 
 **CN38. What C7 stores** (criterion 93). The page's profile copy takes the four new
 `output_format` keys. Bump: **92**, fixed at the final PR. **CNC profile record format 12
@@ -859,8 +862,11 @@ is pure and builds for wasm32:
 - `mod.rs`: `Clearing { Rings, Adaptive, Plunge }`. It dispatches per item on the pocket area
   (CN53) and returns `ItemLoops` plus plunge points.
 - `cleared_map.rs`: the material model (CN52).
-- `adaptive.rs` and `adaptive_links.rs`: the engagement walk and its links.
+- `adaptive.rs` (the entry and the walls' contours) and `adaptive_walk.rs` (the engagement walk,
+  its restarts and links).
 - `plunge.rs` and `plunge_finish.rs`: the grid points and the finish.
+- As built, beside the module: `pocket_options.rs` (the stored keys) and `job_pocket.rs` (an
+  Adaptive's or Plunge's moves in the job).
 
 Rings stays `pocket.rs`, unchanged, so the Rings guard (criterion 136) holds by construction.
 `job.rs` emits the walk as feed moves at each step-down level and the holes as `G1 Z` plunges
@@ -874,6 +880,12 @@ with the peck moves of `drill.rs`. `arc_fit` (CN34) then fits arcs.
     the cell grows.
   - The cell lengths are exact multiples of 0.001 mm, and every count is an integer, so wasm and
     native agree bit for bit.
+  - As built (2026-12-09): the clearings' lengths and angles come from `libm` or exact
+    operations, and the wasm build writes the bytes of the native golden
+    `cnc_page_v109_pockets.nc` (Rings, Adaptive with an Offset, two Plunges;
+    `frontend/tests/cncWasm.test.ts`). `Vec2::length` and geometry-core's flatten, which the
+    offsets pass through, still use the platform's `hypot` (`docs/technical-debt.md`), so bit for
+    bit holds where those agree; it is not guarded.
 - **API.** `cut_disc` and `cut_capsule` (a tool moved along a segment), `uncut_in_capsule` (a
   count), and `uncut_within(p, r)`.
 - **Why not the height map** (the question of criterion 139). It is the simulation, which checks
@@ -958,6 +970,8 @@ one of FreeCAD's Adaptive2d; the code is our own, on our raster and offsets.
   - The largest engagement met is reported for criterion 140's line.
 - **Spacing.** A changed Spacing rebuilds only the points and the finish. The area and the rings
   are cached per item.
+  - As built: the per-item cache of the area and the rings was not built. A changed Spacing
+    rebuilds the item's whole cut, within the 200 ms of CN59 (about 100 ms on the 100 mm pocket).
 
 **CN56. What C12 to C15 store, and the bumps** (criteria 135, 145, 150 and 156; amends S1).
 - **Pocket `op_options`.** They gain `clearing` (`rings`, `adaptive`, `plunge`),
@@ -972,9 +986,9 @@ one of FreeCAD's Adaptive2d; the code is our own, on our raster and offsets.
   of one PR, so one number covers every slice in the PR that adds a stored shape that an older
   build would misread:
   - C13 and C14 (an older build reads `clearing: adaptive` as Rings and ignores `offset_mm`), and
-    `0160` E17 if it ships in the same PR, take **101 on the branch**;
+    `0160` E17 if it ships in the same PR, take **109** (the next free number at the final PR);
   - C15 ships after the demo of slice 14 (521 A staged) and takes the next free number at its own
-    PR (**102 on the branch** if 101 is merged);
+    PR (**110** if 109 is merged);
   - C12 takes no project bump of its own, and 0171 takes none (its ML1).
   - All numbers are fixed at the final PR (Frage 431 A).
 - **Goldens.** `cnc_page_v<N>.curvyo` gains a Pocket of each clearing with an Offset, and later

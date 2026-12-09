@@ -1086,12 +1086,128 @@ Branch `story/machine-families-3`. `adrs.md` CN48, `ux-notes.md` 26.
 - [x] **135** Guard: every cnc-core, editor-wasm and document-core test passes; the only golden that
   moved is `tests/fixtures/tools/v_bit.json` (now format 2 with the key); `c48_c52` expected the
   Z travel (60.0) as the limit and now 12.7.
-- [ ] CN49 splits (`tools.rs` 512 and `operation_options.rs` 620 lines before this slice) were not
-  done as a separate refactor commit: not asked for in this run, tools.rs is now about 560 lines
-  and `operation_options.rs` about 700; to be split by the refactorer before slice 13.
+- [x] CN49 splits, done 2026-12-09 before slice 13 as their own refactor commit with every golden
+  byte-identical: the Pocket's options in `pocket_options.rs`, the V-carve's depth limit in
+  `vcarve_options.rs`, the tests of `tools.rs` in `tools_tests.rs` (`tools.rs` 463 lines).
+- [x] 2026-12-09, reconciled with the range model (`specs/hhhm-cnc-materials`): the tool record is
+  now format 3 (flutes, flute form, centre cutting) and still writes `cutting_length_mm` on V-bits;
+  a format 1 V-bit still reads its Diameter (`tests/tool_records.rs`). Line 3 of a V-carve gains
+  ", deeper than the bit" while the switch lets it pass the cutting length (UX 27.2, N55). Slice
+  12 shipped in commit f840d7529 and takes no number of its own (CN56): `go_deeper` rides 109.
 
 ### Validation
 
 `cargo nextest run --workspace -E 'package(curvyo-cnc-core) or package(curvyo-editor-wasm) or
 package(curvyo-document-core)'`, `npm test`, `tsc`. Not run: `build:wasm`, a browser look at the
 toggle and the field.
+
+## Slices 13 and 14: Clearing and Pocket offset (criteria 136 to 150; ADR CN49, CN51 to CN56, CN59)
+
+Branch `story/cnc-pocket-clearing`, 2026-12-09. Slice 15 (criteria 151 to 158) is not built: the
+customer wants it after the demo of slice 14 (Frage 521 A).
+
+### Affected crates/modules
+
+- `curvyo-cnc-core`: `clearing/` (new, pure, wasm32): `mod.rs` (Clearing, Pattern, ClearPlan,
+  the offset area, the dispatch), `cleared_map.rs` (the bit raster of CN52),
+  `adaptive.rs` and `adaptive_walk.rs` (the entry helix, the walk, the walls' contours),
+  `plunge.rs` and `plunge_finish.rs` (the grid and the finish); `pocket_options.rs` (the new
+  keys), `job_clearing.rs` (the moves of an Adaptive or Plunge item), `job.rs`, `job_moves.rs`
+  (report: gone, holes, finish engagement), `checks.rs` (`gone_text`, `plunge_line`), `units.rs`
+  (EngagementPct, SpacingPct, LeaveMm, PocketOffset). New edge: `libm` (workspace dependency,
+  already in the lock file).
+- `curvyo-document-core`: format 109 (doc comment only).
+- `curvyo-editor-wasm`: `session/cnc/effect.rs` (cache key with the clearing, Offset, Leave;
+  plunge points as rings, the offset outline), `view_json.rs` (fields, line 3, "levels", the gone
+  check, the Plunge line), `output/` (`notes`).
+- Frontend: the Pocket's fields in `FamilyBody.tsx`, the signed bar in `SettingsNumberFields.tsx`,
+  the tracks in `settingsTrack.ts`, the notes in `OutputGroup.tsx`.
+
+### Tasks
+
+- [x] **147, 148** Offset: `pocket_area` offsets the region before the tool (round joins, 0.01 mm);
+  Offset 0 skips it (every earlier golden byte-identical); Gone with the warn check.
+- [x] **136, 145** Clearing pick and the keys of CN56, always written with their defaults; a
+  missing key reads its default, a damaged one its default with a notice.
+- [x] **138, 139, 140** Plunge: grid anchored at the region's centre, holes as `G1 Z` at the
+  plunge feed with a retract (no canned cycle), Staggered, Leave; the finish keeps the Rings'
+  ring pieces that meet uncut material on the `ClearedMap`; its largest engagement is reported.
+- [x] **137** Adaptive: helix entry at the widest point, the engagement-limited walk over the
+  `ClearedMap`, links at depth only through cleared material inside the region, then the walls'
+  contours (the Rings' first rings).
+- [x] **141** Operations view: the band, plunge points as rings of the tool; the Toolpath view,
+  height map and 3D view from the same moves.
+- [x] **142** Goldens `cnc_grbl_adaptive.nc`, `cnc_grbl_plunge.nc` (50 x 50 mm with an island,
+  6 mm flat, 12 mm deep, step-down 6 mm), read back by the test-only reader; Generic writes the
+  Adaptive without `G2`/`G3`, its chords within 0.01 mm of the arcs.
+- [x] **143** (hhhm amendment): a Plunge on a flat end mill without a centre cut keeps the
+  existing warn line of `centre_cut_line` and its holes are written (never a refusal).
+- [x] **149, 150** The offset outline in the operation's colour; `offset_mm` under 109.
+- [x] **146** Budgets in `tests/cnc_clearing_budget.rs` (release, thread CPU).
+- [x] N59 "3 levels" on a Pocket's count line and line 3.
+- [x] Format 109, goldens `cnc_page_v109.curvyo` and `cnc_page_damaged_v109.curvyo`.
+
+### Reconciliation (2026-12-08 changes after the spec)
+
+- **Range model:** the clearings take the numbers the page resolves (`operation_numbers`: Typed,
+  Tool, Material, Default) through the job's tool; nothing reads a material row of a tool kind.
+- **Centre cutting:** criterion 143's "no check is made" is closed by the hhhm amendment: the
+  existing `centre_cut_line` already warns on every Pocket of a flat end mill without a centre
+  cut, so a Plunge on one is warned and still written (customer rule "permit over refuse").
+- **Dialects:** the new moves are plain `Move`s through the one writer: no dialect code; the
+  plunges never become a canned cycle (`job.drills` stays `None` for a Pocket).
+- **Format:** one bump, 109, for slices 13 and 14 (`go_deeper` of slice 12 shipped under 108); no
+  record format changes (the keys live in the project's `op_options`); the CNC record stays 14,
+  the tool record 3.
+
+### Deviations (Proposal, for the UX and architect review)
+
+- **Leave:** one key, default 0 for every Pocket (criterion 138's 0.3 mm for Plunge would need
+  a second default of the same key). On Rings and Adaptive it stays on walls and floor (the last
+  level at Depth - Leave); on Plunge it keeps the holes off the walls and the finish takes it.
+- **Pecks:** a Plunge hole goes to the Depth in one plunge. CN55's pecks apply only to a tool with
+  a Cutting length, and no tool a Pocket takes (flat, ball) has one in these slices.
+- **Grid:** spread evenly over the region's box, at most Spacing apart, so the outer holes reach
+  the walls (anchored at the centre as CN55 says); with a grid fixed at Spacing the strip left at
+  the walls raised the finish's engagement to 100 %.
+- **Adaptive walk:** when no direction within the turn limit (±δ/r) cuts within the engagement,
+  the walk takes a wider turn (up to ±90°) instead of stopping; a restart that only the other
+  milling direction reaches cuts that way round; material no walk reaches is plunged over. Near
+  the walls the engagement is counted cell by cell with half a cell of padding, elsewhere on 128
+  samples of the tool's leading edge. The band's outer half cell is left to the walls' contours.
+- **Engagement test:** measured on the test's own raster (0.02 mm cells, the swept area on 0.01
+  mm), not the height map (finding 4's alternative): steps of the walk's δ, the helix and the
+  plunges cut without being measured (they are no sideways cut).
+- **Readout:** the Toolpath readout does not name the phase ("Pocket 1, plunge"); not built.
+- **Signed bar:** a `signed` flag on the track (only the Pocket's Offset), not a prop of the
+  field.
+- **Cache key:** a Rings Pocket's cut ignores the direction and the other clearings' fields
+  (CN20), so editing them keeps the cached rings.
+- **Determinism (CN52):** the clearings' lengths (`clearing::dist`, the capsule) and the helix
+  use `libm`; no golden moved. `frontend/tests/cncWasm.test.ts` checks that the wasm build writes
+  the bytes of the native `cnc_page_v109_pockets.nc`. `Vec2::length` and geometry-core's flatten
+  still use std `hypot` (technical debt).
+
+### Budgets (release, thread CPU, 2026-12-09)
+
+- Adaptive 100 x 100 mm, 6 mm, 15 %: first 770 to 1 009 ms (over 800 ms); after the rework
+  (the nearest uncut cell found per row from the words around the point instead of every set
+  bit, a capsule's numbers computed once per cut instead of per row, a start's discs counted in
+  distance order until one meets no material) 478, 497, 492, 479 and 489 ms over five runs (62 % of the budget), the same toolpath (no golden moved). The cell is
+  D / 100 (0.06 mm). The budget test prints the walk's steps, restarts and trials and a curved
+  case (a 100 mm circle with a 30 mm island). In wasm one Engagement edit of the 100 mm pocket
+  rebuilds it in about 1.2 s of CPU (`frontend/tests/cncWasm.test.ts`, printed).
+- Plunge with its finish: about 150 ms against 400 ms; a new Spacing rebuilds all in the same time
+  (no per-item cache of the area and rings), under the 200 ms.
+- Criterion 137's test: Adaptive's area within 0.01 mm of Rings', peak engagement 0.165 (target
+  0.15 + 0.05); Adaptive cuts 3,562 mm and rapids 518 mm, Rings 888 and 140 mm (reported: the
+  path is longer than Rings', not shorter as the criterion hoped).
+
+### Validation
+
+- `cargo nextest run --workspace -E 'package(curvyo-cnc-core) or package(curvyo-editor-wasm)'`;
+  release `cargo test -p curvyo-cnc-core --release --test all slice13` (the Adaptive golden,
+  criterion 137 and the Generic check take 10 s or more in debug and are in the nightly list;
+  the Plunge golden stays in the gate); release `cargo test -p curvyo-editor-wasm --release
+  --test budget cnc_clearing_budget`; `frontend/tests/acceptance_0161_slice13.test.ts`.
+

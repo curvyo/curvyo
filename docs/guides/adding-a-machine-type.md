@@ -152,6 +152,7 @@ the feature spec.
    table test asserts the rules are equal. A controller with words the rule table lacks (Smoothie,
    Duet, Masso, UCCNC, Generic in `t049`) adds the field or variant to `rules.rs`, which the one
    writer reads; the writer never compares a dialect.
+   Since `bn46-cnc-flat-and-round-operations` the `arcs` field has three values (`Helical`, `FlatArcs`, `Chords`); a dialect without a quoted helical arc stays on `FlatArcs`.
 4. Stays manual: the project `format_version` bump for the new stored key (Frage 559 was answered A on 2026-12-07: the bump stays, see section 6), and the docs.
 
 ### B. A second laser output format (Marlin, say)
