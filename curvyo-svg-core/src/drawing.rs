@@ -14,6 +14,10 @@ pub struct SvgDrawing {
     /// The page in millimetres, clamped to 1 to 100,000 mm per side; `None` when the file gives
     /// no size, no viewBox and draws nothing (the size of a new document applies).
     pub page: Option<(f64, f64)>,
+    /// Whether the file states its frame (a viewBox, a width or height, or an `inkscape:page`):
+    /// then the frame's top-left is the drawing's (0, 0); otherwise `page` is only the content's
+    /// extent (`specs/0046-document-shapes` criterion 21).
+    pub framed: bool,
     /// `inkscape:document-units` when it is `mm`, `cm` or `in`.
     pub display_unit: Option<DisplayUnitName>,
     /// The page colour of `sodipodi:namedview`, when the file gives one.

@@ -3,7 +3,10 @@
 //! shows pressed, its press, and the load of a template's bytes. The rules and the commits are
 //! `curvyo_document_core`'s `set_guide` and `load_template`.
 
-use curvyo_document_core::{GuideMarking, OpenError, Point};
+use curvyo_document_core::{
+    AnchorId, Document, DrawingNode, GuideMarking, OpenError, Point, TemplateNode, Vec2,
+};
+use curvyo_ui_core::{FileKind, ImportFaces, SvgPlacement, file_kind};
 
 use super::{Session, Tool};
 
@@ -18,8 +21,10 @@ const SOURCE_PEER: u64 = 1;
 pub enum TemplateError {
     /// The file is larger than [`MAX_TEMPLATE_BYTES`].
     TooLarge,
-    /// The file is not a Curvyo project.
+    /// The file is neither a Curvyo project nor an SVG drawing.
     NotAProject,
+    /// The file looks like an SVG but is not a valid one (or is one the reader refuses).
+    NotAnSvg,
     /// The file is a damaged Curvyo project.
     Damaged,
     /// The file was saved by a newer build.
@@ -44,7 +49,8 @@ impl TemplateError {
     pub const fn message(self) -> &'static str {
         match self {
             Self::TooLarge => "This file is too large to load as a template (over 64 MiB).",
-            Self::NotAProject => "This file isn't a Curvyo project (.curvyo) file.",
+            Self::NotAProject => curvyo_ui_core::NEITHER_PROJECT_NOR_SVG,
+            Self::NotAnSvg => "This file is not a valid SVG drawing. Nothing was changed.",
             Self::Damaged => "This file is damaged and can't be read.",
             Self::Refused => "The template could not be loaded. Nothing was changed.",
             Self::TooNew => {
@@ -66,6 +72,14 @@ pub enum GuideButtonState {
     /// Only linked clones of guides are selected: they are drawn as guides by their origin's
     /// flag, so the button shows pressed, and it is inert (a clone carries no flag of its own).
     PressedInert,
+}
+
+/// Moves every node by `to - from`: `from` is the source's top-left, `to` the document's.
+fn translate_all(nodes: &mut [TemplateNode], to: Point, from: Point) {
+    let shift = Vec2::new(to.x - from.x, to.y - from.y);
+    for node in nodes {
+        node.object = node.object.translated(shift);
+    }
 }
 
 impl Session {
@@ -134,7 +148,7 @@ impl Session {
         self.recording(|this| this.document.set_guide(&ids, !marking.all_guides()).is_ok())
     }
 
-    /// The Template button: adds the outlines of the Curvyo document `bytes` as guides in one step
+    /// The Template button: adds the outlines of the Curvyo document or SVG drawing `bytes` as guides in one step
     /// "Template" and selects them. Returns how many came in; the host then shows them with
     /// [`Session::show_page_and_guides`] once its bars are laid out for the new selection.
     ///
@@ -145,17 +159,17 @@ impl Session {
         if bytes.len() > MAX_TEMPLATE_BYTES {
             return Err(TemplateError::TooLarge);
         }
-        let source =
-            curvyo_document_core::unpack(SOURCE_PEER, bytes).map_err(TemplateError::from)?;
-        let mut nodes = source.template_nodes();
-        let page_origin = self.active_page().origin;
-        for node in &mut nodes {
-            node.object = node.object.translated(curvyo_document_core::Vec2::new(
-                page_origin.x,
-                page_origin.y,
-            ));
-        }
-        drop(source);
+        let nodes = match file_kind(bytes) {
+            FileKind::Svg => self.svg_template_nodes(bytes)?,
+            FileKind::Project => {
+                let source = curvyo_document_core::unpack(SOURCE_PEER, bytes)
+                    .map_err(TemplateError::from)?;
+                let mut nodes = source.template_nodes();
+                translate_all(&mut nodes, self.active_page().origin, Point::new(0.0, 0.0));
+                nodes
+            }
+            FileKind::Image | FileKind::Other => return Err(TemplateError::NotAProject),
+        };
         if nodes.is_empty() {
             return Ok(0);
         }
@@ -175,6 +189,48 @@ impl Session {
             })
             .map_err(|_| TemplateError::Refused)?;
         Ok(ids.len())
+    }
+
+    /// The outlines of an SVG for the Template button (criteria 21 and 22): the importer's
+    /// drawing (`read_svg`, no second parser) copied into a scratch document, its paths and shapes
+    /// read back as a Curvyo source's are, moved so the frame's top-left (without a frame: the
+    /// top-left of the axis-aligned bounding box) lies on the active page's top-left. No
+    /// scaling; texts and pictures are left out.
+    fn svg_template_nodes(&self, bytes: &[u8]) -> Result<Vec<TemplateNode>, TemplateError> {
+        let drawing =
+            curvyo_ui_core::read_svg_drawing(bytes).map_err(|_| TemplateError::NotAnSvg)?;
+        let store = curvyo_text_core::FaceStore::new();
+        let import = curvyo_ui_core::svg_import(
+            &drawing,
+            SvgPlacement::File,
+            &ImportFaces {
+                faces: &[],
+                store: &store,
+                substitute: None,
+            },
+            0,
+        );
+        let ids: Vec<_> = (1..=DrawingNode::anchor_count(&import.nodes) as u64)
+            .map(|n| AnchorId::new(SOURCE_PEER, n))
+            .collect();
+        let scratch = Document::from_drawing(
+            SOURCE_PEER,
+            &import.page,
+            &import.nodes,
+            &ids,
+            &import.assets,
+        )
+        .map_err(|_| TemplateError::NotAnSvg)?;
+        let mut nodes = scratch.template_nodes();
+        let from = if drawing.framed {
+            Point::new(0.0, 0.0)
+        } else {
+            drawing
+                .bounds()
+                .map_or(Point::new(0.0, 0.0), |b| Point::new(b.x0, b.y0))
+        };
+        translate_all(&mut nodes, self.active_page().origin, from);
+        Ok(nodes)
     }
 
     /// The first view after a template load (criterion 13): zooms out to the page and every

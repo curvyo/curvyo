@@ -90,6 +90,7 @@ pub fn read_svg(bytes: &[u8]) -> Result<SvgDrawing, SvgError> {
         .filter_map(|(text, slot, target)| Some(((*text, *slot), *reader.leaf_of.get(target)?)))
         .collect();
     let nodes = resolve_clones(nodes, reader.leaves, &originals, &carriers);
+    let framed = view.page.is_some();
     let page = view
         .page
         .or_else(|| content_page(&nodes))
@@ -97,6 +98,7 @@ pub fn read_svg(bytes: &[u8]) -> Result<SvgDrawing, SvgError> {
     let (pages, pages_cut) = crate::page::inkscape_pages(root, view.matrix);
     Ok(SvgDrawing {
         page,
+        framed,
         display_unit: display_unit(root),
         background: background(root),
         nodes,
