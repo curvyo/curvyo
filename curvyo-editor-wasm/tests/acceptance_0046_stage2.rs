@@ -104,7 +104,9 @@ fn groups_and_a_use_come_in_as_outlines_with_their_transforms() {
     assert_eq!(s.load_template(&fixture("svg_groups_use.svg")), Ok(3));
     let g = guides(&s);
     assert_eq!(g.len(), 3, "the path, the used path and the circle");
-    let shifted = g.iter().find(|p| p.len() == 3).expect("the used triangle");
+    let Some(shifted) = g.iter().find(|p| p.len() == 3) else {
+        panic!("no used triangle in {g:?}");
+    };
     assert!(
         near(shifted[0].x, 50.0) && near(shifted[0].y, 20.0),
         "{shifted:?}"
