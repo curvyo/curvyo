@@ -275,9 +275,13 @@ fn write(
         } else {
             let feed = m.feed.map(FeedMmMin::get);
             if let Some(arc) = m.arc {
+                let climbs = w.at[2] != Some(text::micrometres(m.to.z()));
                 match rules.arcs {
-                    ArcWords::Arcs => w.arc(m.to, arc.centre, arc.clockwise, feed),
-                    ArcWords::Chords => w.chords(m.to, arc.centre, arc.clockwise, feed),
+                    ArcWords::Helical => w.arc(m.to, arc.centre, arc.clockwise, feed),
+                    ArcWords::FlatArcs if !climbs => w.arc(m.to, arc.centre, arc.clockwise, feed),
+                    ArcWords::FlatArcs | ArcWords::Chords => {
+                        w.chords(m.to, arc.centre, arc.clockwise, feed);
+                    }
                 }
             } else {
                 let to = [Some(m.to.x()), Some(m.to.y()), Some(m.to.z())];

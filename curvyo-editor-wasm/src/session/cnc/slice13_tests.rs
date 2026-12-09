@@ -148,7 +148,7 @@ fn cn20_an_edit_of_a_field_its_clearing_never_reads_keeps_the_cut() {
     let pocket = OperationSettings::new(OpKind::Pocket, &tools[0], 50.0);
     let edit =
         |s: &OperationSettings, field: &str, text: &str| s.edit(field, text, &tools, 50.0).unwrap();
-    let plan = |s: &OperationSettings| super::effect::cut_plan(s, &tools[0]);
+    let plan = |s: &OperationSettings| super::cut_plan::cut_plan(s, &tools[0]);
     let adaptive = edit(&pocket, "clearing", "adaptive");
     for (field, text) in [
         ("step_over_pct", "60"),

@@ -479,6 +479,8 @@ impl VirtualGrbl {
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_bn46;
+#[cfg(test)]
 mod tests_c6;
 #[cfg(test)]
 mod tests_c7;

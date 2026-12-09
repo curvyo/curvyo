@@ -54,6 +54,28 @@ export function readStitchKindsOpen(storage: BarStorage | undefined = defaultSto
   }
 }
 
+/** The storage key of the Operation group's row 2 on a CNC page (`specs/bn46` `ux-notes.md` 1.1,
+ * BN2): its own per-user preference, closed for a new user. */
+export const MILL_KINDS_ROW2_KEY = "curvyo.mill-kinds-row2";
+
+/** Whether the mill kinds' row 2 was open when the maker last toggled it. */
+export function readMillKindsOpen(storage: BarStorage | undefined = defaultStorage()): boolean {
+  try {
+    return storage?.getItem(MILL_KINDS_ROW2_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+/** Remembers whether the mill kinds' row 2 is open. A failing write is ignored. */
+export function writeMillKindsOpen(open: boolean, storage: BarStorage | undefined = defaultStorage()): void {
+  try {
+    storage?.setItem(MILL_KINDS_ROW2_KEY, JSON.stringify(open));
+  } catch {
+    /* Not kept; the next start shows row 2 closed. */
+  }
+}
+
 /** Remembers whether the stitch kinds' row 2 is open. A failing write is ignored. */
 export function writeStitchKindsOpen(open: boolean, storage: BarStorage | undefined = defaultStorage()): void {
   try {

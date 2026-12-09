@@ -281,7 +281,12 @@ impl Session {
                     let checked = self.plotter_effects(page, live)?;
                     let states =
                         item_states(&page.operations, &checked, &|e: &Vec<_>| e.is_empty());
-                    let skip = |leaf: usize| checked.leaves[leaf].hidden != Hidden::No;
+                    let skip = |leaf: usize| {
+                        checked
+                            .leaves
+                            .get(leaf)
+                            .is_some_and(|l| l.hidden != Hidden::No)
+                    };
                     let (ops, patches) = super::super::plotter::effect::effect_lists(
                         page,
                         &checked,
@@ -344,7 +349,11 @@ impl Session {
             &page.operations,
             &checked,
             &|e: &super::super::cnc::effect::CutEffect| {
-                e.loops == curvyo_cnc_core::ItemLoops::OpenPath
+                // An open path and a skipped item take the Output-off look (UX BN14).
+                matches!(
+                    e.loops,
+                    curvyo_cnc_core::ItemLoops::OpenPath | curvyo_cnc_core::ItemLoops::Skipped(_)
+                )
             },
         );
         let (cuts, patches) = super::super::cnc::effect::effect_lists(

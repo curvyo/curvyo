@@ -58,9 +58,14 @@ pub fn chords(moves: &[Move]) -> Vec<Move> {
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             for k in 1..n as usize {
                 #[allow(clippy::cast_precision_loss)]
-                let a = a0 + sweep * k as f64 / n;
+                let t = k as f64 / n;
+                let a = a0 + sweep * t;
                 out.push(Move {
-                    to: WorkPoint::mm(cx + r * a.cos(), cy + r * a.sin(), m.to.z()),
+                    to: WorkPoint::mm(
+                        cx + r * a.cos(),
+                        cy + r * a.sin(),
+                        from.z() + (m.to.z() - from.z()) * t,
+                    ),
                     arc: None,
                     ..*m
                 });

@@ -24,6 +24,6 @@ pub(super) const FACTS: Dialect = Dialect {
         note: Some("Dwell P in seconds: Mach3's default setting"),
         comment: CommentStyle::Parens,
         end: &["M30"],
-        arcs: ArcWords::Arcs,
+        arcs: ArcWords::FlatArcs,
     },
 };

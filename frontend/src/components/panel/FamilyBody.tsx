@@ -5,6 +5,7 @@ import { RowTrash } from "@/components/panel/FontTreeRows";
 import { MaterialPick } from "@/components/panel/MaterialPick";
 import { TabsGlyph } from "@/components/panel/OperationGlyphs";
 import { OutputPick } from "@/components/panel/OutputPick";
+import { flatFields } from "@/components/panel/FlatBody";
 import { PresetStrip } from "@/components/panel/PresetStrip";
 import { SettingsValueField } from "@/components/panel/SettingsNumberFields";
 import { type ColourConverters, ThreadPick } from "@/components/panel/ThreadPick";
@@ -35,7 +36,7 @@ interface FamilyBodyProps {
 
 /** One number field of a family row: the laser's settings Value field (UX unify 8, customer
  * 2026-11-29, Frage 438 A). */
-interface NumberField {
+export interface NumberField {
   key: string;
   label: string;
   /** The word inside the field, when the label is too long for its width. */
@@ -403,6 +404,9 @@ const SIDES = [
   { id: "inside", label: "Inside", tooltip: "Inside", content: "Inside" },
   { id: "on_line", label: "On the line", tooltip: "On the line", content: "On the line" },
 ];
+
+/** `specs/bn46` kinds whose fields `FlatBody` draws. */
+const FLAT_KINDS = new Set(["face", "bore", "chamfer", "dogbone"]);
 
 const ROW = "flex items-center gap-1";
 const MUTED = "text-[11px] text-[var(--panel-muted-fg)]";
@@ -1178,7 +1182,24 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
             width="w-[228px]"
           />
         ) : null}
-        {carve ? (
+        {FLAT_KINDS.has(body.kind) ? (
+          flatFields({
+            kind: body.kind,
+            values,
+            field,
+            depth: (
+              <div className={ROW}>
+                {field(DEPTH, values)}
+                {passes > 0 ? <span className={`${MUTED} pl-1`}>{countLine(passes, true)}</span> : null}
+              </div>
+            ),
+            stepOver: field(STEP_OVER, values),
+            leave: field(LEAVE, values),
+            direction,
+            onEdit,
+            onReturnFocus: onReturnToRow,
+          })
+        ) : carve ? (
           <>
             {field(MAX_DEPTH, values)}
             {/* `0161` 27.2: the deliberate exception, directly under Max depth; off by default. */}
@@ -1197,7 +1218,7 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
             {!drill && passes > 0 ? <span className={`${MUTED} pl-1`}>{countLine(passes, body.kind === "pocket")}</span> : null}
           </div>
         )}
-        {body.kind === "pocket" ? pocketFields(values) : drill || carve ? null : direction}
+        {FLAT_KINDS.has(body.kind) ? null : body.kind === "pocket" ? pocketFields(values) : drill || carve ? null : direction}
         {safeRange ? (
           <div className="flex flex-col">
             <div className="flex items-start gap-1">

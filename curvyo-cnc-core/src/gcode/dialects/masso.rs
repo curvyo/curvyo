@@ -24,6 +24,6 @@ pub(super) const FACTS: Dialect = Dialect {
         note: None,
         comment: CommentStyle::Parens,
         end: &["M30"],
-        arcs: ArcWords::Arcs,
+        arcs: ArcWords::FlatArcs,
     },
 };

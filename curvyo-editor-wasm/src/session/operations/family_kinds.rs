@@ -45,6 +45,10 @@ pub(super) fn family_glyph(family: &FamilyPage, op: &OperationSnapshot) -> Optio
             curvyo_cnc_core::OpKind::Pocket => Glyph::Pocket,
             curvyo_cnc_core::OpKind::Drill => Glyph::Drill,
             curvyo_cnc_core::OpKind::VCarve => Glyph::VCarve,
+            curvyo_cnc_core::OpKind::Face => Glyph::Face,
+            curvyo_cnc_core::OpKind::Bore => Glyph::Bore,
+            curvyo_cnc_core::OpKind::Chamfer => Glyph::Chamfer,
+            curvyo_cnc_core::OpKind::Dogbone => Glyph::Dogbone,
             curvyo_cnc_core::OpKind::Profile => match page.settings_of(op).0.side {
                 curvyo_cnc_core::Side::Outside => Glyph::ProfileOutside,
                 curvyo_cnc_core::Side::Inside => Glyph::ProfileInside,

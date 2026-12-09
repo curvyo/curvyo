@@ -331,3 +331,54 @@ mod depth_tests {
         assert!(stored.len() <= 70 && allowed.len() <= 70);
     }
 }
+
+/// The warn line of `count` items of the operation `name` skipped for `reason`, at most 70
+/// characters, a long name cut first (`specs/bn46-cnc-flat-and-round-operations` criterion 3,
+/// `ux-notes.md` 5).
+#[must_use]
+pub fn skip_text(name: &str, reason: crate::job_moves::Skip, count: usize) -> String {
+    use crate::job_moves::Skip;
+    let one = count == 1;
+    let tail = match reason {
+        Skip::OpenPath => format!(
+            "{count} open {} not milled.",
+            if one { "path is" } else { "paths are" }
+        ),
+        Skip::NotCircle => format!(
+            "{count} {}; skipped.",
+            if one {
+                "item is not a circle"
+            } else {
+                "items are not circles"
+            }
+        ),
+        Skip::NoRoom => format!(
+            "{count} {} no wider than the tool; use Drill.",
+            if one { "hole is" } else { "holes are" }
+        ),
+        Skip::TooSmall => format!(
+            "{count} {} too narrow for this tool.",
+            if one { "item is" } else { "items are" }
+        ),
+        Skip::NotRectangle => format!(
+            "{count} {}; skipped.",
+            if one {
+                "item is not a rectangle"
+            } else {
+                "items are not rectangles"
+            }
+        ),
+        Skip::Narrow => format!(
+            "{count} {} narrower than the tool.",
+            if one { "slot is" } else { "slots are" }
+        ),
+    };
+    let room = 70usize.saturating_sub(tail.chars().count() + 2);
+    let name: String = if name.chars().count() > room {
+        let cut: String = name.chars().take(room.saturating_sub(1)).collect();
+        format!("{cut}\u{2026}")
+    } else {
+        name.to_owned()
+    };
+    format!("{name}: {tail}")
+}

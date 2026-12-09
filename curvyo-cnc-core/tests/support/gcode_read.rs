@@ -277,8 +277,13 @@ pub fn points(segs: &[(Seg, bool)], tolerance: f64) -> Vec<[f64; 3]> {
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             for k in 1..n as usize {
                 #[allow(clippy::cast_precision_loss)]
-                let a = a0 + sweep * k as f64 / n;
-                out.push([centre[0] + r * a.cos(), centre[1] + r * a.sin(), to[2]]);
+                let t = k as f64 / n;
+                let a = a0 + sweep * t;
+                out.push([
+                    centre[0] + r * a.cos(),
+                    centre[1] + r * a.sin(),
+                    from[2] + (to[2] - from[2]) * t,
+                ]);
             }
         }
         out.push(seg.to());

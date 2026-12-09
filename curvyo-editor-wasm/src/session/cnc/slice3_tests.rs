@@ -103,7 +103,12 @@ fn c33_the_select_bar_offers_five_kinds_and_drill_creates_drill_1() {
             KindView::ProfileOnLine,
             KindView::Pocket,
             KindView::Drill,
-            KindView::VCarve
+            KindView::VCarve,
+            // `bn46`: the rarer kinds behind ">>".
+            KindView::Face,
+            KindView::Bore,
+            KindView::Chamfer,
+            KindView::Dogbone
         ]
     );
     let id = s.press_operation_kind("drill", false).unwrap();

@@ -234,6 +234,7 @@ impl Session {
         let family = Family {
             cache: &self.manufacturing.effects.embroidery,
             input: &input,
+            ambient: &|_| None,
             build: &build,
             shift: &shift,
         };

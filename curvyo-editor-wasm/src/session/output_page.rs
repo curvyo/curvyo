@@ -72,7 +72,7 @@ fn family_kind<'a>(family: &FamilyPage, button: &'a str) -> Option<&'a str> {
             FamilyPage::Plotter(_),
             "cut" | "wavy" | "perforate" | "score" | "deboss" | "engrave_line" | "foil" | "draw",
         )
-        | (FamilyPage::Cnc(_), "pocket" | "drill")
+        | (FamilyPage::Cnc(_), "pocket" | "drill" | "face" | "bore" | "chamfer" | "dogbone")
         | (
             FamilyPage::Embroidery(_),
             "e_stitch" | "satin_column" | "contour" | "guided" | "meander" | "circular"

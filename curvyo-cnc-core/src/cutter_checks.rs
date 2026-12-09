@@ -52,8 +52,7 @@ pub fn grouped(n: u32) -> String {
 /// centre cut in an operation that enters by straight plunge: a Profile, a Pocket or a Drill
 /// operation (criterion 8, finding 11). Never for a drill, a ball end mill, a V-bit or a V-carve.
 #[must_use]
-pub fn centre_cut_line(tool: &Tool, kind: OpKind) -> Option<String> {
-    let plunges = matches!(kind, OpKind::Profile | OpKind::Pocket | OpKind::Drill);
+pub fn centre_cut_line(tool: &Tool, plunges: bool) -> Option<String> {
     (tool.kind == ToolKind::Flat && !tool.centre_cutting && plunges).then(|| {
         fitted(&tool.name(), |name| {
             format!("{name} has no centre cut: pre-drill or start off the part.")
@@ -61,7 +60,7 @@ pub fn centre_cut_line(tool: &Tool, kind: OpKind) -> Option<String> {
     })
 }
 
-/// The flute-form line of a Profile or Pocket of `depth` mm (criterion 9): "Downcut 3 mm: chips
+/// The flute-form line of a Profile, Pocket, Bore or Dogbone slot of `depth` mm (criterion 9): "Downcut 3 mm: chips
 /// pack at this depth." for a spiral downcut tool deeper than twice its diameter, and "Upcut 3 mm
 /// may lift the top face of a sheet." for a spiral upcut tool cutting through a stock of
 /// `stock_thickness` mm (only while a stock exists). No number is derived from the form.
@@ -72,7 +71,10 @@ pub fn flute_form_line(
     depth: f64,
     stock_thickness: Option<f64>,
 ) -> Option<String> {
-    if !matches!(kind, OpKind::Profile | OpKind::Pocket) {
+    if !matches!(
+        kind,
+        OpKind::Profile | OpKind::Pocket | OpKind::Bore | OpKind::Dogbone
+    ) {
         return None;
     }
     let d = tool.diameter.get();
@@ -128,29 +130,21 @@ mod tests {
     #[test]
     fn c8_a_flat_without_a_centre_cut_warns_where_it_plunges_and_never_elsewhere() {
         let mut tool = flat(6.0);
-        assert_eq!(centre_cut_line(&tool, OpKind::Profile), None);
+        assert_eq!(centre_cut_line(&tool, true), None);
         tool.centre_cutting = false;
         let line = "Flat 6 mm has no centre cut: pre-drill or start off the part.";
-        for kind in [OpKind::Profile, OpKind::Pocket, OpKind::Drill] {
-            assert_eq!(centre_cut_line(&tool, kind).as_deref(), Some(line));
-        }
-        assert_eq!(centre_cut_line(&tool, OpKind::VCarve), None);
+        assert_eq!(centre_cut_line(&tool, true).as_deref(), Some(line));
+        assert_eq!(centre_cut_line(&tool, false), None, "a ramp or a helix");
         assert_eq!(line.chars().count(), 61);
         for kind in [ToolKind::Ball, ToolKind::VBit, ToolKind::Drill] {
             let mut other = Tool::new_of(kind, "o");
             other.centre_cutting = false;
-            assert_eq!(centre_cut_line(&other, OpKind::Profile), None, "{kind:?}");
+            assert_eq!(centre_cut_line(&other, true), None, "{kind:?}");
         }
         let mut long = flat(6.0);
         long.centre_cutting = false;
         long.named = Some("A very long name of a tool that goes on and on".to_owned());
-        assert!(
-            centre_cut_line(&long, OpKind::Pocket)
-                .unwrap()
-                .chars()
-                .count()
-                <= 70
-        );
+        assert!(centre_cut_line(&long, true).unwrap().chars().count() <= 70);
     }
 
     #[test]

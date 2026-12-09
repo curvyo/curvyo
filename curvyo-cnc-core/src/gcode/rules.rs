@@ -65,8 +65,12 @@ pub(crate) enum CommentStyle {
 /// How an arc move is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ArcWords {
-    /// `G2` and `G3` with incremental `I J`.
-    Arcs,
+    /// `G2` and `G3` with incremental `I J` and the Z word of a helix: GRBL, GRBL M3, GRBL-STM,
+    /// grblHAL and `LinuxCNC`, each with the quote recorded in `specs/bn46-*/plan.md`.
+    Helical,
+    /// `G2` and `G3` with incremental `I J` at constant Z; an arc that changes Z is cut into
+    /// `G1` chords.
+    FlatArcs,
     /// `G1` lines along the arc within the toolpath's flattening tolerance.
     Chords,
 }

@@ -8,10 +8,10 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use curvyo_cnc_core::{
-    AngleDeg, BAND_TOLERANCE_MM, ClearPlan, Depth, ItemLoops, ItemOutline, OpKind, OwnMillTabs,
-    ProfileTabs, Side, TabCount, TabWidth, TipMm, Tool, ToolDiameter, ToolKind, band_of_pieces,
-    band_rings, band_rings_of_width, clear_band, cut_pieces, drill_point, place_tabs, pocket_area,
-    pocket_band, pocket_item, profile_loops, vcarve,
+    AngleDeg, ClearPlan, Depth, ItemLoops, ItemOutline, OpKind, OwnMillTabs, ProfileTabs, Side,
+    TabCount, TabWidth, TipMm, Tool, ToolDiameter, ToolKind, band_of_pieces, band_rings,
+    band_rings_of_width, clear_band, cut_pieces, drill_point, place_tabs, pocket_band, pocket_item,
+    profile_loops, vcarve,
 };
 use curvyo_document_core::{ObjectSnapshot, OperationSnapshot, Point, Vec2, ViewTransform};
 use curvyo_laser_core::job::LeafGeometry;
@@ -24,6 +24,9 @@ use super::super::operations::held_overlay::Patches;
 use super::super::operations::index::IndexedLeaf;
 use super::super::output::effect_cache::EffectCache;
 use super::CncPage;
+use super::cut_helpers::{disc, offset_rings, tab_bars};
+use super::cut_plan::cut_plan;
+use super::flat_effect as flat;
 
 /// What an operation's cut of an item is made from (CN12, CN20): the kind, a Profile's side and
 /// tabs with the item's own tabs, the tool's kind, diameter, angle and tip, a Pocket's
@@ -60,6 +63,8 @@ pub(in crate::session) struct CutNumbers {
     clear: Option<ClearPlan>,
     /// A Profile's tab count, width and Skip inner shapes.
     tabs: Option<(TabCount, TabWidth, bool)>,
+    /// The numbers Face, Bore, Chamfer and Dogbone slot cut from (`flat_effect`).
+    flat: Option<super::flat_effect::FlatCut>,
 }
 
 impl CutNumbers {
@@ -108,63 +113,11 @@ const CROSS_ARM_PX: f64 = 4.0;
 /// The shortest tab bar, in screen px (UX 19.2).
 const TAB_BAR_MIN_PX: f64 = 8.0;
 
-/// The clearing numbers a Pocket's cut is made from (CN20): the fields its clearing never reads
-/// stay at fixed values, so an edit of them keeps the cached cut. Rings reads neither the
-/// direction nor the other clearings' fields; Adaptive not the Step-over, Spacing, Pattern nor
-/// Finish; Plunge not the Engagement.
-pub(super) fn cut_plan(s: &curvyo_cnc_core::OperationSettings, tool: &Tool) -> ClearPlan {
-    let mut plan = s.pocket.plan(
-        tool.diameter,
-        s.direction == curvyo_cnc_core::Direction::Climb,
-    );
-    let fixed = curvyo_cnc_core::PocketOptions::default().plan(tool.diameter, false);
-    match plan.clearing {
-        curvyo_cnc_core::Clearing::Rings => {
-            plan.climb = fixed.climb;
-            plan.engagement = fixed.engagement;
-            plan.spacing = fixed.spacing;
-            plan.pattern = fixed.pattern;
-            plan.finish = fixed.finish;
-        }
-        curvyo_cnc_core::Clearing::Adaptive => {
-            plan.step = fixed.step;
-            plan.spacing = fixed.spacing;
-            plan.pattern = fixed.pattern;
-            plan.finish = fixed.finish;
-        }
-        curvyo_cnc_core::Clearing::Plunge => plan.engagement = fixed.engagement,
-    }
-    plan
-}
-
-/// The flattened outline of `outlines` offset by `offset` mm (criterion 149).
-fn offset_rings(outlines: &[ItemOutline], offset: f64) -> Vec<Vec<Point>> {
-    let tolerance = curvyo_document_core::Tolerance::from_mm(curvyo_cnc_core::FLATTEN_TOLERANCE_MM);
-    pocket_area(outlines, offset)
-        .unwrap_or_default()
-        .iter()
-        .map(|o| curvyo_geometry_core::flatten_outline(&o.anchors, true, tolerance))
-        .collect()
-}
-
-/// A disc of radius `r` about `at` as a polygon within [`BAND_TOLERANCE_MM`] of the circle.
-fn disc(at: Point, r: f64) -> Vec<Point> {
-    let step = 2.0 * (1.0 - (BAND_TOLERANCE_MM / r).min(1.0)).acos();
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    // invariant: at least 8 and at most a few thousand sides for a diameter of at most 25 mm
-    let n = (std::f64::consts::TAU / step.max(1e-3)).ceil().max(8.0) as u32;
-    (0..n)
-        .map(|k| {
-            let a = f64::from(k) * std::f64::consts::TAU / f64::from(n);
-            Point::new(at.x + r * a.cos(), at.y + r * a.sin())
-        })
-        .collect()
-}
-
-fn build(input: &CutInput) -> CutEffect {
+/// The loops an operation's cut makes of one item and, for a Profile, how many tabs were placed
+/// per outline.
+fn loops_of(input: &CutInput, tool: &Tool) -> (ItemLoops, Vec<usize>) {
     let n = input.numbers;
     let radius = n.diameter / 2.0;
-    let tool = n.tool();
     let mut placed = Vec::new();
     let loops = match n.kind {
         OpKind::Profile if matches!(input.own, OwnMillTabs::Damaged) => {
@@ -188,11 +141,28 @@ fn build(input: &CutInput) -> CutEffect {
             pocket_item(&input.outlines, &plan)
         }),
         OpKind::Drill => drill_point(&input.outlines, n.diameter),
-        OpKind::VCarve if n.tool != ToolKind::VBit => ItemLoops::Loops(Vec::new()),
+        OpKind::VCarve | OpKind::Chamfer if n.tool != ToolKind::VBit => {
+            ItemLoops::Loops(Vec::new())
+        }
         OpKind::VCarve => Depth::new(n.depth).map_or(ItemLoops::TooNarrow, |max| {
-            vcarve(&input.outlines, &tool, max)
+            vcarve(&input.outlines, tool, max)
         }),
+        OpKind::Face | OpKind::Bore | OpKind::Chamfer | OpKind::Dogbone => flat::loops(
+            n.kind,
+            n.flat,
+            &input.outlines,
+            (radius, n.side, n.tip.get()),
+        )
+        .unwrap_or(ItemLoops::Gone),
     };
+    (loops, placed)
+}
+
+fn build(input: &CutInput) -> CutEffect {
+    let n = input.numbers;
+    let radius = n.diameter / 2.0;
+    let tool = n.tool();
+    let (loops, placed) = loops_of(input, &tool);
     // A ball end mill and a V-bit cut narrower at Z 0 than their diameter (criterion 55).
     let width = if matches!(n.tool, ToolKind::Ball | ToolKind::VBit) {
         tool.cut_width_at(n.depth)
@@ -201,6 +171,12 @@ fn build(input: &CutInput) -> CutEffect {
     };
     let mut bars = Vec::new();
     let band = match &loops {
+        ItemLoops::Loops(_) if n.kind == OpKind::Chamfer => {
+            flat::band(&loops, radius, width).unwrap_or_default()
+        }
+        ItemLoops::Raster(_) | ItemLoops::Bore(_) | ItemLoops::Slot(_) => {
+            flat::band(&loops, radius, width).unwrap_or_default()
+        }
         ItemLoops::Loops(l) if l.iter().any(|l| !l.lifts.is_empty()) => {
             for l in l {
                 bars.extend(tab_bars(l, width));
@@ -217,7 +193,9 @@ fn build(input: &CutInput) -> CutEffect {
             c.holes.iter().map(|&h| disc(h, radius)).collect()
         }
         ItemLoops::Cleared(c) => clear_band(&c.clear, radius),
-        ItemLoops::OpenPath | ItemLoops::TooNarrow | ItemLoops::Gone => Vec::new(),
+        ItemLoops::OpenPath | ItemLoops::TooNarrow | ItemLoops::Gone | ItemLoops::Skipped(_) => {
+            Vec::new()
+        }
     };
     // The offset area's outline beside the item's own (criterion 149).
     let offset_outline = match n.clear {
@@ -254,27 +232,6 @@ fn build(input: &CutInput) -> CutEffect {
         outlines,
         drawn: std::sync::Mutex::new(Drawn::default()),
     }
-}
-
-/// The bars across the tabs of `l` (UX 19.2): each lift's middle, the path's direction there
-/// and the band's `width`.
-fn tab_bars(l: &curvyo_cnc_core::ToolLoop, width: f64) -> Vec<(Point, Vec2, f64)> {
-    let path = curvyo_geometry_core::MeasuredPolyline::new(
-        l.points
-            .iter()
-            .copied()
-            .map(curvyo_geometry_core::PointUm::of_mm)
-            .collect(),
-        l.closed,
-    );
-    l.lifts
-        .iter()
-        .map(|lift| {
-            let (arc, _) = path.nearest((lift.centre.x * 1_000.0, lift.centre.y * 1_000.0));
-            let (dx, dy) = path.tangent_at(arc);
-            (lift.centre, Vec2::new(dx, dy), width)
-        })
-        .collect()
 }
 
 fn shift(from: &CutInput, to: &CutInput) -> Option<Vec2> {
@@ -325,10 +282,11 @@ impl Session {
                 let s = page.settings_of(op).0;
                 let tool = page.tool(&s.tool);
                 let profile = s.kind == OpKind::Profile;
+                let sided = profile || s.kind == OpKind::Chamfer;
                 let shaped = matches!(tool.kind, ToolKind::Ball | ToolKind::VBit);
                 let numbers = CutNumbers {
                     kind: s.kind,
-                    side: if profile { s.side } else { Side::Outside },
+                    side: if sided { s.side } else { Side::Outside },
                     tool: tool.kind,
                     diameter: tool.diameter.get(),
                     angle: tool.angle,
@@ -340,6 +298,7 @@ impl Session {
                     },
                     clear: (s.kind == OpKind::Pocket).then(|| cut_plan(&s, tool)),
                     tabs: profile.then_some((s.tab_count, s.tab_width, s.tab_skip_inner)),
+                    flat: flat::flat_cut(&s, tool),
                 };
                 let tabs = if profile {
                     self.document.operation_tabs(op.id).unwrap_or_default()
@@ -361,9 +320,21 @@ impl Session {
             };
             Self::cut_input(*numbers, geometry, own)
         };
+        let ambient = |op: &OperationSnapshot| {
+            let (numbers, _, _) = numbers.get(&op.id)?;
+            let work_area = numbers.kind == OpKind::Face
+                && op.members.is_empty()
+                && page.settings_of(op).0.flat.area == curvyo_cnc_core::Area::WorkArea;
+            work_area.then(|| CutInput {
+                outlines: curvyo_cnc_core::work_area_item(page.page.size),
+                numbers: *numbers,
+                own: OwnMillTabs::Operation,
+            })
+        };
         let family = Family {
             cache: &self.manufacturing.effects.cnc,
             input: &input,
+            ambient: &ambient,
             build: &build,
             shift: &shift,
         };
@@ -443,6 +414,9 @@ struct Drawn {
 /// The `--cut` tool lines of `cut` (UX 17.1, 18.3): a Profile's paths, a Pocket's rings and the
 /// links it cuts at depth, a Drill's cross of arms `arm` mm.
 fn tool_lines(cut: &CutEffect, arm: f64, radius: f64) -> Vec<(Vec<Point>, bool)> {
+    if let Some(lines) = flat::lines(&cut.loops) {
+        return lines;
+    }
     match &cut.loops {
         ItemLoops::Loops(loops) => loops.iter().flat_map(cut_pieces).collect(),
         ItemLoops::Rings(p) => {
@@ -474,7 +448,13 @@ fn tool_lines(cut: &CutEffect, arm: f64, radius: f64) -> Vec<(Vec<Point>, bool)>
             .map(|p| (p.points.clone(), false))
             .chain(c.holes.iter().map(|&h| (disc(h, radius), true)))
             .collect(),
-        ItemLoops::OpenPath | ItemLoops::TooNarrow | ItemLoops::Gone => Vec::new(),
+        ItemLoops::OpenPath
+        | ItemLoops::TooNarrow
+        | ItemLoops::Gone
+        | ItemLoops::Skipped(_)
+        | ItemLoops::Raster(_)
+        | ItemLoops::Bore(_)
+        | ItemLoops::Slot(_) => Vec::new(),
     }
 }
 

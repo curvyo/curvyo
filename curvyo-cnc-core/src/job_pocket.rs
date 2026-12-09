@@ -8,9 +8,10 @@ use curvyo_geometry_core::PointUm;
 
 use crate::clearing::{Cleared, Helix};
 use crate::drill::PECK_CLEAR_MM;
-use crate::job::{Emit, nearest, pass_depth};
+use crate::job::{Emit, pass_depth};
 use crate::job::{OperationLoops, directed};
 use crate::job_moves::MoveKind;
+use crate::job_passes::nearest;
 use crate::operation::Side;
 use crate::operation_options::OperationSettings;
 use crate::pocket::PocketRings;

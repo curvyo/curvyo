@@ -53,6 +53,8 @@ mod clipboard_paste_0175_cpu_time;
 mod clone_budget;
 #[path = "cnc_clearing_budget.rs"]
 mod cnc_clearing_budget;
+#[path = "cnc_flat_budget.rs"]
+mod cnc_flat_budget;
 #[path = "cnc_material_cpu_time.rs"]
 mod cnc_material_cpu_time;
 #[path = "codes_cpu_time.rs"]

@@ -61,6 +61,10 @@ export const OPERATION_KINDS = [
   "pocket",
   "drill",
   "v_carve",
+  "face",
+  "bore",
+  "chamfer",
+  "dogbone",
 ] as const;
 
 /** The unfolded body of a plotter, embroidery or CNC row: the family's fields as the session
@@ -450,7 +454,7 @@ function asRow(value: unknown): OperationRow | null {
 }
 
 /** The kinds only the other families have; their rows carry no section. */
-const FAMILY_KINDS: readonly OperationKind[] = ["draw", "perforate", "wavy", "deboss", "engrave_line", "foil", "score", "running_stitch", "bean_stitch", "manual_stitch", "zigzag_stitch", "e_stitch", "ripple", "tatami_fill", "contour", "satin", "satin_column", "guided", "meander", "circular", "gradient", "pattern_stitch", "cross_stitch", "tartan", "profile_outside", "profile_inside", "profile_on_line", "pocket", "drill", "v_carve", "cut"];
+const FAMILY_KINDS: readonly OperationKind[] = ["draw", "perforate", "wavy", "deboss", "engrave_line", "foil", "score", "running_stitch", "bean_stitch", "manual_stitch", "zigzag_stitch", "e_stitch", "ripple", "tatami_fill", "contour", "satin", "satin_column", "guided", "meander", "circular", "gradient", "pattern_stitch", "cross_stitch", "tartan", "profile_outside", "profile_inside", "profile_on_line", "pocket", "drill", "v_carve", "face", "bore", "chamfer", "dogbone", "cut"];
 
 function asBody(value: unknown): FamilyBody | null {
   if (!isObject(value) || !isObject(value.fields)) return null;

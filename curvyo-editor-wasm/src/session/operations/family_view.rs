@@ -79,6 +79,10 @@ const fn fixed_bar_kinds(family: &FamilyPage) -> &'static [KindView] {
             KindView::Pocket,
             KindView::Drill,
             KindView::VCarve,
+            KindView::Face,
+            KindView::Bore,
+            KindView::Chamfer,
+            KindView::Dogbone,
         ],
     }
 }
@@ -105,6 +109,10 @@ fn second_row(kind: KindView) -> bool {
             | KindView::PatternStitch
             | KindView::CrossStitch
             | KindView::Tartan
+            | KindView::Face
+            | KindView::Bore
+            | KindView::Chamfer
+            | KindView::Dogbone
     )
 }
 
@@ -143,6 +151,10 @@ fn row_kind(family: &FamilyPage, row: &Value) -> KindView {
         (FamilyPage::Cnc(_), "pocket") => KindView::Pocket,
         (FamilyPage::Cnc(_), "drill") => KindView::Drill,
         (FamilyPage::Cnc(_), "vcarve") => KindView::VCarve,
+        (FamilyPage::Cnc(_), "face") => KindView::Face,
+        (FamilyPage::Cnc(_), "bore") => KindView::Bore,
+        (FamilyPage::Cnc(_), "chamfer") => KindView::Chamfer,
+        (FamilyPage::Cnc(_), "dogbone") => KindView::Dogbone,
         _ => KindView::Unknown,
     }
 }
@@ -181,6 +193,10 @@ fn description(view: &Value, kind: KindView) -> String {
         KindView::Pocket => "pocket",
         KindView::Drill => "drill",
         KindView::VCarve => "vcarve",
+        KindView::Face => "face",
+        KindView::Bore => "bore",
+        KindView::Chamfer => "chamfer",
+        KindView::Dogbone => "dogbone",
         _ => "",
     };
     view["kinds"]
@@ -391,16 +407,20 @@ impl Session {
             .collect();
         // A CNC page's Profiles take the laser's Tabs toggle and chip (`0161` criterion 51).
         let (tabs_tool, tabs_back) = self.tabs_view();
-        let select_bar_kinds = self.family_bar_shown().then(|| {
-            bar_kinds(family)
-                .iter()
-                .map(|&kind| KindButtonView {
-                    kind,
-                    description: description(&view, kind),
-                    second_row: second_row(kind),
-                })
-                .collect()
-        });
+        let select_bar_kinds = if self.family_bar_shown() {
+            Some(
+                bar_kinds(family)
+                    .iter()
+                    .map(|&kind| KindButtonView {
+                        kind,
+                        description: description(&view, kind),
+                        second_row: second_row(kind),
+                    })
+                    .collect(),
+            )
+        } else {
+            self.face_alone(family)
+        };
         OperationsView {
             cuts_last,
             rows,
@@ -415,6 +435,27 @@ impl Session {
             tab_chip: self.current_tab_chip(),
             tabs_back,
         }
+    }
+
+    /// Face alone while nothing is selected on a CNC page, in the Select tool outside an entered
+    /// group: a press makes a Face for the work area (`specs/bn46` criterion 6, UX 1.3).
+    fn face_alone(&self, family: &FamilyPage) -> Option<Vec<KindButtonView>> {
+        let FamilyPage::Cnc(page) = family else {
+            return None;
+        };
+        let alone = self.selection.ids().is_empty()
+            && self.tool == super::super::Tool::Select
+            && !self.in_read_only_group();
+        alone.then(|| {
+            vec![KindButtonView {
+                kind: KindView::Face,
+                description: format!(
+                    "Creates {} for the work area",
+                    page.next_name(curvyo_cnc_core::OpKind::Face)
+                ),
+                second_row: false,
+            }]
+        })
     }
 
     /// Whether the family kind buttons show in the Select bar: something is selected in the

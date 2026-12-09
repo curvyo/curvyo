@@ -122,8 +122,9 @@ pub fn operation_numbers(
     };
     let limits = MachineLimits::of(values, s.kind == OpKind::VCarve);
     let mut out = numbers_for(tool, &on, &limits);
+    // A Chamfer is cut in one pass too (`bn46` criterion 28): its depth is its Width's.
     if out.source == NumberSource::Material
-        && s.kind == OpKind::VCarve
+        && matches!(s.kind, OpKind::VCarve | OpKind::Chamfer)
         && let Some(step) = StepDown::new(s.depth.get().min(StepDown::MAX))
     {
         out.tool.step_down = step;

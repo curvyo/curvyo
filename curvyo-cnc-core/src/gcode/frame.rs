@@ -71,8 +71,8 @@ fn cutting_points(job: &CncJob) -> Vec<Point> {
     let mut points = Vec::new();
     let mut from: Option<WorkPoint> = None;
     for m in &job.moves {
-        if matches!(m.kind, MoveKind::Cut | MoveKind::Plunge) {
-            if let Some(start) = from.filter(|_| m.kind == MoveKind::Cut) {
+        if matches!(m.kind, MoveKind::Cut | MoveKind::Ramp | MoveKind::Plunge) {
+            if let Some(start) = from.filter(|_| m.kind != MoveKind::Plunge) {
                 points.push(Point::new(start.x(), start.y()));
                 arc_extremes(start, m, &mut points);
             }

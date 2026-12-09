@@ -3,7 +3,7 @@
 //! Send.
 
 use curvyo_cnc_core::{
-    BUILTINS, Clearing, FluteForm, OpKind, Side, Tool, ToolKind, covered_paths_text, gone_text,
+    BUILTINS, FluteForm, OpKind, Side, Tool, ToolKind, covered_paths_text, gone_text,
     larger_holes_text, number, plunge_line, uncut_middle_text,
 };
 use serde_json::{Value, json};
@@ -13,6 +13,7 @@ use super::CncPage;
 use super::draw::head_at;
 use super::job::CncJobView;
 use super::operations::CncPress;
+use super::pocket_view::{pocket_line3, pocket_numbers};
 
 fn items(n: usize) -> String {
     if n == 1 {
@@ -287,13 +288,24 @@ fn kinds(page: &CncPage) -> Vec<Value> {
                 CncPress::Profile(side),
             )
         })
-        .chain([OpKind::Pocket, OpKind::Drill, OpKind::VCarve].map(|kind| {
-            (
-                kind.key().to_owned(),
-                kind.label().to_owned(),
-                CncPress::Kind(kind),
-            )
-        }));
+        .chain(
+            [
+                OpKind::Pocket,
+                OpKind::Drill,
+                OpKind::VCarve,
+                OpKind::Face,
+                OpKind::Bore,
+                OpKind::Chamfer,
+                OpKind::Dogbone,
+            ]
+            .map(|kind| {
+                (
+                    kind.key().to_owned(),
+                    kind.label().to_owned(),
+                    CncPress::Kind(kind),
+                )
+            }),
+        );
     presses
         .map(|(key, label, press)| {
             json!({
@@ -316,7 +328,7 @@ fn row_key(kind: Option<OpKind>, side: Side) -> Option<String> {
     })
 }
 
-fn plural(n: u32, one: &str, many: &str) -> String {
+pub(super) fn plural(n: u32, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
@@ -369,58 +381,10 @@ fn row_lines(
                 format!("{}, max {depth} mm", tool.name())
             },
         ),
+        Some(kind) => {
+            super::flat_view::flat_lines(kind, s, tool, &items(count)).unwrap_or_default()
+        }
         None => ("Unknown kind".to_owned(), String::new()),
-    }
-}
-
-/// A Pocket's line 3 (UX 28.2, 29.1): its clearing with its own number, then its Leave and
-/// Offset when they are not 0; the step-down count reads "levels" (N59).
-fn pocket_line3(
-    s: &curvyo_cnc_core::OperationSettings,
-    diameter: &str,
-    depth: &str,
-    levels: u32,
-) -> String {
-    let p = &s.pocket;
-    let clearing = match p.clearing {
-        Clearing::Rings => format!(
-            "{}, {} %",
-            plural(levels, "level", "levels"),
-            number(p.step_over.get())
-        ),
-        Clearing::Adaptive => format!("Adaptive {} %", number(p.engagement.get())),
-        Clearing::Plunge if p.finish => format!("Plunge {} %, finish", number(p.spacing.get())),
-        Clearing::Plunge => format!("Plunge {} %", number(p.spacing.get())),
-    };
-    let leave = if p.leave.get() > 0.0 {
-        format!(", leave {} mm", number(p.leave.get()))
-    } else {
-        String::new()
-    };
-    let offset = if p.offset.get().abs() < 1e-9 {
-        String::new()
-    } else {
-        format!(", offset {} mm", signed(p.offset.get()))
-    };
-    format!("Ø {diameter} mm, {depth} mm deep, {clearing}{leave}{offset}")
-}
-
-/// A Pocket's own numbers (criteria 136 to 139, 147, UX 28.1, 29.1): every stored key, the
-/// hidden ones with their values kept (N58).
-fn pocket_numbers(p: curvyo_cnc_core::PocketOptions, put: &mut impl FnMut(&str, Value)) {
-    let mut keys = serde_json::Map::new();
-    p.write(&mut keys);
-    for (key, value) in keys {
-        put(&key, value);
-    }
-}
-
-/// `mm` with a true minus when negative (UX 29.1).
-fn signed(mm: f64) -> String {
-    if mm < 0.0 {
-        format!("\u{2212}{}", number(-mm))
-    } else {
-        number(mm)
     }
 }
 
@@ -498,6 +462,9 @@ fn rows(page: &CncPage, job: &CncJobView) -> Vec<Value> {
                             Value::from(s.depth_limit(&page.tools, page.depth_limit_mm())),
                         );
                     }
+                    Some(OpKind::Face | OpKind::Bore | OpKind::Chamfer | OpKind::Dogbone) => {
+                        super::flat_view::flat_numbers(page, &s, &mut put);
+                    }
                     None => {}
                 }
                 if kind == Some(OpKind::VCarve) {
@@ -505,7 +472,7 @@ fn rows(page: &CncPage, job: &CncJobView) -> Vec<Value> {
                     put("feedTyped", Value::from(s.feed.is_some()));
                     put("toolFeed", Value::from(tool.feed.get()));
                 }
-                if !matches!(kind, Some(OpKind::Drill | OpKind::VCarve)) {
+                if !matches!(kind, Some(OpKind::Drill | OpKind::VCarve | OpKind::Face)) {
                     put("direction", Value::from(s.direction.key()));
                     put("feed_mm_min", Value::from(feed.get()));
                     put("feedTyped", Value::from(s.feed.is_some()));
@@ -704,6 +671,7 @@ fn checks(page: &CncPage, job: &CncJobView) -> Vec<Value> {
         out.push(json!({"severity": "warn", "text": curvyo_cnc_core::outside_stock_text(&op.name), "items": [], "operation": op.id.full_id()}));
     }
     report_checks(page, job, &mut out);
+    super::flat_view::skip_checks(page, job, &mut out);
     deeper_checks(page, &mut out);
     // Criterion 64 and CN22: the page's Material and the spindle speed, warnings only.
     for (text, operation) in page.numbers_checks() {

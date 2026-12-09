@@ -332,6 +332,8 @@ impl Drawing {
                 }
                 ToolpathStroke::Cut
             }
+            // A ramp leg or helix half turn: a cut stroke, no dot (the pass's plunge has it).
+            MoveKind::Ramp => ToolpathStroke::Cut,
             MoveKind::Cut => {
                 if m.pass == 1
                     && let Some(d) = self.painter.cut(from, to)

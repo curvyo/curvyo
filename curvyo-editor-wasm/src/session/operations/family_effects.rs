@@ -97,6 +97,10 @@ pub(in crate::session) struct Family<'a, I, E> {
     /// The input of a leaf with `geometry` in operation `op`, its object when it is live; `None`
     /// when the operation does nothing to it.
     pub(in crate::session) input: &'a InputOf<'a, I>,
+    /// The input of an item of `op` that is no leaf (a CNC Face of the work area: the page
+    /// rectangle), `None` for the others; its effect is placed after the operation's leaves,
+    /// at the leaf index past the page's last.
+    pub(in crate::session) ambient: &'a dyn Fn(&OperationSnapshot) -> Option<I>,
     /// The effect of an input.
     pub(in crate::session) build: &'a dyn Fn(&I) -> E,
     /// How far `to` lies from `from` when it is `from` moved and nothing else.
@@ -192,6 +196,15 @@ impl Session {
                 }
                 seen.insert(key);
                 placed.push(effect);
+            }
+            if let Some(input) = (family.ambient)(op) {
+                let key: EffectKey = (op.id, Vec::new());
+                placed.push(PlacedEffect {
+                    leaf: leaves.len(),
+                    effect: cache.committed(&key, input, family.build),
+                    shift: Vec2::ZERO,
+                });
+                seen.insert(key);
             }
             ops.push(placed);
         }

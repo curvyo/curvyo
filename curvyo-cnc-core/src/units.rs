@@ -109,6 +109,12 @@ mm_unit!(
     1.0
 );
 mm_unit!(
+    /// A Chamfer's width in mm, 0.1 to 12.5: the widest a bit of 25 mm and a sharp tip takes.
+    ChamferWidth,
+    0.1,
+    12.5
+);
+mm_unit!(
     /// A Pocket's signed offset of its area in mm, -50 to 50 (criterion 147).
     PocketOffset,
     -50.0,

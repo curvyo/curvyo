@@ -5,6 +5,7 @@
 use serde_json::{Map, Value};
 
 use crate::clearing::{ClearPlan, Clearing, Pattern};
+use crate::operation::OpKind;
 use crate::units::{EngagementPct, LeaveMm, PocketOffset, SpacingPct, StepOverPct, ToolDiameter};
 
 /// A new Pocket's step-over, % of the tool diameter (criterion 36, Proposal).
@@ -73,7 +74,39 @@ fn switch(text: &str) -> Option<bool> {
     }
 }
 
+impl OpKind {
+    /// The keys of [`PocketOptions`] the kind has: all of a Pocket's, the step-over of Face and
+    /// Dogbone slot, the step-over and Leave of Bore.
+    #[must_use]
+    pub(crate) fn pocket_keys(self) -> &'static [&'static str] {
+        match self {
+            OpKind::Pocket => &KEYS,
+            OpKind::Face | OpKind::Dogbone => &KEYS[..1],
+            OpKind::Bore => &["step_over_pct", "leave_mm"],
+            _ => &[],
+        }
+    }
+}
+
 impl PocketOptions {
+    /// Reads only `keys` from `options`; how many were damaged.
+    pub(crate) fn read_only(&mut self, options: &Map<String, Value>, keys: &[&str]) -> usize {
+        keys.iter()
+            .filter(|key| options.get(**key).is_some_and(|v| !self.set(key, v)))
+            .count()
+    }
+
+    /// Writes only `keys` into `map`.
+    pub(crate) fn write_only(self, map: &mut Map<String, Value>, keys: &[&str]) {
+        let mut all = Map::new();
+        self.write(&mut all);
+        for key in keys {
+            if let Some(v) = all.remove(*key) {
+                map.insert((*key).into(), v);
+            }
+        }
+    }
+
     /// Whether `field` is a Pocket's own field.
     pub(crate) fn has(field: &str) -> bool {
         KEYS.contains(&field)

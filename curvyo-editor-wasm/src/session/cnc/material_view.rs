@@ -329,7 +329,7 @@ pub(in crate::session) fn operation_sources(
             word.clone()
         }),
     );
-    let carve = s.kind == OpKind::VCarve;
+    let carve = matches!(s.kind, OpKind::VCarve | OpKind::Chamfer);
     put(
         "stepDownLine",
         Value::from(match (base.source, carve) {
