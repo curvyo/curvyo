@@ -175,7 +175,7 @@ export function JoinEntry({
       setOpen(false);
     }
   }
-  // An invite link with a plain address is refused on parse, before any byte (R-SYS-014).
+  // An invite link with a plain address is refused on parse, before any byte (R-SYS-015).
   const plainLink = invite_link_refusal(trimmed);
   const refusal =
     phase === "refused"

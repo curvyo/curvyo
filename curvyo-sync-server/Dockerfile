@@ -25,8 +25,10 @@ FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /src/target/x86_64-unknown-linux-musl/release/curvyo-sync-server /curvyo-sync-server
 COPY --from=build --chown=65532:65532 /data /data
 USER 65532:65532
-ENV CURVYO_SYNC_LISTEN=0.0.0.0:8787 \
-    CURVYO_SYNC_DATA=/data
+# No listen address is baked in (R-SYS-015, ADR 7xv5 decision 5): the server keeps its loopback
+# default, and whoever wants it reachable from another container sets CURVYO_SYNC_LISTEN on
+# purpose (docs/guides/sync-server.md).
+ENV CURVYO_SYNC_DATA=/data
 VOLUME ["/data"]
 EXPOSE 8787
 ENTRYPOINT ["/curvyo-sync-server"]

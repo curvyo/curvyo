@@ -13,12 +13,18 @@ mod acceptance_0095_tester;
 mod acceptance_0096_tester;
 #[path = "acceptance_0097_tester.rs"]
 mod acceptance_0097_tester;
+#[path = "acceptance_yccg_a0_probe_tester.rs"]
+mod acceptance_yccg_a0_probe_tester;
+#[path = "acceptance_yccg_a0_tester.rs"]
+mod acceptance_yccg_a0_tester;
 #[path = "backup_socket.rs"]
 mod backup_socket;
 #[path = "binary.rs"]
 mod binary;
 #[path = "pairing_socket.rs"]
 mod pairing_socket;
+#[path = "probe_socket.rs"]
+mod probe_socket;
 #[path = "relay_socket.rs"]
 mod relay_socket;
 

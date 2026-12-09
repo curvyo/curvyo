@@ -4,6 +4,8 @@
 //! Tester: only the public API named by the plan (`server_address::check_encrypted`,
 //! `is_loopback_host`, `NOT_ENCRYPTED_TEXT`, `normalize_server_address`).
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use curvyo_sync_core::{NOT_ENCRYPTED_TEXT, check_encrypted, is_loopback_host};
 
 const T1: &str = "Not encrypted: Curvyo uses ws:// and http:// only on this computer (localhost). Use the server's wss:// address.";
@@ -207,4 +209,96 @@ fn c127_path_and_other_scheme_refused_as_not_a_server_address() {
 #[test]
 fn c125_punycode_tls_host_passes() {
     accepted("wss://xn--bcher-kva.example");
+}
+
+// ---- Criterion 126 and 128, second tester pass: every public entry of the core that takes an
+// address refuses a plain non-loopback one before it produces a byte, and a loopback or wss
+// control of each entry does produce one (so a refusal cannot be a dead entry). Written from the
+// spec text; only the public API is used.
+
+mod entries {
+    use super::T1;
+    use curvyo_crypto_core::IdentityKeys;
+    use curvyo_sync_core::{
+        InviteKind, InviteLink, InviteLinkError, InviteSecret, PairJoiner, PairOpener, PairOutput,
+        PairingError, RoomId,
+    };
+
+    fn keys() -> IdentityKeys {
+        IdentityKeys::from_entropy(&[9; 64])
+    }
+
+    fn link_text(server: &str) -> String {
+        InviteLink {
+            server: server.to_owned(),
+            kind: InviteKind::Workspace,
+            secret: InviteSecret {
+                room: RoomId([3; 16]),
+                seed: [4; 32],
+            },
+        }
+        .to_text()
+    }
+
+    // Criterion 126/128: an invite link with a plain address is refused with T1 and "Ask for a new invite."
+    #[test]
+    fn invite_link_plain_is_refused_with_the_text_and_loopback_parses() {
+        for plain in [
+            "ws://192.168.1.20:8787",
+            "http://cloud.lan",
+            "ws://0.0.0.0:8787",
+            "ws://localhost.:8787",
+            "WS://10.0.0.5:8787",
+        ] {
+            let err = InviteLink::parse(&link_text(plain)).unwrap_err();
+            assert_eq!(err, InviteLinkError::NotEncrypted, "{plain}");
+            assert_eq!(err.to_string(), format!("{T1} Ask for a new invite."));
+        }
+        for fine in [
+            "ws://127.0.0.1:8787",
+            "ws://localhost:8787",
+            "wss://cloud.example",
+        ] {
+            assert!(
+                InviteLink::parse(&link_text(fine)).is_ok(),
+                "control {fine}"
+            );
+        }
+    }
+
+    fn sends(out: &[PairOutput]) -> usize {
+        out.iter()
+            .filter(|o| matches!(o, PairOutput::Send(_)))
+            .count()
+    }
+
+    // Criterion 126: pairing start, both roles.
+    #[test]
+    fn pairing_plain_is_refused_before_any_message() {
+        for plain in [
+            "ws://192.168.1.20:8787",
+            "ws://[::]:8787",
+            "http://cloud.lan",
+        ] {
+            assert!(
+                matches!(
+                    PairOpener::new(plain, keys(), "Bench", [1; 32]),
+                    Err(PairingError::NotEncrypted(_))
+                ),
+                "opener {plain}"
+            );
+            // The code is garbage on purpose: the address must be refused first.
+            assert!(
+                matches!(
+                    PairJoiner::new(plain, "AAAA-AAAA", keys(), "Bench", [1; 32]),
+                    Err(PairingError::NotEncrypted(_))
+                ),
+                "joiner {plain}"
+            );
+        }
+        for fine in ["ws://127.0.0.1:8787", "wss://cloud.example"] {
+            let mut opener = PairOpener::new(fine, keys(), "Bench", [1; 32]).unwrap();
+            assert_eq!(sends(&opener.start().unwrap()), 1, "control {fine}");
+        }
+    }
 }

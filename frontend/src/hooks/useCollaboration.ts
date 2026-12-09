@@ -341,7 +341,7 @@ export function useCollaboration(editor: EditorSession): CollaborationApi {
       }
     };
     try {
-      // A plain address that is not on this computer is never dialled (R-SYS-014).
+      // A plain address that is not on this computer is never dialled (R-SYS-015).
       const opened = openChecked(address);
       if (!opened.ok) {
         settle("idle");

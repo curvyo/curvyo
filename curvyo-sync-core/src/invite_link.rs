@@ -47,7 +47,7 @@ pub enum InviteLinkError {
     #[error("this link needs a newer version of Curvyo")]
     UnknownVersion,
     /// The link names a plain `ws://` or `http://` address that is not on this computer
-    /// (R-SYS-014); nothing was dialled.
+    /// (R-SYS-015); nothing was dialled.
     #[error("{} Ask for a new invite.", NOT_ENCRYPTED_TEXT)]
     NotEncrypted,
 }

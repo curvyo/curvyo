@@ -1,6 +1,7 @@
 # Sync across the maker's own computers
 
 Status: Done (PR #270, PR #298): slice 1 desktop and browser; the switch and Share workspace merged into one Sync switch by `0105`
+Amended 2026-12-09: plain `ws://` on the LAN ended by R-SYS-015 (ADR 7xv5, spec `yccg-cloud` criteria 125 to 128, built in a0). Every "LAN server" below is a `wss://` address (a TLS proxy in front of the relay) or the computer's own `ws://localhost`; a stored plain address is never dialled and "Change address..." moves the group to a `wss://` one after a same-cloud check, without pairing again.
 Priority: Must
 Origin: Customer (request of 2026-11-04, translated): sync the workspace across my own computers, slice 2 of `0095`. The maker pairs a second computer once with the first; afterwards the workspaces sync automatically through the server without an invite link, still end to end encrypted, and the server sees nothing but ciphertext (WS-META of `0095`). Standing requirements: R-SYS-004, R-COLLAB-003 (always available, not conditional on a sync folder), R-COLLAB-006. What is marked Proposal is the product owner's until the customer accepts it.
 

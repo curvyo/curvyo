@@ -426,7 +426,7 @@ mod capability_tests {
         assert_eq!(window["dragDropEnabled"], false);
     }
 
-    /// R-SYS-014 (ADR 7xv5 decision 3, criterion 131): the webview's content security policy
+    /// R-SYS-015 (ADR 7xv5 decision 3, criterion 131): the webview's content security policy
     /// allows a plain `ws:` socket only to `localhost`, `127.0.0.1` and `[::1]`, a second fence
     /// behind the page's one socket helper. A bare `ws:` or `http:` source would let a LAN
     /// address through; the three loopback sources are the constants of the security document.

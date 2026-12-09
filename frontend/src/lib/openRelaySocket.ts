@@ -1,4 +1,4 @@
-// The one place that opens a relay WebSocket (R-SYS-014, ADR 7xv5 decision 3): the address goes
+// The one place that opens a relay WebSocket (R-SYS-015, ADR 7xv5 decision 3): the address goes
 // through the transport rule first, so a plain `ws://` or `http://` address that is not on this
 // computer never gets a socket and no name is looked up. A source guard test
 // (`tests/noDirectWebSocket.test.ts`) fails on the word of the socket class, or of any other way

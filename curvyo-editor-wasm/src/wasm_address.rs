@@ -1,4 +1,4 @@
-//! The transport rule's fixed texts for the page (R-SYS-014, `specs/yccg-cloud/ux-notes.md` 2.3
+//! The transport rule's fixed texts for the page (R-SYS-015, `specs/yccg-cloud/ux-notes.md` 2.3
 //! and 3.3). The words are `curvyo_ui_core::address_text`'s; this file only hands them over.
 
 use curvyo_ui_core::address_text::{self as texts, ChangeProblem};

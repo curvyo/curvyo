@@ -1,4 +1,4 @@
-//! The fixed texts of the transport rule (R-SYS-014, `specs/yccg-cloud/ux-notes.md` 2.3): the
+//! The fixed texts of the transport rule (R-SYS-015, `specs/yccg-cloud/ux-notes.md` 2.3): the
 //! refusal of a plain address, the state of a stored one, the invite-link sentence and the
 //! sentences of "Change address...".
 

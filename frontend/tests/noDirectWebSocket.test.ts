@@ -1,4 +1,4 @@
-// The source guard of R-SYS-014 (ADR 7xv5 decision 3, criteria 126 and 131): the page opens a
+// The source guard of R-SYS-015 (ADR 7xv5 decision 3, criteria 126 and 131): the page opens a
 // connection only through `lib/openRelaySocket.ts`, which runs the transport rule first. The
 // rule is a word rule, so no spelling of "the socket class" gets past it:
 //

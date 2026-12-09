@@ -37,7 +37,7 @@ X5).
 
 `curvyo-connector-io/src/tcp_link.rs` streams the job text, status and `$$` settings in clear to a
 GRBL network controller (Frage 534 A, 2026-12-05); the firmware speaks no TLS and asks no password.
-It conflicts with R-SYS-014. **Decision (customer, 2026-12-09, Frage xznn, a variant of A):** a
+It conflicts with R-SYS-015. **Decision (customer, 2026-12-09, Frage xznn, a variant of A):** a
 documented exception; the connector connects as today (no `plain_network` key, no confirm, no
 refusal), and the README and the connector guide carry a visible warning with the recommended
 isolated-network setup (for example a Raspberry Pi as access point running the connector).
@@ -2687,7 +2687,7 @@ Note 2026-12-08: under Frage eypw A TLS stays out of the binary by design (ADR 4
 half of this entry becomes "The cloud's proxy-to-server hop is plain HTTP", and quotas, limits and
 room deletion come with `yccg-cloud` slice a (ADR 17n3).
 
-Note 2026-12-09: the plain `ws://` half is decided by the transport rule (ADR 7xv5, R-SYS-014):
+Note 2026-12-09: the plain `ws://` half is decided by the transport rule (ADR 7xv5, R-SYS-015):
 clients refuse `ws://` to any address that is not loopback and the server listens on loopback
 unless the operator sets another address; the remaining hop entry is "The server cannot check that
 the hop to it is encrypted".
@@ -3280,3 +3280,28 @@ per panel, as `lib/valueStore.ts` does for the drag readout); keep an edited tex
 line and its layout per edit state. Trigger: the next report of lag after a click or a key, or a
 text of more than 1 000 characters in real use.
 
+
+## Internationalised host names must be typed as punycode (a0)
+
+The transport rule (`curvyo-sync-core::server_address`) treats an encrypted address with a host
+outside ASCII (`wss://bücher.example`) as encrypted, and a plain one as refused, but
+`normalize_server_address` reads no such host: the Server field and "Change address..." say "Not a
+server address." and the maker types the `xn--` form (`xn--bcher-kva.example`). Criterion 127 does
+not say either way; the rule must not depend on a lookup, and a punycode conversion needs a
+dependency (`idna`) the slice did not justify.
+**Resolution:** convert the host with `idna` in `normalize_server_address` once a maker reports it.
+Trigger: the first report of an address with an umlaut that is refused.
+
+## The CSP narrowing is confirmed on WebKitGTK only, and `[::1]` does not work there (a0)
+
+**Confirmed 2026-12-09 on WebKitGTK 4.1 (Linux, Xvfb, stand-in page served with the app's `csp` and `devCsp` as a response header; the app itself was not launched):** `ws://192.168.1.20:*` and `ws://10.0.0.7:*` are blocked, `ws://127.0.0.1:*` and `ws://localhost:*` are allowed, and **`ws://[::1]:*` is blocked** (WebKitGTK does not match a bracketed IPv6 host source). So a local cloud reached as `ws://[::1]:8787` does not connect on the Linux desktop; `localhost` and `127.0.0.1` do. WebView2 and WKWebView are unconfirmed.
+
+The desktop webview's `connect-src` allows plain `ws:` only to `localhost`, `127.0.0.1` and `[::1]`
+(`curvyo-app/tauri.conf.json`, criterion 131, a second fence behind the client check and the source
+guard `frontend/tests/noDirectWebSocket.test.ts`). Whether WebKitGTK, WebView2 and WKWebView honour a
+wildcard port in a host source is not confirmed on any of them; a webview that does not would also
+block the loopback sockets of a local cloud.
+**Resolution:** on each webview open the inspector and run `new WebSocket('ws://192.168.1.20:8787')`
+(blocked by the policy, a console line) and `new WebSocket('ws://127.0.0.1:8787')` (allowed, fails to
+connect only if nothing listens); if one fails, drop the `connect-src` change and let criterion 131 be
+carried by the source guard alone. Trigger: before the PR of a0 is accepted.

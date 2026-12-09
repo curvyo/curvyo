@@ -1,4 +1,4 @@
-//! The transport rule (R-SYS-014, ADR 7xv5) at the glue: a plain address that is not loopback
+//! The transport rule (R-SYS-015, ADR 7xv5) at the glue: a plain address that is not loopback
 //! never produces a connect action, so the page opens no socket and no name is looked up.
 
 use curvyo_sync_core::{Millis, check_encrypted, is_loopback_host};

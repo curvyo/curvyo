@@ -102,7 +102,7 @@ export interface SyncedFolder {
 }
 
 export interface DevicesApi {
-  /** The stored plain address's notice and "Change address..." (R-SYS-014, ADR 7xv5). */
+  /** The stored plain address's notice and "Change address..." (R-SYS-015, ADR 7xv5). */
   address: AddressChangeApi;
   /** The group, or `null` while this device is in none. */
   view: DevicesView | null;

@@ -177,7 +177,9 @@ Least privilege puts it in a room of its own.
    - (a) **The LAN mode of ADR 0035 stays as built; PR #375 needs no change.** Pinned TLS, code
      and token: the path for a connector that is not enrolled and the fallback when no relay is
      reachable.
-   - (b) **Built-in relay (Proposal for the shape).** `curvyo-connector-server --relay <url>
+   - (b) **Built-in relay (Proposal for the shape).** *Not built in the cloud epic: ADR 7xv5
+     (2026-12-09) allows no plain `ws://` on a LAN address, and a relay inside the connector would
+     need the connector's TLS programme first; it returns with that story.* `curvyo-connector-server --relay <url>
      --host-relay` also runs the ADR 0031 relay in its own process: the library of
      `curvyo-sync-server` with its rules, store and limits unchanged, data in
      `<state dir>/relay/`, listening on the port of `<url>`. The connector then links to `<url>`

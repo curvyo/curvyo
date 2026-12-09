@@ -4,8 +4,10 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
-/// The listen address when neither `--listen` nor `CURVYO_SYNC_LISTEN` is given.
-pub const DEFAULT_LISTEN: &str = "0.0.0.0:8787";
+/// The listen address when neither `--listen` nor `CURVYO_SYNC_LISTEN` is given: loopback, so
+/// nothing on another computer can reach a server nobody configured (R-SYS-015, ADR 7xv5
+/// decision 5). An address the operator sets is used as it is, loopback or not.
+pub const DEFAULT_LISTEN: &str = "127.0.0.1:8787";
 /// The data directory when neither `--data` nor `CURVYO_SYNC_DATA` is given.
 pub const DEFAULT_DATA: &str = "/data";
 
@@ -100,8 +102,26 @@ mod tests {
     #[test]
     fn defaults_without_flags_or_environment() {
         let config = Config::from_args_and_env(args(&[]), env_of(&[])).unwrap();
-        assert_eq!(config.listen, "0.0.0.0:8787".parse().unwrap());
+        assert_eq!(config.listen, "127.0.0.1:8787".parse().unwrap());
         assert_eq!(config.data, PathBuf::from("/data"));
+    }
+
+    /// ADR 7xv5 decision 5: an address the operator sets is used as it is, a wildcard address
+    /// included; there is no refusal and no extra setting.
+    #[test]
+    fn an_explicit_address_is_used_whatever_it_is() {
+        for listen in [
+            "0.0.0.0:8787",
+            "[::]:8787",
+            "192.168.1.20:8787",
+            "127.0.0.1:1",
+        ] {
+            let flag = Config::from_args_and_env(args(&["--listen", listen]), env_of(&[])).unwrap();
+            assert_eq!(flag.listen, listen.parse().unwrap());
+        }
+        let env = env_of(&[("CURVYO_SYNC_LISTEN", "0.0.0.0:9000")]);
+        let config = Config::from_args_and_env(args(&[]), env).unwrap();
+        assert_eq!(config.listen, "0.0.0.0:9000".parse().unwrap());
     }
 
     #[test]

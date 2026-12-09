@@ -5,7 +5,7 @@
 #![cfg(unix)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::process::{Child, ChildStdout, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -18,6 +18,7 @@ fn spawn(args: &[&str], env: &[(&str, &str)]) -> (Child, BufReader<ChildStdout>,
         .args(args)
         .envs(env.iter().copied())
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     let mut stdout = BufReader::new(child.stdout.take().unwrap());
@@ -135,4 +136,138 @@ async fn sigterm_closes_sockets_with_1012_and_exits() {
         !rest.contains(&local.to_string()),
         "no client address in the log"
     );
+}
+
+/// R-SYS-015, ADR 7xv5 decision 5: an explicit listen address is used as it is, a wildcard one
+/// included: three starts in a row (flag, environment variable, both) run, bind where they say,
+/// and print no refusal and no warning anywhere.
+#[test]
+fn an_explicit_wildcard_address_starts_without_refusal_or_warning() {
+    for (args, env) in [
+        (vec!["--listen", "0.0.0.0:0"], vec![]),
+        (vec![], vec![("CURVYO_SYNC_LISTEN", "0.0.0.0:0")]),
+        (
+            vec!["--listen", "[::]:0"],
+            vec![("CURVYO_SYNC_LISTEN", "0.0.0.0:0")],
+        ),
+    ] {
+        let data = tempfile::tempdir().unwrap();
+        let mut all = args.clone();
+        let data_path = data.path().to_str().unwrap().to_owned();
+        all.extend(["--data", &data_path]);
+        let (mut child, mut stdout, addr) = spawn(&all, &env);
+        assert!(
+            addr.starts_with("0.0.0.0:") || addr.starts_with("[::]:"),
+            "binds where it was told: {addr}"
+        );
+        assert!(child.try_wait().unwrap().is_none(), "still running");
+        signal(&child, "-INT");
+        assert!(wait_with_limit(&mut child, Duration::from_secs(10)).is_some_and(|s| s.success()));
+        let mut out = String::new();
+        stdout.read_to_string(&mut out).unwrap();
+        let mut err = String::new();
+        child
+            .stderr
+            .take()
+            .unwrap()
+            .read_to_string(&mut err)
+            .unwrap();
+        assert_eq!(err, "", "nothing on standard error");
+        let lower = out.to_lowercase();
+        for word in [
+            "warn",
+            "refus",
+            "not encrypted",
+            "hop",
+            "unencrypted",
+            "insecure",
+        ] {
+            assert!(!lower.contains(word), "{word} in {out:?}");
+        }
+        assert!(
+            !lower.contains("only this computer"),
+            "a wildcard address is not 'this computer only'"
+        );
+    }
+}
+
+/// With nothing configured the server binds `127.0.0.1:8787` and prints its listen line and its
+/// version, nothing more about it (the public-URL line is slice a1). Skipped, with the reason printed, when this machine already holds port 8787.
+#[test]
+fn nothing_configured_binds_loopback_8787() {
+    let data = tempfile::tempdir().unwrap();
+    if std::net::TcpListener::bind("127.0.0.1:8787").is_err() {
+        eprintln!("skipped: port 8787 is in use on this machine");
+        return;
+    }
+    let (mut child, mut stdout, addr) = spawn(&["--data", data.path().to_str().unwrap()], &[]);
+    assert_eq!(addr, "127.0.0.1:8787");
+    let mut line = String::new();
+    stdout.read_line(&mut line).unwrap();
+    assert!(line.contains("version "), "{line:?}");
+    assert!(!line.contains("only this computer"), "{line:?}");
+    signal(&child, "-INT");
+    assert!(wait_with_limit(&mut child, Duration::from_secs(10)).is_some());
+    drop(stdout);
+}
+
+/// With nothing configured the server is not reachable on this host's other addresses: connecting
+/// to its LAN address on the default port is refused by the network. Skipped, with the reason,
+/// when the host has no non-loopback address or 8787 is taken.
+#[test]
+fn the_default_is_not_reachable_on_the_hosts_lan_address() {
+    let Some(lan) = lan_address() else {
+        eprintln!("skipped: this host has no non-loopback IPv4 address");
+        return;
+    };
+    let data = tempfile::tempdir().unwrap();
+    if std::net::TcpListener::bind("127.0.0.1:8787").is_err() {
+        eprintln!("skipped: port 8787 is in use on this machine");
+        return;
+    }
+    let (mut child, _stdout, addr) = spawn(&["--data", data.path().to_str().unwrap()], &[]);
+    assert_eq!(addr, "127.0.0.1:8787");
+    let refused = std::net::TcpStream::connect_timeout(
+        &std::net::SocketAddr::new(lan, 8787),
+        Duration::from_secs(2),
+    );
+    assert!(refused.is_err(), "reachable on {lan}");
+    signal(&child, "-INT");
+    assert!(wait_with_limit(&mut child, Duration::from_secs(10)).is_some());
+}
+
+/// This host's first non-loopback IPv4 address, found by routing a UDP socket (nothing is sent).
+fn lan_address() -> Option<std::net::IpAddr> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.0.2.1:9").ok()?;
+    let ip = socket.local_addr().ok()?.ip();
+    (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
+}
+
+/// The key `hop_encrypted_externally` of the first proposal does not exist: not in the server's
+/// code and not in its guide (criterion 129).
+#[test]
+fn no_hop_encrypted_externally_key_exists() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut files = vec![root.join("../docs/guides/sync-server.md")];
+    let mut dirs = vec![root.join("src"), root.join("tests")];
+    while let Some(dir) = dirs.pop() {
+        for item in std::fs::read_dir(dir).unwrap() {
+            let path = item.unwrap().path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else if path.file_name().is_some_and(|n| n != "binary.rs") {
+                files.push(path);
+            }
+        }
+    }
+    for file in files {
+        if let Ok(text) = std::fs::read_to_string(&file) {
+            assert!(
+                !text.contains("hop_encrypted_externally"),
+                "{}",
+                file.display()
+            );
+        }
+    }
 }

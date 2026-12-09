@@ -237,7 +237,7 @@ export function useKeyBackup(devices: DevicesApi): KeyBackupApi {
         if (!outcome || outcome.kind !== "read" || !("identity" in outcome)) {
           return { text: outcome ? failure(outcome) : key_backup_text("failed"), alert: true };
         }
-        // A record that names a plain address is never dialled (R-SYS-014, criterion 128): the
+        // A record that names a plain address is never dialled (R-SYS-015, criterion 128): the
         // restore waits for the encrypted address in the "Change address..." form, nothing is
         // written and the device stays unpaired until it completes.
         if (addressRefusal(outcome.server) !== "") {
