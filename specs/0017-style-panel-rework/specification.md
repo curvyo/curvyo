@@ -183,7 +183,9 @@ holds for every later section of the panel, not only Style.
     selection, where objects whose fill is off keep it off.
 16. Given the colour swatch next to the hex field, then it shows the colour at its
     alpha over a checkerboard (a diagonal hatch for a mixed colour, as in
-    `0007`). It is a display only: no click action, not a tab stop.
+    `0007`). It is a display only: no click action, not a tab stop. *Amended by
+    `0022-color-management` (see criterion 22):* in the Stroke and Fill blocks the
+    left half "old" of the old and current pair is a button and a Tab stop.
 
 ### Colour: inline picker, no popup
 
@@ -218,7 +220,12 @@ holds for every later section of the panel, not only Style.
     drawing", tooltip) sits between the swatch and the hex field. Pressing it
     starts picking for that colour. The colour swatch is display only and is not a
     tab stop: the Tab order in the Color row is the eyedropper button, then the
-    hex field (criterion 16).
+    hex field (criterion 16). *Amended by `0022-color-management` (criterion 4
+    to 6, UX notes U2):* in the Stroke and Fill blocks the swatch is the old and
+    current pair; its left half "old" is a button and a Tab stop, so the Tab
+    order is the old button, the eyedropper button, then the hex field (the
+    display-only current half and the Background and generator colour rows are
+    unchanged).
 23. Given picking is active, then the cursor is an eyedropper, a press on the
     canvas selects nothing, moves nothing and draws nothing, and the colour a
     click would pick is shown while the pointer hovers (position and form decided

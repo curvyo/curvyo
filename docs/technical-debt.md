@@ -1095,6 +1095,18 @@ granularity and an append-only test-result log make conflicts rare, but editing
 the same material offline on two machines produces a conflict the user must
 resolve.
 
+Palette records (ADR 54aq, `0022`; from the rescope `.gpl` store files of ADR 1v1w) are not merged on the
+folder-sync path either: a conflict copy next to a palette (`<uuid>.conflict.json`, `<uuid> (1).gpl` or any other
+name that is no `<uuid>.json` / `<uuid>.gpl`) is ignored, not reported, and two windows that edit one palette at
+the same moment end with the last write. The device-sync path merges by newest `modified` with a visible
+conflict copy (ADR 09q8, slice R6 of `0022`). A palette is written without re-reading the stored record first (ADR 54aq decision 9), so an edit
+can overwrite a newer record that a folder sync brought in since the palettes were listed; accepted
+risk (with the library sync of `0022` R6 the group's merge decides between devices, a folder sync still has no merge) (the lists are read again whenever a colour block tab is shown). The drag to
+reorder entries and the unreadable label of the Palette
+tab are not covered by an automated browser test.
+
+Palettes sync as a library kind (`0022` R6, ADR 09q8): a conflict copy sits at the end of the list (created now), not directly after its original as the UX notes ask; a conflict is copied once, by the device whose local text lost. The browser build of the sync is exercised by `curvyo-editor-wasm/tests/palettes_sync_0022.rs` over an in-memory relay only.
+
 Material records (ADR 0055) keep their test history inside the record; each history entry has
 its own id, so the merge of two copies of one material is a union of entries by id plus the later
 `sets` (2026-11-11).
@@ -3405,3 +3417,18 @@ added `heads` and `active_head`) are over the ~500 lines of CLAUDE.md §5. **Res
 message enum's payload types (`ControllerInfo`, `ControllerSettings`, `Progress`, `ListEntry`) into
 their own module, and the copy's heads reading and writing into `machine_profile_heads.rs`, when
 each is next touched.
+
+## Modules over 500 lines after 0022 (2026-12-09)
+
+`curvyo-document-core/src/drawing_insert.rs` (524: the SVG import writer, 0022 added the thread link
+registers and their format raise), `style_codec.rs` (503: the two thread keys and the drop on a colour
+write), `styles.rs` (594: `edit_style_linked`), `document.rs` (2128, the format history comments and the
+export view grew by the colour keys), `curvyo-ui-core/src/svg_export_parts.rs` (805: the thread attributes)
+and `curvyo-editor-wasm/src/session/library_sync.rs` (601: the palette kind) were over the ~500 line mark
+before 0022 or reach it only through a few lines of it; each holds one responsibility that a split
+would only cut in the middle (the import writer's two passes, the style key table and its codec, the
+document root). The slice put its own new code in new modules (`thread_link.rs`, `thread_uses.rs`,
+`project_colours.rs`, `palette_*.rs`, `colour_*.rs`).
+**Resolution:** split `drawing_insert.rs` into the node writer and the registers writer, `style_codec.rs`
+into reads and writes, and move the format history of `document.rs` to its own module, in a refactor
+PR with no behaviour change. Trigger: the next feature that adds to one of them.
