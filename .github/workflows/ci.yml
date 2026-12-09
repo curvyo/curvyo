@@ -330,6 +330,14 @@ jobs:
         shell: bash
         run: mkdir -p frontend/dist && echo '<!doctype html><title>placeholder</title>' > frontend/dist/index.html
 
+      # ADR rz9m decision 9: the constants table of the security document equals the code, so a
+      # code-only change of a listed constant fails here (the docs workflow has a paths filter).
+      - name: Security document constants
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          python3 -I scripts/test_check_docs.py
+          python3 -I scripts/check_docs.py
+
       # One `cargo fmt` per package: `--all` hands every source file of the
       # workspace to a single rustfmt call, which exceeds the Windows command
       # line limit ("The filename or extension is too long", os error 206).

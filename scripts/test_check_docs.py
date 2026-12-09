@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Self-test of the constants check in `check_docs.py`: a correct row, a wrong text, a missing
+constant and a missing file. Run: `python3 -I scripts/test_check_docs.py`."""
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_docs  # noqa: E402
+
+DOCUMENT = "docs/security/cloud-cryptography-and-data.md"
+
+
+def run(rows: str, source: str | None) -> list[str]:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "docs/security").mkdir(parents=True)
+        (root / DOCUMENT).write_text(
+            f"{check_docs.APPENDIX_HEADING}\n\n| File | Constant | Defined as |\n|---|---|---|\n{rows}\n",
+            encoding="utf-8",
+        )
+        if source is not None:
+            (root / "a.rs").write_text(source, encoding="utf-8")
+        return check_docs.security_constants(root, DOCUMENT)
+
+
+class SecurityConstants(unittest.TestCase):
+    def test_a_correct_row_passes(self):
+        source = "pub const LIMIT: u32 = 4 *\n    1024;\nconst TAG: &[u8; 3] = b\"abc\";\n"
+        rows = "| `a.rs` | `LIMIT` | `4 * 1024` |\n| `a.rs` | `TAG` | `b\"abc\"` |"
+        self.assertEqual(run(rows, source), [])
+
+    def test_a_different_text_fails_and_names_the_row(self):
+        findings = run("| `a.rs` | `LIMIT` | `5` |", "const LIMIT: u32 = 4;\n")
+        self.assertEqual(len(findings), 1)
+        self.assertIn("a.rs LIMIT", findings[0])
+
+    def test_a_missing_constant_fails(self):
+        findings = run("| `a.rs` | `GONE` | `1` |", "const LIMIT: u32 = 4;\n")
+        self.assertIn("no `const GONE`", findings[0])
+
+    def test_a_missing_file_fails(self):
+        findings = run("| `b.rs` | `LIMIT` | `4` |", None)
+        self.assertIn("file does not exist", findings[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

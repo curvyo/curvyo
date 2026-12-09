@@ -577,9 +577,11 @@ Each has its entry in `docs/technical-debt.md`:
 ## 10. Keeping this document true
 
 ADR rz9m decision 9: Appendix A is checked against the code by `scripts/check_docs.py`
-(function `security_constants`, Planned in slice a) and the check also runs in the code gate, so a
-code-only change of a listed constant fails CI. Until the check exists, Appendix A was checked by
-hand against `05b3f8b92` on 2026-12-08. Every PR of the epic that changes a key, primitive, label,
+(function `security_constants`, Built in a0: `scripts/check_docs.py`, self-test
+`scripts/test_check_docs.py`) and the check also runs in the code gate (`.github/workflows/ci.yml`,
+step "Security document constants"), so a code-only change of a listed constant fails CI. Before the
+check existed, Appendix A was checked by hand against `05b3f8b92` on 2026-12-08 (81 rows, and the
+first run of the check found the same 81 rows equal). Every PR of the epic that changes a key, primitive, label,
 byte format, stored datum, lifetime or deletion rule updates this document in the same PR
 (criterion 123).
 

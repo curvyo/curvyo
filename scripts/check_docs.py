@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Checks the documentation tree: unique spec and ADR ids (old 4-digit numbers and the 4-character
-random ids of `scripts/new_id.py`), unique Frage ids, every ADR file in the ADR index, and the first
-words of every `Status:` line in `specs/*/specification.md`, relative Markdown links that resolve. Run from the repository root; exits 1 on any finding."""
+random ids of `scripts/new_id.py`), unique Frage ids, every ADR file in the ADR index, the first
+words of every `Status:` line in `specs/*/specification.md`, relative Markdown links that resolve,
+and the constants table of the security document against the code (ADR rz9m decision 9). Run from
+the repository root; exits 1 on any finding."""
 
 import re
 import sys
@@ -98,6 +100,47 @@ def broken_links() -> list[str]:
     return problems
 
 
+SECURITY_DOCUMENT = "docs/security/cloud-cryptography-and-data.md"
+APPENDIX_HEADING = "## Appendix A. Constants checked against the code"
+APPENDIX_ROW = re.compile(r"^\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|\s*`(.*)`\s*\|\s*$")
+
+
+def collapse(text: str) -> str:
+    return " ".join(text.split())
+
+
+def security_constants(root: Path = ROOT, document: str = SECURITY_DOCUMENT) -> list[str]:
+    """Each row of Appendix A names a file, a constant and its definition text; the constant must
+    exist in the file (`const NAME` in Rust or TypeScript) with the same text right of `=` up to `;`
+    (whitespace collapsed)."""
+    lines = (root / document).read_text(encoding="utf-8").splitlines()
+    if APPENDIX_HEADING not in lines:
+        return [f"{document}: the Appendix A heading is missing"]
+    problems = []
+    for line in lines[lines.index(APPENDIX_HEADING) + 1 :]:
+        row = APPENDIX_ROW.match(line)
+        if not row:
+            continue
+        file, name, text = row.groups()
+        path = root / file
+        if not path.is_file():
+            problems.append(f"Appendix A row {file} {name}: file does not exist")
+            continue
+        found = re.search(
+            r"\bconst\s+" + re.escape(name) + r"\b[^=]*=\s*(.*?);",
+            path.read_text(encoding="utf-8"),
+            re.DOTALL,
+        )
+        if not found:
+            problems.append(f"Appendix A row {file} {name}: no `const {name}` in the file")
+        elif collapse(found.group(1)) != collapse(text):
+            problems.append(
+                f"Appendix A row {file} {name}: the document says `{collapse(text)}`, "
+                f"the code says `{collapse(found.group(1))}`"
+            )
+    return problems
+
+
 def main() -> int:
     findings = (
         duplicate_numbers(ROOT / "specs", r"^(" + ID + r")-")
@@ -106,6 +149,7 @@ def main() -> int:
         + duplicate_frage_ids()
         + adrs_missing_from_index()
         + broken_links()
+        + security_constants()
     )
     for finding in findings:
         print(finding)
