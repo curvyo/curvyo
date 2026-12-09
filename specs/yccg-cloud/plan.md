@@ -232,7 +232,7 @@ then every caller of it, then the server's side.
 Commit 1: docs and guards (X2 by the lead, then):
 
 - [ ] X0 ADR 0008 notes for security document discrepancies 1 to 4 (architect, see above).
-- [ ] X1 `security_constants` check, its self-test, the CI line. Criterion 122. Supports 120, 123.
+- [x] X1 `security_constants` check, its self-test, the CI line. Criterion 122. Supports 120, 123.
 
 Commit 2: the rule in core, its entry points, the fixtures
 
