@@ -1,7 +1,8 @@
-import { Pipette } from "lucide-react";
-import { GLYPH } from "@/components/ui/looks";
+import { Pipette, Spool } from "lucide-react";
+import { GLYPH, SMALL_GLYPH } from "@/components/ui/looks";
 
 import { EntryField } from "@/components/panel/EntryField";
+import { OldCurrentPair } from "@/components/panel/OldCurrentPair";
 import { Swatch } from "@/components/panel/Swatch";
 import { Tooltip } from "@/components/ui/tooltip";
 
@@ -28,6 +29,20 @@ interface ColourBlockProps {
   hexRef?: React.Ref<HTMLInputElement>;
   /** The colour has no alpha (a generator's colour row): the field reads `#RRGGBB`. Default true. */
   alpha?: boolean;
+  /** Stroke and Fill: the old and current pair replaces the swatch and the hex field gives up
+   * 28 px (`specs/0022-color-management` criterion 4). */
+  pair?: {
+    old: string | null;
+    oldMixed: boolean;
+    current: string | null;
+    currentMixed: boolean;
+    differs: boolean;
+    oldThread?: string;
+    onRestore: () => void;
+  };
+  /** The thread words of the paint ("Thread: Madeira Polyneon 1147, Cardinal", "Threads differ"),
+   * `""` for none (`specs/0022-color-management` R9, UX notes U30). */
+  threadText?: string;
 }
 
 /**
@@ -48,10 +63,24 @@ export function ColourBlock({
   onReturnFocus,
   hexRef,
   alpha = true,
+  pair,
+  threadText = "",
 }: ColourBlockProps) {
   return (
     <div className="flex h-7 items-center gap-1">
-      <Swatch rgb={rgb} opacity={opacity} mixed={hexMixed} />
+      {pair ? (
+        <OldCurrentPair
+          name={name}
+          old={{ hex: pair.old, mixed: pair.oldMixed }}
+          current={{ hex: pair.current, mixed: pair.currentMixed }}
+          differs={pair.differs}
+          oldThread={pair.oldThread}
+          onRestore={pair.onRestore}
+          onReturnFocus={onReturnFocus}
+        />
+      ) : (
+        <Swatch rgb={rgb} opacity={opacity} mixed={hexMixed} />
+      )}
       <Tooltip side="left" content="Pick a color from the drawing (Esc cancels)">
         <button
           type="button"
@@ -71,17 +100,30 @@ export function ColourBlock({
           <Pipette {...GLYPH} aria-hidden />
         </button>
       </Tooltip>
+      <Tooltip side="left" content={threadText}>
+        <span className="relative flex">
       <EntryField
+        description={threadText === "" ? undefined : threadText}
         label={`${name} color hex (${alpha ? "RRGGBBAA" : "RRGGBB"})`}
         shown={hex}
         mixed={hexMixed}
-        width={176}
+        width={pair ? 152 : 176}
         align="left"
         onSubmit={onSubmitHex}
         messages={alpha ? HEX_MESSAGES : RGB_MESSAGES}
         onReturnFocus={onReturnFocus}
         inputRef={hexRef}
       />
+      {threadText === "" ? null : (
+        <Spool
+          {...SMALL_GLYPH}
+          aria-hidden
+          data-thread-glyph=""
+          className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[var(--panel-muted-fg)]"
+        />
+      )}
+        </span>
+      </Tooltip>
     </div>
   );
 }

@@ -92,6 +92,7 @@ import { useGrid } from "@/hooks/useGrid";
 import { useSnapping } from "@/hooks/useSnapping";
 import type { AdjustmentsApi } from "@/hooks/useAdjustments";
 import type { GradientApi } from "@/hooks/useGradient";
+import { ColourBlocksContext, useColourBlocks } from "@/hooks/useColourBlocks";
 import { useStylePanel } from "@/hooks/useStylePanel";
 import { appVersion, fileCommandTooltip } from "@/lib/editorSession";
 import { TRACE_INFO_TITLE } from "@/lib/traceText";
@@ -225,6 +226,7 @@ export function PropertiesPanel({
    * tab's body has rendered (and the panel has opened). */
   const focusAfterShortcut = useRef(false);
   const panel = useStylePanel(editor);
+  const colourBlocks = useColourBlocks(editor, panel.view, panel);
   const generators = useGeneratorBlock(editor);
   const generatorPresets = useGeneratorPresets(editor);
   const sketchInstance = useSketchInstance(editor);
@@ -768,15 +770,17 @@ export function PropertiesPanel({
                   {printAndCut.marks ? (
                     <RegistrationMarksBlock api={printAndCut} onReturnFocus={returnFocus} />
                   ) : placedPage === "" && generators.view?.pending !== true ? (
-                    <StyleSection
-                      panel={panel}
-                      gradient={gradient}
-                      clones={editor.clones}
-                      adjust={adjust}
-                      sketchInstance={sketchInstance}
-                      onToggleBeforeAfter={onToggleBeforeAfter}
-                      onReturnFocus={returnFocus}
-                    />
+                    <ColourBlocksContext.Provider value={colourBlocks}>
+                      <StyleSection
+                        panel={panel}
+                        gradient={gradient}
+                        clones={editor.clones}
+                        adjust={adjust}
+                        sketchInstance={sketchInstance}
+                        onToggleBeforeAfter={onToggleBeforeAfter}
+                        onReturnFocus={returnFocus}
+                      />
+                    </ColourBlocksContext.Provider>
                   ) : null}
                   <CameFromBlock
                     getSession={getSession}

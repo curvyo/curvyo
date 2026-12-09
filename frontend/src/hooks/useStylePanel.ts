@@ -385,6 +385,9 @@ export interface StylePanelApi {
   previewHsv: (field: StyleFieldName, hue: number, saturation: number, value: number) => void;
   /** Commits what `previewHsv` showed, once: the end of a click on the picker. */
   settle: () => void;
+  /** A tick of another panel drag (the Picker tab's model fields, `specs/0022` R10): the same
+   * gesture, so the release, a step key's key-up or a window blur commits once and Escape drops it. */
+  previewTick: (tick: (session: WasmSession) => void) => void;
   /** The hue, saturation and value of a packed colour (Rust's rounding). */
   hsvOf: (rgb: number) => HsvTriple;
   /** The packed colour of a hue, saturation and value (Rust's rounding). */
@@ -562,6 +565,7 @@ export function useStylePanel(editor: EditorHandle): StylePanelApi {
     previewHsv: (field, hue, saturation, value) =>
       preview((s) => s.preview_style_hsv(field, hue, saturation, value)),
     settle: settle,
+    previewTick: preview,
     hsvOf,
     rgbOf,
     previewValue: (field, p, grid) => preview((s) => s.preview_value_field(field, p, grid)),
