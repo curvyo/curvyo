@@ -37,6 +37,8 @@ mod acceptance_0146_budget;
 mod acceptance_0152_budget_tester;
 #[path = "acceptance_0158_slice6_tester_cost.rs"]
 mod acceptance_0158_slice6_tester_cost;
+#[path = "acceptance_bn46_budget_tester.rs"]
+mod acceptance_bn46_budget_tester;
 #[path = "blob_merge_cpu_time.rs"]
 mod blob_merge_cpu_time;
 #[path = "boolean_interactivity.rs"]
