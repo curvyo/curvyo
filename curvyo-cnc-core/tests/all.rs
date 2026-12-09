@@ -5,8 +5,12 @@
 //! A helper module (`support`, `cpu_time`) is loaded by each file that uses it.
 #![allow(clippy::duplicate_mod)]
 
+#[path = "acceptance_0161_slice13_tester.rs"]
+mod acceptance_0161_slice13_tester;
 #[path = "acceptance_0161_tester.rs"]
 mod acceptance_0161_tester;
+#[path = "acceptance_bn46_tester.rs"]
+mod acceptance_bn46_tester;
 #[path = "acceptance_t049_tester.rs"]
 mod acceptance_t049_tester;
 #[path = "bn46_operations.rs"]
