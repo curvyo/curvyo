@@ -50,10 +50,14 @@ pub enum ItemLoops {
     Point(crate::drill::DrillPoint),
     /// A V-carve's tip paths (`crate::vcarve`).
     Carve(crate::vcarve::VCarve),
+    /// An Adaptive or Plunge Pocket's paths and holes (`crate::clearing`).
+    Cleared(crate::clearing::Cleared),
     /// The item has an open outline: not milled (criterion 6).
     OpenPath,
     /// A piece of the region vanishes under the tool (criterion 7).
     TooNarrow,
+    /// A Pocket's Offset leaves nothing of the item (criterion 147).
+    Gone,
 }
 
 /// `anchors` run the other way round.

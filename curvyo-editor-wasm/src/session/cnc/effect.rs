@@ -8,10 +8,10 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use curvyo_cnc_core::{
-    AngleDeg, BAND_TOLERANCE_MM, Depth, ItemLoops, ItemOutline, OpKind, OwnMillTabs, ProfileTabs,
-    Side, TabCount, TabWidth, TipMm, Tool, ToolDiameter, ToolKind, band_of_pieces, band_rings,
-    band_rings_of_width, cut_pieces, drill_point, place_tabs, pocket_band, pocket_rings,
-    profile_loops, vcarve,
+    AngleDeg, BAND_TOLERANCE_MM, ClearPlan, Depth, ItemLoops, ItemOutline, OpKind, OwnMillTabs,
+    ProfileTabs, Side, TabCount, TabWidth, TipMm, Tool, ToolDiameter, ToolKind, band_of_pieces,
+    band_rings, band_rings_of_width, clear_band, cut_pieces, drill_point, place_tabs, pocket_area,
+    pocket_band, pocket_item, profile_loops, vcarve,
 };
 use curvyo_document_core::{ObjectSnapshot, OperationSnapshot, Point, Vec2, ViewTransform};
 use curvyo_laser_core::job::LeafGeometry;
@@ -56,8 +56,8 @@ pub(in crate::session) struct CutNumbers {
     tip: TipMm,
     /// A V-carve's Max depth, a ball end mill's or V-bit's depth; 0 otherwise, in mm.
     depth: f64,
-    /// A Pocket's step-over in mm.
-    step_mm: f64,
+    /// A Pocket's clearing, step-over, Offset and Leave (criteria 136 to 147, CN53).
+    clear: Option<ClearPlan>,
     /// A Profile's tab count, width and Skip inner shapes.
     tabs: Option<(TabCount, TabWidth, bool)>,
 }
@@ -82,6 +82,10 @@ pub(in crate::session) struct CutEffect {
     pub(in crate::session) loops: ItemLoops,
     /// The rings bounding the area cut (even-odd), in page mm.
     pub(in crate::session) band: Vec<Vec<Point>>,
+    /// A Pocket's offset area's outline when its Offset is not 0, in page mm.
+    pub(in crate::session) offset_outline: Vec<Vec<Point>>,
+    /// The tool's radius in mm (a Plunge's holes are drawn as rings of it).
+    radius: f64,
     /// A Profile's tabs placed per outline (for "Placed: 3 per path").
     pub(in crate::session) placed: Vec<usize>,
     /// A Profile's tab bars: the middle, the path's direction there and the band's width.
@@ -103,6 +107,45 @@ const CASING: RgbaColor = RgbaColor::opaque(0xFF, 0xFF, 0xFF);
 const CROSS_ARM_PX: f64 = 4.0;
 /// The shortest tab bar, in screen px (UX 19.2).
 const TAB_BAR_MIN_PX: f64 = 8.0;
+
+/// The clearing numbers a Pocket's cut is made from (CN20): the fields its clearing never reads
+/// stay at fixed values, so an edit of them keeps the cached cut. Rings reads neither the
+/// direction nor the other clearings' fields; Adaptive not the Step-over, Spacing, Pattern nor
+/// Finish; Plunge not the Engagement.
+pub(super) fn cut_plan(s: &curvyo_cnc_core::OperationSettings, tool: &Tool) -> ClearPlan {
+    let mut plan = s.pocket.plan(
+        tool.diameter,
+        s.direction == curvyo_cnc_core::Direction::Climb,
+    );
+    let fixed = curvyo_cnc_core::PocketOptions::default().plan(tool.diameter, false);
+    match plan.clearing {
+        curvyo_cnc_core::Clearing::Rings => {
+            plan.climb = fixed.climb;
+            plan.engagement = fixed.engagement;
+            plan.spacing = fixed.spacing;
+            plan.pattern = fixed.pattern;
+            plan.finish = fixed.finish;
+        }
+        curvyo_cnc_core::Clearing::Adaptive => {
+            plan.step = fixed.step;
+            plan.spacing = fixed.spacing;
+            plan.pattern = fixed.pattern;
+            plan.finish = fixed.finish;
+        }
+        curvyo_cnc_core::Clearing::Plunge => plan.engagement = fixed.engagement,
+    }
+    plan
+}
+
+/// The flattened outline of `outlines` offset by `offset` mm (criterion 149).
+fn offset_rings(outlines: &[ItemOutline], offset: f64) -> Vec<Vec<Point>> {
+    let tolerance = curvyo_document_core::Tolerance::from_mm(curvyo_cnc_core::FLATTEN_TOLERANCE_MM);
+    pocket_area(outlines, offset)
+        .unwrap_or_default()
+        .iter()
+        .map(|o| curvyo_geometry_core::flatten_outline(&o.anchors, true, tolerance))
+        .collect()
+}
 
 /// A disc of radius `r` about `at` as a polygon within [`BAND_TOLERANCE_MM`] of the circle.
 fn disc(at: Point, r: f64) -> Vec<Point> {
@@ -141,7 +184,9 @@ fn build(input: &CutInput) -> CutEffect {
             }
             loops
         }
-        OpKind::Pocket => pocket_rings(&input.outlines, radius, n.step_mm),
+        OpKind::Pocket => n.clear.map_or(ItemLoops::TooNarrow, |plan| {
+            pocket_item(&input.outlines, &plan)
+        }),
         OpKind::Drill => drill_point(&input.outlines, n.diameter),
         OpKind::VCarve if n.tool != ToolKind::VBit => ItemLoops::Loops(Vec::new()),
         OpKind::VCarve => Depth::new(n.depth).map_or(ItemLoops::TooNarrow, |max| {
@@ -167,7 +212,19 @@ fn build(input: &CutInput) -> CutEffect {
         ItemLoops::Rings(rings) => pocket_band(rings, radius),
         ItemLoops::Point(p) => vec![disc(p.at, radius)],
         ItemLoops::Carve(c) => band_rings(&input.outlines, Side::Inside, c.r_cap),
-        ItemLoops::OpenPath | ItemLoops::TooNarrow => Vec::new(),
+        // Holes alone clear their discs; with a finish the whole region (criterion 141).
+        ItemLoops::Cleared(c) if c.paths.is_empty() => {
+            c.holes.iter().map(|&h| disc(h, radius)).collect()
+        }
+        ItemLoops::Cleared(c) => clear_band(&c.clear, radius),
+        ItemLoops::OpenPath | ItemLoops::TooNarrow | ItemLoops::Gone => Vec::new(),
+    };
+    // The offset area's outline beside the item's own (criterion 149).
+    let offset_outline = match n.clear {
+        Some(plan) if plan.offset.abs() > 1e-9 && loops != ItemLoops::OpenPath => {
+            offset_rings(&input.outlines, plan.offset)
+        }
+        _ => Vec::new(),
     };
     let outlines = if loops == ItemLoops::OpenPath {
         Vec::new()
@@ -190,6 +247,8 @@ fn build(input: &CutInput) -> CutEffect {
     CutEffect {
         loops,
         band,
+        offset_outline,
+        radius,
         placed,
         bars,
         outlines,
@@ -279,11 +338,7 @@ impl Session {
                     } else {
                         0.0
                     },
-                    step_mm: if s.kind == OpKind::Pocket {
-                        s.pocket.step_over.of(tool.diameter)
-                    } else {
-                        0.0
-                    },
+                    clear: (s.kind == OpKind::Pocket).then(|| cut_plan(&s, tool)),
                     tabs: profile.then_some((s.tab_count, s.tab_width, s.tab_skip_inner)),
                 };
                 let tabs = if profile {
@@ -387,7 +442,7 @@ struct Drawn {
 
 /// The `--cut` tool lines of `cut` (UX 17.1, 18.3): a Profile's paths, a Pocket's rings and the
 /// links it cuts at depth, a Drill's cross of arms `arm` mm.
-fn tool_lines(cut: &CutEffect, arm: f64) -> Vec<(Vec<Point>, bool)> {
+fn tool_lines(cut: &CutEffect, arm: f64, radius: f64) -> Vec<(Vec<Point>, bool)> {
     match &cut.loops {
         ItemLoops::Loops(loops) => loops.iter().flat_map(cut_pieces).collect(),
         ItemLoops::Rings(p) => {
@@ -412,7 +467,14 @@ fn tool_lines(cut: &CutEffect, arm: f64) -> Vec<(Vec<Point>, bool)> {
             .iter()
             .map(|p| (p.points.iter().map(|q| q.at).collect(), p.closed))
             .collect(),
-        ItemLoops::OpenPath | ItemLoops::TooNarrow => Vec::new(),
+        // A Plunge's holes as rings of the tool (UX 28.3), the paths as drawn lines.
+        ItemLoops::Cleared(c) => c
+            .paths
+            .iter()
+            .map(|p| (p.points.clone(), false))
+            .chain(c.holes.iter().map(|&h| (disc(h, radius), true)))
+            .collect(),
+        ItemLoops::OpenPath | ItemLoops::TooNarrow | ItemLoops::Gone => Vec::new(),
     }
 }
 
@@ -430,7 +492,12 @@ fn drawn_layers(cut: &CutEffect, at: Vec2, (px, css): (f64, f64)) -> Drawn {
         push_ring(&mut casings, (&ring, *closed), at, 3.0 * px, CASING);
         push_ring(&mut outlines, (&ring, *closed), at, px, OP_INK);
     }
-    for (line, closed) in tool_lines(cut, CROSS_ARM_PX * css) {
+    // The offset area's outline: 1 device px in the operation colour, no casing (UX 29.2).
+    for ring in &cut.offset_outline {
+        let ring = drawn_points(ring, px, true);
+        push_ring(&mut centres, (&ring, true), at, px, OP_CUT);
+    }
+    for (line, closed) in tool_lines(cut, CROSS_ARM_PX * css, cut.radius) {
         let line = drawn_points(&line, px, closed);
         push_ring(&mut casings, (&line, closed), at, 3.0 * px, CASING);
         push_ring(&mut centres, (&line, closed), at, px, OP_CUT);

@@ -175,7 +175,8 @@ fn the_v78_golden_reads_back_its_pocket_drill_and_drill_tool() {
             (
                 "Pocket 1".to_owned(),
                 // Since slice 6 (criterion 72): two tools, numbered on line 3.
-                "T1 · Flat 3.175 mm, 3 mm deep, 3 passes, 50 %".to_owned()
+                // "levels" since slice 13 (N59): "passes" means tool passes.
+                "T1 · Flat 3.175 mm, 3 mm deep, 3 levels, 50 %".to_owned()
             ),
             (
                 "Drill 1".to_owned(),

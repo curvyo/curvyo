@@ -1173,7 +1173,20 @@ impl DocumentVersion {
 /// files are refused there by version; a file of 107 or lower opens and exports byte for byte as
 /// before. An unknown key reads as GRBL with a notice, and nothing is rewritten on read. Goldens
 /// (in `curvyo-editor-wasm`): `cnc_page_v108.curvyo`, `cnc_page_damaged_v108.curvyo`.
-pub const CURRENT_FORMAT_VERSION: u32 = 108;
+///
+/// Version 109 (`specs/0161-cnc-output` slices 13 and 14, criteria 136 to 150, `adrs.md` CN53,
+/// CN56; **the number is the next free one at merge**): a CNC Pocket's `op_options` hold
+/// `clearing` (`rings`, `adaptive` or `plunge`), `engagement_percent` (5 to 50),
+/// `spacing_percent` (50 to 100), `pattern` (`grid` or `staggered`), `leave_mm` (0 to 1),
+/// `finish` (a boolean) and `offset_mm` (-50 to 50), each written with its value or default on
+/// every Pocket. The keys are opaque here and read by the CNC extension (`PocketOptions`). A build
+/// that stops at 108 would read `clearing: adaptive` as Rings and ignore the Offset, so this
+/// build's files are refused there by version; a file of 108 or lower opens with Rings and
+/// Offset 0 and exports byte for byte as before, and nothing is written on open. A missing key
+/// reads as its default, a damaged value as its default with a notice; nothing is rewritten on
+/// read. A V-carve's `go_deeper` (slice 12) shipped under 108 and is not part of this number.
+/// Goldens (in `curvyo-editor-wasm`): `cnc_page_v109.curvyo`, `cnc_page_damaged_v109.curvyo`.
+pub const CURRENT_FORMAT_VERSION: u32 = 109;
 
 /// How many decoded container values a document's Loro state keeps for reads (Loro's default is
 /// 2048). A project of 26 000 nodes has more containers than that, and a read of every object

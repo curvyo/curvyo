@@ -3,8 +3,8 @@
 //! Send.
 
 use curvyo_cnc_core::{
-    BUILTINS, FluteForm, OpKind, Side, Tool, ToolKind, covered_paths_text, larger_holes_text,
-    number, uncut_middle_text,
+    BUILTINS, Clearing, FluteForm, OpKind, Side, Tool, ToolKind, covered_paths_text, gone_text,
+    larger_holes_text, number, plunge_line, uncut_middle_text,
 };
 use serde_json::{Value, json};
 
@@ -247,6 +247,8 @@ impl Session {
                 "lengths": format!("Cut {:.2} m · rapid {:.2} m · {passes} {}", cut / 1000.0, rapid / 1000.0, if passes == 1 { "pass" } else { "passes" }),
             },
             "machineLine": format!("{} · {}", v.name, format.label()),
+            // Criterion 140 (UX 28.2): a plain line per Plunge Pocket under the machine line.
+            "notes": plunge_notes(&page, &job),
             "exportAllowed": !job.blocked(),
             "fileType": format.file_type(),
             "toolpath": self.toolpath_view_pressed(page.id),
@@ -341,10 +343,7 @@ fn row_lines(
         ),
         Some(OpKind::Pocket) => (
             format!("Pocket · {}", items(count)),
-            format!(
-                "Ø {diameter} mm, {depth} mm deep, {pass_word}, {} %",
-                number(s.pocket.step_over.get())
-            ),
+            pocket_line3(s, &diameter, &depth, passes),
         ),
         Some(OpKind::Drill) => (
             format!("Drill · {}", items(count)),
@@ -359,9 +358,69 @@ fn row_lines(
         ),
         Some(OpKind::VCarve) => (
             format!("V-carve · {}", items(count)),
-            format!("{}, max {depth} mm", tool.name()),
+            // UX 27.2 (N55): while the switch lets it pass the bit's cutting length.
+            if s.go_deeper
+                && tool
+                    .cutting_depth()
+                    .is_some_and(|cut| s.depth.get() > cut + 1e-9)
+            {
+                format!("{}, max {depth} mm, deeper than the bit", tool.name())
+            } else {
+                format!("{}, max {depth} mm", tool.name())
+            },
         ),
         None => ("Unknown kind".to_owned(), String::new()),
+    }
+}
+
+/// A Pocket's line 3 (UX 28.2, 29.1): its clearing with its own number, then its Leave and
+/// Offset when they are not 0; the step-down count reads "levels" (N59).
+fn pocket_line3(
+    s: &curvyo_cnc_core::OperationSettings,
+    diameter: &str,
+    depth: &str,
+    levels: u32,
+) -> String {
+    let p = &s.pocket;
+    let clearing = match p.clearing {
+        Clearing::Rings => format!(
+            "{}, {} %",
+            plural(levels, "level", "levels"),
+            number(p.step_over.get())
+        ),
+        Clearing::Adaptive => format!("Adaptive {} %", number(p.engagement.get())),
+        Clearing::Plunge if p.finish => format!("Plunge {} %, finish", number(p.spacing.get())),
+        Clearing::Plunge => format!("Plunge {} %", number(p.spacing.get())),
+    };
+    let leave = if p.leave.get() > 0.0 {
+        format!(", leave {} mm", number(p.leave.get()))
+    } else {
+        String::new()
+    };
+    let offset = if p.offset.get().abs() < 1e-9 {
+        String::new()
+    } else {
+        format!(", offset {} mm", signed(p.offset.get()))
+    };
+    format!("Ø {diameter} mm, {depth} mm deep, {clearing}{leave}{offset}")
+}
+
+/// A Pocket's own numbers (criteria 136 to 139, 147, UX 28.1, 29.1): every stored key, the
+/// hidden ones with their values kept (N58).
+fn pocket_numbers(p: curvyo_cnc_core::PocketOptions, put: &mut impl FnMut(&str, Value)) {
+    let mut keys = serde_json::Map::new();
+    p.write(&mut keys);
+    for (key, value) in keys {
+        put(&key, value);
+    }
+}
+
+/// `mm` with a true minus when negative (UX 29.1).
+fn signed(mm: f64) -> String {
+    if mm < 0.0 {
+        format!("\u{2212}{}", number(-mm))
+    } else {
+        number(mm)
     }
 }
 
@@ -427,7 +486,7 @@ fn rows(page: &CncPage, job: &CncJobView) -> Vec<Value> {
                         put("tab_skip_inner", Value::from(s.tab_skip_inner));
                         put("tabsPlaced", job.placed.get(index).cloned().flatten().map_or(Value::Null, Value::from));
                     }
-                    Some(OpKind::Pocket) => put("step_over_pct", Value::from(s.pocket.step_over.get())),
+                    Some(OpKind::Pocket) => pocket_numbers(s.pocket, &mut put),
                     Some(OpKind::Drill) => put("peck_mm", Value::from(s.peck.get())),
                     Some(OpKind::VCarve) => {
                         put("max_depth_mm", Value::from(s.depth.get()));
@@ -532,6 +591,9 @@ fn report_checks(page: &CncPage, job: &CncJobView, out: &mut Vec<Value>) {
         if !report.covered.is_empty() {
             warn(&report.covered, covered_paths_text(report.covered.len()));
         }
+        if !report.gone.is_empty() {
+            warn(&report.gone, gone_text(&op.name, report.gone.len()));
+        }
         if report.open > 0 {
             let noun = if report.open == 1 {
                 "open path is"
@@ -546,6 +608,20 @@ fn report_checks(page: &CncPage, job: &CncJobView, out: &mut Vec<Value>) {
             }));
         }
     }
+}
+
+/// The output group's plain lines of the Plunge Pockets (criterion 140).
+fn plunge_notes(page: &CncPage, job: &CncJobView) -> Vec<String> {
+    job.job
+        .reports
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.holes > 0)
+        .map(|(plan_op, r)| {
+            let op = &page.operations[job.list_index[plan_op]];
+            plunge_line(&op.name, r.holes, r.finish_engagement)
+        })
+        .collect()
 }
 
 /// The warn checks of the V-carves whose Max depth passes their bit's cutting length (criteria

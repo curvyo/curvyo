@@ -520,7 +520,12 @@ impl OperationSettings {
     /// counted in whole micrometres so 1.1 / 0.1 is 11 (criteria 8, 38, 52).
     #[must_use]
     pub fn passes(&self, tool: &Tool) -> u32 {
-        let d = self.depth.um();
+        #[allow(clippy::cast_possible_truncation)] // invariant: a depth in µm, far below i64
+        let d = if self.kind == OpKind::Pocket {
+            (self.pocket.floor_mm(self.depth.get()) * 1_000.0).round() as i64
+        } else {
+            self.depth.um()
+        };
         let s = match self.kind {
             OpKind::Drill if self.peck.um() == 0 => d,
             OpKind::Drill => self.peck.um(),

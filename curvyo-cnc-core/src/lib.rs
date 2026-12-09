@@ -12,6 +12,7 @@
 mod arc_fit;
 mod builtins;
 mod checks;
+mod clearing;
 mod cutter_checks;
 mod drill;
 mod gcode;
@@ -19,6 +20,7 @@ pub mod height_map;
 mod job;
 mod job_moves;
 mod job_passes;
+mod job_pocket;
 mod manifest;
 mod material;
 mod material_calc;
@@ -50,9 +52,12 @@ mod work;
 pub use arc_fit::{ArcFits, arc_length, fit_arcs, fit_arcs_held};
 pub use builtins::{BUILTINS, Builtin, DEFAULT_BUILTIN, GENERIC_GRBL_ROUTER, builtin};
 pub use checks::{
-    EDGE_TOLERANCE_MM, covered_paths_text, deeper_than_bit_text, into_bed_mm, into_bed_text,
-    larger_holes_text, outside_page, outside_stock, outside_stock_text, outside_work_area,
-    uncut_middle_text,
+    EDGE_TOLERANCE_MM, covered_paths_text, deeper_than_bit_text, gone_text, into_bed_mm,
+    into_bed_text, larger_holes_text, outside_page, outside_stock, outside_stock_text,
+    outside_work_area, plunge_line, uncut_middle_text,
+};
+pub use clearing::{
+    ClearPath, ClearPlan, Cleared, Clearing, Helix, Pattern, WalkCounts, pocket_area, pocket_item,
 };
 pub use cutter_checks::{centre_cut_line, flute_form_line, grouped, spindle_range_line};
 pub use drill::{DrillPoint, LARGER_TOLERANCE_MM, PECK_CLEAR_MM, PECK_REENTRY_MM, drill_point};
@@ -80,8 +85,10 @@ pub use operation::{Direction, OpKind, PROFILE_KIND, Side};
 pub use operation_options::{
     DEFAULT_DEPTH_MM, DEFAULT_PECK_MM, KIND_DEPTH_MM, OperationSettings, first_tool_for,
 };
-pub use pocket::{PocketRings, pocket_band, pocket_rings};
-pub use pocket_options::{DEFAULT_STEP_OVER_PCT, PocketOptions};
+pub use pocket::{PocketRings, clear_band, pocket_band, pocket_rings};
+pub use pocket_options::{
+    DEFAULT_ENGAGEMENT_PCT, DEFAULT_SPACING_PCT, DEFAULT_STEP_OVER_PCT, PocketOptions,
+};
 pub use profile::{CncProfile, CncValues, JUNCTION_DEVIATION_MM, MAX_NAME_CHARS};
 pub use profile_copy::{CncCopy, CopyRead, differs, read_copy, resize_anchor, write_copy};
 pub use profile_file::{
@@ -118,9 +125,10 @@ pub use tools::{
     write_tools,
 };
 pub use units::{
-    AccelMmS2, AngleDeg, CuttingLength, CuttingSpeed, Depth, FeedMmMin, FeedPerTooth, Flutes, Peck,
-    PlateMm, ProbeFeedMmMin, Rpm, SafeRange, Span, SpinUpS, StepDown, StepOverPct, TabCount,
-    TabHeight, TabWidth, TipMm, ToolDiameter,
+    AccelMmS2, AngleDeg, CuttingLength, CuttingSpeed, Depth, EngagementPct, FeedMmMin,
+    FeedPerTooth, Flutes, LeaveMm, Peck, PlateMm, PocketOffset, ProbeFeedMmMin, Rpm, SafeRange,
+    SpacingPct, Span, SpinUpS, StepDown, StepOverPct, TabCount, TabHeight, TabWidth, TipMm,
+    ToolDiameter,
 };
 pub use vcarve::{CarvePath, CarvePoint, VCarve, capped_radius, vcarve};
 pub use work::{WorkPoint, page_to_work, work_to_page};

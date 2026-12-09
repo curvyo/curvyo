@@ -184,6 +184,15 @@ impl Session {
                 .ok()
                 .flatten(),
             trim_over: view["trimOver"].as_f64(),
+            notes: view["notes"]
+                .as_array()
+                .map(|n| {
+                    n.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default(),
         }
     }
 

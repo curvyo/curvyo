@@ -52,6 +52,10 @@ pub struct OutputGroupView {
     /// absent on every other page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trim_over: Option<f64>,
+    /// Plain lines under the machine line (`specs/0161` criterion 140: "Pocket 1: Plunge, 214
+    /// holes, finish engagement at most 40 %"); absent when there are none. Not checks.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
 }
 
 /// The Start pick (criterion 38; UX P29; `specs/0118` W42, W43): one value of three, User origin
@@ -336,6 +340,7 @@ impl Session {
             fabric: None,
             tools: None,
             trim_over: None,
+            notes: Vec::new(),
         })
     }
 
