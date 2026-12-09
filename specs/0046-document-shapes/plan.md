@@ -94,6 +94,18 @@ the `0021` build also needs a number, so the number lives in one commit, see M1)
 - [x] Frontend tests (`node --test`, the repo's runner) for the words and outcomes of the two
   buttons; the 0051 File tab tests list the sixth button.
 
+## Stage 2: SVG source (criteria 19, 21, 22, 24, 33)
+
+- [x] Test first: `curvyo-editor-wasm/tests/acceptance_0046_stage2.rs` against the fixtures in
+  `curvyo-editor-wasm/tests/fixtures/template_svg/` (frame with viewBox offset, no frame,
+  overhang, groups and `<use>`, not an SVG, over 64 MiB).
+- [x] `curvyo-svg-core`: `SvgDrawing::framed` (the file states a frame); no second parser.
+- [x] `Session::load_template` decides by content (`file_kind`): an SVG goes through `read_svg`,
+  `svg_import` (no faces, no pictures) into a scratch document and `template_nodes`, then is
+  moved by the frame's or the bounding box's top-left; refusals use the sentence of criterion 22.
+- [x] `pick_project` kind `"template"` gets Open's filter (without LightBurn); the browser picker
+  accepts `.svg` for it; the page passes `kind: "template"`.
+
 ## Notes for later slices
 
 - The first slice with an output (`0029` machine output, `0024` artwork export) must filter the
