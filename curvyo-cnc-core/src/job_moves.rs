@@ -82,6 +82,13 @@ pub struct OperationReport {
     /// A Profile's tool paths whose tab lifts leave nothing to cut, one entry per path with its
     /// item's index in the operation (criterion 51, `0139` criterion 10).
     pub covered: Vec<usize>,
+    /// A Pocket's items its Offset leaves nothing of, by index in the operation (criterion 147).
+    pub gone: Vec<usize>,
+    /// A Plunge Pocket's holes (criterion 140).
+    pub holes: usize,
+    /// A Plunge Pocket's largest finish engagement in whole percent of the diameter; `None`
+    /// without a finish (criterion 140).
+    pub finish_engagement: Option<u32>,
 }
 
 /// The moves of a job and what each operation made of its items.

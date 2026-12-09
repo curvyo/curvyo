@@ -103,6 +103,18 @@ mm_unit!(
 );
 
 mm_unit!(
+    /// What a Pocket leaves on its walls and floor in mm, 0 to 1 (criteria 137, 138).
+    LeaveMm,
+    0.0,
+    1.0
+);
+mm_unit!(
+    /// A Pocket's signed offset of its area in mm, -50 to 50 (criterion 147).
+    PocketOffset,
+    -50.0,
+    50.0
+);
+mm_unit!(
     /// A V-bit's cutting length in mm, 0.1 to 100: how deep its flute cuts (criterion 132).
     CuttingLength,
     0.1,
@@ -183,35 +195,58 @@ impl TabCount {
     }
 }
 
-/// A Pocket's step-over in percent of the tool diameter, 10 to 90 (criterion 36).
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-pub struct StepOverPct(f64);
+macro_rules! pct_unit {
+    ($(#[$doc:meta])* $name:ident, $min:expr, $max:expr) => {
+        $(#[$doc])*
+        #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+        pub struct $name(f64);
 
-impl StepOverPct {
-    /// The smallest value.
-    pub const MIN: f64 = 10.0;
-    /// The largest value.
-    pub const MAX: f64 = 90.0;
+        impl $name {
+            /// The smallest value.
+            pub const MIN: f64 = $min;
+            /// The largest value.
+            pub const MAX: f64 = $max;
 
-    /// `pct` when it lies within the range, rounded to 0.1 %.
-    #[must_use]
-    pub fn new(pct: f64) -> Option<Self> {
-        (pct.is_finite() && (Self::MIN - 1e-9..=Self::MAX + 1e-9).contains(&pct))
-            .then(|| Self((pct * 10.0).round() / 10.0))
-    }
+            /// `pct` when it lies within the range, rounded to 0.1 %.
+            #[must_use]
+            pub fn new(pct: f64) -> Option<Self> {
+                (pct.is_finite() && (Self::MIN - 1e-9..=Self::MAX + 1e-9).contains(&pct))
+                    .then(|| Self((pct * 10.0).round() / 10.0))
+            }
 
-    /// The value.
-    #[must_use]
-    pub const fn get(self) -> f64 {
-        self.0
-    }
+            /// The value.
+            #[must_use]
+            pub const fn get(self) -> f64 {
+                self.0
+            }
 
-    /// The step in mm on a tool of `diameter`.
-    #[must_use]
-    pub fn of(self, diameter: ToolDiameter) -> f64 {
-        diameter.get() * self.0 / 100.0
-    }
+            /// The share in mm of a tool of `diameter`.
+            #[must_use]
+            pub fn of(self, diameter: ToolDiameter) -> f64 {
+                diameter.get() * self.0 / 100.0
+            }
+        }
+    };
 }
+
+pct_unit!(
+    /// A Pocket's step-over in percent of the tool diameter, 10 to 90 (criterion 36).
+    StepOverPct,
+    10.0,
+    90.0
+);
+pct_unit!(
+    /// An Adaptive Pocket's engagement in percent of the tool diameter, 5 to 50 (criterion 137).
+    EngagementPct,
+    5.0,
+    50.0
+);
+pct_unit!(
+    /// A Plunge Pocket's grid spacing in percent of the tool diameter, 50 to 100 (criterion 138).
+    SpacingPct,
+    50.0,
+    100.0
+);
 
 /// A spindle speed in whole revolutions per minute, 0 to 100 000.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

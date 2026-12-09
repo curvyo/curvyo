@@ -378,6 +378,20 @@ const SAFE_RANGE: NumberField = { key: "safe_range_pct", label: "Safe range", un
 // `0161` 18.6: a Pocket's Step-over, a Drill's Peck beside its Depth.
 const STEP_OVER: NumberField = { key: "step_over_pct", label: "Step-over", unit: "%", unitWords: "percent", width: 228 };
 const PECK: NumberField = { key: "peck_mm", label: "Peck", unit: "mm", unitWords: MM, width: 112 };
+// `0161` 28.1, 29.1: a Pocket's Offset, the Clearing's own numbers and Leave.
+const OFFSET: NumberField = { key: "offset_mm", label: "Offset", unit: "mm", unitWords: MM, width: 228 };
+const ENGAGEMENT: NumberField = { key: "engagement_percent", label: "Engagement", unit: "%", unitWords: "percent", width: 228 };
+const SPACING: NumberField = { key: "spacing_percent", label: "Spacing", unit: "%", unitWords: "percent", width: 112 };
+const LEAVE: NumberField = { key: "leave_mm", label: "Leave", unit: "mm", unitWords: MM, width: 228 };
+const CLEARINGS = [
+  { id: "rings", label: "Rings", tooltip: "Rings", content: "Rings" },
+  { id: "adaptive", label: "Adaptive", tooltip: "Adaptive", content: "Adaptive" },
+  { id: "plunge", label: "Plunge", tooltip: "Plunge", content: "Plunge" },
+];
+const PATTERNS = [
+  { id: "grid", label: "Grid", tooltip: "Grid", content: "Grid" },
+  { id: "staggered", label: "Staggered", tooltip: "Staggered", content: "Staggered" },
+];
 // `0161` 19.4: a V-carve's Max depth, a Profile's Tabs block (Count and Width, then Height).
 const MAX_DEPTH: NumberField = { key: "max_depth_mm", label: "Max depth", unit: "mm", unitWords: MM, width: 228 };
 const TAB_COUNT: NumberField = { key: "tab_count", label: "Count", unit: "", unitWords: "", width: 112 };
@@ -420,6 +434,12 @@ function plotterMaterialOf(value: unknown): PlotterMaterialPart | null {
     set: typeof part.set === "object" && part.set !== null ? part.set : null,
     overrides: Array.isArray(part.overrides) ? part.overrides : [],
   };
+}
+
+/** A Depth's count line: a Pocket counts "levels" (`0161` N59), the other kinds "passes". */
+function countLine(n: number, levels: boolean): string {
+  const [one, many] = levels ? ["level", "levels"] : ["pass", "passes"];
+  return `${n} ${n === 1 ? one : many}`;
 }
 
 function text(value: unknown): string {
@@ -1119,6 +1139,32 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
         width="w-[228px]"
       />
     );
+    // `0161` 28.1: Offset, the Clearing strip, the fields of the chosen clearing (the others
+    // hidden with their values kept, N58), Leave and the Direction where the cuts run along.
+    const pocketFields = (v: Record<string, unknown>) => {
+      const clearing = text(v.clearing) || "rings";
+      const finish = v.finish !== false;
+      const rings = clearing === "rings" || (clearing === "plunge" && finish);
+      return (
+        <>
+          {field(OFFSET, v)}
+          <PresetStrip label="Clearing" cells={CLEARINGS} value={clearing} onPress={(id) => onEdit("clearing", id)} onReturnFocus={onReturnToRow} width="w-[228px]" />
+          {rings ? field(STEP_OVER, v) : null}
+          {clearing === "adaptive" ? field(ENGAGEMENT, v) : null}
+          {clearing === "plunge" ? (
+            <>
+              <div className={ROW}>
+                {field(SPACING, v)}
+                <PresetStrip label="Pattern" cells={PATTERNS} value={text(v.pattern) || "grid"} onPress={(id) => onEdit("pattern", id)} onReturnFocus={onReturnToRow} width="w-[112px]" />
+              </div>
+              <ToggleButton icon={Layers} label="Finish" pressed={finish} onPressedChange={(on) => onEdit("finish", on ? "true" : "false")} onReturnFocus={onReturnToRow} />
+            </>
+          ) : null}
+          {field(LEAVE, v)}
+          {clearing === "adaptive" || rings ? direction : null}
+        </>
+      );
+    };
     content = (
       <>
         <ToolPick tools={body.tools} value={text(values.tool)} onPick={(id) => onEdit("tool", id)} onReturnFocus={onReturnToRow} />
@@ -1148,11 +1194,10 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
           <div className={ROW}>
             {field(DEPTH, values)}
             {drill ? field(PECK, values) : null}
-            {!drill && passes > 0 ? <span className={`${MUTED} pl-1`}>{passes === 1 ? "1 pass" : `${passes} passes`}</span> : null}
+            {!drill && passes > 0 ? <span className={`${MUTED} pl-1`}>{countLine(passes, body.kind === "pocket")}</span> : null}
           </div>
         )}
-        {body.kind === "pocket" ? field(STEP_OVER, values) : null}
-        {drill || carve ? null : direction}
+        {body.kind === "pocket" ? pocketFields(values) : drill || carve ? null : direction}
         {safeRange ? (
           <div className="flex flex-col">
             <div className="flex items-start gap-1">

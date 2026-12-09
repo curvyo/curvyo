@@ -176,6 +176,8 @@ export interface OutputGroup {
   tools: ToolOrder | null;
   /** An embroidery page's Trim over in mm (`specs/0160` criterion 111); `null` elsewhere. */
   trimOver: number | null;
+  /** Plain lines under the machine line (`specs/0161` criterion 140); not checks. */
+  notes: string[];
 }
 
 /** One tool of a CNC job in run order ("T1 Flat 3.175 mm · 2 operations"). */
@@ -495,6 +497,7 @@ export function decodeOutputGroup(value: unknown): OutputGroup | null {
     fabric: typeof value.fabric === "string" ? value.fabric : null,
     tools: asToolOrder(value.tools),
     trimOver: typeof value.trim_over === "number" ? value.trim_over : null,
+    notes: Array.isArray(value.notes) ? value.notes.filter((n): n is string => typeof n === "string") : [],
   };
 }
 

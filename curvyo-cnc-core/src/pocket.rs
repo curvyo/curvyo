@@ -39,7 +39,7 @@ struct Level {
 }
 
 /// Whether `p` lies inside the closed polyline `ring` (even-odd).
-fn inside_ring(ring: &[Point], at: Point) -> bool {
+pub(crate) fn inside_ring(ring: &[Point], at: Point) -> bool {
     let mut inside = false;
     let count = ring.len();
     for i in 0..count {
@@ -138,7 +138,7 @@ fn crosses((a, b): (Point, Point), (c, d): (Point, Point)) -> bool {
 }
 
 /// Whether the straight link `a`-`b` lies inside the region bounded by `clear` (even-odd).
-fn link_inside(clear: &[Vec<Point>], a: Point, b: Point) -> bool {
+pub(crate) fn link_inside(clear: &[Vec<Point>], a: Point, b: Point) -> bool {
     let mid = Point::new(f64::midpoint(a.x, b.x), f64::midpoint(a.y, b.y));
     let inside = clear.iter().filter(|r| inside_ring(r, mid)).count() % 2 == 1;
     inside
@@ -272,8 +272,14 @@ fn last_ring(level: &Level, piece: &Piece, radius_mm: f64, out: &mut Vec<ToolLoo
 /// the tool radius, so islands stay out; filled by the even-odd rule.
 #[must_use]
 pub fn pocket_band(pocket: &PocketRings, radius_mm: f64) -> Vec<Vec<Point>> {
-    let anchors: Vec<Vec<OutlineTriple>> = pocket
-        .clear
+    clear_band(&pocket.clear, radius_mm)
+}
+
+/// The rings of the area a tool of radius `radius_mm` sweeps when its centre covers the region
+/// bounded by `clear` (even-odd).
+#[must_use]
+pub fn clear_band(clear: &[Vec<Point>], radius_mm: f64) -> Vec<Vec<Point>> {
+    let anchors: Vec<Vec<OutlineTriple>> = clear
         .iter()
         .map(|ring| ring.iter().map(|&p| (p, Vec2::ZERO, Vec2::ZERO)).collect())
         .collect();

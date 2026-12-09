@@ -98,6 +98,12 @@ export function OutputGroup({
         <span className="font-semibold">{machine.name}</span>
         <span className="text-[var(--panel-muted-fg)]">{machine.rest}</span>
       </p>
+      {view.notes.map((note) => (
+        // `specs/0161` `ux-notes.md` 28.2: a plain line under the machine line, not a check.
+        <p key={note} className="text-xs text-[var(--panel-muted-fg)]" data-output-note>
+          {note}
+        </p>
+      ))}
       {view.trimOver === null ? null : (
         // `specs/0160` `ux-notes.md` 23.6: under the machine line and the fabric line, above the
         // checks.

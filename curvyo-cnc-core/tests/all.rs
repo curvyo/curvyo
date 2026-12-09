@@ -17,6 +17,8 @@ mod height_map_0161;
 mod material_goldens;
 #[path = "material_records.rs"]
 mod material_records;
+#[path = "slice13_clearing.rs"]
+mod slice13_clearing;
 #[path = "slice3_goldens.rs"]
 mod slice3_goldens;
 #[path = "slice4_goldens.rs"]

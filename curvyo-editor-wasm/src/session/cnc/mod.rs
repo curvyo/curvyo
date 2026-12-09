@@ -30,6 +30,8 @@ pub(in crate::session) mod plan;
 #[cfg(test)]
 mod slice10_tests;
 #[cfg(test)]
+mod slice13_tests;
+#[cfg(test)]
 mod slice3_tests;
 #[cfg(test)]
 mod slice4_tests;

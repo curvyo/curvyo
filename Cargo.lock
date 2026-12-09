@@ -1044,6 +1044,7 @@ dependencies = [
  "curvyo-extension-core",
  "curvyo-geometry-core",
  "curvyo-library-core",
+ "libm",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

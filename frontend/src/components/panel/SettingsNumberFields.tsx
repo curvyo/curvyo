@@ -5,7 +5,7 @@ import { HELP_SETTINGS_FIELD } from "@/lib/sliderNames";
 import { CHIP_IS_MESSAGE, outcomeOf, typedNumber } from "@/lib/settingsFieldText";
 import { FIELDS } from "@/lib/operationSettingsRows";
 import type { SettingsField } from "@/lib/operationSettingsView";
-import { type SettingsTrack, laserTrack, trackBar, trackStepped, trackText, trackValueAt } from "@/lib/settingsTrack";
+import { type SettingsTrack, laserTrack, trackBar, trackStepped, trackText, trackValueAt, trackZero } from "@/lib/settingsTrack";
 
 interface SettingsNumberFieldsProps {
   /** The numbers the fields show. */
@@ -62,6 +62,7 @@ export function SettingsValueField(props: SettingsValueFieldProps) {
   const draftRef = useRef<number | null>(null);
   const shown = draft ?? value;
   const text = shown === null ? "" : trackText(track, shown);
+  const zero = trackZero(track);
   const show = (next: number | null) => {
     draftRef.current = next;
     setDraft(next);
@@ -89,7 +90,10 @@ export function SettingsValueField(props: SettingsValueFieldProps) {
         smallLabel
         name={name}
         text={text}
-        bar={trackBar(track, shown)}
+        // A signed track's bar runs from its zero mark to the value (`0161` 29.1, N60).
+        bar={zero === null ? trackBar(track, shown) : Math.max(zero, trackBar(track, shown))}
+        barFrom={zero === null ? 0 : Math.min(zero, trackBar(track, shown))}
+        zero={zero}
         mixed={false}
         resettable={false}
         noResetSlot

@@ -185,9 +185,46 @@ pub fn larger_holes_text(n: usize) -> String {
     }
 }
 
+/// The warn check of a Pocket `name` whose Offset leaves nothing of `n` items (criterion 147, UX
+/// 29.2): "Pocket 1: 1 item is gone at this offset."
+#[must_use]
+pub fn gone_text(name: &str, n: usize) -> String {
+    if n == 1 {
+        format!("{name}: 1 item is gone at this offset.")
+    } else {
+        format!("{name}: {n} items are gone at this offset.")
+    }
+}
+
+/// The output group's line of a Plunge Pocket `name` (criterion 140, UX 28.2): "Pocket 1: Plunge,
+/// 214 holes, finish engagement at most 40 %", without the finish part when it has none.
+#[must_use]
+pub fn plunge_line(name: &str, holes: usize, finish_pct: Option<u32>) -> String {
+    let noun = if holes == 1 { "hole" } else { "holes" };
+    match finish_pct {
+        Some(pct) => {
+            format!("{name}: Plunge, {holes} {noun}, finish engagement at most {pct} %")
+        }
+        None => format!("{name}: Plunge, {holes} {noun}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn c140_c147_the_plunge_line_and_the_gone_check_read_as_the_ux_notes_say() {
+        assert_eq!(
+            plunge_line("Pocket 1", 214, Some(40)),
+            "Pocket 1: Plunge, 214 holes, finish engagement at most 40 %"
+        );
+        assert_eq!(plunge_line("Pocket 2", 1, None), "Pocket 2: Plunge, 1 hole");
+        assert_eq!(
+            gone_text("Pocket 1", 1),
+            "Pocket 1: 1 item is gone at this offset."
+        );
+    }
     use crate::job_moves::ArcTo;
     use curvyo_document_core::Length;
 

@@ -11,12 +11,13 @@ use curvyo_geometry_core::{
 };
 
 use crate::arc_fit::{ArcFits, Fitter};
+use crate::clearing::pocket_item;
 use crate::drill::{PECK_CLEAR_MM, PECK_REENTRY_MM, drill_point};
 use crate::job_moves::{CncJob, DrillCycle, Move, MoveKind, OperationReport};
 use crate::job_passes::{Tabs, push_loop, vcarve_moves};
+use crate::job_pocket::pocket_moves;
 use crate::operation::{Direction, OpKind, Side};
 use crate::operation_options::OperationSettings;
-use crate::pocket::{PocketRings, pocket_rings};
 use crate::profile_tabs::{
     OwnMillTabs, ProfileTabs, TabLift, cut_pieces, lift_stretches, place_tabs,
 };
@@ -54,10 +55,11 @@ pub fn item_loops(
             }
             loops
         }
-        OpKind::Pocket => pocket_rings(
+        OpKind::Pocket => pocket_item(
             outlines,
-            tool.radius_mm(),
-            settings.pocket.step_over.of(tool.diameter),
+            &settings
+                .pocket
+                .plan(tool.diameter, settings.direction == Direction::Climb),
         ),
         OpKind::Drill => drill_point(outlines, tool.diameter.get()),
         // Only a V-bit carves; the page's check asks for one.
@@ -91,7 +93,12 @@ fn work_positive(side: Side, direction: Direction, outer: bool) -> bool {
 
 /// `l` in the page direction that gives the wanted work direction (the Y flip mirrors it); with
 /// `keep_start` it still starts at its first point; an open path as drawn.
-fn directed(l: &ToolLoop, side: Side, direction: Direction, keep_start: bool) -> Vec<Point> {
+pub(crate) fn directed(
+    l: &ToolLoop,
+    side: Side,
+    direction: Direction,
+    keep_start: bool,
+) -> Vec<Point> {
     let mut points = l.points.clone();
     if !l.closed {
         return points;
@@ -256,7 +263,11 @@ fn emit_job(
                     ItemLoops::Rings(r) => r.rings.iter().map(|l| l.points.len() + 4).sum(),
                     ItemLoops::Point(_) => 4,
                     ItemLoops::Carve(c) => c.paths.iter().map(|p| p.points.len() + 4).sum(),
-                    ItemLoops::OpenPath | ItemLoops::TooNarrow => 0,
+                    ItemLoops::Cleared(c) => {
+                        c.paths.iter().map(|p| p.points.len() + 4).sum::<usize>()
+                            + c.holes.len() * 4
+                    }
+                    ItemLoops::OpenPath | ItemLoops::TooNarrow | ItemLoops::Gone => 0,
                 })
                 .sum();
             points * usize::try_from(op.settings.passes(op.tool)).unwrap_or(1)
@@ -285,6 +296,14 @@ fn emit_job(
             match loops {
                 ItemLoops::OpenPath => report.open += 1,
                 ItemLoops::TooNarrow => report.too_narrow += 1,
+                ItemLoops::Gone => report.gone.push(item),
+                ItemLoops::Cleared(c) if !c.holes.is_empty() => {
+                    report.holes += c.holes.len();
+                    if !c.paths.is_empty() {
+                        report.finish_engagement =
+                            Some(report.finish_engagement.unwrap_or(0).max(c.engagement_pct));
+                    }
+                }
                 ItemLoops::Point(p) if p.larger => report.larger.push(item),
                 ItemLoops::Carve(c) if c.uncut => report.uncut.push(item),
                 ItemLoops::Loops(loops) => report.covered.extend(
@@ -364,7 +383,7 @@ fn profile_moves(op: &OperationLoops<'_>, head: PointUm, emit: &mut Emit<'_>) ->
 }
 
 /// The nearest-next order of units entered at `starts` from `head`: their indices.
-fn nearest(starts: &[Point], head: PointUm) -> Vec<usize> {
+pub(crate) fn nearest(starts: &[Point], head: PointUm) -> Vec<usize> {
     let units: Vec<OrderUnit> = starts
         .iter()
         .enumerate()
@@ -381,64 +400,6 @@ fn nearest(starts: &[Point], head: PointUm) -> Vec<usize> {
         Some(PointUm::of_mm(starts[index]))
     });
     order
-}
-
-/// A Pocket's items nearest-next, entered at their first ring's start (Proposal), every item's
-/// rings in its passes before the next item (criterion 39).
-fn pocket_moves(op: &OperationLoops<'_>, head: PointUm, emit: &mut Emit<'_>) -> (usize, PointUm) {
-    let s = op.settings;
-    let items: Vec<&PocketRings> = op
-        .items
-        .iter()
-        .filter_map(|l| match l {
-            ItemLoops::Rings(r) if !r.rings.is_empty() => Some(r),
-            _ => None,
-        })
-        .collect();
-    let starts: Vec<Point> = items.iter().map(|r| r.rings[0].points[0]).collect();
-    let n = s.passes(op.tool);
-    let mut end = head;
-    let mut count = 0;
-    for index in nearest(&starts, head) {
-        let rings = items[index];
-        count += rings.rings.len();
-        let paths: Vec<Vec<WorkPoint>> = rings
-            .rings
-            .iter()
-            .map(|l| {
-                directed(l, Side::Inside, s.direction, true)
-                    .into_iter()
-                    .map(|p| emit.work(p))
-                    .collect()
-            })
-            .collect();
-        for k in 1..=n {
-            let z = -pass_depth(s.depth.get(), k, n);
-            for (i, ring) in paths.iter().enumerate() {
-                let start = ring[0];
-                if i > 0 && rings.links[i - 1] {
-                    emit.push(MoveKind::Cut, start.at_z(z), k);
-                } else {
-                    if i > 0 {
-                        let last = paths[i - 1][0];
-                        emit.push(MoveKind::Rapid, last.at_z(emit.safe), 0);
-                    }
-                    emit.push(MoveKind::Rapid, start.at_z(emit.safe), 0);
-                    emit.push(MoveKind::Plunge, start.at_z(z), k);
-                }
-                for p in ring[1..].iter().chain(std::iter::once(&start)) {
-                    emit.push(MoveKind::Cut, p.at_z(z), k);
-                }
-            }
-            if let Some(last) = paths.last() {
-                emit.push(MoveKind::Rapid, last[0].at_z(emit.safe), 0);
-            }
-        }
-        if let Some(last) = rings.rings.last() {
-            end = PointUm::of_mm(last.points[0]);
-        }
-    }
-    (count, end)
 }
 
 /// A Drill's points nearest-next, each in its pecks as plain rapids and plunges (criterion 38,

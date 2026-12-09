@@ -21,6 +21,8 @@ export interface SettingsTrack {
   decimals: number;
   /** The largest value Up reaches when the bar ends below what may be typed (Feed, Plunge). */
   typedMax?: number;
+  /** The bar grows from a zero mark both ways (`0161` 29.1, N60: a Pocket's Offset). */
+  signed?: boolean;
 }
 
 const whole = (min: number, max: number, dragStep?: number): SettingsTrack => ({ min, max, step: 1, dragStep, decimals: 0 });
@@ -72,6 +74,12 @@ const FAMILY: Readonly<Record<string, SettingsTrack>> = {
   tab_width_mm: { min: 1, max: 50, step: 0.1, decimals: 1 },
   tab_height_mm: { min: 0.1, max: 10, step: 0.1, decimals: 1 },
   max_depth_mm: { min: 0.1, max: 10, step: 0.1, decimals: 1 },
+  // `0161` 28.1, 29.1: a Pocket's Offset (signed, Up and Down pass through 0), Engagement,
+  // Spacing and Leave.
+  offset_mm: { min: -50, max: 50, step: 0.1, decimals: 1, signed: true },
+  engagement_percent: whole(5, 50),
+  spacing_percent: whole(50, 100),
+  leave_mm: { min: 0, max: 1, step: 0.05, decimals: 2 },
   // The plotter's path options (`0159` 19.4): two decimals, the bar to the range's upper end.
   cut_length_mm: { min: 0.2, max: 50, step: 0.01, dragStep: 0.1, decimals: 2 },
   gap_length_mm: { min: 0.2, max: 50, step: 0.01, dragStep: 0.1, decimals: 2 },
@@ -182,6 +190,11 @@ export function trackStepped(track: SettingsTrack, value: number, steps: number,
 }
 
 /** How full the bar of `value` is, 0 to 1. */
+/** Where the zero mark of a signed track sits on the bar (`0161` 29.1, N60), else `null`. */
+export function trackZero(track: SettingsTrack): number | null {
+  return track.signed === true && track.min < 0 && track.max > 0 ? -track.min / (track.max - track.min) : null;
+}
+
 export function trackBar(track: SettingsTrack, value: number | null): number {
   if (value === null || track.max <= track.min) return 0;
   return Math.min(1, Math.max(0, (value - track.min) / (track.max - track.min)));

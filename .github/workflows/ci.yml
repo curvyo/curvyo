@@ -604,6 +604,7 @@ jobs:
           -p curvyo-editor-wasm --test budget -- tiling_budget:: --nocapture
           -p curvyo-editor-wasm --test budget -- move_versus_edit_budget:: --nocapture --test-threads=1
           -p curvyo-editor-wasm --test budget -- operations_budget:: --nocapture --test-threads=1
+          -p curvyo-editor-wasm --test budget -- cnc_clearing_budget:: --nocapture --test-threads=1
           -p curvyo-editor-wasm --test budget -- operation_tools_budget:: --nocapture --test-threads=1
           -p curvyo-editor-wasm --test budget -- fixtures_budget:: --nocapture --test-threads=1
           -p curvyo-editor-wasm --test budget -- fixture_jobs_budget:: --nocapture --test-threads=1

@@ -220,7 +220,7 @@ fn c41_step_over_and_peck_keep_their_ranges_each_one_step() {
     assert_eq!(row(&s, drill)["line3"], "Ø 3.175 mm, 3 mm deep, peck 1 mm");
     assert_eq!(
         row(&s, pocket)["line3"],
-        "Ø 3.175 mm, 3 mm deep, 3 passes, 50 %"
+        "Ø 3.175 mm, 3 mm deep, 3 levels, 50 %"
     );
 }
 
