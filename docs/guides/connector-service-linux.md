@@ -67,6 +67,24 @@ A second computer becomes an owner with `curvyoctl login 192.168.1.20 --code <co
 from `curvyoctl pair --name <any name> --owner` on the first one; the second computer is listed as
 `curvyoctl@<its host name>`.
 
+## Network machines (`grbl-tcp`): read this first
+
+A controller of `kind = "grbl-tcp"` (`host`, `port`; for example an Ortur Laser Master 3 over
+Wi-Fi, `specs/0173-connector-network`) is reached over plain TCP. **Warning:**
+
+- The controller firmware has **no TLS and no password**. Anyone on the same network as the
+  controller can drive the laser directly, with or without Curvyo.
+- The connector connects to it **without complaint**: no key, no confirmation, no warning at
+  start. The link between the connector and the controller is **unencrypted**; an observer on that
+  network reads the whole job text, the status and the `$$` settings, and an active attacker there
+  can also command the machine. This is exception X4 of rule R-SYS-014
+  ([security document §12.3](../security/cloud-cryptography-and-data.md#12-transport-encryption-rule-normative)),
+  decided by the customer on 2026-12-09.
+- Recommended setup: put the controller on its **own isolated network**, for example a Raspberry
+  Pi as the access point for the machine, running the connector, reachable for the apps over the
+  LAN through the connector's TLS (the pinned listener or the cloud). Then only the connector can
+  reach the controller.
+
 ## The job list
 
 While a job runs or waits for its start, the connector takes further jobs into a list of at most

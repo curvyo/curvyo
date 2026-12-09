@@ -1,0 +1,1180 @@
+# Plan: Curvyo cloud (slices a to e)
+
+Implementer, planning only, on `story/cloud`. Third version, 2026-12-09, reworked after the
+customer's answers of that day: Frage eypw A (the server speaks plain HTTP, TLS is the proxy's), the
+transport rule R-SYS-014 (ADR 7xv5), criterion 124 decided, criteria 125 to 132 new. Written against
+`specification.md` (criteria 1 to 132; 18, 19, 20 withdrawn, 27 replaced; 124 an ordinary decided
+criterion), `adrs.md` with its list of invalidated plan tasks, the ADRs 1zr0, 49wc, 7xv5, k68q, zway,
+17n3, m3wr, rz9m, the security document (§12 normative) and `findings.md`, and against the code at
+`05b3f8b92`. Nothing is built. Slice a is planned in full; b to e at task level, each with its own
+detailed pass when it starts (the code will have moved). **(Proposal)** marks my own choices. There is
+no "if B" branch for a local certificate authority any more (eypw A). No customer question is open: Frage 4vp1 was answered on 2026-12-09 (a variant of A: default bind
+`127.0.0.1:8787`, an explicit address is used without refusal or key, the hop's encryption is the
+operator's responsibility; B declined), as were Frage xznn and exception X2 (below). Since the second version: a new first PR **a0** carries the transport rule; the data
+directory format moves one step per layout change (a1 writes a marker only; `tombstones/` is format 2 in a4); the connector's signal handling
+(124) and the `grbl-tcp` warning documentation (132, D1i) are tasks; the proxy examples keep the hop on loopback (the proxy in
+the server's network namespace, a TLS sidecar in the pod) and set the listen address explicitly.
+
+Rule for every task: the failing test first (unit in `-core`, then relay or server integration, then
+frontend, then the tester's acceptance test from the spec); a task is done when its criteria are
+covered by a test and the affected-crate tests pass. The full gate (CLAUDE.md §7) runs once before
+each push. Every PR is tryable end to end; everything else is commits on the same branch.
+
+## Gates before building (not tasks)
+
+- G-ADR: 1zr0, 49wc, 7xv5, 17n3, rz9m, m3wr accepted by the architect before the slice that needs
+  them (7xv5 before a0); k68q, zway and 17n3 are settled by the customer's answers, 49wc by Frage eypw
+  A (2026-12-09). Under 7xv5 nothing stays open for the customer: **Frage 4vp1**
+  is answered (2026-12-09, a variant of A: no refusal, no `hop_encrypted_externally`, the hop is the
+  operator's responsibility; W4b, E1b and R7 build to it). **Frage xznn** is answered (2026-12-09: the plaintext `grbl-tcp` link stays a documented
+  exception, documentation only, D1i) and exception X2 is confirmed (discovery in clear, N2). The "amends on acceptance" notes
+  (ADRs 0004, 0007, 0031 decisions 2 and 11, 0035, 0037, 0040, 0062, 0070 decision 8b) are written in
+  the PR of the slice that first depends on them; the 0031 and 0070 notes in a0.
+- G-UX: `ux-notes.md` before the UI tasks: A-UI (R5, W3, N3, N4, Q5), B-UI (b), C-UI (c), D-UI (d).
+  Core and server tasks do not wait for it.
+- G-SEC (architect, with the security-and-hardening skill, on the finished code of the sub-slice,
+  one short review each): **b1** (our part of the relying party, nine items of k68q decision 8,
+  sessions, cookies, throttling), **b2** (tickets, admission policy, links, deletion with fresh
+  sign-in), **b4** (recovery-code derivation and restore), **d2** (Noise `KK`, channel mux, keyring
+  freshness, enrolment). b1 also runs the OpenID Foundation's Basic RP plan once (k68q decision 8).
+- G-CUSTOMER: no question is open (4vp1, xznn, X2 and eypw are answered); the
+  one-line meaning of each new operation (CLAUDE.md §3) before its UI task: "Change address…" (R5, a0),
+  "Delete from server", "Recovery code", "Keep on this device". Frage eypw is answered (A).
+- Browser and RAM rules: one agent drives a browser; no browser run during a cargo build (15 GB RAM,
+  `CARGO_BUILD_JOBS=3`, test threads 3).
+
+## Test environment: what runs where
+
+Checked on this machine (2026-12-08, again 2026-12-09): no `docker`, `podman`, `nginx`, `caddy`,
+`traefik`, `kind`, `kubectl`, no Java, no `tcpdump` or `tshark`; `openssl`, `python3`, `node` and
+`systemd-analyze` exist. **A packet capture is not possible here** (no tool, and it needs root): the
+criteria that say "the capture shows no socket and no DNS query" (125, 126) are proved by test seams
+instead (a counting TCP listener, an injected resolver that fails the test when asked, the browser's
+network log) and the tester says so in the report. Loopback is a /8, so `127.0.0.2` and `127.0.0.3`
+serve as "other source address"; a non-loopback local address of this host, when it has one, is used
+for "the server is not reachable there" (R7).
+
+- **OpenID provider in tests (decision):** a small in-process **test provider** in
+  `curvyo-sync-server/tests/support/oidc_provider.rs` (discovery, JWKS, authorize that approves and
+  redirects with a code, token endpoint; issuer on a loopback `http://127.0.0.1:<port>`, which
+  k68q decision 2 allows for tests). It signs RS256 and ES256 with `ring` from fixed PKCS#8 test
+  keys (fixtures, labelled worthless) and builds every bad token by hand: `alg: none`, HS256 with the
+  client secret, flipped signature, wrong or absent `kid`, wrong `iss`, `aud`, `azp`, `nonce`, stale
+  `iat`, expired `exp`, missing `sub`, old `auth_time`, a second issuer. Each case is named after the
+  OpenID Foundation test it mirrors (k68q decision 8). It runs in the normal gate, needs no container
+  and is what every acceptance test uses. Rejected as the base: Keycloak or Authentik in a container
+  (heavy, needs Docker, slow, cannot produce forged tokens).
+- **Cannot run on this machine** (each is a manual checklist for the tester or the lead, or a nightly
+  CI job): the proxy examples with a real WebSocket check (W5: nginx, traefik, Caddy need binaries or
+  containers; the Kubernetes example with its TLS sidecar needs a cluster with cert-manager, `kind` in
+  CI), Keycloak and Authentik runs for the guide (43), the OpenID Foundation conformance suite (needs
+  Java or Docker, and its https issuer needs its CA in the host's trust store because our `issuer`
+  rule allows plain `http` only on loopback), the arm64 image (96), the Raspberry Pi 4 figure (104),
+  the Windows and macOS rows of discovery (5), a browser on a second computer (2, 7), **the desktop
+  webview CSP on WebView2 and WKWebView (131; only WebKitGTK runs here, R6)**, **the systemd values of
+  `poweroff.target` on Debian and Raspberry Pi OS (124 c; this machine runs Arch, check M-SYS in
+  D1h3)** and the README and guide warning for `grbl-tcp` read by the customer (132, D1i; no code and no change to the
+  customer's Ortur setup). The automatic parts of each stay in the gate: configuration files parse or lint, a stand-in
+  proxy in the test harness covers the forwarded-header logic, `systemd-analyze verify` checks the
+  unit file, and the nightly CI jobs run the real ones.
+- Tests of 10 s or more run only in `--profile nightly` (CLAUDE.md §7): the 10-minute proxy session,
+  the restore and kill tests, the 10-minute resource budget.
+
+## Security document duties (criteria 120 to 123), part of every PR
+
+- Owner of the text is the architect; the implementer of each PR edits the sections the PR touches
+  in the same PR: **moves its "Planned" items to Built** (status column, pointer to the real file
+  and item, constants into Appendix A), adds the byte layouts and frame numbers it assigns (E4 says
+  tag numbers are "assigned in slice a and entered here"), updates §5 data inventory and §6/§8 when
+  visibility changes, and **names the changed sections in the PR's Review guide** (criterion 123).
+  A PR that touches keys, formats or stored data without touching the document fails review.
+- **X0, the four discrepancies (first docs task, before any code, commit 1 of a0, the first PR; architect writes,
+  implementer drafts only if asked):** dated notes in ADR 0008 for decision 2 (nonce is a keystream
+  of a per-session seed, ADR 0031 decision 6), decision 9 (the per-user recovery key is not built;
+  device group, passkey backup, later the recovery code), decision 7 (browser keys under a
+  non-extractable AES-GCM key, ADR 0040 decision 9) and decision 3 (associated data is the whole
+  39-byte header). Security document §11 entries 1 to 4 stay listed, marked "resolved by the note of
+  <date>" (never deleted: ADR rz9m says disagreements are listed, not smoothed); the debt entry "No
+  key recovery for encrypted cloud sync" gets a pointer sentence now and is rewritten in b4. Entry 5
+  (`/healthz` text) is code, closed by A9; entry 6 stays as an auditor's note.
+- **X1, the constants check (ADR rz9m decision 9), commit 1 of a0, so every later commit of the epic
+  is checked:** `scripts/check_docs.py` gains `security_constants`: parse Appendix A rows
+  (file, constant, verbatim text), find `const <name>` in the file (Rust `const`/`pub const`,
+  TypeScript `const`/`export const`), compare the text after `=` up to `;` with whitespace
+  collapsed; fail on a missing file, a missing constant or a different text, naming the row. A small
+  self-test (`scripts/test_check_docs.py`: a wrong row, a missing constant, a missing file, a
+  correct one) so the check is itself tested. `ci.yml` code gate runs `python3 -I
+  scripts/check_docs.py` (a second of CI; the docs workflow keeps its paths filter). The first
+  run must pass on the 81 hand-checked rows; the PR that bumps `PROTOCOL_VERSION` to 4 (A6) and the
+  one that splits `store.rs` (A1 moves `RECORD_HEAD`) must edit Appendix A in the same commit: that
+  is the check's first real catch. a0's own constants (the refusal text, `DEFAULT_LISTEN`, the loopback CSP sources) are the first rows added under the check. Rule for later tasks: every new key length, label, lifetime,
+  limit and cookie name is a **named constant** in a file Appendix A lists, so the check can see it;
+  values inside a function (an HKDF info) are left to criterion 123's review rule.
+- X2 (lead): the spec, `adrs.md`, seven ADRs, the security document and the `docs/requirements.md`,
+  `technical-debt.md`, `docs/adr/index.md` and `specs/README.md` edits that sit uncommitted in the
+  working tree go in as the first commit(s) of `story/cloud` before X0 and X1.
+
+## Affected crates and files by slice (size = rough count of files touched)
+
+| PR | Crates (new in bold) | Central files | Files |
+|---|---|---|---|
+| a0 | `curvyo-sync-core`, `curvyo-editor-wasm`, `curvyo-storage-io`, `curvyo-document-core`, `curvyo-ui-core`, `curvyo-app`, `curvyo-sync-server`, `frontend`, scripts, CI, docs | `server_address.rs` (`check_encrypted`, `is_loopback_host`), `client/probe.rs` (R5's room probe), `invite_link.rs`, new `frontend/src/lib/openRelaySocket.ts` and its guard test, the five socket sites, device-group and workspace address records, `MyDevicesBlock.tsx`, `curvyo-app/tauri.conf.json`, server `config.rs` (listen rule), `scripts/check_docs.py`, about 25 test and fixture files | 60 |
+| a1 | `curvyo-sync-core` (relay, frame), `curvyo-sync-server`, scripts, CI | `relay/room.rs`, `relay/snapshot.rs`, new `relay/limits.rs`, `frame/mod.rs`, server `store.rs` (split), `hub.rs`, `server.rs`, `config.rs` (split), new `forwarded.rs`, `data_dir.rs` (marker), `health.rs` | 36 |
+| a2 | `curvyo-sync-server`, `frontend`, `docs`, `deploy` | new `web.rs`, `public_url.rs`, `/.well-known`, `useDevices.ts`, `useSyncedWorkspaces.ts`, proxy example files (nginx, traefik, Caddy, Kubernetes with TLS sidecar) and harness | 36 |
+| a3 | **`curvyo-dnssd-io`**, `curvyo-connector-io`, `curvyo-connector-core`, `curvyo-app`, `curvyo-sync-server`, `frontend` | moved `avahi/` and `dns_sd`, server `discovery.rs`, app browse command, `MyDevicesBlock.tsx`, connect page | 26 |
+| a4 | **`curvyo-account-core`** (settings codec only), `curvyo-sync-core`, `curvyo-sync-server`, `curvyo-editor-wasm`, `curvyo-ui-core`, `frontend` | `relay/limits.rs`, new `relay/delete.rs`, server `admin_socket.rs`, `accounts_store.rs` (settings), wasm sync glue, Sync block | 30 |
+| b1 | `curvyo-account-core`, `curvyo-sync-server`, `frontend`, `deny.toml`, CI | account-core records, session, throttle, admin rule; server `data_dir.rs` (format 3), `oidc.rs`, `api.rs`, `accounts_store.rs`, `audit.rs`, `tests/support/oidc_provider.rs`, sign-in pages | 47 |
+| b2 | `curvyo-sync-core`, `curvyo-account-core`, `curvyo-sync-server`, `curvyo-editor-wasm`, `curvyo-ui-core`, `frontend` | `frame` (`Ticket`, `Link`), `relay/admission` policy, server `tickets.rs`, admin API, `ShareTab.tsx`, admin view | 40 |
+| b3 | `curvyo-app`, `curvyo-sync-server`, `frontend` | app loopback sign-in, credential store record, server `/api/oidc/start?app=`, account page sessions | 14 |
+| b4 | `curvyo-crypto-core`, `curvyo-document-core`, `curvyo-sync-core`, `curvyo-sync-server`, `curvyo-editor-wasm`, `frontend` | `crypto-core/backup.rs`, devices-list `recovery`, `BackupLink`, restore flow, pages | 30 |
+| c | `curvyo-document-core`, `curvyo-sync-core`, `curvyo-sync-server`, `curvyo-editor-wasm`, `curvyo-ui-core`, `frontend` | `devices_list`, new `recent_list`, relay tags and blobs, format 4 migration, `browserWorkspaces.ts`, `useWorkspace.ts`, File tab | 62 |
+| d | `curvyo-crypto-core`, `curvyo-sync-core`, `curvyo-sync-server`, `curvyo-connector-core`, `-io`, `-server`, `-ctl`, `curvyo-editor-wasm`, `curvyo-app`, `frontend` | crypto-core `channel`, `relay/channels.rs`, connector-io new `relay_link.rs`, `tcp_link.rs`, `clients.rs`, `admin_log.rs`, `job_log.rs`, connector-server `signals.rs`, `main.rs`, `dist/curvyo-connector.service`, core `config.rs` (format 4), tests `job_completes*.rs`, `useConnectorLink.ts` | 100 |
+| e | `curvyo-sync-server`, CI, docs | `metrics.rs`, `backup.rs`, `log.rs`, `.github/workflows/release.yml`, `Dockerfile`, compose and manifest examples | 28 |
+
+## Slicing into PRs (proposal; the lead decides)
+
+18 PRs (the second version had 17): a new first PR **a0** carries the transport rule, and a1 loses its
+docs commit and its data-format rewrite.
+
+**Where the transport rule lands (decision, Proposal): its own first PR, a0, before a1.**
+1. It ends accepted behaviour for today's sync users (a desktop app on a plain LAN `ws://`, a bare
+   `host:port` meaning `ws://`, the server on `0.0.0.0`; spec "Changes to accepted decisions"), so
+   the customer must be able to accept or veto it on its own, before anything is built on it.
+2. It is tryable end to end without any cloud feature: with today's server moved to loopback and a
+   Caddy of three lines in front, he sees the refusal text, a bare address read as `wss://`, "Change
+   address…" on a device that stored a plain address, and the same rooms syncing afterwards.
+3. a1 is the riskiest PR (the room storage rewrite) and stood at the 5-commit limit; a rule that
+   touches five frontend socket sites and three stored address records would bury it. With X0 to X2
+   and the constants check in a0, a1 has 4 commits.
+4. Everything later builds on it (`public_url`, the app's use of `/.well-known`, discovery, the
+   connector's `--relay`), and its constants are the first rows under the constants check (X1).
+Cost: after a0 alone, a maker with a LAN relay is cut off from it until he has a TLS proxy in front;
+a0 therefore carries the guide's upgrade note (loopback default, the three-line Caddy example,
+the operator's responsibility for the hop when another listen address is set, "Change address…") and the full proxy section follows in a2. The PR text
+puts this first under "What changes in the demo". Folded into a1 instead, a1 would be about 100 files
+and 7 commits; I advise against it.
+
+| PR | Demo (tryable end to end) | Criteria | Tasks | Commits |
+|---|---|---|---|---|
+| **a0** No unencrypted data on the network | A typed `ws://192.168.1.20:8787` is refused with the plain text; `cloud.lan:443` becomes `wss://`; a device that stored a plain LAN address shows "Not encrypted: this server's address must change", "Change address…" to the Caddy `wss://` address and everything syncs on with the same rooms; an invite link with a plain address is refused; the server starts on `127.0.0.1:8787` and, given `--listen 0.0.0.0:8787`, simply listens there (no refusal, no warning; the guide says the hop is then the operator's responsibility); a plain LAN socket from the app's console is blocked | 1 (listen part), 125 to 129, 131, 17 (upgrade note), 120, 122, 123 | X0, X1, R1 to R10 (12) | 4 |
+| **a1** A cloud that holds up against strangers | One command starts the plain-HTTP server on loopback (prints address, version, public URL or "only this computer can use this cloud"); an old data directory opens as is and gets its format marker; two desktops pair and sync over `ws://127.0.0.1`; 200 idle sockets from one address leave a paired device alone; forged forwarded headers are ignored; a read-only disk answers "the server cannot store" | 1, 6, 8, 9, 10, 14, 15 (server side), 16 (server), 100 (process part), 104 (accounting), 109, 112 (no provider needed), 120, 123 | A1 to A11 (11) | 4 |
+| **a2** Cloud in the browser behind your proxy | The guide's proxy examples in front of the loopback server (Caddy on the LAN box, nginx, traefik, and Kubernetes with a TLS sidecar in the pod): open the https address, the web app loads from the server, pairs with a desktop and syncs; a browser on the server's machine works at `http://localhost`; the machine's plain LAN address answers nothing | 2, 3, 4 (HTTP-only, `public_url`, headers), 7, 15 (W), 17 (proxy part) | W1 to W7 with W4a, W4b (8) | 4 |
+| **a3** Desktop finds the cloud | The desktop app lists a cloud that has a public URL by name and https address, confirms, uses the cloud's public URL when it names another, pairs and syncs; a cloud with no public URL is not announced; the web app's connect page shows the address with a QR code | 5, 130 | N1 to N5 (5) | 3 |
+| **a4** Room full, delete from server | Quota line in the Sync block, "room is full", "Delete from server", admin command lists and deletes rooms | 11, 12, 13, 16 (app), 17 | Q1 to Q6 (6) | 3 |
+| **b1** Sign in with your OpenID provider | Operator names the admin in the config file, configures a provider, signs in from the browser (test provider in CI, Keycloak by hand); unnamed identities are refused; no admin named means nobody is admin; sign out; provider down | 4 (refusals), 22 to 27, 37 (part), 38, 39, 43 (part), 110, 111, 112 | B1.0 to B1.8 (9) | 5 |
+| **b2** Require a login, link your devices | "Login required" with counts and grace; "Link to my account"; admin view with disable and delete (with warning); self-deletion after a fresh sign-in; old app gets a showable refusal | 21, 28 to 30, 34 to 37, 41, 42, 43 (part) | B2.1 to B2.7 (7) | 4 |
+| **b3** Sign in from the desktop app | App opens the system browser, receives a session without a token in any log; revoke from the account page | 40 | B3.1 to B3.3 (3) | 2 |
+| **b4** Restore my devices | Fresh browser, sign in, recovery code, computers appear; passkey backup stored under the account | 31 to 33 | B4.1 to B4.5 (5) | 3 |
+| **c1** Workspaces in the cloud list | Browser with no desktop starts a workspace; File tab lists workspaces on every device | 44, 45 (no Recent, no thumbnails), 51, 56 to 58, 60 to 63 (list), 66 | C1.1 to C1.4 (4) | 3 |
+| **c2** Open one document, thumbnails | Rows with thumbnails; opening one document downloads only it; keep on device; site data cleared and restored; the data directory moves to format 4 | 46 to 48, 52 to 55, 64, 65, 103 | C2.1 to C2.5 (5) | 5 |
+| **c3** Recent | Recent on every device; remove, clear, off; Pages demo against a cloud | 49, 50, 59, 61, 63 (Recent) | C3.1 to C3.4 (4) | 3 |
+| **d1** Hardened connector, the job-completion proof on the LAN, signals, the `grbl-tcp` warning | Flood, token expiry, rotate, log verify, secrets modes; a job runs to its end through every LAN-side disturbance; a service stop or first SIGTERM waits for the running job and a second stops it safely; the README and the connector guide carry the visible warning about network machines (the connector connects to a `grbl-tcp` machine as before; nothing changes on the customer's own Ortur) | 78 to 81, 89 (part), 94 (LAN), 113 (LAN), 114 to 119 (LAN side), 124, 132 | D1a to D1g, D1h1 to D1h4, D1i (12) | 5 |
+| **d2** Connector through the cloud | Enrol with a code, drive the machine from a browser in another network over `wss://`, pull the cable and restart the cloud mid-job and the job finishes, removal cuts it off | 67 to 75, 82 to 85, 88, 90 to 94, 113 to 119 (cloud side), 125 (connector) | D2a to D2i (9) | 5 |
+| **d3** Owner binding | Owner shown, disabled owner, move to another owner, operator view | 76, 77, 86, 87, 89 (rest), 95 | D3a to D3d (4) | 3 |
+| **e1** Image, compose, release guard | Pull the image, run the compose example (Caddy in the server's namespace), health check; release refused while the `rsa` ignore stands | 96, 97 | E1a to E1c (3) | 2 |
+| **e2** Metrics, logs, config | Metrics page, logs, one config file, budgets | 98 to 100, 104, 105 | E2a to E2e (5) | 3 |
+| **e3** Backup, restore, upgrade, audit | Online backup, restore on a fresh machine, kill test, guides split, the "can and cannot see" test, full pointer walk of the security document | 101 to 103, 106 to 108, 121 | E3a to E3e (5) | 4 |
+
+Totals: 117 tasks (the second version had 101): 42 in slice a (a0 12, a1 11, a2 8, a3 5, a4 6), 24 in
+b, 13 in c, 25 in d, 13 in e. If the lead prefers the spec's five PRs, each group (a0 to a4, b1 to b4,
+...) is one PR with the same commits; slice a alone would be 18 commits against the 1 to 5 rule, so I
+recommend the table.
+
+## Dependencies and what can be reordered
+
+- **a0 first.** It needs only the accepted ADR 7xv5 and builds nothing of the cloud. a1 needs a0 (the
+  listen rule of R7 moves into A8's config file; the constants check and the Appendix A rows exist;
+  `is_loopback_host` is reused). a2 needs a1. a3 and a4 are independent after a1 and can swap with a2
+  (a4 needs nothing of a2; a3 needs R1 for the https rule of its list).
+- b needs a2 (`public_url`, cookie and HSTS rules, the proxy harness: b1 re-runs sign-in through each
+  proxy) and a4's settings store Q2 and room deletion Q3 (b2 deletes an account's rooms). b1 to b4
+  order: b2, b3, b4 each need b1; b4 does not need b2 or b3 (zway decision 4 needs no account and can
+  move into c if b slips: dated note in `adrs.md`).
+- c needs a4 (`Nack`, `Usage`). With login off the order a, c, b works (c uses pairing and the
+  passkey backup as key source; criterion 54 then runs through the passkey; b4 adds the code later).
+  c1, c2, c3 order is fixed.
+- d1 needs nothing from the cloud and is a good filler while an answer is pending (D1i is documentation and
+  Frage xznn's answer: documentation only). d2 needs a0 (`check_encrypted` for `--relay`), a2 (the address rules) and
+  protocol 4; its "OpenID provider gone" case needs the test provider of b1 (if d runs before b, that
+  one case is parked and added when b1 lands). d3 needs b2.
+- e1 needs only a2 and can move right after it (a2 keeps the hand-built `Dockerfile` working; e1
+  makes it CI). e1's release guard must exist before b1's PR is merged if a release workflow exists
+  by then (B1.3 checks `.github/workflows`). e2 and e3 come last.
+- **Data directory format, one step per layout change** (ADR rz9m decision 1, 2026-12-09): a1 writes
+  `format = 1` and rewrites nothing (criterion 14 holds as written); Q3 (a4) moves to 2
+  (`tombstones/`, rewrites, copies and adds nothing); B1.0 moves to 3 (`accounts/`, same); C2.1 moves
+  to 4, the only rewriting step, with `pre-migration/3-to-4/` (criterion 103 applies from c; its
+  "data format 3" is stale, ADR note in `adrs.md`). The step numbers are constants in A4, Q3, B1.0 and
+  C2.1.
+- **Protocol 4** is raised in A6 with `Nack` and the new `Refused` reasons. Later PRs add frames and
+  reasons under 4: `Usage`, `DeleteRoom` (a4); `Ticket`, `Link`, reasons (b2); `BackupLink` (b4);
+  tags, `Fetch`, blobs (c2); channels and the `Welcome` layouts (d2). One bump only if no release
+  tag is cut between a1 and d2. **(Proposal)** no release tag between a1 and c2 without the lead's
+  decision; otherwise the next set is protocol 5 (the codec is one table). Servers before apps either
+  way. Task A6 makes the client fall back to 3 on `Refused{protocol}` before `Welcome`; the relay
+  refuses a protocol 3 `Hello` only for rooms that need 4 (tagged rooms from c2, login-required
+  clouds from b2). Tested against an old-protocol relay in the simulator.
+- Room bytes to disk (ADR 1zr0 decision 6; A1 to A3, commit 1 of a1) is behaviour-preserving and goes
+  first inside a1; the existing relay tests are the net.
+
+## Slice a in full
+
+Core and server tasks are Opus (medium) work per CLAUDE.md (relay core); config, web and frontend
+wiring Sonnet; R1 (`check_encrypted`) is Opus work, R3 (fixtures) Haiku-suitable; N1 (the crate move) is a Haiku refactorer task. Test file names are proposals.
+
+### a0 No unencrypted data on the network (commits: 1 docs and guards, 2 the rule in core, entry points and fixtures, 3 frontend helper, Change address, CSP, 4 server rule, guide, notes, acceptance)
+
+The transport rule (R-SYS-014, ADR 7xv5; criteria 125 to 129 and 131, the upgrade note of 17). It
+changes accepted behaviour of `0092` and `0096` for today's sync users, which is why it is the first
+PR (see "Slicing into PRs"). No new crate and no new dependency. Order inside: the pure check first,
+then every caller of it, then the server's side.
+
+Commit 1: docs and guards (X2 by the lead, then):
+
+- [ ] X0 ADR 0008 notes for security document discrepancies 1 to 4 (architect, see above).
+- [ ] X1 `security_constants` check, its self-test, the CI line. Criterion 122. Supports 120, 123.
+
+Commit 2: the rule in core, its entry points, the fixtures
+
+- [ ] R1 `curvyo-sync-core::server_address`: `check_encrypted(address: &str) -> Result<(), PlainAddress>`
+      and `is_loopback_host(host: &str) -> bool`, pure and textual (ADR 7xv5 decision 2: host
+      lower-cased, brackets removed, loopback when `IpAddr::is_loopback()` holds or the host is exactly
+      `localhost`; no lookup). The scheme decides: `wss` and `https` pass, `ws` and `http` need a
+      loopback host, anything else is refused; the host is the real host, so `ws://127.0.0.1@evil.example`
+      and `ws://127.0.0.1.evil.example` are refused. `PlainAddress` displays exactly the refusal text, held
+      as the named constant `NOT_ENCRYPTED_TEXT` (Appendix A row). `normalize_server_address` reads a
+      bare `host:port` or host as `wss://` and a loopback one as `ws://` (criterion 127) and returns a
+      typed non-loopback `ws://` or `http://` address unchanged, so the check refuses it and nothing
+      silently turns it into `wss://`. Tests first: the table of criterion 125 (every spelling the
+      criterion names, accepted and refused, plus `LOCALHOST`, an upper-case scheme, a port,
+      `[::1]:8787`, userinfo, a trailing dot, an IPv6 zone, an empty host, a bare host); the old
+      `normalize` tests rewritten (`192.168.1.20:8787` becomes `wss://`). `is_loopback_host` is the one
+      function the server (R7, and B1.2's issuer rule) and the connector (D2d) reuse. Criteria 125, 127.
+- [ ] R2 Every place an address enters, in core and glue. `curvyo-editor-wasm` exports
+      `check_server_address` and `normalize_server_address`; the check runs before any byte or lookup at:
+      invite link parsing (`invite_link.rs`: refused with the text and "Ask for a new invite."), pairing
+      start (`pairing_glue.rs`), share and background-sync start, key backup and recovery restore (the
+      record's server field is checked when read; a plain one makes the restore ask for a `wss://`
+      address first), loading `devices/group.json` (`curvyo-app/src/devices.rs`, `curvyo-storage-io`) and
+      a workspace's `.curvyo-workspace/share.json` (`curvyo-document-core`). A stored plain address is not
+      rewritten on load; it is marked "needs a new address" (derived, no format change). Tests first: for
+      each entry a counting transport that sees no call and an injected resolver that fails the test when
+      asked (the "no DNS" proof), and the refusal text. Criteria 125, 126, 128 (invite link, restore).
+- [ ] R3 Plain-address fixtures (named task). Tests that name a non-loopback `ws://` address today
+      (grep of 2026-12-09, about 40 files; the implementer re-runs it) are sorted into three:
+      (a) **stored-format goldens keep their plain address and become the migration fixtures**, never
+      edited: `curvyo-storage-io/tests/fixtures/group_v1.json`,
+      `curvyo-document-core/tests/fixtures/workspace_marker_share_v1.json` and `share_ended_v1.json`
+      (R2's and R5's tests read them); (b) tests that use the address as an opaque string where no
+      check runs (the `curvyo-crypto-core` pairing tests, `pair_channel.rs` strings, ui-core text tests)
+      stay; (c) tests whose path now runs the check and fail after R2 are changed to
+      `ws://127.0.0.1:<port>` (a real loopback relay) or `wss://relay.example` (never dialled):
+      `curvyo-sync-core` `acceptance_0096_tester.rs`, `acceptance_0095_tester.rs`,
+      `acceptance_0105_tester.rs`, `pairing.rs`, `workspace_session.rs`, `invite_link.rs`,
+      `server_address.rs`; `curvyo-editor-wasm` `pairing_glue.rs`, `device_group_glue_tests.rs`,
+      `device_group_library_tests.rs`, `session/sync_test_support.rs`, `acceptance_0096_tester.rs`,
+      `acceptance_0105_tester.rs`, `acceptance_0116_tester.rs`, `acceptance_0116_fonts_tester.rs`,
+      `generator_presets_0151.rs`, `library_fonts_cpu_budget.rs`; `curvyo-storage-io` `devices_0096.rs`,
+      `library_0116.rs`, `acceptance_0096_tester.rs`; `curvyo-document-core` `acceptance_0097_tester.rs`,
+      `workspace_share_0095.rs`, `acceptance_0105_tester.rs`, `membership_0097.rs`;
+      `curvyo-app/src/devices.rs`; `frontend/tests/syncTransport.test.ts`, `endedRecord.test.ts`. The
+      `acceptance_*_tester.rs` suites are tester-written: **only the address string changes in them,
+      the PR text says so, and the lead agrees before it is done** (the spec itself changed; if a test
+      needs more than the string, stop and report). Criteria 125, 126, 6 (stays green).
+
+Commit 3: frontend helper, stored addresses, CSP
+
+- [ ] R4 `frontend/src/lib/openRelaySocket.ts`: the only place with `new WebSocket(`; it calls
+      `check_server_address` before it builds the socket and returns the refusal as a typed result (no
+      throw into the UI), so the five callers (`useDevices.ts`, `useCollaboration.ts` twice,
+      `backgroundWorkspace.ts`, `keyBackup.ts`) show the text; `perfProbe.ts` (development only) calls
+      the check too. Guard `frontend/tests/noDirectWebSocket.test.ts`: scans `frontend/src` for
+      `new WebSocket(` outside the helper (and `perfProbe.ts`), with a self-test that runs the same
+      scanner on a planted string (the tester plants one in a real file and sees the run fail). The typed
+      address field runs `normalize_server_address` (a bare `host:port` shows as `wss://`) and then the
+      check, with the text in the form. The browser's `curvyo.share-server` is read through the check (a
+      plain value is "needs a new address", never dialled). Vitest first. Criteria 125, 126, 127.
+- [ ] R5 (A-UI) "Change address…". My devices (`MyDevicesBlock.tsx`) and each affected workspace show once
+      "Not encrypted: this server's address must change" with the one action; it opens an address field
+      that accepts only a `wss://` (or loopback) address, checked on input, **then runs the same-cloud
+      room probe (below) and only if it succeeds** rewrites the server field of the device group and
+      of every workspace that named the same old address (desktop:
+      `devices/group.json` and each `.curvyo-workspace/share.json` through the host; browser:
+      `curvyo.share-server` and the group record) and nothing else. A pairing in progress ends (its
+      address is bound into CPace) with the usual retry text. Rooms, keys, members and local copies are
+      untouched: the test compares room ids, keyring and a document before and after and syncs with a
+      second device without re-pairing (the `0096` simulator with a loopback test relay; the plain old
+      address is the R3 fixture string). The app does not look the new address up (no `/.well-known` over
+      plain HTTP). The `group.json` server field stays a string: the implementer confirms no
+      `format_version` change, otherwise a golden. Strings in `curvyo-ui-core`. Vitest and ui-core string
+      tests first. Needs ux-notes (A-UI) and the one-line meaning (G-CUSTOMER). Criteria 126, 128.
+      **The room probe (ADR 7xv5 decision 4, same-cloud check; protocol 3, no relay, server or frame
+      change, so it ships in a0 before A6).** New `curvyo-sync-core/src/client/probe.rs`, sans-I/O,
+      one responsibility ("tells whether a server holds a room this device is a member of"), wasm
+      binding in `curvyo-editor-wasm`, socket opened by the frontend through `openRelaySocket` (after
+      `check_encrypted`). It sends exactly `Hello{PROTOCOL_VERSION, room, since_seq: u64::MAX,
+      identity}`, the `Proof`, one `Ping`, and **nothing else**: the type offers no way to encode a
+      `Keyring`, `Push`, `Snapshot` or claim frame, so it can never create a room. Verdict at the
+      `Pong`: `SameCloud` iff `Welcome` was seen and a `Keyring` frame carried an entry whose hash is
+      the hash of the genesis entry of the keyring the device stores for the room; `NotHeld` on
+      `Refused{NotAMember}`; `Removed` on `Refused{Removed}` (nothing rewritten); `NotCurvyo` on a
+      missing `Challenge`, a refusal `Protocol` or a close before it; the 30 s limit is the UI's.
+      Room: the group's, else the first workspace room of "Used by" whose keyring the device stores;
+      none stored: no probe (**Proposal**, nothing was uploaded, nothing can split). One proven room
+      covers the whole rewrite; the rewrite is all-or-nothing against the host's write errors only.
+      Tests first: (1) core unit: scripted relay transcripts for each verdict, and an assertion over
+      every frame the probe emits (only `Hello`, `Proof`, `Ping`); (2) the real `Relay` in the `0096`
+      simulator: relay A holds the room, relay B holds a different room and relay C is empty:
+      `SameCloud` on A, `NotHeld` on B and C, **C and B hold the same rooms and the same
+      `relay.room_ids()` after as before (no room created)**, a removed identity gets `Removed`, a
+      `since_seq: u64::MAX` probe receives no snapshot and no record (pins the Proposal); (3) the
+      socket-level test of `curvyo-sync-server` for a wrong server (an empty server answers
+      `Refused{NotAMember}` within a second and the data directory stays empty); (4) Vitest: nothing
+      is written on any verdict but `SameCloud` (spy on the host writes), nothing is sent to the old
+      plain address, an unreachable address and a 30 s silence write nothing, Cancel aborts the probe;
+      (5) criterion 128's two-server test in the acceptance task: the second server holds neither
+      room, nothing changes and no room is created there.
+- [ ] R6 Desktop CSP. `curvyo-app/tauri.conf.json` `csp`: `connect-src` loses the bare `ws:` and gets
+      `ws://localhost:* ws://127.0.0.1:* ws://[::1]:*` (`wss:` stays; `devCsp` is checked for the same).
+      Test first: a Rust test in `curvyo-app` parses the file and fails on a bare `ws:` or `http:`
+      source in `csp`. **Confirmation on the three webviews.** WebKitGTK is the one on this machine: the
+      tester launches the app (dev build, inspector on; no cargo build running next to it, RAM rule),
+      runs `new WebSocket('ws://192.168.1.20:8787')` and `new WebSocket('ws://127.0.0.1:8787')` in the
+      console and records the CSP violation and the allowed socket; this is the only webview that can be
+      confirmed here. **Cannot be confirmed here:** WebView2 (Windows) and WKWebView (macOS): a manual
+      checklist (the same two console lines) for the customer or the lead on a Windows and a macOS
+      machine before the PR merges; a Chromium run with the same policy in a response header is only a
+      stand-in for WebView2 (same engine, not the same embedder) and is labelled so. **Risk:** a webview
+      that does not honour a wildcard port would also block the loopback sockets; if any of the three
+      fails the check this commit is dropped from the PR and criterion 131 is carried by R4's source guard
+      alone (criterion 131's own fallback), and the PR text says so. Criterion 131.
+
+Commit 4: server rule, guide, notes, acceptance
+
+- [ ] R7 `curvyo-sync-server` listen default (ADR 7xv5 decision 5, Frage 4vp1), on today's flag and
+      environment (the config file comes in A8): `DEFAULT_LISTEN` becomes `127.0.0.1:8787` (Appendix A
+      row) and is used only when nothing is configured; an address given by `--listen` or the
+      environment is used as it is, loopback or not (`0.0.0.0`, `[::]` included): **no refusal, no exit
+      code 2, no `hop_encrypted_externally` flag or environment variable, no warning at start**. The
+      start output prints address and version and, until A8 knows `public_url`, "only this computer can
+      use this cloud". The same holds for `metrics.listen` in E2a. Tests first: no setting binds
+      `127.0.0.1:8787`; `--listen 0.0.0.0:<port>` and the environment variable bind where they say
+      (spawn test of the real binary, three starts in a row, no refusal and no warning on standard
+      error or output); a grep finds no `hop_encrypted_externally` in `curvyo-sync-server` or the guide;
+      "not reachable on the LAN" by default: bind on the default and connect to this host's non-loopback
+      address if it has one (skipped with the reason printed if not) and get a refusal from the
+      network. Server tests and files that bind `0.0.0.0` or take the old default are changed to
+      `127.0.0.1:0` (the implementer greps `curvyo-sync-server/tests`, the hand-built `Dockerfile`,
+      `docs/deploy-demo.md` and line 18 of `docs/guides/sync-server.md`). Criteria 1 (listen part), 129.
+- [ ] R8 Guide. `docs/guides/sync-server.md`: a first section "Upgrading from a plain LAN address" (the
+      loopback default and why; a Caddyfile of three lines for a LAN box on the same
+      host; `public_url` not needed yet; **in plain words: setting another listen address is the
+      operator's deliberate statement and the hop from proxy or ingress to the server is then the
+      operator's responsibility (same host or pod, a sidecar, a mesh with mTLS, an encrypted cluster
+      network), Curvyo cannot check it, and an observer on an unencrypted hop sees sealed room records
+      but cleartext HTTP with session cookies, OpenID callback parameters and relay tickets (security
+      document §12.3 X5)**; "Change
+      address…" on every device, rooms kept; "a typed `ws://` LAN address is refused"), the corrected
+      `--listen` row. The full proxy section comes in W7. Criteria 17 (upgrade note),
+      120.
+- [ ] R10 Notes and the security document. Dated "amended by ADR 7xv5" notes in ADR 0031 (decisions 2 and
+      11), ADR 0070 (decision 8b not built) and the check that ADR 49wc decision 5 reads "withdrawn";
+      `specs/0092` UX notes §2.1 and `specs/0096` ("plain `ws://` on the LAN ended by R-SYS-014, spec
+      yccg-cloud criteria 125 to 128"); `docs/requirements.md` R-SYS-014 (already in the tree, check
+      only). Security document §12: audit rows 1 to 5, 7 and 30 and the two bullets of 12.2 from Planned
+      to Built with file pointers; Appendix A rows for `NOT_ENCRYPTED_TEXT`, `DEFAULT_LISTEN` and the
+      three CSP sources; the changed sections named in the Review guide (criterion
+      123). Criteria 120, 123.
+- [ ] R9 Acceptance (tester, from the spec before reading the code): 125 (the table of at least 12
+      spellings through the typed field, an invite link, a pairing start and a restore; the
+      `/.well-known` and discovery entries are a2 and a3), 126 (a plain address planted in each of the
+      four places; app start, workspace open, pairing, sync, collaboration, key backup, background sync;
+      a planted `new WebSocket(` in a real file fails the guard; no socket and no lookup by the test
+      seams, not a packet capture), 127, 128 (before and after comparison; the browser path in one
+      Chromium run in the foreground, one agent), 129, 131 (WebKitGTK here; the two other webviews are the
+      manual checklist), 1 (listen part), 6 (the `0096` regression over `ws://127.0.0.1`). The PR's "What
+      changes in the demo" names the visible change for today's users first.
+
+### a1 A cloud that holds up against strangers (commits: 1 disk, 2 format, limits, protocol 4, 3 config and wiring, 4 acceptance and docs)
+
+Commit 1: room bytes on disk (behaviour-preserving, no criterion text changes)
+
+- [ ] A1 Room index. `curvyo-sync-core::relay::room` keeps per room the keyring, head numbers, size
+      and an index `(seq, kind, offset, length)` per live record and snapshot part (the `tag` column
+      comes in A4 as zero) instead of `Vec<StoredRecord>`; `Store::open` and `room_scan.rs` return
+      the index. Split `store.rs` (502 lines) into `store.rs` and `room_files.rs` (log read, keyring
+      replay); `RECORD_HEAD` moves, Appendix A row updated in the same commit. Tests first: in
+      `relay/room.rs` a property that a room restored from an index serves the same records as the
+      one that built it; a store test that a room with no connection holds only head numbers
+      (counted by a size-accounting function, not RSS); all current `relay_rules.rs`,
+      `workspace_relay.rs`, `sim_*` and server tests unchanged. Supports 10, 104; closes the memory
+      half of two debt entries.
+- [ ] A2 Serving from disk. `RelayOutput::SendStored { connection, room, ranges }` (name mine) that the
+      shell resolves by streaming from the file; current snapshot parts served from disk; a staging
+      ceiling per room (refuse the part with `Protocol`, closing "staging has no size limit"). Store
+      writes become two-phase (write, then update the index) so a failed write leaves memory as it
+      was (A6, criterion 16). Tests first: simulator catch-up with a multi-part snapshot byte-equal;
+      staged-bytes ceiling; a socket test with a 20 MB snapshot where the in-memory accounting stays
+      at head numbers.
+- [ ] A3 Bounded queues. `hub.rs`: per-connection outgoing queue 16 MiB by bytes, close with 1013
+      beyond it; inbound messages over 1 MiB share a 128 MiB budget in `server.rs`. Test first: a
+      reader that never drains while another room is busy; queued bytes stay below the bound and the
+      other connection is unaffected. Supports 10.
+
+Commit 2: data format, limits, protocol 4
+
+- [ ] A4 `data_dir.rs`, the marker only (ADR rz9m decision 1, 2026-12-09): `curvyo-data.toml`
+      (`format = n`; file name and current format are named constants, Appendix A). Absent with room
+      directories present means 1 and the start writes `format = 1` (a new file; **nothing else is
+      rewritten**); absent and empty is written as 1; a newer number is refused with the message of
+      rz9m decision 1 and nothing is opened; exclusive lock `<data>/lock` (1zr0 decision 7). No migration
+      and no `pre-migration/` in a1, and no change to the `log` record or the snapshot directories: the
+      tag column of A1's index is in memory only (zero) until C2.1 (format 4), and until then the relay
+      refuses a non-zero stream tag with `Refused{protocol}`. Fixture first: a data directory written by
+      the **current** `main` binary (built before this task touches the store) in
+      `curvyo-sync-server/tests/fixtures/data-dir-format-1/`. Tests first: the fixture opens; every file of
+      every room is byte-identical before and after the start except the new marker; every room keeps id,
+      keyring and records; a reconnecting `0096` client syncs unchanged; the start prints that the data
+      was opened as is; a directory with a higher number is refused; a second process is refused by the
+      lock; a kill between the lock and the marker restarts cleanly. The current format is a named
+      constant: it is 1 here and Q3 raises it to 2. Security document: E7 gets
+      `curvyo-data.toml` and `lock` as Built (the rest of E7's new layout stays Planned until b and c).
+      Criterion 14 (holds as written). Criterion 103 starts in C2.1.
+- [ ] A5 `relay::Limits` in `curvyo-sync-core` (pure; time and an opaque `Source` passed in):
+      unauthenticated 16 per source and 512 total with 10 s to admission; 30 failed proofs per
+      source per minute then a 60 s refusal; record bucket 100 per second, burst 1,000; all numbers
+      configurable, defaults named constants (Appendix A). Tests first: virtual-clock units, budgets
+      released on close, the 17th idle connection of one source refused while another source is
+      admitted, 30 bad proofs then refused for that source only. Criteria 8, 9, 10.
+- [ ] A6 Protocol 4, first frames. `PROTOCOL_VERSION` 4 (Appendix A row edited in the same commit);
+      `Nack{client_id, reason: rate | store}` and `RefusalReason::Rate`, sent only to protocol 4
+      clients (older get `Protocol` or a close); the client in `curvyo-sync-core::client::link`
+      falls back to 3 on `Refused{protocol}` before `Welcome` (R5's room probe sends
+      `PROTOCOL_VERSION` and takes the same fallback; its simulator test also runs against the
+      protocol 4 relay). A failed store write no longer stops
+      the hub: `StoreFailed` input, `Nack{store}`, room retried on the next write, reads served.
+      Frame numbers assigned and entered in security document E4. Goldens for every new frame in
+      `curvyo-sync-core/tests/fixtures`. Tests first: codec goldens, simulator with an old-protocol
+      relay, store failure in the simulator, a socket test on a read-only directory (server stays up
+      and serves reads). Criteria 9, 10, 16 (server).
+
+Commit 3: configuration, forwarded headers, wiring
+
+- [ ] A7 `forwarded.rs` (ADR 49wc decision 3): pure rule `client_address(peer, header, trusted)`:
+      the one header `X-Forwarded-For` is read only when the TCP peer is in `trusted_proxies`;
+      the address is the right-most entry that is not itself trusted (entries walked right to
+      left), else the peer when the header is missing or malformed; `Forwarded`, `X-Real-IP`,
+      `X-Forwarded-Proto`, `X-Forwarded-Host` are never read. Address or CIDR match for IPv4 and
+      IPv6 in std (about 80 lines, no new dependency). Tests first: table of cases (forged header
+      from an unlisted peer ignored, empty list trusts nothing, chain of two proxies, malformed
+      entry, IPv4-mapped IPv6, CIDR edges). Criterion 109.
+- [ ] A8 Config (1zr0 decision 4). `--config`, `CURVYO_SYNC_CONFIG`, TOML, every key also
+      `CURVYO_SYNC_<KEY>`, precedence flag, environment, file; process keys `listen` (default
+      `127.0.0.1:8787` when nothing is set; an explicit value from any source is used as it is, R7),
+      `public_url`, `trusted_proxies`, `name`,
+      `web`, `limits.*`, `log_level`, `discovery`; a secret only as `*_file`; unknown key refused.
+      `public_url`: absolute, scheme `http` or `https`, host and optional port, no path, parsed once
+      into a type that exposes "is https" (used by a2, b1). Start output: listen address and version, the
+      public URL or "no public URL: only this computer can use this cloud; login is off"; **(Proposal)** a warning when `public_url` is https and
+      `trusted_proxies` is empty ("every client is counted as the proxy's address; list the proxy in
+      trusted_proxies"), because with a proxy on loopback every client would otherwise share one source
+      address and one 16-socket budget (A5). `[[oidc]]` and `[[admin]]` tables are parsed in b1, not
+      here. Split `config.rs` into `config.rs` and `config_file.rs`. Tests first: precedence, unknown
+      key, `public_url` with a path or no host refused, start output lines, a command line with no
+      secret, R7's tests again with the address set by file, environment and flag (used as is, no refusal). Criteria 1, 100 (process
+      part), 129.
+- [ ] A9 Shell wiring. The client address from A7 enters `ToHub::Open`; the 10 s admission timer on
+      the hub tick; `/healthz` answers `ok` or 503 with no version or count (security document
+      discrepancy 5 closed). Tests first: the criterion 9 scenario with 200 idle sockets from one
+      address (the hub's CPU time via the existing `cpu_time` helper and the structural result,
+      never wall time), a hostile `X` sending anything but the challenge answer (no room data, no
+      "room exists" difference, closed in 10 s), forged `X-Forwarded-For` from an unlisted peer (a socket bound on `127.0.0.2`) does
+      not change which address is limited, and through a listed stand-in proxy it does. Criteria 8,
+      9, 109.
+
+Commit 4: acceptance and docs
+
+- [ ] A10 Acceptance (tester, from the spec, before reading the code): 1 (start lines; the loopback
+      default re-checked), 6 (the existing `acceptance_0096_tester.rs` suites over `ws://127.0.0.1` with
+      `A` and `B`), 8, 9, 10, 14 (the fixture directory of A4: rooms byte-identical except the marker,
+      "opened as is" printed), 15 (server side: marker strings searched in the data directory, the logs
+      and the cleartext WebSocket bytes at the server's loopback port; the `W` leg is a2), 16, 109, 112 (a
+      server started with no provider and no admin works as today).
+- [ ] A11 Docs. `docs/guides/sync-server.md` first part, after a0's upgrade section: first start, what
+      the server prints, the settings and where each lives (`listen`,
+      `public_url`, `trusted_proxies`, with `trusted_proxies = ["127.0.0.1/32"]` named as required
+      whenever a proxy runs on the same host or in the same pod), what the operator can and cannot see
+      (first version of the table); `docs/deploy-demo.md` second sentence; `technical-debt.md`: "The relay
+      holds staged and current snapshot parts in memory" closes, "file store allows one replica" loses
+      its memory half, "The relay has no TLS and lets anyone create a room" is reworded to "plain HTTP on
+      loopback by design (proxy, ADR 7xv5), quotas in a4, strangers in b2"; `specs/README.md` row and
+      the `Status` field of the spec at the PR (PO's file). Security document: §5.1 rows, E4, E7 (marker,
+      lock), Appendix A rows for every constant this PR added or changed. Criteria 17 (first part), 120,
+      123.
+
+### a2 Cloud in the browser behind your proxy (commits: 1 web and headers, 2 frontend, 3 proxy examples and harness, 4 docs and acceptance)
+
+- [ ] W1 `web.rs` (hand-written, no dependency, 1zr0 decision 3): `web` directory setting,
+      `version.txt` check with the one static notice on a missing or foreign version (relay keeps
+      working), path normalisation, no listing, the content-type table, `immutable` for hashed names
+      and `no-cache` for `index.html`, read from disk per request; `frontend` build writes
+      `version.txt` (build script step). Tests first: `..` and encoded traversal, symlink out of the
+      directory, unknown extension, mismatch notice, relay path `/` unchanged by a WebSocket upgrade.
+      Criteria 2, 3.
+- [ ] W2 `public_url.rs` rules and headers (49wc decisions 2, 4): CSP (`default-src 'self'`,
+      `script-src 'self' 'wasm-unsafe-eval'`, `connect-src 'self'`, `frame-ancestors 'none'`;
+      implementer lists any further source the build truly needs, never another origin),
+      `X-Content-Type-Options`, `Referrer-Policy`, `Strict-Transport-Security: max-age=31536000`
+      only when `public_url` is `https://`, never `includeSubDomains` or `preload`; no `Set-Cookie`
+      anywhere in slice a; `/.well-known/curvyo-cloud` answers `{name, protocols, login: off | optional | required, public_url?}`
+      (1zr0 decision 2, aligned on 2026-12-09).
+      Tests first: header table per mode, HSTS present or absent, a request to the port gets HTTP
+      and never TLS, well-known body golden. Criteria 2, 3, 4.
+- [ ] W3 (A-UI) Frontend on a cloud origin: the server address defaults to the page origin (`wss://` for
+      an https page; `ws://` only for the loopback hosts, decided by R1's `check_encrypted`, not by a
+      second rule); the `needs-tls` text is replaced by "This cloud needs https for browsers" with the
+      guide link when `!window.isSecureContext` (still possible when an operator's proxy serves the page
+      over plain HTTP on a LAN: the server cannot know); the app reads `/.well-known/curvyo-cloud` only
+      over https or loopback (R1 first); when it names a `public_url` different from the page origin the
+      app says to open the cloud at that address (CSP forbids connecting elsewhere; pairing binds the
+      address text). Edits in `useDevices.ts` (~line 1011) and `useSyncedWorkspaces.ts` (~line 650).
+      Criterion 3 audit: a test that the built `dist` holds no `http(s)://` URL to another origin, and one
+      Chromium run with the network log in the foreground (tester). Vitest first for the address rule and
+      the three texts. Criteria 2, 3, 7.
+- [ ] W4a Proxy example files, host-installed proxies, each a tested file (49wc decision 8), in
+      `docs/guides/proxy-examples/`. All keep the hop on loopback (server on `127.0.0.1:8787`,
+      `trusted_proxies = ["127.0.0.1/32"]`): nginx (upgrade headers, `proxy_http_version 1.1`, timeouts
+      300 s, `client_max_body_size 64m`, `X-Forwarded-For`); traefik v3 (file provider on the host,
+      router, entry point `forwardedHeaders.trustedIPs`); Caddy for a LAN box (`reverse_proxy
+      127.0.0.1:8787`, internal CA for a `.lan` name, ACME for public); and the container variant of
+      each: the proxy in the server's network namespace (`network_mode: "service:cloud"`; E1b ships the
+      full compose file with Caddy). A bridge-network compose file is **not** an example any more (49wc
+      decision 6). Each file is the one the harness uses. Criteria 2, 4, 109.
+- [ ] W4b Kubernetes example with the TLS sidecar (the recommended setup, Frage 4vp1; security document
+      §12.5 is the sketch; the tested files follow it; the config sets `listen = "127.0.0.1:8787"`
+      explicitly): Deployment (`replicas: 1`, `strategy: Recreate`,
+      `ReadWriteOnce` volume, server on `127.0.0.1:8787`, `nginx-unprivileged` sidecar on 8443 with
+      `ssl_protocols TLSv1.2 TLSv1.3` and the `default.conf` of §12.5, probes
+      `exec: curvyo-sync-server healthcheck`), a cert-manager `Certificate` from a cluster-internal CA
+      issuer, a Service to 8443, an ingress-nginx Ingress with `backend-protocol: "HTTPS"`,
+      `proxy-ssl-verify: "on"`, `proxy-ssl-secret`, `proxy-ssl-name`, `proxy-ssl-server-name` and the
+      timeout and body-size annotations, a NetworkPolicy admitting only the ingress controller, a
+      ConfigMap for the config (`trusted_proxies` = `127.0.0.1/32` and the ingress pod range) and the
+      client secret as a mounted file. The guide's notes: certificate renewal (nginx reads the Secret at
+      start: a rollout or a reloader), a mesh with mTLS or an encrypted CNI as the alternative with
+      an explicit non-loopback `listen` (the operator's responsibility, said in plain words, X5),
+      Prometheus through a second sidecar port. Criteria 2, 4, 109.
+- [ ] W5 Proxy harness. A test client (`curvyo-sync-server/tests/proxy/`) that, through a given
+      https address, loads the web app (checks `isSecureContext` in a Chromium step done by the
+      tester, otherwise the headers), opens `wss://` and runs the real protocol: a genesis, a push
+      of a message just under `MAX_MESSAGE_LEN` (64 MiB minus the frame head; a message of exactly
+      64 MiB is refused by design, open point 6), a second connection receiving it, a 10-minute
+      idle session kept alive by `Ping`, and the forwarded-address check (two source addresses on
+      loopback `127.0.0.2` and `127.0.0.3`: 16 idle sockets from the first saturate only that source
+      through the proxy, the second is admitted). CI: `.github/workflows/proxy-examples.yml`,
+      nightly profile, runs nginx, traefik and Caddy as containers in the server's network namespace on the
+      runner and the Kubernetes example (ingress-nginx, cert-manager, the sidecar) on `kind`; **none of this can run on this machine** (see test environment); the gate keeps a
+      parse or lint check of each file. Criteria 2, 109, and the plan rule that 49wc decision 8 is
+      tested, not just written.
+- [ ] W6 Acceptance (tester): 2 (every example, by the harness plus one browser per example by hand:
+      secure context, `crypto.subtle`, `wss` sync; **and the machine's plain LAN address answers nothing**),
+      3, 4 (also: a TLS handshake to the server's port gets no TLS answer), 7 (`0096` criteria 33 to 40 on the
+      server's origin), 15 (`W` leg: capture at the cleartext port behind the proxy; a capture of
+      TLS bytes proves nothing, so the test records at the plain port or runs the Chromium journey
+      against the plain port on localhost, and says so).
+- [ ] W7 Docs: the guide's proxy section (the host examples and the Kubernetes sidecar with their
+      trade-offs, the loopback default and the operator's responsibility for the hop (49wc decision 6, criterion 129),
+      forwarded headers and `trusted_proxies`, cookie flags and HSTS advice for the day accounts exist,
+      why a browser or an app on another computer needs the proxy and `public_url`, the
+      `http://localhost` exception); hand-built `Dockerfile` copies the web directory; debt entry "The
+      cloud's proxy-to-server hop is plain HTTP" rewritten ("loopback by default; an address the operator
+      binds on purpose makes the hop's encryption his responsibility, X5"); security document C17, §6 proxy rows and §12.4 rows 6,
+      8 and 10 moved from "Planned" to Built where the guide's rules are tested, `public_url` constants in
+      Appendix A. Criteria 17, 120.
+
+### a3 Desktop finds the cloud (commits: 1 move, 2 server and app, 3 UI and acceptance)
+
+- [ ] N1 (refactorer, Haiku) Move the Avahi advertise and browse code of
+      `curvyo-connector-io::avahi` and the generic label and TXT helpers of
+      `curvyo-connector-core::dns_sd` into **new crate `curvyo-dnssd-io`** (49wc decision 10; doc
+      comment "It announces and finds DNS-SD services through Avahi."; dependency `zbus`, locked;
+      service type a parameter). Updates: workspace members, `deny.toml` AGPL first-party exception
+      (as `curvyo-sync-server`), the `dependency-edges` job of `ci.yml` (today it asserts exactly two
+      edges for `sync-server`; it becomes crypto-core, sync-core, dnssd-io, and later account-core),
+      Renovate `zbus` group. The connector's own tests and the fake-Avahi test bus move with the
+      code and stay green; no behaviour change.
+- [ ] N2 Server announce: `discovery` setting (default on) and **only when `public_url` is set** (a cloud
+      without one announces nothing and never its plain port); `_curvyo-cloud._tcp`, the port of the
+      public URL, TXT exactly `txtvers`, `proto`, `name`, `url`; one `advertise-unavailable` log line
+      without D-Bus; console prints the address. Tests first: the fake Avahi bus asserts type, port, TXT
+      keys and nothing else (no machine, user or document), with and without `public_url`. Exception X2
+      is confirmed by the customer (2026-12-09). Criteria 5, 130.
+- [ ] N3 (A-UI) App list and confirm: `curvyo-app` browse command through `curvyo-dnssd-io` (listed within
+      10 s on Linux), "Connect to a Curvyo cloud" list showing name and https address; the confirm shows
+      name and address. There is no plain-link notice (a plain link is refused by R1). On confirm and not
+      before (R-SYS-007) the host reads `https://<public url>/.well-known/curvyo-cloud` (R1's check first:
+      https or loopback only) and, when it names a different `public_url`, uses that and says so. The app
+      does **not** move a stored LAN `ws://` address by discovery: that is "Change address…" (R5, ADR 7xv5
+      decision 4). Where discovery does not exist the list says so and the address is typed. Tests first:
+      Vitest for list states and confirm text, `curvyo-ui-core` strings, a counting server that sees no
+      connection before the confirm and no plain request ever. Criterion 5.
+- [ ] N4 (A-UI) The web app's "Connect a device" page shows the cloud's address with a QR code drawn by
+      the frontend (**open: a small permissive npm package or about 300 lines of own encoder;
+      licence check before choosing**); `design-system.md` rows. Criterion 5.
+- [ ] N5 Acceptance (tester): 5 (listing time, announce content including `url`, nothing before the
+      confirm, public URL taken over, no plain request), 130 (browse with and without `public_url`, every
+      field listed), 6 with `A` and `B` connecting by discovery and by
+      address; the guide's discovery section; the container limits written down (host D-Bus and
+      host networking; off in Kubernetes). Windows and macOS rows are a manual checklist.
+
+### a4 Room full and delete from server (commits: 1 quota and delete in the relay, 2 admin and client, 3 UI and docs)
+
+- [ ] Q1 Quotas in `relay::Limits`: room bytes on disk (keyring, log, snapshots), room quota 2 GB,
+      instance total unset; `Nack{full}`; a snapshot upload admitted while the room after swap and
+      prune is no larger (a full room can compact); `Usage{used, quota}` after `Welcome` and on
+      change at most once a minute; a raised quota resumes without re-pairing. Tests first:
+      simulator at the quota, others keep syncing what fits, nothing stored is lost, a compaction in
+      a full room is admitted, a raised quota resumes. Criterion 11.
+- [ ] Q2 Instance settings store. **Gap, resolved as a Proposal:** 1zr0 decision 4 puts instance
+      settings in the data directory, k68q puts them in `accounts/accounts.json`, and no accounts
+      store exists before b. **(Proposal)** create `curvyo-account-core` now with only the
+      `InstanceSettings` record and the `accounts.json` codec (`format = 1`, golden file, empty
+      accounts list), and the server's `accounts_store.rs` writing it (temp, `fsync`, rename,
+      directory `fsync`). b1 adds accounts and sessions to the same file with no move and no
+      migration. The crate is authorised by 1zr0; it builds for `wasm32` and `getrandom` is on its
+      ban list from the first commit. Alternative if the architect objects: `settings.json` now and a
+      move in b1. Test first: round trip, golden, a quota survives a restart. Criterion 11.
+- [ ] Q3 `DeleteRoom{signature}` over `"curvyo-delete-room-v1" ‖ room ‖ nonce` by a current admin of
+      the room; tombstone `<data>/tombstones/<room hex>`; `Refused{deleted}` to every connection; a
+      later `Hello` or genesis for the id refused; the directory removed at once. New
+      `relay/delete.rs`, `StoreOp::Delete`. Tests first: admin deletes, non-admin refused, replayed
+      signature on a new connection refused (nonce), a stranger who knows the id cannot re-create
+      it, the directory is empty of keyring, log and snapshot. Criterion 12. Security document:
+      `curvyo-delete-room-v1` and tombstones to Built. **Data format 2** (ADR rz9m decision 1,
+      2026-12-09): this task raises the current format constant to 2; the start migrates 1 to 2 under
+      the lock, rewriting, copying and adding nothing (`tombstones/` is created at the first deletion),
+      writes the number last and prints what it did. Tests first: A4's format-1 fixture migrates to 2
+      byte-identical apart from the marker; a directory of format 3 is refused; a tombstone written
+      under 2 survives a restart; the `tombstones/` directory exists only after a deletion.
+- [ ] Q4 `admin_socket.rs`: `<data>/admin.sock` mode `0600` and `curvyo-sync-server admin rooms |
+      delete-room <id> --confirm <id> | settings`; `rooms` lists id, size, record count, device
+      count, last activity only. Tests first: no output contains a name or content marker; mode
+      `0600`; a confirm mismatch refuses. Criteria 12, 13.
+- [ ] Q5 (A-UI) Client and UI: the client handles `Usage`, `Nack{full | rate | store}` and
+      `Refused{deleted}` in `curvyo-sync-core::client` and the `curvyo-editor-wasm` glue; texts in
+      `curvyo-ui-core`; the Sync block's "<used> of <quota>" line and the 90 and 100 percent
+      messages (the count only, no verbose hint labels); "Delete from server" in
+      `MyDevicesBlock.tsx` for a device-group admin with the confirm naming what is deleted and what
+      stays; "Deleted on the server" on next connect with the local copy kept and share-again as a
+      new room; "the server cannot store". Tests first: ui-core string tests, Vitest for the states,
+      a wasm test with the simulator for the deleted state. Criteria 11, 12, 16 (app).
+- [ ] Q6 Acceptance (tester): 11, 12, 13, 16, and 17 against the finished guide (quota, deletion and
+      admin command parts); debt entry closes its quota half.
+
+## Slices b to e at task level
+
+Each sub-slice gets its detailed pass (files, tests first, commit plan) when it starts. All `-core`
+crates build for `wasm32-unknown-unknown`.
+
+### Slice b: accounts by OpenID Connect (G-SEC before b1, b2, b4)
+
+**b1 Sign in with your OpenID provider**
+- B1.0 Data directory format 3 (rz9m decision 1): `accounts/` joins the layout; migration 2 to 3 rewrites
+  and copies nothing, writes the number last under the lock and prints what it did, so that a slice-a
+  binary refuses a directory whose rooms may need a login. Tests first: A4's format-1 fixture migrates
+  to 3 byte-identical apart from the marker and `accounts/`; a slice-a binary refuses the result. Criterion
+  14 (still "opened as is").
+- B1.1 `curvyo-account-core` (adds to Q2): account, session and link records and codec
+  (`accounts.json`, `sessions.json`, goldens); session lifetimes (idle 7 d, absolute 30 d, admin
+  window 12 h, as named constants); sign-in throttle (30 starts per minute, then 2^(n−50) s for
+  failed callbacks, at most 15 minutes); the admin rule over `[[admin]]` names (subject, or group
+  value in the configured claim; recomputed at every sign-in; a removed subject loses rights at
+  the next restart, so rights are never trusted from a stored `admin_until` alone); the parts that
+  stay ours (k68q decision 8 items 2 to 8: transaction record, callback checks, `iat` and
+  `auth_time` windows, `sub` length, claims mapping, `email_domain` only on `email_verified`,
+  `allow_group`, display name rule, JWKS refresh rule). Pure with passed-in time and entropy; no
+  `openidconnect`, no `getrandom`. Tests first: one case per rule. Criteria 22 (ours), 23, 24, 26,
+  27, 38, 111.
+- B1.2 Config `[[oidc]]` and `[[admin]]` (k68q decisions 2, 3) in `config_file.rs`; client secret
+  only as `client_secret_file`; the login gate: login is refused unless `public_url` is `https://`
+  (a config with providers and a non-https or missing `public_url` starts with login off and says
+  why; provider discovery failing logs and does not stop the server); "no admin named" printed;
+  login off needs no provider and shows no error. Tests first: every combination of provider,
+  `public_url` and admin list; an `http` issuer is accepted only for a loopback host through
+  `is_loopback_host` (R1), https otherwise (k68q decision 2). Criteria 4 (refusal half), 110, 111, 112.
+- B1.3 `oidc.rs` on the `openidconnect` crate (Frage qe0w B, ADR k68q decision 8): the exact feature
+  set (`default-features = false`), the HTTP closure on our `ureq` 3 agent (native roots, 10 s per
+  call, 1 MiB cap, redirects off) run on `spawn_blocking`, `set_allowed_algs([RS256, ES256])`, key
+  filter (RSA at least 2,048 bits, EC only P-256), `state`, `nonce` and verifier made from our
+  entropy (the crate's `new_random` helpers unused), S256 only, `set_time_fn`, `iat` and
+  `auth_time` verifier fns, redirect URI exactly `<public_url>/api/oidc/callback`. **Dependency
+  PR text:** re-resolve the delta (33 new crates and three second majors, all licences listed; the
+  implementer's re-resolution is the final list), `cargo deny` with the **new ignore of
+  RUSTSEC-2023-0071** and the comment of k68q decision 8, the debt entry "`openidconnect` pulls
+  `rsa` 0.9 under a `cargo deny` ignore" and the **release block**: a script
+  `scripts/check_release_blockers.py` that fails while `deny.toml` still names that advisory,
+  wired into every release workflow that exists at that time (implementer checks `.github/workflows`;
+  e1's workflow includes it). Criteria 22, 25, 107 (the new exception).
+- B1.4 `accounts_store.rs` (one owning task), sessions, `api.rs`: `/api/oidc/start`, `/callback`,
+  `/api/me`, sign out, sign out everywhere; cookies `__Host-curvyo-session` (`HttpOnly; Secure;
+  SameSite=Strict; Path=/`, no `Domain`) and `__Host-curvyo-oidc` (`SameSite=Lax`), names as
+  constants; CSRF rule (JSON content type plus `Origin` equal to `public_url`, or a bearer); the
+  same 404 for an unknown `/api` path and an admin path asked by a non-admin; throttling wired to
+  the A7 address; `audit.log` (append and sync, no token, code or claim value); no cookie route
+  answers when `public_url` is not https. Tests first: raw HTTP for each rule, a grep of data
+  directory, logs and audit log for the tokens and codes of the run, the 50-failures scenario.
+  Criteria 4, 26, 27, 37, 38, 39.
+- B1.5 Admin socket `identities` (last 20 refused sign-ins of 24 h, memory only), `accounts`;
+  accounts created at first sign-in by the three rules of k68q decision 4 (named admin, "create on
+  first login" on, or "Allow" pressed in the b2 admin view). Criteria 24, 111.
+- B1.6 The test provider (see environment) and the acceptance cases, one per bad token, plus
+  provider unreachable (no hang beyond 10 s, signed-in devices keep syncing, login works again
+  without restart), two providers with the same e-mail giving two accounts, an unverified e-mail
+  never matching; the OpenID Foundation Basic RP plan once by the lead or tester where the suite
+  can run (cannot here). Sign-in through each of the four proxy examples re-runs the W5 harness with
+  a cookie-flag check. Criteria 22 to 25, 27.
+- B1.7 (B-UI) Sign-in page ("Sign in with <provider>", "<provider> is not reachable", "ask your
+  cloud admin"), account page (sign out, sign out everywhere, "you are still signed in at
+  <provider>"); no admin page yet. Criteria 22 to 25.
+- B1.8 Docs and acceptance notes: guide sections (naming the first admin before first start,
+  `identities` to learn a subject, the group-claim form and the two documented providers' settings,
+  OpenID setup for Keycloak and Authentik once run by hand, what the server knows about an
+  account, forgotten admin or provider gone: login off by `admin settings`, tested); ADR 0007 and
+  0004 §10 amendment notes, R-SYS-012 wording; security document P2, P4, P5, E7 account files,
+  §7 to Built, Appendix A rows; debt entries "A sign-out or group change at the OpenID provider
+  reaches the cloud only when the session ends". Criterion 43 (part).
+
+**b2 Require a login, link your devices**
+- B2.1 Protocol 4: `Ticket{bytes}`, `Link`, reasons `login-required`, `account-disabled`, `linked`,
+  `deleted` in `curvyo-sync-core`; admission policy as an input to the relay core (pure, account
+  logic stays out): login-required admits a ticketed enabled account, or an unlinked room during the
+  grace; a room linked to a disabled account answers `account-disabled`; the hub closes an
+  account's ticketed connections and its rooms' connections within 1 s; a protocol 3 `Hello` to a
+  login-required cloud gets `Refused{protocol}`; goldens. Tests first in the simulator with a fake
+  policy, then sockets. Criteria 21, 29, 34, 41.
+- B2.2 `POST /api/ticket` (cookie or bearer), tickets single use, 60 s, SHA-256 in memory, issued
+  only through an https `public_url`. Criteria 29, 37.
+- B2.3 Instance settings (login required, grace end, create on first login, quotas) in the Q2 store,
+  admin socket `settings` and `/api/admin/*`: users list (provider name, created, last sign-in,
+  rooms, bytes), quota per account, enable, disable, delete (typed name), "Allow" of a refused
+  sign-in, counts of unlinked groups and rooms before the switch, "configure an OpenID provider
+  first" refusal; providers and admins shown read only. Tests first: the 404 rule, no admin
+  function for a regular user. Criteria 21, 28, 29, 35, 37, 110.
+- B2.4 Link: client sends `Link` on the device-group room once "Link to my account" is chosen and
+  then on every room where the device is admin; a second account is refused `linked`. Criterion 30.
+- B2.5 Deletion: admin deletion and self-deletion delete the account's linked rooms (tombstones from
+  Q3), sessions and backup links; self-deletion needs a fresh provider sign-in (`prompt=login`,
+  `max_age=0`, `auth_time` within 300 s). The disable warning names, per affected shared room,
+  its id, size and member count; **the server cannot name makers or workspaces** (they are sealed;
+  criterion 34's wording, open point 1). Criteria 21, 34, 35, 36.
+- B2.6 (B-UI) Admin view, the switch with counts and grace, "Link to my account" and its sentence,
+  "Sign in again" when a session ends while syncing (workspaces keep working locally), the refusal
+  texts including "this cloud requires a newer Curvyo". Criteria 28 to 30, 34 to 36, 41, 42.
+- B2.7 Docs and acceptance: the 0096 regression with login off (28), the login-required scenario,
+  ADR zway, ADR 0031 notes (admission, room creation), debt "anyone creates a room" closes for
+  login-required clouds; security document links, tickets, §6. Criterion 43 (part).
+
+**b3 Sign in from the desktop app**
+- B3.1 Server `/api/oidc/start?app=<port>&challenge=<S256>` and the one-time code redeemed with the
+  verifier (60 s) for a session of kind `app` (RFC 8252 section 7.3). Tests first with the test
+  provider. Criterion 40.
+- B3.2 `curvyo-app` host: opens the system browser, listens on `127.0.0.1` (exception X1) on a free port for one request,
+  redeems the code, stores the bearer in the credential store and sends it only in `Authorization`;
+  no token in any log (a log-capture test). HTTP client edge in `curvyo-app` (`ureq` is locked).
+  Criterion 40.
+- B3.3 (B-UI) Account page lists sessions and revokes one; docs. Criterion 40, 43 (part).
+
+**b4 Restore my devices**
+- B4.1 `curvyo-crypto-core::backup`: recovery-code derivation (128 bits, 26 Crockford characters,
+  HKDF salt `curvyo-recovery-v1`, infos `identity`, `wrap`, `id`, `write`), vectors; constants named
+  for the check. Criterion 31.
+- B4.2 `curvyo-sync-core` and `curvyo-document-core`: restore steps (read the record, connect as the
+  recovery identity, `AddMember` of the new device, `reconcile`, forget keys), "New recovery code"
+  rotation, the optional devices-list field `recovery: true` (readers ignore it; implementer
+  confirms `format_version` stays 1); simulator tests including a server with the whole data
+  directory but no code. Criteria 31, 33, 34.
+- B4.3 `BackupLink` frame, the account's backup list, deletion with the account; passkey backup
+  stored under the account in addition to the anonymous id. Criterion 33.
+- B4.4 (B-UI) "Make a recovery code", "Restore my devices", the honest unlock text, "Start over with
+  an empty cloud space" behind its confirm, "Recovery code" row. Criteria 31, 32.
+- B4.5 Docs; debt "No key recovery for encrypted cloud sync" rewritten; security document P1 and the
+  recovery labels to Built.
+
+### Slice c: cloud documents in the browser (needs Frage bk1e answered A, done; a pairing or b4)
+
+**c1 Workspaces in the cloud list**
+- C1.1 `curvyo-document-core`: list replica registers `modified`, `bytes`, `pages`, `thumb` per
+  document node, `devices_list` `workspaces.<id>` fields; version stays 1 if readers ignore unknown
+  registers (implementer confirms, else 2 with a golden). Tests first: concurrent writes of two
+  devices keep both. Criteria 45, 56.
+- C1.2 A browser starts a device group and a workspace with no desktop (`curvyo-editor-wasm`,
+  `browserWorkspaces.ts`, `useWorkspace.ts`). Criterion 44. **Open: whether a browser can found a
+  group today (open point 4).**
+- C1.3 (C-UI) File tab list, sections per cloud, desktop shows the same list next to local
+  workspaces, no list without a cloud. Criteria 45, 61, 62, 66.
+- C1.4 Save into the cloud workspace with offline queue, "Download a copy" unchanged, used and total
+  line from a4, a removed device cannot read the index, a shared workspace appears after joining.
+  Criteria 51, 57, 58, 60, 63 (list).
+
+**c2 Open one document, thumbnails**
+- C2.1 Protocol: `tag` on records, `Hello.streams`, `Fetch`, per-stream snapshots, tagged room mode
+  (a protocol 3 `Hello` refused `protocol`), `snapshot_due` per stream, `BlobPut`/`BlobGet`, file
+  compaction of `log` over half pruned, per-stream directories and `blobs/`. **Data format 4**
+  (rz9m decision 1): migration 3 to 4 under the lock rewrites each room's `log` with zero tags and moves
+  its snapshot parts into the zero-tag stream directory, copies every file it rewrites to
+  `pre-migration/3-to-4/` first, lists the files it adds, writes the number last and prints what it did;
+  a format 1 directory runs 1 to 2, 2 to 3 and 3 to 4 in order; the guide shows the downgrade commands
+  (`tombstones/` is format 2's and stays as it is). Goldens per frame,
+  simulator tests, data-dir fixtures with a tagged room and of formats 2 and 3, security document labels
+  `curvyo-stream-tag-v1`. Riskiest task of c. Criteria 47, 55, 56, 103.
+- C2.2 Client and glue: subscribe by tag on open, progress and cancel, assets with their stream.
+  Criterion 47.
+- C2.3 Thumbnails (112 x 80 PNG at most 16 KiB, sealed blob, placeholder first, fetch for rows near
+  the view). Criteria 46, 48, 64, 65.
+- C2.4 Browser cache: LRU within 500 MB, "on this device", "not available offline", "Keep on this
+  device", cap in the Sync block. Criteria 52, 53.
+- C2.5 Site data cleared, then sign in and unlock restores everything; the marker test across data
+  directory, logs, metrics, admin view and capture. Criteria 54, 55.
+
+**c3 Recent**
+- C3.1 `curvyo-document-core::recent_list` (Loro map, `format_version = 1`, golden). Criteria 49, 50.
+- C3.2 Writes at most once a minute per document, keep 50, show 12, Remove, Clear, off per device
+  group; a shared workspace's opening stays private. Criteria 49, 50, 63.
+- C3.3 (C-UI) Recent on web and desktop. Criteria 49, 61.
+- C3.4 Pages demo against a cloud with login not required; `deploy-demo.md`; the sentences of specs
+  `0051` and `0001` edited in this PR (the customer's decision). Criterion 59.
+
+### Slice d: the machine connector through the cloud (G-SEC before d2)
+
+**The proof that a started job completes (criteria 113 to 119, ADR m3wr decision 7).** One harness,
+two halves. **Harness:** `curvyo-connector-io/tests/job_completes.rs` (LAN, d1) and
+`job_completes_cloud.rs` (cloud, d2). The connector hub already takes the clock as a parameter
+(`handle_message(.., now: Instant)`), so the tests drive it with a virtual `Instant` and a
+`FakeController` (`src/fake_controller.rs`: a pure controller streaming at a steady pace, optional
+alarm at a line); the cloud half uses a real in-process relay (the `curvyo-sync-server` library on a
+loopback port) and real sockets between steps, while the job advances only with the virtual clock,
+so disturbances in real time never change what the job does and no test reads wall time. **Method:**
+a golden run with no disturbance records the controller's event stream (lines in order with their
+virtual times); each case injects one disturbance mid-job, runs to the end and asserts the stream
+equals the golden one exactly (same lines, same pace) and the job log names "finished". The matrix
+(ID is ADR m3wr's):
+
+| Disturbance (criterion 114 list) | J | LAN (d1) | Cloud (d2) | Extra assertion |
+|---|---|---|---|---|
+| client's network lost | J2 | D1g | D2h | on return `Status` shows the true line and percent (117) |
+| cloud link lost | J1 | n/a | D2h | the connector reconnects (1 to 60 s, test shortens), channels gone, job on |
+| OpenID provider gone | J4 | n/a | D2h (needs b1 test provider) | relay and open channels unaffected |
+| cloud restarted or upgraded | J3 | n/a | D2h | relay closes 1012, new relay on the same data directory, owner reaches `K` without re-enrolling, Stop and Pause work (116) |
+| starting device's token or session expired | J4 | D1g (90-day token expired at an injected clock) | D2h (ticket and session expired in the relay's clock) | no open connection closed for expiry; a reconnect is refused until renewed |
+| starting device removed or account disabled | J5 | D1g (`Hub::revoke`) | D2h (keyring removal, admin-socket disable) | that side's channels close within the rule, later commands refused, job runs; sender's unstarted jobs lose "run next" if that flag exists (verify) |
+| credentials rotated | J12 | D1g | D2h | connections close, job unchanged |
+| slot or rate limits hit | J7, J13 | D1g | D2h | no existing connection closed; Stop and Pause pass first (88) |
+| keyring entries learnt mid-job | J8 | n/a | D2e | channels close, never the job |
+| clock stepped | J14 | D1g (wall-clock step; a source guard test that no job path reads `SystemTime`) | n/a | the stream is unchanged |
+| log or job-store write fails | J11 | D1g (failing writer injected for `admin.log`, `jobs.log`, `job_store`) | n/a | nothing reaches the machine; reported on the terminal; `log verify` reports a broken chain, never blocks |
+| first termination signal while a job runs or is paused (124) | J9 | D1h4 (real binary, fake controller) | D2h (the signal arrives while the job runs through a channel) | the stream equals the golden run, the job completes, then the connector exits; Pause, Resume, Stop and status work on every path meanwhile; a second signal stops it safely |
+| configuration change, update or a `Shutdown` over the API | J9, J10 | D1g | D2h ("cloud only", cloud room, enrolment change) | refused "a job is running", works after the end; status, Stop, Pause, log still work (118) |
+| power loss of the host | J16 | D1g (restore) | n/a | comes back **interrupted**, nothing starts by itself, restart-from-line offered |
+
+Also in the matrix: 113 (the whole job on `K` and verified before the first line goes out: the
+transfer cut at 50 percent and one byte changed both refuse with a named reason and the controller
+receives nothing; LAN in D1g, through the channel in D2h, where a byte flipped in transit is an AEAD
+failure that tears the channel down and a changed hash on the sender side is the `Assembly::finish`
+refusal), 115 (Stop, Pause and emergency stop from an authorised owner connection after reconnect,
+through the cloud and on the LAN, refused for a removed or expired connection), 119 (the end reason
+in the job log for: program end, Stop, controller alarm at a line, controller link lost, and that no
+cloud, app or token event is ever a reason; `job_log.rs` names a failure reason today, the others are
+verified and added if missing).
+
+**Termination signals (criterion 124, ADR m3wr J9 and J16, decided 2026-12-09): no longer a gap.** The
+first SIGTERM or SIGINT does not stop a running or paused job: the connector logs "Exit requested:
+finishing <job> first; send the signal again to stop it now", refuses `SubmitJob` and the `Start` of any
+other job with "The connector exits after this job", does not run "run next automatically", keeps Pause,
+Resume, Stop and status on every path (LAN, cloud, `curvyoctl`, the terminal), and exits when the job
+ends; with no job it exits at once; a go-to-point (Focusing, Pulsing) is a held move and stops at once.
+A second signal is today's safe stop (`stop_for_exit`, written interrupted at its line, `EXIT_STOP`
+6 s). The unit file gets `TimeoutStopSec=infinity`. A job is **never resumed automatically**:
+`Restart=on-failure` stays (a crash restores the list), and the restored job is "interrupted" and
+nothing is sent (D1g's J16 case, asserted again in D1h4). The architect checked feasibility against the
+code (m3wr J9): `signals.rs` takes the first signal only, `main.rs` calls `stop_for_exit` at once and the
+hub has no "exit after the job" flag; D1h1 and D1h2 change exactly those three places. SIGKILL, the
+out-of-memory killer, power loss and the last step of a forced shutdown still cut a job: documented,
+debt entry "SIGKILL, power loss and a forced shutdown cut a running job" replaces "A service restart of
+the connector host stops a running job".
+
+**d1 Hardened connector and the LAN proof**
+- D1a Slots count authenticated connections only; unauthenticated 2 per source and 16 total, closed
+  after 10 s; the eighth authenticated slot kept for an owner (`curvyo-connector-io/src/server.rs`,
+  `clients.rs`). Test first: 100 idle sockets, then an authenticated client within 2 s (structural,
+  not wall). Criterion 78.
+- D1b Secret files `0600`, directory `0700`, owned by the service user; no secret in arguments,
+  environment or logs (a test lists them). Criterion 79.
+- D1c Token expiry 90 days, renewal after 45 (`TokenRenewed`), expiry checked at `Auth` only,
+  `clients.json` format 3 with golden file, "Rotate credentials" (new TLS key, tokens invalidated,
+  allowed mid-job), `curvyoctl rotate`. Constants named for the check. Criterion 80.
+- D1d Hash-chained `admin.log` and `jobs.log` (header line with a 16-byte file id, last field the
+  SHA-256 of the previous line), `curvyoctl log verify`, failed pairings and refusals logged, head
+  hash kept for owner apps. Goldens. Criterion 81.
+- D1e `curvyoctl` enrol (finishes in d2), owner, rotate, `log verify`. Criteria 89 (part), 94 (LAN:
+  oversized, truncated, bad frames).
+- D1f Whole-job check before `Start` on both paths: verify that `check_whole` and `Assembly::finish`
+  already cover size, bytes and hash; "parses within the machine's limits" (criterion 113) goes
+  beyond today's checks (adrs.md says reword or add): if the PO keeps the words, add a check against
+  the job-list limits of `0132` before the job is held. Criterion 113.
+- D1g The LAN half of the matrix above (the harness lives here). Criteria 113 to 119 (LAN side), 82
+  (LAN client disconnect).
+- D1h1 Core and hub: `curvyo-connector-core` gets one switch (an "exit after the job" state) that refuses
+  new starts and `SubmitJob` with "The connector exits after this job" and skips `run_next`, unit-tested
+  there (pure); the hub (`hub/exit.rs`) gets the flag next to `frozen`, `would_stop` consults it and the
+  job end reports it. Test first in core, then in the hub with the virtual `Instant`. Criterion 124 (a).
+- D1h2 Signals and process: `signals.rs` forwards every signal as an event (the handler is installed and
+  swallows later ones today); `main.rs` waits on its exit channel for "job ended" or a second signal
+  instead of calling `stop_for_exit` at once, logs the "Exit requested" line and runs today's safe stop on
+  the second signal. Test first: a unit test of the event sequence with a fake signal source. Criterion
+  124 (a), (b).
+- D1h3 Unit file and guide: `curvyo-connector-server/dist/curvyo-connector.service` gets
+  `TimeoutStopSec=infinity` (`KillMode` default, `Restart=on-failure` kept); a test reads the file and
+  asserts the line; `systemd-analyze verify` on it in the local check; the connector guide says what
+  `systemctl stop` and `restart` do now, the host's limit for a reboot (30 minutes through
+  `poweroff.target`'s `JobTimeoutSec`, then the second signal), the exclusion from `needrestart` and
+  unattended restarts, and the SIGKILL and power-loss limit; the debt entry is replaced. **Named manual
+  check M-SYS (cannot run here, this machine is Arch):** on Debian and on Raspberry Pi OS run
+  `systemctl show poweroff.target reboot.target -p JobTimeoutUSec -p JobTimeoutAction` and
+  `systemd-analyze verify` on the unit, and write both values into the guide; the lead or the customer
+  does it on a Pi. Until done the guide says "confirmed on: not yet" and the PR reports criterion 124 (c)
+  as not tested. Criterion 124 (c), (d).
+- D1h4 The signal test (tester, tests first from criterion 124) on the real `curvyo-connector-server`
+  binary with the fake controller (virtual GRBL): a first SIGTERM mid-job leaves the received stream
+  identical to the golden run, the job completes and then the process exits; a second SIGTERM stops it
+  safely (log "interrupted" at its line, Stop sent, exit within `EXIT_STOP`); SIGINT behaves the same; a
+  paused job counts as running; a go-to-point stops at once; with no job the exit is immediate; after the
+  first signal `SubmitJob` and another `Start` are refused with the text, "run next" does not run, and
+  Pause, Resume, Stop and status work from the LAN client and from `curvyoctl`; a restart after SIGKILL
+  shows the job "interrupted" and sends nothing to the machine. Sending signals needs `libc` or `nix`
+  (use what the workspace already locks; otherwise a justification line in the PR). The cloud path of the
+  same case is in D2h. Criteria 124, 119.
+- D1i (documentation only; Frage xznn answered 2026-12-09, a variant of A; criterion 132, ADR 7xv5
+  decision 7) the warning about network machines: `README.md` ("Warning: laser controllers on a
+  network") and `docs/guides/connector-service-linux.md` ("Network machines (`grbl-tcp`): read this
+  first", linked from `connector-serial-linux.md`) say the controller firmware (for example an Ortur over
+  Wi-Fi) has no TLS and no password, anyone on the controller's network can drive the laser directly with
+  or without Curvyo, the connector connects without complaint, the link is unencrypted, and the
+  recommended setup (own isolated network, for example a Raspberry Pi as access point running the
+  connector, reachable over the LAN through the connector's TLS); the security document lists the link
+  as X4 with what an observer and an active attacker can do (§12.3, §12.4 row 19). **No code, no
+  `plain_network` key, no `CONFIG_FORMAT` change, no confirm, no refusal, no fixture change**: the
+  `0173` tests stay as they are and a test (tester) keeps a stored `grbl-tcp` configuration opening
+  unchanged. Nothing changes on the customer's own Ortur. Criterion 132. (The first version of the
+  warning text already stands in the working tree; the task is its review and the check below.)
+  The docs check (`scripts/check_docs.py`) and a read of both texts against the list above are the
+  tests.
+
+**d2 Connector through the cloud**
+- D2a `curvyo-crypto-core::channel`: hand-written Noise `KK` (`Noise_KK_25519_ChaChaPoly_SHA256`)
+  with the published vectors, prologue `"curvyo-connector-channel-v1" ‖ room ‖ relay URL`, 64 KiB
+  messages, counters; replay, reorder, drop and key-swap tests. Criteria 71, 72, 94.
+- D2b `curvyo-sync-core`: `ChannelOpen/Msg/Close` frames, pure `relay::Channels` (forward only
+  between admitted members of one machine room, `not-a-member` and `offline` answers, per-channel
+  rate), the relay's protocol 4 `Welcome` layout with the owner's display name as fixed by m3wr decisions 3, 5, 6 and security document E4 (decided: implemented and goldened here, not assigned); goldens; server routing. Criteria
+  73, 84, 88, 91.
+- D2c Enrolment by CPace under `curvyo-enrol-machine-v1`, machine room, one outbound room at a time,
+  `curvyoctl enrol` printing a 5-minute code and four check words, Pair pressed on a device.
+  Criteria 67, 77 (mechanism), 85.
+- D2d `curvyo-connector-io::relay_link.rs`: blocking `tungstenite` over rustls with the operating system's
+  roots (`rustls-native-certs`); **`wss://` only**: the cloud address goes through `check_encrypted` (R1;
+  new edge `curvyo-connector-io` to `curvyo-sync-core`, checked by the `dependency-edges` job) at `--relay`
+  parsing, at configuration load and before every connect, so `ws://` is accepted only for a loopback
+  cloud on the same host (tests, an operator's tunnel) and anything else exits with code 2 and the text of
+  criterion 125; there is no "link is not encrypted" line and no `ws://` to a LAN cloud (ADR m3wr decision
+  2 as amended); address text equal to the canonical address (`public_url`), reconnect 1 to 60 s
+  jittered, channel mux, the existing `session` loop over a channel, setting "cloud only" (no listener;
+  `CONFIG_FORMAT` 4, golden), job-start replay protection by job id, the
+  8-channel cap with the owner reservation, link loss never touches a job; `curvyo-connector-server` gets
+  `--relay` and `--enrol`. **Out of scope:** the connector's built-in relay (`--host-relay`, ADR 0070
+  decision 8b) and TLS on the connector side with an EST client; both return with the connector's TLS
+  programme (7xv5). The `wss` path is tested against a blocking rustls stand-in with `SSL_CERT_FILE` set to
+  a test CA; a real operator proxy is the manual checklist of W5. Criteria 68, 69, 72, 82, 84, 93, 125
+  (connector part).
+- D2e Freshness: keyring heads in the `KK` payload, `KeyringEntries`, heads and log head in the
+  connector's `Welcome` (layout in m3wr decision 5 and security document E10: decided, implemented and goldened here, not assigned), a start from a peer with unknown heads waits, "has not seen your latest
+  change", removal closes channels at once. Tests with a withholding test relay. Criteria 74, 75.
+- D2f (D-UI) `curvyo-editor-wasm` and `curvyo-app` channel glue; Machines tab in the browser; path
+  indicator, "link lost", "machine offline", "update the connector"; the once-per-session start
+  warning ("if the link drops, Curvyo cannot stop this job from here ...") and
+  `--require-local-start` on the cloud path; nothing cloud-related without a cloud.
+  `useConnectorLink.ts`, `ConnectorGroup.tsx`. Criteria 69, 82, 83, 90, 92, 93, 117.
+- D2g Penetration checklist as tests against connector and server (key swap, replay, downgrade, bad,
+  truncated and oversized frames); marker test over the whole cloud for G-code and job names.
+  Criteria 70, 94.
+- D2h The cloud half of the matrix (above). Criteria 113 to 119, 82.
+- D2i Docs of the remote path; the tester's acceptance run; security document C15, P6, P7 and the
+  channel labels to Built. Criteria 67 to 75.
+
+**d3 Owner binding**
+- D3a Owner name (already in the relay's `Welcome` from D2b, server-asserted, reaching every member of a linked room: m3wr decision 3, Proposal) shown on the console and in the app;
+  moving to another owner by fresh enrolment (old room left, old devices lose access, a running job
+  untouched). Criteria 67, 77.
+- D3b Linked account disabled: "owner disabled", no remote start, LAN path still works, a running
+  job untouched (the J5 case with an admin-socket disable); login required keeps the enrolment valid,
+  grace as in b2. Criteria 76, 86.
+- D3c Operator view of online state and since when; room removal makes the connector say "cloud room
+  deleted" and fall back to LAN only, job untouched. Criterion 87.
+- D3d `curvyoctl` completion and the connector guide. Criteria 89, 95.
+
+### Slice e: operations
+
+- E1a Release workflow on `v*` tags: web build, static musl binaries for x86_64 and aarch64 with
+  `cargo-zigbuild` (CI tool only), `docker buildx` multi-arch with SBOM and provenance to
+  `ghcr.io/curvyo/curvyo-sync-server`, distroless nonroot, `/licenses/`, `healthcheck` subcommand,
+  the `check_release_blockers.py` step of B1.3; a smoke job in the gate builds amd64 and runs the
+  health check. Criterion 96.
+- E1b Compose example: the server on `127.0.0.1:8787` and Caddy in **the server's network namespace**
+  (`network_mode: "service:cloud"`, so the hop stays on loopback, criterion 129; the file sets `listen`
+  explicitly, **(Proposal)** the image itself bakes in no non-loopback default), `read_only: true`, `/data`
+  volume, health check by `curvyo-sync-server healthcheck`, `trusted_proxies = ["127.0.0.1/32"]`, the named
+  admin signing in once a provider is configured; the nginx, traefik and Kubernetes (TLS sidecar) files of
+  W4a and W4b re-run against the image by the W5 harness. A bridge-network compose file is not offered.
+  Criterion 97, and 2 against the image.
+- E1c Hand-built `Dockerfile` replaced; container discovery limits written down.
+- E2a Hand-written Prometheus metrics on `metrics.listen` (fixed word lists, no ids, `curvyo_logins_total`
+  and `curvyo_nacks_total` as in rz9m decision 5); `metrics.listen` follows R7's rule (an explicit address is
+  used as it is, no refusal; the guide's example is loopback); the guide
+  scrapes through the sidecar's second port or the mesh. Test first: marker and id grep, and R7's tests
+  for `metrics.listen`. Criteria 98, 129.
+- E2b Structured `key=value` logs, `log_level`, no address (audit log excepted), room ids only at
+  `debug`. Criterion 99.
+- E2c Config completeness: every process setting of a to d by file and environment (`public_url`,
+  `trusted_proxies` and the listen addresses among them); instance settings by admin view or
+  command. Criterion 100.
+- E2d Resource budget test (100 idle devices on 10 rooms, 256 MB, 5 percent of one core over 10
+  minutes) as process CPU time on amd64 in nightly CI; the Pi 4 figure measured by the tester by
+  hand. Criterion 104.
+- E2e Shutdown within 10 s (today 8 s). Criterion 105.
+- E3a `admin backup <dir>` with the consistent cut of rz9m decision 2, the client rule after a
+  restore (cursor past the relay's head: upload fresh snapshots and keyring entries; simulator
+  tests), a nightly test of 20 rooms under writes, restore, three clients reconnect, compare every
+  document. Criterion 101.
+- E3b SIGKILL test with 5 writers: every acknowledged write present. Criterion 102.
+- E3c Upgrade test from the data-directory fixture of the previous release; downgrade commands in the
+  guide. Criterion 103.
+- E3d Guides split into LAN, accounts, connector, operations; every command run once by the tester.
+  Criterion 106.
+- E3e Licence and dependency review in the PR text; the "operator can and cannot see" test (grep of
+  data directory, logs, metrics, admin output for every marker, id and name of the run; a hit not in
+  the table fails CI); the tester follows every pointer of the security document once and Appendix A
+  is complete for the final code. Criteria 107, 108, 121.
+
+## Duties per slice (CLAUDE.md §5 and §7; the security document column is criterion 123)
+
+| PR | `*-core` wasm32 | Dependencies and crates | Formats and goldens | Security document sections (Planned to Built) | Docs and debt |
+|---|---|---|---|---|---|
+| a0 | `sync-core` checked after R1 | none | none (stored address fields stay strings; a golden only if R5 finds a version change); the three stored-address fixtures kept as migration fixtures | §12.2 bullets, §12.4 rows 1 to 5, 7, 30, Appendix A (`NOT_ENCRYPTED_TEXT`, `DEFAULT_LISTEN`, CSP sources), §11 notes 1 to 4 (X0) | guide upgrade section, ADR 0031 and 0070 notes, specs `0092` and `0096` notes, the constants check |
+| a1 | `sync-core` checked after A1, A5, A6 | none | `curvyo-data.toml` format 1 with a fixture of the current binary (nothing rewritten); frame goldens | E4, E7 (marker, lock), §5.1, Appendix A (`PROTOCOL_VERSION`, `RECORD_HEAD`, limits), §11 entry 5 | guide first part, deploy-demo sentence, three debt entries |
+| a2 | n/a | none | well-known body golden | C17, §6 proxy rows, §8 proxy rows, §12.4 rows 6, 8, 10 | guide proxy section, proxy example files, debt "plain hop" |
+| a3 | n/a (`-io`) | `curvyo-dnssd-io` (deny exception, ci edges, Renovate) | none | §12.4 row 23 (X2 as built) | guide discovery; `design-system.md` |
+| a4 | `sync-core`, `account-core` first build | `curvyo-account-core` | `accounts.json` v1 golden; `Usage`, `DeleteRoom`, `Refused{deleted}` goldens | `curvyo-delete-room-v1`, tombstones, E7 | guide quota and admin; debt closes |
+| b1 | `account-core` in the wasm32 matrix and ban list | `openidconnect` and its delta; `deny.toml` ignore; `check_release_blockers.py` | `accounts.json`, `sessions.json`, data directory format 3 | C16, P2, P4, P5, §7, E7 account files, §6, §8, §12.4 row 27 | guide accounts; ADR 0007, 0004 notes; R-SYS-012; two debt entries |
+| b2 | `sync-core` | none | `Ticket`, `Link` goldens | P3, links, §6 | ADR zway, 0031 notes; debt closes |
+| b3 | n/a | none (`ureq` locked) | none | app session in §3, §12.4 row 28 | account guide |
+| b4 | `crypto-core`, `document-core`, `sync-core` | none | recovery vectors; `BackupLink` golden; devices-list `recovery` | P1, recovery labels, `curvyo-backup-link-v1` | debt "key recovery" rewritten |
+| c | `document-core` (`recent_list`), `sync-core` | none | `recent_list` v1; list registers; data directory format 4 with format 1 to 3 fixtures and `pre-migration/`; tagged-room fixture; tag and blob frames | `curvyo-stream-tag-v1`, E1 inner header note, E7 final layout, §6 | `deploy-demo.md`; specs `0051`, `0001` sentences; guide downgrade commands |
+| d | `crypto-core::channel`, `sync-core` | none (`rustls-native-certs` and `connector-io` to `sync-core` are new edges) | `clients.json` 3, log chain, connector `CONFIG_FORMAT` 4 (cloud only), channel frames, relay and connector `Welcome` goldens, Noise vectors | C15, P6, P7, K14, K17, E10, §12.4 rows 16, 18, 19 and X4 | `connector.md` (signals, systemd values), README and `connector-service-linux.md` (`grbl-tcp` warning); ADR 0070, 0035 notes; debt "SIGKILL, power loss and a forced shutdown cut a running job" |
+| e | n/a | `cargo-zigbuild` (CI tool) | none | final walk of every pointer (121), §12 rows 9, 10 | four guides, compose and manifests |
+
+Every PR text follows CLAUDE.md §4 and §8: "What changes in the demo" first, the Review guide with the
+central `.rs` files, every dependency with licence and reason, every docs, spec and ADR change **and
+the changed sections of the security document**, the `format_version` change, how to try it, and the
+Origin line.
+
+## Criteria coverage
+
+Every criterion is in at least one task: 1 R7, A8, A9, A10, R9; 2 W1 to W6, W4a, W4b; 3 W1 to W3, W6; 4
+W2, B1.2, B1.4, W4b, W7; 5 N2 to N5; 6 A10, N5, R3, R9; 7 W3, W6; 8 A5, A9, A10, W1; 9 A5, A6, A9, A10; 10
+A1 to A3, A5, A6, A10; 11 Q1, Q2, Q5; 12 Q3 to Q5; 13 Q4; 14 A4, A10, B1.0; 15 A10, W6; 16 A6, Q5; 17 R8,
+A11, W7, Q6; 21 B2.1, B2.3, B2.5; 22 B1.1, B1.3, B1.6, B1.7; 23 B1.1, B1.6; 24 B1.1, B1.5, B1.6; 25 B1.3,
+B1.6; 26 B1.1, B1.4; 27 B1.1, B1.4, B1.6; 28 B2.3, B2.7; 29 B2.1 to B2.3, B2.6; 30 B2.4, B2.6; 31 B4.1,
+B4.2, B4.4; 32 B4.4; 33 B4.2, B4.3; 34 B2.1, B2.5, B4.2; 35, 36 B2.3, B2.5, B2.6; 37 B1.4, B2.2, B2.3; 38
+B1.1, B1.4; 39 B1.4; 40 B3.1 to B3.3; 41 B2.1, B2.6; 42 B2.6; 43 B1.8, B2.7, B3.3; 44 C1.2; 45 C1.1, C1.3,
+C3.3; 46 C2.3; 47 C2.1, C2.2; 48 C2.3; 49, 50 C3.1 to C3.3; 51 C1.4; 52, 53 C2.4; 54 C2.5; 55 C2.1, C2.5;
+56 C1.1, C2.1; 57, 58 C1.4; 59 C3.4; 60 C1.4; 61 C1.3, C3.3; 62 C1.3; 63 C1.4, C3.2; 64, 65 C2.3; 66 C1.3;
+67 D2c, D3a; 68 D2d; 69 D2d, D2f; 70 D2g; 71, 72 D2a, D2d; 73 D2b; 74, 75 D2e; 76 D3b; 77 D2c, D3a; 78 to
+81 D1a to D1d; 82 D1g, D2d, D2f, D2h; 83 D2f; 84 D2b, D2d; 85 D2c; 86 D3b; 87 D3c; 88 D2b; 89 D1e, D3d; 90
+D2f; 91 D2b; 92 D2f; 93 D2d, D2f; 94 D1e, D2a, D2g; 95 D3d; 96 E1a; 97 E1b; 98 E2a; 99 E2b; 100 A8, E2c;
+101 E3a; 102 E3b; 103 C2.1, E3c (applies from slice c); 104 A1, E2d; 105 E2e; 106 E3d; 107 B1.3, E3e; 108
+E3e; 109 A7, A9, A10, W4a, W4b, W5; 110 B1.2, B2.3; 111 B1.1, B1.2, B1.5; 112 A10, B1.2, B1.6; 113 D1f,
+D1g, D2h; 114 D1g, D2h; 115 D1g, D2h; 116 D2h; 117 D1g, D2f, D2h; 118 D1g, D2h; 119 D1g, D1h4; **124 D1h1
+to D1h4, D2h (first signal finishes the job, second stops it safely, unit file, never an automatic
+resume; the systemd values are the manual check M-SYS)**; **125 R1, R2, R3, R4, R9, D2d (connector)**; **126
+R2, R4, R5, R6 (CSP as a second fence), R9**; **127 R1, R4, R9**; **128 R2, R5, R9**; **129 R7, A8, A10, E2a,
+R9**; **130 N2, N5**; **131 R6, R4 (fallback), R9**; **132 D1i**; 120 X2, R8, R10, A11 and every PR's
+document sections; 121 E3e and each PR's tester pass over its changed sections; 122 X1; 123 the duties
+table and the Review guide rule (R10 first). Criteria 18, 19, 20 are withdrawn and 27's old text is
+replaced (B1.1, B1.4); no old password task exists. Criteria placed only in part, or that I cannot
+place as written, are in the open points (1, 2, 3, 5, 8, 9).
+
+## What dropped out of the first version
+
+Step 0 (TLS spike S1 to S3); old A9 `tls.rs`, the local authority, `tokio-rustls` (not returning: Frage 4vp1 B declined), the 308 redirect,
+`GET /ca.crt`, the fingerprint printout, the TLS source budgets before the handshake; old B3, B4
+(probe, pin, webview trust per operating system; the three webview rows); the `pin` in the app's
+server record and its format change; old B1.1 password policy, the SecLists list, Argon2id, PHC
+read-back, setup, invitation and reset codes, the hash-call counting, the throttle by user; old B1.2
+hash concurrency; old B1.3 setup code printed at start, login and reset routes; old B1.4 `reset-password`
+and the forgotten-password recovery; the first-run admin; the "break glass" local admin; hand-written
+relying party tasks (B2.1 pure JWS, RS256 and ES256 with `ring`, a hand-made JWKS parser) replaced
+by the crate and our nine items; `docs` trust procedure per operating system, Firefox and Chrome
+profile; `local-ca` and `files` modes. New: `forwarded.rs`, `public_url`, cookie and HSTS rules, the
+four proxy examples with a harness, the constants check, the security document duties, the job
+completion matrix, the release guard.
+
+Gone with Frage eypw A and the transport rule (2026-12-09): the whole "If Frage eypw is answered B"
+section and a2b as a certificate-authority PR; a1's demo of two desktops syncing over a plain LAN
+`ws://`; a2's plain-LAN-browser case ("needs https" at `http://<LAN address>`: the server is not
+reachable there any more); a3's plain-link notice and the `/.well-known` read over plain HTTP; D2d's
+"link to the cloud is not encrypted" line and `ws://` to a LAN cloud; the bridge-network compose file;
+open points 6 (criterion 14 versus a rewrite: a1 writes a marker only) and 7 (`/.well-known` and
+`login` vocabulary: aligned in the ADRs); D1h as a test that "cannot pass".
+
+## Open points for the lead, architect and product owner
+
+1. **Criterion 34's warning cannot name makers or workspaces.** B2.5 builds what the dated note of
+   2026-12-09 in `adrs.md` lists (short room id, stored size, last write day, member count, connections
+   online, "also used by" names, "n members without an account"); the spec's wording ("names those
+   workspaces and the makers affected") should be checked against it. PO's call.
+2. **Criterion 118 lists "credentials rotation" as refused during a job; ADR m3wr J12 and criterion 114
+   allow it.** The tests follow 114 and J12; if the spec keeps the word after the PO's pass, stop and
+   report.
+3. **Criterion 107 says "exactly one documented exception".** `deny.toml` already ignores six
+   advisories; I read it as "exactly one new exception, RUSTSEC-2023-0071". Reword.
+4. **Can a fresh browser found its own device group?** Criterion 44 and slice c's start with no desktop
+   assume it; `0096` says the browser pairs first. C1.2 is small if the wasm glue already has genesis for
+   a group room, medium otherwise.
+5. **Criterion 113's "parses within the machine's limits"** goes beyond today's checks (D1f verifies,
+   adds only if the words stay).
+6. **A message of exactly 64 MiB** (49wc decision 8's tester run) is refused by design
+   (`MAX_MESSAGE_LEN` includes the frame head); W5 uses the largest accepted size.
+7. **Instance settings before accounts:** Q2's Proposal (create `curvyo-account-core` in a4 with only
+   settings).
+8. **(Closed 2026-12-09, architect.)** `tombstones/` is data format 2, raised in a4 by Q3; accounts
+   are 3 (B1.0), tags 4 (C2.1); ADR rz9m decision 1, `adrs.md` dated note. No task order changes. One
+   follow-up outside the plan: the specification's criterion 103 says "data format 3" and needs
+   "format 4" (product owner). The number stays so the others keep theirs.
+9. **(Gone.)** The `plain_network` question for a loopback `grbl-tcp` host fell away with Frage xznn's
+   answer (2026-12-09): there is no key. The number stays so the others keep theirs.
+10. **Tester-written suites change.** R3 edits only the address string in about ten
+    `acceptance_*_tester.rs` files because the spec itself changed; the playbook forbids changing tests to
+    make them pass, so the lead must agree first.
+11. **Not buildable or not runnable here:** the proxy runs and the Kubernetes sidecar with cert-manager
+    (no `docker`, `nginx`, `caddy`, `traefik`, `kind`); a packet capture for 125 and 126 (no `tcpdump`;
+    test seams instead); WebView2 and WKWebView for 131 (only WebKitGTK runs here); the Debian and
+    Raspberry Pi OS systemd values for 124 c (M-SYS); the OpenID Foundation suite,
+    Keycloak and Authentik; arm64 and the Pi 4 figure; Windows and macOS discovery; a second computer for
+    a browser. Frage 4vp1, xznn and X2 are answered (none open).
+12. **Risks:** the A1 to A3 rewrite of the relay's room storage (net: the existing tests plus the restore
+    property); a0 cuts today's LAN relay users off until they have a proxy (upgrade note, PR text first
+    line) and R6's CSP may be dropped if a webview does not honour a wildcard port; protocol 4 fallback
+    for old servers (A6); our nine OpenID items and the crate's key filter (G-SEC b1); recovery derivation
+    and Noise `KK` (G-SEC b4, d2); a proxy on loopback makes every client one address unless
+    `trusted_proxies` is set (A8's Proposal warning); memory and CPU on a Pi (E2d); one browser at a time
+    and no browser during builds (RAM); the `openidconnect` release block (no release until the `rsa`
+    ignore can go).
