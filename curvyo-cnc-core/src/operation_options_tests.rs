@@ -100,7 +100,10 @@ fn c36_c37_pocket_and_drill_numbers_keep_their_ranges() {
         Tool::new_of(ToolKind::Drill, "d"),
     ];
     let pocket = OperationSettings::new(OpKind::Pocket, &tools[0], 50.0);
-    assert_eq!((pocket.depth.get(), pocket.step_over.get()), (3.0, 40.0));
+    assert_eq!(
+        (pocket.depth.get(), pocket.pocket.step_over.get()),
+        (3.0, 40.0)
+    );
     assert_eq!(
         pocket.edit("step_over_pct", "95", &tools, 50.0),
         Err("Step-over is 10 to 90 %.".to_owned())
@@ -128,7 +131,7 @@ fn c36_c37_pocket_and_drill_numbers_keep_their_ranges() {
     let mut o = pocket.options();
     o.insert("step_over_pct".into(), Value::from(0));
     let (p, bad) = OperationSettings::read(OpKind::Pocket, &o, &Map::new(), &tools, 50.0);
-    assert_eq!((p.step_over.get(), bad), (40.0, 1));
+    assert_eq!((p.pocket.step_over.get(), bad), (40.0, 1));
     let mut o = drill.options();
     o.insert("peck_mm".into(), Value::from(5.0));
     let (d, bad) = OperationSettings::read(OpKind::Drill, &o, &Map::new(), &tools, 50.0);

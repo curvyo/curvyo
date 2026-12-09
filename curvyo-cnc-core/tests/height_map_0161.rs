@@ -368,7 +368,7 @@ fn c110_built_jobs_of_every_kind_raise_no_warning() {
         2.0,
         vec![vec![rect(20.0, 60.0, 50.0, 50.0), circle(45.0, 85.0, 10.0)]],
     );
-    island.settings.step_over = curvyo_cnc_core::StepOverPct::new(40.0).unwrap();
+    island.settings.pocket.step_over = curvyo_cnc_core::StepOverPct::new(40.0).unwrap();
     let carve = op(
         OpKind::VCarve,
         Tool::new_of(ToolKind::VBit, "v"),

@@ -280,7 +280,7 @@ impl Session {
                         0.0
                     },
                     step_mm: if s.kind == OpKind::Pocket {
-                        s.step_over.of(tool.diameter)
+                        s.pocket.step_over.of(tool.diameter)
                     } else {
                         0.0
                     },
