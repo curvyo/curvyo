@@ -7,8 +7,9 @@
 use std::path::PathBuf;
 
 use curvyo_document_core::{
-    AnchorId, Document, EllipseFrame, LOAD_TEMPLATE_COMMIT_LABEL, NewAnchor, NodeId,
-    ObjectEditError, ObjectSnapshot, Point, TemplateNode, Vec2, pack, unpack,
+    Affine, AnchorId, Document, EllipseFrame, FontKind, FontRef, LOAD_TEMPLATE_COMMIT_LABEL,
+    Length, NewAnchor, NodeId, ObjectEditError, ObjectSnapshot, Point, TemplateNode,
+    TextLayoutValues, Vec2, pack, unpack,
 };
 
 fn fixture_path(name: &str) -> PathBuf {
@@ -328,4 +329,38 @@ fn c33_five_thousand_nodes_and_one_hundred_metres_load() {
     assert_eq!(leaf_geometries(&d, &loaded), source_geometries(&s));
     let wide = d.object(loaded[5000]).unwrap();
     assert!(!format!("{wide:?}").contains("NaN"));
+}
+
+fn a_text(d: &Document) -> NodeId {
+    let font = FontRef {
+        family: "Source Sans 3".to_owned(),
+        style: "Regular".to_owned(),
+        face_hash: "c".repeat(64),
+        face_index: 0,
+        kind: FontKind::Outline,
+    };
+    d.create_text(
+        "Hello",
+        &font,
+        Length::from_mm(10.0),
+        Affine::translation(Vec2::new(10.0, 10.0)),
+        &TextLayoutValues::DEFAULT,
+    )
+    .unwrap()
+}
+
+#[test]
+fn c20_text_stays_out_with_and_without_guides_in_the_source() {
+    let plain = Document::new(1);
+    plain.create_path(&square(1, 0.0, 0.0, 10.0), true);
+    let text = a_text(&plain);
+    assert_eq!(plain.template_nodes().len(), 1, "no guide: the path only");
+    plain.set_guide(&[text], true).unwrap();
+    assert!(
+        plain
+            .template_nodes()
+            .iter()
+            .all(|n| !matches!(n.object, ObjectSnapshot::Text(_))),
+        "a text that is a guide stays out too"
+    );
 }

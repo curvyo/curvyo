@@ -73,13 +73,15 @@ impl Document {
                     NodeKind::Leaf(object)
                         if !matches!(
                             object,
-                            ObjectSnapshot::Image(_) | ObjectSnapshot::Dimension(_)
+                            ObjectSnapshot::Image(_)
+                                | ObjectSnapshot::Dimension(_)
+                                | ObjectSnapshot::Text(_)
                         ) =>
                     {
                         object
                     }
-                    // A picture is no outline to trace by hand and its bytes stay in the other
-                    // project (ADR 0019: a template is guides).
+                    // A picture or a text is no outline to trace by hand (a picture's bytes stay
+                    // in the other project; criterion 20: no images, no text).
                     NodeKind::Leaf(_) | NodeKind::Layer | NodeKind::Group => return None,
                 };
                 Some(TemplateNode {
@@ -156,8 +158,8 @@ impl Document {
                 crate::style_codec::write_changes(&meta, &created, &primitive.style);
                 return Some(id);
             }
-            ObjectSnapshot::Text(text) => return Some(self.create_text_uncommitted(text)),
-            ObjectSnapshot::Image(_)
+            ObjectSnapshot::Text(_)
+            | ObjectSnapshot::Image(_)
             | ObjectSnapshot::Dimension(_)
             | ObjectSnapshot::RegistrationMark(_) => return None,
             ObjectSnapshot::Sketch(sketch) => &sketch.resolved,
