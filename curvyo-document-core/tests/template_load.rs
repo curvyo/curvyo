@@ -352,7 +352,7 @@ fn a_text(d: &Document) -> NodeId {
 #[test]
 fn c20_text_stays_out_with_and_without_guides_in_the_source() {
     let plain = Document::new(1);
-    plain.create_path(&square(1, 0.0, 0.0, 10.0), true);
+    let _path = plain.create_path(&square(1, 0.0, 0.0, 10.0), true);
     let text = a_text(&plain);
     assert_eq!(plain.template_nodes().len(), 1, "no guide: the path only");
     plain.set_guide(&[text], true).unwrap();
