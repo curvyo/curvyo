@@ -156,7 +156,7 @@ tokens and components now. What remains:
 
 - The browser scripts in `frontend/tests/browser/*.cjs` `fill()` the laser Power/Speed fields as text boxes,
   which are Value fields now (Frage 438 A); they are not part of the gate.
-- `FamilyBodyView` (`panel/FamilyBody.tsx`, about 660 lines of closures over one `body`) is far over ~60
+- `FamilyBodyView` (`panel/FamilyBody.tsx`, 1270 lines on 2026-12-09, the view's closures over one `body`) is far over ~60
   lines; the view functions of the Rust side, `MachineRowView` and `FieldView` are split.
 - P3 28: the empty "Marking" lane heading stays, because `listGroups` keeps both sections with their drop slot
   (`ux-notes.md` 4.1); leaving it out on family pages is a UX decision.
@@ -3305,3 +3305,47 @@ block the loopback sockets of a local cloud.
 (blocked by the policy, a console line) and `new WebSocket('ws://127.0.0.1:8787')` (allowed, fails to
 connect only if nothing listens); if one fails, drop the `connect-src` change and let criterion 131 be
 carried by the source guard alone. Trigger: before the PR of a0 is accepted.
+
+## Std float math under the CNC builders: `Vec2::length`, geometry-core's flatten, no guard (`0161` slices 13 and 14, CN52, 2026-12-09)
+
+The Adaptive walk and the Plunge finish take their lengths from `libm` (`clearing::dist`) and their
+directions from `libm` `sin` and `cos`, so a browser build should write the bytes of the native
+goldens (CN52). Two upstream calls still use the platform's math: `Vec2::length` in
+`curvyo-document-core/src/units.rs` (`f64::hypot`) and the arc flattening in
+`curvyo-geometry-core/src/flatten.rs` (`f64::hypot`); the offsets and the flattened rings every
+clearing starts from pass through them. Nothing stops new std `sin`, `cos`, `hypot` or `acos` calls
+in `curvyo-cnc-core`. **Resolution:** `libm` in `Vec2::length` and flatten (re-blessing the goldens
+whose bytes move), then a guard in cnc-core (a `clippy.toml` `disallowed-methods` list for the std
+float functions, or a test that greps the crate's sources).
+
+## Three CNC session files over 500 lines (`0161` slices 13 and 14, 2026-12-09)
+
+`curvyo-editor-wasm/src/session/cnc/view_json.rs` (747 lines, 668 on main),
+`curvyo-editor-wasm/src/session/cnc/effect.rs` (617, 560 on main) and
+`curvyo-cnc-core/src/operation_options.rs` (560, 585 on main) are over the ~500 lines of CLAUDE.md
+§5; slices 13 and 14 added the Pocket's fields, line 3 and the drawn plunge points and offset
+outline. **Resolution:** split `view_json.rs` by operation kind in slice 15 (its passes add more
+rows); `effect.rs` into the cut's build and its drawing; `operation_options.rs` by kind, when one of
+them is next touched.
+
+## An Adaptive Pocket rebuilds on the main thread (`0161` slice 13, criterion 146, 2026-12-09)
+
+An edit of an Adaptive Pocket's numbers (Engagement, Leave, Offset, the tool) rebuilds its walk
+on the next read of the page, on the browser's main thread: about 0.5 s native and 1.2 s in wasm
+for a 100 x 100 mm pocket with a 6 mm tool (`frontend/tests/cncWasm.test.ts`), during which the
+page does not answer. Edits that
+Adaptive does not read keep the cached walk. **Resolution:** build Adaptive cuts in a worker (as the
+OCR pool does) and draw the last cut until the new one arrives; trigger: a customer report of a
+stall, or pockets larger than the budget's.
+
+## Adaptive restarts retract instead of routing through cleared material (`0161` slice 13, CN54, 2026-12-09)
+
+A restart of the Adaptive walk links to its start at depth only when the straight move stays in the
+region and in cleared material; otherwise it retracts, rapids and plunges (about 300 restarts on
+the 100 mm pocket, most of them retracts). A route through the cleared cells (a shortest path on the
+`ClearedMap`) would keep the tool down and save the retracts' air time. **Resolution:** a path search
+on the cleared cells for links within a few tool diameters, measured against the rapids it saves.
+
+## Two modules over 500 lines after bn46 (2026-12-09)
+
+`curvyo-editor-wasm/src/session/cnc/job.rs` (555) and `curvyo-render-core/src/operation_symbol.rs` (1006) are over 500 lines after bn46 (2026-12-09); split them when next touched.

@@ -1,6 +1,6 @@
 # CNC operations: the fourteen operations the customer wants on a CNC page, and V-carve roughing
 
-Status: Draft (epic overview; each slice becomes its own spec when the customer has signed off its meaning lines; Fragen a48e, 6qek, eesn, 4ryg run on their defaults, the customer was told 2026-12-07)
+Status: Draft (slices 1 and 2 are `bn46-cnc-flat-and-round-operations`, their meaning lines of Face, Bore, Chamfer and Dogbone Slot confirmed by the customer 2026-12-09 (Frage npax A; Frage eesn B confirmed with it); base `0161` slices 12 to 14 in build; epic overview; each slice becomes its own spec when the customer has signed off its meaning lines; Fragen a48e, 6qek, eesn, 4ryg run on their defaults, the customer was told 2026-12-07)
 Priority: Should
 Origin: Customer 2026-12-07 (translated): the operation list of another CNC program (MillMage's operation settings reference) "copied straight from MillMage" as the CNC operations he wants: V-Carving, 3D Relief Roughing, 3D Relief Finishing, Texturing, Fluting, Dogbone Slot, Pocket, Rest Pocket, Profile, Chamfer, Surfacing, Face, Bore, Drill. Plus: "for the V-carve, roughing would be a practical add-on to take load off the fine V-carve bit." Everything marked **(Proposal)** is the product owner's and vetoable at the demo. Builds on `0161` (cnc-output), `hhhm` (cnc-materials), the controller story (tool-change output).
 

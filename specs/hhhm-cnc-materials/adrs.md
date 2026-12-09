@@ -288,6 +288,7 @@ never a block.
   Material name that a used tool has no row of. Its slice 5 tests stay.
 - `reason_text`: the spec's Spindle-limited line is 72 characters. Proposed: "Spindle-limited: 239
   m/min, below the material's range." (55). The rubbing line is exactly 70.
+- *Amended by `bn46-cnc-flat-and-round-operations`:* the centre-cut line reads `enters_by_plunge()`.
 
 **MR9. Cutter and profile fields; record formats** (criteria 6, 7, 10). Each record follows its own
 file's precedent.
