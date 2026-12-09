@@ -295,6 +295,24 @@ impl DeviceGroupGlue {
         Ok(glue)
     }
 
+    /// Moves the group to `server` (the maker's "Change address..." after the same-cloud check)
+    /// and connects there at once. `false` for an address that may not be dialled.
+    pub fn set_server(&mut self, server: &str, now: Millis) -> bool {
+        let Some(server) = curvyo_sync_core::normalize_server_address(server)
+            .filter(|server| curvyo_sync_core::check_encrypted(server).is_ok())
+        else {
+            return false;
+        };
+        self.server = server;
+        self.now = now;
+        // A plain address never opened a socket, so the client still waits for one: end that
+        // attempt and start the next at once.
+        self.client.disconnected(now);
+        self.client.network_back(now);
+        self.pump();
+        true
+    }
+
     /// The group room.
     #[must_use]
     pub fn room(&self) -> [u8; 16] {

@@ -425,4 +425,50 @@ mod capability_tests {
         assert_eq!(window["label"], "main");
         assert_eq!(window["dragDropEnabled"], false);
     }
+
+    /// R-SYS-014 (ADR 7xv5 decision 3, criterion 131): the webview's content security policy
+    /// allows a plain `ws:` socket only to `localhost`, `127.0.0.1` and `[::1]`, a second fence
+    /// behind the page's one socket helper. A bare `ws:` or `http:` source would let a LAN
+    /// address through; the three loopback sources are the constants of the security document.
+    #[test]
+    fn the_content_security_policy_allows_plain_sockets_to_loopback_only() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        for key in ["csp", "devCsp"] {
+            let policy = config["app"]["security"][key].as_str().unwrap();
+            let connect = policy
+                .split(';')
+                .map(str::trim)
+                .find_map(|directive| directive.strip_prefix("connect-src "))
+                .unwrap();
+            let sources: Vec<&str> = connect.split_whitespace().collect();
+            for bare in ["ws:", "http:", "*", "ws://*", "ws://*:*"] {
+                assert!(!sources.contains(&bare), "{key}: bare {bare}");
+            }
+            for plain in &sources {
+                if plain.starts_with("ws://") || plain.starts_with("http://") {
+                    let authority = plain.split("//").nth(1).unwrap();
+                    let host = authority
+                        .rsplit_once(':')
+                        .filter(|(host, port)| {
+                            !host.is_empty()
+                                && (port.chars().all(|c| c.is_ascii_digit()) || *port == "*")
+                                && !host.ends_with(':')
+                        })
+                        .map_or(authority, |(host, _)| host);
+                    assert!(
+                        ["localhost", "127.0.0.1", "[::1]", "ipc.localhost"].contains(&host),
+                        "{key}: {plain}"
+                    );
+                }
+            }
+            for loopback in LOOPBACK_SOURCES {
+                assert!(sources.contains(&loopback), "{key}: {loopback}");
+            }
+            assert!(sources.contains(&"wss:"), "{key}: wss: stays");
+        }
+    }
+
+    /// The three plain loopback WebSocket sources of the policy (security document Appendix A).
+    const LOOPBACK_SOURCES: [&str; 3] = ["ws://localhost:*", "ws://127.0.0.1:*", "ws://[::1]:*"];
 }

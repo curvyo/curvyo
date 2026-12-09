@@ -72,6 +72,8 @@ mod gpu_vertex;
 #[cfg(target_arch = "wasm32")]
 mod gpu_vertex_upload;
 #[cfg(target_arch = "wasm32")]
+mod wasm_address;
+#[cfg(target_arch = "wasm32")]
 mod wasm_api;
 #[cfg(target_arch = "wasm32")]
 mod wasm_background;
@@ -181,6 +183,8 @@ mod wasm_plotter;
 mod wasm_preferences;
 #[cfg(target_arch = "wasm32")]
 mod wasm_print_and_cut;
+#[cfg(target_arch = "wasm32")]
+mod wasm_probe;
 #[cfg(target_arch = "wasm32")]
 mod wasm_properties_panel;
 #[cfg(target_arch = "wasm32")]

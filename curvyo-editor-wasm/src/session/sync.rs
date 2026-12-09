@@ -312,6 +312,30 @@ impl Session {
         self.sync_pump();
     }
 
+    /// Moves the link of a shared workspace to `server` (the maker's "Change address..." after the
+    /// same-cloud check) and connects there at once. `false` when there is no workspace link or the
+    /// address may not be dialled.
+    pub fn set_workspace_server(&mut self, server: &str, now: Millis) -> bool {
+        let Some(server) = curvyo_sync_core::normalize_server_address(server)
+            .filter(|server| curvyo_sync_core::check_encrypted(server).is_ok())
+        else {
+            return false;
+        };
+        match self.sync.as_mut() {
+            Some(link) if link.workspace.is_some() => {
+                link.server = server;
+                link.now = now;
+                // A plain address never opened a socket, so the client still waits for one: end
+                // that attempt and start the next at once.
+                link.client.disconnected(now);
+                link.client.network_back(now);
+                self.sync_pump();
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Time passed (the host's timer, every 50 ms): local commits go out, presence is sent,
     /// pings, reconnects and expiries run.
     pub fn sync_tick(&mut self, now: Millis) {

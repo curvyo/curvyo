@@ -35,6 +35,8 @@ mod library_stream;
 mod pair_slots;
 #[path = "pairing.rs"]
 mod pairing;
+#[path = "probe.rs"]
+mod probe;
 #[path = "relay_rules.rs"]
 mod relay_rules;
 #[path = "session_timing.rs"]

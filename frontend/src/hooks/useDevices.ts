@@ -12,7 +12,7 @@ import type { WorkspaceApi } from "@/hooks/useWorkspace";
 import { useFontSync } from "@/hooks/useFontSync";
 import { type OfferedWorkspace, useSyncedWorkspaces } from "@/hooks/useSyncedWorkspaces";
 import type { WorkspaceSyncApi } from "@/hooks/useWorkspaceSync";
-import type { DevicesApi, DevicesView, LibrarySyncApi, PairingView, SyncedFolder } from "@/lib/devicesApi";
+import { type DevicesApi, type DevicesView, type LibrarySyncApi, type PairingView, type SyncedFolder, plainDevicesView } from "@/lib/devicesApi";
 import {
   decodeLibrarySync,
   firstSyncAsked,
@@ -26,7 +26,9 @@ import { flushGeneratorPresetWrites } from "@/lib/generatorPresetsFile";
 import { flushMachineWrites } from "@/lib/machineProfilesFile";
 import { type StallWatch, lookAt, startWatch } from "@/lib/stallWatch";
 import { mintPeerId, wasmLoaded, wasmReady } from "@/lib/editorSession";
-import { SyncTransport, type SocketLike, type SyncSessionPort } from "@/lib/syncTransport";
+import { addressTexts, useAddressChange } from "@/hooks/useAddressChange";
+import { relaySocketFor } from "@/lib/relaySocket";
+import { SyncTransport, type SyncSessionPort } from "@/lib/syncTransport";
 import { onStorageFull, workspaceNames } from "@/platform/browserWorkspaces";
 import { invoke, isTauri } from "@/platform/host";
 import {
@@ -102,8 +104,15 @@ interface GroupPayload {
   library: number[];
 }
 
+/** The browser's mixed-content case (`specs/yccg-cloud/ux-notes.md` 3.1): an `https` page cannot
+ * open a loopback `ws://` address. Every other plain address is the transport rule's (R1), and an
+ * `http` page opens `ws://localhost` as it is. */
+export function needsTls(desktop: boolean, address: string, pageProtocol: string): boolean {
+  return !desktop && pageProtocol === "https:" && address.startsWith("ws://");
+}
+
 function transport(isLive: (session: SyncSessionPort) => boolean): SyncTransport {
-  return new SyncTransport((address) => new WebSocket(address) as unknown as SocketLike, undefined, isLive);
+  return new SyncTransport(relaySocketFor, undefined, isLive);
 }
 
 export function useDevices(
@@ -1008,20 +1017,44 @@ export function useDevices(
     ? ""
     : deviceTab === "other"
       ? devices_browser_text("other-tab")
-      : !isTauri && browserServer !== "" && !browserServer.startsWith("wss://")
-        ? devices_browser_text("needs-tls")
-        : "";
+      : collab.serverRefusal !== ""
+        ? addressTexts().useWss
+        : needsTls(isTauri, browserServer, typeof window === "undefined" ? "" : window.location.protocol)
+          ? devices_browser_text("needs-tls")
+          : "";
   // Only the storage status: the browser's loss hints are gone (customer 2026-11-09).
   const browserLines = isTauri || !words || !storageLine ? [] : [storageLine];
 
+  const address = useAddressChange({
+    collab,
+    group: () => groupRef.current,
+    record: recordRef,
+    workspaces: () => (viewRef.current?.workspaces ?? []).filter((w) => !w.left).map((w) => ({ id: w.id, name: w.name })),
+    openSession: getSession,
+    openWorkspace: () => {
+      const shown = collab.view.workspace;
+      return shown && !shown.joining ? { id: shown.id, name: refs.current.workspace.name } : null;
+    },
+    moveGroup: (address) => {
+      recordRef.current.server = address;
+      groupRef.current?.set_server(address, Date.now());
+      groupTransport.current?.drain();
+    },
+    endPairing: () => {
+      if (pairingRef.current) {
+        cancelPairing(false);
+      }
+    },
+  });
   const openId = collab.view.workspace && !collab.view.workspace.joining ? collab.view.workspace.id : "";
   const openSynced = view !== null && openId !== "" && view.workspaces.some((w) => w.id === openId && w.on);
   const otherNames = view ? view.rows.filter((row) => !row.own).map((row) => row.label) : [];
   const shown = view && removedShown ? { ...view, removed: true } : view;
+  const plainShown = plainDevicesView(shown, address.groupPlain !== "", address.plainWorkspaceIds, addressTexts().mustChangeShort);
   return {
     view: removedShown && !view
       ? { room: "", online: false, removed: true, rows: [], count: "", workspaces: [] }
-      : shown,
+      : plainShown,
     pairing,
     deviceName,
     setDeviceName,
@@ -1058,8 +1091,10 @@ export function useDevices(
     secondCopy: synced.secondCopy,
     browser: !isTauri,
     pairReason,
+    plainServer: collab.serverRefusal !== "",
     browserLines,
     library,
     restoreGroup,
+    address,
   };
 }

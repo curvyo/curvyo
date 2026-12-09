@@ -8,9 +8,12 @@ import { ARMED, ArmLines, BUTTON, MUTED, OUTLINE } from "@/components/panel/devi
 import { useArm } from "@/hooks/useArm";
 import { EntryField } from "@/components/panel/EntryField";
 import { DecisionRow, PickWorkspaces } from "@/components/panel/DeviceChoices";
-import { BackupLines, KeyBackupRow, RestoreButton } from "@/components/panel/KeyBackupBlock";
+import { BackupLines, KeyBackupRow, PlainRestoreForm, RestoreButton } from "@/components/panel/KeyBackupBlock";
 import { OpenerBlock } from "@/components/panel/PairingBlocks";
+import { PlainAddressNotice } from "@/components/panel/PlainAddressNotice";
 import type { DevicesApi, DeviceRow } from "@/hooks/useDevices";
+import { addressTexts } from "@/hooks/useAddressChange";
+import { focusAfterForm } from "@/lib/changeFocus";
 import { type KeyBackupApi, useKeyBackup } from "@/hooks/useKeyBackup";
 import {
   devices_browser_text,
@@ -222,7 +225,9 @@ export function MyDevicesBlock({ devices: given, server, reason, onReturnFocus, 
 
   const reasonId = useId();
   const paired = view !== null && !view.removed;
-  const joinReason = reason || devices.pairReason;
+  // A group on a stored plain address is never dialled: what would use it is greyed with R1.
+  const plainReason = devices.address.groupPlain !== "" ? addressTexts().useWss : "";
+  const joinReason = reason || devices.pairReason || plainReason;
   // A browser joins a group but does not start one (ADR 0040 note).
   const addReason = joinReason || (devices.browser && !paired ? devices_browser_text("cannot-start") : "");
   const rows: DeviceRow[] =
@@ -239,6 +244,17 @@ export function MyDevicesBlock({ devices: given, server, reason, onReturnFocus, 
   const opened = openerBlock !== null || picking !== "" ? "add" : "";
   const wasOpen = useRef(opened);
   const wasPaired = useRef(paired);
+  // A change of address that went through takes its notice away: the focus goes to the own row's
+  // details button, else to Add device (the rule after a Remove).
+  const changing = devices.address.form !== null;
+  const wasChanging = useRef(changing);
+  const stillPlain = devices.address.groupPlain !== "" || devices.address.workspacePlain !== "";
+  useEffect(() => {
+    if (focusAfterForm(wasChanging.current, changing, stillPlain) === "own-row") {
+      focusNext.current = "row:own";
+    }
+    wasChanging.current = changing;
+  });
   useEffect(() => {
     if (wasOpen.current !== "" && opened === "") {
       focusNext.current = wasOpen.current;
@@ -317,6 +333,9 @@ export function MyDevicesBlock({ devices: given, server, reason, onReturnFocus, 
           ),
         )}
       </ul>
+      {devices.address.groupPlain !== "" ? (
+        <PlainAddressNotice scope="group" address={devices.address} shown={devices.address.groupPlain} />
+      ) : null}
       {paired && view.renewal ? (
         <p role="status" className={MUTED}>
           {view.renewal}
@@ -346,7 +365,7 @@ export function MyDevicesBlock({ devices: given, server, reason, onReturnFocus, 
             </AlertLine>
           ))
         : null}
-      {paired && devices.browser && !openerBlock ? <KeyBackupRow backup={backup} /> : null}
+      {paired && devices.browser && !openerBlock ? <KeyBackupRow backup={backup} plainReason={plainReason} reasonId={reasonId} /> : null}
       {openerBlock ? (
         <OpenerBlock devices={devices} view={openerBlock} server={server} />
       ) : picking !== "" ? (
@@ -382,10 +401,14 @@ export function MyDevicesBlock({ devices: given, server, reason, onReturnFocus, 
 </Button>
           </div>
           {!paired && devices.browser ? (
-            <>
-              <RestoreButton backup={backup} server={server} reason={joinReason} reasonId={reasonId} />
-              <BackupLines backup={backup} />
-            </>
+            backup.plainRestore ? (
+              <PlainRestoreForm backup={backup} />
+            ) : (
+              <>
+                <RestoreButton backup={backup} server={server} reason={joinReason} reasonId={reasonId} />
+                <BackupLines backup={backup} />
+              </>
+            )
           ) : null}
           {addReason ? (
             <p id={reasonId} className={MUTED}>

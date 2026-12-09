@@ -12,6 +12,7 @@ mod keys;
 mod link;
 mod outgoing;
 mod presence;
+mod probe;
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -29,6 +30,7 @@ pub use confirm::{PendingAct, PendingKind};
 use keys::Keys;
 use link::Link;
 use presence::Presence;
+pub use probe::{ProbeError, ProbeVerdict, RoomProbe};
 
 /// A room log longer than this many records since its snapshot asks for a new one (adrs.md
 /// decision 8, Proposal).

@@ -3,6 +3,8 @@
 // record's wrap key, id and write key from them, seals and signs; this file asks the passkey and
 // carries one exchange's frames over its own socket. The PRF output never leaves this tab.
 
+import type { RelayWebSocket } from "@/lib/openRelaySocket";
+import { openChecked } from "@/lib/relaySocket";
 import { type WasmKeyBackup, key_backup_prf_input } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 /** What asking the passkey gave: its PRF output and credential id, or why not. */
@@ -130,7 +132,7 @@ function forgetPasskey(credential: Uint8Array) {
 /** Runs one exchange with the relay at `address` on its own socket; frees `backup`. */
 export function runExchange(address: string, backup: WasmKeyBackup): Promise<BackupOutcome> {
   return new Promise((resolve) => {
-    let socket: WebSocket | null = null;
+    let socket: RelayWebSocket | null = null;
     let ended = false;
     const end = () => {
       if (ended) {
@@ -145,12 +147,13 @@ export function runExchange(address: string, backup: WasmKeyBackup): Promise<Bac
       resolve(outcome);
     };
     const timer = window.setTimeout(end, EXCHANGE_MS);
-    try {
-      socket = new WebSocket(address);
-    } catch {
+    // The address passes the transport rule before a socket exists (R-SYS-014).
+    const opened = openChecked(address);
+    if (!opened.ok) {
       end();
       return;
     }
+    socket = opened.socket;
     socket.binaryType = "arraybuffer";
     socket.onopen = () => socket?.send(backup.first_frame() as BufferSource);
     socket.onmessage = (event) => {

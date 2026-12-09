@@ -1,10 +1,11 @@
 import { Plus, RefreshCw, UserPlus, X } from "lucide-react";
 import { GLYPH } from "@/components/ui/looks";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import { ArmLines, BUTTON, MUTED, OUTLINE } from "@/components/panel/devicesUi";
 import { InviteBlock } from "@/components/panel/ShareInviteJoin";
 import { Tooltip } from "@/components/ui/tooltip";
+import { addressTexts } from "@/hooks/useAddressChange";
 import { useArm } from "@/hooks/useArm";
 import type { CollaborationApi, ShareView } from "@/hooks/useCollaboration";
 import type { WorkspaceSyncApi } from "@/hooks/useWorkspaceSync";
@@ -63,10 +64,26 @@ export interface InviteContext {
   serverSet: boolean;
   serverReachable: boolean;
   nameSet: boolean;
+  /** The tab's Server setting is a stored plain address (never dialled). */
+  serverPlain: boolean;
+  /** The open workspace's own address is a stored plain one. */
+  workspacePlain: boolean;
+  /** My devices' address is a stored plain one. */
+  groupPlain: boolean;
+}
+
+/** Whether what Invite person or the Sync switch would start has to use a stored plain address:
+ * a linked workspace uses its own, a local one starts on the tab's server or the group's. */
+export function addressIsPlain(context: InviteContext, linked: boolean): boolean {
+  return linked ? context.workspacePlain : context.serverPlain || context.groupPlain;
 }
 
 /** Why Invite person is greyed, or "" when it works. */
 export function inviteBlocker(context: InviteContext, workspaceOpen: boolean, linked: boolean, admin: boolean, busy: boolean): string {
+  // A stored plain address is the reason that comes first: R1 ("Use the server's wss:// address.").
+  if (workspaceOpen && addressIsPlain(context, linked)) {
+    return addressTexts().useWss;
+  }
   return sharing_invite_blocker(
     context.desktop,
     workspaceOpen,
@@ -148,6 +165,10 @@ export function WorkspaceShareBlock({
   const [confirm, setConfirm] = useState(false);
   const [inviteAfterSync, setInviteAfterSync] = useState(false);
   const linked = view.workspace != null && view.live && !view.workspace.joining;
+  // The switch is off-limited on a stored plain address: greyed with R1 under it (ux-notes 3.2),
+  // unless it is on (turning it off writes nothing to the address).
+  const switchReasonId = useId();
+  const switchPlain = addressIsPlain(invite, linked) && !devices?.on;
   const sharing = sync.share.kind === "uploading" || sync.share.kind === "waiting" || devices?.switching === "on";
   const synced = linked || devices?.on === true;
   const othersIn = linked && others.length > 0;
@@ -202,7 +223,7 @@ export function WorkspaceShareBlock({
             label={sharing_word("sync-to-my-devices")}
             pressed={(devices.on && devices.switching !== "leave") || sharing}
             armed={arm.armed}
-            extra={arm.control}
+            extra={{ ...arm.control, ...(switchPlain ? { "aria-disabled": "true", "aria-describedby": switchReasonId } : {}) }}
             onReturnFocus={() => {
               if (!devices.on) {
                 onReturnFocus();
@@ -230,6 +251,11 @@ export function WorkspaceShareBlock({
             }}
           />
           <ArmLines arm={arm} />
+          {switchPlain ? (
+            <p id={switchReasonId} className={MUTED}>
+              {addressTexts().useWss}
+            </p>
+          ) : null}
         </div>
       ) : null}
       {line ? (

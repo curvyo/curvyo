@@ -3,8 +3,9 @@
 // with passkey on a browser without a group. The words and every byte rule are Rust's; this keeps
 // the state of one run and talks to the passkey, the key store and the server.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+import { addressTexts, canRetry, type ChangeForm } from "@/hooks/useAddressChange";
 import type { DevicesApi } from "@/hooks/useDevices";
 import { browserKeyStore } from "@/lib/deviceKeyStore";
 import {
@@ -17,8 +18,19 @@ import {
   runExchange,
   sealNonce,
 } from "@/lib/keyBackup";
+import { type ChangeSteps, changeAddress } from "@/lib/addressChange";
+import { backupProof } from "@/lib/plainRestore";
 import { invoke } from "@/platform/host";
-import { WasmKeyBackup, key_backup_text, normalize_server_address } from "@/wasm-bindings/curvyo_editor_wasm.js";
+import { addressRefusal } from "@/lib/relaySocket";
+import {
+  WasmKeyBackup,
+  address_change_problem,
+  address_checking,
+  address_used_by,
+  key_backup_text,
+  normalize_server_address,
+  server_shown,
+} from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 export interface KeyBackupApi {
   /** Whether this browser holds a backup mark (a backup was stored from here). */
@@ -36,6 +48,23 @@ export interface KeyBackupApi {
   forget: () => void;
   /** Restores this device from the passkey's backup on `server` (a browser without a group). */
   restore: (server: string) => void;
+  /** A restore whose record names a plain address (`ux-notes.md` 3.6): the "Change address..."
+   * form that asks for the encrypted address, prefilled with the server the record came from;
+   * `null` when no restore waits for one. */
+  plainRestore: { form: ChangeForm; initial: string; submit: (text: string) => void; cancel: () => void } | null;
+}
+
+/** A restore that read a record naming a plain address and waits for the encrypted one. Nothing
+ * is written until it completes; the passkey's secret stays in this tab's memory meanwhile. */
+interface PlainRestore {
+  /** The record, as read. */
+  identity: string;
+  room: string;
+  label: string;
+  /** The server the record was read from (where the backup lives). */
+  readFrom: string;
+  credential: Uint8Array;
+  form: ChangeForm;
 }
 
 interface GroupRecord {
@@ -172,8 +201,25 @@ export function useKeyBackup(devices: DevicesApi): KeyBackupApi {
   }, [devices.browser, devices.view?.removed]);
 
   const { restoreGroup } = devices;
+  const [plain, setPlain] = useState<PlainRestore | null>(null);
+  const plainRef = useRef<PlainRestore | null>(null);
+  const prfRef = useRef<Uint8Array | null>(null);
+  const checkingRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    plainRef.current = plain;
+  });
+  const endPlain = useCallback(() => {
+    checkingRef.current?.abort();
+    checkingRef.current = null;
+    prfRef.current?.fill(0);
+    prfRef.current = null;
+    setPlain(null);
+  }, []);
   const restore = useCallback(
     (server: string) => {
+      if (plainRef.current) {
+        return;
+      }
       run(async () => {
         const address = normalize_server_address(server);
         // A browser in a group keeps its identity: nothing is overwritten.
@@ -191,16 +237,108 @@ export function useKeyBackup(devices: DevicesApi): KeyBackupApi {
         if (!outcome || outcome.kind !== "read" || !("identity" in outcome)) {
           return { text: outcome ? failure(outcome) : key_backup_text("failed"), alert: true };
         }
+        // A record that names a plain address is never dialled (R-SYS-014, criterion 128): the
+        // restore waits for the encrypted address in the "Change address..." form, nothing is
+        // written and the device stays unpaired until it completes.
+        if (addressRefusal(outcome.server) !== "") {
+          prfRef.current = asked.prf.slice();
+          setPlain({
+            identity: outcome.identity,
+            room: outcome.room,
+            label: outcome.label,
+            readFrom: address,
+            credential: asked.credential,
+            form: {
+              scope: "group",
+              old: server_shown(outcome.server),
+              usedBy: address_used_by(true, "[]"),
+              checking: "",
+              problem: "",
+              text: "",
+              retry: false,
+            },
+          });
+          return { text: "", alert: false };
+        }
+        const groupServer = outcome.server;
         // The identity first: the group's join reads it from the store.
         await browserKeyStore.save("identity", fromHex(outcome.identity));
-        await writeMark({ server: outcome.server, credential: Array.from(asked.credential) });
+        await writeMark({ server: groupServer, credential: Array.from(asked.credential) });
         setBackedUp(true);
-        await restoreGroup(outcome.server, outcome.room, outcome.label);
+        await restoreGroup(groupServer, outcome.room, outcome.label);
         return { text: key_backup_text("restored"), alert: false };
       });
     },
     [restoreGroup, run],
   );
 
-  return { backedUp, busy, message, available, backUp, remove, forget, restore };
+  /** "Restore" in the form: the same sequence as "Change address..." (checks, then the same-cloud
+   * proof, then the write), with the proof read from the typed server's backup record; the restore
+   * then completes as it does for an encrypted record. */
+  const submitPlain = useCallback(
+    (typed: string) => {
+      const pending = plainRef.current;
+      const prf = prfRef.current;
+      if (!pending || !prf || pending.form.checking !== "") {
+        return;
+      }
+      const controller = new AbortController();
+      checkingRef.current = controller;
+      const steps: ChangeSteps = {
+        old: normalize_server_address(pending.form.old),
+        normalize: normalize_server_address,
+        refusal: addressRefusal,
+        probe: async (address) => {
+          setPlain((now) =>
+            now ? { ...now, form: { ...now.form, text: typed, problem: "", retry: false, checking: address_checking(server_shown(address)) } } : now,
+          );
+          const backup = WasmKeyBackup.read(prf);
+          return backupProof(backup ? await runExchange(address, backup) : null, pending.room);
+        },
+        commit: async (address) => {
+          try {
+            await browserKeyStore.save("identity", fromHex(pending.identity));
+            await writeMark({ server: pending.readFrom, credential: Array.from(pending.credential) });
+            setBackedUp(true);
+            await restoreGroup(address, pending.room, pending.label);
+            return { ok: true };
+          } catch {
+            return { ok: false, what: "" };
+          }
+        },
+      };
+      void changeAddress(typed, steps, controller.signal).then((outcome) => {
+        if (checkingRef.current === controller) {
+          checkingRef.current = null;
+        }
+        if (outcome.kind === "done") {
+          endPlain();
+          setMessage({ text: key_backup_text("restored"), alert: false });
+        } else if (outcome.kind === "problem") {
+          const problem =
+            outcome.problem === "plain"
+              ? addressRefusal(normalize_server_address(typed)) || addressTexts().notEncrypted
+              : address_change_problem(outcome.problem, outcome.address === "" ? "" : server_shown(outcome.address), "");
+          setPlain((now) => (now ? { ...now, form: { ...now.form, text: typed, problem, retry: canRetry(outcome.problem), checking: "" } } : now));
+        } else {
+          setPlain((now) => (now ? { ...now, form: { ...now.form, checking: "" } } : now));
+        }
+      });
+    },
+    [endPlain, restoreGroup],
+  );
+
+  return {
+    backedUp,
+    busy,
+    message,
+    available,
+    backUp,
+    remove,
+    forget,
+    restore,
+    plainRestore: plain
+      ? { form: plain.form, initial: server_shown(plain.readFrom), submit: submitPlain, cancel: endPlain }
+      : null,
+  };
 }

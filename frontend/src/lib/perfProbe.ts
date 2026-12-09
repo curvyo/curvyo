@@ -10,6 +10,8 @@ import { attributesNotTaken, type GpuPlan, planGpuVariant } from "@/lib/perfGpuV
 // The perf feature's two exports (`curvyo-editor-wasm/src/gpu_variant.rs`) exist only in a wasm
 // built by `tools/perf/measure.py`; read by name so the page type-checks against either build.
 import * as bindings from "@/wasm-bindings/curvyo_editor_wasm.js";
+import { SOCKET_OPEN, type RelayWebSocket } from "@/lib/openRelaySocket";
+import { openChecked } from "@/lib/relaySocket";
 
 const wasmPerf = bindings as unknown as {
   perf_set_gpu_variant?: (variant: string) => string;
@@ -49,7 +51,7 @@ let counters = zero();
 let scenario = "boot";
 let lastGeneration = -1;
 let lastSubmitted = 0;
-let socket: WebSocket | null = null;
+let socket: RelayWebSocket | null = null;
 let scenariosStarted = false;
 const queue: string[] = [];
 // The session whose drawn frames are timed by phase (`WasmSession::take_frame_phases`).
@@ -74,7 +76,7 @@ const order = new Promise<Order>((resolve) => {
 function send(message: object) {
   if (!perfEnabled) return;
   const text = JSON.stringify(message);
-  if (socket?.readyState === WebSocket.OPEN) socket.send(text);
+  if (socket?.readyState === SOCKET_OPEN) socket.send(text);
   else queue.push(text);
 }
 
@@ -84,7 +86,14 @@ function start() {
   // say) names itself in the runner's table instead of leaving zero counters.
   window.addEventListener("error", (event) => send({ event: "error", scenario, message: `${event.message} ${event.filename}:${event.lineno} ${event.error instanceof Error ? event.error.stack : ""}` }));
   window.addEventListener("unhandledrejection", (event) => send({ event: "error", scenario, message: event.reason instanceof Error ? `${event.reason} ${event.reason.stack}` : String(event.reason) }));
-  socket = new WebSocket(target as string);
+  // Development only, but the transport rule holds here too: the runner is on this computer.
+  try {
+    const opened = openChecked(target as string);
+    if (!opened.ok) return;
+    socket = opened.socket;
+  } catch {
+    return;
+  }
   socket.onopen = () => {
     for (const text of queue.splice(0)) socket?.send(text);
   };

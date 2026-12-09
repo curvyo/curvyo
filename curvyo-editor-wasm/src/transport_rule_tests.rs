@@ -48,6 +48,33 @@ fn a_device_group_on_a_plain_address_never_asks_the_page_to_connect() {
 }
 
 #[test]
+fn changing_the_address_connects_there_once_and_a_plain_one_is_refused() {
+    let mut group = DeviceGroupGlue::create(PLAIN, [7; 16], "Workshop", &seeds(), 1, NOW).unwrap();
+    assert_eq!(connects(&mut group), 0);
+    let later = Millis(NOW.0 + 1_000);
+    assert!(
+        !group.set_server("ws://10.0.0.7:8787", later),
+        "plain: refused"
+    );
+    assert!(!group.set_server("not an address", later));
+    assert_eq!(connects(&mut group), 0);
+    assert!(group.set_server("wss://relay.example", later));
+    let mut seen = Vec::new();
+    while let Some(action) = group.next_action() {
+        seen.push(action);
+    }
+    assert_eq!(
+        seen.iter()
+            .filter_map(|a| match a {
+                TransportAction::Connect(address) => Some(address.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>(),
+        ["wss://relay.example:443"]
+    );
+}
+
+#[test]
 fn pairing_on_a_plain_address_is_refused_before_any_action() {
     let identity = [9; 64];
     let refusal = PairingGlue::opener(PLAIN, &identity, "Workshop", [1; 32], NOW).err();
