@@ -9,6 +9,8 @@
 mod acceptance_0161_tester;
 #[path = "acceptance_t049_tester.rs"]
 mod acceptance_t049_tester;
+#[path = "bn46_operations.rs"]
+mod bn46_operations;
 #[path = "grbl_goldens.rs"]
 mod grbl_goldens;
 #[path = "height_map_0161.rs"]

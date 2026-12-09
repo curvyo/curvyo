@@ -10,13 +10,21 @@
 )]
 
 mod arc_fit;
+mod bore;
 mod builtins;
+mod chamfer;
+mod chamfer_options;
 mod checks;
 mod clearing;
 mod cutter_checks;
+mod dogbone;
 mod drill;
+mod entry;
+mod face;
+mod flat_options;
 mod gcode;
 pub mod height_map;
+mod item_form;
 mod job;
 mod job_moves;
 mod job_passes;
@@ -29,6 +37,8 @@ mod material_file;
 mod material_starters;
 mod operation;
 mod operation_options;
+mod operation_options_read;
+mod operation_passes;
 mod pocket;
 mod pocket_options;
 mod profile;
@@ -50,25 +60,36 @@ mod vcarve_options;
 mod work;
 
 pub use arc_fit::{ArcFits, arc_length, fit_arcs, fit_arcs_held};
+pub use bore::{BoreRings, bore_item};
 pub use builtins::{BUILTINS, Builtin, DEFAULT_BUILTIN, GENERIC_GRBL_ROUTER, builtin};
+pub use chamfer::chamfer_item;
+pub use chamfer_options::width_limit;
 pub use checks::{
     EDGE_TOLERANCE_MM, covered_paths_text, deeper_than_bit_text, gone_text, into_bed_mm,
     into_bed_text, larger_holes_text, outside_page, outside_stock, outside_stock_text,
-    outside_work_area, plunge_line, uncut_middle_text,
+    outside_work_area, plunge_line, skip_text, uncut_middle_text,
 };
 pub use clearing::{
     ClearPath, ClearPlan, Cleared, Clearing, Helix, Pattern, WalkCounts, pocket_area, pocket_item,
 };
 pub use cutter_checks::{centre_cut_line, flute_form_line, grouped, spindle_range_line};
+pub use dogbone::{SlotRings, dogbone_item};
 pub use drill::{DrillPoint, LARGER_TOLERANCE_MM, PECK_CLEAR_MM, PECK_REENTRY_MM, drill_point};
+pub use entry::{Entry, HalfTurn, RampAngle, helix, helix_turns, ramp_legs};
+pub use face::{Raster, RasterSpan, face_item, work_area_item};
+pub use flat_options::{Area, FlatOptions, RasterAngle, Style};
 pub use gcode::{
     FRAME_FEED_MM_MIN, FrameHeader, FrameShape, GcodeHeader, MAX_LINE, OutputFormat, frame_outline,
     move_lines, number, write_frame, write_gcode, written,
 };
+pub use item_form::{
+    Circle, FORM_TOLERANCE_MM, MIN_POLYGON_SIDES, Rectangle, circle, rectangle, regular_polygon,
+    round_form,
+};
 pub use job::{
     JobOperation, OperationLoops, build_job, build_job_flat, item_loops, job_from_loops,
 };
-pub use job_moves::{ArcTo, CncJob, DrillCycle, Move, MoveKind, OperationReport};
+pub use job_moves::{ArcTo, CncJob, DrillCycle, Move, MoveKind, OperationReport, Skip};
 pub use manifest::{ADD_PAGE_COMMIT_LABEL, PROCESS_ID, WORD, manifest};
 pub use material::{CncMaterial, MATERIAL_COPY_FIELD, MAX_NOTE_CHARS, SAFE_RANGE_FIELD};
 pub use material_calc::{
@@ -125,10 +146,10 @@ pub use tools::{
     write_tools,
 };
 pub use units::{
-    AccelMmS2, AngleDeg, CuttingLength, CuttingSpeed, Depth, EngagementPct, FeedMmMin,
-    FeedPerTooth, Flutes, LeaveMm, Peck, PlateMm, PocketOffset, ProbeFeedMmMin, Rpm, SafeRange,
-    SpacingPct, Span, SpinUpS, StepDown, StepOverPct, TabCount, TabHeight, TabWidth, TipMm,
-    ToolDiameter,
+    AccelMmS2, AngleDeg, ChamferWidth, CuttingLength, CuttingSpeed, Depth, EngagementPct,
+    FeedMmMin, FeedPerTooth, Flutes, LeaveMm, Peck, PlateMm, PocketOffset, ProbeFeedMmMin, Rpm,
+    SafeRange, SpacingPct, Span, SpinUpS, StepDown, StepOverPct, TabCount, TabHeight, TabWidth,
+    TipMm, ToolDiameter,
 };
 pub use vcarve::{CarvePath, CarvePoint, VCarve, capped_radius, vcarve};
 pub use work::{WorkPoint, page_to_work, work_to_page};

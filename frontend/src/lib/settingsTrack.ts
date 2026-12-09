@@ -80,6 +80,8 @@ const FAMILY: Readonly<Record<string, SettingsTrack>> = {
   engagement_percent: whole(5, 50),
   spacing_percent: whole(50, 100),
   leave_mm: { min: 0, max: 1, step: 0.05, decimals: 2 },
+  // `bn46` 3.3: the Ramp angle of Face, Bore and Dogbone slot (a Face's Angle is the embroidery one).
+  ramp_angle_deg: { min: 1, max: 20, step: 0.5, decimals: 1 },
   // The plotter's path options (`0159` 19.4): two decimals, the bar to the range's upper end.
   cut_length_mm: { min: 0.2, max: 50, step: 0.01, dragStep: 0.1, decimals: 2 },
   gap_length_mm: { min: 0.2, max: 50, step: 0.01, dragStep: 0.1, decimals: 2 },
@@ -104,6 +106,10 @@ const FAMILY_OF_KIND: Readonly<Record<string, Readonly<Record<string, SettingsTr
   // `specs/0160` criterion 95: a fabric's Pull compensation is 0 to 2 mm.
   fabric: {
     pull_comp_mm: { min: 0, max: 2, step: 0.01, decimals: 2 },
+  },
+  // `bn46` 3.3: a Chamfer's Width, its bar ending at the bit's limit.
+  chamfer: {
+    width_mm: { min: 0.1, max: 6, step: 0.1, decimals: 1 },
   },
   e_stitch: {
     spacing_mm: { min: 0.5, max: 20, step: 0.1, decimals: 1 },
@@ -154,7 +160,7 @@ function patternTrack(key: string): SettingsTrack | undefined {
  * speed and Z travel and a Drill's Depth (the end of its Peck bar). */
 export function familyTrack(
   key: string,
-  limits: { maxSpeed?: unknown; maxDepth?: unknown; depth_mm?: unknown; spindleMax?: unknown },
+  limits: { maxSpeed?: unknown; maxDepth?: unknown; depth_mm?: unknown; spindleMax?: unknown; widthMax?: unknown },
   kind = "",
 ): SettingsTrack {
   const base = FAMILY_OF_KIND[kind]?.[key] ?? FAMILY[key] ?? patternTrack(key) ?? whole(0, 100);
@@ -165,6 +171,7 @@ export function familyTrack(
     max_depth_mm: limits.maxDepth,
     peck_mm: limits.depth_mm,
     tab_height_mm: limits.depth_mm,
+    width_mm: limits.widthMax,
   };
   const limit = ends[key];
   return typeof limit === "number" && Number.isFinite(limit) && limit > base.min ? { ...base, max: limit } : base;

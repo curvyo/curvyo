@@ -1,0 +1,47 @@
+(Curvyo CNC job: cnc_grbl_face_work_area.nc)
+(Tool: Flat 10 mm, 2 flutes)
+(Work zero: front left corner of the page, Z 0 on top of the material)
+G21 G90 G17 G94
+M3 S12000
+G0 Z5
+G0 Y150
+G1 Z0 F300
+G1 X19.081 Z-1
+G1 X0 F800
+G1 X100
+G1 Y145
+G1 X0
+G1 Y140
+G1 X100
+G1 Y135
+G1 X0
+G1 Y130
+G1 X100
+G1 Y125
+G1 X0
+G1 Y120
+G1 X100
+G1 Y115
+G1 X0
+G1 Y110
+G1 X100
+G1 Y105
+G1 X0
+G1 Y100
+G1 X100
+G1 Y95
+G1 X0
+G1 Y90
+G1 X100
+G1 Y85
+G1 X0
+G1 Y80
+G1 X100
+G1 Y75
+G1 X0
+G1 Y70
+G1 X100
+G0 Z5
+M5
+G0 Z5
+M30

@@ -52,6 +52,14 @@ pub enum ItemLoops {
     Carve(crate::vcarve::VCarve),
     /// An Adaptive or Plunge Pocket's paths and holes (`crate::clearing`).
     Cleared(crate::clearing::Cleared),
+    /// A Face's raster lines (`crate::face`).
+    Raster(crate::face::Raster),
+    /// A Bore's rings (`crate::bore`).
+    Bore(crate::bore::BoreRings),
+    /// A Dogbone slot's rings and reliefs (`crate::dogbone`).
+    Slot(crate::dogbone::SlotRings),
+    /// A Face, Bore, Chamfer or Dogbone slot item that is skipped, with the reason.
+    Skipped(crate::job_moves::Skip),
     /// The item has an open outline: not milled (criterion 6).
     OpenPath,
     /// A piece of the region vanishes under the tool (criterion 7).

@@ -201,6 +201,14 @@ pub enum KindView {
     Drill,
     /// A CNC V-carve (`specs/0161` criterion 52).
     VCarve,
+    /// A CNC Face (`specs/bn46-cnc-flat-and-round-operations`).
+    Face,
+    /// A CNC Bore.
+    Bore,
+    /// A CNC Chamfer.
+    Chamfer,
+    /// A CNC Dogbone slot.
+    Dogbone,
     /// A kind this build does not know, or an unreadable record.
     Unknown,
 }

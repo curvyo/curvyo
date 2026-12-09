@@ -62,9 +62,14 @@ function KindButtons({ kinds, onPress }: { kinds: readonly KindButton[]; onPress
 /** The plotter's kinds of the second row (UX review 2026-12 P2 20). */
 const PLOTTER_ROW2 = new Set(["wavy", "perforate", "deboss", "engrave_line", "foil"]);
 
-/** What the extra kinds are called in the expander's names: "cut" on a plotter page, else "stitch". */
-function row2Word(kinds: readonly KindButton[]): "cut" | "stitch" {
-  return kinds.some((k) => PLOTTER_ROW2.has(k.kind)) ? "cut" : "stitch";
+/** The CNC kinds of the second row (`specs/bn46` BN1). */
+const MILL_ROW2 = new Set(["face", "bore", "chamfer", "dogbone"]);
+
+/** What the extra kinds are called in the expander's names: "cut" on a plotter page, "mill" on a CNC
+ * page, else "stitch". */
+function row2Word(kinds: readonly KindButton[]): "cut" | "stitch" | "mill" {
+  if (kinds.some((k) => PLOTTER_ROW2.has(k.kind))) return "cut";
+  return kinds.some((k) => k.secondRow && MILL_ROW2.has(k.kind)) ? "mill" : "stitch";
 }
 
 /**
@@ -78,7 +83,7 @@ function KindsExpander({
   byKeyboard,
   onReturnFocus,
 }: {
-  word: "cut" | "stitch";
+  word: "cut" | "stitch" | "mill";
   row2: { open: boolean; onToggle: (byKeyboard: boolean) => void; controls: string };
   /** The group's memory of a keyboard press: `mark` on the press, `take` once by the button drawn
    * in its new place. */

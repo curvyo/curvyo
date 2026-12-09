@@ -332,7 +332,7 @@ fn c143_a_flat_mill_without_a_centre_cut_plunges_with_the_warn_line() {
     let mut tool = mill(2.0);
     tool.centre_cutting = false;
     let op = pocket(vec![island_pocket()], Clearing::Plunge, 2.0, tool.clone());
-    assert!(centre_cut_line(&tool, OpKind::Pocket).is_some());
+    assert!(centre_cut_line(&tool, true).is_some());
     assert!(job(&op).reports[0].holes > 0, "warned, never refused");
 }
 

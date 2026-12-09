@@ -54,6 +54,10 @@ export const KIND_WORDS: Record<OperationKind, string> = {
   pocket: "Pocket",
   drill: "Drill",
   v_carve: "V-carve",
+  face: "Face",
+  bore: "Bore",
+  chamfer: "Chamfer",
+  dogbone: "Dogbone slot",
   unknown: "Unknown operation",
 };
 

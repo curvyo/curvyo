@@ -105,7 +105,7 @@ impl CncPage {
             let tool = &numbers.tool;
             let at = Some(op.id.full_id());
             for line in [
-                centre_cut_line(tool, kind),
+                centre_cut_line(tool, settings.enters_by_plunge()),
                 flute_form_line(tool, kind, settings.depth.get(), thickness),
             ]
             .into_iter()

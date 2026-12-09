@@ -119,6 +119,14 @@ pub enum Glyph {
     Drill,
     /// CNC V-carve (`0161` 19.1): a V-groove, the polyline (2, 3) (8, 13) (14, 3).
     VCarve,
+    /// CNC Face (`bn46`): a 1 px square with the raster zigzag dashed inside.
+    Face,
+    /// CNC Bore: a 1 px circle with a dashed ring inside and a small solid square.
+    Bore,
+    /// CNC Chamfer: a section of an edge with the broken corner heavy.
+    Chamfer,
+    /// CNC Dogbone slot: a 1 px rectangle with a circle on each corner.
+    Dogbone,
     /// A plotter's Wavy (`0159` 20.1): a closed box with two waves on its top and bottom edges.
     Wavy,
     /// A plotter's Deboss: a line pressed in, a V in its middle.
@@ -498,6 +506,9 @@ fn symbol(glyph: Glyph, at: &dyn Fn(f64, f64) -> Point, scale: f64, muted: bool)
         | Glyph::Pocket
         | Glyph::Drill
         | Glyph::VCarve => list.extend(family_symbol(glyph, at, scale, ink)),
+        Glyph::Face | Glyph::Bore | Glyph::Chamfer | Glyph::Dogbone => {
+            list.extend(crate::cnc_flat_symbol::flat_symbol(glyph, at, scale, ink));
+        }
         Glyph::Wavy | Glyph::Deboss | Glyph::EngraveLine | Glyph::Foil => {
             list.extend(crate::plotter_symbol::plotter_symbol(
                 glyph, at, scale, colour,
@@ -924,7 +935,7 @@ fn square_outline(
 }
 
 /// The outline of the box-pixel rectangle `(x0, y0)` to `(x1, y1)`, solid or dashed.
-fn rect_outline(
+pub(crate) fn rect_outline(
     at: &dyn Fn(f64, f64) -> Point,
     (x0, y0, x1, y1): (f64, f64, f64, f64),
     width_mm: f64,

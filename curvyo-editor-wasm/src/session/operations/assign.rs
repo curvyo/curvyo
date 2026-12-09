@@ -247,11 +247,26 @@ impl Session {
         let verb = if member { "Assign to" } else { "Remove from" };
         let id = op.id;
         let summary = self.targets_summary(&selection.targets);
+        // Assigning to a CNC Work area Face turns it to Shapes in the same step.
+        let shapes = member.then(|| self.shapes_options_of(id)).flatten();
         self.recording_named_counting(format!("{verb} {}", op.name), summary, |this| {
-            let done = this
-                .document
-                .set_operation_members(id, &keys, member)
-                .unwrap_or(false);
+            let done = match &shapes {
+                // A Work area Face turns to Shapes in the same step (`bn46` criterion 7).
+                Some(options) => this
+                    .document
+                    .batch("assign_to_operation", |d| {
+                        let done = d.set_operation_members(id, &keys, member).unwrap_or(false);
+                        if done {
+                            let _ = d.write_operation_options(id, options);
+                        }
+                        Some(done)
+                    })
+                    .unwrap_or(false),
+                None => this
+                    .document
+                    .set_operation_members(id, &keys, member)
+                    .unwrap_or(false),
+            };
             // A membership edit of a Lasered grid's row gives the grid a new id (`0112` 11).
             if done {
                 this.renew_lasered_grids_of(&[id]);

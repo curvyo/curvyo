@@ -145,6 +145,19 @@ impl Fine {
         self.paint(lo, hi, on, |x, y| inside(ring, (x, y)));
     }
 
+    /// Whether the cell holding (`x`, `y`) is set.
+    pub fn at(&self, x: f64, y: f64) -> bool {
+        let (c, r) = (
+            ((x - self.x0) / self.cell).floor(),
+            ((y - self.y0) / self.cell).floor(),
+        );
+        c >= 0.0
+            && r >= 0.0
+            && (c as usize) < self.cols
+            && (r as usize) < self.rows
+            && self.bits[r as usize * self.cols + c as usize]
+    }
+
     /// The box of the set cells: `(min x, min y, max x, max y)` of their edges.
     pub fn extent(&self) -> (f64, f64, f64, f64) {
         let mut out = (

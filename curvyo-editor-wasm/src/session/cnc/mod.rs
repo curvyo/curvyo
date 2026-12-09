@@ -4,12 +4,18 @@
 //! submodules.
 
 mod arcs;
+#[cfg(test)]
+mod bn46_tests;
 mod commands;
+mod cut_helpers;
+mod cut_plan;
 #[cfg(test)]
 mod cutter_tests;
 mod draw;
 pub(in crate::session) mod effect;
 mod export;
+mod flat_effect;
+mod flat_view;
 mod frame;
 pub(in crate::session) mod held_view;
 pub(in crate::session) mod job;
@@ -27,6 +33,7 @@ mod material_tests;
 mod material_view;
 pub(in crate::session) mod operations;
 pub(in crate::session) mod plan;
+mod pocket_view;
 #[cfg(test)]
 mod slice10_tests;
 #[cfg(test)]

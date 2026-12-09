@@ -1,11 +1,13 @@
-//! The passes of one tool path (`specs/0161-cnc-output` criteria 8, 50, 52 and 57, `adrs.md` CN19,
-//! CN18): a Profile loop's equal depth steps lifted over its tabs below the tab top, and a
-//! V-carve path's passes clamped at the step-down.
+//! Pass generation for a tool path: depth steps, tab lifts, V-carve passes, drill pecks,
+//! nearest-next order (`specs/0161-cnc-output` criteria 8, 38, 50, 52 and 57, `adrs.md` CN16,
+//! CN18, CN19).
 
 use std::collections::HashMap;
 
-use curvyo_geometry_core::{OrderPath, PointUm, order_paths};
+use curvyo_document_core::Point;
+use curvyo_geometry_core::{OrderPath, OrderUnit, PointUm, nearest_order, order_paths};
 
+use crate::drill::{PECK_CLEAR_MM, PECK_REENTRY_MM};
 use crate::job::{Emit, OperationLoops, pass_depth};
 use crate::job_moves::MoveKind;
 use crate::profile_toolpath::ItemLoops;
@@ -148,4 +150,62 @@ pub(crate) fn vcarve_moves(
         }
     }
     (paths.len(), end)
+}
+
+/// The nearest-next order of units entered at `starts` from `head`: their indices.
+pub(crate) fn nearest(starts: &[Point], head: PointUm) -> Vec<usize> {
+    let units: Vec<OrderUnit> = starts
+        .iter()
+        .enumerate()
+        .map(|(i, &p)| OrderUnit {
+            starts: vec![PointUm::of_mm(p)],
+            rank: (u32::try_from(i).unwrap_or(u32::MAX), 0),
+            parent: None,
+            done: false,
+        })
+        .collect();
+    let mut order = Vec::with_capacity(starts.len());
+    nearest_order(&units, head, |index, _| {
+        order.push(index);
+        Some(PointUm::of_mm(starts[index]))
+    });
+    order
+}
+
+/// A Drill's points nearest-next, each in its pecks as plain rapids and plunges (criterion 38,
+/// CN16): over the point at safe height, down to 0.5 mm above Z 0, then per peck a plunge to the
+/// next depth, back up to 0.5 mm above Z 0 and down to 0.2 mm above the depth reached; the
+/// last peck exactly at the depth, then a retract.
+pub(crate) fn drill_moves(
+    op: &OperationLoops<'_>,
+    head: PointUm,
+    emit: &mut Emit<'_>,
+) -> (usize, PointUm) {
+    let points: Vec<Point> = op
+        .items
+        .iter()
+        .filter_map(|l| match l {
+            ItemLoops::Point(p) => Some(p.at),
+            _ => None,
+        })
+        .collect();
+    let depths = op.settings.peck_depths();
+    let mut end = head;
+    for index in nearest(&points, head) {
+        let at = emit.work(points[index]);
+        emit.push(MoveKind::Rapid, at.at_z(emit.safe), 0);
+        emit.push(MoveKind::Rapid, at.at_z(PECK_CLEAR_MM), 0);
+        let mut reached = None;
+        for (k, &depth) in (1_u32..).zip(&depths) {
+            if let Some(reached) = reached {
+                emit.push(MoveKind::Rapid, at.at_z(PECK_CLEAR_MM), 0);
+                emit.push(MoveKind::Rapid, at.at_z(PECK_REENTRY_MM - reached), 0);
+            }
+            emit.push(MoveKind::Plunge, at.at_z(-depth), k);
+            reached = Some(depth);
+        }
+        emit.push(MoveKind::Rapid, at.at_z(emit.safe), 0);
+        end = PointUm::of_mm(points[index]);
+    }
+    (points.len(), end)
 }

@@ -53,7 +53,7 @@ import { CNC_INFO_TAB } from "@/lib/cncMaterialsText";
 import { RecogniseBar } from "@/components/RecogniseBar";
 import { useTraceInfo } from "@/hooks/useTraceInfo";
 import { focusCurrentFont } from "@/lib/textText";
-import { readRow2Open, readStitchKindsOpen, writeRow2Open, writeStitchKindsOpen } from "@/lib/textBarRows";
+import { readMillKindsOpen, readRow2Open, readStitchKindsOpen, writeMillKindsOpen, writeRow2Open, writeStitchKindsOpen } from "@/lib/textBarRows";
 import { setPreviewOpen } from "@/lib/fontPreviewStore";
 import { createCursorPosition } from "@/lib/cursorPosition";
 import { useWorkbenches } from "@/hooks/useWorkbenches";
@@ -173,6 +173,15 @@ function Editor() {
     onToggle: () => {
       writeStitchKindsOpen(!kindsRow2Open);
       setKindsRow2Open(!kindsRow2Open);
+    },
+  };
+  // A CNC page's rarer kinds are their own per-user preference (`specs/bn46` `ux-notes.md` 1.1).
+  const [millRow2Open, setMillRow2Open] = useState(readMillKindsOpen);
+  const millRow2 = {
+    open: millRow2Open,
+    onToggle: () => {
+      writeMillKindsOpen(!millRow2Open);
+      setMillRow2Open(!millRow2Open);
     },
   };
   const preview = useFontPreview({ node: editor.text.bar.sampleNode, sample: editor.text.bar.sample });
@@ -438,7 +447,7 @@ function Editor() {
                 entered: operations.view?.enteredGroup != null,
                 onPress: (kind, shift) => operationTools.press(kind, shift),
                 onLeaveGroup: operationTools.leaveGroup,
-                row2: kindsRow2,
+                row2: operations.view?.selectBarKinds?.some((k) => k.kind === "bore") ? millRow2 : kindsRow2,
                 tabs:
                   operations.view?.tabsTool == null || operations.view.tabsTool === undefined
                     ? undefined

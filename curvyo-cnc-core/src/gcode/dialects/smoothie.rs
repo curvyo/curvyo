@@ -28,6 +28,6 @@ pub(super) const FACTS: Dialect = Dialect {
         note: None,
         comment: CommentStyle::Semicolon,
         end: &[],
-        arcs: ArcWords::Arcs,
+        arcs: ArcWords::FlatArcs,
     },
 };

@@ -19,6 +19,7 @@ mod carrier_line;
 mod centre_line_preview;
 mod clip_span;
 mod clone_marks;
+mod cnc_flat_symbol;
 mod color;
 mod context_dim;
 mod dash;

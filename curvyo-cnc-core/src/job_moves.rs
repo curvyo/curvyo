@@ -15,6 +15,9 @@ pub enum MoveKind {
     Plunge,
     /// `G1` along the loop at the cutting feed.
     Cut,
+    /// `G1`, `G2` or `G3` with XY motion and a falling Z at the plunge feed: a ramp leg or a half
+    /// turn of a helix (`specs/bn46-cnc-flat-and-round-operations` FR5).
+    Ramp,
 }
 
 /// A cutting move's circular arc in the XY plane (criterion 88): written as `G2` or `G3`.
@@ -64,6 +67,24 @@ pub struct DrillCycle {
     pub peck: Peck,
 }
 
+/// Why a Face, Bore, Chamfer or Dogbone slot skips an item: a warn, never a block
+/// (`specs/bn46-cnc-flat-and-round-operations` criterion 3, `adrs.md` FR1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Skip {
+    /// The item has an open outline.
+    OpenPath,
+    /// A Bore's item is no circle.
+    NotCircle,
+    /// A Bore's circle is no wider than the tool and its Leave.
+    NoRoom,
+    /// A Chamfer's inner offset vanishes.
+    TooSmall,
+    /// A Dogbone slot's item is no rectangle.
+    NotRectangle,
+    /// A Dogbone slot is narrower than the tool.
+    Narrow,
+}
+
 /// What one operation made of its items.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct OperationReport {
@@ -89,6 +110,8 @@ pub struct OperationReport {
     /// A Plunge Pocket's largest finish engagement in whole percent of the diameter; `None`
     /// without a finish (criterion 140).
     pub finish_engagement: Option<u32>,
+    /// Face, Bore, Chamfer and Dogbone slot items skipped, by index in the operation.
+    pub skipped: Vec<(usize, Skip)>,
 }
 
 /// The moves of a job and what each operation made of its items.

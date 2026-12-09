@@ -6,15 +6,17 @@
 //! in its passes clamped at the step-down.
 
 use curvyo_document_core::{Length, Point};
-use curvyo_geometry_core::{
-    MeasuredPolyline, OrderPath, OrderUnit, PointUm, nearest_order, order_paths, signed_area_mm2,
-};
+use curvyo_geometry_core::{MeasuredPolyline, OrderPath, PointUm, order_paths, signed_area_mm2};
 
 use crate::arc_fit::{ArcFits, Fitter};
+use crate::bore::{bore_item, bore_moves};
+use crate::chamfer::chamfer_item;
 use crate::clearing::pocket_item;
-use crate::drill::{PECK_CLEAR_MM, PECK_REENTRY_MM, drill_point};
-use crate::job_moves::{CncJob, DrillCycle, Move, MoveKind, OperationReport};
-use crate::job_passes::{Tabs, push_loop, vcarve_moves};
+use crate::dogbone::{dogbone_item, dogbone_moves};
+use crate::drill::drill_point;
+use crate::face::{face_item, face_moves};
+use crate::job_moves::{ArcTo, CncJob, DrillCycle, Move, MoveKind, OperationReport};
+use crate::job_passes::{Tabs, drill_moves, push_loop, vcarve_moves};
 use crate::job_pocket::pocket_moves;
 use crate::operation::{Direction, OpKind, Side};
 use crate::operation_options::OperationSettings;
@@ -29,8 +31,8 @@ use crate::vcarve::vcarve;
 use crate::work::{WorkPoint, page_to_work, work_to_page};
 
 /// What an operation of `settings` with `tool` makes of the item of `outlines` with its own
-/// tabs `own`: a Profile's loops with their tab lifts, a Pocket's rings, a Drill's point or a
-/// V-carve's paths.
+/// tabs `own`: a Profile's loops with their tab lifts, a Pocket's rings, a Drill's point, a
+/// V-carve's paths, a Face's raster, a Bore's or a Dogbone slot's rings or a Chamfer's loops.
 #[must_use]
 pub fn item_loops(
     outlines: &[ItemOutline],
@@ -65,6 +67,29 @@ pub fn item_loops(
         // Only a V-bit carves; the page's check asks for one.
         OpKind::VCarve if tool.kind != crate::tools::ToolKind::VBit => ItemLoops::Loops(Vec::new()),
         OpKind::VCarve => vcarve(outlines, tool, settings.depth),
+        OpKind::Face => face_item(
+            outlines,
+            tool.radius_mm(),
+            settings.pocket.step_over.of(tool.diameter),
+            settings.flat.angle,
+        ),
+        OpKind::Bore => bore_item(
+            outlines,
+            tool.radius_mm(),
+            settings.pocket.step_over.of(tool.diameter),
+            settings.pocket.leave,
+        ),
+        OpKind::Dogbone => dogbone_item(
+            outlines,
+            tool.radius_mm(),
+            settings.pocket.step_over.of(tool.diameter),
+            settings.flat.style,
+        ),
+        // Only a V-bit chamfers; the page's check asks for one.
+        OpKind::Chamfer if tool.kind != crate::tools::ToolKind::VBit => {
+            ItemLoops::Loops(Vec::new())
+        }
+        OpKind::Chamfer => chamfer_item(outlines, settings.side, tool.tip.get() / 2.0),
     }
 }
 
@@ -121,6 +146,17 @@ pub(crate) fn pass_depth(depth_mm: f64, k: u32, n: u32) -> f64 {
     } else {
         depth_mm * f64::from(k) / f64::from(n)
     }
+}
+
+/// The top and the floor of level `k` of `n` to `depth_mm`, as Z (below 0): the floor of the level
+/// before, 0 for the first.
+pub(crate) fn level_z(depth_mm: f64, k: u32, n: u32) -> (f64, f64) {
+    let top = if k == 1 {
+        0.0
+    } else {
+        -pass_depth(depth_mm, k - 1, n)
+    };
+    (top, -pass_depth(depth_mm, k, n))
 }
 
 /// One operation with what [`item_loops`] made of each of its items.
@@ -204,7 +240,7 @@ impl Emit<'_> {
     pub(crate) fn push(&mut self, kind: MoveKind, to: WorkPoint, pass: u32) {
         let feed = match kind {
             MoveKind::Rapid => None,
-            MoveKind::Plunge => Some(self.plunge),
+            MoveKind::Plunge | MoveKind::Ramp => Some(self.plunge),
             MoveKind::Cut => Some(self.feed),
         };
         self.moves.push(
@@ -219,6 +255,60 @@ impl Emit<'_> {
             self.fitted,
         );
     }
+
+    /// A move of `kind` along the arc `arc` to `to` (a helix's half turn): never fitted.
+    pub(crate) fn push_arc(&mut self, kind: MoveKind, to: WorkPoint, arc: ArcTo, pass: u32) {
+        let feed = if kind == MoveKind::Cut {
+            self.feed
+        } else {
+            self.plunge
+        };
+        self.moves.push(
+            Move {
+                kind,
+                to,
+                feed: Some(feed),
+                operation: self.operation,
+                pass,
+                arc: Some(arc),
+            },
+            false,
+        );
+    }
+}
+
+/// What `op` made of its items, before its moves: skips, narrows, holes and the like.
+fn report_of(op: &OperationLoops<'_>) -> OperationReport {
+    let s = op.settings;
+    let mut report = OperationReport {
+        passes: s.passes(op.tool),
+        ..OperationReport::default()
+    };
+    for (item, loops) in op.items.iter().enumerate() {
+        match loops {
+            ItemLoops::OpenPath => report.open += 1,
+            ItemLoops::TooNarrow => report.too_narrow += 1,
+            ItemLoops::Gone => report.gone.push(item),
+            ItemLoops::Skipped(skip) => report.skipped.push((item, *skip)),
+            ItemLoops::Cleared(c) if !c.holes.is_empty() => {
+                report.holes += c.holes.len();
+                if !c.paths.is_empty() {
+                    report.finish_engagement =
+                        Some(report.finish_engagement.unwrap_or(0).max(c.engagement_pct));
+                }
+            }
+            ItemLoops::Point(p) if p.larger => report.larger.push(item),
+            ItemLoops::Carve(c) if c.uncut => report.uncut.push(item),
+            ItemLoops::Loops(loops) => report.covered.extend(
+                loops
+                    .iter()
+                    .filter(|l| !l.lifts.is_empty() && cut_pieces(l).is_empty())
+                    .map(|_| item),
+            ),
+            _ => {}
+        }
+    }
+    report
 }
 
 /// Builds the moves of `operations` from their items' loops (`adrs.md` CN12): per kind, from
@@ -267,7 +357,13 @@ fn emit_job(
                         c.paths.iter().map(|p| p.points.len() + 4).sum::<usize>()
                             + c.holes.len() * 4
                     }
-                    ItemLoops::OpenPath | ItemLoops::TooNarrow | ItemLoops::Gone => 0,
+                    ItemLoops::Raster(r) => r.spans.len() * 2 + r.contours.len() * 8,
+                    ItemLoops::Bore(b) => b.radii.len() * 4,
+                    ItemLoops::Slot(r) => r.rings.len() * 8 + 16,
+                    ItemLoops::OpenPath
+                    | ItemLoops::TooNarrow
+                    | ItemLoops::Gone
+                    | ItemLoops::Skipped(_) => 0,
                 })
                 .sum();
             points * usize::try_from(op.settings.passes(op.tool)).unwrap_or(1)
@@ -288,44 +384,21 @@ fn emit_job(
     let mut head = PointUm::of_mm(work_to_page(WorkPoint::mm(0.0, 0.0, 0.0), h));
     for (index, op) in operations.iter().enumerate() {
         let s = op.settings;
-        let mut report = OperationReport {
-            passes: s.passes(op.tool),
-            ..OperationReport::default()
-        };
-        for (item, loops) in op.items.iter().enumerate() {
-            match loops {
-                ItemLoops::OpenPath => report.open += 1,
-                ItemLoops::TooNarrow => report.too_narrow += 1,
-                ItemLoops::Gone => report.gone.push(item),
-                ItemLoops::Cleared(c) if !c.holes.is_empty() => {
-                    report.holes += c.holes.len();
-                    if !c.paths.is_empty() {
-                        report.finish_engagement =
-                            Some(report.finish_engagement.unwrap_or(0).max(c.engagement_pct));
-                    }
-                }
-                ItemLoops::Point(p) if p.larger => report.larger.push(item),
-                ItemLoops::Carve(c) if c.uncut => report.uncut.push(item),
-                ItemLoops::Loops(loops) => report.covered.extend(
-                    loops
-                        .iter()
-                        .filter(|l| !l.lifts.is_empty() && cut_pieces(l).is_empty())
-                        .map(|_| item),
-                ),
-                _ => {}
-            }
-        }
+        let mut report = report_of(op);
         let mut emit = Emit {
             moves: &mut moves,
             operation: index,
-            fitted: matches!(s.kind, OpKind::Profile | OpKind::Pocket),
+            fitted: matches!(s.kind, OpKind::Profile | OpKind::Pocket | OpKind::Chamfer),
             page_height: h,
             safe,
             feed: s.feed.unwrap_or(op.tool.feed),
             plunge: s.plunge.unwrap_or(op.tool.plunge),
         };
         let (loops, end) = match s.kind {
-            OpKind::Profile => profile_moves(op, head, &mut emit),
+            OpKind::Profile | OpKind::Chamfer => profile_moves(op, head, &mut emit),
+            OpKind::Face => face_moves(op, head, &mut emit),
+            OpKind::Bore => bore_moves(op, head, &mut emit),
+            OpKind::Dogbone => dogbone_moves(op, head, &mut emit),
             OpKind::Pocket => pocket_moves(op, head, &mut emit),
             OpKind::Drill => drill_moves(op, head, &mut emit),
             OpKind::VCarve => vcarve_moves(op, head, &mut emit),
@@ -380,60 +453,6 @@ fn profile_moves(op: &OperationLoops<'_>, head: PointUm, emit: &mut Emit<'_>) ->
         push_loop(emit, &points, n, s.depth.get(), &Tabs::new(stretches, top));
     }
     (paths.len(), end)
-}
-
-/// The nearest-next order of units entered at `starts` from `head`: their indices.
-pub(crate) fn nearest(starts: &[Point], head: PointUm) -> Vec<usize> {
-    let units: Vec<OrderUnit> = starts
-        .iter()
-        .enumerate()
-        .map(|(i, &p)| OrderUnit {
-            starts: vec![PointUm::of_mm(p)],
-            rank: (u32::try_from(i).unwrap_or(u32::MAX), 0),
-            parent: None,
-            done: false,
-        })
-        .collect();
-    let mut order = Vec::with_capacity(starts.len());
-    nearest_order(&units, head, |index, _| {
-        order.push(index);
-        Some(PointUm::of_mm(starts[index]))
-    });
-    order
-}
-
-/// A Drill's points nearest-next, each in its pecks as plain rapids and plunges (criterion 38,
-/// CN16): over the point at safe height, down to 0.5 mm above Z 0, then per peck a plunge to the
-/// next depth, back up to 0.5 mm above Z 0 and down to 0.2 mm above the depth reached; the
-/// last peck exactly at the depth, then a retract.
-fn drill_moves(op: &OperationLoops<'_>, head: PointUm, emit: &mut Emit<'_>) -> (usize, PointUm) {
-    let points: Vec<Point> = op
-        .items
-        .iter()
-        .filter_map(|l| match l {
-            ItemLoops::Point(p) => Some(p.at),
-            _ => None,
-        })
-        .collect();
-    let depths = op.settings.peck_depths();
-    let mut end = head;
-    for index in nearest(&points, head) {
-        let at = emit.work(points[index]);
-        emit.push(MoveKind::Rapid, at.at_z(emit.safe), 0);
-        emit.push(MoveKind::Rapid, at.at_z(PECK_CLEAR_MM), 0);
-        let mut reached = None;
-        for (k, &depth) in (1_u32..).zip(&depths) {
-            if let Some(reached) = reached {
-                emit.push(MoveKind::Rapid, at.at_z(PECK_CLEAR_MM), 0);
-                emit.push(MoveKind::Rapid, at.at_z(PECK_REENTRY_MM - reached), 0);
-            }
-            emit.push(MoveKind::Plunge, at.at_z(-depth), k);
-            reached = Some(depth);
-        }
-        emit.push(MoveKind::Rapid, at.at_z(emit.safe), 0);
-        end = PointUm::of_mm(points[index]);
-    }
-    (points.len(), end)
 }
 
 #[cfg(test)]

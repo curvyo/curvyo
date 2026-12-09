@@ -1,7 +1,9 @@
 //! The kinds of a CNC operation (`specs/0161-cnc-output` criteria 5, 33, 34, `adrs.md` CN2, CN14):
-//! Profile with its Side, Pocket, Drill and V-carve (criterion 52), and the milling Direction;
+//! Profile with its Side, Pocket, Drill, V-carve (criterion 52) and Face, Bore, Chamfer and
+//! Dogbone slot (`specs/bn46-cnc-flat-and-round-operations`), and the milling Direction;
 //! their numbers live in `operation_options`.
 
+use crate::entry::Entry;
 use crate::tools::ToolKind;
 
 /// The stored kind of a Profile operation.
@@ -19,11 +21,57 @@ pub enum OpKind {
     Drill,
     /// A V-bit along the medial axis of a closed area, deeper where it is wider (criterion 52).
     VCarve,
+    /// The top of the workpiece taken down flat inside shapes or the work area (`bn46`).
+    Face,
+    /// A round hole larger than the tool, circled in rings and turns down (`bn46`).
+    Bore,
+    /// A V-bit's slanted edge of a chosen width along an outline (`bn46`).
+    Chamfer,
+    /// A rectangular slot with relief cut into each inside corner (`bn46`).
+    Dogbone,
 }
 
 impl OpKind {
     /// Every kind, in the Select bar's order.
-    pub const ALL: [Self; 4] = [Self::Profile, Self::Pocket, Self::Drill, Self::VCarve];
+    pub const ALL: [Self; 8] = [
+        Self::Profile,
+        Self::Pocket,
+        Self::Drill,
+        Self::VCarve,
+        Self::Face,
+        Self::Bore,
+        Self::Chamfer,
+        Self::Dogbone,
+    ];
+
+    /// The kinds behind the Select bar's ">>" expander.
+    #[must_use]
+    pub const fn second_row(self) -> bool {
+        matches!(
+            self,
+            Self::Face | Self::Bore | Self::Chamfer | Self::Dogbone
+        )
+    }
+
+    /// The entries the kind offers, the ramped one first (`adrs.md` FR6); none for a kind that
+    /// has no Entry field.
+    #[must_use]
+    pub const fn entries(self) -> &'static [Entry] {
+        match self {
+            Self::Face | Self::Dogbone => &[Entry::Ramp, Entry::Plunge],
+            Self::Bore => &[Entry::Helix, Entry::Plunge],
+            _ => &[],
+        }
+    }
+
+    /// A new operation's step-over in % of the diameter (criterion 2).
+    #[must_use]
+    pub const fn step_over_default(self) -> f64 {
+        match self {
+            Self::Face => 50.0,
+            _ => 40.0,
+        }
+    }
 
     /// The stored `op_kind`.
     #[must_use]
@@ -33,6 +81,10 @@ impl OpKind {
             Self::Pocket => "pocket",
             Self::Drill => "drill",
             Self::VCarve => "vcarve",
+            Self::Face => "face",
+            Self::Bore => "bore",
+            Self::Chamfer => "chamfer",
+            Self::Dogbone => "dogbone",
         }
     }
 
@@ -44,6 +96,10 @@ impl OpKind {
             Self::Pocket => "Pocket",
             Self::Drill => "Drill",
             Self::VCarve => "V-carve",
+            Self::Face => "Face",
+            Self::Bore => "Bore",
+            Self::Chamfer => "Chamfer",
+            Self::Dogbone => "Dogbone slot",
         }
     }
 
@@ -63,9 +119,10 @@ impl OpKind {
             (
                 Self::Profile,
                 ToolKind::Flat | ToolKind::Ball | ToolKind::VBit
-            ) | (Self::Pocket, ToolKind::Flat | ToolKind::Ball)
+            ) | (Self::Pocket | Self::Bore, ToolKind::Flat | ToolKind::Ball)
                 | (Self::Drill, ToolKind::Flat | ToolKind::Drill)
-                | (Self::VCarve, ToolKind::VBit)
+                | (Self::VCarve | Self::Chamfer, ToolKind::VBit)
+                | (Self::Face | Self::Dogbone, ToolKind::Flat)
         )
     }
 

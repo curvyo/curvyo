@@ -18,6 +18,41 @@ use super::super::Session;
 use super::super::operations::family_effects::family_members;
 use super::CncPage;
 
+/// A Face of the work area holds no items: the page rectangle is its one item.
+fn work_area_item_of(
+    page: &CncPage,
+    op: &curvyo_document_core::OperationSnapshot,
+) -> Option<Vec<ItemOutline>> {
+    (CncPage::kind_of(op) == Some(OpKind::Face)
+        && page.settings_of(op).0.flat.area == curvyo_cnc_core::Area::WorkArea)
+        .then(|| curvyo_cnc_core::work_area_item(page.page.size))
+}
+
+/// The nodes of `items` outside `size` added to `outside` (criterion 10).
+fn outside_nodes(
+    items: &[Vec<ItemOutline>],
+    nodes: &[Option<NodeId>],
+    size: DocumentSize,
+    outside: &mut Vec<NodeId>,
+) {
+    for (item, node) in items.iter().zip(nodes) {
+        if let Some(node) = node
+            && outside_page(item, size)
+            && !outside.contains(node)
+        {
+            outside.push(*node);
+        }
+    }
+}
+
+/// How many items have a damaged own-tabs register.
+fn damaged_tabs(own_tabs: &[OwnMillTabs]) -> usize {
+    own_tabs
+        .iter()
+        .filter(|t| matches!(t, OwnMillTabs::Damaged))
+        .count()
+}
+
 /// The job of a CNC page and what its checks read.
 pub(in crate::session) struct CncJobView {
     /// How many stored numbers of its operations read as their default.
@@ -247,26 +282,19 @@ impl Session {
                 if CncPage::kind_of(op).is_none() {
                     continue;
                 }
-                let (items, nodes, own_tabs) = self.cnc_items(op, members, &leaves, &geometry);
+                let (mut items, mut nodes, mut own_tabs) =
+                    self.cnc_items(op, members, &leaves, &geometry);
                 counts[list] = items.len();
+                if let Some(area) = work_area_item_of(page, op).filter(|_| items.is_empty()) {
+                    (items, nodes, own_tabs) = (vec![area], vec![None], Vec::new());
+                }
                 if !op.output {
                     continue;
                 }
-                for (item, node) in items.iter().zip(&nodes) {
-                    if let Some(node) = node
-                        && outside_page(item, page.page.size)
-                        && !outside.contains(node)
-                    {
-                        outside.push(*node);
-                    }
-                }
+                outside_nodes(&items, &nodes, page.page.size, &mut outside);
                 let (settings, bad) = page.settings_of(op);
                 // A damaged own-tabs register: the item runs nothing, with the notice.
-                damaged += bad
-                    + own_tabs
-                        .iter()
-                        .filter(|t| matches!(t, OwnMillTabs::Damaged))
-                        .count();
+                damaged += bad + damaged_tabs(&own_tabs);
                 // Its numbers at its own safe-range position, a typed spindle speed over them.
                 let tool = page.operation_numbers(&settings).tool;
                 operations.push(JobOperation {
@@ -470,7 +498,7 @@ fn refed(job: &CncJob, operations: &[JobOperation]) -> CncJob {
         if let Some(&(cut, plunge)) = feeds.get(m.operation) {
             m.feed = match m.kind {
                 MoveKind::Rapid => None,
-                MoveKind::Plunge => Some(plunge),
+                MoveKind::Plunge | MoveKind::Ramp => Some(plunge),
                 MoveKind::Cut => Some(cut),
             };
         }

@@ -71,7 +71,8 @@ fn c48_c52_v_carve_takes_v_bits_only_and_its_row_reads_the_bit_and_max_depth() {
         .iter()
         .map(|k| k.kind)
         .collect();
-    assert_eq!(bar.last(), Some(&KindView::VCarve));
+    assert!(bar.contains(&KindView::VCarve));
+    assert_eq!(bar.last(), Some(&KindView::Dogbone));
     let v = s.add_cnc_tool("v_bit", [7; 16]).unwrap();
     let ball = s.add_cnc_tool("ball", [8; 16]).unwrap();
     let tools = view(&s)["tools"].clone();

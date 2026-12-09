@@ -94,6 +94,7 @@ impl Session {
         let family = Family {
             cache: &self.manufacturing.effects.plotter,
             input: &input,
+            ambient: &|_| None,
             build: &build,
             shift: &shift,
         };

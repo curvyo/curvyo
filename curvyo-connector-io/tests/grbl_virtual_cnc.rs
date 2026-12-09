@@ -42,9 +42,49 @@ const GOLDENS: [&str; 21] = [
     include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grblstm_tool_change.nc"),
 ];
 
+/// The goldens of `specs/bn46-cnc-flat-and-round-operations` (criteria 13, 22, 30, 39): Face, the
+/// Face of a work area, Bore with its helical arcs, Chamfer and Dogbone slot.
+const BN46: [&str; 5] = [
+    include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grbl_face.nc"),
+    include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grbl_face_work_area.nc"),
+    include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grbl_bore.nc"),
+    include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grbl_chamfer.nc"),
+    include_str!("../../curvyo-cnc-core/tests/fixtures/cnc_grbl_dogbone.nc"),
+];
+
 /// The goldens of `GRBL M3` and `GRBL-STM` at the end of [`GOLDENS`]: each twin's two parts, drill
 /// and tool change (`specs/t049-cnc-controllers` criterion 4).
 const TWINS: std::ops::Range<usize> = 15..21;
+
+/// `bn46` criteria 13, 22, 30, 39: each new golden passes the line check and streams to its end
+/// on the virtual GRBL, which runs the Bore's helical arcs as GRBL 1.1 does.
+#[test]
+fn bn46_goldens_pass_the_line_check_and_complete_on_the_virtual_grbl() {
+    for golden in BN46 {
+        assert!(prepare(golden).is_ok());
+        assert!(golden.lines().all(|l| l.len() <= 79));
+        let (end, grbl) = run_job_with(true, golden, None, |c| {
+            let deadline = Instant::now() + 20 * WAIT;
+            loop {
+                let message = c.recv_message(deadline).unwrap();
+                if let curvyo_connector_core::Message::Status { state, .. } = message
+                    && matches!(state, State::Done { .. })
+                {
+                    return state;
+                }
+            }
+        });
+        assert_eq!(
+            end,
+            State::Done {
+                result: JobResult::Completed
+            }
+        );
+        let g = grbl.lock().unwrap();
+        assert!(g.faults.is_empty(), "{:?}", g.faults);
+        assert!((g.position()[2] - 5.0).abs() < 1e-3, "{:?}", g.position());
+    }
+}
 
 #[test]
 fn c13_every_golden_line_passes_the_connector_s_line_check() {

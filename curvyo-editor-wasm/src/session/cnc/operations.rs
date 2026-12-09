@@ -3,7 +3,7 @@
 //! and Drill into the last of their kind, or a new one with the first tool the kind takes and
 //! the kind's default depth; their numbers are edited one at a time, each one history step.
 
-use curvyo_cnc_core::{OpKind, OperationSettings, Side, first_tool_for};
+use curvyo_cnc_core::{Area, OpKind, OperationSettings, Side, first_tool_for};
 use curvyo_document_core::{NewOperation, NodeId, OperationSnapshot, SettingsStep, SettingsWrite};
 use serde_json::{Map, Value};
 
@@ -54,13 +54,18 @@ impl CncPage {
         &self,
         op: &OperationSnapshot,
     ) -> (OperationSettings, usize) {
-        OperationSettings::read(
+        let (mut settings, damaged) = OperationSettings::read(
             Self::kind_of(op).unwrap_or_default(),
             &object(op.options.as_ref()),
             &object(op.settings.as_ref()),
             &self.tools,
             self.max_depth_mm(),
-        )
+        );
+        // A Work area Face that has members after a merge reads as Shapes (`bn46` criterion 7).
+        if settings.flat.area == Area::WorkArea && !op.members.is_empty() {
+            settings.flat.area = Area::Shapes;
+        }
+        (settings, damaged)
     }
 
     /// The next free name "`<Kind>` N" of `kind`.
@@ -77,6 +82,11 @@ impl CncPage {
     pub(in crate::session) fn last_of(&self, press: CncPress) -> Option<&OperationSnapshot> {
         self.operations.iter().rev().find(|op| match press {
             CncPress::Profile(side) => Self::is_profile(op) && self.settings_of(op).0.side == side,
+            // A plain Face press never targets a Work area Face (`bn46` criterion 1).
+            CncPress::Kind(OpKind::Face) => {
+                Self::kind_of(op) == Some(OpKind::Face)
+                    && self.settings_of(op).0.flat.area == Area::Shapes
+            }
             CncPress::Kind(kind) => Self::kind_of(op) == Some(kind),
         })
     }
@@ -92,6 +102,9 @@ impl Session {
         let press = CncPress::parse(side)?;
         let active = self.active_cnc()?;
         let selection = self.selection_targets();
+        if selection.targets.is_empty() && press.kind() == OpKind::Face {
+            return self.add_work_area_face(&active);
+        }
         if selection.targets.is_empty() {
             self.operations.notice = Some(NOTHING_TO_ASSIGN.to_owned());
             return None;
@@ -134,6 +147,44 @@ impl Session {
         })
     }
 
+    /// A new Face for the work area with nothing assigned, in one step "Add Face 2" (`bn46`
+    /// criterion 6, `ux-notes.md` 1.3). The operation written.
+    fn add_work_area_face(&mut self, active: &CncPage) -> Option<NodeId> {
+        let kind = OpKind::Face;
+        let name = active.next_name(kind);
+        let tool = first_tool_for(kind, Side::Outside, &active.tools)?;
+        let mut settings = OperationSettings::new(kind, tool, active.depth_limit_mm());
+        settings.flat.area = Area::WorkArea;
+        let (options, feeds) = (settings.options(), settings.settings());
+        let index = active.operations.len();
+        self.recording_named_counting(format!("Add {name}"), None, |this| {
+            this.document.batch("add_operation", |d| {
+                let new = NewOperation {
+                    kind: kind.key(),
+                    name: &name,
+                    settings: Some(&feeds),
+                };
+                let id = d.add_operation(active.id, &new, index, &[]).ok()?;
+                d.write_operation_options(id, &options).ok()?;
+                Some(id)
+            })
+        })
+    }
+
+    /// The options of Work area Face `id` turned to Shapes, for the step that assigns an item to
+    /// it (`bn46` criterion 7); `None` for another operation.
+    pub(in crate::session) fn shapes_options_of(&self, id: NodeId) -> Option<Map<String, Value>> {
+        let active = self.active_cnc()?;
+        let op = active.operations.iter().find(|op| op.id == id)?;
+        let mut options = object(op.options.as_ref());
+        let work_area = CncPage::kind_of(op) == Some(OpKind::Face)
+            && options.get("area").and_then(Value::as_str) == Some(Area::WorkArea.key());
+        work_area.then(|| {
+            options.insert("area".into(), Value::from(Area::Shapes.key()));
+            options
+        })
+    }
+
     /// Sets the field `field` (`side`, `direction`, `depth_mm`, `tool`, `step_over_pct`,
     /// `peck_mm`, `feed_mm_min`, `plunge_mm_min`, those of its kind) of CNC operation `id` to the
     /// typed `text` (criteria 5, 41, UX 6.3, 18.6), one step "Edit settings"; an empty feed
@@ -167,10 +218,19 @@ impl Session {
             settings.edit(field, text, &active.tools, max_depth)?
         };
         let (options, feeds) = (edited.options(), edited.settings());
+        // A Face switched to Work area releases its items in the same step (`bn46` BN6).
+        let release = field == "area"
+            && edited.flat.area == Area::WorkArea
+            && settings.flat.area == Area::Shapes
+            && !op.members.is_empty();
+        let released = op.members.clone();
         // An operation is no node of the drawing: the drawing read is kept (criterion 32 (c)).
         let write = |this: &mut Self| {
             this.keeping_read(|this| {
                 this.document.batch("edit_operation_settings", |d| {
+                    if release {
+                        let _ = d.set_operation_members(id, &released, false);
+                    }
                     let a = d.write_operation_options(id, &options).unwrap_or(false);
                     let write = SettingsWrite {
                         operation: id,

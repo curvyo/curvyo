@@ -318,6 +318,40 @@ export function OperationGlyph({ kind, size = 16 }: { kind: OperationKind; size?
           <polyline points="2,3 8,13 14,3" />
         </svg>
       );
+    case "face":
+      // `bn46` 2: a 1 px square with the raster zigzag dashed inside.
+      return (
+        <svg {...common}>
+          <rect x="1.25" y="1.25" width="13.5" height="13.5" strokeWidth={1} />
+          <polyline points="4,4.5 12,4.5 12,8 4,8 4,11.5 12,11.5" strokeDasharray="3 1.5" />
+        </svg>
+      );
+    case "bore":
+      return (
+        <svg {...common}>
+          <circle cx="8" cy="8" r="6.25" strokeWidth={1} />
+          <circle cx="8" cy="8" r="3.75" strokeDasharray="3 1.5" />
+          <rect x="7" y="7" width="2" height="2" />
+        </svg>
+      );
+    case "chamfer":
+      return (
+        <svg {...common}>
+          <polyline points="1.5,5 7,5" strokeWidth={1} />
+          <polyline points="12,10 12,14.5" strokeWidth={1} />
+          <polyline points="7,5 12,10" />
+        </svg>
+      );
+    case "dogbone":
+      return (
+        <svg {...common}>
+          <rect x="2.75" y="4.75" width="10.5" height="6.5" strokeWidth={1} />
+          <circle cx="2.75" cy="4.75" r="1.5" />
+          <circle cx="13.25" cy="4.75" r="1.5" />
+          <circle cx="13.25" cy="11.25" r="1.5" />
+          <circle cx="2.75" cy="11.25" r="1.5" />
+        </svg>
+      );
     case "unknown":
       return <CircleHelp size={size} strokeWidth={1.5} absoluteStrokeWidth aria-hidden className="shrink-0" />;
   }

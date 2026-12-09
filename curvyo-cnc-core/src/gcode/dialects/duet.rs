@@ -28,6 +28,6 @@ pub(super) const FACTS: Dialect = Dialect {
         note: Some("The machine must be in CNC mode, else stop the job"),
         comment: CommentStyle::Semicolon,
         end: &[],
-        arcs: ArcWords::Arcs,
+        arcs: ArcWords::FlatArcs,
     },
 };

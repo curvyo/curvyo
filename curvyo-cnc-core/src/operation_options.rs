@@ -4,15 +4,21 @@
 
 use serde_json::{Map, Value};
 
+use crate::flat_options::FlatOptions;
 use crate::operation::{Direction, OpKind, Side};
+use crate::operation_options_read::{typed_rpm, typed_safe_range};
 use crate::pocket_options::PocketOptions;
 use crate::tools::Tool;
-use crate::units::{Depth, FeedMmMin, Peck, Rpm, SafeRange, TabCount, TabHeight, TabWidth};
+use crate::units::{
+    Depth, FeedMmMin, Peck, Rpm, SafeRange, StepOverPct, TabCount, TabHeight, TabWidth,
+};
 
 /// A new Profile's depth below the top of the material, mm (the MVP's 10 mm plywood, kept).
 pub const DEFAULT_DEPTH_MM: f64 = 10.0;
 /// A new Pocket's or Drill's depth, mm (criteria 36, 37).
 pub const KIND_DEPTH_MM: f64 = 3.0;
+/// A new Face's depth, mm (`bn46` criterion 8, Proposal).
+pub const FACE_DEPTH_MM: f64 = 1.0;
 /// A new Drill's peck, mm (criterion 37, Proposal).
 pub const DEFAULT_PECK_MM: f64 = 1.0;
 /// A new Profile's tab width, mm (criterion 49, Proposal).
@@ -58,6 +64,8 @@ pub struct OperationSettings {
     /// A V-carve's "Go deeper than the bit": its Max depth may pass the bit's cutting length, up
     /// to the Z travel (criterion 134).
     pub go_deeper: bool,
+    /// The choices of Face, Bore, Chamfer and Dogbone slot (`crate::flat_options`).
+    pub flat: FlatOptions,
 }
 
 /// `mm`, at most `max_mm`, as a depth; else the smallest depth.
@@ -77,7 +85,7 @@ fn peck_at_most(mm: f64, depth: Depth) -> Peck {
 }
 
 /// A tab height of `mm`, at most `depth`.
-fn height_at_most(mm: f64, depth: Depth) -> TabHeight {
+pub(crate) fn height_at_most(mm: f64, depth: Depth) -> TabHeight {
     // invariant: every depth lies within the range of TabHeight
     TabHeight::new(mm.min(depth.get()))
         .or_else(|| TabHeight::new(TabHeight::MIN))
@@ -92,31 +100,6 @@ fn peck_fits(peck: f64, depth: Depth) -> bool {
 /// A depth limit as the field messages say it: "12.7", "60.0".
 fn limit_text(mm: f64) -> String {
     format!("{mm:.1}")
-}
-
-/// The typed spindle speed `text`, `None` for an empty text (Reset).
-fn typed_rpm(text: &str) -> Result<Option<Rpm>, &'static str> {
-    if text.is_empty() {
-        return Ok(None);
-    }
-    text.parse::<u64>()
-        .ok()
-        .and_then(Rpm::new)
-        .filter(|r| r.get() >= 1)
-        .map(Some)
-        .ok_or("Spindle speed is 1 to 100,000 rpm.")
-}
-
-/// The typed safe-range position `text`, `None` for an empty text (Reset).
-fn typed_safe_range(text: &str) -> Result<Option<SafeRange>, &'static str> {
-    if text.is_empty() {
-        return Ok(None);
-    }
-    text.parse::<u64>()
-        .ok()
-        .and_then(SafeRange::new)
-        .map(Some)
-        .ok_or("Safe range is 0 to 100 %.")
 }
 
 /// The first tool of `tools` that `kind` on `side` takes, else the first.
@@ -135,10 +118,10 @@ impl OperationSettings {
     /// width and 1.5 mm height.
     #[must_use]
     pub fn new(kind: OpKind, tool: &Tool, max_depth_mm: f64) -> Self {
-        let wanted = if kind == OpKind::Profile {
-            DEFAULT_DEPTH_MM
-        } else {
-            KIND_DEPTH_MM
+        let wanted = match kind {
+            OpKind::Profile => DEFAULT_DEPTH_MM,
+            OpKind::Face => FACE_DEPTH_MM,
+            _ => KIND_DEPTH_MM,
         };
         // A V-carve starts at the smaller of 3 mm and its bit's cutting length (criterion 133).
         let wanted = match (kind, tool.cutting_depth()) {
@@ -146,13 +129,21 @@ impl OperationSettings {
             _ => wanted,
         };
         let depth = depth_at_most(wanted, max_depth_mm);
+        let mut pocket = PocketOptions::default();
+        pocket.step_over = StepOverPct::new(kind.step_over_default()).unwrap_or(pocket.step_over);
+        let mut out = Self::start(kind, tool, depth, pocket);
+        out.sync_chamfer(std::slice::from_ref(tool), true);
+        out
+    }
+
+    fn start(kind: OpKind, tool: &Tool, depth: Depth, pocket: PocketOptions) -> Self {
         Self {
             kind,
             side: Side::Outside,
             depth,
             tool: tool.id.clone(),
             direction: Direction::Conventional,
-            pocket: PocketOptions::default(),
+            pocket,
             peck: peck_at_most(DEFAULT_PECK_MM, depth),
             feed: None,
             plunge: None,
@@ -164,6 +155,7 @@ impl OperationSettings {
             tab_height: height_at_most(DEFAULT_TAB_HEIGHT_MM, depth),
             tab_skip_inner: false,
             go_deeper: false,
+            flat: FlatOptions::new(kind),
         }
     }
 
@@ -190,7 +182,11 @@ impl OperationSettings {
             .get("side")
             .and_then(Value::as_str)
             .and_then(Side::parse)
-            .filter(|_| kind == OpKind::Profile)
+            .filter(|s| match kind {
+                OpKind::Profile => true,
+                OpKind::Chamfer => *s != Side::OnLine,
+                _ => false,
+            })
             .unwrap_or_default();
         let first = first_tool_for(kind, side, tools)
             .map_or_else(|| Tool::default_with_id(""), Clone::clone);
@@ -206,6 +202,9 @@ impl OperationSettings {
         take(options, "side", &mut |v| {
             v.as_str()
                 .and_then(Side::parse)
+                .filter(|s| {
+                    kind == OpKind::Profile || (kind == OpKind::Chamfer && *s != Side::OnLine)
+                })
                 .map(|s| out.side = s)
                 .is_some()
         });
@@ -215,10 +214,11 @@ impl OperationSettings {
                 .map(|d| out.direction = d)
                 .is_some()
         });
-        let depth_key = if kind == OpKind::VCarve {
-            "max_depth_mm"
-        } else {
-            "depth_mm"
+        // A Chamfer has no depth of its own: it follows from its Width.
+        let depth_key = match kind {
+            OpKind::VCarve => "max_depth_mm",
+            OpKind::Chamfer => "",
+            _ => "depth_mm",
         };
         take(options, depth_key, &mut |v| {
             v.as_f64()
@@ -234,7 +234,10 @@ impl OperationSettings {
                 v.as_bool().map(|b| out.go_deeper = b).is_some()
             });
         }
-        let pocket_damage = out.pocket.read(options);
+        let pocket_damage = match kind {
+            OpKind::Pocket => out.pocket.read(options),
+            _ => out.pocket.read_only(options, kind.pocket_keys()),
+        } + out.flat.read(kind, options);
         let depth = out.depth;
         take(options, "peck_mm", &mut |v| {
             v.as_f64()
@@ -257,80 +260,11 @@ impl OperationSettings {
                 .is_some()
         });
         damaged += out.read_typed(settings);
+        damaged += out.read_width(options, tools);
         if kind == OpKind::Drill {
             out.feed = None;
         }
         (out, damaged + tab_damage + pocket_damage)
-    }
-
-    /// Reads the typed feeds, spindle speed and safe-range position from `op_settings`; how many
-    /// were damaged (each reads as not typed).
-    fn read_typed(&mut self, settings: &Map<String, Value>) -> usize {
-        let mut damaged = 0;
-        let mut take = |key: &str, ok: &mut dyn FnMut(&Value) -> bool| {
-            if let Some(v) = settings.get(key)
-                && !ok(v)
-            {
-                damaged += 1;
-            }
-        };
-        take("feed_mm_min", &mut |v| {
-            v.as_f64()
-                .and_then(FeedMmMin::new)
-                .map(|f| self.feed = Some(f))
-                .is_some()
-        });
-        take("plunge_mm_min", &mut |v| {
-            v.as_f64()
-                .and_then(FeedMmMin::new)
-                .map(|f| self.plunge = Some(f))
-                .is_some()
-        });
-        take("rpm", &mut |v| {
-            v.as_u64()
-                .and_then(Rpm::new)
-                .filter(|r| r.get() >= 1)
-                .map(|r| self.rpm = Some(r))
-                .is_some()
-        });
-        take("safe_range_pct", &mut |v| {
-            v.as_u64()
-                .and_then(SafeRange::new)
-                .map(|p| self.safe_range = Some(p))
-                .is_some()
-        });
-        damaged
-    }
-
-    /// Reads a Profile's tabs from `options` after its depth; how many values were damaged (each
-    /// reads as the default, a height above the depth too).
-    fn read_tabs(&mut self, options: &Map<String, Value>) -> usize {
-        self.tab_height = height_at_most(DEFAULT_TAB_HEIGHT_MM, self.depth);
-        let mut damaged = 0;
-        let mut count = |key: &str, ok: bool| {
-            damaged += usize::from(options.contains_key(key) && !ok);
-        };
-        let get = |key: &str| options.get(key);
-        let n = get("tab_count")
-            .and_then(Value::as_u64)
-            .and_then(TabCount::new);
-        count("tab_count", n.map(|n| self.tab_count = n).is_some());
-        let w = get("tab_width_mm")
-            .and_then(Value::as_f64)
-            .and_then(TabWidth::new);
-        count("tab_width_mm", w.map(|w| self.tab_width = w).is_some());
-        let depth = self.depth.get();
-        let h = get("tab_height_mm")
-            .and_then(Value::as_f64)
-            .filter(|h| *h <= depth + 1e-9)
-            .and_then(TabHeight::new);
-        count("tab_height_mm", h.map(|h| self.tab_height = h).is_some());
-        let skip = get("tab_skip_inner").and_then(Value::as_bool);
-        count(
-            "tab_skip_inner",
-            skip.map(|b| self.tab_skip_inner = b).is_some(),
-        );
-        damaged
     }
 
     /// The `op_options` map: Profile `{ side, depth_mm, tool, direction, tab_count,
@@ -340,13 +274,19 @@ impl OperationSettings {
     #[must_use]
     pub fn options(&self) -> Map<String, Value> {
         let mut map = Map::new();
-        if self.kind == OpKind::Profile {
+        if matches!(self.kind, OpKind::Profile | OpKind::Chamfer) {
             map.insert("side".into(), Value::from(self.side.key()));
         }
-        if self.kind == OpKind::VCarve {
-            map.insert("max_depth_mm".into(), Value::from(self.depth.get()));
-        } else {
-            map.insert("depth_mm".into(), Value::from(self.depth.get()));
+        match self.kind {
+            OpKind::VCarve => {
+                map.insert("max_depth_mm".into(), Value::from(self.depth.get()));
+            }
+            OpKind::Chamfer => {
+                map.insert("width_mm".into(), Value::from(self.flat.width_mm.get()));
+            }
+            _ => {
+                map.insert("depth_mm".into(), Value::from(self.depth.get()));
+            }
         }
         match self.kind {
             OpKind::Pocket => self.pocket.write(&mut map),
@@ -361,6 +301,10 @@ impl OperationSettings {
             }
             OpKind::VCarve => {
                 map.insert("go_deeper".into(), Value::from(self.go_deeper));
+            }
+            OpKind::Face | OpKind::Bore | OpKind::Dogbone | OpKind::Chamfer => {
+                self.pocket.write_only(&mut map, self.kind.pocket_keys());
+                self.flat.write(self.kind, &mut map);
             }
         }
         map.insert("tool".into(), Value::from(self.tool.as_str()));
@@ -394,14 +338,16 @@ impl OperationSettings {
     fn has(&self, field: &str) -> bool {
         match field {
             "tool" | "plunge_mm_min" | "rpm" | "safe_range_pct" => true,
-            "depth_mm" => self.kind != OpKind::VCarve,
+            "depth_mm" => !matches!(self.kind, OpKind::VCarve | OpKind::Chamfer),
             "max_depth_mm" | "go_deeper" => self.kind == OpKind::VCarve,
-            "side" | "tab_count" | "tab_width_mm" | "tab_height_mm" | "tab_skip_inner" => {
+            "side" => matches!(self.kind, OpKind::Profile | OpKind::Chamfer),
+            "tab_count" | "tab_width_mm" | "tab_height_mm" | "tab_skip_inner" => {
                 self.kind == OpKind::Profile
             }
-            "direction" => !matches!(self.kind, OpKind::Drill | OpKind::VCarve),
+            "direction" => !matches!(self.kind, OpKind::Drill | OpKind::VCarve | OpKind::Face),
+            f if FlatOptions::has(self.kind, f) => true,
+            f if PocketOptions::has(f) => self.kind.pocket_keys().contains(&f),
             "feed_mm_min" => self.kind != OpKind::Drill,
-            f if PocketOptions::has(f) => self.kind == OpKind::Pocket,
             "peck_mm" => self.kind == OpKind::Drill,
             _ => false,
         }
@@ -441,7 +387,9 @@ impl OperationSettings {
         };
         match field {
             "side" => {
-                out.side = Side::parse(&text).ok_or_else(String::new)?;
+                out.side = Side::parse(&text)
+                    .filter(|s| self.kind == OpKind::Profile || *s != Side::OnLine)
+                    .ok_or_else(String::new)?;
                 let taken = tools.iter().any(|t| t.id == out.tool && out.takes(t.kind));
                 if !taken && let Some(first) = tools.iter().find(|t| out.takes(t.kind)) {
                     out.tool.clone_from(&first.id);
@@ -495,6 +443,10 @@ impl OperationSettings {
                     _ => return Err(String::new()),
                 };
             }
+            "width_mm" => return self.edit_width(&text, tools),
+            f if FlatOptions::has(self.kind, f) => {
+                out.flat = self.flat.edit(self.kind, f, &text)?;
+            }
             f if PocketOptions::has(f) => out.pocket = self.pocket.edit(f, &text)?,
             "peck_mm" => {
                 out.peck = number
@@ -504,6 +456,7 @@ impl OperationSettings {
             }
             "tool" if tools.iter().any(|t| t.id == text && self.takes(t.kind)) => {
                 out.tool.clone_from(&text);
+                out.sync_chamfer(tools, true);
             }
             "feed_mm_min" => out.feed = feed("Feed")?,
             "plunge_mm_min" => out.plunge = feed("Plunge")?,
@@ -513,45 +466,6 @@ impl OperationSettings {
             _ => return Err(String::new()),
         }
         Ok(out)
-    }
-
-    /// The number of passes (Profile, Pocket: ceil(depth / step-down) of `tool`; V-carve at
-    /// most ceil(Max depth / step-down)) or pecks (Drill: ceil(depth / peck), 1 for no peck),
-    /// counted in whole micrometres so 1.1 / 0.1 is 11 (criteria 8, 38, 52).
-    #[must_use]
-    pub fn passes(&self, tool: &Tool) -> u32 {
-        #[allow(clippy::cast_possible_truncation)] // invariant: a depth in µm, far below i64
-        let d = if self.kind == OpKind::Pocket {
-            (self.pocket.floor_mm(self.depth.get()) * 1_000.0).round() as i64
-        } else {
-            self.depth.um()
-        };
-        let s = match self.kind {
-            OpKind::Drill if self.peck.um() == 0 => d,
-            OpKind::Drill => self.peck.um(),
-            _ => tool.step_down.um(),
-        }
-        .max(1);
-        u32::try_from((d + s - 1) / s).unwrap_or(u32::MAX).max(1)
-    }
-
-    /// A Drill's peck depths in mm, each a whole number of micrometres: the peck, twice the
-    /// peck, and so on, the last exactly at the depth (Depth 5, Peck 2: 2, 4, 5).
-    #[must_use]
-    pub fn peck_depths(&self) -> Vec<f64> {
-        let d = self.depth.um();
-        let p = self.peck.um();
-        if p == 0 || p >= d {
-            return vec![self.depth.get()];
-        }
-        #[allow(clippy::cast_precision_loss)] // invariant: a depth in µm is far below 2^52
-        let mut out: Vec<f64> = (1..=d / p)
-            .map(|k| k * p)
-            .filter(|&z| z < d)
-            .map(|z| z as f64 / 1_000.0)
-            .collect();
-        out.push(self.depth.get());
-        out
     }
 }
 
