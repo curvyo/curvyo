@@ -11,6 +11,8 @@
 import { markWasmLoaded, wasmLoaded } from "@/lib/wasmState";
 import { applyExtensions, extensionsFileReady } from "@/lib/extensionsFile";
 import { applyGeneratorPresets, generatorPresetsReady } from "@/lib/generatorPresetsFile";
+import { applyStoredProfile, profileReady } from "@/lib/cmykProfile";
+import { applyPalettes, palettesReady } from "@/lib/palettesFile";
 import { applyCncTools, cncToolsReady } from "@/lib/cncToolsFile";
 import { applyMachineProfiles, machineProfilesReady } from "@/lib/machineProfilesFile";
 import { applyMaterials, materialFilesReady } from "@/lib/materialsFile";
@@ -21,7 +23,13 @@ import init, {
   WasmSession,
   file_command_tooltip,
   init_panic_hook,
+  max_gpl_bytes,
 } from "@/wasm-bindings/curvyo_editor_wasm.js";
+
+/** The largest `.gpl` file the hosts read, bytes (core's `MAX_GPL_BYTES`, ADR 54aq decision 14). */
+export function gplLimit(): number {
+  return max_gpl_bytes();
+}
 
 /** The window's one clipboard of objects: every session this window opens shares it, so a copy
  * survives a document switch (`specs/0175-editing-basics` criterion 7, ADR 0113). Made after the
@@ -77,6 +85,8 @@ export async function createSession(): Promise<WasmSession> {
   await extensionsFileReady();
   await machineProfilesReady();
   await generatorPresetsReady();
+  await palettesReady();
+  await profileReady();
   await cncToolsReady();
   await materialFilesReady();
   await preferencesFileReady();
@@ -85,6 +95,8 @@ export async function createSession(): Promise<WasmSession> {
   applyExtensions(session);
   applyMachineProfiles(session);
   applyGeneratorPresets(session);
+  applyPalettes(session);
+  applyStoredProfile(session);
   applyCncTools(session);
   applyMaterials(session);
   applyPreferences(session);
@@ -110,6 +122,8 @@ export async function openSession(bytes: Uint8Array): Promise<WasmSession> {
   await extensionsFileReady();
   await machineProfilesReady();
   await generatorPresetsReady();
+  await palettesReady();
+  await profileReady();
   await cncToolsReady();
   await materialFilesReady();
   await preferencesFileReady();
@@ -118,6 +132,8 @@ export async function openSession(bytes: Uint8Array): Promise<WasmSession> {
   applyExtensions(session);
   applyMachineProfiles(session);
   applyGeneratorPresets(session);
+  applyPalettes(session);
+  applyStoredProfile(session);
   applyCncTools(session);
   applyMaterials(session);
   applyPreferences(session);
@@ -134,6 +150,8 @@ export async function openRecoveredSession(bytes: Uint8Array): Promise<WasmSessi
   await extensionsFileReady();
   await machineProfilesReady();
   await generatorPresetsReady();
+  await palettesReady();
+  await profileReady();
   await cncToolsReady();
   await materialFilesReady();
   await preferencesFileReady();
@@ -142,6 +160,8 @@ export async function openRecoveredSession(bytes: Uint8Array): Promise<WasmSessi
   applyExtensions(session);
   applyMachineProfiles(session);
   applyGeneratorPresets(session);
+  applyPalettes(session);
+  applyStoredProfile(session);
   applyCncTools(session);
   applyMaterials(session);
   applyPreferences(session);
@@ -159,6 +179,8 @@ export async function openFileSession(bytes: Uint8Array, fileName: string): Prom
   await extensionsFileReady();
   await machineProfilesReady();
   await generatorPresetsReady();
+  await palettesReady();
+  await profileReady();
   await cncToolsReady();
   await materialFilesReady();
   await preferencesFileReady();
@@ -167,6 +189,8 @@ export async function openFileSession(bytes: Uint8Array, fileName: string): Prom
   applyExtensions(session);
   applyMachineProfiles(session);
   applyGeneratorPresets(session);
+  applyPalettes(session);
+  applyStoredProfile(session);
   applyCncTools(session);
   applyMaterials(session);
   applyPreferences(session);

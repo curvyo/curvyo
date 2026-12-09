@@ -5,6 +5,12 @@
 // the same code on both. Browser Open reads a picked file, Save downloads it
 // and counts as saved: the page cannot see whether the browser's own save prompt was cancelled.
 import { addSyncedStitchFonts } from "@/lib/browserStitchFonts";
+import {
+  readStoredProfileBytes,
+  readStoredProfileName,
+  removeStoredProfile,
+  writeStoredProfile,
+} from "@/platform/cmykProfileStore";
 import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core";
 import {
   listen as tauriListen,
@@ -156,6 +162,16 @@ const MATERIAL_ORDER_KEY = "curvyo.material-order";
 export const GENERATOR_PRESETS_PREFIX = "curvyo.generator-presets/";
 /** The CNC tool records, one entry per tool (`curvyo.tools/<id>`, `specs/0161` `adrs.md` CN23). */
 export const TOOLS_PREFIX = "curvyo.tools/";
+/** The colour palette records, one entry per palette (`curvyo.palettes/<id>`, ADR 54aq decision 1);
+ * never part of a document. A damaged entry stays byte for byte (no `.broken` key). */
+export const LEGACY_PALETTES_PREFIX = "curvyo.palettes/";
+/** The palette store files, one entry per palette holding its `.gpl` text (`curvyo.palettes-gpl/<id>`,
+ * ADR 1v1w decision 6), and the marker that says the format 1 entries were migrated. */
+export const PALETTES_PREFIX = "curvyo.palettes-gpl/";
+const PALETTES_MARKER_KEY = "curvyo.palettes-store";
+/** The active palette and the colour history of this browser (ADR 54aq decisions 7 and 8). */
+const PALETTE_CHOICE_KEY = "curvyo.palette-choice";
+const COLOUR_HISTORY_KEY = "curvyo.colour-history";
 const TEST_GRID_CHOICE_KEY = "curvyo.test-grid-choice";
 /** The test ids never given again (ADR 0058 §1, §4); the photos are in IndexedDB
  * (`materialPhotoStore`), `localStorage` cannot hold them. */
@@ -168,12 +184,12 @@ const FONT_CHECKS_KEY = "curvyo.font-checks";
 
 /** Every stored record under `prefix` (machine profiles, materials) as `{ name: "<id>.json",
  * text }`; other keys are ignored. */
-function listBrowserRecords(prefix: string): { name: string; text: string }[] {
+function listBrowserRecords(prefix: string, extension = "json"): { name: string; text: string }[] {
   const records: { name: string; text: string }[] = [];
   for (let index = 0; index < window.localStorage.length; index += 1) {
     const key = window.localStorage.key(index);
     if (key?.startsWith(prefix)) {
-      records.push({ name: `${key.slice(prefix.length)}.json`, text: readStored(key) ?? "" });
+      records.push({ name: `${key.slice(prefix.length)}.${extension}`, text: readStored(key) ?? "" });
     }
   }
   return records;
@@ -203,6 +219,40 @@ function pickTextFile(): Promise<{ name: string; text: string } | null> {
       file.text().then((text) => resolve({ name: file.name, text }), reject);
     };
     input.addEventListener("cancel", () => resolve(null));
+    input.click();
+  });
+}
+
+/** Browser Import palette… (`specs/0022-color-management` criteria 24, 25, 33, ADR 54aq decision 17):
+ * the picked file's name and at most `limit + 1` of its bytes, read in the page and uploaded
+ * nowhere; `null` when the picker was cancelled; a rejection says why the file was not read. */
+/** The file Load CMYK profile… picked, until its bytes are read. */
+let pickedProfile: Uint8Array | null = null;
+
+function pickPaletteFile(limit: number, accept = ".gpl"): Promise<{ name: string; bytes: number[] } | null> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    // A hint only: whether every browser still offers other files is a demo check.
+    input.accept = accept;
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) {
+        resolve(null);
+        return;
+      }
+      file.slice(0, limit + 1).arrayBuffer().then(
+        (buffer) => resolve({ name: file.name, bytes: Array.from(new Uint8Array(buffer)) }),
+        () => reject(new Error("the file could not be read")),
+      );
+    };
+    input.addEventListener("cancel", () => resolve(null));
+    // An engine that sends no `cancel`: the focus coming back with no file means it was dismissed.
+    window.addEventListener(
+      "focus",
+      () => window.setTimeout(() => (input.files?.length ? undefined : resolve(null)), 1500),
+      { once: true },
+    );
     input.click();
   });
 }
@@ -380,6 +430,41 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
     window.localStorage.setItem(`${GENERATOR_PRESETS_PREFIX}${String(args?.id)}`, String(args?.text)),
   remove_generator_preset: (args) =>
     window.localStorage.removeItem(`${GENERATOR_PRESETS_PREFIX}${String(args?.id)}`),
+  pick_palette_file: (args) => pickPaletteFile(Number(args?.limit ?? 256 * 1024)),
+  // The CMYK profile (`specs/0022` R10): the file dialog (the picked file waits for its read), and
+  // the browser's own copy in IndexedDB.
+  pick_cmyk_profile_file: async (args) => {
+    const picked = await pickPaletteFile(Number(args?.limit ?? 8 * 1024 * 1024), ".icc,.icm");
+    pickedProfile = picked ? Uint8Array.from(picked.bytes) : null;
+    return picked ? picked.name : null;
+  },
+  read_picked_cmyk_profile: () => {
+    const bytes = pickedProfile ?? new Uint8Array(0);
+    pickedProfile = null;
+    return bytes.buffer;
+  },
+  read_cmyk_profile_name: () => readStoredProfileName(),
+  read_cmyk_profile_bytes: () => readStoredProfileBytes(),
+  write_cmyk_profile: (args) => writeStoredProfile(String(args?.name), args?.bytes as Uint8Array),
+  forget_cmyk_profile: () => removeStoredProfile(),
+  // The browser hands the file to its download; nothing more is shown on success (criterion 37).
+  export_palette_file: (args) => {
+    downloadText(String(args?.suggestedName ?? "palette.gpl"), String(args?.text));
+    return true;
+  },
+  list_palettes: () => listBrowserRecords(PALETTES_PREFIX, "gpl"),
+  // The old format 1 entries are only read, for the migration, and never written.
+  list_legacy_palettes: () => listBrowserRecords(LEGACY_PALETTES_PREFIX),
+  read_palette_store_marker: () => readStored(PALETTES_MARKER_KEY),
+  write_palette_store_marker: () => window.localStorage.setItem(PALETTES_MARKER_KEY, '{ "format_version": 2 }\n'),
+  // A quota failure throws, so the session's edit is refused with the reason (ADR 54aq decision 10).
+  write_palette: (args) =>
+    window.localStorage.setItem(`${PALETTES_PREFIX}${String(args?.id)}`, String(args?.text)),
+  remove_palette: (args) => window.localStorage.removeItem(`${PALETTES_PREFIX}${String(args?.id)}`),
+  read_palette_choice: () => readStored(PALETTE_CHOICE_KEY),
+  write_palette_choice: (args) => window.localStorage.setItem(PALETTE_CHOICE_KEY, String(args?.text)),
+  read_colour_history: () => readStored(COLOUR_HISTORY_KEY),
+  write_colour_history: (args) => window.localStorage.setItem(COLOUR_HISTORY_KEY, String(args?.text)),
   list_tools: () => listBrowserRecords(TOOLS_PREFIX),
   write_tool: (args) => window.localStorage.setItem(`${TOOLS_PREFIX}${String(args?.id)}`, String(args?.text)),
   remove_tool: (args) => window.localStorage.removeItem(`${TOOLS_PREFIX}${String(args?.id)}`),

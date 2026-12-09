@@ -4,6 +4,7 @@ import { useRef } from "react";
 
 import { ColourBlock } from "@/components/panel/ColourBlock";
 import { ColourPicker } from "@/components/panel/ColourPicker";
+import { ColourTabsBlock } from "@/components/panel/ColourTabsBlock";
 import { DashRows } from "@/components/panel/DashRows";
 import { EntryField } from "@/components/panel/EntryField";
 import { MarkerRows } from "@/components/panel/MarkerRows";
@@ -12,9 +13,11 @@ import { StyleRow } from "@/components/panel/StyleRow";
 import { CAP_OPTIONS, JOIN_OPTIONS, PAINT_OPTIONS } from "@/components/panel/styleOptions";
 import { ValueField } from "@/components/panel/ValueField";
 import { useRowsFocus } from "@/components/panel/useRowsFocus";
+import { useColourBlocksContext } from "@/hooks/useColourBlocks";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
 import { WIDTH_PRESETS, WIDTH_PRESET_GLYPHS, type WidthPresetCode } from "@/lib/widthPresets";
 import type { StylePanelApi } from "@/hooks/useStylePanel";
+import { pairOf, threadText } from "@/lib/colourBlocksView";
 
 /** The width profiles as radio items: the preset's glyph, its name and tooltip. */
 const WIDTH_PROFILE_OPTIONS: readonly ToggleOption<WidthPresetCode>[] = WIDTH_PRESETS.map((preset) => ({
@@ -56,6 +59,8 @@ export function StrokeSection({ panel, onReturnFocus }: StrokeSectionProps) {
   const hexEntry = useHexEntry(hex, onReturnFocus);
   const rowsFocus = useRowsFocus(view.strokeRows, section);
   const markersFocus = useRowsFocus(view.markersShown, section);
+  const colour = useColourBlocksContext();
+  const shown = colour?.view ?? null;
   return (
     <div ref={section} data-style-section className="flex flex-col gap-2">
       <PaintRow
@@ -80,19 +85,34 @@ export function StrokeSection({ panel, onReturnFocus }: StrokeSectionProps) {
             onSubmitHex={(text) => panel.setText("stroke-color", text)}
             onReturnFocus={hexEntry.returnFocus}
             hexRef={hex}
-          />
-          <ColourPicker
-            name="Stroke"
-            rgb={view.strokeColor}
-            mixed={view.strokeColorMixed}
-            hsvOf={panel.hsvOf}
-            rgbOf={panel.rgbOf}
-            onPreview={(hue, saturation, value) =>
-              panel.previewHsv("stroke-color", hue, saturation, value)
+            threadText={colour && shown ? threadText(shown.stroke) : ""}
+            pair={
+              colour && shown
+                ? { ...pairOf(shown.stroke), onRestore: () => colour.restoreOld("stroke") }
+                : undefined
             }
-            onSettle={panel.settle}
-            onOpenEntry={hexEntry.open}
           />
+          {(() => {
+            const picker = (
+              <ColourPicker
+                name="Stroke"
+                rgb={view.strokeColor}
+                mixed={view.strokeColorMixed}
+                hsvOf={panel.hsvOf}
+                rgbOf={panel.rgbOf}
+                onPreview={(hue, saturation, value) =>
+                  panel.previewHsv("stroke-color", hue, saturation, value)
+                }
+                onSettle={panel.settle}
+                onOpenEntry={hexEntry.open}
+              />
+            );
+            return colour && shown ? (
+              <ColourTabsBlock side="stroke" name="Stroke" colour={colour} picker={picker} onReturnFocus={onReturnFocus} />
+            ) : (
+              picker
+            );
+          })()}
           <ValueField
             label="Opacity"
             name={VALUE_FIELD_NAMES.strokeOpacity}

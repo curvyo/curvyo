@@ -4,6 +4,7 @@ import { useRef } from "react";
 
 import { ColourBlock } from "@/components/panel/ColourBlock";
 import { ColourPicker } from "@/components/panel/ColourPicker";
+import { ColourTabsBlock } from "@/components/panel/ColourTabsBlock";
 import { GradientBlock } from "@/components/panel/GradientBlock";
 import { PaintRow } from "@/components/panel/PaintRow";
 import { PatternBlock } from "@/components/panel/PatternBlock";
@@ -12,7 +13,9 @@ import { ToggleGroup } from "@/components/ui/toggle-group";
 import { ValueField } from "@/components/panel/ValueField";
 import { useRowsFocus } from "@/components/panel/useRowsFocus";
 import type { GradientApi } from "@/hooks/useGradient";
+import { useColourBlocksContext } from "@/hooks/useColourBlocks";
 import type { StylePanelApi } from "@/hooks/useStylePanel";
+import { pairOf, threadText } from "@/lib/colourBlocksView";
 
 const PERCENT_MESSAGES = { percent: "Enter a number from 0 to 100" } as const;
 
@@ -34,6 +37,8 @@ export function FillSection({ panel, gradient, onReturnFocus }: FillSectionProps
   const hex = useRef<HTMLInputElement>(null);
   const hexEntry = useHexEntry(hex, onReturnFocus);
   const rowsFocus = useRowsFocus(view.fillRows, section);
+  const colour = useColourBlocksContext();
+  const shown = colour?.view ?? null;
   const { pattern } = panel;
   const gradientView = gradient.view;
   // The paint switch: Pattern only where offered (not for a text), Gradient where offered.
@@ -65,19 +70,34 @@ export function FillSection({ panel, gradient, onReturnFocus }: FillSectionProps
             onSubmitHex={(text) => panel.setText("fill-color", text)}
             onReturnFocus={hexEntry.returnFocus}
             hexRef={hex}
-          />
-          <ColourPicker
-            name="Fill"
-            rgb={view.fillColor}
-            mixed={view.fillColorMixed}
-            hsvOf={panel.hsvOf}
-            rgbOf={panel.rgbOf}
-            onPreview={(hue, saturation, value) =>
-              panel.previewHsv("fill-color", hue, saturation, value)
+            threadText={colour && shown ? threadText(shown.fill) : ""}
+            pair={
+              colour && shown
+                ? { ...pairOf(shown.fill), onRestore: () => colour.restoreOld("fill") }
+                : undefined
             }
-            onSettle={panel.settle}
-            onOpenEntry={hexEntry.open}
           />
+          {(() => {
+            const picker = (
+              <ColourPicker
+                name="Fill"
+                rgb={view.fillColor}
+                mixed={view.fillColorMixed}
+                hsvOf={panel.hsvOf}
+                rgbOf={panel.rgbOf}
+                onPreview={(hue, saturation, value) =>
+                  panel.previewHsv("fill-color", hue, saturation, value)
+                }
+                onSettle={panel.settle}
+                onOpenEntry={hexEntry.open}
+              />
+            );
+            return colour && shown ? (
+              <ColourTabsBlock side="fill" name="Fill" colour={colour} picker={picker} onReturnFocus={onReturnFocus} />
+            ) : (
+              picker
+            );
+          })()}
           <ValueField
             label="Opacity"
             name={VALUE_FIELD_NAMES.fillOpacity}

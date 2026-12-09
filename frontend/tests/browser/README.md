@@ -262,3 +262,21 @@ profile is deleted in the library shows "From the project file. <profile> is not
 computer." with no "+ Set", no set add bar, no Lock in the rows and no Lock bar. It starts its
 own dev server; set `CURVYO_E2E_BROWSER` to a Chromium when Playwright's own is not installed.
 Screenshots go to `target/fixture-sets-read-only-browser/`.
+
+### Colour management (0022)
+
+`color-management.cjs` starts its own dev server on port 5188 (or uses `CURVYO_BROWSER_URL`) and
+seeds one damaged palette record. It checks the 244 px tab strip and the 224 px area in all three
+tabs (the row below does not move), Basic's greyed buttons with "Basic is built in", "1 palette
+could not be read.", Copy by pointer leaving the chooser, New palette with typed text kept and the
+"Enter a name no other palette has." refusal, arrow keys onto cut palette names keeping the focus,
+the cap, Add current color, Alt+Left with its status text, the armed Remove by Delete, a drag with
+a visible insertion mark that does not apply, the armed Delete palette (Escape disarms, Basic gets
+the focus), and after a reload the palettes kept, Picker as the tab and the damaged record
+untouched. The UX review of R1 to R9 (2026-12-09) added the palette row in place in every state
+(Add to my palettes at x 96, Delete at x 160), a thread entry's accessible name and the palette
+list ending Pick color into palette when opened by key. The UX review of R10 added a model-field drag
+committed once at the release (one undo step, redo), Escape dropping a drag, End and Home committed
+at the key-up, and a channel's accessible value without a trailing space. Run it under
+`systemd-run --user --scope -p MemoryMax=4G`. Screenshots go to
+`target/0022-browser/`.
