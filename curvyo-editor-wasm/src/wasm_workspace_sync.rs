@@ -212,6 +212,9 @@ impl WasmSession {
         entropy: &[u8],
         now: f64,
     ) -> String {
+        if let Err(refusal) = curvyo_sync_core::check_encrypted(server) {
+            return refusal.to_string();
+        }
         let (Some(seeds), Some(prepared)) =
             (seeds(identity, nonce, entropy), share.prepared.take())
         else {
@@ -420,6 +423,17 @@ pub fn invite_link_kind(text: &str) -> String {
 pub fn invite_link_workspace(text: &str) -> String {
     match InviteLink::parse(text) {
         Ok(link) if link.kind == InviteKind::Workspace => hex(&link.secret.room.0),
+        _ => String::new(),
+    }
+}
+
+/// The refusal of a pasted invite link that names a plain address that is not on this computer
+/// (T1 and "Ask for a new invite."), empty for every other text.
+#[wasm_bindgen]
+#[must_use]
+pub fn invite_link_refusal(text: &str) -> String {
+    match InviteLink::parse(text) {
+        Err(error @ curvyo_sync_core::InviteLinkError::NotEncrypted) => error.to_string(),
         _ => String::new(),
     }
 }

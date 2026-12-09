@@ -382,7 +382,7 @@ fn c3_a_version_1_link_parses_offline_as_a_document_link() {
     for (kind, version) in [(InviteKind::Document, "1."), (InviteKind::Workspace, "2.")] {
         let link = InviteLink {
             kind,
-            server: "ws://192.0.2.1:8787".to_owned(),
+            server: "ws://127.0.0.1:8787".to_owned(),
             secret: secret.clone(),
         };
         let text = link.to_text();

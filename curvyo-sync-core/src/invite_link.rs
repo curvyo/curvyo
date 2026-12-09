@@ -7,6 +7,7 @@
 
 use crate::client::InviteSecret;
 use crate::frame::RoomId;
+use crate::server_address::{NOT_ENCRYPTED_TEXT, check_encrypted};
 
 /// The link's scheme and path as written.
 const PREFIX: &str = "curvyo://join";
@@ -45,6 +46,10 @@ pub enum InviteLinkError {
     /// A link version this build does not know.
     #[error("this link needs a newer version of Curvyo")]
     UnknownVersion,
+    /// The link names a plain `ws://` or `http://` address that is not on this computer
+    /// (R-SYS-014); nothing was dialled.
+    #[error("{} Ask for a new invite.", NOT_ENCRYPTED_TEXT)]
+    NotEncrypted,
 }
 
 impl InviteLink {
@@ -83,6 +88,7 @@ impl InviteLink {
         if server.is_empty() {
             return Err(InviteLinkError::Malformed);
         }
+        check_encrypted(&server).map_err(|_| InviteLinkError::NotEncrypted)?;
         let found = [
             (DOCUMENT_VERSION, InviteKind::Document),
             (WORKSPACE_VERSION, InviteKind::Workspace),
@@ -199,7 +205,7 @@ mod tests {
 
     fn link() -> InviteLink {
         InviteLink {
-            server: "ws://192.168.1.20:8787".to_owned(),
+            server: "ws://127.0.0.1:8787".to_owned(),
             kind: InviteKind::Document,
             secret: InviteSecret {
                 room: RoomId([0xd0; 16]),
@@ -211,13 +217,13 @@ mod tests {
     #[test]
     fn a_link_round_trips_and_keeps_its_secret_after_the_hash() {
         let text = link().to_text();
-        assert!(text.starts_with("curvyo://join?server=ws%3A%2F%2F192.168.1.20%3A8787#1."));
+        assert!(text.starts_with("curvyo://join?server=ws%3A%2F%2F127.0.0.1%3A8787#1."));
         let (before, _) = text.split_once('#').unwrap();
         assert!(!before.contains("0NDQ"), "no secret before the #");
         assert_eq!(InviteLink::parse(&text).unwrap(), link());
         assert_eq!(
             text.len(),
-            "curvyo://join?server=ws%3A%2F%2F192.168.1.20%3A8787#1.".len() + 64
+            "curvyo://join?server=ws%3A%2F%2F127.0.0.1%3A8787#1.".len() + 64
         );
     }
 
@@ -226,7 +232,7 @@ mod tests {
         let text = link().to_text();
         let fragment = text.split_once('#').unwrap().1;
         let other = format!(
-            "  https://curvyo.example/join?x=1&server=ws%3A%2F%2F192.168.1.20%3A8787#{fragment}\n"
+            "  https://curvyo.example/join?x=1&server=ws%3A%2F%2F127.0.0.1%3A8787#{fragment}\n"
         );
         assert_eq!(InviteLink::parse(&other).unwrap(), link());
     }
@@ -265,7 +271,7 @@ mod tests {
             ..link()
         };
         let text = workspace.to_text();
-        assert!(text.starts_with("curvyo://join?server=ws%3A%2F%2F192.168.1.20%3A8787#2."));
+        assert!(text.starts_with("curvyo://join?server=ws%3A%2F%2F127.0.0.1%3A8787#2."));
         assert_eq!(InviteLink::parse(&text).unwrap(), workspace);
         assert_eq!(
             InviteLink::parse(&text.replace("#2.", "#1.")).unwrap().kind,
@@ -282,5 +288,34 @@ mod tests {
         assert_eq!(unbase64url("Zm9v").unwrap(), b"foo");
         assert_eq!(unbase64url("Zg").unwrap(), b"f");
         assert!(unbase64url("Zh").is_none(), "non-zero spare bits");
+    }
+
+    #[test]
+    fn a_link_with_a_plain_address_is_refused_before_anything_else() {
+        let plain = InviteLink {
+            server: "ws://192.168.1.20:8787".to_owned(),
+            ..link()
+        };
+        for text in [
+            plain.to_text(),
+            plain
+                .to_text()
+                .replace("curvyo://join", "https://x.example/join"),
+        ] {
+            assert_eq!(
+                InviteLink::parse(&text),
+                Err(InviteLinkError::NotEncrypted),
+                "{text}"
+            );
+        }
+        assert_eq!(
+            InviteLinkError::NotEncrypted.to_string(),
+            "Not encrypted: Curvyo uses ws:// and http:// only on this computer (localhost). Use the server's wss:// address. Ask for a new invite."
+        );
+        let encrypted = InviteLink {
+            server: "wss://relay.example:443".to_owned(),
+            ..link()
+        };
+        assert_eq!(InviteLink::parse(&encrypted.to_text()), Ok(encrypted));
     }
 }

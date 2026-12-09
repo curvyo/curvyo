@@ -179,7 +179,7 @@ fn shared_pair() -> (Net, usize, usize, String) {
     let expires = net.now.unix_seconds() + 3600;
     let secret = net.devices[a].session.invite(expires).unwrap();
     let link = InviteLink {
-        server: "ws://relay.test:8787".to_owned(),
+        server: "ws://127.0.0.1:8787".to_owned(),
         kind: InviteKind::Workspace,
         secret,
     }

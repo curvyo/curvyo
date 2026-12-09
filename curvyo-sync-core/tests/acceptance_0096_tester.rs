@@ -25,7 +25,7 @@ use curvyo_sync_core::{
 };
 use support::device;
 
-const SERVER: &str = "ws://192.168.1.20:8787";
+const SERVER: &str = "ws://127.0.0.1:8787";
 const START: Millis = Millis(1_800_000_000_000);
 const GROUP_ROOM: DocumentId = DocumentId([0x6e; 16]);
 

@@ -19,7 +19,7 @@ use curvyo_sync_core::{
 use support::device;
 use support::sim::Net;
 
-const SERVER: &str = "ws://192.168.1.20:8787";
+const SERVER: &str = "ws://127.0.0.1:8787";
 const GROUP: RoomId = RoomId([0x6e; 16]);
 const START: Millis = Millis(1_800_000_000_000);
 
@@ -372,13 +372,13 @@ fn a_member_or_removed_device_is_not_added_twice() {
 #[test]
 fn the_server_address_is_normalised_before_it_is_bound() {
     let mut world = World::new();
-    let code = world.open("192.168.1.20:8787", 1, "Workshop");
-    let b = world.join(" WS://192.168.1.20:8787/ ", &code, device(2), "Laptop");
+    let code = world.open("127.0.0.1:8787", 1, "Workshop");
+    let b = world.join(" WS://127.0.0.1:8787/ ", &code, device(2), "Laptop");
     assert!(compare(world.joiner_events(b)).is_some());
 
     let mut world = World::new();
     let code = world.open(SERVER, 1, "Workshop");
-    let b = world.join("ws://192.168.1.21:8787", &code, device(2), "Laptop");
+    let b = world.join("ws://127.0.0.2:8787", &code, device(2), "Laptop");
     assert_eq!(failed(world.joiner_events(b)), Some(PairFailure::WrongCode));
     assert!(
         world
@@ -510,10 +510,44 @@ fn either_side_can_cancel() {
     assert_eq!(failed(world.opener_events()), Some(PairFailure::Cancelled));
 }
 
+/// A plain address that is not loopback is refused before any byte (R-SYS-014): both sides.
+#[test]
+fn a_plain_address_elsewhere_is_refused_on_both_sides() {
+    for plain in [
+        "ws://192.168.1.20:8787",
+        "http://x:1",
+        "ws://127.0.0.1@evil.example",
+    ] {
+        let refusal = PairOpener::new(plain, device(1), "Workshop", [1; 32]).err();
+        assert!(
+            matches!(
+                refusal,
+                Some(PairingError::NotEncrypted(_) | PairingError::ServerAddress)
+            ),
+            "{plain}"
+        );
+    }
+    assert!(matches!(
+        PairOpener::new("ws://192.168.1.20:8787", device(1), "Workshop", [1; 32]),
+        Err(PairingError::NotEncrypted(_))
+    ));
+    assert!(matches!(
+        PairJoiner::new(
+            "ws://192.168.1.20:8787",
+            "ABCD-EFGH",
+            device(2),
+            "Laptop",
+            [1; 32]
+        ),
+        Err(PairingError::NotEncrypted(_))
+    ));
+    assert!(PairOpener::new("wss://relay.example", device(1), "Workshop", [1; 32]).is_ok());
+}
+
 #[test]
 fn calls_out_of_place_and_bad_inputs_are_refused() {
     assert!(matches!(
-        PairOpener::new("http://x:1", device(1), "Workshop", [1; 32]),
+        PairOpener::new("ftp://x:1", device(1), "Workshop", [1; 32]),
         Err(PairingError::ServerAddress)
     ));
     assert!(matches!(

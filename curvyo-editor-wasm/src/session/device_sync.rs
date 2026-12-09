@@ -197,7 +197,9 @@ impl Session {
         seeds: &SyncSeeds,
         now: Millis,
     ) -> bool {
-        let Some(server) = curvyo_sync_core::normalize_server_address(server) else {
+        let Some(server) = curvyo_sync_core::normalize_server_address(server)
+            .filter(|server| curvyo_sync_core::check_encrypted(server).is_ok())
+        else {
             return false;
         };
         let config = SessionConfig {

@@ -13,7 +13,7 @@ use super::{
 };
 use crate::entropy::Entropy;
 use crate::frame::{ClientFrame, PairCloseReason, RelayFrame};
-use crate::server_address::normalize_server_address;
+use crate::server_address::{check_encrypted, normalize_server_address};
 
 /// Wrong codes in a row after which the opener locks its code (criterion 4).
 pub const PAIR_WRONG_TRIES: u8 = 5;
@@ -65,6 +65,7 @@ impl PairOpener {
         entropy: [u8; 32],
     ) -> Result<Self, PairingError> {
         let server = normalize_server_address(server).ok_or(PairingError::ServerAddress)?;
+        check_encrypted(&server)?;
         check_label(label)?;
         let mut entropy = Entropy::new(entropy);
         let drawn = entropy.secret();

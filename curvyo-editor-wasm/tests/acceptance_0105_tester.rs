@@ -82,7 +82,7 @@ fn c6_workspace_documents_and_plain_files_open_without_the_notice() {
 fn c3_join_refuses_a_document_link_with_nothing_to_send() {
     let link = |kind| {
         InviteLink {
-            server: "ws://192.0.2.1:8787".to_owned(),
+            server: "ws://127.0.0.1:8787".to_owned(),
             kind,
             secret: InviteSecret {
                 room: RoomId([0x07; 16]),

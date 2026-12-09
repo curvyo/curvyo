@@ -39,7 +39,7 @@ impl Session {
                     ClientOutput::Connect => {
                         if let Some(link) = self.sync.as_mut() {
                             let address = format!("{}/", link.server);
-                            link.actions.push_back(TransportAction::Connect(address));
+                            link.actions.extend(TransportAction::connect(&address));
                         }
                     }
                     ClientOutput::Send(bytes) => {

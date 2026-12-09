@@ -36,6 +36,17 @@ pub enum TransportAction {
     Close,
 }
 
+impl TransportAction {
+    /// The action that opens `address`, or `None` for a plain `ws://` or `http://` address that is
+    /// not loopback (R-SYS-014): it is never dialled, so no socket opens and no name is looked up.
+    #[must_use]
+    pub fn connect(address: &str) -> Option<Self> {
+        curvyo_sync_core::check_encrypted(address)
+            .ok()
+            .map(|()| Self::Connect(address.to_owned()))
+    }
+}
+
 /// The fresh bytes a session needs from the host: the device's identity entropy (from the
 /// credential store) and two seeds of 32 bytes from the platform's random source.
 pub struct SyncSeeds {

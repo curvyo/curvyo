@@ -431,7 +431,7 @@ mod tests {
                 &two,
                 SyncProblem::OtherServer {
                     group: "ws://localhost:8787",
-                    tab: "ws://192.168.1.20:8787"
+                    tab: "wss://192.168.1.20:8787"
                 }
             ),
             "Could not sync 2 workspaces: cannot reach localhost:8787, the server your devices \

@@ -23,9 +23,9 @@ impl DeviceGroupGlue {
             }
             for output in out {
                 match output {
-                    ClientOutput::Connect => self
-                        .actions
-                        .push_back(TransportAction::Connect(self.server.clone())),
+                    ClientOutput::Connect => {
+                        self.actions.extend(TransportAction::connect(&self.server))
+                    }
                     ClientOutput::Send(bytes) => {
                         self.actions.push_back(TransportAction::Send(bytes));
                     }

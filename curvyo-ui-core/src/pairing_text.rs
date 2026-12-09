@@ -183,7 +183,7 @@ mod tests {
             "Pairing was stopped on Desktop. Nothing was shared."
         );
         assert_eq!(
-            joiner_problem_text(PairProblem::Unreachable, 0, "", "ws://192.168.1.20:8080"),
+            joiner_problem_text(PairProblem::Unreachable, 0, "", "wss://192.168.1.20:8080"),
             "Cannot reach the server at 192.168.1.20:8080."
         );
         assert_eq!(

@@ -45,7 +45,7 @@ fn c26_workspace_invite_is_version_2_with_the_secret_after_the_hash() {
         seed: [0xab; 32],
     };
     let link = InviteLink {
-        server: "ws://192.168.1.20:8787".to_owned(),
+        server: "ws://127.0.0.1:8787".to_owned(),
         kind: InviteKind::Workspace,
         secret: secret.clone(),
     };
@@ -430,7 +430,7 @@ impl Net {
         let secret = self.devs[i].session.invite(expires).unwrap();
         self.pump();
         InviteLink {
-            server: "ws://relay.test:8787".to_owned(),
+            server: "ws://127.0.0.1:8787".to_owned(),
             kind,
             secret,
         }
