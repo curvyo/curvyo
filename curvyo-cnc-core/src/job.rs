@@ -57,7 +57,7 @@ pub fn item_loops(
         OpKind::Pocket => pocket_rings(
             outlines,
             tool.radius_mm(),
-            settings.step_over.of(tool.diameter),
+            settings.pocket.step_over.of(tool.diameter),
         ),
         OpKind::Drill => drill_point(outlines, tool.diameter.get()),
         // Only a V-bit carves; the page's check asks for one.

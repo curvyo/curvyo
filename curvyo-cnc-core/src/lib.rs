@@ -28,6 +28,7 @@ mod material_starters;
 mod operation;
 mod operation_options;
 mod pocket;
+mod pocket_options;
 mod profile;
 mod profile_copy;
 mod profile_file;
@@ -43,6 +44,7 @@ mod tool_runs;
 mod tools;
 mod units;
 mod vcarve;
+mod vcarve_options;
 mod work;
 
 pub use arc_fit::{ArcFits, arc_length, fit_arcs, fit_arcs_held};
@@ -76,10 +78,10 @@ pub use material_file::{
 pub use material_starters::{STARTER_IDS, STARTER_SOURCE, is_starter, starter, starters};
 pub use operation::{Direction, OpKind, PROFILE_KIND, Side};
 pub use operation_options::{
-    DEFAULT_DEPTH_MM, DEFAULT_PECK_MM, DEFAULT_STEP_OVER_PCT, KIND_DEPTH_MM, OperationSettings,
-    first_tool_for,
+    DEFAULT_DEPTH_MM, DEFAULT_PECK_MM, KIND_DEPTH_MM, OperationSettings, first_tool_for,
 };
 pub use pocket::{PocketRings, pocket_band, pocket_rings};
+pub use pocket_options::{DEFAULT_STEP_OVER_PCT, PocketOptions};
 pub use profile::{CncProfile, CncValues, JUNCTION_DEVIATION_MM, MAX_NAME_CHARS};
 pub use profile_copy::{CncCopy, CopyRead, differs, read_copy, resize_anchor, write_copy};
 pub use profile_file::{

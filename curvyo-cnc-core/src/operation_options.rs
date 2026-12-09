@@ -5,17 +5,14 @@
 use serde_json::{Map, Value};
 
 use crate::operation::{Direction, OpKind, Side};
+use crate::pocket_options::PocketOptions;
 use crate::tools::Tool;
-use crate::units::{
-    Depth, FeedMmMin, Peck, Rpm, SafeRange, StepOverPct, TabCount, TabHeight, TabWidth,
-};
+use crate::units::{Depth, FeedMmMin, Peck, Rpm, SafeRange, TabCount, TabHeight, TabWidth};
 
 /// A new Profile's depth below the top of the material, mm (the MVP's 10 mm plywood, kept).
 pub const DEFAULT_DEPTH_MM: f64 = 10.0;
 /// A new Pocket's or Drill's depth, mm (criteria 36, 37).
 pub const KIND_DEPTH_MM: f64 = 3.0;
-/// A new Pocket's step-over, % of the tool diameter (criterion 36, Proposal).
-pub const DEFAULT_STEP_OVER_PCT: f64 = 40.0;
 /// A new Drill's peck, mm (criterion 37, Proposal).
 pub const DEFAULT_PECK_MM: f64 = 1.0;
 /// A new Profile's tab width, mm (criterion 49, Proposal).
@@ -37,8 +34,8 @@ pub struct OperationSettings {
     pub tool: String,
     /// A Profile's or Pocket's direction.
     pub direction: Direction,
-    /// A Pocket's step-over.
-    pub step_over: StepOverPct,
+    /// A Pocket's own options (`crate::pocket_options`).
+    pub pocket: PocketOptions,
     /// A Drill's peck; 0 is one plunge.
     pub peck: Peck,
     /// The typed cutting feed (Profile, Pocket); `None` follows the tool.
@@ -155,8 +152,7 @@ impl OperationSettings {
             depth,
             tool: tool.id.clone(),
             direction: Direction::Conventional,
-            // invariant: the default lies within the range
-            step_over: StepOverPct::new(DEFAULT_STEP_OVER_PCT).unwrap_or_else(|| unreachable!()),
+            pocket: PocketOptions::default(),
             peck: peck_at_most(DEFAULT_PECK_MM, depth),
             feed: None,
             plunge: None,
@@ -169,21 +165,6 @@ impl OperationSettings {
             tab_skip_inner: false,
             go_deeper: false,
         }
-    }
-
-    /// The deepest value the depth field takes: the Z travel (`max_depth_mm`), and for a V-carve
-    /// without "Go deeper than the bit" at most its V-bit's cutting length (criterion 133). The
-    /// limit is a field range, never a read clamp: a stored value above it is kept.
-    #[must_use]
-    pub fn depth_limit(&self, tools: &[Tool], max_depth_mm: f64) -> f64 {
-        if self.kind != OpKind::VCarve || self.go_deeper {
-            return max_depth_mm;
-        }
-        tools
-            .iter()
-            .find(|t| t.id == self.tool)
-            .and_then(Tool::cutting_depth)
-            .map_or(max_depth_mm, |cut| cut.min(max_depth_mm))
     }
 
     /// Whether these numbers take a tool of `kind` (criteria 35, 48).
@@ -253,12 +234,7 @@ impl OperationSettings {
                 v.as_bool().map(|b| out.go_deeper = b).is_some()
             });
         }
-        take(options, "step_over_pct", &mut |v| {
-            v.as_f64()
-                .and_then(StepOverPct::new)
-                .map(|s| out.step_over = s)
-                .is_some()
-        });
+        let pocket_damage = out.pocket.read(options);
         let depth = out.depth;
         take(options, "peck_mm", &mut |v| {
             v.as_f64()
@@ -284,7 +260,7 @@ impl OperationSettings {
         if kind == OpKind::Drill {
             out.feed = None;
         }
-        (out, damaged + tab_damage)
+        (out, damaged + tab_damage + pocket_damage)
     }
 
     /// Reads the typed feeds, spindle speed and safe-range position from `op_settings`; how many
@@ -373,9 +349,7 @@ impl OperationSettings {
             map.insert("depth_mm".into(), Value::from(self.depth.get()));
         }
         match self.kind {
-            OpKind::Pocket => {
-                map.insert("step_over_pct".into(), Value::from(self.step_over.get()));
-            }
+            OpKind::Pocket => self.pocket.write(&mut map),
             OpKind::Drill => {
                 map.insert("peck_mm".into(), Value::from(self.peck.get()));
             }
@@ -427,7 +401,7 @@ impl OperationSettings {
             }
             "direction" => !matches!(self.kind, OpKind::Drill | OpKind::VCarve),
             "feed_mm_min" => self.kind != OpKind::Drill,
-            "step_over_pct" => self.kind == OpKind::Pocket,
+            f if PocketOptions::has(f) => self.kind == OpKind::Pocket,
             "peck_mm" => self.kind == OpKind::Drill,
             _ => false,
         }
@@ -521,11 +495,7 @@ impl OperationSettings {
                     _ => return Err(String::new()),
                 };
             }
-            "step_over_pct" => {
-                out.step_over = number
-                    .and_then(StepOverPct::new)
-                    .ok_or("Step-over is 10 to 90 %.")?;
-            }
+            f if PocketOptions::has(f) => out.pocket = self.pocket.edit(f, &text)?,
             "peck_mm" => {
                 out.peck = number
                     .filter(|p| peck_fits(*p, self.depth))

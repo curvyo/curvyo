@@ -343,7 +343,7 @@ fn row_lines(
             format!("Pocket · {}", items(count)),
             format!(
                 "Ø {diameter} mm, {depth} mm deep, {pass_word}, {} %",
-                number(s.step_over.get())
+                number(s.pocket.step_over.get())
             ),
         ),
         Some(OpKind::Drill) => (
@@ -427,7 +427,7 @@ fn rows(page: &CncPage, job: &CncJobView) -> Vec<Value> {
                         put("tab_skip_inner", Value::from(s.tab_skip_inner));
                         put("tabsPlaced", job.placed.get(index).cloned().flatten().map_or(Value::Null, Value::from));
                     }
-                    Some(OpKind::Pocket) => put("step_over_pct", Value::from(s.step_over.get())),
+                    Some(OpKind::Pocket) => put("step_over_pct", Value::from(s.pocket.step_over.get())),
                     Some(OpKind::Drill) => put("peck_mm", Value::from(s.peck.get())),
                     Some(OpKind::VCarve) => {
                         put("max_depth_mm", Value::from(s.depth.get()));
