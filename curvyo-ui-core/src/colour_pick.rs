@@ -30,6 +30,9 @@ pub enum PaintTarget {
     /// The `n`-th colour row of the Generator block's kind (`specs/0151-generator-ui-polish`
     /// slice 4): only a target, never the source of a pick.
     GeneratedColour(usize),
+    /// The active palette (`specs/0022-color-management` R4): only a target, never the source of
+    /// a pick; the colour becomes its last entry and no object changes.
+    Palette,
 }
 
 impl PaintTarget {
@@ -40,6 +43,7 @@ impl PaintTarget {
             "stroke" => Some(Self::Stroke),
             "fill" => Some(Self::Fill),
             "background" => Some(Self::Background),
+            "palette" => Some(Self::Palette),
             _ if name.starts_with("generated-") => name
                 .strip_prefix("generated-")
                 .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
@@ -62,6 +66,7 @@ impl PaintTarget {
             Self::Background => "Background",
             Self::GradientStop(_) => "Gradient stop",
             Self::GeneratedColour(_) => "Generator colour",
+            Self::Palette => "Palette",
         }
     }
 
@@ -74,6 +79,7 @@ impl PaintTarget {
             Self::Background => "background".to_owned(),
             Self::GradientStop(n) => format!("stop-{n}"),
             Self::GeneratedColour(n) => format!("generated-{n}"),
+            Self::Palette => "palette".to_owned(),
         }
     }
 }

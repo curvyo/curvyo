@@ -20,6 +20,11 @@ static EXTENSIONS: [&dyn Extension; 6] = [
     &curvyo_codes_core::CODES,
 ];
 
+/// The compiled-in extensions, in list order.
+pub(crate) fn extensions() -> [&'static dyn Extension; 6] {
+    EXTENSIONS
+}
+
 fn extension(id: &str) -> Option<&'static dyn Extension> {
     EXTENSIONS
         .iter()

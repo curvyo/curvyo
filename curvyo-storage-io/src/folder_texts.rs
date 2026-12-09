@@ -2,7 +2,7 @@
 //! them in name order, or remove one. What a text means is decided by the caller.
 
 use std::fs;
-use std::io::{ErrorKind, Read};
+use std::io::ErrorKind;
 use std::path::Path;
 
 use crate::filesystem::FsError;
@@ -49,12 +49,7 @@ pub fn read_dir_texts(
 }
 
 fn read_limited(path: &Path, max_bytes: usize) -> Option<String> {
-    let file = fs::File::open(path).ok()?;
-    let mut bytes = Vec::new();
-    file.take(u64::try_from(max_bytes).ok()?.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .ok()?;
-    String::from_utf8(bytes).ok()
+    String::from_utf8(crate::filesystem::read_at_most(path, max_bytes).ok()?).ok()
 }
 
 /// Removes the file at `path`; a file that is already gone is not an error.

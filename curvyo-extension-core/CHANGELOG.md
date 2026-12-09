@@ -6,6 +6,10 @@ migration in that extension.
 
 ## Unreleased (`specs/0141-parametric-generators`, ADR 0080)
 
+- `specs/0022-color-management` R8, ADR r5pn (additive): `Extension::palettes() -> &'static [ProvidedPalette]`
+  (default empty) with `ProvidedPalette { id, name, maker, entries }` and `ProvidedEntry { rgba, name, code }`.
+  The full id `<extension id>/<palette id>` is stored in thread links and project copies and never changes.
+
 - `specs/0170-qr-studio` slice 1, ADR 0108 decision 5 (additive): `ChoiceOption` gains `detail` and `group`
   (a `Choice` takes 2 to `MAX_CHOICE_OPTIONS` = 24 options; the shell draws more than `STRIP_OPTIONS` = 8, or any
   grouped list, as a pick list); `ParamKind::Text` gains `input: TextInput` (`Plain Url Email Phone Decimal Date

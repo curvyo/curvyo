@@ -232,3 +232,36 @@ fn golden_generator_preset_records_v1() {
     assert!(!marker.sync);
     assert_eq!(marker.text, None);
 }
+
+/// `specs/0022-color-management` R6 (ADR 09q8 decision 1): a palette entry and its deletion are
+/// records of the group stream in their own map; a device that joined by a snapshot applies both.
+#[test]
+fn golden_palette_records_v1() {
+    const ID: &str = "6f1c2a4e-9b3d-4c1a-8e2f-0a1b2c3d4e5f";
+    const TEXT: &str = "GIMP Palette\nName: Workshop\nColumns: 10\n# curvyo: palette format_version=2 id=6f1c2a4e-9b3d-4c1a-8e2f-0a1b2c3d4e5f created=1 modified=2\n#\n  1   2   3\t010203\n";
+    let a = LibraryList::new(PEER);
+    let start = a.snapshot().unwrap();
+    let before = a.version();
+    a.set(LibraryKind::Palette, ID, TEXT).unwrap();
+    let entry = a.export_updates(&before).unwrap();
+    let before_delete = a.version();
+    a.remove(LibraryKind::Palette, ID).unwrap();
+    let deletion = a.export_updates(&before_delete).unwrap();
+    golden(
+        "palette_record_v1.bin",
+        &encode_library_record(PEER, &entry),
+    );
+    golden(
+        "palette_deletion_v1.bin",
+        &encode_library_record(PEER, &deletion),
+    );
+    let b = LibraryList::from_snapshot(0x0a0b_0c0d_0e0f_1011, &start).unwrap();
+    b.import_updates(&golden_update("palette_record_v1.bin"))
+        .unwrap();
+    let on = b.entry(LibraryKind::Palette, ID).unwrap();
+    assert!(on.sync);
+    assert_eq!(on.text.as_deref(), Some(TEXT));
+    b.import_updates(&golden_update("palette_deletion_v1.bin"))
+        .unwrap();
+    assert_eq!(b.entry(LibraryKind::Palette, ID), None);
+}

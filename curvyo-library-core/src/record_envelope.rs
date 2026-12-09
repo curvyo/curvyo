@@ -113,10 +113,28 @@ pub fn open(
     newest: u64,
 ) -> Result<(Value, u64), EnvelopeError> {
     if text.len() > max_bytes {
-        return Err(EnvelopeError::TooLarge);
+        // A text over the limit that says it is newer is newer, not damage: a build that reads
+        // `newest` never rewrites it (ADR 0004 §9, ADR 0038 §3).
+        return Err(match sniff_version(text) {
+            Some(version) if version > newest => EnvelopeError::Newer,
+            _ => EnvelopeError::TooLarge,
+        });
     }
     let value: Value = serde_json::from_str(text).map_err(|_| EnvelopeError::NotJson)?;
     version_of(value, oldest, newest)
+}
+
+/// The number after the first `"format_version":` of `text`, found without parsing it (a text the
+/// reader cut at its size limit is no JSON any more). `None` when there is none.
+fn sniff_version(text: &str) -> Option<u64> {
+    let after = text.split_once("\"format_version\"")?.1.trim_start();
+    let digits: String = after
+        .strip_prefix(':')?
+        .trim_start()
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    digits.parse().ok()
 }
 
 /// As [`open`] for a record of `family`, sorted by `kind` before its version is gated (ADR 0097
@@ -174,6 +192,18 @@ pub fn pretty(value: &impl Serialize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_oversize_text_of_a_newer_format_is_newer_not_too_large() {
+        let big = format!("{{\"format_version\": 2, \"pad\": \"{}", "x".repeat(100));
+        assert_eq!(open(&big, 50, 1, 1), Err(EnvelopeError::Newer));
+        let same = big.replace("\"format_version\": 2", "\"format_version\": 1");
+        assert_eq!(open(&same, 50, 1, 1), Err(EnvelopeError::TooLarge));
+        assert_eq!(
+            open(&"x".repeat(100), 50, 1, 1),
+            Err(EnvelopeError::TooLarge)
+        );
+    }
 
     #[test]
     fn a_new_id_is_a_lowercase_uuid_v4() {

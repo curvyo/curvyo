@@ -35,8 +35,14 @@ pub mod code_contrast;
 pub mod code_glyphs;
 pub mod code_scan_input;
 mod code_static_checks;
+mod colour_cmyk;
+/// The colour history, 24 entries newest first (`0022`, ADR 54aq).
+pub mod colour_history;
 mod colour_hsv;
+mod colour_models;
 mod colour_pick;
+/// One swatch: a colour with its alpha as four bytes (`0022`).
+pub mod colour_swatch;
 mod combine;
 mod conversion;
 mod cut;
@@ -234,6 +240,19 @@ mod centre_lines_plan;
 mod controller_warnings;
 mod fuse_plan;
 mod kernel_operands;
+mod palette_foreign;
+/// The `.gpl` text of one palette (`0022` slice 2, ADR 54aq).
+pub mod palette_gpl;
+mod palette_import;
+/// The palettes the extensions provide, as records (`0022` R8, ADR r5pn).
+pub mod palette_provided;
+/// The text of one palette record and of the active-palette choice file (`0022`, ADR 54aq).
+pub mod palette_record;
+/// The palette store text and the migration of the format 1 records (`0022` R1, ADR 1v1w).
+pub mod palette_store;
+mod palette_sync;
+/// The maker's palettes on this device (`0022`, ADR 54aq).
+pub mod palettes;
 pub mod pen_window_place;
 mod placement_view;
 mod poly_star_tool;
@@ -312,6 +331,7 @@ mod svg_text_align;
 mod svg_text_flow;
 mod svg_text_glyphs;
 mod svg_text_layout;
+mod svg_thread;
 mod text_box;
 mod text_caret;
 mod text_convert;
@@ -395,7 +415,13 @@ pub use close_path::{
     ClosableCounts, ClosePlan, CloseTarget, closable_counts, close_path_set, plan_close_paths,
 };
 pub use closing_join::{JoinType, resolve_closing_node};
+pub use colour_cmyk::{
+    CmykProfile, CmykProfileError, MAX_CMYK_PROFILE_BYTES, plain_cmyk, plain_rgb,
+};
 pub use colour_hsv::{Hsv, hsv_to_rgb, rgb_to_hsv};
+pub use colour_models::{
+    ColourModel, Field, FieldText, ModelMemory, colour_of, field_text, fields_of,
+};
 pub use colour_pick::{
     ImagePixelLookup, ImagePixels, PaintTarget, PickedColour, pick_colour, pick_colour_with_artwork,
 };

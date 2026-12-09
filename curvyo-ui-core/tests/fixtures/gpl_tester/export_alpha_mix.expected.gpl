@@ -1,0 +1,7 @@
+GIMP Palette
+Name: Alpha Mix
+Columns: 10
+#
+255   0   0	Red
+  0 255   0	Half
+  0   0 255	0000FF

@@ -1,0 +1,10 @@
+GIMP Palette
+# a comment
+Name: Sample Inkscape style
+Columns: 0
+# another
+255 0 0 Red
+0 255 0	Green
+
+# in the middle
+0 0 255 Blue sky

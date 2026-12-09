@@ -201,6 +201,7 @@ fn kitchen_sink() -> SvgExport {
                     count: 3,
                     end: Some(MarkerShape::Dot),
                 }),
+                ..Shadow::default()
             },
         }),
     };

@@ -72,9 +72,12 @@ pub use cnc::view3d::{Frame3d, LineVertex};
 mod boolean_groups_tests;
 #[cfg(test)]
 mod boolean_preview_tests;
+mod colour_memory;
+mod colour_model;
 mod colour_pick;
 #[cfg(test)]
 mod colour_pick_tests;
+mod colour_view;
 mod combine;
 mod context;
 mod corner_readout;
@@ -137,9 +140,13 @@ mod lbrn2_import;
 #[cfg(test)]
 mod lbrn2_import_tests;
 mod library_import;
+mod palette_files;
+mod palette_sources;
+mod palettes;
 #[cfg(test)]
 mod param_copy_tests;
 mod preferences;
+mod project_colours;
 // Used by the wasm32 build's library surface only.
 #[allow(unused_imports)]
 pub use library_import::ImportOptions;
@@ -427,6 +434,7 @@ pub use clips::{ClipKind, ClipResult};
 #[cfg(target_arch = "wasm32")]
 pub use clones::CloneResult;
 pub use close_path::{ClosePathOutcome, ClosePathState};
+pub use colour_memory::ColourSide;
 pub use combine::CombineOutcome;
 pub use cut::CutOutcome;
 pub use device_facts::{DeviceFacts, OwnState};
@@ -454,6 +462,8 @@ pub use move_indicators::MoveIndicators;
 pub use object_history::ObjectWipeOutcome;
 pub use offset::{DragStop, OFFSET_COMMIT_LABEL, OffsetOutcome};
 pub use offset_view::OffsetView;
+pub use palette_files::{GplExport, GplImport};
+pub use palettes::{PalettePick, PaletteWrite};
 pub use panel_tabs::{PanelTabsRecord, PanelView};
 pub use pen::PenJoinNotice;
 pub use project::APP_VERSION;
@@ -621,6 +631,10 @@ pub struct Session {
     style: StyleEditor,
     /// The eyedropper (`colour_pick.rs`).
     colour_pick: colour_pick::ColourPick,
+    /// The colour block's palettes, history and old colours (`palettes.rs`, `specs/0022`).
+    palettes: palettes::PaletteState,
+    /// The Picker tab's colour model and the CMYK profile (`specs/0022` R10).
+    models: colour_model::ModelState,
     /// The Background block's drag in flight: drawn in place of the stored background,
     /// committed once on release, never in the document (`background.rs`).
     background_preview: Option<curvyo_document_core::DocumentBackground>,
@@ -954,6 +968,8 @@ impl Session {
             // A new document's only page is a drawing page.
             tab_kind: Some("drawing".to_owned()),
             colour_pick: colour_pick::ColourPick::default(),
+            palettes: palettes::PaletteState::default(),
+            models: colour_model::ModelState::default(),
             background_preview: None,
             page_view: curvyo_ui_core::PageViewState::default(),
             pages_memo: std::cell::RefCell::default(),
@@ -1106,6 +1122,8 @@ impl Session {
             kind_tabs: std::collections::BTreeMap::new(),
             tab_kind: None,
             colour_pick: colour_pick::ColourPick::default(),
+            palettes: palettes::PaletteState::default(),
+            models: colour_model::ModelState::default(),
             background_preview: None,
             page_view: curvyo_ui_core::PageViewState::default(),
             pages_memo: std::cell::RefCell::default(),

@@ -43,9 +43,9 @@ pub enum LibraryEdit {
 #[derive(Debug, Default)]
 pub(in crate::session) struct LibrarySyncState {
     pub(in crate::session) edits: Vec<LibraryEdit>,
-    notices: std::collections::VecDeque<String>,
+    pub(in crate::session) notices: std::collections::VecDeque<String>,
     /// An arrival changed a local record or queued a host write since the page last asked.
-    applied: bool,
+    pub(in crate::session) applied: bool,
     /// The host's loads seen: 1 the materials, 2 the machine profiles. The entries the group
     /// held before this session are applied only once both are in (`specs/0159` L4).
     pub(in crate::session) loaded: u8,
@@ -152,6 +152,10 @@ impl Session {
         for (id, text) in self.manufacturing.cnc.tools.texts() {
             items.push((LibraryKind::Tool, id, text));
         }
+        // And the palettes in their own map (`specs/0022-color-management` R6, ADR 09q8).
+        for (id, text) in self.palettes_texts() {
+            items.push((LibraryKind::Palette, id, text));
+        }
         items
     }
 
@@ -212,6 +216,7 @@ impl Session {
         let mut materials = 0;
         let mut presets = 0;
         let mut tools = 0;
+        let mut palettes = 0;
         let mut only: Option<(LibraryKind, String)> = None;
         for arrival in arrivals {
             match arrival.change {
@@ -233,6 +238,7 @@ impl Session {
                             LibraryKind::Material => materials += 1,
                             LibraryKind::GeneratorPreset => presets += 1,
                             LibraryKind::Tool => tools += 1,
+                            LibraryKind::Palette => palettes += 1,
                         }
                     }
                 }
@@ -241,8 +247,12 @@ impl Session {
                         .notices
                         .push_back(texts::SYNC_OFF_NOTICE.to_owned());
                 }
-                ArrivalChange::Removed => {
-                    self.library_removed(arrival.kind, &arrival.id);
+                ArrivalChange::Removed { previous } => {
+                    if arrival.kind == LibraryKind::Palette {
+                        self.palette_removed(group, &arrival.id, previous.as_deref());
+                    } else {
+                        self.library_removed(arrival.kind, &arrival.id);
+                    }
                 }
                 ArrivalChange::Arrived { sync: false, .. }
                 | ArrivalChange::Arrived {
@@ -252,7 +262,7 @@ impl Session {
                 } => {}
             }
         }
-        let notice = if machines + materials + presets + tools == 1
+        let notice = if machines + materials + presets + tools + palettes == 1
             && let Some((kind, id)) = only
             && let Some(name) = self.library_arrival_name(kind, &id)
         {
@@ -261,7 +271,10 @@ impl Session {
                 LibraryKind::Material => texts::material_arrived_notice(&name),
                 LibraryKind::GeneratorPreset => texts::preset_arrived_notice(&name),
                 LibraryKind::Tool => texts::tool_arrived_notice(&name),
+                LibraryKind::Palette => texts::palette_arrived_notice(&name),
             }
+        } else if palettes > 0 {
+            texts::library_palettes_arrived_notice(machines, materials, presets, tools, palettes)
         } else if tools > 0 {
             texts::library_tools_arrived_notice(machines, materials, presets, tools)
         } else if machines + materials + presets > 0 {
@@ -314,6 +327,7 @@ impl Session {
             LibraryKind::Material => self.material_record_name(id),
             LibraryKind::GeneratorPreset => self.preset_name(id),
             LibraryKind::Tool => self.manufacturing.cnc.tools.find(id).map(|t| t.tool.name()),
+            LibraryKind::Palette => self.palettes_name(id),
         }
     }
 
@@ -324,6 +338,7 @@ impl Session {
             LibraryKind::Material => self.material_record_text(id),
             LibraryKind::GeneratorPreset => self.preset_text(id),
             LibraryKind::Tool => self.manufacturing.cnc.tools.text(id),
+            LibraryKind::Palette => self.palettes_text(id),
         }
     }
 
@@ -359,7 +374,9 @@ impl Session {
                 arrived
             }
             RecordMerge::LocalWins { conflict } => {
-                if local.as_deref() != previous {
+                // A palette's copy is made by the device whose local text lost; the winner's
+                // device makes none (ADR 09q8 decision 4), so each conflict is copied once.
+                if kind != LibraryKind::Palette && local.as_deref() != previous {
                     self.library_conflict(kind, id, &conflict);
                 }
                 if let Some(winner) = local {
@@ -426,6 +443,7 @@ impl Session {
                     text: text.to_owned(),
                 });
             }
+            LibraryKind::Palette => self.palette_arrived_text(id, text),
             LibraryKind::Tool => {
                 // The exact text travels: written as it came, read back into the library.
                 if let Ok(tool) = curvyo_cnc_core::read_tool_record(&record_file_name(id), text) {
@@ -445,6 +463,10 @@ impl Session {
     /// its text parses; the notice names the copy.
     fn library_conflict(&mut self, kind: LibraryKind, id: &str, loser: &str) {
         self.library.applied = true;
+        if kind == LibraryKind::Palette {
+            self.palette_conflict(id, loser);
+            return;
+        }
         if kind == LibraryKind::GeneratorPreset {
             let fresh = self.new_record_id();
             let (text, name) = preset_conflict_copy(&fresh, id, loser);
@@ -475,7 +497,7 @@ impl Session {
                     .outbox
                     .push(LibraryWrite::Write { id: copy, text });
             }
-            LibraryKind::GeneratorPreset => {}
+            LibraryKind::GeneratorPreset | LibraryKind::Palette => {}
         }
         let notice = match name {
             Some(name) => texts::conflict_notice(&name),
@@ -549,6 +571,8 @@ impl Session {
                 true
             }
             LibraryKind::Tool => self.manufacturing.cnc.tools.remove(id),
+            // A palette goes through `palette_removed` and its rule (ADR 09q8 decision 5).
+            LibraryKind::Palette => return,
         };
         if gone {
             self.library.applied = true;

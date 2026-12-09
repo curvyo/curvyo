@@ -42,6 +42,13 @@ pub struct DrawingRegisters {
     /// Whether the node is a guide (`0046`): an import's carrier that SVG does not draw.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub guide: bool,
+    /// The thread link of the stroke (`specs/0022-color-management` criterion 82); written only
+    /// where the node's stroke has exactly its RGB.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stroke_thread: Option<crate::ThreadLink>,
+    /// The thread link of the fill.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill_thread: Option<crate::ThreadLink>,
 }
 
 impl Default for DrawingRegisters {
@@ -52,7 +59,25 @@ impl Default for DrawingRegisters {
             locked: false,
             opacity: Opacity::OPAQUE,
             guide: false,
+            stroke_thread: None,
+            fill_thread: None,
         }
+    }
+}
+
+/// Whether `node` or a node below it carries a thread link.
+fn carries_thread(node: &DrawingNode) -> bool {
+    let has = |r: &DrawingRegisters| r.stroke_thread.is_some() || r.fill_thread.is_some();
+    match node {
+        DrawingNode::Group {
+            registers,
+            children,
+            ..
+        } => has(registers) || children.iter().any(carries_thread),
+        DrawingNode::Path { registers, .. } | DrawingNode::Primitive { registers, .. } => {
+            has(registers)
+        }
+        _ => false,
     }
 }
 
@@ -386,6 +411,14 @@ impl<I: Iterator<Item = AnchorId>> Writer<'_, I> {
             crate::guides::write_guide(&meta, true);
         }
         crate::clone_write::write_opacity_register(&meta, registers.opacity.get());
+        for (paint, link) in [
+            (crate::ThreadPaint::Stroke, &registers.stroke_thread),
+            (crate::ThreadPaint::Fill, &registers.fill_thread),
+        ] {
+            if let Some(link) = link {
+                crate::thread_link::write_link(&meta, paint, link);
+            }
+        }
     }
 
     /// Writes every clone's link now that all leaves exist.
@@ -425,6 +458,10 @@ impl Document {
     ) -> Result<(NodeId, Vec<NodeId>), ObjectEditError> {
         let tree = self.loro().get_tree(OBJECTS_TREE);
         crate::drawing_check::validate(self, &tree, nodes, anchor_ids, 1, assets)?;
+        if nodes.iter().any(carries_thread) {
+            // A build that stops below this version cannot read the links: raise it first.
+            self.ensure_current_format();
+        }
         Ok(self.batch(IMPORT_SVG_COMMIT_LABEL, |document| {
             let layer = crate::layers::create_layer_node(&tree, layer_name);
             let mut writer = Writer {

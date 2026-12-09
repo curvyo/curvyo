@@ -28,6 +28,12 @@ pub trait Extension: Sync {
     fn generate(&self, _request: &GenerateRequest<'_>) -> Option<Generated> {
         None
     }
+
+    /// The palettes the extension provides (ADR r5pn), none by default. Static data: nothing is
+    /// copied until a palette is listed.
+    fn palettes(&self) -> &'static [crate::ProvidedPalette] {
+        &[]
+    }
 }
 
 /// The seed of a generated object: set once from the node id at creation and kept by copies

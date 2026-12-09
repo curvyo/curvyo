@@ -13,6 +13,7 @@ mod drawing;
 mod extension;
 mod manifest;
 mod notice;
+mod palette;
 mod param;
 
 pub use drawing::LineSegment;
@@ -25,6 +26,7 @@ pub use manifest::{
     Tab, ToolboxCard, ToolboxCommand, WorkbenchContribution,
 };
 pub use notice::NoticeContext;
+pub use palette::{ProvidedEntry, ProvidedPalette};
 pub use param::{
     ChoiceOption, Curve, Degrees, Entry, EntryField, MAX_CHOICE_OPTIONS, MAX_ENTRIES, Param,
     ParamKind, ParamValue, STRIP_OPTIONS, ShownWhen, StoredParams, TextInput, Track,

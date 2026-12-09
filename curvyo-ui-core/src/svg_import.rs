@@ -189,6 +189,7 @@ fn registers(state: &NodeState) -> DrawingRegisters {
         locked: state.locked,
         opacity: Opacity::new(state.opacity).unwrap_or(Opacity::OPAQUE),
         guide: state.guide,
+        ..DrawingRegisters::default()
     }
 }
 
@@ -371,6 +372,18 @@ impl Mapper {
             registers.guide = true;
         }
         let style = leaf_style(leaf, geometry.as_ref(), self.matrix);
+        // A link is kept where its paint is solid and on; the RGB is the imported paint's (criterion 82).
+        if let Some(text) = &leaf.shadow.stroke_thread
+            && style.stroke.enabled
+        {
+            registers.stroke_thread = crate::svg_thread::decode(text, style.stroke.color);
+        }
+        if let Some(text) = &leaf.shadow.fill_thread
+            && style.fill.enabled
+            && style.fill.paint == curvyo_document_core::FillPaint::Colour
+        {
+            registers.fill_thread = crate::svg_thread::decode(text, style.fill.color);
+        }
         out.push(match (&leaf.kind, geometry) {
             (LeafKind::Clone { original, matrix }, _) => DrawingNode::Clone {
                 registers,

@@ -15,8 +15,22 @@ mod acceptance_0175_tester_nodes;
 mod acceptance_s4h2_envelope;
 #[path = "acceptance_s4h2_tester.rs"]
 mod acceptance_s4h2_tester;
+#[path = "colour_model_0022.rs"]
+mod colour_model_0022;
 #[path = "extension_points_guard.rs"]
 mod extension_points_guard;
+#[path = "palettes_0022.rs"]
+mod palettes_0022;
+#[path = "palettes_gpl_0022.rs"]
+mod palettes_gpl_0022;
+#[path = "palettes_projects_0022.rs"]
+mod palettes_projects_0022;
+#[path = "palettes_sync_0022.rs"]
+mod palettes_sync_0022;
+#[path = "project_history_0022.rs"]
+mod project_history_0022;
+#[path = "thread_link_0022.rs"]
+mod thread_link_0022;
 
 #[path = "acceptance_0004.rs"]
 mod acceptance_0004;

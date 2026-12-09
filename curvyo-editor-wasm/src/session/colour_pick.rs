@@ -10,6 +10,9 @@ use curvyo_document_core::{BackgroundPaint, DocumentBackground, ImageSnapshot, P
 use curvyo_ui_core::{ImagePixels, PaintTarget, PickedColour, hex_text, pick_colour_with_artwork};
 
 use super::Session;
+use curvyo_ui_core::colour_swatch::Swatch;
+
+use super::colour_memory::ColourSide;
 
 /// What the eyedropper holds.
 #[derive(Debug, Default)]
@@ -35,6 +38,11 @@ impl Session {
         }
         self.colour_pick.target = Some(target);
         self.colour_pick.hover = None;
+    }
+
+    /// Sets the sentence the status region says after the pick in flight.
+    pub(super) fn set_pick_announcement(&mut self, text: String) {
+        self.colour_pick.announcement = Some(text);
     }
 
     /// The sentence the status region says after a pick ("Background color set to
@@ -81,10 +89,18 @@ impl Session {
             let hex = hex_text(picked.color, picked.opacity);
             let applied = match target {
                 PaintTarget::Stroke => {
-                    self.apply_style_edit(&StyleEdit::StrokeRgba(picked.color, picked.opacity))
+                    let before = self.column_before_commit(ColourSide::Stroke);
+                    let wrote =
+                        self.apply_style_edit(&StyleEdit::StrokeRgba(picked.color, picked.opacity));
+                    self.record_colour_commit(ColourSide::Stroke, &before);
+                    wrote
                 }
                 PaintTarget::Fill => {
-                    self.apply_style_edit(&StyleEdit::FillRgba(picked.color, picked.opacity))
+                    let before = self.column_before_commit(ColourSide::Fill);
+                    let wrote =
+                        self.apply_style_edit(&StyleEdit::FillRgba(picked.color, picked.opacity));
+                    self.record_colour_commit(ColourSide::Fill, &before);
+                    wrote
                 }
                 // One step "Edit gradient" on that stop of every edited gradient, alpha taken.
                 PaintTarget::GradientStop(index) => {
@@ -97,6 +113,10 @@ impl Session {
                 // The colour controls exist only while the paint is Solid, so a pick
                 // keeps it (or makes it) Solid (`0040` criterion 37). A pick equal to
                 // the stored value writes nothing and still ends picking.
+                // The colour becomes the palette's last entry; nothing else changes (criterion 57).
+                PaintTarget::Palette => {
+                    self.pick_into_palette(Swatch::of(picked.color, picked.opacity))
+                }
                 PaintTarget::Background => {
                     let _ = self.document.set_background(DocumentBackground {
                         paint: BackgroundPaint::Solid,
@@ -108,7 +128,7 @@ impl Session {
             };
             self.end_colour_pick();
             // Said once through the status region (`0040` criterion 39).
-            if applied {
+            if applied && target != PaintTarget::Palette {
                 self.colour_pick.announcement =
                     Some(format!("{} color set to {hex}", target.title()));
             }

@@ -175,6 +175,8 @@ mod codes_content_0170_slice2;
 mod codes_content_0170_slice3;
 #[path = "codes_instance.rs"]
 mod codes_instance;
+#[path = "colour_cmyk_0022.rs"]
+mod colour_cmyk_0022;
 #[path = "combine_open_0054.rs"]
 mod combine_open_0054;
 #[path = "compound_node_tool.rs"]
@@ -221,6 +223,14 @@ mod multi_object_transform;
 mod negative_scale;
 #[path = "negative_scale_entry.rs"]
 mod negative_scale_entry;
+#[path = "palette_gpl_0022.rs"]
+mod palette_gpl_0022;
+#[path = "palette_store_0022.rs"]
+mod palette_store_0022;
+#[path = "palette_sync_0022.rs"]
+mod palette_sync_0022;
+#[path = "palettes_0022.rs"]
+mod palettes_0022;
 #[path = "parameter_handle_clone.rs"]
 mod parameter_handle_clone;
 #[path = "path_box_source.rs"]
@@ -349,3 +359,8 @@ fn every_test_file_is_in_a_test_binary() {
     }
     assert!(missing.is_empty(), "in no test binary: {missing:?}");
 }
+
+#[path = "acceptance_0022_r10_tester.rs"]
+mod acceptance_0022_r10_tester;
+#[path = "acceptance_0022_r_tester.rs"]
+mod acceptance_0022_r_tester;

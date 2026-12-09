@@ -101,6 +101,8 @@ unicode-segmentation = { version = "1.13", default-features = false }
 # input in wasm, and a decoder upgrade can change a lossy decode. MIT OR Apache-2.0; brings `png`,
 # `zune-jpeg`, `image-webp`. No default features: no `rayon`, no BMP, GIF, TIFF or other formats.
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
+# The CMYK output profile of the Picker tab (ADR p9z7): the version `image` already resolves, so the lock gains no package.
+moxcms = "=0.8.1"
 # The trace library lives in its own public repository (ADR 0048, specs/0108); Curvyo takes it
 # at a release tag; Renovate bumps the tag (docs/adr/0048).
 vectrace = { version = "0.1.0", git = "https://github.com/curvyo/vectrace", tag = "v0.1.1" }

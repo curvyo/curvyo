@@ -456,7 +456,9 @@ impl Net {
                     && match kind {
                         LibraryKind::Machine => write.get("kind").is_some(),
                         LibraryKind::Material => write.get("op").is_some(),
-                        LibraryKind::GeneratorPreset | LibraryKind::Tool => false,
+                        LibraryKind::GeneratorPreset | LibraryKind::Tool | LibraryKind::Palette => {
+                            false
+                        }
                     }
             })
             .filter_map(|write| write["text"].as_str())

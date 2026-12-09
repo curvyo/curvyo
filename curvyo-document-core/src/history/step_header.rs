@@ -17,6 +17,10 @@ pub const LABEL_ALIGN_FIXTURE_SETS: &str = "align_fixture_sets";
 /// §5): as [`LABEL_MIGRATE_FORMAT`], not an undo step, not a row of the history list, so an undo
 /// of the export keeps Lasered (`specs/0029` criterion 28 c).
 pub const LABEL_MARK_TEST_GRID_LASERED: &str = "mark_test_grid_lasered";
+/// The reserved label of the write of the project's colour history and palette copies (ADR pbzb
+/// decision 4): as [`LABEL_MIGRATE_FORMAT`], not an undo step, not a row of the history list, so an
+/// undo of the colour step keeps the entry.
+pub const LABEL_PROJECT_COLOURS: &str = "project_colours";
 /// The reserved label of an undo (`u` names the step it takes back).
 pub const LABEL_UNDO: &str = "undo";
 /// The reserved label of a redo (`d` names the step it applies again).

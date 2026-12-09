@@ -1,0 +1,10 @@
+GIMP Palette
+Name: Inkscape Sample
+# a comment line
+Columns: 3
+#
+   10  20  30	Dark blue
+# comment in the middle
+
+200 100 50 Orange brown
+   0   0   0

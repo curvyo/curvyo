@@ -15,6 +15,7 @@
 // to the stricter rule.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod cmyk_profile;
 mod connector;
 mod connector_discover;
 mod connector_frame;
@@ -56,6 +57,8 @@ mod online;
 mod online_fonts;
 mod online_state;
 mod online_token;
+mod palette_files;
+mod palettes;
 #[cfg(target_os = "linux")]
 mod pen_input;
 #[cfg(not(target_os = "linux"))]
@@ -181,6 +184,24 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         generator_presets::list_generator_presets,
         generator_presets::write_generator_preset,
         generator_presets::remove_generator_preset,
+        cmyk_profile::pick_cmyk_profile_file,
+        cmyk_profile::read_picked_cmyk_profile,
+        cmyk_profile::read_cmyk_profile_name,
+        cmyk_profile::read_cmyk_profile_bytes,
+        cmyk_profile::write_cmyk_profile,
+        cmyk_profile::forget_cmyk_profile,
+        palette_files::pick_palette_file,
+        palette_files::export_palette_file,
+        palettes::list_palettes,
+        palettes::list_legacy_palettes,
+        palettes::read_palette_store_marker,
+        palettes::write_palette_store_marker,
+        palettes::write_palette,
+        palettes::remove_palette,
+        palettes::read_palette_choice,
+        palettes::write_palette_choice,
+        palettes::read_colour_history,
+        palettes::write_colour_history,
         tools::list_tools,
         tools::write_tool,
         tools::remove_tool,
@@ -293,6 +314,7 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
+        .manage(cmyk_profile::PickedProfile::default())
         .manage(connector_local_run::LocalProcess::default())
         .manage(connector_discover::Discovery::default())
         .manage(library::LibraryState::default())

@@ -94,6 +94,9 @@ mod page_moves;
 mod pages;
 mod placement_commands;
 mod placement_objects;
+mod project_colours;
+mod thread_link;
+mod thread_uses;
 mod workspace_disk_plan;
 mod workspace_list;
 mod workspace_list_view;
@@ -466,11 +469,12 @@ pub use history::{
     Author, BranchMark, Direction, Event, FAR_STEP_OPS, GoToReport, HistoricalDocument,
     HistoryBranch, HistoryError, HistoryRow, LABEL_ALIGN_FIXTURE_SETS, LABEL_CLONE_VERSION,
     LABEL_GO_TO_VERSION, LABEL_MARK_TEST_GRID_LASERED, LABEL_MIGRATE_FORMAT, LABEL_NEW_DOCUMENT,
-    LABEL_OBJECT_REDO, LABEL_OBJECT_UNDO, LABEL_REDO, LABEL_REFRESH_MATERIAL_NUMBERS, LABEL_UNDO,
-    LABEL_WIPE_OBJECT, MIN_SHOWN_ID_LEN, ObjectReport, ObjectRestore, ObjectResult, ObjectRow,
-    ObjectRowClass, ObjectShape, ObjectStatus, ObjectTarget, ObjectTargets, OwnStep, RestoreReport,
-    Role, RowRevert, RowVersion, SMALL_STEP_OPS, STACK_LIMIT, SkipReason, StackMachine, Status,
-    StepKind, StepRef, SyncError, TouchedObject, WIPE_LABEL, is_document_level_label, shown_ids,
+    LABEL_OBJECT_REDO, LABEL_OBJECT_UNDO, LABEL_PROJECT_COLOURS, LABEL_REDO,
+    LABEL_REFRESH_MATERIAL_NUMBERS, LABEL_UNDO, LABEL_WIPE_OBJECT, MIN_SHOWN_ID_LEN, ObjectReport,
+    ObjectRestore, ObjectResult, ObjectRow, ObjectRowClass, ObjectShape, ObjectStatus,
+    ObjectTarget, ObjectTargets, OwnStep, RestoreReport, Role, RowRevert, RowVersion,
+    SMALL_STEP_OPS, STACK_LIMIT, SkipReason, StackMachine, Status, StepKind, StepRef, SyncError,
+    TouchedObject, WIPE_LABEL, is_document_level_label, shown_ids,
 };
 pub use image_adjust_model::{
     AdjustDamage, AdjustEntry, AdjustError, AdjustOwner, AdjustStep, AdjustmentsWrite,
@@ -486,6 +490,11 @@ pub use image_model::{
     PASTE_IMAGE_COMMIT_LABEL, no_paint,
 };
 pub use images::{ImageInsertError, NewImage};
+pub use project_colours::{
+    MAX_PALETTE_COPY_BYTES, MAX_PROJECT_HISTORY, MAX_PROJECT_PALETTE_COPIES,
+};
+pub use thread_link::{ThreadLink, ThreadPaint};
+pub use thread_uses::{ColourUse, ThreadUse, ThreadUses};
 mod trace_mask_codec;
 mod trace_mask_commands;
 mod trace_mask_model;
@@ -504,8 +513,8 @@ pub use library_fonts::{
 };
 pub use library_list::{
     LIBRARY_LIST_FORMAT_VERSION, LibraryEntry, LibraryKind, LibraryList, LibraryListError,
-    MAX_MACHINE_TEXT_BYTES, MAX_MATERIAL_TEXT_BYTES, MAX_PRESET_TEXT_BYTES, MAX_TOOL_TEXT_BYTES,
-    SnapshotImport,
+    MAX_MACHINE_TEXT_BYTES, MAX_MATERIAL_TEXT_BYTES, MAX_PALETTE_TEXT_BYTES, MAX_PRESET_TEXT_BYTES,
+    MAX_TOOL_TEXT_BYTES, SnapshotImport,
 };
 pub use node_edit::{
     RENAME_NODE_COMMIT_LABEL, SET_NODE_LOCKED_COMMIT_LABEL, SET_NODE_OPACITY_COMMIT_LABEL,

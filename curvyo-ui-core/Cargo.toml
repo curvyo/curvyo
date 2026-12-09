@@ -45,6 +45,7 @@ curvyo-codes-core = { path = "../curvyo-codes-core", version = "0.1.0" }
 curvyo-cutter-core = { path = "../curvyo-cutter-core", version = "0.1.0" }
 curvyo-embroidery-core = { path = "../curvyo-embroidery-core", version = "0.1.0" }
 curvyo-cnc-core = { path = "../curvyo-cnc-core", version = "0.1.0" }
+moxcms.workspace = true
 kurbo.workspace = true
 serde.workspace = true
 # The stored trace settings of a part are a map of plain JSON values (ADR 0061 §5); the

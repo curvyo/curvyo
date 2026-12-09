@@ -65,6 +65,8 @@ mod cnc_passes_budget;
 mod codes_cpu_time;
 #[path = "codes_scan_cpu_time.rs"]
 mod codes_scan_cpu_time;
+#[path = "colour_cmyk_cpu_time.rs"]
+mod colour_cmyk_cpu_time;
 #[path = "combine_interactivity.rs"]
 mod combine_interactivity;
 #[path = "compound_node_editing_budget.rs"]
@@ -165,6 +167,8 @@ mod operations_budget;
 mod output_budget;
 #[path = "page_activation_budget.rs"]
 mod page_activation_budget;
+#[path = "palettes_cpu_time.rs"]
+mod palettes_cpu_time;
 #[path = "pen_target_budget.rs"]
 mod pen_target_budget;
 #[path = "pencil_cpu_time.rs"]

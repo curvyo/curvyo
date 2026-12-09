@@ -209,6 +209,8 @@ mod clone_overrides;
 mod clone_overrides_format;
 #[path = "clone_repair_guard.rs"]
 mod clone_repair_guard;
+#[path = "colour_goldens_0022.rs"]
+mod colour_goldens_0022;
 #[path = "compound_node_editing.rs"]
 mod compound_node_editing;
 #[path = "compound_open_0054.rs"]
@@ -377,6 +379,8 @@ mod pattern_format;
 mod pen_modes_format;
 #[path = "placed_pages.rs"]
 mod placed_pages;
+#[path = "project_colours_0022.rs"]
+mod project_colours_0022;
 #[path = "randomized_0145.rs"]
 mod randomized_0145;
 #[path = "raster_engraving_format.rs"]
@@ -507,3 +511,6 @@ fn every_test_file_is_in_a_test_binary() {
     }
     assert!(missing.is_empty(), "in no test binary: {missing:?}");
 }
+
+#[path = "acceptance_0022_r_tester.rs"]
+mod acceptance_0022_r_tester;
