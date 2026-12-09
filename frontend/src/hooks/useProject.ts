@@ -490,7 +490,7 @@ export function useProject(deps: ProjectDeps): ProjectApi {
     }
     const { editor, onOpenError } = depsRef.current;
     try {
-      const picked = await invoke<OpenPayload | null>("pick_project", { kind: "project" });
+      const picked = await invoke<OpenPayload | null>("pick_project", { kind: "template" });
       if (!picked) {
         return;
       }

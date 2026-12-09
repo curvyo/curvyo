@@ -55,9 +55,10 @@ function download(bytes: number[], fileName: string): SaveOutcome {
 }
 
 /** What the browser's picker offers per dialog kind (`specs/0024-svg-import-export` criterion 1):
- * Open… projects and SVG drawings, Template projects. */
+ * Open… and Template projects and SVG drawings (`specs/0046-document-shapes` stage 2). */
 const PICKER_ACCEPT: Record<string, string> = {
   open: ".curvyo,.svg,image/svg+xml,.lbrn2",
+  template: ".curvyo,.svg,image/svg+xml",
   project: ".curvyo",
 };
 
