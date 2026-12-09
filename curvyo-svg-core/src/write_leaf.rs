@@ -336,6 +336,12 @@ impl Writer<'_> {
         if let Some(markers) = shadow.markers {
             self.attr("curvyo:markers", &markers_text(markers));
         }
+        if let Some(thread) = &shadow.stroke_thread {
+            self.attr("curvyo:stroke-thread", thread);
+        }
+        if let Some(thread) = &shadow.fill_thread {
+            self.attr("curvyo:fill-thread", thread);
+        }
     }
 }
 

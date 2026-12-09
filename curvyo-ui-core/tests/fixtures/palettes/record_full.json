@@ -1,0 +1,69 @@
+{
+  "format_version": 1,
+  "id": "6f1c2a4e-9b3d-4c1a-8e2f-0a1b2c3d4e5f",
+  "created": 1765190400000,
+  "modified": 1765190400000,
+  "name": "Workshop",
+  "entries": [
+    {
+      "rgba": "#000A14FF"
+    },
+    {
+      "rgba": "#0A0A14FE"
+    },
+    {
+      "rgba": "#140A14FD"
+    },
+    {
+      "rgba": "#1E0A14FC"
+    },
+    {
+      "rgba": "#280A14FB"
+    },
+    {
+      "rgba": "#320A14FA"
+    },
+    {
+      "rgba": "#3C0A14F9"
+    },
+    {
+      "rgba": "#460A14F8"
+    },
+    {
+      "rgba": "#500A14F7"
+    },
+    {
+      "rgba": "#5A0A14F6"
+    },
+    {
+      "rgba": "#640A14F5"
+    },
+    {
+      "rgba": "#6E0A14F4"
+    },
+    {
+      "rgba": "#780A14F3"
+    },
+    {
+      "rgba": "#820A14F2"
+    },
+    {
+      "rgba": "#8C0A14F1"
+    },
+    {
+      "rgba": "#960A14F0"
+    },
+    {
+      "rgba": "#A00A14EF"
+    },
+    {
+      "rgba": "#AA0A14EE"
+    },
+    {
+      "rgba": "#B40A14ED"
+    },
+    {
+      "rgba": "#BE0A14EC"
+    }
+  ]
+}

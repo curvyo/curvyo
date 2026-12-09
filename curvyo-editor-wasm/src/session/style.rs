@@ -178,7 +178,15 @@ impl Session {
         text: &str,
     ) -> Result<bool, StyleEntryError> {
         let edit = field.parse_text(text)?;
-        Ok(self.apply_style_edit(&edit))
+        // A colour typed in the hex field enters the colour history when it changed something
+        // (`specs/0022-color-management` criterion 7).
+        let Some(side) = Self::colour_side_of_field(field) else {
+            return Ok(self.apply_style_edit(&edit));
+        };
+        let before = self.column_before_commit(side);
+        let wrote = self.apply_style_edit(&edit);
+        self.record_colour_commit(side, &before);
+        Ok(wrote)
     }
 
     /// A tick of a drag in the colour area or the hue slider: shows the colour
@@ -187,6 +195,10 @@ impl Session {
     /// that is not a colour is ignored.
     pub fn preview_style_hsv(&mut self, field: StyleField, hue: f64, saturation: f64, value: f64) {
         let color = hsv_to_rgb(hue, saturation, value);
+        if !self.style.is_active() {
+            // The old colours are those of the selection before this drag changes anything.
+            self.refresh_colour_old();
+        }
         let edit = match field {
             StyleField::StrokeColor => StyleEdit::StrokeColor(color),
             StyleField::FillColor => StyleEdit::FillColor(color),
@@ -214,6 +226,13 @@ impl Session {
     /// clones it left alone (`specs/0057-clone-overrides` criterion 18).
     pub fn commit_style_preview(&mut self) {
         self.drop_pattern_preview_over_limit();
+        // A picker or hue drag that ended in a colour enters the colour history on release
+        // (`specs/0022-color-management` criterion 7); every other gesture records nothing.
+        let colour = self
+            .style
+            .pending_edit()
+            .and_then(Self::colour_side_of_edit)
+            .map(|side| (side, self.colour_column_at(side, false)));
         self.recording(|this| {
             // The commit also ends a gesture that Escape cancelled, so it always runs.
             let pending = this.style.is_active();
@@ -226,6 +245,9 @@ impl Session {
                 this.note_skipped_single_line(&edit, wrote);
             }
         });
+        if let Some((side, before)) = colour {
+            self.record_colour_commit(side, &before);
+        }
     }
 
     /// Escape during a panel drag: the objects return to their committed
@@ -337,11 +359,26 @@ impl Session {
     /// Writes `edit` to every edited object in one commit. `false` when there
     /// is nothing to edit or the document refused it.
     pub(super) fn apply_style_edit(&mut self, edit: &StyleEdit) -> bool {
+        self.apply_style_edit_linked(edit, None)
+    }
+
+    /// [`Session::apply_style_edit`] that also writes a thread link on a paint of every edited
+    /// object, in the same commit and the same undo step (`specs/0022-color-management`
+    /// criterion 77).
+    pub(super) fn apply_style_edit_linked(
+        &mut self,
+        edit: &StyleEdit,
+        link: Option<(
+            curvyo_document_core::ThreadPaint,
+            &curvyo_document_core::ThreadLink,
+        )>,
+    ) -> bool {
         self.recording(|this| -> bool {
             this.flush_style_preview();
             this.write_new_text_for_style();
             let ids = this.edit_ids(edit);
-            let wrote = !ids.is_empty() && this.document.edit_style(&ids, edit).is_ok();
+            let wrote =
+                !ids.is_empty() && this.document.edit_style_linked(&ids, edit, link).is_ok();
             this.follow_edited_style();
             this.note_skipped_clones(wrote);
             this.note_skipped_single_line(edit, wrote);

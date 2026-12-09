@@ -91,6 +91,42 @@ fn batch_notice(kinds: &[(usize, &str, &str)]) -> String {
     }
 }
 
+/// The notice of an arrival that brought palettes with other kinds (`specs/0022-color-management`
+/// R6): the counts of every kind, in the order machines, materials, presets, tools, palettes.
+#[must_use]
+pub fn library_palettes_arrived_notice(
+    machines: usize,
+    materials: usize,
+    presets: usize,
+    tools: usize,
+    palettes: usize,
+) -> String {
+    batch_notice(&[
+        (machines, "machine profile", "machine profiles"),
+        (materials, "material", "materials"),
+        (presets, "generator preset", "generator presets"),
+        (tools, "tool", "tools"),
+        (palettes, "palette", "palettes"),
+    ])
+}
+
+/// The notice when exactly one palette arrived (R6): "Palette `<name>` arrived from your devices.",
+/// the name cut to 24 characters.
+#[must_use]
+pub fn palette_arrived_notice(name: &str) -> String {
+    format!("Palette {} arrived from your devices.", cut_label(name, 24))
+}
+
+/// The notice of an offline conflict of a palette (R6, UX notes U26, ADR 09q8 decision 4): both
+/// versions stay, the loser as a palette beside it.
+#[must_use]
+pub fn palette_conflict_notice(name: &str) -> String {
+    format!(
+        "Palette {} was edited on two devices; both kept.",
+        cut_label(name, 24)
+    )
+}
+
 /// The notice when exactly one CNC tool arrived (`0161` criterion 67): "Tool `<name>` arrived
 /// from your devices.", the name cut to 24 characters.
 #[must_use]

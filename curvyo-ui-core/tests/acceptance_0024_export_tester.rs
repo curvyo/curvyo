@@ -1543,6 +1543,7 @@ fn everything_nodes() -> Vec<DrawingNode> {
                 locked: true,
                 opacity: Opacity::new(0.3).unwrap(),
                 guide: false,
+                ..DrawingRegisters::default()
             },
             layer: true,
             clip: false,

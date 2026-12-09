@@ -1,0 +1,37 @@
+GIMP Palette
+Name: Sample chart
+Columns: 10
+#
+  0 255   0	Thread 1000
+  8 247   1	Thread 1001
+ 16 239   2	Thread 1002
+ 24 231   3	Thread 1003
+ 32 223   4	Thread 1004
+ 40 215   5	Thread 1005
+ 48 207   6	Thread 1006
+ 56 199   7	Thread 1007
+ 64 191   8	Thread 1008
+ 72 183   9	Thread 1009
+ 80 175  10	Thread 1010
+ 88 167  11	Thread 1011
+ 96 159  12	Thread 1012
+104 151  13	Thread 1013
+112 143  14	Thread 1014
+120 135  15	Thread 1015
+128 127  16	Thread 1016
+136 119  17	Thread 1017
+144 111  18	Thread 1018
+152 103  19	Thread 1019
+160  95  20	Thread 1020
+168  87  21	Thread 1021
+176  79  22	Thread 1022
+184  71  23	Thread 1023
+192  63  24	Thread 1024
+200  55  25	Thread 1025
+208  47  26	Thread 1026
+216  39  27	Thread 1027
+224  31  28	Thread 1028
+232  23  29	Thread 1029
+  0 255   0	Duplicate of first
+200  55  25	Duplicate of 25th
+not a colour line

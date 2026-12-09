@@ -10,7 +10,7 @@ use super::stack_machine::{BranchMark, Event, StackMachine, Status};
 use super::step_header::{
     KEY_OBJECT, KEY_OBJECT_REDONE, KEY_OBJECT_UNDONE, KEY_REDONE, KEY_UNDONE,
     LABEL_ALIGN_FIXTURE_SETS, LABEL_MARK_TEST_GRID_LASERED, LABEL_MIGRATE_FORMAT,
-    LABEL_NEW_DOCUMENT, LABEL_OBJECT_REDO, LABEL_OBJECT_UNDO, LABEL_REDO,
+    LABEL_NEW_DOCUMENT, LABEL_OBJECT_REDO, LABEL_OBJECT_UNDO, LABEL_PROJECT_COLOURS, LABEL_REDO,
     LABEL_REFRESH_MATERIAL_NUMBERS, LABEL_UNDO, LABEL_WIPE, LABEL_WIPE_OBJECT, StepHeader,
 };
 use super::step_id::{StepRef, shown_ids};
@@ -271,6 +271,7 @@ fn event_of(header: Option<&StepHeader>, step: StepRef) -> Option<Event> {
         | LABEL_REFRESH_MATERIAL_NUMBERS
         | LABEL_ALIGN_FIXTURE_SETS
         | LABEL_MARK_TEST_GRID_LASERED
+        | LABEL_PROJECT_COLOURS
         | LABEL_WIPE
         | LABEL_WIPE_OBJECT => None,
         LABEL_UNDO => target(KEY_UNDONE).map(Event::Undo),
@@ -289,6 +290,7 @@ pub(crate) fn is_row(step: &LogStep) -> bool {
             | LABEL_REFRESH_MATERIAL_NUMBERS
             | LABEL_ALIGN_FIXTURE_SETS
             | LABEL_MARK_TEST_GRID_LASERED
+            | LABEL_PROJECT_COLOURS
             | LABEL_UNDO
             | LABEL_REDO
     ) || step.header.is_none()

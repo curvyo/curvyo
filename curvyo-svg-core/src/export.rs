@@ -306,6 +306,10 @@ pub struct Shadow {
     pub frame: Option<Vec<f64>>,
     /// `curvyo:markers`.
     pub markers: Option<ShadowMarkers>,
+    /// `curvyo:stroke-thread`: the thread link of the stroke, an opaque text the shell encodes.
+    pub stroke_thread: Option<String>,
+    /// `curvyo:fill-thread`: the thread link of the fill, an opaque text the shell encodes.
+    pub fill_thread: Option<String>,
 }
 
 /// The primitive kind a `<path>` holds.

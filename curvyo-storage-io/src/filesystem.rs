@@ -6,7 +6,7 @@
 //! `curvyo-document-core` is deliberately not allowed to be.
 
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -43,6 +43,28 @@ pub fn read_to_vec(path: &Path) -> Result<Vec<u8>, FsError> {
         path: path.display().to_string(),
         source,
     })
+}
+
+/// Reads at most `max_bytes + 1` bytes of a file, so the caller can tell a file over the limit
+/// without loading it whole (a huge file picked by mistake).
+///
+/// # Errors
+/// Returns [`FsError::Read`] if the file cannot be opened or read.
+pub fn read_at_most(path: &Path, max_bytes: usize) -> Result<Vec<u8>, FsError> {
+    let fail = |source| FsError::Read {
+        path: path.display().to_string(),
+        source,
+    };
+    let file = fs::File::open(path).map_err(fail)?;
+    let mut bytes = Vec::new();
+    file.take(
+        u64::try_from(max_bytes)
+            .unwrap_or(u64::MAX)
+            .saturating_add(1),
+    )
+    .read_to_end(&mut bytes)
+    .map_err(fail)?;
+    Ok(bytes)
 }
 
 /// Reads an entire file into memory, or `None` when there is no such file.
@@ -143,6 +165,17 @@ pub(crate) fn unique_suffix() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn read_at_most_stops_one_byte_past_the_limit() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("big");
+        write_atomic(&path, &[7u8; 100]).expect("write");
+        assert_eq!(read_at_most(&path, 10).expect("read").len(), 11);
+        assert_eq!(read_at_most(&path, 100).expect("read").len(), 100);
+        assert_eq!(read_at_most(&path, 1000).expect("read").len(), 100);
+        assert!(read_at_most(&dir.path().join("none"), 10).is_err());
+    }
 
     #[test]
     fn write_then_read_round_trips() {

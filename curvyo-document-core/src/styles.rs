@@ -344,6 +344,25 @@ impl Document {
     /// [`StyleEditError::NotAPath`] for a marker edit that names a primitive.
     /// Either refuses the whole call.
     pub fn edit_style(&self, ids: &[NodeId], edit: &StyleEdit) -> Result<(), StyleEditError> {
+        self.edit_style_linked(ids, edit, None)
+    }
+
+    /// [`Document::edit_style`] that also writes a thread link on a paint of every edited object
+    /// in the same commit (`specs/0022-color-management` criterion 77, ADR 92ty decision 3): the
+    /// colour edit drops any older link, then `link` is written. `None` writes no link.
+    ///
+    /// # Errors
+    /// As [`Document::edit_style`].
+    pub fn edit_style_linked(
+        &self,
+        ids: &[NodeId],
+        edit: &StyleEdit,
+        link: Option<(crate::ThreadPaint, &crate::ThreadLink)>,
+    ) -> Result<(), StyleEditError> {
+        if link.is_some() {
+            // A build that stops below this version cannot read the registers: raise it first.
+            self.ensure_current_format();
+        }
         // A linked clone owns a style only with own style; the others are left alone
         // (`specs/0057-clone-overrides` criterion 18).
         let metas = self.owned_style_metas(ids)?;
@@ -367,6 +386,9 @@ impl Document {
         let mut wrote = false;
         for (meta, old, new) in &planned {
             wrote |= write_changes(meta, old, new);
+            if let Some((paint, link)) = link {
+                wrote |= crate::thread_link::write_link(meta, paint, link);
+            }
         }
         if wrote {
             self.commit_with_label(edit.commit_label());

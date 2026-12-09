@@ -38,11 +38,16 @@ pub const MAX_PRESET_TEXT_BYTES: usize = 64 * 1024;
 /// (`curvyo-cnc-core`'s `MAX_TOOL_BYTES`, `specs/0161-cnc-output` CN23).
 pub const MAX_TOOL_TEXT_BYTES: usize = 64 * 1024;
 
+/// The largest palette store text an entry holds: the store reader's limit (`curvyo-ui-core`'s
+/// `MAX_PALETTE_TEXT_BYTES`, ADR 09q8 decision 1).
+pub const MAX_PALETTE_TEXT_BYTES: usize = 256 * 1024;
+
 pub(crate) const ROOT: &str = "library";
 const MACHINES: &str = "machines";
 const MATERIALS: &str = "materials";
 const GENERATOR_PRESETS: &str = "generator_presets";
 const TOOLS: &str = "tools";
+const PALETTES: &str = "palettes";
 pub(crate) const KEY_FORMAT_VERSION: &str = "format_version";
 const KEY_SYNC: &str = "sync";
 const KEY_TEXT: &str = "text";
@@ -80,6 +85,9 @@ pub enum LibraryKind {
     /// CNC tools: `tools.<uuid>`, the record texts of `specs/0161-cnc-output` CN22. A build
     /// without tools never reads the map; the list format stays 2 (CN23).
     Tool,
+    /// Palettes: `palettes.<uuid>`, the store texts of ADR 1v1w (`specs/0022-color-management` R6,
+    /// ADR 09q8). A build without palettes never reads the map; the list format stays 2.
+    Palette,
 }
 
 impl LibraryKind {
@@ -91,6 +99,7 @@ impl LibraryKind {
             Self::Material => MATERIALS,
             Self::GeneratorPreset => GENERATOR_PRESETS,
             Self::Tool => TOOLS,
+            Self::Palette => PALETTES,
         }
     }
 
@@ -102,6 +111,7 @@ impl LibraryKind {
             Self::Material => MAX_MATERIAL_TEXT_BYTES,
             Self::GeneratorPreset => MAX_PRESET_TEXT_BYTES,
             Self::Tool => MAX_TOOL_TEXT_BYTES,
+            Self::Palette => MAX_PALETTE_TEXT_BYTES,
         }
     }
 }
@@ -533,6 +543,32 @@ mod tests {
 
     /// `specs/0161-cnc-output` criterion 67 (CN23): a tool entry lives in its own map and keeps
     /// the list at the format a build without tools reads.
+    #[test]
+    fn a_palette_entry_lives_in_its_own_map_and_keeps_the_list_format() {
+        let list = LibraryList::new(1);
+        list.set(LibraryKind::Palette, MACHINE, "GIMP Palette\n")
+            .unwrap();
+        list.set(LibraryKind::Tool, OTHER, "{}").unwrap();
+        let read = LibraryList::from_snapshot(2, &list.snapshot().unwrap()).unwrap();
+        assert_eq!(read.entries(LibraryKind::Palette).len(), 1);
+        assert_eq!(read.entries(LibraryKind::Machine), Vec::new());
+        let version = read.doc.get_map(ROOT).get(KEY_FORMAT_VERSION);
+        assert!(!matches!(
+            version,
+            Some(ValueOrContainer::Value(LoroValue::I64(v))) if v > LIBRARY_LIST_BASE_VERSION
+        ));
+        // Other kinds' edits leave the map alone, and a remove takes the entry out.
+        list.remove(LibraryKind::Tool, OTHER).unwrap();
+        assert_eq!(list.entries(LibraryKind::Palette).len(), 1);
+        list.remove(LibraryKind::Palette, MACHINE).unwrap();
+        assert_eq!(list.entries(LibraryKind::Palette), Vec::new());
+        let big = "x".repeat(MAX_PALETTE_TEXT_BYTES + 1);
+        assert_eq!(
+            list.set(LibraryKind::Palette, OTHER, &big),
+            Err(LibraryListError::TooLarge)
+        );
+    }
+
     #[test]
     fn c67_a_tool_entry_keeps_the_list_format() {
         let list = LibraryList::new(1);

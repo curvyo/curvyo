@@ -53,6 +53,10 @@ fn settings(mut root: BTreeMap<String, Node>) -> BTreeMap<String, Node> {
     root.remove(KEY_HISTORY_WIPED);
     root.remove(KEY_FORMAT_VERSION);
     root.remove(crate::width_profile::HISTORY_MARK);
+    // The project's colours are outside history: a go to version leaves them (ADR pbzb decision 4).
+    for key in crate::project_colours::PROJECT_COLOUR_KEYS {
+        root.remove(key);
+    }
     root
 }
 

@@ -107,10 +107,11 @@ impl Session {
         }
         let open = self.workspace_channel().and_then(|c| c.stream);
         let open_bytes = match open {
-            Some(_) => Some(
+            Some(_) => Some({
+                self.write_project_colours();
                 curvyo_document_core::pack(&self.document, super::APP_VERSION)
-                    .map_err(|_| SessionError::Ended)?,
-            ),
+                    .map_err(|_| SessionError::Ended)?
+            }),
             None => None,
         };
         let link = self.sync.as_mut().ok_or(SessionError::Ended)?;

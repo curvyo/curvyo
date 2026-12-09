@@ -96,6 +96,8 @@ mod wasm_clone;
 #[cfg(target_arch = "wasm32")]
 mod wasm_cnc;
 #[cfg(target_arch = "wasm32")]
+mod wasm_colour_model;
+#[cfg(target_arch = "wasm32")]
 mod wasm_combine;
 #[cfg(target_arch = "wasm32")]
 mod wasm_connector_text;
@@ -167,6 +169,8 @@ mod wasm_ocr_pool;
 mod wasm_offset;
 #[cfg(target_arch = "wasm32")]
 mod wasm_pages;
+#[cfg(target_arch = "wasm32")]
+mod wasm_palettes;
 #[cfg(target_arch = "wasm32")]
 mod wasm_pattern;
 #[cfg(target_arch = "wasm32")]
@@ -283,6 +287,7 @@ pub use session::{
     LinkState, ListEdit, MarkerFiles, PreparedShare, SyncSeeds, TransportAction, WorkspaceLink,
     WorkspaceWrite,
 };
+pub use session::{ColourSide, GplExport, GplImport, PalettePick, PaletteWrite};
 pub use session::{DragStop, OFFSET_COMMIT_LABEL, OffsetOutcome, OffsetView};
 pub use session::{DropBadge, RowDragAnswer, RowDragSource, SketchRowState, SketchUsage};
 pub use session::{ExportedJob, OutputGroupView, PlayView, SendView, SentJobFile, send_notice};

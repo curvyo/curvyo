@@ -83,6 +83,8 @@ pub(crate) fn read_shadow(node: Node<'_, '_>) -> Shadow {
         kind: curvyo(node, "kind").and_then(|t| ShadowKind::from_name(t.trim())),
         frame: list("frame"),
         markers: curvyo(node, "markers").and_then(markers),
+        stroke_thread: curvyo(node, "stroke-thread").map(str::to_owned),
+        fill_thread: curvyo(node, "fill-thread").map(str::to_owned),
     }
 }
 

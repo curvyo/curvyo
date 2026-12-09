@@ -96,6 +96,8 @@ pub(crate) const ALL_STYLE_KEYS: &[&str] = &[
     crate::pattern_codec::KEY_FILL_PATTERN,
     crate::gradient_codec::KEY_FILL_GRADIENT,
     crate::gradient_codec::KEY_FILL_GRADIENT_STOPS,
+    crate::thread_link::KEY_STROKE_THREAD,
+    crate::thread_link::KEY_FILL_THREAD,
 ];
 
 // ---------------------------------------------------------------------------
@@ -375,6 +377,8 @@ pub(crate) fn write_changes(meta: &LoroMap, old: &Style, new: &Style) -> bool {
     }
     if os.color != ns.color {
         write_color(meta, KEY_STROKE, ns.color);
+        // Any other change of the paint's RGB drops its thread link in the same commit (ADR 92ty).
+        crate::thread_link::drop_link(meta, crate::ThreadPaint::Stroke);
         wrote = true;
     }
     if os.opacity != ns.opacity {
@@ -411,7 +415,11 @@ fn write_fill_changes(meta: &LoroMap, of: &Fill, nf: &Fill) -> bool {
     }
     if of.color != nf.color {
         write_color(meta, KEY_FILL, nf.color);
+        crate::thread_link::drop_link(meta, crate::ThreadPaint::Fill);
         wrote = true;
+    }
+    if of.paint != nf.paint && nf.paint != crate::pattern_model::FillPaint::Colour {
+        crate::thread_link::drop_link(meta, crate::ThreadPaint::Fill);
     }
     if of.opacity != nf.opacity {
         write_number(meta, KEY_FILL_OPACITY, nf.opacity.get());

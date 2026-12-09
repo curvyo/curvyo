@@ -73,6 +73,7 @@ sha2.workspace = true
 # `tests/acceptance_0005.rs` counts Loro changes / reads op keys to verify
 # "one interaction = one commit" and the per-register write table.
 loro.workspace = true
+moxcms.workspace = true
 
 zip.workspace = true
 

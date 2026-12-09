@@ -24,6 +24,7 @@ fn state_of(list: &LibraryList) -> LibraryState {
         LibraryKind::Material,
         LibraryKind::GeneratorPreset,
         LibraryKind::Tool,
+        LibraryKind::Palette,
     ] {
         for entry in list.entries(kind) {
             state.insert((kind, entry.id), (entry.sync, entry.text));
@@ -76,6 +77,7 @@ impl DeviceGroupGlue {
             "materials": rows(LibraryKind::Material).collect::<Vec<_>>(),
             "generator_presets": rows(LibraryKind::GeneratorPreset).collect::<Vec<_>>(),
             "tools": rows(LibraryKind::Tool).collect::<Vec<_>>(),
+            "palettes": rows(LibraryKind::Palette).collect::<Vec<_>>(),
             "online": self.online,
             "acked": self.library_acked(),
             "state": state,
@@ -333,7 +335,9 @@ impl DeviceGroupGlue {
                     text: entry.1.clone(),
                     previous: None,
                 }),
-                (Some(_), None) => Some(ArrivalChange::Removed),
+                (Some(before_entry), None) => Some(ArrivalChange::Removed {
+                    previous: before_entry.1.clone(),
+                }),
                 (Some(before_entry), Some(after_entry)) if before_entry != after_entry => {
                     if before_entry.0 && !after_entry.0 {
                         Some(ArrivalChange::SwitchedOff)

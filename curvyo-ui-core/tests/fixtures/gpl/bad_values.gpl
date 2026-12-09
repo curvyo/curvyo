@@ -1,0 +1,8 @@
+GIMP Palette
+Name: Bad values
+256 0 0 too big
+1 2 3 4 fourth number is the name
+-1 2 3
+red green blue
+7 8 9
+Name: late header

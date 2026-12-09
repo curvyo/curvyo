@@ -1,0 +1,44 @@
+GIMP Palette
+Name: Workshop
+Columns: 10
+# curvyo: palette format_version=2 id=6f1c2a4e-9b3d-4c1a-8e2f-0a1b2c3d4e5f created=1765190400000 modified=1765190400000
+#
+  0  10  20	000A14
+# curvyo: entry rgba=0A0A14FE
+ 11  11  21	0A0A14
+# curvyo: entry rgba=140A14FD
+ 22  12  22	140A14
+# curvyo: entry rgba=1E0A14FC
+ 33  13  23	1E0A14
+# curvyo: entry rgba=280A14FB
+ 43  14  24	280A14
+# curvyo: entry rgba=320A14FA
+ 54  15  25	320A14
+# curvyo: entry rgba=3C0A14F9
+ 65  16  26	3C0A14
+# curvyo: entry rgba=460A14F8
+ 75  17  26	460A14
+# curvyo: entry rgba=500A14F7
+ 85  18  27	500A14
+# curvyo: entry rgba=5A0A14F6
+ 96  19  28	5A0A14
+# curvyo: entry rgba=640A14F5
+106  20  29	640A14
+# curvyo: entry rgba=6E0A14F4
+116  21  30	6E0A14
+# curvyo: entry rgba=780A14F3
+126  22  31	780A14
+# curvyo: entry rgba=820A14F2
+136  22  32	820A14
+# curvyo: entry rgba=8C0A14F1
+146  23  33	8C0A14
+# curvyo: entry rgba=960A14F0
+156  24  34	960A14
+# curvyo: entry rgba=A00A14EF
+166  25  35	A00A14
+# curvyo: entry rgba=AA0A14EE
+176  26  36	AA0A14
+# curvyo: entry rgba=B40A14ED
+185  27  37	B40A14
+# curvyo: entry rgba=BE0A14EC
+195  28  38	BE0A14

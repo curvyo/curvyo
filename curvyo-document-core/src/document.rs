@@ -1211,6 +1211,20 @@ impl DocumentVersion {
 /// before, and nothing is written on open. A missing key reads as one pass, a damaged value as the
 /// pass it copies with a notice; nothing is rewritten on read. Goldens (in `curvyo-editor-wasm`):
 /// `cnc_page_v110.curvyo`, `cnc_page_damaged_v110.curvyo`.
+///
+/// The same version 110 (still unreleased) also holds `specs/0022-color-management` R5 (criteria 59 to
+/// 63, ADR pbzb), together with the palette copies of R7 and the thread link of R9: the root
+/// register `colour_history`, a list of at most 24 strings `#RRGGBBAA`, newest first. It is written in
+/// its own commit without a step header and no undo, redo or go to version touches it. A build that
+/// stops at 109 refuses these files by version; a file of 109 or lower opens with an empty project
+/// history and nothing is written on open. Goldens (in `curvyo-editor-wasm`):
+/// `colour_history_v110.curvyo`. R7 adds the root map `project_palettes`, `<palette id> = store text`
+/// (at most 200 copies of at most 512 KiB, ADR pbzb decision 2), written in the same reserved commit
+/// kind and skipped by the restore engine; a project of 109 or lower opens with no copies. A sent
+/// file carries exactly the palettes it used, whole (criterion 72). R9 adds the style registers
+/// `stroke_thread` and `fill_thread` (`thread_link.rs`, ADR 92ty): atomic maps with `maker`, `code`,
+/// `name`, `palette` and `rgb`, in effect only while the paint is Solid with that RGB; a damaged
+/// value reads as no link. Goldens: `thread_link_v110.curvyo`, `palette_copies_v110.curvyo`.
 pub const CURRENT_FORMAT_VERSION: u32 = 110;
 
 /// How many decoded container values a document's Loro state keeps for reads (Loro's default is
@@ -1566,6 +1580,8 @@ impl Document {
             pages: self.pages(),
             display_unit: self.display_unit(),
             background: self.background().into(),
+            colour_history: self.project_colour_history(),
+            project_palettes: self.project_palette_copies().into_iter().collect(),
             snapping: self.snapping().into(),
             objects,
             manufacturings: self.manufacturings(),
@@ -1680,6 +1696,12 @@ struct DocumentJsonView {
     pages: Vec<crate::Page>,
     display_unit: DisplayUnit,
     background: crate::document_background::BackgroundJson,
+    /// The project's colour history, left out when empty (ADR pbzb decision 7).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    colour_history: Vec<String>,
+    /// The copies of the palettes the project uses, `id = store text`, left out when none (ADR pbzb).
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    project_palettes: std::collections::BTreeMap<String, String>,
     snapping: crate::snapping::SnappingJson,
     objects: Vec<NodeJson>,
     /// The manufacturings with their generic fields and raw process values (ADR 0033 §6).

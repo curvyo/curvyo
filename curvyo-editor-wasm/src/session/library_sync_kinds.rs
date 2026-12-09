@@ -131,6 +131,9 @@ impl Session {
             LibraryKind::Material => merge_material_record(id, text, local),
             LibraryKind::GeneratorPreset => merge_preset_record(id, text, local),
             LibraryKind::Tool => curvyo_cnc_core::merge_tool_record(id, text, local),
+            LibraryKind::Palette => {
+                curvyo_ui_core::palette_store::merge_palette_record(id, text, local)
+            }
         }
     }
 
@@ -221,7 +224,7 @@ impl Session {
                 }
                 Err(_) => (loser.to_owned(), None),
             },
-            LibraryKind::GeneratorPreset => (loser.to_owned(), None),
+            LibraryKind::GeneratorPreset | LibraryKind::Palette => (loser.to_owned(), None),
             LibraryKind::Tool => match curvyo_cnc_core::read_tool_record(&file, loser) {
                 Ok(mut tool) => {
                     let name = texts::conflict_copy_name(&tool.tool.name());

@@ -135,6 +135,11 @@ impl Document {
         // This monotone compatibility mark describes CRDT history, not editable state.
         before.root.remove(crate::width_profile::HISTORY_MARK);
         after.root.remove(crate::width_profile::HISTORY_MARK);
+        // The project's colours are outside history (ADR pbzb decision 4).
+        for key in crate::project_colours::PROJECT_COLOUR_KEYS {
+            before.root.remove(key);
+            after.root.remove(key);
+        }
         if let Mode::Object {
             object, only: true, ..
         } = mode

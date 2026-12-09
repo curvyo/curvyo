@@ -1,0 +1,36 @@
+GIMP Palette
+Name: Ink/Stitch Thread Chart
+Columns: 10
+#
+  0 255   0	Thread 00
+  8 247   1	Thread 01
+ 16 239   2	Thread 02
+ 24 231   3	Thread 03
+ 32 223   4	Thread 04
+ 24 231   3	Thread 03 again
+ 40 215   5	Thread 05
+ 48 207   6	Thread 06
+ 56 199   7	Thread 07
+ 64 191   8	Thread 08
+ 72 183   9	Thread 09
+ 80 175  10	Thread 10
+ 88 167  11	Thread 11
+ 96 159  12	Thread 12
+104 151  13	Thread 13
+112 143  14	Thread 14
+120 135  15	Thread 15
+128 127  16	Thread 16
+136 119  17	Thread 17
+144 111  18	Thread 18
+152 103  19	Thread 19
+160  95  20	Thread 20
+168  87  21	Thread 21
+176  79  22	Thread 22
+184  71  23	Thread 23
+192  63  24	Thread 24
+200  55  25	Thread 25
+208  47  26	Thread 26
+216  39  27	Thread 27
+224  31  28	Thread 28
+232  23  29	Thread 29
+200  55  25	Thread 25 again

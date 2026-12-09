@@ -84,6 +84,8 @@ pub(crate) struct Parts<'t, 'a> {
     written: Vec<bool>,
     /// The nodes a `use` or a `textPath` names.
     keys: HashSet<usize>,
+    /// The thread links in effect, as attribute values, by object: stroke, then fill.
+    threads: std::collections::HashMap<curvyo_document_core::NodeId, [Option<String>; 2]>,
     /// The leaves of the Guides layer, in document order.
     pub(crate) guides: Vec<ExportNode>,
     /// The clip leaves of the clip groups the walk is inside, outermost first.
@@ -95,6 +97,44 @@ pub(crate) struct Parts<'t, 'a> {
     pub(crate) objects: usize,
     /// Texts kept live for a missing face although outlines were asked for.
     pub(crate) texts_kept_live: usize,
+}
+
+/// The thread links in effect of the objects that are written, as attribute values by object:
+/// stroke, then fill (criterion 82). A paint that is off has no colour in the file to carry the link.
+fn thread_attributes(
+    tree: &Tree<'_>,
+    document: &Document,
+    written: &[bool],
+) -> std::collections::HashMap<curvyo_document_core::NodeId, [Option<String>; 2]> {
+    let ids: Vec<curvyo_document_core::NodeId> = (0..written.len())
+        .filter(|&i| written[i])
+        .filter_map(|i| tree.object(i).map(ObjectSnapshot::id))
+        .collect();
+    let mut threads: std::collections::HashMap<_, [Option<String>; 2]> =
+        std::collections::HashMap::new();
+    for (slot, paint) in [
+        curvyo_document_core::ThreadPaint::Stroke,
+        curvyo_document_core::ThreadPaint::Fill,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for (id, link) in ids.iter().zip(document.thread_links(&ids, paint)) {
+            // A paint that is off has no colour in the file to carry the link (criterion 82).
+            let on = tree
+                .index
+                .get(id)
+                .and_then(|at| tree.object(*at))
+                .is_some_and(|object| match paint {
+                    curvyo_document_core::ThreadPaint::Stroke => object.style().stroke.enabled,
+                    curvyo_document_core::ThreadPaint::Fill => object.style().fill.paints_solid(),
+                });
+            if let (Some(link), true) = (link, on) {
+                threads.entry(*id).or_default()[slot] = Some(crate::svg_thread::encode(&link));
+            }
+        }
+    }
+    threads
 }
 
 impl<'t, 'a> Parts<'t, 'a> {
@@ -124,9 +164,11 @@ impl<'t, 'a> Parts<'t, 'a> {
                 keys.insert(carrier);
             }
         }
+        let threads = thread_attributes(tree, document, &written);
         Self {
             tree,
             document,
+            threads,
             fonts,
             options,
             artwork,
@@ -577,7 +619,11 @@ impl<'t, 'a> Parts<'t, 'a> {
 
     /// [`Parts::shape`] without its pattern.
     fn plain_shape(&self, object: &ObjectSnapshot, state: ExportState) -> Option<ExportNode> {
-        let (kind, style, shadow) = shape_leaf(object, self.t)?;
+        let (kind, style, mut shadow) = shape_leaf(object, self.t)?;
+        if let Some([stroke, fill]) = self.threads.get(&object.id()) {
+            shadow.stroke_thread.clone_from(stroke);
+            shadow.fill_thread.clone_from(fill);
+        }
         if !(self.options.strokes_as_paths && draws_stroke(object.style())) {
             return Some(leaf_node(state, kind, style, shadow));
         }
@@ -605,6 +651,7 @@ impl<'t, 'a> Parts<'t, 'a> {
                 dash: None,
                 stroke_width: None,
                 markers: None,
+                stroke_thread: None,
                 ..shadow
             };
             let fill_only = ExportStyle {

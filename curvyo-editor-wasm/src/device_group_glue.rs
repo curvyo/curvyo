@@ -68,8 +68,12 @@ pub enum ArrivalChange {
     },
     /// A synced item was switched off elsewhere: every device keeps its local copy.
     SwitchedOff,
-    /// The entry went: a synced item was deleted elsewhere.
-    Removed,
+    /// The entry went: a synced item was deleted elsewhere. `previous` is the text it held before
+    /// (a palette is removed here only when it was not edited here since, ADR 09q8 decision 5).
+    Removed {
+        /// The entry's last text.
+        previous: Option<String>,
+    },
 }
 
 /// How the group session was started, kept for a retry of a fresh join.

@@ -28,6 +28,8 @@ impl Session {
         self.refresh_cnc_tool_copies();
         // The stored CNC material copies follow the library (`specs/hhhm-cnc-materials` criterion 9).
         self.refresh_cnc_material_copies();
+        // The project's colour history goes into the file (`specs/0022-color-management` R5).
+        self.write_project_colours();
         let version = self.document.version();
         // A document of a shared workspace keeps its workspace and id (`specs/0095-workspace`
         // criterion 15); the records applied so far are in the file once it is written.
