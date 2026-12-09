@@ -9,6 +9,57 @@ Most entries are costs an accepted ADR chose to pay; some are shortcuts a featur
 (each names its slice). An entry is removed when its resolution lands, or stays with the note that
 it is accepted for good.
 
+## `openidconnect` pulls `rsa` 0.9 under a `cargo deny` ignore (`yccg-cloud` slice b, ADR k68q decision 8, 2026-12-08)
+
+The customer chose the `openidconnect` crate (Frage qe0w B). Version 4.1.0 requires `rsa ^0.9.2`,
+which carries RUSTSEC-2023-0071 (Marvin timing attack on RSA private-key operations); `rsa` 0.10.0
+(2026-11-08) is fixed, but `openidconnect` does not use it yet. The server only verifies RS256
+signatures with public keys and holds no RSA private key, so it is not exposed; `deny.toml` ignores
+the advisory with that reason. **Release-blocking (Proposal):** no Curvyo release ships while the
+ignore is present unless the customer decides otherwise. **Resolution:** remove the ignore when
+`openidconnect` resolves to `rsa >= 0.10.0`; checked at every Renovate update of either crate and
+before every release (`cargo tree -i rsa`).
+
+## The server cannot check that the hop to it is encrypted (`yccg-cloud` slice a, ADR 7xv5 decisions 5 and 6, 2026-12-09)
+
+Replaces "The cloud's proxy-to-server hop is plain HTTP" (2026-12-08). The server speaks plain HTTP
+(Frage eypw A, answered 2026-12-09) and listens on `127.0.0.1:8787` when nothing is configured, so a
+proxy in its network namespace or a TLS sidecar in its pod keeps the hop on one machine. An address
+the operator sets on purpose (flag, environment or config file), loopback or not, is simply used:
+no start refusal, no extra key, no warning at start (customer, 2026-12-09, Frage 4vp1, a variant of
+A; certificate files in the server, option B, declined). The server cannot check that the hop to a
+non-loopback address is encrypted; if it is not, an observer on that hop reads session cookies,
+bearer tokens, relay tickets and OpenID callback parameters in clear (content stays sealed).
+**Resolution:** none planned; a documented operator responsibility (guide, security document §12.3
+X5).
+
+## `grbl-tcp` sends jobs to the machine unencrypted (`0173`, ADR 7xv5 decision 7, 2026-12-09)
+
+`curvyo-connector-io/src/tcp_link.rs` streams the job text, status and `$$` settings in clear to a
+GRBL network controller (Frage 534 A, 2026-12-05); the firmware speaks no TLS and asks no password.
+It conflicts with R-SYS-014. **Decision (customer, 2026-12-09, Frage xznn, a variant of A):** a
+documented exception; the connector connects as today (no `plain_network` key, no confirm, no
+refusal), and the README and the connector guide carry a visible warning with the recommended
+isolated-network setup (for example a Raspberry Pi as access point running the connector).
+**Resolution:** a secured controller transport when firmware offers one.
+
+## A sign-out or group change at the OpenID provider reaches the cloud only when the session ends (`yccg-cloud` slice b, ADR k68q decision 6, 2026-12-08)
+
+The cloud keeps no provider token, so a user disabled, signed out or removed from a group at the
+provider keeps his cloud session up to its idle (7 days) or absolute (30 days) limit; admin rights
+follow within 12 hours. The cloud admin's disable is immediate. **Resolution:** OpenID Connect
+Back-Channel Logout 1.0 when a provider and a customer need it.
+
+## SIGKILL, power loss and a forced shutdown cut a running job (`yccg-cloud` slice d, ADR m3wr decision 7 J9, 2026-12-09)
+
+Replaces "A service restart of the connector host stops a running job" (2026-12-08). After slice d a
+termination signal finishes the running job before the connector exits, a second one stops it
+safely, and the unit has `TimeoutStopSec=infinity`. What remains: SIGKILL (`systemctl kill -s KILL`,
+the OOM killer), power loss, and a host shutdown that its target forces after `JobTimeoutSec`
+(30 minutes on systemd's shipped targets, where the second SIGTERM still gives a safe stop and only
+the final SIGKILL cuts). A cut job comes back interrupted and is never resumed automatically (J16).
+**Resolution:** none planned; a UPS for the connector host and the machine is the operator's.
+
 ## The Style area of a selected clip group does not show the content's style (`0067`, UX re-check, 2026-11-30)
 
 With a clip group selected the Style area shows a solid black fill (a gradient content rectangle clipped by an unfilled ellipse) and, once the clip is a path, a Markers section the content does not have. A plain group of the same two objects shows the same, so this is the group behaviour of `0023`, not caused by clipping, but `0067` criterion 22a and ux-notes P9 ask the panel to reflect the content. **Resolution:** read the style of a clip group from its content (not the clip), a small story of its own.
@@ -1173,6 +1224,10 @@ that, plus the security review slot shared with `curvyo-crypto-core` below,
 before the first collaboration story ships.
 
 ## No key recovery for encrypted cloud sync
+
+Note 2026-12-08: the per-user sync key of ADR 0008 §9 described here is not built; key recovery
+today is the device group and the passkey backup (ADR 0040), the recovery code is planned (ADR
+zway); `docs/security/cloud-cryptography-and-data.md`, Discrepancies 2.
 
 The per-user sync key lives in the OS keychain with a one-time exported
 recovery key and no escrow
@@ -2627,6 +2682,15 @@ asserting.
 under their matrices, and moving rather than copying the swapped objects.
 
 ## The relay has no TLS and lets anyone create a room (`0092`, 2026-11-03)
+
+Note 2026-12-08: under Frage eypw A TLS stays out of the binary by design (ADR 49wc); the TLS
+half of this entry becomes "The cloud's proxy-to-server hop is plain HTTP", and quotas, limits and
+room deletion come with `yccg-cloud` slice a (ADR 17n3).
+
+Note 2026-12-09: the plain `ws://` half is decided by the transport rule (ADR 7xv5, R-SYS-014):
+clients refuse `ws://` to any address that is not loopback and the server listens on loopback
+unless the operator sets another address; the remaining hop entry is "The server cannot check that
+the hop to it is encrypted".
 
 `curvyo-sync-server` speaks plain `ws://` and creates a room for any genesis it receives
 ([ADR 0031](adr/0031-sync-engine-relay-protocol-and-transport.md) decision 11, COOP-HOST): fine on

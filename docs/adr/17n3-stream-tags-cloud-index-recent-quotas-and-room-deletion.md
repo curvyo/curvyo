@@ -1,0 +1,158 @@
+# ADR 17n3: Stream tags for on-demand fetch, the sealed cloud index, Recent, quotas, limits and room deletion
+
+**Status:** Proposed 2026-12-08 (architect) for `specs/yccg-cloud` slices a (limits, quotas,
+deletion) and c (tags, index, Recent). Was `needs-customer` (persistence/sync; what the server
+learns); settled by the customer's answer to Frage bk1e (A, 2026-12-08). Amends on acceptance, by notes
+there: ADR 0031 decisions 5 (relay protocol 4) and 10 (snapshots per stream), ADR 0037 decisions 5
+("the relay cannot group records by document") and 7 (one snapshot stream per room), ADR 0040
+decision 1 (devices list fields), ADR 0062 decision 1 (one more sealed stream in the group room),
+and the "no recent list" sentences of specs `0051` and `0001` (the customer decides that in the
+spec). Relay protocol 4 is one bump shared with ADR zway (tickets, links) and ADR m3wr (channels).
+
+## Customer answers 2026-12-08
+
+- **Frage bk1e A**: the cloud may see which stored records belong to one document; decisions 1, 2
+  and 4 stand, and decision 9 lists what it learns. The byte layouts and the label
+  `curvyo-stream-tag-v1` are in `docs/security/cloud-cryptography-and-data.md` (E4, §2.1).
+- **Frage 183b A** with the customer's remark (a later public paid instance of his company,
+  outside this project): the limits and quotas of decision 6 are per source and per account, not
+  per trusted household; no billing.
+- **Frage eypw** (open, default A): behind a proxy the "source address" of decision 6 is the client
+  address of ADR 49wc decision 3, never an untrusted forwarded header.
+
+## Context
+
+A workspace room carries the list replica and every document of the workspace in one log, each
+record sealed with its stream id inside (ADR 0037 decision 5), and one snapshot stream cut into
+4 MiB parts that ignore document boundaries (decision 7). That design keeps the relay from
+grouping records by document. It also means a fresh browser must download a whole workspace to
+read one document: the snapshot parts mix documents, and the log tail since the snapshot (up to
+4 MiB or half the snapshot, `snapshot_due`) is interleaved and unreadable to the relay. Criterion
+47 asks for one document at no more than 15 percent of the workspace's bytes and the list with
+thumbnails within 1 MB. The relay has no quota, no rate limit, no deletion (`findings.md`).
+
+### Options: on-demand fetch
+
+**A. A cleartext stream tag on each record, snapshots per stream** (chosen, Frage bk1e A).
+**B. Keep ADR 0037's unlinkable log; a fresh browser downloads the whole workspace, list and
+thumbnails first** (Frage bk1e B). The index shows at once; the first open of any document waits
+for the workspace.
+**C. One room per document.** Rejected: reverses ADR 0044 and ADR 0037 (N keyrings, N
+connections, N rotations per removal).
+**D. Range reads of a document-aligned snapshot with a sealed table of contents, no tags.**
+Rejected: the interleaved tail still has to be read whole, and the ranges read reveal sizes
+anyway.
+
+### Options: where the index and Recent live
+
+Index: **the workspace list replica, extended** (chosen) versus a separate per-maker index room
+(rejected: a second source of names next to the list, and other makers' edits in a shared
+workspace would not reach it). Recent: **a sealed stream in the device group room** (chosen) versus
+the workspace list (rejected: what a maker opens is private to his device group, criterion 63)
+versus local only (the spec wants it on every device).
+
+## Decision
+
+1. **Stream tag.** `tag = SHA-256("curvyo-stream-tag-v1" ‖ room id ‖ stream id)[0..16]`, computed
+   by clients. Stream ids: ADR 0037 decision 5's (document id; workspace id for the list); in the
+   group room fixed ids for the devices list, the library stream, the Recent stream, and each
+   library blob's id. Asset records belong to their document's stream. Records of protocol 3 and
+   older carry the zero tag. The relay sees 16 opaque bytes per record; stream ids stay sealed.
+2. **Relay protocol 4** (golden file per frame; 1 to 3 still admitted except as below):
+   - `Hello{…, streams: all | [(tag, since_seq)]}`, `Fetch{[(tag, since_seq)]}` to add streams to
+     a connection; the relay sends keyring entries first (as today), then per stream its newest
+     snapshot and its records after it, and live records only of subscribed streams.
+   - `Push{client_id, kind, tag, envelope}`.
+   - `SnapshotPart{tag, covers_seq, index, last, envelope}`: snapshots are per stream; the relay
+     keeps the newest complete one per tag and prunes that tag's records up to `covers_seq`.
+     `snapshot_due` (ADR 0037 decision 7's thresholds) is evaluated per stream.
+   - `BlobPut{tag, envelope}` (at most 64 KiB, replaces the previous blob of the tag),
+     `BlobGet{[tag]}`, answered `Blob{tag, envelope | absent}`.
+   - `Nack{client_id, reason: full | rate | store}`: the record is not stored, the connection stays
+     (unlike `Refused`, which ends it).
+   - `Usage{used, quota}` after `Welcome` and after a change, at most once a minute.
+   - `DeleteRoom{signature}` over `"curvyo-delete-room-v1" ‖ room ‖ nonce` (the connection's
+     challenge nonce) by a current admin of the room (decision 7).
+   - From ADR zway: `Ticket`, `Link`, `BackupLink`; from ADR m3wr: `ChannelOpen`, `ChannelMsg`,
+     `ChannelClose`.
+   A room switches to tagged mode at its first tagged snapshot; from then a protocol 3 `Hello` to
+   it is refused `protocol` (update the app). `curvyo-crypto-core` is unchanged: the envelope and
+   its associated data stay as they are.
+3. **The cloud index** (criteria 45 to 48, 56). The list replica (ADR 0037 decision 6) gains, per
+   document node, the registers `modified` (Unix ms of the last save), `bytes` (packed size),
+   `pages` (count) and `thumb` (present when a thumbnail blob exists); readers ignore registers
+   they do not know, so the list's `format_version` stays 1 (the implementer confirms the reader;
+   else it is 2 with a golden file). The saving device writes them in the commit of its save. The
+   devices list's `workspaces.<id>` gains `modified`, `bytes` and `documents`. **Thumbnail:** a
+   112 × 80 PNG of at most 16 KiB, rendered at save by the frontend code of ADR 0084's page
+   pictures, sealed as a blob under `tag(room, "thumb" ‖ document id)`; a save without one leaves
+   the old blob or none (placeholder, criterion 46). A fresh browser's File tab reads: the group
+   room's devices list and Recent streams, each listed workspace's list stream, and thumbnails by
+   `BlobGet` for rows near the view (criterion 48).
+4. **Opening and keeping** (criteria 47, 52, 53). Opening a document subscribes its tag: its
+   snapshot, its records, its assets. A browser keeps opened documents in IndexedDB, least recently
+   used, within 500 MB; "Keep on this device" subscribes every tag of the workspace. Desktop synced
+   workspaces subscribe all streams (files on disk, unchanged behaviour).
+5. **Recent** (criteria 45, 49, 50, 63). A third sealed stream of the device group room: module
+   `recent_list` in `curvyo-document-core` beside `devices_list`, a Loro map, `format_version = 1`,
+   golden file: `entries.<document id hex> = {workspace, opened}` (Unix ms), register `cleared`
+   (entries opened before it are hidden), register `on` (default true once the group syncs a
+   workspace). Written when a synced cloud document is opened, at most once a minute per document;
+   the writer deletes entries beyond the newest 50; the File tab shows the newest 12. Remove deletes
+   the key, Clear sets `cleared` and deletes, Off sets `on = false` and clears. Only the opener's
+   group writes, so a shared workspace's other makers never see it. Local-only desktop workspaces
+   keep `recent-workspaces.toml`.
+6. **Limits and quotas** (criteria 9, 10, 11, 16, 58). Pure `relay::Limits` in `curvyo-sync-core`,
+   clock passed in; numbers in the config file (ADR 1zr0) with these defaults **(Proposal)**:
+   - unauthenticated connections: at most 16 per source address and 512 in total, 10 s from accept
+     to admission, else closed; admitted connections do not count against these;
+   - failed proofs or tickets: 30 per source address per minute, then that address is refused
+     `rate` for 60 s;
+   - per room: 100 records per second, bursts of 1,000, beyond them `Nack{rate}`; a message stays
+     at most 64 MiB (ADR 0031);
+   - quota: a room's bytes on disk (keyring, live log, snapshots, blobs). Room quota default 2 GB,
+     per-account quota (sum of its linked rooms) and an instance total, both unset by default, all
+     set in the admin view. A push, blob or snapshot that would exceed one gets `Nack{full}`;
+     a snapshot upload is admitted as long as the room after its swap and prune is no larger than
+     before, so a full room can still compact. Raising a quota lets writing resume without
+     re-pairing. The app shows `Usage` and the 90 and 100 percent messages.
+   - a store write that fails (read-only, disk full) answers `Nack{store}`; the room is retried on
+     the next write; reads are served; the server stays up.
+7. **Room deletion** (criteria 12, 13, 35, 36, 87). By `DeleteRoom` from a current admin of the
+   room, by the admin socket or view, or by an account deletion. The room's directory is removed
+   and `<data>/tombstones/<room hex>` written; every connection gets `Refused{deleted}`; a later
+   `Hello` or a genesis for that id gets `deleted`. Tombstones are 16-byte names and are kept.
+   Devices keep their copies and can share them again as a new room. `tombstones/` is data
+   directory format 2 (ADR rz9m decision 1), written from slice a, so a binary without room deletion
+   refuses a directory that has tombstones.
+8. **Compaction duties.** Clients still make snapshots (ADR 0008 §6), now per stream. The server
+   compacts files only: it rewrites a room's `log` without pruned records when they are more than
+   half of the file (temp-then-rename), and drops replaced snapshot parts and blobs at once.
+   Tombstoned documents of the list (ADR 0037 decision 6) keep costing quota; that debt stays.
+9. **What the relay learns in addition** (Frage bk1e A): which records belong to one stream, hence
+   the number of documents per workspace, each one's size and edit times, which documents a device
+   opens and when, thumbnail sizes and replacement times, how often Recent changes, and quota
+   numbers. Not names, content or which document is which. The Sync block's sentence and the
+   guide's "operator can and cannot see" table list it.
+
+## Frage bk1e (CLOUD-FETCH), as it was asked (answered A)
+
+- A: Yes. Opening one document in a fresh browser downloads only that document. The server can
+  then count your documents per workspace and see each one's size and when it is edited or opened;
+  never names or content.
+- B: No, as today. The list and thumbnails still show first, but opening any document in a fresh
+  browser first downloads the whole workspace.
+- Recommendation: A. Default if unanswered: A. Changes if B: decisions 1, 2 (tags, per-stream
+  snapshots, `Fetch`) and 4 fall away; thumbnails become one sealed blob per workspace; criterion
+  47's 15 percent bound and criterion 53's distinction fall away.
+
+## Consequences
+
+- One protocol bump carries tags, quotas, deletion, tickets and channels; the server is upgraded
+  before the apps, and a tagged room refuses protocol 3 apps.
+- The data directory changes format: `tombstones/` in slice a (format 2), records gain the tag,
+  per-stream snapshot directories and blobs in slice c (format 4); the migrations are ADR rz9m's.
+- Recent exists, sealed, per device group, off by one switch; the server sees only that the group
+  room changes.
+- Room creation is still open to anyone who reaches a cloud without login required; the limits
+  bound what one source can hold, the quota what one room can store.

@@ -95,6 +95,24 @@ targets three problems:
 - Not an accounts and payments platform. Third-party asset services use
   credentials the maker supplies; billing is the provider's job.
 
+## Warning: laser controllers on a network
+
+The connector can drive a GRBL controller over the network (`kind = "grbl-tcp"`, for example an
+Ortur Laser Master 3 over Wi-Fi). Read this before you use it:
+
+- The controller's firmware has **no TLS and no password**. Anyone on the same network as the
+  controller can drive the laser directly, with or without Curvyo.
+- The connector connects to such a controller **without complaint**. The link between the
+  connector and the controller is **unencrypted** (job text, status and settings in clear). This is
+  a documented exception to Curvyo's rule that nothing leaves the computer unencrypted
+  (R-SYS-014); the firmware speaks no TLS and we cannot change that.
+- Recommended setup: put the controller on its **own isolated network**, for example a Raspberry
+  Pi as the access point for the machine, running the connector, reachable for your apps over the
+  LAN through the connector's TLS. Other setups work too; then the laser is only as safe as the
+  network it sits on.
+
+Details: [docs/guides/connector-service-linux.md](docs/guides/connector-service-linux.md#network-machines-grbl-tcp-read-this-first).
+
 ## MVP
 
 The first release is laser only, local only, single user, one controller

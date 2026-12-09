@@ -1,0 +1,257 @@
+# ADRs for yccg-cloud
+
+Status: Proposed 2026-12-08 (architect), revised the same day and on 2026-12-09 after the
+customer's answers (below), written against `specification.md` (criteria 1 to 124) on
+`story/cloud` at `05b3f8b92`. Choices marked **(Proposal)** are the architect's, vetoable at the
+demo. No customer question is open. Answered 2026-12-09: **Frage 4vp1** (CLOUD-PROXY-HOP, defined
+in ADR 7xv5 decision 6; a variant of A: the server stays HTTP only, binds `127.0.0.1:8787` when
+nothing is configured and uses an explicitly configured address without refusal; the hop's
+encryption is then the operator's responsibility), Frage xznn (documented exception, documentation only,
+decision 7) and exception X2 (discovery in clear, confirmed, decision 8).
+
+## Customer answers 2026-12-09
+
+- **eypw A**: the server speaks HTTP only, TLS is always the proxy's or ingress's; his reasons are in
+  ADR 49wc (self-signed is a rabbit hole; nobody has to run a cloud; the connector will need the
+  full TLS programme with an EST client later, a later story). 49wc is no longer `needs-customer`.
+- **New rule: no unencrypted data on the network, internet or local** (transport encryption, not
+  only sealed content). New workspace-wide [ADR 7xv5](../../docs/adr/7xv5-no-unencrypted-data-on-the-network.md),
+  requirement R-SYS-014, normative §12 of the security document with the audit of every network
+  path. It withdraws 49wc decision 5 (plain `ws://` on the LAN), makes the server listen on
+  loopback, and holds ADR 0070 decision 8b (built-in relay) out of this epic. Opened Fragen 4vp1
+  and xznn.
+- **4vp1 answered, a variant of A**: the server stays HTTP only (no TLS listener on mounted files,
+  B declined); default bind `127.0.0.1:8787` when nothing is configured; an explicitly configured
+  address (flag, environment or config file), loopback or not, is simply used: no start refusal, no
+  exit code 2, no `hop_encrypted_externally` key, no warning at every start; the same for
+  `metrics.listen`. His words, translated: "when nothing is configured the bind is on 127.0.0.1,
+  and when somebody deliberately binds to an address or network, that counts as explicit and
+  deliberate enough and we simply do the listen." Encrypting the hop is the operator's
+  responsibility, said in the guide (ADR 7xv5 decision 6, X5). **(Proposal)** The image bakes in no
+  non-loopback default; the compose and Kubernetes examples set `listen` explicitly (rz9m
+  decision 7).
+- **xznn answered, a variant of A**: the plaintext `grbl-tcp` link stays a documented exception
+  (X4); no `plain_network` key, no config format 4, no confirm, no refusal; existing setups work
+  unchanged; a visible warning in the README and the connector guides (ADR 7xv5 decision 7,
+  criterion 132). **X2 confirmed**: "yes, discovery is plaintext" (decision 8).
+- **Criterion 124**: never resume a job automatically; a termination signal finishes the running
+  job, a second stops it safely; unit `TimeoutStopSec=infinity`; feasible with today's hub (m3wr
+  J9, J16).
+- Implementer's mismatches fixed: `login` is `off | optional | required` everywhere (k68q
+  decisions 1, 11; 1zr0 decision 2); `/.well-known` carries `public_url` (1zr0 decision 2); the
+  protocol 4 relay `Welcome` and the connector's `Welcome` fields have layouts (m3wr decisions 3,
+  5, 6; security document E4, E10); the "run next automatically" flag exists (`run_next_by`, m3wr
+  J5); criterion 14 holds (rz9m decision 1, formats per slice); criterion 34 (dated note below).
+
+## Customer answers 2026-12-08
+
+- **sw00 A** end-to-end stays; **d62p A** the admin chooses login-required; **bk1e A** the cloud may
+  group records by document; **183b A** with the remark that Curvyo runs no public instance while
+  the customer's company may run a paid public one outside this project: no design shortcut below
+  holds only for a trusted household, and nothing bills. These settle the `needs-customer` status
+  of zway, 17n3 and k68q.
+- **qe0w B**: the `openidconnect` crate, not hand-written ("that is exactly why we do not build it
+  ourselves"; the customer waits out RUSTSEC-2023-0071). k68q decision 8: feature set, HTTP
+  closure on `ureq` 3, RS256 and ES256 only, what stays ours, the `cargo deny` ignore with its
+  re-check and release rule; the crate lives only in the server, not in `curvyo-account-core`.
+- **kvpe B** OpenID Connect only: k68q rewritten (no passwords, Argon2id, common list, lockout or
+  codes; admins named in the config file; sessions independent of the provider).
+- **eypw** direction A: the server speaks plain HTTP and TLS is the proxy's; 49wc rewritten, the
+  local certificate authority kept as rejected option B.
+- Connector principle: a started job always completes; m3wr decision 7 (J0 to J16).
+- Audit request: the normative security document
+  [`docs/security/cloud-cryptography-and-data.md`](../../docs/security/cloud-cryptography-and-data.md)
+  (rz9m decision 9), which now holds the threat model.
+
+## New ADRs
+
+| ADR | Decides | Slices | needs-customer |
+|---|---|---|---|
+| [1zr0](../../docs/adr/1zr0-cloud-server-shape-crates-and-same-origin-web-app.md) | Keep and grow `curvyo-sync-server`; new crate `curvyo-account-core` (no passwords); one port and origin (`/` relay, web app, `/api`); web app from a directory with a version check; config file for process settings and the trust roots (public URL, proxies, OpenID providers, admin names); admin Unix socket; room bytes on disk, bounded queues | a, b | no |
+| [49wc](../../docs/adr/49wc-cloud-plain-http-behind-a-proxy-and-discovery.md) | Plain HTTP only; TLS by nginx, traefik, a Kubernetes ingress or Caddy (tested examples); `public_url` is the canonical address and must be https for login; `trusted_proxies` and `X-Forwarded-For` only; cookie and HSTS rules; plain HTTP only on loopback (decision 5 withdrawn 2026-12-09); nothing pinned; discovery via Avahi in new crate `curvyo-dnssd-io`, only with a public URL; performance answer | a | no (eypw A, 2026-12-09) |
+| [7xv5](../../docs/adr/7xv5-no-unencrypted-data-on-the-network.md) | No unencrypted data on the network: loopback defined textually; `check_encrypted` in `curvyo-sync-core` before any byte, exact refusal text, one socket helper with a guard; stored LAN addresses changed by hand after a member-only same-cloud probe (protocol 3, no relay change), rooms kept; server listen `127.0.0.1:8787` when nothing is configured, an explicit address used without refusal (hop encryption the operator's); exceptions X1 to X5; ADR 0070 8b not built | a (rule), d (connector), `0173` (`grbl-tcp`) | no (4vp1, xznn and X2 answered 2026-12-09) |
+| [k68q](../../docs/adr/k68q-cloud-accounts-by-openid-connect-and-sessions.md) | Accounts by OpenID Connect only; admins named by issuer and subject or a group claim in the config; files in `accounts/`; opaque sessions (`__Host-` strict cookie or host bearer), idle 7 d, absolute 30 d; provider down: sessions go on, new logins fail; no RP logout; stored claims; the `openidconnect` crate in the server (RS256, ES256), nine checks of our own, a release-blocking `cargo deny` ignore of RUSTSEC-2023-0071 | b | no (settled, qe0w B) |
+| [zway](../../docs/adr/zway-accounts-and-end-to-end-keys.md) | Room links; admission with login required; recovery code as a recovery member (HKDF labels fixed); backup links; revocation; what the server learns. Revises ADR 0007 and ADR 0004 §10 | b, c | no (settled) |
+| [17n3](../../docs/adr/17n3-stream-tags-cloud-index-recent-quotas-and-room-deletion.md) | Relay protocol 4; stream tags and per-stream snapshots; cloud index; 16 KiB thumbnails; Recent as a sealed stream; limits, quotas, `Nack`; room deletion with tombstones | a, c | no (settled by bk1e A) |
+| [m3wr](../../docs/adr/m3wr-connector-through-the-cloud-owner-binding-and-hardening.md) | ADR 0070 confirmed; native roots; owner binding; freshness by keyring heads; an owner slot; token expiry checked at `Auth` only; rotation allowed mid-job; chained logs; **a started job always completes** (J0 whole job hashed before `Start`, J1 to J16 every disturbance decided, the safety side weighed); a signal finishes the job, a second stops it, no automatic resume; `wss://` only; `Welcome` layouts | d | no |
+| [rz9m](../../docs/adr/rz9m-cloud-operations-data-format-backup-metrics-and-image.md) | Data directory format per layout change (1 marker and 2 `tombstones/` in a, 3 `accounts/` in b, 4 tags in c) and migrations; online backup; metrics; logs; multi-arch image with proxy examples; the normative security document and its constants check in CI | a, e | no |
+
+## Existing ADRs this builds on
+
+- 0004 §10, §13: collaboration identity stays the device key; self-hosting supported. Revised by zway.
+- 0007: "No user accounts of ours" superseded by k68q and zway as far as OpenID logins on a
+  self-hosted cloud go.
+- 0008 §1, §6, §10: no plaintext on the server; client-made snapshots; metadata named. Three of its
+  texts disagree with the code (security document, Discrepancies 1 to 4).
+- 0031: relay rules and admission, extended to protocol 4; decision 11's "no TLS in the binary"
+  stays (49wc); decisions 2 and 11's plain `ws://` on the LAN and `0.0.0.0` listen are amended by
+  7xv5.
+- 0070 decision 8b (built-in relay on a plain LAN address): not built in this epic (7xv5, m3wr
+  decision 1); returns with the connector's TLS programme (EST, ADR 0035).
+- 0035 §7: a job runs on when its client goes; made explicit for the cloud (m3wr J0 to J16).
+- 0037: workspace room and list replica; decisions 5 and 7 amended by stream tags (17n3).
+- 0040: device group, CPace pairing, passkey backup record v1 (reused for the recovery code).
+- 0044, 0062, 0070, 0071, 0084, 0107 (`Shutdown` refused while a job runs), 0112.
+
+## Numbers of the spec's Proposals
+
+| Criterion | Spec | Decided |
+|---|---|---|
+| 8 | disconnect in 10 s | confirmed (accept to admission 10 s) |
+| 9 | 200 idle from one address; admitted in 2 s | 16 unauthenticated per client address (49wc decision 3), 512 total; 30 failed proofs per address per minute, then 60 s; configurable |
+| 10 | frame and record-rate limits | 64 MiB message (unchanged); 100 records/s per room, bursts 1,000, `Nack{rate}` |
+| 11 | 2 GB per room, no total | confirmed; per-account quota added, unset by default |
+| 12, 21, 34, 74, 76, 77 | within 60 s | server side at once (≤ 1 s); connector side as m3wr decision 5; a running job is never touched (m3wr J5) |
+| 25 | 10 s | confirmed (per provider call) |
+| 26 | idle 7 d, absolute 30 d | confirmed, also for app sessions; admin functions need a sign-in of the last 12 h (k68q decision 3, Proposal) |
+| 27 (replaced) | 50 bad callbacks per minute, waits up to 15 min | confirmed: then 2^(n−50) s, at most 15 min; 30 sign-in starts per minute per address |
+| 29 | grace 30 days | confirmed |
+| 45 | Recent 12 | confirmed; 50 kept in the stream |
+| 46 | thumbnail | 16 KiB, 112 × 80 PNG |
+| 47 | 2 s, 1 MB, 15 percent | confirmed (bk1e A) |
+| 52 | 500 MB | confirmed |
+| 67 | code 5 min | confirmed (ADR 0040 slot lifetime) |
+| 78 | slots | 2 per address and 16 unauthenticated, 10 s; 8 authenticated with one kept for an owner; 3 wrong tries end a code (ADR 0071) |
+| 80 | 90 days | confirmed; renewed after 45 days; checked at `Auth` only |
+| 96 | amd64 and arm64 | confirmed |
+| 104 | 256 MB, 5 percent, Pi 4 | confirmed with 1zr0 decision 6; process CPU time |
+| 105 | 10 s | confirmed |
+
+## Dependencies
+
+- New in `Cargo.lock` (qe0w B): `openidconnect` 4.1 without default features and 32 more crates
+  plus second majors of `const-oid`, `itertools`, `signature`, all permissive, every one with its
+  licence in k68q decision 8; a `deny.toml` ignore of RUSTSEC-2023-0071 that blocks a release while
+  present (Proposal).
+- New first-party crates: `curvyo-account-core` (1zr0), `curvyo-dnssd-io` (49wc), both
+  AGPL-3.0-or-later (a `deny.toml` exception each).
+- Already locked, new edges: server: `ureq`, `http`, `rustls-native-certs`, `toml`, `serde_json`,
+  `base64`, `sha2`; `curvyo-account-core`: `sha2`, `base64`, `serde`, `serde_json`;
+  `curvyo-connector-io`: `rustls-native-certs`; `curvyo-dnssd-io`: `zbus`.
+- CI tool only: `cargo-zigbuild` (MIT OR Apache-2.0).
+- Dropped since the first draft (and not returning: Frage 4vp1 B declined): `tokio-rustls`, the `argon2` edge, SecLists' password list.
+  Rejected: `instant-acme`, `rusqlite`, `redb`, `rust-embed`, `prometheus-client`,
+  `webpki-roots` (CDLA-Permissive-2.0, not allowed).
+
+## Criteria the revision invalidates or should reword (the specification is not edited here)
+
+- **2**: "a browser in the LAN without such a proxy cannot use the cloud" → add "except a browser
+  on the server's own machine at `http://localhost`, which is a secure context" (49wc decision 5).
+- **4**: "no sync frame, page or API is served in a way that lets a browser page bypass the proxy's
+  TLS" cannot be tested: the server cannot see whether a request came through the proxy. → "no
+  cookie is set and no login is offered unless `public_url` is https; the guide's examples bind
+  the server's port to loopback or the pod network".
+- **5**: add "when the cloud names a public URL, the app uses it after the confirm" (49wc decisions
+  2, 10: one canonical address, because the address is bound into pairing and channels).
+- **22** and **100**: OpenID providers (and the admin names of 111) are process settings in the
+  config file set by the operator, shown read only in the admin view, not instance settings
+  changed in the admin view (1zr0 decision 4, k68q decision 2).
+- **113**: "parses within the machine's limits" goes beyond today's check (size, bytes, hash,
+  m3wr J0); keep it only as a new connector check the implementer adds, or reword to "passes the
+  connector's size, byte and hash checks".
+- **118**: "credentials rotation" must leave the list: rotation is allowed during a job and does not
+  touch it (m3wr J12), as criterion 114 already requires.
+- Unchanged objections of the first revision, still to be taken over: **34** (the admin view names
+  the affected workspaces before a disable: in the spec now), **59**, **72**, **75**, **78**,
+  **79**, **81**, **103**, **104**, **108**: in the spec now.
+
+## Criteria and plan tasks the 2026-12-09 revision invalidates (the specification and plan are not edited here)
+
+- **1**: the server listens on `127.0.0.1:8787` when nothing is configured and uses an explicitly
+  configured address without refusal (Frage 4vp1); the start line without a public URL
+  says "only this computer can use this cloud".
+- **2**: the third case (`W` at the plain LAN address shows "needs https") falls away: the server is
+  not reachable there; the Caddy example runs in the server's network namespace, the Kubernetes
+  example with the TLS sidecar (security document §12.5).
+- **4**: "bind to loopback or the pod or compose network" → loopback by default; an address the
+  operator sets is used, its hop the operator's responsibility (Frage 4vp1).
+- **5**: discovery only with `public_url`, TXT adds `url`; "tells plainly when the link is not TLS"
+  falls away (a plain link is refused); the app reads `/.well-known` only over https; a stored
+  `ws://` LAN address changes by hand (ADR 7xv5 decision 4), not by the app reading the cloud.
+- **17**, **97**: the guide's LAN setup and the compose example lose plain LAN use.
+- **98**: "on a local address only" → loopback by default, an explicit address used as it is.
+- **100**: no new process setting for the hop (the `hop_encrypted_externally` key of the first
+  revision is gone).
+- **14**: holds as written (rz9m decision 1: slice a writes the format marker and rewrites
+  nothing); **103** applies from slice c (format 4; the spec's "data format 3" is stale, product owner to
+  reword, see the dated note below).
+- **34**: reword per the dated note below (the server cannot name makers or workspaces).
+- **67, 77**: the owner name reaches every member of a linked room (m3wr decision 3, Proposal).
+- **124**: decided (m3wr J9): the "Need" holds; "Architect to confirm feasibility" is answered.
+- New, for the product owner: client refusal and migration (ADR 7xv5 decisions 3, 4) and the
+  server's listen rule (decision 5) need criteria; accepted `0092`/`0096` behaviour (plain `ws://`
+  on the LAN, a bare `host:port` meaning `ws://`) goes into "Changes to accepted decisions";
+  `0173`'s `grbl-tcp` stays as it is (Frage xznn answered: documentation only).
+- Plan tasks: **A4** (format 1 marker only; the rewrite moves to slice c as 3 to 4; `tombstones/` is
+  format 2 in a4 (Q3), `accounts/` format 3 in slice b), **A8** (`DEFAULT_LISTEN` only; no refusal and no key, also for
+  `metrics.listen`), **A11**, **W3** (the `ws://` rule now via `check_encrypted`), **W4 to
+  W7** (examples, plain-LAN browser case removed, Kubernetes sidecar), **N2** (announce only with
+  `public_url`, TXT `url`), **N3** (no plain-link notice, no `/.well-known` over plain HTTP; the
+  move of a LAN `ws://` address becomes "Change address…"), **D1h** (the signal test can now pass:
+  first SIGTERM finishes, second stops; unit file), **D2b** and **D3a** (relay `Welcome` layout),
+  **D2d** (no `ws://` to a LAN cloud, no "not encrypted" line), **D2e** (connector `Welcome`
+  fields), **E1b** (compose in the server's namespace), **E2a** (metrics listen rule); new tasks
+  for `check_encrypted`, `openRelaySocket` and its guard, the migration UI and the CSP narrowing;
+  Frage xznn adds no code (D1i is the documentation task).
+
+## Open risks
+
+1. Relay protocol 4 is one large bump; servers before apps; tagged and login-required rooms refuse
+   protocol 3 apps.
+2. 1zr0 decision 6 rewrites the relay's room and snapshot code (records on disk): the riskiest
+   change of slice a, covered by the existing relay tests.
+3. OpenID is the only door: our part of the relying party, the recovery-code restore, the channel
+   keyring sync and Noise `KK` need ADR 0008's focused security review before slice b and d PRs;
+   slice b also runs the OpenID Foundation's Basic RP plan once (k68q decision 8).
+4. No release while `openidconnect` still resolves to `rsa` 0.9 (the ignore's release rule), unless
+   the customer decides otherwise.
+5. The proxy is trusted with sessions; its hop to the server is loopback by default; where the operator binds
+   another address on purpose, its encryption is the operator's responsibility and the server cannot
+   check it (49wc decisions 6, 7; ADR 7xv5 decision 6; debt entry).
+   Every maker with a LAN relay must put a proxy in front and change the address once.
+6. Restore completeness depends on devices returning (rz9m decision 2).
+7. Residual freshness gap with a withholding cloud and a stolen owner device (m3wr decision 5).
+8. SIGKILL, power loss and a host shutdown forced after 30 minutes still cut a running job (m3wr
+   J9; debt entry); a normal stop or restart now waits for the job.
+9. Discovery inside containers needs the host's D-Bus and host networking; in Kubernetes it is off.
+
+## Dated notes
+
+- 2026-12-08: the "Words" entry "An account links to exactly one device group" holds: zway's
+  `Link` refuses a second account for a group room, and one account can link one group
+  **(Proposal)**.
+- 2026-12-08: slice order a, b, c, d, e stays; zway decision 4 (recovery code) needs no account and
+  can move to slice c if slice b slips.
+- 2026-12-08: the threat model moved to the security document §8; this file no longer keeps one.
+- 2026-12-09, criterion 34: the server cannot name makers or workspaces (names are sealed). Before
+  a disable or delete the admin view truthfully shows, per room linked to the account: its short id
+  (first 8 hex digits), stored size, last write day, member count from the public keyring, the
+  connections online now, and "also used by": the display names of other accounts whose linked
+  device group shares a member identity with that room's keyring (public keyrings and the link
+  table), plus "n members without an account". It cannot tell a workspace from a machine room.
+  **(Proposal)**; the specification's "names those workspaces and the makers affected" is reworded
+  to this.
+- 2026-12-09: the owner name in the relay `Welcome` reaches every member of a linked room, because
+  the relay cannot tell a machine room from a workspace (m3wr decision 3, Proposal with an
+  end-to-end alternative).
+- 2026-12-09, data directory formats: `tombstones/` (room deletion, ADR 17n3 decision 7; plan task Q3
+  in a4) is format 2, so an a1 binary refuses a directory in which a deleted id must stay refused;
+  `accounts/` is 3 (slice b), tags and the rewriting step are 4 (slice c). Rejected: tombstones in
+  format 1 (breaks "an older server refuses a newer directory") and room deletion after slice c.
+  The specification's criterion 103 says "data format 3"; it becomes "data format 4" (product owner;
+  the specification is not edited here). Criterion 14 is unaffected: format 2's step rewrites,
+  copies and adds nothing.
+- 2026-12-09, a0 "Change address…" (ux-notes §11 item 1; ADR 7xv5 decision 4, same-cloud check): the
+  check that the new address is the same cloud needs **no protocol change** and does not wait for a1.
+  Protocol 3 already answers a client that proves a current member of room R: a server holding R
+  sends `Welcome`, every keyring entry and a `Pong` (`relay/admission.rs:96-100`); a server not
+  holding R sends nothing after the `Proof` (`:93-95`) and then `Refused{NotAMember}` to the member
+  client's `Ping` (`:131-133`), never a genesis (a room is created only by a `Keyring` frame with a
+  valid genesis, `:141-149`, which a member never sends). The app therefore runs a **room probe**
+  before rewriting anything: Hello (`since_seq` `u64::MAX`), `Proof`, `Ping`, nothing else; same cloud
+  iff `Welcome` and the keyring includes the genesis entry the device stores, decided at the `Pong`;
+  then it closes. Any other outcome writes nothing. One proven room (the group's, else the first
+  workspace room with a stored keyring) proves the cloud for every address change; rewrite refusals
+  by "every room found" are rejected. Plan task R5 gets the probe and its tests; A6 (protocol 4)
+  keeps it working through the version fallback. **(Proposal)**: `since_seq` `u64::MAX`, and no
+  probe when no room has a stored keyring.

@@ -4,6 +4,10 @@
 (`specs/0127-connector-grbl-serial`, architect addendum C10 in `specs/0064-machine-connector/adrs.md`).
 This page says what the computer next to the laser needs. Windows and macOS are not covered yet.
 
+A USB serial port keeps the controller off the network. A controller reached over the network
+(`grbl-tcp`) has no TLS and no password: read the warning in
+[connector-service-linux.md](connector-service-linux.md#network-machines-grbl-tcp-read-this-first).
+
 ## Port access
 
 - The port is usually `/dev/ttyUSB0` (CH340 and FTDI adapters) or `/dev/ttyACM0` (Arduino Uno and
