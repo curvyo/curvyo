@@ -27,8 +27,9 @@ mod workspace_stream;
 
 pub use backup::{BackupExchange, BackupOutcome};
 pub use client::{
-    ClientOutput, ClientSession, InviteSecret, PendingAct, PendingKind, SNAPSHOT_BYTES,
-    SNAPSHOT_RECORDS, SessionConfig, SessionError, SessionEvent, SessionStart,
+    ClientOutput, ClientSession, InviteSecret, PendingAct, PendingKind, ProbeError, ProbeVerdict,
+    RoomProbe, SNAPSHOT_BYTES, SNAPSHOT_RECORDS, SessionConfig, SessionError, SessionEvent,
+    SessionStart,
 };
 pub use devices::{
     DeviceAction, Plan, Target, WorkspaceInput, may_readmit, reconcile, reconcile_with_left,

@@ -125,13 +125,10 @@ pub fn normalize_server_address(text: &str) -> Option<String> {
     let parts = split(text).filter(|p| !p.has_tail && !text.contains('@') && p.host.is_ascii())?;
     let loopback = is_loopback_host(parts.host);
     let (scheme, default_port) = match parts.scheme.as_deref() {
-        Some("wss" | "https") => ("wss", TLS_PORT),
-        Some("ws") if loopback => ("ws", LOOPBACK_PORT),
-        Some("http") if loopback => ("ws", LOOPBACK_PORT),
+        Some("ws" | "http") | None if loopback => ("ws", LOOPBACK_PORT),
+        Some("wss" | "https") | None => ("wss", TLS_PORT),
         Some("ws") => ("ws", PLAIN_PORT),
         Some("http") => ("http", PLAIN_PORT),
-        None if loopback => ("ws", LOOPBACK_PORT),
-        None => ("wss", TLS_PORT),
         Some(_) => return None,
     };
     let port = parts.port.unwrap_or(default_port);

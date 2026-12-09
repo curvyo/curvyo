@@ -1,13 +1,16 @@
 // Cooperative editing in the page (`specs/0092-cooperative-editing`, through a shared workspace
-// since `specs/0105`): the WebSocket transport and its 50 ms timer, the two settings, the device
+// since `specs/0105`): the socket transport and its 50 ms timer, the two settings, the device
 // keys from the host, and the Share tab's commands.
 // Every rule (when to connect, what is sent, what the tab says) is the wasm session's; this hook
 // carries bytes, time, entropy and keys across.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { addressTexts } from "@/hooks/useAddressChange";
 import type { EditorSession } from "@/hooks/useEditorSession";
-import { SyncTransport, type SocketLike } from "@/lib/syncTransport";
+import { plainAddressView } from "@/lib/plainAddressView";
+import { addressRefusal, normalizedAddress, relaySocketFor, openChecked, viewRefusal } from "@/lib/relaySocket";
+import { SyncTransport } from "@/lib/syncTransport";
 import { onWorkspaceLinkMoved } from "@/lib/workspaceLink";
 import { invoke } from "@/platform/host";
 import {
@@ -100,6 +103,12 @@ export interface CollaborationApi {
   name: string;
   /** Sets the server address; the refusal's sentence, or "" when it was taken. */
   setServer: (text: string) => string;
+  /** The rule's refusal for the stored address (a plain one from before the transport rule),
+   * "" when it may be dialled or none is set. */
+  serverRefusal: string;
+  /** Stores an address that already passed the rule and the same-cloud check ("Change
+   * address..."). */
+  replaceServer: (address: string) => void;
   /** Sets the name shown to others; the refusal's sentence, or "". */
   setName: (text: string) => string;
   reach: Reach;
@@ -210,7 +219,7 @@ export function useCollaboration(editor: EditorSession): CollaborationApi {
   const pendingRef = useRef<(() => void) | null>(null);
   const transportRef = useRef<SyncTransport | null>(null);
   transportRef.current ??= new SyncTransport(
-    (address) => new WebSocket(address) as unknown as SocketLike,
+    relaySocketFor,
     undefined,
     (session) => (session as unknown) === getSession(),
   );
@@ -303,11 +312,12 @@ export function useCollaboration(editor: EditorSession): CollaborationApi {
   /** One probe at a time; the address the shown answer is for. */
   const probingRef = useRef(false);
   const reachForRef = useRef("");
-  /** Opens a WebSocket to the server and closes it as soon as it opens, nothing sent (ADR 0044
+  /** Opens a socket to the server and closes it as soon as it opens, nothing sent (ADR 0044
    * decision 9); given up after 4 s. A repeat keeps the last answer shown until it has its own. */
   const checkServer = useCallback(() => {
     const address = normalize_server_address(server);
-    if (address === "") {
+    // A stored plain address is never dialled: no probe, no reach line (the notice says why).
+    if (address === "" || addressRefusal(address) !== "") {
       reachForRef.current = "";
       setReach("idle");
       return;
@@ -331,7 +341,13 @@ export function useCollaboration(editor: EditorSession): CollaborationApi {
       }
     };
     try {
-      const socket = new WebSocket(address);
+      // A plain address that is not on this computer is never dialled (R-SYS-014).
+      const opened = openChecked(address);
+      if (!opened.ok) {
+        settle("idle");
+        return;
+      }
+      const socket = opened.socket;
       const timeout = window.setTimeout(() => {
         socket.close();
         settle("unreachable");
@@ -350,14 +366,28 @@ export function useCollaboration(editor: EditorSession): CollaborationApi {
     }
   }, [server]);
 
+  // Render body: the module may not be loaded yet (`normalizedAddress`).
+  const normalStored = normalizedAddress(server);
+  const storedRefusal = normalStored === "" ? "" : viewRefusal(normalStored);
+
   const setServer = useCallback((text: string) => {
     const address = normalize_server_address(text);
     if (address === "") {
       return "Not a server address.";
     }
+    // A typed plain address is refused with the rule's text and stored nowhere (criterion 125).
+    const refusal = addressRefusal(address);
+    if (refusal !== "") {
+      return refusal;
+    }
     store(SERVER_KEY, address);
     setServerState(address);
     return "";
+  }, []);
+
+  const replaceServer = useCallback((address: string) => {
+    store(SERVER_KEY, address);
+    setServerState(address);
   }, []);
 
   const setName = useCallback(
@@ -423,11 +453,18 @@ export function useCollaboration(editor: EditorSession): CollaborationApi {
     pending?.();
   }, []);
 
+  // A workspace on a stored plain address shows "Address must change", never "offline".
+  const shownView = useMemo(
+    () => plainAddressView(view, viewRefusal, addressTexts().mustChangeShort),
+    [view],
+  );
   return {
-    view,
+    view: shownView,
     server,
     name,
     setServer,
+    serverRefusal: storedRefusal,
+    replaceServer,
     setName,
     reach,
     checkServer,

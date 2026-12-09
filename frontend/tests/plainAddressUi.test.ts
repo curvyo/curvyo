@@ -1,0 +1,502 @@
+// The slots of a stored plain address that `specs/yccg-cloud/ux-notes.md` 3.2 and 3.6 name beside
+// the notice: the state word S1 on the File tab header line, the pill and the device rows, Invite
+// person and the Sync switch greyed with R1, Add device and Back up with passkey greyed, and the
+// passkey restore that meets a plain record. Rendered on the server through the vite harness of
+// `acceptance_0116_tester.test.ts`, with the wasm module for the words.
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { after, before, test } from "node:test";
+
+type Server = {
+  ssrLoadModule(url: string): Promise<Record<string, unknown>>;
+  close(): Promise<void>;
+};
+// biome-ignore lint/suspicious/noExplicitAny: modules loaded by the bundler at run time
+type Loaded = any;
+
+const S1 = "Address must change";
+const T2 = "Not encrypted: this server's address must change";
+const R1 = "Use the server's wss:// address.";
+const T1 =
+  "Not encrypted: Curvyo uses ws:// and http:// only on this computer (localhost). Use the server's wss:// address.";
+const PLAIN = "ws://192.168.1.20:8787";
+
+let server: Server;
+let view: Loaded;
+let devicesApi: Loaded;
+let react: Loaded;
+let dom: Loaded;
+let tooltip: Loaded;
+
+before(async () => {
+  // The page's modules read the browser's `window` when they load; a bare one is enough here. The
+  // wasm module reads `crypto` through it.
+  const storage = { length: 0, key: () => null, getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
+  Object.defineProperty(globalThis, "window", {
+    value: {
+      location: { search: "", protocol: "http:", hostname: "localhost" },
+      crypto: globalThis.crypto,
+      localStorage: storage,
+      setTimeout: globalThis.setTimeout,
+      clearTimeout: globalThis.clearTimeout,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    },
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, "localStorage", { value: storage, configurable: true, writable: true });
+  const { createServer } = await import("vite");
+  server = (await createServer({
+    configFile: new URL("../vite.config.ts", import.meta.url).pathname,
+    server: { middlewareMode: true },
+    appType: "custom",
+    logLevel: "silent",
+  })) as unknown as Server;
+  const bindings = (await server.ssrLoadModule("/src/wasm-bindings/curvyo_editor_wasm.js")) as Loaded;
+  await bindings.default({
+    module_or_path: readFileSync(new URL("../src/wasm-bindings/curvyo_editor_wasm_bg.wasm", import.meta.url)),
+  });
+  view = await server.ssrLoadModule("/src/lib/plainAddressView.ts");
+  devicesApi = await server.ssrLoadModule("/src/lib/devicesApi.ts");
+  react = await import("react");
+  dom = await import("react-dom/server");
+  tooltip = await server.ssrLoadModule("/src/components/ui/tooltip.tsx");
+});
+
+after(async () => {
+  await server.close();
+});
+
+async function render(module: string, name: string, props: Record<string, unknown>): Promise<string> {
+  const loaded = await server.ssrLoadModule(module);
+  const element = react.createElement(
+    tooltip.TooltipProvider as never,
+    null,
+    react.createElement(loaded[name] as never, props as never),
+  );
+  return dom.renderToString(element as never).replaceAll("&#x27;", "'");
+}
+
+const refusal = (address: string) => (address.startsWith("ws://192.") ? "Not encrypted" : "");
+
+function shareView(server: string, over: Record<string, unknown> = {}) {
+  return {
+    shared: true,
+    live: true,
+    server,
+    serverShown: server,
+    state: "not-connected",
+    stateLine: "Not connected",
+    pillText: "",
+    pillName: "Collaboration",
+    subject: "",
+    online: true,
+    participants: [
+      { member: "a", label: "Anna", initials: "A", colour: 1, fingerprint: "1", self: true, online: true, admin: true, removable: false },
+      { member: "b", label: "Ben", initials: "B", colour: 2, fingerprint: "2", self: false, online: true, admin: false, removable: false },
+    ],
+    workspace: {
+      id: "w",
+      name: "Box job",
+      headerLine: "Shared, 2 people",
+      receiving: "Receiving 3 of 9",
+      openInWorkspace: true,
+      documentLine: "",
+      people: "2 people",
+      joining: false,
+    },
+    ...over,
+  };
+}
+
+test("a workspace on a stored plain address shows the state word, never offline, on header, pill and tab", () => {
+  const shown = view.plainAddressView(shareView(PLAIN), refusal, S1);
+  assert.equal(shown.workspace.headerLine, S1, "File tab header line");
+  assert.equal(shown.workspace.receiving, null);
+  assert.equal(shown.pillText, S1);
+  assert.equal(shown.pillName, "Collaboration, workspace Box job, address must change");
+  assert.equal(shown.stateLine, S1);
+  assert.equal(shown.state, view.ADDRESS_STATE);
+  assert.equal(shown.online, false);
+  assert.deepEqual(shown.participants.map((p: { online: boolean }) => p.online), [false, false], "all as last known: offline");
+});
+
+test("an encrypted or loopback workspace, or none, is left exactly as the session describes it", () => {
+  const encrypted = shareView("wss://relay.example:443");
+  assert.equal(view.plainAddressView(encrypted, refusal, S1), encrypted);
+  const none = { shared: false, live: false, subject: "", participants: [] };
+  assert.equal(view.plainAddressView(none, refusal, S1), none);
+  const joining = shareView(PLAIN, { workspace: { ...shareView(PLAIN).workspace, joining: true } });
+  assert.equal(view.plainAddressView(joining, refusal, S1), joining);
+});
+
+test("the pill says the state word with the cloud-off glyph and a name that says why", async () => {
+  const shown = view.plainAddressView(shareView(PLAIN), refusal, S1);
+  const html = await render("/src/components/CollaborationPill.tsx", "CollaborationPill", { view: shown, onOpen: () => undefined });
+  assert.match(html, /aria-label="Collaboration, workspace Box job, address must change"/);
+  assert.match(html, new RegExp(`<span>${S1}</span>`));
+  assert.match(html, /lucide-cloud-off/);
+  assert.doesNotMatch(html, /lucide-radio/);
+});
+
+function devicesView() {
+  return {
+    room: "r",
+    online: false,
+    removed: false,
+    count: "2 devices",
+    workspaces: [
+      { id: "w1", name: "Box job", on: true, left: false },
+      { id: "w2", name: "Poster", on: true, left: false },
+    ],
+    rows: [
+      {
+        member: "a",
+        label: "Laptop",
+        fingerprint: "AA",
+        own: true,
+        seen: "Offline, 3 waiting",
+        details: [
+          { name: "Box job", state: "Offline, 3 waiting" },
+          { name: "Poster", state: "In sync" },
+        ],
+      },
+      { member: "b", label: "Desk", fingerprint: "BB", own: false, seen: "Last seen 12:03", details: [{ name: "Box job", state: "Last seen 12:03" }] },
+    ],
+  };
+}
+
+test("the device rows: the own row's third line and its plain workspaces say the state word; other rows keep their last seen", () => {
+  const shown = devicesApi.plainDevicesView(devicesView(), true, ["w1"], S1);
+  const [own, other] = shown.rows;
+  assert.equal(own.seen, S1);
+  assert.deepEqual(own.details, [
+    { name: "Box job", state: S1 },
+    { name: "Poster", state: "In sync" },
+  ]);
+  assert.equal(other.seen, "Last seen 12:03");
+  assert.equal(other.details[0].state, "Last seen 12:03");
+  assert.ok(!JSON.stringify(shown).includes("Online"));
+});
+
+test("only a plain workspace is marked when the group's own address is encrypted", () => {
+  const shown = devicesApi.plainDevicesView(devicesView(), false, ["w2"], S1);
+  assert.equal(shown.rows[0].seen, "Offline, 3 waiting");
+  assert.equal(shown.rows[0].details[1].state, S1);
+  assert.equal(shown.rows[0].details[0].state, "Offline, 3 waiting");
+  const untouched = devicesView();
+  assert.equal(devicesApi.plainDevicesView(untouched, false, [], S1), untouched);
+  assert.equal(devicesApi.plainDevicesView(null, true, ["w1"], S1), null);
+});
+
+const noop = () => undefined;
+const address = { groupPlain: "", workspacePlain: "", plainWorkspaceIds: [], form: null, open: noop, cancel: noop, submit: noop };
+const formOf = (over: Record<string, unknown> = {}) => ({ scope: "group", old: PLAIN, usedBy: "Used by My devices.", checking: "", problem: "", text: "", retry: false, ...over });
+
+function workspaceProps(context: Record<string, boolean>, devicesOn: boolean) {
+  return {
+    name: "Box job",
+    view: shareView("wss://relay.example:443"),
+    collab: { invite: null, createInvite: () => "", clearInvite: noop },
+    invite: { desktop: true, serverSet: true, serverReachable: true, nameSet: true, serverPlain: false, workspacePlain: false, groupPlain: false, ...context },
+    others: [],
+    sync: { share: { kind: "idle" }, notAdded: [] },
+    devices: {
+      on: devicesOn,
+      switching: "",
+      failure: "",
+      otherNames: [],
+      switchOn: noop,
+      switchOff: () => "",
+      cancel: noop,
+      reconnect: noop,
+    },
+    participants: null,
+    onReturnFocus: noop,
+  };
+}
+
+test("on a stored plain workspace address Invite person and the Sync switch are greyed, with R1 under the switch", async () => {
+  const html = await render("/src/components/panel/WorkspaceShareBlock.tsx", "WorkspaceShareBlock", workspaceProps({ workspacePlain: true }, false));
+  const invite = html.match(/<button[^>]*>(?:(?!<\/button>).)*Invite person<\/button>/s)?.[0] ?? "";
+  assert.match(invite, /aria-disabled="true"/);
+  assert.match(invite, new RegExp(`aria-description="${R1}"`));
+  const toggle = html.match(/<button[^>]*aria-pressed[^>]*>/)?.[0] ?? "";
+  assert.match(toggle, /aria-disabled="true"/);
+  assert.ok(html.includes(`>${R1}</p>`), "the reason line under the switch");
+});
+
+test("on an encrypted workspace address neither is greyed for the address", async () => {
+  const html = await render("/src/components/panel/WorkspaceShareBlock.tsx", "WorkspaceShareBlock", workspaceProps({}, false));
+  assert.ok(!html.includes(R1));
+  const toggle = html.match(/<button[^>]*aria-pressed[^>]*>/)?.[0] ?? "";
+  assert.doesNotMatch(toggle, /aria-disabled="true"/);
+});
+
+function devicesFor(over: Record<string, unknown>) {
+  return {
+    view: devicesView(),
+    pairing: null,
+    deviceName: "Laptop",
+    browser: false,
+    justPaired: "",
+    decisions: [],
+    syncAlerts: [],
+    syncProgress: "",
+    pairReason: "",
+    browserLines: [],
+    address,
+    ...over,
+  };
+}
+
+test("My devices on a stored plain group address: the notice, Add device greyed with R1, the own row's state word", async () => {
+  const devices = devicesFor({
+    address: { ...address, groupPlain: PLAIN },
+    view: devicesApi.plainDevicesView(devicesView(), true, [], S1),
+  });
+  const html = await render("/src/components/panel/MyDevicesBlock.tsx", "MyDevicesBlock", {
+    devices,
+    server: "wss://relay.example:443",
+    reason: "",
+    onReturnFocus: noop,
+  });
+  assert.ok(html.includes(T2), "the notice");
+  assert.ok(html.includes(">Change address…<"), "with its one action");
+  const add = html.match(/<button[^>]*>(?:(?!<\/button>).)*Add device<\/button>/s)?.[0] ?? "";
+  assert.match(add, /aria-disabled="true"/);
+  assert.equal(html.split(`>${R1}</p>`).length - 1, 1, "the reason line under Add device, once");
+  assert.ok(html.includes(`>${S1}</p>`), "the own row's third line");
+});
+
+test("Back up with passkey is greyed with R1 on a plain group address, Remove backup is not", async () => {
+  const backup = (backedUp: boolean) => ({
+    backedUp,
+    busy: "",
+    message: null,
+    available: true,
+    backUp: noop,
+    remove: noop,
+    forget: noop,
+    restore: noop,
+    plainRestore: null,
+  });
+  const row = async (backedUp: boolean) =>
+    render("/src/components/panel/KeyBackupBlock.tsx", "KeyBackupRow", { backup: backup(backedUp), plainReason: R1, reasonId: "why" });
+  const off = await row(false);
+  const button = off.match(/<button[^>]*>/)?.[0] ?? "";
+  assert.match(button, /aria-disabled="true"/);
+  // Its reason is the line under Add device, tied by aria-describedby; the row does not repeat it.
+  assert.match(button, /aria-describedby="why"/);
+  assert.ok(!off.includes(R1), "the row shows no line of its own");
+  const on = await row(true);
+  assert.doesNotMatch(on.match(/<button[^>]*>/)?.[0] ?? "", /aria-disabled="true"|aria-describedby/);
+});
+
+test("a passkey restore that read a plain record shows T2 and the form, prefilled with the server it came from", async () => {
+  const restore = {
+    form: { scope: "group", old: PLAIN, usedBy: "Used by My devices.", checking: "", problem: "", text: "", retry: false },
+    initial: "cloud.lan",
+    submit: noop,
+    cancel: noop,
+  };
+  const html = await render("/src/components/panel/KeyBackupBlock.tsx", "PlainRestoreForm", {
+    backup: { plainRestore: restore },
+  });
+  assert.ok(html.includes(T2));
+  assert.ok(html.includes(`>${PLAIN}</p>`), "the old address");
+  assert.ok(html.includes("Used by My devices."));
+  assert.match(html, /<input[^>]*value="cloud.lan"/);
+  assert.ok(html.includes(">Cancel<") && html.includes(">Restore<"));
+  const none = await render("/src/components/panel/KeyBackupBlock.tsx", "PlainRestoreForm", { backup: { plainRestore: null } });
+  assert.equal(none, "");
+});
+
+test("the restore's same-cloud proof reads the backup record at the typed server", async () => {
+  const { backupProof } = (await server.ssrLoadModule("/src/lib/plainRestore.ts")) as Loaded;
+  const read = (room: string) => ({ kind: "read", identity: "", room, server: PLAIN, label: "" });
+  assert.equal(backupProof(read("r1"), "r1"), "same-cloud");
+  assert.equal(backupProof(read("r2"), "r1"), "not-held", "another cloud's record of another room");
+  assert.equal(backupProof({ kind: "refused-unknown", text: "" }, "r1"), "not-held", "an empty server");
+  assert.equal(backupProof({ kind: "failed", text: "" }, "r1"), "unanswered");
+  assert.equal(backupProof(null, "r1"), "unanswered");
+});
+
+test("the Change address form is an inline form box with its old address cut in the middle and the full text in a tooltip", async () => {
+  const long = `ws://${"a".repeat(30)}.cloud.example.org:8787`;
+  const html = await render("/src/components/panel/ChangeAddressForm.tsx", "ChangeAddressForm", {
+    form: formOf({ old: long }),
+    address,
+  });
+  assert.match(html, /role="group"[^>]*aria-label="Change address"/);
+  assert.match(html, /rounded-\[5px\]/, "the box surface of the inline forms");
+  assert.match(html, /border:1px solid color-mix/, "its 1 px border");
+  assert.ok(html.includes(`title="${long}"`), "the full address as the tooltip");
+  assert.ok(html.includes("\u2026") && !html.includes(`>${long}<`), "cut in the middle, not shown whole");
+  assert.ok(html.includes("ws://aaaa") && html.includes("org:8787"), "start and end stay readable");
+});
+
+test("Try again after unreachable and timed out, not after the other problems", async () => {
+  const withProblem = async (problem: string, retry: boolean) =>
+    render("/src/components/panel/ChangeAddressForm.tsx", "ChangeAddressForm", {
+      form: formOf({ problem, retry }),
+      address,
+    });
+  const unreachable = await withProblem("Cannot reach cloud.lan. Nothing was changed.", true);
+  assert.match(unreachable, /aria-label="Try again"/);
+  const notHeld = await withProblem("This server does not hold your devices.", false);
+  assert.doesNotMatch(notHeld, /Try again/);
+  const { canRetry } = (await server.ssrLoadModule("/src/hooks/useAddressChange.ts")) as Loaded;
+  for (const [problem, yes] of [
+    ["unreachable", true],
+    ["timed-out", true],
+    ["not-held", false],
+    ["not-curvyo", false],
+    ["removed", false],
+    ["plain", false],
+    ["write-refused", false],
+  ] as const) {
+    assert.equal(canRetry(problem), yes, problem);
+  }
+});
+
+test("the focus after the form closes: the button after Cancel, the own row after a change", async () => {
+  const { focusAfterForm } = (await server.ssrLoadModule("/src/lib/changeFocus.ts")) as Loaded;
+  assert.equal(focusAfterForm(true, false, true), "change-button", "Escape and Cancel");
+  assert.equal(focusAfterForm(true, false, false), "own-row", "a change that went through removed the notice");
+  assert.equal(focusAfterForm(true, true, true), "", "still open");
+  assert.equal(focusAfterForm(false, false, true), "", "never opened");
+});
+
+test("long addresses are cut in the middle only when they are long", async () => {
+  const { cutMiddle } = (await server.ssrLoadModule("/src/lib/cutMiddle.ts")) as Loaded;
+  assert.equal(cutMiddle("ws://192.168.1.20:8787"), "ws://192.168.1.20:8787");
+  const cut = cutMiddle(`wss://${"x".repeat(80)}.example.org:8443`);
+  assert.equal([...cut].length, 36);
+  assert.ok(cut.startsWith("wss://xx") && cut.endsWith("org:8443") && cut.includes("\u2026"));
+});
+
+test("the plain-address notice cuts a long address in the middle with the full text as tooltip", async () => {
+  const long = `ws://${"b".repeat(60)}.lan:8787`;
+  const html = await render("/src/components/panel/PlainAddressNotice.tsx", "PlainAddressNotice", {
+    scope: "group",
+    address,
+    shown: long,
+  });
+  assert.ok(html.includes(`title="${long}"`));
+  assert.ok(!html.includes(`>${long}<`) && html.includes("\u2026"));
+});
+
+test("Connect for a device code is greyed with R1 while the tab's server is plain", async () => {
+  const joiner = async (plainServer: boolean) =>
+    render("/src/components/panel/PairingBlocks.tsx", "JoinerBlock", {
+      devices: { ...devicesFor({}), plainServer, setDeviceName: noop, joinDevices: noop, cancelPairing: noop, syncedFolder: { path: "", refusal: "" }, browser: true },
+      view: null,
+      server: PLAIN,
+      code: "ABCD-EFGH",
+      onClose: noop,
+    });
+  const plain = await joiner(true);
+  const connect = plain.match(/<button[^>]*>(?:(?!<\/button>).)*Connect<\/button>/s)?.[0] ?? "";
+  assert.match(connect, /aria-disabled="true"/);
+  assert.ok(plain.includes(`>${R1}</p>`), "the reason line");
+  const good = await joiner(false);
+  const ok = good.match(/<button[^>]*>(?:(?!<\/button>).)*Connect<\/button>/s)?.[0] ?? "";
+  assert.doesNotMatch(ok, /aria-disabled="true"/);
+});
+
+test("the needs-tls reason is for an https page with a loopback ws:// address only", async () => {
+  const { needsTls } = (await server.ssrLoadModule("/src/hooks/useDevices.ts")) as Loaded;
+  assert.equal(needsTls(false, "ws://localhost:8787", "https:"), true);
+  assert.equal(needsTls(false, "ws://localhost:8787", "http:"), false, "http://localhost opens ws://localhost");
+  assert.equal(needsTls(false, "wss://cloud.lan:443", "https:"), false);
+  assert.equal(needsTls(true, "ws://localhost:8787", "https:"), false, "the desktop has no mixed content");
+});
+
+test("the Server field shows the display form with the stored form as tooltip, and the reach line is absent under a refusal", async () => {
+  const { SettingField } = (await server.ssrLoadModule("/src/components/panel/ShareSettingField.tsx")) as Loaded;
+  const { viewShown } = (await server.ssrLoadModule("/src/lib/relaySocket.ts")) as Loaded;
+  // The page's own "loaded" flag: the bindings were initialised by hand in `before`.
+  await ((await server.ssrLoadModule("/src/lib/editorSession.ts")) as Loaded).wasmReady();
+  const below = react.createElement("p", null, "Cannot reach cloud.lan.");
+  const field = (props: Record<string, unknown>) =>
+    dom
+      .renderToString(
+        react.createElement(
+          tooltip.TooltipProvider as never,
+          null,
+          react.createElement(SettingField, { label: "Server", onCommit: () => "", below, ...props }),
+        ),
+      )
+      .replaceAll("&#x27;", "'");
+  // Shown, typed back, gives the same address (ux-notes 2.1).
+  assert.equal(viewShown("wss://cloud.lan:443"), "cloud.lan");
+  assert.equal(viewShown("wss://cloud.lan:8443"), "cloud.lan:8443");
+  assert.equal(viewShown("ws://localhost:8787"), "localhost:8787");
+  assert.equal(viewShown(PLAIN), PLAIN);
+  const shown = field({ value: "cloud.lan", title: "wss://cloud.lan:443" });
+  assert.match(shown, /value="cloud.lan"/);
+  assert.match(shown.match(/<input[^>]*>/)?.[0] ?? "", /data-state="closed"/, "the full form is the field's tooltip");
+  assert.doesNotMatch(shown, /<input[^>]*\stitle=/, "not a native title");
+  assert.doesNotMatch(field({ value: "cloud.lan" }).match(/<input[^>]*>/)?.[0] ?? "", /data-state/, "no tooltip without a longer form");
+  assert.ok(shown.includes("Cannot reach cloud.lan."), "no refusal: the reach line stands under the field");
+  const refused = field({ value: "cloud.lan", standing: T1 });
+  assert.ok(refused.includes(T1));
+  assert.ok(!refused.includes("Cannot reach"), "a refusal under the field: no reach line");
+});
+
+test("the Join field's refusal is tied to the field", async () => {
+  const html = await render("/src/components/panel/ShareInviteJoin.tsx", "JoinEntry", {
+    collab: { name: "Ann", view: { join: { phase: "refused", text: "That link has expired." } } },
+    devices: undefined,
+    server: "wss://cloud.lan:443",
+  });
+  const id = html.match(/aria-describedby="([^"]+)"/)?.[1] ?? "";
+  assert.notEqual(id, "");
+  assert.match(html, new RegExp(`<p id="${id}"[^>]*role="alert"`));
+});
+
+test("the Share tab's Server field holds the shown form of the stored address, the full form as its tooltip", async () => {
+  await ((await server.ssrLoadModule("/src/lib/editorSession.ts")) as Loaded).wasmReady();
+  const tab = (await server.ssrLoadModule("/src/components/panel/ShareTab.tsx")) as Loaded;
+  const collabFor = (stored: string, over: Record<string, unknown> = {}) => ({
+    view: { shared: false, live: false, subject: "Not shared", participants: [] },
+    server: stored,
+    name: "Ann",
+    setServer: () => "",
+    serverRefusal: "",
+    replaceServer: noop,
+    setName: () => "",
+    reach: "idle",
+    checkServer: noop,
+    reconnect: noop,
+    leave: noop,
+    invite: null,
+    createInvite: () => "",
+    clearInvite: noop,
+    remove: () => "",
+    passphrase: null,
+    submitPassphrase: noop,
+    deviceKeys: async () => null,
+    drive: noop,
+    ...over,
+  });
+  const html = async (stored: string, over: Record<string, unknown> = {}) =>
+    render("/src/components/panel/ShareTab.tsx", "ShareTab", {
+      collab: collabFor(stored, over),
+      onReturnFocus: noop,
+      desktop: true,
+      makeWorkspace: { browser: true },
+      visible: false,
+      membership: { ended: null },
+    });
+  assert.ok(tab.ShareTab);
+  const good = await html("wss://cloud.lan:443");
+  assert.match(good, /value="cloud.lan"/);
+  assert.match(good.match(/<input[^>]*value="cloud.lan"[^>]*>/)?.[0] ?? "", /data-state="closed"/, "tooltip with the stored form");
+  const lan = await html(PLAIN, { serverRefusal: T1 });
+  assert.match(lan, /value="ws:\/\/192.168.1.20:8787"/, "a stored plain address is shown in full");
+  assert.ok(lan.includes(T1));
+});

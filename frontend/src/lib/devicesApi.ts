@@ -1,6 +1,7 @@
 // What the page's My devices hook gives the Share tab (`specs/0096-own-devices-sync`): the
 // block's view as the group session describes it, the pairing view, and the actions.
 
+import type { AddressChangeApi } from "@/hooks/useAddressChange";
 import type { CopyDecision, OfferedWorkspace } from "@/hooks/useSyncedWorkspaces";
 import type { LibrarySyncView } from "@/lib/librarySyncView";
 import type { FontFamily } from "@/lib/textText";
@@ -101,6 +102,8 @@ export interface SyncedFolder {
 }
 
 export interface DevicesApi {
+  /** The stored plain address's notice and "Change address..." (R-SYS-014, ADR 7xv5). */
+  address: AddressChangeApi;
   /** The group, or `null` while this device is in none. */
   view: DevicesView | null;
   /** The pairing attempt on screen and which side this device is. */
@@ -171,6 +174,8 @@ export interface DevicesApi {
   /** Why this device cannot pair now beyond the server's reason ("" when it can): another tab
    * runs this browser's device, or a browser without a group cannot start one. */
   pairReason: string;
+  /** The tab's Server setting is a stored plain address: what would dial it is greyed with R1. */
+  plainServer: boolean;
   /** The browser's own-row lines: the loss sentence, persistence, the storage it holds. */
   browserLines: string[];
   /** The per-user libraries' sync (`specs/0116-library-sync`). */
@@ -197,4 +202,34 @@ export function syncedHeader(
   return mine.size > 0 && allMine && view.online && !view.workspace?.receiving
     ? devices_synced_header(view.participants.length)
     : undefined;
+}
+
+/**
+ * My devices as the rows show them while an address is plain (`specs/yccg-cloud/ux-notes.md`
+ * 3.2): the own row's third line is S1 when the group's own address is plain, and the own row's
+ * detail line of each synced workspace on a plain address is S1. Other rows keep their last-seen
+ * lines (the group is never dialled, so none reads "Online").
+ */
+export function plainDevicesView(
+  view: DevicesView | null,
+  groupPlain: boolean,
+  plainWorkspaceIds: string[],
+  short: string,
+): DevicesView | null {
+  if (!view || view.removed || (!groupPlain && plainWorkspaceIds.length === 0)) {
+    return view;
+  }
+  const plainNames = new Set(view.workspaces.filter((w) => plainWorkspaceIds.includes(w.id)).map((w) => w.name));
+  return {
+    ...view,
+    rows: view.rows.map((row) =>
+      row.own
+        ? {
+            ...row,
+            seen: groupPlain ? short : row.seen,
+            details: row.details?.map((d) => (plainNames.has(d.name) ? { ...d, state: short } : d)),
+          }
+        : row,
+    ),
+  };
 }

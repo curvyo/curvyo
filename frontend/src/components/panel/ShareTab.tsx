@@ -5,10 +5,12 @@ import { MUTED } from "@/components/panel/devicesUi";
 import { EndedBlock } from "@/components/panel/EndedBlock";
 import { AdminChangeLine, MembershipNotices } from "@/components/panel/MembershipNotices";
 import { MyDevicesBlock } from "@/components/panel/MyDevicesBlock";
+import { PlainAddressNotice } from "@/components/panel/PlainAddressNotice";
 import { ParticipantList } from "@/components/panel/ParticipantList";
 import { InviteBlock, JoinEntry } from "@/components/panel/ShareInviteJoin";
 import { SettingField } from "@/components/panel/ShareSettingField";
 import { InvitePersonButton, TryAgain, WorkspaceShareBlock, inviteBlocker } from "@/components/panel/WorkspaceShareBlock";
+import { addressTexts } from "@/hooks/useAddressChange";
 import type { CollaborationApi } from "@/hooks/useCollaboration";
 import type { DevicesApi } from "@/hooks/useDevices";
 import type { MakeWorkspaceApi } from "@/hooks/useMakeWorkspace";
@@ -16,10 +18,9 @@ import type { MembershipApi } from "@/hooks/useMembership";
 import type { WorkspaceSyncApi } from "@/hooks/useWorkspaceSync";
 import { myDeviceIds } from "@/lib/devicesApi";
 import { frozenWarning } from "@/lib/frozenWarning";
+import { normalizedAddress, viewShown } from "@/lib/relaySocket";
 import {
   membership_you_left_line,
-  normalize_server_address,
-  server_shown,
   sharing_make_workspace_confirm,
   sharing_word,
 } from "@/wasm-bindings/curvyo_editor_wasm.js";
@@ -103,7 +104,9 @@ function MakeWorkspaceBlock({ make }: { make: MakeWorkspaceApi }) {
 export function ShareTab({ collab, onReturnFocus, workspace, desktop, makeWorkspace, visible, devices, membership }: ShareTabProps) {
   const { view } = collab;
   const workspaceView = view.workspace ?? null;
-  const server = normalize_server_address(collab.server);
+  // A render body: the module may not be loaded yet.
+  const server = normalizedAddress(collab.server);
+  const serverText = server === "" ? collab.server : viewShown(server);
   const { checkServer } = collab;
   const ended = membership.ended;
   // While the tab is shown with a server set and no link, the reachability line re-checks every
@@ -121,7 +124,9 @@ export function ShareTab({ collab, onReturnFocus, workspace, desktop, makeWorksp
   const serverReason =
     server === ""
       ? "Set a server address."
-      : collab.reach === "unreachable"
+      : collab.serverRefusal !== ""
+        ? addressTexts().useWss
+        : collab.reach === "unreachable"
         ? "Cannot reach the server."
         : collab.name === ""
           ? "Enter a name."
@@ -131,7 +136,17 @@ export function ShareTab({ collab, onReturnFocus, workspace, desktop, makeWorksp
   const others = view.participants.filter((p) => !p.self && !myDevices.has(p.member)).map((p) => p.label);
   const participantList =
     view.participants.length > 0 ? <ParticipantList view={view} myDevices={myDevices} membership={membership} /> : null;
-  const notices = <MembershipNotices view={view} membership={membership} />;
+  // A stored plain address is a standing state of the workspace block, above the people.
+  const plainNotice =
+    devices && devices.address.workspacePlain !== "" ? (
+      <PlainAddressNotice scope="workspace" address={devices.address} shown={devices.address.workspacePlain} />
+    ) : null;
+  const notices = (
+    <>
+      {plainNotice}
+      <MembershipNotices view={view} membership={membership} />
+    </>
+  );
   // A workspace the maker left from every device: the switch says so (ux-notes 5.4).
   const workspaceId = workspaceView?.id ?? "";
   const leftLine =
@@ -144,7 +159,7 @@ export function ShareTab({ collab, onReturnFocus, workspace, desktop, makeWorksp
       : collab.reach === "reachable"
         ? "Connected"
         : collab.reach === "unreachable"
-          ? `Cannot reach ${server_shown(server)}.`
+          ? `Cannot reach ${viewShown(server)}.`
           : "";
   const paired = devices?.view != null && !devices.view.removed;
   const inviteContext = {
@@ -152,6 +167,9 @@ export function ShareTab({ collab, onReturnFocus, workspace, desktop, makeWorksp
     serverSet: server !== "",
     serverReachable: collab.reach !== "unreachable",
     nameSet: collab.name !== "",
+    serverPlain: collab.serverRefusal !== "",
+    workspacePlain: (devices?.address.workspacePlain ?? "") !== "",
+    groupPlain: (devices?.address.groupPlain ?? "") !== "",
   };
   return (
     <div className="flex flex-col gap-3">
@@ -165,29 +183,36 @@ export function ShareTab({ collab, onReturnFocus, workspace, desktop, makeWorksp
         ) : (
           <>
             <SettingField
-              key={collab.server}
+              key={serverText}
               label="Server"
-              value={collab.server}
+              // The shown form of ux-notes 2.1: what is shown, typed back, gives the same address;
+              // the full stored form is the tooltip.
+              value={serverText}
+              title={server}
               placeholder="Server address"
               onCommit={collab.setServer}
+              standing={collab.serverRefusal}
+              // The reachability line is absent while the field shows a refusal (ux-notes 3.1).
+              below={
+                reachLine ? (
+                  <div className="flex items-center gap-2">
+                    <p role="status" aria-live="polite" className={`${MUTED} min-w-0 flex-1`}>
+                      {reachLine}
+                    </p>
+                    {collab.reach === "unreachable" ? (
+                      <TryAgain
+                        onPress={() => {
+                          // Checks the server again and retries every waiting link at once.
+                          collab.checkServer();
+                          collab.reconnect();
+                          devices?.retryNow();
+                        }}
+                      />
+                    ) : null}
+                  </div>
+                ) : null
+              }
             />
-            {reachLine ? (
-              <div className="flex items-center gap-2">
-                <p role="status" aria-live="polite" className={`${MUTED} min-w-0 flex-1`}>
-                  {reachLine}
-                </p>
-                {collab.reach === "unreachable" ? (
-                  <TryAgain
-                    onPress={() => {
-                      // Checks the server again and retries every waiting link at once.
-                      collab.checkServer();
-                      collab.reconnect();
-                      devices?.retryNow();
-                    }}
-                  />
-                ) : null}
-              </div>
-            ) : null}
           </>
         )}
         <SettingField

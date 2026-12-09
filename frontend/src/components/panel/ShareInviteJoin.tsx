@@ -4,7 +4,7 @@
 
 import { Check, Copy, FolderOpen, LogIn, UserPlus, X } from "lucide-react";
 import { GLYPH } from "@/components/ui/looks";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { APPLY, BUTTON, FIELD, MUTED } from "@/components/panel/devicesUi";
 import { JoinerBlock } from "@/components/panel/PairingBlocks";
@@ -13,7 +13,7 @@ import type { CollaborationApi } from "@/hooks/useCollaboration";
 import type { DevicesApi } from "@/hooks/useDevices";
 import type { WorkspaceSyncApi } from "@/hooks/useWorkspaceSync";
 import { formatPairCode, pairCodeComplete } from "@/lib/pairCode";
-import { invite_link_kind, sharing_word } from "@/wasm-bindings/curvyo_editor_wasm.js";
+import { invite_link_kind, invite_link_refusal, sharing_word } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { Button } from "@/components/ui/button";
 import { AlertLine } from "@/components/ui/notice";
 
@@ -147,6 +147,7 @@ export function JoinEntry({
 }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
+  const refusalId = useId();
   const join = collab.view.join;
   const phase = join?.phase ?? "";
   const busy = phase === "connecting" || phase === "waiting" || phase === "downloading";
@@ -174,10 +175,14 @@ export function JoinEntry({
       setOpen(false);
     }
   }
+  // An invite link with a plain address is refused on parse, before any byte (R-SYS-014).
+  const plainLink = invite_link_refusal(trimmed);
   const refusal =
     phase === "refused"
       ? (join?.text ?? "")
-      : kind === "document"
+      : plainLink !== ""
+        ? plainLink
+        : kind === "document"
         ? sharing_word("document-link")
         : kind === "workspace" && !workspace
           ? sharing_word("desktop-link")
@@ -223,6 +228,7 @@ export function JoinEntry({
             className={`${FIELD} font-mono text-xs`}
             value={text}
             aria-invalid={refusal !== ""}
+            aria-describedby={refusal !== "" ? refusalId : undefined}
             readOnly={busy}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
@@ -235,7 +241,7 @@ export function JoinEntry({
         </label>
       )}
       {refusal ? (
-        <AlertLine>
+        <AlertLine id={refusalId}>
           {refusal}
         </AlertLine>
       ) : null}

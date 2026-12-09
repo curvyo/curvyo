@@ -5,6 +5,7 @@ import { FolderOpen, KeyRound, Plug, RefreshCw, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { FIELD, MUTED, SURFACE } from "@/components/panel/devicesUi";
+import { addressTexts } from "@/hooks/useAddressChange";
 import type { DevicesApi, PairingView } from "@/hooks/useDevices";
 import { formatPairCode, pairCodeComplete } from "@/lib/pairCode";
 import {
@@ -148,7 +149,10 @@ export function JoinerBlock({
   const waiting = view !== null && view.phase !== "failed";
   const problem = view?.phase === "failed" ? (view.problem ?? "") : "";
   const locked = problem === "locked";
-  const reason = locked
+  // The tab's server is a stored plain address: Connect is greyed with R1 (ux-notes 3.1, 3.5).
+  const reason = devices.plainServer
+    ? addressTexts().useWss
+    : locked
     ? ""
     : !pairCodeComplete(code)
       ? "Enter the code."

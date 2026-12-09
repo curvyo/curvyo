@@ -58,6 +58,12 @@ impl WasmSession {
         self.session.sync_network_back(millis(now));
     }
 
+    /// Moves the shared workspace's link to `server` after the same-cloud check; `false` for a
+    /// plain address or when there is no workspace link; it connects there at once.
+    pub fn set_workspace_server(&mut self, server: &str, now: f64) -> bool {
+        self.session.set_workspace_server(server, millis(now))
+    }
+
     /// The transport's timer, every 50 ms.
     pub fn sync_tick(&mut self, now: f64) {
         // The link's clock: a frame only when it moved the document (an idle shared document,

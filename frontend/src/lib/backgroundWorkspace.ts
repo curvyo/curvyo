@@ -7,7 +7,8 @@ import { BackgroundWriterLink, type WriterItem, type WriterResponse, sendLocal }
 import { answerBytes } from "@/lib/binaryArgs";
 import { mintPeerId, wasmReady } from "@/lib/editorSession";
 import { type DiskStep, type DocumentPlace, type SharedScan, parseDiskPlan, parsePlace } from "@/lib/sharedTree";
-import { SyncTransport, type SocketLike } from "@/lib/syncTransport";
+import { relaySocketFor } from "@/lib/relaySocket";
+import { SyncTransport } from "@/lib/syncTransport";
 import { invoke } from "@/platform/host";
 import { type GroupFacts, isSwitchOff, parseEnded } from "@/lib/endedRecord";
 import { WasmSession, devices_no_longer_synced_notice } from "@/wasm-bindings/curvyo_editor_wasm.js";
@@ -225,13 +226,17 @@ export class BackgroundWorkspace {
     this.session = session;
     this.host = host;
     this.joining = joining;
-    this.transport = new SyncTransport(
-      (address) => new WebSocket(address) as unknown as SocketLike,
-      undefined,
-      () => !this.stopped,
-    );
+    this.transport = new SyncTransport(relaySocketFor, undefined, () => !this.stopped);
     this.transport.attach(session);
     this.transport.drain();
+  }
+
+  /** "Change address..." moved this workspace to `address` (already checked and proven): the
+   * session connects there at once. */
+  moveServer(address: string): boolean {
+    const moved = this.session.set_workspace_server(address, Date.now());
+    this.transport.drain();
+    return moved;
   }
 
   /** Whether the room admitted the session (`connected`), it gave up (`not-connected`), or

@@ -1,4 +1,4 @@
-// The WebSocket of a shared document or workspace (ADR 0031 decision 2): it opens, sends, receives and closes
+// The socket of a shared document or workspace (ADR 0031 decision 2): it opens, sends, receives and closes
 // when the wasm session says so, and hands the clock to it. It holds no protocol logic; every
 // decision (when to connect, what to send, when to give up) is the session's.
 
@@ -14,7 +14,7 @@ export interface SyncSessionPort {
   sync_network_back(now: number): void;
 }
 
-/** The parts of a `WebSocket` the transport uses. */
+/** The parts of a relay socket the transport uses. */
 export interface SocketLike {
   binaryType: string;
   onopen: ((event: unknown) => void) | null;

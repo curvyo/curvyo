@@ -276,6 +276,12 @@ impl WasmDeviceGroup {
         .map(|glue| Self { glue })
     }
 
+    /// Moves the group to `server` after the same-cloud check and connects there at once;
+    /// `false` for a plain address.
+    pub fn set_server(&mut self, server: &str, now: f64) -> bool {
+        self.glue.set_server(server, millis(now))
+    }
+
     /// The group room as hex.
     #[must_use]
     pub fn room(&self) -> String {

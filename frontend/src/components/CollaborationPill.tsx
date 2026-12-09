@@ -3,6 +3,7 @@ import { CloudOff, Radio, RefreshCw } from "lucide-react";
 import { AvatarDisc } from "@/components/panel/ParticipantDisc";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { ShareView } from "@/hooks/useCollaboration";
+import { ADDRESS_STATE } from "@/lib/plainAddressView";
 
 /**
  * The collaboration pill (`specs/0092-cooperative-editing` UX notes §3): at the canvas's bottom
@@ -16,7 +17,7 @@ export function CollaborationPill({ view, onOpen }: { view: ShareView; onOpen: (
   const online = view.participants.filter((p) => p.online);
   const shown = online.slice(0, 4);
   const state = view.state ?? "";
-  const Glyph = state === "connected" ? Radio : state === "offline" || state === "not-connected" ? CloudOff : RefreshCw;
+  const Glyph = state === "connected" ? Radio : state === "offline" || state === "not-connected" || state === ADDRESS_STATE ? CloudOff : RefreshCw;
   const tooltip = view.participants
     .map((p) => (p.self ? `${p.label} (this device)` : p.label))
     .join("\n");
