@@ -118,6 +118,8 @@ mod acceptance_0044_tester;
 mod acceptance_0045_restyle_tester;
 #[path = "acceptance_0045_tester.rs"]
 mod acceptance_0045_tester;
+#[path = "acceptance_0046_stage2.rs"]
+mod acceptance_0046_stage2;
 #[path = "acceptance_0046_tester.rs"]
 mod acceptance_0046_tester;
 #[path = "acceptance_0047_part_a_tester.rs"]

@@ -174,13 +174,20 @@ pub(crate) fn take_pending_open(state: tauri::State<AppState>) -> Option<OpenPay
 /// the open project changes here: [`confirm_project_opened`] does that once the page has parsed
 /// the bytes.
 ///
-/// `kind` chooses the filters (`specs/0024-svg-import-export` criterion 1): `"open"` lists
-/// projects and SVG drawings, then all files; anything else (the Template button) projects only.
-/// The page decides by the content what the file is.
+/// `kind` chooses the filters: `"open"` and `"template"` (`specs/0046-document-shapes` criterion
+/// 19, stage 2) list projects and SVG drawings, then all files (`specs/0024-svg-import-export`
+/// criterion 1); anything else projects only. The page decides by the content what the file is.
 #[tauri::command]
 #[allow(clippy::unused_async)] // async keeps the blocking dialog off the main thread
 pub(crate) async fn pick_project(app: AppHandle, kind: Option<String>) -> Option<OpenPayload> {
     let dialog = match kind.as_deref() {
+        Some("template") => parented(
+            &app,
+            app.dialog()
+                .file()
+                .add_filter(OPEN_FILTER_NAME, &[PROJECT_EXTENSION, SVG_EXTENSION])
+                .add_filter("All files", &["*"]),
+        ),
         Some("open") => parented(
             &app,
             app.dialog()
