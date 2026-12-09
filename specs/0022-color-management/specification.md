@@ -1,6 +1,6 @@
 # Color management: palettes, thread palettes, colour history, other colour models
 
-Status: In progress, per slice (honest state, 2026-12-09):
+Status: Done (PR #660), built in slices 1, 2 and R1 to R10; per slice (state 2026-12-09):
 - Slices 1 and 2 (criteria 1 to 40): Built on `story/color-management`, PR pending (`Done (PR #n)` is set in the PR). They were Ready on 2026-12-08 and stay as the record of what was built.
 - **Rescope of 2026-12-09 (customer answers to Frage 1 to 15), slices R1 to R9, criteria 41 to 82: Ready (2026-12-09).** ADRs 1v1w, 09q8, pbzb, 92ty, r5pn (and the rescope section of `adrs.md`) and the UX notes U20 to U31 exist; the ADRs are Proposed and are accepted with the PR (persistence, sync, document model: `needs-customer`). The slices stand on the defaults of Frage 16 to 22 and Frage 23 (the 224 px block height U21 assumes); none of those blocks a build.
 - **Slice R10 (criteria 83 to 89): Ready (2026-12-09).** The `spike/moxcms-cmyk` passed with amendments (ADR p9z7 decisions 6 and 8, criterion 88 and the architect's PO note 10 aligned); its UX notes (U29) exist.
