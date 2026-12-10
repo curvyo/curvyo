@@ -63,7 +63,7 @@ lyon = "1"
 # Pinned exactly: a polygon boolean engine whose rare defects would ruin a workpiece, so every
 # update is a reviewed PR that reruns the boolean fixtures and property tests
 # (specs/0016-boolean-operations/adrs.md).
-i_overlay = { version = "=9.2.1", default-features = false }
+i_overlay = { version = "=9.3.0", default-features = false }
 # Pinned exactly (ADR 0020 §2): the text engine turns hostile font bytes into outlines that become
 # cuts, inside a wasm module that cannot catch a panic. An update is a reviewed PR that reruns the
 # text-core tests and the hostile-input property test. `harfrust` is MIT; `skrifa` MIT OR Apache-2.0.
