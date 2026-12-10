@@ -288,6 +288,31 @@ fn ac13_unsupported_content_is_left_out() {
     assert!(style.fill.gradient.is_some());
 }
 
+/// Criterion 152: a kern at the end of its range comes back from Curvyo's own export (its `dx`
+/// rounded to 6 decimals, just past the range) as the same one text, held at the range end.
+#[test]
+fn ac152_a_kern_rounded_past_its_range_stays_one_text() {
+    let import = open("text_kern_rounded_past_range.svg");
+    let all = leaves(&import.nodes);
+    assert_eq!(all.len(), 1, "one text object, not a split");
+    let DrawingNode::Text { text, .. } = all[0] else {
+        panic!("not a text")
+    };
+    assert_eq!(text.string, "yes To\nLT LT");
+    // The first character of the second line, after the line break.
+    let (_, line_two) = text
+        .chars
+        .entries()
+        .iter()
+        .find(|(at, _)| *at == 7)
+        .unwrap();
+    assert!(
+        (line_two.kern_x - 1.0).abs() < 1e-9,
+        "held at the range end: {}",
+        line_two.kern_x
+    );
+}
+
 #[test]
 fn ac3_import_is_centred_and_layers_become_groups() {
     let drawing = curvyo_svg_core::read_svg(&bytes("layers.svg")).unwrap();

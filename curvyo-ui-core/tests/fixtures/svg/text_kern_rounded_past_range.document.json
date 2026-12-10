@@ -1,0 +1,150 @@
+{
+  "assets": [],
+  "background": {
+    "color": [
+      232,
+      232,
+      235
+    ],
+    "opacity": 1.0,
+    "paint": "solid"
+  },
+  "display_unit": "mm",
+  "leaves": 1,
+  "nodes": [
+    {
+      "Group": {
+        "children": [
+          {
+            "Text": {
+              "registers": {
+                "locked": false,
+                "name": null,
+                "opacity": 1.0,
+                "visible": true
+              },
+              "text": {
+                "chars": [
+                  [
+                    0,
+                    {
+                      "kern_x": 0.11738487131028372,
+                      "kern_y": -0.10837338097319989,
+                      "rotation": 14.999999999999998
+                    }
+                  ],
+                  [
+                    1,
+                    {
+                      "kern_x": 0.005240512399039179,
+                      "kern_y": -0.006509930250292059,
+                      "rotation": 14.999999999999998
+                    }
+                  ],
+                  [
+                    2,
+                    {
+                      "kern_x": 0.001999780011997467,
+                      "kern_y": 0.01518983725068151,
+                      "rotation": 14.999999999999998
+                    }
+                  ],
+                  [
+                    3,
+                    {
+                      "kern_x": 0.005687686008150443,
+                      "kern_y": 0.04320226438830185,
+                      "rotation": 14.999999999999998
+                    }
+                  ],
+                  [
+                    4,
+                    {
+                      "kern_x": -0.007012215626486037,
+                      "kern_y": -0.05326306568420784,
+                      "rotation": 14.999999999999998
+                    }
+                  ],
+                  [
+                    5,
+                    {
+                      "kern_x": 0.09873983193049896,
+                      "kern_y": -0.014203484182455428,
+                      "rotation": 14.999999999999998
+                    }
+                  ],
+                  [
+                    7,
+                    {
+                      "kern_x": 1.0,
+                      "kern_y": 0.039591630925373995,
+                      "rotation": 0.0
+                    }
+                  ]
+                ],
+                "font": {
+                  "face_hash": "08df266400933d3178d081a45f94a08814c3e55b4b7dd2e0ff69cb1329f13ab6",
+                  "face_index": 0,
+                  "family": "Source Sans 3",
+                  "style": "Regular"
+                },
+                "placement": [
+                  1.0,
+                  0.0,
+                  0.0,
+                  1.0,
+                  110.595224,
+                  30.0
+                ],
+                "size": 7.5266816,
+                "string": "yes To\nLT LT",
+                "style": {
+                  "fill": {
+                    "color": {
+                      "b": 0,
+                      "g": 0,
+                      "r": 0
+                    },
+                    "enabled": true,
+                    "opacity": 1.0
+                  },
+                  "stroke": {
+                    "cap": "butt",
+                    "color": {
+                      "b": 0,
+                      "g": 0,
+                      "r": 0
+                    },
+                    "dash": [],
+                    "enabled": false,
+                    "join": "miter",
+                    "markers": {
+                      "end": "none",
+                      "mid": "none",
+                      "mid_count": 1,
+                      "mid_place": "spaced",
+                      "start": "none"
+                    },
+                    "opacity": 1.0,
+                    "width": 0.25
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "layer": true,
+        "registers": {
+          "locked": false,
+          "name": "Texts",
+          "opacity": 1.0,
+          "visible": true
+        }
+      }
+    }
+  ],
+  "page": [
+    210.0,
+    297.0
+  ]
+}
