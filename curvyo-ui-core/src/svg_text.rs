@@ -24,6 +24,23 @@ use crate::svg_text_layout::{
 /// The smallest kern written, mm: below it the file's own rounding.
 const KERN_SNAP_MM: f64 = 5e-4;
 
+/// The end of `range` that `factor` lies past by at most `rounding` (a kern written at the end
+/// of its range and rounded by the file); `None` inside the range or further out.
+fn range_end_within(
+    factor: f64,
+    range: &std::ops::RangeInclusive<f64>,
+    rounding: f64,
+) -> Option<f64> {
+    let (low, high) = (*range.start(), *range.end());
+    if factor > high && factor - high <= rounding {
+        Some(high)
+    } else if factor < low && low - factor <= rounding {
+        Some(low)
+    } else {
+        None
+    }
+}
+
 /// One text object made from an imported text.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct TextPiece {
@@ -430,10 +447,22 @@ impl Context<'_, '_> {
             }
             // A kern below half a micron is the rounding of the file's numbers: none.
             let snap = |mm: f64| if mm.abs() < KERN_SNAP_MM { 0.0 } else { mm };
-            let (kern_along, kern_across) = (snap(along - previous.0), snap(across - previous.1));
+            let (mut kern_along, mut kern_across) =
+                (snap(along - previous.0), snap(across - previous.1));
+            let mut kern_x = kern_along / size;
+            let mut kern_y = -kern_across / size;
+            // A kern past its range by no more than that rounding is one written at the range's
+            // end (criterion 152): held there, not split off.
+            let rounding = KERN_SNAP_MM / size;
+            if let Some(end) = range_end_within(kern_x, &KERN_X_FACTORS, rounding) {
+                kern_x = end;
+                kern_along = end * size;
+            }
+            if let Some(end) = range_end_within(kern_y, &KERN_Y_FACTORS, rounding) {
+                kern_y = end;
+                kern_across = -end * size;
+            }
             previous = (previous.0 + kern_along, previous.1 + kern_across);
-            let kern_x = kern_along / size;
-            let kern_y = -kern_across / size;
             let out_of_range =
                 !KERN_X_FACTORS.contains(&kern_x) || !KERN_Y_FACTORS.contains(&kern_y);
             if out_of_range && k > 0 && !self.justify {

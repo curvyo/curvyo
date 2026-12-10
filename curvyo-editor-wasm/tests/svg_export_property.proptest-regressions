@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 011c91d43f087c167b5cbd39265388b568354cd7110152fb5bd42b62a685ed5a # shrinks to d = RandomDocument { texts: [RandomText { face: 0, size: 3.0, at: (20.0, 30.0), anchor: 0, mode: 0, upright: false, letter: None, word: None, lines: ["AV"], dx: [], rotate: [], turn: Some(77.12438281698616) }], images: [], stroked: [], sketch: None }
+cc 60e18f983c5e7068acb00acbbf0245406c708904314518028f6b52bfb569e83b # shrinks to d = RandomDocument { texts: [RandomText { face: 0, size: 11.473586299987359, at: (141.11464784617223, 30.0), anchor: 2, mode: 0, upright: false, letter: None, word: None, lines: ["yes To", "LT LT"], dx: [], rotate: [15.0], turn: None }], images: [], stroked: [], sketch: None }
