@@ -43,6 +43,10 @@ pub(super) fn edit_laser(
     key: &str,
     text: &str,
 ) -> Result<(MachineProfile, Option<String>), String> {
+    if let Some(edit) = super::heads::edit_heads(&mut p.values.heads, key, text) {
+        edit?;
+        return Ok((p, None));
+    }
     let v = &mut p.values;
     let notice = match key {
         "width" | "height" => {

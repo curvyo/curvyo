@@ -429,7 +429,7 @@ fn adr0036_record_round_trips_byte_for_byte_and_follows_the_canonical_shape() {
     assert!(
         // Record format 7 since `specs/0150`.
         // Record format 8 since `specs/0118` 2d (adrs P7).
-        text.starts_with("{\n  \"format_version\": 9,\n  \"id\": "),
+        text.starts_with("{\n  \"format_version\": 10,\n  \"id\": "),
         "{text}"
     );
     let order = [
@@ -454,6 +454,8 @@ fn adr0036_record_round_trips_byte_for_byte_and_follows_the_canonical_shape() {
         "\"focus_pulse\"",
         "\"focus_pulse_power_permille\"",
         "\"focus_pulse_length_ms\"",
+        // The heads of record format 10 (`qg91`), after the read marks.
+        "\"heads\"",
         "\"connection\"",
         // `fixture_sets` replaces `fixtures` in record format 5 (`0113`, ADR 0060 §1).
         "\"fixture_sets\"",
@@ -1011,8 +1013,8 @@ fn ac13_a_newer_record_is_skipped_with_its_own_count() {
     let p = user(1, "From the future");
     let newer = record_with(&p, |m| {
         // Format 7 is current since `0150`; 8 is newer.
-        // Format 8 is current since `0118` 2d (adrs P7); 9 is newer.
-        m.insert("format_version".into(), json!(10));
+        // Format 10 is current since `qg91` (heads); 11 is newer.
+        m.insert("format_version".into(), json!(11));
         m.insert("new_thing".into(), json!(true));
     });
     assert_eq!(
@@ -1120,8 +1122,8 @@ fn ac13_a_skipped_newer_record_is_never_overwritten_by_save_as_profile() {
     let p = user(1, "From the future");
     let newer = record_with(&p, |m| {
         // Format 7 is current since `0150`; 8 is newer.
-        // Format 8 is current since `0118` 2d (adrs P7); 9 is newer.
-        m.insert("format_version".into(), json!(10));
+        // Format 10 is current since `qg91` (heads); 11 is newer.
+        m.insert("format_version".into(), json!(11));
     });
     let mut lib = MachineProfiles::load(&[(record_file_name(&p.id), newer)]);
     let write = lib.add(p.clone());
@@ -1198,6 +1200,8 @@ fn ac15_a_record_holds_no_project_content() {
             "focus_pulse_length_ms",
             "focus_pulse_power_permille",
             "format_version",
+            // The heads of record format 10 (`qg91`): the machine's modules.
+            "heads",
             "id",
             "kind",
             "laser_mode",

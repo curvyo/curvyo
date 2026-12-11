@@ -431,7 +431,8 @@ fn machine_input(copy: &ActiveCopy) -> MachineInput {
             .id
             .clone()
             .unwrap_or_else(|| GENERIC_LASER_ID.to_owned()),
-        values: profile.values.clone(),
+        // The job runs with the active head's feed limit (`specs/qg91-machine-heads` adrs H3).
+        values: profile.effective(),
         bed: copy.page,
         damaged: copy.read.output_format_damaged,
     }

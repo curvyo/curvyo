@@ -84,6 +84,7 @@ mod machine_profile;
 mod machine_profile_copy;
 mod machine_profile_file;
 mod machine_profile_fixtures;
+mod machine_profile_heads;
 mod machine_profile_pulse;
 mod machine_profile_read;
 mod machine_profile_sets;
@@ -391,6 +392,7 @@ pub use machine_profile_copy::{
 pub use machine_profile_file::{
     MAX_RECORD_BYTES, RecordError, read_choice, read_record, write_choice, write_record,
 };
+pub use machine_profile_heads::{Head, HeadError, MAX_HEADS, OpticalPower, add_head};
 pub use machine_profile_pulse::{clamp_pulse_length, clamp_pulse_power};
 pub use machine_profile_read::{ReadField, ReadOutcome, ReadValues, take_read};
 pub use machine_profile_sets::{

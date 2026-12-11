@@ -93,8 +93,9 @@ fn a_format_8_record_with_the_focus_pulse_keys_reads_and_writes_back_unchanged()
     let profile = read(&text).unwrap();
     assert_eq!(
         write_record(&profile),
-        text.replacen("\"format_version\": 8", "\"format_version\": 9", 1),
-        "a format 8 record is written back as format 9, otherwise byte for byte"
+        text.replacen("\"format_version\": 8", "\"format_version\": 10", 1)
+            .replacen("  \"connection\"", "  \"heads\": [],\n  \"connection\"", 1),
+        "a format 8 record is written back as format 10 with no heads, otherwise byte for byte"
     );
 }
 

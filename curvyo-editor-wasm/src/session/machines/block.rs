@@ -56,6 +56,8 @@ impl Session {
             "state": state,
             "profiles": profiles,
             "workAreas": self.work_area_rows(),
+            // `specs/qg91-machine-heads` criterion 3: the Head pick under the profile row.
+            "heads": self.head_pick_view(),
             "workAreaName": self.work_area_name(),
             "workAreaNotice": self.work_area_notice(),
             // `specs/0160` criterion 97: the Fabric pick under the Work area pick.

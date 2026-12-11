@@ -6,6 +6,7 @@ mod block;
 mod connection;
 mod edit;
 mod fields;
+mod heads;
 mod hidden;
 #[cfg(test)]
 mod hidden_tests;
@@ -168,6 +169,10 @@ pub struct MachineRowView {
     /// lines on a built-in; absent elsewhere, an HPGL plotter included.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tools: Option<Vec<MachineFieldView>>,
+    /// The Heads section of a maker's laser (`specs/qg91-machine-heads`); absent on a built-in
+    /// and on every other family.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub heads: Option<heads::HeadsView>,
     /// The Motion group of a maker's laser (`specs/0174` UX 1): Rapid and Acceleration with the
     /// state of each value; plain lines on a built-in, `None` elsewhere.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -403,6 +408,8 @@ impl Session {
                         }),
                         work_areas: None,
                         tools: None,
+                        heads: (!builtin)
+                            .then(|| heads::heads_view(&p.values.heads, p.values.max_feed.get())),
                         motion: Some(fields::motion_view(p, builtin)),
                     }
                 })
@@ -426,6 +433,7 @@ impl Session {
                         connection: plotter_connection(p, builtin),
                         work_areas: Some(work_area_views(&p.values.work_areas)),
                         tools: fields::plotter_tools(&p.values, builtin),
+                        heads: None,
                         motion: None,
                     }
                 })
@@ -449,6 +457,7 @@ impl Session {
                         connection: None,
                         work_areas: Some(work_area_views(&p.values.work_areas)),
                         tools: None,
+                        heads: None,
                         motion: None,
                     }
                 })
@@ -468,6 +477,7 @@ impl Session {
                         connection: cnc_connection(p, builtin),
                         work_areas: None,
                         tools: None,
+                        heads: None,
                         motion: None,
                     }
                 })

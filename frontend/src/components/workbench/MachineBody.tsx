@@ -12,6 +12,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { ConnectorGroup } from "@/components/workbench/ConnectorGroup";
 import { ConnectorFind } from "@/components/workbench/ConnectorFind";
 import { ConnectorProgram } from "@/components/workbench/ConnectorProgram";
+import { HeadsGroup } from "@/components/workbench/HeadsGroup";
 import { MaintenanceGroup } from "@/components/workbench/MaintenanceGroup";
 import { MachineSizeOffer } from "@/components/workbench/MachineSizeOffer";
 import { MotionGroup } from "@/components/workbench/MotionGroup";
@@ -505,6 +506,10 @@ export function MachineBody({
           ) : null}
         </div>
       ))}
+      {row.heads ? (
+        // `specs/qg91-machine-heads` UX 1.1: after the field lines, where a plotter has its work areas.
+        <HeadsGroup row={row} heads={row.heads} workbenches={workbenches} onReturnFocus={onReturnFocus} arm={arm} />
+      ) : null}
       {row.workAreas ? (
         <WorkAreasGroup row={row} areas={row.workAreas} workbenches={workbenches} onReturnFocus={onReturnFocus} arm={arm} />
       ) : null}

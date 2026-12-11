@@ -1186,7 +1186,19 @@ impl DocumentVersion {
 /// reads as its default, a damaged value as its default with a notice; nothing is rewritten on
 /// read. A V-carve's `go_deeper` (slice 12) shipped under 108 and is not part of this number.
 /// Goldens (in `curvyo-editor-wasm`): `cnc_page_v109.curvyo`, `cnc_page_damaged_v109.curvyo`.
-pub const CURRENT_FORMAT_VERSION: u32 = 109;
+///
+/// Version 110 (`specs/qg91-machine-heads` slice 1, `adrs.md` H2; **the number is the next free
+/// one at merge**): a laser page's `mfg_profile` may hold `heads` (one atomic list of
+/// `{ id, name, optical_power_w?, max_feed_mm_per_min? }`, at most 16, written only when not empty)
+/// and `active_head` (a head id, written only with heads, absent is the first head); the label
+/// `pick_head` is a step. A build that stops at 109 rewrites the whole `mfg_profile` map from its
+/// type on a field edit and would drop both keys silently (ADR 0065 §4), so this build's files are
+/// refused there by version; a file of 109 or lower opens with no heads and exports byte for byte
+/// as before, and nothing is written on open. A head that does not read is skipped or reads its
+/// value empty and is counted, an `active_head` that names no head reads as the first; nothing is
+/// rewritten on read. Goldens (in `curvyo-document-core`): `laser_heads_v110.curvyo`,
+/// `laser_heads_damaged_v110.curvyo`.
+pub const CURRENT_FORMAT_VERSION: u32 = 110;
 
 /// How many decoded container values a document's Loro state keeps for reads (Loro's default is
 /// 2048). A project of 26 000 nodes has more containers than that, and a read of every object

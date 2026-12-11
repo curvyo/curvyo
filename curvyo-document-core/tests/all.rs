@@ -315,6 +315,8 @@ mod images;
 mod join_split_outline_records;
 #[path = "laser_burn_format.rs"]
 mod laser_burn_format;
+#[path = "laser_heads_format.rs"]
+mod laser_heads_format;
 #[path = "laser_output_format.rs"]
 mod laser_output_format;
 #[path = "laser_path_options_format.rs"]

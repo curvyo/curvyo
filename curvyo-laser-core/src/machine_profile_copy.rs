@@ -13,6 +13,7 @@ use crate::machine_profile::{
     Acceleration, DefaultNumbers, FeedRate, FocusPulse, GENERIC_LASER_ID, MachineProfile,
     OriginCorner, OutputFormat, PowerValue, ProfileValues, PulseMs, PulsePermille, is_valid_name,
 };
+use crate::machine_profile_heads::{heads_value, read_heads_lenient};
 use crate::material::PowerPercent;
 
 const ID: &str = "id";
@@ -33,6 +34,8 @@ const RAPID_X: &str = "rapid_x_mm_min";
 const RAPID_Y: &str = "rapid_y_mm_min";
 const ACCELERATION_X: &str = "acceleration_x_mm_s2";
 const ACCELERATION_Y: &str = "acceleration_y_mm_s2";
+const HEADS: &str = "heads";
+const ACTIVE_HEAD: &str = "active_head";
 
 /// The notice of a copy whose stored name was damaged (criterion 12).
 pub const DAMAGED_NAME_NOTICE: &str = "Name was damaged, showing Generic laser";
@@ -46,16 +49,44 @@ pub struct ProfileCopy {
     pub id: Option<String>,
     /// The copied values.
     pub values: ProfileValues,
+    /// The id of the head the page picked (`specs/qg91-machine-heads` H2); `None` is the first
+    /// head. A page choice like the fixture pick: "Differs from profile" never compares it.
+    pub active_head: Option<String>,
 }
 
 impl ProfileCopy {
-    /// The copy of `profile`.
+    /// The copy of `profile`, the first head active.
     #[must_use]
     pub fn of(profile: &MachineProfile) -> Self {
         Self {
             id: Some(profile.id.clone()),
             values: profile.values.clone(),
+            active_head: None,
         }
+    }
+
+    /// The copy of `profile` that keeps the head `earlier` picked while its id is still in the
+    /// list, else the first head (Reset and Update pages, criterion 8).
+    #[must_use]
+    pub fn of_keeping(profile: &MachineProfile, earlier: &Self) -> Self {
+        let mut copy = Self::of(profile);
+        copy.active_head = earlier
+            .active_head
+            .clone()
+            .filter(|id| copy.values.heads.iter().any(|head| head.id == *id));
+        copy
+    }
+
+    /// The head on the machine: the pick, else the first head; `None` without heads.
+    #[must_use]
+    pub fn active(&self) -> Option<&crate::machine_profile_heads::Head> {
+        self.values.active_head(self.active_head.as_deref())
+    }
+
+    /// The values a job of this page runs with: the active head's feed limit (adrs H3).
+    #[must_use]
+    pub fn effective(&self) -> ProfileValues {
+        self.values.effective(self.active_head.as_deref())
     }
 }
 
@@ -74,6 +105,9 @@ pub struct CopyRead {
     /// How many of the three focus pulse keys are present but unreadable, so they read their
     /// defaults (a damaged switch reads off; `specs/0118` adrs P7).
     pub focus_pulse_damaged: usize,
+    /// How many head values are unreadable: a head dropped, a power or feed read as empty, a
+    /// list that is no list, a pick that names no head (it reads as the first head).
+    pub heads_damaged: usize,
 }
 
 impl CopyRead {
@@ -85,6 +119,7 @@ impl CopyRead {
             + usize::from(self.air_assist_damaged)
             + usize::from(self.output_format_damaged)
             + self.focus_pulse_damaged
+            + self.heads_damaged
     }
 }
 
@@ -101,11 +136,13 @@ pub fn read_copy(stored: Option<&StoredParams>, legacy_name: Option<&str>) -> Co
             copy: ProfileCopy {
                 id: Some(GENERIC_LASER_ID.to_owned()),
                 values,
+                active_head: None,
             },
             name_damaged: false,
             air_assist_damaged: false,
             output_format_damaged: false,
             focus_pulse_damaged: 0,
+            heads_damaged: 0,
         };
     };
     let defaults = ProfileValues::default();
@@ -116,6 +153,9 @@ pub fn read_copy(stored: Option<&StoredParams>, legacy_name: Option<&str>) -> Co
             value.as_str().and_then(OutputFormat::parse)
         });
     let (focus_pulse, focus_pulse_damaged) = read_focus_pulse(stored);
+    let (heads, heads_damaged) = stored
+        .get(HEADS)
+        .map_or((Vec::new(), 0), read_heads_lenient);
     let name = stored
         .get(NAME)
         .and_then(Value::as_str)
@@ -165,16 +205,26 @@ pub fn read_copy(stored: Option<&StoredParams>, legacy_name: Option<&str>) -> Co
         rapid_y: whole(stored.get(RAPID_Y)).and_then(FeedRate::new),
         acceleration_x: whole(stored.get(ACCELERATION_X)).and_then(Acceleration::new),
         acceleration_y: whole(stored.get(ACCELERATION_Y)).and_then(Acceleration::new),
+        heads,
     };
+    let active = stored.get(ACTIVE_HEAD);
+    let active_head = active
+        .and_then(Value::as_str)
+        .filter(|id| values.heads.iter().any(|head| head.id == *id))
+        .map(str::to_owned);
+    // A pick with no heads is ignored; one that names no head reads as the first, counted.
+    let pick_damaged = active.is_some() && active_head.is_none() && !values.heads.is_empty();
     CopyRead {
         copy: ProfileCopy {
             id: stored.get(ID).and_then(Value::as_str).map(str::to_owned),
             values,
+            active_head,
         },
         name_damaged: name.is_none(),
         air_assist_damaged: stored.contains_key(AIR_ASSIST) && air_assist.is_none(),
         output_format_damaged: stored.contains_key(OUTPUT_FORMAT) && output_format.is_none(),
         focus_pulse_damaged,
+        heads_damaged: heads_damaged + usize::from(pick_damaged),
     }
 }
 
@@ -259,6 +309,14 @@ pub fn write_copy(copy: &ProfileCopy) -> StoredParams {
     ] {
         if let Some(value) = value {
             map.insert(key.to_owned(), Value::from(value));
+        }
+    }
+    // Written only with heads, so a page of a machine without heads stores what it stored before
+    // (criterion 10).
+    if !v.heads.is_empty() {
+        map.insert(HEADS.to_owned(), heads_value(&v.heads));
+        if let Some(active) = &copy.active_head {
+            map.insert(ACTIVE_HEAD.to_owned(), Value::from(active.as_str()));
         }
     }
     map

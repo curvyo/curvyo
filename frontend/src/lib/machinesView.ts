@@ -48,6 +48,24 @@ export interface MachineWorkArea {
   height: string;
 }
 
+/** One head of a laser machine (`specs/qg91-machine-heads`): the numbers as the fields show
+ * them, empty for none. */
+export interface MachineHead {
+  id: string;
+  name: string;
+  /** The optical power in W. */
+  power: string;
+  /** The head's own max feed in mm/min; empty is the machine's. */
+  max_feed: string;
+}
+
+/** The Heads section of a maker's laser. */
+export interface MachineHeads {
+  /** The machine's max feed, what an empty head feed stands for. */
+  machine_feed: string;
+  rows: MachineHead[];
+}
+
 /** One machine row. */
 export interface MachineRow {
   id: string;
@@ -66,6 +84,8 @@ export interface MachineRow {
   tools: MachineField[] | null;
   /** A laser's Motion group; absent elsewhere. */
   motion?: MachineMotion;
+  /** A maker's laser's Heads section; absent on a built-in and elsewhere. */
+  heads?: MachineHeads;
 }
 
 /** One family's section. */
@@ -135,6 +155,9 @@ export interface MachinePicker {
   fabric?: FabricPick | null;
   /** The Material pick of a CNC page (`specs/0161` criterion 64); absent or `null` elsewhere. */
   cncMaterial?: { value: string; names: string[] } | null;
+  /** The Head pick of a laser page whose machine copy has heads (`specs/qg91-machine-heads`
+   * criterion 3); absent or `null` otherwise. */
+  heads?: HeadPick | null;
   /** The CNC materials of that pick, each with its id (`specs/hhhm-cnc-materials` criterion 4). */
   cncMaterials?: {
     valueKey: string;
@@ -145,6 +168,12 @@ export interface MachinePicker {
   cncSafeRange?: { value: number; line: string; window: string | null } | null;
   /** The Stock switch of a CNC page and its fields while on (`specs/0161` criterion 124). */
   cncStock?: CncStock | null;
+}
+
+/** The Head pick of a page: the active head's name and every head with what it sets. */
+export interface HeadPick {
+  name: string;
+  rows: { id: string; name: string; detail: string; chosen: boolean }[];
 }
 
 /** A CNC page's stock (`specs/0161` `ux-notes.md` 26.1): the switch and, while on, each field with
@@ -217,6 +246,16 @@ function asTools(value: unknown): MachineField[] | null {
   return fields.some((f) => f === null) ? null : (fields as MachineField[]);
 }
 
+function asHeads(value: unknown): MachineHeads | undefined {
+  if (!isObject(value) || typeof value.machine_feed !== "string" || !Array.isArray(value.rows)) return undefined;
+  const rows = value.rows.filter(
+    (h): h is MachineHead =>
+      isObject(h) && typeof h.id === "string" && typeof h.name === "string" && typeof h.power === "string" && typeof h.max_feed === "string",
+  );
+  if (rows.length !== value.rows.length) return undefined;
+  return { machine_feed: value.machine_feed, rows: rows.map(({ id, name, power, max_feed }) => ({ id, name, power, max_feed })) };
+}
+
 function asRow(value: unknown): MachineRow | null {
   if (!isObject(value) || !Array.isArray(value.fields)) return null;
   const { id, name, line2, builtin } = value;
@@ -235,6 +274,7 @@ function asRow(value: unknown): MachineRow | null {
     connection: asConnection(value.connection),
     workAreas: asWorkAreas(value.work_areas),
     tools: asTools(value.tools),
+    ...(asHeads(value.heads) ? { heads: asHeads(value.heads) } : {}),
   };
 }
 

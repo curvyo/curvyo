@@ -774,7 +774,7 @@ fn ac8_save_as_of_an_unknown_id_does_not_overwrite_a_skipped_newer_record() {
     let mut newer: Value = serde_json::from_str(&write_record(&p)).unwrap();
     // Format 7 is current since `0150`; 8 is newer.
     // Format 8 is current since `0118` 2d (adrs P7); 9 is newer.
-    newer["format_version"] = json!(10);
+    newer["format_version"] = json!(11);
     let mut disk = Disk::new();
     disk.insert(record_file_name(&p.id), newer.to_string());
     let mut s = open_laser(&bytes, &disk);
@@ -1040,7 +1040,7 @@ fn ac13_damaged_records_are_skipped_counted_in_the_tab_and_never_written() {
     disk.insert(record_file_name(&id(2)), "{ nope".to_owned());
     disk.insert(record_file_name(&id(3)), "[]".to_owned());
     let mut newer: Value = serde_json::from_str(&write_record(&k40(4))).unwrap();
-    newer["format_version"] = json!(10);
+    newer["format_version"] = json!(11);
     disk.insert(record_file_name(&id(4)), newer.to_string());
     disk.insert("readme.txt".to_owned(), "hello".to_owned());
     let original = disk.clone();

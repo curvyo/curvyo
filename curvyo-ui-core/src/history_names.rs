@@ -204,6 +204,8 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("focus_pulse_off", "Edit focus pulse"),
     ("edit_pulse_power", "Edit pulse power"),
     ("edit_pulse_length", "Edit pulse length"),
+    // `specs/qg91-machine-heads` ux-notes 6.
+    ("pick_head", "Change head"),
     ("set_fixture_material", "Pick fixture material"),
     ("set_start_machine_origin", "Start: Machine origin"),
     ("set_start_head_position", "Start: Head position"),

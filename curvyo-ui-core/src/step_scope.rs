@@ -255,6 +255,8 @@ pub const FREE_STEPS: &[&str] = &[
     "focus_pulse_off",
     "edit_pulse_power",
     "edit_pulse_length",
+    // `specs/qg91-machine-heads`: the page picks its head.
+    "pick_head",
     "set_user_origin",
     "type_user_origin",
     "export_job",

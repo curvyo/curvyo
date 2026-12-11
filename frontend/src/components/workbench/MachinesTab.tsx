@@ -101,6 +101,17 @@ export function MachineGroup({
           </button>
         </Tooltip>
       </div>
+      {picker.heads ? (
+        // `specs/qg91-machine-heads` UX 2.1: the Head pick under the profile row, one step "Change head".
+        <InlinePickList
+          label={`Head: ${picker.heads.name}`}
+          className={PICK}
+          rows={picker.heads.rows.map((h) => ({ id: h.id, name: h.name, detail: h.detail }))}
+          onPick={(id) => {
+            if (workbenches.output.pickHead(id)) onReturnFocus();
+          }}
+        />
+      ) : null}
       {picker.workAreas ? (
         <InlinePickList
           label={`Work area: ${picker.workAreaName ?? ""}`}

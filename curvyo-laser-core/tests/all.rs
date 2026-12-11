@@ -95,6 +95,8 @@ mod laser_optimise_0174;
 mod laser_output_goldens;
 #[path = "lbrn2_read.rs"]
 mod lbrn2_read;
+#[path = "machine_heads_qg91.rs"]
+mod machine_heads_qg91;
 #[path = "machine_profile_records.rs"]
 mod machine_profile_records;
 #[path = "machine_size_offer_0131.rs"]

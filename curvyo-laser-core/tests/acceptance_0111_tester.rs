@@ -334,7 +334,7 @@ fn c22_an_older_record_reads_off_and_a_write_upgrades_to_4() {
     let written: Value = serde_json::from_str(&write_record(&p)).unwrap();
     // Record format 7 since `0150`.
     // Record format 8 since `0118` 2d (adrs P7).
-    assert_eq!(written["format_version"], 9);
+    assert_eq!(written["format_version"], 10);
     assert_eq!(written["motorised_z"], false, "always written");
 }
 
@@ -351,7 +351,7 @@ fn c22_the_key_in_a_format_3_record_damages_it_and_format_5_is_newer() {
     let v: Value = serde_json::from_str(&text).unwrap();
     // Format 8 is newer since `0150`.
     // Format 9 is newer since `0118` 2d (adrs P8).
-    assert_eq!(v["format_version"], 10);
+    assert_eq!(v["format_version"], 11);
     assert_eq!(
         read_record(&file_name_of(&text), &text).unwrap_err(),
         RecordError::Newer

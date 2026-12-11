@@ -68,6 +68,9 @@ pub const EDIT_PULSE_POWER_COMMIT_LABEL: &str = "edit_pulse_power";
 /// The label of an edit of the copy's pulse length (`specs/0118` 35 a).
 pub const EDIT_PULSE_LENGTH_COMMIT_LABEL: &str = "edit_pulse_length";
 
+/// The label of the page picking another head of its machine (`specs/qg91-machine-heads`).
+pub const PICK_HEAD_COMMIT_LABEL: &str = "pick_head";
+
 /// The label of the copy and page taking the size the controller reports (`specs/0131`).
 pub const USE_MACHINE_SIZE_COMMIT_LABEL: &str = "use_machine_size";
 
@@ -115,6 +118,8 @@ pub enum ProfileChange {
     EditPulsePower,
     /// The Pulse length field.
     EditPulseLength,
+    /// The Head pick of the Machine group (`specs/qg91-machine-heads` criterion 6).
+    PickHead,
 }
 
 impl ProfileChange {
@@ -141,6 +146,7 @@ impl ProfileChange {
             Self::FocusPulse { on: false } => FOCUS_PULSE_OFF_COMMIT_LABEL,
             Self::EditPulsePower => EDIT_PULSE_POWER_COMMIT_LABEL,
             Self::EditPulseLength => EDIT_PULSE_LENGTH_COMMIT_LABEL,
+            Self::PickHead => PICK_HEAD_COMMIT_LABEL,
         }
     }
 }
