@@ -73,6 +73,7 @@ impl Socket {
         let (reply, mut number) = oneshot::channel();
         hub.handle(ToHub::Open {
             outgoing: queue.clone(),
+            source: curvyo_sync_core::Source([0; 16]),
             reply,
         })
         .unwrap();
@@ -292,4 +293,70 @@ fn a_read_only_disk_nacks_pushes_and_serves_reads() {
             .iter()
             .any(|f| matches!(f, RelayFrame::Record { seq: 2, .. }))
     );
+}
+
+/// Architect review B3: when the log on disk is shorter than the store's memory (the rename or
+/// the sync of an earlier write failed half-way), the append is refused instead of extending the
+/// file with zeros, the room is read back from its files, the writer is told `Nack{store}`, the
+/// next push is stored at the right place and the directory opens again after a restart.
+#[test]
+fn a_store_behind_its_memory_is_read_back_and_opens_again() {
+    use curvyo_sync_core::NackReason;
+    let dir = tempfile::tempdir().unwrap();
+    let admin = identity();
+    let mut hub = new_hub(dir.path());
+    let mut a = Socket::open(&mut hub);
+    a.admit(&mut hub, &admin, ROOM, 0);
+    a.send(
+        &mut hub,
+        &ClientFrame::Keyring {
+            entry: genesis(&admin, ROOM),
+        },
+    );
+    let push = |client_id, n| ClientFrame::Push {
+        client_id,
+        kind: RecordKind::Update,
+        envelope: sealed(EnvelopeKind::Update, None, n, 100),
+    };
+    a.send(&mut hub, &push(1, 1));
+    let log = dir.path().join(crate::store::room_hex(ROOM)).join("log");
+    let one = std::fs::metadata(&log).unwrap().len();
+    a.send(&mut hub, &push(2, 2));
+    a.drain(&mut hub);
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&log)
+        .unwrap()
+        .set_len(one)
+        .unwrap();
+    a.send(&mut hub, &push(3, 3));
+    assert_eq!(
+        a.drain(&mut hub),
+        vec![RelayFrame::Nack {
+            client_id: 3,
+            reason: NackReason::Store
+        }]
+    );
+    assert_eq!(
+        std::fs::metadata(&log).unwrap().len(),
+        one,
+        "no zeros appended"
+    );
+    assert_eq!(hub.relay.room(&ROOM).unwrap().head_seq(), 1);
+    a.send(&mut hub, &push(3, 3));
+    assert!(a.drain(&mut hub).contains(&RelayFrame::Ack {
+        client_id: 3,
+        seq: 2
+    }));
+    drop(hub);
+    let mut hub = new_hub(dir.path());
+    assert_eq!(hub.relay.room(&ROOM).unwrap().head_seq(), 2);
+    let mut b = Socket::open(&mut hub);
+    b.admit(&mut hub, &admin, ROOM, 0);
+    let served = b.drain(&mut hub);
+    let expected = sealed(EnvelopeKind::Update, None, 3, 100);
+    assert!(served.iter().any(|f| matches!(
+        f,
+        RelayFrame::Record { seq: 2, envelope, .. } if *envelope == expected
+    )));
 }

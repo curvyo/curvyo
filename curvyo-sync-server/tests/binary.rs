@@ -271,3 +271,40 @@ fn no_hop_encrypted_externally_key_exists() {
         }
     }
 }
+
+/// Criteria 1, 100 and 129 (plan task A8): the listen address set in the settings file is used
+/// as it is, a wildcard one included, with no refusal and no warning; the start prints the listen
+/// address, the version and that no public URL is set.
+#[test]
+fn a_listen_address_from_the_settings_file_is_used_as_is() {
+    let data = tempfile::tempdir().unwrap();
+    let file = data.path().join("cloud.toml");
+    std::fs::write(&file, "listen = \"0.0.0.0:0\"\n").unwrap();
+    let data_path = data.path().join("data");
+    let (mut child, mut stdout, addr) = spawn(
+        &[
+            "--config",
+            file.to_str().unwrap(),
+            "--data",
+            data_path.to_str().unwrap(),
+        ],
+        &[],
+    );
+    assert!(addr.starts_with("0.0.0.0:"), "{addr}");
+    let mut lines = Vec::new();
+    while lines.len() < 2 {
+        let mut line = String::new();
+        stdout.read_line(&mut line).unwrap();
+        lines.push(line.trim().to_owned());
+    }
+    signal(&child, "-TERM");
+    assert!(wait_with_limit(&mut child, Duration::from_secs(10)).is_some_and(|s| s.success()));
+    assert!(lines[0].starts_with("curvyo-sync-server: version "));
+    assert_eq!(
+        lines[1],
+        "curvyo-sync-server: No public URL set: login and discovery are off."
+    );
+    let mut rest = String::new();
+    stdout.read_to_string(&mut rest).unwrap();
+    assert!(!rest.to_lowercase().contains("warn"), "{rest}");
+}

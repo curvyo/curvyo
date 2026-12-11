@@ -7,8 +7,9 @@
 //! rooms: see `crate::backup_file`.
 //!
 //! Every append is synced before the relay's sends that follow it go out, so an acknowledged
-//! record is on disk. Every write is two-phase: the files first, then the places in memory, so a
-//! failed write leaves the store's memory as it was. A record or entry cut short by a crash
+//! record is on disk. Every write goes to the files first and to the places in memory after;
+//! after a failed write the room is read back from its files ([`Store::rescan`]), so memory
+//! follows what is on disk whatever step failed. A record or entry cut short by a crash
 //! (never acknowledged) is dropped by the startup scan. The store holds only sealed bytes; it
 //! parses nothing it does not have to.
 
@@ -17,11 +18,10 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use curvyo_sync_core::{RoomId, RoomIndex, SnapshotIndex, StoreOp, StoredBackup, StoredRead};
+use curvyo_sync_core::{RoomId, RoomIndex, StoreOp, StoredBackup, StoredRead};
 
 use crate::room_files::{
-    self, KEYRING, LOG, RoomFiles, append_at, decode_keyring, encode_entry, encode_record,
-    envelope_place, read_at, walk_log,
+    self, KEYRING, LOG, RoomFiles, append_at, encode_entry, encode_record, envelope_place, read_at,
 };
 use crate::{backup_file, snapshot_file};
 
@@ -182,39 +182,20 @@ impl Store {
         }
     }
 
-    /// What the store holds of `room` after a failed write, read back without writing: the
-    /// keyring and the log up to their last good lengths and the snapshot in place; `None` when
-    /// it holds no keyring entry (a genesis that was never written).
+    /// Reads `room` back from its files after a failed write, without writing (architect review
+    /// B3): the store's places and the returned index both come from what is on disk now;
+    /// `None` when the files hold no keyring entry (a genesis that was never written).
     ///
     /// # Errors
     /// A file that cannot be read.
-    pub fn index(&self, room: RoomId) -> Result<Option<RoomIndex>, StoreError> {
-        let Some(files) = self.rooms.get(&room).filter(|f| f.keyring_len > 0) else {
+    pub fn rescan(&mut self, room: RoomId) -> Result<Option<RoomIndex>, StoreError> {
+        let found = crate::room_scan::read_room(&self.root.join(room_hex(room)), room)?;
+        let Some((index, files)) = found else {
+            self.rooms.remove(&room);
             return Ok(None);
         };
-        let dir = self.root.join(room_hex(room));
-        let keyring_path = dir.join(KEYRING);
-        let bytes = read_or_empty(&keyring_path)?;
-        let good = bytes.get(..usize::try_from(files.keyring_len).unwrap_or(usize::MAX));
-        let (keyring, _) = decode_keyring(good.unwrap_or(&bytes), &keyring_path)?;
-        let covers = files.snapshot.as_ref().map_or(0, |(seq, _)| *seq);
-        let (walked, _) = walk_log(&dir.join(LOG), files.log_len)?;
-        Ok(Some(RoomIndex {
-            room,
-            keyring,
-            snapshot: files
-                .snapshot
-                .as_ref()
-                .map(|(covers_seq, places)| SnapshotIndex {
-                    covers_seq: *covers_seq,
-                    parts: places.iter().map(|p| p.length).collect(),
-                }),
-            records: walked
-                .into_iter()
-                .map(|w| w.entry)
-                .filter(|e| e.seq > covers)
-                .collect(),
-        }))
+        self.rooms.insert(room, files);
+        Ok(Some(index))
     }
 
     /// Every passkey backup on disk, read again after a failed backup write.

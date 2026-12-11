@@ -58,9 +58,9 @@ pub use pairing::{
 pub use relay::{
     ADMISSION_MS, BACKUP_RECORD_MAX, Backups, FAILED_PROOF_WINDOW_MS, FAILED_PROOFS, IndexEntry,
     LimitConfig, Limits, PAIR_JOINS_PER_SLOT, PAIR_MESSAGE_MAX, PAIR_SLOT_LIFETIME_MS,
-    PAIR_SLOTS_PER_SERVER, PairSlots, RECORD_BURST, RECORDS_PER_SECOND, REFUSAL_MS, Relay,
-    RelayOutput, RestoreError, RoomIndex, RoomLog, STAGED_BYTES_MAX, SnapshotIndex, Source,
-    StoreOp, StoredBackup, StoredRead, StoredRecord, StoredRoom, StreamTag,
+    PAIR_SLOTS_PER_SERVER, PairSlots, RECORD_BURST, RECORDS_PER_SECOND, REFUSAL_MS,
+    REFUSED_HELLO_WAIT_MS, Relay, RelayOutput, RestoreError, RoomIndex, RoomLog, STAGED_BYTES_MAX,
+    SnapshotIndex, Source, StoreOp, StoredBackup, StoredRead, StoredRecord, StoredRoom, StreamTag,
     UNAUTHENTICATED_PER_SOURCE, UNAUTHENTICATED_TOTAL,
 };
 pub use server_address::{

@@ -341,13 +341,25 @@ depth; the authority is each client's own keyring replay (ADR 0010 §10).
 **Relay protocol 4, Built in PR a1** (`PROTOCOL_VERSION` 4; plan task A6, ADR 17n3 decision 6):
 `Nack` (tag `0x90`, table above) answers a push the relay did not store: reason 1 `rate` (the
 room's bucket of `RECORDS_PER_SECOND` with bursts of `RECORD_BURST`, `relay/limits.rs`), reason 2
-`store` (a failed store write; the room is rebuilt from its files and the server stays up). The
-refusal reason 11 `rate` refuses a source over `UNAUTHENTICATED_PER_SOURCE` unauthenticated
-connections or after `FAILED_PROOFS` failed proofs within `FAILED_PROOF_WINDOW_MS` (for
-`REFUSAL_MS`); `busy` refuses a connection past `UNAUTHENTICATED_TOTAL`; a connection not admitted
-within `ADMISSION_MS` is closed without a frame. A client of protocol 1 to 3 never receives a
-`Nack` or `rate` after its `Hello`: a push over the rate closes it with `Protocol`. A client of
-protocol 4 refused with `Protocol` before `Welcome` asks again in protocol 3 (an older relay);
+`store` (a failed store write; the room is read back from its files, `Store::rescan`, and the
+server stays up; only a room whose files cannot even be read back stops the hub,
+`HubError::Store`). The refusal reason 11 `rate` refuses a source over
+`UNAUTHENTICATED_PER_SOURCE` unauthenticated connections or after `FAILED_PROOFS` failed proofs
+within `FAILED_PROOF_WINDOW_MS` (for `REFUSAL_MS`); `busy` refuses a connection past
+`UNAUTHENTICATED_TOTAL`. A connection over either limit is not counted and is refused at its
+first frame, once its protocol is known: a protocol 4 `Hello` receives `Refused{rate}` or
+`Refused{busy}` and a close; a `Hello` of protocol 1 to 3 (which cannot read the reason) or any
+other first frame gets a close without a frame; a connection that sends nothing within
+`REFUSED_HELLO_WAIT_MS` is closed without a frame at the next hub tick. A protocol 4 client
+treats `rate` and `busy` before admission, and a plain close, as temporary and reconnects with
+its backoff (`guard.rs` `refused_at_first`, fix round 2 of PR a1). Connections routed to pairing or backups stay
+counted against their source and the total; a backup connection and every connection not
+admitted is closed without a frame 9 to 10 s after its accept (`ADMISSION_MS` checked on the hub
+tick of `TICK_MS` with one tick of look-ahead); a pairing connection is bounded by its slot's
+lifetime instead. An IPv6 source is its /64 (`forwarded.rs` `source_bytes`). A client of protocol
+1 to 3 never receives a `Nack` or `rate` after its `Hello`: a push over the rate, or one whose
+store write failed, closes it without a frame, and it reconnects and sends the push again. A
+client of protocol 4 refused with `Protocol` before `Welcome` asks again in protocol 3 (an older relay);
 the room probe of "Change address…" always speaks 3 (`PROBE_PROTOCOL_VERSION`). Goldens:
 `curvyo-sync-core/tests/fixtures/frames_v4.bin`.
 
@@ -411,9 +423,12 @@ The bytes on disk are unchanged by slice a's index (ADR 1zr0 decision 6, Built i
 relay keeps per room the keyring, the head numbers and an index of `(seq, kind, tag, length)` per
 live record and snapshot part, the tag zero and in memory only; the server's store keeps each
 envelope's byte offset (`room_files.rs` `RoomFiles`) and reads the envelope from the file for a
-catch-up. A write goes to the file first and then to these places, so a failed write leaves
-memory as it was; the next append starts at the last good length and cuts off what a failed
-write left.
+catch-up. A write goes to the file first and then to these places; after any failed room write
+the room is read back from its files without writing (`room_scan.rs` `read_room`) and both the
+places and the relay's room are rebuilt from what is on disk, whichever step failed (a rename
+that happened before a failed directory sync included). An append starts at the last good length
+and cuts off what a failed write left; a file shorter than that length is refused, never
+extended.
 
 | File | Layout |
 |---|---|
@@ -423,7 +438,7 @@ write left.
 | `<room hex>/snapshot.part/<index, 8 decimal digits>` | one staged envelope per file; removed by the startup scan |
 | `backups/<id hex>` | `version u8 (1) ‖ write key [32] ‖ record (E6)`; replaced by temp file and rename |
 | `.healthz` | probe file written and removed by each readiness check |
-| `curvyo-data.toml` | `format = <n>` and a newline (TOML), `n` = `DATA_FORMAT` (1); written at the first start when absent (rooms present: "opened as is", nothing else written; empty: "new"); a larger `n` is refused, nothing opened (ADR rz9m decision 1; `data_dir.rs`, Built in PR a1) |
+| `curvyo-data.toml` | `format = <n>` and a newline (TOML), `n` = `DATA_FORMAT` (1); written at the first start when absent (rooms or `backups/` present: "opened as is", only the marker and `lock` written; otherwise "new"); a larger `n` is refused before anything is written, the lock file included, and before the server listens; a leftover `curvyo-data.toml.tmp` is removed (ADR rz9m decision 1; `data_dir.rs`, Built in PR a1) |
 | `lock` | empty; an exclusive advisory lock (`File::try_lock`, `flock` on Linux) held while the server runs; a second process on the directory is refused (ADR 1zr0 decision 7; `data_dir.rs`, Built in PR a1) |
 
 ### E8 Desktop key file (Built; ADR 0031 decision 12; `curvyo-storage-io/src/credentials.rs`)
@@ -470,7 +485,7 @@ data = UTF-8 `name`. A record that does not open is reported as unreadable and n
 | `<room hex>/snapshot`, `snapshot.part/` | signed snapshot parts | sealed | sizes (padded to 64 KiB), signer, time | replaced by the next snapshot | as above |
 | `backups/<id hex>` | passkey backup records | sealed (E6) | that a backup exists, write key, size, times | until a signed delete | `BackupDelete` |
 | `.healthz` | empty probe | none | nothing | removed at once | itself |
-| standard output | log lines | clear | lifecycle events and counts; never a client address or a message body (`curvyo-sync-server/src/log.rs`) | the operator's log system | the operator's |
+| standard output | log lines | clear | lifecycle events and counts, the public URL, and on a failed store write the file's path (which holds the room id) and the error; never a client address or a message body (`curvyo-sync-server/src/log.rs`, `hub.rs` `write_failed`) | the operator's log system | the operator's |
 | `curvyo-data.toml` (Built in PR a1, format 1) | `format = <n>`: 1 from slice a (marker only); Planned: 2 from slice a, PR a4 (`tombstones/`), 3 from slice b (`accounts/`), 4 from slice c (tags) | clear | the format | permanent | none (ADR rz9m decision 1) |
 | `lock` (Built in PR a1) | empty file, locked while the server runs | clear | that a server ran here | permanent | none |
 | Planned `accounts/accounts.json` | instance settings; per account: id, provider id, issuer, subject, display name, created day, last sign-in day, quota, disabled flag, room links, backup links | clear | who has an account, which rooms and backups are an account's | until account deletion | account deletion (ADR k68q decision 1) |
@@ -478,7 +493,7 @@ data = UTF-8 `name`. A record that does not open is reported as unreadable and n
 | Planned `accounts/audit.log` | time, actor account id, event, subject, source address | clear | sign-ins, failures, admin actions, links, quota changes, addresses | operator's rotation (Planned guide rule) | operator's |
 | Planned `tombstones/<room hex>` (format 2, slice a, task Q3) | empty file, directory created at the first deletion | clear | that a room id was deleted | permanent | none |
 | Planned room `blobs/`, per-stream snapshot directories | sealed thumbnails and per-stream snapshots | sealed; stream tag clear | which records form one document (Frage bk1e A), sizes, times | until replaced or room deletion | room deletion |
-| Planned `admin.sock`, `pre-migration/` | lock, admin socket (`0600`), copies before a migration | clear | nothing new | `pre-migration/` until the operator removes it | operator |
+| Planned `admin.sock`, `pre-migration/` | admin socket (`0600`), copies before a migration | clear | nothing new | `pre-migration/` until the operator removes it | operator |
 
 The server stores no TLS key (Frage eypw A), no OpenID client secret (P5) and no password.
 
@@ -515,9 +530,9 @@ to an owner.
 
 | Party | Sees | Does not see |
 |---|---|---|
-| Relay / server operator (Built) | room ids; member public keys and the whole keyring (roles, membership changes, invite ids and expiries); envelope headers (E1: kind, epoch, key id, sender peer id, signer); record sizes and times; connection times, counts and source addresses; pairing slot numbers and times; backup ids, write keys, sizes | plaintext of records, snapshots, presence, names of documents, devices or workspaces, the pairing code, any key |
+| Relay / server operator (Built) | room ids; member public keys and the whole keyring (roles, membership changes, invite ids and expiries); envelope headers (E1: kind, epoch, key id, sender peer id, signer); record sizes and times; connection times, counts and source addresses (the TCP peer, or behind a proxy listed in `trusted_proxies` the right-most `X-Forwarded-For` entry not itself listed, the left-most when every entry is listed, `curvyo-sync-server/src/forwarded.rs`, Built in PR a1; an `http://` `public_url` is accepted only for a loopback host, `public_url.rs`; held in memory for the limits of ADR 17n3 decision 6 only, never logged or stored); pairing slot numbers and times; backup ids, write keys, sizes | plaintext of records, snapshots, presence, names of documents, devices or workspaces, the pairing code, any key |
 | Same, Planned additions | accounts (issuer, subject, display name), account ↔ room and backup links, login times and addresses (audit log); with stream tags which records form one document, documents per workspace, each one's size, edit and open times, thumbnail sizes (ADR 17n3 decision 9); channel open times and sizes to connectors | document content, names, thumbnails, Recent, G-code, job names |
-| Reverse proxy / ingress (Planned, ADR 49wc) | everything the server sees, plus every request's headers, the session cookie, bearer tokens and relay tickets in transit, the OpenID authorization code in the callback | content (sealed end to end), keys |
+| Reverse proxy / ingress (ADR 49wc; the server reads only its `X-Forwarded-For`, and only when the proxy is listed, Built in PR a1) | everything the server sees, plus every request's headers, the session cookie, bearer tokens and relay tickets in transit, the OpenID authorization code in the callback | content (sealed end to end), keys |
 | Network observer between browser or app and the proxy (TLS) | addresses, server name (SNI), sizes, timing | anything inside TLS |
 | Network observer on a plain HTTP hop (Built today: a relay on a LAN address over `ws://`; Planned: only on a hop to a server the operator bound to a non-loopback address without encrypting that hop, see §12.3 X5) | everything the server sees, plus cookies, tokens, tickets and codes in transit | content (sealed), keys, the pairing code (CPace) |
 | Active attacker on a plain HTTP hop (same condition) | as above, and can drop, delay, replay or inject frames on connections it sits on: store junk records, replace a room's snapshot (clients refuse it; the relay prunes the log tail it claims to cover), exhaust a quota; one online guess per pairing try (at most 5 per code, 1 in 2^25 each) | forge a record, keyring entry, backup write, `DeleteRoom` or job; read content |
@@ -626,8 +641,9 @@ Code and ADR text that disagree, as found on 2026-12-08. The code is what §2 to
 4. **ADR 0008 decision 3** lists the associated data as format version, document id, epoch and
    sender peer id; the code binds the whole 39-byte header, which adds kind, flags and key id
    (`envelope.rs` `seal`). The code is stricter than the text.
-5. **ADR 1zr0 decision 2** says `/healthz` answers `ok`; the code answers `ready` or `not ready`
-   with a line end (`curvyo-sync-server/src/server.rs` `healthz`). Slice a changes the code.
+5. **ADR 1zr0 decision 2** says `/healthz` answers `ok`; the code answered `ready` or `not ready`
+   with a line end (`curvyo-sync-server/src/server.rs` `healthz`). Resolved in PR a1
+   (2026-12-11): `ok` and a line end with 200, `not ready` with 503; no version and no count.
 6. Two encodings of one stored value, not contradicting an ADR but listed for an auditor:
    desktop room keys are binary `0x01 ‖ (epoch u32 ‖ key [32])*` (`room_keys.rs`), browser room
    keys are JSON `[[epoch, hex]]` (`deviceKeyStore.ts` `writeRoomKeys`).
@@ -758,6 +774,11 @@ exceptions are exactly X1 to X5 (12.3); a new one needs an ADR and the customer.
   reaches content or keys. **Residual risk, owned by the operator.** The same holds for
   `metrics.listen`. The container image bakes in no non-loopback default **(Proposal)**; the compose
   and Kubernetes examples set `listen` explicitly.
+- **Known gap, unauthenticated memory (architect review S7, PR a1):** a stranger may hold up to
+  `UNAUTHENTICATED_TOTAL` connections, and each may send one message of up to `MAX_MESSAGE_LEN`
+  before its proof; `INBOUND_BUDGET` applies only after the WebSocket layer has read a whole
+  message, so the worst case is 512 × 64 MiB in memory at once. Not an encryption gap, a capacity
+  one; debt entry "Unauthenticated connections can hold a 64 MiB message each".
 
 ### 12.4 Audit of every network path
 
@@ -967,6 +988,7 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `curvyo-sync-core/src/frame/mod.rs` | `PROTOCOL_VERSION` | `4` |
 | `curvyo-sync-core/src/client/probe.rs` | `PROBE_PROTOCOL_VERSION` | `3` |
 | `curvyo-sync-core/src/client/mod.rs` | `NACK_RETRY_MS` | `1_000` |
+| `curvyo-sync-core/src/relay/guard.rs` | `REFUSED_HELLO_WAIT_MS` | `1_000` |
 | `curvyo-sync-core/src/relay/limits.rs` | `UNAUTHENTICATED_PER_SOURCE` | `16` |
 | `curvyo-sync-core/src/relay/limits.rs` | `UNAUTHENTICATED_TOTAL` | `512` |
 | `curvyo-sync-core/src/relay/limits.rs` | `ADMISSION_MS` | `10_000` |
@@ -978,6 +1000,8 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `curvyo-sync-server/src/data_dir.rs` | `MARKER` | `"curvyo-data.toml"` |
 | `curvyo-sync-server/src/data_dir.rs` | `DATA_FORMAT` | `1` |
 | `curvyo-sync-server/src/data_dir.rs` | `LOCK` | `"lock"` |
+| `curvyo-sync-server/src/hub.rs` | `TICK_MS` | `1_000` |
+| `curvyo-sync-server/src/config.rs` | `CONFIG_VARIABLE` | `"CURVYO_SYNC_CONFIG"` |
 | `curvyo-sync-core/src/frame/mod.rs` | `OLDEST_PROTOCOL_VERSION` | `1` |
 | `curvyo-sync-core/src/frame/mod.rs` | `MAX_MESSAGE_LEN` | `64 * 1024 * 1024` |
 | `curvyo-sync-core/src/relay/backups.rs` | `BACKUP_RECORD_MAX` | `4096` |

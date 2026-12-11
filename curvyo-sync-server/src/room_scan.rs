@@ -1,5 +1,5 @@
-//! Reads one room of the relay's store back at startup (criteria 20, 38): the keyring and the
-//! index of the snapshot and the log, never an envelope, with ends cut short by a crash truncated
+//! Reads one room of the relay's store back (criteria 20, 38): the keyring and the index of the
+//! snapshot and the log, never an envelope; at startup with ends cut short by a crash truncated
 //! and temporary files removed.
 
 use std::fs::{self, OpenOptions};
@@ -27,8 +27,9 @@ fn truncate_to(path: &Path, len: u64) -> Result<(), StoreError> {
     file.sync_all().map_err(io_err("sync", path))
 }
 
-/// Reads one room's index back; `None` for a directory a crash left without a complete keyring
-/// entry.
+/// Reads one room's index back at startup; `None` for a directory a crash left without a
+/// complete keyring entry. Temporary files and staged parts are removed and the ends cut short
+/// by a crash truncated.
 pub(crate) fn scan_room(
     dir: &Path,
     room: RoomId,
@@ -40,19 +41,33 @@ pub(crate) fn scan_room(
         }
     }
     snapshot_file::drop_staged(dir)?;
+    let found = read_room(dir, room)?;
+    let (keyring_len, log_len) = found
+        .as_ref()
+        .map_or((0, 0), |(_, files)| (files.keyring_len, files.log_len));
+    truncate_to(&dir.join(KEYRING), keyring_len)?;
+    if found.is_some() {
+        truncate_to(&dir.join(LOG), log_len)?;
+    }
+    Ok(found)
+}
+
+/// Reads one room's index without writing anything: the complete keyring entries, the
+/// snapshot's places and the complete log records after it, with the good lengths of the files.
+/// The startup scan and the rescan after a failed write both use it (architect review B3).
+pub(crate) fn read_room(
+    dir: &Path,
+    room: RoomId,
+) -> Result<Option<(RoomIndex, RoomFiles)>, StoreError> {
     let keyring_path = dir.join(KEYRING);
     let bytes = read_or_empty(&keyring_path)?;
     let (keyring, keyring_len) = decode_keyring(&bytes, &keyring_path)?;
-    truncate_to(&keyring_path, keyring_len)?;
     if keyring.is_empty() {
         return Ok(None);
     }
-
     let snapshot = snapshot_file::read_index(dir)?;
     let covers = snapshot.as_ref().map_or(0, |(seq, _)| *seq);
-    let log_path = dir.join(LOG);
-    let (walked, log_len) = walk_log(&log_path, u64::MAX)?;
-    truncate_to(&log_path, log_len)?;
+    let (walked, log_len) = walk_log(&dir.join(LOG), u64::MAX)?;
     let mut files = RoomFiles {
         keyring_len,
         log_len,

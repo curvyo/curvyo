@@ -11,20 +11,27 @@
 
 mod backup_file;
 mod config;
+mod config_file;
 mod data_dir;
+mod forwarded;
 mod health;
 mod hub;
 mod log;
 mod outbox;
+mod public_url;
 mod room_files;
 mod room_scan;
 mod server;
 mod snapshot_file;
 mod store;
 
-pub use config::{Config, ConfigError, DEFAULT_DATA, DEFAULT_LISTEN, USAGE};
+pub use config::{
+    CONFIG_VARIABLE, Config, ConfigError, DEFAULT_DATA, DEFAULT_LISTEN, USAGE, variable,
+};
 pub use data_dir::{DATA_FORMAT, DataDir, DataDirError, LOCK, MARKER, Opened};
+pub use forwarded::{BadProxy, TrustedProxy, client_address};
 pub use hub::HubError;
 pub use log::Log;
+pub use public_url::{BadPublicUrl, PublicUrl};
 pub use server::{Server, ServerError};
 pub use store::{StoreError, room_hex};
