@@ -7,9 +7,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { addressTexts } from "@/hooks/useAddressChange";
+import { useCloudOrigin } from "@/hooks/useCloudOrigin";
+import { type CloudPlace, holdsSockets } from "@/lib/cloudOrigin";
 import type { EditorSession } from "@/hooks/useEditorSession";
 import { plainAddressView } from "@/lib/plainAddressView";
-import { addressRefusal, normalizedAddress, relaySocketFor, openChecked, viewRefusal } from "@/lib/relaySocket";
+import { addressRefusal, holdRelaySockets, normalizedAddress, relaySocketFor, openChecked, viewRefusal } from "@/lib/relaySocket";
 import { SyncTransport } from "@/lib/syncTransport";
 import { onWorkspaceLinkMoved } from "@/lib/workspaceLink";
 import { invoke } from "@/platform/host";
@@ -99,6 +101,8 @@ export interface PassphraseAsk {
 
 export interface CollaborationApi {
   view: ShareView;
+  /** Where the page stands on a cloud (`specs/yccg-cloud` W3); `none` off a cloud's origin. */
+  cloud: CloudPlace;
   server: string;
   name: string;
   /** Sets the server address; the refusal's sentence, or "" when it was taken. */
@@ -207,7 +211,21 @@ const NO_VIEW: ShareView = { shared: false, live: false, subject: "Not shared", 
 export function useCollaboration(editor: EditorSession): CollaborationApi {
   const { getSession } = editor;
   const showNotice = editor.showHistoryNotice;
-  const [server, setServerState] = useState(() => stored(SERVER_KEY));
+  const [storedServer, setServerState] = useState(() => stored(SERVER_KEY));
+  // On a cloud's own origin the server is the page's origin (ux-notes 5.1: the row is read-only),
+  // and it is kept as the tab's server for the next load.
+  const cloud = useCloudOrigin();
+  // Insecure, or the cloud names another address: nothing is dialled from this page.
+  useEffect(() => {
+    holdRelaySockets(holdsSockets(cloud));
+  }, [cloud]);
+  const cloudAddress = cloud.kind === "cloud" ? cloud.address : "";
+  const server = cloudAddress !== "" ? cloudAddress : storedServer;
+  useEffect(() => {
+    if (cloudAddress !== "") {
+      store(SERVER_KEY, cloudAddress);
+    }
+  }, [cloudAddress]);
   const [name, setNameState] = useState(() => stored(NAME_KEY));
   const nameRef = useRef(name);
   const [view, setView] = useState<ShareView>(NO_VIEW);
@@ -460,6 +478,7 @@ export function useCollaboration(editor: EditorSession): CollaborationApi {
   );
   return {
     view: shownView,
+    cloud,
     server,
     name,
     setServer,

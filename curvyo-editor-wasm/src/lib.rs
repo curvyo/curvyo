@@ -94,6 +94,8 @@ mod wasm_clip;
 #[cfg(target_arch = "wasm32")]
 mod wasm_clone;
 #[cfg(target_arch = "wasm32")]
+mod wasm_cloud;
+#[cfg(target_arch = "wasm32")]
 mod wasm_cnc;
 #[cfg(target_arch = "wasm32")]
 mod wasm_colour_model;
