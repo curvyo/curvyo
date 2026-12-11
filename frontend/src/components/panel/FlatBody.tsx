@@ -7,7 +7,7 @@ import type { NumberField } from "@/components/panel/FamilyBody";
  * Dogbone slot beside the built Depth, Step-over and Leave. */
 export const ANGLE: NumberField = { key: "angle_deg", label: "Angle", unit: "°", unitWords: "degrees", width: 228 };
 export const RAMP_ANGLE: NumberField = { key: "ramp_angle_deg", label: "Ramp angle", unit: "°", unitWords: "degrees", width: 228 };
-export const WIDTH: NumberField = { key: "width_mm", label: "Width", unit: "mm", unitWords: "millimetres", width: 228 };
+export const WIDTH: NumberField = { key: "width_mm", label: "Width", unit: "mm", unitWords: "millimetres", width: 228, describedBy: "chamfer-depth-line" };
 
 const AREAS = [
   { id: "shapes", label: "Shapes", tooltip: "Shapes", content: "Shapes" },

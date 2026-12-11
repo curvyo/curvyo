@@ -50,6 +50,7 @@ function row(patch: Partial<OperationRow> & Pick<OperationRow, "name">): Operati
     run: null,
     numbers: [],
     accessibleName: patch.name,
+    line2: null,
     ...patch,
   };
 }
@@ -378,4 +379,13 @@ test("the accessible name carries the group in part (AC 10)", () => {
   assert.equal(rowName(mixed), "Engrave 1, Engrave, 2 items, Group 3 in part");
   const off = row({ name: "Cut 1", kind: "cut", items: 1, output: false, groupInPart: "2 groups" });
   assert.equal(rowName(off), "Cut 1, Cut, 1 item, 2 groups in part, Output off");
+});
+
+test("a row with the session's line 2 shows it, with and without a run (CNC Chamfer side, Work area Face)", () => {
+  const chamfer = row({ name: "Chamfer 1", kind: "chamfer", items: 1, line2: "Chamfer · Outside · 1 item" });
+  assert.equal(rowLine2(chamfer, 2).text, "2 · Chamfer · Outside · 1 item");
+  assert.equal(rowRunLine2(chamfer).text, "Chamfer · Outside · 1 item");
+  const face = row({ name: "Face 1", kind: "face", items: 0, line2: "Face · Work area" });
+  assert.equal(rowRunLine2(face).text, "Face · Work area");
+  assert.equal(rowRunLine2(row({ name: "Pocket 1", kind: "pocket", items: 2 })).text, "Pocket · 2 items");
 });

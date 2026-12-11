@@ -109,7 +109,8 @@ const FAMILY_OF_KIND: Readonly<Record<string, Readonly<Record<string, SettingsTr
   },
   // `bn46` 3.3: a Chamfer's Width, its bar ending at the bit's limit.
   chamfer: {
-    width_mm: { min: 0.1, max: 6, step: 0.1, decimals: 1 },
+    // Two decimals: a bit's limit such as 6.35 mm is shown and typed as it is.
+    width_mm: { min: 0.1, max: 6, step: 0.1, decimals: 2 },
   },
   e_stitch: {
     spacing_mm: { min: 0.5, max: 20, step: 0.1, decimals: 1 },
@@ -210,4 +211,11 @@ export function trackBar(track: SettingsTrack, value: number | null): number {
 /** A value as the field shows and sends it: no trailing zeros. */
 export function trackText(track: SettingsTrack, value: number): string {
   return String(Number(value.toFixed(track.decimals)));
+}
+
+/** A value as the field displays it: [`trackText`] with a true minus "\u2212" on a signed bar, as line 3
+ * writes it (`0161` 29.1). What is sent keeps the hyphen; the session reads a typed hyphen or true minus alike. */
+export function trackShown(track: SettingsTrack, value: number): string {
+  const text = trackText(track, value);
+  return track.signed === true ? text.replace("-", "\u2212") : text;
 }

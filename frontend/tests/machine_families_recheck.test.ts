@@ -128,6 +128,7 @@ function opRow(name: string, family: boolean) {
     run: null,
     numbers: [],
     accessibleName: name,
+    line2: null,
     itemTabs: null,
     itemPath: null,
     burn: null,
