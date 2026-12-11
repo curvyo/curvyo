@@ -179,7 +179,7 @@ fn a19_reset_checks_the_name_here_stops_the_service_and_forgets_it() {
     );
     assert_eq!(
         marc.ok(&["reset", "--confirm", "workshop-laser"]),
-        "Reset workshop-laser: stopped, configuration, key, clients and logs deleted\nRemoved workshop-laser from this computer\n"
+        "Reset workshop-laser: stopped, configuration, key, clients, maintenance tasks and logs deleted\nRemoved workshop-laser from this computer\n"
     );
     let exit = c.server.take_exits().unwrap().recv_timeout(WAIT).unwrap();
     assert_eq!(

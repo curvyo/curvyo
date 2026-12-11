@@ -42,6 +42,7 @@ pub mod send_tracked;
 pub mod serial_link;
 pub mod server;
 pub mod server_tls;
+mod service_store;
 mod session;
 pub mod spake;
 pub mod spki;

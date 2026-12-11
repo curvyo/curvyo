@@ -22,6 +22,7 @@ enum Op {
     Text(Uuid, Arc<str>),
     Remove(Uuid),
     List(String),
+    Service(String),
     Flush(Sender<()>),
 }
 
@@ -103,7 +104,7 @@ fn remove_texts(dir: &Path, keep: &HashMap<Uuid, Arc<str>>) {
     }
 }
 
-fn run(dir: &Path, receiver: &Receiver<Op>) {
+fn run(root: &Path, dir: &Path, receiver: &Receiver<Op>) {
     for op in receiver {
         match op {
             Op::Text(id, text) => {
@@ -119,6 +120,12 @@ fn run(dir: &Path, receiver: &Receiver<Op>) {
                     let _ = write_private(&dir.join(LIST_FILE), json.as_bytes());
                 }
             }
+            Op::Service(json) => {
+                let _ = write_private(
+                    &root.join(crate::service_store::SERVICE_FILE),
+                    json.as_bytes(),
+                );
+            }
             Op::Flush(done) => {
                 let _ = done.send(());
             }
@@ -132,9 +139,10 @@ impl JobStore {
     pub fn new(state_dir: &Path) -> Self {
         let (sender, receiver) = channel();
         let dir = dir_of(state_dir);
+        let root = state_dir.to_owned();
         let thread = std::thread::Builder::new()
             .name("job-store".to_owned())
-            .spawn(move || run(&dir, &receiver))
+            .spawn(move || run(&root, &dir, &receiver))
             .ok();
         Self { sender, thread }
     }
@@ -153,6 +161,13 @@ impl JobStore {
     pub fn write_list(&self, list: &StoredList) {
         if let Ok(json) = serde_json::to_string_pretty(list) {
             let _ = self.sender.send(Op::List(json));
+        }
+    }
+
+    /// Writes `service.json` (the maintenance tasks) in the state directory.
+    pub fn write_service(&self, stored: &curvyo_connector_core::StoredService) {
+        if let Ok(json) = serde_json::to_string_pretty(stored) {
+            let _ = self.sender.send(Op::Service(json));
         }
     }
 

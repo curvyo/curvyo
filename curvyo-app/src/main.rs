@@ -25,6 +25,7 @@ mod connector_local_run;
 mod connector_point;
 mod connector_restart;
 mod connector_send;
+mod connector_service;
 mod connector_settings;
 mod connector_start;
 mod device_keys;
@@ -225,6 +226,7 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         connector_jog::connector_jog_keep,
         connector_jog::connector_jog_release,
         connector::connector_list_command,
+        connector_service::connector_service_command,
         connector::connector_watch,
         connector::connector_unwatch,
         connector_discover::connector_discover_start,

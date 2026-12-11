@@ -75,6 +75,8 @@ export interface MachineSection {
   /** The process a row's Add page adds its page with (the family's process id from the session). */
   process: string;
   word: string;
+  /** The family's maker machines keep maintenance tasks on their connector (`zxzg`). */
+  maintenance: boolean;
   rows: MachineRow[];
   active: boolean;
   notices: string[];
@@ -251,7 +253,7 @@ export function decodeMachinesView(text: string): MachinesView | null {
     const rows = raw.rows.map(asRow);
     if (rows.some((r) => r === null) || typeof raw.word !== "string" || typeof raw.active !== "boolean") return null;
     const notices = Array.isArray(raw.notices) ? raw.notices.filter((n): n is string => typeof n === "string") : [];
-    sections.push({ family: raw.family, process: raw.process, word: raw.word, rows: rows as MachineRow[], active: raw.active, notices });
+    sections.push({ family: raw.family, process: raw.process, word: raw.word, maintenance: raw.maintenance === true, rows: rows as MachineRow[], active: raw.active, notices });
   }
   const f = value.follow;
   const follow =

@@ -271,6 +271,11 @@ fn b5_an_idle_watcher_reports_the_loss_once_and_ends() {
             seen.recv_timeout(WAIT).unwrap(),
             WatchEvent::JobList(_)
         ));
+        // Then the maintenance tasks the watcher asked for (`specs/zxzg-machine-maintenance`).
+        assert!(matches!(
+            seen.recv_timeout(WAIT).unwrap(),
+            WatchEvent::Service(_)
+        ));
         rig_server.shutdown();
         assert!(matches!(seen.recv_timeout(WAIT).unwrap(), WatchEvent::Lost));
         handle.join().unwrap();

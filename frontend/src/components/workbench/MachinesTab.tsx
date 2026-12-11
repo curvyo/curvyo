@@ -22,6 +22,9 @@ import { CncSafeRange } from "@/components/panel/CncSafeRange";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { MachineBody } from "@/components/workbench/MachineBody";
+import { DuePill } from "@/components/workbench/MaintenanceGroup";
+import { useServiceView } from "@/hooks/useServiceView";
+import { dueOf, dueSentence, pillText, dueTasksOf } from "@/lib/serviceState";
 import { ARM_TRASH, ARM_ZONE, type DeleteArm, useDeleteArm } from "@/hooks/useDeleteArm";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
 import type { LibrarySyncApi } from "@/lib/devicesApi";
@@ -310,6 +313,7 @@ function RowButtons({
  * and the `0026` §3 row keys act on the row. */
 function RowName({
   row,
+  due,
   nameRef,
   onToggle,
   onRename,
@@ -318,6 +322,8 @@ function RowName({
   onTrash,
 }: {
   row: MachineRow;
+  /** ", 1 maintenance task due" or empty (`specs/zxzg-machine-maintenance` UX notes 2). */
+  due: string;
   nameRef: React.RefObject<HTMLButtonElement | null>;
   onToggle: (open: boolean) => void;
   onRename: () => void;
@@ -331,7 +337,7 @@ function RowName({
           <button
             ref={nameRef}
             type="button"
-            aria-label={`${row.name}, ${row.line2}${row.used ? ", used by this page" : ""}`}
+            aria-label={`${row.name}, ${row.line2}${due}${row.used ? ", used by this page" : ""}`}
             // A single press does not toggle (UX MP6): a double-click renames.
             onDoubleClick={() => !row.builtin && onRename()}
             onKeyDown={(event) => {
@@ -363,6 +369,8 @@ function RowName({
  * name, the page-use dot and the row's buttons; the open row shows line 2 and the body. */
 function MachineRowView({
   row,
+  family,
+  maintenance,
   process,
   icon,
   open,
@@ -375,6 +383,10 @@ function MachineRowView({
   library,
 }: {
   row: MachineRow;
+  /** The section's family key. */
+  family: string;
+  /** Its maker's machines keep maintenance tasks on their connector. */
+  maintenance: boolean;
   /** The process a page of this machine is added with. */
   process: string;
   /** The kind glyph's icon name, from the family's list entry. */
@@ -410,6 +422,12 @@ function MachineRowView({
     if (takeRowRequest(row.id)) nameRef.current?.focus();
   }, [row.id]);
   const bodyId = `machine-body-${row.id}`;
+  // A maker's laser reads its connector's tasks while the tab shows it; the pill shows closed or open.
+  const maintained = maintenance && !row.builtin && row.connection !== null;
+  const address = maintained ? (row.connection?.connector_address.trim() ?? "") : "";
+  const { view: service } = useServiceView(row.id, address, address !== "");
+  const dueCount = maintained ? dueOf(dueTasksOf(service)) : 0;
+  const dueName = dueCount > 0 ? `, ${dueSentence(dueCount)}` : "";
   return (
     <li {...{ [ARM_ZONE]: armKey }} className={`flex flex-col rounded-[5px] ${armed ? "bg-[var(--destructive-soft)]" : ""}`}>
       <div className="flex min-h-7 items-center gap-1 px-1 pointer-coarse:min-h-9">
@@ -417,7 +435,7 @@ function MachineRowView({
           type="button"
           aria-expanded={open}
           aria-controls={bodyId}
-          aria-label={`${row.name}, ${row.line2}`}
+          aria-label={`${row.name}, ${row.line2}${dueName}`}
           className="flex h-7 w-6 shrink-0 items-center justify-center rounded-[5px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:h-9"
           onClick={() => onToggle(!open)}
         >
@@ -443,6 +461,7 @@ function MachineRowView({
         ) : (
           <RowName
             row={row}
+            due={dueName}
             nameRef={nameRef}
             onToggle={onToggle}
             onRename={() => setRenaming(true)}
@@ -451,6 +470,7 @@ function MachineRowView({
             onTrash={pressTrash}
           />
         )}
+        {dueCount > 0 ? <DuePill text={pillText(dueCount)} /> : null}
         {renaming ? null : (
         <RowButtons
           row={row}
@@ -469,6 +489,8 @@ function MachineRowView({
           <div className="truncate px-2 text-xs text-[var(--panel-muted-fg)]">{row.line2}</div>
           <MachineBody
             row={row}
+            family={family}
+            maintenance={maintenance}
             workbenches={workbenches}
             onReturnFocus={onReturnFocus}
             follow={follow}
@@ -603,6 +625,8 @@ export function MachinesTab({
           <MachineRowView
             key={row.id}
             row={row}
+            family={section.family}
+            maintenance={section.maintenance}
             process={section.process}
             icon={workbenches.list?.kinds.find((k) => k.id === section.process)?.icon}
             open={open.has(row.id)}

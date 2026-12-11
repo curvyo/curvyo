@@ -382,6 +382,33 @@ each additive and left out at its default; `format` stays 1 and an older connect
 with such a key, naming it. `admin.log` also gains `configured` with the address `local file`
 (the desktop app's first write, `local_setup`). Details: ADR 0107 decisions 4 to 9.
 
+## Amendment 2026-12-11: maintenance tasks (spec `zxzg-machine-maintenance`, slice 1)
+
+Decision 3's table gains one owner-only row, `AddServiceTask`, `EditServiceTask` and
+`RemoveServiceTask` (a member gets `OwnerRequired`, maintenance mode `Maintenance`, foreground mode
+every paired client acts as an owner), and two rows for any paired client: `GetServiceTasks` and
+`MarkServiceDone`. Protocol 1, additive; the handshake still needs equal versions. A connection that
+sends `GetServiceTasks` is answered `ServiceTasks { tasks }` and gets one on every change, so an
+older app never receives a message it does not know; an older connector answers `UnknownType` and
+the app says "Update the connector to keep maintenance tasks". Each of the other four calls is
+answered `ServiceTasks` directly (the app's one-press commands use a fresh connection that never
+asked), and pushed to the connections that did. A task has an id, a name (1 to 60 characters), an
+interval (0.1 to 100,000 h in tenths), a counter in seconds, the date the count began, the last
+Mark done and `due`, which the connector decides. At most 32 tasks. An unknown id is the new
+`ErrorCode::UnknownTask`; a name or interval that breaks the rules is `Malformed`.
+
+Decision 9's state directory gains `service.json` (`format: 1`, 0600, written through the job
+store's ordered writer on every change, on every exit from `Running` and once a minute while a job
+runs; an unreadable file is kept as `service.json.damaged`, the connector starts with no tasks and
+`admin.log` gets `service-dropped`). Reset deletes it with the rest, so a reset connector is a new
+machine and `curvyoctl reset` says "maintenance tasks" in its line. `admin.log` gains
+`service-added`, `service-edited`, `service-removed` and `service-done`. The counter adds the time
+a job spent in `Running` (a pause, a tool-change hold, Frame, Jog, Home and Go to point count
+nothing; a stop, a failure, an alarm and a lost controller count what ran). Nothing goes into the
+`.curvyo` file or a record: the project format (109) and `CONFIG_FORMAT` (3) do not change, and the
+app keeps only the last known state per connector in its local storage. No new crate, no new
+dependency. Details: `specs/zxzg-machine-maintenance/adrs.md` MM1 to MM7.
+
 ## Reader's note, 2026-12-01
 
 The machine families' send slice raises `CONFIG_FORMAT` to 2. It adds the `[controller]` kinds

@@ -119,16 +119,22 @@ mod restart_hub;
 mod send_tracked;
 #[path = "server_behaviour.rs"]
 mod server_behaviour;
+#[path = "service_hub_zxzg.rs"]
+mod service_hub_zxzg;
 #[path = "service_pty_0128.rs"]
 mod service_pty_0128;
 #[path = "service_roles_0128.rs"]
 mod service_roles_0128;
+#[path = "service_roles_zxzg.rs"]
+mod service_roles_zxzg;
 #[path = "service_setup_0128.rs"]
 mod service_setup_0128;
 #[path = "shutdown_0169.rs"]
 mod shutdown_0169;
 #[path = "trust.rs"]
 mod trust;
+#[path = "watch_service_zxzg.rs"]
+mod watch_service_zxzg;
 
 /// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
 /// or as a `[[test]]` of `Cargo.toml`.

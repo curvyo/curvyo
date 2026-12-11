@@ -94,9 +94,19 @@ jobs. The list is kept in `<state dir>/jobs/` and comes back after a restart: a 
 connector answered that it holds it, so a crash in that moment loses it. The waiting texts also
 stay in RAM (about 320 MiB at most); a Pi needs 512 MB.
 
+## Maintenance tasks
+
+The connector counts the time its jobs ran (a pause and Frame, Jog and Home do not count) into the
+maintenance tasks its owners add in the app, and keeps them in `<state dir>/service.json` (mode
+0600). It is written when a job stops, whenever a task changes and once a minute while a job runs,
+so a power cut loses at most a minute of counting. A job exported as a file and run elsewhere is
+not counted. A file that cannot be read is moved to `service.json.damaged`, the connector starts
+without tasks and `admin.log` says `service-dropped`. Reset deletes the tasks and counters with the
+rest of the state.
+
 ## Reset
 
-`curvyoctl reset --confirm workshop-laser` stops a running job, deletes the state and ends the
+`curvyoctl reset --confirm workshop-laser` stops a running job, deletes the state (clients, logs and maintenance tasks) and ends the
 service; it stays stopped until the next boot or `systemctl start`. On the host,
 `curvyo-connector-server --reset --state-dir /var/lib/curvyo-connector` does the same while the
 service is stopped. If every owner credential is lost on every computer, the only way back is that

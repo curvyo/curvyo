@@ -37,6 +37,8 @@ mod golden_list_0132;
 mod golden_messages;
 #[path = "golden_restart_0118.rs"]
 mod golden_restart_0118;
+#[path = "golden_service_zxzg.rs"]
+mod golden_service_zxzg;
 #[path = "handshake.rs"]
 mod handshake;
 #[path = "home_0118.rs"]

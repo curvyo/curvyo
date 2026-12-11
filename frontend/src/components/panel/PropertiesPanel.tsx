@@ -24,6 +24,7 @@ import type { OperationsApi } from "@/hooks/useOperations";
 import { ExtensionsGroup } from "@/components/panel/ExtensionsGroup";
 import { PreferencesGroup } from "@/components/panel/PreferencesGroup";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
+import { useMachinesDue } from "@/hooks/useServiceView";
 import { contributionOf } from "@/workbenches/registry";
 import { KindChip } from "@/components/KindChip";
 import { SketchParameters } from "@/components/sketch/SketchParameters";
@@ -372,6 +373,7 @@ export function PropertiesPanel({
   );
   const objectSubject = historyScope.scope === "object" ? historyScope.info : null;
   const historyTotal = doc.view.content === "history" ? historyCount(editor) : 0;
+  const machinesDue = useMachinesDue(workbenches.machines.view);
   const manufacturing = workbenches.view;
   const contribution = contributionOf(workbenches.list, manufacturing?.process);
   const page = workbenches.list.page;
@@ -472,6 +474,7 @@ export function PropertiesPanel({
         fileDirty={project.dirty}
         fileRecovery={recovery.rows.length > 0}
         shareMark={membership.unread}
+        machinesDue={machinesDue}
         desktop={isTauri}
         onToggle={(event) => {
           // A press on the collapse control ends picking too (`0040` UX notes).

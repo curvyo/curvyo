@@ -309,11 +309,13 @@ pub enum ErrorCode {
     /// The controller's `$$` could not be read: `error:<n>`, no setting line, no `ok` in time, or
     /// a reset, alarm or lost link while it waited (`specs/0174` J13).
     NotRead,
+    /// No maintenance task has this id (`specs/zxzg-machine-maintenance`).
+    UnknownTask,
 }
 
 impl ErrorCode {
     /// Every code, in the order of the golden files `errors/codes*.json`.
-    pub const ALL: [ErrorCode; 17] = [
+    pub const ALL: [ErrorCode; 18] = [
         ErrorCode::UnsupportedProtocol,
         ErrorCode::Malformed,
         ErrorCode::UnknownType,
@@ -331,6 +333,7 @@ impl ErrorCode {
         ErrorCode::HomeRequired,
         ErrorCode::NotAvailable,
         ErrorCode::NotRead,
+        ErrorCode::UnknownTask,
     ];
 }
 
@@ -472,6 +475,35 @@ pub enum Message {
         /// The new value.
         on: bool,
     },
+    /// Asks for the maintenance tasks; the answer is `ServiceTasks`, and the connection gets one
+    /// on every change from then on (`specs/zxzg-machine-maintenance`).
+    GetServiceTasks,
+    /// Adds a maintenance task (owner).
+    AddServiceTask {
+        /// Its name, 1 to 60 characters.
+        name: String,
+        /// Its interval in tenths of an hour, 1 to 1,000,000.
+        interval_tenths: u32,
+    },
+    /// Changes a task's name and interval; the counter stays (owner).
+    EditServiceTask {
+        /// The task.
+        task_id: Uuid,
+        /// Its new name.
+        name: String,
+        /// Its new interval in tenths of an hour.
+        interval_tenths: u32,
+    },
+    /// Removes a task (owner).
+    RemoveServiceTask {
+        /// The task.
+        task_id: Uuid,
+    },
+    /// Resets a task's counter to 0 (any paired client).
+    MarkServiceDone {
+        /// The task.
+        task_id: Uuid,
+    },
     /// Asks for the serial ports of the connector's host (maintenance or owner).
     ListPorts,
     /// Configures the connector: in maintenance mode the sender becomes its owner; in configured
@@ -602,6 +634,12 @@ pub enum Message {
         /// "Chain stopped: `<state>`" until the next start.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         note: Option<String>,
+    },
+    /// The maintenance tasks: the answer to every service call, then a push to each connection
+    /// that asked with `GetServiceTasks`.
+    ServiceTasks {
+        /// The tasks in the order they were added.
+        tasks: Vec<crate::service::ServiceEntry>,
     },
     /// The job is refused.
     JobRejected {

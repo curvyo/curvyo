@@ -4,7 +4,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use curvyo_connector_core::{ControllerInfo, Message, State};
+use curvyo_connector_core::{ControllerInfo, ErrorCode, Message, State};
 
 use crate::client::{CONNECT_TIMEOUT, ClientError, open_paired};
 use crate::frames::Frame;
@@ -18,6 +18,11 @@ pub enum WatchEvent {
     Status(Message),
     /// A `JobList`: the first one right after connecting, then every change (`specs/0132`).
     JobList(Message),
+    /// The maintenance tasks: the answer to the first ask, then every change
+    /// (`specs/zxzg-machine-maintenance`).
+    Service(Message),
+    /// The connector answered the ask for the tasks with `UnknownType`: it predates maintenance.
+    ServiceUnsupported,
     /// The controller changed (identified, lost): the `Welcome` the connector sent again.
     Controller(Option<ControllerInfo>),
     /// The connection dropped; the watcher will try again.
@@ -33,6 +38,19 @@ fn is_final(error: &ClientError) -> bool {
             | ClientError::NoLongerPaired
             | ClientError::ProtocolMismatch { .. }
     )
+}
+
+/// The event a frame of the tasks makes: the tasks, or the "unknown type" an older connector
+/// answers the ask with (the watcher sends no other message, so no other error is meant).
+fn service_event(message: &Message) -> Option<WatchEvent> {
+    match message {
+        Message::ServiceTasks { .. } => Some(WatchEvent::Service(message.clone())),
+        Message::Error {
+            code: ErrorCode::UnknownType,
+            ..
+        } => Some(WatchEvent::ServiceUnsupported),
+        _ => None,
+    }
 }
 
 fn pause(period: Duration, stop: &AtomicBool) {
@@ -83,6 +101,8 @@ pub fn watch(
                 if let Some(list) = first_list {
                     on_event(WatchEvent::JobList(list));
                 }
+                // A failed send shows as the lost connection at the next read.
+                let _ = connection.send(&Message::GetServiceTasks);
                 let ended = loop {
                     if stop.load(Ordering::Relaxed) {
                         return;
@@ -97,6 +117,11 @@ pub fn watch(
                         }
                         Ok(Some(Frame::Core(Message::Welcome { controller, .. }))) => {
                             on_event(WatchEvent::Controller(controller));
+                        }
+                        Ok(Some(Frame::Core(other))) => {
+                            if let Some(event) = service_event(&other) {
+                                on_event(event);
+                            }
                         }
                         Ok(_) => {}
                         Err(e) => break e,
@@ -117,5 +142,32 @@ pub fn watch(
             return;
         }
         pause(retry, stop);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_tasks_and_an_older_connectors_unknown_type_are_events_and_nothing_else_is() {
+        let tasks = Message::ServiceTasks { tasks: Vec::new() };
+        assert_eq!(
+            service_event(&tasks),
+            Some(WatchEvent::Service(tasks.clone()))
+        );
+        let unknown = Message::Error {
+            code: ErrorCode::UnknownType,
+            message: "no".into(),
+        };
+        assert_eq!(
+            service_event(&unknown),
+            Some(WatchEvent::ServiceUnsupported)
+        );
+        let other = Message::Error {
+            code: ErrorCode::OwnerRequired,
+            message: "no".into(),
+        };
+        assert_eq!(service_event(&other), None);
     }
 }

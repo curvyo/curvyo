@@ -6,6 +6,7 @@ mod gate_tests;
 mod motion;
 mod owner;
 mod pairing;
+mod service;
 
 use std::net::{IpAddr, TcpStream};
 use std::sync::Arc;
@@ -69,6 +70,8 @@ struct Session {
     holding: bool,
     /// The answer of a `ReadSettings` this connection waits for.
     read_wait: Option<Receiver<Message>>,
+    /// The tasks this connection follows once it asked for them.
+    service_updates: Option<Receiver<Message>>,
 }
 
 #[allow(clippy::result_large_err)] // the signature tungstenite's callback asks for
@@ -143,6 +146,7 @@ pub fn serve(
         maintenance_epoch: None,
         holding: false,
         read_wait: None,
+        service_updates: None,
     };
     session
         .hub
@@ -295,6 +299,9 @@ impl Session {
                 }
             }
         }
+        if !self.flush_service(socket) {
+            return false;
+        }
         match self.limiter.due(now) {
             Some(status) => send(socket, status),
             None => true,
@@ -399,6 +406,11 @@ impl Session {
                     true
                 }
             },
+            Message::GetServiceTasks
+            | Message::AddServiceTask { .. }
+            | Message::EditServiceTask { .. }
+            | Message::RemoveServiceTask { .. }
+            | Message::MarkServiceDone { .. } => self.on_service(socket, message, peer),
             Message::Unlock => {
                 let status = self.hub.unlock(peer, now);
                 self.limiter.answered(now);
