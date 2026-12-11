@@ -17,6 +17,10 @@ mod acceptance_0097_tester;
 mod acceptance_yccg_a0_probe_tester;
 #[path = "acceptance_yccg_a0_tester.rs"]
 mod acceptance_yccg_a0_tester;
+#[path = "acceptance_yccg_a1_tester.rs"]
+mod acceptance_yccg_a1_tester;
+#[path = "acceptance_yccg_a1_tester_start.rs"]
+mod acceptance_yccg_a1_tester_start;
 #[path = "backup_socket.rs"]
 mod backup_socket;
 #[path = "binary.rs"]
