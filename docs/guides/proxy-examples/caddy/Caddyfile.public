@@ -1,0 +1,4 @@
+# Caddy for a public name: the certificate comes from Let's Encrypt by ACME on its own.
+cloud.example.org {
+	reverse_proxy 127.0.0.1:8787
+}

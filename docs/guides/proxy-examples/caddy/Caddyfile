@@ -1,0 +1,9 @@
+# Caddy on a LAN box, in front of the Curvyo cloud on the same host (ADR 49wc decision 8). A name
+# only the LAN knows gets a certificate from Caddy's own CA (`tls internal`); install Caddy's root
+# certificate on every device once (docs/guides/sync-server.md). The server runs with
+# ../cloud.toml and public_url = "https://cloud.lan". Caddy adds X-Forwarded-For and passes
+# WebSocket upgrades by itself.
+cloud.lan {
+	tls internal
+	reverse_proxy 127.0.0.1:8787
+}

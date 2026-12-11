@@ -1,0 +1,11 @@
+# The cloud's settings in the pod (security document §12.5): the server on the pod's loopback,
+# reached only by the TLS sidecar in the same pod.
+listen = "127.0.0.1:8787"
+data = "/data"
+web = "/usr/share/curvyo-cloud/web"
+public_url = "https://cloud.example.org"
+# The sidecar on loopback, and the ingress controller's pod range (kind's default here; set the
+# range of your cluster's pod network). The pod range is safe to trust only while the
+# NetworkPolicy of curvyo-cloud.yaml is enforced (a CNI that enforces policies): it lets only the
+# ingress controller reach the pod.
+trusted_proxies = ["127.0.0.1/32", "10.244.0.0/16"]

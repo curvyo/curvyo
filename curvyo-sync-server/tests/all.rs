@@ -31,6 +31,10 @@ mod data_dir_format_1;
 mod pairing_socket;
 #[path = "probe_socket.rs"]
 mod probe_socket;
+#[path = "proxy_examples.rs"]
+mod proxy_examples;
+#[path = "proxy_harness.rs"]
+mod proxy_harness;
 #[path = "relay_socket.rs"]
 mod relay_socket;
 #[path = "strangers_socket.rs"]

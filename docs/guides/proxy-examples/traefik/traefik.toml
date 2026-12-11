@@ -1,0 +1,25 @@
+# Traefik v3, static configuration, on the same host as the Curvyo cloud (ADR 49wc decision 8).
+# The server runs with ../cloud.toml: listen 127.0.0.1:8787, trusted_proxies ["127.0.0.1/32"].
+
+[entryPoints.websecure]
+address = ":443"
+
+# The hops in front of traefik whose X-Forwarded-For it keeps; none when browsers reach this host
+# directly. Traefik adds the client address itself.
+[entryPoints.websecure.forwardedHeaders]
+trustedIPs = []
+
+# Traefik v3 sets a 60 s read deadline on the entry point by default, which can cut a WebSocket
+# however often its client pings; a session lasts as long as the app is open (ADR 49wc
+# decision 8). No deadline here: the relay closes idle and unadmitted connections itself.
+[entryPoints.websecure.transport.respondingTimeouts]
+readTimeout = "0s"
+
+[providers.file]
+filename = "/etc/traefik/curvyo-cloud.toml"
+
+[certificatesResolvers.letsencrypt.acme]
+email = "admin@example.org"
+storage = "/var/lib/traefik/acme.json"
+
+[certificatesResolvers.letsencrypt.acme.tlsChallenge]

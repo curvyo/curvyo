@@ -1,0 +1,8 @@
+# Settings of a Curvyo cloud behind a proxy on the same host or in the same network namespace
+# (docs/guides/sync-server.md, "Behind a proxy"). The proxy terminates TLS; the server speaks plain
+# HTTP on loopback only, so nothing unencrypted leaves the machine.
+listen = "127.0.0.1:8787"
+data = "/var/lib/curvyo"
+public_url = "https://cloud.example.org"
+# The proxy connects from loopback: its X-Forwarded-For names the client (ADR 49wc decision 3).
+trusted_proxies = ["127.0.0.1/32"]

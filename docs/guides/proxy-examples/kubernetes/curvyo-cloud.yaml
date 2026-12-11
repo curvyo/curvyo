@@ -1,0 +1,177 @@
+# Namespace, data volume, backend certificate, Deployment with the TLS sidecar, Service, Ingress
+# and NetworkPolicy of the Curvyo cloud (security document §12.5). One process holds the data
+# directory's lock: one replica, `Recreate`, a ReadWriteOnce volume.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: curvyo
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: curvyo-cloud-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi
+---
+# The sidecar's certificate from a cluster-internal CA; the ingress checks it against ca.crt.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: curvyo-cloud-backend
+spec:
+  secretName: curvyo-cloud-backend-tls
+  issuerRef:
+    kind: ClusterIssuer
+    name: cluster-internal-ca
+  dnsNames:
+    - curvyo-cloud.curvyo.svc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: curvyo-cloud
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: curvyo-cloud
+  template:
+    metadata:
+      labels:
+        app: curvyo-cloud
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 65532
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: curvyo-cloud-data
+        - name: config
+          configMap:
+            name: curvyo-cloud-config
+        - name: tls
+          secret:
+            secretName: curvyo-cloud-backend-tls
+        - name: nginx-conf
+          configMap:
+            name: curvyo-cloud-tls-sidecar
+        - name: nginx-tmp
+          emptyDir: {}
+      containers:
+        - name: cloud
+          # The image built by hand as docs/guides/sync-server.md describes, pushed to a registry
+          # the cluster can pull from.
+          image: curvyo-sync-server:local
+          env:
+            - name: CURVYO_SYNC_CONFIG
+              value: /etc/curvyo/cloud.toml
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: config
+              mountPath: /etc/curvyo
+              readOnly: true
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+          # The server listens on the pod's loopback: probes run inside the container. `/healthz`
+          # answers 503 until the startup scan is done; the startup probe gives the scan up to
+          # 10 minutes before the liveness probe counts.
+          startupProbe:
+            exec:
+              command: [/curvyo-sync-server, healthcheck]
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: [/curvyo-sync-server, healthcheck]
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: [/curvyo-sync-server, healthcheck]
+            periodSeconds: 30
+        - name: tls
+          image: nginxinc/nginx-unprivileged:1.27-alpine
+          ports:
+            - containerPort: 8443
+          volumeMounts:
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            - name: nginx-conf
+              mountPath: /etc/nginx/conf.d
+              readOnly: true
+            - name: nginx-tmp
+              mountPath: /tmp
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: curvyo-cloud
+spec:
+  selector:
+    app: curvyo-cloud
+  ports:
+    - port: 443
+      targetPort: 8443
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: curvyo-cloud
+  annotations:
+    nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"
+    nginx.ingress.kubernetes.io/proxy-ssl-verify: "on"
+    nginx.ingress.kubernetes.io/proxy-ssl-secret: "curvyo/curvyo-cloud-backend-tls"
+    nginx.ingress.kubernetes.io/proxy-ssl-name: "curvyo-cloud.curvyo.svc"
+    nginx.ingress.kubernetes.io/proxy-ssl-server-name: "on"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-body-size: "64m"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - cloud.example.org
+      secretName: curvyo-cloud-public-tls
+  rules:
+    - host: cloud.example.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: curvyo-cloud
+                port:
+                  number: 443
+---
+# Only the ingress controller reaches the sidecar.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: curvyo-cloud
+spec:
+  podSelector:
+    matchLabels:
+      app: curvyo-cloud
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: controller
+      ports:
+        - port: 8443

@@ -1,0 +1,25 @@
+# The Curvyo cloud with nginx in its network namespace (ADR 49wc decisions 6 and 8). Put the
+# certificate and key into ./certs (fullchain.pem, privkey.pem). Start: `docker compose -f
+# nginx.yaml up -d`.
+services:
+  cloud:
+    image: curvyo-sync-server
+    environment:
+      CURVYO_SYNC_LISTEN: "127.0.0.1:8787"
+      CURVYO_SYNC_PUBLIC_URL: "https://cloud.example.org"
+      CURVYO_SYNC_TRUSTED_PROXIES: "127.0.0.1/32"
+    volumes:
+      - curvyo-data:/data
+    ports:
+      - "443:443"
+    read_only: true
+    restart: unless-stopped
+  proxy:
+    image: nginx:stable
+    network_mode: "service:cloud"
+    volumes:
+      - ../nginx/curvyo-cloud.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certs:/etc/letsencrypt/live/cloud.example.org:ro
+    restart: unless-stopped
+volumes:
+  curvyo-data: {}

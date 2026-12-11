@@ -1,0 +1,26 @@
+# The Curvyo cloud with traefik v3 in its network namespace (ADR 49wc decisions 6 and 8). Start:
+# `docker compose -f traefik.yaml up -d`.
+services:
+  cloud:
+    image: curvyo-sync-server
+    environment:
+      CURVYO_SYNC_LISTEN: "127.0.0.1:8787"
+      CURVYO_SYNC_PUBLIC_URL: "https://cloud.example.org"
+      CURVYO_SYNC_TRUSTED_PROXIES: "127.0.0.1/32"
+    volumes:
+      - curvyo-data:/data
+    ports:
+      - "443:443"
+    read_only: true
+    restart: unless-stopped
+  proxy:
+    image: traefik:v3
+    network_mode: "service:cloud"
+    volumes:
+      - ../traefik/traefik.toml:/etc/traefik/traefik.toml:ro
+      - ../traefik/curvyo-cloud.toml:/etc/traefik/curvyo-cloud.toml:ro
+      - traefik-acme:/var/lib/traefik
+    restart: unless-stopped
+volumes:
+  curvyo-data: {}
+  traefik-acme: {}

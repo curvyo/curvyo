@@ -1,0 +1,13 @@
+# The Curvyo cloud on Kubernetes with a TLS sidecar (security document §12.5, ADR 49wc decision
+# 8). Apply: `kubectl apply -k .` after cert-manager, an ingress-nginx controller and a
+# ClusterIssuer named `cluster-internal-ca` exist.
+namespace: curvyo
+resources:
+  - curvyo-cloud.yaml
+configMapGenerator:
+  - name: curvyo-cloud-config
+    files:
+      - cloud.toml
+  - name: curvyo-cloud-tls-sidecar
+    files:
+      - default.conf
