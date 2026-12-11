@@ -39,7 +39,8 @@ cloud.example.org {
 Caddy gets a certificate by itself for a public name. For a name only your LAN knows, use
 `tls internal` and install Caddy's root certificate on every device, because the apps check the
 certificate against the operating system's trusted roots. The server keeps `127.0.0.1:8787`:
-the hop from the proxy to it never leaves the computer. A `public_url` setting is not needed yet.
+the hop from the proxy to it never leaves the computer. Set `public_url` to the proxy's address and
+`trusted_proxies = ["127.0.0.1/32"]` as [Behind a proxy](#behind-a-proxy) shows.
 
 **Setting another listen address is your deliberate statement.** If you start the server with
 `--listen 0.0.0.0:8787` (or any other address, in the flag or in `CURVYO_SYNC_LISTEN`), it simply
@@ -69,11 +70,14 @@ prints, one line each:
 curvyo-sync-server: listening on 127.0.0.1:8787
 curvyo-sync-server: version 0.1.0
 curvyo-sync-server: No public URL set: login and discovery are off.
+curvyo-sync-server: web app /usr/share/curvyo-cloud/web
 curvyo-sync-server: new data directory, format 1
 curvyo-sync-server: startup scan done: 0 rooms, 0 backups
 ```
 
-With `public_url` set the third line is `public URL https://cloud.example.org`. A data directory
+With `public_url` set the third line is `public URL https://cloud.example.org`. Without a web app
+of the server's own version the fourth line reads `no web app of version 0.1.0 in <directory>:
+browsers get a notice, devices keep syncing` (see [The web app](#the-web-app)). A data directory
 of an older relay (rooms but no `curvyo-data.toml`) prints `data directory opened as is, format 1`:
 the server adds only the marker file and the lock file and changes nothing else. A directory
 written by a newer Curvyo cloud is refused ("this data directory was written by a newer Curvyo
@@ -85,14 +89,16 @@ Every setting can be given in a TOML settings file (`--config <file>` or `CURVYO
 as an environment variable `CURVYO_SYNC_<KEY>` (`limits.record_burst` is
 `CURVYO_SYNC_LIMITS_RECORD_BURST`); `--listen` and `--data` are also flags. A flag wins over the
 environment, the environment over the file, the file over the default. An unknown key in the
-file is refused at start; the keys of later slices (`name`, `web`, `log_level`, `discovery`) are
-not known yet. The file holds process settings only; nothing in it is a secret.
+file is refused at start; the keys of later slices (`log_level`, `discovery`) are not known yet.
+The file holds process settings only; nothing in it is a secret.
 
 | Key | Default | Meaning |
 |---|---|---|
 | `listen` | `127.0.0.1:8787` | Where the server listens. Any address you set is used as it is (see above for the hop). |
 | `data` | `/data` | The data directory. |
 | `public_url` | none | The `https://` address people use, without a path (`https://cloud.example.org`); `http://` only for `localhost`. Without it only this computer can use the cloud, and login and discovery are off. |
+| `web` | `web/` beside the executable | The web app's directory (the frontend build, with its `version.txt`). The image sets `/usr/share/curvyo-cloud/web`. |
+| `name` | the host of `public_url`, else `Curvyo cloud` | The cloud's name in `/.well-known/curvyo-cloud`, 1 to 64 characters. Anyone who reaches the cloud reads it; the machine's own host name is never used. |
 | `trusted_proxies` | none | Addresses or networks (`127.0.0.1/32`, `10.0.0.0/8`) of your proxies. Only from these is `X-Forwarded-For` read; from anywhere else it is ignored. |
 | `limits.unauthenticated_per_source` | `16` | Connections one address (an IPv6 address: its /64) may hold before it is admitted to a room; pairing and backup connections count too. |
 | `limits.unauthenticated_total` | `512` | The same over all addresses. |
@@ -116,6 +122,120 @@ public_url = "https://cloud.example.org"
 trusted_proxies = ["127.0.0.1/32"]
 ```
 
+## The web app
+
+The server serves the Curvyo web app on the same port and origin as the relay: `GET /` with a
+WebSocket upgrade is the relay (stored addresses keep working), any other `GET` is a file of the
+`web` directory. Build it from the repository root and put `frontend/dist` where `web` points:
+
+```text
+cd frontend && npm ci && npm run build
+sudo mkdir -p /usr/share/curvyo-cloud && sudo cp -r dist /usr/share/curvyo-cloud/web
+```
+
+The build writes `version.txt`; the server serves the files only when it names the server's own
+version. Otherwise every page shows one notice ("No web app of version 0.1.0 is installed on this
+server. Devices keep syncing. The operator installs it as the guide describes.") and the relay
+works on. Files are read from disk per request; no directory is listed and no path leaves the
+directory (links included). The server's user must not own the `web` directory or be able to
+write in it (in the image it belongs to root, the server runs as 65532). Every answer carries a content security policy that lets the page load
+and connect to its own origin, plus exactly one other: `https://models.curvyo.org` in `connect-src`,
+where the AI steps of Adjust (Remove background, Upscale, Denoise) download their model when the
+maker runs one (a `GET` with no cookie and no referrer; that host sees the IP address, the time,
+which model and the user agent, never a document). No fonts, scripts or telemetry from anywhere
+else, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`; with an
+`https://` `public_url` also `Strict-Transport-Security: max-age=31536000` (never
+`includeSubDomains` or `preload`: the domain is yours). `/.well-known/curvyo-cloud` tells the apps
+the cloud's name, its relay protocols, whether login is on (off for now) and the `public_url`.
+
+Where a browser may open it:
+
+- **On the server's own computer**, `http://localhost:8787` (also `127.0.0.1` and `[::1]`) works
+  without a proxy: browsers treat these addresses as secure, and the bytes never leave the computer.
+- **On any other computer, only through the TLS proxy** at its `https://` address. A browser needs
+  a secure context for the key store and passkeys and cannot open `ws://` from an `https` page;
+  the desktop app on another computer needs the proxy too (it refuses `ws://` to anything but
+  `localhost`). The machine's plain LAN address `http://<address>:8787` answers nothing, because
+  the server listens on loopback.
+- A page opened over plain `http://` on a LAN address (a proxy set up without TLS) shows "This
+  cloud needs https for browsers." with a link to [Behind a proxy](#behind-a-proxy).
+- When `public_url` names another address than the one the browser opened, the page says "This
+  cloud's address is cloud.example.org." with **Open it there**, because pairing binds the
+  address text.
+
+On the cloud's own origin the Share tab shows the cloud's address read-only, with a Copy button.
+
+## Behind a proxy
+
+The server never does TLS. A cloud that other computers use runs behind a reverse proxy or an
+ingress that terminates TLS; the tested files are in
+[`proxy-examples/`](proxy-examples/). Every example keeps the server on its loopback default and
+puts the proxy where loopback reaches it:
+
+| Example | Files | When | Trade-offs |
+|---|---|---|---|
+| Caddy on a LAN box | `caddy/Caddyfile` (`tls internal` for a `.lan` name), `caddy/Caddyfile.public` (ACME for a public name), `compose/caddy.yaml` | one small machine in the workshop | the least to write; a `.lan` name needs Caddy's root certificate on every device once |
+| nginx on the host | `nginx/curvyo-cloud.conf`, `compose/nginx.yaml` | you run nginx already | certificates are yours to renew (certbot) |
+| traefik v3 on the host | `traefik/traefik.toml`, `traefik/curvyo-cloud.toml`, `compose/traefik.yaml` | you run traefik already | ACME built in; `forwardedHeaders.trustedIPs` lists only hops in front of traefik |
+| Kubernetes with a TLS sidecar | `kubernetes/` (`kubectl apply -k`) | a cluster with cert-manager and ingress-nginx | the recommended cluster layout: TLS all the way into the pod; a certificate renewal needs a rollout |
+
+All of them use the server settings of `proxy-examples/cloud.toml`:
+
+```toml
+listen = "127.0.0.1:8787"
+public_url = "https://cloud.example.org"
+trusted_proxies = ["127.0.0.1/32"]
+```
+
+What each example does, and what any other proxy must do (ADR 49wc decision 8):
+
+- pass `Upgrade` and `Connection: upgrade` on `GET /` (nginx: `proxy_http_version 1.1` and the two
+  `proxy_set_header` lines); Caddy and traefik do it by themselves;
+- not buffer or cap WebSocket messages (the relay takes messages up to 64 MiB); nginx's
+  `client_max_body_size 64m` is for plain HTTP requests;
+- an idle timeout of at least 60 s (300 s in the examples); the apps send a `Ping` every 2 s;
+  traefik v3's 60 s default read deadline on the entry point is switched off
+  (`readTimeout = "0s"`), because it can cut a WebSocket however often it pings;
+- pass `Origin` unchanged, and set `X-Forwarded-For`.
+
+**Forwarded headers.** The server reads only `X-Forwarded-For`, and only from a proxy listed in
+`trusted_proxies`; the client is the right-most entry that is not itself a listed proxy.
+`Forwarded`, `X-Real-IP`, `X-Forwarded-Proto` and `X-Forwarded-Host` are never read: scheme and
+host come from `public_url`. With a proxy on the same host, in the same network namespace or pod,
+list `127.0.0.1/32`; in Kubernetes add the ingress controller's pod range. A proxy that is not
+listed makes every client count as the proxy's address.
+
+**The hop.** Each example keeps the hop from the proxy to the server on loopback: the proxy on the
+same host, in the server's network namespace (`network_mode: "service:cloud"`), or as a sidecar in
+the server's pod. A compose file with the proxy on a bridge network is not an example: that hop
+would leave the namespace in clear. Setting another `listen` address is your deliberate statement,
+and encrypting the hop is then your responsibility (see the upgrade section above).
+
+**Kubernetes.** The server listens on `127.0.0.1:8787` in the pod; an `nginx-unprivileged` sidecar
+terminates TLS on 8443 with a certificate cert-manager issues from a cluster-internal CA; the
+ingress re-encrypts to it and checks that certificate (`backend-protocol: "HTTPS"`,
+`proxy-ssl-verify: "on"`); a NetworkPolicy admits only the ingress controller; one replica,
+`strategy: Recreate`, a `ReadWriteOnce` volume. The probes run `curvyo-sync-server healthcheck`
+inside the container (the server is not reachable on the pod address); a startup probe gives the
+startup scan up to 10 minutes before the liveness probe counts. The NetworkPolicy admits only the
+ingress controller's pods, and trusting the controller's pod range in `trusted_proxies` is safe
+only while that policy is enforced. ingress-nginx adds its own `Strict-Transport-Security` header, by
+default with `includeSubDomains`; apply `kubernetes/ingress-nginx-hsts.yaml` to the controller's
+ConfigMap so that the browser gets `max-age=31536000` only (found by the first run of the example
+against a real ingress, 2026-12-12). nginx reads the
+certificate at start, so a renewal needs a rollout (a reloader such as Stakater Reloader, or a
+scheduled `kubectl rollout restart`). With a service mesh that does mTLS for both the ingress and
+the pod you may instead set `listen = "0.0.0.0:8787"` and run no sidecar: that hop is then yours
+(above). Metrics, once they exist, go through a second TLS port of the sidecar.
+
+**Cookies and HSTS, for the day accounts exist.** Nothing sets a cookie yet. When login comes, its
+cookies are `Secure`, `HttpOnly`, `Path=/`, without `Domain`, with the `__Host-` prefix; that works
+behind the proxy because the browser sees `https`. Login needs an `https://` `public_url`. HSTS is
+sent from the moment `public_url` is `https://`; serve the cloud on a name you will keep on https.
+
+The examples are checked in the gate (they parse, and they keep the hop and the headers above) and
+run against the real proxies by the nightly workflow `.github/workflows/proxy-examples.yml`.
+
 ## What the operator can and cannot see
 
 | The server and its operator see | They never see |
@@ -124,6 +244,7 @@ trusted_proxies = ["127.0.0.1/32"]
 | record sizes and times, envelope headers (kind, epoch, key id, signer) | names of documents, devices or workspaces |
 | connection times and counts, and client addresses (in memory for the limits; never logged or stored) | the pairing code, any key |
 | that passkey backups exist, their sizes and times | what a backup holds |
+| anyone who reaches the address: the cloud's `name`, protocols, login mode and `public_url` (`/.well-known/curvyo-cloud`), the web app's version | anything stored |
 
 The full list, per file and per party, is the security document
 (`docs/security/cloud-cryptography-and-data.md` §5 and §6).
@@ -166,7 +287,8 @@ journalctl -u curvyo-sync-server -f
 
 ## Option B: the container image
 
-Build by hand from the repository root (Docker or Podman):
+Build by hand from the repository root (Docker or Podman), after building the web app
+(`cd frontend && npm run build`; the image copies `frontend/dist` to `/usr/share/curvyo-cloud/web`):
 
 ```text
 docker build -f curvyo-sync-server/Dockerfile -t curvyo-sync-server .
@@ -192,9 +314,11 @@ socket with code 1012 and exits within 10 s, and the apps reconnect on their own
 
 ```text
 curl -i http://127.0.0.1:8787/healthz
+curvyo-sync-server healthcheck    # the same question, for images without curl; exit code 0 when ready
 ```
 
-`200` with `ok` once the startup scan is done and the data directory is writable, `503`
+`healthcheck` takes the same settings as the server (`--config`, `--listen`, the environment) and
+asks its listen address (a wildcard one on loopback). `200` with `ok` once the startup scan is done and the data directory is writable, `503`
 otherwise; it says nothing else (no version, no counts). A full or read-only disk keeps the
 server up: devices are told "the server cannot store" (`Nack`), reads go on, and the next write
 tries again.
@@ -214,12 +338,6 @@ complete document in their own `.curvyo` files, so losing the server loses no do
 The log goes to stdout and holds lifecycle lines only (listening, version, public URL, data
 directory, startup scan, a failed store write, shutdown); no client address and no message body.
 
-## Later: Kubernetes
+## Kubernetes
 
-The same image runs unchanged: one replica (`replicas: 1`, `strategy: Recreate`), a
-`PersistentVolumeClaim` mounted on `/data`, `securityContext.fsGroup: 65532`, readiness and
-liveness probes `httpGet /healthz` on port 8787, and either a TLS sidecar in the same pod (the
-containers of a pod share one loopback, so the server keeps `127.0.0.1:8787`) or an ingress
-terminating TLS that forwards WebSocket upgrades to a server you started with an explicit
-`CURVYO_SYNC_LISTEN`; in the second case the hop from the ingress to the pod is yours to encrypt
-(a mesh with mTLS, an encrypted cluster network such as Cilium or Calico with WireGuard).
+See [Behind a proxy](#behind-a-proxy) and `proxy-examples/kubernetes/`.

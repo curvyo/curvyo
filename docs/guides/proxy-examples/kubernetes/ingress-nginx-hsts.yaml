@@ -1,0 +1,9 @@
+# A patch for the ingress-nginx controller's own ConfigMap (cluster-wide, so not part of the
+# kustomization): ingress-nginx adds `Strict-Transport-Security` itself and by default with
+# `includeSubDomains`, which would put every other host of your domain under HSTS too. With this
+# the browser gets `max-age=31536000` only, the same value the Curvyo cloud sends.
+#
+#   kubectl -n ingress-nginx patch configmap ingress-nginx-controller --type merge \
+#     --patch-file ingress-nginx-hsts.yaml
+data:
+  hsts-include-subdomains: "false"

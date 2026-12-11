@@ -94,3 +94,7 @@ What changes against the text above:
   (`LICENSE.txt`); the About dialog is a debt ("No About licence list exists yet").
 - Decision 12: the host settings and upload steps are the runbook `docs/runbooks/ai-models.md`
   (Frage 282 default A, Cloudflare R2), not `docs/technical-debt.md`.
+
+## Note 2026-12-12 (Frage fhad A, customer)
+
+- Decision 4: the cloud's content security policy (`curvyo-sync-server/src/headers.rs`, ADR 1zr0 decision 3) now matches it: `connect-src 'self' blob: https://models.curvyo.org`, so the web app on a cloud's origin downloads the models like the desktop app and the Pages demo. The cloud sets no other host.

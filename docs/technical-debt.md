@@ -31,7 +31,27 @@ A; certificate files in the server, option B, declined). The server cannot check
 non-loopback address is encrypted; if it is not, an observer on that hop reads session cookies,
 bearer tokens, relay tickets and OpenID callback parameters in clear (content stays sealed).
 **Resolution:** none planned; a documented operator responsibility (guide, security document §12.3
-X5).
+X5). Note 2026-12-11 (`yccg-cloud` PR a2): loopback by default; an address the operator binds on
+purpose makes the hop's encryption his responsibility (X5). Every example of
+`docs/guides/proxy-examples/` keeps the hop on loopback (same host, the server's network
+namespace, or a TLS sidecar in the pod).
+
+## Standing alert lines are announced on every visit, and read-only rows are not labelled (`yccg-cloud` PRs a0 and a2, UX review 2026-12-11)
+
+The a0 plain-address notice (`PlainAddressNotice`) and the a2 cloud line (`CloudLineView`) are
+`role="alert"` on every mount, so a screen reader announces the same standing state each time the
+Share tab is opened; ux-notes 8 asks for once per session. The read-only Server rows (the a2 cloud
+address in `CloudAddressRow` and the linked row in `ShareTab.tsx`) draw the label "Server" and
+the address as two texts, not tied by `role="group"` and `aria-labelledby` (or a `dl`).
+**Resolution:** one follow-up for both: announce a standing line only the first time it mounts in
+a session (a module-level flag), and tie each read-only row's label to its value.
+
+## The cloud's web files carry no validator (`yccg-cloud` PR a2, 2026-12-11)
+
+`curvyo-sync-server/src/web.rs` marks hashed files `immutable` and every other file `no-cache`,
+but sends no `ETag` or `Last-Modified`, so a browser downloads the fonts and word lists again on
+each load instead of revalidating them. **Resolution:** an `ETag` from size and modification time
+with `If-None-Match`, when a slow link shows the need.
 
 ## `grbl-tcp` sends jobs to the machine unencrypted (`0173`, ADR 7xv5 decision 7, 2026-12-09)
 

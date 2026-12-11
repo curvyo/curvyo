@@ -555,14 +555,14 @@ Commit 4: acceptance and docs
 
 ### a2 Cloud in the browser behind your proxy (commits: 1 web and headers, 2 frontend, 3 proxy examples and harness, 4 docs and acceptance)
 
-- [ ] W1 `web.rs` (hand-written, no dependency, 1zr0 decision 3): `web` directory setting,
+- [x] W1 `web.rs` (hand-written, no dependency, 1zr0 decision 3): `web` directory setting,
       `version.txt` check with the one static notice on a missing or foreign version (relay keeps
       working), path normalisation, no listing, the content-type table, `immutable` for hashed names
       and `no-cache` for `index.html`, read from disk per request; `frontend` build writes
       `version.txt` (build script step). Tests first: `..` and encoded traversal, symlink out of the
       directory, unknown extension, mismatch notice, relay path `/` unchanged by a WebSocket upgrade.
       Criteria 2, 3.
-- [ ] W2 `public_url.rs` rules and headers (49wc decisions 2, 4): CSP (`default-src 'self'`,
+- [x] W2 `public_url.rs` rules and headers (49wc decisions 2, 4): CSP (`default-src 'self'`,
       `script-src 'self' 'wasm-unsafe-eval'`, `connect-src 'self'`, `frame-ancestors 'none'`;
       implementer lists any further source the build truly needs, never another origin),
       `X-Content-Type-Options`, `Referrer-Policy`, `Strict-Transport-Security: max-age=31536000`
@@ -571,7 +571,7 @@ Commit 4: acceptance and docs
       (1zr0 decision 2, aligned on 2026-12-09).
       Tests first: header table per mode, HSTS present or absent, a request to the port gets HTTP
       and never TLS, well-known body golden. Criteria 2, 3, 4.
-- [ ] W3 (A-UI) Frontend on a cloud origin: the server address defaults to the page origin (`wss://` for
+- [x] W3 (A-UI) Frontend on a cloud origin: the server address defaults to the page origin (`wss://` for
       an https page; `ws://` only for the loopback hosts, decided by R1's `check_encrypted`, not by a
       second rule); the `needs-tls` text is replaced by "This cloud needs https for browsers" with the
       guide link when `!window.isSecureContext` (still possible when an operator's proxy serves the page
@@ -582,7 +582,7 @@ Commit 4: acceptance and docs
       Criterion 3 audit: a test that the built `dist` holds no `http(s)://` URL to another origin, and one
       Chromium run with the network log in the foreground (tester). Vitest first for the address rule and
       the three texts. Criteria 2, 3, 7.
-- [ ] W4a Proxy example files, host-installed proxies, each a tested file (49wc decision 8), in
+- [x] W4a Proxy example files, host-installed proxies, each a tested file (49wc decision 8), in
       `docs/guides/proxy-examples/`. All keep the hop on loopback (server on `127.0.0.1:8787`,
       `trusted_proxies = ["127.0.0.1/32"]`): nginx (upgrade headers, `proxy_http_version 1.1`, timeouts
       300 s, `client_max_body_size 64m`, `X-Forwarded-For`); traefik v3 (file provider on the host,
@@ -591,7 +591,7 @@ Commit 4: acceptance and docs
       each: the proxy in the server's network namespace (`network_mode: "service:cloud"`; E1b ships the
       full compose file with Caddy). A bridge-network compose file is **not** an example any more (49wc
       decision 6). Each file is the one the harness uses. Criteria 2, 4, 109.
-- [ ] W4b Kubernetes example with the TLS sidecar (the recommended setup, Frage 4vp1; security document
+- [x] W4b Kubernetes example with the TLS sidecar (the recommended setup, Frage 4vp1; security document
       §12.5 is the sketch; the tested files follow it; the config sets `listen = "127.0.0.1:8787"`
       explicitly): Deployment (`replicas: 1`, `strategy: Recreate`,
       `ReadWriteOnce` volume, server on `127.0.0.1:8787`, `nginx-unprivileged` sidecar on 8443 with
@@ -605,7 +605,7 @@ Commit 4: acceptance and docs
       start: a rollout or a reloader), a mesh with mTLS or an encrypted CNI as the alternative with
       an explicit non-loopback `listen` (the operator's responsibility, said in plain words, X5),
       Prometheus through a second sidecar port. Criteria 2, 4, 109.
-- [ ] W5 Proxy harness. A test client (`curvyo-sync-server/tests/proxy/`) that, through a given
+- [x] W5 Proxy harness. A test client (`curvyo-sync-server/tests/proxy/`) that, through a given
       https address, loads the web app (checks `isSecureContext` in a Chromium step done by the
       tester, otherwise the headers), opens `wss://` and runs the real protocol: a genesis, a push
       of a message just under `MAX_MESSAGE_LEN` (64 MiB minus the frame head; a message of exactly
@@ -623,7 +623,7 @@ Commit 4: acceptance and docs
       server's origin), 15 (`W` leg: capture at the cleartext port behind the proxy; a capture of
       TLS bytes proves nothing, so the test records at the plain port or runs the Chromium journey
       against the plain port on localhost, and says so).
-- [ ] W7 Docs: the guide's proxy section (the host examples and the Kubernetes sidecar with their
+- [x] W7 Docs: the guide's proxy section (the host examples and the Kubernetes sidecar with their
       trade-offs, the loopback default and the operator's responsibility for the hop (49wc decision 6, criterion 129),
       forwarded headers and `trusted_proxies`, cookie flags and HSTS advice for the day accounts exist,
       why a browser or an app on another computer needs the proxy and `public_url`, the
@@ -632,6 +632,40 @@ Commit 4: acceptance and docs
       binds on purpose makes the hop's encryption his responsibility, X5"); security document C17, §6 proxy rows and §12.4 rows 6,
       8 and 10 moved from "Planned" to Built where the guide's rules are tested, `public_url` constants in
       Appendix A. Criteria 17, 120.
+
+#### a2 build notes (implementer, 2026-12-11): deviations from the plan
+
+- **Not done:** W6 (tester). The spec's `Status` line and the `specs/README.md` row are left for the PR (PO, lead). `docs/design-system.md` rows for the cloud-origin parts are left for the UX engineer (ux-notes 9).
+- **Never ran here:** nginx, traefik, Caddy, docker, kind and kubectl do not exist on this machine. The example files were written and are only parsed and linted in the gate (`curvyo-sync-server/tests/proxy_examples.rs`; the YAML files were also parsed once with PyYAML by hand). The new nightly workflow `.github/workflows/proxy-examples.yml` (host proxies with `--network host`, socat TLS bridges bound to `127.0.0.2` and `127.0.0.3`, Kubernetes on kind) has never run. The harness's `real_proxy_` tests (64 MiB minus 1,025 bytes, the 10-minute session, the forwarded address through a real proxy) never ran; in the gate the harness runs against a stand-in proxy (`tests/proxy/mod.rs` `stand_in`: a 4 MiB record, the web app's headers, and the forwarded address with and without the proxy listed). No browser was run (the tester's Chromium step).
+- **W1:** the content-type table adds `otf`, `ttf`, `txt`, `bin`, `gz`, `onnx` (the editor's fonts, word lists and OCR model in `dist`); a file without an extension (the `LICENSE` files in `dist`) and any other type answer 404. A segment starting with `.` is refused, so no hidden file is served (`/.well-known/curvyo-cloud` is its own route). Files are streamed in 64 KiB chunks (`web_response.rs`), which needs `http-body` as a direct dependency (already in the tree through axum, MIT; axum re-exports the trait but not `Frame`) and tokio's `fs` feature. The notice is the UX notes 5.4 text, answered with 503 **(Proposal)**; ADR 1zr0 decision 3 words it "The web app of this cloud is missing or of another version". The web directory defaults to `web/` beside the executable. The frontend build writes `version.txt` with `curvyo-sync-server`'s version from its `Cargo.toml` (a vite plugin in `vite.config.ts`).
+- **W2:** headers live in `headers.rs` (not `public_url.rs`), added to every answer, the 101 of the upgrade, `/healthz` and the notice included. CSP sources beyond the four of ADR 1zr0: `style-src 'self'`, `img-src` and `font-src 'self' data: blob:`, `worker-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'` (as the desktop CSP; no other origin). The setting `name` came back for the well-known document; it defaults to the host of `public_url`, else "Curvyo cloud" (fix round; the machine's host name is never read or sent, ADR 49wc decision 10 note). `scripts/check_docs.py` now takes a string literal whole, so the CSP's `;` does not cut its Appendix A row (self-test added).
+- **W3:** the page's place (`lib/cloudOrigin.ts`, `hooks/useCloudOrigin.ts`): the origin's relay address is `normalize_server_address` of the origin with the port written out (port 80 for a bare `http` origin), accepted only when `check_server_address` is empty; the well-known document is fetched by a relative path, only by a secure browser page with an accepted origin. On the cloud the tab's server is the origin (stored, the row read-only with Copy, ux-notes 5.1; no QR, that is a3). **`needs-tls` is kept** for the mixed-content case of ux-notes 3.1 (an https page with a loopback `ws://` address); the insecure context gets its own text "This cloud needs https for browsers." **(Proposal**; ux-notes 5.2 said the `needs-tls` key gets it, 3.1 that it stays). Where the page is insecure or the cloud names another public URL, the Server row and Join are absent and My devices shows the line with its link in place of Add device and Restore with passkey; the guide link is `https://github.com/curvyo/curvyo/blob/main/docs/guides/sync-server.md#behind-a-proxy` (a navigation the maker starts). Texts in `curvyo-ui-core/src/cloud_text.rs`. **Criterion 3 audit:** a dist without any other-origin URL is impossible (XML namespaces, licence texts, QR templates inside the wasm module), so `frontend/scripts/distOrigins.ts` fails on any host not on a reviewed list, each with its reason; it runs in CI after `npm run build` and in `tests/cloudOrigin.test.ts` when a `dist/` with `version.txt` exists. Two listed hosts are real requests the maker can start: `models.curvyo.org` (AI models) and `raw.githubusercontent.com` (online library); the CSP blocked both on a cloud; `models.curvyo.org` is allowed since 2026-12-12 (Frage fhad A, see the note below), `raw.githubusercontent.com` stays blocked and the browser build never fetches it.
+- **W4a, W4b:** one `cloud.toml` for the host examples; each proxy also as a compose file with `network_mode: "service:cloud"`; Caddy also as `Caddyfile.public` (ACME). The Kubernetes example is a kustomization whose ConfigMaps are made from `cloud.toml` and the sidecar's `default.conf`, so both are real files the gate parses; the image is the hand-built `curvyo-sync-server:local`; the Ingress names a public TLS secret the operator provides; trusted_proxies holds kind's default pod range `10.244.0.0/16` as a placeholder. **The client secret file is left out**: no secret setting exists before b1. **The probes run `curvyo-sync-server healthcheck`, so that subcommand (E1a) is built here** (`src/healthcheck.rs`), pulled forward **(Proposal)**: the server listens on the pod's loopback, where an `httpGet` probe cannot reach.
+- **W5:** the harness is `tests/proxy/mod.rs` plus `tests/proxy_harness.rs`; it speaks plain HTTP to an entry point and CI's socat bridges carry it into TLS (no TLS client dependency in the tests). The `real_proxy_` tests return at once without `CURVYO_PROXY_ENTRIES`; in kind the forwarded-address test is left out (the ingress sees the node's gateway for every client). The traefik v3 `readTimeout` default may cut a long WebSocket; the example sets none, and the nightly 10-minute test is what will show it.
+- **W7:** the guide gains "The web app" and "Behind a proxy" (the four examples with their trade-offs, the shared requirements, forwarded headers, the hop, Kubernetes, cookies and HSTS for later) and `healthcheck`; the Kubernetes paragraph points to the example. The hand-built `Dockerfile` copies `frontend/dist` to `/usr/share/curvyo-cloud/web` (the build must run first; `Dockerfile.dockerignore` lets only `frontend/dist` in) and sets `CURVYO_SYNC_WEB`. The debt entry on the hop was already rewritten in a0; a2 adds a note, and two entries (model and catalogue downloads on a cloud's origin, no validator on web files). Security document: C17, §5.2, §6 (a new row: anyone who reaches the address), §12.4 rows 6, 8 and 10, the HTTP answers paragraph, §12.5, Appendix A rows for every new constant.
+- **Tester files, mechanical edits only:** `curvyo-sync-server/tests/acceptance_yccg_a1_tester_start.rs` `c100_settings_without_a_feature_are_refused_as_unknown_keys` no longer lists `name` and `web` (they are settings now). Implementer files: `tests/relay_socket.rs` whitelists the new web line; `frontend/tests/plainAddressUi.test.ts` gives its collaboration stub `cloud: none`.
+
+- **Fix round 2026-12-11 (architect review, tester defects):**
+  - Should-fix 1: `distOrigins.ts` takes off a reviewed name only a following `http`, `https`, `ws` or `wss` (the next URL glued on in the wasm module); any other glued text must be listed as it appears (`example.commodule`, `id.gs1.orgassertion` now are, with their reason); `ws(s)://` URLs are found too.
+  - Should-fix 2: the Kubernetes example has a `startupProbe` (the same exec, every 10 s, 60 tries) before the liveness probe counts.
+  - Should-fix 3: the traefik example sets `readTimeout = "0s"` on the entry point (v3's 60 s default can cut a WebSocket).
+  - Should-fix 4: the online library is desktop-only everywhere; `raw.githubusercontent.com` is listed as a compiled-in constant the browser build never fetches; the debt entry keeps only the AI models (Frage fhad, default B: as built).
+  - Should-fix 5: `name` defaults to the host of `public_url`, else "Curvyo cloud" (`well_known.rs` `cloud_name`, `PublicUrl::host`); nothing reads `/proc` or `/etc/hostname`. Guide, security document §6 and the ADR 49wc note follow.
+  - Verify item, **Proposal**: `connect-src 'self' blob:`. `TestPhoto.tsx` reads back an object URL it made (`fetch(blobUrl)`), which `'self'` refuses; a `blob:` URL is no network request, criterion 3 holds. Test: the exact CSP in `tests/web_socket.rs`; security document (HTTP answers paragraph, Appendix A row) and the ADR 1zr0 note. **Seven tester tests fail on it** (`acceptance_yccg_a2_tester.rs` `check_security_headers` expects `connect-src` to be `'self'` alone); the tester decides. The desktop CSP has the same gap (not changed here).
+  - Nits: `%` escapes must be two hex digits (`%+1` refused); `WebApp::open` runs in `spawn_blocking`; the routes and `AppState` moved to `routes.rs`, the relay WebSocket to `socket.rs` (`server.rs` 234 lines); `healthcheck` uses a current-thread runtime; the "Open it there" link is the origin of an `https` public URL only (any other is not followed); the NetworkPolicy admits only the controller's pods and `kubernetes/cloud.toml` says the pod range is safe only while it is enforced; the guide says the server's user must not own `web`. `http-body` stays (the optional replacement not taken).
+  - ADR notes of 2026-12-11 in 1zr0 (decisions 3, 4), 49wc (decision 10), rz9m (decision 7). ADR 0076 decision 4 was left as it was then (Frage fhad open; answered A on 2026-12-12, see below).
+  - Tester defects: D1 (`http://cloud.example.test` refused as `public_url`) is a1's accepted rule (ADR 49wc decision 2 note, http only for a loopback host); D2 (`[::1]` unanswered) follows the default listen `127.0.0.1:8787` (customer, Frage 4vp1). No code change.
+  - Frage fhad, what the maker sees today on a cloud's origin (read from the code, not run in a browser): the blocked `fetch` rejects, `downloadModel` returns `unreachable`, and the AI row shows "Model host not reachable. Everything else keeps working and stored results still burn." with **Try again** (not an alert line); the browser console logs the CSP violation. Not raw and not silent, but it names the wrong cause.
+
+- **UX fix round 2026-12-11 (UX review `APPROVE WITH CHANGES`):**
+  - Should-fix 1: after a copy the Copy button shows `Check` and a hidden `role="status"` says "Copied" for 2 s; name and tooltip stay "Copy address" (`lib/copyFeedback.ts`, `CloudAddressRowView`). Tests: node's mock timers in `cloudOrigin.test.ts` (the frontend has no Vitest; `node:test` is its runner) and a render of both states in `plainAddressUi.test.ts`.
+  - Should-fix 2: every "elsewhere" place shows the line; only an `https` public URL gets the "Open it there" link (`lib/cloudOrigin.ts` `elsewhereLink`), and `CloudLineView` draws the link only with an `href`.
+  - Nit 3: My devices has no divider while the cloud line stands (it is the last block).
+  - UX run: while the cloud line stands (insecure page, or the cloud names another address) the page opens no relay socket at all: `lib/relaySocket.ts` `holdRelaySockets`, set from `holdsSockets(place)` in `useCollaboration` (and at once for an insecure page in `useCloudOrigin`); `openChecked` and `relaySocketFor` then build none (a failed attempt, retried by its owner). Test with a counting socket class in `plainAddressUi.test.ts`. A socket opened in the first tens of milliseconds before the well-known answer arrives is not closed by the hold.
+  - Nits 4 and 5: one debt entry for the cloud line and the a0 plain-address notice (announced on every visit; read-only rows not labelled); no code now.
+  - The UX engineer's edits of `ux-notes.md` (5.1 to 5.4) and `docs/design-system.md` (row "Cloud origin") go in with the docs commit; ux-notes 5.2 now agrees that `needs-tls` stays for mixed content.
+
+- **Frage fhad answered A (2026-12-12, customer):** `connect-src 'self' blob: https://models.curvyo.org` in `headers.rs` (the literal; the crate does not depend on `curvyo-imageai-core`, whose `MODEL_HOST` it equals, named in the doc comment); no other directive or host changes. The tester's `check_security_headers` allows that origin in `connect-src` only, exactly once, and its self-test also refuses the host in another directive, `huggingface.co` and a look-alike suffix; `web_socket.rs` pins the exact string; `distOrigins.ts` and the dist test comments say the host is allowed on a cloud. The frontend needed no change: `modelDownload.ts` already sends `credentials: "omit"` and `referrerPolicy: "no-referrer"`, a2 added no cloud-specific model text, and the generic "Model host not reachable." row stays. The debt entry "AI models on a cloud origin" is removed; the earlier "names the wrong cause" remark above no longer applies. Documents: security document (§6 row, §12.4 rows 6 and 24, HTTP answers paragraph, Appendix A), `sync-server.md`, ADR 1zr0 decision 3 and ADR 0076 decision 4 (dated notes), spec criterion 3 and its "Changes to accepted decisions" row.
 
 ### a3 Desktop finds the cloud (commits: 1 move, 2 server and app, 3 UI and acceptance)
 
