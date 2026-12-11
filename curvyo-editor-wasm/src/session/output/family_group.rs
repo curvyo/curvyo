@@ -3,6 +3,7 @@
 //! Send on CNC, and the play bar's axis and readout per family.
 
 use curvyo_document_core::NodeId;
+use curvyo_library_core::Family;
 use serde_json::Value;
 
 use super::super::Session;
@@ -148,6 +149,12 @@ impl Session {
                 text: spoken.map(str::to_owned),
                 profile_id: send["profileId"].as_str().unwrap_or_default().to_owned(),
                 address: send["address"].as_str().unwrap_or_default().to_owned(),
+                family: match family {
+                    FamilyPage::Plotter(_) => Family::Cutter,
+                    FamilyPage::Embroidery(_) => Family::Embroidery,
+                    FamilyPage::Cnc(_) => Family::Cnc,
+                }
+                .key(),
                 starts: false,
                 job: 0,
             }

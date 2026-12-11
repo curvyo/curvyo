@@ -146,6 +146,8 @@ export interface SendButton {
   text: string | null;
   profileId: string;
   address: string;
+  /** The machine family's key, so the shell names no family (`specs/bjx3-safety-notices`). */
+  family: string;
   /** A press also starts the job: the core's will-it-start rule over the last status (`0134`
    * SS9). */
   starts: boolean;
@@ -450,7 +452,8 @@ function asSend(value: unknown): SendButton | null | undefined {
   const starts = value.starts === undefined ? false : value.starts;
   const job = value.job === undefined ? 0 : value.job;
   if (typeof starts !== "boolean" || typeof job !== "number") return undefined;
-  return { enabled: value.enabled, cause, text, profileId: value.profile_id, address: value.address, starts, job };
+  const family = typeof value.family === "string" ? value.family : "";
+  return { enabled: value.enabled, cause, text, profileId: value.profile_id, address: value.address, family, starts, job };
 }
 
 /** The Frame button of a group; `null` for a broken value. */

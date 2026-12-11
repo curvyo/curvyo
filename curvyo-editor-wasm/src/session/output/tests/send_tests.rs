@@ -51,6 +51,10 @@ fn s1_there_is_a_send_button_only_for_a_profile_with_a_connector() {
     let send = send_of(&s);
     assert_eq!(send["address"], ADDRESS);
     assert_eq!(send["profile_id"], id);
+    assert_eq!(
+        send["family"], "laser",
+        "the family comes as data (`specs/bjx3` criterion 1)"
+    );
     assert_eq!(send["cause"], "not_paired", "a new page is not paired yet");
 }
 

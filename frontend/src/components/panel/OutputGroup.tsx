@@ -3,9 +3,9 @@ import { GLYPH, SECTION_HEADING } from "@/components/ui/looks";
 import { useEffect, useRef, useState } from "react";
 
 import { EntryField } from "@/components/panel/EntryField";
+import { OutputActions } from "@/components/panel/OutputActions";
 import { OutputChecks } from "@/components/panel/OutputChecks";
 import { OutputPick } from "@/components/panel/OutputPick";
-import { SendToMachine } from "@/components/panel/SendToMachine";
 import { SettingsValueField } from "@/components/panel/SettingsNumberFields";
 import { ToolOrderList } from "@/components/panel/ToolOrderList";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -16,7 +16,6 @@ import type { OperationId } from "@/lib/operationsView";
 import { EXPORT_NAME, START_DAMAGED, machineLineParts } from "@/lib/outputText";
 import type { Check, StartValue } from "@/lib/outputView";
 import { parseMeasure } from "@/lib/printAndCutView";
-import { sendCauseText } from "@/lib/sendText";
 import { isTauri } from "@/platform/host";
 import { keepUnits } from "@/lib/keepUnits";
 
@@ -72,8 +71,6 @@ export function OutputGroup({
     else if (target.kind === "start_pick") setStartRequest((count) => count + 1);
     else if (target.kind === "move") api.showMove(target.index);
   };
-  const exportOn = view.export.enabled;
-  const describedBy = "output-export-reason";
   const start = view.start;
   const options = (start?.options ?? []).map((option) => ({
     id: option.value,
@@ -82,6 +79,8 @@ export function OutputGroup({
     note: null,
   }));
   const current = start?.options.find((option) => option.value === start.value);
+  const exportOn = view.export.enabled;
+  const describedBy = "output-export-reason";
   const fixtureLine = view.total?.fixtures ?? null;
   return (
     <section aria-label="Output" data-output-group className="flex flex-col gap-2">
@@ -187,48 +186,44 @@ export function OutputGroup({
           <p className="text-xs tabular-nums text-[var(--panel-muted-fg)]">{keepUnits(view.total.lengths)}</p>
         </section>
       ) : null}
-      <div className="flex gap-1">
-        <Tooltip side="top" content={exportOn ? null : view.export.tooltip}>
-          <button
-            type="button"
-            data-export-job
-            aria-label={EXPORT_NAME}
-            aria-disabled={exportOn ? undefined : true}
-            aria-describedby={exportOn ? undefined : describedBy}
-            onClick={(event) => {
-              if (!exportOn) return;
-              void api.exportJob();
-              if (event.detail > 0) onReturnFocus();
-            }}
-            className={`flex h-8 min-w-0 flex-1 items-center justify-center gap-2 rounded-[5px] text-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] focus-visible:ring-offset-1 ${
-              exportOn
-                ? "bg-[var(--toolbar-icon-active-bg)] text-[var(--toolbar-icon-active-fg)] hover:brightness-110"
-                : "cursor-default bg-[var(--field-disabled-bg)] text-[var(--field-disabled-fg)]"
-            }`}
-          >
-            <Download {...GLYPH} aria-hidden />
-            <span aria-hidden>{EXPORT_NAME}</span>
-          </button>
-        </Tooltip>
-        {send === null ? null : (
-          <SendToMachine
-            enabled={send.enabled}
-            cause={sendCauseText(send)}
-            sending={send.cause === "sending"}
-            starting={entry.startStep}
-            starts={send.starts}
-            job={send.job}
-            onSend={(start) => api.send.press(start)}
-            willStart={() => willStart(send.profileId)}
-            onReturnFocus={onReturnFocus}
-          />
-        )}
-      </div>
-      {exportOn ? null : (
-        <span id={describedBy} className="sr-only">
-          {view.export.tooltip}
-        </span>
-      )}
+      <OutputActions
+        api={api}
+        view={view}
+        starting={entry.startStep}
+        willStart={willStart}
+        exportButton={
+          <Tooltip side="top" content={exportOn ? null : view.export.tooltip}>
+            <button
+              type="button"
+              data-export-job
+              aria-label={EXPORT_NAME}
+              aria-disabled={exportOn ? undefined : true}
+              aria-describedby={exportOn ? undefined : describedBy}
+              onClick={(event) => {
+                if (!exportOn) return;
+                void api.exportJob();
+                if (event.detail > 0) onReturnFocus();
+              }}
+              className={`flex h-8 min-w-0 flex-1 items-center justify-center gap-2 rounded-[5px] text-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] focus-visible:ring-offset-1 ${
+                exportOn
+                  ? "bg-[var(--toolbar-icon-active-bg)] text-[var(--toolbar-icon-active-fg)] hover:brightness-110"
+                  : "cursor-default bg-[var(--field-disabled-bg)] text-[var(--field-disabled-fg)]"
+              }`}
+            >
+              <Download {...GLYPH} aria-hidden />
+              <span aria-hidden>{EXPORT_NAME}</span>
+            </button>
+          </Tooltip>
+        }
+        exportReason={
+          exportOn ? null : (
+            <span id={describedBy} className="sr-only">
+              {view.export.tooltip}
+            </span>
+          )
+        }
+        onReturnFocus={onReturnFocus}
+      />
     </section>
   );
 }

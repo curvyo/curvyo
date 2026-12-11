@@ -1,4 +1,5 @@
-//! Three module groups. The one font licence list (ADR 0099). The per-user machine records shared
+//! Four module groups. The one font licence list (ADR 0099). The safety checklist of each machine
+//! family and the rule that shows it (`specs/bjx3-safety-notices`). The per-user machine records shared
 //! by every machine family (ADR 0097 §4):
 //! their envelope, `kind`, merge, `connection` value and named work areas. And the protocols of the online template
 //! library (`specs/0138-template-library`, ADR 0085) as pure
@@ -29,6 +30,7 @@ mod record_envelope;
 mod record_kind;
 mod record_merge;
 mod request;
+mod safety_notice;
 mod search;
 mod search_related;
 mod sources;
@@ -69,6 +71,7 @@ pub use request::{
     READY_ADDRESS, READY_HOST, READY_STITCH_FONTS_ADDRESS, Request, SourceKind, base_address,
     host_of, is_ready, is_ready_stitch_fonts,
 };
+pub use safety_notice::{Hazard, MAX_HAZARDS, MAX_LINE_CHARS, Notice, notice, shows};
 pub use search::{
     MAX_QUERY_CHARS, Scratch, SearchIndex, WEIGHT_ALIAS, WEIGHT_CATEGORY, WEIGHT_KEYWORD,
     WEIGHT_NAME, WEIGHT_RELATED, WEIGHT_SOURCE, WEIGHT_TAG, Weight, Why,

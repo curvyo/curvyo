@@ -15,7 +15,8 @@ const ARM_ID = "send-to-machine";
  * notes sections 2 to 8): a secondary symbol button next to Export with the `CirclePlay` glyph.
  * When the next press will start, it is an armed press: the first press arms (accent fill, white
  * glyph, the armed name, a polite status), a press inside the 400 ms guard is ignored, the second
- * sends and starts; it disarms silently after 4 s, on Escape, a press elsewhere, focus leaving, or
+ * sends and starts (with a due safety checklist the first press opens it instead and its Confirm
+ * sends and starts); it disarms silently after 4 s, on Escape, a press elsewhere, focus leaving, or
  * when the start or the job changes. Both presses read a fresh status first (P4). Disabled it
  * keeps its Tab stop (`aria-disabled`) and names its cause; while it sends and starts it turns the
  * `LoaderCircle`.
@@ -29,6 +30,8 @@ export function SendToMachine({
   job,
   onSend,
   willStart,
+  checklist,
+  onChecklist,
   onReturnFocus,
 }: {
   enabled: boolean;
@@ -44,6 +47,9 @@ export function SendToMachine({
   onSend: (start: boolean) => Promise<void>;
   /** The rule over a fresh status, read at each press. */
   willStart: () => boolean;
+  /** The family's safety checklist is due: the press that would arm opens it instead. */
+  checklist: boolean;
+  onChecklist: () => void;
   onReturnFocus: () => void;
 }) {
   const arm = useDeleteArm();
@@ -69,12 +75,15 @@ export function SendToMachine({
     </>
   );
   const press = (pointer: boolean) => {
-    const facts = { pressable, starts, fresh: willStart };
+    const facts = { pressable, starts, fresh: willStart, checklist };
     if (!armed) {
       const action = sendPress({ ...facts, armed: false });
       if (action === "send") {
         void onSend(false);
         if (pointer) onReturnFocus();
+      } else if (action === "checklist") {
+        // The checklist is the armed state (`specs/bjx3-safety-notices` ux-notes 2.1).
+        onChecklist();
       } else if (action === "arm") {
         // The arming press keeps focus (P9) and sends nothing.
         armedJob.current = job;

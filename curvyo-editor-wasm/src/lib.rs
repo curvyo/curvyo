@@ -36,6 +36,7 @@ mod frame_gate;
 pub mod licences;
 mod ocr_pool_glue;
 mod pairing_glue;
+pub mod safety_notices;
 mod scan_job;
 mod session;
 mod trace_analysis_glue;
