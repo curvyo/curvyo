@@ -298,6 +298,17 @@ fn body(family: &FamilyPage, row: &Value, view: &Value) -> Option<FamilyBodyView
     })
 }
 
+/// The session's line 2 of a CNC Face, Bore, Chamfer or Dogbone row: it holds the kind's detail
+/// (Side, Style, Work area) that the frontend's kind-and-count line lacks.
+fn flat_line2(row: &Value) -> Option<String> {
+    matches!(
+        row["opKind"].as_str(),
+        Some("face" | "bore" | "chamfer" | "dogbone")
+    )
+    .then(|| row["line2"].as_str().map(str::to_owned))
+    .flatten()
+}
+
 impl Session {
     /// The operations of the active output page of any family, for the commands a row of the
     /// shared Operations tab sends (rename, delete, Show, Output, reorder, ticks, unfold):
@@ -398,6 +409,7 @@ impl Session {
                         text: line3,
                         typed: Vec::new(),
                     }]),
+                    line2: flat_line2(&row),
                     thread: row["thread"].as_str().map(str::to_owned),
                     body: (row["unfolds"] == true)
                         .then(|| body(family, &row, &view))

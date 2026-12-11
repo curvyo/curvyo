@@ -344,7 +344,13 @@ impl Session {
         held: &FamilyOps,
     ) -> Option<Built> {
         let checked = self.cnc_effects(page, live)?;
-        let skip = |leaf: usize| checked.leaves[leaf].hidden != Hidden::No;
+        // The work area's effect sits past the last leaf: it has no leaf to hide.
+        let skip = |leaf: usize| {
+            checked
+                .leaves
+                .get(leaf)
+                .is_some_and(|l| l.hidden != Hidden::No)
+        };
         let states = item_states(
             &page.operations,
             &checked,

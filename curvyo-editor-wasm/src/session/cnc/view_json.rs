@@ -467,16 +467,14 @@ fn rows(page: &CncPage, job: &CncJobView) -> Vec<Value> {
                     }
                     None => {}
                 }
-                if kind == Some(OpKind::VCarve) {
+                // Every kind but Drill has a Feed; Face, Drill and V-carve have no Direction strip.
+                if kind != Some(OpKind::Drill) {
                     put("feed_mm_min", Value::from(feed.get()));
                     put("feedTyped", Value::from(s.feed.is_some()));
                     put("toolFeed", Value::from(tool.feed.get()));
                 }
                 if !matches!(kind, Some(OpKind::Drill | OpKind::VCarve | OpKind::Face)) {
                     put("direction", Value::from(s.direction.key()));
-                    put("feed_mm_min", Value::from(feed.get()));
-                    put("feedTyped", Value::from(s.feed.is_some()));
-                    put("toolFeed", Value::from(tool.feed.get()));
                 }
             }
             let tools: Vec<Value> = kind.map_or_else(Vec::new, |kind| {

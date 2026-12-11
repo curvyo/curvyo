@@ -116,6 +116,11 @@ pub struct RowView {
     /// The name button's accessible name: "Cut 1, run 3, 3 min 21 s" while it runs, else the
     /// name (UX notes §6.1, §11).
     pub accessible_name: String,
+    /// The session's line 2 of a CNC row of a kind with detail after its name (Face, Bore, Chamfer,
+    /// Dogbone: "Chamfer · Outside · 1 item"); absent on every other row, whose line 2 the
+    /// frontend builds from the kind and the count.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line2: Option<String>,
     /// The thread swatch of an embroidery row, "#RRGGBB" (ADR 0098 decision 3); absent on
     /// every other family.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -404,6 +409,7 @@ impl Session {
                         )
                     },
                     accessible_name,
+                    line2: None,
                     thread: None,
                     body: None,
                 }
