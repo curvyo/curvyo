@@ -137,11 +137,16 @@ pub(in crate::session) fn play_readout(job: &CncJobView, t: Option<f64>) -> Valu
         |(_, w)| w.z(),
     );
     let peck = head.map_or_else(String::new, |(index, _)| peck_text(job, index));
+    // Criterion 154: the readout names the pass the head is in, "Pocket 1, Edge".
+    let pass = head
+        .and_then(|(index, _)| job.job.moves.get(index))
+        .and_then(|m| job.labels.get(m.operation).cloned().flatten())
+        .map_or_else(String::new, |label| format!(" · {label}"));
     let z_text = format!("{z:.2}").replace('-', "−");
     json!({
         "position": t,
         "length": total,
-        "text": format!("{} of {} · Z {z_text} mm{peck}", duration(t), duration(total)),
+        "text": format!("{} of {} · Z {z_text} mm{peck}{pass}", duration(t), duration(total)),
     })
 }
 
@@ -220,8 +225,16 @@ impl Session {
             .iter()
             .map(|r| r.passes * u32::try_from(r.loops).unwrap_or(0))
             .sum();
-        let runs = job.list_index.len();
-        let total_items: usize = job.list_index.iter().map(|&l| job.counts[l]).sum();
+        // Criteria 140, 154: the Plunge Pockets' and the multi-pass Pockets' plain lines.
+        let notes = [
+            plunge_notes(&page, &job),
+            super::pass_view::pass_notes(&page),
+        ]
+        .concat();
+        // A multi-pass Pocket's units are one operation of the list.
+        let lists: std::collections::BTreeSet<usize> = job.list_index.iter().copied().collect();
+        let runs = lists.len();
+        let total_items: usize = lists.iter().map(|&l| job.counts[l]).sum();
         Some(json!({
             "id": page.id.full_id(),
             "page": page.page.id,
@@ -249,7 +262,7 @@ impl Session {
             },
             "machineLine": format!("{} · {}", v.name, format.label()),
             // Criterion 140 (UX 28.2): a plain line per Plunge Pocket under the machine line.
-            "notes": plunge_notes(&page, &job),
+            "notes": notes,
             "exportAllowed": !job.blocked(),
             "fileType": format.file_type(),
             "toolpath": self.toolpath_view_pressed(page.id),
@@ -353,6 +366,11 @@ fn row_lines(
                 number(feed.get())
             ),
         ),
+        // UX 30.1: a multi-pass Pocket names its passes and tools, not one tool's numbers.
+        Some(OpKind::Pocket) if !s.passes.is_empty() => (
+            format!("Pocket · {}", items(count)),
+            super::pass_view::passes_line3(s, &depth),
+        ),
         Some(OpKind::Pocket) => (
             format!("Pocket · {}", items(count)),
             pocket_line3(s, &diameter, &depth, passes),
@@ -405,6 +423,55 @@ fn numbered(line3: &str, tool: &Tool, number: usize) -> String {
     }
 }
 
+/// The numbers only operations of `kind` (at `index` in the list) have, into `put`.
+fn kind_numbers(
+    page: &CncPage,
+    job: &CncJobView,
+    (index, kind): (usize, Option<OpKind>),
+    s: &curvyo_cnc_core::OperationSettings,
+    put: &mut impl FnMut(&str, Value),
+) {
+    match kind {
+        Some(OpKind::Profile) => {
+            put("side", Value::from(s.side.key()));
+            put("tab_count", Value::from(s.tab_count.get()));
+            put("tab_width_mm", Value::from(s.tab_width.get()));
+            put("tab_height_mm", Value::from(s.tab_height.get()));
+            put("tab_skip_inner", Value::from(s.tab_skip_inner));
+            put(
+                "tabsPlaced",
+                job.placed
+                    .get(index)
+                    .cloned()
+                    .flatten()
+                    .map_or(Value::Null, Value::from),
+            );
+        }
+        Some(OpKind::Pocket) => {
+            pocket_numbers(s.pocket, put);
+            put(
+                "passList",
+                Value::from(super::pass_view::pass_rows(page, s)),
+            );
+        }
+        Some(OpKind::Drill) => put("peck_mm", Value::from(s.peck.get())),
+        Some(OpKind::VCarve) => {
+            put("max_depth_mm", Value::from(s.depth.get()));
+            // The Max depth bar ends at the bit's cutting length unless the maker
+            // may go deeper (criteria 133, 134).
+            put("go_deeper", Value::from(s.go_deeper));
+            put(
+                "maxDepth",
+                Value::from(s.depth_limit(&page.tools, page.depth_limit_mm())),
+            );
+        }
+        Some(OpKind::Face | OpKind::Bore | OpKind::Chamfer | OpKind::Dogbone) => {
+            super::flat_view::flat_numbers(page, s, put);
+        }
+        None => {}
+    }
+}
+
 fn rows(page: &CncPage, job: &CncJobView) -> Vec<Value> {
     let numbers = super::tool_order::tool_numbers(&job.job);
     page.operations
@@ -417,12 +484,17 @@ fn rows(page: &CncPage, job: &CncJobView) -> Vec<Value> {
             let tool = &op_numbers.tool;
             let count = job.counts.get(index).copied().unwrap_or(0);
             let plan_op = job.list_index.iter().position(|&l| l == index);
-            let seconds = plan_op.map_or(0.0, |op| job.operation_seconds(op));
+            // A multi-pass Pocket runs as several job operations: their times add up.
+            let seconds: f64 = (0..job.list_index.len())
+                .filter(|&op| job.list_index[op] == index)
+                .map(|op| job.operation_seconds(op))
+                .sum();
             let passes = s.passes(tool);
             let feed = s.feed.unwrap_or(tool.feed);
             let plunge = s.plunge.unwrap_or(tool.plunge);
             let (line2, mut line3) = row_lines(kind, &s, tool, count);
             if let Some((_, number)) = plan_op
+                .filter(|_| s.passes.is_empty())
                 .and_then(|op| job.tool_ids.get(op))
                 .and_then(|id| numbers.iter().find(|(n, _)| n == id))
             {
@@ -441,32 +513,7 @@ fn rows(page: &CncPage, job: &CncJobView) -> Vec<Value> {
                 let mut put = |key: &str, value: Value| {
                     map.insert(key.to_owned(), value);
                 };
-                match kind {
-                    Some(OpKind::Profile) => {
-                        put("side", Value::from(s.side.key()));
-                        put("tab_count", Value::from(s.tab_count.get()));
-                        put("tab_width_mm", Value::from(s.tab_width.get()));
-                        put("tab_height_mm", Value::from(s.tab_height.get()));
-                        put("tab_skip_inner", Value::from(s.tab_skip_inner));
-                        put("tabsPlaced", job.placed.get(index).cloned().flatten().map_or(Value::Null, Value::from));
-                    }
-                    Some(OpKind::Pocket) => pocket_numbers(s.pocket, &mut put),
-                    Some(OpKind::Drill) => put("peck_mm", Value::from(s.peck.get())),
-                    Some(OpKind::VCarve) => {
-                        put("max_depth_mm", Value::from(s.depth.get()));
-                        // The Max depth bar ends at the bit's cutting length unless the maker
-                        // may go deeper (criteria 133, 134).
-                        put("go_deeper", Value::from(s.go_deeper));
-                        put(
-                            "maxDepth",
-                            Value::from(s.depth_limit(&page.tools, page.depth_limit_mm())),
-                        );
-                    }
-                    Some(OpKind::Face | OpKind::Bore | OpKind::Chamfer | OpKind::Dogbone) => {
-                        super::flat_view::flat_numbers(page, &s, &mut put);
-                    }
-                    None => {}
-                }
+                kind_numbers(page, job, (index, kind), &s, &mut put);
                 // Every kind but Drill has a Feed; Face, Drill and V-carve have no Direction strip.
                 if kind != Some(OpKind::Drill) {
                     put("feed_mm_min", Value::from(feed.get()));
@@ -671,6 +718,7 @@ fn checks(page: &CncPage, job: &CncJobView) -> Vec<Value> {
     report_checks(page, job, &mut out);
     super::flat_view::skip_checks(page, job, &mut out);
     deeper_checks(page, &mut out);
+    super::pass_view::pass_checks(page, &mut out);
     // Criterion 64 and CN22: the page's Material and the spindle speed, warnings only.
     for (text, operation) in page.numbers_checks() {
         out.push(json!({"severity": "warn", "text": text, "items": [], "operation": operation}));

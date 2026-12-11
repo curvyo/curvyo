@@ -4,7 +4,7 @@
 use serde_json::{Map, Value};
 
 use crate::operation_options::{DEFAULT_TAB_HEIGHT_MM, OperationSettings, height_at_most};
-use crate::units::{FeedMmMin, Rpm, SafeRange, TabCount, TabHeight, TabWidth};
+use crate::units::{FeedMmMin, Rpm, SafeRange, StepDown, TabCount, TabHeight, TabWidth};
 
 /// The typed spindle speed `text`, `None` for an empty text (Reset).
 pub(crate) fn typed_rpm(text: &str) -> Result<Option<Rpm>, &'static str> {
@@ -17,6 +17,18 @@ pub(crate) fn typed_rpm(text: &str) -> Result<Option<Rpm>, &'static str> {
         .filter(|r| r.get() >= 1)
         .map(Some)
         .ok_or("Spindle speed is 1 to 100,000 rpm.")
+}
+
+/// The typed step-down `text`, `None` for an empty text (Reset to tool, criterion 151).
+pub(crate) fn typed_step_down(text: &str) -> Result<Option<StepDown>, &'static str> {
+    if text.is_empty() {
+        return Ok(None);
+    }
+    text.parse::<f64>()
+        .ok()
+        .and_then(StepDown::new)
+        .map(Some)
+        .ok_or("Step-down is 0.1 to 25 mm.")
 }
 
 /// The typed safe-range position `text`, `None` for an empty text (Reset).
@@ -60,6 +72,12 @@ impl OperationSettings {
                 .and_then(Rpm::new)
                 .filter(|r| r.get() >= 1)
                 .map(|r| self.rpm = Some(r))
+                .is_some()
+        });
+        take("step_down_mm", &mut |v| {
+            v.as_f64()
+                .and_then(StepDown::new)
+                .map(|s| self.step_down = Some(s))
                 .is_some()
         });
         take("safe_range_pct", &mut |v| {

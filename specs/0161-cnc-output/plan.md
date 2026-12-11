@@ -1211,3 +1211,92 @@ customer wants it after the demo of slice 14 (Frage 521 A).
   the Plunge golden stays in the gate); release `cargo test -p curvyo-editor-wasm --release
   --test budget cnc_clearing_budget`; `frontend/tests/acceptance_0161_slice13.test.ts`.
 
+
+## Slice 15: Pocket passes with several tools (criteria 151 to 158; ADR CN56 to CN59; UX 30)
+
+Branch `story/machine-maintenance-heads-notices` (shared with zxzg, qg91 and bjx3), 2026-12-11.
+Frage 521 A (customer: the Edge radius is the ball's own radius), Frage 522 default A ("levels").
+
+### Affected crates/modules
+
+- `curvyo-cnc-core`: `pocket_passes.rs` (new: `PassKind`, `PocketPass`, a Pocket's pass list,
+  its stored entries, the pass edits), `pocket_units.rs` (new: a multi-pass Pocket expanded into
+  job units per pass, the corner reserve of CN58, the Edge contour), `tool_runs.rs` (the CN57
+  grouping with order constraints), `operation_options.rs` (the passes, pass 1's name and kind,
+  pass 1's typed step-down), `operation_passes.rs` (levels of a unit), `job.rs` and
+  `job_pocket.rs` (levels from a unit's top), `checks.rs` (the edge texts).
+- `curvyo-document-core`: format 110 (doc comment only; the number qg91 took on this branch).
+- `curvyo-editor-wasm`: `session/cnc/job.rs` (the units per pass and item, pass names for the
+  readout), `effect.rs` (each item's cut holds the loops of every unit), `pocket_passes.rs`
+  (new: the pass commands), `view_json.rs` / `pass_view.rs` (new: the pass rows, line 3, the
+  checks, the output line).
+- Frontend: `PocketPasses.tsx` (new: the pass list), `FamilyBody.tsx` (hands the Pocket's rows
+  to it), the API types.
+
+### Tasks (build order; tests first)
+
+- [x] **151, 156** Model: `PocketPass` (name, tool, kind, depth, the Pocket options, typed
+  step-down, feed, plunge); pass 1 is the operation's own numbers (plus `pass_name`,
+  `pass_kind`), passes 2 to n are `passes` (always written, `[]` on a one-pass Pocket; an `edge`
+  entry without `depth_mm`). Tests: a one-pass Pocket's options read and write as before plus
+  the three keys; an entry round-trips; a damaged entry reads its defaults and counts; a stray
+  `depth_mm` on an edge entry is ignored; a missing `passes` reads `[]`.
+- [x] **151** Edits: Add pass (copies the last, names Rough, Floor, Edge, Pass 4), Delete pass,
+  Move pass (by index), Rename pass (1 to 40 characters), Edit pass (a field of pass k, the
+  ranges of the Pocket's fields; Depth up to the operation's). Tests per edit.
+- [x] **153, 158** Units: a multi-pass Pocket expands to one unit per pass; an Edge pass with a
+  ball end mill is one contour per level on the area offset by -r_b from floor + R to the floor;
+  every earlier Clear pass deeper than floor + R splits into an upper unit (down to floor + R)
+  and a lower unit on the area offset by a further -r_b; an Edge pass without a ball end mill
+  is skipped with "Pocket 1, Edge: needs a ball end mill.". Tests: levels and offsets of the
+  units; the exact profile of criterion 153's example (quarter round R 3 within 0.05 mm, floor
+  flat within 0.02 mm, an 8 mm ball gives R 4).
+- [x] **152** Order: without Group by tool each item's passes in list order before the next
+  item; with it the CN57 ready-run grouping. Tests: the two examples of criterion 152; a
+  single-pass job keeps `run_order`.
+- [x] **155** Golden `cnc_grbl_pocket_rounded.nc` (criterion 153's example), read back by the
+  test-only reader; every earlier golden unchanged.
+- [x] **156** Format 110 extended: `cnc_page_v110.curvyo` and `cnc_page_damaged_v110.curvyo`
+  (a three-pass Pocket; a damaged entry), a v109 file reads one pass.
+- [x] **154** Wasm: units in the job (tool changes as slice 6), the readout names the pass
+  ("Pocket 1, Edge"), the output line "Pocket 1: 3 passes, 2 tools", line 3 "3 passes, 2
+  tools, 10 mm deep", the warn checks (needs a ball end mill; N65 a Clear pass after an Edge
+  pass reaching into its round), each item's cut caches every unit's loops, the band of all.
+- [x] **151, 153, 158** Frontend: + Pass, the pass list (rows, fold, rename, armed trash,
+  Alt+Up / Alt+Down), the fields per kind, the read-only edge radius line, ball end mills only
+  in an Edge pass's tool pick.
+- [x] **157** Budgets in `curvyo-editor-wasm/tests/budget.rs` (release, thread CPU): the Edge
+  path of a 100 x 100 mm pocket within 300 ms, a three-pass build within 1.5 s.
+
+### Deviations (Proposal, for the UX and architect review)
+
+- **Pass 1's name and kind** are stored on the Pocket as `pass_name` and `pass_kind` (always
+  written, as every Pocket key, CN56), so pass 1 can be renamed and an Edge radius pass can move
+  to the top; pass 1's typed Step-down is `step_down_mm` in `op_settings`, written only when typed
+  (as the feeds), so a one-pass file is unchanged but for the three keys.
+- **Pass 1's Depth is the operation's Depth**: its pass row has no Depth field; a pass moved to
+  the top runs at the operation's Depth.
+- **Edge radius pass** rounds the wall at Offset 0: its stored Offset, Clearing and Leave are kept
+  (hidden, N58) but not used; switched to Edge radius a pass takes the page's first ball end mill
+  when its tool is none. A lone Edge radius pass (one pass) runs as one.
+- **Corner reserve (CN58):** an earlier Clear pass is split into two units at floor + R, each with
+  its own equal levels (the upper ends exactly at floor + R), rather than the pass's equal levels
+  plus an added one.
+- **Item order** without Group by tool: each item's passes in list order, the items in stacking
+  order (not nearest-next, which would need the head position before the moves are built).
+- **Operations view band** of a multi-pass item: the band of the unit that clears the largest area,
+  not the union of all passes' bands.
+- **N65 trigger:** a Clear pass after an Edge radius pass that reaches deeper than floor + R with
+  its wall (Leave - Offset) nearer than R.
+- **Criterion 153's test** measures the exact lowest Z along a line across the wall from each
+  move's tool shape (finding 4's alternative), not the height map's fine grid; the golden's
+  profile is quarter round R 3 within 0.05 mm, floor flat within 0.02 mm, R 4 with an 8 mm ball.
+- **Readout** (criterion 154): " · Pocket 1, Edge" at the end of the play readout.
+- **Height map** step-down warnings keep reading the page tool's step-down (as before), not a
+  pass's typed one.
+
+### Validation
+
+- `cargo nextest run --workspace -E 'package(curvyo-cnc-core) | package(curvyo-editor-wasm) |
+  package(curvyo-document-core)'`; release `cargo test -p curvyo-editor-wasm --release --test
+  budget -- cnc_passes_budget::`; the frontend gate.

@@ -59,6 +59,8 @@ mod cnc_clearing_budget;
 mod cnc_flat_budget;
 #[path = "cnc_material_cpu_time.rs"]
 mod cnc_material_cpu_time;
+#[path = "cnc_passes_budget.rs"]
+mod cnc_passes_budget;
 #[path = "codes_cpu_time.rs"]
 mod codes_cpu_time;
 #[path = "codes_scan_cpu_time.rs"]

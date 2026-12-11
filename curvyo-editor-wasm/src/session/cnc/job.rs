@@ -8,15 +8,16 @@ use std::sync::{Arc, OnceLock};
 use curvyo_cnc_core::{
     CncJob, CncValues, FeedMmMin, ItemOutline, JobOperation, MoveKind, OpKind, OperationLoops,
     OwnMillTabs, build_job, job_from_loops, outside_page, outside_work_area, placed_text,
-    run_order,
 };
 use curvyo_connector_core::virtual_grbl::{GrblSettings, Seconds};
 use curvyo_document_core::{DocumentSize, NodeId};
 use curvyo_laser_core::job::LeafGeometry;
 
 use super::super::Session;
-use super::super::operations::family_effects::family_members;
+use super::super::operations::family_effects::{PlacedEffect, family_members};
 use super::CncPage;
+use super::effect::CutEffect;
+use super::pass_job::{JobLists, UnitAt, first_each};
 
 /// A Face of the work area holds no items: the page rectangle is its one item.
 fn work_area_item_of(
@@ -73,6 +74,9 @@ pub(in crate::session) struct CncJobView {
     pub(in crate::session) tool_ids: Vec<String>,
     /// For each operation of the job, its items' nodes (what a check selects).
     pub(in crate::session) item_nodes: Vec<Vec<Option<NodeId>>>,
+    /// For each operation of the job, the name of the pass it runs: "Pocket 1, Edge"
+    /// (criterion 154); `None` for an operation run whole.
+    pub(in crate::session) labels: Vec<Option<String>>,
     /// How many items each operation of the list holds.
     pub(in crate::session) counts: Vec<usize>,
     /// The items outside the page, the machine's work area (criterion 10).
@@ -269,9 +273,7 @@ impl Session {
     pub(in crate::session) fn cnc_job(&self, page: &CncPage, source: CncBuild) -> CncJobView {
         let n = page.operations.len();
         let mut counts = vec![0; n];
-        let mut operations = Vec::new();
-        let mut list_index = Vec::new();
-        let mut item_nodes = Vec::new();
+        let mut lists = JobLists::default();
         let mut outside = Vec::new();
         let mut damaged = 0;
         if let Some(manufacturing) = self.document.manufacturing(page.id) {
@@ -297,24 +299,26 @@ impl Session {
                 damaged += bad + damaged_tabs(&own_tabs);
                 // Its numbers at its own safe-range position, a typed spindle speed over them.
                 let tool = page.operation_numbers(&settings).tool;
-                operations.push(JobOperation {
+                let units = page.units_of(&settings);
+                let whole = JobOperation {
                     settings,
                     tool,
                     items,
                     own_tabs,
-                });
-                list_index.push(list);
-                item_nodes.push(nodes);
+                };
+                lists.push((list, &op.name), whole, nodes, &units, page.group_by_tool);
             }
         }
         if page.group_by_tool {
-            // Criterion 73: grouped by tool in the Tool order, each group in list order.
-            let ids: Vec<&str> = operations.iter().map(|op| op.tool.id.as_str()).collect();
-            let order = run_order(&ids, true, &page.tool_order);
-            operations = order.iter().map(|&i| operations[i].clone()).collect();
-            list_index = order.iter().map(|&i| list_index[i]).collect();
-            item_nodes = order.iter().map(|&i| item_nodes[i].clone()).collect();
+            lists.group_by_tool(&page.tool_order);
         }
+        let JobLists {
+            operations,
+            list_index,
+            item_nodes,
+            unit_at,
+            labels,
+        } = lists;
         let mut placed = vec![None; n];
         let run = match source {
             CncBuild::Export => Arc::new(CncRun {
@@ -328,7 +332,7 @@ impl Session {
                 facts: Arc::default(),
             }),
             CncBuild::Cached => {
-                self.cnc_run_from_cache(page, &operations, &list_index, &mut placed)
+                self.cnc_run_from_cache(page, (&operations, &list_index, &unit_at), &mut placed)
             }
         };
         let CncRun {
@@ -337,22 +341,29 @@ impl Session {
             move_end,
             facts,
         } = (*run).clone();
-        let to_list = |ops: Vec<usize>| ops.into_iter().map(|i| list_index[i]).collect();
+        // A multi-pass Pocket runs as several job operations: each list operation is named once.
+        let to_list =
+            |ops: Vec<usize>| first_each(ops.into_iter().map(|i| list_index[i]).collect(), |l| *l);
         let (into_bed, outside_stock) = stock_checks(page, &operations, &list_index, &job);
+        let into_bed = first_each(into_bed, |b| b.0);
+        let outside_stock = first_each(outside_stock, |l| *l);
         CncJobView {
             into_bed,
             outside_stock,
             kinds: operations.iter().map(|op| op.settings.kind).collect(),
             tool_ids: operations.iter().map(|op| op.tool.id.clone()).collect(),
             item_nodes,
+            labels,
             damaged,
             outside_area: to_list(facts.outside(&job, page.page.size)),
-            no_tool: operations
-                .iter()
-                .zip(&list_index)
-                .filter(|(op, _)| !op.settings.takes(op.tool.kind))
-                .map(|(_, &list)| list)
-                .collect(),
+            no_tool: to_list(
+                operations
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, op)| !op.settings.takes(op.tool.kind))
+                    .map(|(i, _)| i)
+                    .collect(),
+            ),
             job,
             total,
             move_end,
@@ -369,8 +380,7 @@ impl Session {
     fn cnc_run_from_cache(
         &self,
         page: &CncPage,
-        operations: &[JobOperation],
-        list_index: &[usize],
+        (operations, list_index, units): (&[JobOperation], &[usize], &[Option<UnitAt>]),
         placed: &mut [Option<String>],
     ) -> Arc<CncRun> {
         let height = page.page.size.height;
@@ -387,14 +397,23 @@ impl Session {
                 placed[list] = placed_text(op.settings.tab_count, &per_path);
             }
         }
+        // The placed effects each job operation runs: all of its list operation's, or one item's.
+        let placed_of = |list: usize, unit: Option<UnitAt>| -> Vec<&PlacedEffect<CutEffect>> {
+            let all = checked.ops[list].iter();
+            match unit.and_then(|u| u.1) {
+                Some(item) => all.skip(item).take(1).collect(),
+                None => all.collect(),
+            }
+        };
         let params: CncRunParams = (
             page.id,
             page.page.name.clone(),
             operations
                 .iter()
                 .zip(list_index)
-                .map(|(op, &list)| {
-                    let leaves = checked.ops[list].iter().map(|p| p.leaf).collect();
+                .zip(units)
+                .map(|((op, &list), &unit)| {
+                    let leaves = placed_of(list, unit).iter().map(|p| p.leaf).collect();
                     (list, (op.settings.clone(), op.tool.clone()), leaves)
                 })
                 .collect(),
@@ -403,7 +422,12 @@ impl Session {
         );
         let effects = list_index
             .iter()
-            .flat_map(|&list| checked.ops[list].iter().map(|p| Arc::clone(&p.effect)))
+            .zip(units)
+            .flat_map(|(&list, &unit)| {
+                placed_of(list, unit)
+                    .into_iter()
+                    .map(|p| Arc::clone(&p.effect))
+            })
             .collect();
         // A Material pick or a feed edit moves no path: the held moves take the new feeds and
         // only the time is planned again (CN25, criterion 70 (b)).
@@ -414,7 +438,16 @@ impl Session {
             .job_patched(params, effects, same_paths, patch, || {
                 let items: Vec<Vec<&curvyo_cnc_core::ItemLoops>> = list_index
                     .iter()
-                    .map(|&list| checked.ops[list].iter().map(|p| &p.effect.loops).collect())
+                    .zip(units)
+                    .map(|(&list, &unit)| {
+                        placed_of(list, unit)
+                            .into_iter()
+                            .filter_map(|p| match unit {
+                                Some((u, _)) => p.effect.unit_loops.get(u),
+                                None => Some(&p.effect.loops),
+                            })
+                            .collect()
+                    })
                     .collect();
                 let ops: Vec<OperationLoops<'_>> = operations
                     .iter()

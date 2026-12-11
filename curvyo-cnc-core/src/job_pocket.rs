@@ -8,7 +8,7 @@ use curvyo_geometry_core::PointUm;
 
 use crate::clearing::{Cleared, Helix};
 use crate::drill::PECK_CLEAR_MM;
-use crate::job::{Emit, pass_depth};
+use crate::job::{Emit, level_at};
 use crate::job::{OperationLoops, directed};
 use crate::job_moves::MoveKind;
 use crate::job_passes::nearest;
@@ -69,12 +69,12 @@ fn helix(emit: &mut Emit<'_>, h: Helix, from: f64, to: f64, pass: u32) {
     }
 }
 
-/// The moves of `item` to `depth` mm, its paths in `n` levels down to `floor` mm, from the head
-/// at `head`; how many paths and holes, and where the head ends.
+/// The moves of `item` to `depth` mm, its paths in `n` levels from `top` down to `floor` mm,
+/// from the head at `head`; how many paths and holes, and where the head ends.
 pub(crate) fn cleared_moves(
     item: &Cleared,
     depth: f64,
-    floor: f64,
+    (top, floor): (f64, f64),
     n: u32,
     head: PointUm,
     emit: &mut Emit<'_>,
@@ -89,11 +89,11 @@ pub(crate) fn cleared_moves(
         end = PointUm::of_mm(item.holes[index]);
     }
     for k in 1..=n {
-        let z = -pass_depth(floor, k, n);
+        let z = level_at(top, floor, k, n);
         let above = if k == 1 {
-            0.0
+            -top
         } else {
-            -pass_depth(floor, k - 1, n)
+            level_at(top, floor, k - 1, n)
         };
         if let Some(h) = item.entry {
             let start = Point::new(h.centre.x + h.radius, h.centre.y);
@@ -158,13 +158,16 @@ pub(crate) fn pocket_moves(
         })
         .collect();
     let n = s.passes(op.tool);
-    let floor = s.pocket.floor_mm(s.depth.get());
+    // A pass's part runs from its top (CN58); an operation as stored from Z 0.
+    let levels = s.unit.map_or((0.0, s.pocket.floor_mm(s.depth.get())), |u| {
+        (u.top_mm, u.bottom_mm)
+    });
     let mut end = head;
     let mut count = 0;
     for index in nearest(&starts, end) {
         let (made, at) = match items[index] {
-            ItemLoops::Rings(rings) => ring_moves(rings, s, floor, n, emit),
-            ItemLoops::Cleared(c) => cleared_moves(c, s.depth.get(), floor, n, end, emit),
+            ItemLoops::Rings(rings) => ring_moves(rings, s, levels, n, emit),
+            ItemLoops::Cleared(c) => cleared_moves(c, s.depth.get(), levels, n, end, emit),
             _ => (0, end),
         };
         count += made;
@@ -173,12 +176,12 @@ pub(crate) fn pocket_moves(
     (count, end)
 }
 
-/// The rings of one Pocket item in `n` levels down to `floor` mm: how many, and where the head
-/// ends.
+/// The rings of one Pocket item in `n` levels from `top` down to `floor` mm: how many, and where
+/// the head ends.
 fn ring_moves(
     rings: &PocketRings,
     s: &OperationSettings,
-    floor: f64,
+    (top, floor): (f64, f64),
     n: u32,
     emit: &mut Emit<'_>,
 ) -> (usize, PointUm) {
@@ -193,7 +196,7 @@ fn ring_moves(
         })
         .collect();
     for k in 1..=n {
-        let z = -pass_depth(floor, k, n);
+        let z = level_at(top, floor, k, n);
         for (i, ring) in paths.iter().enumerate() {
             let start = ring[0];
             if i > 0 && rings.links[i - 1] {

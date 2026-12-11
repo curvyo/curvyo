@@ -1198,6 +1198,20 @@ impl DocumentVersion {
 /// value empty and is counted, an `active_head` that names no head reads as the first; nothing is
 /// rewritten on read. Goldens (in `curvyo-document-core`): `laser_heads_v110.curvyo`,
 /// `laser_heads_damaged_v110.curvyo`.
+///
+/// The same version 110 (still unreleased) holds `specs/0161-cnc-output` slice 15 (criteria 151
+/// and 156, `adrs.md` CN57): a CNC Pocket's `op_options` hold `pass_name` (1 to 40 characters),
+/// `pass_kind` (`clear` or `edge`) and `passes`, one atomic list of passes 2 to n, `[]` on a
+/// one-pass Pocket, each entry `{ name, tool, kind, depth_mm, offset_mm, step_down_mm, the
+/// clearing keys of 109, leave_mm, feed_mm_min, plunge_mm_min }` with every key of its kind (an
+/// `edge` entry has no `depth_mm`; a typed value is a number, one that follows the tool `null`);
+/// a Pocket's `op_settings` may hold a typed `step_down_mm`. All three keys are written on every
+/// Pocket. The keys are opaque here and read by the CNC extension (`PocketPass`). A build that
+/// stops at 109 would run only pass 1, so this build's files are refused there by version; a file
+/// of 109 or lower opens with one pass per Pocket and exports byte for byte as before, and nothing
+/// is written on open. A missing key reads as one pass, a damaged value as the pass it copies with
+/// a notice; nothing is rewritten on read. Goldens (in `curvyo-editor-wasm`):
+/// `cnc_page_v110.curvyo`, `cnc_page_damaged_v110.curvyo`.
 pub const CURRENT_FORMAT_VERSION: u32 = 110;
 
 /// How many decoded container values a document's Loro state keeps for reads (Loro's default is

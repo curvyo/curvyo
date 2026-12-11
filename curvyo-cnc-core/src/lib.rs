@@ -41,6 +41,8 @@ mod operation_options_read;
 mod operation_passes;
 mod pocket;
 mod pocket_options;
+mod pocket_passes;
+mod pocket_units;
 mod profile;
 mod profile_copy;
 mod profile_file;
@@ -66,8 +68,8 @@ pub use chamfer::chamfer_item;
 pub use chamfer_options::width_limit;
 pub use checks::{
     EDGE_TOLERANCE_MM, covered_paths_text, deeper_than_bit_text, gone_text, into_bed_mm,
-    into_bed_text, larger_holes_text, outside_page, outside_stock, outside_stock_text,
-    outside_work_area, plunge_line, skip_text, uncut_middle_text,
+    into_bed_text, into_edge_text, larger_holes_text, needs_ball_text, outside_page, outside_stock,
+    outside_stock_text, outside_work_area, passes_line, plunge_line, skip_text, uncut_middle_text,
 };
 pub use clearing::{
     ClearPath, ClearPlan, Cleared, Clearing, Helix, Pattern, WalkCounts, pocket_area, pocket_item,
@@ -110,6 +112,10 @@ pub use pocket::{PocketRings, clear_band, pocket_band, pocket_rings};
 pub use pocket_options::{
     DEFAULT_ENGAGEMENT_PCT, DEFAULT_SPACING_PCT, DEFAULT_STEP_OVER_PCT, PocketOptions,
 };
+pub use pocket_passes::{MAX_PASS_NAME_CHARS, PassKind, PocketPass, pass_name};
+pub use pocket_units::{
+    PassOperation, PassUnit, edge_item, into_edge, pass_operations, pass_units,
+};
 pub use profile::{CncProfile, CncValues, JUNCTION_DEVIATION_MM, MAX_NAME_CHARS};
 pub use profile_copy::{CncCopy, CopyRead, differs, read_copy, resize_anchor, write_copy};
 pub use profile_file::{
@@ -139,7 +145,7 @@ pub use tool_file::{
     read_tool_record, write_tool_record,
 };
 pub use tool_runs::{
-    GROUP_BY_TOOL_FIELD, TOOL_ORDER_FIELD, ToolRun, run_order, tool_order, tool_runs,
+    GROUP_BY_TOOL_FIELD, TOOL_ORDER_FIELD, ToolRun, grouped_order, run_order, tool_order, tool_runs,
 };
 pub use tools::{
     DEFAULT_TOOL_ID, FluteForm, MATERIAL_FIELD, TOOLS_FIELD, Tool, ToolKind, read_tools,

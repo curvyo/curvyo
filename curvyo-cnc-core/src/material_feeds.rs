@@ -129,6 +129,10 @@ pub fn operation_numbers(
     {
         out.tool.step_down = step;
     }
+    // A Pocket pass's typed step-down over the source behind it (criterion 151).
+    if let Some(step) = s.step_down {
+        out.tool.step_down = step;
+    }
     out
 }
 

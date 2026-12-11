@@ -207,8 +207,18 @@ impl Session {
         let (settings, _) = active.settings_of(op);
         // With Stock on a typed Depth stops at Thickness plus Into the bed (criterion 126).
         let max_depth = active.depth_limit_mm();
+        // A Pocket's passes (criterion 151): each edit its own named step (UX 30).
+        let mut step: Option<&str> = None;
         // Reset to tool (`0161` N5): both typed feeds follow the tool again in one step.
-        let edited = if field == "reset_to_tool" {
+        let edited = if let Some(rest) = field
+            .strip_prefix("pass")
+            .filter(|_| settings.kind == OpKind::Pocket)
+        {
+            let (out, name) =
+                super::pass_commands::pass_edit(&settings, rest, text, &active.tools, max_depth)?;
+            step = Some(name);
+            out
+        } else if field == "reset_to_tool" {
             let mut both = settings.clone();
             both.feed = None;
             both.plunge = None;
@@ -245,7 +255,9 @@ impl Session {
         };
         // The operation's own Safe range, and its Reset, are the step "Safe range" like the page's
         // (`specs/hhhm-cnc-materials` criterion 12).
-        Ok(if field == "safe_range_pct" {
+        Ok(if let Some(name) = step {
+            self.recording_named(name.to_owned(), write)
+        } else if field == "safe_range_pct" {
             self.recording_named("Safe range".to_owned(), write)
         } else {
             self.recording_unguarded(write)

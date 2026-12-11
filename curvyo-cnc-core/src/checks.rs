@@ -209,9 +209,46 @@ pub fn plunge_line(name: &str, holes: usize, finish_pct: Option<u32>) -> String 
     }
 }
 
+/// The warn line of an Edge radius pass `pass` of Pocket `name` whose tool is no ball end mill
+/// (criterion 153, UX 30.4): "Pocket 1, Edge: needs a ball end mill."
+#[must_use]
+pub fn needs_ball_text(name: &str, pass: &str) -> String {
+    format!("{name}, {pass}: needs a ball end mill.")
+}
+
+/// The warn line of a Clear pass `pass` of Pocket `name` that cuts into an earlier Edge radius
+/// pass's round of `r` mm (UX N65): "Pocket 1, Floor cuts into the 3 mm edge radius."
+#[must_use]
+pub fn into_edge_text(name: &str, pass: &str, r: f64) -> String {
+    let mm = (r * 1000.0).round() / 1000.0;
+    format!("{name}, {pass} cuts into the {mm} mm edge radius.")
+}
+
+/// The output group's line of a Pocket `name` of `passes` passes on `tools` tools (criterion
+/// 154, UX 30.4): "Pocket 1: 3 passes, 2 tools".
+#[must_use]
+pub fn passes_line(name: &str, passes: usize, tools: usize) -> String {
+    let noun = if tools == 1 { "tool" } else { "tools" };
+    format!("{name}: {passes} passes, {tools} {noun}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn c153_c154_n65_the_pass_lines_read_as_the_ux_notes_say() {
+        assert_eq!(
+            needs_ball_text("Pocket 1", "Edge"),
+            "Pocket 1, Edge: needs a ball end mill."
+        );
+        assert_eq!(
+            into_edge_text("Pocket 1", "Floor", 3.0),
+            "Pocket 1, Floor cuts into the 3 mm edge radius."
+        );
+        assert_eq!(passes_line("Pocket 1", 3, 2), "Pocket 1: 3 passes, 2 tools");
+        assert_eq!(passes_line("Pocket 1", 2, 1), "Pocket 1: 2 passes, 1 tool");
+    }
 
     #[test]
     fn c140_c147_the_plunge_line_and_the_gone_check_read_as_the_ux_notes_say() {

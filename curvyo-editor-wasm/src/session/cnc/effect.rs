@@ -10,8 +10,8 @@ use std::sync::Arc;
 use curvyo_cnc_core::{
     AngleDeg, ClearPlan, Depth, ItemLoops, ItemOutline, OpKind, OwnMillTabs, ProfileTabs, Side,
     TabCount, TabWidth, TipMm, Tool, ToolDiameter, ToolKind, band_of_pieces, band_rings,
-    band_rings_of_width, clear_band, cut_pieces, drill_point, place_tabs, pocket_band, pocket_item,
-    profile_loops, vcarve,
+    band_rings_of_width, clear_band, cut_pieces, drill_point, item_loops, place_tabs, pocket_band,
+    pocket_item, profile_loops, vcarve,
 };
 use curvyo_document_core::{ObjectSnapshot, OperationSnapshot, Point, Vec2, ViewTransform};
 use curvyo_laser_core::job::LeafGeometry;
@@ -40,6 +40,9 @@ pub(in crate::session) struct CutInput {
     numbers: CutNumbers,
     /// A Profile's item's own tabs (the operation's placement elsewhere).
     own: OwnMillTabs,
+    /// A multi-pass Pocket's units with what moves no path held fixed (`pass_job::cut_units`);
+    /// empty otherwise.
+    units: Vec<(curvyo_cnc_core::OperationSettings, Tool)>,
 }
 
 /// The numbers of an operation its cuts are made from; another kind's fields stay at their
@@ -85,6 +88,8 @@ impl CutNumbers {
 pub(in crate::session) struct CutEffect {
     /// The tool-centre paths, rings or point, as the job reads them.
     pub(in crate::session) loops: ItemLoops,
+    /// A multi-pass Pocket's loops per unit, as the job reads them (criterion 152).
+    pub(in crate::session) unit_loops: Vec<ItemLoops>,
     /// The rings bounding the area cut (even-odd), in page mm.
     pub(in crate::session) band: Vec<Vec<Point>>,
     /// A Pocket's offset area's outline when its Offset is not 0, in page mm.
@@ -163,6 +168,11 @@ fn build(input: &CutInput) -> CutEffect {
     let radius = n.diameter / 2.0;
     let tool = n.tool();
     let (loops, placed) = loops_of(input, &tool);
+    let unit_loops: Vec<ItemLoops> = input
+        .units
+        .iter()
+        .map(|(s, t)| item_loops(&input.outlines, s, t, &OwnMillTabs::Operation))
+        .collect();
     // A ball end mill and a V-bit cut narrower at Z 0 than their diameter (criterion 55).
     let width = if matches!(n.tool, ToolKind::Ball | ToolKind::VBit) {
         tool.cut_width_at(n.depth)
@@ -197,6 +207,8 @@ fn build(input: &CutInput) -> CutEffect {
             Vec::new()
         }
     };
+    // A multi-pass Pocket draws the band of the unit that clears the most (Proposal).
+    let band = widest(band, &unit_loops, &input.units);
     // The offset area's outline beside the item's own (criterion 149).
     let offset_outline = match n.clear {
         Some(plan) if plan.offset.abs() > 1e-9 && loops != ItemLoops::OpenPath => {
@@ -224,6 +236,7 @@ fn build(input: &CutInput) -> CutEffect {
     };
     CutEffect {
         loops,
+        unit_loops,
         band,
         offset_outline,
         radius,
@@ -234,8 +247,37 @@ fn build(input: &CutInput) -> CutEffect {
     }
 }
 
+/// The band of whichever of `band` and the bands of `unit_loops` (cut with `units`' tools)
+/// covers the largest area.
+fn widest(
+    band: Vec<Vec<Point>>,
+    unit_loops: &[ItemLoops],
+    units: &[(curvyo_cnc_core::OperationSettings, Tool)],
+) -> Vec<Vec<Point>> {
+    let area = |rings: &[Vec<Point>]| -> f64 {
+        rings
+            .iter()
+            .map(|r| curvyo_geometry_core::signed_area_mm2(r))
+            .sum::<f64>()
+            .abs()
+    };
+    let mut best = (area(&band), band);
+    for (loops, (_, tool)) in unit_loops.iter().zip(units) {
+        let rings = match loops {
+            ItemLoops::Rings(r) => pocket_band(r, tool.radius_mm()),
+            ItemLoops::Cleared(c) => clear_band(&c.clear, tool.radius_mm()),
+            _ => continue,
+        };
+        let a = area(&rings);
+        if a > best.0 {
+            best = (a, rings);
+        }
+    }
+    best.1
+}
+
 fn shift(from: &CutInput, to: &CutInput) -> Option<Vec2> {
-    if from.numbers != to.numbers || from.own != to.own {
+    if from.numbers != to.numbers || from.own != to.own || from.units != to.units {
         return None;
     }
     translation(
@@ -253,6 +295,7 @@ impl Session {
         numbers: CutNumbers,
         geometry: &LeafGeometry,
         own: OwnMillTabs,
+        units: &[(curvyo_cnc_core::OperationSettings, Tool)],
     ) -> Option<CutInput> {
         let outlines = super::job::outlines_of(geometry);
         if outlines.is_empty() {
@@ -262,6 +305,7 @@ impl Session {
             outlines,
             numbers,
             own,
+            units: units.to_vec(),
         })
     }
 
@@ -305,23 +349,24 @@ impl Session {
                 } else {
                     std::collections::BTreeMap::new()
                 };
-                (op.id, (numbers, op.members.clone(), tabs))
+                let units = super::pass_job::cut_units(&page.units_of(&s));
+                (op.id, (numbers, op.members.clone(), tabs, units))
             })
             .collect();
         let input = |op: &OperationSnapshot,
                      leaf: &IndexedLeaf,
                      geometry: &LeafGeometry,
                      _object: Option<&ObjectSnapshot>| {
-            let (numbers, members, tabs) = numbers.get(&op.id)?;
+            let (numbers, members, tabs, units) = numbers.get(&op.id)?;
             let own = if tabs.is_empty() {
                 OwnMillTabs::Operation
             } else {
                 super::tabs::own_tabs_of(leaf, members, tabs, geometry)
             };
-            Self::cut_input(*numbers, geometry, own)
+            Self::cut_input(*numbers, geometry, own, units)
         };
         let ambient = |op: &OperationSnapshot| {
-            let (numbers, _, _) = numbers.get(&op.id)?;
+            let (numbers, _, _, _) = numbers.get(&op.id)?;
             let work_area = numbers.kind == OpKind::Face
                 && op.members.is_empty()
                 && page.settings_of(op).0.flat.area == curvyo_cnc_core::Area::WorkArea;
@@ -329,6 +374,7 @@ impl Session {
                 outlines: curvyo_cnc_core::work_area_item(page.page.size),
                 numbers: *numbers,
                 own: OwnMillTabs::Operation,
+                units: Vec::new(),
             })
         };
         let family = Family {
