@@ -169,6 +169,63 @@ fn c7_bn6_switching_a_face_with_items_to_work_area_releases_them_in_one_step() {
 }
 
 #[test]
+fn a_work_area_face_next_to_items_builds_and_draws_its_look() {
+    let mut s = cnc();
+    let a = rect(&mut s, 20.0, 20.0, 40.0, 30.0);
+    let face = press(&mut s, "face", &[a]);
+    assert_eq!(s.edit_cnc_setting(face, "area", "work_area"), Ok(true));
+    // The work area is no leaf: its effect sits past the page's leaves and must not be indexed.
+    let (_, overlay) = s
+        .family_looked_artwork(&s.render_objects(), s.view())
+        .expect("the page draws its look");
+    assert!(!overlay.triangles.is_empty(), "the face draws its cut");
+    let alone = press_alone(&mut s);
+    assert_ne!(alone, face);
+    assert!(
+        s.family_looked_artwork(&s.render_objects(), s.view())
+            .is_some()
+    );
+}
+
+#[test]
+fn a_face_row_carries_its_feed_and_no_direction() {
+    let mut s = cnc();
+    let a = rect(&mut s, 20.0, 20.0, 40.0, 30.0);
+    let face = press(&mut s, "face", &[a]);
+    let numbers = row(&s, face)["numbers"].clone();
+    assert!(numbers["feed_mm_min"].as_f64().is_some_and(|f| f > 0.0));
+    assert!(numbers["toolFeed"].as_f64().is_some());
+    assert_eq!(numbers["feedTyped"], false);
+    assert!(numbers.get("direction").is_none());
+}
+
+#[test]
+fn the_operations_rows_carry_the_session_line_two_of_the_flat_kinds() {
+    let mut s = cnc();
+    let r = rect(&mut s, 20.0, 20.0, 40.0, 30.0);
+    let bevel = press(&mut s, "chamfer", &[r]);
+    let face = press_alone(&mut s);
+    let pocket = press(&mut s, "pocket", &[r]);
+    let v: Value = serde_json::from_str(&s.operations_view_json()).unwrap();
+    let line2 = |id: NodeId| {
+        v["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == serde_json::to_value(id).unwrap())
+            .map(|row| row.get("line2").and_then(Value::as_str).map(str::to_owned))
+            .unwrap()
+    };
+    assert_eq!(
+        line2(bevel).as_deref(),
+        row(&s, bevel)["line2"].as_str(),
+        "the Side stays"
+    );
+    assert_eq!(line2(face).as_deref(), Some("Face \u{b7} Work area"));
+    assert_eq!(line2(pocket), None, "other kinds keep the frontend's line");
+}
+
+#[test]
 fn c3_c17_c34_c45_each_skipped_item_is_one_warn_line_and_export_is_not_blocked() {
     let mut s = cnc();
     let c = circle(&mut s, 40.0, 40.0, 10.0);

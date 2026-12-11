@@ -121,6 +121,7 @@ fn c110_a_warning_names_its_line_and_moves_the_slider_to_its_move() {
         tool: 0,
         move_index: cut,
         operation: 0,
+        drilled: false,
     };
     let size = page.page.size;
     s.hold_cnc_map_for_tests(MapJob::new(
