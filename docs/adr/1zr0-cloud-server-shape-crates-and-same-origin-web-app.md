@@ -160,3 +160,7 @@ grows by the wasm module (about 20 MB).
   `adrs.md`).
 - A public instance (the customer's company, outside this project) runs the same binary behind
   its ingress; nothing here changes for it.
+
+## Notes 2026-12-11 (`yccg-cloud` PR a1, architect review)
+
+- Decision 6: The byte offsets live in the server store (`RoomFiles`); the relay keeps `(seq, kind, tag, length)` per live record and snapshot part. An idle room keeps its keyring in memory; it is not replayed on the next `Hello`, so disk timing tells nothing about a room. The outgoing bound is 16 MiB in the socket queue plus 16 MiB of frames waiting behind it, plus one message; envelopes still on disk cost nothing. Staged snapshot parts are capped at 2 GiB per room (`STAGED_BYTES_MAX`, Proposal).

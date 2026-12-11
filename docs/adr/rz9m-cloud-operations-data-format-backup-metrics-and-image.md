@@ -163,3 +163,7 @@ local address is one setting.
   devices coming back, as for any sync system whose clients hold the data.
 - Two new CI jobs (restore and kill tests in the gate; image build on tags) and one CI tool
   (`cargo-zigbuild`); one more step in the gate (the docs check with the constants table).
+
+## Notes 2026-12-11 (`yccg-cloud` PR a1, architect review)
+
+- Decision 1: The marker is read before the lock is taken, so a directory with a newer format is refused before anything is written in it, the `lock` file included, and before the server listens. (The architect's review text said the lock file is still written; the fix differs because the acceptance test of criterion 14 requires a refused directory to stay unchanged.)

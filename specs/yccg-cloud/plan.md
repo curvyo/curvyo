@@ -413,7 +413,7 @@ Commit 4: server rule, guide, notes, acceptance
 
 Commit 1: room bytes on disk (behaviour-preserving, no criterion text changes)
 
-- [ ] A1 Room index. `curvyo-sync-core::relay::room` keeps per room the keyring, head numbers, size
+- [x] A1 Room index. `curvyo-sync-core::relay::room` keeps per room the keyring, head numbers, size
       and an index `(seq, kind, offset, length)` per live record and snapshot part (the `tag` column
       comes in A4 as zero) instead of `Vec<StoredRecord>`; `Store::open` and `room_scan.rs` return
       the index. Split `store.rs` (502 lines) into `store.rs` and `room_files.rs` (log read, keyring
@@ -423,21 +423,21 @@ Commit 1: room bytes on disk (behaviour-preserving, no criterion text changes)
       (counted by a size-accounting function, not RSS); all current `relay_rules.rs`,
       `workspace_relay.rs`, `sim_*` and server tests unchanged. Supports 10, 104; closes the memory
       half of two debt entries.
-- [ ] A2 Serving from disk. `RelayOutput::SendStored { connection, room, ranges }` (name mine) that the
+- [x] A2 Serving from disk. `RelayOutput::SendStored { connection, room, ranges }` (name mine) that the
       shell resolves by streaming from the file; current snapshot parts served from disk; a staging
       ceiling per room (refuse the part with `Protocol`, closing "staging has no size limit"). Store
       writes become two-phase (write, then update the index) so a failed write leaves memory as it
       was (A6, criterion 16). Tests first: simulator catch-up with a multi-part snapshot byte-equal;
       staged-bytes ceiling; a socket test with a 20 MB snapshot where the in-memory accounting stays
       at head numbers.
-- [ ] A3 Bounded queues. `hub.rs`: per-connection outgoing queue 16 MiB by bytes, close with 1013
+- [x] A3 Bounded queues. `hub.rs`: per-connection outgoing queue 16 MiB by bytes, close with 1013
       beyond it; inbound messages over 1 MiB share a 128 MiB budget in `server.rs`. Test first: a
       reader that never drains while another room is busy; queued bytes stay below the bound and the
       other connection is unaffected. Supports 10.
 
 Commit 2: data format, limits, protocol 4
 
-- [ ] A4 `data_dir.rs`, the marker only (ADR rz9m decision 1, 2026-12-09): `curvyo-data.toml`
+- [x] A4 `data_dir.rs`, the marker only (ADR rz9m decision 1, 2026-12-09): `curvyo-data.toml`
       (`format = n`; file name and current format are named constants, Appendix A). Absent with room
       directories present means 1 and the start writes `format = 1` (a new file; **nothing else is
       rewritten**); absent and empty is written as 1; a newer number is refused with the message of
@@ -454,13 +454,13 @@ Commit 2: data format, limits, protocol 4
       constant: it is 1 here and Q3 raises it to 2. Security document: E7 gets
       `curvyo-data.toml` and `lock` as Built (the rest of E7's new layout stays Planned until b and c).
       Criterion 14 (holds as written). Criterion 103 starts in C2.1.
-- [ ] A5 `relay::Limits` in `curvyo-sync-core` (pure; time and an opaque `Source` passed in):
+- [x] A5 `relay::Limits` in `curvyo-sync-core` (pure; time and an opaque `Source` passed in):
       unauthenticated 16 per source and 512 total with 10 s to admission; 30 failed proofs per
       source per minute then a 60 s refusal; record bucket 100 per second, burst 1,000; all numbers
       configurable, defaults named constants (Appendix A). Tests first: virtual-clock units, budgets
       released on close, the 17th idle connection of one source refused while another source is
       admitted, 30 bad proofs then refused for that source only. Criteria 8, 9, 10.
-- [ ] A6 Protocol 4, first frames. `PROTOCOL_VERSION` 4 (Appendix A row edited in the same commit);
+- [x] A6 Protocol 4, first frames. `PROTOCOL_VERSION` 4 (Appendix A row edited in the same commit);
       `Nack{client_id, reason: rate | store}` and `RefusalReason::Rate`, sent only to protocol 4
       clients (older get `Protocol` or a close); the client in `curvyo-sync-core::client::link`
       falls back to 3 on `Refused{protocol}` before `Welcome` (R5's room probe sends
@@ -474,7 +474,7 @@ Commit 2: data format, limits, protocol 4
 
 Commit 3: configuration, forwarded headers, wiring
 
-- [ ] A7 `forwarded.rs` (ADR 49wc decision 3): pure rule `client_address(peer, header, trusted)`:
+- [x] A7 `forwarded.rs` (ADR 49wc decision 3): pure rule `client_address(peer, header, trusted)`:
       the one header `X-Forwarded-For` is read only when the TCP peer is in `trusted_proxies`;
       the address is the right-most entry that is not itself trusted (entries walked right to
       left), else the peer when the header is missing or malformed; `Forwarded`, `X-Real-IP`,
@@ -482,7 +482,7 @@ Commit 3: configuration, forwarded headers, wiring
       IPv6 in std (about 80 lines, no new dependency). Tests first: table of cases (forged header
       from an unlisted peer ignored, empty list trusts nothing, chain of two proxies, malformed
       entry, IPv4-mapped IPv6, CIDR edges). Criterion 109.
-- [ ] A8 Config (1zr0 decision 4). `--config`, `CURVYO_SYNC_CONFIG`, TOML, every key also
+- [x] A8 Config (1zr0 decision 4). `--config`, `CURVYO_SYNC_CONFIG`, TOML, every key also
       `CURVYO_SYNC_<KEY>`, precedence flag, environment, file; process keys `listen` (default
       `127.0.0.1:8787` when nothing is set; an explicit value from any source is used as it is, R7),
       `public_url`, `trusted_proxies`, `name`,
@@ -497,7 +497,7 @@ Commit 3: configuration, forwarded headers, wiring
       key, `public_url` with a path or no host refused, start output lines, a command line with no
       secret, R7's tests again with the address set by file, environment and flag (used as is, no refusal). Criteria 1, 100 (process
       part), 129.
-- [ ] A9 Shell wiring. The client address from A7 enters `ToHub::Open`; the 10 s admission timer on
+- [x] A9 Shell wiring. The client address from A7 enters `ToHub::Open`; the 10 s admission timer on
       the hub tick; `/healthz` answers `ok` or 503 with no version or count (security document
       discrepancy 5 closed). Tests first: the criterion 9 scenario with 200 idle sockets from one
       address (the hub's CPU time via the existing `cpu_time` helper and the structural result,
@@ -514,7 +514,7 @@ Commit 4: acceptance and docs
       "opened as is" printed), 15 (server side: marker strings searched in the data directory, the logs
       and the cleartext WebSocket bytes at the server's loopback port; the `W` leg is a2), 16, 109, 112 (a
       server started with no provider and no admin works as today).
-- [ ] A11 Docs. `docs/guides/sync-server.md` first part, after a0's upgrade section: first start, what
+- [x] A11 Docs. `docs/guides/sync-server.md` first part, after a0's upgrade section: first start, what
       the server prints, the settings and where each lives (`listen`,
       `public_url`, `trusted_proxies`, with `trusted_proxies = ["127.0.0.1/32"]` named as required
       whenever a proxy runs on the same host or in the same pod), what the operator can and cannot see
@@ -525,6 +525,33 @@ Commit 4: acceptance and docs
       the `Status` field of the spec at the PR (PO's file). Security document: §5.1 rows, E4, E7 (marker,
       lock), Appendix A rows for every constant this PR added or changed. Criteria 17 (first part), 120,
       123.
+
+#### a1 build notes (implementer, 2026-12-11): deviations from the plan
+
+- **Not done:** A10 (tester). The `Status` line of the spec and the `specs/README.md` row are left for the PR (PO, lead). `docs/deploy-demo.md` holds no sentence about the server; unchanged.
+- **A1, the index splits (Proposal):** the relay keeps per room the keyring, the head numbers and `(seq, kind, tag, length)` per live record and snapshot part (`relay/bodies.rs`, `relay/records.rs`); the **byte offsets live in the server's store** (`room_files.rs` `RoomFiles`), so the relay never learns the file layout (ADR 1zr0 decision 6 put the offset in `RoomLog`). The keyring of an idle room stays in memory (the plan's A1 text); `RoomLog::resident_bytes` counts envelope bytes held, 0 for every room the server restores. Serving from disk is **`StoreOp::Read`** (the ADR's name), not a new `RelayOutput` variant, so the tester suites that match `RelayOutput` exhaustively compile unchanged. **A relay built by `Relay::new` or `Relay::restore` keeps envelopes in memory** (every simulator and test, unchanged); `Relay::restore_index` (the server) serves from disk. `RoomLog::records()` and `stored()` keep their signatures (empty envelopes for a room on disk); `index()` is new. The A1 property test is `a_room_restored_from_its_index_serves_what_the_original_served` in `tests/relay_rules.rs` (helpers there). `room.rs` split into `room.rs`, `records.rs`, `bodies.rs`; `relay/mod.rs` into `mod.rs` and `guard.rs` (commit 3).
+- **A2:** `STAGED_BYTES_MAX` = 2 GiB (Proposal: ADR 17n3's room quota default). The 20 MB snapshot test is hub-level (`hub_tests.rs`, five 4 MiB parts byte-equal before and after a restart, `resident_bytes` 0), not a socket test. Staged parts are streamed into the snapshot file on commit.
+- **A3:** the queue to the socket is bounded at 16 MiB and the frames waiting behind it at another 16 MiB (`outbox.rs`); envelopes still on disk wait in the backlog as places and are read only as the socket drains, so one connection holds at most 2 × 16 MiB plus one message. The inbound budget can only take its share after axum has read a whole message, so each waiting reader holds one message (at most 64 MiB). Test: `outbox.rs` unit tests (a reader that never drains), no socket test.
+- **A4:** fixture recorded with the unchanged `main` binary (`de7e9a50c`) before A1: two rooms, each with a snapshot and log records, keys in `data-dir-format-1.keys` (worthless test keys); no `backups/` and no multi-part snapshot in it. "Kill between lock and marker" is a unit test (a lock file left without a lock held). **Tester files, mechanical edits only:** `acceptance_0096_tester.rs`, `acceptance_yccg_a0_tester.rs`, `acceptance_yccg_a0_probe_tester.rs` skip `curvyo-data.toml` and `lock` in their data-directory comparisons (every start now writes them).
+- **A5:** `Rate` is sent before any `Hello`, so a client of protocol 3 reads a malformed frame and closes. Only a proof whose signature fails counts as a failed proof.
+- **A6:** `Nack` reasons 1 `rate`, 2 `store` (`full` will be 3, a4). **The room probe always speaks protocol 3** (`PROBE_PROTOCOL_VERSION`, Proposal) instead of a fallback: its three frames are protocol 3's and a sans-I/O probe cannot reconnect itself. The session's fallback test is `tests/protocol_fallback.rs` (a stand-in relay that refuses `Hello{4}`). **A failed store write rebuilds the room from what its files hold** (`Store::index`, read-only) instead of undoing the relay's change; a failed backup write reloads the backups and closes their connections. Store-failure tests: `relay_rules.rs` and the read-only directory at hub level (`hub_tests.rs`), no socket test. `SessionEvent::NotStored` is ignored by the wasm glue (the message comes with Q5); the session sends a `Nack`ed push again after `NACK_RETRY_MS`.
+- **A8:** `name`, `web`, `log_level`, `discovery` are parsed and checked but not used yet (a2, a3, e2); `discovery` defaults to `true` (Proposal). No setting is a secret yet; an unknown key in the file is refused, unknown `CURVYO_SYNC_*` variables are not looked for. `PublicUrl` lives in `public_url.rs` (a2 builds on it). `toml` is a new edge of `curvyo-sync-server`, already a workspace dependency.
+- **A9:** the admission timer runs on the 1 s hub tick with one tick of look-ahead: a silent connection is closed between 9 and 10 s after its accept. The 200-socket test asserts the structure (16 held, 184 refused `rate`, the device of another address admitted and synced); **the hub's CPU time is not measured** (there is no server-side `cpu_time` helper). The stand-in proxy is a socket bound on `127.0.0.3` that sets the header.
+- **Size limits not met, pre-existing:** `frame/codec.rs` was 531 lines and is 561 (the `Nack` arms), its `encode`/`decode` and `admission.rs` `genesis_or_claim` were already over 60 lines.
+
+- **Fix round 2026-12-11 (architect review, tester defects):**
+  - B1: `Rate` and `Busy` before admission make a protocol 4 session reconnect with its backoff (`client/inbound.rs`); a protocol 1 to 3 client over the rate or hit by a store failure is closed without a frame. Test `a_limit_refusal_is_retried_and_then_admitted` (`tests/protocol_fallback.rs`).
+  - B2: a connection routed to pairing or backups stays counted (`Relay::hand_over`, `Limits::untimed`); a backup connection keeps the admission timer, a pairing one is bounded by its slot. Test `a_silent_backup_connection_stays_counted_and_is_closed` (`tests/strangers_socket.rs`).
+  - B3: after any failed room write the room is read back from its files (`Store::rescan`, `room_scan::read_room`, read-only), so the places and the relay follow the disk whatever step failed; `append_at` refuses a file shorter than its good length. Test `a_store_behind_its_memory_is_read_back_and_opens_again` (`hub_tests.rs`).
+  - S2 `writing` reset in `tick`, `disconnect`, `connect_from`, `hand_over`; S3 the closes after a failed write are carried out; S4 `name`, `web`, `log_level`, `discovery` dropped until a2, a3, e2; S5 an `http://` `public_url` only for a loopback host; S6 an IPv6 source is its /64; S7 known gap (security document §12.3, debt entry); S8 security document fixed.
+  - S1 not done in a1: debt entry "Production serves from disk, the simulators from memory"; **the `sim_*` suites go through `restore_index` before a4**.
+  - Nits: `relay/store_failure.rs` split from `guard.rs`; `limits.failed_proof_window_ms` is a setting; the hub's look-ahead applies to the admission timer only (`Relay::tick(now, ahead_ms)`); a leftover `curvyo-data.toml.tmp` is removed; the codec split is a debt entry.
+  - Tester defects: the data directory is opened (lock, marker) **before** the server binds, and a newer format is refused before anything is written, the lock file included (ADR rz9m note differs from the architect's text on this, said there); an unknown flag is echoed by its name only. My own tests missed these: they checked the exit code and the message, compared only the files that existed before (so the new `lock` passed), and never looked for the listen line; they do now.
+  - `gap_20_mib_record_is_served_over_a_socket_byte_equal` and `control_1_kib_asset_reaches_a_joiner` fail in the tester's `Plain` helper, not the server: the member `a` is not stepped while `b` joins, so nobody answers `WaitingForMember` (COOP-JOIN A), and for 20 MiB the helper's `connect_async` keeps tungstenite's default 16 MiB frame limit while the server sends the record as one frame. Both pass with `a` stepped in the loop and `connect_async_with_config` at 65 MiB (checked with a temporary copy; the tester file is unchanged).
+
+- **Fix round 2 2026-12-11:**
+  - Defect 4 fixed: a connection over a limit is not counted and is refused at its first frame (`Relay::connect_from` keeps it in `refusing`, `guard.rs` `refused_at_first`): a protocol 4 `Hello` gets `Refused{rate|busy}` and a close, a protocol 1 to 3 `Hello` or any other first frame a close without a frame, silence for `REFUSED_HELLO_WAIT_MS` a close without a frame at the next tick. `connect_from` now returns only the connection. My socket tests now send a `Hello` first.
+  - Defect 5 not changed in the server: `c9_silent_backup_connection_counts_and_is_closed_within_10_s` sends a `BackupGet` for an id the server does not hold, which the server answers at once with `Refused{unknown}` and a close ("one request, one answer", ADR 0040 decision 13), so the connection is no longer held and rightly no longer counted when the 17th connects 500 ms later. Only a backup *write* (`BackupBegin`, then waiting for the `BackupPut`) is a silent backup connection; my test `a_silent_backup_connection_stays_counted_and_is_closed` uses `BackupBegin` and passes, which is why it did not show this. Minimal correction of the tester test: send `BackupExchange::delete(&[0x5a; 32]).first_frame()` (a `BackupBegin`) instead of `BackupExchange::read(&[0x5a; 32]).first_frame()`.
 
 ### a2 Cloud in the browser behind your proxy (commits: 1 web and headers, 2 frontend, 3 proxy examples and harness, 4 docs and acceptance)
 

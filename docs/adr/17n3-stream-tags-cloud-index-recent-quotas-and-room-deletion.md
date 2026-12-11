@@ -156,3 +156,13 @@ versus local only (the spec wants it on every device).
   room changes.
 - Room creation is still open to anyone who reaches a cloud without login required; the limits
   bound what one source can hold, the quota what one room can store.
+
+## Notes 2026-12-11 (`yccg-cloud` PR a1, architect review)
+
+- Decision 6: An unadmitted connection is closed 9 to 10 s after its accept (1 s tick).
+- Decision 6: Clients treat `Rate` and `Busy` as temporary and reconnect with backoff. Protocol 1 to 3 clients over the rate, or hit by a store failure, are closed without a frame.
+- Decision 6 (fix round 2, 2026-12-11): a connection over the per-source or total limit is refused at its first frame, when its protocol is known: a protocol 4 `Hello` receives `Refused{rate}` or `Refused{busy}` and a close; a `Hello` of protocol 1 to 3, or any other first frame, gets a close without a frame; one that sends nothing for 1 s (`REFUSED_HELLO_WAIT_MS`) is closed without a frame. `Refused{rate}` never reaches a client whose version is unknown or older than 4.
+- Decision 6: A failed store write rescans the room from disk.
+- Decision 6: Pairing and backup connections count against the unauthenticated limits.
+- Decision 6: An IPv6 source is its /64.
+- Decision 6 (implementer): the failed-proof window (`limits.failed_proof_window_ms`, default 60 s) is a setting like the other numbers.
