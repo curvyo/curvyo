@@ -233,6 +233,7 @@ mod tests {
             tool: 0,
             move_index: 0,
             operation: 0,
+            drilled: false,
         }
     }
 

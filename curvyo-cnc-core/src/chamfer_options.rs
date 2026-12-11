@@ -100,7 +100,12 @@ impl OperationSettings {
             .ok()
             .filter(|w| (MIN_WIDTH_MM - 1e-9..=limit + 1e-9).contains(w))
             .and_then(ChamferWidth::new)
-            .ok_or_else(|| format!("Width is 0.1 to {limit:.1} mm."))?;
+            .ok_or_else(|| {
+                // The limit as the bar ends, to the hundredth: "6.35", not a rounded "6.3".
+                let text = format!("{limit:.2}");
+                let text = text.trim_end_matches('0').trim_end_matches('.');
+                format!("Width is 0.1 to {text} mm.")
+            })?;
         let mut out = self.clone();
         out.flat.width_mm = width;
         out.sync_chamfer(tools, false);
