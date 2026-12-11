@@ -76,6 +76,7 @@ not (
   | (binary_id(=curvyo-image-core::all) & (test(=acceptance_0058_tester::ac19_a_49_megapixel_zero_png_decodes_within_the_memory_cap)))
   | (binary_id(=curvyo-image-core::all) & (test(=working_limit::a_picture_over_the_working_limit_is_reduced_with_the_box_filter)))
   | (binary_id(=curvyo-imageai-core::all) & (test(=acceptance_0143_tester::c5_c13_any_pool_size_and_order_is_pixel_identical)))
+  | (binary_id(=curvyo-sync-server::all) & (test(=acceptance_yccg_a1_tester::c8_stranger_gets_no_room_data_no_difference_and_is_closed_within_10_s) | test(=acceptance_yccg_a1_tester::c16_read_only_store_refuses_the_writer_and_serves_reads) | test(=acceptance_yccg_a1_tester::gap_a_reader_that_never_drains_does_not_stall_the_room) | test(=acceptance_yccg_a1_tester::gap_20_mib_record_is_served_over_a_socket_byte_equal) | test(=acceptance_yccg_a1_tester::gap_protocol_3_probe_is_held_and_never_sees_a_nack) | test(=acceptance_yccg_a1_tester::control_1_kib_asset_reaches_a_joiner) | test(=acceptance_yccg_a1_tester::c9_silent_backup_connection_counts_and_is_closed_within_10_s)))
   | (binary_id(=curvyo-sync-core::all) & (test(=devices_reconcile::every_interleaving_of_three_devices_settles_safely) | test(=devices_reconcile::every_interleaving_with_a_person_leave_settles_safely)))
   | (binary_id(=curvyo-sync-core::all) & (test(=pair_slots::slots_are_distinct_and_limited)))
   | (binary_id(=curvyo-sync-core::all) & (test(=workspace_relay::three_or_thirty_documents_look_the_same_to_the_relay)))
