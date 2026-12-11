@@ -140,6 +140,7 @@ pub(crate) fn new_hub(dir: &std::path::Path) -> Hub {
         Relay::restore_index(rooms).unwrap(),
         Backups::restore(Vec::new()),
         store,
+        Log::new(std::io::sink()),
     )
 }
 
@@ -208,4 +209,87 @@ fn a_large_snapshot_is_served_from_disk() {
         );
         assert_eq!(hub.relay.room(&ROOM).unwrap().resident_bytes(), 0);
     }
+}
+
+/// Makes `dir` and everything in it read-only (`false`) or writable again (`true`).
+#[cfg(unix)]
+fn writable(dir: &std::path::Path, yes: bool) {
+    use std::os::unix::fs::PermissionsExt;
+    for item in std::fs::read_dir(dir).unwrap() {
+        let path = item.unwrap().path();
+        if path.is_dir() {
+            writable(&path, yes);
+        } else {
+            let mode = if yes { 0o644 } else { 0o444 };
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+        }
+    }
+    let mode = if yes { 0o755 } else { 0o555 };
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+/// A6, criterion 16: on a read-only data directory a push is answered `Nack{store}`, the hub
+/// stays up and serves reads; once the disk is writable again the same push is stored under the
+/// same sequence.
+#[cfg(unix)]
+#[test]
+fn a_read_only_disk_nacks_pushes_and_serves_reads() {
+    use curvyo_sync_core::NackReason;
+    let dir = tempfile::tempdir().unwrap();
+    let admin = identity();
+    let mut hub = new_hub(dir.path());
+    let mut a = Socket::open(&mut hub);
+    a.admit(&mut hub, &admin, ROOM, 0);
+    a.send(
+        &mut hub,
+        &ClientFrame::Keyring {
+            entry: genesis(&admin, ROOM),
+        },
+    );
+    let push = |client_id| ClientFrame::Push {
+        client_id,
+        kind: RecordKind::Update,
+        envelope: sealed(EnvelopeKind::Update, None, 1, 100),
+    };
+    a.send(&mut hub, &push(1));
+    a.drain(&mut hub);
+    writable(dir.path(), false);
+    if std::fs::write(dir.path().join("probe"), b"").is_ok() {
+        writable(dir.path(), true);
+        eprintln!("skipped: permissions are not enforced for this user");
+        return;
+    }
+    a.send(&mut hub, &push(2));
+    let frames = a.drain(&mut hub);
+    writable(dir.path(), true);
+    assert_eq!(
+        frames,
+        vec![RelayFrame::Nack {
+            client_id: 2,
+            reason: NackReason::Store
+        }]
+    );
+    let mut b = Socket::open(&mut hub);
+    b.admit(&mut hub, &admin, ROOM, 0);
+    let served = b.drain(&mut hub);
+    assert!(
+        served
+            .iter()
+            .any(|f| matches!(f, RelayFrame::Record { seq: 1, .. }))
+    );
+    assert!(
+        !served
+            .iter()
+            .any(|f| matches!(f, RelayFrame::Record { seq: 2, .. }))
+    );
+    a.send(&mut hub, &push(2));
+    assert!(a.drain(&mut hub).contains(&RelayFrame::Ack {
+        client_id: 2,
+        seq: 2
+    }));
+    assert!(
+        b.drain(&mut hub)
+            .iter()
+            .any(|f| matches!(f, RelayFrame::Record { seq: 2, .. }))
+    );
 }

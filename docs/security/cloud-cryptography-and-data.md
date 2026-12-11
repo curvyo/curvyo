@@ -290,7 +290,7 @@ hash. Role byte: 1 admin, 2 member. Lists are a `u16` count then the items.
 `keyring.log` file (server room directory and desktop share folders): `"CYKR" ‖ version u8 (1) ‖
 (length u32 ‖ entry)*` (`keyring/log.rs`).
 
-### E4 Relay frames, protocol 3 (Built; ADR 0031 decision 5, ADR 0037 decision 7, ADR 0040 decision 3; `curvyo-sync-core/src/frame/codec.rs`)
+### E4 Relay frames, protocols 3 and 4 (Built; ADR 0031 decision 5, ADR 0037 decision 7, ADR 0040 decision 3; `curvyo-sync-core/src/frame/codec.rs`)
 
 One binary WebSocket message is one frame: tag `u8`, then the fields; a message over 64 MiB
 (`MAX_MESSAGE_LEN`) is refused `too-large`; trailing bytes and unknown tags are malformed.
@@ -323,7 +323,7 @@ One binary WebSocket message is one frame: tag `u8`, then the fields; a message 
 | 0x85 | Ack | `client_id u64 ‖ seq u64` |
 | 0x86 | Peer | `connection u64 ‖ present u8 ‖ member [32] if present = 1` |
 | 0x87 | Awareness | `connection u64 ‖ envelope` |
-| 0x88 | Refused | `reason u8`: 1 used, 2 expired, 3 not-a-member, 4 too-large, 5 protocol, 6 removed, 7 unknown, 8 locked, 9 busy, 10 forbidden |
+| 0x88 | Refused | `reason u8`: 1 used, 2 expired, 3 not-a-member, 4 too-large, 5 protocol, 6 removed, 7 unknown, 8 locked, 9 busy, 10 forbidden, 11 rate (protocol 4, Built in PR a1) |
 | 0x89 | Pong | none |
 | 0x8a | PairSlot | `slot u16 ‖ expires_in_s u32` |
 | 0x8b | PairJoined | `sid [16]` (K13) |
@@ -331,16 +331,29 @@ One binary WebSocket message is one frame: tag `u8`, then the fields; a message 
 | 0x8d | PairClose | `reason u8` |
 | 0x8e | BackupRecord | `record` |
 | 0x8f | BackupDone | none |
+| 0x90 | Nack | `client_id u64 ‖ reason u8` (1 rate, 2 store); protocol 4 only (Built in PR a1) |
 
 Admission (Built, `relay/admission.rs`): the relay admits a connection whose proof verifies for the
 `Hello` identity and that the replayed keyring lists as a current member, or whose first keyring
 entry is a valid genesis of an unknown room or a valid, unexpired claim. The relay is defence in
 depth; the authority is each client's own keyring replay (ADR 0010 §10).
 
+**Relay protocol 4, Built in PR a1** (`PROTOCOL_VERSION` 4; plan task A6, ADR 17n3 decision 6):
+`Nack` (tag `0x90`, table above) answers a push the relay did not store: reason 1 `rate` (the
+room's bucket of `RECORDS_PER_SECOND` with bursts of `RECORD_BURST`, `relay/limits.rs`), reason 2
+`store` (a failed store write; the room is rebuilt from its files and the server stays up). The
+refusal reason 11 `rate` refuses a source over `UNAUTHENTICATED_PER_SOURCE` unauthenticated
+connections or after `FAILED_PROOFS` failed proofs within `FAILED_PROOF_WINDOW_MS` (for
+`REFUSAL_MS`); `busy` refuses a connection past `UNAUTHENTICATED_TOTAL`; a connection not admitted
+within `ADMISSION_MS` is closed without a frame. A client of protocol 1 to 3 never receives a
+`Nack` or `rate` after its `Hello`: a push over the rate closes it with `Protocol`. A client of
+protocol 4 refused with `Protocol` before `Welcome` asks again in protocol 3 (an older relay);
+the room probe of "Change address…" always speaks 3 (`PROBE_PROTOCOL_VERSION`). Goldens:
+`curvyo-sync-core/tests/fixtures/frames_v4.bin`.
+
 **Planned, relay protocol 4** (ADR 17n3 decision 2, zway decision 1, m3wr decision 1; tag numbers
-are assigned in slice a and entered here): `Hello` gains `streams`; `Fetch`, `Push` with `tag
-[16]`, `SnapshotPart` with `tag`, `BlobPut{tag, envelope ≤ 64 KiB}`, `BlobGet`, `Blob`, `Nack{client_id,
-reason: full | rate | store}`, `Usage{used, quota}`, `DeleteRoom{signature over "curvyo-delete-room-v1"
+are assigned when built and entered here; `Nack` reason `full` will be 3): `Hello` gains `streams`; `Fetch`, `Push` with `tag
+[16]`, `SnapshotPart` with `tag`, `BlobPut{tag, envelope ≤ 64 KiB}`, `BlobGet`, `Blob`, `Usage{used, quota}`, `DeleteRoom{signature over "curvyo-delete-room-v1"
 ‖ room [16] ‖ connection nonce [32]}`, `Ticket{bytes [32]}`, `Link`, `BackupLink{signature over
 "curvyo-backup-link-v1" ‖ account id ‖ nonce}`, `ChannelOpen{target}`, `ChannelMsg{channel,
 bytes}`, `ChannelClose{channel, reason}`. Stream tag = first 16 bytes of
@@ -392,7 +405,7 @@ key: `"curvyo-backup-write-v1" ‖ op u8 (1 put, 2 delete) ‖ id [16] ‖ chall
 SHA-512(record)` (empty record for delete). The relay keeps at most 4,096 bytes per record
 (`BACKUP_RECORD_MAX`).
 
-### E7 Server files (Built; ADR 0031 decision 11; `curvyo-sync-server/src/store.rs`, `room_files.rs`, `snapshot_file.rs`, `backup_file.rs`)
+### E7 Server files (Built; ADR 0031 decision 11, ADR rz9m decision 1, ADR 1zr0 decision 7; `curvyo-sync-server/src/store.rs`, `room_files.rs`, `snapshot_file.rs`, `backup_file.rs`)
 
 The bytes on disk are unchanged by slice a's index (ADR 1zr0 decision 6, Built in PR a1): the
 relay keeps per room the keyring, the head numbers and an index of `(seq, kind, tag, length)` per
@@ -410,6 +423,8 @@ write left.
 | `<room hex>/snapshot.part/<index, 8 decimal digits>` | one staged envelope per file; removed by the startup scan |
 | `backups/<id hex>` | `version u8 (1) ‖ write key [32] ‖ record (E6)`; replaced by temp file and rename |
 | `.healthz` | probe file written and removed by each readiness check |
+| `curvyo-data.toml` | `format = <n>` and a newline (TOML), `n` = `DATA_FORMAT` (1); written at the first start when absent (rooms present: "opened as is", nothing else written; empty: "new"); a larger `n` is refused, nothing opened (ADR rz9m decision 1; `data_dir.rs`, Built in PR a1) |
+| `lock` | empty; an exclusive advisory lock (`File::try_lock`, `flock` on Linux) held while the server runs; a second process on the directory is refused (ADR 1zr0 decision 7; `data_dir.rs`, Built in PR a1) |
 
 ### E8 Desktop key file (Built; ADR 0031 decision 12; `curvyo-storage-io/src/credentials.rs`)
 
@@ -456,13 +471,14 @@ data = UTF-8 `name`. A record that does not open is reported as unreadable and n
 | `backups/<id hex>` | passkey backup records | sealed (E6) | that a backup exists, write key, size, times | until a signed delete | `BackupDelete` |
 | `.healthz` | empty probe | none | nothing | removed at once | itself |
 | standard output | log lines | clear | lifecycle events and counts; never a client address or a message body (`curvyo-sync-server/src/log.rs`) | the operator's log system | the operator's |
-| Planned `curvyo-data.toml` | `format = <n>`: 1 from slice a (marker only), 2 from slice a, PR a4 (`tombstones/`), 3 from slice b (`accounts/`), 4 from slice c (tags) | clear | the format | permanent | none (ADR rz9m decision 1) |
+| `curvyo-data.toml` (Built in PR a1, format 1) | `format = <n>`: 1 from slice a (marker only); Planned: 2 from slice a, PR a4 (`tombstones/`), 3 from slice b (`accounts/`), 4 from slice c (tags) | clear | the format | permanent | none (ADR rz9m decision 1) |
+| `lock` (Built in PR a1) | empty file, locked while the server runs | clear | that a server ran here | permanent | none |
 | Planned `accounts/accounts.json` | instance settings; per account: id, provider id, issuer, subject, display name, created day, last sign-in day, quota, disabled flag, room links, backup links | clear | who has an account, which rooms and backups are an account's | until account deletion | account deletion (ADR k68q decision 1) |
 | Planned `accounts/sessions.json` | per session: SHA-256 of the token, account id, kind, admin until, created, last use (hour) | clear (hashes only) | session count and times per account | until sign-out, idle 7 d, absolute 30 d | sign-out, disable, deletion |
 | Planned `accounts/audit.log` | time, actor account id, event, subject, source address | clear | sign-ins, failures, admin actions, links, quota changes, addresses | operator's rotation (Planned guide rule) | operator's |
 | Planned `tombstones/<room hex>` (format 2, slice a, task Q3) | empty file, directory created at the first deletion | clear | that a room id was deleted | permanent | none |
 | Planned room `blobs/`, per-stream snapshot directories | sealed thumbnails and per-stream snapshots | sealed; stream tag clear | which records form one document (Frage bk1e A), sizes, times | until replaced or room deletion | room deletion |
-| Planned `lock`, `admin.sock`, `pre-migration/` | lock, admin socket (`0600`), copies before a migration | clear | nothing new | `pre-migration/` until the operator removes it | operator |
+| Planned `admin.sock`, `pre-migration/` | lock, admin socket (`0600`), copies before a migration | clear | nothing new | `pre-migration/` until the operator removes it | operator |
 
 The server stores no TLS key (Frage eypw A), no OpenID client secret (P5) and no password.
 
@@ -948,7 +964,20 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `curvyo-crypto-core/src/pake.rs` | `DSI_ISK` | `b"CPaceRistretto255_ISK"` |
 | `curvyo-crypto-core/src/pake.rs` | `HASH_BLOCK` | `128` |
 | `curvyo-sync-core/src/relay/admission.rs` | `PROOF_TAG` | `b"curvyo-relay-v1"` |
-| `curvyo-sync-core/src/frame/mod.rs` | `PROTOCOL_VERSION` | `3` |
+| `curvyo-sync-core/src/frame/mod.rs` | `PROTOCOL_VERSION` | `4` |
+| `curvyo-sync-core/src/client/probe.rs` | `PROBE_PROTOCOL_VERSION` | `3` |
+| `curvyo-sync-core/src/client/mod.rs` | `NACK_RETRY_MS` | `1_000` |
+| `curvyo-sync-core/src/relay/limits.rs` | `UNAUTHENTICATED_PER_SOURCE` | `16` |
+| `curvyo-sync-core/src/relay/limits.rs` | `UNAUTHENTICATED_TOTAL` | `512` |
+| `curvyo-sync-core/src/relay/limits.rs` | `ADMISSION_MS` | `10_000` |
+| `curvyo-sync-core/src/relay/limits.rs` | `FAILED_PROOFS` | `30` |
+| `curvyo-sync-core/src/relay/limits.rs` | `FAILED_PROOF_WINDOW_MS` | `60_000` |
+| `curvyo-sync-core/src/relay/limits.rs` | `REFUSAL_MS` | `60_000` |
+| `curvyo-sync-core/src/relay/limits.rs` | `RECORDS_PER_SECOND` | `100` |
+| `curvyo-sync-core/src/relay/limits.rs` | `RECORD_BURST` | `1_000` |
+| `curvyo-sync-server/src/data_dir.rs` | `MARKER` | `"curvyo-data.toml"` |
+| `curvyo-sync-server/src/data_dir.rs` | `DATA_FORMAT` | `1` |
+| `curvyo-sync-server/src/data_dir.rs` | `LOCK` | `"lock"` |
 | `curvyo-sync-core/src/frame/mod.rs` | `OLDEST_PROTOCOL_VERSION` | `1` |
 | `curvyo-sync-core/src/frame/mod.rs` | `MAX_MESSAGE_LEN` | `64 * 1024 * 1024` |
 | `curvyo-sync-core/src/relay/backups.rs` | `BACKUP_RECORD_MAX` | `4096` |

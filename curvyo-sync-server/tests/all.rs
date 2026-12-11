@@ -21,6 +21,8 @@ mod acceptance_yccg_a0_tester;
 mod backup_socket;
 #[path = "binary.rs"]
 mod binary;
+#[path = "data_dir_format_1.rs"]
+mod data_dir_format_1;
 #[path = "pairing_socket.rs"]
 mod pairing_socket;
 #[path = "probe_socket.rs"]

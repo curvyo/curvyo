@@ -4,9 +4,12 @@ use curvyo_crypto_core::keyring::Entry;
 use curvyo_crypto_core::{EnvelopeHeader, EnvelopeKind};
 
 use super::{
-    ClientOutput, ClientSession, SNAPSHOT_BYTES, SNAPSHOT_RECORDS, SessionEvent, Start, State,
+    ClientOutput, ClientSession, NACK_RETRY_MS, SNAPSHOT_BYTES, SNAPSHOT_RECORDS, SessionEvent,
+    Start, State,
 };
-use crate::frame::{ClientFrame, ConnectionId, RecordKind, RelayFrame};
+use crate::frame::{
+    ClientFrame, ConnectionId, NackReason, PROTOCOL_VERSION, RecordKind, RefusalReason, RelayFrame,
+};
 use crate::relay::relay_proof_message;
 use crate::time::Millis;
 
@@ -51,14 +54,8 @@ impl ClientSession {
                 connection,
                 envelope,
             } => self.on_awareness(connection, &envelope, now),
-            RelayFrame::Refused { reason } => {
-                self.event(SessionEvent::Refused(reason));
-                if reason == crate::frame::RefusalReason::Removed {
-                    self.end_removed();
-                } else {
-                    self.end();
-                }
-            }
+            RelayFrame::Refused { reason } => self.on_refused(reason, now),
+            RelayFrame::Nack { client_id, reason } => self.on_nack(client_id, reason, now),
             RelayFrame::Pong => self.on_pong(now),
             // Pairing and backup frames belong to their own connections, never to a room
             // session.
@@ -119,6 +116,43 @@ impl ClientSession {
         }
         self.event(SessionEvent::Acked { client_id, seq });
         self.check_snapshot();
+    }
+
+    /// A refusal ends the session, but a limit refusal (`Rate`, `Busy`) before admission is
+    /// retried with the backoff, and a relay older than this protocol refusing the `Hello` is
+    /// asked again in protocol 3 (plan task A6).
+    fn on_refused(&mut self, reason: RefusalReason, now: Millis) {
+        // The relay's limits against strangers are temporary: reconnect with the backoff
+        // (ADR 17n3 decision 6).
+        if matches!(reason, RefusalReason::Rate | RefusalReason::Busy)
+            && self.state == State::Handshake
+        {
+            self.lose(now, true);
+            return;
+        }
+        if reason == RefusalReason::Protocol
+            && self.state == State::Handshake
+            && self.protocol == PROTOCOL_VERSION
+        {
+            self.protocol = PROTOCOL_VERSION - 1;
+            self.lose(now, true);
+            return;
+        }
+        self.event(SessionEvent::Refused(reason));
+        if reason == RefusalReason::Removed {
+            self.end_removed();
+        } else {
+            self.end();
+        }
+    }
+
+    /// The relay did not store a push: it is sent again after [`NACK_RETRY_MS`].
+    fn on_nack(&mut self, client_id: u64, reason: NackReason, now: Millis) {
+        if let Some(item) = self.outbox.get_mut(&client_id) {
+            item.sent = false;
+        }
+        self.retry_nacked.get_or_insert(now.plus(NACK_RETRY_MS));
+        self.event(SessionEvent::NotStored { client_id, reason });
     }
 
     fn on_awareness(&mut self, connection: ConnectionId, envelope: &[u8], now: Millis) {

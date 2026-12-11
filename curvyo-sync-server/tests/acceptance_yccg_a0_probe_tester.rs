@@ -29,6 +29,9 @@ fn tree(dir: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
     fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<PathBuf, Option<Vec<u8>>>) {
         for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
+            if server_owned(&path) {
+                continue;
+            }
             let rel = path.strip_prefix(root).unwrap().to_owned();
             if path.is_dir() {
                 out.insert(rel, None);
@@ -452,4 +455,10 @@ async fn c128_restore_second_read_changes_nothing_and_distinguishes_servers() {
     old_server.shutdown().await.unwrap();
     empty_server.shutdown().await.unwrap();
     other_server.shutdown().await.unwrap();
+}
+
+/// The data directory's marker and lock (plan task A4), written by every start; not room data.
+fn server_owned(path: &std::path::Path) -> bool {
+    path.file_name()
+        .is_some_and(|n| n == curvyo_sync_server::MARKER || n == curvyo_sync_server::LOCK)
 }

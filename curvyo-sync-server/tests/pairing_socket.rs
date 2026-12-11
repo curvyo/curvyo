@@ -186,6 +186,9 @@ fn files_under(dir: &Path) -> Vec<std::path::PathBuf> {
     let mut out = Vec::new();
     for item in std::fs::read_dir(dir).unwrap() {
         let path = item.unwrap().path();
+        if server_owned(&path) {
+            continue;
+        }
         if path.is_dir() {
             out.extend(files_under(&path));
         } else {
@@ -297,4 +300,10 @@ async fn the_joiner_never_pairs_without_the_opener() {
     assert_eq!(b.failure(), Some(PairFailure::Cancelled));
     assert!(!b.paired());
     server.shutdown().await.unwrap();
+}
+
+/// The data directory's marker and lock (plan task A4), written by every start; not room data.
+fn server_owned(path: &std::path::Path) -> bool {
+    path.file_name()
+        .is_some_and(|n| n == curvyo_sync_server::MARKER || n == curvyo_sync_server::LOCK)
 }

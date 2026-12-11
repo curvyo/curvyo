@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use curvyo_crypto_core::{BackupId, MemberId};
 use curvyo_sync_core::{
-    ClientFrame, ConnectionId, FrameError, MAX_MESSAGE_LEN, OLDEST_PROTOCOL_VERSION,
+    ClientFrame, ConnectionId, FrameError, MAX_MESSAGE_LEN, NackReason, OLDEST_PROTOCOL_VERSION,
     PROTOCOL_VERSION, PairCloseReason, RecordKind, RefusalReason, RelayFrame, RoomId,
 };
 
@@ -244,7 +244,7 @@ fn truncated_extended_and_unknown_messages_are_malformed() {
         ClientFrame::decode(&[push, vec![3, 1]].concat()),
         Err(FrameError::Malformed)
     );
-    assert_eq!(RelayFrame::decode(&[0x88, 11]), Err(FrameError::Malformed));
+    assert_eq!(RelayFrame::decode(&[0x88, 12]), Err(FrameError::Malformed));
     assert_eq!(
         RelayFrame::decode(&[0x86, 0, 0, 0, 0, 0, 0, 0, 0, 2]),
         Err(FrameError::Malformed)
@@ -275,8 +275,6 @@ fn messages_over_64_mib_are_too_large() {
 /// `CURVYO_UPDATE_GOLDEN=1`. Protocols 1 and 2 are still admitted.
 #[test]
 fn protocol_3_pairing_frames_match_their_golden_bytes() {
-    assert_eq!(PROTOCOL_VERSION, 3);
-    assert_eq!(OLDEST_PROTOCOL_VERSION, 1);
     let client = [
         ClientFrame::PairOpen,
         ClientFrame::PairJoin { slot: 0x7fff },
@@ -408,4 +406,54 @@ fn malformed_pairing_frames_are_refused() {
     .encode();
     slot[2] = 0x80;
     assert_eq!(RelayFrame::decode(&slot), Err(FrameError::Malformed));
+}
+
+/// Relay protocol 4, first frames (plan task A6, ADR 17n3 decision 6): `Nack` with its two
+/// reasons and the refusal `Rate`, golden in `frames_v4.bin`; regenerate with
+/// `CURVYO_UPDATE_GOLDEN=1`. Protocols 1 to 3 are still admitted.
+#[test]
+fn protocol_4_frames_match_their_golden_bytes() {
+    assert_eq!(PROTOCOL_VERSION, 4);
+    assert_eq!(OLDEST_PROTOCOL_VERSION, 1);
+    let relay = [
+        RelayFrame::Nack {
+            client_id: 0x0102_0304_0506_0708,
+            reason: NackReason::Rate,
+        },
+        RelayFrame::Nack {
+            client_id: 9,
+            reason: NackReason::Store,
+        },
+        RelayFrame::Refused {
+            reason: RefusalReason::Rate,
+        },
+    ];
+    let mut bytes = Vec::new();
+    for frame in &relay {
+        let message = frame.encode();
+        assert_eq!(RelayFrame::decode(&message).unwrap(), *frame);
+        bytes.extend_from_slice(&u32::try_from(message.len()).unwrap().to_le_bytes());
+        bytes.extend_from_slice(&message);
+    }
+    assert_eq!(
+        relay[0].encode(),
+        [0x90, 8, 7, 6, 5, 4, 3, 2, 1, 1],
+        "tag 0x90, client_id u64, reason u8"
+    );
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/frames_v4.bin");
+    if std::env::var_os("CURVYO_UPDATE_GOLDEN").is_some() {
+        std::fs::write(&path, &bytes).unwrap();
+    }
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        bytes,
+        "frames_v4.bin differs"
+    );
+    for bad in [
+        vec![0x90, 1, 0, 0, 0, 0, 0, 0, 0, 3],
+        vec![0x90, 1, 0, 0],
+        vec![0x88, 12],
+    ] {
+        assert_eq!(RelayFrame::decode(&bad), Err(FrameError::Malformed));
+    }
 }

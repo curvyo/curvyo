@@ -7,9 +7,10 @@ mod codec;
 use curvyo_crypto_core::{BackupId, DocumentId, MemberId};
 
 /// The protocol version a client names in its `Hello`: 2 adds `SnapshotPart` (ADR 0037 decision
-/// 7), 3 the pairing frames (ADR 0040 decision 3). The relay still admits clients of protocols 1
-/// and 2, of which 3 is a superset.
-pub const PROTOCOL_VERSION: u16 = 3;
+/// 7), 3 the pairing frames (ADR 0040 decision 3), 4 `Nack` and the refusal `Rate` (ADR 17n3
+/// decision 6; later frames of the cloud epic join 4 until a release is cut). The relay still
+/// admits clients of protocols 1 to 3 and sends them nothing of 4.
+pub const PROTOCOL_VERSION: u16 = 4;
 /// The oldest protocol version the relay admits.
 pub const OLDEST_PROTOCOL_VERSION: u16 = 1;
 
@@ -75,6 +76,20 @@ pub enum RefusalReason {
     Busy,
     /// A backup write's signature or write key does not check out (protocol 3).
     Forbidden,
+    /// The source address is over its share of unauthenticated connections or was refused after
+    /// too many failed proofs (protocol 4; sent before the `Hello`, so an older client reads a
+    /// malformed frame and closes).
+    Rate,
+}
+
+/// Why the relay did not store a pushed record (protocol 4, ADR 17n3 decision 6). The record is
+/// not stored and not relayed; the client sends it again later.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NackReason {
+    /// The room is over its record rate.
+    Rate,
+    /// The server cannot store: its disk is read-only or full.
+    Store,
 }
 
 /// Why a pairing ended, sent by either side and forwarded by the relay (ADR 0040 decision 4).
@@ -286,6 +301,13 @@ pub enum RelayFrame {
     },
     /// A backup put or delete is on disk.
     BackupDone,
+    /// A pushed record was not stored (protocol 4).
+    Nack {
+        /// The push's client id.
+        client_id: u64,
+        /// Why.
+        reason: NackReason,
+    },
 }
 
 /// Why bytes are not a frame.

@@ -27,15 +27,15 @@ mod workspace_stream;
 
 pub use backup::{BackupExchange, BackupOutcome};
 pub use client::{
-    ClientOutput, ClientSession, InviteSecret, PendingAct, PendingKind, ProbeError, ProbeVerdict,
-    RoomProbe, SNAPSHOT_BYTES, SNAPSHOT_RECORDS, SessionConfig, SessionError, SessionEvent,
-    SessionStart,
+    ClientOutput, ClientSession, InviteSecret, NACK_RETRY_MS, PendingAct, PendingKind, ProbeError,
+    ProbeVerdict, RoomProbe, SNAPSHOT_BYTES, SNAPSHOT_RECORDS, SessionConfig, SessionError,
+    SessionEvent, SessionStart,
 };
 pub use devices::{
     DeviceAction, Plan, Target, WorkspaceInput, may_readmit, reconcile, reconcile_with_left,
 };
 pub use frame::{
-    ClientFrame, ConnectionId, FrameError, MAX_MESSAGE_LEN, OLDEST_PROTOCOL_VERSION,
+    ClientFrame, ConnectionId, FrameError, MAX_MESSAGE_LEN, NackReason, OLDEST_PROTOCOL_VERSION,
     PROTOCOL_VERSION, PairCloseReason, RecordKind, RefusalReason, RelayFrame, RoomId,
 };
 pub use invite_link::{InviteKind, InviteLink, InviteLinkError};
@@ -56,10 +56,12 @@ pub use pairing::{
     PairingError, check_word,
 };
 pub use relay::{
-    BACKUP_RECORD_MAX, Backups, IndexEntry, PAIR_JOINS_PER_SLOT, PAIR_MESSAGE_MAX,
-    PAIR_SLOT_LIFETIME_MS, PAIR_SLOTS_PER_SERVER, PairSlots, Relay, RelayOutput, RestoreError,
-    RoomIndex, RoomLog, STAGED_BYTES_MAX, SnapshotIndex, StoreOp, StoredBackup, StoredRead,
-    StoredRecord, StoredRoom, StreamTag,
+    ADMISSION_MS, BACKUP_RECORD_MAX, Backups, FAILED_PROOF_WINDOW_MS, FAILED_PROOFS, IndexEntry,
+    LimitConfig, Limits, PAIR_JOINS_PER_SLOT, PAIR_MESSAGE_MAX, PAIR_SLOT_LIFETIME_MS,
+    PAIR_SLOTS_PER_SERVER, PairSlots, RECORD_BURST, RECORDS_PER_SECOND, REFUSAL_MS, Relay,
+    RelayOutput, RestoreError, RoomIndex, RoomLog, STAGED_BYTES_MAX, SnapshotIndex, Source,
+    StoreOp, StoredBackup, StoredRead, StoredRecord, StoredRoom, StreamTag,
+    UNAUTHENTICATED_PER_SOURCE, UNAUTHENTICATED_TOTAL,
 };
 pub use server_address::{
     NOT_ENCRYPTED_TEXT, PlainAddress, check_encrypted, is_loopback_host, normalize_server_address,

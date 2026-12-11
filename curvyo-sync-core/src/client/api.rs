@@ -4,7 +4,7 @@
 use curvyo_crypto_core::keyring::Entry;
 use curvyo_crypto_core::{CryptoError, EpochKey, IdentityKeys, MemberId};
 
-use crate::frame::{ConnectionId, RecordKind, RefusalReason, RoomId};
+use crate::frame::{ConnectionId, NackReason, RecordKind, RefusalReason, RoomId};
 
 /// What an invite link carries after `#` (ADR 0031 decision 8): the room and the one-time seed.
 #[derive(Clone, PartialEq, Eq)]
@@ -138,6 +138,14 @@ pub enum SessionEvent {
     /// After a rejected record the session reconnects from the room's snapshot: every record
     /// from the snapshot on arrives again (ADR 0031 decision 3, UX notes §6 "Resyncing").
     Resyncing,
+    /// The relay did not store a push (protocol 4): over the room's rate, or the server cannot
+    /// store (criterion 16). The session sends it again.
+    NotStored {
+        /// The push.
+        client_id: u64,
+        /// Why.
+        reason: NackReason,
+    },
 }
 
 /// Why a session call was refused.

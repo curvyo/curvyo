@@ -37,6 +37,8 @@ mod pair_slots;
 mod pairing;
 #[path = "probe.rs"]
 mod probe;
+#[path = "protocol_fallback.rs"]
+mod protocol_fallback;
 #[path = "relay_rules.rs"]
 mod relay_rules;
 #[path = "session_timing.rs"]

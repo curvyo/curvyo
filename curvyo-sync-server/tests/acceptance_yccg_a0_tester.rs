@@ -221,6 +221,9 @@ fn snapshot(dir: &std::path::Path) -> Vec<(String, Option<Vec<u8>>)> {
     ) {
         for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
+            if server_owned(&path) {
+                continue;
+            }
             let name = path.strip_prefix(root).unwrap().display().to_string();
             if path.is_dir() {
                 out.push((name, None));
@@ -290,4 +293,10 @@ async fn c128_probe_of_an_empty_server_sends_only_hello_proof_ping_and_leaves_by
         before,
         "the data directory changed after a probe"
     );
+}
+
+/// The data directory's marker and lock (plan task A4), written by every start; not room data.
+fn server_owned(path: &std::path::Path) -> bool {
+    path.file_name()
+        .is_some_and(|n| n == curvyo_sync_server::MARKER || n == curvyo_sync_server::LOCK)
 }

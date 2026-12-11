@@ -86,7 +86,7 @@ pub(crate) fn envelope_place(at: u64, record: &StoredRecord) -> Place {
 }
 
 /// Writes `bytes` at `at`, the file's good length, cutting off whatever a failed write left
-/// after it; syncs. On a failure the file is cut back to `at` if it can be, so memory and disk
+/// after it; syncs. A file shorter than `at` is refused, never extended. On a failure the file is cut back to `at` if it can be, so memory and disk
 /// agree (the caller updates its places only after this returns `Ok`).
 pub(crate) fn append_at(path: &Path, at: u64, bytes: &[u8]) -> Result<(), StoreError> {
     let mut file = OpenOptions::new()
@@ -95,8 +95,13 @@ pub(crate) fn append_at(path: &Path, at: u64, bytes: &[u8]) -> Result<(), StoreE
         .truncate(false)
         .open(path)
         .map_err(io_err("open", path))?;
+    let len = file.metadata().map_err(io_err("read", path))?.len();
+    if len < at {
+        // Never extend a file with zeros: memory and disk disagree, the caller rescans.
+        return Err(StoreError::Damaged(path.to_owned()));
+    }
     let written = (|| {
-        if file.metadata()?.len() != at {
+        if len != at {
             file.set_len(at)?;
         }
         file.seek(SeekFrom::Start(at))?;
@@ -151,15 +156,20 @@ pub(crate) struct Walked {
     pub(crate) place: Place,
 }
 
-/// Walks `log` by its record heads without reading an envelope: every complete record and the
-/// length of the bytes holding them (a record cut short by a crash ends the walk).
-pub(crate) fn walk_log(path: &Path) -> Result<(Vec<Walked>, u64), StoreError> {
+/// Walks the first `limit` bytes of `log` by its record heads without reading an envelope:
+/// every complete record and the length of the bytes holding them (a record cut short by a crash
+/// ends the walk).
+pub(crate) fn walk_log(path: &Path, limit: u64) -> Result<(Vec<Walked>, u64), StoreError> {
     let file = match File::open(path) {
         Ok(file) => file,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok((Vec::new(), 0)),
         Err(e) => return Err(io_err("open", path)(e)),
     };
-    let total = file.metadata().map_err(io_err("read", path))?.len();
+    let total = file
+        .metadata()
+        .map_err(io_err("read", path))?
+        .len()
+        .min(limit);
     let mut reader = BufReader::new(file);
     let mut at = 0_u64;
     let mut found = Vec::new();

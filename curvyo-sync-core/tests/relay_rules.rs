@@ -11,9 +11,9 @@ use curvyo_crypto_core::{
     EnvelopeKind, EpochKey, IdentityKeys, InviteKey, Sealing, seal, wrap_epoch_key,
 };
 use curvyo_sync_core::{
-    ClientFrame, ConnectionId, MAX_MESSAGE_LEN, Millis, PROTOCOL_VERSION, RecordKind,
-    RefusalReason, Relay, RelayFrame, RelayOutput, RestoreError, RoomId, StoreOp, StoredRead,
-    StoredRoom,
+    ClientFrame, ConnectionId, LimitConfig, Limits, MAX_MESSAGE_LEN, Millis, NackReason,
+    PROTOCOL_VERSION, RecordKind, RefusalReason, Relay, RelayFrame, RelayOutput, RestoreError,
+    RoomId, Source, StoreOp, StoredRead, StoredRoom,
 };
 use support::{ROOM, device};
 
@@ -1140,4 +1140,189 @@ fn a_room_restored_from_its_index_serves_what_the_original_served() {
         RelayOutput::Store(StoreOp::Record { record, .. }) if record.seq == 5
     )));
     assert_eq!(restored.room(&ROOM).unwrap().resident_bytes(), 0);
+}
+
+// ------------------------------------- limits and protocol 4 (ADR 17n3 decision 6, tasks A5, A6)
+
+fn hello(protocol: u16, who: &IdentityKeys) -> ClientFrame {
+    ClientFrame::Hello {
+        protocol,
+        room: ROOM,
+        since_seq: 0,
+        identity: who.identity().member,
+    }
+}
+
+fn push(client_id: u64) -> ClientFrame {
+    ClientFrame::Push {
+        client_id,
+        kind: RecordKind::Update,
+        envelope: envelope(EnvelopeKind::Update, ROOM, None, 5),
+    }
+}
+
+/// The room of `room_with_admin` in a relay with limits, the admin admitted under `protocol`.
+fn limited_room(config: LimitConfig, protocol: u16) -> (Relay, ConnectionId) {
+    let (relay, _, _) = room_with_admin();
+    let mut relay = Relay::restore(vec![relay.room(&ROOM).unwrap().stored()])
+        .unwrap()
+        .with_limits(Limits::new(config));
+    let admin = device(1);
+    let (conn, out) = relay.connect_from(Source([1; 16]), NOW);
+    assert_eq!(out, []);
+    let out = send(&mut relay, conn, &hello(protocol, &admin));
+    let Some(RelayFrame::Challenge { nonce }) = sends(&out, conn).first().cloned() else {
+        panic!("a challenge");
+    };
+    let mut message = b"curvyo-relay-v1".to_vec();
+    message.extend_from_slice(&ROOM.0);
+    message.extend_from_slice(&nonce);
+    let out = send(
+        &mut relay,
+        conn,
+        &ClientFrame::Proof {
+            signature: admin.sign(&message),
+        },
+    );
+    assert!(matches!(
+        sends(&out, conn).first(),
+        Some(RelayFrame::Welcome { .. })
+    ));
+    (relay, conn)
+}
+
+/// Criterion 10: past the room's burst a protocol 4 push gets `Nack{rate}`, nothing is stored
+/// and the connection stays; a protocol 3 client cannot read a `Nack` and is refused instead.
+#[test]
+fn a_push_over_the_rate_is_nacked_and_not_stored() {
+    let config = LimitConfig {
+        record_burst: 2,
+        ..LimitConfig::default()
+    };
+    let (mut relay, conn) = limited_room(config, PROTOCOL_VERSION);
+    for id in 1..=2 {
+        assert_eq!(stores(&send(&mut relay, conn, &push(id))), 1);
+    }
+    let out = send(&mut relay, conn, &push(3));
+    assert_eq!(stores(&out), 0);
+    assert_eq!(
+        sends(&out, conn),
+        vec![RelayFrame::Nack {
+            client_id: 3,
+            reason: NackReason::Rate
+        }]
+    );
+    assert_eq!(relay.room(&ROOM).unwrap().head_seq(), 2);
+    let out = relay.receive(conn, &push(4).encode(), NOW.plus(10), [9; 32]);
+    assert_eq!(stores(&out), 1, "the bucket refills: 100 per second");
+
+    let (mut old, conn) = limited_room(config, 3);
+    send(&mut old, conn, &push(1));
+    send(&mut old, conn, &push(2));
+    let out = send(&mut old, conn, &push(3));
+    assert_eq!(refused(&out, conn), Some(RefusalReason::Protocol));
+}
+
+/// Criterion 9: the 17th unauthenticated connection of one source is refused with `Rate`
+/// while another source is let in; criterion 8: one not admitted within 10 s is closed.
+#[test]
+fn strangers_are_counted_per_source_and_closed_after_10_s() {
+    let mut relay = Relay::new().with_limits(Limits::new(LimitConfig::default()));
+    let a = Source([0xa; 16]);
+    let mut idle = Vec::new();
+    for _ in 0..16 {
+        let (conn, out) = relay.connect_from(a, NOW);
+        assert_eq!(out, []);
+        idle.push(conn);
+    }
+    let (conn, out) = relay.connect_from(a, NOW);
+    assert_eq!(refused(&out, conn), Some(RefusalReason::Rate));
+    assert!(out.contains(&RelayOutput::Close { connection: conn }));
+    let (other, out) = relay.connect_from(Source([0xb; 16]), NOW.plus(5_000));
+    assert_eq!(out, []);
+    send(&mut relay, idle[0], &hello(PROTOCOL_VERSION, &device(5)));
+    assert_eq!(relay.tick(NOW.plus(9_999)), []);
+    let closed: Vec<ConnectionId> = relay
+        .tick(NOW.plus(10_000))
+        .iter()
+        .filter_map(|o| match o {
+            RelayOutput::Close { connection } => Some(*connection),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        closed, idle,
+        "every idle one, the challenged one too, nothing else"
+    );
+    assert!(
+        relay
+            .tick(NOW.plus(15_000))
+            .contains(&RelayOutput::Close { connection: other })
+    );
+    let (_, out) = relay.connect_from(a, NOW.plus(15_000));
+    assert!(out.is_empty(), "closing freed the source's places");
+}
+
+/// Criterion 9: 30 bad proofs from one source refuse it for 60 s; another source is unaffected.
+#[test]
+fn thirty_bad_proofs_refuse_the_source() {
+    let (relay, _, _) = room_with_admin();
+    let mut relay = Relay::restore(vec![relay.room(&ROOM).unwrap().stored()])
+        .unwrap()
+        .with_limits(Limits::new(LimitConfig::default()));
+    let x = Source([0x5; 16]);
+    for _ in 0..30 {
+        let (conn, _) = relay.connect_from(x, NOW);
+        send(&mut relay, conn, &hello(PROTOCOL_VERSION, &device(1)));
+        let out = send(&mut relay, conn, &ClientFrame::Proof { signature: [7; 64] });
+        assert_eq!(refused(&out, conn), Some(RefusalReason::NotAMember));
+    }
+    let (conn, out) = relay.connect_from(x, NOW.plus(1));
+    assert_eq!(refused(&out, conn), Some(RefusalReason::Rate));
+    let (_, out) = relay.connect_from(Source([0x6; 16]), NOW.plus(1));
+    assert_eq!(out, []);
+    let (_, out) = relay.connect_from(x, NOW.plus(60_001));
+    assert_eq!(out, []);
+}
+
+/// Criterion 16: a failed store write of a push is rolled back to what the store holds; the
+/// writer gets `Nack{store}`, the room serves reads and the next push stores under the same
+/// sequence.
+#[test]
+fn a_failed_store_write_nacks_the_push_and_keeps_the_room() {
+    let (relay, _, _) = room_with_admin();
+    let mut relay = Relay::restore_index(vec![relay.room(&ROOM).unwrap().index()]).unwrap();
+    let (conn, _) = handshake(&mut relay, &device(1), ROOM, 0);
+    pushed(&mut relay, conn, 2);
+    let on_disk = relay.room(&ROOM).unwrap().index();
+    let out = send(&mut relay, conn, &push(3));
+    assert!(
+        out.iter()
+            .any(|o| matches!(o, RelayOutput::Store(StoreOp::Record { .. })))
+    );
+    let out = relay.store_failed(ROOM, Some(on_disk.clone()));
+    assert_eq!(
+        sends(&out, conn),
+        vec![RelayFrame::Nack {
+            client_id: 3,
+            reason: NackReason::Store
+        }]
+    );
+    assert_eq!(relay.room(&ROOM).unwrap().index(), on_disk);
+    assert_eq!(relay.room(&ROOM).unwrap().online().len(), 1);
+    let (reader, out) = handshake(&mut relay, &device(1), ROOM, 0);
+    assert!(out.iter().any(|o| matches!(
+        o,
+        RelayOutput::Store(StoreOp::Read { connection, reads, .. })
+            if *connection == reader && reads.len() == 2
+    )));
+    let out = send(&mut relay, conn, &push(3));
+    assert!(out.iter().any(|o| matches!(
+        o,
+        RelayOutput::Store(StoreOp::Record { record, .. }) if record.seq == 3
+    )));
+    // A genesis whose write failed leaves no room behind.
+    let out = relay.store_failed(ROOM, None);
+    assert!(relay.room(&ROOM).is_none());
+    assert!(out.contains(&RelayOutput::Close { connection: conn }));
 }

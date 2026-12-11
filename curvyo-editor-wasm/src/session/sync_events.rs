@@ -156,6 +156,9 @@ impl Session {
                 link.resyncing = true;
                 link.peers.clear();
             }
+            // The session sends a push the relay did not store again (protocol 4); the Sync
+            // block's message for it comes with the quota line (plan task Q5).
+            SessionEvent::NotStored { .. } => {}
         }
     }
 

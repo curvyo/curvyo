@@ -35,6 +35,8 @@ pub use probe::{ProbeError, ProbeVerdict, RoomProbe};
 /// A room log longer than this many records since its snapshot asks for a new one (adrs.md
 /// decision 8, Proposal).
 pub const SNAPSHOT_RECORDS: u64 = 500;
+/// How long after a `Nack` the session sends the records the relay did not store again.
+pub const NACK_RETRY_MS: u64 = 1_000;
 /// A room log larger than this many bytes since its snapshot asks for a new one.
 pub const SNAPSHOT_BYTES: u64 = 4 * 1024 * 1024;
 
@@ -94,6 +96,10 @@ pub struct ClientSession {
     head_seq: u64,
     /// Which own keyring entries the relay holds (ADR 0041 decision 11).
     confirmation: Confirmation,
+    /// The protocol named in `Hello`: [`PROTOCOL_VERSION`], or 3 after an older relay refused it.
+    protocol: u16,
+    /// When pushes the relay did not store (`Nack`) are sent again.
+    retry_nacked: Option<Millis>,
     out: Vec<ClientOutput>,
 }
 
@@ -159,6 +165,8 @@ impl ClientSession {
             resynced_through: None,
             head_seq: since_seq,
             confirmation,
+            protocol: PROTOCOL_VERSION,
+            retry_nacked: None,
             out: vec![ClientOutput::Connect],
         })
     }
@@ -247,7 +255,7 @@ impl ClientSession {
         self.state = State::Handshake;
         self.reset_pings();
         self.send(&ClientFrame::Hello {
-            protocol: PROTOCOL_VERSION,
+            protocol: self.protocol,
             room: self.room,
             since_seq: self.cursor(),
             identity: self.keys.me(),
@@ -296,6 +304,11 @@ impl ClientSession {
         if let State::Joined { caught_up } = self.state {
             if self.link.ping_due(now) {
                 self.send_ping();
+            }
+            if self.retry_nacked.is_some_and(|at| now >= at) {
+                self.retry_nacked = None;
+                // A push that cannot be sealed now waits for the next flush.
+                let _ = self.flush();
             }
             if caught_up {
                 self.tick_joined(now);

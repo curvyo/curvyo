@@ -17,10 +17,11 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use curvyo_sync_core::{RoomId, RoomIndex, StoreOp, StoredRead};
+use curvyo_sync_core::{RoomId, RoomIndex, SnapshotIndex, StoreOp, StoredBackup, StoredRead};
 
 use crate::room_files::{
-    self, KEYRING, LOG, RoomFiles, append_at, encode_entry, encode_record, envelope_place, read_at,
+    self, KEYRING, LOG, RoomFiles, append_at, decode_keyring, encode_entry, encode_record,
+    envelope_place, read_at, walk_log,
 };
 use crate::{backup_file, snapshot_file};
 
@@ -179,6 +180,49 @@ impl Store {
                 read_at(&dir.join(snapshot_file::SNAPSHOT), *place)
             }
         }
+    }
+
+    /// What the store holds of `room` after a failed write, read back without writing: the
+    /// keyring and the log up to their last good lengths and the snapshot in place; `None` when
+    /// it holds no keyring entry (a genesis that was never written).
+    ///
+    /// # Errors
+    /// A file that cannot be read.
+    pub fn index(&self, room: RoomId) -> Result<Option<RoomIndex>, StoreError> {
+        let Some(files) = self.rooms.get(&room).filter(|f| f.keyring_len > 0) else {
+            return Ok(None);
+        };
+        let dir = self.root.join(room_hex(room));
+        let keyring_path = dir.join(KEYRING);
+        let bytes = read_or_empty(&keyring_path)?;
+        let good = bytes.get(..usize::try_from(files.keyring_len).unwrap_or(usize::MAX));
+        let (keyring, _) = decode_keyring(good.unwrap_or(&bytes), &keyring_path)?;
+        let covers = files.snapshot.as_ref().map_or(0, |(seq, _)| *seq);
+        let (walked, _) = walk_log(&dir.join(LOG), files.log_len)?;
+        Ok(Some(RoomIndex {
+            room,
+            keyring,
+            snapshot: files
+                .snapshot
+                .as_ref()
+                .map(|(covers_seq, places)| SnapshotIndex {
+                    covers_seq: *covers_seq,
+                    parts: places.iter().map(|p| p.length).collect(),
+                }),
+            records: walked
+                .into_iter()
+                .map(|w| w.entry)
+                .filter(|e| e.seq > covers)
+                .collect(),
+        }))
+    }
+
+    /// Every passkey backup on disk, read again after a failed backup write.
+    ///
+    /// # Errors
+    /// See [`StoreError`].
+    pub fn backups(&self) -> Result<Vec<StoredBackup>, StoreError> {
+        backup_file::load(&self.root)
     }
 
     /// A new snapshot is on disk: prune the log it covers, then move the places.
