@@ -1,99 +1,87 @@
 //! One room's stored state and rules (ADR 0031 decisions 5, 6a, 10): the gapless record
 //! sequence, the keyring sent before any record, removal closing connections, and snapshot
-//! replace and prune.
+//! replace and prune. The records and snapshot parts are an index (ADR 1zr0 decision 6).
 
 use std::collections::BTreeMap;
 
 use curvyo_crypto_core::keyring::{Entry, Keyring};
 use curvyo_crypto_core::{EnvelopeHeader, EnvelopeKind, MemberId};
 
+use super::bodies::{RoomIndex, StoredRecord, StoredRoom};
+use super::records::Records;
 use super::snapshot::{Snapshots, Staged};
 use super::{RelayOutput, RestoreError, Stage, StoreOp};
 use crate::frame::{ClientFrame, ConnectionId, RecordKind, RefusalReason, RelayFrame, RoomId};
 
-/// One stored record of a room's log.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StoredRecord {
-    /// Its gapless sequence, from 1.
-    pub seq: u64,
-    /// Update or asset.
-    pub kind: RecordKind,
-    /// The sealed envelope, as pushed.
-    pub envelope: Vec<u8>,
-}
-
-/// Everything the relay stores of one room: what the server's startup scan reads back.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StoredRoom {
-    /// The room.
-    pub room: RoomId,
-    /// The accepted keyring entries, in the order they were appended.
-    pub keyring: Vec<Vec<u8>>,
-    /// The newest snapshot: the sequence it covers and its envelope, the first part of a
-    /// multi-part snapshot.
-    pub snapshot: Option<(u64, Vec<u8>)>,
-    /// The parts after the first of a multi-part snapshot (ADR 0037 decision 7), in order; empty
-    /// for a single one.
-    pub snapshot_rest: Vec<Vec<u8>>,
-    /// The records after the snapshot, ascending.
-    pub records: Vec<StoredRecord>,
-}
-
-/// One room: its keyring, its log after the newest snapshot, and its admitted connections.
+/// One room: its keyring, the index of its log after the newest snapshot, and its admitted
+/// connections.
 pub struct RoomLog {
     room: RoomId,
     entries: Vec<(Entry, Vec<u8>)>,
     keyring: Keyring,
     head_seq: u64,
     snapshots: Snapshots,
-    records: Vec<StoredRecord>,
+    records: Records,
     online: BTreeMap<ConnectionId, MemberId>,
 }
 
 impl RoomLog {
-    pub(super) fn new(room: RoomId, genesis: Entry, bytes: Vec<u8>, keyring: Keyring) -> Self {
+    pub(super) fn new(
+        room: RoomId,
+        genesis: Entry,
+        bytes: Vec<u8>,
+        keyring: Keyring,
+        keep: bool,
+    ) -> Self {
         Self {
             room,
             entries: vec![(genesis, bytes)],
             keyring,
             head_seq: 0,
             snapshots: Snapshots::default(),
-            records: Vec::new(),
+            records: Records::new(keep),
             online: BTreeMap::new(),
         }
     }
 
+    /// A room from a store that holds its envelopes in memory (simulators and tests).
     pub(super) fn restore(stored: StoredRoom) -> Result<Self, RestoreError> {
-        let mut entries = Vec::with_capacity(stored.keyring.len());
-        for bytes in stored.keyring {
+        let snapshots = Snapshots::kept(stored.snapshot, stored.snapshot_rest);
+        let records = Records::kept(stored.records);
+        Self::rebuild(stored.room, stored.keyring, snapshots, records)
+    }
+
+    /// A room from the server's startup scan: the index only, the envelopes stay on disk.
+    pub(super) fn restore_index(index: RoomIndex) -> Result<Self, RestoreError> {
+        let snapshots = Snapshots::on_disk(index.snapshot);
+        let records = Records::on_disk(index.records);
+        Self::rebuild(index.room, index.keyring, snapshots, records)
+    }
+
+    fn rebuild(
+        room: RoomId,
+        keyring: Vec<Vec<u8>>,
+        snapshots: Snapshots,
+        records: Records,
+    ) -> Result<Self, RestoreError> {
+        let mut entries = Vec::with_capacity(keyring.len());
+        for bytes in keyring {
             let entry = Entry::decode(&bytes).map_err(|_| RestoreError::DamagedKeyring)?;
             entries.push((entry, bytes));
         }
         let plain: Vec<Entry> = entries.iter().map(|(e, _)| e.clone()).collect();
-        let keyring = Keyring::replay(&plain).map_err(|_| RestoreError::DamagedKeyring)?;
-        if keyring.document_id() != stored.room.document_id() {
+        let replayed = Keyring::replay(&plain).map_err(|_| RestoreError::DamagedKeyring)?;
+        if replayed.document_id() != room.document_id() {
             return Err(RestoreError::DamagedKeyring);
         }
-        let covers = stored.snapshot.as_ref().map_or(0, |(seq, _)| *seq);
-        let current = stored.snapshot.map(|(seq, first)| {
-            let mut parts = vec![first];
-            parts.extend(stored.snapshot_rest);
-            (seq, parts)
-        });
-        let mut head_seq = covers;
-        for record in &stored.records {
-            if record.seq <= head_seq {
-                return Err(RestoreError::DamagedLog);
-            }
-            head_seq = record.seq;
-        }
+        let head_seq = records.head(snapshots.covers())?;
         Ok(Self {
-            room: stored.room,
+            room,
             entries,
-            keyring,
+            keyring: replayed,
             head_seq,
-            snapshots: Snapshots::restored(current),
-            records: stored.records,
+            snapshots,
+            records,
             online: BTreeMap::new(),
         })
     }
@@ -122,10 +110,18 @@ impl RoomLog {
         self.snapshots.covers()
     }
 
-    /// The records after the snapshot.
+    /// The records after the snapshot, with the envelopes this room keeps in memory (empty ones
+    /// when they are on the server's disk; see [`Self::index`]).
     #[must_use]
-    pub fn records(&self) -> &[StoredRecord] {
-        &self.records
+    pub fn records(&self) -> Vec<StoredRecord> {
+        self.records.stored()
+    }
+
+    /// The envelope bytes this room holds in memory: 0 for a room the server serves from disk,
+    /// whatever its size (ADR 1zr0 decision 6).
+    #[must_use]
+    pub fn resident_bytes(&self) -> u64 {
+        self.records.resident() + self.snapshots.resident()
     }
 
     /// The members with an open, admitted connection.
@@ -134,22 +130,27 @@ impl RoomLog {
         self.online.values().copied().collect()
     }
 
-    /// Everything stored, as the server writes it.
+    /// Everything stored, with the envelopes this room keeps in memory (empty ones when they
+    /// are on the server's disk; see [`Self::index`]).
     #[must_use]
     pub fn stored(&self) -> StoredRoom {
         StoredRoom {
             room: self.room,
             keyring: self.entries.iter().map(|(_, b)| b.clone()).collect(),
-            snapshot: self
-                .snapshots
-                .current()
-                .and_then(|(seq, parts)| Some((*seq, parts.first()?.clone()))),
-            snapshot_rest: self
-                .snapshots
-                .current()
-                .map(|(_, parts)| parts.iter().skip(1).cloned().collect())
-                .unwrap_or_default(),
-            records: self.records.clone(),
+            snapshot: self.snapshots.first_part(),
+            snapshot_rest: self.snapshots.other_parts(),
+            records: self.records(),
+        }
+    }
+
+    /// The keyring and the index, as the server's startup scan reads them.
+    #[must_use]
+    pub fn index(&self) -> RoomIndex {
+        RoomIndex {
+            room: self.room,
+            keyring: self.entries.iter().map(|(_, b)| b.clone()).collect(),
+            snapshot: self.snapshots.index(),
+            records: self.records.index(),
         }
     }
 
@@ -169,27 +170,8 @@ impl RoomLog {
             connection,
         }));
         self.send_keyring(connection, out);
-        let mut after = since_seq;
-        // A multi-part snapshot goes out as consecutive snapshot records of one sequence.
-        if let Some((covers, parts)) = self.snapshots.current()
-            && (since_seq == 0 || since_seq < *covers)
-        {
-            for envelope in parts {
-                out.push(send(RelayFrame::Record {
-                    seq: *covers,
-                    kind: RecordKind::Snapshot,
-                    envelope: envelope.clone(),
-                }));
-            }
-            after = *covers;
-        }
-        for record in self.records.iter().filter(|r| r.seq > after) {
-            out.push(send(RelayFrame::Record {
-                seq: record.seq,
-                kind: record.kind,
-                envelope: record.envelope.clone(),
-            }));
-        }
+        self.records
+            .catch_up(self.room, &self.snapshots, connection, since_seq, out);
         for (&other, &other_member) in &self.online {
             out.push(send(RelayFrame::Peer {
                 connection: other,
@@ -313,28 +295,25 @@ impl RoomLog {
         };
         self.check_envelope(&envelope, expected)?;
         self.head_seq += 1;
-        let record = StoredRecord {
-            seq: self.head_seq,
-            kind,
-            envelope,
-        };
+        let seq = self.head_seq;
         out.push(RelayOutput::Store(StoreOp::Record {
             room: self.room,
-            record: record.clone(),
+            record: StoredRecord {
+                seq,
+                kind,
+                envelope: envelope.clone(),
+            },
         }));
         out.push(RelayOutput::Send {
             connection,
-            frame: RelayFrame::Ack {
-                client_id,
-                seq: record.seq,
-            },
+            frame: RelayFrame::Ack { client_id, seq },
         });
+        self.records.push(seq, kind, &envelope);
         let frame = RelayFrame::Record {
-            seq: record.seq,
+            seq,
             kind,
-            envelope: record.envelope.clone(),
+            envelope,
         };
-        self.records.push(record);
         self.broadcast(Some(connection), &frame, out);
         Ok(())
     }
@@ -350,13 +329,16 @@ impl RoomLog {
         if !header.signed || covers_seq > self.head_seq {
             return Err(RefusalReason::Protocol);
         }
-        if self.snapshots.replace(covers_seq, envelope.clone()) {
+        if self
+            .snapshots
+            .replace(covers_seq, self.records.body(&envelope))
+        {
             out.push(RelayOutput::Store(StoreOp::Snapshot {
                 room: self.room,
                 covers_seq,
                 envelope,
             }));
-            self.records.retain(|r| r.seq > covers_seq);
+            self.records.prune(covers_seq);
         }
         Ok(())
     }
@@ -378,11 +360,18 @@ impl RoomLog {
         }
         let mut ops = Vec::new();
         let staged = self.snapshots.stage(
-            self.room, connection, covers_seq, index, last, envelope, &mut ops,
+            self.room,
+            connection,
+            covers_seq,
+            index,
+            last,
+            envelope,
+            self.records.keep(),
+            &mut ops,
         );
         out.extend(ops.into_iter().map(RelayOutput::Store));
         if let Staged::Swapped { covers } = staged? {
-            self.records.retain(|r| r.seq > covers);
+            self.records.prune(covers);
         }
         Ok(())
     }

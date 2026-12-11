@@ -56,9 +56,10 @@ pub use pairing::{
     PairingError, check_word,
 };
 pub use relay::{
-    BACKUP_RECORD_MAX, Backups, PAIR_JOINS_PER_SLOT, PAIR_MESSAGE_MAX, PAIR_SLOT_LIFETIME_MS,
-    PAIR_SLOTS_PER_SERVER, PairSlots, Relay, RelayOutput, RestoreError, RoomLog, StoreOp,
-    StoredBackup, StoredRecord, StoredRoom,
+    BACKUP_RECORD_MAX, Backups, IndexEntry, PAIR_JOINS_PER_SLOT, PAIR_MESSAGE_MAX,
+    PAIR_SLOT_LIFETIME_MS, PAIR_SLOTS_PER_SERVER, PairSlots, Relay, RelayOutput, RestoreError,
+    RoomIndex, RoomLog, STAGED_BYTES_MAX, SnapshotIndex, StoreOp, StoredBackup, StoredRead,
+    StoredRecord, StoredRoom, StreamTag,
 };
 pub use server_address::{
     NOT_ENCRYPTED_TEXT, PlainAddress, check_encrypted, is_loopback_host, normalize_server_address,

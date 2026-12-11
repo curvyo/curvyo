@@ -11,9 +11,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use curvyo_sync_core::{Backups, ClientFrame, ConnectionId, Millis, PairSlots, Relay, RelayOutput};
-use tokio::sync::{mpsc, oneshot};
+use curvyo_sync_core::{
+    Backups, ClientFrame, ConnectionId, Millis, PairSlots, Relay, RelayOutput, StoreOp,
+};
+use tokio::sync::{OwnedSemaphorePermit, oneshot};
 
+use crate::outbox::{Outbox, OutboxError, Queue};
 use crate::store::{Store, StoreError};
 
 /// What a connection's task tells the hub.
@@ -21,7 +24,7 @@ pub(crate) enum ToHub {
     /// A WebSocket was accepted: register it and answer with its number.
     Open {
         /// Where the hub sends this connection's outgoing messages.
-        outgoing: mpsc::UnboundedSender<Outgoing>,
+        outgoing: Queue,
         /// The connection's number.
         reply: oneshot::Sender<ConnectionId>,
     },
@@ -31,6 +34,13 @@ pub(crate) enum ToHub {
         connection: ConnectionId,
         /// Its bytes.
         bytes: Vec<u8>,
+        /// Its share of the inbound budget for large messages, released when it is handled.
+        budget: Option<OwnedSemaphorePermit>,
+    },
+    /// The connection's queue ran empty: take more from its backlog.
+    Drained {
+        /// Which connection.
+        connection: ConnectionId,
     },
     /// The socket closed.
     Gone {
@@ -39,15 +49,6 @@ pub(crate) enum ToHub {
     },
     /// A second passed: pairing slots whose lifetime ended are refused as expired.
     Tick,
-}
-
-/// What the hub tells a connection's task.
-#[derive(Debug)]
-pub(crate) enum Outgoing {
-    /// Send one binary message.
-    Frame(Vec<u8>),
-    /// Close the socket (after the frames before it).
-    Close,
 }
 
 /// Why the hub stopped before it was asked to.
@@ -69,7 +70,7 @@ pub(crate) struct Hub {
     pairing: PairSlots,
     backups: Backups,
     store: Store,
-    connections: BTreeMap<ConnectionId, mpsc::UnboundedSender<Outgoing>>,
+    connections: BTreeMap<ConnectionId, Outbox>,
     /// Connections that have sent nothing yet.
     fresh: BTreeSet<ConnectionId>,
     /// Pairing connections.
@@ -103,7 +104,10 @@ impl Hub {
     /// Handles messages until every sender is gone (all sockets closed and the server stopped),
     /// so every message received before the shutdown is stored. Blocking: run it on its own
     /// thread.
-    pub(crate) fn run(mut self, mut inbox: mpsc::UnboundedReceiver<ToHub>) -> Result<(), HubError> {
+    pub(crate) fn run(
+        mut self,
+        mut inbox: tokio::sync::mpsc::UnboundedReceiver<ToHub>,
+    ) -> Result<(), HubError> {
         while let Some(message) = inbox.blocking_recv() {
             self.handle(message)?;
         }
@@ -114,47 +118,69 @@ impl Hub {
         match message {
             ToHub::Open { outgoing, reply } => {
                 let connection = self.relay.connect();
-                self.connections.insert(connection, outgoing);
+                self.connections.insert(connection, Outbox::new(outgoing));
                 self.fresh.insert(connection);
                 if reply.send(connection).is_err() {
                     self.gone(connection)?;
                 }
             }
-            ToHub::Message { connection, bytes } => {
-                if self.fresh.remove(&connection) {
-                    let route = route(&bytes);
-                    if route != Route::Room {
-                        // The room relay forgets it; the pairing slots or the backups take it.
-                        let out = self.relay.disconnect(connection);
-                        self.carry_out(out)?;
-                    }
-                    match route {
-                        Route::Room => {}
-                        Route::Pairing => {
-                            self.pairs.insert(connection);
-                        }
-                        Route::Backup => {
-                            self.backup_connections.insert(connection);
-                        }
-                    }
-                }
-                let mut entropy = [0; 32];
-                getrandom::fill(&mut entropy).map_err(HubError::Entropy)?;
-                let out = if self.pairs.contains(&connection) {
-                    self.pairing.receive(connection, &bytes, now(), entropy)
-                } else if self.backup_connections.contains(&connection) {
-                    self.backups.receive(connection, &bytes, entropy)
-                } else {
-                    self.relay.receive(connection, &bytes, now(), entropy)
-                };
-                self.carry_out(out)?;
+            ToHub::Message {
+                connection,
+                bytes,
+                budget,
+            } => {
+                self.message(connection, &bytes)?;
+                // The large message's share of the inbound budget is free again.
+                drop(budget);
             }
             ToHub::Gone { connection } => self.gone(connection)?,
+            ToHub::Drained { connection } => {
+                let pumped = self
+                    .connections
+                    .get_mut(&connection)
+                    .map(|outbox| outbox.pump(&self.store));
+                if let Some(Err(e)) = pumped {
+                    self.overloaded(connection, matches!(e, OutboxError::Overflow))?;
+                }
+            }
             ToHub::Tick => {
                 let out = self.pairing.expire(now());
                 self.carry_out(out)?;
             }
         }
+        Ok(())
+    }
+
+    /// One message from a connection: its first decides its route; then the relay, the pairing
+    /// slots or the backups handle it.
+    fn message(&mut self, connection: ConnectionId, bytes: &[u8]) -> Result<(), HubError> {
+        if self.fresh.remove(&connection) {
+            let route = route(bytes);
+            if route != Route::Room {
+                // The room relay forgets it; the pairing slots or the backups take it.
+                let out = self.relay.disconnect(connection);
+                self.carry_out(out)?;
+            }
+            match route {
+                Route::Room => {}
+                Route::Pairing => {
+                    self.pairs.insert(connection);
+                }
+                Route::Backup => {
+                    self.backup_connections.insert(connection);
+                }
+            }
+        }
+        let mut entropy = [0; 32];
+        getrandom::fill(&mut entropy).map_err(HubError::Entropy)?;
+        let out = if self.pairs.contains(&connection) {
+            self.pairing.receive(connection, bytes, now(), entropy)
+        } else if self.backup_connections.contains(&connection) {
+            self.backups.receive(connection, bytes, entropy)
+        } else {
+            self.relay.receive(connection, bytes, now(), entropy)
+        };
+        self.carry_out(out)?;
         Ok(())
     }
 
@@ -172,25 +198,51 @@ impl Hub {
         self.carry_out(out)
     }
 
-    /// Carries out the relay's outputs in order; a store write is synced before what follows.
+    /// Carries out the relay's outputs in order; a store write is synced before what follows,
+    /// a read joins the connection's backlog behind the frames before it.
     fn carry_out(&mut self, out: Vec<RelayOutput>) -> Result<(), HubError> {
+        let mut closing = Vec::new();
         for output in out {
             match output {
+                RelayOutput::Store(StoreOp::Read {
+                    connection,
+                    room,
+                    reads,
+                }) => {
+                    if let Some(outbox) = self.connections.get_mut(&connection)
+                        && let Err(e) = outbox.reads(room, &reads, &self.store)
+                    {
+                        closing.push((connection, matches!(e, OutboxError::Overflow)));
+                    }
+                }
                 RelayOutput::Store(op) => self.store.apply(&op)?,
                 RelayOutput::Send { connection, frame } => {
-                    if let Some(sender) = self.connections.get(&connection) {
-                        // A socket that just closed reports `Gone` next; nothing to do here.
-                        let _ = sender.send(Outgoing::Frame(frame.encode()));
+                    if let Some(outbox) = self.connections.get_mut(&connection)
+                        && outbox.frame(frame.encode()).is_err()
+                    {
+                        closing.push((connection, true));
                     }
                 }
                 RelayOutput::Close { connection } => {
-                    if let Some(sender) = self.connections.remove(&connection) {
-                        let _ = sender.send(Outgoing::Close);
+                    if let Some(outbox) = self.connections.remove(&connection) {
+                        outbox.close(false);
                     }
                 }
             }
         }
+        for (connection, overflow) in closing {
+            self.overloaded(connection, overflow)?;
+        }
         Ok(())
+    }
+
+    /// Closes a connection that did not drain its queue (1013) or whose catch-up could not be
+    /// read (closed plainly; it reconnects and asks again).
+    fn overloaded(&mut self, connection: ConnectionId, overflow: bool) -> Result<(), HubError> {
+        if let Some(outbox) = self.connections.remove(&connection) {
+            outbox.close(overflow);
+        }
+        self.gone(connection)
     }
 }
 
@@ -210,3 +262,7 @@ fn now() -> Millis {
         .unwrap_or_default();
     Millis(u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
 }
+
+#[cfg(test)]
+#[path = "hub_tests.rs"]
+pub(crate) mod hub_tests;

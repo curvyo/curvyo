@@ -4,7 +4,9 @@
 
 mod admission;
 mod backups;
+mod bodies;
 mod pair_slots;
+mod records;
 mod room;
 mod snapshot;
 
@@ -13,10 +15,14 @@ use std::collections::BTreeMap;
 use curvyo_crypto_core::MemberId;
 
 pub use backups::{BACKUP_RECORD_MAX, Backups, StoredBackup};
+pub use bodies::{
+    IndexEntry, RoomIndex, SnapshotIndex, StoredRead, StoredRecord, StoredRoom, StreamTag,
+};
 pub use pair_slots::{
     PAIR_JOINS_PER_SLOT, PAIR_MESSAGE_MAX, PAIR_SLOT_LIFETIME_MS, PAIR_SLOTS_PER_SERVER, PairSlots,
 };
-pub use room::{RoomLog, StoredRecord, StoredRoom};
+pub use room::RoomLog;
+pub use snapshot::STAGED_BYTES_MAX;
 
 use crate::frame::{ClientFrame, ConnectionId, FrameError, RefusalReason, RelayFrame, RoomId};
 use crate::time::Millis;
@@ -36,7 +42,8 @@ pub enum RelayOutput {
         /// Which.
         connection: ConnectionId,
     },
-    /// Write to the room's store before the sends that follow it are carried out.
+    /// Write to (or, for [`StoreOp::Read`], read from) the room's store before the outputs that
+    /// follow it are carried out.
     Store(StoreOp),
 }
 
@@ -101,6 +108,16 @@ pub enum StoreOp {
         /// Its id.
         id: curvyo_crypto_core::BackupId,
     },
+    /// Read envelopes of a room served from disk and send each, in order, as a `Record` frame
+    /// on the connection (a catch-up, ADR 1zr0 decision 6). Writes nothing.
+    Read {
+        /// To whom.
+        connection: ConnectionId,
+        /// The room.
+        room: RoomId,
+        /// What, in order.
+        reads: Vec<StoredRead>,
+    },
 }
 
 /// Why stored rooms cannot be restored.
@@ -137,21 +154,33 @@ enum Stage {
 }
 
 /// Every room this relay holds and every open connection.
-#[derive(Default)]
 pub struct Relay {
     rooms: BTreeMap<RoomId, RoomLog>,
     connections: BTreeMap<ConnectionId, Stage>,
     next_connection: u64,
+    /// Whether envelopes are kept in memory (simulators, tests) or left to the shell's store.
+    keep: bool,
+}
+
+impl Default for Relay {
+    fn default() -> Self {
+        Self {
+            rooms: BTreeMap::new(),
+            connections: BTreeMap::new(),
+            next_connection: 0,
+            keep: true,
+        }
+    }
 }
 
 impl Relay {
-    /// A relay without rooms.
+    /// A relay without rooms that keeps every envelope in memory (simulators and tests).
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// A relay holding the stored rooms (the startup scan of the server, criterion 20).
+    /// A relay holding the stored rooms with their envelopes in memory (a simulator's restart).
     ///
     /// # Errors
     /// See [`RestoreError`].
@@ -159,6 +188,23 @@ impl Relay {
         let mut relay = Self::new();
         for stored in rooms {
             let room = RoomLog::restore(stored)?;
+            relay.rooms.insert(room.room(), room);
+        }
+        Ok(relay)
+    }
+
+    /// A relay holding the indexes of the server's startup scan (criterion 20): every envelope
+    /// stays on disk and a catch-up is a [`StoreOp::Read`] (ADR 1zr0 decision 6).
+    ///
+    /// # Errors
+    /// See [`RestoreError`].
+    pub fn restore_index(rooms: Vec<RoomIndex>) -> Result<Self, RestoreError> {
+        let mut relay = Self {
+            keep: false,
+            ..Self::default()
+        };
+        for index in rooms {
+            let room = RoomLog::restore_index(index)?;
             relay.rooms.insert(room.room(), room);
         }
         Ok(relay)
@@ -272,6 +318,7 @@ impl Relay {
                     since_seq,
                 },
                 now,
+                self.keep,
                 &mut self.rooms,
                 connection,
                 out,

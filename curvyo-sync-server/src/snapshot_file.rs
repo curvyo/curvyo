@@ -9,23 +9,81 @@
 //!   is sent again by its client).
 
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io::{self, BufReader, Read, Write};
 use std::path::Path;
 
-use crate::store::{StoreError, io_err, prune_log, read_or_empty, replace, sync_dir};
+use crate::room_files::Place;
+#[cfg(test)]
+use crate::store::read_or_empty;
+use crate::store::{StoreError, TEMP_SUFFIX, io_err, sync_dir};
 
 pub(crate) const SNAPSHOT: &str = "snapshot";
 const STAGING: &str = "snapshot.part";
 const MAGIC: &[u8; 8] = b"CVYSNAP2";
 
 /// A room's newest snapshot: the sequence it covers and its parts.
+#[cfg(test)]
 pub(crate) type Snapshot = (u64, Vec<Vec<u8>>);
 
-/// Writes a snapshot of `parts` covering `covers_seq` and prunes the log it covers.
-pub(crate) fn write(dir: &Path, covers_seq: u64, parts: &[Vec<u8>]) -> Result<(), StoreError> {
-    let path = dir.join(SNAPSHOT);
-    replace(dir, SNAPSHOT, &encode(covers_seq, parts, &path)?)?;
-    prune_log(dir, covers_seq)
+/// The bytes before the first part's length in a version 2 file.
+const HEADER_LEN: u64 = 8 + 8 + 4;
+
+/// Writes a snapshot of `parts` covering `covers_seq` (temp file, then rename); returns each
+/// part's place in the new file. The caller prunes the log.
+pub(crate) fn write(
+    dir: &Path,
+    covers_seq: u64,
+    parts: &[Vec<u8>],
+) -> Result<Vec<Place>, StoreError> {
+    let sources: Vec<Part<'_>> = parts.iter().map(|p| Part::Bytes(p)).collect();
+    write_parts(dir, covers_seq, &sources)
+}
+
+/// One part to write: bytes in hand or a staged file streamed from disk.
+enum Part<'a> {
+    Bytes(&'a [u8]),
+    File(std::path::PathBuf),
+}
+
+fn write_parts(dir: &Path, covers_seq: u64, parts: &[Part<'_>]) -> Result<Vec<Place>, StoreError> {
+    let temp = dir.join(format!("{SNAPSHOT}{TEMP_SUFFIX}"));
+    let damaged = || StoreError::Damaged(temp.clone());
+    let mut out = File::create(&temp).map_err(io_err("create", &temp))?;
+    let count = u32::try_from(parts.len()).map_err(|_| damaged())?;
+    let mut header = MAGIC.to_vec();
+    header.extend_from_slice(&covers_seq.to_le_bytes());
+    header.extend_from_slice(&count.to_le_bytes());
+    out.write_all(&header).map_err(io_err("write", &temp))?;
+    let mut at = HEADER_LEN;
+    let mut places = Vec::with_capacity(parts.len());
+    for part in parts {
+        let length = match part {
+            Part::Bytes(bytes) => u32::try_from(bytes.len()).map_err(|_| damaged())?,
+            Part::File(path) => {
+                let len = fs::metadata(path).map_err(io_err("read", path))?.len();
+                u32::try_from(len).map_err(|_| damaged())?
+            }
+        };
+        out.write_all(&length.to_le_bytes())
+            .map_err(io_err("write", &temp))?;
+        match part {
+            Part::Bytes(bytes) => out.write_all(bytes).map_err(io_err("write", &temp))?,
+            Part::File(path) => {
+                let mut source = File::open(path).map_err(io_err("open", path))?;
+                io::copy(&mut source, &mut out).map_err(io_err("write", &temp))?;
+            }
+        }
+        places.push(Place {
+            offset: at + 4,
+            length,
+        });
+        at += 4 + u64::from(length);
+    }
+    out.sync_all().map_err(io_err("sync", &temp))?;
+    drop(out);
+    fs::rename(&temp, dir.join(SNAPSHOT)).map_err(io_err("rename", &temp))?;
+    sync_dir(dir)?;
+    Ok(places)
 }
 
 /// Stages part `index`; part 0 discards earlier staged parts.
@@ -45,16 +103,20 @@ pub(crate) fn stage(dir: &Path, index: u32, envelope: &[u8]) -> Result<(), Store
     sync_dir(&staging)
 }
 
-/// Makes the `count` staged parts the snapshot covering `covers_seq`.
-pub(crate) fn commit_staged(dir: &Path, covers_seq: u64, count: u32) -> Result<(), StoreError> {
+/// Makes the `count` staged parts the snapshot covering `covers_seq`, streaming each staged
+/// file into the new snapshot; returns each part's place. The caller prunes the log.
+pub(crate) fn commit_staged(
+    dir: &Path,
+    covers_seq: u64,
+    count: u32,
+) -> Result<Vec<Place>, StoreError> {
     let staging = dir.join(STAGING);
-    let mut parts = Vec::new();
-    for index in 0..count {
-        let path = staging.join(format!("{index:08}"));
-        parts.push(fs::read(&path).map_err(io_err("read", &path))?);
-    }
-    write(dir, covers_seq, &parts)?;
-    drop_staged(dir)
+    let parts: Vec<Part<'_>> = (0..count)
+        .map(|index| Part::File(staging.join(format!("{index:08}"))))
+        .collect();
+    let places = write_parts(dir, covers_seq, &parts)?;
+    drop_staged(dir)?;
+    Ok(places)
 }
 
 /// Removes the staged parts, if any.
@@ -68,11 +130,66 @@ pub(crate) fn drop_staged(dir: &Path) -> Result<(), StoreError> {
 }
 
 /// The room's snapshot, `None` without one.
+#[cfg(test)]
 pub(crate) fn read(dir: &Path) -> Result<Option<Snapshot>, StoreError> {
     let path = dir.join(SNAPSHOT);
     decode(&read_or_empty(&path)?, &path)
 }
 
+/// The sequence the room's snapshot covers and each part's place, read from the lengths without
+/// reading a part; `None` without a snapshot.
+pub(crate) fn read_index(dir: &Path) -> Result<Option<(u64, Vec<Place>)>, StoreError> {
+    let path = dir.join(SNAPSHOT);
+    let damaged = || StoreError::Damaged(path.clone());
+    let file = match File::open(&path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(io_err("open", &path)(e)),
+    };
+    let total = file.metadata().map_err(io_err("read", &path))?.len();
+    if total == 0 {
+        return Ok(None);
+    }
+    let mut reader = BufReader::new(file);
+    let mut word = [0; 8];
+    reader.read_exact(&mut word).map_err(|_| damaged())?;
+    if &word != MAGIC {
+        // Version 1: `covers_seq` and one envelope.
+        let length = u32::try_from(total - 8).map_err(|_| damaged())?;
+        return Ok(Some((
+            u64::from_le_bytes(word),
+            vec![Place { offset: 8, length }],
+        )));
+    }
+    let mut covers = [0; 8];
+    let mut count = [0; 4];
+    reader.read_exact(&mut covers).map_err(|_| damaged())?;
+    reader.read_exact(&mut count).map_err(|_| damaged())?;
+    let mut at = HEADER_LEN;
+    let mut places = Vec::new();
+    for _ in 0..u32::from_le_bytes(count) {
+        let mut len = [0; 4];
+        reader.read_exact(&mut len).map_err(|_| damaged())?;
+        let length = u32::from_le_bytes(len);
+        places.push(Place {
+            offset: at + 4,
+            length,
+        });
+        at += 4 + u64::from(length);
+        if at > total {
+            return Err(damaged());
+        }
+        reader
+            .seek_relative(i64::from(length))
+            .map_err(io_err("read", &path))?;
+    }
+    if at != total || places.is_empty() {
+        return Err(damaged());
+    }
+    Ok(Some((u64::from_le_bytes(covers), places)))
+}
+
+#[cfg(test)]
 fn encode(covers_seq: u64, parts: &[Vec<u8>], path: &Path) -> Result<Vec<u8>, StoreError> {
     let damaged = || StoreError::Damaged(path.to_owned());
     let mut bytes =
@@ -89,6 +206,7 @@ fn encode(covers_seq: u64, parts: &[Vec<u8>], path: &Path) -> Result<Vec<u8>, St
     Ok(bytes)
 }
 
+#[cfg(test)]
 fn decode(bytes: &[u8], path: &Path) -> Result<Option<Snapshot>, StoreError> {
     let damaged = || StoreError::Damaged(path.to_owned());
     if bytes.is_empty() {

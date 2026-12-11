@@ -15,13 +15,14 @@ use axum::response::Response;
 use axum::routing::get;
 use curvyo_sync_core::{Backups, MAX_MESSAGE_LEN, Relay, RestoreError};
 use tokio::net::TcpListener;
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{Semaphore, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
 use crate::config::Config;
 use crate::health::Health;
-use crate::hub::{Hub, HubError, Outgoing, ToHub};
+use crate::hub::{Hub, HubError, ToHub};
 use crate::log::Log;
+use crate::outbox::{Outgoing, Queue};
 use crate::store::{Store, StoreError};
 
 /// Why the server could not start or did not stop cleanly.
@@ -47,11 +48,18 @@ pub enum ServerError {
     Panicked,
 }
 
+/// Inbound messages larger than this take a share of [`INBOUND_BUDGET`] until the hub handled
+/// them (ADR 1zr0 decision 6).
+pub(crate) const LARGE_MESSAGE: usize = 1024 * 1024;
+/// The bytes of large inbound messages in flight to the hub at once; a reader beyond it waits.
+pub(crate) const INBOUND_BUDGET: usize = 128 * 1024 * 1024;
+
 #[derive(Clone)]
 struct AppState {
     hub: mpsc::UnboundedSender<ToHub>,
     health: Arc<Health>,
     stop: watch::Receiver<bool>,
+    inbound: Arc<Semaphore>,
 }
 
 /// A started server.
@@ -83,6 +91,7 @@ impl Server {
             hub: hub_tx,
             health: Arc::clone(&health),
             stop: stop_rx.clone(),
+            inbound: Arc::new(Semaphore::new(INBOUND_BUDGET)),
         };
         tokio::spawn(tick(state.hub.clone(), stop_rx.clone()));
         let serve = tokio::spawn(serve(listener, state, stop_rx));
@@ -156,7 +165,7 @@ impl Server {
 async fn scan(data: PathBuf) -> Result<(Store, Relay, Backups), ServerError> {
     tokio::task::spawn_blocking(move || {
         let (store, rooms) = Store::open(&data)?;
-        let relay = Relay::restore(rooms)?;
+        let relay = Relay::restore_index(rooms)?;
         let backups = Backups::restore(crate::backup_file::load(&data)?);
         Ok((store, relay, backups))
     })
@@ -217,10 +226,19 @@ async fn upgrade(ws: WebSocketUpgrade, State(state): State<AppState>) -> Respons
 
 /// One WebSocket: messages in to the hub, the hub's frames out, closed with 1012 on shutdown.
 async fn connection(mut socket: WebSocket, state: AppState) {
-    let AppState { hub, mut stop, .. } = state;
-    let (outgoing, mut from_hub) = mpsc::unbounded_channel();
+    let AppState {
+        hub,
+        mut stop,
+        inbound,
+        ..
+    } = state;
+    let (queue, mut from_hub) = Queue::new();
     let (reply, number) = oneshot::channel();
-    if hub.send(ToHub::Open { outgoing, reply }).is_err() {
+    let open = ToHub::Open {
+        outgoing: queue.clone(),
+        reply,
+    };
+    if hub.send(open).is_err() {
         return;
     }
     let Ok(connection) = number.await else {
@@ -239,9 +257,21 @@ async fn connection(mut socket: WebSocket, state: AppState) {
             }
             out = from_hub.recv() => match out {
                 Some(Outgoing::Frame(bytes)) => {
+                    let len = bytes.len();
                     if socket.send(Message::Binary(bytes.into())).await.is_err() {
                         break;
                     }
+                    if queue.sent(len) && hub.send(ToHub::Drained { connection }).is_err() {
+                        break;
+                    }
+                }
+                Some(Outgoing::Overloaded) => {
+                    let frame = CloseFrame {
+                        code: close_code::AGAIN,
+                        reason: "too slow".into(),
+                    };
+                    let _ = socket.send(Message::Close(Some(frame))).await;
+                    break;
                 }
                 Some(Outgoing::Close) | None => {
                     let _ = socket.send(Message::Close(None)).await;
@@ -250,7 +280,10 @@ async fn connection(mut socket: WebSocket, state: AppState) {
             },
             received = socket.recv() => match received {
                 Some(Ok(Message::Binary(bytes))) => {
-                    let message = ToHub::Message { connection, bytes: bytes.to_vec() };
+                    let Ok(budget) = take_budget(&inbound, bytes.len()).await else {
+                        break;
+                    };
+                    let message = ToHub::Message { connection, bytes: bytes.to_vec(), budget };
                     if hub.send(message).is_err() {
                         break;
                     }
@@ -262,4 +295,21 @@ async fn connection(mut socket: WebSocket, state: AppState) {
         }
     }
     let _ = hub.send(ToHub::Gone { connection });
+}
+
+/// A large message's share of the inbound budget, waited for while other large messages are in
+/// flight; `None` for a small one.
+async fn take_budget(
+    inbound: &Arc<Semaphore>,
+    len: usize,
+) -> Result<Option<tokio::sync::OwnedSemaphorePermit>, ()> {
+    if len <= LARGE_MESSAGE {
+        return Ok(None);
+    }
+    let share = u32::try_from(len.min(INBOUND_BUDGET)).map_err(|_| ())?;
+    Arc::clone(inbound)
+        .acquire_many_owned(share)
+        .await
+        .map(Some)
+        .map_err(|_| ())
 }

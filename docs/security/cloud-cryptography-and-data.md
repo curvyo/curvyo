@@ -392,7 +392,15 @@ key: `"curvyo-backup-write-v1" ‖ op u8 (1 put, 2 delete) ‖ id [16] ‖ chall
 SHA-512(record)` (empty record for delete). The relay keeps at most 4,096 bytes per record
 (`BACKUP_RECORD_MAX`).
 
-### E7 Server files (Built; ADR 0031 decision 11; `curvyo-sync-server/src/store.rs`, `snapshot_file.rs`, `backup_file.rs`)
+### E7 Server files (Built; ADR 0031 decision 11; `curvyo-sync-server/src/store.rs`, `room_files.rs`, `snapshot_file.rs`, `backup_file.rs`)
+
+The bytes on disk are unchanged by slice a's index (ADR 1zr0 decision 6, Built in PR a1): the
+relay keeps per room the keyring, the head numbers and an index of `(seq, kind, tag, length)` per
+live record and snapshot part, the tag zero and in memory only; the server's store keeps each
+envelope's byte offset (`room_files.rs` `RoomFiles`) and reads the envelope from the file for a
+catch-up. A write goes to the file first and then to these places, so a failed write leaves
+memory as it was; the next append starts at the last good length and cuts off what a failed
+write left.
 
 | File | Layout |
 |---|---|
@@ -955,7 +963,11 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `curvyo-sync-core/src/workspace_stream.rs` | `PART_PADDING` | `64 * 1024` |
 | `curvyo-sync-core/src/workspace_stream.rs` | `INNER_HEADER` | `16 + 8` |
 | `curvyo-sync-core/src/library_blob.rs` | `BLOB_STREAM_ID` | `*b"curvyo.fontblob1"` |
-| `curvyo-sync-server/src/store.rs` | `RECORD_HEAD` | `8 + 1 + 4` |
+| `curvyo-sync-server/src/room_files.rs` | `RECORD_HEAD` | `8 + 1 + 4` |
+| `curvyo-sync-core/src/relay/snapshot.rs` | `STAGED_BYTES_MAX` | `2 * 1024 * 1024 * 1024` |
+| `curvyo-sync-server/src/outbox.rs` | `OUTGOING_MAX` | `16 * 1024 * 1024` |
+| `curvyo-sync-server/src/server.rs` | `LARGE_MESSAGE` | `1024 * 1024` |
+| `curvyo-sync-server/src/server.rs` | `INBOUND_BUDGET` | `128 * 1024 * 1024` |
 | `curvyo-sync-server/src/snapshot_file.rs` | `MAGIC` | `b"CVYSNAP2"` |
 | `curvyo-sync-server/src/backup_file.rs` | `FILE_VERSION` | `1` |
 | `curvyo-storage-io/src/credentials.rs` | `FILE_MAGIC` | `b"CVYKEYS1"` |

@@ -554,8 +554,9 @@ impl Net {
             StoreOp::DropStagedParts { room } => {
                 self.staged.remove(&room);
             }
-            // The room relay never writes a backup (ADR 0040 decision 13).
-            StoreOp::Backup(_) | StoreOp::DropBackup { .. } => {}
+            // The room relay never writes a backup (ADR 0040 decision 13), and a relay that keeps
+            // its envelopes never reads them from a store.
+            StoreOp::Backup(_) | StoreOp::DropBackup { .. } | StoreOp::Read { .. } => {}
         }
     }
 

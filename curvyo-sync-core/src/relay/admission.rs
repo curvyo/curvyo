@@ -116,6 +116,7 @@ pub(super) fn genesis_or_claim(
     frame: &ClientFrame,
     claimant: &Claimant,
     now: Millis,
+    keep: bool,
     rooms: &mut BTreeMap<RoomId, RoomLog>,
     connection: ConnectionId,
     out: &mut Vec<RelayOutput>,
@@ -139,7 +140,7 @@ pub(super) fn genesis_or_claim(
         room: claimant.room,
     }));
     let Some(log) = rooms.get_mut(&claimant.room) else {
-        let mut log = genesis(&entry, bytes, claimant.room)?;
+        let mut log = genesis(&entry, bytes, claimant.room, keep)?;
         out.push(RelayOutput::Store(super::StoreOp::Keyring {
             room: claimant.room,
             entry: bytes.clone(),
@@ -190,7 +191,12 @@ pub(super) fn genesis_or_claim(
 }
 
 /// A new room from a valid genesis naming this room's document.
-fn genesis(entry: &Entry, bytes: &[u8], room: RoomId) -> Result<RoomLog, RefusalReason> {
+fn genesis(
+    entry: &Entry,
+    bytes: &[u8],
+    room: RoomId,
+    keep: bool,
+) -> Result<RoomLog, RefusalReason> {
     if !matches!(entry.payload, Payload::Genesis { .. }) {
         return Err(RefusalReason::NotAMember);
     }
@@ -199,5 +205,11 @@ fn genesis(entry: &Entry, bytes: &[u8], room: RoomId) -> Result<RoomLog, Refusal
     if keyring.document_id() != room.document_id() {
         return Err(RefusalReason::Protocol);
     }
-    Ok(RoomLog::new(room, entry.clone(), bytes.to_vec(), keyring))
+    Ok(RoomLog::new(
+        room,
+        entry.clone(),
+        bytes.to_vec(),
+        keyring,
+        keep,
+    ))
 }
