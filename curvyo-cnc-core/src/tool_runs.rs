@@ -43,6 +43,47 @@ pub fn run_order(tools: &[&str], group: bool, stored: &[String]) -> Vec<usize> {
     order
 }
 
+/// The run order of job units `(operation, step, tool id)` in list order with Group by tool on
+/// (criterion 152, CN57): a unit is ready when every unit of its operation with a smaller step
+/// has run; the first tool in the Tool order `stored` resolves to with a ready unit runs every
+/// ready unit of its own, in list order, until none is left; then again. Units of one step each
+/// group exactly as [`run_order`] does.
+#[must_use]
+pub fn grouped_order(units: &[(usize, usize, &str)], stored: &[String]) -> Vec<usize> {
+    let tools: Vec<&str> = units.iter().map(|u| u.2).collect();
+    let rank = tool_order(&tools, stored);
+    let mut done = vec![false; units.len()];
+    let mut order = Vec::with_capacity(units.len());
+    let ready = |i: usize, done: &[bool]| {
+        !done[i]
+            && units
+                .iter()
+                .zip(done)
+                .all(|(u, &d)| d || u.0 != units[i].0 || u.1 >= units[i].1)
+    };
+    while order.len() < units.len() {
+        let Some(tool) = rank
+            .iter()
+            .find(|t| (0..units.len()).any(|i| units[i].2 == t.as_str() && ready(i, &done)))
+        else {
+            break;
+        };
+        loop {
+            let before = order.len();
+            for i in 0..units.len() {
+                if units[i].2 == tool.as_str() && ready(i, &done) {
+                    done[i] = true;
+                    order.push(i);
+                }
+            }
+            if order.len() == before {
+                break;
+            }
+        }
+    }
+    order
+}
+
 /// One run of a tool: from the move that starts its first operation to the next change.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ToolRun {
@@ -116,5 +157,27 @@ mod tests {
         assert_eq!(run_order(&tools, true, &dragged), [1, 0, 2]);
         let stale = vec!["gone".to_owned(), "drill".to_owned()];
         assert_eq!(tool_order(&tools, &stale), ["drill", "flat"]);
+    }
+
+    #[test]
+    fn c152_grouping_by_tool_never_runs_a_pass_before_an_earlier_pass_of_its_item() {
+        // Single-pass operations group exactly as before.
+        let singles = [(0, 0, "flat"), (1, 0, "drill"), (2, 0, "flat")];
+        assert_eq!(
+            grouped_order(&singles, &[]),
+            run_order(&["flat", "drill", "flat"], true, &[])
+        );
+        let dragged = vec!["drill".to_owned(), "flat".to_owned()];
+        assert_eq!(grouped_order(&singles, &dragged), [1, 0, 2]);
+        // Rough with a 10 mm mill, Floor with a 6 mm mill: both Rough passes, then both Floor
+        // passes (each unit holds both items).
+        let two = [(0, 0, "t10"), (0, 1, "t6")];
+        assert_eq!(grouped_order(&two, &[]), [0, 1]);
+        // Rough T1, Floor T2, Edge T1: Edge never runs before Floor, two changes.
+        let three = [(0, 0, "t1"), (0, 1, "t2"), (0, 2, "t1"), (1, 0, "t1")];
+        assert_eq!(grouped_order(&three, &[]), [0, 3, 1, 2]);
+        // T2 first in the Tool order: nothing of T2 is ready before Rough has run.
+        let t2_first = vec!["t2".to_owned(), "t1".to_owned()];
+        assert_eq!(grouped_order(&three, &t2_first), [0, 3, 1, 2]);
     }
 }

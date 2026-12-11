@@ -32,12 +32,17 @@ mod material_sync_tests;
 mod material_tests;
 mod material_view;
 pub(in crate::session) mod operations;
+mod pass_commands;
+pub(in crate::session) mod pass_job;
+mod pass_view;
 pub(in crate::session) mod plan;
 mod pocket_view;
 #[cfg(test)]
 mod slice10_tests;
 #[cfg(test)]
 mod slice13_tests;
+#[cfg(test)]
+mod slice15_tests;
 #[cfg(test)]
 mod slice3_tests;
 #[cfg(test)]

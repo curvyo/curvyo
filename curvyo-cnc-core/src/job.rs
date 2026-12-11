@@ -20,6 +20,7 @@ use crate::job_passes::{Tabs, drill_moves, push_loop, vcarve_moves};
 use crate::job_pocket::pocket_moves;
 use crate::operation::{Direction, OpKind, Side};
 use crate::operation_options::OperationSettings;
+use crate::pocket_units::edge_item;
 use crate::profile_tabs::{
     OwnMillTabs, ProfileTabs, TabLift, cut_pieces, lift_stretches, place_tabs,
 };
@@ -56,6 +57,9 @@ pub fn item_loops(
                 }
             }
             loops
+        }
+        OpKind::Pocket if settings.unit.is_some_and(|u| u.edge) => {
+            edge_item(outlines, tool.radius_mm())
         }
         OpKind::Pocket => pocket_item(
             outlines,
@@ -137,6 +141,12 @@ pub(crate) fn directed(
         }
     }
     points
+}
+
+/// The Z of level `k` of `n` from `top` mm down to `floor` mm (both depths below Z 0), the last
+/// exactly at the floor; from a top of 0 the depth of [`pass_depth`] (CN58).
+pub(crate) fn level_at(top: f64, floor: f64, k: u32, n: u32) -> f64 {
+    -(top + pass_depth(floor - top, k, n))
 }
 
 /// The depth of pass `k` of `n` to `depth_mm`, the last exactly at the depth.

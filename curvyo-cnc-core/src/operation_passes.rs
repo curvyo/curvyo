@@ -12,7 +12,10 @@ impl OperationSettings {
     #[must_use]
     pub fn passes(&self, tool: &Tool) -> u32 {
         #[allow(clippy::cast_possible_truncation)] // invariant: a depth in µm, far below i64
-        let d = if self.kind == OpKind::Pocket {
+        let d = if let Some(unit) = self.unit {
+            // A pass's part from its top to its last level (CN58).
+            ((unit.bottom_mm - unit.top_mm) * 1_000.0).round() as i64
+        } else if self.kind == OpKind::Pocket {
             (self.pocket.floor_mm(self.depth.get()) * 1_000.0).round() as i64
         } else {
             self.depth.um()

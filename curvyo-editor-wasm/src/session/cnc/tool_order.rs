@@ -109,18 +109,43 @@ pub(in crate::session) fn tool_order_view(
         .iter()
         .filter_map(|(id, number)| {
             let run = job.job.runs.iter().find(|r| r.tool.id == *id)?;
-            let count = job.tool_ids.iter().filter(|t| *t == id).count();
+            // A multi-pass Pocket's units count as its passes (UX 30.4): "1 pass, 1 operation".
+            let mut lists: Vec<usize> = Vec::new();
+            let mut passes: Vec<(usize, String)> = Vec::new();
+            for ((t, &list), label) in job.tool_ids.iter().zip(&job.list_index).zip(&job.labels) {
+                if t != id {
+                    continue;
+                }
+                if !lists.contains(&list) {
+                    lists.push(list);
+                }
+                if let Some(label) = label
+                    && !passes.iter().any(|p| p.0 == list && p.1 == *label)
+                {
+                    passes.push((list, label.clone()));
+                }
+            }
+            let count = lists.len();
             let noun = if count == 1 {
                 "operation"
             } else {
                 "operations"
+            };
+            let noun = match passes.len() {
+                0 => noun.to_owned(),
+                1 => format!("1 pass, {count} {noun}"),
+                n => format!("{n} passes, {count} {noun}"),
             };
             Some(ToolOrderRow {
                 id: id.clone(),
                 number: *number,
                 name: run.tool.name(),
                 kind: run.tool.kind.key().to_owned(),
-                text: format!("T{number} {} · {count} {noun}", run.tool.name()),
+                text: if noun.contains("pass") {
+                    format!("T{number} {} · {noun}", run.tool.name())
+                } else {
+                    format!("T{number} {} · {count} {noun}", run.tool.name())
+                },
             })
         })
         .collect();
@@ -239,8 +264,13 @@ impl Session {
             .copied()
             .collect::<std::collections::BTreeSet<_>>()
         {
-            let tool = page.tool(&page.settings_of(&page.operations[list]).0.tool);
-            ids.push(&tool.id);
+            // Every pass's tool of a multi-pass Pocket (criterion 152).
+            for pass in page.settings_of(&page.operations[list]).0.pass_list() {
+                let tool = page.tool(&pass.tool);
+                if !ids.contains(&tool.id.as_str()) {
+                    ids.push(&tool.id);
+                }
+            }
         }
         let mut order = tool_order(&ids, &page.tool_order);
         let Some(from) = order.iter().position(|t| t == id) else {

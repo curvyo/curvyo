@@ -25,6 +25,8 @@ mod material_goldens;
 mod material_records;
 #[path = "slice13_clearing.rs"]
 mod slice13_clearing;
+#[path = "slice15_passes.rs"]
+mod slice15_passes;
 #[path = "slice3_goldens.rs"]
 mod slice3_goldens;
 #[path = "slice4_goldens.rs"]

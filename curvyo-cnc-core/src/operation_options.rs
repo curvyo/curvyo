@@ -6,11 +6,13 @@ use serde_json::{Map, Value};
 
 use crate::flat_options::FlatOptions;
 use crate::operation::{Direction, OpKind, Side};
-use crate::operation_options_read::{typed_rpm, typed_safe_range};
+use crate::operation_options_read::{typed_rpm, typed_safe_range, typed_step_down};
 use crate::pocket_options::PocketOptions;
+use crate::pocket_passes::{PassKind, PocketPass, pass_name};
+use crate::pocket_units::PassUnit;
 use crate::tools::Tool;
 use crate::units::{
-    Depth, FeedMmMin, Peck, Rpm, SafeRange, StepOverPct, TabCount, TabHeight, TabWidth,
+    Depth, FeedMmMin, Peck, Rpm, SafeRange, StepDown, StepOverPct, TabCount, TabHeight, TabWidth,
 };
 
 /// A new Profile's depth below the top of the material, mm (the MVP's 10 mm plywood, kept).
@@ -66,6 +68,17 @@ pub struct OperationSettings {
     pub go_deeper: bool,
     /// The choices of Face, Bore, Chamfer and Dogbone slot (`crate::flat_options`).
     pub flat: FlatOptions,
+    /// A Pocket's pass 1 name (criterion 151).
+    pub pass_name: String,
+    /// A Pocket's pass 1 kind (criterion 153).
+    pub pass_kind: PassKind,
+    /// A Pocket's typed step-down of pass 1; `None` follows the tool (criterion 151).
+    pub step_down: Option<StepDown>,
+    /// A Pocket's passes 2 to n (criterion 156); empty on a one-pass Pocket.
+    pub passes: Vec<PocketPass>,
+    /// The part of a pass these numbers run in a job (`crate::pocket_units`); `None` for an
+    /// operation as stored.
+    pub unit: Option<PassUnit>,
 }
 
 /// `mm`, at most `max_mm`, as a depth; else the smallest depth.
@@ -156,6 +169,11 @@ impl OperationSettings {
             tab_skip_inner: false,
             go_deeper: false,
             flat: FlatOptions::new(kind),
+            pass_name: pass_name(0),
+            pass_kind: PassKind::Clear,
+            step_down: None,
+            passes: Vec::new(),
+            unit: None,
         }
     }
 
@@ -264,6 +282,11 @@ impl OperationSettings {
         if kind == OpKind::Drill {
             out.feed = None;
         }
+        if kind == OpKind::Pocket {
+            damaged += out.read_passes(options, tools);
+        } else {
+            out.step_down = None;
+        }
         (out, damaged + tab_damage + pocket_damage)
     }
 
@@ -289,7 +312,10 @@ impl OperationSettings {
             }
         }
         match self.kind {
-            OpKind::Pocket => self.pocket.write(&mut map),
+            OpKind::Pocket => {
+                self.pocket.write(&mut map);
+                self.write_passes(&mut map);
+            }
             OpKind::Drill => {
                 map.insert("peck_mm".into(), Value::from(self.peck.get()));
             }
@@ -331,6 +357,9 @@ impl OperationSettings {
         if let Some(p) = self.safe_range {
             map.insert("safe_range_pct".into(), Value::from(p.get()));
         }
+        if let Some(s) = self.step_down.filter(|_| self.kind == OpKind::Pocket) {
+            map.insert("step_down_mm".into(), Value::from(s.get()));
+        }
         map
     }
 
@@ -349,6 +378,7 @@ impl OperationSettings {
             f if PocketOptions::has(f) => self.kind.pocket_keys().contains(&f),
             "feed_mm_min" => self.kind != OpKind::Drill,
             "peck_mm" => self.kind == OpKind::Drill,
+            "step_down_mm" => self.kind == OpKind::Pocket,
             _ => false,
         }
     }
@@ -410,6 +440,11 @@ impl OperationSettings {
                     .ok_or_else(|| format!("{name} is 0.1 to {} mm.", limit_text(limit)))?;
                 out.peck = peck_at_most(out.peck.get(), out.depth);
                 out.tab_height = height_at_most(out.tab_height.get(), out.depth);
+                // A later pass never cuts deeper than the operation (criterion 151).
+                let depth = out.depth;
+                for p in out.passes.iter_mut().filter(|p| p.depth > depth) {
+                    p.depth = depth;
+                }
             }
             "tab_count" => {
                 out.tab_count = text
@@ -460,6 +495,7 @@ impl OperationSettings {
             }
             "feed_mm_min" => out.feed = feed("Feed")?,
             "plunge_mm_min" => out.plunge = feed("Plunge")?,
+            "step_down_mm" => out.step_down = typed_step_down(&text)?,
             // An empty text follows the source behind again (Reset), as a feed does.
             "rpm" => out.rpm = typed_rpm(&text)?,
             "safe_range_pct" => out.safe_range = typed_safe_range(&text)?,

@@ -6,6 +6,8 @@ import { MaterialPick } from "@/components/panel/MaterialPick";
 import { TabsGlyph } from "@/components/panel/OperationGlyphs";
 import { OutputPick } from "@/components/panel/OutputPick";
 import { flatFields } from "@/components/panel/FlatBody";
+import { LEAVE, STEP_OVER, pocketParts } from "@/components/panel/PocketBody";
+import { pocketPassesOf } from "@/lib/pocketPasses";
 import { PresetStrip } from "@/components/panel/PresetStrip";
 import { SettingsValueField } from "@/components/panel/SettingsNumberFields";
 import { type ColourConverters, ThreadPick } from "@/components/panel/ThreadPick";
@@ -379,22 +381,7 @@ const PLUNGE: NumberField = { key: "plunge_mm_min", label: "Plunge", unit: "mm/m
 const SPINDLE: NumberField = { key: "rpm", label: "Spindle speed", unit: "rpm", unitWords: "revolutions per minute", width: 228 };
 const SAFE_RANGE: NumberField = { key: "safe_range_pct", label: "Safe range", unit: "%", unitWords: "percent", width: 196 };
 // `0161` 18.6: a Pocket's Step-over, a Drill's Peck beside its Depth.
-const STEP_OVER: NumberField = { key: "step_over_pct", label: "Step-over", unit: "%", unitWords: "percent", width: 228 };
 const PECK: NumberField = { key: "peck_mm", label: "Peck", unit: "mm", unitWords: MM, width: 112 };
-// `0161` 28.1, 29.1: a Pocket's Offset, the Clearing's own numbers and Leave.
-const OFFSET: NumberField = { key: "offset_mm", label: "Offset", unit: "mm", unitWords: MM, width: 228 };
-const ENGAGEMENT: NumberField = { key: "engagement_percent", label: "Engagement", unit: "%", unitWords: "percent", width: 228 };
-const SPACING: NumberField = { key: "spacing_percent", label: "Spacing", unit: "%", unitWords: "percent", width: 112 };
-const LEAVE: NumberField = { key: "leave_mm", label: "Leave", unit: "mm", unitWords: MM, width: 228 };
-const CLEARINGS = [
-  { id: "rings", label: "Rings", tooltip: "Rings", content: "Rings" },
-  { id: "adaptive", label: "Adaptive", tooltip: "Adaptive", content: "Adaptive" },
-  { id: "plunge", label: "Plunge", tooltip: "Plunge", content: "Plunge" },
-];
-const PATTERNS = [
-  { id: "grid", label: "Grid", tooltip: "Grid", content: "Grid" },
-  { id: "staggered", label: "Staggered", tooltip: "Staggered", content: "Staggered" },
-];
 // `0161` 19.4: a V-carve's Max depth, a Profile's Tabs block (Count and Width, then Height).
 const MAX_DEPTH: NumberField = { key: "max_depth_mm", label: "Max depth", unit: "mm", unitWords: MM, width: 228 };
 const TAB_COUNT: NumberField = { key: "tab_count", label: "Count", unit: "", unitWords: "", width: 112 };
@@ -561,7 +548,7 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
       <p className={MUTED}>{value ? "Fabric: on" : "Fabric: off"}</p>
     ) : null;
   };
-  const field = (f: NumberField, values: Record<string, unknown>, sourceLine?: string | null) => (
+  const field = (f: NumberField, values: Record<string, unknown>, sourceLine?: string | null, edit?: (key: string, text: string) => string) => (
     <SettingsValueField
       key={f.key}
       label={f.prefix ?? f.label}
@@ -573,7 +560,7 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
       width={f.width}
       line={sourceLine ?? fabricLine(f.key)}
       describedBy={f.describedBy}
-      onCommit={commit(f)}
+      onCommit={edit ? (typed) => edit(f.key, typed) : commit(f)}
       onReturnFocus={onReturnToRow}
     />
   );
@@ -1125,7 +1112,9 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
           {typeof values.tabsPlaced === "string" ? <p className={PLACED}>{values.tabsPlaced}</p> : null}
         </div>
       ) : null;
-    const typed = values.feedTyped === true || values.plungeTyped === true || values.rpmTyped === true;
+    // With passes, each pass resets its own feeds (`0161` 30.3).
+    const passFeeds = body.kind === "pocket" && pocketPassesOf(values.passList).length > 1;
+    const typed = (!passFeeds && (values.feedTyped === true || values.plungeTyped === true)) || values.rpmTyped === true;
     // The Safe range is steady on every CNC row while a CNC material is picked (UX 8.1).
     const safeRange = values.safeRangeShown === true;
     const safeRangeLine = typeof values.safeRangeLine === "string" ? values.safeRangeLine : null;
@@ -1146,34 +1135,12 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
         width="w-[228px]"
       />
     );
-    // `0161` 28.1: Offset, the Clearing strip, the fields of the chosen clearing (the others
-    // hidden with their values kept, N58), Leave and the Direction where the cuts run along.
-    const pocketFields = (v: Record<string, unknown>) => {
-      const clearing = text(v.clearing) || "rings";
-      const finish = v.finish !== false;
-      const rings = clearing === "rings" || (clearing === "plunge" && finish);
-      return (
-        <>
-          {field(OFFSET, v)}
-          <PresetStrip label="Clearing" cells={CLEARINGS} value={clearing} onPress={(id) => onEdit("clearing", id)} onReturnFocus={onReturnToRow} width="w-[228px]" />
-          {rings ? field(STEP_OVER, v) : null}
-          {clearing === "adaptive" ? field(ENGAGEMENT, v) : null}
-          {clearing === "plunge" ? (
-            <>
-              {field(SPACING, v)}
-              {/* "Grid" and "Staggered" do not fit side by side in 112 px: the strip takes its own line. */}
-              <PresetStrip label="Pattern" cells={PATTERNS} value={text(v.pattern) || "grid"} onPress={(id) => onEdit("pattern", id)} onReturnFocus={onReturnToRow} width="w-[228px]" />
-              <ToggleButton icon={Layers} label="Finish" pressed={finish} onPressedChange={(on) => onEdit("finish", on ? "true" : "false")} onReturnFocus={onReturnToRow} />
-            </>
-          ) : null}
-          {field(LEAVE, v)}
-          {clearing === "adaptive" || rings ? direction : null}
-        </>
-      );
-    };
+    // `0161` 28.1, 30: the Pocket's fields, or with two or more passes the pass list.
+    const pocket = body.kind === "pocket" ? pocketParts({ values, field, direction, onEdit, onReturnFocus: onReturnToRow }) : null;
+    const multiPass = pocket?.multiPass === true;
     content = (
       <>
-        <ToolPick tools={body.tools} value={text(values.tool)} onPick={(id) => onEdit("tool", id)} onReturnFocus={onReturnToRow} />
+        {multiPass ? null : <ToolPick tools={body.tools} value={text(values.tool)} onPick={(id) => onEdit("tool", id)} onReturnFocus={onReturnToRow} />}
         {body.kind === "profile" ? (
           <PresetStrip
             label="Side"
@@ -1217,10 +1184,10 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
           <div className={ROW}>
             {field(DEPTH, values)}
             {drill ? field(PECK, values) : null}
-            {!drill && passes > 0 ? <span className={`${MUTED} pl-1`}>{countLine(passes, body.kind === "pocket")}</span> : null}
+            {!drill && !multiPass && passes > 0 ? <span className={`${MUTED} pl-1`}>{countLine(passes, body.kind === "pocket")}</span> : null}
           </div>
         )}
-        {FLAT_KINDS.has(body.kind) ? null : body.kind === "pocket" ? pocketFields(values) : drill || carve ? null : direction}
+        {FLAT_KINDS.has(body.kind) ? null : pocket ? pocket.fields : drill || carve ? null : direction}
         {safeRange ? (
           <div className="flex flex-col">
             <div className="flex items-start gap-1">
@@ -1236,19 +1203,23 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
             <CncReasonLines lines={values.rpmReasons} />
           </div>
         )}
-        {drill ? null : (
+        {drill || multiPass ? null : (
           <div className="flex flex-col">
             {field(FEED, values, feedLine)}
             <CncReasonLines lines={values.feedReasons} />
           </div>
         )}
-        {!drill && feedLine === null && values.feedTyped === true ? <p className={MUTED}>Tool {text(values.toolFeed)}</p> : null}
-        <div className="flex flex-col">
-          {field(PLUNGE, values, plungeLine)}
-          <CncReasonLines lines={values.plungeReasons} />
-        </div>
-        {plungeLine === null && values.plungeTyped === true ? <p className={MUTED}>Tool {text(values.toolPlunge)}</p> : null}
-        <CncStepDown values={values} drill={drill} />
+        {!drill && !multiPass && feedLine === null && values.feedTyped === true ? <p className={MUTED}>Tool {text(values.toolFeed)}</p> : null}
+        {multiPass ? null : (
+          <>
+            <div className="flex flex-col">
+              {field(PLUNGE, values, plungeLine)}
+              <CncReasonLines lines={values.plungeReasons} />
+            </div>
+            {plungeLine === null && values.plungeTyped === true ? <p className={MUTED}>Tool {text(values.toolPlunge)}</p> : null}
+            <CncStepDown values={values} drill={drill} />
+          </>
+        )}
         {tabs}
         {typed ? (
           <Button icon={RotateCcw} className="w-fit" onClick={() => onEdit("reset_to_tool", "")}>

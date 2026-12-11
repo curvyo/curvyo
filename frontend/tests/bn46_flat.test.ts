@@ -48,5 +48,5 @@ test("a Pocket's Offset shows a true minus on the field and sends the hyphen", (
 });
 
 test("the Pocket's Pattern strip takes its own full line under Spacing", () => {
-  assert.match(panel("FamilyBody.tsx"), /label="Pattern" cells=\{PATTERNS\}[^\n]*width="w-\[228px\]"/);
+  assert.match(panel("PocketBody.tsx"), /label="Pattern" cells=\{PATTERNS\}[^\n]*width="w-\[228px\]"/);
 });
