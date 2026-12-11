@@ -1168,8 +1168,8 @@ fn limited_room(config: LimitConfig, protocol: u16) -> (Relay, ConnectionId) {
         .unwrap()
         .with_limits(Limits::new(config));
     let admin = device(1);
-    let (conn, out) = relay.connect_from(Source([1; 16]), NOW);
-    assert_eq!(out, []);
+    let conn = relay.connect_from(Source([1; 16]), NOW);
+    assert!(!relay.is_refusing(conn));
     let out = send(&mut relay, conn, &hello(protocol, &admin));
     let Some(RelayFrame::Challenge { nonce }) = sends(&out, conn).first().cloned() else {
         panic!("a challenge");
@@ -1220,7 +1220,10 @@ fn a_push_over_the_rate_is_nacked_and_not_stored() {
     send(&mut old, conn, &push(1));
     send(&mut old, conn, &push(2));
     let out = send(&mut old, conn, &push(3));
-    assert_eq!(refused(&out, conn), Some(RefusalReason::Protocol));
+    // Architect review B1: closed without a frame, so it reconnects and sends the push again.
+    assert_eq!(sends(&out, conn), []);
+    assert!(out.contains(&RelayOutput::Close { connection: conn }));
+    assert_eq!(stores(&out), 0);
 }
 
 /// Criterion 9: the 17th unauthenticated connection of one source is refused with `Rate`
@@ -1231,19 +1234,32 @@ fn strangers_are_counted_per_source_and_closed_after_10_s() {
     let a = Source([0xa; 16]);
     let mut idle = Vec::new();
     for _ in 0..16 {
-        let (conn, out) = relay.connect_from(a, NOW);
-        assert_eq!(out, []);
+        let conn = relay.connect_from(a, NOW);
+        assert!(!relay.is_refusing(conn));
         idle.push(conn);
     }
-    let (conn, out) = relay.connect_from(a, NOW);
+    // Over the limit: a protocol 4 `Hello` learns the reason, a protocol 3 one (which cannot
+    // read it) and a silent connection are closed without a frame (fix round 2 of PR a1).
+    let conn = relay.connect_from(a, NOW);
+    let out = send(&mut relay, conn, &hello(PROTOCOL_VERSION, &device(6)));
     assert_eq!(refused(&out, conn), Some(RefusalReason::Rate));
     assert!(out.contains(&RelayOutput::Close { connection: conn }));
-    let (other, out) = relay.connect_from(Source([0xb; 16]), NOW.plus(5_000));
-    assert_eq!(out, []);
+    let old = relay.connect_from(a, NOW);
+    let out = send(&mut relay, old, &hello(3, &device(6)));
+    assert_eq!(sends(&out, old), []);
+    assert!(out.contains(&RelayOutput::Close { connection: old }));
+    let silent = relay.connect_from(a, NOW);
+    assert_eq!(relay.tick(NOW.plus(999), 0), []);
+    assert_eq!(
+        relay.tick(NOW.plus(1_000), 0),
+        [RelayOutput::Close { connection: silent }]
+    );
+    let other = relay.connect_from(Source([0xb; 16]), NOW.plus(5_000));
+    assert!(!relay.is_refusing(other));
     send(&mut relay, idle[0], &hello(PROTOCOL_VERSION, &device(5)));
-    assert_eq!(relay.tick(NOW.plus(9_999)), []);
+    assert_eq!(relay.tick(NOW.plus(9_999), 0), []);
     let closed: Vec<ConnectionId> = relay
-        .tick(NOW.plus(10_000))
+        .tick(NOW.plus(9_000), 1_000)
         .iter()
         .filter_map(|o| match o {
             RelayOutput::Close { connection } => Some(*connection),
@@ -1256,11 +1272,14 @@ fn strangers_are_counted_per_source_and_closed_after_10_s() {
     );
     assert!(
         relay
-            .tick(NOW.plus(15_000))
+            .tick(NOW.plus(15_000), 0)
             .contains(&RelayOutput::Close { connection: other })
     );
-    let (_, out) = relay.connect_from(a, NOW.plus(15_000));
-    assert!(out.is_empty(), "closing freed the source's places");
+    let again = relay.connect_from(a, NOW.plus(15_000));
+    assert!(
+        !relay.is_refusing(again),
+        "closing freed the source's places"
+    );
 }
 
 /// Criterion 9: 30 bad proofs from one source refuse it for 60 s; another source is unaffected.
@@ -1272,17 +1291,18 @@ fn thirty_bad_proofs_refuse_the_source() {
         .with_limits(Limits::new(LimitConfig::default()));
     let x = Source([0x5; 16]);
     for _ in 0..30 {
-        let (conn, _) = relay.connect_from(x, NOW);
+        let conn = relay.connect_from(x, NOW);
         send(&mut relay, conn, &hello(PROTOCOL_VERSION, &device(1)));
         let out = send(&mut relay, conn, &ClientFrame::Proof { signature: [7; 64] });
         assert_eq!(refused(&out, conn), Some(RefusalReason::NotAMember));
     }
-    let (conn, out) = relay.connect_from(x, NOW.plus(1));
+    let conn = relay.connect_from(x, NOW.plus(1));
+    let out = send(&mut relay, conn, &hello(PROTOCOL_VERSION, &device(1)));
     assert_eq!(refused(&out, conn), Some(RefusalReason::Rate));
-    let (_, out) = relay.connect_from(Source([0x6; 16]), NOW.plus(1));
-    assert_eq!(out, []);
-    let (_, out) = relay.connect_from(x, NOW.plus(60_001));
-    assert_eq!(out, []);
+    let other = relay.connect_from(Source([0x6; 16]), NOW.plus(1));
+    assert!(!relay.is_refusing(other));
+    let later = relay.connect_from(x, NOW.plus(60_001));
+    assert!(!relay.is_refusing(later));
 }
 
 /// Criterion 16: a failed store write of a push is rolled back to what the store holds; the

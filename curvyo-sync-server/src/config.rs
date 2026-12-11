@@ -1,19 +1,45 @@
-//! The server's configuration from command-line flags and environment variables, the flag
-//! winning (ADR 0031 decision 11, criterion 35).
+//! The server's process settings (ADR 1zr0 decision 4): flags, `CURVYO_SYNC_<KEY>` environment
+//! variables and the settings file, a flag winning over the environment, the environment over
+//! the file, the file over the defaults.
 
+use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
-/// The listen address when neither `--listen` nor `CURVYO_SYNC_LISTEN` is given: loopback, so
-/// nothing on another computer can reach a server nobody configured (R-SYS-015, ADR 7xv5
-/// decision 5). An address the operator sets is used as it is, loopback or not.
+use curvyo_sync_core::LimitConfig;
+
+use crate::config_file;
+use crate::forwarded::TrustedProxy;
+use crate::public_url::PublicUrl;
+
+/// The listen address when no source sets one: loopback, so nothing on another computer can
+/// reach a server nobody configured (R-SYS-015, ADR 7xv5 decision 5). An address the operator
+/// sets is used as it is, loopback or not.
 pub const DEFAULT_LISTEN: &str = "127.0.0.1:8787";
-/// The data directory when neither `--data` nor `CURVYO_SYNC_DATA` is given.
+/// The data directory when no source sets one.
 pub const DEFAULT_DATA: &str = "/data";
+/// The environment variable naming the settings file (the flag is `--config`).
+pub const CONFIG_VARIABLE: &str = "CURVYO_SYNC_CONFIG";
 
 /// The usage text printed for a wrong command line.
-pub const USAGE: &str = "usage: curvyo-sync-server [--listen <address:port>] [--data <directory>]\n\
-     environment: CURVYO_SYNC_LISTEN, CURVYO_SYNC_DATA (a flag wins)";
+pub const USAGE: &str = "usage: curvyo-sync-server [--config <file>] [--listen <address:port>] \
+     [--data <directory>]\n\
+     every setting of the file is also CURVYO_SYNC_<KEY> (limits.x: CURVYO_SYNC_LIMITS_X); \
+     a flag wins over the environment, the environment over the file";
+
+/// The keys of the settings file outside `[limits]`.
+pub(crate) const KEYS: &[&str] = &["listen", "data", "public_url", "trusted_proxies"];
+/// The keys of `[limits]` (ADR 17n3 decision 6).
+pub(crate) const LIMIT_KEYS: &[&str] = &[
+    "unauthenticated_per_source",
+    "unauthenticated_total",
+    "admission_ms",
+    "failed_proofs",
+    "failed_proof_window_ms",
+    "refusal_ms",
+    "records_per_second",
+    "record_burst",
+];
 
 /// Everything the server needs to start.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,12 +48,18 @@ pub struct Config {
     pub listen: SocketAddr,
     /// The one directory holding every room (criterion 38).
     pub data: PathBuf,
+    /// The address the cloud is reached at from outside; none: only this computer.
+    pub public_url: Option<PublicUrl>,
+    /// The proxies whose `X-Forwarded-For` is read (ADR 49wc decision 3); empty: none.
+    pub trusted_proxies: Vec<TrustedProxy>,
+    /// The limits against strangers.
+    pub limits: LimitConfig,
 }
 
-/// Why the command line or the environment is not a configuration.
+/// Why the settings are not a configuration.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ConfigError {
-    /// An argument that is not one of the two flags.
+    /// An argument that is not one of the three flags (its name only).
     #[error("unknown argument `{0}`")]
     UnknownArgument(String),
     /// A flag without its value.
@@ -36,11 +68,30 @@ pub enum ConfigError {
     /// The listen address does not parse as `address:port`.
     #[error("`{0}` is not an address:port")]
     BadListen(String),
+    /// The settings file cannot be read or is not TOML.
+    #[error("settings file {path}: {reason}")]
+    File {
+        /// The file.
+        path: PathBuf,
+        /// What is wrong.
+        reason: String,
+    },
+    /// The settings file names a key the server does not know.
+    #[error("unknown setting `{0}`")]
+    UnknownKey(String),
+    /// A setting's value is not of its kind.
+    #[error("setting `{key}` {reason}")]
+    BadValue {
+        /// The setting.
+        key: String,
+        /// What is wrong.
+        reason: String,
+    },
 }
 
 impl Config {
-    /// The configuration from `args` (without the program name) and the environment variable
-    /// lookup `env`: a flag wins over its variable, a variable over the default.
+    /// The configuration from `args` (without the program name), the environment variable
+    /// lookup `env` and the settings file named by `--config` or [`CONFIG_VARIABLE`].
     ///
     /// # Errors
     /// See [`ConfigError`].
@@ -48,123 +99,151 @@ impl Config {
         args: impl IntoIterator<Item = String>,
         env: impl Fn(&str) -> Option<String>,
     ) -> Result<Self, ConfigError> {
-        let mut listen = None;
-        let mut data = None;
-        let mut args = args.into_iter();
-        while let Some(arg) = args.next() {
-            let (flag, inline) = match arg.split_once('=') {
-                Some((flag, value)) => (flag.to_owned(), Some(value.to_owned())),
-                None => (arg.clone(), None),
-            };
-            let slot = match flag.as_str() {
-                "--listen" => &mut listen,
-                "--data" => &mut data,
-                _ => return Err(ConfigError::UnknownArgument(arg)),
-            };
-            let value = match inline {
-                Some(value) => value,
-                None => args.next().ok_or(ConfigError::MissingValue(flag))?,
-            };
-            *slot = Some(value);
-        }
-        let listen = listen
-            .or_else(|| env("CURVYO_SYNC_LISTEN"))
-            .unwrap_or_else(|| DEFAULT_LISTEN.to_owned());
-        let data = data
-            .or_else(|| env("CURVYO_SYNC_DATA"))
-            .unwrap_or_else(|| DEFAULT_DATA.to_owned());
+        let flags = flags(args)?;
+        let file = match flags
+            .get("config")
+            .cloned()
+            .or_else(|| env(CONFIG_VARIABLE))
+        {
+            Some(path) => config_file::read(&PathBuf::from(path))?,
+            None => BTreeMap::new(),
+        };
+        let value = |key: &str| {
+            flags
+                .get(key)
+                .cloned()
+                .or_else(|| env(&variable(key)))
+                .or_else(|| file.get(key).cloned())
+        };
+        let listen = value("listen").unwrap_or_else(|| DEFAULT_LISTEN.to_owned());
         Ok(Self {
-            listen: listen
-                .parse()
-                .map_err(|_| ConfigError::BadListen(listen.clone()))?,
-            data: PathBuf::from(data),
+            listen: listen.parse().map_err(|_| ConfigError::BadListen(listen))?,
+            data: PathBuf::from(value("data").unwrap_or_else(|| DEFAULT_DATA.to_owned())),
+            public_url: parsed(&value, "public_url")?,
+            trusted_proxies: proxies(value("trusted_proxies"))?,
+            limits: limits(&value)?,
         })
     }
+
+    /// The lines the server prints at start about its settings (criterion 1), after its listen
+    /// address and version.
+    #[must_use]
+    pub fn start_lines(&self) -> Vec<String> {
+        let mut lines = Vec::new();
+        match &self.public_url {
+            Some(url) => {
+                lines.push(format!("public URL {url}"));
+                // Proposal: with a proxy on loopback and no trusted proxy, every client shares
+                // the proxy's address and one source's limits (ADR 17n3 decision 6).
+                if url.is_https() && self.trusted_proxies.is_empty() {
+                    lines.push(
+                        "warning: every client is counted as the proxy's address; list the \
+                         proxy in trusted_proxies"
+                            .to_owned(),
+                    );
+                }
+            }
+            None => lines.push("No public URL set: login and discovery are off.".to_owned()),
+        }
+        lines
+    }
+}
+
+/// The environment variable of a setting: `CURVYO_SYNC_` and the key in capitals, `.` as `_`.
+#[must_use]
+pub fn variable(key: &str) -> String {
+    format!("CURVYO_SYNC_{}", key.to_ascii_uppercase().replace('.', "_"))
+}
+
+/// The three flags: `--config`, `--listen`, `--data`, as `--flag value` or `--flag=value`.
+fn flags(args: impl IntoIterator<Item = String>) -> Result<BTreeMap<String, String>, ConfigError> {
+    let mut found = BTreeMap::new();
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        let (flag, inline) = match arg.split_once('=') {
+            Some((flag, value)) => (flag.to_owned(), Some(value.to_owned())),
+            None => (arg.clone(), None),
+        };
+        let key = match flag.as_str() {
+            "--config" => "config",
+            "--listen" => "listen",
+            "--data" => "data",
+            // Only a flag's name is echoed, never a value (it could be a secret).
+            _ if flag.starts_with("--") => return Err(ConfigError::UnknownArgument(flag)),
+            _ => {
+                return Err(ConfigError::UnknownArgument(
+                    "a value without its flag".to_owned(),
+                ));
+            }
+        };
+        let value = match inline {
+            Some(value) => value,
+            None => args.next().ok_or(ConfigError::MissingValue(flag))?,
+        };
+        found.insert(key.to_owned(), value);
+    }
+    Ok(found)
+}
+
+/// A setting parsed by its type's `FromStr`, `None` when unset.
+fn parsed<T: std::str::FromStr>(
+    value: &impl Fn(&str) -> Option<String>,
+    key: &str,
+) -> Result<Option<T>, ConfigError>
+where
+    T::Err: std::fmt::Display,
+{
+    value(key)
+        .map(|text| {
+            text.parse::<T>().map_err(|e| ConfigError::BadValue {
+                key: key.to_owned(),
+                reason: format!("is not valid: {e}"),
+            })
+        })
+        .transpose()
+}
+
+fn proxies(text: Option<String>) -> Result<Vec<TrustedProxy>, ConfigError> {
+    let Some(text) = text else {
+        return Ok(Vec::new());
+    };
+    text.split(',')
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| {
+            entry
+                .parse()
+                .map_err(|e: crate::forwarded::BadProxy| ConfigError::BadValue {
+                    key: "trusted_proxies".to_owned(),
+                    reason: e.to_string(),
+                })
+        })
+        .collect()
+}
+
+fn limits(value: &impl Fn(&str) -> Option<String>) -> Result<LimitConfig, ConfigError> {
+    let mut limits = LimitConfig::default();
+    let u32_of = |name: &str, default: u32| -> Result<u32, ConfigError> {
+        Ok(parsed(value, &format!("limits.{name}"))?.unwrap_or(default))
+    };
+    let u64_of = |name: &str, default: u64| -> Result<u64, ConfigError> {
+        Ok(parsed(value, &format!("limits.{name}"))?.unwrap_or(default))
+    };
+    limits.unauthenticated_per_source = u32_of(
+        "unauthenticated_per_source",
+        limits.unauthenticated_per_source,
+    )?;
+    limits.unauthenticated_total = u32_of("unauthenticated_total", limits.unauthenticated_total)?;
+    limits.admission_ms = u64_of("admission_ms", limits.admission_ms)?;
+    limits.failed_proofs = u32_of("failed_proofs", limits.failed_proofs)?;
+    limits.failed_proof_window_ms =
+        u64_of("failed_proof_window_ms", limits.failed_proof_window_ms)?;
+    limits.refusal_ms = u64_of("refusal_ms", limits.refusal_ms)?;
+    limits.records_per_second = u32_of("records_per_second", limits.records_per_second)?;
+    limits.record_burst = u32_of("record_burst", limits.record_burst)?;
+    Ok(limits)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn args(list: &[&str]) -> Vec<String> {
-        list.iter().map(|s| (*s).to_owned()).collect()
-    }
-
-    fn env_of(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
-        move |key| {
-            pairs
-                .iter()
-                .find(|(k, _)| *k == key)
-                .map(|(_, v)| (*v).to_owned())
-        }
-    }
-
-    #[test]
-    fn defaults_without_flags_or_environment() {
-        let config = Config::from_args_and_env(args(&[]), env_of(&[])).unwrap();
-        assert_eq!(config.listen, "127.0.0.1:8787".parse().unwrap());
-        assert_eq!(config.data, PathBuf::from("/data"));
-    }
-
-    /// ADR 7xv5 decision 5: an address the operator sets is used as it is, a wildcard address
-    /// included; there is no refusal and no extra setting.
-    #[test]
-    fn an_explicit_address_is_used_whatever_it_is() {
-        for listen in [
-            "0.0.0.0:8787",
-            "[::]:8787",
-            "192.168.1.20:8787",
-            "127.0.0.1:1",
-        ] {
-            let flag = Config::from_args_and_env(args(&["--listen", listen]), env_of(&[])).unwrap();
-            assert_eq!(flag.listen, listen.parse().unwrap());
-        }
-        let env = env_of(&[("CURVYO_SYNC_LISTEN", "0.0.0.0:9000")]);
-        let config = Config::from_args_and_env(args(&[]), env).unwrap();
-        assert_eq!(config.listen, "0.0.0.0:9000".parse().unwrap());
-    }
-
-    #[test]
-    fn the_environment_replaces_the_defaults() {
-        let env = env_of(&[
-            ("CURVYO_SYNC_LISTEN", "127.0.0.1:9000"),
-            ("CURVYO_SYNC_DATA", "/srv/relay"),
-        ]);
-        let config = Config::from_args_and_env(args(&[]), env).unwrap();
-        assert_eq!(config.listen, "127.0.0.1:9000".parse().unwrap());
-        assert_eq!(config.data, PathBuf::from("/srv/relay"));
-    }
-
-    /// Criterion 35: a flag overrides the environment variable.
-    #[test]
-    fn a_flag_overrides_the_environment_variable() {
-        let env = env_of(&[
-            ("CURVYO_SYNC_LISTEN", "127.0.0.1:9000"),
-            ("CURVYO_SYNC_DATA", "/srv/relay"),
-        ]);
-        let config = Config::from_args_and_env(
-            args(&["--listen", "127.0.0.1:7000", "--data=/tmp/rooms"]),
-            env,
-        )
-        .unwrap();
-        assert_eq!(config.listen, "127.0.0.1:7000".parse().unwrap());
-        assert_eq!(config.data, PathBuf::from("/tmp/rooms"));
-    }
-
-    #[test]
-    fn a_wrong_command_line_is_refused() {
-        let none = env_of(&[]);
-        assert_eq!(
-            Config::from_args_and_env(args(&["--config", "x"]), &none),
-            Err(ConfigError::UnknownArgument("--config".to_owned()))
-        );
-        assert_eq!(
-            Config::from_args_and_env(args(&["--data"]), &none),
-            Err(ConfigError::MissingValue("--data".to_owned()))
-        );
-        assert_eq!(
-            Config::from_args_and_env(args(&["--listen", "localhost"]), &none),
-            Err(ConfigError::BadListen("localhost".to_owned()))
-        );
-    }
-}
+#[path = "config_tests.rs"]
+mod tests;

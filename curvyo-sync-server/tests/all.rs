@@ -29,6 +29,8 @@ mod pairing_socket;
 mod probe_socket;
 #[path = "relay_socket.rs"]
 mod relay_socket;
+#[path = "strangers_socket.rs"]
+mod strangers_socket;
 
 /// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
 /// or as a `[[test]]` of `Cargo.toml`.

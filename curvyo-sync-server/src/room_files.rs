@@ -86,8 +86,8 @@ pub(crate) fn envelope_place(at: u64, record: &StoredRecord) -> Place {
 }
 
 /// Writes `bytes` at `at`, the file's good length, cutting off whatever a failed write left
-/// after it; syncs. A file shorter than `at` is refused, never extended. On a failure the file is cut back to `at` if it can be, so memory and disk
-/// agree (the caller updates its places only after this returns `Ok`).
+/// after it; syncs. A file shorter than `at` is refused, never extended. On a failure the file
+/// is cut back to `at` if it can be (the caller reads the room back from its files anyway).
 pub(crate) fn append_at(path: &Path, at: u64, bytes: &[u8]) -> Result<(), StoreError> {
     let mut file = OpenOptions::new()
         .create(true)

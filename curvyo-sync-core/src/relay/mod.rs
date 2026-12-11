@@ -5,11 +5,13 @@
 mod admission;
 mod backups;
 mod bodies;
+mod guard;
 mod limits;
 mod pair_slots;
 mod records;
 mod room;
 mod snapshot;
+mod store_failure;
 
 use std::collections::BTreeMap;
 
@@ -19,6 +21,7 @@ pub use backups::{BACKUP_RECORD_MAX, Backups, StoredBackup};
 pub use bodies::{
     IndexEntry, RoomIndex, SnapshotIndex, StoredRead, StoredRecord, StoredRoom, StreamTag,
 };
+pub use guard::REFUSED_HELLO_WAIT_MS;
 pub use limits::{
     ADMISSION_MS, FAILED_PROOF_WINDOW_MS, FAILED_PROOFS, LimitConfig, Limits, RECORD_BURST,
     RECORDS_PER_SECOND, REFUSAL_MS, Source, UNAUTHENTICATED_PER_SOURCE, UNAUTHENTICATED_TOTAL,
@@ -29,9 +32,7 @@ pub use pair_slots::{
 pub use room::RoomLog;
 pub use snapshot::STAGED_BYTES_MAX;
 
-use crate::frame::{
-    ClientFrame, ConnectionId, FrameError, NackReason, RefusalReason, RelayFrame, RoomId,
-};
+use crate::frame::{ClientFrame, ConnectionId, FrameError, RefusalReason, RelayFrame, RoomId};
 use crate::time::Millis;
 
 /// One effect of the relay's decision, for the server to carry out in order.
@@ -173,6 +174,9 @@ pub struct Relay {
     limits: Option<Limits>,
     /// The push of the frame being handled, whose writer a failed store write is told about.
     writing: Option<(ConnectionId, u64)>,
+    /// Connections the limits refused at connect, with the reason and the time, until their
+    /// first frame tells their protocol.
+    refusing: BTreeMap<ConnectionId, (RefusalReason, Millis)>,
 }
 
 impl Default for Relay {
@@ -185,6 +189,7 @@ impl Default for Relay {
             protocols: BTreeMap::new(),
             limits: None,
             writing: None,
+            refusing: BTreeMap::new(),
         }
     }
 }
@@ -253,94 +258,9 @@ impl Relay {
         connection
     }
 
-    /// Registers a connection from `source` accepted at `now`; with limits, a source over its
-    /// share or a full relay is refused at once (criterion 9).
-    pub fn connect_from(
-        &mut self,
-        source: Source,
-        now: Millis,
-    ) -> (ConnectionId, Vec<RelayOutput>) {
-        let connection = self.connect();
-        let mut out = Vec::new();
-        if let Some(Err(reason)) = self
-            .limits
-            .as_mut()
-            .map(|limits| limits.open(connection, source, now))
-        {
-            self.refuse(connection, reason, &mut out);
-        }
-        (connection, out)
-    }
-
-    /// Time passed: connections not admitted within the admission time are closed without a
-    /// word (criterion 8).
-    pub fn tick(&mut self, now: Millis) -> Vec<RelayOutput> {
-        let mut out = Vec::new();
-        let Some(limits) = self.limits.as_mut() else {
-            return out;
-        };
-        limits.forget_idle(now);
-        for connection in limits.overdue(now) {
-            out.push(RelayOutput::Close { connection });
-            out.extend(self.disconnect(connection));
-        }
-        out
-    }
-
-    /// A store write for `room` failed (criterion 16): the room is rebuilt from what its store
-    /// holds (`None`: nothing, the room is dropped and its connections closed); the writer of a
-    /// push gets `Nack{store}` (an older client is closed), every other connection stays, and
-    /// the next write tries the store again. The shell drops the outputs that followed the
-    /// failed write. A room rebuilt here is served from disk.
-    pub fn store_failed(&mut self, room: RoomId, on_disk: Option<RoomIndex>) -> Vec<RelayOutput> {
-        let mut out = Vec::new();
-        let rebuilt = on_disk.and_then(|index| RoomLog::restore_index(index).ok());
-        let old = self.rooms.remove(&room);
-        match (rebuilt, old) {
-            (Some(mut log), Some(old)) => {
-                log.take_online(old);
-                self.rooms.insert(room, log);
-            }
-            (Some(log), None) => {
-                self.rooms.insert(room, log);
-            }
-            (None, Some(old)) => {
-                for connection in old.connections() {
-                    out.push(RelayOutput::Close { connection });
-                    self.forget(connection);
-                }
-            }
-            (None, None) => {}
-        }
-        if let Some((connection, client_id)) = self.writing.take()
-            && self.connections.contains_key(&connection)
-        {
-            self.nack(connection, client_id, NackReason::Store, &mut out);
-        }
-        out
-    }
-
-    /// Tells a protocol 4 connection its push was not stored; an older one is closed with
-    /// `Protocol`, as it cannot read a `Nack`.
-    fn nack(
-        &mut self,
-        connection: ConnectionId,
-        client_id: u64,
-        reason: NackReason,
-        out: &mut Vec<RelayOutput>,
-    ) {
-        if self.protocols.get(&connection).is_some_and(|p| *p >= 4) {
-            out.push(RelayOutput::Send {
-                connection,
-                frame: RelayFrame::Nack { client_id, reason },
-            });
-        } else {
-            self.refuse(connection, RefusalReason::Protocol, out);
-        }
-    }
-
     /// Forgets a connection's protocol and its place in the limits.
     fn forget(&mut self, connection: ConnectionId) {
+        self.refusing.remove(&connection);
         self.connections.remove(&connection);
         self.protocols.remove(&connection);
         if let Some(limits) = self.limits.as_mut() {
@@ -350,6 +270,7 @@ impl Relay {
 
     /// Forgets a closed connection and tells its room's other connections.
     pub fn disconnect(&mut self, connection: ConnectionId) -> Vec<RelayOutput> {
+        self.writing = None;
         let mut out = Vec::new();
         let stage = self.connections.get(&connection).copied();
         self.forget(connection);
@@ -372,6 +293,10 @@ impl Relay {
     ) -> Vec<RelayOutput> {
         let mut out = Vec::new();
         self.writing = None;
+        if let Some((reason, _)) = self.refusing.remove(&connection) {
+            self.refused_at_first(connection, reason, bytes, &mut out);
+            return out;
+        }
         let Some(stage) = self.connections.get(&connection).copied() else {
             return out;
         };
@@ -459,14 +384,10 @@ impl Relay {
                 out,
             ),
             Stage::Admitted { room } => {
-                if let ClientFrame::Push { client_id, .. } = frame {
-                    if let Some(limits) = self.limits.as_mut()
-                        && !limits.record(room, now)
-                    {
-                        self.nack(connection, client_id, NackReason::Rate, out);
-                        return Ok(None);
-                    }
-                    self.writing = Some((connection, client_id));
+                if let ClientFrame::Push { client_id, .. } = frame
+                    && !self.push_allowed(connection, client_id, room, now, out)
+                {
+                    return Ok(None);
                 }
                 match self.rooms.get_mut(&room) {
                     Some(log) => log.handle(connection, frame, out),

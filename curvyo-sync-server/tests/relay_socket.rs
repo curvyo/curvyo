@@ -132,6 +132,7 @@ fn assert_lifecycle_log_only(log: &Captured, listening: &str) {
             message == listening
                 || message.starts_with("version ")
                 || message.starts_with("startup scan done: ")
+                || message == "No public URL set: login and discovery are off."
                 || message.starts_with("new data directory")
                 || message.starts_with("data directory")
                 || message == "shutting down"
@@ -238,7 +239,7 @@ async fn healthz_follows_the_data_directory() {
     let addr = server.local_addr();
     let (status, body) = http_get(addr, "/healthz").await;
     assert_eq!(status, 200);
-    assert_eq!(body, "ready\n");
+    assert_eq!(body, "ok\n");
 
     fs::set_permissions(data.path(), fs::Permissions::from_mode(0o555)).unwrap();
     let writable_anyway = fs::write(data.path().join("probe"), b"").is_ok();

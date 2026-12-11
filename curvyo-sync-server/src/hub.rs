@@ -12,8 +12,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use curvyo_sync_core::{
-    Backups, ClientFrame, ConnectionId, Millis, PairSlots, Relay, RelayOutput, RoomId, StoreOp,
+    Backups, ClientFrame, ConnectionId, Millis, PairSlots, Relay, RelayOutput, RoomId, Source,
+    StoreOp,
 };
+
+/// The time between two `Tick`s.
+pub(crate) const TICK_MS: u64 = 1_000;
 use tokio::sync::{OwnedSemaphorePermit, oneshot};
 
 use crate::log::Log;
@@ -26,6 +30,8 @@ pub(crate) enum ToHub {
     Open {
         /// Where the hub sends this connection's outgoing messages.
         outgoing: Queue,
+        /// The client's address as the relay's source (criterion 109).
+        source: Source,
         /// The connection's number.
         reply: oneshot::Sender<ConnectionId>,
     },
@@ -48,7 +54,8 @@ pub(crate) enum ToHub {
         /// Which connection.
         connection: ConnectionId,
     },
-    /// A second passed: pairing slots whose lifetime ended are refused as expired.
+    /// A second passed: pairing slots whose lifetime ended are refused as expired, and
+    /// connections not admitted in time are closed.
     Tick,
 }
 
@@ -119,8 +126,12 @@ impl Hub {
 
     fn handle(&mut self, message: ToHub) -> Result<(), HubError> {
         match message {
-            ToHub::Open { outgoing, reply } => {
-                let connection = self.relay.connect();
+            ToHub::Open {
+                outgoing,
+                source,
+                reply,
+            } => {
+                let connection = self.relay.connect_from(source, now());
                 self.connections.insert(connection, Outbox::new(outgoing));
                 self.fresh.insert(connection);
                 if reply.send(connection).is_err() {
@@ -149,6 +160,9 @@ impl Hub {
             ToHub::Tick => {
                 let out = self.pairing.expire(now());
                 self.carry_out(out)?;
+                // Closed at the tick before the admission time runs out, so within it.
+                let out = self.relay.tick(now(), TICK_MS);
+                self.carry_out(out)?;
             }
         }
         Ok(())
@@ -158,11 +172,15 @@ impl Hub {
     /// slots or the backups handle it.
     fn message(&mut self, connection: ConnectionId, bytes: &[u8]) -> Result<(), HubError> {
         if self.fresh.remove(&connection) {
-            let route = route(bytes);
+            // A connection the limits refused stays with the relay, which refuses it.
+            let route = if self.relay.is_refusing(connection) {
+                Route::Room
+            } else {
+                route(bytes)
+            };
             if route != Route::Room {
-                // The room relay forgets it; the pairing slots or the backups take it.
-                let out = self.relay.disconnect(connection);
-                self.carry_out(out)?;
+                // The pairing slots or the backups take it; it stays counted by the limits.
+                self.relay.hand_over(connection, route == Route::Backup);
             }
             match route {
                 Route::Room => {}
@@ -191,8 +209,11 @@ impl Hub {
         self.connections.remove(&connection);
         self.fresh.remove(&connection);
         let out = if self.pairs.remove(&connection) {
+            // Frees its place in the limits; the relay no longer knows its stage.
+            self.relay.disconnect(connection);
             self.pairing.disconnect(connection)
         } else if self.backup_connections.remove(&connection) {
+            self.relay.disconnect(connection);
             self.backups.disconnect(connection);
             Vec::new()
         } else {
@@ -205,7 +226,8 @@ impl Hub {
     /// a read joins the connection's backlog behind the frames before it.
     fn carry_out(&mut self, out: Vec<RelayOutput>) -> Result<(), HubError> {
         let mut closing = Vec::new();
-        for output in out {
+        let mut outputs = out.into_iter();
+        while let Some(output) = outputs.next() {
             match output {
                 RelayOutput::Store(StoreOp::Read {
                     connection,
@@ -220,9 +242,14 @@ impl Hub {
                 }
                 RelayOutput::Store(op) => {
                     if let Err(error) = self.store.apply(&op) {
-                        // What followed the write (its `Ack`, the relays) is dropped.
+                        // What followed the write (its `Ack`, the relays) is dropped, but not its
+                        // closes: the relay has already forgotten those connections.
+                        let closes: Vec<RelayOutput> = outputs
+                            .filter(|o| matches!(o, RelayOutput::Close { .. }))
+                            .collect();
                         let recovery = self.write_failed(&op, &error)?;
                         self.carry_out(recovery)?;
+                        self.carry_out(closes)?;
                         break;
                     }
                 }
@@ -247,9 +274,10 @@ impl Hub {
     }
 
     /// A store write failed (criterion 16, ADR 17n3 decision 6): the server stays up. A room is
-    /// rebuilt from what its files hold and the writer of a push is told `Nack{store}`; after a
-    /// backup write the backups are read again and their connections closed. The next write
-    /// tries the disk again. Only a store that cannot even be read back stops the hub.
+    /// read back from its files and rebuilt from what they hold, and the writer of a push is told
+    /// `Nack{store}`; after a backup write the backups are read again and their connections
+    /// closed. The next write tries the disk again. Only a store that cannot even be read back
+    /// stops the hub.
     fn write_failed(
         &mut self,
         op: &StoreOp,
@@ -257,7 +285,7 @@ impl Hub {
     ) -> Result<Vec<RelayOutput>, HubError> {
         self.log.line(&format!("a store write failed: {error}"));
         if let Some(room) = op_room(op) {
-            let on_disk = self.store.index(room)?;
+            let on_disk = self.store.rescan(room)?;
             return Ok(self.relay.store_failed(room, on_disk));
         }
         self.backups = Backups::restore(self.store.backups()?);

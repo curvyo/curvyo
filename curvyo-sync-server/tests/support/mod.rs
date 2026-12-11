@@ -53,10 +53,16 @@ impl Captured {
 
 /// Starts a server on `listen` over `data`, logging into `log`.
 pub async fn start(listen: SocketAddr, data: &Path, log: &Captured) -> Server {
-    let config = Config {
-        listen,
-        data: data.to_owned(),
-    };
+    let config = Config::from_args_and_env(
+        [
+            "--listen".to_owned(),
+            listen.to_string(),
+            "--data".to_owned(),
+            data.to_str().unwrap().to_owned(),
+        ],
+        |_| None,
+    )
+    .unwrap();
     Server::start(&config, Log::new(log.clone())).await.unwrap()
 }
 

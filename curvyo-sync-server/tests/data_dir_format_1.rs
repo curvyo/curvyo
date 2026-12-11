@@ -146,8 +146,8 @@ fn spawn(data: &Path) -> std::process::Child {
         .unwrap()
 }
 
-/// Waits up to 10 s for `child` to exit; its code and its standard error.
-fn exited(child: &mut std::process::Child) -> (Option<i32>, String) {
+/// Waits up to 10 s for `child` to exit; its code, its standard error and its standard output.
+fn exited(child: &mut std::process::Child) -> (Option<i32>, String, String) {
     for _ in 0..500 {
         if let Some(status) = child.try_wait().unwrap() {
             let mut err = String::new();
@@ -157,12 +157,16 @@ fn exited(child: &mut std::process::Child) -> (Option<i32>, String) {
                 .unwrap()
                 .read_to_string(&mut err)
                 .unwrap();
-            return (status.code(), err);
+            let mut out = String::new();
+            if let Some(mut stdout) = child.stdout.take() {
+                stdout.read_to_string(&mut out).unwrap();
+            }
+            return (status.code(), err, out);
         }
         std::thread::sleep(Duration::from_millis(20));
     }
     let _ = child.kill();
-    (None, String::new())
+    (None, String::new(), String::new())
 }
 
 /// ADR rz9m decision 1: a directory marked with a newer format is refused with its message and
@@ -174,17 +178,20 @@ fn a_newer_format_is_refused_and_left_alone() {
     fs::write(dir.path().join(MARKER), "format = 2\n").unwrap();
     let before = files(dir.path());
     let mut child = spawn(dir.path());
-    let (code, err) = exited(&mut child);
+    let (code, err, out) = exited(&mut child);
     assert_ne!(code, Some(0));
     assert!(
         err.contains("this data directory was written by a newer Curvyo cloud (format 2)"),
         "{err}"
     );
-    let after = files(dir.path());
-    let rooms_unchanged = before
-        .iter()
-        .all(|(path, bytes)| after.get(path) == Some(bytes));
-    assert!(rooms_unchanged);
+    // The first version checked only the files that were there before and the exit code, so it
+    // missed the new `lock` file and the listen line (fix round of PR a1).
+    assert!(!out.contains("listening on"), "{out}");
+    assert_eq!(
+        files(dir.path()),
+        before,
+        "nothing written, the lock file neither"
+    );
 }
 
 /// ADR 1zr0 decision 7: a second process on the same directory is refused while the first runs.
@@ -200,10 +207,14 @@ fn a_second_process_is_refused_by_the_lock() {
         }
     }
     let mut second = spawn(dir.path());
-    let (code, err) = exited(&mut second);
+    let (code, err, out) = exited(&mut second);
     let _ = first.kill();
     let _ = first.wait();
     assert_ne!(code, Some(0));
+    assert!(
+        !out.contains("listening on"),
+        "the second process listened: {out}"
+    );
     assert!(
         err.contains("another curvyo-sync-server uses this data directory"),
         "{err}"
