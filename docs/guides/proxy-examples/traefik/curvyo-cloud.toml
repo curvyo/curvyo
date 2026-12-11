@@ -1,0 +1,16 @@
+# Traefik v3, dynamic configuration (file provider): one router to the Curvyo cloud on loopback.
+# WebSocket needs no middleware; Origin and the upgrade headers pass unchanged.
+
+[http.routers.curvyo-cloud]
+rule = "Host(`cloud.example.org`)"
+entryPoints = ["websecure"]
+service = "curvyo-cloud"
+
+[http.routers.curvyo-cloud.tls]
+certResolver = "letsencrypt"
+
+[http.services.curvyo-cloud.loadBalancer]
+passHostHeader = true
+
+[[http.services.curvyo-cloud.loadBalancer.servers]]
+url = "http://127.0.0.1:8787"
