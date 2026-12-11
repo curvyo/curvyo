@@ -87,7 +87,7 @@ function builtName(row: OperationRow): string {
  * mixed tick (`specs/0111` `ux-notes.md` 4.1, after the count) and the muted tail. */
 export function rowLine2(row: OperationRow, digit: number | null): { text: string; part: string; tail: string } {
   return {
-    text: `${digit} · ${KIND_WORDS[row.kind]} · ${itemsText(row.items)}`,
+    text: `${digit} · ${row.line2 ?? `${KIND_WORDS[row.kind]} · ${itemsText(row.items)}`}`,
     part: row.groupInPart === null ? "" : ` · ${row.groupInPart} in part`,
     tail: row.output ? "" : " · Output off",
   };
@@ -97,7 +97,7 @@ export function rowLine2(row: OperationRow, digit: number | null): { text: strin
  * semibold group words of a mixed tick. The digit is the ring, the time sits at the right. */
 export function rowRunLine2(row: OperationRow): { text: string; part: string } {
   return {
-    text: `${KIND_WORDS[row.kind]} · ${itemsText(row.items)}`,
+    text: row.line2 ?? `${KIND_WORDS[row.kind]} · ${itemsText(row.items)}`,
     part: row.groupInPart === null ? "" : ` · ${row.groupInPart} in part`,
   };
 }

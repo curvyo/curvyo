@@ -116,6 +116,9 @@ export interface OperationRow {
   numbers: NumbersLine[] | null;
   /** "Cut 1, run 3, 3 min 21 s" (the session's wording). */
   accessibleName: string;
+  /** The session's line 2 of a CNC Face, Bore, Chamfer or Dogbone row ("Chamfer · Outside · 1 item"),
+   * which holds the kind's detail; `null` on every other row. */
+  line2: string | null;
   /** The Tabs row of the item part while selected items run in this unfolded Cut or Cut-out
    * (`specs/0139` criterion 5); `null` otherwise. */
   itemTabs: ItemTabs | null;
@@ -423,6 +426,7 @@ function asRow(value: unknown): OperationRow | null {
     return null;
   }
   const thread = typeof value.thread === "string" ? value.thread : null;
+  const line2 = typeof value.line2 === "string" ? value.line2 : null;
   const body = asBody(value.body);
   // An unknown operation has no section (criterion 26); a known laser one has one.
   const known = kind !== "unknown";
@@ -444,6 +448,7 @@ function asRow(value: unknown): OperationRow | null {
     run,
     numbers,
     accessibleName: value.accessible_name,
+    line2,
     itemTabs,
     itemPath,
     burn,

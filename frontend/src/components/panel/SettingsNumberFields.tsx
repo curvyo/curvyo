@@ -5,7 +5,7 @@ import { HELP_SETTINGS_FIELD } from "@/lib/sliderNames";
 import { CHIP_IS_MESSAGE, outcomeOf, typedNumber } from "@/lib/settingsFieldText";
 import { FIELDS } from "@/lib/operationSettingsRows";
 import type { SettingsField } from "@/lib/operationSettingsView";
-import { type SettingsTrack, laserTrack, trackBar, trackStepped, trackText, trackValueAt, trackZero } from "@/lib/settingsTrack";
+import { type SettingsTrack, laserTrack, trackBar, trackShown, trackStepped, trackText, trackValueAt, trackZero } from "@/lib/settingsTrack";
 
 interface SettingsNumberFieldsProps {
   /** The numbers the fields show. */
@@ -44,6 +44,8 @@ interface SettingsValueFieldProps {
   width: number;
   /** The muted line under the field ("Material 60"), `null` for none. */
   line?: string | null;
+  /** The id of a line that explains the field (`aria-describedby`). */
+  describedBy?: string;
   /** Sends the field's text; the session's chip text, empty when taken. */
   onCommit: (text: string) => string;
   onReturnFocus: () => void;
@@ -56,12 +58,12 @@ interface SettingsValueFieldProps {
  * Typing sends the text, the session answers with its chip, a cleared entry keeps the number.
  */
 export function SettingsValueField(props: SettingsValueFieldProps) {
-  const { label, name, value, track, unit, unitWords, width, line, onCommit, onReturnFocus } = props;
+  const { label, name, value, track, unit, unitWords, width, line, describedBy, onCommit, onReturnFocus } = props;
   const [draft, setDraft] = useState<number | null>(null);
   const pressing = useRef(false);
   const draftRef = useRef<number | null>(null);
   const shown = draft ?? value;
-  const text = shown === null ? "" : trackText(track, shown);
+  const text = shown === null ? "" : trackShown(track, shown);
   const zero = trackZero(track);
   const show = (next: number | null) => {
     draftRef.current = next;
@@ -104,6 +106,7 @@ export function SettingsValueField(props: SettingsValueFieldProps) {
         valueMin={track.min}
         valueMax={track.max}
         unitWords={unitWords}
+        describedBy={describedBy}
         defaultText=""
         messages={CHIP_IS_MESSAGE}
         onPreview={(p, grid) => {

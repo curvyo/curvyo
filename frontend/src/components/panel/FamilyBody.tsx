@@ -45,6 +45,8 @@ export interface NumberField {
   /** The unit spelled out for `aria-valuetext`. */
   unitWords: string;
   width: 112 | 196 | 228;
+  /** The id of the line under the field that explains it (`aria-describedby`). */
+  describedBy?: string;
 }
 
 const PRESSURE: NumberField = { key: "pressure", label: "Pressure", unit: "%", unitWords: "percent", width: 112 };
@@ -570,6 +572,7 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
       unitWords={f.unitWords}
       width={f.width}
       line={sourceLine ?? fabricLine(f.key)}
+      describedBy={f.describedBy}
       onCommit={commit(f)}
       onReturnFocus={onReturnToRow}
     />
@@ -1157,10 +1160,9 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
           {clearing === "adaptive" ? field(ENGAGEMENT, v) : null}
           {clearing === "plunge" ? (
             <>
-              <div className={ROW}>
-                {field(SPACING, v)}
-                <PresetStrip label="Pattern" cells={PATTERNS} value={text(v.pattern) || "grid"} onPress={(id) => onEdit("pattern", id)} onReturnFocus={onReturnToRow} width="w-[112px]" />
-              </div>
+              {field(SPACING, v)}
+              {/* "Grid" and "Staggered" do not fit side by side in 112 px: the strip takes its own line. */}
+              <PresetStrip label="Pattern" cells={PATTERNS} value={text(v.pattern) || "grid"} onPress={(id) => onEdit("pattern", id)} onReturnFocus={onReturnToRow} width="w-[228px]" />
               <ToggleButton icon={Layers} label="Finish" pressed={finish} onPressedChange={(on) => onEdit("finish", on ? "true" : "false")} onReturnFocus={onReturnToRow} />
             </>
           ) : null}
