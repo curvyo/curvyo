@@ -1,7 +1,8 @@
 # Build context of curvyo-sync-server/Dockerfile (the repository root): the workspace's crates
-# and manifests only.
+# and manifests, and the web app's build `frontend/dist`.
 .git
 **/target
 target-ux
-frontend
+frontend/*
+!frontend/dist
 .projectatlas

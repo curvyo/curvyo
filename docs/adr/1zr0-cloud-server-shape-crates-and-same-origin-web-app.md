@@ -169,3 +169,7 @@ grows by the wasm module (about 20 MB).
 
 - Decision 3: Types add otf, ttf, txt, bin, gz, onnx (fonts, word lists, OCR model). Files stream in 64 KiB chunks; `http-body` 1 is a direct edge, already locked. The notice is ux-notes 5.4's text with 503. CSP sources beyond the four: style-src 'self', img/font-src 'self' data: blob:, worker-src 'self', object-src 'none', base-uri 'none', form-action 'none'. (Fix round, Proposal: `connect-src` also lists `blob:`, for an object URL the page made itself; no network request.)
 - Decision 4: Keys `web` and `name` (1-64 characters, no control character).
+
+## Note 2026-12-12 (Frage fhad A, customer)
+
+- Decision 3: `connect-src` gains exactly `https://models.curvyo.org` (Frage fhad A: `connect-src 'self' blob: https://models.curvyo.org`), so the three AI steps of Adjust download their model on a cloud's origin. No wildcard and no other host or directive; the download is a `GET` on Run with no cookie and no referrer. "Never another origin" above has this one exception.
