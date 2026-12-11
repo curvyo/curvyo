@@ -110,7 +110,9 @@ impl DeviceGroupGlue {
             | SessionEvent::Presence { .. }
             | SessionEvent::UpdateRejected
             | SessionEvent::SnapshotDue { .. }
-            | SessionEvent::Resyncing => {}
+            | SessionEvent::Resyncing
+            // The session sends a push the relay did not store again (protocol 4).
+            | SessionEvent::NotStored { .. } => {}
         }
     }
 

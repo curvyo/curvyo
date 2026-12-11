@@ -19,6 +19,7 @@ use tokio::sync::{Semaphore, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
 use crate::config::Config;
+use crate::data_dir::{DATA_FORMAT, DataDir, DataDirError, Opened};
 use crate::health::Health;
 use crate::hub::{Hub, HubError, ToHub};
 use crate::log::Log;
@@ -34,6 +35,9 @@ pub enum ServerError {
     /// The data directory could not be read.
     #[error("startup scan: {0}")]
     Store(#[from] StoreError),
+    /// The data directory is locked by another process or written by a newer cloud.
+    #[error("{0}")]
+    DataDir(#[from] DataDirError),
     /// The stored rooms are not a valid relay state.
     #[error("startup scan: {0}")]
     Restore(#[from] RestoreError),
@@ -69,6 +73,8 @@ pub struct Server {
     serve: JoinHandle<io::Result<()>>,
     hub: JoinHandle<Result<(), HubError>>,
     log: Log,
+    /// Holds the data directory's lock while the server runs.
+    _data: DataDir,
 }
 
 impl Server {
@@ -98,7 +104,7 @@ impl Server {
         log.line(&format!("listening on {addr}"));
         log.line(concat!("version ", env!("CARGO_PKG_VERSION")));
 
-        let (store, relay, backups) = match scan(config.data.clone()).await {
+        let (data, store, relay, backups) = match scan(config.data.clone()).await {
             Ok(found) => found,
             Err(e) => {
                 let _ = stop.send(true);
@@ -106,12 +112,17 @@ impl Server {
                 return Err(e);
             }
         };
+        log.line(&match data.opened {
+            Opened::New => format!("new data directory, format {DATA_FORMAT}"),
+            Opened::AsIs => format!("data directory opened as is, format {DATA_FORMAT}"),
+            Opened::Current => format!("data directory format {DATA_FORMAT}"),
+        });
         log.line(&format!(
             "startup scan done: {} rooms, {} backups",
             relay.room_ids().len(),
             backups.count()
         ));
-        let hub = Hub::new(relay, backups, store);
+        let hub = Hub::new(relay, backups, store, log.clone());
         let failed = stop.clone();
         let hub_log = log.clone();
         let hub = tokio::task::spawn_blocking(move || {
@@ -129,6 +140,7 @@ impl Server {
             serve,
             hub,
             log,
+            _data: data,
         })
     }
 
@@ -161,13 +173,14 @@ impl Server {
     }
 }
 
-/// The startup scan, off the async threads.
-async fn scan(data: PathBuf) -> Result<(Store, Relay, Backups), ServerError> {
+/// The data directory's lock and marker, then the startup scan, off the async threads.
+async fn scan(data: PathBuf) -> Result<(DataDir, Store, Relay, Backups), ServerError> {
     tokio::task::spawn_blocking(move || {
+        let dir = DataDir::open(&data)?;
         let (store, rooms) = Store::open(&data)?;
         let relay = Relay::restore_index(rooms)?;
         let backups = Backups::restore(crate::backup_file::load(&data)?);
-        Ok((store, relay, backups))
+        Ok((dir, store, relay, backups))
     })
     .await
     .map_err(|_| ServerError::Panicked)?

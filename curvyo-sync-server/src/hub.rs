@@ -12,10 +12,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use curvyo_sync_core::{
-    Backups, ClientFrame, ConnectionId, Millis, PairSlots, Relay, RelayOutput, StoreOp,
+    Backups, ClientFrame, ConnectionId, Millis, PairSlots, Relay, RelayOutput, RoomId, StoreOp,
 };
 use tokio::sync::{OwnedSemaphorePermit, oneshot};
 
+use crate::log::Log;
 use crate::outbox::{Outbox, OutboxError, Queue};
 use crate::store::{Store, StoreError};
 
@@ -54,9 +55,9 @@ pub(crate) enum ToHub {
 /// Why the hub stopped before it was asked to.
 #[derive(Debug, thiserror::Error)]
 pub enum HubError {
-    /// A store write failed; the relay's memory is ahead of its disk, so it stops (fail-stop)
-    /// and the next start restores from what is on disk. Unacknowledged pushes are resent by
-    /// their clients.
+    /// A store write failed and the store could not even be read back; the relay stops
+    /// (fail-stop) and the next start restores from what is on disk. Unacknowledged pushes are
+    /// resent by their clients.
     #[error("a store write failed: {0}")]
     Store(#[from] StoreError),
     /// The operating system gave no entropy for a challenge nonce.
@@ -77,6 +78,7 @@ pub(crate) struct Hub {
     pairs: BTreeSet<ConnectionId>,
     /// Backup connections.
     backup_connections: BTreeSet<ConnectionId>,
+    log: Log,
 }
 
 /// What a connection is, by its first message.
@@ -88,7 +90,7 @@ enum Route {
 }
 
 impl Hub {
-    pub(crate) fn new(relay: Relay, backups: Backups, store: Store) -> Self {
+    pub(crate) fn new(relay: Relay, backups: Backups, store: Store, log: Log) -> Self {
         Self {
             relay,
             pairing: PairSlots::new(),
@@ -98,6 +100,7 @@ impl Hub {
             fresh: BTreeSet::new(),
             pairs: BTreeSet::new(),
             backup_connections: BTreeSet::new(),
+            log,
         }
     }
 
@@ -215,7 +218,14 @@ impl Hub {
                         closing.push((connection, matches!(e, OutboxError::Overflow)));
                     }
                 }
-                RelayOutput::Store(op) => self.store.apply(&op)?,
+                RelayOutput::Store(op) => {
+                    if let Err(error) = self.store.apply(&op) {
+                        // What followed the write (its `Ack`, the relays) is dropped.
+                        let recovery = self.write_failed(&op, &error)?;
+                        self.carry_out(recovery)?;
+                        break;
+                    }
+                }
                 RelayOutput::Send { connection, frame } => {
                     if let Some(outbox) = self.connections.get_mut(&connection)
                         && outbox.frame(frame.encode()).is_err()
@@ -236,6 +246,28 @@ impl Hub {
         Ok(())
     }
 
+    /// A store write failed (criterion 16, ADR 17n3 decision 6): the server stays up. A room is
+    /// rebuilt from what its files hold and the writer of a push is told `Nack{store}`; after a
+    /// backup write the backups are read again and their connections closed. The next write
+    /// tries the disk again. Only a store that cannot even be read back stops the hub.
+    fn write_failed(
+        &mut self,
+        op: &StoreOp,
+        error: &StoreError,
+    ) -> Result<Vec<RelayOutput>, HubError> {
+        self.log.line(&format!("a store write failed: {error}"));
+        if let Some(room) = op_room(op) {
+            let on_disk = self.store.index(room)?;
+            return Ok(self.relay.store_failed(room, on_disk));
+        }
+        self.backups = Backups::restore(self.store.backups()?);
+        Ok(self
+            .backup_connections
+            .iter()
+            .map(|&connection| RelayOutput::Close { connection })
+            .collect())
+    }
+
     /// Closes a connection that did not drain its queue (1013) or whose catch-up could not be
     /// read (closed plainly; it reconnects and asks again).
     fn overloaded(&mut self, connection: ConnectionId, overflow: bool) -> Result<(), HubError> {
@@ -243,6 +275,20 @@ impl Hub {
             outbox.close(overflow);
         }
         self.gone(connection)
+    }
+}
+
+/// The room a write is for; `None` for a backup write.
+fn op_room(op: &StoreOp) -> Option<RoomId> {
+    match op {
+        StoreOp::Keyring { room, .. }
+        | StoreOp::Record { room, .. }
+        | StoreOp::Snapshot { room, .. }
+        | StoreOp::SnapshotPart { room, .. }
+        | StoreOp::SnapshotParts { room, .. }
+        | StoreOp::DropStagedParts { room }
+        | StoreOp::Read { room, .. } => Some(*room),
+        StoreOp::Backup(_) | StoreOp::DropBackup { .. } => None,
     }
 }
 

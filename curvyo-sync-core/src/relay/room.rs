@@ -124,6 +124,17 @@ impl RoomLog {
         self.records.resident() + self.snapshots.resident()
     }
 
+    /// The admitted connections.
+    pub(super) fn connections(&self) -> Vec<ConnectionId> {
+        self.online.keys().copied().collect()
+    }
+
+    /// Takes over the admitted connections of the room this one replaces (a rebuild after a
+    /// failed store write).
+    pub(super) fn take_online(&mut self, old: Self) {
+        self.online = old.online;
+    }
+
     /// The members with an open, admitted connection.
     #[must_use]
     pub fn online(&self) -> Vec<MemberId> {

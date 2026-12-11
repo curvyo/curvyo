@@ -51,7 +51,7 @@ pub(crate) fn scan_room(
     let snapshot = snapshot_file::read_index(dir)?;
     let covers = snapshot.as_ref().map_or(0, |(seq, _)| *seq);
     let log_path = dir.join(LOG);
-    let (walked, log_len) = walk_log(&log_path)?;
+    let (walked, log_len) = walk_log(&log_path, u64::MAX)?;
     truncate_to(&log_path, log_len)?;
     let mut files = RoomFiles {
         keyring_len,

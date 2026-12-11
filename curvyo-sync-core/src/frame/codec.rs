@@ -4,8 +4,8 @@
 use curvyo_crypto_core::{BackupId, MemberId};
 
 use super::{
-    ClientFrame, ConnectionId, FrameError, MAX_MESSAGE_LEN, PairCloseReason, RecordKind,
-    RefusalReason, RelayFrame, RoomId,
+    ClientFrame, ConnectionId, FrameError, MAX_MESSAGE_LEN, NackReason, PairCloseReason,
+    RecordKind, RefusalReason, RelayFrame, RoomId,
 };
 
 /// The number of pairing slots, `2^15`: a slot is below it.
@@ -43,6 +43,7 @@ mod tag {
     pub(super) const RELAY_PAIR_CLOSE: u8 = 0x8d;
     pub(super) const BACKUP_RECORD: u8 = 0x8e;
     pub(super) const BACKUP_DONE: u8 = 0x8f;
+    pub(super) const NACK: u8 = 0x90;
 }
 
 impl RecordKind {
@@ -77,6 +78,7 @@ impl RefusalReason {
             Self::Locked => 8,
             Self::Busy => 9,
             Self::Forbidden => 10,
+            Self::Rate => 11,
         }
     }
 
@@ -92,6 +94,24 @@ impl RefusalReason {
             8 => Ok(Self::Locked),
             9 => Ok(Self::Busy),
             10 => Ok(Self::Forbidden),
+            11 => Ok(Self::Rate),
+            _ => Err(FrameError::Malformed),
+        }
+    }
+}
+
+impl NackReason {
+    fn tag(self) -> u8 {
+        match self {
+            Self::Rate => 1,
+            Self::Store => 2,
+        }
+    }
+
+    fn from_tag(tag: u8) -> Result<Self, FrameError> {
+        match tag {
+            1 => Ok(Self::Rate),
+            2 => Ok(Self::Store),
             _ => Err(FrameError::Malformed),
         }
     }
@@ -398,6 +418,11 @@ impl RelayFrame {
                 out.extend_from_slice(record);
             }
             Self::BackupDone => out.push(tag::BACKUP_DONE),
+            Self::Nack { client_id, reason } => {
+                out.push(tag::NACK);
+                out.extend_from_slice(&client_id.to_le_bytes());
+                out.push(reason.tag());
+            }
         }
         out
     }
@@ -466,6 +491,10 @@ impl RelayFrame {
                 record: reader.rest_nonempty()?,
             },
             tag::BACKUP_DONE => Self::BackupDone,
+            tag::NACK => Self::Nack {
+                client_id: reader.u64()?,
+                reason: NackReason::from_tag(reader.u8()?)?,
+            },
             _ => return Err(FrameError::Malformed),
         };
         reader.finish()?;

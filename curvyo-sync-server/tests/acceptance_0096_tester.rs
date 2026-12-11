@@ -43,6 +43,9 @@ fn every_file(dir: &Path) -> Vec<u8> {
     let mut all = Vec::new();
     for item in std::fs::read_dir(dir).unwrap() {
         let path = item.unwrap().path();
+        if server_owned(&path) {
+            continue;
+        }
         if path.is_dir() {
             all.extend(every_file(&path));
         } else {
@@ -296,4 +299,10 @@ async fn criterion_36_backup_rules_over_sockets() {
         BackupOutcome::Refused(RefusalReason::Unknown)
     );
     server.shutdown().await.unwrap();
+}
+
+/// The data directory's marker and lock (plan task A4), written by every start; not room data.
+fn server_owned(path: &std::path::Path) -> bool {
+    path.file_name()
+        .is_some_and(|n| n == curvyo_sync_server::MARKER || n == curvyo_sync_server::LOCK)
 }

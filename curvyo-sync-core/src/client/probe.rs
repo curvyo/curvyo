@@ -10,8 +10,12 @@
 use curvyo_crypto_core::IdentityKeys;
 use curvyo_crypto_core::keyring::{Entry, EntryHash, decode_log};
 
-use crate::frame::{ClientFrame, PROTOCOL_VERSION, RefusalReason, RelayFrame, RoomId};
+use crate::frame::{ClientFrame, RefusalReason, RelayFrame, RoomId};
 use crate::relay::relay_proof_message;
+
+/// The protocol the probe names in its `Hello`: its three frames are protocol 3's, which every
+/// relay since `0096` admits, so it needs no fallback from protocol 4 (plan task A6, Proposal).
+pub const PROBE_PROTOCOL_VERSION: u16 = 3;
 
 /// What a probe sends: the only three frames it can build (no `Keyring`, `Push`, `Snapshot` or
 /// claim frame exists here).
@@ -90,7 +94,7 @@ impl RoomProbe {
     fn encode(&self, frame: ProbeFrame) -> Vec<u8> {
         match frame {
             ProbeFrame::Hello => ClientFrame::Hello {
-                protocol: PROTOCOL_VERSION,
+                protocol: PROBE_PROTOCOL_VERSION,
                 room: self.room,
                 since_seq: u64::MAX,
                 identity: self.identity.identity().member,
@@ -268,7 +272,7 @@ mod tests {
         assert_eq!(
             (protocol, room, since_seq, who),
             (
-                PROTOCOL_VERSION,
+                PROBE_PROTOCOL_VERSION,
                 ROOM,
                 u64::MAX,
                 identity().identity().member
