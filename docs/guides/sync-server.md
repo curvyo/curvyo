@@ -53,15 +53,80 @@ document §12.3, exception X5). The same holds for `metrics.listen` once it exis
 ## What it needs
 
 - One open TCP port (default 8787) and one writable data directory (default `/data`).
-- Nothing else: no config file, no database, no other service.
-- Exactly one server process per data directory (one replica).
+- Nothing else: no database, no other service. A settings file is optional.
+- Exactly one server process per data directory (one replica); a second process on the same
+  directory is refused (the lock file `<data>/lock`).
 
-Configuration, flag wins over environment:
+## First start and what it prints
 
-| Flag | Environment | Default |
+```text
+curvyo-sync-server --data /srv/curvyo
+```
+
+prints, one line each:
+
+```text
+curvyo-sync-server: listening on 127.0.0.1:8787
+curvyo-sync-server: version 0.1.0
+curvyo-sync-server: No public URL set: login and discovery are off.
+curvyo-sync-server: new data directory, format 1
+curvyo-sync-server: startup scan done: 0 rooms, 0 backups
+```
+
+With `public_url` set the third line is `public URL https://cloud.example.org`. A data directory
+of an older relay (rooms but no `curvyo-data.toml`) prints `data directory opened as is, format 1`:
+the server adds only the marker file and the lock file and changes nothing else. A directory
+written by a newer Curvyo cloud is refused ("this data directory was written by a newer Curvyo
+cloud (format n)") before the server listens, and nothing in it is written.
+
+## Settings
+
+Every setting can be given in a TOML settings file (`--config <file>` or `CURVYO_SYNC_CONFIG`) or
+as an environment variable `CURVYO_SYNC_<KEY>` (`limits.record_burst` is
+`CURVYO_SYNC_LIMITS_RECORD_BURST`); `--listen` and `--data` are also flags. A flag wins over the
+environment, the environment over the file, the file over the default. An unknown key in the
+file is refused at start; the keys of later slices (`name`, `web`, `log_level`, `discovery`) are
+not known yet. The file holds process settings only; nothing in it is a secret.
+
+| Key | Default | Meaning |
 |---|---|---|
-| `--listen <address:port>` | `CURVYO_SYNC_LISTEN` | `127.0.0.1:8787` |
-| `--data <directory>` | `CURVYO_SYNC_DATA` | `/data` |
+| `listen` | `127.0.0.1:8787` | Where the server listens. Any address you set is used as it is (see above for the hop). |
+| `data` | `/data` | The data directory. |
+| `public_url` | none | The `https://` address people use, without a path (`https://cloud.example.org`); `http://` only for `localhost`. Without it only this computer can use the cloud, and login and discovery are off. |
+| `trusted_proxies` | none | Addresses or networks (`127.0.0.1/32`, `10.0.0.0/8`) of your proxies. Only from these is `X-Forwarded-For` read; from anywhere else it is ignored. |
+| `limits.unauthenticated_per_source` | `16` | Connections one address (an IPv6 address: its /64) may hold before it is admitted to a room; pairing and backup connections count too. |
+| `limits.unauthenticated_total` | `512` | The same over all addresses. |
+| `limits.admission_ms` | `10000` | Time from connect to admission; the connection is closed within it (checked every second). |
+| `limits.failed_proofs` | `30` | Failed admission proofs per address within the window before it is refused. |
+| `limits.failed_proof_window_ms` | `60000` | That window. |
+| `limits.refusal_ms` | `60000` | How long such an address is refused. |
+| `limits.records_per_second` | `100` | Records a room may store per second. |
+| `limits.record_burst` | `1000` | Records a room may store in a burst above that rate. |
+
+**Whenever a proxy runs on the same host or in the same pod, set
+`trusted_proxies = ["127.0.0.1/32"]`** (and `::1` if it connects over IPv6). Without it every
+client is counted as the proxy's address and shares one address's limits; the server warns about
+this at start when `public_url` is `https://` and no proxy is listed.
+
+```toml
+# /etc/curvyo/cloud.toml
+listen = "127.0.0.1:8787"
+data = "/srv/curvyo"
+public_url = "https://cloud.example.org"
+trusted_proxies = ["127.0.0.1/32"]
+```
+
+## What the operator can and cannot see
+
+| The server and its operator see | They never see |
+|---|---|
+| room ids, member public keys and the whole keyring (roles, membership changes, invite ids and expiries) | the content of any record, snapshot or presence message |
+| record sizes and times, envelope headers (kind, epoch, key id, signer) | names of documents, devices or workspaces |
+| connection times and counts, and client addresses (in memory for the limits; never logged or stored) | the pairing code, any key |
+| that passkey backups exist, their sizes and times | what a backup holds |
+
+The full list, per file and per party, is the security document
+(`docs/security/cloud-cryptography-and-data.md` §5 and §6).
 
 ## Option A: the static binary
 
@@ -129,9 +194,10 @@ socket with code 1012 and exits within 10 s, and the apps reconnect on their own
 curl -i http://127.0.0.1:8787/healthz
 ```
 
-`200` once the startup scan is done and the data directory is writable, `503` otherwise. The
-start output names the listen address, the version and, for a loopback address, "only this
-computer can use this cloud".
+`200` with `ok` once the startup scan is done and the data directory is writable, `503`
+otherwise; it says nothing else (no version, no counts). A full or read-only disk keeps the
+server up: devices are told "the server cannot store" (`Nack`), reads go on, and the next write
+tries again.
 
 In both Curvyo apps, set the server address to the proxy's `wss://` address (`cloud.example.org`
 is read as `wss://cloud.example.org:443`). On the computer that runs the server, `localhost:8787`
@@ -140,12 +206,13 @@ works without a proxy (read as `ws://localhost:8787`).
 ## Data, backup and restart
 
 Everything the server stores is in the data directory: one subdirectory per room (the room id in
-hex) with `keyring.log`, `log` and `snapshot`. To back it up, stop the server and copy the
+hex) with `keyring.log`, `log` and `snapshot`, the format marker `curvyo-data.toml` and the lock
+file `lock`. To back it up, stop the server and copy the
 directory; starting the server on the same directory restores every room. The apps keep the
 complete document in their own `.curvyo` files, so losing the server loses no document.
 
-The log goes to stdout and holds lifecycle lines only (listening, startup scan, shutdown); no
-client address and no message body.
+The log goes to stdout and holds lifecycle lines only (listening, version, public URL, data
+directory, startup scan, a failed store write, shutdown); no client address and no message body.
 
 ## Later: Kubernetes
 

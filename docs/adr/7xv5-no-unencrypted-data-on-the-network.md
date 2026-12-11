@@ -258,3 +258,7 @@ TLS cannot be fixed by us (Frage xznn, decided: documented exception, decision 7
   clients enforce the rule in one function with a source guard.
 - Open: nothing. Answered 2026-12-09: Frage 4vp1 (the operator's responsibility), Frage xznn
   (documentation only), exception X2 (confirmed).
+
+## Notes 2026-12-11 (`yccg-cloud` PR a1, architect review)
+
+- Decision 4: The room probe sends `PROBE_PROTOCOL_VERSION` = 3, not `PROTOCOL_VERSION`: its three frames are protocol 3's, and a sans-I/O probe cannot reconnect itself.

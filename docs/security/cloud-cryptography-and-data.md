@@ -599,10 +599,11 @@ Each has its entry in `docs/technical-debt.md`:
 - SIGKILL, power loss and a forced host shutdown after 30 minutes cut a running job (a normal
   stop or reboot waits for it, ADR m3wr J9): "SIGKILL, power loss and a forced shutdown cut a
   running job".
-- Relay without quotas, rate limits and deletion until slice a: "The relay has no TLS and lets
+- Relay without quotas and deletion until PR a4, room creation open until slice b2 (rate and
+  connection limits Built in PR a1): "The relay speaks plain HTTP on loopback by design and lets
   anyone create a room"; "Passkey backups and pairing slots have no server-wide quota".
-- Relay memory: "The relay holds staged and current snapshot parts in memory, and staging has no
-  size limit".
+- Relay memory: closed in PR a1 (index in memory, envelopes on disk, staging capped): "The relay
+  holds staged and current snapshot parts in memory, and staging has no size limit".
 - The pairing secret is `Copy`: "The pairing code's secret is `Copy` and never wiped".
 - Connector logs neither chained nor rotated: "`jobs.log` and `admin.log` are never rotated".
 - Hand-written cryptographic code: "`curvyo-crypto-core` is our code in the path of every byte".

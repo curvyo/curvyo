@@ -2681,7 +2681,12 @@ asserting.
 **Resolution:** open; candidates are drawing the instances from one tessellation of the source
 under their matrices, and moving rather than copying the swapped objects.
 
-## The relay has no TLS and lets anyone create a room (`0092`, 2026-11-03)
+## The relay speaks plain HTTP on loopback by design and lets anyone create a room (`0092`, 2026-11-03; reworded 2026-12-11)
+
+Note 2026-12-11 (`yccg-cloud` PR a1): plain HTTP on loopback by design (TLS at the operator's
+proxy, ADR 7xv5, ADR 49wc); strangers are held by the limits of ADR 17n3 decision 6 (per-address
+connection and proof limits, a per-room record rate); quotas come in PR a4, login for room
+creation in slice b2. The title was "The relay has no TLS and lets anyone create a room".
 
 Note 2026-12-08: under Frage eypw A TLS stays out of the binary by design (ADR 49wc); the TLS
 half of this entry becomes "The cloud's proxy-to-server hop is plain HTTP", and quotas, limits and
@@ -2701,6 +2706,33 @@ relay from an `https://` page, so it waits for `wss://`.
 **Resolution:** the Kubernetes step: a TLS-terminating ingress offering `wss://`, then room
 quotas and rate limits in the server (own story).
 
+## Production serves from disk, the simulators from memory (`yccg-cloud` PR a1, architect review S1, 2026-12-11)
+
+Only the server builds its relay with `Relay::restore_index`, so only it runs `Body::OnDisk` and
+`StoreOp::Read`; every `sim_*` suite and most relay tests run the kept-in-memory path
+(`Relay::new`, `Relay::restore`). The disk path is covered by the server's store, hub and socket
+tests only.
+
+**Resolution:** let the simulator store answer `StoreOp::Read`, run the `sim_*` suites through
+`restore_index`, then remove `keep` and `Body::Kept`; before PR a4.
+
+## Unauthenticated connections can hold a 64 MiB message each (`yccg-cloud` PR a1, architect review S7, 2026-12-11)
+
+Up to 512 unauthenticated connections (ADR 17n3 decision 6) may each send one message of up to
+64 MiB before admission; the shared inbound budget of 128 MiB applies only after the WebSocket
+layer has read a whole message, so the worst case is 512 × 64 MiB in memory. Known gap in the
+security document §12.3.
+
+**Resolution:** a smaller message limit before admission (a `Hello` and a `Proof` are small), set
+on the socket until the relay admits the connection.
+
+## `frame/codec.rs` is over 500 lines (`yccg-cloud` PR a1, 2026-12-11)
+
+The hand-written codec of both directions holds 560 lines after protocol 4's `Nack`; its `encode`
+and `decode` matches are long by nature (one arm per frame).
+
+**Resolution:** split the relay and the client codec into two modules before PR a4 adds frames.
+
 ## The relay's file store allows one replica (`0092`, 2026-11-03)
 
 One server process owns its data directory (criterion 38): the room logs, keyrings and snapshots
@@ -2710,6 +2742,10 @@ within 30 s (criterion 20).
 
 **Resolution:** open; a store with its own replication, or rooms partitioned across replicas by
 id, when one instance is no longer enough.
+
+Note 2026-12-11 (`yccg-cloud` PR a1): the memory half is gone (the relay keeps an index, the
+envelopes stay on disk, ADR 1zr0 decision 6), and one process per data directory is now enforced
+by an exclusive lock on `<data>/lock` (ADR 1zr0 decision 7). One replica remains.
 
 ## Joining needs a member online (`0092`, 2026-11-03)
 
@@ -2844,6 +2880,10 @@ any number of parts until its connection closes.
 
 **Resolution:** a per-room ceiling on staged bytes (refuse the upload past it with `Protocol`),
 and serve the current snapshot's parts from disk instead of memory.
+
+**Closed 2026-12-11** (`yccg-cloud` PR a1, ADR 1zr0 decision 6): the relay keeps an index of
+lengths only and the server serves every snapshot part and record from disk; staged bytes per
+room are capped at `STAGED_BYTES_MAX` (refused with `Protocol`).
 
 - **0095: share.json v2 parsed twice.** `curvyo-storage-io/src/workspace_share_files.rs` (`names_workspace`) reads `share.json` v2 as raw JSON next to `curvyo-document-core`'s `WorkspaceShareRecord::from_share_json`. Fix: `remove_marker_share` takes a predicate that `curvyo-app` fills from document-core (architect review, 2026-11-03).
 

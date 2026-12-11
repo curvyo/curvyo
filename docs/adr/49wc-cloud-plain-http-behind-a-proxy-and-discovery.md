@@ -205,3 +205,8 @@ no service.
 - One canonical address per cloud: pairing and channels keep working because every client uses
   the same address text.
 - The server gains no certificate files and no `tokio-rustls` (Frage 4vp1 B declined, 2026-12-09).
+
+## Notes 2026-12-11 (`yccg-cloud` PR a1, architect review)
+
+- Decision 2: An `http://` `public_url` is accepted only for a loopback host.
+- Decision 3: When every `X-Forwarded-For` entry is a trusted proxy, the left-most entry counts.
