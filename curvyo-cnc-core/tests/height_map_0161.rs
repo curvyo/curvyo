@@ -176,6 +176,7 @@ fn c108_a_90_degree_v_carve_2_mm_deep_is_4_mm_wide_at_the_top() {
             tool: 0,
             move_index: 0,
             operation: 0,
+            drilled: false,
         }],
     ));
     let b = built(&job);
@@ -274,6 +275,7 @@ fn line(from: (f64, f64, f64), to: (f64, f64, f64), rapid: bool, move_index: usi
         tool: 0,
         move_index,
         operation: 0,
+        drilled: false,
     }
 }
 
@@ -543,4 +545,23 @@ fn c128_with_stock_material_and_rapids_meet_only_the_stock_and_the_bed_warns_pas
     assert_eq!(b.map().z_at(5.0, 5.0), None);
     let removed = b.map().removed().mm3();
     assert!(removed > 0.0 && removed <= 20.0 * 20.0 * 2.0);
+}
+
+#[test]
+fn c110_a_plunge_pocket_with_offset_and_leave_raises_no_step_down_warning() {
+    use curvyo_cnc_core::{Clearing, LeaveMm, PocketOffset};
+    let mut pocket = op(
+        OpKind::Pocket,
+        Tool::default_with_id("default"),
+        3.0,
+        vec![vec![rect(20.0, 60.0, 40.0, 30.0)]],
+    );
+    pocket.settings.pocket.clearing = Clearing::Plunge;
+    pocket.settings.pocket.offset = PocketOffset::new(-2.0).unwrap();
+    pocket.settings.pocket.leave = LeaveMm::new(0.3).unwrap();
+    let ops = [pocket];
+    for cnc in [flat(&ops), arcs(&ops)] {
+        let b = built(&map_job(&cnc, &ops, 160.0, 150.0));
+        assert!(b.warnings().is_empty(), "{:?}", b.warnings());
+    }
 }

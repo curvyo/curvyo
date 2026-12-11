@@ -245,7 +245,7 @@ fn c27_the_chamfer_width_has_the_bits_limit_and_a_derived_depth() {
     assert_eq!(s.flat.width_mm.get(), 1.0);
     assert!((s.depth.get() - 1.732).abs() < 1e-9, "{}", s.depth.get());
     let wide = s.edit("width_mm", "6.4", &tools, 60.0);
-    assert_eq!(wide, Err("Width is 0.1 to 6.3 mm.".to_owned()));
+    assert_eq!(wide, Err("Width is 0.1 to 6.35 mm.".to_owned()));
     let two = s.edit("width_mm", "2", &tools, 60.0).unwrap();
     assert!((two.depth.get() - 3.464).abs() < 1e-9);
     assert_eq!(s.edit("side", "on_line", &tools, 60.0), Err(String::new()));

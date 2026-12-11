@@ -4,6 +4,7 @@
 
 use super::grid::{CellZ, Grid};
 use super::shape::ToolShape;
+use crate::drill::PECK_CLEAR_MM;
 use crate::job_moves::{CncJob, Move, MoveKind};
 use crate::tools::{Tool, ToolKind};
 use crate::units::StepDown;
@@ -24,6 +25,9 @@ pub struct MapSegment {
     pub move_index: usize,
     /// The job operation of that move.
     pub operation: usize,
+    /// A hole's plunge: a straight `G1 Z` from the peck clearance, the depth of a Plunge pocket's
+    /// holes and a drill's pecks by design, so it keeps to no step-down (criterion 110).
+    pub drilled: bool,
 }
 
 /// A tool as the map sweeps it.
@@ -60,6 +64,10 @@ pub fn segments_of(
     let mut at = WorkPoint::mm(0.0, 0.0, 0.0);
     for (move_index, m) in job.moves.iter().enumerate() {
         let tool = tool_of.get(m.operation).copied().unwrap_or(0);
+        let drilled = m.kind == MoveKind::Plunge
+            && m.arc.is_none()
+            && (at.z() - PECK_CLEAR_MM).abs() < 1e-9
+            && at.distance(WorkPoint::mm(m.to.x(), m.to.y(), at.z())) < 1e-9;
         for to in chords(at, m) {
             out.push(MapSegment {
                 from: at,
@@ -68,6 +76,7 @@ pub fn segments_of(
                 tool,
                 move_index,
                 operation: m.operation,
+                drilled,
             });
             at = to;
         }

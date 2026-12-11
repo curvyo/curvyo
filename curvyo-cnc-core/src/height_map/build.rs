@@ -145,7 +145,7 @@ impl MapBuild {
         } else {
             self.job.tools()[s.tool]
                 .step_down
-                .filter(|step| by > step.get() + WARN_TOLERANCE_MM)
+                .filter(|step| !s.drilled && by > step.get() + WARN_TOLERANCE_MM)
                 .map(|_| WarningKind::DeeperThanStepDown)
         };
         let Some(kind) = kind else {
