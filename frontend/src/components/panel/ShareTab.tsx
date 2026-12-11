@@ -3,6 +3,7 @@ import { useEffect } from "react";
 
 import { MUTED } from "@/components/panel/devicesUi";
 import { EndedBlock } from "@/components/panel/EndedBlock";
+import { CloudAddressRow } from "@/components/panel/CloudOriginParts";
 import { AdminChangeLine, MembershipNotices } from "@/components/panel/MembershipNotices";
 import { MyDevicesBlock } from "@/components/panel/MyDevicesBlock";
 import { PlainAddressNotice } from "@/components/panel/PlainAddressNotice";
@@ -17,6 +18,7 @@ import type { MakeWorkspaceApi } from "@/hooks/useMakeWorkspace";
 import type { MembershipApi } from "@/hooks/useMembership";
 import type { WorkspaceSyncApi } from "@/hooks/useWorkspaceSync";
 import { myDeviceIds } from "@/lib/devicesApi";
+import { cloudLineOf } from "@/lib/cloudLine";
 import { frozenWarning } from "@/lib/frozenWarning";
 import { normalizedAddress, viewShown } from "@/lib/relaySocket";
 import {
@@ -162,6 +164,10 @@ export function ShareTab({ collab, onReturnFocus, workspace, desktop, makeWorksp
           ? `Cannot reach ${viewShown(server)}.`
           : "";
   const paired = devices?.view != null && !devices.view.removed;
+  // On a cloud's origin (ux-notes 5.1 to 5.3): a read-only Server row; where nothing of the cloud
+  // works here, no Server row and no Join, and one line in My devices.
+  const cloudLine = cloudLineOf(collab.cloud);
+  const onCloud = collab.cloud.kind === "cloud";
   const inviteContext = {
     desktop,
     serverSet: server !== "",
@@ -175,11 +181,13 @@ export function ShareTab({ collab, onReturnFocus, workspace, desktop, makeWorksp
     <div className="flex flex-col gap-3">
       <AdminChangeLine membership={membership} />
       <div className="flex flex-col gap-2">
-        {linked ? (
+        {cloudLine ? null : linked ? (
           <div className="flex flex-col gap-1">
             <span className="text-xs text-[var(--toolbar-icon)]">Server</span>
             <p className="truncate text-sm text-[var(--toolbar-icon)]">{view.serverShown}</p>
           </div>
+        ) : onCloud ? (
+          <CloudAddressRow address={server} />
         ) : (
           <>
             <SettingField
@@ -316,10 +324,13 @@ export function ShareTab({ collab, onReturnFocus, workspace, desktop, makeWorksp
           reason={serverReason}
           onReturnFocus={onReturnFocus}
           frozenWarning={devices.openSynced ? frozenWarning(membership.frozen) : ""}
+          cloudLine={cloudLine}
         />
       ) : null}
 
-      <JoinEntry collab={collab} workspace={desktop ? workspace?.sync : undefined} devices={devices} server={server} />
+      {cloudLine ? null : (
+        <JoinEntry collab={collab} workspace={desktop ? workspace?.sync : undefined} devices={devices} server={server} />
+      )}
     </div>
   );
 }

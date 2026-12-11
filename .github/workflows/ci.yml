@@ -183,6 +183,12 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+      - name: No other origin in the build (specs/yccg-cloud criterion 3)
+        # Every http(s) URL of another origin in dist/ must be on the reviewed list of
+        # scripts/distOrigins.ts; the cloud's CSP enforces connect-src 'self' at run time.
+        working-directory: frontend
+        run: node --experimental-strip-types scripts/distOrigins.ts
+
       - name: npm license check
         # Mirrors deny.toml's allow-list (ADR 0006 §2) plus permissive
         # licenses that are genuinely present in the npm tree but don't occur

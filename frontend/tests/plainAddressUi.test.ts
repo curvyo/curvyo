@@ -463,6 +463,7 @@ test("the Share tab's Server field holds the shown form of the stored address, t
   const tab = (await server.ssrLoadModule("/src/components/panel/ShareTab.tsx")) as Loaded;
   const collabFor = (stored: string, over: Record<string, unknown> = {}) => ({
     view: { shared: false, live: false, subject: "Not shared", participants: [] },
+    cloud: { kind: "none" },
     server: stored,
     name: "Ann",
     setServer: () => "",
@@ -499,4 +500,134 @@ test("the Share tab's Server field holds the shown form of the stored address, t
   const lan = await html(PLAIN, { serverRefusal: T1 });
   assert.match(lan, /value="ws:\/\/192.168.1.20:8787"/, "a stored plain address is shown in full");
   assert.ok(lan.includes(T1));
+});
+
+// `specs/yccg-cloud/ux-notes.md` 5.1 to 5.3 (a2, W3): the Share tab on a cloud's origin.
+test("on the cloud's origin the Server row is read-only with Copy; insecure or elsewhere it is gone with Join", async () => {
+  await ((await server.ssrLoadModule("/src/lib/editorSession.ts")) as Loaded).wasmReady();
+  const collab = (cloud: Record<string, unknown>) => ({
+    view: { shared: false, live: false, subject: "Not shared", participants: [] },
+    cloud,
+    server: "wss://cloud.lan:443",
+    name: "Ann",
+    setServer: () => "",
+    serverRefusal: "",
+    replaceServer: noop,
+    setName: () => "",
+    reach: "idle",
+    checkServer: noop,
+    reconnect: noop,
+    leave: noop,
+    invite: null,
+    createInvite: () => "",
+    clearInvite: noop,
+    remove: () => "",
+    passphrase: null,
+    submitPassphrase: noop,
+    deviceKeys: async () => null,
+    drive: noop,
+  });
+  const html = (cloud: Record<string, unknown>) =>
+    render("/src/components/panel/ShareTab.tsx", "ShareTab", {
+      collab: collab(cloud),
+      onReturnFocus: noop,
+      desktop: false,
+      makeWorkspace: { browser: true },
+      visible: false,
+      membership: { ended: null },
+    });
+  const onCloud = await html({ kind: "cloud", address: "wss://cloud.lan:443" });
+  assert.ok(onCloud.includes(">cloud.lan</p>"), "the shown form, read-only");
+  assert.ok(!/<input[^>]*value="cloud.lan"/.test(onCloud), "no editable field");
+  assert.match(onCloud, /aria-label="Copy address"/);
+  const none = await html({ kind: "none" });
+  assert.match(none, /value="cloud.lan"/, "off a cloud the field stays editable");
+  for (const cloud of [{ kind: "insecure" }, { kind: "elsewhere", url: "https://cloud.example.org", address: "wss://cloud.example.org:443" }]) {
+    const page = await html(cloud);
+    assert.ok(!page.includes(">Server<"), `${cloud.kind}: no Server row`);
+    assert.ok(!page.includes("Copy address"), `${cloud.kind}: no Copy`);
+  }
+});
+
+test("My devices shows the one line with its link in place of Add device and Restore with passkey", async () => {
+  const cloudLine = (await server.ssrLoadModule("/src/lib/cloudLine.ts")) as Loaded;
+  const insecure = cloudLine.cloudLineOf({ kind: "insecure" });
+  const elsewhere = cloudLine.cloudLineOf({ kind: "elsewhere", url: "https://cloud.example.org", address: "wss://cloud.example.org:443" });
+  assert.equal(cloudLine.cloudLineOf({ kind: "cloud", address: "wss://cloud.lan:443" }), null);
+  assert.equal(cloudLine.cloudLineOf({ kind: "none" }), null);
+  // Only an https public URL becomes a link, and only its origin; another one is named without.
+  const plain = cloudLine.cloudLineOf({ kind: "elsewhere", url: "http://localhost:8787", address: "ws://localhost:8787" });
+  assert.equal(plain.text, "This cloud's address is localhost:8787.");
+  assert.deepEqual([plain.link, plain.href], ["", ""]);
+  const linkless = await render("/src/components/panel/CloudOriginParts.tsx", "CloudLineView", { line: plain });
+  assert.ok(linkless.includes("localhost:8787") && !linkless.includes("<a "), "the line without a link");
+  assert.equal(cloudLine.cloudLineOf({ kind: "elsewhere", url: "https://cloud.example.org/", address: "wss://cloud.example.org:443" }).href, "https://cloud.example.org");
+  for (const [line, text, link, newTab] of [
+    [insecure, "This cloud needs https for browsers.", "How to set up https", true],
+    [elsewhere, "This cloud's address is cloud.example.org.", "Open it there", false],
+  ] as const) {
+    const html = await render("/src/components/panel/MyDevicesBlock.tsx", "MyDevicesBlock", {
+      devices: devicesFor({ browser: true, view: null }),
+      server: "",
+      reason: "",
+      onReturnFocus: noop,
+      cloudLine: line,
+    });
+    assert.ok(html.includes(text), text);
+    const anchor = html.match(/<a [^>]*>(?:(?!<\/a>).)*<\/a>/s)?.[0] ?? "";
+    assert.ok(anchor.includes(link), link);
+    assert.equal(/target="_blank"/.test(anchor), newTab);
+    assert.ok(!html.includes("Add device"), "no Add device");
+    assert.ok(!html.includes("Restore with passkey"), "no Restore with passkey");
+  }
+  assert.match(insecure.href, /^https:\/\/github\.com\/curvyo\/curvyo\/.*sync-server\.md#behind-a-proxy$/);
+});
+
+// UX review of a2, should-fix 1: after a copy the glyph is `Check` and a hidden status says
+// "Copied"; the name stays "Copy address".
+test("the Copy button shows Check and a hidden Copied status while copied", async () => {
+  const draw = (copied: boolean) =>
+    render("/src/components/panel/CloudOriginParts.tsx", "CloudAddressRowView", {
+      address: "ws://localhost:8787",
+      copied,
+      onCopy: noop,
+    });
+  const before = await draw(false);
+  const after = await draw(true);
+  const status = (html: string) => html.match(/<span role="status" class="sr-only">([^<]*)<\/span>/)?.[1];
+  assert.equal(status(before), "");
+  assert.equal(status(after), "Copied");
+  assert.match(before, /lucide-copy/);
+  assert.ok(!before.includes("lucide-check"));
+  assert.match(after, /lucide-check/);
+  assert.ok(!after.includes("lucide-copy"));
+  for (const html of [before, after]) {
+    assert.match(html, /aria-label="Copy address"/);
+  }
+});
+
+// UX run of a2: while the cloud line stands nothing is dialled; a counting socket class sees no
+// socket, and one again once the hold is released.
+test("held relay sockets: no socket is built while the cloud line stands", async () => {
+  let built = 0;
+  class CountingSocket {
+    constructor() {
+      built += 1;
+    }
+    close() {}
+  }
+  const original = (globalThis as Record<string, unknown>).WebSocket;
+  Object.defineProperty(globalThis, "WebSocket", { value: CountingSocket, configurable: true, writable: true });
+  try {
+    const relay = (await server.ssrLoadModule("/src/lib/relaySocket.ts")) as Loaded;
+    relay.holdRelaySockets(true);
+    assert.equal(relay.openChecked("ws://localhost:8787").ok, false);
+    assert.throws(() => relay.relaySocketFor("wss://cloud.lan:443"));
+    assert.equal(built, 0, "no socket while held");
+    relay.holdRelaySockets(false);
+    assert.equal(relay.openChecked("ws://localhost:8787").ok, true);
+    assert.equal(built, 1, "a socket once released");
+  } finally {
+    Object.defineProperty(globalThis, "WebSocket", { value: original, configurable: true, writable: true });
+  }
 });

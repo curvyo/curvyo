@@ -8,12 +8,14 @@ import { ARMED, ArmLines, BUTTON, MUTED, OUTLINE } from "@/components/panel/devi
 import { useArm } from "@/hooks/useArm";
 import { EntryField } from "@/components/panel/EntryField";
 import { DecisionRow, PickWorkspaces } from "@/components/panel/DeviceChoices";
+import { CloudLineView } from "@/components/panel/CloudOriginParts";
 import { BackupLines, KeyBackupRow, PlainRestoreForm, RestoreButton } from "@/components/panel/KeyBackupBlock";
 import { OpenerBlock } from "@/components/panel/PairingBlocks";
 import { PlainAddressNotice } from "@/components/panel/PlainAddressNotice";
 import type { DevicesApi, DeviceRow } from "@/hooks/useDevices";
 import { addressTexts } from "@/hooks/useAddressChange";
 import { focusAfterForm } from "@/lib/changeFocus";
+import type { CloudLine } from "@/lib/cloudLine";
 import { type KeyBackupApi, useKeyBackup } from "@/hooks/useKeyBackup";
 import {
   devices_browser_text,
@@ -39,6 +41,9 @@ interface MyDevicesBlockProps {
   reason: string;
   /** After Enter or Escape in the rename field: the keyboard goes back to the canvas. */
   onReturnFocus: () => void;
+  /** On a cloud's origin where nothing of the cloud can work: the line that takes the place of
+   * Add device and Restore with passkey (`specs/yccg-cloud/ux-notes.md` 5.2, 5.3). */
+  cloudLine?: CloudLine | null;
 }
 
 const GLYPH = { size: 16, strokeWidth: 1.5, absoluteStrokeWidth: true, "aria-hidden": true } as const;
@@ -213,7 +218,7 @@ function DeviceRowView({
  * removed alert, the device list, the one-device warning, and Add device with its pairing block
  * (a new device joins by the Join field, `specs/0105` criterion 16).
  */
-export function MyDevicesBlock({ devices: given, server, reason, onReturnFocus, frozenWarning = "" }: MyDevicesBlockProps) {
+export function MyDevicesBlock({ devices: given, server, reason, onReturnFocus, frozenWarning = "", cloudLine = null }: MyDevicesBlockProps) {
   const backup = useKeyBackup(given);
   // A passkey backup is a state of the own row (ADR 0040 decision 13).
   const devices = backup.backedUp ? { ...given, browserLines: [key_backup_text("backed-up"), ...given.browserLines] } : given;
@@ -286,7 +291,12 @@ export function MyDevicesBlock({ devices: given, server, reason, onReturnFocus, 
     <section
       ref={block}
       aria-label="My devices"
-      className="flex flex-col gap-2 border-b border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] pb-3"
+      // The last block when the cloud line stands (Join is absent): no divider under it.
+      className={
+        cloudLine
+          ? "flex flex-col gap-2"
+          : "flex flex-col gap-2 border-b border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] pb-3"
+      }
     >
       <div className="flex items-baseline justify-between gap-2">
         <p className={SECTION_HEADING}>My devices</p>
@@ -366,7 +376,11 @@ export function MyDevicesBlock({ devices: given, server, reason, onReturnFocus, 
           ))
         : null}
       {paired && devices.browser && !openerBlock ? <KeyBackupRow backup={backup} plainReason={plainReason} reasonId={reasonId} /> : null}
-      {openerBlock ? (
+      {cloudLine ? (
+        // Nothing of the cloud works from this page: the one line instead of Add device and
+        // Restore with passkey (`specs/yccg-cloud/ux-notes.md` 5.2, 5.3).
+        <CloudLineView line={cloudLine} />
+      ) : openerBlock ? (
         <OpenerBlock devices={devices} view={openerBlock} server={server} />
       ) : picking !== "" ? (
         <PickWorkspaces

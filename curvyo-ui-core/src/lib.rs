@@ -30,6 +30,7 @@ mod clone_marks;
 mod clone_panel;
 mod close_path;
 mod closing_join;
+pub mod cloud_text;
 pub mod code_checks;
 pub mod code_contrast;
 pub mod code_glyphs;
