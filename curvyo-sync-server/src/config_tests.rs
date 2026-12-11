@@ -31,6 +31,8 @@ fn defaults_without_any_setting() {
     assert_eq!(config.public_url, None);
     assert_eq!(config.trusted_proxies, Vec::new());
     assert_eq!(config.limits, LimitConfig::default());
+    assert_eq!(config.web, None);
+    assert_eq!(config.name, None);
 }
 
 /// ADR 7xv5 decision 5, criterion 129: an address set by any source is used as it is, a
@@ -83,9 +85,9 @@ fn a_flag_wins_over_the_environment_and_the_environment_over_the_file() {
     assert_eq!(config.data, PathBuf::from("/srv/relay"));
 }
 
-/// Criterion 100: every process setting of a1 can be set in the file and by its variable; the
-/// settings of later slices (`name`, `web`, `log_level`, `discovery`) are not known yet and are
-/// refused (architect review S4).
+/// Criterion 100: every process setting can be set in the file and by its variable; the
+/// settings of later slices (`log_level`, `discovery`) are not known yet and are refused
+/// (architect review S4); `web` and `name` came with a2.
 #[test]
 fn every_setting_has_a_file_key_and_a_variable() {
     let (_dir, path) = file(
@@ -114,12 +116,15 @@ fn every_setting_has_a_file_key_and_a_variable() {
         variable("limits.record_burst"),
         "CURVYO_SYNC_LIMITS_RECORD_BURST"
     );
-    for later in [
-        "name = \"x\"",
-        "web = \"/w\"",
-        "log_level = \"info\"",
-        "discovery = true",
-    ] {
+    let (_dir, path) = file("web = \"/srv/web\"\nname = \"Workshop\"\n");
+    let config = Config::from_args_and_env(args(&["--config", &path]), env_of(&[])).unwrap();
+    assert_eq!(config.web, Some(PathBuf::from("/srv/web")));
+    assert_eq!(config.name.as_deref(), Some("Workshop"));
+    let env = env_of(&[("CURVYO_SYNC_WEB", "/w"), ("CURVYO_SYNC_NAME", " Shop ")]);
+    let config = Config::from_args_and_env(args(&[]), env).unwrap();
+    assert_eq!(config.web, Some(PathBuf::from("/w")));
+    assert_eq!(config.name.as_deref(), Some("Shop"));
+    for later in ["log_level = \"info\"", "discovery = true"] {
         let (_dir, path) = file(later);
         let refused = Config::from_args_and_env(args(&["--config", &path]), env_of(&[]));
         assert!(
@@ -163,6 +168,9 @@ fn wrong_settings_are_refused() {
         ("CURVYO_SYNC_TRUSTED_PROXIES", "10.0.0.0/40"),
         ("CURVYO_SYNC_PUBLIC_URL", "http://cloud.example.com"),
         ("CURVYO_SYNC_LIMITS_RECORD_BURST", "-1"),
+        ("CURVYO_SYNC_NAME", "  "),
+        ("CURVYO_SYNC_NAME", "a\nb"),
+        ("CURVYO_SYNC_NAME", &"x".repeat(65)),
     ] {
         let result = Config::from_args_and_env(args(&[]), env_of(&[(key, value)]));
         assert!(

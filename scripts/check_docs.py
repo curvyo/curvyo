@@ -112,7 +112,7 @@ def collapse(text: str) -> str:
 def security_constants(root: Path = ROOT, document: str = SECURITY_DOCUMENT) -> list[str]:
     """Each row of Appendix A names a file, a constant and its definition text; the constant must
     exist in the file (`const NAME` in Rust or TypeScript) with the same text right of `=` up to `;`
-    (whitespace collapsed)."""
+    (whitespace collapsed; a string literal is taken whole)."""
     lines = (root / document).read_text(encoding="utf-8").splitlines()
     if APPENDIX_HEADING not in lines:
         return [f"{document}: the Appendix A heading is missing"]
@@ -126,8 +126,9 @@ def security_constants(root: Path = ROOT, document: str = SECURITY_DOCUMENT) -> 
         if not path.is_file():
             problems.append(f"Appendix A row {file} {name}: file does not exist")
             continue
+        # A string literal is taken whole, so a `;` inside it (a header value) does not end it.
         found = re.search(
-            r"\bconst\s+" + re.escape(name) + r"\b[^=]*=\s*(.*?);",
+            r"\bconst\s+" + re.escape(name) + r'\b[^=]*=\s*("(?:[^"\\]|\\.)*"|.*?);',
             path.read_text(encoding="utf-8"),
             re.DOTALL,
         )

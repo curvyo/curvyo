@@ -617,14 +617,10 @@ fn c1_http_public_url_is_refused_for_a_non_loopback_host_only() {
 
 /// Fix round (2026-12-11): `name`, `web`, `log_level` and `discovery` are not settings yet and are
 /// refused in the configuration file as unknown keys, each by its name.
+/// (a2: `name` and `web` became settings; mechanical edit by the implementer.)
 #[test]
 fn c100_settings_without_a_feature_are_refused_as_unknown_keys() {
-    for line in [
-        "name = \"cloud\"",
-        "web = \"/srv/web\"",
-        "log_level = \"info\"",
-        "discovery = true",
-    ] {
+    for line in ["log_level = \"info\"", "discovery = true"] {
         let key = line.split(' ').next().unwrap();
         let config_dir = tempfile::tempdir().unwrap();
         let config = config_dir.path().join("sync.toml");

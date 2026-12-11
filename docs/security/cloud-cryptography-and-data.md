@@ -541,6 +541,7 @@ to an owner.
 | Observer on the local network (multicast) | DNS-SD announcements: service type, name, port, TXT `txtvers`, `proto`, `name` (cloud: `url`), and Avahi's host name and addresses (§12.3 X2, confirmed by the customer on 2026-12-09) | anything else |
 | OpenID provider (Planned) | that a person signs in to this cloud and when | anything stored or synced |
 | Connector host (Built) | job texts, names and the senders' client names | documents |
+| Anyone who reaches the cloud's port or public URL (Built in a2) | `/.well-known/curvyo-cloud`: the setting `name` (default the host of `public_url`, else "Curvyo cloud"; the machine's host name is never read or sent, `well_known.rs` `cloud_name`), the relay protocols (oldest, newest), `login` (`off` in slice a) and the `public_url`; `/healthz` readiness; the web app's files and so the server's version (`version.txt`) | rooms, keyrings, anything stored (the relay asks for its proofs first, criterion 8) |
 
 ## 7. OpenID Connect data flow (Planned; ADR k68q)
 
@@ -643,7 +644,7 @@ Code and ADR text that disagree, as found on 2026-12-08. The code is what §2 to
    sender peer id; the code binds the whole 39-byte header, which adds kind, flags and key id
    (`envelope.rs` `seal`). The code is stricter than the text.
 5. **ADR 1zr0 decision 2** says `/healthz` answers `ok`; the code answered `ready` or `not ready`
-   with a line end (`curvyo-sync-server/src/server.rs` `healthz`). Resolved in PR a1
+   with a line end (`curvyo-sync-server/src/routes.rs` `healthz`). Resolved in PR a1
    (2026-12-11): `ok` and a line end with 200, `not ready` with 503; no version and no count.
 6. Two encodings of one stored value, not contradicting an ADR but listed for an auditor:
    desktop room keys are binary `0x01 ‖ (epoch u32 ‖ key [32])*` (`room_keys.rs`), browser room
@@ -793,11 +794,11 @@ network or not Curvyo's traffic).
 | 3 | Device pairing (CPace) | `curvyo-sync-core/src/pairing/`, `curvyo-crypto-core/src/pair_channel.rs`, over the relay socket | relay, other device | the relay socket of 1 (messages sealed by K10) | **complies (Built, a0)**: `PairOpener::new` and `PairJoiner::new` refuse before any frame (`pairing/opener.rs:68`, `pairing/joiner.rs:62`) | as 1 |
 | 4 | Passkey backup, recovery restore | `frontend/src/lib/keyBackup.ts` | relay | its own relay socket | **complies (Built, a0)**: `lib/keyBackup.ts` `runExchange` opens through the rule; a plain address is never written into a record (`curvyo-editor-wasm/src/wasm_backup.rs`); a record that names a plain address makes the restore ask for the `wss://` address in "Change address..." (`hooks/useKeyBackup.ts`), the proof being a read of the same backup record at the typed server (it holds no keyring yet, so the room probe cannot apply; a read creates nothing) | `frontend/tests/plainAddressUi.test.ts`, `lib/plainRestore.ts` |
 | 5 | Invite links | `curvyo-sync-core/src/invite_link.rs` | (carries an address) | may name `ws://<LAN>` | **complies (Built, a0)**: refused on parse with "Ask for a new invite." (`invite_link.rs:91`) | none |
-| 6 | Cloud web app, `/.well-known`, `/api` | Planned `curvyo-sync-server` `web`, `api` (ADR 1zr0) | browser, app | Planned: `https://` at the proxy, `http://` only on loopback | complies as decided | the app reads `/.well-known` only over https or loopback |
+| 6 | Cloud web app, `/.well-known`, `/api` | `curvyo-sync-server/src/web.rs`, `web_response.rs`, `well_known.rs`, `headers.rs` (Built in a2); Planned `api` (ADR 1zr0) | browser, app | plain HTTP on the server's port (loopback by default, 7); `https://` at the proxy | **complies (Built, a2)**: the server has no TLS and answers a TLS handshake with no TLS record (`tests/web_socket.rs` `a_tls_handshake_gets_no_tls_answer`); every answer carries the CSP with `connect-src 'self'` and HSTS behind an `https` `public_url` (headers below) | the app reads `/.well-known` only over https or loopback |
 | 7 | Relay and HTTP listener | `curvyo-sync-server/src/config.rs` `DEFAULT_LISTEN` | anyone | plain HTTP and WebSocket on `127.0.0.1:8787` by default (`config.rs:10`) | **complies (Built, a0)**; an address the operator sets on purpose is used, the hop is then X5 | none (ADR 7xv5 decision 5) |
 | 8 | Proxy or ingress to server | operator's proxy (ADR 49wc decision 6) | proxy | plain HTTP | complies on loopback (X1); beyond a non-loopback bind the hop's encryption is outside Curvyo's control and the operator's responsibility (X5) | none in code; guide states it; sketch 12.5 |
 | 9 | Metrics | Planned `metrics.listen` (ADR rz9m decision 5) | Prometheus | plain HTTP | as 7 | same rule; scrape through the sidecar or the mesh |
-| 10 | `/healthz`, `healthcheck` | `curvyo-sync-server/src/health.rs`; Planned subcommand | image, kubelet | plain HTTP | complies on loopback (X1) | exec probes only |
+| 10 | `/healthz`, `healthcheck` | `curvyo-sync-server/src/health.rs`; subcommand `healthcheck.rs` (Built in a2, ahead of E1a: the Kubernetes example's probes need it) | image, kubelet | plain HTTP to the listen address, a wildcard one asked on loopback | complies on loopback (X1) | exec probes only |
 | 11 | Connector LAN listener and maintenance mode | `curvyo-connector-io/src/server.rs`, `server_tls.rs` (ADR 0035, 0071) | apps, `curvyoctl` | TLS 1.3, self-signed key pinned by SPKI; maintenance mode on the same TLS listener, key captured at first contact (`--insecure`) | complies (first-contact authentication is ADR 0071's fingerprint check) | none |
 | 12 | Connector pairing (SPAKE2) | `curvyo-connector-io/src/spake.rs` | app | inside 11 | complies | none |
 | 13 | App to connector | `curvyo-connector-io/src/client.rs` | connector | TLS 1.3 pinned (`pin_verifier.rs`) | complies | none |
@@ -820,6 +821,27 @@ network or not Curvyo's traffic).
 | 30 | Performance probe | `frontend/src/lib/perfProbe.ts` (`VITE_CURVYO_PERF`) | local probe | `ws://127.0.0.1` by convention, checked | **X1 (Built, a0)**: `lib/perfProbe.ts` opens its socket through `openChecked`, so the rule runs | none |
 | 31 | Name resolution, TLS server name | operating system | resolver, any TLS peer | clear (the OS's choice) | exception X3 (Proposal) | none |
 | 32 | Links opened in the system browser | `tauri-plugin-opener` in `curvyo-app` | any | the browser's own traffic, the maker's act | out of scope | none |
+
+Cloud HTTP answers (`curvyo-sync-server/src/headers.rs`, Built in a2, ADR 1zr0 decision 3, ADR 49wc
+decision 4): every answer of the server's port, the WebSocket upgrade, `/healthz` and
+`/.well-known/curvyo-cloud` included, carries `Content-Security-Policy` (Appendix A
+`CONTENT_SECURITY_POLICY_VALUE`: `default-src 'self'`, `script-src 'self' 'wasm-unsafe-eval'`,
+`style-src 'self'`, `img-src` and `font-src 'self' data: blob:`, `worker-src 'self'`,
+`connect-src 'self' blob:`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`,
+`frame-ancestors 'none'`; the sources beyond ADR 1zr0's four are the editor's own drawings and
+fonts, never another origin; `blob:` in `connect-src` lets the page read back an object URL it
+made itself, the material test photo's crop in `frontend/src/components/panel/TestPhoto.tsx`, which
+is no network request, Proposal of PR a2's fix round), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
+`Strict-Transport-Security: max-age=31536000` only when `public_url` is `https://` (never
+`includeSubDomains` or `preload`). No answer of slice a sets a cookie (`tests/web_socket.rs`
+checks every answer for `Set-Cookie`). The web app is read from the `web` directory per request
+(`web.rs`): the path is percent-decoded and refused when a segment is empty, `.`, `..`, starts
+with `.`, or holds `/`, `\`, `:` or NUL; the file is resolved with its links and must stay inside
+the directory; a directory is never listed; only a fixed table of types is served (`web.rs`
+`CONTENT_TYPES`: `html`, `js`, `mjs`, `wasm`, `css`, `svg`, `png`, `woff2`, `json`, `ico`,
+`webmanifest`, and the editor's `otf`, `ttf`, `txt`, `bin`, `gz`, `onnx`); a `%` escape must be two hex digits; a missing web app or one
+whose `version.txt` names another version answers every page with one static notice without a
+script, a path or a version list.
 
 Desktop webview CSP (`curvyo-app/tauri.conf.json`, Built in a0): `connect-src` allows `wss:` and
 plain `ws:` only to `ws://localhost:*`, `ws://127.0.0.1:*` and `ws://[::1]:*` (Appendix A,
@@ -1053,4 +1075,16 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `frontend/src/lib/deviceKeyStore.ts` | `WRAP_KEY` | `"aes-gcm-256"` |
 | `curvyo-sync-core/src/server_address.rs` | `NOT_ENCRYPTED_TEXT` | `"Not encrypted: Curvyo uses ws:// and http:// only on this computer (localhost). Use the server's wss:// address."` |
 | `curvyo-sync-server/src/config.rs` | `DEFAULT_LISTEN` | `"127.0.0.1:8787"` |
+| `curvyo-sync-server/src/config.rs` | `NAME_CHARS_MAX` | `64` |
+| `curvyo-sync-server/src/headers.rs` | `CONTENT_SECURITY_POLICY_VALUE` | `"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data: blob:; worker-src 'self'; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"` |
+| `curvyo-sync-server/src/headers.rs` | `CONTENT_TYPE_OPTIONS` | `"nosniff"` |
+| `curvyo-sync-server/src/headers.rs` | `REFERRER_POLICY_VALUE` | `"no-referrer"` |
+| `curvyo-sync-server/src/headers.rs` | `STRICT_TRANSPORT_SECURITY_VALUE` | `"max-age=31536000"` |
+| `curvyo-sync-server/src/web.rs` | `VERSION_FILE` | `"version.txt"` |
+| `curvyo-sync-server/src/web.rs` | `INDEX` | `"index.html"` |
+| `curvyo-sync-server/src/web.rs` | `CACHE_HASHED` | `"public, max-age=31536000, immutable"` |
+| `curvyo-sync-server/src/web.rs` | `CACHE_OTHER` | `"no-cache"` |
+| `curvyo-sync-server/src/well_known.rs` | `WELL_KNOWN_PATH` | `"/.well-known/curvyo-cloud"` |
+| `curvyo-sync-server/src/well_known.rs` | `FALLBACK_NAME` | `"Curvyo cloud"` |
+| `curvyo-sync-server/src/healthcheck.rs` | `HEALTHCHECK_TIMEOUT` | `Duration::from_secs(5)` |
 | `curvyo-app/src/main.rs` | `LOOPBACK_SOURCES` | `["ws://localhost:*", "ws://127.0.0.1:*", "ws://[::1]:*"]` |

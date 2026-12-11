@@ -1,25 +1,39 @@
 //! `curvyo-sync-server`: reads its configuration from flags and environment, runs the relay and
-//! shuts down on SIGTERM or SIGINT within 10 s (criteria 35 to 37).
+//! shuts down on SIGTERM or SIGINT within 10 s (criteria 35 to 37); `curvyo-sync-server
+//! healthcheck` asks the running server's `/healthz` and exits 0 when it is ready.
 
 #![forbid(unsafe_code)]
 
 use std::time::Duration;
 
 use anyhow::Context;
-use curvyo_sync_server::{Config, Log, Server, USAGE};
+use curvyo_sync_server::{Config, Log, Server, USAGE, healthcheck};
 
 /// The shutdown's own budget, inside criterion 37's 10 s from the signal.
 const SHUTDOWN_LIMIT: Duration = Duration::from_secs(8);
 
 fn main() -> anyhow::Result<()> {
-    let config =
-        match Config::from_args_and_env(std::env::args().skip(1), |key| std::env::var(key).ok()) {
-            Ok(config) => config,
-            Err(e) => {
-                eprintln!("curvyo-sync-server: {e}\n{USAGE}");
-                std::process::exit(2);
-            }
-        };
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let check = args.first().is_some_and(|first| first == "healthcheck");
+    if check {
+        args.remove(0);
+    }
+    let config = match Config::from_args_and_env(args, |key| std::env::var(key).ok()) {
+        Ok(config) => config,
+        Err(e) => {
+            eprintln!("curvyo-sync-server: {e}\n{USAGE}");
+            std::process::exit(2);
+        }
+    };
+    if check {
+        // One question: a single-threaded runtime is enough.
+        let ready = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .context("starting the async runtime")?
+            .block_on(healthcheck(config.listen));
+        std::process::exit(i32::from(!ready));
+    }
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()

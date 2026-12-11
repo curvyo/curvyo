@@ -32,6 +32,13 @@ class SecurityConstants(unittest.TestCase):
         rows = "| `a.rs` | `LIMIT` | `4 * 1024` |\n| `a.rs` | `TAG` | `b\"abc\"` |"
         self.assertEqual(run(rows, source), [])
 
+    def test_a_string_holding_a_semicolon_is_taken_whole(self):
+        source = 'const CSP: &str = "default-src \'self\'; img-src \\"x\\"";\n'
+        rows = "| `a.rs` | `CSP` | `\"default-src 'self'; img-src \\\"x\\\"\"` |"
+        self.assertEqual(run(rows, source), [])
+        findings = run("| `a.rs` | `CSP` | `\"default-src 'self'\"` |", source)
+        self.assertEqual(len(findings), 1)
+
     def test_a_different_text_fails_and_names_the_row(self):
         findings = run("| `a.rs` | `LIMIT` | `5` |", "const LIMIT: u32 = 4;\n")
         self.assertEqual(len(findings), 1)
