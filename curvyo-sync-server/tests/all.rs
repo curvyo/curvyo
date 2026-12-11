@@ -35,6 +35,8 @@ mod probe_socket;
 mod relay_socket;
 #[path = "strangers_socket.rs"]
 mod strangers_socket;
+#[path = "web_socket.rs"]
+mod web_socket;
 
 /// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
 /// or as a `[[test]]` of `Cargo.toml`.

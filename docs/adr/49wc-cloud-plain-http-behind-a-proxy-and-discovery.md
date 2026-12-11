@@ -210,3 +210,7 @@ no service.
 
 - Decision 2: An `http://` `public_url` is accepted only for a loopback host.
 - Decision 3: When every `X-Forwarded-For` entry is a trusted proxy, the left-most entry counts.
+
+## Notes 2026-12-11 (`yccg-cloud` PR a2, architect review)
+
+- Decision 10: `name` defaults to the host of `public_url`, else 'Curvyo cloud'; the machine's host name is never sent.

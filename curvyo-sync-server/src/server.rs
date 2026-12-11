@@ -1,33 +1,29 @@
-//! The server's lifecycle over its HTTP routes (`/` WebSocket for rooms and pairing, `/healthz`):
-//! bind, startup scan, relay, graceful shutdown closing every socket with code 1012 (ADR 0031 decision 11, criteria
-//! 35 to 38).
+//! The server's lifecycle (ADR 0031 decision 11, criteria 35 to 38): bind, startup scan, relay,
+//! graceful shutdown closing every socket with code 1012; the routes are `routes.rs`.
 
 use std::io;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use axum::Router;
-use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade, close_code};
-use axum::extract::{ConnectInfo, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::Response;
-use axum::routing::get;
-use curvyo_sync_core::{
-    Backups, ConnectionId, Limits, MAX_MESSAGE_LEN, Relay, RestoreError, Source,
-};
+use curvyo_sync_core::{Backups, Limits, Relay, RestoreError};
 use tokio::net::TcpListener;
-use tokio::sync::{Semaphore, mpsc, oneshot, watch};
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::config::Config;
 use crate::data_dir::{DATA_FORMAT, DataDir, DataDirError, Opened};
-use crate::forwarded::{TrustedProxy, client_address, source_bytes};
+use crate::headers::Https;
 use crate::health::Health;
 use crate::hub::{Hub, HubError, TICK_MS, ToHub};
 use crate::log::Log;
-use crate::outbox::{Outgoing, Queue};
+use crate::public_url::PublicUrl;
+use crate::routes::{AppState, serve};
 use crate::store::{Store, StoreError};
+use crate::web::{Found, WebApp};
+
+/// The server's version, which the web app's `version.txt` must name.
+pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Why the server could not start or did not stop cleanly.
 #[derive(Debug, thiserror::Error)]
@@ -61,15 +57,6 @@ pub(crate) const LARGE_MESSAGE: usize = 1024 * 1024;
 /// The bytes of large inbound messages in flight to the hub at once; a reader beyond it waits.
 pub(crate) const INBOUND_BUDGET: usize = 128 * 1024 * 1024;
 
-#[derive(Clone)]
-struct AppState {
-    hub: mpsc::UnboundedSender<ToHub>,
-    health: Arc<Health>,
-    stop: watch::Receiver<bool>,
-    inbound: Arc<Semaphore>,
-    trusted: Arc<Vec<TrustedProxy>>,
-}
-
 /// A started server.
 pub struct Server {
     addr: SocketAddr,
@@ -95,6 +82,11 @@ impl Server {
         let data = tokio::task::spawn_blocking(move || DataDir::open(&data_path))
             .await
             .map_err(|_| ServerError::Panicked)??;
+        let web_dir = config.web.clone().unwrap_or_else(beside_executable);
+        let opened = web_dir.clone();
+        let (web, found) = tokio::task::spawn_blocking(move || WebApp::open(&opened, VERSION))
+            .await
+            .map_err(|_| ServerError::Panicked)?;
         let listener = TcpListener::bind(config.listen)
             .await
             .map_err(|e| ServerError::Bind(config.listen, e))?;
@@ -104,20 +96,16 @@ impl Server {
         let (stop, stop_rx) = watch::channel(false);
         let (hub_tx, hub_rx) = mpsc::unbounded_channel();
         let health = Arc::new(Health::new(config.data.clone()));
-        let state = AppState {
-            hub: hub_tx,
-            health: Arc::clone(&health),
-            stop: stop_rx.clone(),
-            inbound: Arc::new(Semaphore::new(INBOUND_BUDGET)),
-            trusted: Arc::new(config.trusted_proxies.clone()),
-        };
+        let state = AppState::new(config, hub_tx, Arc::clone(&health), stop_rx.clone(), web);
+        let https = Https(config.public_url.as_ref().is_some_and(PublicUrl::is_https));
         tokio::spawn(tick(state.hub.clone(), stop_rx.clone()));
-        let serve = tokio::spawn(serve(listener, state, stop_rx));
+        let serve = tokio::spawn(serve(listener, state, https, stop_rx));
         log.line(&format!("listening on {addr}"));
         log.line(concat!("version ", env!("CARGO_PKG_VERSION")));
         for line in config.start_lines() {
             log.line(&line);
         }
+        log.line(&web_line(&web_dir, &found));
 
         let (store, relay, backups) = match scan(config.data.clone()).await {
             Ok(found) => found,
@@ -185,6 +173,30 @@ impl Server {
     }
 }
 
+/// The web directory when the setting names none: `web/` beside the executable (the tarball's
+/// layout, ADR 1zr0 decision 3).
+fn beside_executable() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("web")))
+        .unwrap_or_else(|| PathBuf::from("web"))
+}
+
+/// What the start prints about the web app (ADR 1zr0 decision 3).
+fn web_line(dir: &std::path::Path, found: &Found) -> String {
+    let dir = dir.display();
+    match found {
+        Found::Ready => format!("web app {dir}"),
+        Found::Missing => format!(
+            "no web app of version {VERSION} in {dir}: browsers get a notice, devices keep syncing"
+        ),
+        Found::OtherVersion => format!(
+            "the web app in {dir} is not of version {VERSION}: browsers get a notice, devices \
+             keep syncing"
+        ),
+    }
+}
+
 /// What the start prints about the data directory (criterion 14: "opened as is").
 fn opened_line(opened: Opened) -> String {
     match opened {
@@ -206,25 +218,6 @@ async fn scan(data: PathBuf) -> Result<(Store, Relay, Backups), ServerError> {
     .map_err(|_| ServerError::Panicked)?
 }
 
-async fn serve(
-    listener: TcpListener,
-    state: AppState,
-    mut stop: watch::Receiver<bool>,
-) -> io::Result<()> {
-    let app = Router::new()
-        .route("/", get(upgrade))
-        .route("/healthz", get(healthz))
-        .with_state(state);
-    axum::serve(
-        listener,
-        app.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .with_graceful_shutdown(async move {
-        let _ = stop.wait_for(|stop| *stop).await;
-    })
-    .await
-}
-
 /// Tells the hub every second, so pairing slots expire without traffic (ADR 0040 decision 3).
 async fn tick(hub: mpsc::UnboundedSender<ToHub>, mut stop: watch::Receiver<bool>) {
     let mut interval = tokio::time::interval(std::time::Duration::from_millis(TICK_MS));
@@ -238,143 +231,4 @@ async fn tick(hub: mpsc::UnboundedSender<ToHub>, mut stop: watch::Receiver<bool>
             }
         }
     }
-}
-
-async fn healthz(State(state): State<AppState>) -> (StatusCode, &'static str) {
-    let health = Arc::clone(&state.health);
-    let ready = tokio::task::spawn_blocking(move || health.is_ready())
-        .await
-        .unwrap_or(false);
-    if ready {
-        (StatusCode::OK, "ok\n")
-    } else {
-        (StatusCode::SERVICE_UNAVAILABLE, "not ready\n")
-    }
-}
-
-/// The WebSocket of `/`; the client's address is the peer's, or the one a trusted proxy names
-/// in `X-Forwarded-For` (ADR 49wc decision 3, criterion 109).
-async fn upgrade(
-    ws: WebSocketUpgrade,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    headers: HeaderMap,
-    State(state): State<AppState>,
-) -> Response {
-    let forwarded: Vec<&str> = headers
-        .get_all("x-forwarded-for")
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .collect();
-    let forwarded = (!forwarded.is_empty()).then(|| forwarded.join(","));
-    let client = client_address(peer.ip(), forwarded.as_deref(), &state.trusted);
-    let source = Source(source_bytes(client));
-    // One over the limit still reaches the relay, which answers `Refused{too-large}`.
-    let limit = MAX_MESSAGE_LEN + 1;
-    ws.max_message_size(limit)
-        .max_frame_size(limit)
-        .on_upgrade(move |socket| connection(socket, state, source))
-}
-
-/// One WebSocket: messages in to the hub, the hub's frames out, closed with 1012 on shutdown.
-async fn connection(mut socket: WebSocket, state: AppState, source: Source) {
-    let AppState {
-        hub,
-        mut stop,
-        inbound,
-        ..
-    } = state;
-    let (queue, mut from_hub) = Queue::new();
-    let (reply, number) = oneshot::channel();
-    let open = ToHub::Open {
-        outgoing: queue.clone(),
-        source,
-        reply,
-    };
-    if hub.send(open).is_err() {
-        return;
-    }
-    let Ok(connection) = number.await else {
-        return;
-    };
-    loop {
-        tokio::select! {
-            biased;
-            () = async { let _ = stop.wait_for(|stop| *stop).await; } => {
-                let frame = CloseFrame {
-                    code: close_code::RESTART,
-                    reason: "server restart".into(),
-                };
-                let _ = socket.send(Message::Close(Some(frame))).await;
-                break;
-            }
-            out = from_hub.recv() => {
-                if !forward(&mut socket, out, &queue, &hub, connection).await {
-                    break;
-                }
-            }
-            received = socket.recv() => match received {
-                Some(Ok(Message::Binary(bytes))) => {
-                    let Ok(budget) = take_budget(&inbound, bytes.len()).await else {
-                        break;
-                    };
-                    let message = ToHub::Message { connection, bytes: bytes.to_vec(), budget };
-                    if hub.send(message).is_err() {
-                        break;
-                    }
-                }
-                Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
-                // Text is not part of the protocol; a closed or failed socket ends the task.
-                Some(Ok(Message::Text(_) | Message::Close(_)) | Err(_)) | None => break,
-            },
-        }
-    }
-    let _ = hub.send(ToHub::Gone { connection });
-}
-
-/// Carries out one message of the hub on the socket; `false` when the connection ends.
-async fn forward(
-    socket: &mut WebSocket,
-    out: Option<Outgoing>,
-    queue: &Queue,
-    hub: &mpsc::UnboundedSender<ToHub>,
-    connection: ConnectionId,
-) -> bool {
-    match out {
-        Some(Outgoing::Frame(bytes)) => {
-            let len = bytes.len();
-            if socket.send(Message::Binary(bytes.into())).await.is_err() {
-                return false;
-            }
-            !(queue.sent(len) && hub.send(ToHub::Drained { connection }).is_err())
-        }
-        Some(Outgoing::Overloaded) => {
-            let frame = CloseFrame {
-                code: close_code::AGAIN,
-                reason: "too slow".into(),
-            };
-            let _ = socket.send(Message::Close(Some(frame))).await;
-            false
-        }
-        Some(Outgoing::Close) | None => {
-            let _ = socket.send(Message::Close(None)).await;
-            false
-        }
-    }
-}
-
-/// A large message's share of the inbound budget, waited for while other large messages are in
-/// flight; `None` for a small one.
-async fn take_budget(
-    inbound: &Arc<Semaphore>,
-    len: usize,
-) -> Result<Option<tokio::sync::OwnedSemaphorePermit>, ()> {
-    if len <= LARGE_MESSAGE {
-        return Ok(None);
-    }
-    let share = u32::try_from(len.min(INBOUND_BUDGET)).map_err(|_| ())?;
-    Arc::clone(inbound)
-        .acquire_many_owned(share)
-        .await
-        .map(Some)
-        .map_err(|_| ())
 }

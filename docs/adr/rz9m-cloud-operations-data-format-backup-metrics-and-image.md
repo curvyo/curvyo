@@ -167,3 +167,7 @@ local address is one setting.
 ## Notes 2026-12-11 (`yccg-cloud` PR a1, architect review)
 
 - Decision 1: The marker is read before the lock is taken, so a directory with a newer format is refused before anything is written in it, the `lock` file included, and before the server listens. (The architect's review text said the lock file is still written; the fix differs because the acceptance test of criterion 14 requires a refused directory to stay unchanged.)
+
+## Notes 2026-12-11 (`yccg-cloud` PR a2, architect review)
+
+- Decision 7: The `healthcheck` subcommand is built in a2, ahead of E1a (Kubernetes exec probes).

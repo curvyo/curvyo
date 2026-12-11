@@ -21,14 +21,24 @@ pub const DEFAULT_DATA: &str = "/data";
 /// The environment variable naming the settings file (the flag is `--config`).
 pub const CONFIG_VARIABLE: &str = "CURVYO_SYNC_CONFIG";
 
+/// The most characters of the setting `name`.
+pub(crate) const NAME_CHARS_MAX: usize = 64;
+
 /// The usage text printed for a wrong command line.
-pub const USAGE: &str = "usage: curvyo-sync-server [--config <file>] [--listen <address:port>] \
-     [--data <directory>]\n\
+pub const USAGE: &str = "usage: curvyo-sync-server [healthcheck] [--config <file>] \
+     [--listen <address:port>] [--data <directory>]\n\
      every setting of the file is also CURVYO_SYNC_<KEY> (limits.x: CURVYO_SYNC_LIMITS_X); \
      a flag wins over the environment, the environment over the file";
 
 /// The keys of the settings file outside `[limits]`.
-pub(crate) const KEYS: &[&str] = &["listen", "data", "public_url", "trusted_proxies"];
+pub(crate) const KEYS: &[&str] = &[
+    "listen",
+    "data",
+    "public_url",
+    "trusted_proxies",
+    "web",
+    "name",
+];
 /// The keys of `[limits]` (ADR 17n3 decision 6).
 pub(crate) const LIMIT_KEYS: &[&str] = &[
     "unauthenticated_per_source",
@@ -52,6 +62,10 @@ pub struct Config {
     pub public_url: Option<PublicUrl>,
     /// The proxies whose `X-Forwarded-For` is read (ADR 49wc decision 3); empty: none.
     pub trusted_proxies: Vec<TrustedProxy>,
+    /// The web app's directory (ADR 1zr0 decision 3); none: `web/` beside the executable.
+    pub web: Option<PathBuf>,
+    /// The cloud's name in `/.well-known/curvyo-cloud`; none: the machine's host name.
+    pub name: Option<String>,
     /// The limits against strangers.
     pub limits: LimitConfig,
 }
@@ -121,6 +135,8 @@ impl Config {
             data: PathBuf::from(value("data").unwrap_or_else(|| DEFAULT_DATA.to_owned())),
             public_url: parsed(&value, "public_url")?,
             trusted_proxies: proxies(value("trusted_proxies"))?,
+            web: value("web").map(PathBuf::from),
+            name: name(value("name"))?,
             limits: limits(&value)?,
         })
     }
@@ -201,6 +217,23 @@ where
             })
         })
         .transpose()
+}
+
+/// The cloud's name: 1 to 64 characters, no control character (it is shown in apps and
+/// announced on the network).
+fn name(text: Option<String>) -> Result<Option<String>, ConfigError> {
+    let Some(text) = text else {
+        return Ok(None);
+    };
+    let name = text.trim();
+    let count = name.chars().count();
+    if count == 0 || count > NAME_CHARS_MAX || name.chars().any(char::is_control) {
+        return Err(ConfigError::BadValue {
+            key: "name".to_owned(),
+            reason: format!("must be 1 to {NAME_CHARS_MAX} characters without control characters"),
+        });
+    }
+    Ok(Some(name.to_owned()))
 }
 
 fn proxies(text: Option<String>) -> Result<Vec<TrustedProxy>, ConfigError> {
