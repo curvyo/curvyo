@@ -14,6 +14,8 @@ mod config;
 mod health;
 mod hub;
 mod log;
+mod outbox;
+mod room_files;
 mod room_scan;
 mod server;
 mod snapshot_file;

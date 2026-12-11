@@ -12,7 +12,8 @@ use curvyo_crypto_core::{
 };
 use curvyo_sync_core::{
     ClientFrame, ConnectionId, MAX_MESSAGE_LEN, Millis, PROTOCOL_VERSION, RecordKind,
-    RefusalReason, Relay, RelayFrame, RelayOutput, RestoreError, RoomId, StoreOp, StoredRoom,
+    RefusalReason, Relay, RelayFrame, RelayOutput, RestoreError, RoomId, StoreOp, StoredRead,
+    StoredRoom,
 };
 use support::{ROOM, device};
 
@@ -1048,4 +1049,95 @@ fn a_removed_device_is_admitted_by_a_fresh_invite_on_current_heads() {
             .role(&device(2).identity().member)
             .is_some()
     );
+}
+
+// ------------------------------------------- the index (ADR 1zr0 decision 6, plan task A1, A2)
+
+/// What a newcomer from `since` is served: each record as (seq, kind, length), from frames for a
+/// relay that keeps envelopes, from the shell's reads for one restored from an index.
+fn served(relay: &mut Relay, since: u64) -> Vec<(u64, RecordKind, u32)> {
+    let (conn, out) = handshake(relay, &device(1), ROOM, since);
+    let room = relay.room(&ROOM).unwrap().index();
+    let mut served = Vec::new();
+    for output in &out {
+        match output {
+            RelayOutput::Send {
+                connection,
+                frame:
+                    RelayFrame::Record {
+                        seq,
+                        kind,
+                        envelope,
+                    },
+            } if *connection == conn => {
+                served.push((*seq, *kind, u32::try_from(envelope.len()).unwrap()));
+            }
+            RelayOutput::Store(StoreOp::Read { reads, .. }) => {
+                for read in reads {
+                    served.push(match *read {
+                        StoredRead::Part { covers_seq, index } => {
+                            let snapshot = room.snapshot.as_ref().unwrap();
+                            assert_eq!(snapshot.covers_seq, covers_seq);
+                            let len = snapshot.parts[usize::try_from(index).unwrap()];
+                            (covers_seq, RecordKind::Snapshot, len)
+                        }
+                        StoredRead::Record { seq, kind } => {
+                            let entry = room.records.iter().find(|r| r.seq == seq).unwrap();
+                            (seq, kind, entry.length)
+                        }
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    relay.disconnect(conn);
+    served
+}
+
+/// A1: a room restored from its index serves the same records, in the same order, as the room
+/// that built it, for every cursor; it holds no envelope in memory, and it keeps serving and
+/// storing after more pushes.
+#[test]
+fn a_room_restored_from_its_index_serves_what_the_original_served() {
+    let (mut relay, conn, _) = room_with_admin();
+    pushed(&mut relay, conn, 3);
+    send(&mut relay, conn, &part(2, 0, false, 20));
+    send(&mut relay, conn, &part(2, 1, true, 21));
+    send(
+        &mut relay,
+        conn,
+        &ClientFrame::Push {
+            client_id: 9,
+            kind: RecordKind::Asset,
+            envelope: envelope(EnvelopeKind::Asset, ROOM, None, 9),
+        },
+    );
+    let index = relay.room(&ROOM).unwrap().index();
+    assert!(relay.room(&ROOM).unwrap().resident_bytes() > 0);
+    let mut restored = Relay::restore_index(vec![index.clone()]).unwrap();
+    assert_eq!(restored.room(&ROOM).unwrap().resident_bytes(), 0);
+    assert_eq!(restored.room(&ROOM).unwrap().index(), index);
+    for since in 0..=5 {
+        assert_eq!(
+            served(&mut restored, since),
+            served(&mut relay, since),
+            "since {since}"
+        );
+    }
+    let (conn, _) = handshake(&mut restored, &device(1), ROOM, 4);
+    let out = send(
+        &mut restored,
+        conn,
+        &ClientFrame::Push {
+            client_id: 10,
+            kind: RecordKind::Update,
+            envelope: envelope(EnvelopeKind::Update, ROOM, None, 10),
+        },
+    );
+    assert!(out.iter().any(|o| matches!(
+        o,
+        RelayOutput::Store(StoreOp::Record { record, .. }) if record.seq == 5
+    )));
+    assert_eq!(restored.room(&ROOM).unwrap().resident_bytes(), 0);
 }
