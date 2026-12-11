@@ -265,6 +265,8 @@ export function useWorkbenches(editor: EditorSession) {
       saveAs: () => run((session) => session.save_output_profile(randomBytes(), Date.now())) ?? "",
       /** The page's work area `index` of a plotter or embroidery machine (lead decision 2026-11-28). */
       pickWorkArea: (index: number) => run((session) => session.pick_work_area(index)) ?? false,
+      /** The laser page's Head pick (`specs/qg91-machine-heads` criterion 6): one step "Change head". */
+      pickHead: (id: string) => run((session) => session.pick_machine_head(id)) ?? false,
       /** The embroidery page's Fabric pick (`specs/0160` criterion 97): an id, `""` for No fabric. */
       useFabric: (id: string) => run((session) => session.use_fabric(id)) ?? false,
       /** The CNC page's Material ("Default" or a Feeds row's name), one step. */
@@ -328,6 +330,8 @@ export function useWorkbenches(editor: EditorSession) {
       /** Read from machine (`specs/0174`): the controller's numbers as JSON, one step. */
       readFromMachine: (id: string, json: string) => run((session) => session.read_machine_of(id, json, Date.now())) ?? false,
       duplicate: (id: string) => run((session) => session.duplicate_machine(id, randomBytes(), Date.now())) ?? "",
+      /** Add head to laser machine `id` (`specs/qg91-machine-heads`): one step, whether it was added. */
+      addHead: (id: string) => run((session) => session.add_machine_head(id, randomBytes(), Date.now())) ?? false,
       /** Add machine with the predefined machine `predefined`: its copy as an own machine, one
        * step; the new id. */
       add: (predefined: string) => run((session) => session.add_machine(predefined, randomBytes(), Date.now())) ?? "",

@@ -382,6 +382,8 @@ pub(super) struct PageFacts {
     pub(super) profile: String,
     /// The machine's maximum feed.
     pub(super) max_feed: FeedRate,
+    /// The feed limit the job runs at: the active head's, never above `max_feed`.
+    pub(super) feed_limit: FeedRate,
     /// The copy's default pair, what an operation without `op_settings` reads (`specs/0150`).
     pub(super) defaults: curvyo_laser_core::DefaultNumbers,
     /// Whether the machine has a motorised Z axis.
@@ -405,6 +407,7 @@ impl PageFacts {
         Self {
             profile: session.active_profile_id().unwrap_or_default(),
             max_feed: session.active_max_feed(),
+            feed_limit: session.active_feed_limit(),
             defaults: session.active_defaults(),
             motorised_z: session.active_motorised_z(),
             air_assist: session.active_air_assist(),
@@ -506,7 +509,7 @@ pub(super) fn settings_view(
         pick_choices(session, link.id.as_str(), kind, page)
     });
     let sets = set_views(&state, kind, &overridden);
-    let over_feed = over_feed_text(&state, page.max_feed);
+    let over_feed = over_feed_text(&state, page.feed_limit);
     let effective_feed = page.effective.get(&op.id).cloned();
     Some(SettingsView {
         state: state_view,

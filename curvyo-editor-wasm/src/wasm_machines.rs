@@ -50,6 +50,18 @@ impl WasmSession {
             .unwrap_or_default()
     }
 
+    /// Add head to the maker's laser machine `id` (`specs/qg91-machine-heads`): one step, whether
+    /// a head was added.
+    pub fn add_machine_head(&mut self, id: &str, random: &[u8], now_ms: f64) -> bool {
+        self.session
+            .add_machine_head(id, sixteen(random), millis(now_ms))
+    }
+
+    /// The Head pick of the active laser page: one step "Change head", whether it changed.
+    pub fn pick_machine_head(&mut self, head_id: &str) -> bool {
+        self.session.pick_machine_head(head_id)
+    }
+
     /// Add machine with the predefined machine `predefined` (a row of `predefined_machines_json`):
     /// its copy as an own machine, one step; the new id, empty when refused.
     pub fn add_machine(&mut self, predefined: &str, random: &[u8], now_ms: f64) -> String {

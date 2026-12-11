@@ -305,6 +305,22 @@ impl Session {
         changed
     }
 
+    /// The Head pick of the Machine group (`specs/qg91-machine-heads` criterion 6): the page's
+    /// machine takes head `head_id` as its active one, one step "Change head". An id that is no
+    /// head of the copy, or the head already active, changes nothing. Whether it changed.
+    pub fn pick_machine_head(&mut self, head_id: &str) -> bool {
+        let before = self.document.version();
+        self.edit_copy(ProfileChange::PickHead, |copy| {
+            let known = copy.values.heads.iter().any(|head| head.id == head_id);
+            let already = copy.active().is_some_and(|head| head.id == head_id);
+            (known && !already).then(|| {
+                copy.active_head = Some(head_id.to_owned());
+                None
+            })
+        });
+        self.document.version() != before
+    }
+
     /// Keeps `id` as this computer's last pick (criterion 10).
     pub(in crate::session) fn remember_machine_pick(&mut self, id: &str) {
         let machine = &mut self.manufacturing.machine;
@@ -435,7 +451,7 @@ impl Session {
         };
         self.write_active_copy(
             active.id,
-            &ProfileCopy::of(&record),
+            &ProfileCopy::of_keeping(&record, &active.read.copy),
             record.work_area,
             ProfileChange::Reset,
             None,
@@ -451,6 +467,7 @@ impl Session {
         let active = self.active_copy()?;
         let profiles = &self.manufacturing.machine.profiles;
         let copy = active.read.copy;
+        let picked = copy.active_head.clone();
         let id = copy
             .id
             .clone()
@@ -476,13 +493,11 @@ impl Session {
         if profile.is_builtin() || profiles.is_skipped(&profile.id) {
             return None;
         }
-        let pointed = self.write_active_copy(
-            active.id,
-            &ProfileCopy::of(&profile),
-            active.page,
-            ProfileChange::SaveAs,
-            None,
-        );
+        // The saved machine keeps the page's pick: it is one of the heads it now holds.
+        let mut saved = ProfileCopy::of(&profile);
+        saved.active_head = picked;
+        let pointed =
+            self.write_active_copy(active.id, &saved, active.page, ProfileChange::SaveAs, None);
         // The page's set mirror goes into the new record with its profile ids (every node gets
         // one) and the page is aligned to it, in the same step (ADR 0060 §6 amended 2026-11-16).
         profile.fixture_sets = self.save_set_mirror(active.id, now_ms, pointed);

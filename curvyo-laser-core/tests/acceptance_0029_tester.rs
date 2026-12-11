@@ -730,7 +730,7 @@ fn c32_profile_record_6_reads_air_assist_and_output_format_and_writes_back_byte_
     // Since `specs/0150` any write carries the default pair, since `0118` 2d (adrs P7) as record
     // format 8 with the focus pulse too.
     let eight = write_record(&p);
-    assert!(eight.starts_with("{\n  \"format_version\": 9,"));
+    assert!(eight.starts_with("{\n  \"format_version\": 10,"));
     assert_eq!(read_record(&record_name(&eight), &eight).unwrap(), p);
 }
 
@@ -755,7 +755,7 @@ fn c32_format_5_reads_air_off_grbl_and_its_new_keys_damage_it() {
     let t = profile_golden("newer_format.json");
     let v: serde_json::Value = serde_json::from_str(&t).unwrap();
     // Format 9 is newer since `0118` 2d (adrs P8); record format 7 is `0150`'s.
-    assert_eq!(v["format_version"], 10, "newer is now 9");
+    assert_eq!(v["format_version"], 11, "newer is now 10");
     assert!(read_record(&record_name(&t), &t).is_err());
 }
 
@@ -767,7 +767,7 @@ fn c32_a_written_record_is_format_6_with_both_keys() {
     let out = write_record(&p);
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
     // Record format 7 since `0150`, 8 since `0118` 2d (adrs P7); both keys stay.
-    assert_eq!(v["format_version"], 9);
+    assert_eq!(v["format_version"], 10);
     assert_eq!(v["air_assist"], false);
     assert_eq!(v["output_format"], "grbl");
     let at = |k: &str| out.find(&format!("\"{k}\"")).unwrap();

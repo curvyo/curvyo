@@ -11,12 +11,15 @@ use crate::machine_profile::{
     MachineProfile, OriginCorner, OutputFormat, PowerValue, ProfileValues, PulseMs, PulsePermille,
     is_valid_name, is_valid_work_side,
 };
+use crate::machine_profile_heads::{Head, HeadJson, read_heads, write_heads};
 use crate::machine_profile_read::ReadField;
 use crate::machine_profile_sets::{SetJson, read_sets, write_sets};
 use crate::material::PowerPercent;
 use crate::record_envelope::{EnvelopeError, open, pretty, record_id};
 
-/// The record format this build writes: 9 adds `rapid_x_mm_min`, `rapid_y_mm_min`,
+/// The record format this build writes: 10 adds `heads` after `entered_over_read` (always written,
+/// `[]` when empty; `specs/qg91-machine-heads` adrs H1); formats 5 to 9 read no heads and a
+/// `heads` key in one of them is damaged. 9 adds `rapid_x_mm_min`, `rapid_y_mm_min`,
 /// `acceleration_x_mm_s2`, `acceleration_y_mm_s2` (each only when set) and `read_from_machine`
 /// (the names of the fields the last Read from machine set, only when not empty) after the focus
 /// pulse (`specs/0174` J17); formats 5 to 8 read them all absent and a key of them in a format 8
@@ -29,7 +32,9 @@ use crate::record_envelope::{EnvelopeError, open, pretty, record_id};
 /// home of a set: every set, fixture and job carries its record `id`, sets and fixtures carry
 /// `locked`, and a set has no `active`. Formats 5 to 7 are still read (the missing values at their
 /// defaults) and not rewritten on read; formats 1 to 4 are older and skipped (ADR 0060 §3).
-pub const RECORD_FORMAT_VERSION: u64 = 9;
+pub const RECORD_FORMAT_VERSION: u64 = 10;
+/// The record format of the heads.
+const RECORD_FORMAT_HEADS: u64 = 10;
 /// The record format of the Rapid and Acceleration fields.
 const RECORD_FORMAT_MOTION: u64 = 9;
 /// The record format of the focus pulse.
@@ -117,6 +122,9 @@ struct RecordJson {
     /// Format 9 only, written when not empty: fields a hand edit overrode after a read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     entered_over_read: Option<Vec<String>>,
+    /// Format 10 on, always written (`[]` when empty); in an older record it is an unknown key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    heads: Option<Vec<HeadJson>>,
     connection: ConnectionJson,
     fixture_sets: Vec<SetJson>,
 }
@@ -174,11 +182,12 @@ pub fn read_record(file_name: &str, text: &str) -> Result<MachineProfile, Record
     if version < RECORD_FORMAT_SETS {
         return Err(RecordError::Older);
     }
-    let record: RecordJson = serde_json::from_value(value).map_err(|_| RecordError::Damaged)?;
+    let mut record: RecordJson = serde_json::from_value(value).map_err(|_| RecordError::Damaged)?;
     let (air_assist, output_format) = output_values(version, &record)?;
     let defaults = default_values(version, &record)?;
     let focus_pulse = focus_values(version, &record)?;
     let (read_from_machine, entered_over_read) = read_marks(version, &record)?;
+    let heads = head_values(version, record.heads.take())?;
     let fixture_sets = read_sets(record.fixture_sets).ok_or(RecordError::Damaged)?;
     let valid = record_id(file_name) == Some(record.id.as_str())
         && record.kind == KIND_LASER
@@ -208,6 +217,7 @@ pub fn read_record(file_name: &str, text: &str) -> Result<MachineProfile, Record
             rapid_y: record.rapid_y_mm_min,
             acceleration_x: record.acceleration_x_mm_s2,
             acceleration_y: record.acceleration_y_mm_s2,
+            heads,
         },
         work_area: DocumentSize::from_mm(record.work_area_mm.width, record.work_area_mm.height),
         connection: Connection {
@@ -276,6 +286,16 @@ fn focus_values(version: u64, record: &RecordJson) -> Result<FocusPulse, RecordE
     }
 }
 
+/// The heads of a record of `version`: formats 5 to 9 have no key and read none; format 10 has the
+/// list, every head valid.
+fn head_values(version: u64, stored: Option<Vec<HeadJson>>) -> Result<Vec<Head>, RecordError> {
+    match (version >= RECORD_FORMAT_HEADS, stored) {
+        (false, None) => Ok(Vec::new()),
+        (true, Some(list)) => read_heads(list).ok_or(RecordError::Damaged),
+        _ => Err(RecordError::Damaged),
+    }
+}
+
 /// The fields a record's `read_from_machine` and `entered_over_read` name; formats before 9 hold
 /// no motion key and no list, a name this build does not know or a repeated one is damage.
 fn read_marks(
@@ -320,7 +340,7 @@ fn names(marks: &BTreeSet<ReadField>) -> Option<Vec<String>> {
     (!marks.is_empty()).then(|| marks.iter().map(|f| f.name().to_owned()).collect())
 }
 
-/// The canonical text of a record, always format 9 with `air_assist`, `output_format`,
+/// The canonical text of a record, always format 10 with `heads` after the read marks and `air_assist`, `output_format`,
 /// `default_power_pct`, `default_speed_mm_min` and the three focus pulse keys after `motorised_z`
 /// and its `fixture_sets` after `connection` (ADR 0060 §1, §4; ADR 0065 §3; `specs/0150`;
 /// `specs/0118` adrs P7): fixed key order, two-space indent, trailing newline, so read, write,
@@ -355,6 +375,7 @@ pub fn write_record(profile: &MachineProfile) -> String {
         acceleration_y_mm_s2: profile.values.acceleration_y,
         read_from_machine: names(&profile.read_from_machine),
         entered_over_read: names(&profile.entered_over_read),
+        heads: Some(write_heads(&profile.values.heads)),
         connection: ConnectionJson {
             connector_address: profile.connection.connector_address.clone(),
             controller_port: profile.connection.controller_port.clone(),
@@ -394,38 +415,39 @@ mod tests {
     /// The two default keys as a format 8 record writes them for the built-in pair.
     const PAIR: &str = "  \"default_power_pct\": 10.0,\n  \"default_speed_mm_min\": 1000,\n";
     /// The three focus pulse keys a format 8 record writes for the defaults.
+    const HEADS_KEY: &str = "  \"heads\": [],\n";
     const FOCUS_KEYS: &str = "  \"focus_pulse\": false,\n  \"focus_pulse_power_permille\": 10,\n  \"focus_pulse_length_ms\": 300,\n";
 
     #[test]
-    fn a_new_profile_writes_format_8_with_empty_sets_and_reads_back() {
+    fn a_new_profile_writes_format_10_with_empty_sets_and_reads_back() {
         let mut profile = MachineProfile::generic_laser();
         ID.clone_into(&mut profile.id);
         let text = write_record(&profile);
-        assert!(text.starts_with("{\n  \"format_version\": 9,"));
+        assert!(text.starts_with("{\n  \"format_version\": 10,"));
         assert!(text.contains(&format!(
-            "  \"motorised_z\": false,\n  \"air_assist\": false,\n  \"output_format\": \"grbl\",\n{PAIR}{FOCUS_KEYS}  \"connection\""
+            "  \"motorised_z\": false,\n  \"air_assist\": false,\n  \"output_format\": \"grbl\",\n{PAIR}{FOCUS_KEYS}  \"heads\": [],\n  \"connection\""
         )));
         assert!(text.ends_with("  },\n  \"fixture_sets\": []\n}\n"));
         assert_eq!(read_record(&record_file_name(ID), &text), Ok(profile));
     }
 
     #[test]
-    fn formats_1_to_4_are_older_and_above_8_newer() {
+    fn formats_1_to_4_are_older_and_above_10_newer() {
         let mut profile = MachineProfile::generic_laser();
         ID.clone_into(&mut profile.id);
         let text = write_record(&profile);
         let name = record_file_name(ID);
         for version in 1..=4 {
             let older = text.replacen(
-                "\"format_version\": 9",
+                "\"format_version\": 10",
                 &format!("\"format_version\": {version}"),
                 1,
             );
             assert_eq!(read_record(&name, &older), Err(RecordError::Older));
         }
-        let newer = text.replacen("\"format_version\": 9", "\"format_version\": 10", 1);
+        let newer = text.replacen("\"format_version\": 10", "\"format_version\": 11", 1);
         assert_eq!(read_record(&name, &newer), Err(RecordError::Newer));
-        let zero = text.replacen("\"format_version\": 9", "\"format_version\": 0", 1);
+        let zero = text.replacen("\"format_version\": 10", "\"format_version\": 0", 1);
         assert_eq!(read_record(&name, &zero), Err(RecordError::Damaged));
     }
 
@@ -436,10 +458,11 @@ mod tests {
         profile.values.air_assist = true;
         let text = write_record(&profile)
             .replacen(PAIR, "", 1)
+            .replacen(HEADS_KEY, "", 1)
             .replacen(FOCUS_KEYS, "", 1);
         let name = record_file_name(ID);
         let five = text
-            .replacen("\"format_version\": 9", "\"format_version\": 5", 1)
+            .replacen("\"format_version\": 10", "\"format_version\": 5", 1)
             .replacen(
                 "  \"air_assist\": true,\n  \"output_format\": \"grbl\",\n",
                 "",
@@ -448,7 +471,7 @@ mod tests {
         let read = read_record(&name, &five).unwrap();
         assert!(!read.values.air_assist);
         assert_eq!(read.values.output_format, OutputFormat::Grbl);
-        let six = text.replacen("\"format_version\": 9", "\"format_version\": 6", 1);
+        let six = text.replacen("\"format_version\": 10", "\"format_version\": 6", 1);
         for key in [
             "  \"air_assist\": true,\n",
             "  \"output_format\": \"grbl\",\n",
@@ -490,7 +513,8 @@ mod tests {
         assert_eq!(read_record(&name, &text), Ok(profile.clone()));
         let keys = "  \"focus_pulse\": true,\n  \"focus_pulse_power_permille\": 25,\n  \"focus_pulse_length_ms\": 500,\n";
         let seven = text
-            .replacen("\"format_version\": 9", "\"format_version\": 7", 1)
+            .replacen("\"format_version\": 10", "\"format_version\": 7", 1)
+            .replacen(HEADS_KEY, "", 1)
             .replacen(keys, "", 1);
         assert_eq!(
             read_record(&name, &seven).unwrap().values.focus_pulse,
@@ -504,7 +528,7 @@ mod tests {
                 "{key}"
             );
             let stray = text
-                .replacen("\"format_version\": 9", "\"format_version\": 7", 1)
+                .replacen("\"format_version\": 10", "\"format_version\": 7", 1)
                 .replacen(keys, key, 1);
             assert_eq!(
                 read_record(&name, &stray),

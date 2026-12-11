@@ -290,6 +290,9 @@ pub struct ProfileValues {
     pub acceleration_x: Option<Acceleration>,
     /// The acceleration along Y; `None`: 2,000.
     pub acceleration_y: Option<Acceleration>,
+    /// The exchangeable heads, at most 16, the first the default (record format 10,
+    /// `specs/qg91-machine-heads`); empty is today's behaviour.
+    pub heads: Vec<crate::machine_profile_heads::Head>,
 }
 
 impl ProfileValues {
@@ -335,6 +338,7 @@ impl Default for ProfileValues {
             rapid_y: None,
             acceleration_x: None,
             acceleration_y: None,
+            heads: Vec::new(),
         }
     }
 }

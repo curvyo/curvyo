@@ -117,9 +117,9 @@ fn record_format_7_round_trips_byte_for_byte() {
     assert!(profile.values.air_assist);
     assert_eq!(profile.values.output_format, OutputFormat::Grbl);
     // Since `0118` 2d (adrs P7) a write is record format 8 with the focus pulse's defaults.
-    let eight = text.replacen("\"format_version\": 7", "\"format_version\": 9", 1).replacen(
+    let eight = text.replacen("\"format_version\": 7", "\"format_version\": 10", 1).replacen(
         "  \"connection\"",
-        "  \"focus_pulse\": false,\n  \"focus_pulse_power_permille\": 10,\n  \"focus_pulse_length_ms\": 300,\n  \"connection\"",
+        "  \"focus_pulse\": false,\n  \"focus_pulse_power_permille\": 10,\n  \"focus_pulse_length_ms\": 300,\n  \"heads\": [],\n  \"connection\"",
         1,
     );
     assert_eq!(write_record(&profile), eight);
@@ -138,7 +138,7 @@ fn record_formats_5_and_6_read_the_built_in_pair_and_are_not_rewritten() {
         let profile = read(name).unwrap();
         assert_eq!(profile.values.defaults, DefaultNumbers::BUILT_IN, "{name}");
         assert_eq!(golden(name), before, "{name}: nothing written on read");
-        assert!(write_record(&profile).starts_with("{\n  \"format_version\": 9,"));
+        assert!(write_record(&profile).starts_with("{\n  \"format_version\": 10,"));
     }
 }
 

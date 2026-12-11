@@ -51,10 +51,23 @@ fn as_format_8(old: &str) -> String {
         "  \"default_power_pct\": 10.0,\n  \"default_speed_mm_min\": 1000,\n"
     };
     let head = head
-        .replacen("\"format_version\": 5", "\"format_version\": 9", 1)
-        .replacen("\"format_version\": 6", "\"format_version\": 9", 1)
-        .replacen("\"format_version\": 7", "\"format_version\": 9", 1);
-    format!("{head}{output}{pair}{FOCUS_KEYS}{tail}")
+        .replacen("\"format_version\": 5", "\"format_version\": 10", 1)
+        .replacen("\"format_version\": 6", "\"format_version\": 10", 1)
+        .replacen("\"format_version\": 7", "\"format_version\": 10", 1);
+    format!("{head}{output}{pair}{FOCUS_KEYS}{HEADS_KEY}{tail}")
+}
+
+/// The `heads` key record format 10 writes after the motion keys and before `connection`.
+const HEADS_KEY: &str = "  \"heads\": [],\n";
+
+/// The format 10 text of a record text of format 8 or 9 (no heads).
+fn as_format_10(old: &str) -> String {
+    let at = old.find("  \"connection\"").unwrap();
+    let (head, tail) = old.split_at(at);
+    let head = head
+        .replacen("\"format_version\": 8", "\"format_version\": 10", 1)
+        .replacen("\"format_version\": 9", "\"format_version\": 10", 1);
+    format!("{head}{HEADS_KEY}{tail}")
 }
 
 #[test]
@@ -103,10 +116,7 @@ fn format_8_with_the_focus_pulse_reads_and_writes_back_byte_for_byte() {
             length: PulseMs::new(500).unwrap(),
         }
     );
-    assert_eq!(
-        write_record(&profile),
-        text.replacen("\"format_version\": 8", "\"format_version\": 9", 1)
-    );
+    assert_eq!(write_record(&profile), as_format_10(&text));
 }
 
 #[test]
@@ -348,7 +358,7 @@ fn format_9_with_the_motion_fields_reads_and_writes_back_byte_for_byte() {
     assert_eq!(profile.values.acceleration_y, Acceleration::new(1800));
     assert!(profile.read_from_machine.contains(&ReadField::MaxPower));
     assert!(!profile.read_from_machine.contains(&ReadField::WorkArea));
-    assert_eq!(write_record(&profile), text);
+    assert_eq!(write_record(&profile), as_format_10(&text));
     assert!(profile.entered_over_read.contains(&ReadField::WorkArea));
     let eight = read("format8_focus_pulse.json").unwrap();
     assert_eq!(eight.values.rapid_x, None);
@@ -369,4 +379,86 @@ fn format_9_with_the_motion_fields_reads_and_writes_back_byte_for_byte() {
     ] {
         assert_eq!(read_record(&name, &bad), Err(RecordError::Damaged));
     }
+}
+
+/// `specs/qg91-machine-heads` criteria 3, 10, 11: record format 10 holds the heads in order, the
+/// golden reads and writes back byte for byte, the first head is the default, formats 5 to 9 read
+/// none and the key in one of them, or a damaged head, damages the record.
+#[test]
+fn format_10_with_three_heads_reads_and_writes_back_byte_for_byte() {
+    use curvyo_laser_core::OpticalPower;
+    let text = golden("format10_heads.json");
+    let profile = read("format10_heads.json").unwrap();
+    let heads = &profile.values.heads;
+    let names: Vec<&str> = heads.iter().map(|h| h.name.as_str()).collect();
+    assert_eq!(names, ["LU3-40A 40 W", "LU3-40A 20 W", "Laser 10 W"]);
+    assert_eq!(heads[0].optical_power, OpticalPower::from_tenths(400));
+    assert_eq!(
+        heads[0].max_feed.map(curvyo_laser_core::FeedRate::get),
+        Some(18_000)
+    );
+    assert_eq!(heads[2].max_feed, None, "an empty feed is the machine's");
+    assert_eq!(
+        profile.values.active_head(None).unwrap().name,
+        "LU3-40A 40 W"
+    );
+    assert_eq!(write_record(&profile), text);
+
+    let old = read("format9_motion.json").unwrap();
+    assert!(old.values.heads.is_empty(), "format 9 reads no heads");
+
+    let name = record_file_name(ID);
+    let nine = text.replacen("\"format_version\": 10", "\"format_version\": 9", 1);
+    assert_eq!(read_record(&name, &nine), Err(RecordError::Damaged));
+    let without = text.replacen(
+        &text[text.find("  \"heads\"").unwrap()..text.find("  \"connection\"").unwrap()],
+        "",
+        1,
+    );
+    assert_eq!(read_record(&name, &without), Err(RecordError::Damaged));
+    for (from, to) in [
+        ("\"name\": \"Laser 10 W\"", "\"name\": \"  \""),
+        ("\"optical_power_w\": 40.0", "\"optical_power_w\": \"40 W\""),
+        ("\"optical_power_w\": 40.0", "\"optical_power_w\": 0.0"),
+        ("\"optical_power_w\": 40.0", "\"optical_power_w\": 1000.1"),
+        (
+            "\"max_feed_mm_per_min\": 18000",
+            "\"max_feed_mm_per_min\": 0",
+        ),
+        (
+            "c1a00000-0000-4000-8000-000000000002",
+            "c1a00000-0000-4000-8000-000000000001",
+        ),
+        ("c1a00000-0000-4000-8000-000000000003", "not an id"),
+        (
+            "\"name\": \"Laser 10 W\"",
+            "\"name\": \"Laser 10 W\", \"spot_mm\": 0.1",
+        ),
+    ] {
+        let bad = text.replacen(from, to, 1);
+        assert_eq!(read_record(&name, &bad), Err(RecordError::Damaged), "{to}");
+    }
+}
+
+/// Criterion 2: at most 16 heads; a 17th in a record is damage.
+#[test]
+fn a_record_with_seventeen_heads_is_damaged() {
+    let mut profile = read("format10_heads.json").unwrap();
+    profile.values.heads.clear();
+    for n in 0..17_u8 {
+        profile.values.heads.push(curvyo_laser_core::Head {
+            id: curvyo_laser_core::new_record_id([n + 1; 16]),
+            name: format!("Head {n}"),
+            optical_power: None,
+            max_feed: None,
+        });
+    }
+    let text = write_record(&profile);
+    assert_eq!(
+        read_record(&record_file_name(ID), &text),
+        Err(RecordError::Damaged)
+    );
+    profile.values.heads.pop();
+    let text = write_record(&profile);
+    assert_eq!(read_record(&record_file_name(ID), &text), Ok(profile));
 }

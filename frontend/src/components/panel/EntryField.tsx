@@ -70,6 +70,9 @@ export interface EntryFieldProps {
   prefix?: string;
   /** 13 px text instead of 14, for a field that must hold a nine-character hex in 84 px. */
   compact?: boolean;
+  /** The placeholder is a value worked out from others, drawn in `--field-derived-fg` (an empty
+   * head feed shows the machine's, `specs/qg91-machine-heads`). */
+  derivedPlaceholder?: boolean;
 }
 
 /**
@@ -112,6 +115,7 @@ export function EntryField({
   prefix,
   compact = false,
   range,
+  derivedPlaceholder = false,
 }: EntryFieldProps) {
   const messageId = useId();
   const display = mixed ? "" : shown;
@@ -182,6 +186,7 @@ export function EntryField({
         largeUnit={!smallSuffix}
         align={align}
         compact={compact}
+        derivedPlaceholder={derivedPlaceholder}
         invalid={invalid !== null}
         inputClassName="style-field"
         inputRef={(node) => {

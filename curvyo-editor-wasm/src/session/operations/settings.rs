@@ -139,6 +139,15 @@ impl Session {
             .map_or(FeedRate::DEFAULT, |copy| copy.read.copy.values.max_feed)
     }
 
+    /// The feed limit the active laser page's job runs at: its active head's, never above the
+    /// machine's (`specs/qg91-machine-heads` criterion 4). The Speed field's range stays
+    /// [`Self::active_max_feed`], the controller's.
+    pub(in crate::session) fn active_feed_limit(&self) -> FeedRate {
+        self.active_copy().map_or(FeedRate::DEFAULT, |copy| {
+            copy.read.copy.effective().max_feed
+        })
+    }
+
     /// Picks material `material` for the operations `ids` (criteria 25, 27), one step "Use
     /// material", typed numbers cleared, also on a re-pick. An operation whose kind has no set in
     /// the material is skipped and named in the notice. Whether anything was written.

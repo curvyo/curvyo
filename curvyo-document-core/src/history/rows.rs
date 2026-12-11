@@ -233,6 +233,8 @@ const DOCUMENT_LEVEL_LABELS: &[&str] = &[
     "focus_pulse_off",
     "edit_pulse_power",
     "edit_pulse_length",
+    // `specs/qg91-machine-heads`: the page picks its head.
+    "pick_head",
 ];
 
 /// Whether a command is about the document and not about its objects: the objects only follow the

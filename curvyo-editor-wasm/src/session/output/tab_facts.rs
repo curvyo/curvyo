@@ -173,7 +173,7 @@ impl Session {
                 materials: self.materials().reads(),
                 profile_id: &profile_id,
                 fixture_material: fixture_material.as_deref(),
-                max_feed: profile.values.max_feed,
+                max_feed: profile.effective().max_feed,
             },
         );
         row_numbers_view(&read, &block.leaves)

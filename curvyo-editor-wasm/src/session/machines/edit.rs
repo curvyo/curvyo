@@ -347,7 +347,12 @@ impl Session {
         Some(match family {
             Family::Laser => {
                 let record = self.manufacturing.machine.profiles.find(id)?;
-                let copy = ProfileCopy::of(record);
+                // Update keeps the head the page picked while it is in the list (criterion 8).
+                let before = curvyo_laser_core::read_copy(
+                    m.profile.as_ref(),
+                    m.legacy_machine_name.as_deref(),
+                );
+                let copy = ProfileCopy::of_keeping(record, &before.copy);
                 let origin = copy.values.origin;
                 let anchor = curvyo_document_core::PageCorner {
                     right: origin.is_right(),
@@ -355,10 +360,6 @@ impl Session {
                 };
                 // The `0150` fills: operations without their own numbers keep what they read
                 // (as `write_active_copy`).
-                let before = curvyo_laser_core::read_copy(
-                    m.profile.as_ref(),
-                    m.legacy_machine_name.as_deref(),
-                );
                 let fills = if before.copy.values.defaults == copy.values.defaults {
                     Vec::new()
                 } else {
