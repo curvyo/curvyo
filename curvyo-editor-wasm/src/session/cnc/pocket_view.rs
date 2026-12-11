@@ -4,7 +4,7 @@
 use curvyo_cnc_core::{Clearing, number};
 use serde_json::Value;
 
-use super::view_json::plural;
+use super::view_text::plural;
 
 /// A Pocket's line 3 (UX 28.2, 29.1): its clearing with its own number, then its Leave and
 /// Offset when they are not 0; the step-down count reads "levels" (N59).

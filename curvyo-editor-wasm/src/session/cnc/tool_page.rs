@@ -90,8 +90,8 @@ fn material_result(tool: &Tool, page: &CncPage) -> Option<String> {
     (numbers.source == curvyo_cnc_core::NumberSource::Material).then(|| {
         format!(
             "= {} rpm, {} mm/min on {} at {} %",
-            super::view_json::grouped(numbers.tool.rpm.get()),
-            super::view_json::grouped(super::material_view::whole(
+            super::view_text::grouped(numbers.tool.rpm.get()),
+            super::view_text::grouped(super::material_view::whole(
                 if tool.kind == curvyo_cnc_core::ToolKind::Drill {
                     numbers.tool.plunge
                 } else {
@@ -110,7 +110,7 @@ fn tool_row(tool: &Tool, section: &str, page: &CncPage) -> Value {
     serde_json::json!({
         "id": tool.id,
         "name": tool.name(),
-        "line2": super::view_json::tool_line(tool),
+        "line2": super::view_text::tool_line(tool),
         "numbers": tool.to_json(),
         "section": section,
         "feeds": feeds,

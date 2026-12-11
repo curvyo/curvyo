@@ -27,16 +27,11 @@ pub struct Notice {
     pub heading: &'static str,
     /// Raised whenever a word of the text changes; a tick is valid for one version only.
     pub version: u32,
-    /// The hazard lines, at most [`MAX_HAZARDS`].
+    /// The hazard lines, at most 8 (the shape test holds them to it).
     pub hazards: &'static [Hazard],
     /// The fixed lines below the divider: the emergency stop and the responsibility line.
     pub closing: &'static [&'static str],
 }
-
-/// The most hazard lines a checklist has.
-pub const MAX_HAZARDS: usize = 8;
-/// The most characters a hazard line has, its word included.
-pub const MAX_LINE_CHARS: usize = 70;
 
 const CLOSING: &[&str] = &[
     "The Stop in the app does not replace the emergency stop on the machine.",
@@ -150,6 +145,11 @@ mod tests {
             ),
         );
     }
+
+    /// The most hazard lines a checklist has.
+    const MAX_HAZARDS: usize = 8;
+    /// The most characters a hazard line has, its word included.
+    const MAX_LINE_CHARS: usize = 70;
 
     #[test]
     fn criterion_9_the_laser_list_has_the_shape_of_a_checklist() {

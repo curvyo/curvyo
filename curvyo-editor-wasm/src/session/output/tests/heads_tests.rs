@@ -125,7 +125,8 @@ fn c2_c3_c7_heads_are_added_and_edited_with_their_ranges() {
         ("power", "0", "Power is 0.1 to 1,000 W."),
         ("power", "1000.1", "Power is 0.1 to 1,000 W."),
         ("power", "forty", "Power is 0.1 to 1,000 W."),
-        ("feed", "0", "Max feed is 1 to 100,000 mm/min."),
+        ("feed", "0", "Max feed is 1 to 24,000 mm/min."),
+        ("feed", "30000", "Max feed is 1 to 24,000 mm/min."),
     ] {
         assert_eq!(
             set(&mut s, field, text),

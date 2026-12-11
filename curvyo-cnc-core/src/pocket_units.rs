@@ -1,8 +1,9 @@
 //! A multi-pass Pocket as the job runs it (`specs/0161-cnc-output` criteria 152 and 153,
 //! `adrs.md` CN57, CN58): one unit per pass, an earlier Clear pass split at an Edge radius
-//! pass's corner, and the Edge radius pass's contours on the area inset by the ball's radius.
+//! pass's corner, and the Edge radius pass's contours on its own offset area inset by the ball's
+//! radius.
 
-use crate::clearing::{Clearing, inset_rings};
+use crate::clearing::{Clearing, inset_rings, pocket_area};
 use crate::job::JobOperation;
 use crate::operation_options::OperationSettings;
 use crate::pocket::PocketRings;
@@ -54,11 +55,14 @@ impl OperationSettings {
 
 /// The units of a Pocket `depth` deep whose passes, in list order, are `passes` (each from
 /// [`OperationSettings::pass_settings`] with the tool it runs): an Edge radius pass on a ball
-/// end mill of radius `r_b` is one unit of contours on the area inset by `r_b`, its levels from
-/// `depth - r_b` to `depth` (an Edge radius pass on another tool runs nothing: the page's check
-/// names it); a Clear pass is one unit to its floor, or, where a later Edge radius pass rounds
-/// the corner and the pass reaches below `depth - r_b`, two: down to `depth - r_b` on its area,
-/// then on with its area inset by a further `r_b`, so the corner stays for the ball (CN58).
+/// end mill of radius `r_b` is one unit of contours on its own Offset's area inset by `r_b`, its
+/// levels from `depth - r_b` (or from the deepest earlier Clear floor when that is shallower, Z 0
+/// with none, so it never cuts deeper than its step-down) to `depth`; an Edge radius pass on
+/// another tool runs nothing (the page's check names it). A Clear pass is one unit to its floor,
+/// or, where a later Edge radius pass rounds the corner and the pass reaches below
+/// `depth - r_b`, two: down to `depth - r_b` on its area, then on at Offset
+/// `min(offset, E) - r_b` (the least over the later Edge passes of Offset `E`), so the corner
+/// stays for the ball (CN58).
 #[must_use]
 pub fn pass_units(
     passes: &[(OperationSettings, Tool)],
@@ -80,18 +84,33 @@ pub fn pass_units(
             let mut e = s.clone();
             e.depth = depth;
             e.pocket.clearing = Clearing::Rings;
-            // invariant: 0 lies within both ranges
-            e.pocket.offset = PocketOffset::new(0.0).unwrap_or_else(|| unreachable!());
+            // invariant: 0 lies within the range
             e.pocket.leave = LeaveMm::new(0.0).unwrap_or_else(|| unreachable!());
-            e.unit = Some(unit((d - tool.radius_mm()).max(0.0), d, true));
+            // Its band starts at the corner top when an earlier Clear pass has cleared down to
+            // it; with nothing cleared above (Edge first), it steps down from the deepest earlier
+            // floor, Z 0 at most, so no level cuts deeper than its step-down.
+            let cleared = passes[..index]
+                .iter()
+                .filter(|(c, _)| c.pass_kind == PassKind::Clear)
+                .map(|(c, _)| c.pocket.floor_mm(c.depth.get()))
+                .fold(0.0, f64::max);
+            let top = (d - tool.radius_mm()).max(0.0).min(cleared);
+            e.unit = Some(unit(top, d, true));
             out.push((e, tool.clone()));
             continue;
         }
-        let reserve = passes[index + 1..]
+        let edges = passes[index + 1..]
             .iter()
-            .filter(|(s, t)| s.pass_kind == PassKind::Edge && t.kind == ToolKind::Ball)
+            .filter(|(s, t)| s.pass_kind == PassKind::Edge && t.kind == ToolKind::Ball);
+        let reserve = edges
+            .clone()
             .map(|(_, t)| t.radius_mm())
             .fold(0.0, f64::max);
+        let own = s.pocket.offset.get();
+        let inset = edges
+            .map(|(e, t)| own.min(e.pocket.offset.get()) - t.radius_mm())
+            .fold(own - reserve, f64::min)
+            .max(PocketOffset::MIN);
         let floor = s.pocket.floor_mm(s.depth.get());
         let at = d - reserve;
         match Depth::new(at) {
@@ -101,7 +120,6 @@ pub fn pass_units(
                 upper.unit = Some(unit(0.0, at, false));
                 out.push((upper, tool.clone()));
                 let mut lower = s.clone();
-                let inset = (s.pocket.offset.get() - reserve).max(PocketOffset::MIN);
                 lower.pocket.offset = PocketOffset::new(inset).unwrap_or(s.pocket.offset);
                 lower.unit = Some(unit(at, floor, false));
                 out.push((lower, tool.clone()));
@@ -163,14 +181,18 @@ pub fn pass_operations(
         .collect()
 }
 
-/// What an Edge radius pass's ball of `radius` makes of the item of `outlines`: one contour on
-/// each ring of the area inset by `radius`, the walls of islands too (criterion 153, CN58).
+/// What an Edge radius pass at Offset `offset_mm` with a ball of `radius` makes of the item of
+/// `outlines`: one contour on each ring of the offset area inset by `radius`, the walls of
+/// islands too (criterion 153, CN53, CN58); Gone when the Offset leaves nothing.
 #[must_use]
-pub fn edge_item(outlines: &[ItemOutline], radius: f64) -> ItemLoops {
+pub fn edge_item(outlines: &[ItemOutline], offset_mm: f64, radius: f64) -> ItemLoops {
     if outlines.iter().any(|o| !o.closed) {
         return ItemLoops::OpenPath;
     }
-    let clear = inset_rings(outlines, radius);
+    let Some(area) = pocket_area(outlines, offset_mm) else {
+        return ItemLoops::Gone;
+    };
+    let clear = inset_rings(&area, radius);
     let rings: Vec<ToolLoop> = clear
         .iter()
         .map(|points| ToolLoop {
@@ -188,27 +210,33 @@ pub fn edge_item(outlines: &[ItemOutline], radius: f64) -> ItemLoops {
     })
 }
 
-/// The passes 2 to n of a Clear pass that follows an Edge radius pass of radius R on a Pocket
-/// `depth` deep and reaches into its round: deeper than `depth` - R and nearer the wall than R
-/// (UX N65, Proposal); each with that R. `passes` as for [`pass_units`].
+/// The passes 2 to n of a Clear pass that follows an Edge radius pass of radius R at Offset E on
+/// a Pocket `depth` deep and reaches into its round: deeper than `depth` - R and nearer that
+/// pass's finished wall than R (UX N65, Proposal); each with that R. `passes` as for
+/// [`pass_units`].
 #[must_use]
 pub fn into_edge(passes: &[(OperationSettings, Tool)], depth: Depth) -> Vec<(usize, f64)> {
     let d = depth.get();
     let mut out = Vec::new();
-    let mut round: Option<f64> = None;
+    let mut rounds: Vec<(f64, f64)> = Vec::new();
     for (index, (s, tool)) in passes.iter().enumerate() {
         if s.pass_kind == PassKind::Edge {
             if tool.kind == ToolKind::Ball {
-                round = Some(round.map_or(tool.radius_mm(), |r| r.max(tool.radius_mm())));
+                rounds.push((tool.radius_mm(), s.pocket.offset.get()));
             }
             continue;
         }
-        if let Some(r) = round {
-            let floor = s.pocket.floor_mm(s.depth.get());
-            let wall = s.pocket.leave.get() - s.pocket.offset.get();
-            if floor > d - r + RESERVE_TOLERANCE_MM && wall < r - RESERVE_TOLERANCE_MM {
-                out.push((index, r));
-            }
+        let floor = s.pocket.floor_mm(s.depth.get());
+        let wall = s.pocket.leave.get() - s.pocket.offset.get();
+        let into = rounds
+            .iter()
+            .filter(|(r, e)| {
+                floor > d - r + RESERVE_TOLERANCE_MM && wall + e < r - RESERVE_TOLERANCE_MM
+            })
+            .map(|(r, _)| *r)
+            .fold(None, |m: Option<f64>, r| Some(m.map_or(r, |m| m.max(r))));
+        if let Some(r) = into {
+            out.push((index, r));
         }
     }
     out

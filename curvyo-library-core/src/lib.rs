@@ -71,7 +71,7 @@ pub use request::{
     READY_ADDRESS, READY_HOST, READY_STITCH_FONTS_ADDRESS, Request, SourceKind, base_address,
     host_of, is_ready, is_ready_stitch_fonts,
 };
-pub use safety_notice::{Hazard, MAX_HAZARDS, MAX_LINE_CHARS, Notice, notice, shows};
+pub use safety_notice::{Hazard, Notice, notice, shows};
 pub use search::{
     MAX_QUERY_CHARS, Scratch, SearchIndex, WEIGHT_ALIAS, WEIGHT_CATEGORY, WEIGHT_KEYWORD,
     WEIGHT_NAME, WEIGHT_RELATED, WEIGHT_SOURCE, WEIGHT_TAG, Weight, Why,

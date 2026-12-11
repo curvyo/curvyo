@@ -38,6 +38,7 @@ mod ocr_pool_glue;
 mod pairing_glue;
 pub mod safety_notices;
 mod scan_job;
+pub mod service_tasks;
 mod session;
 mod trace_analysis_glue;
 mod trace_fit_glue;
@@ -204,8 +205,6 @@ mod wasm_select_bar;
 mod wasm_select_bar_arc;
 #[cfg(target_arch = "wasm32")]
 mod wasm_select_tool;
-#[cfg(target_arch = "wasm32")]
-mod wasm_service;
 #[cfg(target_arch = "wasm32")]
 mod wasm_shape_tools;
 #[cfg(target_arch = "wasm32")]

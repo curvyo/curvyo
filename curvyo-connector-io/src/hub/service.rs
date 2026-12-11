@@ -41,7 +41,13 @@ fn now_stamp() -> String {
 fn refusal(error: &ServiceError) -> Message {
     let code = match error {
         ServiceError::Unknown(_) => ErrorCode::UnknownTask,
-        _ => ErrorCode::Malformed,
+        // No call carries a file: `Format` and `Duplicate` come only from a restart.
+        ServiceError::Name
+        | ServiceError::Interval
+        | ServiceError::TooMany
+        | ServiceError::NoId
+        | ServiceError::Duplicate(_)
+        | ServiceError::Format(_) => ErrorCode::Malformed,
     };
     Message::Error {
         code,
@@ -107,6 +113,20 @@ impl Inner {
     }
 }
 
+impl Inner {
+    /// Before the store freezes (an exit or reset that stops a job): the run so far is added and
+    /// written now, as the frozen store would drop the count its end brings.
+    pub(super) fn service_flush(&mut self, at: Duration) {
+        let Some(seconds) = self.service.clock.checkpoint(at) else {
+            return;
+        };
+        if seconds > 0 && !self.service.list.tasks().is_empty() {
+            self.service.list.add_run(seconds);
+            self.service_changed(at);
+        }
+    }
+}
+
 impl Hub {
     /// The tasks as the answer to `GetServiceTasks`, and the receiver of every change after.
     pub fn subscribe_service(&self) -> (Message, Receiver<Message>) {
@@ -143,7 +163,7 @@ impl Hub {
                 name,
                 interval_tenths,
             } => {
-                let id = crate::job_send::new_job_id().map_err(|_| ServiceError::TooMany)?;
+                let id = crate::job_send::new_job_id().map_err(|_| ServiceError::NoId)?;
                 list.add(id, &name, interval_tenths, &now_stamp())?;
                 let name = list.tasks().last().map(|t| t.name.clone()).unwrap_or(name);
                 AdminEvent::ServiceAdded {

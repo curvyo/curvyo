@@ -2,12 +2,12 @@
 //! `ux-notes.md` 30.1 to 30.3): the field names the front end sends for them and the history step
 //! each one is.
 
-use curvyo_cnc_core::{OperationSettings, Tool};
+use curvyo_cnc_core::{MAX_PASSES, OperationSettings, Tool};
 
 /// The numbers `s` with the pass edit `field` (after its `pass` prefix) applied with `text`, and
 /// the step it is: `_add` (Add pass), `_delete` with the pass index as text (Delete pass),
 /// `_move` with "index:to" (Move pass), `.<index>.name` (Rename pass) or `.<index>.<field>`
-/// (Edit pass).
+/// (Edit pass). Add pass at [`MAX_PASSES`] passes is refused.
 ///
 /// # Errors
 /// The field message of a value out of its range; an empty message for an edit that does not
@@ -21,6 +21,8 @@ pub(super) fn pass_edit(
 ) -> Result<(OperationSettings, &'static str), String> {
     let index = |t: &str| t.trim().parse::<usize>().map_err(|_| String::new());
     match field {
+        // At the cap nothing is added and no step is made.
+        "_add" if s.passes.len() + 1 >= MAX_PASSES => Err(String::new()),
         "_add" => Ok((s.add_pass(), "Add pass")),
         "_delete" => s
             .delete_pass(index(text)?)

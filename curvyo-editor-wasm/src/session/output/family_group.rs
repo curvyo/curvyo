@@ -58,6 +58,25 @@ fn check(value: &Value) -> CheckView {
             text,
         };
     }
+    // `0161` UX 30.4: "Pocket 1, Floor cuts into ..." names its pass, the button to its row.
+    if let Some((name, operation)) = value["pass"]["name"]
+        .as_str()
+        .zip(serde_json::from_value::<NodeId>(value["pass"]["operation"].clone()).ok())
+        && let Some(at) = text.find(&format!(", {name}")).map(|at| at + 2)
+    {
+        return CheckView {
+            severity: "warn",
+            before: text[..at].to_owned(),
+            button: name.to_owned(),
+            after: text[at + name.len()..].to_owned(),
+            count: 1,
+            target: CheckTargetView::Operations {
+                ids: vec![operation],
+                focus: None,
+            },
+            text,
+        };
+    }
     let (before, button, after) = if items.is_empty() {
         (text.clone(), String::new(), String::new())
     } else {

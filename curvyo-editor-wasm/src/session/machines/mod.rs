@@ -10,7 +10,6 @@ mod heads;
 mod hidden;
 #[cfg(test)]
 mod hidden_tests;
-pub(crate) mod service;
 #[cfg(test)]
 mod tests;
 mod undo;

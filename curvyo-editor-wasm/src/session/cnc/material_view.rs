@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use super::super::Session;
 use super::CncPage;
 use super::material_library::CncMaterialLibrary;
-use super::view_json::grouped;
+use super::view_text::grouped;
 
 /// The tool the result lines name (criterion 5, UX D2): the tool of the page's first CNC
 /// operation, else the first tool of the page's list.

@@ -68,6 +68,10 @@ amendment notes to ADR 0038 §2 and ADR 0039 §1 and §5. There is no crate, dep
   For co-editors it is a last-writer-wins register like any page-machine key.
 - **`format_version`: one bump at the final PR** (ADR 0065 §4's reason: an older build would drop
   both keys on a field edit). A build before it refuses the file (ADR 0004 §9).
+- **As built (H1, H2).** Record format 10; project format 110, shared with 0161 slice 15. The copy
+  writes `heads`/`active_head` only when the copy has heads; the record always writes `heads`.
+  A head's Max feed takes 1 to 24,000 mm/min as criterion 2 says (UX 1.4's chip); the reader still
+  keeps any stored `FeedRate`, so nothing is refused on open.
   - **Migration:** none. An older file opens with no heads and is not rewritten (criterion 10).
 - **Goldens** in `curvyo-document-core/tests/fixtures/`:
   - `laser_heads_v<N>.curvyo`: three heads, the second one active;

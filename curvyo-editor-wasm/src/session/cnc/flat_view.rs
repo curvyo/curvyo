@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::CncPage;
 use super::job::CncJobView;
-use super::view_json::plural;
+use super::view_text::plural;
 
 /// Lines 2 and 3 of a row of `kind`, `None` for the four built kinds.
 pub(super) fn flat_lines(

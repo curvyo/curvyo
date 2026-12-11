@@ -1187,30 +1187,29 @@ impl DocumentVersion {
 /// read. A V-carve's `go_deeper` (slice 12) shipped under 108 and is not part of this number.
 /// Goldens (in `curvyo-editor-wasm`): `cnc_page_v109.curvyo`, `cnc_page_damaged_v109.curvyo`.
 ///
-/// Version 110 (`specs/qg91-machine-heads` slice 1, `adrs.md` H2; **the number is the next free
-/// one at merge**): a laser page's `mfg_profile` may hold `heads` (one atomic list of
-/// `{ id, name, optical_power_w?, max_feed_mm_per_min? }`, at most 16, written only when not empty)
-/// and `active_head` (a head id, written only with heads, absent is the first head); the label
-/// `pick_head` is a step. A build that stops at 109 rewrites the whole `mfg_profile` map from its
-/// type on a field edit and would drop both keys silently (ADR 0065 §4), so this build's files are
-/// refused there by version; a file of 109 or lower opens with no heads and exports byte for byte
-/// as before, and nothing is written on open. A head that does not read is skipped or reads its
-/// value empty and is counted, an `active_head` that names no head reads as the first; nothing is
-/// rewritten on read. Goldens (in `curvyo-document-core`): `laser_heads_v110.curvyo`,
-/// `laser_heads_damaged_v110.curvyo`.
+/// Version 110 (`specs/qg91-machine-heads` slice 1, `adrs.md` H2): a laser page's `mfg_profile` may
+/// hold `heads` (one atomic list of `{ id, name, optical_power_w?, max_feed_mm_per_min? }`, at most
+/// 16, written only when not empty) and `active_head` (a head id, written only with heads, absent
+/// is the first head); the label `pick_head` is a step. A build that stops at 109 rewrites the
+/// whole `mfg_profile` map from its type on a field edit and would drop both keys silently (ADR
+/// 0065 §4), so this build's files are refused there by version; a file of 109 or lower opens with
+/// no heads and exports byte for byte as before, and nothing is written on open. A head that does
+/// not read is skipped or reads its value empty and is counted, an `active_head` that names no head
+/// reads as the first; nothing is rewritten on read. Goldens (in `curvyo-document-core`):
+/// `laser_heads_v110.curvyo`, `laser_heads_damaged_v110.curvyo`.
 ///
-/// The same version 110 (still unreleased) holds `specs/0161-cnc-output` slice 15 (criteria 151
-/// and 156, `adrs.md` CN57): a CNC Pocket's `op_options` hold `pass_name` (1 to 40 characters),
+/// The same version 110 (still unreleased) holds `specs/0161-cnc-output` slice 15 (criteria 151 and
+/// 156, `adrs.md` CN57): a CNC Pocket's `op_options` hold `pass_name` (1 to 40 characters),
 /// `pass_kind` (`clear` or `edge`) and `passes`, one atomic list of passes 2 to n, `[]` on a
-/// one-pass Pocket, each entry `{ name, tool, kind, depth_mm, offset_mm, step_down_mm, the
-/// clearing keys of 109, leave_mm, feed_mm_min, plunge_mm_min }` with every key of its kind (an
-/// `edge` entry has no `depth_mm`; a typed value is a number, one that follows the tool `null`);
-/// a Pocket's `op_settings` may hold a typed `step_down_mm`. All three keys are written on every
-/// Pocket. The keys are opaque here and read by the CNC extension (`PocketPass`). A build that
-/// stops at 109 would run only pass 1, so this build's files are refused there by version; a file
-/// of 109 or lower opens with one pass per Pocket and exports byte for byte as before, and nothing
-/// is written on open. A missing key reads as one pass, a damaged value as the pass it copies with
-/// a notice; nothing is rewritten on read. Goldens (in `curvyo-editor-wasm`):
+/// one-pass Pocket (at most 15, so 16 passes), each entry `{ name, tool, kind, depth_mm, offset_mm,
+/// step_down_mm, the clearing keys of 109, leave_mm, feed_mm_min, plunge_mm_min }` with every key
+/// of its kind (an `edge` entry has no `depth_mm`; a typed value is a number, one that follows the
+/// tool `null`); a Pocket's `op_settings` may hold a typed `step_down_mm`. All three keys are
+/// written on every Pocket. The keys are opaque here and read by the CNC extension (`PocketPass`).
+/// A build that stops at 109 would run only pass 1, so this build's files are refused there by
+/// version; a file of 109 or lower opens with one pass per Pocket and exports byte for byte as
+/// before, and nothing is written on open. A missing key reads as one pass, a damaged value as the
+/// pass it copies with a notice; nothing is rewritten on read. Goldens (in `curvyo-editor-wasm`):
 /// `cnc_page_v110.curvyo`, `cnc_page_damaged_v110.curvyo`.
 pub const CURRENT_FORMAT_VERSION: u32 = 110;
 

@@ -81,6 +81,8 @@ pub fn grouped_order(units: &[(usize, usize, &str)], stored: &[String]) -> Vec<u
             }
         }
     }
+    // Every tool is ranked and each operation's smallest step is always ready: all units run.
+    debug_assert_eq!(order.len(), units.len());
     order
 }
 

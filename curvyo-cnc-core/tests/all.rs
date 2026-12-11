@@ -7,6 +7,8 @@
 
 #[path = "acceptance_0161_slice13_tester.rs"]
 mod acceptance_0161_slice13_tester;
+#[path = "acceptance_0161_slice15_tester.rs"]
+mod acceptance_0161_slice15_tester;
 #[path = "acceptance_0161_tester.rs"]
 mod acceptance_0161_tester;
 #[path = "acceptance_bn46_tester.rs"]
