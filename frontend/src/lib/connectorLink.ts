@@ -412,6 +412,11 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
       readError: answer.kind === "connected" || answer.kind === "maintenance" ? null : answer.error,
       maintenance: answer.kind === "maintenance",
     });
+    if (answer.kind !== "connected") {
+      // Nothing answers (or maintenance mode): the tasks are no longer live; their last values
+      // stay for "Last seen" (`specs/zxzg-machine-maintenance` UX 5).
+      patch(profileId, { service: { ...get(profileId).service, live: false } });
+    }
     if (answer.kind === "connected") {
       const session: Session | null =
         answer.role && answer.clientName

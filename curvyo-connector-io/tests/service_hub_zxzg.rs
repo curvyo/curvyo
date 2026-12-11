@@ -349,3 +349,22 @@ fn a_run_in_progress_is_written_once_a_minute() {
     let counted = stored["tasks"][0]["counted"].as_u64().unwrap();
     assert!((115..=125).contains(&counted), "two checkpoints: {counted}");
 }
+
+#[test]
+fn a_stop_for_exit_writes_the_run_so_far() {
+    let dir = tempfile::tempdir().unwrap();
+    let t0 = Instant::now();
+    let hub = hub(&dir, t0, None);
+    add_task(&hub, "Clean lens", 100, t0);
+    submit(&hub, 1, JobKind::Job, &long_job(), t0);
+    start(&hub, 1, t0);
+    advance(&hub, t0, 1, 50);
+    assert!(hub.stop_for_exit(t0 + secs(50)).is_some());
+    let file = std::fs::read_to_string(dir.path().join("service.json")).unwrap();
+    let stored: serde_json::Value = serde_json::from_str(&file).unwrap();
+    let counted = stored["tasks"][0]["counted"].as_u64().unwrap();
+    assert!(
+        (49..=51).contains(&counted),
+        "the 50 s before the exit: {counted}"
+    );
+}

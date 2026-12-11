@@ -10,7 +10,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 pub use clock::RunClock;
-pub use stored::{STORED_FORMAT, StoredService};
+pub use stored::StoredService;
 pub use wire::ServiceEntry;
 
 /// The most tasks one connector keeps.
@@ -39,6 +39,12 @@ pub enum ServiceError {
     /// No task has this id.
     #[error("No task has this id.")]
     Unknown(Uuid),
+    /// The stored file holds this task id twice.
+    #[error("service.json holds task {0} twice.")]
+    Duplicate(Uuid),
+    /// No random task id could be made.
+    #[error("No task id could be made; try again.")]
+    NoId,
     /// The stored file is of a format this version does not read.
     #[error("service.json has format {0}, this version reads 1.")]
     Format(u32),

@@ -66,7 +66,10 @@ impl Hub {
         }
         let name = inner.job_name.clone();
         // The job is written as interrupted at its line, then the list stays as it is.
-        inner.sync_store(self.at(now), true);
+        let at = self.at(now);
+        inner.sync_store(at, true);
+        // The job time so far: the Stop's count after the freeze would not be written.
+        inner.service_flush(at);
         inner.store.flush();
         inner.frozen = true;
         self.apply(

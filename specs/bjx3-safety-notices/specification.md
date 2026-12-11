@@ -1,6 +1,6 @@
 # Safety notices: a short checklist in the side panel before a machine starts, confirmed once, hidden when the maker says so
 
-Status: Ready (2026-12-09; Fragen hrfc B, 0mzd A and zbq9 B answered, zbq9 by the customer 2026-12-10; architect notes `adrs.md` and UX notes `ux-notes.md` exist; every open Frage has a default)
+Status: Slice 1 Done (PR #666); slices 2 to 4 Ready (2026-12-09; Fragen hrfc B, 0mzd A and zbq9 B answered, zbq9 by the customer 2026-12-10; architect notes `adrs.md` and UX notes `ux-notes.md` exist; every open Frage has a default)
 Priority: Should
 Origin: Customer, 2026-12-09 (translated): "Safety notices: shown smartly before starting, concisely, in the side panel; one must confirm them there, until one ticks that one does not want to see the warning any more." He supplied two German example texts (laser, CNC milling) and wrote: "The texts are only examples; they should be so clear that one can read them as a checklist and get the most important points at a glance. They must be in English as long as we have no i18n." Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 

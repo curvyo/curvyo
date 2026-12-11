@@ -118,12 +118,12 @@ export function SafetyChecklist({
         Don't show this again
       </label>
       <div className="mt-2 flex gap-2">
-        <Button icon={X} ref={cancel} className="min-w-[76px]" onClick={(event) => onCancel(event.detail > 0)}>
+        <Button icon={X} ref={cancel} className="shrink-0" onClick={(event) => onCancel(event.detail > 0)}>
           Cancel
         </Button>
         <button
           type="button"
-          className="flex h-7 min-w-[160px] shrink-0 items-center justify-center rounded-[5px] border border-[var(--armed-accent)] bg-white px-3 text-xs text-[var(--armed-accent)] outline-none hover:bg-[var(--armed-accent)] hover:text-white focus-visible:bg-[var(--armed-accent)] focus-visible:text-white focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] focus-visible:ring-offset-1 active:bg-[var(--armed-accent)] active:text-white pointer-coarse:h-9"
+          className="flex h-7 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-[5px] border border-[var(--armed-accent)] bg-white px-3 text-xs text-[var(--armed-accent)] outline-none hover:bg-[var(--armed-accent)] hover:text-white focus-visible:bg-[var(--armed-accent)] focus-visible:text-white focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] focus-visible:ring-offset-1 active:bg-[var(--armed-accent)] active:text-white pointer-coarse:h-9"
           onKeyDown={(event) => {
             if (ignoredKey(event.key, event.repeat)) event.preventDefault();
           }}

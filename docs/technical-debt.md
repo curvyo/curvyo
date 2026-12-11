@@ -3358,15 +3358,20 @@ in `curvyo-cnc-core`. **Resolution:** `libm` in `Vec2::length` and flatten (re-b
 whose bytes move), then a guard in cnc-core (a `clippy.toml` `disallowed-methods` list for the std
 float functions, or a test that greps the crate's sources).
 
-## Three CNC session files over 500 lines (`0161` slices 13 and 14, 2026-12-09)
+## A CNC session file over 500 lines (`0161` slices 13 and 14, 2026-12-09)
 
-`curvyo-editor-wasm/src/session/cnc/view_json.rs` (747 lines, 668 on main),
-`curvyo-editor-wasm/src/session/cnc/effect.rs` (617, 560 on main) and
-`curvyo-cnc-core/src/operation_options.rs` (560, 585 on main) are over the ~500 lines of CLAUDE.md
-§5; slices 13 and 14 added the Pocket's fields, line 3 and the drawn plunge points and offset
-outline. **Resolution:** split `view_json.rs` by operation kind in slice 15 (its passes add more
-rows); `effect.rs` into the cut's build and its drawing; `operation_options.rs` by kind, when one of
-them is next touched.
+`curvyo-editor-wasm/src/session/cnc/effect.rs` (653 lines, 560 on main) is over the ~500 lines of
+CLAUDE.md §5; slices 13 and 14 added the drawn plunge points and offset outline. `view_json.rs` was
+split by responsibility in slice 15 (`view_text.rs`, `view_rows.rs`, `view_checks.rs`) and
+`operation_options.rs` lost its writing to `operation_options_write.rs`. **Resolution:** split
+`effect.rs` into the cut's build and its drawing when it is next touched.
+
+## Bare `f64` depths in a Pocket pass's unit (`0161` slice 15, CN58, 2026-12-11)
+
+`curvyo-cnc-core::PassUnit` holds `top_mm` and `bottom_mm` as bare `f64` against CLAUDE.md §5 (units
+are newtypes): a unit's top is 0 or an Edge pass's corner (`depth - r_b`) and needs no range of its
+own, and `Depth` starts at 0.1 mm. **Resolution:** a `DepthMm` newtype that admits 0 (or `Length`)
+for both, when the units next change.
 
 ## An Adaptive Pocket rebuilds on the main thread (`0161` slice 13, criterion 146, 2026-12-09)
 
@@ -3388,4 +3393,15 @@ on the cleared cells for links within a few tool diameters, measured against the
 
 ## Two modules over 500 lines after bn46 (2026-12-09)
 
-`curvyo-editor-wasm/src/session/cnc/job.rs` (555) and `curvyo-render-core/src/operation_symbol.rs` (1006) are over 500 lines after bn46 (2026-12-09); split them when next touched.
+`curvyo-editor-wasm/src/session/cnc/job.rs` (588 after `0161` slice 15) and
+`curvyo-render-core/src/operation_symbol.rs` (1006) are over 500 lines after bn46 (2026-12-09);
+split them when next touched.
+
+## Two files over 500 lines after the maintenance and heads stories (2026-12-11)
+
+`curvyo-connector-core/src/message.rs` (707 lines; `specs/zxzg-machine-maintenance` added the six
+task messages) and `curvyo-laser-core/src/machine_profile_copy.rs` (691; `specs/qg91-machine-heads`
+added `heads` and `active_head`) are over the ~500 lines of CLAUDE.md §5. **Resolution:** move the
+message enum's payload types (`ControllerInfo`, `ControllerSettings`, `Progress`, `ListEntry`) into
+their own module, and the copy's heads reading and writing into `machine_profile_heads.rs`, when
+each is next touched.

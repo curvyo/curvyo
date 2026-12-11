@@ -22,7 +22,7 @@ fn notices() -> Value {
         .collect()
 }
 
-/// [`notices`] as one JSON string; fetches nothing.
+/// `notices` as one JSON string; fetches nothing.
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen)]
 #[must_use]
 pub fn safety_notices_json() -> String {

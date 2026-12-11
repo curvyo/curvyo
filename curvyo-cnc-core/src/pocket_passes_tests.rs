@@ -153,3 +153,23 @@ fn c151_delete_and_move_work_by_index() {
     assert_eq!(s.move_pass(0, 0), None);
     assert_eq!(s.move_pass(3, 0), None);
 }
+
+#[test]
+fn c151_a_pocket_holds_at_most_sixteen_passes() {
+    let mut s = pocket();
+    for _ in 0..20 {
+        s = s.add_pass();
+    }
+    assert_eq!(s.pass_list().len(), MAX_PASSES);
+    assert_eq!(s.add_pass(), s, "Add pass at the cap changes nothing");
+    // A file with more: the first 15 stored entries are read, the rest is one damaged value.
+    let mut options = s.options();
+    let entry = options["passes"][0].clone();
+    let list = options["passes"].as_array_mut().unwrap();
+    list.extend([entry.clone(), entry]);
+    let (back, damaged) =
+        OperationSettings::read(OpKind::Pocket, &options, &s.settings(), &tools(), 60.0);
+    assert_eq!(back.pass_list().len(), MAX_PASSES);
+    assert_eq!(damaged, 1);
+    assert_eq!(read(&s).1, 0, "exactly sixteen is no damage");
+}

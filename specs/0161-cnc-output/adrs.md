@@ -1056,6 +1056,16 @@ one of FreeCAD's Adaptive2d; the code is our own, on our raster and offsets.
 - **Test** (criterion 153's example). The height map's profile equals the quarter circle of 3 mm
   within 0.05 mm, with a step scallop of 0, and the floor is flat within 0.02 mm. With an 8 mm
   ball the round is 4 mm, and the reserved band follows the tool.
+- **Amended (CN57, CN58 as built, 2026-12-11).**
+  - Pass 1's name and kind are `pass_name`/`pass_kind` in the Pocket's `op_options`, always
+    written; pass 1's typed step-down is `op_settings.step_down_mm`, written only when typed. A
+    one-pass Pocket differs from 109 only by `pass_name`, `pass_kind` and `passes: []`.
+  - The corner reserve is two units split at floor + r_b, each with its own equal levels.
+  - A lone Edge pass runs. Without Group by tool, items run in stacking order.
+  - The band is that of the largest-area unit.
+  - The Edge contour is on its own Offset minus r_b: `offset(offset(outline, E), -r_b)`; an
+    earlier pass's lower unit runs at Offset `min(offset, E) - r_b`.
+  - At most 16 passes.
 
 **CN59. Budgets** (criteria 146 and 157, release, thread CPU time).
 - **Confirmed:**

@@ -159,6 +159,15 @@ dependency; criteria 2 to 9).
 - Concurrent edits are serialised by the hub, and the last write per task wins.
 - Co-editors of a project see nothing of it unless they are paired to the connector.
 
+## As built 2026-12-11
+
+- There is no `rights.rs`: Add, Edit and Remove are `Kind::OwnerList` in `access.rs`.
+- The tool-change hold is `State::Paused` (`zero.rs` `on_change_held`); nothing extra counts it
+  out.
+- Each call is answered with `ServiceTasks` to its sender and pushed to the subscribers.
+- A bad name or interval is `Malformed`; names refuse control characters.
+- Shown tenths round half up; due compares exact seconds.
+
 ## Slice order
 
 1. **Slice 1, the first one the customer can try end to end** (criteria 1 to 15; one PR). The

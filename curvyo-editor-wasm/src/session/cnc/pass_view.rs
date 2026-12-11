@@ -48,7 +48,7 @@ fn picks(page: &CncPage, s: &OperationSettings) -> Vec<Value> {
             let line2 = if s.pass_kind == PassKind::Edge {
                 format!("R {}", number(t.radius_mm()))
             } else {
-                super::view_json::tool_line(t)
+                super::view_text::tool_line(t)
             };
             json!({"id": t.id, "name": t.name(), "line2": line2, "kind": t.kind.key()})
         })
@@ -142,16 +142,18 @@ pub(super) fn pass_checks(page: &CncPage, out: &mut Vec<Value>) {
         }
         let (s, _) = page.settings_of(op);
         let passes = page.passes_of(&s);
-        let mut warn = |text: String| {
-            out.push(json!({"severity": "warn", "text": text, "items": [], "operation": op.id.full_id()}));
+        // UX 30.4: the pass name is the line's button, which opens the operation's row.
+        let mut warn = |text: String, pass: &str| {
+            out.push(json!({"severity": "warn", "text": text, "items": [], "operation": op.id.full_id(), "pass": {"name": pass, "operation": op.id}}));
         };
         for (p, tool) in &passes {
             if p.pass_kind == PassKind::Edge && tool.kind != ToolKind::Ball {
-                warn(needs_ball_text(&op.name, &p.pass_name));
+                warn(needs_ball_text(&op.name, &p.pass_name), &p.pass_name);
             }
         }
         for (index, r) in into_edge(&passes, s.depth) {
-            warn(into_edge_text(&op.name, &passes[index].0.pass_name, r));
+            let name = &passes[index].0.pass_name;
+            warn(into_edge_text(&op.name, name, r), name);
         }
     }
 }

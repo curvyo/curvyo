@@ -109,6 +109,7 @@ export function pocketParts({ values, field, direction, onEdit, onReturnFocus }:
             onEdit={onEdit}
             onReturnFocus={onReturnFocus}
             clearFields={(v, edit, depth) => clearFields(v, edit, depth, false)}
+            offsetField={(v, edit) => field(OFFSET, v, undefined, edit)}
             passField={passField}
           />
         </>

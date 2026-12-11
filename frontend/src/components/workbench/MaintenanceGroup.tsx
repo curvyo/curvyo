@@ -93,6 +93,7 @@ export function MaintenanceGroup({
   const { view } = useServiceView(row.id, address, address !== "");
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [focusInterval, setFocusInterval] = useState<string | null>(null);
+  const [addFailed, setAddFailed] = useState(false);
   const nextKey = useRef(0);
   const picks = JSON.parse(service_picks_json(family)) as { name: string; tenths: number }[];
   const rows: PickRow[] = [
@@ -101,6 +102,7 @@ export function MaintenanceGroup({
   ];
   const add = async (name: string, tenths: number) => {
     const done = await send(row.id, address, { kind: "add", name, intervalTenths: tenths });
+    setAddFailed(!done.ok);
     return done.ok ? (done.tasks[done.tasks.length - 1]?.task_id ?? null) : null;
   };
   const pick = async (id: string) => {
@@ -184,6 +186,7 @@ export function MaintenanceGroup({
               }}
             />
           ))}
+          {addFailed ? <Failure /> : null}
         </div>
       ) : null}
     </section>
@@ -203,8 +206,28 @@ function PlainTask({ task }: { task: ServiceTask }) {
   );
 }
 
-/** Mark done: one press, no arming, no notice; the busy symbol after 150 ms. */
-function DoneButton({ row, address, task }: { row: MachineRow; address: string; task: ServiceTask }) {
+/** A failed call: the connector was not reached and nothing changed (UX notes 3.3). */
+function Failure() {
+  return (
+    <p role="alert" className="text-xs text-[var(--field-invalid)]">
+      {FAILED}
+    </p>
+  );
+}
+
+/** Mark done: one press, no arming, no notice; the busy symbol after 150 ms. With `onResult` the
+ * caller shows a failure under its block; without, the failure shows under the button. */
+function DoneButton({
+  row,
+  address,
+  task,
+  onResult,
+}: {
+  row: MachineRow;
+  address: string;
+  task: ServiceTask;
+  onResult?: (ok: boolean) => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const timer = useRef<number | undefined>(undefined);
@@ -225,6 +248,7 @@ function DoneButton({ row, address, task }: { row: MachineRow; address: string; 
             window.clearTimeout(timer.current);
             setBusy(false);
             setFailed(!done.ok);
+            onResult?.(done.ok);
           });
         }}
       >
@@ -233,11 +257,7 @@ function DoneButton({ row, address, task }: { row: MachineRow; address: string; 
       <span id={lineId} className="sr-only">
         {`${task.due ? "Due, " : ""}${counterLine(task)}`}
       </span>
-      {failed ? (
-        <p role="alert" className="text-xs text-[var(--field-invalid)]">
-          {FAILED}
-        </p>
-      ) : null}
+      {failed && onResult === undefined ? <Failure /> : null}
     </>
   );
 }
@@ -260,6 +280,8 @@ function TaskBlock({
   const armed = arm.armed === key;
   const [nameError, setNameError] = useState("");
   const [intervalError, setIntervalError] = useState("");
+  const [failed, setFailed] = useState(false);
+  const result = (ok: boolean) => setFailed(!ok);
   const interval = intervalHours(task.interval_tenths);
   const edit = (name: string, intervalText: string, field: "name" | "interval") => {
     const checked = check(name, intervalText);
@@ -273,7 +295,9 @@ function TaskBlock({
     }
     if (checked.name === undefined || checked.tenths === undefined) return "unchanged";
     if (checked.name === task.name && checked.tenths === task.interval_tenths) return "unchanged";
-    void send(row.id, address, { kind: "edit", taskId: task.task_id, name: checked.name, intervalTenths: checked.tenths });
+    void send(row.id, address, { kind: "edit", taskId: task.task_id, name: checked.name, intervalTenths: checked.tenths }).then((done) =>
+      result(done.ok),
+    );
     return "committed";
   };
   return (
@@ -281,6 +305,7 @@ function TaskBlock({
       <div className="flex items-start gap-1">
         <EntryField
           label="Name"
+          prefix="Name"
           shown={task.name}
           mixed={false}
           width={196}
@@ -299,7 +324,7 @@ function TaskBlock({
             tabIndex={-1}
             onClick={() =>
               arm.press(key, `Press again to delete ${task.name}.`, () => {
-                void send(row.id, address, { kind: "remove", taskId: task.task_id });
+                void send(row.id, address, { kind: "remove", taskId: task.task_id }).then((done) => result(done.ok));
                 return `${task.name} deleted.`;
               })
             }
@@ -310,6 +335,9 @@ function TaskBlock({
       </div>
       <div className="flex items-start gap-1">
         <EntryField
+          // A prepared pick's block mounts before it is marked: the key remounts the field so it
+          // takes the focus (UX notes 3.2).
+          key={focusInterval ? "focus" : "rest"}
           label="Interval, hours"
           prefix="Interval"
           suffix="h"
@@ -317,19 +345,21 @@ function TaskBlock({
           mixed={false}
           width={112}
           inputMode="decimal"
+          messageFromLeft
           autoFocus={focusInterval}
           onSubmit={(text) => edit(task.name, text, "interval")}
           messages={{ interval: intervalError }}
           onReturnFocus={() => {}}
           commitOnBlur
         />
-        <DoneButton row={row} address={address} task={task} />
+        <DoneButton row={row} address={address} task={task} onResult={result} />
       </div>
       <p className="flex items-center gap-1 text-xs tabular-nums text-[var(--toolbar-icon)]">
         {task.due ? <DuePill text="Due" /> : null}
         <span className={task.due ? "text-[var(--field-invalid)]" : ""}>{counterText(task)}</span>
         <span className="truncate text-[var(--panel-muted-fg)]">{counterLine(task).slice(counterText(task).length)}</span>
       </p>
+      {failed ? <Failure /> : null}
     </div>
   );
 }
@@ -373,6 +403,7 @@ function DraftBlock({
       <div className="flex items-start gap-1">
         <EntryField
           label="Name"
+          prefix="Name"
           shown={draft.name}
           mixed={false}
           width={196}
@@ -401,6 +432,7 @@ function DraftBlock({
         mixed={false}
         width={112}
         inputMode="decimal"
+        messageFromLeft
         onSubmit={(text) => submit({ ...draft, interval: text }, "interval")}
         messages={{ interval: intervalError }}
         onReturnFocus={() => {}}

@@ -405,8 +405,8 @@ machine and `curvyoctl reset` says "maintenance tasks" in its line. `admin.log` 
 `service-added`, `service-edited`, `service-removed` and `service-done`. The counter adds the time
 a job spent in `Running` (a pause, a tool-change hold, Frame, Jog, Home and Go to point count
 nothing; a stop, a failure, an alarm and a lost controller count what ran). Nothing goes into the
-`.curvyo` file or a record: the project format (109) and `CONFIG_FORMAT` (3) do not change, and the
-app keeps only the last known state per connector in its local storage. No new crate, no new
+`.curvyo` file or a record: this feature changes neither the project format nor `CONFIG_FORMAT` (3),
+and the app keeps only the last known state per connector in its local storage. No new crate, no new
 dependency. Details: `specs/zxzg-machine-maintenance/adrs.md` MM1 to MM7.
 
 ## Reader's note, 2026-12-01

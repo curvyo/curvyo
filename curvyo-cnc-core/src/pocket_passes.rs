@@ -14,6 +14,9 @@ use crate::units::{Depth, FeedMmMin, StepDown};
 /// The longest pass name, in characters (UX 30.2).
 pub const MAX_PASS_NAME_CHARS: usize = 40;
 
+/// The most passes a Pocket holds, pass 1 included: its stored `passes` hold at most 15.
+pub const MAX_PASSES: usize = 16;
+
 /// The names new passes get, in order; then "Pass 4", "Pass 5" and so on (UX 30.2).
 const PASS_NAMES: [&str; 3] = ["Rough", "Floor", "Edge"];
 
@@ -157,25 +160,34 @@ impl PocketPass {
                     .is_some()
             });
         }
-        let optional =
-            |v: &Value, read: &dyn Fn(f64) -> bool| v.is_null() || v.as_f64().is_some_and(read);
-        take("step_down_mm", &mut |v| {
-            optional(v, &|n| StepDown::new(n).is_some())
-                .then(|| out.step_down = v.as_f64().and_then(StepDown::new))
-                .is_some()
-        });
-        take("feed_mm_min", &mut |v| {
-            optional(v, &|n| FeedMmMin::new(n).is_some())
-                .then(|| out.feed = v.as_f64().and_then(FeedMmMin::new))
-                .is_some()
-        });
-        take("plunge_mm_min", &mut |v| {
-            optional(v, &|n| FeedMmMin::new(n).is_some())
-                .then(|| out.plunge = v.as_f64().and_then(FeedMmMin::new))
-                .is_some()
-        });
+        let typed_damage = out.read_typed(map);
         let pocket_damage = out.pocket.read(map);
-        (out, damaged + pocket_damage)
+        (out, damaged + typed_damage + pocket_damage)
+    }
+
+    /// Reads the typed step-down and feeds of the stored entry `map` (`null` follows the tool);
+    /// how many were damaged (each keeps its value).
+    fn read_typed(&mut self, map: &Map<String, Value>) -> usize {
+        let mut damaged = 0;
+        let mut take = |key: &str, ok: &dyn Fn(f64) -> bool| -> Option<Option<f64>> {
+            let v = map.get(key)?;
+            if v.is_null() {
+                return Some(None);
+            }
+            let n = v.as_f64().filter(|n| ok(*n));
+            damaged += usize::from(n.is_none());
+            n.map(Some)
+        };
+        if let Some(v) = take("step_down_mm", &|n| StepDown::new(n).is_some()) {
+            self.step_down = v.and_then(StepDown::new);
+        }
+        if let Some(v) = take("feed_mm_min", &|n| FeedMmMin::new(n).is_some()) {
+            self.feed = v.and_then(FeedMmMin::new);
+        }
+        if let Some(v) = take("plunge_mm_min", &|n| FeedMmMin::new(n).is_some()) {
+            self.plunge = v.and_then(FeedMmMin::new);
+        }
+        damaged
     }
 
     /// The pass with `field` (`name`, `tool`, `kind`, `depth_mm`, `step_down_mm`,
@@ -207,29 +219,16 @@ impl PocketPass {
                 .map(Some)
                 .ok_or_else(|| format!("{name} is 1 to 50,000 mm/min."))
         };
-        let ball = |id: &str| tools.iter().any(|t| t.id == id && t.kind == ToolKind::Ball);
         match field {
             "name" => out.name = name_of(&text).ok_or("Name is 1 to 40 characters.")?,
-            "kind" => {
-                out.kind = PassKind::parse(&text).ok_or_else(String::new)?;
-                if out.kind == PassKind::Edge
-                    && !ball(&out.tool)
-                    && let Some(first) = tools.iter().find(|t| t.kind == ToolKind::Ball)
-                {
-                    out.tool.clone_from(&first.id);
-                }
-            }
+            "kind" => out.set_kind(&text, tools)?,
             "tool" => {
                 let takes = |t: &&Tool| match self.kind {
                     PassKind::Edge => t.kind == ToolKind::Ball,
                     PassKind::Clear => OpKind::Pocket.takes(t.kind),
                 };
-                let tool = tools
-                    .iter()
-                    .filter(takes)
-                    .find(|t| t.id == text)
-                    .ok_or_else(String::new)?;
-                out.tool.clone_from(&tool.id);
+                let tool = tools.iter().filter(takes).find(|t| t.id == text);
+                out.tool.clone_from(&tool.ok_or_else(String::new)?.id);
             }
             "depth_mm" => {
                 out.depth = number
@@ -250,6 +249,22 @@ impl PocketPass {
             _ => return Err(String::new()),
         }
         Ok(out)
+    }
+
+    /// Sets the kind stored as `key`; switched to Edge, a tool that is no ball end mill becomes
+    /// the page's first ball end mill, if there is one (permit over refuse, Proposal).
+    fn set_kind(&mut self, key: &str, tools: &[Tool]) -> Result<(), String> {
+        self.kind = PassKind::parse(key).ok_or_else(String::new)?;
+        let ball = tools
+            .iter()
+            .any(|t| t.id == self.tool && t.kind == ToolKind::Ball);
+        if self.kind == PassKind::Edge
+            && !ball
+            && let Some(first) = tools.iter().find(|t| t.kind == ToolKind::Ball)
+        {
+            self.tool.clone_from(&first.id);
+        }
+        Ok(())
     }
 
     /// The radius an Edge pass rounds with: its tool's, when that is a ball end mill on the
@@ -323,7 +338,8 @@ impl OperationSettings {
     }
 
     /// Reads a Pocket's pass 1 name and kind and its `passes` from `options` on a page of
-    /// `tools`; how many values were damaged (a missing key reads as one pass, CN57).
+    /// `tools`; how many values were damaged (a missing key reads as one pass, CN57; entries past
+    /// [`MAX_PASSES`] are dropped and count as one).
     pub(crate) fn read_passes(&mut self, options: &Map<String, Value>, tools: &[Tool]) -> usize {
         let mut damaged = 0;
         if let Some(v) = options.get("pass_name") {
@@ -345,8 +361,8 @@ impl OperationSettings {
             return damaged + 1;
         };
         let mut base = self.first_pass();
-        let mut passes = Vec::with_capacity(entries.len());
-        for (i, entry) in entries.iter().enumerate() {
+        let mut passes = Vec::with_capacity(entries.len().min(MAX_PASSES - 1));
+        for (i, entry) in entries.iter().take(MAX_PASSES - 1).enumerate() {
             base.name = pass_name(i + 1);
             let (pass, bad) = PocketPass::read(entry, &base, tools, self.depth);
             damaged += bad;
@@ -354,7 +370,7 @@ impl OperationSettings {
             passes.push(pass);
         }
         self.passes = passes;
-        damaged
+        damaged + usize::from(entries.len() >= MAX_PASSES)
     }
 
     /// Writes a Pocket's pass 1 name and kind and its `passes` into `map` (always, CN56).
@@ -365,10 +381,13 @@ impl OperationSettings {
     }
 
     /// The numbers with a copy of the last pass added, named by its place (criterion 151,
-    /// "Add pass").
+    /// "Add pass"); unchanged at [`MAX_PASSES`] passes.
     #[must_use]
     pub fn add_pass(&self) -> Self {
         let mut list = self.pass_list();
+        if list.len() >= MAX_PASSES {
+            return self.clone();
+        }
         // invariant: the list holds pass 1
         let mut copy = list[list.len() - 1].clone();
         copy.name = pass_name(list.len());

@@ -59,7 +59,7 @@ pub fn item_loops(
             loops
         }
         OpKind::Pocket if settings.unit.is_some_and(|u| u.edge) => {
-            edge_item(outlines, tool.radius_mm())
+            edge_item(outlines, settings.pocket.offset.get(), tool.radius_mm())
         }
         OpKind::Pocket => pocket_item(
             outlines,

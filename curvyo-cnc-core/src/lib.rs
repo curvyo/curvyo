@@ -38,6 +38,7 @@ mod material_starters;
 mod operation;
 mod operation_options;
 mod operation_options_read;
+mod operation_options_write;
 mod operation_passes;
 mod pocket;
 mod pocket_options;
@@ -112,7 +113,7 @@ pub use pocket::{PocketRings, clear_band, pocket_band, pocket_rings};
 pub use pocket_options::{
     DEFAULT_ENGAGEMENT_PCT, DEFAULT_SPACING_PCT, DEFAULT_STEP_OVER_PCT, PocketOptions,
 };
-pub use pocket_passes::{MAX_PASS_NAME_CHARS, PassKind, PocketPass, pass_name};
+pub use pocket_passes::{MAX_PASS_NAME_CHARS, MAX_PASSES, PassKind, PocketPass, pass_name};
 pub use pocket_units::{
     PassOperation, PassUnit, edge_item, into_edge, pass_operations, pass_units,
 };

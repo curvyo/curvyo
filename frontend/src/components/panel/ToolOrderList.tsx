@@ -108,8 +108,11 @@ export function ToolOrderList({
               <span className="text-[var(--toolbar-icon)]">
                 <CncToolGlyph kind={kind} />
               </span>
-              <span className="truncate text-[var(--toolbar-icon)]">{row.name}</span>
-              <span className="shrink-0 text-[var(--panel-muted-fg)]">· {row.text.split(" · ")[1] ?? ""}</span>
+              {/* The tool's name stays whole; the count line gives way (`0161` UX 30.4). */}
+              <span className="shrink-0 text-[var(--toolbar-icon)]">{row.name}</span>
+              <span className="min-w-0 truncate text-[var(--panel-muted-fg)]" title={row.text.split(" · ")[1] ?? ""}>
+                · {row.text.split(" · ")[1] ?? ""}
+              </span>
             </div>
           );
         })}

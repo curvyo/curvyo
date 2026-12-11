@@ -147,6 +147,9 @@ fn c152_c154_c155_the_passes_export_with_a_tool_change_and_the_readout_names_the
     let text = readout["text"].as_str().unwrap();
     assert!(text.ends_with(" · Pocket 1, Edge"), "{text}");
     assert_eq!(v["total"]["runs"], "Runs 1 operation, 1 item.");
+    // N59: the total counts step-down levels, never "passes" next to the tool passes.
+    let lengths = v["total"]["lengths"].as_str().unwrap();
+    assert!(lengths.ends_with(" levels"), "{lengths}");
 }
 
 #[test]
@@ -175,6 +178,41 @@ fn c153_n65_an_edge_pass_without_a_ball_and_a_floor_after_the_edge_warn() {
         texts(&s)
     );
     assert_eq!(view(&s)["exportAllowed"], true, "warned, never refused");
+}
+
+#[test]
+fn ux30_4_the_pass_name_of_a_pass_check_is_its_button() {
+    let (mut s, id, ball) = pocket();
+    three(&mut s, id, &ball);
+    assert_eq!(s.edit_cnc_setting(id, "pass_move", "1:2"), Ok(true));
+    let checks = serde_json::to_value(s.output_group_view().unwrap()).unwrap()["checks"].clone();
+    let check = checks
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["text"] == "Pocket 1, Floor cuts into the 3 mm edge radius.")
+        .unwrap()
+        .clone();
+    assert_eq!(check["before"], "Pocket 1, ");
+    assert_eq!(check["button"], "Floor");
+    assert_eq!(check["after"], " cuts into the 3 mm edge radius.");
+    assert_eq!(check["target"]["kind"], "operations");
+    assert_eq!(check["target"]["ids"], serde_json::json!([id]));
+}
+
+#[test]
+fn c151_add_pass_at_sixteen_passes_adds_nothing_and_makes_no_step() {
+    let (mut s, id, _) = pocket();
+    for _ in 1..curvyo_cnc_core::MAX_PASSES {
+        assert_eq!(s.edit_cnc_setting(id, "pass_add", ""), Ok(true));
+    }
+    s.edit_cnc_setting(id, "pass.1.name", "Last").unwrap();
+    assert_ne!(s.edit_cnc_setting(id, "pass_add", ""), Ok(true));
+    assert_eq!(
+        row(&s, id)["numbers"]["passList"].as_array().unwrap().len(),
+        16
+    );
+    assert_eq!(undo_name(&mut s), "Rename pass");
 }
 
 #[test]

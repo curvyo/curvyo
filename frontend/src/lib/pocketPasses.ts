@@ -43,3 +43,30 @@ export function pocketPassesOf(value: unknown): PocketPass[] {
         : [],
     }));
 }
+
+/**
+ * The page's own ids of a Pocket's passes, by list position (the file has none, `0161` CN57):
+ * they follow a move, a delete and an add, so a row's key, fold and focus stay with its pass.
+ * `next` makes a fresh id.
+ */
+export function passIdsAfter(
+  ids: readonly number[],
+  edit: { kind: "move"; from: number; to: number } | { kind: "delete"; at: number },
+): number[] {
+  const out = [...ids];
+  if (edit.kind === "move") {
+    const [moved] = out.splice(edit.from, 1);
+    if (moved !== undefined) out.splice(edit.to, 0, moved);
+  } else {
+    out.splice(edit.at, 1);
+  }
+  return out;
+}
+
+/** `ids` fitted to `count` passes: kept as they are when the count matches, new ids appended for
+ * added passes, the tail dropped for removed ones (an undo or another device). */
+export function passIdsFor(ids: readonly number[], count: number, next: () => number): number[] {
+  if (ids.length === count) return [...ids];
+  if (ids.length > count) return ids.slice(0, count);
+  return [...ids, ...Array.from({ length: count - ids.length }, next)];
+}

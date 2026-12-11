@@ -7,7 +7,8 @@ import { ToolPick } from "@/components/panel/ToolPick";
 import { Button } from "@/components/ui/button";
 import { GLYPH } from "@/components/ui/looks";
 import { CncToolGlyph, type ToolKind } from "@/components/workbench/cncTabParts";
-import type { PocketPass } from "@/lib/pocketPasses";
+import { ARM_ZONE, useDeleteArm } from "@/hooks/useDeleteArm";
+import { type PocketPass, passIdsAfter, passIdsFor } from "@/lib/pocketPasses";
 
 const KINDS = [
   { id: "clear", label: "Clear", tooltip: "Clear", content: "Clear" },
@@ -15,6 +16,9 @@ const KINDS = [
 ];
 const TOOL_KINDS: readonly string[] = ["flat", "ball", "v_bit", "drill"];
 const MUTED = "text-[12px] text-[var(--panel-muted-fg)]";
+/** The source of the page's own pass ids (a key, never stored). */
+let passIdSeq = 0;
+const fresh = () => passIdSeq++;
 
 export interface PocketPassesProps {
   passes: PocketPass[];
@@ -26,6 +30,8 @@ export interface PocketPassesProps {
    * committing through `edit`; `depth` goes after the Offset.
    */
   clearFields: (values: Record<string, unknown>, edit: (key: string, text: string) => string, depth: ReactNode) => ReactNode;
+  /** An Edge radius pass's Offset field committing through `edit` (CN58: its contour is on its own Offset). */
+  offsetField: (values: Record<string, unknown>, edit: (key: string, text: string) => string) => ReactNode;
   /** A number field of a pass committing through `edit`, with the typed line under it. */
   passField: (key: "depth_mm" | "step_down_mm" | "feed_mm_min" | "plunge_mm_min", values: Record<string, unknown>, edit: (key: string, text: string) => string) => ReactNode;
 }
@@ -36,44 +42,69 @@ export interface PocketPassesProps {
  * detail and the armed trash; Alt+Up / Alt+Down or a drag moves a pass; + Pass copies the last.
  * An unfolded pass shows its kind strip, its tool and its fields (UX 30.3).
  */
-export function PocketPasses({ passes, onEdit, onReturnFocus, clearFields, passField }: PocketPassesProps) {
+export function PocketPasses({ passes, onEdit, onReturnFocus, clearFields, offsetField, passField }: PocketPassesProps) {
+  // The page's own ids of the passes by position: key, fold and focus follow a moved pass.
+  const [ids, setIds] = useState<number[]>(() => passes.map(fresh));
+  const shown = passIdsFor(ids, passes.length, fresh);
+  if (shown.length !== ids.length) setIds(shown);
   // Open state per session; a new pass opens (UX 30.2).
-  const [open, setOpen] = useState<Set<number>>(() => new Set([passes.length - 1]));
-  const [armed, setArmed] = useState<number | null>(null);
+  const [open, setOpen] = useState<Set<number>>(() => new Set(ids.slice(-1)));
   const [renaming, setRenaming] = useState<number | null>(null);
   const [drop, setDrop] = useState<number | null>(null);
+  // The pass whose chevron takes the focus after the next render (a move, the end of a rename).
+  const focusId = useRef<number | null>(null);
+  const setFocusId = (id: number) => {
+    focusId.current = id;
+  };
   const dragged = useRef<number | null>(null);
+  const chevrons = useRef(new Map<number, HTMLButtonElement>());
+  // The pass trash arms as every trash of the tab does: Escape, a press elsewhere, focus leaving
+  // the row or 4.5 s disarm it (`specs/0081`).
+  const arm = useDeleteArm();
   const count = useRef(passes.length);
   useEffect(() => {
-    if (passes.length > count.current) setOpen((o) => new Set(o).add(passes.length - 1));
+    const last = shown[shown.length - 1];
+    if (passes.length > count.current && last !== undefined) setOpen((o) => new Set(o).add(last));
     count.current = passes.length;
-  }, [passes.length]);
-  const toggle = (index: number) =>
+  }, [passes.length, shown]);
+  useEffect(() => {
+    if (focusId.current === null) return;
+    chevrons.current.get(focusId.current)?.focus();
+    focusId.current = null;
+  });
+  const toggle = (id: number) =>
     setOpen((o) => {
       const next = new Set(o);
-      if (!next.delete(index)) next.add(index);
+      if (!next.delete(id)) next.add(id);
       return next;
     });
   const move = (from: number, to: number) => {
     if (to < 0 || to >= passes.length || to === from) return;
-    onEdit("pass_move", `${from}:${to}`);
+    const moved = shown[from];
+    if (onEdit("pass_move", `${from}:${to}`) !== "") return;
+    setIds(passIdsAfter(shown, { kind: "move", from, to }));
+    if (moved !== undefined) setFocusId(moved);
   };
   return (
     <div className="flex flex-col gap-1">
       <p className="text-[11px] font-semibold text-[var(--panel-muted-fg)]">Passes</p>
-      <div role="list" aria-label="Passes" className="flex flex-col gap-1">
-        {passes.map((pass) => {
+      <div role="list" aria-label="Passes" className="flex flex-col gap-2">
+        {passes.map((pass, position) => {
           const at = pass.index;
+          const id = shown[position] ?? at;
+          const target = `pass:${id}`;
+          const armed = arm.armed === target;
           const edit = (key: string, text: string) => onEdit(`pass.${at}.${key}`, text);
-          const isOpen = open.has(at);
+          const isOpen = open.has(id);
           const kind = (TOOL_KINDS.includes(pass.toolKind) ? pass.toolKind : "flat") as ToolKind;
           const typed = pass.numbers.stepDownTyped === true || pass.numbers.feedTyped === true || pass.numbers.plungeTyped === true;
           return (
             <div
-              key={at}
+              key={id}
               role="listitem"
               aria-label={pass.name}
-              className={`relative flex flex-col gap-2 rounded-[5px] ${armed === at ? "bg-[var(--destructive-soft)]" : ""}`}
+              {...{ [ARM_ZONE]: target }}
+              className={`relative flex flex-col gap-2 rounded-[5px] ${armed ? "bg-[var(--destructive-soft)]" : ""}`}
               onKeyDown={(event) => {
                 if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
                   event.preventDefault();
@@ -95,8 +126,8 @@ export function PocketPasses({ passes, onEdit, onReturnFocus, clearFields, passF
             >
               {drop === at ? <span aria-hidden className="absolute inset-x-0 top-0 h-0.5 bg-[var(--editor-accent)]" /> : null}
               <div
-                className="flex h-7 cursor-grab items-center gap-1"
-                draggable={renaming !== at}
+                className="flex cursor-grab flex-col"
+                draggable={renaming !== id}
                 onDragStart={(event) => {
                   dragged.current = at;
                   event.dataTransfer.effectAllowed = "move";
@@ -106,68 +137,76 @@ export function PocketPasses({ passes, onEdit, onReturnFocus, clearFields, passF
                   setDrop(null);
                 }}
               >
-                <button
-                  type="button"
-                  aria-expanded={isOpen}
-                  aria-label={isOpen ? `Fold ${pass.name}` : `Unfold ${pass.name}`}
-                  onClick={() => toggle(at)}
-                  onKeyDown={(event) => {
-                    if (event.key === "F2") {
-                      event.preventDefault();
-                      setRenaming(at);
-                    }
-                  }}
-                  className="flex h-7 w-6 shrink-0 items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)]"
-                >
-                  {isOpen ? <ChevronDown {...GLYPH} aria-hidden /> : <ChevronRight {...GLYPH} aria-hidden />}
-                </button>
-                <span className="text-[var(--toolbar-icon)]">
-                  <CncToolGlyph kind={kind} />
-                </span>
-                {renaming === at ? (
-                  <RenameField
-                    name={pass.name}
-                    onDone={(name) => {
-                      setRenaming(null);
-                      if (name !== null && name !== pass.name) edit("name", name);
+                <div className="flex h-7 items-center gap-1">
+                  <button
+                    type="button"
+                    ref={(el) => {
+                      if (el) chevrons.current.set(id, el);
+                      else chevrons.current.delete(id);
                     }}
-                  />
-                ) : (
-                  <span className="min-w-0 truncate text-[14px] text-[var(--toolbar-icon)]" onDoubleClick={() => setRenaming(at)}>
-                    {pass.name}
-                  </span>
-                )}
-                <span className={`min-w-0 flex-1 truncate ${MUTED}`} title={pass.detail}>
-                  {pass.detail}
-                </span>
-                {passes.length > 1 ? (
-                  <RowTrash
-                    target={`pass-${at}`}
-                    armed={armed === at}
-                    label={armed === at ? `Press again to delete pass ${pass.name}.` : `Delete pass ${pass.name}`}
-                    tip={armed === at ? `Press again to delete pass ${pass.name}.` : "Delete"}
-                    onPress={() => {
-                      if (armed === at) {
-                        setArmed(null);
-                        onEdit("pass_delete", String(at));
-                      } else {
-                        setArmed(at);
+                    aria-expanded={isOpen}
+                    aria-label={isOpen ? `Fold ${pass.name}` : `Unfold ${pass.name}`}
+                    onClick={() => toggle(id)}
+                    onKeyDown={(event) => {
+                      if (event.key === "F2") {
+                        event.preventDefault();
+                        setRenaming(id);
                       }
                     }}
-                  />
-                ) : null}
+                    className="flex h-7 w-6 shrink-0 items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)]"
+                  >
+                    {isOpen ? <ChevronDown {...GLYPH} aria-hidden /> : <ChevronRight {...GLYPH} aria-hidden />}
+                  </button>
+                  <span className="text-[var(--toolbar-icon)]">
+                    <CncToolGlyph kind={kind} />
+                  </span>
+                  {renaming === id ? (
+                    <RenameField
+                      name={pass.name}
+                      onDone={(name) => {
+                        setRenaming(null);
+                        if (name !== null && name !== pass.name) edit("name", name);
+                        // Enter, Escape or leaving returns the focus to the row's chevron.
+                        setFocusId(id);
+                      }}
+                    />
+                  ) : (
+                    <span className="min-w-0 flex-1 truncate text-[14px] text-[var(--toolbar-icon)]" onDoubleClick={() => setRenaming(id)}>
+                      {pass.name}
+                    </span>
+                  )}
+                  {passes.length > 1 ? (
+                    <RowTrash
+                      target={target}
+                      armed={armed}
+                      label={armed ? `Press again to delete pass ${pass.name}.` : `Delete pass ${pass.name}`}
+                      tip={armed ? `Press again to delete pass ${pass.name}.` : "Delete"}
+                      onPress={() =>
+                        arm.press(target, `Press again to delete pass ${pass.name}.`, () => {
+                          if (onEdit("pass_delete", String(at)) === "") setIds(passIdsAfter(shown, { kind: "delete", at: position }));
+                          return `Pass ${pass.name} deleted.`;
+                        })
+                      }
+                    />
+                  ) : null}
+                </div>
+                {/* The detail on its own line, whole: "Flat 3.175 mm · −0.5 mm" (UX 30.2). */}
+                <p className={`pl-7 ${MUTED}`}>{pass.detail}</p>
               </div>
               {isOpen ? (
-                <div className="flex flex-col gap-2">
-                  <PresetStrip label="Pass kind" cells={KINDS} value={pass.kind} onPress={(id) => edit("kind", id)} onReturnFocus={onReturnFocus} width="w-[228px]" />
-                  <ToolPick tools={pass.tools} value={pass.tool} onPick={(id) => edit("tool", id)} onReturnFocus={onReturnFocus} />
+                <div className="flex flex-col gap-2 pb-1">
+                  <PresetStrip label="Pass kind" cells={KINDS} value={pass.kind} onPress={(k) => edit("kind", k)} onReturnFocus={onReturnFocus} width="w-[228px]" />
+                  <ToolPick tools={pass.tools} value={pass.tool} onPick={(t) => edit("tool", t)} onReturnFocus={onReturnFocus} />
                   {pass.kind === "edge" ? (
-                    pass.edgeLine === null ? null : (
-                      <div className="flex flex-col">
-                        <p className={MUTED}>{pass.edgeLine}</p>
-                        <p className={MUTED}>{pass.edgeDepth}</p>
-                      </div>
-                    )
+                    <>
+                      {offsetField(pass.numbers, edit)}
+                      {pass.edgeLine === null ? null : (
+                        <div className="flex flex-col">
+                          <p className={MUTED}>{pass.edgeLine}</p>
+                          <p className={MUTED}>{pass.edgeDepth}</p>
+                        </div>
+                      )}
+                    </>
                   ) : (
                     clearFields(pass.numbers, edit, pass.depthOwn ? passField("depth_mm", { ...pass.numbers, maxDepth: pass.maxDepth }, edit) : null)
                   )}
@@ -185,6 +224,9 @@ export function PocketPasses({ passes, onEdit, onReturnFocus, clearFields, passF
           );
         })}
       </div>
+      <span role="status" className="sr-only">
+        {arm.status}
+      </span>
       <Button icon={Plus} className="w-[228px]" onClick={() => onEdit("pass_add", "")}>
         Pass
       </Button>

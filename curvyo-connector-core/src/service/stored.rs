@@ -30,8 +30,9 @@ impl ServiceList {
     /// Rebuilds the list from a stored file.
     ///
     /// # Errors
-    /// [`ServiceError::Format`] for another format; [`ServiceError::Name`] or
-    /// [`ServiceError::TooMany`] for a file that breaks the rules (the caller keeps it as damaged).
+    /// [`ServiceError::Format`] for another format; [`ServiceError::Name`],
+    /// [`ServiceError::TooMany`] or [`ServiceError::Duplicate`] for a file that breaks the rules
+    /// (the caller keeps it as damaged).
     pub fn restore(stored: StoredService) -> Result<Self, ServiceError> {
         if stored.format != STORED_FORMAT {
             return Err(ServiceError::Format(stored.format));
@@ -39,8 +40,11 @@ impl ServiceList {
         if stored.tasks.len() > MAX_TASKS {
             return Err(ServiceError::TooMany);
         }
-        for task in &stored.tasks {
+        for (i, task) in stored.tasks.iter().enumerate() {
             check_name(&task.name)?;
+            if stored.tasks[..i].iter().any(|t| t.task_id == task.task_id) {
+                return Err(ServiceError::Duplicate(task.task_id));
+            }
         }
         Ok(Self::from_tasks(stored.tasks))
     }
@@ -81,5 +85,20 @@ mod tests {
             .replace("\"name\":\"\"", "\"name\":\"A\"")
             .replace("\"interval\":10", "\"interval\":0");
         assert!(serde_json::from_str::<StoredService>(&zero).is_err());
+    }
+
+    #[test]
+    fn a_file_with_one_task_id_twice_is_refused() {
+        let mut list = ServiceList::default();
+        list.add(Uuid::from_u128(1), "Clean lens", 100, "t")
+            .unwrap();
+        list.add(Uuid::from_u128(2), "Clean mirrors", 100, "t")
+            .unwrap();
+        let mut stored = list.stored();
+        stored.tasks[1].task_id = Uuid::from_u128(1);
+        assert_eq!(
+            ServiceList::restore(stored),
+            Err(ServiceError::Duplicate(Uuid::from_u128(1)))
+        );
     }
 }

@@ -9,6 +9,10 @@ use crate::machine_profile::{FeedRate, ProfileValues, is_valid_name};
 /// The most heads one machine holds (the work areas' bound).
 pub const MAX_HEADS: usize = 16;
 
+/// The highest Max feed a head takes, mm/min (`specs/qg91-machine-heads` criterion 2); the
+/// effective limit is capped at the machine's Max feed anyway.
+const MAX_HEAD_FEED: u64 = 24_000;
+
 /// A head's optical power in whole tenths of a watt, 0.1 to 1,000 W: stored as entered, never
 /// guessed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -87,8 +91,8 @@ pub enum HeadError {
     /// The power lies outside 0.1 to 1,000 W.
     #[error("Power is 0.1 to 1,000 W.")]
     Power,
-    /// The feed lies outside the feed rate's range.
-    #[error("Max feed is 1 to 100,000 mm/min.")]
+    /// The feed lies outside 1 to 24,000 mm/min.
+    #[error("Max feed is 1 to 24,000 mm/min.")]
     Feed,
     /// The machine holds [`MAX_HEADS`] heads already.
     #[error("A machine has at most 16 heads.")]
@@ -128,7 +132,8 @@ impl Head {
         self.max_feed = typed
             .map(|feed| {
                 let rounded = feed.round();
-                if !(f64::from(FeedRate::MIN)..=f64::from(FeedRate::MAX)).contains(&rounded) {
+                #[allow(clippy::cast_precision_loss)] // invariant: 24,000 is exact in f64
+                if !(f64::from(FeedRate::MIN)..=MAX_HEAD_FEED as f64).contains(&rounded) {
                     return Err(HeadError::Feed);
                 }
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // in range
@@ -343,15 +348,15 @@ mod tests {
         assert_eq!(h.set_feed(Some(18_000.0)), Ok(()));
         assert_eq!(h.max_feed, FeedRate::new(18_000));
         assert_eq!(h.set_feed(Some(1.0)), Ok(()));
-        assert_eq!(h.set_feed(Some(100_000.0)), Ok(()));
-        for bad in [0.0, 100_001.0, -1.0, f64::NAN] {
+        assert_eq!(h.set_feed(Some(24_000.0)), Ok(()));
+        for bad in [0.0, 24_001.0, 30_000.0, -1.0, f64::NAN] {
             assert_eq!(h.set_feed(Some(bad)), Err(HeadError::Feed), "{bad}");
         }
-        assert_eq!(h.max_feed, FeedRate::new(100_000));
+        assert_eq!(h.max_feed, FeedRate::new(24_000));
         assert_eq!(h.set_feed(None), Ok(()));
         assert_eq!(h.max_feed, None);
         let text = HeadError::Feed.to_string();
-        assert!(text.contains(&crate::grouped(FeedRate::MAX.into())));
+        assert!(text.contains(&crate::grouped(MAX_HEAD_FEED)));
     }
 
     #[test]

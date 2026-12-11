@@ -1,19 +1,19 @@
-//! The words and rules of the Maintenance section (`specs/zxzg-machine-maintenance` criteria 2
-//! and 15): the prepared tasks of a family and the check of a typed name and interval, on the
-//! connector's own rules so the field marking and the connector agree.
+//! The words and rules of the Maintenance section for the front end
+//! (`specs/zxzg-machine-maintenance` criteria 2 and 15): the prepared tasks of a family and the
+//! check of a typed name and interval, on the connector's own rules so the field marking and the
+//! connector agree.
 
-// Only the wasm exports (`wasm_service.rs`) call these; the tests do natively.
-#![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-
-use curvyo_connector_core::{MAX_TENTHS, MIN_TENTHS, ServiceError, check_service_name};
+use curvyo_connector_core::{
+    MAX_SERVICE_NAME, MAX_TENTHS, MIN_TENTHS, ServiceError, check_service_name,
+};
 use serde::Serialize;
 
 /// One prepared task: its name and its interval in tenths of an hour. The numbers are the
 /// product owner's guesses, shown as editable defaults, never as manufacturer data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub(crate) struct Pick {
-    pub(crate) name: &'static str,
-    pub(crate) tenths: u32,
+struct Pick {
+    name: &'static str,
+    tenths: u32,
 }
 
 const LASER: [Pick; 4] = [
@@ -35,20 +35,28 @@ const LASER: [Pick; 4] = [
     },
 ];
 
-pub(crate) fn picks(family: &str) -> &'static [Pick] {
+fn picks(family: &str) -> &'static [Pick] {
     match family {
         "laser" => &LASER,
         _ => &[],
     }
 }
 
-/// The interval typed as hours ("10", "0.5", "1,000") in tenths of an hour; `None` when it is
-/// not a number with at most one decimal.
-pub(crate) fn tenths_of(text: &str) -> Option<u64> {
-    let clean: String = text
-        .chars()
-        .filter(|c| !c.is_whitespace() && *c != ',')
-        .collect();
+/// The interval typed as hours ("10", "0.5", "1,000", "0,5") in tenths of an hour; `None` when it
+/// is not a number with at most one decimal. A lone comma without a dot that is not followed by
+/// exactly three digits is a decimal comma (permit over refuse).
+fn tenths_of(text: &str) -> Option<u64> {
+    let mut clean: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    let decimal_comma = !clean.contains('.')
+        && clean.matches(',').count() == 1
+        && clean
+            .split_once(',')
+            .is_some_and(|(_, after)| after.len() != 3);
+    clean = if decimal_comma {
+        clean.replace(',', ".")
+    } else {
+        clean.replace(',', "")
+    };
     let (whole, fraction) = clean.split_once('.').unwrap_or((clean.as_str(), ""));
     let digits = |s: &str| s.chars().all(|c| c.is_ascii_digit());
     if whole.is_empty() && fraction.is_empty()
@@ -73,18 +81,18 @@ pub(crate) fn tenths_of(text: &str) -> Option<u64> {
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
-pub(crate) struct Checked {
+struct Checked {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) name: Option<String>,
+    name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) tenths: Option<u32>,
+    tenths: Option<u32>,
     #[serde(rename = "nameError", skip_serializing_if = "Option::is_none")]
-    pub(crate) name_error: Option<String>,
+    name_error: Option<String>,
     #[serde(rename = "intervalError", skip_serializing_if = "Option::is_none")]
-    pub(crate) interval_error: Option<String>,
+    interval_error: Option<String>,
 }
 
-pub(crate) fn check(name: &str, interval: &str) -> Checked {
+fn check(name: &str, interval: &str) -> Checked {
     let name = check_service_name(name);
     let tenths = tenths_of(interval)
         .and_then(|t| u32::try_from(t).ok())
@@ -95,6 +103,29 @@ pub(crate) fn check(name: &str, interval: &str) -> Checked {
         name_error: name.err().map(|e: ServiceError| e.to_string()),
         interval_error: tenths.is_none().then(|| ServiceError::Interval.to_string()),
     }
+}
+
+/// The prepared tasks of the section key `family` (`laser`, `plotter`, ...) as a JSON array of
+/// `{ name, tenths }`; empty for a family without any yet.
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen)]
+#[must_use]
+pub fn service_picks_json(family: &str) -> String {
+    serde_json::to_string(picks(family)).unwrap_or_else(|_| "[]".to_owned())
+}
+
+/// Checks a typed name and interval (hours): `{ name, tenths }` when both are valid, otherwise
+/// `nameError` and `intervalError` with the words of the chips.
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen)]
+#[must_use]
+pub fn service_check_json(name: &str, interval: &str) -> String {
+    serde_json::to_string(&check(name, interval)).unwrap_or_default()
+}
+
+/// The longest task name, for the field's `maxlength`.
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen)]
+#[must_use]
+pub fn service_name_limit() -> usize {
+    MAX_SERVICE_NAME
 }
 
 #[cfg(test)]
@@ -126,6 +157,11 @@ mod tests {
         assert_eq!(tenths_of("abc"), None);
         assert_eq!(tenths_of(""), None);
         assert_eq!(tenths_of("-3"), None);
+        // A decimal comma reads as a decimal, never as 5 h.
+        assert_eq!(tenths_of("0,5"), Some(5));
+        assert_eq!(tenths_of("1,5"), Some(15));
+        assert_eq!(tenths_of("1,000"), Some(10_000));
+        assert_eq!(tenths_of("0,05"), None);
     }
 
     #[test]

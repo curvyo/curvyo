@@ -43,6 +43,8 @@ to 7, 9, 11).
     responsibility lines of Frage 0mzd;
   - `notice(Family) -> Option<&'static Notice>`. It returns `Some` for Laser in slice 1, Cnc in
     slice 3, and `None` for Cutter and Embroidery until slice 4.
+- **Amended (as built).** `Hazard { word, text }`; `Notice` gains `heading`. Shape test: at most 8
+  hazards, each line (word included) at most 70 characters; the (version, sha256) pin stays.
 - **Rule:** `shows(family, ticked: Option<u32>) -> bool`. It is true when the family has a notice
   and `ticked` is not its current `version`, so an older tick never hides a newer text (Frage
   gnxz A).

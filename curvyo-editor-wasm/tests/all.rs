@@ -396,6 +396,8 @@ mod acceptance_shape_center_tester;
 mod acceptance_unified_editing;
 #[path = "acceptance_unified_editing_pr2.rs"]
 mod acceptance_unified_editing_pr2;
+#[path = "acceptance_zxzg_tester.rs"]
+mod acceptance_zxzg_tester;
 #[path = "advanced_selection.rs"]
 mod advanced_selection;
 #[path = "boolean_command.rs"]

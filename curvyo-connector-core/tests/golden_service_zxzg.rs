@@ -6,7 +6,8 @@ mod common;
 
 use common::{fixture, job_id};
 use curvyo_connector_core::{
-    Done, ErrorCode, Message, Mode, Role, RunSeconds, ServiceEntry, admit, decode, encode,
+    Done, ErrorCode, Message, Mode, Role, RunSeconds, ServiceEntry, ServiceList, StoredService,
+    admit, decode, encode,
 };
 
 fn entry(name: &str, counted_s: u64, due: bool) -> ServiceEntry {
@@ -121,5 +122,39 @@ fn a_member_reads_and_marks_done_but_never_edits_the_tasks() {
             admit(Mode::Configured, None, &message),
             Err(ErrorCode::PairingRequired)
         );
+    }
+}
+
+#[test]
+fn service_json_reads_back_and_writes_the_same_bytes() {
+    let golden = fixture("service/service_v1.json");
+    let stored: StoredService = serde_json::from_str(&golden).unwrap();
+    let list = ServiceList::restore(stored).unwrap();
+    assert_eq!(list.tasks().len(), 2);
+    assert_eq!(
+        list.tasks()[1].last_done.as_ref().map(|d| d.counted),
+        Some(RunSeconds(37_800))
+    );
+    assert_eq!(
+        serde_json::to_string_pretty(&list.stored()).unwrap(),
+        golden
+    );
+}
+
+#[test]
+fn a_malformed_service_frame_is_malformed_not_unknown() {
+    for frame in [
+        r#"{"type":"GetServiceTasks","extra":1}"#,
+        r#"{"type":"AddServiceTask","name":"x"}"#,
+        r#"{"type":"EditServiceTask","task_id":"x"}"#,
+        r#"{"type":"RemoveServiceTask"}"#,
+        r#"{"type":"MarkServiceDone","task_id":7}"#,
+        r#"{"type":"ServiceTasks","tasks":3}"#,
+    ] {
+        match decode(frame) {
+            Err(curvyo_connector_core::CodecError::Malformed(_)) => {}
+            Ok(m) if frame.contains("extra") => assert_eq!(m, Message::GetServiceTasks),
+            other => panic!("{frame}: {other:?}"),
+        }
     }
 }

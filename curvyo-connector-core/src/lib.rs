@@ -75,9 +75,9 @@ pub use message::{
 pub use millimetres::Millimetres;
 pub use send_watch::{Resolution, SendWatch};
 pub use service::{
-    Done, MAX_NAME as MAX_SERVICE_NAME, MAX_TASKS as MAX_SERVICE_TASKS, MAX_TENTHS, MIN_TENTHS,
-    RunClock, RunSeconds, STORED_FORMAT as SERVICE_FORMAT, ServiceEntry, ServiceError,
-    ServiceInterval, ServiceList, ServiceTask, StoredService, check_name as check_service_name,
+    Done, MAX_NAME as MAX_SERVICE_NAME, MAX_TENTHS, MIN_TENTHS, RunClock, RunSeconds, ServiceEntry,
+    ServiceError, ServiceInterval, ServiceList, ServiceTask, StoredService,
+    check_name as check_service_name,
 };
 /// The id type of jobs and frames, so callers need no `uuid` dependency of their own.
 pub use uuid::Uuid;

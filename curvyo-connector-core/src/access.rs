@@ -61,9 +61,41 @@ fn kind(message: &Message) -> Kind {
         | Message::GetLog { .. }
         | Message::Reset { .. }
         | Message::Shutdown { .. } => Kind::OwnerCall,
-        // The job and control messages, `GetStatus`, `Unlock`, `Home` (a member's waits for an
-        // owner, `specs/0118` 37), `JogStop`, and the answers only a connector sends (the job machine refuses those as unexpected).
-        _ => Kind::Job,
+        // The job and control messages, `GetStatus`, `ReadSettings`, `Unlock`, `Home` (a member's
+        // waits for an owner, `specs/0118` 37), `JogStop`, the task reads and Mark done; and the
+        // answers only a connector sends (the job machine refuses those as unexpected).
+        Message::GetStatus
+        | Message::ReadSettings
+        | Message::SubmitJob { .. }
+        | Message::JobChunk { .. }
+        | Message::Start { .. }
+        | Message::Pause
+        | Message::Resume
+        | Message::Stop
+        | Message::Unlock
+        | Message::Home
+        | Message::JogStop
+        | Message::GetServiceTasks
+        | Message::MarkServiceDone { .. }
+        | Message::Welcome { .. }
+        | Message::Authenticated { .. }
+        | Message::Ports { .. }
+        | Message::ConfigApplied { .. }
+        | Message::Config { .. }
+        | Message::CodeIssued { .. }
+        | Message::Clients { .. }
+        | Message::ClientRevoked { .. }
+        | Message::LogLines { .. }
+        | Message::ResetDone
+        | Message::ShuttingDown
+        | Message::Paired { .. }
+        | Message::SettingsRead { .. }
+        | Message::JobAccepted { .. }
+        | Message::JobList { .. }
+        | Message::ServiceTasks { .. }
+        | Message::JobRejected { .. }
+        | Message::Status { .. }
+        | Message::Error { .. } => Kind::Job,
     }
 }
 
