@@ -808,7 +808,7 @@ Top to bottom (Value fields 18.6; each change one step "Edit settings"):
 | **Clearing** | always | strip "Rings" \| "Adaptive" \| "Plunge" (`PresetStrip` one row, 228 x 28, `role="radiogroup"` "Clearing"; arrows move and choose) (N57) |
 | Step-over | Rings; Plunge with Finish on | as built |
 | **Engagement** | Adaptive | 228, "%", bar 5 to 50; "Engagement is 5 to 50 %." |
-| **Spacing** + **Pattern** | Plunge | Spacing 112, "%", bar 50 to 100; Pattern strip "Grid" \| "Staggered" 112; "Spacing is 50 to 100 %." |
+| **Spacing** + **Pattern** | Plunge | Spacing 112, "%", bar 50 to 100; Pattern strip "Grid" \| "Staggered" on its own 228 line under Spacing (112 wrapped "Staggered": browser review 2026-12-11); "Spacing is 50 to 100 %." |
 | **Finish** | Plunge | `PanelSwitch` 28 px, on by default |
 | **Leave** | always | 228, "mm", bar 0 to 1; "Leave is 0 to 1.0 mm." |
 | Direction strip | Rings, Adaptive; Plunge with Finish on | as built |
