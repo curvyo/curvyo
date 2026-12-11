@@ -295,7 +295,7 @@ mod goldens {
             .unwrap();
         d.loro().commit();
         std::fs::write(
-            fixture("project_damaged_v109.curvyo"),
+            fixture("project_damaged_v110.curvyo"),
             crate::pack(&d, "0.1.0").unwrap(),
         )
         .unwrap();
@@ -354,7 +354,7 @@ mod goldens {
             .unwrap();
         d.loro().commit();
         std::fs::write(
-            fixture("thread_link_edge_v109.curvyo"),
+            fixture("thread_link_edge_v110.curvyo"),
             crate::pack(&d, "0.1.0").unwrap(),
         )
         .unwrap();

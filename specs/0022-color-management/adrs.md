@@ -83,7 +83,7 @@ Covered by the **addendum to ADR 54aq** (decisions 12 to 19), no new ADR. Criter
 Six new ADRs, all Proposed and accepted with the story PR; ADR 54aq gains a note naming the decisions they
 replace. Frage n5xp, 2hgb, 00d9, 2c4b, g9p3, f6mp and 57md are taken at their defaults (A, A, A, A, B, A, A).
 No new crate. One dependency made direct (`moxcms`, already in `Cargo.lock`). One project `format_version` bump
-(next free at merge, 109 today) for R5, R7 and R9 together.
+(next free at merge: 110 after 0161 took 109) for R5, R7 and R9 together.
 
 - [ADR 1v1w](../../docs/adr/1v1w-palette-store-as-gpl-text-with-curvyo-comment-lines.md): **new**, R1 to R3.
   `.gpl` store text with `# curvyo:` identity and entry lines, limits, strict store and tolerant import

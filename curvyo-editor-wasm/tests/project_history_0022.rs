@@ -1,6 +1,6 @@
 //! The project's colour history (`specs/0022-color-management` R5, criteria 59 to 63, ADR pbzb):
 //! recorded with the app history, saved in the file, outside undo, empty in an older project.
-//! `CURVYO_WRITE_FIXTURES=1` rewrites `colour_history_v109.curvyo`.
+//! `CURVYO_WRITE_FIXTURES=1` rewrites `colour_history_v110.curvyo`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
@@ -127,7 +127,7 @@ fn a_project_of_an_older_build_opens_with_an_empty_history_and_nothing_is_writte
 }
 
 #[test]
-fn the_v109_golden_reads_back_its_history() {
+fn the_v110_golden_reads_back_its_history() {
     let build = || {
         let mut s = selected();
         assert!(s.apply_colour_swatch(ColourSide::Fill, swatch("#112233FF")));
@@ -135,10 +135,10 @@ fn the_v109_golden_reads_back_its_history() {
         s.pack_for_save().unwrap()
     };
     if std::env::var_os("CURVYO_WRITE_FIXTURES").is_some() {
-        std::fs::write(fixture("colour_history_v109.curvyo"), build()).unwrap();
+        std::fs::write(fixture("colour_history_v110.curvyo"), build()).unwrap();
     }
-    let bytes = std::fs::read(fixture("colour_history_v109.curvyo")).unwrap();
-    assert_eq!(read_manifest(&bytes)["format_version"], 109);
+    let bytes = std::fs::read(fixture("colour_history_v110.curvyo")).unwrap();
+    assert_eq!(read_manifest(&bytes)["format_version"], 110);
     let s = Session::open(3, &bytes).unwrap();
     assert_eq!(s.project_colour_history(), ["#44556680", "#112233FF"]);
 }

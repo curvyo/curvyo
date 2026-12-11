@@ -362,12 +362,12 @@ fn applying_a_provided_entry_keeps_a_project_copy_that_outlives_a_disabled_exten
     assert_eq!(shown["entries"][0]["code"], "1147");
 }
 
-/// `CURVYO_WRITE_FIXTURES=1` rewrites `palette_copies_v109.curvyo`: a project with the copy of a
+/// `CURVYO_WRITE_FIXTURES=1` rewrites `palette_copies_v110.curvyo`: a project with the copy of a
 /// user palette and of a provided one.
 #[test]
-fn the_v109_golden_holds_a_user_and_a_provided_copy_and_a_damaged_one_is_skipped() {
+fn the_v110_golden_holds_a_user_and_a_provided_copy_and_a_damaged_one_is_skipped() {
     let path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/palette_copies_v109.curvyo");
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/palette_copies_v110.curvyo");
     if std::env::var_os("CURVYO_WRITE_FIXTURES").is_some() {
         let mut s = ready();
         s.set_palette_providers(&PROVIDERS);
@@ -462,7 +462,7 @@ fn a_noted_copy_never_overwrites_a_newer_copy_in_the_file() {
 #[test]
 fn a_damaged_copy_is_counted_and_a_good_one_still_shows() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../curvyo-document-core/tests/fixtures/project_damaged_v109.curvyo");
+        .join("../curvyo-document-core/tests/fixtures/project_damaged_v110.curvyo");
     let mut s = Session::open(9, &std::fs::read(path).unwrap()).unwrap();
     s.load_palettes(&[], &[], true, None);
     let view = blocks(&mut s);

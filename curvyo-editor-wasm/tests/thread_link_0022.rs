@@ -287,13 +287,13 @@ fn a_link_whose_palette_is_gone_keeps_its_maker_code_and_name() {
 }
 
 fn fixture() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/thread_link_v109.curvyo")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/thread_link_v110.curvyo")
 }
 
-/// `CURVYO_WRITE_FIXTURES=1` rewrites `thread_link_v109.curvyo`: one square whose fill and stroke
-/// carry a link, saved at format 109.
+/// `CURVYO_WRITE_FIXTURES=1` rewrites `thread_link_v110.curvyo`: one square whose fill and stroke
+/// carry a link, saved at format 110.
 #[test]
-fn the_v109_golden_keeps_its_links_and_a_stale_one_is_not_in_effect() {
+fn the_v110_golden_keeps_its_links_and_a_stale_one_is_not_in_effect() {
     if std::env::var_os("CURVYO_WRITE_FIXTURES").is_some() {
         let mut s = ready();
         assert!(s.apply_palette_entry(ColourSide::Fill, CHART, 0));

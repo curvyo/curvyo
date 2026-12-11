@@ -1,6 +1,6 @@
 //! Independent acceptance tests of `specs/0022-color-management` for the document side of the
 //! rescope: the project colour history (R5, criteria 60 to 63), the project palette copies (R7,
-//! criteria 68 and 69 limits) and the `format_version` golden (R5, R7, R9 bump to 109).
+//! criteria 68 and 69 limits) and the `format_version` golden (R5, R7, R9 bump to 110).
 //! Written from the specification before the implementation was read. Thread links, SVG round
 //! trip and `thread_uses` (R9, criteria 77 to 82) need a public object-and-paint setter that the
 //! public surface used here does not offer: NOT TESTED at this level.
@@ -16,16 +16,16 @@ fn history_entry(i: usize) -> String {
 }
 
 #[test]
-fn format_version_golden_is_109() {
-    assert_eq!(CURRENT_FORMAT_VERSION, 109);
+fn format_version_golden_is_110() {
+    assert_eq!(CURRENT_FORMAT_VERSION, 110);
 }
 
 #[test]
-fn a_new_document_is_written_with_format_version_109() {
+fn a_new_document_is_written_with_format_version_110() {
     let doc = Document::new(1);
     let bytes = doc.export_json().expect("export");
     let value: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
-    assert_eq!(value["format_version"], 109);
+    assert_eq!(value["format_version"], 110);
 }
 
 #[test]

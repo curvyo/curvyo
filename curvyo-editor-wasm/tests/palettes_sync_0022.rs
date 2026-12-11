@@ -17,7 +17,7 @@ use curvyo_editor_wasm::{ColourSide, DeviceGroupGlue, Session, SyncSeeds, Tool, 
 use curvyo_sync_core::{ConnectionId, Millis, Relay, RelayOutput, StoreOp};
 use serde_json::Value;
 
-const SERVER: &str = "ws://relay";
+const SERVER: &str = "ws://127.0.0.1:8787";
 const ROOM: [u8; 16] = [0x6f; 16];
 
 fn blocks(s: &mut Session) -> Value {
