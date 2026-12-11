@@ -63,6 +63,7 @@ impl Hub {
             // (`specs/0118` J4, adrs P6).
             self.apply(inner, Event::Clock(at), now, &mut Vec::new());
         }
+        inner.service_checkpoint(at);
         let Some(notice) = advance.close else {
             return false;
         };

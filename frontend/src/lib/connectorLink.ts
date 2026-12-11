@@ -17,6 +17,7 @@ import {
   refusalText,
 } from "./connectorText.ts";
 import { type JobListMessage } from "./jobList.ts";
+import { NO_SERVICE, type ServiceSlot, type ServiceTask } from "./serviceState.ts";
 import { notStartedText } from "./sendText.ts";
 
 /** The one press of a profile's connector controls that waits for its answer; the others of the
@@ -78,6 +79,8 @@ export interface LinkEntry {
   status: StatusMessage | null;
   /** The connector's job list (`specs/0132`): its last push, `null` before the first. */
   jobList: JobListMessage | null;
+  /** The connector's maintenance tasks (`specs/zxzg-machine-maintenance`). */
+  service: ServiceSlot;
   /** What the connector's controller reported at its last identify (`specs/0127` G19). */
   controller: ControllerInfo | null;
   /** The connection dropped while a job was in flight; the last values stay. */
@@ -120,6 +123,8 @@ type Payload =
   | { profileId: string; kind: "status"; status: StatusMessage }
   | { profileId: string; kind: "controller"; controller: ControllerInfo | null }
   | { profileId: string; kind: "jobList"; list: JobListMessage }
+  | { profileId: string; kind: "service"; tasks: { tasks: ServiceTask[] } }
+  | { profileId: string; kind: "serviceUnsupported" }
   | { profileId: string; kind: "sending"; name: string }
   | { profileId: string; kind: "lost" }
   | { profileId: string; kind: "failed"; error: LinkError }
@@ -159,6 +164,7 @@ const EMPTY: LinkEntry = {
   keyChanged: null,
   status: null,
   jobList: null,
+  service: NO_SERVICE,
   controller: null,
   lost: false,
   held: null,
@@ -322,13 +328,21 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
       case "jobList":
         patch(profileId, { jobList: payload.list });
         break;
+      case "service":
+        patch(profileId, { service: { tasks: payload.tasks.tasks, unsupported: false, live: true } });
+        break;
+      case "serviceUnsupported":
+        patch(profileId, { service: { tasks: null, unsupported: true, live: true } });
+        break;
       case "sending":
         patch(profileId, { sendingName: payload.name, discarded: null });
         break;
       case "lost":
+        patch(profileId, { service: { ...get(profileId).service, live: false } });
         if (jobIsActive(get(profileId).status?.state ?? { name: "Idle" })) patch(profileId, { lost: true });
         break;
       case "failed":
+        patch(profileId, { service: { ...get(profileId).service, live: false } });
         if (payload.error.kind === "keyChanged" || payload.error.kind === "noLongerPaired") {
           linkFailure(profileId, payload.error);
         } else if (jobIsActive(get(profileId).status?.state ?? { name: "Idle" })) {

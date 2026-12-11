@@ -48,7 +48,7 @@ pub fn reset(
             forget(ctx, &owner.entry)?;
             let _ = writeln!(
                 text,
-                "Reset {who}: stopped, configuration, key, clients and logs deleted"
+                "Reset {who}: stopped, configuration, key, clients, maintenance tasks and logs deleted"
             );
             let _ = writeln!(text, "Removed {who} from this computer");
             Ok(text)

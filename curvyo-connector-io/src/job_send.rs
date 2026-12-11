@@ -236,6 +236,28 @@ impl Connection {
         Ok(None)
     }
 
+    /// Sends one maintenance call (`AddServiceTask`, `EditServiceTask`, `RemoveServiceTask`,
+    /// `MarkServiceDone`) and waits for the tasks as they are afterwards.
+    ///
+    /// # Errors
+    /// [`ClientError::Protocol`] with the connector's error code in words (`OwnerRequired`,
+    /// `UnknownTask`, `UnknownType` from a connector that predates maintenance);
+    /// [`ClientError::TimedOut`] when nothing answers.
+    pub fn service_call(&mut self, message: &Message) -> Result<Message, ClientError> {
+        self.send(message)?;
+        let until = Instant::now() + COMMAND_WAIT;
+        while let Some(frame) = self.try_recv(until)? {
+            match frame {
+                Frame::Core(Message::Error { code, .. }) => {
+                    return Err(ClientError::Protocol(format!("{code:?}")));
+                }
+                Frame::Core(tasks @ Message::ServiceTasks { .. }) => return Ok(tasks),
+                _ => {}
+            }
+        }
+        Err(ClientError::TimedOut)
+    }
+
     /// Sends one job command (`Start`, `Pause`, `Resume`, `Stop`) and waits briefly for what it
     /// changed: the new `Status`, the unchanged one when nothing changed (`Stop` is idempotent),
     /// or the connector's `Error`.

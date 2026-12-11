@@ -31,7 +31,9 @@ enum Kind {
     Motion,
     /// `MoveJob`, `RemoveJob`, `SetRunNext`: the job list.
     List,
-    /// `MoveJob`, `RestartFromLine`: only an owner reorders or restarts.
+    /// `MoveJob`, `RestartFromLine`, `AddServiceTask`, `EditServiceTask`, `RemoveServiceTask`: only an
+    /// owner reorders, restarts or changes the maintenance tasks (`GetServiceTasks` and
+    /// `MarkServiceDone` are any paired client's).
     OwnerList,
     OwnerCall,
 }
@@ -46,7 +48,11 @@ fn kind(message: &Message) -> Kind {
         | Message::JogKeep
         | Message::GoToPoint { .. }
         | Message::SetZero { .. } => Kind::Motion,
-        Message::MoveJob { .. } | Message::RestartFromLine { .. } => Kind::OwnerList,
+        Message::MoveJob { .. }
+        | Message::RestartFromLine { .. }
+        | Message::AddServiceTask { .. }
+        | Message::EditServiceTask { .. }
+        | Message::RemoveServiceTask { .. } => Kind::OwnerList,
         Message::RemoveJob { .. } | Message::SetRunNext { .. } => Kind::List,
         Message::GetConfig
         | Message::IssueCode { .. }

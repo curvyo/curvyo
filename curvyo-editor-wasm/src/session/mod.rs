@@ -148,7 +148,7 @@ pub use library_preview::PreviewView;
 mod library_journal;
 mod library_sync;
 mod library_sync_kinds;
-mod machines;
+pub(crate) mod machines;
 mod manufacturing;
 mod materials;
 mod measure;

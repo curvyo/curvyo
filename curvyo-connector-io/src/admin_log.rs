@@ -111,6 +111,37 @@ pub enum AdminEvent {
         /// The cause.
         detail: String,
     },
+    /// A maintenance task was added (`specs/zxzg-machine-maintenance`).
+    ServiceAdded {
+        /// Its name.
+        name: String,
+        /// Its interval in tenths of an hour.
+        interval_tenths: u32,
+    },
+    /// A maintenance task was renamed or got another interval.
+    ServiceEdited {
+        /// Its new name.
+        name: String,
+        /// Its new interval in tenths of an hour.
+        interval_tenths: u32,
+    },
+    /// A maintenance task was removed.
+    ServiceRemoved {
+        /// Its name.
+        name: String,
+    },
+    /// A maintenance task was marked done.
+    ServiceDone {
+        /// Its name.
+        name: String,
+        /// The counter it had, in seconds.
+        counted_s: u64,
+    },
+    /// `service.json` could not be read: every task was dropped.
+    ServiceDropped {
+        /// The cause.
+        detail: String,
+    },
 }
 
 /// `owner` or `member`, as the file and `curvyoctl` write a role.
@@ -191,6 +222,29 @@ impl AdminEvent {
                 ("advertise-unavailable", String::new(), reason.clone())
             }
             Self::JobListDropped { detail } => ("job-list-dropped", String::new(), detail.clone()),
+            Self::ServiceAdded {
+                name,
+                interval_tenths,
+            } => (
+                "service-added",
+                name.clone(),
+                format!("{interval_tenths} tenths of an hour"),
+            ),
+            Self::ServiceEdited {
+                name,
+                interval_tenths,
+            } => (
+                "service-edited",
+                name.clone(),
+                format!("{interval_tenths} tenths of an hour"),
+            ),
+            Self::ServiceRemoved { name } => ("service-removed", name.clone(), String::new()),
+            Self::ServiceDone { name, counted_s } => (
+                "service-done",
+                name.clone(),
+                format!("counter {counted_s} s"),
+            ),
+            Self::ServiceDropped { detail } => ("service-dropped", String::new(), detail.clone()),
         }
     }
 }

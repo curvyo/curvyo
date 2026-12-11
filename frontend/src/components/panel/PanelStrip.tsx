@@ -25,6 +25,7 @@ import { FixtureGlyph } from "@/components/workbench/FixtureGlyphs";
 import type { PanelTabView } from "@/hooks/useDocumentPanel";
 import { isMac } from "@/lib/historyText";
 import { panelHandlesEscape } from "@/lib/panelEscape";
+import { badgeText, dueSentence, tabName } from "@/lib/serviceState";
 import { membership_word } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 export type Glyph = ComponentType<{
@@ -90,6 +91,9 @@ interface PanelStripProps {
   fileRecovery?: boolean;
   /** An unread membership notice: the Share tab carries a dot (`specs/0097` ux-notes 2.1). */
   shareMark?: boolean;
+  /** The due maintenance tasks over all machines: the Machines tab carries a red count badge
+   * (`specs/zxzg-machine-maintenance` UX notes 1). */
+  machinesDue?: number;
   snappingEnabled: boolean;
   onToggleSnapping: () => boolean;
   /** Whether the active page's grid is shown (`specs/0090-grid` criterion 2). */
@@ -131,6 +135,7 @@ export function PanelStrip({
   fileDirty,
   fileRecovery = false,
   shareMark = false,
+  machinesDue = 0,
   snappingEnabled,
   onToggleSnapping,
   gridShown = false,
@@ -221,11 +226,12 @@ export function PanelStrip({
           const Glyph = tab.name === "workbench" && workbenchGlyph ? workbenchGlyph : GLYPHS[tab.name];
           const dot = tab.name === "file" && fileDirty;
           const mark = tab.name === "share" && shareMark;
+          const due = tab.name === "machines" ? machinesDue : 0;
           const toggle = toggles[tab.name];
           const trigger = (
             <TabsTrigger
               value={tab.name}
-              aria-label={tab.name === "file" && (dot || fileRecovery) ? `${tab.label}${dot ? ", unsaved changes" : ""}${fileRecovery ? ", unsaved work from a crash" : ""}` : mark ? membership_word("tab-new-notice") : (toggle?.name ?? tab.label)}
+              aria-label={tab.name === "file" && (dot || fileRecovery) ? `${tab.label}${dot ? ", unsaved changes" : ""}${fileRecovery ? ", unsaved work from a crash" : ""}` : mark ? membership_word("tab-new-notice") : due > 0 ? tabName(tab.label, due) : (toggle?.name ?? tab.label)}
               aria-selected={open && tab.name === active}
               disabled={!tab.enabled}
               aria-disabled={tab.enabled ? undefined : true}
@@ -267,6 +273,16 @@ export function PanelStrip({
                   className="absolute top-[2px] right-[2px] size-1.5 rounded-full bg-current shadow-[0_0_0_1.5px_var(--panel-bg)] group-aria-selected:shadow-[0_0_0_1.5px_var(--toolbar-icon-active-bg)]"
                 />
               ) : null}
+              {due > 0 ? (
+                // The count is the shape and the text; red is only the colour (criterion 8).
+                <span
+                  aria-hidden
+                  data-due-badge
+                  className="absolute top-[1px] right-[1px] flex h-3 min-w-3 items-center justify-center rounded-full bg-[var(--destructive)] px-[3px] text-[9px] leading-none font-semibold tabular-nums text-white shadow-[0_0_0_1.5px_var(--panel-bg)] group-aria-selected:shadow-[0_0_0_1.5px_var(--toolbar-icon-active-bg)]"
+                >
+                  {badgeText(due)}
+                </span>
+              ) : null}
               {mark ? (
                 // The 8 px accent dot with a 2 px ring in the strip's ground (ux-notes 2.1).
                 <span
@@ -278,7 +294,23 @@ export function PanelStrip({
             </TabsTrigger>
           );
           return (
-            <Tooltip key={tab.name} side="left" content={toggle ? toggle.tooltip : tooltipText(tab.tooltip, desktop)}>
+            <Tooltip
+              key={tab.name}
+              side="left"
+              content={
+                toggle ? (
+                  toggle.tooltip
+                ) : due > 0 ? (
+                  <>
+                    {tooltipText(tab.tooltip, desktop)}
+                    <br />
+                    {dueSentence(due)}
+                  </>
+                ) : (
+                  tooltipText(tab.tooltip, desktop)
+                )
+              }
+            >
               {tab.enabled ? trigger : <span className="inline-flex">{trigger}</span>}
             </Tooltip>
           );

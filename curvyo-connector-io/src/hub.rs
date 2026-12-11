@@ -8,6 +8,7 @@ mod motion;
 mod notices;
 mod owner;
 mod pairing;
+mod service;
 mod settings_read;
 mod setup;
 
@@ -157,6 +158,8 @@ pub(crate) struct Inner {
     frozen: bool,
     /// A restart ended before its line: the state change it causes writes no result line.
     pub(crate) restart_returned: bool,
+    /// The maintenance tasks and the clock that counts job time into them.
+    service: service::ServiceState,
     pub(crate) notices: Notices,
     /// Bytes the controller produced outside the serial thread's turn.
     pending_write: Vec<u8>,
@@ -275,6 +278,7 @@ impl Hub {
         }
         let info = controller.as_ref().and_then(|c| c.info());
         let loaded = job_store::load(&settings.state_dir);
+        let service = crate::service_store::load(&settings.state_dir);
         machine.restore(loaded.restored.items.clone());
         let hub = Self {
             inner: Mutex::new(Inner {
@@ -290,6 +294,7 @@ impl Hub {
                 last_stored: None,
                 frozen: false,
                 restart_returned: false,
+                service: service::ServiceState::new(service.list),
                 notices: Notices::new(notices),
                 pending_write: Vec::new(),
                 mode: HubMode::Foreground,
@@ -310,6 +315,7 @@ impl Hub {
             exit: Mutex::new(None),
         };
         hub.log_restore(&loaded);
+        hub.log_service_restore(service.dropped.as_deref());
         {
             let mut inner = hub.lock();
             inner.stored_ids = inner
@@ -548,6 +554,7 @@ impl Hub {
                 self.route(inner, message, direct);
             }
             self.log_outcome(inner, before, people);
+            inner.service_observe(before, at);
             if let Some(next) = output.follow_up {
                 queue.push_front(next);
             }

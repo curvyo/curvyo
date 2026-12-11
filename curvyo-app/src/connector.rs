@@ -598,6 +598,12 @@ enum WatchView {
     JobList {
         list: Message,
     },
+    /// The maintenance tasks: the first read after connecting, then every change.
+    Service {
+        tasks: Message,
+    },
+    /// The connector predates maintenance tasks.
+    ServiceUnsupported,
     Sending {
         name: String,
     },
@@ -674,6 +680,8 @@ pub(crate) fn connector_watch(
                         report_resolution(&app, &state.pending, &profile_id, &list);
                         return;
                     }
+                    WatchEvent::Service(tasks) => WatchView::Service { tasks },
+                    WatchEvent::ServiceUnsupported => WatchView::ServiceUnsupported,
                     WatchEvent::Controller(controller) => WatchView::Controller { controller },
                     WatchEvent::Lost => WatchView::Lost,
                     WatchEvent::Failed(e) => WatchView::Failed { error: e.into() },

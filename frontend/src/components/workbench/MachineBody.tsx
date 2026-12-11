@@ -12,6 +12,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { ConnectorGroup } from "@/components/workbench/ConnectorGroup";
 import { ConnectorFind } from "@/components/workbench/ConnectorFind";
 import { ConnectorProgram } from "@/components/workbench/ConnectorProgram";
+import { MaintenanceGroup } from "@/components/workbench/MaintenanceGroup";
 import { MachineSizeOffer } from "@/components/workbench/MachineSizeOffer";
 import { MotionGroup } from "@/components/workbench/MotionGroup";
 import { ARM_TRASH, ARM_ZONE, type DeleteArm } from "@/hooks/useDeleteArm";
@@ -453,8 +454,14 @@ export function MachineBody({
   follow,
   arm,
   onAddPage,
+  family,
+  maintenance,
 }: {
   row: MachineRow;
+  /** The section's family key. */
+  family: string;
+  /** The family's machines keep maintenance tasks on their connector. */
+  maintenance: boolean;
   workbenches: WorkbenchesApi;
   onReturnFocus: () => void;
   follow: { sentence: string } | null;
@@ -522,6 +529,9 @@ export function MachineBody({
           connection={row.connection}
           onCommit={(address, port, baud) => workbenches.machines.setConnection(row.id, address, port, baud)}
         />
+      ) : null}
+      {maintenance && !row.builtin && row.connection ? (
+        <MaintenanceGroup row={row} family={family} address={row.connection.connector_address.trim()} arm={arm} />
       ) : null}
     </div>
   );

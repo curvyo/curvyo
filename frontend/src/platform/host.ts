@@ -353,6 +353,7 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
   connector_jog_keep: () => notInTheBrowser("connector_jog_keep"),
   connector_jog_release: () => notInTheBrowser("connector_jog_release"),
   connector_list_command: () => notInTheBrowser("connector_list_command"),
+  connector_service_command: () => notInTheBrowser("connector_service_command"),
   connector_watch: () => notInTheBrowser("connector_watch"),
   connector_unwatch: () => undefined,
   connector_discover_start: () => notInTheBrowser("connector_discover_start"),

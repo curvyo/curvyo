@@ -9,6 +9,7 @@ mod fields;
 mod hidden;
 #[cfg(test)]
 mod hidden_tests;
+pub(crate) mod service;
 #[cfg(test)]
 mod tests;
 mod undo;
@@ -284,6 +285,9 @@ pub struct MachineSectionView {
     pub process: &'static str,
     /// "Laser".
     pub word: &'static str,
+    /// Its maker's machines keep maintenance tasks on their connector (`specs/zxzg`; the laser's
+    /// in slice 1).
+    pub maintenance: bool,
     /// Its machines, built-ins first, then by name.
     pub rows: Vec<MachineRowView>,
     /// Whether it is the active page's family (first and unfolded).
@@ -351,6 +355,7 @@ impl Session {
                     family: family_key(family),
                     process: family.process(),
                     word: family.word(),
+                    maintenance: family == Family::Laser,
                     rows,
                     active: Some(family) == first,
                     notices: if family == Family::Laser {
