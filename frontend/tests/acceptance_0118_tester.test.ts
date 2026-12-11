@@ -350,8 +350,9 @@ test("262 A: the Output group has no state line, no progress bar and no connecto
   for (const word of ["Job progress", "aria-valuenow", "useConnector", "controlsLine", "jobStateLine", "sendLine", "stateLine"]) {
     assert.ok(!OUTPUT_GROUP.includes(word), `Output group still contains ${word}`);
   }
-  // the Output group keeps Send to machine itself
-  assert.match(OUTPUT_GROUP, /<SendToMachine/);
+  // the Output group keeps Send to machine itself, in its last row (`OutputActions`, `bjx3`)
+  assert.match(OUTPUT_GROUP, /<OutputActions/);
+  assert.match(src("../src/components/panel/OutputActions.tsx"), /<SendToMachine/);
 });
 
 test("W10 / W11: the Machine block's Controller block names a NoController cause, focus after pairing", () => {

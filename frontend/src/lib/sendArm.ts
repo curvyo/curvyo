@@ -3,7 +3,7 @@
 // those of `deleteArm.ts`. Pure, so the tests load it without a bundler.
 
 /** What a press of the page's button does. */
-export type SendPress = "ignore" | "arm" | "send" | "sendAndStart";
+export type SendPress = "ignore" | "arm" | "checklist" | "send" | "sendAndStart";
 
 /** What the button knows at a press; `fresh` reads the will-it-start rule over a fresh status. */
 export interface PressFacts {
@@ -14,6 +14,9 @@ export interface PressFacts {
   /** Armed, and past the 400 ms guard when `confirming`. */
   armed: boolean;
   fresh: () => boolean;
+  /** The family's safety checklist is due (`specs/bjx3-safety-notices`): the press that would
+   * arm opens it instead, and the next press, its Confirm, starts. */
+  checklist?: boolean;
 }
 
 /** A press: a name that only sends only sends; a first "start" press arms when a fresh status
@@ -22,7 +25,7 @@ export interface PressFacts {
 export function sendPress(facts: PressFacts): SendPress {
   if (!facts.pressable) return "ignore";
   if (!facts.starts) return "send";
-  if (!facts.armed) return facts.fresh() ? "arm" : "ignore";
+  if (!facts.armed) return facts.fresh() ? (facts.checklist === true ? "checklist" : "arm") : "ignore";
   return facts.fresh() ? "sendAndStart" : "send";
 }
 

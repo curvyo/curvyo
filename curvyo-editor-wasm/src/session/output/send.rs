@@ -2,6 +2,7 @@
 //! connector, the one pending send, and the commit after the connector accepted the job.
 
 use curvyo_laser_core::job::{ExportEffects, name as format_name, write};
+use curvyo_library_core::Family;
 use curvyo_ui_core::{SendCause, SendLink, SendMachine, send_button};
 use serde::Serialize;
 
@@ -25,6 +26,8 @@ pub struct SendView {
     pub profile_id: String,
     /// The connector's address as the profile stores it.
     pub address: String,
+    /// The machine family's key (`laser`, `cutter`, ...), so the shell never names a family.
+    pub family: &'static str,
     /// Whether a press also starts the job, from the connector's last status (`0134` SS9).
     pub starts: bool,
     /// A number that changes whenever the job a press would send changes (`0134` UX P15).
@@ -183,6 +186,7 @@ impl Session {
             text,
             profile_id,
             address,
+            family: Family::Laser.key(),
             starts: button.starts,
             job: hand.generation,
         })

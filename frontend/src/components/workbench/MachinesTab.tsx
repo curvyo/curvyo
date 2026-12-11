@@ -23,6 +23,9 @@ import { ToggleButton } from "@/components/ui/toggle-button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { MachineBody } from "@/components/workbench/MachineBody";
 import { DuePill } from "@/components/workbench/MaintenanceGroup";
+import { SafetyNoticesView } from "@/components/workbench/SafetyNoticesView";
+import { safetyRowKey } from "@/lib/safetyNotices";
+import { useSafetyNotices } from "@/hooks/useSafetyNotices";
 import { useServiceView } from "@/hooks/useServiceView";
 import { dueOf, dueSentence, pillText, dueTasksOf } from "@/lib/serviceState";
 import { ARM_TRASH, ARM_ZONE, type DeleteArm, useDeleteArm } from "@/hooks/useDeleteArm";
@@ -569,11 +572,12 @@ export function MachinesTab({
     return requested === null ? kept : withRow(kept, requested, true);
   });
   const arm = useDeleteArm();
+  const safety = useSafetyNotices();
   const rows = (view?.sections ?? []).flatMap((section) => section.rows.map((row) => ({ row, section })));
   const ids = rows.map(({ row }) => row.id);
   const keep = (next: Set<string>) => {
     setOpen(next);
-    writeOpenRows(next, ids);
+    writeOpenRows(next, [...ids, ...safety.notices.map((n) => safetyRowKey(n.family))]);
   };
   const opened = (id: string) => {
     if (id === "") return;
@@ -651,6 +655,19 @@ export function MachinesTab({
           />
         ))}
       </ul>
+      <SafetyNoticesView
+        notices={safety.notices}
+        shows={safety.shows}
+        open={open}
+        wordOf={(family) => view.sections.find((s) => s.family === family)?.word ?? family}
+        iconOf={(family) => {
+          const process = view.sections.find((s) => s.family === family)?.process;
+          return workbenches.list?.kinds.find((k) => k.id === process)?.icon;
+        }}
+        onToggle={(family, next) => keep(withRow(open, safetyRowKey(family), next))}
+        onSwitch={(notice, on) => (on ? safety.show(notice.family) : safety.hide(notice))}
+        onReturnFocus={onReturnFocus}
+      />
       <div role="status" aria-atomic="true" className="sr-only">
         {arm.status}
       </div>
