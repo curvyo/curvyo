@@ -71,6 +71,49 @@ refusal at all; the few that do (an old build would draw, cut or burn wrongly) a
    the release, but the cut happens in the same PR as the first registry. After the cut an unreadable older
    file says "Made with a preview build of Curvyo, which this version cannot open." and offers nothing else.
 
+9. **An older build saves a newer file without damaging what it does not know (customer, 2026-12-12).**
+   Reading is half of it; the rule is that *saving* keeps the new content whole. Spike
+   `curvyo-document-core/tests/spike_future_file.rs` (a file with unknown keys, a feature list and an extra
+   member, opened, edited, saved by today's build) found:
+
+   | What a newer file carries | Survives an older build's save today |
+   |---|---|
+   | Unknown keys in the root map, in an object's meta, a whole unknown top-level map (Loro) | **Yes**, even while the known part of the object is edited or its neighbour deleted |
+   | Unknown fields in `manifest.json` (a feature list) | **No**: `Manifest` has three fields and is rewritten from them |
+   | Unknown members of the zip | **No**: `pack` writes only the members it knows |
+   | The file's own stamp (`format_version`, `app_version`) | **Overwritten** by the saving build |
+
+   So the Loro half needs no work and the container half needs a **pass-through**, which this ADR makes part of
+   the format:
+   - *Manifest.* Unknown top-level fields are kept (`#[serde(flatten)]` into a map) and written back. Under
+     `features`, the saver rewrites only the entries it knows and **never drops one it does not know**: it
+     cannot tell whether the content is still used, so the list may only grow in an older build (the newer
+     build prunes it on its next save). The stamp keeps the **highest** `format_version` seen; `app_version`
+     becomes a list `written_by` of the last builds, not one overwritten string.
+   - *Members.* A member the build does not know is copied byte for byte. Only the derived members
+     (`document.json`, `library.json`, thumbnails) are regenerated, and they are on a list in the registry, so an
+     unknown name is pass-through by default and "derived" is the exception that has to be declared.
+   - *Sync.* The relay and the folder sync carry Loro updates, which keep unknown keys across devices by
+     construction; `pack_snapshot` and `pack_recovery` use the same pass-through, so autosave and recovery of
+     an older build lose nothing either.
+   - *Which level may be saved.* An older build may **save** a file whose unknown features are all `optional`;
+     for `readonly` it may not (decision 3), because a feature it cannot interpret may depend on content it is
+     about to edit. This is why most features should be built `optional` on purpose, by the next point.
+10. **How to build a feature so that it stays `optional`: the guard.** New data that is derived from or
+    depends on older data (a thread link on an RGB, a cached outline of a shape, a clip of a bitmap) stores a
+    **fingerprint of what it depends on** next to the value (for the thread link: the RGB it was made for, the
+    rule 0022 R9 already has). A newer build uses the data only while the fingerprint still equals the current
+    older data; if an older build edited that, the data is silently not in effect and the newer build rebuilds
+    or drops it. So an edit by a build that knows nothing of the feature can never leave a wrong result, and the
+    feature needs no `readonly`. Registry rule: a feature whose data has no fingerprint and depends on edited
+    content is `readonly`, not `optional`.
+11. **What cannot be kept.** (a) A newer *Loro snapshot version*: the old build cannot import it, so it is
+    refused (decision 6); this is the single hard wall, which is why a Loro upgrade is a format migration with
+    goldens (ADR 0004 §9) and is held back until a release can carry it. (b) A newer container generation. (c) A
+    node kind the older build does not draw: kept as an opaque node (grey bounds placeholder, data untouched,
+    children kept); deleting or moving it works, editing inside it does not. Tests for (c) come with the
+    first new node kind.
+
 ## Consequences
 
 - No renumbering at merge, no fixture renames; two stories that both add a feature cannot collide.
@@ -82,6 +125,8 @@ refusal at all; the few that do (an old build would draw, cut or burn wrongly) a
 - Sync: the relay carries Loro updates, not files, so a `required` or `readonly` feature the other device
   lacks must be handled at the pairing step as well (read-only join, or refuse), with the same registry
   compared on join. Open point for the PR that builds this; the file side does not depend on it.
+- The pass-through is the same code for Save, autosave, recovery and relay snapshots (`pack_members`), so one
+  change and one test set covers all four; the spike's three `#[ignore]`d tests become its acceptance tests.
 - The read-only mode is new UI (a notice, saving off): a UX note and the customer's word on the wording come
   with the story.
 - Work: one slice (`features.rs`, manifest read and write, the three levels in `unpack` and the editor's save
