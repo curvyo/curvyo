@@ -473,6 +473,8 @@ mod workspace_disk_plan_0095;
 mod workspace_list_0095;
 #[path = "workspace_share_0095.rs"]
 mod workspace_share_0095;
+#[path = "spike_future_file.rs"]
+mod spike_future_file;
 
 /// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
 /// or as a `[[test]]` of `Cargo.toml`.
