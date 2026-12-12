@@ -1,0 +1,28 @@
+# The Curvyo cloud with Caddy in its network namespace (ADR 49wc decisions 6 and 8): the proxy
+# reaches the server on 127.0.0.1, so the plain hop never leaves the container's loopback. The
+# image is the one docs/guides/sync-server.md builds by hand (`docker build ... -t
+# curvyo-sync-server .`). Start: `docker compose -f caddy.yaml up -d`.
+services:
+  cloud:
+    image: curvyo-sync-server
+    environment:
+      CURVYO_SYNC_LISTEN: "127.0.0.1:8787"
+      CURVYO_SYNC_PUBLIC_URL: "https://cloud.lan"
+      CURVYO_SYNC_TRUSTED_PROXIES: "127.0.0.1/32"
+    volumes:
+      - curvyo-data:/data
+    # The proxy's port, published from the namespace both containers share.
+    ports:
+      - "443:443"
+    read_only: true
+    restart: unless-stopped
+  proxy:
+    image: caddy:2
+    network_mode: "service:cloud"
+    volumes:
+      - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    restart: unless-stopped
+volumes:
+  curvyo-data: {}
+  caddy-data: {}

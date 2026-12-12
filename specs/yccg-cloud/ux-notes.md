@@ -255,9 +255,12 @@ Nothing was opened." See item 11.4 on "only this computer can use this cloud".
 
 - **Server row read-only** **(Proposal)**: label "Server", the page origin's address in the shown
   form (14px, `--toolbar-icon`), a 28px **Copy** icon button (`Copy`, tooltip and name "Copy
-  address"; "Copied" as its tooltip for 2 s) and the QR toggle of 6.2. The CSP lets the page reach
-  only its origin, so an editable field would only produce "Cannot reach ...". The Pages demo keeps
-  the editable field.
+  address") and the QR toggle of 6.2. The CSP lets the page reach only its origin, so an editable
+  field would only produce "Cannot reach ...". The Pages demo keeps the editable field.
+- **Copy feedback** (corrected after the a2 review): the tooltip closes on every press (Radix), so
+  a "Copied" tooltip is never seen. For 2 s after a copy the glyph is `Check` instead of `Copy`, and
+  a visually hidden `role="status"` beside the button says "Copied" once; the name stays "Copy
+  address". A refused clipboard changes nothing (the address is selectable text).
 - At `http://localhost:<port>` (also `127.0.0.1`, `[::1]`) the same, address `localhost:8787`.
 
 ### 5.2 Not a secure context (W3)
@@ -267,19 +270,26 @@ editor works as usual; in the Share tab the My devices block shows, in place of 
 Restore with passkey, an `AlertLine` "This cloud needs https for browsers." followed by a text link
 (§4) **"How to set up https"** opening the guide's proxy section in a new tab (a navigation the maker
 starts, not a request of the app; criterion 3 holds). The Server row and Join… are absent (they
-cannot work). The `needs-tls` key of `devices_browser_text` gets this text.
+cannot work). The text is its own constant (`cloud_text::NEEDS_HTTPS`); the `needs-tls` text of
+3.1 stays unchanged for its own case, an `https` page with a loopback `ws://` server (mixed
+content), so the two never stand for each other (decided in the a2 review; this replaces the
+earlier "the `needs-tls` key gets this text"). The rule under My devices ends with the block when
+Join… is absent (no divider with nothing below it).
 
 ### 5.3 The cloud names another public URL
 
 When `/.well-known/curvyo-cloud` names a `public_url` whose origin differs from the page's: the
 same slot shows `AlertLine` "This cloud's address is cloud.example.org." with the text link
-**"Open it there"** (same tab) to that URL. Nothing is paired or synced from this origin (pairing
-binds the address text).
+**"Open it there"** (same tab) to that URL's origin. Nothing is paired or synced from this origin
+(pairing binds the address text). The link stands only for an `https` public URL; for any other
+accepted one (an `http` loopback URL) the line stands alone, without the link, and the Server row
+and Join… stay absent all the same (corrected after the a2 review).
 
 ### 5.4 The server's own page without a web app (W1, operator text)
 
-The one static page when the web directory is missing or of another version, plain HTML on the
-page's colours, no script: heading "Curvyo cloud", then "No web app of version 0.9.0 is installed
+The one static page when the web directory is missing or of another version, plain HTML in the
+browser's own look (`<meta name="color-scheme" content="light dark">`, no style, no script, no
+other request; reviewed in a2): heading "Curvyo cloud", then "No web app of version 0.9.0 is installed
 on this server. Devices keep syncing. The operator installs it as the guide describes." Nothing
 else (no version list, no directory path).
 

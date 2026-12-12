@@ -164,3 +164,12 @@ grows by the wasm module (about 20 MB).
 ## Notes 2026-12-11 (`yccg-cloud` PR a1, architect review)
 
 - Decision 6: The byte offsets live in the server store (`RoomFiles`); the relay keeps `(seq, kind, tag, length)` per live record and snapshot part. An idle room keeps its keyring in memory; it is not replayed on the next `Hello`, so disk timing tells nothing about a room. The outgoing bound is 16 MiB in the socket queue plus 16 MiB of frames waiting behind it, plus one message; envelopes still on disk cost nothing. Staged snapshot parts are capped at 2 GiB per room (`STAGED_BYTES_MAX`, Proposal).
+
+## Notes 2026-12-11 (`yccg-cloud` PR a2, architect review)
+
+- Decision 3: Types add otf, ttf, txt, bin, gz, onnx (fonts, word lists, OCR model). Files stream in 64 KiB chunks; `http-body` 1 is a direct edge, already locked. The notice is ux-notes 5.4's text with 503. CSP sources beyond the four: style-src 'self', img/font-src 'self' data: blob:, worker-src 'self', object-src 'none', base-uri 'none', form-action 'none'. (Fix round, Proposal: `connect-src` also lists `blob:`, for an object URL the page made itself; no network request.)
+- Decision 4: Keys `web` and `name` (1-64 characters, no control character).
+
+## Note 2026-12-12 (Frage fhad A, customer)
+
+- Decision 3: `connect-src` gains exactly `https://models.curvyo.org` (Frage fhad A: `connect-src 'self' blob: https://models.curvyo.org`), so the three AI steps of Adjust download their model on a cloud's origin. No wildcard and no other host or directive; the download is a `GET` on Run with no cookie and no referrer. "Never another origin" above has this one exception.

@@ -132,6 +132,7 @@ fn assert_lifecycle_log_only(log: &Captured, listening: &str) {
             message == listening
                 || message.starts_with("version ")
                 || message.starts_with("startup scan done: ")
+                || message.starts_with("no web app of version ")
                 || message == "No public URL set: login and discovery are off."
                 || message.starts_with("new data directory")
                 || message.starts_with("data directory")

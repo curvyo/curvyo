@@ -27,10 +27,13 @@ thiserror.workspace = true
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws"] }
 # The `Challenge` nonces of the handshake (the relay rules take entropy from their caller).
 getrandom = "0.3"
+# The web app's files are streamed from disk in chunks (`web_response.rs`); `axum` re-exports the
+# `Body` trait of this crate but not its `Frame`. Already in the tree through `axum`.
+http-body = "1"
 # The data directory's format marker (ADR rz9m decision 1) and the config file (ADR 1zr0
 # decision 4); already in the workspace.
 toml.workspace = true
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { version = "1", features = ["fs", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 
 [dev-dependencies]
 # The criterion 24 test seals the updates of a real document holding the marker text and colour;

@@ -5,8 +5,20 @@ import { check_server_address, normalize_server_address, server_shown } from "@/
 import { type RelaySocket, openRelaySocket } from "@/lib/openRelaySocket";
 import type { SocketLike } from "@/lib/syncTransport";
 
-/** Opens a relay socket, or returns the refusal as a value. */
+/** Set while the page may open no relay socket at all (`holdsSockets` of `lib/cloudOrigin`). */
+let held = false;
+
+/** Holds or releases every relay socket of the page: while held, nothing is dialled. */
+export function holdRelaySockets(hold: boolean): void {
+  held = hold;
+}
+
+/** Opens a relay socket, or returns the refusal as a value; while sockets are held, none is
+ * built (a failed attempt, retried by its owner later). */
 export function openChecked(address: string): RelaySocket {
+  if (held) {
+    return { ok: false, kind: "failed", refusal: "" };
+  }
   return openRelaySocket(address, check_server_address);
 }
 

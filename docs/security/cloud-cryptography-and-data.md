@@ -51,7 +51,7 @@ code that carries each fact. Where the code and an ADR disagree, the disagreemen
 | C14 | ECDSA P-256 / SHA-256 | the connector's certificate key | `rcgen` (`PKCS_ECDSA_P256_SHA256`) | connector TLS identity | Built | `curvyo-connector-io/src/identity.rs` `create` |
 | C15 | Noise `KK` | `Noise_KK_25519_ChaChaPoly_SHA256`, static keys = the two identities' X25519 keys from the machine room keyring, prologue `"curvyo-connector-channel-v1" ‖ machine room id [16] ‖ relay URL text`; transport messages at most 65,535 bytes | hand-written on C1, C2, `sha2`, `hkdf` | app-to-connector channel through the relay (ADR 0070, ADR m3wr) | **Planned** | ADR 0070 "End to end"; no code |
 | C16 | OpenID Connect relying party | authorization code flow with PKCE `S256`; ID token signature RS256 (RSASSA-PKCS1-v1_5, SHA-256, RSA modulus at least 2,048 bits) or ES256 (P-256, SHA-256) only, by `set_allowed_algs`; every HMAC, PSS, EdDSA, ES384, ES512 and `none` refused | `openidconnect` 4.1 without default features (RustCrypto `rsa` 0.9 and `p256` 0.14 inside; Frage qe0w B), HTTP through a closure on `ureq` 3 | sign-in to a cloud | **Planned** | ADR k68q decision 8 |
-| C17 | TLS between browser or app and the cloud | not in the server; done by the operator's reverse proxy or ingress; the hop to the server on loopback by default; where the operator binds another address, the hop's encryption is the operator's responsibility (§12.3 X5) | operator's proxy | cloud transport | **Planned** (Frage eypw A, answered 2026-12-09; the hop: Frage 4vp1, answered 2026-12-09) | ADR 49wc, ADR 7xv5 |
+| C17 | TLS between browser or app and the cloud | not in the server; done by the operator's reverse proxy or ingress; the hop to the server on loopback by default; where the operator binds another address, the hop's encryption is the operator's responsibility (§12.3 X5) | operator's proxy | cloud transport | **Built (a2)**: the server has no TLS code (`curvyo-sync-server/tests/web_socket.rs` `a_tls_handshake_gets_no_tls_answer`); the examples (`docs/guides/proxy-examples/`: nginx, traefik, Caddy, each also in the server's network namespace, and Kubernetes with the TLS sidecar of §12.5) set `ssl_protocols TLSv1.2 TLSv1.3` where the proxy has the setting and keep the hop on loopback; they are linted in the gate (`tests/proxy_examples.rs`) and run against the real proxies only in the nightly workflow `.github/workflows/proxy-examples.yml` (Frage eypw A, answered 2026-12-09; the hop: Frage 4vp1, answered 2026-12-09) | ADR 49wc, ADR 7xv5 |
 
 Entropy sources (Built): desktop and server `getrandom::fill` (`curvyo-storage-io/src/credentials.rs`
 `device_identity`, `write_file`, `random_hex`; `curvyo-sync-server/src/hub.rs` 32 bytes per received
@@ -504,7 +504,7 @@ The server stores no TLS key (Frage eypw A), no OpenID client secret (P5) and no
 | IndexedDB `curvyo-keys`, `records` | `identity`, `room:<hex>` | K1, K2 | sealed by K3 (E9) |
 | IndexedDB `curvyo-keys`, `wrap` | `aes-gcm-256` | K3 | non-extractable |
 | IndexedDB `curvyo-workspaces`, `files` | `<id>|e|<path>`, `<id>|m|<name>`, `<id>|d|<document>`, `<id>|i`, `w|<id>`, `group` | synced workspaces' documents, share files, index, names; the device group record | **cleartext** at rest, as local files on a desktop (ADR 0008 §7) |
-| localStorage | `curvyo.share-server`, `curvyo.share-name`, `curvyo.share-labels` | server address, device name, other participants' labels | cleartext |
+| localStorage | `curvyo.share-server`, `curvyo.share-name`, `curvyo.share-labels` | server address (on a cloud's origin the origin's own relay address, a2), device name, other participants' labels | cleartext |
 
 Clearing the origin's site data deletes all of it (`technical-debt.md` "A passkey backup is tied to
 one web origin and one server address").
@@ -539,8 +539,10 @@ to an owner.
 | Members of a linked room (Planned, ADR m3wr decision 3) | the linking account's display name in the relay `Welcome`, collaborators of a shared workspace included (Proposal) | anything else of the account |
 | Observer on the machine's network with a `grbl-tcp` controller (Built; documented exception X4, Frage xznn answered 2026-12-09) | the whole job text, the controller's status and settings, in clear; and, like any peer there, it can command the controller directly | documents, keys, tokens |
 | Observer on the local network (multicast) | DNS-SD announcements: service type, name, port, TXT `txtvers`, `proto`, `name` (cloud: `url`), and Avahi's host name and addresses (§12.3 X2, confirmed by the customer on 2026-12-09) | anything else |
+| `models.curvyo.org`, the AI model host (Built; ADR 0076, Frage fhad A answered 2026-12-12 for a cloud's origin) | when the maker runs Remove background, Upscale or Denoise in Adjust and the model is not stored yet: one `GET` per model file (and `Range` resumes) with the client's IP address, the time, which model and version (the path), and the user agent (and the TLS server name) | document data, the picture, any cookie (`credentials: "omit"`), any referrer (`referrerPolicy: "no-referrer"`, and the cloud's own `Referrer-Policy: no-referrer`), the cloud's address |
 | OpenID provider (Planned) | that a person signs in to this cloud and when | anything stored or synced |
 | Connector host (Built) | job texts, names and the senders' client names | documents |
+| Anyone who reaches the cloud's port or public URL (Built in a2) | `/.well-known/curvyo-cloud`: the setting `name` (default the host of `public_url`, else "Curvyo cloud"; the machine's host name is never read or sent, `well_known.rs` `cloud_name`), the relay protocols (oldest, newest), `login` (`off` in slice a) and the `public_url`; `/healthz` readiness; the web app's files and so the server's version (`version.txt`) | rooms, keyrings, anything stored (the relay asks for its proofs first, criterion 8) |
 
 ## 7. OpenID Connect data flow (Planned; ADR k68q)
 
@@ -643,7 +645,7 @@ Code and ADR text that disagree, as found on 2026-12-08. The code is what §2 to
    sender peer id; the code binds the whole 39-byte header, which adds kind, flags and key id
    (`envelope.rs` `seal`). The code is stricter than the text.
 5. **ADR 1zr0 decision 2** says `/healthz` answers `ok`; the code answered `ready` or `not ready`
-   with a line end (`curvyo-sync-server/src/server.rs` `healthz`). Resolved in PR a1
+   with a line end (`curvyo-sync-server/src/routes.rs` `healthz`). Resolved in PR a1
    (2026-12-11): `ok` and a line end with 200, `not ready` with 503; no version and no count.
 6. Two encodings of one stored value, not contradicting an ADR but listed for an auditor:
    desktop room keys are binary `0x01 ‖ (epoch u32 ‖ key [32])*` (`room_keys.rs`), browser room
@@ -793,11 +795,11 @@ network or not Curvyo's traffic).
 | 3 | Device pairing (CPace) | `curvyo-sync-core/src/pairing/`, `curvyo-crypto-core/src/pair_channel.rs`, over the relay socket | relay, other device | the relay socket of 1 (messages sealed by K10) | **complies (Built, a0)**: `PairOpener::new` and `PairJoiner::new` refuse before any frame (`pairing/opener.rs:68`, `pairing/joiner.rs:62`) | as 1 |
 | 4 | Passkey backup, recovery restore | `frontend/src/lib/keyBackup.ts` | relay | its own relay socket | **complies (Built, a0)**: `lib/keyBackup.ts` `runExchange` opens through the rule; a plain address is never written into a record (`curvyo-editor-wasm/src/wasm_backup.rs`); a record that names a plain address makes the restore ask for the `wss://` address in "Change address..." (`hooks/useKeyBackup.ts`), the proof being a read of the same backup record at the typed server (it holds no keyring yet, so the room probe cannot apply; a read creates nothing) | `frontend/tests/plainAddressUi.test.ts`, `lib/plainRestore.ts` |
 | 5 | Invite links | `curvyo-sync-core/src/invite_link.rs` | (carries an address) | may name `ws://<LAN>` | **complies (Built, a0)**: refused on parse with "Ask for a new invite." (`invite_link.rs:91`) | none |
-| 6 | Cloud web app, `/.well-known`, `/api` | Planned `curvyo-sync-server` `web`, `api` (ADR 1zr0) | browser, app | Planned: `https://` at the proxy, `http://` only on loopback | complies as decided | the app reads `/.well-known` only over https or loopback |
+| 6 | Cloud web app, `/.well-known`, `/api` | `curvyo-sync-server/src/web.rs`, `web_response.rs`, `well_known.rs`, `headers.rs` (Built in a2); Planned `api` (ADR 1zr0) | browser, app | plain HTTP on the server's port (loopback by default, 7); `https://` at the proxy | **complies (Built, a2)**: the server has no TLS and answers a TLS handshake with no TLS record (`tests/web_socket.rs` `a_tls_handshake_gets_no_tls_answer`); every answer carries the CSP with `connect-src 'self' blob: https://models.curvyo.org` and HSTS behind an `https` `public_url` (headers below) | **Built (a2)**: the page asks its own origin for `/.well-known/curvyo-cloud` by a relative path, and only when `check_encrypted` accepts the origin's relay address (`https`, or `http` on loopback) and the page is a secure context (`frontend/src/lib/cloudOrigin.ts` `originAddress`, `asksWellKnown`; `hooks/useCloudOrigin.ts`); a `public_url` the rule refuses is never followed; every other-origin URL in the built `dist/` is on a reviewed list (`frontend/scripts/distOrigins.ts`, a CI step after the build) |
 | 7 | Relay and HTTP listener | `curvyo-sync-server/src/config.rs` `DEFAULT_LISTEN` | anyone | plain HTTP and WebSocket on `127.0.0.1:8787` by default (`config.rs:10`) | **complies (Built, a0)**; an address the operator sets on purpose is used, the hop is then X5 | none (ADR 7xv5 decision 5) |
-| 8 | Proxy or ingress to server | operator's proxy (ADR 49wc decision 6) | proxy | plain HTTP | complies on loopback (X1); beyond a non-loopback bind the hop's encryption is outside Curvyo's control and the operator's responsibility (X5) | none in code; guide states it; sketch 12.5 |
+| 8 | Proxy or ingress to server | operator's proxy (ADR 49wc decision 6); examples `docs/guides/proxy-examples/` (Built in a2) | proxy | plain HTTP | complies on loopback (X1): every example sets `listen = "127.0.0.1:8787"` and puts the proxy on the same host, in the server's network namespace (`network_mode: "service:cloud"`) or in its pod; beyond a non-loopback bind the hop's encryption is outside Curvyo's control and the operator's responsibility (X5) | none in code; guide states it; the examples are linted in the gate (`curvyo-sync-server/tests/proxy_examples.rs`) and run nightly (`proxy-examples.yml`, harness `tests/proxy_harness.rs`) |
 | 9 | Metrics | Planned `metrics.listen` (ADR rz9m decision 5) | Prometheus | plain HTTP | as 7 | same rule; scrape through the sidecar or the mesh |
-| 10 | `/healthz`, `healthcheck` | `curvyo-sync-server/src/health.rs`; Planned subcommand | image, kubelet | plain HTTP | complies on loopback (X1) | exec probes only |
+| 10 | `/healthz`, `healthcheck` | `curvyo-sync-server/src/health.rs`; subcommand `healthcheck.rs` (Built in a2, ahead of E1a: the Kubernetes example's probes need it) | image, kubelet | plain HTTP to the listen address, a wildcard one asked on loopback | complies on loopback (X1) | exec probes only |
 | 11 | Connector LAN listener and maintenance mode | `curvyo-connector-io/src/server.rs`, `server_tls.rs` (ADR 0035, 0071) | apps, `curvyoctl` | TLS 1.3, self-signed key pinned by SPKI; maintenance mode on the same TLS listener, key captured at first contact (`--insecure`) | complies (first-contact authentication is ADR 0071's fingerprint check) | none |
 | 12 | Connector pairing (SPAKE2) | `curvyo-connector-io/src/spake.rs` | app | inside 11 | complies | none |
 | 13 | App to connector | `curvyo-connector-io/src/client.rs` | connector | TLS 1.3 pinned (`pin_verifier.rs`) | complies | none |
@@ -811,7 +813,7 @@ network or not Curvyo's traffic).
 | 21 | Connector announcement | `curvyo-connector-io/src/avahi/advertise.rs`; TXT `curvyo-connector-core/src/dns_sd.rs` | multicast | clear (X2) | exception (confirmed 2026-12-09) | none |
 | 22 | Discovery browse | `curvyo-connector-io/src/avahi/browse.rs`, `curvyo-app` | multicast | queries in clear (X2) | exception (confirmed 2026-12-09) | none |
 | 23 | Cloud announcement | Planned `curvyo-dnssd-io` (ADR 49wc decision 10) | multicast | clear, with `url` | exception (confirmed 2026-12-09) | only with `public_url` |
-| 24 | Model download | `frontend/src/lib/modelDownload.ts`, URL from `curvyo-imageai-core` manifest (ADR 0076) | `https://models.curvyo.org` | https | complies | none |
+| 24 | Model download | `frontend/src/lib/modelDownload.ts`, URL from `curvyo-imageai-core` manifest (ADR 0076) | `https://models.curvyo.org` | https | complies; on a cloud's origin the server's CSP allows exactly this host in `connect-src` (Frage fhad A, answered 2026-12-12), so the download works in the web app there too; it starts only when the maker runs Remove background, Upscale or Denoise in Adjust, is a `GET` with `credentials: "omit"` and `referrerPolicy: "no-referrer"`, and sends no document data (`tests/modelDownload.test.ts`) | none |
 | 25 | Online library, Git catalogues, Iconify | `curvyo-storage-io/src/http.rs` (`https_only`, redirects to https only, bearer to its origin only), `online_fetch.rs`; `curvyo-library-core` refuses `http` (`RequestError::NotHttps`) | catalogue hosts | https, OS roots | complies | none (its tests use `http://127.0.0.1`, X1) |
 | 26 | Fonts, wasm and app files | `frontend` `fetch` of `BASE_URL` (`useText.ts`, `fontFaceLoader.ts`, `traceJobs.ts`, ...) | the app's own origin | desktop: Tauri asset protocol, no network; browser: the page's origin | complies (follows 6 for a cloud origin) | none |
 | 27 | OpenID provider calls | Planned `curvyo-sync-server` `oidc` on `ureq` 3 (ADR k68q decision 8) | provider | https, OS roots; `http` issuer only on loopback | complies | none |
@@ -820,6 +822,34 @@ network or not Curvyo's traffic).
 | 30 | Performance probe | `frontend/src/lib/perfProbe.ts` (`VITE_CURVYO_PERF`) | local probe | `ws://127.0.0.1` by convention, checked | **X1 (Built, a0)**: `lib/perfProbe.ts` opens its socket through `openChecked`, so the rule runs | none |
 | 31 | Name resolution, TLS server name | operating system | resolver, any TLS peer | clear (the OS's choice) | exception X3 (Proposal) | none |
 | 32 | Links opened in the system browser | `tauri-plugin-opener` in `curvyo-app` | any | the browser's own traffic, the maker's act | out of scope | none |
+
+Cloud HTTP answers (`curvyo-sync-server/src/headers.rs`, Built in a2, ADR 1zr0 decision 3, ADR 49wc
+decision 4): every answer of the server's port, the WebSocket upgrade, `/healthz` and
+`/.well-known/curvyo-cloud` included, carries `Content-Security-Policy` (Appendix A
+`CONTENT_SECURITY_POLICY_VALUE`: `default-src 'self'`, `script-src 'self' 'wasm-unsafe-eval'`,
+`style-src 'self'`, `img-src` and `font-src 'self' data: blob:`, `worker-src 'self'`,
+`connect-src 'self' blob: https://models.curvyo.org`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`,
+`frame-ancestors 'none'`; the sources beyond ADR 1zr0's four are the editor's own drawings and
+fonts, never another origin; `blob:` in `connect-src` lets the page read back an object URL it
+made itself, the material test photo's crop in `frontend/src/components/panel/TestPhoto.tsx`, which
+is no network request, Proposal of PR a2's fix round; `https://models.curvyo.org` in `connect-src`
+is the one foreign origin of the policy, no other directive names a host, no wildcard, no
+`huggingface.co`, no `raw.githubusercontent.com`: Frage fhad A, answered 2026-12-12, so that the
+three AI steps of Adjust can download their model in the web app on a cloud's origin; the host is
+`MODEL_HOST` of `curvyo-imageai-core`, ADR 0076), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
+`Strict-Transport-Security: max-age=31536000` only when `public_url` is `https://` (never
+`includeSubDomains` or `preload`). A proxy may replace this header with its own: ingress-nginx does, by
+default with `includeSubDomains`, and the Kubernetes example therefore patches the controller's
+ConfigMap (`docs/guides/proxy-examples/kubernetes/ingress-nginx-hsts.yaml`); the nightly proxy run
+checks the value the browser receives. No answer of slice a sets a cookie (`tests/web_socket.rs`
+checks every answer for `Set-Cookie`). The web app is read from the `web` directory per request
+(`web.rs`): the path is percent-decoded and refused when a segment is empty, `.`, `..`, starts
+with `.`, or holds `/`, `\`, `:` or NUL; the file is resolved with its links and must stay inside
+the directory; a directory is never listed; only a fixed table of types is served (`web.rs`
+`CONTENT_TYPES`: `html`, `js`, `mjs`, `wasm`, `css`, `svg`, `png`, `woff2`, `json`, `ico`,
+`webmanifest`, and the editor's `otf`, `ttf`, `txt`, `bin`, `gz`, `onnx`); a `%` escape must be two hex digits; a missing web app or one
+whose `version.txt` names another version answers every page with one static notice without a
+script, a path or a version list.
 
 Desktop webview CSP (`curvyo-app/tauri.conf.json`, Built in a0): `connect-src` allows `wss:` and
 plain `ws:` only to `ws://localhost:*`, `ws://127.0.0.1:*` and `ws://[::1]:*` (Appendix A,
@@ -839,8 +869,11 @@ The server listens on `127.0.0.1:8787` inside the pod; an nginx sidecar in the s
 of a pod share one loopback) terminates TLS on `8443` with a certificate from cert-manager; the
 ingress re-encrypts to it and checks that certificate; a NetworkPolicy admits only the ingress
 controller. The hop ingress to pod is TLS, sidecar to server is loopback (X1). The Ingress's `tls`
-and `rules` sections are the usual ones and left out; the guide ships the full files and the
-tester runs them (criterion 2).
+and `rules` sections are the usual ones and left out; the guide ships the full files
+(`docs/guides/proxy-examples/kubernetes/`, Built in a2: the same layout, with the config and the
+sidecar's `default.conf` as files of a kustomization, probes by the `healthcheck` subcommand) and
+the nightly workflow `proxy-examples.yml` runs them on kind (criterion 2). Not run on the machine
+the examples were written on (no cluster there).
 
 ```yaml
 apiVersion: cert-manager.io/v1
@@ -1053,4 +1086,18 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `frontend/src/lib/deviceKeyStore.ts` | `WRAP_KEY` | `"aes-gcm-256"` |
 | `curvyo-sync-core/src/server_address.rs` | `NOT_ENCRYPTED_TEXT` | `"Not encrypted: Curvyo uses ws:// and http:// only on this computer (localhost). Use the server's wss:// address."` |
 | `curvyo-sync-server/src/config.rs` | `DEFAULT_LISTEN` | `"127.0.0.1:8787"` |
+| `curvyo-sync-server/src/config.rs` | `NAME_CHARS_MAX` | `64` |
+| `curvyo-sync-server/src/headers.rs` | `CONTENT_SECURITY_POLICY_VALUE` | `"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data: blob:; worker-src 'self'; connect-src 'self' blob: https://models.curvyo.org; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"` |
+| `curvyo-sync-server/src/headers.rs` | `CONTENT_TYPE_OPTIONS` | `"nosniff"` |
+| `curvyo-sync-server/src/headers.rs` | `REFERRER_POLICY_VALUE` | `"no-referrer"` |
+| `curvyo-sync-server/src/headers.rs` | `STRICT_TRANSPORT_SECURITY_VALUE` | `"max-age=31536000"` |
+| `curvyo-sync-server/src/web.rs` | `VERSION_FILE` | `"version.txt"` |
+| `curvyo-sync-server/src/web.rs` | `INDEX` | `"index.html"` |
+| `curvyo-sync-server/src/web.rs` | `CACHE_HASHED` | `"public, max-age=31536000, immutable"` |
+| `curvyo-sync-server/src/web.rs` | `CACHE_OTHER` | `"no-cache"` |
+| `curvyo-sync-server/src/well_known.rs` | `WELL_KNOWN_PATH` | `"/.well-known/curvyo-cloud"` |
+| `curvyo-sync-server/src/well_known.rs` | `FALLBACK_NAME` | `"Curvyo cloud"` |
+| `curvyo-sync-server/src/healthcheck.rs` | `HEALTHCHECK_TIMEOUT` | `Duration::from_secs(5)` |
+| `frontend/src/lib/cloudOrigin.ts` | `WELL_KNOWN_PATH` | `"/.well-known/curvyo-cloud"` |
+| `curvyo-ui-core/src/cloud_text.rs` | `PROXY_GUIDE_URL` | `"https://github.com/curvyo/curvyo/blob/main/docs/guides/sync-server.md#behind-a-proxy"` |
 | `curvyo-app/src/main.rs` | `LOOPBACK_SOURCES` | `["ws://localhost:*", "ws://127.0.0.1:*", "ws://[::1]:*"]` |

@@ -1,8 +1,27 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { type Plugin, defineConfig } from "vite";
+
+/** Writes `version.txt` beside `index.html`: the version of the Curvyo cloud this build belongs
+ * to. `curvyo-sync-server` serves the web app only when it names the server's own version
+ * (ADR 1zr0 decision 3); the desktop app ignores the file. */
+function cloudVersion(): Plugin {
+  return {
+    name: "curvyo-cloud-version",
+    apply: "build",
+    generateBundle() {
+      const manifest = readFileSync(path.resolve(import.meta.dirname, "../curvyo-sync-server/Cargo.toml"), "utf8");
+      const version = /^version\s*=\s*"([^"]+)"/m.exec(manifest)?.[1];
+      if (version === undefined) {
+        throw new Error("curvyo-sync-server/Cargo.toml names no version");
+      }
+      this.emitFile({ type: "asset", fileName: "version.txt", source: `${version}\n` });
+    },
+  };
+}
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -10,7 +29,7 @@ export default defineConfig({
   // demo.curvyo.org and from a sub-path (curvyo.github.io/curvyo/), and
   // inside the Tauri webview (docs/deploy-demo.md).
   base: "./",
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), cloudVersion()],
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),
