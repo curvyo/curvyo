@@ -149,7 +149,7 @@ test("SS12/P1 glyph: the page button is CirclePlay, the footer Start stays Play"
   assert.match(button, /CirclePlay/);
   assert.doesNotMatch(button, /\bUpload\b/);
   assert.match(button, /LoaderCircle/);
-  const footer = src("components/panel/MachineControls.tsx");
+  const footer = src("components/panel/MachineToolbar.tsx");
   assert.match(footer, /icon: <Play \{\.\.\.GLYPH\} \/>/);
   assert.doesNotMatch(footer, /CirclePlay/);
 });

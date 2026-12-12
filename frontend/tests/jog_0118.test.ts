@@ -229,7 +229,7 @@ test("W25: a Home that was thrown away reads 'Not started: Home' for the member 
 });
 
 test("criteria 12, 15: a member's app has no pad and the toggle is never greyed; presses go to the host's jog commands", () => {
-  const controls = source("components/panel/MachineControls.tsx");
+  const controls = source("components/panel/MachineControls.tsx") + source("components/panel/MachineToolbar.tsx");
   assert.match(controls, /session\?\.role !== "Member"/);
   assert.match(controls, /enabled: true,\s*busy: false,\s*toggle:/);
   const hook = source("hooks/useMachineControls.ts");

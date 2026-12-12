@@ -1,7 +1,8 @@
 # ADR gy9m: Connector hooks: machine add-ons driven by the connector
 
 **Status:** Accepted 2026-12-11 (customer: Frage f7gq answered A, executable hooks; architect
-draft 2026-12-10). It was `needs-customer`: an extension interface on the connector host
+draft 2026-12-10); refined 2026-12-12 for the build (section "As built / refined", decision
+unchanged). It was `needs-customer`: an extension interface on the connector host
 (`CLAUDE.md` §3: plugins; ADR 0005 is the editor's plugin model, this is a second, host-side one)
 and code that runs with the connector's rights. Nothing is built from it before slice 4 starts;
 slice 4 builds option A. Asked by `specs/qg91-machine-heads` slice 4 (add-ons) and the
@@ -209,6 +210,133 @@ ways to do the same thing, two test paths, a larger configuration surface.
 - Flow changes cost a short stop at operation boundaries (the drain before the marker).
 - The editor's job writer, the profile or operation field and the frontend are slice 4's plan;
   this ADR only fixes the connector side and the marker.
+
+## As built / refined 2026-12-12 (architect, for `specs/qg91-machine-heads` criteria 34 to 57)
+
+The decision is unchanged (option A). These notes make it buildable without further questions;
+`specs/qg91-machine-heads/adrs.md` H13 to H22 hold the app side.
+
+- **R1. Configuration** (`curvyo-connector-core::addon::config`; criterion 45).
+  - `AddonConfig { id: AddonId, kind: AddonKind, flow: bool, hook: HookName, args: Vec<HookArg> }`;
+    `AddonId` and `HookName` are `[a-z0-9-]{1,32}` newtypes (so no `/`, no `.`, no `..`),
+    `AddonKind` is the enum `air-pump`, `HookArg` an integer 0 to 1,000,000, at most 4; at most 2
+    entries; ids unique. `ConnectorConfig.addons` is `#[serde(default, skip_serializing_if =
+    "Vec::is_empty")]` and keeps `deny_unknown_fields`. Each refusal is `InvalidConfig` naming
+    the field (`addons[1].hook`).
+  - `needed_format()` returns **4** when `addons` is not empty; a file without add-ons keeps its
+    old format, so `CONFIG_FORMAT` becomes 4 and a connector of format 3 refuses only files that
+    use `[[addons]]` ("written by a newer version").
+  - **"Not installed" is the connector's check, not core's:** the `ApplyConfig` handler resolves
+    each `hook` in its hook folders (R2) and refuses an unknown or unsafe name with
+    `InvalidConfig`. `curvyoctl apply-config` gets no new logic: it parses the file into the core
+    type and sends it. The desktop app's own writer of `connector.toml` (ADR 0107) round-trips the
+    core type and so keeps `[[addons]]` (a test).
+  - Maintenance mode has no configuration and foreground mode has no `[[addons]]`: neither runs a
+    hook.
+- **R2. Folders and the ownership rule** (`curvyo-connector-io::hooks::folders`, `cfg(unix)`;
+  criterion 46).
+  - Lookup: `/etc/curvyo-connector/hooks/<name>` first, then `/usr/lib/curvyo-connector/hooks/<name>`
+    (the maker's own file overrides a shipped one of the same name, as systemd's folders do); with
+    `--hooks-dir <dir>` only that folder. `--hooks-dir` is refused when its canonical path is the
+    state directory or inside it.
+  - What is checked: the hook folder itself, every directory between it and the hook, the hook's
+    canonical target, and the target's parent directory when the target lies outside the folder.
+    The folder's ancestors are not checked (`/usr`, `/etc` are the system's; a test folder under
+    `/tmp` would fail on `/tmp`'s 1777).
+  - The verdict is a **pure function** over `(uid, mode, file type)` and the allowed owners: uid 0
+    in the default folders; uid 0 or the owner of the state directory (the connector's own user,
+    which the connector created it as; std has no `geteuid`) under `--hooks-dir`. Refused:
+    another owner, `g+w` or `o+w`, a target that is not a regular file with its owner's execute
+    bit. Causes: `missing`, `not-root-owned`, `writable`, `not-executable`.
+  - Checked at connector start, after every accepted `ApplyConfig`, and again before each job's
+    `start` event, so a hook installed later is found without a restart.
+- **R3. Spawning** (`hooks::spawn`; criteria 48, 51).
+  - `Command::new(<canonical path>)`, **no arguments** (a test asserts `get_args()` is empty),
+    `env_clear()` then exactly `PATH`, `CURVYO_HOOK_PROTOCOL`, `CURVYO_EVENT`, `CURVYO_ADDON`,
+    `CURVYO_VALUE` (left out for `start`), `CURVYO_ARGS`; `current_dir("/")`; stdin null; stdout
+    and stderr piped; `process_group(0)`.
+  - Two reader threads per call read each pipe to its end, keep the first 4 KiB for the log line
+    and discard the rest, so a chatty hook never blocks on a full pipe.
+  - A `try_wait` loop up to the limit; on timeout `Child::kill()` on the hook, then `wait`. The
+    reader threads are not joined after a kill: a process the hook left behind (a shell's
+    `sleep`) may hold the pipes open, and its threads end when it does. Decision 3 stands: a hook
+    must not leave processes behind, and the unit's control-group kill removes them at stop.
+    Std only, so decision 6's "no new dependency" holds (a group kill would need `rustix`'s
+    `process` feature in `-io`; not taken).
+  - Exit 0 is success; any other exit or a kill is a failure with `exit <n>` or `timed out`.
+- **R4. The runner** (`hooks::Runner`; criteria 49, 51). One thread, an `mpsc` queue, one call at
+  a time; each request carries a reply channel. The hub never waits for a reply under its lock.
+  The limit is a constructor argument: `HOOK_TIMEOUT = 5 s` in the server, about 300 ms in tests.
+- **R5. Streaming** (`grbl/stream.rs`; criteria 40, 49, 50).
+  - When the next line parses as a marker (`addon::marker`, strict grammar: `(curvyo addon <id>
+    <0-100>)`, single spaces, nothing else, at most 64 bytes) with a configured, usable, not
+    skipped id, the streamer sends nothing more until every sent line is acknowledged (the
+    preceding `G4 P0` makes that "executed"), asks the runner for `set`, and on success goes on
+    with the line after the marker. The marker is never sent to the controller and still counts as
+    a line for progress and Restart from line.
+  - A marker with an unknown id or a bad number is sent on as a comment with a `jobs.log` line.
+    A skipped add-on's marker is dropped silently. Only GRBL links see markers (the laser writes
+    them).
+  - `start` runs after the job's Start and before its first line; `end` after `Done`, `Alarm` or
+    a lost controller with `done`, `stopped` or `failed`. `end` runs for a skipped add-on too (the
+    pump may still be on from an earlier `set`).
+  - Restart from line: `addon::values_before(text, line)` gives each add-on's last value; each is
+    `set` before the first line.
+- **R6. Failure** (`addon::on_failure`, pure; criteria 52 to 54). `start`/`set` failing while a
+  job runs: the existing `Paused` state (the stream is drained, so the feed hold the connector
+  sends as an owner's Pause holds nothing in flight); `Status.addon_failure { id, cause }` only to
+  connections that sent `GetAddons`. `Resume` retries the failed call first and stays paused when
+  it fails again; an owner's `Resume { skip_addons: true }` skips every add-on for the rest of the
+  job and writes `addon-skipped <id> <client>` to `admin.log`; a member's `skip_addons` is
+  `OwnerRequired`. `end` failing: the job result stays; a notice on the Connector row and a log
+  line. At connector start every configured, usable add-on gets `end stopped` once, before the
+  server takes connections (at most 2 x 5 s).
+- **R7. Accountability** (criterion 55). `admin.log`: `hook <id> <name> <path> sha256=<hex>` per
+  configured add-on at start (SHA-256 streamed with `sha2`), `hook-failed <id> <event> <cause>`,
+  `addon-skipped`. `curvyoctl audit` shows them as it shows every `admin.log` line.
+- **R8. Messages** (criteria 43, 44, 57). `GetAddons`; `Addons { addons: [{ id, kind, flow,
+  usable, cause }] }` (`cause` one of R2's causes or the last failed call's `exit <n>` / `timed
+  out`, left out when none; at most 2 entries), answered and pushed only to connections that
+  asked. The payload types live in `addon/wire.rs`; `message.rs` gets the enum arms only.
+- **R9. The shipped hook `pwm-sysfs`** (criterion 56).
+  - A Rust program, not a script: the logic in `curvyo-connector-io::hooks::pwm_sysfs::run(root,
+    vars)`, the binary `curvyo-connector-server/src/bin/curvyo-hook-pwm-sysfs.rs`, installed by
+    copy as `/usr/lib/curvyo-connector/hooks/pwm-sysfs` (root, 0755; the service guide's install
+    step).
+  - **The stand-in:** the binary takes an optional first argument, the sysfs root, default
+    `/sys/class/pwm`. The connector never passes arguments (R3's test), so in production the root
+    is always `/sys/class/pwm`. It is not an environment variable, which the connector clears.
+    Two tests: `pwm_sysfs::run(root, vars)` in `-io` against a temporary root (every event, the
+    write order, exit codes); and end to end in `curvyo-connector-server/tests/` (the only place
+    `CARGO_BIN_EXE_curvyo-hook-pwm-sysfs` exists): the test writes a wrapper hook `pwm-sysfs`
+    into its `--hooks-dir`, `#!/bin/sh` + `exec <built binary> <temporary sysfs root>` with both
+    paths written in, and runs a job with markers on the fake controller (criterion 56's "40 %,
+    then 80 %").
+  - Args: chip, channel, period in ns. `start`: export the channel when `pwmchip<c>/pwm<n>` is
+    missing (write `<n>` to `export`, wait up to 1 s for the folder). `set v`: write `duty_cycle`
+    0 first (the kernel refuses a period below the duty), then `period`, then `duty_cycle` =
+    period x v / 100 in whole ns, then `enable` = 1 for v above 0, else 0. `end`: `duty_cycle` 0,
+    `enable` 0. Exit 2 for bad variables or arguments, 3 for a failed write, the reason on stderr.
+  - On the Pi (guide, not CI): `dtoverlay=pwm` in `config.txt`, and a unit drop-in
+    `SupplementaryGroups=dialout gpio` for write access (Raspberry Pi OS gives the PWM files to
+    `gpio`; to verify at the demo). `ProtectSystem=strict` leaves `/sys` writable.
+- **R10. Testing without root** (criteria 46 to 56).
+  - Fixture hooks are `#!/bin/sh` scripts in `curvyo-connector-io/tests/fixtures/hooks/`
+    (`record`, `fail` exit 3, `slow` waits for a file, `noisy` writes 1 MiB). Each test copies
+    them into a fresh temporary directory and sets `0755` explicitly (a CI umask of 002 would
+    make them group-writable and refused). A hook writes next to itself through `$0`'s folder,
+    so it needs no variable. `record` appends `env` minus the shell's own `PWD`, `SHLVL`, `_`,
+    sorted, and the test compares it exactly.
+  - The connector runs in-process with a temporary state directory and `--hooks-dir` (owned by
+    the test user, which only `--hooks-dir` allows), against the fake controller.
+  - "Not owned by root" and the mode rules: the pure verdict of R2 as a table (uid 0 / own uid /
+    other uid x modes x file types), plus files made group- or world-writable with `chmod` and a
+    symlink to such a file in the folder.
+  - `curvyoctl apply-config` with `[[addons]]`: the existing ctl integration tests against that
+    in-process connector (valid file, unknown hook, a third entry, a path-like name).
+  - The 5 s limit: the injected limit with the `slow` hook; no wall-time measurement is
+    asserted; a `GetStatus` answered while `slow` runs proves the hub is free (criterion 49).
+  - Not in CI: a real Pi's PWM, the drop-in, a real grblHAL board.
 
 ## Concepts this touches
 

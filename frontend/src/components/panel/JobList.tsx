@@ -6,8 +6,10 @@ import { ARMED_DESTRUCTIVE_BUTTON, GLYPH, ICON_BUTTON, SMALL } from "@/component
 import { SymbolButton } from "@/components/workbench/SymbolButton";
 import { Tooltip } from "@/components/ui/tooltip";
 import { RestartConfirm } from "@/components/panel/RestartConfirm";
+import { SafetyChecklist } from "@/components/panel/SafetyChecklist";
 import { ARM_TRASH, ARM_ZONE, useDeleteArm } from "@/hooks/useDeleteArm";
 import { type MachineControlsModel } from "@/hooks/useMachineControls";
+import { useSafetyNotices } from "@/hooks/useSafetyNotices";
 import {
   HOLD_MS,
   type ListEntry,
@@ -29,10 +31,12 @@ import {
   restartAt,
   restartLabel,
   restartName,
+  restartQuestion,
   rights,
   rowText,
   showsSendingRow,
 } from "@/lib/jobList";
+import { formatCount } from "@/lib/connectorText";
 import { restartCause } from "@/lib/machineControls";
 import { ignoredKey } from "@/lib/sendArm";
 import { AlertLine } from "@/components/ui/notice";
@@ -49,8 +53,20 @@ const ON_BUTTON = ICON_BUTTON.replace(
  * Move down; a member sees the list and acts on its own jobs. The row moves when the connector's
  * list arrives, never before.
  */
-export function JobList({ model }: { model: MachineControlsModel }) {
+export function JobList({
+  model,
+  family,
+  compact = false,
+}: {
+  model: MachineControlsModel;
+  /** The page's family key: its safety checklist, when due, replaces the Restart confirm. */
+  family: string;
+  /** A start checklist shows above the toolbar: at most two waiting rows (`specs/bjx3` SU18). */
+  compact?: boolean;
+}) {
   const { entry, listPress, listChanged } = model;
+  const safety = useSafetyNotices();
+  const notice = safety.due(family);
   const list = entry.jobList;
   const me = entry.session?.clientName ?? null;
   const owner = entry.session?.role === "Owner";
@@ -290,14 +306,27 @@ export function JobList({ model }: { model: MachineControlsModel }) {
           <span>The list changed</span>
         </AlertLine>
       ) : null}
-      {confirmRow !== undefined ? (
+      {confirmRow !== undefined && notice !== null ? (
+        // One block, one press (`specs/bjx3-safety-notices` ux-notes 13.3): the question above the checklist.
+        <SafetyChecklist
+          key={confirmRow.job_id}
+          notice={notice}
+          sentence={restartQuestion(confirmRow)}
+          actionName={`Confirm and start from line ${formatCount(restartAt(confirmRow))}`}
+          onCancel={cancelRestart}
+          onConfirm={(tick) => {
+            if (tick) safety.hide(notice);
+            confirmRestart(confirmRow);
+          }}
+        />
+      ) : confirmRow !== undefined ? (
         <RestartConfirm key={confirmRow.job_id} row={confirmRow} onCancel={cancelRestart} onConfirm={() => confirmRestart(confirmRow)} />
       ) : null}
       <div
         ref={box}
         role="grid"
         aria-label="Job list"
-        className={`relative flex flex-col overflow-y-auto overflow-x-hidden ${confirmRow !== undefined ? "max-h-[80px]" : "max-h-[164px]"}`}
+        className={`relative flex flex-col overflow-y-auto overflow-x-hidden ${confirmRow !== undefined || compact ? "max-h-[80px]" : "max-h-[164px]"}`}
       >
         {rows.map((row, at) => {
           if (row.job_id === confirmRow?.job_id) return null;

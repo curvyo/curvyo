@@ -759,11 +759,18 @@ values, not an implementation site, for those four rows.
   per hazard (a semibold word with its period, then one or two imperatives; at most 8 lines of
   70 characters), a 1 px divider, the two fixed lines (the emergency stop in ink, the
   responsibility line muted), a 14 px checkbox "Don't show this again" (unchecked on every open,
-  stored only on Confirm) and Cancel 76 px with "Confirm and start" 160 px. It replaces the
+  stored only on Confirm) and Cancel 76 px (no glyph) with the action filling the rest, 142 px
+  at the 226 px inner width (amended 2026-12-12: 76 + 8 + 160 did not fit); action labels at most
+  17 characters ("Confirm and start", "Confirm and pulse"). It replaces the
   Export and Send row of the Output group at the press that would arm (no armed Send in between),
   scrolls into view and focuses Cancel; **no timeout**; it closes without sending on Cancel,
-  Escape, a press outside, focus leaving, the job changing or Send no longer starting. Used by:
-  Send to machine of a laser page. The two-button form is used by: Wipe history (document and object). Delete format and Delete
+  Escape, a press outside, focus leaving, the job changing or Send no longer starting. Tab order
+  tick, Cancel, Confirm. In the Machine controls footer it grows upward directly above the
+  toolbar (Stop stays in view); while it shows, the jog pad and the Frame row are not rendered and
+  the Job list shows two waiting rows; below 1080 px its hazard list scrolls inside. With the
+  notice due, Restart from line is one block: the Restart sentence above the checklist. Used by:
+  Send to machine of a laser, CNC and plotter page; Start, Confirm start and Restart from line in
+  the Machine controls; the focus pulse ("Confirm and pulse") (`bjx3` ux-notes 13 to 16). The two-button form is used by: Wipe history (document and object). Delete format and Delete
   group were here until 2026-11-10 (now armed deletes, next row). Delete layer never asks: the layer goes at once, empty or not, and
   Ctrl+Z takes it back (`0050` criterion 36). A reversible action (anything
   Ctrl+Z takes back) never asks.

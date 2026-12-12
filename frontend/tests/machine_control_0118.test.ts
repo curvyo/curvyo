@@ -169,7 +169,7 @@ test("criteria 1, 2: the job buttons, state line and bar live in the Operations 
   }
   const output = source("components/panel/OutputGroup.tsx");
   assert.ok(!output.includes("progressbar") && !output.includes("data-send-line"), "the Output group's line and bar are gone");
-  const footer = source("components/panel/MachineControls.tsx");
+  const footer = source("components/panel/MachineControls.tsx") + source("components/panel/MachineToolbar.tsx");
   assert.ok(footer.includes('aria-label="Machine"') && footer.includes("Machine controls"));
   assert.ok(footer.includes("<House") && footer.includes("<FileUp"), "Home is House, Send job... is FileUp (W5)");
   const panel = source("components/panel/PropertiesPanel.tsx");

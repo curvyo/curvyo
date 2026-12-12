@@ -230,3 +230,174 @@ There is no Add, no field and no trash: hidden, not disabled (`0128` rights are 
   - fields with `commitOnBlur` and chips;
   - Mark done busy and failure.
 - Last known state in local settings (never the project or the library); a test reads both.
+
+---
+
+Sections 13 to 19: slices 2 and 3 (criteria 18 to 38), ux-engineer, 2026-12-12. Checked against the built `MaintenanceGroup.tsx` (a prepared pick is **written at once**, "Custom" makes a draft; `PlainTask`, `DoneButton`, `TaskBlock`, `DraftBlock`), `MachineBody.tsx` (Maintenance after Connection, only where `row.connection` exists), `curvyo-editor-wasm/src/session/machines/mod.rs` (`connection` is `None` for embroidery rows; `maintenance` is laser only) and `docs/design-system.md` ("Choice strip"). Decisions continue as **MU15 to MU31**, mismatches as **MUX7 to MUX13**.
+
+## 13. Slice 2: the unit and Days (criteria 18 to 21, 26, 27)
+
+### 13.1 Where the unit is chosen (criterion 18; MU15)
+
+- **Only in the "Custom" draft** (3.2, MU6). A prepared pick is written at once, as built, in its own unit (13.4); it has no strip.
+- **Draft block, top to bottom:**
+
+| Line | Control | Look |
+|---|---|---|
+| 1 | **Name** `EntryField` 196 px, then the 28 px trash (removes the draft at once, no arming, as built) | as 3.3 |
+| 2 | **Unit** Choice strip (`PresetStrip`), 228 px, the family's units (13.2), **Job hours** pressed at first | strip look of the design system |
+| 3 | **Interval** `EntryField` 112 px, its unit inside follows the strip ("h", "d", "m") | as 3.3 |
+
+- **Tab order:** Name, Unit (one Tab stop; Left and Right move and select, no wrap), Interval.
+- **A unit selection** changes the Interval's unit, accessible name and range at once; the typed text stays and is checked on its next commit. A selection never saves the draft by itself; the draft is saved, as built, when Name and Interval are both valid on a commit.
+- **After saving** there is no strip: the unit cannot change (criterion 18). The saved task shows its unit by the Interval's unit and prefix (13.3).
+
+### 13.2 Units per family and the strip's rows (criterion 29; MU16)
+
+Measured at 14 px: "Job hours" about 78 px, "Spindle hours" about 104 px, "Cut metres" about 86 px, "Days" about 48 px (cell padding included). Rows are fixed, so no platform font moves a cell:
+
+| Family | Row 1 | Row 2 |
+|---|---|---|
+| Laser | **Job hours**, **Days** | none |
+| CNC | **Job hours**, **Spindle hours** | **Days** |
+| Plotter | **Job hours**, **Cut metres** | **Days** |
+| Embroidery (Frage 1dyh B) | no strip: Days is the only unit (15.3) | |
+
+The cells' accessible names are the full words. The strip's name is "Unit".
+
+### 13.3 A saved task per unit (criteria 19, 20, 35; MU17)
+
+| Unit | Interval field | Counter line | Chip |
+|---|---|---|---|
+| Job hours | prefix "Interval", unit "h", one decimal; name "Interval, hours" | "3.2 of 10 h · since 9 Dec" | "Interval is 0.1 to 100,000 h." (built) |
+| Spindle hours | prefix **"Spindle"**, unit "h", one decimal; name "Interval, spindle hours" | "3.2 of 10 h · since 9 Dec" | "Interval is 0.1 to 100,000 h." |
+| Days | prefix "Interval", unit "d", whole; name "Interval, days" | "3 of 30 d · since 9 Dec" | "Interval is 1 to 3,650 days." |
+| Cut metres | prefix "Interval", unit "m", whole; name "Interval, metres" | "12.4 of 100 m · since 9 Dec" (counter to 0.1 m) | "Interval is 1 to 1,000,000 m." |
+
+- **Spindle hours and Job hours both write "h"** (criterion 29). A saved Spindle hours task is told apart by its field prefix "Spindle" (same length as "Interval", fits 112 px) and its accessible names; the counter text stays as the criterion gives it (MUX8).
+- **Due** as built: the "Due" pill, the counter in `--field-invalid` ("31 of 30 d", "101.2 of 100 m"), the badge and the row pill count every unit alike.
+- **Cut metres above 99,999** scroll inside the 112 px field, as long names do.
+- **Days and the connector's clock:** the app shows what the connector sends; it never counts days itself. Offline (`Last seen`), a Days task shows its last known counter, not a projected one (MU18).
+- **Interval change** keeps the counter and judges due at once (criterion 21), as built for hours.
+- **Mark done** on a Days task: "0 of 30 d · since <today>"; on a counter already 0 nothing changes and no entry is written (criterion 22). The button stays pressable (permit over refuse); the call goes to the connector as any Mark done (the app does not judge the counter), busy after 150 ms as built.
+
+### 13.6 Damaged data (criterion 24; MU31)
+
+- **Connector of the build before reading the new `service.json`:** it keeps `service.json.damaged` and starts without tasks. The app shows what it is sent: the section with no tasks (owner: heading with "+ Task"), no extra line. If the architect's protocol carries a "damaged" flag, the section shows one 12 px muted line "Update the connector to keep maintenance tasks" instead (`adrs.md`); without it, nothing.
+- **Unreadable or damaged last-known state on this device:** read as never reached: "Not reachable" while offline; the live state replaces it on the next read.
+
+### 13.4 Prepared tasks and their units (criteria 18, 30; MU19)
+
+- A prepared pick is written at once in **its own unit**: Job hours for every prepared task except **"Check collet and spindle"**, which is **Spindle hours**.
+- To use another unit the maker picks "Custom" (MUX7).
+- **Pick rows** keep the built look: name left, interval right ("100 h"). The Spindle row's accessible name says "Check collet and spindle, 100 spindle hours"; the visible detail stays "100 h" (a longer detail would cut the 24-character name).
+
+### 13.5 A task of an unknown unit (criterion 37; MU20)
+
+From a newer connector:
+
+- **Owner:** line 1 the name as plain 14 px text (196 px, not a field) and the trash; line 2 **Mark done** (112 px); line 3 12 px muted **"Update the app"**. No Interval field and no counter (the app cannot read it). History as 14.
+- **Member and offline:** the plain line with the name left and "Update the app" right (muted); a member keeps Mark done.
+
+## 14. Slice 2: History (criteria 22 to 25; MU21 to MU23)
+
+- **Where:** the last line of a task's block, under the counter line (owner), under Mark done (member), under the plain line (offline). Only when the task has at least one entry (a task of slice 1 with a last done shows that one entry, criterion 24).
+- **Folded row (criterion 23):** a 20 px button over the 228 px column (36 px under a coarse pointer): `ChevronRight` 12 px muted, 4 px, **"History"** 12 px `--panel-muted-fg`. `aria-expanded`, `aria-controls` the list; accessible name "History of Clean lens".
+- **Unfolded:** `ChevronDown`, and under it a `<ul>` of up to 10 read-only lines, newest first, 12 px / 16 px, `--panel-muted-fg`, tabular, 2 px apart, indented 16 px (under the word):
+  - "9 Dec · 12.4 of 10 h", "9 Dec · 31 of 30 d", "9 Dec · 0.4 of 1 m": the counter at the reset, the interval of that time, the unit word of the task;
+  - a date in another year adds it: "9 Dec 2025 · 12.4 of 10 h";
+  - a line too long for 212 px is cut with an ellipsis; the full text is its accessible text.
+- **Fold state:** starts folded; kept with the tab's open rows (`machinesTabMemory.ts`, key per machine and task), as the Safety notices chevron (MU22).
+- **Mark done while unfolded:** the new entry appears at the top in the same frame; the eleventh drops the oldest (criterion 22). Nothing is announced.
+- **Delete:** the armed soft red covers the whole block, History included; deleting removes it (criterion 25).
+- **Keyboard:** the chevron row is the only Tab stop (after Mark done); Enter or Space folds; the lines are plain text read in order.
+- **No notice and no field** (criterion 23).
+
+## 15. Slice 3: other families (criteria 28 to 38)
+
+### 15.1 The section on CNC and plotter rows (criteria 28, 32; MU24)
+
+- **Where:** after the Connection group of a maker's CNC or plotter body, exactly as the laser's (3.1): `row.connection` exists for both (`mod.rs` `plotter_connection`, `cnc_connection`); `maintenance` becomes true for them.
+- **Everything of sections 1 to 8 and 13, 14 holds:** heading, "+ Task" pick, blocks, member view, the six states of section 5, inline delete, badge and row pill.
+
+### 15.2 Prepared tasks per family (criterion 30)
+
+| Family | Pick rows (name, detail) then "Custom" |
+|---|---|
+| CNC | "Lubricate rails" "50 h"; "Check collet and spindle" "100 h" (Spindle hours); "Vacuum the machine" "10 h" |
+| Plotter | "Clean the blade holder" "20 h"; "Replace the blade" "50 h" |
+| Embroidery | "Custom" only |
+
+The one-row list for embroidery stays a pick (one control for every family; criterion 30 "offers Custom only").
+
+### 15.3 Embroidery (Frage 1dyh default B; MU25, blocked, see MUX9)
+
+- **Precondition:** an embroidery row has no connection today (`mod.rs`: `connection: None`, no `connection` in `curvyo-embroidery-core`), and `MaintenanceGroup` needs the connector address. Nothing here is built until the architect gives the embroidery record a connector address (MUX9).
+- **With a connector address:** the embroidery body gets the plotter's Connection group, then Maintenance:
+  - directly under the heading line, for owner and member, live and offline: one 12 px `--panel-muted-fg` line **"Counts days only: embroidery jobs do not pass the connector."** (spec text, Frage 1dyh B; two lines at 228 px); not in the browser build, older-connector or "Not reachable" states;
+  - no Unit strip: a draft is Name and Interval in days ("d", "Interval, days");
+  - the "+ Task" pick offers "Custom" only.
+
+### 15.4 "This job type is not measured" (criterion 34; MU26)
+
+- **Where:** a Cut metres task's block, a 12 px `--panel-muted-fg` line under the counter line (owner), under the plain line (member, offline).
+- **When:** while the connector's task state says the last job on this connector could not be measured; it leaves with the next measured job or Mark done. The counter is unchanged either way.
+- **Source:** a flag per task (or per connector) in `ServiceTasks` (architect, `adrs.md`; MUX10). Without that flag the line is not built; the app never guesses from the dialect.
+
+### 15.5 Badge and pill (criterion 36)
+
+The badge counts due tasks of every family and connector ("Machines, 2 maintenance tasks due"); the row pill as built.
+
+## 16. Texts of slices 2 and 3 (each at most 70 characters)
+
+| Text | Where |
+|---|---|
+| "Unit"; "Job hours", "Spindle hours", "Cut metres", "Days" | strip name; cells |
+| "Interval", "Spindle"; "h", "d", "m" | Interval prefix; units |
+| "Interval, hours", "Interval, spindle hours", "Interval, days", "Interval, metres" | field names |
+| "3 of 30 d · since 9 Dec", "12.4 of 100 m · since 9 Dec" | counter lines |
+| "Interval is 1 to 3,650 days.", "Interval is 1 to 1,000,000 m." | chips |
+| "History"; "History of <task>"; "9 Dec · 12.4 of 10 h" | fold row; its name; entries |
+| "Update the app" | unknown unit |
+| "Lubricate rails", "Check collet and spindle", "Vacuum the machine", "Clean the blade holder", "Replace the blade" | pick rows |
+| "Counts days only: embroidery jobs do not pass the connector." | embroidery section |
+| "This job type is not measured" | Cut metres task |
+
+## 17. Decisions for veto (Proposal), slices 2 and 3
+
+- **MU15** The Unit strip is only in the Custom draft, between Name and Interval; a prepared pick has its own fixed unit.
+- **MU16** Strip rows: laser one row; CNC and plotter break before Days; embroidery no strip.
+- **MU17** A saved Spindle hours task shows the prefix "Spindle" in its Interval field.
+- **MU18** Offline, a Days counter shows its last known value, never a projected one.
+- **MU19** "Check collet and spindle" is written in Spindle hours; another unit means Custom.
+- **MU20** A task of an unknown unit shows its name, Mark done, trash (owner) and "Update the app".
+- **MU21** History is a 20 px fold row at the end of the block, only with an entry.
+- **MU22** The fold state is kept with the tab's open rows.
+- **MU23** Entries read "9 Dec · 12.4 of 10 h", newest first, the year only when it differs.
+- **MU24** CNC and plotter take the section after Connection, as the laser.
+- **MU25** Embroidery: the 1dyh B line under the heading, Days only, "Custom" only.
+- **MU26** "This job type is not measured" is a muted line on a Cut metres task while the connector flags the last job.
+- **MU27** Mark done on a zero counter is pressable and changes nothing.
+- **MU28** The embroidery pick keeps the pick look with one row.
+- **MU29** No notice anywhere in slices 2 and 3.
+- **MU30** Task edits stay non-undoable (connector state, MU12), units and history included.
+- **MU31** Damaged data: an older connector's empty start shows as an empty list; an unreadable local state reads as "Not reachable".
+
+## 18. Mismatches, slices 2 and 3
+
+- **MUX7 (criteria 18 and 30):** criterion 18 says "a prepared task is always in Job hours", and criterion 30 gives "Check collet and spindle" Spindle hours. Criterion 30 also says "the unit being editable before the task is added", but the built prepared pick is written at once (slice 1, accepted). Default MU19: the spec drops "a prepared task is always in Job hours" (or says "in its listed unit") and strikes "the unit being editable before the task is added".
+- **MUX8 (criterion 29):** "3.2 of 10 h" is the text for both Job hours and Spindle hours, so a saved task does not show which. Default MU17.
+- **MUX9 (criterion 28, embroidery), blocking for embroidery only:** embroidery profiles have no connection (no connector address in the record or the row). The section cannot be built from these notes. The architect decides whether the embroidery record gains a connector address (a record format change not named in criterion 37). Until then criterion 28 holds for CNC and plotter, and embroidery shows no section.
+- **MUX10 (criterion 34):** the trigger of "This job type is not measured" needs connector state. Default MU26; the architect names the flag in `adrs.md`.
+- **MUX11 (slice 3 "Try", "a 100 mm square against a 0.4 m task"):** criterion 35's range starts at 1 m. Default: the Try uses a 1 m task and three runs of the square (1.2 m, due); the range stays.
+- **MUX12 (criterion 23, "a chevron and the word 'History', 12 px muted"):** the row's height and hit target are not given. Default section 14: 20 px over 228 px, 36 px coarse.
+- **MUX13 (criterion 37, "shows its name and 'Update the app'"):** whether a counter shows is not stated. Default MU20: no counter.
+
+## 19. Implementer checklist, slices 2 and 3
+
+- `DraftBlock`: the Unit strip per family (13.2) and the Interval's unit, name and chip per unit.
+- `TaskBlock`, `PlainTask`: unit-aware Interval prefix, unit and counter text; the unknown-unit form; the History fold with its memory key; the not-measured line.
+- `service_picks_json` per family with each pick's unit.
+- `MachineBody` / `mod.rs`: `maintenance` for CNC and plotter; embroidery only after MUX9 is decided.
+- Embroidery: the 1dyh B line; no strip.
+- Local last-known state keeps units and history (offline view).

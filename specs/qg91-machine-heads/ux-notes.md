@@ -116,7 +116,7 @@ One `ARM_ZONE` per head, the `WorkAreasGroup` block: 4 px between lines, 8 px be
 
 ## 5. Slice 2 outline (no criteria yet; Frage 1d73 B, n9jc A)
 
-Placement only, to be detailed when slice 2 starts.
+**Superseded by section 12 (2026-12-12).** Kept for the history of HU7 and HU12; build from section 12.
 
 - **Watts in the operation row:** a read-only 12 px muted line under the Power Value field, **"16 W of 40 W"**.
   - It uses the Chamfer depth line pattern of `bn46` 3.3: not a field and not a Tab stop, the Power field's `aria-describedby`.
@@ -193,3 +193,241 @@ Placement only, to be detailed when slice 2 starts.
   - undo steps.
 - `MachineGroup`: the Head pick under the profile row while the copy has heads; "Change head" step.
 - The speed check and the time estimate read the effective feed; the Speed bar keeps the machine's range.
+
+---
+
+Sections 12 to 18: slices 2 to 4 (criteria 13 to 57), ux-engineer, 2026-12-12. Checked against the built `SettingsNumberFields.tsx` (the 11 px `line` slot under a field), `OutputChecks.tsx` (one leading text button per check), `LaserSets.tsx` (`SetFields` heading line), `HeadsGroup.tsx`, `MachineBody.tsx` (section order), `MachineControls.tsx` (`JobBlock`, `Toolbar`), `InlinePickList.tsx` (detail is `shrink-0`) and `docs/design-system.md` ("Choice strip", "Value field", "Plain fields, not sliders"). Decisions continue as **HU13 to HU32**, mismatches as **HUX7 to HUX16**.
+
+## 12. Slice 2: the head in the job (criteria 13 to 25)
+
+### 12.1 Watts line under Power (criteria 13, 14; HU13)
+
+- **Where:** in the operation's unfolded row and in the settings block under the list when one operation is selected, in the Power field's own column (112 px in the row, 118 px under the list), using the field's built 11 px `line` slot (`SettingsValueField`).
+- **Stacking with "Material 60":** the built material line stays first, directly under the field; the watts line goes under it. Passes beside Power keeps its own material line aligned with Power's, and Speed starts under the taller column (`items-start`).
+- **Look:** 11 px / 16 px, `--panel-muted-fg`, tabular: **"16 W of 40 W"**.
+  - The first number is power % x head W / 100, rounded to 0.1 W, with no trailing zero and thousands separators: "2.5 W of 10 W", "1,000 W of 1,000 W" (the longest, about 95 px at 11 px, fits 112 px).
+- **Live:** it follows the shown value during a drag and the active head in the same frame.
+- **Absent, not reserved:** with no active head, a head without watts, or a mixed Power (several operations with different numbers) (criterion 14).
+- **Not a field and not a Tab stop.** It is in the Power field's `aria-describedby`, so focus on Power reads "Power, 40 percent, 16 W of 40 W".
+
+### 12.2 Remembered watts (criteria 15, 16)
+
+- **Nothing shows in the operation row** for remembered watts (HU14). They surface only as the mismatch check (12.4), and match the head in every other case.
+- **No notice** when a number is set or remembered.
+
+### 12.3 Materials tab (criterion 17; HU15)
+
+- **Where:** the set's 24 px heading line (`SetFields`: kind glyph, kind word, source at the right, trash).
+- **Look:** directly after the kind word, 4 px, **"for 40 W"** 11 px `--panel-muted-fg`, `shrink-0`. The source text keeps the remaining room and keeps its ellipsis.
+- **Name:** the set group's accessible name adds ", for 40 W" ("Engrave set of Ortur LM3, for 40 W").
+- **A set with no watts** shows nothing. Nothing in the tab converts, and there is no button.
+
+### 12.4 The mismatch check (criteria 18 to 22; HU7 refined, HU16 to HU18)
+
+- **Where:** the Output group's Checks list (`OutputChecks`), warn look (ink, `TriangleAlert`, sr-only prefix as built), after the built warns, one line per mismatching operation in operation list order.
+- **Line:** `[<operation>]` **": set for 10 W, head is 40 W."** `[Scale power]`
+  - `<operation>` is the built leading text button: it unfolds that operation's row and focuses it.
+  - **Scale power** is a second underlined text button in the same look, after the sentence, on the same text flow (it wraps with the text). It is the first check button that acts instead of navigating (HU7).
+  - Watts are written as typed: "10 W", "12.5 W".
+- **Tab order:** per line, the operation name, then Scale power; then the next line.
+- **Scale power press:**
+  - one undo step **"Scale power"**; the line leaves in the same frame; no notice (criterion 19);
+  - keyboard focus moves to the next mismatch line's Scale power, else to the first button of the first remaining check, else to Send to machine;
+  - a pointer press returns the focus to the canvas, as the built check buttons do.
+- **Fold at 10 or more (criterion 20; HU17, Proposal):** the lines become one line:
+  - `[12 operations]` **": set for other watts, head is 40 W."** `[Scale all]`;
+  - "12 operations" is the leading text button: it unfolds the first mismatching operation;
+  - **Scale all** scales every mismatching operation as criterion 19, in one undo step **"Scale all"**, focus as for Scale power.
+  - Below 10, the single lines return.
+- **"Keep" has no button** (Frage n9jc A): the line never blocks and never changes a number; it stays until the watts match or the maker scales (criteria 21, 22).
+- **Head change or its undo:** lines appear, change or leave in the same frame; nothing is announced (a standing list).
+
+### 12.5 The machine line in the Output group (criterion 23; HU18)
+
+- The built line (`machineLineParts`): profile name in its built weight, then " · LU3-40A 40 W · 400 × 400 mm" in the rest. The separator stays the built "×" (the spec writes "x").
+- The rest is cut with an ellipsis at the end; the full line is the title and the accessible text.
+- Without an active head the line is as today.
+
+## 13. Slice 3: spot size (criteria 26 to 33)
+
+### 13.1 Spot size in the head block (criterion 26; HU19)
+
+- **Line 4** of the head block (1.4), after Max feed: **Spot size** `EntryField` 228 px, label "Spot size", unit "mm", decimal, two decimals.
+  - 228 px keeps the head block one column, as Power and Max feed.
+  - **Empty** shows nothing (no placeholder): a spot is never guessed.
+  - Chip: **"Spot size is 0.01 to 2 mm."** (field stays open, nothing written).
+  - One undo step "Edit head"; the Keep pages / Update pages offer follows (criterion 30).
+  - Accessible name "Spot size, millimetres". Tab order Name, Power, Max feed, Spot size.
+
+### 13.2 The Head pick's row detail (criterion 26; HU20, Proposal)
+
+- The detail adds the spot last: **"40 W · 18,000 mm/min · 0.08 mm"**; an empty value is left out, as before.
+- **Fit:** that detail is about 175 px at 12 px; with the built `shrink-0` detail the name would get about 30 px. For the Head pick the name keeps at least 96 px and the **detail** is cut at its end with an ellipsis instead. The row's accessible name is "LU3-40A 40 W, 40 W · 18,000 mm/min · 0.08 mm" (the built "name, detail" form).
+
+### 13.3 Interval and test grid defaults (criteria 27 to 29)
+
+- **No new control and no mark.** A new Engrave, Engrave + Outline or Image shows the spot as its Interval number, an own value like any default (`0150` W8: no "came from" mark). The Test grid's Min and Max show their numbers.
+- **No notice** when a default came from the spot.
+
+## 14. Slice 4: add-ons and air flow (criteria 34 to 57)
+
+### 14.1 The Add-ons section in the Machines tab (criteria 34, 35; HU21)
+
+- **Where:** a maker's laser body, directly after Heads and before Motion (Proposal: heads and add-ons are both equipment on the head). No section on built-in rows or other families.
+- **Heading line:** `SECTION_HEADING` **"Add-ons"** at the left; at the right the add control, an `InlinePickList` whose closed look is the bar `Button` with `Plus` and the label **"Add-on"**, name "Add add-on to Ortur LM3" (as "+ Task" in `zxzg`).
+  - The list has one row, **"Air pump"**, no detail. It opens under the heading line and pushes the content (no popup).
+  - **Hidden** once the machine has an Air pump, because no kind is left (at most one, criterion 34). It returns when the Air pump is deleted.
+- **Empty:** the heading line alone, no empty text.
+- **Pick:** appends the Air pump block with **Drive Connector hook** (Proposal: the customer's route, Frage 908s), **Default flow 100**, and as Hook the first air-pump add-on the paired connector announced (none if none). One undo step **"Add air pump"**. Focus goes to the Drive strip.
+
+### 14.2 The Air pump block (criterion 35; HU22, HU23)
+
+One `ARM_ZONE`, the work-area block: 4 px between lines.
+
+| Line | Control | Look, range |
+|---|---|---|
+| 1 | the word **"Air pump"** 14 px ink, 196 px (no name field: the add-on has no name); then the 28 px **trash** | inline delete confirm |
+| 2 | **Drive** Choice strip (`PresetStrip`), 228 px, two fixed rows: **"Controller (analog)"**, then **"Connector hook"** | about 150 px and 120 px at 14 px do not fit one 228 px row, so the strip breaks after the first cell |
+| 3 | **Default flow** `EntryField` 228 px, label "Default flow", unit "%", whole | 0 to 100; 228 px because "Default flow" and "%" leave too little room in 112 px (the Default power rule of `machineFieldLines.ts`) |
+| 4a | drive Controller: **Output** `EntryField` 112 px, label "Output", no unit, whole | 0 to 15 (Proposal) |
+| 4b | drive Connector hook: **Hook** (below) | |
+
+- **Hook line (HU23):**
+  - **Announced:** a Choice strip, 228 px, one cell per air-pump add-on the paired connector announced (at most 2, criterion 45), the cell text the add-on id ("air"). Accessible name "Hook".
+  - **Stored id not announced:** an extra last cell with the stored id, pressed, so nothing is lost; the Output check of 14.4 names the cause.
+  - **None announced** (no connector address, not paired, unreachable, browser build, or an empty answer): a 20 px plain line, "Hook" left in `--panel-muted-fg`, at the right the stored id in ink if any, then **"Connect to choose"** muted ("air · Connect to choose"). The stored id stays (criterion 35).
+  - **Connector predates add-ons:** the same plain line with **"Update the connector for add-ons"** instead of "Connect to choose".
+- **Drive switch:** a selection is one undo step "Edit air pump". The value of the drive not shown stays in the record (Proposal; the architect confirms the record holds both, HUX12).
+- **Edits:** commit on Enter or blur; each one undo step **"Edit air pump"**; the Keep pages / Update pages offer follows (criterion 37).
+- **Chips:** "Default flow is 0 to 100 %." and "Output is 0 to 15."
+- **Delete:** names "Delete air pump" and "Press again to delete air pump."; one undo step **"Delete air pump"**; the Add-on control returns.
+- **Air assist** (the built switch in the field lines) is unchanged and stays where it is (criterion 34).
+
+### 14.3 Air flow in the operation (criterion 36; HU24, HU25)
+
+- **Where:** the operation's number block (unfolded row, and the settings block under the list), in the built `beside` row under Speed: after the hatch Interval when there is one, else alone at the left. Width as the half fields: 112 px in the row, 118 px under the list.
+- **Control:** the settings Value field (`SettingsValueField`): label **"Air flow"**, unit "%", whole, bar 0 to 100, step 1 (Shift 10). Accessible name "Air flow, percent".
+- **Shown** only while the page's machine copy has an Air pump; hidden, not disabled, otherwise.
+- **Empty = the add-on's Default flow (HU25, Proposal):**
+  - the field shows the Default flow number and its bar in `--field-derived-fg` (the derived placeholder look of an empty head Max feed), with the description "Add-on default";
+  - a drag or a step on an empty field starts from the default and makes the number the operation's own;
+  - **a cleared entry (Delete the text, Enter) returns to empty**: this is the one Value field where an empty entry is a value, because the spec gives empty a meaning (elsewhere a cleared entry keeps the number);
+  - each change is one undo step **"Edit air flow"**.
+- **0 %** shows "0 %" in ink (the pump stops for that operation).
+- **Mixed** (several operations): as the other fields' mixed look.
+- Tab order: after Speed and Interval.
+
+### 14.4 Output checks for add-ons (criteria 39, 42; HU26)
+
+Warn look (ink, `TriangleAlert`), standing lines in the Checks list, **no text button** (the cause is the firmware or the connector, not a place in the document):
+
+- **"Analog air flow needs grblHAL: no flow written."** while the drive is Controller (analog) and the machine's dialect has no analog output.
+- **"Air pump hook is not available on the connector: no air flow set."** while the drive is Connector hook and the paired connector's answer is known and lacks the hook id, marks it unusable, or the connector predates add-ons; also with an empty hook id.
+- Not shown while no connector answer is known (no address, unreachable): Export writes the markers then (criterion 42).
+- Neither blocks Send, Export or the gate.
+
+### 14.5 Add-ons in the Connection group (criteria 43, 44, 54; HU27)
+
+- **Where:** the Connection group, under the built connector state (`ConnectorGroup`), for every user (owner and member), read-only, no Tab stop.
+- **With a non-empty answer:** a 20 px line **"Add-ons"** 12 px muted, then one plain line (`PLAIN_LINE`) per announced add-on:
+  - left: the id in ink ("air");
+  - right, usable: muted **"Air pump, flow"** or **"Air pump, on/off"**;
+  - right, unusable: ink with `TriangleAlert` 12 px and the cause **"Hook missing"**, **"Not owned by root"**, **"Timed out"**, or the cause as the connector sends it;
+  - a kind the app does not know shows its kind text as sent.
+- **Empty answer:** no lines.
+- **Connector predates add-ons (criterion 44):** one 12 px muted line **"Update the connector for add-ons"**, only while this machine has an Air pump with drive Connector hook (Proposal; otherwise it is noise on every older connector).
+- **Failure at job end (criterion 54):** under the add-on's line a warn line (ink, `TriangleAlert`, 12 px): **"Air pump hook failed at job end: check the pump"**. It is a standing line, not announced. It leaves when the connector reports the next successful `end` or restarts (HUX11: the state comes from the connector, `adrs.md`).
+- **No control** to enable, configure, install or rename a hook (criterion 43).
+- **Unreachable, not paired or browser build:** no add-on lines at all (no last-known copy is kept, unlike maintenance); the Hook line reads "Connect to choose" (14.2).
+
+### 14.5a Lost or damaged add-on data (criterion 37; HU32)
+
+- **A page copy without an Air pump** (Update pages after a delete, or an older copy): the Air flow field is hidden; an operation's stored flow is kept and shows again when an Air pump returns. Nothing is written to the file for it.
+- **"Differs from profile"** covers an add-on difference as it covers heads (criterion 37); no new state row.
+- **A record or project from before:** no Add-ons, no Air flow field, today's behaviour.
+
+### 14.6 A pause by a failed hook (criteria 52, 53; HU28)
+
+- **State line** of the Machine controls job block, in the built alarm look (ink, `TriangleAlert`): **"Paused: Air pump hook failed (exit 1)"** or **"Paused: Air pump hook timed out"**. It is said once as an alert (the built `alerts` path).
+- **Resume** is the toolbar's built Start slot named "Resume": it retries the call (criterion 53). A second failure shows the line again.
+- **Owner only: "Resume without the add-on"**, an outline `Button` (bar size, `Play` 16 px), directly under the state line in the job block, left aligned, where Unlock sits for an alarm (the toolbar is full).
+  - About 200 px, fits the 244 px footer.
+  - One press, no arming (Proposal: the maker reads the cause on the line above); busy symbol after 150 ms; no notice.
+  - After the press the line turns to Running; keyboard focus goes to Pause in the toolbar.
+  - Tab order: after the state line, before the job list and the toolbar.
+  - Accessible name "Resume without the air pump".
+- **Member:** the button is hidden (rights are drawn, not greyed); Resume stays.
+- **Stop** as built: the job stays listed for Restart from line.
+
+## 15. Texts of slices 2 to 4 (each at most 70 characters)
+
+| Text | Where |
+|---|---|
+| "16 W of 40 W" | watts line |
+| "for 40 W" | Materials tab set heading |
+| "<operation>: set for 10 W, head is 40 W."; "Scale power" | mismatch check |
+| "12 operations: set for other watts, head is 40 W."; "Scale all" | folded check |
+| "Scale power", "Scale all" | History steps |
+| "Ortur LM3 · LU3-40A 40 W · 400 × 400 mm" | Output machine line |
+| "Spot size", "mm"; "Spot size is 0.01 to 2 mm." | head field; chip |
+| "Add-ons"; "Add-on", "Add add-on to <machine>"; "Air pump" | section; add control; pick row and block word |
+| "Drive"; "Controller (analog)", "Connector hook" | strip name; cells |
+| "Default flow", "%", "Output", "Hook" | fields and lines |
+| "Connect to choose", "Update the connector for add-ons" | Hook line, Connection group |
+| "Default flow is 0 to 100 %.", "Output is 0 to 15." | chips |
+| "Add air pump", "Edit air pump", "Delete air pump", "Edit air flow" | History steps |
+| "Delete air pump", "Press again to delete air pump." | trash names |
+| "Air flow"; "Add-on default" | operation field; its description |
+| "Analog air flow needs grblHAL: no flow written." | Output check |
+| "Air pump hook is not available on the connector: no air flow set." | Output check |
+| "Add-ons"; "Air pump, flow", "Air pump, on/off"; "Hook missing", "Not owned by root", "Timed out" | Connection group |
+| "Air pump hook failed at job end: check the pump" | Connection group |
+| "Paused: Air pump hook failed (exit 1)", "Paused: Air pump hook timed out" | Machine controls state line |
+| "Resume without the add-on"; "Resume without the air pump" | owner button; its name |
+
+## 16. Decisions for veto (Proposal), slices 2 to 4
+
+- **HU13** The watts line sits under Power in the field's `line` slot, under "Material 60" when both show; absent with no head watts or a mixed Power.
+- **HU14** Remembered watts have no mark in the operation row; they show only as the mismatch check.
+- **HU15** The Materials tab shows "for 40 W" after the set's kind word.
+- **HU16** Scale power is a second underlined text button after the sentence; focus then goes to the next mismatch's Scale power, else the next check, else Send.
+- **HU17** At 10 or more mismatches one folded line "12 operations: set for other watts, head is 40 W." with Scale all (step "Scale all").
+- **HU18** The Output machine line inserts the head name between profile and work area.
+- **HU19** Spot size is a 228 px line 4 of the head block; empty shows nothing.
+- **HU20** In the Head pick, a long detail is cut at its end and the name keeps 96 px.
+- **HU21** Add-ons sits after Heads; "+ Add-on" is a one-row inline pick, hidden while the Air pump exists.
+- **HU22** The Drive strip has two fixed rows; Default flow 228 px; Output 112 px; a new Air pump starts on Connector hook with 100 %.
+- **HU23** The Hook choice is a Choice strip of the announced ids (an inline list is for open-ended sets); none announced shows "Connect to choose" on a plain line.
+- **HU24** Air flow is the last half field of the number block, in the `beside` row.
+- **HU25** An empty Air flow shows the default in `--field-derived-fg`; a cleared entry returns to empty.
+- **HU26** The two add-on Output checks have no text button.
+- **HU27** The Connection group lists announced add-ons read-only; "Update the connector for add-ons" only when this machine uses a hook.
+- **HU28** "Resume without the add-on" is an owner's one-press outline button under the pause line, not in the toolbar.
+- **HU29** No notice anywhere in slices 2 to 4 (scaling, spot defaults, add-on edits, a skipped add-on).
+- **HU30** The job-end failure line is a standing warn line in the Connection group.
+- **HU31** Air pump edits are undo steps (library edits, as heads), unlike connector-held state.
+- **HU32** Without an Air pump on the page copy the Air flow field is hidden and the stored flow kept; the Connection group keeps no last-known add-on list.
+
+## 17. Mismatches, slices 2 to 4
+
+- **HUX7 (criterion 36, "in the derived look of `0150`"):** `0150` has no derived look (its W8: no "came from the default" mark). Wording fixed in the spec to "the derived placeholder look (`--field-derived-fg`)"; look in 14.3.
+- **HUX8 (criterion 26, Head pick detail):** "40 W · 18,000 mm/min · 0.08 mm" with the built `shrink-0` detail leaves the name about 30 px. Default HU20.
+- **HUX9 (criterion 35, "a **Hook** pick"):** the design system keeps the inline list for open-ended sets; at most 2 announced add-ons is a Choice strip. Default HU23; "Connect to choose" stays verbatim.
+- **HUX10 (criterion 42, Export "whenever the drive is Connector hook"):** a block with an empty hook id has no id for the marker. Default: no marker and the Output check of 14.4. The architect confirms in `adrs.md`.
+- **HUX11 (criterion 54):** when the job-end failure line goes, and where the app reads it, is not stated. Default 14.5: until the connector reports a successful `end` or restarts; the state comes from the connector (architect).
+- **HUX12 (criterion 35):** whether switching Drive keeps the other drive's value is not stated. Default: kept in the record (architect confirms the record holds both).
+- **HUX13 (criterion 20):** the folded line's text is not given. Default HU17.
+- **HUX14 (criterion 44):** where "Update the connector for add-ons" shows is not stated. Default HU27 plus the Hook line.
+- **HUX15 (criterion 53):** where and how "Resume without the add-on" is offered is not stated. Default HU28.
+- **HUX16 (criterion 13, "a read-only line under the Power field"):** the slot is shared with the built "Material 60" line. Default HU13.
+
+## 18. Implementer checklist, slices 2 to 4
+
+- `SettingsValueField` / `SettingsNumberFields`: a second line (the watts line) under the material line, in Power's `aria-describedby`; the Air flow field in the `beside` row with the derived empty state and "cleared entry = empty".
+- `LaserSets` `SetFields`: "for 40 W" after the kind word; group name suffix.
+- `OutputChecks`: an optional acting trailing button per check (`Scale power`, `Scale all`), focus rule of 12.4; the fold at 10; the two add-on checks without a button.
+- Output machine line with the head name.
+- `HeadsGroup`: Spot size line 4; Head pick detail truncation (`InlinePickList` option for this pick only).
+- `MachineBody`: an `AddOnsGroup` after `HeadsGroup` (pick, block, Drive strip, Default flow, Output or Hook line, the tab's `arm`, undo steps).
+- `ConnectorGroup`: the add-on lines, the older-connector line, the job-end failure line.
+- `MachineControls` `JobBlock`: the pause line and the owner's "Resume without the add-on".

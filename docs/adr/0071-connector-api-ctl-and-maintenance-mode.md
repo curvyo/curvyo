@@ -416,3 +416,26 @@ The machine families' send slice raises `CONFIG_FORMAT` to 2. It adds the `[cont
 `spindle`. Format 1 files read unchanged (`specs/0159-cutting-plotter/adrs.md` PL30,
 `specs/0161-cnc-output/adrs.md` CN42; ADR 0097 note of 2026-12-01). Decision 5's key list grows
 by these; the rest is unchanged.
+
+## Amendment 2026-12-12: task units and history, add-ons and hooks (specs `zxzg` slices 2 and 3, `qg91` slice 4)
+
+Protocol stays 1 (the handshake needs equal versions); every change is a new message, an optional
+field, or a field that only connections that asked for it receive, because the messages do not
+refuse unknown keys and an older reader would otherwise misread a new meaning.
+
+- **Maintenance tasks.** Every service call gains `units` (left out when false);
+  `GetServiceTasks` becomes `GetServiceTasks { units }`. A connection that sent `units: true` gets
+  `ServiceTasks { units: true, tasks: [], unit_tasks }` with the unit (`job-hours`,
+  `spindle-hours`, `days`, `cut-metres`), the interval and counter in the unit's step and the last
+  10 Mark done entries; every other connection gets the slice-1 form with Job hours tasks only.
+  `AddServiceTask` and `EditServiceTask` take `unit`/`interval` without `interval_tenths` in the
+  units form, so an older connector answers `Malformed`. `SubmitJob` gains `step_um` for plotter
+  dialects. `service.json` gains format 2 and is written as 1 while its content fits format 1.
+  Details: `specs/zxzg-machine-maintenance/adrs.md` MM8 to MM17.
+- **Add-ons.** `GetAddons` and `Addons` (members and owners; answered and pushed only to
+  connections that asked), `Status.addon_failure` (only to those connections; the state stays
+  `Paused`), `Resume.skip_addons` (owner only, else `OwnerRequired`). Decision 5's
+  `connector.toml` gains `[[addons]]` and `CONFIG_FORMAT` 4, needed only by a file that uses it.
+  The server gains `--hooks-dir` (command line only, refused inside the state directory).
+  `admin.log` gains `hook`, `hook-failed` and `addon-skipped`. Maintenance and foreground mode run
+  no hook; Reset does not touch hooks. Details: ADR gy9m, "As built / refined 2026-12-12".

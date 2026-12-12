@@ -110,6 +110,25 @@ Frage 4ryg (RELIEF-INPUT): What 3D relief takes
 - C: both in the first slice.
 Recommendation A: it needs no 3D file reader or new dependency (the image kind and its import exist), it covers reliefs and heightmaps from other programs; STL then follows as a conversion into the same height map. Default if unanswered: A.
 
+## Follow-ups after bn46 (product owner, 2026-12-12)
+
+The customer asked for "the plotter, CNC and embroidery side of the bn46 follow-ups". `bn46` names no plotter or embroidery follow-up; it names CNC findings and CNC out-of-scope items. The candidates below come from `bn46` (Findings from the build, Out of scope), this epic, `0161`, `0159`, `0160`, `docs/technical-debt.md` and `docs/requirements.md`. "Meaning" = a new operation or behaviour whose one-line meaning the customer confirms before it is built (`CLAUDE.md` §3). No criteria are written for any of them.
+
+| # | Family | Candidate | Size | Needs meaning confirmation |
+|---|---|---|---|---|
+| 1 | CNC | `bn46` build findings: Chamfer's sloped face measured on the height map (criterion 29), the frame budgets of Face, Chamfer, Dogbone, Bore (15, 32, 41), the cutting-length warn for Pocket and Bore (`0161` criterion 143), an island inside a hole of a Face; two modules over 500 lines (`docs/technical-debt.md`) | S to M | no (fixes and tests) |
+| 2 | CNC | Rest Pocket (this epic, slice 3) | M | yes: the table's line "A smaller tool cleans the corners and narrow spots that a bigger tool in an earlier Pocket could not reach." is not yet confirmed |
+| 3 | CNC | V-carve roughing (Frage 6qek, default A: an option of V-Carving) | M | yes (the Frage is unanswered; the customer asked for it on 2026-12-07) |
+| 4 | CNC | Fluting and Texturing (slice 4) | M | yes, both lines |
+| 5 | CNC | 3D Relief Roughing and Finishing (slice 5; Frage 4ryg input) | L | yes, both lines and the input |
+| 6 | CNC | V-Carving of open lines (table: "O (Proposal)") | S | yes |
+| 7 | CNC | Out of `bn46`: a ramp or helix entry for Profile, Pocket, Drill and V-carve; Face patterns (one-way, spiral); Chamfer of open paths; Drill Spot and Countersink | S to M each | yes (they change accepted behaviour or add operations) |
+| 8 | Plotter | Cutting plotter: slice 11 Maker 3 direct drive (parked, waits for the customer's USB captures); registration marks for print-then-cut (R-MFG-CUT-002, Could; `0121` slice 1 is Done but "something is still missing", slices 2 and 3 Later) | L / M | direct drive: no, it waits for data; print-then-cut: yes |
+| 9 | Embroidery | `0160` slices 16 (stitch font tile specimen and Install all, S), 17 (Lettering operation, L) and 18 (Select bar ">>" and "<<", S): Ready, already specified; the four Frage 515 items | S, L, S | no (already Ready) |
+
+**Frage s40h (BN46-FOLLOWUPS): what does "the plotter, CNC and embroidery side of the bn46 follow-ups" mean, and in what order?**
+A: only the work that needs no new meaning: row 1 (bn46 findings and tests, CNC) and row 9 (embroidery slices 16 to 18); plotter has nothing without hardware data or a meaning line (rows 8). B: A plus the CNC operations of rows 2, 3 and 4 after you confirm their lines (Rest Pocket, V-carve roughing as an option of V-Carving, Fluting, Texturing), in the order of the epic's build order; then plotter print-then-cut if you confirm its meaning. C: everything but row 5 (3D relief, large) and row 8's direct drive. Recommendation: A now, with the meaning lines of rows 2 to 4 put to you at the same time so B can start right after. Default: A.
+
 ## UX notes
 
 Filled in by the ux-engineer per slice (the Select bar's operation picks and the Value fields exist: `0161`).

@@ -599,7 +599,11 @@ export function MachinesTab({
         notices={safety.notices}
         shows={safety.shows}
         open={open}
-        wordOf={(family) => view.sections.find((s) => s.family === family)?.word ?? family}
+        wordOf={(family) =>
+          view.sections.find((s) => s.family === family)?.word ??
+          safety.notices.find((n) => n.family === family)?.heading.replace(/ safety$/, "") ??
+          family
+        }
         iconOf={(family) => {
           const process = view.sections.find((s) => s.family === family)?.process;
           return workbenches.list?.kinds.find((k) => k.id === process)?.icon;
