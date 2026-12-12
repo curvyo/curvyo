@@ -1503,7 +1503,7 @@ catalogue, `build:wasm` (no wasm export changed).
   - the kind, label and glyph;
   - the Trim strip on the row (`FamilyBody.tsx`);
   - "Add Lettering" as the check line's acting button (`OutputGroup.tsx`, `outputView.ts`, `useOutput.ts`).
-- Format: project format **111**, this branch's bump, shared with `qg91` (no further bump). Goldens `embroidery_page_v111.curvyo` and `embroidery_page_damaged_v111.curvyo`.
+- Format: the project feature `embroidery.lettering` v1, readonly (ADR dqvc; `format_version` stays 110, `adrs.md` EM75). Goldens `embroidery_lettering_v1.curvyo` and `embroidery_lettering_damaged_v1.curvyo`.
 
 ### Tasks
 
@@ -1512,7 +1512,7 @@ catalogue, `build:wasm` (no wasm export changed).
 - [x] 188: the text sews by its font. A stitch font sews as digitised (equal needle points to Tatami's). A single-line font sews as Running. An outline font is filled on its wide part (a disc of 8 mm fits) and sewn as satin columns on its narrow part. Trim covers words, letters or never; inside a letter it always jumps (`c188_...` in `tests/lettering_operation.rs`).
 - [x] 189: "1 text is not sewn yet." with the action "Add Lettering". The press puts the unsewn stitch-font texts into a Lettering in one step.
 - [x] 191: each character the font lacks is named once (`Face::missing_chars`), in UX 30.3's words.
-- [x] 192: `lettering` and `trim` are always written. An unknown trim reads as Between words with the notice. Goldens v111.
+- [x] 192: `lettering` and `trim` are always written. An unknown trim reads as Between words with the notice. Goldens `embroidery_lettering_v1` and its damaged variant, feature `embroidery.lettering`.
 - [x] 193: every earlier golden passes unchanged (full `curvyo-embroidery-core` and `curvyo-editor-wasm` runs).
 - [x] 194: `e194_a_forty_letter_text_in_a_lettering` (`embroidery_lettering_budget.rs`). In debug, 45 ms for the stitch font and 86 ms for Source Sans 3 (the EM75 probe).
 - [ ] Later (Proposal, spec line after criterion 194): 188 **Size** field (the text's size in percent of the font's design size on the row, a text edit): not built. A Lettering of several texts at different sizes needs a rule first (Proposal for the PO: shown only while all its stitch-font texts share one size).

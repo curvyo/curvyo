@@ -1,9 +1,10 @@
-//! Format 111 (`specs/qg91-machine-heads` criteria 19, 20, 24, 31; `adrs.md` H9 to H12):
-//! `set_for_w` in a laser operation's `op_settings` and `spot_mm` on a head of the profile copy's
-//! `heads`. Scale power and Scale all write `op_settings` and `op_options` in one step; the goldens
-//! read back and save unchanged. The laser extension's reading of each value is tested in
-//! `curvyo-laser-core` (`tests/machine_heads_watts_qg91.rs`). `CURVYO_WRITE_FIXTURES=1` rewrites
-//! the goldens.
+//! Features `laser.head_watts` and `laser.head_spot` (ADR dqvc; `specs/qg91-machine-heads`
+//! criteria 19, 20, 24, 31; `adrs.md` H9 to H12, H23): `set_for_w` in a laser operation's
+//! `op_settings` and `spot_mm` on a head of the profile copy's `heads`. Scale power and Scale all
+//! write `op_settings` and `op_options` in one step; the goldens read back and save unchanged, and
+//! a build that does not know a feature opens them read-only. The laser extension's reading of
+//! each value is tested in `curvyo-laser-core` (`tests/machine_heads_watts_qg91.rs`).
+//! `CURVYO_WRITE_FIXTURES=1` rewrites the goldens.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -12,11 +13,15 @@ use std::io::{Cursor, Read};
 use std::path::PathBuf;
 
 use curvyo_document_core::{
-    CURRENT_FORMAT_VERSION, Document, DocumentSize, FixtureParams, NewOperation, NewOutputPage,
-    NodeId, SettingsStep, SettingsWrite, pack, unpack,
+    Document, DocumentSize, FixtureParams, NewOperation, NewOutputPage, NodeId, SaveError,
+    SettingsStep, SettingsWrite, pack, unpack,
 };
 use loro::{LoroDoc, LoroValue, TreeParentId};
 use serde_json::{Value, json};
+
+#[path = "support/feature_files.rs"]
+mod feature_files;
+use feature_files::{as_older_build_sees_it, features_of};
 
 const DIODE: &str = "6f1c2b0a-5d4e-4f3a-9b2c-1d0e8f7a6b5c";
 
@@ -72,11 +77,6 @@ fn members(bytes: &[u8]) -> BTreeMap<String, Vec<u8>> {
             (file.name().unwrap().to_string(), content)
         })
         .collect()
-}
-
-fn format_of(bytes: &[u8]) -> u64 {
-    let json: Value = serde_json::from_slice(&members(bytes)["manifest.json"]).unwrap();
-    json["format_version"].as_u64().unwrap()
 }
 
 fn read_or_write(name: &str, build: impl Fn() -> Vec<u8>) -> Vec<u8> {
@@ -241,9 +241,11 @@ fn watts_bytes() -> Vec<u8> {
 /// Criterion 24: the golden keeps each operation's remembered watts, one remembering none.
 #[test]
 fn c24_the_watts_golden_keeps_what_each_operation_remembers() {
-    let bytes = read_or_write("laser_watts_v111.curvyo", watts_bytes);
-    assert_eq!(format_of(&bytes), 111);
-    const { assert!(CURRENT_FORMAT_VERSION >= 111) };
+    let bytes = read_or_write("laser_head_watts_v1.curvyo", watts_bytes);
+    assert_eq!(
+        features_of(&bytes)["laser.head_watts"],
+        json!({ "v": 1, "level": "readonly", "since": "0.1.0" })
+    );
     let d = open_unchanged(&bytes);
     let m = d.manufacturings()[0].id;
     let stored = settings_of(&d, m);
@@ -265,10 +267,80 @@ fn spot_bytes() -> Vec<u8> {
 /// Criterion 31: the golden keeps each head's spot in the copy.
 #[test]
 fn c31_the_spot_golden_keeps_the_heads_spots() {
-    let bytes = read_or_write("laser_spot_v111.curvyo", spot_bytes);
-    assert_eq!(format_of(&bytes), 111);
+    let bytes = read_or_write("laser_head_spot_v1.curvyo", spot_bytes);
+    let features = features_of(&bytes);
+    assert_eq!(features["laser.head_spot"]["level"], "readonly");
+    assert!(features.get("laser.head_watts").is_none(), "{features}");
     let d = open_unchanged(&bytes);
     let profile = d.manufacturings()[0].profile.clone().unwrap();
     assert_eq!(profile["heads"], heads());
     assert_eq!(profile["heads"][1]["spot_mm"], json!(0.08));
+}
+
+/// A build that does not know `feature` opens the golden `name`, shows its operations and pages,
+/// and does not save it.
+fn an_older_build_opens_it_read_only(name: &str, feature: &str) {
+    let bytes = std::fs::read(fixture_path(name)).unwrap();
+    let d = unpack(3, &as_older_build_sees_it(&bytes, feature)).unwrap();
+    assert_eq!(d.read_only_notice().unwrap().feature, feature);
+    let known = unpack(4, &bytes).unwrap();
+    assert_eq!(d.manufacturings().len(), known.manufacturings().len());
+    let m = d.manufacturings()[0].id;
+    assert_eq!(
+        settings_of(&d, m),
+        settings_of(&known, m),
+        "shown as stored"
+    );
+    assert_eq!(
+        pack(&d, "0.1.0"),
+        Err(SaveError::ReadOnlyNewer {
+            feature: feature.into()
+        })
+    );
+}
+
+/// The older reading: without `set_for_w` the file lists no `laser.head_watts`; a build that
+/// does not know it opens the golden read-only.
+#[test]
+fn h23_head_watts_older_reading() {
+    an_older_build_opens_it_read_only("laser_head_watts_v1.curvyo", "laser.head_watts");
+    let d = unpack(
+        5,
+        &std::fs::read(fixture_path("laser_head_watts_v1.curvyo")).unwrap(),
+    )
+    .unwrap();
+    let m = d.manufacturings()[0].id;
+    let writes: Vec<SettingsWrite> = d
+        .operations(m)
+        .unwrap()
+        .into_iter()
+        .map(|op| {
+            let mut value = op.settings.unwrap().as_object().unwrap().clone();
+            value.remove("set_for_w");
+            SettingsWrite {
+                operation: op.id,
+                value: Some(value),
+            }
+        })
+        .collect();
+    d.write_operation_settings(SettingsStep::EditSettings, &writes)
+        .unwrap();
+    let features = features_of(&pack(&d, "0.1.0").unwrap());
+    assert!(features.get("laser.head_watts").is_none(), "{features}");
+}
+
+/// The older reading: a copy whose heads hold no spot lists no `laser.head_spot`; a build that
+/// does not know it opens the golden read-only.
+#[test]
+fn h23_head_spot_older_reading() {
+    an_older_build_opens_it_read_only("laser_head_spot_v1.curvyo", "laser.head_spot");
+    let d = Document::new(1);
+    let unspotted = json!([head(
+        "c1a00000-0000-4000-8000-000000000001",
+        "Head 1",
+        40.0,
+        None
+    )]);
+    laser(&d, &copy(&json!({ "heads": unspotted })));
+    assert!(features_of(&pack(&d, "0.1.0").unwrap()).is_null());
 }

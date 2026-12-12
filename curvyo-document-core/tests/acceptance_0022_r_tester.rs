@@ -16,17 +16,16 @@ fn history_entry(i: usize) -> String {
 }
 
 #[test]
-fn format_version_golden_is_111() {
-    // Superseded by `qg91` slices 2 and 3: 111.
-    assert_eq!(CURRENT_FORMAT_VERSION, 111);
+fn format_version_golden_is_110() {
+    assert_eq!(CURRENT_FORMAT_VERSION, 110);
 }
 
 #[test]
-fn a_new_document_is_written_with_format_version_111() {
+fn a_new_document_is_written_with_format_version_110() {
     let doc = Document::new(1);
     let bytes = doc.export_json().expect("export");
     let value: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
-    assert_eq!(value["format_version"], 111);
+    assert_eq!(value["format_version"], 110);
 }
 
 #[test]

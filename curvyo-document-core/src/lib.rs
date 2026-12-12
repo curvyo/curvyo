@@ -159,6 +159,7 @@ mod drawing_insert;
 mod ellipse_arc;
 mod error;
 mod features;
+mod features_used;
 mod fixture_apply;
 pub use fixture_apply::APPLY_PAGE_FIXTURES_COMMIT_LABEL;
 mod clip_commands;
