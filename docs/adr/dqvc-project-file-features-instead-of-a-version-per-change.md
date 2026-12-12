@@ -1,6 +1,6 @@
 # ADR dqvc: Project file features instead of a format version per change
 
-**Status:** Proposed 2026-12-12 (architect); `needs-customer` (persistence, document model). Frage dqvc-1 answered B by the customer 2026-12-12 (cut at the first release); the rest awaits sign-off. Amends
+**Status:** Proposed 2026-12-12 (architect), built in PR #667 on the customer's go (2026-12-12); `needs-customer` (persistence, document model). Frage dqvc-1 answered B by the customer 2026-12-12 (cut at the first release); the rest awaits sign-off. Amends
 [ADR 0004](0004-persistence-and-cross-machine-sync.md) §9 (the refusal rule); nothing else of it. Choices marked
 **(Proposal)** are the architect's. Decided before the first release, because after it every file in the
 wild is one a later build must read.
@@ -64,11 +64,12 @@ refusal at all; the few that do (an old build would draw, cut or burn wrongly) a
    must open in the current build. Together they make an incompatible change a red build, not a bug report.
 7. **Migration** stays per feature (`migrate_<feature>(from_v)`), on load, golden-tested. The Loro snapshot
    version keeps its own number and rule (ADR 0004 §9), since only it can change the bytes underneath.
-8. **Files written before the first release** (`format_version` 1 to 110, the preview files) are **not read**
-   (customer, Frage dqvc-1 B). At the release the baseline is `format_version` 1, the migrations below it and
-   `migrate_page_kinds` go, and the goldens named by number are regenerated under their feature names once.
-   Until then, builds in development keep the numbers as they are; the work of this ADR may land before or at
-   the release, but the cut happens in the same PR as the first registry. After the cut an unreadable older
+8. **Files written before the first release** (the preview files) are **not read** (customer, Frage
+   dqvc-1 B). The number is **frozen at 110 now** (built: no story raises it, the registry starts empty, the
+   baseline is everything up to 110) and the cut is its own change at the release: raise the oldest readable
+   `format_version`, delete the migrations below it and `migrate_page_kinds`, regenerate the goldens named by
+   number under their feature names once. Cutting at the first registry, as first drafted, would have broken
+   the golden tests of formats 100 to 108 for no gain before a release. After the cut an unreadable older
    file says "Made with a preview build of Curvyo, which this version cannot open." and offers nothing else.
 
 9. **An older build saves a newer file without damaging what it does not know (customer, 2026-12-12).**
@@ -88,8 +89,9 @@ refusal at all; the few that do (an old build would draw, cut or burn wrongly) a
    - *Manifest.* Unknown top-level fields are kept (`#[serde(flatten)]` into a map) and written back. Under
      `features`, the saver rewrites only the entries it knows and **never drops one it does not know**: it
      cannot tell whether the content is still used, so the list may only grow in an older build (the newer
-     build prunes it on its next save). The stamp keeps the **highest** `format_version` seen; `app_version`
-     becomes a list `written_by` of the last builds, not one overwritten string.
+     build prunes it on its next save). No stamp needs a maximum: a file with a higher
+     `format_version` or Loro snapshot version than the build knows is refused on open, so a save never lowers
+     one. `app_version` stays (the latest build) and `written_by` lists the last four builds, newest first.
    - *Members.* A member the build does not know is copied byte for byte. Only the derived members
      (`document.json`, `library.json`, thumbnails) are regenerated, and they are on a list in the registry, so an
      unknown name is pass-through by default and "derived" is the exception that has to be declared.

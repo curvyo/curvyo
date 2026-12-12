@@ -11,6 +11,7 @@
 //! container `format_version`, the `loro_snapshot_version` this crate wrote
 //! the snapshot with, and an informational `app_version`.
 
+use std::collections::BTreeMap;
 use std::io::{Cursor, Read, Write};
 
 use serde::{Deserialize, Serialize};
@@ -19,6 +20,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::document::{CURRENT_FORMAT_VERSION, Document};
 use crate::error::{OpenError, SaveError};
+use crate::features::{self, FeatureEntry, REGISTRY};
 
 /// The Loro snapshot encoding version this build writes and the newest it
 /// accepts on read (ADR 0004 §9: "a Loro format change is treated as a
@@ -48,7 +50,16 @@ const ZIP_EMPTY_ARCHIVE: &[u8] = b"PK\x05\x06";
 pub(crate) struct Manifest {
     pub(crate) format_version: u32,
     pub(crate) loro_snapshot_version: u32,
-    app_version: String,
+    pub(crate) app_version: String,
+    /// The features the content uses (ADR dqvc); absent in a file of a build without them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) features: BTreeMap<String, FeatureEntry>,
+    /// The builds that saved the file, newest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) written_by: Vec<String>,
+    /// Fields of a newer build, written back as they are (ADR dqvc decision 9).
+    #[serde(flatten)]
+    pub(crate) extra: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Packs a [`Document`] into `.curvyo` container bytes.
@@ -101,12 +112,23 @@ fn pack_members(
     app_version: &str,
     members: Members,
 ) -> Result<Vec<u8>, SaveError> {
+    let pass = document.passthrough.borrow();
+    if members == Members::Save
+        && let Some(notice) = &pass.notice
+    {
+        return Err(SaveError::ReadOnlyNewer {
+            feature: notice.feature.clone(),
+        });
+    }
     let loro_bytes = document.export_loro_snapshot()?;
     let json_bytes = document.export_json()?;
     let manifest = Manifest {
         format_version: CURRENT_FORMAT_VERSION,
         loro_snapshot_version: CURRENT_LORO_SNAPSHOT_VERSION,
         app_version: app_version.to_string(),
+        features: features::written(REGISTRY, document, &pass.features),
+        written_by: pass.written_by_with(app_version),
+        extra: pass.extra.clone(),
     };
     let manifest_bytes = serde_json::to_vec(&manifest).map_err(|_| SaveError::Container)?;
 
@@ -134,6 +156,10 @@ fn pack_members(
     if members != Members::Recovery {
         document.prune_derived_assets();
         crate::container_assets::write_assets(&mut writer, &document.assets.borrow())?;
+    }
+    // ADR dqvc decision 9: what the opened file carried and this build does not know goes back as it was.
+    for (name, bytes) in &pass.members {
+        write_member(&mut writer, name, bytes, options)?;
     }
     let cursor = writer.finish().map_err(|_| SaveError::Container)?;
     Ok(cursor.into_inner())
@@ -197,6 +223,14 @@ pub fn unpack(peer_id: u64, bytes: &[u8]) -> Result<Document, OpenError> {
         });
     }
 
+    let mut pass = crate::container_passthrough::Passthrough {
+        extra: manifest.extra,
+        written_by: manifest.written_by,
+        notice: features::check(REGISTRY, &manifest.features)?,
+        features: manifest.features,
+        ..Default::default()
+    };
+    pass.read_members(&mut archive)?;
     let (share, legacy) = crate::container_share::read_share(&mut archive)?;
     let loro_bytes = read_member(&mut archive, LORO_SNAPSHOT_MEMBER)?;
     let document = Document::from_loro_snapshot(peer_id, &loro_bytes)?;
@@ -207,6 +241,7 @@ pub fn unpack(peer_id: u64, bytes: &[u8]) -> Result<Document, OpenError> {
     document.set_workspace_share(share);
     document.legacy_share.set(legacy);
     document.migrate_page_kinds(manifest.format_version);
+    *document.passthrough.borrow_mut() = pass;
     Ok(document)
 }
 
@@ -310,6 +345,9 @@ mod tests {
             format_version: CURRENT_FORMAT_VERSION + 1,
             loro_snapshot_version: CURRENT_LORO_SNAPSHOT_VERSION,
             app_version: "99.0.0".to_string(),
+            features: BTreeMap::new(),
+            written_by: Vec::new(),
+            extra: serde_json::Map::new(),
         };
         let manifest_bytes = serde_json::to_vec(&manifest).expect("serialize");
         write_member(&mut writer, MANIFEST_MEMBER, &manifest_bytes, options).expect("manifest");
@@ -367,6 +405,9 @@ mod tests {
             format_version: FAR_FUTURE_FORMAT_VERSION,
             loro_snapshot_version: CURRENT_LORO_SNAPSHOT_VERSION,
             app_version: "99.0.0".to_string(),
+            features: BTreeMap::new(),
+            written_by: Vec::new(),
+            extra: serde_json::Map::new(),
         };
         let manifest_bytes = serde_json::to_vec(&manifest).expect("serialize");
         write_member(&mut writer, MANIFEST_MEMBER, &manifest_bytes, options).expect("manifest");
@@ -479,6 +520,9 @@ mod tests {
             format_version: CURRENT_FORMAT_VERSION,
             loro_snapshot_version: CURRENT_LORO_SNAPSHOT_VERSION,
             app_version: "0.1.0".to_string(),
+            features: BTreeMap::new(),
+            written_by: Vec::new(),
+            extra: serde_json::Map::new(),
         };
         let malformed_manifest_bytes = serde_json::to_vec(&malformed_manifest).expect("serialize");
         let mut malformed_writer = ZipWriter::new(Cursor::new(Vec::new()));

@@ -113,6 +113,8 @@ engine, sync, when the lead builds it itself)
   family at a time, no universal machine abstraction before the second family.
 - `vectrace` (trace library, ADR 0048) is an external crate: https://github.com/curvyo/vectrace, a git
   dependency with a release `tag` in the workspace `Cargo.toml`, bumped by Renovate. Fixes go to that repo.
+- Project file: `format_version` is frozen; new content is a feature with a level, `docs/guides/format-features.md`
+  (ADR dqvc). A story never bumps the number.
 - Crate suffixes `-core`, `-app`, `-io`, plus `-wasm` (ADR 0001), `-server` (ADR 0004) and `-ctl` (ADR 0071).
   Layout: ADR 0011; ADR index `docs/adr/index.md` (new ADR files are `docs/adr/<id>-<slug>.md`, `<id>` from
   `scripts/new_id.py`); ADR format and CI structure

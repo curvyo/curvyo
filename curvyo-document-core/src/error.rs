@@ -39,6 +39,14 @@ pub enum OpenError {
         /// same field.
         supported: u32,
     },
+    /// The file uses a `required` feature this build does not know (ADR dqvc decision 3).
+    #[error("this project needs the feature {feature}{}", .since.as_deref().map(|s| format!(", added in Curvyo {s}")).unwrap_or_default())]
+    FeatureRequired {
+        /// The feature's name.
+        feature: String,
+        /// The first release that has it, when the file says.
+        since: Option<String>,
+    },
 }
 
 /// Why building a `.curvyo` container from an in-memory [`crate::Document`]
@@ -56,4 +64,11 @@ pub enum SaveError {
     /// The zip container could not be assembled.
     #[error("failed to build the project container")]
     Container,
+    /// The file uses a `readonly` feature this build does not know, so saving it would risk
+    /// damaging that content (ADR dqvc decision 3).
+    #[error("saving is off: this project was made with a newer Curvyo (feature {feature})")]
+    ReadOnlyNewer {
+        /// The feature's name.
+        feature: String,
+    },
 }
