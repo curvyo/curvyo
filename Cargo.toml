@@ -82,7 +82,7 @@ uuid = { version = "1", default-features = false, features = ["serde"] }
 # Pinned exactly (`specs/0076-single-line-fonts/adrs.md` decision 2): the XML reader of SVG fonts,
 # hostile input in wasm. MIT OR Apache-2.0, no dependencies, no `unsafe`, no I/O; already in
 # `Cargo.lock` through `fontdb`. Without `positions`.
-roxmltree = { version = "=0.21.2", default-features = false, features = ["std"] }
+roxmltree = { version = "=0.21.3", default-features = false, features = ["std"] }
 # Pinned exactly (ADR 0018 §4): the attribute grammars of the SVG import (transform, colour,
 # length, paint, number lists; not path data), hostile input in wasm. Apache-2.0 OR MIT,
 # linebender, `forbid(unsafe_code)`; its `kurbo` 0.13 and `siphasher` are already locked.
