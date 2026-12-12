@@ -160,6 +160,7 @@ impl Rig {
                 mode: Some(curvyo_connector_core::JobMode::Laser),
                 bytes: text.len() as u64,
                 sha256: sha_hex(text),
+                step_um: None,
             },
         );
         let chunk = self.msg(

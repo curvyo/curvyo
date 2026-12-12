@@ -49,6 +49,9 @@ pub struct SentJobFile {
     pub token: u32,
     /// The job's dialect and mode, as the page that built it says (`specs/0159` criterion 96).
     pub shape: SendShape,
+    /// A plotter job's step in µm for the connector's cut meter (`specs/zxzg` MM14); `None` for
+    /// G-code.
+    pub step_um: Option<u32>,
 }
 
 /// The one send in flight, the next token and the link to the connector.
@@ -227,6 +230,7 @@ impl Session {
             address,
             token,
             shape: SendShape::LASER,
+            step_um: None,
         })
     }
 

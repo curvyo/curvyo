@@ -89,6 +89,17 @@ impl Session {
         (!address.is_empty()).then_some((id, address, shape))
     }
 
+    /// The plotter step of the active page's job in µm, as its writer used it: HPGL's 25 µm, the
+    /// machine's GP-GL step; `None` for `CutcutGo` (`specs/zxzg-machine-maintenance` MM14).
+    fn plotter_step_um(&self) -> Option<u32> {
+        let values = &self.active_plotter()?.copy.values;
+        match values.output_format {
+            OutputFormat::Hpgl => u32::try_from(1_000 / curvyo_cutter_core::UNITS_PER_MM).ok(),
+            OutputFormat::Gpgl => Some(u32::from(values.gpgl.step_um())),
+            OutputFormat::CutcutGo | OutputFormat::DesignSpaceSvg | OutputFormat::Dxf => None,
+        }
+    }
+
     /// Send to machine on a plotter page (criterion 96): exactly the bytes Export job file
     /// writes, with the page's dialect and mode, for the connector of its machine; `None` without
     /// one, while Export is refused or while the connector drives another kind of machine
@@ -99,6 +110,7 @@ impl Session {
         if self.family_link_cause().is_some() || self.send_shape_cause(shape).is_some() {
             return None;
         }
+        let step_um = self.plotter_step_um();
         let export = self.plotter_export()?;
         Some(SentJobFile {
             bytes: export.text.into_bytes(),
@@ -107,6 +119,7 @@ impl Session {
             address,
             token: self.next_send_token(),
             shape,
+            step_um,
         })
     }
 }

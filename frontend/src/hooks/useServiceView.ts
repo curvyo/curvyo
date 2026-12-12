@@ -16,7 +16,7 @@ import {
 import type { MachinesView } from "@/lib/machinesView";
 import { isTauri } from "@/platform/host";
 
-/** The machines whose tasks the strip counts: a maker's lasers with a connector address. */
+/** The machines whose tasks the strip counts: a maker's machines with a connector address. */
 export function connectorRows(view: MachinesView | null): { id: string; address: string }[] {
   return (view?.sections ?? [])
     .filter((section) => section.maintenance)

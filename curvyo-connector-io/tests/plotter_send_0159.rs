@@ -81,6 +81,7 @@ fn submit(
             mode,
             bytes: text.len() as u64,
             sha256,
+            step_um: None,
         },
         &Peer::host(),
         now,

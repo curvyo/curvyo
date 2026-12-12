@@ -173,3 +173,162 @@ in the link store (`LinkEntry.service`) and the last known state in `curvyo.serv
 
 About 3,000 lines in total: core 450 plus 350 tests, io 450 plus 400 tests, app 250, wasm 150, frontend 700 plus
 400 tests, docs 150. Five commits; the two heaviest tasks are 5 (hub hooks) and 12 (UI).
+
+---
+
+# Plan for slice 2 (Days and the history of Mark done)
+
+Implementer, 2026-12-12. Criteria 18 to 27; decisions `adrs.md` MM8 to MM12 (the Days and history part
+only; Spindle hours, Cut metres and `RunMeasure` come with slice 3), `ux-notes.md` 13, 14, 16 and MU15 to
+MU23, MU27, MU29 to MU31. Built on `story/machine-followups-hooks`.
+
+## Numbers
+
+| What | Number |
+|---|---|
+| `service.json` | **1 to 2**, written only when needed (MM10): 1 while every task is Job hours with at most one history entry of the current interval |
+| `PROTOCOL_VERSION` | stays **1**: a `units` flag per call (MM11) |
+| Project format, laser/material records, `CONFIG_FORMAT` | untouched |
+
+## Tasks (test first)
+
+- [x] **S2-1. Core: unit, `Now`, Days** (AC 18 to 21, 26). `service/unit.rs`: `ServiceUnit { JobHours, Days,
+  Unknown }` (kebab-case, `#[serde(other)]` for a newer connector's unit), `DayCount` 1 to 3,650, `Now { unix_s,
+  text }`, `TaskInterval` (the interval in its unit). Days count = `max(0, now - since_s) / 86,400`; due per unit in
+  integers; `add_run` skips Days tasks; the unit is fixed at Add. Tests: whole days, the clock stepping back reads
+  0, due at the interval, an interval change judges at once, Mark done of a Days task.
+- [x] **S2-2. Core: history** (AC 21, 22, 25). `service/history.rs`: `DoneEntry { at, counted, interval }`, newest
+  first, at most 10; Mark done on 0 writes nothing. Tests: eleventh drops the oldest, no entry at 0.
+- [x] **S2-3. Core: `service.json` 2** (AC 24). `service/stored.rs` reads 1 and 2 (`from_json` reads `format` first),
+  writes `needed_format()`; slice 1's `last_done` becomes the one entry. Goldens `service_v1.json` (byte-identical),
+  `service_v2.json` (round trip), `service_v1_then_days.json` (written as 2), and the format 1 to 2 switch when an
+  interval is changed after a Mark done.
+- [x] **S2-4. Core: wire** (AC 27). `service/wire.rs`: `UnitEntry`, the legacy filter (Job hours only, `last_done` =
+  newest entry); `GetServiceTasks { units }`, `AddServiceTask`/`EditServiceTask` with `interval_tenths` or `unit` +
+  `interval` (exactly one, else `Malformed`), `units` on every call, `ServiceTasks { units, tasks, unit_tasks }`.
+  Goldens: slice-1 files unchanged, `get_service_tasks_units`, `add_service_task_days`, `service_tasks_units`,
+  `service_tasks_legacy_filtered`; a copy of the slice-1 enum pins that an older connector ignores `units` and
+  refuses a Days Add as malformed.
+- [x] **S2-5. io: hub, session, tick, store** (AC 20, 24, 27). The hub keeps the neutral units form; each session
+  answers in the form its connection asked for (units-aware after any call with `units: true`); the server's 60 s
+  timer calls `Hub::service_tick(now, wall)` and pushes when a day count or `due` changed; `service_store` reads
+  through `StoredService::from_json`. Tests: the tick with a given `Now`, a units and an older connection side by
+  side (the older one never sees the Days task), a v1 file on disk opens and is written as 2 after a Days Add.
+- [x] **S2-6. App** (AC 18, 27). `connector_service.rs`: Add and Edit carry the unit; Job hours keep the slice-1
+  `interval_tenths` form (an older connector still takes them), Days use `unit` + `interval`; every call and the
+  watcher send `units: true`.
+- [x] **S2-7. wasm** (AC 18, 19). `service_tasks.rs`: picks carry their unit; units per family (laser: Job hours,
+  Days); `service_check_json(name, interval, unit)` with the Days chip "Interval is 1 to 3,650 days.".
+- [x] **S2-8. Frontend** (AC 18, 19, 21, 22, 23). One normaliser of both answer forms (`serviceState.ts`; the
+  last-known cache of slice 1 is normalised on read); Unit strip in the Custom draft (`MaintenanceDraft.tsx`),
+  counter lines per unit, History fold (`ServiceHistory.tsx`, fold state in `machinesTabMemory.ts`), "Update the
+  app" for an unknown unit; a connector without `units` offers Job hours only. Tests: node tests for the texts,
+  the normaliser, the history lines and the units offered.
+- [x] **S2-9. Docs** (AC 24, 26). ADR 0071 amendment 2026-12-12 (units flag, `service.json` 2), service guide
+  sentences (clock, update together), design-system row.
+
+## Own choices (Proposal)
+
+- `units` form `ServiceTasks` carries `tasks: []` so a reader that ignores `units` sees no task rather than a wrong one.
+- A Job hours Add or Edit from the new app keeps the slice-1 `interval_tenths` form (with `units: true`), so an older
+  connector still takes it; only a Days call uses `unit` + `interval` and is refused as `Malformed` by an older one.
+- The Days tick runs on its own server timer, not in the controller's turn, so it runs without a controller too.
+
+## Commits
+
+1. `feat(curvyo-connector-core): Days unit, history of ten and service.json 2` (S2-1 to S2-4, call sites kept building)
+2. `feat(curvyo-connector-io): units form per connection, Days tick; app sends units` (S2-5, S2-6)
+3. `feat(frontend): Unit strip, Days counter lines and the History fold` (S2-7 to S2-9)
+
+---
+
+# Plan for slice 3 (other families: Spindle hours, Cut metres, the section on every family)
+
+Implementer, 2026-12-12. Criteria 28 to 38; decisions `adrs.md` MM8 (the two other units), MM13 to MM16,
+`ux-notes.md` 13.2 to 13.5, 15, 16 and MU16, MU17, MU19, MU24 to MU28; mismatches MUX7 to MUX13 on their
+defaults. Built on `story/machine-followups-hooks`.
+
+## Numbers
+
+| What | Number |
+|---|---|
+| `service.json` | stays **2**; a Spindle hours or Cut metres task needs 2 (`needed_format`); `unmeasured` is an optional key of a format 2 task |
+| `PROTOCOL_VERSION` | stays **1**: `SubmitJob.step_um` is optional and left out when absent; an older connector ignores it |
+| Project format, records, `CONFIG_FORMAT`, `list.json` | untouched (`step_um` is kept beside the job in the hub, never in `list.json`) |
+
+## Tasks (test first)
+
+- [x] **S3-1. Core: the two units** (AC 29, 35, 36, 37). `ServiceUnit::{SpindleHours, CutMetres}` (`spindle-hours`,
+  `cut-metres`); `MetreCount` 1 to 1,000,000 with `ServiceError::Metres` ("Interval is 1 to 1,000,000 m.");
+  `CutMm(u64)`; `Measure` moves to `service/measure.rs` with `SpindleHours { interval, counted }` and
+  `CutMetres { interval, counted, unmeasured }`; `RunMeasure { job_s, spindle_s, cut: Option<CutMm> }` and
+  `ServiceList::add_run(&RunMeasure)`: each unit takes its part, Days nothing, `cut: None` marks every Cut metres
+  task unmeasured, a measured run clears it, Mark done clears it. Tests: due at 1,000 mm per metre, an hour unit
+  of each kind takes only its own seconds, the unmeasured flag set and cleared.
+- [x] **S3-2. Core: `SpindleClock`** (AC 31, 32, 38). `service/spindle.rs`: the spindle word and `S` of each
+  acknowledged line (through `gcode_words`), `observe(before, after, at)` for the job state; it counts while
+  `Running` and `M3`/`M4` with S above 0; `Paused` (feed hold and the tool-change hold, both `State::Paused`)
+  stops it; `M2`/`M30` turn it off. Tests: 6 minutes read 360 s; a pause and a tool-change hold of 10 minutes
+  are not counted with the spindle still on; S0 and a job without `M3` count nothing.
+- [x] **S3-3. Core: `CutMeter` per dialect** (AC 33, 34). `service/cut_length.rs`: HPGL `PU`/`PD`/`PA`/`PR`
+  (several commands on one line, `step_um` or 25 µm), GP-GL `M`/`D` (needs `step_um`, else unmeasured),
+  G-code `G1` and `G2`/`G3` (I/J arc length, R form as the chord) below the Z of the job's first Z move (no Z:
+  unmeasured); µm as `f64` summed into whole µm, whole millimetres handed out, the rest kept. Goldens
+  `tests/fixtures/service/cut/` (a 100 x 100 mm square: HPGL, GP-GL at 50 and 100 µm, CutcutGo; each 400 mm
+  within max(0.1 %, 1 mm)), plus the 50 mm squares of `curvyo-cutter-core/tests/fixtures` read by path (no new
+  dependency edge).
+- [x] **S3-4. Core: `JobMeter`** (AC 31, 33). `service/meter.rs`: one per started job (not per run, so a pause
+  keeps the spindle word, the pen and the position): the job's commands split as `Dialect::command_count`
+  counts them, `progress(line, at)` feeds the commands up to the line the controller reported, a restart's
+  lines before its line are read for their modal state only, `take(at)` hands out spindle seconds and cut
+  millimetres.
+- [x] **S3-5. Core: wire, store, goldens** (AC 34, 37). `SubmitJob.step_um: Option<u32>` (skipped when none);
+  `UnitEntry.unmeasured` (skipped when false); `TaskV2.unmeasured`. Goldens: `submit_job_step_um.json` new,
+  the existing `SubmitJob` goldens unchanged, `service_tasks_units.json` and `service_v2.json` gain a Spindle
+  hours and a Cut metres task (MM10, MM11), the v1 goldens stay byte-identical; an older `SubmitJob` shape
+  ignores `step_um` (a copy of the slice-1 variant decodes the new golden).
+- [x] **S3-6. io: hooks** (AC 31 to 34). `hub/service.rs`: `step_um` kept per announced job id (64 at most, as
+  `submitted`); a `JobMeter` made at `Start`/`StartAt` of a job, fed from `Event::Progress` (the line the
+  controller reported: acknowledged lines for GRBL, written commands for HPGL and GP-GL), dropped when the job
+  ends; every `RunClock` exit, the 60 s checkpoint and the flush take a `RunMeasure`. **(Proposal, deviation
+  from MM14 "Where in -io")**: one hook on `Progress` in the hub instead of one in each controller; the
+  controllers already report exactly the lines MM14 names, and the fake controller exercises the same path in
+  CI. `Connection::send_measured` and `send_tracked_measured` carry `step_um`; `send_shaped` keeps its
+  signature. Tests (`service_meter_zxzg.rs`): a CNC job on the fake controller with a known spindle-on time
+  and a pause (31), a CutcutGo square (33), Frame and Jog change nothing (32), the HPGL square through the
+  scripted HPGL device of `plotter_send_0159.rs` and a stopped one (33, 34).
+- [x] **S3-7. App and wasm** (AC 28 to 30, 34). `SendArgs.step_um`; `SentJobFile.step_um` from the plotter page
+  (HPGL 25, GP-GL the profile's step, others none); `maintenance` true for laser, plotter, CNC; embroidery:
+  see open point 1; units and picks per family (`service_tasks.rs`). Tests: units and picks per family,
+  the metres chip, the send job's step.
+- [x] **S3-8. Frontend** (AC 28 to 30, 35 to 37). Units in `serviceState.ts` (counter lines "12.4 of 100 m", the
+  Interval prefix "Spindle", field names), the strip rows per family, the pick names ("..., 100 spindle hours"),
+  the unmeasured line, the embroidery line; `stepUm` through `useSendJob` and `sendPage`. Node tests.
+- [x] **S3-9. Docs.** Service guide sentences (the spindle clock and the cut meter run ahead by the controller's
+  buffer; a stopped job can over-count by it), ADR 0071 amendment line, design-system row if needed.
+
+## Verified (MM13 "to verify")
+
+- No probe command exists in the connector (`ControllerCommand` has none); a probe inside a job's G-code is a
+  job line in `Running` and counts as job time like any line; its spindle is normally off, so Spindle hours
+  do not take it.
+- A frame runs in `Framing`, a jog in `Jogging`, a homing in `Homing`, a go to point in `Focusing`: no meter
+  is made for them (only `Start`/`StartAt` of the held job make one).
+
+## Open points (with defaults)
+
+1. **Embroidery (MUX9):** rows have no connector address (`connection: None`) and no record field for one;
+   adding it is a record format change outside this slice. Default (lead's ruling): no address; the embroidery
+   row shows the Maintenance heading with the one line "Counts days only: embroidery jobs do not pass the
+   connector." and no Add task; the full section waits for the address.
+2. `step_um` of a job that came back from `list.json` after a restart is not known (not stored, no format
+   change): an HPGL job then reads at 25 µm, a GP-GL job is not measured.
+
+## As built (slice 3)
+
+- The hub test of the HPGL square runs through the HPGL controller with a device that never holds;
+  the stopped job and a GP-GL job are covered at the meter (`golden_meter_zxzg.rs`), as the hook
+  is the same `Progress` for every controller. Jog counts nothing because no meter is made for it
+  (only `Start`/`StartAt`); the hub test covers the frame.
+- `message.rs` grows by the one `step_um` field (MM14 names it); `hub.rs` by two hook lines.
+- The embroidery line comes from wasm (`service_note`), so the shell names no family.

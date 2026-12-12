@@ -104,6 +104,21 @@ not counted. A file that cannot be read is moved to `service.json.damaged`, the 
 without tasks and `admin.log` says `service-dropped`. Reset deletes the tasks and counters with the
 rest of the state.
 
+A task in Days counts whole days on the connector's own clock, also while no job runs or the
+connector is off. A Raspberry Pi without a real-time clock counts Days wrong until the network
+time has set its clock. Update the apps and the connector together. An older connector starts
+without tasks when Days, other units or a longer history were used; they stay in
+`service.json.damaged`. An older app shows only the tasks in Job hours.
+
+A task in Spindle hours counts the time a job ran with the spindle on (`M3` or `M4` with S above
+0); a pause and the hold at a tool change do not count. A task in Cut metres counts the length a
+plotter job cut or drew with the blade or pen down: HPGL and GP-GL from the commands the connector
+wrote, CutcutGo G-code from the moves below its first Z height. Both read what the connector sent
+or GRBL acknowledged, and the controller's buffer runs ahead of the spindle or the knife, so a
+stopped job can over-count by at most what was in that buffer. A GP-GL job sent by an older app,
+and G-code without a Z move, cannot be measured: the task then says "This job type is not
+measured" until the next job that can.
+
 ## Reset
 
 `curvyoctl reset --confirm workshop-laser` stops a running job, deletes the state (clients, logs and maintenance tasks) and ends the

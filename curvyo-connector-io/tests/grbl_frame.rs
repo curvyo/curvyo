@@ -173,6 +173,7 @@ fn f3_laser_mode_off_does_not_refuse_a_frame_but_still_refuses_a_job() {
             mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: 3,
             sha256: String::new(),
+            step_um: None,
         },
         curvyo_connector_core::Peer::host(),
     ));

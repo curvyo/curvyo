@@ -1,7 +1,7 @@
 //! How the app changes the maintenance tasks of a connector (`specs/zxzg-machine-maintenance`):
 //! one press, one fresh connection, the answer read. The tasks themselves arrive on the watcher.
 
-use curvyo_connector_core::{Message, Uuid};
+use curvyo_connector_core::{IntervalCall, Message, ServiceUnit, Uuid};
 use curvyo_connector_io::client::{
     CONNECT_TIMEOUT, ClientError, Connection, DEFAULT_PORT, open_paired_on,
 };
@@ -12,7 +12,8 @@ use crate::connector::load_record;
 use crate::connector_link::LinkError;
 use crate::device_keys::OpenStore;
 
-/// A press in the Maintenance section.
+/// A press in the Maintenance section. The interval is in the unit's step (tenths of an hour,
+/// days); every call asks for the units form of the answer (MM11).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(
     tag = "kind",
@@ -22,12 +23,14 @@ use crate::device_keys::OpenStore;
 pub(crate) enum ServiceCall {
     Add {
         name: String,
-        interval_tenths: u32,
+        unit: ServiceUnit,
+        interval: u32,
     },
     Edit {
         task_id: Uuid,
         name: String,
-        interval_tenths: u32,
+        unit: ServiceUnit,
+        interval: u32,
     },
     Remove {
         task_id: Uuid,
@@ -37,27 +40,49 @@ pub(crate) enum ServiceCall {
     },
 }
 
+/// A Job hours interval goes as slice 1 sends it, so a connector of slice 1 still takes it; any
+/// other unit names itself, which such a connector refuses instead of reading it as hours.
+fn interval_call(unit: ServiceUnit, interval: u32) -> IntervalCall {
+    match unit {
+        ServiceUnit::JobHours => IntervalCall::Tenths(interval),
+        ServiceUnit::SpindleHours
+        | ServiceUnit::Days
+        | ServiceUnit::CutMetres
+        | ServiceUnit::Unknown => IntervalCall::Unit { unit, interval },
+    }
+}
+
 impl ServiceCall {
     fn message(&self) -> Message {
         match self {
             Self::Add {
                 name,
-                interval_tenths,
+                unit,
+                interval,
             } => Message::AddServiceTask {
                 name: name.clone(),
-                interval_tenths: *interval_tenths,
+                interval: interval_call(*unit, *interval),
+                units: true,
             },
             Self::Edit {
                 task_id,
                 name,
-                interval_tenths,
+                unit,
+                interval,
             } => Message::EditServiceTask {
                 task_id: *task_id,
                 name: name.clone(),
-                interval_tenths: *interval_tenths,
+                interval: interval_call(*unit, *interval),
+                units: true,
             },
-            Self::Remove { task_id } => Message::RemoveServiceTask { task_id: *task_id },
-            Self::Done { task_id } => Message::MarkServiceDone { task_id: *task_id },
+            Self::Remove { task_id } => Message::RemoveServiceTask {
+                task_id: *task_id,
+                units: true,
+            },
+            Self::Done { task_id } => Message::MarkServiceDone {
+                task_id: *task_id,
+                units: true,
+            },
         }
     }
 }
@@ -78,7 +103,8 @@ pub(crate) enum ServiceAnswer {
     OwnerRequired,
     /// The task is gone (another client removed it): the list is read again on the watcher.
     UnknownTask,
-    /// The connector refused the name or the interval.
+    /// The connector refused the name, the interval or the unit (a connector of slice 1 refuses
+    /// a Days task so).
     Invalid,
     /// The connector predates maintenance.
     Unsupported,
@@ -177,10 +203,14 @@ mod tests {
         (server, dir, connection)
     }
 
-    fn tasks_of(answer: &ServiceAnswer) -> Vec<curvyo_connector_core::ServiceEntry> {
+    fn tasks_of(answer: &ServiceAnswer) -> Vec<curvyo_connector_core::UnitEntry> {
         match answer {
             ServiceAnswer::Done { tasks } => match tasks.as_ref() {
-                Message::ServiceTasks { tasks } => tasks.clone(),
+                Message::ServiceTasks {
+                    units: true,
+                    unit_tasks,
+                    ..
+                } => unit_tasks.clone(),
                 other => panic!("{other:?}"),
             },
             other => panic!("{other:?}"),
@@ -194,14 +224,24 @@ mod tests {
             &mut connection,
             &ServiceCall::Add {
                 name: "Clean lens".into(),
-                interval_tenths: 100,
+                unit: ServiceUnit::JobHours,
+                interval: 100,
             },
         );
         let id = tasks_of(&added)[0].task_id;
+        let days = run(
+            &mut connection,
+            &ServiceCall::Add {
+                name: "Check the exhaust".into(),
+                unit: ServiceUnit::Days,
+                interval: 30,
+            },
+        );
+        assert_eq!(tasks_of(&days)[1].unit, ServiceUnit::Days);
         let done = run(&mut connection, &ServiceCall::Done { task_id: id });
-        assert_eq!(tasks_of(&done)[0].counted_s, 0);
+        assert_eq!(tasks_of(&done)[0].counted, 0);
         let gone = run(&mut connection, &ServiceCall::Remove { task_id: id });
-        assert_eq!(tasks_of(&gone).len(), 0);
+        assert_eq!(tasks_of(&gone).len(), 1);
     }
 
     #[test]
@@ -213,26 +253,51 @@ mod tests {
         assert_eq!(run(&mut connection, &missing), ServiceAnswer::UnknownTask);
         let empty = ServiceCall::Add {
             name: String::new(),
-            interval_tenths: 100,
+            unit: ServiceUnit::JobHours,
+            interval: 100,
         };
         assert_eq!(run(&mut connection, &empty), ServiceAnswer::Invalid);
     }
 
     #[test]
-    fn a_press_is_a_message_of_the_protocol() {
+    fn ac27_job_hours_go_as_slice_1_sends_them_and_days_name_their_unit() {
         let id = Uuid::from_u128(1);
-        let edit = ServiceCall::Edit {
+        let edit = |unit| ServiceCall::Edit {
             task_id: id,
             name: "x".into(),
-            interval_tenths: 5,
+            unit,
+            interval: 5,
         };
         assert_eq!(
-            edit.message(),
+            edit(ServiceUnit::JobHours).message(),
             Message::EditServiceTask {
                 task_id: id,
                 name: "x".into(),
-                interval_tenths: 5,
+                interval: IntervalCall::Tenths(5),
+                units: true,
             }
         );
+        assert_eq!(
+            edit(ServiceUnit::Days).message(),
+            Message::EditServiceTask {
+                task_id: id,
+                name: "x".into(),
+                interval: IntervalCall::Unit {
+                    unit: ServiceUnit::Days,
+                    interval: 5
+                },
+                units: true,
+            }
+        );
+        let press: ServiceCall =
+            serde_json::from_str(r#"{"kind":"add","name":"x","unit":"days","interval":30}"#)
+                .unwrap();
+        assert!(matches!(
+            press,
+            ServiceCall::Add {
+                unit: ServiceUnit::Days,
+                ..
+            }
+        ));
     }
 }

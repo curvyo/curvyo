@@ -6,7 +6,9 @@
 use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
-use curvyo_connector_core::{JobKind, JobMode, Message, Peer, Role, ServiceEntry, State};
+use curvyo_connector_core::{
+    IntervalCall, JobKind, JobMode, Message, Peer, Role, ServiceEntry, State, legacy_form,
+};
 use curvyo_connector_io::hub::{ControllerChoice, FakeSettings, Hub, HubSettings};
 use curvyo_connector_io::spki::SpkiHash;
 use sha2::{Digest, Sha256};
@@ -75,6 +77,7 @@ fn submit(hub: &Hub, id: u128, kind: JobKind, text: &str, now: Instant) {
         mode: Some(JobMode::Laser),
         bytes: text.len() as u64,
         sha256: sha(text),
+        step_um: None,
     };
     hub.handle_message(message, &owner(), now);
     let chunk = Message::JobChunk {
@@ -99,7 +102,8 @@ fn add_task(hub: &Hub, name: &str, tenths: u32, now: Instant) -> Uuid {
     let answer = hub.service_call(
         Message::AddServiceTask {
             name: name.into(),
-            interval_tenths: tenths,
+            interval: IntervalCall::Tenths(tenths),
+            units: false,
         },
         &owner(),
         now,
@@ -107,9 +111,10 @@ fn add_task(hub: &Hub, name: &str, tenths: u32, now: Instant) -> Uuid {
     tasks_of(&answer).last().unwrap().task_id
 }
 
+/// The Job hours tasks, as a client of slice 1 reads the hub's units form.
 fn tasks_of(message: &Message) -> Vec<ServiceEntry> {
-    match message {
-        Message::ServiceTasks { tasks } => tasks.clone(),
+    match legacy_form(message.clone()) {
+        Message::ServiceTasks { tasks, .. } => tasks,
         other => panic!("{other:?}"),
     }
 }
@@ -200,6 +205,7 @@ fn ac5_a_job_that_was_rejected_before_it_started_counts_nothing() {
         mode: Some(JobMode::Laser),
         bytes: text.len() as u64,
         sha256: sha("something else"),
+        step_um: None,
     };
     hub.handle_message(message, &owner(), t0);
     let chunk = Message::JobChunk {
@@ -304,7 +310,10 @@ fn ac9_mark_done_resets_the_counter_and_a_second_press_logs_nothing() {
     start(&hub, 1, t0);
     advance(&hub, t0, 1, 1_000);
     assert!(tasks(&hub)[0].due);
-    let done = Message::MarkServiceDone { task_id: id };
+    let done = Message::MarkServiceDone {
+        task_id: id,
+        units: false,
+    };
     let after = tasks_of(&hub.service_call(done.clone(), &owner(), t0 + secs(1_000)));
     assert_eq!((after[0].counted_s, after[0].due), (0, false));
     assert!(after[0].last_done.is_some());
@@ -321,6 +330,7 @@ fn an_unknown_task_is_named_and_the_followers_get_every_change() {
     let (_, follower) = hub.subscribe_service();
     let gone = Message::RemoveServiceTask {
         task_id: Uuid::from_u128(9),
+        units: false,
     };
     assert!(matches!(
         hub.service_call(gone, &owner(), t0),

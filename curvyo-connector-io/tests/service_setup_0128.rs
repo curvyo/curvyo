@@ -63,6 +63,7 @@ fn a3_every_other_message_answers_maintenance() {
             mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: 1,
             sha256: "00".repeat(32),
+            step_um: None,
         },
         Message::JobChunk {
             job_id,

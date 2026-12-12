@@ -88,6 +88,7 @@ impl Session {
             address,
             token,
             shape: SendShape::SPINDLE,
+            step_um: None,
         })
     }
 }

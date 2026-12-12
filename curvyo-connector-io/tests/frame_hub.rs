@@ -55,6 +55,7 @@ fn send(hub: &Hub, id: Uuid, kind: JobKind, text: &str, peer: &Peer, now: Instan
         mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: text.len() as u64,
         sha256: sha(text),
+        step_um: None,
     };
     hub.handle_message(submit, peer, now);
     let chunk = Message::JobChunk {

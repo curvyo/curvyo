@@ -519,6 +519,7 @@ fn a_zero_byte_job_with_a_wrong_hash_is_rejected_and_the_machine_is_idle() {
         mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: 0,
         sha256: sha256_hex("x"),
+        step_um: None,
     });
     assert!(out.messages.iter().any(|m| matches!(
         m,

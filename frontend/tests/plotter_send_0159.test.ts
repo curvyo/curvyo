@@ -91,3 +91,22 @@ test("c96: Send hands the page's dialect and mode to the host", async () => {
     ],
   );
 });
+
+test("zxzg 34: Send hands the plotter step to the host for the connector's cut meter", async () => {
+  const calls: Record<string, unknown>[] = [];
+  const host: LinkHost = {
+    invoke: async (command: string, args?: Record<string, unknown>) => {
+      if (command === "connector_send_page_job" && args) calls.push(args);
+      return { kind: "failed", error: { kind: "timedOut" } } as never;
+    },
+    listen: async () => () => undefined,
+  };
+  const store = createLinkStore(host);
+  const bytes = new TextEncoder().encode("M0,0\u0003");
+  await store.sendPage("p", "cutter.local", { token: 1, name: "Cut", bytes, dialect: "gpgl", mode: null, stepUm: 50 }, () => undefined);
+  await store.sendPage("p", "cutter.local", { token: 2, name: "Laser", bytes, dialect: "gcode", mode: "laser" }, () => undefined);
+  assert.deepEqual(
+    calls.map((c) => c.stepUm),
+    [50, null],
+  );
+});

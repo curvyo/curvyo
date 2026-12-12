@@ -80,12 +80,28 @@ pub fn send_tracked_open(
     job: (&str, &str),
     deadline: Instant,
 ) -> Result<(SendEnd, Option<Connection>), ClientError> {
+    send_tracked_measured(open, watch, (shape, None), job, deadline)
+}
+
+/// [`send_tracked_open`] with a plotter job's step in µm beside its shape, for the connector's
+/// cut meter (`specs/zxzg-machine-maintenance` MM14).
+///
+/// # Errors
+/// As [`send_tracked`].
+pub fn send_tracked_measured(
+    open: &mut dyn FnMut() -> Result<(Connection, Message), ClientError>,
+    watch: &SharedWatch,
+    shaped: (JobShape, Option<u32>),
+    job: (&str, &str),
+    deadline: Instant,
+) -> Result<(SendEnd, Option<Connection>), ClientError> {
+    let (shape, step_um) = shaped;
     let (name, text) = job;
     let Some(job_id) = watched_job(watch) else {
         return Ok((SendEnd::ResolvedElsewhere, None));
     };
     let (mut connection, _) = open()?;
-    match connection.send_shaped(job_id, shape, name, text, deadline) {
+    match connection.send_measured(job_id, shape, step_um, name, text, deadline) {
         Ok(sent) => {
             let accepted = Message::JobAccepted {
                 job_id,

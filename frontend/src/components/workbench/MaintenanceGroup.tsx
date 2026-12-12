@@ -10,18 +10,26 @@ import { ARM_TRASH, ARM_ZONE, type DeleteArm } from "@/hooks/useDeleteArm";
 import { linkStore } from "@/hooks/useLinkEntry";
 import { useServiceView } from "@/hooks/useServiceView";
 import type { MachineRow } from "@/lib/machinesView";
+import { type Draft, DraftBlock } from "@/components/workbench/MaintenanceDraft";
+import { ServiceHistory } from "@/components/workbench/ServiceHistory";
+import { checkTask } from "@/lib/serviceCheck";
 import {
-  type ServiceTask,
+  type ServiceTasksMessage,
+  type ServiceUnit,
+  type UnitTask,
+  NOT_MEASURED,
+  UPDATE_THE_APP,
   counterLine,
   counterText,
-  intervalHours,
+  intervalFieldOf,
+  intervalText,
+  knownUnit,
   lastSeenText,
+  pickName,
+  tasksOf,
 } from "@/lib/serviceState";
-import { invoke } from "@/platform/host";
-import {
-  service_check_json,
-  service_picks_json,
-} from "@/wasm-bindings/curvyo_editor_wasm.js";
+import { invoke, isTauri } from "@/platform/host";
+import { service_note, service_picks_json, service_units_json } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 const PLAIN_LINE = "flex h-5 items-baseline justify-between gap-2 text-xs";
 const MUTED = "text-xs text-[var(--panel-muted-fg)]";
@@ -41,44 +49,53 @@ export function DuePill({ text }: { text: string }) {
 }
 
 type Call =
-  | { kind: "add"; name: string; intervalTenths: number }
-  | { kind: "edit"; taskId: string; name: string; intervalTenths: number }
+  | { kind: "add"; name: string; unit: ServiceUnit; interval: number }
+  | { kind: "edit"; taskId: string; name: string; unit: ServiceUnit; interval: number }
   | { kind: "remove"; taskId: string }
   | { kind: "done"; taskId: string };
 
 type Answer =
-  | { kind: "done"; tasks: { tasks: ServiceTask[] } }
+  | { kind: "done"; tasks: ServiceTasksMessage }
   | { kind: "ownerRequired" | "unknownTask" | "invalid" | "unsupported" }
   | { kind: "failed" };
 
-interface Checked {
-  name?: string;
-  tenths?: number;
-  nameError?: string;
-  intervalError?: string;
-}
-
-const check = (name: string, interval: string): Checked => JSON.parse(service_check_json(name, interval)) as Checked;
-
 /** One press, one answer; the tasks it brings are the page's state at once. */
-async function send(profileId: string, address: string, call: Call): Promise<{ ok: boolean; tasks: ServiceTask[] }> {
+async function send(profileId: string, address: string, call: Call): Promise<{ ok: boolean; tasks: UnitTask[] }> {
   const answer = await invoke<Answer>("connector_service_command", { profileId, address, call }).catch(
     (): Answer => ({ kind: "failed" }),
   );
   if (answer.kind !== "done") return { ok: false, tasks: [] };
-  const tasks = answer.tasks.tasks;
-  linkStore.patch(profileId, { service: { tasks, unsupported: false, live: true } });
+  const { tasks, units } = tasksOf(answer.tasks);
+  linkStore.patch(profileId, { service: { tasks, units, unsupported: false, live: true } });
   return { ok: true, tasks };
 }
 
-interface Draft {
-  key: number;
+interface Pick {
   name: string;
-  interval: string;
+  unit: ServiceUnit;
+  interval: number;
 }
 
+/** The family's line under the Maintenance heading (Frage 1dyh B for embroidery); none for most. */
+function NoteLine({ family }: { family: string }) {
+  const note = service_note(family);
+  return note === "" ? null : <p className={MUTED}>{note}</p>;
+}
 
-/** The Maintenance section of a maker's laser (`specs/zxzg-machine-maintenance` UX notes 3). */
+/** A maker's machine without a connector address whose family still names a line (embroidery,
+ * UX notes 15.3): the heading and the line only, no task (`plan.md` slice 3, open point 1). */
+export function MaintenanceNote({ family }: { family: string }) {
+  if (service_note(family) === "") return null;
+  return (
+    <section aria-label="Maintenance" className="mt-1 flex flex-col gap-1">
+      <h3 className={`${SECTION_HEADING} flex h-7 items-center`}>Maintenance</h3>
+      {isTauri ? <NoteLine family={family} /> : <p className={MUTED}>Needs the desktop app</p>}
+    </section>
+  );
+}
+
+/** The Maintenance section of a maker's machine (`specs/zxzg-machine-maintenance` UX notes 3,
+ * 13 to 15). */
 export function MaintenanceGroup({
   row,
   family,
@@ -95,23 +112,32 @@ export function MaintenanceGroup({
   const [focusInterval, setFocusInterval] = useState<string | null>(null);
   const [addFailed, setAddFailed] = useState(false);
   const nextKey = useRef(0);
-  const picks = JSON.parse(service_picks_json(family)) as { name: string; tenths: number }[];
+  // A connector that predates units takes Job hours only (MM11): no strip then, and no prepared
+  // task of another unit.
+  const units =
+    view.kind === "live" && view.units ? (JSON.parse(service_units_json(family)) as ServiceUnit[]) : ["job-hours"];
+  const picks = (JSON.parse(service_picks_json(family)) as Pick[]).filter((pick) => units.includes(pick.unit));
   const rows: PickRow[] = [
-    ...picks.map((pick, index) => ({ id: `pick:${index}`, name: pick.name, detail: `${intervalHours(pick.tenths)} h` })),
+    ...picks.map((pick, index) => ({
+      id: `pick:${index}`,
+      name: pick.name,
+      detail: `${intervalText(pick)} ${intervalFieldOf(pick.unit).suffix}`,
+      ariaLabel: pickName(pick),
+    })),
     { id: "custom", name: "Custom", detail: "" },
   ];
-  const add = async (name: string, tenths: number) => {
-    const done = await send(row.id, address, { kind: "add", name, intervalTenths: tenths });
+  const add = async (name: string, unit: ServiceUnit, interval: number) => {
+    const done = await send(row.id, address, { kind: "add", name, unit, interval });
     setAddFailed(!done.ok);
     return done.ok ? (done.tasks[done.tasks.length - 1]?.task_id ?? null) : null;
   };
   const pick = async (id: string) => {
     const prepared = picks[Number(id.slice(5))];
     if (id === "custom" || prepared === undefined) {
-      setDrafts((all) => [...all, { key: nextKey.current++, name: "", interval: "" }]);
+      setDrafts((all) => [...all, { key: nextKey.current++, name: "", interval: "", unit: units[0] ?? "job-hours" }]);
       return;
     }
-    const created = await add(prepared.name, prepared.tenths);
+    const created = await add(prepared.name, prepared.unit, prepared.interval);
     if (created !== null) setFocusInterval(created);
   };
   const owner = view.kind === "live" && view.owner;
@@ -143,6 +169,7 @@ export function MaintenanceGroup({
       ) : (
         <h3 className={`${SECTION_HEADING} flex h-7 items-center`}>Maintenance</h3>
       )}
+      {view.kind === "live" || view.kind === "offline" ? <NoteLine family={family} /> : null}
       {view.kind === "browser" ? <p className={MUTED}>Needs the desktop app</p> : null}
       {view.kind === "unsupported" ? <p className={MUTED}>Update the connector to keep maintenance tasks</p> : null}
       {view.kind === "unreachable" ? <p className={MUTED}>Not reachable</p> : null}
@@ -150,7 +177,11 @@ export function MaintenanceGroup({
         <>
           <p className={MUTED}>{lastSeenText(view.lastSeen)}</p>
           {view.tasks.map((task) => (
-            <PlainTask key={task.task_id} task={task} />
+            <div key={task.task_id} className="flex flex-col gap-1">
+              <PlainTask task={task} />
+              <NotMeasured task={task} />
+              <ServiceHistory machineId={row.id} task={task} />
+            </div>
           ))}
         </>
       ) : null}
@@ -158,7 +189,9 @@ export function MaintenanceGroup({
         ? view.tasks.map((task) => (
             <div key={task.task_id} className="flex flex-col gap-1">
               <PlainTask task={task} />
+              <NotMeasured task={task} />
               <DoneButton row={row} address={address} task={task} />
+              <ServiceHistory machineId={row.id} task={task} />
             </div>
           ))
         : null}
@@ -178,10 +211,11 @@ export function MaintenanceGroup({
             <DraftBlock
               key={draft.key}
               draft={draft}
+              units={units}
               change={(next) => setDrafts((all) => all.map((d) => (d.key === draft.key ? next : d)))}
               drop={() => setDrafts((all) => all.filter((d) => d.key !== draft.key))}
-              save={async (name, tenths) => {
-                const created = await add(name, tenths);
+              save={async (name, unit, interval) => {
+                const created = await add(name, unit, interval);
                 if (created !== null) setDrafts((all) => all.filter((d) => d.key !== draft.key));
               }}
             />
@@ -193,17 +227,26 @@ export function MaintenanceGroup({
   );
 }
 
-/** A member's or an offline task: name left, counter right (UX notes 3.4). */
-function PlainTask({ task }: { task: ServiceTask }) {
+/** A member's or an offline task: name left, counter right (UX notes 3.4); "Update the app" for a
+ * unit this app does not know (13.5). */
+function PlainTask({ task }: { task: UnitTask }) {
+  const known = knownUnit(task.unit);
   return (
     <div className={PLAIN_LINE}>
       <span className="truncate text-[var(--panel-muted-fg)]">{task.name}</span>
-      <span className="flex shrink-0 items-center gap-1 tabular-nums text-[var(--toolbar-icon)]">
+      <span
+        className={`flex shrink-0 items-center gap-1 tabular-nums ${known ? "text-[var(--toolbar-icon)]" : "text-[var(--panel-muted-fg)]"}`}
+      >
         {task.due ? <DuePill text="Due" /> : null}
         {counterText(task)}
       </span>
     </div>
   );
+}
+
+/** The muted line of a Cut metres task whose last job could not be measured (UX notes 15.4). */
+function NotMeasured({ task }: { task: UnitTask }) {
+  return task.unmeasured === true ? <p className={MUTED}>{NOT_MEASURED}</p> : null;
 }
 
 /** A failed call: the connector was not reached and nothing changed (UX notes 3.3). */
@@ -225,7 +268,7 @@ function DoneButton({
 }: {
   row: MachineRow;
   address: string;
-  task: ServiceTask;
+  task: UnitTask;
   onResult?: (ok: boolean) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -272,7 +315,7 @@ function TaskBlock({
 }: {
   row: MachineRow;
   address: string;
-  task: ServiceTask;
+  task: UnitTask;
   arm: DeleteArm;
   focusInterval: boolean;
 }) {
@@ -282,9 +325,11 @@ function TaskBlock({
   const [intervalError, setIntervalError] = useState("");
   const [failed, setFailed] = useState(false);
   const result = (ok: boolean) => setFailed(!ok);
-  const interval = intervalHours(task.interval_tenths);
-  const edit = (name: string, intervalText: string, field: "name" | "interval") => {
-    const checked = check(name, intervalText);
+  const interval = intervalText(task);
+  const field = intervalFieldOf(task.unit);
+  const known = knownUnit(task.unit);
+  const edit = (name: string, typed: string, field: "name" | "interval") => {
+    const checked = checkTask(name, typed, task.unit);
     if (field === "name" && checked.nameError !== undefined) {
       setNameError(checked.nameError);
       return "invalid:name";
@@ -293,28 +338,32 @@ function TaskBlock({
       setIntervalError(checked.intervalError);
       return "invalid:interval";
     }
-    if (checked.name === undefined || checked.tenths === undefined) return "unchanged";
-    if (checked.name === task.name && checked.tenths === task.interval_tenths) return "unchanged";
-    void send(row.id, address, { kind: "edit", taskId: task.task_id, name: checked.name, intervalTenths: checked.tenths }).then((done) =>
-      result(done.ok),
-    );
+    if (checked.name === undefined || checked.interval === undefined) return "unchanged";
+    if (checked.name === task.name && checked.interval === task.interval) return "unchanged";
+    const call: Call = { kind: "edit", taskId: task.task_id, name: checked.name, unit: task.unit, interval: checked.interval };
+    void send(row.id, address, call).then((done) => result(done.ok));
     return "committed";
   };
   return (
     <div {...{ [ARM_ZONE]: key }} className={`flex flex-col gap-1 rounded-[5px] ${armed ? "bg-[var(--destructive-soft)]" : ""}`}>
       <div className="flex items-start gap-1">
-        <EntryField
-          label="Name"
-          prefix="Name"
-          shown={task.name}
-          mixed={false}
-          width={196}
-          align="left"
-          onSubmit={(text) => edit(text, interval, "name")}
-          messages={{ name: nameError }}
-          onReturnFocus={() => {}}
-          commitOnBlur
-        />
+        {known ? (
+          <EntryField
+            label="Name"
+            prefix="Name"
+            shown={task.name}
+            mixed={false}
+            width={196}
+            align="left"
+            onSubmit={(text) => edit(text, interval, "name")}
+            messages={{ name: nameError }}
+            onReturnFocus={() => {}}
+            commitOnBlur
+          />
+        ) : (
+          // A newer connector's unit: the app cannot edit it (UX notes 13.5).
+          <span className="flex h-7 w-[196px] items-center truncate text-sm text-[var(--toolbar-icon)]">{task.name}</span>
+        )}
         <Tooltip side="left" content={armed ? "Press again to delete" : "Delete"}>
           <button
             type="button"
@@ -334,110 +383,40 @@ function TaskBlock({
         </Tooltip>
       </div>
       <div className="flex items-start gap-1">
-        <EntryField
-          // A prepared pick's block mounts before it is marked: the key remounts the field so it
-          // takes the focus (UX notes 3.2).
-          key={focusInterval ? "focus" : "rest"}
-          label="Interval, hours"
-          prefix="Interval"
-          suffix="h"
-          shown={interval}
-          mixed={false}
-          width={112}
-          inputMode="decimal"
-          messageFromLeft
-          autoFocus={focusInterval}
-          onSubmit={(text) => edit(task.name, text, "interval")}
-          messages={{ interval: intervalError }}
-          onReturnFocus={() => {}}
-          commitOnBlur
-        />
+        {known ? (
+          <EntryField
+            // A prepared pick's block mounts before it is marked: the key remounts the field so it
+            // takes the focus (UX notes 3.2).
+            key={focusInterval ? "focus" : "rest"}
+            label={field.label}
+            prefix={field.prefix}
+            suffix={field.suffix}
+            shown={interval}
+            mixed={false}
+            width={112}
+            inputMode="decimal"
+            messageFromLeft
+            autoFocus={focusInterval}
+            onSubmit={(text) => edit(task.name, text, "interval")}
+            messages={{ interval: intervalError }}
+            onReturnFocus={() => {}}
+            commitOnBlur
+          />
+        ) : null}
         <DoneButton row={row} address={address} task={task} onResult={result} />
       </div>
-      <p className="flex items-center gap-1 text-xs tabular-nums text-[var(--toolbar-icon)]">
-        {task.due ? <DuePill text="Due" /> : null}
-        <span className={task.due ? "text-[var(--field-invalid)]" : ""}>{counterText(task)}</span>
-        <span className="truncate text-[var(--panel-muted-fg)]">{counterLine(task).slice(counterText(task).length)}</span>
-      </p>
+      {known ? (
+        <p className="flex items-center gap-1 text-xs tabular-nums text-[var(--toolbar-icon)]">
+          {task.due ? <DuePill text="Due" /> : null}
+          <span className={task.due ? "text-[var(--field-invalid)]" : ""}>{counterText(task)}</span>
+          <span className="truncate text-[var(--panel-muted-fg)]">{counterLine(task).slice(counterText(task).length)}</span>
+        </p>
+      ) : (
+        <p className={MUTED}>{UPDATE_THE_APP}</p>
+      )}
+      <NotMeasured task={task} />
+      <ServiceHistory machineId={row.id} task={task} />
       {failed ? <Failure /> : null}
-    </div>
-  );
-}
-
-/** A new custom task until both fields are valid: never written, gone when the row closes. */
-function DraftBlock({
-  draft,
-  change,
-  drop,
-  save,
-}: {
-  draft: Draft;
-  change: (next: Draft) => void;
-  drop: () => void;
-  save: (name: string, tenths: number) => Promise<void>;
-}) {
-  const [nameError, setNameError] = useState("");
-  const [intervalError, setIntervalError] = useState("");
-  const submit = (next: Draft, field: "name" | "interval") => {
-    change(next);
-    const checked = check(next.name, next.interval);
-    if (field === "name" && checked.nameError !== undefined) {
-      setNameError(checked.nameError);
-      return "invalid:name";
-    }
-    if (field === "interval" && checked.intervalError !== undefined) {
-      setIntervalError(checked.intervalError);
-      return "invalid:interval";
-    }
-    if (checked.name !== undefined && checked.tenths !== undefined) void save(checked.name, checked.tenths);
-    return "committed";
-  };
-  return (
-    <div
-      className="flex flex-col gap-1"
-      onKeyDown={(event) => {
-        // Escape in an empty Name field removes the draft at once: nothing is lost.
-        if (event.key === "Escape" && draft.name === "") drop();
-      }}
-    >
-      <div className="flex items-start gap-1">
-        <EntryField
-          label="Name"
-          prefix="Name"
-          shown={draft.name}
-          mixed={false}
-          width={196}
-          align="left"
-          autoFocus
-          onSubmit={(text) => submit({ ...draft, name: text }, "name")}
-          messages={{ name: nameError }}
-          onReturnFocus={() => {}}
-          commitOnBlur
-        />
-        <button
-          type="button"
-          aria-label="Remove new task"
-          className="flex size-7 shrink-0 items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:size-9"
-          tabIndex={-1}
-          onClick={drop}
-        >
-          <Trash2 {...GLYPH} aria-hidden />
-        </button>
-      </div>
-      <EntryField
-        label="Interval, hours"
-        prefix="Interval"
-        suffix="h"
-        shown={draft.interval}
-        mixed={false}
-        width={112}
-        inputMode="decimal"
-        messageFromLeft
-        onSubmit={(text) => submit({ ...draft, interval: text }, "interval")}
-        messages={{ interval: intervalError }}
-        onReturnFocus={() => {}}
-        commitOnBlur
-      />
     </div>
   );
 }

@@ -42,6 +42,8 @@ export interface PickRow {
   /** The row is shown but cannot be picked (`aria-disabled`; its `status` is the reason, read as
    * the row's description and drawn in the invalid colour). The arrows still reach it. */
   disabled?: boolean;
+  /** The row's accessible name where the shown detail does not say it all. */
+  ariaLabel?: string;
 }
 
 
@@ -341,9 +343,10 @@ export function InlinePickList({
                     tabIndex={-1}
                     data-id={row.id}
                     aria-label={
-                      row.status === undefined
+                      row.ariaLabel ??
+                      (row.status === undefined
                         ? undefined
-                        : [row.name, row.detail, row.disabled === true ? "" : (row.statusFull ?? row.status)].filter((t) => t !== "").join(", ")
+                        : [row.name, row.detail, row.disabled === true ? "" : (row.statusFull ?? row.status)].filter((t) => t !== "").join(", "))
                     }
                     aria-disabled={row.disabled === true ? true : undefined}
                     aria-description={row.disabled === true ? (row.statusFull ?? row.status) : undefined}

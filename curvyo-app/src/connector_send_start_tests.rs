@@ -84,7 +84,10 @@ impl Rig {
             &self.record,
             held,
             (
-                curvyo_connector_core::JobShape::laser(curvyo_connector_core::JobKind::Job),
+                (
+                    curvyo_connector_core::JobShape::laser(curvyo_connector_core::JobKind::Job),
+                    None,
+                ),
                 "page",
                 JOB,
             ),

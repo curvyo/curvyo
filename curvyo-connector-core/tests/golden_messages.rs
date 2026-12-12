@@ -20,6 +20,7 @@ fn submit(kind: JobKind, name: &str) -> Message {
         mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: 52,
         sha256: HASH.to_owned(),
+        step_um: None,
     }
 }
 
@@ -180,6 +181,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 mode: None,
                 bytes: 52,
                 sha256: HASH.to_owned(),
+                step_um: None,
             },
         ),
         (

@@ -243,6 +243,7 @@ fn another_ready_job_comes_before_not_homed() {
             mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: job.len() as u64,
             sha256: sha256_hex(job),
+            step_um: None,
         },
         &owner(),
     );
@@ -569,6 +570,7 @@ fn running(machine: Machine) -> Machine {
         mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: text.len() as u64,
         sha256: sha256_hex(&text),
+        step_um: None,
     };
     msg(&mut machine, submit, &owner());
     let chunk = Message::JobChunk {

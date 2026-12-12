@@ -140,6 +140,7 @@ fn q9_an_unpaired_client_gets_pairing_required_and_changes_nothing() {
             mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: 0,
             sha256: String::new(),
+            step_um: None,
         },
     ] {
         connection.send(&message).unwrap();

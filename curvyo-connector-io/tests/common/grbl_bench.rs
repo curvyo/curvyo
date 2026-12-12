@@ -170,6 +170,7 @@ impl Bench {
             mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: text.len() as u64,
             sha256: sha256_hex(text),
+            step_um: None,
         });
         let mut index = 0;
         let mut rest = text;
@@ -199,6 +200,7 @@ impl Bench {
             mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: text.len() as u64,
             sha256: sha256_hex(text),
+            step_um: None,
         });
         self.app(Message::JobChunk {
             job_id: id,

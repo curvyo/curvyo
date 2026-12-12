@@ -39,6 +39,7 @@ pub fn submit(text: &str, kind: JobKind) -> Message {
         mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: text.len() as u64,
         sha256: sha256_hex(text),
+        step_um: None,
     }
 }
 

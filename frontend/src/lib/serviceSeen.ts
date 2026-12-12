@@ -1,8 +1,9 @@
 // The last known maintenance tasks of each connector, kept on this device only (criterion 14;
 // `specs/zxzg-machine-maintenance` MM1): never in the project file or the library. Keyed by the
 // connector's fingerprint, with the profile that last read it. Every access is guarded: private
-// windows and blocked site data throw, and the page works without it.
-import type { Seen, ServiceTask } from "./serviceState.ts";
+// windows and blocked site data throw, and the page works without it. A cache of slice 1 holds
+// the old task form; it is read in the units form.
+import { type Seen, type ServiceTask, type UnitTask, unitTaskOf } from "./serviceState.ts";
 
 export const SERVICE_SEEN_KEY = "curvyo.service-seen";
 
@@ -41,14 +42,14 @@ function read(storage: SeenStorage | undefined): Stored {
 export function rememberSeen(
   profileId: string,
   fingerprint: string,
-  tasks: readonly ServiceTask[],
+  tasks: readonly (UnitTask | ServiceTask)[],
   at: string,
   storage: SeenStorage | undefined = defaultStorage(),
 ): void {
   try {
     const stored = read(storage);
     stored.profiles[profileId] = fingerprint;
-    stored.seen[fingerprint] = { at, tasks: [...tasks] };
+    stored.seen[fingerprint] = { at, tasks: tasks.map(unitTaskOf) };
     storage?.setItem(SERVICE_SEEN_KEY, JSON.stringify(stored));
   } catch {
     // Nothing is kept; the section shows "Not reachable" instead of the last known state.
@@ -63,5 +64,10 @@ export function seenOf(
   const stored = read(storage);
   const fingerprint = stored.profiles[profileId];
   const seen = fingerprint === undefined ? undefined : stored.seen[fingerprint];
-  return fingerprint !== undefined && seen !== undefined ? { fingerprint, seen } : null;
+  if (fingerprint === undefined || seen === undefined || !Array.isArray(seen.tasks)) return null;
+  try {
+    return { fingerprint, seen: { at: seen.at, tasks: (seen.tasks as (UnitTask | ServiceTask)[]).map(unitTaskOf) } };
+  } catch {
+    return null;
+  }
 }

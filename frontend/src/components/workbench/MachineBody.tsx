@@ -13,7 +13,7 @@ import { ConnectorGroup } from "@/components/workbench/ConnectorGroup";
 import { ConnectorFind } from "@/components/workbench/ConnectorFind";
 import { ConnectorProgram } from "@/components/workbench/ConnectorProgram";
 import { HeadsGroup } from "@/components/workbench/HeadsGroup";
-import { MaintenanceGroup } from "@/components/workbench/MaintenanceGroup";
+import { MaintenanceGroup, MaintenanceNote } from "@/components/workbench/MaintenanceGroup";
 import { MachineSizeOffer } from "@/components/workbench/MachineSizeOffer";
 import { MotionGroup } from "@/components/workbench/MotionGroup";
 import { ARM_TRASH, ARM_ZONE, type DeleteArm } from "@/hooks/useDeleteArm";
@@ -538,6 +538,7 @@ export function MachineBody({
       {maintenance && !row.builtin && row.connection ? (
         <MaintenanceGroup row={row} family={family} address={row.connection.connector_address.trim()} arm={arm} />
       ) : null}
+      {maintenance && !row.builtin && !row.connection ? <MaintenanceNote family={family} /> : null}
     </div>
   );
 }

@@ -123,3 +123,22 @@ fn c92_no_address_means_no_send() {
     let (s, _) = own_page(159_906, &GENERIC_HPGL_CUTTER, "");
     assert_eq!(send_view(&s), Value::Null);
 }
+
+/// `specs/zxzg-machine-maintenance` MM14: the connector cannot read the plotter step from the
+/// text, so the send names it: HPGL's 25 µm, the machine's GP-GL step, none for `CutcutGo`.
+#[test]
+fn zxzg_34_the_send_carries_the_plotter_step_for_the_cut_meter() {
+    for (builtin, step) in [
+        (&GENERIC_HPGL_CUTTER, Some(25)),
+        (
+            &SILHOUETTE_CAMEO_4,
+            Some(u32::from(
+                SILHOUETTE_CAMEO_4.profile().values.gpgl.step_um(),
+            )),
+        ),
+        (&CRICUT_MAKER_CUTCUTGO, None),
+    ] {
+        let (mut s, _) = own_page(159_905, builtin, "cutter.local");
+        assert_eq!(s.send_job().unwrap().step_um, step, "{}", builtin.id);
+    }
+}

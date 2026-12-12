@@ -539,6 +539,7 @@ mod hub_part {
                 mode: Some(curvyo_connector_core::JobMode::Laser),
                 bytes: text.len() as u64,
                 sha256: sha(&text),
+                step_um: None,
             },
             &owner,
             t0 + ms(2_500),

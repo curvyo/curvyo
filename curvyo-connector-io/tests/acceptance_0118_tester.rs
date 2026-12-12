@@ -1376,6 +1376,7 @@ fn c5_home_refused_while_receiving() {
         mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: text.len() as u64,
         sha256: hash,
+        step_um: None,
     });
     r.send(Message::JobChunk {
         job_id: id,

@@ -215,6 +215,7 @@ fn s19_a_transfer_cut_mid_way_does_not_leave_the_connector_busy() {
         mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: big.len() as u64,
         sha256: "0".repeat(64),
+        step_um: None,
     })
     .unwrap();
     cut.send(&Message::JobChunk {

@@ -9,7 +9,7 @@ import { type LinkHost, createLinkStore } from "../src/lib/connectorLink.ts";
 import { SERVICE_SEEN_KEY, type SeenStorage, rememberSeen, seenOf } from "../src/lib/serviceSeen.ts";
 import {
   NO_SERVICE,
-  type ServiceTask,
+  type UnitTask,
   badgeText,
   counterLine,
   counterText,
@@ -22,12 +22,14 @@ import {
 } from "../src/lib/serviceState.ts";
 
 const EN = "en-US";
-const task = (name: string, intervalTenths: number, countedS: number, due = false): ServiceTask => ({
+const task = (name: string, intervalTenths: number, countedS: number, due = false): UnitTask => ({
   task_id: name,
   name,
-  interval_tenths: intervalTenths,
-  counted_s: countedS,
+  unit: "job-hours",
+  interval: intervalTenths,
+  counted: countedS,
   since: "2026-12-09T09:00:00Z",
+  history: [],
   due,
 });
 
@@ -71,15 +73,15 @@ test("7 two machines with one due task each show 2; profiles of one connector co
   assert.equal(dueTotal([{ id: "a", fingerprint: null, tasks: due }, { id: "b", fingerprint: null, tasks: due }]), 2);
 });
 
-const slot = (tasks: ServiceTask[] | null, live = true, unsupported = false) => ({ tasks, live, unsupported });
+const slot = (tasks: UnitTask[] | null, live = true, unsupported = false) => ({ tasks, live, unsupported });
 const seen = { at: "2026-12-09T14:05:00Z", tasks: [task("Clean lens", 100, 40_000, true)] };
 
 test("1 11 14 the states of the section", () => {
   const base = { desktop: true, seen: null, role: "Owner" as const };
   assert.deepEqual(serviceViewOf({ ...base, desktop: false, slot: slot([]) }), { kind: "browser" });
   assert.deepEqual(serviceViewOf({ ...base, slot: slot(null, true, true) }), { kind: "unsupported" });
-  assert.deepEqual(serviceViewOf({ ...base, slot: slot([]) }), { kind: "live", owner: true, tasks: [] });
-  assert.deepEqual(serviceViewOf({ ...base, role: "Member", slot: slot([]) }), { kind: "live", owner: false, tasks: [] });
+  assert.deepEqual(serviceViewOf({ ...base, slot: slot([]) }), { kind: "live", owner: true, tasks: [], units: false });
+  assert.deepEqual(serviceViewOf({ ...base, role: "Member", slot: slot([]) }), { kind: "live", owner: false, tasks: [], units: false });
   assert.deepEqual(serviceViewOf({ ...base, slot: NO_SERVICE }), { kind: "unreachable" });
   const offline = serviceViewOf({ ...base, seen, slot: slot(seen.tasks, false) });
   assert.equal(offline.kind, "offline");
@@ -124,7 +126,9 @@ test("10 the link store keeps the tasks of the connector's events and marks a lo
   await Promise.resolve();
   const fire = (payload: Record<string, unknown>) => handler?.({ payload: { profileId: "p", ...payload } });
   assert.deepEqual(store.get("p").service, NO_SERVICE);
-  fire({ kind: "service", tasks: { type: "ServiceTasks", tasks: [task("Clean lens", 100, 0)] } });
+  // A connector of slice 1 answers in its form: the store holds it in the units form.
+  const legacy = { task_id: "a", name: "Clean lens", interval_tenths: 100, counted_s: 0, since: "2026-12-09T09:00:00Z", due: false };
+  fire({ kind: "service", tasks: { type: "ServiceTasks", tasks: [legacy] } });
   assert.equal(store.get("p").service.live, true);
   assert.equal(store.get("p").service.tasks?.length, 1);
   fire({ kind: "lost" });

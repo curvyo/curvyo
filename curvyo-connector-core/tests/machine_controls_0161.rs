@@ -43,6 +43,7 @@ fn held(m: Machine) -> Machine {
             mode: Some(JobMode::Spindle),
             bytes: JOB.len() as u64,
             sha256: sha256_hex(JOB),
+            step_um: None,
         },
     );
     app(&mut m, chunk(0, JOB));

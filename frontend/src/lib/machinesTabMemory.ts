@@ -100,3 +100,14 @@ export function takeRowRequest(id: string): boolean {
   rowRequest = null;
   return true;
 }
+
+/** The open-rows key of a maintenance task's History fold (`specs/zxzg-machine-maintenance` UX
+ * notes 14, MU22): kept with the open machine rows, per machine and task. */
+export function historyRowKey(machineId: string, taskId: string): string {
+  return `history:${machineId}:${taskId}`;
+}
+
+/** The History folds in `open` whose machine is still listed, so a write keeps them. */
+export function historyKeysOf(open: ReadonlySet<string>, machineIds: readonly string[]): string[] {
+  return [...open].filter((key) => key.startsWith("history:") && machineIds.includes(key.split(":")[1] ?? ""));
+}
