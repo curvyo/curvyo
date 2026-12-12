@@ -242,7 +242,13 @@ pub fn recovery_check_entry(record: &str, copy: &[u8]) -> String {
     let decoded = ui::decode_record(record.as_bytes());
     let problem = match (&decoded, check_recovery_copy(copy)) {
         (Err(ui::RecordError::Newer), _)
-        | (_, Err(curvyo_document_core::OpenError::FormatTooNew { .. })) => Some("newer"),
+        | (
+            _,
+            Err(
+                curvyo_document_core::OpenError::FormatTooNew { .. }
+                | curvyo_document_core::OpenError::FeatureRequired { .. },
+            ),
+        ) => Some("newer"),
         (Err(_), _) | (_, Err(_)) => Some("damaged"),
         (Ok(_), Ok(())) => None,
     };

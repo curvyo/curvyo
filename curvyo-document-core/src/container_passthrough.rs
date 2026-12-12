@@ -6,7 +6,6 @@ use std::io::{Cursor, Read};
 
 use zip::ZipArchive;
 
-use crate::container_assets::{derived_hash, member_hash};
 use crate::error::OpenError;
 use crate::features::{FeatureEntry, ReadOnlyNotice};
 
@@ -31,10 +30,8 @@ const OWN_MEMBERS: &[&str] = &[
 ];
 
 fn is_own(name: &str) -> bool {
-    OWN_MEMBERS.contains(&name)
-        || name.ends_with('/')
-        || member_hash(name).is_some()
-        || derived_hash(name).is_some()
+    // `assets/` is the asset store's: it reads the names it knows and leaves the others out, as before.
+    OWN_MEMBERS.contains(&name) || name.ends_with('/') || name.starts_with("assets/")
 }
 
 /// The pass-through state of one opened [`crate::Document`].

@@ -29,7 +29,7 @@ fn members(bytes: &[u8]) -> Members {
         .collect()
 }
 
-fn zip_of(ms: &Members) -> Vec<u8> {
+fn zip_of(ms: &[(String, Vec<u8>)]) -> Vec<u8> {
     let mut w = ZipWriter::new(Cursor::new(Vec::new()));
     for (n, b) in ms {
         w.start_file(n.as_str(), SimpleFileOptions::default())
@@ -49,7 +49,7 @@ fn manifest_of(ms: &Members) -> Value {
 
 /// A file with two rectangles as this build writes it, then the content of a newer build with
 /// the given `features` in its manifest.
-fn newer_file(features: Value) -> Vec<u8> {
+fn newer_file(features: &Value) -> Vec<u8> {
     let d = Document::new(1);
     for x in [0.0, 30.0] {
         let _ = d.create_rect(RectBounds {
@@ -110,7 +110,7 @@ fn loro_text(ms: &Members) -> String {
 
 #[test]
 fn unknown_loro_keys_survive_an_edit_and_a_save() {
-    let text = loro_text(&resaved(&newer_file(optional())));
+    let text = loro_text(&resaved(&newer_file(&optional())));
     for key in ["future_root_key", "future_top_map", "future_node_key"] {
         assert!(text.contains(key), "{key} lost");
     }
@@ -118,7 +118,7 @@ fn unknown_loro_keys_survive_an_edit_and_a_save() {
 
 #[test]
 fn unknown_manifest_fields_and_optional_features_survive() {
-    let m = manifest_of(&resaved(&newer_file(optional())));
+    let m = manifest_of(&resaved(&newer_file(&optional())));
     assert_eq!(m["future_field"], json!({"a": [1, 2]}));
     assert_eq!(
         m["features"]["future.thing"],
@@ -128,13 +128,13 @@ fn unknown_manifest_fields_and_optional_features_survive() {
 
 #[test]
 fn unknown_zip_members_survive_byte_for_byte() {
-    let ms = resaved(&newer_file(optional()));
+    let ms = resaved(&newer_file(&optional()));
     assert_eq!(member(&ms, "future/extra.bin").unwrap(), b"future bytes");
 }
 
 #[test]
 fn the_saving_build_is_added_to_written_by_and_the_earlier_ones_stay() {
-    let once = pack(&unpack(2, &newer_file(optional())).unwrap(), "1.0.0").unwrap();
+    let once = pack(&unpack(2, &newer_file(&optional())).unwrap(), "1.0.0").unwrap();
     let twice = pack(&unpack(3, &once).unwrap(), "1.1.0").unwrap();
     let m = manifest_of(&members(&twice));
     assert_eq!(m["written_by"], json!(["1.1.0", "1.0.0", "9.9.9"]));
@@ -143,7 +143,7 @@ fn the_saving_build_is_added_to_written_by_and_the_earlier_ones_stay() {
 
 #[test]
 fn an_unknown_optional_feature_leaves_the_file_saveable_and_without_a_notice() {
-    let d = unpack(2, &newer_file(optional())).unwrap();
+    let d = unpack(2, &newer_file(&optional())).unwrap();
     assert_eq!(d.read_only_notice(), None);
     assert!(pack(&d, "1.0.0").is_ok());
 }
@@ -151,7 +151,7 @@ fn an_unknown_optional_feature_leaves_the_file_saveable_and_without_a_notice() {
 #[test]
 fn an_unknown_readonly_feature_opens_and_exports_but_does_not_save() {
     let features = json!({"future.shape": {"v": 1, "level": "readonly", "since": "1.5"}});
-    let d = unpack(2, &newer_file(features)).unwrap();
+    let d = unpack(2, &newer_file(&features)).unwrap();
     let notice = d.read_only_notice().unwrap();
     assert_eq!(
         (notice.feature.as_str(), notice.since.as_deref()),
@@ -178,7 +178,7 @@ fn an_unknown_readonly_feature_opens_and_exports_but_does_not_save() {
 #[test]
 fn an_unknown_required_feature_refuses_the_file_and_names_it() {
     let features = json!({"future.engine": {"v": 1, "level": "required", "since": "2.0"}});
-    let result = unpack(2, &newer_file(features));
+    let result = unpack(2, &newer_file(&features));
     assert!(matches!(
         result,
         Err(OpenError::FeatureRequired { feature, since })
@@ -189,7 +189,7 @@ fn an_unknown_required_feature_refuses_the_file_and_names_it() {
 #[test]
 fn a_recovery_copy_with_a_required_feature_is_refused_too() {
     let features = json!({"future.engine": {"v": 1, "level": "required"}});
-    let bytes = newer_file(features);
+    let bytes = newer_file(&features);
     assert!(matches!(
         curvyo_document_core::check_recovery_copy(&bytes),
         Err(OpenError::FeatureRequired { .. })
