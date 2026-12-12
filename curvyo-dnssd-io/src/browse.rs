@@ -1,25 +1,24 @@
-//! The app's search for connectors: one thread that browses `_curvyo-conn._tcp` through Avahi
-//! while the Find connectors list is open and keeps the list for the webview to read
-//! (`specs/0173` slice 3, ADR 0112 decision 5).
+//! The browser thread: browses one service type through Avahi while the search is open and
+//! reports every sighting to its caller as an [`Event`] (`specs/0173` slice 3, ADR 0112
+//! decision 5).
 //!
 //! Avahi sends a browser's signals to the client that asked, so a message stream made before
 //! the call sees all of them. Every call carries `NoAutoStart`: a stopped `avahi-daemon` is
 //! never started for a search, it reads as "Avahi is not running".
 
 use std::pin::Pin;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use curvyo_connector_core::dns_sd::{self, Discovered, Roster, Sighting};
 use zbus::export::futures_core::Stream;
 use zbus::message::Type;
 use zbus::{MessageStream, OwnedObjectPath};
 
-use super::advertise::{ANY, AVAHI, SERVER, call, connect};
-use super::{BrowseError, Bus, Snapshot};
+use super::BrowseError;
+use super::bus::{ANY, AVAHI, Bus, SERVER, call, connect};
 
 const BROWSER: &str = "org.freedesktop.Avahi.ServiceBrowser";
 /// How often the thread looks at the stop flag and at Avahi's name.
@@ -43,42 +42,83 @@ type Resolved = (
     u32,
 );
 
+/// One resolved sighting: the address and port Avahi gives, the TXT strings, and whether it is
+/// this computer's own service.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Record {
+    /// The IP address as Avahi writes it.
+    pub ip: String,
+    /// The port.
+    pub port: u16,
+    /// The TXT records as byte strings `key=value`.
+    pub txt: Vec<Vec<u8>>,
+    /// True when the service runs on this computer.
+    pub local: bool,
+}
+
+/// What the browser reports to its caller, in the order Avahi sent it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Event {
+    /// An instance was seen on this interface and protocol and resolved to `record`.
+    Found {
+        /// The instance label.
+        label: String,
+        /// Avahi's protocol: 0 IPv4, 1 IPv6.
+        protocol: i32,
+        /// Avahi's interface index.
+        interface: i32,
+        /// The resolved address, port and TXT records.
+        record: Record,
+    },
+    /// An instance went away on this interface and protocol.
+    Removed {
+        /// The instance label.
+        label: String,
+        /// Avahi's protocol: 0 IPv4, 1 IPv6.
+        protocol: i32,
+        /// Avahi's interface index.
+        interface: i32,
+    },
+    /// Avahi has sent `AllForNow`: the first answers are all there is for now.
+    AllForNow,
+    /// The searching limit passed before `AllForNow` came; reported once.
+    LimitReached,
+    /// The search cannot go on; no event follows.
+    Failed(BrowseError),
+}
+
 /// A running search.
 #[derive(Debug)]
 pub struct Browser {
     stop: Arc<AtomicBool>,
-    state: Arc<Mutex<Snapshot>>,
     thread: JoinHandle<()>,
 }
 
 impl Browser {
-    /// Starts the search. `searching_limit` ends the "searching" state when Avahi's `AllForNow`
-    /// does not come (3 s in the app).
+    /// Starts the search for `service_type`. `on_event` gets every event on the browser's own
+    /// thread; `searching_limit` makes [`Event::LimitReached`] come when `AllForNow` does not.
     #[must_use]
-    pub fn start(bus: Bus, searching_limit: Duration) -> Self {
+    pub fn start(
+        bus: Bus,
+        service_type: String,
+        searching_limit: Duration,
+        mut on_event: impl FnMut(Event) + Send + 'static,
+    ) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
-        let state = Arc::new(Mutex::new(Snapshot::started()));
-        let (flag, shared) = (Arc::clone(&stop), Arc::clone(&state));
+        let flag = Arc::clone(&stop);
         let thread = std::thread::spawn(move || {
-            let outcome = zbus::block_on(run(&bus, searching_limit, &flag, &shared));
+            let outcome = zbus::block_on(run(
+                &bus,
+                &service_type,
+                searching_limit,
+                &flag,
+                &mut on_event,
+            ));
             if let Err(reason) = outcome {
-                set(&shared, |s| *s = Snapshot::unavailable(reason));
+                on_event(Event::Failed(reason));
             }
         });
-        Self {
-            stop,
-            state,
-            thread,
-        }
-    }
-
-    /// The list as it stands now.
-    #[must_use]
-    pub fn snapshot(&self) -> Snapshot {
-        self.state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
+        Self { stop, thread }
     }
 
     /// Ends the search and the thread.
@@ -86,14 +126,6 @@ impl Browser {
         self.stop.store(true, Ordering::Relaxed);
         let _ = self.thread.join();
     }
-}
-
-fn set(state: &Mutex<Snapshot>, change: impl FnOnce(&mut Snapshot)) {
-    change(
-        &mut state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner),
-    );
 }
 
 /// Lets the connection's tasks run once, then continues.
@@ -139,11 +171,12 @@ async fn next(stream: &mut MessageStream, wait: Duration) -> Next {
 
 async fn resolve(
     server: &zbus::Proxy<'_>,
+    service_type: &str,
     interface: i32,
     protocol: i32,
     label: &str,
     domain: &str,
-) -> Option<(Discovered, Sighting)> {
+) -> Option<Record> {
     let reply: Resolved = call(
         server,
         "ResolveService",
@@ -151,7 +184,7 @@ async fn resolve(
             interface,
             protocol,
             label,
-            dns_sd::SERVICE_TYPE,
+            service_type,
             domain,
             protocol,
             0_u32,
@@ -160,28 +193,20 @@ async fn resolve(
     .await
     .ok()?;
     let (_, _, _, _, _, _, _, ip, port, txt, flags) = reply;
-    let local = flags & LOCAL_FLAGS != 0;
-    let (name, proto) = dns_sd::read_txt(&txt);
-    let address = dns_sd::address_of(&ip, port, local)?;
-    Some((
-        Discovered {
-            name: name.unwrap_or_else(|| label.to_owned()),
-            address,
-            proto,
-            local,
-        },
-        Sighting {
-            protocol,
-            interface,
-        },
-    ))
+    Some(Record {
+        ip,
+        port,
+        txt,
+        local: flags & LOCAL_FLAGS != 0,
+    })
 }
 
 async fn run(
     bus: &Bus,
+    service_type: &str,
     limit: Duration,
     stop: &AtomicBool,
-    state: &Mutex<Snapshot>,
+    sink: &mut impl FnMut(Event),
 ) -> Result<(), BrowseError> {
     let connection = connect(bus).await.map_err(|_| BrowseError::NoSystemBus)?;
     let dbus = zbus::fdo::DBusProxy::new(&connection)
@@ -199,12 +224,12 @@ async fn run(
     let path: OwnedObjectPath = call(
         &server,
         "ServiceBrowserNew",
-        &(ANY, ANY, dns_sd::SERVICE_TYPE, "", 0_u32),
+        &(ANY, ANY, service_type, "", 0_u32),
     )
     .await
     .map_err(|_| BrowseError::SearchFailed)?;
     let started = Instant::now();
-    let mut roster = Roster::default();
+    let mut limit_passed = false;
     let result = loop {
         if stop.load(Ordering::Relaxed) {
             break Ok(());
@@ -216,8 +241,9 @@ async fn run(
         {
             break Err(BrowseError::AvahiStopped);
         }
-        if started.elapsed() >= limit {
-            set(state, |s| s.searching = false);
+        if !limit_passed && started.elapsed() >= limit {
+            limit_passed = true;
+            sink(Event::LimitReached);
         }
         match next(&mut stream, POLL).await {
             Next::Idle => {}
@@ -244,23 +270,26 @@ async fn run(
                             continue;
                         };
                         if member.as_str() == "ItemNew" {
-                            if let Some((entry, sighting)) =
-                                resolve(&server, interface, protocol, &label, &domain).await
+                            if let Some(record) =
+                                resolve(&server, service_type, interface, protocol, &label, &domain)
+                                    .await
                             {
-                                roster.add(&label, sighting, entry);
-                            }
-                        } else {
-                            roster.remove(
-                                &label,
-                                Sighting {
+                                sink(Event::Found {
+                                    label,
                                     protocol,
                                     interface,
-                                },
-                            );
+                                    record,
+                                });
+                            }
+                        } else {
+                            sink(Event::Removed {
+                                label,
+                                protocol,
+                                interface,
+                            });
                         }
-                        set(state, |s| s.entries = roster.entries());
                     }
-                    "AllForNow" => set(state, |s| s.searching = false),
+                    "AllForNow" => sink(Event::AllForNow),
                     "Failure" => break Err(BrowseError::SearchFailed),
                     _ => {}
                 }

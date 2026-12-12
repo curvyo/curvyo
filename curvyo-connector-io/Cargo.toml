@@ -46,15 +46,17 @@ nusb = { version = "=0.2.9", optional = true }
 # `connector.toml` (`specs/0128`, addendum D8); already in the workspace.
 toml.workspace = true
 
-# The connector's mDNS announcement through Avahi (`specs/0173` slice 2, ADR 0112): Linux only,
-# `zbus` is MIT. Other targets compile the stub.
+# The connector's mDNS announcement and search through Avahi (`specs/0173` slices 2 and 3,
+# ADR 0112, ADR 49wc decision 10): Linux only, the Avahi I/O is `curvyo-dnssd-io`. Other targets
+# compile the stub.
 [target.'cfg(target_os = "linux")'.dependencies]
-zbus = { workspace = true, optional = true }
+curvyo-dnssd-io = { path = "../curvyo-dnssd-io", version = "0.1.0", optional = true }
 
 [features]
 default = ["serial"]
-# The advertiser thread and `zbus` (Linux; a no-op elsewhere). `curvyo-connector-server` turns it on.
-mdns = ["dep:zbus"]
+# The advertiser and the search through `curvyo-dnssd-io` (Linux; a no-op elsewhere).
+# `curvyo-connector-server` turns it on.
+mdns = ["dep:curvyo-dnssd-io"]
 # The USB thread of the GP-GL cutter and the `nusb` dependency (`specs/0159` adrs PL31).
 usb = ["dep:nusb"]
 # The serial port thread of the GRBL controller and the `serialport` dependency.

@@ -11,15 +11,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use curvyo_connector_core::dns_sd;
 use zbus::Connection;
 use zbus::OwnedObjectPath;
-use zbus::proxy::MethodFlags;
 
-use super::{Announcement, Bus};
+use super::bus::{ANY, AVAHI, Bus, SERVER, call, connect, why};
 
-pub(super) const AVAHI: &str = "org.freedesktop.Avahi";
-pub(super) const SERVER: &str = "org.freedesktop.Avahi.Server";
 const GROUP: &str = "org.freedesktop.Avahi.EntryGroup";
 /// How often the thread looks at the stop flag and at Avahi's state.
 const POLL: Duration = Duration::from_millis(250);
@@ -30,8 +26,19 @@ const SERVER_RUNNING: i32 = 2;
 const GROUP_COLLISION: i32 = 3;
 const GROUP_FAILURE: i32 = 4;
 
-/// Avahi's `Proto` and `Interface` "unspecified".
-pub(super) const ANY: i32 = -1;
+/// What the advertiser registers: the service type, the instance label, the port and the TXT
+/// records as `key=value` byte strings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Announcement {
+    /// The service type, such as `_example._tcp`.
+    pub service_type: String,
+    /// The instance label; Avahi renames it on a name collision.
+    pub label: String,
+    /// The port the service is reached at.
+    pub port: u16,
+    /// The TXT records as the byte strings a DNS-SD registration takes.
+    pub txt: Vec<Vec<u8>>,
+}
 
 /// A running advertiser thread.
 #[derive(Debug)]
@@ -41,13 +48,14 @@ pub struct Advertiser {
 }
 
 impl Advertiser {
-    /// Starts the thread. `report` gets the reason once when the connector cannot advertise or
-    /// stops advertising (never more than once). Always `Some` on Linux.
+    /// Starts the thread. `report` gets the reason once when the service cannot be announced or
+    /// stops being announced (never more than once).
+    #[must_use]
     pub fn start(
         announcement: Announcement,
         bus: Bus,
         report: impl Fn(&str) + Send + 'static,
-    ) -> Option<Self> {
+    ) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&stop);
         let thread = std::thread::spawn(move || {
@@ -56,7 +64,7 @@ impl Advertiser {
                 report(&reason);
             }
         });
-        Some(Self { stop, thread })
+        Self { stop, thread }
     }
 
     /// Frees the registration and ends the thread.
@@ -64,39 +72,6 @@ impl Advertiser {
         self.stop.store(true, Ordering::Relaxed);
         let _ = self.thread.join();
     }
-}
-
-pub(super) fn why(error: &zbus::Error) -> String {
-    match error {
-        zbus::Error::MethodError(name, text, _) => match text {
-            Some(text) => format!("{name}: {text}"),
-            None => name.to_string(),
-        },
-        other => other.to_string(),
-    }
-}
-
-pub(super) async fn connect(bus: &Bus) -> zbus::Result<Connection> {
-    match bus {
-        Bus::System => Connection::system().await,
-        Bus::Address(address) => {
-            zbus::connection::Builder::address(address.as_str())
-                .build()
-                .await
-        }
-    }
-}
-
-pub(super) async fn call<B, R>(proxy: &zbus::Proxy<'_>, method: &str, body: &B) -> Result<R, String>
-where
-    B: serde::Serialize + zbus::zvariant::DynamicType,
-    R: for<'d> zbus::zvariant::DynamicDeserialize<'d>,
-{
-    proxy
-        .call_with_flags(method, MethodFlags::NO_AUTO_START, body)
-        .await
-        .map_err(|e| why(&e))?
-        .ok_or_else(|| format!("{method}: no reply"))
 }
 
 async fn group_path(server: &zbus::Proxy<'_>) -> Result<OwnedObjectPath, String> {
@@ -108,7 +83,6 @@ async fn add_and_commit(
     label: &str,
     announcement: &Announcement,
 ) -> Result<(), String> {
-    let txt = dns_sd::txt_strings(&announcement.name, announcement.proto);
     let _: () = call(
         group,
         "AddService",
@@ -117,11 +91,11 @@ async fn add_and_commit(
             ANY,
             0_u32,
             label,
-            dns_sd::SERVICE_TYPE,
+            announcement.service_type.as_str(),
             "",
             "",
             announcement.port,
-            txt,
+            announcement.txt.clone(),
         ),
     )
     .await?;
@@ -129,7 +103,7 @@ async fn add_and_commit(
 }
 
 async fn run(announcement: &Announcement, bus: &Bus, stop: &AtomicBool) -> Result<(), String> {
-    let connection = connect(bus)
+    let connection: Connection = connect(bus)
         .await
         .map_err(|e| format!("no D-Bus: {}", why(&e)))?;
     let dbus = zbus::fdo::DBusProxy::new(&connection)
@@ -146,7 +120,7 @@ async fn run(announcement: &Announcement, bus: &Bus, stop: &AtomicBool) -> Resul
     let server = zbus::Proxy::new(&connection, AVAHI, "/", SERVER)
         .await
         .map_err(|e| why(&e))?;
-    let mut label = dns_sd::instance_label(&announcement.name).to_owned();
+    let mut label = announcement.label.clone();
     let mut group = None;
     // Each pass: stop, Avahi gone, server state, group state; then wait.
     let result = loop {
@@ -177,7 +151,7 @@ async fn run(announcement: &Announcement, bus: &Bus, stop: &AtomicBool) -> Resul
                         break Err("Avahi could not register the service".to_owned());
                     }
                     if state == GROUP_COLLISION {
-                        // Another host has our name: Avahi names a free one, the TXT `name` stays.
+                        // Another host has our name: Avahi names a free one, the TXT records stay.
                         label =
                             call(&server, "GetAlternativeServiceName", &(label.as_str(),)).await?;
                         let _: () = call(proxy, "Reset", &()).await?;

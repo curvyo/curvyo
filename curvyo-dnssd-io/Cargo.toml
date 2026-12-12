@@ -1,0 +1,16 @@
+[package]
+name = "curvyo-dnssd-io"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "DNS-SD announcement and discovery through Avahi over D-Bus (ADR 0112, ADR 49wc decision 10): the service type and the TXT records come from the caller."
+
+[lints]
+workspace = true
+
+# Avahi is the Linux DNS-SD daemon (ADR 0112); on other targets the crate is empty.
+[target.'cfg(target_os = "linux")'.dependencies]
+serde.workspace = true
+thiserror.workspace = true
+zbus.workspace = true
