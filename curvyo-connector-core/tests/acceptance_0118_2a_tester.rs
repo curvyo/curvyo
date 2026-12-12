@@ -168,6 +168,7 @@ impl Rig {
                 mode: Some(curvyo_connector_core::JobMode::Laser),
                 bytes: text.len() as u64,
                 sha256: sha_hex(text),
+                step_um: None,
             },
         );
         let b = self.msg(
@@ -220,6 +221,7 @@ fn receiving_refuses_a_jog_with_wrong_state_and_no_command() {
             mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: JOB.len() as u64,
             sha256: sha_hex(JOB),
+            step_um: None,
         },
     );
     assert_eq!(state(&r.m), "Receiving");

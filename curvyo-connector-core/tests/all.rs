@@ -35,6 +35,8 @@ mod golden_admin_0128;
 mod golden_list_0132;
 #[path = "golden_messages.rs"]
 mod golden_messages;
+#[path = "golden_meter_zxzg.rs"]
+mod golden_meter_zxzg;
 #[path = "golden_restart_0118.rs"]
 mod golden_restart_0118;
 #[path = "golden_service_zxzg.rs"]

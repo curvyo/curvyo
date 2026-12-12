@@ -60,6 +60,7 @@ fn submit(job_id: Uuid, kind: JobKind, text: &str) -> Message {
         mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: text.len() as u64,
         sha256: sha_hex(text.as_bytes()),
+        step_um: None,
     }
 }
 
@@ -745,6 +746,7 @@ fn p11_bytes_above_64_mib_refused_before_chunks() {
         mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: MAX_JOB_BYTES + 1,
         sha256: "00".repeat(32),
+        step_um: None,
     });
     assert!(rejected_with(&out, j1(), RejectReason::TooLarge));
     assert_eq!(f.state(), State::Idle);
@@ -763,6 +765,7 @@ fn p11_bytes_exactly_64_mib_is_accepted() {
         mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: MAX_JOB_BYTES,
         sha256: "00".repeat(32),
+        step_um: None,
     });
     assert!(!has_error(&out));
     assert!(

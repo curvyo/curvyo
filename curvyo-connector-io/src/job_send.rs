@@ -146,6 +146,23 @@ impl Connection {
         text: &str,
         deadline: Instant,
     ) -> Result<SentJob, SendError> {
+        self.send_measured(job_id, shape, None, name, text, deadline)
+    }
+
+    /// [`Self::send_shaped`] with a plotter job's step in µm, which the connector's cut meter
+    /// needs and cannot read from the text (`specs/zxzg-machine-maintenance` MM14).
+    ///
+    /// # Errors
+    /// As [`Self::send_shaped`].
+    pub fn send_measured(
+        &mut self,
+        job_id: Uuid,
+        shape: JobShape,
+        step_um: Option<u32>,
+        name: &str,
+        text: &str,
+        deadline: Instant,
+    ) -> Result<SentJob, SendError> {
         let JobShape {
             kind,
             dialect,
@@ -161,6 +178,7 @@ impl Connection {
             mode,
             bytes,
             sha256,
+            step_um,
         })?;
         if let Some(reason) = self.early_rejection(job_id)? {
             return Err(SendError::Rejected(reason));
@@ -215,6 +233,7 @@ impl Connection {
             mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: size,
             sha256: String::new(),
+            step_um: None,
         })?;
         loop {
             let message = self.recv_message(deadline)?;

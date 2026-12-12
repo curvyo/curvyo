@@ -289,8 +289,8 @@ pub struct MachineSectionView {
     pub process: &'static str,
     /// "Laser".
     pub word: &'static str,
-    /// Its maker's machines keep maintenance tasks on their connector (`specs/zxzg`; the laser's
-    /// in slice 1).
+    /// Its maker's machines keep maintenance tasks on their connector (`specs/zxzg`: every family
+    /// since slice 3; a row without a connector address shows only the family's line).
     pub maintenance: bool,
     /// Its machines, built-ins first, then by name.
     pub rows: Vec<MachineRowView>,
@@ -359,7 +359,7 @@ impl Session {
                     family: family_key(family),
                     process: family.process(),
                     word: family.word(),
-                    maintenance: family == Family::Laser,
+                    maintenance: true,
                     rows,
                     active: Some(family) == first,
                     notices: if family == Family::Laser {

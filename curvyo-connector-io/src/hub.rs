@@ -36,6 +36,7 @@ use crate::spki::SpkiHash;
 
 use link::{fake_of, serial_port_of};
 use notices::Notices;
+pub use service::wall_now;
 pub use settings_read::ReadStart;
 pub use setup::{ExitReason, HubMode};
 
@@ -514,8 +515,10 @@ impl Hub {
                 Event::Message(_, peer) => Some(peer.name.clone()),
                 _ => None,
             };
+            inner.service_event(&event, at);
             let output = inner.machine.handle(event);
             for command in &output.commands {
+                inner.service_start(command);
                 if matches!(command, ControllerCommand::Start { .. }) {
                     inner.job_name = inner
                         .machine

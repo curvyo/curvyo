@@ -14,6 +14,7 @@ mod axis_values;
 mod codec;
 mod config;
 mod count;
+mod dialect;
 pub mod dns_sd;
 mod focus;
 mod frame_text;
@@ -75,9 +76,11 @@ pub use message::{
 pub use millimetres::Millimetres;
 pub use send_watch::{Resolution, SendWatch};
 pub use service::{
-    Done, MAX_NAME as MAX_SERVICE_NAME, MAX_TENTHS, MIN_TENTHS, RunClock, RunSeconds, ServiceEntry,
-    ServiceError, ServiceInterval, ServiceList, ServiceTask, StoredService,
-    check_name as check_service_name,
+    CutMeter, CutMm, CutRun, DayCount, Done, DoneEntry, HISTORY_LEN, HPGL_STEP_UM, IntervalCall,
+    JobMeter, MAX_DAYS, MAX_METRES, MAX_NAME as MAX_SERVICE_NAME, MAX_TENTHS, MIN_DAYS, MIN_METRES,
+    MIN_TENTHS, Measure, MetreCount, Now, Reset, RunClock, RunMeasure, RunSeconds, ServiceEntry,
+    ServiceError, ServiceInterval, ServiceList, ServiceTask, ServiceUnit, SpindleClock,
+    StoredService, UnitEntry, check_name as check_service_name, days_since, legacy_form,
 };
 /// The id type of jobs and frames, so callers need no `uuid` dependency of their own.
 pub use uuid::Uuid;

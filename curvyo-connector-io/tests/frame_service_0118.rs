@@ -37,6 +37,7 @@ fn submit() -> Message {
         mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: FRAME.len() as u64,
         sha256: sha(FRAME),
+        step_um: None,
     }
 }
 

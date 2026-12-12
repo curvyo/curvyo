@@ -289,6 +289,7 @@ impl RunningServer {
         let shutdown = Arc::new(AtomicBool::new(false));
         let threads = vec![
             spawn_acceptor(listener, tls, Arc::clone(&hub), Arc::clone(&shutdown)),
+            crate::service_tick::spawn(Arc::clone(&hub), Arc::clone(&shutdown)),
             supervisor::spawn(
                 Arc::clone(&hub),
                 controller,

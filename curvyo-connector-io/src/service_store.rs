@@ -28,9 +28,9 @@ pub fn load(state_dir: &Path) -> Loaded {
     let Ok(bytes) = fs::read(&path) else {
         return Loaded::default();
     };
-    let restored = serde_json::from_slice::<StoredService>(&bytes)
-        .map_err(|e| e.to_string())
-        .and_then(|stored| ServiceList::restore(stored).map_err(|e| e.to_string()));
+    let restored = StoredService::from_json(&bytes)
+        .and_then(ServiceList::restore)
+        .map_err(|e| e.to_string());
     match restored {
         Ok(list) => Loaded {
             list,
@@ -49,6 +49,7 @@ pub fn load(state_dir: &Path) -> Loaded {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use curvyo_connector_core::ServiceUnit;
     use uuid::Uuid;
 
     #[test]
@@ -56,8 +57,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(load(dir.path()).list.tasks().len(), 0);
         let mut list = ServiceList::default();
-        list.add(Uuid::from_u128(1), "Clean lens", 100, "t")
-            .unwrap();
+        let now = curvyo_connector_core::Now {
+            unix_s: 0,
+            text: "t".into(),
+        };
+        list.add(
+            Uuid::from_u128(1),
+            "Clean lens",
+            ServiceUnit::JobHours,
+            100,
+            &now,
+        )
+        .unwrap();
         let json = serde_json::to_string(&list.stored()).unwrap();
         fs::write(dir.path().join(SERVICE_FILE), json).unwrap();
         let loaded = load(dir.path());

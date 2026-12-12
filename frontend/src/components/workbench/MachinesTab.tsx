@@ -20,6 +20,7 @@ import { CncSafeRange } from "@/components/panel/CncSafeRange";
 import { Tooltip } from "@/components/ui/tooltip";
 import { MachineBody } from "@/components/workbench/MachineBody";
 import { DuePill } from "@/components/workbench/MaintenanceGroup";
+import { HistoryFolds } from "@/lib/historyFolds";
 import { SafetyNoticesView } from "@/components/workbench/SafetyNoticesView";
 import { safetyRowKey } from "@/lib/safetyNotices";
 import { useSafetyNotices } from "@/hooks/useSafetyNotices";
@@ -40,6 +41,7 @@ import {
   requestedRow,
   takeNameRequest,
   takeRowRequest,
+  historyKeysOf,
   withRow,
   writeOpenRows,
 } from "@/lib/machinesTabMemory";
@@ -517,7 +519,7 @@ export function MachinesTab({
   const ids = rows.map(({ row }) => row.id);
   const keep = (next: Set<string>) => {
     setOpen(next);
-    writeOpenRows(next, [...ids, ...safety.notices.map((n) => safetyRowKey(n.family))]);
+    writeOpenRows(next, [...ids, ...safety.notices.map((n) => safetyRowKey(n.family)), ...historyKeysOf(next, ids)]);
   };
   const opened = (id: string) => {
     if (id === "") return;
@@ -575,26 +577,28 @@ export function MachinesTab({
         ) : null}
       </div>
       {rows.length === 0 ? <p className="mt-6 text-sm text-[var(--panel-muted-fg)]">No machines.</p> : null}
-      <ul role="list" className="flex flex-col gap-1">
-        {rows.map(({ row, section }) => (
-          <MachineRowView
-            key={row.id}
-            row={row}
-            family={section.family}
-            maintenance={section.maintenance}
-            process={section.process}
-            icon={workbenches.list?.kinds.find((k) => k.id === section.process)?.icon}
-            open={open.has(row.id)}
-            onToggle={(next) => keep(withRow(open, row.id, next))}
-            arm={arm}
-            onDuplicate={() => opened(workbenches.machines.duplicate(row.id))}
-            workbenches={workbenches}
-            onReturnFocus={onReturnFocus}
-            follow={view.follow && view.follow.id === row.id ? view.follow : null}
-            library={library}
-          />
-        ))}
-      </ul>
+      <HistoryFolds.Provider value={{ open, toggle: (key, next) => keep(withRow(open, key, next)) }}>
+        <ul role="list" className="flex flex-col gap-1">
+          {rows.map(({ row, section }) => (
+            <MachineRowView
+              key={row.id}
+              row={row}
+              family={section.family}
+              maintenance={section.maintenance}
+              process={section.process}
+              icon={workbenches.list?.kinds.find((k) => k.id === section.process)?.icon}
+              open={open.has(row.id)}
+              onToggle={(next) => keep(withRow(open, row.id, next))}
+              arm={arm}
+              onDuplicate={() => opened(workbenches.machines.duplicate(row.id))}
+              workbenches={workbenches}
+              onReturnFocus={onReturnFocus}
+              follow={view.follow && view.follow.id === row.id ? view.follow : null}
+              library={library}
+            />
+          ))}
+        </ul>
+      </HistoryFolds.Provider>
       <SafetyNoticesView
         notices={safety.notices}
         shows={safety.shows}

@@ -10,6 +10,8 @@ use crate::focus::{Pulse, within_reach};
 use crate::jog::{Feed, JogAxis, JogDirection, JogStep, ZeroAxes};
 use crate::millimetres::Millimetres;
 
+pub use crate::dialect::Dialect;
+
 /// What a job is: the work itself or its outline traced with the laser off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum JobKind {
@@ -17,68 +19,6 @@ pub enum JobKind {
     Job,
     /// The frame: the job's outline, the laser off (`specs/0118` 2b).
     Frame,
-}
-
-/// The command language of a job and of a controller (`specs/0159` criterion 94, adrs PL29).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Dialect {
-    /// G-code, one command per line (GRBL).
-    Gcode,
-    /// HPGL, one command per line.
-    Hpgl,
-    /// GP-GL, each command ended by ETX (0x03).
-    Gpgl,
-}
-
-impl Dialect {
-    /// Every dialect.
-    pub const ALL: [Self; 3] = [Self::Gcode, Self::Hpgl, Self::Gpgl];
-
-    /// The protocol's spelling of the dialect, as serde writes it.
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::Gcode => "gcode",
-            Self::Hpgl => "hpgl",
-            Self::Gpgl => "gpgl",
-        }
-    }
-
-    /// The dialect a protocol spelling names; `None` for an unknown or empty one.
-    #[must_use]
-    pub fn parse(word: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|d| d.word() == word)
-    }
-
-    /// What a job of another dialect is told about a connector whose controller speaks this one
-    /// (`ux-notes.md` 25.3).
-    #[must_use]
-    pub const fn controller_cause(self) -> &'static str {
-        match self {
-            Self::Gcode => "This connector drives a GRBL machine",
-            Self::Hpgl => "This connector drives an HPGL cutter",
-            Self::Gpgl => "This connector drives a GPGL cutter",
-        }
-    }
-
-    /// The byte that ends one command: LF, or ETX for GP-GL.
-    #[must_use]
-    pub const fn command_end(self) -> u8 {
-        match self {
-            Self::Gcode | Self::Hpgl => b'\n',
-            Self::Gpgl => 0x03,
-        }
-    }
-
-    /// The commands of `text`: each ended by [`Dialect::command_end`], and a last one without it.
-    #[must_use]
-    pub fn command_count(self, text: &str) -> u32 {
-        let end = self.command_end();
-        let ended = text.bytes().filter(|&b| b == end).count();
-        let open = usize::from(!text.is_empty() && text.as_bytes().last() != Some(&end));
-        u32::try_from(ended + open).unwrap_or(u32::MAX)
-    }
 }
 
 const fn gcode() -> Dialect {
@@ -384,6 +324,11 @@ pub enum Message {
         bytes: u64,
         /// SHA-256 of the text, lower-case hex.
         sha256: String,
+        /// A plotter job's step in µm, which the connector cannot read from the text
+        /// (`specs/zxzg-machine-maintenance` MM14); left out when none, ignored by an older
+        /// connector.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        step_um: Option<u32>,
     },
     /// A piece of the job text.
     JobChunk {
@@ -476,33 +421,52 @@ pub enum Message {
         on: bool,
     },
     /// Asks for the maintenance tasks; the answer is `ServiceTasks`, and the connection gets one
-    /// on every change from then on (`specs/zxzg-machine-maintenance`).
-    GetServiceTasks,
+    /// on every change from then on (`specs/zxzg-machine-maintenance`). `units` on any service
+    /// call asks for the units form from then on (MM11).
+    GetServiceTasks {
+        /// The client reads units.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        units: bool,
+    },
     /// Adds a maintenance task (owner).
     AddServiceTask {
         /// Its name, 1 to 60 characters.
         name: String,
-        /// Its interval in tenths of an hour, 1 to 1,000,000.
-        interval_tenths: u32,
+        /// Its unit and interval.
+        #[serde(flatten)]
+        interval: crate::service::IntervalCall,
+        /// The client reads units.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        units: bool,
     },
-    /// Changes a task's name and interval; the counter stays (owner).
+    /// Changes a task's name and interval, in the task's unit; the counter stays (owner).
     EditServiceTask {
         /// The task.
         task_id: Uuid,
         /// Its new name.
         name: String,
-        /// Its new interval in tenths of an hour.
-        interval_tenths: u32,
+        /// Its new interval.
+        #[serde(flatten)]
+        interval: crate::service::IntervalCall,
+        /// The client reads units.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        units: bool,
     },
     /// Removes a task (owner).
     RemoveServiceTask {
         /// The task.
         task_id: Uuid,
+        /// The client reads units.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        units: bool,
     },
     /// Resets a task's counter to 0 (any paired client).
     MarkServiceDone {
         /// The task.
         task_id: Uuid,
+        /// The client reads units.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        units: bool,
     },
     /// Asks for the serial ports of the connector's host (maintenance or owner).
     ListPorts,
@@ -638,8 +602,14 @@ pub enum Message {
     /// The maintenance tasks: the answer to every service call, then a push to each connection
     /// that asked with `GetServiceTasks`.
     ServiceTasks {
-        /// The tasks in the order they were added.
+        /// The units form: the tasks are in `unit_tasks`, `tasks` is empty.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        units: bool,
+        /// The Job hours tasks in the order they were added (the form of slice 1).
         tasks: Vec<crate::service::ServiceEntry>,
+        /// Every task in the order it was added (the units form).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        unit_tasks: Vec<crate::service::UnitEntry>,
     },
     /// The job is refused.
     JobRejected {

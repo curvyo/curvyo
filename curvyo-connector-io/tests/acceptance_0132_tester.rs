@@ -53,6 +53,7 @@ fn submit(conn: &mut Connection, job: Uuid, name: &str, text: &str, kind: JobKin
         mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: text.len() as u64,
         sha256: sha_hex(text),
+        step_um: None,
     })
     .unwrap();
     conn.send(&Message::JobChunk {

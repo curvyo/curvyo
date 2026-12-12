@@ -102,7 +102,7 @@ pub fn watch(
                     on_event(WatchEvent::JobList(list));
                 }
                 // A failed send shows as the lost connection at the next read.
-                let _ = connection.send(&Message::GetServiceTasks);
+                let _ = connection.send(&Message::GetServiceTasks { units: true });
                 let ended = loop {
                     if stop.load(Ordering::Relaxed) {
                         return;
@@ -151,7 +151,11 @@ mod tests {
 
     #[test]
     fn the_tasks_and_an_older_connectors_unknown_type_are_events_and_nothing_else_is() {
-        let tasks = Message::ServiceTasks { tasks: Vec::new() };
+        let tasks = Message::ServiceTasks {
+            units: true,
+            tasks: Vec::new(),
+            unit_tasks: Vec::new(),
+        };
         assert_eq!(
             service_event(&tasks),
             Some(WatchEvent::Service(tasks.clone()))

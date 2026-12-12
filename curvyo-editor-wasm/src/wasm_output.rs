@@ -48,6 +48,8 @@ pub struct WasmSentJob {
     /// A G-code job's mode, `laser` or `spindle`; `undefined` for the cutter dialects.
     #[wasm_bindgen(getter_with_clone)]
     pub mode: Option<String>,
+    /// A plotter job's step in µm for the connector's cut meter; `undefined` for G-code.
+    pub step_um: Option<u32>,
 }
 
 #[wasm_bindgen]
@@ -263,6 +265,7 @@ impl WasmSession {
             token: job.token,
             dialect: job.shape.dialect_word().to_owned(),
             mode: job.shape.mode_word().map(str::to_owned),
+            step_um: job.step_um,
         })
     }
 

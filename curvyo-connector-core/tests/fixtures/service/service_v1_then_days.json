@@ -1,0 +1,36 @@
+{
+  "format": 2,
+  "tasks": [
+    {
+      "task_id": "67e55044-10b1-426f-9247-bb680e5fe0c8",
+      "name": "Clean lens",
+      "unit": "job-hours",
+      "interval": 100,
+      "counted": 1080,
+      "since": "2026-12-11T09:00:00Z"
+    },
+    {
+      "task_id": "00000000-0000-4000-8000-000000000002",
+      "name": "Clean mirrors",
+      "unit": "job-hours",
+      "interval": 500,
+      "counted": 0,
+      "since": "2026-12-11T10:30:00Z",
+      "history": [
+        {
+          "at": "2026-12-11T10:30:00Z",
+          "counted": 37800,
+          "interval": 500
+        }
+      ]
+    },
+    {
+      "task_id": "00000000-0000-4000-8000-000000000003",
+      "name": "Check the exhaust",
+      "unit": "days",
+      "interval": 30,
+      "since": "2026-12-11T09:00:00Z",
+      "since_s": 1796979600
+    }
+  ]
+}

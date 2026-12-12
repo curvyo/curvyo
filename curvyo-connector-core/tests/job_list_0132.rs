@@ -67,6 +67,7 @@ impl Rig {
                 mode: Some(curvyo_connector_core::JobMode::Laser),
                 bytes: text.len() as u64,
                 sha256: sha256_hex(text),
+                step_um: None,
             },
             peer,
         );
@@ -228,6 +229,7 @@ fn limits_are_twenty_jobs_and_256_mib() {
             mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: 1,
             sha256: String::new(),
+            step_um: None,
         },
         &member(),
     );
@@ -249,6 +251,7 @@ fn limits_are_twenty_jobs_and_256_mib() {
         mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes,
         sha256: String::new(),
+        step_um: None,
     };
     for n in 2..=5 {
         let answer = rig.msg(big(n, 64 * 1024 * 1024), &member());
@@ -276,6 +279,7 @@ fn a_frame_is_never_listed_and_a_second_equal_id_is_refused() {
             mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: 3,
             sha256: sha256_hex("G0\n"),
+            step_um: None,
         },
         &owner(),
     );
@@ -295,6 +299,7 @@ fn a_frame_is_never_listed_and_a_second_equal_id_is_refused() {
             mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: 3,
             sha256: sha256_hex("G0\n"),
+            step_um: None,
         },
         &owner(),
     );
@@ -472,6 +477,7 @@ fn a_dropped_connection_drops_only_its_own_transfer() {
                 mode: Some(curvyo_connector_core::JobMode::Laser),
                 bytes: TEXT.len() as u64,
                 sha256: sha256_hex(TEXT),
+                step_um: None,
             },
             &member(),
         );
@@ -506,6 +512,7 @@ fn a_dropped_connection_drops_only_its_own_transfer() {
             mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: 100,
             sha256: String::new(),
+            step_um: None,
         },
         &owner(),
     );

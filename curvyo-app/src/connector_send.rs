@@ -15,7 +15,7 @@ use curvyo_connector_io::client::{CONNECT_TIMEOUT, DEFAULT_PORT, open_paired_on}
 use curvyo_connector_io::job_send::new_job_id;
 use curvyo_connector_io::record::PairingRecord;
 use curvyo_connector_io::send_tracked::{
-    SendEnd, SharedWatch, observe_shared, send_tracked_open, watched_job,
+    SendEnd, SharedWatch, observe_shared, send_tracked_measured, watched_job,
 };
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Request;
@@ -183,10 +183,10 @@ fn run_send(
     default_port: u16,
     record: &PairingRecord,
     held: &Pending,
-    job: (JobShape, &str, &str),
+    job: ((JobShape, Option<u32>), &str, &str),
     start: bool,
 ) -> PageSendAnswer {
-    let (shape, name, text) = job;
+    let (shaped, name, text) = job;
     let job_id = watched_job(&held.watch);
     let mut first: Option<Message> = None;
     let mut open = || {
@@ -204,10 +204,10 @@ fn run_send(
         }
         opened
     };
-    let tracked = send_tracked_open(
+    let tracked = send_tracked_measured(
         &mut open,
         &held.watch,
-        shape,
+        shaped,
         (name, text),
         Instant::now() + SEND_TIMEOUT,
     );
@@ -254,6 +254,10 @@ struct SendArgs {
     /// A G-code job's mode; absent for the cutter dialects.
     #[serde(default)]
     mode: Option<JobMode>,
+    /// A plotter job's step in µm for the connector's cut meter (`specs/zxzg` MM14); absent for
+    /// the others and from an older page.
+    #[serde(default)]
+    step_um: Option<u32>,
 }
 
 impl SendArgs {
@@ -326,7 +330,7 @@ pub(crate) fn connector_send_page_job(
         DEFAULT_PORT,
         &record,
         &held,
-        (args.shape(), &args.name, &text),
+        ((args.shape(), args.step_um), &args.name, &text),
         args.start,
     );
     if !matches!(answer, PageSendAnswer::Unresolved { .. }) {
@@ -395,7 +399,7 @@ mod tests {
             DEFAULT_PORT,
             &record,
             &held,
-            (LASER, "page", JOB),
+            ((LASER, None), "page", JOB),
             false,
         );
         assert_eq!(
@@ -417,7 +421,7 @@ mod tests {
             DEFAULT_PORT,
             &record,
             &pending(),
-            (LASER, "one", JOB),
+            ((LASER, None), "one", JOB),
             false,
         );
         let answer = run_send(
@@ -425,7 +429,7 @@ mod tests {
             DEFAULT_PORT,
             &record,
             &pending(),
-            (LASER, "two", JOB),
+            ((LASER, None), "two", JOB),
             true,
         );
         let PageSendAnswer::Resolved {
@@ -453,7 +457,7 @@ mod tests {
             DEFAULT_PORT,
             &record,
             &pending(),
-            (hpgl, "cut", "IN;PU0,0;PD100,0;PU;\n"),
+            ((hpgl, Some(25)), "cut", "IN;PU0,0;PD100,0;PU;\n"),
             false,
         );
         let PageSendAnswer::Resolved { resolution, .. } = answer else {
@@ -477,7 +481,7 @@ mod tests {
             port,
             &record,
             &pending(),
-            (LASER, "page", JOB),
+            ((LASER, None), "page", JOB),
             true,
         );
         assert!(

@@ -98,6 +98,7 @@ fn a3_in_maintenance_mode_no_message_reaches_the_controller() {
             sha256: crate::hex::encode(
                 ring::digest::digest(&ring::digest::SHA256, text.as_bytes()).as_ref(),
             ),
+            step_um: None,
         },
         Message::JobChunk {
             job_id,

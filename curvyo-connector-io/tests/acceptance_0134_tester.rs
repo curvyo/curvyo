@@ -196,6 +196,7 @@ fn submit(bench: &mut Bench, n: u128, text: &str) -> Vec<Message> {
                 mode: Some(curvyo_connector_core::JobMode::Laser),
                 bytes: text.len() as u64,
                 sha256: "0".repeat(64),
+                step_um: None,
             },
             Peer::host(),
         ))

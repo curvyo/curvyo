@@ -481,6 +481,8 @@ impl Machine {
                 mode,
                 bytes,
                 sha256,
+                // The plotter step is the hub's, for the maintenance counters (`specs/zxzg` MM14).
+                step_um: _,
             } => {
                 let shape = JobShape {
                     kind,

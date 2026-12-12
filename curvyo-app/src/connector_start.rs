@@ -137,6 +137,7 @@ mod tests {
                 bytes: 3,
                 sha256: "3b7fe25639867d0e186bd77a042b8cfd7a1dc313b72ce8603a5681a9093ac19c"
                     .to_owned(),
+                step_um: None,
             },
             Peer::host(),
         )

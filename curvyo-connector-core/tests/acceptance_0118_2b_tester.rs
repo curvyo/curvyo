@@ -138,6 +138,7 @@ impl Rig {
                 mode: Some(curvyo_connector_core::JobMode::Laser),
                 bytes: text.len() as u64,
                 sha256: sha_hex(text),
+                step_um: None,
             },
         );
         let b = self.msg(
@@ -306,6 +307,7 @@ fn a_frame_while_a_job_is_being_received_is_busy() {
             mode: Some(curvyo_connector_core::JobMode::Laser),
             bytes: JOB.len() as u64,
             sha256: sha_hex(JOB),
+            step_um: None,
         },
     );
     assert_eq!(state(&r.m), "Receiving");

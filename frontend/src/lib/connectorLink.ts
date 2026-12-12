@@ -17,7 +17,7 @@ import {
   refusalText,
 } from "./connectorText.ts";
 import { type JobListMessage } from "./jobList.ts";
-import { NO_SERVICE, type ServiceSlot, type ServiceTask } from "./serviceState.ts";
+import { NO_SERVICE, type ServiceSlot, type ServiceTasksMessage, tasksOf } from "./serviceState.ts";
 import { notStartedText } from "./sendText.ts";
 
 /** The one press of a profile's connector controls that waits for its answer; the others of the
@@ -123,7 +123,7 @@ type Payload =
   | { profileId: string; kind: "status"; status: StatusMessage }
   | { profileId: string; kind: "controller"; controller: ControllerInfo | null }
   | { profileId: string; kind: "jobList"; list: JobListMessage }
-  | { profileId: string; kind: "service"; tasks: { tasks: ServiceTask[] } }
+  | { profileId: string; kind: "service"; tasks: ServiceTasksMessage }
   | { profileId: string; kind: "serviceUnsupported" }
   | { profileId: string; kind: "sending"; name: string }
   | { profileId: string; kind: "lost" }
@@ -329,7 +329,7 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
         patch(profileId, { jobList: payload.list });
         break;
       case "service":
-        patch(profileId, { service: { tasks: payload.tasks.tasks, unsupported: false, live: true } });
+        patch(profileId, { service: { ...tasksOf(payload.tasks), unsupported: false, live: true } });
         break;
       case "serviceUnsupported":
         patch(profileId, { service: { tasks: null, unsupported: true, live: true } });
@@ -502,6 +502,8 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
         /** The page's dialect and mode as the session built the job (`specs/0159` criterion 96). */
         dialect?: string;
         mode?: string | null;
+        /** A plotter job's step in µm for the connector's cut meter (`specs/zxzg` MM14). */
+        stepUm?: number | null;
       },
       settleSend: (accepted: boolean) => void,
       timedOut?: () => void,
@@ -530,7 +532,7 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
       try {
         answer = await host.invoke<PageSendAnswer>(
           "connector_send_page_job",
-          { profileId, address, name: job.name, start, dialect: job.dialect, mode: job.mode ?? null },
+          { profileId, address, name: job.name, start, dialect: job.dialect, mode: job.mode ?? null, stepUm: job.stepUm ?? null },
           job.bytes,
         );
       } catch {

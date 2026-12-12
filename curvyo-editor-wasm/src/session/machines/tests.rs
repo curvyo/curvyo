@@ -400,3 +400,16 @@ fn an_own_cameo_5_page_does_not_differ_from_its_machine() {
     s.follow_machine();
     assert_eq!(state(&s), serde_json::Value::Null);
 }
+
+/// `specs/zxzg-machine-maintenance` criterion 28: since slice 3 every family's maker machines keep
+/// maintenance tasks, not the laser's alone.
+#[test]
+fn zxzg_28_every_family_has_the_maintenance_section() {
+    let mut s = Session::new(98_102);
+    assert!(s.press_panel_tab("machines"));
+    let view = s.machines_view();
+    for family in ["laser", "plotter", "embroidery", "cnc"] {
+        let section = view.sections.iter().find(|s| s.family == family).unwrap();
+        assert!(section.maintenance, "{family}");
+    }
+}

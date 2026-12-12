@@ -427,6 +427,7 @@ fn g34_no_job_is_taken_with_laser_mode_off() {
         mode: Some(curvyo_connector_core::JobMode::Laser),
         bytes: text.len() as u64,
         sha256: "0".repeat(64),
+        step_um: None,
     });
     assert_eq!(bench.state(), State::Idle, "refused, nothing held");
     assert!(bench.machine.held_job().is_none());

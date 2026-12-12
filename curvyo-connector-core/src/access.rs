@@ -75,7 +75,7 @@ fn kind(message: &Message) -> Kind {
         | Message::Unlock
         | Message::Home
         | Message::JogStop
-        | Message::GetServiceTasks
+        | Message::GetServiceTasks { .. }
         | Message::MarkServiceDone { .. }
         | Message::Welcome { .. }
         | Message::Authenticated { .. }

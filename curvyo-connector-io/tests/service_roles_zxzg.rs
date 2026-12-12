@@ -6,7 +6,7 @@
 mod common;
 
 use common::service::{Service, deadline, service};
-use curvyo_connector_core::{ErrorCode, Message, Role, ServiceEntry};
+use curvyo_connector_core::{ErrorCode, IntervalCall, Message, Role, ServiceEntry};
 use curvyo_connector_io::client::Connection;
 use uuid::Uuid;
 
@@ -36,7 +36,7 @@ fn next_service(connection: &mut Connection) -> Message {
 
 fn tasks_of(message: &Message) -> Vec<ServiceEntry> {
     match message {
-        Message::ServiceTasks { tasks } => tasks.clone(),
+        Message::ServiceTasks { tasks, .. } => tasks.clone(),
         other => panic!("{other:?}"),
     }
 }
@@ -44,7 +44,8 @@ fn tasks_of(message: &Message) -> Vec<ServiceEntry> {
 fn add(name: &str, tenths: u32) -> Message {
     Message::AddServiceTask {
         name: name.into(),
-        interval_tenths: tenths,
+        interval: IntervalCall::Tenths(tenths),
+        units: false,
     }
 }
 
@@ -64,14 +65,21 @@ fn ac11_an_owner_adds_edits_and_removes_and_the_admin_log_says_so() {
     let edit = Message::EditServiceTask {
         task_id: id,
         name: "Wipe lens".into(),
-        interval_tenths: 50,
+        interval: IntervalCall::Tenths(50),
+        units: false,
     };
     let edited = tasks_of(&ask(&mut owner, &edit));
     assert_eq!(
         (edited[0].name.as_str(), edited[0].interval_tenths),
         ("Wipe lens", 50)
     );
-    let gone = ask(&mut owner, &Message::RemoveServiceTask { task_id: id });
+    let gone = ask(
+        &mut owner,
+        &Message::RemoveServiceTask {
+            task_id: id,
+            units: false,
+        },
+    );
     assert_eq!(tasks_of(&gone).len(), 0);
     let admin = s.file("admin.log");
     for event in ["service-added", "service-edited", "service-removed"] {
@@ -92,12 +100,13 @@ fn ac2_a_task_that_breaks_the_rules_is_refused_and_not_written() {
     );
     let unknown = Message::MarkServiceDone {
         task_id: Uuid::from_u128(9),
+        units: false,
     };
     assert_eq!(
         code(&ask(&mut owner, &unknown)),
         Some(ErrorCode::UnknownTask)
     );
-    let tasks = ask(&mut owner, &Message::GetServiceTasks);
+    let tasks = ask(&mut owner, &Message::GetServiceTasks { units: false });
     assert_eq!(tasks_of(&tasks).len(), 0);
     assert!(!s.dir.path().join("service.json").exists());
 }
@@ -108,7 +117,7 @@ fn ac11_a_member_sees_the_tasks_and_marks_done_but_may_not_add_edit_or_remove() 
     let id = tasks_of(&ask(&mut owner, &add("Clean lens", 100)))[0].task_id;
     let (_, mut phone) = s.pair(&mut owner, "Phone", Role::Member);
     assert_eq!(
-        tasks_of(&ask(&mut phone, &Message::GetServiceTasks)).len(),
+        tasks_of(&ask(&mut phone, &Message::GetServiceTasks { units: false })).len(),
         1
     );
     let refused = [
@@ -116,9 +125,13 @@ fn ac11_a_member_sees_the_tasks_and_marks_done_but_may_not_add_edit_or_remove() 
         Message::EditServiceTask {
             task_id: id,
             name: "x".into(),
-            interval_tenths: 10,
+            interval: IntervalCall::Tenths(10),
+            units: false,
         },
-        Message::RemoveServiceTask { task_id: id },
+        Message::RemoveServiceTask {
+            task_id: id,
+            units: false,
+        },
     ];
     for message in &refused {
         assert_eq!(
@@ -127,10 +140,16 @@ fn ac11_a_member_sees_the_tasks_and_marks_done_but_may_not_add_edit_or_remove() 
         );
     }
     assert_eq!(
-        tasks_of(&ask(&mut phone, &Message::GetServiceTasks)).len(),
+        tasks_of(&ask(&mut phone, &Message::GetServiceTasks { units: false })).len(),
         1
     );
-    let done = ask(&mut phone, &Message::MarkServiceDone { task_id: id });
+    let done = ask(
+        &mut phone,
+        &Message::MarkServiceDone {
+            task_id: id,
+            units: false,
+        },
+    );
     assert_eq!(tasks_of(&done).len(), 1);
 }
 
@@ -140,7 +159,7 @@ fn ac10_a_second_client_shows_the_same_tasks_and_hears_of_every_change() {
     ask(&mut owner, &add("Clean lens", 100));
     let (_, mut phone) = s.pair(&mut owner, "Phone", Role::Member);
     assert_eq!(
-        tasks_of(&ask(&mut phone, &Message::GetServiceTasks)).len(),
+        tasks_of(&ask(&mut phone, &Message::GetServiceTasks { units: false })).len(),
         1
     );
     ask(&mut owner, &add("Clean mirrors", 500));

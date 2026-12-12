@@ -115,15 +115,15 @@ pub enum AdminEvent {
     ServiceAdded {
         /// Its name.
         name: String,
-        /// Its interval in tenths of an hour.
-        interval_tenths: u32,
+        /// Its interval in words ("100 tenths of an hour", "30 days").
+        interval: String,
     },
     /// A maintenance task was renamed or got another interval.
     ServiceEdited {
         /// Its new name.
         name: String,
-        /// Its new interval in tenths of an hour.
-        interval_tenths: u32,
+        /// Its new interval in words.
+        interval: String,
     },
     /// A maintenance task was removed.
     ServiceRemoved {
@@ -134,8 +134,8 @@ pub enum AdminEvent {
     ServiceDone {
         /// Its name.
         name: String,
-        /// The counter it had, in seconds.
-        counted_s: u64,
+        /// The counter it had, in words ("counter 37800 s", "counter 31 days").
+        counter: String,
     },
     /// `service.json` could not be read: every task was dropped.
     ServiceDropped {
@@ -222,28 +222,14 @@ impl AdminEvent {
                 ("advertise-unavailable", String::new(), reason.clone())
             }
             Self::JobListDropped { detail } => ("job-list-dropped", String::new(), detail.clone()),
-            Self::ServiceAdded {
-                name,
-                interval_tenths,
-            } => (
-                "service-added",
-                name.clone(),
-                format!("{interval_tenths} tenths of an hour"),
-            ),
-            Self::ServiceEdited {
-                name,
-                interval_tenths,
-            } => (
-                "service-edited",
-                name.clone(),
-                format!("{interval_tenths} tenths of an hour"),
-            ),
+            Self::ServiceAdded { name, interval } => {
+                ("service-added", name.clone(), interval.clone())
+            }
+            Self::ServiceEdited { name, interval } => {
+                ("service-edited", name.clone(), interval.clone())
+            }
             Self::ServiceRemoved { name } => ("service-removed", name.clone(), String::new()),
-            Self::ServiceDone { name, counted_s } => (
-                "service-done",
-                name.clone(),
-                format!("counter {counted_s} s"),
-            ),
+            Self::ServiceDone { name, counter } => ("service-done", name.clone(), counter.clone()),
             Self::ServiceDropped { detail } => ("service-dropped", String::new(), detail.clone()),
         }
     }

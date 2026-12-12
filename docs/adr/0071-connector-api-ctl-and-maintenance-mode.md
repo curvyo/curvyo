@@ -432,6 +432,16 @@ refuse unknown keys and an older reader would otherwise misread a new meaning.
   units form, so an older connector answers `Malformed`. `SubmitJob` gains `step_um` for plotter
   dialects. `service.json` gains format 2 and is written as 1 while its content fits format 1.
   Details: `specs/zxzg-machine-maintenance/adrs.md` MM8 to MM17.
+  *As built for slice 2 (Job hours and Days):* a Job hours Add or Edit keeps `interval_tenths`
+  (with `units: true`), so an older connector still takes it; only another unit sends
+  `unit`/`interval`. The answer of every call is rendered per connection from one units-form
+  snapshot. A minute timer of its own, running with or without a controller, pushes `ServiceTasks`
+  when a Days count or `due` changed.
+  *As built for slice 3 (Spindle hours, Cut metres):* the hub keeps `step_um` per announced job
+  beside the job (never in `list.json`) and feeds one meter per started job from the controller's
+  `Progress` (acknowledged lines for GRBL, written commands for HPGL and GP-GL), not from a hook
+  in each controller. A Cut metres task carries `unmeasured` (left out when false) in the units
+  form and in `service.json` format 2 while the last job could not be measured.
 - **Add-ons.** `GetAddons` and `Addons` (members and owners; answered and pushed only to
   connections that asked), `Status.addon_failure` (only to those connections; the state stays
   `Paused`), `Resume.skip_addons` (owner only, else `OwnerRequired`). Decision 5's

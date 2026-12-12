@@ -1,0 +1,15 @@
+(Curvyo CutcutGo job: square)
+(Cricut Maker _CutcutGo_)
+G21 G90
+G1 Z0 F10
+(Cut 1)
+T1
+G0 X10 Y-10
+G1 Z-10 F10
+G1 X110 Y-10 F1500
+G1 X110 Y-110
+G1 X10 Y-110
+G1 X10 Y-10
+G1 Z0 F10
+G0 X0 Y0
+M30

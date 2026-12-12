@@ -72,6 +72,8 @@ struct Session {
     read_wait: Option<Receiver<Message>>,
     /// The tasks this connection follows once it asked for them.
     service_updates: Option<Receiver<Message>>,
+    /// The client asked for the units form of the maintenance tasks (MM11).
+    service_units: bool,
 }
 
 #[allow(clippy::result_large_err)] // the signature tungstenite's callback asks for
@@ -147,6 +149,7 @@ pub fn serve(
         holding: false,
         read_wait: None,
         service_updates: None,
+        service_units: false,
     };
     session
         .hub
@@ -406,7 +409,7 @@ impl Session {
                     true
                 }
             },
-            Message::GetServiceTasks
+            Message::GetServiceTasks { .. }
             | Message::AddServiceTask { .. }
             | Message::EditServiceTask { .. }
             | Message::RemoveServiceTask { .. }

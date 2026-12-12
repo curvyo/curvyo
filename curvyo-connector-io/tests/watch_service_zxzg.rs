@@ -37,10 +37,13 @@ fn the_watcher_reports_the_tasks_and_then_every_change() {
         })
     };
     let tasks_seen = |count: usize| loop {
-        if let WatchEvent::Service(Message::ServiceTasks { tasks }) =
-            seen.recv_timeout(WAIT).unwrap()
+        // The watcher asks for units: its tasks come in the units form.
+        if let WatchEvent::Service(Message::ServiceTasks {
+            units, unit_tasks, ..
+        }) = seen.recv_timeout(WAIT).unwrap()
         {
-            assert_eq!(tasks.len(), count);
+            assert!(units);
+            assert_eq!(unit_tasks.len(), count);
             break;
         }
     };
@@ -48,7 +51,8 @@ fn the_watcher_reports_the_tasks_and_then_every_change() {
     owner
         .send(&Message::AddServiceTask {
             name: "Clean lens".into(),
-            interval_tenths: 100,
+            interval: curvyo_connector_core::IntervalCall::Tenths(100),
+            units: false,
         })
         .unwrap();
     tasks_seen(1);
@@ -63,12 +67,14 @@ fn a_one_press_call_gets_the_tasks_or_the_code_of_the_refusal() {
     let added = owner
         .service_call(&Message::AddServiceTask {
             name: "Clean lens".into(),
-            interval_tenths: 100,
+            interval: curvyo_connector_core::IntervalCall::Tenths(100),
+            units: false,
         })
         .unwrap();
-    assert!(matches!(added, Message::ServiceTasks { ref tasks } if tasks.len() == 1));
+    assert!(matches!(added, Message::ServiceTasks { ref tasks, .. } if tasks.len() == 1));
     let gone = owner.service_call(&Message::MarkServiceDone {
         task_id: uuid::Uuid::from_u128(5),
+        units: false,
     });
     assert_eq!(
         gone,
