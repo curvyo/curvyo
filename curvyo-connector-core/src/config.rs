@@ -8,9 +8,10 @@ use crate::count::count;
 
 /// The newest format this build reads and the newest it ever writes; it reads every format from 1
 /// up to it. 2 since `specs/0159` slice 9 (the kinds `hpgl-serial` and `gpgl-usb`,
-/// `flow_control`; adrs PL30), 3 since `specs/0173` (the kind `grbl-tcp`, the key `advertise`).
+/// `flow_control`; adrs PL30), 3 since `specs/0173` (the kind `grbl-tcp`, the key `advertise`), 4
+/// since `specs/qg91-machine-heads` slice 4 (`[[addons]]`, ADR gy9m R1).
 /// A writer sets a file's format with [`ConnectorConfig::with_needed_format`], not to this.
-pub const CONFIG_FORMAT: u32 = 3;
+pub const CONFIG_FORMAT: u32 = 4;
 /// The longest host name or address of a `grbl-tcp` controller, in bytes (RFC 1035).
 pub const MAX_HOST_BYTES: usize = 253;
 /// The longest connector name and owner label, in characters (A16).
@@ -91,6 +92,9 @@ pub struct ConnectorConfig {
     pub advertise: bool,
     /// The controller.
     pub controller: ControllerConfig,
+    /// The add-ons driven by hooks (ADR gy9m); left out when none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub addons: Vec<crate::addon::AddonConfig>,
 }
 
 fn yes() -> bool {
@@ -327,11 +331,12 @@ impl ConnectorConfig {
                 format!("{listen} is not an address and port"),
             ));
         }
-        self.controller.validate()
+        self.controller.validate()?;
+        crate::addon::check_addons(&self.addons)
     }
 
     /// The lowest format that holds every key and kind this configuration uses (`specs/0173`
-    /// adrs NT4): 3 for `grbl-tcp` or `advertise = false`, 2 for the cutter kinds, else 1. An older connector refuses a newer key anyway; the format makes its
+    /// adrs NT4): 4 for `[[addons]]`, 3 for `grbl-tcp` or `advertise = false`, 2 for the cutter kinds, else 1. An older connector refuses a newer key anyway; the format makes its
     /// refusal read "written by a newer version".
     #[must_use]
     pub fn needed_format(&self) -> u32 {
@@ -341,7 +346,8 @@ impl ConnectorConfig {
             _ => 1,
         };
         let by_keys = if self.advertise { 1 } else { 3 };
-        by_controller.max(by_keys)
+        let by_addons = if self.addons.is_empty() { 1 } else { 4 };
+        by_controller.max(by_keys).max(by_addons)
     }
 
     /// This configuration with its `format` raised to [`Self::needed_format`], never lowered:
@@ -545,6 +551,7 @@ mod tests {
                 lines_per_second: 20,
                 alarm_at_line: None,
             },
+            addons: Vec::new(),
         }
     }
 
@@ -721,10 +728,10 @@ mod tests {
         assert_eq!(usb_ids("0b4d:1137"), Some((0x0b4d, 0x1137)));
         assert_eq!(usb_ids("0b4d-1137"), None);
         let mut newer = config;
-        newer.format = 4;
+        newer.format = 5;
         assert_eq!(
             newer.validate().unwrap_err().to_string(),
-            "format: 4 was written by a newer version (this one reads 1 to 3)"
+            "format: 5 was written by a newer version (this one reads 1 to 4)"
         );
     }
 

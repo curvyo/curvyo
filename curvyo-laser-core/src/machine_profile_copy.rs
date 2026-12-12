@@ -13,6 +13,7 @@ use crate::machine_profile::{
     Acceleration, DefaultNumbers, FeedRate, FocusPulse, GENERIC_LASER_ID, MachineProfile,
     OriginCorner, OutputFormat, PowerValue, ProfileValues, PulseMs, PulsePermille, is_valid_name,
 };
+use crate::machine_profile_addons::{addons_value, read_addons_lenient};
 use crate::machine_profile_heads::{heads_value, read_heads_lenient};
 use crate::material::PowerPercent;
 
@@ -35,6 +36,7 @@ const RAPID_Y: &str = "rapid_y_mm_min";
 const ACCELERATION_X: &str = "acceleration_x_mm_s2";
 const ACCELERATION_Y: &str = "acceleration_y_mm_s2";
 const HEADS: &str = "heads";
+const ADDONS: &str = "addons";
 const ACTIVE_HEAD: &str = "active_head";
 
 /// The notice of a copy whose stored name was damaged (criterion 12).
@@ -108,6 +110,8 @@ pub struct CopyRead {
     /// How many head values are unreadable: a head dropped, a power or feed read as empty, a
     /// list that is no list, a pick that names no head (it reads as the first head).
     pub heads_damaged: usize,
+    /// How many add-on entries are unreadable and skipped (`specs/qg91-machine-heads` H13).
+    pub addons_damaged: usize,
 }
 
 impl CopyRead {
@@ -120,6 +124,7 @@ impl CopyRead {
             + usize::from(self.output_format_damaged)
             + self.focus_pulse_damaged
             + self.heads_damaged
+            + self.addons_damaged
     }
 }
 
@@ -143,6 +148,7 @@ pub fn read_copy(stored: Option<&StoredParams>, legacy_name: Option<&str>) -> Co
             output_format_damaged: false,
             focus_pulse_damaged: 0,
             heads_damaged: 0,
+            addons_damaged: 0,
         };
     };
     let defaults = ProfileValues::default();
@@ -156,6 +162,9 @@ pub fn read_copy(stored: Option<&StoredParams>, legacy_name: Option<&str>) -> Co
     let (heads, heads_damaged) = stored
         .get(HEADS)
         .map_or((Vec::new(), 0), read_heads_lenient);
+    let (addons, addons_damaged) = stored
+        .get(ADDONS)
+        .map_or((Vec::new(), 0), read_addons_lenient);
     let name = stored
         .get(NAME)
         .and_then(Value::as_str)
@@ -206,6 +215,7 @@ pub fn read_copy(stored: Option<&StoredParams>, legacy_name: Option<&str>) -> Co
         acceleration_x: whole(stored.get(ACCELERATION_X)).and_then(Acceleration::new),
         acceleration_y: whole(stored.get(ACCELERATION_Y)).and_then(Acceleration::new),
         heads,
+        addons,
     };
     let active = stored.get(ACTIVE_HEAD);
     let active_head = active
@@ -225,6 +235,7 @@ pub fn read_copy(stored: Option<&StoredParams>, legacy_name: Option<&str>) -> Co
         output_format_damaged: stored.contains_key(OUTPUT_FORMAT) && output_format.is_none(),
         focus_pulse_damaged,
         heads_damaged: heads_damaged + usize::from(pick_damaged),
+        addons_damaged,
     }
 }
 
@@ -318,6 +329,10 @@ pub fn write_copy(copy: &ProfileCopy) -> StoredParams {
         if let Some(active) = &copy.active_head {
             map.insert(ACTIVE_HEAD.to_owned(), Value::from(active.as_str()));
         }
+    }
+    // Written only with an add-on, as `heads` (criterion 37).
+    if !v.addons.is_empty() {
+        map.insert(ADDONS.to_owned(), addons_value(&v.addons));
     }
     map
 }

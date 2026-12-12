@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use crate::material::{MachineTie, PickKind, SetKind};
 use crate::material_record::{Set, SetSource, TestRecord};
 use crate::material_record_file::{
-    NumbersJson, RecordFileError, SetJson, damaged, numbers_json, read_numbers, read_source,
-    source_json,
+    NumbersJson, RecordFileError, SetJson, damaged, numbers_json, read_numbers, read_set_watts,
+    read_source, source_json,
 };
 
 /// The pick sets of one laser entry, per kind in the order cut, score, engrave, image.
@@ -116,6 +116,7 @@ pub(crate) fn read_picks(
                 },
             )?;
             let source = read_source(&set.source)?;
+            let set_for_w = read_set_watts(set.set_for_w, version)?;
             let SetSource::Test(id) = source else {
                 return Err(damaged(format!(
                     "The {} {} pick of {} has no test as its source.",
@@ -132,7 +133,14 @@ pub(crate) fn read_picks(
                     machine.name
                 )));
             }
-            out.insert((kind, pick), Set { numbers, source });
+            out.insert(
+                (kind, pick),
+                Set {
+                    numbers,
+                    source,
+                    set_for_w,
+                },
+            );
         }
     }
     if !any {
@@ -152,6 +160,9 @@ pub(crate) fn picks_json(picks: &BTreeMap<(SetKind, PickKind), Set>) -> Option<P
                     speed_mm_min: n.speed_mm_min,
                     passes: n.passes,
                     interval_mm: n.interval_mm,
+                    set_for_w: set
+                        .set_for_w
+                        .map(crate::machine_profile_heads::OpticalPower::watts),
                     source: source_json(&set.source),
                 }
             })

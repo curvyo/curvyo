@@ -129,6 +129,7 @@ fn a23_after_a_reset_on_the_host_the_stored_key_stays_authoritative_until_a_matc
         state_dir: dir.path().to_owned(),
         host_name: "workshop-pi".into(),
         timing: curvyo_connector_io::server::ServerTiming::default(),
+        hooks: None,
     };
     let again = common::Connector {
         server: curvyo_connector_io::server::RunningServer::start_service(&service).unwrap(),

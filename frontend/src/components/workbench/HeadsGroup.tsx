@@ -76,8 +76,8 @@ function grouped(text: string): string {
 
 /**
  * The Heads section of a maker's laser (`specs/qg91-machine-heads` UX notes 1): "+ Head" in the
- * heading line, and per head its Name with the armed trash, its Power and its Max feed, in the
- * work areas' look. Every edit is one undo step; the last head has a trash too, because no heads
+ * heading line, and per head its Name with the armed trash, its Power, its Max feed and its Spot
+ * size, in the work areas' look. Every edit is one undo step; the last head has a trash too, because no heads
  * is today's behaviour.
  */
 export function HeadsGroup({
@@ -171,6 +171,18 @@ export function HeadsGroup({
               width={228}
               placeholder={grouped(heads.machine_feed)}
               description={head.max_feed === "" ? `Machine's value, ${grouped(heads.machine_feed)}` : undefined}
+              workbenches={workbenches}
+              onReturnFocus={onReturnFocus}
+            />
+            {/* Line 4 (`specs/qg91-machine-heads` HU19): empty shows nothing, a spot is never guessed. */}
+            <HeadField
+              row={row}
+              fieldKey={`head.${index}.spot`}
+              label="Spot size, millimetres"
+              prefix="Spot size"
+              unit="mm"
+              shown={head.spot ?? ""}
+              width={228}
               workbenches={workbenches}
               onReturnFocus={onReturnFocus}
             />

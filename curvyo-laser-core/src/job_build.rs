@@ -11,6 +11,7 @@ use crate::job_numbers::{
     BlockNumbers, NumbersContext, NumbersRead, block_numbers, frame_stand_in,
 };
 use crate::job_plan::{Plan, PlanCache};
+use crate::machine_profile::ProfileValues;
 use crate::material_record::MaterialRead;
 use crate::output_settings::Start;
 
@@ -87,12 +88,7 @@ fn build_with(
             (true, Some(numbers)) => {
                 let plan = cache.plan(block, &numbers, entry, &motion);
                 entry = plan.exit;
-                built.job.blocks.push(job_block_of(
-                    block,
-                    &numbers,
-                    values.motorised_z,
-                    values.air_assist,
-                ));
+                built.job.blocks.push(job_block_of(block, &numbers, values));
                 (Some(built.job.blocks.len() - 1), Some(plan))
             }
             _ => (None, None),
@@ -190,6 +186,7 @@ fn empty_built(input: &JobInput, frame: Frame) -> Built {
             blocks: Vec::new(),
             moves: Vec::new(),
             sweeps: Vec::new(),
+            air: crate::job_write_addon::AirOut::for_export(&input.machine.values),
         },
         numbers: Vec::with_capacity(capacity),
         runs: Vec::with_capacity(capacity),
@@ -198,22 +195,18 @@ fn empty_built(input: &JobInput, frame: Frame) -> Built {
     }
 }
 
-/// The job block of the input `block` that runs with `numbers` on a machine with the capabilities
-/// `motorised_z` and `air_assist`.
-fn job_block_of(
-    block: &BlockInput,
-    numbers: &BlockNumbers,
-    motorised_z: bool,
-    air_assist: bool,
-) -> Block {
+/// The job block of the input `block` that runs with `numbers` on a machine of `values` (its
+/// motorised Z, air assist and Air pump).
+fn job_block_of(block: &BlockInput, numbers: &BlockNumbers, values: &ProfileValues) -> Block {
     Block {
         id: block.id,
         ring: block.ring,
         name: block.name.clone(),
         kind: numbers.kind,
         numbers: *numbers,
-        z: running_z_um(numbers, motorised_z),
-        air: numbers.options.running_air(air_assist),
+        z: running_z_um(numbers, values.motorised_z),
+        air: numbers.options.running_air(values.air_assist),
+        flow: crate::job_write_addon::block_flow(block, values),
     }
 }
 

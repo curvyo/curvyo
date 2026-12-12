@@ -149,7 +149,14 @@ export function OutputGroup({
       {view.checks.length > 0 ? (
         <>
           <Divider />
-          <OutputChecks checks={view.checks} onPress={press} />
+          <OutputChecks
+            checks={view.checks}
+            onPress={press}
+            onAction={(check) =>
+              check.action !== null && api.scalePower(check.action.operations, check.action.label === "Scale all")
+            }
+            onReturnFocus={onReturnFocus}
+          />
         </>
       ) : null}
       {view.total ? <Divider /> : null}

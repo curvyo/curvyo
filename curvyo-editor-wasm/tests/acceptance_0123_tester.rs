@@ -2561,7 +2561,7 @@ fn c45_an_engrave_grid_is_unchanged_and_the_record_keeps_the_image_grids_dither(
         .unwrap_or_else(|| panic!("{writes}"));
     let rec: Value = serde_json::from_str(&text).unwrap();
     // Superseded by 0135 slice 1 (2026-11-19): material record format 4 (ADR 0072 §6). Superseded by 0146 (ADR 0093): format 5.
-    assert_eq!(rec["format_version"], 5);
+    assert_eq!(rec["format_version"], 6);
     let t = rec["tests"]
         .as_array()
         .unwrap()

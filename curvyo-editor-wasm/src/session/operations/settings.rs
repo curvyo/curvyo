@@ -10,7 +10,7 @@ use curvyo_laser_core::settings::{
     StoredSettings, TypedNumber, edit_number, read_options, read_settings, reset_to_material,
     resolve, use_material, use_own_numbers, use_pick,
 };
-use curvyo_laser_core::{DefaultNumbers, FeedRate};
+use curvyo_laser_core::{DefaultNumbers, FeedRate, set_watts};
 
 use super::super::Session;
 use super::super::library_journal::short_name;
@@ -173,10 +173,13 @@ impl Session {
         let mut skipped = Vec::new();
         for target in ids.iter().filter_map(|&id| self.settings_target(id)) {
             match use_material(found, &profile, target.kind, &target.read) {
-                Ok(stored) => writes.push(SettingsWrite {
-                    operation: target.id,
-                    value: plain(&stored),
-                }),
+                Ok(stored) => {
+                    let set_w = set_watts(found, &profile, target.kind, PickKind::Best);
+                    writes.push(SettingsWrite {
+                        operation: target.id,
+                        value: plain(&self.stamped(stored, set_w)),
+                    });
+                }
                 Err(kind) => skipped.push((target.name, kind.label())),
             }
         }
@@ -208,9 +211,10 @@ impl Session {
             if let Some(Ok(next)) =
                 found.map(|m| use_pick(m, &profile, target.kind, pick, &target.read))
             {
+                let set_w = self.material_set_watts(&link.id, target.kind, pick);
                 writes.push(SettingsWrite {
                     operation: target.id,
-                    value: plain(&next),
+                    value: plain(&self.stamped(next, set_w)),
                 });
             } else {
                 link.name.clone_into(&mut material_name);
@@ -271,9 +275,15 @@ impl Session {
         let Some(target) = self.settings_target(id) else {
             return Ok(false);
         };
-        let Some(next) = edit_number(&target.read, &target.state, target.kind, role, number) else {
+        let Some(mut next) = edit_number(&target.read, &target.state, target.kind, role, number)
+        else {
             return Ok(false);
         };
+        // A typed power is set for the head on the machine now (`specs/qg91-machine-heads`
+        // criterion 15); speed and passes keep what it remembers.
+        if field == Field::Power {
+            next = self.stamped(next, None);
+        }
         let write = SettingsWrite {
             operation: id,
             value: plain(&next),
@@ -288,9 +298,13 @@ impl Session {
         let Some(target) = self.settings_target(id) else {
             return false;
         };
-        let Some(next) = reset_to_material(&target.read) else {
+        let Some(mut next) = reset_to_material(&target.read) else {
             return false;
         };
+        if let Some(link) = next.material.clone() {
+            let set_w = self.material_set_watts(&link.id, target.kind, link.pick);
+            next = self.stamped(next, set_w);
+        }
         let write = SettingsWrite {
             operation: id,
             value: plain(&next),

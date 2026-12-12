@@ -463,7 +463,7 @@ fn q9_an_unpaired_client_gets_pairing_required_and_changes_nothing() {
         },
         Message::Start { job_id: id },
         Message::Pause,
-        Message::Resume,
+        Message::Resume { skip_addons: false },
         Message::Stop,
     ];
     for m in attempts {
@@ -694,7 +694,7 @@ fn q15_pause_holds_the_line_resume_continues_stop_ends_as_stopped() {
     let (state, job, _) = get_status(&mut c);
     assert_eq!(state, State::Paused);
     assert_eq!(job.unwrap().1, held, "the line count moved while paused");
-    c.send(&Message::Resume).unwrap();
+    c.send(&Message::Resume { skip_addons: false }).unwrap();
     let resumed = wait_for(&mut c, |s| is_running(s) && s.1.is_some_and(|j| j.1 > held));
     assert!(resumed.1.unwrap().1 >= held);
     c.send(&Message::Stop).unwrap();

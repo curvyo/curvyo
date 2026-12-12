@@ -1,0 +1,13 @@
+format = 4
+name = "Workshop"
+
+[controller]
+kind = "grbl-serial"
+port = "/dev/ttyUSB0"
+
+[[addons]]
+id = "air"
+kind = "air-pump"
+flow = true
+hook = "pwm-sysfs"
+args = [0, 0, 40000]

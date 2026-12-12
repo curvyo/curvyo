@@ -70,6 +70,7 @@ fn the_new_keys_match_their_golden_and_every_default_is_left_out() {
             spindle: false,
             homing_timeout_s: 600,
         },
+        addons: Vec::new(),
     };
     let golden = fixture("config/connector_grbl_0169.json");
     assert_eq!(serde_json::to_string(&config).unwrap(), golden);

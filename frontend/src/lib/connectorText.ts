@@ -77,6 +77,9 @@ export interface StatusMessage {
   /** The job holds at a tool change's `M0` (`specs/0161` criterion 99): the comment before it,
    * also through a jog or Home of the hold; absent otherwise. */
   tool_change?: string | null;
+  /** The job paused because an add-on's hook call failed (`specs/qg91-machine-heads` criterion
+   * 52); only for an app that asked for add-ons, absent otherwise. */
+  addon_failure?: { id: string; cause: string } | null;
 }
 
 /** Who this app is on the connector (`specs/0128` A26): from the login answer, not stored. */

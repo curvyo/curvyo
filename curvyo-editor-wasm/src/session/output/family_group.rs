@@ -56,6 +56,7 @@ fn check(value: &Value) -> CheckView {
             count: 1,
             target: CheckTargetView::Move { index },
             text,
+            action: None,
         };
     }
     // `0161` UX 30.4: "Pocket 1, Floor cuts into ..." names its pass, the button to its row.
@@ -75,6 +76,7 @@ fn check(value: &Value) -> CheckView {
                 focus: None,
             },
             text,
+            action: None,
         };
     }
     let (before, button, after) = if items.is_empty() {
@@ -101,6 +103,7 @@ fn check(value: &Value) -> CheckView {
         before,
         button,
         after,
+        action: None,
     }
 }
 

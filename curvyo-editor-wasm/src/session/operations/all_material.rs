@@ -3,7 +3,8 @@
 
 use curvyo_document_core::NodeId;
 use curvyo_laser_core::operations::OperationKind;
-use curvyo_laser_core::settings::{SettingsRead, StoredSettings, main_set, use_material};
+use curvyo_laser_core::settings::{PickKind, SettingsRead, StoredSettings, main_set, use_material};
+use curvyo_laser_core::{new_interval, set_watts};
 use serde::Serialize;
 
 use super::super::Session;
@@ -63,15 +64,25 @@ impl Session {
         kind: OperationKind,
     ) -> Option<serde_json::Map<String, serde_json::Value>> {
         let own = StoredSettings::own(kind, self.active_defaults().settings(), None);
+        let profile = self.active_profile_id().unwrap_or_default();
         let linked = self
             .active_manufacturing()
             .and_then(|m| curvyo_laser_core::job::read_default_material(&m))
             .and_then(|id| self.materials.library().find(&id).cloned())
             .and_then(|found| {
-                let profile = self.active_profile_id().unwrap_or_default();
-                use_material(&found, &profile, kind, &SettingsRead::Stored(own.clone())).ok()
+                let stored =
+                    use_material(&found, &profile, kind, &SettingsRead::Stored(own.clone()))
+                        .ok()?;
+                Some((stored, set_watts(&found, &profile, kind, PickKind::Best)))
             });
-        plain(&linked.unwrap_or(own))
+        let (mut stored, set_w) = linked.unwrap_or((own, None));
+        // A new operation remembers the watts it is set for (Proposal) and takes its interval
+        // from the head's spot unless the material set has one (`specs/qg91-machine-heads`
+        // criteria 15, 27); nothing reads the spot again later (criterion 28).
+        if kind.has_interval() {
+            stored.interval = new_interval(stored.interval, self.active_spot());
+        }
+        plain(&self.stamped(stored, set_w))
     }
 
     /// The operations of the active laser page.

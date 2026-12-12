@@ -45,6 +45,9 @@ pub struct Args {
     pub listen: SocketAddr,
     /// The state directory.
     pub state_dir: PathBuf,
+    /// The only folder hooks are read from instead of the default ones (ADR gy9m R2): set by
+    /// root's unit file or a test, never by the network.
+    pub hooks_dir: Option<PathBuf>,
     /// Attach the fake controller.
     pub fake_controller: bool,
     /// Its pace.
@@ -95,6 +98,8 @@ Options:
   --listen <addr:port>             where to listen (default 0.0.0.0:7447; connector.toml wins)
   --state-dir <dir>                configuration, key, paired apps and logs
                                    (default: the user's data directory, curvyo-connector)
+  --hooks-dir <dir>                read hooks only from <dir>, not /etc/curvyo-connector/hooks
+                                   and /usr/lib/curvyo-connector/hooks (tests)
   --fingerprint                    print the key fingerprint and exit
   --reset                          delete everything in the state directory and exit
   --list-clients                   print the paired apps and their roles and exit
@@ -167,6 +172,7 @@ pub fn parse(
         command: Command::Run,
         listen: SocketAddr::from(([0, 0, 0, 0], DEFAULT_PORT)),
         state_dir: PathBuf::new(),
+        hooks_dir: None,
         fake_controller: false,
         fake_lines_per_second: DEFAULT_LINES_PER_SECOND,
         fake_alarm_at_line: None,
@@ -197,6 +203,7 @@ pub fn parse(
                 parsed.listen_flag = Some(parsed.listen);
             }
             "--state-dir" => state_dir = Some(PathBuf::from(value(&mut args, &flag)?)),
+            "--hooks-dir" => parsed.hooks_dir = Some(PathBuf::from(value(&mut args, &flag)?)),
             "--fake-controller" => parsed.fake_controller = true,
             "--fake-lines-per-second" => {
                 parsed.fake_lines_per_second = number(&value(&mut args, &flag)?, &flag)?;

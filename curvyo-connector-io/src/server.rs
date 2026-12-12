@@ -58,6 +58,9 @@ pub struct ServiceConfig {
     pub host_name: String,
     /// The limits (the tests shorten them).
     pub timing: ServerTiming,
+    /// The hook folder and call limit (ADR gy9m R2, R4): `None` reads no hook at all (no
+    /// `[[addons]]` runs), the server sets the default folders or `--hooks-dir`.
+    pub hooks: Option<(crate::hooks::HookFolders, Duration)>,
 }
 
 /// The limits of a service connector.
@@ -230,6 +233,11 @@ impl RunningServer {
                 state_dir: dir,
             },
         )?;
+        if let Some((folders, limit)) = &service.hooks {
+            // Before the first connection is served: the audit lines and `end stopped` (R6, R7).
+            server.hub.set_hooks(folders.clone(), *limit);
+            server.hub.start_hooks(*limit);
+        }
         if let Some(name) = announce {
             server.advertise(name, bus);
         }

@@ -72,7 +72,7 @@ fn a3_every_other_message_answers_maintenance() {
         },
         Message::Start { job_id },
         Message::Pause,
-        Message::Resume,
+        Message::Resume { skip_addons: false },
         Message::Stop,
         Message::Unlock,
         Message::Home,

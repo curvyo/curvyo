@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { ValueField } from "@/components/panel/ValueField";
 import { HELP_SETTINGS_FIELD } from "@/lib/sliderNames";
 import { CHIP_IS_MESSAGE, outcomeOf, typedNumber } from "@/lib/settingsFieldText";
+import { wattsLine } from "@/lib/headWatts";
 import { FIELDS } from "@/lib/operationSettingsRows";
 import type { SettingsField } from "@/lib/operationSettingsView";
 import { type SettingsTrack, laserTrack, trackBar, trackShown, trackStepped, trackText, trackValueAt, trackZero } from "@/lib/settingsTrack";
@@ -26,6 +27,9 @@ interface SettingsNumberFieldsProps {
   /** The width of a half-width field: 118 px below the list, 112 px in the unfolded row
    * (`specs/0111` `ux-notes.md` 6.2, two fields and a gap in its 228 px column); Speed spans two. */
   fieldWidth?: number;
+  /** The active head's watts: Power shows "16 W of 40 W" under it (`specs/qg91-machine-heads`
+   * criterion 13); absent without head watts. */
+  headW?: number;
 }
 
 /** One number of an operation's settings: the laser's Power, Speed and Passes and a family's
@@ -46,6 +50,10 @@ interface SettingsValueFieldProps {
   line?: string | null;
   /** The id of a line that explains the field (`aria-describedby`). */
   describedBy?: string;
+  /** A second read-only line under `line` that follows the shown value, a drag included (the
+   * watts line, `specs/qg91-machine-heads` HU13); not a field and not a Tab stop, but part of the
+   * field's description. */
+  liveLine?: (shown: number | null) => string | null;
   /** Sends the field's text; the session's chip text, empty when taken. */
   onCommit: (text: string) => string;
   onReturnFocus: () => void;
@@ -58,13 +66,16 @@ interface SettingsValueFieldProps {
  * Typing sends the text, the session answers with its chip, a cleared entry keeps the number.
  */
 export function SettingsValueField(props: SettingsValueFieldProps) {
-  const { label, name, value, track, unit, unitWords, width, line, describedBy, onCommit, onReturnFocus } = props;
+  const { label, name, value, track, unit, unitWords, width, line, describedBy, liveLine, onCommit, onReturnFocus } = props;
   const [draft, setDraft] = useState<number | null>(null);
+  const liveId = useId();
   const pressing = useRef(false);
   const draftRef = useRef<number | null>(null);
   const shown = draft ?? value;
   const text = shown === null ? "" : trackShown(track, shown);
   const zero = trackZero(track);
+  const live = liveLine?.(shown) ?? null;
+  const described = [describedBy, live === null ? undefined : liveId].filter(Boolean).join(" ") || undefined;
   const show = (next: number | null) => {
     draftRef.current = next;
     setDraft(next);
@@ -106,7 +117,7 @@ export function SettingsValueField(props: SettingsValueFieldProps) {
         valueMin={track.min}
         valueMax={track.max}
         unitWords={unitWords}
-        describedBy={describedBy}
+        describedBy={described}
         defaultText=""
         messages={CHIP_IS_MESSAGE}
         onPreview={(p, grid) => {
@@ -131,6 +142,11 @@ export function SettingsValueField(props: SettingsValueFieldProps) {
         }}
       />
       {line ? <span className="h-4 text-[11px] leading-4 tabular-nums text-[var(--panel-muted-fg)]">{line}</span> : null}
+      {live === null ? null : (
+        <span id={liveId} className="h-4 text-[11px] leading-4 tabular-nums text-[var(--panel-muted-fg)]">
+          {live}
+        </span>
+      )}
     </div>
   );
 }
@@ -146,7 +162,7 @@ function valueOf(numbers: SettingsNumberFieldsProps["numbers"], field: SettingsF
  * "Material 60" under itself. A typed number goes to the session, which answers with the chip.
  */
 export function SettingsNumberFields(props: SettingsNumberFieldsProps) {
-  const { numbers, maxSpeed, nameOf, lineOf, descriptionOf, onCommit, onReturnFocus, beside, fieldWidth = 118 } = props;
+  const { numbers, maxSpeed, nameOf, lineOf, descriptionOf, onCommit, onReturnFocus, beside, fieldWidth = 118, headW } = props;
   const cell = (field: SettingsField, width: number) => {
     const entry = FIELDS.find((candidate) => candidate.field === field);
     const description = descriptionOf?.(field) ?? null;
@@ -161,6 +177,7 @@ export function SettingsNumberFields(props: SettingsNumberFieldsProps) {
         unitWords={entry?.unitWords ?? ""}
         width={width}
         line={lineOf?.(field) ?? null}
+        liveLine={field === "power" && headW !== undefined ? (shown) => wattsLine(shown, headW) : undefined}
         onCommit={(text) => onCommit(field, typedNumber(text))}
         onReturnFocus={onReturnFocus}
       />
@@ -168,7 +185,7 @@ export function SettingsNumberFields(props: SettingsNumberFieldsProps) {
   };
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex gap-1">
+      <div className="flex items-start gap-1">
         {cell("power", fieldWidth)}
         {cell("passes", fieldWidth)}
       </div>

@@ -164,7 +164,7 @@ fn format_2_record_without_picks_opens_and_shows_its_best() {
 
 #[test]
 fn format_6_record_is_newer_and_skipped() {
-    let text = record(6, "", "");
+    let text = record(7, "", "");
     assert!(matches!(
         load_record(FILE, &text),
         MaterialRead::Newer { .. }
@@ -206,7 +206,7 @@ fn format_5_record_with_all_four_kinds_round_trips_to_format_5() {
     let text = record(5, &lasers, &tests);
     let written = write_record(&loaded(&text));
     let value: Value = serde_json::from_str(&written).expect("record is JSON");
-    assert_eq!(value["format_version"], 5);
+    assert_eq!(value["format_version"], 6);
     assert_eq!(
         value["lasers"][0]["picks"]["cut"]["fastest"]["speed_mm_min"],
         4650
@@ -224,7 +224,7 @@ fn format_5_record_with_all_four_kinds_round_trips_to_format_5() {
 #[test]
 fn record_limit_is_640_kib() {
     assert_eq!(MAX_RECORD_TEXT, 640 * 1024);
-    assert_eq!(RECORD_FORMAT_VERSION, 5);
+    assert_eq!(RECORD_FORMAT_VERSION, 6);
 }
 
 #[test]
@@ -393,6 +393,7 @@ fn judge_fastest_writes_the_pick_set_from_the_cell_and_moves_the_mark() {
             t1,
             CellIndex { column: 3, row: 3 },
             PickKind::Fastest,
+            None,
             STAMP,
         )
         .expect("judged");
@@ -415,6 +416,7 @@ fn judge_fastest_writes_the_pick_set_from_the_cell_and_moves_the_mark() {
             t1,
             CellIndex { column: 3, row: 3 },
             PickKind::Fastest,
+            None,
             STAMP
         ),
         Err(RecordRefusal::Unchanged)
@@ -425,6 +427,7 @@ fn judge_fastest_writes_the_pick_set_from_the_cell_and_moves_the_mark() {
             t1,
             CellIndex { column: 1, row: 1 },
             PickKind::Fastest,
+            None,
             STAMP,
         )
         .expect("moved");
@@ -448,6 +451,7 @@ fn judge_refuses_a_cell_outside_the_counts() {
         stamp_test("T0001"),
         CellIndex { column: 5, row: 0 },
         PickKind::Deepest,
+        None,
         STAMP,
     );
     assert_eq!(refused, Err(RecordRefusal::NoCell));
@@ -462,6 +466,7 @@ fn unmark_fastest_removes_its_pick_set_and_mark() {
             t1,
             CellIndex { column: 3, row: 3 },
             PickKind::Fastest,
+            None,
             STAMP,
         )
         .expect("judged");
@@ -530,6 +535,7 @@ fn deleting_the_test_keeps_its_pick_set_reading_test_id() {
             t1,
             CellIndex { column: 3, row: 3 },
             PickKind::Fastest,
+            None,
             STAMP,
         )
         .expect("judged");

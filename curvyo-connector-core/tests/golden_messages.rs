@@ -46,6 +46,7 @@ fn status(
         frame_id: None,
         target: None,
         tool_change: None,
+        addon_failure: None,
     }
 }
 
@@ -110,7 +111,7 @@ fn all() -> Vec<(&'static str, Message)> {
         ),
         ("start", Message::Start { job_id: job_id() }),
         ("pause", Message::Pause),
-        ("resume", Message::Resume),
+        ("resume", Message::Resume { skip_addons: false }),
         ("stop", Message::Stop),
         ("command_unlock", Message::Unlock),
         ("command_home", Message::Home),
@@ -251,6 +252,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 frame_id: None,
                 target: None,
                 tool_change: None,
+                addon_failure: None,
             },
         ),
         (
@@ -271,6 +273,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 frame_id: None,
                 target: None,
                 tool_change: None,
+                addon_failure: None,
             },
         ),
         (

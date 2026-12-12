@@ -69,6 +69,7 @@ mod tests {
             frame_id: None,
             target: None,
             tool_change: None,
+            addon_failure: None,
         }
     }
 

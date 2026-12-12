@@ -139,7 +139,8 @@ fn c79_the_probed_change_pauses_twice_at_its_m0_lines_and_completes() {
             let answered = usize::try_from(line_of(&paused)).unwrap();
             assert_eq!(lines[answered], "M0", "the M0 is line {}", answered + 1);
             comments.push(lines[answered - 1].to_owned());
-            c.send(&curvyo_connector_core::Message::Resume).unwrap();
+            c.send(&curvyo_connector_core::Message::Resume { skip_addons: false })
+                .unwrap();
         }
         // The profile's passes at GRBL's default 500 mm/min take longer than `WAIT`.
         let deadline = Instant::now() + 6 * WAIT;
@@ -237,7 +238,8 @@ fn twin_completes(index: usize) {
     let (end, grbl) = run_job_with(true, golden, None, |c| {
         for _ in 0..pauses {
             wait_state(c, State::Paused);
-            c.send(&curvyo_connector_core::Message::Resume).unwrap();
+            c.send(&curvyo_connector_core::Message::Resume { skip_addons: false })
+                .unwrap();
         }
         let deadline = Instant::now() + 6 * WAIT;
         loop {

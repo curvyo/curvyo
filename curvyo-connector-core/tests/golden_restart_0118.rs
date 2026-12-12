@@ -50,6 +50,7 @@ fn status(state: State, line: u32, entering: bool) -> Message {
         frame_id: None,
         target: None,
         tool_change: None,
+        addon_failure: None,
     }
 }
 

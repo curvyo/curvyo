@@ -30,6 +30,9 @@ export interface OutputApi {
   typeUserOrigin: (x: number, y: number) => boolean;
   /** A check's count: selects these items on the canvas. */
   selectItems: (ids: OperationId[]) => boolean;
+  /** A check's acting button (`specs/qg91-machine-heads` criteria 19, 20): Scale power of one
+   * operation, or Scale all; one step. Whether it changed. */
+  scalePower: (operations: OperationId[], all: boolean) => boolean;
   /** The total's "M items": selects the running items (`specs/0101` criterion 17). */
   selectRunning: () => boolean;
   /** The Route toggle in the label of laser page `page`. */
@@ -82,6 +85,11 @@ export function useOutput(
     (ids: OperationId[]) => run((s) => s.select_output_items(JSON.stringify(ids.map(operationIdText)))),
     [run],
   );
+  const scalePower = useCallback(
+    (operations: OperationId[], all: boolean) =>
+      run((s) => (all ? s.scale_all_operation_power() : operations.length > 0 && s.scale_operation_power(operationIdText(operations[0])))),
+    [run],
+  );
   const selectRunning = useCallback(() => run((s) => s.select_operation_items("running")), [run]);
   const toggleRoute = useCallback((page: string) => run((s) => s.toggle_toolpath_view(page)), [run]);
   const setGroupByTool = useCallback((on: boolean) => run((s) => s.set_cnc_group_by_tool(on)), [run]);
@@ -107,6 +115,7 @@ export function useOutput(
     setUserOrigin,
     typeUserOrigin,
     selectItems,
+    scalePower,
     selectRunning,
     toggleRoute,
     setGroupByTool,

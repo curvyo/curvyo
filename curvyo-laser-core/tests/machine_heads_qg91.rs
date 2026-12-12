@@ -17,6 +17,7 @@ fn head(n: u8, name: &str, watts: Option<u32>, feed: Option<u64>) -> Head {
         name: name.to_owned(),
         optical_power: watts.and_then(|tenths| OpticalPower::from_tenths(tenths * 10)),
         max_feed: feed.and_then(FeedRate::new),
+        spot: None,
     }
 }
 

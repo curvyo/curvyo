@@ -126,6 +126,8 @@ pub fn derived_operations(recipe: &Recipe, label_set: Option<&LabelSet>) -> Vec<
             outline: None,
             material: Some(set.link.clone()),
             overrides: Overrides::default(),
+            set_for_w: None,
+            air_flow_pct: None,
         },
         None => StoredSettings::own(OperationKind::Engrave, own_label_numbers(), None),
     };

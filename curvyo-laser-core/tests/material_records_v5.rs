@@ -32,7 +32,7 @@ fn cell(column: u8, row: u8) -> CellIndex {
 
 #[test]
 fn the_format_is_5_and_the_limit_640_kib() {
-    assert_eq!(RECORD_FORMAT_VERSION, 5);
+    assert_eq!(RECORD_FORMAT_VERSION, 6);
     assert_eq!(MAX_RECORD_TEXT, 640 * 1024);
 }
 
@@ -42,7 +42,7 @@ fn the_format_is_5_and_the_limit_640_kib() {
 fn a_record_with_picks_round_trips_byte_for_byte() {
     let text = fixture("format5_picks.json");
     let material = read("format5_picks.json").unwrap();
-    assert_eq!(write_record(&material), text);
+    assert_eq!(write_record(&material), as_format_6(&text));
     let judged = material.test(TestId::parse("7K2QX").unwrap()).unwrap();
     assert_eq!(judged.marks.best, Some(cell(2, 1)));
     assert_eq!(judged.marks.second_best, Some(cell(1, 1)));
@@ -165,7 +165,7 @@ fn the_maximal_record_with_every_pick_fits_640_kib() {
     let text = fixture("format5_max.json");
     assert!(text.len() <= MAX_RECORD_TEXT, "{} bytes", text.len());
     let material = read("format5_max.json").unwrap();
-    assert_eq!(write_record(&material), text);
+    assert_eq!(write_record(&material), as_format_6(&text));
 }
 
 /// Criterion 23, ADR 0058 §6: a pick record of the wrong shape names the field, not "not a
@@ -192,4 +192,10 @@ fn a_wrongly_typed_pick_field_is_named() {
         assert!(reason.contains(field), "{field}: {reason}");
         assert!(!reason.contains("not a material record"), "{reason}");
     }
+}
+
+/// A format 5 text as this build writes it back: format 6, nothing else differs
+/// (`specs/qg91-machine-heads` adrs H9).
+fn as_format_6(text: &str) -> String {
+    text.replacen("\"format_version\": 5,", "\"format_version\": 6,", 1)
 }

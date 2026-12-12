@@ -4,6 +4,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { MaterialPick } from "@/components/panel/MaterialPick";
 import { OperationGlyph } from "@/components/panel/OperationGlyphs";
 import { PickControl } from "@/components/panel/PickControl";
+import { AirFlowField } from "@/components/panel/AirFlowField";
 import { SettingsNumberFields } from "@/components/panel/SettingsNumberFields";
 import type { OperationSettingsApi } from "@/hooks/useOperationSettings";
 import {
@@ -165,8 +166,24 @@ export function OperationSettingsBlock({ rows, pick, api, onEditMaterial, onRetu
               descriptionOf={(field) => materialDescription(set, field)}
               onCommit={(field, number) => api.edit(single.id, set.role, field, number)}
               onReturnFocus={onReturnFocus}
-              beside={at === 0 ? interval : undefined}
+              beside={
+                at === 0 && (interval || settings.airFlow) ? (
+                  <>
+                    {interval}
+                    {settings.airFlow ? (
+                      <AirFlowField
+                        value={settings.airFlow.value}
+                        fallback={settings.airFlow.default}
+                        width={embedded ? 112 : 118}
+                        onCommit={(text) => api.airFlow(single.id, text)}
+                        onReturnFocus={onReturnFocus}
+                      />
+                    ) : null}
+                  </>
+                ) : undefined
+              }
               fieldWidth={embedded ? 112 : undefined}
+              headW={settings.headW}
             />
           </div>
         ))}

@@ -136,6 +136,7 @@ fn status(state: State, target: Option<[f64; 2]>, requested_by: Option<&str>) ->
         frame_id: None,
         target: target.map(|t| t.map(Millimetres)),
         tool_change: None,
+        addon_failure: None,
     }
 }
 
@@ -493,7 +494,7 @@ fn while_it_moves_or_pulses_other_commands_are_refused_with_its_word() {
         for message in [
             Message::Home,
             Message::Pause,
-            Message::Resume,
+            Message::Resume { skip_addons: false },
             Message::Start { job_id: job_id() },
         ] {
             let out = say(&mut m, message);

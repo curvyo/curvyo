@@ -1322,7 +1322,7 @@ fn ph2_resume_after_the_hold_continues_with_the_next_line_and_completes() {
     press_pause_until_pending(&mut r);
     finish_home(&r);
     r.wait(10.0, is_paused).expect("Paused");
-    r.send(Message::Resume);
+    r.send(Message::Resume { skip_addons: false });
     r.wait(30.0, done_completed)
         .expect("job never completed after Resume");
     let ls = lines_after_h(&r);
@@ -1352,7 +1352,7 @@ fn ph2_resume_after_the_hold_continues_with_the_next_line_and_completes() {
 fn ph4_resume_while_pending_cancels_and_the_job_streams_on_without_a_hold() {
     let mut r = job_homing(homing_cfg());
     press_pause_until_pending(&mut r);
-    r.send(Message::Resume);
+    r.send(Message::Resume { skip_addons: false });
     let (_, m) = r
         .wait(10.0, |m| is_running(m) && !pending(m))
         .expect("Resume did not clear pause_pending");

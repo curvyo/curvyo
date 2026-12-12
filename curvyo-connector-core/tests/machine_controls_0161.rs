@@ -99,7 +99,7 @@ fn c97_set_zero_is_written_in_idle_and_refused_while_a_job_runs() {
         );
         assert_eq!(m.state(), State::Idle, "nothing moves, the state stays");
         let mut running = held(m.clone());
-        app(&mut running, Message::Resume);
+        app(&mut running, Message::Resume { skip_addons: false });
         running.handle(Event::Resumed);
         assert_eq!(running.state(), State::Running);
         let out = app(&mut running, zero(ZeroAxes::Z));
@@ -152,7 +152,7 @@ fn c99_the_hold_is_paused_with_its_comment_and_takes_jog_zero_and_home() {
         assert_eq!(m.state(), State::Homing);
         m.handle(Event::Homed);
         assert_eq!(m.state(), State::Paused, "back to the hold after Home");
-        let out = app(&mut m, Message::Resume);
+        let out = app(&mut m, Message::Resume { skip_addons: false });
         assert_eq!(out.commands, [ControllerCommand::Resume]);
         m.handle(Event::Resumed);
         assert_eq!(m.state(), State::Running);
@@ -168,7 +168,7 @@ fn c99_the_hold_is_paused_with_its_comment_and_takes_jog_zero_and_home() {
 fn c99_a_plain_pause_takes_no_jog_and_an_alarm_in_the_hold_interrupts_the_job() {
     for m in machines() {
         let mut m = held(m.clone());
-        app(&mut m, Message::Resume);
+        app(&mut m, Message::Resume { skip_addons: false });
         m.handle(Event::Resumed);
         app(&mut m, Message::Pause);
         m.handle(Event::Held);

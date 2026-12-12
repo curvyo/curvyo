@@ -36,6 +36,7 @@ fn recipe() -> TestRecipe {
     TestRecipe::new(&RecipeDefaults {
         max_feed: FeedRate::new(6000).unwrap(),
         set: None,
+        spot: None,
     })
 }
 
@@ -82,6 +83,7 @@ fn judging_writes_the_best_cell_and_the_laser_set_with_a_history_entry() {
         id("7K2QX"),
         CellIndex { column: 2, row: 1 },
         PickKind::Best,
+        None,
         stamp(500),
     )
     .unwrap();
@@ -97,6 +99,7 @@ fn judging_writes_the_best_cell_and_the_laser_set_with_a_history_entry() {
             id("7K2QX"),
             CellIndex { column: 2, row: 1 },
             PickKind::Best,
+            None,
             stamp(600)
         ),
         Err(RecordRefusal::Unchanged),
@@ -106,6 +109,7 @@ fn judging_writes_the_best_cell_and_the_laser_set_with_a_history_entry() {
         id("7K2QX"),
         CellIndex { column: 0, row: 0 },
         PickKind::Best,
+        None,
         stamp(700),
     )
     .unwrap();
@@ -119,6 +123,7 @@ fn judging_writes_the_best_cell_and_the_laser_set_with_a_history_entry() {
             id("7K2QX"),
             CellIndex { column: 5, row: 0 },
             PickKind::Best,
+            None,
             stamp(800)
         ),
         Err(RecordRefusal::NoCell)
@@ -128,6 +133,7 @@ fn judging_writes_the_best_cell_and_the_laser_set_with_a_history_entry() {
             id("AAAAA"),
             CellIndex { column: 0, row: 0 },
             PickKind::Best,
+            None,
             stamp(800)
         ),
         Err(RecordRefusal::UnknownTest)
@@ -142,12 +148,14 @@ fn an_engrave_judge_takes_the_interval_from_the_shared_values() {
         &RecipeDefaults {
             max_feed: FeedRate::new(6000).unwrap(),
             set: None,
+            spot: None,
         },
     );
     m.judge(
         id("7K2QX"),
         CellIndex { column: 4, row: 4 },
         PickKind::Best,
+        None,
         stamp(1),
     )
     .unwrap();
@@ -172,12 +180,14 @@ fn an_image_judge_writes_the_image_set_and_never_the_engrave_set() {
         &RecipeDefaults {
             max_feed: FeedRate::new(6000).unwrap(),
             set: None,
+            spot: None,
         },
     );
     m.judge(
         id("7K2QX"),
         CellIndex { column: 4, row: 4 },
         PickKind::Best,
+        None,
         stamp(2),
     )
     .unwrap();
@@ -230,6 +240,7 @@ fn a_typed_set_adds_its_laser_and_a_hand_edit_of_a_tested_set_becomes_typed() {
         id("7K2QX"),
         CellIndex { column: 2, row: 1 },
         PickKind::Best,
+        None,
         stamp(3),
     )
     .unwrap();
@@ -345,6 +356,7 @@ fn a_record_whose_judged_test_was_deleted_reloads_with_its_source() {
         id("7K2QX"),
         CellIndex { column: 2, row: 1 },
         PickKind::Best,
+        None,
         stamp(500),
     )
     .unwrap();
@@ -366,12 +378,13 @@ fn at(column: u8, row: u8) -> CellIndex {
 fn a_pick_marks_one_cell_per_kind_and_writes_its_pick_set_without_history() {
     let mut m = material();
     let (cut, test) = (SetKind::Cut, id("7K2QX"));
-    m.judge(test, at(2, 1), PickKind::Best, stamp(500)).unwrap();
-    m.judge(test, at(3, 3), PickKind::Fastest, stamp(600))
+    m.judge(test, at(2, 1), PickKind::Best, None, stamp(500))
         .unwrap();
-    m.judge(test, at(3, 3), PickKind::Deepest, stamp(700))
+    m.judge(test, at(3, 3), PickKind::Fastest, None, stamp(600))
         .unwrap();
-    m.judge(test, at(1, 1), PickKind::SecondBest, stamp(800))
+    m.judge(test, at(3, 3), PickKind::Deepest, None, stamp(700))
+        .unwrap();
+    m.judge(test, at(1, 1), PickKind::SecondBest, None, stamp(800))
         .unwrap();
     assert_eq!(m.history.len(), 1, "only Best appends a set entry");
     let marks = m.tests[0].marks;
@@ -390,7 +403,7 @@ fn a_pick_marks_one_cell_per_kind_and_writes_its_pick_set_without_history() {
         numbers(600, 1950, None),
         "a pick never touches the Best set"
     );
-    m.judge(test, at(0, 0), PickKind::Fastest, stamp(900))
+    m.judge(test, at(0, 0), PickKind::Fastest, None, stamp(900))
         .unwrap();
     assert_eq!(m.tests[0].marks.fastest, Some(at(0, 0)));
     assert_eq!(m.tests[0].marks.deepest, Some(at(3, 3)), "other kinds stay");
@@ -401,7 +414,7 @@ fn a_pick_marks_one_cell_per_kind_and_writes_its_pick_set_without_history() {
         numbers(200, 600, None)
     );
     assert_eq!(
-        m.judge(test, at(0, 0), PickKind::Fastest, stamp(1000)),
+        m.judge(test, at(0, 0), PickKind::Fastest, None, stamp(1000)),
         Err(RecordRefusal::Unchanged)
     );
 }
@@ -412,8 +425,9 @@ fn a_pick_marks_one_cell_per_kind_and_writes_its_pick_set_without_history() {
 fn unmarking_removes_a_pick_set_and_keeps_best_as_typed() {
     let mut m = material();
     let (cut, test) = (SetKind::Cut, id("7K2QX"));
-    m.judge(test, at(2, 1), PickKind::Best, stamp(500)).unwrap();
-    m.judge(test, at(3, 3), PickKind::Fastest, stamp(600))
+    m.judge(test, at(2, 1), PickKind::Best, None, stamp(500))
+        .unwrap();
+    m.judge(test, at(3, 3), PickKind::Fastest, None, stamp(600))
         .unwrap();
     m.unmark(test, PickKind::Fastest, stamp(700)).unwrap();
     assert!(m.pick_set(&diode().id, cut, PickKind::Fastest).is_none());
@@ -437,9 +451,9 @@ fn unmarking_removes_a_pick_set_and_keeps_best_as_typed() {
 fn unmarking_leaves_a_set_that_came_from_another_test() {
     let mut m = material();
     m.tests.push(test("9XK2P"));
-    m.judge(id("7K2QX"), at(3, 3), PickKind::Fastest, stamp(500))
+    m.judge(id("7K2QX"), at(3, 3), PickKind::Fastest, None, stamp(500))
         .unwrap();
-    m.judge(id("9XK2P"), at(1, 1), PickKind::Fastest, stamp(600))
+    m.judge(id("9XK2P"), at(1, 1), PickKind::Fastest, None, stamp(600))
         .unwrap();
     m.unmark(id("7K2QX"), PickKind::Fastest, stamp(700))
         .unwrap();
@@ -455,7 +469,7 @@ fn unmarking_leaves_a_set_that_came_from_another_test() {
 #[test]
 fn a_pick_set_survives_its_deleted_test_and_reads_back() {
     let mut m = material();
-    m.judge(id("7K2QX"), at(3, 3), PickKind::Deepest, stamp(500))
+    m.judge(id("7K2QX"), at(3, 3), PickKind::Deepest, None, stamp(500))
         .unwrap();
     m.delete_test(id("7K2QX"), 600).unwrap();
     let text = crate::material_record_file::write_record(&m);
@@ -471,9 +485,15 @@ fn a_pick_set_survives_its_deleted_test_and_reads_back() {
 #[test]
 fn a_smaller_recipe_drops_marks_outside_it() {
     let mut m = material();
-    m.judge(id("7K2QX"), at(4, 4), PickKind::SecondBest, stamp(500))
-        .unwrap();
-    m.judge(id("7K2QX"), at(0, 0), PickKind::Deepest, stamp(500))
+    m.judge(
+        id("7K2QX"),
+        at(4, 4),
+        PickKind::SecondBest,
+        None,
+        stamp(500),
+    )
+    .unwrap();
+    m.judge(id("7K2QX"), at(0, 0), PickKind::Deepest, None, stamp(500))
         .unwrap();
     let mut smaller = test("7K2QX");
     smaller.recipe = recipe()

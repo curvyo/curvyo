@@ -4,6 +4,8 @@
 //! project whose record part the undo journal keeps.
 
 mod commands;
+#[cfg(test)]
+mod head_watts_tests;
 mod refresh;
 mod step;
 mod test_records;

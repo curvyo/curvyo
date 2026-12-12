@@ -6,7 +6,7 @@
 use curvyo_document_core::{NodeId, SettingsWrite};
 use curvyo_laser_core::operations::OperationKind;
 use curvyo_laser_core::settings::{SettingsRead, read_settings, refresh};
-use curvyo_laser_core::{PROCESS_ID, read_copy};
+use curvyo_laser_core::{OpticalPower, PROCESS_ID, read_copy, remembered, set_watts};
 
 use super::super::Session;
 
@@ -24,6 +24,8 @@ pub(in crate::session) struct LaserOperation {
     pub(in crate::session) manufacturing: NodeId,
     /// Whether it has no `op_settings`, so `read` is derived from its copy's pair.
     pub(in crate::session) derived: bool,
+    /// The watts of its page's active head (`specs/qg91-machine-heads` criterion 15).
+    pub(in crate::session) head_w: Option<OpticalPower>,
 }
 
 impl LaserOperation {
@@ -57,6 +59,7 @@ impl Session {
                 manufacturing.legacy_machine_name.as_deref(),
             );
             let defaults = copy.copy.values.defaults;
+            let head_w = copy.copy.active().and_then(|head| head.optical_power);
             let profile_id = copy.copy.id.unwrap_or_default();
             let Ok(operations) = self.document.operations(manufacturing.id) else {
                 continue;
@@ -75,6 +78,7 @@ impl Session {
                     profile_id: profile_id.clone(),
                     manufacturing: manufacturing.id,
                     derived: op.settings.is_none(),
+                    head_w,
                 });
             }
         }
@@ -90,7 +94,21 @@ impl Session {
             .filter(|op| op.material_id().is_some())
             .filter(|op| only.is_none_or(|id| op.material_id() == Some(id)))
             .filter_map(|op| {
-                let value = refresh(&op.read, op.kind, reads, &op.profile_id, only.is_none())?;
+                let mut value = refresh(&op.read, op.kind, reads, &op.profile_id, only.is_none())?;
+                // Refreshed numbers are set for the material set's watts, else the page head's;
+                // a typed power (Scale power's too) runs instead and keeps what it remembers.
+                let typed_power =
+                    value.overrides.main.power.is_some() || value.overrides.outline.power.is_some();
+                if let Some(link) = value.material.as_ref().filter(|_| !typed_power) {
+                    let set_w = self
+                        .materials
+                        .library()
+                        .find(&link.id)
+                        .and_then(|material| {
+                            set_watts(material, &op.profile_id, op.kind, link.pick)
+                        });
+                    value.set_for_w = remembered(set_w, op.head_w);
+                }
                 Some(SettingsWrite {
                     operation: op.id,
                     value: plain(value.to_value()),

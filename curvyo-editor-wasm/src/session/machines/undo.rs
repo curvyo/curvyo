@@ -116,18 +116,21 @@ impl Session {
         if key == "connector" {
             return self.edit_machine_record(id, key, text, now_ms);
         }
-        let label = super::heads::step_name(key).map(str::to_owned).or_else(|| {
-            self.family_of_record(id)
-                .and_then(|family| {
-                    self.machine_rows(family)
-                        .into_iter()
-                        .find(|row| row.id == id)?
-                        .fields
-                        .into_iter()
-                        .find(|field| field.key == key)
-                })
-                .map(|field| edit_name(field.label))
-        });
+        let label = super::heads::step_name(key)
+            .or_else(|| super::addons::step_name(key))
+            .map(str::to_owned)
+            .or_else(|| {
+                self.family_of_record(id)
+                    .and_then(|family| {
+                        self.machine_rows(family)
+                            .into_iter()
+                            .find(|row| row.id == id)?
+                            .fields
+                            .into_iter()
+                            .find(|field| field.key == key)
+                    })
+                    .map(|field| edit_name(field.label))
+            });
         self.machine_step(MachineStep::Edit, label, |this| {
             this.edit_machine_record(id, key, text, now_ms)
         })

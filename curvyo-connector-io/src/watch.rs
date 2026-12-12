@@ -23,6 +23,11 @@ pub enum WatchEvent {
     Service(Message),
     /// The connector answered the ask for the tasks with `UnknownType`: it predates maintenance.
     ServiceUnsupported,
+    /// The add-ons the connector drives by hooks: the answer to `GetAddons`, then every change
+    /// (`specs/qg91-machine-heads` criterion 43).
+    Addons(Message),
+    /// The connector answered `GetAddons` with `UnknownType`: it predates add-ons (criterion 44).
+    AddonsUnsupported,
     /// The controller changed (identified, lost): the `Welcome` the connector sent again.
     Controller(Option<ControllerInfo>),
     /// The connection dropped; the watcher will try again.
@@ -40,15 +45,34 @@ fn is_final(error: &ClientError) -> bool {
     )
 }
 
-/// The event a frame of the tasks makes: the tasks, or the "unknown type" an older connector
-/// answers the ask with (the watcher sends no other message, so no other error is meant).
-fn service_event(message: &Message) -> Option<WatchEvent> {
+/// What the watcher asked for after the first `Status`, in order: an older connector answers
+/// each ask it does not know with `UnknownType`, in the order asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ask {
+    Service,
+    Addons,
+}
+
+/// The event a frame of the tasks or the add-ons makes, or the "unknown type" an older connector
+/// answers the oldest open ask with (the watcher sends no other message, so no other error is
+/// meant). `asks` are the asks still unanswered.
+fn service_event(message: &Message, asks: &mut Vec<Ask>) -> Option<WatchEvent> {
     match message {
-        Message::ServiceTasks { .. } => Some(WatchEvent::Service(message.clone())),
+        Message::ServiceTasks { .. } => {
+            asks.retain(|a| *a != Ask::Service);
+            Some(WatchEvent::Service(message.clone()))
+        }
+        Message::Addons { .. } => {
+            asks.retain(|a| *a != Ask::Addons);
+            Some(WatchEvent::Addons(message.clone()))
+        }
         Message::Error {
             code: ErrorCode::UnknownType,
             ..
-        } => Some(WatchEvent::ServiceUnsupported),
+        } => match (!asks.is_empty()).then(|| asks.remove(0)) {
+            Some(Ask::Addons) => Some(WatchEvent::AddonsUnsupported),
+            Some(Ask::Service) | None => Some(WatchEvent::ServiceUnsupported),
+        },
         _ => None,
     }
 }
@@ -103,6 +127,8 @@ pub fn watch(
                 }
                 // A failed send shows as the lost connection at the next read.
                 let _ = connection.send(&Message::GetServiceTasks { units: true });
+                let _ = connection.send(&Message::GetAddons);
+                let mut asks = vec![Ask::Service, Ask::Addons];
                 let ended = loop {
                     if stop.load(Ordering::Relaxed) {
                         return;
@@ -119,7 +145,7 @@ pub fn watch(
                             on_event(WatchEvent::Controller(controller));
                         }
                         Ok(Some(Frame::Core(other))) => {
-                            if let Some(event) = service_event(&other) {
+                            if let Some(event) = service_event(&other, &mut asks) {
                                 on_event(event);
                             }
                         }
@@ -156,8 +182,9 @@ mod tests {
             tasks: Vec::new(),
             unit_tasks: Vec::new(),
         };
+        let mut asks = vec![Ask::Service, Ask::Addons];
         assert_eq!(
-            service_event(&tasks),
+            service_event(&tasks, &mut asks),
             Some(WatchEvent::Service(tasks.clone()))
         );
         let unknown = Message::Error {
@@ -165,13 +192,23 @@ mod tests {
             message: "no".into(),
         };
         assert_eq!(
-            service_event(&unknown),
+            service_event(&unknown, &mut asks),
+            Some(WatchEvent::AddonsUnsupported),
+            "specs/qg91-machine-heads criterion 44: a connector with tasks but no add-ons"
+        );
+        let mut older = vec![Ask::Service, Ask::Addons];
+        assert_eq!(
+            service_event(&unknown, &mut older),
             Some(WatchEvent::ServiceUnsupported)
+        );
+        assert_eq!(
+            service_event(&unknown, &mut older),
+            Some(WatchEvent::AddonsUnsupported)
         );
         let other = Message::Error {
             code: ErrorCode::OwnerRequired,
             message: "no".into(),
         };
-        assert_eq!(service_event(&other), None);
+        assert_eq!(service_event(&other, &mut older), None);
     }
 }

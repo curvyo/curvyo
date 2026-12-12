@@ -7,6 +7,7 @@ use std::fmt::Write as _;
 use crate::job_input::PointUm;
 use crate::job_moves::{Block, Job, Move, MoveKind};
 use crate::job_raster_rows::run_power;
+use crate::job_write_addon::{AirOut, FlowState};
 use crate::operation_settings::Role;
 
 /// The longest comment line, in characters (Proposal).
@@ -15,7 +16,14 @@ const MAX_COMMENT: usize = 80;
 /// The GRBL G-code of `job`, ASCII with LF line ends.
 #[must_use]
 pub fn write_grbl(job: &Job) -> Vec<u8> {
-    let mut out = Writer::new(job);
+    write_grbl_air(job, job.air.as_ref())
+}
+
+/// [`write_grbl`] with the flow lines of `air` instead of the job's own (Send writes markers
+/// only for a hook the connector announced, `specs/qg91-machine-heads` adrs H15).
+#[must_use]
+pub fn write_grbl_air(job: &Job, air: Option<&AirOut>) -> Vec<u8> {
+    let mut out = Writer::new(job, air);
     out.header();
     let (last, body) = match job.moves.split_last() {
         Some((last, body)) if last.kind == MoveKind::Travel => (Some(last), body),
@@ -26,6 +34,13 @@ pub fn write_grbl(job: &Job) -> Vec<u8> {
     }
     out.line("M5");
     out.laser_on = false;
+    if let Some(air) = air
+        && out.flow.wrote()
+    {
+        for line in air.end_lines() {
+            out.line(&line);
+        }
+    }
     if out.air_on {
         out.line("M9");
     }
@@ -39,6 +54,8 @@ pub fn write_grbl(job: &Job) -> Vec<u8> {
 // five independent modal states of the controller
 struct Writer<'a> {
     job: &'a Job,
+    /// How the Air pump's flow is written.
+    air: Option<&'a AirOut>,
     text: String,
     relative: bool,
     /// The last written machine point (the job's home at the start).
@@ -51,12 +68,17 @@ struct Writer<'a> {
     air_on: bool,
     /// Whether the block of the current move has air assist.
     air_wanted: bool,
+    /// The block of the last move, for the add-on lines at an operation boundary.
+    block: Option<usize>,
+    /// The Air pump's last written flow.
+    flow: FlowState,
 }
 
 impl<'a> Writer<'a> {
-    fn new(job: &'a Job) -> Self {
+    fn new(job: &'a Job, air: Option<&'a AirOut>) -> Self {
         Self {
             job,
+            air,
             text: String::with_capacity(64 * job.moves.len() + 4096),
             relative: job.start.relative(),
             at: job.machine_point(job.home),
@@ -67,6 +89,8 @@ impl<'a> Writer<'a> {
             laser_on: false,
             air_on: false,
             air_wanted: false,
+            block: None,
+            flow: FlowState::default(),
         }
     }
 
@@ -184,6 +208,24 @@ impl<'a> Writer<'a> {
         self.motion("G1", to, Some(feed), Some(s));
     }
 
+    /// The Air pump's flow lines before a block's first move, laser off (`M5` first under M3).
+    fn flow_lines(&mut self, flow: Option<crate::machine_profile_addons::FlowPercent>) {
+        let (Some(air), Some(flow)) = (self.air, flow) else {
+            return;
+        };
+        let lines = self.flow.before(air, flow);
+        if lines.is_empty() {
+            return;
+        }
+        if self.m3 && self.laser_on {
+            self.line("M5");
+            self.laser_on = false;
+        }
+        for line in lines {
+            self.line(&line);
+        }
+    }
+
     /// One sweep (criterion 19): per stretch of one `S` a `G1`; M4 writes the unburned
     /// stretches as `G1 … S0`, M3 as `G0` (with `M5` before).
     fn sweep(&mut self, block: &Block, role: Role, index: u32) {
@@ -231,6 +273,10 @@ impl<'a> Writer<'a> {
             }
             return;
         };
+        if self.block != Some(m.block) {
+            self.block = Some(m.block);
+            self.flow_lines(block.flow);
+        }
         // M9 before the first move of a block without air while the air is on.
         self.air_wanted = block.air;
         if !block.air && self.air_on {

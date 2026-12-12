@@ -27,6 +27,7 @@ pub fn connector_in(dir: tempfile::TempDir) -> Connector {
         state_dir: dir.path().to_owned(),
         host_name: "workshop-pi".into(),
         timing: ServerTiming::default(),
+        hooks: None,
     };
     Connector {
         server: RunningServer::start_service(&service).unwrap(),

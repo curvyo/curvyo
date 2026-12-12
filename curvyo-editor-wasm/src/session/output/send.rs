@@ -1,7 +1,7 @@
 //! Send to machine (`specs/0125-send-to-machine`; architect addendum B2, B3): the job bytes for the
 //! connector, the one pending send, and the commit after the connector accepted the job.
 
-use curvyo_laser_core::job::{ExportEffects, name as format_name, write};
+use curvyo_laser_core::job::{ExportEffects, name as format_name};
 use curvyo_library_core::Family;
 use curvyo_ui_core::{SendCause, SendLink, SendMachine, send_button};
 use serde::Serialize;
@@ -65,6 +65,8 @@ pub(super) struct SendState {
     machine: SendMachine,
     /// The dialect and mode the page's connector reported for its controller; `None` before.
     controller: Option<SendShape>,
+    /// What the page's connector announced of its add-ons (`specs/qg91-machine-heads` H15).
+    pub(super) addons: super::addon_send::ConnectorAddons,
 }
 
 /// The notice after an accepted send: only the fixture jobs it switched off, `None` for none
@@ -223,8 +225,9 @@ impl Session {
         state.timed_out = None;
         state.next = state.next.wrapping_add(1);
         state.pending = Some((token, effects));
+        let air = super::addon_send::send_air(&job.input.machine.values, &self.output.send.addons);
         Some(SentJobFile {
-            bytes: write(format, &job.built.job),
+            bytes: curvyo_laser_core::job::write_with_air(format, &job.built.job, air.as_ref()),
             name: job.input.name.clone(),
             profile_id,
             address,

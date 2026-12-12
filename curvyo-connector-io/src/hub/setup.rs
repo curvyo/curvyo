@@ -88,6 +88,9 @@ fn changed_fields(old: &ConnectorConfig, new: &ConnectorConfig) -> Vec<&'static 
     if old.owner != new.owner {
         fields.push("owner");
     }
+    if old.addons != new.addons {
+        fields.push("addons");
+    }
     fields
 }
 
@@ -235,6 +238,7 @@ impl Hub {
     ) -> Result<Option<String>, Refused> {
         let invalid = |text: String| error(ErrorCode::InvalidConfig, text);
         config.validate().map_err(|e| invalid(e.to_string()))?;
+        Self::check_hooks(inner, &config.addons)?;
         check_client_name(client_name).map_err(|r| invalid(format!("client_name: {r}")))?;
         let failed = |e: &dyn std::fmt::Display| {
             let _ = inner
@@ -263,6 +267,7 @@ impl Hub {
         inner.notices.set_level(config.log_level);
         inner.machine.set_require_home(config.require_home);
         inner.mode = HubMode::Configured(Box::new(config));
+        Self::read_addons(inner);
         inner.epoch += 1;
         inner.configured_by = Some((client_name.to_owned(), peer));
         self.append_admin(inner, client_name, &AdminEvent::Configured { peer });
@@ -286,6 +291,7 @@ impl Hub {
         config
             .validate()
             .map_err(|e| error(ErrorCode::InvalidConfig, e.to_string()))?;
+        Self::check_hooks(inner, &config.addons)?;
         if let Err(e) = config_file::store(&self.settings.state_dir, &config) {
             let _ = inner.notices.send_at(
                 LogLevel::Error,
@@ -301,6 +307,7 @@ impl Hub {
         inner.machine.set_require_home(config.require_home);
         inner.notices.set_level(config.log_level);
         inner.mode = HubMode::Configured(Box::new(config));
+        Self::read_addons(inner);
         let _ = inner.notices.send(format!("Configuration changed by {by}"));
         self.append_admin(inner, by, &AdminEvent::ConfigChanged { fields });
         match controller {

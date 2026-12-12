@@ -230,7 +230,11 @@ fn ac6_paused_time_is_not_counted() {
     hub.handle_message(Message::Pause, &owner(), t0 + secs(120));
     assert_eq!(hub.state(), State::Paused);
     hub.tick(t0 + secs(720));
-    hub.handle_message(Message::Resume, &owner(), t0 + secs(720));
+    hub.handle_message(
+        Message::Resume { skip_addons: false },
+        &owner(),
+        t0 + secs(720),
+    );
     advance(&hub, t0, 721, 780);
     hub.handle_message(Message::Stop, &owner(), t0 + secs(780));
     let counted = tasks(&hub)[0].counted_s;

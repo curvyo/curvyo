@@ -144,7 +144,7 @@ fn g10_a_build_that_leaves_the_laser_on_in_a_hold_gets_the_spindle_stop_once() {
     bench.run_for(Duration::from_secs(3));
     assert!(!bench.sim.laser_lit(), "stays off while held");
     assert_eq!(spindle_stops(&bench, mark), 1, "Toggle Spindle Stop once");
-    bench.app(Message::Resume);
+    bench.app(Message::Resume { skip_addons: false });
     assert!(bench.run_until(|b| b.state() == State::Running, 500));
     assert!(
         bench.run_until(|b| b.sim.laser_lit(), 500),
@@ -185,7 +185,7 @@ fn g10_m3_constant_power_is_off_in_a_pause_with_either_build() {
         assert!(bench.run_until(|b| b.state() == State::Paused, 500));
         bench.run_for(Duration::from_secs(2));
         assert!(!bench.sim.laser_lit(), "laser off (build on: {on_in_hold})");
-        bench.app(Message::Resume);
+        bench.app(Message::Resume { skip_addons: false });
         assert!(bench.run_until(|b| b.state() == COMPLETED, 50_000));
         assert!(bench.sim.faults.is_empty(), "{:?}", bench.sim.faults);
         assert!(!bench.sim.laser_lit());

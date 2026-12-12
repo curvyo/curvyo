@@ -330,6 +330,7 @@ impl Machine {
             frame_id: self.shown_frame_id(),
             target: self.shown_target(),
             tool_change: self.shown_tool_change(),
+            addon_failure: None,
         }
     }
 
@@ -503,7 +504,7 @@ impl Machine {
             Message::RestartFromLine { job_id, line } => {
                 self.restart_from_line(job_id, line, peer, out);
             }
-            Message::Pause | Message::Resume | Message::Stop => self.control(&message, out),
+            Message::Pause | Message::Resume { .. } | Message::Stop => self.control(&message, out),
             // Outside `Alarm` nothing is written; the caller answers with the status (G33).
             Message::Unlock if self.state == State::Alarm => {
                 out.commands.push(ControllerCommand::Unlock);

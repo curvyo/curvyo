@@ -111,7 +111,7 @@ pub struct SendButton {
 #[must_use]
 pub const fn connector_speaks(format: OutputFormat) -> bool {
     match format {
-        OutputFormat::Grbl => true,
+        OutputFormat::Grbl | OutputFormat::GrblHal => true,
     }
 }
 

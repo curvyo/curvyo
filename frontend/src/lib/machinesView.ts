@@ -57,6 +57,8 @@ export interface MachineHead {
   power: string;
   /** The head's own max feed in mm/min; empty is the machine's. */
   max_feed: string;
+  /** The spot size in mm (`specs/qg91-machine-heads` criterion 26); empty or absent is none. */
+  spot?: string;
 }
 
 /** The Heads section of a maker's laser. */
@@ -64,6 +66,17 @@ export interface MachineHeads {
   /** The machine's max feed, what an empty head feed stands for. */
   machine_feed: string;
   rows: MachineHead[];
+}
+
+/** The Air pump of a laser machine (`specs/qg91-machine-heads` criterion 35): the numbers as the
+ * fields show them. */
+export interface MachineAirPump {
+  /** `controller` or `hook`. */
+  drive: "controller" | "hook";
+  default_flow: string;
+  output: string;
+  /** The connector add-on id, empty for none. */
+  hook: string;
 }
 
 /** One machine row. */
@@ -86,6 +99,9 @@ export interface MachineRow {
   motion?: MachineMotion;
   /** A maker's laser's Heads section; absent on a built-in and elsewhere. */
   heads?: MachineHeads;
+  /** A maker's laser's Add-ons section: its Air pump or `null`; absent on a built-in and
+   * elsewhere (`specs/qg91-machine-heads` criterion 34). */
+  addons?: { air_pump: MachineAirPump | null };
 }
 
 /** One family's section. */
@@ -241,10 +257,34 @@ function asHeads(value: unknown): MachineHeads | undefined {
   if (!isObject(value) || typeof value.machine_feed !== "string" || !Array.isArray(value.rows)) return undefined;
   const rows = value.rows.filter(
     (h): h is MachineHead =>
-      isObject(h) && typeof h.id === "string" && typeof h.name === "string" && typeof h.power === "string" && typeof h.max_feed === "string",
+      isObject(h) &&
+      typeof h.id === "string" &&
+      typeof h.name === "string" &&
+      typeof h.power === "string" &&
+      typeof h.max_feed === "string" &&
+      (h.spot === undefined || typeof h.spot === "string"),
   );
   if (rows.length !== value.rows.length) return undefined;
-  return { machine_feed: value.machine_feed, rows: rows.map(({ id, name, power, max_feed }) => ({ id, name, power, max_feed })) };
+  return {
+    machine_feed: value.machine_feed,
+    rows: rows.map(({ id, name, power, max_feed, spot }) => ({ id, name, power, max_feed, spot: spot ?? "" })),
+  };
+}
+
+function asAddons(value: unknown): { air_pump: MachineAirPump | null } | undefined {
+  if (!isObject(value)) return undefined;
+  const pump = value.air_pump;
+  if (pump === null) return { air_pump: null };
+  if (
+    !isObject(pump) ||
+    (pump.drive !== "controller" && pump.drive !== "hook") ||
+    typeof pump.default_flow !== "string" ||
+    typeof pump.output !== "string" ||
+    typeof pump.hook !== "string"
+  ) {
+    return undefined;
+  }
+  return { air_pump: { drive: pump.drive, default_flow: pump.default_flow, output: pump.output, hook: pump.hook } };
 }
 
 function asRow(value: unknown): MachineRow | null {
@@ -266,6 +306,7 @@ function asRow(value: unknown): MachineRow | null {
     workAreas: asWorkAreas(value.work_areas),
     tools: asTools(value.tools),
     ...(asHeads(value.heads) ? { heads: asHeads(value.heads) } : {}),
+    ...(asAddons(value.addons) ? { addons: asAddons(value.addons) } : {}),
   };
 }
 

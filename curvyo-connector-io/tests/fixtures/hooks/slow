@@ -1,0 +1,4 @@
+#!/bin/sh
+# Waits until a file named go appears next to it.
+dir=$(dirname "$0")
+while [ ! -e "$dir/go" ]; do sleep 0.02; done

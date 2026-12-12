@@ -140,6 +140,19 @@ pub struct CheckView {
     pub count: usize,
     /// What the button does.
     pub target: CheckTargetView,
+    /// A trailing text button that acts instead of navigating (`specs/qg91-machine-heads`
+    /// criteria 19, 20: Scale power, Scale all); absent on every other line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<CheckActionView>,
+}
+
+/// The acting button of a check line: its words and the operations it acts on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CheckActionView {
+    /// "Scale power" or "Scale all".
+    pub label: &'static str,
+    /// The operations it scales.
+    pub operations: Vec<NodeId>,
 }
 
 /// The total (criterion 10; UX notes §6.5).
@@ -284,6 +297,7 @@ fn check_view(issue: &Issue, names: &Names) -> CheckView {
         button,
         after,
         count: issue.count,
+        action: None,
     }
 }
 
@@ -319,7 +333,7 @@ impl Session {
             send.text = Some(VIEW_ONLY_OUTPUT.to_owned());
         }
         Some(OutputGroupView {
-            machine: machine_line(&gate.machine),
+            machine: head_line(&gate.machine, self.active_head_name()),
             start: Some(StartView {
                 value: (!settings.start_damaged).then(|| settings.start.as_str()),
                 damaged: settings.start_damaged,
@@ -337,7 +351,13 @@ impl Session {
                     .collect(),
                 user_origin: self.user_origin_view(),
             }),
-            checks: gate.issues.iter().map(|i| check_view(i, names)).collect(),
+            checks: gate
+                .issues
+                .iter()
+                .map(|i| check_view(i, names))
+                .chain(self.head_mismatch_checks())
+                .chain(self.addon_checks())
+                .collect(),
             total: self
                 .total_view(&job, facts.summary.as_ref())
                 .map(|total| if stale { stale_total(total) } else { total }),
@@ -377,6 +397,19 @@ impl Session {
     #[must_use]
     pub fn output_group_json(&self) -> String {
         serde_json::to_string(&self.output_group_view()).unwrap_or_else(|_| "null".to_owned())
+    }
+}
+
+/// The machine line with the active head's name after the profile's (`specs/qg91-machine-heads`
+/// criterion 23): "Ortur LM3 · LU3-40A 40 W · GRBL"; as built without a head or for a damaged copy.
+fn head_line(machine: &curvyo_laser_core::job::MachineFacts, head: Option<String>) -> String {
+    let line = machine_line(machine);
+    match head {
+        Some(head) if !machine.damaged && line.starts_with(&machine.name) => {
+            let rest = &line[machine.name.len()..];
+            format!("{} · {head}{rest}", machine.name)
+        }
+        _ => line,
     }
 }
 

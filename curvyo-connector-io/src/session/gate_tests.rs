@@ -107,7 +107,7 @@ fn a3_in_maintenance_mode_no_message_reaches_the_controller() {
         },
         Message::Start { job_id },
         Message::Pause,
-        Message::Resume,
+        Message::Resume { skip_addons: false },
         Message::Stop,
         Message::Unlock,
         Message::Home,
@@ -182,6 +182,7 @@ fn a5_the_window_closes_by_the_injected_clock_and_nothing_reopens_it() {
             lines_per_second: 20,
             alarm_at_line: None,
         },
+        addons: Vec::new(),
     };
     let peer: IpAddr = "192.168.1.30".parse().unwrap();
     let late = opened + Duration::from_secs(1800);

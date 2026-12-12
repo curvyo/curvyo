@@ -145,7 +145,7 @@ fn tool_change(in_hold: impl FnOnce(&mut Connection)) -> (State, f64, Vec<String
         assert_eq!(TOOL_CHANGE.lines().nth(answered), Some("M0"));
         in_hold(c);
         let from = grbl.lock().unwrap().executed.len();
-        c.send(&Message::Resume).unwrap();
+        c.send(&Message::Resume { skip_addons: false }).unwrap();
         let deadline = Instant::now() + 6 * WAIT;
         let end = loop {
             let message = c.recv_message(deadline).unwrap();

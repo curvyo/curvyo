@@ -129,7 +129,11 @@ fn ac31_spindle_hours_count_the_turning_spindle_and_not_the_pause() {
     ticks(&hub, t0, 1, 120);
     hub.handle_message(Message::Pause, &owner(), t0 + secs(120));
     ticks(&hub, t0, 121, 720);
-    hub.handle_message(Message::Resume, &owner(), t0 + secs(720));
+    hub.handle_message(
+        Message::Resume { skip_addons: false },
+        &owner(),
+        t0 + secs(720),
+    );
     ticks(&hub, t0, 721, 1_200);
     assert_eq!(
         hub.state(),

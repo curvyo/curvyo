@@ -75,6 +75,15 @@ export interface Check {
   after: string;
   count: number;
   target: CheckTarget;
+  /** A trailing button that acts instead of navigating (`specs/qg91-machine-heads` criteria 19,
+   * 20): "Scale power" or "Scale all" over these operations; `null` on every other line. */
+  action: CheckAction | null;
+}
+
+/** The acting button of a check line. */
+export interface CheckAction {
+  label: "Scale power" | "Scale all";
+  operations: OperationId[];
 }
 
 /** The total's fixture line (`specs/0103` criterion 17): the count is a button that selects the
@@ -359,10 +368,18 @@ export function asTarget(value: unknown): CheckTarget | null {
   }
 }
 
+function asCheckAction(value: unknown): CheckAction | null | undefined {
+  if (value === undefined) return null;
+  if (!isObject(value) || (value.label !== "Scale power" && value.label !== "Scale all")) return undefined;
+  const operations = asList(value.operations, asId);
+  return operations === null ? undefined : { label: value.label, operations };
+}
+
 function asCheck(value: unknown): Check | null {
   if (!isObject(value)) return null;
   const count = asCount(value.count);
   const target = asTarget(value.target);
+  const action = asCheckAction(value.action);
   if (
     (value.severity !== "block" && value.severity !== "warn") ||
     typeof value.text !== "string" ||
@@ -370,7 +387,8 @@ function asCheck(value: unknown): Check | null {
     typeof value.button !== "string" ||
     typeof value.after !== "string" ||
     count === null ||
-    target === null
+    target === null ||
+    action === undefined
   ) {
     return null;
   }
@@ -382,6 +400,7 @@ function asCheck(value: unknown): Check | null {
     after: value.after,
     count,
     target,
+    action,
   };
 }
 

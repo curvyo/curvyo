@@ -3,15 +3,25 @@
 
 use crate::job_frame::FrameShape;
 use crate::job_moves::Job;
+use crate::job_write_addon::AirOut;
 use crate::job_write_frame::write_frame_grbl;
-use crate::job_write_grbl::write_grbl;
+use crate::job_write_grbl::{write_grbl, write_grbl_air};
 use crate::machine_profile::OutputFormat;
 
 /// The bytes of `job` in `format`.
 #[must_use]
 pub fn write(format: OutputFormat, job: &Job) -> Vec<u8> {
     match format {
-        OutputFormat::Grbl => write_grbl(job),
+        OutputFormat::Grbl | OutputFormat::GrblHal => write_grbl(job),
+    }
+}
+
+/// The bytes of `job` in `format` with the Air pump's flow written as `air` says, not as the
+/// job's own [`Job::air`] (Send, `specs/qg91-machine-heads` adrs H15).
+#[must_use]
+pub fn write_with_air(format: OutputFormat, job: &Job, air: Option<&AirOut>) -> Vec<u8> {
+    match format {
+        OutputFormat::Grbl | OutputFormat::GrblHal => write_grbl_air(job, air),
     }
 }
 
@@ -20,7 +30,7 @@ pub fn write(format: OutputFormat, job: &Job) -> Vec<u8> {
 #[must_use]
 pub fn write_frame(format: OutputFormat, job: &Job, shape: FrameShape) -> Option<Vec<u8>> {
     match format {
-        OutputFormat::Grbl => write_frame_grbl(job, shape),
+        OutputFormat::Grbl | OutputFormat::GrblHal => write_frame_grbl(job, shape),
     }
 }
 
@@ -29,6 +39,7 @@ pub fn write_frame(format: OutputFormat, job: &Job, shape: FrameShape) -> Option
 pub const fn name(format: OutputFormat) -> &'static str {
     match format {
         OutputFormat::Grbl => "GRBL",
+        OutputFormat::GrblHal => "grblHAL",
     }
 }
 
@@ -36,7 +47,7 @@ pub const fn name(format: OutputFormat) -> &'static str {
 #[must_use]
 pub const fn extension(format: OutputFormat) -> &'static str {
     match format {
-        OutputFormat::Grbl => "gcode",
+        OutputFormat::Grbl | OutputFormat::GrblHal => "gcode",
     }
 }
 
@@ -45,6 +56,7 @@ pub const fn extension(format: OutputFormat) -> &'static str {
 pub const fn file_type(format: OutputFormat) -> &'static str {
     match format {
         OutputFormat::Grbl => "GRBL G-code",
+        OutputFormat::GrblHal => "grblHAL G-code",
     }
 }
 

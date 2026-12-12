@@ -266,7 +266,7 @@ impl Machine {
             | Message::Jog { .. }
             | Message::GoToPoint { .. }
             | Message::Pause
-            | Message::Resume => {
+            | Message::Resume { .. } => {
                 Self::error(out, ErrorCode::WrongState, words);
                 true
             }

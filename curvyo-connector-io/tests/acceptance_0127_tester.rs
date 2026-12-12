@@ -1596,7 +1596,7 @@ fn g10_g11_pause_only_after_hold0_with_laser_off_then_resume() {
         assert_eq!(l1, l2, "lines advance while Paused");
         assert!(l1 >= line_before);
         // resume
-        r.send(Message::Resume);
+        r.send(Message::Resume { skip_addons: false });
         assert!(
             r.wait_state(5.0, |s| matches!(s, State::Running)).is_some(),
             "no Running after resume"

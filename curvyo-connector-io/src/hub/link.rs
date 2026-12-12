@@ -64,6 +64,7 @@ impl Hub {
             self.apply(inner, Event::Clock(at), now, &mut Vec::new());
         }
         inner.service_checkpoint(at);
+        self.addons_turn(inner, now);
         let Some(notice) = advance.close else {
             return false;
         };

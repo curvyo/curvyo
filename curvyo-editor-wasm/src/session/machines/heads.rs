@@ -19,6 +19,8 @@ pub struct HeadView {
     pub power: String,
     /// The max feed in mm/min, empty for the machine's.
     pub max_feed: String,
+    /// The spot size in mm ("0.08"), empty for none (`specs/qg91-machine-heads` criterion 26).
+    pub spot: String,
 }
 
 /// The Heads section of a maker's laser machine.
@@ -45,12 +47,16 @@ pub(super) fn heads_view(heads: &[Head], max_feed: u32) -> HeadsView {
                 max_feed: head
                     .max_feed
                     .map_or_else(String::new, |f| f.get().to_string()),
+                spot: head
+                    .spot
+                    .map_or_else(String::new, |s| super::number(s.mm())),
             })
             .collect(),
     }
 }
 
-/// "40 W · 18,000 mm/min": what a head sets, an empty value left out (ux-notes 2.1).
+/// "40 W · 18,000 mm/min · 0.08 mm": what a head sets, an empty value left out (ux-notes 2.1,
+/// 13.2).
 fn pick_detail(head: &Head) -> String {
     let power = head
         .optical_power
@@ -58,7 +64,8 @@ fn pick_detail(head: &Head) -> String {
     let feed = head
         .max_feed
         .map(|f| format!("{} mm/min", grouped(u64::from(f.get()))));
-    [power, feed]
+    let spot = head.spot.map(|s| format!("{} mm", super::number(s.mm())));
+    [power, feed, spot]
         .into_iter()
         .flatten()
         .collect::<Vec<_>>()
@@ -80,7 +87,8 @@ fn typed_optional(text: &str, refusal: HeadError) -> Result<Option<f64>, HeadErr
 }
 
 /// The heads `heads` with the edit `key` applied: `head_add` appends a head whose id is `text`,
-/// `head.<i>.delete` removes head `i`, and `head.<i>.name`, `.power`, `.feed` set it from `text`.
+/// `head.<i>.delete` removes head `i`, and `head.<i>.name`, `.power`, `.feed`, `.spot` set it from
+/// `text`.
 /// `None` for a key of another field.
 pub(super) fn edit_heads(
     heads: &mut Vec<Head>,
@@ -104,6 +112,7 @@ pub(super) fn edit_heads(
         "name" => heads[index].set_name(text),
         "power" => typed_optional(text, HeadError::Power).and_then(|n| heads[index].set_power(n)),
         "feed" => typed_optional(text, HeadError::Feed).and_then(|n| heads[index].set_feed(n)),
+        "spot" => typed_optional(text, HeadError::Spot).and_then(|n| heads[index].set_spot(n)),
         "delete" => {
             heads.remove(index);
             Ok(())

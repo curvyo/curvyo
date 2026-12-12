@@ -88,7 +88,7 @@ fn all_messages() -> Vec<Message> {
         chunk(j1(), 0, "G0\n"),
         Message::Start { job_id: j1() },
         Message::Pause,
-        Message::Resume,
+        Message::Resume { skip_addons: false },
         Message::Stop,
         Message::Welcome {
             connector_name: "shop".into(),
@@ -122,6 +122,7 @@ fn all_messages() -> Vec<Message> {
             frame_id: None,
             target: None,
             tool_change: None,
+            addon_failure: None,
         },
         Message::Error {
             code: ErrorCode::Malformed,
@@ -326,7 +327,10 @@ fn p2_fixed_encoding_per_message() {
     let cases: Vec<(Message, Value)> = vec![
         (Message::GetStatus, json!({"type": "GetStatus"})),
         (Message::Pause, json!({"type": "Pause"})),
-        (Message::Resume, json!({"type": "Resume"})),
+        (
+            Message::Resume { skip_addons: false },
+            json!({"type": "Resume"}),
+        ),
         (Message::Stop, json!({"type": "Stop"})),
         (
             Message::Start { job_id: j1() },
@@ -436,6 +440,7 @@ fn p3_status_nulls_are_present() {
         frame_id: None,
         target: None,
         tool_change: None,
+        addon_failure: None,
     })
     .unwrap();
     let v: Value = serde_json::from_str(&text).unwrap();
@@ -471,6 +476,7 @@ fn p3_status_with_job_and_position_round_trips() {
         frame_id: None,
         target: None,
         tool_change: None,
+        addon_failure: None,
     };
     let text = encode(&msg).unwrap();
     assert_eq!(decode(&text).unwrap(), msg);
@@ -962,7 +968,7 @@ fn p16_listed_transitions_walk() {
     assert_eq!(f.state(), State::Paused);
     assert!(out.commands.contains(&ControllerCommand::Pause));
 
-    let out = f.send(Message::Resume);
+    let out = f.send(Message::Resume { skip_addons: false });
     assert_eq!(f.state(), State::Running);
     assert!(out.commands.contains(&ControllerCommand::Resume));
 
@@ -1079,7 +1085,9 @@ fn p16_unlisted_pairs_leave_state_unchanged() {
             Event::Message(Message::Start { job_id: j1() }, Peer::host())
         }),
         ("Pause", || Event::Message(Message::Pause, Peer::host())),
-        ("Resume", || Event::Message(Message::Resume, Peer::host())),
+        ("Resume", || {
+            Event::Message(Message::Resume { skip_addons: false }, Peer::host())
+        }),
         ("JobFinished", || Event::JobFinished { elapsed_ms: 1 }),
         ("JobFailed", || Event::JobFailed { elapsed_ms: 1 }),
         ("LocalStartPressed", || Event::LocalStartPressed),
@@ -1158,7 +1166,7 @@ fn p17_pause_while_paused_and_resume_while_running_are_noops() {
     assert!(!has_error(&out));
 
     let mut f = in_state(State::Running, "G0\n");
-    let out = f.send(Message::Resume);
+    let out = f.send(Message::Resume { skip_addons: false });
     assert_eq!(f.state(), State::Running);
     assert!(!has_error(&out));
 }

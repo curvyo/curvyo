@@ -17,7 +17,7 @@ impl Machine {
                     }
                 }
             }
-            (Message::Resume, State::Paused) => {
+            (Message::Resume { .. }, State::Paused) => {
                 if !self.stop_pending {
                     out.commands.push(ControllerCommand::Resume);
                     if !self.confirm {
@@ -25,7 +25,9 @@ impl Machine {
                     }
                 }
             }
-            (Message::Resume, State::Running) if self.pause_pending && !self.stop_pending => {
+            (Message::Resume { .. }, State::Running)
+                if self.pause_pending && !self.stop_pending =>
+            {
                 // Only cancels the pending pause: the job never stood still (`specs/0133` P3).
                 self.pause_pending = false;
                 out.messages.push(self.status());
@@ -77,7 +79,7 @@ impl Machine {
             }
             (Message::Stop, _)
             | (Message::Pause, State::Paused)
-            | (Message::Resume, State::Running) => {}
+            | (Message::Resume { .. }, State::Running) => {}
             _ => Self::wrong_state(out),
         }
     }

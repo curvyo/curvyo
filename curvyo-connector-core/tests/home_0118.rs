@@ -104,6 +104,7 @@ fn m1_home_and_homing_match_their_golden_files() {
                 frame_id: None,
                 target: None,
                 tool_change: None,
+                addon_failure: None,
             },
         ),
         (
@@ -124,6 +125,7 @@ fn m1_home_and_homing_match_their_golden_files() {
                 frame_id: None,
                 target: None,
                 tool_change: None,
+                addon_failure: None,
             },
         ),
     ];
@@ -348,7 +350,7 @@ fn m3_while_homing_jobs_and_job_controls_are_refused_and_home_unlock_write_nothi
     for message in [
         Message::Start { job_id: job_id() },
         Message::Pause,
-        Message::Resume,
+        Message::Resume { skip_addons: false },
     ] {
         let out = app(&mut m, message.clone());
         assert!(wrong_state(&out).is_some(), "{message:?}");

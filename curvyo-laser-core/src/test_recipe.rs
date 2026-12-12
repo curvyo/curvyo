@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use curvyo_document_core::Length;
 
+use crate::head_spot::{SpotSize, grid_interval_range};
 use crate::machine_profile::FeedRate;
 use crate::material::{SetKind, SetNumbers};
 use crate::operation_image_options::Dither;
@@ -85,8 +86,11 @@ impl Axis {
         ParamValue::new(self.param, (min + offset) as u32)
     }
 
-    fn defaulted(param: Param, count: u8, max_feed: FeedRate) -> Self {
-        let (min, max) = param.axis_default(max_feed);
+    fn defaulted(param: Param, count: u8, defaults: &RecipeDefaults) -> Self {
+        let (min, max) = match (param, defaults.spot) {
+            (Param::Interval, Some(spot)) => grid_interval_range(spot),
+            _ => param.axis_default(defaults.max_feed),
+        };
         Self {
             param,
             min,
@@ -103,6 +107,9 @@ pub struct RecipeDefaults {
     pub max_feed: FeedRate,
     /// The picked material's set for the page's laser of the grid's kind, if any.
     pub set: Option<SetNumbers>,
+    /// The spot size of the page's active head, if any: an Interval axis spans half to twice it
+    /// (`specs/qg91-machine-heads` criterion 29).
+    pub spot: Option<SpotSize>,
 }
 
 /// The fields of the bar a maker types into (UX 4.1).
@@ -152,8 +159,8 @@ impl TestRecipe {
     pub fn new(defaults: &RecipeDefaults) -> Self {
         let mut recipe = Self {
             kind: SetKind::Cut,
-            columns: Axis::defaulted(Param::Power, DEFAULT_COUNT, defaults.max_feed),
-            rows: Axis::defaulted(Param::Speed, DEFAULT_COUNT, defaults.max_feed),
+            columns: Axis::defaulted(Param::Power, DEFAULT_COUNT, defaults),
+            rows: Axis::defaulted(Param::Speed, DEFAULT_COUNT, defaults),
             fixed: BTreeMap::new(),
             cell: Length::from_mm(DEFAULT_CELL),
             crosshatch: false,
@@ -323,7 +330,7 @@ impl TestRecipe {
             return next;
         }
         let count = self.axis(side).count;
-        *next.axis_mut(side) = Axis::defaulted(param, count, defaults.max_feed);
+        *next.axis_mut(side) = Axis::defaulted(param, count, defaults);
         next.fill_fixed(defaults);
         next
     }
@@ -341,7 +348,7 @@ impl TestRecipe {
                 let free = Param::of_kind(kind).find(|p| !taken.contains(p));
                 if let Some(free) = free {
                     let count = next.axis(side).count;
-                    *next.axis_mut(side) = Axis::defaulted(free, count, defaults.max_feed);
+                    *next.axis_mut(side) = Axis::defaulted(free, count, defaults);
                 }
             }
         }
@@ -368,7 +375,7 @@ impl TestRecipe {
                     let taken = [next.columns.param, next.rows.param];
                     if let Some(free) = Param::of_kind(next.kind).find(|p| !taken.contains(p)) {
                         let count = next.axis(side).count;
-                        *next.axis_mut(side) = Axis::defaulted(free, count, defaults.max_feed);
+                        *next.axis_mut(side) = Axis::defaulted(free, count, defaults);
                     }
                 }
             }

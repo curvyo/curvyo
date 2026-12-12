@@ -110,6 +110,7 @@ mod tests {
         let defaults = RecipeDefaults {
             max_feed: FeedRate::new(6000).unwrap(),
             set: None,
+            spot: None,
         };
         let image = TestRecipe::new(&defaults)
             .with_kind(SetKind::Image, &defaults)
@@ -126,6 +127,7 @@ mod tests {
         let recipe = TestRecipe::new(&RecipeDefaults {
             max_feed: FeedRate::new(6000).unwrap(),
             set: None,
+            spot: None,
         });
         let mut recipes = BTreeMap::new();
         for n in 0..100_u8 {

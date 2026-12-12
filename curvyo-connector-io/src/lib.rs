@@ -22,6 +22,7 @@ pub mod frames;
 pub mod gpgl;
 pub mod grbl;
 pub mod hex;
+pub mod hooks;
 pub mod hpgl;
 pub mod hub;
 pub mod hub_log;

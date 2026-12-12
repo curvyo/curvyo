@@ -76,25 +76,42 @@ impl OriginCorner {
     }
 }
 
-/// The file format the machine reads (ADR 0065 §3): a closed list, GRBL its one value in `0029`.
-/// A new value is a format change (profile record and project `format_version`).
+/// The file format the machine reads (ADR 0065 §3): a closed list, GRBL in `0029`, grblHAL with
+/// record 11 and project 111 (`specs/qg91-machine-heads` adrs H14). A new value is a format change
+/// (profile record and project `format_version`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum OutputFormat {
     /// GRBL G-code.
     #[default]
     Grbl,
+    /// grblHAL G-code: GRBL's, plus `M67` analog outputs.
+    GrblHal,
 }
 
 impl OutputFormat {
     /// Every format this build writes, in the order of the Machine block's pick.
-    pub const ALL: &'static [Self] = &[Self::Grbl];
+    pub const ALL: &'static [Self] = &[Self::Grbl, Self::GrblHal];
 
-    /// The stored spelling (`grbl`).
+    /// The stored spelling (`grbl`, `grblhal`).
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Grbl => "grbl",
+            Self::GrblHal => "grblhal",
         }
+    }
+
+    /// Whether a real machine has run this dialect's files (grblHAL's `M67` scale is unverified,
+    /// adrs H16).
+    #[must_use]
+    pub const fn hardware_tested(self) -> bool {
+        matches!(self, Self::Grbl)
+    }
+
+    /// Whether the firmware has analog outputs (`M67`, adrs H14).
+    #[must_use]
+    pub const fn has_analog_output(self) -> bool {
+        matches!(self, Self::GrblHal)
     }
 
     /// The format a stored spelling names, `None` for a spelling this build does not know.
@@ -293,6 +310,8 @@ pub struct ProfileValues {
     /// The exchangeable heads, at most 16, the first the default (record format 10,
     /// `specs/qg91-machine-heads`); empty is today's behaviour.
     pub heads: Vec<crate::machine_profile_heads::Head>,
+    /// The add-ons, at most one Air pump (record format 11, adrs H13); empty is today's behaviour.
+    pub addons: Vec<crate::machine_profile_addons::Addon>,
 }
 
 impl ProfileValues {
@@ -339,6 +358,7 @@ impl Default for ProfileValues {
             acceleration_x: None,
             acceleration_y: None,
             heads: Vec::new(),
+            addons: Vec::new(),
         }
     }
 }

@@ -33,4 +33,13 @@ pub trait Controller: Send {
     ) -> Vec<Event>;
     /// Bytes read from the link since the last call, and the time since the server's start.
     fn advance(&mut self, read: &[u8], at: Duration) -> Advance;
+    /// The add-ons whose markers the next job's stream holds for (ADR gy9m R5); only a GRBL
+    /// link sees markers, every other controller ignores them.
+    fn set_addons(&mut self, _ids: Vec<String>) {}
+    /// What the running stream waits for from the hooks.
+    fn addon_wait(&self) -> Option<crate::grbl::stream::AddonWait> {
+        None
+    }
+    /// The awaited hook calls succeeded or were skipped: the stream goes on.
+    fn addon_passed(&mut self) {}
 }

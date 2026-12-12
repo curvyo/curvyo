@@ -44,7 +44,7 @@ fn run(text: &str) -> (Duration, u32) {
                 break;
             }
             holds += 1;
-            bench.app(Message::Resume);
+            bench.app(Message::Resume { skip_addons: false });
         }
         holds
     });

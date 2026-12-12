@@ -1,0 +1,4 @@
+#!/bin/sh
+# Always fails with exit 3, after a line on stderr.
+echo "pump not found" >&2
+exit 3

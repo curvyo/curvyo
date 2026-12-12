@@ -1,0 +1,12 @@
+{"format":4,"name":"a","controller":{"kind":"fake"},"addons":[{"id":"air","kind":"air-pump","flow":true,"hook":"pwm-sysfs","args":[0,0,40000]}]} -> valid
+{"format":4,"name":"a","controller":{"kind":"fake"},"addons":[{"id":"Air","kind":"air-pump","flow":true,"hook":"pwm-sysfs"}]} -> addons[0].id: "Air" is not 1 to 32 of a-z, 0-9, -
+{"format":4,"name":"a","controller":{"kind":"fake"},"addons":[{"id":"air","kind":"camera","flow":true,"hook":"pwm-sysfs"}]} -> addons[0].kind: "camera" is not air-pump
+{"format":4,"name":"a","controller":{"kind":"fake"},"addons":[{"id":"air","kind":"air-pump","flow":true,"hook":"../bin/sh"}]} -> addons[0].hook: "../bin/sh" is not a hook name
+{"format":4,"name":"a","controller":{"kind":"fake"},"addons":[{"id":"air","kind":"air-pump","flow":true,"hook":"/usr/bin/x"}]} -> addons[0].hook: "/usr/bin/x" is not a hook name
+{"format":4,"name":"a","controller":{"kind":"fake"},"addons":[{"id":"air","kind":"air-pump","flow":true,"hook":"pwm.sh"}]} -> addons[0].hook: "pwm.sh" is not a hook name
+{"format":4,"name":"a","controller":{"kind":"fake"},"addons":[{"id":"air","kind":"air-pump","flow":true,"hook":"pwm-sysfs","args":[1,2,3,4,5]}]} -> addons[0].args: at most 4 numbers
+{"format":4,"name":"a","controller":{"kind":"fake"},"addons":[{"id":"air","kind":"air-pump","flow":true,"hook":"pwm-sysfs","args":[1000001]}]} -> addons[0].args: 1000001 is not from 0 to 1,000,000
+{"format":4,"name":"a","controller":{"kind":"fake"},"addons":[{"id":"air","kind":"air-pump","flow":true,"hook":"pwm-sysfs","args":[-1]}]} -> refused
+{"format":4,"name":"a","controller":{"kind":"fake"},"addons":[{"id":"air","kind":"air-pump","flow":true,"hook":"pwm-sysfs","path":"/tmp/x"}]} -> refused
+{"format":4,"name":"a","controller":{"kind":"fake"},"addons":[{"id":"air","kind":"air-pump","flow":true,"hook":"a"},{"id":"air","kind":"air-pump","flow":true,"hook":"b"}]} -> addons[1].id: air is used twice
+{"format":4,"name":"a","controller":{"kind":"fake"},"addons":[{"id":"a","kind":"air-pump","flow":true,"hook":"a"},{"id":"b","kind":"air-pump","flow":true,"hook":"b"},{"id":"c","kind":"air-pump","flow":true,"hook":"c"}]} -> addons[2]: at most 2 add-ons

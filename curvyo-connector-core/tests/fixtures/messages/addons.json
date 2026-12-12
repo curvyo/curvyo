@@ -1,0 +1,1 @@
+{"type":"Addons","addons":[{"id":"air","kind":"air-pump","flow":true,"usable":true},{"id":"fan","kind":"air-pump","flow":false,"usable":false,"cause":"missing"}]}

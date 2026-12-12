@@ -71,6 +71,7 @@ mod tests {
         RecipeDefaults {
             max_feed: FeedRate::new(6000).unwrap(),
             set: None,
+            spot: None,
         }
     }
 

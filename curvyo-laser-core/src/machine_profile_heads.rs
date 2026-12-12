@@ -1,9 +1,10 @@
 //! The exchangeable heads of a laser machine profile, their edits and their stored shapes
-//! (`specs/qg91-machine-heads` adrs H1 to H4, criteria 1 to 3, 7, 10, 11).
+//! (`specs/qg91-machine-heads` adrs H1 to H4, H12; criteria 1 to 3, 7, 10, 11, 26, 30, 31).
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::head_spot::SpotSize;
 use crate::machine_profile::{FeedRate, ProfileValues, is_valid_name};
 
 /// The most heads one machine holds (the work areas' bound).
@@ -48,7 +49,7 @@ impl OpticalPower {
     }
 
     /// A stored power: a number that already is a whole number of tenths.
-    fn from_stored(watts: f64) -> Option<Self> {
+    pub(crate) fn from_stored(watts: f64) -> Option<Self> {
         let scaled = watts * 10.0;
         ((scaled - scaled.round()).abs() < 1e-6)
             .then(|| Self::from_watts(watts))
@@ -80,6 +81,8 @@ pub struct Head {
     pub optical_power: Option<OpticalPower>,
     /// The head's own feed limit; `None` is the machine's.
     pub max_feed: Option<FeedRate>,
+    /// The spot size; `None` is unknown, never guessed (criterion 26).
+    pub spot: Option<SpotSize>,
 }
 
 /// Why a head edit was refused; the text is the field's chip.
@@ -94,6 +97,9 @@ pub enum HeadError {
     /// The feed lies outside 1 to 24,000 mm/min.
     #[error("Max feed is 1 to 24,000 mm/min.")]
     Feed,
+    /// The spot size lies outside 0.01 to 2 mm (criterion 26).
+    #[error("Spot size is 0.01 to 2 mm.")]
+    Spot,
     /// The machine holds [`MAX_HEADS`] heads already.
     #[error("A machine has at most 16 heads.")]
     TooMany,
@@ -164,6 +170,7 @@ pub fn add_head(heads: &mut Vec<Head>, id: String) -> Result<(), HeadError> {
         name: format!("Head {number}"),
         optical_power: None,
         max_feed: None,
+        spot: None,
     });
     Ok(())
 }
@@ -201,6 +208,15 @@ pub(crate) struct HeadJson {
     optical_power_w: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     max_feed_mm_per_min: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    spot_mm: Option<f64>,
+}
+
+impl HeadJson {
+    /// Whether the head stores a spot size (record format 11 and later).
+    pub(crate) const fn has_spot(&self) -> bool {
+        self.spot_mm.is_some()
+    }
 }
 
 /// The stored shape of `heads`.
@@ -212,6 +228,7 @@ pub(crate) fn write_heads(heads: &[Head]) -> Vec<HeadJson> {
             name: head.name.clone(),
             optical_power_w: head.optical_power.map(OpticalPower::watts),
             max_feed_mm_per_min: head.max_feed.map(|feed| u64::from(feed.get())),
+            spot_mm: head.spot.map(SpotSize::mm),
         })
         .collect()
 }
@@ -245,11 +262,16 @@ fn strict_head(json: HeadJson) -> Option<Head> {
         None => None,
         Some(feed) => Some(FeedRate::new(feed)?),
     };
+    let spot = match json.spot_mm {
+        None => None,
+        Some(mm) => Some(SpotSize::from_stored(mm)?),
+    };
     Some(Head {
         id: json.id,
         name: json.name,
         optical_power,
         max_feed,
+        spot,
     })
 }
 
@@ -282,13 +304,19 @@ pub(crate) fn read_heads_lenient(stored: &Value) -> (Vec<Head>, usize) {
             .and_then(OpticalPower::from_stored);
         let feed = entry.get("max_feed_mm_per_min");
         let max_feed = feed.and_then(Value::as_u64).and_then(FeedRate::new);
+        let stored_spot = entry.get("spot_mm");
+        let spot = stored_spot
+            .and_then(Value::as_f64)
+            .and_then(SpotSize::from_stored);
         damaged += usize::from(power.is_some() && optical_power.is_none())
-            + usize::from(feed.is_some() && max_feed.is_none());
+            + usize::from(feed.is_some() && max_feed.is_none())
+            + usize::from(stored_spot.is_some() && spot.is_none());
         heads.push(Head {
             id: id.to_owned(),
             name: name.to_owned(),
             optical_power,
             max_feed,
+            spot,
         });
     }
     damaged += usize::from(list.len() > MAX_HEADS);
@@ -312,6 +340,7 @@ mod tests {
             name: format!("Head {n}"),
             optical_power: None,
             max_feed: feed.and_then(FeedRate::new),
+            spot: None,
         }
     }
 

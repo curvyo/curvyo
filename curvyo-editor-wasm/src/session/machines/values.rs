@@ -37,13 +37,32 @@ fn work_side(area: DocumentSize, side: &str, text: &str) -> Result<DocumentSize,
     })
 }
 
+/// The head, add-on and Output edits of a laser's values (`specs/qg91-machine-heads`; Output is
+/// GRBL or grblHAL, adrs H14); `None` for another key.
+fn edit_equipment(
+    v: &mut curvyo_laser_core::ProfileValues,
+    key: &str,
+    text: &str,
+) -> Option<Result<(), String>> {
+    if let Some(edit) = super::heads::edit_heads(&mut v.heads, key, text) {
+        return Some(edit);
+    }
+    if let Some(edit) = super::addons::edit_addons(&mut v.addons, key, text) {
+        return Some(edit);
+    }
+    (key == "output").then(|| {
+        v.output_format = curvyo_laser_core::OutputFormat::parse(text).ok_or_else(String::new)?;
+        Ok(())
+    })
+}
+
 /// The laser record `p` with `key` set from `text`, and the notice of a clamped value.
 pub(super) fn edit_laser(
     mut p: MachineProfile,
     key: &str,
     text: &str,
 ) -> Result<(MachineProfile, Option<String>), String> {
-    if let Some(edit) = super::heads::edit_heads(&mut p.values.heads, key, text) {
+    if let Some(edit) = edit_equipment(&mut p.values, key, text) {
         edit?;
         return Ok((p, None));
     }
@@ -86,6 +105,7 @@ pub(super) fn edit_laser(
             v.air_assist = text == "on";
             None
         }
+
         "focus_pulse" => {
             v.focus_pulse.on = text == "on";
             None

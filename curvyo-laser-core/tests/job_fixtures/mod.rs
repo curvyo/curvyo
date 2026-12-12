@@ -457,6 +457,7 @@ pub fn material(id: &str, name: &str, sets: &[(SetKind, f64, u32, u8)]) -> Mater
                             .then(|| Interval::from_mm(0.1).unwrap()),
                     },
                     source: SetSource::Typed,
+                    set_for_w: None,
                 },
             )
         })

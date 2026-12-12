@@ -464,7 +464,7 @@ fn while_framing_start_home_jog_pause_resume_and_new_jobs_are_refused() {
             Message::Start { job_id: job_id() },
             Message::Home,
             Message::Pause,
-            Message::Resume,
+            Message::Resume { skip_addons: false },
             Message::Jog {
                 axis: curvyo_connector_core::JogAxis::X,
                 direction: curvyo_connector_core::JogDirection::Plus,

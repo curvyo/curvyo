@@ -6,7 +6,7 @@ use crate::message::{ErrorCode, Message};
 pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
 
 /// Every `type` of protocol version 0, to tell "unknown type" from "malformed".
-const KNOWN_TYPES: [&str; 52] = [
+const KNOWN_TYPES: [&str; 54] = [
     "Hello",
     "Pair",
     "Auth",
@@ -59,6 +59,8 @@ const KNOWN_TYPES: [&str; 52] = [
     "RemoveServiceTask",
     "MarkServiceDone",
     "ServiceTasks",
+    "GetAddons",
+    "Addons",
 ];
 
 /// Why a frame could not be decoded or a message not encoded.

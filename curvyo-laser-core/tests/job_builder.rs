@@ -198,6 +198,7 @@ fn the_estimate_adds_the_ramps_to_burn_over_feed_and_travel_over_the_maximum_fee
             },
             z: None,
             air: false,
+            flow: None,
         }],
         moves: vec![
             burn(100_000),
@@ -209,6 +210,7 @@ fn the_estimate_adds_the_ramps_to_burn_over_feed_and_travel_over_the_maximum_fee
             burn(100_000),
         ],
         sweeps: Vec::new(),
+        air: None,
     };
     let timeline = Timeline::of(&job);
     // `specs/0174` criterion 21: every move here reverses, so each runs from rest to rest at
@@ -813,7 +815,10 @@ fn the_summary_count_lines_are_checks() {
 #[test]
 fn an_unknown_format_is_never_guessed() {
     // Only GRBL exists; every format is listed once and writes something for a job.
-    assert_eq!(OutputFormat::ALL, [OutputFormat::Grbl]);
+    assert_eq!(
+        OutputFormat::ALL,
+        [OutputFormat::Grbl, OutputFormat::GrblHal]
+    );
     assert_eq!(OutputFormat::parse("marlin"), None);
     assert_eq!(OutputFormat::parse("grbl"), Some(OutputFormat::Grbl));
 }

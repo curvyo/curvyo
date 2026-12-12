@@ -66,8 +66,8 @@ fn c11_a_build_that_does_not_know_the_format_skips_and_never_overwrites() {
     // What a build one record format older sees of this build's record: a format number above
     // its own. Modelled with the one after this build's: it is `Newer`, never read, never shown.
     let text = with_heads(20);
-    assert!(text.contains("\"format_version\": 10"));
-    let beyond = text.replacen("\"format_version\": 10", "\"format_version\": 11", 1);
+    assert!(text.contains("\"format_version\": 11"));
+    let beyond = text.replacen("\"format_version\": 11", "\"format_version\": 12", 1);
     assert_eq!(
         read_record(&record_file_name(ID), &beyond),
         Err(RecordError::Newer)
@@ -90,7 +90,7 @@ fn c11_a_build_that_does_not_know_the_format_skips_and_never_overwrites() {
 /// keys); this build refuses a format-9 record that carries it, so a half-way record is damaged.
 #[test]
 fn c11_a_format_9_record_with_heads_is_damaged_not_read() {
-    let nine = with_heads(20).replacen("\"format_version\": 10", "\"format_version\": 9", 1);
+    let nine = with_heads(20).replacen("\"format_version\": 11", "\"format_version\": 9", 1);
     assert_eq!(
         read_record(&record_file_name(ID), &nine),
         Err(RecordError::Damaged)

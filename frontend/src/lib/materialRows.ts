@@ -231,7 +231,8 @@ export function setFields(kind: SetKind): SetField[] {
 
 /** The set heading's accessible name: "Cut set of Diode 20 W, Test K7Q2M". */
 export function setHeadingName(set: MaterialSet, laserName: string): string {
-  return `${KIND_WORD[set.kind]} set of ${laserName}, ${set.source}`;
+  const watts = set.forWatts === undefined ? "" : `, ${set.forWatts}`;
+  return `${KIND_WORD[set.kind]} set of ${laserName}, ${set.source}${watts}`;
 }
 
 /** The longest material name (UX 7.2). */
