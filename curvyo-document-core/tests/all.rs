@@ -417,6 +417,8 @@ mod snapping_fixtures;
 mod snapping_format;
 #[path = "snapping_zones.rs"]
 mod snapping_zones;
+#[path = "spike_future_file.rs"]
+mod spike_future_file;
 #[path = "spiro_placement_0110.rs"]
 mod spiro_placement_0110;
 #[path = "stack_machine_log.rs"]
@@ -475,8 +477,6 @@ mod workspace_disk_plan_0095;
 mod workspace_list_0095;
 #[path = "workspace_share_0095.rs"]
 mod workspace_share_0095;
-#[path = "spike_future_file.rs"]
-mod spike_future_file;
 
 /// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
 /// or as a `[[test]]` of `Cargo.toml`.
