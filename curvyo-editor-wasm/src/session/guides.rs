@@ -38,7 +38,7 @@ impl From<OpenError> for TemplateError {
         match error {
             OpenError::NotAProject => Self::NotAProject,
             OpenError::Damaged => Self::Damaged,
-            OpenError::FormatTooNew { .. } => Self::TooNew,
+            OpenError::FormatTooNew { .. } | OpenError::FeatureRequired { .. } => Self::TooNew,
         }
     }
 }

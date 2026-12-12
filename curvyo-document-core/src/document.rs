@@ -1225,6 +1225,10 @@ impl DocumentVersion {
 /// `stroke_thread` and `fill_thread` (`thread_link.rs`, ADR 92ty): atomic maps with `maker`, `code`,
 /// `name`, `palette` and `rgb`, in effect only while the paint is Solid with that RGB; a damaged
 /// value reads as no link. Goldens: `thread_link_v110.curvyo`, `palette_copies_v110.curvyo`.
+///
+/// **Frozen at 110 (ADR dqvc, 2026-12-12): no story raises this number any more.** New content in the file is
+/// a feature with a level in `features.rs` (`docs/guides/format-features.md`); the notes above are the history
+/// of the baseline.
 pub const CURRENT_FORMAT_VERSION: u32 = 110;
 
 /// How many decoded container values a document's Loro state keeps for reads (Loro's default is
@@ -1325,6 +1329,8 @@ pub struct Document {
     pub(crate) share: std::cell::RefCell<Option<crate::container_share::WorkspaceShareRecord>>,
     /// The file held the share members of a document shared on its own (ADR 0044 decision 3).
     pub(crate) legacy_share: std::cell::Cell<bool>,
+    /// What the opened file carried that this build does not interpret (ADR dqvc decision 9).
+    pub(crate) passthrough: std::cell::RefCell<crate::container_passthrough::Passthrough>,
     /// Whether a live collaboration link is attached; shared history is never wiped (ADR 0053).
     pub(crate) live_share: std::cell::Cell<bool>,
     /// A copy of the log that remote updates are tried on before the document takes them
@@ -1407,6 +1413,7 @@ impl Document {
             assets: std::cell::RefCell::default(),
             share: std::cell::RefCell::default(),
             legacy_share: std::cell::Cell::default(),
+            passthrough: std::cell::RefCell::default(),
             live_share: std::cell::Cell::default(),
             import_trial: std::cell::RefCell::default(),
         }
@@ -1481,6 +1488,7 @@ impl Document {
             assets: std::cell::RefCell::default(),
             share: std::cell::RefCell::default(),
             legacy_share: std::cell::Cell::default(),
+            passthrough: std::cell::RefCell::default(),
             live_share: std::cell::Cell::default(),
             import_trial: std::cell::RefCell::default(),
         };
@@ -1500,6 +1508,11 @@ impl Document {
     /// no size, or damaged by hand, opens at A4 instead of being refused,
     /// and stays as it is until the maker resizes.
     #[must_use]
+    pub fn read_only_notice(&self) -> Option<crate::ReadOnlyNotice> {
+        self.passthrough.borrow().notice.clone()
+    }
+
+    /// The size of the page area, in millimetres.
     pub fn size(&self) -> DocumentSize {
         let pages = self.pages();
         pages

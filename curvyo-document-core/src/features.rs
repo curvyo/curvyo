@@ -1,0 +1,224 @@
+//! The registry of project file features and the rule an open applies to a file's feature list
+//! (ADR dqvc): which content beyond the baseline a file may carry, and at which level.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::document::Document;
+use crate::error::OpenError;
+
+/// What an older build does with a feature it does not know (ADR dqvc decision 3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    /// Ignored on read, kept on save; the file stays fully editable.
+    Optional,
+    /// Opens and shows, saving is switched off.
+    Readonly,
+    /// Refused, naming the feature.
+    Required,
+}
+
+/// One feature of the registry. A key written without an entry here fails the registry test.
+pub struct Feature {
+    /// The stable name, `<area>.<thing>` (never reused for a changed meaning).
+    pub name: &'static str,
+    /// How many times the feature's own format changed (1 at the start).
+    pub v: u32,
+    /// What a build that does not know this version does.
+    pub level: Level,
+    /// The first release that has this version, named in the refusal.
+    pub since: &'static str,
+    /// Whether `document` uses the feature now; the writer lists it only then.
+    pub used: fn(&Document) -> bool,
+}
+
+/// Every feature this build writes and reads. The baseline (everything up to format 110) is no
+/// feature; a story that adds content to the file adds an entry here (`docs/guides/format-features.md`).
+pub const REGISTRY: &[Feature] = &[];
+
+/// One entry of the manifest's `features` map.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FeatureEntry {
+    /// The feature's own version in this file.
+    pub v: u32,
+    /// What an older build does.
+    pub level: Level,
+    /// The first release with this version, for the message of an older build.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub since: String,
+}
+
+/// Why a file opens but cannot be saved by this build: it uses a `readonly` feature this build
+/// does not know (ADR dqvc decision 3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadOnlyNotice {
+    /// The feature's name.
+    pub feature: String,
+    /// The first release that has it, when the file says.
+    pub since: Option<String>,
+}
+
+fn known_version(registry: &[Feature], name: &str) -> u32 {
+    registry.iter().find(|f| f.name == name).map_or(0, |f| f.v)
+}
+
+/// Applies the open rule to a file's feature list: a `required` feature this build does not know
+/// (or knows at a lower version) refuses the file, a `readonly` one returns the notice, an
+/// `optional` one passes.
+///
+/// # Errors
+/// [`OpenError::FeatureRequired`] for the first unknown `required` feature in name order.
+pub(crate) fn check(
+    registry: &[Feature],
+    entries: &BTreeMap<String, FeatureEntry>,
+) -> Result<Option<ReadOnlyNotice>, OpenError> {
+    let mut notice = None;
+    for (name, entry) in entries {
+        if entry.v <= known_version(registry, name) {
+            continue;
+        }
+        let since = (!entry.since.is_empty()).then(|| entry.since.clone());
+        match entry.level {
+            Level::Optional => {}
+            Level::Readonly => {
+                notice.get_or_insert(ReadOnlyNotice {
+                    feature: name.clone(),
+                    since,
+                });
+            }
+            Level::Required => {
+                return Err(OpenError::FeatureRequired {
+                    feature: name.clone(),
+                    since,
+                });
+            }
+        }
+    }
+    Ok(notice)
+}
+
+/// The feature list a save writes: the features `document` uses, plus every entry of the opened
+/// file this build does not know (or knows at a lower version), which it cannot judge and so
+/// never drops (ADR dqvc decision 9).
+pub(crate) fn written(
+    registry: &[Feature],
+    document: &Document,
+    kept: &BTreeMap<String, FeatureEntry>,
+) -> BTreeMap<String, FeatureEntry> {
+    let mut out: BTreeMap<String, FeatureEntry> = kept
+        .iter()
+        .filter(|(name, entry)| entry.v > known_version(registry, name))
+        .map(|(name, entry)| (name.clone(), entry.clone()))
+        .collect();
+    for feature in registry {
+        if !out.contains_key(feature.name) && (feature.used)(document) {
+            out.insert(
+                feature.name.to_owned(),
+                FeatureEntry {
+                    v: feature.v,
+                    level: feature.level,
+                    since: feature.since.to_owned(),
+                },
+            );
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(v: u32, level: Level) -> FeatureEntry {
+        FeatureEntry {
+            v,
+            level,
+            since: "1.4".into(),
+        }
+    }
+
+    fn known(name: &'static str, v: u32, used: bool) -> Feature {
+        fn yes(_: &Document) -> bool {
+            true
+        }
+        fn no(_: &Document) -> bool {
+            false
+        }
+        Feature {
+            name,
+            v,
+            level: Level::Optional,
+            since: "1.0",
+            used: if used { yes } else { no },
+        }
+    }
+
+    #[test]
+    fn an_unknown_optional_feature_passes_and_a_known_one_at_its_version_too() {
+        let registry = [known("a.b", 2, false)];
+        let map = BTreeMap::from([
+            ("x.y".to_owned(), entry(1, Level::Optional)),
+            ("a.b".to_owned(), entry(2, Level::Required)),
+        ]);
+        assert_eq!(check(&registry, &map), Ok(None));
+    }
+
+    #[test]
+    fn an_unknown_readonly_feature_gives_the_notice_and_a_newer_version_of_a_known_one_too() {
+        let registry = [known("a.b", 1, false)];
+        let map = BTreeMap::from([("a.b".to_owned(), entry(2, Level::Readonly))]);
+        assert_eq!(
+            check(&registry, &map),
+            Ok(Some(ReadOnlyNotice {
+                feature: "a.b".into(),
+                since: Some("1.4".into())
+            }))
+        );
+    }
+
+    #[test]
+    fn an_unknown_required_feature_refuses_and_names_it() {
+        let map = BTreeMap::from([
+            ("a.b".to_owned(), entry(1, Level::Readonly)),
+            ("c.d".to_owned(), entry(1, Level::Required)),
+        ]);
+        assert_eq!(
+            check(&[], &map),
+            Err(OpenError::FeatureRequired {
+                feature: "c.d".into(),
+                since: Some("1.4".into())
+            })
+        );
+    }
+
+    #[test]
+    fn a_save_lists_the_used_features_and_keeps_what_it_cannot_judge() {
+        let registry = [known("a.used", 1, true), known("a.unused", 1, false)];
+        let kept = BTreeMap::from([
+            ("x.future".to_owned(), entry(3, Level::Optional)),
+            ("a.unused".to_owned(), entry(1, Level::Optional)),
+        ]);
+        let out = written(&registry, &Document::new(1), &kept);
+        let names: Vec<_> = out.keys().map(String::as_str).collect();
+        // The unused known feature is dropped (this build can see it is unused); the unknown one stays.
+        assert_eq!(names, ["a.used", "x.future"]);
+        assert_eq!(out["x.future"], entry(3, Level::Optional));
+    }
+
+    /// The registry's own invariants: names are unique and shaped `<area>.<thing>`, versions start at 1.
+    #[test]
+    fn the_registry_is_well_formed() {
+        let mut seen = std::collections::BTreeSet::new();
+        for f in REGISTRY {
+            assert!(seen.insert(f.name), "duplicate feature {}", f.name);
+            assert!(
+                f.name
+                    .split_once('.')
+                    .is_some_and(|(a, b)| !a.is_empty() && !b.is_empty())
+            );
+            assert!(f.v >= 1 && !f.since.is_empty());
+        }
+    }
+}

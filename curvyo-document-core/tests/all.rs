@@ -261,6 +261,8 @@ mod fixtures_format;
 mod focus_pulse_format;
 #[path = "font_assets.rs"]
 mod font_assets;
+#[path = "format_features_dqvc.rs"]
+mod format_features_dqvc;
 #[path = "format_library.rs"]
 mod format_library;
 #[path = "fragment_group.rs"]
@@ -421,8 +423,6 @@ mod snapping_fixtures;
 mod snapping_format;
 #[path = "snapping_zones.rs"]
 mod snapping_zones;
-#[path = "spike_future_file.rs"]
-mod spike_future_file;
 #[path = "spiro_placement_0110.rs"]
 mod spiro_placement_0110;
 #[path = "stack_machine_log.rs"]

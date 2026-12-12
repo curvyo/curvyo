@@ -81,6 +81,7 @@ pub fn check_recovery_copy(bytes: &[u8]) -> Result<(), OpenError> {
             supported: CURRENT_LORO_SNAPSHOT_VERSION,
         });
     }
+    crate::features::check(crate::features::REGISTRY, &manifest.features)?;
     for member in ["document.loro", "document.json"] {
         archive.by_name(member).map_err(|_| OpenError::Damaged)?;
     }

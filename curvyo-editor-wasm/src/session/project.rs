@@ -21,6 +21,13 @@ impl Session {
     /// # Errors
     /// See [`curvyo_document_core::pack`].
     pub fn pack_for_save(&mut self) -> Result<Vec<u8>, SaveError> {
+        // A file that uses a read-only feature of a newer build is not touched by a save at all,
+        // not even by the reserved commits below (ADR dqvc decision 3).
+        if let Some(notice) = self.document.read_only_notice() {
+            return Err(SaveError::ReadOnlyNewer {
+                feature: notice.feature,
+            });
+        }
         // The stored numbers beside material links follow the library (`specs/0028` Frage 187
         // C): a reserved commit, no step, before the version is taken.
         self.refresh_material_numbers_for_save();

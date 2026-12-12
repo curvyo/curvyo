@@ -21,6 +21,9 @@ pub const fn map_open_error(error: &OpenError) -> &'static str {
         OpenError::FormatTooNew { .. } => {
             "This file was saved by a newer version of Curvyo. Update the app to open it."
         }
+        OpenError::FeatureRequired { .. } => {
+            "This file uses a feature of a newer version of Curvyo. Update the app to open it."
+        }
     }
 }
 
@@ -43,6 +46,15 @@ mod map_open_error_tests {
             map_open_error(&OpenError::Damaged),
             "This file is damaged and can't be read."
         );
+    }
+
+    #[test]
+    fn a_required_feature_says_to_update() {
+        let error = OpenError::FeatureRequired {
+            feature: "a.b".into(),
+            since: None,
+        };
+        assert!(map_open_error(&error).contains("Update the app"));
     }
 
     #[test]
