@@ -167,6 +167,31 @@ fn c46_hooks_dir_files_and_the_state_directory() {
     }
 }
 
+/// ADR gy9m R1 and R2 (architect review): a name that is a path never resolves, even past the
+/// configuration check; a link into a writable subfolder of the hooks folder is refused.
+#[test]
+fn c46_path_names_and_a_writable_subfolder_are_refused() {
+    let state = tempfile::tempdir().unwrap();
+    let hooks = hooks_dir(&["record"]);
+    let folders = HookFolders::only(hooks.path(), state.path()).unwrap();
+    for name in ["/bin/sh", "../x", "../record", "sub/record"] {
+        assert_eq!(folders.resolve(name), Err(Unusable::Missing), "{name}");
+    }
+    let sub = hooks.path().join("sub/deeper");
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::copy(fixture("record"), sub.join("record")).unwrap();
+    chmod(&sub.join("record"), 0o755);
+    chmod(&sub, 0o755);
+    chmod(&hooks.path().join("sub"), 0o755);
+    symlink(sub.join("record"), hooks.path().join("linked")).unwrap();
+    assert!(folders.resolve("linked").is_ok());
+    chmod(&hooks.path().join("sub"), 0o777);
+    assert_eq!(folders.resolve("linked"), Err(Unusable::Writable));
+    chmod(&hooks.path().join("sub"), 0o755);
+    chmod(&sub, 0o777);
+    assert_eq!(folders.resolve("linked"), Err(Unusable::Writable));
+}
+
 /// Criterion 48: no arguments, the cleared environment holds exactly the six variables (the
 /// `record` fixture writes what it got), working directory `/`.
 #[test]

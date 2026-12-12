@@ -29,6 +29,7 @@ mod item_direction;
 mod item_runs;
 mod job_file;
 mod lettering;
+mod lettering_outline;
 mod manifest;
 mod manual_stitch;
 mod op_patterns;
@@ -83,6 +84,7 @@ pub use formats::pes::pec_write::pec_colours;
 pub use guide_lines::{GuideChecks, assign_guides, is_guide};
 pub use item_direction::{AutoSide, ClosedStart, closed_start, outline_points};
 pub use job_file::{JobError, block_names, block_threads, write_job};
+pub use lettering_outline::{LETTERING_MAX_WIDTH_MM, split_letter};
 pub use manifest::{ADD_PAGE_COMMIT_LABEL, PROCESS_ID, WORD, manifest};
 pub use op_patterns::{
     FillPattern, KEY_FILL_PATTERN, KEY_MOTIF, KEY_SETT, OpPatterns, PatternMode, SettStripe,
@@ -90,7 +92,7 @@ pub use op_patterns::{
 };
 pub use operation::{KEY_THREAD, OpKind, ThreadColour};
 pub use operation_settings::{
-    EmbroiderySettings, Field, RippleDirection, StitchSide, edit_setting,
+    EmbroiderySettings, Field, LetteringTrim, RippleDirection, StitchSide, edit_setting,
 };
 pub use pattern_input::{
     FillPatternInput, PatternInput, default_spacing, flattened, motif_repeat_length, normalised,

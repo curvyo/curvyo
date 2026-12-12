@@ -389,6 +389,7 @@ function WorkAreasGroup({
                 {...{ [ARM_TRASH]: keyOf(index) }}
                 aria-label={armed ? `Press again to delete ${area.name}` : `Delete ${area.name}`}
                 className={`flex size-7 shrink-0 items-center justify-center rounded-[5px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:size-9 ${armed ? "bg-[var(--destructive)] text-white" : "text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)]"}`}
+                tabIndex={-1}
                 onClick={() =>
                   arm.press(keyOf(index), `Press again to delete ${area.name}.`, () => {
                     workbenches.machines.set(row.id, `area.${index}.delete`, "");

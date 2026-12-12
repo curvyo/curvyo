@@ -153,7 +153,10 @@ export function OutputGroup({
             checks={view.checks}
             onPress={press}
             onAction={(check) =>
-              check.action !== null && api.scalePower(check.action.operations, check.action.label === "Scale all")
+              check.action !== null &&
+              (check.action.label === "Add Lettering"
+                ? api.addLettering()
+                : api.scalePower(check.action.operations, check.action.label === "Scale all"))
             }
             onReturnFocus={onReturnFocus}
           />

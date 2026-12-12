@@ -267,7 +267,7 @@ impl Hub {
         inner.notices.set_level(config.log_level);
         inner.machine.set_require_home(config.require_home);
         inner.mode = HubMode::Configured(Box::new(config));
-        Self::read_addons(inner);
+        self.read_addons_logged(inner, client_name);
         inner.epoch += 1;
         inner.configured_by = Some((client_name.to_owned(), peer));
         self.append_admin(inner, client_name, &AdminEvent::Configured { peer });
@@ -307,7 +307,7 @@ impl Hub {
         inner.machine.set_require_home(config.require_home);
         inner.notices.set_level(config.log_level);
         inner.mode = HubMode::Configured(Box::new(config));
-        Self::read_addons(inner);
+        self.read_addons_logged(inner, by);
         let _ = inner.notices.send(format!("Configuration changed by {by}"));
         self.append_admin(inner, by, &AdminEvent::ConfigChanged { fields });
         match controller {

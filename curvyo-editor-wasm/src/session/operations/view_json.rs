@@ -194,6 +194,8 @@ pub enum KindView {
     CrossStitch,
     /// The embroidery Tartan.
     Tartan,
+    /// The embroidery Lettering (`specs/0160` criterion 187).
+    Lettering,
     /// A CNC Profile with Side Outside.
     ProfileOutside,
     /// A CNC Profile with Side Inside.

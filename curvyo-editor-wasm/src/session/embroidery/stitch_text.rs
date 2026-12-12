@@ -20,29 +20,31 @@ pub(super) fn stitch_text(text: &TextSnapshot, face: &Face, to_page: Affine) -> 
     let letters = laid
         .glyph_frames()
         .into_iter()
-        .filter_map(|(glyph, frame)| {
-            let glyph = face.stitch_glyph(glyph)?;
+        .map(|(glyph, frame)| {
+            // A glyph without stitches (a space) is an empty letter: a Lettering's word gap
+            // (`0160` criterion 188).
+            let Some(glyph) = face.stitch_glyph(glyph) else {
+                return Vec::new();
+            };
             let map = placement * frame;
-            Some(
-                glyph
-                    .elements
-                    .iter()
-                    .map(|element| StitchElement {
-                        part: match element.kind {
-                            StitchElementKind::Satin => StitchPart::Satin,
-                            StitchElementKind::Fill => StitchPart::Fill,
-                            StitchElementKind::Run => StitchPart::Run,
-                        },
-                        paths: stitch_paths(&(map * element.path.clone())),
-                        params: element.params.clone(),
-                        commands: element
-                            .commands
-                            .iter()
-                            .map(|c| (c.name.clone(), map * c.at))
-                            .collect(),
-                    })
-                    .collect(),
-            )
+            glyph
+                .elements
+                .iter()
+                .map(|element| StitchElement {
+                    part: match element.kind {
+                        StitchElementKind::Satin => StitchPart::Satin,
+                        StitchElementKind::Fill => StitchPart::Fill,
+                        StitchElementKind::Run => StitchPart::Run,
+                    },
+                    paths: stitch_paths(&(map * element.path.clone())),
+                    params: element.params.clone(),
+                    commands: element
+                        .commands
+                        .iter()
+                        .map(|c| (c.name.clone(), map * c.at))
+                        .collect(),
+                })
+                .collect()
         })
         .collect();
     Some(StitchText { letters })

@@ -15,7 +15,7 @@ mod tests;
 use curvyo_inkstitch_core::Mm;
 use serde_json::{Map, Value};
 
-pub use line::{RippleDirection, StitchSide};
+pub use line::{LetteringTrim, RippleDirection, StitchSide};
 
 use crate::operation::{KEY_THREAD, OpKind, ThreadColour};
 
@@ -133,13 +133,15 @@ pub enum Field {
     TartanStitchLength,
     /// Satin column: Max width of a letter's column, 1.0 to 12.0 mm (criterion 159).
     MaxWidth,
+    /// Lettering: Trim, Between words, Between letters or Never (criterion 188).
+    LetteringTrim,
 }
 
 /// A spec row: key, raw unit per stored unit, step, min, max, default (raw) and message.
 type Row = (&'static str, f64, i32, i32, i32, i32, &'static str);
 
 /// How many fields there are.
-const FIELDS: usize = 55;
+const FIELDS: usize = 56;
 
 /// The raw value of a field that has none of its own yet (the zigzag underlay's inset, which
 /// follows the contour's until typed).
@@ -227,6 +229,7 @@ impl Field {
         Self::TartanRowSpacing,
         Self::TartanStitchLength,
         Self::MaxWidth,
+        Self::LetteringTrim,
     ];
 
     const fn spec(self) -> Spec {
@@ -280,6 +283,7 @@ impl Field {
         let kind = match self {
             Self::Side => Kind::Pick(&line::SIDES),
             Self::Direction => Kind::Pick(&line::DIRECTIONS),
+            Self::LetteringTrim => Kind::Pick(&line::TRIMS),
             Self::ContourStrategy => Kind::Pick(&fill::STRATEGIES),
             Self::Join => Kind::Pick(&fill::JOINS),
             Self::GuidedStrategy => Kind::Pick(&fill::GUIDED_STRATEGIES),

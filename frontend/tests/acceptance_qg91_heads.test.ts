@@ -89,7 +89,7 @@ test("8 every head has the inline delete trash, the last one too, and an armed r
   assert.match(one, /data-arm-trash="head:m1:0"/, "the last head has a trash");
   assert.match(one, /aria-label="Delete LU3-40A 40 W"/);
   const armed = await group("head:m1:1");
-  assert.match(armed, /aria-label="Press again to delete LU3-40A 20 W"/);
+  assert.match(armed, /aria-label="Press again to delete LU3-40A 20 W\."/);
   assert.match(armed, /bg-\[var\(--destructive-soft\)\]/);
   const source = readFileSync(new URL("../src/components/workbench/HeadsGroup.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(source, /setArmed|window\.confirm|<dialog/);

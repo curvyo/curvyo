@@ -51,7 +51,7 @@ const fn fixed_bar_kinds(family: &FamilyPage) -> &'static [KindView] {
         // `specs/0160` criteria 55, 69, 81, 146 (`ux-notes.md` 20.2, 26.2, E28, E54): row 1
         // Running, Bean, Tatami, Contour, Satin, Satin column; row 2 the rarer kinds in two
         // lines, Manual, Zigzag, E-stitch, Ripple, Pattern stitch, then Guided, Meander,
-        // Circular, Gradient, Cross stitch, Tartan.
+        // Circular, Gradient, Cross stitch, Tartan, Lettering (criterion 187).
         FamilyPage::Embroidery(_) => &[
             KindView::RunningStitch,
             KindView::BeanStitch,
@@ -70,6 +70,7 @@ const fn fixed_bar_kinds(family: &FamilyPage) -> &'static [KindView] {
             KindView::Gradient,
             KindView::CrossStitch,
             KindView::Tartan,
+            KindView::Lettering,
         ],
         // `specs/0161` criteria 33, 52: the three Profile sides, Pocket, Drill, V-carve (N21, N28).
         FamilyPage::Cnc(_) => &[
@@ -109,6 +110,7 @@ fn second_row(kind: KindView) -> bool {
             | KindView::PatternStitch
             | KindView::CrossStitch
             | KindView::Tartan
+            | KindView::Lettering
             | KindView::Face
             | KindView::Bore
             | KindView::Chamfer
@@ -145,6 +147,7 @@ fn row_kind(family: &FamilyPage, row: &Value) -> KindView {
         (FamilyPage::Embroidery(_), "pattern_stitch") => KindView::PatternStitch,
         (FamilyPage::Embroidery(_), "cross_stitch") => KindView::CrossStitch,
         (FamilyPage::Embroidery(_), "tartan") => KindView::Tartan,
+        (FamilyPage::Embroidery(_), "lettering") => KindView::Lettering,
         (FamilyPage::Cnc(_), "profile_outside") => KindView::ProfileOutside,
         (FamilyPage::Cnc(_), "profile_inside") => KindView::ProfileInside,
         (FamilyPage::Cnc(_), "profile_on_line") => KindView::ProfileOnLine,
@@ -187,6 +190,7 @@ fn description(view: &Value, kind: KindView) -> String {
         KindView::PatternStitch => "pattern_stitch",
         KindView::CrossStitch => "cross_stitch",
         KindView::Tartan => "tartan",
+        KindView::Lettering => "lettering",
         KindView::ProfileOutside => "profile_outside",
         KindView::ProfileInside => "profile_inside",
         KindView::ProfileOnLine => "profile_on_line",

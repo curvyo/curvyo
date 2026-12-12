@@ -1,5 +1,5 @@
 //! The embroidery operation kinds with their names and fields, and the thread colour
-//! (`specs/0160-embroidery` criteria 5, 34, 46, 55, 69, `adrs.md` EM5, EM14, EM19, EM20).
+//! (`specs/0160-embroidery` criteria 5, 34, 46, 55, 69, 187, `adrs.md` EM5, EM14, EM19, EM20, EM73).
 
 use crate::operation_settings::Field;
 
@@ -44,12 +44,15 @@ pub enum OpKind {
     CrossStitch,
     /// Each closed area sewn as a tartan of a sett of coloured stripes (criterion 151).
     Tartan,
+    /// Texts sewn letter by letter: a stitch font as digitised, an outline font as fill and
+    /// satin, a single-line font as running stitch (criteria 187, 188, `adrs.md` EM73).
+    Lettering,
 }
 
 impl OpKind {
     /// Every kind, in Select-bar order (criteria 55, 69, `ux-notes.md` 20.2): the bar's first row,
     /// then its second.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Running,
         Self::Bean,
         Self::Tatami,
@@ -67,6 +70,7 @@ impl OpKind {
         Self::Gradient,
         Self::CrossStitch,
         Self::Tartan,
+        Self::Lettering,
     ];
 
     /// Whether the kind takes closed areas (criterion 108), else a line kind (criterion 106).
@@ -119,6 +123,7 @@ impl OpKind {
                 | Self::Gradient
                 | Self::CrossStitch
                 | Self::Tartan
+                | Self::Lettering
         )
     }
 
@@ -143,6 +148,7 @@ impl OpKind {
             Self::PatternStitch => "pattern_stitch",
             Self::CrossStitch => "cross_stitch",
             Self::Tartan => "tartan",
+            Self::Lettering => "lettering",
         }
     }
 
@@ -173,6 +179,7 @@ impl OpKind {
             Self::PatternStitch => "Pattern stitch",
             Self::CrossStitch => "Cross stitch",
             Self::Tartan => "Tartan",
+            Self::Lettering => "Lettering",
         }
     }
 
@@ -250,10 +257,8 @@ impl OpKind {
                 Field::UnderlayInset,
                 Field::UnderlayMaxStitch,
             ],
-            Self::PatternStitch | Self::CrossStitch | Self::Tartan => self.pattern_fields(),
             Self::Satin => &[Field::ZigzagSpacing],
             Self::Bean => &[Field::StitchLength, Field::BeanRepeats],
-            Self::Manual => &[],
             Self::Zigzag => &[Field::Width, Field::Spacing],
             Self::EStitch => &[Field::EStitchSpacing, Field::EStitchWidth, Field::Side],
             Self::Ripple => &[
@@ -278,12 +283,15 @@ impl OpKind {
                 Field::ZigzagUnderlaySpacing,
                 Field::ZigzagUnderlayInset,
             ],
+            // Manual has none; Pattern stitch, Cross stitch, Tartan and Lettering their own.
+            _ => self.pattern_fields(),
         }
     }
 }
 
 impl OpKind {
-    /// The fields of the pattern kinds, in panel order (criteria 147, 150, 151).
+    /// The fields of the pattern kinds and Lettering, in panel order (criteria 147, 150, 151,
+    /// 188).
     const fn pattern_fields(self) -> &'static [Field] {
         match self {
             Self::PatternStitch => &[Field::RepeatLength, Field::WidthPct, Field::StitchLength],
@@ -300,6 +308,7 @@ impl OpKind {
                 Field::TartanRowSpacing,
                 Field::TartanStitchLength,
             ],
+            Self::Lettering => &[Field::LetteringTrim],
             _ => &[],
         }
     }

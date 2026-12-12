@@ -62,7 +62,7 @@ pub(crate) fn push_fonts(list: &mut BrowseList, view: &OnlineSourceView<'_>, at:
     for entry in &catalogue.fonts {
         let install = match view.fonts.get(&entry.path) {
             Some(FontInstall::Installed) => "installed",
-            Some(FontInstall::Update | FontInstall::Failed { update: true, .. }) => "update",
+            Some(FontInstall::Update { .. } | FontInstall::Failed { update: true, .. }) => "update",
             _ => "install",
         };
         list.items.push(BrowseItem {

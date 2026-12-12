@@ -43,7 +43,7 @@ export function AirFlowField({
         text={String(shown)}
         bar={shown / 100}
         mixed={false}
-        muted={derived}
+        derived={derived}
         resettable={false}
         noResetSlot
         width={width}

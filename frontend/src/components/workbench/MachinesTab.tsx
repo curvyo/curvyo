@@ -615,7 +615,8 @@ export function MachinesTab({
           family
         }
         iconOf={(family) => {
-          const process = view.sections.find((s) => s.family === family)?.process;
+          // A family without a machine has no section: the process follows from the family.
+          const process = view.sections.find((s) => s.family === family)?.process ?? `curvyo.${family === "plotter" ? "cutter" : family}`;
           return workbenches.list?.kinds.find((k) => k.id === process)?.icon;
         }}
         onToggle={(family, next) => keep(withRow(open, safetyRowKey(family), next))}

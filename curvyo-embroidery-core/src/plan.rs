@@ -127,6 +127,8 @@ pub struct StitchPlan {
     pub narrow: Vec<usize>,
     /// Per operation: how many of its items had no closed area to fill.
     pub no_area: Vec<usize>,
+    /// Per operation: how many of its items a Lettering leaves out as no text (criterion 187).
+    pub not_text: Vec<usize>,
     /// Per operation: a Ripple's fewest copies placed over its items (criterion 48, Proposal).
     pub placed: Vec<Option<usize>>,
     /// Per operation: the indices of its items that gave a Satin column no two rails, in item
@@ -200,6 +202,11 @@ pub struct ItemStitches {
     pub colours: Vec<ThreadColour>,
     /// A letter of a Satin column's text was wider than Max width (criterion 159).
     pub too_wide: bool,
+    /// The item is no text in a Lettering and sews nothing (criterion 187).
+    pub not_text: bool,
+    /// Per run, whether a trim goes before it (`Some(true)`), never (`Some(false)`), or as Trim
+    /// over says (`None`, and every run when empty): a Lettering's Trim (criterion 188).
+    pub joins: Vec<Option<bool>>,
 }
 
 impl ItemStitches {
@@ -223,6 +230,11 @@ pub fn item_stitches(
 ) -> ItemStitches {
     let max = max_stitch.min(DST_MAX_STITCH);
     let runs = match &item.lettering {
+        // A Lettering sews its texts itself and leaves out what is no text (criterion 187).
+        _ if kind == OpKind::Lettering => {
+            let targets = fill_targets(kind, item, auto_side(sewing.order), sewing.travel);
+            crate::lettering_outline::lettering_runs(settings, item, targets)
+        }
         // Frage 511 A: an Ink/Stitch font's text sews as digitised in every operation kind.
         Some(Lettering {
             stitch: Some(text), ..
@@ -274,6 +286,12 @@ pub fn item_stitches(
         placed: runs.placed,
         no_rails: runs.left_out == Some(LeftOut::NoRails),
         too_wide: runs.too_wide,
+        not_text: runs.left_out == Some(LeftOut::NotText),
+        joins: if runs.joins.len() == runs.runs.len() {
+            kept.iter().map(|&i| runs.joins[i]).collect()
+        } else {
+            Vec::new()
+        },
         guide_line: if kind == OpKind::Guided && crate::is_guide(item) {
             item.outlines
                 .iter()
@@ -414,6 +432,8 @@ pub fn assemble_plan(operations: &[OperationStitches<'_>], trim_over: TenthMm) -
             .push(op.items.iter().filter(|(_, s)| s.narrow).count());
         plan.no_area
             .push(op.items.iter().filter(|(_, s)| s.no_area).count());
+        plan.not_text
+            .push(op.items.iter().filter(|(_, s)| s.not_text).count());
         plan.placed
             .push(op.items.iter().filter_map(|(_, s)| s.placed).min());
         plan.no_rails.push(
@@ -459,7 +479,13 @@ pub fn assemble_plan(operations: &[OperationStitches<'_>], trim_over: TenthMm) -
                         continue;
                     }
                     let thread = item.thread_of(k, op.thread);
-                    emitter.enter(run[0], thread, (op_index, index), op.sewing.trim_after);
+                    let join = item.joins.get(k).copied().flatten();
+                    emitter.enter_joined(
+                        run[0],
+                        thread,
+                        (op_index, index),
+                        (op.sewing.trim_after, join),
+                    );
                     let start = emitter.len() - 1;
                     emitter.sew_split(&run[1..]);
                     plan.blocks.push(Block {

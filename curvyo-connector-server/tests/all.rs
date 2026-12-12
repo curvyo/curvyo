@@ -9,6 +9,8 @@
 mod acceptance_0064_q;
 #[path = "acceptance_0173_tester.rs"]
 mod acceptance_0173_tester;
+#[path = "hook_pwm_sysfs_gy9m.rs"]
+mod hook_pwm_sysfs_gy9m;
 #[path = "process.rs"]
 mod process;
 #[path = "serial_and_exit.rs"]

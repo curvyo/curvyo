@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use curvyo_document_core::{FontRef, NodeId};
 use curvyo_embroidery_core::{
-    ItemOutline, ItemStitches, Mm, OperationStitches, PlanItem, PlanOperation, StitchPlan, TenthMm,
-    ThreadColour, assemble_plan, build_plan,
+    ItemOutline, ItemStitches, Mm, OpKind, OperationStitches, PlanItem, PlanOperation, StitchPlan,
+    TenthMm, ThreadColour, assemble_plan, build_plan,
 };
 use curvyo_laser_core::job::LeafGeometry;
 use kurbo::Affine;
@@ -50,6 +50,16 @@ pub(in crate::session) struct EmbroideryJob {
     /// Per list operation: its texts in an Ink/Stitch font scaled outside the font's sizes, and
     /// that range in percent (criterion 163's warn check).
     pub(in crate::session) off_size: Vec<(Vec<NodeId>, (f64, f64))>,
+    /// Per list operation: how many of a Lettering's items are no text (criterion 187).
+    pub(in crate::session) not_text: Vec<usize>,
+    /// Per list operation: the characters a Lettering's texts lack and the family of the first
+    /// text that lacks one (criterion 191).
+    pub(in crate::session) missing: Vec<(Vec<char>, String)>,
+    /// Per list operation: how a Lettering sews its texts, line 3's first part (`ux-notes.md`
+    /// 30.2): "Font's own stitches", "Fill and satin", "Running" or "Mixed".
+    pub(in crate::session) lettering_look: Vec<&'static str>,
+    /// The texts in an Ink/Stitch font that no operation holds (criterion 189).
+    pub(in crate::session) unsewn_texts: Vec<NodeId>,
     /// Per plan operation: each item's node, as `Block::item` counts them.
     pub(in crate::session) nodes: Vec<Vec<Option<NodeId>>>,
 }
@@ -71,6 +81,10 @@ impl EmbroideryJob {
             outline_text: vec![false; n],
             own_stitches: vec![false; n],
             off_size: vec![(Vec::new(), (0.0, 0.0)); n],
+            not_text: vec![0; n],
+            missing: vec![(Vec::new(), String::new()); n],
+            lettering_look: vec![""; n],
+            unsewn_texts: Vec::new(),
             nodes: Vec::new(),
         }
     }
@@ -95,6 +109,31 @@ pub(super) fn outlines_of(geometry: &LeafGeometry) -> Vec<ItemOutline> {
     }
 }
 
+/// The letters' outline counts `drawn` (spaces draw none, so they have no entry) with a 0 at
+/// each run of white space of `string`, so a Lettering finds its word gaps (`0160` criterion
+/// 188, EM73: from the text, never from distances); unchanged when the drawn glyphs are not one
+/// per other character (a ligature).
+fn with_word_gaps(string: &str, drawn: &[usize]) -> Vec<usize> {
+    if string.chars().filter(|c| !c.is_whitespace()).count() != drawn.len() {
+        return drawn.to_vec();
+    }
+    let mut out = Vec::with_capacity(drawn.len() + 4);
+    let mut next = drawn.iter();
+    let mut space = false;
+    for c in string.chars() {
+        if c.is_whitespace() {
+            if !space && !out.is_empty() {
+                out.push(0);
+            }
+            space = true;
+        } else if let Some(&n) = next.next() {
+            out.push(n);
+            space = false;
+        }
+    }
+    out
+}
+
 /// Where an embroidery plan's stitches come from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::session) enum PlanBuild {
@@ -108,7 +147,7 @@ impl Session {
     /// The face a text in `font` sews with: its own when it is an Ink/Stitch font, else the stitch
     /// zip of the installed catalogue font whose `.ttf` it is drawn in (EM67); any other face is
     /// returned as the text engine draws it, and sews by the operation's kind.
-    fn stitch_face_of(&self, font: &FontRef) -> Option<&curvyo_text_core::Face> {
+    pub(super) fn stitch_face_of(&self, font: &FontRef) -> Option<&curvyo_text_core::Face> {
         let face = self.face_of(font)?;
         if face.kind() == curvyo_text_core::FaceKind::Outline
             && let Some(stitch) = self.fonts.catalogue_stitch_face(font, face)
@@ -143,21 +182,26 @@ impl Session {
             .filter(|_| !laid.substitute)
             .and_then(|face| super::stitch_text::stitch_text(text, face, to_page));
         Some(curvyo_embroidery_core::Lettering {
-            letters: laid.glyph_outlines.clone(),
+            letters: with_word_gaps(&text.string, &laid.glyph_outlines),
             single_line: text.font.kind.is_single_line(),
             stitch,
         })
     }
 
-    /// Notes of list operation `list` whether it holds outline text (Max width), whether all its
-    /// items are Ink/Stitch font texts (line 3) and which of those are off the font's sizes.
+    /// Notes of list operation `list` of `kind` whether it holds outline text (Max width), whether
+    /// all its items are Ink/Stitch font texts (line 3), which of those are off the font's sizes,
+    /// and a Lettering's missing letters (criterion 191).
     fn note_lettering(
         &self,
         job: &mut EmbroideryJob,
-        list: usize,
+        (list, kind): (usize, OpKind),
         items: &[PlanItem],
         item_nodes: &[Option<NodeId>],
     ) {
+        if kind == OpKind::Lettering {
+            job.missing[list] = self.missing_letters(item_nodes);
+            job.lettering_look[list] = super::lettering_job::lettering_look(items);
+        }
         let stitch = |i: &PlanItem| i.lettering.as_ref().is_some_and(|l| l.stitch.is_some());
         job.outline_text[list] = items
             .iter()
@@ -257,6 +301,7 @@ impl Session {
         let patterns = self.embroidery_patterns(page, &manufacturing);
         let mut operations = Vec::new();
         let mut nodes: Vec<Vec<Option<NodeId>>> = Vec::new();
+        job.unsewn_texts = self.unsewn_stitch_texts(&leaves, &members);
         for (list, (op, members)) in page.operations.iter().zip(&members).enumerate() {
             let Some(kind) = EmbroideryPage::kind_of(op) else {
                 continue;
@@ -286,7 +331,7 @@ impl Session {
                 guides.none.get(&op.id).cloned().unwrap_or_default(),
             );
             job.counts[list] = items.len();
-            self.note_lettering(&mut job, list, &items, &item_nodes);
+            self.note_lettering(&mut job, (list, kind), &items, &item_nodes);
             if !op.output {
                 continue;
             }
@@ -317,6 +362,7 @@ impl Session {
         for (plan_op, &list) in job.list_index.iter().enumerate() {
             job.narrow[list] = job.plan.narrow[plan_op];
             job.no_area[list] = job.plan.no_area[plan_op];
+            job.not_text[list] = job.plan.not_text[plan_op];
             job.no_rails[list] = job.plan.no_rails[plan_op]
                 .iter()
                 .filter_map(|&item| nodes[plan_op].get(item).copied().flatten())

@@ -378,6 +378,10 @@ fn rows(page: &EmbroideryPage, job: &EmbroideryJob, speed: u16) -> Vec<Value> {
                 "line2": format!("{} · {}", kind.map_or("Unknown", OpKind::label), items(count)),
                 "time": (stitches > 0).then(|| about(seconds).trim_start_matches("About ").to_owned()),
                 "line3": match (kind, read) {
+                    // `ux-notes.md` 30.2: "Mixed · trim between words".
+                    (Some(OpKind::Lettering), Some((s, _, _))) => {
+                        format!("{} · {}", job.lettering_look[index], line3(OpKind::Lettering, s))
+                    }
                     // Criterion 163 (`ux-notes.md` 27.2, E61): every item sews the font's own.
                     _ if job.own_stitches.get(index).copied().unwrap_or(false) => {
                         "Font's own stitches".to_owned()
@@ -533,6 +537,7 @@ fn checks(page: &EmbroideryPage, job: &EmbroideryJob) -> Vec<Value> {
             }));
         }
     }
+    out.extend(super::lettering_job::lettering_checks(page, job));
     out
 }
 

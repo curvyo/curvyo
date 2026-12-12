@@ -3,7 +3,7 @@
 //! 50 ms in a Satin column and within 25 ms in a Tatami, in thread CPU time, median of the runs;
 //! the same text in the Ink/Stitch-format test font within 25 ms; and Add font's check of a large
 //! generated Ink/Stitch font (about 21 MB of SVG, the size of the largest upstream font) within
-//! 200 ms. Asserted in release builds (`--release`), printed in debug.
+//! 200 ms; and criterion 194, a 40-letter text in a Lettering. Asserted in release builds (`--release`), printed in debug.
 #![allow(clippy::unwrap_used, missing_docs)]
 
 mod cpu_time;
@@ -214,4 +214,20 @@ fn e169_adding_the_largest_inkstitch_font_is_an_index_scan() {
         median(times),
         Duration::from_millis(200),
     );
+}
+
+/// `specs/0160-embroidery` criterion 194 (`adrs.md` EM75): a 40-letter text in the Ink/Stitch
+/// test font in a Lettering rebuilt with its frame within 150 ms after one letter is typed; the
+/// same in Source Sans 3 (EM74's two offsets per glyph) is printed for the architect, not
+/// asserted (the probe EM75 asks for).
+#[test]
+fn e194_a_forty_letter_text_in_a_lettering() {
+    let forty = "HILOHILOHILOHILOHILOHILOHILOHILOHILOHILO";
+    check(
+        "e194 40 letters in the stitch font in a Lettering",
+        typed_in(editing_in("lettering", forty, true), "O"),
+        Duration::from_millis(150),
+    );
+    let outline = typed_in(editing_in("lettering", forty, false), "O");
+    eprintln!("e194 probe: 40 letters of Source Sans 3 in a Lettering: {outline:?} (thread CPU)");
 }

@@ -4,7 +4,7 @@
 
 use std::net::{SocketAddr, TcpListener};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
@@ -22,7 +22,6 @@ use crate::hub::{ControllerChoice, ExitReason, Hub, HubMode, HubSettings};
 use crate::identity::{self, IdentityError};
 use crate::maintenance::{MaintenanceWindow, WINDOW};
 use crate::server_tls::server_config;
-use crate::session;
 use crate::spki::SpkiHash;
 use crate::state_dir::{self, Lock, StateDirError};
 use crate::supervisor;
@@ -296,7 +295,12 @@ impl RunningServer {
         hub.set_exit(exit_sender.clone());
         let shutdown = Arc::new(AtomicBool::new(false));
         let threads = vec![
-            spawn_acceptor(listener, tls, Arc::clone(&hub), Arc::clone(&shutdown)),
+            crate::server_accept::spawn_acceptor(
+                listener,
+                tls,
+                Arc::clone(&hub),
+                Arc::clone(&shutdown),
+            ),
             crate::service_tick::spawn(Arc::clone(&hub), Arc::clone(&shutdown)),
             supervisor::spawn(
                 Arc::clone(&hub),
@@ -457,45 +461,6 @@ impl Drop for RunningServer {
     fn drop(&mut self) {
         self.stop();
     }
-}
-
-struct Slot(Arc<AtomicUsize>);
-
-impl Drop for Slot {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
-    }
-}
-
-fn spawn_acceptor(
-    listener: TcpListener,
-    tls: Arc<rustls::ServerConfig>,
-    hub: Arc<Hub>,
-    shutdown: Arc<AtomicBool>,
-) -> JoinHandle<()> {
-    let open = Arc::new(AtomicUsize::new(0));
-    std::thread::spawn(move || {
-        while !shutdown.load(Ordering::Relaxed) {
-            match listener.accept() {
-                Ok((stream, peer)) => {
-                    if open.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS
-                        || stream.set_nonblocking(false).is_err()
-                    {
-                        open.fetch_sub(1, Ordering::SeqCst);
-                        continue;
-                    }
-                    let (tls, hub, shutdown) =
-                        (Arc::clone(&tls), Arc::clone(&hub), Arc::clone(&shutdown));
-                    let slot = Slot(Arc::clone(&open));
-                    std::thread::spawn(move || {
-                        let _slot = slot;
-                        session::serve(stream, peer.ip(), &tls, hub, &shutdown);
-                    });
-                }
-                Err(_) => std::thread::sleep(Duration::from_millis(20)),
-            }
-        }
-    })
 }
 
 /// "14:32 UTC": the wall clock `after` from now, for the maintenance lines (A1, A5).

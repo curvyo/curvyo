@@ -6,8 +6,8 @@
 use curvyo_cnc_core::{
     CncMaterial, MATERIAL_COPY_FIELD, MATERIAL_FIELD, MachineLimits, OperationSettings, PROCESS_ID,
     PageMaterial, Reason, SAFE_RANGE_FIELD, SafeRange, ToolNumbers, centre_cut_line,
-    flute_form_line, no_feeds_text, numbers_for, operation_numbers, reason_text,
-    spindle_range_line,
+    cutting_length_line, flute_form_line, no_feeds_text, numbers_for, operation_numbers,
+    reason_text, spindle_range_line,
 };
 use curvyo_document_core::{ManufacturingSnapshot, NodeId};
 use serde_json::Value;
@@ -107,6 +107,7 @@ impl CncPage {
             for line in [
                 centre_cut_line(tool, settings.enters_by_plunge()),
                 flute_form_line(tool, kind, settings.depth.get(), thickness),
+                cutting_length_line(tool, kind, settings.depth.get()),
             ]
             .into_iter()
             .flatten()

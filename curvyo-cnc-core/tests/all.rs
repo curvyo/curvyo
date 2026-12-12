@@ -15,6 +15,8 @@ mod acceptance_0161_tester;
 mod acceptance_bn46_tester;
 #[path = "acceptance_t049_tester.rs"]
 mod acceptance_t049_tester;
+#[path = "bn46_followups.rs"]
+mod bn46_followups;
 #[path = "bn46_operations.rs"]
 mod bn46_operations;
 #[path = "grbl_goldens.rs"]

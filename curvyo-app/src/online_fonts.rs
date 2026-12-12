@@ -154,6 +154,23 @@ impl OnlineState {
         }
     }
 
+    /// The licence the installed `.ttf` of `font` states (Frage 515 A), `None` without the file.
+    fn installed_licence(&self, font: &InstalledFont) -> Option<String> {
+        let dir = self
+            .record
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .map(|(_, dir)| dir.clone())?;
+        if font.ttf_file.is_empty() {
+            return None;
+        }
+        let bytes = std::fs::read(dir.join(&font.ttf_file)).ok()?;
+        let mut store = curvyo_text_core::FaceStore::new();
+        let key = store.add(bytes, 0).ok()?;
+        curvyo_text_core::font_info(store.get(&key)?).licence
+    }
+
     /// What the library says of each font of `entry`'s index, by font path (`FontInstall`).
     pub(crate) fn font_states(
         &self,
@@ -176,7 +193,12 @@ impl OnlineState {
                 {
                     FontInstall::Installed
                 }
-                Some(_) => FontInstall::Update,
+                Some(listed) => FontInstall::Update {
+                    licence_was: curvyo_ui_core::library_online::licence_was(
+                        self.installed_licence(font).as_deref(),
+                        listed.licence.as_ref(),
+                    ),
+                },
                 None => FontInstall::Gone(font.name.clone()),
             };
             states.insert(path.to_owned(), state);

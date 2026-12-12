@@ -49,6 +49,9 @@ pub(crate) struct KindRuns {
     pub(crate) colours: Vec<crate::operation::ThreadColour>,
     /// A letter was wider than the Satin column's Max width (criterion 159).
     pub(crate) too_wide: bool,
+    /// Per run, whether a trim goes before it (`Some(true)`), never (`Some(false)`), or as Trim
+    /// over says (`None`, and every run when empty): a Lettering's Trim (criterion 188).
+    pub(crate) joins: Vec<Option<bool>>,
 }
 
 /// Why an item sews nothing in its operation.
@@ -58,6 +61,8 @@ pub(crate) enum LeftOut {
     NoArea,
     /// A Satin column item gave no two rails (criterion 56).
     NoRails,
+    /// A Lettering item is no text (criterion 187).
+    NotText,
 }
 
 /// The outline flattened in page mm; a closed one ends on its start.
@@ -185,6 +190,7 @@ pub(crate) fn item_runs_toward(
         ),
         // A guide line of a Guided operation steers and sews nothing (criterion 82).
         OpKind::Guided if is_guide(item) => KindRuns::default(),
+        OpKind::Lettering => crate::lettering_outline::lettering_runs(s, item, targets),
         OpKind::Tatami
         | OpKind::Contour
         | OpKind::Guided

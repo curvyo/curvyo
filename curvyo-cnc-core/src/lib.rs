@@ -77,7 +77,9 @@ pub use checks::{
 pub use clearing::{
     ClearPath, ClearPlan, Cleared, Clearing, Helix, Pattern, WalkCounts, pocket_area, pocket_item,
 };
-pub use cutter_checks::{centre_cut_line, flute_form_line, grouped, spindle_range_line};
+pub use cutter_checks::{
+    centre_cut_line, cutting_length_line, flute_form_line, grouped, spindle_range_line,
+};
 pub use dogbone::{SlotRings, dogbone_item};
 pub use drill::{DrillPoint, LARGER_TOLERANCE_MM, PECK_CLEAR_MM, PECK_REENTRY_MM, drill_point};
 pub use entry::{Entry, HalfTurn, RampAngle, helix, helix_turns, ramp_legs};

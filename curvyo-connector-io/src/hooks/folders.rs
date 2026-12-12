@@ -74,6 +74,11 @@ impl HookFolders {
     /// # Errors
     /// Why it cannot run.
     pub fn resolve(&self, name: &str) -> Result<PathBuf, Unusable> {
+        // Defence in depth (R1): a name that is a path never leaves the hook folders, even if a
+        // caller skipped the configuration check.
+        if !curvyo_connector_core::addon::is_hook_name(name) {
+            return Err(Unusable::Missing);
+        }
         let found = self
             .dirs
             .iter()
@@ -85,10 +90,15 @@ impl HookFolders {
         let target = path.canonicalize().map_err(|_| Unusable::Missing)?;
         let owners = self.owners();
         check(dir, &owners, false)?;
-        let inside = target.parent().filter(|p| p.starts_with(dir));
         match target.parent() {
-            Some(parent) if inside.is_none() => check(parent, &owners, false)?,
-            _ => {}
+            // A link into a subfolder: every folder between the target and the hook folder.
+            Some(parent) if parent.starts_with(dir) => {
+                for folder in parent.ancestors().take_while(|p| *p != dir.as_path()) {
+                    check(folder, &owners, false)?;
+                }
+            }
+            Some(parent) => check(parent, &owners, false)?,
+            None => {}
         }
         check(&target, &owners, true)?;
         Ok(target)

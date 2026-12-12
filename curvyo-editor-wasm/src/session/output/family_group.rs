@@ -11,7 +11,8 @@ use super::super::output_page::FamilyPage;
 use super::play::PlayView;
 use super::send::SendView;
 use super::view_json::{
-    CheckTargetView, CheckView, ExportView, OutputGroupView, RunsLineView, TotalView,
+    CheckActionView, CheckTargetView, CheckView, ExportView, OutputGroupView, RunsLineView,
+    TotalView,
 };
 
 /// The ids of a JSON list of node ids.
@@ -103,7 +104,11 @@ fn check(value: &Value) -> CheckView {
         before,
         button,
         after,
-        action: None,
+        // `0160` criterion 189: "2 texts are not sewn yet." acts by Add Lettering.
+        action: (value["action"] == "add_lettering").then(|| CheckActionView {
+            label: "Add Lettering",
+            operations: Vec::new(),
+        }),
     }
 }
 

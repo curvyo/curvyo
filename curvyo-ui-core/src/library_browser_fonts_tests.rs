@@ -107,7 +107,7 @@ fn c176_c179_the_states_change_the_buttons_and_the_chip() {
     assert_eq!(gone.actions, Vec::<&str>::new());
     assert!(gone.facts.contains("No longer in the catalogue"));
     assert!(!gone.picture);
-    states.insert(PATH.to_owned(), FontInstall::Update);
+    states.insert(PATH.to_owned(), FontInstall::Update { licence_was: None });
     let mut browser = Browser::new(list_with(&states, false));
     let answer = browser.query(&BrowseState::default());
     let update = browser

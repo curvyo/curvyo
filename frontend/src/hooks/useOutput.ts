@@ -33,6 +33,8 @@ export interface OutputApi {
   /** A check's acting button (`specs/qg91-machine-heads` criteria 19, 20): Scale power of one
    * operation, or Scale all; one step. Whether it changed. */
   scalePower: (operations: OperationId[], all: boolean) => boolean;
+  /** `0160` criterion 189: the stitch-font texts no operation holds go to a Lettering. */
+  addLettering: () => boolean;
   /** The total's "M items": selects the running items (`specs/0101` criterion 17). */
   selectRunning: () => boolean;
   /** The Route toggle in the label of laser page `page`. */
@@ -90,6 +92,7 @@ export function useOutput(
       run((s) => (all ? s.scale_all_operation_power() : operations.length > 0 && s.scale_operation_power(operationIdText(operations[0])))),
     [run],
   );
+  const addLettering = useCallback(() => run((s) => s.add_lettering()), [run]);
   const selectRunning = useCallback(() => run((s) => s.select_operation_items("running")), [run]);
   const toggleRoute = useCallback((page: string) => run((s) => s.toggle_toolpath_view(page)), [run]);
   const setGroupByTool = useCallback((on: boolean) => run((s) => s.set_cnc_group_by_tool(on)), [run]);
@@ -116,6 +119,7 @@ export function useOutput(
     typeUserOrigin,
     selectItems,
     scalePower,
+    addLettering,
     selectRunning,
     toggleRoute,
     setGroupByTool,

@@ -145,17 +145,7 @@ impl Hub {
         let calls: Vec<Request> = {
             let inner = self.lock();
             for entry in &inner.addons.entries {
-                let detail = match &entry.path {
-                    Ok(path) => format!(
-                        "{} {} sha256={}",
-                        entry.config.hook,
-                        path.display(),
-                        sha256_hex(path).unwrap_or_default()
-                    ),
-                    Err(unusable) => format!("{} {}", entry.config.hook, unusable.cause()),
-                };
-                let id = entry.config.id.clone();
-                self.append_admin(&inner, CONNECTOR, &AdminEvent::Hook { id, detail });
+                self.log_hook(&inner, CONNECTOR, entry);
             }
             let ids: Vec<String> = inner.addons.running_ids();
             ids.iter()
@@ -170,6 +160,37 @@ impl Hub {
                 let detail = format!("end {}", cause.text());
                 let id = request.addon.id.clone();
                 self.append_admin(&inner, CONNECTOR, &AdminEvent::HookFailed { id, detail });
+            }
+        }
+    }
+
+    /// One `admin.log` line for `entry`'s hook: name, path and SHA-256, or why it cannot run.
+    fn log_hook(&self, inner: &Inner, by: &str, entry: &Entry) {
+        let hook = &entry.config.hook;
+        let detail = match &entry.path {
+            Ok(path) => match sha256_hex(path) {
+                Ok(sha256) => format!("{hook} {} sha256={sha256}", path.display()),
+                Err(e) => format!("{hook} {} sha256 unreadable: {e}", path.display()),
+            },
+            Err(unusable) => format!("{hook} {}", unusable.cause()),
+        };
+        let id = entry.config.id.clone();
+        self.append_admin(inner, by, &AdminEvent::Hook { id, detail });
+    }
+
+    /// After an accepted configuration: reads the add-ons again and writes the `admin.log` hook
+    /// line of every add-on added or changed by it (R7).
+    pub(super) fn read_addons_logged(&self, inner: &mut Inner, by: &str) {
+        let before: Vec<AddonConfig> = inner
+            .addons
+            .entries
+            .iter()
+            .map(|e| e.config.clone())
+            .collect();
+        Self::read_addons(inner);
+        for entry in &inner.addons.entries {
+            if !before.contains(&entry.config) {
+                self.log_hook(inner, by, entry);
             }
         }
     }
