@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::document::Document;
 use crate::error::OpenError;
+use crate::features_used;
 
 /// What an older build does with a feature it does not know (ADR dqvc decision 3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,24 +39,67 @@ pub struct Feature {
 /// `adrs.md` ST1, ST3). Opaque here; `curvyo-cnc-core` reads it.
 pub const CNC_STOCK_OBJECT_KEY: &str = "x.curvyo.cnc.stock_object";
 
-/// Whether some manufacturing of `document` holds a stock object (ST3).
-fn uses_cnc_stock_object(document: &Document) -> bool {
-    document
-        .manufacturings()
-        .iter()
-        .any(|m| m.process_values.contains_key(CNC_STOCK_OBJECT_KEY))
-}
+/// The release named by the features built before the first release (Proposal: the workspace
+/// version the first release will carry).
+const FIRST_RELEASE: &str = "0.1.0";
 
 /// Every feature this build writes and reads. The baseline (everything up to format 110) is no
 /// feature; a story that adds content to the file adds an entry here (`docs/guides/format-features.md`).
+/// Why each has its level: `specs/qg91-machine-heads/adrs.md` H23, `specs/0160-embroidery/adrs.md`
+/// EM75.
 pub const REGISTRY: &[Feature] = &[
     // An older build sees a plain closed shape no operation names: it cuts nothing different.
     Feature {
         name: "cnc.stock_object",
         v: 1,
         level: Level::Optional,
-        since: "0.1.0",
-        used: uses_cnc_stock_object,
+        since: FIRST_RELEASE,
+        used: features_used::cnc_stock_object,
+    },
+    // `set_for_w` in a laser operation's `op_settings`: an older build reads the settings as
+    // damaged (the operation runs nothing, named in the checks) and rewrites them on an edit.
+    Feature {
+        name: "laser.head_watts",
+        v: 1,
+        level: Level::Readonly,
+        since: FIRST_RELEASE,
+        used: features_used::laser_head_watts,
+    },
+    // `spot_mm` on a head of the copy's `heads`: an older build burns the same but drops the spot
+    // on its next edit of the copy.
+    Feature {
+        name: "laser.head_spot",
+        v: 1,
+        level: Level::Readonly,
+        since: FIRST_RELEASE,
+        used: features_used::laser_head_spot,
+    },
+    // The copy's `addons` and an operation's `air_flow_pct`: an older build runs no pump, drops the
+    // add-on on an edit of the copy and reads the flow's settings as damaged.
+    Feature {
+        name: "laser.air_pump",
+        v: 1,
+        level: Level::Readonly,
+        since: FIRST_RELEASE,
+        used: features_used::laser_air_pump,
+    },
+    // The copy's `output_format` `grblhal`: an older build reads the machine as damaged (Start is
+    // blocked) and would write another format on an edit of the copy.
+    Feature {
+        name: "laser.grblhal",
+        v: 1,
+        level: Level::Readonly,
+        since: FIRST_RELEASE,
+        used: features_used::laser_grblhal,
+    },
+    // An embroidery operation of kind `lettering` (with `trim` in `op_settings`): a new operation
+    // kind, which an older build shows as unknown and skips (ADR dqvc decision 4).
+    Feature {
+        name: "embroidery.lettering",
+        v: 1,
+        level: Level::Readonly,
+        since: FIRST_RELEASE,
+        used: features_used::embroidery_lettering,
     },
 ];
 

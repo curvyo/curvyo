@@ -86,7 +86,7 @@ Slice 4 (criteria 34 to 57) is not part of this plan.
 
 | What | Number |
 |---|---|
-| Project `CURRENT_FORMAT_VERSION` | **110 to 111**: `op_settings.set_for_w`; head `spot_mm` in the copy's `heads` (slice 4 extends 111, no second bump) |
+| Project file | features `laser.head_watts` (`op_settings.set_for_w`) and `laser.head_spot` (head `spot_mm` in the copy's `heads`), readonly; `format_version` stays 110 (ADR dqvc, `adrs.md` H23; first built as format 111, replaced at the rebase) |
 | Laser material record (`material_record_file.rs`) | **5 to 6**: `set_for_w` on a set and a pick set, written only when present; the key in a format 5 or older record is damage; `newer_format.json` moves to 7 |
 | Laser machine-profile record (`machine_profile_file.rs`) | **10 to 11**: head `spot_mm`, written only when present; the key in a format 10 record is damage; `newer_format.json` moves to 12 |
 
@@ -109,7 +109,9 @@ Slice 4 (criteria 34 to 57) is not part of this plan.
   `machine_profiles/format11_spot.json`, `spot_mm` in format 10 is damage, `newer_format.json` is 12.
 - [x] **15. Document: format 111, `scale_power` and `scale_all`** (MH 19, 20, 24, 31). Version and doc comment, one
   command writing `op_settings` and `op_options` of several operations in one step, labels and history names, goldens
-  `laser_watts_v111.curvyo` and `laser_spot_v111.curvyo`, export goldens' version.
+  `laser_watts_v111.curvyo` and `laser_spot_v111.curvyo`, export goldens' version. Replaced at the rebase onto ADR
+  dqvc: features `laser.head_watts`, `laser.head_spot` (`adrs.md` H23), goldens `laser_head_watts_v1.curvyo`,
+  `laser_head_spot_v1.curvyo`, export goldens back at 110.
 - [x] **16. Editor: remembered watts and the checks** (MH 13 to 23). Stamp `set_for_w` on a typed Power, Use material,
   Use pick, a material refresh, Reset to material and a new operation (Proposal); Own numbers keeps it. Settings view
   sends the head's watts; Output checks get the mismatch lines with an acting button and the fold at 10; Scale power
@@ -138,7 +140,7 @@ refined" R1 to R10); `ux-notes.md` section 14 (HU21 to HU32). Build order steps 
 
 | What | Number |
 |---|---|
-| Project `CURRENT_FORMAT_VERSION` | stays **111** (raised by slice 2): the copy's `addons`, `output_format` `grblhal`, `op_settings.air_flow_pct` |
+| Project file | features `laser.air_pump` (the copy's `addons`, `op_settings.air_flow_pct`) and `laser.grblhal` (`output_format` `grblhal`), readonly (`adrs.md` H23) |
 | Laser machine-profile record | stays **11** (raised by slice 3): `addons` (written only when not empty, Proposal: keeps `format11_spot.json` byte-identical) and `grblhal`; either in a format 10 record is damage |
 | `CONFIG_FORMAT` (connector) | **3 to 4**, needed only by a file with `[[addons]]` |
 | `PROTOCOL_VERSION` | stays 1: `GetAddons`, `Addons`, `Status.addon_failure`, `Resume.skip_addons` are additive |
@@ -154,7 +156,7 @@ refined" R1 to R10); `ux-notes.md` section 14 (HU21 to HU32). Build order steps 
   `M67` and marker lines at each changed flow, laser off; `Job.air`, `Block.flow`. Goldens in
   `tests/fixtures/output/addons/`.
 - [x] **23. Document: format 111 extended** (MH 37). Doc comment, goldens `laser_air_pump_v111.curvyo`,
-  `laser_addon_damaged_v111.curvyo`.
+  `laser_addon_damaged_v111.curvyo`. Replaced at the rebase onto ADR dqvc by the features of `adrs.md` H23.
 - [x] **24. Connector core `addon`** (MH 40, 41, 45, 47, 48, 50, 52 to 54, 57). Configuration and validation
   (`CONFIG_FORMAT` 4 only with `[[addons]]`), marker grammar, events and their environment, `values_before`, failure
   decision, `GetAddons`/`Addons`, `Status.addon_failure`, `Resume.skip_addons`, goldens.

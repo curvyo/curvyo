@@ -1,18 +1,17 @@
 //! Slice 17 of `specs/0160-embroidery` (criteria 187 to 192, `adrs.md` EM73, EM75) in the
-//! session and in the file: `embroidery_page_v111.curvyo` is the v99 golden with a Lettering
+//! session and in the file: `embroidery_lettering_v1.curvyo` is the v99 golden with a Lettering
 //! operation holding "HILO" in the Ink/Stitch-format test font and "OIL" in Source Sans 3; the
-//! file stores the kind `lettering` and its one option `trim`; its damaged variant has an unknown
-//! `trim`, which reads as Between words with the notice. Format 111 is this branch's bump (shared
-//! with `specs/qg91-machine-heads`). `CURVYO_WRITE_FIXTURES=1` rewrites the two v111 goldens (run
-//! with `--test all embroidery_lettering_v111` only).
+//! file stores the kind `lettering` and its one option `trim` under the feature
+//! `embroidery.lettering` (ADR dqvc, readonly); its damaged variant has an unknown `trim`, which
+//! reads as Between words with the notice. `CURVYO_WRITE_FIXTURES=1` rewrites the two goldens
+//! (run with `-E 'test(embroidery_lettering_file)'` only).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 use std::path::PathBuf;
 
 use curvyo_document_core::{
-    Affine, CURRENT_FORMAT_VERSION, Document, FontKind, FontRef, Length, Point, TextLayoutValues,
-    pack, unpack,
+    Affine, Document, FontKind, FontRef, Length, Point, SaveError, TextLayoutValues, pack, unpack,
 };
 use curvyo_editor_wasm::{Session, Tool};
 use curvyo_ui_core::FontBlock;
@@ -160,7 +159,7 @@ fn lettering_of(d: &Document) -> curvyo_document_core::OperationSnapshot {
 }
 
 /// The v99 golden with "OIL" in Source Sans 3 and a Lettering holding it and "HILO".
-fn build_v111() -> Vec<u8> {
+fn build_lettering() -> Vec<u8> {
     let d = unpack(
         111,
         &std::fs::read(fixture_path("embroidery_page_v99.curvyo")).unwrap(),
@@ -185,11 +184,11 @@ fn build_v111() -> Vec<u8> {
     s.pack("0.1.0").unwrap()
 }
 
-/// The v111 golden with its Lettering's `trim` unknown.
-fn build_v111_damaged() -> Vec<u8> {
+/// The Lettering golden with its Lettering's `trim` unknown.
+fn build_lettering_damaged() -> Vec<u8> {
     let d = unpack(
         112,
-        &read_or_write("embroidery_page_v111.curvyo", build_v111),
+        &read_or_write("embroidery_lettering_v1.curvyo", build_lettering),
     )
     .unwrap();
     let op = lettering_of(&d);
@@ -209,10 +208,12 @@ fn build_v111_damaged() -> Vec<u8> {
 /// Criterion 192: the kind `lettering` and its one option `trim`, always written; the file
 /// opens with no notice and its row reads the Trim.
 #[test]
-fn c192_the_v111_golden_stores_lettering_and_its_trim() {
-    const { assert!(CURRENT_FORMAT_VERSION >= 111) };
-    let bytes = read_or_write("embroidery_page_v111.curvyo", build_v111);
-    assert_eq!(read_manifest(&bytes)["format_version"], 111);
+fn c192_the_lettering_golden_stores_lettering_and_its_trim() {
+    let bytes = read_or_write("embroidery_lettering_v1.curvyo", build_lettering);
+    assert_eq!(
+        read_manifest(&bytes)["features"],
+        serde_json::json!({ "embroidery.lettering": { "v": 1, "level": "readonly", "since": "0.1.0" } })
+    );
     let d = unpack(113, &bytes).unwrap();
     let op = lettering_of(&d);
     assert_eq!(op.name, "Lettering 1");
@@ -234,8 +235,11 @@ fn c192_the_v111_golden_stores_lettering_and_its_trim() {
 
 /// Criterion 192: an unknown `trim` reads as Between words with the notice.
 #[test]
-fn c192_the_damaged_v111_golden_reads_an_unknown_trim_as_between_words() {
-    let bytes = read_or_write("embroidery_page_damaged_v111.curvyo", build_v111_damaged);
+fn c192_the_damaged_golden_reads_an_unknown_trim_as_between_words() {
+    let bytes = read_or_write(
+        "embroidery_lettering_damaged_v1.curvyo",
+        build_lettering_damaged,
+    );
     let s = session_on(&bytes, 115, true);
     let v = view(&s);
     assert_ne!(v["notice"], Value::Null);
@@ -335,14 +339,51 @@ fn c191_a_character_the_font_lacks_is_named_once() {
     assert_eq!(lines[0]["severity"], "warn");
 }
 
-#[test]
-fn a_build_of_format_110_refuses_the_v111_goldens() {
-    for name in [
-        "embroidery_page_v111.curvyo",
-        "embroidery_page_damaged_v111.curvyo",
-    ] {
-        let bytes = std::fs::read(fixture_path(name)).unwrap();
-        let version = read_manifest(&bytes)["format_version"].as_u64().unwrap();
-        assert!(version > 110, "{name}: {version}");
+/// The golden as a build that does not know `embroidery.lettering` reads it: the manifest's entry
+/// one version above this build's.
+fn as_older_build_sees_it(bytes: &[u8]) -> Vec<u8> {
+    use std::io::{Read, Write};
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for i in 0..archive.len() {
+        let mut file = archive.by_index(i).unwrap();
+        let name = file.name().unwrap().to_string();
+        let mut content = Vec::new();
+        file.read_to_end(&mut content).unwrap();
+        if name == "manifest.json" {
+            let mut manifest: Value = serde_json::from_slice(&content).unwrap();
+            manifest["features"]["embroidery.lettering"]["v"] = Value::from(2);
+            content = serde_json::to_vec(&manifest).unwrap();
+        }
+        out.start_file(name.as_str(), zip::write::SimpleFileOptions::default())
+            .unwrap();
+        out.write_all(&content).unwrap();
     }
+    out.finish().unwrap().into_inner()
+}
+
+/// The older reading (`specs/0160-embroidery/adrs.md` EM75): a build that does not know the
+/// feature opens the golden read-only with its operations, and the file without its Lettering
+/// lists no feature.
+#[test]
+fn em75_lettering_older_reading() {
+    let bytes = std::fs::read(fixture_path("embroidery_lettering_v1.curvyo")).unwrap();
+    let older = unpack(122, &as_older_build_sees_it(&bytes)).unwrap();
+    assert_eq!(
+        older.read_only_notice().unwrap().feature,
+        "embroidery.lettering"
+    );
+    assert_eq!(lettering_of(&older).members.len(), 2, "shown as stored");
+    assert_eq!(
+        pack(&older, "0.1.0"),
+        Err(SaveError::ReadOnlyNewer {
+            feature: "embroidery.lettering".into()
+        })
+    );
+    let d = unpack(123, &bytes).unwrap();
+    d.delete_operation(lettering_of(&d).id).unwrap();
+    assert_eq!(
+        read_manifest(&pack(&d, "0.1.0").unwrap())["features"],
+        Value::Null
+    );
 }

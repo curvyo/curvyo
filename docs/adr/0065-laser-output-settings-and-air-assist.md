@@ -57,8 +57,8 @@ The job, the toolpath, the gate and the summary are derived from the page (crite
 
 `output_format` gains its second value, `grblhal` (label "grblHAL"), as this ADR foresaw ("adding
 an `output_format` value is a format change"; the customer's review of PR #370: "it must be easy to
-extend"). It rides laser profile record format 11 and project format 111; an older build skips the
-record and refuses the project, as for every format change. The writer is the GRBL writer; the
+extend"). It rides laser profile record format 11 and, in the project, the feature `laser.grblhal`
+(readonly, ADR dqvc); an older build skips the record and opens the project read-only. The writer is the GRBL writer; the
 only difference is that it writes `M67 E<n> Q<flow>` for an air pump add-on with the controller
 drive, so a `grblhal` job without an add-on is byte-identical to the `grbl` one. `air_assist` and
 its `M8`/`M9` stay unchanged; the add-on (`mfg_profile.addons`, record `addons`, operation

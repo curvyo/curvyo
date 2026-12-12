@@ -1,0 +1,171 @@
+//! The `used` tests of the registry's features: whether a document holds a feature's keys
+//! (`docs/guides/format-features.md` step 2), read from the stored values without the
+//! extensions that type them.
+
+use serde_json::Value;
+
+use crate::document::Document;
+use crate::manufacturing::FixtureParams;
+
+const LASER: &str = "curvyo.laser";
+const EMBROIDERY: &str = "curvyo.embroidery";
+
+/// The profile copies of the pages of `process`.
+fn copies(document: &Document, process: &str) -> Vec<FixtureParams> {
+    document
+        .manufacturings()
+        .into_iter()
+        .filter(|m| m.process == process)
+        .filter_map(|m| m.profile)
+        .collect()
+}
+
+/// Whether some page holds a stock object (`specs/5mrn-cnc-stock-on-canvas` `adrs.md` ST3).
+pub(crate) fn cnc_stock_object(document: &Document) -> bool {
+    document.manufacturings().iter().any(|m| {
+        m.process_values
+            .contains_key(crate::features::CNC_STOCK_OBJECT_KEY)
+    })
+}
+
+/// Whether an operation of a page of `process` satisfies `test` (its kind, its `op_settings`).
+fn any_operation(
+    document: &Document,
+    process: &str,
+    test: impl Fn(Option<&str>, Option<&Value>) -> bool,
+) -> bool {
+    document
+        .manufacturings()
+        .into_iter()
+        .filter(|m| m.process == process)
+        .filter_map(|m| document.operations(m.id).ok())
+        .flatten()
+        .any(|op| test(op.kind.as_deref(), op.settings.as_ref()))
+}
+
+fn settings_hold(document: &Document, key: &str) -> bool {
+    any_operation(document, LASER, |_, settings| {
+        settings.and_then(|s| s.get(key)).is_some()
+    })
+}
+
+/// `laser.head_watts`: an operation's `op_settings` holds `set_for_w`.
+pub(crate) fn laser_head_watts(document: &Document) -> bool {
+    settings_hold(document, "set_for_w")
+}
+
+/// `laser.head_spot`: a head of a laser page's copy holds `spot_mm`.
+pub(crate) fn laser_head_spot(document: &Document) -> bool {
+    copies(document, LASER).iter().any(|copy| {
+        copy.get("heads")
+            .and_then(Value::as_array)
+            .is_some_and(|heads| heads.iter().any(|h| h.get("spot_mm").is_some()))
+    })
+}
+
+/// `laser.air_pump`: a laser page's copy holds `addons` (not an empty list), or an operation
+/// holds `air_flow_pct`.
+pub(crate) fn laser_air_pump(document: &Document) -> bool {
+    copies(document, LASER).iter().any(|copy| {
+        copy.get("addons")
+            .is_some_and(|addons| addons.as_array().is_none_or(|list| !list.is_empty()))
+    }) || settings_hold(document, "air_flow_pct")
+}
+
+/// `laser.grblhal`: a laser page's copy names the output format `grblhal`.
+pub(crate) fn laser_grblhal(document: &Document) -> bool {
+    copies(document, LASER)
+        .iter()
+        .any(|copy| copy.get("output_format").and_then(Value::as_str) == Some("grblhal"))
+}
+
+/// `embroidery.lettering`: an embroidery page holds an operation of kind `lettering`.
+pub(crate) fn embroidery_lettering(document: &Document) -> bool {
+    any_operation(document, EMBROIDERY, |kind, _| kind == Some("lettering"))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use serde_json::json;
+
+    use crate::features::{REGISTRY, written};
+    use crate::manufacturing::NewOutputPage;
+    use crate::operation::NewOperation;
+    use crate::units::DocumentSize;
+
+    use super::*;
+
+    fn page(d: &Document, process: &str, profile: &Value) -> crate::NodeId {
+        d.add_output_page(NewOutputPage {
+            process,
+            label: "Page",
+            profile: Some(profile.as_object().unwrap()),
+            work_area: DocumentSize::from_mm(300.0, 200.0),
+        })
+        .unwrap()
+        .kind
+        .manufacturing()
+        .unwrap()
+    }
+
+    fn operation(d: &Document, m: crate::NodeId, kind: &str, settings: &Value) {
+        d.add_operation(
+            m,
+            &NewOperation {
+                kind,
+                name: kind,
+                settings: Some(settings.as_object().unwrap()),
+            },
+            usize::MAX,
+            &[],
+        )
+        .unwrap();
+    }
+
+    fn listed(d: &Document) -> Vec<String> {
+        written(REGISTRY, d, &std::collections::BTreeMap::new())
+            .into_keys()
+            .collect()
+    }
+
+    /// A document holding every feature's keys lists every feature of the registry; the same keys
+    /// on a page of another process, or an empty `addons`, list none.
+    #[test]
+    fn every_feature_is_listed_only_while_its_keys_are_held() {
+        let d = Document::new(1);
+        let elsewhere =
+            json!({ "output_format": "grblhal", "addons": [{}], "heads": [{ "spot_mm": 0.1 }] });
+        let cnc = page(&d, "curvyo.cnc", &elsewhere);
+        operation(
+            &d,
+            cnc,
+            "lettering",
+            &json!({ "set_for_w": 10.0, "air_flow_pct": 5 }),
+        );
+        let laser = page(&d, LASER, &json!({ "output_format": "grbl", "addons": [] }));
+        assert!(listed(&d).is_empty(), "{:?}", listed(&d));
+
+        let laser_all = page(&d, LASER, &elsewhere);
+        operation(
+            &d,
+            laser,
+            "cut",
+            &json!({ "set_for_w": 10.0, "air_flow_pct": 5 }),
+        );
+        operation(&d, laser_all, "cut", &json!({}));
+        let embroidery = page(&d, EMBROIDERY, &json!({}));
+        operation(&d, embroidery, "lettering", &json!({ "trim": "never" }));
+        d.set_process_register(
+            cnc,
+            "stock_object",
+            Some(&json!({ "node": "1@1" })),
+            "Stock",
+        )
+        .unwrap();
+        let mut all: Vec<_> = REGISTRY.iter().map(|f| f.name.to_owned()).collect();
+        all.sort();
+        assert_eq!(listed(&d), all);
+    }
+}

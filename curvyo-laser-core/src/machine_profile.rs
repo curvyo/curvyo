@@ -77,8 +77,8 @@ impl OriginCorner {
 }
 
 /// The file format the machine reads (ADR 0065 §3): a closed list, GRBL in `0029`, grblHAL with
-/// record 11 and project 111 (`specs/qg91-machine-heads` adrs H14). A new value is a format change
-/// (profile record and project `format_version`).
+/// record 11 and the project feature `laser.grblhal` (`specs/qg91-machine-heads` adrs H14, H23). A
+/// new value is a format change (profile record `format_version`, a project feature).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum OutputFormat {
     /// GRBL G-code.

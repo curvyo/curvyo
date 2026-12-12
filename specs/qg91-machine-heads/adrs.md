@@ -158,7 +158,7 @@ commits of the PR extend the same number, because nothing between them is releas
 
 - If `main` took 111 (or record 11, material 6) before the merge, the PR takes the next free
   number; the lead checks at the rebase.
-- **Older readers.** A build before this PR refuses a 111 project (ADR 0004 §9) and skips the
+- **Older readers** (project file: superseded by H23). A build before this PR refuses a 111 project (ADR 0004 §9) and skips the
   laser and material records the new build writes, never overwriting them (criteria 11, 24, 31,
   37). That is the same consequence as slice 1 and goes in the PR text once.
 - **Migration: none.** Every new key is optional on read; a 110 project, a format 10 laser record
@@ -342,7 +342,7 @@ connector for add-ons".
   the clamps (27, 29), record 11 and material 6 round trip, damage cases, `M67` and marker
   writers with goldens and the byte-identical cases (no add-on; `grblhal` without add-on;
   mismatching watts) (12, 21, 34, 38 to 41).
-- document-core: the four v111 goldens of H9.
+- document-core: the four v111 goldens of H9 (project file: superseded by H23, five feature goldens).
 - editor-wasm: the marker round trip and id table (H13, H15), Send without the announced id
   writes no marker (42), the resolver of `AirOut` (39, 42).
 - Connector: gy9m refinement R10.
@@ -407,6 +407,39 @@ blocked Send.
   refusals).
 - **Not testable in CI:** the `M67` Q scale on a real grblHAL board (H16) and PWM on a real Raspberry Pi with
   `dtoverlay=pwm` and the unit drop-in (criterion 56); both are for the demo.
+
+**H23. Project content as features, not format 111 (implementer, rebase onto ADR dqvc, 2026-12-12).**
+`main` froze the project `format_version` at 110 (ADR dqvc). The project half of H9 is therefore not a
+number: `CURRENT_FORMAT_VERSION` stays 110 and each new kind of project content is a feature in
+`curvyo-document-core/src/features.rs`, listed in a file's manifest only while the document holds it
+(`features_used.rs`), its keys written only when not the default (as H10 to H14 already said). The
+laser record 11, material record 6, `CONFIG_FORMAT` 4 and `service.json` 2 are separate files with
+their own versions and stay as built (ADR dqvc covers the project file only). Levels, by what a build
+without the feature does (read on `main`'s laser core):
+
+| Feature | Keys | Level | Why not lower |
+|---|---|---|---|
+| `laser.head_watts` v1 | `op_settings.set_for_w` | readonly | The strict `op_settings` reader reads an unknown key as Damaged settings: the operation runs nothing (named by the warn check "Damaged settings") and an edit rewrites the settings without the key. A fingerprint cannot help, since the key sits inside the map the older reader rejects. |
+| `laser.head_spot` v1 | head `spot_mm` in the copy's `heads` | readonly | The older build burns the same (the spot only seeds defaults) but drops the key on its next edit of `mfg_profile` (ADR 0065 §4), so its save would lose content (ADR dqvc decision 9). |
+| `laser.air_pump` v1 | `mfg_profile.addons` (not empty), `op_settings.air_flow_pct` | readonly | The older build runs no pump, drops `addons` on a copy edit and reads an operation with a flow as Damaged settings. |
+| `laser.grblhal` v1 | `mfg_profile.output_format` `grblhal` | readonly | The older build reads the copy's format as damaged ("The machine profile of this page is damaged.", Start blocked) and would write a format of its own on a copy edit. |
+
+- **Readonly, not required (Proposal; the veto point for the customer).** By ADR dqvc decisions 3 and 4,
+  `required` is for content an older build cannot even show right; each of these it shows as stored, so
+  `readonly` is the lowest true level, the same as a new operation kind. What that still allows: an older
+  build can Send such a file. An operation holding `set_for_w` or `air_flow_pct` then runs nothing, with
+  the warn line "Damaged settings" (rank 25, Warn, not Block); a copy with a hook-driven Air pump and no
+  per-operation flow sends **silently** without the pump's markers (the older copy reader ignores
+  `addons`). Raising any of the four to `required` is a one-line change in `features.rs` if the customer
+  prefers a refusal to that.
+- **`since`** is `0.1.0` for all (Proposal: the workspace version the first release carries).
+- **Labels** `scale_power`, `scale_all`, `edit_air_flow` are history step labels, not content: an older
+  build names an unknown label "Edit" (`curvyo-ui-core` `history_names.rs`), so they need no feature.
+- **Goldens** (renamed by feature, regenerated with the feature list): `laser_head_watts_v1.curvyo`,
+  `laser_head_spot_v1.curvyo`, `laser_air_pump_v1.curvyo`, `laser_air_pump_damaged_v1.curvyo`,
+  `laser_grblhal_v1.curvyo` (grblHAL without an add-on). Each has a test that a build without the
+  feature (the manifest entry one version higher) opens it read-only, shows it and refuses to save, and
+  that the document without the keys lists no feature. The svg export fixtures are back at 110.
 
 ## Build order of the PR (all three specs, 2026-12-12)
 

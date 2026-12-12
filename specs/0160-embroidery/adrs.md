@@ -1689,7 +1689,18 @@ criterion, an ADR or a customer answer.
 - **Older builds** refuse the file by its version.
 - **As built (2026-12-12).** `trim` lives in `op_settings` (`Field::LetteringTrim`), not in
   `op_options`: it is a per-operation setting like EM19's satin settings, so it goes where they
-  go. The rest of this entry stands.
+  go.
+- **As built, rebase onto ADR dqvc (2026-12-12).** No bump: `main` froze the project
+  `format_version` at 110, so the Bump and Older builds lines above are replaced. The content is
+  the feature `embroidery.lettering` v1, level **readonly** (`curvyo-document-core/src/features.rs`):
+  a new operation kind, which a build without it shows as an unknown operation and skips (ADR
+  dqvc decision 4); it can show the file but its save could lose the operation's meaning. The
+  manifest lists it only while an embroidery page holds a Lettering. `trim` stays always written:
+  it exists only inside the new kind, so no file without the feature carries it. Goldens
+  `embroidery_lettering_v1.curvyo` and `embroidery_lettering_damaged_v1.curvyo` (in
+  `curvyo-editor-wasm`, built from `embroidery_page_v99.curvyo`); the test
+  `em75_lettering_older_reading` opens the golden as a build without the feature (read-only, shown,
+  save refused) and checks that the file without its Lettering lists no feature.
 - **Golden.** `embroidery_page_v<N>.curvyo` gains a Lettering operation with a stitch-font text and
   a TrueType text. Its damaged variant gains an unknown `trim`, which reads as Between words with
   a notice.

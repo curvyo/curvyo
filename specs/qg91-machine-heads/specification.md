@@ -1,6 +1,6 @@
 # Machine heads and add-ons: a laser with exchangeable modules, one active, with its own limits
 
-Status: Slice 1 Done (PR #666); slices 2, 3 and 4 Ready (2026-12-12; criteria 13 to 57; Fragen 1d73 B, z75e A, 908s and f7gq A answered by the customer; ADR gy9m Accepted; `adrs.md` and `ux-notes.md` exist for slices 1 and 2 and get slices 3 and 4 from the architect and the ux-engineer before the build; every open Frage has a default; all three slices are built in one PR)
+Status: Slice 1 Done (PR #666); Slices 2, 3 and 4 Done (PR #675) (2026-12-12; criteria 13 to 57; Fragen 1d73 B, z75e A, 908s and f7gq A answered by the customer; ADR gy9m Accepted; `adrs.md` and `ux-notes.md` exist for slices 1 and 2 and get slices 3 and 4 from the architect and the ux-engineer before the build; every open Frage has a default; all three slices are built in one PR)
 Priority: Should
 Origin: Customer, 2026-12-09 (translated): "Machines can differ not only in work area (like the embroidery machine). I now have a beefier laser module for the Ortur LM3: LU3-40A. It does 40 W but can be switched to 20 W. Via the Raspberry Pi one could also set the air flow of the air pump / compressor (those are add-ons...). I could also refit the 10 W laser, which engraves a bit finer and is lighter. With the big head I would reduce the speed to e.g. 18,000. This must be representable." Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 
