@@ -1,7 +1,7 @@
 //! The connector's announcement on the local network, and the app's search for connectors, through
-//! Avahi over D-Bus (`specs/0173` slices 2 and 3, ADR 0112). Linux only, behind the `mdns`
-//! feature; every other build gets a stub that says so. The pure parts (service type, TXT
-//! records, label cuts, the list of found connectors) are `curvyo_connector_core::dns_sd`.
+//! Avahi over D-Bus (`specs/0173` slices 2 and 3, ADR 0112). The Avahi I/O is `curvyo-dnssd-io`;
+//! this module adds the connector's service type, TXT records and list (`curvyo_connector_core::
+//! dns_sd`). Linux only, behind the `mdns` feature; every other build gets a stub that says so.
 
 /// Why the connector does not advertise, as `admin.log` words it.
 pub const NOT_SUPPORTED: &str = "not supported on this platform";
@@ -30,9 +30,48 @@ pub enum Bus {
 }
 
 #[cfg(all(feature = "mdns", target_os = "linux"))]
-mod advertise;
+impl From<Bus> for curvyo_dnssd_io::Bus {
+    fn from(bus: Bus) -> Self {
+        match bus {
+            Bus::System => Self::System,
+            Bus::Address(address) => Self::Address(address),
+        }
+    }
+}
+
+/// A running advertisement; there is none in a build without `mdns` or off Linux.
 #[cfg(all(feature = "mdns", target_os = "linux"))]
-pub use advertise::Advertiser;
+#[derive(Debug)]
+pub struct Advertiser(curvyo_dnssd_io::Advertiser);
+
+#[cfg(all(feature = "mdns", target_os = "linux"))]
+impl Advertiser {
+    /// Starts the announcement with the connector's service type and TXT records. Always `Some`
+    /// on Linux; `report` gets the reason once when the connector stops advertising.
+    pub fn start(
+        announcement: Announcement,
+        bus: Bus,
+        report: impl Fn(&str) + Send + 'static,
+    ) -> Option<Self> {
+        let Announcement { name, port, proto } = announcement;
+        let service = curvyo_dnssd_io::Announcement {
+            service_type: curvyo_connector_core::dns_sd::SERVICE_TYPE.to_owned(),
+            label: curvyo_connector_core::dns_sd::instance_label(&name).to_owned(),
+            port,
+            txt: curvyo_connector_core::dns_sd::txt_strings(&name, proto),
+        };
+        Some(Self(curvyo_dnssd_io::Advertiser::start(
+            service,
+            bus.into(),
+            report,
+        )))
+    }
+
+    /// Frees the registration and ends the thread.
+    pub fn stop(self) {
+        self.0.stop();
+    }
+}
 
 /// A running advertisement; there is none in a build without `mdns` or off Linux.
 #[cfg(not(all(feature = "mdns", target_os = "linux")))]
@@ -76,6 +115,18 @@ pub enum BrowseError {
     NotOnThisPlatform,
 }
 
+#[cfg(all(feature = "mdns", target_os = "linux"))]
+impl From<curvyo_dnssd_io::BrowseError> for BrowseError {
+    fn from(error: curvyo_dnssd_io::BrowseError) -> Self {
+        match error {
+            curvyo_dnssd_io::BrowseError::NoSystemBus => Self::NoSystemBus,
+            curvyo_dnssd_io::BrowseError::AvahiNotRunning => Self::AvahiNotRunning,
+            curvyo_dnssd_io::BrowseError::AvahiStopped => Self::AvahiStopped,
+            curvyo_dnssd_io::BrowseError::SearchFailed => Self::SearchFailed,
+        }
+    }
+}
+
 /// What the app's search has found so far: the one value the webview reads (NS6).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -114,10 +165,111 @@ impl Snapshot {
     }
 }
 
+/// A running search; in a build without `mdns` or off Linux it only says it cannot run.
 #[cfg(all(feature = "mdns", target_os = "linux"))]
-mod browse;
+#[derive(Debug)]
+pub struct Browser {
+    state: std::sync::Arc<std::sync::Mutex<Snapshot>>,
+    search: curvyo_dnssd_io::Browser,
+}
+
 #[cfg(all(feature = "mdns", target_os = "linux"))]
-pub use browse::Browser;
+impl Browser {
+    /// Starts the search. `searching_limit` ends the "searching" state when Avahi's `AllForNow`
+    /// does not come (3 s in the app).
+    #[must_use]
+    pub fn start(bus: Bus, searching_limit: std::time::Duration) -> Self {
+        use curvyo_connector_core::dns_sd::{self, Roster};
+        let state = std::sync::Arc::new(std::sync::Mutex::new(Snapshot::started()));
+        let shared = std::sync::Arc::clone(&state);
+        let mut roster = Roster::default();
+        let search = curvyo_dnssd_io::Browser::start(
+            bus.into(),
+            dns_sd::SERVICE_TYPE.to_owned(),
+            searching_limit,
+            move |event| apply(&shared, &mut roster, event),
+        );
+        Self { state, search }
+    }
+
+    /// The list as it stands now.
+    #[must_use]
+    pub fn snapshot(&self) -> Snapshot {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Ends the search and the thread.
+    pub fn stop(self) {
+        self.search.stop();
+    }
+}
+
+/// Changes the list the webview reads.
+#[cfg(all(feature = "mdns", target_os = "linux"))]
+fn set(state: &std::sync::Mutex<Snapshot>, change: impl FnOnce(&mut Snapshot)) {
+    change(
+        &mut state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    );
+}
+
+/// Folds one event of the search into the list the webview reads.
+#[cfg(all(feature = "mdns", target_os = "linux"))]
+fn apply(
+    state: &std::sync::Mutex<Snapshot>,
+    roster: &mut curvyo_connector_core::dns_sd::Roster,
+    event: curvyo_dnssd_io::Event,
+) {
+    use curvyo_connector_core::dns_sd::{self, Discovered, Sighting};
+    use curvyo_dnssd_io::Event;
+    match event {
+        Event::Found {
+            label,
+            protocol,
+            interface,
+            record,
+        } => {
+            let (name, proto) = dns_sd::read_txt(&record.txt);
+            if let Some(address) = dns_sd::address_of(&record.ip, record.port, record.local) {
+                let entry = Discovered {
+                    name: name.unwrap_or_else(|| label.clone()),
+                    address,
+                    proto,
+                    local: record.local,
+                };
+                roster.add(
+                    &label,
+                    Sighting {
+                        protocol,
+                        interface,
+                    },
+                    entry,
+                );
+                set(state, |s| s.entries = roster.entries());
+            }
+        }
+        Event::Removed {
+            label,
+            protocol,
+            interface,
+        } => {
+            roster.remove(
+                &label,
+                Sighting {
+                    protocol,
+                    interface,
+                },
+            );
+            set(state, |s| s.entries = roster.entries());
+        }
+        Event::AllForNow | Event::LimitReached => set(state, |s| s.searching = false),
+        Event::Failed(reason) => set(state, |s| *s = Snapshot::unavailable(reason.into())),
+    }
+}
 
 /// A search; in a build without `mdns` or off Linux it only says it cannot run.
 #[cfg(not(all(feature = "mdns", target_os = "linux")))]

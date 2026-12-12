@@ -206,6 +206,7 @@ for the cost of one `lib.rs`: doing it now is a speculative crate
    > connector-core, connector-io` (without its `serial` feature), `storage-io`.
    > Note 2026-12-07: `curvyo-connector-ctl → laser-core` for `curvyoctl analyse` (spec `0174`
    > J1, J19).
+   > Note 2026-12-12 ([ADR 49wc](49wc-cloud-plain-http-behind-a-proxy-and-discovery.md) decision 10): `curvyo-dnssd-io` (`→` external `zbus` only, Linux; no `curvyo-*` dependency; the service type and TXT records come from the caller); `curvyo-connector-io` (feature `mdns`) `→ dnssd-io`; `curvyo-app` and `curvyo-sync-server` take it with their slices.
 
    > **Note 2026-11-19 ([ADR 0068](0068-raster-dot-values-and-dithering.md) §1, [ADR 0069](0069-raster-rows-output-and-settings.md), the `0123` story):**
    > raster engraving adds modules to `curvyo-laser-core`, no crate; it now also depends on

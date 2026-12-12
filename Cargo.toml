@@ -29,6 +29,7 @@ members = [
     "curvyo-render-core",
     "curvyo-editor-wasm",
     "curvyo-storage-io",
+    "curvyo-dnssd-io",
     "curvyo-app",
 ]
 

@@ -116,6 +116,11 @@ name = "curvyo-connector-ctl"
 allow = ["AGPL-3.0-or-later"]
 name = "curvyo-stitchfonts-ctl"
 
+# The DNS-SD announcement and search through Avahi (ADR 0112, ADR 49wc decision 10): first-party.
+[[licenses.exceptions]]
+allow = ["AGPL-3.0-or-later"]
+name = "curvyo-dnssd-io"
+
 [[licenses.exceptions]]
 allow = ["AGPL-3.0-or-later"]
 name = "curvyo-ui-core"

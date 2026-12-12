@@ -1106,6 +1106,7 @@ name = "curvyo-connector-io"
 version = "0.1.0"
 dependencies = [
  "curvyo-connector-core",
+ "curvyo-dnssd-io",
  "nusb",
  "rand_core 0.6.4",
  "rcgen",
@@ -1172,6 +1173,15 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "wasm-bindgen-test",
+]
+
+[[package]]
+name = "curvyo-dnssd-io"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
+ "zbus",
 ]
 
 [[package]]
