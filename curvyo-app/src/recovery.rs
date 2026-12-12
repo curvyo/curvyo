@@ -113,7 +113,10 @@ fn row_of(folder: &RecoveryFolder, copy: &ListedCopy) -> Row {
             .map(|bytes| check_recovery_copy(&bytes))
         {
             Ok(Ok(())) => None,
-            Ok(Err(curvyo_document_core::OpenError::FormatTooNew { .. })) => Some("newer"),
+            Ok(Err(
+                curvyo_document_core::OpenError::FormatTooNew { .. }
+                | curvyo_document_core::OpenError::FeatureRequired { .. },
+            )) => Some("newer"),
             _ => Some("damaged"),
         },
     };

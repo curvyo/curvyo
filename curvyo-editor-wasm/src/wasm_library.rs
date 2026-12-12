@@ -55,7 +55,10 @@ impl WasmLibrarySource {
             })
             .map_err(|error| {
                 let state = match error {
-                    curvyo_document_core::OpenError::FormatTooNew { .. } => DocumentState::Newer,
+                    curvyo_document_core::OpenError::FormatTooNew { .. }
+                    | curvyo_document_core::OpenError::FeatureRequired { .. } => {
+                        DocumentState::Newer
+                    }
                     curvyo_document_core::OpenError::NotAProject => DocumentState::NotCurvyo,
                     curvyo_document_core::OpenError::Damaged => DocumentState::Damaged,
                 };
