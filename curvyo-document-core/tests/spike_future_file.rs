@@ -26,7 +26,8 @@ fn members(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
 fn zip_of(ms: &[(String, Vec<u8>)]) -> Vec<u8> {
     let mut w = ZipWriter::new(Cursor::new(Vec::new()));
     for (n, b) in ms {
-        w.start_file(n.as_str(), SimpleFileOptions::default()).unwrap();
+        w.start_file(n.as_str(), SimpleFileOptions::default())
+            .unwrap();
         w.write_all(b).unwrap();
     }
     w.finish().unwrap().into_inner()
@@ -40,7 +41,7 @@ fn member<'a>(ms: &'a [(String, Vec<u8>)], name: &str) -> Option<&'a Vec<u8>> {
 fn future_file() -> Vec<u8> {
     let d = Document::new(1);
     for x in [0.0, 30.0] {
-        d.create_rect(RectBounds {
+        let _ = d.create_rect(RectBounds {
             origin: Point::new(x, 0.0),
             width: Length::from_mm(10.0),
             height: Length::from_mm(10.0),
@@ -50,17 +51,22 @@ fn future_file() -> Vec<u8> {
     // 1. Unknown keys in the Loro document: on the root map, on an object's meta, a whole new map.
     let loro = loro::LoroDoc::new();
     loro.import(member(&ms, "document.loro").unwrap()).unwrap();
-    loro.get_map("root").insert("future_root_key", "kept?").unwrap();
+    loro.get_map("root")
+        .insert("future_root_key", "kept?")
+        .unwrap();
     loro.get_map("future_top_map").insert("k", 7).unwrap();
     let tree = loro.get_tree("paths");
     for id in tree.nodes() {
-        tree.get_meta(id).unwrap().insert("future_node_key", "kept?").unwrap();
+        tree.get_meta(id)
+            .unwrap()
+            .insert("future_node_key", "kept?")
+            .unwrap();
     }
     loro.commit();
     let snap = loro.export(loro::ExportMode::Snapshot).unwrap();
     for m in &mut ms {
         if m.0 == "document.loro" {
-            m.1 = snap.clone();
+            m.1.clone_from(&snap);
         }
         // 2. An unknown field and a feature list in the manifest.
         if m.0 == "manifest.json" {
@@ -108,7 +114,8 @@ fn spike_2_unknown_object_key_survives_an_edit_of_that_object() {
 #[ignore = "known gap, ADR dqvc decision 9"]
 fn spike_3_manifest_keeps_unknown_fields() {
     let ms = resaved();
-    let m: serde_json::Value = serde_json::from_slice(member(&ms, "manifest.json").unwrap()).unwrap();
+    let m: serde_json::Value =
+        serde_json::from_slice(member(&ms, "manifest.json").unwrap()).unwrap();
     assert!(m.get("features").is_some(), "manifest features lost: {m}");
 }
 
@@ -116,7 +123,10 @@ fn spike_3_manifest_keeps_unknown_fields() {
 #[ignore = "known gap, ADR dqvc decision 9"]
 fn spike_4_unknown_zip_member_survives() {
     let ms = resaved();
-    assert!(member(&ms, "future/extra.bin").is_some(), "unknown member lost");
+    assert!(
+        member(&ms, "future/extra.bin").is_some(),
+        "unknown member lost"
+    );
 }
 
 #[test]
@@ -125,6 +135,10 @@ fn spike_5_the_manifest_version_is_not_lowered_by_an_old_build() {
     // The saving build stamps its own app_version and format_version over the file's, so a newer
     // file would claim to be older than it is (and a build that trusts the stamp would migrate it).
     let ms = resaved();
-    let m: serde_json::Value = serde_json::from_slice(member(&ms, "manifest.json").unwrap()).unwrap();
-    assert!(m["app_version"] != "1.0.0", "the app_version is overwritten by the saving build: {m}");
+    let m: serde_json::Value =
+        serde_json::from_slice(member(&ms, "manifest.json").unwrap()).unwrap();
+    assert!(
+        m["app_version"] != "1.0.0",
+        "the app_version is overwritten by the saving build: {m}"
+    );
 }
